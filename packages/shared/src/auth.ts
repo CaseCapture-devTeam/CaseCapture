@@ -1,0 +1,61 @@
+import { z } from 'zod';
+import { normalizePhone, isEmail } from './phone.js';
+
+const ONLY_DIGITS_RE = /^\d+$/;
+
+const nameSchema = z
+  .string()
+  .trim()
+  .min(2, 'name_invalid')
+  .max(80, 'name_invalid');
+
+const phoneSchema = z.string().transform((value, ctx) => {
+  const normalized = normalizePhone(value);
+  if (!normalized) {
+    ctx.addIssue({ code: 'custom', message: 'phone_invalid' });
+    return z.NEVER;
+  }
+  return normalized;
+});
+
+const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.string().refine((value) => isEmail(value), { message: 'email_invalid' }));
+
+const passwordSchema = z
+  .string()
+  .min(8, 'password_too_short')
+  .max(128, 'password_too_long')
+  .refine((value) => !ONLY_DIGITS_RE.test(value), { message: 'password_only_digits' });
+
+export const registerSchema = z.object({
+  name: nameSchema,
+  phone: phoneSchema,
+  email: emailSchema,
+  password: passwordSchema,
+});
+export type RegisterInput = z.infer<typeof registerSchema>;
+
+export const loginSchema = z.object({
+  identifier: z.string().trim().min(1, 'identifier_invalid'),
+  password: z.string().min(1, 'password_required'),
+});
+export type LoginInput = z.infer<typeof loginSchema>;
+
+export const forgotSchema = z.object({
+  email: emailSchema,
+});
+export type ForgotInput = z.infer<typeof forgotSchema>;
+
+export const resetSchema = z.object({
+  token: z.string().min(1, 'token_required'),
+  password: passwordSchema,
+});
+export type ResetInput = z.infer<typeof resetSchema>;
+
+export const verifyEmailSchema = z.object({
+  token: z.string().min(1, 'token_required'),
+});
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;

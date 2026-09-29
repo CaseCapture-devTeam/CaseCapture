@@ -1,0 +1,78 @@
+import { generateKeyPair, exportJWK } from 'jose';
+import type { Config } from '../config.js';
+import { createDb, type DbHandle } from '../db/client.js';
+import { runMigrations } from '../db/migrate.js';
+import { createApp } from '../app.js';
+import { CapturingMailer } from '../services/mailer.js';
+
+export const ADMIN_EMAIL = 'admin@casecapture.test';
+
+export interface TestContext {
+  app: ReturnType<typeof createApp>;
+  db: DbHandle['db'];
+  mailer: CapturingMailer;
+  config: Config;
+  /** Read the fake clock's current time (ms epoch). */
+  now: () => number;
+  /** Move the fake clock forward (or set it) for testing expiry/rollback. */
+  setNow: (ms: number) => void;
+  advance: (ms: number) => void;
+  close: () => Promise<void>;
+}
+
+export async function createTestContext(): Promise<TestContext> {
+  // Each call creates its own isolated in-memory PGlite instance (not a shared one).
+  const handle = createDb('pglite::memory:');
+  await runMigrations(handle);
+
+  const { publicKey, privateKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519', extractable: true });
+  const LICENCE_PUBLIC_JWK = await exportJWK(publicKey);
+  const LICENCE_PRIVATE_JWK = await exportJWK(privateKey);
+
+  const config: Config = {
+    NODE_ENV: 'test',
+    PORT: 8787,
+    DATABASE_URL: undefined,
+    WEB_ORIGIN: 'http://localhost:5173',
+    APP_URL: 'http://localhost:5173',
+    ACCESS_TOKEN_SECRET: 'test-access-token-secret',
+    LICENCE_PRIVATE_JWK,
+    LICENCE_PUBLIC_JWK,
+    ADMIN_EMAIL,
+    RESEND_API_KEY: undefined,
+    MAIL_FROM: 'CaseCapture <no-reply@casecapture.test>',
+  };
+
+  // Base the fake clock on the real current time (not an arbitrary fixed date):
+  // jose validates JWT iat/exp against the real system clock unless told
+  // otherwise, so access tokens and licences signed with a far-off fake "now"
+  // would fail verification even though the app's own logic is correct.
+  let currentTime = Date.now();
+  const now = () => currentTime;
+
+  const mailer = new CapturingMailer();
+  const app = createApp({ db: handle.db, mailer, config, now });
+
+  return {
+    app,
+    db: handle.db,
+    mailer,
+    config,
+    now,
+    setNow: (ms: number) => {
+      currentTime = ms;
+    },
+    advance: (ms: number) => {
+      currentTime += ms;
+    },
+    close: handle.close,
+  };
+}
+
+/** Extract the `cc_refresh=...` value from a Set-Cookie response header. */
+export function extractRefreshCookie(res: Response): string | undefined {
+  const setCookie = res.headers.get('set-cookie');
+  if (!setCookie) return undefined;
+  const match = /cc_refresh=([^;]+)/.exec(setCookie);
+  return match?.[1];
+}

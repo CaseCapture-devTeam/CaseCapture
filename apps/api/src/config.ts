@@ -1,0 +1,60 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+const DEV_ACCESS_TOKEN_SECRET = 'dev-only-access-token-secret-change-me';
+
+const jsonJwk = () =>
+  z
+    .string()
+    .optional()
+    .transform((value, ctx) => {
+      if (!value) return undefined;
+      try {
+        return JSON.parse(value) as Record<string, unknown>;
+      } catch {
+        ctx.addIssue({ code: 'custom', message: 'must be a JSON-encoded JWK' });
+        return z.NEVER;
+      }
+    });
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(8787),
+    DATABASE_URL: z.string().optional(),
+    WEB_ORIGIN: z.string().default('http://localhost:5173'),
+    APP_URL: z.string().default('http://localhost:5173'),
+    ACCESS_TOKEN_SECRET: z.string().optional(),
+    LICENCE_PRIVATE_JWK: jsonJwk(),
+    LICENCE_PUBLIC_JWK: jsonJwk(),
+    ADMIN_EMAIL: z.string().optional(),
+    RESEND_API_KEY: z.string().optional(),
+    MAIL_FROM: z.string().default('CaseCapture <no-reply@casecapture.app>'),
+  })
+  .transform((env, ctx) => {
+    let accessTokenSecret = env.ACCESS_TOKEN_SECRET;
+    if (!accessTokenSecret) {
+      if (env.NODE_ENV === 'production') {
+        ctx.addIssue({ code: 'custom', message: 'ACCESS_TOKEN_SECRET is required in production' });
+        return z.NEVER;
+      }
+      accessTokenSecret = DEV_ACCESS_TOKEN_SECRET;
+    }
+    return { ...env, ACCESS_TOKEN_SECRET: accessTokenSecret };
+  });
+
+export type Config = z.infer<typeof envSchema>;
+
+let cached: Config | undefined;
+
+/** Parse and validate process.env. Cached after the first call. */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  if (cached) return cached;
+  cached = envSchema.parse(env);
+  return cached;
+}
+
+/** For tests: force a fresh parse next time loadConfig() is called. */
+export function resetConfigCache(): void {
+  cached = undefined;
+}

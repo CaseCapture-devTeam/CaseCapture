@@ -9,9 +9,10 @@
   "scripts": {
     "dev": "npm run dev -w @casecapture/web",
     "build": "npm run build -w @casecapture/web",
-    "test": "npm run test -w @casecapture/web",
-    "typecheck": "npm run typecheck -w @casecapture/web",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
     "dev:api": "npm run dev -w @casecapture/api",
+    "test:api": "npm run test -w @casecapture/api -w @casecapture/shared",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "drizzle-orm": "^0.45.3",
     "eslint": "^10.11.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.12.0",

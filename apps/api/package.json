@@ -1,0 +1,34 @@
+{
+  "name": "@casecapture/api",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -b --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/scripts/migrate.ts",
+    "keys:generate": "tsx src/scripts/keysGenerate.ts"
+  },
+  "dependencies": {
+    "@casecapture/shared": "*",
+    "@electric-sql/pglite": "^0.5.8",
+    "@hono/node-server": "^2.1.3",
+    "@node-rs/argon2": "^2.2.1",
+    "dotenv": "^18.0.4",
+    "drizzle-orm": "^0.45.3",
+    "hono": "^4.13.11",
+    "jose": "^6.1.0",
+    "pg": "^8.23.0",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.2"
+  }
+}
