@@ -203,6 +203,18 @@ describe('refresh token rotation', () => {
     expect(body.error.code).toBe('refresh_reused');
   });
 
+  it('two simultaneous refreshes with the same token: only one succeeds', async () => {
+    const ctx = await createTestContext();
+    const cookie = await registerAndGetCookie(ctx);
+
+    const results = await Promise.all([
+      ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(cookie) }),
+      ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(cookie) }),
+    ]);
+    const statuses = results.map((r) => r.status).sort();
+    expect(statuses).toEqual([200, 401]);
+  });
+
   it('rejects refresh with no cookie', async () => {
     const ctx = await createTestContext();
     const res = await ctx.app.request('/v1/auth/refresh', { method: 'POST' });

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { sessions } from '../db/schema.js';
 import { generateOpaqueToken, hashToken } from '../lib/tokens.js';
@@ -56,14 +56,20 @@ export interface RotatedSession extends IssuedSession {
  */
 export async function rotateSession(db: Db, presentedToken: string, meta: SessionMeta, now: number): Promise<RotatedSession> {
   const hash = hashToken(presentedToken);
-  const [current] = await db.select().from(sessions).where(eq(sessions.tokenHash, hash)).limit(1);
+  const nowDate = new Date(now);
+
+  // Claim the token atomically: only one request can flip revoked_at from NULL, so two concurrent
+  // refreshes with the same token can never both succeed (the loser is treated as reuse).
+  const [current] = await db
+    .update(sessions)
+    .set({ revokedAt: nowDate })
+    .where(and(eq(sessions.tokenHash, hash), isNull(sessions.revokedAt)))
+    .returning();
 
   if (!current) {
-    throw new ApiError(401, 'invalid_refresh', 'Refresh token not recognised.');
-  }
-
-  if (current.revokedAt) {
-    await revokeFamily(db, current.familyId, new Date(now));
+    const [existing] = await db.select().from(sessions).where(eq(sessions.tokenHash, hash)).limit(1);
+    if (!existing) throw new ApiError(401, 'invalid_refresh', 'Refresh token not recognised.');
+    await revokeFamily(db, existing.familyId, nowDate);
     throw new ApiError(401, 'refresh_reused', 'This session was already used elsewhere and has been shut down.');
   }
 
@@ -73,7 +79,6 @@ export async function rotateSession(db: Db, presentedToken: string, meta: Sessio
 
   const { token, hash: newHash } = generateOpaqueToken();
   const expiresAt = expiryFrom(now);
-  const nowDate = new Date(now);
 
   const [next] = await db
     .insert(sessions)
@@ -89,7 +94,7 @@ export async function rotateSession(db: Db, presentedToken: string, meta: Sessio
     })
     .returning();
 
-  await db.update(sessions).set({ revokedAt: nowDate, replacedBy: next.id }).where(eq(sessions.id, current.id));
+  await db.update(sessions).set({ replacedBy: next.id }).where(eq(sessions.id, current.id));
 
   return { token, sessionId: next.id, familyId: current.familyId, userId: current.userId, expiresAt };
 }
