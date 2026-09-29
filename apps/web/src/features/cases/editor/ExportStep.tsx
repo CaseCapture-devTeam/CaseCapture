@@ -14,6 +14,7 @@ import {
   FolderDown,
   Globe,
   GripVertical,
+  Lock,
   Presentation,
   RotateCcw,
   Share2,
@@ -27,11 +28,19 @@ import { slidePlan, type SlideEntry } from '@/features/export/slidePlan';
 import { ARRANGES, BGFX, DESIGNS, FONT_NAMES, ISTYLES, MOTIONS, THEMES, TRANSITIONS } from '@/features/export/styles';
 import { snapshot } from '@/features/cases/repo';
 import { useLearning } from '@/features/learning/engine';
+import { useSession } from '@/features/auth/session';
+import { QuotaChip } from '@/features/sync/QuotaChip';
+import { allowedFormats } from '@/features/sync/quota';
+import { checkExportGate, countedAtOf, countRuleOf } from '@/features/sync/gate';
+import { trackCaseCounted, trackCaseExported, trackFeature, trackStatusChanged } from '@/features/sync/caseEvents';
 import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import type { StepId } from './steps';
 
 const FORMAT_ICON: Record<OutputFormat, typeof Presentation> = { pptx: Presentation, pdf: FileText, html: Globe };
+
+/** Free plans put this line on every slide / page. */
+const WATERMARK = 'Made with CaseCapture';
 
 function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -56,6 +65,11 @@ export function ExportStep() {
   const ctx = useMemo(() => buildPreviewContext(c, sp, photos), [c, sp, photos]);
   const plan = useMemo(() => slidePlan(ctx), [ctx]);
   const totalPages = plan.filter((s) => !s.hidden).reduce((n, s) => n + s.pages, 0);
+
+  // What the plan on the licence card allows. A card without these details (an old one) allows everything.
+  const licence = useSession((s) => s.licence);
+  const allowed = allowedFormats(licence);
+  const selectedFormats = c.output.formats.filter((f) => allowed.includes(f));
 
   const FORMAT_LABEL: Record<OutputFormat, string> = { pptx: t('exportPage.pptx'), pdf: t('exportPage.pdf'), html: t('exportPage.html') };
 
@@ -133,8 +147,9 @@ export function ExportStep() {
 
   const toggleFormat = (f: OutputFormat) =>
     useEditor.getState().update((d) => {
+      if (!allowed.includes(f)) return;
       const has = d.output.formats.includes(f);
-      if (has && d.output.formats.length <= 1) return;
+      if (has && d.output.formats.filter((x) => allowed.includes(x)).length <= 1) return;
       d.output.formats = has ? d.output.formats.filter((x) => x !== f) : [...d.output.formats, f];
     });
 
@@ -147,7 +162,7 @@ export function ExportStep() {
       nav(`/cases/${c.id}/patient`);
       return;
     }
-    if (!c.output.formats.length) {
+    if (!selectedFormats.length) {
       toast(t('exportPage.needFormat'), { tone: 'error' });
       return;
     }
@@ -156,17 +171,39 @@ export function ExportStep() {
     setStepLabel(t('exportPage.preparing'));
     const settings = useSettings.getState();
     try {
+      // A case that was never counted needs a free slot on the licence. The gate shows its own "out of cases" dialog.
+      const gate = await checkExportGate(c);
+      if (!gate.allowed) return;
+      const planFeatures = useSession.getState().licence?.features;
       const { files, errors } = await generateFiles(c, sp, photos, {
-        formats: c.output.formats,
-        brand: { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
+        formats: selectedFormats,
+        brand: planFeatures?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
+        watermark: planFeatures?.watermark ? WATERMARK : null,
         onStep: (step) => setStepLabel(step === 'prepare' ? t('exportPage.preparing') : t('exportPage.making', { fmt: FORMAT_LABEL[step] })),
       });
       for (const e of errors) toast(t('exportPage.failed', { fmt: FORMAT_LABEL[e.format], msg: e.message }), { tone: 'error' });
       if (files.length) {
+        const now = Date.now();
+        const wasDraft = (useEditor.getState().c ?? c).status === 'draft';
+        // The first successful export of a case is what uses up one of the plan's cases (unless cases count on creation).
+        const counted = await countedAtOf(useEditor.getState().c ?? c);
+        const countNow = !counted && countRuleOf(useSession.getState().licence) === 'export';
         useEditor.getState().update((d) => {
-          d.exportedAt = Date.now();
+          d.exportedAt = now;
           if (d.status === 'draft') d.status = 'active';
+          d.countedAt = counted ?? (countNow ? now : (d.countedAt ?? null));
         });
+        // Save straight away so the "counted" stamp can't be lost if the tab is closed right after exporting.
+        await useEditor.getState().flush();
+        const saved = useEditor.getState().c ?? c;
+        void trackCaseExported(saved, {
+          formats: files.map((f) => f.format),
+          slideCount: totalPages,
+          photoCount: ctx.photos.filter((p) => p.category !== 'unused').length,
+        });
+        if (countNow) void trackCaseCounted(saved);
+        if (wasDraft) void trackStatusChanged(saved, 'active');
+        if (files.some((f) => f.format === 'html')) void trackFeature('html_export', saved.specialty);
         useLearning.getState().learnCase(c);
         await snapshot(c, 'Export');
         setResults(files);
@@ -188,7 +225,7 @@ export function ExportStep() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionTitle title={t('exportPage.title')} subtitle={t('exportPage.subtitle')} />
+      <SectionTitle title={t('exportPage.title')} subtitle={t('exportPage.subtitle')} aside={<QuotaChip />} />
 
       <div className="lg:grid lg:grid-cols-[1.2fr_0.8fr] lg:items-start lg:gap-6">
         {/* Left column */}
@@ -317,30 +354,41 @@ export function ExportStep() {
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-1">
               {(['pptx', 'pdf', 'html'] as OutputFormat[]).map((f) => {
                 const Icon = FORMAT_ICON[f];
-                const selected = c.output.formats.includes(f);
+                const locked = !allowed.includes(f);
+                const selected = !locked && c.output.formats.includes(f);
                 return (
                   <button
                     key={f}
                     type="button"
-                    aria-pressed={selected}
-                    onClick={() => toggleFormat(f)}
+                    aria-pressed={locked ? undefined : selected}
+                    aria-disabled={locked || undefined}
+                    onClick={() => !locked && toggleFormat(f)}
                     className={cx(
-                      'flex items-center gap-3 rounded-xl border p-3 text-start transition-[border-color,background-color] duration-150',
-                      selected ? 'border-accent bg-accent-soft' : 'border-line bg-surface hover:border-line-strong',
+                      'flex min-h-14 items-center gap-3 rounded-xl border p-3 text-start transition-[border-color,background-color] duration-150',
+                      locked
+                        ? 'cursor-not-allowed border-dashed border-line bg-surface-2/60'
+                        : selected
+                          ? 'border-accent bg-accent-soft'
+                          : 'border-line bg-surface hover:border-line-strong',
                     )}
                   >
-                    <span className={cx('grid size-10 shrink-0 place-items-center rounded-lg', selected ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2')}>
-                      <Icon className="size-[18px]" />
+                    <span
+                      className={cx(
+                        'grid size-10 shrink-0 place-items-center rounded-lg',
+                        locked ? 'bg-surface-3 text-ink-3' : selected ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2',
+                      )}
+                    >
+                      {locked ? <Lock className="size-[18px]" aria-hidden /> : <Icon className="size-[18px]" />}
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-[14px] font-semibold text-ink">{t(`exportPage.${f}`)}</span>
-                      <span className="block truncate text-[12px] leading-snug text-ink-3">{t(`exportPage.${f}Hint`)}</span>
+                      <span className={cx('block text-[14px] font-semibold', locked ? 'text-ink-3' : 'text-ink')}>{t(`exportPage.${f}`)}</span>
+                      <span className="block truncate text-[12px] leading-snug text-ink-3">{locked ? t('quota.lockedFormat') : t(`exportPage.${f}Hint`)}</span>
                     </span>
                   </button>
                 );
               })}
             </div>
-            {c.output.lang === 'ar' && c.output.formats.includes('pdf') && (
+            {c.output.lang === 'ar' && selectedFormats.includes('pdf') && (
               <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] leading-snug text-warn">
                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
                 {t('exportPage.pdfArabicNote')}
@@ -407,7 +455,7 @@ export function ExportStep() {
             </div>
           </Card>
 
-          {c.output.formats.includes('html') && (
+          {selectedFormats.includes('html') && (
             <Card className="p-4 sm:p-5">
               <SectionTitle title={t('exportPage.webDesign')} />
               <div className="flex flex-col gap-4">

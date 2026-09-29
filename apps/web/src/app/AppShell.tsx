@@ -6,7 +6,7 @@ import { cx } from '@/ui/primitives';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { setLang } from '@/i18n';
 import { useNewCase } from '@/features/cases/newCase';
-import { OfflineBadge } from '@/features/auth/OfflineBadge';
+import { SyncIndicator } from '@/features/sync/SyncIndicator';
 import { useTheme } from './stores';
 
 function Logo({ compact }: { compact?: boolean }) {
@@ -104,9 +104,9 @@ export function AppShell() {
         </nav>
 
         <div className="mt-auto flex flex-col gap-1">
-          <div className={cx('mb-1 flex px-1 empty:hidden', compact ? 'justify-center' : 'justify-center lg:justify-start')}>
-            <OfflineBadge iconOnly className={cx(!compact && 'lg:hidden')} />
-            {!compact && <OfflineBadge className="max-lg:hidden" />}
+          <div className={cx('mb-1 flex px-1', compact ? 'justify-center' : 'justify-center lg:justify-start')}>
+            <SyncIndicator tone="rail" side="top" iconOnly className={cx(!compact && 'lg:hidden')} />
+            {!compact && <SyncIndicator tone="rail" side="top" className="max-lg:hidden" />}
           </div>
           <RailButton compact={compact} icon={<Languages className="size-5" />} label={i18n.language === 'ar' ? 'English' : 'العربية'} onClick={() => setLang(i18n.language === 'ar' ? 'en' : 'ar')} />
           <RailButton compact={compact} icon={<ThemeIcon className="size-5" />} label={t(`settings.${mode}`)} onClick={() => setMode(nextMode)} />
@@ -123,10 +123,10 @@ export function AppShell() {
       </aside>
 
       <main className="min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0">
-        {/* Phones have no rail, so the offline pill sits on top of the page (the editor shows its own in its top bar). */}
+        {/* Phones have no rail, so the sync status sits on top of the page (the editor shows its own in its top bar). */}
         {!inEditor && (
-          <div className="flex justify-end px-4 pt-3 empty:hidden md:hidden">
-            <OfflineBadge />
+          <div className="flex justify-end px-4 pt-1 md:hidden">
+            <SyncIndicator />
           </div>
         )}
         <Outlet />

@@ -8,7 +8,9 @@ import { Dialog } from '@/ui/overlays';
 import { cx } from '@/ui/primitives';
 import { allSpecialties, getSpecialty, noteSpecialtyUsed, useSettings, useSpecialties } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
-import { blankCase, DEFAULT_OUTPUT, duplicateCase, saveCase } from './repo';
+import { allowCreate, duplicateGated, markCountedOnCreate } from '@/features/sync/gate';
+import { trackCaseCreated } from '@/features/sync/caseEvents';
+import { blankCase, DEFAULT_OUTPUT, saveCase } from './repo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 
 export const useNewCase = create<{ open: boolean; show: () => void; hide: () => void }>((set) => ({
@@ -17,8 +19,12 @@ export const useNewCase = create<{ open: boolean; show: () => void; hide: () => 
   hide: () => set({ open: false }),
 }));
 
-/** Create a case for a specialty with the user's defaults; returns its id. */
-export async function createCase(specialtyId: string): Promise<string> {
+/**
+ * Create a case for a specialty with the user's defaults; returns its id, or null when the licence has no room for
+ * another case (only when cases are counted on creation — the "out of cases" dialog is then showing).
+ */
+export async function createCase(specialtyId: string): Promise<string | null> {
+  if (!(await allowCreate())) return null;
   const sp = getSpecialty(specialtyId);
   const s = useSettings.getState();
   // Remember the last output settings used for this specialty.
@@ -30,6 +36,8 @@ export async function createCase(specialtyId: string): Promise<string> {
     notes: prev?.notes,
   });
   await saveCase(c);
+  await markCountedOnCreate(c.id);
+  void trackCaseCreated(c);
   noteSpecialtyUsed(specialtyId);
   return c.id;
 }
@@ -62,11 +70,19 @@ export function NewCaseDialog() {
     setSimilar(null);
     nav(`/cases/${id}/photos`);
   };
+  /** Go to a new case; with no id (blocked by the licence) just close the picker so the upgrade dialog is clear. */
+  const finishNew = async (id: string | null) => {
+    if (id) go(id);
+    else {
+      hide();
+      setSimilar(null);
+    }
+  };
   const pick = async (spId: string) => {
     const sim = await findSimilar(spId);
     if (sim) return setSimilar({ sp: spId, c: sim });
     setBusy(true);
-    go(await createCase(spId));
+    await finishNew(await createCase(spId));
     setBusy(false);
   };
 
@@ -90,10 +106,10 @@ export function NewCaseDialog() {
             disabled={busy}
             onClick={async () => {
               setBusy(true);
-              const id = await duplicateCase(similar.c.id, true);
-              noteSpecialtyUsed(similar.sp);
+              const id = await duplicateGated(similar.c.id, true);
+              if (id) noteSpecialtyUsed(similar.sp);
               setBusy(false);
-              if (id) go(id);
+              await finishNew(id);
             }}
             className="flex items-center gap-3 rounded-xl border border-accent/40 bg-accent-soft p-4 text-start transition-colors hover:border-accent"
           >
@@ -109,7 +125,7 @@ export function NewCaseDialog() {
             disabled={busy}
             onClick={async () => {
               setBusy(true);
-              go(await createCase(similar.sp));
+              await finishNew(await createCase(similar.sp));
               setBusy(false);
             }}
             className="flex items-center gap-3 rounded-xl border border-line p-4 text-start transition-colors hover:border-line-strong hover:bg-surface-2"

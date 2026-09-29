@@ -36,6 +36,8 @@ export interface SessionState {
   clearNotice: () => void;
   /** Take a payload that arrived from a silent refresh made by some other API call. */
   adopt: (payload: AuthPayload) => Promise<void>;
+  /** Take a fresh licence card that arrived from the sync answer: verified on this device, then stored. */
+  applyLicence: (token: string) => Promise<void>;
 }
 
 /** Everything the session needs from the outside world — swapped for fakes in tests. */
@@ -75,7 +77,12 @@ export const defaultSessionDeps: SessionDeps = {
   closeUserDb,
   deleteUserDb,
   setAccessToken,
-  flushPending: () => useEditor.getState().flush(),
+  flushPending: async () => {
+    await useEditor.getState().flush();
+    // Best effort: send waiting usage events before the database may be erased (max 4 s, never blocks logout).
+    const { flushOutbox } = await import('@/features/sync/engine');
+    await Promise.race([flushOutbox().catch(() => undefined), new Promise((r) => setTimeout(r, 4000))]);
+  },
 };
 
 type LicenceCheck = { kind: 'ok'; claims: LicenceClaims } | { kind: 'locked'; reason: LockReason; claims?: LicenceClaims } | { kind: 'invalid' };
@@ -262,6 +269,31 @@ export function createSessionStore(deps: SessionDeps) {
       },
 
       clearNotice: () => set({ notice: null }),
+
+      async applyLicence(token) {
+        const { status, user, licence: current } = get();
+        if (status !== 'signedIn' || !user || token === applied) return;
+        try {
+          const prev = await deps.meta.getAccount(user.id);
+          const check = await checkLicence(deps, token, prev?.lastServerTime ?? 0);
+          if (check.kind === 'invalid' || !check.claims) return;
+          const claims = check.claims;
+          // A card for somebody else, or an older answer that arrived late, must never replace what we have.
+          if (claims.sub !== user.id || (current && claims.serverTime < current.serverTime)) return;
+          applied = token;
+          if (prev) {
+            await deps.meta.putAccount({
+              ...prev,
+              licenceToken: token,
+              lastServerTime: Math.max(prev.lastServerTime, claims.serverTime),
+            });
+          }
+          if (check.kind === 'locked') set({ status: 'locked', licence: claims, lockReason: check.reason });
+          else set({ licence: claims });
+        } catch (e) {
+          console.error('Could not store the fresh licence card', e);
+        }
+      },
 
       async adopt(payload) {
         const { status } = get();

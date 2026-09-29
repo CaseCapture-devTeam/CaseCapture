@@ -132,7 +132,6 @@ const en = {
       safe: 'Your cases are safe on this device.', retry: 'Try again', stillOffline: 'Still can’t reach CaseCapture. Check your connection.', logout: 'Log out',
     },
     notice: { session_expired: 'Your sign-in ended. Please log in again.' },
-    offline: 'Offline', offlineHint: 'You are offline. Everything is saved on this device.',
     errors: {
       invalid_credentials: 'The email/phone or password is not right.',
       account_suspended: 'This account has been suspended. Please contact support.',
@@ -166,6 +165,35 @@ const en = {
     erase: 'Erase this device’s data', eraseHint: 'Deletes every case and photo saved here for this account. Best on a shared computer — make a backup first.',
     eraseConfirmTitle: 'Erase all data on this device?', eraseConfirm: 'Every case, photo and preference saved here for this account will be deleted for good. This can’t be undone.',
     erasing: 'Erasing…', loggingOut: 'Logging out…', loggedOutFailed: 'Could not log out. Please try again.',
+  },
+  sync: {
+    title: 'Sync status',
+    synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline',
+    syncedBody: 'Everything is up to date.',
+    waitingBody: '{{count}} items are waiting to be sent. They go out automatically.',
+    errorBody: 'The server could not be reached. We’ll try again automatically.',
+    offlineBody: 'You are offline. Everything is saved on this device and will sync when you are back online.',
+    lastSynced: 'Last synced {{when}}', neverSynced: 'Not synced yet', syncNow: 'Sync now',
+    privacy: 'Only anonymous usage counts are sent — never patient names, photos or notes.',
+  },
+  quota: {
+    chipTrial: '{{left}} of {{total}} free cases left', chipMonth: '{{left}} of {{total}} cases left this month', chipUnlimited: 'Unlimited plan', chipHint: 'See your plan and cases left',
+    trialTitle: 'You’ve used your {{count}} free cases',
+    limitTitle: 'You’ve reached this month’s limit',
+    trialBody: 'Your free trial includes {{count}} cases, and they’re all used. Choose a plan to keep exporting.',
+    limitBody: 'Your plan includes {{count}} cases, and they’re all used.',
+    limitBodyRenews: 'Your plan includes {{count}} cases a month, and they’re all used. Your allowance renews on {{date}}.',
+    safeExport: 'Nothing is lost: your cases and photos are safe on this device, and you can keep creating and editing cases. Exporting a new case needs an available case.',
+    safeCreate: 'Nothing is lost: your cases and photos are safe on this device, and you can keep editing and exporting your existing cases. Starting a new case needs an available case.',
+    seePlans: 'See plans', notNow: 'Not now',
+    lockedFormat: 'Upgrade to unlock',
+  },
+  subscription: {
+    title: 'Your plan', subtitle: 'How many cases you have left.', currentPlan: 'Current plan', trial: 'Free trial', oneTime: 'One-time allowance',
+    usedTrial: '{{used}} of {{total}} free cases used', usedMonth: '{{used}} of {{total}} cases used this month', left: '{{count}} left', usage: 'Cases used',
+    renews: 'Your allowance renews on {{date}}.', unlimited: 'Your plan has no monthly limit on cases.', noDetails: 'Plan details will appear after your next sync.',
+    soonTitle: 'Paid plans are coming soon', soonBody: 'We’re getting monthly and yearly plans ready. Until then, everything you’ve made stays safe on this device.',
+    backToCases: 'Back to my cases',
   },
 };
 

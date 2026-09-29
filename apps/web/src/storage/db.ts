@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import type { SyncEventType } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord, Snapshot } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 
@@ -50,6 +51,21 @@ export interface SyncJob {
   error?: string;
 }
 
+/**
+ * One anonymous usage event waiting to be sent to the server. `data` has already been checked against the shared
+ * event schema (ids, numbers and fixed words only — never patient text) before it is written here.
+ */
+export interface OutboxRow {
+  /** UUID; the server uses it to ignore repeats, so a resend can never double count. */
+  id: string;
+  type: SyncEventType;
+  /** ms epoch when it happened on this device. */
+  at: number;
+  data: unknown;
+  attempts: number;
+  lastError?: string | null;
+}
+
 export interface CustomTemplate extends Specialty {
   baseId: string;
   updatedAt: number;
@@ -65,6 +81,7 @@ export class CaseCaptureDB extends Dexie {
   kv!: EntityTable<KV, 'key'>;
   syncQueue!: EntityTable<SyncJob, 'id'>;
   templates!: EntityTable<CustomTemplate, 'id'>;
+  outbox!: EntityTable<OutboxRow, 'id'>;
 
   constructor(name = 'casecapture', opts?: { autoOpen?: boolean }) {
     super(name, opts);
@@ -79,6 +96,18 @@ export class CaseCaptureDB extends Dexie {
       syncQueue: '++id, caseId, nextAt',
       templates: 'id, baseId',
     });
+    // v2: the sync outbox, plus two new case fields (syncId, countedAt) for every case that already exists.
+    this.version(2)
+      .stores({ outbox: 'id, type, at' })
+      .upgrade((tx) =>
+        tx
+          .table<CaseRecord, string>('cases')
+          .toCollection()
+          .modify((c) => {
+            c.syncId ??= crypto.randomUUID();
+            c.countedAt ??= null;
+          }),
+      );
   }
 }
 

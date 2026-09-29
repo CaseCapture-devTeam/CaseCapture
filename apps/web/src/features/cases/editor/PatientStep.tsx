@@ -5,6 +5,7 @@ import { useEditor, getSpecialty } from '@/app/stores';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { useLearning, useSuggestions } from '@/features/learning/engine';
 import { readPatientFromImages } from '@/features/photos/ocr';
+import { trackFeature } from '@/features/sync/caseEvents';
 import type { Patient } from '@/domain/types';
 import { Button, Card, Field, Input, SectionTitle, Segmented, Textarea, cx } from '@/ui/primitives';
 
@@ -60,6 +61,7 @@ export function PatientStep() {
           }
         });
       });
+      if (filled.length) void trackFeature('ocr', c.specialty);
       setOcrStatus(filled.length ? t('patient.ocrDone', { fields: filled.join(', ') }) : t('patient.ocrNone'));
     } catch (e) {
       console.error(e);

@@ -28,6 +28,7 @@ import { useLearning } from '@/features/learning/engine';
 import type { LearnedItem } from '@/storage/db';
 import { db } from '@/storage/db';
 import { backupFileName, exportBackup, importBackup } from '@/storage/backup';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { downloadBlob } from '@/features/export/generate';
 import { setLang } from '@/i18n';
 import { Button, Card, Checkbox, EmptyState, Field, IconButton, Input, PageHeader, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
@@ -294,6 +295,7 @@ function LearningTab() {
     const ok = await confirmDialog({ title: t('settings.resetLearning'), body: t('settings.resetLearningConfirm'), danger: true, confirmLabel: t('common.reset') });
     if (!ok) return;
     await useLearning.getState().resetAll();
+    void trackFeature('learning_reset');
     toast(t('settings.learningReset'));
   };
 

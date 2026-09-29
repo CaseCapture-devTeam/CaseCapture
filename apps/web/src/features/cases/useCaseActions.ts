@@ -2,7 +2,8 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { CaseRecord } from '@/domain/types';
 import { confirmDialog, toast } from '@/ui/overlays';
-import { deleteCaseForever, duplicateCase, restoreCase, trashCase } from './repo';
+import { duplicateGated } from '@/features/sync/gate';
+import { deleteCaseForever, restoreCase, trashCase } from './repo';
 import type { CaseActions } from './CaseCard';
 
 export function useCaseActions(): CaseActions {
@@ -10,11 +11,11 @@ export function useCaseActions(): CaseActions {
   const nav = useNavigate();
   return {
     async duplicate(c: CaseRecord) {
-      const id = await duplicateCase(c.id, false);
+      const id = await duplicateGated(c.id, false);
       if (id) toast(t('library.duplicated'), { tone: 'ok', action: { label: t('common.open'), run: () => nav(`/cases/${id}`) } });
     },
     async template(c: CaseRecord) {
-      const id = await duplicateCase(c.id, true);
+      const id = await duplicateGated(c.id, true);
       if (id) {
         toast(t('library.templated'), { tone: 'ok' });
         nav(`/cases/${id}/photos`);

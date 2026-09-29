@@ -1,6 +1,8 @@
 import { DEFAULT_SETTINGS, useEditor, useSettings, useSpecialties } from './stores';
 import { useLearning } from '@/features/learning/engine';
 import { purgeTrash } from '@/features/cases/repo';
+import { startSync, stopSync } from '@/features/sync/engine';
+import { useSession } from '@/features/auth/session';
 
 /**
  * The in-memory stores mirror ONE dentist's on-device database. Call this right after that database is open
@@ -13,9 +15,13 @@ export function loadUserState() {
   void useSpecialties.getState().load().catch(ignore);
   void useLearning.getState().load().catch(ignore);
   void purgeTrash().catch(ignore);
+  // Background sync of anonymous usage (one engine per signed-in dentist).
+  const userId = useSession.getState().user?.id;
+  if (userId) startSync(userId);
 }
 
 export function resetUserState() {
+  stopSync();
   useEditor.setState({ c: null, photos: [], loading: false, missing: false, save: 'idle', savedAt: 0, past: [], future: [] });
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: false });
   useSpecialties.setState({ custom: [] });

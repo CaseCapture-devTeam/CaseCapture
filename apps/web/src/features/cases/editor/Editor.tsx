@@ -7,7 +7,7 @@ import { useEditor, getSpecialty, useSpecialties } from '@/app/stores';
 import { Button, EmptyState, IconButton, cx } from '@/ui/primitives';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { useLightbox } from '@/ui/Lightbox';
-import { OfflineBadge } from '@/features/auth/OfflineBadge';
+import { SyncIndicator } from '@/features/sync/SyncIndicator';
 import { objectUrl, useMediaQuery, useRelativeTime, useTick } from '@/lib/hooks';
 import { stepsFor, type StepId } from './steps';
 import { CaseMenu } from './CaseMenu';
@@ -129,7 +129,7 @@ export default function Editor() {
         <div className="hidden items-center sm:flex">
           <UndoRedo />
         </div>
-        <OfflineBadge iconOnly={!wide} />
+        <SyncIndicator iconOnly={!wide} />
         <CaseMenu />
         {current !== 'export' && (
           <Button variant="primary" icon={<FileDown className="size-4" />} onClick={() => go('export')} className="hidden sm:inline-flex">

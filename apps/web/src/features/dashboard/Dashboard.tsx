@@ -12,6 +12,7 @@ import { useCaseActions } from '@/features/cases/useCaseActions';
 import { getSpecialty, useSettings } from '@/app/stores';
 import { useRelativeTime } from '@/lib/hooks';
 import { VerifyBanner } from '@/features/auth/VerifyBanner';
+import { QuotaChip } from '@/features/sync/QuotaChip';
 
 export function Dashboard() {
   const { t, i18n } = useTranslation();
@@ -52,6 +53,7 @@ export function Dashboard() {
         <div className="flex flex-col items-start gap-2">
           <BrandLogo variant="full" className="h-12 w-auto md:h-16 lg:h-[72px]" />
           <p className="text-[13px] font-medium text-ink-3 md:text-[14px]">{t('app.tagline')}</p>
+          <QuotaChip className="mt-1" />
         </div>
         <Button
           variant="primary"
@@ -159,7 +161,10 @@ export function Dashboard() {
                   <button
                     key={id}
                     type="button"
-                    onClick={async () => nav(`/cases/${await createCase(id)}/photos`)}
+                    onClick={async () => {
+                      const caseId = await createCase(id);
+                      if (caseId) nav(`/cases/${caseId}/photos`);
+                    }}
                     className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3 text-start transition-[border-color,transform] duration-150 hover:-translate-y-0.5 hover:border-accent/50"
                   >
                     <SpecialtyIcon id={id} size="sm" />

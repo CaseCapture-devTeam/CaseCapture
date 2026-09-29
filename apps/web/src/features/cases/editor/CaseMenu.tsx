@@ -8,7 +8,9 @@ import type { CaseStatus, Snapshot } from '@/domain/types';
 import { photoCategoriesFor, resolveKind } from '@/features/specialties/catalog';
 import { uid } from '@/lib/text';
 import { useRelativeTime } from '@/lib/hooks';
-import { duplicateCase, listSnapshots, restoreCase, trashCase } from '../repo';
+import { duplicateGated } from '@/features/sync/gate';
+import { trackStatusChanged } from '@/features/sync/caseEvents';
+import { listSnapshots, restoreCase, trashCase } from '../repo';
 import { Button, IconButton, Input, Segmented, cx } from '@/ui/primitives';
 import { Dialog, Menu, toast, type MenuItem } from '@/ui/overlays';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
@@ -27,12 +29,12 @@ export function CaseMenu() {
   const flush = () => useEditor.getState().flush();
   const duplicate = async () => {
     await flush();
-    const id = await duplicateCase(c.id, false);
+    const id = await duplicateGated(c.id, false);
     if (id) toast(t('library.duplicated'), { tone: 'ok', action: { label: t('common.open'), run: () => nav(`/cases/${id}`) } });
   };
   const makeTemplate = async () => {
     await flush();
-    const id = await duplicateCase(c.id, true);
+    const id = await duplicateGated(c.id, true);
     if (id) {
       toast(t('library.templated'), { tone: 'ok' });
       nav(`/cases/${id}/photos`);
@@ -116,10 +118,13 @@ function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
   const c = useEditor((s) => s.c)!;
   const [tag, setTag] = useState('');
 
-  const setStatus = (status: CaseStatus) =>
+  const setStatus = (status: CaseStatus) => {
+    if (status === c.status) return;
     useEditor.getState().update((d) => {
       d.status = status;
     });
+    void trackStatusChanged(c, status);
+  };
   const addTag = () => {
     const v = tag.trim();
     if (!v) return;

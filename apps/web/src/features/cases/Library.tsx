@@ -10,6 +10,7 @@ import { allSpecialties, useSpecialties } from '@/app/stores';
 import { useNewCase } from './newCase';
 import { CaseCard, CaseRow } from './CaseCard';
 import { useCaseActions } from './useCaseActions';
+import { trackStatusChanged } from '@/features/sync/caseEvents';
 import { trashCase } from './repo';
 
 type Sort = 'updated' | 'created' | 'name';
@@ -74,7 +75,9 @@ export default function Library() {
       return n;
     });
   const bulkStatus = async (st: CaseStatus) => {
+    const before = await db.cases.bulkGet([...sel]);
     await db.cases.bulkUpdate([...sel].map((key) => ({ key, changes: { status: st, updatedAt: Date.now() } })));
+    for (const row of before) if (row && row.status !== st) void trackStatusChanged(row, st);
     setSel(new Set());
   };
   const bulkTrash = async () => {

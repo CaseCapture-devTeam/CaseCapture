@@ -3,6 +3,7 @@ import { db, kvGet, kvSet, type CustomTemplate } from '@/storage/db';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/catalog';
 import type { CaseRecord, OutputFormat, PhotoRecord } from '@/domain/types';
 import { getCase, listPhotos, saveCase, snapshot } from '@/features/cases/repo';
+import { ensureSyncId } from '@/features/sync/syncId';
 
 /* ---------------- App settings (profile, branding, defaults) ---------------- */
 export interface AppSettings {
@@ -138,6 +139,8 @@ export const useEditor = create<EditorState>((set, get) => {
       set({ loading: true, missing: false, c: null, photos: [], past: [], future: [] });
       const [c, photos] = await Promise.all([getCase(id), listPhotos(id)]);
       if (!c) return set({ loading: false, missing: true });
+      // Older cases get their anonymous sync id now, so the copy in memory always has the one saved in the database.
+      c.syncId = await ensureSyncId(c);
       set({ c, photos, loading: false, save: 'saved', savedAt: c.updatedAt });
     },
 

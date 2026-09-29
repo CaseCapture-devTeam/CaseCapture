@@ -1,4 +1,4 @@
-import type { LicenceClaims } from '@casecapture/shared';
+import type { LicenceClaims, SyncRequest, SyncResponse } from '@casecapture/shared';
 
 /** Everything the web app knows about the CaseCapture server's sign-in API (all calls go to `/v1`). */
 
@@ -35,13 +35,16 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly fields: Record<string, string>;
+  /** For `invalid_event` answers: position of the refused event in the batch that was sent. */
+  readonly index: number | null;
 
-  constructor(status: number, code: string, message = code, fields: Record<string, string> = {}) {
+  constructor(status: number, code: string, message = code, fields: Record<string, string> = {}, index: number | null = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.fields = fields;
+    this.index = index;
   }
 }
 
@@ -62,7 +65,7 @@ function normaliseFields(raw: unknown): Record<string, string> {
 
 /** Turn a non-2xx response into an ApiError. An empty / non-JSON server error means the server isn't answering properly. */
 export async function toApiError(res: Response): Promise<ApiError> {
-  let body: { error?: { code?: unknown; message?: unknown; fields?: unknown } } | null;
+  let body: { error?: { code?: unknown; message?: unknown; fields?: unknown; index?: unknown } } | null;
   try {
     body = await res.json();
   } catch {
@@ -70,7 +73,8 @@ export async function toApiError(res: Response): Promise<ApiError> {
   }
   const e = body?.error;
   if (typeof e?.code === 'string') {
-    return new ApiError(res.status, e.code, typeof e.message === 'string' ? e.message : e.code, normaliseFields(e.fields));
+    const index = typeof e.index === 'number' && Number.isInteger(e.index) && e.index >= 0 ? e.index : null;
+    return new ApiError(res.status, e.code, typeof e.message === 'string' ? e.message : e.code, normaliseFields(e.fields), index);
   }
   return new ApiError(res.status, res.status >= 500 ? 'offline' : 'unknown', `HTTP ${res.status}`);
 }
@@ -185,6 +189,8 @@ export const api = {
   resendVerification: () => authed<{ ok: true }>('POST', '/auth/resend-verification'),
   me: () => authed<{ user: UserDto }>('GET', '/me'),
   licence: () => authed<{ licence: string }>('GET', '/licence'),
+  /** Send a batch of anonymous usage events; the answer carries a fresh licence card. */
+  sync: (body: SyncRequest) => authed<SyncResponse>('POST', '/sync', body),
 };
 
 export type { LicenceClaims };

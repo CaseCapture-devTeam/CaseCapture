@@ -94,6 +94,13 @@ export interface CaseRecord {
   /** Drive folder id once synced. */
   driveFolderId?: string | null;
   driveSyncedAt?: number | null;
+  /**
+   * Random UUID that stands for this case in the anonymous usage events sent to the server (the local `id` is not
+   * a UUID and must never change). Filled in by the database upgrade and, for anything older, by `ensureSyncId`.
+   */
+  syncId?: string;
+  /** When this case was counted against the licence (first export, or creation on the "create" rule). null = not yet. */
+  countedAt?: number | null;
 }
 
 export interface PhotoRecord {

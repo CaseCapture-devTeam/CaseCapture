@@ -9,6 +9,7 @@ import { loadUserState, resetUserState } from './app/userState';
 import { ConfirmHost, ToastHost } from './ui/overlays';
 import { LightboxHost } from './ui/Lightbox';
 import { NewCaseDialog } from './features/cases/newCase';
+import { QuotaDialog } from './features/sync/QuotaDialog';
 import { Dashboard } from './features/dashboard/Dashboard';
 import { AuthGate, PublicOnly } from './features/auth/AuthGate';
 import { startSession } from './features/auth/session';
@@ -21,6 +22,7 @@ import VerifyEmailPage from './features/auth/VerifyEmailPage';
 const Library = lazy(() => import('./features/cases/Library'));
 const Editor = lazy(() => import('./features/cases/editor/Editor'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
+const SubscriptionPage = lazy(() => import('./features/subscription/SubscriptionPlaceholder'));
 
 /**
  * The signed-in app. It only mounts after the dentist's own database is open, and it is keyed by user id
@@ -38,6 +40,7 @@ function Root() {
         <AppShell />
       </Suspense>
       <NewCaseDialog />
+      <QuotaDialog />
       <ConfirmHost />
       <ToastHost />
       <LightboxHost />
@@ -58,6 +61,7 @@ const router = createBrowserRouter([
       { path: '/cases', element: <Suspense fallback={<Loading />}><Library /></Suspense> },
       { path: '/cases/:id/:step?', element: <Suspense fallback={<Loading />}><Editor /></Suspense> },
       { path: '/settings/:tab?', element: <Suspense fallback={<Loading />}><SettingsPage /></Suspense> },
+      { path: '/subscription', element: <Suspense fallback={<Loading />}><SubscriptionPage /></Suspense> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

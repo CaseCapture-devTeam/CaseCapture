@@ -2,6 +2,7 @@ import { db } from '@/storage/db';
 import type { CaseRecord, OutputSettings, PhotoRecord, Snapshot } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { uid } from '@/lib/text';
+import { trackCaseCreated, trackCaseDeleted, trackFeature } from '@/features/sync/caseEvents';
 
 export const DEFAULT_OUTPUT: OutputSettings = {
   formats: ['pptx'],
@@ -42,12 +43,24 @@ export function blankCase(sp: Specialty, defaults?: Partial<Pick<CaseRecord, 'do
     updatedAt: now,
     deletedAt: null,
     exportedAt: null,
+    syncId: crypto.randomUUID(),
+    countedAt: null,
   };
 }
 
 export async function saveCase(c: CaseRecord) {
   c.updatedAt = Date.now();
-  await db.cases.put(structuredClone(c));
+  const row = structuredClone(c);
+  await db.transaction('rw', db.cases, async () => {
+    // The anonymous sync id and the "already counted" stamp only ever move forward: an older copy of the case
+    // (undo, a restored version) must never wipe them from the database.
+    const prev = await db.cases.get(c.id);
+    if (prev) {
+      row.syncId = prev.syncId ?? row.syncId;
+      row.countedAt = prev.countedAt ?? row.countedAt ?? null;
+    }
+    await db.cases.put(row);
+  });
 }
 
 export async function getCase(id: string) {
@@ -73,6 +86,9 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
     exportedAt: null,
     driveFolderId: null,
     driveSyncedAt: null,
+    // A copy is a new case as far as usage is concerned: its own anonymous id, and not counted yet.
+    syncId: crypto.randomUUID(),
+    countedAt: null,
   };
   if (asTemplate) {
     copy.patient = { name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' };
@@ -99,6 +115,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
       await db.cases.put(copy);
     }
   });
+  void trackCaseCreated(copy);
+  void trackFeature(asTemplate ? 'template' : 'duplicate', copy.specialty);
   return copy.id;
 }
 
@@ -109,11 +127,14 @@ export async function restoreCase(id: string) {
   await db.cases.update(id, { deletedAt: null });
 }
 export async function deleteCaseForever(id: string) {
+  const row = await db.cases.get(id);
   await db.transaction('rw', db.cases, db.photos, db.snapshots, async () => {
     await db.photos.where('caseId').equals(id).delete();
     await db.snapshots.where('caseId').equals(id).delete();
     await db.cases.delete(id);
   });
+  // Only a real deletion is reported (moving to the trash is not).
+  if (row) void trackCaseDeleted(row);
 }
 /** Trash is kept for 30 days. */
 export async function purgeTrash() {

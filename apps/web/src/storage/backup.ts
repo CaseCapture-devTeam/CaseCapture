@@ -1,5 +1,6 @@
 import { db, type CustomTemplate, type KV, type LearnedItem, type PairItem, type PhotoCorrection } from './db';
 import type { CaseRecord, PhotoRecord, Snapshot } from '@/domain/types';
+import { trackFeature } from '@/features/sync/caseEvents';
 
 interface Manifest {
   app: 'casecapture';
@@ -53,7 +54,9 @@ export async function exportBackup(): Promise<Blob> {
     photosDir.file(`${p.id}.thumb.bin`, p.thumb);
   }
 
-  return zip.generateAsync({ type: 'blob' });
+  const blob = await zip.generateAsync({ type: 'blob' });
+  void trackFeature('backup');
+  return blob;
 }
 
 function pad(n: number) {
@@ -112,6 +115,9 @@ export async function importBackup(file: Blob): Promise<{ cases: number }> {
     async () => {
       for (const c of cases) {
         const existing = await db.cases.get(c.id);
+        // Backups from before usage sync have no anonymous id / counted stamp: keep the one on the device, else create one.
+        c.syncId ??= existing?.syncId ?? crypto.randomUUID();
+        c.countedAt ??= existing?.countedAt ?? null;
         if (!existing) {
           await db.cases.put(c);
           added++;
@@ -152,5 +158,6 @@ export async function importBackup(file: Blob): Promise<{ cases: number }> {
     },
   );
 
+  void trackFeature('restore');
   return { cases: added };
 }
