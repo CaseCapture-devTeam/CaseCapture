@@ -224,7 +224,6 @@ body.light .glow{opacity:.2}
 .thanks{font-family:var(--script);font-size:clamp(46px,9vw,110px);color:var(--ink);z-index:2}
 .genby{margin-top:18px;color:var(--mut);letter-spacing:.24em;text-transform:uppercase;font-size:12px;z-index:2}
 .cclogo{height:54px;margin-top:14px;z-index:2;position:relative}
-body:not(.light) .cclogo{filter:invert(1) brightness(1.7)}
 .nav{position:fixed;right:26px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:14px;z-index:50}
 .dot{width:11px;height:11px;border-radius:50%;border:1px solid var(--mut);background:transparent;cursor:pointer;padding:0;transition:.25s}
 .dot.on{background:var(--a);border-color:var(--a);box-shadow:0 0 14px var(--a);transform:scale(1.25)}
@@ -232,7 +231,6 @@ body:not(.light) .cclogo{filter:invert(1) brightness(1.7)}
 .brand{position:fixed;top:16px;left:22px;z-index:50;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
 .brand span{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut)}
 .brand img{height:24px;display:block}
-body:not(.light) .brand img{filter:invert(1) brightness(1.7)}
 .presenter{position:fixed;top:16px;right:26px;z-index:50;text-align:right;max-width:40vw}
 .presenter span{display:block;font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut)}
 .presenter b{font-size:14px;color:var(--ink);font-weight:700;line-height:1.15;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

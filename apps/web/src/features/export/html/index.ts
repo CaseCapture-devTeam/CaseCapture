@@ -82,7 +82,8 @@ export async function caseHtmlData(ctx: DeckContext) {
     motion: c.output.motion,
     arrange: c.output.arrange,
     bgfx: c.output.bgfx,
-    logo: ctx.assets.cap,
+    // Light page styles get the navy/cyan logo; dark styles get the light-on-dark version.
+    logo: st.light ? ctx.assets.cap : ctx.assets.capCard,
     ...styleVars,
     titleFontData,
     titleFontFmt: wf?.fmt ?? 'truetype',

@@ -11,6 +11,8 @@ import { renderWidgetSlide } from '@/features/specialties/widgets/slides';
 
 export const HLY = 'FFE873';
 export const HLTX = '4A3B00';
+/** Width ÷ height of the two-tone wordmark (viewBox 1216 × 338). */
+const LOGO_RATIO = 1216 / 338;
 const W = 13.333;
 const H = 7.5;
 
@@ -88,7 +90,7 @@ export function header(ctx: DeckContext, slide: Slide, title: string, right?: st
 
 /* ---------- masters (locked branding) ---------- */
 function capGeo() {
-  const lh = 0.3, lw = lh * 4.165, mR = 0.14, mB = 0.1;
+  const lh = 0.3, lw = lh * LOGO_RATIO, mR = 0.14, mB = 0.1;
   const lx = W - lw - mR, ly = H - lh - mB;
   const tw = 0.95, tx = lx - tw - 0.06;
   return { lh, lw, lx, ly, tw, tx };
@@ -110,7 +112,7 @@ function ensureBaseMaster(ctx: DeckContext, t: Target) {
   t.defineSlideMaster({ title: 'CCBASE', background: { color: 'FFFFFF' }, objects: capObjs(ctx) });
 }
 function coverGeo() {
-  const HH = 1.8, ch = 0.62, cw = ch * 3.673, cx = W - cw - 0.22, cy = (HH - ch) / 2;
+  const HH = 1.8, ch = 0.62, cw = ch * LOGO_RATIO, cx = W - cw - 0.22, cy = (HH - ch) / 2;
   return { HH, ch, cw, cx, cy };
 }
 function coverChrome(ctx: DeckContext) {

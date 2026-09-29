@@ -33,7 +33,7 @@ export interface DeckContext {
   doctor: string;
   ageStr: string;
   brand: Branding;
-  /** CaseCapture wordmark PNGs (data URLs). */
+  /** Two-tone CaseCapture wordmark PNGs (data URLs): `cap` for light backgrounds, `capCard` for dark ones. */
   assets: { cap: string; capCard: string };
   watermark: string | null;
   problemCols: { name: string; items: Tag[] }[];
@@ -76,7 +76,7 @@ export async function buildContext(
         dataUrl: await blobToDataUrl(p.blob),
       })),
   );
-  const [cap, capCard] = await Promise.all([assetDataUrl('/brand/wordmark.png'), assetDataUrl('/brand/wordmark-card.png')]);
+  const [cap, capCard] = await Promise.all([assetDataUrl('/brand/wordmark-color.png'), assetDataUrl('/brand/wordmark-color-dark.png')]);
   const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '');
   return {
     c,
