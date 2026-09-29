@@ -5,12 +5,14 @@ import { runMigrations } from './db/migrate.js';
 import { createApp } from './app.js';
 import { ConsoleMailer, ResendMailer } from './services/mailer.js';
 import { LocalFileStorage } from './services/files.js';
+import { ensureDevAccounts } from './services/devAccounts.js';
 
 const config = loadConfig();
 const dbHandle = createDb(config.DATABASE_URL);
 
 if (config.NODE_ENV !== 'production') {
   await runMigrations(dbHandle);
+  await ensureDevAccounts(dbHandle.db);
 }
 
 const mailer = config.RESEND_API_KEY ? new ResendMailer(config.RESEND_API_KEY, config.MAIL_FROM) : new ConsoleMailer();
