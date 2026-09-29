@@ -1,0 +1,9 @@
+legacy
+node_modules
+dist
+.claude
+design-system
+package-lock.json
+apps/web/src/features/specialties/legacyData.ts
+apps/web/src/features/export/styles.ts
+apps/web/src/features/export/html/buildCaseHtml.ts

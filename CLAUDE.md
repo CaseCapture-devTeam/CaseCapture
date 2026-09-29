@@ -1,0 +1,37 @@
+# CaseCapture — project rules for Claude
+
+CaseCapture turns dental case photos + clinical notes into PowerPoint, PDF and an interactive web page,
+tailored per dental specialty. The owner is a dentist with strong business experience and **no technical
+background**. Master plan: see `docs/PLAN.md`.
+
+## Working agreement (always follow)
+
+1. **Explain decisions simply.** Every critical or technical decision goes to the owner as a short plain-language
+   table: option → what it means for the business → recommendation. No jargon without a one-line explanation.
+2. **Production quality only.** Typed code, tests, accessible & responsive UI (phone/tablet/desktop), English + Arabic
+   (RTL), light + dark. Use the `ui-ux-pro-max` skill (and `craft`) for any UI work; follow
+   `design-system/casecapture/DECISIONS.md` over the generated `MASTER.md` where they differ.
+3. **Model strategy.** Big requests: plan first (plan mode, Opus) and get approval. Small requests: think with Opus,
+   implement with a **Sonnet** sub-agent (`Agent` tool, `model: "sonnet"`), then review the diff with Opus before
+   reporting.
+4. **Git.** Claude owns the repo. Never commit to `main` directly (except the initial baseline). One branch per request:
+   `feat/…`, `fix/…`, `chore/…`, `docs/…`. Conventional commit messages (`feat(auth): …`). **Merge to `main` only when
+   the owner says so after manually testing.** Give the owner a plain-language test checklist per branch.
+5. **Privacy principle.** Patient data (names, photos, clinical notes) never goes to our server — only to the
+   dentist's device and their own backup provider (Google Drive). The server stores accounts, subscriptions,
+   payments and anonymous usage stats only.
+
+## Stack
+
+- `apps/web` — React 18 + TypeScript + Vite PWA, Tailwind v4 tokens (`src/styles/index.css`), Radix UI, Dexie
+  (IndexedDB), i18next (en/ar). Offline-first; heavy engines (pptxgenjs, pdf-lib, tesseract) are lazy-loaded.
+- `apps/api` — Node + TypeScript, Hono, PostgreSQL via Drizzle (PGlite in development), Zod validation.
+- `packages/shared` — Zod schemas, types, licence/quota logic, API client, sync engine core.
+- `legacy/` — the v1 single-file prototype (reference only, never edit).
+
+## Conventions
+
+- Colours/spacing only from tokens in `src/styles/index.css`; logical CSS (`ms-/me-/start-/end-`) for RTL.
+- No emoji icons in UI (Lucide icons). 44px minimum touch targets. Every async surface has loading/empty/error states.
+- Money as integer piasters; times in UTC; UUID ids; every DB change through a migration.
+- Commands (from repo root): `npm run dev`, `npm run build`, `npm test`, `npm run typecheck`, `npm run lint`.

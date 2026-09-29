@@ -1,0 +1,31 @@
+{
+  "name": "casecapture",
+  "private": true,
+  "version": "2.0.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @casecapture/web",
+    "build": "npm run build -w @casecapture/web",
+    "test": "npm run test -w @casecapture/web",
+    "typecheck": "npm run typecheck -w @casecapture/web",
+    "dev:api": "npm run dev -w @casecapture/api",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.11.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.12.0",
+    "prettier": "^3.9.9",
+    "typescript-eslint": "^8.71.0"
+  }
+}
