@@ -1,0 +1,57 @@
+import { Hono } from 'hono';
+import { syncRequestSchema, type SyncResponse } from '@casecapture/shared';
+import type { AppDeps } from '../app.js';
+import { ApiError, sendError } from '../lib/errors.js';
+import { requireAuth, getAuth } from '../lib/authMiddleware.js';
+import { issueLicence } from '../lib/licence.js';
+import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
+import { findUserById } from '../services/users.js';
+import { ingestSyncBatch } from '../services/syncIngest.js';
+
+export const SYNC_RATE_LIMIT_PER_MINUTE = 120;
+
+export function createSyncRoutes(deps: AppDeps): Hono {
+  const app = new Hono();
+  const { db, config, now } = deps;
+  const limiter = createRateLimiter({ windowMs: 60 * 1000, max: SYNC_RATE_LIMIT_PER_MINUTE });
+
+  app.use('/sync', requireAuth(config));
+  app.use('/sync', rateLimitMiddleware(limiter, now, (c) => `sync:${getAuth(c).userId}`));
+
+  app.post('/sync', async (c) => {
+    const { userId } = getAuth(c);
+
+    let raw: unknown;
+    try {
+      raw = await c.req.json();
+    } catch {
+      throw new ApiError(422, 'invalid_json', 'The request body must be valid JSON.');
+    }
+
+    const parsed = syncRequestSchema.safeParse(raw);
+    if (!parsed.success) {
+      // Never echo values back (they could be free text); report only paths and issue codes.
+      const eventIssues = parsed.error.issues.filter((i) => i.path[0] === 'events' && typeof i.path[1] === 'number');
+      if (eventIssues.length > 0) {
+        const index = Math.min(...eventIssues.map((i) => i.path[1] as number));
+        const fields = eventIssues
+          .filter((i) => i.path[1] === index)
+          .map((i) => ({ path: i.path.slice(2).join('.'), code: i.code }));
+        return c.json({ error: { code: 'invalid_event', message: 'An event in the batch is not allowed.', index, fields } }, 422);
+      }
+      const fields = parsed.error.issues.map((i) => ({ path: i.path.join('.'), code: i.code }));
+      return sendError(c, 422, 'validation_failed', 'The request is invalid.', fields);
+    }
+
+    const user = await findUserById(db, userId);
+    if (!user) return sendError(c, 401, 'unauthorized', 'Account no longer exists.');
+    if (user.status === 'suspended') return sendError(c, 403, 'account_suspended', 'This account has been suspended.');
+
+    const { accepted } = await ingestSyncBatch(db, userId, parsed.data, now());
+    const licence = await issueLicence(config, db, { id: user.id, name: user.name }, now());
+    const body: SyncResponse = { accepted, licence, notifications: [] };
+    return c.json(body, 200);
+  });
+
+  return app;
+}

@@ -7,6 +7,9 @@ import * as schema from './schema.js';
 
 export type Db = NodePgDatabase<typeof schema> | PgliteDatabase<typeof schema>;
 
+/** The query surface shared by a database and a transaction (what services need inside `transaction`). */
+export type DbExecutor = Pick<NodePgDatabase<typeof schema>, 'select' | 'insert' | 'update' | 'delete' | 'execute'>;
+
 export interface DbHandle {
   db: Db;
   kind: 'pglite' | 'pg';

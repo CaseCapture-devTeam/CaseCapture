@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
-import { verifyLicence, licenceStatus, type LicenceClaims } from './licence.js';
+import { verifyLicence, licenceStatus, canCountCase, type LicenceClaims } from './licence.js';
+
+const TRIAL_FIELDS = {
+  v: 2 as const,
+  plan: { id: 'trial', name: 'Free trial', billing: null },
+  features: { formats: ['pptx', 'pdf', 'html'] as ('pptx' | 'pdf' | 'html')[], watermark: false, branding: true, driveBackup: false, templates: true },
+  quota: { monthlyLimit: null, usedThisPeriod: 0, periodStart: 0, periodEnd: 0, bonusRemaining: 0, trialLimit: 3, trialUsed: 0, isTrial: true },
+  subscriptionEnd: null,
+};
 
 async function makeKeys() {
   const { publicKey, privateKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519', extractable: true });
@@ -15,9 +23,7 @@ async function signLicence(privateKey: CryptoKey, overrides: Partial<Omit<Licenc
   const claims: Omit<LicenceClaims, 'iat' | 'exp'> = {
     sub: 'user-1',
     name: 'Dr Mona',
-    plan: { id: 'trial', name: 'Free trial' },
-    limits: { cases: 3 },
-    used: { cases: 0 },
+    ...TRIAL_FIELDS,
     countRule: 'export',
     offlineUntil,
     serverTime: now,
@@ -39,7 +45,8 @@ describe('verifyLicence', () => {
     const claims = await verifyLicence(token, publicJwk);
     expect(claims.sub).toBe('user-1');
     expect(claims.plan.id).toBe('trial');
-    expect(claims.limits.cases).toBe(3);
+    expect(claims.quota.trialLimit).toBe(3);
+    expect(claims.v).toBe(2);
   });
 
   it('rejects a tampered token', async () => {
@@ -64,9 +71,7 @@ describe('licenceStatus', () => {
   const base: LicenceClaims = {
     sub: 'user-1',
     name: 'Dr Mona',
-    plan: { id: 'trial', name: 'Free trial' },
-    limits: { cases: 3 },
-    used: { cases: 0 },
+    ...TRIAL_FIELDS,
     countRule: 'export',
     offlineUntil: 1_000_000,
     serverTime: 500_000,
@@ -92,5 +97,38 @@ describe('licenceStatus', () => {
     const lastServerTime = 600_000;
     const now = lastServerTime - 2 * 60 * 1000;
     expect(licenceStatus(base, now, lastServerTime)).toBe('ok');
+  });
+});
+
+type Quota = LicenceClaims['quota'];
+const q = (over: Partial<Quota>): Pick<LicenceClaims, 'quota'> => ({ quota: { ...TRIAL_FIELDS.quota, ...over } });
+
+describe('canCountCase', () => {
+  it('trial: allows until trialUsed + pending reaches trialLimit', () => {
+    expect(canCountCase(q({ trialUsed: 1 }), 0, 0)).toEqual({ allowed: true, remaining: 2 });
+    expect(canCountCase(q({ trialUsed: 1 }), 1, 0)).toEqual({ allowed: true, remaining: 1 });
+    expect(canCountCase(q({ trialUsed: 1 }), 2, 0)).toEqual({ allowed: false, remaining: 0, reason: 'trial_exhausted' });
+    expect(canCountCase(q({ trialUsed: 3 }), 0, 0).reason).toBe('trial_exhausted');
+  });
+
+  const plan = { isTrial: false, monthlyLimit: 20, periodStart: 1000, periodEnd: 2000 };
+
+  it('plan: unlimited is always allowed with null remaining', () => {
+    expect(canCountCase(q({ ...plan, monthlyLimit: null, usedThisPeriod: 999 }), 50, 1500)).toEqual({ allowed: true, remaining: null });
+  });
+
+  it('plan: allowed while used + pending < limit', () => {
+    expect(canCountCase(q({ ...plan, usedThisPeriod: 18 }), 1, 1500)).toEqual({ allowed: true, remaining: 1 });
+    expect(canCountCase(q({ ...plan, usedThisPeriod: 18 }), 2, 1500)).toEqual({ allowed: false, remaining: 0, reason: 'limit_reached' });
+  });
+
+  it('plan: bonus cases extend the limit', () => {
+    expect(canCountCase(q({ ...plan, usedThisPeriod: 20, bonusRemaining: 5 }), 4, 1500)).toEqual({ allowed: true, remaining: 1 });
+    expect(canCountCase(q({ ...plan, usedThisPeriod: 20, bonusRemaining: 5 }), 5, 1500).allowed).toBe(false);
+  });
+
+  it('plan: an expired period counts as zero used', () => {
+    expect(canCountCase(q({ ...plan, usedThisPeriod: 20 }), 0, 2001)).toEqual({ allowed: true, remaining: 20 });
+    expect(canCountCase(q({ ...plan, usedThisPeriod: 20 }), 0, 2000).allowed).toBe(false);
   });
 });

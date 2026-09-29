@@ -1,7 +1,9 @@
 import { importJWK, SignJWT } from 'jose';
+import type { LicenceClaims } from '@casecapture/shared';
 import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
 import { getAppSettings } from '../services/settings.js';
+import { getEntitlement } from '../services/entitlement.js';
 import { getUsage } from '../services/usage.js';
 
 export interface LicenceUser {
@@ -13,25 +15,39 @@ const ISSUER = 'casecapture';
 const AUDIENCE = 'casecapture-app';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Sign a fresh licence card JWT (EdDSA) for a user, using current app_settings. */
+/** Sign a fresh licence card (v2) JWT (EdDSA) for a user from their entitlement, usage and app_settings. */
 export async function issueLicence(config: Config, db: Db, user: LicenceUser, now: number): Promise<string> {
   if (!config.LICENCE_PRIVATE_JWK) {
     throw new Error('LICENCE_PRIVATE_JWK is not configured');
   }
   const settings = await getAppSettings(db);
-  const usage = await getUsage(user.id);
+  const ent = await getEntitlement(db, user.id, now, settings);
+  const usage = await getUsage(db, user.id, ent);
   const offlineUntil = now + settings.offlineGraceDays * DAY_MS;
 
-  const privateKey = await importJWK(config.LICENCE_PRIVATE_JWK, 'EdDSA');
-  return new SignJWT({
+  const claims: Omit<LicenceClaims, 'sub' | 'iat' | 'exp'> = {
+    v: 2,
     name: user.name,
-    plan: { id: 'trial', name: 'Free trial' },
-    limits: { cases: settings.trialCases },
-    used: usage,
+    plan: ent.plan,
+    features: ent.features,
+    quota: {
+      monthlyLimit: ent.monthlyLimit,
+      usedThisPeriod: usage.usedThisPeriod,
+      periodStart: ent.periodStart,
+      periodEnd: ent.periodEnd,
+      bonusRemaining: usage.bonusRemaining,
+      trialLimit: ent.trialLimit,
+      trialUsed: usage.trialUsed,
+      isTrial: ent.isTrial,
+    },
+    subscriptionEnd: ent.subscriptionEnd,
     countRule: settings.countRule,
     offlineUntil,
     serverTime: now,
-  })
+  };
+
+  const privateKey = await importJWK(config.LICENCE_PRIVATE_JWK, 'EdDSA');
+  return new SignJWT({ ...claims })
     .setProtectedHeader({ alg: 'EdDSA' })
     .setSubject(user.id)
     .setIssuer(ISSUER)

@@ -95,7 +95,8 @@ describe('POST /v1/auth/register', () => {
     const claims = await verifyLicence(body.licence, ctx.config.LICENCE_PUBLIC_JWK!);
     expect(claims.sub).toBe(body.user.id);
     expect(claims.plan.id).toBe('trial');
-    expect(claims.limits.cases).toBe(3);
+    expect(claims.v).toBe(2);
+    expect(claims.quota).toMatchObject({ isTrial: true, trialLimit: 3, trialUsed: 0 });
     expect(claims.countRule).toBe('export');
 
     const tamperedParts = body.licence.split('.');

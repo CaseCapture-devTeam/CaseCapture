@@ -1,18 +1,39 @@
 import { importJWK, jwtVerify, type JWK } from 'jose';
 
+export type LicenceFormat = 'pptx' | 'pdf' | 'html';
+
 export interface LicenceClaims {
+  v: 2;
   sub: string;
   name: string;
   plan: {
     id: 'trial' | string;
     name: string;
+    billing: 'monthly' | 'yearly' | null;
   };
-  limits: {
-    cases: number | null;
+  features: {
+    formats: LicenceFormat[];
+    watermark: boolean;
+    branding: boolean;
+    driveBackup: boolean;
+    templates: boolean;
   };
-  used: {
-    cases: number;
+  quota: {
+    /** Cases per period; null = unlimited. For the trial this is null (use trialLimit). */
+    monthlyLimit: number | null;
+    usedThisPeriod: number;
+    /** ms epoch; 0 for the trial. */
+    periodStart: number;
+    /** ms epoch; 0 for the trial. */
+    periodEnd: number;
+    /** Extra-pack cases still available (never expire). */
+    bonusRemaining: number;
+    trialLimit: number;
+    trialUsed: number;
+    isTrial: boolean;
   };
+  /** ms epoch when the current subscription ends; null on the trial. */
+  subscriptionEnd: number | null;
   countRule: 'export' | 'create';
   /** ms epoch: how long the app may keep working offline before this licence goes stale. */
   offlineUntil: number;
@@ -53,4 +74,30 @@ export function licenceStatus(claims: LicenceClaims, now: number, lastServerTime
     return 'grace_expired';
   }
   return 'ok';
+}
+
+export interface CanCountResult {
+  allowed: boolean;
+  /** Cases that can still be counted (after `pendingLocal`); null = unlimited. */
+  remaining: number | null;
+  reason?: 'trial_exhausted' | 'limit_reached';
+}
+
+/**
+ * Decide whether one more (not yet counted) case may be counted against the licence.
+ * `pendingLocal` = cases this device has already counted but the server has not yet
+ * seen in a licence. Trial: trialUsed + pending < trialLimit. Plan: an expired period
+ * counts as 0 used; allowed if unlimited or used + pending < monthlyLimit + bonusRemaining.
+ */
+export function canCountCase(claims: Pick<LicenceClaims, 'quota'>, pendingLocal: number, now: number): CanCountResult {
+  const q = claims.quota;
+  const pending = Math.max(0, pendingLocal);
+  if (q.isTrial) {
+    const remaining = Math.max(0, q.trialLimit - q.trialUsed - pending);
+    return remaining > 0 ? { allowed: true, remaining } : { allowed: false, remaining: 0, reason: 'trial_exhausted' };
+  }
+  if (q.monthlyLimit === null) return { allowed: true, remaining: null };
+  const used = now > q.periodEnd ? 0 : q.usedThisPeriod;
+  const remaining = Math.max(0, q.monthlyLimit + q.bonusRemaining - used - pending);
+  return remaining > 0 ? { allowed: true, remaining } : { allowed: false, remaining: 0, reason: 'limit_reached' };
 }

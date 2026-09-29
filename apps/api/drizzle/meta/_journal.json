@@ -8,6 +8,13 @@
       "when": 1790681826605,
       "tag": "0000_plain_mauler",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1790693709556,
+      "tag": "0001_past_silk_fever",
+      "breakpoints": true
     }
   ]
 }

@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   trial_cases: 3,
   count_rule: 'export',
   offline_grace_days: 14,
+  trial_features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true },
 };
 
 async function seedAppSettings(handle: DbHandle): Promise<void> {
