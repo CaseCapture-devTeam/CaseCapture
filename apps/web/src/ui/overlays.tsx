@@ -85,6 +85,8 @@ interface ConfirmReq {
   title: string;
   body?: string;
   confirmLabel?: string;
+  /** Words for the dismiss button (default "Cancel"): use something clearer when the action itself is a cancellation. */
+  cancelLabel?: string;
   danger?: boolean;
   resolve: (ok: boolean) => void;
 }
@@ -111,7 +113,7 @@ export function ConfirmHost() {
       size="sm"
       footer={
         <>
-          <Button onClick={() => close(false)}>{t('common.cancel')}</Button>
+          <Button onClick={() => close(false)}>{req?.cancelLabel ?? t('common.cancel')}</Button>
           <Button variant={req?.danger ? 'danger' : 'primary'} onClick={() => close(true)} autoFocus>
             {req?.confirmLabel ?? t('common.confirm')}
           </Button>

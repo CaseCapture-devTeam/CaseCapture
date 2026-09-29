@@ -1,0 +1,144 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import * as RMenu from '@radix-ui/react-dropdown-menu';
+import { useTranslation } from 'react-i18next';
+import { Bell, BellRing, CircleCheck, CircleX, Clock, Layers, Receipt, type LucideIcon } from 'lucide-react';
+import type { NotificationDto } from '@casecapture/shared';
+import { cx } from '@/ui/primitives';
+import { useRelativeTime } from '@/lib/hooks';
+import { useBilling } from './store';
+import { describeNotification } from './logic';
+import { notificationText } from './notifications';
+
+const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, unknown: Bell };
+const TONE: Record<string, string> = {
+  plan_active: 'bg-ok-soft text-ok',
+  pack_added: 'bg-ok-soft text-ok',
+  rejected: 'bg-danger-soft text-danger',
+  submitted: 'bg-accent-soft text-accent-text',
+  expiring: 'bg-warn-soft text-warn',
+  unknown: 'bg-surface-2 text-ink-2',
+};
+
+/**
+ * The notification bell with an unread-count badge. Opening it shows the latest notices (approved, rejected, …) and
+ * marks them read. `variant="rail"` is the wide row for the dark side rail; `"icon"` is a round button for a page header.
+ */
+export function NotificationBell({ variant = 'icon', compact = false }: { variant?: 'rail' | 'icon'; compact?: boolean }) {
+  const { t, i18n } = useTranslation();
+  const rel = useRelativeTime();
+  const list = useBilling((s) => s.notifications);
+  const unread = useBilling((s) => s.unreadCount);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+
+  const label = unread > 0 ? t('bell.labelUnread', { count: unread }) : t('bell.label');
+  const Icon = unread > 0 ? BellRing : Bell;
+  const badge = unread > 0 && (
+    <span
+      aria-hidden
+      className="absolute -top-1 end-0 grid min-w-[18px] place-items-center rounded-full bg-danger px-1 text-[11px] font-bold leading-[18px] text-white tnum"
+    >
+      {unread > 99 ? '99+' : unread}
+    </span>
+  );
+
+  return (
+    <RMenu.Root
+      onOpenChange={(open) => {
+        if (open) {
+          // Remember which ones were new so they stay highlighted while the list is open, then mark them read.
+          setFresh(new Set(list.filter((n) => !n.readAt).map((n) => n.id)));
+          void useBilling.getState().markAllRead();
+        }
+      }}
+    >
+      <RMenu.Trigger asChild>
+        {variant === 'rail' ? (
+          <button
+            type="button"
+            aria-label={label}
+            title={t('bell.label')}
+            className={cx(
+              'flex h-10 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium text-rail-text',
+              'transition-[background-color,color] duration-150 hover:bg-rail-active/70 hover:text-white data-[state=open]:bg-rail-active data-[state=open]:text-white',
+              compact ? 'justify-center' : 'justify-center lg:justify-start',
+            )}
+          >
+            <span className="relative">
+              <Icon className="size-5" aria-hidden />
+              {badge}
+            </span>
+            <span className={cx('hidden', !compact && 'lg:inline')}>{t('bell.label')}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={label}
+            title={t('bell.label')}
+            className="relative grid size-11 shrink-0 place-items-center rounded-xl border border-line bg-surface text-ink-2 transition-[background-color,border-color] duration-150 hover:border-line-strong hover:bg-surface-2 hover:text-ink"
+          >
+            <Icon className="size-5" aria-hidden />
+            {badge}
+          </button>
+        )}
+      </RMenu.Trigger>
+      <RMenu.Portal>
+        <RMenu.Content
+          side={variant === 'rail' ? 'top' : 'bottom'}
+          align={variant === 'rail' ? 'start' : 'end'}
+          sideOffset={8}
+          collisionPadding={12}
+          className="z-[var(--z-popover)] w-[22rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border border-line bg-surface shadow-lg data-[state=open]:animate-[menu-in_140ms_ease-out]"
+        >
+          <div className="flex items-center justify-between border-b border-line px-4 py-3">
+            <h2 className="text-[14.5px] font-bold text-ink">{t('bell.title')}</h2>
+          </div>
+          {list.length === 0 ? (
+            <div className="flex flex-col items-center px-6 py-9 text-center">
+              <span className="mb-3 grid size-11 place-items-center rounded-2xl bg-surface-2 text-ink-3">
+                <Bell className="size-5" aria-hidden />
+              </span>
+              <p className="text-[14px] font-semibold text-ink">{t('bell.emptyTitle')}</p>
+              <p className="mt-1 text-[13px] text-ink-3">{t('bell.emptyBody')}</p>
+            </div>
+          ) : (
+            <ul className="scroll-thin max-h-[min(24rem,60dvh)] overflow-y-auto py-1">
+              {list.map((n) => (
+                <li key={n.id}>
+                  <Row n={n} isNew={fresh.has(n.id)} rel={rel} lang={i18n.language} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </RMenu.Content>
+      </RMenu.Portal>
+    </RMenu.Root>
+  );
+}
+
+function Row({ n, isNew, rel, lang }: { n: NotificationDto; isNew: boolean; rel: (ts: number) => string; lang: string }) {
+  const { t } = useTranslation();
+  const kind = describeNotification(n, lang).kind;
+  const text = notificationText(n, t, lang);
+  const Icon = ICON[kind] ?? Bell;
+  return (
+    <RMenu.Item asChild>
+      <Link
+        to={kind === 'submitted' ? '/admin/requests' : '/subscription'}
+        className={cx('flex cursor-pointer items-start gap-3 px-4 py-3 outline-none data-[highlighted]:bg-surface-2', isNew && 'bg-accent-soft/40')}
+      >
+        <span className={cx('mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl', TONE[kind] ?? TONE.unknown)}>
+          <Icon className="size-[18px]" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13.5px] font-semibold leading-snug text-ink">{text.title}</span>
+          {text.body && <span className="mt-0.5 block text-[13px] leading-snug text-ink-3">{text.body}</span>}
+          <span className="mt-1 block text-[12px] text-ink-3">{rel(new Date(n.createdAt).getTime())}</span>
+        </span>
+        {isNew && (
+          <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent" aria-label={t('bell.new')} />
+        )}
+      </Link>
+    </RMenu.Item>
+  );
+}

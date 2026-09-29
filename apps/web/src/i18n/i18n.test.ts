@@ -1,0 +1,87 @@
+// @vitest-environment node
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import en from './en';
+import ar from './ar';
+
+/** "a.b_one" and "a.b_other" are the plural forms of "a.b". */
+const PLURAL = /_(zero|one|two|few|many|other)$/;
+
+function flatten(obj: unknown, prefix = '', out = new Set<string>()): Set<string> {
+  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (v && typeof v === 'object') flatten(v, key, out);
+    else out.add(key.replace(PLURAL, ''));
+  }
+  return out;
+}
+
+function sourceFiles(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) sourceFiles(p, out);
+    else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && !p.includes(join('src', 'i18n'))) out.push(p);
+  }
+  return out;
+}
+
+describe('translations', () => {
+  const enKeys = flatten(en);
+  const arKeys = flatten(ar);
+
+  it('every English string has an Arabic one, and the other way round', () => {
+    expect([...enKeys].filter((k) => !arKeys.has(k))).toEqual([]);
+    expect([...arKeys].filter((k) => !enKeys.has(k))).toEqual([]);
+  });
+
+  it('every plural string has all the forms its language needs', () => {
+    const forms = (obj: Record<string, unknown>, lang: string) => {
+      const need = new Intl.PluralRules(lang).resolvedOptions().pluralCategories;
+      const missing: string[] = [];
+      const walk = (o: Record<string, unknown>, prefix: string) => {
+        const bases = new Map<string, Set<string>>();
+        for (const [k, v] of Object.entries(o)) {
+          if (v && typeof v === 'object') walk(v as Record<string, unknown>, prefix ? `${prefix}.${k}` : k);
+          else if (PLURAL.test(k)) {
+            const base = k.replace(PLURAL, '');
+            (bases.get(base) ?? bases.set(base, new Set()).get(base)!).add(k.slice(base.length + 1));
+          }
+        }
+        for (const [base, have] of bases) for (const c of need) if (!have.has(c) && !have.has('other')) missing.push(`${prefix}.${base}_${c}`);
+      };
+      walk(obj, '');
+      return missing;
+    };
+    expect(forms(en as unknown as Record<string, unknown>, 'en')).toEqual([]);
+    // Arabic must spell out all six forms for the plurals we added (counts of days, cases, devices).
+    const arNew = { subscription: ar.subscription, plans: ar.plans, checkout: ar.checkout, requests: ar.requests, notice: ar.notice, admin: ar.admin };
+    const need = ['zero', 'one', 'two', 'few', 'many', 'other'];
+    const missing: string[] = [];
+    const walk = (o: Record<string, unknown>, prefix: string) => {
+      const bases = new Map<string, Set<string>>();
+      for (const [k, v] of Object.entries(o)) {
+        if (v && typeof v === 'object') walk(v as Record<string, unknown>, `${prefix}.${k}`);
+        else if (PLURAL.test(k)) {
+          const base = k.replace(PLURAL, '');
+          (bases.get(base) ?? bases.set(base, new Set()).get(base)!).add(k.slice(base.length + 1));
+        }
+      }
+      for (const [base, have] of bases) for (const c of need) if (!have.has(c)) missing.push(`${prefix}.${base}_${c}`);
+    };
+    walk(arNew as unknown as Record<string, unknown>, 'ar');
+    expect(missing).toEqual([]);
+  });
+
+  it('every literal t("…") key used in the code exists', () => {
+    const root = join(__dirname, '..');
+    const used = new Set<string>();
+    for (const file of sourceFiles(root)) {
+      const src = readFileSync(file, 'utf8');
+      for (const m of src.matchAll(/\bt\(\s*'([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)'/g)) used.add(m[1]);
+    }
+    expect(used.size).toBeGreaterThan(100);
+    const missing = [...used].filter((k) => !enKeys.has(k.replace(PLURAL, '')));
+    expect(missing).toEqual([]);
+  });
+});

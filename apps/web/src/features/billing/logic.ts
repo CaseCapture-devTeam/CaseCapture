@@ -1,0 +1,291 @@
+import {
+  RECEIPT_MAX_BYTES,
+  RECEIPT_MIME_TYPES,
+  normalizePhone,
+  type BillingCycle,
+  type LicenceClaims,
+  type LocalizedText,
+  type NotificationDto,
+  type PackDto,
+  type PaymentPreview,
+  type PaymentRequestDto,
+  type PlanDto,
+  type SubscriptionResponse,
+} from '@casecapture/shared';
+
+/** Pure helpers behind the plan, checkout and notification screens (no React, no network) so they are easy to test. */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/* ------------------------------ money & text ------------------------------ */
+
+/** Piasters → "EGP 250" / "٢٥٠ ج.م.‏". Whole pounds only: prices are set in whole pounds. */
+export function formatMoney(piasters: number, lang: string): string {
+  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 0 }).format(piasters / 100);
+}
+
+export const pick = (text: LocalizedText | null | undefined, lang: string): string => (text ? (lang === 'ar' ? text.ar : text.en) || text.en : '');
+
+export function formatDate(iso: string | number, lang: string, withYear = true): string {
+  return new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) });
+}
+
+export function formatDateTime(iso: string | number, lang: string): string {
+  return new Date(iso).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+export const priceOf = (plan: Pick<PlanDto, 'priceMonthly' | 'priceYearly'>, billing: BillingCycle): number => (billing === 'yearly' ? plan.priceYearly : plan.priceMonthly);
+
+/** What a year costs per month when paid yearly (rounded to a whole piaster). */
+export const yearlyPerMonth = (plan: Pick<PlanDto, 'priceYearly'>): number => Math.round(plan.priceYearly / 12);
+
+/** "Save 17%": how much cheaper a year is than 12 monthly payments. 0 when there is no saving. */
+export function yearlySavingPercent(plan: Pick<PlanDto, 'priceMonthly' | 'priceYearly'>): number {
+  const twelve = plan.priceMonthly * 12;
+  if (twelve <= 0 || plan.priceYearly >= twelve) return 0;
+  return Math.round((1 - plan.priceYearly / twelve) * 100);
+}
+
+/** The biggest yearly saving over all plans (shown on the toggle). */
+export const bestSavingPercent = (plans: PlanDto[]): number => plans.reduce((m, p) => Math.max(m, yearlySavingPercent(p)), 0);
+
+/* ------------------------------ what to offer for each plan ------------------------------ */
+
+export type PlanAction = 'current' | 'upgrade' | 'choose' | 'switch';
+
+export interface CurrentRef {
+  planCode: string;
+  billing: BillingCycle;
+}
+
+/** Same rule as the server: a different plan whose monthly-equivalent price is strictly higher is an upgrade. */
+const perYear = (plan: Pick<PlanDto, 'priceMonthly' | 'priceYearly'>, billing: BillingCycle) => (billing === 'yearly' ? plan.priceYearly : plan.priceMonthly * 12);
+
+/**
+ * The button a plan card shows, given the billing choice on the toggle:
+ *  - current:  the plan you are on, with this billing (renewing is done from the "your plan" card)
+ *  - switch:   the plan you are on, but the other billing
+ *  - upgrade:  a different plan that costs more per month → starts now, leftover days carry over
+ *  - choose:   anything else (cheaper plan, or no paid plan yet) → starts when the current one ends, or right away on the trial
+ */
+export function planAction(plan: PlanDto, billing: BillingCycle, current: CurrentRef | null, allPlans: PlanDto[]): PlanAction {
+  if (!current) return 'choose';
+  if (current.planCode === plan.code) return current.billing === billing ? 'current' : 'switch';
+  const cur = allPlans.find((p) => p.code === current.planCode);
+  if (cur && perYear(plan, billing) > perYear(cur, current.billing)) return 'upgrade';
+  return 'choose';
+}
+
+/* ------------------------------ where the dentist stands ------------------------------ */
+
+export interface Standing {
+  kind: 'trial' | 'plan';
+  planCode: string | null;
+  /** Localized on screen; the licence card only has one name. */
+  planName: LocalizedText | string;
+  billing: BillingCycle | null;
+  endsAt: string | null;
+  daysLeft: number | null;
+  /** null = unlimited. For the trial: the free-case limit. */
+  limit: number | null;
+  used: number;
+  bonusRemaining: number;
+  periodEnd: string | null;
+}
+
+export const daysLeftUntil = (endIso: string | null, now: number): number | null => (endIso ? Math.max(0, Math.ceil((new Date(endIso).getTime() - now) / DAY_MS)) : null);
+
+/** From the server's answer. `pending` = cases counted on this device that the server has not been told about yet. */
+export function standingFromSubscription(sub: SubscriptionResponse, pending: number, now: number): Standing {
+  const u = sub.usage;
+  if (!sub.current) {
+    return {
+      kind: 'trial',
+      planCode: null,
+      planName: '',
+      billing: null,
+      endsAt: null,
+      daysLeft: null,
+      limit: sub.trial.limit,
+      used: Math.min(sub.trial.limit, sub.trial.used + pending),
+      bonusRemaining: u.bonusRemaining,
+      periodEnd: null,
+    };
+  }
+  const expired = u.periodEnd !== null && now > new Date(u.periodEnd).getTime();
+  return {
+    kind: 'plan',
+    planCode: sub.current.planCode,
+    planName: sub.current.planName,
+    billing: sub.current.billing,
+    endsAt: sub.current.endsAt,
+    daysLeft: daysLeftUntil(sub.current.endsAt, now),
+    limit: u.monthlyLimit,
+    used: (expired ? 0 : u.usedThisPeriod) + pending,
+    bonusRemaining: u.bonusRemaining,
+    periodEnd: u.periodEnd,
+  };
+}
+
+/** From the licence card kept on this device: used when the server has not answered (offline). */
+export function standingFromLicence(claims: LicenceClaims, pending: number, now: number): Standing {
+  const q = claims.quota;
+  if (q.isTrial) {
+    return {
+      kind: 'trial',
+      planCode: null,
+      planName: '',
+      billing: null,
+      endsAt: null,
+      daysLeft: null,
+      limit: q.trialLimit,
+      used: Math.min(q.trialLimit, q.trialUsed + pending),
+      bonusRemaining: q.bonusRemaining,
+      periodEnd: null,
+    };
+  }
+  const ends = claims.subscriptionEnd ? new Date(claims.subscriptionEnd).toISOString() : null;
+  const expired = q.periodEnd > 0 && now > q.periodEnd;
+  return {
+    kind: 'plan',
+    planCode: claims.plan.id,
+    planName: claims.plan.name,
+    billing: claims.plan.billing,
+    endsAt: ends,
+    daysLeft: daysLeftUntil(ends, now),
+    limit: q.monthlyLimit,
+    used: (expired ? 0 : q.usedThisPeriod) + pending,
+    bonusRemaining: q.bonusRemaining,
+    periodEnd: q.periodEnd > 0 ? new Date(q.periodEnd).toISOString() : null,
+  };
+}
+
+/** Cases left this month (or of the free trial); null = unlimited. Bonus cases count on top of a monthly limit. */
+export function casesLeft(s: Standing): number | null {
+  if (s.limit === null) return null;
+  return Math.max(0, s.limit + (s.kind === 'plan' ? s.bonusRemaining : 0) - s.used);
+}
+
+/* ------------------------------ checkout ------------------------------ */
+
+export type CheckoutTarget = { kind: 'plan'; planCode: string; billing: BillingCycle } | { kind: 'pack'; packCode: string };
+
+export type PreviewNote = { kind: 'extraDays'; days: number } | { kind: 'scheduled'; startsAt: string } | null;
+
+/** The one sentence under the price: leftover days of an upgrade, or "starts when your current plan ends". */
+export function previewNote(p: Pick<PaymentPreview, 'kind' | 'isUpgrade' | 'extraDays' | 'scheduled' | 'startsAt'>): PreviewNote {
+  if (p.kind !== 'plan') return null;
+  if (p.isUpgrade && p.extraDays > 0) return { kind: 'extraDays', days: p.extraDays };
+  if (p.scheduled && p.startsAt) return { kind: 'scheduled', startsAt: p.startsAt };
+  return null;
+}
+
+export type ReceiptProblem = 'receipt_required' | 'receipt_too_large' | 'receipt_type_invalid';
+
+/** The same rules the server applies (it re-checks the real file bytes): a file, up to 8 MB, JPG / PNG / WebP / PDF. */
+export function validateReceipt(file: { size: number; type: string } | null | undefined): ReceiptProblem | null {
+  if (!file || file.size <= 0) return 'receipt_required';
+  if (file.size > RECEIPT_MAX_BYTES) return 'receipt_too_large';
+  if (!(RECEIPT_MIME_TYPES as readonly string[]).includes(file.type)) return 'receipt_type_invalid';
+  return null;
+}
+
+const TX_REF_RE = /^[A-Za-z0-9_\- ]+$/;
+
+export interface ReceiptFields {
+  senderPhone: string;
+  transactionRef: string;
+  file: { size: number; type: string } | null;
+}
+
+/** Field → error code, using the server's own codes so one set of messages covers both. Empty object = fine to send. */
+export function validateReceiptFields(f: ReceiptFields): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!normalizePhone(f.senderPhone)) out.senderPhone = 'phone_invalid';
+  const ref = f.transactionRef.trim();
+  if (!ref || ref.length > 64 || !TX_REF_RE.test(ref)) out.transactionRef = 'transaction_ref_invalid';
+  const problem = validateReceipt(f.file);
+  if (problem) out.receipt = problem;
+  return out;
+}
+
+/** The text fields of a submission (never the amount: the server always works out the price itself). */
+export type SubmissionFields = (
+  | { kind: 'plan'; planCode: string; billing: BillingCycle }
+  | { kind: 'pack'; packCode: string }
+) & { method: 'instapay' | 'vodafone_cash'; senderPhone: string; transactionRef: string };
+
+export function toFormData(fields: SubmissionFields, receipt: Blob, fileName: string): FormData {
+  const fd = new FormData();
+  fd.set('kind', fields.kind);
+  if (fields.kind === 'plan') {
+    fd.set('planCode', fields.planCode);
+    fd.set('billing', fields.billing);
+  } else {
+    fd.set('packCode', fields.packCode);
+  }
+  fd.set('method', fields.method);
+  fd.set('senderPhone', fields.senderPhone);
+  fd.set('transactionRef', fields.transactionRef.trim());
+  fd.set('receipt', receipt, fileName);
+  return fd;
+}
+
+/* ------------------------------ requests & notifications ------------------------------ */
+
+export const requestTitle = (r: Pick<PaymentRequestDto, 'kind' | 'planName' | 'packName'>, lang: string): string =>
+  r.kind === 'plan' ? pick(r.planName, lang) : pick(r.packName, lang);
+
+export function packLabel(p: Pick<PackDto, 'name' | 'cases'>, lang: string): string {
+  return pick(p.name, lang) || `+${p.cases}`;
+}
+
+export type NoticeView =
+  | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null }
+  | { kind: 'pack_added'; cases: number }
+  | { kind: 'rejected'; name: string; note: string }
+  | { kind: 'submitted'; name: string; user: string }
+  | { kind: 'expiring'; endsAt: string | null }
+  | { kind: 'unknown' };
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const loc = (v: unknown, lang: string): string => {
+  if (typeof v === 'string') return v;
+  if (v && typeof v === 'object') {
+    const o = v as Partial<LocalizedText>;
+    return (lang === 'ar' ? o.ar : o.en) || o.en || o.ar || '';
+  }
+  return '';
+};
+
+/** Turn a stored notification into something the screen can word (in the reader's language). */
+export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, lang: string): NoticeView {
+  const d = n.data ?? {};
+  switch (n.type) {
+    case 'payment_approved':
+      if (d.kind === 'pack') return { kind: 'pack_added', cases: num(d.cases) ?? 0 };
+      return { kind: 'plan_active', name: loc(d.name, lang), endsAt: str(d.endsAt), scheduled: d.scheduled === true, startsAt: str(d.startsAt) };
+    case 'payment_rejected':
+      return { kind: 'rejected', name: loc(d.name, lang), note: str(d.note) ?? '' };
+    case 'payment_request_submitted':
+      return { kind: 'submitted', name: loc(d.name, lang), user: str(d.userName) ?? '' };
+    case 'subscription_expiring':
+      return { kind: 'expiring', endsAt: str(d.endsAt) };
+    default:
+      return { kind: 'unknown' };
+  }
+}
+
+/** Notifications that change what the dentist can do: the licence card must be refreshed when one arrives. */
+export const changesEntitlement = (n: Pick<NotificationDto, 'type'>): boolean => n.type === 'payment_approved';
+
+/* ------------------------------ owner review ------------------------------ */
+
+export type CurrentPackage = { kind: 'trial'; remaining: number } | { kind: 'plan'; name: string; billing: BillingCycle | null; endsAt: string | null };
+
+/** What the dentist had when they asked (the server's snapshot), ready for the owner's table: "Free trial · 1 case left" or "Basic monthly · ends 12 Oct". */
+export function currentPackageOf(c: { planId: string; name: string; billing: BillingCycle | null; endsAt: string | null; trialRemaining: number }): CurrentPackage {
+  if (c.planId === 'trial') return { kind: 'trial', remaining: c.trialRemaining };
+  return { kind: 'plan', name: c.name, billing: c.billing, endsAt: c.endsAt };
+}

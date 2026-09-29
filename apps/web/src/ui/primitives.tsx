@@ -100,7 +100,7 @@ export function Field({ label, hint, htmlFor, children, className, aside }: { la
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, className, size = 'md' }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; className?: string; size?: 'sm' | 'md' }) {
+export function Segmented<T extends string>({ value, options, onChange, className, size = 'md' }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; className?: string; size?: 'sm' | 'md' | 'lg' }) {
   return (
     <div role="radiogroup" className={cx('inline-flex flex-wrap gap-1 rounded-xl bg-surface-2 p-1', className)}>
       {options.map((o) => (
@@ -112,7 +112,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
           onClick={() => onChange(o.value)}
           className={cx(
             'rounded-[9px] font-semibold transition-[background-color,color,box-shadow] duration-150',
-            size === 'sm' ? 'px-2.5 py-1 text-[12.5px]' : 'px-3.5 py-1.5 text-[13.5px]',
+            size === 'sm' ? 'px-2.5 py-1 text-[12.5px]' : size === 'lg' ? 'min-h-11 px-4 text-[14px]' : 'px-3.5 py-1.5 text-[13.5px]',
             value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-ink-3 hover:text-ink',
           )}
         >

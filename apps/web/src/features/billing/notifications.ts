@@ -1,0 +1,58 @@
+import type { NotificationDto } from '@casecapture/shared';
+import type { TFunction } from 'i18next';
+import { changesEntitlement, describeNotification, formatDate } from './logic';
+
+/** The words for one notification, in the reader's language. Used by the bell list and the pop-up message. */
+export function notificationText(n: Pick<NotificationDto, 'type' | 'data'>, t: TFunction, lang: string): { title: string; body: string } {
+  const v = describeNotification(n, lang);
+  switch (v.kind) {
+    case 'plan_active':
+      if (v.scheduled && v.startsAt) {
+        return { title: t('notice.planScheduled', { name: v.name, date: formatDate(v.startsAt, lang) }), body: v.endsAt ? t('notice.planUntil', { date: formatDate(v.endsAt, lang) }) : '' };
+      }
+      return { title: v.endsAt ? t('notice.planActive', { name: v.name, date: formatDate(v.endsAt, lang) }) : t('notice.planActiveNoDate', { name: v.name }), body: '' };
+    case 'pack_added':
+      return { title: t('notice.packAdded', { count: v.cases }), body: '' };
+    case 'rejected':
+      return { title: t('notice.rejected', { name: v.name }), body: v.note };
+    case 'submitted':
+      return { title: t('notice.submitted', { name: v.name }), body: v.user };
+    case 'expiring':
+      return { title: v.endsAt ? t('notice.expiring', { date: formatDate(v.endsAt, lang) }) : t('notice.expiringSoon'), body: '' };
+    default:
+      return { title: t('notice.generic'), body: '' };
+  }
+}
+
+export interface NotificationHandlerDeps {
+  /** Ids we have already told the dentist about (kept on this device so a reload does not repeat the message). */
+  seen: { has(id: string): boolean; add(ids: string[]): Promise<void> | void };
+  /** Bring the licence card and the user up to date (so the new plan / cases work at once). */
+  refreshSession(): Promise<void>;
+  /** Reload plan, usage and request history. */
+  refreshBilling(): Promise<void>;
+  /** Show the pop-up message for one notification. */
+  announce(n: NotificationDto): void;
+}
+
+/**
+ * What to do when notifications arrive (from the sync answer or from asking the server):
+ * for every unread one we have not shown yet → show a message; and if any of them changes what the dentist may do
+ * (an approved payment) → refresh the session and the billing data straight away.
+ * Returns how many new notifications were handled.
+ */
+export function createNotificationHandler(deps: NotificationHandlerDeps) {
+  return async function handle(list: NotificationDto[]): Promise<number> {
+    const fresh = list.filter((n) => !n.readAt && !deps.seen.has(n.id));
+    if (fresh.length === 0) return 0;
+    // Remember them first, so an overlapping call (sync + the bell) cannot announce the same one twice.
+    await deps.seen.add(fresh.map((n) => n.id));
+    // Oldest first, and never bury the screen in pop-ups.
+    const ordered = [...fresh].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    for (const n of ordered.slice(-2)) deps.announce(n);
+    if (fresh.some(changesEntitlement)) {
+      await Promise.allSettled([deps.refreshSession(), deps.refreshBilling()]);
+    }
+    return fresh.length;
+  };
+}

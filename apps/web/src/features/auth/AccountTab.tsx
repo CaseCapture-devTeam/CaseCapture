@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BadgeCheck, LogOut, MailWarning } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { BadgeCheck, ChevronRight, Crown, LogOut, MailWarning, ShieldCheck } from 'lucide-react';
 import { Badge, Button, Card, SectionTitle } from '@/ui/primitives';
 import { useSession } from './session';
 import { useResendVerification } from './useResendVerification';
@@ -11,6 +12,7 @@ export function AccountTab() {
   const { t } = useTranslation();
   const user = useSession((s) => s.user);
   const online = useSession((s) => s.online);
+  const claims = useSession((s) => s.licence);
   const { resend, busy } = useResendVerification();
   const [logoutOpen, setLogoutOpen] = useState(false);
   if (!user) return null;
@@ -52,6 +54,16 @@ export function AccountTab() {
         </dl>
       </Card>
 
+      <Card className="divide-y divide-line overflow-hidden">
+        <NavRow
+          to="/subscription"
+          icon={<Crown className="size-5" aria-hidden />}
+          title={t('account.planRow')}
+          subtitle={claims && !claims.quota?.isTrial ? claims.plan.name : t('subscription.trial')}
+        />
+        {user.role === 'admin' && <NavRow to="/admin/requests" icon={<ShieldCheck className="size-5" aria-hidden />} title={t('nav.admin')} subtitle={t('account.adminRow')} />}
+      </Card>
+
       <Card className="p-4 sm:p-5">
         <Button variant="secondary" icon={<LogOut className="size-4" />} onClick={() => setLogoutOpen(true)} className="w-full sm:w-auto">
           {t('account.logout')}
@@ -60,6 +72,20 @@ export function AccountTab() {
 
       <LogoutDialog open={logoutOpen} onOpenChange={setLogoutOpen} />
     </div>
+  );
+}
+
+/** A whole-row link to another screen (44px+ touch target, arrow flips in Arabic). */
+function NavRow({ to, icon, title, subtitle }: { to: string; icon: React.ReactNode; title: string; subtitle: string }) {
+  return (
+    <Link to={to} className="flex min-h-16 items-center gap-3.5 px-4 py-3 transition-colors duration-150 hover:bg-surface-2 sm:px-5">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold text-ink">{title}</span>
+        <span className="block truncate text-[13px] text-ink-3">{subtitle}</span>
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-ink-3 rtl:rotate-180" aria-hidden />
+    </Link>
   );
 }
 

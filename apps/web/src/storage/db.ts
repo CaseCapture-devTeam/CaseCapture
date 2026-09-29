@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie';
 import type { SyncEventType } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord, Snapshot } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
+import type { SubmissionFields } from '@/features/billing/logic';
 
 /** One learned value for a field ("ortho|plan.appliance", "ortho|findings", …). */
 export interface LearnedItem {
@@ -66,6 +67,21 @@ export interface OutboxRow {
   lastError?: string | null;
 }
 
+/**
+ * A payment request the dentist filled in while offline. The receipt file is kept here (on this device only) and
+ * everything is sent as soon as the internet is back. `failed` = the server refused it for good (see `error`).
+ */
+export interface PendingRequestRow {
+  id: string;
+  createdAt: number;
+  fields: SubmissionFields;
+  receipt: Blob;
+  fileName: string;
+  attempts: number;
+  failed?: boolean;
+  error?: string | null;
+}
+
 export interface CustomTemplate extends Specialty {
   baseId: string;
   updatedAt: number;
@@ -82,6 +98,7 @@ export class CaseCaptureDB extends Dexie {
   syncQueue!: EntityTable<SyncJob, 'id'>;
   templates!: EntityTable<CustomTemplate, 'id'>;
   outbox!: EntityTable<OutboxRow, 'id'>;
+  pendingRequests!: EntityTable<PendingRequestRow, 'id'>;
 
   constructor(name = 'casecapture', opts?: { autoOpen?: boolean }) {
     super(name, opts);
@@ -108,6 +125,8 @@ export class CaseCaptureDB extends Dexie {
             c.countedAt ??= null;
           }),
       );
+    // v3: payment requests saved while offline, sent when the internet is back.
+    this.version(3).stores({ pendingRequests: 'id, createdAt' });
   }
 }
 

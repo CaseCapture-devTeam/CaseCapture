@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { createSyncEngine, type SyncEngine, type SyncStatus } from '@casecapture/shared';
+import { createSyncEngine, type NotificationDto, type SyncEngine, type SyncStatus } from '@casecapture/shared';
 import { api } from '@/features/auth/api';
+import { useBilling } from '@/features/billing/store';
 import { useSession } from '@/features/auth/session';
 import { db, type OutboxRow } from '@/storage/db';
 import { getDeviceId } from './deviceId';
@@ -37,6 +38,8 @@ export function startSync(userId: string): void {
     send: createSend({ post: (body) => api.sync(body), deviceId: () => getDeviceId() }),
     onResult: async (result) => {
       if (result.licence) await useSession.getState().applyLicence(result.licence);
+      // Approval / rejection notices ride along with the sync answer (an approval also refreshes the licence and the plan screens).
+      if (result.notifications?.length) void useBilling.getState().ingestNotifications(result.notifications as NotificationDto[]);
       // A refused event ended its batch early: send whatever is left shortly.
       if (result.rejected?.length) engine.schedule(500);
     },

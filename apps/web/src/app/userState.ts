@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS, useEditor, useSettings, useSpecialties } from './stor
 import { useLearning } from '@/features/learning/engine';
 import { purgeTrash } from '@/features/cases/repo';
 import { startSync, stopSync } from '@/features/sync/engine';
+import { startBilling, stopBilling } from '@/features/billing/lifecycle';
 import { useSession } from '@/features/auth/session';
 
 /**
@@ -17,11 +18,16 @@ export function loadUserState() {
   void purgeTrash().catch(ignore);
   // Background sync of anonymous usage (one engine per signed-in dentist).
   const userId = useSession.getState().user?.id;
-  if (userId) startSync(userId);
+  if (userId) {
+    startSync(userId);
+    // Plan features: send payment requests saved offline, and fetch approval / rejection notices.
+    startBilling(userId);
+  }
 }
 
 export function resetUserState() {
   stopSync();
+  stopBilling();
   useEditor.setState({ c: null, photos: [], loading: false, missing: false, save: 'idle', savedAt: 0, past: [], future: [] });
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: false });
   useSpecialties.setState({ custom: [] });

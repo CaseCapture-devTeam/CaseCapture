@@ -1,0 +1,231 @@
+import { describe, expect, it } from 'vitest';
+import type { LicenceClaims, PlanDto, SubscriptionResponse } from '@casecapture/shared';
+import {
+  bestSavingPercent,
+  casesLeft,
+  changesEntitlement,
+  currentPackageOf,
+  describeNotification,
+  formatMoney,
+  planAction,
+  previewNote,
+  standingFromLicence,
+  standingFromSubscription,
+  toFormData,
+  validateReceipt,
+  validateReceiptFields,
+  yearlyPerMonth,
+  yearlySavingPercent,
+} from './logic';
+
+const plan = (over: Partial<PlanDto> & Pick<PlanDto, 'code' | 'priceMonthly' | 'priceYearly'>): PlanDto => ({
+  name: { en: over.code, ar: over.code },
+  description: { en: '', ar: '' },
+  casesPerMonth: 20,
+  features: { formats: ['pptx'], watermark: false, branding: false, driveBackup: false, templates: false, maxDevices: 1, prioritySupport: false },
+  badge: null,
+  ...over,
+});
+const basic = plan({ code: 'basic', priceMonthly: 25_000, priceYearly: 250_000 });
+const pro = plan({ code: 'pro', priceMonthly: 60_000, priceYearly: 600_000, casesPerMonth: null });
+
+describe('money & savings', () => {
+  it('shows whole Egyptian pounds from piasters, in both languages', () => {
+    expect(formatMoney(25_000, 'en')).toMatch(/250/);
+    expect(formatMoney(25_000, 'en')).toMatch(/EGP/);
+    expect(formatMoney(25_000, 'ar')).toMatch(/٢٥٠/);
+  });
+
+  it('works out the yearly saving and the per-month equivalent', () => {
+    // 12 x 250 = 3000, year = 2500 -> about 17% cheaper
+    expect(yearlySavingPercent(basic)).toBe(17);
+    expect(yearlyPerMonth(basic)).toBe(20_833);
+    expect(yearlySavingPercent(pro)).toBe(17);
+  });
+
+  it('gives no saving when a year costs the same or more than twelve months', () => {
+    expect(yearlySavingPercent(plan({ code: 'x', priceMonthly: 10_000, priceYearly: 120_000 }))).toBe(0);
+    expect(yearlySavingPercent(plan({ code: 'x', priceMonthly: 10_000, priceYearly: 150_000 }))).toBe(0);
+    expect(yearlySavingPercent(plan({ code: 'x', priceMonthly: 0, priceYearly: 0 }))).toBe(0);
+  });
+
+  it('the toggle shows the best saving among all plans', () => {
+    const better = plan({ code: 'y', priceMonthly: 10_000, priceYearly: 90_000 });
+    expect(bestSavingPercent([basic, better])).toBe(25);
+    expect(bestSavingPercent([])).toBe(0);
+  });
+});
+
+describe('planAction() — which button each plan card shows', () => {
+  const all = [basic, pro];
+  it('on the free trial every plan is a plain "choose"', () => {
+    expect(planAction(basic, 'monthly', null, all)).toBe('choose');
+    expect(planAction(pro, 'yearly', null, all)).toBe('choose');
+  });
+  it('the plan you are on: current with the same billing, switch with the other', () => {
+    const cur = { planCode: 'basic', billing: 'monthly' as const };
+    expect(planAction(basic, 'monthly', cur, all)).toBe('current');
+    expect(planAction(basic, 'yearly', cur, all)).toBe('switch');
+  });
+  it('a plan that costs more per month is an upgrade; a cheaper one is a plain choice', () => {
+    expect(planAction(pro, 'monthly', { planCode: 'basic', billing: 'monthly' }, all)).toBe('upgrade');
+    expect(planAction(basic, 'monthly', { planCode: 'pro', billing: 'monthly' }, all)).toBe('choose');
+  });
+  it('compares per-year prices, like the server: Basic yearly is cheaper than Pro monthly x12, so Pro monthly is an upgrade from Basic yearly', () => {
+    expect(planAction(pro, 'monthly', { planCode: 'basic', billing: 'yearly' }, all)).toBe('upgrade');
+    // Pro yearly (6000) vs Basic monthly x 12 (3000): upgrade too
+    expect(planAction(pro, 'yearly', { planCode: 'basic', billing: 'monthly' }, all)).toBe('upgrade');
+    // Basic monthly x12 = 3000 is NOT more than Pro yearly 6000
+    expect(planAction(basic, 'monthly', { planCode: 'pro', billing: 'yearly' }, all)).toBe('choose');
+  });
+});
+
+describe('previewNote() — the sentence under the price', () => {
+  const base = { kind: 'plan' as const, isUpgrade: false, extraDays: 0, scheduled: false, startsAt: '2026-10-12T00:00:00.000Z' };
+  it('upgrade with leftover days: "Includes N extra days"', () => {
+    expect(previewNote({ ...base, isUpgrade: true, extraDays: 9 })).toEqual({ kind: 'extraDays', days: 9 });
+  });
+  it('upgrade with no leftover: no note', () => {
+    expect(previewNote({ ...base, isUpgrade: true, extraDays: 0 })).toBeNull();
+  });
+  it('renewal or cheaper plan: "Starts on {date}, when your current plan ends"', () => {
+    expect(previewNote({ ...base, scheduled: true })).toEqual({ kind: 'scheduled', startsAt: '2026-10-12T00:00:00.000Z' });
+  });
+  it('a first plan or an extra-cases pack: no note', () => {
+    expect(previewNote(base)).toBeNull();
+    expect(previewNote({ ...base, kind: 'pack', scheduled: true })).toBeNull();
+  });
+});
+
+describe('receipt validation (same rules as the server)', () => {
+  const file = (size: number, type: string) => ({ size, type });
+  it('needs a file', () => {
+    expect(validateReceipt(null)).toBe('receipt_required');
+    expect(validateReceipt(file(0, 'image/png'))).toBe('receipt_required');
+  });
+  it('allows JPG, PNG, WebP and PDF up to 8 MB', () => {
+    for (const type of ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']) expect(validateReceipt(file(1000, type))).toBeNull();
+    expect(validateReceipt(file(8 * 1024 * 1024, 'image/png'))).toBeNull();
+  });
+  it('refuses more than 8 MB and other file types', () => {
+    expect(validateReceipt(file(8 * 1024 * 1024 + 1, 'image/png'))).toBe('receipt_too_large');
+    expect(validateReceipt(file(1000, 'image/gif'))).toBe('receipt_type_invalid');
+    expect(validateReceipt(file(1000, 'text/html'))).toBe('receipt_type_invalid');
+    expect(validateReceipt(file(1000, ''))).toBe('receipt_type_invalid');
+  });
+
+  it('checks phone, transaction id and receipt together, with the server’s codes', () => {
+    const ok = { senderPhone: '01012345678', transactionRef: 'IP 2026-0042', file: file(500, 'image/png') };
+    expect(validateReceiptFields(ok)).toEqual({});
+    expect(validateReceiptFields({ ...ok, senderPhone: '123' }).senderPhone).toBe('phone_invalid');
+    expect(validateReceiptFields({ ...ok, transactionRef: '  ' }).transactionRef).toBe('transaction_ref_invalid');
+    expect(validateReceiptFields({ ...ok, transactionRef: 'bad;ref' }).transactionRef).toBe('transaction_ref_invalid');
+    expect(validateReceiptFields({ ...ok, transactionRef: 'x'.repeat(65) }).transactionRef).toBe('transaction_ref_invalid');
+    expect(validateReceiptFields({ ...ok, file: null })).toEqual({ receipt: 'receipt_required' });
+  });
+});
+
+describe('toFormData()', () => {
+  it('sends the fields and the receipt — and never an amount', () => {
+    const fd = toFormData(
+      { kind: 'plan', planCode: 'pro', billing: 'yearly', method: 'instapay', senderPhone: '+201012345678', transactionRef: ' AB12 ' },
+      new Blob(['x'], { type: 'image/png' }),
+      'r.png',
+    );
+    expect(Object.fromEntries([...fd.entries()].filter(([k]) => k !== 'receipt'))).toEqual({
+      kind: 'plan',
+      planCode: 'pro',
+      billing: 'yearly',
+      method: 'instapay',
+      senderPhone: '+201012345678',
+      transactionRef: 'AB12',
+    });
+    expect(fd.get('receipt')).toBeInstanceOf(Blob);
+    expect(fd.has('amount')).toBe(false);
+  });
+});
+
+describe('where the dentist stands', () => {
+  const sub = (over: Partial<SubscriptionResponse> = {}): SubscriptionResponse => ({
+    current: null,
+    scheduled: [],
+    history: [],
+    trial: { limit: 3, used: 1, remaining: 2 },
+    usage: { monthlyLimit: null, usedThisPeriod: 0, periodStart: null, periodEnd: null, bonusRemaining: 0 },
+    ...over,
+  });
+  const now = Date.parse('2026-10-01T00:00:00Z');
+
+  it('trial: cases used include ones counted on this device but not yet sent', () => {
+    const s = standingFromSubscription(sub(), 1, now);
+    expect(s).toMatchObject({ kind: 'trial', limit: 3, used: 2 });
+    expect(casesLeft(s)).toBe(1);
+    expect(casesLeft(standingFromSubscription(sub(), 9, now))).toBe(0);
+  });
+
+  it('plan: days left, usage and bonus cases (bonus adds to what is left)', () => {
+    const s = standingFromSubscription(
+      sub({
+        current: {
+          id: 'a', planCode: 'basic', planName: { en: 'Basic', ar: 'الأساسية' }, billing: 'monthly', status: 'active',
+          startsAt: '2026-09-20T00:00:00Z', endsAt: '2026-10-20T00:00:00Z', extraDays: 0, pricePaid: 25_000, endedReason: null,
+        },
+        usage: { monthlyLimit: 20, usedThisPeriod: 18, periodStart: '2026-09-20T00:00:00Z', periodEnd: '2026-10-20T00:00:00Z', bonusRemaining: 5 },
+      }),
+      1,
+      now,
+    );
+    expect(s.daysLeft).toBe(19);
+    expect(s.used).toBe(19);
+    expect(casesLeft(s)).toBe(6); // 20 + 5 - 19
+  });
+
+  it('plan: an expired period counts as nothing used', () => {
+    const s = standingFromSubscription(
+      sub({
+        current: {
+          id: 'a', planCode: 'basic', planName: { en: 'Basic', ar: 'x' }, billing: 'monthly', status: 'active',
+          startsAt: '2026-08-01T00:00:00Z', endsAt: '2026-10-20T00:00:00Z', extraDays: 0, pricePaid: 1, endedReason: null,
+        },
+        usage: { monthlyLimit: 20, usedThisPeriod: 20, periodStart: '2026-08-01T00:00:00Z', periodEnd: '2026-09-01T00:00:00Z', bonusRemaining: 0 },
+      }),
+      0,
+      now,
+    );
+    expect(s.used).toBe(0);
+  });
+
+  it('offline: the same picture from the licence card kept on the device', () => {
+    const claims = {
+      plan: { id: 'pro', name: 'Pro', billing: 'yearly' },
+      quota: { monthlyLimit: null, usedThisPeriod: 3, periodStart: 0, periodEnd: 0, bonusRemaining: 0, trialLimit: 3, trialUsed: 3, isTrial: false },
+      subscriptionEnd: Date.parse('2027-01-01T00:00:00Z'),
+    } as unknown as LicenceClaims;
+    const s = standingFromLicence(claims, 0, now);
+    expect(s).toMatchObject({ kind: 'plan', planCode: 'pro', billing: 'yearly', limit: null });
+    expect(casesLeft(s)).toBeNull();
+    const trial = standingFromLicence({ ...claims, quota: { ...claims.quota, isTrial: true, trialUsed: 1 } } as LicenceClaims, 1, now);
+    expect(trial).toMatchObject({ kind: 'trial', used: 2 });
+  });
+});
+
+describe('notifications & the owner view', () => {
+  it('words an approved plan, an approved pack and a rejection', () => {
+    expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Pro', ar: 'برو' }, endsAt: '2026-11-01T00:00:00Z' } }, 'ar')).toEqual({
+      kind: 'plan_active', name: 'برو', endsAt: '2026-11-01T00:00:00Z', scheduled: false, startsAt: null,
+    });
+    expect(describeNotification({ type: 'payment_approved', data: { kind: 'pack', cases: 5 } }, 'en')).toEqual({ kind: 'pack_added', cases: 5 });
+    expect(describeNotification({ type: 'payment_rejected', data: { name: { en: 'Pro', ar: 'برو' }, note: 'Wrong amount' } }, 'en')).toEqual({ kind: 'rejected', name: 'Pro', note: 'Wrong amount' });
+  });
+  it('an approval changes what the dentist may do; a rejection does not', () => {
+    expect(changesEntitlement({ type: 'payment_approved' })).toBe(true);
+    expect(changesEntitlement({ type: 'payment_rejected' })).toBe(false);
+    expect(changesEntitlement({ type: 'payment_request_submitted' })).toBe(false);
+  });
+  it('current package for the owner: trial with cases left, or plan with end date', () => {
+    expect(currentPackageOf({ planId: 'trial', name: 'Free trial', billing: null, endsAt: null, trialRemaining: 1 })).toEqual({ kind: 'trial', remaining: 1 });
+    expect(currentPackageOf({ planId: 'basic', name: 'Basic', billing: 'monthly', endsAt: '2026-10-12T00:00:00Z', trialRemaining: 0 })).toEqual({
+      kind: 'plan', name: 'Basic', billing: 'monthly', endsAt: '2026-10-12T00:00:00Z',
+    });
+  });
+});

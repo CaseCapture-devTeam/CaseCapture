@@ -87,8 +87,17 @@ export const setAccessToken = (t: string | null) => {
 };
 export const getAccessToken = () => accessToken;
 
-async function send(path: string, init: { method: string; body?: unknown; bearer?: string | null }): Promise<Response> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+interface SendInit {
+  method: string;
+  body?: unknown;
+  /** A multipart body (file upload). The browser sets the Content-Type with its boundary itself. */
+  form?: FormData;
+  bearer?: string | null;
+  accept?: string;
+}
+
+async function send(path: string, init: SendInit): Promise<Response> {
+  const headers: Record<string, string> = { Accept: init.accept ?? 'application/json' };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   if (init.bearer) headers.Authorization = `Bearer ${init.bearer}`;
   try {
@@ -96,7 +105,7 @@ async function send(path: string, init: { method: string; body?: unknown; bearer
       method: init.method,
       headers,
       credentials: 'include',
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      body: init.form ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
     });
   } catch {
     // fetch only rejects when the request could not be made at all: no internet, server down, blocked.
@@ -153,16 +162,37 @@ export function refreshSession(): Promise<AuthPayload> {
 }
 
 /** A call that needs the access pass: on a 401 it refreshes once (shared) and retries once. */
-async function authed<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function authedRaw(method: string, path: string, opts: { body?: unknown; form?: FormData; accept?: string } = {}): Promise<Response> {
   if (!accessToken) await refreshSession();
   const used = accessToken;
-  let res = await send(path, { method, body, bearer: used });
+  let res = await send(path, { method, ...opts, bearer: used });
   if (res.status === 401) {
     // If another caller already refreshed while this request was in flight, just retry with the new pass.
     if (accessToken === used) await refreshSession();
-    res = await send(path, { method, body, bearer: accessToken });
+    res = await send(path, { method, ...opts, bearer: accessToken });
   }
-  return parse<T>(res);
+  return res;
+}
+
+async function authed<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return parse<T>(await authedRaw(method, path, { body }));
+}
+
+/* Building blocks for the other API clients (billing, admin): same pass handling and same errors. */
+
+/** JSON call that needs no sign-in. */
+export const publicCall = call;
+/** JSON call with the access pass (one shared silent refresh + one retry on a 401). */
+export const authedCall = authed;
+/** Multipart upload with the access pass. */
+export async function authedForm<T>(method: string, path: string, form: FormData): Promise<T> {
+  return parse<T>(await authedRaw(method, path, { form }));
+}
+/** Download a protected file (needs the Bearer header, so it cannot be an <img src>). */
+export async function authedBlob(path: string): Promise<Blob> {
+  const res = await authedRaw('GET', path, { accept: '*/*' });
+  if (!res.ok) throw await toApiError(res);
+  return res.blob();
 }
 
 /* ------------------------------ endpoints ------------------------------ */

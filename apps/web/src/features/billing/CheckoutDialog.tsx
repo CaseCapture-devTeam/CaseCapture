@@ -1,0 +1,646 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AlertCircle, ArrowUpRight, Camera, CalendarClock, Check, CircleCheck, FileText, Info, ShieldCheck, Sparkles, Upload, WifiOff, X } from 'lucide-react';
+import { normalizePhone, type PaymentMethod, type PaymentPreview, type PlanDto } from '@casecapture/shared';
+import { Dialog } from '@/ui/overlays';
+import { Button, Field, Input, cx } from '@/ui/primitives';
+import { ApiError, isApiError } from '@/features/auth/api';
+import { useSession } from '@/features/auth/session';
+import { billingApi } from './api';
+import { useCheckout } from './checkoutStore';
+import { CopyButton, PayQr } from './parts';
+import { formatDate, formatMoney, packLabel, pick, previewNote, priceOf, validateReceipt, validateReceiptFields, type CheckoutTarget, type SubmissionFields } from './logic';
+import { useBilling } from './store';
+
+type Step = 1 | 2 | 3;
+type Outcome = { kind: 'sent'; referenceCode: string } | { kind: 'queued' } | null;
+type PreviewState = { state: 'loading' } | { state: 'ready'; preview: PaymentPreview } | { state: 'offline' } | { state: 'error'; code: string };
+
+/** The checkout sheet. Mounted once in the app root; opened with `useCheckout().open(...)`. */
+export function CheckoutHost() {
+  const target = useCheckout((s) => s.target);
+  return target ? <CheckoutFlow key={JSON.stringify(target)} target={target} /> : null;
+}
+
+const httpUrl = (u: string) => /^https?:\/\//i.test(u.trim());
+
+function CheckoutFlow({ target }: { target: CheckoutTarget }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const closeStore = useCheckout((s) => s.close);
+  const plans = useBilling((s) => s.plans);
+  const accountPhone = useSession((s) => s.user?.phone ?? '');
+
+  const [open, setOpen] = useState(true);
+  const dismiss = () => {
+    setOpen(false);
+    window.setTimeout(closeStore, 220);
+  };
+
+  const [step, setStep] = useState<Step>(1);
+  const [method, setMethod] = useState<PaymentMethod>('instapay');
+  const [pv, setPv] = useState<PreviewState>({ state: 'loading' });
+  const [reload, setReload] = useState(0);
+
+  const [file, setFile] = useState<File | null>(null);
+  const [senderPhone, setSenderPhone] = useState(accountPhone);
+  const [transactionRef, setTransactionRef] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [general, setGeneral] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>(null);
+
+  const plan = target.kind === 'plan' ? plans?.plans.find((p) => p.code === target.planCode) : undefined;
+  const pack = target.kind === 'pack' ? plans?.packs.find((p) => p.code === target.packCode) : undefined;
+  const itemMissing = !plan && !pack;
+
+  // What we will charge: the server's own answer, or (offline) the listed price.
+  useEffect(() => {
+    let alive = true;
+    setPv({ state: 'loading' });
+    billingApi
+      .preview(target)
+      .then((preview) => alive && setPv({ state: 'ready', preview }))
+      .catch((e) => alive && setPv(isApiError(e) && e.code === 'offline' ? { state: 'offline' } : { state: 'error', code: isApiError(e) ? (Object.values(e.fields)[0] ?? e.code) : 'unknown' }));
+    return () => {
+      alive = false;
+    };
+  }, [target, reload]);
+
+  const listed = plan && target.kind === 'plan' ? priceOf(plan, target.billing) : (pack?.price ?? 0);
+  const preview = pv.state === 'ready' ? pv.preview : null;
+  const amount = preview?.amount ?? listed;
+  const note = preview ? previewNote(preview) : null;
+
+  const itemName = plan ? pick(plan.name, lang) : pack ? packLabel(pack, lang) : '';
+  const title = target.kind === 'plan' ? t('checkout.titlePlan', { name: itemName }) : t('checkout.titlePack', { name: itemName });
+
+  // Preview of the picked receipt image.
+  const previewUrl = useMemo(() => (file && file.type.startsWith('image/') ? URL.createObjectURL(file) : null), [file]);
+  useEffect(() => () => (previewUrl ? URL.revokeObjectURL(previewUrl) : undefined), [previewUrl]);
+
+  const pickFile = (f: File | null) => {
+    setFile(f);
+    setGeneral(null);
+    setErrors((e) => {
+      const { receipt: _drop, ...rest } = e;
+      const problem = f ? validateReceipt(f) : null;
+      return problem ? { ...rest, receipt: problem } : rest;
+    });
+  };
+
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const refRef = useRef<HTMLInputElement>(null);
+
+  async function submit() {
+    setGeneral(null);
+    const errs = validateReceiptFields({ senderPhone, transactionRef, file });
+    setErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      if (errs.receipt) return;
+      (errs.senderPhone ? phoneRef.current : refRef.current)?.focus();
+      return;
+    }
+    const fields: SubmissionFields = { ...target, method, senderPhone: normalizePhone(senderPhone) ?? senderPhone.trim(), transactionRef: transactionRef.trim() };
+    const online = navigator.onLine !== false && useSession.getState().online;
+
+    const queue = async () => {
+      await useBilling.getState().queuePending(fields, file!);
+      setOutcome({ kind: 'queued' });
+    };
+
+    setSubmitting(true);
+    try {
+      if (!online) {
+        await queue();
+        return;
+      }
+      const request = await billingApi.submit(fields, file!, file!.name || 'receipt');
+      setOutcome({ kind: 'sent', referenceCode: request.referenceCode });
+      void useBilling.getState().refresh();
+    } catch (e) {
+      if (isApiError(e) && e.code === 'offline') {
+        try {
+          await queue();
+        } catch {
+          setGeneral('save_failed');
+        }
+        return;
+      }
+      if (e instanceof ApiError && e.status === 422 && Object.keys(e.fields).length > 0) {
+        const known = ['senderPhone', 'transactionRef', 'receipt'];
+        const mine = Object.fromEntries(Object.entries(e.fields).filter(([k]) => known.includes(k)));
+        setErrors(mine);
+        if (Object.keys(mine).length < Object.keys(e.fields).length) setGeneral('item_unavailable');
+      } else if (e instanceof ApiError && (e.code === 'receipt_too_large' || e.code === 'payload_too_large')) {
+        setErrors({ receipt: 'receipt_too_large' });
+      } else if (e instanceof ApiError && e.code === 'rate_limited') {
+        setGeneral('rate_limited');
+      } else if (e instanceof ApiError && e.code === 'account_suspended') {
+        setGeneral('account_suspended');
+      } else {
+        setGeneral('unknown');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const footer = outcome ? (
+    <Button variant="primary" size="lg" className="w-full sm:w-auto" onClick={dismiss} autoFocus>
+      {t('common.done')}
+    </Button>
+  ) : step === 1 ? (
+    <>
+      <Button variant="ghost" onClick={dismiss}>
+        {t('common.cancel')}
+      </Button>
+      <Button variant="primary" disabled={itemMissing || pv.state === 'loading' || pv.state === 'error'} onClick={() => setStep(2)}>
+        {t('checkout.continueToPay')}
+      </Button>
+    </>
+  ) : step === 2 ? (
+    <>
+      <Button variant="ghost" onClick={() => setStep(1)}>
+        {t('common.back')}
+      </Button>
+      <Button variant="primary" onClick={() => setStep(3)}>
+        {t('checkout.iPaid')}
+      </Button>
+    </>
+  ) : (
+    <>
+      <Button variant="ghost" disabled={submitting} onClick={() => setStep(2)}>
+        {t('common.back')}
+      </Button>
+      <Button variant="primary" loading={submitting} onClick={() => void submit()}>
+        {t('checkout.submit')}
+      </Button>
+    </>
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && dismiss()} title={title} description={outcome ? undefined : t(`checkout.subtitle${step}`)} size="md" footer={footer}>
+      <div className="flex flex-col gap-5 pt-2">
+        {!outcome && <StepIndicator step={step} />}
+
+        {outcome ? (
+          <OutcomeView outcome={outcome} />
+        ) : itemMissing ? (
+          <Alert tone="danger">{t('checkout.itemUnavailable')}</Alert>
+        ) : step === 1 ? (
+          <SummaryStep
+            name={itemName}
+            target={target}
+            plan={plan}
+            packCases={pack?.cases}
+            amount={amount}
+            lang={lang}
+            pv={pv}
+            preview={preview}
+            note={note}
+            onRetry={() => setReload((n) => n + 1)}
+          />
+        ) : step === 2 ? (
+          <PayStep method={method} onMethod={setMethod} amount={amount} lang={lang} />
+        ) : (
+          <ReceiptStep
+            file={file}
+            previewUrl={previewUrl}
+            onFile={pickFile}
+            senderPhone={senderPhone}
+            onPhone={setSenderPhone}
+            transactionRef={transactionRef}
+            onRef={setTransactionRef}
+            errors={errors}
+            general={general}
+            phoneRef={phoneRef}
+            refRef={refRef}
+            offline={!useSession.getState().online || navigator.onLine === false}
+          />
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+/* ------------------------------ shared bits ------------------------------ */
+
+function Alert({ tone = 'warn', children }: { tone?: 'warn' | 'danger' | 'info'; children: React.ReactNode }) {
+  const cls = { warn: 'border-warn/30 bg-warn-soft text-warn', danger: 'border-danger/30 bg-danger-soft text-danger', info: 'border-line bg-surface-2 text-ink-2' }[tone];
+  return (
+    <div role={tone === 'info' ? 'status' : 'alert'} className={cx('flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-[13.5px] font-medium leading-snug', cls)}>
+      {tone === 'info' ? <Info className="mt-0.5 size-4 shrink-0" aria-hidden /> : <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />}
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+function StepIndicator({ step }: { step: Step }) {
+  const { t } = useTranslation();
+  const names = [t('checkout.steps.summary'), t('checkout.steps.pay'), t('checkout.steps.receipt')];
+  return (
+    <div>
+      <ol className="flex items-center gap-2" aria-label={t('checkout.stepOf', { n: step })}>
+        {names.map((name, i) => {
+          const n = (i + 1) as Step;
+          const done = n < step;
+          const current = n === step;
+          return (
+            <li key={name} className="flex flex-1 items-center gap-2 last:flex-none" aria-current={current ? 'step' : undefined}>
+              <span
+                className={cx(
+                  'grid size-7 shrink-0 place-items-center rounded-full text-[12.5px] font-bold tnum transition-colors duration-150',
+                  done ? 'bg-accent text-on-accent' : current ? 'bg-accent-soft text-accent-text ring-2 ring-accent' : 'bg-surface-2 text-ink-3',
+                )}
+              >
+                {done ? <Check className="size-4" aria-hidden /> : n}
+              </span>
+              <span className={cx('text-[13px] font-semibold', current ? 'text-ink' : 'hidden text-ink-3 sm:inline')}>{name}</span>
+              {n < 3 && <span aria-hidden className={cx('h-0.5 flex-1 rounded-full', done ? 'bg-accent' : 'bg-surface-3')} />}
+            </li>
+          );
+        })}
+      </ol>
+      <p className="sr-only" aria-live="polite">
+        {t('checkout.stepOf', { n: step })}: {names[step - 1]}
+      </p>
+    </div>
+  );
+}
+
+/* ------------------------------ step 1 ------------------------------ */
+
+function SummaryStep({
+  name,
+  target,
+  plan,
+  packCases,
+  amount,
+  lang,
+  pv,
+  preview,
+  note,
+  onRetry,
+}: {
+  name: string;
+  target: CheckoutTarget;
+  plan: PlanDto | undefined;
+  packCases: number | undefined;
+  amount: number;
+  lang: string;
+  pv: PreviewState;
+  preview: PaymentPreview | null;
+  note: ReturnType<typeof previewNote>;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  const loading = pv.state === 'loading';
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="rounded-2xl border border-line bg-surface-2 p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
+            <Sparkles className="size-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[17px] font-bold leading-tight text-ink">{name}</div>
+            <div className="mt-0.5 text-[13.5px] text-ink-3">
+              {target.kind === 'plan'
+                ? `${t(target.billing === 'yearly' ? 'checkout.billingYearly' : 'checkout.billingMonthly')} · ${plan?.casesPerMonth == null ? t('checkout.unlimitedCases') : t('checkout.casesPerMonth', { count: plan.casesPerMonth })}`
+                : t('checkout.packCases', { count: packCases ?? 0 })}
+            </div>
+          </div>
+        </div>
+        <div className="mt-4 flex items-end justify-between gap-3 border-t border-line pt-4">
+          <span className="text-[13.5px] font-semibold text-ink-3">{t('checkout.total')}</span>
+          <span className="text-[32px] font-bold leading-none tracking-[-0.02em] text-ink tnum" aria-busy={loading}>
+            {formatMoney(amount, lang)}
+          </span>
+        </div>
+      </div>
+
+      {loading && (
+        <p className="text-[13px] text-ink-3" role="status">
+          {t('checkout.checkingPrice')}
+        </p>
+      )}
+      {pv.state === 'error' && (
+        <Alert tone="danger">
+          <p>{pv.code === 'plan_not_found' || pv.code === 'pack_not_found' ? t('checkout.itemUnavailable') : t('checkout.previewFailed')}</p>
+          <Button size="sm" variant="secondary" className="mt-2" onClick={onRetry}>
+            {t('common.retry')}
+          </Button>
+        </Alert>
+      )}
+      {pv.state === 'offline' && (
+        <Alert tone="warn">
+          <span className="flex items-start gap-2">
+            <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {t('checkout.offlineNote')}
+          </span>
+        </Alert>
+      )}
+
+      {note?.kind === 'extraDays' && (
+        <Alert tone="info">
+          <span className="flex items-start gap-2">
+            <Sparkles className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
+            {t('checkout.extraDays', { count: note.days })}
+          </span>
+        </Alert>
+      )}
+      {note?.kind === 'scheduled' && (
+        <Alert tone="info">
+          <span className="flex items-start gap-2">
+            <CalendarClock className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
+            {t('checkout.scheduled', { date: formatDate(note.startsAt, lang) })}
+          </span>
+        </Alert>
+      )}
+
+      {preview && preview.kind === 'plan' && preview.endsAt && (
+        <p className="text-[13.5px] text-ink-2">{t('checkout.runsUntil', { date: formatDate(preview.endsAt, lang) })}</p>
+      )}
+      {target.kind === 'pack' && <p className="text-[13.5px] text-ink-2">{t('checkout.packNever')}</p>}
+    </div>
+  );
+}
+
+/* ------------------------------ step 2 ------------------------------ */
+
+function PayStep({ method, onMethod, amount, lang }: { method: PaymentMethod; onMethod: (m: PaymentMethod) => void; amount: number; lang: string }) {
+  const { t } = useTranslation();
+  const payment = useBilling((s) => s.plans?.payment);
+  if (!payment) return <Alert tone="danger">{t('checkout.payUnavailable')}</Alert>;
+  const insta = payment.instapay;
+  const voda = payment.vodafone_cash;
+  const qrValue = httpUrl(insta.link) ? insta.link.trim() : insta.ipa.trim();
+  const noteText = (lang === 'ar' ? payment.note_ar : payment.note_en) || '';
+  const tabs: { id: PaymentMethod; label: string }[] = [
+    { id: 'instapay', label: t('checkout.instapay') },
+    { id: 'vodafone_cash', label: t('checkout.vodafone') },
+  ];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div role="tablist" aria-label={t('checkout.method')} className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            id={`pay-tab-${tab.id}`}
+            aria-selected={method === tab.id}
+            aria-controls="pay-panel"
+            onClick={() => onMethod(tab.id)}
+            className={cx(
+              'min-h-11 rounded-[9px] px-3 text-[14px] font-semibold transition-[background-color,color,box-shadow] duration-150',
+              method === tab.id ? 'bg-surface text-ink shadow-sm' : 'text-ink-3 hover:text-ink',
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3.5 text-center">
+        <div className="text-[13px] font-semibold text-accent-text">{t('checkout.sendExactly')}</div>
+        <div className="mt-0.5 text-[34px] font-bold leading-tight tracking-[-0.02em] text-ink tnum">{formatMoney(amount, lang)}</div>
+      </div>
+
+      <div id="pay-panel" role="tabpanel" aria-labelledby={`pay-tab-${method}`} className="flex flex-col gap-3">
+        {method === 'instapay' ? (
+          insta.ipa || insta.link ? (
+            <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+              {qrValue && <PayQr value={qrValue} />}
+              <div className="flex w-full min-w-0 flex-1 flex-col gap-2.5">
+                {insta.ipa && <RecipientRow label={t('checkout.ipa')} value={insta.ipa} />}
+                {insta.holder && <RecipientRow label={t('checkout.accountName')} value={insta.holder} plain />}
+                {httpUrl(insta.link) && (
+                  <a
+                    href={insta.link.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-accent px-4 text-[14px] font-semibold text-on-accent transition-colors duration-150 hover:bg-accent-hover"
+                  >
+                    {t('checkout.openInstapay')}
+                    <ArrowUpRight className="size-4 rtl:-scale-x-100" aria-hidden />
+                  </a>
+                )}
+              </div>
+            </div>
+          ) : (
+            <Alert tone="warn">{t('checkout.methodUnavailable')}</Alert>
+          )
+        ) : voda.number ? (
+          <div className="flex flex-col gap-2.5">
+            <RecipientRow label={t('checkout.walletNumber')} value={voda.number} />
+            {voda.holder && <RecipientRow label={t('checkout.accountName')} value={voda.holder} plain />}
+          </div>
+        ) : (
+          <Alert tone="warn">{t('checkout.methodUnavailable')}</Alert>
+        )}
+      </div>
+
+      {noteText && <Alert tone="info">{noteText}</Alert>}
+      <p className="flex items-start gap-2 text-[13.5px] font-medium leading-snug text-ink-2">
+        <Camera className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
+        {t('checkout.keepReceipt')}
+      </p>
+    </div>
+  );
+}
+
+function RecipientRow({ label, value, plain }: { label: string; value: string; plain?: boolean }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3">
+      <div className="min-w-0 flex-1">
+        <div className="text-[12px] font-semibold text-ink-3">{label}</div>
+        <span dir={plain ? undefined : 'ltr'} className="inline-block break-all text-[15px] font-semibold text-ink tnum">
+          {value}
+        </span>
+      </div>
+      {!plain && <CopyButton value={value} label={label} />}
+    </div>
+  );
+}
+
+/* ------------------------------ step 3 ------------------------------ */
+
+function ReceiptStep({
+  file,
+  previewUrl,
+  onFile,
+  senderPhone,
+  onPhone,
+  transactionRef,
+  onRef,
+  errors,
+  general,
+  phoneRef,
+  refRef,
+  offline,
+}: {
+  file: File | null;
+  previewUrl: string | null;
+  onFile: (f: File | null) => void;
+  senderPhone: string;
+  onPhone: (v: string) => void;
+  transactionRef: string;
+  onRef: (v: string) => void;
+  errors: Record<string, string>;
+  general: string | null;
+  phoneRef: React.RefObject<HTMLInputElement>;
+  refRef: React.RefObject<HTMLInputElement>;
+  offline: boolean;
+}) {
+  const { t } = useTranslation();
+  const chooseRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const err = (code?: string) => (code ? t(`checkout.errors.${code}`, { defaultValue: t('checkout.errors.unknown') }) : undefined);
+  const size = file ? (file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`) : '';
+
+  return (
+    <div className="flex flex-col gap-4">
+      {offline && (
+        <Alert tone="warn">
+          <span className="flex items-start gap-2">
+            <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {t('checkout.offlineSubmit')}
+          </span>
+        </Alert>
+      )}
+
+      <div className="flex flex-col gap-1.5">
+        <span id="receipt-label" className="text-[13px] font-semibold text-ink-2">
+          {t('checkout.receipt')} <span className="text-danger" aria-hidden>*</span>
+        </span>
+        <input ref={chooseRef} type="file" accept="image/*,application/pdf" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { onFile(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { onFile(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+
+        {file ? (
+          <div className={cx('flex items-center gap-3 rounded-xl border bg-surface p-3', errors.receipt ? 'border-danger' : 'border-line')}>
+            <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-2 text-ink-3">
+              {previewUrl ? <img src={previewUrl} alt={t('checkout.receiptPreview')} className="size-full object-cover" /> : <FileText className="size-7" aria-hidden />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[14px] font-semibold text-ink" dir="auto">{file.name}</div>
+              <div className="text-[12.5px] text-ink-3 tnum">{size}</div>
+              <button type="button" onClick={() => chooseRef.current?.click()} className="mt-1 inline-flex min-h-11 items-center text-[13.5px] font-semibold text-accent-text hover:underline">
+                {t('checkout.replaceFile')}
+              </button>
+            </div>
+            <button type="button" aria-label={t('common.remove')} title={t('common.remove')} onClick={() => onFile(null)} className="grid size-11 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink">
+              <X className="size-[18px]" aria-hidden />
+            </button>
+          </div>
+        ) : (
+          <div className={cx('flex flex-col items-center gap-3 rounded-xl border-2 border-dashed px-4 py-6 text-center', errors.receipt ? 'border-danger bg-danger-soft/40' : 'border-line-strong bg-surface-2')}>
+            <span className="grid size-11 place-items-center rounded-full bg-surface text-accent-text shadow-sm">
+              <Upload className="size-5" aria-hidden />
+            </span>
+            <p className="max-w-xs text-[13.5px] leading-snug text-ink-2">{t('checkout.receiptHint')}</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="secondary" className="!h-11" aria-describedby="receipt-label" onClick={() => chooseRef.current?.click()} icon={<Upload className="size-4" aria-hidden />}>
+                {t('checkout.chooseFile')}
+              </Button>
+              <Button variant="secondary" className="!h-11 md:hidden" onClick={() => cameraRef.current?.click()} icon={<Camera className="size-4" aria-hidden />}>
+                {t('checkout.takePhoto')}
+              </Button>
+            </div>
+          </div>
+        )}
+        {errors.receipt && (
+          <p role="alert" className="text-[12.5px] font-medium text-danger">
+            {err(errors.receipt)}
+          </p>
+        )}
+      </div>
+
+      <Field label={t('checkout.senderPhone')} htmlFor="ck-phone" hint={errors.senderPhone ? undefined : t('checkout.senderPhoneHint')}>
+        <Input
+          id="ck-phone"
+          ref={phoneRef}
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          dir="ltr"
+          value={senderPhone}
+          onChange={(e) => onPhone(e.target.value)}
+          aria-invalid={!!errors.senderPhone}
+          aria-describedby={errors.senderPhone ? 'ck-phone-err' : undefined}
+          className={cx('text-start', errors.senderPhone && '!border-danger')}
+        />
+        {errors.senderPhone && (
+          <p id="ck-phone-err" role="alert" className="text-[12.5px] font-medium text-danger">
+            {err(errors.senderPhone)}
+          </p>
+        )}
+      </Field>
+
+      <Field label={t('checkout.transactionRef')} htmlFor="ck-ref" hint={errors.transactionRef ? undefined : t('checkout.transactionRefHint')}>
+        <Input
+          id="ck-ref"
+          ref={refRef}
+          dir="ltr"
+          autoComplete="off"
+          autoCapitalize="characters"
+          maxLength={64}
+          value={transactionRef}
+          onChange={(e) => onRef(e.target.value)}
+          aria-invalid={!!errors.transactionRef}
+          aria-describedby={errors.transactionRef ? 'ck-ref-err' : undefined}
+          className={cx('text-start', errors.transactionRef && '!border-danger')}
+        />
+        {errors.transactionRef && (
+          <p id="ck-ref-err" role="alert" className="text-[12.5px] font-medium text-danger">
+            {err(errors.transactionRef)}
+          </p>
+        )}
+      </Field>
+
+      {general && <Alert tone="danger">{t(`checkout.general.${general}`, { defaultValue: t('checkout.general.unknown') })}</Alert>}
+
+      <p className="flex items-start gap-2 text-[12.5px] leading-snug text-ink-3">
+        <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-ok" aria-hidden />
+        {t('checkout.receiptPrivacy')}
+      </p>
+    </div>
+  );
+}
+
+/* ------------------------------ done ------------------------------ */
+
+function OutcomeView({ outcome }: { outcome: NonNullable<Outcome> }) {
+  const { t } = useTranslation();
+  if (outcome.kind === 'queued') {
+    return (
+      <div className="flex flex-col items-center gap-3 py-4 text-center" role="status">
+        <span className="grid size-14 place-items-center rounded-full bg-warn-soft text-warn">
+          <WifiOff className="size-7" aria-hidden />
+        </span>
+        <h3 className="text-[18px] font-bold text-ink">{t('checkout.queuedTitle')}</h3>
+        <p className="max-w-sm text-[14px] leading-relaxed text-ink-3">{t('checkout.queuedBody')}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col items-center gap-3 py-4 text-center" role="status">
+      <span className="grid size-14 place-items-center rounded-full bg-ok-soft text-ok">
+        <CircleCheck className="size-8" aria-hidden />
+      </span>
+      <h3 className="text-[18px] font-bold text-ink">{t('checkout.sentTitle')}</h3>
+      <div className="flex flex-col items-center gap-1">
+        <span className="text-[12.5px] font-semibold text-ink-3">{t('checkout.reference')}</span>
+        <div className="flex items-center gap-2">
+          <span dir="ltr" className="rounded-lg bg-surface-2 px-3 py-1.5 text-[18px] font-bold tracking-wide text-ink tnum">
+            {outcome.referenceCode}
+          </span>
+          <CopyButton value={outcome.referenceCode} label={t('checkout.reference')} />
+        </div>
+      </div>
+      <p className="max-w-sm text-[14px] leading-relaxed text-ink-3">{t('checkout.sentBody')}</p>
+    </div>
+  );
+}

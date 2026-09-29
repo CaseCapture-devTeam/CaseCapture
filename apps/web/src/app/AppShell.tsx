@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { FolderOpen, Home, Languages, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, SunMoon } from 'lucide-react';
+import { Crown, FolderOpen, Home, Languages, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { setLang } from '@/i18n';
 import { useNewCase } from '@/features/cases/newCase';
 import { SyncIndicator } from '@/features/sync/SyncIndicator';
+import { NotificationBell } from '@/features/billing/NotificationBell';
+import { useSession } from '@/features/auth/session';
 import { useTheme } from './stores';
 
 function Logo({ compact }: { compact?: boolean }) {
@@ -20,14 +22,20 @@ function Logo({ compact }: { compact?: boolean }) {
 const NAV = [
   { to: '/', icon: Home, key: 'nav.home', end: true },
   { to: '/cases', icon: FolderOpen, key: 'nav.cases', end: false },
+  { to: '/subscription', icon: Crown, key: 'nav.plans', end: false },
   { to: '/settings', icon: Settings, key: 'nav.settings', end: false },
 ] as const;
+
+/** Only shown to the owner's account (the server checks the role on every call as well). */
+const ADMIN_NAV = { to: '/admin/requests', icon: ShieldCheck, key: 'nav.admin', end: false } as const;
 
 export function AppShell() {
   const { t, i18n } = useTranslation();
   const loc = useLocation();
   const showNew = useNewCase((s) => s.show);
   const { mode, setMode } = useTheme();
+  const isAdmin = useSession((s) => s.user?.role === 'admin');
+  const navItems = isAdmin ? [...NAV, ADMIN_NAV] : NAV;
   const inEditor = /^\/cases\/[^/]+/.test(loc.pathname);
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -82,7 +90,7 @@ export function AppShell() {
         </button>
 
         <nav className="mt-5 flex flex-col gap-1">
-          {NAV.map(({ to, icon: Icon, key, end }) => (
+          {navItems.map(({ to, icon: Icon, key, end }) => (
             <NavLink
               key={to}
               to={to}
@@ -108,6 +116,7 @@ export function AppShell() {
             <SyncIndicator tone="rail" side="top" iconOnly className={cx(!compact && 'lg:hidden')} />
             {!compact && <SyncIndicator tone="rail" side="top" className="max-lg:hidden" />}
           </div>
+          <NotificationBell variant="rail" compact={compact} />
           <RailButton compact={compact} icon={<Languages className="size-5" />} label={i18n.language === 'ar' ? 'English' : 'العربية'} onClick={() => setLang(i18n.language === 'ar' ? 'en' : 'ar')} />
           <RailButton compact={compact} icon={<ThemeIcon className="size-5" />} label={t(`settings.${mode}`)} onClick={() => setMode(nextMode)} />
           {!inEditor && (
@@ -125,8 +134,9 @@ export function AppShell() {
       <main className="min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0">
         {/* Phones have no rail, so the sync status sits on top of the page (the editor shows its own in its top bar). */}
         {!inEditor && (
-          <div className="flex justify-end px-4 pt-1 md:hidden">
+          <div className="flex items-center justify-end gap-2 px-4 pt-1 md:hidden">
             <SyncIndicator />
+            <NotificationBell />
           </div>
         )}
         <Outlet />
