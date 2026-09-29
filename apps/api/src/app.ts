@@ -6,8 +6,11 @@ import { HTTPException } from 'hono/http-exception';
 import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import type { Mailer } from './services/mailer.js';
+import type { FileStorage } from './services/files.js';
 import { ApiError, sendError } from './lib/errors.js';
 import { createAuthRoutes } from './routes/auth.js';
+import { createBillingRoutes } from './routes/billing.js';
+import { createAdminRoutes } from './routes/admin.js';
 import { createMeRoutes } from './routes/me.js';
 import { createSyncRoutes } from './routes/sync.js';
 
@@ -15,6 +18,8 @@ export interface AppDeps {
   db: Db;
   mailer: Mailer;
   config: Config;
+  /** Where receipt uploads are kept (local folder now, Cloudflare R2 later). */
+  storage: FileStorage;
   /** Injected clock (ms epoch), so tests can control time. Defaults to Date.now. */
   now: () => number;
 }
@@ -34,7 +39,13 @@ export function createApp(deps: AppDeps): Hono {
   );
   const defaultBodyLimit = bodyLimit({ maxSize: 100 * 1024 });
   const syncBodyLimit = bodyLimit({ maxSize: 256 * 1024 });
-  app.use('*', (c, next) => (c.req.path === '/v1/sync' ? syncBodyLimit(c, next) : defaultBodyLimit(c, next)));
+  // A receipt is at most 8 MB; allow a little extra for the other form fields. This route only.
+  const paymentBodyLimit = bodyLimit({ maxSize: 9 * 1024 * 1024 });
+  app.use('*', (c, next) => {
+    if (c.req.path === '/v1/sync') return syncBodyLimit(c, next);
+    if (c.req.path === '/v1/payment-requests' && c.req.method === 'POST') return paymentBodyLimit(c, next);
+    return defaultBodyLimit(c, next);
+  });
 
   app.use('*', async (c, next) => {
     const start = deps.now();
@@ -57,6 +68,9 @@ export function createApp(deps: AppDeps): Hono {
   app.get('/health', (c) => c.json({ ok: true }));
 
   app.route('/v1/auth', createAuthRoutes(deps));
+  // Billing routes first: /v1/plans is public and must not hit the blanket auth middleware of the routes below.
+  app.route('/v1', createBillingRoutes(deps));
+  app.route('/v1', createAdminRoutes(deps));
   app.route('/v1', createMeRoutes(deps));
   app.route('/v1', createSyncRoutes(deps));
 

@@ -30,6 +30,8 @@ const envSchema = z
     LICENCE_PUBLIC_JWK: jsonJwk(),
     ADMIN_EMAIL: z.string().optional(),
     RESEND_API_KEY: z.string().optional(),
+    // Where receipt uploads are stored while we use the local-folder FileStorage (deployment branch swaps in R2).
+    UPLOAD_DIR: z.string().default('./.data/uploads'),
     MAIL_FROM: z.string().default('CaseCapture <no-reply@casecapture.app>'),
   })
   .transform((env, ctx) => {

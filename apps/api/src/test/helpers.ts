@@ -4,6 +4,7 @@ import { createDb, type DbHandle } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
 import { createApp } from '../app.js';
 import { CapturingMailer } from '../services/mailer.js';
+import { MemoryFileStorage } from '../services/files.js';
 
 export const ADMIN_EMAIL = 'admin@casecapture.test';
 
@@ -11,6 +12,7 @@ export interface TestContext {
   app: ReturnType<typeof createApp>;
   db: DbHandle['db'];
   mailer: CapturingMailer;
+  storage: MemoryFileStorage;
   config: Config;
   /** Read the fake clock's current time (ms epoch). */
   now: () => number;
@@ -40,6 +42,7 @@ export async function createTestContext(): Promise<TestContext> {
     LICENCE_PUBLIC_JWK,
     ADMIN_EMAIL,
     RESEND_API_KEY: undefined,
+    UPLOAD_DIR: './.data/uploads-test',
     MAIL_FROM: 'CaseCapture <no-reply@casecapture.test>',
   };
 
@@ -51,12 +54,14 @@ export async function createTestContext(): Promise<TestContext> {
   const now = () => currentTime;
 
   const mailer = new CapturingMailer();
-  const app = createApp({ db: handle.db, mailer, config, now });
+  const storage = new MemoryFileStorage();
+  const app = createApp({ db: handle.db, mailer, config, storage, now });
 
   return {
     app,
     db: handle.db,
     mailer,
+    storage,
     config,
     now,
     setNow: (ms: number) => {

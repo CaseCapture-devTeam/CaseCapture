@@ -1,0 +1,270 @@
+import { z } from 'zod';
+import { normalizePhone } from './phone.js';
+import type { LicenceFormat } from './licence.js';
+
+/**
+ * Subscriptions, extra-case packs and manual payment requests (InstaPay / Vodafone Cash).
+ * Money is always an integer number of piasters (100 piasters = 1 EGP). Dates in DTOs are ISO-8601 strings (UTC).
+ */
+
+export const CURRENCY = 'EGP' as const;
+
+export const BILLING_CYCLES = ['monthly', 'yearly'] as const;
+export type BillingCycle = (typeof BILLING_CYCLES)[number];
+
+export const PAYMENT_KINDS = ['plan', 'pack'] as const;
+export type PaymentKind = (typeof PAYMENT_KINDS)[number];
+
+export const PAYMENT_METHODS = ['instapay', 'vodafone_cash'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const PAYMENT_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export const SUBSCRIPTION_STATUSES = ['active', 'scheduled', 'expired', 'cancelled'] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+export const NOTIFICATION_TYPES = ['payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring'] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+/** Receipt uploads: at most 8 MB; JPG, PNG, WebP or PDF, decided by the file's real bytes. */
+export const RECEIPT_MAX_BYTES = 8 * 1024 * 1024;
+export const RECEIPT_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
+export type ReceiptMime = (typeof RECEIPT_MIME_TYPES)[number];
+
+export const REJECT_NOTE_MAX = 500;
+
+// ---------------------------------------------------------------- request validation
+
+const planCode = z
+  .string('plan_code_invalid')
+  .trim()
+  .min(1, 'plan_code_invalid')
+  .max(40, 'plan_code_invalid')
+  .regex(/^[a-z0-9][a-z0-9_-]*$/, 'plan_code_invalid');
+const packCode = z
+  .string('pack_code_invalid')
+  .trim()
+  .min(1, 'pack_code_invalid')
+  .max(40, 'pack_code_invalid')
+  .regex(/^[a-z0-9][a-z0-9_-]*$/, 'pack_code_invalid');
+const billing = z.enum(BILLING_CYCLES, 'billing_invalid');
+
+const planTarget = { kind: z.literal('plan', 'kind_invalid'), planCode, billing };
+const packTarget = { kind: z.literal('pack', 'kind_invalid'), packCode };
+
+/** Body of POST /v1/payment-requests/preview. */
+export const paymentPreviewSchema = z.discriminatedUnion('kind', [z.strictObject(planTarget), z.strictObject(packTarget)], {
+  error: 'kind_invalid',
+});
+export type PaymentPreviewInput = z.infer<typeof paymentPreviewSchema>;
+
+const method = z.enum(PAYMENT_METHODS, 'method_invalid');
+
+const senderPhone = z.string('phone_invalid').transform((value, ctx) => {
+  const normalized = normalizePhone(value);
+  if (!normalized) {
+    ctx.addIssue({ code: 'custom', message: 'phone_invalid' });
+    return z.NEVER;
+  }
+  return normalized;
+});
+
+const transactionRef = z
+  .string('transaction_ref_invalid')
+  .trim()
+  .min(1, 'transaction_ref_invalid')
+  .max(64, 'transaction_ref_invalid')
+  .regex(/^[A-Za-z0-9_\- ]+$/, 'transaction_ref_invalid');
+
+const paymentCommon = { method, senderPhone, transactionRef };
+
+/**
+ * The text fields of POST /v1/payment-requests (multipart/form-data; the `receipt` file is validated separately).
+ * Note there is deliberately NO amount field: the server always recomputes the price.
+ */
+export const paymentRequestFieldsSchema = z.discriminatedUnion(
+  'kind',
+  [z.strictObject({ ...planTarget, ...paymentCommon }), z.strictObject({ ...packTarget, ...paymentCommon })],
+  { error: 'kind_invalid' },
+);
+export type PaymentRequestFields = z.infer<typeof paymentRequestFieldsSchema>;
+
+/** Body of POST /v1/admin/payment-requests/:id/reject. */
+export const rejectRequestSchema = z.strictObject({
+  note: z.string('note_invalid').trim().min(1, 'note_invalid').max(REJECT_NOTE_MAX, 'note_invalid'),
+});
+export type RejectRequestInput = z.infer<typeof rejectRequestSchema>;
+
+/** Body of POST /v1/notifications/read. */
+export const markNotificationsReadSchema = z.strictObject({
+  ids: z.array(z.uuid('id_invalid')).min(1, 'ids_invalid').max(100, 'ids_invalid'),
+});
+export type MarkNotificationsReadInput = z.infer<typeof markNotificationsReadSchema>;
+
+// ---------------------------------------------------------------- plan features
+
+export const planFeaturesSchema = z.strictObject({
+  formats: z.array(z.enum(['pptx', 'pdf', 'html'])).min(1),
+  watermark: z.boolean(),
+  branding: z.boolean(),
+  driveBackup: z.boolean(),
+  templates: z.boolean(),
+  maxDevices: z.number().int().min(1).max(100),
+  prioritySupport: z.boolean(),
+});
+export interface PlanFeatures {
+  formats: LicenceFormat[];
+  watermark: boolean;
+  branding: boolean;
+  driveBackup: boolean;
+  templates: boolean;
+  maxDevices: number;
+  prioritySupport: boolean;
+}
+
+// ---------------------------------------------------------------- DTOs
+
+export interface LocalizedText {
+  en: string;
+  ar: string;
+}
+
+export interface PlanDto {
+  code: string;
+  name: LocalizedText;
+  description: LocalizedText;
+  /** Piasters. */
+  priceMonthly: number;
+  priceYearly: number;
+  /** null = unlimited. */
+  casesPerMonth: number | null;
+  features: PlanFeatures;
+  badge: 'popular' | null;
+}
+
+export interface PackDto {
+  code: string;
+  name: LocalizedText;
+  cases: number;
+  /** Piasters. */
+  price: number;
+}
+
+export interface PaymentInstructions {
+  instapay: { ipa: string; link: string; holder: string };
+  vodafone_cash: { number: string; holder: string };
+  note_en: string;
+  note_ar: string;
+}
+
+/** Response of GET /v1/plans (public). */
+export interface PlansResponse {
+  plans: PlanDto[];
+  packs: PackDto[];
+  payment: PaymentInstructions;
+  currency: typeof CURRENCY;
+}
+
+export interface SubscriptionDto {
+  id: string;
+  planCode: string;
+  planName: LocalizedText;
+  billing: BillingCycle;
+  status: SubscriptionStatus;
+  startsAt: string;
+  endsAt: string;
+  extraDays: number;
+  /** Piasters actually paid. */
+  pricePaid: number;
+  /** Why it ended early (e.g. 'upgraded'); null otherwise. */
+  endedReason: string | null;
+}
+
+/** Response of GET /v1/subscription. */
+export interface SubscriptionResponse {
+  current: SubscriptionDto | null;
+  scheduled: SubscriptionDto[];
+  history: SubscriptionDto[];
+  trial: { limit: number; used: number; remaining: number };
+  usage: {
+    /** null = unlimited (or trial). */
+    monthlyLimit: number | null;
+    usedThisPeriod: number;
+    /** null on the trial. */
+    periodStart: string | null;
+    periodEnd: string | null;
+    bonusRemaining: number;
+  };
+}
+
+/** Response of POST /v1/payment-requests/preview, and stored on each request. */
+export interface PaymentPreview {
+  kind: PaymentKind;
+  /** Piasters the dentist must pay (computed on the server). */
+  amount: number;
+  /** True when the new plan is worth more per month than the current one (starts immediately, leftover -> extra days). */
+  isUpgrade: boolean;
+  /** Extra days added to the new plan from the leftover value of the current one (0 unless upgrade). */
+  extraDays: number;
+  /** null for packs. */
+  startsAt: string | null;
+  endsAt: string | null;
+  /** True when it will only start after the current subscription ends (renewal). */
+  scheduled: boolean;
+}
+
+/** What the dentist had when the request was made (shown to the admin). */
+export interface CurrentPlanSnapshot {
+  /** Plan code, or 'trial'. */
+  planId: string;
+  name: string;
+  billing: BillingCycle | null;
+  endsAt: string | null;
+  trialRemaining: number;
+}
+
+export interface PaymentRequestDto {
+  id: string;
+  kind: PaymentKind;
+  planCode: string | null;
+  planName: LocalizedText | null;
+  billing: BillingCycle | null;
+  packCode: string | null;
+  packName: LocalizedText | null;
+  packCases: number | null;
+  /** Piasters. */
+  amount: number;
+  method: PaymentMethod;
+  referenceCode: string;
+  senderPhone: string;
+  transactionRef: string;
+  status: PaymentStatus;
+  /** Only set on a rejection. */
+  adminNote: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  preview: PaymentPreview;
+  /** Relative API path; fetch it with the bearer token (it is not a public URL). */
+  receiptUrl: string;
+  receiptMime: ReceiptMime;
+}
+
+export interface AdminPaymentRequestDto extends PaymentRequestDto {
+  user: { id: string; name: string; phone: string; email: string };
+  currentPlan: CurrentPlanSnapshot;
+}
+
+export interface AdminPaymentRequestsResponse {
+  items: AdminPaymentRequestDto[];
+  nextCursor: string | null;
+}
+
+export interface NotificationDto {
+  id: string;
+  type: NotificationType;
+  /** Ids, names and amounts only (plus `note` on a rejection). Never patient data. */
+  data: Record<string, unknown>;
+  readAt: string | null;
+  createdAt: string;
+}

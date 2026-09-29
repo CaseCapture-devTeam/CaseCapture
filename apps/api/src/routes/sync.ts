@@ -7,8 +7,11 @@ import { issueLicence } from '../lib/licence.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { findUserById } from '../services/users.js';
 import { ingestSyncBatch } from '../services/syncIngest.js';
+import { listUnreadNotifications } from '../services/notifications.js';
 
 export const SYNC_RATE_LIMIT_PER_MINUTE = 120;
+/** Unread notifications returned with each sync. */
+export const SYNC_NOTIFICATION_LIMIT = 20;
 
 export function createSyncRoutes(deps: AppDeps): Hono {
   const app = new Hono();
@@ -49,7 +52,8 @@ export function createSyncRoutes(deps: AppDeps): Hono {
 
     const { accepted } = await ingestSyncBatch(db, userId, parsed.data, now());
     const licence = await issueLicence(config, db, { id: user.id, name: user.name }, now());
-    const body: SyncResponse = { accepted, licence, notifications: [] };
+    const notifications = await listUnreadNotifications(db, userId, SYNC_NOTIFICATION_LIMIT);
+    const body: SyncResponse = { accepted, licence, notifications };
     return c.json(body, 200);
   });
 

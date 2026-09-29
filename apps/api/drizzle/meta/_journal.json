@@ -15,6 +15,13 @@
       "when": 1790693709556,
       "tag": "0001_past_silk_fever",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790695611431,
+      "tag": "0002_subscriptions",
+      "breakpoints": true
     }
   ]
 }

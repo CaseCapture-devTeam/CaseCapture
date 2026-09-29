@@ -1,0 +1,83 @@
+import type { MailMessage } from './mailer.js';
+
+/** Escape user-supplied text before it goes into an HTML email. */
+export function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+export function formatEgp(piasters: number): string {
+  return `${(piasters / 100).toFixed(2)} EGP`;
+}
+
+function formatDate(iso: string | null): string {
+  return iso ? iso.slice(0, 10) : '-';
+}
+
+type Body = Pick<MailMessage, 'subject' | 'text' | 'html'>;
+
+function shell(rows: { en: string[]; ar: string[] }): { text: string; html: string } {
+  const text = `${rows.en.join('\n')}\n\n${rows.ar.join('\n')}`;
+  const paragraphs = (lines: string[], dir: 'ltr' | 'rtl') =>
+    lines.map((l) => `<p style="direction:${dir};text-align:${dir === 'rtl' ? 'right' : 'left'};margin:0 0 8px;">${escapeHtml(l)}</p>`).join('');
+  const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;">${paragraphs(rows.en, 'ltr')}<hr style="border:none;border-top:1px solid #e5e7eb;margin:20px 0;" />${paragraphs(rows.ar, 'rtl')}</div>`;
+  return { text, html };
+}
+
+export interface RequestEmailInfo {
+  referenceCode: string;
+  amount: number;
+  kind: 'plan' | 'pack';
+  /** Plan or pack name. */
+  nameEn: string;
+  nameAr: string;
+  billing: 'monthly' | 'yearly' | null;
+}
+
+const BILLING_AR = { monthly: 'شهري', yearly: 'سنوي' } as const;
+
+/** To the owner: a dentist sent a payment for review. English only (the owner reads the dashboard in English). */
+export function adminNewRequestEmail(info: RequestEmailInfo & { userName: string; userPhone: string; method: string; appUrl: string }): Body {
+  const what = info.kind === 'plan' ? `${info.nameEn} (${info.billing})` : `${info.nameEn} (extra cases)`;
+  const lines = [
+    `New payment request ${info.referenceCode}`,
+    `From: ${info.userName} (${info.userPhone})`,
+    `For: ${what}`,
+    `Amount: ${formatEgp(info.amount)} via ${info.method}`,
+    `Review it: ${info.appUrl}/admin/requests`,
+  ];
+  return {
+    subject: `New payment request ${info.referenceCode} - ${formatEgp(info.amount)}`,
+    text: lines.join('\n'),
+    html: `<div style="font-family:Arial,sans-serif;">${lines.map((l) => `<p style="margin:0 0 8px;">${escapeHtml(l)}</p>`).join('')}</div>`,
+  };
+}
+
+export function userApprovedEmail(info: RequestEmailInfo & { startsAt: string | null; endsAt: string | null; extraDays: number; scheduled: boolean; cases: number | null }): Body {
+  const en: string[] = ['Your payment was approved. Thank you!', `Reference: ${info.referenceCode}`];
+  const ar: string[] = ['تمت الموافقة على دفعتك. شكراً لك!', `الرقم المرجعي: ${info.referenceCode}`];
+  if (info.kind === 'plan' && info.billing) {
+    en.push(`Plan: ${info.nameEn} (${info.billing})`);
+    ar.push(`الباقة: ${info.nameAr} (${BILLING_AR[info.billing]})`);
+    if (info.scheduled) {
+      en.push(`It starts on ${formatDate(info.startsAt)} when your current plan ends, and runs until ${formatDate(info.endsAt)}.`);
+      ar.push(`تبدأ في ${formatDate(info.startsAt)} عند انتهاء باقتك الحالية، وتستمر حتى ${formatDate(info.endsAt)}.`);
+    } else {
+      en.push(`It is active now and runs until ${formatDate(info.endsAt)}.`);
+      ar.push(`الباقة فعّالة الآن وتستمر حتى ${formatDate(info.endsAt)}.`);
+    }
+    if (info.extraDays > 0) {
+      en.push(`Includes ${info.extraDays} extra days from your previous plan.`);
+      ar.push(`تشمل ${info.extraDays} يوماً إضافياً من باقتك السابقة.`);
+    }
+  } else {
+    en.push(`${info.cases ?? ''} extra cases were added to your account. They never expire.`);
+    ar.push(`تمت إضافة ${info.cases ?? ''} حالات إلى حسابك. ولا تنتهي صلاحيتها.`);
+  }
+  return { subject: 'Payment approved / تمت الموافقة على الدفع', ...shell({ en, ar }) };
+}
+
+export function userRejectedEmail(info: RequestEmailInfo & { note: string }): Body {
+  const en = ['Your payment could not be approved.', `Reference: ${info.referenceCode}`, `Reason: ${info.note}`, 'You can send a new request with a clearer receipt.'];
+  const ar = ['تعذّر قبول دفعتك.', `الرقم المرجعي: ${info.referenceCode}`, `السبب: ${info.note}`, 'يمكنك إرسال طلب جديد مع إيصال أوضح.'];
+  return { subject: 'Payment not approved / لم تتم الموافقة على الدفع', ...shell({ en, ar }) };
+}

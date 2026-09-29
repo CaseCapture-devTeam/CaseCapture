@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import type { LicenceClaims } from '@casecapture/shared';
+import type { LicenceClaims, PaymentInstructions } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { appSettings } from '../db/schema.js';
 
@@ -52,5 +52,29 @@ export async function getAppSettings(db: Db): Promise<AppSettings> {
     countRule: countRule === 'export' || countRule === 'create' ? countRule : DEFAULTS.countRule,
     offlineGraceDays: typeof offlineGraceDays === 'number' ? offlineGraceDays : DEFAULTS.offlineGraceDays,
     trialFeatures: parseFeatures(trialFeatures, DEFAULTS.trialFeatures),
+  };
+}
+
+const EMPTY_PAYMENT_INSTRUCTIONS: PaymentInstructions = {
+  instapay: { ipa: '', link: '', holder: '' },
+  vodafone_cash: { number: '', holder: '' },
+  note_en: '',
+  note_ar: '',
+};
+
+/** How dentists pay (InstaPay address, Vodafone Cash number...). Malformed or missing values fall back to blanks. */
+export async function getPaymentInstructions(db: Db): Promise<PaymentInstructions> {
+  const raw = await getSetting(db, 'payment_instructions');
+  if (typeof raw !== 'object' || raw === null) return EMPTY_PAYMENT_INSTRUCTIONS;
+  const v = raw as Record<string, unknown>;
+  const str = (x: unknown) => (typeof x === 'string' ? x : '');
+  const obj = (x: unknown) => (typeof x === 'object' && x !== null ? (x as Record<string, unknown>) : {});
+  const ip = obj(v.instapay);
+  const vc = obj(v.vodafone_cash);
+  return {
+    instapay: { ipa: str(ip.ipa), link: str(ip.link), holder: str(ip.holder) },
+    vodafone_cash: { number: str(vc.number), holder: str(vc.holder) },
+    note_en: str(v.note_en),
+    note_ar: str(v.note_ar),
   };
 }

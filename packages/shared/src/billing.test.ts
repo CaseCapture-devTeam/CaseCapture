@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { paymentPreviewSchema, paymentRequestFieldsSchema, rejectRequestSchema, markNotificationsReadSchema, planFeaturesSchema } from './billing.js';
+
+const PLAN = { kind: 'plan', planCode: 'basic', billing: 'monthly', method: 'instapay', senderPhone: '01012345678', transactionRef: 'TX-123 abc' };
+
+function codes(result: { success: boolean; error?: { issues: { message: string }[] } }) {
+  return result.success ? [] : result.error!.issues.map((i) => i.message);
+}
+
+describe('paymentRequestFieldsSchema', () => {
+  it('accepts a plan request and normalises the sender phone to E.164', () => {
+    const r = paymentRequestFieldsSchema.safeParse(PLAN);
+    expect(r.success).toBe(true);
+    if (r.success && r.data.kind === 'plan') {
+      expect(r.data.senderPhone).toBe('+201012345678');
+      expect(r.data.billing).toBe('monthly');
+    }
+  });
+
+  it('accepts a pack request without billing', () => {
+    const r = paymentRequestFieldsSchema.safeParse({ kind: 'pack', packCode: 'plus5', method: 'vodafone_cash', senderPhone: '+201012345678', transactionRef: 'abc' });
+    expect(r.success).toBe(true);
+  });
+
+  it('rejects a client-supplied amount (the server always recomputes it)', () => {
+    expect(paymentRequestFieldsSchema.safeParse({ ...PLAN, amount: 1 }).success).toBe(false);
+  });
+
+  it('rejects an unknown kind, method and billing with clear codes', () => {
+    expect(codes(paymentRequestFieldsSchema.safeParse({ ...PLAN, kind: 'gift' }))).toContain('kind_invalid');
+    expect(codes(paymentRequestFieldsSchema.safeParse({ ...PLAN, method: 'card' }))).toContain('method_invalid');
+    expect(codes(paymentRequestFieldsSchema.safeParse({ ...PLAN, billing: 'weekly' }))).toContain('billing_invalid');
+  });
+
+  it('rejects a bad phone and bad transaction references', () => {
+    expect(codes(paymentRequestFieldsSchema.safeParse({ ...PLAN, senderPhone: '12' }))).toContain('phone_invalid');
+    expect(codes(paymentRequestFieldsSchema.safeParse({ ...PLAN, transactionRef: '' }))).toContain('transaction_ref_invalid');
+    expect(codes(paymentRequestFieldsSchema.safeParse({ ...PLAN, transactionRef: 'x'.repeat(65) }))).toContain('transaction_ref_invalid');
+    expect(codes(paymentRequestFieldsSchema.safeParse({ ...PLAN, transactionRef: '<script>' }))).toContain('transaction_ref_invalid');
+  });
+
+  it('requires a plan code for plan requests and a pack code for pack requests', () => {
+    expect(paymentRequestFieldsSchema.safeParse({ ...PLAN, planCode: undefined }).success).toBe(false);
+    expect(paymentRequestFieldsSchema.safeParse({ kind: 'pack', method: 'instapay', senderPhone: '01012345678', transactionRef: 'a' }).success).toBe(false);
+  });
+});
+
+describe('other schemas', () => {
+  it('previews accept plan+billing or pack', () => {
+    expect(paymentPreviewSchema.safeParse({ kind: 'plan', planCode: 'pro', billing: 'yearly' }).success).toBe(true);
+    expect(paymentPreviewSchema.safeParse({ kind: 'pack', packCode: 'plus5' }).success).toBe(true);
+    expect(paymentPreviewSchema.safeParse({ kind: 'plan', planCode: 'pro' }).success).toBe(false);
+  });
+
+  it('reject note is 1-500 chars', () => {
+    expect(rejectRequestSchema.safeParse({ note: 'Receipt unclear' }).success).toBe(true);
+    expect(rejectRequestSchema.safeParse({ note: '   ' }).success).toBe(false);
+    expect(rejectRequestSchema.safeParse({ note: 'x'.repeat(501) }).success).toBe(false);
+    expect(rejectRequestSchema.safeParse({ note: 'x'.repeat(500) }).success).toBe(true);
+  });
+
+  it('mark-read needs 1-100 uuids', () => {
+    expect(markNotificationsReadSchema.safeParse({ ids: [] }).success).toBe(false);
+    expect(markNotificationsReadSchema.safeParse({ ids: ['nope'] }).success).toBe(false);
+    expect(markNotificationsReadSchema.safeParse({ ids: ['5b0d3b0e-6f0a-4c1d-9a55-0f3c3f0e9a11'] }).success).toBe(true);
+  });
+
+  it('plan features are strict', () => {
+    const ok = { formats: ['pptx'], watermark: false, branding: true, driveBackup: false, templates: true, maxDevices: 2, prioritySupport: false };
+    expect(planFeaturesSchema.safeParse(ok).success).toBe(true);
+    expect(planFeaturesSchema.safeParse({ ...ok, maxDevices: 0 }).success).toBe(false);
+    expect(planFeaturesSchema.safeParse({ ...ok, extra: 1 }).success).toBe(false);
+  });
+});

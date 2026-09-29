@@ -182,3 +182,197 @@ export const bonusCredits = pgTable(
   },
   (table) => [index('bonus_credits_user_idx').on(table.userId), check('bonus_credits_cases_check', sql`${table.cases} > 0`)],
 );
+
+// ---------------------------------------------------------------------------
+// Subscriptions, packs and manual payments (branch 5). Money = integer piasters.
+// ---------------------------------------------------------------------------
+
+export const plans = pgTable(
+  'plans',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    code: text('code').notNull(),
+    nameEn: text('name_en').notNull(),
+    nameAr: text('name_ar').notNull(),
+    descEn: text('desc_en').notNull().default(''),
+    descAr: text('desc_ar').notNull().default(''),
+    priceMonthly: integer('price_monthly').notNull(),
+    priceYearly: integer('price_yearly').notNull(),
+    /** null = unlimited cases per month. */
+    casesPerMonth: integer('cases_per_month'),
+    /** {formats[], watermark, branding, driveBackup, templates, maxDevices, prioritySupport} */
+    features: jsonb('features').notNull(),
+    badge: text('badge'),
+    sort: integer('sort').notNull().default(0),
+    active: boolean('active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('plans_code_unique').on(table.code),
+    check('plans_price_monthly_check', sql`${table.priceMonthly} >= 0`),
+    check('plans_price_yearly_check', sql`${table.priceYearly} >= 0`),
+    check('plans_cases_per_month_check', sql`${table.casesPerMonth} IS NULL OR ${table.casesPerMonth} > 0`),
+    check('plans_badge_check', sql`${table.badge} IS NULL OR ${table.badge} IN ('popular')`),
+  ],
+);
+
+export const packs = pgTable(
+  'packs',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    code: text('code').notNull(),
+    nameEn: text('name_en').notNull(),
+    nameAr: text('name_ar').notNull(),
+    cases: integer('cases').notNull(),
+    price: integer('price').notNull(),
+    active: boolean('active').notNull().default(true),
+    sort: integer('sort').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('packs_code_unique').on(table.code),
+    check('packs_cases_check', sql`${table.cases} > 0`),
+    check('packs_price_check', sql`${table.price} >= 0`),
+  ],
+);
+
+/** Uploaded files (payment receipts). The bytes live in a FileStorage (local folder now, R2 later). */
+export const files = pgTable(
+  'files',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    ownerUserId: uuid('owner_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    purpose: text('purpose').notNull(),
+    mime: text('mime').notNull(),
+    size: integer('size').notNull(),
+    sha256: text('sha256').notNull(),
+    storageKey: text('storage_key').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('files_storage_key_unique').on(table.storageKey),
+    index('files_owner_idx').on(table.ownerUserId),
+    check('files_purpose_check', sql`${table.purpose} IN ('receipt')`),
+    check('files_size_check', sql`${table.size} > 0`),
+  ],
+);
+
+export const paymentRequests = pgTable(
+  'payment_requests',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    planId: uuid('plan_id').references(() => plans.id),
+    billing: text('billing'),
+    packId: uuid('pack_id').references(() => packs.id),
+    amount: integer('amount').notNull(),
+    method: text('method').notNull(),
+    referenceCode: text('reference_code').notNull(),
+    senderPhone: text('sender_phone').notNull(),
+    transactionRef: text('transaction_ref').notNull(),
+    receiptFileId: uuid('receipt_file_id')
+      .notNull()
+      .references(() => files.id),
+    status: text('status').notNull().default('pending'),
+    adminNote: text('admin_note'),
+    decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    /** What the dentist had at request time: {planId|'trial', name, billing, endsAt, trialRemaining}. */
+    currentPlanSnapshot: jsonb('current_plan_snapshot').notNull(),
+    /** What the dentist was shown at request time (amount, extraDays, dates...). */
+    preview: jsonb('preview').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('payment_requests_reference_code_unique').on(table.referenceCode),
+    index('payment_requests_status_created_idx').on(table.status, table.createdAt),
+    index('payment_requests_user_created_idx').on(table.userId, table.createdAt),
+    check('payment_requests_kind_check', sql`${table.kind} IN ('plan', 'pack')`),
+    check('payment_requests_billing_check', sql`${table.billing} IS NULL OR ${table.billing} IN ('monthly', 'yearly')`),
+    check('payment_requests_method_check', sql`${table.method} IN ('instapay', 'vodafone_cash')`),
+    check('payment_requests_status_check', sql`${table.status} IN ('pending', 'approved', 'rejected', 'cancelled')`),
+    check('payment_requests_amount_check', sql`${table.amount} >= 0`),
+    check('payment_requests_transaction_ref_check', sql`char_length(${table.transactionRef}) BETWEEN 1 AND 64`),
+    check(
+      'payment_requests_target_check',
+      sql`(${table.kind} = 'plan' AND ${table.planId} IS NOT NULL AND ${table.billing} IS NOT NULL AND ${table.packId} IS NULL) OR (${table.kind} = 'pack' AND ${table.packId} IS NOT NULL AND ${table.planId} IS NULL AND ${table.billing} IS NULL)`,
+    ),
+  ],
+);
+
+/** Full history of a dentist's subscriptions (active, queued, expired, cancelled). */
+export const subscriptions = pgTable(
+  'subscriptions',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    planId: uuid('plan_id')
+      .notNull()
+      .references(() => plans.id, { onDelete: 'restrict' }),
+    billing: text('billing').notNull(),
+    status: text('status').notNull(),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    pricePaid: integer('price_paid').notNull(),
+    extraDays: integer('extra_days').notNull().default(0),
+    sourceRequestId: uuid('source_request_id').references(() => paymentRequests.id, { onDelete: 'set null' }),
+    endedReason: text('ended_reason'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('subscriptions_user_starts_idx').on(table.userId, table.startsAt),
+    check('subscriptions_billing_check', sql`${table.billing} IN ('monthly', 'yearly')`),
+    check('subscriptions_status_check', sql`${table.status} IN ('active', 'scheduled', 'expired', 'cancelled')`),
+    check('subscriptions_price_paid_check', sql`${table.pricePaid} >= 0`),
+    check('subscriptions_extra_days_check', sql`${table.extraDays} >= 0`),
+    check('subscriptions_dates_check', sql`${table.endsAt} >= ${table.startsAt}`),
+  ],
+);
+
+/** In-app notices, pulled by the web app with /v1/sync and /v1/notifications. `data` holds ids/names/amounts only. */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    data: jsonb('data').notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('notifications_user_read_idx').on(table.userId, table.readAt),
+    check(
+      'notifications_type_check',
+      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring')`,
+    ),
+  ],
+);
+
+/** Every admin decision, kept even if the admin account is later removed. */
+export const adminAuditLog = pgTable(
+  'admin_audit_log',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    adminId: uuid('admin_id').references(() => users.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    targetType: text('target_type').notNull(),
+    targetId: text('target_id').notNull(),
+    data: jsonb('data').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('admin_audit_log_target_idx').on(table.targetType, table.targetId), index('admin_audit_log_created_idx').on(table.createdAt)],
+);

@@ -1,6 +1,8 @@
 import type { LicenceClaims } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { getAppSettings, type AppSettings } from './settings.js';
+import { monthlyPeriod } from '../lib/period.js';
+import { getAppSettings, parseFeatures, type AppSettings } from './settings.js';
+import { getCurrentSubscription } from './subscriptions.js';
 
 export interface Entitlement {
   isTrial: boolean;
@@ -30,14 +32,25 @@ export function trialEntitlement(settings: AppSettings): Entitlement {
 }
 
 /**
- * What the user is currently entitled to.
- *
- * Branch 5 (subscriptions) plugs in here: look up the user's active subscription and,
- * when one exists, return a plan entitlement (plan id/name/billing, plan features,
- * cases per month, `monthlyPeriod(subscription.start, now)` as period, subscription end).
- * Until then everyone is on the trial.
+ * What the user is currently entitled to: the plan of the subscription in force right now
+ * (its features, cases per month, the monthly window anchored on the subscription start, its end),
+ * otherwise the one-time free trial. Queued renewals take over automatically once their start passes.
  */
-export async function getEntitlement(db: Db, _userId: string, _now: number, settings?: AppSettings): Promise<Entitlement> {
+export async function getEntitlement(db: Db, userId: string, now: number, settings?: AppSettings): Promise<Entitlement> {
   const s = settings ?? (await getAppSettings(db));
-  return trialEntitlement(s);
+  const current = await getCurrentSubscription(db, userId, now);
+  if (!current) return trialEntitlement(s);
+
+  const { sub, plan } = current;
+  const period = monthlyPeriod(sub.startsAt.getTime(), now);
+  return {
+    isTrial: false,
+    plan: { id: plan.code, name: plan.nameEn, billing: sub.billing as 'monthly' | 'yearly' },
+    features: parseFeatures(plan.features, s.trialFeatures),
+    monthlyLimit: plan.casesPerMonth,
+    periodStart: period.start,
+    periodEnd: period.end,
+    subscriptionEnd: sub.endsAt.getTime(),
+    trialLimit: s.trialCases,
+  };
 }

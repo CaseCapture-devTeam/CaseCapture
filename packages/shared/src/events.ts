@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { NotificationDto } from './billing.js';
 
 /**
  * The ONLY events the server accepts from devices. Privacy rule: no free text
@@ -79,5 +80,5 @@ export type SyncRequest = z.infer<typeof syncRequestSchema>;
 export interface SyncResponse {
   accepted: string[];
   licence: string;
-  notifications: unknown[];
+  notifications: NotificationDto[];
 }

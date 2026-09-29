@@ -1,0 +1,121 @@
+import type { BillingCycle } from '@casecapture/shared';
+
+/**
+ * Pure subscription maths (no database, no clock). All money is integer piasters, all times ms since epoch.
+ *
+ * Business rules (owner decisions):
+ * - A billing period is 30 days (monthly) or 365 days (yearly).
+ * - An upgrade starts immediately. What is left of the old plan's value becomes EXTRA DAYS on the new plan:
+ *     leftoverValue = pricePaid x remainingMs / totalMs
+ *     extraDays     = floor(leftoverValue / (newPrice / periodDays))
+ *     newEnd        = now + periodDays + extraDays
+ * - Anything else (renewal, same plan, cheaper plan, switching billing on the same plan) is queued to start
+ *   when the current subscription (and any already-queued ones) end.
+ */
+
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function periodDays(billing: BillingCycle): number {
+  return billing === 'yearly' ? 365 : 30;
+}
+
+export interface PlanPrices {
+  priceMonthly: number;
+  priceYearly: number;
+}
+
+export function priceFor(plan: PlanPrices, billing: BillingCycle): number {
+  return billing === 'yearly' ? plan.priceYearly : plan.priceMonthly;
+}
+
+/** Price per month if paid this way: monthly price, or yearly price / 12. Returned x12 (per year) to stay in integers. */
+export function annualisedPrice(plan: PlanPrices, billing: BillingCycle): number {
+  return billing === 'yearly' ? plan.priceYearly : plan.priceMonthly * 12;
+}
+
+export interface CurrentSubscriptionInfo extends PlanPrices {
+  planId: string;
+  billing: BillingCycle;
+  startsAt: number;
+  endsAt: number;
+  pricePaid: number;
+}
+
+export interface TargetPlanInfo extends PlanPrices {
+  planId: string;
+}
+
+/**
+ * Is `target` an upgrade from the current subscription? True only when it is a different plan whose
+ * monthly-equivalent price is strictly higher. Same plan (even with another billing cycle) is a renewal.
+ */
+export function isUpgrade(current: CurrentSubscriptionInfo | null, target: TargetPlanInfo, billing: BillingCycle): boolean {
+  if (!current) return false;
+  if (current.planId === target.planId) return false;
+  return annualisedPrice(target, billing) > annualisedPrice(current, current.billing);
+}
+
+/** Value (piasters, rounded down) of the unused part of a subscription: pricePaid x remaining / total. */
+export function leftoverValue(pricePaid: number, startsAt: number, endsAt: number, now: number): number {
+  const total = endsAt - startsAt;
+  if (total <= 0 || pricePaid <= 0) return 0;
+  const remaining = Math.min(total, Math.max(0, endsAt - now));
+  return Number((BigInt(pricePaid) * BigInt(remaining)) / BigInt(total));
+}
+
+/**
+ * Whole extra days the leftover value buys on the new plan:
+ * floor(leftover / (newPrice / periodDays)) = floor(pricePaid x remaining x periodDays / (total x newPrice)).
+ * Uses BigInt so nothing is lost to floating point.
+ */
+export function extraDaysFor(
+  current: Pick<CurrentSubscriptionInfo, 'pricePaid' | 'startsAt' | 'endsAt'>,
+  newPrice: number,
+  billing: BillingCycle,
+  now: number,
+): number {
+  const total = current.endsAt - current.startsAt;
+  if (total <= 0 || current.pricePaid <= 0 || newPrice <= 0) return 0;
+  const remaining = Math.min(total, Math.max(0, current.endsAt - now));
+  if (remaining === 0) return 0;
+  const numerator = BigInt(current.pricePaid) * BigInt(remaining) * BigInt(periodDays(billing));
+  const denominator = BigInt(total) * BigInt(newPrice);
+  return Number(numerator / denominator);
+}
+
+export interface PlanOutcomeInput {
+  now: number;
+  /** The subscription in force right now, if any. */
+  current: CurrentSubscriptionInfo | null;
+  /** End of the last queued (scheduled) subscription; null when none are queued. */
+  lastQueuedEnd: number | null;
+  target: TargetPlanInfo;
+  billing: BillingCycle;
+}
+
+export interface PlanOutcome {
+  isUpgrade: boolean;
+  extraDays: number;
+  startsAt: number;
+  endsAt: number;
+  /** True when the new subscription starts in the future (renewal / same or cheaper plan). */
+  scheduled: boolean;
+}
+
+/** Decide when a newly paid plan starts and ends, and how many extra days an upgrade earns. */
+export function planOutcome(input: PlanOutcomeInput): PlanOutcome {
+  const { now, current, lastQueuedEnd, target, billing } = input;
+  const days = periodDays(billing);
+
+  if (current && isUpgrade(current, target, billing)) {
+    const extraDays = extraDaysFor(current, priceFor(target, billing), billing, now);
+    return { isUpgrade: true, extraDays, startsAt: now, endsAt: now + (days + extraDays) * DAY_MS, scheduled: false };
+  }
+
+  if (!current) {
+    return { isUpgrade: false, extraDays: 0, startsAt: now, endsAt: now + days * DAY_MS, scheduled: false };
+  }
+
+  const startsAt = Math.max(current.endsAt, lastQueuedEnd ?? 0, now);
+  return { isUpgrade: false, extraDays: 0, startsAt, endsAt: startsAt + days * DAY_MS, scheduled: startsAt > now };
+}

@@ -1,0 +1,40 @@
+import { asc, eq } from 'drizzle-orm';
+import { CURRENCY, type PlanDto, type PlansResponse, type PackDto } from '@casecapture/shared';
+import type { Db } from '../db/client.js';
+import { packs, plans } from '../db/schema.js';
+import { parseFeatures, getPaymentInstructions } from './settings.js';
+import type { PlanRow } from './subscriptions.js';
+
+const ALL_OFF = { formats: ['pptx', 'pdf', 'html'] as PlanDto['features']['formats'], watermark: false, branding: true, driveBackup: false, templates: true };
+
+/** Read the plan features JSON (formats, watermark, ...plus device limit and priority support); malformed values fall back safely. */
+export function planFeaturesOf(plan: PlanRow): PlanDto['features'] {
+  const base = parseFeatures(plan.features, ALL_OFF);
+  const raw = (typeof plan.features === 'object' && plan.features !== null ? plan.features : {}) as Record<string, unknown>;
+  const maxDevices = typeof raw.maxDevices === 'number' && Number.isInteger(raw.maxDevices) && raw.maxDevices >= 1 ? raw.maxDevices : 1;
+  return { ...base, maxDevices, prioritySupport: raw.prioritySupport === true };
+}
+
+export function toPlanDto(plan: PlanRow): PlanDto {
+  return {
+    code: plan.code,
+    name: { en: plan.nameEn, ar: plan.nameAr },
+    description: { en: plan.descEn, ar: plan.descAr },
+    priceMonthly: plan.priceMonthly,
+    priceYearly: plan.priceYearly,
+    casesPerMonth: plan.casesPerMonth,
+    features: planFeaturesOf(plan),
+    badge: plan.badge === 'popular' ? 'popular' : null,
+  };
+}
+
+/** Active plans and packs plus payment instructions, for the public pricing screen. */
+export async function getPlansResponse(db: Db): Promise<PlansResponse> {
+  const [planRows, packRows, payment] = await Promise.all([
+    db.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.sort), asc(plans.code)),
+    db.select().from(packs).where(eq(packs.active, true)).orderBy(asc(packs.sort), asc(packs.code)),
+    getPaymentInstructions(db),
+  ]);
+  const packDtos: PackDto[] = packRows.map((p) => ({ code: p.code, name: { en: p.nameEn, ar: p.nameAr }, cases: p.cases, price: p.price }));
+  return { plans: planRows.map(toPlanDto), packs: packDtos, payment, currency: CURRENCY };
+}
