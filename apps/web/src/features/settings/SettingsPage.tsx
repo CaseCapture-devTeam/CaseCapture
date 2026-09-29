@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
   Brain,
+  CircleUserRound,
   Database,
   Download,
   Eye,
@@ -31,10 +32,11 @@ import { downloadBlob } from '@/features/export/generate';
 import { setLang } from '@/i18n';
 import { Button, Card, Checkbox, EmptyState, Field, IconButton, Input, PageHeader, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
+import { AccountTab } from '@/features/auth/AccountTab';
 
-type TabId = 'profile' | 'defaults' | 'learning' | 'data';
-const TAB_IDS: TabId[] = ['profile', 'defaults', 'learning', 'data'];
-const TAB_ICON: Record<TabId, LucideIcon> = { profile: UserRound, defaults: SlidersHorizontal, learning: Brain, data: Database };
+type TabId = 'account' | 'profile' | 'defaults' | 'learning' | 'data';
+const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'learning', 'data'];
+const TAB_ICON: Record<TabId, LucideIcon> = { account: CircleUserRound, profile: UserRound, defaults: SlidersHorizontal, learning: Brain, data: Database };
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -93,6 +95,7 @@ export default function SettingsPage() {
         </nav>
 
         <div className="min-w-0 flex-1">
+          {tab === 'account' && <AccountTab />}
           {tab === 'profile' && <ProfileTab />}
           {tab === 'defaults' && <DefaultsTab />}
           {tab === 'learning' && <LearningTab />}

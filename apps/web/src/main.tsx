@@ -3,38 +3,34 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider, Navigate } from 'react-router-dom';
 import './styles/index.css';
 import './i18n';
-import { BrandLogo } from './ui/BrandLogo';
+import { Loading } from './ui/Loading';
 import { AppShell } from './app/AppShell';
-import { useSettings, useSpecialties } from './app/stores';
-import { useLearning } from './features/learning/engine';
+import { loadUserState, resetUserState } from './app/userState';
 import { ConfirmHost, ToastHost } from './ui/overlays';
 import { LightboxHost } from './ui/Lightbox';
 import { NewCaseDialog } from './features/cases/newCase';
-import { purgeTrash } from './features/cases/repo';
 import { Dashboard } from './features/dashboard/Dashboard';
+import { AuthGate, PublicOnly } from './features/auth/AuthGate';
+import { startSession } from './features/auth/session';
+import LoginPage from './features/auth/LoginPage';
+import RegisterPage from './features/auth/RegisterPage';
+import ForgotPage from './features/auth/ForgotPage';
+import ResetPage from './features/auth/ResetPage';
+import VerifyEmailPage from './features/auth/VerifyEmailPage';
 
 const Library = lazy(() => import('./features/cases/Library'));
 const Editor = lazy(() => import('./features/cases/editor/Editor'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
 
-function Loading() {
-  return (
-    <div className="grid h-[60dvh] place-items-center">
-      <div className="flex flex-col items-center gap-4">
-        <BrandLogo variant="mark" className="h-10 w-auto" />
-        <div className="size-6 animate-spin rounded-full border-2 border-line border-t-accent" />
-      </div>
-    </div>
-  );
-}
-
+/**
+ * The signed-in app. It only mounts after the dentist's own database is open, and it is keyed by user id
+ * (see AuthGate) so switching account remounts everything against the new database.
+ */
 function Root() {
   useEffect(() => {
-    void useSettings.getState().load();
-    void useSpecialties.getState().load();
-    void useLearning.getState().load();
-    void purgeTrash();
+    loadUserState();
     void navigator.storage?.persist?.();
+    return resetUserState;
   }, []);
   return (
     <>
@@ -50,8 +46,13 @@ function Root() {
 }
 
 const router = createBrowserRouter([
+  { path: '/login', element: <PublicOnly><LoginPage /></PublicOnly> },
+  { path: '/register', element: <PublicOnly><RegisterPage /></PublicOnly> },
+  { path: '/forgot-password', element: <PublicOnly><ForgotPage /></PublicOnly> },
+  { path: '/reset-password', element: <ResetPage /> },
+  { path: '/verify-email', element: <VerifyEmailPage /> },
   {
-    element: <Root />,
+    element: <AuthGate>{(userId) => <Root key={userId} />}</AuthGate>,
     children: [
       { path: '/', element: <Dashboard /> },
       { path: '/cases', element: <Suspense fallback={<Loading />}><Library /></Suspense> },
@@ -61,6 +62,9 @@ const router = createBrowserRouter([
     ],
   },
 ]);
+
+// Read the saved sign-in (offline-safe), then keep it fresh in the background.
+startSession();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

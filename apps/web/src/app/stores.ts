@@ -14,7 +14,7 @@ export interface AppSettings {
   recentSpecialties: string[];
   onboarded: boolean;
 }
-const DEFAULT_SETTINGS: AppSettings = {
+export const DEFAULT_SETTINGS: AppSettings = {
   doctor: '',
   clinic: '',
   logoDataUrl: null,

@@ -66,8 +66,8 @@ export class CaseCaptureDB extends Dexie {
   syncQueue!: EntityTable<SyncJob, 'id'>;
   templates!: EntityTable<CustomTemplate, 'id'>;
 
-  constructor(name = 'casecapture') {
-    super(name);
+  constructor(name = 'casecapture', opts?: { autoOpen?: boolean }) {
+    super(name, opts);
     this.version(1).stores({
       cases: 'id, specialty, status, updatedAt, createdAt, deletedAt, *tags',
       photos: 'id, caseId, [caseId+order]',
@@ -82,7 +82,45 @@ export class CaseCaptureDB extends Dexie {
   }
 }
 
-export const db = new CaseCaptureDB();
+/** Name of the pre-accounts database (one shared space). Only read now, when the first account claims it. */
+export const LEGACY_DB_NAME = 'casecapture';
+export const userDbName = (userId: string) => `casecapture_${userId}`;
+
+/**
+ * The open database of the signed-in dentist. It is re-assigned by `openUserDb` when someone signs in or the
+ * account switches. ES-module live bindings make every `import { db }` see the new instance, so always import it
+ * like that and never copy it into a module-level constant. (Dexie opens lazily, so this placeholder never
+ * touches storage unless something reads it before a user is signed in.)
+ */
+// The signed-out placeholder never opens (autoOpen: false): any stray read/write fails loudly instead of
+// silently creating an unowned 'casecapture_pending' database or saving a case into it.
+const placeholder = () => new CaseCaptureDB('casecapture_pending', { autoOpen: false });
+export let db: CaseCaptureDB = placeholder();
+let currentUserId: string | null = null;
+
+/** Close the previous user's database and open `casecapture_<userId>`. Resolves once it is ready to use. */
+export async function openUserDb(userId: string): Promise<CaseCaptureDB> {
+  if (currentUserId === userId && db.isOpen()) return db;
+  db.close();
+  const next = new CaseCaptureDB(userDbName(userId));
+  await next.open();
+  db = next;
+  currentUserId = userId;
+  return db;
+}
+
+/** Close the active user database (sign-out). The data stays on the device. */
+export function closeUserDb() {
+  db.close();
+  db = placeholder();
+  currentUserId = null;
+}
+
+/** Permanently delete one user's on-device database ("Erase this device's data"). */
+export async function deleteUserDb(userId: string) {
+  if (currentUserId === userId) closeUserDb();
+  await Dexie.delete(userDbName(userId));
+}
 
 export async function kvGet<T>(key: string, fallback: T): Promise<T> {
   const row = await db.kv.get(key);

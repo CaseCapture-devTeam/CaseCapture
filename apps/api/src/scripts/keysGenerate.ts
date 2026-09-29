@@ -30,10 +30,16 @@ async function main() {
 
   writeFileSync(envPath, contents, 'utf8');
 
+  // The web app verifies licence cards offline with the PUBLIC key only. Vite reads it from
+  // apps/web/.env.local (gitignored). Restart `npm run dev` after regenerating keys.
+  const webEnvPath = path.resolve(apiRoot, '../web/.env.local');
+  let webContents = existsSync(webEnvPath) ? readFileSync(webEnvPath, 'utf8') : '';
+  webContents = setEnvVar(webContents, 'VITE_LICENCE_PUBLIC_JWK', JSON.stringify(publicJwk));
+  writeFileSync(webEnvPath, webContents, 'utf8');
+
   console.log(`Wrote ACCESS_TOKEN_SECRET and LICENCE_PRIVATE_JWK/LICENCE_PUBLIC_JWK to ${envPath}`);
-  console.log('');
-  console.log('Give the web app this public key (env var LICENCE_PUBLIC_JWK) to verify offline licence cards:');
-  console.log(JSON.stringify(publicJwk));
+  console.log(`Wrote VITE_LICENCE_PUBLIC_JWK (public key only) to ${webEnvPath}`);
+  console.log('Restart `npm run dev` so the web app picks up the new public key.');
 }
 
 await main();

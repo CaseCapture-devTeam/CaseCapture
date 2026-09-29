@@ -20,7 +20,8 @@ const jsonJwk = () =>
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-    PORT: z.coerce.number().int().positive().default(8787),
+    // Our own variable on purpose: generic PORT is often set by dev tools/hosts for the web app.
+    API_PORT: z.coerce.number().int().positive().default(8787),
     DATABASE_URL: z.string().optional(),
     WEB_ORIGIN: z.string().default('http://localhost:5173'),
     APP_URL: z.string().default('http://localhost:5173'),
@@ -40,7 +41,8 @@ const envSchema = z
       }
       accessTokenSecret = DEV_ACCESS_TOKEN_SECRET;
     }
-    return { ...env, ACCESS_TOKEN_SECRET: accessTokenSecret };
+    const { API_PORT, ...rest } = env;
+    return { ...rest, PORT: API_PORT, ACCESS_TOKEN_SECRET: accessTokenSecret };
   });
 
 export type Config = z.infer<typeof envSchema>;

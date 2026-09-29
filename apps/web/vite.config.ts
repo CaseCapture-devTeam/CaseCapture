@@ -15,7 +15,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,ttf}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/v1\//, /^\/health/],
       },
       manifest: {
         name: 'CaseCapture',
@@ -33,6 +33,14 @@ export default defineConfig({
       },
     }),
   ],
+  // The API lives on another port in development. Proxying keeps app and API on ONE origin, which the
+  // sign-in cookie needs (it is scoped to the path /v1/auth, so the browser must call /v1/... on this origin).
+  server: {
+    proxy: {
+      '/v1': { target: 'http://localhost:8787', changeOrigin: true },
+      '/health': { target: 'http://localhost:8787', changeOrigin: true },
+    },
+  },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
   test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'] },
 } as any);

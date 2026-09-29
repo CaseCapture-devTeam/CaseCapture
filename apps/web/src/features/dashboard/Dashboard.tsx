@@ -11,6 +11,7 @@ import { CaseCard } from '@/features/cases/CaseCard';
 import { useCaseActions } from '@/features/cases/useCaseActions';
 import { getSpecialty, useSettings } from '@/app/stores';
 import { useRelativeTime } from '@/lib/hooks';
+import { VerifyBanner } from '@/features/auth/VerifyBanner';
 
 export function Dashboard() {
   const { t, i18n } = useTranslation();
@@ -44,6 +45,8 @@ export function Dashboard() {
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+      <VerifyBanner />
+
       {/* Brand hero */}
       <div className="mb-6 flex flex-col gap-4 rounded-[var(--radius)] border border-line bg-surface p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7 lg:p-8">
         <div className="flex flex-col items-start gap-2">

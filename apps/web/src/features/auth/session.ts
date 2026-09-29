@@ -1,0 +1,299 @@
+import { create } from 'zustand';
+import { licenceStatus, verifyLicence, type LicenceClaims } from '@casecapture/shared';
+import { api, ApiError, isApiError, onAuthPayload, setAccessToken, type AuthPayload, type RegisterBody, type UserDto } from './api';
+import { metaStore, type DeviceAccount, type MetaStore } from '@/storage/metaDb';
+import { closeUserDb, deleteUserDb, openUserDb, db } from '@/storage/db';
+import { useEditor } from '@/app/stores';
+import { claimLegacyData } from '@/storage/legacy';
+
+/**
+ * Who is using the app on this device.
+ *  - booting:   checking what is stored (a few milliseconds — nothing here needs the internet)
+ *  - signedOut: nobody yet → login screen
+ *  - signedIn:  a dentist with a valid licence card → the app (works fully offline)
+ *  - locked:    a remembered dentist whose offline time ran out (or whose clock was set back) → "connect to continue"
+ */
+type JWK = Parameters<typeof verifyLicence>[1];
+
+export type SessionStatus = 'booting' | 'signedOut' | 'signedIn' | 'locked';
+export type LockReason = 'grace_expired' | 'clock_rollback';
+
+export interface SessionState {
+  status: SessionStatus;
+  user: UserDto | null;
+  licence: LicenceClaims | null;
+  online: boolean;
+  lockReason: LockReason | null;
+  /** One-off message for the login screen, e.g. the server ended this sign-in. */
+  notice: 'session_expired' | null;
+  boot: () => Promise<void>;
+  login: (identifier: string, password: string) => Promise<void>;
+  register: (body: RegisterBody) => Promise<void>;
+  /** Ask the server for a fresh user + licence (cookie-based). Never signs anyone out just because the network is down. */
+  refresh: () => Promise<void>;
+  logout: (opts: { erase: boolean }) => Promise<void>;
+  setOnline: (online: boolean) => void;
+  clearNotice: () => void;
+  /** Take a payload that arrived from a silent refresh made by some other API call. */
+  adopt: (payload: AuthPayload) => Promise<void>;
+}
+
+/** Everything the session needs from the outside world — swapped for fakes in tests. */
+export interface SessionDeps {
+  meta: MetaStore;
+  api: Pick<typeof api, 'login' | 'register' | 'refresh' | 'logout'>;
+  publicJwk: JWK | undefined;
+  now: () => number;
+  /** Opens the private on-device database of this dentist (resolves when ready). */
+  openUserDb: (userId: string) => Promise<unknown>;
+  /** Copies pre-accounts data into the new user's database, the first time only. */
+  claimLegacy: (userId: string) => Promise<unknown>;
+  closeUserDb: () => void;
+  deleteUserDb: (userId: string) => Promise<void>;
+  setAccessToken: (token: string | null) => void;
+  /** Saves any pending editor autosave before the database is closed. */
+  flushPending?: () => Promise<void>;
+}
+
+function readPublicJwk(): JWK | undefined {
+  const raw = import.meta.env.VITE_LICENCE_PUBLIC_JWK as string | undefined;
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(raw) as JWK;
+  } catch {
+    return undefined;
+  }
+}
+
+export const defaultSessionDeps: SessionDeps = {
+  meta: metaStore,
+  api,
+  publicJwk: readPublicJwk(),
+  now: () => Date.now(),
+  openUserDb,
+  claimLegacy: (userId) => claimLegacyData(userId, db, metaStore),
+  closeUserDb,
+  deleteUserDb,
+  setAccessToken,
+  flushPending: () => useEditor.getState().flush(),
+};
+
+type LicenceCheck = { kind: 'ok'; claims: LicenceClaims } | { kind: 'locked'; reason: LockReason; claims?: LicenceClaims } | { kind: 'invalid' };
+
+/** Check a stored or fresh licence card entirely on this device: signature, offline window, clock set back. */
+export async function checkLicence(deps: Pick<SessionDeps, 'publicJwk' | 'now'>, token: string, lastServerTime: number): Promise<LicenceCheck> {
+  if (!deps.publicJwk) return { kind: 'invalid' };
+  try {
+    const claims = await verifyLicence(token, deps.publicJwk);
+    const status = licenceStatus(claims, deps.now(), Math.max(lastServerTime, claims.serverTime));
+    return status === 'ok' ? { kind: 'ok', claims } : { kind: 'locked', reason: status, claims };
+  } catch (e) {
+    // The card's own expiry equals the end of the offline window, so an out-of-date card fails verification with this code.
+    if ((e as { code?: string })?.code === 'ERR_JWT_EXPIRED') return { kind: 'locked', reason: 'grace_expired' };
+    return { kind: 'invalid' };
+  }
+}
+
+const accountUser = (a: DeviceAccount): UserDto => ({
+  id: a.userId,
+  name: a.name,
+  email: a.email,
+  phone: a.phone,
+  role: a.role,
+  emailVerified: a.emailVerified,
+  createdAt: '',
+});
+
+/** The server ended this sign-in (password changed elsewhere, key reuse, 30 days passed). */
+const SESSION_ENDED = new Set(['invalid_refresh', 'refresh_expired', 'refresh_reused']);
+
+export function createSessionStore(deps: SessionDeps) {
+  /** The licence card last applied — stops a refresh and its listener from applying the same answer twice. */
+  let applied: string | null = null;
+
+  return create<SessionState>((set, get) => {
+    /** Verify the payload's licence, remember the account on this device, open its database, show the app. */
+    async function enter(payload: AuthPayload, freshSignIn: boolean) {
+      if (payload.licence === applied && get().status === 'signedIn' && get().user?.id === payload.user.id) {
+        set({ user: payload.user });
+        return;
+      }
+      applied = payload.licence;
+      const prev = await deps.meta.getAccount(payload.user.id);
+      const check = await checkLicence(deps, payload.licence, prev?.lastServerTime ?? 0);
+      if (check.kind === 'invalid') {
+        applied = null;
+        throw new ApiError(0, 'licence_invalid', 'The licence card could not be verified.');
+      }
+      const serverTime = check.claims?.serverTime ?? prev?.lastServerTime ?? deps.now();
+      const u = payload.user;
+      await deps.meta.putAccount({
+        userId: u.id,
+        name: u.name,
+        email: u.email,
+        phone: u.phone,
+        role: u.role,
+        emailVerified: u.emailVerified,
+        licenceToken: payload.licence,
+        lastServerTime: Math.max(prev?.lastServerTime ?? 0, serverTime),
+        lastSignedInAt: freshSignIn ? deps.now() : (prev?.lastSignedInAt ?? deps.now()),
+      });
+      await deps.meta.setCurrentUserId(u.id);
+
+      if (check.kind === 'locked') {
+        set({ status: 'locked', user: u, licence: check.claims ?? null, lockReason: check.reason, notice: null });
+        return;
+      }
+      await deps.openUserDb(u.id);
+      try {
+        await deps.claimLegacy(u.id);
+      } catch (e) {
+        // Not fatal: the old data is untouched and the copy is retried on the next sign-in.
+        console.error('Could not copy earlier cases into this account yet', e);
+      }
+      set({ status: 'signedIn', user: u, licence: check.claims, lockReason: null, notice: null });
+    }
+
+    /** Leave the account on this device. `erase` also deletes its on-device database and its account row. */
+    async function leave(erase: boolean, notice: SessionState['notice']) {
+      const uid = get().user?.id ?? (await deps.meta.getCurrentUserId());
+      applied = null;
+      // Save the last edits into this dentist's database before it is closed.
+      await deps.flushPending?.().catch(() => undefined);
+      deps.setAccessToken(null);
+      // Show the signed-out screen first so the app unmounts before its database is closed underneath it.
+      set({ status: 'signedOut', user: null, licence: null, lockReason: null, notice });
+      await new Promise((r) => setTimeout(r, 0));
+      deps.closeUserDb();
+      if (uid) {
+        if (erase) {
+          await deps.deleteUserDb(uid);
+          await deps.meta.deleteAccount(uid);
+        } else {
+          const acc = await deps.meta.getAccount(uid);
+          if (acc) await deps.meta.putAccount({ ...acc, licenceToken: null });
+        }
+      }
+      await deps.meta.setCurrentUserId(null);
+    }
+
+    return {
+      status: 'booting',
+      user: null,
+      licence: null,
+      online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
+      lockReason: null,
+      notice: null,
+
+      async boot() {
+        try {
+          const uid = await deps.meta.getCurrentUserId();
+          const acc = uid ? await deps.meta.getAccount(uid) : undefined;
+          if (!acc || !acc.licenceToken) {
+            if (uid) await deps.meta.setCurrentUserId(null);
+            set({ status: 'signedOut', user: null, licence: null, lockReason: null });
+            return;
+          }
+          const user = accountUser(acc);
+          const check = await checkLicence(deps, acc.licenceToken, acc.lastServerTime);
+          if (check.kind === 'invalid') {
+            // A card that fails its signature check is treated as absent: sign in again to get a new one.
+            await deps.meta.putAccount({ ...acc, licenceToken: null });
+            await deps.meta.setCurrentUserId(null);
+            set({ status: 'signedOut', user: null, licence: null, lockReason: null });
+            return;
+          }
+          if (check.kind === 'locked') {
+            set({ status: 'locked', user, licence: check.claims ?? null, lockReason: check.reason });
+          } else {
+            await deps.openUserDb(acc.userId);
+            applied = acc.licenceToken;
+            set({ status: 'signedIn', user, licence: check.claims, lockReason: null });
+          }
+        } catch (e) {
+          console.error('Could not read the saved sign-in', e);
+          set({ status: 'signedOut', user: null, licence: null, lockReason: null });
+          return;
+        }
+        // Quietly bring the user and licence up to date whenever the internet is there.
+        if (get().online) void get().refresh();
+      },
+
+      async login(identifier, password) {
+        const payload = await deps.api.login(identifier, password);
+        await enter(payload, true);
+      },
+
+      async register(body) {
+        const payload = await deps.api.register(body);
+        await enter(payload, true);
+      },
+
+      async refresh() {
+        const { status } = get();
+        if (status !== 'signedIn' && status !== 'locked') return;
+        try {
+          const payload = await deps.api.refresh();
+          set({ online: true });
+          await enter(payload, false);
+        } catch (e) {
+          if (isApiError(e) && (SESSION_ENDED.has(e.code) || e.code === 'account_suspended')) {
+            await leave(false, 'session_expired');
+          } else if (isApiError(e) && e.code === 'offline') {
+            // The browser may say "online" while the server is unreachable (weak wifi, captive portal).
+            set({ online: false });
+          }
+          // Either way keep working on the licence already on this device.
+        }
+      },
+
+      async logout({ erase }) {
+        try {
+          await deps.api.logout();
+        } catch {
+          // Signing out on this device must work with no internet; the server key expires by itself.
+        }
+        await leave(erase, null);
+      },
+
+      setOnline(online) {
+        set({ online });
+        if (online) void get().refresh();
+      },
+
+      clearNotice: () => set({ notice: null }),
+
+      async adopt(payload) {
+        const { status } = get();
+        if (status !== 'signedIn' && status !== 'locked') return;
+        try {
+          await enter(payload, false);
+        } catch (e) {
+          console.error(e);
+        }
+      },
+    };
+  });
+}
+
+export const useSession = createSessionStore(defaultSessionDeps);
+
+const REFRESH_EVERY_MS = 30 * 60 * 1000;
+let started = false;
+
+/** Called once at app start: reads the stored sign-in, then keeps it fresh (on reconnect, and every 30 minutes). */
+export function startSession() {
+  if (started) return;
+  started = true;
+  onAuthPayload((p) => void useSession.getState().adopt(p));
+  window.addEventListener('online', () => useSession.getState().setOnline(true));
+  window.addEventListener('offline', () => useSession.getState().setOnline(false));
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible') void useSession.getState().refresh();
+  }, REFRESH_EVERY_MS);
+  // While the server is unreachable, check again every 30 seconds so the "Offline" badge clears by itself.
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible' && !useSession.getState().online && navigator.onLine !== false) void useSession.getState().refresh();
+  }, 30_000);
+  void useSession.getState().boot();
+}
