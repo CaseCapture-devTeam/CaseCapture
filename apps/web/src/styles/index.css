@@ -37,6 +37,11 @@
   --rail: #0e141d;
   --rail-text: #aab4c3;
   --rail-active: #1b2431;
+  --brand-navy: #0b3c7d;
+  --brand-cyan: #0896c0;
+  /* Fixed on-dark tints for surfaces that are always dark regardless of theme (the side rail). */
+  --brand-navy-on-dark: #e6edf5;
+  --brand-cyan-on-dark: #35c3ea;
   --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.05);
   --shadow-md: 0 1px 2px rgb(16 24 40 / 0.04), 0 6px 16px -4px rgb(16 24 40 / 0.08);
   --shadow-lg: 0 2px 4px rgb(16 24 40 / 0.04), 0 18px 40px -8px rgb(16 24 40 / 0.18);
@@ -67,6 +72,8 @@
   --ok-soft: #10301c;
   --rail: #090d13;
   --rail-active: #161e29;
+  --brand-navy: #e6edf5;
+  --brand-cyan: #35c3ea;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-md: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 20px -6px rgb(0 0 0 / 0.45);
   --shadow-lg: 0 2px 4px rgb(0 0 0 / 0.3), 0 22px 48px -10px rgb(0 0 0 / 0.6);
@@ -99,6 +106,8 @@
   --color-rail: var(--rail);
   --color-rail-text: var(--rail-text);
   --color-rail-active: var(--rail-active);
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-cyan: var(--brand-cyan);
   --shadow-sm: var(--shadow-sm);
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);

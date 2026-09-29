@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowRight, Camera, FileDown, FolderOpen, Plus, ShieldCheck, Sparkles } from 'lucide-react';
 import { db } from '@/storage/db';
 import { Button, Card, EmptyState } from '@/ui/primitives';
+import { BrandLogo } from '@/ui/BrandLogo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { useNewCase, createCase } from '@/features/cases/newCase';
 import { CaseCard } from '@/features/cases/CaseCard';
@@ -43,10 +44,21 @@ export function Dashboard() {
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
-      {/* Mobile header */}
-      <div className="mb-5 flex items-center gap-2.5 md:hidden">
-        <img src="/favicon.svg" alt="" className="size-8 rounded-[9px]" />
-        <span className="text-[16px] font-bold">CaseCapture</span>
+      {/* Brand hero */}
+      <div className="mb-6 flex flex-col gap-4 rounded-[var(--radius)] border border-line bg-surface p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7 lg:p-8">
+        <div className="flex flex-col items-start gap-2">
+          <BrandLogo variant="full" className="h-12 w-auto md:h-16 lg:h-[72px]" />
+          <p className="text-[13px] font-medium text-ink-3 md:text-[14px]">{t('app.tagline')}</p>
+        </div>
+        <Button
+          variant="primary"
+          size="lg"
+          icon={<Plus className="size-5" />}
+          onClick={showNew}
+          className="w-full justify-center sm:w-auto sm:shrink-0"
+        >
+          {t('nav.newCase')}
+        </Button>
       </div>
 
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -54,25 +66,27 @@ export function Dashboard() {
           <p className="text-[14px] font-medium text-ink-3">{greet}{doctor ? `, ${doctor.replace(/^dr\.?\s*/i, 'Dr. ')}` : ''}</p>
           <h1 className="mt-0.5 text-[28px] font-bold leading-tight tracking-[-0.025em] text-ink sm:text-[34px]">{t('dashboard.subtitle')}</h1>
         </div>
-        <Button variant="primary" size="lg" icon={<Plus className="size-5" />} onClick={showNew} className="hidden sm:inline-flex">
-          {t('nav.newCase')}
-        </Button>
       </header>
 
       {data && cases.length === 0 ? (
         <Card className="mt-8 overflow-hidden">
           <div className="grid items-center gap-0 md:grid-cols-[1.1fr_1fr]">
-            <EmptyState
-              className="md:items-start md:px-10 md:text-start"
-              icon={<Sparkles className="size-6" />}
-              title={t('dashboard.emptyTitle')}
-              body={t('dashboard.emptyBody')}
-              action={
-                <Button variant="primary" size="lg" icon={<Plus className="size-5" />} onClick={showNew}>
-                  {t('dashboard.newCase')}
-                </Button>
-              }
-            />
+            <div>
+              <div className="flex justify-center pt-8 md:justify-start md:px-10 md:pt-10">
+                <BrandLogo variant="full" className="h-8 w-auto" />
+              </div>
+              <EmptyState
+                className="md:items-start md:px-10 md:pt-3 md:text-start"
+                icon={<Sparkles className="size-6" />}
+                title={t('dashboard.emptyTitle')}
+                body={t('dashboard.emptyBody')}
+                action={
+                  <Button variant="primary" size="lg" icon={<Plus className="size-5" />} onClick={showNew}>
+                    {t('dashboard.newCase')}
+                  </Button>
+                }
+              />
+            </div>
             <div className="hidden h-full border-s border-line bg-surface-2 p-8 md:block">
               <ol className="space-y-5">
                 {[

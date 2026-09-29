@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider, Navigate } from 'react-router-dom';
 import './styles/index.css';
 import './i18n';
+import { BrandLogo } from './ui/BrandLogo';
 import { AppShell } from './app/AppShell';
 import { useSettings, useSpecialties } from './app/stores';
 import { useLearning } from './features/learning/engine';
@@ -19,7 +20,10 @@ const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
 function Loading() {
   return (
     <div className="grid h-[60dvh] place-items-center">
-      <div className="size-6 animate-spin rounded-full border-2 border-line border-t-accent" />
+      <div className="flex flex-col items-center gap-4">
+        <BrandLogo variant="mark" className="h-10 w-auto" />
+        <div className="size-6 animate-spin rounded-full border-2 border-line border-t-accent" />
+      </div>
     </div>
   );
 }

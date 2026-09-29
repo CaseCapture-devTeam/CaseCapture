@@ -3,21 +3,16 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { FolderOpen, Home, Languages, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, SunMoon } from 'lucide-react';
 import { cx } from '@/ui/primitives';
+import { BrandLogo } from '@/ui/BrandLogo';
 import { setLang } from '@/i18n';
 import { useNewCase } from '@/features/cases/newCase';
 import { useTheme } from './stores';
 
 function Logo({ compact }: { compact?: boolean }) {
-  return (
-    <div className="flex items-center gap-2.5">
-      <img src="/favicon.svg" alt="" className="size-8 rounded-[9px]" />
-      {!compact && (
-        <div className="leading-tight">
-          <div className="text-[15.5px] font-bold tracking-[-0.01em] text-white">CaseCapture</div>
-          <div className="text-[11px] text-rail-text/80">Dental case presentations</div>
-        </div>
-      )}
-    </div>
+  return compact ? (
+    <BrandLogo variant="mark" tone="onDark" className="h-8 w-auto" />
+  ) : (
+    <BrandLogo variant="full" tone="onDark" className="h-7 w-auto max-w-[200px]" />
   );
 }
 

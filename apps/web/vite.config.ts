@@ -21,7 +21,7 @@ export default defineConfig({
         name: 'CaseCapture',
         short_name: 'CaseCapture',
         description: 'Dental case presentations in minutes — PowerPoint, PDF and interactive web pages.',
-        theme_color: '#0b1220',
+        theme_color: '#0B3C7D',
         background_color: '#f6f7f9',
         display: 'standalone',
         start_url: '/',
