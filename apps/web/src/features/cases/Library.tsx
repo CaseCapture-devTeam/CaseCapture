@@ -108,7 +108,7 @@ export default function Library() {
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('library.searchPh')} className={cx(inputCls, 'h-10 ps-9')} aria-label={t('common.search')} />
         </div>
-        <select value={sp} onChange={(e) => setSp(e.target.value)} className={cx(inputCls, 'h-10 w-auto pe-8')} aria-label={t('library.filterSpecialty')}>
+        <select value={sp} onChange={(e) => setSp(e.target.value)} className={cx(inputCls, 'h-10 !w-auto pe-8')} aria-label={t('library.filterSpecialty')}>
           <option value="all">{t('library.filterSpecialty')}: {t('common.all')}</option>
           {specialtyOptions.map((s) => (
             <option key={s.id} value={s.id}>
@@ -116,7 +116,7 @@ export default function Library() {
             </option>
           ))}
         </select>
-        <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={cx(inputCls, 'h-10 w-auto pe-8')} aria-label={t('library.filterStatus')}>
+        <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={cx(inputCls, 'h-10 !w-auto pe-8')} aria-label={t('library.filterStatus')}>
           <option value="all">{t('library.filterStatus')}: {t('common.all')}</option>
           {STATUSES.map((s) => (
             <option key={s} value={s}>
@@ -130,7 +130,7 @@ export default function Library() {
             setSort(e.target.value as Sort);
             setPref('cc.sort', e.target.value);
           }}
-          className={cx(inputCls, 'h-10 w-auto pe-8')}
+          className={cx(inputCls, 'h-10 !w-auto pe-8')}
           aria-label={t('library.sort')}
         >
           <option value="updated">{t('library.sortUpdated')}</option>

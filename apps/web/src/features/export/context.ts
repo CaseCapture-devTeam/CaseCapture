@@ -99,3 +99,44 @@ export async function buildContext(
 }
 
 export const catPhotos = (ctx: DeckContext, catId: string) => ctx.photos.filter((p) => p.category === catId);
+
+/**
+ * Cheap, synchronous stand-in for {@link buildContext} used by the review screen: same shape, but photo
+ * data URLs are left empty (no blob→base64 conversion) so the slide list can be rebuilt instantly while
+ * the dentist reorders/toggles slides. Never pass this context to the actual export engines.
+ */
+export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoRecord[]): DeckContext {
+  const cats = photoCategoriesFor(sp);
+  const valid = new Set(cats.map((x) => x.id));
+  const deckPhotos: DeckPhoto[] = photos
+    .slice()
+    .sort((a, b) => a.order - b.order)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      category: valid.has(p.category) ? p.category : 'unused',
+      cover: p.cover,
+      w: p.w,
+      h: p.h,
+      dataUrl: '',
+    }));
+  const doctor = formatDoctor(c.doctor);
+  return {
+    c,
+    sp,
+    cats,
+    photos: deckPhotos,
+    C: { ...(THEMES[c.output.theme] ?? THEMES.teal) },
+    D: { ...(DESIGNS[c.output.design] ?? DESIGNS.cards) },
+    L: deckLabels(c.output.lang),
+    doctor,
+    ageStr: formatAge(c.patient.age),
+    brand: { doctor, clinic: '', logoDataUrl: null },
+    assets: { cap: '', capCard: '' },
+    watermark: null,
+    problemCols: sp.problem
+      .map((col, i) => ({ name: col.label, items: c.problem[String(i)] ?? [] }))
+      .filter((x) => x.name),
+    phases: sp.steps.map((col, i) => ({ label: col.label, items: c.steps[String(i)] ?? [] })).filter((x) => x.label),
+  };
+}

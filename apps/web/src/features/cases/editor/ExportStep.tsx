@@ -1,0 +1,518 @@
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  ExternalLink,
+  EyeOff,
+  Eye,
+  FileDown,
+  FileText,
+  FolderDown,
+  Globe,
+  GripVertical,
+  Presentation,
+  RotateCcw,
+  Share2,
+  TriangleAlert,
+} from 'lucide-react';
+import { getSpecialty, useEditor, useSettings, useSpecialties } from '@/app/stores';
+import type { OutputFormat, OutputSettings } from '@/domain/types';
+import { buildPreviewContext } from '@/features/export/context';
+import { downloadBlob, generateFiles, saveAllToFolder, shareOrDownload, type GeneratedFile } from '@/features/export/generate';
+import { slidePlan, type SlideEntry } from '@/features/export/slidePlan';
+import { ARRANGES, BGFX, DESIGNS, FONT_NAMES, ISTYLES, MOTIONS, THEMES, TRANSITIONS } from '@/features/export/styles';
+import { snapshot } from '@/features/cases/repo';
+import { useLearning } from '@/features/learning/engine';
+import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
+import { toast } from '@/ui/overlays';
+import type { StepId } from './steps';
+
+const FORMAT_ICON: Record<OutputFormat, typeof Presentation> = { pptx: Presentation, pdf: FileText, html: Globe };
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function ExportStep() {
+  const { t } = useTranslation();
+  const nav = useNavigate();
+  const c = useEditor((s) => s.c)!;
+  const photos = useEditor((s) => s.photos);
+  useSpecialties((s) => s.custom);
+  const sp = getSpecialty(c.specialty);
+
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [stepLabel, setStepLabel] = useState<string | null>(null);
+  const [results, setResults] = useState<GeneratedFile[] | null>(null);
+
+  const ctx = useMemo(() => buildPreviewContext(c, sp, photos), [c, sp, photos]);
+  const plan = useMemo(() => slidePlan(ctx), [ctx]);
+  const totalPages = plan.filter((s) => !s.hidden).reduce((n, s) => n + s.pages, 0);
+
+  const FORMAT_LABEL: Record<OutputFormat, string> = { pptx: t('exportPage.pptx'), pdf: t('exportPage.pdf'), html: t('exportPage.html') };
+
+  const warnings: { key: string; label: string; step: StepId }[] = [];
+  if (!c.patient.name.trim()) warnings.push({ key: 'name', label: t('exportPage.missingName'), step: 'patient' });
+  if (!photos.length) warnings.push({ key: 'photos', label: t('exportPage.missingPhotos'), step: 'photos' });
+  if (!c.plan.some((r) => r.values.length > 0)) warnings.push({ key: 'plan', label: t('exportPage.missingPlan'), step: 'plan' });
+
+  const setOutput = <K extends keyof OutputSettings>(key: K, value: OutputSettings[K]) =>
+    useEditor.getState().update((d) => {
+      d.output[key] = value;
+    });
+
+  const reorder = (ids: string[]) =>
+    useEditor.getState().update((d) => {
+      d.slides.order = ids;
+    });
+
+  const moveBy = (id: string, dir: -1 | 1) => {
+    const ids = plan.map((s) => s.id);
+    const i = ids.indexOf(id);
+    const j = i + dir;
+    if (i <= 0 || j <= 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    reorder(ids);
+  };
+
+  const drop = (targetId: string) => {
+    if (!dragId || dragId === targetId || targetId === 'cover') {
+      setDragId(null);
+      return;
+    }
+    const ids = plan.map((s) => s.id);
+    const from = ids.indexOf(dragId);
+    const to = ids.indexOf(targetId);
+    if (from < 0 || to < 0) {
+      setDragId(null);
+      return;
+    }
+    ids.splice(from, 1);
+    ids.splice(to, 0, dragId);
+    reorder(ids);
+    setDragId(null);
+  };
+
+  const toggleHidden = (id: string) => {
+    if (id === 'cover') return;
+    useEditor.getState().update((d) => {
+      const hidden = new Set(d.slides.hidden);
+      if (hidden.has(id)) hidden.delete(id);
+      else hidden.add(id);
+      d.slides.hidden = [...hidden];
+    });
+  };
+
+  const startEdit = (entry: SlideEntry) => {
+    setEditingId(entry.id);
+    setEditValue(entry.title);
+  };
+  const saveEdit = (id: string) => {
+    const v = editValue.trim();
+    useEditor.getState().update((d) => {
+      const titles = { ...d.slides.titles };
+      if (!v) delete titles[id];
+      else titles[id] = v;
+      d.slides.titles = titles;
+    });
+    setEditingId(null);
+  };
+
+  const resetOrder = () =>
+    useEditor.getState().update((d) => {
+      d.slides = { order: [], hidden: [], titles: {} };
+    });
+
+  const toggleFormat = (f: OutputFormat) =>
+    useEditor.getState().update((d) => {
+      const has = d.output.formats.includes(f);
+      if (has && d.output.formats.length <= 1) return;
+      d.output.formats = has ? d.output.formats.filter((x) => x !== f) : [...d.output.formats, f];
+    });
+
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function';
+  const hasDirPicker = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+
+  const handleGenerate = async () => {
+    if (!c.patient.name.trim()) {
+      toast(t('exportPage.needName'), { tone: 'error' });
+      nav(`/cases/${c.id}/patient`);
+      return;
+    }
+    if (!c.output.formats.length) {
+      toast(t('exportPage.needFormat'), { tone: 'error' });
+      return;
+    }
+    setBusy(true);
+    setResults(null);
+    setStepLabel(t('exportPage.preparing'));
+    const settings = useSettings.getState();
+    try {
+      const { files, errors } = await generateFiles(c, sp, photos, {
+        formats: c.output.formats,
+        brand: { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
+        onStep: (step) => setStepLabel(step === 'prepare' ? t('exportPage.preparing') : t('exportPage.making', { fmt: FORMAT_LABEL[step] })),
+      });
+      for (const e of errors) toast(t('exportPage.failed', { fmt: FORMAT_LABEL[e.format], msg: e.message }), { tone: 'error' });
+      if (files.length) {
+        useEditor.getState().update((d) => {
+          d.exportedAt = Date.now();
+          if (d.status === 'draft') d.status = 'active';
+        });
+        useLearning.getState().learnCase(c);
+        await snapshot(c, 'Export');
+        setResults(files);
+      }
+    } finally {
+      setBusy(false);
+      setStepLabel(null);
+    }
+  };
+
+  const handleSaveAll = async () => {
+    if (!results) return;
+    try {
+      await saveAllToFolder(results);
+    } catch (e) {
+      if ((e as Error)?.name !== 'AbortError') toast(String((e as Error)?.message ?? e), { tone: 'error' });
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <SectionTitle title={t('exportPage.title')} subtitle={t('exportPage.subtitle')} />
+
+      <div className="lg:grid lg:grid-cols-[1.2fr_0.8fr] lg:items-start lg:gap-6">
+        {/* Left column */}
+        <div className="flex min-w-0 flex-col gap-5">
+          {warnings.length > 0 && (
+            <Card className="border-warn/30 bg-warn-soft p-4">
+              <div className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-warn">
+                <TriangleAlert className="size-4" /> {t('exportPage.missing')}
+              </div>
+              <ul className="flex flex-col gap-0.5">
+                {warnings.map((w) => (
+                  <li key={w.key}>
+                    <button
+                      type="button"
+                      onClick={() => nav(`/cases/${c.id}/${w.step}`)}
+                      className="flex h-10 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-start text-[13.5px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface/70"
+                    >
+                      <span>{w.label}</span>
+                      <ArrowRight className="size-4 shrink-0 rtl:rotate-180" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          <Card className="p-4 sm:p-5">
+            <SectionTitle
+              title={t('exportPage.slides')}
+              subtitle={t('exportPage.slidesHint')}
+              aside={
+                <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} onClick={resetOrder}>
+                  {t('exportPage.resetOrder')}
+                </Button>
+              }
+            />
+            <p className="mb-3 text-[12.5px] font-semibold text-ink-3">{t('exportPage.pages', { count: totalPages })}</p>
+            <ul className="flex flex-col gap-1.5">
+              {plan.map((entry, i) => {
+                const isCover = entry.id === 'cover';
+                const editing = editingId === entry.id;
+                return (
+                  <li
+                    key={entry.id}
+                    draggable={!isCover}
+                    onDragStart={() => setDragId(entry.id)}
+                    onDragOver={(e) => {
+                      if (!isCover) e.preventDefault();
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      drop(entry.id);
+                    }}
+                    onDragEnd={() => setDragId(null)}
+                    className={cx(
+                      'flex items-center gap-2 rounded-xl border border-line bg-surface p-2.5 transition-[opacity,border-color] duration-150',
+                      entry.hidden && 'opacity-50',
+                      dragId === entry.id && 'opacity-40',
+                    )}
+                  >
+                    <span className={cx('grid size-8 shrink-0 place-items-center rounded-md text-ink-3', !isCover && 'cursor-grab active:cursor-grabbing')}>
+                      {!isCover && <GripVertical className="size-4" />}
+                    </span>
+                    <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-2 text-[12px] font-bold text-ink-3 tnum">{i + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      {editing ? (
+                        <Input
+                          autoFocus
+                          value={editValue}
+                          onChange={(e) => setEditValue(e.target.value)}
+                          onBlur={() => saveEdit(entry.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') saveEdit(entry.id);
+                            else if (e.key === 'Escape') setEditingId(null);
+                          }}
+                          className="h-8 px-2 text-[14px]"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => startEdit(entry)}
+                          className="block w-full truncate text-start text-[14px] font-semibold text-ink hover:underline"
+                        >
+                          {entry.title}
+                        </button>
+                      )}
+                      <div className="mt-0.5 truncate text-[12px] text-ink-3">
+                        {entry.note && `${entry.note} · `}
+                        {t('exportPage.pages', { count: entry.pages })}
+                        {entry.hidden && (
+                          <>
+                            {' · '}
+                            <span className="font-semibold text-ink-2">{t('exportPage.hidden')}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <IconButton size="sm" label={t('photos.earlier')} disabled={i <= 1} onClick={() => moveBy(entry.id, -1)}>
+                        <ChevronUp className="size-4" />
+                      </IconButton>
+                      <IconButton size="sm" label={t('photos.later')} disabled={i >= plan.length - 1} onClick={() => moveBy(entry.id, 1)}>
+                        <ChevronDown className="size-4" />
+                      </IconButton>
+                      {!isCover && (
+                        <IconButton
+                          size="sm"
+                          label={entry.hidden ? t('exportPage.showSlide', 'Show slide') : t('exportPage.hideSlide', 'Hide slide')}
+                          onClick={() => toggleHidden(entry.id)}
+                        >
+                          {entry.hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </IconButton>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        </div>
+
+        {/* Right column */}
+        <div className="mt-6 flex min-w-0 flex-col gap-5 lg:sticky lg:top-6 lg:mt-0">
+          <Card className="p-4 sm:p-5">
+            <SectionTitle title={t('exportPage.formats')} />
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-1">
+              {(['pptx', 'pdf', 'html'] as OutputFormat[]).map((f) => {
+                const Icon = FORMAT_ICON[f];
+                const selected = c.output.formats.includes(f);
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => toggleFormat(f)}
+                    className={cx(
+                      'flex items-center gap-3 rounded-xl border p-3 text-start transition-[border-color,background-color] duration-150',
+                      selected ? 'border-accent bg-accent-soft' : 'border-line bg-surface hover:border-line-strong',
+                    )}
+                  >
+                    <span className={cx('grid size-10 shrink-0 place-items-center rounded-lg', selected ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2')}>
+                      <Icon className="size-[18px]" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[14px] font-semibold text-ink">{t(`exportPage.${f}`)}</span>
+                      <span className="block truncate text-[12px] leading-snug text-ink-3">{t(`exportPage.${f}Hint`)}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {c.output.lang === 'ar' && c.output.formats.includes('pdf') && (
+              <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] leading-snug text-warn">
+                <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                {t('exportPage.pdfArabicNote')}
+              </p>
+            )}
+          </Card>
+
+          <Card className="p-4 sm:p-5">
+            <SectionTitle title={t('exportPage.deckDesign')} />
+            <div className="flex flex-col gap-4">
+              <Field label={t('exportPage.theme')}>
+                <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-5">
+                  {Object.entries(THEMES).map(([id, th]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={c.output.theme === id}
+                      title={th.name}
+                      aria-label={th.name}
+                      onClick={() => setOutput('theme', id)}
+                      className={cx(
+                        'overflow-hidden rounded-lg border-2 transition-colors duration-150',
+                        c.output.theme === id ? 'border-accent' : 'border-transparent hover:border-line-strong',
+                      )}
+                    >
+                      <span className="grid h-8 w-full grid-cols-4">
+                        <span style={{ background: `#${th.dark}` }} />
+                        <span style={{ background: `#${th.accent}` }} />
+                        <span style={{ background: `#${th.accent2}` }} />
+                        <span style={{ background: `#${th.soft}` }} />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </Field>
+              <Field label={t('exportPage.style')}>
+                <select value={c.output.design} onChange={(e) => setOutput('design', e.target.value)} className={cx(inputCls, 'h-10')}>
+                  {Object.entries(DESIGNS).map(([id, d]) => (
+                    <option key={id} value={id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={t('exportPage.transition')}>
+                <select value={c.output.transition} onChange={(e) => setOutput('transition', e.target.value)} className={cx(inputCls, 'h-10')}>
+                  {Object.entries(TRANSITIONS).map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={t('exportPage.outputLang')}>
+                <Segmented
+                  value={c.output.lang}
+                  onChange={(v) => setOutput('lang', v)}
+                  options={[
+                    { value: 'en', label: 'English' },
+                    { value: 'ar', label: 'العربية' },
+                  ]}
+                />
+              </Field>
+            </div>
+          </Card>
+
+          {c.output.formats.includes('html') && (
+            <Card className="p-4 sm:p-5">
+              <SectionTitle title={t('exportPage.webDesign')} />
+              <div className="flex flex-col gap-4">
+                <Field label={t('exportPage.webStyle')}>
+                  <div className="flex items-center gap-2">
+                    <span className="flex size-9 shrink-0 overflow-hidden rounded-lg border border-line">
+                      <span className="w-1/2" style={{ background: `#${ISTYLES[c.output.istyle]?.bg ?? '000'}` }} />
+                      <span className="w-1/2" style={{ background: `#${ISTYLES[c.output.istyle]?.a ?? '000'}` }} />
+                    </span>
+                    <select value={c.output.istyle} onChange={(e) => setOutput('istyle', e.target.value)} className={cx(inputCls, 'h-10 flex-1')}>
+                      {Object.entries(ISTYLES).map(([id, s]) => (
+                        <option key={id} value={id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </Field>
+                <Field label={t('exportPage.motion')}>
+                  <select value={c.output.motion} onChange={(e) => setOutput('motion', e.target.value)} className={cx(inputCls, 'h-10')}>
+                    {Object.entries(MOTIONS).map(([id, m]) => (
+                      <option key={id} value={id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label={t('exportPage.font')}>
+                  <select value={c.output.ifont} onChange={(e) => setOutput('ifont', e.target.value)} className={cx(inputCls, 'h-10')}>
+                    {Object.entries(FONT_NAMES).map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label={t('exportPage.arrange')}>
+                  <select value={c.output.arrange} onChange={(e) => setOutput('arrange', e.target.value)} className={cx(inputCls, 'h-10')}>
+                    {Object.entries(ARRANGES).map(([id, a]) => (
+                      <option key={id} value={id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label={t('exportPage.bg')}>
+                  <select value={c.output.bgfx} onChange={(e) => setOutput('bgfx', e.target.value)} className={cx(inputCls, 'h-10')}>
+                    {Object.entries(BGFX).map(([id, b]) => (
+                      <option key={id} value={id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            </Card>
+          )}
+
+          <Button variant="primary" size="lg" className="w-full" loading={busy} icon={!busy ? <FileDown className="size-5" /> : undefined} onClick={() => void handleGenerate()}>
+            {busy ? (stepLabel ?? t('exportPage.generating')) : t('exportPage.generate')}
+          </Button>
+
+          {results && (
+            <Card className="p-4 sm:p-5">
+              <SectionTitle title={t('exportPage.readyTitle')} />
+              <ul className="flex flex-col gap-2">
+                {results.map((f) => {
+                  const Icon = FORMAT_ICON[f.format];
+                  return (
+                    <li key={f.format} className="flex items-center gap-3 rounded-xl border border-line p-3">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent-text">
+                        <Icon className="size-5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[14px] font-semibold text-ink">{f.name}</div>
+                        <div className="text-[12.5px] text-ink-3">{formatSize(f.data.size)}</div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        {f.format === 'html' && (
+                          <IconButton size="sm" label={t('exportPage.openPage')} onClick={() => window.open(URL.createObjectURL(f.data), '_blank')}>
+                            <ExternalLink className="size-[18px]" />
+                          </IconButton>
+                        )}
+                        {canShare && (
+                          <IconButton size="sm" label={t('exportPage.share')} onClick={() => void shareOrDownload(f)}>
+                            <Share2 className="size-[18px]" />
+                          </IconButton>
+                        )}
+                        <IconButton size="sm" label={t('exportPage.download')} onClick={() => downloadBlob(f.data, f.name)}>
+                          <Download className="size-[18px]" />
+                        </IconButton>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              {results.length > 1 && hasDirPicker && (
+                <Button className="mt-3 w-full" variant="secondary" icon={<FolderDown className="size-4" />} onClick={() => void handleSaveAll()}>
+                  {t('exportPage.saveAll')}
+                </Button>
+              )}
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

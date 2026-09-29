@@ -38,7 +38,7 @@ const en = {
     history: 'Version history', historyEmpty: 'Snapshots appear here each time you export or change specialty.', restoreSnapshot: 'Restore this version',
     snapshotRestored: 'Version restored', caseSettings: 'Case settings', status: 'Status', tags: 'Tags', tagsPh: 'Add a tag & press Enter',
     reference: 'Case photos', referenceHint: 'Tap to enlarge', notFound: 'This case doesn’t exist any more.', goToCases: 'Go to cases',
-    shortcuts: 'Shortcuts',
+    shortcuts: 'Shortcuts', beforeRestore: 'Before restore',
   },
   steps: {
     photos: 'Photos', patient: 'Patient', findings: 'Key findings', problem: 'Problem list', plan: 'Treatment plan',
@@ -72,7 +72,7 @@ const en = {
   notes: {
     title: 'Treatment notes page', subtitle: 'A lined session log to handwrite on with a tablet pen during visits.',
     include: 'Include the notes page', rows: 'Session rows', rowsHint: '6 rows per slide — {{rows}} rows → {{pages}} slides.',
-    columns: 'Columns', date: 'Date', wire: 'Wire / Appliance', next: 'Next visit', always: '“Visit #” and a wide “Notes / Procedure” column are always included.',
+    columns: 'Columns', date: 'Date', wire: 'Wire / Appliance', next: 'Next visit', always: '“Visit #” and a wide “Notes / Procedure” column are always included.', procedureCol: 'Notes / procedure',
   },
   exportPage: {
     title: 'Review & export', subtitle: 'Check the slides, pick your formats and generate.',
@@ -85,7 +85,7 @@ const en = {
     readyTitle: 'Your files are ready', download: 'Download', share: 'Share', saveAll: 'Save all to a folder', openPage: 'Open web page',
     needName: 'Add the patient’s name first.', needFormat: 'Pick at least one format.', failed: '{{fmt}} failed: {{msg}}',
     summary: 'Summary', missing: 'Worth checking', missingName: 'Patient name is empty', missingPhotos: 'No photos added', missingPlan: 'Treatment plan is empty',
-    pages: '{{count}} slides', hidden: 'Hidden', resetOrder: 'Reset order', pdfArabicNote: 'PDF uses standard fonts; Arabic text is best exported as PowerPoint or web page.',
+    pages: '{{count}} slides', hidden: 'Hidden', resetOrder: 'Reset order', showSlide: 'Show slide', hideSlide: 'Hide slide', pdfArabicNote: 'PDF uses standard fonts; Arabic text is best exported as PowerPoint or web page.',
   },
   settings: {
     title: 'Settings', profile: 'Profile & branding', defaults: 'Defaults', learning: 'What CaseCapture learned', appearance: 'Appearance', data: 'Data & privacy', templates: 'Specialty templates',
@@ -93,7 +93,7 @@ const en = {
     defaultSpecialty: 'Default specialty', defaultFormats: 'Default formats', theme: 'Theme', light: 'Light', dark: 'Dark', system: 'System', language: 'Language',
     learningHint: 'Values you use often move to the front of suggestions. Pin, hide or forget anything here.', learnedEmpty: 'Nothing learned yet — it fills up as you work.', forget: 'Forget', resetLearning: 'Reset all learning', resetLearningConfirm: 'Forget everything CaseCapture learned about your preferences?', learningReset: 'Learning reset', uses: '{{count}} uses',
     backup: 'Back up everything', backupHint: 'Download all cases and photos as one .ccbackup file.', restore: 'Restore a backup', restoreHint: 'Adds cases from a .ccbackup file (existing cases are kept).', wipe: 'Delete all local data', wipeConfirm: 'Delete every case, photo and preference on this device? Make a backup first.',
-    storage: 'Storage used on this device', privacy: 'Patient data never leaves this device unless you export it or connect your own Google Drive.', backupDone: 'Backup downloaded', restoreDone: 'Restored {{count}} cases',
+    storage: 'Storage used on this device', why: 'Why', logoFailed: 'Could not read that image.', privacy: 'Patient data never leaves this device unless you export it or connect your own Google Drive.', backupDone: 'Backup downloaded', restoreDone: 'Restored {{count}} cases',
   },
 };
 

@@ -1,0 +1,54 @@
+import { useTranslation } from 'react-i18next';
+import { useEditor, getSpecialty } from '@/app/stores';
+import { caseValues } from '@/features/learning/engine';
+import { Card, SectionTitle, cx } from '@/ui/primitives';
+import { ChipInput, type ChipValue } from '@/ui/ChipInput';
+
+export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
+  const { t } = useTranslation();
+  const c = useEditor((s) => s.c)!;
+  const sp = getSpecialty(c.specialty);
+  const columns = sp[kind];
+  const record = c[kind];
+  const ctx = caseValues(c);
+  const title = kind === 'problem' ? sp.titles.problem : sp.titles.steps;
+  const subtitle = kind === 'problem' ? t('problem.subtitle') : t('stepsPage.subtitle');
+
+  const setColumn = (i: number, values: ChipValue[]) => {
+    useEditor.getState().update((d) => {
+      d[kind][String(i)] = values.map((v) => ({ text: v.text, hl: !!v.hl }));
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <SectionTitle title={title} subtitle={subtitle} />
+      <div className={cx('grid gap-4', kind === 'problem' && 'md:grid-cols-2')}>
+        {columns.map((col, i) => {
+          if (!col.label.trim()) return null;
+          const values: ChipValue[] = (record[String(i)] ?? []).map((tag) => ({ text: tag.text, hl: tag.hl }));
+          return (
+            <Card key={i} className="p-4 sm:p-5">
+              <div className="mb-3 flex items-center gap-2.5">
+                {kind === 'steps' && (
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-[12px] font-bold text-accent-text">
+                    {i + 1}
+                  </span>
+                )}
+                <h3 className="text-[14.5px] font-bold text-ink">{col.label}</h3>
+              </div>
+              <ChipInput
+                field={`${c.specialty}|${kind}.${i}`}
+                presets={col.presets}
+                values={values}
+                onChange={(next) => setColumn(i, next)}
+                highlightable
+                context={ctx}
+              />
+            </Card>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

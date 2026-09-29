@@ -1,0 +1,100 @@
+import { useTranslation } from 'react-i18next';
+import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
+import { useEditor, getSpecialty } from '@/app/stores';
+import { caseValues, planField } from '@/features/learning/engine';
+import { uid, eqi } from '@/lib/text';
+import type { PlanRow } from '@/domain/types';
+import { Button, Card, Field, IconButton, Input, SectionTitle, Segmented } from '@/ui/primitives';
+import { ChipInput, type ChipValue } from '@/ui/ChipInput';
+
+export function PlanStep() {
+  const { t } = useTranslation();
+  const c = useEditor((s) => s.c)!;
+  const sp = getSpecialty(c.specialty);
+  const ctx = caseValues(c);
+
+  const setRows = (fn: (rows: PlanRow[]) => PlanRow[]) => {
+    useEditor.getState().update((d) => {
+      d.plan = fn(d.plan);
+    });
+  };
+
+  const updateRow = (i: number, patch: Partial<PlanRow>, coalesce?: string) => {
+    useEditor.getState().update((d) => {
+      d.plan[i] = { ...d.plan[i], ...patch };
+    }, coalesce);
+  };
+
+  const removeRow = (i: number) => setRows((rows) => rows.filter((_, j) => j !== i));
+  const moveRow = (i: number, dir: -1 | 1) =>
+    setRows((rows) => {
+      const j = i + dir;
+      if (j < 0 || j >= rows.length) return rows;
+      const next = [...rows];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  const addRow = () => setRows((rows) => [...rows, { id: uid(6), label: '', values: [] }]);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <SectionTitle title={t('steps.plan')} subtitle={t('plan.subtitle')} />
+
+      <Card className="p-4 sm:p-5">
+        <Field label={t('patient.casetype')}>
+          <Segmented
+            value={c.casetype}
+            onChange={(v) =>
+              useEditor.getState().update((d) => {
+                d.casetype = v;
+              })
+            }
+            options={sp.caseTypes.map((x) => ({ value: x, label: x }))}
+            className="flex-wrap"
+          />
+        </Field>
+      </Card>
+
+      <div className="flex flex-col gap-4">
+        {c.plan.map((row, i) => {
+          const match = sp.plan.find((r) => eqi(r.label, row.label));
+          const values: ChipValue[] = row.values.map((v) => ({ text: v }));
+          return (
+            <Card key={row.id} className="p-4 sm:p-5">
+              <div className="mb-3 flex items-center gap-1.5">
+                <Input
+                  value={row.label}
+                  placeholder={t('plan.rowLabel')}
+                  aria-label={t('plan.rowLabel')}
+                  onChange={(e) => updateRow(i, { label: e.target.value }, `plan.label.${row.id}`)}
+                  className="h-9 flex-1 font-semibold"
+                />
+                <IconButton label={t('photos.earlier')} size="sm" disabled={i === 0} onClick={() => moveRow(i, -1)}>
+                  <ChevronUp className="size-4" />
+                </IconButton>
+                <IconButton label={t('photos.later')} size="sm" disabled={i === c.plan.length - 1} onClick={() => moveRow(i, 1)}>
+                  <ChevronDown className="size-4" />
+                </IconButton>
+                <IconButton label={t('plan.removeRow')} size="sm" onClick={() => removeRow(i)}>
+                  <Trash2 className="size-4" />
+                </IconButton>
+              </div>
+              <ChipInput
+                field={planField(c.specialty, row.label.trim() || `row-${i}`)}
+                presets={match?.presets ?? []}
+                values={values}
+                onChange={(next) => updateRow(i, { values: next.map((v) => v.text) })}
+                context={ctx}
+                placeholder={t('plan.valuePh')}
+              />
+            </Card>
+          );
+        })}
+      </div>
+
+      <Button variant="secondary" icon={<Plus className="size-4" />} onClick={addRow} className="self-start">
+        {t('plan.addRow')}
+      </Button>
+    </div>
+  );
+}

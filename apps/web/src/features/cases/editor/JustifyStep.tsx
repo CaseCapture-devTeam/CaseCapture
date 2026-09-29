@@ -1,0 +1,126 @@
+import { useTranslation } from 'react-i18next';
+import { ChevronRight, MessageSquareQuote, Sparkles, Wand2 } from 'lucide-react';
+import { useEditor, getSpecialty } from '@/app/stores';
+import { useLearning, useSuggestions, whyField, topWhy } from '@/features/learning/engine';
+import { justifyKey } from '@/domain/types';
+import { eqi } from '@/lib/text';
+import { Button, Card, EmptyState, Input, SectionTitle, cx } from '@/ui/primitives';
+import { toast } from '@/ui/overlays';
+
+export function JustifyStep() {
+  const { t } = useTranslation();
+  const c = useEditor((s) => s.c)!;
+  const sp = getSpecialty(c.specialty);
+  const items = c.plan.flatMap((row) =>
+    row.label.trim() ? row.values.filter((v) => v.trim()).map((value) => ({ rowId: row.id, label: row.label, value })) : [],
+  );
+
+  const autofill = () => {
+    const learning = useLearning.getState();
+    let count = 0;
+    useEditor.getState().update((d) => {
+      for (const row of d.plan) {
+        if (!row.label.trim()) continue;
+        for (const value of row.values) {
+          if (!value.trim()) continue;
+          const key = justifyKey(row.label, value);
+          if ((d.justify[key] || '').trim()) continue;
+          const match = sp.plan.find((r) => eqi(r.label, row.label));
+          const guess = topWhy(learning, c.specialty, row.label, value) ?? match?.why?.[0] ?? '';
+          if (guess) {
+            d.justify[key] = guess;
+            count++;
+          }
+        }
+      }
+    });
+    if (count) toast(t('justify.filled', { count }));
+  };
+
+  if (!items.length) {
+    return (
+      <div className="flex flex-col gap-6">
+        <SectionTitle title={t('steps.justify')} subtitle={t('justify.subtitle')} />
+        <EmptyState icon={<MessageSquareQuote className="size-6" />} title={t('justify.empty')} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <SectionTitle
+        title={t('steps.justify')}
+        subtitle={t('justify.subtitle')}
+        aside={
+          <Button variant="secondary" size="sm" icon={<Wand2 className="size-4" />} onClick={autofill}>
+            {t('justify.autofill')}
+          </Button>
+        }
+      />
+      <div className="flex flex-col gap-3">
+        {items.map((it) => (
+          <JustifyItem key={`${it.rowId}:${it.value}`} sp={c.specialty} label={it.label} value={it.value} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function JustifyItem({ sp, label, value }: { sp: string; label: string; value: string }) {
+  const { t } = useTranslation();
+  const c = useEditor((s) => s.c)!;
+  const spData = getSpecialty(sp);
+  const match = spData.plan.find((r) => eqi(r.label, label));
+  const key = justifyKey(label, value);
+  const text = c.justify[key] ?? '';
+  const use = useLearning((s) => s.use);
+  const field = whyField(sp, label, value);
+  const suggestions = useSuggestions(field, match?.why ?? [], { limit: 6 });
+
+  const commit = (v: string) => {
+    useEditor.getState().update((d) => {
+      d.justify[key] = v;
+    }, `justify.${key}`);
+  };
+
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
+        <span className="truncate text-ink-2">{label}</span>
+        <ChevronRight className="size-3.5 shrink-0 text-ink-3 rtl:rotate-180" />
+        <span className="truncate text-ink">{value}</span>
+      </div>
+      <Input
+        value={text}
+        placeholder={t('justify.placeholder')}
+        onChange={(e) => commit(e.target.value)}
+        onBlur={() => {
+          if (text.trim()) use(field, text.trim(), match?.why ?? []);
+        }}
+      />
+      {suggestions.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {suggestions.map((s) => (
+            <button
+              key={s.value}
+              type="button"
+              onClick={() => {
+                commit(s.value);
+                use(field, s.value, match?.why ?? []);
+              }}
+              className={cx(
+                'inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 text-[12.5px] font-medium transition-colors duration-150',
+                s.learned
+                  ? 'border-accent/35 bg-accent-soft text-accent-text'
+                  : 'border-line bg-surface text-ink-2 hover:border-accent hover:text-accent-text',
+              )}
+            >
+              {s.learned && <Sparkles className="size-3 opacity-70" />}
+              {s.value}
+            </button>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}

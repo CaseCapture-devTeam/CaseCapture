@@ -45,6 +45,8 @@ export async function caseHtmlData(ctx: DeckContext) {
     .filter((r) => r.values.length);
 
   const st = ISTYLES[c.output.istyle] ?? ISTYLES.aurora;
+  // The style's own `name` must not overwrite the patient's name.
+  const { name: _styleName, ...styleVars } = st;
   const fontId = c.output.ifont && c.output.ifont !== 'auto' ? c.output.ifont : st.titleFont;
   const wf = WEB_FONTS[fontId];
   let titleFontData = '';
@@ -81,7 +83,7 @@ export async function caseHtmlData(ctx: DeckContext) {
     arrange: c.output.arrange,
     bgfx: c.output.bgfx,
     logo: ctx.assets.cap,
-    ...st,
+    ...styleVars,
     titleFontData,
     titleFontFmt: wf?.fmt ?? 'truetype',
     titleFontFallback: wf?.fb ?? 'inherit',

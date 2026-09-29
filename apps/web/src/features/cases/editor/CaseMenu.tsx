@@ -1,0 +1,243 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Copy, FileStack, History as HistoryIcon, MoreHorizontal, Repeat, Settings2, Trash2, X } from 'lucide-react';
+import { useEditor, allSpecialties, getSpecialty } from '@/app/stores';
+import { db } from '@/storage/db';
+import type { CaseStatus, Snapshot } from '@/domain/types';
+import { photoCategoriesFor, resolveKind } from '@/features/specialties/catalog';
+import { uid } from '@/lib/text';
+import { useRelativeTime } from '@/lib/hooks';
+import { duplicateCase, listSnapshots, restoreCase, trashCase } from '../repo';
+import { Button, IconButton, Input, Segmented, cx } from '@/ui/primitives';
+import { Dialog, Menu, toast, type MenuItem } from '@/ui/overlays';
+import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
+
+const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
+
+export function CaseMenu() {
+  const { t } = useTranslation();
+  const nav = useNavigate();
+  const c = useEditor((s) => s.c)!;
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [specialtyOpen, setSpecialtyOpen] = useState(false);
+
+  // Persist pending edits first so copies/trash act on the latest version.
+  const flush = () => useEditor.getState().flush();
+  const duplicate = async () => {
+    await flush();
+    const id = await duplicateCase(c.id, false);
+    if (id) toast(t('library.duplicated'), { tone: 'ok', action: { label: t('common.open'), run: () => nav(`/cases/${id}`) } });
+  };
+  const makeTemplate = async () => {
+    await flush();
+    const id = await duplicateCase(c.id, true);
+    if (id) {
+      toast(t('library.templated'), { tone: 'ok' });
+      nav(`/cases/${id}/photos`);
+    }
+  };
+  const moveToTrash = async () => {
+    const id = c.id;
+    await flush();
+    await trashCase(id);
+    toast(t('library.trashed'), { action: { label: t('common.undo'), run: () => void restoreCase(id) } });
+    nav('/cases');
+  };
+
+  const items: MenuItem[] = [
+    { label: t('common.duplicate'), icon: <Copy />, onSelect: () => void duplicate() },
+    { label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void makeTemplate() },
+    { label: t('editor.history'), icon: <HistoryIcon />, separatorBefore: true, onSelect: () => setHistoryOpen(true) },
+    { label: t('editor.caseSettings'), icon: <Settings2 />, onSelect: () => setSettingsOpen(true) },
+    { label: t('editor.changeSpecialty'), icon: <Repeat />, onSelect: () => setSpecialtyOpen(true) },
+    { label: t('library.moveToTrash'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => void moveToTrash() },
+  ];
+
+  return (
+    <>
+      <Menu
+        trigger={
+          <IconButton label={t('common.more')} variant="secondary">
+            <MoreHorizontal className="size-[18px]" />
+          </IconButton>
+        }
+        items={items}
+      />
+      <HistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} />
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SpecialtyDialog open={specialtyOpen} onOpenChange={setSpecialtyOpen} />
+    </>
+  );
+}
+
+function HistoryDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { t } = useTranslation();
+  const c = useEditor((s) => s.c)!;
+  const rel = useRelativeTime();
+  const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
+
+  useEffect(() => {
+    if (open) void listSnapshots(c.id).then(setSnapshots);
+  }, [open, c.id]);
+
+  const restore = (snap: Snapshot) => {
+    useEditor.getState().replace(snap.data, t('editor.beforeRestore', 'Before restore'));
+    toast(t('editor.snapshotRestored'));
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title={t('editor.history')}>
+      {snapshots.length === 0 ? (
+        <p className="py-6 text-center text-[14px] text-ink-3">{t('editor.historyEmpty')}</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-line">
+          {snapshots.map((snap) => (
+            <li key={snap.id} className="flex items-center justify-between gap-3 py-3">
+              <div className="min-w-0">
+                <div className="truncate text-[14px] font-semibold text-ink">{snap.label}</div>
+                <div className="text-[12.5px] text-ink-3">{rel(snap.at)}</div>
+              </div>
+              <Button size="sm" onClick={() => restore(snap)}>
+                {t('editor.restoreSnapshot')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
+  );
+}
+
+function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { t } = useTranslation();
+  const c = useEditor((s) => s.c)!;
+  const [tag, setTag] = useState('');
+
+  const setStatus = (status: CaseStatus) =>
+    useEditor.getState().update((d) => {
+      d.status = status;
+    });
+  const addTag = () => {
+    const v = tag.trim();
+    if (!v) return;
+    useEditor.getState().update((d) => {
+      if (!d.tags.includes(v)) d.tags.push(v);
+    });
+    setTag('');
+  };
+  const removeTag = (v: string) =>
+    useEditor.getState().update((d) => {
+      d.tags = d.tags.filter((x) => x !== v);
+    });
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title={t('editor.caseSettings')}>
+      <div className="flex flex-col gap-5 py-1">
+        <div>
+          <div className="mb-2 text-[13px] font-semibold text-ink-2">{t('editor.status')}</div>
+          <Segmented value={c.status} onChange={setStatus} options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} className="flex-wrap" />
+        </div>
+        <div>
+          <div className="mb-2 text-[13px] font-semibold text-ink-2">{t('editor.tags')}</div>
+          {c.tags.length > 0 && (
+            <ul className="mb-2.5 flex flex-wrap gap-1.5">
+              {c.tags.map((tg) => (
+                <li key={tg} className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[12.5px] font-semibold text-accent-text">
+                  {tg}
+                  <button
+                    type="button"
+                    aria-label={`${t('common.remove')} ${tg}`}
+                    onClick={() => removeTag(tg)}
+                    className="grid size-4 place-items-center rounded-full hover:bg-black/10"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Input
+            value={tag}
+            placeholder={t('editor.tagsPh')}
+            onChange={(e) => setTag(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addTag();
+              }
+            }}
+          />
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function SpecialtyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { t, i18n } = useTranslation();
+  const c = useEditor((s) => s.c)!;
+  const ar = i18n.language === 'ar';
+  const [busy, setBusy] = useState(false);
+
+  const pick = async (id: string) => {
+    if (id === c.specialty || busy) return onOpenChange(false);
+    setBusy(true);
+    try {
+      const cur = useEditor.getState().c!;
+      const sp = getSpecialty(id);
+      const newCats = photoCategoriesFor(sp);
+      const validIds = new Set(newCats.map((x) => x.id));
+      const oldCats = photoCategoriesFor(getSpecialty(cur.specialty));
+      const photos = useEditor.getState().photos;
+      for (const p of photos) {
+        if (validIds.has(p.category)) continue;
+        const kind = oldCats.find((x) => x.id === p.category)?.kind ?? 'intra';
+        const to = resolveKind(newCats, kind);
+        await db.photos.update(p.id, { category: to });
+      }
+
+      const next = structuredClone(cur);
+      next.specialty = id;
+      next.casetype = sp.caseTypes[0] ?? '';
+      next.problem = {};
+      next.steps = {};
+      next.findings = [];
+      next.justify = {};
+      next.widgets = {};
+      next.plan = sp.plan.map((r) => ({ id: uid(6), label: r.label, values: [] }));
+
+      useEditor.getState().replace(next, t('editor.beforeRestore', 'Before restore'));
+      await useEditor.getState().refreshPhotos();
+    } finally {
+      setBusy(false);
+      onOpenChange(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title={t('editor.changeSpecialty')} description={t('editor.changeSpecialtyWarn')} size="lg">
+      <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-3 lg:grid-cols-4">
+        {allSpecialties().map((sp) => (
+          <button
+            key={sp.id}
+            type="button"
+            disabled={busy}
+            onClick={() => void pick(sp.id)}
+            className={cx(
+              'group flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-start',
+              'transition-[border-color,background-color,transform] duration-150 hover:-translate-y-0.5',
+              sp.id === c.specialty ? 'border-accent bg-accent-soft/40' : 'border-line bg-surface hover:border-accent/60 hover:bg-accent-soft/40',
+            )}
+          >
+            <SpecialtyIcon id={sp.id} />
+            <span className="text-[14.5px] font-bold leading-tight text-ink">{ar ? sp.nameAr : sp.name}</span>
+            <span className="text-[12px] leading-snug text-ink-3">{ar ? sp.descAr : sp.desc}</span>
+          </button>
+        ))}
+      </div>
+    </Dialog>
+  );
+}

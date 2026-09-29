@@ -82,7 +82,7 @@ export async function processImage(file: Blob): Promise<ProcessedImage> {
   const full = keepPng ? { blob: file, w, h } : await drawResized(src, EXPORT_MAX, 'image/jpeg', 0.86);
   const thumb = await drawResized(src, THUMB_MAX, 'image/jpeg', 0.8);
 
-  let stats: ImageStats | null = null;
+  let stats: ImageStats | null;
   try {
     const S = 60;
     const c = makeCanvas(S, S);

@@ -1,0 +1,183 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Sparkles, Wand2 } from 'lucide-react';
+import { useEditor, getSpecialty } from '@/app/stores';
+import { photoCategoriesFor } from '@/features/specialties/catalog';
+import { useLearning, useSuggestions } from '@/features/learning/engine';
+import { readPatientFromImages } from '@/features/photos/ocr';
+import type { Patient } from '@/domain/types';
+import { Button, Card, Field, Input, SectionTitle, Segmented, Textarea, cx } from '@/ui/primitives';
+
+const RADIOGRAPH_KINDS = new Set(['opg', 'ceph', 'rad']);
+
+export function PatientStep() {
+  const { t } = useTranslation();
+  const c = useEditor((s) => s.c)!;
+  const photos = useEditor((s) => s.photos);
+  const sp = getSpecialty(c.specialty);
+  const use = useLearning((s) => s.use);
+  const ccField = `${c.specialty}|cc`;
+  const ccSuggestions = useSuggestions(ccField, sp.cc, { limit: 8 });
+
+  const [ocrStatus, setOcrStatus] = useState<string | null>(null);
+  const [ocrBusy, setOcrBusy] = useState(false);
+
+  const patch = (fields: Partial<Patient>, coalesce?: string) =>
+    useEditor.getState().update((d) => {
+      Object.assign(d.patient, fields);
+    }, coalesce);
+
+  const runOcr = async () => {
+    const cats = photoCategoriesFor(sp);
+    const kindById = new Map(cats.map((cat) => [cat.id, cat.kind]));
+    const radiographs = photos.filter((p) => RADIOGRAPH_KINDS.has(kindById.get(p.category) ?? ''));
+    const source = radiographs.length ? radiographs : photos;
+    if (!source.length) {
+      setOcrStatus(t('patient.ocrNoImages'));
+      return;
+    }
+    setOcrBusy(true);
+    setOcrStatus(t('patient.ocrLoading'));
+    try {
+      const result = await readPatientFromImages(source.map((p) => p.blob), (msg) => {
+        if (msg === 'loading') setOcrStatus(t('patient.ocrLoading'));
+        else {
+          const m = /^reading:(\d+)\/(\d+)$/.exec(msg);
+          if (m) setOcrStatus(t('patient.ocrReading', { n: m[1] }));
+        }
+      });
+      if (!result) {
+        setOcrStatus(t('patient.ocrNone'));
+        return;
+      }
+      const filled: string[] = [];
+      useEditor.getState().update((d) => {
+        (Object.keys(result) as (keyof Patient)[]).forEach((k) => {
+          const v = result[k];
+          if (v && !d.patient[k]) {
+            d.patient[k] = v;
+            filled.push(t(`patient.${k}`, k));
+          }
+        });
+      });
+      setOcrStatus(filled.length ? t('patient.ocrDone', { fields: filled.join(', ') }) : t('patient.ocrNone'));
+    } catch (e) {
+      console.error(e);
+      setOcrStatus(t('patient.ocrFailed'));
+    } finally {
+      setOcrBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <SectionTitle title={t('steps.patient')} subtitle={t('patient.subtitle')} />
+
+      <Card className="p-4 sm:p-5">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('patient.name')} htmlFor="p-name">
+            <Input
+              id="p-name"
+              value={c.patient.name}
+              placeholder={t('patient.namePh')}
+              onChange={(e) => patch({ name: e.target.value }, 'patient.name')}
+            />
+          </Field>
+          <Field label={t('patient.fileNo')} htmlFor="p-file">
+            <Input id="p-file" value={c.patient.fileNo} onChange={(e) => patch({ fileNo: e.target.value }, 'patient.fileNo')} />
+          </Field>
+          <Field label={t('patient.age')} htmlFor="p-age">
+            <Input
+              id="p-age"
+              value={c.patient.age}
+              placeholder={t('patient.agePh')}
+              onChange={(e) => patch({ age: e.target.value }, 'patient.age')}
+            />
+          </Field>
+          <Field label={t('patient.dob')} htmlFor="p-dob">
+            <Input id="p-dob" value={c.patient.dob} onChange={(e) => patch({ dob: e.target.value }, 'patient.dob')} />
+          </Field>
+          <Field label={t('patient.gender')}>
+            <Segmented
+              value={c.patient.gender}
+              onChange={(v) => patch({ gender: v })}
+              options={[
+                { value: '', label: t('common.none') },
+                { value: 'Male', label: t('patient.male') },
+                { value: 'Female', label: t('patient.female') },
+              ]}
+            />
+          </Field>
+          <Field label={t('patient.doctor')} hint={t('patient.doctorHint')} htmlFor="p-doctor">
+            <Input
+              id="p-doctor"
+              value={c.doctor}
+              onChange={(e) =>
+                useEditor.getState().update((d) => {
+                  d.doctor = e.target.value;
+                }, 'doctor')
+              }
+            />
+          </Field>
+        </div>
+      </Card>
+
+      <Card className="p-4 sm:p-5">
+        <Field label={t('patient.cc')} hint={t('patient.ccHint')} htmlFor="p-cc">
+          <Textarea id="p-cc" value={c.patient.cc} placeholder={t('patient.ccPh')} onChange={(e) => patch({ cc: e.target.value }, 'patient.cc')} />
+        </Field>
+        {ccSuggestions.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {ccSuggestions.map((s) => (
+              <button
+                key={s.value}
+                type="button"
+                onClick={() => {
+                  patch({ cc: s.value });
+                  use(ccField, s.value, sp.cc);
+                }}
+                className={cx(
+                  'inline-flex min-h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-medium transition-colors duration-150',
+                  s.learned
+                    ? 'border-accent/35 bg-accent-soft text-accent-text'
+                    : 'border-line bg-surface text-ink-2 hover:border-accent hover:text-accent-text',
+                )}
+              >
+                {s.learned && <Sparkles className="size-3 opacity-70" />}
+                {s.value}
+              </button>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Card className="p-4 sm:p-5">
+        <Field label={t('patient.casetype')}>
+          <Segmented
+            value={c.casetype}
+            onChange={(v) =>
+              useEditor.getState().update((d) => {
+                d.casetype = v;
+              })
+            }
+            options={sp.caseTypes.map((x) => ({ value: x, label: x }))}
+            className="flex-wrap"
+          />
+        </Field>
+      </Card>
+
+      <Card className="p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[14px] font-bold text-ink">{t('patient.ocr')}</div>
+            <p className="text-[12.5px] text-ink-3">{t('patient.ocrHint')}</p>
+          </div>
+          <Button variant="secondary" icon={<Wand2 className="size-4" />} loading={ocrBusy} onClick={() => void runOcr()}>
+            {t('patient.ocr')}
+          </Button>
+        </div>
+        {ocrStatus && <p className="mt-2 text-[13px] text-ink-2">{ocrStatus}</p>}
+      </Card>
+    </div>
+  );
+}

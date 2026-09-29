@@ -35,7 +35,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, con
   const [expanded, setExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
-  const use = useLearning((s) => s.use);
+  const recordUse = useLearning((s) => s.use);
   const setFlag = useLearning((s) => s.setFlag);
 
   const exclude = useMemo(() => values.map((v) => v.text), [values]);
@@ -50,7 +50,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, con
     const v = raw.trim();
     if (!v) return;
     if (!values.some((x) => x.text.toLowerCase() === v.toLowerCase())) onChange([...values, { text: v, hl: false }]);
-    use(field, v, presets);
+    recordUse(field, v, presets);
     setText('');
     setActive(0);
   };
