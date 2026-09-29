@@ -17,7 +17,10 @@ background**. Master plan: see `docs/PLAN.md`.
 4. **Git.** Claude owns the repo. Never commit to `main` directly (except the initial baseline). One branch per request:
    `feat/…`, `fix/…`, `chore/…`, `docs/…`. Conventional commit messages (`feat(auth): …`). **Merge to `main` only when
    the owner says so after manually testing.** Give the owner a plain-language test checklist per branch.
-5. **Privacy principle.** Patient data (names, photos, clinical notes) never goes to our server — only to the
+5. **Ask with pop-up choices.** Whenever the owner's answer is needed, use the AskUserQuestion pop-up with clear
+   options (recommended first) — never open-ended questions in plain text.
+6. **Usage limit.** Check usage regularly and stop at a clean point before 80% of the 5-hour limit.
+7. **Privacy principle.** Patient data (names, photos, clinical notes) never goes to our server — only to the
    dentist's device and their own backup provider (Google Drive). The server stores accounts, subscriptions,
    payments and anonymous usage stats only.
 
