@@ -89,6 +89,9 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
     });
   };
 
+  // One id per checkout attempt, created when the dentist first reaches submit and kept for every retry.
+  const clientRequestId = useRef<string | null>(null);
+
   const phoneRef = useRef<HTMLInputElement>(null);
   const refRef = useRef<HTMLInputElement>(null);
 
@@ -101,7 +104,14 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
       (errs.senderPhone ? phoneRef.current : refRef.current)?.focus();
       return;
     }
-    const fields: SubmissionFields = { ...target, method, senderPhone: normalizePhone(senderPhone) ?? senderPhone.trim(), transactionRef: transactionRef.trim() };
+    clientRequestId.current ??= crypto.randomUUID();
+    const fields: SubmissionFields = {
+      ...target,
+      method,
+      senderPhone: normalizePhone(senderPhone) ?? senderPhone.trim(),
+      transactionRef: transactionRef.trim(),
+      clientRequestId: clientRequestId.current,
+    };
     const online = navigator.onLine !== false && useSession.getState().online;
 
     const queue = async () => {

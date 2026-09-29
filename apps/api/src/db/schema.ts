@@ -275,6 +275,8 @@ export const paymentRequests = pgTable(
     amount: integer('amount').notNull(),
     method: text('method').notNull(),
     referenceCode: text('reference_code').notNull(),
+    /** Chosen by the device once per checkout attempt; makes a retried submission idempotent (null on old rows). */
+    clientRequestId: uuid('client_request_id'),
     senderPhone: text('sender_phone').notNull(),
     transactionRef: text('transaction_ref').notNull(),
     receiptFileId: uuid('receipt_file_id')
@@ -293,6 +295,7 @@ export const paymentRequests = pgTable(
   },
   (table) => [
     uniqueIndex('payment_requests_reference_code_unique').on(table.referenceCode),
+    uniqueIndex('payment_requests_user_client_request_unique').on(table.userId, table.clientRequestId),
     index('payment_requests_status_created_idx').on(table.status, table.createdAt),
     index('payment_requests_user_created_idx').on(table.userId, table.createdAt),
     check('payment_requests_kind_check', sql`${table.kind} IN ('plan', 'pack')`),

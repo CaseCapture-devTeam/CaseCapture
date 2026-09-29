@@ -265,13 +265,39 @@ function targetName(prepared: PreparedRequest): { en: string; ar: string } {
   return { en: prepared.pack!.nameEn, ar: prepared.pack!.nameAr };
 }
 
+/** Thrown inside the create transaction when another submission with the same clientRequestId won the race. */
+class DuplicateClientRequest extends Error {}
+
+/** The dentist's earlier request made with this clientRequestId, if any. */
+async function findByClientRequestId(conn: DbExecutor | Db, userId: string, clientRequestId: string): Promise<string | undefined> {
+  const [row] = await (conn as DbExecutor)
+    .select({ id: paymentRequests.id })
+    .from(paymentRequests)
+    .where(and(eq(paymentRequests.userId, userId), eq(paymentRequests.clientRequestId, clientRequestId)))
+    .limit(1);
+  return row?.id;
+}
+
+export interface CreatedPaymentRequest {
+  request: PaymentRequestDto;
+  /** false = this clientRequestId was already saved earlier: nothing new was stored and nobody was notified again. */
+  created: boolean;
+}
+
 /**
  * Save a payment request: recompute the price on the server, store the receipt, keep a snapshot of what the
  * dentist has today, and notify every admin (in-app now, email to ADMIN_EMAIL after the data is safely saved).
+ *
+ * Idempotent per (user, clientRequestId): a repeat (the first response was lost, the phone re-sent it) returns the
+ * request that already exists with `created: false` - no second row, receipt file or admin notification.
  */
-export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fields: PaymentRequestFields, receipt: ReceiptUpload): Promise<PaymentRequestDto> {
+export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fields: PaymentRequestFields, receipt: ReceiptUpload): Promise<CreatedPaymentRequest> {
   const { db, storage, now, config, mailer } = deps;
   const at = now();
+
+  const existingId = await findByClientRequestId(db, user.id, fields.clientRequestId);
+  if (existingId) return { request: toPaymentRequestDto((await loadRequestJoin(db, existingId))!), created: false };
+
   const prepared = await previewRequest(db, user.id, fields.kind === 'plan' ? { kind: 'plan', planCode: fields.planCode, billing: fields.billing } : { kind: 'pack', packCode: fields.packCode }, at);
 
   const storageKey = newStorageKey();
@@ -299,6 +325,7 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
             amount: prepared.preview.amount,
             method: fields.method,
             referenceCode: generateReferenceCode(),
+            clientRequestId: fields.clientRequestId,
             senderPhone: fields.senderPhone,
             transactionRef: fields.transactionRef,
             receiptFileId: file!.id,
@@ -307,9 +334,12 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
             createdAt: new Date(at),
             updatedAt: new Date(at),
           })
-          .onConflictDoNothing({ target: paymentRequests.referenceCode })
+          // No conflict target: covers both the unique reference code and the unique (user, clientRequestId).
+          .onConflictDoNothing()
           .returning({ id: paymentRequests.id, referenceCode: paymentRequests.referenceCode });
         inserted = row;
+        // Nothing inserted: either a reference-code clash (try another code) or a concurrent twin won the race.
+        if (!inserted && (await findByClientRequestId(tx, user.id, fields.clientRequestId))) throw new DuplicateClientRequest();
       }
       if (!inserted) throw new Error('Could not generate a unique reference code.');
       referenceCode = inserted.referenceCode;
@@ -328,7 +358,12 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
       return inserted.id;
     });
   } catch (err) {
+    // Rolled back: the just-stored receipt file is an orphan either way.
     await storage.delete(storageKey).catch(() => undefined);
+    if (err instanceof DuplicateClientRequest) {
+      const winner = await findByClientRequestId(db, user.id, fields.clientRequestId);
+      if (winner) return { request: toPaymentRequestDto((await loadRequestJoin(db, winner))!), created: false };
+    }
     throw err;
   }
 
@@ -350,7 +385,7 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
   }
 
   const row = await loadRequestJoin(db, requestId);
-  return toPaymentRequestDto(row!);
+  return { request: toPaymentRequestDto(row!), created: true };
 }
 
 // ---------------------------------------------------------------- cancel

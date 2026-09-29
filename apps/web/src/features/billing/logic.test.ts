@@ -128,7 +128,7 @@ describe('receipt validation (same rules as the server)', () => {
 describe('toFormData()', () => {
   it('sends the fields and the receipt — and never an amount', () => {
     const fd = toFormData(
-      { kind: 'plan', planCode: 'pro', billing: 'yearly', method: 'instapay', senderPhone: '+201012345678', transactionRef: ' AB12 ' },
+      { kind: 'plan', planCode: 'pro', billing: 'yearly', method: 'instapay', senderPhone: '+201012345678', transactionRef: ' AB12 ', clientRequestId: '5b0d3b0e-6f0a-4c1d-9a55-0f3c3f0e9a11' },
       new Blob(['x'], { type: 'image/png' }),
       'r.png',
     );
@@ -139,6 +139,7 @@ describe('toFormData()', () => {
       method: 'instapay',
       senderPhone: '+201012345678',
       transactionRef: 'AB12',
+      clientRequestId: '5b0d3b0e-6f0a-4c1d-9a55-0f3c3f0e9a11',
     });
     expect(fd.get('receipt')).toBeInstanceOf(Blob);
     expect(fd.has('amount')).toBe(false);

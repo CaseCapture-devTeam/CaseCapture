@@ -71,7 +71,13 @@ export function createPendingFlusher(deps: FlusherDeps) {
         break;
       }
       try {
-        const request = await deps.submit(row.fields, row.receipt, row.fileName);
+        // Rows saved before request ids existed get one now and keep it, so even their retries are safe.
+        let fields = row.fields;
+        if (!fields.clientRequestId) {
+          fields = { ...fields, clientRequestId: crypto.randomUUID() };
+          await deps.store.update(row.id, { fields });
+        }
+        const request = await deps.submit(fields, row.receipt, row.fileName);
         await deps.store.remove(row.id);
         result.sent += 1;
         await deps.onSent?.(row, request);

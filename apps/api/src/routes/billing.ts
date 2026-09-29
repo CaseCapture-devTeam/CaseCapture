@@ -105,13 +105,14 @@ export function createBillingRoutes(deps: AppDeps): Hono {
     if (!user) return sendError(c, 401, 'unauthorized', 'Account no longer exists.');
     if (user.status === 'suspended') return sendError(c, 403, 'account_suspended', 'This account has been suspended.');
 
-    const request = await createPaymentRequest(deps, user, fields, {
+    const { request, created } = await createPaymentRequest(deps, user, fields, {
       bytes,
       mime: checked.file.mime,
       sha256: checked.sha256,
       size: checked.size,
     });
-    return c.json({ request }, 201);
+    // 200 = this clientRequestId was already saved (a retry); 201 = newly created.
+    return c.json({ request }, created ? 201 : 200);
   });
 
   app.get('/payment-requests', auth, async (c) => {

@@ -213,7 +213,13 @@ export function validateReceiptFields(f: ReceiptFields): Record<string, string> 
 export type SubmissionFields = (
   | { kind: 'plan'; planCode: string; billing: BillingCycle }
   | { kind: 'pack'; packCode: string }
-) & { method: 'instapay' | 'vodafone_cash'; senderPhone: string; transactionRef: string };
+) & {
+  method: 'instapay' | 'vodafone_cash';
+  senderPhone: string;
+  transactionRef: string;
+  /** UUID chosen once per checkout attempt and reused by every retry, so the server can drop duplicates. */
+  clientRequestId: string;
+};
 
 export function toFormData(fields: SubmissionFields, receipt: Blob, fileName: string): FormData {
   const fd = new FormData();
@@ -227,6 +233,7 @@ export function toFormData(fields: SubmissionFields, receipt: Blob, fileName: st
   fd.set('method', fields.method);
   fd.set('senderPhone', fields.senderPhone);
   fd.set('transactionRef', fields.transactionRef.trim());
+  fd.set('clientRequestId', fields.clientRequestId);
   fd.set('receipt', receipt, fileName);
   return fd;
 }

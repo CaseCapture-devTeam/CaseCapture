@@ -77,7 +77,13 @@ const transactionRef = z
   .max(64, 'transaction_ref_invalid')
   .regex(/^[A-Za-z0-9_\- ]+$/, 'transaction_ref_invalid');
 
-const paymentCommon = { method, senderPhone, transactionRef };
+/**
+ * Chosen once per checkout attempt on the device and re-sent unchanged on every retry, so the server can recognise a
+ * repeated submission (e.g. the first response was lost) and never create the same payment request twice.
+ */
+const clientRequestId = z.uuid('client_request_id_invalid');
+
+const paymentCommon = { method, senderPhone, transactionRef, clientRequestId };
 
 /**
  * The text fields of POST /v1/payment-requests (multipart/form-data; the `receipt` file is validated separately).

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { paymentPreviewSchema, paymentRequestFieldsSchema, rejectRequestSchema, markNotificationsReadSchema, planFeaturesSchema } from './billing.js';
 
-const PLAN = { kind: 'plan', planCode: 'basic', billing: 'monthly', method: 'instapay', senderPhone: '01012345678', transactionRef: 'TX-123 abc' };
+const PLAN = { kind: 'plan', planCode: 'basic', billing: 'monthly', method: 'instapay', senderPhone: '01012345678', transactionRef: 'TX-123 abc', clientRequestId: '5b0d3b0e-6f0a-4c1d-9a55-0f3c3f0e9a11' };
 
 function codes(result: { success: boolean; error?: { issues: { message: string }[] } }) {
   return result.success ? [] : result.error!.issues.map((i) => i.message);
@@ -18,7 +18,7 @@ describe('paymentRequestFieldsSchema', () => {
   });
 
   it('accepts a pack request without billing', () => {
-    const r = paymentRequestFieldsSchema.safeParse({ kind: 'pack', packCode: 'plus5', method: 'vodafone_cash', senderPhone: '+201012345678', transactionRef: 'abc' });
+    const r = paymentRequestFieldsSchema.safeParse({ kind: 'pack', packCode: 'plus5', method: 'vodafone_cash', senderPhone: '+201012345678', transactionRef: 'abc', clientRequestId: PLAN.clientRequestId });
     expect(r.success).toBe(true);
   });
 
@@ -39,9 +39,15 @@ describe('paymentRequestFieldsSchema', () => {
     expect(codes(paymentRequestFieldsSchema.safeParse({ ...PLAN, transactionRef: '<script>' }))).toContain('transaction_ref_invalid');
   });
 
+  it('requires a valid clientRequestId (uuid) with a clear code', () => {
+    expect(codes(paymentRequestFieldsSchema.safeParse({ ...PLAN, clientRequestId: undefined }))).toContain('client_request_id_invalid');
+    expect(codes(paymentRequestFieldsSchema.safeParse({ ...PLAN, clientRequestId: 'not-a-uuid' }))).toContain('client_request_id_invalid');
+    expect(paymentRequestFieldsSchema.safeParse({ ...PLAN, clientRequestId: PLAN.clientRequestId.toUpperCase() }).success).toBe(true);
+  });
+
   it('requires a plan code for plan requests and a pack code for pack requests', () => {
     expect(paymentRequestFieldsSchema.safeParse({ ...PLAN, planCode: undefined }).success).toBe(false);
-    expect(paymentRequestFieldsSchema.safeParse({ kind: 'pack', method: 'instapay', senderPhone: '01012345678', transactionRef: 'a' }).success).toBe(false);
+    expect(paymentRequestFieldsSchema.safeParse({ kind: 'pack', method: 'instapay', senderPhone: '01012345678', transactionRef: 'a', clientRequestId: PLAN.clientRequestId }).success).toBe(false);
   });
 });
 

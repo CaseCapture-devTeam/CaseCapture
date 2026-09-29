@@ -19,7 +19,7 @@ function memoryStore(rows: PendingRequestRow[]): PendingStore & { rows: PendingR
 const row = (id: string, createdAt: number): PendingRequestRow => ({
   id,
   createdAt,
-  fields: { kind: 'plan', planCode: 'basic', billing: 'monthly', method: 'instapay', senderPhone: '+201012345678', transactionRef: 'REF' + id },
+  fields: { kind: 'plan', planCode: 'basic', billing: 'monthly', method: 'instapay', senderPhone: '+201012345678', transactionRef: 'REF' + id, clientRequestId: `req-${id}` },
   receipt: new Blob(['x'], { type: 'image/png' }),
   fileName: `${id}.png`,
   attempts: 0,
@@ -99,6 +99,48 @@ describe('offline payment requests are sent when the internet is back', () => {
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
+  it('every retry of a request reuses the same clientRequestId (so a lost response can never make a duplicate)', async () => {
+    const store = memoryStore([row('a', 1)]);
+    const seen: string[] = [];
+    const submit = vi
+      .fn()
+      .mockImplementationOnce(async (f: { clientRequestId: string }) => {
+        seen.push(f.clientRequestId);
+        throw new ApiError(0, 'offline', 'Network unavailable'); // e.g. the server saved it but the answer was lost
+      })
+      .mockImplementationOnce(async (f: { clientRequestId: string }) => {
+        seen.push(f.clientRequestId);
+        throw new ApiError(500, 'server_error');
+      })
+      .mockImplementationOnce(async (f: { clientRequestId: string }) => {
+        seen.push(f.clientRequestId);
+        return request;
+      });
+    const flusher = createPendingFlusher({ store, submit, isOnline: () => true });
+    await flusher.flush();
+    await flusher.flush();
+    await flusher.flush();
+    expect(seen).toEqual(['req-a', 'req-a', 'req-a']);
+    expect(store.rows).toHaveLength(0);
+  });
+
+  it('a row saved before request ids existed gets one once, and keeps it across retries', async () => {
+    const legacy = row('old', 1);
+    delete (legacy.fields as { clientRequestId?: string }).clientRequestId;
+    const store = memoryStore([legacy]);
+    const seen: string[] = [];
+    const submit = vi.fn(async (f: { clientRequestId: string }) => {
+      seen.push(f.clientRequestId);
+      if (seen.length === 1) throw new ApiError(0, 'offline');
+      return request;
+    });
+    const flusher = createPendingFlusher({ store, submit, isOnline: () => true });
+    await flusher.flush();
+    await flusher.flush();
+    expect(seen[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(seen[1]).toBe(seen[0]);
+  });
+
   it('tells "try later" errors from "never" errors', () => {
     expect(isPermanentFailure(new ApiError(0, 'offline'))).toBe(false);
     expect(isPermanentFailure(new ApiError(500, 'offline'))).toBe(false);
@@ -112,7 +154,7 @@ describe('offline payment requests are sent when the internet is back', () => {
 
   it('newPendingRow keeps the receipt file and its name', () => {
     const file = new File(['x'], 'shot.png', { type: 'image/png' });
-    const r = newPendingRow({ kind: 'pack', packCode: 'p5', method: 'vodafone_cash', senderPhone: '+201012345678', transactionRef: 'T1' }, file, 42);
+    const r = newPendingRow({ kind: 'pack', packCode: 'p5', method: 'vodafone_cash', senderPhone: '+201012345678', transactionRef: 'T1', clientRequestId: 'c1' }, file, 42);
     expect(r).toMatchObject({ createdAt: 42, fileName: 'shot.png', attempts: 0, failed: false });
     expect(r.receipt).toBe(file);
     expect(r.id).toMatch(/^[0-9a-f-]{36}$/);

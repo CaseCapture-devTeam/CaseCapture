@@ -34,10 +34,10 @@ interface Upload {
 const upload = (bytes: number[] | Uint8Array, name = 'receipt.png'): Upload => ({ bytes: Uint8Array.from(bytes), name });
 
 function planFields(planCode = 'basic', billing = 'monthly', extra: Record<string, string> = {}) {
-  return { kind: 'plan', planCode, billing, method: 'instapay', senderPhone: '01011112222', transactionRef: 'TX-1001', ...extra };
+  return { kind: 'plan', planCode, billing, method: 'instapay', senderPhone: '01011112222', transactionRef: 'TX-1001', clientRequestId: randomUUID(), ...extra };
 }
 function packFields(packCode = 'plus5', extra: Record<string, string> = {}) {
-  return { kind: 'pack', packCode, method: 'vodafone_cash', senderPhone: '01011112222', transactionRef: 'TX-2002', ...extra };
+  return { kind: 'pack', packCode, method: 'vodafone_cash', senderPhone: '01011112222', transactionRef: 'TX-2002', clientRequestId: randomUUID(), ...extra };
 }
 
 function submit(ctx: TestContext, token: string | null, fields: Record<string, string>, file: Upload | null = upload(PNG)) {
@@ -286,6 +286,81 @@ describe('POST /v1/payment-requests: validation and receipts', () => {
     expect((await submit(ctx, token, planFields())).status).toBe(429);
     ctx.advance(61 * 60 * 1000);
     expect((await submit(ctx, token, planFields())).status).toBe(201);
+    await ctx.close();
+  });
+});
+
+describe('POST /v1/payment-requests: idempotent retries (clientRequestId)', () => {
+  it('rejects a missing or malformed clientRequestId (422 client_request_id_invalid)', async () => {
+    const ctx = await createTestContext();
+    const { token } = await register(ctx);
+    const { clientRequestId: _drop, ...without } = planFields();
+    const missing = await submit(ctx, token, without);
+    expect(missing.status).toBe(422);
+    expect(((await missing.json()) as any).error.fields).toContainEqual({ path: 'clientRequestId', code: 'client_request_id_invalid' });
+    const bad = await submit(ctx, token, planFields('basic', 'monthly', { clientRequestId: 'not-a-uuid' }));
+    expect(bad.status).toBe(422);
+    expect(((await bad.json()) as any).error.fields).toContainEqual({ path: 'clientRequestId', code: 'client_request_id_invalid' });
+    expect(await ctx.db.select().from(paymentRequests)).toHaveLength(0);
+    await ctx.close();
+  });
+
+  it('the same clientRequestId twice: one row, second answer is 200 with the same request, admin told once, one stored file', async () => {
+    const ctx = await createTestContext();
+    const doc = await register(ctx);
+    const admin = await registerAdmin(ctx);
+    const fields = planFields('pro', 'monthly');
+    const first = await submit(ctx, doc.token, fields);
+    expect(first.status).toBe(201);
+    const a = ((await first.json()) as any).request;
+    ctx.advance(60_000);
+    // The retry may even carry a different file: it is ignored.
+    const second = await submit(ctx, doc.token, fields, upload(JPEG, 'again.jpg'));
+    expect(second.status).toBe(200);
+    const b = ((await second.json()) as any).request;
+    expect(b).toEqual(a);
+
+    expect(await ctx.db.select().from(paymentRequests).where(eq(paymentRequests.userId, doc.userId))).toHaveLength(1);
+    expect(ctx.storage.files.size).toBe(1);
+    const list = (await (await api(ctx, admin.token, '/v1/notifications')).json()) as any;
+    expect(list.notifications.filter((n: any) => n.type === 'payment_request_submitted')).toHaveLength(1);
+    expect(ctx.mailer.sent.filter((m) => m.to === ADMIN_EMAIL && m.subject.includes(a.referenceCode))).toHaveLength(1);
+    await ctx.close();
+  });
+
+  it('two identical submissions at once still create exactly one request and keep one file', async () => {
+    const ctx = await createTestContext();
+    const doc = await register(ctx);
+    const admin = await registerAdmin(ctx);
+    const fields = planFields();
+    const [r1, r2] = await Promise.all([submit(ctx, doc.token, fields), submit(ctx, doc.token, fields)]);
+    expect([r1.status, r2.status].sort()).toEqual([200, 201]);
+    expect(((await r1.json()) as any).request.id).toBe(((await r2.json()) as any).request.id);
+    expect(await ctx.db.select().from(paymentRequests).where(eq(paymentRequests.userId, doc.userId))).toHaveLength(1);
+    expect(ctx.storage.files.size).toBe(1);
+    const list = (await (await api(ctx, admin.token, '/v1/notifications')).json()) as any;
+    expect(list.notifications.filter((n: any) => n.type === 'payment_request_submitted')).toHaveLength(1);
+    await ctx.close();
+  });
+
+  it('different clientRequestIds make separate requests', async () => {
+    const ctx = await createTestContext();
+    const { token } = await register(ctx);
+    const a = await submitOk(ctx, token, planFields());
+    const b = await submitOk(ctx, token, planFields());
+    expect(a.id).not.toBe(b.id);
+    expect(await ctx.db.select().from(paymentRequests)).toHaveLength(2);
+    await ctx.close();
+  });
+
+  it('the same id from another dentist is a different request (ids are scoped per user)', async () => {
+    const ctx = await createTestContext();
+    const doc = await register(ctx);
+    const other = await register(ctx, { email: 'other@example.com', phone: '01055555555' });
+    const id = randomUUID();
+    const a = await submitOk(ctx, doc.token, planFields('basic', 'monthly', { clientRequestId: id }));
+    const b = await submitOk(ctx, other.token, planFields('basic', 'monthly', { clientRequestId: id }));
+    expect(a.id).not.toBe(b.id);
     await ctx.close();
   });
 });
