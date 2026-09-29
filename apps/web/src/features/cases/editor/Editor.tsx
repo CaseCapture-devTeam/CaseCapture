@@ -1,0 +1,339 @@
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleAlert, Cloud, FileDown, Redo2, Undo2 } from 'lucide-react';
+import { useEditor, getSpecialty, useSpecialties } from '@/app/stores';
+import { Button, EmptyState, IconButton, cx } from '@/ui/primitives';
+import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
+import { useLightbox } from '@/ui/Lightbox';
+import { objectUrl, useMediaQuery, useRelativeTime, useTick } from '@/lib/hooks';
+import { stepsFor, type StepId } from './steps';
+import { CaseMenu } from './CaseMenu';
+import { PhotosStep } from './PhotosStep';
+import { PatientStep } from './PatientStep';
+import { FindingsStep } from './FindingsStep';
+import { ColumnsStep } from './ColumnsStep';
+import { PlanStep } from './PlanStep';
+import { JustifyStep } from './JustifyStep';
+import { NotesStep } from './NotesStep';
+import { ClinicalStep } from './ClinicalStep';
+import { ExportStep } from './ExportStep';
+
+export default function Editor() {
+  const { id = '', step } = useParams();
+  const nav = useNavigate();
+  const { t, i18n } = useTranslation();
+  const { c, photos, loading, missing, open } = useEditor();
+  useSpecialties((s) => s.custom);
+  const scroller = useRef<HTMLDivElement>(null);
+  const wide = useMediaQuery('(min-width: 1024px)');
+
+  useEffect(() => {
+    void open(id);
+  }, [id, open]);
+  useEffect(() => () => useEditor.getState().close(), []);
+
+  const sp = c ? getSpecialty(c.specialty) : null;
+  const steps = useMemo(() => (sp ? stepsFor(sp) : []), [sp]);
+  const current = (steps.find((s) => s.id === step)?.id ?? steps[0]?.id ?? 'photos') as StepId;
+  const idx = steps.findIndex((s) => s.id === current);
+  const go = (sid: StepId) => nav(`/cases/${id}/${sid}`, { replace: false });
+  const move = (d: number) => {
+    const n = steps[idx + d];
+    if (n) go(n.id);
+  };
+
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: 0 });
+  }, [current]);
+
+  // Keyboard: undo/redo, save, step navigation.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      const typing = /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName);
+      if (mod && e.key.toLowerCase() === 'z' && !typing) {
+        e.preventDefault();
+        if (e.shiftKey) useEditor.getState().redo();
+        else useEditor.getState().undo();
+      } else if (mod && e.key.toLowerCase() === 'y' && !typing) {
+        e.preventDefault();
+        useEditor.getState().redo();
+      } else if (mod && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void useEditor.getState().flush();
+      } else if (e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+        e.preventDefault();
+        const rtl = document.documentElement.dir === 'rtl';
+        move((e.key === 'ArrowRight') !== rtl ? 1 : -1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  if (missing)
+    return (
+      <EmptyState
+        className="mt-20"
+        icon={<CircleAlert className="size-6" />}
+        title={t('editor.notFound')}
+        action={
+          <Link to="/cases">
+            <Button variant="primary">{t('editor.goToCases')}</Button>
+          </Link>
+        }
+      />
+    );
+  if (loading || !c || !sp)
+    return (
+      <div className="grid h-dvh place-items-center">
+        <div className="size-6 animate-spin rounded-full border-2 border-line border-t-accent" />
+      </div>
+    );
+
+  const required = steps.filter((s) => !s.optional);
+  const doneCount = required.filter((s) => s.done(c, photos)).length;
+  const ar = i18n.language === 'ar';
+
+  const body: Record<StepId, ReactNode> = {
+    photos: <PhotosStep />,
+    patient: <PatientStep />,
+    findings: <FindingsStep />,
+    problem: <ColumnsStep kind="problem" />,
+    plan: <PlanStep />,
+    justify: <JustifyStep />,
+    steps: <ColumnsStep kind="steps" />,
+    clinical: <ClinicalStep />,
+    notes: <NotesStep />,
+    export: <ExportStep />,
+  };
+
+  return (
+    <div className="flex h-dvh flex-col">
+      {/* Top bar */}
+      <header className="z-[var(--z-sticky)] flex h-16 shrink-0 items-center gap-2 border-b border-line bg-surface px-2 sm:gap-3 sm:px-4">
+        <Link to="/cases" aria-label={t('nav.cases')} className="grid size-10 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2">
+          <ArrowLeft className="size-5 rtl:rotate-180" />
+        </Link>
+        <SpecialtyIcon id={sp.id} size="sm" className="hidden sm:grid" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[15.5px] font-bold leading-tight text-ink">{c.patient.name || t('editor.untitled')}</div>
+          <div className="flex items-center gap-2 truncate text-[12.5px] text-ink-3">
+            <span className="truncate">{ar ? sp.nameAr : sp.name} · {c.casetype}</span>
+            <SaveStatus />
+          </div>
+        </div>
+        <div className="hidden items-center sm:flex">
+          <UndoRedo />
+        </div>
+        <CaseMenu />
+        {current !== 'export' && (
+          <Button variant="primary" icon={<FileDown className="size-4" />} onClick={() => go('export')} className="hidden sm:inline-flex">
+            {t('editor.export')}
+          </Button>
+        )}
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        {/* Step list — desktop */}
+        {wide && (
+          <nav className="scroll-thin w-60 shrink-0 overflow-y-auto border-e border-line bg-surface px-3 py-4" aria-label={t('editor.steps')}>
+            <Progress done={doneCount} total={required.length} />
+            <ol className="mt-4 flex flex-col gap-0.5">
+              {steps.map((s, i) => {
+                const done = s.done(c, photos);
+                const on = s.id === current;
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      onClick={() => go(s.id)}
+                      aria-current={on ? 'step' : undefined}
+                      className={cx(
+                        'flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-start text-[14px] font-medium',
+                        'transition-[background-color,color] duration-150',
+                        on ? 'bg-accent-soft text-accent-text' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+                      )}
+                    >
+                      <span
+                        className={cx(
+                          'grid size-7 shrink-0 place-items-center rounded-lg text-[12px] font-bold',
+                          done ? 'bg-accent text-on-accent' : on ? 'bg-surface text-accent-text ring-1 ring-accent/40' : 'bg-surface-2 text-ink-3',
+                        )}
+                      >
+                        {done ? <Check className="size-4" /> : i + 1}
+                      </span>
+                      <span className="flex-1 truncate">{t(`steps.${s.id}`)}</span>
+                      <s.icon className={cx('size-4 shrink-0', on ? 'text-accent-text' : 'text-ink-3')} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+        )}
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Step pills — tablet & phone */}
+          {!wide && (
+            <nav className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-line bg-surface px-3 py-2" aria-label={t('editor.steps')}>
+              {steps.map((s) => {
+                const done = s.done(c, photos);
+                const on = s.id === current;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => go(s.id)}
+                    ref={(el) => {
+                      if (on && el) el.scrollIntoView({ block: 'nearest', inline: 'center' });
+                    }}
+                    className={cx(
+                      'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150',
+                      on ? 'bg-accent text-on-accent' : done ? 'bg-accent-soft text-accent-text' : 'bg-surface-2 text-ink-2',
+                    )}
+                  >
+                    {done && !on ? <Check className="size-3.5" /> : <s.icon className="size-3.5" />}
+                    {t(`steps.${s.id}`)}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+
+          <div className="flex min-h-0 flex-1">
+            <div ref={scroller} className="scroll-thin min-w-0 flex-1 overflow-y-auto">
+              {current !== 'photos' && current !== 'export' && <PhotoStrip />}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={current}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, transition: { duration: 0.08 } }}
+                  transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+                  className={cx('mx-auto w-full px-4 pb-28 pt-6 sm:px-6 lg:pb-16 lg:pt-8', current === 'export' || current === 'photos' ? 'max-w-[1100px]' : 'max-w-[820px]')}
+                >
+                  {body[current]}
+                  {/* Desktop footer navigation */}
+                  <div className="mt-10 hidden items-center justify-between border-t border-line pt-5 lg:flex">
+                    <Button variant="ghost" icon={<ChevronLeft className="size-4 rtl:rotate-180" />} disabled={idx <= 0} onClick={() => move(-1)}>
+                      {idx > 0 ? t(`steps.${steps[idx - 1].id}`) : t('common.back')}
+                    </Button>
+                    {idx < steps.length - 1 && (
+                      <Button variant="primary" onClick={() => move(1)}>
+                        {t(`steps.${steps[idx + 1].id}`)}
+                        <ChevronRight className="size-4 rtl:rotate-180" />
+                      </Button>
+                    )}
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom bar — phone & tablet */}
+      {!wide && (
+        <div className="safe-bottom z-[var(--z-sticky)] flex shrink-0 items-center gap-2 border-t border-line bg-surface px-3 py-2.5">
+          <IconButton label={t('common.back')} variant="secondary" disabled={idx <= 0} onClick={() => move(-1)}>
+            <ChevronLeft className="size-5 rtl:rotate-180" />
+          </IconButton>
+          <div className="flex flex-1 items-center justify-center gap-1">
+            <UndoRedo />
+          </div>
+          <div className="text-[12.5px] font-semibold text-ink-3 tnum">
+            {idx + 1}/{steps.length}
+          </div>
+          {idx < steps.length - 1 ? (
+            <Button variant="primary" onClick={() => move(1)}>
+              {t('common.next')}
+              <ChevronRight className="size-4 rtl:rotate-180" />
+            </Button>
+          ) : (
+            <span className="w-10" />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Progress({ done, total }: { done: number; total: number }) {
+  const { t } = useTranslation();
+  const pct = total ? done / total : 0;
+  const r = 17;
+  const C = 2 * Math.PI * r;
+  return (
+    <div className="flex items-center gap-3 rounded-xl bg-surface-2 p-3">
+      <svg viewBox="0 0 40 40" className="size-10 -rotate-90" aria-hidden>
+        <circle cx="20" cy="20" r={r} fill="none" stroke="var(--border)" strokeWidth="4" />
+        <circle cx="20" cy="20" r={r} fill="none" stroke="var(--accent)" strokeWidth="4" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} style={{ transition: 'stroke-dashoffset 300ms ease-out' }} />
+      </svg>
+      <div className="min-w-0">
+        <div className="text-[15px] font-bold text-ink tnum">{Math.round(pct * 100)}%</div>
+        <div className="text-[12px] leading-tight text-ink-3">{t('editor.progress', { done, total })}</div>
+      </div>
+    </div>
+  );
+}
+
+function UndoRedo() {
+  const { t } = useTranslation();
+  const canUndo = useEditor((s) => s.past.length > 0);
+  const canRedo = useEditor((s) => s.future.length > 0);
+  return (
+    <>
+      <IconButton label={`${t('common.undo')} (Ctrl+Z)`} size="sm" disabled={!canUndo} onClick={() => useEditor.getState().undo()}>
+        <Undo2 className="size-[18px] rtl:-scale-x-100" />
+      </IconButton>
+      <IconButton label={`${t('common.redo')} (Ctrl+Shift+Z)`} size="sm" disabled={!canRedo} onClick={() => useEditor.getState().redo()}>
+        <Redo2 className="size-[18px] rtl:-scale-x-100" />
+      </IconButton>
+    </>
+  );
+}
+
+function SaveStatus() {
+  const { t } = useTranslation();
+  const save = useEditor((s) => s.save);
+  const savedAt = useEditor((s) => s.savedAt);
+  const rel = useRelativeTime();
+  useTick(20_000);
+  if (save === 'saving') return <span className="shrink-0 text-ink-3">· {t('common.saving')}</span>;
+  if (save === 'error') return <span className="shrink-0 text-danger">· !</span>;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 text-ink-3" title={t('common.saved')}>
+      · <Cloud className="size-3.5" /> {rel(savedAt)}
+    </span>
+  );
+}
+
+/** Sticky reference strip of the case photos while filling the other steps. */
+function PhotoStrip() {
+  const { t } = useTranslation();
+  const photos = useEditor((s) => s.photos).filter((p) => p.category !== 'unused');
+  const openLb = useLightbox((s) => s.open);
+  if (!photos.length) return null;
+  const items = photos.map((p) => ({ src: objectUrl(p.blob)!, caption: p.name }));
+  return (
+    <div className="sticky top-0 z-[var(--z-sticky)] border-b border-line bg-bg/90 backdrop-blur">
+      <div className="no-scrollbar mx-auto flex max-w-[1100px] items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
+        <span className="shrink-0 text-[12px] font-semibold text-ink-3">{t('editor.reference')}</span>
+        {photos.map((p, i) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => openLb(items, i)}
+            title={t('editor.referenceHint')}
+            className="size-12 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-2 transition-transform duration-150 hover:scale-105"
+          >
+            <img src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,212 @@
+import { create } from 'zustand';
+import { db, kvGet, kvSet, type CustomTemplate } from '@/storage/db';
+import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/catalog';
+import type { CaseRecord, OutputFormat, PhotoRecord } from '@/domain/types';
+import { getCase, listPhotos, saveCase, snapshot } from '@/features/cases/repo';
+
+/* ---------------- App settings (profile, branding, defaults) ---------------- */
+export interface AppSettings {
+  doctor: string;
+  clinic: string;
+  logoDataUrl: string | null;
+  defaultSpecialty: string | null;
+  defaultFormats: OutputFormat[];
+  recentSpecialties: string[];
+  onboarded: boolean;
+}
+const DEFAULT_SETTINGS: AppSettings = {
+  doctor: '',
+  clinic: '',
+  logoDataUrl: null,
+  defaultSpecialty: null,
+  defaultFormats: ['pptx'],
+  recentSpecialties: [],
+  onboarded: false,
+};
+
+export const useSettings = create<AppSettings & { loaded: boolean; load: () => Promise<void>; patch: (p: Partial<AppSettings>) => void }>((set, get) => ({
+  ...DEFAULT_SETTINGS,
+  loaded: false,
+  async load() {
+    const s = await kvGet<Partial<AppSettings>>('settings', {});
+    set({ ...DEFAULT_SETTINGS, ...s, loaded: true });
+  },
+  patch(p) {
+    set(p);
+    const { loaded: _l, load: _a, patch: _b, ...rest } = { ...get(), ...p };
+    void kvSet('settings', rest);
+  },
+}));
+
+export function noteSpecialtyUsed(id: string) {
+  const s = useSettings.getState();
+  s.patch({ recentSpecialties: [id, ...s.recentSpecialties.filter((x) => x !== id)].slice(0, 6) });
+}
+
+/* ---------------- Theme ---------------- */
+export type ThemeMode = 'light' | 'dark' | 'system';
+function applyTheme(mode: ThemeMode) {
+  const dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('dark', dark);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0c1016' : '#f5f6f8');
+}
+export const useTheme = create<{ mode: ThemeMode; setMode: (m: ThemeMode) => void }>((set) => {
+  let mode: ThemeMode = 'system';
+  try {
+    mode = (localStorage.getItem('cc.theme') as ThemeMode) || 'system';
+  } catch {
+    /* ignore */
+  }
+  if (typeof window !== 'undefined') {
+    applyTheme(mode);
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(useTheme.getState().mode));
+  }
+  return {
+    mode,
+    setMode(m) {
+      try {
+        localStorage.setItem('cc.theme', m);
+      } catch {
+        /* ignore */
+      }
+      applyTheme(m);
+      set({ mode: m });
+    },
+  };
+});
+
+/* ---------------- Specialties (built-in + user templates) ---------------- */
+export const useSpecialties = create<{ custom: CustomTemplate[]; load: () => Promise<void> }>((set) => ({
+  custom: [],
+  async load() {
+    set({ custom: await db.templates.toArray() });
+  },
+}));
+
+export function getSpecialty(id: string): Specialty {
+  const custom = useSpecialties.getState().custom.find((c) => c.id === id);
+  return custom ?? BUILT_IN_SPECIALTIES[id] ?? BUILT_IN_SPECIALTIES.general;
+}
+export function allSpecialties(): Specialty[] {
+  return [...BUILT_IN_ORDER.map((id) => BUILT_IN_SPECIALTIES[id]), ...useSpecialties.getState().custom];
+}
+
+/* ---------------- Case editor (autosave + undo/redo) ---------------- */
+type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+interface EditorState {
+  c: CaseRecord | null;
+  photos: PhotoRecord[];
+  loading: boolean;
+  missing: boolean;
+  save: SaveState;
+  savedAt: number;
+  past: CaseRecord[];
+  future: CaseRecord[];
+  open: (id: string) => Promise<void>;
+  close: () => void;
+  update: (fn: (d: CaseRecord) => void, coalesce?: string) => void;
+  replace: (c: CaseRecord, label?: string) => void;
+  undo: () => void;
+  redo: () => void;
+  refreshPhotos: () => Promise<void>;
+  flush: () => Promise<void>;
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let lastCoalesce = { key: '', at: 0 };
+const HISTORY = 60;
+
+export const useEditor = create<EditorState>((set, get) => {
+  const scheduleSave = () => {
+    set({ save: 'saving' });
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => void get().flush(), 600);
+  };
+  return {
+    c: null,
+    photos: [],
+    loading: false,
+    missing: false,
+    save: 'idle',
+    savedAt: 0,
+    past: [],
+    future: [],
+
+    async open(id) {
+      if (get().c?.id === id) return;
+      await get().flush();
+      set({ loading: true, missing: false, c: null, photos: [], past: [], future: [] });
+      const [c, photos] = await Promise.all([getCase(id), listPhotos(id)]);
+      if (!c) return set({ loading: false, missing: true });
+      set({ c, photos, loading: false, save: 'saved', savedAt: c.updatedAt });
+    },
+
+    close() {
+      void get().flush();
+      set({ c: null, photos: [], past: [], future: [] });
+    },
+
+    update(fn, coalesce) {
+      const cur = get().c;
+      if (!cur) return;
+      const next = structuredClone(cur);
+      fn(next);
+      const now = Date.now();
+      const merge = !!coalesce && lastCoalesce.key === coalesce && now - lastCoalesce.at < 900;
+      lastCoalesce = { key: coalesce ?? '', at: now };
+      set({
+        c: next,
+        past: merge ? get().past : [...get().past.slice(-HISTORY), cur],
+        future: [],
+      });
+      scheduleSave();
+    },
+
+    replace(c, label) {
+      const cur = get().c;
+      if (cur && label) void snapshot(cur, label);
+      set({ c: structuredClone(c), past: cur ? [...get().past, cur] : [], future: [] });
+      scheduleSave();
+    },
+
+    undo() {
+      const { past, c } = get();
+      if (!past.length || !c) return;
+      set({ c: past[past.length - 1], past: past.slice(0, -1), future: [c, ...get().future] });
+      lastCoalesce = { key: '', at: 0 };
+      scheduleSave();
+    },
+    redo() {
+      const { future, c } = get();
+      if (!future.length || !c) return;
+      set({ c: future[0], future: future.slice(1), past: [...get().past, c] });
+      scheduleSave();
+    },
+
+    async refreshPhotos() {
+      const c = get().c;
+      if (c) set({ photos: await listPhotos(c.id) });
+    },
+
+    async flush() {
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+      const c = get().c;
+      if (!c || get().save !== 'saving') return;
+      try {
+        await saveCase(c);
+        set({ save: 'saved', savedAt: Date.now() });
+      } catch (e) {
+        console.error(e);
+        set({ save: 'error' });
+      }
+    },
+  };
+});
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => void useEditor.getState().flush());
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && void useEditor.getState().flush());
+}

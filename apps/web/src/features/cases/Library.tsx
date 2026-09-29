@@ -1,0 +1,208 @@
+import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { FolderOpen, LayoutGrid, List, Plus, Search, Trash2, X } from 'lucide-react';
+import { db } from '@/storage/db';
+import type { CaseRecord, CaseStatus } from '@/domain/types';
+import { Button, EmptyState, IconButton, PageHeader, Segmented, cx, inputCls } from '@/ui/primitives';
+import { toast } from '@/ui/overlays';
+import { allSpecialties, useSpecialties } from '@/app/stores';
+import { useNewCase } from './newCase';
+import { CaseCard, CaseRow } from './CaseCard';
+import { useCaseActions } from './useCaseActions';
+import { trashCase } from './repo';
+
+type Sort = 'updated' | 'created' | 'name';
+const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
+
+function readPref<T extends string>(k: string, d: T): T {
+  try {
+    return (localStorage.getItem(k) as T) || d;
+  } catch {
+    return d;
+  }
+}
+
+export default function Library() {
+  const { t, i18n } = useTranslation();
+  const showNew = useNewCase((s) => s.show);
+  const actions = useCaseActions();
+  useSpecialties((s) => s.custom);
+  const [q, setQ] = useState('');
+  const [sp, setSp] = useState('all');
+  const [status, setStatus] = useState<'all' | CaseStatus>('all');
+  const [sort, setSort] = useState<Sort>(() => readPref('cc.sort', 'updated'));
+  const [view, setView] = useState<'grid' | 'list'>(() => readPref('cc.view', 'grid'));
+  const [trash, setTrash] = useState(false);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const ar = i18n.language === 'ar';
+
+  const all = useLiveQuery(() => db.cases.toArray(), []);
+  const list = useMemo(() => {
+    if (!all) return [];
+    const needle = q.trim().toLowerCase();
+    let r = all.filter((c) => (trash ? !!c.deletedAt : !c.deletedAt));
+    if (sp !== 'all') r = r.filter((c) => c.specialty === sp);
+    if (status !== 'all') r = r.filter((c) => c.status === status);
+    if (needle)
+      r = r.filter((c) =>
+        [c.patient.name, c.patient.cc, c.casetype, c.patient.fileNo, ...c.tags, ...c.findings.map((f) => f.text)].some((x) => (x || '').toLowerCase().includes(needle)),
+      );
+    const by: Record<Sort, (a: CaseRecord, b: CaseRecord) => number> = {
+      updated: (a, b) => b.updatedAt - a.updatedAt,
+      created: (a, b) => b.createdAt - a.createdAt,
+      name: (a, b) => (a.patient.name || '~').localeCompare(b.patient.name || '~'),
+    };
+    return r.sort(by[sort]);
+  }, [all, q, sp, status, sort, trash]);
+
+  const usedSpecialties = useMemo(() => new Set((all ?? []).map((c) => c.specialty)), [all]);
+  const specialtyOptions = allSpecialties().filter((s) => usedSpecialties.has(s.id));
+  const filtered = q || sp !== 'all' || status !== 'all';
+  const setPref = (k: string, v: string) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* ignore */
+    }
+  };
+  const toggleSel = (id: string, on: boolean) =>
+    setSel((s) => {
+      const n = new Set(s);
+      if (on) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  const bulkStatus = async (st: CaseStatus) => {
+    await db.cases.bulkUpdate([...sel].map((key) => ({ key, changes: { status: st, updatedAt: Date.now() } })));
+    setSel(new Set());
+  };
+  const bulkTrash = async () => {
+    for (const id of sel) await trashCase(id);
+    toast(t('library.trashed'));
+    setSel(new Set());
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+      <PageHeader
+        title={trash ? t('library.trash') : t('library.title')}
+        subtitle={trash ? t('library.trashHint') : t('library.subtitle', { count: list.length })}
+        actions={
+          <>
+            <Button variant={trash ? 'soft' : 'ghost'} icon={<Trash2 className="size-4" />} onClick={() => setTrash((x) => !x)}>
+              {t('library.trash')}
+            </Button>
+            {!trash && (
+              <Button variant="primary" icon={<Plus className="size-4" />} onClick={showNew}>
+                {t('nav.newCase')}
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {/* Toolbar */}
+      <div className="sticky top-0 z-[var(--z-sticky)] -mx-4 mt-6 flex flex-wrap items-center gap-2 bg-bg/90 px-4 py-2.5 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('library.searchPh')} className={cx(inputCls, 'h-10 ps-9')} aria-label={t('common.search')} />
+        </div>
+        <select value={sp} onChange={(e) => setSp(e.target.value)} className={cx(inputCls, 'h-10 w-auto pe-8')} aria-label={t('library.filterSpecialty')}>
+          <option value="all">{t('library.filterSpecialty')}: {t('common.all')}</option>
+          {specialtyOptions.map((s) => (
+            <option key={s.id} value={s.id}>
+              {ar ? s.nameAr : s.name}
+            </option>
+          ))}
+        </select>
+        <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={cx(inputCls, 'h-10 w-auto pe-8')} aria-label={t('library.filterStatus')}>
+          <option value="all">{t('library.filterStatus')}: {t('common.all')}</option>
+          {STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {t(`status.${s}`)}
+            </option>
+          ))}
+        </select>
+        <select
+          value={sort}
+          onChange={(e) => {
+            setSort(e.target.value as Sort);
+            setPref('cc.sort', e.target.value);
+          }}
+          className={cx(inputCls, 'h-10 w-auto pe-8')}
+          aria-label={t('library.sort')}
+        >
+          <option value="updated">{t('library.sortUpdated')}</option>
+          <option value="created">{t('library.sortCreated')}</option>
+          <option value="name">{t('library.sortName')}</option>
+        </select>
+        <Segmented
+          size="sm"
+          value={view}
+          onChange={(v) => {
+            setView(v);
+            setPref('cc.view', v);
+          }}
+          options={[
+            { value: 'grid', label: <LayoutGrid className="size-4" aria-label={t('library.grid')} /> },
+            { value: 'list', label: <List className="size-4" aria-label={t('library.list')} /> },
+          ]}
+        />
+      </div>
+
+      {sel.size > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-accent/30 bg-accent-soft px-3 py-2">
+          <span className="text-[13.5px] font-semibold text-accent-text">{t('library.selected', { count: sel.size })}</span>
+          <span className="text-[13px] text-ink-3">· {t('library.markStatus')}</span>
+          {STATUSES.map((s) => (
+            <Button key={s} size="sm" variant="ghost" onClick={() => void bulkStatus(s)}>
+              {t(`status.${s}`)}
+            </Button>
+          ))}
+          <Button size="sm" variant="ghost" className="text-danger" icon={<Trash2 className="size-4" />} onClick={() => void bulkTrash()}>
+            {t('library.moveToTrash')}
+          </Button>
+          <IconButton size="sm" label={t('common.close')} className="ms-auto" onClick={() => setSel(new Set())}>
+            <X className="size-4" />
+          </IconButton>
+        </div>
+      )}
+
+      <div className="mt-4">
+        {all && list.length === 0 ? (
+          filtered ? (
+            <EmptyState
+              icon={<Search className="size-6" />}
+              title={t('library.noMatch')}
+              action={
+                <Button onClick={() => { setQ(''); setSp('all'); setStatus('all'); }}>
+                  {t('library.clearFilters')}
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={trash ? <Trash2 className="size-6" /> : <FolderOpen className="size-6" />}
+              title={trash ? t('library.trash') : t('library.emptyTitle')}
+              body={trash ? t('library.trashHint') : t('library.emptyBody')}
+              action={!trash && <Button variant="primary" icon={<Plus className="size-4" />} onClick={showNew}>{t('nav.newCase')}</Button>}
+            />
+          )
+        ) : view === 'grid' ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {list.map((c) => (
+              <CaseCard key={c.id} c={c} actions={actions} selected={sel.has(c.id)} onSelect={trash ? undefined : (on) => toggleSel(c.id, on)} />
+            ))}
+          </div>
+        ) : (
+          <div className="divide-y divide-line rounded-[var(--radius)] border border-line bg-surface p-1.5">
+            {list.map((c) => (
+              <CaseRow key={c.id} c={c} actions={actions} />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

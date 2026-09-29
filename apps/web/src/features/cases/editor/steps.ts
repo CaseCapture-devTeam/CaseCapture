@@ -1,0 +1,42 @@
+import { Camera, ClipboardList, FileDown, Flag, ListChecks, ListTree, MessageSquareQuote, NotebookPen, Stethoscope, UserRound, type LucideIcon } from 'lucide-react';
+import type { CaseRecord, PhotoRecord } from '@/domain/types';
+import { justifyKey } from '@/domain/types';
+import type { Specialty } from '@/features/specialties/catalog';
+import { WIDGET_EDITORS } from '@/features/specialties/widgets/editors';
+
+export type StepId = 'photos' | 'patient' | 'findings' | 'problem' | 'plan' | 'justify' | 'steps' | 'clinical' | 'notes' | 'export';
+
+export interface StepDef {
+  id: StepId;
+  icon: LucideIcon;
+  /** Optional steps don't count towards progress. */
+  optional?: boolean;
+  done: (c: CaseRecord, photos: PhotoRecord[]) => boolean;
+}
+
+const planValues = (c: CaseRecord) => c.plan.flatMap((r) => r.values.map((v) => [r.label, v] as const));
+
+export function stepsFor(sp: Specialty): StepDef[] {
+  const hasClinical = sp.widgets.some((w) => WIDGET_EDITORS[w]);
+  const list: (StepDef | false)[] = [
+    { id: 'photos', icon: Camera, done: (_c, p) => p.length > 0 },
+    { id: 'patient', icon: UserRound, done: (c) => !!c.patient.name.trim() && !!c.patient.cc.trim() },
+    { id: 'findings', icon: Flag, done: (c) => c.findings.some((f) => f.text.trim()) },
+    { id: 'problem', icon: ListTree, done: (c) => Object.values(c.problem).some((x) => x.length > 0) },
+    { id: 'plan', icon: ClipboardList, done: (c) => planValues(c).length > 0 },
+    {
+      id: 'justify',
+      icon: MessageSquareQuote,
+      optional: true,
+      done: (c) => {
+        const v = planValues(c);
+        return v.length > 0 && v.every(([l, x]) => (c.justify[justifyKey(l, x)] || '').trim());
+      },
+    },
+    { id: 'steps', icon: ListChecks, done: (c) => Object.values(c.steps).some((x) => x.length > 0) },
+    hasClinical && { id: 'clinical', icon: Stethoscope, optional: true, done: (c) => Object.keys(c.widgets).length > 0 },
+    { id: 'notes', icon: NotebookPen, optional: true, done: (c) => c.notes.include },
+    { id: 'export', icon: FileDown, done: (c) => !!c.exportedAt },
+  ];
+  return list.filter(Boolean) as StepDef[];
+}

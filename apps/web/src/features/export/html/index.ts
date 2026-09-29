@@ -1,0 +1,100 @@
+import { justifyKey } from '@/domain/types';
+import { deckPhotoCats } from '@/features/specialties/catalog';
+import { blobToDataUrl } from '@/features/photos/service';
+import { catPhotos, type DeckContext } from '../context';
+import { ISTYLES, WEB_FONTS } from '../styles';
+import { buildCaseHTML } from './buildCaseHtml';
+
+const fontCache = new Map<string, string>();
+async function fontDataUrl(file: string): Promise<string> {
+  if (fontCache.has(file)) return fontCache.get(file)!;
+  const url = await blobToDataUrl(await (await fetch(`/fonts/${file}`)).blob());
+  fontCache.set(file, url);
+  return url;
+}
+
+/** Map a case to the interactive-page data model (ported from v1's caseHtmlData). */
+export async function caseHtmlData(ctx: DeckContext) {
+  const { c, cats } = ctx;
+  const dCat = cats.find((x) => x.kind === 'during');
+  const fCat = cats.find((x) => x.kind === 'final');
+  const faceP = cats.filter((x) => x.kind === 'face').flatMap((x) => catPhotos(ctx, x.id));
+  const intraP = cats.filter((x) => x.kind === 'intra').flatMap((x) => catPhotos(ctx, x.id));
+  const byId = (id: string) => ctx.photos.find((p) => p.id === id);
+  const beforeSel = c.beforeIds.map(byId).filter(Boolean);
+  const afterSel = c.afterIds.map(byId).filter(Boolean);
+  const autoBefore = faceP[0] || intraP[0] || (dCat ? catPhotos(ctx, dCat.id)[0] : undefined);
+  const autoAfter = fCat ? catPhotos(ctx, fCat.id)[0] : undefined;
+  const beforeArr = beforeSel.length ? beforeSel : autoBefore ? [autoBefore] : [];
+  const afterArr = afterSel.length ? afterSel : autoAfter ? [autoAfter] : [];
+  const hero = c.heroId ? byId(c.heroId) : undefined;
+  const hidden = new Set(c.slides.hidden);
+
+  const gallery: { src: string; label: string }[] = [];
+  deckPhotoCats(cats).forEach((cat) => {
+    if (hidden.has(`photos:${cat.id}`)) return;
+    catPhotos(ctx, cat.id).forEach((p) => gallery.push({ src: p.dataUrl, label: cat.label }));
+  });
+  const plan = c.plan
+    .filter((r) => r.label.trim())
+    .map((r) => {
+      const values = r.values.filter((v) => v.trim());
+      const why = values.map((v) => c.justify[justifyKey(r.label.trim(), v.trim())]).find(Boolean) || '';
+      return { label: r.label, values, why };
+    })
+    .filter((r) => r.values.length);
+
+  const st = ISTYLES[c.output.istyle] ?? ISTYLES.aurora;
+  const fontId = c.output.ifont && c.output.ifont !== 'auto' ? c.output.ifont : st.titleFont;
+  const wf = WEB_FONTS[fontId];
+  let titleFontData = '';
+  if (wf) {
+    try {
+      titleFontData = await fontDataUrl(wf.file);
+    } catch {
+      titleFontData = '';
+    }
+  }
+  return {
+    name: c.patient.name,
+    casetype: c.casetype,
+    age: ctx.ageStr,
+    dob: c.patient.dob,
+    gender: c.patient.gender,
+    cc: c.patient.cc,
+    doctor: ctx.doctor,
+    findings: c.findings.filter((f) => f.text).map((f) => ({ text: f.text, hl: f.flag })),
+    hero: { img: hero?.dataUrl ?? null, strip: ctx.photos.filter((p) => p.cover).map((p) => p.dataUrl) },
+    before: beforeArr.map((p) => ({ src: p!.dataUrl })),
+    after: afterArr.map((p) => ({ src: p!.dataUrl })),
+    gallery,
+    galleryTitle: 'Case Documentation',
+    during: { label: dCat?.label ?? 'During Treatment', photos: dCat && !hidden.has('record:during') ? catPhotos(ctx, dCat.id).map((p) => ({ src: p.dataUrl, label: dCat.label })) : [] },
+    final: { label: fCat?.label ?? 'Final Result', photos: fCat && !hidden.has('record:final') ? catPhotos(ctx, fCat.id).map((p) => ({ src: p.dataUrl, label: fCat.label })) : [] },
+    problemTitle: c.slides.titles.problem || ctx.sp.titles.problem,
+    problem: hidden.has('problem') ? [] : ctx.problemCols.filter((x) => x.items.length),
+    planTitle: c.slides.titles.plan || ctx.sp.titles.plan,
+    plan: hidden.has('plan') ? [] : plan,
+    stepsTitle: c.slides.titles.steps || ctx.sp.titles.steps,
+    steps: hidden.has('steps') ? [] : ctx.phases.filter((p) => p.items.length),
+    motion: c.output.motion,
+    arrange: c.output.arrange,
+    bgfx: c.output.bgfx,
+    logo: ctx.assets.cap,
+    ...st,
+    titleFontData,
+    titleFontFmt: wf?.fmt ?? 'truetype',
+    titleFontFallback: wf?.fb ?? 'inherit',
+  };
+}
+
+export async function buildInteractiveHtml(ctx: DeckContext): Promise<string> {
+  let html = buildCaseHTML(await caseHtmlData(ctx));
+  if (ctx.c.output.lang === 'ar') html = html.replace('<html lang="en">', '<html lang="ar" dir="rtl">');
+  if (ctx.watermark)
+    html = html.replace(
+      '</body>',
+      `<div style="position:fixed;bottom:10px;left:50%;transform:translateX(-50%);font:12px system-ui;opacity:.6;z-index:70">${ctx.watermark}</div></body>`,
+    );
+  return html;
+}

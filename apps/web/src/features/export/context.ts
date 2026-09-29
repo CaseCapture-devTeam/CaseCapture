@@ -1,0 +1,101 @@
+import type { CaseRecord, PhotoRecord, Tag } from '@/domain/types';
+import { photoCategoriesFor, type PhotoCategory, type Specialty } from '@/features/specialties/catalog';
+import { DESIGNS, THEMES, type DeckDesign, type DeckTheme } from './styles';
+import { blobToDataUrl } from '@/features/photos/service';
+import { formatAge, formatDoctor } from '@/lib/text';
+import { deckLabels, type DeckLabels } from './labels';
+
+export interface DeckPhoto {
+  id: string;
+  name: string;
+  category: string;
+  cover: boolean;
+  w: number;
+  h: number;
+  dataUrl: string;
+}
+
+export interface Branding {
+  doctor: string;
+  clinic: string;
+  logoDataUrl: string | null;
+}
+
+/** Everything the export engines need, resolved once — no globals, no DOM. */
+export interface DeckContext {
+  c: CaseRecord;
+  sp: Specialty;
+  cats: PhotoCategory[];
+  photos: DeckPhoto[];
+  C: DeckTheme;
+  D: DeckDesign;
+  L: DeckLabels;
+  doctor: string;
+  ageStr: string;
+  brand: Branding;
+  /** CaseCapture wordmark PNGs (data URLs). */
+  assets: { cap: string; capCard: string };
+  watermark: string | null;
+  problemCols: { name: string; items: Tag[] }[];
+  phases: { label: string; items: Tag[] }[];
+}
+
+const assetCache = new Map<string, string>();
+async function assetDataUrl(path: string): Promise<string> {
+  const hit = assetCache.get(path);
+  if (hit) return hit;
+  try {
+    const blob = await (await fetch(path)).blob();
+    const url = await blobToDataUrl(blob);
+    assetCache.set(path, url);
+    return url;
+  } catch {
+    return '';
+  }
+}
+
+export async function buildContext(
+  c: CaseRecord,
+  sp: Specialty,
+  photos: PhotoRecord[],
+  opts: { brand?: Partial<Branding>; watermark?: string | null } = {},
+): Promise<DeckContext> {
+  const cats = photoCategoriesFor(sp);
+  const valid = new Set(cats.map((x) => x.id));
+  const deckPhotos: DeckPhoto[] = await Promise.all(
+    photos
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .map(async (p) => ({
+        id: p.id,
+        name: p.name,
+        category: valid.has(p.category) ? p.category : 'unused',
+        cover: p.cover,
+        w: p.w,
+        h: p.h,
+        dataUrl: await blobToDataUrl(p.blob),
+      })),
+  );
+  const [cap, capCard] = await Promise.all([assetDataUrl('/brand/wordmark.png'), assetDataUrl('/brand/wordmark-card.png')]);
+  const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '');
+  return {
+    c,
+    sp,
+    cats,
+    photos: deckPhotos,
+    C: { ...(THEMES[c.output.theme] ?? THEMES.teal) },
+    D: { ...(DESIGNS[c.output.design] ?? DESIGNS.cards) },
+    L: deckLabels(c.output.lang),
+    doctor,
+    ageStr: formatAge(c.patient.age),
+    brand: { doctor, clinic: opts.brand?.clinic ?? '', logoDataUrl: opts.brand?.logoDataUrl ?? null },
+    assets: { cap, capCard },
+    watermark: opts.watermark ?? null,
+    problemCols: sp.problem
+      .map((col, i) => ({ name: col.label, items: c.problem[String(i)] ?? [] }))
+      .filter((x) => x.name),
+    phases: sp.steps.map((col, i) => ({ label: col.label, items: c.steps[String(i)] ?? [] })).filter((x) => x.label),
+  };
+}
+
+export const catPhotos = (ctx: DeckContext, catId: string) => ctx.photos.filter((p) => p.category === catId);

@@ -1,0 +1,130 @@
+/** Core domain model — shared by the editor, storage, learning and export engines. */
+
+export type SpecialtyId = string;
+export type CaseStatus = 'draft' | 'active' | 'completed' | 'archived';
+export type PhotoKind = 'face' | 'intra' | 'opg' | 'ceph' | 'rad' | 'during' | 'final' | 'profile' | 'steps' | 'unused';
+
+export interface Tag {
+  text: string;
+  /** Highlighted (yellow) in the generated files. */
+  hl: boolean;
+}
+
+export interface Finding {
+  text: string;
+  /** Clinically important — rendered as a red flag. */
+  flag: boolean;
+}
+
+export interface PlanRow {
+  id: string;
+  label: string;
+  values: string[];
+}
+
+export interface Patient {
+  name: string;
+  age: string;
+  dob: string;
+  gender: string;
+  cc: string;
+  fileNo: string;
+}
+
+export interface NotesConfig {
+  include: boolean;
+  rows: number;
+  date: boolean;
+  wire: boolean;
+  next: boolean;
+}
+
+export type OutputFormat = 'pptx' | 'pdf' | 'html';
+
+export interface OutputSettings {
+  formats: OutputFormat[];
+  theme: string;
+  design: string;
+  transition: string;
+  istyle: string;
+  motion: string;
+  ifont: string;
+  arrange: string;
+  bgfx: string;
+  /** Language of the slide chrome (titles/labels), independent of the UI language. */
+  lang: 'en' | 'ar';
+}
+
+export interface SlideConfig {
+  /** Slide ids in the user's chosen order (unknown ids are appended at their default position). */
+  order: string[];
+  hidden: string[];
+  titles: Record<string, string>;
+}
+
+export interface CaseRecord {
+  id: string;
+  specialty: SpecialtyId;
+  status: CaseStatus;
+  patient: Patient;
+  doctor: string;
+  casetype: string;
+  findings: Finding[];
+  /** Problem-list columns, keyed by column index ("0".."3"). */
+  problem: Record<string, Tag[]>;
+  /** Treatment phases, keyed by phase index ("0".."2"). */
+  steps: Record<string, Tag[]>;
+  plan: PlanRow[];
+  /** Rationale per plan value, keyed by justifyKey(label, value). */
+  justify: Record<string, string>;
+  notes: NotesConfig;
+  /** Specialty clinical widgets (tooth chart, ceph table…), keyed by widget id. */
+  widgets: Record<string, unknown>;
+  heroId: string | null;
+  beforeIds: string[];
+  afterIds: string[];
+  output: OutputSettings;
+  slides: SlideConfig;
+  tags: string[];
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
+  /** Last successful export (for the library "exported" badge). */
+  exportedAt: number | null;
+  /** Drive folder id once synced. */
+  driveFolderId?: string | null;
+  driveSyncedAt?: number | null;
+}
+
+export interface PhotoRecord {
+  id: string;
+  caseId: string;
+  name: string;
+  category: string;
+  order: number;
+  cover: boolean;
+  w: number;
+  h: number;
+  /** Export-size image (≤ 2560px JPEG/PNG). */
+  blob: Blob;
+  /** 480px thumbnail for the UI. */
+  thumb: Blob;
+  mime: string;
+  createdAt: number;
+  /** Pixel features used by the classifier (kept so corrections can be learned). */
+  features?: number[] | null;
+  /** Category the classifier originally suggested. */
+  autoCategory?: string;
+  driveFileId?: string | null;
+}
+
+export interface Snapshot {
+  id: string;
+  caseId: string;
+  at: number;
+  label: string;
+  data: CaseRecord;
+}
+
+export const justifyKey = (label: string, value: string) =>
+  `why_${String(label).toLowerCase().trim()}__${String(value).toLowerCase().trim()}`;

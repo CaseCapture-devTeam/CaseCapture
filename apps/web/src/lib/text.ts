@@ -1,0 +1,27 @@
+export function esc(s: unknown): string {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+export function formatDoctor(s: string): string {
+  s = (s || '').trim();
+  if (!s) return '';
+  if (/^(dr|prof|professor|doctor|assoc|assist|mr|ms|mrs|د\.?|دكتور|أ\.د)\b\.?/i.test(s)) return s;
+  return 'Dr. ' + s;
+}
+
+/** "12" → "12 years"; anything else is shown as typed. */
+export function formatAge(age: string): string {
+  const a = (age || '').trim();
+  return /^\d+(\.\d+)?$/.test(a) ? `${a} years` : a;
+}
+
+export function safeFileName(s: string): string {
+  return (s || 'case').replace(/[^\p{L}\p{N}\- ]/gu, '').trim().replace(/\s+/g, '_') || 'case';
+}
+
+export const uid = (n = 12) => {
+  const a = crypto.getRandomValues(new Uint8Array(n));
+  return Array.from(a, (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+};
+
+export const eqi = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

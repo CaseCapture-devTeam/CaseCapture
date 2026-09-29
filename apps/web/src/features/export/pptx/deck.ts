@@ -1,0 +1,488 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/**
+ * Slide builders — ported from the v1 prototype. They draw against a "target" that is either a real
+ * PptxGenJS instance or the PDF recorder (same API subset), so PPTX and PDF share one layout.
+ * All inputs come from the DeckContext; there are no globals.
+ */
+import { justifyKey, type Tag } from '@/domain/types';
+import { catPhotos, type DeckContext, type DeckPhoto } from '../context';
+import { slidePlan, type SlideEntry } from '../slidePlan';
+import { renderWidgetSlide } from '@/features/specialties/widgets/slides';
+
+export const HLY = 'FFE873';
+export const HLTX = '4A3B00';
+const W = 13.333;
+const H = 7.5;
+
+type Slide = any;
+type Target = any;
+
+const dcol = (ctx: DeckContext, v: string) => ((ctx.C as any)[v] !== undefined ? (ctx.C as any)[v] : v);
+const slideBg = (ctx: DeckContext) => dcol(ctx, ctx.D.bg);
+export const thOpt = (ctx: DeckContext, extra?: object) =>
+  Object.assign({ fill: { color: dcol(ctx, ctx.D.thFill) }, color: dcol(ctx, ctx.D.thText), bold: true, valign: 'middle' }, extra || {});
+export const tblBorder = (ctx: DeckContext) => ({ type: 'solid', color: dcol(ctx, ctx.D.line), pt: ctx.D.lineW || 1 });
+export const zfill = (ctx: DeckContext, r: number) => (ctx.D.zebra ? (r % 2 ? 'FFFFFF' : dcol(ctx, ctx.D.soft)) : 'FFFFFF');
+const isRec = (t: Target) => !!t.__rec;
+const rtl = (ctx: DeckContext) => (ctx.c.output.lang === 'ar' ? { rtlMode: true } : {});
+
+/** Fit an image inside a box preserving its aspect ratio, centred. Never stretches. */
+export function fitImage(s: Slide, p: DeckPhoto, bx: number, by: number, bw: number, bh: number, inset = 0.06) {
+  const iw = p.w && p.h ? p.w : bw;
+  const ih = p.w && p.h ? p.h : bh;
+  const availW = bw - 2 * inset;
+  const availH = bh - 2 * inset;
+  const scale = Math.min(availW / iw, availH / ih);
+  const w = iw * scale;
+  const h = ih * scale;
+  s.addImage({ data: p.dataUrl, x: bx + (bw - w) / 2, y: by + (bh - h) / 2, w, h });
+}
+
+/** Key findings as coloured pills (flags red, others teal). Returns bottom Y. */
+function drawPills(s: Slide, items: { text: string; flag: boolean }[], x: number, y: number, maxW: number, opt: { fontSize?: number; h?: number } = {}) {
+  const fs = opt.fontSize || 12.5;
+  const h = opt.h || 0.42;
+  const gap = 0.12;
+  const rowGap = 0.1;
+  let cx = x;
+  let cy = y;
+  items.forEach((it) => {
+    const label = (it.flag ? '⚑  ' : '') + it.text;
+    let w = it.text.length * 0.088 + (it.flag ? 0.3 : 0) + 0.4;
+    if (w > maxW) w = maxW;
+    if (cx + w > x + maxW + 0.001) {
+      cx = x;
+      cy += h + rowGap;
+    }
+    const fill = it.flag ? 'FFE7E7' : 'E7FBF8';
+    const line = it.flag ? 'F0A3A3' : '87E6DE';
+    const col = it.flag ? 'C81E1E' : '0E7A72';
+    s.addShape('roundRect', { x: cx, y: cy, w, h, rectRadius: h / 2, fill: { color: fill }, line: { color: line, width: 1.25 } });
+    s.addText(label, { x: cx, y: cy, w, h, align: 'center', valign: 'middle', fontSize: fs, bold: true, color: col });
+    cx += w + gap;
+  });
+  return cy + h;
+}
+
+export function header(ctx: DeckContext, slide: Slide, title: string, right?: string) {
+  const { C, D } = ctx;
+  const st = D.header || 'bar';
+  if (st === 'rule') {
+    slide.addText(title, { x: 0.5, y: 0.26, w: 9.2, h: 0.62, fontSize: D.titleFS || 26, bold: true, color: C.ink, align: 'left', valign: 'middle', ...rtl(ctx) });
+    if (right) slide.addText(String(right).toUpperCase(), { x: 8.8, y: 0.34, w: 4.0, h: 0.46, fontSize: 12, bold: true, color: C.muted, align: 'right', valign: 'middle', charSpacing: 2 });
+    slide.addShape('rect', { x: 0.5, y: 0.98, w: 12.33, h: 0.04, fill: { color: C.accent } });
+    return;
+  }
+  if (st === 'band') {
+    slide.addShape('roundRect', { x: 0.4, y: 0.26, w: 12.53, h: 0.86, rectRadius: 0.13, fill: { color: C.accentD } });
+    slide.addText(title, { x: 0.8, y: 0.26, w: 8.6, h: 0.86, fontSize: D.titleFS || 22, bold: true, color: C.white, align: 'left', valign: 'middle', ...rtl(ctx) });
+    if (right) slide.addText(right, { x: 9.2, y: 0.26, w: 3.55, h: 0.86, fontSize: 13, bold: true, color: C.accent2, align: 'right', valign: 'middle' });
+    return;
+  }
+  const bh = D.barH || 0.9;
+  slide.addShape('rect', { x: 0, y: 0, w: W, h: bh, fill: { color: C.dark } });
+  slide.addShape('rect', { x: 0, y: 0, w: 0.18, h: bh, fill: { color: C.accent } });
+  slide.addText(title, { x: 0.5, y: 0, w: 9, h: bh, fontSize: D.titleFS || 22, bold: true, color: C.white, align: 'left', valign: 'middle', ...rtl(ctx) });
+  if (right) slide.addText(right, { x: 9.3, y: 0, w: 3.6, h: bh, fontSize: 14, bold: true, color: C.accent2, align: 'right', valign: 'middle' });
+}
+
+/* ---------- masters (locked branding) ---------- */
+function capGeo() {
+  const lh = 0.3, lw = lh * 4.165, mR = 0.14, mB = 0.1;
+  const lx = W - lw - mR, ly = H - lh - mB;
+  const tw = 0.95, tx = lx - tw - 0.06;
+  return { lh, lw, lx, ly, tw, tx };
+}
+function capObjs(ctx: DeckContext) {
+  const g = capGeo();
+  const objs: any[] = [];
+  if (ctx.assets.cap) {
+    objs.push({ text: { text: ctx.L.generatedBy, options: { x: g.tx, y: g.ly, w: g.tw, h: g.lh, align: 'right', valign: 'middle', fontSize: 8, italic: true, color: ctx.C.muted } } });
+    objs.push({ image: { x: g.lx, y: g.ly, w: g.lw, h: g.lh, data: ctx.assets.cap } });
+  }
+  if (ctx.brand.clinic) objs.push({ text: { text: ctx.brand.clinic, options: { x: 0.4, y: g.ly, w: 5, h: g.lh, align: 'left', valign: 'middle', fontSize: 8.5, bold: true, color: ctx.C.muted } } });
+  if (ctx.watermark) objs.push({ text: { text: ctx.watermark, options: { x: 4.2, y: g.ly, w: 5, h: g.lh, align: 'center', valign: 'middle', fontSize: 8, color: ctx.C.muted } } });
+  return objs;
+}
+function ensureBaseMaster(ctx: DeckContext, t: Target) {
+  if (t.__ccBase) return;
+  t.__ccBase = true;
+  t.defineSlideMaster({ title: 'CCBASE', background: { color: 'FFFFFF' }, objects: capObjs(ctx) });
+}
+function coverGeo() {
+  const HH = 1.8, ch = 0.62, cw = ch * 3.673, cx = W - cw - 0.22, cy = (HH - ch) / 2;
+  return { HH, ch, cw, cx, cy };
+}
+function coverChrome(ctx: DeckContext) {
+  const { C, L } = ctx;
+  const g = coverGeo();
+  const objs: any[] = [
+    { rect: { x: 0, y: 0, w: W, h: g.HH, fill: { color: C.dark } } },
+    { rect: { x: 0, y: 0, w: 0.26, h: g.HH, fill: { color: C.accent } } },
+  ];
+  if (ctx.brand.logoDataUrl) {
+    objs.push({ image: { x: g.cx + g.cw / 2 - 0.55, y: 0.18, w: 1.1, h: 1.1, data: ctx.brand.logoDataUrl, sizing: { type: 'contain', w: 1.1, h: 1.1 } } });
+  } else if (ctx.assets.capCard) {
+    objs.push({ text: { text: L.generatedBy, options: { x: g.cx, y: g.cy - 0.28, w: g.cw, h: 0.24, align: 'center', valign: 'middle', fontSize: 9, italic: true, color: C.headLo } } });
+    objs.push({ image: { x: g.cx, y: g.cy, w: g.cw, h: g.ch, data: ctx.assets.capCard } });
+  }
+  if (ctx.doctor)
+    objs.push({ text: { text: `${L.presentedBy} ${ctx.doctor}`, options: { x: g.cx - 0.35, y: g.cy + g.ch + 0.03, w: g.cw + 0.7, h: 0.24, align: 'center', valign: 'middle', fontSize: 8.5, italic: true, color: C.headLo } } });
+  return objs;
+}
+function ensureCoverMaster(ctx: DeckContext, t: Target) {
+  if (t.__ccCover) return;
+  t.__ccCover = true;
+  t.defineSlideMaster({ title: 'CCCOVER', background: { color: 'FFFFFF' }, objects: coverChrome(ctx) });
+}
+/** Replays master objects on a recorder slide (the PDF path isn't master-aware). */
+function drawObjs(s: Slide, objs: any[]) {
+  for (const o of objs) {
+    if (o.rect) s.addShape('rect', o.rect);
+    else if (o.text) s.addText(o.text.text, o.text.options);
+    else if (o.image) s.addImage(o.image);
+  }
+}
+export function footerBar(ctx: DeckContext, s: Slide) {
+  if (s._ops) drawObjs(s, capObjs(ctx));
+}
+function baseSlide(ctx: DeckContext, t: Target) {
+  const s = t.addSlide({ masterName: 'CCBASE' });
+  s.background = { color: slideBg(ctx) };
+  return s;
+}
+
+/* ---------- slides ---------- */
+function coverPhotos(ctx: DeckContext) {
+  let sel = ctx.photos.filter((p) => p.cover);
+  if (!sel.length) {
+    const faceP = ctx.cats.filter((c) => c.kind === 'face').flatMap((c) => catPhotos(ctx, c.id));
+    const intraP = ctx.cats.filter((c) => c.kind === 'intra').flatMap((c) => catPhotos(ctx, c.id));
+    const lead = catPhotos(ctx, 'profile')[0] || faceP[0] || intraP[0];
+    sel = [lead, ...faceP, ...intraP.slice(0, 3)].filter(Boolean) as DeckPhoto[];
+    sel = sel.filter((p, i) => sel.indexOf(p) === i);
+  }
+  return sel.slice(0, 5);
+}
+
+function coverSlide(ctx: DeckContext, t: Target) {
+  const { C, L, c } = ctx;
+  const rec = isRec(t);
+  if (!rec) ensureCoverMaster(ctx, t);
+  const s = rec ? t.addSlide() : t.addSlide({ masterName: 'CCCOVER' });
+  s.background = { color: slideBg(ctx) };
+  const HH = coverGeo().HH;
+  if (rec) drawObjs(s, coverChrome(ctx));
+  const hero = ctx.photos.find((p) => p.id === c.heroId);
+  let nameX = 0.55;
+  let nameW = 6.4;
+  if (hero) {
+    const pw = 1.62, ph = HH - 0.4;
+    s.addShape('roundRect', { x: 0.42, y: 0.2, w: pw, h: ph, rectRadius: 0.1, fill: { color: C.heroBox }, line: { color: C.accent2, width: 1.5 } });
+    fitImage(s, hero, 0.42, 0.2, pw, ph, 0.05);
+    nameX = 2.28;
+    nameW = 4.65;
+  }
+  const chipTxt = (c.casetype || 'Case').toUpperCase();
+  const chipW = Math.min(5.2, Math.max(1.7, chipTxt.length * 0.108 + 0.5));
+  s.addShape('roundRect', { x: nameX, y: 0.2, w: chipW, h: 0.34, rectRadius: 0.17, fill: { color: C.accent } });
+  s.addText(chipTxt, { x: nameX, y: 0.2, w: chipW, h: 0.34, align: 'center', valign: 'middle', fontSize: 11, bold: true, color: C.chipText, charSpacing: 1 });
+  const nm = c.patient.name || 'Patient';
+  const nameFS = Math.min(32, Math.max(15, (nameW * 72) / (Math.max(nm.length, 1) * 0.6)));
+  s.addText(nm, { x: nameX, y: 0.66, w: nameW, h: 0.56, fontSize: nameFS, bold: true, color: C.white, valign: 'middle', ...rtl(ctx) });
+  const metaRuns: any[] = [];
+  const push = (l: string, v: string) => {
+    if (metaRuns.length) metaRuns.push({ text: '     •     ', options: { color: C.headLo } });
+    metaRuns.push({ text: l, options: { color: C.headLo } });
+    metaRuns.push({ text: v, options: { bold: true, color: C.headHi } });
+  };
+  if (ctx.ageStr) push(L.age, ctx.ageStr);
+  if (c.patient.dob) push(L.dob, c.patient.dob);
+  if (c.patient.gender) push(L.gender, c.patient.gender);
+  if (metaRuns.length) s.addText(metaRuns, { x: nameX + 0.03, y: 1.36, w: 6.9 - nameX, h: 0.3, fontSize: 13, valign: 'middle' });
+  s.addShape('rect', { x: 7.05, y: 0.36, w: 0.02, h: HH - 0.72, fill: { color: '334155' } });
+  const ccTop = (HH - 1.24) / 2;
+  s.addText(L.chiefComplaint, { x: 7.4, y: ccTop, w: 3.25, h: 0.3, fontSize: 12, bold: true, color: C.accent2, charSpacing: 2 });
+  s.addText(c.patient.cc ? `“${c.patient.cc}”` : '—', { x: 7.4, y: ccTop + 0.36, w: 3.25, h: 0.9, fontSize: 17, italic: true, color: C.white, valign: 'top', lineSpacingMultiple: 1.02, ...rtl(ctx) });
+
+  const fitems = c.findings.filter((f) => f.text);
+  const fY = HH + 0.04;
+  s.addText(L.keyFindings, { x: 0.5, y: fY, w: 3, h: 0.26, fontSize: 11.5, bold: true, color: C.accentD, charSpacing: 1 });
+  s.addShape('rect', { x: 0.52, y: fY + 0.26, w: 0.55, h: 0.03, fill: { color: C.accent } });
+  let findBottom = fY + 0.38;
+  if (fitems.length) findBottom = drawPills(s, fitems, 0.5, fY + 0.4, 12.4, { fontSize: 12.5, h: 0.42 });
+
+  const stripY = Math.max(fY + 0.86, findBottom + 0.16);
+  const stripH = 4.24 - stripY;
+  const strip = coverPhotos(ctx);
+  if (strip.length && stripH > 0.4) {
+    const gap = 0.16, x0 = 0.5, totalW = 12.33;
+    const cw = (totalW - gap * (strip.length - 1)) / strip.length;
+    strip.forEach((p, i) => {
+      const x = x0 + i * (cw + gap);
+      s.addShape('roundRect', { x, y: stripY, w: cw, h: stripH, rectRadius: 0.05, fill: { color: C.soft }, line: { color: C.line, width: 1 } });
+      fitImage(s, p, x, stripY, cw, stripH, 0.06);
+    });
+  } else if (stripH > 0.4) {
+    s.addShape('roundRect', { x: 0.5, y: stripY, w: 12.33, h: stripH, rectRadius: 0.05, fill: { color: C.soft }, line: { color: C.line, width: 1 } });
+    s.addText(L.addPhotos, { x: 0.5, y: stripY, w: 12.33, h: stripH, align: 'center', valign: 'middle', color: C.muted, fontSize: 13 });
+  }
+
+  const botY = 4.34, botH = 2.86;
+  const plX = 0.4, plW = 6.5;
+  s.addText((ctx.sp.titles.problem || 'Problem list').toUpperCase(), { x: plX, y: botY, w: plW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
+  s.addShape('rect', { x: plX + 0.02, y: botY + 0.28, w: 0.55, h: 0.03, fill: { color: C.accent } });
+  const cols = ctx.problemCols.filter((col) => col.items.length);
+  if (cols.length) {
+    const head = cols.map((col) => ({ text: col.name, options: thOpt(ctx, { fontSize: 10.5, align: 'center' }) }));
+    const maxR = Math.max(...cols.map((col) => col.items.length));
+    const plfs = Math.max(6.5, Math.min(9.5, (((botH - 0.34) / (maxR + 1)) * 72) / 1.5));
+    const body: any[] = [];
+    for (let r = 0; r < maxR; r++)
+      body.push(cols.map((col) => {
+        const it = col.items[r];
+        return { text: it ? '• ' + it.text : '', options: { fontSize: plfs, color: it && it.hl ? HLTX : '334155', valign: 'middle', fill: { color: it && it.hl ? HLY : zfill(ctx, r) } } };
+      }));
+    s.addTable([head, ...body], { x: plX, y: botY + 0.34, w: plW, colW: Array(cols.length).fill(plW / cols.length), border: tblBorder(ctx), rowH: (botH - 0.34) / (maxR + 1), valign: 'middle', align: 'left', margin: 3 });
+  } else {
+    s.addText('—', { x: plX, y: botY + 0.34, w: plW, h: 0.5, color: C.muted, fontSize: 12 });
+  }
+  const tsX = 7.15, tsW = 5.78;
+  s.addText((ctx.sp.titles.steps || 'Treatment steps').toUpperCase(), { x: tsX, y: botY, w: tsW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
+  s.addShape('rect', { x: tsX + 0.02, y: botY + 0.28, w: 0.55, h: 0.03, fill: { color: C.accent } });
+  const phases = ctx.phases.filter((p) => p.items.length);
+  if (phases.length) {
+    const availH = botH - 0.34;
+    const totItems = phases.reduce((a, p) => a + p.items.length, 0);
+    const fs = Math.max(6.5, Math.min(11, (availH * 72) / (1.34 * Math.max(totItems, 3))));
+    const rawH = phases.map((p) => Math.max(0.34, p.items.length));
+    const sumH = rawH.reduce((a, b) => a + b, 0);
+    const rowHs = rawH.map((v) => (availH * v) / sumH);
+    const rows = phases.map((p, i) => [
+      { text: p.label, options: { bold: true, color: C.white, fill: { color: i === 0 ? C.accentD : i === 1 ? C.accent : C.accent2 }, fontSize: Math.min(12, fs + 1), align: 'center', valign: 'middle' } },
+      { text: runs(p.items, fs), options: { fontSize: fs, valign: 'middle', fill: { color: 'FFFFFF' } } },
+    ]);
+    s.addTable(rows, { x: tsX, y: botY + 0.34, w: tsW, colW: [1.5, tsW - 1.5], border: tblBorder(ctx), rowH: rowHs, valign: 'middle', align: 'left', margin: 4 });
+  } else {
+    s.addText('—', { x: tsX, y: botY + 0.34, w: tsW, h: 0.5, color: C.muted, fontSize: 12 });
+  }
+  if (ctx.watermark) s.addText(ctx.watermark, { x: 4.2, y: H - 0.35, w: 5, h: 0.25, align: 'center', fontSize: 8, color: C.muted });
+}
+
+const runs = (items: Tag[], fs?: number) =>
+  items.map((it) => ({ text: '• ' + it.text, options: Object.assign({ breakLine: true, color: it.hl ? HLTX : '334155' }, fs ? { fontSize: fs } : {}, it.hl ? { highlight: HLY } : {}) }));
+
+function notesSlides(ctx: DeckContext, t: Target, title: string) {
+  const { c, C, L } = ctx;
+  const n = Math.max(4, Math.min(60, c.notes.rows || 12));
+  const PER = 6;
+  const pages = Math.ceil(n / PER);
+  const total = 11.95;
+  const cols: { k: string; t: string; w: number }[] = [{ k: 'visit', t: L.visit, w: 0.95 }];
+  if (c.notes.date !== false) cols.push({ k: 'date', t: L.date, w: 1.6 });
+  if (c.notes.wire) cols.push({ k: 'wire', t: L.wire, w: 2.8 });
+  cols.push({ k: 'notes', t: L.notesCol, w: 0 });
+  if (c.notes.next !== false) cols.push({ k: 'next', t: L.nextVisit, w: 1.6 });
+  const fixed = cols.reduce((a, x) => a + x.w, 0);
+  cols.find((x) => x.w === 0)!.w = total - fixed;
+  const colW = cols.map((x) => x.w);
+  for (let pg = 0; pg < pages; pg++) {
+    const s = baseSlide(ctx, t);
+    header(ctx, s, title + (pages > 1 ? `  (${pg + 1}/${pages})` : ''), c.patient.name || '');
+    const start = pg * PER;
+    const end = Math.min(start + PER, n);
+    const head = cols.map((x) => ({ text: x.t, options: thOpt(ctx, { fontSize: 13, align: 'center' }) }));
+    const body: any[] = [];
+    for (let r = start; r < end; r++)
+      body.push(cols.map((x) => ({ text: x.k === 'visit' ? String(r + 1) : '', options: { fontSize: 14, bold: x.k === 'visit', color: x.k === 'visit' ? C.accentD : '334155', align: x.k === 'visit' ? 'center' : 'left', valign: 'middle', fill: { color: zfill(ctx, r) } } })));
+    const y = 1.1, h = H - y - 0.72;
+    s.addTable([head, ...body], { x: 0.4, y, w: total, colW, border: tblBorder(ctx), rowH: h / (end - start + 1), valign: 'middle', align: 'left', margin: 8 });
+    footerBar(ctx, s);
+  }
+}
+
+const REC_LABELS = ['Right', 'Frontal', 'Left', 'Upper Occlusal', 'Lower Occlusal'];
+function recGeo() {
+  const cols = 3, rows = 2, gx = 0.4, gy = 1.2, gw = W - 0.8, gh = H - 1.2 - 0.95, gap = 0.2;
+  const cw = (gw - gap * (cols - 1)) / cols, ch = (gh - gap * (rows - 1)) / rows;
+  return REC_LABELS.map((lb, i) => {
+    const r = Math.floor(i / cols), c = i % cols;
+    return { lb, x: gx + c * (cw + gap), y: gy + r * (ch + gap), w: cw, h: ch };
+  });
+}
+function ensurePicMaster(ctx: DeckContext, t: Target) {
+  if (t.__picMaster) return;
+  t.__picMaster = true;
+  const objs: any[] = recGeo().map((g, i) => ({
+    placeholder: {
+      options: { name: 'pic' + i, type: 'image', idx: 100 + i, x: g.x, y: g.y, w: g.w, h: g.h, fill: { color: ctx.C.soft }, line: { color: '9FB3C8', width: 1.5, dashType: 'dash' }, align: 'center', valign: 'middle', color: '475569', fontSize: 14, bold: true },
+      text: g.lb + '\n(click to add photo)',
+    },
+  }));
+  capObjs(ctx).forEach((o) => objs.push(o));
+  t.defineSlideMaster({ title: 'PICGRID5', background: { color: 'FFFFFF' }, objects: objs });
+}
+function recordSlide(ctx: DeckContext, t: Target, title: string, catId: string, caption: string) {
+  const pics = catPhotos(ctx, catId);
+  if (pics.length) return photoGridSlide(ctx, t, pics, title);
+  if (isRec(t)) {
+    const s = baseSlide(ctx, t);
+    header(ctx, s, title, ctx.c.patient.name || '');
+    recGeo().forEach((g) => {
+      s.addShape('roundRect', { x: g.x, y: g.y, w: g.w, h: g.h, rectRadius: 0.06, fill: { color: ctx.C.soft }, line: { color: '9FB3C8', width: 1.5, dashType: 'dash' } });
+      s.addText(g.lb, { x: g.x, y: g.y + g.h / 2 - 0.2, w: g.w, h: 0.4, align: 'center', color: '475569', fontSize: 15, bold: true });
+    });
+    s.addText(caption, { x: 0.4, y: H - 0.82, w: 12.5, h: 0.3, align: 'center', color: ctx.C.muted, fontSize: 12, italic: true });
+    footerBar(ctx, s);
+    return;
+  }
+  ensurePicMaster(ctx, t);
+  const s = t.addSlide({ masterName: 'PICGRID5' });
+  header(ctx, s, title, ctx.c.patient.name || '');
+  s.addText(`${caption}   ${ctx.L.clickToAdd}`, { x: 0.4, y: H - 0.82, w: 12.5, h: 0.3, align: 'center', color: ctx.C.muted, fontSize: 12, italic: true });
+}
+
+function photoGridSlide(ctx: DeckContext, t: Target, items: DeckPhoto[], title: string) {
+  if (items.length === 1) return singlePhotoSlide(ctx, t, items[0], title);
+  const s = baseSlide(ctx, t);
+  header(ctx, s, title, ctx.c.patient.name || '');
+  const n = items.length;
+  let cols = Math.ceil(Math.sqrt(n));
+  if (n <= 3) cols = n;
+  if (n === 4) cols = 2;
+  if (n === 5 || n === 6) cols = 3;
+  const rows = Math.ceil(n / cols);
+  const gx = 0.4, gy = 1.15, gw = 11.95, gh = H - gy - 0.72, gap = 0.16;
+  const cw = (gw - gap * (cols - 1)) / cols, ch = (gh - gap * (rows - 1)) / rows;
+  items.forEach((p, i) => {
+    const r = Math.floor(i / cols), c = i % cols;
+    const x = gx + c * (cw + gap), y = gy + r * (ch + gap);
+    s.addShape('roundRect', { x, y, w: cw, h: ch, rectRadius: 0.05, fill: { color: ctx.C.soft }, line: { color: ctx.C.line, width: 1 } });
+    fitImage(s, p, x, y, cw, ch, 0.07);
+  });
+  footerBar(ctx, s);
+}
+
+function singlePhotoSlide(ctx: DeckContext, t: Target, p: DeckPhoto, title: string) {
+  const s = baseSlide(ctx, t);
+  header(ctx, s, title, ctx.c.patient.name || '');
+  const y = 1.15, h = H - y - 0.72, w = 11.85, x = 0.5;
+  s.addShape('roundRect', { x, y, w, h, rectRadius: 0.05, fill: { color: ctx.C.soft }, line: { color: ctx.C.line, width: 1 } });
+  fitImage(s, p, x, y, w, h, 0.12);
+  footerBar(ctx, s);
+}
+
+function problemSlide(ctx: DeckContext, t: Target, title: string) {
+  const s = baseSlide(ctx, t);
+  header(ctx, s, title, ctx.c.casetype);
+  const heads = ctx.problemCols.filter((col) => col.items.length);
+  if (!heads.length) {
+    s.addText(ctx.L.noEntries, { x: 0.5, y: 3, w: 12, h: 1, align: 'center', color: ctx.C.muted, fontSize: 16 });
+    footerBar(ctx, s);
+    return;
+  }
+  const headRow = heads.map((col) => ({ text: col.name, options: thOpt(ctx, { fontSize: 15, align: 'center' }) }));
+  const maxR = Math.max(...heads.map((col) => col.items.length));
+  const body: any[] = [];
+  for (let r = 0; r < maxR; r++)
+    body.push(heads.map((col) => {
+      const it = col.items[r];
+      return { text: it ? '•  ' + it.text : '', options: { fontSize: 13.5, color: it && it.hl ? HLTX : '334155', valign: 'middle', fill: { color: it && it.hl ? HLY : zfill(ctx, r) } } };
+    }));
+  const y = 1.2, h = H - y - 0.72;
+  s.addTable([headRow, ...body], { x: 0.4, y, w: 11.95, colW: Array(heads.length).fill(11.95 / heads.length), border: tblBorder(ctx), rowH: h / (maxR + 1), valign: 'middle', align: 'left', margin: 6 });
+  footerBar(ctx, s);
+}
+
+function planSlide(ctx: DeckContext, t: Target, title: string) {
+  const { C } = ctx;
+  const s = baseSlide(ctx, t);
+  header(ctx, s, title, ctx.c.casetype);
+  const rows = ctx.c.plan
+    .filter((r) => r.label.trim())
+    .map((r) => {
+      const vals = r.values.filter((v) => v.trim());
+      const valCell = vals.length > 1
+        ? { text: vals.map((v) => ({ text: '• ' + v, options: { breakLine: true } })), options: { color: '334155', fontSize: 15, valign: 'middle' } }
+        : { text: vals[0] || '—', options: { color: '334155', fontSize: 16, valign: 'middle' } };
+      return [{ text: r.label, options: { bold: true, color: C.ink, fill: { color: C.soft }, fontSize: 16, valign: 'middle' } }, valCell];
+    });
+  if (rows.length) {
+    const y = 1.3, h = H - y - 0.72;
+    s.addTable(rows, { x: 0.6, y, w: 11.75, colW: [3.6, 11.75 - 3.6], border: tblBorder(ctx), rowH: h / rows.length, valign: 'middle', align: 'left', margin: 8 });
+  }
+  footerBar(ctx, s);
+}
+
+function justifySlide(ctx: DeckContext, t: Target, title: string) {
+  const { C, L } = ctx;
+  const data: [string, string, string][] = [];
+  ctx.c.plan.filter((r) => r.label.trim()).forEach((r) =>
+    r.values.filter((v) => v.trim()).forEach((v) => data.push([r.label.trim(), v.trim(), ctx.c.justify[justifyKey(r.label.trim(), v.trim())] || ''])),
+  );
+  if (!data.some((d) => d[2])) return;
+  const s = baseSlide(ctx, t);
+  header(ctx, s, title, ctx.c.casetype);
+  const head = [L.item, L.choice, L.why].map((x) => ({ text: x, options: thOpt(ctx, { fontSize: 14, align: 'left' }) }));
+  const body = data.map((d, i) => [
+    { text: d[0], options: { bold: true, color: C.ink, fill: { color: C.soft }, fontSize: 14, valign: 'middle' } },
+    { text: d[1], options: { bold: true, color: C.accentD, fontSize: 14, valign: 'middle' } },
+    { text: d[2] || '—', options: { color: '334155', fontSize: 13.5, valign: 'middle', fill: { color: zfill(ctx, i) } } },
+  ]);
+  const y = 1.25, h = H - y - 0.72;
+  s.addTable([head, ...body], { x: 0.4, y, w: 11.95, colW: [2.8, 3.0, 11.95 - 5.8], border: tblBorder(ctx), rowH: h / (data.length + 1), valign: 'middle', align: 'left', margin: 8 });
+  footerBar(ctx, s);
+}
+
+function stepsSlide(ctx: DeckContext, t: Target, title: string) {
+  const { C } = ctx;
+  const s = baseSlide(ctx, t);
+  header(ctx, s, title);
+  const phases = ctx.phases.filter((p) => p.items.length);
+  const stepPics = catPhotos(ctx, 'steps');
+  const rows = phases.map((p, i) => [
+    { text: p.label, options: { bold: true, color: C.white, fill: { color: i === 0 ? C.accentD : i === 1 ? C.accent : C.accent2 }, fontSize: 16, align: 'center', valign: 'middle' } },
+    { text: runs(p.items), options: { fontSize: 14.5, valign: 'middle', fill: { color: 'FFFFFF' } } },
+  ]);
+  const hasPics = stepPics.length > 0;
+  const tableW = hasPics ? 8.4 : 11.75;
+  const y = 1.3, h = H - y - 0.72;
+  if (rows.length) s.addTable(rows, { x: 0.6, y, w: tableW, colW: [2.4, tableW - 2.4], border: tblBorder(ctx), rowH: h / rows.length, valign: 'middle', align: 'left', margin: 8 });
+  if (hasPics) {
+    const px = 9.3, pw = W - px - 0.4;
+    const per = Math.min(stepPics.length, 3);
+    const ph = (h - 0.16 * (per - 1)) / per;
+    stepPics.slice(0, 3).forEach((p, i) => {
+      const yy = y + i * (ph + 0.16);
+      s.addShape('roundRect', { x: px, y: yy, w: pw, h: ph, rectRadius: 0.05, fill: { color: C.soft }, line: { color: C.line, width: 1 } });
+      fitImage(s, p, px, yy, pw, ph, 0.06);
+    });
+  }
+  footerBar(ctx, s);
+}
+
+function renderEntry(ctx: DeckContext, t: Target, e: SlideEntry) {
+  switch (e.kind) {
+    case 'cover': return coverSlide(ctx, t);
+    case 'notes': return notesSlides(ctx, t, e.title);
+    case 'photos': return photoGridSlide(ctx, t, catPhotos(ctx, e.ref!), e.title);
+    case 'problem': return problemSlide(ctx, t, e.title);
+    case 'plan': return planSlide(ctx, t, e.title);
+    case 'justify': return justifySlide(ctx, t, e.title);
+    case 'steps': return stepsSlide(ctx, t, e.title);
+    case 'record': return recordSlide(ctx, t, e.title, e.ref!, e.id === 'record:final' ? ctx.L.framesFinal : ctx.L.framesDuring);
+    case 'widget': {
+      const s = baseSlide(ctx, t);
+      header(ctx, s, e.title, ctx.c.patient.name || '');
+      renderWidgetSlide(ctx, s, e.ref!);
+      footerBar(ctx, s);
+      return;
+    }
+  }
+}
+
+/** Build the whole deck against a target (real PptxGenJS or the PDF recorder). */
+export function buildDeck(ctx: DeckContext, t: Target) {
+  ensureBaseMaster(ctx, t);
+  for (const e of slidePlan(ctx)) if (!e.hidden) renderEntry(ctx, t, e);
+}
