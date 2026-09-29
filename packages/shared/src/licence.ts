@@ -1,4 +1,5 @@
 import { importJWK, jwtVerify, type JWK } from 'jose';
+import type { GlobalFeatures } from './settings.js';
 
 export type LicenceFormat = 'pptx' | 'pdf' | 'html';
 
@@ -35,6 +36,8 @@ export interface LicenceClaims {
   /** ms epoch when the current subscription ends; null on the trial. */
   subscriptionEnd: number | null;
   countRule: 'export' | 'create';
+  /** Owner's global kill switches; a feature that is off here is off for everyone. Missing on older cards = all on. */
+  globalFeatures?: GlobalFeatures;
   /** ms epoch: how long the app may keep working offline before this licence goes stale. */
   offlineUntil: number;
   /** ms epoch: server clock at signing time, used to detect a rolled-back device clock. */

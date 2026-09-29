@@ -1,15 +1,25 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { every } from 'hono/combine';
 import { eq } from 'drizzle-orm';
+import { isStaffRole, type Permission, type Role, type StaffRole } from '@casecapture/shared';
 import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
 import { users } from '../db/schema.js';
+import { getRolePermissions } from '../services/permissions.js';
+import { isTotpEnabled } from '../services/staffMfa.js';
 import { verifyAccessToken } from './tokens.js';
 import { sendError } from './errors.js';
 
 export interface AuthVariables {
   userId: string;
-  role: 'user' | 'admin';
+  role: Role;
+}
+
+/** What a request from a staff member is allowed to do, loaded from the database on every request. */
+export interface StaffAccess {
+  userId: string;
+  role: StaffRole;
+  permissions: Permission[];
 }
 
 /** Requires a valid `Authorization: Bearer <accessToken>` header; sets `userId`/`role` in context. */
@@ -35,18 +45,50 @@ export function getAuth(c: Context): AuthVariables {
   return { userId: c.get('userId'), role: c.get('role') };
 }
 
+export function getStaff(c: Context): StaffAccess {
+  return c.get('staff') as StaffAccess;
+}
+
+/** Is two-step login being skipped? Only ever true in development/test (config forces it off in production). */
+export function mfaSkipped(config: Config): boolean {
+  return config.NODE_ENV !== 'production' && config.DEV_SKIP_STAFF_MFA;
+}
+
+/** A staff account must have two-step login switched on (unless skipped for local testing). */
+export async function staffMfaSatisfied(config: Config, db: Db, userId: string): Promise<boolean> {
+  if (mfaSkipped(config)) return true;
+  return isTotpEnabled(db, userId);
+}
+
 /**
- * Requires a valid access token AND an admin account. The role is re-checked in the database (not just in the token),
- * so a demoted or suspended admin loses access immediately. Non-admins get 403.
+ * Load a staff member's live access from the database (role, status, two-step login, permissions).
+ * Returns a reason string when access must be refused: 'forbidden' (not active staff) or 'mfa_setup_required'.
  */
-export function requireAdmin(config: Config, db: Db): MiddlewareHandler {
-  const adminCheck: MiddlewareHandler = async (c, next) => {
+export async function loadStaffAccess(config: Config, db: Db, userId: string): Promise<StaffAccess | 'forbidden' | 'mfa_setup_required'> {
+  const [user] = await db.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!user || user.status !== 'active' || !isStaffRole(user.role)) return 'forbidden';
+  if (!(await staffMfaSatisfied(config, db, userId))) return 'mfa_setup_required';
+  return { userId, role: user.role, permissions: await getRolePermissions(db, user.role) };
+}
+
+/**
+ * Requires a valid access token AND an active staff account that may do `permission` (omit it for "any staff").
+ * Everything is re-checked in the database on every request (not just in the token), so a demoted, suspended or
+ * edited-role staff member loses access immediately.
+ * - Not signed in: 401. Not staff, suspended or missing the permission: 403 'forbidden'.
+ * - Staff who has not set up two-step login yet: 403 'mfa_setup_required'.
+ */
+export function requirePermission(config: Config, db: Db, permission?: Permission): MiddlewareHandler {
+  const staffCheck: MiddlewareHandler = async (c, next) => {
     const { userId } = getAuth(c);
-    const [user] = await db.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, userId)).limit(1);
-    if (!user || user.role !== 'admin' || user.status !== 'active') {
-      return sendError(c, 403, 'forbidden', 'Administrator access is required.');
+    const access = await loadStaffAccess(config, db, userId);
+    if (access === 'forbidden') return sendError(c, 403, 'forbidden', 'Staff access is required.');
+    if (access === 'mfa_setup_required') return sendError(c, 403, 'mfa_setup_required', 'Set up two-step login to use the console.');
+    if (permission && !access.permissions.includes(permission)) {
+      return sendError(c, 403, 'forbidden', 'You do not have permission to do this.');
     }
+    c.set('staff', access);
     await next();
   };
-  return every(requireAuth(config), adminCheck);
+  return every(requireAuth(config), staffCheck);
 }

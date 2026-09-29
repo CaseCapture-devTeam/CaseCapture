@@ -29,6 +29,13 @@
       "when": 1790716857880,
       "tag": "0003_payment_request_idempotency",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1790717701321,
+      "tag": "0004_admin_core",
+      "breakpoints": true
     }
   ]
 }

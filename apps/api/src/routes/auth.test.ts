@@ -36,7 +36,7 @@ describe('POST /v1/auth/register', () => {
     expect(mail!.text).toContain('verify-email?token=');
   });
 
-  it('registers the ADMIN_EMAIL address as an admin', async () => {
+  it('registers the ADMIN_EMAIL address as the owner', async () => {
     const ctx = await createTestContext();
     const res = await ctx.app.request('/v1/auth/register', {
       method: 'POST',
@@ -45,7 +45,7 @@ describe('POST /v1/auth/register', () => {
     });
     expect(res.status).toBe(201);
     const body = await (res.json() as Promise<any>);
-    expect(body.user.role).toBe('admin');
+    expect(body.user.role).toBe('owner');
   });
 
   it('rejects a duplicate email with 409 email_taken', async () => {

@@ -3,7 +3,9 @@ import path from 'node:path';
 import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator';
 import { migrate as migrateNodePg } from 'drizzle-orm/node-postgres/migrator';
 import type { DbHandle } from './client.js';
+import { DEFAULT_GLOBAL_FEATURES } from '@casecapture/shared';
 import { appSettings, packs, plans } from './schema.js';
+import { seedRolePermissions } from '../services/permissions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_FOLDER = path.resolve(__dirname, '../../drizzle');
@@ -16,6 +18,7 @@ export async function runMigrations(handle: DbHandle): Promise<void> {
     await migrateNodePg(handle.db as Parameters<typeof migrateNodePg>[0], { migrationsFolder: MIGRATIONS_FOLDER });
   }
   await seedAppSettings(handle);
+  await seedRolePermissions(handle.db);
   // Sample catalogue and payment details are for development/tests only; production data is entered by the owner.
   if (process.env.NODE_ENV !== 'production') await seedDevCatalog(handle);
 }
@@ -25,6 +28,11 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   count_rule: 'export',
   offline_grace_days: 14,
   trial_features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true },
+  global_features: DEFAULT_GLOBAL_FEATURES,
+  registration: { open: true, emailVerificationRequired: false },
+  support: { whatsapp: '', email: '', helpEn: '', helpAr: '' },
+  legal: { termsEn: '', termsAr: '', privacyEn: '', privacyAr: '', version: 1 },
+  maintenance: { active: false, messageEn: '', messageAr: '' },
 };
 
 async function seedAppSettings(handle: DbHandle): Promise<void> {

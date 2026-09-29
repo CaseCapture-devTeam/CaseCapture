@@ -10,7 +10,7 @@ interface DevAccount {
   email: string;
   phone: string;
   password: string;
-  role: 'user' | 'admin';
+  role: 'user' | 'owner';
 }
 
 /**
@@ -23,7 +23,7 @@ export async function ensureDevAccounts(db: Db, env: NodeJS.ProcessEnv = process
   const accounts: DevAccount[] = [];
   const adminEmail = (env.DEV_ADMIN_EMAIL || env.ADMIN_EMAIL || '').trim().toLowerCase();
   if (adminEmail && env.DEV_ADMIN_PASSWORD) {
-    accounts.push({ label: 'owner', name: 'CaseCapture Owner', email: adminEmail, phone: '+201000000001', password: env.DEV_ADMIN_PASSWORD, role: 'admin' });
+    accounts.push({ label: 'owner', name: 'CaseCapture Owner', email: adminEmail, phone: '+201000000001', password: env.DEV_ADMIN_PASSWORD, role: 'owner' });
   }
   const dentistEmail = (env.DEV_DENTIST_EMAIL || '').trim().toLowerCase();
   if (dentistEmail && env.DEV_DENTIST_PASSWORD) {

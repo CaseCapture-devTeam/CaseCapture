@@ -3,6 +3,7 @@ import type { LicenceClaims } from '@casecapture/shared';
 import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
 import { getAppSettings } from '../services/settings.js';
+import { getGlobalFeatures } from '../services/consoleSettings.js';
 import { getEntitlement } from '../services/entitlement.js';
 import { getUsage } from '../services/usage.js';
 
@@ -23,6 +24,7 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
   const settings = await getAppSettings(db);
   const ent = await getEntitlement(db, user.id, now, settings);
   const usage = await getUsage(db, user.id, ent);
+  const globalFeatures = await getGlobalFeatures(db);
   const offlineUntil = now + settings.offlineGraceDays * DAY_MS;
 
   const claims: Omit<LicenceClaims, 'sub' | 'iat' | 'exp'> = {
@@ -42,6 +44,7 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
     },
     subscriptionEnd: ent.subscriptionEnd,
     countRule: settings.countRule,
+    globalFeatures,
     offlineUntil,
     serverTime: now,
   };

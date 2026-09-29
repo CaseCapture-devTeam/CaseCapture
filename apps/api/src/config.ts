@@ -33,6 +33,11 @@ const envSchema = z
     // Where receipt uploads are stored while we use the local-folder FileStorage (deployment branch swaps in R2).
     UPLOAD_DIR: z.string().default('./.data/uploads'),
     MAIL_FROM: z.string().default('CaseCapture <no-reply@casecapture.app>'),
+    // Development/test only: lets staff log in without two-step login. Always ignored (false) in production.
+    DEV_SKIP_STAFF_MFA: z
+      .string()
+      .optional()
+      .transform((value) => value === 'true' || value === '1'),
   })
   .transform((env, ctx) => {
     let accessTokenSecret = env.ACCESS_TOKEN_SECRET;
@@ -44,7 +49,12 @@ const envSchema = z
       accessTokenSecret = DEV_ACCESS_TOKEN_SECRET;
     }
     const { API_PORT, ...rest } = env;
-    return { ...rest, PORT: API_PORT, ACCESS_TOKEN_SECRET: accessTokenSecret };
+    return {
+      ...rest,
+      PORT: API_PORT,
+      ACCESS_TOKEN_SECRET: accessTokenSecret,
+      DEV_SKIP_STAFF_MFA: env.NODE_ENV === 'production' ? false : env.DEV_SKIP_STAFF_MFA,
+    };
   });
 
 export type Config = z.infer<typeof envSchema>;

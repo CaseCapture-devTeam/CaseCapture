@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { normalizePhone } from './phone.js';
 import type { LicenceFormat } from './licence.js';
+import type { GlobalFeatures } from './settings.js';
 
 /**
  * Subscriptions, extra-case packs and manual payment requests (InstaPay / Vodafone Cash).
@@ -158,7 +159,8 @@ export interface PackDto {
 }
 
 export interface PaymentInstructions {
-  instapay: { ipa: string; link: string; holder: string };
+  /** `qrUrl`: public path of the QR image (fetch it without a login), or null when there is none. */
+  instapay: { ipa: string; link: string; holder: string; qrUrl: string | null };
   vodafone_cash: { number: string; holder: string };
   note_en: string;
   note_ar: string;
@@ -170,6 +172,8 @@ export interface PlansResponse {
   packs: PackDto[];
   payment: PaymentInstructions;
   currency: typeof CURRENCY;
+  /** Global kill switches set by the owner (a switch that is off disables the feature for everyone). */
+  globalFeatures: GlobalFeatures;
 }
 
 export interface SubscriptionDto {

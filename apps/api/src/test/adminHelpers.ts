@@ -1,0 +1,77 @@
+import { randomUUID } from 'node:crypto';
+import { verifyLicence, type Role } from '@casecapture/shared';
+import { hashPassword } from '../lib/password.js';
+import { signAccessToken } from '../lib/tokens.js';
+import { users } from '../db/schema.js';
+import type { TestContext } from './helpers.js';
+
+export const PASSWORD = 'Correct-horse-1';
+let hashPromise: Promise<string> | undefined;
+/** One Argon2 hash for the whole test file (hashing is slow; tests that do not log in never need more). */
+export const passwordHash = () => (hashPromise ??= hashPassword(PASSWORD));
+
+let counter = 0;
+
+export interface TestUser {
+  id: string;
+  email: string;
+  phone: string;
+  token: string;
+}
+
+/** Insert an account straight into the database and mint an access token for it (no registration, no Argon2 cost). */
+export async function makeUser(ctx: TestContext, role: Role = 'user', overrides: Partial<typeof users.$inferInsert> = {}): Promise<TestUser> {
+  counter += 1;
+  const email = overrides.email ?? `${role}${counter}@example.com`;
+  const phone = overrides.phone ?? `+2010${String(10_000_000 + counter).slice(-8)}`;
+  const [row] = await ctx.db
+    .insert(users)
+    .values({ name: `${role} ${counter}`, email, phone, passwordHash: await passwordHash(), role, emailVerifiedAt: new Date(ctx.now()), ...overrides })
+    .returning();
+  return { id: row!.id, email, phone, token: await signAccessToken(ctx.config, { sub: row!.id, role: row!.role as Role }, ctx.now()) };
+}
+
+export function api(ctx: TestContext, token: string | null, path: string, init: { method?: string; body?: unknown } = {}) {
+  return ctx.app.request(path, {
+    method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+  });
+}
+
+export async function json<T = any>(res: Response): Promise<T> {
+  return (await res.json()) as T;
+}
+
+export async function licenceOf(ctx: TestContext, token: string) {
+  const res = await api(ctx, token, '/v1/licence');
+  return verifyLicence((await json(res)).licence, ctx.config.LICENCE_PUBLIC_JWK!);
+}
+
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4];
+export const PNG_BYTES = Uint8Array.from(PNG);
+export const JPEG_BYTES = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
+export const PDF_BYTES = new TextEncoder().encode('%PDF-1.4 test');
+
+/** A dentist submits a payment request for a plan (multipart with a receipt). Returns the created request. */
+export async function submitPlanRequest(ctx: TestContext, token: string, planCode = 'basic', billing = 'monthly', method = 'instapay') {
+  const form = new FormData();
+  const fields: Record<string, string> = { kind: 'plan', planCode, billing, method, senderPhone: '01011112222', transactionRef: `TX-${randomUUID().slice(0, 8)}`, clientRequestId: randomUUID() };
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  form.append('receipt', new File([PNG_BYTES as Uint8Array<ArrayBuffer>], 'receipt.png'));
+  const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  if (res.status !== 201) throw new Error(`submit failed: ${res.status} ${await res.text()}`);
+  return (await json(res)).request as { id: string; referenceCode: string };
+}
+
+/** Send anonymous usage events from a dentist's device. */
+export async function syncEvents(ctx: TestContext, token: string, events: { type: string; data: unknown; at?: number }[]) {
+  const body = { deviceId: randomUUID(), events: events.map((e) => ({ id: randomUUID(), type: e.type, at: e.at ?? ctx.now() - 1000, data: e.data })) };
+  return api(ctx, token, '/v1/sync', { body });
+}
+
+export const exportedEvent = (specialty = 'ortho') => ({
+  type: 'case_exported',
+  data: { caseId: randomUUID(), specialty, caseTypeIndex: 1, formats: ['pptx'], slideCount: 5, photoCount: 10 },
+});
+export const countedEvent = (specialty = 'ortho') => ({ type: 'case_counted', data: { caseId: randomUUID(), specialty } });

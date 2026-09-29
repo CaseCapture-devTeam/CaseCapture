@@ -22,7 +22,12 @@ export interface TestContext {
   close: () => Promise<void>;
 }
 
-export async function createTestContext(): Promise<TestContext> {
+export interface TestContextOptions {
+  /** Staff log in without two-step login (default true, so most tests need no authenticator). */
+  skipStaffMfa?: boolean;
+}
+
+export async function createTestContext(options: TestContextOptions = {}): Promise<TestContext> {
   // Each call creates its own isolated in-memory PGlite instance (not a shared one).
   const handle = createDb('pglite::memory:');
   await runMigrations(handle);
@@ -44,6 +49,7 @@ export async function createTestContext(): Promise<TestContext> {
     RESEND_API_KEY: undefined,
     UPLOAD_DIR: './.data/uploads-test',
     MAIL_FROM: 'CaseCapture <no-reply@casecapture.test>',
+    DEV_SKIP_STAFF_MFA: options.skipStaffMfa ?? true,
   };
 
   // Base the fake clock on the real current time (not an arbitrary fixed date):

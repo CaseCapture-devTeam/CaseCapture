@@ -1,14 +1,29 @@
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
-import { registerSchema, loginSchema, forgotSchema, resetSchema, verifyEmailSchema, isEmail, normalizePhone } from '@casecapture/shared';
+import {
+  registerSchema,
+  loginSchema,
+  forgotSchema,
+  resetSchema,
+  verifyEmailSchema,
+  acceptInviteSchema,
+  mfaEnableSchema,
+  mfaLoginSchema,
+  isEmail,
+  isStaff,
+  normalizePhone,
+  type MfaEnableResponse,
+  type MfaRequiredResponse,
+  type MfaSetupResponse,
+} from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { createRateLimiter, rateLimitMiddleware, clientIp } from '../lib/rateLimit.js';
 import { hashPassword, verifyPassword, getDummyHash } from '../lib/password.js';
-import { signAccessToken } from '../lib/tokens.js';
+import { signAccessToken, signMfaToken, verifyMfaToken } from '../lib/tokens.js';
 import { issueLicence } from '../lib/licence.js';
-import { requireAuth, getAuth } from '../lib/authMiddleware.js';
+import { requireAuth, getAuth, mfaSkipped } from '../lib/authMiddleware.js';
 import {
   createUser,
   findUserByEmail,
@@ -20,13 +35,16 @@ import {
   markEmailVerified,
   type UserRow,
 } from '../services/users.js';
-import { createSessionFamily, rotateSession, revokeSessionByToken, revokeAllForUser, REFRESH_COOKIE_NAME } from '../services/sessions.js';
+import { createSessionFamily, rotateSession, revokeSessionByToken, revokeAllForUser, refreshTtlMs, REFRESH_COOKIE_NAME } from '../services/sessions.js';
 import { createPasswordReset, consumePasswordReset } from '../services/passwordResets.js';
 import { createEmailVerification, consumeEmailVerification } from '../services/emailVerifications.js';
 import { linkEmail } from '../services/mailer.js';
+import { logAuthEvent, requestMeta } from '../services/authEvents.js';
+import { beginTotpSetup, confirmTotpSetup, consumeRecoveryCode, isTotpEnabled, verifyLoginCode } from '../services/staffMfa.js';
+import { getRegistrationSettings } from '../services/consoleSettings.js';
+import { acceptStaffInvite } from '../services/team.js';
 
 const REFRESH_COOKIE_PATH = '/v1/auth';
-const REFRESH_COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60;
 
 export function createAuthRoutes(deps: AppDeps): Hono {
   const app = new Hono();
@@ -35,25 +53,49 @@ export function createAuthRoutes(deps: AppDeps): Hono {
   const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
   const registerLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
   const forgotLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
+  const mfaLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+  const inviteLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
 
-  function setRefreshCookie(c: Context, token: string) {
+  function setRefreshCookie(c: Context, token: string, staff: boolean) {
     setCookie(c, REFRESH_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'Lax',
       path: REFRESH_COOKIE_PATH,
       secure: config.NODE_ENV === 'production',
-      maxAge: REFRESH_COOKIE_MAX_AGE_S,
+      maxAge: Math.floor(refreshTtlMs(staff) / 1000),
     });
   }
 
+  /** Staff who have not switched on two-step login yet get a limited token and must enrol before using the console. */
+  async function needsMfaSetup(user: UserRow): Promise<boolean> {
+    return isStaff(user.role) && !mfaSkipped(config) && !(await isTotpEnabled(db, user.id));
+  }
+
   async function issueAuthPayload(user: UserRow) {
-    const accessToken = await signAccessToken(config, { sub: user.id, role: user.role as 'user' | 'admin' }, now());
+    const setupRequired = await needsMfaSetup(user);
+    const accessToken = await signAccessToken(config, { sub: user.id, role: user.role as never, ...(setupRequired ? { mfa: 'setup_required' as const } : {}) }, now());
     const licence = await issueLicence(config, db, { id: user.id, name: user.name }, now());
-    return { user: toUserDto(user), accessToken, licence };
+    return { user: toUserDto(user), accessToken, licence, ...(setupRequired ? { mfaSetupRequired: true as const } : {}) };
+  }
+
+  /** Everything that happens after a fully verified login (password, and the authenticator code for staff). */
+  async function finishLogin(c: Context, user: UserRow) {
+    const meta = requestMeta(c);
+    await touchLastLogin(db, user.id, new Date(now()));
+    const session = await createSessionFamily(db, user.id, { userAgent: meta.userAgent ?? undefined, ip: meta.ip, deviceLabel: meta.deviceLabel ?? undefined }, now(), isStaff(user.role));
+    setRefreshCookie(c, session.token, isStaff(user.role));
+    await logAuthEvent(db, config, { userId: user.id, type: 'login', meta, now: now() });
+    return c.json(await issueAuthPayload(user), 200);
   }
 
   app.post('/register', rateLimitMiddleware(registerLimiter, now, (c) => clientIp(c)), async (c) => {
     const input = await parseJsonBody(c, registerSchema);
+
+    const isOwnerEmail = !!config.ADMIN_EMAIL && input.email === config.ADMIN_EMAIL.toLowerCase();
+    // The owner can close registration; the owner's own account can always be created.
+    if (!isOwnerEmail && !(await getRegistrationSettings(db)).open) {
+      throw new ApiError(403, 'registration_closed', 'Registration is closed right now.');
+    }
 
     if (await findUserByEmail(db, input.email)) {
       throw new ApiError(409, 'email_taken', 'An account with this email already exists.');
@@ -63,7 +105,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     }
 
     const passwordHash = await hashPassword(input.password);
-    const role = config.ADMIN_EMAIL && input.email === config.ADMIN_EMAIL.toLowerCase() ? 'admin' : 'user';
+    const role = isOwnerEmail ? 'owner' : 'user';
     const user = await createUser(db, { name: input.name, email: input.email, phone: input.phone, passwordHash, role });
 
     const verifyToken = await createEmailVerification(db, user.id, now());
@@ -77,8 +119,9 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     });
     await mailer.send({ to: user.email, ...verifyMail });
 
-    const session = await createSessionFamily(db, user.id, { userAgent: c.req.header('user-agent'), ip: clientIp(c) }, now());
-    setRefreshCookie(c, session.token);
+    const meta = requestMeta(c);
+    const session = await createSessionFamily(db, user.id, { userAgent: meta.userAgent ?? undefined, ip: meta.ip, deviceLabel: meta.deviceLabel ?? undefined }, now(), isStaff(user.role));
+    setRefreshCookie(c, session.token, isStaff(user.role));
 
     const payload = await issueAuthPayload(user);
     return c.json(payload, 201);
@@ -101,21 +144,94 @@ export function createAuthRoutes(deps: AppDeps): Hono {
 
     const passwordHash = user?.passwordHash ?? (await getDummyHash());
     const valid = await verifyPassword(passwordHash, input.password);
+    const meta = requestMeta(c);
 
     if (!user || !valid) {
+      await logAuthEvent(db, config, { userId: user?.id ?? null, type: 'login_failed', meta, now: now(), ...(user ? {} : { identifier: input.identifier }) });
       throw new ApiError(401, 'invalid_credentials', 'Incorrect email/phone or password.');
     }
     if (user.status === 'suspended') {
+      await logAuthEvent(db, config, { userId: user.id, type: 'login_failed', meta, now: now() });
       throw new ApiError(403, 'account_suspended', 'This account has been suspended.');
     }
 
-    await touchLastLogin(db, user.id, new Date(now()));
+    // Staff with two-step login: the password alone opens nothing. No session exists until the code is checked.
+    if (isStaff(user.role) && !mfaSkipped(config) && (await isTotpEnabled(db, user.id))) {
+      const body: MfaRequiredResponse = { mfaRequired: true, mfaToken: await signMfaToken(config, user.id, now()) };
+      return c.json(body, 200);
+    }
 
-    const session = await createSessionFamily(db, user.id, { userAgent: c.req.header('user-agent'), ip }, now());
-    setRefreshCookie(c, session.token);
+    return finishLogin(c, user);
+  });
 
-    const payload = await issueAuthPayload(user);
-    return c.json(payload, 200);
+  // Second step of a staff login.
+  app.post('/mfa', async (c) => {
+    const input = await parseJsonBody(c, mfaLoginSchema);
+    let userId: string;
+    try {
+      userId = await verifyMfaToken(config, input.mfaToken);
+    } catch {
+      throw new ApiError(401, 'invalid_mfa_token', 'This sign-in step has expired. Please enter your password again.');
+    }
+    if (!mfaLimiter.consume(`mfa:${userId}`, now())) {
+      return sendError(c, 429, 'rate_limited', 'Too many attempts. Please try again later.');
+    }
+    const user = await findUserById(db, userId);
+    if (!user || user.status !== 'active' || !isStaff(user.role)) {
+      throw new ApiError(401, 'invalid_mfa_token', 'This sign-in step has expired. Please enter your password again.');
+    }
+
+    const ok = input.code !== undefined ? await verifyLoginCode(db, config, user.id, input.code, now()) : await consumeRecoveryCode(db, user.id, input.recoveryCode!, now());
+    if (!ok) {
+      await logAuthEvent(db, config, { userId: user.id, type: 'mfa_failed', meta: requestMeta(c), now: now() });
+      throw new ApiError(401, 'invalid_mfa_code', 'That code is not correct.');
+    }
+    return finishLogin(c, user);
+  });
+
+  // ---- enrol two-step login (needs a signed-in staff account; works even while the console is still locked)
+  async function requireStaffUser(c: Context): Promise<UserRow> {
+    const user = await findUserById(db, getAuth(c).userId);
+    if (!user || user.status !== 'active' || !isStaff(user.role)) throw new ApiError(403, 'forbidden', 'Staff access is required.');
+    return user;
+  }
+
+  app.get('/mfa/status', requireAuth(config), async (c) => {
+    const user = await requireStaffUser(c);
+    return c.json({ enabled: await isTotpEnabled(db, user.id), required: !mfaSkipped(config) });
+  });
+
+  app.post('/mfa/setup', requireAuth(config), async (c) => {
+    const user = await requireStaffUser(c);
+    const body: MfaSetupResponse = await beginTotpSetup(db, config, { id: user.id, email: user.email }, now());
+    return c.json(body, 200);
+  });
+
+  app.post('/mfa/enable', requireAuth(config), async (c) => {
+    const user = await requireStaffUser(c);
+    const { code } = await parseJsonBody(c, mfaEnableSchema);
+    if (!mfaLimiter.consume(`mfa-enable:${user.id}`, now())) {
+      return sendError(c, 429, 'rate_limited', 'Too many attempts. Please try again later.');
+    }
+    let recoveryCodes: string[];
+    try {
+      recoveryCodes = await confirmTotpSetup(db, config, user.id, code, now());
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'invalid_mfa_code') {
+        await logAuthEvent(db, config, { userId: user.id, type: 'mfa_failed', meta: requestMeta(c), now: now() });
+      }
+      throw err;
+    }
+    await logAuthEvent(db, config, { userId: user.id, type: 'mfa_enabled', meta: requestMeta(c), now: now() });
+    const body: MfaEnableResponse = { recoveryCodes };
+    return c.json(body, 200);
+  });
+
+  // ---- staff invitations (public: the invited person is not a user yet)
+  app.post('/accept-invite', rateLimitMiddleware(inviteLimiter, now, (c) => clientIp(c)), async (c) => {
+    const input = await parseJsonBody(c, acceptInviteSchema);
+    const result = await acceptStaffInvite(deps, input, { ip: clientIp(c), userAgent: c.req.header('user-agent') ?? null });
+    return c.json(result, 200);
   });
 
   app.post('/refresh', async (c) => {
@@ -124,11 +240,17 @@ export function createAuthRoutes(deps: AppDeps): Hono {
       throw new ApiError(401, 'invalid_refresh', 'No refresh token presented.');
     }
 
-    const rotated = await rotateSession(db, token, { userAgent: c.req.header('user-agent'), ip: clientIp(c) }, now());
-    setRefreshCookie(c, rotated.token);
+    const meta = requestMeta(c);
+    const rotated = await rotateSession(db, token, { userAgent: meta.userAgent ?? undefined, ip: meta.ip }, now());
 
     const user = await findUserById(db, rotated.userId);
     if (!user) throw new ApiError(401, 'invalid_refresh', 'Account no longer exists.');
+    if (user.status === 'suspended') {
+      await revokeAllForUser(db, user.id, new Date(now()));
+      throw new ApiError(403, 'account_suspended', 'This account has been suspended.');
+    }
+    setRefreshCookie(c, rotated.token, isStaff(user.role));
+    await logAuthEvent(db, config, { userId: user.id, type: 'refresh', meta, now: now() });
 
     const payload = await issueAuthPayload(user);
     return c.json(payload, 200);
@@ -137,7 +259,8 @@ export function createAuthRoutes(deps: AppDeps): Hono {
   app.post('/logout', async (c) => {
     const token = getCookie(c, REFRESH_COOKIE_NAME);
     if (token) {
-      await revokeSessionByToken(db, token, new Date(now()));
+      const userId = await revokeSessionByToken(db, token, new Date(now()));
+      if (userId) await logAuthEvent(db, config, { userId, type: 'logout', meta: requestMeta(c), now: now() });
     }
     deleteCookie(c, REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
     return c.body(null, 204);
@@ -170,6 +293,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     const passwordHash = await hashPassword(input.password);
     await setPasswordHash(db, consumed.userId, passwordHash, new Date(now()));
     await revokeAllForUser(db, consumed.userId, new Date(now()));
+    await logAuthEvent(db, config, { userId: consumed.userId, type: 'password_reset', meta: requestMeta(c), now: now() });
     return c.json({ ok: true }, 200);
   });
 

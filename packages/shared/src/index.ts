@@ -4,3 +4,6 @@ export * from './licence.js';
 export * from './events.js';
 export * from './sync.js';
 export * from './billing.js';
+export * from './profile.js';
+export * from './settings.js';
+export * from './admin.js';

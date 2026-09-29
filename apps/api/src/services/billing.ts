@@ -1,5 +1,5 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
-import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { STAFF_ROLES } from '@casecapture/shared';
 import type {
   AdminPaymentRequestDto,
   BillingCycle,
@@ -13,8 +13,8 @@ import type {
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import type { Db, DbExecutor } from '../db/client.js';
-import type * as schema from '../db/schema.js';
-import { adminAuditLog, bonusCredits, files, packs, paymentRequests, plans, subscriptions, users } from '../db/schema.js';
+import { lockUser, runTx } from '../db/tx.js';
+import { bonusCredits, files, packs, paymentRequests, plans, subscriptions, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { planOutcome, priceFor, type CurrentSubscriptionInfo, type PlanOutcome } from '../lib/billingMath.js';
 import { generateReferenceCode } from '../lib/referenceCode.js';
@@ -25,6 +25,8 @@ import { adminNewRequestEmail, userApprovedEmail, userRejectedEmail, type Reques
 import { getCurrentSubscription, getQueuedSubscriptions, type PlanRow } from './subscriptions.js';
 import { createNotification } from './notifications.js';
 import { newStorageKey } from './files.js';
+import { audit, type AuditCtx } from './audit.js';
+import { getAllRolePermissions } from './permissions.js';
 
 export type BillingDeps = Pick<AppDeps, 'db' | 'mailer' | 'config' | 'now' | 'storage'>;
 
@@ -35,17 +37,8 @@ type UserRow = typeof users.$inferSelect;
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
-function runTx<T>(db: Db, fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
-  return (db as NodePgDatabase<typeof schema>).transaction((tx) => fn(tx));
-}
-
 function fieldError(path: string, code: string): ApiError {
   return new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path, code }]);
-}
-
-/** Serialise everything that changes one dentist's entitlement (sync ingest uses the same lock). */
-async function lockUser(tx: DbExecutor, userId: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
 }
 
 // ---------------------------------------------------------------- preview
@@ -200,10 +193,28 @@ export async function listOwnRequests(db: Db, userId: string, limit = 100): Prom
   return (rows as RequestJoin[]).map(toPaymentRequestDto);
 }
 
+/** A dentist's payment requests for the console's user page, newest first. */
+export async function listRequestsForUserAdmin(db: Db, userId: string, limit = 100): Promise<AdminPaymentRequestDto[]> {
+  const rows = await selectRequests(db as DbExecutor)
+    .where(eq(paymentRequests.userId, userId))
+    .orderBy(desc(paymentRequests.createdAt), desc(paymentRequests.id))
+    .limit(limit);
+  return (rows as RequestJoin[]).map(toAdminPaymentRequestDto);
+}
+
 export interface AdminListOptions {
   status: PaymentStatus | 'all';
+  /** Reference code, sender phone, transaction reference, or the dentist's name, email or phone. */
+  q?: string;
+  method?: 'instapay' | 'vodafone_cash';
+  planCode?: string;
   cursor?: string;
   limit?: number;
+}
+
+/** Escape LIKE wildcards so a search for "50%" finds "50%" and not everything. */
+export function likePattern(q: string): string {
+  return `%${q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 }
 
 function encodeCursor(createdAt: Date, id: string): string {
@@ -227,6 +238,21 @@ export async function listAdminRequests(db: Db, opts: AdminListOptions): Promise
   const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
   const conditions = [];
   if (opts.status !== 'all') conditions.push(eq(paymentRequests.status, opts.status));
+  if (opts.method) conditions.push(eq(paymentRequests.method, opts.method));
+  if (opts.planCode) conditions.push(eq(plans.code, opts.planCode));
+  if (opts.q && opts.q.trim()) {
+    const like = likePattern(opts.q);
+    conditions.push(
+      or(
+        sql`${paymentRequests.referenceCode} ilike ${like}`,
+        sql`${paymentRequests.senderPhone} ilike ${like}`,
+        sql`${paymentRequests.transactionRef} ilike ${like}`,
+        sql`${users.name} ilike ${like}`,
+        sql`${users.email} ilike ${like}`,
+        sql`${users.phone} ilike ${like}`,
+      )!,
+    );
+  }
   if (opts.cursor) {
     const c = decodeCursor(opts.cursor);
     conditions.push(sql`(${paymentRequests.createdAt}, ${paymentRequests.id}) < (${c.createdAt}::timestamptz, ${c.id}::uuid)`);
@@ -243,11 +269,11 @@ export async function listAdminRequests(db: Db, opts: AdminListOptions): Promise
   };
 }
 
-/** A request with its receipt, if `viewer` may see it (the owner or an admin). */
-export async function getRequestForReceipt(db: Db, requestId: string, viewer: { id: string; role: 'user' | 'admin' }): Promise<{ storageKey: string; mime: string } | undefined> {
+/** A request with its receipt, if `viewer` may see it (the dentist who sent it, or staff who may view requests). */
+export async function getRequestForReceipt(db: Db, requestId: string, viewer: { id: string; canViewAll: boolean }): Promise<{ storageKey: string; mime: string } | undefined> {
   const row = await loadRequestJoin(db, requestId);
   if (!row) return undefined;
-  if (viewer.role !== 'admin' && row.r.userId !== viewer.id) return undefined;
+  if (!viewer.canViewAll && row.r.userId !== viewer.id) return undefined;
   return { storageKey: row.file.storageKey, mime: row.file.mime };
 }
 
@@ -344,7 +370,13 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
       if (!inserted) throw new Error('Could not generate a unique reference code.');
       referenceCode = inserted.referenceCode;
 
-      const admins = await tx.select({ id: users.id }).from(users).where(and(eq(users.role, 'admin'), eq(users.status, 'active')));
+      // Tell every active staff member whose role may decide payments (the owner-edited role permissions decide who that is).
+      const rolePerms = await getAllRolePermissions(tx);
+      const deciderRoles = STAFF_ROLES.filter((role) => rolePerms[role].includes('requests.decide'));
+      const admins = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(and(inArray(users.role, deciderRoles), eq(users.status, 'active')));
       const name = targetName(prepared);
       for (const admin of admins) {
         await createNotification(
@@ -452,7 +484,7 @@ async function sendUserEmail(deps: BillingDeps, to: string, body: { subject: str
  * - Renewal / same or cheaper plan: queued to start when the current (and any queued) subscription ends.
  * - Pack: adds never-expiring bonus cases.
  */
-export async function approveRequest(deps: BillingDeps, adminId: string, requestId: string): Promise<AdminPaymentRequestDto> {
+export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId: string, meta: Record<string, unknown> = {}): Promise<AdminPaymentRequestDto> {
   const { db, now } = deps;
   const at = now();
 
@@ -500,6 +532,7 @@ export async function approveRequest(deps: BillingDeps, adminId: string, request
           planId: plan.id,
           billing,
           status: outcome.scheduled ? 'scheduled' : 'active',
+          source: 'payment',
           startsAt: new Date(outcome.startsAt),
           endsAt: new Date(outcome.endsAt),
           pricePaid: req.amount,
@@ -537,16 +570,17 @@ export async function approveRequest(deps: BillingDeps, adminId: string, request
 
     await tx
       .update(paymentRequests)
-      .set({ status: 'approved', decidedBy: adminId, decidedAt: new Date(at), updatedAt: new Date(at) })
+      .set({ status: 'approved', decidedBy: ctx.actorId, decidedAt: new Date(at), updatedAt: new Date(at) })
       .where(eq(paymentRequests.id, req.id));
-    await tx.insert(adminAuditLog).values({
-      adminId,
-      action: 'payment_request.approve',
-      targetType: 'payment_request',
-      targetId: req.id,
-      data: { userId: req.userId, kind: req.kind, amount: req.amount, referenceCode: req.referenceCode, ...applied },
-      createdAt: new Date(at),
-    });
+    await audit(
+      tx,
+      { ...ctx, now: at },
+      'payment_request.approve',
+      { type: 'payment_request', id: req.id },
+      { status: 'pending' },
+      { status: 'approved' },
+      { userId: req.userId, kind: req.kind, amount: req.amount, referenceCode: req.referenceCode, ...applied, ...meta },
+    );
     await createNotification(tx, req.userId, 'payment_approved', notice, at);
 
     const join = (await loadRequestJoin(tx, req.id))!;
@@ -558,7 +592,7 @@ export async function approveRequest(deps: BillingDeps, adminId: string, request
 }
 
 /** Reject a pending payment with a reason the dentist will see. One transaction: status, audit log and notification. */
-export async function rejectRequest(deps: BillingDeps, adminId: string, requestId: string, note: string): Promise<AdminPaymentRequestDto> {
+export async function rejectRequest(deps: BillingDeps, ctx: AuditCtx, requestId: string, note: string): Promise<AdminPaymentRequestDto> {
   const { db, now } = deps;
   const at = now();
 
@@ -566,16 +600,17 @@ export async function rejectRequest(deps: BillingDeps, adminId: string, requestI
     const req = await lockPendingRequest(tx, requestId);
     await tx
       .update(paymentRequests)
-      .set({ status: 'rejected', adminNote: note, decidedBy: adminId, decidedAt: new Date(at), updatedAt: new Date(at) })
+      .set({ status: 'rejected', adminNote: note, decidedBy: ctx.actorId, decidedAt: new Date(at), updatedAt: new Date(at) })
       .where(eq(paymentRequests.id, req.id));
-    await tx.insert(adminAuditLog).values({
-      adminId,
-      action: 'payment_request.reject',
-      targetType: 'payment_request',
-      targetId: req.id,
-      data: { userId: req.userId, kind: req.kind, amount: req.amount, referenceCode: req.referenceCode, note },
-      createdAt: new Date(at),
-    });
+    await audit(
+      tx,
+      { ...ctx, now: at },
+      'payment_request.reject',
+      { type: 'payment_request', id: req.id },
+      { status: 'pending' },
+      { status: 'rejected' },
+      { userId: req.userId, kind: req.kind, amount: req.amount, referenceCode: req.referenceCode, note },
+    );
     const join = (await loadRequestJoin(tx, req.id))!;
     await createNotification(
       tx,

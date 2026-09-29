@@ -1,7 +1,11 @@
 import { eq } from 'drizzle-orm';
 import type { LicenceClaims, PaymentInstructions } from '@casecapture/shared';
-import type { Db } from '../db/client.js';
+import type { Db, DbExecutor } from '../db/client.js';
 import { appSettings } from '../db/schema.js';
+
+/** Public path of a stored QR image (served without a login by GET /v1/public/files/:id). */
+export const QR_PUBLIC_PATH = '/v1/public/files';
+export const qrUrlFor = (qrFileId: string | null): string | null => (qrFileId ? `${QR_PUBLIC_PATH}/${qrFileId}` : null);
 
 export interface AppSettings {
   trialCases: number;
@@ -34,8 +38,8 @@ export function parseFeatures(value: unknown, fallback: LicenceClaims['features'
   };
 }
 
-async function getSetting(db: Db, key: string): Promise<unknown> {
-  const rows = await db.select().from(appSettings).where(eq(appSettings.key, key)).limit(1);
+export async function getSetting(db: Db | DbExecutor, key: string): Promise<unknown> {
+  const rows = await (db as DbExecutor).select().from(appSettings).where(eq(appSettings.key, key)).limit(1);
   return rows[0]?.value;
 }
 
@@ -56,14 +60,14 @@ export async function getAppSettings(db: Db): Promise<AppSettings> {
 }
 
 const EMPTY_PAYMENT_INSTRUCTIONS: PaymentInstructions = {
-  instapay: { ipa: '', link: '', holder: '' },
+  instapay: { ipa: '', link: '', holder: '', qrUrl: null },
   vodafone_cash: { number: '', holder: '' },
   note_en: '',
   note_ar: '',
 };
 
 /** How dentists pay (InstaPay address, Vodafone Cash number...). Malformed or missing values fall back to blanks. */
-export async function getPaymentInstructions(db: Db): Promise<PaymentInstructions> {
+export async function getPaymentInstructions(db: Db | DbExecutor): Promise<PaymentInstructions> {
   const raw = await getSetting(db, 'payment_instructions');
   if (typeof raw !== 'object' || raw === null) return EMPTY_PAYMENT_INSTRUCTIONS;
   const v = raw as Record<string, unknown>;
@@ -72,7 +76,7 @@ export async function getPaymentInstructions(db: Db): Promise<PaymentInstruction
   const ip = obj(v.instapay);
   const vc = obj(v.vodafone_cash);
   return {
-    instapay: { ipa: str(ip.ipa), link: str(ip.link), holder: str(ip.holder) },
+    instapay: { ipa: str(ip.ipa), link: str(ip.link), holder: str(ip.holder), qrUrl: qrUrlFor(typeof ip.qrFileId === 'string' ? ip.qrFileId : null) },
     vodafone_cash: { number: str(vc.number), holder: str(vc.holder) },
     note_en: str(v.note_en),
     note_ar: str(v.note_ar),

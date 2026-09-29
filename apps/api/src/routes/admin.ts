@@ -1,52 +1,157 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { PAYMENT_STATUSES, rejectRequestSchema } from '@casecapture/shared';
+import { PAYMENT_METHODS, PAYMENT_STATUSES, SUBSCRIPTION_STATUSES, bulkApproveSchema, cancelSubscriptionSchema, rejectRequestSchema, type AdminMeResponse, type StaffRole } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
+import { getStaff, requirePermission } from '../lib/authMiddleware.js';
+import { csvResponse, toCsv } from '../lib/csv.js';
+import { UUID_RE } from '../lib/cursor.js';
 import { ApiError } from '../lib/errors.js';
-import { getAuth, requireAdmin } from '../lib/authMiddleware.js';
 import { parseJsonBody } from '../lib/validate.js';
+import { parseQuery, uuidParam } from './adminHelpers.js';
+import { createAdminUserRoutes } from './adminUsers.js';
+import { createAdminSettingsRoutes } from './adminSettings.js';
+import { createAdminTeamRoutes } from './adminTeam.js';
+import { audit, auditCtx, listAudit } from '../services/audit.js';
+import { getOverview } from '../services/adminOverview.js';
+import { bulkApprove, cancelSubscription, listSubscriptions } from '../services/adminBilling.js';
 import { approveRequest, listAdminRequests, rejectRequest } from '../services/billing.js';
+import { isTotpEnabled } from '../services/staffMfa.js';
+import { findUserById } from '../services/users.js';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CSV_MAX_ROWS = 5000;
 
-const listQuerySchema = z.object({
+const requestsQuerySchema = z.object({
   status: z.enum([...PAYMENT_STATUSES, 'all']).default('pending'),
+  q: z.string().trim().max(100).optional(),
+  method: z.enum(PAYMENT_METHODS).optional(),
+  planCode: z
+    .string()
+    .max(40)
+    .regex(/^[a-z0-9][a-z0-9_-]*$/)
+    .optional(),
   cursor: z.string().min(1).max(200).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 
-/** Minimal admin API for reviewing payments. Every route requires an admin account (403 otherwise). */
+const subscriptionsQuerySchema = z.object({
+  status: z.enum(SUBSCRIPTION_STATUSES).optional(),
+  plan: z
+    .string()
+    .max(40)
+    .regex(/^[a-z0-9][a-z0-9_-]*$/)
+    .optional(),
+  expiringWithinDays: z.coerce.number().int().min(1).max(3650).optional(),
+  q: z.string().trim().max(100).optional(),
+  cursor: z.string().min(1).max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  format: z.enum(['json', 'csv']).optional(),
+});
+
+const date = z
+  .string()
+  .refine((v) => !Number.isNaN(Date.parse(v)))
+  .transform((v) => new Date(v));
+
+const auditQuerySchema = z.object({
+  actor: z.uuid().optional(),
+  action: z.string().max(80).optional(),
+  targetType: z.string().max(40).optional(),
+  targetId: z.string().max(80).optional(),
+  from: date.optional(),
+  to: date.optional(),
+  cursor: z.string().min(1).max(300).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+  format: z.enum(['json', 'csv']).optional(),
+});
+
+/**
+ * The Owner Console API. Every route names the permission it needs; the role is re-read from the database on every
+ * request (see requirePermission), so the screen hiding a button is never the only protection.
+ */
 export function createAdminRoutes(deps: AppDeps): Hono {
   const app = new Hono();
-  app.use('/admin/*', requireAdmin(deps.config, deps.db));
+  const { db, now } = deps;
+  const perm = (p?: Parameters<typeof requirePermission>[2]) => requirePermission(deps.config, db, p);
+  const ctxOf = (c: Parameters<typeof getStaff>[0]) => auditCtx(c, getStaff(c).userId, now());
 
-  app.get('/admin/payment-requests', async (c) => {
-    const query = listQuerySchema.safeParse(c.req.query());
-    if (!query.success) {
-      throw new ApiError(
-        422,
-        'validation_failed',
-        'Some query parameters are invalid.',
-        query.error.issues.map((i) => ({ path: i.path.join('.'), code: i.code })),
-      );
-    }
-    return c.json(await listAdminRequests(deps.db, query.data));
+  // Console answers hold accounts and money details: never let a browser or proxy keep a copy.
+  app.use('/admin/*', async (c, next) => {
+    await next();
+    c.header('Cache-Control', 'no-store');
   });
 
-  app.post('/admin/payment-requests/:id/approve', async (c) => {
+  // ---- who am I (any staff member)
+  app.get('/admin/me', perm(), async (c) => {
+    const staff = getStaff(c);
+    const user = await findUserById(db, staff.userId);
+    if (!user) throw new ApiError(404, 'not_found', 'User not found.');
+    const body: AdminMeResponse = {
+      user: { id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role as StaffRole },
+      role: staff.role,
+      permissions: staff.permissions,
+      mfa: { enabled: await isTotpEnabled(db, user.id) },
+    };
+    return c.json(body);
+  });
+
+  // ---- overview
+  app.get('/admin/overview', perm('overview.view'), async (c) => c.json(await getOverview(db, now())));
+
+  // ---- payment requests
+  app.get('/admin/payment-requests', perm('requests.view'), async (c) => c.json(await listAdminRequests(db, parseQuery(c, requestsQuerySchema))));
+
+  // Approve up to 50 requests at once; each one runs in its own transaction and reports its own result.
+  app.post('/admin/payment-requests/bulk-approve', perm('requests.decide'), async (c) => {
+    const { ids } = await parseJsonBody(c, bulkApproveSchema);
+    return c.json({ results: await bulkApprove(deps, ctxOf(c), ids) });
+  });
+
+  app.post('/admin/payment-requests/:id/approve', perm('requests.decide'), async (c) => {
     const id = c.req.param('id');
     if (!UUID_RE.test(id)) throw new ApiError(404, 'not_found', 'Payment request not found.');
-    const request = await approveRequest(deps, getAuth(c).userId, id);
-    return c.json({ request });
+    return c.json({ request: await approveRequest(deps, ctxOf(c), id) });
   });
 
-  app.post('/admin/payment-requests/:id/reject', async (c) => {
+  app.post('/admin/payment-requests/:id/reject', perm('requests.decide'), async (c) => {
     const id = c.req.param('id');
     if (!UUID_RE.test(id)) throw new ApiError(404, 'not_found', 'Payment request not found.');
     const { note } = await parseJsonBody(c, rejectRequestSchema);
-    const request = await rejectRequest(deps, getAuth(c).userId, id, note);
-    return c.json({ request });
+    return c.json({ request: await rejectRequest(deps, ctxOf(c), id, note) });
   });
+
+  // ---- subscriptions
+  app.get('/admin/subscriptions', perm('subscriptions.view'), async (c) => {
+    const { format, ...filter } = parseQuery(c, subscriptionsQuerySchema);
+    if (format !== 'csv') return c.json(await listSubscriptions(db, filter, now()));
+
+    const result = await listSubscriptions(db, { ...filter, cursor: undefined, limit: CSV_MAX_ROWS }, now(), CSV_MAX_ROWS);
+    await audit(db, ctxOf(c), 'export.subscriptions', { type: 'export', id: 'subscriptions' }, null, null, { rows: result.items.length, filter });
+    const headers = ['id', 'userName', 'userEmail', 'userPhone', 'plan', 'billing', 'status', 'startsAt', 'endsAt', 'daysLeft', 'pricePaidPiasters', 'extraDays', 'source', 'endedReason'];
+    const rows = result.items.map((s) => [s.id, s.user.name, s.user.email, s.user.phone, s.planCode, s.billing, s.status, s.startsAt, s.endsAt, s.daysLeft, s.pricePaid, s.extraDays, s.source, s.endedReason]);
+    return csvResponse(c, 'subscriptions.csv', toCsv(headers, rows));
+  });
+
+  app.post('/admin/subscriptions/:id/cancel', perm('subscriptions.edit'), async (c) => {
+    const id = uuidParam(c, 'id', 'Subscription');
+    const { reason } = await parseJsonBody(c, cancelSubscriptionSchema);
+    return c.json({ subscription: await cancelSubscription(db, ctxOf(c), id, reason) });
+  });
+
+  // ---- audit log
+  app.get('/admin/audit', perm('audit.view'), async (c) => {
+    const { format, ...filter } = parseQuery(c, auditQuerySchema);
+    if (format !== 'csv') return c.json(await listAudit(db, filter));
+
+    const result = await listAudit(db, { ...filter, cursor: undefined, limit: CSV_MAX_ROWS }, CSV_MAX_ROWS);
+    await audit(db, ctxOf(c), 'export.audit', { type: 'export', id: 'audit' }, null, null, { rows: result.items.length });
+    const headers = ['id', 'createdAt', 'actorId', 'actorEmail', 'action', 'targetType', 'targetId', 'ip', 'userAgent', 'before', 'after', 'data'];
+    const rows = result.items.map((r) => [r.id, r.createdAt, r.actor?.id, r.actor?.email, r.action, r.targetType, r.targetId, r.ip, r.userAgent, r.before, r.after, r.data]);
+    return csvResponse(c, 'audit-log.csv', toCsv(headers, rows));
+  });
+
+  app.route('/', createAdminUserRoutes(deps));
+  app.route('/', createAdminSettingsRoutes(deps));
+  app.route('/', createAdminTeamRoutes(deps));
 
   return app;
 }

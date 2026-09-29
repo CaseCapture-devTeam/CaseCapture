@@ -869,10 +869,10 @@ describe('audit log', () => {
     const rows = await ctx.db.select().from(adminAuditLog);
     expect(rows).toHaveLength(2);
     const approveRow = rows.find((r) => r.action === 'payment_request.approve')!;
-    expect(approveRow).toMatchObject({ adminId: admin.userId, targetType: 'payment_request', targetId: a.id });
+    expect(approveRow).toMatchObject({ actorId: admin.userId, targetType: 'payment_request', targetId: a.id });
     expect(approveRow.data).toMatchObject({ userId: doc.userId, kind: 'plan', amount: 30_000, referenceCode: a.referenceCode, isUpgrade: false, extraDays: 0, scheduled: false });
     const rejectRow = rows.find((r) => r.action === 'payment_request.reject')!;
-    expect(rejectRow).toMatchObject({ adminId: admin.userId, targetId: b.id });
+    expect(rejectRow).toMatchObject({ actorId: admin.userId, targetId: b.id });
     expect(rejectRow.data).toMatchObject({ note: 'Wrong amount', amount: 10_000 });
     await ctx.close();
   });

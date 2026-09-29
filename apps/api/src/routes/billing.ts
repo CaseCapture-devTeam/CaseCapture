@@ -9,7 +9,7 @@ import {
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { ApiError, sendError } from '../lib/errors.js';
-import { getAuth, requireAuth } from '../lib/authMiddleware.js';
+import { getAuth, loadStaffAccess, requireAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { cancelRequest, createPaymentRequest, getRequestForReceipt, listOwnRequests, previewRequest } from '../services/billing.js';
@@ -127,7 +127,13 @@ export function createBillingRoutes(deps: AppDeps): Hono {
     const viewer = await findUserById(db, userId);
     if (!viewer) return sendError(c, 401, 'unauthorized', 'Account no longer exists.');
     // Same 404 for "not yours" and "does not exist", so ids cannot be probed.
-    const found = await getRequestForReceipt(db, id, { id: viewer.id, role: viewer.role as 'user' | 'admin' });
+    // Staff may open any receipt only if their role may view payment requests (and two-step login is satisfied).
+    let canViewAll = false;
+    if (viewer.role !== 'user') {
+      const access = await loadStaffAccess(config, db, viewer.id);
+      canViewAll = typeof access === 'object' && access.permissions.includes('requests.view');
+    }
+    const found = await getRequestForReceipt(db, id, { id: viewer.id, canViewAll });
     if (!found) return sendError(c, 404, 'not_found', 'Receipt not found.');
     const bytes = await storage.get(found.storageKey);
     if (!bytes) return sendError(c, 404, 'not_found', 'Receipt not found.');

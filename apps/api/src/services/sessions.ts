@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
-import type { Db } from '../db/client.js';
-import { sessions } from '../db/schema.js';
+import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import type { Db, DbExecutor } from '../db/client.js';
+import { sessions, users } from '../db/schema.js';
+import { deviceLabelFromUserAgent } from './authEvents.js';
 import { generateOpaqueToken, hashToken } from '../lib/tokens.js';
 import { ApiError } from '../lib/errors.js';
 
 export const REFRESH_TOKEN_TTL_DAYS = 30;
+/** Staff sessions are shorter than dentists' (12 hours instead of 30 days). */
+export const STAFF_REFRESH_TOKEN_TTL_HOURS = 12;
 export const REFRESH_COOKIE_NAME = 'cc_refresh';
 
 export interface SessionMeta {
@@ -21,22 +24,26 @@ export interface IssuedSession {
   expiresAt: Date;
 }
 
-function expiryFrom(now: number): Date {
-  return new Date(now + REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
+export function refreshTtlMs(staff: boolean): number {
+  return staff ? STAFF_REFRESH_TOKEN_TTL_HOURS * 60 * 60 * 1000 : REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
+}
+
+function expiryFrom(now: number, staff: boolean): Date {
+  return new Date(now + refreshTtlMs(staff));
 }
 
 /** Start a brand-new session family (login / register). */
-export async function createSessionFamily(db: Db, userId: string, meta: SessionMeta, now: number): Promise<IssuedSession> {
+export async function createSessionFamily(db: Db, userId: string, meta: SessionMeta, now: number, staff = false): Promise<IssuedSession> {
   const familyId = randomUUID();
   const { token, hash } = generateOpaqueToken();
-  const expiresAt = expiryFrom(now);
+  const expiresAt = expiryFrom(now, staff);
   const [row] = await db
     .insert(sessions)
     .values({
       userId,
       familyId,
       tokenHash: hash,
-      deviceLabel: meta.deviceLabel,
+      deviceLabel: meta.deviceLabel ?? deviceLabelFromUserAgent(meta.userAgent),
       userAgent: meta.userAgent,
       ip: meta.ip,
       expiresAt,
@@ -77,8 +84,10 @@ export async function rotateSession(db: Db, presentedToken: string, meta: Sessio
     throw new ApiError(401, 'refresh_expired', 'Session expired, please sign in again.');
   }
 
+  // Staff sessions keep the short lifetime when they rotate.
+  const [owner] = await db.select({ role: users.role }).from(users).where(eq(users.id, current.userId)).limit(1);
   const { token, hash: newHash } = generateOpaqueToken();
-  const expiresAt = expiryFrom(now);
+  const expiresAt = expiryFrom(now, !!owner && owner.role !== 'user');
 
   const [next] = await db
     .insert(sessions)
@@ -99,9 +108,11 @@ export async function rotateSession(db: Db, presentedToken: string, meta: Sessio
   return { token, sessionId: next.id, familyId: current.familyId, userId: current.userId, expiresAt };
 }
 
-export async function revokeSessionByToken(db: Db, presentedToken: string, now: Date): Promise<void> {
+/** Sign out one device. Returns the user the session belonged to (for the sign-in history), if it was found. */
+export async function revokeSessionByToken(db: Db, presentedToken: string, now: Date): Promise<string | undefined> {
   const hash = hashToken(presentedToken);
-  await db.update(sessions).set({ revokedAt: now }).where(eq(sessions.tokenHash, hash));
+  const [row] = await (db as DbExecutor).update(sessions).set({ revokedAt: now }).where(eq(sessions.tokenHash, hash)).returning({ userId: sessions.userId });
+  return row?.userId;
 }
 
 export async function revokeFamily(db: Db, familyId: string, now: Date): Promise<void> {
@@ -111,6 +122,21 @@ export async function revokeFamily(db: Db, familyId: string, now: Date): Promise
     .where(eq(sessions.familyId, familyId));
 }
 
-export async function revokeAllForUser(db: Db, userId: string, now: Date): Promise<void> {
-  await db.update(sessions).set({ revokedAt: now }).where(eq(sessions.userId, userId));
+/** Sign the person out everywhere. Returns how many devices were still signed in. */
+export async function revokeAllForUser(db: Db | DbExecutor, userId: string, now: Date): Promise<number> {
+  const rows = await (db as DbExecutor)
+    .update(sessions)
+    .set({ revokedAt: now })
+    .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)))
+    .returning({ id: sessions.id });
+  return rows.length;
+}
+
+/** Devices that are signed in right now (not revoked, not expired), most recently used first. */
+export async function listActiveSessions(db: Db | DbExecutor, userId: string, now: number) {
+  return (db as DbExecutor)
+    .select()
+    .from(sessions)
+    .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt), gt(sessions.expiresAt, new Date(now))))
+    .orderBy(desc(sessions.lastUsedAt));
 }

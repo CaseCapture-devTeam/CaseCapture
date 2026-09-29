@@ -8,6 +8,7 @@ import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { findUserById } from '../services/users.js';
 import { ingestSyncBatch } from '../services/syncIngest.js';
 import { listUnreadNotifications } from '../services/notifications.js';
+import { getRegistrationSettings } from '../services/consoleSettings.js';
 
 export const SYNC_RATE_LIMIT_PER_MINUTE = 120;
 /** Unread notifications returned with each sync. */
@@ -49,6 +50,10 @@ export function createSyncRoutes(deps: AppDeps): Hono {
     const user = await findUserById(db, userId);
     if (!user) return sendError(c, 401, 'unauthorized', 'Account no longer exists.');
     if (user.status === 'suspended') return sendError(c, 403, 'account_suspended', 'This account has been suspended.');
+    // The owner can require a verified email before a dentist's device may sync.
+    if (!user.emailVerifiedAt && (await getRegistrationSettings(db)).emailVerificationRequired) {
+      return sendError(c, 403, 'email_unverified', 'Please verify your email address to continue.');
+    }
 
     const { accepted } = await ingestSyncBatch(db, userId, parsed.data, now());
     const licence = await issueLicence(config, db, { id: user.id, name: user.name }, now());

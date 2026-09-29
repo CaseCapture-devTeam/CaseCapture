@@ -1,0 +1,272 @@
+import { desc, eq, sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
+import type {
+  AdminCaseDto,
+  AdminNoteDto,
+  AdminSessionDto,
+  AdminSubscriptionDto,
+  AdminUserDetailResponse,
+  AdminUserProfileDto,
+  AdminUserRowDto,
+  AdminUsersResponse,
+  BillingCycle,
+  ClinicType,
+  Governorate,
+  Role,
+} from '@casecapture/shared';
+import type { Db } from '../db/client.js';
+import { queryRows } from '../db/tx.js';
+import { adminNotes, caseFingerprints, users } from '../db/schema.js';
+import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
+import { monthlyPeriod } from '../lib/period.js';
+import { getEntitlement } from './entitlement.js';
+import { getUsage } from './usage.js';
+import { getAppSettings } from './settings.js';
+import { getCurrentSubscription, getQueuedSubscriptions, getSubscriptionHistory, toSubscriptionDto, type SubscriptionWithPlan } from './subscriptions.js';
+import { likePattern, listRequestsForUserAdmin } from './billing.js';
+import { listActiveSessions } from './sessions.js';
+import { getTimeline } from './adminTimeline.js';
+import { isoSql, num } from './adminOverview.js';
+
+export interface UserListFilter {
+  q?: string;
+  role?: string;
+  /** 'trial' (no subscription, free cases left) | 'none' (no subscription, trial used up) | a plan code. */
+  plan?: string;
+  status?: 'active' | 'suspended';
+  specialty?: string;
+  governorate?: string;
+  /** Active (signed in or synced) within this many days. */
+  activeWithin?: number;
+  /** All-time counted cases at least this many. */
+  casesMin?: number;
+  sort?: 'createdAt' | 'lastActive' | 'name' | 'casesTotal';
+  dir?: 'asc' | 'desc';
+  cursor?: string;
+  limit?: number;
+}
+
+interface ListRow {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  status: string;
+  created_at_iso: string;
+  governorate: string | null;
+  main_specialty: string | null;
+  plan_code: string | null;
+  billing: string | null;
+  sub_starts_at_iso: string | null;
+  sub_ends_at_iso: string | null;
+  trial_used: unknown;
+  trial_limit: unknown;
+  cases_total: unknown;
+  last_active_iso: string | null;
+}
+
+const ORDER_COLUMNS = { createdAt: 'created_at', lastActive: 'last_active_at', name: 'lower(name)', casesTotal: 'cases_total' } as const;
+
+/** The dentists table: one row per account with plan, usage and activity, computed in one query. */
+function baseQuery(now: number, trialCases: number): SQL {
+  const at = sql`${new Date(now).toISOString()}::timestamptz`;
+  return sql`
+    with cur as (
+      select distinct on (s.user_id) s.user_id, p.code as plan_code, s.billing, s.starts_at, s.ends_at
+      from subscriptions s join plans p on p.id = s.plan_id
+      where s.status in ('active', 'scheduled') and s.starts_at <= ${at} and s.ends_at > ${at}
+      order by s.user_id, s.starts_at desc
+    ),
+    base as (
+      select
+        u.id, u.name, u.email, u.phone, u.role, u.status, u.created_at, u.governorate, u.main_specialty,
+        ${isoSql('u.created_at')} as created_at_iso,
+        cur.plan_code, cur.billing,
+        ${isoSql('cur.starts_at')} as sub_starts_at_iso,
+        ${isoSql('cur.ends_at')} as sub_ends_at_iso,
+        (select count(*)::int from quota_ledger q where q.user_id = u.id and q.source = 'trial') as trial_used,
+        coalesce(u.trial_limit_override, ${trialCases}::int) as trial_limit,
+        (select count(*)::int from quota_ledger q where q.user_id = u.id) as cases_total,
+        greatest(u.last_login_at, (select max(e.occurred_at) from usage_events e where e.user_id = u.id)) as last_active_at,
+        ${isoSql('greatest(u.last_login_at, (select max(e.occurred_at) from usage_events e where e.user_id = u.id))')} as last_active_iso
+      from users u left join cur on cur.user_id = u.id
+    )`;
+}
+
+function whereClause(f: UserListFilter, now: number): SQL {
+  const parts: SQL[] = [];
+  if (f.q && f.q.trim()) {
+    const like = likePattern(f.q);
+    parts.push(sql`(name ilike ${like} or email ilike ${like} or phone ilike ${like})`);
+  }
+  if (f.role === 'staff') parts.push(sql`role <> 'user'`);
+  else if (f.role) parts.push(sql`role = ${f.role}`);
+  if (f.status) parts.push(sql`status = ${f.status}`);
+  if (f.plan === 'trial') parts.push(sql`(plan_code is null and trial_used < trial_limit)`);
+  else if (f.plan === 'none') parts.push(sql`(plan_code is null and trial_used >= trial_limit)`);
+  else if (f.plan) parts.push(sql`plan_code = ${f.plan}`);
+  if (f.specialty) parts.push(sql`main_specialty = ${f.specialty}`);
+  if (f.governorate) parts.push(sql`governorate = ${f.governorate}`);
+  if (f.activeWithin !== undefined) parts.push(sql`last_active_at >= ${new Date(now - f.activeWithin * 86_400_000).toISOString()}::timestamptz`);
+  if (f.casesMin !== undefined) parts.push(sql`cases_total >= ${f.casesMin}`);
+  return parts.length > 0 ? sql`where ${sql.join(parts, sql` and `)}` : sql``;
+}
+
+/** Cases counted against each dentist's plan in their CURRENT monthly window, for one page of rows, in a single query. */
+async function casesThisPeriod(db: Db, rows: ListRow[], now: number): Promise<Map<string, number>> {
+  const withPlan = rows.filter((r) => r.plan_code && r.sub_starts_at_iso);
+  const out = new Map<string, number>();
+  if (withPlan.length === 0) return out;
+  const tuples = withPlan.map((r) => {
+    const period = monthlyPeriod(Date.parse(r.sub_starts_at_iso!), now);
+    return sql`(${r.id}::uuid, ${new Date(period.start).toISOString()}::timestamptz, ${new Date(period.end).toISOString()}::timestamptz)`;
+  });
+  const counts = await queryRows<{ uid: string; n: unknown }>(
+    db,
+    sql`
+      select v.uid::text as uid, count(q.id)::int as n
+      from (values ${sql.join(tuples, sql`, `)}) as v(uid, ps, pe)
+      left join quota_ledger q on q.user_id = v.uid and q.source = 'plan' and q.counted_at >= v.ps and q.counted_at < v.pe
+      group by v.uid`,
+  );
+  for (const r of counts) out.set(r.uid, num(r.n));
+  return out;
+}
+
+export async function listUsers(db: Db, filter: UserListFilter, now: number, maxLimit = 100): Promise<AdminUsersResponse> {
+  const limit = Math.min(Math.max(filter.limit ?? 25, 1), maxLimit);
+  const offset = decodeOffsetCursor(filter.cursor);
+  const settings = await getAppSettings(db);
+  const sort = filter.sort ?? 'createdAt';
+  const dir = (filter.dir ?? (sort === 'name' ? 'asc' : 'desc')) === 'asc' ? 'asc' : 'desc';
+  const orderBy = sql.raw(`${ORDER_COLUMNS[sort]} ${dir}${sort === 'lastActive' ? ' nulls last' : ''}, id`);
+  const base = baseQuery(now, settings.trialCases);
+  const where = whereClause(filter, now);
+
+  const rows = await queryRows<ListRow>(db, sql`${base} select * from base ${where} order by ${orderBy} limit ${limit + 1} offset ${offset}`);
+  const [count] = await queryRows<{ n: unknown }>(db, sql`${base} select count(*)::int as n from base ${where}`);
+  const page = rows.slice(0, limit);
+  const used = await casesThisPeriod(db, page, now);
+
+  const items: AdminUserRowDto[] = page.map((r) => ({
+    id: r.id,
+    name: r.name,
+    email: r.email,
+    phone: r.phone,
+    role: r.role as Role,
+    status: r.status as 'active' | 'suspended',
+    planCode: r.plan_code ?? 'trial',
+    billing: (r.billing as BillingCycle | null) ?? null,
+    subEndsAt: r.sub_ends_at_iso,
+    casesUsedThisPeriod: used.get(r.id) ?? 0,
+    casesTotal: num(r.cases_total),
+    trialUsed: num(r.trial_used),
+    trialLimit: num(r.trial_limit),
+    lastActiveAt: r.last_active_iso,
+    createdAt: r.created_at_iso,
+    governorate: r.governorate,
+    mainSpecialty: r.main_specialty,
+  }));
+  return { items, total: num(count?.n), nextCursor: rows.length > limit ? encodeOffsetCursor(offset + limit) : null };
+}
+
+// ---------------------------------------------------------------- one user
+
+function toProfile(u: typeof users.$inferSelect): AdminUserProfileDto {
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    phone: u.phone,
+    role: u.role as Role,
+    status: u.status as 'active' | 'suspended',
+    suspendedReason: u.suspendedReason,
+    emailVerified: u.emailVerifiedAt !== null,
+    trialLimitOverride: u.trialLimitOverride,
+    lastLoginAt: u.lastLoginAt ? u.lastLoginAt.toISOString() : null,
+    createdAt: u.createdAt.toISOString(),
+    governorate: u.governorate as Governorate | null,
+    city: u.city,
+    mainSpecialty: u.mainSpecialty,
+    clinicType: u.clinicType as ClinicType | null,
+    marketingOptIn: u.marketingOptIn,
+  };
+}
+
+const toAdminSub = (row: SubscriptionWithPlan): AdminSubscriptionDto => ({ ...toSubscriptionDto(row), source: row.sub.source as 'payment' | 'admin' });
+
+/** Everything the dentist's page in the console shows. Never contains patient data (there is none on the server). */
+export async function getUserDetail(db: Db, userId: string, now: number, timeline: { cursor?: string; limit?: number } = {}): Promise<AdminUserDetailResponse | undefined> {
+  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  if (!user) return undefined;
+
+  const settings = await getAppSettings(db);
+  const ent = await getEntitlement(db, userId, now, settings);
+  const usage = await getUsage(db, userId, ent);
+  const [granted] = await queryRows<{ n: unknown }>(db, sql`select coalesce(sum(cases), 0)::int as n from bonus_credits where user_id = ${userId}::uuid`);
+
+  const [current, queued, history] = await Promise.all([getCurrentSubscription(db, userId, now), getQueuedSubscriptions(db, userId, now), getSubscriptionHistory(db, userId)]);
+  const [requests, caseRows, sessionRows, noteRows, timelinePage] = await Promise.all([
+    listRequestsForUserAdmin(db, userId),
+    db.select().from(caseFingerprints).where(eq(caseFingerprints.userId, userId)).orderBy(desc(caseFingerprints.createdAt)).limit(200),
+    listActiveSessions(db, userId, now),
+    db
+      .select({ note: adminNotes, authorName: users.name })
+      .from(adminNotes)
+      .leftJoin(users, eq(adminNotes.authorId, users.id))
+      .where(eq(adminNotes.userId, userId))
+      .orderBy(desc(adminNotes.createdAt)),
+    getTimeline(db, userId, now, timeline),
+  ]);
+
+  const cases: AdminCaseDto[] = caseRows.map((c) => ({
+    caseUuid: c.caseUuid,
+    specialty: c.specialty,
+    caseTypeIndex: c.caseTypeIndex,
+    status: c.status,
+    createdAt: c.createdAt.toISOString(),
+    firstExportedAt: c.firstExportedAt ? c.firstExportedAt.toISOString() : null,
+    lastExportedAt: c.lastExportedAt ? c.lastExportedAt.toISOString() : null,
+    exportCount: c.exportCount,
+    formats: c.formats,
+    photoCount: c.photoCount,
+    slideCount: c.slideCount,
+    deletedAt: c.deletedAt ? c.deletedAt.toISOString() : null,
+  }));
+  const sessions: AdminSessionDto[] = sessionRows.map((s) => ({
+    id: s.id,
+    deviceLabel: s.deviceLabel,
+    userAgent: s.userAgent,
+    ip: s.ip,
+    createdAt: s.createdAt.toISOString(),
+    lastUsedAt: s.lastUsedAt.toISOString(),
+    expiresAt: s.expiresAt.toISOString(),
+  }));
+  const notes: AdminNoteDto[] = noteRows.map((r) => ({
+    id: r.note.id,
+    text: r.note.text,
+    author: r.note.authorId ? { id: r.note.authorId, name: r.authorName ?? '' } : null,
+    createdAt: r.note.createdAt.toISOString(),
+  }));
+
+  return {
+    profile: toProfile(user),
+    quota: {
+      trial: { limit: ent.trialLimit, used: usage.trialUsed, remaining: Math.max(0, ent.trialLimit - usage.trialUsed), override: user.trialLimitOverride },
+      monthlyLimit: ent.monthlyLimit,
+      usedThisPeriod: usage.usedThisPeriod,
+      periodStart: ent.isTrial ? null : new Date(ent.periodStart).toISOString(),
+      periodEnd: ent.isTrial ? null : new Date(ent.periodEnd).toISOString(),
+      bonusRemaining: usage.bonusRemaining,
+      bonusGranted: num(granted?.n),
+    },
+    subscriptions: { current: current ? toAdminSub(current) : null, scheduled: queued.map(toAdminSub), history: history.map(toAdminSub) },
+    requests,
+    cases,
+    timeline: timelinePage,
+    sessions,
+    notes,
+  };
+}
+

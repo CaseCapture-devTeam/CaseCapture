@@ -13,6 +13,7 @@ import { createBillingRoutes } from './routes/billing.js';
 import { createAdminRoutes } from './routes/admin.js';
 import { createMeRoutes } from './routes/me.js';
 import { createSyncRoutes } from './routes/sync.js';
+import { createPublicRoutes } from './routes/public.js';
 
 export interface AppDeps {
   db: Db;
@@ -27,7 +28,10 @@ export interface AppDeps {
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
 
-  app.use('*', secureHeaders());
+  // Public images (the payment QR) are shown by the web app from another origin, so they may be embedded cross-origin.
+  const secure = secureHeaders();
+  const securePublicAsset = secureHeaders({ crossOriginResourcePolicy: 'cross-origin' });
+  app.use('*', (c, next) => (c.req.path.startsWith('/v1/public/files/') ? securePublicAsset(c, next) : secure(c, next)));
   app.use(
     '*',
     cors({
@@ -41,9 +45,15 @@ export function createApp(deps: AppDeps): Hono {
   const syncBodyLimit = bodyLimit({ maxSize: 256 * 1024 });
   // A receipt is at most 8 MB; allow a little extra for the other form fields. This route only.
   const paymentBodyLimit = bodyLimit({ maxSize: 9 * 1024 * 1024 });
+  // The payment QR image is at most 2 MB. This route only.
+  const qrBodyLimit = bodyLimit({ maxSize: 3 * 1024 * 1024 });
+  // The Terms and Privacy texts can be long (4 texts of up to 50,000 characters, Arabic takes more bytes). This route only.
+  const legalBodyLimit = bodyLimit({ maxSize: 1024 * 1024 });
   app.use('*', (c, next) => {
     if (c.req.path === '/v1/sync') return syncBodyLimit(c, next);
     if (c.req.path === '/v1/payment-requests' && c.req.method === 'POST') return paymentBodyLimit(c, next);
+    if (c.req.path === '/v1/admin/settings/payments/qr' && c.req.method === 'POST') return qrBodyLimit(c, next);
+    if (c.req.path === '/v1/admin/settings/legal' && c.req.method === 'PUT') return legalBodyLimit(c, next);
     return defaultBodyLimit(c, next);
   });
 
@@ -69,6 +79,7 @@ export function createApp(deps: AppDeps): Hono {
 
   app.route('/v1/auth', createAuthRoutes(deps));
   // Billing routes first: /v1/plans is public and must not hit the blanket auth middleware of the routes below.
+  app.route('/v1', createPublicRoutes(deps));
   app.route('/v1', createBillingRoutes(deps));
   app.route('/v1', createAdminRoutes(deps));
   app.route('/v1', createMeRoutes(deps));

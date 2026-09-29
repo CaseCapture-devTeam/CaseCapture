@@ -3,6 +3,7 @@ import { CURRENCY, type PlanDto, type PlansResponse, type PackDto } from '@casec
 import type { Db } from '../db/client.js';
 import { packs, plans } from '../db/schema.js';
 import { parseFeatures, getPaymentInstructions } from './settings.js';
+import { getGlobalFeatures } from './consoleSettings.js';
 import type { PlanRow } from './subscriptions.js';
 
 const ALL_OFF = { formats: ['pptx', 'pdf', 'html'] as PlanDto['features']['formats'], watermark: false, branding: true, driveBackup: false, templates: true };
@@ -30,11 +31,12 @@ export function toPlanDto(plan: PlanRow): PlanDto {
 
 /** Active plans and packs plus payment instructions, for the public pricing screen. */
 export async function getPlansResponse(db: Db): Promise<PlansResponse> {
-  const [planRows, packRows, payment] = await Promise.all([
+  const [planRows, packRows, payment, globalFeatures] = await Promise.all([
     db.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.sort), asc(plans.code)),
     db.select().from(packs).where(eq(packs.active, true)).orderBy(asc(packs.sort), asc(packs.code)),
     getPaymentInstructions(db),
+    getGlobalFeatures(db),
   ]);
   const packDtos: PackDto[] = packRows.map((p) => ({ code: p.code, name: { en: p.nameEn, ar: p.nameAr }, cases: p.cases, price: p.price }));
-  return { plans: planRows.map(toPlanDto), packs: packDtos, payment, currency: CURRENCY };
+  return { plans: planRows.map(toPlanDto), packs: packDtos, payment, currency: CURRENCY, globalFeatures };
 }

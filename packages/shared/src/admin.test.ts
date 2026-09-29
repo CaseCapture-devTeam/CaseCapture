@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CLINIC_TYPES,
+  DEFAULT_ROLE_PERMISSIONS,
+  GOVERNORATES,
+  OWNER_ONLY_PERMISSIONS,
+  PERMISSIONS,
+  ROLES,
+  STAFF_ROLES,
+  acceptInviteSchema,
+  bonusSchema,
+  grantPlanSchema,
+  hasPermission,
+  isPermission,
+  isStaff,
+  isStaffRole,
+  legalInputSchema,
+  mfaLoginSchema,
+  paymentsSettingsSchema,
+  planCreateSchema,
+  profileSchema,
+  rolesPutSchema,
+  rulesSettingsSchema,
+  supportSettingsSchema,
+  trialLimitSchema,
+} from './index.js';
+
+describe('roles', () => {
+  it('has the seven staff roles plus user, and treats every non-user as staff', () => {
+    expect(STAFF_ROLES).toEqual(['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'viewer']);
+    expect(ROLES).toEqual(['user', ...STAFF_ROLES]);
+    expect(isStaff('user')).toBe(false);
+    for (const r of STAFF_ROLES) expect(isStaff(r)).toBe(true);
+    expect(isStaffRole('admin')).toBe(false);
+    expect(isStaffRole('user')).toBe(false);
+    expect(isStaffRole('viewer')).toBe(true);
+  });
+});
+
+describe('default permissions', () => {
+  const p = DEFAULT_ROLE_PERMISSIONS;
+
+  it('owner has everything', () => {
+    expect([...p.owner]).toEqual([...PERMISSIONS]);
+  });
+
+  it('manager has everything except team management and account deletion', () => {
+    expect(PERMISSIONS.filter((x) => !p.manager.includes(x))).toEqual(['users.delete', 'team.manage']);
+    expect([...OWNER_ONLY_PERMISSIONS]).toEqual(['team.manage', 'users.delete']);
+  });
+
+  it('payments: requests, subscriptions view, users view, may give plans', () => {
+    expect([...p.payments].sort()).toEqual(['overview.view', 'requests.decide', 'requests.view', 'subscriptions.view', 'users.grant_plan', 'users.view']);
+  });
+
+  it('support can edit users but cannot give plans', () => {
+    expect([...p.support].sort()).toEqual(['overview.view', 'requests.view', 'users.edit', 'users.view']);
+    expect(p.support).not.toContain('users.grant_plan');
+  });
+
+  it('content, marketing and viewer', () => {
+    expect([...p.content].sort()).toEqual(['content.edit', 'overview.view']);
+    expect([...p.marketing].sort()).toEqual(['insights.view', 'messaging.send', 'overview.view', 'users.view']);
+    expect([...p.viewer].sort()).toEqual(['audit.view', 'insights.view', 'overview.view', 'requests.view', 'settings.view', 'subscriptions.view', 'users.view']);
+    expect(p.viewer.every((x) => x.endsWith('.view'))).toBe(true);
+  });
+
+  it('every listed permission is a real one, and nobody but the owner gets the owner-only ones', () => {
+    for (const role of STAFF_ROLES) for (const x of p[role]) expect(isPermission(x)).toBe(true);
+    for (const role of STAFF_ROLES.filter((r) => r !== 'owner')) for (const x of OWNER_ONLY_PERMISSIONS) expect(p[role]).not.toContain(x);
+    expect(hasPermission(['a', 'b'], 'overview.view')).toBe(false);
+    expect(hasPermission(['overview.view'], 'overview.view')).toBe(true);
+  });
+});
+
+describe('profile schema', () => {
+  it('lists the 27 governorates and "other"', () => {
+    expect(GOVERNORATES).toHaveLength(28);
+    expect(new Set(GOVERNORATES).size).toBe(28);
+    expect(GOVERNORATES).toContain('cairo');
+    expect(GOVERNORATES.at(-1)).toBe('other');
+    expect(CLINIC_TYPES).toEqual(['private', 'center', 'hospital', 'university', 'other']);
+  });
+
+  it('accepts partial updates, nulls to clear, and trims the city', () => {
+    expect(profileSchema.parse({ governorate: 'giza' })).toEqual({ governorate: 'giza' });
+    expect(profileSchema.parse({ city: ' Maadi ', mainSpecialty: 'ortho', clinicType: null, marketingOptIn: false })).toEqual({ city: 'Maadi', mainSpecialty: 'ortho', clinicType: null, marketingOptIn: false });
+    expect(profileSchema.parse({ city: null })).toEqual({ city: null });
+  });
+
+  it('rejects empty objects, unknown keys and bad values', () => {
+    for (const bad of [{}, { governorate: 'mars' }, { city: '' }, { city: 'x'.repeat(61) }, { mainSpecialty: 'A' }, { clinicType: 'home' }, { marketingOptIn: 1 }, { role: 'owner' }]) {
+      expect(profileSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+});
+
+describe('admin request schemas', () => {
+  it('validates grant-plan, bonus and trial-limit bodies', () => {
+    const good = { planCode: 'pro', billing: 'monthly', days: 30, reason: 'gift' };
+    expect(grantPlanSchema.parse(good)).toEqual(good);
+    expect(grantPlanSchema.parse({ ...good, queue: true }).queue).toBe(true);
+    expect(grantPlanSchema.safeParse({ ...good, days: 3651 }).success).toBe(false);
+    expect(grantPlanSchema.safeParse({ ...good, days: 0 }).success).toBe(false);
+    expect(grantPlanSchema.safeParse({ ...good, reason: '   ' }).success).toBe(false);
+    expect(bonusSchema.safeParse({ cases: 1000, reason: 'x' }).success).toBe(true);
+    expect(bonusSchema.safeParse({ cases: 1001, reason: 'x' }).success).toBe(false);
+    expect(trialLimitSchema.parse({ limit: null })).toEqual({ limit: null });
+    expect(trialLimitSchema.safeParse({ limit: 0 }).success).toBe(false);
+  });
+
+  it('plans: prices are whole piasters >= 0, cases 1..100000 or null, code is a slug', () => {
+    const features = { formats: ['pdf'], watermark: false, branding: true, driveBackup: false, templates: true, maxDevices: 1, prioritySupport: false };
+    const plan = { code: 'gold', nameEn: 'Gold', nameAr: 'ذهبية', priceMonthly: 0, priceYearly: 100, casesPerMonth: null, features };
+    expect(planCreateSchema.parse(plan)).toMatchObject({ descEn: '', badge: null });
+    for (const bad of [{ priceMonthly: -1 }, { priceYearly: 0.5 }, { casesPerMonth: 0 }, { casesPerMonth: 100_001 }, { code: 'Gold' }, { code: '' }, { badge: 'hot' }]) {
+      expect(planCreateSchema.safeParse({ ...plan, ...bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it('roles editor: only non-owner roles, only real permissions, at least one role', () => {
+    expect(rolesPutSchema.safeParse({ roles: { viewer: ['overview.view'] } }).success).toBe(true);
+    expect(rolesPutSchema.safeParse({ roles: {} }).success).toBe(false);
+    expect(rolesPutSchema.safeParse({ roles: { owner: [] } }).success).toBe(false);
+    expect(rolesPutSchema.safeParse({ roles: { viewer: ['nope'] } }).success).toBe(false);
+  });
+
+  it('two-step login bodies need exactly one of code / recoveryCode', () => {
+    expect(mfaLoginSchema.safeParse({ mfaToken: 't', code: '123456' }).success).toBe(true);
+    expect(mfaLoginSchema.safeParse({ mfaToken: 't', recoveryCode: 'abcde-fghij' }).success).toBe(true);
+    expect(mfaLoginSchema.safeParse({ mfaToken: 't' }).success).toBe(false);
+    expect(mfaLoginSchema.safeParse({ mfaToken: 't', code: '123456', recoveryCode: 'abcde-fghij' }).success).toBe(false);
+    expect(mfaLoginSchema.safeParse({ mfaToken: 't', code: '12345' }).success).toBe(false);
+  });
+
+  it('accept-invite normalises the phone number', () => {
+    expect(acceptInviteSchema.parse({ token: 't', name: 'Nour Adel', phone: '01012345678', password: 'longenough' }).phone).toBe('+201012345678');
+    expect(acceptInviteSchema.safeParse({ token: 't', name: 'Nour Adel', phone: 'abc', password: 'longenough' }).success).toBe(false);
+    expect(acceptInviteSchema.safeParse({ token: 't', name: 'Nour Adel', phone: '01012345678', password: 'short' }).success).toBe(false);
+  });
+});
+
+describe('settings schemas', () => {
+  it('rules', () => {
+    expect(rulesSettingsSchema.safeParse({ countRule: 'export', offlineGraceDays: 1 }).success).toBe(true);
+    expect(rulesSettingsSchema.safeParse({ countRule: 'export', offlineGraceDays: 60 }).success).toBe(true);
+    expect(rulesSettingsSchema.safeParse({ countRule: 'export', offlineGraceDays: 61 }).success).toBe(false);
+    expect(rulesSettingsSchema.safeParse({ countRule: 'never', offlineGraceDays: 5 }).success).toBe(false);
+  });
+
+  it('support: phone becomes E.164, empty allowed, email checked', () => {
+    expect(supportSettingsSchema.parse({ whatsapp: '01012345678', email: '', helpEn: '', helpAr: '' }).whatsapp).toBe('+201012345678');
+    expect(supportSettingsSchema.parse({ whatsapp: '', email: 'a@b.co', helpEn: '', helpAr: '' }).whatsapp).toBe('');
+    expect(supportSettingsSchema.safeParse({ whatsapp: '', email: 'nope', helpEn: '', helpAr: '' }).success).toBe(false);
+  });
+
+  it('payments: https links only', () => {
+    const base = { instapay: { ipa: 'a@b', link: '', holder: '', qrFileId: null }, vodafone_cash: { number: '', holder: '' }, note_en: '', note_ar: '' };
+    expect(paymentsSettingsSchema.safeParse(base).success).toBe(true);
+    expect(paymentsSettingsSchema.safeParse({ ...base, instapay: { ...base.instapay, link: 'https://ipn.eg/x' } }).success).toBe(true);
+    expect(paymentsSettingsSchema.safeParse({ ...base, instapay: { ...base.instapay, link: 'http://ipn.eg/x' } }).success).toBe(false);
+  });
+
+  it('legal input has no version field (the server owns it)', () => {
+    expect(legalInputSchema.safeParse({ termsEn: '', termsAr: '', privacyEn: '', privacyAr: '' }).success).toBe(true);
+    expect(legalInputSchema.safeParse({ termsEn: '', termsAr: '', privacyEn: '', privacyAr: '', version: 3 }).success).toBe(false);
+  });
+});
