@@ -248,16 +248,6 @@ function RailBody({
           onClick={flip(() => setLang(i18n.language === 'ar' ? 'en' : 'ar'))}
         />
         <RailButton compact={compact} icon={<ThemeIcon className="size-5" />} label={t(`settings.${mode}`)} onClick={() => setMode(nextMode)} />
-        {toggle && (
-          <RailButton
-            compact={compact}
-            icon={toggle.icon === 'open' ? <PanelLeftOpen className="size-5 rtl:rotate-180" /> : <PanelLeftClose className="size-5 rtl:rotate-180" />}
-            label={toggle.label}
-            onClick={toggle.onClick}
-            aria-expanded={toggle.expanded}
-            aria-haspopup={toggle.popup ? 'dialog' : undefined}
-          />
-        )}
         <div className="mt-2 flex flex-col gap-1 border-t border-white/10 pt-3">
           {user && <AccountRow name={user.name} email={user.email} compact={compact} onNavigate={onNavigate} />}
           <RailButton
@@ -268,6 +258,19 @@ function RailBody({
             className="hover:!bg-white/10 hover:!text-rail-danger"
           />
         </div>
+        {/* Collapse stays the very last item, apart from Log out, so reaching for it never signs anyone out by mistake. */}
+        {toggle && (
+          <div className="mt-2 border-t border-white/10 pt-2">
+            <RailButton
+              compact={compact}
+              icon={toggle.icon === 'open' ? <PanelLeftOpen className="size-5 rtl:rotate-180" /> : <PanelLeftClose className="size-5 rtl:rotate-180" />}
+              label={toggle.label}
+              onClick={toggle.onClick}
+              aria-expanded={toggle.expanded}
+              aria-haspopup={toggle.popup ? 'dialog' : undefined}
+            />
+          </div>
+        )}
       </div>
     </>
   );
