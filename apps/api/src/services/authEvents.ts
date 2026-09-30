@@ -1,7 +1,6 @@
 import type { Context } from 'hono';
 import type { Config } from '../config.js';
-import type { Db, DbExecutor } from '../db/client.js';
-import { exec } from '../db/tx.js';
+import type { Db } from '../db/client.js';
 import { authEvents, AUTH_EVENT_TYPES } from '../db/schema.js';
 import { keyedHash } from '../lib/crypto.js';
 import { clientIp } from '../lib/rateLimit.js';
@@ -31,11 +30,11 @@ export function requestMeta(c: Context): AuthEventMeta {
 
 /** Write a sign-in event. `identifier` (login_failed for an unknown account) is stored only as a keyed hash. */
 export async function logAuthEvent(
-  conn: Db | DbExecutor,
+  conn: Db,
   config: Config,
   input: { userId: string | null; type: AuthEventType; meta: AuthEventMeta; now: number; identifier?: string },
 ): Promise<void> {
-  await exec(conn)
+  await conn
     .insert(authEvents)
     .values({
       userId: input.userId,

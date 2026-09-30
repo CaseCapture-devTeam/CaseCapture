@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, gte, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { passwordResets } from '../db/schema.js';
 import { generateOpaqueToken, hashToken } from '../lib/tokens.js';
@@ -21,12 +21,11 @@ export interface ConsumedReset {
 
 /** Validate and single-use-consume a reset token, or return null if unusable. */
 export async function consumePasswordReset(db: Db, token: string, now: number): Promise<ConsumedReset | null> {
-  const hash = hashToken(token);
-  const [row] = await db.select().from(passwordResets).where(eq(passwordResets.tokenHash, hash)).limit(1);
-  if (!row) return null;
-  if (row.usedAt) return null;
-  if (row.expiresAt.getTime() < now) return null;
-
-  await db.update(passwordResets).set({ usedAt: new Date(now) }).where(eq(passwordResets.id, row.id));
-  return { userId: row.userId };
+  // One conditional update: only a token that is unused and not expired flips to used, so a token can never work twice.
+  const [row] = await db
+    .update(passwordResets)
+    .set({ usedAt: new Date(now) })
+    .where(and(eq(passwordResets.tokenHash, hashToken(token)), isNull(passwordResets.usedAt), gte(passwordResets.expiresAt, new Date(now))))
+    .returning({ userId: passwordResets.userId });
+  return row ? { userId: row.userId } : null;
 }

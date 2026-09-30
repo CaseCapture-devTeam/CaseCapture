@@ -1,22 +1,22 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { isStaff, type AdminNoteDto, type BillingCycle } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
-import type { Db, DbExecutor } from '../db/client.js';
-import { lockUser, runTx } from '../db/tx.js';
+import type { Db } from '../db/client.js';
+import { guard, guardExists, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { adminNotes, bonusCredits, files, plans, subscriptions, users } from '../db/schema.js';
 import { DAY_MS } from '../lib/billingMath.js';
 import { ApiError } from '../lib/errors.js';
-import { audit, emailHash, type AuditCtx } from './audit.js';
+import { auditStmt, audit, emailHash, type AuditCtx } from './audit.js';
 import { createPasswordReset } from './passwordResets.js';
 import { linkEmail } from './mailer.js';
-import { revokeAllForUser } from './sessions.js';
-import { getCurrentSubscription, getQueuedSubscriptions } from './subscriptions.js';
+import { countSignedInDevices, revokeAllStmt } from './sessions.js';
+import { getCurrentSubscription, getQueuedSubscriptions, readSubscriptionsFingerprint, subscriptionsFingerprintSql } from './subscriptions.js';
 import type { Actor } from './team.js';
 
 type UserRow = typeof users.$inferSelect;
 
-async function loadTarget(tx: DbExecutor, userId: string): Promise<UserRow> {
-  const [user] = await tx.select().from(users).where(eq(users.id, userId)).limit(1);
+async function loadTarget(db: Db, userId: string): Promise<UserRow> {
+  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   if (!user) throw new ApiError(404, 'not_found', 'User not found.');
   return user;
 }
@@ -27,73 +27,106 @@ function assertMayTouchAccess(actor: Actor, target: UserRow): void {
   if (isStaff(target.role) && actor.role !== 'owner') throw new ApiError(403, 'owner_required', 'Only an owner can do this to a staff account.');
 }
 
-async function otherActiveOwners(tx: DbExecutor, exceptId: string): Promise<number> {
-  const [row] = await tx
-    .select({ n: sql<number>`count(*)::int` })
+async function otherActiveOwners(db: Db, exceptId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)` })
     .from(users)
     .where(and(eq(users.role, 'owner'), eq(users.status, 'active'), ne(users.id, exceptId)));
   return row?.n ?? 0;
 }
 
+/** Batch guard: the account still exists. */
+const userExists = (db: Db, userId: string) => guardExists(db, sql`select 1 from ${users} where ${users.id} = ${userId}`);
+/** Batch guard: the account still has this status and role (nobody suspended, reactivated or re-roled it since we read it). */
+const userIs = (db: Db, target: UserRow, status: string) =>
+  guardExists(db, sql`select 1 from ${users} where ${users.id} = ${target.id} and ${users.status} = ${status} and ${users.role} = ${target.role}`);
+/** Batch guard: another active owner still exists besides `exceptId` (so the last owner can never be lost). */
+const anotherOwnerRemains = (db: Db, exceptId: string) =>
+  guard(db, sql`(select count(*) from ${users} where ${users.role} = 'owner' and ${users.status} = 'active' and ${users.id} <> ${exceptId}) > 0`);
+
 // ---------------------------------------------------------------- notes
 
 export async function addNote(db: Db, ctx: AuditCtx, actorName: string, userId: string, text: string): Promise<AdminNoteDto> {
-  return runTx(db, async (tx) => {
-    await loadTarget(tx, userId);
-    const [row] = await tx.insert(adminNotes).values({ userId, authorId: ctx.actorId, text, createdAt: new Date(ctx.now) }).returning();
-    await audit(tx, ctx, 'user.note_added', { type: 'user', id: userId }, null, { noteId: row!.id, length: text.length });
-    return { id: row!.id, text: row!.text, author: ctx.actorId ? { id: ctx.actorId, name: actorName } : null, createdAt: row!.createdAt.toISOString() };
+  return optimistic(async () => {
+    await loadTarget(db, userId);
+    const noteId = crypto.randomUUID();
+    const createdAt = new Date(ctx.now);
+    const done = await runAtomic(db, [
+      userExists(db, userId),
+      db.insert(adminNotes).values({ id: noteId, userId, authorId: ctx.actorId, text, createdAt }),
+      auditStmt(db, ctx, 'user.note_added', { type: 'user', id: userId }, null, { noteId, length: text.length }),
+    ]);
+    if (!done) return RETRY;
+    return { id: noteId, text, author: ctx.actorId ? { id: ctx.actorId, name: actorName } : null, createdAt: createdAt.toISOString() };
   });
 }
 
 export async function deleteNote(db: Db, ctx: AuditCtx, userId: string, noteId: string): Promise<void> {
-  await runTx(db, async (tx) => {
-    const removed = await tx.delete(adminNotes).where(and(eq(adminNotes.id, noteId), eq(adminNotes.userId, userId))).returning();
-    if (removed.length === 0) throw new ApiError(404, 'not_found', 'Note not found.');
-    await audit(tx, ctx, 'user.note_deleted', { type: 'user', id: userId }, { noteId, authorId: removed[0]!.authorId, length: removed[0]!.text.length }, null);
+  await optimistic(async () => {
+    const [note] = await db.select().from(adminNotes).where(and(eq(adminNotes.id, noteId), eq(adminNotes.userId, userId))).limit(1);
+    if (!note) throw new ApiError(404, 'not_found', 'Note not found.');
+    const done = await runAtomic(db, [
+      guardExists(db, sql`select 1 from ${adminNotes} where ${adminNotes.id} = ${noteId} and ${adminNotes.userId} = ${userId}`),
+      db.delete(adminNotes).where(and(eq(adminNotes.id, noteId), eq(adminNotes.userId, userId))),
+      auditStmt(db, ctx, 'user.note_deleted', { type: 'user', id: userId }, { noteId, authorId: note.authorId, length: note.text.length }, null),
+    ]);
+    return done ? true : RETRY;
   });
 }
 
 // ---------------------------------------------------------------- access
 
 export async function suspendUser(db: Db, ctx: AuditCtx, actor: Actor, userId: string, reason: string): Promise<{ status: 'suspended' }> {
-  return runTx(db, async (tx) => {
-    const target = await loadTarget(tx, userId);
+  return optimistic(async () => {
+    const target = await loadTarget(db, userId);
     assertMayTouchAccess(actor, target);
     if (target.status === 'suspended') throw new ApiError(409, 'already_suspended', 'This account is already suspended.');
-    if (target.role === 'owner' && (await otherActiveOwners(tx, target.id)) === 0) throw new ApiError(409, 'last_owner', 'The last owner cannot be suspended.');
-    await tx.update(users).set({ status: 'suspended', suspendedReason: reason, updatedAt: new Date(ctx.now) }).where(eq(users.id, userId));
-    const devices = await revokeAllForUser(tx, userId, new Date(ctx.now));
-    await audit(tx, ctx, 'user.suspend', { type: 'user', id: userId }, { status: 'active' }, { status: 'suspended' }, { reason, devicesSignedOut: devices });
-    return { status: 'suspended' as const };
+    const isOwner = target.role === 'owner';
+    if (isOwner && (await otherActiveOwners(db, target.id)) === 0) throw new ApiError(409, 'last_owner', 'The last owner cannot be suspended.');
+    const devices = await countSignedInDevices(db, userId);
+    const done = await runAtomic(db, [
+      userIs(db, target, 'active'),
+      ...(isOwner ? [anotherOwnerRemains(db, target.id)] : []),
+      db.update(users).set({ status: 'suspended', suspendedReason: reason, updatedAt: new Date(ctx.now) }).where(eq(users.id, userId)),
+      revokeAllStmt(db, userId, new Date(ctx.now)),
+      auditStmt(db, ctx, 'user.suspend', { type: 'user', id: userId }, { status: 'active' }, { status: 'suspended' }, { reason, devicesSignedOut: devices }),
+    ]);
+    return done ? { status: 'suspended' as const } : RETRY;
   });
 }
 
 export async function reactivateUser(db: Db, ctx: AuditCtx, actor: Actor, userId: string): Promise<{ status: 'active' }> {
-  return runTx(db, async (tx) => {
-    const target = await loadTarget(tx, userId);
+  return optimistic(async () => {
+    const target = await loadTarget(db, userId);
     assertMayTouchAccess(actor, target);
     if (target.status !== 'suspended') throw new ApiError(409, 'not_suspended', 'This account is not suspended.');
-    await tx.update(users).set({ status: 'active', suspendedReason: null, updatedAt: new Date(ctx.now) }).where(eq(users.id, userId));
-    await audit(tx, ctx, 'user.reactivate', { type: 'user', id: userId }, { status: 'suspended', reason: target.suspendedReason }, { status: 'active' });
-    return { status: 'active' as const };
+    const done = await runAtomic(db, [
+      userIs(db, target, 'suspended'),
+      db.update(users).set({ status: 'active', suspendedReason: null, updatedAt: new Date(ctx.now) }).where(eq(users.id, userId)),
+      auditStmt(db, ctx, 'user.reactivate', { type: 'user', id: userId }, { status: 'suspended', reason: target.suspendedReason }, { status: 'active' }),
+    ]);
+    return done ? { status: 'active' as const } : RETRY;
   });
 }
 
 export async function logoutAllDevices(db: Db, ctx: AuditCtx, actor: Actor, userId: string): Promise<{ devicesSignedOut: number }> {
-  return runTx(db, async (tx) => {
-    const target = await loadTarget(tx, userId);
+  return optimistic(async () => {
+    const target = await loadTarget(db, userId);
     if (isStaff(target.role) && actor.role !== 'owner' && target.id !== actor.id) throw new ApiError(403, 'owner_required', 'Only an owner can do this to a staff account.');
-    const devicesSignedOut = await revokeAllForUser(tx, userId, new Date(ctx.now));
-    await audit(tx, ctx, 'user.logout_all', { type: 'user', id: userId }, null, null, { devicesSignedOut });
-    return { devicesSignedOut };
+    const devicesSignedOut = await countSignedInDevices(db, userId);
+    const done = await runAtomic(db, [
+      userExists(db, userId),
+      revokeAllStmt(db, userId, new Date(ctx.now)),
+      auditStmt(db, ctx, 'user.logout_all', { type: 'user', id: userId }, null, null, { devicesSignedOut }),
+    ]);
+    return done ? { devicesSignedOut } : RETRY;
   });
 }
 
 /** Email the dentist a password-reset link (the link itself is never shown to staff). */
 export async function sendResetLink(deps: Pick<AppDeps, 'db' | 'mailer' | 'config'>, ctx: AuditCtx, actor: Actor, userId: string): Promise<void> {
   const { db, mailer, config } = deps;
-  const target = await loadTarget(db as unknown as DbExecutor, userId);
+  const target = await loadTarget(db, userId);
   assertMayTouchAccess(actor, target);
   const token = await createPasswordReset(db, target.id, ctx.now);
   const mail = linkEmail({
@@ -111,20 +144,26 @@ export async function sendResetLink(deps: Pick<AppDeps, 'db' | 'mailer' | 'confi
 // ---------------------------------------------------------------- quota
 
 export async function setTrialLimit(db: Db, ctx: AuditCtx, userId: string, limit: number | null): Promise<{ trialLimitOverride: number | null }> {
-  return runTx(db, async (tx) => {
-    const target = await loadTarget(tx, userId);
-    await tx.update(users).set({ trialLimitOverride: limit, updatedAt: new Date(ctx.now) }).where(eq(users.id, userId));
-    await audit(tx, ctx, 'user.trial_limit', { type: 'user', id: userId }, { limit: target.trialLimitOverride }, { limit });
-    return { trialLimitOverride: limit };
+  return optimistic(async () => {
+    const target = await loadTarget(db, userId);
+    const done = await runAtomic(db, [
+      userExists(db, userId),
+      db.update(users).set({ trialLimitOverride: limit, updatedAt: new Date(ctx.now) }).where(eq(users.id, userId)),
+      auditStmt(db, ctx, 'user.trial_limit', { type: 'user', id: userId }, { limit: target.trialLimitOverride }, { limit }),
+    ]);
+    return done ? { trialLimitOverride: limit } : RETRY;
   });
 }
 
 export async function addBonusCases(db: Db, ctx: AuditCtx, userId: string, cases: number, reason: string): Promise<{ cases: number }> {
-  return runTx(db, async (tx) => {
-    await loadTarget(tx, userId);
-    await tx.insert(bonusCredits).values({ userId, cases, source: `admin:${ctx.actorId}`, createdAt: new Date(ctx.now) });
-    await audit(tx, ctx, 'user.bonus_cases', { type: 'user', id: userId }, null, { cases }, { reason });
-    return { cases };
+  return optimistic(async () => {
+    await loadTarget(db, userId);
+    const done = await runAtomic(db, [
+      userExists(db, userId),
+      db.insert(bonusCredits).values({ userId, cases, source: `admin:${ctx.actorId}`, createdAt: new Date(ctx.now) }),
+      auditStmt(db, ctx, 'user.bonus_cases', { type: 'user', id: userId }, null, { cases }, { reason }),
+    ]);
+    return done ? { cases } : RETRY;
   });
 }
 
@@ -144,20 +183,22 @@ const summary = (s: { id: string; startsAt: Date; endsAt: Date; status: string }
  * Give a dentist a plan for `days` days at no charge (source 'admin', price 0).
  * Default: it starts now and replaces the current subscription (which ends now); renewals queued behind it are moved
  * to start after it. With `queue: true` it starts when everything the dentist already has has ended.
+ * One guarded atomic batch: it only runs if the dentist's subscriptions are exactly as we read them.
  */
 export async function grantPlan(db: Db, ctx: AuditCtx, userId: string, input: GrantPlanInput): Promise<{ subscriptionId: string; startsAt: string; endsAt: string; status: 'active' | 'scheduled' }> {
-  return runTx(db, async (tx) => {
-    await loadTarget(tx, userId);
-    await lockUser(tx, userId);
-    const [plan] = await tx.select().from(plans).where(and(eq(plans.code, input.planCode), eq(plans.active, true))).limit(1);
+  return optimistic(async () => {
+    await loadTarget(db, userId);
+    const [plan] = await db.select().from(plans).where(and(eq(plans.code, input.planCode), eq(plans.active, true))).limit(1);
     if (!plan) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'planCode', code: 'plan_not_found' }]);
 
     const at = ctx.now;
-    const current = await getCurrentSubscription(tx, userId, at);
-    const queued = await getQueuedSubscriptions(tx, userId, at);
+    const current = await getCurrentSubscription(db, userId, at);
+    const queued = await getQueuedSubscriptions(db, userId, at);
+    const seen = await readSubscriptionsFingerprint(db, userId);
     const lastQueuedEnd = queued.length > 0 ? Math.max(...queued.map((q) => q.sub.endsAt.getTime())) : null;
     const length = input.days * DAY_MS;
 
+    const items: BatchItem<'sqlite'>[] = [userExists(db, userId), guard(db, sql`${subscriptionsFingerprintSql(userId)} = ${seen}`)];
     let start = at;
     let status: 'active' | 'scheduled' = 'active';
     if (input.queue && (current || queued.length > 0)) {
@@ -165,79 +206,90 @@ export async function grantPlan(db: Db, ctx: AuditCtx, userId: string, input: Gr
       status = 'scheduled';
     } else {
       if (current) {
-        await tx
-          .update(subscriptions)
-          .set({ status: 'cancelled', endsAt: new Date(at), endedReason: 'replaced_by_admin', updatedAt: new Date(at) })
-          .where(eq(subscriptions.id, current.sub.id));
+        items.push(
+          db
+            .update(subscriptions)
+            .set({ status: 'cancelled', endsAt: new Date(at), endedReason: 'replaced_by_admin', updatedAt: new Date(at) })
+            .where(eq(subscriptions.id, current.sub.id)),
+        );
       }
       // Renewals that were waiting keep their length but now wait behind the new plan.
       let cursor = at + length;
       for (const q of queued) {
         const qLength = q.sub.endsAt.getTime() - q.sub.startsAt.getTime();
-        await tx
-          .update(subscriptions)
-          .set({ startsAt: new Date(cursor), endsAt: new Date(cursor + qLength), updatedAt: new Date(at) })
-          .where(eq(subscriptions.id, q.sub.id));
+        items.push(
+          db
+            .update(subscriptions)
+            .set({ startsAt: new Date(cursor), endsAt: new Date(cursor + qLength), updatedAt: new Date(at) })
+            .where(eq(subscriptions.id, q.sub.id)),
+        );
         cursor += qLength;
       }
     }
 
-    const [sub] = await tx
-      .insert(subscriptions)
-      .values({
-        userId,
-        planId: plan.id,
-        billing: input.billing,
-        status,
-        startsAt: new Date(start),
-        endsAt: new Date(start + length),
-        pricePaid: 0,
-        extraDays: 0,
-        source: 'admin',
-        createdAt: new Date(at),
-        updatedAt: new Date(at),
-      })
-      .returning();
-    await audit(
-      tx,
-      ctx,
-      'user.grant_plan',
-      { type: 'user', id: userId },
-      current ? { ...summary(current.sub), planCode: current.plan.code } : null,
-      { ...summary(sub!), planCode: plan.code, billing: input.billing },
-      { reason: input.reason, days: input.days, queue: !!input.queue },
+    const sub = {
+      id: crypto.randomUUID(),
+      userId,
+      planId: plan.id,
+      billing: input.billing,
+      status,
+      startsAt: new Date(start),
+      endsAt: new Date(start + length),
+      pricePaid: 0,
+      extraDays: 0,
+      source: 'admin' as const,
+      createdAt: new Date(at),
+      updatedAt: new Date(at),
+    };
+    items.push(
+      db.insert(subscriptions).values(sub),
+      auditStmt(
+        db,
+        ctx,
+        'user.grant_plan',
+        { type: 'user', id: userId },
+        current ? { ...summary(current.sub), planCode: current.plan.code } : null,
+        { ...summary(sub), planCode: plan.code, billing: input.billing },
+        { reason: input.reason, days: input.days, queue: !!input.queue },
+      ),
     );
-    return { subscriptionId: sub!.id, startsAt: sub!.startsAt.toISOString(), endsAt: sub!.endsAt.toISOString(), status };
+    if (!(await runAtomic(db, items))) return RETRY;
+    return { subscriptionId: sub.id, startsAt: sub.startsAt.toISOString(), endsAt: sub.endsAt.toISOString(), status };
   });
 }
 
 /** Add days to the subscription in force now; renewals queued behind it move back by the same amount. */
 export async function extendSubscription(db: Db, ctx: AuditCtx, userId: string, days: number, reason?: string): Promise<{ subscriptionId: string; endsAt: string }> {
-  return runTx(db, async (tx) => {
-    await loadTarget(tx, userId);
-    await lockUser(tx, userId);
+  return optimistic(async () => {
+    await loadTarget(db, userId);
     const at = ctx.now;
-    const current = await getCurrentSubscription(tx, userId, at);
+    const current = await getCurrentSubscription(db, userId, at);
     if (!current) throw new ApiError(409, 'no_active_subscription', 'This dentist has no subscription to extend.');
+    const queued = await getQueuedSubscriptions(db, userId, at);
+    const seen = await readSubscriptionsFingerprint(db, userId);
     const delta = days * DAY_MS;
     const newEnd = new Date(current.sub.endsAt.getTime() + delta);
-    await tx.update(subscriptions).set({ endsAt: newEnd, updatedAt: new Date(at) }).where(eq(subscriptions.id, current.sub.id));
-    for (const q of await getQueuedSubscriptions(tx, userId, at)) {
-      await tx
-        .update(subscriptions)
-        .set({ startsAt: new Date(q.sub.startsAt.getTime() + delta), endsAt: new Date(q.sub.endsAt.getTime() + delta), updatedAt: new Date(at) })
-        .where(eq(subscriptions.id, q.sub.id));
-    }
-    await audit(
-      tx,
-      ctx,
-      'user.extend_subscription',
-      { type: 'user', id: userId },
-      { subscriptionId: current.sub.id, endsAt: current.sub.endsAt.toISOString() },
-      { subscriptionId: current.sub.id, endsAt: newEnd.toISOString() },
-      { days, ...(reason ? { reason } : {}) },
-    );
-    return { subscriptionId: current.sub.id, endsAt: newEnd.toISOString() };
+    const done = await runAtomic(db, [
+      userExists(db, userId),
+      guard(db, sql`${subscriptionsFingerprintSql(userId)} = ${seen}`),
+      db.update(subscriptions).set({ endsAt: newEnd, updatedAt: new Date(at) }).where(eq(subscriptions.id, current.sub.id)),
+      ...queued.map((q) =>
+        db
+          .update(subscriptions)
+          .set({ startsAt: new Date(q.sub.startsAt.getTime() + delta), endsAt: new Date(q.sub.endsAt.getTime() + delta), updatedAt: new Date(at) })
+          .where(eq(subscriptions.id, q.sub.id)),
+      ),
+      auditStmt(
+        db,
+        ctx,
+        'user.extend_subscription',
+        { type: 'user', id: userId },
+        { subscriptionId: current.sub.id, endsAt: current.sub.endsAt.toISOString() },
+        { subscriptionId: current.sub.id, endsAt: newEnd.toISOString() },
+        { days, ...(reason ? { reason } : {}) },
+      ),
+    ]);
+    return done ? { subscriptionId: current.sub.id, endsAt: newEnd.toISOString() } : RETRY;
   });
 }
 
@@ -249,17 +301,22 @@ export async function extendSubscription(db: Db, ctx: AuditCtx, userId: string, 
  */
 export async function deleteUserAccount(deps: Pick<AppDeps, 'db' | 'storage'>, ctx: AuditCtx, actor: Actor, userId: string, confirmEmail: string): Promise<void> {
   const { db, storage } = deps;
-  const keys = await runTx(db, async (tx) => {
-    const target = await loadTarget(tx, userId);
+  const keys = await optimistic(async () => {
+    const target = await loadTarget(db, userId);
     assertMayTouchAccess(actor, target);
     if (confirmEmail.trim().toLowerCase() !== target.email.toLowerCase()) {
       throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'confirmEmail', code: 'confirm_mismatch' }]);
     }
-    if (target.role === 'owner' && (await otherActiveOwners(tx, target.id)) === 0) throw new ApiError(409, 'last_owner', 'The last owner cannot be deleted.');
-    const stored = await tx.select({ key: files.storageKey }).from(files).where(eq(files.ownerUserId, userId));
-    await audit(tx, ctx, 'user.delete', { type: 'user', id: userId }, { emailHash: emailHash(target.email), role: target.role, status: target.status }, null);
-    await tx.delete(users).where(eq(users.id, userId));
-    return stored.map((f) => f.key);
+    const isOwner = target.role === 'owner';
+    if (isOwner && (await otherActiveOwners(db, target.id)) === 0) throw new ApiError(409, 'last_owner', 'The last owner cannot be deleted.');
+    const stored = await db.select({ key: files.storageKey }).from(files).where(eq(files.ownerUserId, userId));
+    const done = await runAtomic(db, [
+      userIs(db, target, target.status),
+      ...(isOwner ? [anotherOwnerRemains(db, target.id)] : []),
+      auditStmt(db, ctx, 'user.delete', { type: 'user', id: userId }, { emailHash: emailHash(target.email), role: target.role, status: target.status }, null),
+      db.delete(users).where(eq(users.id, userId)),
+    ]);
+    return done ? stored.map((f) => f.key) : RETRY;
   });
   // The rows are gone; now remove the receipt files. A leftover file is harmless, so failures are only logged.
   for (const key of keys) await storage.delete(key).catch((err) => console.error('Could not delete a file of a deleted account', err));

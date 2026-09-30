@@ -1,32 +1,52 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { CLINIC_TYPES, GOVERNORATES, ROLES, SYNC_EVENT_TYPES } from '@casecapture/shared';
+
+/**
+ * SQLite schema (runs on D1 in the cloud, and on a plain SQLite file on a VPS or a developer's PC).
+ * - ids are UUID strings made in code (`crypto.randomUUID()`, works in Node and Workers)
+ * - times are integer milliseconds since 1970 UTC (drizzle's `timestamp_ms` mode keeps the JS `Date` API)
+ * - JSON is stored as text; money is integer piasters
+ */
 
 const sqlList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(', '));
 
-export const users = pgTable(
+/** "now" as integer milliseconds, computed by the database (works on every SQLite version, including D1). */
+export const NOW_MS = sql`(cast((julianday('now') - 2440587.5) * 86400000 as integer))`;
+
+/** A UUID primary key generated in code. */
+const idColumn = () => text('id').primaryKey().$defaultFn(() => crypto.randomUUID());
+/** A required UTC timestamp (ms) that defaults to the moment of insert. */
+const nowColumn = (name: string) => integer(name, { mode: 'timestamp_ms' }).notNull().default(NOW_MS);
+/** A required UTC timestamp (ms), no default. */
+const tsRequired = (name: string) => integer(name, { mode: 'timestamp_ms' }).notNull();
+/** An optional UTC timestamp (ms). */
+const tsOptional = (name: string) => integer(name, { mode: 'timestamp_ms' });
+const jsonColumn = <T = unknown>(name: string) => text(name, { mode: 'json' }).$type<T>();
+
+export const users = sqliteTable(
   'users',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    id: idColumn(),
     name: text('name').notNull(),
     email: text('email').notNull(),
     phone: text('phone').notNull(),
     passwordHash: text('password_hash').notNull(),
     role: text('role').notNull().default('user'),
     status: text('status').notNull().default('active'),
-    emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
-    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    emailVerifiedAt: tsOptional('email_verified_at'),
+    lastLoginAt: tsOptional('last_login_at'),
     /** Optional "about your practice" answers (branch 6a). Codes only, never patient data. */
     governorate: text('governorate'),
     city: text('city'),
     mainSpecialty: text('main_specialty'),
     clinicType: text('clinic_type'),
-    marketingOptIn: boolean('marketing_opt_in').notNull().default(true),
+    marketingOptIn: integer('marketing_opt_in', { mode: 'boolean' }).notNull().default(true),
     /** Owner override of the free-trial case limit for this dentist (null = use the app setting). */
     trialLimitOverride: integer('trial_limit_override'),
     suspendedReason: text('suspended_reason'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: nowColumn('created_at'),
+    updatedAt: nowColumn('updated_at'),
   },
   (table) => [
     uniqueIndex('users_email_unique').on(table.email),
@@ -37,28 +57,28 @@ export const users = pgTable(
     check('users_governorate_check', sql`${table.governorate} IS NULL OR ${table.governorate} IN (${sqlList(GOVERNORATES)})`),
     check('users_clinic_type_check', sql`${table.clinicType} IS NULL OR ${table.clinicType} IN (${sqlList(CLINIC_TYPES)})`),
     check('users_trial_limit_override_check', sql`${table.trialLimitOverride} IS NULL OR ${table.trialLimitOverride} > 0`),
-    check('users_city_check', sql`${table.city} IS NULL OR char_length(${table.city}) BETWEEN 1 AND 60`),
+    check('users_city_check', sql`${table.city} IS NULL OR length(${table.city}) BETWEEN 1 AND 60`),
     index('users_created_idx').on(table.createdAt),
   ],
 );
 
-export const sessions = pgTable(
+export const sessions = sqliteTable(
   'sessions',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    userId: uuid('user_id')
+    id: idColumn(),
+    userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    familyId: uuid('family_id').notNull(),
+    familyId: text('family_id').notNull(),
     tokenHash: text('token_hash').notNull(),
     deviceLabel: text('device_label'),
     userAgent: text('user_agent'),
     ip: text('ip'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    revokedAt: timestamp('revoked_at', { withTimezone: true }),
-    replacedBy: uuid('replaced_by'),
+    createdAt: nowColumn('created_at'),
+    lastUsedAt: nowColumn('last_used_at'),
+    expiresAt: tsRequired('expires_at'),
+    revokedAt: tsOptional('revoked_at'),
+    replacedBy: text('replaced_by'),
   },
   (table) => [
     uniqueIndex('sessions_token_hash_unique').on(table.tokenHash),
@@ -67,32 +87,32 @@ export const sessions = pgTable(
   ],
 );
 
-export const passwordResets = pgTable(
+export const passwordResets = sqliteTable(
   'password_resets',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    userId: uuid('user_id')
+    id: idColumn(),
+    userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     tokenHash: text('token_hash').notNull(),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    usedAt: timestamp('used_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: tsRequired('expires_at'),
+    usedAt: tsOptional('used_at'),
+    createdAt: nowColumn('created_at'),
   },
   (table) => [uniqueIndex('password_resets_token_hash_unique').on(table.tokenHash), index('password_resets_user_id_idx').on(table.userId)],
 );
 
-export const emailVerifications = pgTable(
+export const emailVerifications = sqliteTable(
   'email_verifications',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    userId: uuid('user_id')
+    id: idColumn(),
+    userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     tokenHash: text('token_hash').notNull(),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    usedAt: timestamp('used_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: tsRequired('expires_at'),
+    usedAt: tsOptional('used_at'),
+    createdAt: nowColumn('created_at'),
   },
   (table) => [
     uniqueIndex('email_verifications_token_hash_unique').on(table.tokenHash),
@@ -100,26 +120,26 @@ export const emailVerifications = pgTable(
   ],
 );
 
-export const appSettings = pgTable('app_settings', {
+export const appSettings = sqliteTable('app_settings', {
   key: text('key').primaryKey(),
-  value: jsonb('value').notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  value: jsonColumn('value').notNull(),
+  updatedAt: nowColumn('updated_at'),
 });
 
 /** Append-only log of anonymous device events (see packages/shared/src/events.ts). No free text. */
-export const usageEvents = pgTable(
+export const usageEvents = sqliteTable(
   'usage_events',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    userId: uuid('user_id')
+    id: idColumn(),
+    userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    eventId: uuid('event_id').notNull(),
+    eventId: text('event_id').notNull(),
     type: text('type').notNull(),
-    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
-    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
-    deviceId: uuid('device_id').notNull(),
-    data: jsonb('data').notNull(),
+    occurredAt: tsRequired('occurred_at'),
+    receivedAt: nowColumn('received_at'),
+    deviceId: text('device_id').notNull(),
+    data: jsonColumn('data').notNull(),
   },
   (table) => [
     uniqueIndex('usage_events_user_event_unique').on(table.userId, table.eventId),
@@ -130,28 +150,25 @@ export const usageEvents = pgTable(
 );
 
 /** Anonymous per-case "fingerprint", keyed by a random case UUID generated on the device. */
-export const caseFingerprints = pgTable(
+export const caseFingerprints = sqliteTable(
   'case_fingerprints',
   {
-    userId: uuid('user_id')
+    userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    caseUuid: uuid('case_uuid').notNull(),
+    caseUuid: text('case_uuid').notNull(),
     specialty: text('specialty'),
     caseTypeIndex: integer('case_type_index'),
     status: text('status').notNull().default('draft'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    firstExportedAt: timestamp('first_exported_at', { withTimezone: true }),
-    lastExportedAt: timestamp('last_exported_at', { withTimezone: true }),
+    createdAt: nowColumn('created_at'),
+    firstExportedAt: tsOptional('first_exported_at'),
+    lastExportedAt: tsOptional('last_exported_at'),
     exportCount: integer('export_count').notNull().default(0),
-    formats: text('formats')
-      .array()
-      .notNull()
-      .default(sql`'{}'::text[]`),
+    formats: jsonColumn<string[]>('formats').notNull().default(sql`'[]'`),
     photoCount: integer('photo_count').notNull().default(0),
     slideCount: integer('slide_count').notNull().default(0),
-    deletedAt: timestamp('deleted_at', { withTimezone: true }),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: tsOptional('deleted_at'),
+    updatedAt: nowColumn('updated_at'),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.caseUuid] }),
@@ -161,19 +178,19 @@ export const caseFingerprints = pgTable(
 );
 
 /** One row per case that consumed quota. UNIQUE(user, case) => a case counts once, ever. */
-export const quotaLedger = pgTable(
+export const quotaLedger = sqliteTable(
   'quota_ledger',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    userId: uuid('user_id')
+    id: idColumn(),
+    userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    caseUuid: uuid('case_uuid').notNull(),
-    eventId: uuid('event_id').notNull(),
+    caseUuid: text('case_uuid').notNull(),
+    eventId: text('event_id').notNull(),
     source: text('source').notNull(),
-    periodStart: timestamp('period_start', { withTimezone: true }),
-    countedAt: timestamp('counted_at', { withTimezone: true }).notNull(),
-    overage: boolean('overage').notNull().default(false),
+    periodStart: tsOptional('period_start'),
+    countedAt: tsRequired('counted_at'),
+    overage: integer('overage', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [
     uniqueIndex('quota_ledger_user_case_unique').on(table.userId, table.caseUuid),
@@ -183,16 +200,16 @@ export const quotaLedger = pgTable(
 );
 
 /** Extra-case credits (packs). Consumed after the monthly allowance; never expire. */
-export const bonusCredits = pgTable(
+export const bonusCredits = sqliteTable(
   'bonus_credits',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    userId: uuid('user_id')
+    id: idColumn(),
+    userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     cases: integer('cases').notNull(),
     source: text('source').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: nowColumn('created_at'),
   },
   (table) => [index('bonus_credits_user_idx').on(table.userId), check('bonus_credits_cases_check', sql`${table.cases} > 0`)],
 );
@@ -201,10 +218,10 @@ export const bonusCredits = pgTable(
 // Subscriptions, packs and manual payments (branch 5). Money = integer piasters.
 // ---------------------------------------------------------------------------
 
-export const plans = pgTable(
+export const plans = sqliteTable(
   'plans',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    id: idColumn(),
     code: text('code').notNull(),
     nameEn: text('name_en').notNull(),
     nameAr: text('name_ar').notNull(),
@@ -215,12 +232,12 @@ export const plans = pgTable(
     /** null = unlimited cases per month. */
     casesPerMonth: integer('cases_per_month'),
     /** {formats[], watermark, branding, driveBackup, templates, maxDevices, prioritySupport} */
-    features: jsonb('features').notNull(),
+    features: jsonColumn('features').notNull(),
     badge: text('badge'),
     sort: integer('sort').notNull().default(0),
-    active: boolean('active').notNull().default(true),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    active: integer('active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: nowColumn('created_at'),
+    updatedAt: nowColumn('updated_at'),
   },
   (table) => [
     uniqueIndex('plans_code_unique').on(table.code),
@@ -231,19 +248,19 @@ export const plans = pgTable(
   ],
 );
 
-export const packs = pgTable(
+export const packs = sqliteTable(
   'packs',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    id: idColumn(),
     code: text('code').notNull(),
     nameEn: text('name_en').notNull(),
     nameAr: text('name_ar').notNull(),
     cases: integer('cases').notNull(),
     price: integer('price').notNull(),
-    active: boolean('active').notNull().default(true),
+    active: integer('active', { mode: 'boolean' }).notNull().default(true),
     sort: integer('sort').notNull().default(0),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: nowColumn('created_at'),
+    updatedAt: nowColumn('updated_at'),
   },
   (table) => [
     uniqueIndex('packs_code_unique').on(table.code),
@@ -253,11 +270,11 @@ export const packs = pgTable(
 );
 
 /** Uploaded files (payment receipts). The bytes live in a FileStorage (local folder now, R2 later). */
-export const files = pgTable(
+export const files = sqliteTable(
   'files',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    ownerUserId: uuid('owner_user_id')
+    id: idColumn(),
+    ownerUserId: text('owner_user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     purpose: text('purpose').notNull(),
@@ -265,7 +282,7 @@ export const files = pgTable(
     size: integer('size').notNull(),
     sha256: text('sha256').notNull(),
     storageKey: text('storage_key').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: nowColumn('created_at'),
   },
   (table) => [
     uniqueIndex('files_storage_key_unique').on(table.storageKey),
@@ -275,37 +292,37 @@ export const files = pgTable(
   ],
 );
 
-export const paymentRequests = pgTable(
+export const paymentRequests = sqliteTable(
   'payment_requests',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    userId: uuid('user_id')
+    id: idColumn(),
+    userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     kind: text('kind').notNull(),
-    planId: uuid('plan_id').references(() => plans.id),
+    planId: text('plan_id').references(() => plans.id),
     billing: text('billing'),
-    packId: uuid('pack_id').references(() => packs.id),
+    packId: text('pack_id').references(() => packs.id),
     amount: integer('amount').notNull(),
     method: text('method').notNull(),
     referenceCode: text('reference_code').notNull(),
     /** Chosen by the device once per checkout attempt; makes a retried submission idempotent (null on old rows). */
-    clientRequestId: uuid('client_request_id'),
+    clientRequestId: text('client_request_id'),
     senderPhone: text('sender_phone').notNull(),
     transactionRef: text('transaction_ref').notNull(),
-    receiptFileId: uuid('receipt_file_id')
+    receiptFileId: text('receipt_file_id')
       .notNull()
       .references(() => files.id),
     status: text('status').notNull().default('pending'),
     adminNote: text('admin_note'),
-    decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
-    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    decidedBy: text('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: tsOptional('decided_at'),
     /** What the dentist had at request time: {planId|'trial', name, billing, endsAt, trialRemaining}. */
-    currentPlanSnapshot: jsonb('current_plan_snapshot').notNull(),
+    currentPlanSnapshot: jsonColumn('current_plan_snapshot').notNull(),
     /** What the dentist was shown at request time (amount, extraDays, dates...). */
-    preview: jsonb('preview').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    preview: jsonColumn('preview').notNull(),
+    createdAt: nowColumn('created_at'),
+    updatedAt: nowColumn('updated_at'),
   },
   (table) => [
     uniqueIndex('payment_requests_reference_code_unique').on(table.referenceCode),
@@ -317,7 +334,7 @@ export const paymentRequests = pgTable(
     check('payment_requests_method_check', sql`${table.method} IN ('instapay', 'vodafone_cash')`),
     check('payment_requests_status_check', sql`${table.status} IN ('pending', 'approved', 'rejected', 'cancelled')`),
     check('payment_requests_amount_check', sql`${table.amount} >= 0`),
-    check('payment_requests_transaction_ref_check', sql`char_length(${table.transactionRef}) BETWEEN 1 AND 64`),
+    check('payment_requests_transaction_ref_check', sql`length(${table.transactionRef}) BETWEEN 1 AND 64`),
     check(
       'payment_requests_target_check',
       sql`(${table.kind} = 'plan' AND ${table.planId} IS NOT NULL AND ${table.billing} IS NOT NULL AND ${table.packId} IS NULL) OR (${table.kind} = 'pack' AND ${table.packId} IS NOT NULL AND ${table.planId} IS NULL AND ${table.billing} IS NULL)`,
@@ -326,28 +343,28 @@ export const paymentRequests = pgTable(
 );
 
 /** Full history of a dentist's subscriptions (active, queued, expired, cancelled). */
-export const subscriptions = pgTable(
+export const subscriptions = sqliteTable(
   'subscriptions',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    userId: uuid('user_id')
+    id: idColumn(),
+    userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    planId: uuid('plan_id')
+    planId: text('plan_id')
       .notNull()
       .references(() => plans.id, { onDelete: 'restrict' }),
     billing: text('billing').notNull(),
     status: text('status').notNull(),
-    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
-    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    startsAt: tsRequired('starts_at'),
+    endsAt: tsRequired('ends_at'),
     pricePaid: integer('price_paid').notNull(),
     extraDays: integer('extra_days').notNull().default(0),
-    sourceRequestId: uuid('source_request_id').references(() => paymentRequests.id, { onDelete: 'set null' }),
+    sourceRequestId: text('source_request_id').references(() => paymentRequests.id, { onDelete: 'set null' }),
     endedReason: text('ended_reason'),
     /** 'payment' = bought (approved request); 'admin' = given by staff. */
     source: text('source').notNull().default('payment'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: nowColumn('created_at'),
+    updatedAt: nowColumn('updated_at'),
   },
   (table) => [
     index('subscriptions_user_starts_idx').on(table.userId, table.startsAt),
@@ -362,17 +379,17 @@ export const subscriptions = pgTable(
 );
 
 /** In-app notices, pulled by the web app with /v1/sync and /v1/notifications. `data` holds ids/names/amounts only. */
-export const notifications = pgTable(
+export const notifications = sqliteTable(
   'notifications',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    userId: uuid('user_id')
+    id: idColumn(),
+    userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     type: text('type').notNull(),
-    data: jsonb('data').notNull(),
-    readAt: timestamp('read_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    data: jsonColumn('data').notNull(),
+    readAt: tsOptional('read_at'),
+    createdAt: nowColumn('created_at'),
   },
   (table) => [
     index('notifications_user_read_idx').on(table.userId, table.readAt),
@@ -384,23 +401,21 @@ export const notifications = pgTable(
 );
 
 /** Every admin action (who, what, when, before -> after), kept even if the staff account is later removed. */
-export const adminAuditLog = pgTable(
+export const adminAuditLog = sqliteTable(
   'admin_audit_log',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    id: idColumn(),
+    actorId: text('actor_id').references(() => users.id, { onDelete: 'set null' }),
     action: text('action').notNull(),
     targetType: text('target_type').notNull(),
     targetId: text('target_id').notNull(),
-    before: jsonb('before'),
-    after: jsonb('after'),
+    before: jsonColumn('before'),
+    after: jsonColumn('after'),
     /** Extra details that are neither "before" nor "after" (reason, amounts, counts). */
-    data: jsonb('data')
-      .notNull()
-      .default(sql`'{}'::jsonb`),
+    data: jsonColumn('data').notNull().default(sql`'{}'`),
     ip: text('ip'),
     userAgent: text('user_agent'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: nowColumn('created_at'),
   },
   (table) => [
     index('admin_audit_log_target_idx').on(table.targetType, table.targetId),
@@ -417,41 +432,38 @@ export const adminAuditLog = pgTable(
 const STAFF_ROLE_LIST = ROLES.filter((r) => r !== 'user');
 
 /** Owner-adjustable permissions per staff role (seeded from the defaults in packages/shared). */
-export const rolePermissions = pgTable(
+export const rolePermissions = sqliteTable(
   'role_permissions',
   {
     role: text('role').primaryKey(),
-    permissions: text('permissions')
-      .array()
-      .notNull()
-      .default(sql`'{}'::text[]`),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    permissions: jsonColumn<string[]>('permissions').notNull().default(sql`'[]'`),
+    updatedAt: nowColumn('updated_at'),
   },
   (table) => [check('role_permissions_role_check', sql`${table.role} IN (${sqlList(STAFF_ROLE_LIST)})`)],
 );
 
 /** Authenticator-app secret of a staff member (AES-256-GCM encrypted). `enabledAt` null = set up but not confirmed yet. */
-export const staffTotp = pgTable('staff_totp', {
-  userId: uuid('user_id')
+export const staffTotp = sqliteTable('staff_totp', {
+  userId: text('user_id')
     .primaryKey()
     .references(() => users.id, { onDelete: 'cascade' }),
   secretEnc: text('secret_enc').notNull(),
-  enabledAt: timestamp('enabled_at', { withTimezone: true }),
+  enabledAt: tsOptional('enabled_at'),
   /** The last accepted 30-second time step; a code can never be used twice. */
-  lastUsedStep: bigint('last_used_step', { mode: 'number' }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  lastUsedStep: integer('last_used_step'),
+  createdAt: nowColumn('created_at'),
 });
 
-export const staffRecoveryCodes = pgTable(
+export const staffRecoveryCodes = sqliteTable(
   'staff_recovery_codes',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    userId: uuid('user_id')
+    id: idColumn(),
+    userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     codeHash: text('code_hash').notNull(),
-    usedAt: timestamp('used_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    usedAt: tsOptional('used_at'),
+    createdAt: nowColumn('created_at'),
   },
   (table) => [index('staff_recovery_codes_user_idx').on(table.userId), uniqueIndex('staff_recovery_codes_hash_unique').on(table.userId, table.codeHash)],
 );
@@ -459,17 +471,17 @@ export const staffRecoveryCodes = pgTable(
 export const AUTH_EVENT_TYPES = ['login', 'login_failed', 'logout', 'refresh', 'password_reset', 'mfa_enabled', 'mfa_failed'] as const;
 
 /** Sign-in history. Never stores passwords; unknown identifiers are kept only as a keyed hash. */
-export const authEvents = pgTable(
+export const authEvents = sqliteTable(
   'auth_events',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    id: idColumn(),
+    userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
     type: text('type').notNull(),
     ip: text('ip'),
     userAgent: text('user_agent'),
     deviceLabel: text('device_label'),
     identifierHash: text('identifier_hash'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: nowColumn('created_at'),
   },
   (table) => [
     index('auth_events_user_created_idx').on(table.userId, table.createdAt),
@@ -479,32 +491,32 @@ export const authEvents = pgTable(
 );
 
 /** Private staff notes about a dentist. */
-export const adminNotes = pgTable(
+export const adminNotes = sqliteTable(
   'admin_notes',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    userId: uuid('user_id')
+    id: idColumn(),
+    userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    authorId: text('author_id').references(() => users.id, { onDelete: 'set null' }),
     text: text('text').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: nowColumn('created_at'),
   },
-  (table) => [index('admin_notes_user_idx').on(table.userId, table.createdAt), check('admin_notes_text_check', sql`char_length(${table.text}) BETWEEN 1 AND 2000`)],
+  (table) => [index('admin_notes_user_idx').on(table.userId, table.createdAt), check('admin_notes_text_check', sql`length(${table.text}) BETWEEN 1 AND 2000`)],
 );
 
-export const staffInvites = pgTable(
+export const staffInvites = sqliteTable(
   'staff_invites',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    id: idColumn(),
     email: text('email').notNull(),
     name: text('name').notNull(),
     role: text('role').notNull(),
     tokenHash: text('token_hash').notNull(),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    invitedBy: uuid('invited_by').references(() => users.id, { onDelete: 'set null' }),
-    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: tsRequired('expires_at'),
+    invitedBy: text('invited_by').references(() => users.id, { onDelete: 'set null' }),
+    acceptedAt: tsOptional('accepted_at'),
+    createdAt: nowColumn('created_at'),
   },
   (table) => [
     uniqueIndex('staff_invites_token_hash_unique').on(table.tokenHash),
@@ -518,27 +530,33 @@ export const staffInvites = pgTable(
 // ---------------------------------------------------------------------------
 
 /** Every published version of the content (packages/shared/src/content.ts). Append-only: a rollback adds a new row. */
-export const contentVersions = pgTable(
+export const contentVersions = sqliteTable(
   'content_versions',
   {
-    version: serial('version').primaryKey(),
-    doc: jsonb('doc').notNull(),
+    version: integer('version').primaryKey({ autoIncrement: true }),
+    doc: jsonColumn('doc').notNull(),
     note: text('note').notNull().default(''),
-    publishedBy: uuid('published_by').references(() => users.id, { onDelete: 'set null' }),
-    publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+    publishedBy: text('published_by').references(() => users.id, { onDelete: 'set null' }),
+    publishedAt: nowColumn('published_at'),
     /** Set when this version was made by rolling back to an earlier one. */
     isRollbackOf: integer('is_rollback_of'),
   },
   (table) => [
-    check('content_versions_note_check', sql`char_length(${table.note}) <= 300`),
+    check('content_versions_note_check', sql`length(${table.note}) <= 300`),
     check('content_versions_rollback_check', sql`${table.isRollbackOf} IS NULL OR ${table.isRollbackOf} >= 1`),
   ],
 );
 
 /** The unpublished work in progress (one shared draft, row 'main'). */
-export const contentDrafts = pgTable('content_drafts', {
+export const contentDrafts = sqliteTable('content_drafts', {
   id: text('id').primaryKey().default('main'),
-  doc: jsonb('doc').notNull(),
-  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  doc: jsonColumn('doc').notNull(),
+  updatedBy: text('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: nowColumn('updated_at'),
 });
+
+/**
+ * Internal helper table for atomic batches (see `atomic.ts`). It is always empty: a guard statement inserts a row only
+ * when its condition is FALSE, and that row violates the CHECK, which aborts (rolls back) the whole batch.
+ */
+export const atomicGuard = sqliteTable('atomic_guard', { ok: integer('ok').notNull() }, (table) => [check('atomic_guard_failed', sql`${table.ok} = 1`)]);

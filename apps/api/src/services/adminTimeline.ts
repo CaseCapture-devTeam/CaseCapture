@@ -1,10 +1,10 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, lte, ne, sql } from 'drizzle-orm';
 import type { TimelineItemDto } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { queryRows } from '../db/tx.js';
+import { queryRows } from '../db/atomic.js';
+import { dayOf, num } from '../db/sql.js';
 import { adminAuditLog, authEvents, bonusCredits, paymentRequests, plans, subscriptions, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
-import { isoSql, num } from './adminOverview.js';
 
 interface Entry extends TimelineItemDto {
   /** Stable tie-breaker for entries with the same timestamp. */
@@ -37,35 +37,31 @@ export async function getTimeline(db: Db, userId: string, now: number, opts: { c
   void now;
   const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
   const cursor = opts.cursor ? decode(opts.cursor) : undefined;
-  const upTo = cursor ? new Date(cursor.ms).toISOString() : null;
+  const upTo = cursor ? cursor.ms : null;
   const entries: Entry[] = [];
 
   // 1. sign-ins (token refreshes are noise and left out)
   const authRows = await db
     .select()
     .from(authEvents)
-    .where(
-      upTo
-        ? sql`${authEvents.userId} = ${userId} and ${authEvents.type} <> 'refresh' and date_trunc('milliseconds', ${authEvents.createdAt}) <= ${upTo}::timestamptz`
-        : sql`${authEvents.userId} = ${userId} and ${authEvents.type} <> 'refresh'`,
-    )
+    .where(and(eq(authEvents.userId, userId), ne(authEvents.type, 'refresh'), upTo !== null ? lte(authEvents.createdAt, new Date(upTo)) : undefined))
     .orderBy(desc(authEvents.createdAt), desc(authEvents.id))
     .limit(limit + 1);
   for (const r of authRows) entries.push(entry(r.createdAt, `auth:${r.id}`, 'auth', r.type, { ip: r.ip, deviceLabel: r.deviceLabel }));
 
   // 2. anonymous usage, one line per day and event type
-  const usageRows = await queryRows<{ type: string; day: string; n: unknown; last_at: string }>(
+  const usageRows = await queryRows<{ type: string; day: string; n: unknown; last_at: number }>(
     db,
     sql`
-      select type, to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD') as day, count(*)::int as n, ${isoSql('max(occurred_at)')} as last_at
+      select type, ${dayOf(sql.raw('occurred_at'))} as day, count(*) as n, max(occurred_at) as last_at
       from usage_events
-      where user_id = ${userId}::uuid
-      group by type, to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD')
-      ${upTo ? sql`having date_trunc('milliseconds', max(occurred_at)) <= ${upTo}::timestamptz` : sql``}
+      where user_id = ${userId}
+      group by type, ${dayOf(sql.raw('occurred_at'))}
+      ${upTo !== null ? sql`having max(occurred_at) <= ${upTo}` : sql``}
       order by max(occurred_at) desc
       limit ${limit + 1}`,
   );
-  for (const r of usageRows) entries.push(entry(r.last_at, `usage:${r.day}:${r.type}`, 'usage', r.type, { day: r.day }, num(r.n)));
+  for (const r of usageRows) entries.push(entry(new Date(Number(r.last_at)), `usage:${r.day}:${r.type}`, 'usage', r.type, { day: r.day }, num(r.n)));
 
   // 3. payment requests (a dentist has few; load them all)
   const requestRows = await db
@@ -107,11 +103,7 @@ export async function getTimeline(db: Db, userId: string, now: number, opts: { c
     .select({ log: adminAuditLog, actorName: users.name })
     .from(adminAuditLog)
     .leftJoin(users, eq(adminAuditLog.actorId, users.id))
-    .where(
-      upTo
-        ? sql`${adminAuditLog.targetType} = 'user' and ${adminAuditLog.targetId} = ${userId} and date_trunc('milliseconds', ${adminAuditLog.createdAt}) <= ${upTo}::timestamptz`
-        : sql`${adminAuditLog.targetType} = 'user' and ${adminAuditLog.targetId} = ${userId}`,
-    )
+    .where(and(eq(adminAuditLog.targetType, 'user'), eq(adminAuditLog.targetId, userId), upTo !== null ? lte(adminAuditLog.createdAt, new Date(upTo)) : undefined))
     .orderBy(desc(adminAuditLog.createdAt), desc(adminAuditLog.id))
     .limit(limit + 1);
   for (const { log, actorName } of auditRows) entries.push(entry(log.createdAt, `audit:${log.id}`, 'audit', `audit:${log.action}`, { actorId: log.actorId, actorName }));

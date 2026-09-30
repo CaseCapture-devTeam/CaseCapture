@@ -1,2 +1,0 @@
-ALTER TABLE "payment_requests" ADD COLUMN "client_request_id" uuid;--> statement-breakpoint
-CREATE UNIQUE INDEX "payment_requests_user_client_request_unique" ON "payment_requests" USING btree ("user_id","client_request_id");

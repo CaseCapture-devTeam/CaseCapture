@@ -22,6 +22,8 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     // Our own variable on purpose: generic PORT is often set by dev tools/hosts for the web app.
     API_PORT: z.coerce.number().int().positive().default(8787),
+    // A SQLite file ("file:./.data/dev.db", the default) or ":memory:". On Cloudflare the database is the D1 binding instead.
+    // A SQLite file ("file:./.data/dev.db" by default) or ":memory:". On Cloudflare the database is the D1 binding instead.
     DATABASE_URL: z.string().optional(),
     WEB_ORIGIN: z.string().default('http://localhost:5173'),
     APP_URL: z.string().default('http://localhost:5173'),

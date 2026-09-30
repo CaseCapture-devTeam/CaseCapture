@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import type { ClinicType, Governorate, ProfileFields, ProfileInput, Role } from '@casecapture/shared';
-import type { Db, DbExecutor } from '../db/client.js';
+import type { Db } from '../db/client.js';
 import { users } from '../db/schema.js';
 
 export type UserRow = typeof users.$inferSelect;
@@ -32,8 +32,8 @@ export function toUserDto(user: UserRow): UserDto {
   };
 }
 
-export async function findUserByEmail(db: Db | DbExecutor, email: string): Promise<UserRow | undefined> {
-  const rows = await (db as DbExecutor)
+export async function findUserByEmail(db: Db, email: string): Promise<UserRow | undefined> {
+  const rows = await db
     .select()
     .from(users)
     .where(sql`lower(${users.email}) = ${email.toLowerCase()}`)
@@ -41,13 +41,13 @@ export async function findUserByEmail(db: Db | DbExecutor, email: string): Promi
   return rows[0];
 }
 
-export async function findUserByPhone(db: Db | DbExecutor, phone: string): Promise<UserRow | undefined> {
-  const rows = await (db as DbExecutor).select().from(users).where(eq(users.phone, phone)).limit(1);
+export async function findUserByPhone(db: Db, phone: string): Promise<UserRow | undefined> {
+  const rows = await db.select().from(users).where(eq(users.phone, phone)).limit(1);
   return rows[0];
 }
 
-export async function findUserById(db: Db | DbExecutor, id: string): Promise<UserRow | undefined> {
-  const rows = await (db as DbExecutor).select().from(users).where(eq(users.id, id)).limit(1);
+export async function findUserById(db: Db, id: string): Promise<UserRow | undefined> {
+  const rows = await db.select().from(users).where(eq(users.id, id)).limit(1);
   return rows[0];
 }
 
@@ -59,8 +59,8 @@ export interface CreateUserInput {
   role: Role;
 }
 
-export async function createUser(db: Db | DbExecutor, input: CreateUserInput): Promise<UserRow> {
-  const [row] = await (db as DbExecutor)
+export async function createUser(db: Db, input: CreateUserInput): Promise<UserRow> {
+  const [row] = await db
     .insert(users)
     .values({
       name: input.name,

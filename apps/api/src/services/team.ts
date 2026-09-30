@@ -9,7 +9,7 @@ import {
   type TeamResponse,
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
-import type { Db, DbExecutor } from '../db/client.js';
+import type { Db } from '../db/client.js';
 import { runTx } from '../db/tx.js';
 import { staffInvites, staffTotp, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
@@ -203,7 +203,7 @@ export async function acceptStaffInvite(
 
 async function countOtherActiveOwners(tx: DbExecutor, exceptUserId: string): Promise<number> {
   const [row] = await tx
-    .select({ n: sql<number>`count(*)::int` })
+    .select({ n: sql<number>`count(*)` })
     .from(users)
     .where(and(eq(users.role, 'owner'), eq(users.status, 'active'), ne(users.id, exceptUserId)));
   return row?.n ?? 0;

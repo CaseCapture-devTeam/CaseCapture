@@ -1,7 +1,7 @@
 import { createHash, randomInt } from 'node:crypto';
 import { and, eq, isNull, or, lt } from 'drizzle-orm';
 import type { Config } from '../config.js';
-import type { Db, DbExecutor } from '../db/client.js';
+import type { Db } from '../db/client.js';
 import { exec, runTx } from '../db/tx.js';
 import { staffRecoveryCodes, staffTotp } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
@@ -12,12 +12,12 @@ const PURPOSE = 'staff-totp';
 export const RECOVERY_CODE_COUNT = 10;
 const ISSUER = 'CaseCapture';
 
-export async function getTotpRow(conn: Db | DbExecutor, userId: string) {
-  const [row] = await exec(conn).select().from(staffTotp).where(eq(staffTotp.userId, userId)).limit(1);
+export async function getTotpRow(conn: Db, userId: string) {
+  const [row] = await conn.select().from(staffTotp).where(eq(staffTotp.userId, userId)).limit(1);
   return row;
 }
 
-export async function isTotpEnabled(conn: Db | DbExecutor, userId: string): Promise<boolean> {
+export async function isTotpEnabled(conn: Db, userId: string): Promise<boolean> {
   const row = await getTotpRow(conn, userId);
   return !!row?.enabledAt;
 }
@@ -31,7 +31,7 @@ export async function beginTotpSetup(db: Db, config: Config, user: { id: string;
   if (existing?.enabledAt) throw new ApiError(409, 'mfa_already_enabled', 'Two-step login is already switched on.');
   const secret = generateTotpSecret();
   const secretEnc = encryptSecret(config, PURPOSE, secret);
-  await exec(db)
+  await db
     .insert(staffTotp)
     .values({ userId: user.id, secretEnc, enabledAt: null, lastUsedStep: null, createdAt: new Date(now) })
     .onConflictDoUpdate({ target: staffTotp.userId, set: { secretEnc, enabledAt: null, lastUsedStep: null, createdAt: new Date(now) } });
@@ -78,7 +78,7 @@ export async function verifyLoginCode(db: Db, config: Config, userId: string, co
   if (!row?.enabledAt) return false;
   const step = verifyTotp(decryptSecret(config, PURPOSE, row.secretEnc), code, now);
   if (step === null) return false;
-  const claimed = await exec(db)
+  const claimed = await db
     .update(staffTotp)
     .set({ lastUsedStep: step })
     .where(and(eq(staffTotp.userId, userId), or(isNull(staffTotp.lastUsedStep), lt(staffTotp.lastUsedStep, step))))
@@ -88,7 +88,7 @@ export async function verifyLoginCode(db: Db, config: Config, userId: string, co
 
 /** Use up one recovery code. Atomic: the same code can never succeed twice. */
 export async function consumeRecoveryCode(db: Db, userId: string, code: string, now: number): Promise<boolean> {
-  const used = await exec(db)
+  const used = await db
     .update(staffRecoveryCodes)
     .set({ usedAt: new Date(now) })
     .where(and(eq(staffRecoveryCodes.userId, userId), eq(staffRecoveryCodes.codeHash, hashRecoveryCode(code)), isNull(staffRecoveryCodes.usedAt)))
@@ -97,7 +97,7 @@ export async function consumeRecoveryCode(db: Db, userId: string, code: string, 
 }
 
 /** Remove two-step login for a person (owner reset after a lost phone, or when they leave the team). */
-export async function resetTotp(conn: Db | DbExecutor, userId: string): Promise<void> {
-  await exec(conn).delete(staffRecoveryCodes).where(eq(staffRecoveryCodes.userId, userId));
-  await exec(conn).delete(staffTotp).where(eq(staffTotp.userId, userId));
+export async function resetTotp(conn: Db, userId: string): Promise<void> {
+  await conn.delete(staffRecoveryCodes).where(eq(staffRecoveryCodes.userId, userId));
+  await conn.delete(staffTotp).where(eq(staffTotp.userId, userId));
 }

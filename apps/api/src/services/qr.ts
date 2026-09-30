@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import type { PaymentsSettings } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
-import { runTx } from '../db/tx.js';
+import { optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { files } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
-import { audit, type AuditCtx } from './audit.js';
-import { getSettingsGroup, writeSettingsGroup } from './consoleSettings.js';
+import { auditStmt, type AuditCtx } from './audit.js';
+import { getSettingsGroup, groupGuards, setSettingStmt } from './consoleSettings.js';
 import { detectReceiptType, newStorageKey } from './files.js';
 import { qrUrlFor } from './settings.js';
 
@@ -24,7 +24,7 @@ export function checkQrImage(bytes: Uint8Array): QrCheck {
 }
 
 /**
- * Store a new QR image and make it the current one in the payment settings (one transaction). The previous QR file is
+ * Store a new QR image and make it the current one in the payment settings (one atomic batch). The previous QR file is
  * deleted afterwards. Returns the new file id and its public URL.
  */
 export async function replaceQrImage(
@@ -39,22 +39,29 @@ export async function replaceQrImage(
 
   let result: { fileId: string; oldKey: string | null };
   try {
-    result = await runTx(db, async (tx) => {
-      const [file] = await tx
-        .insert(files)
-        .values({ ownerUserId: ctx.actorId!, purpose: 'qr', mime: image.mime, size: image.bytes.length, sha256: image.sha256, storageKey, createdAt: new Date(ctx.now) })
-        .returning({ id: files.id });
-      const before = (await getSettingsGroup(tx, 'payments')) as PaymentsSettings;
-      const after: PaymentsSettings = { ...before, instapay: { ...before.instapay, qrFileId: file!.id } };
-      await writeSettingsGroup(tx, 'payments', after, ctx.now);
+    result = await optimistic(async () => {
+      // Guards first (they capture the stored settings), then read what the batch is based on.
+      const guards = await groupGuards(db, 'payments');
+      const fileId = crypto.randomUUID();
+      const before = (await getSettingsGroup(db, 'payments')) as PaymentsSettings;
+      const after: PaymentsSettings = { ...before, instapay: { ...before.instapay, qrFileId: fileId } };
 
+      const items: BatchItem<'sqlite'>[] = [
+        ...guards,
+        db.insert(files).values({ id: fileId, ownerUserId: ctx.actorId!, purpose: 'qr', mime: image.mime, size: image.bytes.length, sha256: image.sha256, storageKey, createdAt: new Date(ctx.now) }),
+        setSettingStmt(db, 'payment_instructions', after, ctx.now),
+      ];
       let oldKey: string | null = null;
       if (before.instapay.qrFileId) {
-        const [old] = await tx.delete(files).where(and(eq(files.id, before.instapay.qrFileId), eq(files.purpose, 'qr'))).returning({ key: files.storageKey });
-        oldKey = old?.key ?? null;
+        const [old] = await db.select({ key: files.storageKey }).from(files).where(and(eq(files.id, before.instapay.qrFileId), eq(files.purpose, 'qr'))).limit(1);
+        if (old) {
+          oldKey = old.key;
+          items.push(db.delete(files).where(and(eq(files.id, before.instapay.qrFileId), eq(files.purpose, 'qr'))));
+        }
       }
-      await audit(tx, ctx, 'settings.update', { type: 'settings', id: 'payments' }, { qrFileId: before.instapay.qrFileId }, { qrFileId: file!.id }, { change: 'qr_image' });
-      return { fileId: file!.id, oldKey };
+      items.push(auditStmt(db, ctx, 'settings.update', { type: 'settings', id: 'payments' }, { qrFileId: before.instapay.qrFileId }, { qrFileId: fileId }, { change: 'qr_image' }));
+      const done = await runAtomic(db, items);
+      return done ? { fileId, oldKey } : RETRY;
     });
   } catch (err) {
     await storage.delete(storageKey).catch(() => undefined);

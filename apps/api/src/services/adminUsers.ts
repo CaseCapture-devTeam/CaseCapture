@@ -15,7 +15,8 @@ import type {
   Role,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { queryRows } from '../db/tx.js';
+import { queryRows } from '../db/atomic.js';
+import { isoOrNull, likeCi, likePattern, num } from '../db/sql.js';
 import { adminNotes, caseFingerprints, users } from '../db/schema.js';
 import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
 import { monthlyPeriod } from '../lib/period.js';
@@ -23,10 +24,9 @@ import { getEntitlement } from './entitlement.js';
 import { getUsage } from './usage.js';
 import { getAppSettings } from './settings.js';
 import { getCurrentSubscription, getQueuedSubscriptions, getSubscriptionHistory, toSubscriptionDto, type SubscriptionWithPlan } from './subscriptions.js';
-import { likePattern, listRequestsForUserAdmin } from './billing.js';
+import { listRequestsForUserAdmin } from './billing.js';
 import { listActiveSessions } from './sessions.js';
 import { getTimeline } from './adminTimeline.js';
-import { isoSql, num } from './adminOverview.js';
 
 export interface UserListFilter {
   q?: string;
@@ -53,43 +53,42 @@ interface ListRow {
   phone: string;
   role: string;
   status: string;
-  created_at_iso: string;
+  created_at: number;
   governorate: string | null;
   main_specialty: string | null;
   plan_code: string | null;
   billing: string | null;
-  sub_starts_at_iso: string | null;
-  sub_ends_at_iso: string | null;
+  sub_starts_at: number | null;
+  sub_ends_at: number | null;
   trial_used: unknown;
   trial_limit: unknown;
   cases_total: unknown;
-  last_active_iso: string | null;
+  last_active_at: number | null;
 }
 
 const ORDER_COLUMNS = { createdAt: 'created_at', lastActive: 'last_active_at', name: 'lower(name)', casesTotal: 'cases_total' } as const;
 
 /** The dentists table: one row per account with plan, usage and activity, computed in one query. */
 function baseQuery(now: number, trialCases: number): SQL {
-  const at = sql`${new Date(now).toISOString()}::timestamptz`;
   return sql`
     with cur as (
-      select distinct on (s.user_id) s.user_id, p.code as plan_code, s.billing, s.starts_at, s.ends_at
-      from subscriptions s join plans p on p.id = s.plan_id
-      where s.status in ('active', 'scheduled') and s.starts_at <= ${at} and s.ends_at > ${at}
-      order by s.user_id, s.starts_at desc
+      select user_id, plan_code, billing, starts_at, ends_at from (
+        select s.user_id, p.code as plan_code, s.billing, s.starts_at, s.ends_at,
+               row_number() over (partition by s.user_id order by s.starts_at desc) as rn
+        from subscriptions s join plans p on p.id = s.plan_id
+        where s.status in ('active', 'scheduled') and s.starts_at <= ${now} and s.ends_at > ${now}
+      ) where rn = 1
     ),
     base as (
       select
         u.id, u.name, u.email, u.phone, u.role, u.status, u.created_at, u.governorate, u.main_specialty,
-        ${isoSql('u.created_at')} as created_at_iso,
         cur.plan_code, cur.billing,
-        ${isoSql('cur.starts_at')} as sub_starts_at_iso,
-        ${isoSql('cur.ends_at')} as sub_ends_at_iso,
-        (select count(*)::int from quota_ledger q where q.user_id = u.id and q.source = 'trial') as trial_used,
-        coalesce(u.trial_limit_override, ${trialCases}::int) as trial_limit,
-        (select count(*)::int from quota_ledger q where q.user_id = u.id) as cases_total,
-        greatest(u.last_login_at, (select max(e.occurred_at) from usage_events e where e.user_id = u.id)) as last_active_at,
-        ${isoSql('greatest(u.last_login_at, (select max(e.occurred_at) from usage_events e where e.user_id = u.id))')} as last_active_iso
+        cur.starts_at as sub_starts_at,
+        cur.ends_at as sub_ends_at,
+        (select count(*) from quota_ledger q where q.user_id = u.id and q.source = 'trial') as trial_used,
+        coalesce(u.trial_limit_override, ${trialCases}) as trial_limit,
+        (select count(*) from quota_ledger q where q.user_id = u.id) as cases_total,
+        (select max(t) from (select u.last_login_at as t union all select max(e.occurred_at) from usage_events e where e.user_id = u.id)) as last_active_at
       from users u left join cur on cur.user_id = u.id
     )`;
 }
@@ -98,7 +97,7 @@ function whereClause(f: UserListFilter, now: number): SQL {
   const parts: SQL[] = [];
   if (f.q && f.q.trim()) {
     const like = likePattern(f.q);
-    parts.push(sql`(name ilike ${like} or email ilike ${like} or phone ilike ${like})`);
+    parts.push(sql`(${likeCi(sql.raw('name'), like)} or ${likeCi(sql.raw('email'), like)} or ${likeCi(sql.raw('phone'), like)})`);
   }
   if (f.role === 'staff') parts.push(sql`role <> 'user'`);
   else if (f.role) parts.push(sql`role = ${f.role}`);
@@ -108,29 +107,34 @@ function whereClause(f: UserListFilter, now: number): SQL {
   else if (f.plan) parts.push(sql`plan_code = ${f.plan}`);
   if (f.specialty) parts.push(sql`main_specialty = ${f.specialty}`);
   if (f.governorate) parts.push(sql`governorate = ${f.governorate}`);
-  if (f.activeWithin !== undefined) parts.push(sql`last_active_at >= ${new Date(now - f.activeWithin * 86_400_000).toISOString()}::timestamptz`);
+  if (f.activeWithin !== undefined) parts.push(sql`last_active_at >= ${now - f.activeWithin * 86_400_000}`);
   if (f.casesMin !== undefined) parts.push(sql`cases_total >= ${f.casesMin}`);
   return parts.length > 0 ? sql`where ${sql.join(parts, sql` and `)}` : sql``;
 }
 
-/** Cases counted against each dentist's plan in their CURRENT monthly window, for one page of rows, in a single query. */
+/** Dentists per query: three bound values each, and D1 allows at most 100 bound values in one statement. */
+const PERIOD_CHUNK = 30;
+
+/** Cases counted against each dentist's plan in their CURRENT monthly window, for one page of rows (a few queries at most). */
 async function casesThisPeriod(db: Db, rows: ListRow[], now: number): Promise<Map<string, number>> {
-  const withPlan = rows.filter((r) => r.plan_code && r.sub_starts_at_iso);
+  const withPlan = rows.filter((r) => r.plan_code && r.sub_starts_at !== null);
   const out = new Map<string, number>();
-  if (withPlan.length === 0) return out;
-  const tuples = withPlan.map((r) => {
-    const period = monthlyPeriod(Date.parse(r.sub_starts_at_iso!), now);
-    return sql`(${r.id}::uuid, ${new Date(period.start).toISOString()}::timestamptz, ${new Date(period.end).toISOString()}::timestamptz)`;
-  });
-  const counts = await queryRows<{ uid: string; n: unknown }>(
-    db,
-    sql`
-      select v.uid::text as uid, count(q.id)::int as n
-      from (values ${sql.join(tuples, sql`, `)}) as v(uid, ps, pe)
-      left join quota_ledger q on q.user_id = v.uid and q.source = 'plan' and q.counted_at >= v.ps and q.counted_at < v.pe
-      group by v.uid`,
-  );
-  for (const r of counts) out.set(r.uid, num(r.n));
+  for (let i = 0; i < withPlan.length; i += PERIOD_CHUNK) {
+    const tuples = withPlan.slice(i, i + PERIOD_CHUNK).map((r) => {
+      const period = monthlyPeriod(Number(r.sub_starts_at), now);
+      return sql`(${r.id}, ${period.start}, ${period.end})`;
+    });
+    const counts = await queryRows<{ uid: string; n: unknown }>(
+      db,
+      sql`
+        with v(uid, ps, pe) as (values ${sql.join(tuples, sql`, `)})
+        select v.uid as uid, count(q.id) as n
+        from v
+        left join quota_ledger q on q.user_id = v.uid and q.source = 'plan' and q.counted_at >= v.ps and q.counted_at < v.pe
+        group by v.uid`,
+    );
+    for (const r of counts) out.set(r.uid, num(r.n));
+  }
   return out;
 }
 
@@ -145,7 +149,7 @@ export async function listUsers(db: Db, filter: UserListFilter, now: number, max
   const where = whereClause(filter, now);
 
   const rows = await queryRows<ListRow>(db, sql`${base} select * from base ${where} order by ${orderBy} limit ${limit + 1} offset ${offset}`);
-  const [count] = await queryRows<{ n: unknown }>(db, sql`${base} select count(*)::int as n from base ${where}`);
+  const [count] = await queryRows<{ n: unknown }>(db, sql`${base} select count(*) as n from base ${where}`);
   const page = rows.slice(0, limit);
   const used = await casesThisPeriod(db, page, now);
 
@@ -158,13 +162,13 @@ export async function listUsers(db: Db, filter: UserListFilter, now: number, max
     status: r.status as 'active' | 'suspended',
     planCode: r.plan_code ?? 'trial',
     billing: (r.billing as BillingCycle | null) ?? null,
-    subEndsAt: r.sub_ends_at_iso,
+    subEndsAt: isoOrNull(r.sub_ends_at),
     casesUsedThisPeriod: used.get(r.id) ?? 0,
     casesTotal: num(r.cases_total),
     trialUsed: num(r.trial_used),
     trialLimit: num(r.trial_limit),
-    lastActiveAt: r.last_active_iso,
-    createdAt: r.created_at_iso,
+    lastActiveAt: isoOrNull(r.last_active_at),
+    createdAt: new Date(Number(r.created_at)).toISOString(),
     governorate: r.governorate,
     mainSpecialty: r.main_specialty,
   }));
@@ -204,7 +208,7 @@ export async function getUserDetail(db: Db, userId: string, now: number, timelin
   const settings = await getAppSettings(db);
   const ent = await getEntitlement(db, userId, now, settings);
   const usage = await getUsage(db, userId, ent);
-  const [granted] = await queryRows<{ n: unknown }>(db, sql`select coalesce(sum(cases), 0)::int as n from bonus_credits where user_id = ${userId}::uuid`);
+  const [granted] = await queryRows<{ n: unknown }>(db, sql`select coalesce(sum(cases), 0) as n from bonus_credits where user_id = ${userId}`);
 
   const [current, queued, history] = await Promise.all([getCurrentSubscription(db, userId, now), getQueuedSubscriptions(db, userId, now), getSubscriptionHistory(db, userId)]);
   const [requests, caseRows, sessionRows, noteRows, timelinePage] = await Promise.all([

@@ -12,8 +12,9 @@ import type {
   ReceiptMime,
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
-import type { Db, DbExecutor } from '../db/client.js';
-import { lockUser, runTx } from '../db/tx.js';
+import type { Db } from '../db/client.js';
+import { guard, guardExists, isUniqueViolation, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
+import { likeCi, likePattern } from '../db/sql.js';
 import { bonusCredits, files, packs, paymentRequests, plans, subscriptions, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { planOutcome, priceFor, type CurrentSubscriptionInfo, type PlanOutcome } from '../lib/billingMath.js';
@@ -22,10 +23,10 @@ import { getEntitlement } from './entitlement.js';
 import { getUsage } from './usage.js';
 import { getAppSettings } from './settings.js';
 import { adminNewRequestEmail, userApprovedEmail, userRejectedEmail, type RequestEmailInfo } from './billingEmails.js';
-import { getCurrentSubscription, getQueuedSubscriptions, type PlanRow } from './subscriptions.js';
-import { createNotification } from './notifications.js';
+import { getCurrentSubscription, getQueuedSubscriptions, readSubscriptionsFingerprint, subscriptionsFingerprintSql, type PlanRow } from './subscriptions.js';
+import { notificationStmt } from './notifications.js';
 import { newStorageKey } from './files.js';
-import { audit, type AuditCtx } from './audit.js';
+import { auditStmt, type AuditCtx } from './audit.js';
 import { getAllRolePermissions } from './permissions.js';
 
 export type BillingDeps = Pick<AppDeps, 'db' | 'mailer' | 'config' | 'now' | 'storage'>;
@@ -64,7 +65,7 @@ function currentInfo(sub: { planId: string; billing: string; startsAt: Date; end
 }
 
 /** Work out when a plan would start/end for this dentist right now (used by both preview and approval). */
-async function planOutcomeFor(conn: DbExecutor | Db, userId: string, plan: PlanRow, billing: BillingCycle, now: number) {
+async function planOutcomeFor(conn: Db, userId: string, plan: PlanRow, billing: BillingCycle, now: number) {
   const current = await getCurrentSubscription(conn, userId, now);
   const queued = await getQueuedSubscriptions(conn, userId, now);
   const lastQueuedEnd = queued.length > 0 ? Math.max(...queued.map((q) => q.sub.endsAt.getTime())) : null;
@@ -136,7 +137,7 @@ interface RequestJoin {
   user: UserRow;
 }
 
-function selectRequests(conn: DbExecutor) {
+function selectRequests(conn: Db) {
   return conn
     .select({ r: paymentRequests, plan: plans, pack: packs, file: files, user: users })
     .from(paymentRequests)
@@ -179,14 +180,14 @@ export function toAdminPaymentRequestDto(row: RequestJoin): AdminPaymentRequestD
   };
 }
 
-async function loadRequestJoin(conn: DbExecutor | Db, id: string): Promise<RequestJoin | undefined> {
-  const rows = await selectRequests(conn as DbExecutor).where(eq(paymentRequests.id, id)).limit(1);
+async function loadRequestJoin(conn: Db, id: string): Promise<RequestJoin | undefined> {
+  const rows = await selectRequests(conn).where(eq(paymentRequests.id, id)).limit(1);
   return rows[0] as RequestJoin | undefined;
 }
 
 /** Own requests, newest first. */
 export async function listOwnRequests(db: Db, userId: string, limit = 100): Promise<PaymentRequestDto[]> {
-  const rows = await selectRequests(db as DbExecutor)
+  const rows = await selectRequests(db)
     .where(eq(paymentRequests.userId, userId))
     .orderBy(desc(paymentRequests.createdAt), desc(paymentRequests.id))
     .limit(limit);
@@ -195,7 +196,7 @@ export async function listOwnRequests(db: Db, userId: string, limit = 100): Prom
 
 /** A dentist's payment requests for the console's user page, newest first. */
 export async function listRequestsForUserAdmin(db: Db, userId: string, limit = 100): Promise<AdminPaymentRequestDto[]> {
-  const rows = await selectRequests(db as DbExecutor)
+  const rows = await selectRequests(db)
     .where(eq(paymentRequests.userId, userId))
     .orderBy(desc(paymentRequests.createdAt), desc(paymentRequests.id))
     .limit(limit);
@@ -210,11 +211,6 @@ export interface AdminListOptions {
   planCode?: string;
   cursor?: string;
   limit?: number;
-}
-
-/** Escape LIKE wildcards so a search for "50%" finds "50%" and not everything. */
-export function likePattern(q: string): string {
-  return `%${q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 }
 
 function encodeCursor(createdAt: Date, id: string): string {
@@ -244,20 +240,20 @@ export async function listAdminRequests(db: Db, opts: AdminListOptions): Promise
     const like = likePattern(opts.q);
     conditions.push(
       or(
-        sql`${paymentRequests.referenceCode} ilike ${like}`,
-        sql`${paymentRequests.senderPhone} ilike ${like}`,
-        sql`${paymentRequests.transactionRef} ilike ${like}`,
-        sql`${users.name} ilike ${like}`,
-        sql`${users.email} ilike ${like}`,
-        sql`${users.phone} ilike ${like}`,
+        likeCi(paymentRequests.referenceCode, like),
+        likeCi(paymentRequests.senderPhone, like),
+        likeCi(paymentRequests.transactionRef, like),
+        likeCi(users.name, like),
+        likeCi(users.email, like),
+        likeCi(users.phone, like),
       )!,
     );
   }
   if (opts.cursor) {
     const c = decodeCursor(opts.cursor);
-    conditions.push(sql`(${paymentRequests.createdAt}, ${paymentRequests.id}) < (${c.createdAt}::timestamptz, ${c.id}::uuid)`);
+    conditions.push(sql`(${paymentRequests.createdAt}, ${paymentRequests.id}) < (${Date.parse(c.createdAt)}, ${c.id})`);
   }
-  const rows = (await selectRequests(db as DbExecutor)
+  const rows = (await selectRequests(db)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(paymentRequests.createdAt), desc(paymentRequests.id))
     .limit(limit + 1)) as RequestJoin[];
@@ -291,12 +287,12 @@ function targetName(prepared: PreparedRequest): { en: string; ar: string } {
   return { en: prepared.pack!.nameEn, ar: prepared.pack!.nameAr };
 }
 
-/** Thrown inside the create transaction when another submission with the same clientRequestId won the race. */
+/** Raised when another submission with the same clientRequestId won the race. */
 class DuplicateClientRequest extends Error {}
 
 /** The dentist's earlier request made with this clientRequestId, if any. */
-async function findByClientRequestId(conn: DbExecutor | Db, userId: string, clientRequestId: string): Promise<string | undefined> {
-  const [row] = await (conn as DbExecutor)
+async function findByClientRequestId(conn: Db, userId: string, clientRequestId: string): Promise<string | undefined> {
+  const [row] = await conn
     .select({ id: paymentRequests.id })
     .from(paymentRequests)
     .where(and(eq(paymentRequests.userId, userId), eq(paymentRequests.clientRequestId, clientRequestId)))
@@ -316,6 +312,8 @@ export interface CreatedPaymentRequest {
  *
  * Idempotent per (user, clientRequestId): a repeat (the first response was lost, the phone re-sent it) returns the
  * request that already exists with `created: false` - no second row, receipt file or admin notification.
+ * The receipt row, the request and the notifications are ONE atomic batch; the unique indexes on the reference code and
+ * on (user, clientRequestId) are the guards (a clash rolls the batch back: a new code is tried, or the twin's result is returned).
  */
 export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fields: PaymentRequestFields, receipt: ReceiptUpload): Promise<CreatedPaymentRequest> {
   const { db, storage, now, config, mailer } = deps;
@@ -326,69 +324,63 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
 
   const prepared = await previewRequest(db, user.id, fields.kind === 'plan' ? { kind: 'plan', planCode: fields.planCode, billing: fields.billing } : { kind: 'pack', packCode: fields.packCode }, at);
 
+  // Tell every active staff member whose role may decide payments (the owner-edited role permissions decide who that is).
+  const rolePerms = await getAllRolePermissions(db);
+  const deciderRoles = STAFF_ROLES.filter((role) => rolePerms[role].includes('requests.decide'));
+  const admins = deciderRoles.length === 0 ? [] : await db.select({ id: users.id }).from(users).where(and(inArray(users.role, deciderRoles), eq(users.status, 'active')));
+  const name = targetName(prepared);
+
   const storageKey = newStorageKey();
   await storage.put(storageKey, receipt.bytes, receipt.mime);
 
-  let requestId: string;
+  const fileId = crypto.randomUUID();
+  const requestId = crypto.randomUUID();
   let referenceCode = '';
   try {
-    requestId = await runTx(db, async (tx) => {
-      const [file] = await tx
-        .insert(files)
-        .values({ ownerUserId: user.id, purpose: 'receipt', mime: receipt.mime, size: receipt.size, sha256: receipt.sha256, storageKey, createdAt: new Date(at) })
-        .returning({ id: files.id });
-
-      let inserted: { id: string; referenceCode: string } | undefined;
-      for (let attempt = 0; attempt < 8 && !inserted; attempt++) {
-        const [row] = await tx
-          .insert(paymentRequests)
-          .values({
-            userId: user.id,
-            kind: fields.kind,
-            planId: prepared.plan?.id ?? null,
-            billing: prepared.billing,
-            packId: prepared.pack?.id ?? null,
-            amount: prepared.preview.amount,
-            method: fields.method,
-            referenceCode: generateReferenceCode(),
-            clientRequestId: fields.clientRequestId,
-            senderPhone: fields.senderPhone,
-            transactionRef: fields.transactionRef,
-            receiptFileId: file!.id,
-            currentPlanSnapshot: prepared.snapshot,
-            preview: prepared.preview,
-            createdAt: new Date(at),
-            updatedAt: new Date(at),
-          })
-          // No conflict target: covers both the unique reference code and the unique (user, clientRequestId).
-          .onConflictDoNothing()
-          .returning({ id: paymentRequests.id, referenceCode: paymentRequests.referenceCode });
-        inserted = row;
-        // Nothing inserted: either a reference-code clash (try another code) or a concurrent twin won the race.
-        if (!inserted && (await findByClientRequestId(tx, user.id, fields.clientRequestId))) throw new DuplicateClientRequest();
+    let saved = false;
+    for (let attempt = 0; attempt < 8 && !saved; attempt++) {
+      referenceCode = generateReferenceCode();
+      const items: BatchItem<'sqlite'>[] = [
+        db.insert(files).values({ id: fileId, ownerUserId: user.id, purpose: 'receipt', mime: receipt.mime, size: receipt.size, sha256: receipt.sha256, storageKey, createdAt: new Date(at) }),
+        db.insert(paymentRequests).values({
+          id: requestId,
+          userId: user.id,
+          kind: fields.kind,
+          planId: prepared.plan?.id ?? null,
+          billing: prepared.billing,
+          packId: prepared.pack?.id ?? null,
+          amount: prepared.preview.amount,
+          method: fields.method,
+          referenceCode,
+          clientRequestId: fields.clientRequestId,
+          senderPhone: fields.senderPhone,
+          transactionRef: fields.transactionRef,
+          receiptFileId: fileId,
+          currentPlanSnapshot: prepared.snapshot,
+          preview: prepared.preview,
+          createdAt: new Date(at),
+          updatedAt: new Date(at),
+        }),
+        ...admins.map((admin) =>
+          notificationStmt(
+            db,
+            admin.id,
+            'payment_request_submitted',
+            { requestId, referenceCode, kind: fields.kind, name: name.en, billing: prepared.billing, amount: prepared.preview.amount, userId: user.id, userName: user.name },
+            at,
+          ),
+        ),
+      ];
+      try {
+        await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+        saved = true;
+      } catch (err) {
+        if (isUniqueViolation(err, 'payment_requests.reference_code')) continue; // a clash with another code: try a new one
+        if (isUniqueViolation(err, 'payment_requests.client_request_id')) throw new DuplicateClientRequest(); // a twin request won the race
+        throw err;
       }
-      if (!inserted) throw new Error('Could not generate a unique reference code.');
-      referenceCode = inserted.referenceCode;
-
-      // Tell every active staff member whose role may decide payments (the owner-edited role permissions decide who that is).
-      const rolePerms = await getAllRolePermissions(tx);
-      const deciderRoles = STAFF_ROLES.filter((role) => rolePerms[role].includes('requests.decide'));
-      const admins = await tx
-        .select({ id: users.id })
-        .from(users)
-        .where(and(inArray(users.role, deciderRoles), eq(users.status, 'active')));
-      const name = targetName(prepared);
-      for (const admin of admins) {
-        await createNotification(
-          tx,
-          admin.id,
-          'payment_request_submitted',
-          { requestId: inserted.id, referenceCode, kind: fields.kind, name: name.en, billing: prepared.billing, amount: prepared.preview.amount, userId: user.id, userName: user.name },
-          at,
-        );
-      }
-      return inserted.id;
-    });
+    }
+    if (!saved) throw new Error('Could not generate a unique reference code.');
   } catch (err) {
     // Rolled back: the just-stored receipt file is an orphan either way.
     await storage.delete(storageKey).catch(() => undefined);
@@ -400,7 +392,6 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
   }
 
   if (config.ADMIN_EMAIL) {
-    const name = targetName(prepared);
     const mail = adminNewRequestEmail({
       referenceCode,
       amount: prepared.preview.amount,
@@ -426,7 +417,8 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
 export async function cancelRequest(deps: BillingDeps, userId: string, requestId: string): Promise<PaymentRequestDto> {
   const { db, now } = deps;
   const at = new Date(now());
-  const updated = await (db as DbExecutor)
+  // A conditional update: it only changes a request that is still pending, so it can never undo a decision.
+  const updated = await db
     .update(paymentRequests)
     .set({ status: 'cancelled', updatedAt: at })
     .where(and(eq(paymentRequests.id, requestId), eq(paymentRequests.userId, userId), eq(paymentRequests.status, 'pending')))
@@ -451,12 +443,16 @@ interface Decided {
   email: { to: string; body: ReturnType<typeof userApprovedEmail> };
 }
 
-async function lockPendingRequest(tx: DbExecutor, requestId: string): Promise<RequestRow> {
-  const [row] = await tx.select().from(paymentRequests).where(eq(paymentRequests.id, requestId)).for('update');
+async function loadPendingRequest(db: Db, requestId: string): Promise<RequestRow> {
+  const [row] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, requestId)).limit(1);
   if (!row) throw new ApiError(404, 'not_found', 'Payment request not found.');
   if (row.status !== 'pending') throw new ApiError(409, 'request_not_pending', 'This request has already been decided.');
   return row;
 }
+
+/** Batch guard: the request is still pending (nobody decided it since we read it). */
+const stillPending = (db: Db, requestId: string) =>
+  guardExists(db, sql`select 1 from ${paymentRequests} where ${paymentRequests.id} = ${requestId} and ${paymentRequests.status} = 'pending'`);
 
 function emailInfo(join: RequestJoin): RequestEmailInfo {
   const kind = join.r.kind as 'plan' | 'pack';
@@ -475,8 +471,12 @@ async function sendUserEmail(deps: BillingDeps, to: string, body: { subject: str
 }
 
 /**
- * Approve a pending payment in ONE transaction: lock the request, apply the money rules (upgrade / renewal / pack),
- * write the audit log and the dentist's notification. The email goes out after the data is committed.
+ * Approve a pending payment as ONE atomic batch: apply the money rules (upgrade / renewal / pack), mark the request
+ * approved, write the audit log and the dentist's notification. The email goes out after the data is saved.
+ *
+ * Race safety: the batch starts with two guards - "the request is still pending" and "the dentist's subscriptions are
+ * exactly as we read them". Two approvals of the same request: the loser's guard fails and it answers 409. Two approvals
+ * of DIFFERENT requests of the same dentist (a renewal and an upgrade at once): the loser starts again on the new state.
  *
  * Rules are evaluated at approval time (not request time): the dentist's plan may have changed while the request waited.
  * - Upgrade: the old subscription ends now ('cancelled', reason 'upgraded'); the new plan starts now with the leftover value as extra
@@ -488,46 +488,53 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
   const { db, now } = deps;
   const at = now();
 
-  const decided: Decided = await runTx(db, async (tx) => {
-    const req = await lockPendingRequest(tx, requestId);
-    await lockUser(tx, req.userId);
+  const decided = await optimistic<Decided>(async () => {
+    const req = await loadPendingRequest(db, requestId);
+    const items: BatchItem<'sqlite'>[] = [stillPending(db, req.id)];
     const applied: Record<string, unknown> = {};
     let notice: Record<string, unknown>;
     let mailExtra: { startsAt: string | null; endsAt: string | null; extraDays: number; scheduled: boolean; cases: number | null };
 
     if (req.kind === 'pack') {
-      const [pack] = await tx.select().from(packs).where(eq(packs.id, req.packId!)).limit(1);
+      const [pack] = await db.select().from(packs).where(eq(packs.id, req.packId!)).limit(1);
       if (!pack) throw new ApiError(409, 'pack_missing', 'The pack no longer exists.');
-      await tx.insert(bonusCredits).values({ userId: req.userId, cases: pack.cases, source: `pack:${req.id}`, createdAt: new Date(at) });
+      items.push(db.insert(bonusCredits).values({ userId: req.userId, cases: pack.cases, source: `pack:${req.id}`, createdAt: new Date(at) }));
       Object.assign(applied, { cases: pack.cases });
       notice = { requestId: req.id, referenceCode: req.referenceCode, kind: 'pack', name: { en: pack.nameEn, ar: pack.nameAr }, cases: pack.cases, amount: req.amount };
       mailExtra = { startsAt: null, endsAt: null, extraDays: 0, scheduled: false, cases: pack.cases };
     } else {
-      const [plan] = await tx.select().from(plans).where(eq(plans.id, req.planId!)).limit(1);
+      const [plan] = await db.select().from(plans).where(eq(plans.id, req.planId!)).limit(1);
       if (!plan) throw new ApiError(409, 'plan_missing', 'The plan no longer exists.');
       const billing = req.billing as BillingCycle;
-      const { current, queued, outcome } = await planOutcomeFor(tx, req.userId, plan, billing, at);
+      const { current, queued, outcome } = await planOutcomeFor(db, req.userId, plan, billing, at);
+      const seen = await readSubscriptionsFingerprint(db, req.userId);
+      items.push(guard(db, sql`${subscriptionsFingerprintSql(req.userId)} = ${seen}`));
 
       if (outcome.isUpgrade && current) {
-        await tx
-          .update(subscriptions)
-          .set({ status: 'cancelled', endsAt: new Date(at), endedReason: 'upgraded', updatedAt: new Date(at) })
-          .where(eq(subscriptions.id, current.sub.id));
+        items.push(
+          db
+            .update(subscriptions)
+            .set({ status: 'cancelled', endsAt: new Date(at), endedReason: 'upgraded', updatedAt: new Date(at) })
+            .where(eq(subscriptions.id, current.sub.id)),
+        );
         // Renewals that were waiting behind the old plan keep their length but now wait behind the new one.
         let cursor = outcome.endsAt;
         for (const q of queued) {
           const length = q.sub.endsAt.getTime() - q.sub.startsAt.getTime();
-          await tx
-            .update(subscriptions)
-            .set({ startsAt: new Date(cursor), endsAt: new Date(cursor + length), updatedAt: new Date(at) })
-            .where(eq(subscriptions.id, q.sub.id));
+          items.push(
+            db
+              .update(subscriptions)
+              .set({ startsAt: new Date(cursor), endsAt: new Date(cursor + length), updatedAt: new Date(at) })
+              .where(eq(subscriptions.id, q.sub.id)),
+          );
           cursor += length;
         }
       }
 
-      const [sub] = await tx
-        .insert(subscriptions)
-        .values({
+      const subscriptionId = crypto.randomUUID();
+      items.push(
+        db.insert(subscriptions).values({
+          id: subscriptionId,
           userId: req.userId,
           planId: plan.id,
           billing,
@@ -540,11 +547,11 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
           sourceRequestId: req.id,
           createdAt: new Date(at),
           updatedAt: new Date(at),
-        })
-        .returning({ id: subscriptions.id });
+        }),
+      );
 
       Object.assign(applied, {
-        subscriptionId: sub!.id,
+        subscriptionId,
         isUpgrade: outcome.isUpgrade,
         extraDays: outcome.extraDays,
         startsAt: iso(outcome.startsAt),
@@ -568,22 +575,25 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
       mailExtra = { startsAt: iso(outcome.startsAt), endsAt: iso(outcome.endsAt), extraDays: outcome.extraDays, scheduled: outcome.scheduled, cases: null };
     }
 
-    await tx
-      .update(paymentRequests)
-      .set({ status: 'approved', decidedBy: ctx.actorId, decidedAt: new Date(at), updatedAt: new Date(at) })
-      .where(eq(paymentRequests.id, req.id));
-    await audit(
-      tx,
-      { ...ctx, now: at },
-      'payment_request.approve',
-      { type: 'payment_request', id: req.id },
-      { status: 'pending' },
-      { status: 'approved' },
-      { userId: req.userId, kind: req.kind, amount: req.amount, referenceCode: req.referenceCode, ...applied, ...meta },
+    items.push(
+      db
+        .update(paymentRequests)
+        .set({ status: 'approved', decidedBy: ctx.actorId, decidedAt: new Date(at), updatedAt: new Date(at) })
+        .where(and(eq(paymentRequests.id, req.id), eq(paymentRequests.status, 'pending'))),
+      auditStmt(
+        db,
+        { ...ctx, now: at },
+        'payment_request.approve',
+        { type: 'payment_request', id: req.id },
+        { status: 'pending' },
+        { status: 'approved' },
+        { userId: req.userId, kind: req.kind, amount: req.amount, referenceCode: req.referenceCode, ...applied, ...meta },
+      ),
+      notificationStmt(db, req.userId, 'payment_approved', notice, at),
     );
-    await createNotification(tx, req.userId, 'payment_approved', notice, at);
 
-    const join = (await loadRequestJoin(tx, req.id))!;
+    if (!(await runAtomic(db, items))) return RETRY;
+    const join = (await loadRequestJoin(db, req.id))!;
     return { join, email: { to: join.user.email, body: userApprovedEmail({ ...emailInfo(join), ...mailExtra }) } };
   });
 
@@ -591,41 +601,46 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
   return toAdminPaymentRequestDto(decided.join);
 }
 
-/** Reject a pending payment with a reason the dentist will see. One transaction: status, audit log and notification. */
+/** Reject a pending payment with a reason the dentist will see. One atomic batch: status, audit log and notification. */
 export async function rejectRequest(deps: BillingDeps, ctx: AuditCtx, requestId: string, note: string): Promise<AdminPaymentRequestDto> {
   const { db, now } = deps;
   const at = now();
 
-  const decided = await runTx(db, async (tx) => {
-    const req = await lockPendingRequest(tx, requestId);
-    await tx
-      .update(paymentRequests)
-      .set({ status: 'rejected', adminNote: note, decidedBy: ctx.actorId, decidedAt: new Date(at), updatedAt: new Date(at) })
-      .where(eq(paymentRequests.id, req.id));
-    await audit(
-      tx,
-      { ...ctx, now: at },
-      'payment_request.reject',
-      { type: 'payment_request', id: req.id },
-      { status: 'pending' },
-      { status: 'rejected' },
-      { userId: req.userId, kind: req.kind, amount: req.amount, referenceCode: req.referenceCode, note },
-    );
-    const join = (await loadRequestJoin(tx, req.id))!;
-    await createNotification(
-      tx,
-      req.userId,
-      'payment_rejected',
-      {
-        requestId: req.id,
-        referenceCode: req.referenceCode,
-        kind: req.kind,
-        name: { en: join.plan?.nameEn ?? join.pack?.nameEn, ar: join.plan?.nameAr ?? join.pack?.nameAr },
-        amount: req.amount,
-        note,
-      },
-      at,
-    );
+  const decided = await optimistic<Decided>(async () => {
+    const req = await loadPendingRequest(db, requestId);
+    const before = (await loadRequestJoin(db, req.id))!;
+    const done = await runAtomic(db, [
+      stillPending(db, req.id),
+      db
+        .update(paymentRequests)
+        .set({ status: 'rejected', adminNote: note, decidedBy: ctx.actorId, decidedAt: new Date(at), updatedAt: new Date(at) })
+        .where(and(eq(paymentRequests.id, req.id), eq(paymentRequests.status, 'pending'))),
+      auditStmt(
+        db,
+        { ...ctx, now: at },
+        'payment_request.reject',
+        { type: 'payment_request', id: req.id },
+        { status: 'pending' },
+        { status: 'rejected' },
+        { userId: req.userId, kind: req.kind, amount: req.amount, referenceCode: req.referenceCode, note },
+      ),
+      notificationStmt(
+        db,
+        req.userId,
+        'payment_rejected',
+        {
+          requestId: req.id,
+          referenceCode: req.referenceCode,
+          kind: req.kind,
+          name: { en: before.plan?.nameEn ?? before.pack?.nameEn, ar: before.plan?.nameAr ?? before.pack?.nameAr },
+          amount: req.amount,
+          note,
+        },
+        at,
+      ),
+    ]);
+    if (!done) return RETRY;
+    const join = (await loadRequestJoin(db, req.id))!;
     return { join, email: { to: join.user.email, body: userRejectedEmail({ ...emailInfo(join), note }) } };
   });
 

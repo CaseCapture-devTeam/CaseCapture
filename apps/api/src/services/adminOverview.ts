@@ -1,16 +1,12 @@
 import { sql } from 'drizzle-orm';
 import type { AdminOverviewResponse } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { queryRows } from '../db/tx.js';
+import { queryRows } from '../db/atomic.js';
+import { dayOf, num } from '../db/sql.js';
 import { DAY_MS } from '../lib/billingMath.js';
 
-const ts = (ms: number) => sql`${new Date(ms).toISOString()}::timestamptz`;
-
-/** Postgres numbers arrive as numbers or strings depending on the driver; normalise. */
-export const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
-
-/** SQL for "a timestamptz column as an ISO-8601 UTC string" (identical on both database drivers). */
-export const isoSql = (column: string) => sql.raw(`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`);
+/** Every time column is integer milliseconds (UTC), so a timestamp is just a number. */
+const ts = (ms: number) => sql`${ms}`;
 
 function utcMonthStart(ms: number, offsetMonths = 0): number {
   const d = new Date(ms);
@@ -27,11 +23,11 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
     db,
     sql`
       select
-        count(*)::int as total,
-        count(*) filter (where u.created_at >= ${ts(d7)})::int as new7,
-        count(*) filter (where u.created_at >= ${ts(d30)})::int as new30,
-        count(*) filter (where u.last_login_at >= ${ts(d7)} or exists (select 1 from usage_events e where e.user_id = u.id and e.occurred_at >= ${ts(d7)}))::int as active7,
-        count(*) filter (where u.last_login_at >= ${ts(d30)} or exists (select 1 from usage_events e where e.user_id = u.id and e.occurred_at >= ${ts(d30)}))::int as active30
+        count(*) as total,
+        coalesce(sum(case when u.created_at >= ${ts(d7)} then 1 else 0 end), 0) as new7,
+        coalesce(sum(case when u.created_at >= ${ts(d30)} then 1 else 0 end), 0) as new30,
+        coalesce(sum(case when u.last_login_at >= ${ts(d7)} or exists (select 1 from usage_events e where e.user_id = u.id and e.occurred_at >= ${ts(d7)}) then 1 else 0 end), 0) as active7,
+        coalesce(sum(case when u.last_login_at >= ${ts(d30)} or exists (select 1 from usage_events e where e.user_id = u.id and e.occurred_at >= ${ts(d30)}) then 1 else 0 end), 0) as active30
       from users u
       where u.role = 'user'`,
   );
@@ -39,7 +35,7 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
   const [paying] = await queryRows<Record<string, unknown>>(
     db,
     sql`
-      select count(distinct s.user_id)::int as n
+      select count(distinct s.user_id) as n
       from subscriptions s
       where s.status in ('active', 'scheduled') and s.starts_at <= ${ts(now)} and s.ends_at > ${ts(now)} and s.price_paid > 0`,
   );
@@ -50,8 +46,8 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
     db,
     sql`
       select
-        coalesce(sum(amount) filter (where decided_at >= ${ts(thisMonth)}), 0)::float8 as this_month,
-        coalesce(sum(amount) filter (where decided_at >= ${ts(lastMonth)} and decided_at < ${ts(thisMonth)}), 0)::float8 as last_month
+        coalesce(sum(case when decided_at >= ${ts(thisMonth)} then amount else 0 end), 0) as this_month,
+        coalesce(sum(case when decided_at >= ${ts(lastMonth)} and decided_at < ${ts(thisMonth)} then amount else 0 end), 0) as last_month
       from payment_requests
       where status = 'approved' and decided_at >= ${ts(lastMonth)}`,
   );
@@ -60,19 +56,19 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
     db,
     sql`
       select
-        count(*)::int as registered,
-        count(*) filter (where exists (select 1 from payment_requests r where r.user_id = u.id and r.status = 'approved' and r.kind = 'plan'))::int as converted
+        count(*) as registered,
+        coalesce(sum(case when exists (select 1 from payment_requests r where r.user_id = u.id and r.status = 'approved' and r.kind = 'plan') then 1 else 0 end), 0) as converted
       from users u
       where u.role = 'user' and u.created_at >= ${ts(d30)}`,
   );
 
-  const [pending] = await queryRows<Record<string, unknown>>(db, sql`select count(*)::int as n from payment_requests where status = 'pending'`);
+  const [pending] = await queryRows<Record<string, unknown>>(db, sql`select count(*) as n from payment_requests where status = 'pending'`);
 
   // Subscriptions running out within 7 days that have no renewal queued behind them.
   const [expiring] = await queryRows<Record<string, unknown>>(
     db,
     sql`
-      select count(distinct s.user_id)::int as n
+      select count(distinct s.user_id) as n
       from subscriptions s
       where s.status in ('active', 'scheduled') and s.starts_at <= ${ts(now)} and s.ends_at > ${ts(now)} and s.ends_at <= ${ts(now + 7 * DAY_MS)}
         and not exists (
@@ -81,7 +77,7 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
         )`,
   );
 
-  const [events] = await queryRows<Record<string, unknown>>(db, sql`select count(*)::int as n from usage_events where received_at >= ${ts(h24)}`);
+  const [events] = await queryRows<Record<string, unknown>>(db, sql`select count(*) as n from usage_events where received_at >= ${ts(h24)}`);
 
   // Daily trend for the last 30 days, oldest first (UTC days, zeros included).
   const todayStart = Math.floor(now / DAY_MS) * DAY_MS;
@@ -89,14 +85,14 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
   const signups = await queryRows<{ d: string; n: unknown }>(
     db,
     sql`
-      select to_char(created_at at time zone 'UTC', 'YYYY-MM-DD') as d, count(*)::int as n
+      select ${dayOf(sql.raw('created_at'))} as d, count(*) as n
       from users where role = 'user' and created_at >= ${ts(trendStart)}
       group by 1`,
   );
   const exports = await queryRows<{ d: string; n: unknown }>(
     db,
     sql`
-      select to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD') as d, count(*)::int as n
+      select ${dayOf(sql.raw('occurred_at'))} as d, count(*) as n
       from usage_events where type = 'case_exported' and occurred_at >= ${ts(trendStart)}
       group by 1`,
   );

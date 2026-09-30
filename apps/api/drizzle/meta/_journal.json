@@ -1,47 +1,12 @@
 {
   "version": "7",
-  "dialect": "postgresql",
+  "dialect": "sqlite",
   "entries": [
     {
       "idx": 0,
-      "version": "7",
-      "when": 1790681826605,
-      "tag": "0000_plain_mauler",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1790693709556,
-      "tag": "0001_past_silk_fever",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1790695611431,
-      "tag": "0002_subscriptions",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1790716857880,
-      "tag": "0003_payment_request_idempotency",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1790717701321,
-      "tag": "0004_admin_core",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1790756610365,
-      "tag": "0005_content",
+      "version": "6",
+      "when": 1790762587565,
+      "tag": "0000_baseline",
       "breakpoints": true
     }
   ]

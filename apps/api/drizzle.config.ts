@@ -1,10 +1,9 @@
 import { defineConfig } from 'drizzle-kit';
 
+// SQLite dialect: the same generated SQL runs on Cloudflare D1 (`wrangler d1 migrations apply`) and on a plain
+// SQLite file (`npm run db:migrate`). drizzle-kit only reads the schema for `generate`; it never opens a database.
 export default defineConfig({
-  dialect: 'postgresql',
+  dialect: 'sqlite',
   schema: './src/db/schema.ts',
   out: './drizzle',
-  // drizzle-kit only needs this to know the target dialect for `generate`;
-  // it does not connect to a database for that command.
-  dbCredentials: { url: process.env.DATABASE_URL ?? 'postgres://localhost:5432/casecapture' },
 });

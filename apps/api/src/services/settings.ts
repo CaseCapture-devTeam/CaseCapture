@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { LicenceClaims, PaymentInstructions } from '@casecapture/shared';
-import type { Db, DbExecutor } from '../db/client.js';
+import type { Db } from '../db/client.js';
 import { appSettings } from '../db/schema.js';
 
 /** Public path of a stored QR image (served without a login by GET /v1/public/files/:id). */
@@ -38,8 +38,8 @@ export function parseFeatures(value: unknown, fallback: LicenceClaims['features'
   };
 }
 
-export async function getSetting(db: Db | DbExecutor, key: string): Promise<unknown> {
-  const rows = await (db as DbExecutor).select().from(appSettings).where(eq(appSettings.key, key)).limit(1);
+export async function getSetting(db: Db, key: string): Promise<unknown> {
+  const rows = await db.select().from(appSettings).where(eq(appSettings.key, key)).limit(1);
   return rows[0]?.value;
 }
 
@@ -67,7 +67,7 @@ const EMPTY_PAYMENT_INSTRUCTIONS: PaymentInstructions = {
 };
 
 /** How dentists pay (InstaPay address, Vodafone Cash number...). Malformed or missing values fall back to blanks. */
-export async function getPaymentInstructions(db: Db | DbExecutor): Promise<PaymentInstructions> {
+export async function getPaymentInstructions(db: Db): Promise<PaymentInstructions> {
   const raw = await getSetting(db, 'payment_instructions');
   if (typeof raw !== 'object' || raw === null) return EMPTY_PAYMENT_INSTRUCTIONS;
   const v = raw as Record<string, unknown>;

@@ -10,11 +10,11 @@ import {
   type ContentIssue,
   type ContentVersionRow,
 } from '@casecapture/shared';
-import type { Db, DbExecutor } from '../db/client.js';
-import { exec, runTx } from '../db/tx.js';
+import type { Db } from '../db/client.js';
+import { guard, guardExists, guardMissing, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { contentDrafts, contentVersions, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
-import { audit, type AuditCtx } from './audit.js';
+import { auditStmt, type AuditCtx } from './audit.js';
 
 /**
  * The dental content published to every dentist's app. Versions are append-only (a rollback adds a NEW version that
@@ -46,21 +46,21 @@ function stamp(row: Pick<VersionRow, 'version' | 'doc' | 'note' | 'publishedAt'>
 }
 
 /** The newest published version number (0 = nothing published yet). */
-export async function currentContentVersion(conn: Db | DbExecutor): Promise<number> {
-  const [row] = await exec(conn)
-    .select({ v: sql<number>`coalesce(max(${contentVersions.version}), 0)::int` })
+export async function currentContentVersion(conn: Db): Promise<number> {
+  const [row] = await conn
+    .select({ v: sql<number>`coalesce(max(${contentVersions.version}), 0)` })
     .from(contentVersions);
   return row?.v ?? 0;
 }
 
 /** What dentists' apps get: the newest published version, or the built-in content (version 0). */
-export async function getEffectiveContent(conn: Db | DbExecutor): Promise<ContentDoc> {
-  const [row] = await exec(conn).select().from(contentVersions).orderBy(desc(contentVersions.version)).limit(1);
+export async function getEffectiveContent(conn: Db): Promise<ContentDoc> {
+  const [row] = await conn.select().from(contentVersions).orderBy(desc(contentVersions.version)).limit(1);
   return row ? stamp(row) : defaultContentDoc();
 }
 
-async function getDraftRow(conn: Db | DbExecutor) {
-  const [row] = await exec(conn)
+async function getDraftRow(conn: Db) {
+  const [row] = await conn
     .select({ doc: contentDrafts.doc, updatedAt: contentDrafts.updatedAt, updatedBy: contentDrafts.updatedBy, updatedByName: users.name })
     .from(contentDrafts)
     .leftJoin(users, eq(contentDrafts.updatedBy, users.id))
@@ -70,7 +70,7 @@ async function getDraftRow(conn: Db | DbExecutor) {
 }
 
 /** The draft the editor works on: the saved draft, else the newest published version, else the built-in content. */
-export async function getDraftState(conn: Db | DbExecutor): Promise<ContentDraftResponse> {
+export async function getDraftState(conn: Db): Promise<ContentDraftResponse> {
   const published = await getEffectiveContent(conn);
   const draft = await getDraftRow(conn);
   if (!draft) {
@@ -113,6 +113,15 @@ function auditDiff(before: ContentDoc, after: ContentDoc) {
   };
 }
 
+/** Batch guard: the newest published version is still `version` (nobody published or rolled back since we read it). */
+const newestVersionIs = (db: Db, version: number) => guard(db, sql`(select coalesce(max(${contentVersions.version}), 0) from ${contentVersions}) = ${version}`);
+
+/** Batch guard: the draft row is exactly as we read it (same content, same save time), or still absent. */
+const draftIs = (db: Db, draft: { doc: unknown; updatedAt: Date } | null) =>
+  draft
+    ? guardExists(db, sql`select 1 from ${contentDrafts} where ${contentDrafts.id} = 'main' and ${contentDrafts.updatedAt} = ${draft.updatedAt.getTime()}`)
+    : guardMissing(db, sql`select 1 from ${contentDrafts} where ${contentDrafts.id} = 'main'`);
+
 /** Save the draft (validated). `action` is what the audit trail calls it ('content.draft_saved' or 'content.imported'). */
 export async function saveDraft(
   db: Db,
@@ -120,94 +129,96 @@ export async function saveDraft(
   input: unknown,
   action: 'content.draft_saved' | 'content.imported' = 'content.draft_saved',
 ): Promise<ContentDraftResponse> {
-  return runTx(db, async (tx) => {
-    const published = await getEffectiveContent(tx);
+  await optimistic(async () => {
+    const published = await getEffectiveContent(db);
     const parsed = parseContentDraft(input, published.version);
     if (!parsed.ok) throw invalidContent(parsed.issues);
     const doc: ContentDoc = { ...parsed.doc, version: published.version, publishedAt: null, note: '' };
 
-    const before = await getDraftRow(tx);
+    const before = await getDraftRow(db);
     const unchanged = before && sameContent(before.doc as ContentDoc, doc);
-    if (!unchanged || action === 'content.imported') {
-      await tx
+    if (unchanged && action !== 'content.imported') return true;
+    const base = before ? (before.doc as ContentDoc) : published;
+    const done = await runAtomic(db, [
+      newestVersionIs(db, published.version),
+      draftIs(db, before),
+      db
         .insert(contentDrafts)
         .values({ id: 'main', doc, updatedBy: ctx.actorId, updatedAt: new Date(ctx.now) })
-        .onConflictDoUpdate({ target: contentDrafts.id, set: { doc, updatedBy: ctx.actorId, updatedAt: new Date(ctx.now) } });
-      const base = before ? (before.doc as ContentDoc) : published;
-      await audit(tx, ctx, action, { type: 'content', id: 'draft' }, null, null, {
+        .onConflictDoUpdate({ target: contentDrafts.id, set: { doc, updatedBy: ctx.actorId, updatedAt: new Date(ctx.now) } }),
+      auditStmt(db, ctx, action, { type: 'content', id: 'draft' }, null, null, {
         baseVersion: published.version,
         diff: auditDiff(base, doc),
-      });
-    }
-    return getDraftState(tx);
+      }),
+    ]);
+    return done ? true : RETRY;
   });
+  return getDraftState(db);
 }
 
 export async function discardDraft(db: Db, ctx: AuditCtx): Promise<ContentDraftResponse> {
-  return runTx(db, async (tx) => {
-    const removed = await tx.delete(contentDrafts).where(eq(contentDrafts.id, 'main')).returning({ id: contentDrafts.id });
-    if (removed.length > 0) await audit(tx, ctx, 'content.draft_discarded', { type: 'content', id: 'draft' });
-    return getDraftState(tx);
+  await optimistic(async () => {
+    const draft = await getDraftRow(db);
+    if (!draft) return true;
+    const done = await runAtomic(db, [
+      draftIs(db, draft),
+      db.delete(contentDrafts).where(eq(contentDrafts.id, 'main')),
+      auditStmt(db, ctx, 'content.draft_discarded', { type: 'content', id: 'draft' }),
+    ]);
+    return done ? true : RETRY;
   });
+  return getDraftState(db);
 }
 
-async function actorRef(tx: DbExecutor, id: string | null): Promise<{ id: string; name: string } | null> {
+async function actorRef(db: Db, id: string | null): Promise<{ id: string; name: string } | null> {
   if (!id) return null;
-  const [u] = await tx.select({ name: users.name }).from(users).where(eq(users.id, id)).limit(1);
+  const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, id)).limit(1);
   return { id, name: u?.name ?? '' };
 }
 
-/** Only one publish or rollback at a time (they read the newest version and add the next). */
-async function lockContent(tx: DbExecutor): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('content_versions'))`);
-}
-
-async function insertVersion(
-  tx: DbExecutor,
-  ctx: AuditCtx,
-  doc: ContentDoc,
-  note: string,
-  isRollbackOf: number | null,
-): Promise<ContentDoc> {
+/**
+ * The statement that appends a version. The number is explicit (newest + 1) and the batch is guarded by
+ * `newestVersionIs`, so two publishes at the same moment can never both take the same number: the loser starts again.
+ */
+function insertVersionStmt(db: Db, ctx: AuditCtx, version: number, doc: ContentDoc, note: string, isRollbackOf: number | null): { stored: ContentDoc; stmt: BatchItem<'sqlite'> } {
   const publishedAt = new Date(ctx.now);
-  const [row] = await tx
-    .insert(contentVersions)
-    .values({ doc, note, publishedBy: ctx.actorId, publishedAt, isRollbackOf })
-    .returning({ version: contentVersions.version });
-  const version = row!.version;
   const stored: ContentDoc = { ...doc, version, publishedAt: publishedAt.toISOString(), note };
-  await tx.update(contentVersions).set({ doc: stored }).where(eq(contentVersions.version, version));
-  return stored;
+  return { stored, stmt: db.insert(contentVersions).values({ version, doc: stored, note, publishedBy: ctx.actorId, publishedAt, isRollbackOf }) };
 }
 
 /** Publish the draft as the next version. It reaches every dentist's app on its next sync. */
 export async function publishDraft(db: Db, ctx: AuditCtx, note: string): Promise<ContentVersionRow> {
-  return runTx(db, async (tx) => {
-    await lockContent(tx);
-    const draft = await getDraftRow(tx);
+  return optimistic(async () => {
+    const draft = await getDraftRow(db);
     if (!draft) throw new ApiError(409, 'no_draft', 'There is no draft to publish.');
-    const published = await getEffectiveContent(tx);
+    const published = await getEffectiveContent(db);
     const parsed = parseContentDraft(draft.doc, published.version);
     if (!parsed.ok) throw invalidContent(parsed.issues);
     // The very first publish may equal the built-in content; after that an unchanged draft is not a new version.
     if (published.version > 0 && sameContent(parsed.doc, published))
       throw new ApiError(409, 'no_changes', 'The draft is the same as the published content.');
 
-    const stored = await insertVersion(tx, ctx, parsed.doc, note, null);
-    await tx.delete(contentDrafts).where(eq(contentDrafts.id, 'main'));
-    await audit(
-      tx,
-      ctx,
-      'content.published',
-      { type: 'content', id: String(stored.version) },
-      { version: published.version },
-      { version: stored.version, note },
-      { diff: auditDiff(published, stored) },
-    );
+    const { stored, stmt } = insertVersionStmt(db, ctx, published.version + 1, parsed.doc, note, null);
+    const done = await runAtomic(db, [
+      newestVersionIs(db, published.version),
+      draftIs(db, draft),
+      stmt,
+      db.delete(contentDrafts).where(eq(contentDrafts.id, 'main')),
+      auditStmt(
+        db,
+        ctx,
+        'content.published',
+        { type: 'content', id: String(stored.version) },
+        { version: published.version },
+        { version: stored.version, note },
+        { diff: auditDiff(published, stored) },
+      ),
+    ]);
+    if (!done) return RETRY;
     return {
       version: stored.version,
       note,
-      publishedBy: await actorRef(tx, ctx.actorId),
+      publishedBy: await actorRef(db, ctx.actorId),
       publishedAt: stored.publishedAt!,
       isRollbackOf: null,
     };
@@ -216,31 +227,35 @@ export async function publishDraft(db: Db, ctx: AuditCtx, note: string): Promise
 
 /** Republish an earlier version as a NEW version (history is never rewritten). An unpublished draft is left alone. */
 export async function rollbackTo(db: Db, ctx: AuditCtx, version: number, note?: string): Promise<ContentVersionRow> {
-  return runTx(db, async (tx) => {
-    await lockContent(tx);
-    const [target] = await tx.select().from(contentVersions).where(eq(contentVersions.version, version)).limit(1);
+  return optimistic(async () => {
+    const [target] = await db.select().from(contentVersions).where(eq(contentVersions.version, version)).limit(1);
     if (!target) throw new ApiError(404, 'not_found', 'Version not found.');
-    const published = await getEffectiveContent(tx);
+    const published = await getEffectiveContent(db);
     const parsed = parseContent(stamp(target));
     if (!parsed.ok) throw invalidContent(parsed.issues);
     if (sameContent(parsed.doc, published))
       throw new ApiError(409, 'already_current', 'The published content is already the same as this version.');
 
     const text = (note ?? '').trim() || `Rolled back to version ${version}`;
-    const stored = await insertVersion(tx, ctx, parsed.doc, text, version);
-    await audit(
-      tx,
-      ctx,
-      'content.rolled_back',
-      { type: 'content', id: String(stored.version) },
-      { version: published.version },
-      { version: stored.version, note: text },
-      { rolledBackTo: version, diff: auditDiff(published, stored) },
-    );
+    const { stored, stmt } = insertVersionStmt(db, ctx, published.version + 1, parsed.doc, text, version);
+    const done = await runAtomic(db, [
+      newestVersionIs(db, published.version),
+      stmt,
+      auditStmt(
+        db,
+        ctx,
+        'content.rolled_back',
+        { type: 'content', id: String(stored.version) },
+        { version: published.version },
+        { version: stored.version, note: text },
+        { rolledBackTo: version, diff: auditDiff(published, stored) },
+      ),
+    ]);
+    if (!done) return RETRY;
     return {
       version: stored.version,
       note: text,
-      publishedBy: await actorRef(tx, ctx.actorId),
+      publishedBy: await actorRef(db, ctx.actorId),
       publishedAt: stored.publishedAt!,
       isRollbackOf: version,
     };

@@ -2,8 +2,7 @@ import { createHash } from 'node:crypto';
 import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { Context } from 'hono';
 import type { AuditRowDto } from '@casecapture/shared';
-import type { Db, DbExecutor } from '../db/client.js';
-import { exec } from '../db/tx.js';
+import type { Db } from '../db/client.js';
 import { adminAuditLog, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { clientIp } from '../lib/rateLimit.js';
@@ -32,11 +31,36 @@ export function emailHash(email: string): string {
 }
 
 /**
- * Record one staff action. Call it INSIDE the same transaction as the change it describes, so the row exists if and
- * only if the change happened. `before`/`after` are small snapshots of what changed; `meta` holds reasons and amounts.
+ * The statement that records one staff action. Put it INSIDE the same `runAtomic` batch as the change it describes,
+ * so the row exists if and only if the change happened. `before`/`after` are small snapshots of what changed;
+ * `meta` holds reasons and amounts.
  */
+export function auditStmt(
+  db: Db,
+  ctx: AuditCtx,
+  action: string,
+  target: AuditTarget,
+  before?: unknown,
+  after?: unknown,
+  meta?: Record<string, unknown>,
+) {
+  return db.insert(adminAuditLog).values({
+    actorId: ctx.actorId,
+    action,
+    targetType: target.type,
+    targetId: target.id,
+    before: before === undefined ? null : before,
+    after: after === undefined ? null : after,
+    data: meta ?? {},
+    ip: ctx.ip ?? null,
+    userAgent: ctx.userAgent ?? null,
+    createdAt: new Date(ctx.now),
+  });
+}
+
+/** Record one staff action on its own (when there is no other write to keep it atomic with). */
 export async function audit(
-  conn: Db | DbExecutor,
+  db: Db,
   ctx: AuditCtx,
   action: string,
   target: AuditTarget,
@@ -44,20 +68,7 @@ export async function audit(
   after?: unknown,
   meta?: Record<string, unknown>,
 ): Promise<void> {
-  await exec(conn)
-    .insert(adminAuditLog)
-    .values({
-      actorId: ctx.actorId,
-      action,
-      targetType: target.type,
-      targetId: target.id,
-      before: before === undefined ? null : before,
-      after: after === undefined ? null : after,
-      data: meta ?? {},
-      ip: ctx.ip ?? null,
-      userAgent: ctx.userAgent ?? null,
-      createdAt: new Date(ctx.now),
-    });
+  await auditStmt(db, ctx, action, target, before, after, meta);
 }
 
 // ---------------------------------------------------------------- reading
@@ -118,7 +129,7 @@ export async function listAudit(db: Db, filter: AuditFilter, maxLimit = 200): Pr
   if (filter.to) conditions.push(lte(adminAuditLog.createdAt, filter.to));
   if (filter.cursor) {
     const c = decodeCursor(filter.cursor);
-    conditions.push(sql`(${adminAuditLog.createdAt}, ${adminAuditLog.id}) < (${c.at}::timestamptz, ${c.id}::uuid)`);
+    conditions.push(sql`(${adminAuditLog.createdAt}, ${adminAuditLog.id}) < (${Date.parse(c.at)}, ${c.id})`);
   }
   const rows = await db
     .select({ log: adminAuditLog, actorName: users.name, actorEmail: users.email })

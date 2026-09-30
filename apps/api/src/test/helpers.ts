@@ -1,6 +1,7 @@
 import { generateKeyPair, exportJWK } from 'jose';
 import type { Config } from '../config.js';
-import { createDb, type DbHandle } from '../db/client.js';
+import type { DbHandle } from '../db/client.js';
+import { createDb } from '../db/node.js';
 import { runMigrations } from '../db/migrate.js';
 import { createApp } from '../app.js';
 import { CapturingMailer } from '../services/mailer.js';
@@ -28,8 +29,8 @@ export interface TestContextOptions {
 }
 
 export async function createTestContext(options: TestContextOptions = {}): Promise<TestContext> {
-  // Each call creates its own isolated in-memory PGlite instance (not a shared one).
-  const handle = createDb('pglite::memory:');
+  // Each call creates its own isolated in-memory SQLite database (nothing is shared between tests).
+  const handle = await createDb(':memory:');
   await runMigrations(handle);
 
   const { publicKey, privateKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519', extractable: true });

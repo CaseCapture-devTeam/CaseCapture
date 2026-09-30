@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import {
   DEFAULT_GLOBAL_FEATURES,
   SETTINGS_GROUPS,
@@ -19,8 +19,8 @@ import {
   type SupportSettings,
   type TrialSettings,
 } from '@casecapture/shared';
-import type { Db, DbExecutor } from '../db/client.js';
-import { exec } from '../db/tx.js';
+import type { Db } from '../db/client.js';
+import { guard, type BatchItem } from '../db/atomic.js';
 import { appSettings, files } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { getAppSettings, getPaymentInstructions, getSetting, qrUrlFor } from './settings.js';
@@ -30,7 +30,7 @@ import { getAppSettings, getPaymentInstructions, getSetting, qrUrlFor } from './
  * Every reader falls back to safe defaults when a stored value is missing or malformed.
  */
 
-type Conn = Db | DbExecutor;
+type Conn = Db;
 
 export const DEFAULT_REGISTRATION: RegistrationSettings = { open: true, emailVerificationRequired: false };
 export const DEFAULT_SUPPORT: SupportSettings = { whatsapp: '', email: '', helpEn: '', helpAr: '' };
@@ -122,63 +122,98 @@ export async function getSettingsResponse(conn: Conn): Promise<SettingsResponse>
   };
 }
 
-async function setSetting(conn: Conn, key: string, value: unknown, now: number): Promise<void> {
-  await exec(conn)
+/** The app_settings keys each group is stored under (used to guard a save against a concurrent save of the same group). */
+const GROUP_KEYS: Record<SettingsGroup, string[]> = {
+  payments: ['payment_instructions'],
+  trial: ['trial_cases', 'trial_features'],
+  rules: ['count_rule', 'offline_grace_days'],
+  features: ['global_features'],
+  registration: ['registration'],
+  support: ['support'],
+  maintenance: ['maintenance'],
+  legal: ['legal'],
+};
+
+/** The batch statement that saves one setting (insert or replace). */
+export function setSettingStmt(db: Db, key: string, value: unknown, now: number) {
+  return db
     .insert(appSettings)
     .values({ key, value, updatedAt: new Date(now) })
     .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: new Date(now) } });
 }
 
+/** Batch guards: every stored value of the group is exactly as it is now (nobody saved the group in between). */
+export async function groupGuards(db: Db, group: SettingsGroup): Promise<BatchItem<'sqlite'>[]> {
+  const guards: BatchItem<'sqlite'>[] = [];
+  for (const key of GROUP_KEYS[group]) {
+    const rows = await db.all<{ value: string }>(sql`select ${appSettings.value} as value from ${appSettings} where ${appSettings.key} = ${key}`);
+    const text = rows[0]?.value ?? null;
+    guards.push(guard(db, sql`(select ${appSettings.value} from ${appSettings} where ${appSettings.key} = ${key}) is ${text}`));
+  }
+  return guards;
+}
+
+export interface PreparedSettingsWrite {
+  /** What will be stored (already validated by the caller against the group schema). */
+  value: unknown;
+  /** Batch items: first the guards ("the group is still as we read it"), then the writes. Put them in the caller's batch. */
+  statements: BatchItem<'sqlite'>[];
+}
+
 /**
- * Save one settings group (already validated against its schema) and return what was stored.
- * The legal version goes up by one whenever any of the four texts changes. Payments: `qrFileId` must be a QR file we stored.
+ * Work out the writes that save one settings group (already validated against its schema), without running them: the
+ * caller adds them to its own atomic batch together with the audit row. The legal version goes up by one whenever any of
+ * the four texts changes. Payments: `qrFileId` must be a QR file we stored.
  */
-export async function writeSettingsGroup(conn: Conn, group: SettingsGroup, input: unknown, now: number): Promise<unknown> {
+export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: unknown, now: number): Promise<PreparedSettingsWrite> {
+  const statements: BatchItem<'sqlite'>[] = await groupGuards(db, group);
+  const set = (key: string, value: unknown) => statements.push(setSettingStmt(db, key, value, now));
+
   switch (group) {
     case 'payments': {
       const v = input as PaymentsSettings;
       if (v.instapay.qrFileId) {
-        const [f] = await exec(conn)
+        const [f] = await db
           .select({ id: files.id })
           .from(files)
           .where(and(eq(files.id, v.instapay.qrFileId), eq(files.purpose, 'qr')))
           .limit(1);
         if (!f) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'instapay.qrFileId', code: 'qr_invalid' }]);
       }
-      await setSetting(conn, 'payment_instructions', v, now);
-      return v;
+      set('payment_instructions', v);
+      return { value: v, statements };
     }
     case 'trial': {
       const v = input as TrialSettings;
-      await setSetting(conn, 'trial_cases', v.cases, now);
-      await setSetting(conn, 'trial_features', v.features, now);
-      return v;
+      set('trial_cases', v.cases);
+      set('trial_features', v.features);
+      return { value: v, statements };
     }
     case 'rules': {
       const v = input as RulesSettings;
-      await setSetting(conn, 'count_rule', v.countRule, now);
-      await setSetting(conn, 'offline_grace_days', v.offlineGraceDays, now);
-      return v;
+      set('count_rule', v.countRule);
+      set('offline_grace_days', v.offlineGraceDays);
+      return { value: v, statements };
     }
     case 'features':
-      await setSetting(conn, 'global_features', input, now);
-      return input;
+      set('global_features', input);
+      return { value: input, statements };
     case 'registration':
-      await setSetting(conn, 'registration', input, now);
-      return input;
+      set('registration', input);
+      return { value: input, statements };
     case 'support':
-      await setSetting(conn, 'support', input, now);
-      return input;
+      set('support', input);
+      return { value: input, statements };
     case 'maintenance':
-      await setSetting(conn, 'maintenance', input, now);
-      return input;
+      set('maintenance', input);
+      return { value: input, statements };
     case 'legal': {
       const v = input as LegalInput;
-      const current = await getLegalSettings(conn);
+      const current = await getLegalSettings(db);
       const changed = v.termsEn !== current.termsEn || v.termsAr !== current.termsAr || v.privacyEn !== current.privacyEn || v.privacyAr !== current.privacyAr;
       const next: LegalSettings = { ...v, version: changed ? current.version + 1 : current.version };
-      await setSetting(conn, 'legal', next, now);
-      return next;
+      set('legal', next);
+      return { value: next, statements };
     }
   }
 }
