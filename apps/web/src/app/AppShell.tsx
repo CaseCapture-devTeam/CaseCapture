@@ -8,7 +8,10 @@ import { setLang } from '@/i18n';
 import { useNewCase } from '@/features/cases/newCase';
 import { SyncIndicator } from '@/features/sync/SyncIndicator';
 import { NotificationBell } from '@/features/billing/NotificationBell';
+import { isStaff } from '@casecapture/shared';
 import { useSession } from '@/features/auth/session';
+import { MaintenanceBanner } from '@/features/appconfig/MaintenanceBanner';
+import { SyncPausedBanner } from '@/features/auth/VerifyBanner';
 import { useTheme } from './stores';
 
 function Logo({ compact }: { compact?: boolean }) {
@@ -26,15 +29,15 @@ const NAV = [
   { to: '/settings', icon: Settings, key: 'nav.settings', end: false },
 ] as const;
 
-/** Only shown to the owner's account (the server checks the role on every call as well). */
-const ADMIN_NAV = { to: '/admin/requests', icon: ShieldCheck, key: 'nav.admin', end: false } as const;
+/** Shown to every staff role (owner, manager, payments, …). The server checks the role and permissions on every call as well. */
+const ADMIN_NAV = { to: '/admin', icon: ShieldCheck, key: 'nav.admin', end: false } as const;
 
 export function AppShell() {
   const { t, i18n } = useTranslation();
   const loc = useLocation();
   const showNew = useNewCase((s) => s.show);
   const { mode, setMode } = useTheme();
-  const isAdmin = useSession((s) => s.user?.role === 'admin');
+  const isAdmin = useSession((s) => (s.user ? isStaff(s.user.role) : false));
   const navItems = isAdmin ? [...NAV, ADMIN_NAV] : NAV;
   const inEditor = /^\/cases\/[^/]+/.test(loc.pathname);
   const [collapsed, setCollapsed] = useState(() => {
@@ -132,6 +135,8 @@ export function AppShell() {
       </aside>
 
       <main className="min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0">
+        <MaintenanceBanner />
+        <SyncPausedBanner />
         {/* Phones have no rail, so the sync status sits on top of the page (the editor shows its own in its top bar). */}
         {!inEditor && (
           <div className="flex items-center justify-end gap-2 px-4 pt-1 md:hidden">

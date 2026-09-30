@@ -1,6 +1,6 @@
-import { StrictMode, lazy, Suspense, useEffect } from 'react';
+import { StrictMode, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, RouterProvider, Navigate } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Navigate, Outlet } from 'react-router-dom';
 import './styles/index.css';
 import './i18n';
 import { Loading } from './ui/Loading';
@@ -20,12 +20,28 @@ import RegisterPage from './features/auth/RegisterPage';
 import ForgotPage from './features/auth/ForgotPage';
 import ResetPage from './features/auth/ResetPage';
 import VerifyEmailPage from './features/auth/VerifyEmailPage';
+import StaffInvitePage from './features/auth/StaffInvitePage';
+import LegalPage from './features/legal/LegalPage';
+import { startAppConfig } from './features/appconfig/store';
+import { ProfileDialog } from './features/profile/ProfileDialog';
+import { AdminGate } from './features/admin/AdminGate';
+import { AdminLayout } from './features/admin/AdminLayout';
+import { AdminHome } from './features/admin/AdminHome';
 
 const Library = lazy(() => import('./features/cases/Library'));
 const Editor = lazy(() => import('./features/cases/editor/Editor'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
 const SubscriptionPage = lazy(() => import('./features/subscription/SubscriptionPage'));
-const AdminRequestsPage = lazy(() => import('./features/admin/AdminRequestsPage'));
+const AdminOverview = lazy(() => import('./features/admin/pages/Overview'));
+const AdminUsers = lazy(() => import('./features/admin/pages/Users'));
+const AdminUserDetail = lazy(() => import('./features/admin/pages/UserDetail'));
+const AdminRequests = lazy(() => import('./features/admin/pages/Requests'));
+const AdminSubscriptions = lazy(() => import('./features/admin/pages/Subscriptions'));
+const AdminPlans = lazy(() => import('./features/admin/pages/Plans'));
+const AdminSettings = lazy(() => import('./features/admin/pages/Settings'));
+const AdminTeam = lazy(() => import('./features/admin/pages/Team'));
+const AdminAudit = lazy(() => import('./features/admin/pages/Audit'));
+const page = (el: ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
 
 /**
  * The signed-in app. It only mounts after the dentist's own database is open, and it is keyed by user id
@@ -39,9 +55,8 @@ function Root() {
   }, []);
   return (
     <>
-      <Suspense fallback={<Loading />}>
-        <AppShell />
-      </Suspense>
+      <Outlet />
+      <ProfileDialog />
       <NewCaseDialog />
       <QuotaDialog />
       <CheckoutHost />
@@ -58,15 +73,49 @@ const router = createBrowserRouter([
   { path: '/forgot-password', element: <PublicOnly><ForgotPage /></PublicOnly> },
   { path: '/reset-password', element: <ResetPage /> },
   { path: '/verify-email', element: <VerifyEmailPage /> },
+  { path: '/staff-invite', element: <StaffInvitePage /> },
+  { path: '/legal/:doc', element: <LegalPage /> },
   {
     element: <AuthGate>{(userId) => <Root key={userId} />}</AuthGate>,
     children: [
-      { path: '/', element: <Dashboard /> },
-      { path: '/cases', element: <Suspense fallback={<Loading />}><Library /></Suspense> },
-      { path: '/cases/:id/:step?', element: <Suspense fallback={<Loading />}><Editor /></Suspense> },
-      { path: '/settings/:tab?', element: <Suspense fallback={<Loading />}><SettingsPage /></Suspense> },
-      { path: '/subscription', element: <Suspense fallback={<Loading />}><SubscriptionPage /></Suspense> },
-      { path: '/admin/requests', element: <AdminOnly><Suspense fallback={<Loading />}><AdminRequestsPage /></Suspense></AdminOnly> },
+      // The dentist's app: side rail + pages.
+      {
+        element: (
+          <Suspense fallback={<Loading />}>
+            <AppShell />
+          </Suspense>
+        ),
+        children: [
+          { path: '/', element: <Dashboard /> },
+          { path: '/cases', element: page(<Library />) },
+          { path: '/cases/:id/:step?', element: page(<Editor />) },
+          { path: '/settings/:tab?', element: page(<SettingsPage />) },
+          { path: '/subscription', element: page(<SubscriptionPage />) },
+        ],
+      },
+      // The Owner Console: its own layout (sidebar, top bar, search). Every page checks permissions again on the server.
+      {
+        path: '/admin',
+        element: (
+          <AdminOnly>
+            <AdminGate>
+              <AdminLayout />
+            </AdminGate>
+          </AdminOnly>
+        ),
+        children: [
+          { index: true, element: <AdminHome>{page(<AdminOverview />)}</AdminHome> },
+          { path: 'users', element: page(<AdminUsers />) },
+          { path: 'users/:id', element: page(<AdminUserDetail />) },
+          { path: 'requests', element: page(<AdminRequests />) },
+          { path: 'subscriptions', element: page(<AdminSubscriptions />) },
+          { path: 'plans', element: page(<AdminPlans />) },
+          { path: 'settings/:group?', element: page(<AdminSettings />) },
+          { path: 'team', element: page(<AdminTeam />) },
+          { path: 'audit', element: page(<AdminAudit />) },
+          { path: '*', element: <Navigate to="/admin" replace /> },
+        ],
+      },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
@@ -74,6 +123,7 @@ const router = createBrowserRouter([
 
 // Read the saved sign-in (offline-safe), then keep it fresh in the background.
 startSession();
+startAppConfig();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

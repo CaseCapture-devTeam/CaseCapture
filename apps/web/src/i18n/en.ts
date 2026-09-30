@@ -1,6 +1,9 @@
+import { consoleEn } from './console';
+import { accountExtra, appConfig, authExtra, legal, profile } from './console/misc';
+
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
-  nav: { home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', admin: 'Owner', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
+  nav: { home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', admin: 'Console', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
   common: {
     save: 'Save', cancel: 'Cancel', close: 'Close', delete: 'Delete', remove: 'Remove', add: 'Add', edit: 'Edit', done: 'Done',
     back: 'Back', next: 'Next', undo: 'Undo', redo: 'Redo', search: 'Search', optional: 'optional', open: 'Open', rename: 'Rename',
@@ -111,6 +114,7 @@ const en = {
       title: 'Create your account', subtitle: 'Free to start. Your first cases are on us.', name: 'Full name', ruleMet: 'done', phone: 'Phone number', phoneHint: 'e.g. 01012345678',
       email: 'Email', password: 'Password', passwordHint: 'Your password needs:', ruleLength: 'At least 8 characters', ruleLetters: 'Not only numbers',
       submit: 'Create account', submitting: 'Creating account…', haveAccount: 'Already have an account?', toLogin: 'Log in',
+      ...authExtra.en.register,
     },
     forgot: {
       title: 'Forgot your password?', subtitle: 'Enter your email and we will send you a link to choose a new one.', email: 'Email', submit: 'Send reset link', submitting: 'Sending…',
@@ -153,6 +157,7 @@ const en = {
       licence_invalid: 'This app could not verify your licence. Please update the app and try again.',
       validation_failed: 'Please check the highlighted fields.',
       session_ended: 'Please sign in again.',
+      ...authExtra.en.errors,
       unknown: 'Something went wrong. Please try again.',
     },
   },
@@ -164,9 +169,14 @@ const en = {
     keep: 'Keep my data on this device', keepHint: 'Best on your own device. Log in again and everything is here.',
     erase: 'Erase this device’s data', eraseHint: 'Deletes every case and photo saved here for this account. Best on a shared computer — make a backup first.',
     eraseConfirmTitle: 'Erase all data on this device?', eraseConfirm: 'Every case, photo and preference saved here for this account will be deleted for good. This can’t be undone.',
-    planRow: 'Your plan', adminRow: 'Review payment requests',
+    planRow: 'Your plan', adminRow: 'Open the Owner Console',
     erasing: 'Erasing…', loggingOut: 'Logging out…', loggedOutFailed: 'Could not log out. Please try again.',
+    ...accountExtra.en,
   },
+  console: consoleEn,
+  profile: profile.en,
+  legal: legal.en,
+  appConfig: appConfig.en,
   sync: {
     title: 'Sync status',
     synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline',

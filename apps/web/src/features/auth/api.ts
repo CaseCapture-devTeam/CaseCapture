@@ -1,4 +1,18 @@
-import type { LicenceClaims, SyncRequest, SyncResponse } from '@casecapture/shared';
+import type {
+  AcceptInviteInput,
+  AppConfigResponse,
+  ClinicType,
+  Governorate,
+  LegalDocResponse,
+  LicenceClaims,
+  MfaEnableResponse,
+  MfaRequiredResponse,
+  MfaSetupResponse,
+  ProfileInput,
+  Role,
+  SyncRequest,
+  SyncResponse,
+} from '@casecapture/shared';
 
 /** Everything the web app knows about the CaseCapture server's sign-in API (all calls go to `/v1`). */
 
@@ -7,9 +21,15 @@ export interface UserDto {
   name: string;
   email: string;
   phone: string;
-  role: 'user' | 'admin';
+  role: Role;
   emailVerified: boolean;
   createdAt: string;
+  /** "About your practice" answers. Missing (undefined) on a copy remembered before they existed on this device. */
+  governorate?: Governorate | null;
+  city?: string | null;
+  mainSpecialty?: string | null;
+  clinicType?: ClinicType | null;
+  marketingOptIn?: boolean;
 }
 
 export interface AuthPayload {
@@ -18,7 +38,15 @@ export interface AuthPayload {
   accessToken: string;
   /** Signed licence card (JWT) — verified on the device with the public key. */
   licence: string;
+  /** Staff only: two-step login is not switched on yet, so the console stays locked until it is. */
+  mfaSetupRequired?: boolean;
 }
+
+/** What a login answers: a normal sign-in, or (staff with two-step login) "now enter your code". */
+export type LoginResult = AuthPayload | MfaRequiredResponse;
+export const isMfaRequired = (r: LoginResult): r is MfaRequiredResponse => 'mfaRequired' in r && r.mfaRequired === true;
+
+export type MfaProof = { code: string; recoveryCode?: undefined } | { recoveryCode: string; code?: undefined };
 
 export interface RegisterBody {
   name: string;
@@ -203,11 +231,24 @@ export const api = {
     accessToken = p.accessToken;
     return p;
   },
-  async login(identifier: string, password: string): Promise<AuthPayload> {
-    const p = await call<AuthPayload>('POST', '/auth/login', { identifier, password });
+  async login(identifier: string, password: string): Promise<LoginResult> {
+    const p = await call<LoginResult>('POST', '/auth/login', { identifier, password });
+    if (!isMfaRequired(p)) accessToken = p.accessToken;
+    return p;
+  },
+  /** Second step of a staff login: the 6-digit authenticator code, or one of the saved recovery codes. */
+  async mfa(mfaToken: string, proof: MfaProof): Promise<AuthPayload> {
+    const p = await call<AuthPayload>('POST', '/auth/mfa', { mfaToken, ...proof });
     accessToken = p.accessToken;
     return p;
   },
+  mfaStatus: () => authed<{ enabled: boolean; required: boolean }>('GET', '/auth/mfa/status'),
+  mfaSetup: () => authed<MfaSetupResponse>('POST', '/auth/mfa/setup'),
+  mfaEnable: (code: string) => authed<MfaEnableResponse>('POST', '/auth/mfa/enable', { code }),
+  acceptInvite: (body: AcceptInviteInput) => call<{ ok?: true }>('POST', '/auth/accept-invite', body),
+  appConfig: () => call<AppConfigResponse>('GET', '/app-config'),
+  legal: (doc: 'terms' | 'privacy') => call<LegalDocResponse>('GET', `/legal/${doc}`),
+  updateProfile: (input: ProfileInput) => authed<{ user: UserDto }>('PATCH', '/me/profile', input),
   refresh: refreshSession,
   async logout(): Promise<void> {
     accessToken = null;

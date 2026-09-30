@@ -1,0 +1,468 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ImageUp, Info, Trash2 } from 'lucide-react';
+import type { GlobalFeatures, LegalInput, LicenceFormat, SettingsResponse } from '@casecapture/shared';
+import { Button, Card, Checkbox, Field, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
+import { toast } from '@/ui/overlays';
+import { Markdown } from '@/features/legal/markdown';
+import { adminApi } from '../../api';
+import { errorText, fieldErrorText } from '../../errors';
+import { Section } from '../../ui/Section';
+import { Callout } from '../../ui/States';
+import { SaveBar, useGroupForm } from './useGroupForm';
+
+interface GroupProps {
+  settings: SettingsResponse;
+  /** Replace the page's copy of the settings with the server's latest answer. */
+  onSaved: (s: SettingsResponse) => void;
+  /** May this person change settings (`settings.edit`)? Without it every field is read-only. */
+  canEdit: boolean;
+}
+
+/* ------------------------------ small building blocks ------------------------------ */
+
+function ErrorLine({ code }: { code?: string }) {
+  const { t } = useTranslation();
+  return code ? (
+    <p role="alert" className="text-[12.5px] font-medium text-danger">
+      {fieldErrorText(t, code)}
+    </p>
+  ) : null;
+}
+
+function TextRow({
+  label,
+  value,
+  onChange,
+  error,
+  hint,
+  ltr,
+  rtl,
+  disabled,
+  placeholder,
+  multiline,
+  maxLength,
+  id,
+  rows,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  error?: string;
+  hint?: ReactNode;
+  ltr?: boolean;
+  rtl?: boolean;
+  disabled?: boolean;
+  placeholder?: string;
+  multiline?: boolean;
+  maxLength?: number;
+  id: string;
+  rows?: number;
+}) {
+  const common = {
+    id,
+    value,
+    disabled,
+    placeholder,
+    maxLength,
+    'aria-invalid': error ? true : undefined,
+    dir: ltr ? 'ltr' : rtl ? 'rtl' : undefined,
+  } as const;
+  return (
+    <Field label={label} htmlFor={id} hint={error ? undefined : hint} aside={maxLength ? <span className="text-[12px] text-ink-3 tnum">{value.length}/{maxLength}</span> : undefined}>
+      {multiline ? (
+        <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} className={cx(error && '!border-danger', ltr && 'rtl:text-right')} />
+      ) : (
+        <Input {...common} onChange={(e) => onChange(e.target.value)} className={cx(error && '!border-danger', ltr && 'rtl:text-right')} />
+      )}
+      <ErrorLine code={error} />
+    </Field>
+  );
+}
+
+function SwitchRow({ label, description, checked, onChange, disabled, id }: { label: string; description?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; id: string }) {
+  return (
+    <div className={cx('flex items-start justify-between gap-4 py-3.5', disabled && 'opacity-60')}>
+      <div className="min-w-0">
+        <label htmlFor={id} className="block cursor-pointer text-[14.5px] font-semibold text-ink">
+          {label}
+        </label>
+        {description && <p className="mt-0.5 max-w-[60ch] text-[13.5px] leading-relaxed text-ink-3">{description}</p>}
+      </div>
+      <span className={cx(disabled && 'pointer-events-none')}>
+        <Switch id={id} checked={checked} onChange={onChange} />
+      </span>
+    </div>
+  );
+}
+
+const ViewOnly = ({ show }: { show: boolean }) => {
+  const { t } = useTranslation();
+  return show ? <Callout>{t('console.settings.viewOnly')}</Callout> : null;
+};
+
+/* ------------------------------ Payments ------------------------------ */
+
+export function PaymentsGroup({ settings, onSaved, canEdit }: GroupProps) {
+  const { t } = useTranslation();
+  const source = settings.payments;
+  const form = useGroupForm(
+    source,
+    async (d) => {
+      const { qrUrl: _qrUrl, ...instapay } = d.instapay;
+      void _qrUrl;
+      const res = await adminApi.settings.put('payments', { ...d, instapay });
+      onSaved(res);
+      return res.payments;
+    },
+    t('console.settings.saved'),
+  );
+  const { draft, setDraft, errors } = form;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const setInsta = (k: 'ipa' | 'link' | 'holder', v: string) => setDraft((d) => ({ ...d, instapay: { ...d.instapay, [k]: v } }));
+  const setVodafone = (k: 'number' | 'holder', v: string) => setDraft((d) => ({ ...d, vodafone_cash: { ...d.vodafone_cash, [k]: v } }));
+  const showQr = draft.instapay.qrFileId !== null && !!draft.instapay.qrUrl;
+
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const res = await adminApi.settings.uploadQr(file, file.name);
+      // The image is saved on the server straight away; only the QR part of the settings changes here.
+      onSaved({ ...settings, payments: res.settings });
+      setDraft((d) => ({ ...d, instapay: { ...d.instapay, qrFileId: res.fileId, qrUrl: res.settings.instapay.qrUrl } }));
+      toast(t('console.settings.qrUploaded'), { tone: 'ok' });
+    } catch (e) {
+      setUploadError(errorText(t, e));
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <ViewOnly show={!canEdit} />
+      <Section title={t('console.settings.instapay')} description={t('console.settings.instapayHint')}>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_240px]">
+          <div className="flex flex-col gap-4">
+            <TextRow id="ipa" label={t('console.settings.ipa')} value={draft.instapay.ipa} onChange={(v) => setInsta('ipa', v)} error={errors['instapay.ipa']} ltr disabled={!canEdit} maxLength={100} hint={t('console.settings.ipaHint')} />
+            <TextRow id="ilink" label={t('console.settings.instapayLink')} value={draft.instapay.link} onChange={(v) => setInsta('link', v)} error={errors['instapay.link']} ltr disabled={!canEdit} placeholder="https://" hint={t('console.settings.instapayLinkHint')} />
+            <TextRow id="iholder" label={t('console.settings.holder')} value={draft.instapay.holder} onChange={(v) => setInsta('holder', v)} error={errors['instapay.holder']} disabled={!canEdit} maxLength={100} />
+          </div>
+          <div>
+            <div className="mb-1.5 text-[13px] font-semibold text-ink-2">{t('console.settings.qrImage')}</div>
+            <div className="grid aspect-square w-full max-w-[240px] place-items-center overflow-hidden rounded-2xl border border-dashed border-line-strong bg-surface-2">
+              {showQr ? <img src={draft.instapay.qrUrl ?? ''} alt={t('console.settings.qrAlt')} className="size-full object-contain" /> : <span className="px-4 text-center text-[13px] text-ink-3">{draft.instapay.qrFileId === null ? t('console.settings.noQr') : t('console.settings.qrPending')}</span>}
+            </div>
+            {canEdit && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" id="qr-file" onChange={(e) => void upload(e.target.files?.[0])} />
+                <Button variant="secondary" loading={uploading} icon={<ImageUp className="size-4" aria-hidden />} onClick={() => fileRef.current?.click()}>
+                  {draft.instapay.qrFileId ? t('console.settings.replaceQr') : t('console.settings.uploadQr')}
+                </Button>
+                {draft.instapay.qrFileId !== null && (
+                  <Button variant="ghost" className="text-danger" icon={<Trash2 className="size-4" aria-hidden />} onClick={() => setDraft((d) => ({ ...d, instapay: { ...d.instapay, qrFileId: null, qrUrl: null } }))}>
+                    {t('console.settings.removeQr')}
+                  </Button>
+                )}
+              </div>
+            )}
+            <p className="mt-2 text-[12.5px] text-ink-3">{t('console.settings.qrHint')}</p>
+            {(uploadError || errors['instapay.qrFileId']) && (
+              <p role="alert" className="mt-1 text-[12.5px] font-medium text-danger">
+                {uploadError ?? fieldErrorText(t, errors['instapay.qrFileId'])}
+              </p>
+            )}
+          </div>
+        </div>
+      </Section>
+
+      <Section title={t('console.settings.vodafone')} description={t('console.settings.vodafoneHint')}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextRow id="vnum" label={t('console.settings.vodafoneNumber')} value={draft.vodafone_cash.number} onChange={(v) => setVodafone('number', v)} error={errors['vodafone_cash.number']} ltr disabled={!canEdit} placeholder="01012345678" />
+          <TextRow id="vholder" label={t('console.settings.holder')} value={draft.vodafone_cash.holder} onChange={(v) => setVodafone('holder', v)} error={errors['vodafone_cash.holder']} disabled={!canEdit} maxLength={100} />
+        </div>
+      </Section>
+
+      <Section title={t('console.settings.paymentNotes')} description={t('console.settings.paymentNotesHint')}>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <TextRow id="note-en" label={t('console.settings.noteEn')} value={draft.note_en} onChange={(v) => setDraft((d) => ({ ...d, note_en: v }))} error={errors.note_en} ltr multiline rows={4} maxLength={1000} disabled={!canEdit} />
+          <TextRow id="note-ar" label={t('console.settings.noteAr')} value={draft.note_ar} onChange={(v) => setDraft((d) => ({ ...d, note_ar: v }))} error={errors.note_ar} rtl multiline rows={4} maxLength={1000} disabled={!canEdit} />
+        </div>
+      </Section>
+      <SaveBar form={form} disabled={!canEdit} />
+    </div>
+  );
+}
+
+/* ------------------------------ Trial & limits ------------------------------ */
+
+const FORMATS: LicenceFormat[] = ['pptx', 'pdf', 'html'];
+
+export function TrialGroup({ settings, onSaved, canEdit }: GroupProps) {
+  const { t } = useTranslation();
+  const source = { trial: settings.trial, rules: settings.rules };
+  const form = useGroupForm(
+    source,
+    async (d) => {
+      let latest = settings;
+      if (JSON.stringify(d.trial) !== JSON.stringify(settings.trial)) latest = await adminApi.settings.put('trial', d.trial);
+      if (JSON.stringify(d.rules) !== JSON.stringify(settings.rules)) latest = await adminApi.settings.put('rules', d.rules);
+      onSaved(latest);
+      return { trial: latest.trial, rules: latest.rules };
+    },
+    t('console.settings.saved'),
+  );
+  const { draft, setDraft, errors } = form;
+  const setTrial = (patch: Partial<typeof draft.trial>) => setDraft((d) => ({ ...d, trial: { ...d.trial, ...patch } }));
+  const setFeatures = (patch: Partial<typeof draft.trial.features>) => setDraft((d) => ({ ...d, trial: { ...d.trial, features: { ...d.trial.features, ...patch } } }));
+  const toggleFormat = (f: LicenceFormat) => setFeatures({ formats: draft.trial.features.formats.includes(f) ? draft.trial.features.formats.filter((x) => x !== f) : [...draft.trial.features.formats, f] });
+  const num = (v: string) => (v.trim() === '' ? Number.NaN : Number(v));
+
+  return (
+    <div className="flex flex-col gap-5">
+      <ViewOnly show={!canEdit} />
+      <Section title={t('console.settings.trialTitle')} description={t('console.settings.trialHint')}>
+        <div className="flex flex-col gap-5">
+          <Field label={t('console.settings.trialCases')} htmlFor="trial-cases" hint={t('console.settings.trialCasesHint')} className="max-w-56">
+            <Input id="trial-cases" type="number" min={0} max={1000} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.trial.cases) ? '' : draft.trial.cases} onChange={(e) => setTrial({ cases: num(e.target.value) })} className={cx(errors['cases'] && '!border-danger')} />
+            <ErrorLine code={errors.cases} />
+          </Field>
+          <fieldset className="rounded-xl border border-line p-3.5">
+            <legend className="px-1 text-[14px] font-semibold text-ink">{t('console.settings.trialFeatures')}</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {FORMATS.map((f) => (
+                <Checkbox key={f} checked={draft.trial.features.formats.includes(f)} onChange={() => canEdit && toggleFormat(f)}>
+                  {t(`exportPage.${f}`)}
+                </Checkbox>
+              ))}
+            </div>
+            <ErrorLine code={errors['features.formats']} />
+            <div className="mt-2 divide-y divide-line">
+              <SwitchRow id="tf-wm" label={t('console.settings.trialWatermark')} checked={draft.trial.features.watermark} onChange={(v) => setFeatures({ watermark: v })} disabled={!canEdit} />
+              <SwitchRow id="tf-br" label={t('console.settings.trialBranding')} checked={draft.trial.features.branding} onChange={(v) => setFeatures({ branding: v })} disabled={!canEdit} />
+              <SwitchRow id="tf-tp" label={t('plans.templates')} checked={draft.trial.features.templates} onChange={(v) => setFeatures({ templates: v })} disabled={!canEdit} />
+              <SwitchRow id="tf-dr" label={t('plans.driveBackup')} checked={draft.trial.features.driveBackup} onChange={(v) => setFeatures({ driveBackup: v })} disabled={!canEdit} />
+            </div>
+          </fieldset>
+        </div>
+      </Section>
+
+      <Section title={t('console.settings.rulesTitle')} description={t('console.settings.rulesHint')}>
+        <div className="flex flex-col gap-5">
+          <div>
+            <div className="mb-1.5 text-[13px] font-semibold text-ink-2" id="count-rule-label">
+              {t('console.settings.countRule')}
+            </div>
+            <div className={cx(!canEdit && 'pointer-events-none opacity-60')} aria-labelledby="count-rule-label">
+              <Segmented
+                size="lg"
+                value={draft.rules.countRule}
+                onChange={(v) => setDraft((d) => ({ ...d, rules: { ...d.rules, countRule: v } }))}
+                options={[
+                  { value: 'export', label: t('console.settings.countExport') },
+                  { value: 'create', label: t('console.settings.countCreate') },
+                ]}
+              />
+            </div>
+            <p className="mt-2 max-w-[68ch] text-[13.5px] leading-relaxed text-ink-3">{t(draft.rules.countRule === 'export' ? 'console.settings.countExportHelp' : 'console.settings.countCreateHelp')}</p>
+            <ErrorLine code={errors.countRule} />
+          </div>
+          <Field label={t('console.settings.graceDays')} htmlFor="grace" hint={t('console.settings.graceHint')} className="max-w-56">
+            <Input id="grace" type="number" min={1} max={60} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.rules.offlineGraceDays) ? '' : draft.rules.offlineGraceDays} onChange={(e) => setDraft((d) => ({ ...d, rules: { ...d.rules, offlineGraceDays: num(e.target.value) } }))} className={cx(errors.offlineGraceDays && '!border-danger')} />
+            <ErrorLine code={errors.offlineGraceDays} />
+          </Field>
+        </div>
+      </Section>
+      <SaveBar form={form} disabled={!canEdit} />
+    </div>
+  );
+}
+
+/* ------------------------------ Features ------------------------------ */
+
+const FEATURE_KEYS: (keyof GlobalFeatures)[] = ['ocr', 'htmlExport', 'templates', 'backup', 'driveBackup'];
+
+export function FeaturesGroup({ settings, onSaved, canEdit }: GroupProps) {
+  const { t } = useTranslation();
+  const form = useGroupForm(settings.features, async (d) => {
+    const res = await adminApi.settings.put('features', d);
+    onSaved(res);
+    return res.features;
+  }, t('console.settings.saved'));
+  const { draft, setDraft } = form;
+  const off = FEATURE_KEYS.filter((k) => !draft[k]);
+  return (
+    <div className="flex flex-col gap-5">
+      <ViewOnly show={!canEdit} />
+      <Section title={t('console.settings.featuresTitle')} description={t('console.settings.featuresHint')}>
+        <div className="divide-y divide-line">
+          {FEATURE_KEYS.map((k) => (
+            <SwitchRow key={k} id={`gf-${k}`} label={t(`console.settings.feature.${k}`)} description={t(`console.settings.featureHelp.${k}`)} checked={draft[k]} onChange={(v) => setDraft((d) => ({ ...d, [k]: v }))} disabled={!canEdit} />
+          ))}
+        </div>
+      </Section>
+      {off.length > 0 && <Callout tone="warn">{t('console.settings.featuresOffWarning', { list: off.map((k) => t(`console.settings.feature.${k}`)).join(', ') })}</Callout>}
+      <SaveBar form={form} disabled={!canEdit} />
+    </div>
+  );
+}
+
+/* ------------------------------ Registration ------------------------------ */
+
+export function RegistrationGroup({ settings, onSaved, canEdit }: GroupProps) {
+  const { t } = useTranslation();
+  const form = useGroupForm(settings.registration, async (d) => {
+    const res = await adminApi.settings.put('registration', d);
+    onSaved(res);
+    return res.registration;
+  }, t('console.settings.saved'));
+  const { draft, setDraft } = form;
+  return (
+    <div className="flex flex-col gap-5">
+      <ViewOnly show={!canEdit} />
+      <Section title={t('console.settings.registrationTitle')} description={t('console.settings.registrationHint')}>
+        <div className="divide-y divide-line">
+          <SwitchRow id="reg-open" label={t('console.settings.regOpen')} description={t('console.settings.regOpenHelp')} checked={draft.open} onChange={(v) => setDraft((d) => ({ ...d, open: v }))} disabled={!canEdit} />
+          <SwitchRow id="reg-verify" label={t('console.settings.regVerify')} description={t('console.settings.regVerifyHelp')} checked={draft.emailVerificationRequired} onChange={(v) => setDraft((d) => ({ ...d, emailVerificationRequired: v }))} disabled={!canEdit} />
+        </div>
+      </Section>
+      {!draft.open && <Callout tone="warn">{t('console.settings.regClosedWarning')}</Callout>}
+      <SaveBar form={form} disabled={!canEdit} />
+    </div>
+  );
+}
+
+/* ------------------------------ Support ------------------------------ */
+
+export function SupportGroup({ settings, onSaved, canEdit }: GroupProps) {
+  const { t } = useTranslation();
+  const form = useGroupForm(settings.support, async (d) => {
+    const res = await adminApi.settings.put('support', d);
+    onSaved(res);
+    return res.support;
+  }, t('console.settings.saved'));
+  const { draft, setDraft, errors } = form;
+  return (
+    <div className="flex flex-col gap-5">
+      <ViewOnly show={!canEdit} />
+      <Section title={t('console.settings.supportTitle')} description={t('console.settings.supportHint')}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextRow id="sup-wa" label={t('console.settings.supportWhatsapp')} value={draft.whatsapp} onChange={(v) => setDraft((d) => ({ ...d, whatsapp: v }))} error={errors.whatsapp} ltr disabled={!canEdit} placeholder="01012345678" hint={t('console.settings.supportWhatsappHint')} />
+          <TextRow id="sup-email" label={t('console.settings.supportEmail')} value={draft.email} onChange={(v) => setDraft((d) => ({ ...d, email: v }))} error={errors.email} ltr disabled={!canEdit} placeholder="support@example.com" />
+        </div>
+      </Section>
+      <Section title={t('console.settings.helpText')} description={t('console.settings.helpTextHint')}>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <TextRow id="help-en" label={t('console.settings.helpEn')} value={draft.helpEn} onChange={(v) => setDraft((d) => ({ ...d, helpEn: v }))} error={errors.helpEn} ltr multiline rows={6} maxLength={5000} disabled={!canEdit} />
+          <TextRow id="help-ar" label={t('console.settings.helpAr')} value={draft.helpAr} onChange={(v) => setDraft((d) => ({ ...d, helpAr: v }))} error={errors.helpAr} rtl multiline rows={6} maxLength={5000} disabled={!canEdit} />
+        </div>
+      </Section>
+      <SaveBar form={form} disabled={!canEdit} />
+    </div>
+  );
+}
+
+/* ------------------------------ Legal ------------------------------ */
+
+type LegalDoc = 'terms' | 'privacy';
+type LegalLang = 'en' | 'ar';
+const LEGAL_KEY: Record<LegalDoc, Record<LegalLang, keyof LegalInput>> = { terms: { en: 'termsEn', ar: 'termsAr' }, privacy: { en: 'privacyEn', ar: 'privacyAr' } };
+
+export function LegalGroup({ settings, onSaved, canEdit }: GroupProps) {
+  const { t } = useTranslation();
+  const { version, ...input } = settings.legal;
+  const form = useGroupForm<LegalInput>(input, async (d) => {
+    const res = await adminApi.settings.put('legal', d);
+    onSaved(res);
+    const { version: _v, ...text } = res.legal;
+    void _v;
+    return text;
+  }, t('console.settings.savedLegal'));
+  const { draft, setDraft, errors } = form;
+  const [doc, setDoc] = useState<LegalDoc>('terms');
+  const [lang, setLang] = useState<LegalLang>('en');
+  const key = LEGAL_KEY[doc][lang];
+  const changed = (Object.keys(input) as (keyof LegalInput)[]).some((k) => draft[k] !== input[k]);
+  return (
+    <div className="flex flex-col gap-5">
+      <ViewOnly show={!canEdit} />
+      <Section
+        title={t('console.settings.legalTitle')}
+        description={t('console.settings.legalHint')}
+        actions={<span className="rounded-full bg-surface-2 px-2.5 py-1 text-[12.5px] font-semibold text-ink-2 tnum">{t('console.settings.legalVersion', { version })}</span>}
+      >
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <Segmented value={doc} onChange={setDoc} options={[{ value: 'terms', label: t('console.settings.terms') }, { value: 'privacy', label: t('console.settings.privacy') }]} />
+          <Segmented value={lang} onChange={setLang} options={[{ value: 'en', label: 'English' }, { value: 'ar', label: 'العربية' }]} />
+        </div>
+        {changed && (
+          <Callout tone="warn" className="mb-4">
+            <span className="inline-flex items-start gap-2">
+              <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {t('console.settings.legalBump', { next: version + 1 })}
+            </span>
+          </Callout>
+        )}
+        <div className="grid gap-4 xl:grid-cols-2">
+          <Field label={t('console.settings.legalEditor')} htmlFor="legal-text" hint={t('console.settings.legalMarkdownHint')}>
+            <Textarea
+              id="legal-text"
+              dir={lang === 'ar' ? 'rtl' : 'ltr'}
+              value={draft[key]}
+              disabled={!canEdit}
+              maxLength={50000}
+              onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+              className={cx('min-h-[420px] font-mono text-[13.5px] leading-relaxed', errors[key] && '!border-danger')}
+              aria-invalid={!!errors[key] || undefined}
+            />
+            <ErrorLine code={errors[key]} />
+          </Field>
+          <div>
+            <div className="mb-1.5 text-[13px] font-semibold text-ink-2">{t('console.settings.legalPreview')}</div>
+            <Card className="scroll-thin max-h-[480px] overflow-y-auto p-5">
+              {draft[key].trim() ? <Markdown source={draft[key]} dir={lang === 'ar' ? 'rtl' : 'ltr'} /> : <p className="text-[14px] text-ink-3">{t('console.settings.legalEmpty')}</p>}
+            </Card>
+          </div>
+        </div>
+      </Section>
+      <SaveBar form={form} disabled={!canEdit} />
+    </div>
+  );
+}
+
+/* ------------------------------ Maintenance ------------------------------ */
+
+export function MaintenanceGroup({ settings, onSaved, canEdit }: GroupProps) {
+  const { t, i18n } = useTranslation();
+  const form = useGroupForm(settings.maintenance, async (d) => {
+    const res = await adminApi.settings.put('maintenance', d);
+    onSaved(res);
+    return res.maintenance;
+  }, t('console.settings.saved'));
+  const { draft, setDraft, errors } = form;
+  const sample = (i18n.language === 'ar' ? draft.messageAr || draft.messageEn : draft.messageEn || draft.messageAr) || t('appConfig.maintenanceDefault');
+  return (
+    <div className="flex flex-col gap-5">
+      <ViewOnly show={!canEdit} />
+      <Section title={t('console.settings.maintenanceTitle')} description={t('console.settings.maintenanceHint')}>
+        <SwitchRow id="mt-active" label={t('console.settings.maintenanceActive')} description={t('console.settings.maintenanceActiveHelp')} checked={draft.active} onChange={(v) => setDraft((d) => ({ ...d, active: v }))} disabled={!canEdit} />
+        <div className="mt-2 grid gap-4 lg:grid-cols-2">
+          <TextRow id="mt-en" label={t('console.settings.messageEn')} value={draft.messageEn} onChange={(v) => setDraft((d) => ({ ...d, messageEn: v }))} error={errors.messageEn} ltr multiline rows={3} maxLength={500} disabled={!canEdit} />
+          <TextRow id="mt-ar" label={t('console.settings.messageAr')} value={draft.messageAr} onChange={(v) => setDraft((d) => ({ ...d, messageAr: v }))} error={errors.messageAr} rtl multiline rows={3} maxLength={500} disabled={!canEdit} />
+        </div>
+      </Section>
+      <Section title={t('console.settings.maintenancePreview')}>
+        <div className={cx('rounded-xl border border-line bg-warn-soft px-4 py-2.5 text-[13.5px] font-medium text-ink', !draft.active && 'opacity-50')}>
+          {sample}
+        </div>
+        {!draft.active && <p className="mt-2 text-[12.5px] text-ink-3">{t('console.settings.maintenanceOffNote')}</p>}
+      </Section>
+      <SaveBar form={form} disabled={!canEdit} />
+    </div>
+  );
+}

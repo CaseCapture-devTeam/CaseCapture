@@ -1,8 +1,11 @@
 import type { Strings } from './en';
 
+import { consoleAr } from './console';
+import { accountExtra, appConfig, authExtra, legal, profile } from './console/misc';
+
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
-  nav: { home: 'الرئيسية', cases: 'الحالات', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', admin: 'لوحة المالك', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
+  nav: { home: 'الرئيسية', cases: 'الحالات', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', admin: 'لوحة التحكم', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
   common: {
     save: 'حفظ', cancel: 'إلغاء', close: 'إغلاق', delete: 'حذف', remove: 'إزالة', add: 'إضافة', edit: 'تعديل', done: 'تم',
     back: 'رجوع', next: 'التالي', undo: 'تراجع', redo: 'إعادة', search: 'بحث', optional: 'اختياري', open: 'فتح', rename: 'إعادة تسمية',
@@ -114,6 +117,7 @@ const ar = {
       title: 'أنشئ حسابك', subtitle: 'البداية مجانية، وأول حالاتك علينا.', name: 'الاسم الكامل', ruleMet: 'تم', phone: 'رقم الهاتف', phoneHint: 'مثال: 01012345678',
       email: 'البريد الإلكتروني', password: 'كلمة المرور', passwordHint: 'يجب أن تحتوي كلمة المرور على:', ruleLength: '٨ أحرف على الأقل', ruleLetters: 'ليست أرقامًا فقط',
       submit: 'إنشاء الحساب', submitting: 'جارٍ إنشاء الحساب…', haveAccount: 'لديك حساب بالفعل؟', toLogin: 'تسجيل الدخول',
+      ...authExtra.ar.register,
     },
     forgot: {
       title: 'نسيت كلمة المرور؟', subtitle: 'اكتب بريدك الإلكتروني وسنرسل لك رابطًا لاختيار كلمة مرور جديدة.', email: 'البريد الإلكتروني', submit: 'إرسال رابط الاستعادة', submitting: 'جارٍ الإرسال…',
@@ -156,6 +160,7 @@ const ar = {
       licence_invalid: 'تعذّر على التطبيق التحقق من ترخيصك. حدّث التطبيق وحاول مرة أخرى.',
       validation_failed: 'يُرجى مراجعة الحقول المظلّلة.',
       session_ended: 'يُرجى تسجيل الدخول مرة أخرى.',
+      ...authExtra.ar.errors,
       unknown: 'حدث خطأ ما. يُرجى المحاولة مرة أخرى.',
     },
   },
@@ -167,9 +172,14 @@ const ar = {
     keep: 'الاحتفاظ ببياناتي على هذا الجهاز', keepHint: 'الأنسب لجهازك الشخصي. سجّل الدخول مرة أخرى وستجد كل شيء كما هو.',
     erase: 'مسح بيانات هذا الجهاز', eraseHint: 'يحذف كل الحالات والصور المحفوظة هنا لهذا الحساب. الأنسب للأجهزة المشتركة — خذ نسخة احتياطية أولًا.',
     eraseConfirmTitle: 'مسح كل البيانات على هذا الجهاز؟', eraseConfirm: 'ستُحذف نهائيًا كل الحالات والصور والتفضيلات المحفوظة هنا لهذا الحساب. لا يمكن التراجع.',
-    planRow: 'باقتك', adminRow: 'مراجعة طلبات الدفع',
+    planRow: 'باقتك', adminRow: 'فتح لوحة تحكم المالك',
     erasing: 'جارٍ المسح…', loggingOut: 'جارٍ تسجيل الخروج…', loggedOutFailed: 'تعذّر تسجيل الخروج. حاول مرة أخرى.',
+    ...accountExtra.ar,
   },
+  console: consoleAr,
+  profile: profile.ar,
+  legal: legal.ar,
+  appConfig: appConfig.ar,
   sync: {
     title: 'حالة المزامنة',
     synced: 'كل شيء متزامن', waiting: '{{count}} بانتظار الإرسال', syncing: 'جارٍ المزامنة…', offline: 'بدون إنترنت',

@@ -1,0 +1,125 @@
+import { create } from 'zustand';
+import {
+  BarChart3,
+  ClipboardList,
+  CreditCard,
+  FileText,
+  LayoutDashboard,
+  Megaphone,
+  Package,
+  ScrollText,
+  Settings,
+  UserCog,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import { hasPermission, type AdminMeResponse, type Permission } from '@casecapture/shared';
+import { isApiError } from '@/features/auth/api';
+import { adminApi } from './api';
+
+/* ------------------------------ what each person may see ------------------------------ */
+
+export type NavGroupId = 'business' | 'product' | 'growth' | 'admin';
+
+export interface NavItem {
+  id: string;
+  /** Route inside the console (`/admin/...`). */
+  to: string;
+  /** i18n key under `console.nav`. */
+  labelKey: string;
+  icon: LucideIcon;
+  group: NavGroupId;
+  /** The permission that unlocks this item (the server checks it again on every call). */
+  permission: Permission;
+  /** Reserved slot for a later release: shown greyed out with a "Coming soon" tag. */
+  soon?: boolean;
+  end?: boolean;
+}
+
+export const NAV_ITEMS: readonly NavItem[] = [
+  { id: 'overview', to: '/admin', labelKey: 'overview', icon: LayoutDashboard, group: 'business', permission: 'overview.view', end: true },
+  { id: 'users', to: '/admin/users', labelKey: 'users', icon: Users, group: 'business', permission: 'users.view' },
+  { id: 'requests', to: '/admin/requests', labelKey: 'requests', icon: ClipboardList, group: 'business', permission: 'requests.view' },
+  { id: 'subscriptions', to: '/admin/subscriptions', labelKey: 'subscriptions', icon: CreditCard, group: 'business', permission: 'subscriptions.view' },
+  { id: 'plans', to: '/admin/plans', labelKey: 'plans', icon: Package, group: 'business', permission: 'plans.edit' },
+  { id: 'content', to: '/admin/content', labelKey: 'content', icon: FileText, group: 'product', permission: 'content.edit', soon: true },
+  { id: 'settings', to: '/admin/settings', labelKey: 'settings', icon: Settings, group: 'product', permission: 'settings.view' },
+  { id: 'insights', to: '/admin/insights', labelKey: 'insights', icon: BarChart3, group: 'growth', permission: 'insights.view', soon: true },
+  { id: 'messaging', to: '/admin/messaging', labelKey: 'messaging', icon: Megaphone, group: 'growth', permission: 'messaging.send', soon: true },
+  { id: 'team', to: '/admin/team', labelKey: 'team', icon: UserCog, group: 'admin', permission: 'team.manage' },
+  { id: 'audit', to: '/admin/audit', labelKey: 'audit', icon: ScrollText, group: 'admin', permission: 'audit.view' },
+];
+
+export const NAV_GROUPS: readonly NavGroupId[] = ['business', 'product', 'growth', 'admin'];
+
+export const can = (permissions: readonly string[] | undefined, permission: Permission): boolean => !!permissions && hasPermission(permissions, permission);
+
+/** The menu for someone with these permissions: items they cannot use are left out; empty groups disappear. */
+export function visibleNav(permissions: readonly string[] | undefined): { group: NavGroupId; items: NavItem[] }[] {
+  return NAV_GROUPS.map((group) => ({ group, items: NAV_ITEMS.filter((i) => i.group === group && can(permissions, i.permission)) })).filter((g) => g.items.length > 0);
+}
+
+/** Where `/admin` should send someone: the first real (not "coming soon") page they may open, or null if none. */
+export function firstAllowedPath(permissions: readonly string[] | undefined): string | null {
+  for (const { items } of visibleNav(permissions)) {
+    const hit = items.find((i) => !i.soon);
+    if (hit) return hit.to;
+  }
+  return null;
+}
+
+/** Settings groups are shown to anyone who can view settings; only `settings.edit` may change them. */
+export const canEditSettings = (permissions: readonly string[] | undefined) => can(permissions, 'settings.edit');
+
+/* ------------------------------ who is signed in to the console ------------------------------ */
+
+export type AdminStatus = 'idle' | 'loading' | 'ready' | 'mfa_setup' | 'forbidden' | 'error';
+
+interface AdminState {
+  status: AdminStatus;
+  me: AdminMeResponse | null;
+  error: string | null;
+  /** Payment requests waiting for a decision (the menu badge); null = unknown. */
+  pending: number | null;
+  load: () => Promise<void>;
+  refreshPending: () => Promise<void>;
+  setMfaEnabled: () => void;
+  reset: () => void;
+}
+
+export const useAdmin = create<AdminState>((set, get) => ({
+  status: 'idle',
+  me: null,
+  error: null,
+  pending: null,
+
+  async load() {
+    set({ status: 'loading', error: null });
+    try {
+      const me = await adminApi.me();
+      set({ status: 'ready', me });
+      void get().refreshPending();
+    } catch (e) {
+      if (isApiError(e) && e.status === 403 && e.code === 'mfa_setup_required') set({ status: 'mfa_setup', me: null });
+      else if (isApiError(e) && e.status === 403) set({ status: 'forbidden', me: null, error: e.code });
+      else set({ status: 'error', error: isApiError(e) ? e.code : 'unknown' });
+    }
+  },
+
+  async refreshPending() {
+    const perms = get().me?.permissions;
+    try {
+      if (can(perms, 'overview.view')) set({ pending: (await adminApi.overview()).pending.requests });
+      else if (can(perms, 'requests.view')) set({ pending: (await adminApi.requests.list({ status: 'pending', limit: 100 })).items.length });
+    } catch {
+      /* the badge is a nicety */
+    }
+  },
+
+  setMfaEnabled: () => set((s) => (s.me ? { me: { ...s.me, mfa: { enabled: true } } } : s)),
+  reset: () => set({ status: 'idle', me: null, error: null, pending: null }),
+}));
+
+/** A 403 answer that means "you may not do this" (as opposed to "set up two-step login first"). */
+export const isPermissionError = (e: unknown): boolean => isApiError(e) && e.status === 403 && e.code !== 'mfa_setup_required';
+export const isMfaSetupRequired = (e: unknown): boolean => isApiError(e) && e.status === 403 && e.code === 'mfa_setup_required';

@@ -1,0 +1,197 @@
+import type {
+  AdminMeResponse,
+  AdminOverviewResponse,
+  AdminPackDto,
+  AdminPaymentRequestDto,
+  AdminPaymentRequestsResponse,
+  AdminPlanDto,
+  AdminSubscriptionRowDto,
+  AdminSubscriptionsResponse,
+  AdminUserDetailResponse,
+  AdminUsersResponse,
+  AdminNoteDto,
+  AuditListResponse,
+  BillingCycle,
+  BulkApproveResult,
+  PackCreateInput,
+  PackPatchInput,
+  PlanCreateInput,
+  PlanPatchInput,
+  RolesResponse,
+  SettingsGroup,
+  SettingsResponse,
+  StaffInviteDto,
+  StaffRole,
+  TeamResponse,
+  TimelineItemDto,
+} from '@casecapture/shared';
+import { authedBlob, authedCall, authedForm } from '@/features/auth/api';
+
+/** Everything the Owner Console asks the server. Errors are the shared ApiError (code, status, per-field codes). */
+
+export type Query = Record<string, string | number | boolean | null | undefined>;
+
+/** `?a=1&b=2` from a filter object: empty, null and undefined values are left out. */
+export function toQuery(q: Query): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) {
+    if (v === undefined || v === null || v === '' || v === false) continue;
+    p.set(k, String(v));
+  }
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+
+/** The receipt link the server hands out is a full `/v1/...` path; our transport adds `/v1` itself. */
+export const apiPath = (p: string) => p.replace(/^\/v1(?=\/)/, '');
+
+export interface UsersFilter extends Query {
+  q?: string;
+  role?: string;
+  plan?: string;
+  status?: string;
+  specialty?: string;
+  governorate?: string;
+  activeWithin?: number | string;
+  casesMin?: number | string;
+  sort?: string;
+  dir?: string;
+  cursor?: string | null;
+  limit?: number;
+}
+export interface RequestsFilter extends Query {
+  status?: string;
+  q?: string;
+  method?: string;
+  planCode?: string;
+  cursor?: string | null;
+  limit?: number;
+}
+export interface SubscriptionsFilter extends Query {
+  status?: string;
+  plan?: string;
+  expiringWithinDays?: number | string;
+  q?: string;
+  cursor?: string | null;
+  limit?: number;
+}
+export interface AuditFilter extends Query {
+  actor?: string;
+  action?: string;
+  targetType?: string;
+  targetId?: string;
+  from?: string;
+  to?: string;
+  cursor?: string | null;
+  limit?: number;
+}
+
+export interface GrantPlanBody {
+  planCode: string;
+  billing: BillingCycle;
+  days: number;
+  reason: string;
+  queue?: boolean;
+}
+
+const get = <T>(path: string) => authedCall<T>('GET', path);
+const post = <T>(path: string, body?: unknown) => authedCall<T>('POST', path, body);
+
+export const adminApi = {
+  me: () => get<AdminMeResponse>('/admin/me'),
+  overview: () => get<AdminOverviewResponse>('/admin/overview'),
+
+  // ---- users
+  users: {
+    list: (f: UsersFilter) => get<AdminUsersResponse>(`/admin/users${toQuery(f)}`),
+    csv: (f: UsersFilter) => authedBlob(`/admin/users${toQuery({ ...f, cursor: undefined, limit: undefined, format: 'csv' })}`),
+    detail: (id: string, timelineCursor?: string | null) => get<AdminUserDetailResponse>(`/admin/users/${id}${toQuery({ timelineCursor })}`),
+    timeline: async (id: string, cursor: string): Promise<{ items: TimelineItemDto[]; nextCursor: string | null }> =>
+      (await get<AdminUserDetailResponse>(`/admin/users/${id}${toQuery({ timelineCursor: cursor })}`)).timeline,
+    addNote: async (id: string, text: string): Promise<AdminNoteDto> => (await post<{ note: AdminNoteDto }>(`/admin/users/${id}/notes`, { text })).note,
+    deleteNote: (id: string, noteId: string) => authedCall<void>('DELETE', `/admin/users/${id}/notes/${noteId}`),
+    suspend: (id: string, reason: string) => post<{ status: 'suspended' }>(`/admin/users/${id}/suspend`, { reason }),
+    reactivate: (id: string) => post<{ status: 'active' }>(`/admin/users/${id}/reactivate`),
+    logoutAll: (id: string) => post<{ devicesSignedOut: number }>(`/admin/users/${id}/logout-all`),
+    resetLink: (id: string) => post<{ ok: true }>(`/admin/users/${id}/reset-link`),
+    trialLimit: (id: string, limit: number | null) => post<{ trialLimitOverride: number | null }>(`/admin/users/${id}/trial-limit`, { limit }),
+    bonus: (id: string, cases: number, reason: string) => post<{ cases: number }>(`/admin/users/${id}/bonus`, { cases, reason }),
+    grantPlan: (id: string, body: GrantPlanBody) => post<{ subscriptionId: string; startsAt: string; endsAt: string; status: string }>(`/admin/users/${id}/grant-plan`, body),
+    extend: (id: string, days: number, reason?: string) => post<{ subscriptionId: string; endsAt: string }>(`/admin/users/${id}/extend`, { days, ...(reason ? { reason } : {}) }),
+    remove: (id: string, confirmEmail: string) => authedCall<void>('DELETE', `/admin/users/${id}`, { confirmEmail }),
+  },
+
+  // ---- payment requests
+  requests: {
+    list: (f: RequestsFilter) => get<AdminPaymentRequestsResponse>(`/admin/payment-requests${toQuery({ limit: 50, ...f })}`),
+    approve: async (id: string): Promise<AdminPaymentRequestDto> => (await post<{ request: AdminPaymentRequestDto }>(`/admin/payment-requests/${id}/approve`)).request,
+    reject: async (id: string, note: string): Promise<AdminPaymentRequestDto> => (await post<{ request: AdminPaymentRequestDto }>(`/admin/payment-requests/${id}/reject`, { note })).request,
+    bulkApprove: async (ids: string[]): Promise<BulkApproveResult[]> => (await post<{ results: BulkApproveResult[] }>('/admin/payment-requests/bulk-approve', { ids })).results,
+  },
+
+  // ---- subscriptions
+  subscriptions: {
+    list: (f: SubscriptionsFilter) => get<AdminSubscriptionsResponse>(`/admin/subscriptions${toQuery({ limit: 50, ...f })}`),
+    csv: (f: SubscriptionsFilter) => authedBlob(`/admin/subscriptions${toQuery({ ...f, cursor: undefined, limit: undefined, format: 'csv' })}`),
+    cancel: async (id: string, reason: string): Promise<AdminSubscriptionRowDto> => (await post<{ subscription: AdminSubscriptionRowDto }>(`/admin/subscriptions/${id}/cancel`, { reason })).subscription,
+  },
+
+  // ---- audit
+  audit: {
+    list: (f: AuditFilter) => get<AuditListResponse>(`/admin/audit${toQuery({ limit: 50, ...f })}`),
+    csv: (f: AuditFilter) => authedBlob(`/admin/audit${toQuery({ ...f, cursor: undefined, limit: undefined, format: 'csv' })}`),
+  },
+
+  // ---- plans & packs
+  plans: {
+    list: async (): Promise<AdminPlanDto[]> => (await get<{ plans: AdminPlanDto[] }>('/admin/plans')).plans,
+    create: async (body: PlanCreateInput): Promise<AdminPlanDto> => (await post<{ plan: AdminPlanDto }>('/admin/plans', body)).plan,
+    patch: async (code: string, body: PlanPatchInput): Promise<AdminPlanDto> => (await authedCall<{ plan: AdminPlanDto }>('PATCH', `/admin/plans/${code}`, body)).plan,
+    order: async (codes: string[]): Promise<AdminPlanDto[]> => (await authedCall<{ plans: AdminPlanDto[] }>('PUT', '/admin/plans/order', { codes })).plans,
+    archive: async (code: string): Promise<AdminPlanDto> => (await post<{ plan: AdminPlanDto }>(`/admin/plans/${code}/archive`)).plan,
+    restore: async (code: string): Promise<AdminPlanDto> => (await post<{ plan: AdminPlanDto }>(`/admin/plans/${code}/restore`)).plan,
+  },
+  packs: {
+    list: async (): Promise<AdminPackDto[]> => (await get<{ packs: AdminPackDto[] }>('/admin/packs')).packs,
+    create: async (body: PackCreateInput): Promise<AdminPackDto> => (await post<{ pack: AdminPackDto }>('/admin/packs', body)).pack,
+    patch: async (code: string, body: PackPatchInput): Promise<AdminPackDto> => (await authedCall<{ pack: AdminPackDto }>('PATCH', `/admin/packs/${code}`, body)).pack,
+    order: async (codes: string[]): Promise<AdminPackDto[]> => (await authedCall<{ packs: AdminPackDto[] }>('PUT', '/admin/packs/order', { codes })).packs,
+    archive: async (code: string): Promise<AdminPackDto> => (await post<{ pack: AdminPackDto }>(`/admin/packs/${code}/archive`)).pack,
+    restore: async (code: string): Promise<AdminPackDto> => (await post<{ pack: AdminPackDto }>(`/admin/packs/${code}/restore`)).pack,
+  },
+
+  // ---- settings
+  settings: {
+    get: () => get<SettingsResponse>('/admin/settings'),
+    put: (group: SettingsGroup, body: unknown) => authedCall<SettingsResponse>('PUT', `/admin/settings/${group}`, body),
+    uploadQr: (file: Blob, name: string) => {
+      const form = new FormData();
+      form.append('file', file, name);
+      return authedForm<{ fileId: string; url: string; settings: SettingsResponse['payments'] }>('POST', '/admin/settings/payments/qr', form);
+    },
+  },
+
+  // ---- team
+  team: {
+    get: () => get<TeamResponse>('/admin/team'),
+    invite: async (body: { email: string; name: string; role: StaffRole }): Promise<StaffInviteDto> => (await post<{ invite: StaffInviteDto }>('/admin/team/invite', body)).invite,
+    revokeInvite: (id: string) => authedCall<void>('DELETE', `/admin/team/invites/${id}`),
+    changeRole: (userId: string, role: StaffRole) => authedCall<{ member: { id: string; role: string } }>('PATCH', `/admin/team/${userId}`, { role }),
+    remove: (userId: string) => authedCall<void>('DELETE', `/admin/team/${userId}`),
+    resetMfa: (userId: string) => post<{ ok: true }>(`/admin/team/${userId}/reset-mfa`),
+    roles: () => get<RolesResponse>('/admin/roles'),
+    saveRoles: (roles: Partial<Record<Exclude<StaffRole, 'owner'>, string[]>>) => authedCall<RolesResponse>('PUT', '/admin/roles', { roles }),
+  },
+};
+
+/** Download a Blob as a file (used by the CSV buttons and the recovery-codes file). */
+export function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

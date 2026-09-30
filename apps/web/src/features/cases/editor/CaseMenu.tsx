@@ -14,6 +14,7 @@ import { listSnapshots, restoreCase, trashCase } from '../repo';
 import { Button, IconButton, Input, Segmented, cx } from '@/ui/primitives';
 import { Dialog, Menu, toast, type MenuItem } from '@/ui/overlays';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
+import { useGlobalFeatures } from '@/features/appconfig/store';
 
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
 
@@ -21,6 +22,7 @@ export function CaseMenu() {
   const { t } = useTranslation();
   const nav = useNavigate();
   const c = useEditor((s) => s.c)!;
+  const templatesOn = useGlobalFeatures().templates;
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [specialtyOpen, setSpecialtyOpen] = useState(false);
@@ -50,7 +52,7 @@ export function CaseMenu() {
 
   const items: MenuItem[] = [
     { label: t('common.duplicate'), icon: <Copy />, onSelect: () => void duplicate() },
-    { label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void makeTemplate() },
+    ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void makeTemplate() }] : []),
     { label: t('editor.history'), icon: <HistoryIcon />, separatorBefore: true, onSelect: () => setHistoryOpen(true) },
     { label: t('editor.caseSettings'), icon: <Settings2 />, onSelect: () => setSettingsOpen(true) },
     { label: t('editor.changeSpecialty'), icon: <Repeat />, onSelect: () => setSpecialtyOpen(true) },

@@ -1,11 +1,8 @@
 import type {
-  AdminPaymentRequestDto,
-  AdminPaymentRequestsResponse,
   NotificationDto,
   PaymentPreview,
   PaymentPreviewInput,
   PaymentRequestDto,
-  PaymentStatus,
   PlansResponse,
   SubscriptionResponse,
 } from '@casecapture/shared';
@@ -31,14 +28,3 @@ export const billingApi = {
 };
 
 export type BillingApi = typeof billingApi;
-
-export const adminApi = {
-  list: (status: PaymentStatus | 'all', cursor?: string | null) => {
-    const q = new URLSearchParams({ status, limit: '50' });
-    if (cursor) q.set('cursor', cursor);
-    return authedCall<AdminPaymentRequestsResponse>('GET', `/admin/payment-requests?${q.toString()}`);
-  },
-  approve: async (id: string): Promise<AdminPaymentRequestDto> => (await authedCall<{ request: AdminPaymentRequestDto }>('POST', `/admin/payment-requests/${id}/approve`)).request,
-  reject: async (id: string, note: string): Promise<AdminPaymentRequestDto> =>
-    (await authedCall<{ request: AdminPaymentRequestDto }>('POST', `/admin/payment-requests/${id}/reject`, { note })).request,
-};

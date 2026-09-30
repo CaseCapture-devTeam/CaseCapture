@@ -34,6 +34,7 @@ import { setLang } from '@/i18n';
 import { Button, Card, Checkbox, EmptyState, Field, IconButton, Input, PageHeader, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { AccountTab } from '@/features/auth/AccountTab';
+import { useGlobalFeatures } from '@/features/appconfig/store';
 
 type TabId = 'account' | 'profile' | 'defaults' | 'learning' | 'data';
 const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'learning', 'data'];
@@ -365,6 +366,7 @@ function DataTab() {
   const { t } = useTranslation();
   const [usage, setUsage] = useState<{ used: number; quota: number } | null>(null);
   const [busy, setBusy] = useState<'backup' | 'restore' | null>(null);
+  const backupOn = useGlobalFeatures().backup;
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -428,14 +430,14 @@ function DataTab() {
       </Card>
 
       <Card className="p-4 sm:p-5">
-        <SectionTitle title={t('settings.data')} />
+        <SectionTitle title={t('settings.data')} subtitle={backupOn ? undefined : t('appConfig.featureOff')} />
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="text-[14px] font-semibold text-ink">{t('settings.backup')}</div>
               <div className="text-[12.5px] text-ink-3">{t('settings.backupHint')}</div>
             </div>
-            <Button variant="secondary" icon={<Download className="size-4" />} loading={busy === 'backup'} onClick={() => void handleBackup()}>
+            <Button variant="secondary" icon={<Download className="size-4" />} loading={busy === 'backup'} disabled={!backupOn} onClick={() => void handleBackup()}>
               {t('settings.backup')}
             </Button>
           </div>
@@ -444,7 +446,7 @@ function DataTab() {
               <div className="text-[14px] font-semibold text-ink">{t('settings.restore')}</div>
               <div className="text-[12.5px] text-ink-3">{t('settings.restoreHint')}</div>
             </div>
-            <Button variant="secondary" icon={<Upload className="size-4" />} loading={busy === 'restore'} onClick={() => fileRef.current?.click()}>
+            <Button variant="secondary" icon={<Upload className="size-4" />} loading={busy === 'restore'} disabled={!backupOn} onClick={() => fileRef.current?.click()}>
               {t('settings.restore')}
             </Button>
             <input ref={fileRef} type="file" accept=".ccbackup" className="hidden" onChange={(e) => void handleRestoreFile(e)} />

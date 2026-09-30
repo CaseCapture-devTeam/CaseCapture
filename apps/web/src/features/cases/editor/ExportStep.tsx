@@ -30,6 +30,7 @@ import { snapshot } from '@/features/cases/repo';
 import { useLearning } from '@/features/learning/engine';
 import { useSession } from '@/features/auth/session';
 import { QuotaChip } from '@/features/sync/QuotaChip';
+import { useGlobalFeatures } from '@/features/appconfig/store';
 import { allowedFormats } from '@/features/sync/quota';
 import { checkExportGate, countedAtOf, countRuleOf } from '@/features/sync/gate';
 import { trackCaseCounted, trackCaseExported, trackFeature, trackStatusChanged } from '@/features/sync/caseEvents';
@@ -68,7 +69,9 @@ export function ExportStep() {
 
   // What the plan on the licence card allows. A card without these details (an old one) allows everything.
   const licence = useSession((s) => s.licence);
-  const allowed = allowedFormats(licence);
+  const globalFeatures = useGlobalFeatures();
+  // The owner can switch the web-page export off for everybody, whatever the plan says.
+  const allowed = allowedFormats(licence).filter((f) => f !== 'html' || globalFeatures.htmlExport);
   const selectedFormats = c.output.formats.filter((f) => allowed.includes(f));
 
   const FORMAT_LABEL: Record<OutputFormat, string> = { pptx: t('exportPage.pptx'), pdf: t('exportPage.pdf'), html: t('exportPage.html') };
@@ -382,7 +385,7 @@ export function ExportStep() {
                     </span>
                     <span className="min-w-0">
                       <span className={cx('block text-[14px] font-semibold', locked ? 'text-ink-3' : 'text-ink')}>{t(`exportPage.${f}`)}</span>
-                      <span className="block truncate text-[12px] leading-snug text-ink-3">{locked ? t('quota.lockedFormat') : t(`exportPage.${f}Hint`)}</span>
+                      <span className="block truncate text-[12px] leading-snug text-ink-3">{locked ? (f === 'html' && !globalFeatures.htmlExport ? t('appConfig.featureOff') : t('quota.lockedFormat')) : t(`exportPage.${f}Hint`)}</span>
                     </span>
                   </button>
                 );

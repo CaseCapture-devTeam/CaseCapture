@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { licenceStatus, verifyLicence, type LicenceClaims } from '@casecapture/shared';
-import { api, ApiError, isApiError, onAuthPayload, setAccessToken, type AuthPayload, type RegisterBody, type UserDto } from './api';
+import { api, ApiError, isApiError, isMfaRequired, onAuthPayload, setAccessToken, type AuthPayload, type MfaProof, type RegisterBody, type UserDto } from './api';
 import { metaStore, type DeviceAccount, type MetaStore } from '@/storage/metaDb';
 import { closeUserDb, deleteUserDb, openUserDb, db } from '@/storage/db';
 import { useEditor } from '@/app/stores';
@@ -18,16 +18,25 @@ type JWK = Parameters<typeof verifyLicence>[1];
 export type SessionStatus = 'booting' | 'signedOut' | 'signedIn' | 'locked';
 export type LockReason = 'grace_expired' | 'clock_rollback';
 
+/** What a login attempt led to: signed in, or "the password was right, now the authenticator code" (staff). */
+export type LoginOutcome = { kind: 'done' } | { kind: 'mfa'; mfaToken: string };
+
 export interface SessionState {
   status: SessionStatus;
   user: UserDto | null;
+  /** Staff whose two-step login is not on yet: the Owner Console shows the mandatory set-up screen. */
+  mfaSetupRequired: boolean;
   licence: LicenceClaims | null;
   online: boolean;
   lockReason: LockReason | null;
   /** One-off message for the login screen, e.g. the server ended this sign-in. */
   notice: 'session_expired' | null;
   boot: () => Promise<void>;
-  login: (identifier: string, password: string) => Promise<void>;
+  login: (identifier: string, password: string) => Promise<LoginOutcome>;
+  /** Second step of a staff login. */
+  completeMfa: (mfaToken: string, proof: MfaProof) => Promise<void>;
+  /** Replace the signed-in user with a fresher copy (e.g. after saving the profile answers). */
+  setUser: (user: UserDto) => Promise<void>;
   register: (body: RegisterBody) => Promise<void>;
   /** Ask the server for a fresh user + licence (cookie-based). Never signs anyone out just because the network is down. */
   refresh: () => Promise<void>;
@@ -43,7 +52,7 @@ export interface SessionState {
 /** Everything the session needs from the outside world — swapped for fakes in tests. */
 export interface SessionDeps {
   meta: MetaStore;
-  api: Pick<typeof api, 'login' | 'register' | 'refresh' | 'logout'>;
+  api: Pick<typeof api, 'login' | 'register' | 'refresh' | 'logout'> & Partial<Pick<typeof api, 'mfa'>>;
   publicJwk: JWK | undefined;
   now: () => number;
   /** Opens the private on-device database of this dentist (resolves when ready). */
@@ -101,15 +110,25 @@ export async function checkLicence(deps: Pick<SessionDeps, 'publicJwk' | 'now'>,
   }
 }
 
+/** Devices that signed in before the console existed remember the owner as 'admin'; the server now says 'owner'. */
+const normaliseRole = (role: string): UserDto['role'] => (role === 'admin' ? 'owner' : (role as UserDto['role']));
+
 const accountUser = (a: DeviceAccount): UserDto => ({
   id: a.userId,
   name: a.name,
   email: a.email,
   phone: a.phone,
-  role: a.role,
+  role: normaliseRole(a.role),
   emailVerified: a.emailVerified,
   createdAt: '',
+  governorate: a.governorate,
+  city: a.city,
+  mainSpecialty: a.mainSpecialty,
+  clinicType: a.clinicType,
+  marketingOptIn: a.marketingOptIn,
 });
+
+const profileOf = (u: UserDto) => ({ governorate: u.governorate, city: u.city, mainSpecialty: u.mainSpecialty, clinicType: u.clinicType, marketingOptIn: u.marketingOptIn });
 
 /** The server ended this sign-in (password changed elsewhere, key reuse, 30 days passed). */
 const SESSION_ENDED = new Set(['invalid_refresh', 'refresh_expired', 'refresh_reused']);
@@ -122,7 +141,7 @@ export function createSessionStore(deps: SessionDeps) {
     /** Verify the payload's licence, remember the account on this device, open its database, show the app. */
     async function enter(payload: AuthPayload, freshSignIn: boolean) {
       if (payload.licence === applied && get().status === 'signedIn' && get().user?.id === payload.user.id) {
-        set({ user: payload.user });
+        set({ user: payload.user, mfaSetupRequired: payload.mfaSetupRequired === true });
         return;
       }
       applied = payload.licence;
@@ -141,6 +160,7 @@ export function createSessionStore(deps: SessionDeps) {
         phone: u.phone,
         role: u.role,
         emailVerified: u.emailVerified,
+        ...profileOf(u),
         licenceToken: payload.licence,
         lastServerTime: Math.max(prev?.lastServerTime ?? 0, serverTime),
         lastSignedInAt: freshSignIn ? deps.now() : (prev?.lastSignedInAt ?? deps.now()),
@@ -148,7 +168,7 @@ export function createSessionStore(deps: SessionDeps) {
       await deps.meta.setCurrentUserId(u.id);
 
       if (check.kind === 'locked') {
-        set({ status: 'locked', user: u, licence: check.claims ?? null, lockReason: check.reason, notice: null });
+        set({ status: 'locked', user: u, licence: check.claims ?? null, lockReason: check.reason, notice: null, mfaSetupRequired: payload.mfaSetupRequired === true });
         return;
       }
       await deps.openUserDb(u.id);
@@ -158,7 +178,7 @@ export function createSessionStore(deps: SessionDeps) {
         // Not fatal: the old data is untouched and the copy is retried on the next sign-in.
         console.error('Could not copy earlier cases into this account yet', e);
       }
-      set({ status: 'signedIn', user: u, licence: check.claims, lockReason: null, notice: null });
+      set({ status: 'signedIn', user: u, licence: check.claims, lockReason: null, notice: null, mfaSetupRequired: payload.mfaSetupRequired === true });
     }
 
     /** Leave the account on this device. `erase` also deletes its on-device database and its account row. */
@@ -169,7 +189,7 @@ export function createSessionStore(deps: SessionDeps) {
       await deps.flushPending?.().catch(() => undefined);
       deps.setAccessToken(null);
       // Show the signed-out screen first so the app unmounts before its database is closed underneath it.
-      set({ status: 'signedOut', user: null, licence: null, lockReason: null, notice });
+      set({ status: 'signedOut', user: null, licence: null, lockReason: null, notice, mfaSetupRequired: false });
       await new Promise((r) => setTimeout(r, 0));
       deps.closeUserDb();
       if (uid) {
@@ -187,6 +207,7 @@ export function createSessionStore(deps: SessionDeps) {
     return {
       status: 'booting',
       user: null,
+      mfaSetupRequired: false,
       licence: null,
       online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
       lockReason: null,
@@ -227,8 +248,24 @@ export function createSessionStore(deps: SessionDeps) {
       },
 
       async login(identifier, password) {
-        const payload = await deps.api.login(identifier, password);
+        const result = await deps.api.login(identifier, password);
+        if (isMfaRequired(result)) return { kind: 'mfa', mfaToken: result.mfaToken };
+        await enter(result, true);
+        return { kind: 'done' };
+      },
+
+      async completeMfa(mfaToken, proof) {
+        if (!deps.api.mfa) throw new ApiError(0, 'unknown', 'Two-step login is not available');
+        const payload = await deps.api.mfa(mfaToken, proof);
         await enter(payload, true);
+      },
+
+      async setUser(user) {
+        const { status } = get();
+        if (status !== 'signedIn' && status !== 'locked') return;
+        set({ user });
+        const acc = await deps.meta.getAccount(user.id);
+        if (acc) await deps.meta.putAccount({ ...acc, name: user.name, emailVerified: user.emailVerified, ...profileOf(user) });
       },
 
       async register(body) {

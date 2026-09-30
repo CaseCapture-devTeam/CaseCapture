@@ -1,0 +1,42 @@
+import { common } from './common';
+import { overview, userActions, userDetail, users } from './users';
+import { packs, plans, requests, subs } from './billing';
+import { settings } from './settings';
+import { audit, invite, mfa, perm, team } from './team';
+
+/** Everything under `console.*` (the Owner Console), one English and one Arabic tree with identical keys. */
+export const consoleEn = {
+  ...common.en,
+  overview: overview.en,
+  users: users.en,
+  userDetail: userDetail.en,
+  userActions: userActions.en,
+  requests: requests.en,
+  subs: subs.en,
+  plans: plans.en,
+  packs: packs.en,
+  settings: settings.en,
+  team: team.en,
+  perm: perm.en,
+  invite: invite.en,
+  mfa: mfa.en,
+  audit: audit.en,
+};
+
+export const consoleAr = {
+  ...common.ar,
+  overview: overview.ar,
+  users: users.ar,
+  userDetail: userDetail.ar,
+  userActions: userActions.ar,
+  requests: requests.ar,
+  subs: subs.ar,
+  plans: plans.ar,
+  packs: packs.ar,
+  settings: settings.ar,
+  team: team.ar,
+  perm: perm.ar,
+  invite: invite.ar,
+  mfa: mfa.ar,
+  audit: audit.ar,
+};

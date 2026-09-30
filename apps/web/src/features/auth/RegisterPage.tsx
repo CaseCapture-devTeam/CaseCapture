@@ -1,13 +1,15 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Check, Circle } from 'lucide-react';
+import { Check, Circle, Lock, Mail, MessageCircle } from 'lucide-react';
 import { registerSchema } from '@casecapture/shared';
 import { Button, cx } from '@/ui/primitives';
 import { AuthHeading, AuthLayout } from './AuthLayout';
 import { FormAlert, PasswordField, TextField, focusFirstInvalid } from './fields';
 import { errorText, fieldErrorsFor, messageFor, zodFieldErrors } from './errors';
 import { useSession } from './session';
+import { useAppConfig } from '@/features/appconfig/store';
+import { whatsappLink } from '@/features/admin/format';
 
 /** Live password rules — the same two rules the server enforces (8+ characters, not only digits). */
 function PasswordRules({ password }: { password: string }) {
@@ -40,6 +42,9 @@ export default function RegisterPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [agree, setAgree] = useState(false);
+  const [agreeError, setAgreeError] = useState(false);
+  const config = useAppConfig((s) => s.config);
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const err = (key: string) => (errors[key] ? errorText(t, errors[key]) : undefined);
 
@@ -47,12 +52,14 @@ export default function RegisterPage() {
     e.preventDefault();
     if (busy) return;
     const parsed = registerSchema.safeParse(form);
-    if (!parsed.success) {
-      setErrors(zodFieldErrors(parsed.error.issues));
+    if (!parsed.success || !agree) {
+      setErrors(parsed.success ? {} : zodFieldErrors(parsed.error.issues));
+      setAgreeError(!agree);
       setFormError(t('auth.fixTheseFields'));
       focusFirstInvalid(formRef.current);
       return;
     }
+    setAgreeError(false);
     setErrors({});
     setFormError(null);
     setBusy(true);
@@ -67,6 +74,40 @@ export default function RegisterPage() {
       setBusy(false);
     }
   };
+
+  // The owner can close sign-ups: then there is nothing to fill in, only a friendly note and a way to get in touch.
+  if (config && !config.registrationOpen) {
+    const wa = config.support.whatsapp;
+    const mail = config.support.email;
+    return (
+      <AuthLayout>
+        <AuthHeading title={t('auth.register.closedTitle')} subtitle={t('auth.register.closedBody')} />
+        <span className="mb-5 grid size-12 place-items-center rounded-2xl bg-warn-soft text-warn">
+          <Lock className="size-6" aria-hidden />
+        </span>
+        <div className="flex flex-col gap-2">
+          {wa && (
+            <a href={whatsappLink(wa)} target="_blank" rel="noopener noreferrer" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface text-[14.5px] font-semibold text-ink hover:bg-surface-2">
+              <MessageCircle className="size-5 text-ok" aria-hidden />
+              {t('auth.register.contactWhatsapp')}
+            </a>
+          )}
+          {mail && (
+            <a href={`mailto:${mail}`} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface text-[14.5px] font-semibold text-ink hover:bg-surface-2">
+              <Mail className="size-5 text-ink-3" aria-hidden />
+              {t('auth.register.contactEmail')}
+            </a>
+          )}
+        </div>
+        <p className="mt-6 text-center text-[14px] text-ink-3">
+          {t('auth.register.haveAccount')}{' '}
+          <Link to="/login" className="inline-flex h-11 items-center font-semibold text-accent-text hover:underline">
+            {t('auth.register.toLogin')}
+          </Link>
+        </p>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout>
@@ -122,6 +163,36 @@ export default function RegisterPage() {
           autoComplete="new-password"
           aria-required
         />
+        <div>
+          <label className="flex cursor-pointer items-start gap-3 text-[13.5px] leading-snug text-ink-2">
+            <input
+              type="checkbox"
+              checked={agree}
+              onChange={(e) => {
+                setAgree(e.target.checked);
+                if (e.target.checked) setAgreeError(false);
+              }}
+              aria-invalid={agreeError || undefined}
+              aria-describedby={agreeError ? 'agree-err' : undefined}
+              className="mt-0.5 size-5 shrink-0 accent-[var(--accent)]"
+            />
+            <span>
+              {t('auth.register.agreePrefix')}{' '}
+              <Link to="/legal/terms" target="_blank" className="font-semibold text-accent-text underline underline-offset-2">
+                {t('legal.termsShort')}
+              </Link>{' '}
+              {t('auth.register.agreeAnd')}{' '}
+              <Link to="/legal/privacy" target="_blank" className="font-semibold text-accent-text underline underline-offset-2">
+                {t('legal.privacyShort')}
+              </Link>
+            </span>
+          </label>
+          {agreeError && (
+            <p id="agree-err" role="alert" className="mt-1.5 ps-8 text-[12.5px] font-medium text-danger">
+              {t('auth.register.agreeRequired')}
+            </p>
+          )}
+        </div>
         <Button type="submit" variant="primary" size="lg" loading={busy} className="mt-1 w-full">
           {busy ? t('auth.register.submitting') : t('auth.register.submit')}
         </Button>

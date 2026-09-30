@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import type { ClinicType, Governorate, Role } from '@casecapture/shared';
 
 /**
  * Small device-wide record of who has signed in on this device. It is NOT patient data and is never tied to a
@@ -9,8 +10,14 @@ export interface DeviceAccount {
   name: string;
   email: string;
   phone: string;
-  role: 'user' | 'admin';
+  role: Role;
   emailVerified: boolean;
+  /** "About your practice" answers, so the app knows offline whether to ask them. */
+  governorate?: Governorate | null;
+  city?: string | null;
+  mainSpecialty?: string | null;
+  clinicType?: ClinicType | null;
+  marketingOptIn?: boolean;
   /** Signed licence card (JWT). `null` after a "keep my data" log-out: the data stays, the licence goes. */
   licenceToken: string | null;
   /** Newest server clock this device has seen (ms epoch) — used to catch a clock set backwards. */

@@ -3,6 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, ChevronRight, Crown, LogOut, MailWarning, ShieldCheck } from 'lucide-react';
 import { Badge, Button, Card, SectionTitle } from '@/ui/primitives';
+import { isStaff } from '@casecapture/shared';
+import { ProfileCard } from '@/features/profile/ProfileCard';
+import { HelpCard } from '@/features/appconfig/HelpCard';
 import { useSession } from './session';
 import { useResendVerification } from './useResendVerification';
 import { LogoutDialog } from './LogoutDialog';
@@ -61,8 +64,12 @@ export function AccountTab() {
           title={t('account.planRow')}
           subtitle={claims && !claims.quota?.isTrial ? claims.plan.name : t('subscription.trial')}
         />
-        {user.role === 'admin' && <NavRow to="/admin/requests" icon={<ShieldCheck className="size-5" aria-hidden />} title={t('nav.admin')} subtitle={t('account.adminRow')} />}
+        {isStaff(user.role) && <NavRow to="/admin" icon={<ShieldCheck className="size-5" aria-hidden />} title={t('nav.admin')} subtitle={t('account.adminRow')} />}
       </Card>
+
+      <ProfileCard />
+
+      <HelpCard />
 
       <Card className="p-4 sm:p-5">
         <Button variant="secondary" icon={<LogOut className="size-4" />} onClick={() => setLogoutOpen(true)} className="w-full sm:w-auto">

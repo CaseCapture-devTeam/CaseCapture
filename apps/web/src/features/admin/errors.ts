@@ -1,0 +1,102 @@
+import type { TFunction } from 'i18next';
+import { isApiError } from '@/features/auth/api';
+
+/** Server error codes that have their own plain-language sentence under `console.errors.*`. */
+export const KNOWN_ERRORS = [
+  'forbidden',
+  'mfa_setup_required',
+  'owner_required',
+  'not_found',
+  'validation_failed',
+  'invalid_cursor',
+  'mfa_already_enabled',
+  'last_owner',
+  'request_not_pending',
+  'cannot_modify_self',
+  'already_staff',
+  'not_staff',
+  'code_taken',
+  'subscription_not_cancellable',
+  'plan_missing',
+  'pack_missing',
+  'not_suspended',
+  'already_suspended',
+  'no_active_subscription',
+  'file_too_large',
+  'offline',
+  'invalid_mfa_code',
+  'invalid_mfa_token',
+  'mfa_not_started',
+  'rate_limited',
+  'phone_taken',
+  'email_taken',
+  'invalid_token',
+  'multipart_required',
+  'invalid_form',
+  'receipt_too_large',
+] as const;
+
+const KNOWN = new Set<string>(KNOWN_ERRORS);
+
+export function errorCodeOf(e: unknown): string {
+  return isApiError(e) ? e.code : 'unknown';
+}
+
+/** i18n key for an error: unknown codes get a calm generic sentence instead of a raw code. */
+export const errorKeyFor = (code: string): string => `console.errors.${KNOWN.has(code) ? code : 'unknown'}`;
+
+export function errorText(t: TFunction, e: unknown): string {
+  return t(errorKeyFor(errorCodeOf(e)));
+}
+
+/** Codes a form field can be refused with (from the shared schemas); each has a sentence under `console.fieldErrors.*`. */
+export const FIELD_ERROR_CODES = [
+  'reason_invalid',
+  'code_invalid',
+  'days_invalid',
+  'text_invalid',
+  'limit_invalid',
+  'cases_invalid',
+  'billing_invalid',
+  'confirm_invalid',
+  'name_invalid',
+  'description_invalid',
+  'price_invalid',
+  'badge_invalid',
+  'email_invalid',
+  'role_invalid',
+  'permission_invalid',
+  'permission_owner_only',
+  'ipa_invalid',
+  'link_invalid',
+  'holder_invalid',
+  'qr_invalid',
+  'phone_invalid',
+  'note_invalid',
+  'format_invalid',
+  'formats_invalid',
+  'count_rule_invalid',
+  'grace_invalid',
+  'help_invalid',
+  'legal_invalid',
+  'message_invalid',
+  'file_required',
+  'file_type_invalid',
+  'password_too_short',
+  'password_too_long',
+  'token_invalid',
+] as const;
+const FIELD_KNOWN = new Set<string>(FIELD_ERROR_CODES);
+
+export const fieldErrorKeyFor = (code: string): string => `console.fieldErrors.${FIELD_KNOWN.has(code) ? code : 'invalid'}`;
+export const fieldErrorText = (t: TFunction, code: string): string => t(fieldErrorKeyFor(code));
+
+/** The per-field problems of a refused save, as {path: code} (empty for any other kind of error). */
+export function fieldErrorsOf(e: unknown): Record<string, string> {
+  return isApiError(e) && e.code === 'validation_failed' ? { ...e.fields } : {};
+}
+
+/** The message shown when a save fails: a field problem gets "check the highlighted fields", anything else its own sentence. */
+export function saveErrorText(t: TFunction, e: unknown): string {
+  return Object.keys(fieldErrorsOf(e)).length > 0 ? t('console.errors.fixFields') : errorText(t, e);
+}

@@ -22,6 +22,7 @@ const KNOWN = new Set([
   'passwords_mismatch',
   'licence_invalid',
   'validation_failed',
+  'registration_closed',
 ]);
 
 /** The server ended this sign-in: refresh_*, invalid_refresh, unauthorized. */

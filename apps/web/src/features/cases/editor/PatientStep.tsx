@@ -5,6 +5,7 @@ import { useEditor, getSpecialty } from '@/app/stores';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { useLearning, useSuggestions } from '@/features/learning/engine';
 import { readPatientFromImages } from '@/features/photos/ocr';
+import { useGlobalFeatures } from '@/features/appconfig/store';
 import { trackFeature } from '@/features/sync/caseEvents';
 import type { Patient } from '@/domain/types';
 import { Button, Card, Field, Input, SectionTitle, Segmented, Textarea, cx } from '@/ui/primitives';
@@ -22,6 +23,7 @@ export function PatientStep() {
 
   const [ocrStatus, setOcrStatus] = useState<string | null>(null);
   const [ocrBusy, setOcrBusy] = useState(false);
+  const ocrOn = useGlobalFeatures().ocr;
 
   const patch = (fields: Partial<Patient>, coalesce?: string) =>
     useEditor.getState().update((d) => {
@@ -172,9 +174,9 @@ export function PatientStep() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-[14px] font-bold text-ink">{t('patient.ocr')}</div>
-            <p className="text-[12.5px] text-ink-3">{t('patient.ocrHint')}</p>
+            <p className="text-[12.5px] text-ink-3">{ocrOn ? t('patient.ocrHint') : t('appConfig.featureOff')}</p>
           </div>
-          <Button variant="secondary" icon={<Wand2 className="size-4" />} loading={ocrBusy} onClick={() => void runOcr()}>
+          <Button variant="secondary" icon={<Wand2 className="size-4" />} loading={ocrBusy} disabled={!ocrOn} onClick={() => void runOcr()}>
             {t('patient.ocr')}
           </Button>
         </div>

@@ -6,6 +6,7 @@ import type { CaseRecord } from '@/domain/types';
 import { db } from '@/storage/db';
 import { objectUrl, useRelativeTime } from '@/lib/hooks';
 import { Badge, IconButton, cx } from '@/ui/primitives';
+import { useGlobalFeatures } from '@/features/appconfig/store';
 import { Menu, type MenuItem } from '@/ui/overlays';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { getSpecialty } from '@/app/stores';
@@ -30,7 +31,7 @@ export interface CaseActions {
   destroy?: (c: CaseRecord) => void;
 }
 
-function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string): MenuItem[] {
+function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, templatesOn: boolean): MenuItem[] {
   if (c.deletedAt)
     return [
       { label: t('common.restore'), icon: <RotateCcw />, onSelect: () => a.restore?.(c) },
@@ -38,7 +39,7 @@ function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string): Men
     ];
   return [
     { label: t('common.duplicate'), icon: <Copy />, onSelect: () => a.duplicate(c) },
-    { label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => a.template(c) },
+    ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => a.template(c) }] : []),
     { label: t('library.moveToTrash'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => a.trash(c) },
   ];
 }
@@ -49,6 +50,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
   const cover = useCover(c);
   const sp = getSpecialty(c.specialty);
   const url = objectUrl(cover?.thumb);
+  const templatesOn = useGlobalFeatures().templates;
   return (
     <article
       className={cx(
@@ -110,7 +112,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
               <MoreHorizontal className="size-4" />
             </IconButton>
           }
-          items={menuItems(c, actions, t)}
+          items={menuItems(c, actions, t, templatesOn)}
         />
       </div>
     </article>
@@ -123,6 +125,7 @@ export function CaseRow({ c, actions }: { c: CaseRecord; actions: CaseActions })
   const cover = useCover(c);
   const sp = getSpecialty(c.specialty);
   const url = objectUrl(cover?.thumb);
+  const templatesOn = useGlobalFeatures().templates;
   return (
     <div className="group flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors duration-150 hover:bg-surface-2">
       <Link to={c.deletedAt ? '#' : `/cases/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3">
@@ -145,7 +148,7 @@ export function CaseRow({ c, actions }: { c: CaseRecord; actions: CaseActions })
             <MoreHorizontal className="size-4" />
           </IconButton>
         }
-        items={menuItems(c, actions, t)}
+        items={menuItems(c, actions, t, templatesOn)}
       />
     </div>
   );

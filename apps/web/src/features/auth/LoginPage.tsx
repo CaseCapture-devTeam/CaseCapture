@@ -7,6 +7,7 @@ import { AuthHeading, AuthLayout } from './AuthLayout';
 import { FormAlert, PasswordField, TextField, focusFirstInvalid } from './fields';
 import { errorText, fieldErrorsFor, messageFor, zodFieldErrors } from './errors';
 import { useSession } from './session';
+import { MfaStep } from './MfaStep';
 
 export default function LoginPage() {
   const { t } = useTranslation();
@@ -19,6 +20,8 @@ export default function LoginPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Set when the password was right but the account uses two-step login: the code comes next. */
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
 
   useEffect(() => () => clearNotice(), [clearNotice]);
 
@@ -37,8 +40,12 @@ export default function LoginPage() {
     setFormError(null);
     setBusy(true);
     try {
-      await login(parsed.data.identifier, parsed.data.password);
-      // On success the session flips to signedIn and the route guard sends the dentist on to the app.
+      const outcome = await login(parsed.data.identifier, parsed.data.password);
+      if (outcome.kind === 'mfa') {
+        setPassword('');
+        setMfaToken(outcome.mfaToken);
+      }
+      // Otherwise the session flips to signedIn and the route guard sends the dentist on to the app.
     } catch (err) {
       const fields = fieldErrorsFor(err);
       setErrors(fields);
@@ -48,6 +55,14 @@ export default function LoginPage() {
       setBusy(false);
     }
   };
+
+  if (mfaToken) {
+    return (
+      <AuthLayout>
+        <MfaStep mfaToken={mfaToken} onBack={() => setMfaToken(null)} />
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout>

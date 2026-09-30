@@ -42,6 +42,9 @@
   /* Fixed on-dark tints for surfaces that are always dark regardless of theme (the side rail). */
   --brand-navy-on-dark: #e6edf5;
   --brand-cyan-on-dark: #35c3ea;
+  /* Chart series (Owner Console): teal + violet, told apart by dash pattern as well as hue. */
+  --chart-1: #0d9488;
+  --chart-2: #6d5bd0;
   --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.05);
   --shadow-md: 0 1px 2px rgb(16 24 40 / 0.04), 0 6px 16px -4px rgb(16 24 40 / 0.08);
   --shadow-lg: 0 2px 4px rgb(16 24 40 / 0.04), 0 18px 40px -8px rgb(16 24 40 / 0.18);
@@ -74,6 +77,8 @@
   --rail-active: #161e29;
   --brand-navy: #e6edf5;
   --brand-cyan: #35c3ea;
+  --chart-1: #2dbfb0;
+  --chart-2: #a99bff;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-md: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 20px -6px rgb(0 0 0 / 0.45);
   --shadow-lg: 0 2px 4px rgb(0 0 0 / 0.3), 0 22px 48px -10px rgb(0 0 0 / 0.6);

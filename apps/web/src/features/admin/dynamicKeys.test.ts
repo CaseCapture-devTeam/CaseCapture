@@ -1,0 +1,62 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { CLINIC_TYPES, GOVERNORATES, PERMISSIONS, ROLES, SUBSCRIPTION_STATUSES } from '@casecapture/shared';
+import en from '@/i18n/en';
+import ar from '@/i18n/ar';
+import { KNOWN_ERRORS, FIELD_ERROR_CODES } from './errors';
+import { AUDIT_ACTIONS, actionKey } from './labels';
+import { NAV_ITEMS, NAV_GROUPS } from './access';
+import { permKey } from './rolesLogic';
+
+/** Screens build some translation keys at run time (a role name, an audit action…). Every such key must exist in both languages. */
+
+const get = (tree: unknown, path: string): unknown => path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), tree);
+
+function expectKeys(keys: string[]) {
+  for (const [name, tree] of [['en', en], ['ar', ar]] as const) {
+    const missing = keys.filter((k) => typeof get(tree, k) !== 'string');
+    expect({ lang: name, missing }).toEqual({ lang: name, missing: [] });
+  }
+}
+
+const TIMELINE_KINDS = [
+  'login', 'login_failed', 'logout', 'password_reset', 'mfa_enabled', 'mfa_failed',
+  'app_opened', 'case_created', 'case_exported', 'case_counted', 'case_deleted', 'case_status_changed', 'feature_used',
+  'payment_request.submitted', 'payment_request.approved', 'payment_request.rejected', 'payment_request.cancelled',
+  'subscription.started', 'subscription.cancelled', 'bonus.granted',
+];
+
+describe('run-time translation keys', () => {
+  it('roles, statuses and role help', () => {
+    expectKeys(ROLES.map((r) => `console.roles.${r}`));
+    expectKeys(ROLES.filter((r) => r !== 'user').map((r) => `console.roleHelp.${r}`));
+    expectKeys(SUBSCRIPTION_STATUSES.map((s) => `console.subStatus.${s}`));
+  });
+  it('permissions', () => expectKeys(PERMISSIONS.map((p) => `console.perm.${permKey(p)}`)));
+  it('audit actions and timeline lines', () => {
+    expectKeys(AUDIT_ACTIONS.map((a) => `console.auditActions.${actionKey(a)}`));
+    expectKeys(TIMELINE_KINDS.map((k) => `console.timeline.${actionKey(k)}`));
+  });
+  it('error sentences', () => {
+    expectKeys([...KNOWN_ERRORS, 'unknown'].map((c) => `console.errors.${c}`));
+    expectKeys([...FIELD_ERROR_CODES, 'invalid'].map((c) => `console.fieldErrors.${c}`));
+  });
+  it('menu', () => {
+    expectKeys(NAV_ITEMS.map((i) => `console.nav.${i.labelKey}`));
+    expectKeys(NAV_GROUPS.map((g) => `console.nav.group.${g}`));
+  });
+  it('governorates and clinic types', () => {
+    expectKeys(GOVERNORATES.map((g) => `profile.governorates.${g}`));
+    expectKeys(CLINIC_TYPES.map((c) => `profile.clinicTypes.${c}`));
+  });
+  it('settings screens, feature switches and misc families', () => {
+    expectKeys(['payments', 'trial', 'features', 'registration', 'support', 'legal', 'maintenance'].map((g) => `console.settings.group.${g}`));
+    expectKeys(['ocr', 'htmlExport', 'templates', 'backup', 'driveBackup'].flatMap((k) => [`console.settings.feature.${k}`, `console.settings.featureHelp.${k}`]));
+    expectKeys(['members', 'roles'].map((t) => `console.team.tab.${t}`));
+    expectKeys(['overview', 'activity', 'subscriptions', 'payments', 'cases', 'devices', 'notes'].map((t) => `console.userDetail.tab.${t}`));
+    expectKeys(['payment', 'admin'].map((s) => `console.subs.source.${s}`));
+    expectKeys(['suspend', 'reactivate', 'logoutAll', 'resetLink', 'trialLimit', 'bonus', 'grant', 'extend', 'delete'].map((k) => `console.userActions.done.${k}`));
+    expectKeys(['user', 'plan', 'pack', 'settings', 'invite', 'roles', 'subscription', 'payment_request', 'export'].map((t) => `console.audit.type.${t}`));
+    expectKeys(['settings.countExportHelp', 'settings.countCreateHelp', 'plans.created', 'plans.saved', 'plans.archived', 'plans.restored', 'packs.created', 'packs.saved'].map((k) => `console.${k}`));
+  });
+});

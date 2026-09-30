@@ -5,6 +5,7 @@ import { useBilling } from '@/features/billing/store';
 import { useSession } from '@/features/auth/session';
 import { db, type OutboxRow } from '@/storage/db';
 import { getDeviceId } from './deviceId';
+import { useEmailGate } from './emailGate';
 import { onTracked, track } from './events';
 import { createOutboxStore } from './outbox';
 import { createSend } from './send';
@@ -35,7 +36,12 @@ export function startSync(userId: string): void {
   const database = db;
   const engine: SyncEngine = createSyncEngine<OutboxRow>({
     store: createOutboxStore(database),
-    send: createSend({ post: (body) => api.sync(body), deviceId: () => getDeviceId() }),
+    send: createSend({
+      post: (body) => api.sync(body),
+      deviceId: () => getDeviceId(),
+      isBlocked: () => useEmailGate.getState().blocked,
+      onBlocked: () => useEmailGate.getState().block(),
+    }),
     onResult: async (result) => {
       if (result.licence) await useSession.getState().applyLicence(result.licence);
       // Approval / rejection notices ride along with the sync answer (an approval also refreshes the licence and the plan screens).
@@ -46,7 +52,7 @@ export function startSync(userId: string): void {
     onStatus: (s) => useSyncStatus.setState(withChecked(s)),
   });
 
-  const online = () => navigator.onLine !== false && useSession.getState().online;
+  const online = () => navigator.onLine !== false && useSession.getState().online && !useEmailGate.getState().blocked;
   const flush = () => void engine.flush();
   const refresh = () => void engine.status().then((s) => useSyncStatus.setState(withChecked(s)), () => undefined);
 
@@ -62,6 +68,11 @@ export function startSync(userId: string): void {
   document.addEventListener('visibilitychange', onVisibility);
   const unsubSession = useSession.subscribe((s, prev) => {
     if (s.online && !prev.online) flush();
+    // The dentist verified their email: lift the pause and send what is waiting.
+    if (s.user?.emailVerified && !prev.user?.emailVerified) {
+      useEmailGate.getState().clear();
+      flush();
+    }
   });
   const timer = window.setInterval(() => {
     if (online()) flush();
@@ -95,6 +106,7 @@ export function stopSync(): void {
   current?.stop();
   current = null;
   checkedAt = null;
+  useEmailGate.getState().clear();
   useSyncStatus.setState(IDLE);
 }
 
