@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { db, kvGet, kvSet, type CustomTemplate } from '@/storage/db';
-import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/catalog';
+import type { Specialty } from '@/features/specialties/catalog';
+import { useContent } from '@/features/content/store';
+import { listSpecialties, resolveSpecialty } from '@/features/content/merge';
 import type { CaseRecord, OutputFormat, PhotoRecord } from '@/domain/types';
 import { getCase, listPhotos, saveCase, snapshot } from '@/features/cases/repo';
 import { ensureSyncId } from '@/features/sync/syncId';
@@ -25,19 +27,21 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onboarded: false,
 };
 
-export const useSettings = create<AppSettings & { loaded: boolean; load: () => Promise<void>; patch: (p: Partial<AppSettings>) => void }>((set, get) => ({
-  ...DEFAULT_SETTINGS,
-  loaded: false,
-  async load() {
-    const s = await kvGet<Partial<AppSettings>>('settings', {});
-    set({ ...DEFAULT_SETTINGS, ...s, loaded: true });
-  },
-  patch(p) {
-    set(p);
-    const { loaded: _l, load: _a, patch: _b, ...rest } = { ...get(), ...p };
-    void kvSet('settings', rest);
-  },
-}));
+export const useSettings = create<AppSettings & { loaded: boolean; load: () => Promise<void>; patch: (p: Partial<AppSettings>) => void }>(
+  (set, get) => ({
+    ...DEFAULT_SETTINGS,
+    loaded: false,
+    async load() {
+      const s = await kvGet<Partial<AppSettings>>('settings', {});
+      set({ ...DEFAULT_SETTINGS, ...s, loaded: true });
+    },
+    patch(p) {
+      set(p);
+      const { loaded: _l, load: _a, patch: _b, ...rest } = { ...get(), ...p };
+      void kvSet('settings', rest);
+    },
+  }),
+);
 
 export function noteSpecialtyUsed(id: string) {
   const s = useSettings.getState();
@@ -84,13 +88,18 @@ export const useSpecialties = create<{ custom: CustomTemplate[]; load: () => Pro
   },
 }));
 
+/** One specialty by id: the dentist's own template, else the owner's published content, else the built-in one. Always resolves. */
 export function getSpecialty(id: string): Specialty {
-  const custom = useSpecialties.getState().custom.find((c) => c.id === id);
-  return custom ?? BUILT_IN_SPECIALTIES[id] ?? BUILT_IN_SPECIALTIES.general;
+  return resolveSpecialty(id, useContent.getState().doc, useSpecialties.getState().custom);
 }
+/** What a dentist can pick for a NEW case (published, enabled, in order; then their own templates). */
 export function allSpecialties(): Specialty[] {
-  return [...BUILT_IN_ORDER.map((id) => BUILT_IN_SPECIALTIES[id]), ...useSpecialties.getState().custom];
+  return listSpecialties(useContent.getState().doc, useSpecialties.getState().custom);
 }
+// New published content: nudge everything that shows specialties (they already re-render when `custom` changes).
+useContent.subscribe((s, prev) => {
+  if (s.doc !== prev.doc) useSpecialties.setState((st) => ({ custom: [...st.custom] }));
+});
 
 /* ---------------- Case editor (autosave + undo/redo) ---------------- */
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';

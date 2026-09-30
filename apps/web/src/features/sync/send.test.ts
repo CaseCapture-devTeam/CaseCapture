@@ -18,6 +18,13 @@ const ok = (accepted: string[]): SyncResponse => ({ accepted, licence: 'new-lice
 const deps = (post: (b: SyncRequest) => Promise<SyncResponse>) => ({ post, deviceId: async () => 'device-1', isOnline: () => true });
 
 describe('createSend()', () => {
+  it('passes the newest content version from the server along, so the app knows when to download it', async () => {
+    const post = vi.fn(async (b: SyncRequest) => ({ ...ok(b.events.map((e) => e.id)), contentVersion: 7 }));
+    const res = await createSend(deps(post))([row('a')]);
+    expect(res.contentVersion).toBe(7);
+  });
+
+
   it('posts only the four event fields plus the device id, and returns accepted ids and the fresh licence', async () => {
     const post = vi.fn(async (b: SyncRequest) => ok(b.events.map((e) => e.id)));
     const res = await createSend(deps(post))([row('a'), row('b')]);

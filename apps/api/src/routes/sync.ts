@@ -9,6 +9,7 @@ import { findUserById } from '../services/users.js';
 import { ingestSyncBatch } from '../services/syncIngest.js';
 import { listUnreadNotifications } from '../services/notifications.js';
 import { getRegistrationSettings } from '../services/consoleSettings.js';
+import { currentContentVersion } from '../services/content.js';
 
 export const SYNC_RATE_LIMIT_PER_MINUTE = 120;
 /** Unread notifications returned with each sync. */
@@ -58,7 +59,9 @@ export function createSyncRoutes(deps: AppDeps): Hono {
     const { accepted } = await ingestSyncBatch(db, userId, parsed.data, now());
     const licence = await issueLicence(config, db, { id: user.id, name: user.name }, now());
     const notifications = await listUnreadNotifications(db, userId, SYNC_NOTIFICATION_LIMIT);
-    const body: SyncResponse = { accepted, licence, notifications };
+    // The newest published content version rides along, so the app knows when to fetch GET /v1/content.
+    const contentVersion = await currentContentVersion(db);
+    const body: SyncResponse = { accepted, licence, notifications, contentVersion };
     return c.json(body, 200);
   });
 

@@ -10,6 +10,9 @@ import { allSpecialties, getSpecialty, noteSpecialtyUsed, useSettings, useSpecia
 import type { CaseRecord } from '@/domain/types';
 import { allowCreate, duplicateGated, markCountedOnCreate } from '@/features/sync/gate';
 import { trackCaseCreated } from '@/features/sync/caseEvents';
+import { useContent } from '@/features/content/store';
+import { newCaseOutput, planCodeOf } from '@/features/content/access';
+import { useSession } from '@/features/auth/session';
 import { blankCase, DEFAULT_OUTPUT, saveCase } from './repo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 
@@ -28,11 +31,23 @@ export async function createCase(specialtyId: string): Promise<string | null> {
   const sp = getSpecialty(specialtyId);
   const s = useSettings.getState();
   // Remember the last output settings used for this specialty.
-  const last = await db.cases.where('specialty').equals(specialtyId).filter((c) => !c.deletedAt).reverse().sortBy('updatedAt');
+  const last = await db.cases
+    .where('specialty')
+    .equals(specialtyId)
+    .filter((c) => !c.deletedAt)
+    .reverse()
+    .sortBy('updatedAt');
   const prev = last[0];
   const c = blankCase(sp, {
     doctor: s.doctor,
-    output: prev ? { ...prev.output } : { ...DEFAULT_OUTPUT, formats: s.defaultFormats },
+    // A specialty used before starts from the dentist's last choices; otherwise from the owner's export defaults (as far as the plan allows).
+    output: prev
+      ? { ...prev.output }
+      : {
+          ...DEFAULT_OUTPUT,
+          ...newCaseOutput(useContent.getState().doc, planCodeOf(useSession.getState().licence)),
+          formats: s.defaultFormats,
+        },
     notes: prev?.notes,
   });
   await saveCase(c);
@@ -43,7 +58,11 @@ export async function createCase(specialtyId: string): Promise<string | null> {
 }
 
 async function findSimilar(specialtyId: string): Promise<CaseRecord | null> {
-  const list = await db.cases.where('specialty').equals(specialtyId).filter((c) => !c.deletedAt && c.plan.some((r) => r.values.length > 0)).toArray();
+  const list = await db.cases
+    .where('specialty')
+    .equals(specialtyId)
+    .filter((c) => !c.deletedAt && c.plan.some((r) => r.values.length > 0))
+    .toArray();
   list.sort((a, b) => b.updatedAt - a.updatedAt);
   return list[0] ?? null;
 }
@@ -61,7 +80,8 @@ export function NewCaseDialog() {
 
   const list = allSpecialties();
   const ordered = [...list].sort((a, b) => {
-    const ia = recent.indexOf(a.id), ib = recent.indexOf(b.id);
+    const ia = recent.indexOf(a.id),
+      ib = recent.indexOf(b.id);
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
   });
 
@@ -96,7 +116,11 @@ export function NewCaseDialog() {
         }
       }}
       title={similar ? t('specialtyPicker.similar') : t('specialtyPicker.title')}
-      description={similar ? t('specialtyPicker.similarHint', { name: similar.c.patient.name || getSpecialty(similar.sp).name }) : t('specialtyPicker.subtitle')}
+      description={
+        similar
+          ? t('specialtyPicker.similarHint', { name: similar.c.patient.name || getSpecialty(similar.sp).name })
+          : t('specialtyPicker.subtitle')
+      }
       size={similar ? 'sm' : 'lg'}
     >
       {similar ? (
@@ -116,7 +140,9 @@ export function NewCaseDialog() {
             <Copy className="size-5 text-accent-text" />
             <span className="flex-1">
               <span className="block font-semibold text-ink">{t('specialtyPicker.similar')}</span>
-              <span className="block text-[13px] text-ink-3">{similar.c.patient.name || '—'} · {similar.c.casetype}</span>
+              <span className="block text-[13px] text-ink-3">
+                {similar.c.patient.name || '—'} · {similar.c.casetype}
+              </span>
             </span>
             <ArrowRight className="size-4 text-accent-text rtl:rotate-180" />
           </button>

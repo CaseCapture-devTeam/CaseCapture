@@ -31,6 +31,8 @@ const ENDPOINTS: Endpoint[] = [
   { name: 'audit', method: 'GET', path: '/v1/admin/audit' },
   { name: 'team', method: 'GET', path: '/v1/admin/team' },
   { name: 'roles', method: 'GET', path: '/v1/admin/roles' },
+  { name: 'content.draft', method: 'GET', path: '/v1/admin/content/draft' },
+  { name: 'content.versions', method: 'GET', path: '/v1/admin/content/versions' },
 ];
 const ALL = ENDPOINTS.map((e) => e.name);
 
@@ -40,7 +42,7 @@ const ALLOWED: Record<Role, string[]> = {
   manager: ALL.filter((n) => !['users.delete', 'team', 'roles'].includes(n)),
   payments: ['overview', 'users.list', 'users.grant', 'requests.list', 'requests.bulk', 'subs.list'],
   support: ['overview', 'users.list', 'users.note', 'requests.list'],
-  content: ['overview'],
+  content: ['overview', 'content.draft', 'content.versions'],
   marketing: ['overview', 'users.list'],
   viewer: ['overview', 'users.list', 'requests.list', 'subs.list', 'settings.get', 'audit'],
   user: [],

@@ -4,6 +4,7 @@ import { purgeTrash } from '@/features/cases/repo';
 import { startSync, stopSync } from '@/features/sync/engine';
 import { startBilling, stopBilling } from '@/features/billing/lifecycle';
 import { useSession } from '@/features/auth/session';
+import { startContentRefresh, stopContentRefresh } from '@/features/content/store';
 
 /**
  * The in-memory stores mirror ONE dentist's on-device database. Call this right after that database is open
@@ -22,12 +23,15 @@ export function loadUserState() {
     startSync(userId);
     // Plan features: send payment requests saved offline, and fetch approval / rejection notices.
     startBilling(userId);
+    // The owner's published content: fetch now, then every 6 hours (a sync also triggers it when a newer version exists).
+    startContentRefresh();
   }
 }
 
 export function resetUserState() {
   stopSync();
   stopBilling();
+  stopContentRefresh();
   useEditor.setState({ c: null, photos: [], loading: false, missing: false, save: 'idle', savedAt: 0, past: [], future: [] });
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: false });
   useSpecialties.setState({ custom: [] });

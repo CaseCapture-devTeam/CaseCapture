@@ -102,6 +102,9 @@ const SHOTS: Record<string, ShotSpec[]> = {
   resto: [{ label: 'Pre-op tooth', cat: 'intraoral', icon: 'tooth' }, { label: 'Shade', cat: 'shade', icon: 'tooth' }, { label: 'Bitewing / PA', cat: 'radiograph', icon: 'xray-pa' }],
   implant: [STD.intraFront, { label: 'Site (occlusal)', cat: 'intraoral', icon: 'occ-upper' }, STD.opg, { label: 'CBCT planning', cat: 'cbct', icon: 'xray-cbct' }],
   general: [STD.faceFront, STD.intraFront, STD.opg],
+  // These two have no panoramic category, so they get shots that point at categories they really have.
+  oralmed: [STD.faceFront, STD.intraFront, { label: 'Imaging', cat: 'radiograph', icon: 'xray-pano' }],
+  sleep: [STD.faceProfile, STD.intraFront, STD.ceph],
 };
 
 const WIDGETS: Record<string, string[]> = {

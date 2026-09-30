@@ -2,6 +2,7 @@ import type {
   AcceptInviteInput,
   AppConfigResponse,
   ClinicType,
+  ContentResponse,
   Governorate,
   LegalDocResponse,
   LicenceClaims,
@@ -262,6 +263,8 @@ export const api = {
   licence: () => authed<{ licence: string }>('GET', '/licence'),
   /** Send a batch of anonymous usage events; the answer carries a fresh licence card. */
   sync: (body: SyncRequest) => authed<SyncResponse>('POST', '/sync', body),
+  /** The published dental content. `since` = the version this device holds; resolves undefined (HTTP 204) when it is up to date. */
+  content: (since?: number) => authed<ContentResponse | undefined>('GET', since === undefined ? '/content' : `/content?since=${since}`),
 };
 
 export type { LicenceClaims };

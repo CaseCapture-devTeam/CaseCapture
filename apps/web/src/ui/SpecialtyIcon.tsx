@@ -1,6 +1,8 @@
 import { Activity, Anchor, Baby, Bone, Brush, Crown, Layers, Microscope, Moon, Scissors, Smile, Sparkles, Sprout, Stethoscope, type LucideIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { cx } from './primitives';
+import { getSpecialty } from '@/app/stores';
+import { CONTENT_ICON_COMPONENTS } from '@/features/content/icons';
 
 const MAP: Record<string, [LucideIcon, number]> = {
   ortho: [Smile, 174],
@@ -19,13 +21,23 @@ const MAP: Record<string, [LucideIcon, number]> = {
   general: [Stethoscope, 200],
 };
 
+/** A steady colour for a specialty that has no fixed one (a specialty the owner added). */
+function hashHue(id: string): number {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return h;
+}
+
 export function specialtyHue(id: string) {
-  return (MAP[id] ?? MAP.general)[1];
+  return (MAP[id] ?? [null, hashHue(id)])[1] as number;
 }
 
 export function SpecialtyIcon({ id, size = 'md', className }: { id: string; emoji?: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
   const base = id.includes('~') ? id.split('~')[0] : id;
-  const [Icon, hue] = MAP[base] ?? MAP.general;
+  // The owner may change a specialty's icon; a specialty added by the owner has no fixed icon of its own.
+  const chosen = (CONTENT_ICON_COMPONENTS as Record<string, LucideIcon | undefined>)[getSpecialty(base).icon];
+  const Icon = chosen ?? MAP[base]?.[0] ?? MAP.general[0];
+  const hue = specialtyHue(base);
   const dim = size === 'sm' ? 'size-7 rounded-lg [&>svg]:size-4' : size === 'lg' ? 'size-12 rounded-2xl [&>svg]:size-6' : 'size-10 rounded-xl [&>svg]:size-5';
   return (
     <span

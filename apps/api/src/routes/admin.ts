@@ -11,6 +11,7 @@ import { parseQuery, uuidParam } from './adminHelpers.js';
 import { createAdminUserRoutes } from './adminUsers.js';
 import { createAdminSettingsRoutes } from './adminSettings.js';
 import { createAdminTeamRoutes } from './adminTeam.js';
+import { createAdminContentRoutes } from './adminContent.js';
 import { audit, auditCtx, listAudit } from '../services/audit.js';
 import { getOverview } from '../services/adminOverview.js';
 import { bulkApprove, cancelSubscription, listSubscriptions } from '../services/adminBilling.js';
@@ -152,6 +153,7 @@ export function createAdminRoutes(deps: AppDeps): Hono {
   app.route('/', createAdminUserRoutes(deps));
   app.route('/', createAdminSettingsRoutes(deps));
   app.route('/', createAdminTeamRoutes(deps));
+  app.route('/', createAdminContentRoutes(deps));
 
   return app;
 }

@@ -23,6 +23,7 @@ import VerifyEmailPage from './features/auth/VerifyEmailPage';
 import StaffInvitePage from './features/auth/StaffInvitePage';
 import LegalPage from './features/legal/LegalPage';
 import { startAppConfig } from './features/appconfig/store';
+import { startContent } from './features/content/store';
 import { ProfileDialog } from './features/profile/ProfileDialog';
 import { AdminGate } from './features/admin/AdminGate';
 import { AdminLayout } from './features/admin/AdminLayout';
@@ -124,6 +125,8 @@ const router = createBrowserRouter([
 // Read the saved sign-in (offline-safe), then keep it fresh in the background.
 startSession();
 startAppConfig();
+// The owner's published content, remembered from last time (works offline). It is downloaded after sign-in.
+startContent();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

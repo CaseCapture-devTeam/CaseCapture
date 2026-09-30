@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -31,6 +31,7 @@ import { useLearning } from '@/features/learning/engine';
 import { useSession } from '@/features/auth/session';
 import { QuotaChip } from '@/features/sync/QuotaChip';
 import { useGlobalFeatures } from '@/features/appconfig/store';
+import { resolveOutput, useDesignAccess, watermarkFor, type DesignKey } from '@/features/content/access';
 import { allowedFormats } from '@/features/sync/quota';
 import { checkExportGate, countedAtOf, countRuleOf } from '@/features/sync/gate';
 import { trackCaseCounted, trackCaseExported, trackFeature, trackStatusChanged } from '@/features/sync/caseEvents';
@@ -38,14 +39,33 @@ import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, cx, in
 import { toast } from '@/ui/overlays';
 import type { StepId } from './steps';
 
-const FORMAT_ICON: Record<OutputFormat, typeof Presentation> = { pptx: Presentation, pdf: FileText, html: Globe };
+/** The design lists per output setting (id → { name } or a plain name). */
+const designOptions: Record<DesignKey, Record<string, unknown>> = {
+  theme: THEMES,
+  design: DESIGNS,
+  istyle: ISTYLES,
+  motion: MOTIONS,
+  ifont: FONT_NAMES,
+  arrange: ARRANGES,
+  bgfx: BGFX,
+};
+const DECK_KEYS: DesignKey[] = ['theme', 'design'];
+const WEB_KEYS: DesignKey[] = ['istyle', 'motion', 'ifont', 'arrange', 'bgfx'];
 
-/** Free plans put this line on every slide / page. */
-const WATERMARK = 'Made with CaseCapture';
+const FORMAT_ICON: Record<OutputFormat, typeof Presentation> = { pptx: Presentation, pdf: FileText, html: Globe };
 
 function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function LockedHint({ text }: { text: string }) {
+  return (
+    <p className="flex items-start gap-1.5 rounded-lg bg-surface-2 px-3 py-2 text-[12.5px] leading-snug text-ink-2">
+      <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+      {text}
+    </p>
+  );
 }
 
 export function ExportStep() {
@@ -74,12 +94,28 @@ export function ExportStep() {
   const allowed = allowedFormats(licence).filter((f) => f !== 'html' || globalFeatures.htmlExport);
   const selectedFormats = c.output.formats.filter((f) => allowed.includes(f));
 
+  // Designs the owner keeps for higher plans are shown locked. A choice the plan may not use (an old case, or a plan that
+  // changed) is swapped for one it may use.
+  const access = useDesignAccess();
+  const anyLocked = (keys: DesignKey[]) => keys.some((key) => Object.keys(designOptions[key]).some((id) => !access.allows(key, id)));
+  const lockedLabel = t('exportPage.lockedDesign');
+  useEffect(() => {
+    const fixed = resolveOutput(c.output, access.doc, access.planCode);
+    if (fixed.changed.length) {
+      useEditor.getState().update((d) => {
+        d.output = fixed.output;
+      });
+    }
+  }, [c.output, access.doc, access.planCode]);
+
   const FORMAT_LABEL: Record<OutputFormat, string> = { pptx: t('exportPage.pptx'), pdf: t('exportPage.pdf'), html: t('exportPage.html') };
 
   const warnings: { key: string; label: string; step: StepId }[] = [];
   if (!c.patient.name.trim()) warnings.push({ key: 'name', label: t('exportPage.missingName'), step: 'patient' });
   if (!photos.length) warnings.push({ key: 'photos', label: t('exportPage.missingPhotos'), step: 'photos' });
   if (!c.plan.some((r) => r.values.length > 0)) warnings.push({ key: 'plan', label: t('exportPage.missingPlan'), step: 'plan' });
+
+  const optionLabel = (key: DesignKey, id: string, name: string) => (access.allows(key, id) ? name : `${name} — ${lockedLabel}`);
 
   const setOutput = <K extends keyof OutputSettings>(key: K, value: OutputSettings[K]) =>
     useEditor.getState().update((d) => {
@@ -178,11 +214,15 @@ export function ExportStep() {
       const gate = await checkExportGate(c);
       if (!gate.allowed) return;
       const planFeatures = useSession.getState().licence?.features;
-      const { files, errors } = await generateFiles(c, sp, photos, {
+      // Last look: never build a file with a design the plan does not include.
+      const fixed = resolveOutput(c.output, access.doc, access.planCode);
+      const caseToExport = fixed.changed.length ? { ...c, output: fixed.output } : c;
+      const { files, errors } = await generateFiles(caseToExport, sp, photos, {
         formats: selectedFormats,
         brand: planFeatures?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
-        watermark: planFeatures?.watermark ? WATERMARK : null,
-        onStep: (step) => setStepLabel(step === 'prepare' ? t('exportPage.preparing') : t('exportPage.making', { fmt: FORMAT_LABEL[step] })),
+        watermark: planFeatures?.watermark ? watermarkFor(access.doc, caseToExport.output.lang) : null,
+        onStep: (step) =>
+          setStepLabel(step === 'prepare' ? t('exportPage.preparing') : t('exportPage.making', { fmt: FORMAT_LABEL[step] })),
       });
       for (const e of errors) toast(t('exportPage.failed', { fmt: FORMAT_LABEL[e.format], msg: e.message }), { tone: 'error' });
       if (files.length) {
@@ -289,10 +329,17 @@ export function ExportStep() {
                       dragId === entry.id && 'opacity-40',
                     )}
                   >
-                    <span className={cx('grid size-8 shrink-0 place-items-center rounded-md text-ink-3', !isCover && 'cursor-grab active:cursor-grabbing')}>
+                    <span
+                      className={cx(
+                        'grid size-8 shrink-0 place-items-center rounded-md text-ink-3',
+                        !isCover && 'cursor-grab active:cursor-grabbing',
+                      )}
+                    >
                       {!isCover && <GripVertical className="size-4" />}
                     </span>
-                    <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-2 text-[12px] font-bold text-ink-3 tnum">{i + 1}</span>
+                    <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-2 text-[12px] font-bold text-ink-3 tnum">
+                      {i + 1}
+                    </span>
                     <div className="min-w-0 flex-1">
                       {editing ? (
                         <Input
@@ -384,8 +431,16 @@ export function ExportStep() {
                       {locked ? <Lock className="size-[18px]" aria-hidden /> : <Icon className="size-[18px]" />}
                     </span>
                     <span className="min-w-0">
-                      <span className={cx('block text-[14px] font-semibold', locked ? 'text-ink-3' : 'text-ink')}>{t(`exportPage.${f}`)}</span>
-                      <span className="block truncate text-[12px] leading-snug text-ink-3">{locked ? (f === 'html' && !globalFeatures.htmlExport ? t('appConfig.featureOff') : t('quota.lockedFormat')) : t(`exportPage.${f}Hint`)}</span>
+                      <span className={cx('block text-[14px] font-semibold', locked ? 'text-ink-3' : 'text-ink')}>
+                        {t(`exportPage.${f}`)}
+                      </span>
+                      <span className="block truncate text-[12px] leading-snug text-ink-3">
+                        {locked
+                          ? f === 'html' && !globalFeatures.htmlExport
+                            ? t('appConfig.featureOff')
+                            : t('quota.lockedFormat')
+                          : t(`exportPage.${f}Hint`)}
+                      </span>
                     </span>
                   </button>
                 );
@@ -404,40 +459,58 @@ export function ExportStep() {
             <div className="flex flex-col gap-4">
               <Field label={t('exportPage.theme')}>
                 <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-5">
-                  {Object.entries(THEMES).map(([id, th]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={c.output.theme === id}
-                      title={th.name}
-                      aria-label={th.name}
-                      onClick={() => setOutput('theme', id)}
-                      className={cx(
-                        'overflow-hidden rounded-lg border-2 transition-colors duration-150',
-                        c.output.theme === id ? 'border-accent' : 'border-transparent hover:border-line-strong',
-                      )}
-                    >
-                      <span className="grid h-8 w-full grid-cols-4">
-                        <span style={{ background: `#${th.dark}` }} />
-                        <span style={{ background: `#${th.accent}` }} />
-                        <span style={{ background: `#${th.accent2}` }} />
-                        <span style={{ background: `#${th.soft}` }} />
-                      </span>
-                    </button>
-                  ))}
+                  {Object.entries(THEMES).map(([id, th]) => {
+                    const locked = !access.allows('theme', id);
+                    const label = locked ? `${th.name} — ${lockedLabel}` : th.name;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={locked ? undefined : c.output.theme === id}
+                        aria-disabled={locked || undefined}
+                        title={label}
+                        aria-label={label}
+                        onClick={() => !locked && setOutput('theme', id)}
+                        className={cx(
+                          'relative overflow-hidden rounded-lg border-2 transition-colors duration-150',
+                          locked
+                            ? 'cursor-not-allowed border-dashed border-line'
+                            : c.output.theme === id
+                              ? 'border-accent'
+                              : 'border-transparent hover:border-line-strong',
+                        )}
+                      >
+                        <span className={cx('grid h-8 w-full grid-cols-4', locked && 'opacity-40')}>
+                          <span style={{ background: `#${th.dark}` }} />
+                          <span style={{ background: `#${th.accent}` }} />
+                          <span style={{ background: `#${th.accent2}` }} />
+                          <span style={{ background: `#${th.soft}` }} />
+                        </span>
+                        {locked && (
+                          <span className="absolute inset-0 grid place-items-center text-ink-2">
+                            <Lock className="size-4" aria-hidden />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </Field>
               <Field label={t('exportPage.style')}>
                 <select value={c.output.design} onChange={(e) => setOutput('design', e.target.value)} className={cx(inputCls, 'h-10')}>
                   {Object.entries(DESIGNS).map(([id, d]) => (
-                    <option key={id} value={id}>
-                      {d.name}
+                    <option key={id} value={id} disabled={!access.allows('design', id)}>
+                      {optionLabel('design', id, d.name)}
                     </option>
                   ))}
                 </select>
               </Field>
               <Field label={t('exportPage.transition')}>
-                <select value={c.output.transition} onChange={(e) => setOutput('transition', e.target.value)} className={cx(inputCls, 'h-10')}>
+                <select
+                  value={c.output.transition}
+                  onChange={(e) => setOutput('transition', e.target.value)}
+                  className={cx(inputCls, 'h-10')}
+                >
                   {Object.entries(TRANSITIONS).map(([id, name]) => (
                     <option key={id} value={id}>
                       {name}
@@ -455,6 +528,7 @@ export function ExportStep() {
                   ]}
                 />
               </Field>
+              {anyLocked(DECK_KEYS) && <LockedHint text={t('exportPage.lockedDesignsHint')} />}
             </div>
           </Card>
 
@@ -468,10 +542,14 @@ export function ExportStep() {
                       <span className="w-1/2" style={{ background: `#${ISTYLES[c.output.istyle]?.bg ?? '000'}` }} />
                       <span className="w-1/2" style={{ background: `#${ISTYLES[c.output.istyle]?.a ?? '000'}` }} />
                     </span>
-                    <select value={c.output.istyle} onChange={(e) => setOutput('istyle', e.target.value)} className={cx(inputCls, 'h-10 flex-1')}>
+                    <select
+                      value={c.output.istyle}
+                      onChange={(e) => setOutput('istyle', e.target.value)}
+                      className={cx(inputCls, 'h-10 flex-1')}
+                    >
                       {Object.entries(ISTYLES).map(([id, s]) => (
-                        <option key={id} value={id}>
-                          {s.name}
+                        <option key={id} value={id} disabled={!access.allows('istyle', id)}>
+                          {optionLabel('istyle', id, s.name)}
                         </option>
                       ))}
                     </select>
@@ -480,8 +558,8 @@ export function ExportStep() {
                 <Field label={t('exportPage.motion')}>
                   <select value={c.output.motion} onChange={(e) => setOutput('motion', e.target.value)} className={cx(inputCls, 'h-10')}>
                     {Object.entries(MOTIONS).map(([id, m]) => (
-                      <option key={id} value={id}>
-                        {m.name}
+                      <option key={id} value={id} disabled={!access.allows('motion', id)}>
+                        {optionLabel('motion', id, m.name)}
                       </option>
                     ))}
                   </select>
@@ -489,8 +567,8 @@ export function ExportStep() {
                 <Field label={t('exportPage.font')}>
                   <select value={c.output.ifont} onChange={(e) => setOutput('ifont', e.target.value)} className={cx(inputCls, 'h-10')}>
                     {Object.entries(FONT_NAMES).map(([id, name]) => (
-                      <option key={id} value={id}>
-                        {name}
+                      <option key={id} value={id} disabled={!access.allows('ifont', id)}>
+                        {optionLabel('ifont', id, name)}
                       </option>
                     ))}
                   </select>
@@ -498,8 +576,8 @@ export function ExportStep() {
                 <Field label={t('exportPage.arrange')}>
                   <select value={c.output.arrange} onChange={(e) => setOutput('arrange', e.target.value)} className={cx(inputCls, 'h-10')}>
                     {Object.entries(ARRANGES).map(([id, a]) => (
-                      <option key={id} value={id}>
-                        {a.name}
+                      <option key={id} value={id} disabled={!access.allows('arrange', id)}>
+                        {optionLabel('arrange', id, a.name)}
                       </option>
                     ))}
                   </select>
@@ -507,17 +585,25 @@ export function ExportStep() {
                 <Field label={t('exportPage.bg')}>
                   <select value={c.output.bgfx} onChange={(e) => setOutput('bgfx', e.target.value)} className={cx(inputCls, 'h-10')}>
                     {Object.entries(BGFX).map(([id, b]) => (
-                      <option key={id} value={id}>
-                        {b.name}
+                      <option key={id} value={id} disabled={!access.allows('bgfx', id)}>
+                        {optionLabel('bgfx', id, b.name)}
                       </option>
                     ))}
                   </select>
                 </Field>
+                {anyLocked(WEB_KEYS) && <LockedHint text={t('exportPage.lockedDesignsHint')} />}
               </div>
             </Card>
           )}
 
-          <Button variant="primary" size="lg" className="w-full" loading={busy} icon={!busy ? <FileDown className="size-5" /> : undefined} onClick={() => void handleGenerate()}>
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full"
+            loading={busy}
+            icon={!busy ? <FileDown className="size-5" /> : undefined}
+            onClick={() => void handleGenerate()}
+          >
             {busy ? (stepLabel ?? t('exportPage.generating')) : t('exportPage.generate')}
           </Button>
 
@@ -538,7 +624,11 @@ export function ExportStep() {
                       </div>
                       <div className="flex shrink-0 items-center gap-0.5">
                         {f.format === 'html' && (
-                          <IconButton size="sm" label={t('exportPage.openPage')} onClick={() => window.open(URL.createObjectURL(f.data), '_blank')}>
+                          <IconButton
+                            size="sm"
+                            label={t('exportPage.openPage')}
+                            onClick={() => window.open(URL.createObjectURL(f.data), '_blank')}
+                          >
                             <ExternalLink className="size-[18px]" />
                           </IconButton>
                         )}
@@ -556,7 +646,12 @@ export function ExportStep() {
                 })}
               </ul>
               {results.length > 1 && hasDirPicker && (
-                <Button className="mt-3 w-full" variant="secondary" icon={<FolderDown className="size-4" />} onClick={() => void handleSaveAll()}>
+                <Button
+                  className="mt-3 w-full"
+                  variant="secondary"
+                  icon={<FolderDown className="size-4" />}
+                  onClick={() => void handleSaveAll()}
+                >
                   {t('exportPage.saveAll')}
                 </Button>
               )}

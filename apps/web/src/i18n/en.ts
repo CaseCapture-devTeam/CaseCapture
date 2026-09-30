@@ -89,6 +89,7 @@ const en = {
     needName: 'Add the patient’s name first.', needFormat: 'Pick at least one format.', failed: '{{fmt}} failed: {{msg}}',
     summary: 'Summary', missing: 'Worth checking', missingName: 'Patient name is empty', missingPhotos: 'No photos added', missingPlan: 'Treatment plan is empty',
     pages: '{{count}} slides', hidden: 'Hidden', resetOrder: 'Reset order', showSlide: 'Show slide', hideSlide: 'Hide slide', pdfArabicNote: 'PDF uses standard fonts; Arabic text is best exported as PowerPoint or web page.',
+    lockedDesign: 'Upgrade to unlock', lockedDesignsHint: 'Designs marked with a lock are not part of your plan. Upgrade to unlock them.',
   },
   settings: {
     title: 'Settings', account: 'Account', profile: 'Profile & branding', defaults: 'Defaults', learning: 'What CaseCapture learned', appearance: 'Appearance', data: 'Data & privacy', templates: 'Specialty templates',

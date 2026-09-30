@@ -6,6 +6,7 @@ import { getAppSettings } from '../services/settings.js';
 import { getGlobalFeatures } from '../services/consoleSettings.js';
 import { getEntitlement } from '../services/entitlement.js';
 import { getUsage } from '../services/usage.js';
+import { currentContentVersion } from '../services/content.js';
 
 export interface LicenceUser {
   id: string;
@@ -45,6 +46,7 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
     subscriptionEnd: ent.subscriptionEnd,
     countRule: settings.countRule,
     globalFeatures,
+    contentVersion: await currentContentVersion(db),
     offlineUntil,
     serverTime: now,
   };

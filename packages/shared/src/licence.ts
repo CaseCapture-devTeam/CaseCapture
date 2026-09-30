@@ -38,6 +38,8 @@ export interface LicenceClaims {
   countRule: 'export' | 'create';
   /** Owner's global kill switches; a feature that is off here is off for everyone. Missing on older cards = all on. */
   globalFeatures?: GlobalFeatures;
+  /** Latest published content version at signing time (missing on older cards). */
+  contentVersion?: number;
   /** ms epoch: how long the app may keep working offline before this licence goes stale. */
   offlineUntil: number;
   /** ms epoch: server clock at signing time, used to detect a rolled-back device clock. */

@@ -1,0 +1,670 @@
+import { z } from 'zod';
+import { EXPORT_CATALOG } from './exportCatalog.js';
+import { DEFAULT_SPECIALTY_ITEMS, DEFAULT_SPECIALTY_ORDER } from './contentDefaults.js';
+
+/**
+ * The dental content the owner publishes to every dentist's app: specialties (with their suggestion chips, photo
+ * categories, case types ...), which plans may use each export design, and the defaults for new cases.
+ *
+ * ONE validation is shared by the server (before anything is saved or published) and the app (before anything is
+ * cached), so a bad edit can never reach or break a dentist's app. Nothing here is patient data.
+ */
+
+// ---------------------------------------------------------------- vocabularies
+
+/** Icons a specialty may use (Lucide names, kebab-case). The web app maps each key to its icon component. */
+export const CONTENT_ICONS = [
+  'smile',
+  'layers',
+  'activity',
+  'sprout',
+  'crown',
+  'anchor',
+  'scissors',
+  'baby',
+  'sparkles',
+  'brush',
+  'microscope',
+  'bone',
+  'moon',
+  'stethoscope',
+  'heart-pulse',
+  'syringe',
+  'pill',
+  'shield-check',
+  'star',
+  'eye',
+  'ear',
+  'brain',
+  'scan',
+  'wrench',
+  'flask-conical',
+  'thermometer',
+  'droplets',
+  'zap',
+  'user',
+  'users',
+  'clipboard-list',
+  'camera',
+] as const;
+export type ContentIcon = (typeof CONTENT_ICONS)[number];
+
+/**
+ * What a photo category holds (the app's PhotoKind without the three fixed categories "profile", "steps" and
+ * "unused", which every specialty always has).
+ */
+export const CONTENT_PHOTO_KINDS = ['face', 'intra', 'opg', 'ceph', 'rad', 'during', 'final'] as const;
+export type ContentPhotoKind = (typeof CONTENT_PHOTO_KINDS)[number];
+
+/** Category ids the app reserves for its own fixed categories. */
+export const RESERVED_PHOTO_CAT_IDS = ['profile', 'steps', 'unused'] as const;
+
+/** Silhouette drawn in the guided photo checklist. */
+export const CONTENT_SHOT_ICONS = [
+  'face-front',
+  'face-profile',
+  'face-smile',
+  'face-34',
+  'intra-front',
+  'intra-right',
+  'intra-left',
+  'occ-upper',
+  'occ-lower',
+  'xray-pano',
+  'xray-ceph',
+  'xray-pa',
+  'xray-cbct',
+  'tooth',
+] as const;
+export type ContentShotIcon = (typeof CONTENT_SHOT_ICONS)[number];
+
+/** Clinical widgets the app can show in the "Clinical" step (a widget id the app does not know is ignored). */
+export const KNOWN_WIDGET_IDS = [
+  'teeth',
+  'canals',
+  'perioChart',
+  'shade',
+  'medicalRisk',
+  'pedoRisk',
+  'smileDesign',
+  'implantSite',
+  'tmdExam',
+  'sleepScreen',
+  'orthoAnalysis',
+  'ceph',
+] as const;
+
+/** The kinds of export design a plan can be given access to (keys of `exportAccess`). */
+export const EXPORT_ACCESS_KINDS = ['themes', 'designs', 'webStyles', 'fonts', 'motions', 'arranges', 'backgrounds'] as const;
+export type ExportAccessKind = (typeof EXPORT_ACCESS_KINDS)[number];
+
+/** Limits the editor should show as counters. */
+export const CONTENT_LIMITS = {
+  text: 120,
+  chip: 80,
+  note: 300,
+  listItems: 200,
+  caseTypes: { min: 1, max: 12 },
+  problemColumns: { min: 0, max: 6 },
+  stepColumns: { min: 1, max: 6 },
+  planRows: { min: 0, max: 15 },
+  photoCats: { min: 1, max: 12 },
+  shots: { max: 40 },
+  widgets: { max: 12 },
+  planCodes: { max: 50 },
+} as const;
+
+// ---------------------------------------------------------------- building blocks
+
+const T = CONTENT_LIMITS.text;
+const C = CONTENT_LIMITS.chip;
+const L = CONTENT_LIMITS.listItems;
+
+const text = (max: number = T) => z.string('invalid_type').trim().min(1, 'required').max(max, 'too_long');
+/** May be empty (a problem-list column with no name is a free-typing column). */
+const maybeText = (max: number = T) => z.string('invalid_type').trim().max(max, 'too_long');
+const list = (item: z.ZodType<string>, max: number = L, min = 0) => z.array(item, 'invalid_type').min(min, 'too_few').max(max, 'too_many');
+const bilingual = (max: number = T) => z.strictObject({ en: text(max), ar: text(max) });
+
+export const CONTENT_SPECIALTY_ID_RE = /^[a-z][a-z0-9_-]{1,40}$/;
+const PHOTO_CAT_ID_RE = /^[a-z][a-z0-9_-]{0,30}$/;
+const WIDGET_ID_RE = /^[A-Za-z][A-Za-z0-9_-]{0,40}$/;
+const PLAN_CODE_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+
+const columnSchema = (allowUnnamed: boolean) =>
+  z.strictObject({
+    label: allowUnnamed ? maybeText() : text(),
+    presets: list(text(C)),
+  });
+const planRowSchema = z.strictObject({ label: text(), presets: list(text(C)), why: list(text(C)) });
+
+export const specialtyContentSchema = z.strictObject({
+  id: z.string('invalid_type').regex(CONTENT_SPECIALTY_ID_RE, 'invalid_format'),
+  enabled: z.boolean('invalid_type'),
+  builtIn: z.boolean('invalid_type'),
+  name: bilingual(),
+  desc: bilingual(),
+  icon: z.enum(CONTENT_ICONS, 'invalid_value'),
+  titles: z.strictObject({ problem: text(), steps: text(), plan: text() }),
+  caseTypes: list(text(), CONTENT_LIMITS.caseTypes.max, CONTENT_LIMITS.caseTypes.min),
+  problem: z.array(columnSchema(true), 'invalid_type').max(CONTENT_LIMITS.problemColumns.max, 'too_many'),
+  steps: z
+    .array(columnSchema(false), 'invalid_type')
+    .min(CONTENT_LIMITS.stepColumns.min, 'too_few')
+    .max(CONTENT_LIMITS.stepColumns.max, 'too_many'),
+  plan: z.array(planRowSchema, 'invalid_type').max(CONTENT_LIMITS.planRows.max, 'too_many'),
+  findings: list(text()),
+  cc: list(text()),
+  photoCats: z
+    .array(
+      z.strictObject({
+        id: z.string('invalid_type').regex(PHOTO_CAT_ID_RE, 'invalid_format'),
+        label: text(),
+        kind: z.enum(CONTENT_PHOTO_KINDS, 'invalid_value'),
+      }),
+      'invalid_type',
+    )
+    .min(CONTENT_LIMITS.photoCats.min, 'too_few')
+    .max(CONTENT_LIMITS.photoCats.max, 'too_many'),
+  shots: z
+    .array(
+      z.strictObject({
+        label: text(),
+        cat: z.string('invalid_type').regex(PHOTO_CAT_ID_RE, 'invalid_format'),
+        icon: z.enum(CONTENT_SHOT_ICONS, 'invalid_value'),
+      }),
+      'invalid_type',
+    )
+    .max(CONTENT_LIMITS.shots.max, 'too_many'),
+  widgets: list(z.string('invalid_type').regex(WIDGET_ID_RE, 'invalid_format'), CONTENT_LIMITS.widgets.max),
+});
+export type SpecialtyContent = z.infer<typeof specialtyContentSchema>;
+export type ContentColumn = SpecialtyContent['problem'][number];
+export type ContentPlanRow = SpecialtyContent['plan'][number];
+export type ContentPhotoCat = SpecialtyContent['photoCats'][number];
+export type ContentShot = SpecialtyContent['shots'][number];
+
+/** Which plans may use an option: every plan, or exactly these plan codes ('trial' is the free trial). */
+const accessSchema = z.union(
+  [
+    z.literal('all'),
+    z.array(z.string('invalid_type').regex(PLAN_CODE_RE, 'invalid_format'), 'invalid_type').max(CONTENT_LIMITS.planCodes.max, 'too_many'),
+  ],
+  'invalid_value',
+);
+export type ContentAccess = z.infer<typeof accessSchema>;
+const accessMap = z.record(z.string('invalid_type'), accessSchema, 'invalid_type');
+
+const exportAccessSchema = z.strictObject({
+  themes: accessMap,
+  designs: accessMap,
+  webStyles: accessMap,
+  fonts: accessMap,
+  motions: accessMap,
+  arranges: accessMap,
+  backgrounds: accessMap,
+});
+export type ExportAccess = z.infer<typeof exportAccessSchema>;
+
+const exportDefaultsSchema = z.strictObject({
+  theme: z.string('invalid_type'),
+  design: z.string('invalid_type'),
+  istyle: z.string('invalid_type'),
+  motion: z.string('invalid_type'),
+  ifont: z.string('invalid_type'),
+  arrange: z.string('invalid_type'),
+  bgfx: z.string('invalid_type'),
+  transition: z.string('invalid_type'),
+  lang: z.enum(['en', 'ar'], 'invalid_value'),
+  /** Printed on every slide / page for plans that have a watermark. */
+  watermarkText: bilingual(C),
+});
+export type ExportDefaults = z.infer<typeof exportDefaultsSchema>;
+
+/** The three sections an editor changes. */
+const bodyShape = {
+  specialties: z.strictObject({
+    /** Ids in the order dentists see them. Must list every item exactly once. */
+    order: z.array(z.string('invalid_type'), 'invalid_type').max(L, 'too_many'),
+    items: z.record(z.string('invalid_type'), specialtyContentSchema, 'invalid_type'),
+  }),
+  exportAccess: exportAccessSchema,
+  exportDefaults: exportDefaultsSchema,
+};
+
+const metaShape = {
+  /** 0 = nothing published yet (the built-in content). */
+  version: z.number('invalid_type').int('invalid_type').min(0, 'invalid_value'),
+  /** ISO time the version was published; null for a draft or the built-in content. */
+  publishedAt: z.string('invalid_type').nullable(),
+  note: z.string('invalid_type').max(CONTENT_LIMITS.note, 'too_long'),
+};
+
+// ---------------------------------------------------------------- cross-checks (duplicates, references, known ids)
+
+const lc = (s: string) => s.trim().toLowerCase();
+
+type Ctx = z.RefinementCtx;
+const add = (ctx: Ctx, path: (string | number)[], code: string) => ctx.addIssue({ code: 'custom', message: code, path });
+
+/** Flag the second and later copies of a value (case-insensitive). Empty values are ignored. */
+function noDuplicates(ctx: Ctx, basePath: (string | number)[], values: readonly string[]): void {
+  const seen = new Set<string>();
+  values.forEach((v, i) => {
+    const k = lc(v);
+    if (!k) return;
+    if (seen.has(k)) add(ctx, [...basePath, i], 'duplicate');
+    seen.add(k);
+  });
+}
+
+function checkSpecialty(sp: SpecialtyContent, path: (string | number)[], ctx: Ctx): void {
+  noDuplicates(ctx, [...path, 'caseTypes'], sp.caseTypes);
+  noDuplicates(ctx, [...path, 'findings'], sp.findings);
+  noDuplicates(ctx, [...path, 'cc'], sp.cc);
+  noDuplicates(ctx, [...path, 'widgets'], sp.widgets);
+  noDuplicates(
+    ctx,
+    [...path, 'problem'],
+    sp.problem.map((c) => c.label),
+  );
+  noDuplicates(
+    ctx,
+    [...path, 'steps'],
+    sp.steps.map((c) => c.label),
+  );
+  noDuplicates(
+    ctx,
+    [...path, 'plan'],
+    sp.plan.map((r) => r.label),
+  );
+  sp.problem.forEach((c, i) => noDuplicates(ctx, [...path, 'problem', i, 'presets'], c.presets));
+  sp.steps.forEach((c, i) => noDuplicates(ctx, [...path, 'steps', i, 'presets'], c.presets));
+  sp.plan.forEach((r, i) => {
+    noDuplicates(ctx, [...path, 'plan', i, 'presets'], r.presets);
+    noDuplicates(ctx, [...path, 'plan', i, 'why'], r.why);
+  });
+  // Duplicate category ids are reported on the row itself (not on a made-up "id" path segment).
+  const seen = new Set<string>();
+  sp.photoCats.forEach((c, i) => {
+    if ((RESERVED_PHOTO_CAT_IDS as readonly string[]).includes(c.id)) add(ctx, [...path, 'photoCats', i, 'id'], 'reserved');
+    const k = lc(c.id);
+    if (seen.has(k)) add(ctx, [...path, 'photoCats', i, 'id'], 'duplicate');
+    seen.add(k);
+  });
+  noDuplicates(
+    ctx,
+    [...path, 'photoCats'],
+    sp.photoCats.map((c) => c.label),
+  );
+  noDuplicates(
+    ctx,
+    [...path, 'shots'],
+    sp.shots.map((s) => s.label),
+  );
+  const cats = new Set(sp.photoCats.map((c) => c.id));
+  sp.shots.forEach((s, i) => {
+    if (!cats.has(s.cat)) add(ctx, [...path, 'shots', i, 'cat'], 'unknown_ref');
+  });
+}
+
+type ContentBody = { [K in keyof typeof bodyShape]: z.infer<(typeof bodyShape)[K]> };
+
+function refineBody(doc: ContentBody, ctx: Ctx): void {
+  // ---- specialties
+  const { order, items } = doc.specialties;
+  const keys = Object.keys(items);
+  const inOrder = new Set<string>();
+  order.forEach((id, i) => {
+    if (!(id in items)) add(ctx, ['specialties', 'order', i], 'unknown_ref');
+    else if (inOrder.has(id)) add(ctx, ['specialties', 'order', i], 'duplicate');
+    inOrder.add(id);
+  });
+  for (const k of keys) if (!inOrder.has(k)) add(ctx, ['specialties', 'order'], 'order_mismatch');
+  for (const k of keys) {
+    const sp = items[k]!;
+    if (sp.id !== k) add(ctx, ['specialties', 'items', k, 'id'], 'id_mismatch');
+    checkSpecialty(sp, ['specialties', 'items', k], ctx);
+  }
+  if (keys.length > 0 && !keys.some((k) => items[k]!.enabled)) add(ctx, ['specialties', 'order'], 'no_enabled_specialty');
+  if (keys.length === 0) add(ctx, ['specialties', 'order'], 'no_enabled_specialty');
+
+  // ---- export access: only ids the app really has; no repeated plan codes
+  for (const kind of EXPORT_ACCESS_KINDS) {
+    const known = EXPORT_CATALOG[kind] as Record<string, string>;
+    for (const [id, access] of Object.entries(doc.exportAccess[kind])) {
+      if (!(id in known)) add(ctx, ['exportAccess', kind, id], 'unknown_id');
+      else if (access !== 'all') noDuplicates(ctx, ['exportAccess', kind, id], access);
+    }
+  }
+
+  // ---- defaults must be designs that exist
+  const d = doc.exportDefaults;
+  const check = (field: keyof ExportDefaults, catalog: Record<string, string>) => {
+    if (!((d[field] as string) in catalog)) add(ctx, ['exportDefaults', field], 'unknown_id');
+  };
+  check('theme', EXPORT_CATALOG.themes);
+  check('design', EXPORT_CATALOG.designs);
+  check('istyle', EXPORT_CATALOG.webStyles);
+  check('motion', EXPORT_CATALOG.motions);
+  check('ifont', EXPORT_CATALOG.fonts);
+  check('arrange', EXPORT_CATALOG.arranges);
+  check('bgfx', EXPORT_CATALOG.backgrounds);
+  check('transition', EXPORT_CATALOG.transitions);
+  const wm = d.watermarkText;
+  if (wm.en.length > C || wm.ar.length > C) add(ctx, ['exportDefaults', 'watermarkText'], 'too_long');
+}
+
+/** A published (or built-in) content document. */
+export const contentDocSchema = z.strictObject({ ...bodyShape, ...metaShape }).superRefine(refineBody);
+export type ContentDoc = z.infer<typeof contentDocSchema>;
+
+/**
+ * What an editor sends when saving a draft: the three sections; the version fields are optional here because the
+ * server always sets them itself.
+ */
+export const contentDraftInputSchema = z
+  .strictObject({
+    ...bodyShape,
+    version: metaShape.version.optional(),
+    publishedAt: metaShape.publishedAt.optional(),
+    note: metaShape.note.optional(),
+  })
+  .superRefine(refineBody);
+
+/** Response of GET /v1/content (the published document as dentists' apps receive it). */
+export interface ContentResponse {
+  version: number;
+  doc: ContentDoc;
+}
+
+// ---------------------------------------------------------------- validation with path-coded issues
+
+export const CONTENT_ISSUE_CODES = [
+  'required',
+  'too_long',
+  'too_many',
+  'too_few',
+  'duplicate',
+  'unknown_key',
+  'unknown_ref',
+  'unknown_id',
+  'invalid_type',
+  'invalid_format',
+  'invalid_value',
+  'reserved',
+  'id_mismatch',
+  'order_mismatch',
+  'no_enabled_specialty',
+] as const;
+export type ContentIssueCode = (typeof CONTENT_ISSUE_CODES)[number];
+
+export interface ContentIssue {
+  /** Dotted path into the document, e.g. `specialties.items.ortho.problem.2.presets.5`. */
+  path: string;
+  code: ContentIssueCode;
+  /** English sentence for the editor to show (the code is what to translate). */
+  message: string;
+}
+
+const MESSAGES: Record<ContentIssueCode, string> = {
+  required: 'This cannot be empty.',
+  too_long: 'This is too long.',
+  too_many: 'There are too many items in this list.',
+  too_few: 'There are too few items in this list.',
+  duplicate: 'This appears twice in the same list.',
+  unknown_key: 'This field is not allowed.',
+  unknown_ref: 'This refers to something that does not exist.',
+  unknown_id: 'This is not a design the app has.',
+  invalid_type: 'This has the wrong type.',
+  invalid_format: 'This is not written in an allowed way.',
+  invalid_value: 'This is not an allowed value.',
+  reserved: 'This id is reserved by the app.',
+  id_mismatch: 'The id does not match its key.',
+  order_mismatch: 'Every specialty must appear exactly once in the order.',
+  no_enabled_specialty: 'At least one specialty must be enabled.',
+};
+
+export const describeContentIssue = (code: ContentIssueCode): string => MESSAGES[code];
+
+function codeOf(issue: z.core.$ZodIssue): ContentIssueCode {
+  switch (issue.code) {
+    case 'custom':
+      return (CONTENT_ISSUE_CODES as readonly string[]).includes(issue.message) ? (issue.message as ContentIssueCode) : 'invalid_value';
+    case 'unrecognized_keys':
+      return 'unknown_key';
+    case 'too_big':
+      return issue.origin === 'array' ? 'too_many' : issue.origin === 'string' ? 'too_long' : 'invalid_value';
+    case 'too_small':
+      return issue.origin === 'array' ? 'too_few' : issue.origin === 'string' ? 'required' : 'invalid_value';
+    case 'invalid_type':
+      return 'invalid_type';
+    case 'invalid_format':
+      return 'invalid_format';
+    default: {
+      const m = issue.message;
+      return (CONTENT_ISSUE_CODES as readonly string[]).includes(m) ? (m as ContentIssueCode) : 'invalid_value';
+    }
+  }
+}
+
+function toIssues(error: z.ZodError): ContentIssue[] {
+  const out: ContentIssue[] = [];
+  const seen = new Set<string>();
+  const push = (path: PropertyKey[], code: ContentIssueCode) => {
+    const p = path.map(String).join('.');
+    const key = `${p}|${code}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ path: p, code, message: MESSAGES[code] });
+  };
+  for (const issue of error.issues) {
+    // Prefer the specific message a field declared ('too_long', 'required' ...) over the generic zod code.
+    const declared = (CONTENT_ISSUE_CODES as readonly string[]).includes(issue.message) ? (issue.message as ContentIssueCode) : null;
+    if (issue.code === 'unrecognized_keys') {
+      for (const k of issue.keys) push([...issue.path, k], 'unknown_key');
+    } else {
+      push(issue.path, declared ?? codeOf(issue));
+    }
+  }
+  return out;
+}
+
+export type ParseContentResult = { ok: true; doc: ContentDoc; issues: [] } | { ok: false; issues: ContentIssue[] };
+
+/** Validate a document (a published one; version fields are required). On success the trimmed, normalised document is returned. */
+export function parseContent(input: unknown): ParseContentResult {
+  const r = contentDocSchema.safeParse(input);
+  return r.success ? { ok: true, doc: r.data as ContentDoc, issues: [] } : { ok: false, issues: toIssues(r.error) };
+}
+
+/** Validate what an editor sends as a draft (version fields optional; they are normalised: version, publishedAt, note filled in). */
+export function parseContentDraft(input: unknown, fallbackVersion = 0): ParseContentResult {
+  const r = contentDraftInputSchema.safeParse(input);
+  if (!r.success) return { ok: false, issues: toIssues(r.error) };
+  const d = r.data;
+  const doc: ContentDoc = {
+    version: d.version ?? fallbackVersion,
+    publishedAt: d.publishedAt ?? null,
+    note: d.note ?? '',
+    specialties: d.specialties,
+    exportAccess: d.exportAccess,
+    exportDefaults: d.exportDefaults,
+  };
+  return { ok: true, doc, issues: [] };
+}
+
+/** All problems in a document, path-coded; an empty list means it is valid. */
+export function validateContent(input: unknown): ContentIssue[] {
+  return parseContent(input).issues;
+}
+
+// ---------------------------------------------------------------- helpers for the app and the editor
+
+/**
+ * May a dentist on `planCode` use this export design? A design (or a whole section) the document does not mention is
+ * open to everyone, and so is a missing document (the app before its first download).
+ */
+export function contentAllows(
+  doc: Pick<ContentDoc, 'exportAccess'> | null | undefined,
+  kind: ExportAccessKind,
+  id: string,
+  planCode: string,
+): boolean {
+  const access = doc?.exportAccess?.[kind]?.[id];
+  if (access === undefined || access === 'all') return true;
+  return access.includes(planCode);
+}
+
+/** The specialties dentists see: enabled ones, in the published order. */
+export function enabledSpecialties(doc: Pick<ContentDoc, 'specialties'>): SpecialtyContent[] {
+  const { order, items } = doc.specialties;
+  return order.map((id) => items[id]).filter((s): s is SpecialtyContent => !!s && s.enabled);
+}
+
+/** A valid, mostly empty specialty for the editor's "New specialty" button. */
+export function newSpecialtyContent(id: string): SpecialtyContent {
+  return {
+    id,
+    enabled: false,
+    builtIn: false,
+    name: { en: 'New specialty', ar: 'تخصص جديد' },
+    desc: { en: 'Describe this specialty', ar: 'صف هذا التخصص' },
+    icon: 'stethoscope',
+    titles: { problem: 'Problem list', steps: 'Treatment steps', plan: 'Treatment plan' },
+    caseTypes: ['New case'],
+    problem: [],
+    steps: [{ label: 'Treatment', presets: [] }],
+    plan: [],
+    findings: [],
+    cc: [],
+    photoCats: [
+      { id: 'extraoral', label: 'Extraoral', kind: 'face' },
+      { id: 'intraoral', label: 'Intraoral', kind: 'intra' },
+    ],
+    shots: [],
+    widgets: [],
+  };
+}
+
+export interface ContentDiffSummary {
+  specialtiesAdded: number;
+  specialtiesRemoved: number;
+  specialtiesChanged: number;
+  /** Ids of the specialties counted above (so the audit trail and the editor can name them). */
+  added: string[];
+  removed: string[];
+  changed: string[];
+  orderChanged: boolean;
+  accessChanged: boolean;
+  defaultsChanged: boolean;
+}
+
+/** Key order never matters when comparing. */
+function stable(value: unknown): string {
+  return JSON.stringify(value, (_k, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  );
+}
+
+/** A compact "what changed" between two documents (used for the audit trail and the publish screen). */
+export function diffContent(
+  before: Pick<ContentDoc, 'specialties' | 'exportAccess' | 'exportDefaults'>,
+  after: Pick<ContentDoc, 'specialties' | 'exportAccess' | 'exportDefaults'>,
+): ContentDiffSummary {
+  const b = before.specialties.items;
+  const a = after.specialties.items;
+  const added = Object.keys(a).filter((k) => !(k in b));
+  const removed = Object.keys(b).filter((k) => !(k in a));
+  const changed = Object.keys(a).filter((k) => k in b && stable(a[k]) !== stable(b[k]));
+  return {
+    specialtiesAdded: added.length,
+    specialtiesRemoved: removed.length,
+    specialtiesChanged: changed.length,
+    added,
+    removed,
+    changed,
+    orderChanged: stable(before.specialties.order) !== stable(after.specialties.order),
+    accessChanged: stable(before.exportAccess) !== stable(after.exportAccess),
+    defaultsChanged: stable(before.exportDefaults) !== stable(after.exportDefaults),
+  };
+}
+
+/** Same content (ignoring version, time and note)? */
+export function sameContent(
+  x: Pick<ContentDoc, 'specialties' | 'exportAccess' | 'exportDefaults'>,
+  y: Pick<ContentDoc, 'specialties' | 'exportAccess' | 'exportDefaults'>,
+): boolean {
+  return (
+    stable({ s: x.specialties, a: x.exportAccess, d: x.exportDefaults }) ===
+    stable({ s: y.specialties, a: y.exportAccess, d: y.exportDefaults })
+  );
+}
+
+// ---------------------------------------------------------------- API shapes (Owner Console)
+
+export interface ContentDraftResponse {
+  doc: ContentDoc;
+  /** Where `doc` came from: an unpublished draft, the latest published version, or the built-in content. */
+  source: 'draft' | 'published' | 'builtin';
+  /** The latest published version (0 = nothing published yet). */
+  publishedVersion: number;
+  /** True when the draft differs from the published content (there is something to publish). */
+  dirty: boolean;
+  updatedAt: string | null;
+  updatedBy: { id: string; name: string } | null;
+}
+
+export interface ContentVersionRow {
+  version: number;
+  note: string;
+  publishedBy: { id: string; name: string } | null;
+  publishedAt: string;
+  /** Set when this version was made by rolling back to an earlier one. */
+  isRollbackOf: number | null;
+}
+
+export const publishContentSchema = z.strictObject({
+  note: z.string('note_invalid').trim().max(CONTENT_LIMITS.note, 'note_invalid').default(''),
+});
+export const rollbackContentSchema = z.strictObject({
+  version: z.number('version_invalid').int('version_invalid').min(1, 'version_invalid'),
+  note: z.string('note_invalid').trim().max(CONTENT_LIMITS.note, 'note_invalid').optional(),
+});
+
+// ---------------------------------------------------------------- the built-in content
+
+/** What every new case starts with, and the line printed on watermarked exports, until the owner changes them. */
+export const BUILTIN_EXPORT_DEFAULTS: ExportDefaults = {
+  theme: 'teal',
+  design: 'cards',
+  istyle: 'aurora',
+  motion: 'flow',
+  ifont: 'auto',
+  arrange: 'cards',
+  bgfx: 'plain',
+  transition: 'fade',
+  lang: 'en',
+  watermarkText: { en: 'Made with CaseCapture', ar: 'صُنع بواسطة CaseCapture' },
+};
+
+/**
+ * The content as it is built into the app (version 0): every specialty enabled, every design open to every plan.
+ * The server serves this until the owner publishes something, and the app falls back to it offline on first run.
+ * Returns a fresh copy each time, so callers may edit it.
+ */
+export function defaultContentDoc(): ContentDoc {
+  const exportAccess = Object.fromEntries(
+    EXPORT_ACCESS_KINDS.map((kind) => [kind, Object.fromEntries(Object.keys(EXPORT_CATALOG[kind]).map((id) => [id, 'all' as const]))]),
+  ) as ExportAccess;
+  return structuredClone({
+    version: 0,
+    publishedAt: null,
+    note: '',
+    specialties: { order: DEFAULT_SPECIALTY_ORDER, items: DEFAULT_SPECIALTY_ITEMS },
+    exportAccess,
+    exportDefaults: BUILTIN_EXPORT_DEFAULTS,
+  });
+}

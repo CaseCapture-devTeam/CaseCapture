@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { CLINIC_TYPES, GOVERNORATES, ROLES, SYNC_EVENT_TYPES } from '@casecapture/shared';
 
 const sqlList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(', '));
@@ -512,3 +512,33 @@ export const staffInvites = pgTable(
     check('staff_invites_role_check', sql`${table.role} IN (${sqlList(STAFF_ROLE_LIST)})`),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Owner console (branch 6b): the dental content published to every dentist's app.
+// ---------------------------------------------------------------------------
+
+/** Every published version of the content (packages/shared/src/content.ts). Append-only: a rollback adds a new row. */
+export const contentVersions = pgTable(
+  'content_versions',
+  {
+    version: serial('version').primaryKey(),
+    doc: jsonb('doc').notNull(),
+    note: text('note').notNull().default(''),
+    publishedBy: uuid('published_by').references(() => users.id, { onDelete: 'set null' }),
+    publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Set when this version was made by rolling back to an earlier one. */
+    isRollbackOf: integer('is_rollback_of'),
+  },
+  (table) => [
+    check('content_versions_note_check', sql`char_length(${table.note}) <= 300`),
+    check('content_versions_rollback_check', sql`${table.isRollbackOf} IS NULL OR ${table.isRollbackOf} >= 1`),
+  ],
+);
+
+/** The unpublished work in progress (one shared draft, row 'main'). */
+export const contentDrafts = pgTable('content_drafts', {
+  id: text('id').primaryKey().default('main'),
+  doc: jsonb('doc').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

@@ -14,6 +14,7 @@ import { createAdminRoutes } from './routes/admin.js';
 import { createMeRoutes } from './routes/me.js';
 import { createSyncRoutes } from './routes/sync.js';
 import { createPublicRoutes } from './routes/public.js';
+import { createContentRoutes } from './routes/content.js';
 
 export interface AppDeps {
   db: Db;
@@ -49,11 +50,16 @@ export function createApp(deps: AppDeps): Hono {
   const qrBodyLimit = bodyLimit({ maxSize: 3 * 1024 * 1024 });
   // The Terms and Privacy texts can be long (4 texts of up to 50,000 characters, Arabic takes more bytes). This route only.
   const legalBodyLimit = bodyLimit({ maxSize: 1024 * 1024 });
+  // The content document (every specialty with all its chips) is far bigger than an ordinary request. These routes only.
+  const contentBodyLimit = bodyLimit({ maxSize: 2 * 1024 * 1024 });
   app.use('*', (c, next) => {
     if (c.req.path === '/v1/sync') return syncBodyLimit(c, next);
     if (c.req.path === '/v1/payment-requests' && c.req.method === 'POST') return paymentBodyLimit(c, next);
     if (c.req.path === '/v1/admin/settings/payments/qr' && c.req.method === 'POST') return qrBodyLimit(c, next);
     if (c.req.path === '/v1/admin/settings/legal' && c.req.method === 'PUT') return legalBodyLimit(c, next);
+    if ((c.req.path === '/v1/admin/content/draft' && c.req.method === 'PUT') || (c.req.path === '/v1/admin/content/import' && c.req.method === 'POST')) {
+      return contentBodyLimit(c, next);
+    }
     return defaultBodyLimit(c, next);
   });
 
@@ -84,6 +90,7 @@ export function createApp(deps: AppDeps): Hono {
   app.route('/v1', createAdminRoutes(deps));
   app.route('/v1', createMeRoutes(deps));
   app.route('/v1', createSyncRoutes(deps));
+  app.route('/v1', createContentRoutes(deps));
 
   return app;
 }

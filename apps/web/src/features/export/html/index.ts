@@ -1,4 +1,5 @@
 import { justifyKey } from '@/domain/types';
+import { esc } from '@/lib/text';
 import { deckPhotoCats } from '@/features/specialties/catalog';
 import { blobToDataUrl } from '@/features/photos/service';
 import { catPhotos, type DeckContext } from '../context';
@@ -97,7 +98,7 @@ export async function buildInteractiveHtml(ctx: DeckContext): Promise<string> {
   if (ctx.watermark)
     html = html.replace(
       '</body>',
-      `<div style="position:fixed;bottom:10px;left:50%;transform:translateX(-50%);font:12px system-ui;opacity:.6;z-index:70">${ctx.watermark}</div></body>`,
+      `<div style="position:fixed;bottom:10px;left:50%;transform:translateX(-50%);font:12px system-ui;opacity:.6;z-index:70">${esc(ctx.watermark)}</div></body>`,
     );
   return html;
 }

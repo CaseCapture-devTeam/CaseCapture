@@ -92,6 +92,7 @@ const ar = {
     needName: 'أضف اسم المريض أولًا.', needFormat: 'اختر صيغة واحدة على الأقل.', failed: 'فشل {{fmt}}: {{msg}}',
     summary: 'ملخص', missing: 'يستحق المراجعة', missingName: 'اسم المريض فارغ', missingPhotos: 'لم تتم إضافة صور', missingPlan: 'خطة العلاج فارغة',
     pages: '{{count}} شريحة', hidden: 'مخفية', resetOrder: 'إعادة الترتيب', showSlide: 'إظهار الشريحة', hideSlide: 'إخفاء الشريحة', pdfArabicNote: 'يستخدم PDF خطوطًا قياسية؛ للنص العربي يُفضّل التصدير إلى باوربوينت أو صفحة ويب.',
+    lockedDesign: 'رقِّ باقتك لفتح هذا التصميم', lockedDesignsHint: 'التصاميم التي عليها قفل ليست ضمن باقتك. رقِّ باقتك لفتحها.',
   },
   settings: {
     title: 'الإعدادات', account: 'الحساب', profile: 'الملف والهوية', defaults: 'الافتراضيات', learning: 'ما تعلّمه كيس كابتشر', appearance: 'المظهر', data: 'البيانات والخصوصية', templates: 'قوالب التخصصات',

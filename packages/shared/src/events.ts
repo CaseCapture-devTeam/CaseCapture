@@ -81,4 +81,6 @@ export interface SyncResponse {
   accepted: string[];
   licence: string;
   notifications: NotificationDto[];
+  /** Latest published content version (see content.ts). A device that holds an older one fetches GET /v1/content. */
+  contentVersion?: number;
 }

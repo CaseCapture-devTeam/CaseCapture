@@ -30,6 +30,7 @@ export interface SyncSendResult {
   rejected?: string[];
   licence?: string;
   notifications?: unknown[];
+  contentVersion?: number;
 }
 
 export interface SyncRunResult extends SyncSendResult {

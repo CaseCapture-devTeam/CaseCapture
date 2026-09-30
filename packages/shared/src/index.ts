@@ -7,3 +7,6 @@ export * from './billing.js';
 export * from './profile.js';
 export * from './settings.js';
 export * from './admin.js';
+export * from './content.js';
+export * from './contentDefaults.js';
+export * from './exportCatalog.js';
