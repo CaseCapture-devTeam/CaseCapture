@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -51,10 +52,16 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
   const sp = getSpecialty(c.specialty);
   const url = objectUrl(cover?.thumb);
   const templatesOn = useGlobalFeatures().templates;
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
     <article
+      // Long-press (touch) or right-click opens OUR menu instead of the browser's link/image menu.
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenuOpen(true);
+      }}
       className={cx(
-        'group relative isolate flex flex-col overflow-hidden rounded-[var(--radius)] border bg-surface',
+        'group relative isolate flex flex-col overflow-hidden rounded-[var(--radius)] border bg-surface [-webkit-touch-callout:none]',
         'transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:shadow-md',
         selected ? 'border-accent ring-2 ring-accent/25' : 'border-line',
       )}
@@ -100,7 +107,13 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
           </div>
         </div>
       </Link>
-      <div className="absolute end-2 top-2 flex gap-1 opacity-100 sm:opacity-0 sm:transition-opacity sm:duration-150 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+      {/* Always visible on touch screens (phones, tablets); on a mouse device it appears on hover or keyboard focus. */}
+      <div
+        className={cx(
+          'absolute end-2 top-2 flex gap-1 transition-opacity duration-150',
+          !menuOpen && 'pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100',
+        )}
+      >
         {onSelect && (
           <label className="grid size-8 cursor-pointer place-items-center rounded-lg bg-surface/90 shadow-sm backdrop-blur">
             <input type="checkbox" checked={!!selected} onChange={(e) => onSelect(e.target.checked)} className="size-4 accent-[var(--accent)]" aria-label="Select" />
@@ -113,6 +126,8 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
             </IconButton>
           }
           items={menuItems(c, actions, t, templatesOn)}
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
         />
       </div>
     </article>
@@ -126,8 +141,15 @@ export function CaseRow({ c, actions }: { c: CaseRecord; actions: CaseActions })
   const sp = getSpecialty(c.specialty);
   const url = objectUrl(cover?.thumb);
   const templatesOn = useGlobalFeatures().templates;
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <div className="group flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors duration-150 hover:bg-surface-2">
+    <div
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenuOpen(true);
+      }}
+      className="group flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors duration-150 hover:bg-surface-2 [-webkit-touch-callout:none]"
+    >
       <Link to={c.deletedAt ? '#' : `/cases/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3">
         <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-surface-2">{url && <img src={url} alt="" className="size-full object-cover" loading="lazy" />}</div>
         <div className="min-w-0 flex-1">
@@ -149,6 +171,8 @@ export function CaseRow({ c, actions }: { c: CaseRecord; actions: CaseActions })
           </IconButton>
         }
         items={menuItems(c, actions, t, templatesOn)}
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
       />
     </div>
   );

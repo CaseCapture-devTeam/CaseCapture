@@ -132,9 +132,22 @@ export interface MenuItem {
   disabled?: boolean;
   separatorBefore?: boolean;
 }
-export function Menu({ trigger, items, align = 'end' }: { trigger: ReactNode; items: MenuItem[]; align?: 'start' | 'end' }) {
+export function Menu({
+  trigger,
+  items,
+  align = 'end',
+  open,
+  onOpenChange,
+}: {
+  trigger: ReactNode;
+  items: MenuItem[];
+  align?: 'start' | 'end';
+  /** Optional control from outside (e.g. a long-press on a card opens its menu). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   return (
-    <RMenu.Root>
+    <RMenu.Root open={open} onOpenChange={onOpenChange}>
       <RMenu.Trigger asChild>{trigger}</RMenu.Trigger>
       <RMenu.Portal>
         <RMenu.Content
