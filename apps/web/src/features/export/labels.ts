@@ -25,6 +25,7 @@ export interface DeckLabels {
   clickToAdd: string;
   years: string;
   thankYou: string;
+  caseType: string;
 }
 
 const en: DeckLabels = {
@@ -53,6 +54,7 @@ const en: DeckLabels = {
   clickToAdd: 'Click a frame, then its picture icon, to add a photo.',
   years: 'years',
   thankYou: 'Thank you',
+  caseType: 'Case type',
 };
 
 const ar: DeckLabels = {
@@ -81,6 +83,7 @@ const ar: DeckLabels = {
   clickToAdd: 'اضغط على الإطار ثم أيقونة الصورة لإضافة صورة.',
   years: 'سنة',
   thankYou: 'شكرًا لكم',
+  caseType: 'نوع الحالة',
 };
 
 export const deckLabels = (lang: 'en' | 'ar') => (lang === 'ar' ? ar : en);

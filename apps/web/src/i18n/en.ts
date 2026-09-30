@@ -3,7 +3,7 @@ import { accountExtra, appConfig, authExtra, legal, profile } from './console/mi
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
-  nav: { home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', admin: 'Console', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
+  nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', admin: 'Console', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
   common: {
     save: 'Save', cancel: 'Cancel', close: 'Close', delete: 'Delete', remove: 'Remove', add: 'Add', edit: 'Edit', done: 'Done',
     back: 'Back', next: 'Next', undo: 'Undo', redo: 'Redo', search: 'Search', optional: 'optional', open: 'Open', rename: 'Rename',
@@ -52,10 +52,13 @@ const en = {
     drop: 'Drop photos here, paste, or', browse: 'browse', camera: 'Take photo', dropActive: 'Release to add photos',
     processing: 'Processing {{done}} / {{total}}…', shotList: 'Shot checklist', shotListHint: 'Standard records for this specialty',
     moveAll: 'Move all to…', cover: 'Cover strip', hero: 'Beside name', before: 'Before', after: 'After',
-    moveTo: 'Category', earlier: 'Move earlier', later: 'Move later', coverSummary_zero: 'No photos picked for the cover yet — we’ll auto-pick the best ones.',
-    coverSummary_one: '1 photo on the cover strip', coverSummary_other: '{{count}} photos on the cover strip', empty: 'No photos yet',
+    moveTo: 'Category', earlier: 'Move earlier', later: 'Move later', empty: 'No photos yet',
     tips: 'Tip: filenames like front, right, occlusal, profile, opg, ceph sort themselves.', deleted: 'Photo removed', learned: 'Got it — similar photos will go to “{{cat}}” next time.',
     rotate: 'Rotate', view: 'View',
+    pick: 'Choose photos to upload', roleCover: 'Cover', options: 'Photo options',
+    tipCover: 'Show on the cover strip', tipHero: 'Show beside the patient’s name', tipBefore: 'Use as a “before” photo', tipAfter: 'Use as an “after” photo',
+    coverAuto: 'Nothing picked yet — this is what we’ll use. Tap a star to choose your own.', coverTapStar: 'Tap the star on a photo to add or remove it.',
+    coverOver: 'Only the first 5 fit on the cover slide.', coverNone: 'No photos yet.', jumpTo: 'Go to {{name}}',
   },
   patient: {
     title: 'Patient details', subtitle: 'Appears on your cover slide.', ocr: 'Auto-fill from X-ray', ocrHint: 'Reads the name, date of birth and age printed on your uploaded X-ray header.',
@@ -64,9 +67,11 @@ const en = {
     name: 'Patient name', namePh: 'e.g. Moaz Abd El Fattah', age: 'Age', agePh: 'e.g. 12', dob: 'Date of birth', gender: 'Gender', male: 'Male', female: 'Female',
     fileNo: 'File no.', cc: 'Chief complaint', ccHint: 'Pick a common one or type the patient’s own words.', ccPh: 'In the patient’s words…',
     doctor: 'Presented by', doctorHint: 'We add “Dr.” for you.', casetype: 'Case type',
+    ocrBanner: 'Have an X-ray with the patient’s name on it?',
+    ccPick: 'Common complaints', ccTapAdd: 'Tap to add', ccTapRemove: 'Tap to remove', ccAdded: 'Added “{{phrase}}”', ccRemoved: 'Removed “{{phrase}}”',
   },
-  findings: { title: 'Key findings', subtitle: 'Highlights for the cover slide. Flag anything clinically important.', add: 'Add finding', flag: 'Flag', flagged: 'Flagged', quickAdd: 'Suggestions', placeholder: 'Type a finding & press Enter', empty: 'No findings yet — tap a suggestion or type one.' },
-  chips: { typeEnter: 'Type & press Enter…', suggestions: 'Suggestions', learnedHint: 'Learned from your cases', pin: 'Pin to top', unpin: 'Unpin', hide: 'Hide suggestion', highlight: 'Click to highlight in the file', showMore: 'Show {{count}} more', showLess: 'Show less' },
+  findings: { title: 'Key findings', subtitle: 'Highlights for the cover slide. Flag anything clinically important.', add: 'Add finding', flag: 'Flag', flagged: 'Flagged', quickAdd: 'Suggestions', placeholder: 'Type a finding & press Enter', flagHint: 'Tap a finding to flag it as important', empty: 'No findings yet — tap a suggestion or type one.' },
+  chips: { add: 'Add', selected: 'Added items', typeEnter: 'Type & press Enter…', suggestions: 'Suggestions', learnedHint: 'Learned from your cases', pin: 'Pin to top', unpin: 'Unpin', hide: 'Hide suggestion', highlight: 'Click to highlight in the file', showMore: 'Show {{count}} more', showLess: 'Show less' },
   problem: { subtitle: 'Add points per column. Click a point to highlight it (yellow) in the final file. Empty columns are hidden.' },
   plan: { subtitle: 'Choose the case type, then add one or more values per row.', addRow: 'Add row', rowLabel: 'Row label', removeRow: 'Remove row', valuePh: 'Add a value & press Enter…' },
   justify: { subtitle: 'Why did you choose each part of the plan? Your usual reasons are suggested first.', empty: 'Fill in the treatment plan first — your choices appear here to justify.', placeholder: 'Why this choice?', autofill: 'Fill with my usual reasons', filled: 'Filled {{count}} rationales' },

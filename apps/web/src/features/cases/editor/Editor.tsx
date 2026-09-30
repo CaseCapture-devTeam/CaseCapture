@@ -2,14 +2,16 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleAlert, Cloud, FileDown, Redo2, Undo2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleAlert, Cloud, FileDown, Menu as MenuIcon, Redo2, Undo2 } from 'lucide-react';
 import { useEditor, getSpecialty, useSpecialties } from '@/app/stores';
+import { useNavMenu } from '@/app/navMenu';
 import { Button, EmptyState, IconButton, cx } from '@/ui/primitives';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { useLightbox } from '@/ui/Lightbox';
 import { SyncIndicator } from '@/features/sync/SyncIndicator';
 import { objectUrl, useMediaQuery, useRelativeTime, useTick } from '@/lib/hooks';
 import { stepsFor, type StepId } from './steps';
+import { hasNativeUndo } from './keys';
 import { CaseMenu } from './CaseMenu';
 import { PhotosStep } from './PhotosStep';
 import { PatientStep } from './PatientStep';
@@ -53,7 +55,8 @@ export default function Editor() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
-      const typing = /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName);
+      // Ctrl+Z belongs to the browser only while typing in a field that has text; from chips and buttons it undoes the last change.
+      const typing = hasNativeUndo(e.target as Element | null);
       if (mod && e.key.toLowerCase() === 'z' && !typing) {
         e.preventDefault();
         if (e.shiftKey) useEditor.getState().redo();
@@ -115,6 +118,17 @@ export default function Editor() {
     <div className="flex h-dvh flex-col">
       {/* Top bar */}
       <header className="z-[var(--z-sticky)] flex h-16 shrink-0 items-center gap-2 border-b border-line bg-surface px-2 sm:gap-3 sm:px-4">
+        {/* Phones have no side rail: this opens the same menu the rail expands into. */}
+        <button
+          type="button"
+          onClick={() => useNavMenu.getState().show()}
+          aria-label={t('nav.menu')}
+          aria-haspopup="dialog"
+          title={t('nav.menu')}
+          className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2 md:hidden"
+        >
+          <MenuIcon className="size-5" />
+        </button>
         <Link to="/cases" aria-label={t('nav.cases')} className="grid size-10 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2">
           <ArrowLeft className="size-5 rtl:rotate-180" />
         </Link>

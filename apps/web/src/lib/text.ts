@@ -25,3 +25,25 @@ export const uid = (n = 12) => {
 };
 
 export const eqi = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Split typed chip text on commas (English "," and Arabic "،"): "a, b،c" → ["a", "b", "c"]. Empty pieces are dropped. */
+export function splitChipText(raw: string): string[] {
+  return raw
+    .split(/[,،]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
+/** "Presented by" for a new case: what the dentist saved in Settings, else the name on their account. */
+export function pickDoctorName(saved: string | undefined, accountName: string | undefined): string {
+  return (saved ?? '').trim() || (accountName ?? '').trim();
+}
+
+/**
+ * The name to copy from the account into Settings — only the first time, and only while Settings has no name. Once seeded
+ * (or once the dentist has typed their own), it never fills the field again, even if they clear it.
+ */
+export function doctorToSeed(saved: string | undefined, alreadySeeded: boolean, accountName: string | undefined): string | null {
+  if (alreadySeeded || (saved ?? '').trim()) return null;
+  return (accountName ?? '').trim() || null;
+}

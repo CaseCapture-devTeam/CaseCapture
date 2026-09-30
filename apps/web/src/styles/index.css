@@ -124,6 +124,8 @@
 :root {
   --z-sticky: 10;
   --z-nav: 20;
+  /* The menu panel: over the page and the rail, under popovers (its sync and bell pop-ups) and dialogs. */
+  --z-drawer: 30;
   --z-popover: 40;
   --z-modal: 50;
   --z-toast: 60;

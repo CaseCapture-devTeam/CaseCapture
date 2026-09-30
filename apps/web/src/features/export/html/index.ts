@@ -5,6 +5,7 @@ import { blobToDataUrl } from '@/features/photos/service';
 import { catPhotos, type DeckContext } from '../context';
 import { ISTYLES, WEB_FONTS } from '../styles';
 import { buildCaseHTML } from './buildCaseHtml';
+import { planDisplayRows } from '../planRows';
 
 const fontCache = new Map<string, string>();
 async function fontDataUrl(file: string): Promise<string> {
@@ -36,14 +37,13 @@ export async function caseHtmlData(ctx: DeckContext) {
     if (hidden.has(`photos:${cat.id}`)) return;
     catPhotos(ctx, cat.id).forEach((p) => gallery.push({ src: p.dataUrl, label: cat.label }));
   });
-  const plan = c.plan
-    .filter((r) => r.label.trim())
-    .map((r) => {
-      const values = r.values.filter((v) => v.trim());
-      const why = values.map((v) => c.justify[justifyKey(r.label.trim(), v.trim())]).find(Boolean) || '';
-      return { label: r.label, values, why };
-    })
-    .filter((r) => r.values.length);
+  const planRows = planDisplayRows(c, ctx.L.caseType, { dropEmpty: true });
+  // A page whose plan is empty keeps hiding the section: the case type alone is not a plan.
+  const plan = (planRows.some((r) => !r.caseType) ? planRows : []).map((r) => ({
+    label: r.label,
+    values: r.values,
+    why: r.caseType ? '' : r.values.map((v) => c.justify[justifyKey(r.label.trim(), v.trim())]).find(Boolean) || '',
+  }));
 
   const st = ISTYLES[c.output.istyle] ?? ISTYLES.aurora;
   // The style's own `name` must not overwrite the patient's name.

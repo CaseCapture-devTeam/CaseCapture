@@ -5,6 +5,8 @@ import { startSync, stopSync } from '@/features/sync/engine';
 import { startBilling, stopBilling } from '@/features/billing/lifecycle';
 import { useSession } from '@/features/auth/session';
 import { startContentRefresh, stopContentRefresh } from '@/features/content/store';
+import { kvGet, kvSet } from '@/storage/db';
+import { doctorToSeed } from '@/lib/text';
 
 /**
  * The in-memory stores mirror ONE dentist's on-device database. Call this right after that database is open
@@ -13,7 +15,11 @@ import { startContentRefresh, stopContentRefresh } from '@/features/content/stor
  */
 export function loadUserState() {
   const ignore = (e: unknown) => console.warn('Could not load saved data', e);
-  void useSettings.getState().load().catch(ignore);
+  void useSettings
+    .getState()
+    .load()
+    .then(seedDoctorName)
+    .catch(ignore);
   void useSpecialties.getState().load().catch(ignore);
   void useLearning.getState().load().catch(ignore);
   void purgeTrash().catch(ignore);
@@ -26,6 +32,16 @@ export function loadUserState() {
     // The owner's published content: fetch now, then every 6 hours (a sync also triggers it when a newer version exists).
     startContentRefresh();
   }
+}
+
+/** First time only: copy the account name into Settings ("Your name") so it shows there and on every new case. */
+async function seedDoctorName() {
+  const settings = useSettings.getState();
+  const name = useSession.getState().user?.name;
+  const seeded = await kvGet<boolean>('doctorSeeded', false);
+  const next = doctorToSeed(settings.doctor, seeded, name);
+  if (next) settings.patch({ doctor: next });
+  if (!seeded && (next || settings.doctor.trim())) await kvSet('doctorSeeded', true);
 }
 
 export function resetUserState() {

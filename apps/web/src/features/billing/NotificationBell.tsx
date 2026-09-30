@@ -61,14 +61,14 @@ export function NotificationBell({ variant = 'icon', compact = false }: { varian
             className={cx(
               'flex h-10 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium text-rail-text',
               'transition-[background-color,color] duration-150 hover:bg-rail-active/70 hover:text-white data-[state=open]:bg-rail-active data-[state=open]:text-white',
-              compact ? 'justify-center' : 'justify-center lg:justify-start',
+              compact ? 'justify-center' : 'justify-start',
             )}
           >
             <span className="relative">
               <Icon className="size-5" aria-hidden />
               {badge}
             </span>
-            <span className={cx('hidden', !compact && 'lg:inline')}>{t('bell.label')}</span>
+            <span className={cx(compact && 'hidden')}>{t('bell.label')}</span>
           </button>
         ) : (
           <button

@@ -5,7 +5,7 @@ import { accountExtra, appConfig, authExtra, legal, profile } from './console/mi
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
-  nav: { home: 'الرئيسية', cases: 'الحالات', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', admin: 'لوحة التحكم', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
+  nav: { menu: 'القائمة', main: 'التنقل الرئيسي', home: 'الرئيسية', cases: 'الحالات', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', admin: 'لوحة التحكم', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
   common: {
     save: 'حفظ', cancel: 'إلغاء', close: 'إغلاق', delete: 'حذف', remove: 'إزالة', add: 'إضافة', edit: 'تعديل', done: 'تم',
     back: 'رجوع', next: 'التالي', undo: 'تراجع', redo: 'إعادة', search: 'بحث', optional: 'اختياري', open: 'فتح', rename: 'إعادة تسمية',
@@ -55,10 +55,12 @@ const ar = {
     processing: 'جارٍ المعالجة {{done}} / {{total}}…', shotList: 'قائمة الصور', shotListHint: 'السجلات القياسية لهذا التخصص',
     moveAll: 'نقل الكل إلى…', cover: 'شريط الغلاف', hero: 'بجانب الاسم', before: 'قبل', after: 'بعد',
     moveTo: 'التصنيف', earlier: 'تقديم', later: 'تأخير',
-    coverSummary_zero: 'لم تختر صورًا للغلاف بعد — سنختار أفضلها تلقائيًا.', coverSummary_one: 'صورة واحدة على شريط الغلاف', coverSummary_two: 'صورتان على شريط الغلاف',
-    coverSummary_few: '{{count}} صور على شريط الغلاف', coverSummary_many: '{{count}} صورة على شريط الغلاف', coverSummary_other: '{{count}} صورة على شريط الغلاف',
     empty: 'لا توجد صور بعد', tips: 'نصيحة: أسماء الملفات مثل front وright وocclusal وprofile وopg وceph تُصنَّف تلقائيًا.', deleted: 'تمت إزالة الصورة', learned: 'حسنًا — الصور المشابهة ستذهب إلى «{{cat}}» في المرة القادمة.',
     rotate: 'تدوير', view: 'عرض',
+    pick: 'اختر الصور لرفعها', roleCover: 'الغلاف', options: 'خيارات الصورة',
+    tipCover: 'عرضها في شريط الغلاف', tipHero: 'عرضها بجانب اسم المريض', tipBefore: 'استخدامها كصورة «قبل»', tipAfter: 'استخدامها كصورة «بعد»',
+    coverAuto: 'لم تختر شيئًا بعد — هذه الصور التي سنستخدمها. اضغط على النجمة لاختيار صورك.', coverTapStar: 'اضغط على النجمة في الصورة لإضافتها أو إزالتها.',
+    coverOver: 'أول 5 صور فقط تتسع في شريحة الغلاف.', coverNone: 'لا توجد صور بعد.', jumpTo: 'الانتقال إلى {{name}}',
   },
   patient: {
     title: 'بيانات المريض', subtitle: 'تظهر في شريحة الغلاف.', ocr: 'تعبئة تلقائية من الأشعة', ocrHint: 'يقرأ الاسم وتاريخ الميلاد والعمر المطبوعة أعلى صورة الأشعة.',
@@ -67,9 +69,11 @@ const ar = {
     name: 'اسم المريض', namePh: 'مثال: معاذ عبد الفتاح', age: 'العمر', agePh: 'مثال: 12', dob: 'تاريخ الميلاد', gender: 'النوع', male: 'ذكر', female: 'أنثى',
     fileNo: 'رقم الملف', cc: 'الشكوى الرئيسية', ccHint: 'اختر شكوى شائعة أو اكتب كلمات المريض.', ccPh: 'بكلمات المريض…',
     doctor: 'تقديم', doctorHint: 'نضيف «د.» تلقائيًا.', casetype: 'نوع الحالة',
+    ocrBanner: 'هل لديك أشعة عليها اسم المريض؟',
+    ccPick: 'شكاوى شائعة', ccTapAdd: 'اضغط للإضافة', ccTapRemove: 'اضغط للإزالة', ccAdded: 'تمت إضافة «{{phrase}}»', ccRemoved: 'تمت إزالة «{{phrase}}»',
   },
-  findings: { title: 'أهم النتائج', subtitle: 'أبرز النقاط لشريحة الغلاف. ضع علامة على أي نقطة مهمة سريريًا.', add: 'إضافة نتيجة', flag: 'تنبيه', flagged: 'مُنبَّه', quickAdd: 'اقتراحات', placeholder: 'اكتب نتيجة واضغط Enter', empty: 'لا توجد نتائج بعد — اختر اقتراحًا أو اكتب واحدة.' },
-  chips: { typeEnter: 'اكتب واضغط Enter…', suggestions: 'اقتراحات', learnedHint: 'تعلّمها من حالاتك', pin: 'تثبيت في الأعلى', unpin: 'إلغاء التثبيت', hide: 'إخفاء الاقتراح', highlight: 'اضغط للتمييز في الملف', showMore: 'عرض {{count}} أخرى', showLess: 'عرض أقل' },
+  findings: { title: 'أهم النتائج', subtitle: 'أبرز النقاط لشريحة الغلاف. ضع علامة على أي نقطة مهمة سريريًا.', add: 'إضافة نتيجة', flag: 'تنبيه', flagged: 'مُنبَّه', quickAdd: 'اقتراحات', placeholder: 'اكتب نتيجة واضغط Enter', flagHint: 'اضغط على النتيجة لتمييزها كمهمة', empty: 'لا توجد نتائج بعد — اختر اقتراحًا أو اكتب واحدة.' },
+  chips: { add: 'إضافة', selected: 'العناصر المضافة', typeEnter: 'اكتب واضغط Enter…', suggestions: 'اقتراحات', learnedHint: 'تعلّمها من حالاتك', pin: 'تثبيت في الأعلى', unpin: 'إلغاء التثبيت', hide: 'إخفاء الاقتراح', highlight: 'اضغط للتمييز في الملف', showMore: 'عرض {{count}} أخرى', showLess: 'عرض أقل' },
   problem: { subtitle: 'أضف النقاط في كل عمود. اضغط على نقطة لتمييزها (بالأصفر) في الملف النهائي. الأعمدة الفارغة تُخفى.' },
   plan: { subtitle: 'اختر نوع الحالة، ثم أضف قيمة أو أكثر لكل صف.', addRow: 'إضافة صف', rowLabel: 'عنوان الصف', removeRow: 'حذف الصف', valuePh: 'أضف قيمة واضغط Enter…' },
   justify: { subtitle: 'لماذا اخترت كل جزء من الخطة؟ تظهر أسبابك المعتادة أولًا.', empty: 'املأ خطة العلاج أولًا — ستظهر اختياراتك هنا لتبريرها.', placeholder: 'لماذا هذا الاختيار؟', autofill: 'املأ بأسبابي المعتادة', filled: 'تمت تعبئة {{count}} مبررات' },

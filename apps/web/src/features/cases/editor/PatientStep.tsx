@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Sparkles, Wand2 } from 'lucide-react';
+import { Check, Sparkles, Wand2 } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { useLearning, useSuggestions } from '@/features/learning/engine';
@@ -9,15 +9,18 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 import { trackFeature } from '@/features/sync/caseEvents';
 import type { Patient } from '@/domain/types';
 import { Button, Card, Field, Input, SectionTitle, Segmented, Textarea, cx } from '@/ui/primitives';
+import { toast } from '@/ui/overlays';
+import { ccHas, ccToggle } from './complaint';
 
 const RADIOGRAPH_KINDS = new Set(['opg', 'ceph', 'rad']);
 
 export function PatientStep() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const ar = i18n.language === 'ar';
   const c = useEditor((s) => s.c)!;
   const photos = useEditor((s) => s.photos);
   const sp = getSpecialty(c.specialty);
-  const use = useLearning((s) => s.use);
+  const recordUse = useLearning((s) => s.use);
   const ccField = `${c.specialty}|cc`;
   const ccSuggestions = useSuggestions(ccField, sp.cc, { limit: 8 });
 
@@ -30,10 +33,23 @@ export function PatientStep() {
       Object.assign(d.patient, fields);
     }, coalesce);
 
+  const radiographs = useMemo(() => {
+    const kindById = new Map(photoCategoriesFor(sp).map((cat) => [cat.id, cat.kind]));
+    return photos.filter((p) => RADIOGRAPH_KINDS.has(kindById.get(p.category) ?? ''));
+  }, [photos, sp]);
+
+  /** Tap a suggestion to add it to the complaint, tap again to remove it; the toast offers a one-tap undo. */
+  const toggleCc = (phrase: string) => {
+    const before = useEditor.getState().c?.patient.cc ?? '';
+    const { text, added } = ccToggle(before, phrase, ar);
+    patch({ cc: text });
+    if (added) recordUse(ccField, phrase, sp.cc);
+    toast(t(added ? 'patient.ccAdded' : 'patient.ccRemoved', { phrase }), {
+      action: { label: t('common.undo'), run: () => patch({ cc: before }) },
+    });
+  };
+
   const runOcr = async () => {
-    const cats = photoCategoriesFor(sp);
-    const kindById = new Map(cats.map((cat) => [cat.id, cat.kind]));
-    const radiographs = photos.filter((p) => RADIOGRAPH_KINDS.has(kindById.get(p.category) ?? ''));
     const source = radiographs.length ? radiographs : photos;
     if (!source.length) {
       setOcrStatus(t('patient.ocrNoImages'));
@@ -76,6 +92,23 @@ export function PatientStep() {
   return (
     <div className="flex flex-col gap-6">
       <SectionTitle title={t('steps.patient')} subtitle={t('patient.subtitle')} />
+
+      {ocrOn && radiographs.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius)] border border-accent/30 bg-accent-soft px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-[14px] font-bold text-ink">{t('patient.ocrBanner')}</div>
+            <p className="text-[12.5px] text-ink-2">{t('patient.ocrHint')}</p>
+            {ocrStatus && (
+              <p className="mt-1 text-[13px] font-medium text-ink" role="status">
+                {ocrStatus}
+              </p>
+            )}
+          </div>
+          <Button variant="secondary" icon={<Wand2 className="size-4" />} loading={ocrBusy} onClick={() => void runOcr()} className="min-h-11">
+            {t('patient.ocr')}
+          </Button>
+        </div>
+      )}
 
       <Card className="p-4 sm:p-5">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -131,26 +164,31 @@ export function PatientStep() {
           <Textarea id="p-cc" value={c.patient.cc} placeholder={t('patient.ccPh')} onChange={(e) => patch({ cc: e.target.value }, 'patient.cc')} />
         </Field>
         {ccSuggestions.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {ccSuggestions.map((s) => (
-              <button
-                key={s.value}
-                type="button"
-                onClick={() => {
-                  patch({ cc: s.value });
-                  use(ccField, s.value, sp.cc);
-                }}
-                className={cx(
-                  'inline-flex min-h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-medium transition-colors duration-150',
-                  s.learned
-                    ? 'border-accent/35 bg-accent-soft text-accent-text'
-                    : 'border-line bg-surface text-ink-2 hover:border-accent hover:text-accent-text',
-                )}
-              >
-                {s.learned && <Sparkles className="size-3 opacity-70" />}
-                {s.value}
-              </button>
-            ))}
+          <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={t('patient.ccPick')}>
+            {ccSuggestions.map((s) => {
+              const on = ccHas(c.patient.cc, s.value);
+              return (
+                <button
+                  key={s.value}
+                  type="button"
+                  aria-pressed={on}
+                  title={on ? t('patient.ccTapRemove') : t('patient.ccTapAdd')}
+                  onClick={() => toggleCc(s.value)}
+                  className={cx(
+                    'inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium pointer-coarse:min-h-11',
+                    'transition-[background-color,border-color,color] duration-150',
+                    on
+                      ? 'border-transparent bg-accent text-on-accent'
+                      : s.learned
+                        ? 'border-accent/35 bg-accent-soft text-accent-text hover:border-accent'
+                        : 'border-line bg-surface text-ink-2 hover:border-accent hover:text-accent-text',
+                  )}
+                >
+                  {on ? <Check className="size-3.5" aria-hidden /> : s.learned && <Sparkles className="size-3 opacity-70" aria-hidden />}
+                  {s.value}
+                </button>
+              );
+            })}
           </div>
         )}
       </Card>
@@ -168,19 +206,6 @@ export function PatientStep() {
             className="flex-wrap"
           />
         </Field>
-      </Card>
-
-      <Card className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[14px] font-bold text-ink">{t('patient.ocr')}</div>
-            <p className="text-[12.5px] text-ink-3">{ocrOn ? t('patient.ocrHint') : t('appConfig.featureOff')}</p>
-          </div>
-          <Button variant="secondary" icon={<Wand2 className="size-4" />} loading={ocrBusy} disabled={!ocrOn} onClick={() => void runOcr()}>
-            {t('patient.ocr')}
-          </Button>
-        </div>
-        {ocrStatus && <p className="mt-2 text-[13px] text-ink-2">{ocrStatus}</p>}
       </Card>
     </div>
   );

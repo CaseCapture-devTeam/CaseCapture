@@ -13,6 +13,7 @@ import { trackCaseCreated } from '@/features/sync/caseEvents';
 import { useContent } from '@/features/content/store';
 import { newCaseOutput, planCodeOf } from '@/features/content/access';
 import { useSession } from '@/features/auth/session';
+import { pickDoctorName } from '@/lib/text';
 import { blankCase, DEFAULT_OUTPUT, saveCase } from './repo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 
@@ -39,7 +40,8 @@ export async function createCase(specialtyId: string): Promise<string | null> {
     .sortBy('updatedAt');
   const prev = last[0];
   const c = blankCase(sp, {
-    doctor: s.doctor,
+    // The name in Settings, else the name on the dentist's account, so "Presented by" is never blank for a signed-in dentist.
+    doctor: pickDoctorName(s.doctor, useSession.getState().user?.name),
     // A specialty used before starts from the dentist's last choices; otherwise from the owner's export defaults (as far as the plan allows).
     output: prev
       ? { ...prev.output }

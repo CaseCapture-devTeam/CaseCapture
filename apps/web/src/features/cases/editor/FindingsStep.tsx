@@ -37,24 +37,18 @@ export function FindingsStep() {
           context={caseValues(c)}
           placeholder={t('findings.placeholder')}
           chipTone={(v) => (c.findings.find((f) => f.text === v.text)?.flag ? 'flag' : 'default')}
-          renderChipExtra={(_v, i) => {
-            const flagged = !!c.findings[i]?.flag;
-            return (
-              <button
-                type="button"
-                aria-label={t('findings.flag')}
-                aria-pressed={flagged}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleFlag(i);
-                }}
-                className={cx('grid size-6 place-items-center rounded-full transition-colors duration-150', flagged ? 'text-danger' : 'opacity-70 hover:opacity-100')}
-              >
-                <Flag className="size-3.5" fill={flagged ? 'currentColor' : 'none'} />
-              </button>
-            );
-          }}
+          onToggle={toggleFlag}
+          isOn={(_v, i) => !!c.findings[i]?.flag}
+          toggleLabel={t('findings.flagHint')}
+          renderChipExtra={(_v, i) => (
+            <Flag
+              aria-hidden
+              className={cx('size-3.5 shrink-0 transition-opacity duration-150', c.findings[i]?.flag ? 'opacity-100' : 'opacity-60')}
+              fill={c.findings[i]?.flag ? 'currentColor' : 'none'}
+            />
+          )}
         />
+        <p className="mt-2 text-[12.5px] text-ink-3">{t('findings.flagHint')}</p>
         {c.findings.length === 0 && <p className="mt-2 text-[12.5px] text-ink-3">{t('findings.empty')}</p>}
       </Card>
     </div>

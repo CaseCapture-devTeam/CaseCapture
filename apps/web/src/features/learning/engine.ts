@@ -142,36 +142,90 @@ export const planField = (sp: string, label: string) => `${sp}|plan.${label.trim
 export const whyField = (sp: string, label: string, value: string) =>
   `${sp}|why.${label.trim().toLowerCase()}.${value.trim().toLowerCase()}`;
 
+export interface RankOpts {
+  exclude?: readonly string[];
+  context?: readonly string[];
+  limit?: number;
+  /**
+   * Field prefix such as "ortho|". When set, values learned in EVERY other field that starts with it are suggested too
+   * (after the ones learned in this exact field). Rationales, chief complaints and case types are never pooled.
+   */
+  pool?: string;
+  /** Other exact fields whose learned values count like this field's own (e.g. an older key for the same field). */
+  alsoFields?: readonly string[];
+  /** Curated presets of the pooled fields; shown after the field's own presets. */
+  poolPresets?: readonly string[];
+}
+
+/** Fields that only make sense on their own and are never mixed into another field's suggestions. */
+const POOL_SKIP = /^(why\.|cc$|casetype$)/;
+
 /**
  * Rank suggestions for a field. Presets keep their curated order when nothing has been learned;
  * learned values (and those that co-occur with `context`) move ahead of them.
+ *
+ * With `pool`, values learned in sibling fields are merged in (deduplicated by lower-cased value). The order is then:
+ * learned in this field, learned elsewhere, unlearned presets of this field, unlearned presets of the pooled fields.
  */
 export function rank(
   state: Pick<LearningState, 'items' | 'pairs'>,
   field: string,
   presets: readonly string[],
-  opts: { exclude?: readonly string[]; context?: readonly string[]; limit?: number } = {},
+  opts: RankOpts = {},
 ): Suggestion[] {
   const now = Date.now();
   const excluded = new Set((opts.exclude ?? []).map((x) => x.trim().toLowerCase()));
-  const byKey = new Map<string, Suggestion>();
+  const byKey = new Map<string, Suggestion & { tier: number }>();
+  const exactFields = new Set([field, ...(opts.alsoFields ?? [])]);
 
   presets.forEach((p, i) => {
-    byKey.set(p.toLowerCase(), { value: p, score: 1 - i * 0.001, learned: false, custom: false, pinned: false });
+    byKey.set(p.toLowerCase(), { value: p, score: 1 - i * 0.001, learned: false, custom: false, pinned: false, tier: 2 });
   });
+  (opts.poolPresets ?? []).forEach((p, i) => {
+    const key = p.toLowerCase();
+    if (!byKey.has(key)) byKey.set(key, { value: p, score: 0.5 - i * 0.0001, learned: false, custom: false, pinned: false, tier: 3 });
+  });
+
+  const recencyOf = (it: LearnedItem) => (it.lastUsed ? Math.pow(0.5, (now - it.lastUsed) / HALF_LIFE_MS) : 0);
+  const pool = opts.pool;
+  // Usage of values learned in other fields, merged per value.
+  const pooled = new Map<string, { value: string; count: number; last: number; custom: boolean }>();
+
   for (const it of state.items.values()) {
-    if (it.field !== field) continue;
     const key = it.value.toLowerCase();
-    const base = byKey.get(key);
-    const recency = it.lastUsed ? Math.pow(0.5, (now - it.lastUsed) / HALF_LIFE_MS) : 0;
-    const s: Suggestion = {
-      value: base?.value ?? it.value,
-      score: (base?.score ?? 0.5) + it.count * 2 + recency * 4 + (it.pinned ? 1000 : 0) - (it.hidden ? 1e6 : 0),
-      learned: it.count > 0,
-      custom: it.custom,
-      pinned: it.pinned,
-    };
-    byKey.set(key, s);
+    if (exactFields.has(it.field)) {
+      const base = byKey.get(key);
+      const learnedNow = it.count > 0 || it.pinned;
+      byKey.set(key, {
+        value: base?.value ?? it.value,
+        score:
+          (base?.score ?? 0.5) + it.count * 2 + recencyOf(it) * 4 + (it.pinned ? 1000 : 0) - (it.hidden && it.field === field ? 1e6 : 0),
+        learned: it.count > 0 || !!base?.learned,
+        custom: it.custom,
+        pinned: it.pinned || !!base?.pinned,
+        tier: learnedNow ? 0 : (base?.tier ?? 2),
+      });
+    } else if (pool && it.field.startsWith(pool) && !POOL_SKIP.test(it.field.slice(pool.length)) && !it.hidden && it.count > 0) {
+      const cur = pooled.get(key);
+      if (cur) {
+        cur.count += it.count;
+        cur.last = Math.max(cur.last, it.lastUsed);
+      } else pooled.set(key, { value: it.value, count: it.count, last: it.lastUsed, custom: it.custom });
+    }
+  }
+  for (const [key, p] of pooled) {
+    const own = byKey.get(key);
+    if (own && own.tier <= 1) continue; // already learned in this field: it keeps its own place
+    const recency = p.last ? Math.pow(0.5, (now - p.last) / HALF_LIFE_MS) : 0;
+    // Curated wording wins over the learned spelling when both exist.
+    byKey.set(key, {
+      value: own?.value ?? p.value,
+      score: (own ? own.score : 0.5) + p.count * 2 + recency * 4,
+      learned: true,
+      custom: own ? false : p.custom,
+      pinned: false,
+      tier: 1,
+    });
   }
 
   if (opts.context?.length) {
@@ -184,15 +238,12 @@ export function rank(
   }
 
   const list = [...byKey.values()].filter((s) => s.score > -1000 && !excluded.has(s.value.toLowerCase()));
-  list.sort((a, b) => b.score - a.score);
-  return opts.limit ? list.slice(0, opts.limit) : list;
+  list.sort(pool ? (a, b) => a.tier - b.tier || b.score - a.score : (a, b) => b.score - a.score);
+  const out: Suggestion[] = list.map(({ tier: _tier, ...s }) => s);
+  return opts.limit ? out.slice(0, opts.limit) : out;
 }
 
-export function useSuggestions(
-  field: string,
-  presets: readonly string[],
-  opts: { exclude?: readonly string[]; context?: readonly string[]; limit?: number } = {},
-) {
+export function useSuggestions(field: string, presets: readonly string[], opts: RankOpts = {}) {
   const items = useLearning((s) => s.items);
   const pairs = useLearning((s) => s.pairs);
   return rank({ items, pairs }, field, presets, opts);

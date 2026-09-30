@@ -7,6 +7,7 @@
 import { justifyKey, type Tag } from '@/domain/types';
 import { catPhotos, type DeckContext, type DeckPhoto } from '../context';
 import { slidePlan, type SlideEntry } from '../slidePlan';
+import { planDisplayRows } from '../planRows';
 import { renderWidgetSlide } from '@/features/specialties/widgets/slides';
 
 export const HLY = 'FFE873';
@@ -400,15 +401,13 @@ function planSlide(ctx: DeckContext, t: Target, title: string) {
   const { C } = ctx;
   const s = baseSlide(ctx, t);
   header(ctx, s, title, ctx.c.casetype);
-  const rows = ctx.c.plan
-    .filter((r) => r.label.trim())
-    .map((r) => {
-      const vals = r.values.filter((v) => v.trim());
-      const valCell = vals.length > 1
-        ? { text: vals.map((v) => ({ text: '• ' + v, options: { breakLine: true } })), options: { color: '334155', fontSize: 15, valign: 'middle' } }
-        : { text: vals[0] || '—', options: { color: '334155', fontSize: 16, valign: 'middle' } };
-      return [{ text: r.label, options: { bold: true, color: C.ink, fill: { color: C.soft }, fontSize: 16, valign: 'middle' } }, valCell];
-    });
+  const rows = planDisplayRows(ctx.c, ctx.L.caseType).map((r) => {
+    const vals = r.values;
+    const valCell = vals.length > 1
+      ? { text: vals.map((v) => ({ text: '• ' + v, options: { breakLine: true } })), options: { color: '334155', fontSize: 15, valign: 'middle' } }
+      : { text: vals[0] || '—', options: { color: '334155', fontSize: 16, valign: 'middle' } };
+    return [{ text: r.label, options: { bold: true, color: C.ink, fill: { color: C.soft }, fontSize: 16, valign: 'middle' } }, valCell];
+  });
   if (rows.length) {
     const y = 1.3, h = H - y - 0.72;
     s.addTable(rows, { x: 0.6, y, w: 11.75, colW: [3.6, 11.75 - 3.6], border: tblBorder(ctx), rowH: h / rows.length, valign: 'middle', align: 'left', margin: 8 });

@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Crown, FolderOpen, Home, Languages, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon } from 'lucide-react';
+import * as RDialog from '@radix-ui/react-dialog';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { Crown, FolderOpen, Home, Languages, Menu as MenuIcon, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, X } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { setLang } from '@/i18n';
+import { useMediaQuery } from '@/lib/hooks';
 import { useNewCase } from '@/features/cases/newCase';
 import { SyncIndicator } from '@/features/sync/SyncIndicator';
 import { NotificationBell } from '@/features/billing/NotificationBell';
@@ -13,12 +16,23 @@ import { useSession } from '@/features/auth/session';
 import { MaintenanceBanner } from '@/features/appconfig/MaintenanceBanner';
 import { SyncPausedBanner } from '@/features/auth/VerifyBanner';
 import { useTheme } from './stores';
+import { useNavMenu } from './navMenu';
 
 function Logo({ compact }: { compact?: boolean }) {
   return compact ? (
     <BrandLogo variant="mark" tone="onDark" className="h-8 w-auto" />
   ) : (
     <BrandLogo variant="full" tone="onDark" className="h-7 w-auto max-w-[200px]" />
+  );
+}
+
+/** The logo is a link home, in the rail and in the drawer. */
+function HomeLogo({ compact, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Link to="/" aria-label={t('nav.home')} title={t('nav.home')} onClick={onNavigate} className="inline-flex rounded-lg">
+      <Logo compact={compact} />
+    </Link>
   );
 }
 
@@ -33,13 +47,16 @@ const NAV = [
 const ADMIN_NAV = { to: '/admin', icon: ShieldCheck, key: 'nav.admin', end: false } as const;
 
 export function AppShell() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const loc = useLocation();
   const showNew = useNewCase((s) => s.show);
-  const { mode, setMode } = useTheme();
   const isAdmin = useSession((s) => (s.user ? isStaff(s.user.role) : false));
   const navItems = isAdmin ? [...NAV, ADMIN_NAV] : NAV;
   const inEditor = /^\/cases\/[^/]+/.test(loc.pathname);
+  const isLg = useMediaQuery('(min-width: 1024px)');
+  const menuOpen = useNavMenu((s) => s.open);
+  const showMenu = useNavMenu((s) => s.show);
+  const hideMenu = useNavMenu((s) => s.hide);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem('cc.rail') === '1';
@@ -54,9 +71,18 @@ export function AppShell() {
       /* ignore */
     }
   }, [collapsed]);
-  const compact = collapsed || inEditor;
-  const nextMode = mode === 'light' ? 'dark' : mode === 'dark' ? 'system' : 'light';
-  const ThemeIcon = mode === 'light' ? Sun : mode === 'dark' ? Moon : SunMoon;
+
+  // Going to another page always closes the menu.
+  useEffect(() => {
+    hideMenu();
+  }, [loc.pathname, hideMenu]);
+
+  // On wide screens outside a case the rail itself grows and pushes the page. On tablets, and inside a case (where the
+  // page needs every pixel), the rail stays slim and the expanded menu opens as a panel over the page instead.
+  const pushMode = isLg && !inEditor;
+  const compact = !pushMode || collapsed;
+  const toggleExpanded = pushMode ? () => setCollapsed((c) => !c) : showMenu;
+  const expanded = pushMode ? !collapsed : menuOpen;
 
   return (
     <div className="min-h-dvh md:flex">
@@ -65,73 +91,21 @@ export function AppShell() {
         className={cx(
           'sticky top-0 z-[var(--z-nav)] hidden h-dvh shrink-0 flex-col bg-rail px-3 py-4 md:flex',
           'transition-[width] duration-200 ease-out',
-          compact ? 'w-[76px]' : 'w-[76px] lg:w-[248px]',
+          compact ? 'w-[76px]' : 'w-[248px]',
         )}
       >
-        <div className={cx('flex h-10 items-center px-2', !compact && 'lg:px-2.5')}>
-          <span className={cx(!compact && 'lg:hidden')}>
-            <Logo compact />
-          </span>
-          {!compact && (
-            <span className="hidden lg:block">
-              <Logo />
-            </span>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={showNew}
-          title={t('nav.newCase')}
-          className={cx(
-            'mt-6 flex h-11 items-center justify-center gap-2 rounded-xl bg-accent font-semibold text-on-accent',
-            'transition-[background-color,transform] duration-150 hover:bg-accent-hover active:translate-y-px',
-          )}
-        >
-          <Plus className="size-5" />
-          <span className={cx('hidden', !compact && 'lg:inline')}>{t('nav.newCase')}</span>
-        </button>
-
-        <nav className="mt-5 flex flex-col gap-1">
-          {navItems.map(({ to, icon: Icon, key, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              title={t(key)}
-              className={({ isActive }) =>
-                cx(
-                  'flex h-11 items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium',
-                  'transition-[background-color,color] duration-150',
-                  compact ? 'justify-center' : 'justify-center lg:justify-start',
-                  isActive ? 'bg-rail-active text-white' : 'text-rail-text hover:bg-rail-active/70 hover:text-white',
-                )
-              }
-            >
-              <Icon className="size-5 shrink-0" />
-              <span className={cx('hidden', !compact && 'lg:inline')}>{t(key)}</span>
-            </NavLink>
-          ))}
-        </nav>
-
-        <div className="mt-auto flex flex-col gap-1">
-          <div className={cx('mb-1 flex px-1', compact ? 'justify-center' : 'justify-center lg:justify-start')}>
-            <SyncIndicator tone="rail" side="top" iconOnly className={cx(!compact && 'lg:hidden')} />
-            {!compact && <SyncIndicator tone="rail" side="top" className="max-lg:hidden" />}
-          </div>
-          <NotificationBell variant="rail" compact={compact} />
-          <RailButton compact={compact} icon={<Languages className="size-5" />} label={i18n.language === 'ar' ? 'English' : 'العربية'} onClick={() => setLang(i18n.language === 'ar' ? 'en' : 'ar')} />
-          <RailButton compact={compact} icon={<ThemeIcon className="size-5" />} label={t(`settings.${mode}`)} onClick={() => setMode(nextMode)} />
-          {!inEditor && (
-            <RailButton
-              compact={compact}
-              className="hidden lg:flex"
-              icon={collapsed ? <PanelLeftOpen className="size-5 rtl:rotate-180" /> : <PanelLeftClose className="size-5 rtl:rotate-180" />}
-              label={collapsed ? t('nav.expand') : t('nav.collapse')}
-              onClick={() => setCollapsed((c) => !c)}
-            />
-          )}
-        </div>
+        <RailBody
+          compact={compact}
+          navItems={navItems}
+          onNewCase={showNew}
+          toggle={{
+            label: pushMode && !collapsed ? t('nav.collapse') : t('nav.expand'),
+            expanded,
+            popup: !pushMode,
+            onClick: toggleExpanded,
+            icon: !pushMode || collapsed ? 'open' : 'close',
+          }}
+        />
       </aside>
 
       <main className="min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0">
@@ -149,38 +123,233 @@ export function AppShell() {
 
       {/* Bottom tab bar — phones */}
       {!inEditor && (
-        <nav className="safe-bottom fixed inset-x-0 bottom-0 z-[var(--z-nav)] border-t border-line bg-surface/95 backdrop-blur md:hidden">
-          <div className="grid h-16 grid-cols-4 items-center">
+        <nav className="safe-bottom fixed inset-x-0 bottom-0 z-[var(--z-nav)] border-t border-line bg-surface/95 backdrop-blur md:hidden" aria-label={t('nav.main')}>
+          <div className="grid h-16 grid-cols-5 items-center">
             <Tab to="/" end icon={<Home className="size-[22px]" />} label={t('nav.home')} />
             <Tab to="/cases" icon={<FolderOpen className="size-[22px]" />} label={t('nav.cases')} />
-            <button type="button" onClick={showNew} className="flex flex-col items-center gap-0.5 text-[11px] font-semibold text-accent-text">
+            <button type="button" onClick={showNew} aria-label={t('nav.newCase')} className="flex flex-col items-center gap-0.5 text-[11px] font-semibold text-accent-text">
               <span className="grid size-9 place-items-center rounded-xl bg-accent text-on-accent shadow-sm">
                 <Plus className="size-5" />
               </span>
             </button>
             <Tab to="/settings" icon={<Settings className="size-[22px]" />} label={t('nav.settings')} />
+            <button
+              type="button"
+              onClick={showMenu}
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              className="flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-ink-3 transition-colors duration-150 hover:text-ink"
+            >
+              <MenuIcon className="size-[22px]" />
+              {t('nav.menu')}
+            </button>
           </div>
         </nav>
       )}
+
+      <MenuPanel navItems={navItems} onNewCase={showNew} />
     </div>
   );
 }
 
-function RailButton({ compact, icon, label, onClick, className }: { compact: boolean; icon: React.ReactNode; label: string; onClick: () => void; className?: string }) {
+type NavItem = { to: string; icon: typeof Home; key: string; end: boolean };
+
+/** Everything the rail and the menu panel share: logo, new case, pages, sync, language and theme. */
+function RailBody({
+  compact,
+  navItems,
+  onNewCase,
+  onNavigate,
+  toggle,
+  account,
+}: {
+  compact: boolean;
+  navItems: readonly NavItem[];
+  onNewCase: () => void;
+  /** Called after a page or action was chosen (the panel closes itself). */
+  onNavigate?: () => void;
+  toggle?: { label: string; expanded: boolean; /** True when it opens the panel over the page instead of growing the rail. */ popup: boolean; onClick: () => void; icon: 'open' | 'close' };
+  account?: { name: string; email: string } | null;
+}) {
+  const { t, i18n } = useTranslation();
+  const { mode, setMode } = useTheme();
+  const nextMode = mode === 'light' ? 'dark' : mode === 'dark' ? 'system' : 'light';
+  const ThemeIcon = mode === 'light' ? Sun : mode === 'dark' ? Moon : SunMoon;
+  const flip = (fn: () => void) => () => {
+    fn();
+    onNavigate?.();
+  };
+
+  return (
+    <>
+      <div className={cx('flex h-10 items-center px-2', !compact && 'px-2.5')}>
+        <HomeLogo compact={compact} onNavigate={onNavigate} />
+      </div>
+
+      {account && !compact && (
+        <div className="mt-4 flex items-center gap-3 rounded-xl bg-rail-active/60 px-3 py-2.5">
+          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-[14px] font-bold text-on-accent">
+            {(account.name || account.email).trim().charAt(0).toUpperCase()}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-[14px] font-semibold text-white">{account.name}</span>
+            <span className="block truncate text-[12px] text-rail-text">{account.email}</span>
+          </span>
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={flip(onNewCase)}
+        title={t('nav.newCase')}
+        className={cx(
+          'mt-6 flex h-11 items-center justify-center gap-2 rounded-xl bg-accent font-semibold text-on-accent',
+          'transition-[background-color,transform] duration-150 hover:bg-accent-hover active:translate-y-px',
+        )}
+      >
+        <Plus className="size-5" />
+        {!compact && <span>{t('nav.newCase')}</span>}
+      </button>
+
+      <nav className="mt-5 flex flex-col gap-1" aria-label={t('nav.main')}>
+        {navItems.map(({ to, icon: Icon, key, end }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            title={t(key)}
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              cx(
+                'flex h-11 items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium',
+                'transition-[background-color,color] duration-150',
+                compact ? 'justify-center' : 'justify-start',
+                isActive ? 'bg-rail-active text-white' : 'text-rail-text hover:bg-rail-active/70 hover:text-white',
+              )
+            }
+          >
+            <Icon className="size-5 shrink-0" />
+            {!compact && <span>{t(key)}</span>}
+          </NavLink>
+        ))}
+      </nav>
+
+      <div className="mt-auto flex flex-col gap-1 pt-4">
+        <div className={cx('mb-1 flex px-1', compact ? 'justify-center' : 'justify-start')}>
+          <SyncIndicator tone="rail" side="top" iconOnly={compact} />
+        </div>
+        <NotificationBell variant="rail" compact={compact} />
+        <RailButton
+          compact={compact}
+          icon={<Languages className="size-5" />}
+          label={i18n.language === 'ar' ? 'English' : 'العربية'}
+          onClick={flip(() => setLang(i18n.language === 'ar' ? 'en' : 'ar'))}
+        />
+        <RailButton compact={compact} icon={<ThemeIcon className="size-5" />} label={t(`settings.${mode}`)} onClick={() => setMode(nextMode)} />
+        {toggle && (
+          <RailButton
+            compact={compact}
+            icon={toggle.icon === 'open' ? <PanelLeftOpen className="size-5 rtl:rotate-180" /> : <PanelLeftClose className="size-5 rtl:rotate-180" />}
+            label={toggle.label}
+            onClick={toggle.onClick}
+            aria-expanded={toggle.expanded}
+            aria-haspopup={toggle.popup ? 'dialog' : undefined}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The expanded menu as a panel over the page: the drawer on phones, and on tablets / inside a case the expanded rail.
+ * It reuses the rail's items. Esc or a tap outside closes it, focus stays inside while it is open and returns afterwards,
+ * and it slides in from the start side (left in English, right in Arabic).
+ */
+function MenuPanel({ navItems, onNewCase }: { navItems: readonly NavItem[]; onNewCase: () => void }) {
+  const { t, i18n } = useTranslation();
+  const open = useNavMenu((s) => s.open);
+  const setOpen = useNavMenu((s) => s.set);
+  const user = useSession((s) => s.user);
+  const calm = useReducedMotion();
+  const rtl = i18n.dir() === 'rtl';
+  const from = rtl ? '100%' : '-100%';
+
+  return (
+    <RDialog.Root open={open} onOpenChange={setOpen}>
+      <AnimatePresence>
+        {open && (
+          <RDialog.Portal forceMount>
+            <RDialog.Overlay asChild forceMount>
+              <motion.div
+                className="fixed inset-0 z-[var(--z-drawer)] bg-[rgb(8_12_18/0.55)]"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: calm ? 0 : 0.16 }}
+              />
+            </RDialog.Overlay>
+            <RDialog.Content asChild forceMount aria-describedby={undefined}>
+              <motion.aside
+                className="fixed inset-y-0 start-0 z-[var(--z-drawer)] flex w-[min(288px,86vw)] flex-col bg-rail px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-lg outline-none"
+                initial={{ x: from }}
+                animate={{ x: 0 }}
+                exit={{ x: from, transition: { duration: calm ? 0 : 0.14, ease: 'easeIn' } }}
+                transition={{ duration: calm ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+              >
+                <RDialog.Title className="sr-only">{t('nav.menu')}</RDialog.Title>
+                <RDialog.Close asChild>
+                  <button
+                    type="button"
+                    aria-label={t('common.close')}
+                    title={t('common.close')}
+                    className="absolute end-2 top-[max(0.75rem,env(safe-area-inset-top))] grid size-11 place-items-center rounded-xl text-rail-text transition-colors duration-150 hover:bg-rail-active/70 hover:text-white"
+                  >
+                    <X className="size-5" />
+                  </button>
+                </RDialog.Close>
+                <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto">
+                  <RailBody
+                    compact={false}
+                    navItems={navItems}
+                    onNewCase={onNewCase}
+                    onNavigate={() => setOpen(false)}
+                    account={user ? { name: user.name, email: user.email } : null}
+                  />
+                </div>
+              </motion.aside>
+            </RDialog.Content>
+          </RDialog.Portal>
+        )}
+      </AnimatePresence>
+    </RDialog.Root>
+  );
+}
+
+function RailButton({
+  compact,
+  icon,
+  label,
+  onClick,
+  className,
+  ...aria
+}: { compact: boolean; icon: React.ReactNode; label: string; onClick: () => void; className?: string } & React.AriaAttributes) {
   return (
     <button
       type="button"
       onClick={onClick}
       title={label}
+      aria-label={compact ? label : undefined}
+      {...aria}
       className={cx(
-        'flex h-10 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium text-rail-text',
+        'flex h-11 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium text-rail-text',
         'transition-[background-color,color] duration-150 hover:bg-rail-active/70 hover:text-white',
-        compact ? 'justify-center' : 'justify-center lg:justify-start',
+        compact ? 'justify-center' : 'justify-start',
         className,
       )}
     >
       {icon}
-      <span className={cx('hidden', !compact && 'lg:inline')}>{label}</span>
+      {!compact && <span>{label}</span>}
     </button>
   );
 }
@@ -191,7 +360,7 @@ function Tab({ to, icon, label, end }: { to: string; icon: React.ReactNode; labe
       to={to}
       end={end}
       className={({ isActive }) =>
-        cx('flex flex-col items-center gap-0.5 text-[11px] font-semibold transition-colors duration-150', isActive ? 'text-accent-text' : 'text-ink-3')
+        cx('flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors duration-150', isActive ? 'text-accent-text' : 'text-ink-3')
       }
     >
       {icon}

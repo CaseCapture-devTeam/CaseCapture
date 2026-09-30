@@ -1,7 +1,8 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, X, Pin, EyeOff, Sparkles } from 'lucide-react';
-import { useLearning, useSuggestions } from '@/features/learning/engine';
+import { useLearning, useSuggestions, type RankOpts } from '@/features/learning/engine';
+import { splitChipText } from '@/lib/text';
 import { cx, inputCls } from './primitives';
 
 export interface ChipValue {
@@ -15,8 +16,17 @@ interface Props {
   presets: readonly string[];
   values: ChipValue[];
   onChange: (next: ChipValue[]) => void;
-  /** Clicking a chip toggles its highlight (yellow in the files). */
+  /** Clicking a chip toggles its highlight (yellow in the files). Shorthand for `onToggle` that flips `hl`. */
   highlightable?: boolean;
+  /**
+   * Generic tap-anywhere toggle: the whole chip becomes a button that calls this with the chip's index.
+   * Use with `isOn` (defaults to the chip's `hl`) and `toggleLabel` (tooltip).
+   */
+  onToggle?: (i: number) => void;
+  isOn?: (v: ChipValue, i: number) => boolean;
+  toggleLabel?: string;
+  /** Extra ranking options: learn from sibling fields (`pool`), an older key (`alsoFields`) or their presets. */
+  suggest?: Pick<RankOpts, 'pool' | 'alsoFields' | 'poolPresets'>;
   /** Other values in the case, to boost co-occurring suggestions. */
   context?: readonly string[];
   placeholder?: string;
@@ -27,40 +37,83 @@ interface Props {
   chipTone?: (v: ChipValue) => 'default' | 'flag';
 }
 
-export function ChipInput({ field, presets, values, onChange, highlightable, context, placeholder, visible = 10, renderChipExtra, chipTone }: Props) {
+export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, visible = 10, renderChipExtra, chipTone }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const recordUse = useLearning((s) => s.use);
   const setFlag = useLearning((s) => s.setFlag);
 
   const exclude = useMemo(() => values.map((v) => v.text), [values]);
-  const ranked = useSuggestions(field, presets, { exclude, context });
+  const ranked = useSuggestions(field, presets, { exclude, context, ...suggest });
   const q = text.trim().toLowerCase();
   const matches = useMemo(
     () => (q ? ranked.filter((s) => s.value.toLowerCase().includes(q)).slice(0, 8) : []),
     [ranked, q],
   );
 
-  const add = (raw: string) => {
-    const v = raw.trim();
-    if (!v) return;
-    if (!values.some((x) => x.text.toLowerCase() === v.toLowerCase())) onChange([...values, { text: v, hl: false }]);
-    recordUse(field, v, presets);
+  /** Add ready-made values (suggestions): never split, so a preset that contains a comma stays whole. */
+  const addExact = (raws: string[]) => {
+    const next = [...values];
+    let changed = false;
+    for (const raw of raws) {
+      const v = raw.trim();
+      if (!v) continue;
+      if (!next.some((x) => x.text.toLowerCase() === v.toLowerCase())) {
+        next.push({ text: v, hl: false });
+        changed = true;
+      }
+      recordUse(field, v, presets);
+    }
+    if (changed) onChange(next);
     setText('');
     setActive(0);
   };
+  const add = (raw: string) => addExact([raw]);
+  /** Add what the person typed: commas separate several values, unless the whole text is a known suggestion. */
+  const addTyped = (raw: string) => {
+    const whole = raw.trim();
+    if (!whole) return;
+    const known = ranked.find((s) => s.value.toLowerCase() === whole.toLowerCase());
+    addExact(known ? [known.value] : splitChipText(whole));
+  };
   const remove = (i: number) => onChange(values.filter((_, j) => j !== i));
-  const toggle = (i: number) => onChange(values.map((v, j) => (j === i ? { ...v, hl: !v.hl } : v)));
+  const toggleHl = (i: number) => onChange(values.map((v, j) => (j === i ? { ...v, hl: !v.hl } : v)));
+  const toggle = onToggle ?? (highlightable ? toggleHl : undefined);
+  const on = (v: ChipValue, i: number) => (isOn ? isOn(v, i) : !!v.hl);
+
+  const onInput = (raw: string) => {
+    const known = ranked.some((s) => s.value.toLowerCase() === raw.trim().toLowerCase());
+    if (/[,،]/.test(raw) && !known) {
+      // Everything before the last comma is finished; what follows it is still being typed.
+      const cut = Math.max(raw.lastIndexOf(','), raw.lastIndexOf('،'));
+      addExact(splitChipText(raw.slice(0, cut + 1)));
+      setText(raw.slice(cut + 1).trimStart());
+    } else setText(raw);
+    setOpen(true);
+    setActive(0);
+  };
+
+  /** Leaving the field never loses typed text, unless focus only moved to a control of this same field. */
+  const onBlur = (e: FocusEvent<HTMLInputElement>) => {
+    if (!boxRef.current?.contains(e.relatedTarget as Node | null)) addTyped(text);
+    setTimeout(() => setOpen(false), 120);
+  };
+  /** Clicking a suggestion, "Add" or a chip control must not move focus out of the input (which would commit the text). */
+  const keepFocus = (e: MouseEvent<HTMLElement>) => {
+    if ((e.target as HTMLElement).closest('button,[role="option"]')) e.preventDefault();
+  };
 
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      add(open && matches[active] && q ? matches[active].value : text);
+      if (open && matches[active] && q) add(matches[active].value);
+      else addTyped(text);
     } else if (e.key === 'ArrowDown' && matches.length) {
       e.preventDefault();
       setOpen(true);
@@ -78,37 +131,50 @@ export function ChipInput({ field, presets, values, onChange, highlightable, con
   const shown = expanded ? ranked : ranked.slice(0, visible);
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div ref={boxRef} className="flex flex-col gap-2.5" onMouseDown={keepFocus}>
       {values.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5" aria-label={t('chips.suggestions')}>
+        <ul className="flex flex-wrap gap-1.5" aria-label={t('chips.selected')}>
           {values.map((v, i) => {
             const flag = chipTone?.(v) === 'flag';
+            const pressed = on(v, i);
+            const label = toggleLabel ?? t('chips.highlight');
+            const body = (
+              <>
+                {renderChipExtra?.(v, i)}
+                <span className="py-1 text-start">{v.text}</span>
+              </>
+            );
             return (
               <li key={v.text + i}>
                 <span
                   className={cx(
-                    'group inline-flex min-h-8 items-center gap-1 rounded-full border ps-3 pe-1 text-[13.5px] font-semibold',
+                    'group inline-flex min-h-9 items-center rounded-full border text-[13.5px] font-semibold pointer-coarse:min-h-11',
                     'transition-[background-color,border-color,color] duration-150',
                     v.hl
                       ? 'border-transparent bg-hl text-hl-text'
                       : flag
                         ? 'border-danger/30 bg-danger-soft text-danger'
                         : 'border-transparent bg-accent text-on-accent',
-                    highlightable && 'cursor-pointer',
                   )}
-                  title={highlightable ? t('chips.highlight') : undefined}
-                  onClick={highlightable ? () => toggle(i) : undefined}
                 >
-                  {renderChipExtra?.(v, i)}
-                  <span className="py-1">{v.text}</span>
+                  {toggle ? (
+                    <button
+                      type="button"
+                      aria-pressed={pressed}
+                      title={label}
+                      onClick={() => toggle(i)}
+                      className="inline-flex min-h-[inherit] cursor-pointer items-center gap-1 rounded-s-full ps-3 pe-1"
+                    >
+                      {body}
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 ps-3 pe-1">{body}</span>
+                  )}
                   <button
                     type="button"
                     aria-label={`${t('common.remove')} ${v.text}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      remove(i);
-                    }}
-                    className="grid size-6 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100"
+                    onClick={() => remove(i)}
+                    className="me-1 grid size-7 shrink-0 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 pointer-coarse:size-9"
                   >
                     <X className="size-3.5" />
                   </button>
@@ -123,21 +189,30 @@ export function ChipInput({ field, presets, values, onChange, highlightable, con
         <input
           ref={inputRef}
           value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setOpen(true);
-            setActive(0);
-          }}
+          onChange={(e) => onInput(e.target.value)}
           onKeyDown={onKey}
           onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 120)}
+          onBlur={onBlur}
           placeholder={placeholder ?? t('chips.typeEnter')}
-          className={cx(inputCls, 'h-11')}
+          className={cx(inputCls, 'h-11', text.trim() && 'pe-24')}
           role="combobox"
           aria-expanded={open && matches.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"
         />
+        {text.trim() && (
+          <button
+            type="button"
+            onClick={() => {
+              addTyped(text);
+              inputRef.current?.focus();
+            }}
+            className="absolute inset-y-0 end-0 inline-flex items-center gap-1 rounded-e-[10px] px-3.5 text-[13.5px] font-semibold text-accent-text transition-colors duration-150 hover:bg-accent-soft"
+          >
+            <Plus className="size-4" />
+            {t('chips.add')}
+          </button>
+        )}
         {open && matches.length > 0 && (
           <ul
             id={listId}
@@ -154,7 +229,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, con
                   add(m.value);
                 }}
                 onMouseEnter={() => setActive(i)}
-                className={cx('flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-[14px]', i === active ? 'bg-surface-2 text-ink' : 'text-ink-2')}
+                className={cx('flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-[14px]', i === active ? 'bg-surface-2 text-ink' : 'text-ink-2')}
               >
                 <span className="flex-1">{highlight(m.value, q)}</span>
                 {m.learned && <Sparkles className="size-3.5 text-accent" aria-label={t('chips.learnedHint')} />}
@@ -172,7 +247,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, con
                 type="button"
                 onClick={() => add(s.value)}
                 className={cx(
-                  'inline-flex min-h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-medium',
+                  'inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-[13px] font-medium pointer-coarse:min-h-11',
                   'transition-[background-color,border-color,color] duration-150',
                   s.learned
                     ? 'border-accent/35 bg-accent-soft text-accent-text hover:border-accent'
@@ -207,7 +282,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, con
             </span>
           ))}
           {ranked.length > visible && (
-            <button type="button" onClick={() => setExpanded((x) => !x)} className="min-h-8 rounded-full px-3 text-[13px] font-semibold text-accent-text hover:bg-accent-soft">
+            <button type="button" onClick={() => setExpanded((x) => !x)} className="min-h-9 rounded-full px-3 text-[13px] font-semibold text-accent-text hover:bg-accent-soft pointer-coarse:min-h-11">
               {expanded ? t('chips.showLess') : t('chips.showMore', { count: ranked.length - visible })}
             </button>
           )}

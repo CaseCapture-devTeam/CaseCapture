@@ -11,6 +11,8 @@ export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
   const columns = sp[kind];
   const record = c[kind];
   const ctx = caseValues(c);
+  // Every step column suggests from all of the dentist's chips in this specialty, not only its own column.
+  const stepPool = kind === 'steps' ? { pool: `${c.specialty}|`, poolPresets: columns.flatMap((col) => col.presets) } : undefined;
   const title = kind === 'problem' ? sp.titles.problem : sp.titles.steps;
   const subtitle = kind === 'problem' ? t('problem.subtitle') : t('stepsPage.subtitle');
 
@@ -43,6 +45,7 @@ export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
                 values={values}
                 onChange={(next) => setColumn(i, next)}
                 highlightable
+                suggest={stepPool}
                 context={ctx}
               />
             </Card>

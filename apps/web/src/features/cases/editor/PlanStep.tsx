@@ -1,7 +1,9 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
-import { caseValues, planField } from '@/features/learning/engine';
+import { caseValues } from '@/features/learning/engine';
+import { planLearnKeys } from './planKeys';
 import { uid, eqi } from '@/lib/text';
 import type { PlanRow } from '@/domain/types';
 import { Button, Card, Field, IconButton, Input, SectionTitle, Segmented } from '@/ui/primitives';
@@ -12,6 +14,14 @@ export function PlanStep() {
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const ctx = caseValues(c);
+  // The preset each row matched, remembered while the dentist renames it, so its learned chips stay put.
+  const presetOfRow = useRef(new Map<string, string>());
+  useEffect(() => {
+    c.plan.forEach((row) => {
+      const m = sp.plan.find((r) => eqi(r.label, row.label));
+      if (m) presetOfRow.current.set(row.id, m.label);
+    });
+  });
 
   const setRows = (fn: (rows: PlanRow[]) => PlanRow[]) => {
     useEditor.getState().update((d) => {
@@ -59,9 +69,16 @@ export function PlanStep() {
         {c.plan.map((row, i) => {
           const match = sp.plan.find((r) => eqi(r.label, row.label));
           const values: ChipValue[] = row.values.map((v) => ({ text: v }));
+          const keys = planLearnKeys(
+            c.specialty,
+            sp.plan.map((r) => r.label),
+            row,
+            i,
+            presetOfRow.current.get(row.id),
+          );
           return (
             <Card key={row.id} className="p-4 sm:p-5">
-              <div className="mb-3 flex items-center gap-1.5">
+              <div className="mb-2.5 flex items-center gap-1.5">
                 <Input
                   value={row.label}
                   placeholder={t('plan.rowLabel')}
@@ -80,7 +97,8 @@ export function PlanStep() {
                 </IconButton>
               </div>
               <ChipInput
-                field={planField(c.specialty, row.label.trim() || `row-${i}`)}
+                field={keys.field}
+                suggest={{ alsoFields: keys.alsoFields }}
                 presets={match?.presets ?? []}
                 values={values}
                 onChange={(next) => updateRow(i, { values: next.map((v) => v.text) })}
