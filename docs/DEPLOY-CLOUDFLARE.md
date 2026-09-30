@@ -72,7 +72,7 @@ to the API Worker through a service binding, so everything stays on one address 
 
 | Branch deployed | Address | API Worker behind it |
 |---|---|---|
-| `main` (only after the owner's approval) | https://casecapture.pages.dev | `casecapture` |
+| main address (test version until launch; switch to `casecapture` at launch) | https://casecapture.pages.dev | `casecapture-preview` → `casecapture` at launch |
 | test version | https://preview.casecapture.pages.dev | `casecapture-preview` |
 
 `npm run deploy:preview` deploys the preview Worker and then the Pages preview.

@@ -17,7 +17,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "deploy:preview": "npm run deploy:preview -w @casecapture/api && cd apps/pages && npx wrangler pages deploy --branch preview --commit-dirty=true",
+    "deploy:preview": "npm run deploy:preview -w @casecapture/api && cd apps/pages && npx wrangler pages deploy --branch main --commit-dirty=true",
     "deploy:prod": "npm run deploy:prod -w @casecapture/api && cd apps/pages && npx wrangler pages deploy --branch main",
     "db:migrate:preview": "npm run db:migrate:preview -w @casecapture/api",
     "db:migrate:prod": "npm run db:migrate:prod -w @casecapture/api"
