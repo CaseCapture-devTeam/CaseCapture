@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Archive, ArrowDown, ArrowUp, Check, Infinity as InfinityIcon, Pencil, Plus, RotateCcw, Users } from 'lucide-react';
+import * as Tabs from '@radix-ui/react-tabs';
+import { Archive, ArrowDown, ArrowUp, Check, CalendarClock, Infinity as InfinityIcon, Pencil, Plus, RotateCcw, Users, Wallet } from 'lucide-react';
 import type { AdminPackDto, AdminPlanDto, LicenceFormat } from '@casecapture/shared';
 import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, PageHeader, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
@@ -13,11 +14,14 @@ import { MoneyInput } from '../ui/MoneyInput';
 import { Section } from '../ui/Section';
 import { Callout, ErrorState, LoadingBlock } from '../ui/States';
 import { useLoader } from '../ui/hooks';
+import { useUrlState } from '../ui/useUrlState';
+import { can, useAdmin } from '../access';
+import { CreditsGroup } from './settings/groups';
 
 const FORMATS: LicenceFormat[] = ['pptx', 'pdf', 'html'];
 
-/** Plans and extra-case packs: prices, limits and features. Changes are live for new payments right away. */
-export default function Plans() {
+/** Track 1 — monthly plans and extra-case packs: prices, limits and features. Changes are live for new payments right away. */
+function MonthlyTrack() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const plans = useLoader(() => adminApi.plans.list(), []);
@@ -66,15 +70,12 @@ export default function Plans() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title={t('console.plans.title')}
-        subtitle={t('console.plans.subtitle')}
-        actions={
-          <Button variant="primary" icon={<Plus className="size-4" aria-hidden />} onClick={() => setEditPlan('new')}>
-            {t('console.plans.newPlan')}
-          </Button>
-        }
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-2xl text-[13.5px] text-ink-3">{t('console.plans.monthlyHint')}</p>
+        <Button variant="primary" icon={<Plus className="size-4" aria-hidden />} onClick={() => setEditPlan('new')}>
+          {t('console.plans.newPlan')}
+        </Button>
+      </div>
 
       <ul className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {plans.data.map((p, i, all) => (
@@ -507,5 +508,106 @@ function PackEditor({ target, onClose, onSaved }: { target: AdminPackDto | 'new'
         </p>
       </div>
     </Dialog>
+  );
+}
+
+type Track = 'monthly' | 'wallet';
+
+/**
+ * Plans & packs has TWO TRACKS a dentist can choose from, each with its own rules and numbers:
+ *  - Monthly plans: a fixed number of cases every month (plus extra-case packs).
+ *  - Wallet (pay as you go): top up credit, each case costs a set price, bonus tiers reward bigger top-ups.
+ */
+export default function Plans() {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const [q, patchQ] = useUrlState({ track: 'monthly' });
+  const track: Track = q.track === 'wallet' ? 'wallet' : 'monthly';
+  const canEdit = can(useAdmin((s) => s.me?.permissions), 'settings.edit');
+  const plans = useLoader(() => adminApi.plans.list(), []);
+  const settings = useLoader(() => adminApi.settings.get(), []);
+  const overview = useLoader(() => adminApi.overview(), []);
+
+  const subscribers = plans.data?.reduce((n, p) => n + p.activeSubscribers, 0);
+  const credits = settings.data?.credits;
+  const wallet = overview.data?.wallet;
+  const dash = '—';
+
+  const cards: { id: Track; icon: ReactNode; title: string; hint: string; stats: { label: string; value: string }[]; status?: { on: boolean; label: string } }[] = [
+    {
+      id: 'monthly',
+      icon: <CalendarClock className="size-5" aria-hidden />,
+      title: t('console.plans.trackMonthly'),
+      hint: t('console.plans.trackMonthlyHint'),
+      stats: [
+        { label: t('console.plans.statPlans'), value: plans.data ? formatNumber(plans.data.filter((p) => p.active).length, lang) : dash },
+        { label: t('console.plans.subscribers'), value: subscribers === undefined ? dash : formatNumber(subscribers, lang) },
+      ],
+    },
+    {
+      id: 'wallet',
+      icon: <Wallet className="size-5" aria-hidden />,
+      title: t('console.plans.trackWallet'),
+      hint: t('console.plans.trackWalletHint'),
+      status: credits ? { on: credits.enabled, label: credits.enabled ? t('console.plans.on') : t('console.plans.off') } : undefined,
+      stats: [
+        { label: t('console.settings.creditsPrice'), value: credits ? formatEgp(credits.pricePerCase, lang) : dash },
+        { label: t('console.plans.statHeld'), value: wallet ? formatEgp(wallet.balanceHeld, lang) : dash },
+        { label: t('console.plans.statTopups'), value: wallet ? formatEgp(wallet.topupRevenueThisMonth, lang) : dash },
+      ],
+    },
+  ];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title={t('console.plans.title')} subtitle={t('console.plans.subtitle')} />
+
+      <Tabs.Root value={track} onValueChange={(v) => patchQ({ track: v })}>
+        <Tabs.List aria-label={t('console.plans.tracks')} className="grid gap-3 sm:grid-cols-2">
+          {cards.map((c) => (
+            <Tabs.Trigger
+              key={c.id}
+              value={c.id}
+              className={cx(
+                'flex min-h-11 flex-col gap-3 rounded-[var(--radius)] border bg-surface p-4 text-start transition-[border-color,box-shadow,background-color] duration-150',
+                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+                track === c.id ? 'border-accent bg-accent-soft/40 ring-2 ring-accent/25' : 'border-line hover:border-ink-4',
+              )}
+            >
+              <span className="flex items-center gap-2.5">
+                <span className={cx('grid size-9 place-items-center rounded-xl', track === c.id ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2')}>{c.icon}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] font-bold text-ink">{c.title}</span>
+                  <span className="block text-[12.5px] text-ink-3">{c.hint}</span>
+                </span>
+                {c.status && <Badge tone={c.status.on ? 'ok' : 'neutral'}>{c.status.label}</Badge>}
+              </span>
+              <span className="flex flex-wrap gap-x-6 gap-y-1.5">
+                {c.stats.map((st) => (
+                  <span key={st.label} className="flex flex-col">
+                    <span className="text-[11.5px] font-semibold uppercase tracking-wide text-ink-3">{st.label}</span>
+                    <span className="text-[17px] font-bold text-ink tnum">{st.value}</span>
+                  </span>
+                ))}
+              </span>
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+
+        <Tabs.Content value="monthly" className="mt-6 focus-visible:outline-none">
+          <MonthlyTrack />
+        </Tabs.Content>
+
+        <Tabs.Content value="wallet" className="mt-6 focus-visible:outline-none">
+          {settings.error && !settings.data ? (
+            <ErrorState error={settings.error} onRetry={() => void settings.reload()} />
+          ) : !settings.data ? (
+            <LoadingBlock rows={3} />
+          ) : (
+            <CreditsGroup settings={settings.data} onSaved={(latest) => { settings.setData(latest); void overview.reload(); }} canEdit={canEdit} />
+          )}
+        </Tabs.Content>
+      </Tabs.Root>
+    </div>
   );
 }

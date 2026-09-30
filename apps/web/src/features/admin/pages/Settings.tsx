@@ -1,18 +1,18 @@
 import type { ReactNode } from 'react';
 import { NavLink, Navigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CreditCard, FileText, Gauge, LifeBuoy, ToggleRight, UserPlus, Wallet, Wrench, type LucideIcon } from 'lucide-react';
+import { CreditCard, FileText, Gauge, LifeBuoy, ToggleRight, UserPlus, Wrench, type LucideIcon } from 'lucide-react';
 import { PageHeader, cx } from '@/ui/primitives';
 import { adminApi } from '../api';
 import { can, useAdmin } from '../access';
 import { ErrorState, LoadingBlock } from '../ui/States';
 import { useLoader } from '../ui/hooks';
-import { CreditsGroup, FeaturesGroup, LegalGroup, MaintenanceGroup, PaymentsGroup, RegistrationGroup, SupportGroup, TrialGroup } from './settings/groups';
+import { FeaturesGroup, LegalGroup, MaintenanceGroup, PaymentsGroup, RegistrationGroup, SupportGroup, TrialGroup } from './settings/groups';
 
 /** The screens the owner sees (the `trial` screen saves two server groups: free trial and counting rules). */
-const GROUPS = ['payments', 'credits', 'trial', 'features', 'registration', 'support', 'legal', 'maintenance'] as const;
+const GROUPS = ['payments', 'trial', 'features', 'registration', 'support', 'legal', 'maintenance'] as const;
 type UiGroup = (typeof GROUPS)[number];
-const ICONS: Record<UiGroup, LucideIcon> = { payments: CreditCard, credits: Wallet, trial: Gauge, features: ToggleRight, registration: UserPlus, support: LifeBuoy, legal: FileText, maintenance: Wrench };
+const ICONS: Record<UiGroup, LucideIcon> = { payments: CreditCard, trial: Gauge, features: ToggleRight, registration: UserPlus, support: LifeBuoy, legal: FileText, maintenance: Wrench };
 
 export default function Settings() {
   const { t } = useTranslation();
@@ -21,6 +21,8 @@ export default function Settings() {
   const canEdit = can(permissions, 'settings.edit');
   const { data, error, loading, reload, setData } = useLoader(() => adminApi.settings.get(), []);
 
+  // Pay-as-you-go lives next to the monthly plans, as the second track of Plans & packs.
+  if (group === 'credits') return <Navigate to="/admin/plans?track=wallet" replace />;
   if (!group || !(GROUPS as readonly string[]).includes(group)) return <Navigate to="/admin/settings/payments" replace />;
   const active = group as UiGroup;
 
@@ -33,7 +35,6 @@ export default function Settings() {
     body = (
       <div key={active}>
         {active === 'payments' && <PaymentsGroup {...props} />}
-        {active === 'credits' && <CreditsGroup {...props} />}
         {active === 'trial' && <TrialGroup {...props} />}
         {active === 'features' && <FeaturesGroup {...props} />}
         {active === 'registration' && <RegistrationGroup {...props} />}

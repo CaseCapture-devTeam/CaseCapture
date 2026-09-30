@@ -113,6 +113,17 @@ const subsAr = {
 };
 
 const plansEn = {
+  tracks: 'Payment tracks',
+  trackMonthly: 'Monthly plans',
+  trackMonthlyHint: 'A fixed number of cases every month.',
+  trackWallet: 'Wallet · pay as you go',
+  trackWalletHint: 'Top up credit; each case takes its price.',
+  monthlyHint: 'Dentists on this track get a fixed number of cases each month. When the month runs out they can buy an extra-case pack or use their wallet.',
+  statPlans: 'Active plans',
+  statHeld: 'Credit held',
+  statTopups: 'Top-ups this month',
+  on: 'On',
+  off: 'Off',
   title: 'Plans & packs',
   subtitle: 'What dentists can buy, and what each plan includes. Changes apply to new payments straight away.',
   newPlan: 'New plan',
@@ -152,6 +163,17 @@ const plansEn = {
 };
 
 const plansAr = {
+  tracks: 'مسارات الدفع',
+  trackMonthly: 'الباقات الشهرية',
+  trackMonthlyHint: 'عدد ثابت من الحالات كل شهر.',
+  trackWallet: 'المحفظة · الدفع عند الاستخدام',
+  trackWalletHint: 'اشحن رصيدًا، وكل حالة تخصم سعرها.',
+  monthlyHint: 'يحصل الأطباء في هذا المسار على عدد ثابت من الحالات كل شهر. وعند نفاده يمكنهم شراء حزمة حالات إضافية أو استخدام محفظتهم.',
+  statPlans: 'الباقات النشطة',
+  statHeld: 'الرصيد المحتفظ به',
+  statTopups: 'الشحنات هذا الشهر',
+  on: 'مفعّل',
+  off: 'متوقف',
   title: 'الباقات والحزم',
   subtitle: 'ما يمكن للأطباء شراؤه وما تتضمنه كل باقة. تسري التغييرات على المدفوعات الجديدة فورًا.',
   newPlan: 'باقة جديدة',
