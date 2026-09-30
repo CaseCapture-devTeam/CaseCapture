@@ -12,7 +12,7 @@ describe('console menu by permission', () => {
       .flatMap((g) => g.items)
       .filter((i) => i.soon)
       .map((i) => i.id);
-    expect(soon).toEqual(['content', 'insights', 'messaging']);
+    expect(soon).toEqual(['insights', 'messaging']);
   });
 
   it('a payments person sees requests and subscriptions but not settings, team or plans', () => {
@@ -51,7 +51,7 @@ describe('console menu by permission', () => {
   it('/admin lands on the first real page; a "coming soon" page is never a landing page', () => {
     expect(firstAllowedPath(PERMISSIONS)).toBe('/admin');
     expect(firstAllowedPath(['requests.view'])).toBe('/admin/requests');
-    expect(firstAllowedPath(['content.edit'])).toBeNull();
+    expect(firstAllowedPath(['content.edit'])).toBe('/admin/content'); // a Content-only person lands on the editor
     expect(firstAllowedPath([])).toBeNull();
   });
 

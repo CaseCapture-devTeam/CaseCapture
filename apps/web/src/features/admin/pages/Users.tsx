@@ -10,7 +10,8 @@ import { adminApi, saveBlob, type UsersFilter } from '../api';
 import { can, useAdmin } from '../access';
 import { errorText } from '../errors';
 import { formatDay, formatNumber, relativeDays, whatsappLink } from '../format';
-import { SPECIALTY_IDS, governorateLabel, specialtyLabel } from '../labels';
+import { useContent } from '@/features/content/store';
+import { governorateLabel, specialtyIds, specialtyLabel } from '../labels';
 import { activeFilterCount, type SortState } from '../tableLogic';
 import { DataTable, LoadMore, type Column } from '../ui/DataTable';
 import { FilterBar, SearchInput, SelectField } from '../ui/FilterBar';
@@ -25,6 +26,7 @@ const SORT_KEYS = ['createdAt', 'lastActive', 'name', 'casesTotal'] as const;
 export default function Users() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
+  const content = useContent((s) => s.doc);
   const nav = useNavigate();
   const permissions = useAdmin((s) => s.me?.permissions);
   const [f, patch, clear] = useUrlState(DEFAULTS);
@@ -109,7 +111,7 @@ export default function Users() {
       header: t('console.users.colProfile'),
       cell: (u) => (
         <span className="text-[13px]">
-          <span className="block text-ink">{specialtyLabel(u.mainSpecialty, lang)}</span>
+          <span className="block text-ink">{specialtyLabel(u.mainSpecialty, lang, content)}</span>
           <span className="block text-ink-3">{governorateLabel(t, u.governorate)}</span>
         </span>
       ),
@@ -164,7 +166,7 @@ export default function Users() {
           label={t('console.users.filterSpecialty')}
           value={f.specialty}
           onChange={(specialty) => patch({ specialty })}
-          options={[all, ...SPECIALTY_IDS.map((id) => ({ value: id, label: specialtyLabel(id, lang) }))]}
+          options={[all, ...specialtyIds(content).map((id) => ({ value: id, label: specialtyLabel(id, lang, content) }))]}
         />
         <SelectField
           label={t('console.users.filterGovernorate')}

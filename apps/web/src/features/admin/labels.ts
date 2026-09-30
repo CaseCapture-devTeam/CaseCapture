@@ -1,22 +1,36 @@
 import type { TFunction } from 'i18next';
-import type { LocalizedText } from '@casecapture/shared';
+import type { ContentDoc, LocalizedText } from '@casecapture/shared';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 
 /** Names for codes the server sends (specialty ids, governorates, audit actions, timeline kinds). Unknown codes show as they are. */
 
 export const SPECIALTY_IDS: readonly string[] = BUILT_IN_ORDER;
 
-export function specialtyLabel(id: string | null | undefined, lang: string): string {
+/** The published content (or nothing: the built-in specialties are used). Only the specialties are read. */
+type Published = Pick<ContentDoc, 'specialties'> | null | undefined;
+
+/** Specialty ids in the order dentists see them: the published order when there is one, else the built-in order. */
+export function specialtyIds(doc?: Published): readonly string[] {
+  if (!doc) return BUILT_IN_ORDER;
+  const listed = doc.specialties.order.filter((id) => id in doc.specialties.items);
+  const rest = Object.keys(doc.specialties.items).filter((id) => !listed.includes(id));
+  return [...listed, ...rest];
+}
+
+/** A specialty's name. The published content wins (it may have renamed or added specialties); the built-ins are the fallback. */
+export function specialtyLabel(id: string | null | undefined, lang: string, doc?: Published): string {
   if (!id) return '—';
+  const item = doc?.specialties.items[id];
+  if (item) return (lang === 'ar' ? item.name.ar : item.name.en) || item.name.en;
   const sp = BUILT_IN_SPECIALTIES[id];
   if (!sp) return id;
   return lang === 'ar' ? sp.nameAr || sp.name : sp.name;
 }
 
-/** "Class II malocclusion" for a case-type index, when the specialty is one of ours and the index is in range. */
-export function caseTypeLabel(specialty: string | null | undefined, index: number | null | undefined): string | null {
+/** "Class II malocclusion" for a case-type index, when the specialty is known (published content first, then built-in) and the index is in range. */
+export function caseTypeLabel(specialty: string | null | undefined, index: number | null | undefined, doc?: Published): string | null {
   if (!specialty || index === null || index === undefined) return null;
-  return BUILT_IN_SPECIALTIES[specialty]?.caseTypes[index] ?? null;
+  return doc?.specialties.items[specialty]?.caseTypes[index] ?? BUILT_IN_SPECIALTIES[specialty]?.caseTypes[index] ?? null;
 }
 
 export const governorateLabel = (t: TFunction, code: string | null | undefined): string => (code ? t(`profile.governorates.${code}`, { defaultValue: code }) : '—');

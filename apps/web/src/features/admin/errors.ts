@@ -34,6 +34,10 @@ export const KNOWN_ERRORS = [
   'multipart_required',
   'invalid_form',
   'receipt_too_large',
+  'invalid_content',
+  'no_draft',
+  'no_changes',
+  'already_current',
 ] as const;
 
 const KNOWN = new Set<string>(KNOWN_ERRORS);

@@ -42,6 +42,12 @@ const AdminPlans = lazy(() => import('./features/admin/pages/Plans'));
 const AdminSettings = lazy(() => import('./features/admin/pages/Settings'));
 const AdminTeam = lazy(() => import('./features/admin/pages/Team'));
 const AdminAudit = lazy(() => import('./features/admin/pages/Audit'));
+const ContentLayout = lazy(() => import('./features/admin/content/ContentLayout'));
+const ContentSpecialties = lazy(() => import('./features/admin/content/SpecialtiesPage'));
+const ContentSpecialtyEditor = lazy(() => import('./features/admin/content/SpecialtyEditor'));
+const ContentAccess = lazy(() => import('./features/admin/content/AccessMatrix'));
+const ContentDefaults = lazy(() => import('./features/admin/content/ExportDefaults'));
+const ContentHistory = lazy(() => import('./features/admin/content/History'));
 const page = (el: ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
 
 /**
@@ -111,6 +117,19 @@ const router = createBrowserRouter([
           { path: 'requests', element: page(<AdminRequests />) },
           { path: 'subscriptions', element: page(<AdminSubscriptions />) },
           { path: 'plans', element: page(<AdminPlans />) },
+          {
+            // The Content section: one layout (status header, problems) around its screens, so edits survive moving between them.
+            path: 'content',
+            element: page(<ContentLayout />),
+            children: [
+              { index: true, element: page(<ContentSpecialties />) },
+              { path: 'specialties/:id', element: page(<ContentSpecialtyEditor />) },
+              { path: 'access', element: page(<ContentAccess />) },
+              { path: 'defaults', element: page(<ContentDefaults />) },
+              { path: 'history', element: page(<ContentHistory />) },
+              { path: '*', element: <Navigate to="/admin/content" replace /> },
+            ],
+          },
           { path: 'settings/:group?', element: page(<AdminSettings />) },
           { path: 'team', element: page(<AdminTeam />) },
           { path: 'audit', element: page(<AdminAudit />) },

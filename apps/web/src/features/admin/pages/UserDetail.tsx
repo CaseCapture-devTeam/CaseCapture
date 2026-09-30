@@ -21,6 +21,7 @@ import { Section } from '../ui/Section';
 import { Callout, ErrorState, LoadingBlock } from '../ui/States';
 import { AccountStatusBadge, PlanBadge, RoleBadge, SubscriptionStatusBadge } from '../ui/badges';
 import { useLoader } from '../ui/hooks';
+import { useContent } from '@/features/content/store';
 import { useUrlState } from '../ui/useUrlState';
 import { Timeline } from './user/Timeline';
 import { UserActionDialogs, type UserAction } from './user/UserActions';
@@ -190,6 +191,7 @@ function Meter({ value, max, label }: { value: number; max: number | null; label
 function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
+  const content = useContent((s) => s.doc);
   const { profile, quota } = data;
   const onTrial = !data.subscriptions.current;
   return (
@@ -205,7 +207,7 @@ function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
             { label: t('console.userDetail.lastLogin'), value: profile.lastLoginAt ? formatStamp(profile.lastLoginAt, lang) : t('console.userDetail.never') },
             { label: t('console.userDetail.governorate'), value: governorateLabel(t, profile.governorate) },
             { label: t('console.userDetail.city'), value: profile.city ?? '—' },
-            { label: t('console.userDetail.specialty'), value: specialtyLabel(profile.mainSpecialty, lang) },
+            { label: t('console.userDetail.specialty'), value: specialtyLabel(profile.mainSpecialty, lang, content) },
             { label: t('console.userDetail.clinicType'), value: clinicTypeLabel(t, profile.clinicType) },
             { label: t('console.userDetail.marketing'), value: profile.marketingOptIn ? t('common.yes') : t('common.no') },
           ]}
@@ -297,8 +299,9 @@ function PaymentsTab({ requests }: { requests: AdminPaymentRequestDto[] }) {
 function CasesTab({ cases }: { cases: AdminCaseDto[] }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
+  const content = useContent((s) => s.doc);
   const [sort, setSort] = useState<SortState | null>({ id: 'createdAt', dir: 'desc' });
-  const rows = sortRows(cases, sort, (c, id) => (id === 'createdAt' ? c.createdAt : id === 'exportCount' ? c.exportCount : id === 'lastExportedAt' ? c.lastExportedAt : id === 'specialty' ? specialtyLabel(c.specialty, lang) : null), lang);
+  const rows = sortRows(cases, sort, (c, id) => (id === 'createdAt' ? c.createdAt : id === 'exportCount' ? c.exportCount : id === 'lastExportedAt' ? c.lastExportedAt : id === 'specialty' ? specialtyLabel(c.specialty, lang, content) : null), lang);
   const day = (iso: string | null) => (iso ? formatDay(iso, lang) : '—');
   const columns: Column<AdminCaseDto>[] = [
     {
@@ -308,8 +311,8 @@ function CasesTab({ cases }: { cases: AdminCaseDto[] }) {
       card: 'title',
       cell: (c) => (
         <span>
-          <span className="font-semibold text-ink">{specialtyLabel(c.specialty, lang)}</span>
-          <span className="block text-[12.5px] text-ink-3">{caseTypeLabel(c.specialty, c.caseTypeIndex) ?? (c.caseTypeIndex !== null ? t('console.userDetail.caseTypeIndex', { n: c.caseTypeIndex + 1 }) : '—')}</span>
+          <span className="font-semibold text-ink">{specialtyLabel(c.specialty, lang, content)}</span>
+          <span className="block text-[12.5px] text-ink-3">{caseTypeLabel(c.specialty, c.caseTypeIndex, content) ?? (c.caseTypeIndex !== null ? t('console.userDetail.caseTypeIndex', { n: c.caseTypeIndex + 1 }) : '—')}</span>
         </span>
       ),
     },

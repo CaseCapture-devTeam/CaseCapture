@@ -1,6 +1,7 @@
 import { common } from './common';
 import { overview, userActions, userDetail, users } from './users';
 import { packs, plans, requests, subs } from './billing';
+import { content } from './content';
 import { settings } from './settings';
 import { audit, invite, mfa, perm, team } from './team';
 
@@ -16,6 +17,7 @@ export const consoleEn = {
   plans: plans.en,
   packs: packs.en,
   settings: settings.en,
+  content: content.en,
   team: team.en,
   perm: perm.en,
   invite: invite.en,
@@ -34,6 +36,7 @@ export const consoleAr = {
   plans: plans.ar,
   packs: packs.ar,
   settings: settings.ar,
+  content: content.ar,
   team: team.ar,
   perm: perm.ar,
   invite: invite.ar,

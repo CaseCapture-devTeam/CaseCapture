@@ -1,0 +1,200 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defaultContentDoc, type ContentDoc, type ContentDraftResponse } from '@casecapture/shared';
+import { AUTOSAVE_MS, createEditorStore, deriveSaveState, isUnsaved, selectSaveState, type EditorDeps } from './editorStore';
+
+const response = (doc: ContentDoc, over: Partial<ContentDraftResponse> = {}): ContentDraftResponse => ({
+  doc,
+  source: 'published',
+  publishedVersion: 3,
+  dirty: false,
+  updatedAt: null,
+  updatedBy: null,
+  ...over,
+});
+
+function setup() {
+  const base = defaultContentDoc();
+  const api = {
+    draft: vi.fn(async () => response(base)),
+    saveDraft: vi.fn(async (doc: ContentDoc) => response(doc, { source: 'draft', dirty: true })),
+    discardDraft: vi.fn(async () => response(base)),
+    import: vi.fn(async (doc: unknown) => response(doc as ContentDoc, { source: 'draft', dirty: true })),
+    version: vi.fn(async () => ({ doc: base })),
+  };
+  const store = createEditorStore({ api, delay: AUTOSAVE_MS, now: () => 1000 } as unknown as EditorDeps);
+  return { api, store, base };
+}
+
+const rename = (name: string) => (d: ContentDoc): ContentDoc => ({
+  ...d,
+  specialties: { ...d.specialties, items: { ...d.specialties.items, ortho: { ...d.specialties.items.ortho!, name: { en: name, ar: 'تقويم' } } } },
+});
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe('deriveSaveState', () => {
+  it('reads the words the header shows', () => {
+    expect(deriveSaveState({ unsaved: false, saving: false, failed: false, problems: 0 })).toBe('saved');
+    expect(deriveSaveState({ unsaved: true, saving: false, failed: false, problems: 0 })).toBe('unsaved');
+    expect(deriveSaveState({ unsaved: true, saving: true, failed: false, problems: 0 })).toBe('saving');
+    expect(deriveSaveState({ unsaved: true, saving: false, failed: true, problems: 0 })).toBe('error');
+    expect(deriveSaveState({ unsaved: true, saving: false, failed: false, problems: 2 })).toBe('invalid');
+    expect(deriveSaveState({ unsaved: true, saving: false, failed: true, problems: 2 })).toBe('invalid');
+  });
+});
+
+describe('editor store: loading', () => {
+  it('loads the draft once', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    await store.getState().load();
+    expect(api.draft).toHaveBeenCalledTimes(1);
+    expect(store.getState().status).toBe('ready');
+    expect(store.getState().doc).not.toBeNull();
+  });
+  it('keeps the error so the screen can offer a retry', async () => {
+    const { api, store } = setup();
+    api.draft.mockRejectedValueOnce(new Error('offline'));
+    await store.getState().load();
+    expect(store.getState().status).toBe('error');
+    await store.getState().load();
+    expect(store.getState().status).toBe('ready');
+  });
+  it('never replaces edits that are not saved yet', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    store.getState().edit(rename('Ortho X'));
+    await store.getState().load(true);
+    expect(api.draft).toHaveBeenCalledTimes(1);
+    expect(store.getState().doc!.specialties.items.ortho!.name.en).toBe('Ortho X');
+  });
+});
+
+describe('editor store: autosave', () => {
+  it('waits for a pause, then saves once with the latest edit', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    store.getState().edit(rename('A'));
+    vi.advanceTimersByTime(AUTOSAVE_MS - 100);
+    store.getState().edit(rename('AB'));
+    vi.advanceTimersByTime(AUTOSAVE_MS - 100);
+    expect(api.saveDraft).not.toHaveBeenCalled(); // each edit restarted the wait
+    await vi.advanceTimersByTimeAsync(200);
+    expect(api.saveDraft).toHaveBeenCalledTimes(1);
+    expect(api.saveDraft.mock.calls[0]![0].specialties.items.ortho!.name.en).toBe('AB');
+    expect(isUnsaved(store.getState())).toBe(false);
+    expect(store.getState().meta).toMatchObject({ source: 'draft', dirty: true });
+    expect(selectSaveState(store.getState())).toBe('saved');
+  });
+
+  it('does not save while the draft breaks a rule, and keeps the edits', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    store.getState().edit(rename('')); // an empty name is not allowed
+    expect(store.getState().issues.length).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS * 3);
+    expect(api.saveDraft).not.toHaveBeenCalled();
+    expect(selectSaveState(store.getState())).toBe('invalid');
+    expect(store.getState().doc!.specialties.items.ortho!.name.en).toBe('');
+    expect(await store.getState().flush()).toBe(false);
+    expect(api.saveDraft).not.toHaveBeenCalled();
+  });
+
+  it('saves again once the problem is fixed', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    store.getState().edit(rename(''));
+    store.getState().edit(rename('Fixed'));
+    expect(store.getState().issues).toEqual([]);
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS + 10);
+    expect(api.saveDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed save keeps the edits, shows an error, and a retry saves', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    api.saveDraft.mockRejectedValueOnce(new Error('offline'));
+    store.getState().edit(rename('Keep me'));
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS + 10);
+    expect(selectSaveState(store.getState())).toBe('error');
+    expect(store.getState().doc!.specialties.items.ortho!.name.en).toBe('Keep me');
+    expect(await store.getState().flush()).toBe(true);
+    expect(selectSaveState(store.getState())).toBe('saved');
+    expect(api.saveDraft).toHaveBeenCalledTimes(2);
+  });
+
+  it('edits made while a save is on its way are saved right after', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    let release: () => void = () => undefined;
+    api.saveDraft.mockImplementationOnce(
+      (doc: ContentDoc) => new Promise<ContentDraftResponse>((resolve) => (release = () => resolve(response(doc, { source: 'draft', dirty: true })))),
+    );
+    store.getState().edit(rename('One'));
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS + 10);
+    expect(store.getState().saving).toBe(true);
+    store.getState().edit(rename('Two'));
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(isUnsaved(store.getState())).toBe(true); // "Two" is not on the server yet
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS + 10);
+    expect(api.saveDraft).toHaveBeenCalledTimes(2);
+    expect(api.saveDraft.mock.calls[1]![0].specialties.items.ortho!.name.en).toBe('Two');
+    expect(isUnsaved(store.getState())).toBe(false);
+  });
+
+  it('flush() saves right away without waiting for the pause', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    store.getState().edit(rename('Now'));
+    expect(await store.getState().flush()).toBe(true);
+    expect(api.saveDraft).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS * 2);
+    expect(api.saveDraft).toHaveBeenCalledTimes(1); // the waiting timer was cancelled
+  });
+
+  it('an edit that changes nothing is not an edit', async () => {
+    const { store } = setup();
+    await store.getState().load();
+    store.getState().edit((d) => d);
+    expect(isUnsaved(store.getState())).toBe(false);
+  });
+});
+
+describe('editor store: discard, import, published copy', () => {
+  it('discarding takes the server copy and clears the unsaved state', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    store.getState().edit(rename(''));
+    await store.getState().discardDraft();
+    expect(api.discardDraft).toHaveBeenCalled();
+    expect(isUnsaved(store.getState())).toBe(false);
+    expect(store.getState().issues).toEqual([]);
+    expect(store.getState().doc!.specialties.items.ortho!.name.en).not.toBe('');
+  });
+  it('importing replaces the working copy with what the server kept', async () => {
+    const { store } = setup();
+    await store.getState().load();
+    await store.getState().importDoc(rename('Imported')(defaultContentDoc()));
+    expect(store.getState().doc!.specialties.items.ortho!.name.en).toBe('Imported');
+    expect(store.getState().meta?.source).toBe('draft');
+  });
+  it('remembers a published version after the first download', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    await store.getState().loadPublished();
+    await store.getState().loadPublished();
+    expect(api.version).toHaveBeenCalledTimes(1);
+    expect(api.version).toHaveBeenCalledWith(3);
+  });
+  it('version 0 is the built-in content and needs no download', async () => {
+    const { api, store } = setup();
+    api.draft.mockResolvedValueOnce(response(defaultContentDoc(), { publishedVersion: 0, source: 'builtin' }));
+    await store.getState().load();
+    const doc = await store.getState().loadPublished();
+    expect(doc.version).toBe(0);
+    expect(api.version).not.toHaveBeenCalled();
+  });
+});

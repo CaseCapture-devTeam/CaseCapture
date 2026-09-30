@@ -42,7 +42,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'requests', to: '/admin/requests', labelKey: 'requests', icon: ClipboardList, group: 'business', permission: 'requests.view' },
   { id: 'subscriptions', to: '/admin/subscriptions', labelKey: 'subscriptions', icon: CreditCard, group: 'business', permission: 'subscriptions.view' },
   { id: 'plans', to: '/admin/plans', labelKey: 'plans', icon: Package, group: 'business', permission: 'plans.edit' },
-  { id: 'content', to: '/admin/content', labelKey: 'content', icon: FileText, group: 'product', permission: 'content.edit', soon: true },
+  { id: 'content', to: '/admin/content', labelKey: 'content', icon: FileText, group: 'product', permission: 'content.edit' },
   { id: 'settings', to: '/admin/settings', labelKey: 'settings', icon: Settings, group: 'product', permission: 'settings.view' },
   { id: 'insights', to: '/admin/insights', labelKey: 'insights', icon: BarChart3, group: 'growth', permission: 'insights.view', soon: true },
   { id: 'messaging', to: '/admin/messaging', labelKey: 'messaging', icon: Megaphone, group: 'growth', permission: 'messaging.send', soon: true },
