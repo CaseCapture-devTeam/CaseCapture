@@ -15,6 +15,8 @@ import { CommandPalette } from './CommandPalette';
 import { useCrumb } from './crumb';
 import { initials } from './format';
 import { RoleBadge } from './ui/badges';
+import { titleWithBadge } from './supportLogic';
+import { startSupportBadgePolling, useSupportBadge } from './supportStore';
 
 const RAIL_KEY = 'cc.console.rail';
 
@@ -23,6 +25,7 @@ function NavList({ compact, onNavigate }: { compact: boolean; onNavigate?: () =>
   const { t } = useTranslation();
   const permissions = useAdmin((s) => s.me?.permissions);
   const pending = useAdmin((s) => s.pending);
+  const supportUnread = useSupportBadge((s) => s.unread);
   const groups = visibleNav(permissions);
 
   return (
@@ -34,7 +37,7 @@ function NavList({ compact, onNavigate }: { compact: boolean; onNavigate?: () =>
           <ul className="flex flex-col gap-0.5">
             {items.map((item) => (
               <li key={item.id}>
-                <NavEntry item={item} compact={compact} badge={item.id === 'requests' && pending ? pending : 0} onNavigate={onNavigate} />
+                <NavEntry item={item} compact={compact} badge={item.id === 'requests' && pending ? pending : item.id === 'support' && supportUnread ? supportUnread : 0} badgeKey={item.id === 'support' ? 'console.nav.supportBadge' : 'console.nav.pendingBadge'} onNavigate={onNavigate} />
               </li>
             ))}
           </ul>
@@ -44,7 +47,7 @@ function NavList({ compact, onNavigate }: { compact: boolean; onNavigate?: () =>
   );
 }
 
-function NavEntry({ item, compact, badge, onNavigate }: { item: NavItem; compact: boolean; badge: number; onNavigate?: () => void }) {
+function NavEntry({ item, compact, badge, badgeKey, onNavigate }: { item: NavItem; compact: boolean; badge: number; badgeKey: string; onNavigate?: () => void }) {
   const { t } = useTranslation();
   const Icon = item.icon;
   const label = t(`console.nav.${item.labelKey}`);
@@ -74,7 +77,7 @@ function NavEntry({ item, compact, badge, onNavigate }: { item: NavItem; compact
       {badge > 0 && (
         <span
           className={cx('grid min-w-5 place-items-center rounded-full bg-accent px-1.5 text-[11px] font-bold leading-5 text-on-accent tnum', compact && 'absolute end-1.5 top-1.5 !min-w-4 !px-1 !text-[10px] !leading-4')}
-          aria-label={t('console.nav.pendingBadge', { count: badge })}
+          aria-label={t(badgeKey, { count: badge })}
         >
           {badge > 99 ? '99+' : badge}
         </span>
@@ -159,14 +162,19 @@ export function AdminLayout() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // A new tab title so several console tabs are easy to tell apart.
+  // Conversations waiting in the support inbox: a badge in the menu, "(n)" in the tab title and an optional soft sound.
+  const canReply = me?.permissions.includes('support.reply') ?? false;
+  const supportUnread = useSupportBadge((s) => s.unread);
+  useEffect(() => (canReply ? startSupportBadgePolling() : undefined), [canReply]);
+
+  // A new tab title so several console tabs are easy to tell apart; the support count leads it.
   useEffect(() => {
     const prev = document.title;
-    document.title = `${t('console.title')} · CaseCapture`;
+    document.title = titleWithBadge(`${t('console.title')} · CaseCapture`, canReply ? (supportUnread ?? 0) : 0);
     return () => {
       document.title = prev;
     };
-  }, [t]);
+  }, [t, canReply, supportUnread]);
 
   const railCompact = collapsed || !wideScreen;
   const nextMode = mode === 'light' ? 'dark' : mode === 'dark' ? 'system' : 'light';

@@ -28,6 +28,8 @@ const ENDPOINTS: Endpoint[] = [
   { name: 'requests.bulk', method: 'POST', path: '/v1/admin/payment-requests/bulk-approve', body: { ids: [rid] } },
   { name: 'subs.list', method: 'GET', path: '/v1/admin/subscriptions' },
   { name: 'plans.list', method: 'GET', path: '/v1/admin/plans' },
+  { name: 'plans.remove', method: 'DELETE', path: '/v1/admin/plans/ghost' },
+  { name: 'packs.remove', method: 'DELETE', path: '/v1/admin/packs/ghost' },
   { name: 'settings.get', method: 'GET', path: '/v1/admin/settings' },
   { name: 'settings.put', method: 'PUT', path: '/v1/admin/settings/registration', body: { open: true, emailVerificationRequired: false } },
   { name: 'audit', method: 'GET', path: '/v1/admin/audit' },
@@ -90,7 +92,7 @@ describe('permission matrix', () => {
     expect(res.status).toBe(200);
     const body = await json(res);
     expect(body.role).toBe('support');
-    expect(body.permissions).toEqual(['overview.view', 'users.view', 'users.edit', 'requests.view']);
+    expect(body.permissions).toEqual(['overview.view', 'users.view', 'users.edit', 'requests.view', 'support.reply']);
     expect(body.mfa).toEqual({ enabled: false });
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect((await api(ctx, people.user.token, '/v1/admin/me')).status).toBe(403);

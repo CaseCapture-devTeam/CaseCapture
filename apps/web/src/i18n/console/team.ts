@@ -126,6 +126,7 @@ const permEn = {
   content_edit: 'Edit dental content',
   insights_view: 'See insights',
   messaging_send: 'Send announcements and campaigns',
+  support_reply: 'Answer dentists in the support inbox',
 };
 
 const permAr = {
@@ -146,6 +147,7 @@ const permAr = {
   content_edit: 'تعديل المحتوى الطبي',
   insights_view: 'عرض التحليلات',
   messaging_send: 'إرسال الإعلانات والحملات',
+  support_reply: 'الرد على الأطباء في صندوق الدعم',
 };
 
 const inviteEn = {
@@ -266,7 +268,7 @@ const auditEn = {
   empty: 'No actions recorded yet',
   emptyFiltered: 'No actions match these filters',
   emptyBody: 'Actions by the team will be listed here.',
-  type: { user: 'User', plan: 'Plan', pack: 'Pack', settings: 'Settings', invite: 'Invitation', roles: 'Roles', subscription: 'Subscription', payment_request: 'Payment request', export: 'Export' },
+  type: { user: 'User', plan: 'Plan', pack: 'Pack', settings: 'Settings', invite: 'Invitation', roles: 'Roles', subscription: 'Subscription', payment_request: 'Payment request', export: 'Export', support_thread: 'Support conversation' },
 };
 const auditAr = {
   title: 'سجل المراجعة',
@@ -294,7 +296,7 @@ const auditAr = {
   empty: 'لا توجد إجراءات مسجَّلة بعد',
   emptyFiltered: 'لا توجد إجراءات تطابق هذه التصفية',
   emptyBody: 'ستُعرض هنا إجراءات الفريق.',
-  type: { user: 'مستخدم', plan: 'باقة', pack: 'حزمة', settings: 'إعدادات', invite: 'دعوة', roles: 'أدوار', subscription: 'اشتراك', payment_request: 'طلب دفع', export: 'تصدير' },
+  type: { user: 'مستخدم', plan: 'باقة', pack: 'حزمة', settings: 'إعدادات', invite: 'دعوة', roles: 'أدوار', subscription: 'اشتراك', payment_request: 'طلب دفع', export: 'تصدير', support_thread: 'محادثة دعم' },
 };
 
 export const team = { en: teamEn, ar: teamAr };

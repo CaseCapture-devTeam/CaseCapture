@@ -15,7 +15,7 @@ import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { ApiError } from '../lib/errors.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { auditCtx } from '../services/audit.js';
-import { createPack, createPlan, listPacksAdmin, listPlansAdmin, patchPack, patchPlan, reorderPacks, reorderPlans, setPackActive, setPlanActive } from '../services/adminCatalog.js';
+import { createPack, createPlan, removePack, removePlan, listPacksAdmin, listPlansAdmin, patchPack, patchPlan, reorderPacks, reorderPlans, setPackActive, setPlanActive } from '../services/adminCatalog.js';
 import { updateSettingsGroup } from '../services/adminSettings.js';
 import { getSettingsResponse } from '../services/consoleSettings.js';
 import { QR_MAX_BYTES, checkQrImage, replaceQrImage } from '../services/qr.js';
@@ -72,6 +72,10 @@ export function createAdminSettingsRoutes(deps: AppDeps): Hono {
     return c.json({ plans: await reorderPlans(db, ctxOf(c), codes) });
   });
   app.patch('/admin/plans/:code', perm('plans.edit'), async (c) => c.json({ plan: await patchPlan(db, ctxOf(c), c.req.param('code'), await parseJsonBody(c, planPatchSchema)) }));
+  app.delete('/admin/plans/:code', perm('plans.edit'), async (c) => {
+    await removePlan(db, ctxOf(c), c.req.param('code'));
+    return c.json({ ok: true });
+  });
   app.post('/admin/plans/:code/archive', perm('plans.edit'), async (c) => c.json({ plan: await setPlanActive(db, ctxOf(c), c.req.param('code'), false) }));
   app.post('/admin/plans/:code/restore', perm('plans.edit'), async (c) => c.json({ plan: await setPlanActive(db, ctxOf(c), c.req.param('code'), true) }));
 
@@ -83,6 +87,10 @@ export function createAdminSettingsRoutes(deps: AppDeps): Hono {
     return c.json({ packs: await reorderPacks(db, ctxOf(c), codes) });
   });
   app.patch('/admin/packs/:code', perm('plans.edit'), async (c) => c.json({ pack: await patchPack(db, ctxOf(c), c.req.param('code'), await parseJsonBody(c, packPatchSchema)) }));
+  app.delete('/admin/packs/:code', perm('plans.edit'), async (c) => {
+    await removePack(db, ctxOf(c), c.req.param('code'));
+    return c.json({ ok: true });
+  });
   app.post('/admin/packs/:code/archive', perm('plans.edit'), async (c) => c.json({ pack: await setPackActive(db, ctxOf(c), c.req.param('code'), false) }));
   app.post('/admin/packs/:code/restore', perm('plans.edit'), async (c) => c.json({ pack: await setPackActive(db, ctxOf(c), c.req.param('code'), true) }));
 

@@ -1,6 +1,7 @@
 import type { Strings } from './en';
 
 import { consoleAr } from './console';
+import { support } from './support';
 import { accountExtra, appConfig, authExtra, legal, profile } from './console/misc';
 
 const ar = {
@@ -320,6 +321,7 @@ const ar = {
     continue: 'متابعة', duplicate: 'نسخ كحالة جديدة', duplicated: 'تم النسخ. أدخل بيانات المريض الجديد.',
     locked: 'اسم المريض ورقم الملف مقفلان بعد أول تصدير مدفوع. لمريض آخر، انسخ هذه الحالة.',
   },
+  support: support.ar,
   bell: { label: 'الإشعارات', labelUnread: 'الإشعارات، غير المقروء: {{count}}', title: 'الإشعارات', emptyTitle: 'لا جديد لديك', emptyBody: 'تظهر هنا الموافقات والتحديثات الأخرى.', new: 'جديد' },
   billing: {
     offlineSent: 'تم إرسال طلبك المحفوظ (المرجع {{code}}).', offlineFailedToast: 'تعذّر إرسال طلب دفع محفوظ. افتح «باقتك» لمعرفة السبب.',

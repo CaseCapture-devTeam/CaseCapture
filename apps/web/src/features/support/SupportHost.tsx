@@ -1,0 +1,61 @@
+import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { MessageCircle } from 'lucide-react';
+import { useSession } from '@/features/auth/session';
+import { unreadBadge } from './logic';
+import { SupportPanel } from './SupportPanel';
+import { openSupport, resetSupport, startSupportBackground, useSupport } from './store';
+
+/**
+ * Everything the support chat needs on a signed-in page: the floating bubble (with its unread count), the panel, and the
+ * once-a-minute unread check. `hideBubble` hides only the bubble (the case editor on phones); the menu entry still opens the chat.
+ */
+export function SupportHost({ hideBubble }: { hideBubble?: boolean }) {
+  const { t } = useTranslation();
+  const userId = useSession((s) => s.user?.id ?? null);
+  const enabled = useSupport((s) => s.enabled);
+  const open = useSupport((s) => s.open);
+  const unread = useSupport((s) => s.unread);
+  const calm = useReducedMotion();
+
+  useEffect(() => {
+    if (!userId) return;
+    const stop = startSupportBackground(userId);
+    return () => {
+      stop();
+      resetSupport();
+    };
+  }, [userId]);
+
+  if (!userId) return null;
+  return (
+    <>
+      <AnimatePresence>
+        {enabled && !hideBubble && !open && (
+          <motion.button
+            key="bubble"
+            type="button"
+            data-support-bubble
+            onClick={openSupport}
+            aria-label={unread > 0 ? t('support.openUnread', { count: unread }) : t('support.open')}
+            title={t('support.open')}
+            className="fixed bottom-[calc(72px+env(safe-area-inset-bottom)+16px)] end-4 z-[var(--z-nav)] grid size-[56px] place-items-center rounded-full bg-accent text-on-accent shadow-lg transition-colors duration-150 hover:bg-accent-hover md:bottom-6 md:end-6"
+            initial={{ opacity: 0, scale: calm ? 1 : 0.85 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: calm ? 1 : 0.85, transition: { duration: calm ? 0 : 0.12 } }}
+            transition={{ duration: calm ? 0 : 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+          >
+            <MessageCircle className="size-6" aria-hidden />
+            {unread > 0 && (
+              <span className="absolute -end-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-bold leading-none text-white ring-2 ring-bg tnum" aria-hidden>
+                {unreadBadge(unread)}
+              </span>
+            )}
+          </motion.button>
+        )}
+      </AnimatePresence>
+      <SupportPanel />
+    </>
+  );
+}

@@ -2,6 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import {
   DEFAULT_CREDITS_SETTINGS,
   DEFAULT_GLOBAL_FEATURES,
+  DEFAULT_SUPPORT_CHAT,
   SETTINGS_GROUPS,
   creditsSettingsSchema,
   globalFeaturesSchema,
@@ -36,7 +37,7 @@ import { getAppSettings, getPaymentInstructions, getSetting, qrUrlFor } from './
 type Conn = Db;
 
 export const DEFAULT_REGISTRATION: RegistrationSettings = { open: true, emailVerificationRequired: false };
-export const DEFAULT_SUPPORT: SupportSettings = { whatsapp: '', email: '', helpEn: '', helpAr: '' };
+export const DEFAULT_SUPPORT: SupportSettings = { whatsapp: '', email: '', helpEn: '', helpAr: '', chat: DEFAULT_SUPPORT_CHAT };
 export const DEFAULT_MAINTENANCE: MaintenanceSettings = { active: false, messageEn: '', messageAr: '' };
 export const DEFAULT_LEGAL: LegalSettings = { termsEn: '', termsAr: '', privacyEn: '', privacyAr: '', version: 1 };
 

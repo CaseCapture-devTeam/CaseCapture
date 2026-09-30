@@ -1,5 +1,10 @@
 import type {
   AdminMeResponse,
+  AdminSupportSummary,
+  AdminSupportThreadList,
+  AdminSupportThreadResponse,
+  SupportMessageDto,
+  SupportStatus,
   AdminOverviewResponse,
   AdminPackDto,
   AdminPaymentRequestDto,
@@ -59,6 +64,14 @@ export interface UsersFilter extends Query {
   casesMin?: number | string;
   sort?: string;
   dir?: string;
+  cursor?: string | null;
+  limit?: number;
+}
+export interface SupportThreadsFilter extends Query {
+  status?: string;
+  unread?: number;
+  needsHuman?: number;
+  q?: string;
   cursor?: string | null;
   limit?: number;
 }
@@ -159,6 +172,16 @@ export const adminApi = {
     order: async (codes: string[]): Promise<AdminPlanDto[]> => (await authedCall<{ plans: AdminPlanDto[] }>('PUT', '/admin/plans/order', { codes })).plans,
     archive: async (code: string): Promise<AdminPlanDto> => (await post<{ plan: AdminPlanDto }>(`/admin/plans/${code}/archive`)).plan,
     restore: async (code: string): Promise<AdminPlanDto> => (await post<{ plan: AdminPlanDto }>(`/admin/plans/${code}/restore`)).plan,
+    remove: (code: string) => authedCall<void>('DELETE', `/admin/plans/${code}`),
+  },
+  support: {
+    summary: () => authedCall<AdminSupportSummary>('GET', '/admin/support/summary'),
+    threads: (f: SupportThreadsFilter) => authedCall<AdminSupportThreadList>('GET', `/admin/support/threads${toQuery(f)}`),
+    thread: (id: string, q: { after?: number; markRead?: boolean } = {}) =>
+      authedCall<AdminSupportThreadResponse>('GET', `/admin/support/threads/${id}${toQuery({ after: q.after, markRead: q.markRead === false ? 0 : undefined })}`),
+    reply: async (id: string, body: string, clientId: string): Promise<SupportMessageDto[]> =>
+      (await authedCall<{ messages: SupportMessageDto[] }>('POST', `/admin/support/threads/${id}/messages`, { body, clientId })).messages,
+    setStatus: async (id: string, status: SupportStatus) => (await authedCall<{ thread: { id: string; status: SupportStatus; needsHuman: boolean } }>('POST', `/admin/support/threads/${id}/status`, { status })).thread,
   },
   packs: {
     list: async (): Promise<AdminPackDto[]> => (await get<{ packs: AdminPackDto[] }>('/admin/packs')).packs,
@@ -167,6 +190,7 @@ export const adminApi = {
     order: async (codes: string[]): Promise<AdminPackDto[]> => (await authedCall<{ packs: AdminPackDto[] }>('PUT', '/admin/packs/order', { codes })).packs,
     archive: async (code: string): Promise<AdminPackDto> => (await post<{ pack: AdminPackDto }>(`/admin/packs/${code}/archive`)).pack,
     restore: async (code: string): Promise<AdminPackDto> => (await post<{ pack: AdminPackDto }>(`/admin/packs/${code}/restore`)).pack,
+    remove: (code: string) => authedCall<void>('DELETE', `/admin/packs/${code}`),
   },
 
   // ---- settings

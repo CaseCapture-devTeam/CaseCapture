@@ -35,6 +35,7 @@ import { Button, Card, Checkbox, EmptyState, Field, IconButton, Input, PageHeade
 import { confirmDialog, toast } from '@/ui/overlays';
 import { AccountTab } from '@/features/auth/AccountTab';
 import { useGlobalFeatures } from '@/features/appconfig/store';
+import { SupportCard } from '@/features/support/SupportCard';
 
 type TabId = 'account' | 'profile' | 'defaults' | 'learning' | 'data';
 const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'learning', 'data'];
@@ -102,6 +103,7 @@ export default function SettingsPage() {
           {tab === 'defaults' && <DefaultsTab />}
           {tab === 'learning' && <LearningTab />}
           {tab === 'data' && <DataTab />}
+          <SupportCard />
         </div>
       </div>
     </div>

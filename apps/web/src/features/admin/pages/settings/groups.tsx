@@ -343,16 +343,64 @@ export function RegistrationGroup({ settings, onSaved, canEdit }: GroupProps) {
 /* ------------------------------ Support ------------------------------ */
 
 export function SupportGroup({ settings, onSaved, canEdit }: GroupProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const form = useGroupForm(settings.support, async (d) => {
     const res = await adminApi.settings.put('support', d);
     onSaved(res);
     return res.support;
   }, t('console.settings.saved'));
   const { draft, setDraft, errors } = form;
+  const chat = draft.chat;
+  const setChat = (patch: Partial<typeof chat>) => setDraft((d) => ({ ...d, chat: { ...d.chat, ...patch } }));
+  const setHours = (patch: Partial<typeof chat.hours>) => setChat({ hours: { ...chat.hours, ...patch } });
+  const chatError = (prefix: string) => Object.entries(errors).find(([path]) => path === prefix || path.startsWith(prefix + '.'))?.[1];
+  // Sunday = 0 ... Saturday = 6 (2024-01-07 was a Sunday)
+  const dayName = (d: number) => new Date(2024, 0, 7 + d).toLocaleDateString(i18n.language, { weekday: 'long' });
+  const toggleDay = (d: number) => setHours({ days: chat.hours.days.includes(d) ? chat.hours.days.filter((x) => x !== d) : [...chat.hours.days, d].sort() });
   return (
     <div className="flex flex-col gap-5">
       <ViewOnly show={!canEdit} />
+      <Section title={t('console.settings.chatTitle')} description={t('console.settings.chatHint')}>
+        <div className="divide-y divide-line">
+          <SwitchRow id="chat-enabled" label={t('console.settings.chatEnabled')} description={t('console.settings.chatEnabledHelp')} checked={chat.enabled} onChange={(v) => setChat({ enabled: v })} disabled={!canEdit} />
+        </div>
+        <div className="mt-4 flex flex-col gap-4">
+          <fieldset className="flex flex-col gap-2" disabled={!canEdit}>
+            <legend className="text-[13px] font-semibold text-ink-2">{t('console.settings.chatDays')}</legend>
+            <div className="flex flex-wrap gap-2">
+              {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+                <label
+                  key={d}
+                  className={cx(
+                    'inline-flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-xl border px-3 text-[13.5px] font-semibold transition-colors duration-150',
+                    chat.hours.days.includes(d) ? 'border-accent bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink-2 hover:bg-surface-2',
+                    !canEdit && 'opacity-60',
+                  )}
+                >
+                  <input type="checkbox" className="sr-only" checked={chat.hours.days.includes(d)} onChange={() => toggleDay(d)} />
+                  {dayName(d)}
+                </label>
+              ))}
+            </div>
+            <ErrorLine code={chatError('chat.hours.days')} />
+          </fieldset>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label={t('console.settings.chatFrom')} htmlFor="chat-from">
+              <Input id="chat-from" type="time" dir="ltr" value={chat.hours.from} disabled={!canEdit} onChange={(e) => setHours({ from: e.target.value })} aria-invalid={chatError('chat.hours.from') ? true : undefined} className={cx('rtl:text-right', chatError('chat.hours.from') && '!border-danger')} />
+              <ErrorLine code={chatError('chat.hours.from')} />
+            </Field>
+            <Field label={t('console.settings.chatTo')} htmlFor="chat-to">
+              <Input id="chat-to" type="time" dir="ltr" value={chat.hours.to} disabled={!canEdit} onChange={(e) => setHours({ to: e.target.value })} aria-invalid={chatError('chat.hours.to') ? true : undefined} className={cx('rtl:text-right', chatError('chat.hours.to') && '!border-danger')} />
+              <ErrorLine code={chatError('chat.hours.to')} />
+            </Field>
+            <Field label={t('console.settings.chatReplyMinutes')} htmlFor="chat-reply" hint={chatError('chat.replyMinutes') ? undefined : t('console.settings.chatReplyHint')} className="sm:col-span-2">
+              <Input id="chat-reply" type="number" inputMode="numeric" min={1} max={1440} dir="ltr" value={Number.isFinite(chat.replyMinutes) ? chat.replyMinutes : ''} disabled={!canEdit} onChange={(e) => setChat({ replyMinutes: e.target.value === '' ? Number.NaN : Number(e.target.value) })} aria-invalid={chatError('chat.replyMinutes') ? true : undefined} className={cx('rtl:text-right', chatError('chat.replyMinutes') && '!border-danger')} />
+              <ErrorLine code={chatError('chat.replyMinutes')} />
+            </Field>
+          </div>
+          <TextRow id="chat-tz" label={t('console.settings.chatTz')} value={chat.tz} onChange={(v) => setChat({ tz: v })} error={chatError('chat.tz')} ltr disabled={!canEdit} hint={t('console.settings.chatTzHint')} placeholder="Africa/Cairo" />
+        </div>
+      </Section>
       <Section title={t('console.settings.supportTitle')} description={t('console.settings.supportHint')}>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextRow id="sup-wa" label={t('console.settings.supportWhatsapp')} value={draft.whatsapp} onChange={(v) => setDraft((d) => ({ ...d, whatsapp: v }))} error={errors.whatsapp} ltr disabled={!canEdit} placeholder="01012345678" hint={t('console.settings.supportWhatsappHint')} />

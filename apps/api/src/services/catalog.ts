@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { CURRENCY, type PlanDto, type PlansResponse, type PackDto } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { packs, plans } from '../db/schema.js';
@@ -32,8 +32,8 @@ export function toPlanDto(plan: PlanRow): PlanDto {
 /** Active plans and packs plus payment instructions, for the public pricing screen. */
 export async function getPlansResponse(db: Db): Promise<PlansResponse> {
   const [planRows, packRows, payment, globalFeatures] = await Promise.all([
-    db.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.sort), asc(plans.code)),
-    db.select().from(packs).where(eq(packs.active, true)).orderBy(asc(packs.sort), asc(packs.code)),
+    db.select().from(plans).where(and(eq(plans.active, true), isNull(plans.removedAt))).orderBy(asc(plans.sort), asc(plans.code)),
+    db.select().from(packs).where(and(eq(packs.active, true), isNull(packs.removedAt))).orderBy(asc(packs.sort), asc(packs.code)),
     getPaymentInstructions(db),
     getGlobalFeatures(db),
   ]);

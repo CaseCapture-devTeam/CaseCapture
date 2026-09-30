@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { STAFF_ROLES, topupCredit } from '@casecapture/shared';
 import type {
   AdminPaymentRequestDto,
@@ -14,7 +14,7 @@ import type {
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import type { Db } from '../db/client.js';
-import { guard, guardExists, isUniqueViolation, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
+import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { likeCi, likePattern } from '../db/sql.js';
 import { bonusCredits, files, packs, paymentRequests, plans, subscriptions, users, walletLedger } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
@@ -125,7 +125,7 @@ export async function previewRequest(db: Db, userId: string, input: PaymentPrevi
   }
 
   if (input.kind === 'pack') {
-    const [pack] = await db.select().from(packs).where(and(eq(packs.code, input.packCode), eq(packs.active, true))).limit(1);
+    const [pack] = await db.select().from(packs).where(and(eq(packs.code, input.packCode), eq(packs.active, true), isNull(packs.removedAt))).limit(1);
     if (!pack) throw fieldError('packCode', 'pack_not_found');
     return {
       preview: { kind: 'pack', amount: pack.price, isUpgrade: false, extraDays: 0, startsAt: null, endsAt: null, scheduled: false },
@@ -136,7 +136,7 @@ export async function previewRequest(db: Db, userId: string, input: PaymentPrevi
     };
   }
 
-  const [plan] = await db.select().from(plans).where(and(eq(plans.code, input.planCode), eq(plans.active, true))).limit(1);
+  const [plan] = await db.select().from(plans).where(and(eq(plans.code, input.planCode), eq(plans.active, true), isNull(plans.removedAt))).limit(1);
   if (!plan) throw fieldError('planCode', 'plan_not_found');
   const { outcome } = await planOutcomeFor(db, userId, plan, input.billing, now);
   return {
@@ -392,6 +392,9 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
     for (let attempt = 0; attempt < 8 && !saved; attempt++) {
       referenceCode = generateReferenceCode();
       const items: BatchItem<'sqlite'>[] = [
+        // A plan or pack removed since we read it can no longer be bought (removal and this insert can never interleave).
+        ...(prepared.plan ? [guardMissing(db, sql`select 1 from ${plans} where ${plans.id} = ${prepared.plan.id} and ${plans.removedAt} is not null`)] : []),
+        ...(prepared.pack ? [guardMissing(db, sql`select 1 from ${packs} where ${packs.id} = ${prepared.pack.id} and ${packs.removedAt} is not null`)] : []),
         db.insert(files).values({ id: fileId, ownerUserId: user.id, purpose: 'receipt', mime: receipt.mime, size: receipt.size, sha256: receipt.sha256, storageKey, createdAt: new Date(at) }),
         db.insert(paymentRequests).values({
           id: requestId,
@@ -429,6 +432,7 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
       } catch (err) {
         if (isUniqueViolation(err, 'payment_requests.reference_code')) continue; // a clash with another code: try a new one
         if (isUniqueViolation(err, 'payment_requests.client_request_id')) throw new DuplicateClientRequest(); // a twin request won the race
+        if (isGuardFailure(err)) throw fieldError(fields.kind === 'pack' ? 'packCode' : 'planCode', fields.kind === 'pack' ? 'pack_not_found' : 'plan_not_found');
         throw err;
       }
     }

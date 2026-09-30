@@ -11,3 +11,5 @@ export * from './admin.js';
 export * from './content.js';
 export * from './contentDefaults.js';
 export * from './exportCatalog.js';
+export * from './support.js';
+export * from './supportBot.js';

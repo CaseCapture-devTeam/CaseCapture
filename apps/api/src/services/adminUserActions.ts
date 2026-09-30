@@ -1,4 +1,4 @@
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import { isStaff, type AdminNoteDto, type BillingCycle } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import type { Db } from '../db/client.js';
@@ -188,7 +188,7 @@ const summary = (s: { id: string; startsAt: Date; endsAt: Date; status: string }
 export async function grantPlan(db: Db, ctx: AuditCtx, userId: string, input: GrantPlanInput): Promise<{ subscriptionId: string; startsAt: string; endsAt: string; status: 'active' | 'scheduled' }> {
   return optimistic(async () => {
     await loadTarget(db, userId);
-    const [plan] = await db.select().from(plans).where(and(eq(plans.code, input.planCode), eq(plans.active, true))).limit(1);
+    const [plan] = await db.select().from(plans).where(and(eq(plans.code, input.planCode), eq(plans.active, true), isNull(plans.removedAt))).limit(1);
     if (!plan) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'planCode', code: 'plan_not_found' }]);
 
     const at = ctx.now;

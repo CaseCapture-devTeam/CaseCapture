@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Crown, FolderOpen, Home, Languages, Menu as MenuIcon, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, X } from 'lucide-react';
+import { Crown, FolderOpen, Home, Languages, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, X } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { setLang } from '@/i18n';
@@ -16,6 +16,8 @@ import { isStaff } from '@casecapture/shared';
 import { useSession } from '@/features/auth/session';
 import { MaintenanceBanner } from '@/features/appconfig/MaintenanceBanner';
 import { SyncPausedBanner } from '@/features/auth/VerifyBanner';
+import { SupportHost } from '@/features/support/SupportHost';
+import { openSupport, useSupport } from '@/features/support/store';
 import { useTheme } from './stores';
 import { useNavMenu } from './navMenu';
 
@@ -55,6 +57,7 @@ export function AppShell() {
   const navItems = isAdmin ? [...NAV, ADMIN_NAV] : NAV;
   const inEditor = /^\/cases\/[^/]+/.test(loc.pathname);
   const isLg = useMediaQuery('(min-width: 1024px)');
+  const isMd = useMediaQuery('(min-width: 768px)');
   const menuOpen = useNavMenu((s) => s.open);
   const showMenu = useNavMenu((s) => s.show);
   const hideMenu = useNavMenu((s) => s.hide);
@@ -150,6 +153,8 @@ export function AppShell() {
       )}
 
       <MenuPanel navItems={navItems} onNewCase={showNew} />
+      {/* The support bubble; inside a case on a phone it gives way to the page (the menu still has a Support entry). */}
+      <SupportHost hideBubble={inEditor && !isMd} />
     </div>
   );
 }
@@ -240,6 +245,7 @@ function RailBody({
         <div className={cx('mb-1 flex px-1', compact ? 'justify-center' : 'justify-start')}>
           <SyncIndicator tone="rail" side="top" iconOnly={compact} />
         </div>
+        <SupportRailButton compact={compact} onNavigate={onNavigate} />
         <NotificationBell variant="rail" compact={compact} />
         <RailButton
           compact={compact}
@@ -325,6 +331,32 @@ function MenuPanel({ navItems, onNewCase }: { navItems: readonly NavItem[]; onNe
         )}
       </AnimatePresence>
     </RDialog.Root>
+  );
+}
+
+/** "Support" in the rail and in the menu drawer: opens the chat panel (with an unread dot). */
+function SupportRailButton({ compact, onNavigate }: { compact: boolean; onNavigate?: () => void }) {
+  const { t } = useTranslation();
+  const unread = useSupport((s) => s.unread);
+  const enabled = useSupport((s) => s.enabled);
+  if (!enabled) return null;
+  const label = unread > 0 ? t('support.openUnread', { count: unread }) : t('support.menu');
+  return (
+    <RailButton
+      compact={compact}
+      icon={
+        <span className="relative">
+          <MessageCircle className="size-5" />
+          {unread > 0 && <span aria-hidden className="absolute -end-1 -top-1 size-2.5 rounded-full bg-danger ring-2 ring-rail" />}
+        </span>
+      }
+      label={t('support.menu')}
+      aria-label={label}
+      onClick={() => {
+        onNavigate?.();
+        openSupport();
+      }}
+    />
   );
 }
 

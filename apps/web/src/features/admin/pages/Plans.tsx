@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Archive, ArrowDown, ArrowUp, Check, CalendarClock, Infinity as InfinityIcon, Pencil, Plus, RotateCcw, Users, Wallet } from 'lucide-react';
+import { Archive, ArrowDown, ArrowUp, Check, CalendarClock, Infinity as InfinityIcon, Pencil, Plus, RotateCcw, Trash2, Users, Wallet } from 'lucide-react';
 import type { AdminPackDto, AdminPlanDto, LicenceFormat } from '@casecapture/shared';
 import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, PageHeader, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
@@ -13,6 +13,7 @@ import { emptyPackForm, emptyPlanForm, moveCode, packFormToInput, packToForm, pl
 import { MoneyInput } from '../ui/MoneyInput';
 import { Section } from '../ui/Section';
 import { Callout, ErrorState, LoadingBlock } from '../ui/States';
+import { ConfirmWithReason } from '../ui/ConfirmWithReason';
 import { useLoader } from '../ui/hooks';
 import { useUrlState } from '../ui/useUrlState';
 import { can, useAdmin } from '../access';
@@ -29,6 +30,7 @@ function MonthlyTrack() {
   const [editPlan, setEditPlan] = useState<AdminPlanDto | 'new' | null>(null);
   const [editPack, setEditPack] = useState<AdminPackDto | 'new' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<{ kind: 'plan' | 'pack'; code: string; name: string } | null>(null);
 
   if (plans.error && !plans.data) return <ErrorState error={plans.error} onRetry={() => void plans.reload()} />;
   if (!plans.data) return <LoadingBlock rows={3} />;
@@ -132,6 +134,9 @@ function MonthlyTrack() {
                 <Button size="sm" variant="ghost" disabled={busy === p.code} icon={p.active ? <Archive className="size-4" aria-hidden /> : <RotateCcw className="size-4" aria-hidden />} onClick={() => void toggleActive('plan', p.code, !p.active)}>
                   {p.active ? t('console.plans.archive') : t('console.plans.restore')}
                 </Button>
+                <Button size="sm" variant="danger" icon={<Trash2 className="size-4" aria-hidden />} disabled={busy === p.code} onClick={() => setRemoving({ kind: 'plan', code: p.code, name: pickText(p.name, lang) })}>
+                  {t('console.plans.remove')}
+                </Button>
                 <span className="ms-auto flex gap-1">
                   <Button size="sm" variant="ghost" className="!px-2" aria-label={t('console.plans.moveUp', { name: pickText(p.name, lang) })} disabled={i === 0 || busy !== null} onClick={() => void move('plan', all, p.code, -1)}>
                     <ArrowUp className="size-4" aria-hidden />
@@ -192,6 +197,9 @@ function MonthlyTrack() {
                   <Button size="sm" variant="ghost" disabled={busy === p.code} onClick={() => void toggleActive('pack', p.code, !p.active)}>
                     {p.active ? t('console.plans.archive') : t('console.plans.restore')}
                   </Button>
+                  <Button size="sm" variant="danger" icon={<Trash2 className="size-4" aria-hidden />} disabled={busy === p.code} onClick={() => setRemoving({ kind: 'pack', code: p.code, name: pickText(p.name, lang) })}>
+                    {t('console.plans.remove')}
+                  </Button>
                 </div>
               </li>
             ))}
@@ -199,6 +207,26 @@ function MonthlyTrack() {
         )}
       </Section>
 
+      <ConfirmWithReason
+        open={removing !== null}
+        onOpenChange={(o) => !o && setRemoving(null)}
+        title={removing ? t(removing.kind === 'plan' ? 'console.plans.removePlanTitle' : 'console.plans.removePackTitle', { name: removing.name }) : ''}
+        description={t('console.plans.removeBody')}
+        confirmLabel={t('console.plans.remove')}
+        danger
+        reason="none"
+        onConfirm={async () => {
+          if (!removing) return;
+          if (removing.kind === 'plan') {
+            await adminApi.plans.remove(removing.code);
+            plans.setData((cur) => cur?.filter((p) => p.code !== removing.code) ?? cur);
+          } else {
+            await adminApi.packs.remove(removing.code);
+            packs.setData((cur) => cur?.filter((p) => p.code !== removing.code) ?? cur);
+          }
+          toast(t('console.plans.removed'), { tone: 'ok' });
+        }}
+      />
       <PlanEditor
         target={editPlan}
         onClose={() => setEditPlan(null)}

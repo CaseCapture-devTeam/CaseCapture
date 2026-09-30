@@ -18,7 +18,7 @@ import { useLoader, usePagedList } from '../ui/hooks';
 import { useUrlState } from '../ui/useUrlState';
 
 const DEFAULTS = { actor: '', action: '', targetType: '', targetId: '', from: '', to: '' };
-const TARGET_TYPES = ['user', 'plan', 'pack', 'settings', 'invite', 'roles', 'subscription', 'payment_request', 'export'];
+const TARGET_TYPES = ['user', 'plan', 'pack', 'settings', 'invite', 'roles', 'subscription', 'payment_request', 'export', 'support_thread'];
 
 /** Everything staff did, newest first: who, what, to whom, and the before → after of each change. */
 export default function Audit() {

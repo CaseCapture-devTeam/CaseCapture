@@ -40,6 +40,7 @@ const AdminUserDetail = lazy(() => import('./features/admin/pages/UserDetail'));
 const AdminRequests = lazy(() => import('./features/admin/pages/Requests'));
 const AdminSubscriptions = lazy(() => import('./features/admin/pages/Subscriptions'));
 const AdminPlans = lazy(() => import('./features/admin/pages/Plans'));
+const AdminSupport = lazy(() => import('./features/admin/pages/Support'));
 const AdminSettings = lazy(() => import('./features/admin/pages/Settings'));
 const AdminTeam = lazy(() => import('./features/admin/pages/Team'));
 const AdminAudit = lazy(() => import('./features/admin/pages/Audit'));
@@ -118,6 +119,7 @@ const router = createBrowserRouter([
           { path: 'requests', element: page(<AdminRequests />) },
           { path: 'subscriptions', element: page(<AdminSubscriptions />) },
           { path: 'plans', element: page(<AdminPlans />) },
+          { path: 'support/:id?', element: page(<AdminSupport />) },
           {
             // The Content section: one layout (status header, problems) around its screens, so edits survive moving between them.
             path: 'content',

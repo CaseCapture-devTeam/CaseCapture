@@ -160,6 +160,12 @@ const plansEn = {
   saved: 'Plan saved',
   archived: 'Archived. It is hidden from new buyers, current subscribers keep it.',
   restored: 'Restored',
+  remove: 'Remove',
+  removePlanTitle: 'Remove “{{name}}”?',
+  removePackTitle: 'Remove the pack “{{name}}”?',
+  removeBody: 'It disappears for everyone: dentists can no longer see or buy it, and it leaves every list here. Dentists who already have it keep it until it ends. Past payments, subscriptions and history still show its name. This cannot be undone and the code cannot be used again.',
+  removeReasonHint: 'Kept in the audit log.',
+  removed: 'Removed. It is hidden everywhere; history is kept.',
 };
 
 const plansAr = {
@@ -210,6 +216,12 @@ const plansAr = {
   saved: 'تم حفظ الباقة',
   archived: 'تمت الأرشفة. تختفي عن المشترين الجدد ويحتفظ بها المشتركون الحاليون.',
   restored: 'تمت الاستعادة',
+  remove: 'حذف',
+  removePlanTitle: 'حذف «{{name}}»؟',
+  removePackTitle: 'حذف الحزمة «{{name}}»؟',
+  removeBody: 'ستختفي للجميع: لن يراها الأطباء ولن يشتروها وستخرج من كل القوائم هنا. من يملكها بالفعل يحتفظ بها حتى تنتهي. تبقى المدفوعات والاشتراكات والسجل السابق بأسمها. لا يمكن التراجع ولا يمكن استخدام الرمز مرة أخرى.',
+  removeReasonHint: 'يُحفظ في سجل المراجعة.',
+  removed: 'تم الحذف. اختفت من كل مكان مع بقاء السجل.',
 };
 
 const packsEn = {

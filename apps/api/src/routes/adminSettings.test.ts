@@ -1,3 +1,4 @@
+import { DEFAULT_SUPPORT_CHAT } from '@casecapture/shared';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
@@ -33,7 +34,7 @@ describe('GET /v1/admin/settings', () => {
     expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14 });
     expect(s.features).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true });
     expect(s.registration).toEqual({ open: true, emailVerificationRequired: false });
-    expect(s.support).toEqual({ whatsapp: '', email: '', helpEn: '', helpAr: '' });
+    expect(s.support).toEqual({ whatsapp: '', email: '', helpEn: '', helpAr: '', chat: DEFAULT_SUPPORT_CHAT });
     expect(s.legal).toEqual({ termsEn: '', termsAr: '', privacyEn: '', privacyAr: '', version: 1 });
     expect(s.maintenance).toEqual({ active: false, messageEn: '', messageAr: '' });
     expect((await api(ctx, dentist.token, '/v1/admin/settings')).status).toBe(403);
@@ -52,7 +53,7 @@ describe('PUT /v1/admin/settings/:group', () => {
       rules: { countRule: 'create', offlineGraceDays: 30 },
       features: { ocr: false, htmlExport: true, templates: true, backup: false, driveBackup: false },
       registration: { open: true, emailVerificationRequired: true },
-      support: { whatsapp: '01099887766', email: 'help@casecapture.app', helpEn: '# Help', helpAr: '# مساعدة' },
+      support: { whatsapp: '01099887766', email: 'help@casecapture.app', helpEn: '# Help', helpAr: '# مساعدة', chat: { ...DEFAULT_SUPPORT_CHAT, replyMinutes: 30 } },
       legal: { termsEn: 'Terms', termsAr: 'الشروط', privacyEn: 'Privacy', privacyAr: 'الخصوصية' },
       maintenance: { active: true, messageEn: 'Back soon', messageAr: 'قريبا' },
     };
@@ -102,6 +103,10 @@ describe('PUT /v1/admin/settings/:group', () => {
       ['support', { whatsapp: 'call me', email: '', helpEn: '', helpAr: '' }, 'whatsapp'],
       ['support', { whatsapp: '', email: 'not-an-email', helpEn: '', helpAr: '' }, 'email'],
       ['support', { whatsapp: '', email: '', helpEn: 'x'.repeat(5001), helpAr: '' }, 'helpEn'],
+      ['support', { whatsapp: '', email: '', helpEn: '', helpAr: '', chat: { ...DEFAULT_SUPPORT_CHAT, replyMinutes: 0 } }, 'chat.replyMinutes'],
+      ['support', { whatsapp: '', email: '', helpEn: '', helpAr: '', chat: { ...DEFAULT_SUPPORT_CHAT, hours: { days: [9], from: '10:00', to: '20:00' } } }, 'chat.hours.days.0'],
+      ['support', { whatsapp: '', email: '', helpEn: '', helpAr: '', chat: { ...DEFAULT_SUPPORT_CHAT, hours: { days: [1], from: '20:00', to: '10:00' } } }, 'chat.hours.to'],
+      ['support', { whatsapp: '', email: '', helpEn: '', helpAr: '', chat: { ...DEFAULT_SUPPORT_CHAT, tz: 'Mars/Base' } }, 'chat.tz'],
       ['legal', { termsEn: 'x'.repeat(50_001), termsAr: '', privacyEn: '', privacyAr: '' }, 'termsEn'],
       ['legal', { termsEn: '', termsAr: '', privacyEn: '', privacyAr: '', version: 9 }, ''],
       ['maintenance', { active: true, messageEn: 'x'.repeat(501), messageAr: '' }, 'messageEn'],
@@ -257,7 +262,7 @@ describe('public endpoints', () => {
       registrationOpen: true,
       emailVerificationRequired: false,
       maintenance: { active: false, messageEn: '', messageAr: '' },
-      support: { whatsapp: '', email: '', helpEn: '', helpAr: '' },
+      support: { whatsapp: '', email: '', helpEn: '', helpAr: '', chat: DEFAULT_SUPPORT_CHAT },
       legalVersion: 1,
       globalFeatures: { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true },
     });
@@ -266,7 +271,7 @@ describe('public endpoints', () => {
     await put(ctx, owner.token, 'legal', { termsEn: 'T', termsAr: 'ت', privacyEn: 'P', privacyAr: 'خ' });
     const after = await json(await ctx.app.request('/v1/app-config'));
     expect(after.maintenance).toEqual({ active: true, messageEn: 'Upgrading', messageAr: 'ترقية' });
-    expect(after.support).toEqual({ whatsapp: '+201000000009', email: 'help@casecapture.app', helpEn: 'FAQ', helpAr: 'أسئلة' });
+    expect(after.support).toEqual({ whatsapp: '+201000000009', email: 'help@casecapture.app', helpEn: 'FAQ', helpAr: 'أسئلة', chat: DEFAULT_SUPPORT_CHAT });
     expect(after.legalVersion).toBe(2);
     await ctx.close();
   });

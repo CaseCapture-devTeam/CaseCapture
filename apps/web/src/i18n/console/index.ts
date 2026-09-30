@@ -4,6 +4,7 @@ import { packs, plans, requests, subs } from './billing';
 import { content } from './content';
 import { settings } from './settings';
 import { wallet } from './wallet';
+import { support } from './support';
 import { audit, invite, mfa, perm, team } from './team';
 
 /** Everything under `console.*` (the Owner Console), one English and one Arabic tree with identical keys. */
@@ -25,6 +26,7 @@ export const consoleEn = {
   invite: invite.en,
   mfa: mfa.en,
   audit: audit.en,
+  support: support.en,
 };
 
 export const consoleAr = {
@@ -45,4 +47,5 @@ export const consoleAr = {
   invite: invite.ar,
   mfa: mfa.ar,
   audit: audit.ar,
+  support: support.ar,
 };

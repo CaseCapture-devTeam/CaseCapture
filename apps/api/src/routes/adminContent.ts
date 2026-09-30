@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { asc } from 'drizzle-orm';
+import { asc, isNull } from 'drizzle-orm';
 import { publishContentSchema, rollbackContentSchema, type ContentDraftResponse } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
@@ -84,6 +84,7 @@ export function createAdminContentRoutes(deps: AppDeps): Hono {
     const rows = await db
       .select({ code: plans.code, nameEn: plans.nameEn, nameAr: plans.nameAr, active: plans.active })
       .from(plans)
+      .where(isNull(plans.removedAt))
       .orderBy(asc(plans.sort), asc(plans.code));
     return c.json({
       plans: [

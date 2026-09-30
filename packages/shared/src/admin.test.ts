@@ -54,7 +54,7 @@ describe('default permissions', () => {
   });
 
   it('support can edit users but cannot give plans', () => {
-    expect([...p.support].sort()).toEqual(['overview.view', 'requests.view', 'users.edit', 'users.view']);
+    expect([...p.support].sort()).toEqual(['overview.view', 'requests.view', 'support.reply', 'users.edit', 'users.view']);
     expect(p.support).not.toContain('users.grant_plan');
   });
 

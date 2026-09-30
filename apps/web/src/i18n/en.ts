@@ -1,4 +1,5 @@
 import { consoleEn } from './console';
+import { support } from './support';
 import { accountExtra, appConfig, authExtra, legal, profile } from './console/misc';
 
 const en = {
@@ -316,6 +317,7 @@ const en = {
     continue: 'Continue', duplicate: 'Duplicate as new case', duplicated: 'Copied. Enter the new patient’s details.',
     locked: 'The patient name and file number are locked after the first paid export. For a different patient, duplicate this case.',
   },
+  support: support.en,
   bell: { label: 'Notifications', labelUnread: 'Notifications, {{count}} unread', title: 'Notifications', emptyTitle: 'You’re all caught up', emptyBody: 'Approvals and other updates appear here.', new: 'New' },
   billing: {
     offlineSent: 'Your saved request was sent (ref. {{code}}).', offlineFailedToast: 'A saved payment request couldn’t be sent. Open Your plan to see why.',

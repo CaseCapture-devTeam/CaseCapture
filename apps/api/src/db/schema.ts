@@ -255,6 +255,8 @@ export const plans = sqliteTable(
     badge: text('badge'),
     sort: integer('sort').notNull().default(0),
     active: integer('active', { mode: 'boolean' }).notNull().default(true),
+    /** Soft delete: set = removed for good (hidden everywhere, kept for history, code can never be reused). */
+    removedAt: tsOptional('removed_at'),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
@@ -278,6 +280,8 @@ export const packs = sqliteTable(
     price: integer('price').notNull(),
     active: integer('active', { mode: 'boolean' }).notNull().default(true),
     sort: integer('sort').notNull().default(0),
+    /** Soft delete: set = removed for good (hidden everywhere, kept for history, code can never be reused). */
+    removedAt: tsOptional('removed_at'),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
@@ -626,3 +630,64 @@ export const contentDrafts = sqliteTable('content_drafts', {
  * when its condition is FALSE, and that row violates the CHECK, which aborts (rolls back) the whole batch.
  */
 export const atomicGuard = sqliteTable('atomic_guard', { ok: integer('ok').notNull() }, (table) => [check('atomic_guard_failed', sql`${table.ok} = 1`)]);
+
+// ---------------------------------------------------------------------------
+// Support chat (branch 9). Account-level text only: patient names and photos never belong here.
+// ---------------------------------------------------------------------------
+
+/** One conversation per dentist. */
+export const supportThreads = sqliteTable(
+  'support_threads',
+  {
+    id: idColumn(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    status: text('status').notNull().default('open'),
+    /** Set when the dentist asked for a person; cleared when staff reply or resolve. */
+    needsHuman: integer('needs_human', { mode: 'boolean' }).notNull().default(false),
+    /** The last message from the dentist or staff (bot messages do not move this). */
+    lastMessageAt: nowColumn('last_message_at'),
+    lastUserMessageAt: tsOptional('last_user_message_at'),
+    /** Messages from the dentist that no staff member has opened yet. */
+    unreadStaff: integer('unread_staff').notNull().default(0),
+    /** Staff messages the dentist has not opened yet. */
+    unreadUser: integer('unread_user').notNull().default(0),
+    createdAt: nowColumn('created_at'),
+  },
+  (table) => [
+    uniqueIndex('support_threads_user_unique').on(table.userId),
+    index('support_threads_inbox_idx').on(table.status, table.lastMessageAt),
+    check('support_threads_status_check', sql`${table.status} IN ('open', 'resolved')`),
+    check('support_threads_unread_check', sql`${table.unreadStaff} >= 0 AND ${table.unreadUser} >= 0`),
+  ],
+);
+
+export const supportMessages = sqliteTable(
+  'support_messages',
+  {
+    /** Ever-growing number: the poll cursor ("give me everything after id N"). */
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => supportThreads.id, { onDelete: 'cascade' }),
+    sender: text('sender').notNull(),
+    authorId: text('author_id').references(() => users.id, { onDelete: 'set null' }),
+    body: text('body').notNull(),
+    kind: text('kind').notNull().default('text'),
+    /** {options:[{id,label}]} for quick replies; {quick:id} on a dentist's tapped choice. */
+    meta: jsonColumn('meta'),
+    /** Which automatic message this is ('greeting', 'followup', 'qa:payment_status'...); on a dentist's tapped choice, the choice. */
+    botKey: text('bot_key'),
+    /** Makes a send idempotent: a retry with the same id is ignored. Bot messages derive theirs from the message they answer. */
+    clientId: text('client_id'),
+    createdAt: nowColumn('created_at'),
+  },
+  (table) => [
+    index('support_messages_thread_idx').on(table.threadId, table.id),
+    uniqueIndex('support_messages_client_unique').on(table.threadId, table.clientId),
+    check('support_messages_sender_check', sql`${table.sender} IN ('user', 'staff', 'bot')`),
+    check('support_messages_kind_check', sql`${table.kind} IN ('text', 'quick_replies')`),
+    check('support_messages_body_check', sql`length(${table.body}) >= 1 AND length(${table.body}) <= 2000`),
+  ],
+);

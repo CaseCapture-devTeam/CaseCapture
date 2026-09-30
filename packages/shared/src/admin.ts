@@ -44,6 +44,7 @@ export const PERMISSIONS = [
   'content.edit',
   'insights.view',
   'messaging.send',
+  'support.reply',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -57,7 +58,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> 
   owner: PERMISSIONS,
   manager: PERMISSIONS.filter((p) => !OWNER_ONLY_PERMISSIONS.includes(p)),
   payments: ['overview.view', 'requests.view', 'requests.decide', 'subscriptions.view', 'users.view', 'users.grant_plan'],
-  support: ['overview.view', 'users.view', 'users.edit', 'requests.view'],
+  support: ['overview.view', 'users.view', 'users.edit', 'requests.view', 'support.reply'],
   content: ['content.edit', 'overview.view'],
   marketing: ['insights.view', 'messaging.send', 'users.view', 'overview.view'],
   viewer: viewPermissions,

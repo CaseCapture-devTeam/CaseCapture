@@ -15,6 +15,7 @@ import { createMeRoutes } from './routes/me.js';
 import { createSyncRoutes } from './routes/sync.js';
 import { createPublicRoutes } from './routes/public.js';
 import { createContentRoutes } from './routes/content.js';
+import { createSupportRoutes } from './routes/support.js';
 
 export interface AppDeps {
   db: Db;
@@ -88,6 +89,7 @@ export function createApp(deps: AppDeps): Hono {
   app.route('/v1', createPublicRoutes(deps));
   app.route('/v1', createBillingRoutes(deps));
   app.route('/v1', createAdminRoutes(deps));
+  app.route('/v1', createSupportRoutes(deps));
   app.route('/v1', createMeRoutes(deps));
   app.route('/v1', createSyncRoutes(deps));
   app.route('/v1', createContentRoutes(deps));

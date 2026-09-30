@@ -7,6 +7,7 @@ import { KNOWN_ERRORS, FIELD_ERROR_CODES } from './errors';
 import { AUDIT_ACTIONS, actionKey } from './labels';
 import { NAV_ITEMS, NAV_GROUPS } from './access';
 import { permKey } from './rolesLogic';
+import { CANNED_REPLIES, INBOX_FILTERS } from './supportLogic';
 
 /** Screens build some translation keys at run time (a role name, an audit action…). Every such key must exist in both languages. */
 
@@ -33,6 +34,10 @@ describe('run-time translation keys', () => {
     expectKeys(SUBSCRIPTION_STATUSES.map((s) => `console.subStatus.${s}`));
   });
   it('permissions', () => expectKeys(PERMISSIONS.map((p) => `console.perm.${permKey(p)}`)));
+  it('support inbox filters and canned replies', () => {
+    expectKeys(INBOX_FILTERS.map((f) => `console.support.filters.${f}`));
+    expectKeys(CANNED_REPLIES.map((c) => `console.support.templates.${c.id}`));
+  });
   it('audit actions and timeline lines', () => {
     expectKeys(AUDIT_ACTIONS.map((a) => `console.auditActions.${actionKey(a)}`));
     expectKeys(TIMELINE_KINDS.map((k) => `console.timeline.${actionKey(k)}`));

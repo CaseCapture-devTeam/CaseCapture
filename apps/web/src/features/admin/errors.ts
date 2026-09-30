@@ -40,6 +40,7 @@ export const KNOWN_ERRORS = [
   'already_current',
   'insufficient_balance',
   'credits_disabled',
+  'has_pending_requests',
 ] as const;
 
 const KNOWN = new Set<string>(KNOWN_ERRORS);
@@ -97,6 +98,15 @@ export const FIELD_ERROR_CODES = [
   'window_invalid',
   'threshold_invalid',
   'amount_invalid',
+  'code_removed',
+  'hours_invalid',
+  'workdays_invalid',
+  'minutes_invalid',
+  'tz_invalid',
+  'client_id_invalid',
+  'quick_invalid',
+  'status_invalid',
+  'lang_invalid',
 ] as const;
 const FIELD_KNOWN = new Set<string>(FIELD_ERROR_CODES);
 

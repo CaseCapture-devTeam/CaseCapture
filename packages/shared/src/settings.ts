@@ -98,11 +98,50 @@ export const registrationSettingsSchema = z.strictObject({
 });
 export type RegistrationSettings = z.infer<typeof registrationSettingsSchema>;
 
+const hhmm = z.string('hours_invalid').regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'hours_invalid');
+const validTimeZone = (value: string): boolean => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The in-app support chat: on/off, when staff are around (shown to dentists as the expected reply time) and how fast they usually answer. */
+export const supportChatSchema = z.strictObject({
+  enabled: z.boolean('flag_invalid'),
+  hours: z
+    .strictObject({
+      /** 0 = Sunday ... 6 = Saturday. */
+      days: z
+        .array(z.number('workdays_invalid').int('workdays_invalid').min(0, 'workdays_invalid').max(6, 'workdays_invalid'), 'workdays_invalid')
+        .max(7, 'workdays_invalid')
+        .refine((d) => new Set(d).size === d.length, 'workdays_invalid'),
+      from: hhmm,
+      to: hhmm,
+    })
+    .refine((h) => h.from < h.to, { message: 'hours_invalid', path: ['to'] }),
+  tz: z.string('tz_invalid').max(64, 'tz_invalid').refine(validTimeZone, 'tz_invalid'),
+  replyMinutes: z.number('minutes_invalid').int('minutes_invalid').min(1, 'minutes_invalid').max(1440, 'minutes_invalid'),
+});
+export type SupportChatSettings = z.infer<typeof supportChatSchema>;
+
+export const DEFAULT_SUPPORT_CHAT: SupportChatSettings = {
+  enabled: true,
+  // Sunday to Thursday is the Egyptian working week; 10:00 to 20:00 Cairo time.
+  hours: { days: [0, 1, 2, 3, 4], from: '10:00', to: '20:00' },
+  tz: 'Africa/Cairo',
+  replyMinutes: 15,
+};
+
 export const supportSettingsSchema = z.strictObject({
   whatsapp: phoneOrEmpty('phone_invalid'),
   email: emailOrEmpty('email_invalid'),
   helpEn: text('help_invalid', 5000),
   helpAr: text('help_invalid', 5000),
+  /** Older saved settings have no chat block: the defaults apply. */
+  chat: supportChatSchema.default(DEFAULT_SUPPORT_CHAT),
 });
 export type SupportSettings = z.infer<typeof supportSettingsSchema>;
 
