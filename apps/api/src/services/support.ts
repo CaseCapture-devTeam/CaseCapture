@@ -306,7 +306,8 @@ async function answerFor(db: Db, user: SupportUser, id: QuickReplyId, lang: Supp
         note: r.status === 'rejected' ? r.adminNote : null,
       }));
       const balance = scope === 'topup' ? await getWalletBalance(db, user.id) : null;
-      return paymentStatusText(lang, { name, scope, lines, balance, tz: chat.tz });
+      const pricePerCase = scope === 'topup' ? (await getCreditsSettings(db)).pricePerCase : null;
+      return paymentStatusText(lang, { name, scope, lines, balance, tz: chat.tz, pricePerCase });
     }
     case 'cases_left':
       return casesLeftText(lang, { name, info: await casesInfo(db, user.id, chat, now) });

@@ -1,20 +1,22 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Wallet } from 'lucide-react';
+import { Coins } from 'lucide-react';
+import { creditsOf } from '@casecapture/shared';
 import { cx } from '@/ui/primitives';
-import { formatMoneyExact } from '@/features/billing/logic';
+import { useCreditPrice } from '@/features/billing/useCreditPrice';
 import { useQuota } from './useQuota';
 import { effectiveWalletBalance } from './wallet';
 
-/** "EGP 45" — the wallet balance, for a dentist who has one. Turns red when it is below zero. Links to the wallet card. */
+/** "12 credits" — the credit balance, for a dentist who has one. Turns red when it is below zero. Links to the credits card. */
 export function WalletChip({ className }: { className?: string }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const price = useCreditPrice();
   const { claims, pending } = useQuota();
   const balance = effectiveWalletBalance(claims, pending, Date.now());
   if (balance === null || balance === 0) return null;
 
   const negative = balance < 0;
-  const amount = formatMoneyExact(balance, i18n.language);
+  const amount = t('wallet.credits', { count: creditsOf(balance, price) });
   return (
     <Link
       to="/subscription#wallet"
@@ -27,7 +29,7 @@ export function WalletChip({ className }: { className?: string }) {
         className,
       )}
     >
-      <Wallet className="size-4 shrink-0" aria-hidden />
+      <Coins className="size-4 shrink-0" aria-hidden />
       <span dir="auto">{amount}</span>
     </Link>
   );

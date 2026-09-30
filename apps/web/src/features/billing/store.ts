@@ -107,7 +107,7 @@ const handleNotifications = createNotificationHandler({
   refreshSession: () => useSession.getState().refresh(),
   refreshBilling: () => useBilling.getState().refresh(),
   announce: (n) => {
-    const text = notificationText(n, i18n.t.bind(i18n), i18n.language);
+    const text = notificationText(n, i18n.t.bind(i18n), i18n.language, useBilling.getState().wallet?.pricePerCase ?? useSession.getState().licence?.wallet?.pricePerCase);
     toast(text.body ? `${text.title} — ${text.body}` : text.title, { tone: n.type === 'payment_rejected' ? 'error' : n.type === 'payment_approved' ? 'ok' : 'default' });
   },
 });

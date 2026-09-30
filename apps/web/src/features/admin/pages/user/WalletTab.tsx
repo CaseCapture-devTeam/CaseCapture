@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, ScanSearch, Wallet } from 'lucide-react';
-import type { AdminUserWalletSummary, AdminWalletLedgerEntryDto } from '@casecapture/shared';
+import { creditsOf, type AdminUserWalletSummary, type AdminWalletLedgerEntryDto } from '@casecapture/shared';
 import { Badge, Button, EmptyState, Segmented } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { adminApi } from '../../api';
@@ -102,6 +102,9 @@ export function WalletTab({ userId, canAdjust, onChanged }: { userId: string; ca
             </div>
             <div className={`mt-1 text-[32px] font-bold leading-none tracking-[-0.02em] tnum ${data.negative ? 'text-danger' : 'text-ink'}`} dir="ltr">
               {formatEgp(data.balance, lang)}
+            </div>
+            <div className="mt-1 text-[13px] text-ink-3">
+              {t('console.wallet.creditsEq', { credits: t('wallet.credits', { count: creditsOf(data.balance, data.pricePerCase) }), price: formatEgp(data.pricePerCase, lang) })}
             </div>
           </div>
           <div>

@@ -5,19 +5,19 @@ import { Button, Card, cx } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
 import { useEditor } from '@/app/stores';
 import { openTopupCheckout } from '@/features/billing/checkoutStore';
-import { formatDate, formatMoneyExact } from '@/features/billing/logic';
+import { formatDate } from '@/features/billing/logic';
 import { duplicateGated } from '@/features/sync/gate';
 import type { ExportPlan } from '@/features/sync/charge';
 
 type ChargePlan = Extract<ExportPlan, { kind: 'charge' }>;
 
-/** "Uses 1 case from your plan" / "Uses EGP 5 from your wallet" ... in the reader's language. */
+/** "Uses 1 case from your plan" / "Uses 1 credit" ... in the reader's language. */
 export function useCostText() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   return (p: ChargePlan): string => {
     switch (p.source) {
       case 'wallet':
-        return t('exportCharge.wallet', { price: formatMoneyExact(p.price, i18n.language) });
+        return t('exportCharge.wallet');
       case 'trial':
         return t('exportCharge.trial');
       case 'bonus':

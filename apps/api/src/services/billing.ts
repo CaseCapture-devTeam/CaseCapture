@@ -43,7 +43,7 @@ type UserRow = typeof users.$inferSelect;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /** How a wallet top-up is named in notices and emails. */
-const TOPUP_NAME = { en: 'Wallet top-up', ar: 'شحن المحفظة' } as const;
+const TOPUP_NAME = { en: 'Credit recharge', ar: 'شحن رصيد' } as const;
 
 function fieldError(path: string, code: string): ApiError {
   return new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path, code }]);
@@ -322,7 +322,7 @@ function targetName(prepared: PreparedRequest): { en: string; ar: string } {
   return TOPUP_NAME;
 }
 
-/** Plan name, pack name or "Wallet top-up". */
+/** Plan name, pack name or "Credit recharge". */
 function requestName(join: RequestJoin): { en: string; ar: string } {
   if (join.plan) return { en: join.plan.nameEn, ar: join.plan.nameAr };
   if (join.pack) return { en: join.pack.nameEn, ar: join.pack.nameAr };

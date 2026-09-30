@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Receipt, RefreshCw, Send, Trash2, WifiOff } from 'lucide-react';
-import type { PaymentRequestDto } from '@casecapture/shared';
+import { creditsOf, type PaymentRequestDto } from '@casecapture/shared';
 import type { PendingRequestRow } from '@/storage/db';
 import { Badge, Button, Card, EmptyState, SectionTitle } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { isApiError } from '@/features/auth/api';
 import { useBilling } from '@/features/billing/store';
+import { useCreditPrice } from '@/features/billing/useCreditPrice';
 import { CopyButton, ReceiptThumb, StatusBadge } from '@/features/billing/parts';
-import { formatDateTime, formatMoney, formatMoneyExact, packLabel, pick, priceOf, requestTitle } from '@/features/billing/logic';
+import { formatDateTime, formatMoney, packLabel, pick, priceOf, requestTitle } from '@/features/billing/logic';
 
 /** Payment history: requests waiting for the internet first, then everything sent, newest first. */
 export function RequestsSection() {
@@ -65,6 +66,7 @@ function methodLabel(t: (k: string) => string, m: PaymentRequestDto['method'] | 
 function RequestCard({ r }: { r: PaymentRequestDto }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
+  const price = useCreditPrice();
   const [busy, setBusy] = useState(false);
   const title = requestTitle(r, lang);
   const sub =
@@ -72,7 +74,7 @@ function RequestCard({ r }: { r: PaymentRequestDto }) {
       ? t(r.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly')
       : r.kind === 'topup'
         ? r.topupBonus
-          ? t('wallet.requestWithBonus', { bonus: formatMoneyExact(r.topupBonus, lang) })
+          ? creditsOf(r.topupBonus, price) > 0 ? t('wallet.requestWithBonus', { bonus: creditsOf(r.topupBonus, price) }) : t('wallet.requestTopup')
           : t('wallet.requestTopup')
         : t('requests.pack', { count: r.packCases ?? 0 });
 
@@ -168,7 +170,7 @@ function PendingCard({ row }: { row: PendingRequestRow }) {
     title = p ? packLabel(p, lang) : f.packCode;
     amount = p?.price ?? 0;
   } else {
-    title = lang === 'ar' ? 'شحن المحفظة' : 'Wallet top-up';
+    title = lang === 'ar' ? 'شحن رصيد' : 'Credit recharge';
     amount = f.topupAmount;
   }
 

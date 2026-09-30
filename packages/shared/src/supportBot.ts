@@ -1,3 +1,4 @@
+import { creditsOf } from './wallet.js';
 import { timeOfDay, type QuickOption, type QuickReplyId, type SupportHours, type SupportLang } from './support.js';
 
 /**
@@ -33,6 +34,21 @@ export function moneyWords(piasters: number, lang: SupportLang): string {
   return pick(lang, `EGP ${n}`, `${n} ج.م`);
 }
 
+/** Credits as words: "1 credit", "12 credits"; Arabic with the right plural ("رصيد واحد", "رصيدان", "3 أرصدة", "12 رصيدًا", "100 رصيد"). */
+export function creditWords(n: number, lang: SupportLang): string {
+  const a = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+  const en = `${sign}${a} ${a === 1 ? 'credit' : 'credits'}`;
+  const ar = a === 0 ? 'لا رصيد' : a === 1 ? `${sign}رصيد واحد` : a === 2 ? `${sign}رصيدان` : a <= 10 ? `${sign}${a} أرصدة` : a <= 99 ? `${sign}${a} رصيدًا` : `${sign}${a} رصيد`;
+  return pick(lang, en, ar);
+}
+
+/** "12 credits (about EGP 60)" when the price per case is known, else just the money. */
+function creditsWithMoney(piasters: number, price: number | null | undefined, lang: SupportLang): string {
+  if (!price || price <= 0) return moneyWords(piasters, lang);
+  return pick(lang, `${creditWords(creditsOf(piasters, price), lang)} (about ${moneyWords(piasters, lang)})`, `${creditWords(creditsOf(piasters, price), lang)} (حوالي ${moneyWords(piasters, lang)})`);
+}
+
 export function shortDate(ms: number, lang: SupportLang, tz = 'Africa/Cairo'): string {
   try {
     return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: tz }).format(new Date(ms));
@@ -56,7 +72,7 @@ export function expectedReplyLine(hours: SupportHours, lang: SupportLang): strin
 
 const QUICK_LABELS: Record<QuickReplyId, { en: string; ar: string }> = {
   payment_status: { en: 'Where is my payment?', ar: 'أين وصلت عملية الدفع؟' },
-  topup_status: { en: 'Did my top-up arrive?', ar: 'هل وصل شحن رصيدي؟' },
+  topup_status: { en: 'Did my recharge arrive?', ar: 'هل وصل شحن رصيدي؟' },
   cases_left: { en: 'How many cases do I have left?', ar: 'كم حالة متبقية لدي؟' },
   export_problem: { en: "My export isn't working", ar: 'التصدير لا يعمل معي' },
   password: { en: 'I forgot my password', ar: 'نسيت كلمة المرور' },
@@ -120,31 +136,31 @@ export interface PaymentLine {
   note: string | null;
 }
 
-function paymentLine(p: PaymentLine, lang: SupportLang, tz: string): string {
+function paymentLine(p: PaymentLine, lang: SupportLang, tz: string, price: number | null | undefined): string {
   const what =
     p.kind === 'topup'
-      ? pick(lang, `Wallet top-up of ${moneyWords(p.amount, lang)}`, `شحن الرصيد بمبلغ ${moneyWords(p.amount, lang)}`)
+      ? pick(lang, `Credit recharge of ${moneyWords(p.amount, lang)}`, `شحن رصيد بمبلغ ${moneyWords(p.amount, lang)}`)
       : `${pick(lang, p.name.en, p.name.ar)}${p.billing ? ` (${pick(lang, p.billing === 'monthly' ? 'monthly' : 'yearly', p.billing === 'monthly' ? 'شهري' : 'سنوي')})` : ''}`;
   const ref = pick(lang, `ref ${p.reference}`, `المرجع ${p.reference}`);
   const date = p.decidedAt ? shortDate(p.decidedAt, lang, tz) : '';
   let state: string;
   if (p.status === 'pending') state = pick(lang, `waiting for review for ${waitingWords(p.waitingMinutes, lang)}`, `قيد المراجعة منذ ${waitingWords(p.waitingMinutes, lang)}`);
   else if (p.status === 'approved') {
-    const credited = p.kind === 'topup' && p.credited ? pick(lang, `, ${moneyWords(p.credited, lang)} added to your wallet`, `، وأُضيف ${moneyWords(p.credited, lang)} إلى رصيدك`) : '';
+    const credited = p.kind === 'topup' && p.credited ? pick(lang, `, ${creditsWithMoney(p.credited, price, lang)} added to your credits`, `، وأُضيف ${creditsWithMoney(p.credited, price, lang)} إلى رصيدك`) : '';
     state = pick(lang, `approved${date ? ` on ${date}` : ''}${credited}`, `تمت الموافقة${date ? ` في ${date}` : ''}${credited}`);
   } else state = pick(lang, `not approved${date ? ` on ${date}` : ''}${p.note ? `. Reason: ${p.note}` : ''}`, `لم تتم الموافقة${date ? ` في ${date}` : ''}${p.note ? `. السبب: ${p.note}` : ''}`);
   return `• ${what} (${ref}): ${state}`;
 }
 
 /** payment_status (kind 'payment': plans and packs) and topup_status (kind 'topup'). */
-export function paymentStatusText(lang: SupportLang, input: { name: string; scope: 'payment' | 'topup'; lines: PaymentLine[]; balance: number | null; tz: string }): string {
+export function paymentStatusText(lang: SupportLang, input: { name: string; scope: 'payment' | 'topup'; lines: PaymentLine[]; balance: number | null; tz: string; /** Piasters per case (the value of one credit); without it amounts are shown as money only. */ pricePerCase?: number | null }): string {
   const who = doctor(lang, input.name);
   if (input.lines.length === 0) {
     if (input.scope === 'topup') {
       return pick(
         lang,
-        `I can't see any wallet top-up on your account yet${who ? `, ${who}` : ''}. To add credit, open Subscription and choose "Add credit", pay, then upload the receipt. Already paid? Tap "Talk to a person" and send us the transfer reference.`,
-        `لا أرى أي شحن لرصيدك حتى الآن${who ? ` يا ${who}` : ''}. لإضافة رصيد افتح صفحة الاشتراك واختر «شحن المحفظة» ثم ادفع وارفع الإيصال. دفعت بالفعل؟ اضغط «التحدث مع شخص» وأرسل لنا رقم التحويل.`,
+        `I can't see any credit recharge on your account yet${who ? `, ${who}` : ''}. To add credits, open Subscription and choose "Recharge credits" (1 credit = 1 case), pay, then upload the receipt. Already paid? Tap "Talk to a person" and send us the transfer reference.`,
+        `لا أرى أي شحن لرصيدك حتى الآن${who ? ` يا ${who}` : ''}. لإضافة رصيد افتح صفحة الاشتراك واختر «اشحن رصيدك» (رصيد واحد = حالة واحدة) ثم ادفع وارفع الإيصال. دفعت بالفعل؟ اضغط «التحدث مع شخص» وأرسل لنا رقم التحويل.`,
       );
     }
     return pick(
@@ -154,7 +170,7 @@ export function paymentStatusText(lang: SupportLang, input: { name: string; scop
     );
   }
   const header = pick(lang, `Here's what I see on your account${who ? `, ${who}` : ''}:`, `هذا ما أراه في حسابك${who ? ` يا ${who}` : ''}:`);
-  const body = input.lines.map((l) => paymentLine(l, lang, input.tz)).join('\n');
+  const body = input.lines.map((l) => paymentLine(l, lang, input.tz, input.pricePerCase)).join('\n');
   const anyPending = input.lines.some((l) => l.status === 'pending');
   const footer = anyPending
     ? pick(
@@ -163,7 +179,7 @@ export function paymentStatusText(lang: SupportLang, input: { name: string; scop
         'تُراجع الطلبات بحسب ترتيب وصولها، وسيصلك إشعار فور البتّ في طلبك. إذا مرّ أكثر من يوم فاضغط «التحدث مع شخص» وسننظر فيه فورًا.',
       )
     : pick(lang, 'Anything look wrong? Tap "Talk to a person" and we\'ll sort it out.', 'هل يبدو شيء غير صحيح؟ اضغط «التحدث مع شخص» وسنحل الأمر.');
-  const bal = input.scope === 'topup' && input.balance !== null ? '\n' + pick(lang, `Wallet balance now: ${moneyWords(input.balance, lang)}.`, `رصيد المحفظة الآن: ${moneyWords(input.balance, lang)}.`) : '';
+  const bal = input.scope === 'topup' && input.balance !== null ? '\n' + pick(lang, `Your credits now: ${creditsWithMoney(input.balance, input.pricePerCase, lang)}.`, `رصيدك الآن: ${creditsWithMoney(input.balance, input.pricePerCase, lang)}.`) : '';
   return `${header}\n${body}${bal}\n${footer}`;
 }
 
@@ -213,8 +229,8 @@ export function casesLeftText(lang: SupportLang, input: { name: string; info: Ca
     lines.push(
       pick(
         lang,
-        `Wallet: ${moneyWords(info.wallet.balance, lang)}, enough for about ${info.wallet.casesLeft} ${info.wallet.casesLeft === 1 ? 'case' : 'cases'} at ${moneyWords(info.wallet.pricePerCase, lang)} each.`,
-        `المحفظة: ${moneyWords(info.wallet.balance, lang)}، تكفي لحوالي ${info.wallet.casesLeft} حالة بسعر ${moneyWords(info.wallet.pricePerCase, lang)} للحالة.`,
+        `Credits: ${creditsWithMoney(info.wallet.balance, info.wallet.pricePerCase, lang)}. 1 credit = 1 case, so that covers about ${info.wallet.casesLeft} ${info.wallet.casesLeft === 1 ? 'case' : 'cases'}.`,
+        `رصيدك: ${creditsWithMoney(info.wallet.balance, info.wallet.pricePerCase, lang)}. رصيد واحد = حالة واحدة، فيكفي لحوالي ${info.wallet.casesLeft} حالة.`,
       ),
     );
   }
@@ -222,8 +238,8 @@ export function casesLeftText(lang: SupportLang, input: { name: string; info: Ca
     lines.push(
       pick(
         lang,
-        info.wallet.enabled ? "You're out of cases for now. Open Subscription to pick a plan or add credit to your wallet." : "You're out of cases for now. Open Subscription to pick a plan.",
-        info.wallet.enabled ? 'لقد استهلكت كل حالاتك حاليًا. افتح صفحة الاشتراك لاختيار باقة أو إضافة رصيد.' : 'لقد استهلكت كل حالاتك حاليًا. افتح صفحة الاشتراك لاختيار باقة.',
+        info.wallet.enabled ? "You're out of cases for now. Open Subscription to pick a plan or recharge your credits." : "You're out of cases for now. Open Subscription to pick a plan.",
+        info.wallet.enabled ? 'لقد استهلكت كل حالاتك حاليًا. افتح صفحة الاشتراك لاختيار باقة أو شحن رصيدك.' : 'لقد استهلكت كل حالاتك حاليًا. افتح صفحة الاشتراك لاختيار باقة.',
       ),
     );
   }
@@ -235,7 +251,7 @@ export function exportTipsText(lang: SupportLang, input: { name: string; outOfCa
   const who = doctor(lang, input.name);
   const lines: string[] = [pick(lang, `Sorry that's giving you trouble${who ? `, ${who}` : ''}. Let's try a few quick things:`, `نعتذر عن هذه المشكلة${who ? ` يا ${who}` : ''}. لنجرّب بعض الحلول السريعة:`)];
   if (input.outOfCases) {
-    lines.push(pick(lang, "First, a clue from your account: you've used all your cases, which blocks new exports. Open Subscription to pick a plan or add credit.", 'أولًا، هناك مؤشر في حسابك: لقد استهلكت كل حالاتك وهذا يمنع التصدير الجديد. افتح صفحة الاشتراك لاختيار باقة أو إضافة رصيد.'));
+    lines.push(pick(lang, "First, a clue from your account: you've used all your cases, which blocks new exports. Open Subscription to pick a plan or recharge your credits.", 'أولًا، هناك مؤشر في حسابك: لقد استهلكت كل حالاتك وهذا يمنع التصدير الجديد. افتح صفحة الاشتراك لاختيار باقة أو إضافة رصيد.'));
   }
   lines.push(
     pick(lang, '1. Connect to the internet once and try again: the export tools download the first time you use them.', '1. اتصل بالإنترنت مرة واحدة ثم أعد المحاولة: تُنزَّل أدوات التصدير عند أول استخدام.'),

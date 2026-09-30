@@ -7,6 +7,7 @@ import type { NotificationDto } from '@casecapture/shared';
 import { cx } from '@/ui/primitives';
 import { useRelativeTime } from '@/lib/hooks';
 import { useBilling } from './store';
+import { useCreditPrice } from './useCreditPrice';
 import { describeNotification } from './logic';
 import { notificationText } from './notifications';
 
@@ -119,7 +120,8 @@ export function NotificationBell({ variant = 'icon', compact = false }: { varian
 function Row({ n, isNew, rel, lang }: { n: NotificationDto; isNew: boolean; rel: (ts: number) => string; lang: string }) {
   const { t } = useTranslation();
   const kind = describeNotification(n, lang).kind;
-  const text = notificationText(n, t, lang);
+  const price = useCreditPrice();
+  const text = notificationText(n, t, lang, price);
   const Icon = ICON[kind] ?? Bell;
   return (
     <RMenu.Item asChild>

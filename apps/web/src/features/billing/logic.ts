@@ -262,7 +262,7 @@ export function toFormData(fields: SubmissionFields, receipt: Blob, fileName: st
 /* ------------------------------ requests & notifications ------------------------------ */
 
 export const requestTitle = (r: Pick<PaymentRequestDto, 'kind' | 'planName' | 'packName'>, lang: string): string =>
-  r.kind === 'plan' ? pick(r.planName, lang) : r.kind === 'pack' ? pick(r.packName, lang) : lang === 'ar' ? 'شحن المحفظة' : 'Wallet top-up';
+  r.kind === 'plan' ? pick(r.planName, lang) : r.kind === 'pack' ? pick(r.packName, lang) : lang === 'ar' ? 'شحن رصيد' : 'Credit recharge';
 
 export function packLabel(p: Pick<PackDto, 'name' | 'cases'>, lang: string): string {
   return pick(p.name, lang) || `+${p.cases}`;

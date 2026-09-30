@@ -1,9 +1,15 @@
-import type { NotificationDto } from '@casecapture/shared';
+import { DEFAULT_CREDITS_SETTINGS, creditsOf, type NotificationDto } from '@casecapture/shared';
 import type { TFunction } from 'i18next';
-import { changesEntitlement, describeNotification, formatDate, formatMoneyExact } from './logic';
+import { changesEntitlement, describeNotification, formatDate } from './logic';
 
 /** The words for one notification, in the reader's language. Used by the bell list and the pop-up message. */
-export function notificationText(n: Pick<NotificationDto, 'type' | 'data'>, t: TFunction, lang: string): { title: string; body: string } {
+export function notificationText(
+  n: Pick<NotificationDto, 'type' | 'data'>,
+  t: TFunction,
+  lang: string,
+  /** Piasters per case = the value of one credit; the default is the owner's default price. */
+  pricePerCase: number = DEFAULT_CREDITS_SETTINGS.pricePerCase,
+): { title: string; body: string } {
   const v = describeNotification(n, lang);
   switch (v.kind) {
     case 'plan_active':
@@ -12,7 +18,10 @@ export function notificationText(n: Pick<NotificationDto, 'type' | 'data'>, t: T
       }
       return { title: v.endsAt ? t('notice.planActive', { name: v.name, date: formatDate(v.endsAt, lang) }) : t('notice.planActiveNoDate', { name: v.name }), body: '' };
     case 'topup_added':
-      return { title: t('notice.topupAdded', { amount: formatMoneyExact(v.credited, lang) }), body: v.bonus > 0 ? t('notice.topupBonus', { bonus: formatMoneyExact(v.bonus, lang) }) : '' };
+      return {
+        title: t('notice.topupAdded', { credits: t('wallet.credits', { count: creditsOf(v.credited, pricePerCase) }) }),
+        body: v.bonus > 0 && creditsOf(v.bonus, pricePerCase) > 0 ? t('notice.topupBonus', { bonus: t('wallet.credits', { count: creditsOf(v.bonus, pricePerCase) }) }) : '',
+      };
     case 'pack_added':
       return { title: t('notice.packAdded', { count: v.cases }), body: '' };
     case 'rejected':

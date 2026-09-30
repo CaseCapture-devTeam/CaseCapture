@@ -35,8 +35,8 @@ describe('top-up requests and notices', () => {
     });
   });
   it('names a top-up in both languages', () => {
-    expect(requestTitle({ kind: 'topup', planName: null, packName: null }, 'en')).toBe('Wallet top-up');
-    expect(requestTitle({ kind: 'topup', planName: null, packName: null }, 'ar')).toBe('شحن المحفظة');
+    expect(requestTitle({ kind: 'topup', planName: null, packName: null }, 'en')).toBe('Credit recharge');
+    expect(requestTitle({ kind: 'topup', planName: null, packName: null }, 'ar')).toBe('شحن رصيد');
   });
   it('turns an approved top-up notification into a wallet message', () => {
     const n = { type: 'payment_approved' as const, data: { kind: 'topup', amount: 25_000, bonus: 4_000, credited: 29_000 } };

@@ -215,16 +215,16 @@ export function ToastHost() {
             role="status"
             className={cx(
               'pointer-events-auto flex max-w-md items-center gap-3 rounded-xl px-4 py-3 text-[14px] font-medium shadow-lg',
-              'bg-[#161c26] text-[#eef2f6] dark:bg-[#e9edf2] dark:text-[#141a22]',
+              'bg-toast text-on-toast',
             )}
           >
-            {t.tone === 'ok' && <span className="size-2 shrink-0 rounded-full bg-[#34d399]" />}
-            {t.tone === 'error' && <span className="size-2 shrink-0 rounded-full bg-[#f87171]" />}
+            {t.tone === 'ok' && <span className="size-2 shrink-0 rounded-full bg-toast-ok" />}
+            {t.tone === 'error' && <span className="size-2 shrink-0 rounded-full bg-toast-error" />}
             <span className="min-w-0">{t.msg}</span>
             {t.action && (
               <button
                 type="button"
-                className="ms-1 shrink-0 rounded-md px-2 py-1 text-[13px] font-bold text-[#5eead4] hover:bg-white/10 dark:text-[#0d7a70] dark:hover:bg-black/5"
+                className="ms-1 shrink-0 rounded-md px-2 py-1 text-[13px] font-bold text-toast-action hover:bg-current/10"
                 onClick={() => {
                   t.action!.run();
                   drop(t.id);

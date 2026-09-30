@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CREDITS_SETTINGS, creditsSettingsSchema, settingsGroupSchemas } from './settings.js';
 import { paymentPreviewSchema, paymentRequestFieldsSchema } from './billing.js';
 import { syncEventSchema } from './events.js';
-import { casesLeft, ledgerBalance, nextChargeSource, topupBonus, topupCredit, walletAdjustSchema } from './wallet.js';
+import { casesLeft, creditsBreakdown, creditsOf, ledgerBalance, nextChargeSource, topupBonus, topupCredit, walletAdjustSchema } from './wallet.js';
 import type { LicenceClaims } from './licence.js';
 
 const TIERS = DEFAULT_CREDITS_SETTINGS.tiers; // 10000 -> 1000, 25000 -> 4000, 50000 -> 10000
@@ -139,5 +139,33 @@ describe('nextChargeSource (device side, mirrors the server order)', () => {
   it('a card without a wallet (older server) behaves like before', () => {
     expect(nextChargeSource(base({ trialUsed: 3 }), 0, NOW).source).toBeNull();
     expect(nextChargeSource(base({ trialUsed: 0 }), 2, NOW).source).toBe('trial');
+  });
+});
+
+describe('creditsOf / creditsBreakdown (display only)', () => {
+  const PRICE = 500; // EGP 5 per case
+  it('is floor(balance / price) for zero and positive balances', () => {
+    expect(creditsOf(0, PRICE)).toBe(0);
+    expect(creditsOf(499, PRICE)).toBe(0);
+    expect(creditsOf(500, PRICE)).toBe(1);
+    expect(creditsOf(29_000, PRICE)).toBe(58);
+    expect(creditsOf(29_499, PRICE)).toBe(58);
+  });
+  it('rounds a debt against the dentist: -ceil(|balance| / price)', () => {
+    expect(creditsOf(-1, PRICE)).toBe(-1);
+    expect(creditsOf(-500, PRICE)).toBe(-1);
+    expect(creditsOf(-501, PRICE)).toBe(-2);
+    expect(creditsOf(-1_500, PRICE)).toBe(-3);
+  });
+  it('gives 0 for a missing price or a bad number instead of dividing by zero', () => {
+    expect(creditsOf(1_000, 0)).toBe(0);
+    expect(creditsOf(-1_000, -5)).toBe(0);
+    expect(creditsOf(Number.NaN, PRICE)).toBe(0);
+  });
+  it('shows a recharge as total credits and how many are free (pay 250 -> 58 credits, 8 free)', () => {
+    expect(creditsBreakdown(25_000, 4_000, PRICE)).toEqual({ credits: 58, free: 8 });
+    expect(creditsBreakdown(10_000, 1_000, PRICE)).toEqual({ credits: 22, free: 2 });
+    expect(creditsBreakdown(10_000, 0, PRICE)).toEqual({ credits: 20, free: 0 });
+    expect(creditsBreakdown(10_000, 1_000, 0)).toEqual({ credits: 0, free: 0 });
   });
 });

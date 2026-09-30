@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, ArrowUpRight, Camera, CalendarClock, Check, CircleCheck, FileText, Info, ShieldCheck, Sparkles, Upload, WifiOff, X } from 'lucide-react';
-import { DEFAULT_CREDITS_SETTINGS, normalizePhone, topupCredit, type PaymentMethod, type PaymentPreview, type PlanDto } from '@casecapture/shared';
+import { DEFAULT_CREDITS_SETTINGS, creditsBreakdown, normalizePhone, topupCredit, type PaymentMethod, type PaymentPreview, type PlanDto } from '@casecapture/shared';
 import { Dialog } from '@/ui/overlays';
 import { Button, Field, Input, cx } from '@/ui/primitives';
 import { ApiError, isApiError } from '@/features/auth/api';
@@ -11,6 +11,7 @@ import { useCheckout } from './checkoutStore';
 import { CopyButton, PayQr } from './parts';
 import { formatDate, formatMoney, formatMoneyExact, packLabel, parsePounds, pick, previewNote, priceOf, validateReceipt, validateReceiptFields, type CheckoutTarget, type SubmissionFields } from './logic';
 import { useBilling } from './store';
+import { useCreditPrice } from './useCreditPrice';
 
 type Step = 1 | 2 | 3;
 type Outcome = { kind: 'sent'; referenceCode: string } | { kind: 'queued' } | null;
@@ -44,6 +45,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
 
   // Top-up: the amount the dentist picked (piasters) and the text in the "other amount" box.
   const wallet = useBilling((s) => s.wallet);
+  const price = useCreditPrice();
   const [topup, setTopup] = useState(target.kind === 'topup' ? target.topupAmount : 0);
   const [custom, setCustom] = useState('');
   const tiers = wallet?.tiers ?? DEFAULT_CREDITS_SETTINGS.tiers;
@@ -241,6 +243,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
             }}
             tiers={tiers}
             minTopup={minTopup}
+            price={price}
             lang={lang}
             pv={pv}
             onRetry={() => setReload((n) => n + 1)}
@@ -433,6 +436,7 @@ function TopupStep({
   onCustom,
   tiers,
   minTopup,
+  price,
   lang,
   pv,
   onRetry,
@@ -443,12 +447,15 @@ function TopupStep({
   onCustom: (text: string) => void;
   tiers: { pay: number; bonus: number }[];
   minTopup: number;
+  /** Piasters per case = the value of one credit. */
+  price: number;
   lang: string;
   pv: PreviewState;
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
   const credit = topupCredit(amount, tiers);
+  const got = creditsBreakdown(amount, credit.bonus, price);
   const typed = custom.trim() !== '';
   const tooLow = amount > 0 && amount < minTopup;
   const notNumber = typed && amount === 0;
@@ -463,6 +470,7 @@ function TopupStep({
           <div role="group" aria-labelledby="tiers-label" className="grid gap-2.5 sm:grid-cols-3">
             {tiers.map((tier) => {
               const selected = !typed && amount === tier.pay;
+              const cb = creditsBreakdown(tier.pay, tier.bonus, price);
               return (
                 <button
                   key={tier.pay}
@@ -475,10 +483,8 @@ function TopupStep({
                   )}
                 >
                   <span className="text-[13px] font-semibold text-ink-3">{t('wallet.tierPay', { amount: formatMoneyExact(tier.pay, lang) })}</span>
-                  <span className="text-[18px] font-bold leading-tight text-ink tnum">{t('wallet.tierGet', { amount: formatMoneyExact(tier.pay + tier.bonus, lang) })}</span>
-                  {tier.bonus > 0 && (
-                    <span className="rounded-full bg-accent px-2 py-0.5 text-[12px] font-bold text-on-accent tnum">{t('wallet.tierBonus', { bonus: formatMoneyExact(tier.bonus, lang) })}</span>
-                  )}
+                  <span className="text-[18px] font-bold leading-tight text-ink tnum">{t('wallet.credits', { count: cb.credits })}</span>
+                  {cb.free > 0 && <span className="rounded-full bg-reward px-2 py-0.5 text-[12px] font-bold text-on-reward tnum">{t('wallet.tierBonus', { bonus: cb.free })}</span>}
                 </button>
               );
             })}
@@ -515,8 +521,9 @@ function TopupStep({
           <div className="mt-3 flex items-end justify-between gap-3 border-t border-line pt-3">
             <span className="text-[13.5px] font-semibold text-ink-3">{t('wallet.youGet')}</span>
             <span className="text-end">
-              <span className="block text-[20px] font-bold leading-none text-accent-text tnum">{formatMoneyExact(credit.total, lang)}</span>
-              {credit.bonus > 0 && <span className="mt-1 block text-[12.5px] font-semibold text-ink-2 tnum">{t('wallet.includesBonus', { bonus: formatMoneyExact(credit.bonus, lang) })}</span>}
+              <span className="block text-[20px] font-bold leading-none text-accent-text tnum">{t('wallet.credits', { count: got.credits })}</span>
+              {got.free > 0 && <span className="mt-1 block text-[12.5px] font-semibold text-reward-text tnum">{t('wallet.includesBonus', { bonus: t('wallet.credits', { count: got.free }) })}</span>}
+              <span className="mt-1 block text-[12.5px] text-ink-3">{t('wallet.oneCredit')}</span>
             </span>
           </div>
         )}

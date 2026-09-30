@@ -248,10 +248,10 @@ describe('dentist: quick answers from their own account', () => {
     await ctx.close();
   });
 
-  it('topup_status: shows top-ups and the wallet balance', async () => {
+  it('topup_status: shows top-ups and the credits balance', async () => {
     const { ctx, dentist } = await setup();
     const none = await json(await quick(ctx, dentist, 'topup_status'));
-    expect(none.messages[1].body).toContain("can't see any wallet top-up");
+    expect(none.messages[1].body).toContain("can't see any credit recharge");
     await ctx.close();
   });
 

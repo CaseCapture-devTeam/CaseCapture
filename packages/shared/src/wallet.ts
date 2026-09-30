@@ -144,6 +144,24 @@ export function casesLeft(balance: number, pricePerCase: number): number {
   return pricePerCase > 0 && balance > 0 ? Math.floor(balance / pricePerCase) : 0;
 }
 
+/**
+ * The dentist-facing "credits" view of a balance (display only; the server keeps piasters). 1 credit = 1 case = `pricePerCase`.
+ * A positive balance shows whole credits (floor: 12.9 cases of money is 12 credits). A negative balance (an offline
+ * overspend) shows the debt rounded against the dentist, -ceil(|balance| / price), so -1 piaster is "-1 credit", never "0".
+ * A price of 0 (or less) has no meaningful credit value, so it gives 0.
+ */
+export function creditsOf(balance: number, pricePerCase: number): number {
+  if (!(pricePerCase > 0) || !Number.isFinite(balance)) return 0;
+  if (balance >= 0) return Math.floor(balance / pricePerCase);
+  return -Math.ceil(-balance / pricePerCase);
+}
+
+/** What a recharge of `amount` (+ `bonus`) piasters shows as credits: the total, and how many of those are free. */
+export function creditsBreakdown(amount: number, bonus: number, pricePerCase: number): { credits: number; free: number } {
+  const credits = creditsOf(amount + bonus, pricePerCase);
+  return { credits, free: Math.max(0, credits - creditsOf(amount, pricePerCase)) };
+}
+
 /** Sum of ledger amounts = the balance (the server keeps a cached copy that must always equal it). */
 export function ledgerBalance(entries: readonly { amount: number }[]): number {
   return entries.reduce((sum, e) => sum + e.amount, 0);

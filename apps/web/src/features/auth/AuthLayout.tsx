@@ -24,17 +24,17 @@ export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-bg lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       {/* Brand panel — large screens only */}
-      <aside className="relative hidden flex-col justify-between overflow-hidden bg-rail p-12 text-white lg:flex xl:p-16">
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-grad-hero p-12 text-white lg:flex xl:p-16">
         <BrandLogo variant="full" tone="onDark" className="h-16 w-auto self-start xl:h-20" />
         <div className="max-w-md">
-          <span className="mb-5 inline-grid size-12 place-items-center rounded-2xl bg-white/10 text-[#7fd9cf]">
+          <span className="mb-5 inline-grid size-12 place-items-center rounded-2xl bg-white/10 text-white">
             <Sparkles className="size-6" aria-hidden />
           </span>
           <p className="text-[30px] font-bold leading-[1.2] tracking-[-0.02em]">{t('auth.brandTagline')}</p>
           <ul className="mt-9 flex flex-col gap-5">
             {points.map(({ icon: Icon, text }) => (
-              <li key={text} className="flex items-start gap-3.5 text-[15px] leading-snug text-rail-text">
-                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white/10 text-[#7fd9cf]">
+              <li key={text} className="flex items-start gap-3.5 text-[15px] leading-snug text-white">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white/10 text-white">
                   <Icon className="size-[18px]" aria-hidden />
                 </span>
                 <span className="pt-1.5">{text}</span>
@@ -42,7 +42,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             ))}
           </ul>
         </div>
-        <p className="text-[12.5px] text-rail-text">{t('app.tagline')}</p>
+        <p className="text-[12.5px] text-white">{t('app.tagline')}</p>
       </aside>
 
       {/* Form side */}

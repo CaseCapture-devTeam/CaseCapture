@@ -3,6 +3,7 @@ import {
   DEFAULT_SUPPORT_CHAT,
   QUICK_REPLY_IDS,
   casesLeftText,
+  creditWords,
   clockIn,
   durationWords,
   exportTipsText,
@@ -138,7 +139,22 @@ describe('assistant copy', () => {
     const ar = paymentStatusText('ar', { name: 'منى', scope: 'payment', lines: [line], balance: null, tz: 'Africa/Cairo' });
     expect(ar).toContain('CC-ABC123');
     expect(ar).toContain('قيد المراجعة');
-    expect(paymentStatusText('en', { name: 'Mona', scope: 'topup', lines: [], balance: 0, tz: 'Africa/Cairo' })).toContain("can't see any wallet top-up");
+    expect(paymentStatusText('en', { name: 'Mona', scope: 'topup', lines: [], balance: 0, tz: 'Africa/Cairo' })).toContain("can't see any credit recharge");
+  });
+  it('speaks in credits: plural words in English and Arabic, and an approved recharge', () => {
+    expect(creditWords(1, 'en')).toBe('1 credit');
+    expect(creditWords(12, 'en')).toBe('12 credits');
+    expect(creditWords(1, 'ar')).toBe('رصيد واحد');
+    expect(creditWords(2, 'ar')).toBe('رصيدان');
+    expect(creditWords(3, 'ar')).toBe('3 أرصدة');
+    expect(creditWords(12, 'ar')).toBe('12 رصيدًا');
+    expect(creditWords(100, 'ar')).toBe('100 رصيد');
+    const topup: PaymentLine = { kind: 'topup', name: { en: '', ar: '' }, billing: null, reference: 'CC-TOP111', status: 'approved', amount: 25_000, waitingMinutes: 0, credited: 29_000, decidedAt: WED_NOON_CAIRO, note: null };
+    const en = paymentStatusText('en', { name: 'Mona', scope: 'topup', lines: [topup], balance: 29_000, tz: 'Africa/Cairo', pricePerCase: 500 });
+    expect(en).toContain('Credit recharge of EGP 250');
+    expect(en).toContain('58 credits (about EGP 290) added to your credits');
+    expect(en).toContain('Your credits now: 58 credits (about EGP 290)');
+    expect(paymentStatusText('ar', { name: 'منى', scope: 'topup', lines: [topup], balance: 29_000, tz: 'Africa/Cairo', pricePerCase: 500 })).toContain('رصيدك الآن: 58 رصيدًا');
   });
   it('cases left covers trial, limited plan, unlimited plan, bonus, wallet and empty', () => {
     const base: CasesInfo = {
@@ -154,7 +170,7 @@ describe('assistant copy', () => {
     expect(casesLeftText('en', { name: 'Mona', info: { ...base, isTrial: false, plan } })).toContain('18 of 30 cases left this month');
     expect(casesLeftText('en', { name: 'Mona', info: { ...base, isTrial: false, plan: { ...plan, limit: null } } })).toContain('unlimited cases');
     expect(casesLeftText('en', { name: 'Mona', info: { ...base, bonusRemaining: 3 } })).toContain('3 extra cases');
-    expect(casesLeftText('en', { name: 'Mona', info: { ...base, wallet: { enabled: true, balance: 10_000, casesLeft: 20, pricePerCase: 500 } } })).toContain('about 20 cases');
+    expect(casesLeftText('en', { name: 'Mona', info: { ...base, wallet: { enabled: true, balance: 10_000, casesLeft: 20, pricePerCase: 500 } } })).toContain('20 credits (about EGP 100)');
     expect(casesLeftText('en', { name: 'Mona', info: { ...base, trial: { remaining: 0, limit: 5 } } })).toContain("out of cases");
     expect(casesLeftText('ar', { name: 'منى', info: base })).toContain('متبقي 2 من 5');
   });

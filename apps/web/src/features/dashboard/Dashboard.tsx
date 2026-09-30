@@ -127,14 +127,14 @@ export function Dashboard() {
             {last ? (
               <Link
                 to={`/cases/${last.id}`}
-                className="group relative flex flex-col justify-between gap-6 overflow-hidden rounded-[var(--radius)] bg-rail p-6 text-white transition-transform duration-150 hover:-translate-y-0.5"
+                className="group relative flex flex-col justify-between gap-6 overflow-hidden rounded-[var(--radius)] bg-grad-hero p-6 text-white transition-transform duration-150 hover:-translate-y-0.5"
               >
                 <div className="flex items-start gap-3">
                   <SpecialtyIcon id={last.specialty} />
                   <div className="min-w-0">
-                    <p className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-[#7fd9cf]">{t('dashboard.continue')}</p>
+                    <p className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-white">{t('dashboard.continue')}</p>
                     <h2 className="mt-1 truncate text-[24px] font-bold tracking-[-0.02em]">{last.patient.name || t('editor.untitled')}</h2>
-                    <p className="text-[13.5px] text-rail-text">
+                    <p className="text-[13.5px] text-white">
                       {ar ? getSpecialty(last.specialty).nameAr : getSpecialty(last.specialty).name} · {last.casetype} · {rel(last.updatedAt)}
                     </p>
                   </div>

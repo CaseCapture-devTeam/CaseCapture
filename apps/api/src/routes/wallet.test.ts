@@ -143,7 +143,7 @@ describe('top-up requests', () => {
     for (const staff of [owner, payments]) {
       const notes = await ctx.db.select().from(notifications).where(eq(notifications.userId, staff.id));
       expect(notes.map((n) => n.type)).toEqual(['payment_request_submitted']);
-      expect(notes[0]!.data).toMatchObject({ kind: 'topup', name: 'Wallet top-up', amount: 25_000 });
+      expect(notes[0]!.data).toMatchObject({ kind: 'topup', name: 'Credit recharge', amount: 25_000 });
     }
 
     const res = await approve(ctx, payments.token, request.id);
@@ -206,7 +206,7 @@ describe('top-up requests', () => {
     expect(await balanceOf(ctx, dentist.id)).toBe(0);
     expect(await ctx.db.select().from(walletLedger)).toHaveLength(0);
     const notice = (await ctx.db.select().from(notifications).where(eq(notifications.userId, dentist.id))).find((n) => n.type === 'payment_rejected')!;
-    expect(notice.data).toMatchObject({ kind: 'topup', name: { en: 'Wallet top-up' }, note: 'Blurry receipt' });
+    expect(notice.data).toMatchObject({ kind: 'topup', name: { en: 'Credit recharge' }, note: 'Blurry receipt' });
     expect(ctx.mailer.lastTo(dentist.email)!.text).toContain('Blurry receipt');
     await ctx.close();
   });

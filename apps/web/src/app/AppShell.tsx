@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Crown, FolderOpen, Home, Languages, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, X } from 'lucide-react';
+import { Crown, FolderOpen, Home, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, X } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { setLang } from '@/i18n';
@@ -14,6 +14,7 @@ import { WalletChip } from '@/features/sync/WalletChip';
 import { NotificationBell } from '@/features/billing/NotificationBell';
 import { isStaff } from '@casecapture/shared';
 import { useSession } from '@/features/auth/session';
+import { LogoutDialog } from '@/features/auth/LogoutDialog';
 import { MaintenanceBanner } from '@/features/appconfig/MaintenanceBanner';
 import { SyncPausedBanner } from '@/features/auth/VerifyBanner';
 import { SupportHost } from '@/features/support/SupportHost';
@@ -53,6 +54,7 @@ export function AppShell() {
   const { t } = useTranslation();
   const loc = useLocation();
   const showNew = useNewCase((s) => s.show);
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const isAdmin = useSession((s) => (s.user ? isStaff(s.user.role) : false));
   const navItems = isAdmin ? [...NAV, ADMIN_NAV] : NAV;
   const inEditor = /^\/cases\/[^/]+/.test(loc.pathname);
@@ -102,6 +104,7 @@ export function AppShell() {
           compact={compact}
           navItems={navItems}
           onNewCase={showNew}
+          onLogout={() => setLogoutOpen(true)}
           toggle={{
             label: pushMode && !collapsed ? t('nav.collapse') : t('nav.expand'),
             expanded,
@@ -152,7 +155,8 @@ export function AppShell() {
         </nav>
       )}
 
-      <MenuPanel navItems={navItems} onNewCase={showNew} />
+      <MenuPanel navItems={navItems} onNewCase={showNew} onLogout={() => setLogoutOpen(true)} />
+      <LogoutDialog open={logoutOpen} onOpenChange={setLogoutOpen} />
       {/* The support bubble; inside a case on a phone it gives way to the page (the menu still has a Support entry). */}
       <SupportHost hideBubble={inEditor && !isMd} />
     </div>
@@ -167,18 +171,20 @@ function RailBody({
   navItems,
   onNewCase,
   onNavigate,
+  onLogout,
   toggle,
-  account,
 }: {
   compact: boolean;
   navItems: readonly NavItem[];
   onNewCase: () => void;
   /** Called after a page or action was chosen (the panel closes itself). */
   onNavigate?: () => void;
+  /** Opens the log-out dialog (kept by the shell so it survives the drawer closing). */
+  onLogout: () => void;
   toggle?: { label: string; expanded: boolean; /** True when it opens the panel over the page instead of growing the rail. */ popup: boolean; onClick: () => void; icon: 'open' | 'close' };
-  account?: { name: string; email: string } | null;
 }) {
   const { t, i18n } = useTranslation();
+  const user = useSession((s) => s.user);
   const { mode, setMode } = useTheme();
   const nextMode = mode === 'light' ? 'dark' : mode === 'dark' ? 'system' : 'light';
   const ThemeIcon = mode === 'light' ? Sun : mode === 'dark' ? Moon : SunMoon;
@@ -192,18 +198,6 @@ function RailBody({
       <div className={cx('flex h-10 items-center px-2', !compact && 'px-2.5')}>
         <HomeLogo compact={compact} onNavigate={onNavigate} />
       </div>
-
-      {account && !compact && (
-        <div className="mt-4 flex items-center gap-3 rounded-xl bg-rail-active/60 px-3 py-2.5">
-          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-[14px] font-bold text-on-accent">
-            {(account.name || account.email).trim().charAt(0).toUpperCase()}
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-[14px] font-semibold text-white">{account.name}</span>
-            <span className="block truncate text-[12px] text-rail-text">{account.email}</span>
-          </span>
-        </div>
-      )}
 
       <button
         type="button"
@@ -264,6 +258,16 @@ function RailBody({
             aria-haspopup={toggle.popup ? 'dialog' : undefined}
           />
         )}
+        <div className="mt-2 flex flex-col gap-1 border-t border-white/10 pt-3">
+          {user && <AccountRow name={user.name} email={user.email} compact={compact} onNavigate={onNavigate} />}
+          <RailButton
+            compact={compact}
+            icon={<LogOut className="size-5 rtl:-scale-x-100" />}
+            label={t('account.logout')}
+            onClick={onLogout}
+            className="hover:!bg-white/10 hover:!text-rail-danger"
+          />
+        </div>
       </div>
     </>
   );
@@ -274,11 +278,10 @@ function RailBody({
  * It reuses the rail's items. Esc or a tap outside closes it, focus stays inside while it is open and returns afterwards,
  * and it slides in from the start side (left in English, right in Arabic).
  */
-function MenuPanel({ navItems, onNewCase }: { navItems: readonly NavItem[]; onNewCase: () => void }) {
+function MenuPanel({ navItems, onNewCase, onLogout }: { navItems: readonly NavItem[]; onNewCase: () => void; onLogout: () => void }) {
   const { t, i18n } = useTranslation();
   const open = useNavMenu((s) => s.open);
   const setOpen = useNavMenu((s) => s.set);
-  const user = useSession((s) => s.user);
   const calm = useReducedMotion();
   const rtl = i18n.dir() === 'rtl';
   const from = rtl ? '100%' : '-100%';
@@ -322,7 +325,7 @@ function MenuPanel({ navItems, onNewCase }: { navItems: readonly NavItem[]; onNe
                     navItems={navItems}
                     onNewCase={onNewCase}
                     onNavigate={() => setOpen(false)}
-                    account={user ? { name: user.name, email: user.email } : null}
+                    onLogout={onLogout}
                   />
                 </div>
               </motion.aside>
@@ -331,6 +334,35 @@ function MenuPanel({ navItems, onNewCase }: { navItems: readonly NavItem[]; onNe
         )}
       </AnimatePresence>
     </RDialog.Root>
+  );
+}
+
+/** Who is signed in: an avatar initial with name and email (avatar only, with a tooltip, in the slim rail). Links to Settings. */
+function AccountRow({ name, email, compact, onNavigate }: { name: string; email: string; compact: boolean; onNavigate?: () => void }) {
+  const { t } = useTranslation();
+  const shown = name.trim() || email;
+  const label = `${t('nav.settings')}: ${shown}${name.trim() ? ` (${email})` : ''}`;
+  return (
+    <Link
+      to="/settings"
+      onClick={onNavigate}
+      title={label}
+      aria-label={compact ? label : undefined}
+      className={cx(
+        'flex min-h-11 items-center gap-3 rounded-xl px-2 py-1.5 transition-[background-color] duration-150 hover:bg-rail-active/70',
+        compact ? 'justify-center' : 'justify-start',
+      )}
+    >
+      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-[13px] font-bold text-on-accent">
+        {shown.charAt(0).toUpperCase()}
+      </span>
+      {!compact && (
+        <span className="min-w-0">
+          {name.trim() && <span className="block truncate text-[13.5px] font-semibold text-white">{name}</span>}
+          <span className="block truncate text-[12px] text-rail-text">{email}</span>
+        </span>
+      )}
+    </Link>
   );
 }
 
