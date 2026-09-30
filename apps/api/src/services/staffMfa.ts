@@ -1,8 +1,8 @@
 import { createHash, randomInt } from 'node:crypto';
-import { and, eq, isNull, or, lt } from 'drizzle-orm';
+import { and, eq, isNull, or, lt, sql } from 'drizzle-orm';
 import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
-import { exec, runTx } from '../db/tx.js';
+import { guardExists, runAtomic } from '../db/atomic.js';
 import { staffRecoveryCodes, staffTotp } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { decryptSecret, encryptSecret } from '../lib/crypto.js';
@@ -59,16 +59,14 @@ export async function confirmTotpSetup(db: Db, config: Config, userId: string, c
   if (step === null) throw new ApiError(401, 'invalid_mfa_code', 'That code is not correct.');
 
   const codes = Array.from({ length: RECOVERY_CODE_COUNT }, newRecoveryCode);
-  await runTx(db, async (tx) => {
-    const updated = await tx
-      .update(staffTotp)
-      .set({ enabledAt: new Date(now), lastUsedStep: step })
-      .where(and(eq(staffTotp.userId, userId), isNull(staffTotp.enabledAt)))
-      .returning({ userId: staffTotp.userId });
-    if (updated.length === 0) throw new ApiError(409, 'mfa_already_enabled', 'Two-step login is already switched on.');
-    await tx.delete(staffRecoveryCodes).where(eq(staffRecoveryCodes.userId, userId));
-    await tx.insert(staffRecoveryCodes).values(codes.map((c) => ({ userId, codeHash: hashRecoveryCode(c), createdAt: new Date(now) })));
-  });
+  const done = await runAtomic(db, [
+    // Only one confirmation can win: the setup must still be unconfirmed.
+    guardExists(db, sql`select 1 from ${staffTotp} where ${staffTotp.userId} = ${userId} and ${staffTotp.enabledAt} is null`),
+    db.update(staffTotp).set({ enabledAt: new Date(now), lastUsedStep: step }).where(and(eq(staffTotp.userId, userId), isNull(staffTotp.enabledAt))),
+    db.delete(staffRecoveryCodes).where(eq(staffRecoveryCodes.userId, userId)),
+    db.insert(staffRecoveryCodes).values(codes.map((c) => ({ userId, codeHash: hashRecoveryCode(c), createdAt: new Date(now) }))),
+  ]);
+  if (!done) throw new ApiError(409, 'mfa_already_enabled', 'Two-step login is already switched on.');
   return codes;
 }
 
@@ -96,8 +94,11 @@ export async function consumeRecoveryCode(db: Db, userId: string, code: string, 
   return used.length > 0;
 }
 
-/** Remove two-step login for a person (owner reset after a lost phone, or when they leave the team). */
+/** The batch statements that remove two-step login for a person (owner reset after a lost phone, or when they leave the team). */
+export function resetTotpStmts(db: Db, userId: string) {
+  return [db.delete(staffRecoveryCodes).where(eq(staffRecoveryCodes.userId, userId)), db.delete(staffTotp).where(eq(staffTotp.userId, userId))];
+}
+
 export async function resetTotp(conn: Db, userId: string): Promise<void> {
-  await conn.delete(staffRecoveryCodes).where(eq(staffRecoveryCodes.userId, userId));
-  await conn.delete(staffTotp).where(eq(staffTotp.userId, userId));
+  await Promise.all(resetTotpStmts(conn, userId));
 }

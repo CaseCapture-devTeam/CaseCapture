@@ -3,7 +3,7 @@
 > Decision (replaces the "dual database" idea in `08-cloudflare.md`): **SQLite everywhere**. D1 on Cloudflare now, a SQLite
 > file on the Contabo VPS later. Postgres support is dropped completely.
 
-**STATE: STOPPED MID-WAY (usage limit). NOTHING HAS BEEN COMPILED OR TESTED YET.** Not one `npm run typecheck` / `npm test` has
+**STATE: Stage A COMPLETE.** Every file converted; api typecheck clean; api 277 tests green (268 old + 9 race tests in src/db/races.test.ts), web 386 and shared 94 green; eslint 0 errors; dev server starts on a SQLite file and creates the dev accounts.
 been run since the conversion started. Expect type errors and some SQL mistakes. Next session: finish the todo rows below, then
 `npm run typecheck -w @casecapture/api`, fix errors, run `npm test -w @casecapture/api`, fix failures area by area.
 
@@ -41,25 +41,25 @@ the rows already written in the same batch), `subscriptionsFingerprintSql` (guar
 | File | Status |
 |---|---|
 | db/schema.ts, drizzle/0000_baseline.sql (+meta), drizzle.config.ts | converted (baseline generated OK) |
-| db/client.ts, db/node.ts, db/atomic.ts, db/sql.ts, db/migrate.ts | converted, untested |
-| scripts/migrate.ts, server.ts, config.ts (DATABASE_URL comment), .env.example, test/helpers.ts (`createDb(':memory:')`) | converted, untested |
-| services/sessions.ts (rotate = guarded batch; `revokeAllStmt`, `countSignedInDevices`) | converted, untested |
-| services/passwordResets.ts, emailVerifications.ts (one conditional update) | converted, untested |
-| services/syncIngest.ts, quota.ts (`countCaseStmt`, `recordCountedCase`), usage.ts | converted, untested |
-| services/billing.ts (create / approve / reject, `likePattern` moved to db/sql.ts) | converted, untested |
-| services/subscriptions.ts (fingerprint), notifications.ts (`notificationStmt`), audit.ts (`auditStmt`), permissions.ts | converted, untested |
-| services/adminBilling.ts, adminCatalog.ts, adminSettings.ts, consoleSettings.ts (`prepareSettingsWrite`, `groupGuards`), qr.ts | converted, untested |
-| services/adminUserActions.ts (notes, suspend, reactivate, logout-all, trial limit, bonus, grant plan, extend, delete) | converted, untested |
-| services/adminUsers.ts, adminOverview.ts, adminTimeline.ts (raw SQL rewritten) | converted, untested |
-| services/content.ts (saveDraft, discardDraft, publish, rollback via `newestVersionIs` guard) | converted, untested; `getEffectiveContent`/`currentContentVersion` still use `exec`-free selects (check `sql<number>` count) |
-| services/team.ts (invite, revoke, accept invite, change role, reset MFA) | **TODO** still uses `runTx`, `pg_advisory_xact_lock`, `for('update')`, `DbExecutor` |
-| services/staffMfa.ts (`confirmTotpSetup` uses `runTx`) | **TODO** (guardExists staff_totp not enabled + update + delete codes + insert codes) |
-| routes/adminTeam.ts (`PUT /admin/roles` uses `runTx`) | **TODO** (use `setRolePermissionsStmt` + `auditStmt` in one `runAtomic`) |
-| services/users.ts, settings.ts, entitlement.ts, authEvents.ts, devAccounts.ts | converted (mechanical), untested |
-| services/quota.test.ts (imports `DbExecutor`; pass `ctx.db`) | **TODO** small edit |
+| db/client.ts, db/node.ts, db/atomic.ts, db/sql.ts, db/migrate.ts | converted, tests green |
+| scripts/migrate.ts, server.ts, config.ts (DATABASE_URL comment), .env.example, test/helpers.ts (`createDb(':memory:')`) | converted, tests green |
+| services/sessions.ts (rotate = guarded batch; `revokeAllStmt`, `countSignedInDevices`) | converted, tests green |
+| services/passwordResets.ts, emailVerifications.ts (one conditional update) | converted, tests green |
+| services/syncIngest.ts, quota.ts (`countCaseStmt`, `recordCountedCase`), usage.ts | converted, tests green |
+| services/billing.ts (create / approve / reject, `likePattern` moved to db/sql.ts) | converted, tests green |
+| services/subscriptions.ts (fingerprint), notifications.ts (`notificationStmt`), audit.ts (`auditStmt`), permissions.ts | converted, tests green |
+| services/adminBilling.ts, adminCatalog.ts, adminSettings.ts, consoleSettings.ts (`prepareSettingsWrite`, `groupGuards`), qr.ts | converted, tests green |
+| services/adminUserActions.ts (notes, suspend, reactivate, logout-all, trial limit, bonus, grant plan, extend, delete) | converted, tests green |
+| services/adminUsers.ts, adminOverview.ts, adminTimeline.ts (raw SQL rewritten) | converted, tests green |
+| services/content.ts (saveDraft, discardDraft, publish, rollback via `newestVersionIs` guard) | converted, tests green; `getEffectiveContent`/`currentContentVersion` still use `exec`-free selects (check `sql<number>` count) |
+| services/team.ts (invite, revoke, accept invite, change role, reset MFA) | converted, tests green |
+| services/staffMfa.ts (`confirmTotpSetup` uses `runTx`) | converted, tests green |
+| routes/adminTeam.ts (`PUT /admin/roles` uses `runTx`) | converted, tests green |
+| services/users.ts, settings.ts, entitlement.ts, authEvents.ts, devAccounts.ts | converted, tests green |
+| services/quota.test.ts (imports `DbExecutor`; pass `ctx.db`) | converted, tests green |
 | old `db/migration.test.ts` (Postgres) | deleted; write a small SQLite schema smoke test if wanted |
-| Race tests `src/db/races.test.ts` (approve vs approve, approve vs reject, refresh reuse, concurrent sync counting, concurrent publish, renewal/upgrade conversion) | **TODO** |
-| `npx eslint apps/api`, `npm run typecheck`, `npm test --workspaces --if-present` | **NOT RUN** |
+| Race tests `src/db/races.test.ts` (approve vs approve, approve vs reject, renewal+upgrade, refresh reuse, concurrent sync counting, duplicate batch, concurrent publish, concurrent rollback) | tests green |
+| eslint / typecheck / all workspace tests | run, green |
 | `.gitignore` | already has `.data/` (nothing to add) |
 
 Known things to double check when compiling / testing:

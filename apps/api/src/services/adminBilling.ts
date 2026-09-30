@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { AdminSubscriptionRowDto, AdminSubscriptionsResponse, BillingCycle, BulkApproveResult } from '@casecapture/shared';
 import type { Db } from '../db/client.js';

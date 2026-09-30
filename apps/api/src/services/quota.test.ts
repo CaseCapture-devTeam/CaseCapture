@@ -7,7 +7,6 @@ import { monthlyPeriod } from '../lib/period.js';
 import { chooseSource, recordCountedCase } from './quota.js';
 import { getUsage } from './usage.js';
 import { trialEntitlement, type Entitlement } from './entitlement.js';
-import type { DbExecutor } from '../db/client.js';
 
 const FEATURES = { formats: ['pptx', 'pdf', 'html'] as ('pptx' | 'pdf' | 'html')[], watermark: false, branding: true, driveBackup: false, templates: true };
 
@@ -54,7 +53,7 @@ describe('recordCountedCase + getUsage on a plan', () => {
     const userId = user!.id;
     await ctx.db.insert(bonusCredits).values({ userId, cases: 2, source: 'test' });
     const ent = planEntitlement(now, 2);
-    const db = ctx.db as unknown as DbExecutor;
+    const db = ctx.db;
 
     const results: boolean[] = [];
     for (let i = 0; i < 6; i++) {
@@ -78,7 +77,7 @@ describe('recordCountedCase + getUsage on a plan', () => {
       .insert(users)
       .values({ name: 'Dr Test', email: 't@example.com', phone: '01000000000', passwordHash: 'x' })
       .returning();
-    const db = ctx.db as unknown as DbExecutor;
+    const db = ctx.db;
     const caseUuid = randomUUID();
     const ent = planEntitlement(now, null);
     expect(await recordCountedCase(db, user!.id, { caseUuid, eventId: randomUUID() }, ent, now)).toBe(true);

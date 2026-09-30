@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import {
   isStaff,
   isStaffRole,
@@ -10,16 +10,16 @@ import {
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import type { Db } from '../db/client.js';
-import { runTx } from '../db/tx.js';
+import { guard, guardExists, isUniqueViolation, optimistic, RETRY, runAtomic } from '../db/atomic.js';
 import { staffInvites, staffTotp, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
 import { generateOpaqueToken, hashToken } from '../lib/tokens.js';
-import { audit, type AuditCtx } from './audit.js';
+import { auditStmt, type AuditCtx } from './audit.js';
 import { linkEmail } from './mailer.js';
-import { createUser, findUserByEmail, findUserByPhone } from './users.js';
-import { resetTotp } from './staffMfa.js';
-import { revokeAllForUser } from './sessions.js';
+import { findUserByEmail, findUserByPhone } from './users.js';
+import { resetTotpStmts } from './staffMfa.js';
+import { revokeAllStmt } from './sessions.js';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -88,24 +88,23 @@ export async function inviteStaff(
   if (existing && isStaff(existing.role)) throw new ApiError(409, 'already_staff', 'This person is already on the team.');
 
   const { token, hash } = generateOpaqueToken();
-  const invite = await runTx(db, async (tx) => {
-    // One open invitation per email: a new one replaces the old.
-    await tx.delete(staffInvites).where(and(sql`lower(${staffInvites.email}) = ${input.email}`, isNull(staffInvites.acceptedAt)));
-    const [row] = await tx
-      .insert(staffInvites)
-      .values({
-        email: input.email,
-        name: input.name,
-        role: input.role,
-        tokenHash: hash,
-        expiresAt: new Date(ctx.now + INVITE_TTL_MS),
-        invitedBy: actor.id,
-        createdAt: new Date(ctx.now),
-      })
-      .returning();
-    await audit(tx, ctx, 'team.invite', { type: 'invite', id: row!.id }, null, { email: input.email, role: input.role });
-    return row!;
-  });
+  // One open invitation per email: a new one replaces the old (one atomic batch with the audit row).
+  const invite = {
+    id: crypto.randomUUID(),
+    email: input.email,
+    name: input.name,
+    role: input.role,
+    tokenHash: hash,
+    expiresAt: new Date(ctx.now + INVITE_TTL_MS),
+    invitedBy: actor.id,
+    acceptedAt: null,
+    createdAt: new Date(ctx.now),
+  };
+  await db.batch([
+    db.delete(staffInvites).where(and(sql`lower(${staffInvites.email}) = ${input.email}`, isNull(staffInvites.acceptedAt))),
+    db.insert(staffInvites).values(invite),
+    auditStmt(db, ctx, 'team.invite', { type: 'invite', id: invite.id }, null, { email: input.email, role: input.role }),
+  ]);
 
   const mail = linkEmail({
     subject: 'You are invited to the CaseCapture team / دعوة للانضمام إلى فريق CaseCapture',
@@ -130,12 +129,16 @@ export async function inviteStaff(
 }
 
 export async function revokeInvite(db: Db, ctx: AuditCtx, actor: Actor, inviteId: string): Promise<void> {
-  await runTx(db, async (tx) => {
-    const [invite] = await tx.select().from(staffInvites).where(and(eq(staffInvites.id, inviteId), isNull(staffInvites.acceptedAt))).limit(1);
+  await optimistic(async () => {
+    const [invite] = await db.select().from(staffInvites).where(and(eq(staffInvites.id, inviteId), isNull(staffInvites.acceptedAt))).limit(1);
     if (!invite) throw new ApiError(404, 'not_found', 'Invitation not found.');
     requireOwnerFor(actor, invite.role);
-    await tx.delete(staffInvites).where(eq(staffInvites.id, inviteId));
-    await audit(tx, ctx, 'team.invite_revoked', { type: 'invite', id: inviteId }, { email: invite.email, role: invite.role }, null);
+    const done = await runAtomic(db, [
+      guardExists(db, sql`select 1 from ${staffInvites} where ${staffInvites.id} = ${inviteId} and ${staffInvites.acceptedAt} is null`),
+      db.delete(staffInvites).where(eq(staffInvites.id, inviteId)),
+      auditStmt(db, ctx, 'team.invite_revoked', { type: 'invite', id: inviteId }, { email: invite.email, role: invite.role }, null),
+    ]);
+    return done ? true : RETRY;
   });
 }
 
@@ -168,41 +171,49 @@ export async function acceptStaffInvite(
     passwordHash = await hashPassword(input.password);
   }
 
-  return runTx(db, async (tx) => {
-    const claimed = await tx
-      .update(staffInvites)
-      .set({ acceptedAt: new Date(at) })
-      .where(and(eq(staffInvites.id, invite.id), isNull(staffInvites.acceptedAt), gt(staffInvites.expiresAt, new Date(at))))
-      .returning({ id: staffInvites.id });
-    if (claimed.length === 0) throw new ApiError(400, 'invalid_token', 'This invitation is invalid, used, or expired.');
-
-    let user: { id: string; name: string; email: string };
-    if (existing) {
-      await tx.update(users).set({ role, updatedAt: new Date(at) }).where(eq(users.id, existing.id));
-      user = existing;
-    } else {
-      const created = await createUser(tx, { name: input.name, email: invite.email, phone: input.phone, passwordHash: passwordHash!, role });
-      // The invitation went to this email address, so it counts as verified.
-      await tx.update(users).set({ emailVerifiedAt: new Date(at) }).where(eq(users.id, created.id));
-      user = created;
-    }
-    await audit(
-      tx,
-      { actorId: user.id, ip: meta.ip, userAgent: meta.userAgent, now: at },
+  // One atomic batch: the invitation must still be open (this is the claim), then the account and the audit row.
+  // A concurrent duplicate (same email or phone registered meanwhile) breaks a unique index and rolls everything back.
+  const userId = existing ? existing.id : crypto.randomUUID();
+  const userName = existing ? existing.name : input.name;
+  const items = [
+    guardExists(db, sql`select 1 from ${staffInvites} where ${staffInvites.id} = ${invite.id} and ${staffInvites.acceptedAt} is null and ${staffInvites.expiresAt} > ${at}`),
+    db.update(staffInvites).set({ acceptedAt: new Date(at) }).where(eq(staffInvites.id, invite.id)),
+    existing
+      ? db.update(users).set({ role, updatedAt: new Date(at) }).where(eq(users.id, existing.id))
+      : db.insert(users).values({
+          id: userId,
+          name: input.name,
+          email: invite.email,
+          phone: input.phone,
+          passwordHash: passwordHash!,
+          role,
+          // The invitation went to this email address, so it counts as verified.
+          emailVerifiedAt: new Date(at),
+        }),
+    auditStmt(
+      db,
+      { actorId: userId, ip: meta.ip, userAgent: meta.userAgent, now: at },
       'team.invite_accepted',
-      { type: 'user', id: user.id },
+      { type: 'user', id: userId },
       { role: existing ? existing.role : null },
       { role },
       { inviteId: invite.id, invitedBy: invite.invitedBy },
-    );
-    return { ok: true as const, user: { id: user.id, name: user.name, email: user.email, role } };
-  });
+    ),
+  ];
+  try {
+    if (!(await runAtomic(db, items))) throw new ApiError(400, 'invalid_token', 'This invitation is invalid, used, or expired.');
+  } catch (err) {
+    if (isUniqueViolation(err, 'users.phone')) throw new ApiError(409, 'phone_taken', 'An account with this phone number already exists.');
+    if (isUniqueViolation(err, 'users.email')) throw new ApiError(409, 'email_taken', 'An account with this email already exists.');
+    throw err;
+  }
+  return { ok: true as const, user: { id: userId, name: userName, email: existing ? existing.email : invite.email, role } };
 }
 
 // ---------------------------------------------------------------- role changes
 
-async function countOtherActiveOwners(tx: DbExecutor, exceptUserId: string): Promise<number> {
-  const [row] = await tx
+async function countOtherActiveOwners(db: Db, exceptUserId: string): Promise<number> {
+  const [row] = await db
     .select({ n: sql<number>`count(*)` })
     .from(users)
     .where(and(eq(users.role, 'owner'), eq(users.status, 'active'), ne(users.id, exceptUserId)));
@@ -213,37 +224,48 @@ async function countOtherActiveOwners(tx: DbExecutor, exceptUserId: string): Pro
  * Change a staff member's role (`newRole`), or remove them from the team (`'user'`, which also switches off their
  * two-step login). Rules: nobody changes their own role; the last active owner can never lose the role; only an owner
  * can give, take away or touch the owner role.
+ * Two owners demoting each other at the same moment: the batch guard "another active owner still exists" makes the
+ * second one fail, it re-reads and answers 409 last_owner.
  */
 export async function changeStaffRole(db: Db, ctx: AuditCtx, actor: Actor, targetId: string, newRole: StaffRole | 'user'): Promise<{ id: string; role: StaffRole | 'user' }> {
-  return runTx(db, async (tx) => {
-    // Two owners demoting each other at the same moment must not leave the team without an owner.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('team-roles'))`);
-    const [target] = await tx.select().from(users).where(eq(users.id, targetId)).for('update');
+  return optimistic(async () => {
+    const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
     if (!target) throw new ApiError(404, 'not_found', 'Team member not found.');
     if (!isStaff(target.role)) throw new ApiError(409, 'not_staff', 'This person is not on the team.');
     if (target.id === actor.id) throw new ApiError(409, 'cannot_modify_self', 'You cannot change your own role.');
-    if (target.role === 'owner' && newRole !== 'owner' && (await countOtherActiveOwners(tx, target.id)) === 0) {
+    const losesOwner = target.role === 'owner' && newRole !== 'owner';
+    if (losesOwner && (await countOtherActiveOwners(db, target.id)) === 0) {
       throw new ApiError(409, 'last_owner', 'The last owner cannot be removed or changed.');
     }
     if (target.role === 'owner' || newRole === 'owner') requireOwnerFor(actor, 'owner');
     if (target.role === newRole) return { id: target.id, role: newRole };
 
-    await tx.update(users).set({ role: newRole, updatedAt: new Date(ctx.now) }).where(eq(users.id, target.id));
-    if (newRole === 'user') await resetTotp(tx, target.id);
-    await audit(tx, ctx, newRole === 'user' ? 'team.remove' : 'team.change_role', { type: 'user', id: target.id }, { role: target.role }, { role: newRole });
-    return { id: target.id, role: newRole };
+    const done = await runAtomic(db, [
+      guardExists(db, sql`select 1 from ${users} where ${users.id} = ${target.id} and ${users.role} = ${target.role}`),
+      ...(losesOwner
+        ? [guard(db, sql`(select count(*) from ${users} where ${users.role} = 'owner' and ${users.status} = 'active' and ${users.id} <> ${target.id}) > 0`)]
+        : []),
+      db.update(users).set({ role: newRole, updatedAt: new Date(ctx.now) }).where(eq(users.id, target.id)),
+      ...(newRole === 'user' ? resetTotpStmts(db, target.id) : []),
+      auditStmt(db, ctx, newRole === 'user' ? 'team.remove' : 'team.change_role', { type: 'user', id: target.id }, { role: target.role }, { role: newRole }),
+    ]);
+    return done ? { id: target.id, role: newRole } : RETRY;
   });
 }
 
 /** Switch off a colleague's two-step login (lost phone). They must set it up again at their next login. */
 export async function resetStaffMfa(db: Db, ctx: AuditCtx, actor: Actor, targetId: string): Promise<void> {
-  await runTx(db, async (tx) => {
-    const [target] = await tx.select().from(users).where(eq(users.id, targetId)).limit(1);
+  await optimistic(async () => {
+    const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
     if (!target) throw new ApiError(404, 'not_found', 'Team member not found.');
     if (!isStaff(target.role)) throw new ApiError(409, 'not_staff', 'This person is not on the team.');
     if (target.role === 'owner') requireOwnerFor(actor, 'owner');
-    await resetTotp(tx, target.id);
-    await revokeAllForUser(tx, target.id, new Date(ctx.now));
-    await audit(tx, ctx, 'team.reset_mfa', { type: 'user', id: target.id }, { mfa: true }, { mfa: false });
+    const done = await runAtomic(db, [
+      guardExists(db, sql`select 1 from ${users} where ${users.id} = ${target.id} and ${users.role} = ${target.role}`),
+      ...resetTotpStmts(db, target.id),
+      revokeAllStmt(db, target.id, new Date(ctx.now)),
+      auditStmt(db, ctx, 'team.reset_mfa', { type: 'user', id: target.id }, { mfa: true }, { mfa: false }),
+    ]);
+    return done ? true : RETRY;
   });
 }

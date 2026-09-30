@@ -8,12 +8,12 @@ import { sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 
 /** Escape LIKE wildcards so a search for "50%" finds "50%" and not everything. */
 export function likePattern(q: string): string {
-  return `%${q.trim().replace(/[\%_]/g, (m) => `\${m}`)}%`;
+  return `%${q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 }
 
 /** Case-insensitive `column LIKE pattern` (pattern made by `likePattern`). SQLite has no default escape character. */
 export function likeCi(column: SQLWrapper, pattern: string): SQL {
-  return sql`lower(${column}) like lower(${pattern}) escape '\'`;
+  return sql`lower(${column}) like lower(${pattern}) escape '\\'`;
 }
 
 /** A UTC day bucket ('YYYY-MM-DD') of an integer-milliseconds column. */

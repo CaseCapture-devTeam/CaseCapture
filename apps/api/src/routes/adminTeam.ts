@@ -14,9 +14,8 @@ import type { AppDeps } from '../app.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { ApiError } from '../lib/errors.js';
 import { parseJsonBody } from '../lib/validate.js';
-import { runTx } from '../db/tx.js';
-import { audit, auditCtx } from '../services/audit.js';
-import { getAllRolePermissions, setRolePermissions } from '../services/permissions.js';
+import { auditCtx, auditStmt } from '../services/audit.js';
+import { getAllRolePermissions, setRolePermissionsStmt } from '../services/permissions.js';
 import { changeStaffRole, inviteStaff, listTeam, resetStaffMfa, revokeInvite } from '../services/team.js';
 import { uuidParam } from './adminHelpers.js';
 
@@ -75,22 +74,23 @@ export function createAdminTeamRoutes(deps: AppDeps): Hono {
     if (fields.length > 0) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', fields);
 
     const ctx = ctxOf(c);
-    await runTx(db, async (tx) => {
-      const before = await getAllRolePermissions(tx);
-      for (const [role, list] of Object.entries(roles) as [Exclude<StaffRole, 'owner'>, Permission[]][]) {
-        await setRolePermissions(tx, role, list, ctx.now);
-      }
-      const after = await getAllRolePermissions(tx);
-      const changed = Object.keys(roles) as StaffRole[];
-      await audit(
-        tx,
+    // One atomic batch: every role change and the audit row (before/after computed from the request).
+    const before = await getAllRolePermissions(db);
+    const entries = Object.entries(roles) as [Exclude<StaffRole, 'owner'>, Permission[]][];
+    const changed = Object.keys(roles) as StaffRole[];
+    const after = { ...before };
+    for (const [role, list] of entries) after[role] = PERMISSIONS.filter((p) => list.includes(p));
+    await db.batch([
+      ...entries.map(([role, list]) => setRolePermissionsStmt(db, role, list, ctx.now)),
+      auditStmt(
+        db,
         ctx,
         'roles.update',
         { type: 'roles', id: '*' },
         Object.fromEntries(changed.map((r) => [r, before[r]])),
         Object.fromEntries(changed.map((r) => [r, after[r]])),
-      );
-    });
+      ),
+    ] as unknown as Parameters<typeof db.batch>[0]);
     return c.json(await rolesResponse());
   });
 
