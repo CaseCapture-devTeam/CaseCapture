@@ -1,6 +1,7 @@
 import { StrictMode, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider, Navigate, Outlet } from 'react-router-dom';
+import { registerSW } from 'virtual:pwa-register';
 import './styles/index.css';
 import './i18n';
 import { Loading } from './ui/Loading';
@@ -140,6 +141,15 @@ const router = createBrowserRouter([
     ],
   },
 ]);
+
+// Keep the installed app current: a new version downloads in the background and the page reloads onto it by itself
+// (otherwise the old saved copy keeps showing until a second manual reload). Checked on start and every hour.
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, registration) {
+    if (registration) window.setInterval(() => void registration.update(), 60 * 60 * 1000);
+  },
+});
 
 // Read the saved sign-in (offline-safe), then keep it fresh in the background.
 startSession();
