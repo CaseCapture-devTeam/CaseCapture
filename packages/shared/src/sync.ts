@@ -4,7 +4,7 @@
  * a mobile app can plug in its own.
  */
 
-export const SYNC_BATCH_SIZE = 100;
+export const SYNC_BATCH_SIZE = 50;
 export const BACKOFF_BASE_MS = 1_000;
 export const BACKOFF_CAP_MS = 5 * 60 * 1_000;
 

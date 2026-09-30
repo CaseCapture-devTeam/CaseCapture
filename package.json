@@ -16,7 +16,11 @@
     "test:api": "npm run test -w @casecapture/api -w @casecapture/shared",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "deploy:preview": "npm run deploy:preview -w @casecapture/api",
+    "deploy:prod": "npm run deploy:prod -w @casecapture/api",
+    "db:migrate:preview": "npm run db:migrate:preview -w @casecapture/api",
+    "db:migrate:prod": "npm run db:migrate:prod -w @casecapture/api"
   },
   "type": "module",
   "engines": {

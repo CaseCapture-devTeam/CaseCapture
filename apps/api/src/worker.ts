@@ -1,0 +1,49 @@
+import { setWASMModules } from 'argon2-wasm-edge';
+// Workers only run WebAssembly that is imported as a module at build time (wrangler bundles these files).
+import argon2WASM from 'argon2-wasm-edge/wasm/argon2.wasm';
+import blake2bWASM from 'argon2-wasm-edge/wasm/blake2b.wasm';
+import { createApp } from './app.js';
+import { parseConfig } from './config.js';
+import { createD1Db, type D1Meter } from './db/d1.js';
+import { ConsoleMailer, ResendMailer } from './services/mailer.js';
+import { KvFileStorage, type KvNamespaceLike } from './services/files.js';
+
+setWASMModules({ argon2WASM, blake2bWASM });
+
+/** Cloudflare bindings and settings of the Worker (secrets and vars arrive as plain strings). */
+export interface Env {
+  DB: unknown;
+  FILES: KvNamespaceLike;
+  ASSETS?: { fetch(request: Request): Promise<Response> };
+  [setting: string]: unknown;
+}
+
+/** Only these paths go to the API; everything else is the web app (served by the static assets binding). */
+const isApiPath = (path: string) => path === '/health' || path.startsWith('/v1/');
+
+let cachedApp: ReturnType<typeof createApp> | undefined;
+const meter: D1Meter = { calls: 0 };
+
+function getApp(env: Env): ReturnType<typeof createApp> {
+  if (!cachedApp) {
+    const config = parseConfig(env);
+    const db = createD1Db(env.DB as Parameters<typeof createD1Db>[0], meter);
+    const mailer = config.RESEND_API_KEY ? new ResendMailer(config.RESEND_API_KEY, config.MAIL_FROM) : new ConsoleMailer();
+    cachedApp = createApp({ db, mailer, config, storage: new KvFileStorage(env.FILES), now: () => Date.now() });
+  }
+  return cachedApp;
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: unknown): Promise<Response> {
+    const url = new URL(request.url);
+    if (isApiPath(url.pathname)) {
+      meter.calls = 0;
+      const response = await getApp(env).fetch(request, env, ctx as never);
+      // Cloudflare's free plan allows 50 D1 calls per request: log the count when it gets close (or when asked).
+      if (meter.calls >= 30 || env.LOG_DB_CALLS === '1') console.log(`[d1] ${request.method} ${url.pathname}: ${meter.calls} calls`);
+      return response;
+    }
+    return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
+  },
+};

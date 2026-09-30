@@ -1,0 +1,66 @@
+# Deploying CaseCapture on Cloudflare
+
+## For the owner (plain language)
+
+CaseCapture runs as **one Cloudflare "Worker"**. That single thing serves both the website and the server, so there is one
+link and nothing else to look after.
+
+| Copy | Link | Database | Purpose |
+|---|---|---|---|
+| **Preview** | https://casecapture-preview.fayoum.workers.dev | `casecapture-db-preview` | Test copy. Safe to break. Has the test owner and test dentist accounts and skips two-step login. |
+| **Production** | (created on the first `deploy:prod`) `casecapture.<your-subdomain>.workers.dev` | `casecapture-db` | The real one. Real two-step login for staff, no test accounts. |
+
+- Receipts and the payment QR image are stored in Cloudflare KV (a private file store). R2 is not needed.
+- The database is Cloudflare D1. It keeps a 7-day (30 on the paid plan) point-in-time restore.
+- **Cost:** the Workers **Paid plan ($5/month) is needed**. Checking a password uses about 0.1 second of computer time, and the
+  free plan only allows 0.01 second per request. Everything else fits easily.
+- Nothing goes live on the real link until Claude runs the production deploy, and Claude only does that after you have tested the
+  preview and said so.
+- Secrets (the signing keys) live only inside Cloudflare. They are never printed or saved in the project.
+
+## For Claude (exact commands)
+
+Run all of these from the repo root (each is an npm script that runs wrangler inside `apps/api`).
+
+```
+npm run db:migrate:preview     # apply new SQL files in apps/api/drizzle to the preview database
+npm run deploy:preview         # builds the web app in "preview" mode, then deploys casecapture-preview
+npm run db:migrate:prod        # same for production (only after the owner approved)
+npm run deploy:prod            # production web build + deploy (only after the owner approved)
+```
+
+**Order for a release:** `db:migrate:*` first (the migration is written to keep the old code working), then `deploy:*`.
+
+### Files
+- `apps/api/wrangler.jsonc`: the Worker. Top level = production, `env.preview` = preview. D1 binding `DB`, KV binding `FILES`,
+  static assets from `apps/web/dist` with SPA fallback; only `/v1/*` and `/health` run the API code first.
+- `apps/api/src/worker.ts`: the Worker entry (D1 through `src/db/d1.ts`, KV files, WebAssembly Argon2).
+- SQL migrations: `apps/api/drizzle/*.sql` (generated with `npm run db:generate -w @casecapture/api`).
+
+### Secrets and settings (per environment; set with `wrangler secret put NAME [--env preview]`, piping the value)
+`ACCESS_TOKEN_SECRET`, `LICENCE_PRIVATE_JWK`, `LICENCE_PUBLIC_JWK`, `ADMIN_EMAIL`, optional `RESEND_API_KEY`.
+Plain variables are in `wrangler.jsonc` (`NODE_ENV`, `WEB_ORIGIN`, `APP_URL`, and on preview `DEV_SKIP_STAFF_MFA`).
+The web app needs the licence PUBLIC key at build time: `VITE_LICENCE_PUBLIC_JWK` in `apps/web/.env.preview.local` (preview) or
+`apps/web/.env.production.local` (production). Both files are git-ignored.
+Local copy of the preview secrets for `npm run worker:dev`: `apps/api/.dev.vars.preview` (git-ignored).
+
+### Creating the production Worker for the first time
+1. Generate fresh keys: `npx tsx src/scripts/keysGenerate.ts` writes a NEW private/public pair to `.env` and the web `.env.local`;
+   copy the public key to `apps/web/.env.production.local` as `VITE_LICENCE_PUBLIC_JWK`. Do not reuse the preview keys.
+2. `npm run db:migrate:prod`, then `npm run deploy:prod` (this creates the Worker), then put the four secrets with
+   `--env` omitted, set `WEB_ORIGIN`/`APP_URL` in `wrangler.jsonc` to the new link and deploy again.
+3. Create the owner account by registering with `ADMIN_EMAIL` (the account with that email becomes the owner), then enter the real
+   plans, packs and payment details in the Owner Console. There is no sample catalogue in production.
+
+### Seeding a test environment (preview only)
+`npm run db:seed:sql -w @casecapture/api -- <out.sql>` writes default settings, the sample catalogue and the two test accounts
+(passwords from `apps/api/.env`, stored only as hashes). Apply with
+`wrangler d1 execute casecapture-db-preview --remote --env preview --file <out.sql>`, then delete the file.
+
+### Limits to keep in mind
+- D1 allows at most 100 bound values per statement and, on the free Workers plan, 50 D1 calls per request. The busiest request
+  (a sync of 50 events) uses about 25 calls; login about 17; payment submit about 23. The sync batch is capped at 50 events
+  (`MAX_SYNC_EVENTS`); the app sends more in several requests.
+- Set the variable `LOG_DB_CALLS=1` to log the D1 call count of every request (`wrangler tail --env preview`).
+- Rate limits are counted in memory per Worker instance (good enough for now; a Cloudflare rate-limit rule can be added later).
+- No scheduled jobs are needed: subscription statuses are tidied lazily when a dentist or staff member looks at them.

@@ -1,10 +1,11 @@
+import 'dotenv/config';
 import { serve } from '@hono/node-server';
 import { loadConfig } from './config.js';
 import { createDb } from './db/node.js';
 import { runMigrations } from './db/migrate.js';
 import { createApp } from './app.js';
 import { ConsoleMailer, ResendMailer } from './services/mailer.js';
-import { LocalFileStorage } from './services/files.js';
+import { LocalFileStorage } from './services/filesNode.js';
 import { ensureDevAccounts } from './services/devAccounts.js';
 
 const config = loadConfig();

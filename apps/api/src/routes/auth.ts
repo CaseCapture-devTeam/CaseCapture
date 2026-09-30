@@ -61,7 +61,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
       httpOnly: true,
       sameSite: 'Lax',
       path: REFRESH_COOKIE_PATH,
-      secure: config.NODE_ENV === 'production',
+      secure: config.NODE_ENV === 'production' || config.APP_URL.startsWith('https:'),
       maxAge: Math.floor(refreshTtlMs(staff) / 1000),
     });
   }

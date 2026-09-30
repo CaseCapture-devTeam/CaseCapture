@@ -68,7 +68,7 @@ export const syncEventSchema = z.discriminatedUnion('type', [
 export type SyncEvent = z.infer<typeof syncEventSchema>;
 export type SyncEventOf<T extends SyncEventType> = Extract<SyncEvent, { type: T }>;
 
-export const MAX_SYNC_EVENTS = 200;
+export const MAX_SYNC_EVENTS = 50;
 
 export const syncRequestSchema = z.strictObject({
   deviceId: uuid,

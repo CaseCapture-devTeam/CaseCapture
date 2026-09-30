@@ -50,7 +50,7 @@ describe('backoffDelay', () => {
 });
 
 describe('createSyncEngine', () => {
-  it('sends the outbox in batches of at most 100 and removes accepted ids', async () => {
+  it('sends the outbox in batches of at most 50 and removes accepted ids', async () => {
     const ids = Array.from({ length: 250 }, (_, i) => `e${i}`);
     const { store, ids: left } = fakeStore(ids);
     const sizes: number[] = [];
@@ -62,7 +62,7 @@ describe('createSyncEngine', () => {
       },
     });
     const res = await engine.flush();
-    expect(sizes).toEqual([100, 100, 50]);
+    expect(sizes).toEqual([50, 50, 50, 50, 50]);
     expect(left()).toEqual([]);
     expect(res.removed).toBe(250);
     expect(res.licence).toBe('L');

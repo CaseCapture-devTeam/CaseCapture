@@ -39,7 +39,7 @@ export function createRateLimiter({ windowMs, max }: RateLimitOptions): RateLimi
 }
 
 export function clientIp(c: Context): string {
-  return c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || 'unknown';
+  return c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || 'unknown';
 }
 
 /** Hono middleware that 429s with {error:{code:'rate_limited'}} once `limiter` rejects the request's key. */

@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RECEIPT_MAX_BYTES } from '@casecapture/shared';
-import { LocalFileStorage, checkReceipt, detectReceiptType, newStorageKey } from './files.js';
+import { checkReceipt, detectReceiptType, newStorageKey } from './files.js';
+import { LocalFileStorage } from './filesNode.js';
 import { REFERENCE_CODE_RE, generateReferenceCode } from '../lib/referenceCode.js';
 
 const bytes = (...b: number[]) => Uint8Array.from(b);

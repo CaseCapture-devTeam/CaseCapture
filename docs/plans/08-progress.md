@@ -70,3 +70,14 @@ Known things to double check when compiling / testing:
 - SQLite `min(a,b)`/`max(a,b)` return NULL if an argument is NULL (fingerprint upsert uses coalesce for that).
 - Stage B reminders: D1 statement/bind limits (100 bound values); a sync batch of 200 events is ~600 statements in ONE batch
   (check D1 limits); Node-only imports remain in `lib/*` (`node:crypto`, argon2) for Stage B.
+
+## Stage B (Cloudflare Worker) - DONE for preview
+
+- Preview live: https://casecapture-preview.fayoum.workers.dev (Worker `casecapture-preview`, D1 `casecapture-db-preview`, KV preview). Prod NOT deployed.
+- New/changed: `apps/api/wrangler.jsonc`, `src/worker.ts`, `src/db/d1.ts` (own D1 `batch` because drizzle's D1 batch cannot take raw SQL; counts D1 calls),
+  `src/db/seed.ts` (split from migrate.ts), `src/scripts/seedSql.ts`, `src/services/files.ts` (`KvFileStorage`) + `filesNode.ts` (`LocalFileStorage`),
+  `src/config.ts` (`parseConfig`, dotenv moved to entry points), `src/lib/password.ts` (argon2-wasm-edge, PHC-compatible both ways, `@node-rs/argon2` removed),
+  `cf-connecting-ip` for rate-limit keys, cookie `Secure` also when APP_URL is https, `MAX_SYNC_EVENTS` and `SYNC_BATCH_SIZE` 200/100 -> 50.
+- Measured on the live Worker: login CPU 95-127 ms (argon2 ~90 ms), sync 22-83 ms, other requests 4-20 ms. D1 calls per request: sync ~25, login ~17, payment submit ~23, admin lists 8-10.
+- Scripts: `deploy:preview`, `deploy:prod` (not run), `db:migrate:preview`, `db:migrate:prod`. Docs: `docs/DEPLOY-CLOUDFLARE.md`.
+- No periodic jobs exist in the API (subscription status is settled lazily), so no cron trigger was added.

@@ -1,16 +1,25 @@
-import { hash, verify } from '@node-rs/argon2';
+import { argon2id, argon2Verify } from 'argon2-wasm-edge';
 
-// @node-rs/argon2's `Algorithm` is a `declare const enum`, which isolatedModules
-// forbids importing directly. Argon2id = 2 (its default/recommended algorithm).
-const ARGON2ID = 2;
-const OPTIONS = { algorithm: ARGON2ID };
+/**
+ * Argon2id in WebAssembly (runs on Node and on Cloudflare Workers; on Workers `setWASMModules` is called once in
+ * `worker.ts`). Hashes are standard PHC strings ("$argon2id$v=19$m=19456,t=2,p=1$salt$hash"), so hashes made earlier by the
+ * native library verify unchanged. Parameters are the OWASP minimum for Argon2id: 19 MiB memory, 2 passes, 1 lane.
+ */
+const PARAMS = { parallelism: 1, iterations: 2, memorySize: 19_456, hashLength: 32, outputType: 'encoded' } as const;
 
 export function hashPassword(password: string): Promise<string> {
-  return hash(password, OPTIONS);
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  return argon2id({ ...PARAMS, password, salt });
 }
 
-export function verifyPassword(hashValue: string, password: string): Promise<boolean> {
-  return verify(hashValue, password, OPTIONS);
+export async function verifyPassword(hashValue: string, password: string): Promise<boolean> {
+  try {
+    return await argon2Verify({ password, hash: hashValue });
+  } catch {
+    // A malformed stored hash counts as "wrong password", like the native library did.
+    return false;
+  }
 }
 
 let dummyHashPromise: Promise<string> | undefined;

@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { z } from 'zod';
 
 const DEV_ACCESS_TOKEN_SECRET = 'dev-only-access-token-secret-change-me';
@@ -63,7 +62,12 @@ export type Config = z.infer<typeof envSchema>;
 
 let cached: Config | undefined;
 
-/** Parse and validate process.env. Cached after the first call. */
+/** Parse and validate settings from any string map (Workers pass their `env` bindings here). No caching. */
+export function parseConfig(env: Record<string, unknown>): Config {
+  return envSchema.parse(env);
+}
+
+/** Parse and validate process.env (Node). Cached after the first call. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (cached) return cached;
   cached = envSchema.parse(env);
