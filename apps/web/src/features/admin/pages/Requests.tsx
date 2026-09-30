@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Check, Inbox, Mail, Phone, RefreshCw, X } from 'lucide-react';
-import { PAYMENT_METHODS, PAYMENT_STATUSES, type AdminPaymentRequestDto, type BulkApproveResult } from '@casecapture/shared';
+import { PAYMENT_KINDS, PAYMENT_METHODS, PAYMENT_STATUSES, type AdminPaymentRequestDto, type BulkApproveResult } from '@casecapture/shared';
 import { Badge, Button, Card, EmptyState, PageHeader } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { isApiError } from '@/features/auth/api';
@@ -21,7 +21,7 @@ import { FilterBar, SearchInput, SelectField } from '../ui/FilterBar';
 import { useLoader, usePagedList } from '../ui/hooks';
 import { useUrlState } from '../ui/useUrlState';
 
-const DEFAULTS = { status: 'pending', q: '', method: '', planCode: '' };
+const DEFAULTS = { status: 'pending', q: '', method: '', planCode: '', kind: '' };
 const BULK_MAX = 50;
 
 function currentText(r: AdminPaymentRequestDto, t: TFunction, lang: string): string {
@@ -34,6 +34,12 @@ function currentText(r: AdminPaymentRequestDto, t: TFunction, lang: string): str
 function requestedText(r: AdminPaymentRequestDto, t: TFunction, lang: string): { title: string; sub: string; tag: string | null } {
   const title = requestTitle(r, lang);
   if (r.kind === 'pack') return { title, sub: t('requests.pack', { count: r.packCases ?? 0 }), tag: null };
+  if (r.kind === 'topup') {
+    // Pending: the bonus the tiers give today (it is worked out again when the request is approved). Approved: what was credited.
+    const bonus = r.topupBonus ?? r.preview.topup?.bonus ?? 0;
+    const sub = bonus > 0 ? t(r.topupBonus !== null ? 'console.requests.topupBonus' : 'console.requests.topupBonusEst', { bonus: formatEgp(bonus, lang) }) : t('console.requests.topupNoBonus');
+    return { title, sub, tag: t('console.requests.kindTopup') };
+  }
   const sub = t(r.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly');
   const tag = r.preview.isUpgrade ? t('admin.tagUpgrade') : r.preview.scheduled && r.preview.startsAt ? t('admin.tagRenewal', { date: formatDate(r.preview.startsAt, lang, false) }) : null;
   return { title, sub, tag };
@@ -52,7 +58,7 @@ export default function Requests() {
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const plans = useLoader(async () => (await billingApi.plans()).plans, []);
 
-  const filter: RequestsFilter = useMemo(() => ({ status: f.status, q: f.q, method: f.method, planCode: f.planCode }), [f.status, f.q, f.method, f.planCode]);
+  const filter: RequestsFilter = useMemo(() => ({ status: f.status, q: f.q, method: f.method, planCode: f.planCode, kind: f.kind }), [f.status, f.q, f.method, f.planCode, f.kind]);
   const list = usePagedList(
     async (cursor) => {
       const res = await adminApi.requests.list({ ...filter, cursor });
@@ -228,6 +234,7 @@ export default function Requests() {
         <SearchInput value={f.q} onChange={(q) => patch({ q })} label={t('console.requests.search')} placeholder={t('console.requests.searchPh')} />
         <SelectField label={t('console.requests.filterStatus')} value={f.status} onChange={(status) => patch({ status })} options={statusOptions} />
         <SelectField label={t('console.requests.filterMethod')} value={f.method} onChange={(method) => patch({ method })} options={[{ value: '', label: t('console.filters.any') }, ...PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'instapay' ? t('checkout.instapay') : t('checkout.vodafone') }))]} />
+        <SelectField label={t('console.requests.filterKind')} value={f.kind} onChange={(kind) => patch({ kind })} options={[{ value: '', label: t('console.filters.any') }, ...PAYMENT_KINDS.map((k) => ({ value: k, label: t(`console.requests.kind.${k}`) }))]} />
         <SelectField label={t('console.requests.filterPlan')} value={f.planCode} onChange={(planCode) => patch({ planCode })} options={[{ value: '', label: t('console.filters.any') }, ...(plans.data ?? []).map((p) => ({ value: p.code, label: lang === 'ar' ? p.name.ar : p.name.en }))]} />
       </FilterBar>
 

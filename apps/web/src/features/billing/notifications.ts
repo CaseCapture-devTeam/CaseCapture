@@ -1,6 +1,6 @@
 import type { NotificationDto } from '@casecapture/shared';
 import type { TFunction } from 'i18next';
-import { changesEntitlement, describeNotification, formatDate } from './logic';
+import { changesEntitlement, describeNotification, formatDate, formatMoneyExact } from './logic';
 
 /** The words for one notification, in the reader's language. Used by the bell list and the pop-up message. */
 export function notificationText(n: Pick<NotificationDto, 'type' | 'data'>, t: TFunction, lang: string): { title: string; body: string } {
@@ -11,6 +11,8 @@ export function notificationText(n: Pick<NotificationDto, 'type' | 'data'>, t: T
         return { title: t('notice.planScheduled', { name: v.name, date: formatDate(v.startsAt, lang) }), body: v.endsAt ? t('notice.planUntil', { date: formatDate(v.endsAt, lang) }) : '' };
       }
       return { title: v.endsAt ? t('notice.planActive', { name: v.name, date: formatDate(v.endsAt, lang) }) : t('notice.planActiveNoDate', { name: v.name }), body: '' };
+    case 'topup_added':
+      return { title: t('notice.topupAdded', { amount: formatMoneyExact(v.credited, lang) }), body: v.bonus > 0 ? t('notice.topupBonus', { bonus: formatMoneyExact(v.bonus, lang) }) : '' };
     case 'pack_added':
       return { title: t('notice.packAdded', { count: v.cases }), body: '' };
     case 'rejected':

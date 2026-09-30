@@ -33,10 +33,15 @@ import { QuotaChip } from '@/features/sync/QuotaChip';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { resolveOutput, useDesignAccess, watermarkFor, type DesignKey } from '@/features/content/access';
 import { allowedFormats } from '@/features/sync/quota';
-import { checkExportGate, countedAtOf, countRuleOf } from '@/features/sync/gate';
+import { useQuotaDialog, countRuleOf } from '@/features/sync/gate';
+import { evaluateExport, useExportPlan } from '@/features/sync/exportPlan';
+import { chargeAfterExport } from '@/features/sync/charge';
+import { WalletChip } from '@/features/sync/WalletChip';
+import { ExportChargeLine, ReuseDialog, useDuplicateAsNew, type ReuseChoice } from './ExportCharge';
 import { trackCaseCounted, trackCaseExported, trackFeature, trackStatusChanged } from '@/features/sync/caseEvents';
 import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
+import { db } from '@/storage/db';
 import type { StepId } from './steps';
 
 /** The design lists per output setting (id → { name } or a plain name). */
@@ -82,6 +87,10 @@ export function ExportStep() {
   const [busy, setBusy] = useState(false);
   const [stepLabel, setStepLabel] = useState<string | null>(null);
   const [results, setResults] = useState<GeneratedFile[] | null>(null);
+  const exportPlan = useExportPlan(c, photos);
+  const duplicateAsNew = useDuplicateAsNew();
+  const [reuse, setReuse] = useState<{ plan: Extract<typeof exportPlan, { kind: 'charge' }>; resolve: (v: ReuseChoice) => void } | null>(null);
+  const askReuse = (plan: Extract<typeof exportPlan, { kind: 'charge' }>) => new Promise<ReuseChoice>((resolve) => setReuse({ plan, resolve }));
 
   const ctx = useMemo(() => buildPreviewContext(c, sp, photos), [c, sp, photos]);
   const plan = useMemo(() => slidePlan(ctx), [ctx]);
@@ -210,9 +219,22 @@ export function ExportStep() {
     setStepLabel(t('exportPage.preparing'));
     const settings = useSettings.getState();
     try {
-      // A case that was never counted needs a free slot on the licence. The gate shows its own "out of cases" dialog.
-      const gate = await checkExportGate(c);
-      if (!gate.allowed) return;
+      // What this export costs, decided from the licence card, the case's last paid export and its photos right now.
+      const { plan: decided, hashes } = await evaluateExport(useEditor.getState().c ?? c, photos);
+      if (decided.kind === 'blocked') {
+        useQuotaDialog.getState().show(decided.reason);
+        return;
+      }
+      // Most photos were replaced since the last paid export: say so before charging a new case.
+      if (decided.kind === 'charge' && decided.reason === 'photos_replaced') {
+        const choice = await askReuse(decided);
+        setReuse(null);
+        if (choice === 'cancel') return;
+        if (choice === 'duplicate') {
+          await duplicateAsNew(c.id);
+          return;
+        }
+      }
       const planFeatures = useSession.getState().licence?.features;
       // Last look: never build a file with a design the plan does not include.
       const fixed = resolveOutput(c.output, access.doc, access.planCode);
@@ -228,13 +250,16 @@ export function ExportStep() {
       if (files.length) {
         const now = Date.now();
         const wasDraft = (useEditor.getState().c ?? c).status === 'draft';
-        // The first successful export of a case is what uses up one of the plan's cases (unless cases count on creation).
-        const counted = await countedAtOf(useEditor.getState().c ?? c);
-        const countNow = !counted && countRuleOf(useSession.getState().licence) === 'export';
+        // A paid export (the first one, or a new cycle) is what uses up a case. Cases counted on creation are charged already.
+        const before = (await db.cases.get(c.id)) ?? c;
+        const counted = before.countedAt ?? useEditor.getState().c?.countedAt ?? null;
+        const isCharge = decided.kind === 'charge' || (decided.kind === 'open' && !counted && countRuleOf(useSession.getState().licence) === 'export');
+        const cycle = decided.kind === 'charge' ? decided.cycle : (before.charge?.cycle ?? 1);
         useEditor.getState().update((d) => {
           d.exportedAt = now;
           if (d.status === 'draft') d.status = 'active';
-          d.countedAt = counted ?? (countNow ? now : (d.countedAt ?? null));
+          d.countedAt = counted ?? (isCharge ? now : (d.countedAt ?? null));
+          if (isCharge) d.charge = chargeAfterExport(cycle, now, hashes);
         });
         // Save straight away so the "counted" stamp can't be lost if the tab is closed right after exporting.
         await useEditor.getState().flush();
@@ -243,8 +268,9 @@ export function ExportStep() {
           formats: files.map((f) => f.format),
           slideCount: totalPages,
           photoCount: ctx.photos.filter((p) => p.category !== 'unused').length,
+          cycle,
         });
-        if (countNow) void trackCaseCounted(saved);
+        if (isCharge) void trackCaseCounted(saved, decided.kind === 'charge' ? { cycle: decided.cycle, reason: decided.reason } : undefined);
         if (wasDraft) void trackStatusChanged(saved, 'active');
         if (files.some((f) => f.format === 'html')) void trackFeature('html_export', saved.specialty);
         useLearning.getState().learnCase(c);
@@ -268,7 +294,13 @@ export function ExportStep() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionTitle title={t('exportPage.title')} subtitle={t('exportPage.subtitle')} aside={<QuotaChip />} />
+      <SectionTitle title={t('exportPage.title')} subtitle={t('exportPage.subtitle')} aside={
+          <div className="flex flex-wrap items-center gap-2">
+            <QuotaChip />
+            <WalletChip />
+          </div>
+        }
+      />
 
       <div className="lg:grid lg:grid-cols-[1.2fr_0.8fr] lg:items-start lg:gap-6">
         {/* Left column */}
@@ -595,6 +627,9 @@ export function ExportStep() {
               </div>
             </Card>
           )}
+
+          <ExportChargeLine plan={exportPlan} />
+          <ReuseDialog plan={reuse?.plan ?? null} onChoose={(v) => reuse?.resolve(v)} />
 
           <Button
             variant="primary"

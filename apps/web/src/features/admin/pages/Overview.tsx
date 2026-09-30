@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock, ClipboardList, CreditCard, RefreshCw, TrendingUp, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
+import { CalendarClock, ClipboardList, CreditCard, PiggyBank, RefreshCw, TrendingUp, TriangleAlert, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
 import { Button, PageHeader } from '@/ui/primitives';
 import { adminApi } from '../api';
 import { useAdmin } from '../access';
@@ -100,6 +100,60 @@ export default function Overview() {
           hint={t('console.overview.expiringHint')}
           to={link(canSubs, '/admin/subscriptions?expiring=7&status=active')}
         />
+      </section>
+
+      <section aria-label={t('console.overview.walletTitle')} className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <KpiCard
+          loading={loading && !data}
+          icon={<Wallet />}
+          tone="accent"
+          label={t('console.overview.topupRevenue')}
+          value={data ? formatEgp(data.wallet.topupRevenueThisMonth, lang) : ''}
+          hint={t('console.overview.topupRevenueHint')}
+          to={link(canRequests, '/admin/requests?status=approved&kind=topup')}
+        />
+        <KpiCard
+          loading={loading && !data}
+          icon={<PiggyBank />}
+          label={t('console.overview.balanceHeld')}
+          value={data ? formatEgp(data.wallet.balanceHeld, lang) : ''}
+          hint={t('console.overview.balanceHeldHint')}
+        />
+        <KpiCard
+          loading={loading && !data}
+          icon={<TriangleAlert />}
+          tone={data && data.wallet.negativeBalances > 0 ? 'warn' : 'neutral'}
+          label={t('console.overview.negativeBalances')}
+          value={n(data?.wallet.negativeBalances)}
+          hint={t('console.overview.negativeBalancesHint')}
+        />
+        {data && data.wallet.topReuse.length > 0 && (
+          <div className="rounded-[var(--radius)] border border-line bg-surface p-4 sm:col-span-2 sm:p-5 xl:col-span-3">
+            <h3 className="text-[13px] font-semibold text-ink-3">{t('console.overview.topReuse')}</h3>
+            <ul className="mt-2 divide-y divide-line">
+              {data.wallet.topReuse.map((u) => {
+                const cls = 'flex min-h-11 items-center justify-between gap-3 py-2 text-[14.5px] font-medium text-ink';
+                const inner = (
+                  <>
+                    <span className="min-w-0 truncate">{u.name}</span>
+                    <span className="shrink-0 rounded-full bg-warn-soft px-2 py-0.5 text-[12.5px] font-bold text-warn tnum">{t('console.overview.reuseFlags', { count: u.flags })}</span>
+                  </>
+                );
+                return (
+                  <li key={u.userId}>
+                    {canUsers ? (
+                      <Link to={`/admin/users/${u.userId}?tab=wallet`} className={`${cls} hover:text-accent-text`}>
+                        {inner}
+                      </Link>
+                    ) : (
+                      <div className={cls}>{inner}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </section>
 
       <Section

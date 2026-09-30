@@ -10,6 +10,8 @@ import { trackFeature } from '@/features/sync/caseEvents';
 import type { Patient } from '@/domain/types';
 import { Button, Card, Field, Input, SectionTitle, Segmented, Textarea, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
+import { isPatientLocked } from '@/domain/charge';
+import { PatientLockNote, useDuplicateAsNew } from './ExportCharge';
 import { ccHas, ccToggle } from './complaint';
 
 const RADIOGRAPH_KINDS = new Set(['opg', 'ceph', 'rad']);
@@ -24,6 +26,8 @@ export function PatientStep() {
   const ccField = `${c.specialty}|cc`;
   const ccSuggestions = useSuggestions(ccField, sp.cc, { limit: 8 });
 
+  const locked = isPatientLocked(c);
+  const duplicateAsNew = useDuplicateAsNew();
   const [ocrStatus, setOcrStatus] = useState<string | null>(null);
   const [ocrBusy, setOcrBusy] = useState(false);
   const ocrOn = useGlobalFeatures().ocr;
@@ -110,6 +114,8 @@ export function PatientStep() {
         </div>
       )}
 
+      {locked && <PatientLockNote onDuplicate={() => void duplicateAsNew(c.id)} />}
+
       <Card className="p-4 sm:p-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t('patient.name')} htmlFor="p-name">
@@ -117,11 +123,21 @@ export function PatientStep() {
               id="p-name"
               value={c.patient.name}
               placeholder={t('patient.namePh')}
+              readOnly={locked}
+              aria-readonly={locked || undefined}
+              className={cx(locked && 'cursor-not-allowed bg-surface-2 text-ink-2')}
               onChange={(e) => patch({ name: e.target.value }, 'patient.name')}
             />
           </Field>
           <Field label={t('patient.fileNo')} htmlFor="p-file">
-            <Input id="p-file" value={c.patient.fileNo} onChange={(e) => patch({ fileNo: e.target.value }, 'patient.fileNo')} />
+            <Input
+              id="p-file"
+              value={c.patient.fileNo}
+              readOnly={locked}
+              aria-readonly={locked || undefined}
+              className={cx(locked && 'cursor-not-allowed bg-surface-2 text-ink-2')}
+              onChange={(e) => patch({ fileNo: e.target.value }, 'patient.fileNo')}
+            />
           </Field>
           <Field label={t('patient.age')} htmlFor="p-age">
             <Input

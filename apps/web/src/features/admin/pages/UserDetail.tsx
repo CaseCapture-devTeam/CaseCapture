@@ -24,9 +24,10 @@ import { useLoader } from '../ui/hooks';
 import { useContent } from '@/features/content/store';
 import { useUrlState } from '../ui/useUrlState';
 import { Timeline } from './user/Timeline';
+import { WalletTab } from './user/WalletTab';
 import { UserActionDialogs, type UserAction } from './user/UserActions';
 
-const TABS = ['overview', 'activity', 'subscriptions', 'payments', 'cases', 'devices', 'notes'] as const;
+const TABS = ['overview', 'activity', 'subscriptions', 'payments', 'wallet', 'cases', 'devices', 'notes'] as const;
 type TabId = (typeof TABS)[number];
 
 /** The full-screen page for one dentist: who they are, where they stand, what they did, and every action you can take. */
@@ -141,6 +142,7 @@ export default function UserDetail() {
               )}
             >
               {t(`console.userDetail.tab.${id2}`)}
+              {id2 === 'wallet' && data.wallet.reuseFlags > 0 && <span aria-label={t('console.wallet.reuseFlags')} className="rounded-full bg-warn-soft px-1.5 text-[11px] font-bold text-warn tnum">{data.wallet.reuseFlags}</span>}
               {id2 === 'notes' && data.notes.length > 0 && <span className="rounded-full bg-surface-2 px-1.5 text-[11px] tnum">{data.notes.length}</span>}
               {id2 === 'payments' && data.requests.some((r) => r.status === 'pending') && <span aria-label={t('console.userDetail.hasPending')} className="size-2 rounded-full bg-warn" />}
             </Tabs.Trigger>
@@ -160,6 +162,9 @@ export default function UserDetail() {
         </Tabs.Content>
         <Tabs.Content value="payments" className="outline-none">
           <PaymentsTab requests={data.requests} />
+        </Tabs.Content>
+        <Tabs.Content value="wallet" className="outline-none">
+          <WalletTab userId={profile.id} canAdjust={canGrant} onChanged={(wallet) => patch((d) => ({ ...d, wallet }))} />
         </Tabs.Content>
         <Tabs.Content value="cases" className="outline-none">
           <CasesTab cases={data.cases} />

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { NotificationDto, PaymentRequestDto, PlansResponse, SubscriptionResponse } from '@casecapture/shared';
+import type { NotificationDto, PaymentRequestDto, PlansResponse, SubscriptionResponse, WalletResponse } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { isApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
@@ -41,6 +41,9 @@ export interface BillingState {
   subState: Load;
   requests: PaymentRequestDto[] | null;
   requestsState: Load;
+  /** The pay-as-you-go wallet (balance, tiers, last 50 movements). */
+  wallet: WalletResponse | null;
+  walletState: Load;
   pending: PendingRequestRow[];
   notifications: NotificationDto[];
   unreadCount: number;
@@ -48,6 +51,7 @@ export interface BillingState {
   loadPlans: () => Promise<void>;
   loadSubscription: () => Promise<void>;
   loadRequests: () => Promise<void>;
+  loadWallet: () => Promise<void>;
   /** Plans + subscription + requests (each fails on its own). */
   load: () => Promise<void>;
   /** Same as load, for "something changed" moments (a payment was approved, a request was sent). */
@@ -133,6 +137,8 @@ export const useBilling = create<BillingState>((set, get) => ({
   subState: IDLE,
   requests: null,
   requestsState: IDLE,
+  wallet: null,
+  walletState: IDLE,
   pending: [],
   notifications: [],
   unreadCount: 0,
@@ -176,8 +182,17 @@ export const useBilling = create<BillingState>((set, get) => ({
     }
   },
 
+  async loadWallet() {
+    if (!get().wallet) set({ walletState: LOADING });
+    try {
+      set({ wallet: await billingApi.wallet(), walletState: READY });
+    } catch (e) {
+      set({ walletState: { status: 'error', error: errorCode(e) } });
+    }
+  },
+
   async load() {
-    await Promise.all([get().loadPlans(), get().loadSubscription(), get().loadRequests(), get().loadPending()]);
+    await Promise.all([get().loadPlans(), get().loadSubscription(), get().loadRequests(), get().loadWallet(), get().loadPending()]);
   },
   refresh: () => get().load(),
 
@@ -257,6 +272,8 @@ export const useBilling = create<BillingState>((set, get) => ({
       subState: IDLE,
       requests: null,
       requestsState: IDLE,
+      wallet: null,
+      walletState: IDLE,
       pending: [],
       notifications: [],
       unreadCount: 0,

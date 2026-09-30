@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, ArrowUpRight, Camera, CalendarClock, Check, CircleCheck, FileText, Info, ShieldCheck, Sparkles, Upload, WifiOff, X } from 'lucide-react';
-import { normalizePhone, type PaymentMethod, type PaymentPreview, type PlanDto } from '@casecapture/shared';
+import { DEFAULT_CREDITS_SETTINGS, normalizePhone, topupCredit, type PaymentMethod, type PaymentPreview, type PlanDto } from '@casecapture/shared';
 import { Dialog } from '@/ui/overlays';
 import { Button, Field, Input, cx } from '@/ui/primitives';
 import { ApiError, isApiError } from '@/features/auth/api';
@@ -9,12 +9,12 @@ import { useSession } from '@/features/auth/session';
 import { billingApi } from './api';
 import { useCheckout } from './checkoutStore';
 import { CopyButton, PayQr } from './parts';
-import { formatDate, formatMoney, packLabel, pick, previewNote, priceOf, validateReceipt, validateReceiptFields, type CheckoutTarget, type SubmissionFields } from './logic';
+import { formatDate, formatMoney, formatMoneyExact, packLabel, parsePounds, pick, previewNote, priceOf, validateReceipt, validateReceiptFields, type CheckoutTarget, type SubmissionFields } from './logic';
 import { useBilling } from './store';
 
 type Step = 1 | 2 | 3;
 type Outcome = { kind: 'sent'; referenceCode: string } | { kind: 'queued' } | null;
-type PreviewState = { state: 'loading' } | { state: 'ready'; preview: PaymentPreview } | { state: 'offline' } | { state: 'error'; code: string };
+type PreviewState = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; preview: PaymentPreview } | { state: 'offline' } | { state: 'error'; code: string };
 
 /** The checkout sheet. Mounted once in the app root; opened with `useCheckout().open(...)`. */
 export function CheckoutHost() {
@@ -42,6 +42,18 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   const [pv, setPv] = useState<PreviewState>({ state: 'loading' });
   const [reload, setReload] = useState(0);
 
+  // Top-up: the amount the dentist picked (piasters) and the text in the "other amount" box.
+  const wallet = useBilling((s) => s.wallet);
+  const [topup, setTopup] = useState(target.kind === 'topup' ? target.topupAmount : 0);
+  const [custom, setCustom] = useState('');
+  const tiers = wallet?.tiers ?? DEFAULT_CREDITS_SETTINGS.tiers;
+  const minTopup = wallet?.minTopup ?? DEFAULT_CREDITS_SETTINGS.minTopup;
+  const topupOk = target.kind === 'topup' && topup >= minTopup;
+  const effective: CheckoutTarget = target.kind === 'topup' ? { kind: 'topup', topupAmount: topup } : target;
+  useEffect(() => {
+    if (target.kind === 'topup' && !useBilling.getState().wallet) void useBilling.getState().loadWallet();
+  }, [target.kind]);
+
   const [file, setFile] = useState<File | null>(null);
   const [senderPhone, setSenderPhone] = useState(accountPhone);
   const [transactionRef, setTransactionRef] = useState('');
@@ -52,28 +64,41 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
 
   const plan = target.kind === 'plan' ? plans?.plans.find((p) => p.code === target.planCode) : undefined;
   const pack = target.kind === 'pack' ? plans?.packs.find((p) => p.code === target.packCode) : undefined;
-  const itemMissing = !plan && !pack;
+  const itemMissing = target.kind !== 'topup' && !plan && !pack;
 
   // What we will charge: the server's own answer, or (offline) the listed price.
+  const effectiveKey = JSON.stringify(effective);
   useEffect(() => {
+    if (target.kind === 'topup' && !topupOk) {
+      setPv({ state: 'idle' });
+      return;
+    }
     let alive = true;
     setPv({ state: 'loading' });
-    billingApi
-      .preview(target)
-      .then((preview) => alive && setPv({ state: 'ready', preview }))
-      .catch((e) => alive && setPv(isApiError(e) && e.code === 'offline' ? { state: 'offline' } : { state: 'error', code: isApiError(e) ? (Object.values(e.fields)[0] ?? e.code) : 'unknown' }));
+    // A top-up amount is typed, so wait until the typing pauses before asking the server.
+    const timer = window.setTimeout(
+      () => {
+        billingApi
+          .preview(effective)
+          .then((preview) => alive && setPv({ state: 'ready', preview }))
+          .catch((e) => alive && setPv(isApiError(e) && e.code === 'offline' ? { state: 'offline' } : { state: 'error', code: isApiError(e) ? (Object.values(e.fields)[0] ?? e.code) : 'unknown' }));
+      },
+      target.kind === 'topup' ? 350 : 0,
+    );
     return () => {
       alive = false;
+      window.clearTimeout(timer);
     };
-  }, [target, reload]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveKey, reload, topupOk]);
 
-  const listed = plan && target.kind === 'plan' ? priceOf(plan, target.billing) : (pack?.price ?? 0);
+  const listed = plan && target.kind === 'plan' ? priceOf(plan, target.billing) : target.kind === 'topup' ? topup : (pack?.price ?? 0);
   const preview = pv.state === 'ready' ? pv.preview : null;
-  const amount = preview?.amount ?? listed;
+  const amount = target.kind === 'topup' ? topup : (preview?.amount ?? listed);
   const note = preview ? previewNote(preview) : null;
 
   const itemName = plan ? pick(plan.name, lang) : pack ? packLabel(pack, lang) : '';
-  const title = target.kind === 'plan' ? t('checkout.titlePlan', { name: itemName }) : t('checkout.titlePack', { name: itemName });
+  const title = target.kind === 'plan' ? t('checkout.titlePlan', { name: itemName }) : target.kind === 'pack' ? t('checkout.titlePack', { name: itemName }) : t('checkout.titleTopup');
 
   // Preview of the picked receipt image.
   const previewUrl = useMemo(() => (file && file.type.startsWith('image/') ? URL.createObjectURL(file) : null), [file]);
@@ -106,7 +131,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
     }
     clientRequestId.current ??= crypto.randomUUID();
     const fields: SubmissionFields = {
-      ...target,
+      ...effective,
       method,
       senderPhone: normalizePhone(senderPhone) ?? senderPhone.trim(),
       transactionRef: transactionRef.trim(),
@@ -142,6 +167,10 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
         const mine = Object.fromEntries(Object.entries(e.fields).filter(([k]) => known.includes(k)));
         setErrors(mine);
         if (Object.keys(mine).length < Object.keys(e.fields).length) setGeneral('item_unavailable');
+      } else if (e instanceof ApiError && e.fields.topupAmount) {
+        setGeneral('topup_amount');
+      } else if (e instanceof ApiError && e.code === 'credits_disabled') {
+        setGeneral('credits_disabled');
       } else if (e instanceof ApiError && (e.code === 'receipt_too_large' || e.code === 'payload_too_large')) {
         setErrors({ receipt: 'receipt_too_large' });
       } else if (e instanceof ApiError && e.code === 'rate_limited') {
@@ -165,7 +194,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
       <Button variant="ghost" onClick={dismiss}>
         {t('common.cancel')}
       </Button>
-      <Button variant="primary" disabled={itemMissing || pv.state === 'loading' || pv.state === 'error'} onClick={() => setStep(2)}>
+      <Button variant="primary" disabled={itemMissing || (target.kind === 'topup' && !topupOk) || pv.state === 'loading' || pv.state === 'error'} onClick={() => setStep(2)}>
         {t('checkout.continueToPay')}
       </Button>
     </>
@@ -198,6 +227,24 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
           <OutcomeView outcome={outcome} />
         ) : itemMissing ? (
           <Alert tone="danger">{t('checkout.itemUnavailable')}</Alert>
+        ) : step === 1 && target.kind === 'topup' ? (
+          <TopupStep
+            amount={topup}
+            custom={custom}
+            onPick={(v) => {
+              setCustom('');
+              setTopup(v);
+            }}
+            onCustom={(text) => {
+              setCustom(text);
+              setTopup(parsePounds(text) ?? 0);
+            }}
+            tiers={tiers}
+            minTopup={minTopup}
+            lang={lang}
+            pv={pv}
+            onRetry={() => setReload((n) => n + 1)}
+          />
         ) : step === 1 ? (
           <SummaryStep
             name={itemName}
@@ -373,6 +420,130 @@ function SummaryStep({
         <p className="text-[13.5px] text-ink-2">{t('checkout.runsUntil', { date: formatDate(preview.endsAt, lang) })}</p>
       )}
       {target.kind === 'pack' && <p className="text-[13.5px] text-ink-2">{t('checkout.packNever')}</p>}
+    </div>
+  );
+}
+
+/* ------------------------------ step 1 (top-up) ------------------------------ */
+
+function TopupStep({
+  amount,
+  custom,
+  onPick,
+  onCustom,
+  tiers,
+  minTopup,
+  lang,
+  pv,
+  onRetry,
+}: {
+  amount: number;
+  custom: string;
+  onPick: (piasters: number) => void;
+  onCustom: (text: string) => void;
+  tiers: { pay: number; bonus: number }[];
+  minTopup: number;
+  lang: string;
+  pv: PreviewState;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  const credit = topupCredit(amount, tiers);
+  const typed = custom.trim() !== '';
+  const tooLow = amount > 0 && amount < minTopup;
+  const notNumber = typed && amount === 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <div id="tiers-label" className="mb-2 text-[13px] font-semibold text-ink-2">
+          {t('wallet.pickAmount')}
+        </div>
+        {tiers.length > 0 && (
+          <div role="group" aria-labelledby="tiers-label" className="grid gap-2.5 sm:grid-cols-3">
+            {tiers.map((tier) => {
+              const selected = !typed && amount === tier.pay;
+              return (
+                <button
+                  key={tier.pay}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => onPick(tier.pay)}
+                  className={cx(
+                    'flex min-h-[88px] flex-col items-start gap-1 rounded-xl border p-3 text-start transition-[border-color,background-color] duration-150',
+                    selected ? 'border-accent bg-accent-soft' : 'border-line bg-surface hover:border-line-strong',
+                  )}
+                >
+                  <span className="text-[13px] font-semibold text-ink-3">{t('wallet.tierPay', { amount: formatMoneyExact(tier.pay, lang) })}</span>
+                  <span className="text-[18px] font-bold leading-tight text-ink tnum">{t('wallet.tierGet', { amount: formatMoneyExact(tier.pay + tier.bonus, lang) })}</span>
+                  {tier.bonus > 0 && (
+                    <span className="rounded-full bg-accent px-2 py-0.5 text-[12px] font-bold text-on-accent tnum">{t('wallet.tierBonus', { bonus: formatMoneyExact(tier.bonus, lang) })}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <Field label={t('wallet.otherAmount')} htmlFor="topup-custom" hint={t('wallet.minHint', { min: formatMoneyExact(minTopup, lang) })}>
+        <Input
+          id="topup-custom"
+          type="text"
+          inputMode="numeric"
+          dir="ltr"
+          autoComplete="off"
+          placeholder={String(minTopup / 100)}
+          value={custom}
+          onChange={(e) => onCustom(e.target.value)}
+          aria-invalid={tooLow || notNumber}
+          className={cx('text-start', (tooLow || notNumber) && '!border-danger')}
+        />
+        {(tooLow || notNumber) && (
+          <p role="alert" className="text-[12.5px] font-medium text-danger">
+            {notNumber ? t('wallet.amountInvalid') : t('wallet.belowMin', { min: formatMoneyExact(minTopup, lang) })}
+          </p>
+        )}
+      </Field>
+
+      <div className="rounded-2xl border border-line bg-surface-2 p-4" aria-live="polite">
+        <div className="flex items-end justify-between gap-3">
+          <span className="text-[13.5px] font-semibold text-ink-3">{t('wallet.youPay')}</span>
+          <span className="text-[26px] font-bold leading-none text-ink tnum">{formatMoneyExact(amount, lang)}</span>
+        </div>
+        {amount >= minTopup && (
+          <div className="mt-3 flex items-end justify-between gap-3 border-t border-line pt-3">
+            <span className="text-[13.5px] font-semibold text-ink-3">{t('wallet.youGet')}</span>
+            <span className="text-end">
+              <span className="block text-[20px] font-bold leading-none text-accent-text tnum">{formatMoneyExact(credit.total, lang)}</span>
+              {credit.bonus > 0 && <span className="mt-1 block text-[12.5px] font-semibold text-ink-2 tnum">{t('wallet.includesBonus', { bonus: formatMoneyExact(credit.bonus, lang) })}</span>}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {pv.state === 'loading' && (
+        <p className="text-[13px] text-ink-3" role="status">
+          {t('checkout.checkingPrice')}
+        </p>
+      )}
+      {pv.state === 'error' && (
+        <Alert tone="danger">
+          <p>{pv.code === 'credits_disabled' ? t('wallet.disabled') : pv.code === 'topup_below_minimum' ? t('wallet.belowMin', { min: formatMoneyExact(minTopup, lang) }) : t('checkout.previewFailed')}</p>
+          <Button size="sm" variant="secondary" className="mt-2" onClick={onRetry}>
+            {t('common.retry')}
+          </Button>
+        </Alert>
+      )}
+      {pv.state === 'offline' && (
+        <Alert tone="warn">
+          <span className="flex items-start gap-2">
+            <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {t('checkout.offlineNote')}
+          </span>
+        </Alert>
+      )}
+      <p className="text-[13.5px] text-ink-2">{t('wallet.neverExpires')}</p>
     </div>
   );
 }

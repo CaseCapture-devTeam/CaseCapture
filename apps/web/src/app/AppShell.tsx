@@ -10,6 +10,7 @@ import { setLang } from '@/i18n';
 import { useMediaQuery } from '@/lib/hooks';
 import { useNewCase } from '@/features/cases/newCase';
 import { SyncIndicator } from '@/features/sync/SyncIndicator';
+import { WalletChip } from '@/features/sync/WalletChip';
 import { NotificationBell } from '@/features/billing/NotificationBell';
 import { isStaff } from '@casecapture/shared';
 import { useSession } from '@/features/auth/session';
@@ -114,6 +115,7 @@ export function AppShell() {
         {/* Phones have no rail, so the sync status sits on top of the page (the editor shows its own in its top bar). */}
         {!inEditor && (
           <div className="flex items-center justify-end gap-2 px-4 pt-1 md:hidden">
+            <WalletChip />
             <SyncIndicator />
             <NotificationBell />
           </div>

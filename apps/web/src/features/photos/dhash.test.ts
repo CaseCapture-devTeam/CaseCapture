@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { changedShare, dHashFromGray, hamming, hasNearMatch, photosReplaced } from './dhash';
+
+/** A 9x8 grey picture from a function of (x, y). */
+const picture = (f: (x: number, y: number) => number) => Array.from({ length: 72 }, (_, i) => f(i % 9, Math.floor(i / 9)));
+
+const gradientRight = picture((x) => x * 20); // brightens to the right: every bit is 0
+const gradientLeft = picture((x) => 200 - x * 20); // darkens to the right: every bit is 1
+
+describe('dHashFromGray', () => {
+  it('gives 16 hex characters and one bit per "brighter than the right neighbour"', () => {
+    expect(dHashFromGray(gradientRight)).toBe('0000000000000000');
+    expect(dHashFromGray(gradientLeft)).toBe('ffffffffffffffff');
+    expect(dHashFromGray(picture((x, y) => ((x + y) % 2 === 0 ? 200 : 50)))).toMatch(/^[0-9a-f]{16}$/);
+  });
+  it('is the same after a brightness change or small noise, and different for a different picture', () => {
+    const base = picture((x, y) => 100 + ((x * 37 + y * 91) % 120));
+    const brighter = base.map((v) => v + 15);
+    const noisy = base.map((v, i) => v + (i % 3) * 0.4);
+    expect(hamming(dHashFromGray(base), dHashFromGray(brighter))).toBe(0);
+    expect(hamming(dHashFromGray(base), dHashFromGray(noisy))).toBeLessThanOrEqual(2);
+    expect(hamming(dHashFromGray(gradientRight), dHashFromGray(gradientLeft))).toBe(64);
+  });
+  it('needs all 72 values', () => {
+    expect(() => dHashFromGray([1, 2, 3])).toThrow();
+  });
+});
+
+describe('hamming', () => {
+  it('counts differing bits', () => {
+    expect(hamming('0000000000000000', '0000000000000000')).toBe(0);
+    expect(hamming('0000000000000000', '0000000000000001')).toBe(1);
+    expect(hamming('0000000000000000', 'ffffffffffffffff')).toBe(64);
+    expect(hamming('f0f0f0f0f0f0f0f0', '0f0f0f0f0f0f0f0f')).toBe(64);
+    expect(hamming('00000000000000ff', '0000000000000000')).toBe(8);
+  });
+  it('is never close for a malformed hash', () => {
+    expect(hamming('abc', '0000000000000000')).toBe(Number.POSITIVE_INFINITY);
+    expect(hamming('zzzzzzzzzzzzzzzz', '0000000000000000')).toBe(Number.POSITIVE_INFINITY);
+  });
+});
+
+describe('near match and the replaced-photos decision', () => {
+  const A = '0000000000000000';
+  const near = '00000000000003ff'; // 10 bits away
+  const far = '00000000000007ff'; // 11 bits away
+  it('a match is at most 10 bits away', () => {
+    expect(hamming(A, near)).toBe(10);
+    expect(hasNearMatch(near, [A])).toBe(true);
+    expect(hasNearMatch(far, [A])).toBe(false);
+    expect(hasNearMatch(A, [])).toBe(false);
+  });
+  const stored = ['0000000000000000', 'ffffffffffffffff', 'f0f0f0f0f0f0f0f0', '0f0f0f0f0f0f0f0f'];
+  it('measures the share of current photos without a match', () => {
+    expect(changedShare(stored, stored)).toBe(0);
+    expect(changedShare(['0000000000000000', 'aaaaaaaaaaaaaaaa'], stored)).toBe(0.5);
+    expect(changedShare([], stored)).toBe(0);
+    expect(changedShare(stored, [])).toBe(0);
+  });
+  it('flags a case when at least the threshold share was replaced (fixes and extra shots stay free)', () => {
+    const fix = ['0000000000000000', 'ffffffffffffffff', 'f0f0f0f0f0f0f0f0', '5a5a5a5a5a5a5a5a']; // 1 of 4 replaced = 25%
+    const half = ['0000000000000000', 'ffffffffffffffff', '5a5a5a5a5a5a5a5a', '3c3c3c3c3c3c3c3c']; // 2 of 4 = 50%
+    const extra = [...stored, '5a5a5a5a5a5a5a5a']; // one added photo of five = 20%
+    expect(photosReplaced(fix, stored, 50)).toBe(false);
+    expect(photosReplaced(extra, stored, 50)).toBe(false);
+    expect(photosReplaced(half, stored, 50)).toBe(true); // exactly the threshold counts
+    expect(photosReplaced(half, stored, 51)).toBe(false);
+    expect(photosReplaced(fix, stored, 25)).toBe(true);
+  });
+  it('never judges when there is nothing to compare', () => {
+    expect(photosReplaced([], stored, 50)).toBe(false);
+    expect(photosReplaced(stored, [], 50)).toBe(false);
+  });
+});

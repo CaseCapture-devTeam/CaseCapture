@@ -3,6 +3,7 @@ import { overview, userActions, userDetail, users } from './users';
 import { packs, plans, requests, subs } from './billing';
 import { content } from './content';
 import { settings } from './settings';
+import { wallet } from './wallet';
 import { audit, invite, mfa, perm, team } from './team';
 
 /** Everything under `console.*` (the Owner Console), one English and one Arabic tree with identical keys. */
@@ -17,6 +18,7 @@ export const consoleEn = {
   plans: plans.en,
   packs: packs.en,
   settings: settings.en,
+  wallet: wallet.en,
   content: content.en,
   team: team.en,
   perm: perm.en,
@@ -36,6 +38,7 @@ export const consoleAr = {
   plans: plans.ar,
   packs: packs.ar,
   settings: settings.ar,
+  wallet: wallet.ar,
   content: content.ar,
   team: team.ar,
   perm: perm.ar,

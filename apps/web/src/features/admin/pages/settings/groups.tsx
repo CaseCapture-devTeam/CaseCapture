@@ -1,12 +1,15 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ImageUp, Info, Trash2 } from 'lucide-react';
-import type { GlobalFeatures, LegalInput, LicenceFormat, SettingsResponse } from '@casecapture/shared';
-import { Button, Card, Checkbox, Field, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
+import { ArrowDown, ArrowUp, ImageUp, Info, Plus, Trash2 } from 'lucide-react';
+import type { CreditsTier, GlobalFeatures, LegalInput, LicenceFormat, SettingsResponse } from '@casecapture/shared';
+import { Button, Card, Checkbox, Field, IconButton, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { Markdown } from '@/features/legal/markdown';
 import { adminApi } from '../../api';
 import { errorText, fieldErrorText } from '../../errors';
+import { formatEgp } from '../../format';
+import { MAX_TIERS, moveTier, normalizeTiers, tierProblem, tierSummary } from '../../creditsLogic';
+import { MoneyInput } from '../../ui/MoneyInput';
 import { Section } from '../../ui/Section';
 import { Callout } from '../../ui/States';
 import { SaveBar, useGroupForm } from './useGroupForm';
@@ -461,6 +464,108 @@ export function MaintenanceGroup({ settings, onSaved, canEdit }: GroupProps) {
           {sample}
         </div>
         {!draft.active && <p className="mt-2 text-[12.5px] text-ink-3">{t('console.settings.maintenanceOffNote')}</p>}
+      </Section>
+      <SaveBar form={form} disabled={!canEdit} />
+    </div>
+  );
+}
+
+/* ------------------------------ Credits (pay as you go) ------------------------------ */
+
+export function CreditsGroup({ settings, onSaved, canEdit }: GroupProps) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const form = useGroupForm(
+    settings.credits,
+    async (d) => {
+      const latest = await adminApi.settings.put('credits', { ...d, tiers: normalizeTiers(d.tiers) });
+      onSaved(latest);
+      return latest.credits;
+    },
+    t('console.settings.saved'),
+  );
+  const { draft, setDraft, errors } = form;
+  const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const num = (v: string) => (v.trim() === '' ? Number.NaN : Number(v));
+  const setTier = (i: number, patch: Partial<CreditsTier>) => set({ tiers: draft.tiers.map((r, k) => (k === i ? { ...r, ...patch } : r)) });
+  const problem = tierProblem(draft.tiers);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <ViewOnly show={!canEdit} />
+      <Section title={t('console.settings.creditsTitle')} description={t('console.settings.creditsHint')}>
+        <div className="flex flex-col gap-5">
+          <div className="divide-y divide-line">
+            <SwitchRow id="cr-enabled" label={t('console.settings.creditsEnabled')} description={t('console.settings.creditsEnabledHelp')} checked={draft.enabled} onChange={(v) => set({ enabled: v })} disabled={!canEdit} />
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <MoneyInput id="cr-price" label={t('console.settings.creditsPrice')} hint={t('console.settings.creditsPriceHint')} value={draft.pricePerCase} disabled={!canEdit} error={errors.pricePerCase ? fieldErrorText(t, errors.pricePerCase) : undefined} onChange={(v) => set({ pricePerCase: v ?? 0 })} />
+            <MoneyInput id="cr-min" label={t('console.settings.creditsMin')} hint={t('console.settings.creditsMinHint')} value={draft.minTopup} disabled={!canEdit} error={errors.minTopup ? fieldErrorText(t, errors.minTopup) : undefined} onChange={(v) => set({ minTopup: v ?? 0 })} />
+          </div>
+        </div>
+      </Section>
+
+      <Section title={t('console.settings.tiersTitle')} description={t('console.settings.tiersHint')}>
+        <div className="flex flex-col gap-3">
+          {draft.tiers.length === 0 && <p className="text-[13.5px] text-ink-3">{t('console.settings.tiersEmpty')}</p>}
+          <ul className="flex flex-col gap-3">
+            {draft.tiers.map((tier, i) => {
+              const s = tierSummary(tier);
+              return (
+                <li key={i} className="rounded-xl border border-line p-3.5">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <MoneyInput id={`tier-pay-${i}`} label={t('console.settings.tierPay')} value={tier.pay || null} disabled={!canEdit} className="min-w-40 flex-1" onChange={(v) => setTier(i, { pay: v ?? 0 })} />
+                    <MoneyInput id={`tier-bonus-${i}`} label={t('console.settings.tierBonus')} value={tier.bonus} disabled={!canEdit} className="min-w-40 flex-1" onChange={(v) => setTier(i, { bonus: v ?? 0 })} />
+                    {canEdit && (
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <IconButton label={t('console.settings.tierUp')} disabled={i === 0} onClick={() => set({ tiers: moveTier(draft.tiers, i, -1) })}>
+                          <ArrowUp className="size-4" aria-hidden />
+                        </IconButton>
+                        <IconButton label={t('console.settings.tierDown')} disabled={i === draft.tiers.length - 1} onClick={() => set({ tiers: moveTier(draft.tiers, i, 1) })}>
+                          <ArrowDown className="size-4" aria-hidden />
+                        </IconButton>
+                        <IconButton label={t('console.settings.tierRemove')} onClick={() => set({ tiers: draft.tiers.filter((_, k) => k !== i) })}>
+                          <Trash2 className="size-4" aria-hidden />
+                        </IconButton>
+                      </div>
+                    )}
+                  </div>
+                  <p className="mt-2.5 text-[13.5px] font-medium text-ink-2" aria-live="polite">
+                    {s.pay > 0
+                      ? t('console.settings.tierPreview', { pay: formatEgp(s.pay, lang), get: formatEgp(s.get, lang), percent: s.percent })
+                      : t('console.settings.tierPreviewEmpty')}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+          {problem && (
+            <p role="status" className="flex items-start gap-1.5 text-[13px] font-medium text-warn">
+              <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {t(`console.settings.tierProblem.${problem}`)}
+            </p>
+          )}
+          <ErrorLine code={errors.tiers} />
+          {Object.entries(errors).some(([k]) => k.startsWith('tiers.')) && <ErrorLine code="tier_invalid" />}
+          {canEdit && (
+            <Button variant="secondary" className="self-start" disabled={draft.tiers.length >= MAX_TIERS} icon={<Plus className="size-4" aria-hidden />} onClick={() => set({ tiers: [...draft.tiers, { pay: 0, bonus: 0 }] })}>
+              {t('console.settings.tierAdd')}
+            </Button>
+          )}
+        </div>
+      </Section>
+
+      <Section title={t('console.settings.reuseTitle')} description={t('console.settings.reuseHint')}>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label={t('console.settings.windowDays')} htmlFor="cr-window" hint={t('console.settings.windowDaysHint')}>
+            <Input id="cr-window" type="number" min={1} max={365} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.freeWindowDays) ? '' : draft.freeWindowDays} onChange={(e) => set({ freeWindowDays: num(e.target.value) })} className={cx(errors.freeWindowDays && '!border-danger')} />
+            <ErrorLine code={errors.freeWindowDays} />
+          </Field>
+          <Field label={t('console.settings.photoThreshold')} htmlFor="cr-photos" hint={t('console.settings.photoThresholdHint')}>
+            <Input id="cr-photos" type="number" min={1} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.photoChangeThresholdPct) ? '' : draft.photoChangeThresholdPct} onChange={(e) => set({ photoChangeThresholdPct: num(e.target.value) })} className={cx(errors.photoChangeThresholdPct && '!border-danger')} />
+            <ErrorLine code={errors.photoChangeThresholdPct} />
+          </Field>
+        </div>
       </Section>
       <SaveBar form={form} disabled={!canEdit} />
     </div>

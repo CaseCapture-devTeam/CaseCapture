@@ -24,6 +24,23 @@ export function formatMoney(piasters: number, lang: string): string {
   return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 0 }).format(piasters / 100);
 }
 
+/** Piasters to money with cents when there are any: "EGP 5", "EGP 2.50". Used for wallet amounts, which are not always whole pounds. */
+export function formatMoneyExact(piasters: number, lang: string): string {
+  const whole = piasters % 100 === 0;
+  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }).format(piasters / 100);
+}
+
+/** What the dentist typed in the "other amount" box (whole pounds, Arabic digits work too) to piasters; null when it is not a whole number above zero. */
+export function parsePounds(text: string): number | null {
+  const digits = text
+    .trim()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+  if (!/^\d{1,7}$/.test(digits)) return null;
+  const pounds = Number(digits);
+  return pounds > 0 ? pounds * 100 : null;
+}
+
 export const pick = (text: LocalizedText | null | undefined, lang: string): string => (text ? (lang === 'ar' ? text.ar : text.en) || text.en : '');
 
 export function formatDate(iso: string | number, lang: string, withYear = true): string {
@@ -168,7 +185,7 @@ export function casesLeft(s: Standing): number | null {
 
 /* ------------------------------ checkout ------------------------------ */
 
-export type CheckoutTarget = { kind: 'plan'; planCode: string; billing: BillingCycle } | { kind: 'pack'; packCode: string };
+export type CheckoutTarget = { kind: 'plan'; planCode: string; billing: BillingCycle } | { kind: 'pack'; packCode: string } | { kind: 'topup'; topupAmount: number };
 
 export type PreviewNote = { kind: 'extraDays'; days: number } | { kind: 'scheduled'; startsAt: string } | null;
 
@@ -245,7 +262,7 @@ export function toFormData(fields: SubmissionFields, receipt: Blob, fileName: st
 /* ------------------------------ requests & notifications ------------------------------ */
 
 export const requestTitle = (r: Pick<PaymentRequestDto, 'kind' | 'planName' | 'packName'>, lang: string): string =>
-  r.kind === 'plan' ? pick(r.planName, lang) : r.kind === 'pack' ? pick(r.packName, lang) : '';
+  r.kind === 'plan' ? pick(r.planName, lang) : r.kind === 'pack' ? pick(r.packName, lang) : lang === 'ar' ? 'شحن المحفظة' : 'Wallet top-up';
 
 export function packLabel(p: Pick<PackDto, 'name' | 'cases'>, lang: string): string {
   return pick(p.name, lang) || `+${p.cases}`;
@@ -254,6 +271,7 @@ export function packLabel(p: Pick<PackDto, 'name' | 'cases'>, lang: string): str
 export type NoticeView =
   | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null }
   | { kind: 'pack_added'; cases: number }
+  | { kind: 'topup_added'; amount: number; bonus: number; credited: number }
   | { kind: 'rejected'; name: string; note: string }
   | { kind: 'submitted'; name: string; user: string }
   | { kind: 'expiring'; endsAt: string | null }
@@ -276,6 +294,7 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
   switch (n.type) {
     case 'payment_approved':
       if (d.kind === 'pack') return { kind: 'pack_added', cases: num(d.cases) ?? 0 };
+      if (d.kind === 'topup') return { kind: 'topup_added', amount: num(d.amount) ?? 0, bonus: num(d.bonus) ?? 0, credited: num(d.credited) ?? num(d.amount) ?? 0 };
       return { kind: 'plan_active', name: loc(d.name, lang), endsAt: str(d.endsAt), scheduled: d.scheduled === true, startsAt: str(d.startsAt) };
     case 'payment_rejected':
       return { kind: 'rejected', name: loc(d.name, lang), note: str(d.note) ?? '' };
@@ -290,6 +309,14 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
 
 /** Notifications that change what the dentist can do: the licence card must be refreshed when one arrives. */
 export const changesEntitlement = (n: Pick<NotificationDto, 'type'>): boolean => n.type === 'payment_approved';
+
+/* ------------------------------ wallet ------------------------------ */
+
+/** How many history rows the wallet card shows before "See all". */
+export const WALLET_RECENT = 10;
+
+/** The words for a ledger row: a translation key under `wallet.kind.*`. */
+export const ledgerKindKey = (kind: string): string => `wallet.kind.${['topup', 'bonus', 'charge', 'adjustment', 'refund'].includes(kind) ? kind : 'other'}`;
 
 /* ------------------------------ owner review ------------------------------ */
 

@@ -38,6 +38,8 @@ export const KNOWN_ERRORS = [
   'no_draft',
   'no_changes',
   'already_current',
+  'insufficient_balance',
+  'credits_disabled',
 ] as const;
 
 const KNOWN = new Set<string>(KNOWN_ERRORS);
@@ -89,6 +91,12 @@ export const FIELD_ERROR_CODES = [
   'password_too_short',
   'password_too_long',
   'token_invalid',
+  'tier_invalid',
+  'tiers_invalid',
+  'min_topup_invalid',
+  'window_invalid',
+  'threshold_invalid',
+  'amount_invalid',
 ] as const;
 const FIELD_KNOWN = new Set<string>(FIELD_ERROR_CODES);
 

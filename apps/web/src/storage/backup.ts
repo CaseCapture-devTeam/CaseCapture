@@ -1,5 +1,6 @@
 import { db, type CustomTemplate, type KV, type LearnedItem, type PairItem, type PhotoCorrection } from './db';
 import type { CaseRecord, PhotoRecord, Snapshot } from '@/domain/types';
+import { newerCharge } from '@/domain/charge';
 import { trackFeature } from '@/features/sync/caseEvents';
 
 interface Manifest {
@@ -118,6 +119,7 @@ export async function importBackup(file: Blob): Promise<{ cases: number }> {
         // Backups from before usage sync have no anonymous id / counted stamp: keep the one on the device, else create one.
         c.syncId ??= existing?.syncId ?? crypto.randomUUID();
         c.countedAt ??= existing?.countedAt ?? null;
+        c.charge = newerCharge(existing?.charge, c.charge);
         if (!existing) {
           await db.cases.put(c);
           added++;

@@ -62,6 +62,17 @@ export interface SlideConfig {
   titles: Record<string, string>;
 }
 
+/**
+ * The reuse guard's memory of a paid export, kept only on this device. `photoHashes` are 64-bit perceptual hashes
+ * (16 hex characters each) of the photos at that moment; they are never sent to the server.
+ */
+export interface CaseCharge {
+  /** 1 = first paid export; a later cycle starts when the free window ended or most photos were replaced. */
+  cycle: number;
+  chargedAt: number;
+  photoHashes: string[];
+}
+
 export interface CaseRecord {
   id: string;
   specialty: SpecialtyId;
@@ -101,6 +112,8 @@ export interface CaseRecord {
   syncId?: string;
   /** When this case was counted against the licence (first export, or creation on the "create" rule). null = not yet. */
   countedAt?: number | null;
+  /** The latest paid export (see `CaseCharge`). Missing on cases counted before the wallet existed. */
+  charge?: CaseCharge | null;
 }
 
 export interface PhotoRecord {

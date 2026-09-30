@@ -9,6 +9,9 @@ export const useCheckout = create<{ target: CheckoutTarget | null; open: (t: Che
   close: () => set({ target: null }),
 }));
 
+/** "Top up" from anywhere: opens the checkout on the amount step (`amount` = piasters to start from, 0 = nothing picked yet). */
+export const openTopupCheckout = (amount = 0) => useCheckout.getState().open({ kind: 'topup', topupAmount: amount });
+
 /**
  * "Buy +5 cases" from anywhere: opens the checkout for the first extra-cases pack.
  * Returns false when no pack is available (plans could not be loaded) so the caller can point to the plans page instead.

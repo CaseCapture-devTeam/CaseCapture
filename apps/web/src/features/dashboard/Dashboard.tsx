@@ -13,6 +13,7 @@ import { getSpecialty, useSettings } from '@/app/stores';
 import { useRelativeTime } from '@/lib/hooks';
 import { VerifyBanner } from '@/features/auth/VerifyBanner';
 import { QuotaChip } from '@/features/sync/QuotaChip';
+import { WalletChip } from '@/features/sync/WalletChip';
 
 export function Dashboard() {
   const { t, i18n } = useTranslation();
@@ -53,7 +54,10 @@ export function Dashboard() {
         <div className="flex flex-col items-start gap-2">
           <BrandLogo variant="full" className="h-12 w-auto md:h-16 lg:h-[72px]" />
           <p className="text-[13px] font-medium text-ink-3 md:text-[14px]">{t('app.tagline')}</p>
-          <QuotaChip className="mt-1" />
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <QuotaChip />
+            <WalletChip />
+          </div>
         </div>
         <Button
           variant="primary"

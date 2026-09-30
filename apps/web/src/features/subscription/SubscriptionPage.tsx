@@ -8,6 +8,7 @@ import { useBilling } from '@/features/billing/store';
 import { CurrentPlanCard } from './CurrentPlanCard';
 import { PlansSection } from './PlansSection';
 import { RequestsSection } from './RequestsSection';
+import { PathCards, WalletCard } from './WalletSection';
 
 const PLANS_ID = 'plans';
 const POLL_MS = 20_000;
@@ -53,6 +54,10 @@ export default function SubscriptionPage() {
       const id = window.setTimeout(scrollToPlans, 120);
       return () => window.clearTimeout(id);
     }
+    if (loc.hash === '#wallet') {
+      const id = window.setTimeout(() => document.getElementById('wallet')?.scrollIntoView({ block: 'start' }), 160);
+      return () => window.clearTimeout(id);
+    }
   }, [loc.hash]);
 
   const seePlans = useCallback(() => scrollToPlans(), []);
@@ -67,6 +72,8 @@ export default function SubscriptionPage() {
 
       <div className="mt-6 flex flex-col gap-12">
         <CurrentPlanCard onSeePlans={seePlans} />
+        <PathCards onSeePlans={seePlans} />
+        <WalletCard />
         <PlansSection id={PLANS_ID} />
         <RequestsSection />
       </div>

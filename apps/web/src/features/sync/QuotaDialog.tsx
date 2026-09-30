@@ -6,7 +6,7 @@ import { Dialog } from '@/ui/overlays';
 import { Button } from '@/ui/primitives';
 import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
-import { openFirstPackCheckout } from '@/features/billing/checkoutStore';
+import { openFirstPackCheckout, openTopupCheckout } from '@/features/billing/checkoutStore';
 import { useQuotaDialog } from './gate';
 
 /** The friendly "you're out of cases" stop. Cases and photos are never touched — only a new count is refused. */
@@ -28,6 +28,8 @@ export function QuotaDialog() {
 
   // Extra cases are only used once a plan's monthly cases run out, so they are offered only to someone on a plan with a monthly limit.
   const canBuyPack = reason === 'limit_reached' && !!pack;
+  // Pay as you go: a wallet top-up also unblocks exports (unless the owner switched it off).
+  const canTopUp = claims?.wallet?.enabled !== false;
 
   const title = reason === 'trial_exhausted' ? t('quota.trialTitle', { count: q?.trialLimit ?? 0 }) : t('quota.limitTitle');
   const renews = q && q.periodEnd > 0 ? new Date(q.periodEnd).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) : null;
@@ -49,6 +51,19 @@ export function QuotaDialog() {
           <Button variant="ghost" onClick={hide}>
             {t('quota.notNow')}
           </Button>
+          {canTopUp && (
+            <Button
+              variant="secondary"
+              disabled={!online}
+              title={!online ? t('subscription.needInternet') : undefined}
+              onClick={() => {
+                hide();
+                openTopupCheckout();
+              }}
+            >
+              {t('wallet.topUpWallet')}
+            </Button>
+          )}
           {canBuyPack && (
             <Button
               variant="secondary"

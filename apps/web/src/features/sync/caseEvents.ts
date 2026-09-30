@@ -41,9 +41,11 @@ export const trackStatusChanged = (c: Pick<CaseRecord, 'id' | 'syncId'>, status:
     await track('case_status_changed', { caseId: await ensureSyncId(c), status });
   });
 
-export const trackCaseCounted = (c: CaseRecord): Promise<void> =>
+/** A case was charged. From cycle 2 on the event says why (the server checks the free window on its own as well). */
+export const trackCaseCounted = (c: CaseRecord, cycle?: { cycle: number; reason: 'window_expired' | 'photos_replaced' | 'first' }): Promise<void> =>
   safe(async () => {
-    await track('case_counted', { caseId: await ensureSyncId(c), specialty: c.specialty });
+    const base = { caseId: await ensureSyncId(c), specialty: c.specialty };
+    await track('case_counted', cycle && cycle.cycle > 1 && cycle.reason !== 'first' ? { ...base, cycle: cycle.cycle, reason: cycle.reason } : base);
   });
 
 export interface ExportInfo {
@@ -52,6 +54,8 @@ export interface ExportInfo {
   slideCount: number;
   /** Photos placed in the case (those left in "unused" excluded). */
   photoCount: number;
+  /** The charge cycle this export belongs to (1 = first paid export). */
+  cycle?: number;
 }
 
 export const trackCaseExported = (c: CaseRecord, info: ExportInfo): Promise<void> =>
@@ -63,6 +67,7 @@ export const trackCaseExported = (c: CaseRecord, info: ExportInfo): Promise<void
       formats: [...new Set(info.formats)],
       slideCount: Math.min(500, Math.max(0, Math.round(info.slideCount))),
       photoCount: Math.min(1000, Math.max(0, Math.round(info.photoCount))),
+      ...(info.cycle && info.cycle > 1 ? { cycle: Math.min(1000, info.cycle) } : {}),
     });
   });
 

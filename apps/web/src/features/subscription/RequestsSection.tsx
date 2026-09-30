@@ -8,7 +8,7 @@ import { confirmDialog, toast } from '@/ui/overlays';
 import { isApiError } from '@/features/auth/api';
 import { useBilling } from '@/features/billing/store';
 import { CopyButton, ReceiptThumb, StatusBadge } from '@/features/billing/parts';
-import { formatDateTime, formatMoney, packLabel, pick, priceOf, requestTitle } from '@/features/billing/logic';
+import { formatDateTime, formatMoney, formatMoneyExact, packLabel, pick, priceOf, requestTitle } from '@/features/billing/logic';
 
 /** Payment history: requests waiting for the internet first, then everything sent, newest first. */
 export function RequestsSection() {
@@ -67,7 +67,14 @@ function RequestCard({ r }: { r: PaymentRequestDto }) {
   const lang = i18n.language;
   const [busy, setBusy] = useState(false);
   const title = requestTitle(r, lang);
-  const sub = r.kind === 'plan' ? t(r.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly') : t('requests.pack', { count: r.packCases ?? 0 });
+  const sub =
+    r.kind === 'plan'
+      ? t(r.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly')
+      : r.kind === 'topup'
+        ? r.topupBonus
+          ? t('wallet.requestWithBonus', { bonus: formatMoneyExact(r.topupBonus, lang) })
+          : t('wallet.requestTopup')
+        : t('requests.pack', { count: r.packCases ?? 0 });
 
   const cancel = async () => {
     const ok = await confirmDialog({
@@ -161,8 +168,7 @@ function PendingCard({ row }: { row: PendingRequestRow }) {
     title = p ? packLabel(p, lang) : f.packCode;
     amount = p?.price ?? 0;
   } else {
-    // Wallet top-up: the wallet screens (next branch step) will name it; nothing queues one yet.
-    title = '';
+    title = lang === 'ar' ? 'شحن المحفظة' : 'Wallet top-up';
     amount = f.topupAmount;
   }
 
@@ -172,7 +178,7 @@ function PendingCard({ row }: { row: PendingRequestRow }) {
         <div className="min-w-0">
           <div className="truncate text-[15.5px] font-bold text-ink">{title}</div>
           <div className="text-[13px] text-ink-3">
-            {f.kind === 'plan' ? t(f.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly') : t('requests.packLabel')} · {methodLabel(t, f.method)}
+            {f.kind === 'plan' ? t(f.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly') : f.kind === 'topup' ? t('wallet.requestTopup') : t('requests.packLabel')} · {methodLabel(t, f.method)}
           </div>
         </div>
         <div className="flex flex-col items-end gap-1.5">

@@ -2,6 +2,7 @@ import { db } from '@/storage/db';
 import type { CaseRecord, OutputSettings, PhotoRecord, Snapshot } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { uid } from '@/lib/text';
+import { newerCharge } from '@/domain/charge';
 import { trackCaseCreated, trackCaseDeleted, trackFeature } from '@/features/sync/caseEvents';
 
 export const DEFAULT_OUTPUT: OutputSettings = {
@@ -58,6 +59,8 @@ export async function saveCase(c: CaseRecord) {
     if (prev) {
       row.syncId = prev.syncId ?? row.syncId;
       row.countedAt = prev.countedAt ?? row.countedAt ?? null;
+      // Same for the charge memory: the newest cycle wins, whichever copy holds it.
+      row.charge = newerCharge(prev.charge, row.charge);
     }
     await db.cases.put(row);
   });
@@ -89,6 +92,7 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
     // A copy is a new case as far as usage is concerned: its own anonymous id, and not counted yet.
     syncId: crypto.randomUUID(),
     countedAt: null,
+    charge: null,
   };
   if (asTemplate) {
     copy.patient = { name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' };

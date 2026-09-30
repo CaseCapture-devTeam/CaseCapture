@@ -31,6 +31,7 @@ export function ConfirmWithReason({
   typeToConfirm,
   typeLabel,
   canSubmit = true,
+  reasonMax = REASON_MAX,
   children,
   onConfirm,
   size = 'sm',
@@ -49,6 +50,8 @@ export function ConfirmWithReason({
   typeLabel?: string;
   /** Extra validity from the fields passed as children. */
   canSubmit?: boolean;
+  /** Longest reason the server accepts (500 unless the action says otherwise). */
+  reasonMax?: number;
   children?: ReactNode | ((ctx: ConfirmContext) => ReactNode);
   onConfirm: (reason: string) => Promise<void>;
   size?: 'sm' | 'md';
@@ -124,12 +127,12 @@ export function ConfirmWithReason({
             label={reasonLabel ?? t('console.confirm.reason')}
             htmlFor="confirm-reason"
             hint={reasonHint ?? (reason === 'required' ? t('console.confirm.reasonHint') : undefined)}
-            aside={<span className="text-[12px] text-ink-3 tnum">{trimmed.length}/{REASON_MAX}</span>}
+            aside={<span className="text-[12px] text-ink-3 tnum">{trimmed.length}/{reasonMax}</span>}
           >
             <Textarea
               id="confirm-reason"
               value={text}
-              maxLength={REASON_MAX}
+              maxLength={reasonMax}
               onChange={(e) => setText(e.target.value)}
               aria-required={reason === 'required'}
               aria-invalid={(touched && reasonMissing) || !!errors.reason || undefined}

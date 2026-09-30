@@ -50,8 +50,12 @@ describe('run-time translation keys', () => {
     expectKeys(CLINIC_TYPES.map((c) => `profile.clinicTypes.${c}`));
   });
   it('settings screens, feature switches and misc families', () => {
-    expectKeys(['payments', 'trial', 'features', 'registration', 'support', 'legal', 'maintenance'].map((g) => `console.settings.group.${g}`));
+    expectKeys(['payments', 'credits', 'trial', 'features', 'registration', 'support', 'legal', 'maintenance'].map((g) => `console.settings.group.${g}`));
     expectKeys(['ocr', 'htmlExport', 'templates', 'backup', 'driveBackup'].flatMap((k) => [`console.settings.feature.${k}`, `console.settings.featureHelp.${k}`]));
+    expectKeys(['plan', 'pack', 'topup'].map((k) => `console.requests.kind.${k}`));
+    expectKeys(['topup', 'bonus', 'charge', 'adjustment', 'refund'].flatMap((k) => [`console.wallet.kind.${k}`, `wallet.kind.${k}`]));
+    expectKeys(['empty_amount', 'duplicate', 'unsorted'].map((k) => `console.settings.tierProblem.${k}`));
+    expectKeys(['wallet'].map((k) => `console.userDetail.tab.${k}`));
     expectKeys(['members', 'roles'].map((t) => `console.team.tab.${t}`));
     expectKeys(['overview', 'activity', 'subscriptions', 'payments', 'cases', 'devices', 'notes'].map((t) => `console.userDetail.tab.${t}`));
     expectKeys(['payment', 'admin'].map((s) => `console.subs.source.${s}`));
