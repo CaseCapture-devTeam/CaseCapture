@@ -9,6 +9,7 @@ import type {
   AdminSubscriptionsResponse,
   AdminUserDetailResponse,
   AdminUsersResponse,
+  AdminWalletResponse,
   AdminNoteDto,
   AuditListResponse,
   BillingCycle,
@@ -24,6 +25,8 @@ import type {
   StaffRole,
   TeamResponse,
   TimelineItemDto,
+  WalletAdjustInput,
+  WalletAdjustResponse,
 } from '@casecapture/shared';
 import { authedBlob, authedCall, authedForm } from '@/features/auth/api';
 
@@ -63,6 +66,8 @@ export interface RequestsFilter extends Query {
   status?: string;
   q?: string;
   method?: string;
+  /** 'plan' | 'pack' | 'topup' */
+  kind?: string;
   planCode?: string;
   cursor?: string | null;
   limit?: number;
@@ -119,6 +124,10 @@ export const adminApi = {
     grantPlan: (id: string, body: GrantPlanBody) => post<{ subscriptionId: string; startsAt: string; endsAt: string; status: string }>(`/admin/users/${id}/grant-plan`, body),
     extend: (id: string, days: number, reason?: string) => post<{ subscriptionId: string; endsAt: string }>(`/admin/users/${id}/extend`, { days, ...(reason ? { reason } : {}) }),
     remove: (id: string, confirmEmail: string) => authedCall<void>('DELETE', `/admin/users/${id}`, { confirmEmail }),
+    /** A dentist's wallet: balance, reuse flags and the whole ledger (newest first, paged with `cursor`). */
+    wallet: (id: string, cursor?: string | null, limit?: number) => get<AdminWalletResponse>(`/admin/users/${id}/wallet${toQuery({ cursor, limit })}`),
+    /** Add (positive) or take away (negative) credit with a reason. */
+    adjustWallet: (id: string, body: WalletAdjustInput) => post<WalletAdjustResponse>(`/admin/users/${id}/wallet/adjust`, body),
   },
 
   // ---- payment requests

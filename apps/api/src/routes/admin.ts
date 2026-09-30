@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { PAYMENT_METHODS, PAYMENT_STATUSES, SUBSCRIPTION_STATUSES, bulkApproveSchema, cancelSubscriptionSchema, rejectRequestSchema, type AdminMeResponse, type StaffRole } from '@casecapture/shared';
+import { PAYMENT_KINDS, PAYMENT_METHODS, PAYMENT_STATUSES, SUBSCRIPTION_STATUSES, bulkApproveSchema, cancelSubscriptionSchema, rejectRequestSchema, type AdminMeResponse, type StaffRole } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { csvResponse, toCsv } from '../lib/csv.js';
@@ -25,6 +25,7 @@ const requestsQuerySchema = z.object({
   status: z.enum([...PAYMENT_STATUSES, 'all']).default('pending'),
   q: z.string().trim().max(100).optional(),
   method: z.enum(PAYMENT_METHODS).optional(),
+  kind: z.enum(PAYMENT_KINDS).optional(),
   planCode: z
     .string()
     .max(40)

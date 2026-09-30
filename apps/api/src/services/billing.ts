@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
-import { STAFF_ROLES } from '@casecapture/shared';
+import { STAFF_ROLES, topupCredit } from '@casecapture/shared';
 import type {
   AdminPaymentRequestDto,
   BillingCycle,
@@ -7,6 +7,7 @@ import type {
   PaymentPreview,
   PaymentPreviewInput,
   PaymentRequestDto,
+  PaymentKind,
   PaymentRequestFields,
   PaymentStatus,
   ReceiptMime,
@@ -15,7 +16,7 @@ import type { AppDeps } from '../app.js';
 import type { Db } from '../db/client.js';
 import { guard, guardExists, isUniqueViolation, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { likeCi, likePattern } from '../db/sql.js';
-import { bonusCredits, files, packs, paymentRequests, plans, subscriptions, users } from '../db/schema.js';
+import { bonusCredits, files, packs, paymentRequests, plans, subscriptions, users, walletLedger } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { planOutcome, priceFor, type CurrentSubscriptionInfo, type PlanOutcome } from '../lib/billingMath.js';
 import { generateReferenceCode } from '../lib/referenceCode.js';
@@ -28,6 +29,9 @@ import { notificationStmt } from './notifications.js';
 import { newStorageKey } from './files.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { getAllRolePermissions } from './permissions.js';
+import { getCreditsSettings, groupGuards } from './consoleSettings.js';
+import { syncBalanceStmt } from './quota.js';
+import { getWalletBalance } from './wallet.js';
 
 export type BillingDeps = Pick<AppDeps, 'db' | 'mailer' | 'config' | 'now' | 'storage'>;
 
@@ -37,6 +41,9 @@ type FileRow = typeof files.$inferSelect;
 type UserRow = typeof users.$inferSelect;
 
 const iso = (ms: number) => new Date(ms).toISOString();
+
+/** How a wallet top-up is named in notices and emails. */
+const TOPUP_NAME = { en: 'Wallet top-up', ar: 'شحن المحفظة' } as const;
 
 function fieldError(path: string, code: string): ApiError {
   return new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path, code }]);
@@ -94,6 +101,28 @@ export async function previewRequest(db: Db, userId: string, input: PaymentPrevi
     endsAt: ent.subscriptionEnd === null ? null : iso(ent.subscriptionEnd),
     trialRemaining: Math.max(0, ent.trialLimit - usage.trialUsed),
   };
+
+  if (input.kind === 'topup') {
+    const credits = await getCreditsSettings(db);
+    if (!credits.enabled) throw new ApiError(409, 'credits_disabled', 'Pay-as-you-go top-ups are switched off.');
+    if (input.topupAmount < credits.minTopup) throw fieldError('topupAmount', 'topup_below_minimum');
+    return {
+      preview: {
+        kind: 'topup',
+        amount: input.topupAmount,
+        isUpgrade: false,
+        extraDays: 0,
+        startsAt: null,
+        endsAt: null,
+        scheduled: false,
+        topup: topupCredit(input.topupAmount, credits.tiers),
+      },
+      snapshot,
+      plan: null,
+      pack: null,
+      billing: null,
+    };
+  }
 
   if (input.kind === 'pack') {
     const [pack] = await db.select().from(packs).where(and(eq(packs.code, input.packCode), eq(packs.active, true))).limit(1);
@@ -157,6 +186,8 @@ export function toPaymentRequestDto({ r, plan, pack, file }: RequestJoin): Payme
     packCode: pack?.code ?? null,
     packName: pack ? { en: pack.nameEn, ar: pack.nameAr } : null,
     packCases: pack?.cases ?? null,
+    topupAmount: r.topupAmount,
+    topupBonus: r.topupBonus,
     amount: r.amount,
     method: r.method as PaymentRequestDto['method'],
     referenceCode: r.referenceCode,
@@ -208,6 +239,8 @@ export interface AdminListOptions {
   /** Reference code, sender phone, transaction reference, or the dentist's name, email or phone. */
   q?: string;
   method?: 'instapay' | 'vodafone_cash';
+  /** Only plan payments, only pack payments or only wallet top-ups. */
+  kind?: PaymentKind;
   planCode?: string;
   cursor?: string;
   limit?: number;
@@ -235,6 +268,7 @@ export async function listAdminRequests(db: Db, opts: AdminListOptions): Promise
   const conditions = [];
   if (opts.status !== 'all') conditions.push(eq(paymentRequests.status, opts.status));
   if (opts.method) conditions.push(eq(paymentRequests.method, opts.method));
+  if (opts.kind) conditions.push(eq(paymentRequests.kind, opts.kind));
   if (opts.planCode) conditions.push(eq(plans.code, opts.planCode));
   if (opts.q && opts.q.trim()) {
     const like = likePattern(opts.q);
@@ -284,7 +318,15 @@ export interface ReceiptUpload {
 
 function targetName(prepared: PreparedRequest): { en: string; ar: string } {
   if (prepared.plan) return { en: prepared.plan.nameEn, ar: prepared.plan.nameAr };
-  return { en: prepared.pack!.nameEn, ar: prepared.pack!.nameAr };
+  if (prepared.pack) return { en: prepared.pack.nameEn, ar: prepared.pack.nameAr };
+  return TOPUP_NAME;
+}
+
+/** Plan name, pack name or "Wallet top-up". */
+function requestName(join: RequestJoin): { en: string; ar: string } {
+  if (join.plan) return { en: join.plan.nameEn, ar: join.plan.nameAr };
+  if (join.pack) return { en: join.pack.nameEn, ar: join.pack.nameAr };
+  return TOPUP_NAME;
 }
 
 /** Raised when another submission with the same clientRequestId won the race. */
@@ -322,7 +364,16 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
   const existingId = await findByClientRequestId(db, user.id, fields.clientRequestId);
   if (existingId) return { request: toPaymentRequestDto((await loadRequestJoin(db, existingId))!), created: false };
 
-  const prepared = await previewRequest(db, user.id, fields.kind === 'plan' ? { kind: 'plan', planCode: fields.planCode, billing: fields.billing } : { kind: 'pack', packCode: fields.packCode }, at);
+  const prepared = await previewRequest(
+    db,
+    user.id,
+    fields.kind === 'plan'
+      ? { kind: 'plan', planCode: fields.planCode, billing: fields.billing }
+      : fields.kind === 'pack'
+        ? { kind: 'pack', packCode: fields.packCode }
+        : { kind: 'topup', topupAmount: fields.topupAmount },
+    at,
+  );
 
   // Tell every active staff member whose role may decide payments (the owner-edited role permissions decide who that is).
   const rolePerms = await getAllRolePermissions(db);
@@ -350,6 +401,7 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
           billing: prepared.billing,
           packId: prepared.pack?.id ?? null,
           amount: prepared.preview.amount,
+          topupAmount: fields.kind === 'topup' ? prepared.preview.amount : null,
           method: fields.method,
           referenceCode,
           clientRequestId: fields.clientRequestId,
@@ -455,13 +507,13 @@ const stillPending = (db: Db, requestId: string) =>
   guardExists(db, sql`select 1 from ${paymentRequests} where ${paymentRequests.id} = ${requestId} and ${paymentRequests.status} = 'pending'`);
 
 function emailInfo(join: RequestJoin): RequestEmailInfo {
-  const kind = join.r.kind as 'plan' | 'pack';
+  const name = requestName(join);
   return {
     referenceCode: join.r.referenceCode,
     amount: join.r.amount,
-    kind,
-    nameEn: (join.plan?.nameEn ?? join.pack?.nameEn) as string,
-    nameAr: (join.plan?.nameAr ?? join.pack?.nameAr) as string,
+    kind: join.r.kind as PaymentKind,
+    nameEn: name.en,
+    nameAr: name.ar,
     billing: join.r.billing as BillingCycle | null,
   };
 }
@@ -493,15 +545,32 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
     const items: BatchItem<'sqlite'>[] = [stillPending(db, req.id)];
     const applied: Record<string, unknown> = {};
     let notice: Record<string, unknown>;
-    let mailExtra: { startsAt: string | null; endsAt: string | null; extraDays: number; scheduled: boolean; cases: number | null };
+    let mailExtra: { startsAt: string | null; endsAt: string | null; extraDays: number; scheduled: boolean; cases: number | null; topup: { amount: number; bonus: number } | null };
+    let topupBonus: number | null = null;
 
-    if (req.kind === 'pack') {
+    if (req.kind === 'topup') {
+      // The bonus is the one the tiers give NOW (not when the dentist asked); the guards make the batch start again if the
+      // owner saves new credit settings between our read and the write.
+      items.push(...(await groupGuards(db, 'credits')));
+      const credits = await getCreditsSettings(db);
+      const amount = req.topupAmount ?? req.amount;
+      const credit = topupCredit(amount, credits.tiers);
+      topupBonus = credit.bonus;
+      items.push(db.insert(walletLedger).values({ userId: req.userId, kind: 'topup', amount, paymentRequestId: req.id, createdAt: new Date(at) }));
+      if (credit.bonus > 0) {
+        items.push(db.insert(walletLedger).values({ userId: req.userId, kind: 'bonus', amount: credit.bonus, paymentRequestId: req.id, createdAt: new Date(at) }));
+      }
+      items.push(syncBalanceStmt(db, req.userId));
+      Object.assign(applied, { topupAmount: amount, bonus: credit.bonus, credited: credit.total });
+      notice = { requestId: req.id, referenceCode: req.referenceCode, kind: 'topup', name: TOPUP_NAME, amount: req.amount, bonus: credit.bonus, credited: credit.total };
+      mailExtra = { startsAt: null, endsAt: null, extraDays: 0, scheduled: false, cases: null, topup: { amount, bonus: credit.bonus } };
+    } else if (req.kind === 'pack') {
       const [pack] = await db.select().from(packs).where(eq(packs.id, req.packId!)).limit(1);
       if (!pack) throw new ApiError(409, 'pack_missing', 'The pack no longer exists.');
       items.push(db.insert(bonusCredits).values({ userId: req.userId, cases: pack.cases, source: `pack:${req.id}`, createdAt: new Date(at) }));
       Object.assign(applied, { cases: pack.cases });
       notice = { requestId: req.id, referenceCode: req.referenceCode, kind: 'pack', name: { en: pack.nameEn, ar: pack.nameAr }, cases: pack.cases, amount: req.amount };
-      mailExtra = { startsAt: null, endsAt: null, extraDays: 0, scheduled: false, cases: pack.cases };
+      mailExtra = { startsAt: null, endsAt: null, extraDays: 0, scheduled: false, cases: pack.cases, topup: null };
     } else {
       const [plan] = await db.select().from(plans).where(eq(plans.id, req.planId!)).limit(1);
       if (!plan) throw new ApiError(409, 'plan_missing', 'The plan no longer exists.');
@@ -572,13 +641,13 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
         extraDays: outcome.extraDays,
         scheduled: outcome.scheduled,
       };
-      mailExtra = { startsAt: iso(outcome.startsAt), endsAt: iso(outcome.endsAt), extraDays: outcome.extraDays, scheduled: outcome.scheduled, cases: null };
+      mailExtra = { startsAt: iso(outcome.startsAt), endsAt: iso(outcome.endsAt), extraDays: outcome.extraDays, scheduled: outcome.scheduled, cases: null, topup: null };
     }
 
     items.push(
       db
         .update(paymentRequests)
-        .set({ status: 'approved', decidedBy: ctx.actorId, decidedAt: new Date(at), updatedAt: new Date(at) })
+        .set({ status: 'approved', decidedBy: ctx.actorId, decidedAt: new Date(at), updatedAt: new Date(at), ...(topupBonus !== null ? { topupBonus } : {}) })
         .where(and(eq(paymentRequests.id, req.id), eq(paymentRequests.status, 'pending'))),
       auditStmt(
         db,
@@ -594,7 +663,8 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
 
     if (!(await runAtomic(db, items))) return RETRY;
     const join = (await loadRequestJoin(db, req.id))!;
-    return { join, email: { to: join.user.email, body: userApprovedEmail({ ...emailInfo(join), ...mailExtra }) } };
+    const balance = mailExtra.topup ? await getWalletBalance(db, req.userId) : 0;
+    return { join, email: { to: join.user.email, body: userApprovedEmail({ ...emailInfo(join), ...mailExtra, topup: mailExtra.topup ? { ...mailExtra.topup, balance } : null }) } };
   });
 
   await sendUserEmail(deps, decided.email.to, decided.email.body);
@@ -632,7 +702,7 @@ export async function rejectRequest(deps: BillingDeps, ctx: AuditCtx, requestId:
           requestId: req.id,
           referenceCode: req.referenceCode,
           kind: req.kind,
-          name: { en: before.plan?.nameEn ?? before.pack?.nameEn, ar: before.plan?.nameAr ?? before.pack?.nameAr },
+          name: requestName(before),
           amount: req.amount,
           note,
         },

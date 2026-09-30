@@ -5,6 +5,7 @@ import type {
   PaymentRequestDto,
   PlansResponse,
   SubscriptionResponse,
+  WalletResponse,
 } from '@casecapture/shared';
 import { authedBlob, authedCall, authedForm, publicCall } from '@/features/auth/api';
 import { toFormData, type SubmissionFields } from './logic';
@@ -17,6 +18,8 @@ const apiPath = (p: string) => p.replace(/^\/v1(?=\/)/, '');
 export const billingApi = {
   plans: () => publicCall<PlansResponse>('GET', '/plans'),
   subscription: () => authedCall<SubscriptionResponse>('GET', '/subscription'),
+  /** Pay-as-you-go wallet: balance, cases left, bonus tiers, minimum top-up and the last 50 ledger rows. */
+  wallet: () => authedCall<WalletResponse>('GET', '/wallet'),
   preview: async (input: PaymentPreviewInput): Promise<PaymentPreview> => (await authedCall<{ preview: PaymentPreview }>('POST', '/payment-requests/preview', input)).preview,
   submit: async (fields: SubmissionFields, receipt: Blob, fileName: string): Promise<PaymentRequestDto> =>
     (await authedForm<{ request: PaymentRequestDto }>('POST', '/payment-requests', toFormData(fields, receipt, fileName))).request,

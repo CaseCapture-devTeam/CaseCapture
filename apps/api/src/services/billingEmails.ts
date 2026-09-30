@@ -26,8 +26,8 @@ function shell(rows: { en: string[]; ar: string[] }): { text: string; html: stri
 export interface RequestEmailInfo {
   referenceCode: string;
   amount: number;
-  kind: 'plan' | 'pack';
-  /** Plan or pack name. */
+  kind: 'plan' | 'pack' | 'topup';
+  /** Plan or pack name ("Wallet top-up" for a top-up). */
   nameEn: string;
   nameAr: string;
   billing: 'monthly' | 'yearly' | null;
@@ -37,7 +37,7 @@ const BILLING_AR = { monthly: 'شهري', yearly: 'سنوي' } as const;
 
 /** To the owner: a dentist sent a payment for review. English only (the owner reads the dashboard in English). */
 export function adminNewRequestEmail(info: RequestEmailInfo & { userName: string; userPhone: string; method: string; appUrl: string }): Body {
-  const what = info.kind === 'plan' ? `${info.nameEn} (${info.billing})` : `${info.nameEn} (extra cases)`;
+  const what = info.kind === 'plan' ? `${info.nameEn} (${info.billing})` : info.kind === 'topup' ? info.nameEn : `${info.nameEn} (extra cases)`;
   const lines = [
     `New payment request ${info.referenceCode}`,
     `From: ${info.userName} (${info.userPhone})`,
@@ -52,7 +52,17 @@ export function adminNewRequestEmail(info: RequestEmailInfo & { userName: string
   };
 }
 
-export function userApprovedEmail(info: RequestEmailInfo & { startsAt: string | null; endsAt: string | null; extraDays: number; scheduled: boolean; cases: number | null }): Body {
+export function userApprovedEmail(
+  info: RequestEmailInfo & {
+    startsAt: string | null;
+    endsAt: string | null;
+    extraDays: number;
+    scheduled: boolean;
+    cases: number | null;
+    /** Top-ups: what was paid, the bonus and the balance right after (piasters). */
+    topup?: { amount: number; bonus: number; balance: number } | null;
+  },
+): Body {
   const en: string[] = ['Your payment was approved. Thank you!', `Reference: ${info.referenceCode}`];
   const ar: string[] = ['تمت الموافقة على دفعتك. شكراً لك!', `الرقم المرجعي: ${info.referenceCode}`];
   if (info.kind === 'plan' && info.billing) {
@@ -69,6 +79,10 @@ export function userApprovedEmail(info: RequestEmailInfo & { startsAt: string | 
       en.push(`Includes ${info.extraDays} extra days from your previous plan.`);
       ar.push(`تشمل ${info.extraDays} يوماً إضافياً من باقتك السابقة.`);
     }
+  } else if (info.kind === 'topup' && info.topup) {
+    const { amount, bonus, balance } = info.topup;
+    en.push(`${formatEgp(amount)} was added to your wallet${bonus > 0 ? ` plus a bonus of ${formatEgp(bonus)}` : ''}.`, `Your balance is now ${formatEgp(balance)}. It never expires.`);
+    ar.push(`تمت إضافة ${formatEgp(amount)} إلى محفظتك${bonus > 0 ? ` مع مكافأة ${formatEgp(bonus)}` : ''}.`, `رصيدك الآن ${formatEgp(balance)}. ولا تنتهي صلاحيته.`);
   } else {
     en.push(`${info.cases ?? ''} extra cases were added to your account. They never expire.`);
     ar.push(`تمت إضافة ${info.cases ?? ''} حالات إلى حسابك. ولا تنتهي صلاحيتها.`);

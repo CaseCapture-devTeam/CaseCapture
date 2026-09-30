@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { CLINIC_TYPES, GOVERNORATES, ROLES, SYNC_EVENT_TYPES } from '@casecapture/shared';
+import { CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, LEDGER_KINDS, PAYMENT_KINDS, ROLES, SYNC_EVENT_TYPES } from '@casecapture/shared';
 
 /**
  * SQLite schema (runs on D1 in the cloud, and on a plain SQLite file on a VPS or a developer's PC).
@@ -44,6 +44,11 @@ export const users = sqliteTable(
     marketingOptIn: integer('marketing_opt_in', { mode: 'boolean' }).notNull().default(true),
     /** Owner override of the free-trial case limit for this dentist (null = use the app setting). */
     trialLimitOverride: integer('trial_limit_override'),
+    /**
+     * Pay-as-you-go wallet balance in piasters (can be negative after an offline overspend). A cached copy of
+     * SUM(wallet_ledger.amount): every batch that writes the ledger sets it again from the ledger, so it cannot drift.
+     */
+    walletBalance: integer('wallet_balance').notNull().default(0),
     suspendedReason: text('suspended_reason'),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
@@ -177,7 +182,10 @@ export const caseFingerprints = sqliteTable(
   ],
 );
 
-/** One row per case that consumed quota. UNIQUE(user, case) => a case counts once, ever. */
+/**
+ * One row per case charge. UNIQUE(user, case, cycle) => a case is charged once per cycle (cycle 1 = first paid export;
+ * a new cycle starts when the free re-export window ended or the photos were replaced).
+ */
 export const quotaLedger = sqliteTable(
   'quota_ledger',
   {
@@ -191,11 +199,22 @@ export const quotaLedger = sqliteTable(
     periodStart: tsOptional('period_start'),
     countedAt: tsRequired('counted_at'),
     overage: integer('overage', { mode: 'boolean' }).notNull().default(false),
+    /** Charge cycle of the case (1 = first paid export). */
+    cycle: integer('cycle').notNull().default(1),
+    /** Why this cycle started: 'first' | 'window_expired' | 'photos_replaced' (null on rows from before branch 7 = first). */
+    reason: text('reason'),
+    /** Piasters taken from the wallet by this charge (0 unless source = 'wallet'). */
+    charged: integer('charged').notNull().default(0),
+    /** When the device says the charge happened (never later than the server received it); null on old rows. */
+    eventAt: tsOptional('event_at'),
   },
   (table) => [
-    uniqueIndex('quota_ledger_user_case_unique').on(table.userId, table.caseUuid),
+    uniqueIndex('quota_ledger_user_case_cycle_unique').on(table.userId, table.caseUuid, table.cycle),
     index('quota_ledger_user_counted_idx').on(table.userId, table.countedAt),
-    check('quota_ledger_source_check', sql`${table.source} IN ('trial', 'plan', 'bonus')`),
+    check('quota_ledger_source_check', sql`${table.source} IN ('trial', 'plan', 'bonus', 'wallet')`),
+    check('quota_ledger_cycle_check', sql`${table.cycle} >= 1`),
+    check('quota_ledger_reason_check', sql`${table.reason} IS NULL OR ${table.reason} IN (${sqlList(CHARGE_REASONS)})`),
+    check('quota_ledger_charged_check', sql`${table.charged} >= 0`),
   ],
 );
 
@@ -306,6 +325,10 @@ export const paymentRequests = sqliteTable(
     amount: integer('amount').notNull(),
     method: text('method').notNull(),
     referenceCode: text('reference_code').notNull(),
+    /** Top-ups only: piasters the dentist sent into the wallet (same as `amount`). */
+    topupAmount: integer('topup_amount'),
+    /** Top-ups only: the tier bonus credited when the request was approved. */
+    topupBonus: integer('topup_bonus'),
     /** Chosen by the device once per checkout attempt; makes a retried submission idempotent (null on old rows). */
     clientRequestId: text('client_request_id'),
     senderPhone: text('sender_phone').notNull(),
@@ -329,7 +352,7 @@ export const paymentRequests = sqliteTable(
     uniqueIndex('payment_requests_user_client_request_unique').on(table.userId, table.clientRequestId),
     index('payment_requests_status_created_idx').on(table.status, table.createdAt),
     index('payment_requests_user_created_idx').on(table.userId, table.createdAt),
-    check('payment_requests_kind_check', sql`${table.kind} IN ('plan', 'pack')`),
+    check('payment_requests_kind_check', sql`${table.kind} IN (${sqlList(PAYMENT_KINDS)})`),
     check('payment_requests_billing_check', sql`${table.billing} IS NULL OR ${table.billing} IN ('monthly', 'yearly')`),
     check('payment_requests_method_check', sql`${table.method} IN ('instapay', 'vodafone_cash')`),
     check('payment_requests_status_check', sql`${table.status} IN ('pending', 'approved', 'rejected', 'cancelled')`),
@@ -337,8 +360,51 @@ export const paymentRequests = sqliteTable(
     check('payment_requests_transaction_ref_check', sql`length(${table.transactionRef}) BETWEEN 1 AND 64`),
     check(
       'payment_requests_target_check',
-      sql`(${table.kind} = 'plan' AND ${table.planId} IS NOT NULL AND ${table.billing} IS NOT NULL AND ${table.packId} IS NULL) OR (${table.kind} = 'pack' AND ${table.packId} IS NOT NULL AND ${table.planId} IS NULL AND ${table.billing} IS NULL)`,
+      sql`(${table.kind} = 'plan' AND ${table.planId} IS NOT NULL AND ${table.billing} IS NOT NULL AND ${table.packId} IS NULL AND ${table.topupAmount} IS NULL) OR (${table.kind} = 'pack' AND ${table.packId} IS NOT NULL AND ${table.planId} IS NULL AND ${table.billing} IS NULL AND ${table.topupAmount} IS NULL) OR (${table.kind} = 'topup' AND ${table.topupAmount} IS NOT NULL AND ${table.topupAmount} > 0 AND ${table.planId} IS NULL AND ${table.packId} IS NULL AND ${table.billing} IS NULL)`,
     ),
+    check('payment_requests_topup_bonus_check', sql`${table.topupBonus} IS NULL OR ${table.topupBonus} >= 0`),
+  ],
+);
+
+/**
+ * The wallet's books: one row per money movement (piasters, signed). The balance is the sum. Rows are never edited;
+ * a mistake is corrected by a new 'adjustment' or 'refund' row.
+ */
+export const walletLedger = sqliteTable(
+  'wallet_ledger',
+  {
+    id: idColumn(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    amount: integer('amount').notNull(),
+    /** The case a charge belongs to (its random id; no patient data). */
+    caseRef: text('case_ref'),
+    cycle: integer('cycle'),
+    /** The approved top-up request behind a 'topup' / 'bonus' row. */
+    paymentRequestId: text('payment_request_id').references(() => paymentRequests.id, { onDelete: 'set null' }),
+    /** The staff member behind an 'adjustment'. */
+    actorId: text('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Adjustments only. */
+    reason: text('reason'),
+    createdAt: nowColumn('created_at'),
+  },
+  (table) => [
+    index('wallet_ledger_user_created_idx').on(table.userId, table.createdAt),
+    // A case is charged once per cycle, even if two devices send the charge at the same moment.
+    uniqueIndex('wallet_ledger_charge_unique')
+      .on(table.userId, table.caseRef, table.cycle)
+      .where(sql`${table.kind} = 'charge'`),
+    // An approved request credits the wallet once (a 'topup' row and at most one 'bonus' row).
+    uniqueIndex('wallet_ledger_request_kind_unique')
+      .on(table.paymentRequestId, table.kind)
+      .where(sql`${table.paymentRequestId} IS NOT NULL AND ${table.kind} IN ('topup', 'bonus')`),
+    check('wallet_ledger_kind_check', sql`${table.kind} IN (${sqlList(LEDGER_KINDS)})`),
+    check('wallet_ledger_amount_check', sql`${table.amount} <> 0`),
+    check('wallet_ledger_sign_check', sql`(${table.kind} IN ('topup', 'bonus', 'refund') AND ${table.amount} > 0) OR (${table.kind} = 'charge' AND ${table.amount} < 0) OR ${table.kind} = 'adjustment'`),
+    check('wallet_ledger_charge_check', sql`${table.kind} <> 'charge' OR (${table.caseRef} IS NOT NULL AND ${table.cycle} IS NOT NULL)`),
+    check('wallet_ledger_reason_check', sql`${table.reason} IS NULL OR length(${table.reason}) <= 300`),
   ],
 );
 

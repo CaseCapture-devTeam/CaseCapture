@@ -17,6 +17,7 @@ import { getPlansResponse } from '../services/catalog.js';
 import { checkReceipt } from '../services/files.js';
 import { listRecentNotifications, markNotificationsRead } from '../services/notifications.js';
 import { getSubscriptionOverview } from '../services/subscriptionOverview.js';
+import { getWallet } from '../services/wallet.js';
 import { findUserById } from '../services/users.js';
 
 export const PAYMENT_REQUESTS_PER_HOUR = 10;
@@ -53,6 +54,12 @@ export function createBillingRoutes(deps: AppDeps): Hono {
   app.get('/subscription', auth, async (c) => {
     const { userId } = getAuth(c);
     return c.json(await getSubscriptionOverview(db, userId, now()));
+  });
+
+  // ---- pay-as-you-go wallet: balance, what it buys, bonus tiers and the last 50 movements
+  app.get('/wallet', auth, async (c) => {
+    const { userId } = getAuth(c);
+    return c.json(await getWallet(db, userId));
   });
 
   // ---- payment requests

@@ -22,7 +22,7 @@ describe('GET /v1/admin/settings', () => {
     const res = await api(ctx, viewer.token, '/v1/admin/settings');
     expect(res.status).toBe(200);
     const s = await json(res);
-    expect(Object.keys(s).sort()).toEqual(['features', 'legal', 'maintenance', 'payments', 'registration', 'rules', 'support', 'trial']);
+    expect(Object.keys(s).sort()).toEqual(['credits', 'features', 'legal', 'maintenance', 'payments', 'registration', 'rules', 'support', 'trial']);
     expect(s.payments).toEqual({
       instapay: { ipa: 'casecapture@instapay', link: '', holder: 'CaseCapture', qrFileId: null, qrUrl: null },
       vodafone_cash: { number: '+201000000000', holder: 'CaseCapture' },

@@ -11,6 +11,7 @@ import {
   noteSchema,
   suspendSchema,
   trialLimitSchema,
+  walletAdjustSchema,
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
@@ -34,6 +35,7 @@ import {
   suspendUser,
 } from '../services/adminUserActions.js';
 import { findUserById } from '../services/users.js';
+import { adjustWallet, getAdminWallet } from '../services/wallet.js';
 
 const CSV_MAX_ROWS = 5000;
 
@@ -55,6 +57,11 @@ const usersQuerySchema = z.object({
   cursor: z.string().min(1).max(200).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   format: z.enum(['json', 'csv']).optional(),
+});
+
+const walletQuerySchema = z.object({
+  cursor: z.string().min(1).max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 
 const detailQuerySchema = z.object({
@@ -148,6 +155,20 @@ export function createAdminUserRoutes(deps: AppDeps): Hono {
     const id = uuidParam(c, 'id', 'User');
     const { days, reason } = await parseJsonBody(c, extendSchema);
     return c.json(await extendSubscription(db, ctxOf(c), id, days, reason));
+  });
+
+  // Wallet: the whole history of one dentist (viewing needs users.view) ...
+  app.get('/admin/users/:id/wallet', perm('users.view'), async (c) => {
+    const id = uuidParam(c, 'id', 'User');
+    if (!(await findUserById(db, id))) throw new ApiError(404, 'not_found', 'User not found.');
+    return c.json(await getAdminWallet(db, id, parseQuery(c, walletQuerySchema)));
+  });
+
+  // ... and a manual correction, which moves money and so needs the same permission as giving a plan for free.
+  app.post('/admin/users/:id/wallet/adjust', perm('users.grant_plan'), async (c) => {
+    const id = uuidParam(c, 'id', 'User');
+    const input = await parseJsonBody(c, walletAdjustSchema);
+    return c.json(await adjustWallet(db, ctxOf(c), id, input), 201);
   });
 
   // Danger zone: owner only, and the owner must type the dentist's email.

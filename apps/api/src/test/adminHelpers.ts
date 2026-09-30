@@ -75,3 +75,14 @@ export const exportedEvent = (specialty = 'ortho') => ({
   data: { caseId: randomUUID(), specialty, caseTypeIndex: 1, formats: ['pptx'], slideCount: 5, photoCount: 10 },
 });
 export const countedEvent = (specialty = 'ortho') => ({ type: 'case_counted', data: { caseId: randomUUID(), specialty } });
+
+/** A dentist submits a wallet top-up request (multipart with a receipt). Returns the created request. */
+export async function submitTopupRequest(ctx: TestContext, token: string, topupAmount: number | string, method = 'instapay', extra: Record<string, string> = {}) {
+  const form = new FormData();
+  const fields: Record<string, string> = { kind: 'topup', topupAmount: String(topupAmount), method, senderPhone: '01011112222', transactionRef: `TX-${randomUUID().slice(0, 8)}`, clientRequestId: randomUUID(), ...extra };
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  form.append('receipt', new File([PNG_BYTES as Uint8Array<ArrayBuffer>], 'receipt.png'));
+  const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  if (res.status !== 201) throw new Error(`top-up submit failed: ${res.status} ${await res.text()}`);
+  return (await json(res)).request as { id: string; referenceCode: string; topupAmount: number; topupBonus: number | null; status: string };
+}

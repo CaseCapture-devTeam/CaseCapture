@@ -213,6 +213,8 @@ export function validateReceiptFields(f: ReceiptFields): Record<string, string> 
 export type SubmissionFields = (
   | { kind: 'plan'; planCode: string; billing: BillingCycle }
   | { kind: 'pack'; packCode: string }
+  /** A wallet top-up: `topupAmount` in piasters (the server checks the owner's minimum and works out the bonus). */
+  | { kind: 'topup'; topupAmount: number }
 ) & {
   method: 'instapay' | 'vodafone_cash';
   senderPhone: string;
@@ -227,8 +229,10 @@ export function toFormData(fields: SubmissionFields, receipt: Blob, fileName: st
   if (fields.kind === 'plan') {
     fd.set('planCode', fields.planCode);
     fd.set('billing', fields.billing);
-  } else {
+  } else if (fields.kind === 'pack') {
     fd.set('packCode', fields.packCode);
+  } else {
+    fd.set('topupAmount', String(fields.topupAmount));
   }
   fd.set('method', fields.method);
   fd.set('senderPhone', fields.senderPhone);
@@ -241,7 +245,7 @@ export function toFormData(fields: SubmissionFields, receipt: Blob, fileName: st
 /* ------------------------------ requests & notifications ------------------------------ */
 
 export const requestTitle = (r: Pick<PaymentRequestDto, 'kind' | 'planName' | 'packName'>, lang: string): string =>
-  r.kind === 'plan' ? pick(r.planName, lang) : pick(r.packName, lang);
+  r.kind === 'plan' ? pick(r.planName, lang) : r.kind === 'pack' ? pick(r.packName, lang) : '';
 
 export function packLabel(p: Pick<PackDto, 'name' | 'cases'>, lang: string): string {
   return pick(p.name, lang) || `+${p.cases}`;

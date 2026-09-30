@@ -13,7 +13,8 @@ export const CURRENCY = 'EGP' as const;
 export const BILLING_CYCLES = ['monthly', 'yearly'] as const;
 export type BillingCycle = (typeof BILLING_CYCLES)[number];
 
-export const PAYMENT_KINDS = ['plan', 'pack'] as const;
+/** 'plan' = subscribe/renew/upgrade, 'pack' = extra-case pack, 'topup' = add credit to the pay-as-you-go wallet. */
+export const PAYMENT_KINDS = ['plan', 'pack', 'topup'] as const;
 export type PaymentKind = (typeof PAYMENT_KINDS)[number];
 
 export const PAYMENT_METHODS = ['instapay', 'vodafone_cash'] as const;
@@ -51,11 +52,21 @@ const packCode = z
   .regex(/^[a-z0-9][a-z0-9_-]*$/, 'pack_code_invalid');
 const billing = z.enum(BILLING_CYCLES, 'billing_invalid');
 
+/**
+ * The amount of a top-up, in piasters. Arrives as a number (JSON) or as digits (multipart form field). The minimum
+ * (an owner setting) is checked by the server, which answers 422 'topup_below_minimum' on `topupAmount`.
+ */
+export const TOPUP_AMOUNT_MAX = 10_000_000;
+const topupAmount = z
+  .union([z.number('topup_amount_invalid'), z.string('topup_amount_invalid').regex(/^[0-9]{1,9}$/, 'topup_amount_invalid').transform(Number)], 'topup_amount_invalid')
+  .pipe(z.number('topup_amount_invalid').int('topup_amount_invalid').min(1, 'topup_amount_invalid').max(TOPUP_AMOUNT_MAX, 'topup_amount_invalid'));
+
 const planTarget = { kind: z.literal('plan', 'kind_invalid'), planCode, billing };
 const packTarget = { kind: z.literal('pack', 'kind_invalid'), packCode };
+const topupTarget = { kind: z.literal('topup', 'kind_invalid'), topupAmount };
 
 /** Body of POST /v1/payment-requests/preview. */
-export const paymentPreviewSchema = z.discriminatedUnion('kind', [z.strictObject(planTarget), z.strictObject(packTarget)], {
+export const paymentPreviewSchema = z.discriminatedUnion('kind', [z.strictObject(planTarget), z.strictObject(packTarget), z.strictObject(topupTarget)], {
   error: 'kind_invalid',
 });
 export type PaymentPreviewInput = z.infer<typeof paymentPreviewSchema>;
@@ -92,7 +103,7 @@ const paymentCommon = { method, senderPhone, transactionRef, clientRequestId };
  */
 export const paymentRequestFieldsSchema = z.discriminatedUnion(
   'kind',
-  [z.strictObject({ ...planTarget, ...paymentCommon }), z.strictObject({ ...packTarget, ...paymentCommon })],
+  [z.strictObject({ ...planTarget, ...paymentCommon }), z.strictObject({ ...packTarget, ...paymentCommon }), z.strictObject({ ...topupTarget, ...paymentCommon })],
   { error: 'kind_invalid' },
 );
 export type PaymentRequestFields = z.infer<typeof paymentRequestFieldsSchema>;
@@ -222,6 +233,11 @@ export interface PaymentPreview {
   endsAt: string | null;
   /** True when it will only start after the current subscription ends (renewal). */
   scheduled: boolean;
+  /**
+   * Top-ups only: what the wallet will get. `bonus` is what the tiers give today; the bonus that is actually credited is the
+   * one in force when the owner approves (see `PaymentRequestDto.topupBonus`).
+   */
+  topup?: { amount: number; bonus: number; total: number };
 }
 
 /** What the dentist had when the request was made (shown to the admin). */
@@ -243,6 +259,10 @@ export interface PaymentRequestDto {
   packCode: string | null;
   packName: LocalizedText | null;
   packCases: number | null;
+  /** Top-ups only: piasters the dentist paid into the wallet (same as `amount`); null for plans and packs. */
+  topupAmount: number | null;
+  /** Top-ups only: the bonus credited on approval (null while pending, rejected or cancelled). */
+  topupBonus: number | null;
   /** Piasters. */
   amount: number;
   method: PaymentMethod;

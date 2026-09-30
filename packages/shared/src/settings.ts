@@ -6,7 +6,7 @@ import { isEmail, normalizePhone } from './phone.js';
  * validates every PUT /v1/admin/settings/:group with the matching schema.
  */
 
-export const SETTINGS_GROUPS = ['payments', 'trial', 'rules', 'features', 'registration', 'support', 'legal', 'maintenance'] as const;
+export const SETTINGS_GROUPS = ['payments', 'trial', 'rules', 'features', 'registration', 'support', 'legal', 'maintenance', 'credits'] as const;
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
 
 const text = (code: string, max: number) => z.string(code).trim().max(max, code);
@@ -125,6 +125,43 @@ export const maintenanceSettingsSchema = z.strictObject({
 });
 export type MaintenanceSettings = z.infer<typeof maintenanceSettingsSchema>;
 
+/** One bonus tier of the wallet: paying at least `pay` piasters in one top-up earns `bonus` piasters on top. */
+export const creditsTierSchema = z.strictObject({
+  pay: z.number('tier_invalid').int('tier_invalid').min(1, 'tier_invalid').max(100_000_000, 'tier_invalid'),
+  bonus: z.number('tier_invalid').int('tier_invalid').min(0, 'tier_invalid').max(100_000_000, 'tier_invalid'),
+});
+export type CreditsTier = z.infer<typeof creditsTierSchema>;
+
+/**
+ * Pay-as-you-go wallet settings (all money in piasters). Tiers must be listed from the smallest to the largest `pay`,
+ * with no two equal, so "the highest tier whose pay is at most the amount" is unambiguous.
+ */
+export const creditsSettingsSchema = z.strictObject({
+  enabled: z.boolean('flag_invalid'),
+  pricePerCase: z.number('price_invalid').int('price_invalid').min(1, 'price_invalid').max(10_000_000, 'price_invalid'),
+  tiers: z
+    .array(creditsTierSchema, 'tiers_invalid')
+    .max(10, 'tiers_invalid')
+    .refine((tiers) => tiers.every((t, i) => i === 0 || t.pay > tiers[i - 1]!.pay), 'tiers_invalid'),
+  minTopup: z.number('min_topup_invalid').int('min_topup_invalid').min(100, 'min_topup_invalid').max(100_000_000, 'min_topup_invalid'),
+  freeWindowDays: z.number('window_invalid').int('window_invalid').min(1, 'window_invalid').max(365, 'window_invalid'),
+  photoChangeThresholdPct: z.number('threshold_invalid').int('threshold_invalid').min(1, 'threshold_invalid').max(100, 'threshold_invalid'),
+});
+export type CreditsSettings = z.infer<typeof creditsSettingsSchema>;
+
+export const DEFAULT_CREDITS_SETTINGS: CreditsSettings = {
+  enabled: true,
+  pricePerCase: 500,
+  tiers: [
+    { pay: 10_000, bonus: 1_000 },
+    { pay: 25_000, bonus: 4_000 },
+    { pay: 50_000, bonus: 10_000 },
+  ],
+  minTopup: 5_000,
+  freeWindowDays: 30,
+  photoChangeThresholdPct: 50,
+};
+
 /** Body validators for PUT /v1/admin/settings/:group. */
 export const settingsGroupSchemas = {
   payments: paymentsSettingsSchema,
@@ -135,6 +172,7 @@ export const settingsGroupSchemas = {
   support: supportSettingsSchema,
   legal: legalInputSchema,
   maintenance: maintenanceSettingsSchema,
+  credits: creditsSettingsSchema,
 } as const;
 
 /** Response of GET /v1/admin/settings. */
@@ -147,6 +185,7 @@ export interface SettingsResponse {
   support: SupportSettings;
   legal: LegalSettings;
   maintenance: MaintenanceSettings;
+  credits: CreditsSettings;
 }
 
 /** Response of GET /v1/app-config (public, no login). */

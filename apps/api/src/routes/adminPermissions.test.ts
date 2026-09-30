@@ -21,6 +21,8 @@ const ENDPOINTS: Endpoint[] = [
   { name: 'users.list', method: 'GET', path: '/v1/admin/users' },
   { name: 'users.note', method: 'POST', path: `/v1/admin/users/${rid}/notes`, body: { text: 'hello' } },
   { name: 'users.grant', method: 'POST', path: `/v1/admin/users/${rid}/grant-plan`, body: { planCode: 'basic', billing: 'monthly', days: 30, reason: 'gift' } },
+  { name: 'wallet.view', method: 'GET', path: `/v1/admin/users/${rid}/wallet` },
+  { name: 'wallet.adjust', method: 'POST', path: `/v1/admin/users/${rid}/wallet/adjust`, body: { amount: 100, reason: 'gift' } },
   { name: 'users.delete', method: 'DELETE', path: `/v1/admin/users/${rid}`, body: { confirmEmail: 'nobody@example.com' } },
   { name: 'requests.list', method: 'GET', path: '/v1/admin/payment-requests' },
   { name: 'requests.bulk', method: 'POST', path: '/v1/admin/payment-requests/bulk-approve', body: { ids: [rid] } },
@@ -40,11 +42,11 @@ const ALL = ENDPOINTS.map((e) => e.name);
 const ALLOWED: Record<Role, string[]> = {
   owner: ALL,
   manager: ALL.filter((n) => !['users.delete', 'team', 'roles'].includes(n)),
-  payments: ['overview', 'users.list', 'users.grant', 'requests.list', 'requests.bulk', 'subs.list'],
-  support: ['overview', 'users.list', 'users.note', 'requests.list'],
+  payments: ['overview', 'users.list', 'users.grant', 'wallet.view', 'wallet.adjust', 'requests.list', 'requests.bulk', 'subs.list'],
+  support: ['overview', 'users.list', 'users.note', 'wallet.view', 'requests.list'],
   content: ['overview', 'content.draft', 'content.versions'],
-  marketing: ['overview', 'users.list'],
-  viewer: ['overview', 'users.list', 'requests.list', 'subs.list', 'settings.get', 'audit'],
+  marketing: ['overview', 'users.list', 'wallet.view'],
+  viewer: ['overview', 'users.list', 'wallet.view', 'requests.list', 'subs.list', 'settings.get', 'audit'],
   user: [],
 };
 

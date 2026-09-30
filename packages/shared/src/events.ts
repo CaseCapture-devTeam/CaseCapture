@@ -27,6 +27,20 @@ export const SYNC_EVENT_TYPES = [
 ] as const;
 export type SyncEventType = (typeof SYNC_EVENT_TYPES)[number];
 
+/**
+ * Reuse guard (branch 7). A case is charged once per "cycle": cycle 1 is the first paid export; a later cycle starts when
+ * the free re-export window ended ('window_expired') or the device saw that most photos were replaced ('photos_replaced').
+ * Only these small numbers/enums leave the device - never photo fingerprints.
+ */
+export const CHARGE_REASONS = ['first', 'window_expired', 'photos_replaced'] as const;
+export type ChargeReason = (typeof CHARGE_REASONS)[number];
+const cycle = z.number().int().min(1).max(1000);
+const chargeReason = z.enum(CHARGE_REASONS);
+
+/** Cycle 1 may only say 'first' (or nothing); a later cycle must say why it started and cannot be 'first'. */
+const cycleAndReasonAgree = (d: { cycle?: number; reason?: ChargeReason }) =>
+  (d.cycle ?? 1) === 1 ? d.reason === undefined || d.reason === 'first' : d.reason !== undefined && d.reason !== 'first';
+
 export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset'] as const;
 
 export const caseStatusSchema = caseStatus;
@@ -41,8 +55,13 @@ const dataSchemas = {
     formats: z.array(format).min(1).max(3),
     slideCount: z.number().int().min(0).max(500),
     photoCount: z.number().int().min(0).max(1000),
+    /** The charge cycle this export belongs to (missing = 1). The server checks it against the free window. */
+    cycle: cycle.optional(),
   }),
-  case_counted: z.strictObject({ caseId: uuid, specialty }),
+  /** A case was charged. Missing cycle/reason = cycle 1, 'first' (older apps). */
+  case_counted: z
+    .strictObject({ caseId: uuid, specialty, cycle: cycle.optional(), reason: chargeReason.optional() })
+    .refine(cycleAndReasonAgree, { message: 'cycle_reason_mismatch', path: ['reason'] }),
   case_deleted: caseRef,
   case_status_changed: z.strictObject({ caseId: uuid, status: caseStatus }),
   feature_used: z.strictObject({ feature: z.enum(FEATURES), specialty: specialty.optional() }),

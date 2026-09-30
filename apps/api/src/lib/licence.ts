@@ -5,6 +5,8 @@ import type { Db } from '../db/client.js';
 import { getAppSettings } from '../services/settings.js';
 import { getGlobalFeatures } from '../services/consoleSettings.js';
 import { getEntitlement } from '../services/entitlement.js';
+import { getCreditsSettings } from '../services/consoleSettings.js';
+import { getWalletBalance } from '../services/wallet.js';
 import { getUsage } from '../services/usage.js';
 import { currentContentVersion } from '../services/content.js';
 
@@ -26,6 +28,8 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
   const ent = await getEntitlement(db, user.id, now, settings);
   const usage = await getUsage(db, user.id, ent);
   const globalFeatures = await getGlobalFeatures(db);
+  const credits = await getCreditsSettings(db);
+  const walletBalance = await getWalletBalance(db, user.id);
   const offlineUntil = now + settings.offlineGraceDays * DAY_MS;
 
   const claims: Omit<LicenceClaims, 'sub' | 'iat' | 'exp'> = {
@@ -46,6 +50,9 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
     subscriptionEnd: ent.subscriptionEnd,
     countRule: settings.countRule,
     globalFeatures,
+    // Pay-as-you-go wallet and the reuse-guard settings (older apps ignore both).
+    wallet: { balance: walletBalance, pricePerCase: credits.pricePerCase, enabled: credits.enabled },
+    credits: { freeWindowDays: credits.freeWindowDays, photoChangeThresholdPct: credits.photoChangeThresholdPct },
     contentVersion: await currentContentVersion(db),
     offlineUntil,
     serverTime: now,

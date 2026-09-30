@@ -27,6 +27,7 @@ import { getCurrentSubscription, getQueuedSubscriptions, getSubscriptionHistory,
 import { listRequestsForUserAdmin } from './billing.js';
 import { listActiveSessions } from './sessions.js';
 import { getTimeline } from './adminTimeline.js';
+import { reuseFlagCount } from './wallet.js';
 
 export interface UserListFilter {
   q?: string;
@@ -271,6 +272,7 @@ export async function getUserDetail(db: Db, userId: string, now: number, timelin
     timeline: timelinePage,
     sessions,
     notes,
+    wallet: { balance: user.walletBalance, reuseFlags: await reuseFlagCount(db, userId) },
   };
 }
 

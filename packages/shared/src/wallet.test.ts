@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CREDITS_SETTINGS, creditsSettingsSchema, settingsGroupSchemas } from './settings.js';
+import { paymentPreviewSchema, paymentRequestFieldsSchema } from './billing.js';
+import { syncEventSchema } from './events.js';
+import { casesLeft, ledgerBalance, nextChargeSource, topupBonus, topupCredit, walletAdjustSchema } from './wallet.js';
+import type { LicenceClaims } from './licence.js';
+
+const TIERS = DEFAULT_CREDITS_SETTINGS.tiers; // 10000 -> 1000, 25000 -> 4000, 50000 -> 10000
+
+describe('topupBonus / topupCredit', () => {
+  it('gives the bonus of the highest tier reached, exactly at the boundary', () => {
+    expect(topupBonus(0, TIERS)).toBe(0);
+    expect(topupBonus(9_999, TIERS)).toBe(0);
+    expect(topupBonus(10_000, TIERS)).toBe(1_000);
+    expect(topupBonus(24_999, TIERS)).toBe(1_000);
+    expect(topupBonus(25_000, TIERS)).toBe(4_000);
+    expect(topupBonus(49_999, TIERS)).toBe(4_000);
+    expect(topupBonus(50_000, TIERS)).toBe(10_000);
+    expect(topupBonus(1_000_000, TIERS)).toBe(10_000);
+  });
+  it('does not need sorted tiers and copes with none', () => {
+    expect(topupBonus(30_000, [...TIERS].reverse())).toBe(4_000);
+    expect(topupBonus(30_000, [])).toBe(0);
+  });
+  it('matches the owner examples: pay 100 get 110, pay 250 get 290, pay 500 get 600 (EGP)', () => {
+    expect(topupCredit(10_000, TIERS).total).toBe(11_000);
+    expect(topupCredit(25_000, TIERS).total).toBe(29_000);
+    expect(topupCredit(50_000, TIERS).total).toBe(60_000);
+    expect(topupCredit(25_000, TIERS)).toEqual({ amount: 25_000, bonus: 4_000, total: 29_000 });
+  });
+});
+
+describe('casesLeft / ledgerBalance', () => {
+  it('counts whole cases and never a negative number', () => {
+    expect(casesLeft(2_600, 500)).toBe(5);
+    expect(casesLeft(499, 500)).toBe(0);
+    expect(casesLeft(-300, 500)).toBe(0);
+    expect(casesLeft(1000, 0)).toBe(0);
+  });
+  it('the balance is the sum of the signed ledger amounts', () => {
+    expect(ledgerBalance([{ amount: 25_000 }, { amount: 4_000 }, { amount: -500 }, { amount: -500 }, { amount: 250 }])).toBe(28_250);
+    expect(ledgerBalance([])).toBe(0);
+  });
+});
+
+describe('credits settings', () => {
+  it('accepts the defaults and rejects bad values', () => {
+    expect(creditsSettingsSchema.safeParse(DEFAULT_CREDITS_SETTINGS).success).toBe(true);
+    expect(settingsGroupSchemas.credits).toBe(creditsSettingsSchema);
+    const ok = (patch: Record<string, unknown>) => creditsSettingsSchema.safeParse({ ...DEFAULT_CREDITS_SETTINGS, ...patch }).success;
+    expect(ok({ pricePerCase: 0 })).toBe(false);
+    expect(ok({ pricePerCase: 1.5 })).toBe(false);
+    expect(ok({ minTopup: 99 })).toBe(false);
+    expect(ok({ freeWindowDays: 0 })).toBe(false);
+    expect(ok({ freeWindowDays: 366 })).toBe(false);
+    expect(ok({ photoChangeThresholdPct: 0 })).toBe(false);
+    expect(ok({ photoChangeThresholdPct: 101 })).toBe(false);
+    expect(ok({ tiers: [{ pay: 5, bonus: 1 }, { pay: 5, bonus: 2 }] })).toBe(false);
+    expect(ok({ tiers: [{ pay: 9, bonus: 1 }, { pay: 5, bonus: 2 }] })).toBe(false);
+    expect(ok({ tiers: [{ pay: 5, bonus: -1 }] })).toBe(false);
+    expect(ok({ tiers: [] })).toBe(true);
+    expect(ok({ extra: 1 })).toBe(false);
+  });
+});
+
+describe('top-up requests', () => {
+  it('a preview or form takes the amount as a number or as digits and never an unknown key', () => {
+    expect(paymentPreviewSchema.parse({ kind: 'topup', topupAmount: 25_000 })).toEqual({ kind: 'topup', topupAmount: 25_000 });
+    const form = { kind: 'topup', topupAmount: '25000', method: 'instapay', senderPhone: '01011112222', transactionRef: 'TX-1', clientRequestId: '3f2b8c1e-5d4a-4b6f-9a7e-1c2d3e4f5a6b' };
+    expect(paymentRequestFieldsSchema.parse(form)).toMatchObject({ kind: 'topup', topupAmount: 25_000 });
+    for (const bad of ['', 'abc', '12.5', '-3', '0', '100000001', '1e3']) expect(paymentRequestFieldsSchema.safeParse({ ...form, topupAmount: bad }).success, bad).toBe(false);
+    expect(paymentPreviewSchema.safeParse({ kind: 'topup', topupAmount: 5, amount: 5 }).success).toBe(false);
+  });
+});
+
+describe('adjustments', () => {
+  it('need a non-zero whole amount and a reason of at most 300 characters', () => {
+    expect(walletAdjustSchema.safeParse({ amount: -500, reason: 'Correction' }).success).toBe(true);
+    expect(walletAdjustSchema.safeParse({ amount: 0, reason: 'x' }).success).toBe(false);
+    expect(walletAdjustSchema.safeParse({ amount: 1.5, reason: 'x' }).success).toBe(false);
+    expect(walletAdjustSchema.safeParse({ amount: 5, reason: ' ' }).success).toBe(false);
+    expect(walletAdjustSchema.safeParse({ amount: 5, reason: 'x'.repeat(301) }).success).toBe(false);
+    expect(walletAdjustSchema.safeParse({ amount: 5, reason: 'x'.repeat(300) }).success).toBe(true);
+  });
+});
+
+describe('charge cycle events', () => {
+  const ID = '3f2b8c1e-5d4a-4b6f-9a7e-1c2d3e4f5a6b';
+  const CASE = '7a1e2d3c-4b5a-4c6d-8e9f-0a1b2c3d4e5f';
+  const counted = (data: object) => ({ id: ID, type: 'case_counted', at: 1_780_000_000_000, data: { caseId: CASE, specialty: 'ortho', ...data } });
+  it('cycle and reason must agree; older events without them still pass', () => {
+    for (const ok of [{}, { cycle: 1 }, { cycle: 1, reason: 'first' }, { cycle: 2, reason: 'photos_replaced' }, { cycle: 7, reason: 'window_expired' }]) {
+      expect(syncEventSchema.safeParse(counted(ok)).success, JSON.stringify(ok)).toBe(true);
+    }
+    for (const bad of [{ cycle: 2 }, { cycle: 2, reason: 'first' }, { cycle: 1, reason: 'photos_replaced' }, { reason: 'window_expired' }, { cycle: 0 }, { cycle: 1.5 }, { cycle: 2, reason: 'x' }, { cycle: 2, reason: 'photos_replaced', hash: 'a' }]) {
+      expect(syncEventSchema.safeParse(counted(bad)).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+  it('an export event may carry its cycle, and nothing else new', () => {
+    const exp = (extra: object) => ({
+      id: ID,
+      type: 'case_exported',
+      at: 1_780_000_000_000,
+      data: { caseId: CASE, specialty: 'endo', caseTypeIndex: 0, formats: ['pdf'], slideCount: 3, photoCount: 8, ...extra },
+    });
+    expect(syncEventSchema.safeParse(exp({ cycle: 2 })).success).toBe(true);
+    expect(syncEventSchema.safeParse(exp({})).success).toBe(true);
+    expect(syncEventSchema.safeParse(exp({ cycle: 0 })).success).toBe(false);
+    expect(syncEventSchema.safeParse(exp({ photoHash: 'abc' })).success).toBe(false);
+  });
+});
+
+describe('nextChargeSource (device side, mirrors the server order)', () => {
+  const base = (over: Partial<LicenceClaims['quota']>, wallet?: LicenceClaims['wallet']): Pick<LicenceClaims, 'quota' | 'wallet'> => ({
+    quota: { monthlyLimit: null, usedThisPeriod: 0, periodStart: 0, periodEnd: 0, bonusRemaining: 0, trialLimit: 3, trialUsed: 0, isTrial: true, ...over },
+    wallet,
+  });
+  const NOW = 1_780_000_000_000;
+  const W = (balance: number) => ({ balance, pricePerCase: 500, enabled: true });
+
+  it('trial cases first, then the wallet, then blocked', () => {
+    expect(nextChargeSource(base({ trialUsed: 2 }, W(1000)), 0, NOW)).toEqual({ source: 'trial', price: 0 });
+    expect(nextChargeSource(base({ trialUsed: 3 }, W(1000)), 0, NOW)).toEqual({ source: 'wallet', price: 500 });
+    expect(nextChargeSource(base({ trialUsed: 3 }, W(499)), 0, NOW)).toEqual({ source: null, price: 0, reason: 'trial_exhausted' });
+    expect(nextChargeSource(base({ trialUsed: 3 }), 0, NOW)).toMatchObject({ source: null });
+  });
+  it('unsynced local charges are spent through the same order first', () => {
+    // 2 free trial cases left, then wallet for 1000 = 2 cases.
+    const claims = base({ trialUsed: 1 }, W(1000));
+    const seq = [0, 1, 2, 3, 4, 5].map((pending) => nextChargeSource(claims, pending, NOW).source);
+    expect(seq).toEqual(['trial', 'trial', 'wallet', 'wallet', null, null]);
+  });
+  it('a subscriber: plan allowance, then extra packs, then wallet; an expired period counts as unused', () => {
+    const plan = { isTrial: false, monthlyLimit: 2, usedThisPeriod: 1, periodStart: NOW - 1000, periodEnd: NOW + 1000, bonusRemaining: 1 };
+    expect([0, 1, 2, 3].map((p) => nextChargeSource(base(plan, W(500)), p, NOW).source)).toEqual(['plan', 'bonus', 'wallet', null]);
+    expect(nextChargeSource(base({ ...plan, usedThisPeriod: 2, bonusRemaining: 0 }, W(0)), 0, NOW + 5000).source).toBe('plan');
+    expect(nextChargeSource(base({ ...plan, monthlyLimit: null }, W(0)), 999, NOW)).toEqual({ source: 'plan', price: 0 });
+  });
+  it('a card without a wallet (older server) behaves like before', () => {
+    expect(nextChargeSource(base({ trialUsed: 3 }), 0, NOW).source).toBeNull();
+    expect(nextChargeSource(base({ trialUsed: 0 }), 2, NOW).source).toBe('trial');
+  });
+});

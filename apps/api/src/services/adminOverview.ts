@@ -103,6 +103,23 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
     return { date, signups: signupByDay.get(date) ?? 0, exports: exportByDay.get(date) ?? 0 };
   });
 
+  // Pay-as-you-go wallet: what was topped up this month, the credit held, and who reuses cases most.
+  const [topups] = await queryRows<Record<string, unknown>>(
+    db,
+    sql`select coalesce(sum(coalesce(topup_amount, amount)), 0) as n from payment_requests where kind = 'topup' and status = 'approved' and decided_at >= ${ts(thisMonth)}`,
+  );
+  const [held] = await queryRows<Record<string, unknown>>(
+    db,
+    sql`select coalesce(sum(case when wallet_balance > 0 then wallet_balance else 0 end), 0) as held, coalesce(sum(case when wallet_balance < 0 then 1 else 0 end), 0) as negative from users where role = 'user'`,
+  );
+  const reuse = await queryRows<{ user_id: string; name: string; flags: unknown }>(
+    db,
+    sql`select q.user_id as user_id, u.name as name, count(*) as flags
+      from quota_ledger q join users u on u.id = q.user_id
+      where q.cycle > 1 and q.reason = 'photos_replaced'
+      group by q.user_id, u.name order by flags desc, u.name limit 5`,
+  );
+
   const registered30 = num(conversion?.registered);
   const converted30 = num(conversion?.converted);
   return {
@@ -120,5 +137,11 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
     expiring7: { count: num(expiring?.n) },
     sync: { events24h: num(events?.n) },
     trend,
+    wallet: {
+      topupRevenueThisMonth: num(topups?.n),
+      balanceHeld: num(held?.held),
+      negativeBalances: num(held?.negative),
+      topReuse: reuse.map((r) => ({ userId: r.user_id, name: r.name, flags: num(r.flags) })),
+    },
   };
 }

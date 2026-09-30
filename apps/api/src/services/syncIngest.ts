@@ -5,7 +5,9 @@ import { caseFingerprints, usageEvents } from '../db/schema.js';
 import { optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { getAppSettings } from './settings.js';
 import { getEntitlement, type Entitlement } from './entitlement.js';
-import { countCaseStmt } from './quota.js';
+import { getCreditsSettings } from './consoleSettings.js';
+import { DAY_MS } from '../lib/billingMath.js';
+import { chargeCaseStmts, OFFLINE_CHARGE_AGE_MS, windowExpiryChargeStmts, type ChargeContext } from './quota.js';
 
 /** The statement that folds one event into the anonymous per-case fingerprint (null for events that do not touch it). */
 function fingerprintStmt(db: Db, userId: string, event: SyncEvent, at: Date, now: Date): BatchItem<'sqlite'> | null {
@@ -103,17 +105,23 @@ async function existingEventIds(db: Db, userId: string, ids: string[]): Promise<
 
 /**
  * Store a batch of anonymous device events as ONE atomic batch: append to usage_events, update case fingerprints,
- * and write the quota ledger. Only events that are new have side effects, so replaying a batch is a no-op.
+ * and write the quota and wallet ledgers. Only events that are new have side effects, so replaying a batch is a no-op.
  *
  * Race safety (two devices, or a retry, syncing at the same moment):
  *  - The event rows are plain INSERTs into a unique (user, event id) index. If another request stored one of the same
  *    events after we looked, the whole batch is rolled back and we start again, now skipping that event.
- *  - The quota ledger rows choose their allowance INSIDE the SQL (see `countCaseStmt`), counting the rows written
- *    before them in this batch, so a case can neither be counted twice nor push the total past the limit unnoticed.
+ *  - The quota ledger rows choose their allowance INSIDE the SQL (see `chargeCaseStmts`), counting the rows written
+ *    before them in this batch, so a case can neither be charged twice (per cycle) nor push the total past the limit
+ *    unnoticed. A wallet charge takes its money in the same batch and the cached balance is recomputed from the ledger.
+ *
+ * Reuse guard: a `case_counted` event carries the charge cycle and reason from the device. Every `case_exported` event is
+ * also checked against the free window: when it comes more than `freeWindowDays` after the case's latest charge, the
+ * server itself records the next cycle ('window_expired'), whatever cycle the device claimed.
  */
 export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, now: number): Promise<IngestResult> {
   const settings = await getAppSettings(db);
   const ent: Entitlement = await getEntitlement(db, userId, now, settings);
+  const credits = await getCreditsSettings(db);
   const countOnCreate = settings.countRule === 'create';
   const touched = new Date();
 
@@ -130,8 +138,21 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
       const fingerprint = fingerprintStmt(db, userId, event, at, touched);
       if (fingerprint) items.push(fingerprint);
 
-      if ((event.type === 'case_counted' && !countOnCreate) || (event.type === 'case_created' && countOnCreate)) {
-        items.push(countCaseStmt(db, userId, { caseUuid: event.data.caseId, eventId: event.id }, ent, now));
+      // A charge that reaches us this long after it happened came from a device that was offline.
+      const ctx: ChargeContext = { ent, credits, now, offline: now - at.getTime() >= OFFLINE_CHARGE_AGE_MS };
+      if (event.type === 'case_created' && countOnCreate) {
+        items.push(...chargeCaseStmts(db, userId, { caseUuid: event.data.caseId, eventId: event.id, cycle: 1, reason: 'first', at: at.getTime() }, ctx));
+      } else if (event.type === 'case_counted') {
+        const cycle = event.data.cycle ?? 1;
+        // With "count when created", cycle 1 was charged by case_created; a later cycle is always a new charge.
+        if (cycle > 1 || !countOnCreate) {
+          const reason = event.data.reason ?? (cycle === 1 ? 'first' : 'photos_replaced');
+          items.push(...chargeCaseStmts(db, userId, { caseUuid: event.data.caseId, eventId: event.id, cycle, reason, at: at.getTime() }, ctx));
+        }
+      } else if (event.type === 'case_exported') {
+        // Never trust a back-dated export beyond what the offline grace period allows.
+        const checkAt = Math.max(at.getTime(), now - settings.offlineGraceDays * DAY_MS);
+        items.push(...windowExpiryChargeStmts(db, userId, { caseUuid: event.data.caseId, eventId: event.id, checkAt }, ctx));
       }
     }
     const done = await runAtomic(db, items, { onUniqueViolation: 'usage_events' });

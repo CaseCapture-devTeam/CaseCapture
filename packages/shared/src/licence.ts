@@ -38,6 +38,10 @@ export interface LicenceClaims {
   countRule: 'export' | 'create';
   /** Owner's global kill switches; a feature that is off here is off for everyone. Missing on older cards = all on. */
   globalFeatures?: GlobalFeatures;
+  /** Pay-as-you-go wallet at signing time (missing on older cards = no wallet). Piasters; `balance` can be negative. */
+  wallet?: { balance: number; pricePerCase: number; enabled: boolean };
+  /** Reuse-guard settings the device applies (missing on older cards). */
+  credits?: { freeWindowDays: number; photoChangeThresholdPct: number };
   /** Latest published content version at signing time (missing on older cards). */
   contentVersion?: number;
   /** ms epoch: how long the app may keep working offline before this licence goes stale. */

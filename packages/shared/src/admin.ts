@@ -3,6 +3,7 @@ import { isEmail, normalizePhone } from './phone.js';
 import { BILLING_CYCLES, planFeaturesSchema } from './billing.js';
 import type { AdminPaymentRequestDto, BillingCycle, LocalizedText, PlanFeatures, SubscriptionDto } from './billing.js';
 import type { ProfileFields } from './profile.js';
+import type { AdminOverviewWallet, AdminUserWalletSummary } from './wallet.js';
 
 /**
  * Owner Console: roles, permissions and the shapes of the /v1/admin endpoints.
@@ -285,6 +286,7 @@ export interface AdminOverviewResponse {
   sync: { events24h: number };
   /** Last 30 days (UTC), oldest first, one entry per day. */
   trend: { date: string; signups: number; exports: number }[];
+  wallet: AdminOverviewWallet;
 }
 
 export interface AuditRowDto {
@@ -406,6 +408,8 @@ export interface AdminUserDetailResponse {
   timeline: { items: TimelineItemDto[]; nextCursor: string | null };
   sessions: AdminSessionDto[];
   notes: AdminNoteDto[];
+  /** Balance and reuse flags; the full history is GET /v1/admin/users/:id/wallet. */
+  wallet: AdminUserWalletSummary;
 }
 
 export interface BulkApproveResult {

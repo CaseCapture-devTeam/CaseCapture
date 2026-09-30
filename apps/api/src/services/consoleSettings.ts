@@ -1,12 +1,15 @@
 import { and, eq, sql } from 'drizzle-orm';
 import {
+  DEFAULT_CREDITS_SETTINGS,
   DEFAULT_GLOBAL_FEATURES,
   SETTINGS_GROUPS,
+  creditsSettingsSchema,
   globalFeaturesSchema,
   maintenanceSettingsSchema,
   registrationSettingsSchema,
   supportSettingsSchema,
   type AppConfigResponse,
+  type CreditsSettings,
   type GlobalFeatures,
   type LegalInput,
   type LegalSettings,
@@ -48,6 +51,8 @@ async function readMerged<T extends object>(conn: Conn, key: string, defaults: T
 export const getGlobalFeatures = (conn: Conn) => readMerged<GlobalFeatures>(conn, 'global_features', DEFAULT_GLOBAL_FEATURES, globalFeaturesSchema);
 export const getRegistrationSettings = (conn: Conn) => readMerged<RegistrationSettings>(conn, 'registration', DEFAULT_REGISTRATION, registrationSettingsSchema);
 export const getSupportSettings = (conn: Conn) => readMerged<SupportSettings>(conn, 'support', DEFAULT_SUPPORT, supportSettingsSchema);
+/** Pay-as-you-go wallet settings (price per case, bonus tiers, free window...). Falls back to the defaults. */
+export const getCreditsSettings = (conn: Conn) => readMerged<CreditsSettings>(conn, 'credits', DEFAULT_CREDITS_SETTINGS, creditsSettingsSchema);
 export const getMaintenanceSettings = (conn: Conn) => readMerged<MaintenanceSettings>(conn, 'maintenance', DEFAULT_MAINTENANCE, maintenanceSettingsSchema);
 
 export async function getLegalSettings(conn: Conn): Promise<LegalSettings> {
@@ -98,6 +103,8 @@ async function readGroup(conn: Conn, group: SettingsGroup): Promise<unknown> {
       return getLegalSettings(conn);
     case 'maintenance':
       return getMaintenanceSettings(conn);
+    case 'credits':
+      return getCreditsSettings(conn);
   }
 }
 
@@ -108,7 +115,7 @@ export function getSettingsGroup(conn: Conn, group: SettingsGroup): Promise<unkn
 
 /** Every editable setting, grouped as the console shows them. */
 export async function getSettingsResponse(conn: Conn): Promise<SettingsResponse> {
-  const [payments, trial, rules, features, registration, support, legal, maintenance] = await Promise.all(SETTINGS_GROUPS.map((g) => readGroup(conn, g)));
+  const [payments, trial, rules, features, registration, support, legal, maintenance, credits] = await Promise.all(SETTINGS_GROUPS.map((g) => readGroup(conn, g)));
   const p = payments as PaymentsSettings;
   return {
     payments: { ...p, instapay: { ...p.instapay, qrUrl: qrUrlFor(p.instapay.qrFileId) } },
@@ -119,6 +126,7 @@ export async function getSettingsResponse(conn: Conn): Promise<SettingsResponse>
     support: support as SupportSettings,
     legal: legal as LegalSettings,
     maintenance: maintenance as MaintenanceSettings,
+    credits: credits as CreditsSettings,
   };
 }
 
@@ -132,6 +140,7 @@ const GROUP_KEYS: Record<SettingsGroup, string[]> = {
   support: ['support'],
   maintenance: ['maintenance'],
   legal: ['legal'],
+  credits: ['credits'],
 };
 
 /** The batch statement that saves one setting (insert or replace). */
@@ -206,6 +215,9 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
       return { value: input, statements };
     case 'maintenance':
       set('maintenance', input);
+      return { value: input, statements };
+    case 'credits':
+      set('credits', input);
       return { value: input, statements };
     case 'legal': {
       const v = input as LegalInput;

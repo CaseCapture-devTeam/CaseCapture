@@ -156,10 +156,14 @@ function PendingCard({ row }: { row: PendingRequestRow }) {
     const p = plans?.plans.find((x) => x.code === f.planCode);
     title = p ? pick(p.name, lang) : f.planCode;
     amount = p ? priceOf(p, f.billing) : 0;
-  } else {
+  } else if (f.kind === 'pack') {
     const p = plans?.packs.find((x) => x.code === f.packCode);
     title = p ? packLabel(p, lang) : f.packCode;
     amount = p?.price ?? 0;
+  } else {
+    // Wallet top-up: the wallet screens (next branch step) will name it; nothing queues one yet.
+    title = '';
+    amount = f.topupAmount;
   }
 
   return (
