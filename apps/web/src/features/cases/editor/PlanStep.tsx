@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { caseValues } from '@/features/learning/engine';
 import { planLearnKeys } from './planKeys';
+import { isDiagnosisRow } from '@/features/export/planRows';
 import { uid, eqi } from '@/lib/text';
 import type { PlanRow } from '@/domain/types';
 import { Button, Card, Field, IconButton, Input, SectionTitle, Segmented } from '@/ui/primitives';
@@ -46,26 +47,31 @@ export function PlanStep() {
     });
   const addRow = () => setRows((rows) => [...rows, { id: uid(6), label: '', values: [] }]);
 
+  // Case type sits right after the diagnosis row (as on the treatment-plan slide), or first when there is none.
+  const diagIdx = c.plan.findIndex((r) => isDiagnosisRow(r.label));
+  const caseTypeCard = (
+    <Card key="casetype" className="p-4 sm:p-5">
+      <Field label={t('patient.casetype')}>
+        <Segmented
+          value={c.casetype}
+          onChange={(v) =>
+            useEditor.getState().update((d) => {
+              d.casetype = v;
+            })
+          }
+          options={sp.caseTypes.map((x) => ({ value: x, label: x }))}
+          className="flex-wrap"
+        />
+      </Field>
+    </Card>
+  );
+
   return (
     <div className="flex flex-col gap-6">
       <SectionTitle title={t('steps.plan')} subtitle={t('plan.subtitle')} />
 
-      <Card className="p-4 sm:p-5">
-        <Field label={t('patient.casetype')}>
-          <Segmented
-            value={c.casetype}
-            onChange={(v) =>
-              useEditor.getState().update((d) => {
-                d.casetype = v;
-              })
-            }
-            options={sp.caseTypes.map((x) => ({ value: x, label: x }))}
-            className="flex-wrap"
-          />
-        </Field>
-      </Card>
-
       <div className="flex flex-col gap-4">
+        {diagIdx < 0 && caseTypeCard}
         {c.plan.map((row, i) => {
           const match = sp.plan.find((r) => eqi(r.label, row.label));
           const values: ChipValue[] = row.values.map((v) => ({ text: v }));
@@ -76,7 +82,7 @@ export function PlanStep() {
             i,
             presetOfRow.current.get(row.id),
           );
-          return (
+          const card = (
             <Card key={row.id} className="p-4 sm:p-5">
               <div className="mb-2.5 flex items-center gap-1.5">
                 <Input
@@ -107,6 +113,7 @@ export function PlanStep() {
               />
             </Card>
           );
+          return i === diagIdx ? [card, caseTypeCard] : card;
         })}
       </div>
 

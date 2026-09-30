@@ -192,21 +192,6 @@ export function PatientStep() {
           </div>
         )}
       </Card>
-
-      <Card className="p-4 sm:p-5">
-        <Field label={t('patient.casetype')}>
-          <Segmented
-            value={c.casetype}
-            onChange={(v) =>
-              useEditor.getState().update((d) => {
-                d.casetype = v;
-              })
-            }
-            options={sp.caseTypes.map((x) => ({ value: x, label: x }))}
-            className="flex-wrap"
-          />
-        </Field>
-      </Card>
     </div>
   );
 }

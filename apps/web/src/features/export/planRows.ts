@@ -9,6 +9,8 @@ export interface PlanDisplayRow {
 
 /** "Diagnosis" in English or Arabic. */
 const DIAGNOSIS = /diagnos|تشخيص/i;
+/** True for a plan row that holds the diagnosis (the case type goes right after it, on the slide and in the editor). */
+export const isDiagnosisRow = (label: string) => DIAGNOSIS.test(label);
 
 /**
  * The rows printed on the treatment-plan slide and the web page: the plan rows in order, with a "Case type" row placed
