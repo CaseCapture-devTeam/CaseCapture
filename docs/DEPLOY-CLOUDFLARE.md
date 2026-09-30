@@ -64,3 +64,15 @@ Local copy of the preview secrets for `npm run worker:dev`: `apps/api/.dev.vars.
 - Set the variable `LOG_DB_CALLS=1` to log the D1 call count of every request (`wrangler tail --env preview`).
 - Rate limits are counted in memory per Worker instance (good enough for now; a Cloudflare rate-limit rule can be added later).
 - No scheduled jobs are needed: subscription statuses are tidied lazily when a dentist or staff member looks at them.
+
+## Addresses (Pages front door)
+
+The website is served by the Cloudflare **Pages** project `casecapture` (`apps/pages`). It forwards `/v1/*` and `/health`
+to the API Worker through a service binding, so everything stays on one address and the login cookie works.
+
+| Branch deployed | Address | API Worker behind it |
+|---|---|---|
+| `main` (only after the owner's approval) | https://casecapture.pages.dev | `casecapture` |
+| test version | https://preview.casecapture.pages.dev | `casecapture-preview` |
+
+`npm run deploy:preview` deploys the preview Worker and then the Pages preview.
