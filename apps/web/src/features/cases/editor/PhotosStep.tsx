@@ -300,7 +300,7 @@ function CoverStrip({ cover, onJump }: { cover: ReturnType<typeof coverPreview<P
                   auto ? 'border-2 border-dashed border-line-strong opacity-70' : 'border border-line',
                 )}
               >
-                <img src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
+                <img data-patient-photo src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
                 <span className="absolute start-1 top-1 grid size-[18px] place-items-center rounded-full bg-rail/80 text-[10px] font-bold text-white tnum">
                   {i + 1}
                 </span>
@@ -454,7 +454,7 @@ function PhotoCard({
     >
       <div className="relative overflow-hidden rounded-lg bg-surface-2">
         <button type="button" onClick={onOpen} aria-label={`${t('photos.view')}: ${p.name}`} className="block aspect-[4/3] w-full">
-          <img src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
+          <img data-patient-photo src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
         </button>
         <div className="absolute start-1.5 top-1.5 grid grid-cols-4 gap-1 pointer-coarse:grid-cols-2 pointer-coarse:gap-1.5">
           <RoleToggle on={isCover} label={t('photos.tipCover')} icon={<Star />} onClick={() => void toggleCover()} />

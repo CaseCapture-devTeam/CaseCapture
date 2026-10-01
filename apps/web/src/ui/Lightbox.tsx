@@ -39,7 +39,7 @@ export function LightboxHost() {
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-[var(--z-modal)] flex flex-col bg-[rgb(6_9_14/0.94)]"
+          className="pointer-events-auto fixed inset-0 z-[var(--z-modal)] flex flex-col bg-[rgb(6_9_14/0.94)]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -62,6 +62,7 @@ export function LightboxHost() {
               key={items[index].src}
               src={items[index].src}
               alt=""
+              data-patient-photo
               className="max-h-full max-w-full rounded-lg object-contain shadow-lg"
               initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}

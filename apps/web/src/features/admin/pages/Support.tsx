@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, CheckCheck, ExternalLink, Inbox, MessageCircleMore, Phone, RotateCcw, Search, Send, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, CheckCheck, ExternalLink, Image as ImageIcon, Inbox, MessageCircleMore, Phone, RotateCcw, Search, Send, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import { SUPPORT_BODY_MAX, SUPPORT_POLL_ACTIVE_MS, SUPPORT_POLL_IDLE_AFTER_MS, SUPPORT_POLL_IDLE_MS, type AdminSupportThreadItem, type AdminSupportThreadResponse, type SupportLang, type SupportMessageDto } from '@casecapture/shared';
 import { Badge, Button, Card, EmptyState, IconButton, Input, PageHeader, Segmented, cx, inputCls } from '@/ui/primitives';
 import { Menu, toast } from '@/ui/overlays';
 import { useMediaQuery } from '@/lib/hooks';
 import { Conversation, type ChatMessage } from '@/features/support/parts';
+import type { ImageSource } from '@/features/support/ChatImage';
 import { canSend, mergeMessages, showCounter, visiblePending, type LocalMessage } from '@/features/support/logic';
 import { adminApi } from '../api';
 import { errorText } from '../errors';
@@ -196,6 +197,13 @@ function InboxList({ activeId }: { activeId?: string }) {
                     <span className="mt-1 flex items-center gap-2">
                       <span className={cx('min-w-0 flex-1 truncate text-[13px]', it.unread > 0 ? 'font-medium text-ink' : 'text-ink-3')}>
                         {it.lastSender === 'staff' ? t('console.support.you') : it.lastSender === 'bot' ? t('console.support.assistantPrefix') : ''}
+                        {it.previewImage && (
+                          <span className="inline-flex items-center gap-1 align-middle font-medium text-ink-2">
+                            <ImageIcon className="size-3.5" aria-hidden />
+                            {t('console.support.photo')}
+                            {it.preview ? ' · ' : ''}
+                          </span>
+                        )}
                         <bdi>{it.preview}</bdi>
                       </span>
                       {it.unread > 0 && (
@@ -274,6 +282,18 @@ function ThreadView({ id }: { id: string }) {
 
   const user = data?.thread.user;
   const messages = useMemo(() => data?.messages ?? [], [data?.messages]);
+  // Pictures are downloaded with the sign-in header into local addresses, kept per conversation and released when it closes.
+  // A new conversation gets a fresh cache (the id is the trigger, not an input).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const imageCache = useMemo(() => new Map<string, string>(), [id]);
+  useEffect(
+    () => () => {
+      for (const url of imageCache.values()) URL.revokeObjectURL(url);
+      imageCache.clear();
+    },
+    [imageCache],
+  );
+  const images = useMemo<ImageSource>(() => ({ load: (attachmentId) => adminApi.support.attachment(attachmentId), cache: imageCache }), [imageCache]);
   const all: ChatMessage[] = useMemo(() => {
     const local: ChatMessage[] = visiblePending(pending, messages).map((p) => ({
       id: `local:${p.clientId}`,
@@ -392,7 +412,7 @@ function ThreadView({ id }: { id: string }) {
         </div>
       </header>
 
-      <Conversation messages={all} viewer="staff" userName={user.name} onRetry={retry} onDiscard={(c) => setPending((p) => p.filter((x) => x.clientId !== c))} />
+      <Conversation messages={all} viewer="staff" userName={user.name} images={images} onRetry={retry} onDiscard={(c) => setPending((p) => p.filter((x) => x.clientId !== c))} />
 
       <ReplyBox key={id} userName={user.name} guess={guess} onSubmit={submit} />
     </Card>

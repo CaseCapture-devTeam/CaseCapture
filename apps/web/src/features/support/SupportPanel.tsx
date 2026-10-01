@@ -2,14 +2,23 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { LifeBuoy, Loader2, Phone, Send, ShieldCheck, WifiOff, X } from 'lucide-react';
+import { Camera, ImagePlus, LifeBuoy, Loader2, Phone, Send, ShieldCheck, WifiOff, X } from 'lucide-react';
 import { DEFAULT_SUPPORT_CHAT, SUPPORT_BODY_MAX, expectedReplyLine, firstNameOf, greetingText, quickOptions, supportHours, whatsappUrl, clockIn, type SupportLang } from '@casecapture/shared';
 import { Button, IconButton, cx, inputCls } from '@/ui/primitives';
+import { useLightbox } from '@/ui/Lightbox';
+import { supportApi } from './api';
 import { useMediaQuery } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { Conversation, QuickChips, Avatar, type ChatMessage } from './parts';
 import { canSend, shouldShowLocalGreeting, showCounter, visiblePending } from './logic';
-import { askQuick, closeSupport, dismissFailed, reloadSupport, retryMessage, sendMessage, touch, useSupport } from './store';
+import { askQuick, attachmentCache, closeSupport, dismissFailed, reloadSupport, retryMessage, sendMessage, sendPicture, touch, useSupport } from './store';
+import { PicturePreview, usePictureDraft } from './Preview';
+import { readContext } from './context';
+import { SUPPORT_UI_ATTR } from './screenshot';
+import type { ImageSource } from './ChatImage';
+
+/** Pictures in the dentist's chat are downloaded with the sign-in header and kept (as local addresses) until the chat is reset. */
+const dentistImages: ImageSource = { load: (id) => supportApi.attachment(id), cache: attachmentCache };
 
 /**
  * The support chat panel: full screen on phones, an anchored card on tablets and desktops (the page stays usable next to it).
@@ -31,7 +40,7 @@ export function SupportPanel() {
           <RDialog.Portal forceMount>
             {isPhone && (
               <RDialog.Overlay asChild forceMount>
-                <motion.div className="fixed inset-0 z-[var(--z-popover)] bg-[rgb(8_12_18/0.55)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: calm ? 0 : 0.16 }} />
+                <motion.div {...{ [SUPPORT_UI_ATTR]: '' }} className="fixed inset-0 z-[var(--z-popover)] bg-[rgb(8_12_18/0.55)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: calm ? 0 : 0.16 }} />
               </RDialog.Overlay>
             )}
             <RDialog.Content
@@ -50,12 +59,16 @@ export function SupportPanel() {
                   bubble.focus();
                 }
               }}
-              // A floating chat stays open while the dentist works in the page next to it.
+              // A floating chat stays open while the dentist works in the page next to it; a picture opened full screen is not "outside" either.
               onInteractOutside={(e) => {
-                if (!isPhone) e.preventDefault();
+                if (!isPhone || useLightbox.getState().index >= 0) e.preventDefault();
+              }}
+              onEscapeKeyDown={(e) => {
+                if (useLightbox.getState().index >= 0) e.preventDefault();
               }}
             >
               <motion.section
+                {...{ [SUPPORT_UI_ATTR]: '' }}
                 className={cx(
                   'fixed z-[var(--z-popover)] flex flex-col overflow-hidden bg-surface shadow-lg outline-none',
                   'inset-0 pt-[env(safe-area-inset-top)]',
@@ -91,6 +104,12 @@ function PanelBody({ lang, titleRef, composerRef, focusComposer }: { lang: Suppo
   const online = useSupport((s) => s.online);
   const status = useSupport((s) => s.status);
   const name = firstNameOf(user?.name ?? '');
+  const { draft, capture, attach, clear } = usePictureDraft();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const openPicker = () => fileRef.current?.click();
+  const pickFile = (file: File | undefined) => {
+    if (file) void attach(file);
+  };
 
   const all: ChatMessage[] = useMemo(() => {
     const local: ChatMessage[] = visiblePending(pending, messages).map((p) => ({
@@ -104,6 +123,7 @@ function PanelBody({ lang, titleRef, composerRef, focusComposer }: { lang: Suppo
       clientId: p.clientId,
       createdAt: p.createdAt,
       local: p.status,
+      imageUrl: p.image?.url,
     }));
     return [...messages, ...local];
   }, [messages, pending]);
@@ -195,25 +215,72 @@ function PanelBody({ lang, titleRef, composerRef, focusComposer }: { lang: Suppo
               </button>
             </div>
           )}
-          <Conversation
-            messages={all}
-            viewer="user"
-            typing={typing}
-            leading={leading}
-            quickChips
-            onQuick={askQuick}
-            lastBotOffer={quickOptions(lang, ['talk_to_human'])}
-            onRetry={retryMessage}
-            onDiscard={dismissFailed}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            tabIndex={-1}
+            aria-hidden
+            onChange={(e) => {
+              pickFile(e.target.files?.[0]);
+              e.target.value = '';
+            }}
           />
-          <Composer composerRef={composerRef} focusOnMount={focusComposer} online={online} resolved={status === 'resolved'} waHref={waHref} />
+          {draft ? (
+            <PicturePreview
+              draft={draft}
+              online={online}
+              onSend={(picture, note) => {
+                sendPicture({ blob: picture.blob, width: picture.width, height: picture.height, note, context: readContext(lang) });
+                clear();
+              }}
+              onRetake={() => {
+                if (draft.kind === 'attached' || (draft.kind === 'error' && draft.source === 'attached') || (draft.kind === 'busy' && draft.source === 'attached')) openPicker();
+                else void capture();
+              }}
+              onCancel={clear}
+            />
+          ) : (
+            <>
+              <Conversation
+                messages={all}
+                viewer="user"
+                typing={typing}
+                leading={leading}
+                quickChips
+                onQuick={askQuick}
+                lastBotOffer={quickOptions(lang, ['talk_to_human'])}
+                images={dentistImages}
+                onRetry={retryMessage}
+                onDiscard={dismissFailed}
+              />
+              <Composer composerRef={composerRef} focusOnMount={focusComposer} online={online} resolved={status === 'resolved'} waHref={waHref} onCapture={() => void capture()} onPick={openPicker} />
+            </>
+          )}
         </>
       )}
     </>
   );
 }
 
-function Composer({ composerRef, focusOnMount, online, resolved, waHref }: { composerRef: RefObject<HTMLTextAreaElement>; focusOnMount: boolean; online: boolean; resolved: boolean; waHref: string | null }) {
+function Composer({
+  composerRef,
+  focusOnMount,
+  online,
+  resolved,
+  waHref,
+  onCapture,
+  onPick,
+}: {
+  composerRef: RefObject<HTMLTextAreaElement>;
+  focusOnMount: boolean;
+  online: boolean;
+  resolved: boolean;
+  waHref: string | null;
+  onCapture: () => void;
+  onPick: () => void;
+}) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const ok = canSend(text, { online });
@@ -272,7 +339,13 @@ function Composer({ composerRef, focusOnMount, online, resolved, waHref }: { com
         <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
         {t('support.privacy')}
       </p>
-      <div className="flex items-end gap-2">
+      <div className="flex items-end gap-1.5">
+        <IconButton label={t('support.capture')} className="!size-11 shrink-0" onClick={onCapture} disabled={!online}>
+          <Camera className="size-5" aria-hidden />
+        </IconButton>
+        <IconButton label={t('support.attach')} className="!size-11 shrink-0" onClick={onPick} disabled={!online}>
+          <ImagePlus className="size-5" aria-hidden />
+        </IconButton>
         <textarea
           ref={composerRef}
           value={text}

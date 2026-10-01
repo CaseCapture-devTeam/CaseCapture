@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { RECEIPT_MAX_BYTES, type ReceiptMime } from '@casecapture/shared';
+import { RECEIPT_MAX_BYTES, SUPPORT_IMAGE_MAX_BYTES, type ReceiptMime, type SupportImageMime } from '@casecapture/shared';
 
 /** Where uploaded bytes live: a local folder on Node (`filesNode.ts`), Cloudflare KV on Workers (same interface). */
 export interface FileStorage {
@@ -104,4 +104,53 @@ export function checkReceipt(bytes: Uint8Array): ReceiptCheck {
   const file = detectReceiptType(bytes);
   if (!file) return { ok: false, reason: 'unsupported_type' };
   return { ok: true, file, sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length };
+}
+
+// ---------------------------------------------------------------- support pictures
+
+/** Width and height read from a JPEG or PNG header, or null when the file is cut off or malformed. */
+export function readImageSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+    if (bytes.length < 24) return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { width: view.getUint32(16), height: view.getUint32(20) };
+  }
+  if (!startsWith(bytes, [0xff, 0xd8, 0xff])) return null;
+  let i = 2;
+  while (i + 9 < bytes.length) {
+    if (bytes[i] !== 0xff) {
+      i += 1;
+      continue;
+    }
+    const marker = bytes[i + 1]!;
+    if (marker === 0xff) {
+      i += 1;
+      continue;
+    }
+    // Start-of-frame markers carry the size (C4, C8 and CC are not frames).
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { width: (bytes[i + 7]! << 8) | bytes[i + 8]!, height: (bytes[i + 5]! << 8) | bytes[i + 6]! };
+    }
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      i += 2;
+      continue;
+    }
+    i += 2 + ((bytes[i + 2]! << 8) | bytes[i + 3]!);
+  }
+  return null;
+}
+
+export type SupportImageCheck =
+  | { ok: true; mime: SupportImageMime; width: number; height: number; size: number }
+  | { ok: false; reason: 'empty' | 'too_large' | 'unsupported_type' };
+
+/** A support picture: a real JPEG or PNG (by its first bytes, not its name), at most 1.5 MB, with a readable size. */
+export function checkSupportImage(bytes: Uint8Array): SupportImageCheck {
+  if (bytes.length === 0) return { ok: false, reason: 'empty' };
+  if (bytes.length > SUPPORT_IMAGE_MAX_BYTES) return { ok: false, reason: 'too_large' };
+  const file = detectReceiptType(bytes);
+  if (!file || (file.mime !== 'image/jpeg' && file.mime !== 'image/png')) return { ok: false, reason: 'unsupported_type' };
+  const size = readImageSize(bytes);
+  if (!size || size.width < 1 || size.height < 1 || size.width > 10_000 || size.height > 10_000) return { ok: false, reason: 'unsupported_type' };
+  return { ok: true, mime: file.mime, width: size.width, height: size.height, size: bytes.length };
 }

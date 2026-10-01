@@ -80,7 +80,8 @@ export function createAdminRoutes(deps: AppDeps): Hono {
   // Console answers hold accounts and money details: never let a browser or proxy keep a copy.
   app.use('/admin/*', async (c, next) => {
     await next();
-    c.header('Cache-Control', 'no-store');
+    // Downloads (support pictures) set their own, equally strict, header.
+    if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
   });
 
   // ---- who am I (any staff member)

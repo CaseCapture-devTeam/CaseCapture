@@ -5,7 +5,9 @@ import type { AppDeps } from '../app.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { auditCtx } from '../services/audit.js';
-import { adminSupportSummary, getThreadForStaff, listThreads, setThreadStatus, staffReply } from '../services/support.js';
+import { adminSupportSummary, getAttachmentForStaff, getThreadForStaff, listThreads, purgeExpiredAttachments, setThreadStatus, staffReply } from '../services/support.js';
+import { sendError } from '../lib/errors.js';
+import { imageResponse } from './support.js';
 import { parseQuery, uuidParam } from './adminHelpers.js';
 
 const listQuerySchema = z.object({
@@ -21,7 +23,7 @@ const threadQuerySchema = z.object({ after: z.coerce.number().int().min(0).optio
 /** The owner console's support inbox. Everything needs `support.reply`. Only resolve / reopen are audited (not every message). */
 export function createAdminSupportRoutes(deps: AppDeps): Hono {
   const app = new Hono();
-  const { db, now } = deps;
+  const { db, now, storage } = deps;
   const perm = requirePermission(deps.config, db, 'support.reply');
   const ctxOf = (c: Parameters<typeof getStaff>[0]) => auditCtx(c, getStaff(c).userId, now());
 
@@ -29,6 +31,7 @@ export function createAdminSupportRoutes(deps: AppDeps): Hono {
 
   app.get('/admin/support/threads', perm, async (c) => {
     const q = parseQuery(c, listQuerySchema);
+    await purgeExpiredAttachments(deps).catch(() => undefined);
     return c.json(await listThreads(db, { status: q.status, unread: q.unread === '1', needsHuman: q.needsHuman === '1', q: q.q, cursor: q.cursor, limit: q.limit }, now()));
   });
 
@@ -37,6 +40,12 @@ export function createAdminSupportRoutes(deps: AppDeps): Hono {
     const q = parseQuery(c, threadQuerySchema);
     // Opening a conversation marks it read (markRead=0 lets the page poll without clearing the unread count while nobody looks).
     return c.json(await getThreadForStaff(db, id, { after: q.after, markRead: q.markRead !== '0' }, now()));
+  });
+
+  app.get('/admin/support/attachments/:id', perm, async (c) => {
+    const file = await getAttachmentForStaff({ db, storage }, uuidParam(c, 'id', 'Picture'));
+    if (!file) return sendError(c, 404, 'not_found', 'Picture not found.');
+    return imageResponse(file);
   });
 
   app.post('/admin/support/threads/:id/messages', perm, async (c) => {

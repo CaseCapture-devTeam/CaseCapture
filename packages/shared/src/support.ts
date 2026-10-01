@@ -41,6 +41,39 @@ const lang = z.enum(SUPPORT_LANGS, 'lang_invalid');
 const body = z.string('text_invalid').trim().min(1, 'text_invalid').max(SUPPORT_BODY_MAX, 'text_invalid');
 
 export const supportSendSchema = z.strictObject({ body, clientId, lang: lang.optional() });
+
+// ---------------------------------------------------------------- pictures (screenshots) and the context sent with them
+
+/** A picture is a JPEG or PNG of at most 1.5 MB (the app shrinks it first); a dentist may send 10 per day. */
+export const SUPPORT_IMAGE_MAX_BYTES = 1_500_000;
+export const SUPPORT_IMAGE_DAILY_LIMIT = 10;
+export const SUPPORT_IMAGE_MIMES = ['image/jpeg', 'image/png'] as const;
+export type SupportImageMime = (typeof SUPPORT_IMAGE_MIMES)[number];
+/** Pictures are deleted this many days after the conversation was marked resolved. */
+export const SUPPORT_ATTACHMENT_RETENTION_DAYS = 30;
+
+/**
+ * What the app adds to a picture so staff can see where the dentist was. No personal data and no free text:
+ * the path has its ids removed (letters, slashes and hyphens only), everything else is a fixed shape.
+ */
+export const supportContextSchema = z.strictObject({
+  path: z.string('context_invalid').regex(/^[A-Za-z/-]{1,80}$/, 'context_invalid'),
+  appVersion: z.string('context_invalid').regex(/^[\w.+-]{1,32}$/, 'context_invalid'),
+  lang,
+  theme: z.enum(['light', 'dark'], 'context_invalid'),
+  viewport: z.string('context_invalid').regex(/^\d{2,5}x\d{2,5}$/, 'context_invalid'),
+  online: z.boolean('context_invalid'),
+  plan: z.string('context_invalid').regex(/^[\w-]{1,32}$/, 'context_invalid'),
+});
+export type SupportContextMeta = z.infer<typeof supportContextSchema>;
+
+/** The text fields of the multipart form that carries a picture (the `image` part is checked separately). */
+export const supportImageFieldsSchema = z.strictObject({
+  body: z.string('text_invalid').trim().max(SUPPORT_BODY_MAX, 'text_invalid').optional(),
+  clientId,
+  lang: lang.optional(),
+  meta: z.string('context_invalid').max(1000, 'context_invalid').optional(),
+});
 export const supportQuickSchema = z.strictObject({ id: z.enum(QUICK_REPLY_IDS, 'quick_invalid'), lang: lang.optional(), clientId: clientId.optional() });
 export const supportStatusSchema = z.strictObject({ status: z.enum(SUPPORT_STATUSES, 'status_invalid') });
 
@@ -49,6 +82,14 @@ export const supportStatusSchema = z.strictObject({ status: z.enum(SUPPORT_STATU
 export interface QuickOption {
   id: QuickReplyId;
   label: string;
+}
+
+export interface SupportAttachmentDto {
+  id: string;
+  mime: SupportImageMime;
+  width: number;
+  height: number;
+  size: number;
 }
 
 export interface SupportMessageDto {
@@ -66,6 +107,10 @@ export interface SupportMessageDto {
   /** The id the sender made for it (lets the app match its own unsent copy); automatic messages derive theirs from the message they answer. */
   clientId: string | null;
   createdAt: string;
+  /** The picture sent with this message, while it is still kept. */
+  attachment?: SupportAttachmentDto;
+  /** Where the dentist was when they sent a picture (no personal data). */
+  meta?: SupportContextMeta;
 }
 
 export interface SupportHours {
@@ -121,6 +166,8 @@ export interface AdminSupportThreadItem {
   lastMessageAt: string;
   lastSender: SupportSender;
   preview: string;
+  /** The last message has a picture (the list shows a "Photo" label when there is no text). */
+  previewImage: boolean;
 }
 
 export interface AdminSupportThreadList {

@@ -649,6 +649,8 @@ export const supportThreads = sqliteTable(
     /** The last message from the dentist or staff (bot messages do not move this). */
     lastMessageAt: nowColumn('last_message_at'),
     lastUserMessageAt: tsOptional('last_user_message_at'),
+    /** When staff last marked it resolved (null while open). Pictures are deleted 30 days after this. */
+    resolvedAt: tsOptional('resolved_at'),
     /** Messages from the dentist that no staff member has opened yet. */
     unreadStaff: integer('unread_staff').notNull().default(0),
     /** Staff messages the dentist has not opened yet. */
@@ -675,7 +677,7 @@ export const supportMessages = sqliteTable(
     authorId: text('author_id').references(() => users.id, { onDelete: 'set null' }),
     body: text('body').notNull(),
     kind: text('kind').notNull().default('text'),
-    /** {options:[{id,label}]} for quick replies; {quick:id} on a dentist's tapped choice. */
+    /** {options:[{id,label}]} for quick replies; {quick:id} on a dentist's tapped choice; {context:{path,appVersion,...}} on a message sent with a picture. */
     meta: jsonColumn('meta'),
     /** Which automatic message this is ('greeting', 'followup', 'qa:payment_status'...); on a dentist's tapped choice, the choice. */
     botKey: text('bot_key'),
@@ -689,5 +691,30 @@ export const supportMessages = sqliteTable(
     check('support_messages_sender_check', sql`${table.sender} IN ('user', 'staff', 'bot')`),
     check('support_messages_kind_check', sql`${table.kind} IN ('text', 'quick_replies')`),
     check('support_messages_body_check', sql`length(${table.body}) >= 1 AND length(${table.body}) <= 2000`),
+  ],
+);
+
+/** One picture per message (a screenshot or a photo of the dentist's screen). The bytes live in file storage under `storageKey`. */
+export const supportAttachments = sqliteTable(
+  'support_attachments',
+  {
+    id: idColumn(),
+    messageId: integer('message_id')
+      .notNull()
+      .references(() => supportMessages.id, { onDelete: 'cascade' }),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => supportThreads.id, { onDelete: 'cascade' }),
+    storageKey: text('storage_key').notNull(),
+    mime: text('mime').notNull(),
+    size: integer('size').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    createdAt: nowColumn('created_at'),
+  },
+  (table) => [
+    uniqueIndex('support_attachments_message_unique').on(table.messageId),
+    index('support_attachments_thread_idx').on(table.threadId, table.createdAt),
+    check('support_attachments_mime_check', sql`${table.mime} IN ('image/jpeg', 'image/png')`),
   ],
 );

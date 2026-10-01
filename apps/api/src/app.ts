@@ -53,7 +53,12 @@ export function createApp(deps: AppDeps): Hono {
   const legalBodyLimit = bodyLimit({ maxSize: 1024 * 1024 });
   // The content document (every specialty with all its chips) is far bigger than an ordinary request. These routes only.
   const contentBodyLimit = bodyLimit({ maxSize: 2 * 1024 * 1024 });
+  // A support message may carry one picture (at most 1.5 MB) plus a few small fields. Plain JSON messages keep the default limit.
+  const supportImageBodyLimit = bodyLimit({ maxSize: 2 * 1024 * 1024 });
   app.use('*', (c, next) => {
+    if (c.req.path === '/v1/support/messages' && c.req.method === 'POST' && (c.req.header('content-type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
+      return supportImageBodyLimit(c, next);
+    }
     if (c.req.path === '/v1/sync') return syncBodyLimit(c, next);
     if (c.req.path === '/v1/payment-requests' && c.req.method === 'POST') return paymentBodyLimit(c, next);
     if (c.req.path === '/v1/admin/settings/payments/qr' && c.req.method === 'POST') return qrBodyLimit(c, next);

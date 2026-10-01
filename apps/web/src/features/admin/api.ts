@@ -182,6 +182,8 @@ export const adminApi = {
     reply: async (id: string, body: string, clientId: string): Promise<SupportMessageDto[]> =>
       (await authedCall<{ messages: SupportMessageDto[] }>('POST', `/admin/support/threads/${id}/messages`, { body, clientId })).messages,
     setStatus: async (id: string, status: SupportStatus) => (await authedCall<{ thread: { id: string; status: SupportStatus; needsHuman: boolean } }>('POST', `/admin/support/threads/${id}/status`, { status })).thread,
+    /** A picture needs the sign-in header, so it is downloaded and shown from a local address. */
+    attachment: (id: string) => authedBlob(`/admin/support/attachments/${id}`),
   },
   packs: {
     list: async (): Promise<AdminPackDto[]> => (await get<{ packs: AdminPackDto[] }>('/admin/packs')).packs,

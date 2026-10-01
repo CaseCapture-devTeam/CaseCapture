@@ -69,7 +69,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
       <Link to={c.deletedAt ? '#' : `/cases/${c.id}`} className="flex flex-1 flex-col" aria-label={c.patient.name || t('editor.untitled')}>
         <div className="relative aspect-[16/10] overflow-hidden bg-surface-2">
           {url ? (
-            <img src={url} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]" />
+            <img data-patient-photo src={url} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]" />
           ) : (
             <div className="grid size-full place-items-center text-ink-3">
               <ImageIcon className="size-7 opacity-50" />
@@ -91,7 +91,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
           <div className="flex items-start gap-2.5">
             <SpecialtyIcon id={sp.id} size="sm" />
             <div className="min-w-0 flex-1">
-              <h3 className="truncate text-[15px] font-bold text-ink">{c.patient.name || t('editor.untitled')}</h3>
+              <h3 data-patient-field className="truncate text-[15px] font-bold text-ink">{c.patient.name || t('editor.untitled')}</h3>
               <p className="truncate text-[12.5px] text-ink-3">
                 {i18n.language === 'ar' ? sp.nameAr : sp.name} · {c.casetype}
               </p>
@@ -151,9 +151,9 @@ export function CaseRow({ c, actions }: { c: CaseRecord; actions: CaseActions })
       className="group flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors duration-150 hover:bg-surface-2 [-webkit-touch-callout:none]"
     >
       <Link to={c.deletedAt ? '#' : `/cases/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-        <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-surface-2">{url && <img src={url} alt="" className="size-full object-cover" loading="lazy" />}</div>
+        <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-surface-2">{url && <img data-patient-photo src={url} alt="" className="size-full object-cover" loading="lazy" />}</div>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[14.5px] font-semibold text-ink">{c.patient.name || t('editor.untitled')}</div>
+          <div data-patient-field className="truncate text-[14.5px] font-semibold text-ink">{c.patient.name || t('editor.untitled')}</div>
           <div className="truncate text-[12.5px] text-ink-3">
             {i18n.language === 'ar' ? sp.nameAr : sp.name} · {c.casetype}
             {c.patient.cc ? ` · “${c.patient.cc}”` : ''}

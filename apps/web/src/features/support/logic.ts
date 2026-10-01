@@ -4,6 +4,7 @@ import {
   SUPPORT_POLL_ACTIVE_MS,
   SUPPORT_POLL_IDLE_AFTER_MS,
   SUPPORT_POLL_IDLE_MS,
+  type SupportContextMeta,
   type SupportMessageDto,
   type SupportSender,
 } from '@casecapture/shared';
@@ -39,6 +40,8 @@ export interface LocalMessage {
   body: string;
   createdAt: string;
   status: 'sending' | 'failed';
+  /** A picture waiting to be confirmed: kept (with its blob) so a failed send can be tried again. */
+  image?: { blob: Blob; url: string; width: number; height: number; context: SupportContextMeta };
 }
 
 /** Unsent messages that the server already returned (a poll can beat the reply to the send) are not shown twice. */

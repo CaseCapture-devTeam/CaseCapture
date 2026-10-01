@@ -138,7 +138,7 @@ export default function Editor() {
         </Link>
         <SpecialtyIcon id={sp.id} size="sm" className="hidden sm:grid" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[15.5px] font-bold leading-tight text-ink">{c.patient.name || t('editor.untitled')}</div>
+          <div data-patient-field className="truncate text-[15.5px] font-bold leading-tight text-ink">{c.patient.name || t('editor.untitled')}</div>
           <div className="flex items-center gap-2 truncate text-[12.5px] text-ink-3">
             <span className="truncate">{ar ? sp.nameAr : sp.name} · {c.casetype}</span>
             <SaveStatus />
@@ -376,7 +376,7 @@ function PhotoStrip() {
             title={t('editor.referenceHint')}
             className="size-12 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-2 transition-transform duration-150 hover:scale-105"
           >
-            <img src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
+            <img data-patient-photo src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
           </button>
         ))}
       </div>

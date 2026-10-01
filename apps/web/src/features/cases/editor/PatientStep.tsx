@@ -128,6 +128,7 @@ export function PatientStep() {
           <Field label={t('patient.name')} htmlFor="p-name">
             <Input
               id="p-name"
+              data-patient-field
               value={c.patient.name}
               placeholder={t('patient.namePh')}
               readOnly={locked}
@@ -139,6 +140,7 @@ export function PatientStep() {
           <Field label={t('patient.fileNo')} htmlFor="p-file">
             <Input
               id="p-file"
+              data-patient-field
               value={c.patient.fileNo}
               readOnly={locked}
               aria-readonly={locked || undefined}

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { SUPPORT_SUMMARY_MS, quickLabel, type QuickReplyId, type SupportHours, type SupportLang, type SupportMessageDto, type SupportStatus } from '@casecapture/shared';
+import { SUPPORT_SUMMARY_MS, quickLabel, type QuickReplyId, type SupportContextMeta, type SupportHours, type SupportLang, type SupportMessageDto, type SupportStatus } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { isApiError } from '@/features/auth/api';
 import { supportApi } from './api';
@@ -184,6 +184,11 @@ const newId = (): string => (typeof crypto !== 'undefined' && 'randomUUID' in cr
 async function deliver(clientId: string, run: () => Promise<{ messages: SupportMessageDto[]; thread: { status: SupportStatus } }>) {
   try {
     const res = await run();
+    // The picture just sent is already on screen: keep it for the confirmed message so it does not flash or download again.
+    const sentImage = get().pending.find((p) => p.clientId === clientId)?.image;
+    const att = res.messages.find((m) => m.clientId === clientId)?.attachment;
+    if (sentImage && att) attachmentCache.set(att.id, sentImage.url);
+    else if (sentImage) URL.revokeObjectURL(sentImage.url);
     // The confirmed copy goes in first; the unsent one disappears right after (it is hidden as soon as its id shows up anyway).
     receive(res.messages, true);
     set((s) => ({ pending: s.pending.filter((p) => p.clientId !== clientId), status: res.thread.status, online: true }));
@@ -195,6 +200,23 @@ async function deliver(clientId: string, run: () => Promise<{ messages: SupportM
     if (isApiError(e) && e.code === 'offline') set({ online: false });
     set((s) => ({ pending: s.pending.map((p) => (p.clientId === clientId ? { ...p, status: 'failed' as const } : p)) }));
   }
+}
+
+/** Pictures already shown in the chat, by attachment id (object URLs). Cleared with the conversation. */
+export const attachmentCache = new Map<string, string>();
+
+function clearAttachmentCache() {
+  for (const url of attachmentCache.values()) URL.revokeObjectURL(url);
+  attachmentCache.clear();
+}
+
+/** Send a picture (already shrunk to a JPEG) with an optional note and the page context. It shows at once like a text message. */
+export function sendPicture(input: { blob: Blob; width: number; height: number; note: string; context: SupportContextMeta }) {
+  const clientId = newId();
+  const image = { blob: input.blob, url: URL.createObjectURL(input.blob), width: input.width, height: input.height, context: input.context };
+  set((s) => ({ pending: [...s.pending, { clientId, body: input.note.trim(), createdAt: new Date().toISOString(), status: 'sending', image }] }));
+  touch();
+  void deliver(clientId, () => supportApi.sendImage(image.blob, input.note.trim(), clientId, lang(), image.context));
 }
 
 export function sendMessage(body: string) {
@@ -210,7 +232,7 @@ export function retryMessage(clientId: string) {
   const p = get().pending.find((x) => x.clientId === clientId);
   if (!p) return;
   set((s) => ({ pending: s.pending.map((x) => (x.clientId === clientId ? { ...x, status: 'sending' as const } : x)) }));
-  void deliver(clientId, () => supportApi.send(p.body, clientId, lang()));
+  void deliver(clientId, () => (p.image ? supportApi.sendImage(p.image.blob, p.body, clientId, lang(), p.image.context) : supportApi.send(p.body, clientId, lang())));
 }
 
 /** The dentist tapped a quick question: their choice shows at once, the answer follows behind the typing dots. */
@@ -222,6 +244,8 @@ export function askQuick(id: QuickReplyId) {
 }
 
 export function dismissFailed(clientId: string) {
+  const image = get().pending.find((p) => p.clientId === clientId)?.image;
+  if (image) URL.revokeObjectURL(image.url);
   set((s) => ({ pending: s.pending.filter((p) => p.clientId !== clientId) }));
 }
 
@@ -278,5 +302,7 @@ export function resetSupport() {
   seen.clear();
   queue = [];
   failures = 0;
+  for (const p of get().pending) if (p.image) URL.revokeObjectURL(p.image.url);
+  clearAttachmentCache();
   set(initial());
 }

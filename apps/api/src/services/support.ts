@@ -1,8 +1,10 @@
 import { sql, type SQL } from 'drizzle-orm';
 import {
   QUICK_REPLY_IDS,
+  SUPPORT_ATTACHMENT_RETENTION_DAYS,
   SUPPORT_FOLLOWUP_AFTER_MS,
   SUPPORT_GREETING_QUIET_MS,
+  SUPPORT_IMAGE_DAILY_LIMIT,
   SUPPORT_PAGE_SIZE,
   casesLeft,
   casesLeftText,
@@ -27,6 +29,8 @@ import {
   type QuickOption,
   type QuickReplyId,
   type SupportChatSettings,
+  type SupportContextMeta,
+  type SupportImageMime,
   type SupportLang,
   type SupportMessageDto,
   type SupportPollResponse,
@@ -36,11 +40,12 @@ import {
   type SupportSummaryResponse,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { guardExists, optimistic, queryRows, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
+import { guard, guardExists, optimistic, queryRows, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { likeCi, likePattern, num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
 import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
 import { auditStmt, type AuditCtx } from './audit.js';
+import { newStorageKey, type FileStorage } from './files.js';
 import { listOwnRequests } from './billing.js';
 import { getCreditsSettings, getSupportSettings } from './consoleSettings.js';
 import { getEntitlement } from './entitlement.js';
@@ -76,31 +81,47 @@ interface MessageRow {
   bot_key: string | null;
   client_id: string | null;
   created_at: number;
+  att_id: string | null;
+  att_mime: string | null;
+  att_width: number | null;
+  att_height: number | null;
+  att_size: number | null;
 }
 
-const MESSAGE_SELECT = sql`select m.id, m.sender, u.name as author_name, m.body, m.kind, m.meta, m.bot_key, m.client_id, m.created_at
-  from support_messages m left join users u on u.id = m.author_id`;
+const MESSAGE_SELECT = sql`select m.id, m.sender, u.name as author_name, m.body, m.kind, m.meta, m.bot_key, m.client_id, m.created_at,
+    a.id as att_id, a.mime as att_mime, a.width as att_width, a.height as att_height, a.size as att_size
+  from support_messages m left join users u on u.id = m.author_id left join support_attachments a on a.message_id = m.id`;
+
+/** The body stored for a picture sent without a note (the table needs at least one character). */
+const IMAGE_ONLY_BODY = ' ';
 
 function toMessageDto(row: MessageRow): SupportMessageDto {
   let options: QuickOption[] | null = null;
-  if (row.kind === 'quick_replies' && row.meta) {
+  let context: SupportContextMeta | undefined;
+  if (row.meta) {
     try {
-      const parsed = JSON.parse(row.meta) as { options?: QuickOption[] };
-      options = Array.isArray(parsed.options) ? parsed.options : null;
+      const parsed = JSON.parse(row.meta) as { options?: QuickOption[]; context?: SupportContextMeta };
+      if (row.kind === 'quick_replies') options = Array.isArray(parsed.options) ? parsed.options : null;
+      if (parsed.context && typeof parsed.context === 'object') context = parsed.context;
     } catch {
       options = null;
     }
   }
+  const attachment = row.att_id
+    ? { id: row.att_id, mime: row.att_mime as SupportImageMime, width: Number(row.att_width), height: Number(row.att_height), size: Number(row.att_size) }
+    : undefined;
   return {
     id: Number(row.id),
     sender: row.sender as SupportSender,
     authorName: row.sender === 'staff' && row.author_name ? firstNameOf(row.author_name) || row.author_name : null,
-    body: row.body,
+    body: row.sender === 'user' && row.body === IMAGE_ONLY_BODY ? '' : row.body,
     kind: row.kind === 'quick_replies' ? 'quick_replies' : 'text',
     options,
     botKey: row.bot_key,
     clientId: row.client_id,
     createdAt: new Date(Number(row.created_at)).toISOString(),
+    ...(attachment ? { attachment } : {}),
+    ...(context ? { meta: context } : {}),
   };
 }
 
@@ -143,6 +164,16 @@ const asLang = (lang: string | undefined): SupportLang => (lang === 'ar' ? 'ar' 
 export interface SupportDeps {
   db: Db;
   now: () => number;
+  /** Where pictures are kept (needed to send, read and clean up pictures). */
+  storage?: FileStorage;
+}
+
+/** A checked picture ready to store (the route has already verified type, size and dimensions). */
+export interface SupportImageInput {
+  bytes: Uint8Array;
+  mime: SupportImageMime;
+  width: number;
+  height: number;
 }
 
 export interface SupportUser {
@@ -216,7 +247,12 @@ export async function supportSummary(db: Db, userId: string): Promise<SupportSum
  * The first message, or one after six quiet hours, is followed by the assistant's greeting with the quick-question chips;
  * the greeting's own guard ("nothing else was said in the last six hours") makes two simultaneous messages greet once.
  */
-export async function sendUserMessage(deps: SupportDeps, user: SupportUser, input: { body: string; clientId: string; lang?: string }): Promise<SupportSendResponse> {
+export async function sendUserMessage(
+  deps: SupportDeps,
+  user: SupportUser,
+  input: { body: string; clientId: string; lang?: string; context?: SupportContextMeta },
+  image?: SupportImageInput,
+): Promise<SupportSendResponse> {
   const { db } = deps;
   const now = deps.now();
   const lang = asLang(input.lang);
@@ -229,21 +265,105 @@ export async function sendUserMessage(deps: SupportDeps, user: SupportUser, inpu
   const since = now - SUPPORT_GREETING_QUIET_MS;
   const cid = input.clientId;
 
-  await db.batch([
+  // A picture is saved to storage first; the batch then points to it (and a duplicate or a tripped limit removes it again).
+  let storageKey: string | null = null;
+  if (image) {
+    if (!deps.storage) throw new Error('File storage is not configured.');
+    storageKey = newStorageKey();
+    await deps.storage.put(storageKey, image.bytes, image.mime);
+  }
+  const msgMeta = input.context ? JSON.stringify({ context: input.context }) : null;
+  const items: BatchItem<'sqlite'>[] = [
     ensureThread(db, user.id, now),
+    // The daily limit is checked inside the batch; a repeat of a message that is already saved always passes.
+    ...(image
+      ? [
+          guard(
+            db,
+            sql`exists (select 1 from support_messages m join support_threads t on t.id = m.thread_id where t.user_id = ${user.id} and m.client_id = ${cid})
+              or (select count(*) from support_attachments a join support_threads t on t.id = a.thread_id where t.user_id = ${user.id} and a.created_at > ${now - 24 * 60 * 60_000}) < ${SUPPORT_IMAGE_DAILY_LIMIT}`,
+          ),
+        ]
+      : []),
     // Counters first, and only when this message is new (a retry finds it and changes nothing).
     db.run(sql`update support_threads set last_message_at = ${now}, last_user_message_at = ${now}, status = 'open', unread_staff = unread_staff + 1
       where user_id = ${user.id} and not exists (select 1 from support_messages m where m.thread_id = support_threads.id and m.client_id = ${cid})`),
-    db.run(sql`insert or ignore into support_messages (thread_id, sender, body, kind, client_id, created_at)
-      select id, 'user', ${input.body}, 'text', ${cid}, ${now} from support_threads where user_id = ${user.id}`),
+    db.run(sql`insert or ignore into support_messages (thread_id, sender, body, kind, meta, client_id, created_at)
+      select id, 'user', ${input.body === '' ? IMAGE_ONLY_BODY : input.body}, 'text', ${msgMeta}, ${cid}, ${now} from support_threads where user_id = ${user.id}`),
+    ...(image && storageKey
+      ? [
+          db.run(sql`insert or ignore into support_attachments (id, message_id, thread_id, storage_key, mime, size, width, height, created_at)
+            select ${crypto.randomUUID()}, m.id, m.thread_id, ${storageKey}, ${image.mime}, ${image.bytes.length}, ${image.width}, ${image.height}, ${now}
+            from support_messages m join support_threads t on t.id = m.thread_id where t.user_id = ${user.id} and m.client_id = ${cid}`),
+        ]
+      : []),
     db.run(sql`insert or ignore into support_messages (thread_id, sender, body, kind, meta, bot_key, client_id, created_at)
       select t.id, 'bot', ${greeting}, 'quick_replies', ${meta}, 'greeting', ${`greeting:${cid}`}, ${now} from support_threads t
       where t.user_id = ${user.id}
         and not exists (select 1 from support_messages m where m.thread_id = t.id and coalesce(m.client_id, '') <> ${cid} and m.created_at > ${since})`),
-  ]);
+  ];
+  const stored = await runAtomic(db, items);
+  if (!stored) {
+    // The only guard is the daily limit: nothing was written, so the stored picture is not needed.
+    if (storageKey) await deps.storage!.delete(storageKey).catch(() => undefined);
+    throw new ApiError(429, 'image_limit', `You can send up to ${SUPPORT_IMAGE_DAILY_LIMIT} pictures a day. Please try again tomorrow or describe the problem in words.`);
+  }
 
   const thread = (await threadOfUser(db, user.id))!;
-  return { messages: await loadByClientIds(db, thread.id, [cid, `greeting:${cid}`]), thread: { status: thread.status as SupportStatus } };
+  const messages = await loadByClientIds(db, thread.id, [cid, `greeting:${cid}`]);
+  // A repeat of an already saved message keeps the first picture: drop the copy stored for this call.
+  if (storageKey) {
+    const [row] = await queryRows<{ storage_key: string }>(db, sql`select a.storage_key from support_attachments a join support_messages m on m.id = a.message_id where m.thread_id = ${thread.id} and m.client_id = ${cid}`);
+    if (row && row.storage_key !== storageKey) await deps.storage!.delete(storageKey).catch(() => undefined);
+  }
+  return { messages, thread: { status: thread.status as SupportStatus } };
+}
+
+// ---------------------------------------------------------------- pictures: read and retention
+
+export interface StoredAttachment {
+  mime: SupportImageMime;
+  bytes: Uint8Array;
+}
+
+async function readAttachment(storage: FileStorage, row: { storage_key: string; mime: string } | undefined): Promise<StoredAttachment | null> {
+  if (!row) return null;
+  const bytes = await storage.get(row.storage_key);
+  return bytes ? { mime: row.mime as SupportImageMime, bytes } : null;
+}
+
+/** A picture for the dentist who owns the thread; null for anyone else (same answer as "does not exist"). */
+export async function getOwnAttachment(deps: { db: Db; storage: FileStorage }, userId: string, id: string): Promise<StoredAttachment | null> {
+  const [row] = await queryRows<{ storage_key: string; mime: string }>(
+    deps.db,
+    sql`select a.storage_key, a.mime from support_attachments a join support_threads t on t.id = a.thread_id where a.id = ${id} and t.user_id = ${userId} limit 1`,
+  );
+  return readAttachment(deps.storage, row);
+}
+
+/** A picture for staff (the route checks `support.reply`). */
+export async function getAttachmentForStaff(deps: { db: Db; storage: FileStorage }, id: string): Promise<StoredAttachment | null> {
+  const [row] = await queryRows<{ storage_key: string; mime: string }>(deps.db, sql`select storage_key, mime from support_attachments where id = ${id} limit 1`);
+  return readAttachment(deps.storage, row);
+}
+
+/**
+ * Retention without a scheduler: pictures of conversations resolved more than 30 days ago are deleted (file and row)
+ * whenever the dentist's chat or the inbox list is read. A few at a time, so one read never does much work.
+ */
+export async function purgeExpiredAttachments(deps: SupportDeps, limit = 25): Promise<number> {
+  if (!deps.storage) return 0;
+  const cutoff = deps.now() - SUPPORT_ATTACHMENT_RETENTION_DAYS * 24 * 60 * 60_000;
+  const rows = await queryRows<{ id: string; storage_key: string }>(
+    deps.db,
+    sql`select a.id, a.storage_key from support_attachments a join support_threads t on t.id = a.thread_id
+      where t.status = 'resolved' and t.resolved_at is not null and t.resolved_at < ${cutoff} limit ${limit}`,
+  );
+  for (const row of rows) {
+    await deps.storage.delete(row.storage_key).catch(() => undefined);
+    await deps.db.run(sql`delete from support_attachments where id = ${row.id}`);
+  }
+  return rows.length;
 }
 
 // ---------------------------------------------------------------- dentist: quick questions
@@ -384,6 +504,7 @@ interface AdminThreadRow {
   plan_en: string | null;
   plan_ar: string | null;
   preview: string | null;
+  last_has_image: number | null;
   last_sender: string | null;
 }
 
@@ -403,7 +524,8 @@ function toAdminUser(row: Pick<AdminThreadRow, 'uid' | 'name' | 'phone' | 'email
 
 const THREAD_SELECT = (now: number): SQL => sql`select t.id, t.status, t.needs_human, t.unread_staff, t.last_message_at, t.created_at,
     u.id as uid, u.name, u.phone, u.email, ${PLAN_OF_USER(now)} as plan_raw,
-    (select substr(m.body, 1, 140) from support_messages m where m.thread_id = t.id order by (m.sender = 'bot'), m.id desc limit 1) as preview,
+    (select substr(trim(m.body), 1, 140) from support_messages m where m.thread_id = t.id order by (m.sender = 'bot'), m.id desc limit 1) as preview,
+    (select exists (select 1 from support_attachments a where a.message_id = m.id) from support_messages m where m.thread_id = t.id order by (m.sender = 'bot'), m.id desc limit 1) as last_has_image,
     (select m.sender from support_messages m where m.thread_id = t.id order by (m.sender = 'bot'), m.id desc limit 1) as last_sender
   from support_threads t join users u on u.id = t.user_id`;
 
@@ -439,6 +561,7 @@ export async function listThreads(db: Db, filter: ThreadListFilter, now: number)
         lastMessageAt: new Date(num(r.last_message_at)).toISOString(),
         lastSender: (r.last_sender ?? 'user') as SupportSender,
         preview: r.preview ?? '',
+        previewImage: num(r.last_has_image) === 1,
       }),
     ),
     nextCursor: rows.length > limit ? encodeOffsetCursor(offset + limit) : null,
@@ -483,7 +606,7 @@ export async function setThreadStatus(db: Db, ctx: AuditCtx, threadId: string, s
     if (row.status === status) return { id: row.id, status, needsHuman: num(row.needs_human) === 1 };
     const done = await runAtomic(db, [
       guardExists(db, sql`select 1 from support_threads where id = ${threadId} and status = ${row.status}`),
-      db.run(sql`update support_threads set status = ${status}, needs_human = case when ${status} = 'resolved' then 0 else needs_human end where id = ${threadId}`),
+      db.run(sql`update support_threads set status = ${status}, resolved_at = ${status === 'resolved' ? ctx.now : null}, needs_human = case when ${status} = 'resolved' then 0 else needs_human end where id = ${threadId}`),
       auditStmt(db, ctx, status === 'resolved' ? 'support.resolved' : 'support.reopened', { type: 'support_thread', id: threadId }, { status: row.status }, { status }, { userId: row.uid }),
     ]);
     return done ? { id: row.id, status, needsHuman: status === 'resolved' ? false : num(row.needs_human) === 1 } : RETRY;

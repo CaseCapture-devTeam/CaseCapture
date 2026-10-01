@@ -388,6 +388,7 @@ describe('permissions', () => {
       ['GET', `/v1/admin/support/threads/${ghost}`],
       ['POST', `/v1/admin/support/threads/${ghost}/messages`, { body: 'x', clientId: 'abcdefgh1' }],
       ['POST', `/v1/admin/support/threads/${ghost}/status`, { status: 'resolved' }],
+      ['GET', `/v1/admin/support/attachments/${ghost}`],
     ];
     const allowed = new Set(['owner', 'manager', 'support']);
     for (const role of ['user', ...STAFF_ROLES] as const) {

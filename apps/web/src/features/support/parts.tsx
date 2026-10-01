@@ -4,11 +4,12 @@ import { AlertCircle, Bot, ChevronDown, RotateCw } from 'lucide-react';
 import type { QuickOption, QuickReplyId, SupportMessageDto } from '@casecapture/shared';
 import { cx } from '@/ui/primitives';
 import { dayLabelOf, groupMessages, type Cluster } from './logic';
+import { ChatImage, ContextLine, type ImageSource } from './ChatImage';
 
 /** Message bubbles, day separators, typing dots and quick-question chips, shared by the dentist's chat and the console's inbox (which mirrors it). */
 
 /** A message on screen: a real one, or one the dentist wrote that the server has not confirmed yet. */
-export type ChatMessage = Omit<SupportMessageDto, 'id'> & { id: number | string; local?: 'sending' | 'failed' };
+export type ChatMessage = Omit<SupportMessageDto, 'id'> & { id: number | string; local?: 'sending' | 'failed'; /** A picture still being sent (a local address). */ imageUrl?: string };
 
 export type Viewer = 'user' | 'staff';
 
@@ -74,21 +75,44 @@ export function QuickChips({ options, onPick, disabled }: { options: QuickOption
 
 const timeOf = (iso: string, lang: string) => new Date(iso).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
 
-function Bubble({ m, mine, onRetry, onDiscard }: { m: ChatMessage; mine: boolean; onRetry?: (clientId: string) => void; onDiscard?: (clientId: string) => void }) {
+function Bubble({
+  m,
+  mine,
+  images,
+  showContext,
+  onRetry,
+  onDiscard,
+}: {
+  m: ChatMessage;
+  mine: boolean;
+  images?: ImageSource;
+  showContext?: boolean;
+  onRetry?: (clientId: string) => void;
+  onDiscard?: (clientId: string) => void;
+}) {
   const { t, i18n } = useTranslation();
+  const hasImage = Boolean(m.imageUrl || m.attachment);
   return (
-    <div className={cx('flex min-w-0 max-w-[82%] flex-col', mine ? 'items-end' : 'items-start')}>
-      <p
-        dir="auto"
-        className={cx(
-          'whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[14.5px] leading-relaxed',
-          mine ? 'rounded-ee-md border border-accent/25 bg-accent-soft text-ink' : 'rounded-es-md bg-surface-2 text-ink',
-          m.local === 'sending' && 'opacity-70',
-          m.local === 'failed' && '!border-danger/50 !bg-danger-soft',
-        )}
-      >
-        {m.body}
-      </p>
+    <div className={cx('flex min-w-0 max-w-[82%] flex-col gap-1', mine ? 'items-end' : 'items-start')}>
+      {hasImage && (
+        <div className={cx(m.local === 'sending' && 'opacity-70', m.local === 'failed' && 'rounded-xl ring-2 ring-danger/50')}>
+          <ChatImage attachment={m.attachment} localUrl={m.imageUrl} source={images} />
+        </div>
+      )}
+      {m.body.trim() !== '' && (
+        <p
+          dir="auto"
+          className={cx(
+            'whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[14.5px] leading-relaxed',
+            mine ? 'rounded-ee-md border border-accent/25 bg-accent-soft text-ink' : 'rounded-es-md bg-surface-2 text-ink',
+            m.local === 'sending' && 'opacity-70',
+            m.local === 'failed' && '!border-danger/50 !bg-danger-soft',
+          )}
+        >
+          {m.body}
+        </p>
+      )}
+      {showContext && m.meta && <ContextLine meta={m.meta} />}
       {m.local === 'failed' && m.clientId ? (
         <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[12px] font-medium text-danger">
           <span className="inline-flex items-center gap-1">
@@ -114,12 +138,14 @@ function ClusterView({
   cluster,
   viewer,
   userName,
+  images,
   onRetry,
   onDiscard,
 }: {
   cluster: Cluster<ChatMessage>;
   viewer: Viewer;
   userName?: string;
+  images?: ImageSource;
   onRetry?: (clientId: string) => void;
   onDiscard?: (clientId: string) => void;
 }) {
@@ -140,7 +166,7 @@ function ClusterView({
       {cluster.messages.map((m, i) => (
         <div key={m.id} className={cx('msg-in flex w-full items-end gap-2', mine && 'flex-row-reverse')}>
           {!mine && (i === cluster.messages.length - 1 ? <Avatar kind={cluster.sender === 'bot' ? 'bot' : 'person'} name={name} /> : <span className="size-7 shrink-0" aria-hidden />)}
-          <Bubble m={m} mine={mine} onRetry={onRetry} onDiscard={onDiscard} />
+          <Bubble m={m} mine={mine} images={images} showContext={viewer === 'staff'} onRetry={onRetry} onDiscard={onDiscard} />
         </div>
       ))}
     </div>
@@ -191,6 +217,7 @@ export function Conversation({
   quickChips,
   onQuick,
   lastBotOffer,
+  images,
   onRetry,
   onDiscard,
   empty,
@@ -206,6 +233,8 @@ export function Conversation({
   onQuick?: (id: QuickReplyId) => void;
   /** Chips for the "anything else?" row after an assistant answer. */
   lastBotOffer?: QuickOption[];
+  /** Where pictures in this conversation are downloaded from. */
+  images?: ImageSource;
   onRetry?: (clientId: string) => void;
   onDiscard?: (clientId: string) => void;
   empty?: ReactNode;
@@ -213,7 +242,7 @@ export function Conversation({
   const { t } = useTranslation();
   const days = useMemo(() => groupMessages(messages), [messages]);
   const last = messages[messages.length - 1];
-  const changeKey = `${messages.length}:${last?.id ?? ''}:${last?.local ?? ''}:${typing ? 1 : 0}`;
+  const changeKey = `${messages.length}:${last?.id ?? ''}:${last?.local ?? ''}:${typing ? 1 : 0}:${last?.attachment ? 1 : 0}`;
   const { ref, newBelow, toBottom, onScroll } = useStickyScroll(changeKey);
 
   // The newest quick_replies message keeps its chips; older ones lose them so the screen does not fill with buttons.
@@ -241,7 +270,7 @@ export function Conversation({
             <DaySeparator dayKey={day.key} />
             {day.clusters.map((cluster, i) => (
               <div key={`${cluster.messages[0]!.id}:${i}`} className="flex flex-col gap-2">
-                <ClusterView cluster={cluster} viewer={viewer} userName={userName} onRetry={onRetry} onDiscard={onDiscard} />
+                <ClusterView cluster={cluster} viewer={viewer} userName={userName} images={images} onRetry={onRetry} onDiscard={onDiscard} />
                 {quickChips && viewer === 'user' &&
                   cluster.messages.map((m) =>
                     m.id === chipMessageId && m.options ? <QuickChips key={`chips-${m.id}`} options={m.options} onPick={(id) => onQuick?.(id)} /> : null,

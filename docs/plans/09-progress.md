@@ -50,3 +50,19 @@ Not done / not checked: see "Open items" at the bottom.
 - Dark mode of the chat was not visually checked (it uses only theme tokens).
 - Rate limiter for the chat endpoints is the existing in-memory one (per Worker isolate), like the other endpoints.
 - Preview/production D1: run `wrangler d1 migrations apply` for `0002` and `0003` before deploying.
+
+## Part 2b - Screenshots in the chat
+### Server + shared  -- DONE
+- [x] Migration `0004_support_attachments` (table `support_attachments`, `support_threads.resolved_at`); the `meta` column already existed on messages (context is stored as `{context:{...}}`)
+- [x] Shared: `supportContextSchema` (strict, path letters/slashes/hyphens only), `supportImageFieldsSchema`, DTO `attachment?` + `meta?`, `previewImage` on inbox items
+- [x] `POST /v1/support/messages` accepts multipart (`body`, `clientId`, `lang`, `meta`, `image`); JPEG/PNG by magic bytes, at most 1.5 MB, 10 per day (429 `image_limit`), idempotent by clientId; 2 MB body limit for multipart only
+- [x] `GET /v1/support/attachments/:id` (owner of the thread) and `GET /v1/admin/support/attachments/:id` (`support.reply`), `private, no-store`, nosniff, inline
+- [x] Retention: pictures of threads resolved 30+ days ago are deleted lazily (dentist poll and inbox list)
+- [x] Tests: `routes/supportImages.test.ts` + permission matrix row in `support.test.ts`
+### Web  -- NOT DONE YET
+- [x] `html2canvas-pro` added; lazy `import()` only when capturing (own chunk, not in the main bundle)
+- [x] `features/support/screenshot.ts`: one capture, two copies (hidden: photos pixelated + names covered on the picture; real screen), `downscale` (1600 px, JPEG, under 1.5 MB), pure helpers with tests; `data-patient-photo` / `data-patient-field` tags added to PhotosStep, PhotoStrip (Editor), CaseCard/CaseRow, Lightbox, Dashboard title, PatientStep, Editor header
+- [x] Composer: "Capture this screen" + "Attach a picture"; in-panel preview (privacy switch ON by default for captures, reminder for attached pictures, note, Send / Retake / Cancel); sending/failed/retry like text; tap to enlarge with the Lightbox (now works above the phone chat); friendly fallback if capture fails; EN + AR
+- [x] Owner Console: picture thumbnail (authed download, object URLs revoked), context line, "Photo" label in the inbox list
+- [x] Tests: `screenshot.test.ts`, `Preview.ui.test.tsx`; web/api/shared test suites, typecheck, lint (0 errors) and one vite build pass
+- Not done: not checked in a real browser (no browser run was requested); the capture result on iOS Safari and with nested scrolling lists is untested; apply D1 migration `0004` to preview/prod before deploying.
