@@ -48,3 +48,16 @@ export function useMediaQuery(q: string) {
   }, [q]);
   return m;
 }
+
+/** Is the main pointer a finger (phones and tablets)? False without matchMedia (tests, old browsers). */
+export function isCoarsePointer(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+}
+
+/**
+ * Whether a text field may grab focus the moment it appears. True only with a mouse or keyboard: on a phone or tablet
+ * focusing a field opens the on-screen keyboard, which covers half the screen before the person asked to type.
+ */
+export function useAutoFocus(): boolean {
+  return !isCoarsePointer();
+}

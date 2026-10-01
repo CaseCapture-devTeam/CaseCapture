@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAutoFocus } from '@/lib/hooks';
 import { ArrowLeft, KeyRound, ShieldCheck } from 'lucide-react';
 import { Button } from '@/ui/primitives';
 import { AuthHeading } from './AuthLayout';
@@ -14,6 +15,7 @@ import { useSession } from './session';
  */
 export function MfaStep({ mfaToken, onBack }: { mfaToken: string; onBack: () => void }) {
   const { t } = useTranslation();
+  const autoFocus = useAutoFocus();
   const completeMfa = useSession((s) => s.completeMfa);
   const [mode, setMode] = useState<MfaMode>('code');
   const [value, setValue] = useState('');
@@ -73,7 +75,7 @@ export function MfaStep({ mfaToken, onBack }: { mfaToken: string; onBack: () => 
             inputMode="numeric"
             autoComplete="one-time-code"
             name="otp"
-            autoFocus
+            autoFocus={autoFocus}
             dir="ltr"
             className="rtl:text-right text-center text-[22px] font-semibold tracking-[0.5em] tnum"
             aria-required
@@ -89,7 +91,7 @@ export function MfaStep({ mfaToken, onBack }: { mfaToken: string; onBack: () => 
             autoCapitalize="none"
             spellCheck={false}
             name="recovery"
-            autoFocus
+            autoFocus={autoFocus}
             dir="ltr"
             className="rtl:text-right font-mono tracking-wider"
             aria-required

@@ -18,6 +18,7 @@ import { LogoutDialog } from '@/features/auth/LogoutDialog';
 import { MaintenanceBanner } from '@/features/appconfig/MaintenanceBanner';
 import { SyncPausedBanner } from '@/features/auth/VerifyBanner';
 import { SupportHost } from '@/features/support/SupportHost';
+import { InstallRailCard } from '@/features/install/InstallRailCard';
 import { openSupport, useSupport } from '@/features/support/store';
 import { useTheme } from './stores';
 import { useNavMenu } from './navMenu';
@@ -87,7 +88,7 @@ export function AppShell() {
   // page needs every pixel), the rail stays slim and the expanded menu opens as a panel over the page instead.
   const pushMode = isLg && !inEditor;
   const compact = !pushMode || collapsed;
-  const toggleExpanded = pushMode ? () => setCollapsed((c) => !c) : showMenu;
+  const toggleExpanded = pushMode ? () => setCollapsed((c) => !c) : () => showMenu('start');
   const expanded = pushMode ? !collapsed : menuOpen;
 
   return (
@@ -143,7 +144,7 @@ export function AppShell() {
             <Tab to="/settings" icon={<Settings className="size-[22px]" />} label={t('nav.settings')} />
             <button
               type="button"
-              onClick={showMenu}
+              onClick={() => showMenu('end')}
               aria-haspopup="dialog"
               aria-expanded={menuOpen}
               className="flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-ink-3 transition-colors duration-150 hover:text-ink"
@@ -249,6 +250,7 @@ function RailBody({
         />
         <RailButton compact={compact} icon={<ThemeIcon className="size-5" />} label={t(`settings.${mode}`)} onClick={() => setMode(nextMode)} />
         <div className="mt-2 flex flex-col gap-1 border-t border-white/10 pt-3">
+          <InstallRailCard compact={compact} />
           {user && <AccountRow name={user.name} email={user.email} compact={compact} onNavigate={onNavigate} />}
           <RailButton
             compact={compact}
@@ -284,10 +286,13 @@ function RailBody({
 function MenuPanel({ navItems, onNewCase, onLogout }: { navItems: readonly NavItem[]; onNewCase: () => void; onLogout: () => void }) {
   const { t, i18n } = useTranslation();
   const open = useNavMenu((s) => s.open);
+  const side = useNavMenu((s) => s.side);
   const setOpen = useNavMenu((s) => s.set);
   const calm = useReducedMotion();
   const rtl = i18n.dir() === 'rtl';
-  const from = rtl ? '100%' : '-100%';
+  // The start side is the left in English and the right in Arabic; the end side is the opposite one.
+  const fromRight = (side === 'start') === rtl;
+  const from = fromRight ? '100%' : '-100%';
 
   return (
     <RDialog.Root open={open} onOpenChange={setOpen}>
@@ -305,7 +310,11 @@ function MenuPanel({ navItems, onNewCase, onLogout }: { navItems: readonly NavIt
             </RDialog.Overlay>
             <RDialog.Content asChild forceMount aria-describedby={undefined}>
               <motion.aside
-                className="fixed inset-y-0 start-0 z-[var(--z-drawer)] flex w-[min(288px,86vw)] flex-col bg-rail px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-lg outline-none"
+                data-side={side}
+                className={cx(
+                  'fixed inset-y-0 z-[var(--z-drawer)] flex w-[min(288px,86vw)] flex-col bg-rail px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-lg outline-none',
+                  side === 'end' ? 'end-0' : 'start-0',
+                )}
                 initial={{ x: from }}
                 animate={{ x: 0 }}
                 exit={{ x: from, transition: { duration: calm ? 0 : 0.14, ease: 'easeIn' } }}
@@ -317,7 +326,10 @@ function MenuPanel({ navItems, onNewCase, onLogout }: { navItems: readonly NavIt
                     type="button"
                     aria-label={t('common.close')}
                     title={t('common.close')}
-                    className="absolute end-2 top-[max(0.75rem,env(safe-area-inset-top))] grid size-11 place-items-center rounded-xl text-rail-text transition-colors duration-150 hover:bg-rail-active/70 hover:text-white"
+                    className={cx(
+                      'absolute top-[max(0.75rem,env(safe-area-inset-top))] grid size-11 place-items-center rounded-xl text-rail-text transition-colors duration-150 hover:bg-rail-active/70 hover:text-white',
+                      side === 'end' ? 'start-2' : 'end-2',
+                    )}
                   >
                     <X className="size-5" />
                   </button>

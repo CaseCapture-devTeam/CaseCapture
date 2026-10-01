@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useTranslation } from 'react-i18next';
+import { useAutoFocus } from '@/lib/hooks';
 import { KeyRound, Lock, MailPlus, MoreHorizontal, RotateCcw, ShieldAlert, ShieldCheck, UserMinus, X } from 'lucide-react';
 import { PERMISSIONS, STAFF_ROLES, type Permission, type RolesResponse, type StaffInviteDto, type StaffRole, type TeamMemberDto } from '@casecapture/shared';
 import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, cx, inputCls } from '@/ui/primitives';
@@ -247,6 +248,7 @@ function MembersTab() {
 
 function InviteDialog({ open, onClose, onInvited }: { open: boolean; onClose: () => void; onInvited: (i: StaffInviteDto) => void }) {
   const { t } = useTranslation();
+  const autoFocus = useAutoFocus();
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<StaffRole>('viewer');
@@ -308,7 +310,7 @@ function InviteDialog({ open, onClose, onInvited }: { open: boolean; onClose: ()
         }}
       >
         <Field label={t('console.team.inviteName')} htmlFor="inv-name">
-          <Input id="inv-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus className={errors.name ? '!border-danger' : undefined} aria-invalid={!!errors.name || undefined} />
+          <Input id="inv-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus={autoFocus} className={errors.name ? '!border-danger' : undefined} aria-invalid={!!errors.name || undefined} />
           {errors.name && <p role="alert" className="text-[12.5px] font-medium text-danger">{fieldErrorText(t, errors.name)}</p>}
         </Field>
         <Field label={t('console.team.inviteEmail')} htmlFor="inv-email">

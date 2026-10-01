@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useAutoFocus } from '@/lib/hooks';
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, Field, IconButton, Input, Switch, cx } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
@@ -142,6 +143,7 @@ export default function SpecialtiesPage() {
 
 function NewSpecialtyDialog({ open, onOpenChange, existing, onCreate }: { open: boolean; onOpenChange: (o: boolean) => void; existing: (id: string) => 'invalid' | 'taken' | null; onCreate: (id: string, en: string, ar: string) => void }) {
   const { t } = useTranslation();
+  const autoFocus = useAutoFocus();
   const [en, setEn] = useState('');
   const [ar, setAr] = useState('');
   const [id, setId] = useState('');
@@ -199,7 +201,7 @@ function NewSpecialtyDialog({ open, onOpenChange, existing, onCreate }: { open: 
             id="new-sp-en"
             dir="ltr"
             value={en}
-            autoFocus
+            autoFocus={autoFocus}
             onChange={(e) => {
               setEn(e.target.value);
               if (!idEdited) setId(slugify(e.target.value));

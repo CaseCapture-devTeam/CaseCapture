@@ -104,6 +104,16 @@ describe('ChipEditor in the browser', () => {
     expect(out(h)).toEqual(['b', 'a', 'c']);
   });
 
+  it('Backspace removes the focused chip once; holding the key (repeat) does not eat the rest', () => {
+    const h = mount(<Harness initial={['a', 'b', 'c']} />);
+    const chip = (name: string) => [...h.querySelectorAll<HTMLButtonElement>('li button')].find((x) => x.textContent === name)!;
+    key(chip('b'), 'Backspace', { repeat: true });
+    key(chip('b'), 'Delete', { repeat: true });
+    expect(out(h)).toEqual(['a', 'b', 'c']);
+    key(chip('b'), 'Backspace');
+    expect(out(h)).toEqual(['a', 'c']);
+  });
+
   it('click to edit, Enter saves; a duplicate rename is refused', () => {
     const h = mount(<Harness initial={['a', 'b']} />);
     const a = [...h.querySelectorAll<HTMLButtonElement>('li button')].find((x) => x.textContent === 'a')!;

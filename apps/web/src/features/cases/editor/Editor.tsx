@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleAlert, Cloud, FileDown, Menu as MenuIcon, Redo2, Undo2 } from 'lucide-react';
 import { useEditor, getSpecialty, useSpecialties } from '@/app/stores';
 import { useNavMenu } from '@/app/navMenu';
+import { useKeyboardOpen } from '@/app/keyboardSafe';
 import { Button, EmptyState, IconButton, cx } from '@/ui/primitives';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { useLightbox } from '@/ui/Lightbox';
@@ -31,6 +32,7 @@ export default function Editor() {
   useSpecialties((s) => s.custom);
   const scroller = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery('(min-width: 1024px)');
+  const keyboardOpen = useKeyboardOpen();
 
   useEffect(() => {
     void open(id);
@@ -121,7 +123,7 @@ export default function Editor() {
         {/* Phones have no side rail: this opens the same menu the rail expands into. */}
         <button
           type="button"
-          onClick={() => useNavMenu.getState().show()}
+          onClick={() => useNavMenu.getState().show('start')}
           aria-label={t('nav.menu')}
           aria-haspopup="dialog"
           title={t('nav.menu')}
@@ -220,7 +222,7 @@ export default function Editor() {
           )}
 
           <div className="flex min-h-0 flex-1">
-            <div ref={scroller} className="scroll-thin min-w-0 flex-1 overflow-y-auto">
+            <div ref={scroller} className="scroll-thin min-w-0 flex-1 overflow-y-auto [overflow-anchor:auto]">
               {current !== 'photos' && current !== 'export' && <PhotoStrip />}
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
@@ -252,7 +254,7 @@ export default function Editor() {
       </div>
 
       {/* Bottom bar — phone & tablet */}
-      {!wide && (
+      {!wide && !keyboardOpen && (
         <div className="safe-bottom z-[var(--z-sticky)] flex shrink-0 items-center gap-2 border-t border-line bg-surface px-3 py-2.5">
           <IconButton label={t('common.back')} variant="secondary" disabled={idx <= 0} onClick={() => move(-1)}>
             <ChevronLeft className="size-5 rtl:rotate-180" />

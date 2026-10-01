@@ -5,6 +5,13 @@ import { accountExtra, appConfig, authExtra, legal, profile } from './console/mi
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
   nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', admin: 'Console', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
+  install: {
+    title: 'Install the app', hint: 'Opens faster and works offline.', cta: 'Install', done: 'CaseCapture is installed',
+    why: 'Add CaseCapture to this device and open it like any other app.',
+    benefitFast: 'Opens in one tap, full screen', benefitOffline: 'Keeps working without internet',
+    iosStep1: 'Tap the Share button in Safari', iosStep2: 'Choose “Add to Home Screen”',
+    manualStep1: '1. Open your browser’s menu (⋮ or ⋯).', manualStep2: '2. Choose “Install app” or “Add to Home screen”.',
+  },
   common: {
     save: 'Save', cancel: 'Cancel', close: 'Close', delete: 'Delete', remove: 'Remove', add: 'Add', edit: 'Edit', done: 'Done',
     back: 'Back', next: 'Next', undo: 'Undo', redo: 'Redo', search: 'Search', optional: 'optional', open: 'Open', rename: 'Rename',
@@ -72,7 +79,7 @@ const en = {
     ccPick: 'Common complaints', ccTapAdd: 'Tap to add', ccTapRemove: 'Tap to remove', ccAdded: 'Added “{{phrase}}”', ccRemoved: 'Removed “{{phrase}}”',
   },
   findings: { title: 'Key findings', subtitle: 'Highlights for the cover slide. Flag anything clinically important.', add: 'Add finding', flag: 'Flag', flagged: 'Flagged', quickAdd: 'Suggestions', placeholder: 'Type a finding & press Enter', flagHint: 'Tap a finding to flag it as important', empty: 'No findings yet — tap a suggestion or type one.' },
-  chips: { add: 'Add', selected: 'Added items', typeEnter: 'Type & press Enter…', suggestions: 'Suggestions', learnedHint: 'Learned from your cases', pin: 'Pin to top', unpin: 'Unpin', hide: 'Hide suggestion', highlight: 'Click to highlight in the file', showMore: 'Show {{count}} more', showLess: 'Show less' },
+  chips: { add: 'Add', selected: 'Added items', typeEnter: 'Type & press Enter…', suggestions: 'Suggestions', learnedHint: 'Learned from your cases', pin: 'Pin to top', unpin: 'Unpin', hide: 'Hide suggestion', highlight: 'Click to highlight in the file', showMore: 'Show {{count}} more', showLess: 'Show less', pickedTap: 'Picked — tap to remove' },
   problem: { subtitle: 'Add points per column. Click a point to highlight it (yellow) in the final file. Empty columns are hidden.' },
   plan: { subtitle: 'Choose the case type, then add one or more values per row.', addRow: 'Add row', rowLabel: 'Row label', removeRow: 'Remove row', valuePh: 'Add a value & press Enter…' },
   justify: { subtitle: 'Why did you choose each part of the plan? Your usual reasons are suggested first.', empty: 'Fill in the treatment plan first — your choices appear here to justify.', placeholder: 'Why this choice?', autofill: 'Fill with my usual reasons', filled: 'Filled {{count}} rationales' },

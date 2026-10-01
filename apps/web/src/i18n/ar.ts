@@ -7,6 +7,13 @@ import { accountExtra, appConfig, authExtra, legal, profile } from './console/mi
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
   nav: { menu: 'القائمة', main: 'التنقل الرئيسي', home: 'الرئيسية', cases: 'الحالات', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', admin: 'لوحة التحكم', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
+  install: {
+    title: 'ثبّت التطبيق', hint: 'يفتح أسرع ويعمل بدون إنترنت.', cta: 'تثبيت', done: 'تم تثبيت CaseCapture',
+    why: 'أضف CaseCapture إلى هذا الجهاز وافتحه مثل أي تطبيق آخر.',
+    benefitFast: 'يفتح بلمسة واحدة وبملء الشاشة', benefitOffline: 'يستمر في العمل بدون إنترنت',
+    iosStep1: 'اضغط زر المشاركة في Safari', iosStep2: 'اختر «إضافة إلى الشاشة الرئيسية»',
+    manualStep1: '١. افتح قائمة المتصفح (⋮ أو ⋯).', manualStep2: '٢. اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».',
+  },
   common: {
     save: 'حفظ', cancel: 'إلغاء', close: 'إغلاق', delete: 'حذف', remove: 'إزالة', add: 'إضافة', edit: 'تعديل', done: 'تم',
     back: 'رجوع', next: 'التالي', undo: 'تراجع', redo: 'إعادة', search: 'بحث', optional: 'اختياري', open: 'فتح', rename: 'إعادة تسمية',
@@ -74,7 +81,7 @@ const ar = {
     ccPick: 'شكاوى شائعة', ccTapAdd: 'اضغط للإضافة', ccTapRemove: 'اضغط للإزالة', ccAdded: 'تمت إضافة «{{phrase}}»', ccRemoved: 'تمت إزالة «{{phrase}}»',
   },
   findings: { title: 'أهم النتائج', subtitle: 'أبرز النقاط لشريحة الغلاف. ضع علامة على أي نقطة مهمة سريريًا.', add: 'إضافة نتيجة', flag: 'تنبيه', flagged: 'مُنبَّه', quickAdd: 'اقتراحات', placeholder: 'اكتب نتيجة واضغط Enter', flagHint: 'اضغط على النتيجة لتمييزها كمهمة', empty: 'لا توجد نتائج بعد — اختر اقتراحًا أو اكتب واحدة.' },
-  chips: { add: 'إضافة', selected: 'العناصر المضافة', typeEnter: 'اكتب واضغط Enter…', suggestions: 'اقتراحات', learnedHint: 'تعلّمها من حالاتك', pin: 'تثبيت في الأعلى', unpin: 'إلغاء التثبيت', hide: 'إخفاء الاقتراح', highlight: 'اضغط للتمييز في الملف', showMore: 'عرض {{count}} أخرى', showLess: 'عرض أقل' },
+  chips: { add: 'إضافة', selected: 'العناصر المضافة', typeEnter: 'اكتب واضغط Enter…', suggestions: 'اقتراحات', learnedHint: 'تعلّمها من حالاتك', pin: 'تثبيت في الأعلى', unpin: 'إلغاء التثبيت', hide: 'إخفاء الاقتراح', highlight: 'اضغط للتمييز في الملف', showMore: 'عرض {{count}} أخرى', showLess: 'عرض أقل', pickedTap: 'مُختار — اضغط للإزالة' },
   problem: { subtitle: 'أضف النقاط في كل عمود. اضغط على نقطة لتمييزها (بالأصفر) في الملف النهائي. الأعمدة الفارغة تُخفى.' },
   plan: { subtitle: 'اختر نوع الحالة، ثم أضف قيمة أو أكثر لكل صف.', addRow: 'إضافة صف', rowLabel: 'عنوان الصف', removeRow: 'حذف الصف', valuePh: 'أضف قيمة واضغط Enter…' },
   justify: { subtitle: 'لماذا اخترت كل جزء من الخطة؟ تظهر أسبابك المعتادة أولًا.', empty: 'املأ خطة العلاج أولًا — ستظهر اختياراتك هنا لتبريرها.', placeholder: 'لماذا هذا الاختيار؟', autofill: 'املأ بأسبابي المعتادة', filled: 'تمت تعبئة {{count}} مبررات' },

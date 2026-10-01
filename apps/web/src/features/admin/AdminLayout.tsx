@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import * as RDialog from '@radix-ui/react-dialog';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronRight, Languages, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, SunMoon, X } from 'lucide-react';
 import { BrandLogo } from '@/ui/BrandLogo';
@@ -127,6 +128,9 @@ function Breadcrumb() {
 
 export function AdminLayout() {
   const { t, i18n } = useTranslation();
+  const calm = useReducedMotion();
+  // The drawer opens from the start side: the left in English, the right in Arabic.
+  const drawerFrom = i18n.dir() === 'rtl' ? '100%' : '-100%';
   const me = useAdmin((s) => s.me);
   const { mode, setMode } = useTheme();
   const user = useSession((s) => s.user);
@@ -209,27 +213,44 @@ export function AdminLayout() {
 
       {/* Sidebar: phone drawer */}
       <RDialog.Root open={drawer} onOpenChange={setDrawer}>
-        <RDialog.Portal>
-          <RDialog.Overlay className="fixed inset-0 z-[var(--z-modal)] bg-[rgb(8_12_18/0.55)] md:hidden" />
-          <RDialog.Content
-            aria-label={t('console.nav.label')}
-            className="fixed inset-y-0 start-0 z-[var(--z-modal)] flex w-[288px] max-w-[86vw] flex-col bg-rail px-3 py-4 shadow-lg outline-none md:hidden"
-          >
-            <RDialog.Title className="sr-only">{t('console.nav.label')}</RDialog.Title>
-            <RDialog.Description className="sr-only">{t('console.title')}</RDialog.Description>
-            <div className="flex items-center justify-between">
-              <SidebarHead compact={false} />
-              <RDialog.Close asChild>
-                <IconButton label={t('common.close')} className="text-rail-text hover:!bg-rail-active hover:!text-white">
-                  <X className="size-5" />
-                </IconButton>
-              </RDialog.Close>
-            </div>
-            <div className="scroll-thin mt-5 min-h-0 flex-1 overflow-y-auto">
-              <NavList compact={false} onNavigate={() => setDrawer(false)} />
-            </div>
-          </RDialog.Content>
-        </RDialog.Portal>
+        <AnimatePresence>
+          {drawer && (
+            <RDialog.Portal forceMount>
+              <RDialog.Overlay asChild forceMount>
+                <motion.div
+                  className="fixed inset-0 z-[var(--z-modal)] bg-[rgb(8_12_18/0.55)] md:hidden"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: calm ? 0 : 0.16 }}
+                />
+              </RDialog.Overlay>
+              <RDialog.Content asChild forceMount aria-label={t('console.nav.label')}>
+                <motion.div
+                  className="fixed inset-y-0 start-0 z-[var(--z-modal)] flex w-[288px] max-w-[86vw] flex-col bg-rail px-3 py-4 shadow-lg outline-none md:hidden"
+                  initial={{ x: drawerFrom }}
+                  animate={{ x: 0 }}
+                  exit={{ x: drawerFrom, transition: { duration: calm ? 0 : 0.14, ease: 'easeIn' } }}
+                  transition={{ duration: calm ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+                >
+                  <RDialog.Title className="sr-only">{t('console.nav.label')}</RDialog.Title>
+                  <RDialog.Description className="sr-only">{t('console.title')}</RDialog.Description>
+                  <div className="flex items-center justify-between">
+                    <SidebarHead compact={false} />
+                    <RDialog.Close asChild>
+                      <IconButton label={t('common.close')} className="text-rail-text hover:!bg-rail-active hover:!text-white">
+                        <X className="size-5" />
+                      </IconButton>
+                    </RDialog.Close>
+                  </div>
+                  <div className="scroll-thin mt-5 min-h-0 flex-1 overflow-y-auto">
+                    <NavList compact={false} onNavigate={() => setDrawer(false)} />
+                  </div>
+                </motion.div>
+              </RDialog.Content>
+            </RDialog.Portal>
+          )}
+        </AnimatePresence>
       </RDialog.Root>
 
       <div className="flex min-w-0 flex-1 flex-col">

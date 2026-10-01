@@ -1,8 +1,20 @@
-import { useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, X, Pin, EyeOff, Sparkles } from 'lucide-react';
+import { Check, Plus, X, Pin, EyeOff, Sparkles } from 'lucide-react';
 import { useLearning, useSuggestions, type RankOpts } from '@/features/learning/engine';
-import { splitChipText } from '@/lib/text';
+import { eqi, splitChipText } from '@/lib/text';
+import { isCoarsePointer } from '@/lib/hooks';
+import { applyScrollDelta, findScrollParent, scrollDelta, stableOrder } from './scrollStable';
 import { cx, inputCls } from './primitives';
 
 export interface ChipValue {
@@ -49,13 +61,38 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   const recordUse = useLearning((s) => s.use);
   const setFlag = useLearning((s) => s.setFlag);
 
-  const exclude = useMemo(() => values.map((v) => v.text), [values]);
+  // Values already chosen when this field appeared stay out of the suggestions. Values picked while it is on screen stay
+  // in their place (shown as picked) so nothing moves under the finger.
+  const initial = useRef<string[] | null>(null);
+  if (initial.current === null) initial.current = values.map((v) => v.text);
+  const exclude = useMemo(() => initial.current!.filter((x) => values.some((v) => eqi(v.text, x))), [values]);
   const ranked = useSuggestions(field, presets, { exclude, context, ...suggest });
+  /** Suggestion order is frozen on the first tap; afterwards only newly learned items are appended at the end. */
+  const frozen = useRef<string[] | null>(null);
+  const sticky = useRef(new Set<string>());
+  const blockRef = useRef<HTMLDivElement>(null);
+  const beforeTop = useRef<number | null>(null);
   const q = text.trim().toLowerCase();
   const matches = useMemo(
     () => (q ? ranked.filter((s) => s.value.toLowerCase().includes(q)).slice(0, 8) : []),
     [ranked, q],
   );
+
+  /** Remember where the suggestions sit now, so a layout change above them can be scrolled away (see scrollStable). */
+  const captureTop = () => {
+    beforeTop.current = blockRef.current ? blockRef.current.getBoundingClientRect().top : null;
+  };
+  const commit = (next: ChipValue[]) => {
+    captureTop();
+    onChange(next);
+  };
+  useLayoutEffect(() => {
+    const before = beforeTop.current;
+    beforeTop.current = null;
+    if (before === null || !blockRef.current) return;
+    const delta = scrollDelta(before, blockRef.current.getBoundingClientRect().top);
+    if (delta) applyScrollDelta(findScrollParent(blockRef.current), delta);
+  }, [values]);
 
   /** Add ready-made values (suggestions): never split, so a preset that contains a comma stays whole. */
   const addExact = (raws: string[]) => {
@@ -70,7 +107,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
       }
       recordUse(field, v, presets);
     }
-    if (changed) onChange(next);
+    if (changed) commit(next);
     setText('');
     setActive(0);
   };
@@ -82,8 +119,8 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     const known = ranked.find((s) => s.value.toLowerCase() === whole.toLowerCase());
     addExact(known ? [known.value] : splitChipText(whole));
   };
-  const remove = (i: number) => onChange(values.filter((_, j) => j !== i));
-  const toggleHl = (i: number) => onChange(values.map((v, j) => (j === i ? { ...v, hl: !v.hl } : v)));
+  const remove = (i: number) => commit(values.filter((_, j) => j !== i));
+  const toggleHl = (i: number) => commit(values.map((v, j) => (j === i ? { ...v, hl: !v.hl } : v)));
   const toggle = onToggle ?? (highlightable ? toggleHl : undefined);
   const on = (v: ChipValue, i: number) => (isOn ? isOn(v, i) : !!v.hl);
 
@@ -106,6 +143,8 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   };
   /** Clicking a suggestion, "Add" or a chip control must not move focus out of the input (which would commit the text). */
   const keepFocus = (e: MouseEvent<HTMLElement>) => {
+    // On a touch screen a tap must never move focus (and so open the keyboard); when the field already has focus it keeps it.
+    if (isCoarsePointer() && document.activeElement !== inputRef.current) return;
     if ((e.target as HTMLElement).closest('button,[role="option"]')) e.preventDefault();
   };
 
@@ -121,14 +160,28 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     } else if (e.key === 'ArrowUp' && matches.length) {
       e.preventDefault();
       setActive((a) => (a - 1 + matches.length) % matches.length);
-    } else if (e.key === 'Backspace' && !text && values.length) {
-      remove(values.length - 1);
     } else if (e.key === 'Escape') {
       setOpen(false);
     }
   };
 
-  const shown = expanded ? ranked : ranked.slice(0, visible);
+  const isPicked = (value: string) => values.some((v) => eqi(v.text, value));
+  // `frozen` is a ref that only ever changes together with `values`.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ordered = useMemo(() => stableOrder(ranked, frozen.current), [ranked, values]);
+  const list = ordered.filter((s) => !isPicked(s.value) || sticky.current.has(s.value.toLowerCase()));
+  const shown = expanded ? list : list.slice(0, visible);
+
+  /** Tap a suggestion: pick it, or take it back out if it is already picked. It never changes position. */
+  const tapSuggestion = (value: string) => {
+    if (!frozen.current) frozen.current = ordered.map((s) => s.value.toLowerCase());
+    const at = values.findIndex((v) => eqi(v.text, value));
+    if (at >= 0) remove(at);
+    else {
+      sticky.current.add(value.toLowerCase());
+      add(value);
+    }
+  };
 
   return (
     <div ref={boxRef} className="flex flex-col gap-2.5" onMouseDown={keepFocus}>
@@ -240,50 +293,67 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
       </div>
 
       {shown.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {shown.map((s) => (
-            <span key={s.value} className="group relative inline-flex">
-              <button
-                type="button"
-                onClick={() => add(s.value)}
-                className={cx(
-                  'inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-[13px] font-medium pointer-coarse:min-h-11',
-                  'transition-[background-color,border-color,color] duration-150',
-                  s.learned
-                    ? 'border-accent/35 bg-accent-soft text-accent-text hover:border-accent'
-                    : 'border-line bg-surface text-ink-2 hover:border-accent hover:text-accent-text',
-                )}
-              >
-                {s.pinned ? <Pin className="size-3" /> : <Plus className="size-3.5 opacity-60" />}
-                {s.value}
-              </button>
-              {(s.learned || s.pinned) && (
-                <span className="absolute -top-2 end-[-6px] hidden gap-0.5 group-focus-within:flex group-hover:flex">
-                  <button
-                    type="button"
-                    title={s.pinned ? t('chips.unpin') : t('chips.pin')}
-                    aria-label={s.pinned ? t('chips.unpin') : t('chips.pin')}
-                    onClick={() => setFlag(field, s.value, 'pinned', !s.pinned)}
-                    className="grid size-5 place-items-center rounded-full border border-line bg-surface text-ink-3 shadow-sm hover:text-accent"
-                  >
+        <div ref={blockRef} className="flex flex-wrap gap-1.5">
+          {shown.map((s) => {
+            const picked = isPicked(s.value);
+            return (
+              <span key={s.value} className="group relative inline-flex">
+                <button
+                  type="button"
+                  aria-pressed={picked}
+                  title={picked ? t('chips.pickedTap') : undefined}
+                  onClick={() => tapSuggestion(s.value)}
+                  className={cx(
+                    'inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-[13px] font-medium pointer-coarse:min-h-11',
+                    'transition-[background-color,border-color,color] duration-150',
+                    picked
+                      ? 'border-accent bg-accent text-on-accent'
+                      : s.learned
+                        ? 'border-accent/35 bg-accent-soft text-accent-text hover:border-accent'
+                        : 'border-line bg-surface text-ink-2 hover:border-accent hover:text-accent-text',
+                  )}
+                >
+                  {picked ? (
+                    <Check className="size-3.5" aria-hidden />
+                  ) : s.pinned ? (
                     <Pin className="size-3" />
-                  </button>
-                  <button
-                    type="button"
-                    title={t('chips.hide')}
-                    aria-label={t('chips.hide')}
-                    onClick={() => setFlag(field, s.value, 'hidden', true)}
-                    className="grid size-5 place-items-center rounded-full border border-line bg-surface text-ink-3 shadow-sm hover:text-danger"
-                  >
-                    <EyeOff className="size-3" />
-                  </button>
-                </span>
-              )}
-            </span>
-          ))}
-          {ranked.length > visible && (
-            <button type="button" onClick={() => setExpanded((x) => !x)} className="min-h-9 rounded-full px-3 text-[13px] font-semibold text-accent-text hover:bg-accent-soft pointer-coarse:min-h-11">
-              {expanded ? t('chips.showLess') : t('chips.showMore', { count: ranked.length - visible })}
+                  ) : (
+                    <Plus className="size-3.5 opacity-60" />
+                  )}
+                  {s.value}
+                </button>
+                {(s.learned || s.pinned) && (
+                  <span className="absolute -top-2 end-[-6px] hidden gap-0.5 group-focus-within:flex group-hover:flex">
+                    <button
+                      type="button"
+                      title={s.pinned ? t('chips.unpin') : t('chips.pin')}
+                      aria-label={s.pinned ? t('chips.unpin') : t('chips.pin')}
+                      onClick={() => setFlag(field, s.value, 'pinned', !s.pinned)}
+                      className="grid size-5 place-items-center rounded-full border border-line bg-surface text-ink-3 shadow-sm hover:text-accent"
+                    >
+                      <Pin className="size-3" />
+                    </button>
+                    <button
+                      type="button"
+                      title={t('chips.hide')}
+                      aria-label={t('chips.hide')}
+                      onClick={() => setFlag(field, s.value, 'hidden', true)}
+                      className="grid size-5 place-items-center rounded-full border border-line bg-surface text-ink-3 shadow-sm hover:text-danger"
+                    >
+                      <EyeOff className="size-3" />
+                    </button>
+                  </span>
+                )}
+              </span>
+            );
+          })}
+          {list.length > visible && (
+            <button
+              type="button"
+              onClick={() => setExpanded((x) => !x)}
+              className="min-h-9 rounded-full px-3 text-[13px] font-semibold text-accent-text hover:bg-accent-soft pointer-coarse:min-h-11"
+            >
+              {expanded ? t('chips.showLess') : t('chips.showMore', { count: list.length - visible })}
             </button>
           )}
         </div>

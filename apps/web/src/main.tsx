@@ -5,6 +5,8 @@ import { registerSW } from 'virtual:pwa-register';
 import './styles/index.css';
 import './i18n';
 import { Loading } from './ui/Loading';
+import { startKeyboardSafe } from './app/keyboardSafe';
+import { RadixDirection } from './app/RadixDirection';
 import { AppShell } from './app/AppShell';
 import { loadUserState, resetUserState } from './app/userState';
 import { ConfirmHost, ToastHost } from './ui/overlays';
@@ -24,6 +26,7 @@ import VerifyEmailPage from './features/auth/VerifyEmailPage';
 import StaffInvitePage from './features/auth/StaffInvitePage';
 import LegalPage from './features/legal/LegalPage';
 import { startAppConfig } from './features/appconfig/store';
+import { startInstall } from './features/install/store';
 import { startContent } from './features/content/store';
 import { ProfileDialog } from './features/profile/ProfileDialog';
 import { AdminGate } from './features/admin/AdminGate';
@@ -154,13 +157,18 @@ registerSW({
 });
 
 // Read the saved sign-in (offline-safe), then keep it fresh in the background.
+startKeyboardSafe();
 startSession();
 startAppConfig();
+// Catch the browser's "install this app" offer early, for the Install button in the side menu.
+startInstall();
 // The owner's published content, remembered from last time (works offline). It is downloaded after sign-in.
 startContent();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <RadixDirection>
+      <RouterProvider router={router} />
+    </RadixDirection>
   </StrictMode>,
 );

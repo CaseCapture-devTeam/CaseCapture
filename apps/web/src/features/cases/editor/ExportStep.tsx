@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useAutoFocus } from '@/lib/hooks';
 import {
   ArrowRight,
   ChevronDown,
@@ -75,6 +76,7 @@ function LockedHint({ text }: { text: string }) {
 
 export function ExportStep() {
   const { t } = useTranslation();
+  const autoFocus = useAutoFocus();
   const nav = useNavigate();
   const c = useEditor((s) => s.c)!;
   const photos = useEditor((s) => s.photos);
@@ -375,7 +377,7 @@ export function ExportStep() {
                     <div className="min-w-0 flex-1">
                       {editing ? (
                         <Input
-                          autoFocus
+                          autoFocus={autoFocus}
                           value={editValue}
                           onChange={(e) => setEditValue(e.target.value)}
                           onBlur={() => saveEdit(entry.id)}

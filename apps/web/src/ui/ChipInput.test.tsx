@@ -1,7 +1,8 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@/i18n';
+import { useLearning } from '@/features/learning/engine';
 import { ChipInput, type ChipValue } from './ChipInput';
 
 let root: Root | null = null;
@@ -11,24 +12,26 @@ let latest: ChipValue[] = [];
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
+beforeEach(() => useLearning.setState({ items: new Map(), pairs: new Map() }));
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
 });
 
-function Harness({ initial = [], onToggle }: { initial?: ChipValue[]; onToggle?: (i: number) => void }) {
+function Harness({
+  initial = [],
+  onToggle,
+  presets = ['Braces', 'Aligners', 'Class II, div 1'],
+}: {
+  initial?: ChipValue[];
+  onToggle?: (i: number) => void;
+  presets?: string[];
+}) {
   const [values, setValues] = useState<ChipValue[]>(initial);
   latest = values;
   return (
-    <ChipInput
-      field="test|field"
-      presets={['Braces', 'Aligners', 'Class II, div 1']}
-      values={values}
-      onChange={setValues}
-      onToggle={onToggle}
-      isOn={(_v, i) => i === 0}
-    />
+    <ChipInput field="test|field" presets={presets} values={values} onChange={setValues} onToggle={onToggle} isOn={(_v, i) => i === 0} />
   );
 }
 
@@ -143,5 +146,76 @@ describe('ChipInput', () => {
     act(() => addBtn()!.click());
     expect(texts()).toEqual(['Bonding']);
     expect(addBtn()).toBeUndefined();
+  });
+
+  it('Backspace in an empty field never deletes a chip, even when held down', () => {
+    const el = mount(<Harness initial={[{ text: 'One' }, { text: 'Two' }]} />);
+    const input = el.querySelector('input')!;
+    for (const repeat of [false, true, true, true]) {
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', repeat, bubbles: true, cancelable: true }));
+      });
+    }
+    expect(texts()).toEqual(['One', 'Two']);
+  });
+
+  it('a picked suggestion stays in its place, shows as picked, and tapping it again removes it', () => {
+    const el = mount(<Harness presets={['Braces', 'Aligners', 'Retainer']} />);
+    const row = () => [...el.querySelectorAll('button[aria-pressed]')].filter((b) => !b.closest('ul')) as HTMLButtonElement[];
+    const names = () => row().map((b) => b.textContent);
+    expect(names()).toEqual(['Braces', 'Aligners', 'Retainer']);
+
+    act(() => row()[1].click());
+    expect(texts()).toEqual(['Aligners']);
+    expect(names()).toEqual(['Braces', 'Aligners', 'Retainer']); // nothing moved
+    expect(row()[1].getAttribute('aria-pressed')).toBe('true');
+    expect(row()[1].querySelector('svg')).not.toBeNull();
+    expect(row()[0].getAttribute('aria-pressed')).toBe('false');
+
+    act(() => row()[2].click());
+    expect(names()).toEqual(['Braces', 'Aligners', 'Retainer']);
+    expect(texts()).toEqual(['Aligners', 'Retainer']);
+
+    act(() => row()[1].click()); // tap again: un-pick
+    expect(texts()).toEqual(['Retainer']);
+    expect(names()).toEqual(['Braces', 'Aligners', 'Retainer']);
+    expect(row()[1].getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('values that were already chosen when the field opened stay out of the suggestions', () => {
+    const el = mount(<Harness initial={[{ text: 'Braces' }]} presets={['Braces', 'Aligners']} />);
+    const row = [...el.querySelectorAll('button[aria-pressed]')].filter((b) => !b.closest('ul'));
+    expect(row.map((b) => b.textContent)).toEqual(['Aligners']);
+  });
+
+  it('on a touch screen a suggestion tap leaves focus alone unless the field already has it', () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes('pointer: coarse'),
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const el = mount(<Harness />);
+      const input = el.querySelector('input')!;
+      const chip = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Aligners')!;
+      const down = () => new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      const first = down();
+      act(() => {
+        chip.dispatchEvent(first);
+      });
+      expect(first.defaultPrevented).toBe(false); // keyboard closed: nothing is forced to take focus
+      expect(document.activeElement).not.toBe(input);
+
+      act(() => input.focus());
+      const second = down();
+      act(() => {
+        chip.dispatchEvent(second);
+      });
+      expect(second.defaultPrevented).toBe(true); // keyboard already open: it stays open
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

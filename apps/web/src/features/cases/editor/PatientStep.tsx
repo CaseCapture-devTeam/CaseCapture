@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Sparkles, Wand2 } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
@@ -10,6 +10,7 @@ import { trackFeature } from '@/features/sync/caseEvents';
 import type { Patient } from '@/domain/types';
 import { Button, Card, Field, Input, SectionTitle, Segmented, Textarea, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
+import { stableOrder } from '@/ui/scrollStable';
 import { isPatientLocked } from '@/domain/charge';
 import { PatientLockNote, useDuplicateAsNew } from './ExportCharge';
 import { ccHas, ccToggle } from './complaint';
@@ -24,7 +25,13 @@ export function PatientStep() {
   const sp = getSpecialty(c.specialty);
   const recordUse = useLearning((s) => s.use);
   const ccField = `${c.specialty}|cc`;
-  const ccSuggestions = useSuggestions(ccField, sp.cc, { limit: 8 });
+  const ccRef = useRef<HTMLTextAreaElement>(null);
+  // The suggestion chips keep the order they first appeared in: picking one makes it "learned" (it would jump to the front),
+  // and a chip that moves under the finger gets the next tap wrong.
+  const ccRanked = useSuggestions(ccField, sp.cc);
+  const ccOrder = useRef<string[] | null>(null);
+  if (ccOrder.current === null && ccRanked.length) ccOrder.current = ccRanked.slice(0, 8).map((x) => x.value.toLowerCase());
+  const ccSuggestions = ccOrder.current ? stableOrder(ccRanked, ccOrder.current).slice(0, ccOrder.current.length) : [];
 
   const locked = isPatientLocked(c);
   const duplicateAsNew = useDuplicateAsNew();
@@ -177,10 +184,24 @@ export function PatientStep() {
 
       <Card className="p-4 sm:p-5">
         <Field label={t('patient.cc')} hint={t('patient.ccHint')} htmlFor="p-cc">
-          <Textarea id="p-cc" value={c.patient.cc} placeholder={t('patient.ccPh')} onChange={(e) => patch({ cc: e.target.value }, 'patient.cc')} />
+          <Textarea
+            ref={ccRef}
+            id="p-cc"
+            value={c.patient.cc}
+            placeholder={t('patient.ccPh')}
+            onChange={(e) => patch({ cc: e.target.value }, 'patient.cc')}
+          />
         </Field>
         {ccSuggestions.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={t('patient.ccPick')}>
+          <div
+            className="mt-3 flex flex-wrap gap-1.5"
+            role="group"
+            aria-label={t('patient.ccPick')}
+            // Tapping a suggestion while typing must not take focus away from the text box (the keyboard would flicker).
+            onMouseDown={(e) => {
+              if (document.activeElement === ccRef.current && (e.target as HTMLElement).closest('button')) e.preventDefault();
+            }}
+          >
             {ccSuggestions.map((s) => {
               const on = ccHas(c.patient.cc, s.value);
               return (

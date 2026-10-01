@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, Check, Plus, Trash2, X } from 'lucide-react';
 import { CONTENT_LIMITS } from '@casecapture/shared';
 import { IconButton, cx, inputCls } from '@/ui/primitives';
+import { isCoarsePointer, useAutoFocus } from '@/lib/hooks';
 import { toast } from '@/ui/overlays';
 import { addChips, chipKeys, duplicateIndexes, insertAt, isDuplicate, keyMoveDelta, moveItem, removeAt, renameAt, splitInput } from './chips';
 import { issueText } from './ui';
@@ -46,6 +47,9 @@ export function ChipEditor({ values, onChange, label, hint, path, issues, maxLen
   const [editProblem, setEditProblem] = useState<'empty' | 'too_long' | 'duplicate' | null>(null);
   const valuesRef = useRef(values);
   valuesRef.current = values;
+  const autoFocus = useAutoFocus();
+  // On a touch screen the editor opens below the chips and the tapped chip stays exactly where it is (nothing reflows under the finger).
+  const phone = isCoarsePointer();
   const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
 
   // A message about the last paste/add fades on its own.
@@ -148,11 +152,78 @@ export function ChipEditor({ values, onChange, label, hint, path, issues, maxLen
       }
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
+      // Holding the key repeats it: only the first press removes a chip, the rest must not eat the whole list.
+      if (e.repeat) return;
       remove(i);
     }
   };
 
-  const problems = values.map((v, i) => ({ v, i, code: issues?.[`${path}.${i}`] ?? (dupes.has(i) ? 'duplicate' : undefined) })).filter((p) => p.code);
+  /** The edit controls for chip `i`. */
+  const editRow = (i: number, v: string) => (
+    <div data-path={`${path}.${i}`} className={phone ? 'w-full' : 'w-full sm:w-auto'}>
+      <div
+        className="flex flex-wrap items-center gap-1 rounded-2xl border border-accent bg-surface p-1 ring-[3px] ring-accent/15"
+        onBlur={(e) => {
+          // Leaving the whole edit row (not just moving between its buttons) saves the change.
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) finishEdit(true);
+        }}
+      >
+        <input
+          autoFocus={autoFocus}
+          value={editText}
+          maxLength={maxLen + 20}
+          aria-label={t('console.content.chips.editing', { text: v })}
+          aria-invalid={!!editProblem || editText.trim().length > maxLen || undefined}
+          onChange={(e) => {
+            setEditText(e.target.value);
+            setEditProblem(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              finishEdit(true);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              finishEdit(false);
+            }
+          }}
+          className={cx(inputCls, 'h-10 min-w-0 flex-1 basis-40 !rounded-xl', editProblem && '!border-danger')}
+        />
+        <IconButton size="md" label={t('console.content.chips.moveEarlier', { text: v })} disabled={i === 0} onClick={() => move(i, -1)}>
+          <ArrowLeft className="size-4 rtl:rotate-180" />
+        </IconButton>
+        <IconButton
+          size="md"
+          label={t('console.content.chips.moveLater', { text: v })}
+          disabled={i === values.length - 1}
+          onClick={() => move(i, 1)}
+        >
+          <ArrowRight className="size-4 rtl:rotate-180" />
+        </IconButton>
+        <IconButton
+          size="md"
+          label={t('console.content.chips.remove', { text: v })}
+          onClick={() => remove(i)}
+          className="hover:!text-danger"
+        >
+          <Trash2 className="size-4" />
+        </IconButton>
+        <IconButton size="md" variant="soft" label={t('console.content.chips.done')} onClick={() => finishEdit(true)}>
+          <Check className="size-4" />
+        </IconButton>
+      </div>
+      <p
+        role={editProblem ? 'alert' : undefined}
+        className={cx('mt-1 px-1 text-[12.5px]', editProblem ? 'font-medium text-danger' : 'text-ink-3')}
+      >
+        {editProblem ? t(`console.content.chips.problem.${editProblem}`, { max: maxLen }) : t('console.content.chips.editHelp')}
+      </p>
+    </div>
+  );
+
+  const problems = values
+    .map((v, i) => ({ v, i, code: issues?.[`${path}.${i}`] ?? (dupes.has(i) ? 'duplicate' : undefined) }))
+    .filter((p) => p.code);
 
   return (
     <div data-path={path} className="flex flex-col gap-2">
@@ -176,53 +247,10 @@ export function ChipEditor({ values, onChange, label, hint, path, issues, maxLen
         <ul id={listId} aria-labelledby={`${uid}-label`} className="flex flex-wrap gap-1.5">
           {values.map((v, i) => {
             const code = issues?.[`${path}.${i}`] ?? (dupes.has(i) ? 'duplicate' : undefined);
-            if (editing === i) {
+            if (editing === i && !phone) {
               return (
-                <li key={keys[i]} data-path={`${path}.${i}`} className="w-full sm:w-auto">
-                  <div
-                    className="flex flex-wrap items-center gap-1 rounded-2xl border border-accent bg-surface p-1 ring-[3px] ring-accent/15"
-                    onBlur={(e) => {
-                      // Leaving the whole edit row (not just moving between its buttons) saves the change.
-                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) finishEdit(true);
-                    }}
-                  >
-                    <input
-                      autoFocus
-                      value={editText}
-                      maxLength={maxLen + 20}
-                      aria-label={t('console.content.chips.editing', { text: v })}
-                      aria-invalid={!!editProblem || editText.trim().length > maxLen || undefined}
-                      onChange={(e) => {
-                        setEditText(e.target.value);
-                        setEditProblem(null);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          finishEdit(true);
-                        } else if (e.key === 'Escape') {
-                          e.preventDefault();
-                          finishEdit(false);
-                        }
-                      }}
-                      className={cx(inputCls, 'h-10 min-w-0 flex-1 basis-40 !rounded-xl', editProblem && '!border-danger')}
-                    />
-                    <IconButton size="md" label={t('console.content.chips.moveEarlier', { text: v })} disabled={i === 0} onClick={() => move(i, -1)}>
-                      <ArrowLeft className="size-4 rtl:rotate-180" />
-                    </IconButton>
-                    <IconButton size="md" label={t('console.content.chips.moveLater', { text: v })} disabled={i === values.length - 1} onClick={() => move(i, 1)}>
-                      <ArrowRight className="size-4 rtl:rotate-180" />
-                    </IconButton>
-                    <IconButton size="md" label={t('console.content.chips.remove', { text: v })} onClick={() => remove(i)} className="hover:!text-danger">
-                      <Trash2 className="size-4" />
-                    </IconButton>
-                    <IconButton size="md" variant="soft" label={t('console.content.chips.done')} onClick={() => finishEdit(true)}>
-                      <Check className="size-4" />
-                    </IconButton>
-                  </div>
-                  <p role={editProblem ? 'alert' : undefined} className={cx('mt-1 px-1 text-[12.5px]', editProblem ? 'font-medium text-danger' : 'text-ink-3')}>
-                    {editProblem ? t(`console.content.chips.problem.${editProblem}`, { max: maxLen }) : t('console.content.chips.editHelp')}
-                  </p>
+                <li key={keys[i]} className="w-full sm:w-auto">
+                  {editRow(i, v)}
                 </li>
               );
             }
@@ -232,6 +260,7 @@ export function ChipEditor({ values, onChange, label, hint, path, issues, maxLen
                   className={cx(
                     'inline-flex min-h-9 items-center rounded-full border text-[13.5px] font-medium transition-[background-color,border-color] duration-150 pointer-coarse:min-h-11',
                     code ? 'border-danger bg-danger-soft text-danger' : 'border-line bg-surface-2 text-ink hover:border-line-strong',
+                    editing === i && 'border-accent ring-[3px] ring-accent/15',
                   )}
                 >
                   <button
@@ -261,6 +290,7 @@ export function ChipEditor({ values, onChange, label, hint, path, issues, maxLen
           })}
         </ul>
       )}
+      {phone && editing !== null && editing < values.length && editRow(editing, values[editing])}
 
       <div className="flex gap-2">
         <input
