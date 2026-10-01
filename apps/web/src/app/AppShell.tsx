@@ -14,10 +14,10 @@ import { WalletChip } from '@/features/sync/WalletChip';
 import { NotificationBell } from '@/features/billing/NotificationBell';
 import { isStaff } from '@casecapture/shared';
 import { useSession } from '@/features/auth/session';
-import { LogoutDialog } from '@/features/auth/LogoutDialog';
+import { useLogout } from '@/features/auth/useLogout';
 import { MaintenanceBanner } from '@/features/appconfig/MaintenanceBanner';
 import { SyncPausedBanner } from '@/features/auth/VerifyBanner';
-import { SupportHost } from '@/features/support/SupportHost';
+import { SupportHost, isCaseEditorPath } from '@/features/support/SupportHost';
 import { InstallRailCard } from '@/features/install/InstallRailCard';
 import { openSupport, useSupport } from '@/features/support/store';
 import { useTheme } from './stores';
@@ -55,12 +55,11 @@ export function AppShell() {
   const { t } = useTranslation();
   const loc = useLocation();
   const showNew = useNewCase((s) => s.show);
-  const [logoutOpen, setLogoutOpen] = useState(false);
+  const logout = useLogout();
   const isAdmin = useSession((s) => (s.user ? isStaff(s.user.role) : false));
   const navItems = isAdmin ? [...NAV, ADMIN_NAV] : NAV;
-  const inEditor = /^\/cases\/[^/]+/.test(loc.pathname);
+  const inEditor = isCaseEditorPath(loc.pathname);
   const isLg = useMediaQuery('(min-width: 1024px)');
-  const isMd = useMediaQuery('(min-width: 768px)');
   const menuOpen = useNavMenu((s) => s.open);
   const showMenu = useNavMenu((s) => s.show);
   const hideMenu = useNavMenu((s) => s.hide);
@@ -105,7 +104,7 @@ export function AppShell() {
           compact={compact}
           navItems={navItems}
           onNewCase={showNew}
-          onLogout={() => setLogoutOpen(true)}
+          onLogout={logout}
           toggle={{
             label: pushMode && !collapsed ? t('nav.collapse') : t('nav.expand'),
             expanded,
@@ -156,10 +155,9 @@ export function AppShell() {
         </nav>
       )}
 
-      <MenuPanel navItems={navItems} onNewCase={showNew} onLogout={() => setLogoutOpen(true)} />
-      <LogoutDialog open={logoutOpen} onOpenChange={setLogoutOpen} />
+      <MenuPanel navItems={navItems} onNewCase={showNew} onLogout={logout} />
       {/* The support bubble; inside a case on a phone it gives way to the page (the menu still has a Support entry). */}
-      <SupportHost hideBubble={inEditor && !isMd} />
+      <SupportHost />
     </div>
   );
 }

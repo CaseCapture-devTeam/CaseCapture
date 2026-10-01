@@ -59,7 +59,6 @@ function setup(opts: { login?: () => Promise<LoginResult>; mfa?: SessionDeps['ap
     openUserDb: vi.fn(async () => undefined),
     claimLegacy: vi.fn(async () => undefined),
     closeUserDb: vi.fn(),
-    deleteUserDb: vi.fn(async () => undefined),
     setAccessToken: vi.fn(),
   };
   return { store: createSessionStore(deps), deps, meta };

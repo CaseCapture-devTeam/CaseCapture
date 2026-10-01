@@ -62,7 +62,6 @@ async function signedIn(token: string) {
     openUserDb: vi.fn(async () => undefined),
     claimLegacy: vi.fn(async () => undefined),
     closeUserDb: vi.fn(),
-    deleteUserDb: vi.fn(async () => undefined),
     setAccessToken: vi.fn(),
   };
   const store = createSessionStore(deps);
@@ -114,7 +113,6 @@ describe('applyLicence()', () => {
       openUserDb: vi.fn(),
       claimLegacy: vi.fn(),
       closeUserDb: vi.fn(),
-      deleteUserDb: vi.fn(),
       setAccessToken: vi.fn(),
     });
     await store.getState().applyLicence(await card());

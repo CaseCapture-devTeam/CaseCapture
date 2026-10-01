@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { MessageCircle } from 'lucide-react';
@@ -7,11 +8,15 @@ import { unreadBadge } from './logic';
 import { SupportPanel } from './SupportPanel';
 import { openSupport, resetSupport, startSupportBackground, useSupport } from './store';
 
+/** The case editor route: /cases/:id/:step. */
+export const isCaseEditorPath = (pathname: string) => /^\/cases\/[^/]+/.test(pathname);
+
 /**
  * Everything the support chat needs on a signed-in page: the floating bubble (with its unread count), the panel, and the
- * once-a-minute unread check. `hideBubble` hides only the bubble (the case editor on phones); the menu entry still opens the chat.
+ * once-a-minute unread check. The bubble is hidden on the case editor at every size (the editor top bar has its own Help button).
  */
-export function SupportHost({ hideBubble }: { hideBubble?: boolean }) {
+export function SupportHost() {
+  const hideBubble = isCaseEditorPath(useLocation().pathname);
   const { t } = useTranslation();
   const userId = useSession((s) => s.user?.id ?? null);
   const enabled = useSupport((s) => s.enabled);

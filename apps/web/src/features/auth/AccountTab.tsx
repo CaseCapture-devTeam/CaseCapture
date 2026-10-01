@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, ChevronRight, Crown, LogOut, MailWarning, ShieldCheck } from 'lucide-react';
@@ -8,7 +7,7 @@ import { ProfileCard } from '@/features/profile/ProfileCard';
 import { HelpCard } from '@/features/appconfig/HelpCard';
 import { useSession } from './session';
 import { useResendVerification } from './useResendVerification';
-import { LogoutDialog } from './LogoutDialog';
+import { useLogout } from './useLogout';
 
 /** Settings → Account: who is signed in, email status, and log out. */
 export function AccountTab() {
@@ -17,7 +16,7 @@ export function AccountTab() {
   const online = useSession((s) => s.online);
   const claims = useSession((s) => s.licence);
   const { resend, busy } = useResendVerification();
-  const [logoutOpen, setLogoutOpen] = useState(false);
+  const logout = useLogout();
   if (!user) return null;
 
   return (
@@ -72,12 +71,10 @@ export function AccountTab() {
       <HelpCard />
 
       <Card className="p-4 sm:p-5">
-        <Button variant="secondary" icon={<LogOut className="size-4" />} onClick={() => setLogoutOpen(true)} className="w-full sm:w-auto">
+        <Button variant="secondary" icon={<LogOut className="size-4" />} onClick={logout} className="w-full sm:w-auto">
           {t('account.logout')}
         </Button>
       </Card>
-
-      <LogoutDialog open={logoutOpen} onOpenChange={setLogoutOpen} />
     </div>
   );
 }

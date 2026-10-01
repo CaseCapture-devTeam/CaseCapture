@@ -164,7 +164,7 @@ export function closeUserDb() {
   currentUserId = null;
 }
 
-/** Permanently delete one user's on-device database ("Erase this device's data"). */
+/** Permanently delete one user's on-device database (used by tests and cleanup; log out never calls it). */
 export async function deleteUserDb(userId: string) {
   if (currentUserId === userId) closeUserDb();
   await Dexie.delete(userDbName(userId));

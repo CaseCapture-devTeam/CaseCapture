@@ -7,7 +7,7 @@ import { BrandLogo } from '@/ui/BrandLogo';
 import { Button } from '@/ui/primitives';
 import { ToastHost } from '@/ui/overlays';
 import { useSession } from './session';
-import { LogoutDialog } from './LogoutDialog';
+import { useLogout } from './useLogout';
 
 /** Only lets the app through when a dentist is signed in. Remembers where they were heading. */
 export function AuthGate({ children }: { children: (userId: string) => ReactNode }) {
@@ -32,7 +32,13 @@ export function PublicOnly({ children }: { children: ReactNode }) {
     const dest = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/';
     return <Navigate to={dest} replace />;
   }
-  return <>{children}</>;
+  // Toasts live here too, so "Logged out" can be shown on the login screen after leaving the app.
+  return (
+    <>
+      {children}
+      <ToastHost />
+    </>
+  );
 }
 
 /** Offline time is up (or the device clock looks wrong): ask for one connection, nothing more. */
@@ -43,7 +49,7 @@ function LockedScreen() {
   const status = useSession((s) => s.status);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [logoutOpen, setLogoutOpen] = useState(false);
+  const logout = useLogout();
   const Icon = reason === 'clock_rollback' ? Clock : WifiOff;
 
   const retry = async () => {
@@ -72,12 +78,11 @@ function LockedScreen() {
           <Button variant="primary" size="lg" loading={busy} onClick={() => void retry()} className="w-full">
             {t('auth.locked.retry')}
           </Button>
-          <Button variant="ghost" size="lg" onClick={() => setLogoutOpen(true)} className="w-full">
+          <Button variant="ghost" size="lg" onClick={logout} className="w-full">
             {t('auth.locked.logout')}
           </Button>
         </div>
       </main>
-      <LogoutDialog open={logoutOpen} onOpenChange={setLogoutOpen} />
       <ToastHost />
     </div>
   );

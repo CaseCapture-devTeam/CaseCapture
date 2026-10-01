@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleAlert, Cloud, FileDown, Menu as MenuIcon, Redo2, Undo2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleAlert, Cloud, FileDown, Menu as MenuIcon, MessageCircle, Redo2, Undo2 } from 'lucide-react';
 import { useEditor, getSpecialty, useSpecialties } from '@/app/stores';
 import { useNavMenu } from '@/app/navMenu';
 import { useKeyboardOpen } from '@/app/keyboardSafe';
@@ -13,6 +13,8 @@ import { SyncIndicator } from '@/features/sync/SyncIndicator';
 import { objectUrl, useMediaQuery, useRelativeTime, useTick } from '@/lib/hooks';
 import { stepsFor, type StepId } from './steps';
 import { hasNativeUndo } from './keys';
+import { openSupport, useSupport } from '@/features/support/store';
+import { unreadBadge } from '@/features/support/logic';
 import { CaseMenu } from './CaseMenu';
 import { PhotosStep } from './PhotosStep';
 import { PatientStep } from './PatientStep';
@@ -145,6 +147,7 @@ export default function Editor() {
         <div className="hidden items-center sm:flex">
           <UndoRedo />
         </div>
+        <HelpButton />
         <SyncIndicator iconOnly={!wide} />
         <CaseMenu />
         {current !== 'export' && (
@@ -295,6 +298,31 @@ function Progress({ done, total }: { done: number; total: number }) {
         <div className="text-[12px] leading-tight text-ink-3">{t('editor.progress', { done, total })}</div>
       </div>
     </div>
+  );
+}
+
+/** Opens the support chat from the top bar (the floating bubble is hidden in the editor so it never covers Next). */
+function HelpButton() {
+  const { t } = useTranslation();
+  const enabled = useSupport((s) => s.enabled);
+  const unread = useSupport((s) => s.unread);
+  if (!enabled) return null;
+  const label = unread > 0 ? t('support.openUnread', { count: unread }) : t('support.open');
+  return (
+    <button
+      type="button"
+      onClick={openSupport}
+      aria-label={label}
+      title={t('support.open')}
+      className="relative grid size-11 shrink-0 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2"
+    >
+      <MessageCircle className="size-5" aria-hidden />
+      {unread > 0 && (
+        <span className="absolute end-0.5 top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1 text-[10.5px] font-bold leading-none text-white ring-2 ring-surface tnum" aria-hidden>
+          {unreadBadge(unread)}
+        </span>
+      )}
+    </button>
   );
 }
 

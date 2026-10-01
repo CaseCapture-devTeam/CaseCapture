@@ -84,7 +84,6 @@ function setup(opts: { account?: DeviceAccount; jwk?: SessionDeps['publicJwk']; 
     openUserDb: vi.fn(async (id: string) => void calls.push(`open:${id}`)),
     claimLegacy: vi.fn(async (id: string) => void calls.push(`claim:${id}`)),
     closeUserDb: vi.fn(() => void calls.push('close')),
-    deleteUserDb: vi.fn(async (id: string) => void calls.push(`delete:${id}`)),
     setAccessToken: vi.fn(),
   };
   return { store: createSessionStore(deps), deps, meta, calls };
@@ -176,12 +175,11 @@ describe('session refresh', () => {
 
   it('signs out (keeping the data) when the server says the sign-in ended', async () => {
     const refresh = vi.fn(async () => Promise.reject(new ApiError(401, 'refresh_reused')));
-    const { store, meta, deps } = setup({ account: account(await licence()), refresh });
+    const { store, meta } = setup({ account: account(await licence()), refresh });
     await store.getState().boot();
     await vi.waitFor(() => expect(store.getState().status).toBe('signedOut'));
     expect(store.getState().notice).toBe('session_expired');
     expect(meta.accounts.get('u1')?.licenceToken).toBeNull();
-    expect(deps.deleteUserDb).not.toHaveBeenCalled();
   });
 
   it('unlocks once a refresh brings a fresh licence', async () => {
@@ -217,32 +215,24 @@ describe('sign in and log out', () => {
     expect(deps.openUserDb).not.toHaveBeenCalled();
   });
 
-  it('log out and keep: the data stays, the licence goes, next login can reopen the same database', async () => {
-    const { store, deps, meta } = setup({ account: account(await licence()) });
+  it('log out always keeps the per-user database and account row, and clears only the tokens', async () => {
+    const { store, deps, meta, calls } = setup({ account: account(await licence()) });
     await store.getState().boot();
-    await store.getState().logout({ erase: false });
+    await store.getState().logout();
     expect(store.getState().status).toBe('signedOut');
     expect(deps.api.logout).toHaveBeenCalled();
-    expect(deps.deleteUserDb).not.toHaveBeenCalled();
+    expect(meta.accounts.has('u1')).toBe(true);
     expect(meta.accounts.get('u1')?.licenceToken).toBeNull();
     expect(meta.current()).toBeNull();
-  });
-
-  it('log out and erase: the database and the account row are deleted', async () => {
-    const { store, deps, meta } = setup({ account: account(await licence()) });
-    await store.getState().boot();
-    await store.getState().logout({ erase: true });
-    expect(store.getState().status).toBe('signedOut');
-    expect(deps.deleteUserDb).toHaveBeenCalledWith('u1');
-    expect(meta.accounts.has('u1')).toBe(false);
-    expect(meta.current()).toBeNull();
+    expect(deps.setAccessToken).toHaveBeenCalledWith(null);
+    expect(calls).not.toContainEqual(expect.stringMatching(/^delete:/));
   });
 
   it('logging out works with no internet', async () => {
     const { store, deps } = setup({ account: account(await licence()) });
     (deps.api.logout as ReturnType<typeof vi.fn>).mockRejectedValue(new ApiError(0, 'offline'));
     await store.getState().boot();
-    await store.getState().logout({ erase: false });
+    await store.getState().logout();
     expect(store.getState().status).toBe('signedOut');
   });
 });

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { licenceStatus, verifyLicence, type LicenceClaims } from '@casecapture/shared';
 import { api, ApiError, isApiError, isMfaRequired, onAuthPayload, setAccessToken, type AuthPayload, type MfaProof, type RegisterBody, type UserDto } from './api';
 import { metaStore, type DeviceAccount, type MetaStore } from '@/storage/metaDb';
-import { closeUserDb, deleteUserDb, openUserDb, db } from '@/storage/db';
+import { closeUserDb, openUserDb, db } from '@/storage/db';
 import { useEditor } from '@/app/stores';
 import { claimLegacyData } from '@/storage/legacy';
 
@@ -40,7 +40,8 @@ export interface SessionState {
   register: (body: RegisterBody) => Promise<void>;
   /** Ask the server for a fresh user + licence (cookie-based). Never signs anyone out just because the network is down. */
   refresh: () => Promise<void>;
-  logout: (opts: { erase: boolean }) => Promise<void>;
+  /** Always keeps this device's cases (each account has its own on-device database); only the sign-in is removed. */
+  logout: () => Promise<void>;
   setOnline: (online: boolean) => void;
   clearNotice: () => void;
   /** Take a payload that arrived from a silent refresh made by some other API call. */
@@ -60,7 +61,6 @@ export interface SessionDeps {
   /** Copies pre-accounts data into the new user's database, the first time only. */
   claimLegacy: (userId: string) => Promise<unknown>;
   closeUserDb: () => void;
-  deleteUserDb: (userId: string) => Promise<void>;
   setAccessToken: (token: string | null) => void;
   /** Saves any pending editor autosave before the database is closed. */
   flushPending?: () => Promise<void>;
@@ -84,11 +84,10 @@ export const defaultSessionDeps: SessionDeps = {
   openUserDb,
   claimLegacy: (userId) => claimLegacyData(userId, db, metaStore),
   closeUserDb,
-  deleteUserDb,
   setAccessToken,
   flushPending: async () => {
     await useEditor.getState().flush();
-    // Best effort: send waiting usage events before the database may be erased (max 4 s, never blocks logout).
+    // Best effort: send waiting usage events before the database is closed (max 4 s, never blocks logout).
     const { flushOutbox } = await import('@/features/sync/engine');
     await Promise.race([flushOutbox().catch(() => undefined), new Promise((r) => setTimeout(r, 4000))]);
   },
@@ -181,8 +180,8 @@ export function createSessionStore(deps: SessionDeps) {
       set({ status: 'signedIn', user: u, licence: check.claims, lockReason: null, notice: null, mfaSetupRequired: payload.mfaSetupRequired === true });
     }
 
-    /** Leave the account on this device. `erase` also deletes its on-device database and its account row. */
-    async function leave(erase: boolean, notice: SessionState['notice']) {
+    /** Leave the account on this device. The on-device database stays; only the licence card is cleared. */
+    async function leave(notice: SessionState['notice']) {
       const uid = get().user?.id ?? (await deps.meta.getCurrentUserId());
       applied = null;
       // Save the last edits into this dentist's database before it is closed.
@@ -193,13 +192,8 @@ export function createSessionStore(deps: SessionDeps) {
       await new Promise((r) => setTimeout(r, 0));
       deps.closeUserDb();
       if (uid) {
-        if (erase) {
-          await deps.deleteUserDb(uid);
-          await deps.meta.deleteAccount(uid);
-        } else {
-          const acc = await deps.meta.getAccount(uid);
-          if (acc) await deps.meta.putAccount({ ...acc, licenceToken: null });
-        }
+        const acc = await deps.meta.getAccount(uid);
+        if (acc) await deps.meta.putAccount({ ...acc, licenceToken: null });
       }
       await deps.meta.setCurrentUserId(null);
     }
@@ -282,7 +276,7 @@ export function createSessionStore(deps: SessionDeps) {
           await enter(payload, false);
         } catch (e) {
           if (isApiError(e) && (SESSION_ENDED.has(e.code) || e.code === 'account_suspended')) {
-            await leave(false, 'session_expired');
+            await leave('session_expired');
           } else if (isApiError(e) && e.code === 'offline') {
             // The browser may say "online" while the server is unreachable (weak wifi, captive portal).
             set({ online: false });
@@ -291,13 +285,13 @@ export function createSessionStore(deps: SessionDeps) {
         }
       },
 
-      async logout({ erase }) {
+      async logout() {
         try {
           await deps.api.logout();
         } catch {
           // Signing out on this device must work with no internet; the server key expires by itself.
         }
-        await leave(erase, null);
+        await leave(null);
       },
 
       setOnline(online) {
