@@ -171,49 +171,108 @@ describe('refresh token rotation', () => {
     return cookie;
   }
 
-  it('rotates the refresh token and revokes the old one', async () => {
+  const refresh = (ctx: Awaited<ReturnType<typeof createTestContext>>, cookie?: string) =>
+    ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(cookie) });
+  const errorCode = async (res: Response) => ((await res.json()) as any).error.code as string;
+
+  it('rotates the refresh token', async () => {
     const ctx = await createTestContext();
     const oldCookie = await registerAndGetCookie(ctx);
-
-    const res = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(oldCookie) });
+    const res = await refresh(ctx, oldCookie);
     expect(res.status).toBe(200);
-    const newCookie = extractRefreshCookie(res)!;
-    expect(newCookie).not.toBe(oldCookie);
-
-    // The old token is now revoked: using it again must fail.
-    const reuse = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(oldCookie) });
-    expect(reuse.status).toBe(401);
-    const body = await (reuse.json() as Promise<any>);
-    expect(body.error.code).toBe('refresh_reused');
+    expect(extractRefreshCookie(res)).not.toBe(oldCookie);
   });
 
-  it('reusing an old refresh token also revokes the newer token in that family', async () => {
+  it('a repeat of the old token inside the 60 s grace window is harmless and gets a working token', async () => {
     const ctx = await createTestContext();
     const oldCookie = await registerAndGetCookie(ctx);
+    const first = await refresh(ctx, oldCookie);
+    const firstCookie = extractRefreshCookie(first)!;
 
-    const rotateRes = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(oldCookie) });
-    const newCookie = extractRefreshCookie(rotateRes)!;
+    ctx.advance(30_000);
+    const repeat = await refresh(ctx, oldCookie);
+    expect(repeat.status).toBe(200);
+    const repeatCookie = extractRefreshCookie(repeat)!;
+    expect(repeatCookie).not.toBe(firstCookie);
 
-    // Reuse the old (already-rotated) token: this should shut down the whole family.
-    await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(oldCookie) });
-
-    // The newer token, though never itself reused, must now be revoked too.
-    const res = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(newCookie) });
-    expect(res.status).toBe(401);
-    const body = await (res.json() as Promise<any>);
-    expect(body.error.code).toBe('refresh_reused');
+    // Both siblings are alive and keep working.
+    expect((await refresh(ctx, firstCookie)).status).toBe(200);
+    expect((await refresh(ctx, repeatCookie)).status).toBe(200);
   });
 
-  it('two simultaneous refreshes with the same token: only one succeeds', async () => {
+  it('a repeat of the old token after the grace window revokes the whole family', async () => {
+    const ctx = await createTestContext();
+    const oldCookie = await registerAndGetCookie(ctx);
+    const newCookie = extractRefreshCookie(await refresh(ctx, oldCookie))!;
+
+    ctx.advance(61_000);
+    const reuse = await refresh(ctx, oldCookie);
+    expect(reuse.status).toBe(401);
+    expect(await errorCode(reuse)).toBe('refresh_reused');
+
+    // The newer token was never reused itself, but the family is shut down.
+    const res = await refresh(ctx, newCookie);
+    expect(res.status).toBe(401);
+  });
+
+  it('a signed-out token is never brought back, even inside the grace window', async () => {
     const ctx = await createTestContext();
     const cookie = await registerAndGetCookie(ctx);
+    await ctx.app.request('/v1/auth/logout', { method: 'POST', headers: jsonHeaders(cookie) });
+    const res = await refresh(ctx, cookie);
+    expect(res.status).toBe(401);
+    expect(await errorCode(res)).toBe('refresh_reused');
+  });
 
-    const results = await Promise.all([
-      ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(cookie) }),
-      ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(cookie) }),
-    ]);
-    const statuses = results.map((r) => r.status).sort();
-    expect(statuses).toEqual([200, 401]);
+  it('after sign-out, the older token of the family cannot be revived inside the window either', async () => {
+    const ctx = await createTestContext();
+    const oldCookie = await registerAndGetCookie(ctx);
+    const newCookie = extractRefreshCookie(await refresh(ctx, oldCookie))!;
+    await ctx.app.request('/v1/auth/logout', { method: 'POST', headers: jsonHeaders(newCookie) });
+    const res = await refresh(ctx, oldCookie);
+    expect(res.status).toBe(401);
+  });
+
+  it('caps how many repeat tokens one old token is answered with', async () => {
+    const ctx = await createTestContext();
+    const oldCookie = await registerAndGetCookie(ctx);
+    await refresh(ctx, oldCookie);
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i++) statuses.push((await refresh(ctx, oldCookie)).status);
+    expect(statuses.slice(0, 5)).toEqual([200, 200, 200, 200, 200]);
+    expect(statuses[5]).toBe(401);
+  });
+
+  it('two simultaneous refreshes with the same token both succeed and get different tokens', async () => {
+    const ctx = await createTestContext();
+    const cookie = await registerAndGetCookie(ctx);
+    const results = await Promise.all([refresh(ctx, cookie), refresh(ctx, cookie)]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    expect(extractRefreshCookie(results[0]!)).not.toBe(extractRefreshCookie(results[1]!));
+  });
+
+  it('clears the cookie when the refresh fails', async () => {
+    const ctx = await createTestContext();
+    const oldCookie = await registerAndGetCookie(ctx);
+    await refresh(ctx, oldCookie);
+    ctx.advance(61_000);
+    const reuse = await refresh(ctx, oldCookie);
+    expect(reuse.status).toBe(401);
+    expect(reuse.headers.get('set-cookie')).toMatch(/cc_refresh=;/);
+
+    const unknown = await refresh(ctx, 'not-a-real-token');
+    expect(unknown.status).toBe(401);
+    expect(unknown.headers.get('set-cookie')).toMatch(/cc_refresh=;/);
+  });
+
+  it('an expired session answers refresh_expired and clears the cookie', async () => {
+    const ctx = await createTestContext();
+    const cookie = await registerAndGetCookie(ctx);
+    ctx.advance(31 * 24 * 60 * 60 * 1000);
+    const res = await refresh(ctx, cookie);
+    expect(res.status).toBe(401);
+    expect(await errorCode(res)).toBe('refresh_expired');
+    expect(res.headers.get('set-cookie')).toMatch(/cc_refresh=;/);
   });
 
   it('rejects refresh with no cookie', async () => {
@@ -345,5 +404,49 @@ describe('email verification', () => {
     const meRes = await ctx.app.request('/v1/me', { headers: { Authorization: `Bearer ${registerBody.accessToken}` } });
     const meBody = await (meRes.json() as Promise<any>);
     expect(meBody.user.emailVerified).toBe(true);
+  });
+});
+
+describe('remember me', () => {
+  const login = (ctx: Awaited<ReturnType<typeof createTestContext>>, remember?: boolean) =>
+    ctx.app.request('/v1/auth/login', {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify({ identifier: VALID_REGISTER.email, password: VALID_REGISTER.password, ...(remember === undefined ? {} : { remember }) }),
+    });
+
+  async function setup() {
+    const ctx = await createTestContext();
+    await ctx.app.request('/v1/auth/register', { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(VALID_REGISTER) });
+    return ctx;
+  }
+  const refreshWith = (ctx: Awaited<ReturnType<typeof createTestContext>>, cookie: string) =>
+    ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(cookie) });
+
+  it('remember on (or omitted by an older app): a 30-day cookie', async () => {
+    const ctx = await setup();
+    for (const remember of [true, undefined]) {
+      const res = await login(ctx, remember);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('set-cookie')).toMatch(/Max-Age=2592000/i);
+    }
+  });
+
+  it('remember off: a session cookie (no Max-Age) and a 12-hour server session that stays that way when it rotates', async () => {
+    const ctx = await setup();
+    const res = await login(ctx, false);
+    expect(res.headers.get('set-cookie')).not.toMatch(/Max-Age|Expires/i);
+    const cookie = extractRefreshCookie(res)!;
+
+    ctx.advance(13 * 60 * 60 * 1000);
+    expect((await refreshWith(ctx, cookie)).status).toBe(401);
+
+    const again = await login(ctx, false);
+    const rotated = await refreshWith(ctx, extractRefreshCookie(again)!);
+    expect(rotated.status).toBe(200);
+    expect(rotated.headers.get('set-cookie')).not.toMatch(/Max-Age|Expires/i);
+    const second = extractRefreshCookie(rotated)!;
+    ctx.advance(11 * 60 * 60 * 1000);
+    expect((await refreshWith(ctx, second)).status).toBe(200);
   });
 });

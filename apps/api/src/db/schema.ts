@@ -84,6 +84,10 @@ export const sessions = sqliteTable(
     expiresAt: tsRequired('expires_at'),
     revokedAt: tsOptional('revoked_at'),
     replacedBy: text('replaced_by'),
+    /** The session this one was minted from (a rotation, or a repeat inside the grace window). Caps grace re-issues. */
+    rotatedFrom: text('rotated_from'),
+    /** False for "do not remember me": a browser-session cookie and a 12-hour server session. */
+    persistent: integer('persistent', { mode: 'boolean' }).notNull().default(true),
   },
   (table) => [
     uniqueIndex('sessions_token_hash_unique').on(table.tokenHash),

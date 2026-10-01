@@ -41,6 +41,8 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 export const loginSchema = z.object({
   identifier: z.string().trim().min(1, 'identifier_invalid'),
   password: z.string().min(1, 'password_required'),
+  /** "Remember me on this device". Omitted by older apps, which means yes (the old behaviour). */
+  remember: z.boolean().optional(),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 

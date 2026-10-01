@@ -37,6 +37,8 @@ export interface MetaStore {
   getAccount(userId: string): Promise<DeviceAccount | undefined>;
   putAccount(account: DeviceAccount): Promise<void>;
   deleteAccount(userId: string): Promise<void>;
+  /** The account that signed in most recently on this device (kept after sign-out), to pre-fill the login form. */
+  lastAccount?(): Promise<DeviceAccount | undefined>;
   kvGet<T>(key: string): Promise<T | undefined>;
   kvSet(key: string, value: unknown): Promise<void>;
 }
@@ -69,6 +71,10 @@ export const metaStore: MetaStore = {
   },
   async deleteAccount(userId) {
     await open().accounts.delete(userId);
+  },
+  async lastAccount() {
+    const all = await open().accounts.toArray();
+    return all.sort((a, b) => b.lastSignedInAt - a.lastSignedInAt)[0];
   },
   async kvGet<T>(key: string) {
     const row = await open().kv.get(key);

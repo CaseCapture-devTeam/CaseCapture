@@ -17,6 +17,11 @@ const en = {
     back: 'Back', next: 'Next', undo: 'Undo', redo: 'Redo', search: 'Search', optional: 'optional', open: 'Open', rename: 'Rename',
     duplicate: 'Duplicate', restore: 'Restore', more: 'More', saved: 'Saved', saving: 'Saving…', justNow: 'just now', yes: 'Yes', no: 'No',
     confirm: 'Confirm', reset: 'Reset', loading: 'Loading…', none: 'None', all: 'All', copy: 'Copy', copied: 'Copied', retry: 'Try again',
+    somethingFailed: 'Something went wrong. Please try again.',
+  },
+  errorScreen: {
+    title: 'Something went wrong', body: 'Your cases are safe on this device. Reload the page and carry on, or go back to your cases.',
+    reload: 'Reload', back: 'Back to cases', details: 'Technical details',
   },
   time: { justNow: 'just now', minutes: '{{count}} min ago', hours: '{{count}} h ago', days: '{{count}} d ago' },
   status: { draft: 'Draft', active: 'In treatment', completed: 'Completed', archived: 'Archived' },
@@ -41,6 +46,12 @@ const en = {
     photos: '{{count}} photos', selected: '{{count}} selected', markStatus: 'Mark as', history: 'Version history',
     trashed: 'Moved to trash', duplicated: 'Case duplicated', templated: 'New case created from template', deletedForever: 'Deleted permanently',
     confirmDeleteForever: 'Delete this case and its photos permanently? This can’t be undone.',
+    selectCase: 'Select this case', trashedMany: '{{count}} moved to trash', restored: 'Restored', restoredMany: '{{count}} restored',
+    restoreSelected: 'Restore', deleteForeverSelected: 'Delete forever', emptyTrash: 'Empty trash',
+    confirmDeleteMany: 'Delete {{count}} selected cases and their photos permanently? This can’t be undone.',
+    confirmEmptyTrash: 'Delete everything in the trash ({{count}}) permanently? This can’t be undone.',
+    deletedMany: '{{count}} deleted permanently', trashedCaseTitle: 'This case is in the trash',
+    trashedCaseBody: 'Restore it to open and edit it again, or delete it for good.',
   },
   specialtyPicker: { title: 'Choose a specialty', subtitle: 'Categories, phases, suggestions, photo checklist and slide titles all adapt to what you pick.', yours: 'Your templates', similar: 'Start from a similar case?', similarHint: 'Copies the clinical structure of “{{name}}” — not the patient or photos.', blank: 'Start blank' },
   editor: {
@@ -122,7 +133,7 @@ const en = {
     fixTheseFields: 'Please check the highlighted fields.',
     login: {
       title: 'Welcome back', subtitle: 'Log in to open your cases.', identifier: 'Email or phone', identifierHint: 'The email or phone number you registered with.',
-      password: 'Password', submit: 'Log in', submitting: 'Logging in…', forgot: 'Forgot password?', noAccount: 'New to CaseCapture?', toRegister: 'Create an account',
+      password: 'Password', submit: 'Log in', submitting: 'Logging in…', forgot: 'Forgot password?', remember: 'Remember me on this device', noAccount: 'New to CaseCapture?', toRegister: 'Create an account',
     },
     register: {
       title: 'Create your account', subtitle: 'Free to start. Your first cases are on us.', name: 'Full name', ruleMet: 'done', phone: 'Phone number', phoneHint: 'e.g. 01012345678',

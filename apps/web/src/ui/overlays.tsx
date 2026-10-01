@@ -3,7 +3,7 @@ import * as RMenu from '@radix-ui/react-dropdown-menu';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { create } from 'zustand';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, IconButton, cx } from './primitives';
 
@@ -90,19 +90,24 @@ interface ConfirmReq {
   danger?: boolean;
   resolve: (ok: boolean) => void;
 }
-const useConfirmStore = create<{ req: ConfirmReq | null; set: (r: ConfirmReq | null) => void }>((set) => ({ req: null, set: (req) => set({ req }) }));
+/** Requests wait in a line: a second question never replaces (and silently drops) the first. */
+const useConfirmStore = create<{ queue: ConfirmReq[]; push: (r: ConfirmReq) => void; shift: () => void }>((set) => ({
+  queue: [],
+  push: (r) => set((s) => ({ queue: [...s.queue, r] })),
+  shift: () => set((s) => ({ queue: s.queue.slice(1) })),
+}));
 
 export function confirmDialog(opts: Omit<ConfirmReq, 'resolve'>): Promise<boolean> {
-  return new Promise((resolve) => useConfirmStore.getState().set({ ...opts, resolve }));
+  return new Promise((resolve) => useConfirmStore.getState().push({ ...opts, resolve }));
 }
 
 export function ConfirmHost() {
   const { t } = useTranslation();
-  const req = useConfirmStore((s) => s.req);
-  const set = useConfirmStore((s) => s.set);
+  const req = useConfirmStore((s) => s.queue[0]) ?? null;
+  const shift = useConfirmStore((s) => s.shift);
   const close = (ok: boolean) => {
     req?.resolve(ok);
-    set(null);
+    shift();
   };
   return (
     <Dialog
@@ -146,13 +151,38 @@ export function Menu({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const { t } = useTranslation();
+  const picked = useRef(false);
+  /**
+   * Run the chosen action one tick AFTER the menu has closed, so a confirm dialog (or any other dialog) never opens
+   * while the menu is still closing and fighting it for focus. A failure is shown, not swallowed.
+   */
+  const choose = (run: () => unknown) => {
+    picked.current = true;
+    setTimeout(() => {
+      Promise.resolve()
+        .then(run)
+        .catch((e: unknown) => {
+          console.error('Menu action failed', e);
+          toast(t('common.somethingFailed'), { tone: 'error' });
+        });
+    }, 0);
+  };
   return (
-    <RMenu.Root open={open} onOpenChange={onOpenChange}>
+    // Not modal: a modal menu locks the page (pointer-events: none on the body) and a clash with a dialog can leave it stuck.
+    <RMenu.Root open={open} onOpenChange={onOpenChange} modal={false}>
       <RMenu.Trigger asChild>{trigger}</RMenu.Trigger>
       <RMenu.Portal>
         <RMenu.Content
           align={align}
           sideOffset={6}
+          onCloseAutoFocus={(e) => {
+            // After a choice the next dialog owns the focus; do not pull it back to the ⋯ button.
+            if (picked.current) {
+              picked.current = false;
+              e.preventDefault();
+            }
+          }}
           className="z-[var(--z-popover)] min-w-52 rounded-xl border border-line bg-surface p-1.5 shadow-lg data-[state=open]:animate-[menu-in_140ms_ease-out]"
         >
           {items.map((it, i) => (
@@ -160,7 +190,7 @@ export function Menu({
               {it.separatorBefore && <RMenu.Separator className="my-1 h-px bg-line" />}
               <RMenu.Item
                 disabled={it.disabled}
-                onSelect={it.onSelect}
+                onSelect={() => choose(it.onSelect)}
                 className={cx(
                   'flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14px] font-medium outline-none',
                   'data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40',

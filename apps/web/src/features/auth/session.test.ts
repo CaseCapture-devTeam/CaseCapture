@@ -85,6 +85,7 @@ function setup(opts: { account?: DeviceAccount; jwk?: SessionDeps['publicJwk']; 
     claimLegacy: vi.fn(async (id: string) => void calls.push(`claim:${id}`)),
     closeUserDb: vi.fn(() => void calls.push('close')),
     setAccessToken: vi.fn(),
+    wait: vi.fn(async () => undefined),
   };
   return { store: createSessionStore(deps), deps, meta, calls };
 }
@@ -182,6 +183,37 @@ describe('session refresh', () => {
     expect(meta.accounts.get('u1')?.licenceToken).toBeNull();
   });
 
+  it('looks again once before signing out: a first "ended" answer followed by success keeps the dentist signed in', async () => {
+    const fresh = await licence();
+    const refresh = vi
+      .fn<SessionDeps['api']['refresh']>()
+      .mockRejectedValueOnce(new ApiError(401, 'refresh_reused'))
+      .mockResolvedValue({ user: user(), accessToken: 'a', licence: fresh });
+    const { store, deps } = setup({ account: account(await licence()), refresh });
+    await store.getState().boot();
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(deps.wait).toHaveBeenCalledWith(1500);
+    expect(store.getState().status).toBe('signedIn');
+    expect(store.getState().notice).toBeNull();
+  });
+
+  it('signs out only after the second "ended" answer', async () => {
+    const refresh = vi.fn(async () => Promise.reject(new ApiError(401, 'invalid_refresh')));
+    const { store } = setup({ account: account(await licence()), refresh });
+    await store.getState().boot();
+    await vi.waitFor(() => expect(store.getState().status).toBe('signedOut'));
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('a suspended account is signed out at once, with no second look', async () => {
+    const refresh = vi.fn(async () => Promise.reject(new ApiError(403, 'account_suspended')));
+    const { store } = setup({ account: account(await licence()), refresh });
+    await store.getState().boot();
+    await vi.waitFor(() => expect(store.getState().status).toBe('signedOut'));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('unlocks once a refresh brings a fresh licence', async () => {
     const past = Date.now() - DAY;
     const stale = await licence({ offlineUntil: past, serverTime: past - 14 * DAY });
@@ -201,6 +233,7 @@ describe('sign in and log out', () => {
     const { store, deps, meta, calls } = setup();
     (deps.api.login as ReturnType<typeof vi.fn>).mockResolvedValue({ user: user(), accessToken: 'a', licence: await licence() });
     await store.getState().login('mona@example.com', 'secret-pass-1');
+    expect(deps.api.login).toHaveBeenCalledWith('mona@example.com', 'secret-pass-1', true);
     expect(store.getState().status).toBe('signedIn');
     expect(meta.current()).toBe('u1');
     expect(meta.accounts.get('u1')?.licenceToken).toBeTruthy();

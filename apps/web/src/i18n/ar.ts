@@ -19,6 +19,11 @@ const ar = {
     back: 'رجوع', next: 'التالي', undo: 'تراجع', redo: 'إعادة', search: 'بحث', optional: 'اختياري', open: 'فتح', rename: 'إعادة تسمية',
     duplicate: 'نسخ', restore: 'استعادة', more: 'المزيد', saved: 'تم الحفظ', saving: 'جارٍ الحفظ…', justNow: 'الآن', yes: 'نعم', no: 'لا',
     confirm: 'تأكيد', reset: 'إعادة ضبط', loading: 'جارٍ التحميل…', none: 'بدون', all: 'الكل', copy: 'نسخ', copied: 'تم النسخ', retry: 'حاول مرة أخرى',
+    somethingFailed: 'حدث خطأ ما. يُرجى المحاولة مرة أخرى.',
+  },
+  errorScreen: {
+    title: 'حدث خطأ ما', body: 'حالاتك محفوظة بأمان على هذا الجهاز. أعد تحميل الصفحة وتابع عملك، أو ارجع إلى حالاتك.',
+    reload: 'إعادة التحميل', back: 'العودة إلى الحالات', details: 'تفاصيل تقنية',
   },
   time: { justNow: 'الآن', minutes: 'منذ {{count}} د', hours: 'منذ {{count}} س', days: 'منذ {{count}} يوم' },
   status: { draft: 'مسودة', active: 'قيد العلاج', completed: 'مكتملة', archived: 'مؤرشفة' },
@@ -43,6 +48,12 @@ const ar = {
     photos: '{{count}} صورة', selected: 'تم تحديد {{count}}', markStatus: 'تعيين كـ', history: 'سجل النسخ',
     trashed: 'نُقلت إلى المحذوفات', duplicated: 'تم نسخ الحالة', templated: 'تم إنشاء حالة جديدة من القالب', deletedForever: 'تم الحذف نهائيًا',
     confirmDeleteForever: 'حذف هذه الحالة وصورها نهائيًا؟ لا يمكن التراجع.',
+    selectCase: 'تحديد هذه الحالة', trashedMany: 'نُقلت {{count}} إلى المحذوفات', restored: 'تمت الاستعادة', restoredMany: 'تمت استعادة {{count}}',
+    restoreSelected: 'استعادة', deleteForeverSelected: 'حذف نهائي', emptyTrash: 'إفراغ المحذوفات',
+    confirmDeleteMany: 'حذف {{count}} حالة محددة وصورها نهائيًا؟ لا يمكن التراجع.',
+    confirmEmptyTrash: 'حذف كل ما في المحذوفات ({{count}}) نهائيًا؟ لا يمكن التراجع.',
+    deletedMany: 'تم حذف {{count}} نهائيًا', trashedCaseTitle: 'هذه الحالة في المحذوفات',
+    trashedCaseBody: 'استعدها لفتحها وتعديلها من جديد، أو احذفها نهائيًا.',
   },
   specialtyPicker: { title: 'اختر التخصص', subtitle: 'الأقسام والمراحل والاقتراحات وقائمة الصور وعناوين الشرائح تتكيف مع اختيارك.', yours: 'قوالبك', similar: 'البدء من حالة مشابهة؟', similarHint: 'ينسخ الهيكل السريري لـ «{{name}}» — دون المريض أو الصور.', blank: 'البدء من الصفر' },
   editor: {
@@ -124,7 +135,7 @@ const ar = {
     fixTheseFields: 'يُرجى مراجعة الحقول المظلّلة.',
     login: {
       title: 'أهلًا بعودتك', subtitle: 'سجّل الدخول لفتح حالاتك.', identifier: 'البريد الإلكتروني أو رقم الهاتف', identifierHint: 'البريد أو رقم الهاتف الذي سجّلت به.',
-      password: 'كلمة المرور', submit: 'تسجيل الدخول', submitting: 'جارٍ تسجيل الدخول…', forgot: 'نسيت كلمة المرور؟', noAccount: 'جديد على كيس كابتشر؟', toRegister: 'إنشاء حساب',
+      password: 'كلمة المرور', submit: 'تسجيل الدخول', submitting: 'جارٍ تسجيل الدخول…', forgot: 'نسيت كلمة المرور؟', remember: 'تذكّرني على هذا الجهاز', noAccount: 'جديد على كيس كابتشر؟', toRegister: 'إنشاء حساب',
     },
     register: {
       title: 'أنشئ حسابك', subtitle: 'البداية مجانية، وأول حالاتك علينا.', name: 'الاسم الكامل', ruleMet: 'تم', phone: 'رقم الهاتف', phoneHint: 'مثال: 01012345678',

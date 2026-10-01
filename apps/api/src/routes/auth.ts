@@ -56,14 +56,19 @@ export function createAuthRoutes(deps: AppDeps): Hono {
   const mfaLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
   const inviteLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
 
-  function setRefreshCookie(c: Context, token: string, staff: boolean) {
+  /** "Remember me" off (and not staff): no maxAge, so the browser forgets the cookie when it closes. */
+  function setRefreshCookie(c: Context, token: string, staff: boolean, persistent = true) {
     setCookie(c, REFRESH_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'Lax',
       path: REFRESH_COOKIE_PATH,
       secure: config.NODE_ENV === 'production' || config.APP_URL.startsWith('https:'),
-      maxAge: Math.floor(refreshTtlMs(staff) / 1000),
+      ...(persistent || staff ? { maxAge: Math.floor(refreshTtlMs(staff, persistent) / 1000) } : {}),
     });
+  }
+
+  function clearRefreshCookie(c: Context) {
+    deleteCookie(c, REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
   }
 
   /** Staff who have not switched on two-step login yet get a limited token and must enrol before using the console. */
@@ -79,11 +84,11 @@ export function createAuthRoutes(deps: AppDeps): Hono {
   }
 
   /** Everything that happens after a fully verified login (password, and the authenticator code for staff). */
-  async function finishLogin(c: Context, user: UserRow) {
+  async function finishLogin(c: Context, user: UserRow, persistent = true) {
     const meta = requestMeta(c);
     await touchLastLogin(db, user.id, new Date(now()));
-    const session = await createSessionFamily(db, user.id, { userAgent: meta.userAgent ?? undefined, ip: meta.ip, deviceLabel: meta.deviceLabel ?? undefined }, now(), isStaff(user.role));
-    setRefreshCookie(c, session.token, isStaff(user.role));
+    const session = await createSessionFamily(db, user.id, { userAgent: meta.userAgent ?? undefined, ip: meta.ip, deviceLabel: meta.deviceLabel ?? undefined }, now(), isStaff(user.role), persistent);
+    setRefreshCookie(c, session.token, isStaff(user.role), persistent);
     await logAuthEvent(db, config, { userId: user.id, type: 'login', meta, now: now() });
     return c.json(await issueAuthPayload(user), 200);
   }
@@ -161,7 +166,8 @@ export function createAuthRoutes(deps: AppDeps): Hono {
       return c.json(body, 200);
     }
 
-    return finishLogin(c, user);
+    // Staff sessions are always the short kind, so the choice only matters for dentists (who have no second step).
+    return finishLogin(c, user, input.remember !== false);
   });
 
   // Second step of a staff login.
@@ -241,15 +247,26 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     }
 
     const meta = requestMeta(c);
-    const rotated = await rotateSession(db, token, { userAgent: meta.userAgent ?? undefined, ip: meta.ip }, now());
+    let rotated;
+    try {
+      rotated = await rotateSession(db, token, { userAgent: meta.userAgent ?? undefined, ip: meta.ip }, now());
+    } catch (err) {
+      // A dead token must not be sent again and again: drop the cookie.
+      if (err instanceof ApiError && err.status === 401) clearRefreshCookie(c);
+      throw err;
+    }
 
     const user = await findUserById(db, rotated.userId);
-    if (!user) throw new ApiError(401, 'invalid_refresh', 'Account no longer exists.');
+    if (!user) {
+      clearRefreshCookie(c);
+      throw new ApiError(401, 'invalid_refresh', 'Account no longer exists.');
+    }
     if (user.status === 'suspended') {
       await revokeAllForUser(db, user.id, new Date(now()));
+      clearRefreshCookie(c);
       throw new ApiError(403, 'account_suspended', 'This account has been suspended.');
     }
-    setRefreshCookie(c, rotated.token, isStaff(user.role));
+    setRefreshCookie(c, rotated.token, isStaff(user.role), rotated.persistent);
     await logAuthEvent(db, config, { userId: user.id, type: 'refresh', meta, now: now() });
 
     const payload = await issueAuthPayload(user);

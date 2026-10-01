@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultContentDoc, type ContentDoc } from '@casecapture/shared';
 import { createTestContext, extractRefreshCookie } from '../test/helpers.js';
 import { api, json, makeUser, submitPlanRequest } from '../test/adminHelpers.js';
-import { adminAuditLog, contentVersions, notifications, paymentRequests, quotaLedger, subscriptions } from './schema.js';
+import { adminAuditLog, contentVersions, notifications, paymentRequests, quotaLedger, sessions, subscriptions } from './schema.js';
 import { rotateSession } from '../services/sessions.js';
 
 /**
@@ -87,7 +87,7 @@ describe('payments: two staff decide at the same moment', () => {
 });
 
 describe('sessions: refresh token reuse', () => {
-  it('the same refresh token used three times at once rotates once; the others are rejected', async () => {
+  it('the same refresh token used three times at once: nobody is thrown out, every reply works', async () => {
     const ctx = await createTestContext();
     const reg = await ctx.app.request('/v1/auth/register', {
       method: 'POST',
@@ -95,21 +95,27 @@ describe('sessions: refresh token reuse', () => {
       body: JSON.stringify({ name: 'Dr Race', phone: '01099998888', email: 'race@example.com', password: 'goodpass1' }),
     });
     const cookie = extractRefreshCookie(reg)!;
-    const refresh = () => ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `cc_refresh=${cookie}` } });
-    const statuses = (await Promise.all([refresh(), refresh(), refresh()])).map((r) => r.status).sort();
-    expect(statuses.filter((s) => s === 200)).toHaveLength(1);
-    expect(statuses.filter((s) => s === 401)).toHaveLength(2);
+    const refresh = (c: string) => ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `cc_refresh=${c}` } });
+    const results = await Promise.all([refresh(cookie), refresh(cookie), refresh(cookie)]);
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
+    const cookies = results.map((r) => extractRefreshCookie(r)!);
+    expect(new Set(cookies).size).toBe(3);
+    for (const c of cookies) expect((await refresh(c)).status).toBe(200);
     await ctx.close();
   });
 
-  it('rotateSession called concurrently gives exactly one new token', async () => {
+  it('rotateSession called concurrently: all callers get their own working token, and only one swap is recorded', async () => {
     const ctx = await createTestContext();
     const user = await makeUser(ctx, 'user');
     const { createSessionFamily } = await import('../services/sessions.js');
     const issued = await createSessionFamily(ctx.db, user.id, {}, ctx.now());
     const outcomes = await Promise.allSettled([1, 2, 3, 4].map(() => rotateSession(ctx.db, issued.token, {}, ctx.now())));
-    expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
-    expect(outcomes.filter((o) => o.status === 'rejected')).toHaveLength(3);
+    expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(4);
+    const tokens = outcomes.map((o) => (o as PromiseFulfilledResult<{ token: string }>).value.token);
+    expect(new Set(tokens).size).toBe(4);
+    const rows = await ctx.db.select().from(sessions).where(eq(sessions.familyId, issued.familyId));
+    expect(rows.filter((r) => r.replacedBy)).toHaveLength(1);
+    expect(rows.filter((r) => !r.revokedAt)).toHaveLength(4);
     await ctx.close();
   });
 });

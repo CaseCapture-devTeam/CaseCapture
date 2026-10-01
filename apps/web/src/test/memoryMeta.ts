@@ -28,6 +28,7 @@ export function memoryMeta(seed: { account?: DeviceAccount; current?: string | n
     deleteAccount: async (id) => {
       accounts.delete(id);
     },
+    lastAccount: async () => [...accounts.values()].sort((a, b) => b.lastSignedInAt - a.lastSignedInAt)[0],
     kvGet: async <T>(key: string) => kv.get(key) as T | undefined,
     kvSet: async (key, value) => {
       kv.set(key, value);

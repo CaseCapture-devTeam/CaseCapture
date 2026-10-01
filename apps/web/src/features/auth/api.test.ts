@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, api, getAccessToken, setAccessToken } from './api';
+import { ApiError, api, getAccessToken, setAccessToken, withRefreshLock } from './api';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const payload = (accessToken: string) => ({ user: { id: 'u1' }, accessToken, licence: 'licence-jwt' });
@@ -135,7 +135,57 @@ describe('error mapping', () => {
     const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/v1/auth/login');
     expect(init.credentials).toBe('include');
-    expect(init.body).toBe(JSON.stringify({ identifier: 'a@b.co', password: 'pw' }));
+    expect(init.body).toBe(JSON.stringify({ identifier: 'a@b.co', password: 'pw', remember: true }));
     expect(getAccessToken()).toBe('p');
+  });
+});
+
+describe('login "remember me"', () => {
+  it('sends the choice to the server', async () => {
+    const fetchMock = vi.fn(async () => json(200, payload('p')));
+    vi.stubGlobal('fetch', fetchMock);
+    await api.login('a@b.co', 'pw', false);
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(init.body).toBe(JSON.stringify({ identifier: 'a@b.co', password: 'pw', remember: false }));
+  });
+});
+
+describe('refresh lock across tabs', () => {
+  it('runs the refresh inside the "cc-refresh" lock when the browser has the Web Locks API', async () => {
+    const order: string[] = [];
+    const request = vi.fn(async (_name: string, cb: () => Promise<unknown>) => {
+      order.push('lock');
+      const r = await cb();
+      order.push('unlock');
+      return r;
+    });
+    vi.stubGlobal('navigator', { locks: { request } });
+    const out = await withRefreshLock(async () => {
+      order.push('run');
+      return 7;
+    });
+    expect(out).toBe(7);
+    expect(request.mock.calls[0]![0]).toBe('cc-refresh');
+    expect(order).toEqual(['lock', 'run', 'unlock']);
+  });
+
+  it('just runs the refresh when the Locks API is missing', async () => {
+    vi.stubGlobal('navigator', {});
+    expect(await withRefreshLock(async () => 'ok')).toBe('ok');
+  });
+
+  it('two tabs refreshing together take turns (second starts only after the first finished)', async () => {
+    // A tiny fake lock manager: one holder at a time.
+    let tail: Promise<unknown> = Promise.resolve();
+    vi.stubGlobal('navigator', { locks: { request: (_n: string, cb: () => Promise<unknown>) => (tail = tail.then(cb, cb)) } });
+    const log: string[] = [];
+    const job = (id: string) =>
+      withRefreshLock(async () => {
+        log.push(id + ':start');
+        await new Promise((r) => setTimeout(r, 5));
+        log.push(id + ':end');
+      });
+    await Promise.all([job('a'), job('b')]);
+    expect(log).toEqual(['a:start', 'a:end', 'b:start', 'b:end']);
   });
 });

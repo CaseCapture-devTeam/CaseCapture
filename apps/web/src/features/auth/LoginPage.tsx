@@ -8,6 +8,7 @@ import { FormAlert, PasswordField, TextField, focusFirstInvalid } from './fields
 import { errorText, fieldErrorsFor, messageFor, zodFieldErrors } from './errors';
 import { useSession } from './session';
 import { MfaStep } from './MfaStep';
+import { loadLastIdentifier } from './lastIdentifier';
 
 export default function LoginPage() {
   const { t } = useTranslation();
@@ -17,6 +18,8 @@ export default function LoginPage() {
   const formRef = useRef<HTMLFormElement>(null);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  /** "Remember me on this device": on unless the dentist is on someone else's computer. */
+  const [remember, setRemember] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -24,6 +27,17 @@ export default function LoginPage() {
   const [mfaToken, setMfaToken] = useState<string | null>(null);
 
   useEffect(() => () => clearNotice(), [clearNotice]);
+
+  // Pre-fill who signed in last on this device (never the password); whatever was already typed wins.
+  useEffect(() => {
+    let live = true;
+    void loadLastIdentifier().then((last) => {
+      if (live && last) setIdentifier((cur) => cur || last);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -40,7 +54,7 @@ export default function LoginPage() {
     setFormError(null);
     setBusy(true);
     try {
-      const outcome = await login(parsed.data.identifier, parsed.data.password);
+      const outcome = await login(parsed.data.identifier, parsed.data.password, remember);
       if (outcome.kind === 'mfa') {
         setPassword('');
         setMfaToken(outcome.mfaToken);
@@ -98,7 +112,11 @@ export default function LoginPage() {
           autoComplete="current-password"
           aria-required
         />
-        <div className="-mt-1 flex justify-end">
+        <div className="-mt-1 flex flex-wrap items-center justify-between gap-x-4">
+          <label className="inline-flex min-h-11 cursor-pointer select-none items-center gap-2.5 text-[14px] font-medium text-ink">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-5 shrink-0 rounded accent-[var(--accent)]" />
+            {t('auth.login.remember')}
+          </label>
           <Link to="/forgot-password" className="inline-flex h-11 items-center text-[13.5px] font-semibold text-accent-text hover:underline">
             {t('auth.login.forgot')}
           </Link>

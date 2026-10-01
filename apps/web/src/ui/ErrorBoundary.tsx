@@ -1,0 +1,104 @@
+import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useLocation, useRouteError } from 'react-router-dom';
+import { LifeBuoy, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Button } from './primitives';
+
+const errorText = (e: unknown): string => {
+  if (e instanceof Error) return e.message;
+  if (typeof e === 'string') return e;
+  try {
+    return JSON.stringify(e);
+  } catch {
+    return String(e);
+  }
+};
+
+/**
+ * What the dentist sees instead of a dead page when something breaks while drawing a screen. It says, in plain words,
+ * that the cases are safe, and offers the two ways out. `inline` is for a single page inside the app shell (the side
+ * menu stays), otherwise the whole window is used.
+ */
+export function ErrorScreen({ error, inline = false }: { error?: unknown; inline?: boolean }) {
+  const { t } = useTranslation();
+  const detail = error === undefined ? '' : errorText(error);
+  return (
+    <div className={inline ? 'grid min-h-[60dvh] place-items-center px-5 py-10' : 'grid min-h-dvh place-items-center bg-bg px-5 py-10 text-ink'}>
+      <div role="alert" className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 text-center shadow-md sm:p-8">
+        <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-danger-soft text-danger">
+          <TriangleAlert className="size-7" aria-hidden />
+        </span>
+        <h1 className="mt-4 text-[20px] font-bold tracking-[-0.01em] text-ink">{t('errorScreen.title', 'Something went wrong')}</h1>
+        <p className="mt-2 text-[14.5px] leading-relaxed text-ink-2">
+          {t('errorScreen.body', 'Your cases are safe on this device. Reload the page and carry on, or go back to your cases.')}
+        </p>
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
+          <Button variant="primary" size="lg" icon={<RefreshCw className="size-4" />} onClick={() => window.location.reload()}>
+            {t('errorScreen.reload', 'Reload')}
+          </Button>
+          <Button size="lg" icon={<LifeBuoy className="size-4" />} onClick={() => window.location.assign('/cases')}>
+            {t('errorScreen.back', 'Back to cases')}
+          </Button>
+        </div>
+        {detail && (
+          <details className="mt-5 text-start">
+            <summary className="inline-flex min-h-11 cursor-pointer items-center text-[13px] font-semibold text-ink-3">{t('errorScreen.details', 'Technical details')}</summary>
+            <p dir="ltr" className="mt-1 break-words rounded-lg bg-surface-2 p-3 text-[12.5px] text-ink-2 [overflow-wrap:anywhere]">
+              {detail}
+            </p>
+          </details>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface Props {
+  children: ReactNode;
+  inline?: boolean;
+  /** When this changes (e.g. the page address), a boundary that caught an error tries to show its children again. */
+  resetKey?: unknown;
+}
+interface State {
+  error: unknown;
+  failed: boolean;
+}
+
+/** Catches errors thrown while drawing anything below it and shows `ErrorScreen`. */
+export class ErrorBoundary extends Component<Props, State> {
+  state: State = { error: undefined, failed: false };
+
+  static getDerivedStateFromError(error: unknown): State {
+    return { error, failed: true };
+  }
+
+  componentDidCatch(error: unknown, info: ErrorInfo) {
+    console.error('The screen crashed', error, info.componentStack);
+  }
+
+  componentDidUpdate(prev: Props) {
+    if (this.state.failed && prev.resetKey !== this.props.resetKey) this.setState({ error: undefined, failed: false });
+  }
+
+  render() {
+    if (this.state.failed) return <ErrorScreen error={this.state.error} inline={this.props.inline} />;
+    return this.props.children;
+  }
+}
+
+/** A page-level boundary that recovers by itself when the dentist navigates somewhere else. */
+export function PageBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  return (
+    <ErrorBoundary inline resetKey={pathname}>
+      {children}
+    </ErrorBoundary>
+  );
+}
+
+/** The router's `errorElement`: an error thrown by a route (render, loader) lands here. */
+export function RouteError() {
+  const error = useRouteError();
+  console.error('A route failed', error);
+  return <ErrorScreen error={error} />;
+}

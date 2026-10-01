@@ -32,7 +32,7 @@ export interface SessionState {
   /** One-off message for the login screen, e.g. the server ended this sign-in. */
   notice: 'session_expired' | null;
   boot: () => Promise<void>;
-  login: (identifier: string, password: string) => Promise<LoginOutcome>;
+  login: (identifier: string, password: string, remember?: boolean) => Promise<LoginOutcome>;
   /** Second step of a staff login. */
   completeMfa: (mfaToken: string, proof: MfaProof) => Promise<void>;
   /** Replace the signed-in user with a fresher copy (e.g. after saving the profile answers). */
@@ -64,6 +64,8 @@ export interface SessionDeps {
   setAccessToken: (token: string | null) => void;
   /** Saves any pending editor autosave before the database is closed. */
   flushPending?: () => Promise<void>;
+  /** Waits a while (replaced in tests). */
+  wait?: (ms: number) => Promise<void>;
 }
 
 function readPublicJwk(): JWK | undefined {
@@ -131,6 +133,8 @@ const profileOf = (u: UserDto) => ({ governorate: u.governorate, city: u.city, m
 
 /** The server ended this sign-in (password changed elsewhere, key reuse, 30 days passed). */
 const SESSION_ENDED = new Set(['invalid_refresh', 'refresh_expired', 'refresh_reused']);
+/** How long to wait before looking again after the server says the sign-in ended. */
+export const REFRESH_RETRY_MS = 1500;
 
 export function createSessionStore(deps: SessionDeps) {
   /** The licence card last applied — stops a refresh and its listener from applying the same answer twice. */
@@ -241,8 +245,8 @@ export function createSessionStore(deps: SessionDeps) {
         if (get().online) void get().refresh();
       },
 
-      async login(identifier, password) {
-        const result = await deps.api.login(identifier, password);
+      async login(identifier, password, remember = true) {
+        const result = await deps.api.login(identifier, password, remember);
         if (isMfaRequired(result)) return { kind: 'mfa', mfaToken: result.mfaToken };
         await enter(result, true);
         return { kind: 'done' };
@@ -271,7 +275,18 @@ export function createSessionStore(deps: SessionDeps) {
         const { status } = get();
         if (status !== 'signedIn' && status !== 'locked') return;
         try {
-          const payload = await deps.api.refresh();
+          let payload: AuthPayload;
+          try {
+            payload = await deps.api.refresh();
+          } catch (first) {
+            // "Your sign-in ended" can be a reload or another tab swapping the key at the same moment: look again
+            // once, a moment later, before signing anyone out. A suspended account is final.
+            if (!(isApiError(first) && SESSION_ENDED.has(first.code))) throw first;
+            await (deps.wait ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))))(REFRESH_RETRY_MS);
+            const now = get().status;
+            if (now !== 'signedIn' && now !== 'locked') return;
+            payload = await deps.api.refresh();
+          }
           set({ online: true });
           await enter(payload, false);
         } catch (e) {

@@ -1,17 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { FolderOpen, LayoutGrid, List, Plus, Search, Trash2, X } from 'lucide-react';
+import { FolderOpen, LayoutGrid, List, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { db } from '@/storage/db';
 import type { CaseRecord, CaseStatus } from '@/domain/types';
 import { Button, EmptyState, IconButton, PageHeader, Segmented, cx, inputCls } from '@/ui/primitives';
-import { toast } from '@/ui/overlays';
+import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { allSpecialties, useSpecialties } from '@/app/stores';
 import { useNewCase } from './newCase';
 import { CaseCard, CaseRow } from './CaseCard';
 import { useCaseActions } from './useCaseActions';
 import { trackStatusChanged } from '@/features/sync/caseEvents';
-import { trashCase } from './repo';
+import { deleteCasesForever, emptyTrash, restoreCases, trashCases } from './repo';
+import { pruneSelection } from './selection';
+import { useSafeRunner } from './useSafeRunner';
 
 type Sort = 'updated' | 'created' | 'name';
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
@@ -27,7 +29,8 @@ function readPref<T extends string>(k: string, d: T): T {
 export default function Library() {
   const { t, i18n } = useTranslation();
   const showNew = useNewCase((s) => s.show);
-  const actions = useCaseActions();
+  const baseActions = useCaseActions();
+  const run = useSafeRunner();
   useSpecialties((s) => s.custom);
   const [q, setQ] = useState('');
   const [sp, setSp] = useState('all');
@@ -36,6 +39,11 @@ export default function Library() {
   const [view, setView] = useState<'grid' | 'list'>(() => readPref('cc.view', 'grid'));
   const [trash, setTrash] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
+  /** A bulk action is running: its buttons are disabled so a second tap cannot start it again. */
+  const [busy, setBusy] = useState(false);
+  /** In the trash, the case the dentist tapped (it cannot be opened, so it offers Restore / Delete forever). */
+  const [trashTarget, setTrashTarget] = useState<CaseRecord | null>(null);
+  const actions = useMemo(() => ({ ...baseActions, inspectTrashed: trash ? setTrashTarget : undefined }), [baseActions, trash]);
   const ar = i18n.language === 'ar';
 
   const all = useLiveQuery(() => db.cases.toArray(), []);
@@ -56,6 +64,16 @@ export default function Library() {
     };
     return r.sort(by[sort]);
   }, [all, q, sp, status, sort, trash]);
+
+  // The selection only ever holds cases that are on screen: when one disappears (deleted, restored, filtered out) it leaves.
+  useEffect(() => {
+    if (all) setSel((s) => pruneSelection(s, list.map((c) => c.id)));
+  }, [all, list]);
+  const switchTrash = () => {
+    setTrash((x) => !x);
+    setSel(new Set());
+    setTrashTarget(null);
+  };
 
   const usedSpecialties = useMemo(() => new Set((all ?? []).map((c) => c.specialty)), [all]);
   const specialtyOptions = allSpecialties().filter((s) => usedSpecialties.has(s.id));
@@ -80,10 +98,55 @@ export default function Library() {
     for (const row of before) if (row && row.status !== st) void trackStatusChanged(row, st);
     setSel(new Set());
   };
-  const bulkTrash = async () => {
-    for (const id of sel) await trashCase(id);
-    toast(t('library.trashed'));
-    setSel(new Set());
+  /** Run one bulk action with a busy flag and an error toast; the selection is cleared when it worked. */
+  const bulk = async (key: string, fn: (ids: string[]) => Promise<void>) => {
+    if (busy) return;
+    const ids = [...sel];
+    setBusy(true);
+    try {
+      if (await run(key, () => fn(ids))) setSel(new Set());
+    } finally {
+      setBusy(false);
+    }
+  };
+  // One transaction, one message, one Undo for the whole selection.
+  const bulkTrash = () =>
+    bulk('bulk-trash', async (ids) => {
+      const n = await trashCases(ids);
+      toast(t('library.trashedMany', { count: n }), { action: { label: t('common.undo'), run: () => void run('bulk-undo', () => restoreCases(ids)) } });
+    });
+  const bulkRestore = () =>
+    bulk('bulk-restore', async (ids) => {
+      const n = await restoreCases(ids);
+      toast(t('library.restoredMany', { count: n }), { tone: 'ok' });
+    });
+  const bulkDestroy = () =>
+    bulk('bulk-destroy', async (ids) => {
+      if (!(await confirmDialog({ title: t('library.deleteForever'), body: t('library.confirmDeleteMany', { count: ids.length }), danger: true, confirmLabel: t('common.delete') }))) return;
+      const n = await deleteCasesForever(ids);
+      toast(t('library.deletedMany', { count: n }));
+    });
+  const doEmptyTrash = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await run('empty-trash', async () => {
+        if (!(await confirmDialog({ title: t('library.emptyTrash'), body: t('library.confirmEmptyTrash', { count: list.length }), danger: true, confirmLabel: t('library.emptyTrash') }))) return;
+        // "Everything in the trash", not only what the search box currently shows.
+        const n = await emptyTrash();
+        setSel(new Set());
+        toast(t('library.deletedMany', { count: n }));
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** Close the dialog first, then act one tick later (a confirm must not open while this dialog is closing). */
+  const fromDialog = (act: (c: CaseRecord) => void) => {
+    const c = trashTarget;
+    if (!c) return;
+    setTrashTarget(null);
+    setTimeout(() => act(c), 0);
   };
 
   return (
@@ -93,7 +156,12 @@ export default function Library() {
         subtitle={trash ? t('library.trashHint') : t('library.subtitle', { count: list.length })}
         actions={
           <>
-            <Button variant={trash ? 'soft' : 'ghost'} icon={<Trash2 className="size-4" />} onClick={() => setTrash((x) => !x)}>
+            {trash && list.length > 0 && (
+              <Button variant="ghost" className="text-danger" icon={<Trash2 className="size-4" />} disabled={busy} onClick={() => void doEmptyTrash()}>
+                {t('library.emptyTrash')}
+              </Button>
+            )}
+            <Button variant={trash ? 'soft' : 'ghost'} icon={<Trash2 className="size-4" />} onClick={switchTrash}>
               {t('library.trash')}
             </Button>
             {!trash && (
@@ -157,15 +225,28 @@ export default function Library() {
       {sel.size > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-accent/30 bg-accent-soft px-3 py-2">
           <span className="text-[13.5px] font-semibold text-accent-text">{t('library.selected', { count: sel.size })}</span>
-          <span className="text-[13px] text-ink-3">· {t('library.markStatus')}</span>
-          {STATUSES.map((s) => (
-            <Button key={s} size="sm" variant="ghost" onClick={() => void bulkStatus(s)}>
-              {t(`status.${s}`)}
-            </Button>
-          ))}
-          <Button size="sm" variant="ghost" className="text-danger" icon={<Trash2 className="size-4" />} onClick={() => void bulkTrash()}>
-            {t('library.moveToTrash')}
-          </Button>
+          {trash ? (
+            <>
+              <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} disabled={busy} onClick={() => void bulkRestore()}>
+                {t('library.restoreSelected')}
+              </Button>
+              <Button size="sm" variant="ghost" className="text-danger" icon={<Trash2 className="size-4" />} disabled={busy} onClick={() => void bulkDestroy()}>
+                {t('library.deleteForeverSelected')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <span className="text-[13px] text-ink-3">· {t('library.markStatus')}</span>
+              {STATUSES.map((s) => (
+                <Button key={s} size="sm" variant="ghost" disabled={busy} onClick={() => void run(`status:${s}`, () => bulkStatus(s))}>
+                  {t(`status.${s}`)}
+                </Button>
+              ))}
+              <Button size="sm" variant="ghost" className="text-danger" icon={<Trash2 className="size-4" />} disabled={busy} onClick={() => void bulkTrash()}>
+                {t('library.moveToTrash')}
+              </Button>
+            </>
+          )}
           <IconButton size="sm" label={t('common.close')} className="ms-auto" onClick={() => setSel(new Set())}>
             <X className="size-4" />
           </IconButton>
@@ -195,17 +276,35 @@ export default function Library() {
         ) : view === 'grid' ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {list.map((c) => (
-              <CaseCard key={c.id} c={c} actions={actions} selected={sel.has(c.id)} onSelect={trash ? undefined : (on) => toggleSel(c.id, on)} />
+              <CaseCard key={c.id} c={c} actions={actions} selected={sel.has(c.id)} onSelect={(on) => toggleSel(c.id, on)} />
             ))}
           </div>
         ) : (
           <div className="divide-y divide-line rounded-[var(--radius)] border border-line bg-surface p-1.5">
             {list.map((c) => (
-              <CaseRow key={c.id} c={c} actions={actions} />
+              <CaseRow key={c.id} c={c} actions={actions} selected={sel.has(c.id)} onSelect={(on) => toggleSel(c.id, on)} />
             ))}
           </div>
         )}
       </div>
+
+      <Dialog
+        open={!!trashTarget}
+        onOpenChange={(o) => !o && setTrashTarget(null)}
+        size="sm"
+        title={t('library.trashedCaseTitle')}
+        description={trashTarget ? `${trashTarget.patient.name || t('editor.untitled')} — ${t('library.trashedCaseBody')}` : undefined}
+        footer={
+          <>
+            <Button size="lg" className="text-danger" icon={<Trash2 className="size-4" />} onClick={() => fromDialog((c) => baseActions.destroy?.(c))}>
+              {t('library.deleteForever')}
+            </Button>
+            <Button size="lg" variant="primary" icon={<RotateCcw className="size-4" />} onClick={() => fromDialog((c) => baseActions.restore?.(c))}>
+              {t('common.restore')}
+            </Button>
+          </>
+        }
+      />
     </div>
   );
 }

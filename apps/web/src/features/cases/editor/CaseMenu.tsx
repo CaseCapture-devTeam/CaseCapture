@@ -13,6 +13,7 @@ import { trackStatusChanged } from '@/features/sync/caseEvents';
 import { listSnapshots, restoreCase, trashCase } from '../repo';
 import { Button, IconButton, Input, Segmented, cx } from '@/ui/primitives';
 import { Dialog, Menu, toast, type MenuItem } from '@/ui/overlays';
+import { useSafeRunner } from '../useSafeRunner';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 
@@ -26,6 +27,7 @@ export function CaseMenu() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [specialtyOpen, setSpecialtyOpen] = useState(false);
+  const run = useSafeRunner();
 
   // Persist pending edits first so copies/trash act on the latest version.
   const flush = () => useEditor.getState().flush();
@@ -51,12 +53,12 @@ export function CaseMenu() {
   };
 
   const items: MenuItem[] = [
-    { label: t('common.duplicate'), icon: <Copy />, onSelect: () => void duplicate() },
-    ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void makeTemplate() }] : []),
+    { label: t('common.duplicate'), icon: <Copy />, onSelect: () => void run('duplicate', duplicate) },
+    ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void run('template', makeTemplate) }] : []),
     { label: t('editor.history'), icon: <HistoryIcon />, separatorBefore: true, onSelect: () => setHistoryOpen(true) },
     { label: t('editor.caseSettings'), icon: <Settings2 />, onSelect: () => setSettingsOpen(true) },
     { label: t('editor.changeSpecialty'), icon: <Repeat />, onSelect: () => setSpecialtyOpen(true) },
-    { label: t('library.moveToTrash'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => void moveToTrash() },
+    { label: t('library.moveToTrash'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => void run('trash', moveToTrash) },
   ];
 
   return (

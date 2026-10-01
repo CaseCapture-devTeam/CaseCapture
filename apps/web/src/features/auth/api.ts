@@ -170,13 +170,24 @@ export function onAuthPayload(fn: PayloadListener): () => void {
 let inflight: Promise<AuthPayload> | null = null;
 
 /**
+ * Take turns with the other tabs of this browser: only one tab swaps the cookie at a time. A tab that waited still
+ * makes its own refresh afterwards (it needs its own access pass); the server forgives the quick repeat. Where the
+ * Web Locks API is missing the call simply runs.
+ */
+export function withRefreshLock<T>(run: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { locks?: LockManager }).locks;
+  if (!locks || typeof locks.request !== 'function') return run();
+  return locks.request('cc-refresh', run) as Promise<T>;
+}
+
+/**
  * Swap the 30-day "stay signed in" cookie for a fresh access pass. Concurrent callers share ONE request: the
  * server rotates the cookie on every use, so two parallel refreshes would make the second look like a stolen key.
  */
 export function refreshSession(): Promise<AuthPayload> {
   inflight ??= (async () => {
     try {
-      const payload = await call<AuthPayload>('POST', '/auth/refresh');
+      const payload = await withRefreshLock(() => call<AuthPayload>('POST', '/auth/refresh'));
       accessToken = payload.accessToken;
       listeners.forEach((fn) => fn(payload));
       return payload;
@@ -232,8 +243,8 @@ export const api = {
     accessToken = p.accessToken;
     return p;
   },
-  async login(identifier: string, password: string): Promise<LoginResult> {
-    const p = await call<LoginResult>('POST', '/auth/login', { identifier, password });
+  async login(identifier: string, password: string, remember = true): Promise<LoginResult> {
+    const p = await call<LoginResult>('POST', '/auth/login', { identifier, password, remember });
     if (!isMfaRequired(p)) accessToken = p.accessToken;
     return p;
   },

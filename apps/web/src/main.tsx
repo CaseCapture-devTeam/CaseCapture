@@ -1,6 +1,6 @@
 import { StrictMode, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, RouterProvider, Navigate, Outlet } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Navigate, Outlet, type RouteObject } from 'react-router-dom';
 import { registerSW } from 'virtual:pwa-register';
 import './styles/index.css';
 import './i18n';
@@ -10,6 +10,8 @@ import { RadixDirection } from './app/RadixDirection';
 import { AppShell } from './app/AppShell';
 import { loadUserState, resetUserState } from './app/userState';
 import { ConfirmHost, ToastHost } from './ui/overlays';
+import { ErrorBoundary, PageBoundary, RouteError } from './ui/ErrorBoundary';
+import { startGlobalErrors } from './lib/globalErrors';
 import { LightboxHost } from './ui/Lightbox';
 import { NewCaseDialog } from './features/cases/newCase';
 import { QuotaDialog } from './features/sync/QuotaDialog';
@@ -53,7 +55,12 @@ const ContentSpecialtyEditor = lazy(() => import('./features/admin/content/Speci
 const ContentAccess = lazy(() => import('./features/admin/content/AccessMatrix'));
 const ContentDefaults = lazy(() => import('./features/admin/content/ExportDefaults'));
 const ContentHistory = lazy(() => import('./features/admin/content/History'));
-const page = (el: ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
+// A page that crashes shows the recovery screen inside the app (side menu stays) and recovers when the dentist goes elsewhere.
+const page = (el: ReactNode) => (
+  <PageBoundary>
+    <Suspense fallback={<Loading />}>{el}</Suspense>
+  </PageBoundary>
+);
 
 /**
  * The signed-in app. It only mounts after the dentist's own database is open, and it is keyed by user id
@@ -80,6 +87,15 @@ function Root() {
 }
 
 const router = createBrowserRouter([
+  {
+    // Anything that goes wrong while drawing a route lands on the friendly recovery screen, never a dead page.
+    errorElement: <RouteError />,
+    children: routes(),
+  },
+]);
+
+function routes(): RouteObject[] {
+  return [
   { path: '/login', element: <PublicOnly><LoginPage /></PublicOnly> },
   { path: '/register', element: <PublicOnly><RegisterPage /></PublicOnly> },
   { path: '/forgot-password', element: <PublicOnly><ForgotPage /></PublicOnly> },
@@ -145,7 +161,8 @@ const router = createBrowserRouter([
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
-]);
+  ];
+}
 
 // Keep the installed app current: a new version downloads in the background and the page reloads onto it by itself
 // (otherwise the old saved copy keeps showing until a second manual reload). Checked on start and every hour.
@@ -158,6 +175,7 @@ registerSW({
 
 // Read the saved sign-in (offline-safe), then keep it fresh in the background.
 startKeyboardSafe();
+startGlobalErrors();
 startSession();
 startAppConfig();
 // Catch the browser's "install this app" offer early, for the Install button in the side menu.
@@ -167,8 +185,10 @@ startContent();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <RadixDirection>
-      <RouterProvider router={router} />
-    </RadixDirection>
+    <ErrorBoundary>
+      <RadixDirection>
+        <RouterProvider router={router} />
+      </RadixDirection>
+    </ErrorBoundary>
   </StrictMode>,
 );

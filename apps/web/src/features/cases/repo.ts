@@ -130,21 +130,43 @@ export async function trashCase(id: string) {
 export async function restoreCase(id: string) {
   await db.cases.update(id, { deletedAt: null });
 }
-export async function deleteCaseForever(id: string) {
-  const row = await db.cases.get(id);
+/** Move several cases to the trash in ONE transaction: all of them, or (on an error) none. Returns how many moved. */
+export async function trashCases(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const at = Date.now();
+  return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify({ deletedAt: at }));
+}
+/** Bring several cases back from the trash in ONE transaction. Returns how many came back. */
+export async function restoreCases(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify({ deletedAt: null }));
+}
+/** Delete cases, their photos and their saved versions for good, in ONE transaction. Returns how many were deleted. */
+export async function deleteCasesForever(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const rows = (await db.cases.bulkGet(ids)).filter((r): r is CaseRecord => !!r);
   await db.transaction('rw', db.cases, db.photos, db.snapshots, async () => {
-    await db.photos.where('caseId').equals(id).delete();
-    await db.snapshots.where('caseId').equals(id).delete();
-    await db.cases.delete(id);
+    await db.photos.where('caseId').anyOf(ids).delete();
+    await db.snapshots.where('caseId').anyOf(ids).delete();
+    await db.cases.bulkDelete(ids);
   });
   // Only a real deletion is reported (moving to the trash is not).
-  if (row) void trackCaseDeleted(row);
+  for (const row of rows) void trackCaseDeleted(row);
+  return rows.length;
+}
+export async function deleteCaseForever(id: string) {
+  await deleteCasesForever([id]);
+}
+/** Delete everything that is in the trash. Returns how many cases were deleted. */
+export async function emptyTrash(): Promise<number> {
+  const ids = (await db.cases.filter((c) => !!c.deletedAt).primaryKeys()) as string[];
+  return deleteCasesForever(ids);
 }
 /** Trash is kept for 30 days. */
 export async function purgeTrash() {
   const cutoff = Date.now() - 30 * 86400_000;
-  const old = await db.cases.filter((c) => !!c.deletedAt && c.deletedAt < cutoff).primaryKeys();
-  for (const id of old) await deleteCaseForever(id);
+  const old = (await db.cases.filter((c) => !!c.deletedAt && c.deletedAt < cutoff).primaryKeys()) as string[];
+  await deleteCasesForever(old);
 }
 
 /* ---------- Version history ---------- */

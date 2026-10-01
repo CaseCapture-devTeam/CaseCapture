@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import Dexie from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Copy, FileStack, Image as ImageIcon, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react';
 import type { CaseRecord } from '@/domain/types';
@@ -14,14 +16,45 @@ import { getSpecialty } from '@/app/stores';
 
 export const STATUS_TONE = { draft: 'neutral', active: 'accent', completed: 'ok', archived: 'neutral' } as const;
 
+/** How many of a case's first photos (in order) are looked at to find its cover when no hero photo is chosen. */
+const COVER_LOOKAHEAD = 24;
+
+/**
+ * The small picture and the photo count of a card. It reads the chosen hero photo, or only the first few photos in
+ * order, plus a count: never every full-size photo of the case (that froze tablets with many cards on screen).
+ */
+export async function loadCover(caseId: string, heroId: string | null | undefined) {
+  const count = await db.photos.where('caseId').equals(caseId).count();
+  const hero = heroId ? await db.photos.get(heroId) : undefined;
+  if (hero?.thumb) return { thumb: hero.thumb, count };
+  const firstFew = await db.photos
+    .where('[caseId+order]')
+    .between([caseId, Dexie.minKey], [caseId, Dexie.maxKey])
+    .limit(COVER_LOOKAHEAD)
+    .toArray();
+  const pick = firstFew.find((p) => p.cover) ?? firstFew.find((p) => p.category !== 'unused');
+  return { thumb: pick?.thumb ?? null, count };
+}
+
 function useCover(c: CaseRecord) {
-  return useLiveQuery(async () => {
-    const photos = await db.photos.where('caseId').equals(c.id).toArray();
-    const hero = photos.find((p) => p.id === c.heroId);
-    const cover = photos.filter((p) => p.cover).sort((a, b) => a.order - b.order)[0];
-    const first = photos.filter((p) => p.category !== 'unused').sort((a, b) => a.order - b.order)[0];
-    return { thumb: (hero ?? cover ?? first)?.thumb ?? null, count: photos.length };
-  }, [c.id, c.heroId]);
+  return useLiveQuery(() => loadCover(c.id, c.heroId), [c.id, c.heroId]);
+}
+
+/** The tappable body of a card or row: opens the case, or (in the trash, where a case cannot be opened) offers Restore / Delete. */
+function CaseTap({ c, actions, className, children }: { c: CaseRecord; actions: CaseActions; className: string; children: ReactNode }) {
+  const { t } = useTranslation();
+  const label = c.patient.name || t('editor.untitled');
+  if (c.deletedAt)
+    return (
+      <button type="button" className={cx(className, 'text-start')} aria-label={label} onClick={() => actions.inspectTrashed?.(c)}>
+        {children}
+      </button>
+    );
+  return (
+    <Link to={`/cases/${c.id}`} className={className} aria-label={label}>
+      {children}
+    </Link>
+  );
 }
 
 export interface CaseActions {
@@ -30,6 +63,8 @@ export interface CaseActions {
   trash: (c: CaseRecord) => void;
   restore?: (c: CaseRecord) => void;
   destroy?: (c: CaseRecord) => void;
+  /** Trash only: a tap on a trashed case (it cannot be opened) asks what to do with it. */
+  inspectTrashed?: (c: CaseRecord) => void;
 }
 
 function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, templatesOn: boolean): MenuItem[] {
@@ -66,7 +101,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
         selected ? 'border-accent ring-2 ring-accent/25' : 'border-line',
       )}
     >
-      <Link to={c.deletedAt ? '#' : `/cases/${c.id}`} className="flex flex-1 flex-col" aria-label={c.patient.name || t('editor.untitled')}>
+      <CaseTap c={c} actions={actions} className="flex flex-1 flex-col">
         <div className="relative aspect-[16/10] overflow-hidden bg-surface-2">
           {url ? (
             <img data-patient-photo src={url} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]" />
@@ -106,7 +141,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
             </span>
           </div>
         </div>
-      </Link>
+      </CaseTap>
       {/* Always visible on touch screens (phones, tablets); on a mouse device it appears on hover or keyboard focus. */}
       <div
         className={cx(
@@ -115,8 +150,10 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
         )}
       >
         {onSelect && (
-          <label className="grid size-8 cursor-pointer place-items-center rounded-lg bg-surface/90 shadow-sm backdrop-blur">
-            <input type="checkbox" checked={!!selected} onChange={(e) => onSelect(e.target.checked)} className="size-4 accent-[var(--accent)]" aria-label="Select" />
+          <label className="grid size-11 cursor-pointer place-items-center">
+            <span className="grid size-8 place-items-center rounded-lg bg-surface/90 shadow-sm backdrop-blur">
+              <input type="checkbox" checked={!!selected} onChange={(e) => onSelect(e.target.checked)} className="size-4 accent-[var(--accent)]" aria-label={t('library.selectCase')} />
+            </span>
           </label>
         )}
         <Menu
@@ -134,7 +171,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
   );
 }
 
-export function CaseRow({ c, actions }: { c: CaseRecord; actions: CaseActions }) {
+export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; actions: CaseActions; selected?: boolean; onSelect?: (on: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const rel = useRelativeTime();
   const cover = useCover(c);
@@ -148,9 +185,14 @@ export function CaseRow({ c, actions }: { c: CaseRecord; actions: CaseActions })
         e.preventDefault();
         setMenuOpen(true);
       }}
-      className="group flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors duration-150 hover:bg-surface-2 [-webkit-touch-callout:none]"
+      className={cx('group flex items-center gap-1 rounded-xl px-1.5 py-2 transition-colors duration-150 hover:bg-surface-2 [-webkit-touch-callout:none]', selected && 'bg-accent-soft')}
     >
-      <Link to={c.deletedAt ? '#' : `/cases/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+      {onSelect && (
+        <label className="grid size-11 shrink-0 cursor-pointer place-items-center">
+          <input type="checkbox" checked={!!selected} onChange={(e) => onSelect(e.target.checked)} className="size-[18px] accent-[var(--accent)]" aria-label={t('library.selectCase')} />
+        </label>
+      )}
+      <CaseTap c={c} actions={actions} className="flex min-w-0 flex-1 items-center gap-3 px-1.5">
         <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-surface-2">{url && <img data-patient-photo src={url} alt="" className="size-full object-cover" loading="lazy" />}</div>
         <div className="min-w-0 flex-1">
           <div data-patient-field className="truncate text-[14.5px] font-semibold text-ink">{c.patient.name || t('editor.untitled')}</div>
@@ -163,7 +205,7 @@ export function CaseRow({ c, actions }: { c: CaseRecord; actions: CaseActions })
           {t(`status.${c.status}`)}
         </Badge>
         <span className="hidden w-24 text-end text-[12.5px] text-ink-3 tnum md:block">{rel(c.updatedAt)}</span>
-      </Link>
+      </CaseTap>
       <Menu
         trigger={
           <IconButton label={t('common.more')} size="sm">
