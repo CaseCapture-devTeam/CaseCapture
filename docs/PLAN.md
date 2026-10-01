@@ -286,7 +286,7 @@ Rules applied throughout:
 ## Verification (every branch)
 
 - **Automated:** unit tests (licence/quota rules, sync idempotency, auth flows, plan maths), API tests against an embedded PostgreSQL, and Playwright end-to-end tests. Examples:
-  - register → create case → go offline → export → come back online → the quota is synced exactly once
+  - register → create case → go offline → export is blocked with a Retry (a new case needs the internet to be authorised) → come back online → export charges exactly once
   - upgrade request → admin approves → the dentist's licence updates
 - **Visual:** I check every screen in the built-in browser at phone, tablet and desktop sizes, in both languages and both themes, then report findings with screenshots.
 - **You:** I give you a short manual test checklist per branch in plain words. You test, then tell me to merge.

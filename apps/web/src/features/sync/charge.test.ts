@@ -30,10 +30,13 @@ const HASHES = ['0000000000000000', 'ffffffffffffffff', 'f0f0f0f0f0f0f0f0', '0f0
 const charged = (daysAgo: number, cycle = 1) => ({ cycle, chargedAt: NOW - daysAgo * DAY, photoHashes: HASHES });
 
 describe('planExport', () => {
-  it('never blocks or charges with an old licence card (no quota numbers) or when cases count on creation and nothing was charged', () => {
+  it('never blocks or charges with an old licence card (no quota numbers)', () => {
     expect(planExport(input({ claims: null }))).toEqual({ kind: 'open' });
     expect(planExport(input({ claims: { ...claims(), quota: undefined } as unknown as LicenceClaims }))).toEqual({ kind: 'open' });
-    expect(planExport(input({ countRule: 'create' }))).toEqual({ kind: 'open' });
+  });
+
+  it('a case that was never charged is charged on its first export even when cases count on creation (created offline)', () => {
+    expect(planExport(input({ countRule: 'create' }))).toMatchObject({ kind: 'charge', cycle: 1, reason: 'first' });
   });
 
   it('a first export uses a free trial case, then the wallet, then it is blocked', () => {

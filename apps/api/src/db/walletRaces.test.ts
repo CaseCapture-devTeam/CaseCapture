@@ -106,7 +106,7 @@ describe('wallet: two things happen at the same moment', () => {
     await ctx.close();
   });
 
-  it('two OFFLINE devices spending the same balance may take it below zero, and it is still exactly the sum of the ledger', async () => {
+  it('two late (legacy) charges for one credit: one pays, the other is flagged, the balance stays at zero and equals the ledger', async () => {
     const ctx = await createTestContext();
     const dentist = await makeUser(ctx, 'user', { trialLimitOverride: 1 });
     await syncEvents(ctx, dentist.token, [counted(randomUUID())]);
@@ -116,7 +116,7 @@ describe('wallet: two things happen at the same moment', () => {
       syncEvents(ctx, dentist.token, [{ ...counted(randomUUID()), at: old }]),
       syncEvents(ctx, dentist.token, [{ ...counted(randomUUID()), at: old }]),
     ]);
-    expect(await expectBalanceMatchesLedger(ctx, dentist.id)).toBe(-500);
+    expect(await expectBalanceMatchesLedger(ctx, dentist.id)).toBe(0);
     const flagged = (await ctx.db.select().from(quotaLedger).where(eq(quotaLedger.userId, dentist.id))).filter((r) => r.overage);
     expect(flagged).toHaveLength(1);
     await ctx.close();

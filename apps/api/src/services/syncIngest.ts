@@ -7,7 +7,7 @@ import { getAppSettings } from './settings.js';
 import { getEntitlement, type Entitlement } from './entitlement.js';
 import { getCreditsSettings } from './consoleSettings.js';
 import { DAY_MS } from '../lib/billingMath.js';
-import { chargeCaseStmts, OFFLINE_CHARGE_AGE_MS, windowExpiryChargeStmts, type ChargeContext } from './quota.js';
+import { chargeCaseStmts, windowExpiryChargeStmts, type ChargeContext } from './quota.js';
 
 /** The statement that folds one event into the anonymous per-case fingerprint (null for events that do not touch it). */
 function fingerprintStmt(db: Db, userId: string, event: SyncEvent, at: Date, now: Date): BatchItem<'sqlite'> | null {
@@ -138,10 +138,13 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
       const fingerprint = fingerprintStmt(db, userId, event, at, touched);
       if (fingerprint) items.push(fingerprint);
 
-      // A charge that reaches us this long after it happened came from a device that was offline.
-      const ctx: ChargeContext = { ent, credits, now, offline: now - at.getTime() >= OFFLINE_CHARGE_AGE_MS };
+      // Legacy path (old app versions): a charge is taken when an allowance exists, otherwise it is recorded as a flagged
+      // overage. Never into a negative wallet. New app versions charge through POST /v1/charges and send no `case_counted`.
+      const ctx: ChargeContext = { ent, credits, now };
       if (event.type === 'case_created' && countOnCreate) {
-        items.push(...chargeCaseStmts(db, userId, { caseUuid: event.data.caseId, eventId: event.id, cycle: 1, reason: 'first', at: at.getTime() }, ctx));
+        // New app versions already charged this case through POST /v1/charges (the insert is then a no-op). A case created
+        // offline is not charged here without an allowance: its first export asks the server (and gets a 402 if nothing covers it).
+        items.push(...chargeCaseStmts(db, userId, { caseUuid: event.data.caseId, eventId: event.id, cycle: 1, reason: 'first', at: at.getTime() }, { ...ctx, requireAllowance: true }));
       } else if (event.type === 'case_counted') {
         const cycle = event.data.cycle ?? 1;
         // With "count when created", cycle 1 was charged by case_created; a later cycle is always a new charge.

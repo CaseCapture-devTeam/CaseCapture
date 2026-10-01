@@ -12,6 +12,8 @@ import type {
   ProfileInput,
   Role,
   SyncRequest,
+  ChargeRequest,
+  ChargeResponse,
   SyncResponse,
 } from '@casecapture/shared';
 
@@ -274,6 +276,8 @@ export const api = {
   licence: () => authed<{ licence: string }>('GET', '/licence'),
   /** Send a batch of anonymous usage events; the answer carries a fresh licence card. */
   sync: (body: SyncRequest) => authed<SyncResponse>('POST', '/sync', body),
+  /** Ask the server to take one case (a new charge cycle) while online. 402 `no_allowance` = nothing covers it. Safe to repeat. */
+  charge: (body: ChargeRequest) => authed<ChargeResponse>('POST', '/charges', body),
   /** The published dental content. `since` = the version this device holds; resolves undefined (HTTP 204) when it is up to date. */
   content: (since?: number) => authed<ContentResponse | undefined>('GET', since === undefined ? '/content' : `/content?since=${since}`),
 };

@@ -1,4 +1,3 @@
-import { create } from 'zustand';
 import type { LicenceClaims } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
 import { useSession } from '@/features/auth/session';
@@ -6,14 +5,11 @@ import { duplicateCase } from '@/features/cases/repo';
 import { db } from '@/storage/db';
 import { pendingOfType } from './events';
 import { decideCreate, decideExport, type CountRule, type GateResult } from './quota';
+import { chargeAfterExport } from './charge';
+import { authoriseCharge } from './onlineCharge';
+import { useQuotaDialog } from './quotaDialogState';
 
-/** Why the "out of cases" dialog is showing (null = closed). Mounted once in the app root, opened from anywhere. */
-export type BlockReason = 'trial_exhausted' | 'limit_reached';
-export const useQuotaDialog = create<{ reason: BlockReason | null; show: (r: BlockReason) => void; hide: () => void }>((set) => ({
-  reason: null,
-  show: (reason) => set({ reason }),
-  hide: () => set({ reason: null }),
-}));
+export { useQuotaDialog, type BlockReason } from './quotaDialogState';
 
 const REFRESH_WAIT_MS = 4000;
 
@@ -53,15 +49,22 @@ export async function checkExportGate(c: Pick<CaseRecord, 'id' | 'countedAt'>): 
 /** Create gate (only bites when cases are counted on creation): false = blocked, the dialog is showing. */
 export async function allowCreate(): Promise<boolean> {
   const claims = await currentLicence();
-  const result = decideCreate(claims, await pendingOfType('case_created'), Date.now());
+  const result = decideCreate(claims, await pendingOfType('case_counted'), Date.now());
   if (!result.allowed) useQuotaDialog.getState().show(result.reason);
   return result.allowed;
 }
 
-/** When cases are counted on creation, stamp a freshly created case as counted (the server counts its `case_created`). */
+/**
+ * When cases are counted on creation, ask the server to take the case now (online, same call as an export) and stamp the
+ * new case as counted. Offline, or when the server says no, the case simply stays uncounted: it is created and can be edited,
+ * and its first export asks the server then (and is blocked while offline). Nothing is ever spent offline.
+ */
 export async function markCountedOnCreate(caseId: string): Promise<void> {
   if (countRuleOf(useSession.getState().licence) !== 'create') return;
-  await db.cases.update(caseId, { countedAt: Date.now() });
+  const row = await db.cases.get(caseId);
+  if (!row || row.countedAt) return;
+  const r = await authoriseCharge(row, 1, 'first');
+  if (r.ok) await db.cases.update(caseId, { countedAt: r.chargedAt, charge: chargeAfterExport(r.cycle, r.chargedAt, []) });
 }
 
 /** Duplicate / use-as-template, respecting the create gate. Returns the new case id, or null when blocked or missing. */

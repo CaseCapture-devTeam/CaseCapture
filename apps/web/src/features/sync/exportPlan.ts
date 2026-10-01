@@ -8,12 +8,13 @@ import { db } from '@/storage/db';
 import { planForCase, type ExportPlan } from './charge';
 import { pendingOfType } from './events';
 import { countRuleOf, currentLicence } from './gate';
-import type { CountRule } from './quota';
 
-/** Charges made on this device that the licence card does not include yet (the outbox holds them until they sync). */
-export async function pendingChargeCount(rule: CountRule): Promise<number> {
-  const counted = await pendingOfType('case_counted');
-  return rule === 'create' ? counted + (await pendingOfType('case_created')) : counted;
+/**
+ * Legacy charges queued by an old app version (`case_counted`) that the licence card does not include yet. New versions
+ * charge online before exporting and apply the fresh licence card at once, so they leave nothing pending.
+ */
+export async function pendingChargeCount(): Promise<number> {
+  return pendingOfType('case_counted');
 }
 
 const usedPhotos = <P extends Pick<PhotoRecord, 'category'>>(photos: readonly P[]) => photos.filter((p) => p.category !== 'unused');
@@ -26,7 +27,7 @@ export async function evaluateExport(c: CaseRecord, photos: readonly PhotoRecord
   const hashes = await hashPhotos(usedPhotos(photos));
   const plan = planForCase(
     { charge: newerCharge(stored?.charge, c.charge), countedAt: stored?.countedAt ?? c.countedAt },
-    { claims, countRule: rule, pendingLocal: await pendingChargeCount(rule), now: Date.now(), currentHashes: hashes.length ? hashes : null },
+    { claims, countRule: rule, pendingLocal: await pendingChargeCount(), now: Date.now(), currentHashes: hashes.length ? hashes : null },
   );
   return { plan, hashes };
 }
@@ -35,7 +36,7 @@ export async function evaluateExport(c: CaseRecord, photos: readonly PhotoRecord
 export function useExportPlan(c: CaseRecord, photos: readonly PhotoRecord[]): ExportPlan {
   const claims = useSession((s) => s.licence);
   const rule = countRuleOf(claims);
-  const pending = useLiveQuery(() => pendingChargeCount(rule), [rule], 0);
+  const pending = useLiveQuery(() => pendingChargeCount(), [], 0);
   const used = usedPhotos(photos);
   const key = used.map((p) => `${p.id}:${p.thumb?.size ?? 0}`).join('|');
   const [hashes, setHashes] = useState<string[] | null>(null);

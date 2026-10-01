@@ -7,14 +7,15 @@ import type { CountRule } from './quota';
 /**
  * What happens when this case is exported: free re-export, one case from the plan/wallet, or blocked. Pure: everything it
  * needs is passed in, so the export page (which shows it before the click) and the export itself (which acts on it) always
- * agree. The server is still the judge; this decides what the device shows and emits.
+ * agree. The server is still the judge: a `charge` plan is only a forecast, the export itself asks the server first
+ * (see `authoriseCharge`) and nothing is spent offline.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_CREDITS = { freeWindowDays: 30, photoChangeThresholdPct: 50 } as const;
 
 export type ExportPlan =
-  /** Nothing to charge or check (an old licence card without quota numbers, or cases counted on creation). */
+  /** Nothing to charge or check (an old licence card without quota numbers). */
   | { kind: 'open' }
   /** A re-export inside the free window: no charge. `until` = ms epoch the free window ends. */
   | { kind: 'free'; until: number }
@@ -43,9 +44,9 @@ export function planExport(i: ExportPlanInput): ExportPlan {
 
   let cycle = 1;
   let reason: ChargeReason = 'first';
-  if (!i.charge) {
-    if (i.countRule !== 'export') return { kind: 'open' };
-  } else {
+  // A case without a charge memory is charged on its first export, whatever the counting rule: under "count on create" the
+  // charge is normally taken online at creation, and a case created offline is charged here, online, on its first export.
+  if (i.charge) {
     const until = i.charge.chargedAt + credits.freeWindowDays * DAY_MS;
     if (i.now > until) {
       cycle = i.charge.cycle + 1;

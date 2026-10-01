@@ -41,12 +41,7 @@ export const trackStatusChanged = (c: Pick<CaseRecord, 'id' | 'syncId'>, status:
     await track('case_status_changed', { caseId: await ensureSyncId(c), status });
   });
 
-/** A case was charged. From cycle 2 on the event says why (the server checks the free window on its own as well). */
-export const trackCaseCounted = (c: CaseRecord, cycle?: { cycle: number; reason: 'window_expired' | 'photos_replaced' | 'first' }): Promise<void> =>
-  safe(async () => {
-    const base = { caseId: await ensureSyncId(c), specialty: c.specialty };
-    await track('case_counted', cycle && cycle.cycle > 1 && cycle.reason !== 'first' ? { ...base, cycle: cycle.cycle, reason: cycle.reason } : base);
-  });
+// Charging is no longer an event: a new case is authorised online through POST /v1/charges (see onlineCharge.ts).
 
 export interface ExportInfo {
   formats: OutputFormat[];

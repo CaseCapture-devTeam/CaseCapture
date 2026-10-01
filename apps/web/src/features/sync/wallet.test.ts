@@ -19,7 +19,7 @@ describe('effectiveWalletBalance', () => {
     expect(effectiveWalletBalance(card(2000, 3), 2, NOW)).toBe(1000);
     expect(effectiveWalletBalance(card(2000, 1), 3, NOW)).toBe(1500); // 2 free trial cases, then 1 from the wallet
   });
-  it('an offline overspend still takes the price (the balance shows negative)', () => {
-    expect(effectiveWalletBalance(card(500, 3), 2, NOW)).toBe(-500);
+  it('the balance never shows below what is left: an uncovered legacy charge takes nothing', () => {
+    expect(effectiveWalletBalance(card(500, 3), 2, NOW)).toBe(0);
   });
 });

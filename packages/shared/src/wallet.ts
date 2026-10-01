@@ -181,8 +181,9 @@ export interface NextCharge {
 
 /**
  * Where the next case export is paid from, using the licence card: free trial cases, then the plan's monthly allowance,
- * then extra-case pack credits, then the wallet. `pendingLocal` = cases this device already charged that the licence does
- * not include yet; they are spent through the same order first, so the answer matches what the server will decide.
+ * then extra-case pack credits, then the wallet. `pendingLocal` = legacy charges (queued by an old app version) that the
+ * licence does not include yet; they are spent through the same order first. New app versions charge online first, so
+ * their licence card is already up to date.
  * (The server is always the judge; this only tells the app whether to allow the export.)
  */
 export function nextChargeSource(claims: Pick<LicenceClaims, 'quota' | 'wallet'>, pendingLocal: number, now: number): NextCharge {
@@ -213,10 +214,8 @@ export function nextChargeSource(claims: Pick<LicenceClaims, 'quota' | 'wallet'>
     return null;
   };
 
-  for (let i = 0; i < Math.max(0, pendingLocal); i++) {
-    // A pending case that nothing covered was an offline overspend: it still took the price from the wallet.
-    if (step() === null && price > 0) wallet -= price;
-  }
+  // Legacy charges queued by an old app version. A pending case nothing covers is only flagged by the server (the wallet never goes below zero).
+  for (let i = 0; i < Math.max(0, pendingLocal); i++) step();
   const source = step();
   if (source) return { source, price: source === 'wallet' ? price : 0 };
   return { source: null, price: 0, reason: q.isTrial ? 'trial_exhausted' : 'limit_reached' };

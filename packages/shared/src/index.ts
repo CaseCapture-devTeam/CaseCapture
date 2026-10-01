@@ -3,6 +3,7 @@ export * from './phone.js';
 export * from './licence.js';
 export * from './events.js';
 export * from './sync.js';
+export * from './charges.js';
 export * from './billing.js';
 export * from './wallet.js';
 export * from './profile.js';

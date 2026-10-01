@@ -28,11 +28,14 @@ This applies to **both** credits and plans, because the same loophole exists in 
 
 **Privacy:** photos and fingerprints never leave the device. The server receives only case id, charge number and reason (first / window expired / photos replaced).
 
-## How it works offline
+## How it works offline (updated: a new case is authorised online)
 
-- **The signed licence card carries the wallet balance.** The app subtracts charges that haven't synced yet, so a dentist can export offline while their balance covers it.
-- **Charges sync later and are counted once**, however many times they are sent.
-- **Two offline devices spending at the same time** can take the balance below zero. It shows as a small negative balance to top up, and it's flagged like overage today.
+- **A new case needs the internet for a moment.** Exporting a NEW case (a new charge cycle: the first paid export, a new cycle after the free window, or a replaced-photos cycle) first calls `POST /v1/charges`. The server takes the allowance (free trial case, plan case, extra pack case or wallet credit, in that order) in one guarded step, answers with a fresh licence card, and only then does the app generate the file.
+- **No offline spending at all** (trial, monthly plan and credits alike). Offline, the app shows "Connect to the internet for a moment to use a credit" with a Retry button; nothing is exported and nothing is charged.
+- **Editing and free re-exports** (same cycle, inside the free window) stay fully offline.
+- **Safe to retry.** The call is idempotent per (dentist, case, cycle): a network failure after the server charged is repeated safely and takes nothing twice. The server also applies the free window itself: if it knows the cycle was charged more than the window ago, it charges the next cycle.
+- **Nothing covers it:** the server answers `402 no_allowance` and the app opens the "out of cases" dialog (Recharge / See plans). No overage row is written and the wallet can never go below zero.
+- **Old app versions** may still sync queued `case_counted` events: each is accepted once and charged only if an allowance exists; otherwise it is recorded as a flagged overage (the wallet is never taken below zero). New app versions send no `case_counted`.
 
 ## Owner Console additions
 
@@ -77,10 +80,10 @@ This applies to **both** credits and plans, because the same loophole exists in 
 - **Tests:**
   - Ledger maths and tier bonus
   - Idempotent charging
-  - Negative-balance flagging
+  - Negative-balance protection (never below zero)
   - Reuse detection threshold
   - Patient lock
-  - Offline spending
+  - Online-authorised charging (no offline spending)
 
 ## Build order
 

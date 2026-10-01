@@ -11,7 +11,6 @@ export function effectiveWalletBalance(claims: LicenceClaims | null | undefined,
   for (let i = 0; i < Math.min(Math.max(0, pendingLocal), 500); i++) {
     const next = nextChargeSource(claims, i, now);
     if (next.source === 'wallet') spent += next.price;
-    else if (next.source === null) spent += w.pricePerCase; // an offline overspend still takes the price
   }
   return w.balance - spent;
 }

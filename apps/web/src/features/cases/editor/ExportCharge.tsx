@@ -1,9 +1,10 @@
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CircleCheck, Lock, Ticket, TriangleAlert, Wallet } from 'lucide-react';
+import { CircleCheck, Lock, Ticket, TriangleAlert, Wallet, WifiOff } from 'lucide-react';
 import { Button, Card, cx } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
 import { useEditor } from '@/app/stores';
+import { useSession } from '@/features/auth/session';
 import { openTopupCheckout } from '@/features/billing/checkoutStore';
 import { formatDate } from '@/features/billing/logic';
 import { duplicateGated } from '@/features/sync/gate';
@@ -33,6 +34,7 @@ export function ExportChargeLine({ plan }: { plan: ExportPlan }) {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
   const cost = useCostText();
+  const online = useSession((s) => s.online);
   if (plan.kind === 'open') return null;
 
   if (plan.kind === 'free') {
@@ -53,6 +55,7 @@ export function ExportChargeLine({ plan }: { plan: ExportPlan }) {
         <div className="min-w-0">
           <p className="text-[14px] font-semibold leading-snug text-ink">{cost(plan)}</p>
           {why && <p className="mt-0.5 text-[13px] leading-snug text-ink-2">{why}</p>}
+          {!online && <p className="mt-0.5 text-[13px] leading-snug text-ink-2">{t('exportCharge.needsConnection')}</p>}
         </div>
       </Card>
     );
@@ -73,6 +76,24 @@ export function ExportChargeLine({ plan }: { plan: ExportPlan }) {
             {t('wallet.topUpWallet')}
           </Button>
         )}
+      </div>
+    </Card>
+  );
+}
+
+/** Shown after a new paid export could not be authorised: offline or a server problem. Nothing was exported or charged. */
+export function ChargeIssueCard({ issue, busy, onRetry }: { issue: 'offline' | 'error'; busy: boolean; onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Card className="flex flex-col gap-3 border-warn/30 bg-warn-soft p-3.5" role="alert">
+      <div className="flex items-start gap-3">
+        <WifiOff className="mt-0.5 size-5 shrink-0 text-warn" aria-hidden />
+        <p className="text-[14px] font-semibold leading-snug text-ink">{t(issue === 'offline' ? 'exportCharge.offlineBlock' : 'exportCharge.errorBlock')}</p>
+      </div>
+      <div>
+        <Button variant="primary" loading={busy} onClick={onRetry}>
+          {t('exportCharge.retry')}
+        </Button>
       </div>
     </Card>
   );

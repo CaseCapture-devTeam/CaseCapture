@@ -361,40 +361,39 @@ describe('charging a case: trial -> plan -> extra-case pack -> wallet -> overage
   });
 });
 
-describe('a balance that cannot cover a charge', () => {
-  async function overspend(opts: { toppedUp: boolean; offline: boolean; enabled?: boolean }) {
+describe('a balance that cannot cover a charge (legacy case_counted from an old app)', () => {
+  async function overspend(opts: { toppedUp: boolean; late: boolean; enabled?: boolean }) {
     const ctx = await createTestContext();
     const dentist = await makeUser(ctx, 'user', { trialLimitOverride: 1 });
     await syncEvents(ctx, dentist.token, [counted(randomUUID())]); // uses the only free case
     if (opts.toppedUp) await credit(ctx, dentist.id, 300); // less than the 500 price
     if (opts.enabled === false) await setCredits(ctx, { enabled: false });
     const caseId = randomUUID();
-    await syncEvents(ctx, dentist.token, [{ ...counted(caseId), at: ctx.now() - (opts.offline ? 10 * MIN : 1000) }]);
+    await syncEvents(ctx, dentist.token, [{ ...counted(caseId), at: ctx.now() - (opts.late ? 10 * MIN : 1000) }]);
     const [row] = (await charges(ctx, dentist.id)).filter((r) => r.caseUuid === caseId);
     return { ctx, dentist, row: row!, balance: await balanceOf(ctx, dentist.id) };
   }
 
-  it('an offline charge (arrives late) takes the wallet below zero and is flagged', async () => {
-    const { ctx, dentist, row, balance } = await overspend({ toppedUp: true, offline: true });
-    expect(row).toMatchObject({ source: 'wallet', overage: true, charged: 500 });
-    expect(balance).toBe(-200);
+  it('a late (once "offline") charge no longer takes the wallet below zero: it is flagged, nothing is taken', async () => {
+    const { ctx, dentist, row, balance } = await overspend({ toppedUp: true, late: true });
+    expect(row).toMatchObject({ source: 'trial', overage: true, charged: 0 });
+    expect(balance).toBe(300);
     const wallet = await json(await api(ctx, dentist.token, '/v1/wallet'));
-    expect(wallet).toMatchObject({ balance: -200, negative: true, casesLeft: 0 });
-    expect((await licenceOf(ctx, dentist.token)).wallet!.balance).toBe(-200);
+    expect(wallet).toMatchObject({ balance: 300, negative: false });
     await expectBalanceMatchesLedger(ctx, dentist.id);
     await ctx.close();
   });
 
-  it('an online charge never goes below zero: it is only flagged as overage, nothing is taken', async () => {
-    const { ctx, dentist, row, balance } = await overspend({ toppedUp: true, offline: false });
+  it('an on-time charge is only flagged as overage, nothing is taken', async () => {
+    const { ctx, dentist, row, balance } = await overspend({ toppedUp: true, late: false });
     expect(row).toMatchObject({ source: 'trial', overage: true, charged: 0 });
     expect(balance).toBe(300);
     await expectBalanceMatchesLedger(ctx, dentist.id);
     await ctx.close();
   });
 
-  it('a dentist who never topped up cannot be put into debt, even by an offline charge', async () => {
-    const { ctx, dentist, row, balance } = await overspend({ toppedUp: false, offline: true });
+  it('a dentist who never topped up is not put into debt either', async () => {
+    const { ctx, dentist, row, balance } = await overspend({ toppedUp: false, late: true });
     expect(row).toMatchObject({ source: 'trial', overage: true, charged: 0 });
     expect(balance).toBe(0);
     await expectBalanceMatchesLedger(ctx, dentist.id);
@@ -402,7 +401,7 @@ describe('a balance that cannot cover a charge', () => {
   });
 
   it('when pay-as-you-go is switched off nothing goes negative either', async () => {
-    const { ctx, row, balance } = await overspend({ toppedUp: true, offline: true, enabled: false });
+    const { ctx, row, balance } = await overspend({ toppedUp: true, late: true, enabled: false });
     expect(row).toMatchObject({ overage: true, charged: 0 });
     expect(balance).toBe(300);
     await ctx.close();

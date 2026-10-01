@@ -1,11 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '@/features/auth/api';
 import type { LicenceClaims } from '@casecapture/shared';
 import { useSession } from '@/features/auth/session';
 import { blankCase, saveCase } from '@/features/cases/repo';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { track } from './events';
-import { allowCreate, checkExportGate, useQuotaDialog } from './gate';
+import { allowCreate, checkExportGate, markCountedOnCreate, useQuotaDialog } from './gate';
 
 const NOW = Date.now();
 const id = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
@@ -103,8 +104,46 @@ describe('allowCreate()', () => {
   it('blocks creating a case when cases are counted on creation and none are left', async () => {
     useSession.setState({ licence: card({ trialUsed: 2 }, 'create') });
     expect(await allowCreate()).toBe(true);
-    await track('case_created', { caseId: id(2), specialty: 'general', caseTypeIndex: 0 });
+    // A legacy charge queued by an old app version still counts until the card includes it.
+    await track('case_counted', { caseId: id(2), specialty: 'general' });
     expect(await allowCreate()).toBe(false);
     expect(useQuotaDialog.getState().reason).toBe('trial_exhausted');
+  });
+});
+
+describe('markCountedOnCreate()', () => {
+  const answer = { source: 'trial' as const, charged: 0, alreadyCharged: false, cycle: 1, reason: 'first' as const, chargedAt: NOW, licence: 'l' };
+
+  it('"count on create": asks the server online and stamps the case as counted (cycle 1, no photos yet)', async () => {
+    useSession.setState({ licence: card({}, 'create'), applyLicence: vi.fn(async () => undefined) } as never);
+    const charge = vi.spyOn(api, 'charge').mockResolvedValue(answer);
+    const c = blankCase(BUILT_IN_SPECIALTIES.general);
+    await saveCase(c);
+    await markCountedOnCreate(c.id);
+    expect(charge).toHaveBeenCalledTimes(1);
+    expect((await db.cases.get(c.id))!).toMatchObject({ countedAt: NOW, charge: { cycle: 1, chargedAt: NOW, photoHashes: [] } });
+    charge.mockRestore();
+  });
+
+  it('offline: nothing is spent, the case stays uncounted (its first export asks the server)', async () => {
+    useSession.setState({ licence: card({}, 'create') });
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const charge = vi.spyOn(api, 'charge');
+    const c = blankCase(BUILT_IN_SPECIALTIES.general);
+    await saveCase(c);
+    await markCountedOnCreate(c.id);
+    expect(charge).not.toHaveBeenCalled();
+    expect((await db.cases.get(c.id))!.countedAt ?? null).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('does nothing when cases are counted on export', async () => {
+    useSession.setState({ licence: card({}, 'export') });
+    const charge = vi.spyOn(api, 'charge');
+    const c = blankCase(BUILT_IN_SPECIALTIES.general);
+    await saveCase(c);
+    await markCountedOnCreate(c.id);
+    expect(charge).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 });

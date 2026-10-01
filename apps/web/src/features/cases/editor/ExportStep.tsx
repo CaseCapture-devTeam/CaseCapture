@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAutoFocus } from '@/lib/hooks';
@@ -34,12 +34,13 @@ import { QuotaChip } from '@/features/sync/QuotaChip';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { resolveOutput, useDesignAccess, watermarkFor, type DesignKey } from '@/features/content/access';
 import { allowedFormats } from '@/features/sync/quota';
-import { useQuotaDialog, countRuleOf } from '@/features/sync/gate';
+import { useQuotaDialog } from '@/features/sync/gate';
 import { evaluateExport, useExportPlan } from '@/features/sync/exportPlan';
 import { chargeAfterExport } from '@/features/sync/charge';
+import { authoriseExport } from '@/features/sync/onlineCharge';
 import { WalletChip } from '@/features/sync/WalletChip';
-import { ExportChargeLine, ReuseDialog, useDuplicateAsNew, type ReuseChoice } from './ExportCharge';
-import { trackCaseCounted, trackCaseExported, trackFeature, trackStatusChanged } from '@/features/sync/caseEvents';
+import { ChargeIssueCard, ExportChargeLine, ReuseDialog, useDuplicateAsNew, type ReuseChoice } from './ExportCharge';
+import { trackCaseExported, trackFeature, trackStatusChanged } from '@/features/sync/caseEvents';
 import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { db } from '@/storage/db';
@@ -89,6 +90,10 @@ export function ExportStep() {
   const [busy, setBusy] = useState(false);
   const [stepLabel, setStepLabel] = useState<string | null>(null);
   const [results, setResults] = useState<GeneratedFile[] | null>(null);
+  // Set when a new paid export could not be authorised (offline or a server problem): nothing was exported or charged.
+  const [chargeIssue, setChargeIssue] = useState<'offline' | 'error' | null>(null);
+  // A double tap must never start two exports (and so never two credit checks).
+  const running = useRef(false);
   const exportPlan = useExportPlan(c, photos);
   const duplicateAsNew = useDuplicateAsNew();
   const [reuse, setReuse] = useState<{ plan: Extract<typeof exportPlan, { kind: 'charge' }>; resolve: (v: ReuseChoice) => void } | null>(null);
@@ -216,8 +221,11 @@ export function ExportStep() {
       toast(t('exportPage.needFormat'), { tone: 'error' });
       return;
     }
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setResults(null);
+    setChargeIssue(null);
     setStepLabel(t('exportPage.preparing'));
     const settings = useSettings.getState();
     try {
@@ -237,6 +245,29 @@ export function ExportStep() {
           return;
         }
       }
+      // A NEW paid export (first export, a new cycle after the free window, or replaced photos) is authorised by the server
+      // first, while online: it takes the allowance and nothing is spent offline. A free re-export never gets here.
+      const before = (await db.cases.get(c.id)) ?? c;
+      const counted = before.countedAt ?? useEditor.getState().c?.countedAt ?? null;
+      const oldCard = decided.kind === 'open' && !counted && !!useSession.getState().licence;
+      let cycle = before.charge?.cycle ?? 1;
+      if (decided.kind === 'charge' || oldCard) setStepLabel(t('exportPage.checkingCredit'));
+      const auth = await authoriseExport(decided, useEditor.getState().c ?? c, oldCard);
+      if (!auth.ok) {
+        // 402: the "out of cases" dialog is already open. Offline or a server problem: say so, with a Retry.
+        if (auth.why !== 'no_allowance') setChargeIssue(auth.why);
+        return;
+      }
+      if (auth.charge) {
+        const paid = auth.charge;
+        cycle = paid.cycle;
+        // The credit is spent: remember it at once (and save), so a failed build or a closed tab never costs a second credit.
+        useEditor.getState().update((d) => {
+          d.countedAt = counted ?? paid.chargedAt;
+          d.charge = chargeAfterExport(paid.cycle, paid.chargedAt, hashes);
+        });
+        await useEditor.getState().flush();
+      }
       const planFeatures = useSession.getState().licence?.features;
       // Last look: never build a file with a design the plan does not include.
       const fixed = resolveOutput(c.output, access.doc, access.planCode);
@@ -252,18 +283,10 @@ export function ExportStep() {
       if (files.length) {
         const now = Date.now();
         const wasDraft = (useEditor.getState().c ?? c).status === 'draft';
-        // A paid export (the first one, or a new cycle) is what uses up a case. Cases counted on creation are charged already.
-        const before = (await db.cases.get(c.id)) ?? c;
-        const counted = before.countedAt ?? useEditor.getState().c?.countedAt ?? null;
-        const isCharge = decided.kind === 'charge' || (decided.kind === 'open' && !counted && countRuleOf(useSession.getState().licence) === 'export');
-        const cycle = decided.kind === 'charge' ? decided.cycle : (before.charge?.cycle ?? 1);
         useEditor.getState().update((d) => {
           d.exportedAt = now;
           if (d.status === 'draft') d.status = 'active';
-          d.countedAt = counted ?? (isCharge ? now : (d.countedAt ?? null));
-          if (isCharge) d.charge = chargeAfterExport(cycle, now, hashes);
         });
-        // Save straight away so the "counted" stamp can't be lost if the tab is closed right after exporting.
         await useEditor.getState().flush();
         const saved = useEditor.getState().c ?? c;
         void trackCaseExported(saved, {
@@ -272,7 +295,6 @@ export function ExportStep() {
           photoCount: ctx.photos.filter((p) => p.category !== 'unused').length,
           cycle,
         });
-        if (isCharge) void trackCaseCounted(saved, decided.kind === 'charge' ? { cycle: decided.cycle, reason: decided.reason } : undefined);
         if (wasDraft) void trackStatusChanged(saved, 'active');
         if (files.some((f) => f.format === 'html')) void trackFeature('html_export', saved.specialty);
         useLearning.getState().learnCase(c);
@@ -280,6 +302,7 @@ export function ExportStep() {
         setResults(files);
       }
     } finally {
+      running.current = false;
       setBusy(false);
       setStepLabel(null);
     }
@@ -631,6 +654,7 @@ export function ExportStep() {
           )}
 
           <ExportChargeLine plan={exportPlan} />
+          {chargeIssue && <ChargeIssueCard issue={chargeIssue} busy={busy} onRetry={() => void handleGenerate()} />}
           <ReuseDialog plan={reuse?.plan ?? null} onChoose={(v) => reuse?.resolve(v)} />
 
           <Button

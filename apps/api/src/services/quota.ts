@@ -41,15 +41,14 @@ export interface ChargeChoice {
  *   2. the plan's monthly allowance         (subscribers; unlimited plans never go further)
  *   3. extra-case pack credits (bonus)      (subscribers)
  *   4. the wallet, at today's price per case, when its balance covers it
- *   5. nothing covers it: still recorded, flagged `overage`. Only a charge that reached the server late (`offline`), only
- *      while pay-as-you-go is on and only for a dentist who has topped up before may take the wallet below zero (charged,
- *      flagged); otherwise nothing is taken.
+ *   5. nothing covers it: `overage`, nothing is taken (the wallet can NEVER go below zero). A charge asked for through
+ *      `POST /v1/charges` is refused with 402 instead; only a legacy `case_counted` event from an old app version is still
+ *      recorded as a flagged overage.
  */
 export function chooseCharge(
   ent: Pick<Entitlement, 'isTrial' | 'monthlyLimit' | 'trialLimit'>,
   usage: Usage,
-  wallet: { balance: number; pricePerCase: number; enabled: boolean; hasToppedUp: boolean },
-  offline: boolean,
+  wallet: { balance: number; pricePerCase: number },
 ): ChargeChoice {
   const free = ent.isTrial
     ? usage.trialUsed < ent.trialLimit
@@ -63,12 +62,8 @@ export function chooseCharge(
   if (free) return { source: free, overage: false, charged: 0 };
   const price = wallet.pricePerCase;
   if (price > 0 && wallet.balance >= price) return { source: 'wallet', overage: false, charged: price };
-  if (price > 0 && wallet.enabled && wallet.hasToppedUp && offline) return { source: 'wallet', overage: true, charged: price };
   return { source: ent.isTrial ? 'trial' : 'plan', overage: true, charged: 0 };
 }
-
-/** A charge that reaches the server this long after it happened on the device counts as an offline charge. */
-export const OFFLINE_CHARGE_AGE_MS = 5 * 60 * 1000;
 
 export interface ChargeInput {
   caseUuid: string;
@@ -85,8 +80,12 @@ export interface ChargeContext {
   ent: Entitlement;
   credits: CreditsSettings;
   now: number;
-  /** The charge came from a device that was offline (see `OFFLINE_CHARGE_AGE_MS`). */
-  offline?: boolean;
+  /**
+   * Write the ledger row only when a real allowance covers it (trial, plan, extra pack or wallet credit): otherwise the
+   * statement writes nothing (no overage row, never a negative balance). Used by `POST /v1/charges`; legacy sync events
+   * leave it off and are recorded as a flagged overage.
+   */
+  requireAllowance?: boolean;
 }
 
 /** SQL that picks the source, overage flag and wallet amount of one new charge from the rows already in the ledger. */
@@ -111,10 +110,8 @@ function chargeChoiceSql(userId: string, ctx: ChargeContext): SQL {
     stages.push({ when: sql`${planUsed} < ${ent.monthlyLimit}`, source: 'plan', overage: 0, charged: 0 });
     stages.push({ when: sql`${bonusRemaining} > 0`, source: 'bonus', overage: 0, charged: 0 });
   }
-  stages.push({ when: sql`${balance} >= ${price}`, source: 'wallet', overage: 0, charged: price });
-  if (credits.enabled && ctx.offline) {
-    stages.push({ when: sql`exists (select 1 from wallet_ledger where user_id = ${userId} and kind = 'topup')`, source: 'wallet', overage: 1, charged: price });
-  }
+  // The wallet can never go below zero: it pays only when its balance covers the whole price.
+  if (price > 0) stages.push({ when: sql`${balance} >= ${price}`, source: 'wallet', overage: 0, charged: price });
   const fallback = { source: ent.isTrial ? 'trial' : 'plan', overage: 1, charged: 0 };
 
   const pick = (value: (s: { source: string; overage: number; charged: number }) => string | number): SQL =>
@@ -141,7 +138,7 @@ export function chargeCaseStmts(db: Db, userId: string, input: ChargeInput, ctx:
   const reason = input.reason ?? (cycle === 1 ? 'first' : 'photos_replaced');
   const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at)
     select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, ${cycle}, ${reason}, c.charged, ${input.at ?? now}
-    from (${chargeChoiceSql(userId, ctx)}) c where true
+    from (${chargeChoiceSql(userId, ctx)}) c where ${ctx.requireAllowance ? sql`c.overage = 0` : sql`true`}
     on conflict (user_id, case_uuid, cycle) do nothing`;
   return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now)];
 }
@@ -190,9 +187,9 @@ export async function recordCountedCase(
   input: ChargeInput,
   ent: Entitlement,
   now: number,
-  opts: { credits?: CreditsSettings; offline?: boolean } = {},
+  opts: { credits?: CreditsSettings; requireAllowance?: boolean } = {},
 ): Promise<boolean> {
-  const stmts = chargeCaseStmts(db, userId, input, { ent, now, credits: opts.credits ?? DEFAULT_CREDITS_SETTINGS, offline: opts.offline });
+  const stmts = chargeCaseStmts(db, userId, input, { ent, now, credits: opts.credits ?? DEFAULT_CREDITS_SETTINGS, requireAllowance: opts.requireAllowance });
   await runAtomic(db, stmts);
   const rows = await db.all<{ n: number }>(sql`select count(*) as n from quota_ledger where user_id = ${userId} and event_id = ${input.eventId}`);
   return Number(rows[0]?.n ?? 0) > 0;

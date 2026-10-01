@@ -13,6 +13,7 @@ import { createBillingRoutes } from './routes/billing.js';
 import { createAdminRoutes } from './routes/admin.js';
 import { createMeRoutes } from './routes/me.js';
 import { createSyncRoutes } from './routes/sync.js';
+import { createChargesRoutes } from './routes/charges.js';
 import { createPublicRoutes } from './routes/public.js';
 import { createContentRoutes } from './routes/content.js';
 import { createSupportRoutes } from './routes/support.js';
@@ -97,6 +98,7 @@ export function createApp(deps: AppDeps): Hono {
   app.route('/v1', createSupportRoutes(deps));
   app.route('/v1', createMeRoutes(deps));
   app.route('/v1', createSyncRoutes(deps));
+  app.route('/v1', createChargesRoutes(deps));
   app.route('/v1', createContentRoutes(deps));
 
   return app;

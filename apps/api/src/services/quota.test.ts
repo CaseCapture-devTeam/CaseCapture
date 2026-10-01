@@ -89,29 +89,27 @@ describe('recordCountedCase + getUsage on a plan', () => {
 describe('chooseCharge (trial -> plan -> extra-case pack -> wallet -> overage)', () => {
   const t = trialEntitlement({ trialCases: 3, countRule: 'export', offlineGraceDays: 14, trialFeatures: FEATURES });
   const plan = planEntitlement(Date.now(), 2);
-  const wallet = (balance: number, extra: Partial<{ enabled: boolean; hasToppedUp: boolean }> = {}) => ({ balance, pricePerCase: 500, enabled: true, hasToppedUp: true, ...extra });
+  const wallet = (balance: number) => ({ balance, pricePerCase: 500 });
   const usage = (trialUsed: number, usedThisPeriod: number, bonusRemaining: number) => ({ trialUsed, usedThisPeriod, bonusRemaining });
 
   it('free trial cases come first, even when the wallet is full', () => {
-    expect(chooseCharge(t, usage(2, 0, 0), wallet(9999), false)).toEqual({ source: 'trial', overage: false, charged: 0 });
+    expect(chooseCharge(t, usage(2, 0, 0), wallet(9999))).toEqual({ source: 'trial', overage: false, charged: 0 });
   });
   it('a trial dentist past the free cases pays from the wallet', () => {
-    expect(chooseCharge(t, usage(3, 0, 0), wallet(500), false)).toEqual({ source: 'wallet', overage: false, charged: 500 });
-    expect(chooseCharge(t, usage(3, 0, 0), wallet(499), false)).toEqual({ source: 'trial', overage: true, charged: 0 });
+    expect(chooseCharge(t, usage(3, 0, 0), wallet(500))).toEqual({ source: 'wallet', overage: false, charged: 500 });
+    expect(chooseCharge(t, usage(3, 0, 0), wallet(499))).toEqual({ source: 'trial', overage: true, charged: 0 });
   });
   it('a subscriber uses the plan allowance, then extra-case packs, then the wallet', () => {
-    expect(chooseCharge(plan, usage(0, 1, 3), wallet(9999), false).source).toBe('plan');
-    expect(chooseCharge(plan, usage(0, 2, 3), wallet(9999), false).source).toBe('bonus');
-    expect(chooseCharge(plan, usage(0, 2, 0), wallet(9999), false)).toEqual({ source: 'wallet', overage: false, charged: 500 });
-    expect(chooseCharge(plan, usage(0, 2, 0), wallet(0), false)).toEqual({ source: 'plan', overage: true, charged: 0 });
+    expect(chooseCharge(plan, usage(0, 1, 3), wallet(9999)).source).toBe('plan');
+    expect(chooseCharge(plan, usage(0, 2, 3), wallet(9999)).source).toBe('bonus');
+    expect(chooseCharge(plan, usage(0, 2, 0), wallet(9999))).toEqual({ source: 'wallet', overage: false, charged: 500 });
+    expect(chooseCharge(plan, usage(0, 2, 0), wallet(0))).toEqual({ source: 'plan', overage: true, charged: 0 });
   });
   it('unlimited plans never touch the wallet', () => {
-    expect(chooseCharge(planEntitlement(Date.now(), null), usage(0, 5000, 0), wallet(9999), false)).toEqual({ source: 'plan', overage: false, charged: 0 });
+    expect(chooseCharge(planEntitlement(Date.now(), null), usage(0, 5000, 0), wallet(9999))).toEqual({ source: 'plan', overage: false, charged: 0 });
   });
-  it('only an offline charge of a dentist who topped up before may go below zero (flagged); otherwise nothing is taken', () => {
-    expect(chooseCharge(t, usage(3, 0, 0), wallet(100), true)).toEqual({ source: 'wallet', overage: true, charged: 500 });
-    expect(chooseCharge(t, usage(3, 0, 0), wallet(100), false)).toEqual({ source: 'trial', overage: true, charged: 0 });
-    expect(chooseCharge(t, usage(3, 0, 0), wallet(0, { hasToppedUp: false }), true)).toEqual({ source: 'trial', overage: true, charged: 0 });
-    expect(chooseCharge(t, usage(3, 0, 0), wallet(100, { enabled: false }), true)).toEqual({ source: 'trial', overage: true, charged: 0 });
+  it('the wallet never goes below zero: when it cannot cover the price the charge is only flagged, nothing is taken', () => {
+    expect(chooseCharge(t, usage(3, 0, 0), wallet(100))).toEqual({ source: 'trial', overage: true, charged: 0 });
+    expect(chooseCharge(t, usage(3, 0, 0), wallet(0))).toEqual({ source: 'trial', overage: true, charged: 0 });
   });
 });
