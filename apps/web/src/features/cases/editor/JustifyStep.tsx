@@ -75,7 +75,13 @@ function JustifyItem({ sp, label, value }: { sp: string; label: string; value: s
   const text = c.justify[key] ?? '';
   const use = useLearning((s) => s.use);
   const field = whyField(sp, label, value);
-  const suggestions = useSuggestions(field, match?.why ?? [], { limit: 6 });
+  // Same learning as every other step: this option's own reasons first, then reasons the dentist used for ANY other
+  // treatment in this specialty (and the curated reasons of the whole plan), so good wording is reused everywhere.
+  const suggestions = useSuggestions(field, match?.why ?? [], {
+    limit: 8,
+    pool: `${sp}|why.`,
+    poolPresets: spData.plan.flatMap((r) => r.why ?? []),
+  });
 
   const commit = (v: string) => {
     useEditor.getState().update((d) => {
@@ -104,6 +110,7 @@ function JustifyItem({ sp, label, value }: { sp: string; label: string; value: s
             <button
               key={s.value}
               type="button"
+              aria-pressed={text.trim().toLowerCase() === s.value.trim().toLowerCase()}
               onClick={() => {
                 commit(s.value);
                 use(field, s.value, match?.why ?? []);
