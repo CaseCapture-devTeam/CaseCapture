@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -7,15 +8,18 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Check, Plus, X, Pin, EyeOff, Sparkles } from 'lucide-react';
+import { Check, Plus, X, Pin, EyeOff, Sparkles, Pencil } from 'lucide-react';
 import { useLearning, useSuggestions, type RankOpts } from '@/features/learning/engine';
 import { eqi, splitChipText } from '@/lib/text';
 import { isCoarsePointer } from '@/lib/hooks';
 import { applyScrollDelta, findScrollParent, scrollDelta, stableOrder } from './scrollStable';
 import { cx, inputCls } from './primitives';
+import { LONG_PRESS_MS, autoScrollDelta, cancelsLongPress, indexFromPoint, keyboardTarget, moveItem, shouldStartDrag } from './chipReorder';
 
 export interface ChipValue {
   text: string;
@@ -47,9 +51,48 @@ interface Props {
   /** Render chips with a flag style (findings). */
   renderChipExtra?: (v: ChipValue, i: number) => ReactNode;
   chipTone?: (v: ChipValue) => 'default' | 'flag';
+  /** Picked chips can be dragged (mouse) or long-pressed and dragged (touch) to change their order; Alt+Arrow also moves one. */
+  reorderable?: boolean;
+  /** Each picked chip gets a pencil button that turns it into a text field. */
+  editable?: boolean;
 }
 
-export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, visible = 10, renderChipExtra, chipTone }: Props) {
+interface DragView {
+  from: number;
+  to: number;
+  x: number;
+  y: number;
+  offX: number;
+  offY: number;
+  w: number;
+}
+interface Session {
+  id: number;
+  type: string;
+  x0: number;
+  y0: number;
+  px: number;
+  py: number;
+  i: number;
+  to: number;
+  active: boolean;
+  timer: number | undefined;
+  raf: number | undefined;
+  offX: number;
+  offY: number;
+  w: number;
+  finish: (drop: boolean) => void;
+}
+
+const isRtlAt = (el: Element | null) => {
+  if (typeof getComputedStyle === 'function' && el && getComputedStyle(el).direction === 'rtl') return true;
+  return (el?.closest('[dir]') ?? document.documentElement).getAttribute('dir') === 'rtl';
+};
+const stopTouchScroll = (e: TouchEvent) => {
+  if (e.cancelable) e.preventDefault();
+};
+
+export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, visible = 10, renderChipExtra, chipTone, reorderable, editable }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -57,6 +100,17 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   const [expanded, setExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const ulRef = useRef<HTMLUListElement>(null);
+  const liEls = useRef<(HTMLLIElement | null)[]>([]);
+  const editRef = useRef<HTMLInputElement>(null);
+  const editDone = useRef(true);
+  const [editing, setEditing] = useState<{ i: number; draft: string } | null>(null);
+  const [dupErr, setDupErr] = useState(false);
+  const [drag, setDrag] = useState<DragView | null>(null);
+  const [announce, setAnnounce] = useState('');
+  const session = useRef<Session | null>(null);
+  const suppressClick = useRef(false);
+  const focusIndex = useRef<number | null>(null);
   const listId = useId();
   const recordUse = useLearning((s) => s.use);
   const setFlag = useLearning((s) => s.setFlag);
@@ -94,6 +148,24 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     if (delta) applyScrollDelta(findScrollParent(blockRef.current), delta);
   }, [values]);
 
+  // After a keyboard move React re-inserts the chip, which drops focus: give it back to the moved chip.
+  useLayoutEffect(() => {
+    const at = focusIndex.current;
+    focusIndex.current = null;
+    if (at !== null) liEls.current[at]?.querySelector<HTMLElement>('[data-chip-main]')?.focus();
+  }, [values]);
+  useLayoutEffect(() => {
+    if (editing) {
+      editRef.current?.focus();
+      editRef.current?.select();
+    }
+    // Only when a chip enters edit mode, not on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing?.i]);
+  const live = useRef({ values, commit });
+  live.current = { values, commit };
+  useEffect(() => () => session.current?.finish(false), []);
+
   /** Add ready-made values (suggestions): never split, so a preset that contains a comma stays whole. */
   const addExact = (raws: string[]) => {
     const next = [...values];
@@ -123,6 +195,136 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   const toggleHl = (i: number) => commit(values.map((v, j) => (j === i ? { ...v, hl: !v.hl } : v)));
   const toggle = onToggle ?? (highlightable ? toggleHl : undefined);
   const on = (v: ChipValue, i: number) => (isOn ? isOn(v, i) : !!v.hl);
+
+  const startEdit = (i: number) => {
+    editDone.current = false;
+    setDupErr(false);
+    setEditing({ i, draft: values[i]?.text ?? '' });
+  };
+  const finishEdit = () => {
+    editDone.current = true;
+    setEditing(null);
+    setDupErr(false);
+  };
+  /** Enter / leaving the field saves; empty or unchanged text keeps the old chip; a duplicate is refused. */
+  const commitEdit = (fromBlur = false) => {
+    if (!editing || editDone.current) return;
+    const { i, draft } = editing;
+    const old = values[i];
+    const next = draft.trim();
+    if (!old || !next || next === old.text) return finishEdit();
+    if (values.some((x, j) => j !== i && eqi(x.text, next))) {
+      if (fromBlur) return finishEdit();
+      setDupErr(true);
+      return;
+    }
+    editDone.current = true;
+    commit(values.map((x, j) => (j === i ? { ...x, text: next } : x)));
+    recordUse(field, next, presets);
+    finishEdit();
+  };
+
+  /** Alt+Arrow moves the focused chip one place in reading order (mirrored in right-to-left). */
+  const onChipKey = (e: KeyboardEvent<HTMLElement>, i: number) => {
+    if (!reorderable || !e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || (e.target as HTMLElement).tagName === 'INPUT') return;
+    e.preventDefault();
+    const rtl = isRtlAt(ulRef.current);
+    const dir = (e.key === 'ArrowRight') !== rtl ? 1 : -1;
+    const to = keyboardTarget(i, dir, values.length);
+    if (to === null) return;
+    focusIndex.current = to;
+    commit(moveItem(values, i, to));
+    setAnnounce(t('chips.moved', { pos: to + 1, total: values.length }));
+  };
+
+  /** Mouse: drag after a few px. Touch: hold ~350 ms (a swipe before that still scrolls), then drag. */
+  const onChipPointerDown = (e: ReactPointerEvent<HTMLElement>, i: number) => {
+    if (!reorderable || editing || session.current || values.length < 2) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('[data-chip-action],input')) return;
+    const box = liEls.current[i]?.getBoundingClientRect();
+    if (!box) return;
+    const rtl = isRtlAt(ulRef.current);
+    const count = values.length;
+    const range = values.map((_, k) => k);
+    const s: Session = {
+      id: e.pointerId, type: e.pointerType, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY,
+      i, to: i, active: false, timer: undefined, raf: undefined,
+      offX: e.clientX - box.left, offY: e.clientY - box.top, w: box.width, finish: () => undefined,
+    };
+    session.current = s;
+
+    const update = () => {
+      const others = moveItem(range, s.i, s.to).filter((k) => k !== s.i);
+      const rects = others.flatMap((k) => liEls.current[k]?.getBoundingClientRect() ?? []);
+      s.to = indexFromPoint(rects, s.px, s.py, rtl);
+      setDrag({ from: s.i, to: s.to, x: s.px, y: s.py, offX: s.offX, offY: s.offY, w: s.w });
+    };
+    const tick = () => {
+      if (session.current !== s || !s.active) return;
+      const sc = findScrollParent(ulRef.current);
+      const doc = !sc || sc === document.scrollingElement || sc === document.documentElement;
+      const r = doc ? null : sc.getBoundingClientRect();
+      const d = autoScrollDelta(s.py, r ? r.top : 0, r ? r.bottom : window.innerHeight);
+      if (d && applyScrollDelta(sc, d)) update();
+      s.raf = requestAnimationFrame(tick);
+    };
+    const activate = () => {
+      s.active = true;
+      window.clearTimeout(s.timer);
+      if (s.type === 'touch') navigator.vibrate?.(10);
+      window.addEventListener('touchmove', stopTouchScroll, { passive: false });
+      document.body.style.userSelect = 'none';
+      window.getSelection()?.removeAllRanges();
+      update();
+      s.raf = requestAnimationFrame(tick);
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== s.id) return;
+      s.px = ev.clientX;
+      s.py = ev.clientY;
+      if (s.active) {
+        ev.preventDefault();
+        update();
+      } else if (s.type === 'touch') {
+        if (cancelsLongPress(s.px - s.x0, s.py - s.y0)) s.finish(false); // it is a scroll
+      } else if (shouldStartDrag(s.type, s.px - s.x0, s.py - s.y0)) activate();
+    };
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId === s.id) s.finish(true);
+    };
+    const onCancel = (ev: PointerEvent) => {
+      if (ev.pointerId === s.id) s.finish(false);
+    };
+    const onEsc = (ev: globalThis.KeyboardEvent) => {
+      if (ev.key === 'Escape') s.finish(false);
+    };
+    s.finish = (drop) => {
+      window.clearTimeout(s.timer);
+      if (s.raf !== undefined) cancelAnimationFrame(s.raf);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onEsc);
+      window.removeEventListener('touchmove', stopTouchScroll);
+      document.body.style.userSelect = '';
+      if (session.current === s) session.current = null;
+      if (!s.active) return;
+      s.active = false;
+      suppressClick.current = true; // the click that follows the release must not toggle the highlight
+      window.setTimeout(() => (suppressClick.current = false), 60);
+      setDrag(null);
+      if (drop && s.to !== s.i) {
+        live.current.commit(moveItem(live.current.values, s.i, s.to));
+        setAnnounce(t('chips.moved', { pos: s.to + 1, total: count }));
+      }
+    };
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onEsc);
+    if (s.type === 'touch') s.timer = window.setTimeout(activate, LONG_PRESS_MS);
+  };
 
   const onInput = (raw: string) => {
     const known = ranked.some((s) => s.value.toLowerCase() === raw.trim().toLowerCase());
@@ -183,14 +385,31 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     }
   };
 
+  /** Stable per-chip keys (text + n-th occurrence), so a chip keeps its element, and focus, when it changes place. */
+  const keys = useMemo(() => {
+    const seen = new Map<string, number>();
+    return values.map((v) => {
+      const k = v.text.toLowerCase();
+      const n = seen.get(k) ?? 0;
+      seen.set(k, n + 1);
+      return `${k}#${n}`;
+    });
+  }, [values]);
+  /** Indexes of the picked chips in display order: while one is dragged, the others make room where it would land. */
+  const order = values.map((_, i) => i);
+  if (drag) order.splice(0, order.length, ...moveItem(order, drag.from, drag.to));
+
   return (
     <div ref={boxRef} className="flex flex-col gap-2.5" onMouseDown={keepFocus}>
       {values.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5" aria-label={t('chips.selected')}>
-          {values.map((v, i) => {
+        <ul ref={ulRef} className="flex flex-wrap gap-1.5" aria-label={t('chips.selected')}>
+          {order.map((i) => {
+            const v = values[i]!;
             const flag = chipTone?.(v) === 'flag';
             const pressed = on(v, i);
             const label = toggleLabel ?? t('chips.highlight');
+            const isEditing = editing?.i === i;
+            const lifted = drag?.from === i;
             const body = (
               <>
                 {renderChipExtra?.(v, i)}
@@ -198,45 +417,128 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
               </>
             );
             return (
-              <li key={v.text + i}>
+              <li key={keys[i]} ref={(el) => void (liEls.current[i] = el)} className={lifted ? 'relative' : undefined}>
                 <span
+                  onPointerDown={reorderable ? (e) => onChipPointerDown(e, i) : undefined}
+                  onKeyDown={reorderable ? (e) => onChipKey(e, i) : undefined}
+                  onClickCapture={(e) => {
+                    if (suppressClick.current) {
+                      e.stopPropagation();
+                      e.preventDefault();
+                    }
+                  }}
+                  onContextMenu={reorderable ? (e) => isCoarsePointer() && e.preventDefault() : undefined}
                   className={cx(
-                    'group inline-flex min-h-9 items-center rounded-full border text-[13.5px] font-semibold pointer-coarse:min-h-11',
-                    'transition-[background-color,border-color,color] duration-150',
-                    v.hl
-                      ? 'border-transparent bg-hl text-hl-text'
-                      : flag
-                        ? 'border-danger/30 bg-danger-soft text-danger'
-                        : 'border-transparent bg-accent text-on-accent',
+                    chipCls(v, flag),
+                    reorderable && 'touch-pan-y select-none [-webkit-touch-callout:none]',
+                    isEditing && (dupErr ? 'ring-2 ring-danger' : 'ring-2 ring-ink/40'),
+                    lifted && 'opacity-0',
                   )}
                 >
-                  {toggle ? (
-                    <button
-                      type="button"
-                      aria-pressed={pressed}
-                      title={label}
-                      onClick={() => toggle(i)}
-                      className="inline-flex min-h-[inherit] cursor-pointer items-center gap-1 rounded-s-full ps-3 pe-1"
-                    >
-                      {body}
-                    </button>
+                  {isEditing && editing ? (
+                    <input
+                      ref={editRef}
+                      value={editing.draft}
+                      onChange={(e) => {
+                        setEditing({ i, draft: e.target.value });
+                        setDupErr(false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          commitEdit();
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          finishEdit();
+                        }
+                      }}
+                      onBlur={() => commitEdit(true)}
+                      enterKeyHint="done"
+                      aria-label={t('chips.edit')}
+                      aria-invalid={dupErr || undefined}
+                      autoComplete="off"
+                      style={{ width: `${Math.max(8, editing.draft.length + 2)}ch` }}
+                      className="min-w-0 max-w-full bg-transparent py-1 ps-3 pe-3 text-[13.5px] font-semibold text-inherit outline-none"
+                    />
                   ) : (
-                    <span className="inline-flex items-center gap-1 ps-3 pe-1">{body}</span>
+                    <>
+                      {toggle ? (
+                        <button
+                          type="button"
+                          data-chip-main
+                          aria-pressed={pressed}
+                          aria-keyshortcuts={reorderable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
+                          title={label}
+                          onClick={() => toggle(i)}
+                          className="inline-flex min-h-[inherit] cursor-pointer items-center gap-1 rounded-s-full ps-3 pe-1"
+                        >
+                          {body}
+                        </button>
+                      ) : (
+                        <span
+                          data-chip-main
+                          tabIndex={reorderable ? 0 : undefined}
+                          aria-keyshortcuts={reorderable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
+                          className="inline-flex items-center gap-1 ps-3 pe-1"
+                        >
+                          {body}
+                        </span>
+                      )}
+                      {editable && (
+                        <button
+                          type="button"
+                          data-chip-action
+                          title={t('chips.edit')}
+                          aria-label={`${t('chips.edit')} ${v.text}`}
+                          onClick={() => startEdit(i)}
+                          className="grid h-7 w-7 shrink-0 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 pointer-coarse:h-11 pointer-coarse:w-9"
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        data-chip-action
+                        aria-label={`${t('common.remove')} ${v.text}`}
+                        onClick={() => remove(i)}
+                        className="me-1 grid size-7 shrink-0 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 pointer-coarse:size-9"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </>
                   )}
-                  <button
-                    type="button"
-                    aria-label={`${t('common.remove')} ${v.text}`}
-                    onClick={() => remove(i)}
-                    className="me-1 grid size-7 shrink-0 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 pointer-coarse:size-9"
-                  >
-                    <X className="size-3.5" />
-                  </button>
                 </span>
+                {lifted && <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border-2 border-dashed border-accent/50" />}
               </li>
             );
           })}
         </ul>
       )}
+      {dupErr && (
+        <p role="alert" className="text-[12.5px] font-medium text-danger">
+          {t('chips.duplicate')}
+        </p>
+      )}
+      {reorderable && values.length >= 2 && !editing && <p className="text-[12px] text-ink-3">{t('chips.reorderHint')}</p>}
+      <div className="sr-only" aria-live="polite">
+        {announce}
+      </div>
+      {drag && values[drag.from] && typeof document !== 'undefined'
+        ? createPortal(
+            <span
+              aria-hidden
+              className={cx(chipCls(values[drag.from]!, chipTone?.(values[drag.from]!) === 'flag'), 'pointer-events-none fixed z-[var(--z-toast)] scale-105 cursor-grabbing shadow-lg')}
+              style={{ left: drag.x - drag.offX, top: drag.y - drag.offY, width: drag.w }}
+            >
+              <span className="inline-flex items-center gap-1 px-3 py-1">
+                {renderChipExtra?.(values[drag.from]!, drag.from)}
+                {values[drag.from]!.text}
+              </span>
+            </span>,
+            document.body,
+          )
+        : null}
 
       <div className="relative">
         <input
@@ -359,6 +661,14 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
         </div>
       )}
     </div>
+  );
+}
+
+function chipCls(v: ChipValue, flag: boolean) {
+  return cx(
+    'group inline-flex min-h-9 items-center rounded-full border text-[13.5px] font-semibold pointer-coarse:min-h-11',
+    'transition-[background-color,border-color,color] duration-150',
+    v.hl ? 'border-transparent bg-hl text-hl-text' : flag ? 'border-danger/30 bg-danger-soft text-danger' : 'border-transparent bg-accent text-on-accent',
   );
 }
 

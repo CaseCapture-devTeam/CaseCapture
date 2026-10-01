@@ -45,6 +45,8 @@ export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
                 values={values}
                 onChange={(next) => setColumn(i, next)}
                 highlightable
+                reorderable
+                editable
                 suggest={stepPool}
                 context={ctx}
               />
