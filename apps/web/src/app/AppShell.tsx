@@ -95,7 +95,7 @@ export function AppShell() {
       {/* Side rail — tablet & desktop */}
       <aside
         className={cx(
-          'sticky top-0 z-[var(--z-nav)] hidden h-dvh shrink-0 flex-col bg-rail px-3 py-4 md:flex',
+          'scroll-thin sticky top-0 z-[var(--z-nav)] hidden h-dvh shrink-0 flex-col overflow-y-auto overscroll-contain bg-rail px-3 py-4 md:flex',
           'transition-[width] duration-200 ease-out',
           compact ? 'w-[76px]' : 'w-[248px]',
         )}
