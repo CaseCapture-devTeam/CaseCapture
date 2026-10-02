@@ -5,7 +5,9 @@ import type {
   AdminSupportThreadResponse,
   SupportMessageDto,
   SupportStatus,
+  AdminInsightsResponse,
   AdminOverviewResponse,
+  InsightRange,
   AdminPackDto,
   AdminPaymentRequestDto,
   AdminPaymentRequestsResponse,
@@ -125,6 +127,8 @@ const post = <T>(path: string, body?: unknown) => authedCall<T>('POST', path, bo
 export const adminApi = {
   me: () => get<AdminMeResponse>('/admin/me'),
   overview: () => get<AdminOverviewResponse>('/admin/overview'),
+  /** The Insights page. `refresh` skips the server's 10-minute cache. */
+  insights: (range: InsightRange, refresh = false) => get<AdminInsightsResponse>(`/admin/insights${toQuery({ range, refresh: refresh ? 1 : undefined })}`),
 
   // ---- users
   users: {

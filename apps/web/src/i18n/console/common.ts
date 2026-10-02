@@ -82,7 +82,7 @@ const en = {
     payments: 'Payment requests and subscriptions.',
     support: 'Look up dentists, add notes, send reset links, extend trials.',
     content: 'Edit the dental content: specialties, chips and export designs.',
-    marketing: 'Insights, announcements and campaigns (coming soon).',
+    marketing: 'See the Insights page. Announcements and campaigns are coming soon.',
     viewer: 'Can look, cannot change anything.',
   },
   errors: {
@@ -328,7 +328,7 @@ const ar = {
     payments: 'طلبات الدفع والاشتراكات.',
     support: 'الاطلاع على الأطباء وإضافة ملاحظات وإرسال روابط إعادة التعيين وتمديد التجارب.',
     content: 'تعديل المحتوى الطبي: التخصصات والاقتراحات وتصاميم التصدير.',
-    marketing: 'التحليلات والإعلانات والحملات (قريبًا).',
+    marketing: 'الاطلاع على صفحة التحليلات. أما الإعلانات والحملات فقريبًا.',
     viewer: 'يمكنه الاطلاع فقط دون تغيير أي شيء.',
   },
   errors: {

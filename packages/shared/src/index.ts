@@ -16,3 +16,4 @@ export * from './contentDefaults.js';
 export * from './exportCatalog.js';
 export * from './support.js';
 export * from './supportBot.js';
+export * from './insights.js';

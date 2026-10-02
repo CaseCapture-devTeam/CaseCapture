@@ -69,6 +69,18 @@
   /* Chart series (Owner Console): cyan + violet, told apart by dash pattern as well as hue. */
   --chart-1: #0896c0;
   --chart-2: #6d5bd0;
+  --chart-3: #9a5b00;
+  /* Heat scale (Owner Console heat grids): five steps from empty to busiest, each with a text colour that is at least 4.5:1 on it. */
+  --heat-0: #eef2f6;
+  --heat-0-ink: #4a5568;
+  --heat-1: #cdeaf4;
+  --heat-1-ink: #0b3c4d;
+  --heat-2: #8fd0e6;
+  --heat-2-ink: #06303f;
+  --heat-3: #3fa9cd;
+  --heat-3-ink: #031f2b;
+  --heat-4: #066a8c;
+  --heat-4-ink: #ffffff;
   --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.05);
   --shadow-md: 0 1px 2px rgb(16 24 40 / 0.04), 0 6px 16px -4px rgb(16 24 40 / 0.08);
   --shadow-lg: 0 2px 4px rgb(16 24 40 / 0.04), 0 18px 40px -8px rgb(16 24 40 / 0.18);
@@ -114,6 +126,17 @@
   --brand-cyan: #35c3ea;
   --chart-1: #35c3ea;
   --chart-2: #a99bff;
+  --chart-3: #e6a94a;
+  --heat-0: #19202b;
+  --heat-0-ink: #a9b3c1;
+  --heat-1: #123a49;
+  --heat-1-ink: #cfeef8;
+  --heat-2: #17607a;
+  --heat-2-ink: #ffffff;
+  --heat-3: #2896bb;
+  --heat-3-ink: #04222e;
+  --heat-4: #6fd6f2;
+  --heat-4-ink: #04222e;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-md: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 20px -6px rgb(0 0 0 / 0.45);
   --shadow-lg: 0 2px 4px rgb(0 0 0 / 0.3), 0 22px 48px -10px rgb(0 0 0 / 0.6);

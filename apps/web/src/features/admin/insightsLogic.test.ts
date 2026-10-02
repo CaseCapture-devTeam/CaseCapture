@@ -1,0 +1,110 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { OPPORTUNITY_IDS } from '@casecapture/shared';
+import { OPPORTUNITY_LIST_LINKS, OPPORTUNITY_MESSAGING_ENABLED, busiest, hourRange, messagingLink, minutesAgo, monthLabel, parseRange, piastersToPounds, retentionShare, weekLabel, weekdayNames } from './insightsLogic';
+import { barPercent } from './ui/BarChart';
+import { heatLevel, nextCell } from './ui/HeatGrid';
+
+describe('range from the address bar', () => {
+  it('accepts 30, 90 and 365 and falls back to 30', () => {
+    expect(parseRange('90')).toBe(90);
+    expect(parseRange('365')).toBe(365);
+    expect(parseRange('7')).toBe(30);
+    expect(parseRange(null)).toBe(30);
+    expect(parseRange('abc')).toBe(30);
+  });
+});
+
+describe('"Updated N min ago"', () => {
+  const at = '2026-10-02T12:00:00.000Z';
+  const t0 = Date.parse(at);
+  it('counts whole minutes and never goes negative', () => {
+    expect(minutesAgo(at, t0)).toBe(0);
+    expect(minutesAgo(at, t0 + 59_000)).toBe(0);
+    expect(minutesAgo(at, t0 + 60_000)).toBe(1);
+    expect(minutesAgo(at, t0 + 9.5 * 60_000)).toBe(9);
+    expect(minutesAgo(at, t0 - 5_000)).toBe(0);
+    expect(minutesAgo('not a date', t0)).toBe(0);
+  });
+});
+
+describe('messaging switch and list links', () => {
+  it('"Message these dentists" is off for now, and points at the segment id when switched on', () => {
+    expect(OPPORTUNITY_MESSAGING_ENABLED).toBe(false);
+    expect(messagingLink('quiet_14d')).toBe('/admin/messaging?segment=quiet_14d');
+  });
+  it('only lists a group where a console page shows exactly the same dentists', () => {
+    expect(Object.keys(OPPORTUNITY_LIST_LINKS)).toEqual(['plan_ends_7d']);
+    for (const id of Object.keys(OPPORTUNITY_LIST_LINKS)) expect(OPPORTUNITY_IDS as readonly string[]).toContain(id);
+  });
+});
+
+describe('retention and busiest hours maths', () => {
+  it('retentionShare is a share of the cohort, or null when there is nothing to show', () => {
+    expect(retentionShare(1, 4)).toBe(0.25);
+    expect(retentionShare(5, 4)).toBe(1);
+    expect(retentionShare(null, 4)).toBeNull();
+    expect(retentionShare(0, 0)).toBeNull();
+  });
+
+  it('busiest finds the heaviest weekday and hour, and nothing when the grid is empty', () => {
+    const grid = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
+    expect(busiest(grid)).toMatchObject({ weekday: null, hour: null });
+    grid[5]![12] = 10;
+    grid[5]![0] = 11;
+    grid[3]![12] = 4;
+    const b = busiest(grid);
+    expect(b.weekday).toBe(5);
+    expect(b.hour).toBe(12); // 14 events at 12:00 beats 11 at 00:00
+    expect(b.weekdayTotals[5]).toBe(21);
+    expect(b.hourTotals[12]).toBe(14);
+  });
+});
+
+describe('labels', () => {
+  it('weekday names start on Monday in both languages', () => {
+    expect(weekdayNames('en')[0]).toBe('Mon');
+    expect(weekdayNames('en', 'long')[6]).toBe('Sunday');
+    expect(weekdayNames('ar', 'long')).toHaveLength(7);
+    expect(weekdayNames('ar')[0]).not.toBe(weekdayNames('en')[0]);
+  });
+  it('writes months, weeks and hours', () => {
+    expect(monthLabel('2026-09', 'en')).toContain('2026');
+    expect(weekLabel('2026-09-14', 'en')).toContain('14');
+    expect(hourRange(13, 'en')).toBe('13:00-14:00');
+    expect(hourRange(23, 'en')).toBe('23:00-00:00');
+  });
+  it('converts piasters to pounds for the axis', () => {
+    expect(piastersToPounds(12_345)).toBe(123.45);
+  });
+});
+
+describe('chart scales', () => {
+  it('a bar is proportional, never thinner than a hairline, never empty for a value', () => {
+    expect(barPercent(50, 100)).toBe(50);
+    expect(barPercent(100, 100)).toBe(100);
+    expect(barPercent(1, 10_000)).toBe(1.5);
+    expect(barPercent(0, 100)).toBe(0);
+    expect(barPercent(5, 0)).toBe(0);
+  });
+  it('heat steps run 0..4 and any activity is at least step 1', () => {
+    expect(heatLevel(0)).toBe(0);
+    expect(heatLevel(null)).toBe(0);
+    expect(heatLevel(0.01)).toBe(1);
+    expect(heatLevel(0.5)).toBe(2);
+    expect(heatLevel(0.51)).toBe(3);
+    expect(heatLevel(1)).toBe(4);
+    expect(heatLevel(7)).toBe(4);
+  });
+  it('arrow keys move over the cells and stop at the edges; the first press only picks the first cell', () => {
+    expect(nextCell('ArrowRight', null, 7, 24)).toEqual({ row: 0, col: 0 });
+    expect(nextCell('ArrowRight', { row: 0, col: 0 }, 7, 24)).toEqual({ row: 0, col: 1 });
+    expect(nextCell('ArrowLeft', { row: 0, col: 0 }, 7, 24)).toEqual({ row: 0, col: 0 });
+    expect(nextCell('ArrowDown', { row: 6, col: 3 }, 7, 24)).toEqual({ row: 6, col: 3 });
+    expect(nextCell('ArrowUp', { row: 3, col: 3 }, 7, 24)).toEqual({ row: 2, col: 3 });
+    expect(nextCell('End', { row: 2, col: 3 }, 7, 24)).toEqual({ row: 2, col: 23 });
+    expect(nextCell('Home', { row: 2, col: 3 }, 7, 24)).toEqual({ row: 2, col: 0 });
+    expect(nextCell('x', { row: 2, col: 3 }, 7, 24)).toBeNull();
+    expect(nextCell('ArrowRight', null, 0, 0)).toBeNull();
+  });
+});

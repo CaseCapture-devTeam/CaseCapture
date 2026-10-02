@@ -7,6 +7,7 @@ import { invites } from './invites';
 import { wallet } from './wallet';
 import { support } from './support';
 import { audit, invite, mfa, perm, team } from './team';
+import { insights } from './insights';
 
 /** Everything under `console.*` (the Owner Console), one English and one Arabic tree with identical keys. */
 export const consoleEn = {
@@ -29,6 +30,7 @@ export const consoleEn = {
   mfa: mfa.en,
   audit: audit.en,
   support: support.en,
+  insights: insights.en,
 };
 
 export const consoleAr = {
@@ -51,4 +53,5 @@ export const consoleAr = {
   mfa: mfa.ar,
   audit: audit.ar,
   support: support.ar,
+  insights: insights.ar,
 };

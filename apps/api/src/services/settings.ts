@@ -21,6 +21,9 @@ const DEFAULTS: AppSettings = {
   trialFeatures: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true },
 };
 
+/** The free-trial case limit used when the owner has not set one. */
+export const DEFAULT_TRIAL_CASES = DEFAULTS.trialCases;
+
 const FORMATS = ['pptx', 'pdf', 'html'] as const;
 
 /** Validate a stored features JSON value; anything malformed falls back to the defaults. */
