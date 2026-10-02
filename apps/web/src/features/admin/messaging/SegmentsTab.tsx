@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
-import { OPPORTUNITY_IDS, SEGMENT_FIELDS, type SegmentDto, type SegmentRule } from '@casecapture/shared';
+import { OPPORTUNITY_IDS, SEGMENT_FIELDS, isWhatsappOnlyBuiltin, type SegmentDto, type SegmentRule } from '@casecapture/shared';
 import { Badge, Button, EmptyState, Field, IconButton, Input, Textarea, cx } from '@/ui/primitives';
 import { Dialog, Menu, confirmDialog, toast } from '@/ui/overlays';
 import { adminApi } from '../api';
@@ -16,11 +16,14 @@ import { PreviewPanel } from './PreviewPanel';
 import { RuleBuilder } from './RuleBuilder';
 import { usePreview } from './usePreview';
 import { messagingNewLink } from './links';
+import { useAdmin } from '../access';
+import { canUseWhatsapp, whatsappListLink } from '../whatsappLogic';
 
 /** The six groups of the Insights page (read-only, with live counts) and the owner's own saved segments. */
 export function SegmentsTab({ lang, onChanged }: { lang: string; onChanged?: () => void }) {
   const { t } = useTranslation();
   const { data, error, loading, reload } = useLoader(() => adminApi.messaging.segments.list(), []);
+  const canWhatsapp = canUseWhatsapp(useAdmin((st) => st.me?.permissions));
   const [editing, setEditing] = useState<SegmentDto | 'new' | null>(null);
   const n = (v: number) => formatNumber(v, lang);
 
@@ -50,9 +53,21 @@ export function SegmentsTab({ lang, onChanged }: { lang: string; onChanged?: () 
               <p className="mt-2 text-[24px] font-bold leading-tight text-ink tnum">{t('console.insights.unit.dentists', { count: s.count, n: n(s.count) })}</p>
               <p className="mt-1.5 text-[13px] leading-relaxed text-ink-3">{t(`console.insights.opp.${s.builtinId}.hint`, { defaultValue: '' })}</p>
               <div className="mt-auto pt-3">
-                <Link to={messagingNewLink(s.builtinId!)} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-[14px] font-semibold text-ink transition-colors duration-150 hover:bg-surface-2">
-                  {t('console.messaging.segments.messageThem')}
-                </Link>
+                {isWhatsappOnlyBuiltin(s.builtinId) ? (
+                  // These dentists do not open the app: a message inside it would never reach them. WhatsApp is the way.
+                  <>
+                    <Badge tone="neutral">{t('console.messaging.autopilot.whatsappOnlyBadge')}</Badge>
+                    {canWhatsapp && (
+                      <Link to={whatsappListLink(s.builtinId!)} className="ms-2 inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-[14px] font-semibold text-ink transition-colors duration-150 hover:bg-surface-2">
+                        {t('console.messaging.autopilot.openWhatsapp')}
+                      </Link>
+                    )}
+                  </>
+                ) : (
+                  <Link to={messagingNewLink(s.builtinId!)} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-[14px] font-semibold text-ink transition-colors duration-150 hover:bg-surface-2">
+                    {t('console.messaging.segments.messageThem')}
+                  </Link>
+                )}
               </div>
             </li>
           ))}

@@ -149,11 +149,11 @@ export interface AutopilotResponse {
  * `maxPopups` new pop-ups and `maxBanners` new banners. (A message already delivered keeps showing until closed.)
  */
 export const messagingSettingsSchema = z.strictObject({
-  frequencyHours: z.number('hours_invalid').int('hours_invalid').min(1, 'hours_invalid').max(168, 'hours_invalid'),
-  maxPopups: z.number('limit_invalid').int('limit_invalid').min(0, 'limit_invalid').max(5, 'limit_invalid'),
-  maxBanners: z.number('limit_invalid').int('limit_invalid').min(0, 'limit_invalid').max(5, 'limit_invalid'),
+  frequencyHours: z.number('frequency_invalid').int('frequency_invalid').min(1, 'frequency_invalid').max(168, 'frequency_invalid'),
+  maxPopups: z.number('popups_invalid').int('popups_invalid').min(0, 'popups_invalid').max(5, 'popups_invalid'),
+  maxBanners: z.number('popups_invalid').int('popups_invalid').min(0, 'popups_invalid').max(5, 'popups_invalid'),
   /** A WhatsApp list warns when a dentist was contacted by ANY list within this many days (0 = no warning). */
-  whatsappRecentDays: z.number('days_invalid').int('days_invalid').min(0, 'days_invalid').max(90, 'days_invalid'),
+  whatsappRecentDays: z.number('recent_invalid').int('recent_invalid').min(0, 'recent_invalid').max(90, 'recent_invalid'),
 });
 export type MessagingSettings = z.infer<typeof messagingSettingsSchema>;
 export const DEFAULT_MESSAGING_SETTINGS: MessagingSettings = { frequencyHours: 24, maxPopups: 1, maxBanners: 1, whatsappRecentDays: 7 };

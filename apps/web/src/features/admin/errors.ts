@@ -47,6 +47,8 @@ export const KNOWN_ERRORS = [
   'segment_changed',
   'campaign_not_editable',
   'invalid_status',
+  'whatsapp_blocked',
+  'not_in_list',
 ] as const;
 
 const KNOWN = new Set<string>(KNOWN_ERRORS);
@@ -138,6 +140,14 @@ export const FIELD_ERROR_CODES = [
   'rule_invalid',
   'rule_too_long',
   'too_many_values',
+  'cooldown_invalid',
+  'cap_not_allowed',
+  'template_invalid',
+  'template_unknown_variable',
+  'segment_whatsapp_only',
+  'frequency_invalid',
+  'popups_invalid',
+  'recent_invalid',
   'too_deep',
   'group_invalid',
   'condition_invalid',

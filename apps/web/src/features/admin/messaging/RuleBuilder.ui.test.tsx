@@ -61,7 +61,7 @@ describe('rule builder', () => {
     expect(host!.textContent).toContain('A dentist matches when');
     // every field of the shared table is on offer, with its plain name
     const fieldOptions = [...select(rows()[0]!, 0).options].map((o) => o.textContent);
-    expect(fieldOptions).toHaveLength(16);
+    expect(fieldOptions).toHaveLength(17);
     expect(fieldOptions).toContain('Credits left');
     expect(fieldOptions).toContain('Governorate');
     expect(host!.textContent).toContain('Plan = a subscription is running.');

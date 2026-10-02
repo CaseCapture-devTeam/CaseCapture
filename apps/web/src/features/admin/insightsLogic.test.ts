@@ -31,7 +31,10 @@ describe('"Updated N min ago"', () => {
 describe('messaging switch and list links', () => {
   it('"Message these dentists" is on, and points at the segment id', () => {
     expect(OPPORTUNITY_MESSAGING_ENABLED).toBe(true);
-    expect(messagingLink('quiet_14d')).toBe('/admin/messaging?segment=quiet_14d');
+    expect(messagingLink('trial_used_up_unpaid')).toBe('/admin/messaging?segment=trial_used_up_unpaid');
+    // the two groups that do not open the app are reached on WhatsApp
+    expect(messagingLink('quiet_14d')).toBe('/admin/messaging?tab=whatsapp&list=quiet_14d');
+    expect(messagingLink('never_created_case')).toBe('/admin/messaging?tab=whatsapp&list=never_created_case');
   });
   it('only lists a group where a console page shows exactly the same dentists', () => {
     expect(Object.keys(OPPORTUNITY_LIST_LINKS)).toEqual(['plan_ends_7d']);

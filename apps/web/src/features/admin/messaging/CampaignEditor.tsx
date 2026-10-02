@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Gift, Lock, Megaphone, Save, Send } from 'lucide-react';
-import { CTA_KINDS, type CampaignDto, type SegmentDto } from '@casecapture/shared';
+import { CTA_KINDS, isWhatsappOnlyBuiltin, type CampaignDto, type SegmentDto } from '@casecapture/shared';
 import { Badge, Button, Card, Field, Input, Segmented, Switch, Textarea, cx, inputCls } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { useMediaQuery } from '@/lib/hooks';
@@ -70,7 +70,9 @@ export function CampaignEditor({ id, prefillSegment, lang, isOwner, onClose }: {
   useEffect(() => {
     if (id || !prefillSegment || !segments.data) return;
     const sid = segmentIdForParam(prefillSegment, allSegments) ?? allSegments.find((s) => s.id === prefillSegment)?.id ?? null;
-    if (sid) setForm((f) => (f ? { ...f, segmentId: sid } : f));
+    // (A group of dentists who do not open the app cannot be a campaign audience: nothing is chosen for it.)
+    const picked = allSegments.find((s) => s.id === sid);
+    if (sid && !isWhatsappOnlyBuiltin(picked?.builtinId)) setForm((f) => (f ? { ...f, segmentId: sid } : f));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [segments.data, prefillSegment, id]);
 
@@ -267,8 +269,10 @@ export function CampaignEditor({ id, prefillSegment, lang, isOwner, onClose }: {
                     {(segments.data?.builtin.length ?? 0) > 0 && (
                       <optgroup label={t('console.messaging.form.builtinGroup')}>
                         {segments.data!.builtin.map((s) => (
-                          <option key={s.id} value={s.id}>
+                          // The groups of dentists who do not open the app cannot be reached in it: shown, but not choosable (WhatsApp lists are for them).
+                          <option key={s.id} value={s.id} disabled={isWhatsappOnlyBuiltin(s.builtinId)}>
                             {segOptionLabel(s, t)}
+                            {isWhatsappOnlyBuiltin(s.builtinId) ? ` (${t('console.messaging.whatsapp.notInApp')})` : ''}
                           </option>
                         ))}
                       </optgroup>

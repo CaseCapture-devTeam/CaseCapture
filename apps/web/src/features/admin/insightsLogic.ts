@@ -1,4 +1,4 @@
-import { INSIGHT_RANGES, type InsightRange, type OpportunityId, type Permission } from '@casecapture/shared';
+import { INSIGHT_RANGES, isWhatsappOnlyBuiltin, type InsightRange, type OpportunityId, type Permission } from '@casecapture/shared';
 
 /** Small pure helpers for the Insights page (no React), so they are easy to test. */
 
@@ -8,7 +8,11 @@ import { INSIGHT_RANGES, type InsightRange, type OpportunityId, type Permission 
  */
 export const OPPORTUNITY_MESSAGING_ENABLED = true;
 
-export const messagingLink = (id: OpportunityId): string => `/admin/messaging?segment=${id}`;
+/** Where an opportunity's button goes: a new message to that group - or, for the two groups that do not open the app, its WhatsApp list. */
+export const messagingLink = (id: OpportunityId): string => (isWhatsappOnlyBuiltin(id) ? `/admin/messaging?tab=whatsapp&list=${id}` : `/admin/messaging?segment=${id}`);
+
+/** The groups that can only be reached on WhatsApp (their button says so, and it also needs the permission that shows phone numbers). */
+export const isWhatsappOnlyOpportunity = (id: OpportunityId): boolean => isWhatsappOnlyBuiltin(id);
 
 /**
  * "See the list" links, only where a console page already shows exactly the same dentists. (Of the six groups only "plan

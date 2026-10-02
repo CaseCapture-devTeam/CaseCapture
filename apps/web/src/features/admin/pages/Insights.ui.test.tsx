@@ -153,7 +153,16 @@ describe('Insights page (Owner Console)', () => {
     insights.mockResolvedValue(makeData());
     await show();
     expect(card('trial_used_up_unpaid').querySelector('a[href="/admin/messaging?segment=trial_used_up_unpaid"]')?.textContent).toBe('Message these dentists');
-    expect(card('quiet_14d').querySelector('a[href="/admin/messaging?segment=quiet_14d"]')).not.toBeNull();
+    // the two groups that do not open the app are reached on WhatsApp: that link needs the permission that shows phone numbers too
+    expect(card('quiet_14d').querySelector('a')).toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    setPermissions(['insights.view', 'messaging.send', 'users.view']);
+    insights.mockResolvedValue(makeData());
+    await show();
+    expect(card('quiet_14d').querySelector('a[href="/admin/messaging?tab=whatsapp&list=quiet_14d"]')?.textContent).toBe('Open the WhatsApp list');
+    expect(card('never_created_case').querySelector('a[href="/admin/messaging?tab=whatsapp&list=never_created_case"]')).not.toBeNull();
+    expect(card('trial_used_up_unpaid').querySelector('a[href="/admin/messaging?segment=trial_used_up_unpaid"]')?.textContent).toBe('Message these dentists');
     // nobody in the group: nothing to message
     expect(card('credits_would_save_on_monthly').querySelector('a[href^="/admin/messaging"]')).toBeNull();
   });

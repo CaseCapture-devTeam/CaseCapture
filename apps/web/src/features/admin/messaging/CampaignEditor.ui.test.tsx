@@ -166,12 +166,24 @@ describe('campaign form: audience', () => {
     expect(text()).toContain('This reaches 5 dentists now');
   });
 
+  it('the two groups of dentists who do not open the app are shown but cannot be chosen (they are WhatsApp lists)', async () => {
+    await show();
+    const options = [...byId<HTMLSelectElement>('f-segment').options];
+    const quiet = options.find((o) => o.value === builtinId(5))!;
+    const never = options.find((o) => o.value === builtinId(6))!;
+    expect(quiet.disabled).toBe(true);
+    expect(never.disabled).toBe(true);
+    expect(quiet.textContent).toContain('(not in the app)');
+    expect(options.find((o) => o.value === builtinId(1))!.disabled).toBe(false);
+  });
+
   it('?segment=<Insights opportunity id> starts with that group chosen', async () => {
-    await show({ prefill: 'quiet_14d' });
-    expect(byId<HTMLSelectElement>('f-segment').value).toBe(builtinId(5));
+    await show({ prefill: 'one_credit_left' });
+    expect(byId<HTMLSelectElement>('f-segment').value).toBe(builtinId(4));
     const options = [...byId<HTMLSelectElement>('f-segment').options].map((o) => o.textContent);
     expect(options[0]).toBe('Everyone');
-    expect(options).toContain('Quiet for two weeks');
+    expect(options).toContain('One credit or less left');
+    expect(options).toContain('Quiet for two weeks (not in the app)');
     expect(options).toContain('Cairo orthodontists');
   });
 });

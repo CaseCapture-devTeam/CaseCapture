@@ -267,7 +267,9 @@ describe('Messaging: segments', () => {
     expect(card('plan_ends_7d').textContent).toContain('1 dentist');
     expect(card('plan_ends_7d').textContent).not.toContain('1 dentists');
     expect(card('credits_would_save_on_monthly').textContent).toContain('0 dentists');
-    expect(card('quiet_14d').querySelector('a')!.getAttribute('href')).toBe('/admin/messaging?campaign=new&segment=quiet_14d');
+    // the group of dentists who do not open the app is a WhatsApp list: no message link, and the reason is said
+    expect(card('quiet_14d').querySelector('a')).toBeNull();
+    expect(card('quiet_14d').textContent).toContain('WhatsApp only');
     expect(text()).toContain('Read-only');
     const custom = host!.querySelector('[data-segment-custom]')!;
     expect(custom.textContent).toContain('Cairo orthodontists');

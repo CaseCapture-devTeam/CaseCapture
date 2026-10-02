@@ -101,4 +101,11 @@ export const AUDIT_ACTIONS: readonly string[] = [
   'campaign.pause',
   'campaign.end',
   'campaign.duplicate',
+  'autopilot.enable',
+  'autopilot.disable',
+  'autopilot.update',
+  'messaging.settings',
+  'whatsapp.template',
+  'whatsapp.contacted',
+  'user.whatsapp_block',
 ];
