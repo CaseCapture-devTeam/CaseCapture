@@ -16,12 +16,13 @@ import type { AppDeps } from '../app.js';
 import type { Db } from '../db/client.js';
 import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { likeCi, likePattern } from '../db/sql.js';
-import { bonusCredits, files, packs, paymentRequests, plans, subscriptions, users, walletLedger } from '../db/schema.js';
+import { bonusCredits, files, packs, paymentRequests, plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
-import { offersBilling, planOutcome, priceFor, type CurrentSubscriptionInfo, type PlanOutcome } from '../lib/billingMath.js';
+import { offersBilling, planCasesUsedUp, planOutcome, priceFor, type CurrentSubscriptionInfo, type PlanOutcome } from '../lib/billingMath.js';
+import { monthlyPeriod } from '../lib/period.js';
 import { generateReferenceCode } from '../lib/referenceCode.js';
 import { getEntitlement } from './entitlement.js';
-import { getUsage } from './usage.js';
+import { countPlanCases, getUsage } from './usage.js';
 import { getAppSettings } from './settings.js';
 import { adminNewRequestEmail, userApprovedEmail, userRejectedEmail, type RequestEmailInfo } from './billingEmails.js';
 import { getCurrentSubscription, getQueuedSubscriptions, readSubscriptionsFingerprint, subscriptionsFingerprintSql, type PlanRow } from './subscriptions.js';
@@ -72,19 +73,64 @@ function currentInfo(sub: { planId: string; billing: string; startsAt: Date; end
   };
 }
 
-/** Work out when a plan would start/end for this dentist right now (used by both preview and approval). */
+/** The plan allowance of the subscription in force: its limit and what was used inside the current allowance month. */
+interface CurrentAllowance {
+  /** Cases per month of the current plan; null = unlimited. */
+  limit: number | null;
+  /** Plan cases (never pack cases or wallet credits) counted in [periodStart, periodEnd). */
+  used: number;
+  periodStart: number;
+  periodEnd: number;
+}
+
+/**
+ * Work out when a plan would start/end for this dentist right now (used by both preview and approval).
+ * Besides the dates it reads how much of the current plan's monthly allowance is used: when it is ALL used (and the rules of
+ * `planCasesUsedUp` hold) a renewal starts now instead of waiting for the current period to end.
+ */
 async function planOutcomeFor(conn: Db, userId: string, plan: PlanRow, billing: BillingCycle, now: number) {
   const current = await getCurrentSubscription(conn, userId, now);
   const queued = await getQueuedSubscriptions(conn, userId, now);
   const lastQueuedEnd = queued.length > 0 ? Math.max(...queued.map((q) => q.sub.endsAt.getTime())) : null;
+  const info = current ? currentInfo(current.sub, current.plan) : null;
+  let allowance: CurrentAllowance | null = null;
+  if (current) {
+    // The same window the licence uses (see getEntitlement): monthly anniversaries of the subscription start.
+    const period = monthlyPeriod(current.sub.startsAt.getTime(), now);
+    allowance = { limit: current.plan.casesPerMonth, used: await countPlanCases(conn, userId, period.start, period.end), periodStart: period.start, periodEnd: period.end };
+  }
+  const currentUsedUp = !!info && !!allowance && planCasesUsedUp(info, { monthlyLimit: allowance.limit, usedThisPeriod: allowance.used, periodEnd: allowance.periodEnd });
   const outcome: PlanOutcome = planOutcome({
     now,
-    current: current ? currentInfo(current.sub, current.plan) : null,
+    current: info,
     lastQueuedEnd,
     target: { planId: plan.id, priceMonthly: plan.priceMonthly, priceYearly: plan.priceYearly },
     billing,
+    currentUsedUp,
   });
-  return { current, queued, outcome };
+  return { current, queued, outcome, allowance, currentUsedUp };
+}
+
+/** The `PaymentPreview` of a plan payment: dates, upgrade / early-renewal flags and (queued renewals) the plan cases still left. */
+function planPreview(
+  plan: PlanRow,
+  billing: BillingCycle,
+  found: { current: { sub: { billing: string } } | undefined; outcome: PlanOutcome; allowance: CurrentAllowance | null },
+): PaymentPreview {
+  const { current, outcome, allowance } = found;
+  // "You still have N cases until then" only makes sense for a monthly plan with a monthly limit, while the renewal is waiting.
+  const casesLeft = outcome.scheduled && current?.sub.billing === 'monthly' && allowance && allowance.limit !== null ? Math.max(0, allowance.limit - allowance.used) : null;
+  return {
+    kind: 'plan',
+    amount: priceFor(plan, billing),
+    isUpgrade: outcome.isUpgrade,
+    extraDays: outcome.extraDays,
+    startsAt: iso(outcome.startsAt),
+    endsAt: iso(outcome.endsAt),
+    scheduled: outcome.scheduled,
+    renewsNow: outcome.renewedEarly,
+    casesLeft,
+  };
 }
 
 /**
@@ -140,17 +186,9 @@ export async function previewRequest(db: Db, userId: string, input: PaymentPrevi
   const [plan] = await db.select().from(plans).where(and(eq(plans.code, input.planCode), eq(plans.active, true), isNull(plans.removedAt))).limit(1);
   if (!plan) throw fieldError('planCode', 'plan_not_found');
   if (!offersBilling(plan, input.billing)) throw fieldError('billing', 'yearly_not_offered');
-  const { outcome } = await planOutcomeFor(db, userId, plan, input.billing, now);
+  const found = await planOutcomeFor(db, userId, plan, input.billing, now);
   return {
-    preview: {
-      kind: 'plan',
-      amount: priceFor(plan, input.billing),
-      isUpgrade: outcome.isUpgrade,
-      extraDays: outcome.extraDays,
-      startsAt: iso(outcome.startsAt),
-      endsAt: iso(outcome.endsAt),
-      scheduled: outcome.scheduled,
-    },
+    preview: planPreview(plan, input.billing, found),
     snapshot,
     plan,
     pack: null,
@@ -218,22 +256,47 @@ async function loadRequestJoin(conn: Db, id: string): Promise<RequestJoin | unde
   return rows[0] as RequestJoin | undefined;
 }
 
-/** Own requests, newest first. */
-export async function listOwnRequests(db: Db, userId: string, limit = 100): Promise<PaymentRequestDto[]> {
-  const rows = await selectRequests(db)
+/**
+ * For every PENDING plan request in `rows`: what approving it would do right now (`outcome`), worked out from the dentist's data at
+ * `now`. The stored `preview` stays as it was when they asked; it can be out of date (they may have used their last case since).
+ * Without `now` nothing is added (callers that do not show dates, e.g. support, skip the extra reads).
+ */
+async function withOutcomeNow<T extends PaymentRequestDto>(db: Db, rows: RequestJoin[], dtos: T[], now: number | undefined): Promise<T[]> {
+  if (now === undefined) return dtos;
+  const out: T[] = [];
+  for (const [i, dto] of dtos.entries()) {
+    const row = rows[i]!;
+    if (row.r.status !== 'pending' || row.r.kind !== 'plan' || !row.plan || !row.r.billing) {
+      out.push(dto);
+      continue;
+    }
+    const billing = row.r.billing as BillingCycle;
+    if (!offersBilling(row.plan, billing)) {
+      out.push(dto);
+      continue;
+    }
+    const found = await planOutcomeFor(db, row.r.userId, row.plan, billing, now);
+    out.push({ ...dto, outcome: planPreview(row.plan, billing, found) });
+  }
+  return out;
+}
+
+/** Own requests, newest first. Pass `now` to get `outcome` on the pending plan requests. */
+export async function listOwnRequests(db: Db, userId: string, limit = 100, now?: number): Promise<PaymentRequestDto[]> {
+  const rows = (await selectRequests(db)
     .where(eq(paymentRequests.userId, userId))
     .orderBy(desc(paymentRequests.createdAt), desc(paymentRequests.id))
-    .limit(limit);
-  return (rows as RequestJoin[]).map(toPaymentRequestDto);
+    .limit(limit)) as RequestJoin[];
+  return withOutcomeNow(db, rows, rows.map(toPaymentRequestDto), now);
 }
 
 /** A dentist's payment requests for the console's user page, newest first. */
-export async function listRequestsForUserAdmin(db: Db, userId: string, limit = 100): Promise<AdminPaymentRequestDto[]> {
-  const rows = await selectRequests(db)
+export async function listRequestsForUserAdmin(db: Db, userId: string, limit = 100, now?: number): Promise<AdminPaymentRequestDto[]> {
+  const rows = (await selectRequests(db)
     .where(eq(paymentRequests.userId, userId))
     .orderBy(desc(paymentRequests.createdAt), desc(paymentRequests.id))
-    .limit(limit);
-  return (rows as RequestJoin[]).map(toAdminPaymentRequestDto);
+    .limit(limit)) as RequestJoin[];
+  return withOutcomeNow(db, rows, rows.map(toAdminPaymentRequestDto), now);
 }
 
 export interface AdminListOptions {
@@ -265,7 +328,7 @@ function decodeCursor(cursor: string): { createdAt: string; id: string } {
 }
 
 /** Admin queue: newest first, keyset-paginated by (created_at, id). */
-export async function listAdminRequests(db: Db, opts: AdminListOptions): Promise<{ items: AdminPaymentRequestDto[]; nextCursor: string | null }> {
+export async function listAdminRequests(db: Db, opts: AdminListOptions, now?: number): Promise<{ items: AdminPaymentRequestDto[]; nextCursor: string | null }> {
   const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
   const conditions = [];
   if (opts.status !== 'all') conditions.push(eq(paymentRequests.status, opts.status));
@@ -296,7 +359,7 @@ export async function listAdminRequests(db: Db, opts: AdminListOptions): Promise
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   return {
-    items: page.map(toAdminPaymentRequestDto),
+    items: await withOutcomeNow(db, page, page.map(toAdminPaymentRequestDto), now),
     nextCursor: rows.length > limit && last ? encodeCursor(last.r.createdAt, last.r.id) : null,
   };
 }
@@ -498,6 +561,8 @@ export async function cancelRequest(deps: BillingDeps, userId: string, requestId
 
 interface Decided {
   join: RequestJoin;
+  /** What the approval really did (plan payments), see `PaymentRequestDto.outcome`. */
+  outcome: PaymentPreview | null;
   email: { to: string; body: ReturnType<typeof userApprovedEmail> };
 }
 
@@ -539,7 +604,14 @@ async function sendUserEmail(deps: BillingDeps, to: string, body: { subject: str
  * Rules are evaluated at approval time (not request time): the dentist's plan may have changed while the request waited.
  * - Upgrade: the old subscription ends now ('cancelled', reason 'upgraded'); the new plan starts now with the leftover value as extra
  *   days; renewals that were queued behind the old plan are re-queued behind the new one (their paid days are kept).
- * - Renewal / same or cheaper plan: queued to start when the current (and any queued) subscription ends.
+ * - Renewal / same or cheaper plan, the dentist STILL HAS plan cases this month (or is on an unlimited or yearly plan): queued to start
+ *   when the current (and any queued) subscription ends, so nothing they paid for is lost.
+ * - Renewal / same or cheaper plan, the monthly cases of the current plan are USED UP (`planCasesUsedUp`): an "early renewal". The old
+ *   subscription ends now ('cancelled', reason 'renewed_early'), the new one is active now with a full allowance and a fresh period (usage
+ *   starts at 0 because the allowance window is anchored on the new subscription's start); renewals queued behind are re-queued behind it.
+ *   The decision uses the data at approval time, and two extra guards (plan limit, cases charged this month) make the batch start again
+ *   if a case is charged - or the owner edits the limit - between our read and the write. The notice, the email and the answer
+ *   (`outcome`) always describe what really happened, even when it differs from the request-time preview.
  * - Pack: adds never-expiring bonus cases.
  */
 export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId: string, meta: Record<string, unknown> = {}): Promise<AdminPaymentRequestDto> {
@@ -551,7 +623,18 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
     const items: BatchItem<'sqlite'>[] = [stillPending(db, req.id)];
     const applied: Record<string, unknown> = {};
     let notice: Record<string, unknown>;
-    let mailExtra: { startsAt: string | null; endsAt: string | null; extraDays: number; scheduled: boolean; cases: number | null; topup: { amount: number; bonus: number } | null };
+    let mailExtra: {
+      startsAt: string | null;
+      endsAt: string | null;
+      extraDays: number;
+      scheduled: boolean;
+      renewedEarly?: boolean;
+      monthlyCases?: number | null;
+      cases: number | null;
+      topup: { amount: number; bonus: number } | null;
+    };
+    // What really happened (plan payments): can differ from the preview the dentist saw if their cases were used up in between.
+    let appliedOutcome: PaymentPreview | null = null;
     let topupBonus: number | null = null;
 
     if (req.kind === 'topup') {
@@ -581,15 +664,32 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
       const [plan] = await db.select().from(plans).where(eq(plans.id, req.planId!)).limit(1);
       if (!plan) throw new ApiError(409, 'plan_missing', 'The plan no longer exists.');
       const billing = req.billing as BillingCycle;
-      const { current, queued, outcome } = await planOutcomeFor(db, req.userId, plan, billing, at);
+      const found = await planOutcomeFor(db, req.userId, plan, billing, at);
+      const { current, queued, outcome, allowance, currentUsedUp } = found;
       const seen = await readSubscriptionsFingerprint(db, req.userId);
       items.push(guard(db, sql`${subscriptionsFingerprintSql(req.userId)} = ${seen}`));
+      if (current && allowance) {
+        // The early-renewal decision ("are the plan's cases used up?") rests on two more facts that are not in the subscriptions:
+        // the plan's monthly limit and the cases charged inside the current month. If the owner edits the limit, or a case is
+        // charged so that the answer would change, between our read and this write, the batch is rolled back and we decide again.
+        items.push(guard(db, sql`(select ${plans.casesPerMonth} from ${plans} where ${plans.id} = ${current.plan.id}) is ${allowance.limit}`));
+        if (allowance.limit !== null && current.sub.billing === 'monthly' && !outcome.isUpgrade) {
+          items.push(
+            guard(
+              db,
+              sql`((select count(*) from ${quotaLedger} where ${quotaLedger.userId} = ${req.userId} and ${quotaLedger.source} = 'plan' and ${quotaLedger.countedAt} >= ${allowance.periodStart} and ${quotaLedger.countedAt} < ${allowance.periodEnd}) >= ${allowance.limit}) = ${currentUsedUp ? 1 : 0}`,
+            ),
+          );
+        }
+      }
 
-      if (outcome.isUpgrade && current) {
+      if ((outcome.isUpgrade || outcome.renewedEarly) && current) {
+        // An upgrade ends the old plan now ('upgraded'); so does an early renewal ('renewed_early'): its cases are all used, so the new
+        // period starts now. Nothing from the old period is carried over (an upgrade is the only case that converts leftover days).
         items.push(
           db
             .update(subscriptions)
-            .set({ status: 'cancelled', endsAt: new Date(at), endedReason: 'upgraded', updatedAt: new Date(at) })
+            .set({ status: 'cancelled', endsAt: new Date(at), endedReason: outcome.isUpgrade ? 'upgraded' : 'renewed_early', updatedAt: new Date(at) })
             .where(eq(subscriptions.id, current.sub.id)),
         );
         // Renewals that were waiting behind the old plan keep their length but now wait behind the new one.
@@ -632,7 +732,8 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
         startsAt: iso(outcome.startsAt),
         endsAt: iso(outcome.endsAt),
         scheduled: outcome.scheduled,
-        replacedSubscriptionId: outcome.isUpgrade && current ? current.sub.id : null,
+        renewedEarly: outcome.renewedEarly,
+        replacedSubscriptionId: (outcome.isUpgrade || outcome.renewedEarly) && current ? current.sub.id : null,
       });
       notice = {
         requestId: req.id,
@@ -646,8 +747,20 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
         endsAt: iso(outcome.endsAt),
         extraDays: outcome.extraDays,
         scheduled: outcome.scheduled,
+        renewedEarly: outcome.renewedEarly,
+        monthlyCases: plan.casesPerMonth,
       };
-      mailExtra = { startsAt: iso(outcome.startsAt), endsAt: iso(outcome.endsAt), extraDays: outcome.extraDays, scheduled: outcome.scheduled, cases: null, topup: null };
+      mailExtra = {
+        startsAt: iso(outcome.startsAt),
+        endsAt: iso(outcome.endsAt),
+        extraDays: outcome.extraDays,
+        scheduled: outcome.scheduled,
+        renewedEarly: outcome.renewedEarly,
+        monthlyCases: plan.casesPerMonth,
+        cases: null,
+        topup: null,
+      };
+      appliedOutcome = planPreview(plan, billing, found);
     }
 
     // "Invite a colleague": when the owner pays the reward on the first payment, the invitee's FIRST approved payment pays it (a no-op in every other case).
@@ -672,11 +785,11 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
     if (!(await runAtomic(db, items))) return RETRY;
     const join = (await loadRequestJoin(db, req.id))!;
     const balance = mailExtra.topup ? await getWalletBalance(db, req.userId) : 0;
-    return { join, email: { to: join.user.email, body: userApprovedEmail({ ...emailInfo(join), ...mailExtra, topup: mailExtra.topup ? { ...mailExtra.topup, balance } : null }) } };
+    return { join, outcome: appliedOutcome, email: { to: join.user.email, body: userApprovedEmail({ ...emailInfo(join), ...mailExtra, topup: mailExtra.topup ? { ...mailExtra.topup, balance } : null }) } };
   });
 
   await sendUserEmail(deps, decided.email.to, decided.email.body);
-  return toAdminPaymentRequestDto(decided.join);
+  return { ...toAdminPaymentRequestDto(decided.join), ...(decided.outcome ? { outcome: decided.outcome } : {}) };
 }
 
 /** Reject a pending payment with a reason the dentist will see. One atomic batch: status, audit log and notification. */
@@ -719,7 +832,7 @@ export async function rejectRequest(deps: BillingDeps, ctx: AuditCtx, requestId:
     ]);
     if (!done) return RETRY;
     const join = (await loadRequestJoin(db, req.id))!;
-    return { join, email: { to: join.user.email, body: userRejectedEmail({ ...emailInfo(join), note }) } };
+    return { join, outcome: null, email: { to: join.user.email, body: userRejectedEmail({ ...emailInfo(join), note }) } };
   });
 
   await sendUserEmail(deps, decided.email.to, decided.email.body);

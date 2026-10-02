@@ -13,6 +13,7 @@ import {
   priceOf,
   planAction,
   previewNote,
+  requestTiming,
   standingFromLicence,
   standingFromSubscription,
   toFormData,
@@ -94,11 +95,42 @@ describe('previewNote() — the sentence under the price', () => {
     expect(previewNote({ ...base, isUpgrade: true, extraDays: 0 })).toBeNull();
   });
   it('renewal or cheaper plan: "Starts on {date}, when your current plan ends"', () => {
-    expect(previewNote({ ...base, scheduled: true })).toEqual({ kind: 'scheduled', startsAt: '2026-10-12T00:00:00.000Z' });
+    expect(previewNote({ ...base, scheduled: true })).toEqual({ kind: 'scheduled', startsAt: '2026-10-12T00:00:00.000Z', casesLeft: null });
+  });
+  it('queued renewal with plan cases still left: the note carries the count; 0 or missing says nothing about cases', () => {
+    expect(previewNote({ ...base, scheduled: true, casesLeft: 3 })).toEqual({ kind: 'scheduled', startsAt: '2026-10-12T00:00:00.000Z', casesLeft: 3 });
+    expect(previewNote({ ...base, scheduled: true, casesLeft: 0 })).toMatchObject({ casesLeft: null });
+  });
+  it('early renewal (the cases are used up): "starts as soon as we confirm your payment"', () => {
+    expect(previewNote({ ...base, renewsNow: true })).toEqual({ kind: 'startsNow' });
+  });
+  it('an upgrade never reads as an early renewal', () => {
+    expect(previewNote({ ...base, isUpgrade: true, extraDays: 4, renewsNow: true })).toEqual({ kind: 'extraDays', days: 4 });
   });
   it('a first plan or an extra-cases pack: no note', () => {
     expect(previewNote(base)).toBeNull();
     expect(previewNote({ ...base, kind: 'pack', scheduled: true })).toBeNull();
+  });
+});
+
+describe('requestTiming() — what a pending request will do when approved', () => {
+  const preview = { kind: 'plan' as const, amount: 1, isUpgrade: false, extraDays: 0, startsAt: '2026-10-30T00:00:00.000Z', endsAt: '2026-11-29T00:00:00.000Z', scheduled: true };
+  const r = (over: Record<string, unknown> = {}) => ({ kind: 'plan' as const, status: 'pending' as const, preview, outcome: undefined, ...over });
+  it('queued: on the date', () => {
+    expect(requestTiming(r())).toEqual({ kind: 'on', startsAt: '2026-10-30T00:00:00.000Z' });
+  });
+  it('the live outcome wins over what was promised at request time', () => {
+    expect(requestTiming(r({ outcome: { ...preview, scheduled: false, renewsNow: true } }))).toEqual({ kind: 'now' });
+    expect(requestTiming(r({ preview: { ...preview, scheduled: false, renewsNow: true }, outcome: { ...preview, startsAt: '2026-11-02T00:00:00.000Z' } }))).toEqual({ kind: 'on', startsAt: '2026-11-02T00:00:00.000Z' });
+  });
+  it('falls back to the stored preview when there is no live outcome', () => {
+    expect(requestTiming(r({ preview: { ...preview, scheduled: false, renewsNow: true } }))).toEqual({ kind: 'now' });
+  });
+  it('nothing to say for packs, decided requests, upgrades and first plans', () => {
+    expect(requestTiming(r({ kind: 'pack' }))).toBeNull();
+    expect(requestTiming(r({ status: 'approved' }))).toBeNull();
+    expect(requestTiming(r({ preview: { ...preview, isUpgrade: true, scheduled: false } }))).toBeNull();
+    expect(requestTiming(r({ preview: { ...preview, scheduled: false } }))).toBeNull();
   });
 });
 
@@ -218,7 +250,10 @@ describe('where the dentist stands', () => {
 describe('notifications & the owner view', () => {
   it('words an approved plan, an approved pack and a rejection', () => {
     expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Pro', ar: 'برو' }, endsAt: '2026-11-01T00:00:00Z' } }, 'ar')).toEqual({
-      kind: 'plan_active', name: 'برو', endsAt: '2026-11-01T00:00:00Z', scheduled: false, startsAt: null,
+      kind: 'plan_active', name: 'برو', endsAt: '2026-11-01T00:00:00Z', scheduled: false, startsAt: null, renewedEarly: false, monthlyCases: null,
+    });
+    expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Monthly', ar: 'شهري' }, endsAt: '2026-11-01T00:00:00Z', renewedEarly: true, monthlyCases: 15 } }, 'en')).toMatchObject({
+      kind: 'plan_active', scheduled: false, renewedEarly: true, monthlyCases: 15,
     });
     expect(describeNotification({ type: 'payment_approved', data: { kind: 'pack', cases: 5 } }, 'en')).toEqual({ kind: 'pack_added', cases: 5 });
     expect(describeNotification({ type: 'payment_rejected', data: { name: { en: 'Pro', ar: 'برو' }, note: 'Wrong amount' } }, 'en')).toEqual({ kind: 'rejected', name: 'Pro', note: 'Wrong amount' });

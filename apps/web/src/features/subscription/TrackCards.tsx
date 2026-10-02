@@ -91,7 +91,7 @@ function WalletBalance() {
  * Inside the Monthly card, the twin of the wallet box: what the plan gives every month and what it saves next to credits.
  * A dentist already on the plan sees what is left this month instead. With a yearly price, the yearly saving is spelled out.
  */
-function MonthlyBox({ cases, left, saving, yearlySaving, yearly, lang }: { cases: number | null; left: number | null; saving: number; yearlySaving: number; yearly: boolean; lang: string }) {
+function MonthlyBox({ cases, left, saving, yearlySaving, yearly, lang, renewNote }: { cases: number | null; left: number | null; saving: number; yearlySaving: number; yearly: boolean; lang: string; renewNote?: string | null }) {
   const { t } = useTranslation();
   const labelId = useId();
   const onPlan = left !== null && cases !== null;
@@ -110,6 +110,11 @@ function MonthlyBox({ cases, left, saving, yearlySaving, yearly, lang }: { cases
       </p>
       <p className="mt-1 text-[13.5px] leading-snug text-ink-2">{line}</p>
       {!yearly && yearlySaving > 0 && <p className="mt-1.5 text-[13.5px] font-semibold leading-snug text-accent-text">{t('tracks.monthly.yearlyNudge', { saving: formatMoney(yearlySaving, lang) })}</p>}
+      {renewNote && (
+        <p className="mt-1.5 border-t border-line pt-2 text-[13.5px] leading-snug text-ink-2" data-testid="renew-note">
+          {renewNote}
+        </p>
+      )}
     </div>
   );
 }
@@ -310,6 +315,10 @@ export function TrackCards({ id }: { id: string }) {
     };
   })();
 
+  // Renewing the plan you are on: say plainly when the new month starts. Only the plan's own cases count (not extra packs or credits).
+  const planLeft = standing && standing.kind === 'plan' && standing.billing === 'monthly' && standing.limit !== null ? Math.max(0, standing.limit - standing.used) : null;
+  const renewNote = action === 'current' && plan && plan.casesPerMonth !== null && planLeft !== null ? (planLeft === 0 ? t('tracks.monthly.renewNow') : t('tracks.monthly.renewLater', { count: planLeft })) : null;
+
   const showPlanSlot = plansState.status === 'error' && !plans ? 'error' : !plans ? 'loading' : plan ? 'plan' : 'none';
   const twoCols = creditsOn && showPlanSlot !== 'none';
 
@@ -381,6 +390,7 @@ export function TrackCards({ id }: { id: string }) {
                   yearlySaving={yearlySaving}
                   yearly={cycle === 'yearly'}
                   lang={lang}
+                  renewNote={renewNote}
                 />
               </div>
             }

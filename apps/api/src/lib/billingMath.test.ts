@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_MS, annualisedPrice, extraDaysFor, isUpgrade, leftoverValue, periodDays, planOutcome, priceFor } from './billingMath.js';
+import { DAY_MS, EARLY_RENEWAL_MAX_TAIL_DAYS, annualisedPrice, extraDaysFor, isUpgrade, leftoverValue, periodDays, planCasesUsedUp, planOutcome, priceFor } from './billingMath.js';
 
 // Real prices, in piasters: Basic 300 EGP/month or 3000 EGP/year; Pro 600 EGP/month or 6000 EGP/year.
 const BASIC = { planId: 'basic', priceMonthly: 30_000, priceYearly: 300_000 };
@@ -101,13 +101,13 @@ describe('isUpgrade', () => {
 
 describe('planOutcome', () => {
   it('no current subscription: starts now, ends after one period', () => {
-    const o = planOutcome({ now: T0, current: null, lastQueuedEnd: null, target: BASIC, billing: 'yearly' });
-    expect(o).toEqual({ isUpgrade: false, extraDays: 0, startsAt: T0, endsAt: T0 + 365 * DAY_MS, scheduled: false });
+    const o = planOutcome({ now: T0, current: null, lastQueuedEnd: null, target: BASIC, billing: 'yearly', currentUsedUp: false });
+    expect(o).toEqual({ isUpgrade: false, extraDays: 0, startsAt: T0, endsAt: T0 + 365 * DAY_MS, scheduled: false, renewedEarly: false });
   });
 
   it('upgrade on day 10: starts now, ends now + 30 + 10 extra days', () => {
     const now = T0 + 10 * DAY_MS;
-    const o = planOutcome({ now, current: current(BASIC, 'monthly'), lastQueuedEnd: null, target: PRO, billing: 'monthly' });
+    const o = planOutcome({ now, current: current(BASIC, 'monthly'), lastQueuedEnd: null, target: PRO, billing: 'monthly', currentUsedUp: false });
     expect(o.isUpgrade).toBe(true);
     expect(o.extraDays).toBe(10);
     expect(o.startsAt).toBe(now);
@@ -117,7 +117,7 @@ describe('planOutcome', () => {
 
   it('yearly to yearly upgrade adds 365 days plus the converted days', () => {
     const now = T0 + 100 * DAY_MS;
-    const o = planOutcome({ now, current: current(BASIC, 'yearly'), lastQueuedEnd: null, target: PRO, billing: 'yearly' });
+    const o = planOutcome({ now, current: current(BASIC, 'yearly'), lastQueuedEnd: null, target: PRO, billing: 'yearly', currentUsedUp: false });
     expect(o.isUpgrade).toBe(true);
     expect(o.extraDays).toBe(132);
     expect(o.endsAt).toBe(now + (365 + 132) * DAY_MS);
@@ -126,7 +126,7 @@ describe('planOutcome', () => {
   it('a downgrade is queued after the current subscription instead of starting now', () => {
     const now = T0 + 10 * DAY_MS;
     const cur = current(PRO, 'monthly');
-    const o = planOutcome({ now, current: cur, lastQueuedEnd: null, target: BASIC, billing: 'monthly' });
+    const o = planOutcome({ now, current: cur, lastQueuedEnd: null, target: BASIC, billing: 'monthly', currentUsedUp: false });
     expect(o.isUpgrade).toBe(false);
     expect(o.extraDays).toBe(0);
     expect(o.scheduled).toBe(true);
@@ -136,14 +136,14 @@ describe('planOutcome', () => {
 
   it('a renewal of the same plan is queued', () => {
     const cur = current(BASIC, 'monthly');
-    const o = planOutcome({ now: T0 + 5 * DAY_MS, current: cur, lastQueuedEnd: null, target: BASIC, billing: 'monthly' });
+    const o = planOutcome({ now: T0 + 5 * DAY_MS, current: cur, lastQueuedEnd: null, target: BASIC, billing: 'monthly', currentUsedUp: false });
     expect(o).toMatchObject({ isUpgrade: false, scheduled: true, startsAt: cur.endsAt, endsAt: cur.endsAt + 30 * DAY_MS });
   });
 
   it('renewals chain after already-queued ones', () => {
     const cur = current(BASIC, 'monthly');
     const queuedEnd = cur.endsAt + 30 * DAY_MS;
-    const o = planOutcome({ now: T0 + 5 * DAY_MS, current: cur, lastQueuedEnd: queuedEnd, target: BASIC, billing: 'yearly' });
+    const o = planOutcome({ now: T0 + 5 * DAY_MS, current: cur, lastQueuedEnd: queuedEnd, target: BASIC, billing: 'yearly', currentUsedUp: false });
     expect(o.startsAt).toBe(queuedEnd);
     expect(o.endsAt).toBe(queuedEnd + 365 * DAY_MS);
     expect(o.scheduled).toBe(true);
@@ -152,8 +152,75 @@ describe('planOutcome', () => {
   it('a stale current subscription (already ended) never pushes the start into the past', () => {
     const cur = current(BASIC, 'monthly');
     const now = cur.endsAt + 3 * DAY_MS;
-    const o = planOutcome({ now, current: cur, lastQueuedEnd: null, target: BASIC, billing: 'monthly' });
+    const o = planOutcome({ now, current: cur, lastQueuedEnd: null, target: BASIC, billing: 'monthly', currentUsedUp: false });
     expect(o.startsAt).toBe(now);
     expect(o.scheduled).toBe(false);
+  });
+});
+
+describe('planCasesUsedUp (when a renewal may start right away)', () => {
+  const monthly = current(BASIC, 'monthly');
+  const periodEnd = monthly.endsAt; // a normal 30-day month: the allowance month and the subscription end together
+  const used = (usedThisPeriod: number, over: Partial<{ monthlyLimit: number | null; periodEnd: number }> = {}) => ({ monthlyLimit: 15, usedThisPeriod, periodEnd, ...over });
+
+  it('all 15 of 15 cases used on a monthly plan: used up', () => {
+    expect(planCasesUsedUp(monthly, used(15))).toBe(true);
+  });
+  it('cases left: not used up', () => {
+    expect(planCasesUsedUp(monthly, used(14))).toBe(false);
+    expect(planCasesUsedUp(monthly, used(0))).toBe(false);
+  });
+  it('more than the limit (overage) still counts as used up', () => {
+    expect(planCasesUsedUp(monthly, used(17))).toBe(true);
+  });
+  it('an unlimited plan can never be used up', () => {
+    expect(planCasesUsedUp(monthly, used(500, { monthlyLimit: null }))).toBe(false);
+  });
+  it('a yearly subscription is never renewed early (it still holds paid months)', () => {
+    const yearly = current(BASIC, 'yearly');
+    expect(planCasesUsedUp(yearly, { monthlyLimit: 15, usedThisPeriod: 15, periodEnd: yearly.startsAt + 30 * DAY_MS })).toBe(false);
+    // not even in its last month
+    expect(planCasesUsedUp(yearly, { monthlyLimit: 15, usedThisPeriod: 15, periodEnd: yearly.endsAt })).toBe(false);
+  });
+  it('a short February month (a couple of days of tail) still counts; a long tail of extra days does not', () => {
+    expect(planCasesUsedUp(monthly, used(15, { periodEnd: monthly.endsAt - 2 * DAY_MS }))).toBe(true);
+    expect(planCasesUsedUp(monthly, used(15, { periodEnd: monthly.endsAt - EARLY_RENEWAL_MAX_TAIL_DAYS * DAY_MS }))).toBe(true);
+    // an upgraded plan with 10 extra days: a fresh allowance is coming at the end of the month anyway
+    expect(planCasesUsedUp(monthly, used(15, { periodEnd: monthly.endsAt - 10 * DAY_MS }))).toBe(false);
+  });
+});
+
+describe('planOutcome: early renewal when the current plan cases are used up', () => {
+  const cur = current(BASIC, 'monthly');
+  const day10 = T0 + 10 * DAY_MS;
+
+  it('same plan, cases used up: starts NOW with a fresh 30 days; nothing from the old period is added', () => {
+    const o = planOutcome({ now: day10, current: cur, lastQueuedEnd: null, target: BASIC, billing: 'monthly', currentUsedUp: true });
+    expect(o).toEqual({ isUpgrade: false, extraDays: 0, startsAt: day10, endsAt: day10 + 30 * DAY_MS, scheduled: false, renewedEarly: true });
+  });
+  it('switching to yearly on the same plan, cases used up: starts now for 365 days', () => {
+    const o = planOutcome({ now: day10, current: cur, lastQueuedEnd: null, target: BASIC, billing: 'yearly', currentUsedUp: true });
+    expect(o).toMatchObject({ isUpgrade: false, scheduled: false, renewedEarly: true, startsAt: day10, endsAt: day10 + 365 * DAY_MS });
+  });
+  it('same plan, cases left: still queued behind the current subscription', () => {
+    const o = planOutcome({ now: day10, current: cur, lastQueuedEnd: null, target: BASIC, billing: 'monthly', currentUsedUp: false });
+    expect(o).toEqual({ isUpgrade: false, extraDays: 0, startsAt: cur.endsAt, endsAt: cur.endsAt + 30 * DAY_MS, scheduled: true, renewedEarly: false });
+  });
+  it('a cheaper plan with the cases used up also starts now', () => {
+    const pro = current(PRO, 'monthly');
+    const o = planOutcome({ now: day10, current: pro, lastQueuedEnd: null, target: BASIC, billing: 'monthly', currentUsedUp: true });
+    expect(o).toMatchObject({ isUpgrade: false, scheduled: false, renewedEarly: true, startsAt: day10 });
+  });
+  it('queued renewals do not hold back an early renewal (they are moved behind it by the caller)', () => {
+    const o = planOutcome({ now: day10, current: cur, lastQueuedEnd: cur.endsAt + 30 * DAY_MS, target: BASIC, billing: 'monthly', currentUsedUp: true });
+    expect(o).toMatchObject({ scheduled: false, renewedEarly: true, startsAt: day10, endsAt: day10 + 30 * DAY_MS });
+  });
+  it('an upgrade keeps its own rule (extra days from the leftover) even when the cases are used up', () => {
+    const o = planOutcome({ now: day10, current: cur, lastQueuedEnd: null, target: PRO, billing: 'monthly', currentUsedUp: true });
+    expect(o).toMatchObject({ isUpgrade: true, extraDays: 10, startsAt: day10, endsAt: day10 + 40 * DAY_MS, renewedEarly: false });
+  });
+  it('no current subscription: used-up is meaningless, a first plan starts now as before', () => {
+    const o = planOutcome({ now: day10, current: null, lastQueuedEnd: null, target: BASIC, billing: 'monthly', currentUsedUp: true });
+    expect(o).toMatchObject({ scheduled: false, renewedEarly: false, startsAt: day10 });
   });
 });

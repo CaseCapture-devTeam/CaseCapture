@@ -203,13 +203,55 @@ export function casesLeft(s: Standing): number | null {
 
 export type CheckoutTarget = { kind: 'plan'; planCode: string; billing: BillingCycle } | { kind: 'pack'; packCode: string } | { kind: 'topup'; topupAmount: number };
 
-export type PreviewNote = { kind: 'extraDays'; days: number } | { kind: 'scheduled'; startsAt: string } | null;
+export type PreviewNote =
+  | { kind: 'extraDays'; days: number }
+  /** Early renewal: the cases of the current plan are used up, so the new month starts as soon as the payment is confirmed. */
+  | { kind: 'startsNow' }
+  /** Queued behind the current period; `casesLeft` = plan cases still to use until then (null = not worth saying). */
+  | { kind: 'scheduled'; startsAt: string; casesLeft: number | null }
+  | null;
 
-/** The one sentence under the price: leftover days of an upgrade, or "starts when your current plan ends". */
-export function previewNote(p: Pick<PaymentPreview, 'kind' | 'isUpgrade' | 'extraDays' | 'scheduled' | 'startsAt'>): PreviewNote {
+/**
+ * The one sentence under the price: leftover days of an upgrade, "starts as soon as we confirm your payment" (cases used up),
+ * or "starts on {date}, when your current month ends" (cases left, so nothing is lost).
+ */
+export function previewNote(p: Pick<PaymentPreview, 'kind' | 'isUpgrade' | 'extraDays' | 'scheduled' | 'startsAt'> & Partial<Pick<PaymentPreview, 'renewsNow' | 'casesLeft'>>): PreviewNote {
   if (p.kind !== 'plan') return null;
   if (p.isUpgrade && p.extraDays > 0) return { kind: 'extraDays', days: p.extraDays };
-  if (p.scheduled && p.startsAt) return { kind: 'scheduled', startsAt: p.startsAt };
+  if (p.renewsNow && !p.isUpgrade) return { kind: 'startsNow' };
+  if (p.scheduled && p.startsAt) return { kind: 'scheduled', startsAt: p.startsAt, casesLeft: p.casesLeft && p.casesLeft > 0 ? p.casesLeft : null };
+  return null;
+}
+
+/**
+ * The sentence for a preview note, in the reader's language. `plan` = what is being bought (its cases decide "with 15 new cases").
+ * Plurals (English one/other, Arabic zero/one/two/few/many) come from the translation keys.
+ */
+export function previewNoteText(note: NonNullable<PreviewNote>, t: (key: string, opts?: Record<string, unknown>) => string, lang: string, plan: { billing: BillingCycle; casesPerMonth: number | null } | null): string {
+  switch (note.kind) {
+    case 'extraDays':
+      return t('checkout.extraDays', { count: note.days });
+    case 'startsNow':
+      if (!plan || plan.casesPerMonth === null) return t('checkout.startsNowUnlimited');
+      return t(plan.billing === 'yearly' ? 'checkout.startsNowYearly' : 'checkout.startsNow', { count: plan.casesPerMonth });
+    case 'scheduled':
+      return note.casesLeft !== null ? t('checkout.scheduledLeft', { date: formatDate(note.startsAt, lang), count: note.casesLeft }) : t('checkout.scheduled', { date: formatDate(note.startsAt, lang) });
+  }
+}
+
+export type RequestTiming = { kind: 'now' } | { kind: 'on'; startsAt: string } | null;
+
+/**
+ * When a PENDING plan request will start if it is approved: "now" (early renewal, the cases are used up) or on a date (queued).
+ * Uses what approving would do right now (`outcome`, sent with the lists) and falls back to what was promised when the dentist asked
+ * (`preview`). Upgrades and first plans start at approval too, but there is nothing to explain there: null.
+ */
+export function requestTiming(r: Pick<PaymentRequestDto, 'kind' | 'status' | 'preview' | 'outcome'>): RequestTiming {
+  if (r.kind !== 'plan' || r.status !== 'pending') return null;
+  const o = r.outcome ?? r.preview;
+  if (o.isUpgrade) return null;
+  if (o.renewsNow) return { kind: 'now' };
+  if (o.scheduled && o.startsAt) return { kind: 'on', startsAt: o.startsAt };
   return null;
 }
 
@@ -287,7 +329,7 @@ export function packLabel(p: Pick<PackDto, 'name' | 'cases'>, lang: string): str
 const asTrigger = (v: unknown): ReferralTrigger => ((REFERRAL_TRIGGERS as readonly unknown[]).includes(v) ? (v as ReferralTrigger) : 'first_export');
 
 export type NoticeView =
-  | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null }
+  | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null; renewedEarly: boolean; monthlyCases: number | null }
   | { kind: 'pack_added'; cases: number }
   | { kind: 'topup_added'; amount: number; bonus: number; credited: number }
   | { kind: 'rejected'; name: string; note: string }
@@ -315,7 +357,7 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
     case 'payment_approved':
       if (d.kind === 'pack') return { kind: 'pack_added', cases: num(d.cases) ?? 0 };
       if (d.kind === 'topup') return { kind: 'topup_added', amount: num(d.amount) ?? 0, bonus: num(d.bonus) ?? 0, credited: num(d.credited) ?? num(d.amount) ?? 0 };
-      return { kind: 'plan_active', name: loc(d.name, lang), endsAt: str(d.endsAt), scheduled: d.scheduled === true, startsAt: str(d.startsAt) };
+      return { kind: 'plan_active', name: loc(d.name, lang), endsAt: str(d.endsAt), scheduled: d.scheduled === true, startsAt: str(d.startsAt), renewedEarly: d.renewedEarly === true, monthlyCases: num(d.monthlyCases) };
     case 'payment_rejected':
       return { kind: 'rejected', name: loc(d.name, lang), note: str(d.note) ?? '' };
     case 'payment_request_submitted':

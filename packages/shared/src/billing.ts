@@ -199,7 +199,7 @@ export interface SubscriptionDto {
   extraDays: number;
   /** Piasters actually paid. */
   pricePaid: number;
-  /** Why it ended early (e.g. 'upgraded'); null otherwise. */
+  /** Why it ended early ('upgraded', 'renewed_early' = renewed because the cases were used up, 'replaced_by_admin', 'admin_cancelled'); null otherwise. */
   endedReason: string | null;
 }
 
@@ -234,6 +234,18 @@ export interface PaymentPreview {
   endsAt: string | null;
   /** True when it will only start after the current subscription ends (renewal). */
   scheduled: boolean;
+  /**
+   * True for an early renewal: the dentist has used up all the monthly cases of the current plan, so this payment starts
+   * right away (the current subscription ends at that moment) with a full new allowance and a fresh period.
+   * Missing on requests saved before this rule existed (= false).
+   */
+  renewsNow?: boolean;
+  /**
+   * Renewals that are queued (`scheduled`) while the dentist is on a monthly plan with a monthly limit: how many cases of the
+   * current plan they still have this month ("You still have 3 cases until then"). Pack cases and credits are not counted.
+   * null / missing = not applicable.
+   */
+  casesLeft?: number | null;
   /**
    * Top-ups only: what the wallet will get. `bonus` is what the tiers give today; the bonus that is actually credited is the
    * one in force when the owner approves (see `PaymentRequestDto.topupBonus`).
@@ -275,7 +287,13 @@ export interface PaymentRequestDto {
   adminNote: string | null;
   decidedAt: string | null;
   createdAt: string;
+  /** What was promised when the dentist asked (kept as it was; it can be out of date by the time the owner decides). */
   preview: PaymentPreview;
+  /**
+   * What approving this request would do RIGHT NOW (only on PENDING plan requests in the lists), or what approving it really did
+   * (only in the answer of the approve call). Present = prefer it over `preview`; missing = fall back to `preview`.
+   */
+  outcome?: PaymentPreview | null;
   /** Relative API path; fetch it with the bearer token (it is not a public URL). */
   receiptUrl: string;
   receiptMime: ReceiptMime;

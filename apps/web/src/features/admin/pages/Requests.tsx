@@ -9,7 +9,7 @@ import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { isApiError } from '@/features/auth/api';
 import { billingApi } from '@/features/billing/api';
 import { ReceiptThumb, StatusBadge } from '@/features/billing/parts';
-import { currentPackageOf, formatDate, formatDateTime, requestTitle } from '@/features/billing/logic';
+import { currentPackageOf, formatDate, formatDateTime, requestTiming, requestTitle } from '@/features/billing/logic';
 import { adminApi, type RequestsFilter } from '../api';
 import { can, useAdmin } from '../access';
 import { errorText } from '../errors';
@@ -31,7 +31,8 @@ function currentText(r: AdminPaymentRequestDto, t: TFunction, lang: string): str
   return c.endsAt ? `${name} · ${t('admin.endsOn', { date: formatDate(c.endsAt, lang, false) })}` : name;
 }
 
-function requestedText(r: AdminPaymentRequestDto, t: TFunction, lang: string): { title: string; sub: string; tag: string | null } {
+/** The title, sub-line and tag of the "Requested" column. For a pending renewal the tag says what approving does NOW (it can differ from what was promised at request time). */
+export function requestedText(r: AdminPaymentRequestDto, t: TFunction, lang: string): { title: string; sub: string; tag: string | null } {
   const title = requestTitle(r, lang);
   if (r.kind === 'pack') return { title, sub: t('requests.pack', { count: r.packCases ?? 0 }), tag: null };
   if (r.kind === 'topup') {
@@ -41,7 +42,17 @@ function requestedText(r: AdminPaymentRequestDto, t: TFunction, lang: string): {
     return { title, sub, tag: t('console.requests.kindTopup') };
   }
   const sub = t(r.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly');
-  const tag = r.preview.isUpgrade ? t('admin.tagUpgrade') : r.preview.scheduled && r.preview.startsAt ? t('admin.tagRenewal', { date: formatDate(r.preview.startsAt, lang, false) }) : null;
+  const o = r.outcome ?? r.preview;
+  const timing = requestTiming(r);
+  const tag = o.isUpgrade
+    ? t('admin.tagUpgrade')
+    : timing?.kind === 'now'
+      ? t('admin.tagStartsNow')
+      : timing?.kind === 'on'
+        ? t('admin.tagRenewal', { date: formatDate(timing.startsAt, lang, false) })
+        : o.scheduled && o.startsAt
+          ? t('admin.tagRenewal', { date: formatDate(o.startsAt, lang, false) })
+          : null;
   return { title, sub, tag };
 }
 
@@ -107,7 +118,7 @@ export default function Requests() {
   const approve = async (r: AdminPaymentRequestDto) => {
     const ok = await confirmDialog({
       title: t('admin.approveTitle', { code: r.referenceCode }),
-      body: t('admin.approveBody', { name: r.user.name, item: requestTitle(r, lang), amount: formatEgp(r.amount, lang) }),
+      body: `${t('admin.approveBody', { name: r.user.name, item: requestTitle(r, lang), amount: formatEgp(r.amount, lang) })}${requestTiming(r)?.kind === 'now' ? ` ${t('admin.approveNowNote')}` : ''}`,
       confirmLabel: t('admin.approve'),
     });
     if (ok) await decide(r, () => adminApi.requests.approve(r.id), { status: 'approved' }, t('admin.approved', { name: r.user.name }));

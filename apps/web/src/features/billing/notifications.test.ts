@@ -82,6 +82,18 @@ describe('notificationText()', () => {
     expect(r.title).toContain('notice.planActive');
     expect(r.title).toContain('"name":"Pro"');
   });
+  it('early renewal → "renewed and active now" with the new cases in the body', () => {
+    const data = { kind: 'plan', name: { en: 'Monthly', ar: 'شهري' }, endsAt: '2026-11-01T00:00:00Z', scheduled: false, renewedEarly: true, monthlyCases: 15 };
+    const r = notificationText({ type: 'payment_approved', data }, t, 'en');
+    expect(r.title).toBe('notice.planRenewedNow:{"name":"Monthly"}');
+    expect(r.body).toContain('notice.planRenewedBody');
+    expect(r.body).toContain('"count":15');
+    expect(notificationText({ type: 'payment_approved', data: { ...data, monthlyCases: null } }, t, 'en').body).toContain('notice.planRenewedBodyUnlimited');
+  });
+  it('queued renewal keeps its own wording', () => {
+    const r = notificationText({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Monthly', ar: 'شهري' }, scheduled: true, startsAt: '2026-10-30T00:00:00Z', endsAt: '2026-11-29T00:00:00Z', renewedEarly: false } }, t, 'en');
+    expect(r.title).toContain('notice.planScheduled');
+  });
   it('approved pack → "+5 cases added"', () => {
     const r = notificationText({ type: 'payment_approved', data: { kind: 'pack', cases: 5 } }, t, 'en');
     expect(r.title).toBe('notice.packAdded:{"count":5}');

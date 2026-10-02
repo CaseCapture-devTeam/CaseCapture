@@ -17,4 +17,5 @@ test-results
 /CaseCapture Premium.html
 
 # Claude agent worktrees
+# Agent worktree folders (never stage)
 .claude/worktrees/

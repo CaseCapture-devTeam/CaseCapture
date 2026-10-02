@@ -82,8 +82,18 @@ Any free text (names, complaints, findings, plan values) is **rejected by the se
   - `GET /v1/payment-requests` (history) and `GET /v1/subscription` (current, scheduled and history).
 - **Approval logic** (one transaction, audited):
   - **Plan upgrade:** ends the current subscription now, creates the new one with the converted extra days, and resets this month's period.
-  - **Renew or same plan:** queued to start when the current one ends.
+  - **Renew, same plan or a cheaper plan:** if the dentist still has cases left this month, it is queued to start when the current one ends (they lose nothing). If all the monthly cases are already used up, see "Renewing when the cases are used up" below.
   - **Pack:** adds bonus cases.
+- **Renewing when the cases are used up** (owner decision, no question asked to the dentist):
+  - **The rule, in plain words.** A dentist on a monthly plan who has used all of this month's cases and renews does not have to wait. The moment the owner approves the payment, the old subscription ends, the new one starts right then with a full new set of cases, and the new period (30 or 365 days) is counted from that moment. Nothing from the old period is carried over (no unused days are added).
+  - **If cases are left,** nothing changes: the renewal waits for the current period to end, so the dentist loses nothing they paid for.
+  - **What counts as "used up".** The current subscription is billed monthly; its plan has a limit (unlimited plans are never used up); the plan's own cases counted in the current month have reached that limit. Extra-pack cases and wallet credits do not count: the dentist is renewing because the plan's cases ran out. A yearly subscription is never renewed early (it still holds paid months), and neither is a subscription that still has more than 7 days left after this month's allowance (for example an upgraded plan with many extra days: a fresh month of cases is coming anyway).
+  - **Same for a cheaper plan or switching monthly/yearly on the same plan.** An upgrade keeps its own rule (starts now, leftover value becomes extra days).
+  - **When it is decided.** At approval time, from fresh data, in the same all-or-nothing database write that creates the subscription. That write also checks that no case was charged, and the plan limit was not edited, since it was read; if one was, nothing is written and the decision is made again.
+  - **Queued renewals behind it** keep their order and length and simply move to follow the new period.
+  - **What the dentist and the owner see.** The checkout says "Your new month starts as soon as we confirm your payment, with 15 new cases" or "Starts on 30 Oct, when your current month ends. You still have 3 cases until then." The Requests queue tag says "Starts now (cases used up)" or "Starts <date>" for what approving does right now; the request itself keeps the preview from when it was made. The approval notice and email describe what really happened, even if the dentist used their last case after asking.
+  - **Records.** The old subscription is stored as cancelled with reason `renewed_early` and ends at the approval time; the audit entry says `renewedEarly: true`. No database migration was needed.
+  - **Owner-granted plans** (console "Give a plan") do not use this rule: by default they replace the current plan at once, or are queued only when the owner chooses "queue".
 - **Notifications:** the admin gets an email plus an in-app notice for every new request; the dentist gets an email plus an in-app notice on approve or reject (with the reason).
 - **Minimal admin API and page** at `/admin/requests`: a pending list with receipt viewer, Approve, and Reject with a reason. It's needed so the flow can be tested end to end; the full dashboard comes in branch 6.
 - **Dev seed:** two sample plans (Basic 20 cases/month, Pro unlimited), one +5 pack, and sample InstaPay/Vodafone Cash details. All of these become editable in branch 6.

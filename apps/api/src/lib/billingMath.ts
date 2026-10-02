@@ -10,7 +10,10 @@ import type { BillingCycle } from '@casecapture/shared';
  *     extraDays     = floor(leftoverValue / (newPrice / periodDays))
  *     newEnd        = now + periodDays + extraDays
  * - Anything else (renewal, same plan, cheaper plan, switching billing on the same plan) is queued to start
- *   when the current subscription (and any already-queued ones) end.
+ *   when the current subscription (and any already-queued ones) end - EXCEPT when the dentist has already used up the
+ *   current plan's cases for the month ("early renewal", see `planCasesUsedUp`): then the renewal starts right now, the
+ *   current subscription ends now, and the new one gets a full new allowance and a fresh full period. Nothing from the old
+ *   period is carried over (no unused days are added).
  */
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -110,6 +113,38 @@ export function extraDaysFor(
   return Number(numerator / denominator);
 }
 
+/** A subscription with more than this many days still to run after its current allowance month has "more allowance coming": it is never renewed early. */
+export const EARLY_RENEWAL_MAX_TAIL_DAYS = 7;
+
+export interface PlanAllowanceInfo {
+  /** Cases per month of the current plan; null = unlimited. */
+  monthlyLimit: number | null;
+  /** Plan cases (not pack cases, not wallet credits) counted inside the current allowance month. */
+  usedThisPeriod: number;
+  /** End (ms, exclusive) of the current allowance month. */
+  periodEnd: number;
+}
+
+/**
+ * Has the dentist used up the cases the CURRENT plan gives for this month, so that waiting for the renewal to start
+ * would leave them with nothing? True only when ALL of these hold:
+ *  - the current subscription is billed monthly (a yearly one still holds paid months: starting a renewal now would throw
+ *    them away, so yearly renewals are always queued);
+ *  - the plan has a finite, positive monthly limit (unlimited plans can never be used up);
+ *  - `usedThisPeriod >= monthlyLimit` for the current allowance month (overage counts as used up);
+ *  - no meaningful allowance is still coming: after this month's allowance ends, the subscription has at most
+ *    `EARLY_RENEWAL_MAX_TAIL_DAYS` days left (an upgraded plan with many extra days gets a fresh allowance anyway; a
+ *    February month is shorter than 30 days, so a couple of days of tail are normal and do not count).
+ * Extra-pack cases and wallet credits are deliberately NOT part of this: the dentist is renewing because the PLAN's own
+ * cases ran out.
+ */
+export function planCasesUsedUp(current: Pick<CurrentSubscriptionInfo, 'billing' | 'endsAt'>, allowance: PlanAllowanceInfo): boolean {
+  if (current.billing !== 'monthly') return false;
+  if (allowance.monthlyLimit === null || allowance.monthlyLimit <= 0) return false;
+  if (current.endsAt - allowance.periodEnd > EARLY_RENEWAL_MAX_TAIL_DAYS * DAY_MS) return false;
+  return allowance.usedThisPeriod >= allowance.monthlyLimit;
+}
+
 export interface PlanOutcomeInput {
   now: number;
   /** The subscription in force right now, if any. */
@@ -118,6 +153,8 @@ export interface PlanOutcomeInput {
   lastQueuedEnd: number | null;
   target: TargetPlanInfo;
   billing: BillingCycle;
+  /** `planCasesUsedUp(...)` for the current subscription (false when there is none). Only matters for a renewal / same or cheaper plan. */
+  currentUsedUp: boolean;
 }
 
 export interface PlanOutcome {
@@ -127,22 +164,29 @@ export interface PlanOutcome {
   endsAt: number;
   /** True when the new subscription starts in the future (renewal / same or cheaper plan). */
   scheduled: boolean;
+  /** True for an early renewal: the current plan's cases are used up, so this one starts now and the current subscription ends now. */
+  renewedEarly: boolean;
 }
 
 /** Decide when a newly paid plan starts and ends, and how many extra days an upgrade earns. */
 export function planOutcome(input: PlanOutcomeInput): PlanOutcome {
-  const { now, current, lastQueuedEnd, target, billing } = input;
+  const { now, current, lastQueuedEnd, target, billing, currentUsedUp } = input;
   const days = periodDays(billing);
 
   if (current && isUpgrade(current, target, billing)) {
     const extraDays = extraDaysFor(current, priceFor(target, billing), billing, now);
-    return { isUpgrade: true, extraDays, startsAt: now, endsAt: now + (days + extraDays) * DAY_MS, scheduled: false };
+    return { isUpgrade: true, extraDays, startsAt: now, endsAt: now + (days + extraDays) * DAY_MS, scheduled: false, renewedEarly: false };
   }
 
   if (!current) {
-    return { isUpgrade: false, extraDays: 0, startsAt: now, endsAt: now + days * DAY_MS, scheduled: false };
+    return { isUpgrade: false, extraDays: 0, startsAt: now, endsAt: now + days * DAY_MS, scheduled: false, renewedEarly: false };
+  }
+
+  // Cases used up: start right now with a full new allowance and a fresh period (queued renewals move behind it).
+  if (currentUsedUp) {
+    return { isUpgrade: false, extraDays: 0, startsAt: now, endsAt: now + days * DAY_MS, scheduled: false, renewedEarly: true };
   }
 
   const startsAt = Math.max(current.endsAt, lastQueuedEnd ?? 0, now);
-  return { isUpgrade: false, extraDays: 0, startsAt, endsAt: startsAt + days * DAY_MS, scheduled: startsAt > now };
+  return { isUpgrade: false, extraDays: 0, startsAt, endsAt: startsAt + days * DAY_MS, scheduled: startsAt > now, renewedEarly: false };
 }

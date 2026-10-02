@@ -9,7 +9,7 @@ import { isApiError } from '@/features/auth/api';
 import { useBilling } from '@/features/billing/store';
 import { useCreditPrice } from '@/features/billing/useCreditPrice';
 import { CopyButton, ReceiptThumb, StatusBadge } from '@/features/billing/parts';
-import { formatDateTime, formatMoney, packLabel, pick, priceOf, requestTitle } from '@/features/billing/logic';
+import { formatDate, formatDateTime, formatMoney, packLabel, pick, priceOf, requestTiming, requestTitle } from '@/features/billing/logic';
 
 /** Payment history: requests waiting for the internet first, then everything sent, newest first. */
 export function RequestsSection() {
@@ -69,6 +69,7 @@ function RequestCard({ r }: { r: PaymentRequestDto }) {
   const price = useCreditPrice();
   const [busy, setBusy] = useState(false);
   const title = requestTitle(r, lang);
+  const timing = requestTiming(r);
   const sub =
     r.kind === 'plan'
       ? t(r.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly')
@@ -139,7 +140,14 @@ function RequestCard({ r }: { r: PaymentRequestDto }) {
       )}
       {r.status === 'pending' && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-          <p className="text-[13px] text-ink-3">{t('requests.pendingHint')}</p>
+          <div className="text-[13px] text-ink-3">
+            <p>{t('requests.pendingHint')}</p>
+            {timing && (
+              <p className="mt-0.5 font-semibold text-ink-2" data-testid="request-timing">
+                {timing.kind === 'now' ? t('requests.pendingStartsNow') : t('requests.pendingStartsOn', { date: formatDate(timing.startsAt, lang) })}
+              </p>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <CopyButton value={r.referenceCode} label={t('requests.reference')} />
             <Button variant="ghost" className="!h-11 text-danger" loading={busy} onClick={() => void cancel()}>
