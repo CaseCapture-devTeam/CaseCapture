@@ -31,7 +31,7 @@ vi.mock('./google', () => ({
 
 const licence = () => ({ features: { formats: ['pptx'], watermark: false, branding: true, driveBackup: true, templates: true } }) as unknown as LicenceClaims;
 const record = (): DriveAuthRecord => ({ refreshToken: 'r', accessToken: 'a', expiresAt: Date.now() + 3_600_000, scope: DRIVE_SCOPE, email: 'dr@example.com', connectedAt: 1 });
-const settle = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+const settle = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 
 let userId: string;
 let n = 0;

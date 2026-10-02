@@ -189,17 +189,17 @@ describe('POST /v1/sync', () => {
     await ctx.close();
   });
 
-  it('accepts the anonymous photo editor and specialty template usage events (feature word and specialty only)', async () => {
+  it('accepts the anonymous photo editor, specialty template and Drive export usage events (feature word and specialty only)', async () => {
     const ctx = await createTestContext();
     const { token, userId } = await register(ctx);
     const e = makeEvents(ctx);
     const res = await postSync(ctx, token, {
       deviceId: DEVICE,
-      events: [e.ev('feature_used', { feature: 'photo_edit', specialty: 'ortho' }), e.ev('feature_used', { feature: 'before_after', specialty: 'ortho' }), e.ev('feature_used', { feature: 'specialty_template', specialty: 'ortho' })],
+      events: [e.ev('feature_used', { feature: 'photo_edit', specialty: 'ortho' }), e.ev('feature_used', { feature: 'before_after', specialty: 'ortho' }), e.ev('feature_used', { feature: 'specialty_template', specialty: 'ortho' }), e.ev('feature_used', { feature: 'drive_export_save', specialty: 'ortho' })],
     });
     expect(res.status).toBe(200);
     const rows = await ctx.db.select().from(usageEvents).where(eq(usageEvents.userId, userId));
-    expect(rows.map((r) => (r.data as { feature: string }).feature).sort()).toEqual(['before_after', 'photo_edit', 'specialty_template']);
+    expect(rows.map((r) => (r.data as { feature: string }).feature).sort()).toEqual(['before_after', 'drive_export_save', 'photo_edit', 'specialty_template']);
     await ctx.close();
   });
 

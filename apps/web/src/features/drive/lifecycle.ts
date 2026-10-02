@@ -10,6 +10,7 @@ import { driveAuth } from './auth';
 import { KV, createKvIdCache, prepareAccount } from './bookkeeping';
 import { driveAvailableNow } from './available';
 import { createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSummary } from './engine';
+import { setExportSource } from './exports';
 import { downloadPendingInBackground, setFullPhotoSource } from './fullPhotos';
 import { GoogleDriveProvider } from './google';
 import { DRIVE_IDLE, useDrive } from './store';
@@ -97,6 +98,7 @@ function onRestoreDone(s: RestoreSummary) {
 
 function stopEngine(r: Running) {
   setFullPhotoSource(null);
+  setExportSource(null);
   r.engine?.stop();
   r.abort?.abort();
   r.engine = null;
@@ -113,6 +115,8 @@ function startEngine(r: Running) {
   r.abort = abort;
   // Where the full-size pictures of restored cases come from, for as long as Drive is connected.
   setFullPhotoSource({ provider, db: r.database, isOnline, refreshAuth });
+  // The same connection saves exported files to Drive when the dentist chooses (see exports.ts).
+  setExportSource({ provider, db: r.database, isOnline, refreshAuth });
   r.engine = createDriveEngine({
     db: r.database,
     provider,

@@ -8,10 +8,13 @@ import {
   RateLimited,
   ServerError,
   type BackupProvider,
+  type ExportProvider,
   type PhotoPart,
   type PutCaseResult,
   type PutPhotoResult,
   type RemoteCaseEntry,
+  type SaveExportRequest,
+  type SaveExportResult,
 } from './provider';
 
 /**
@@ -32,6 +35,14 @@ import {
  *         originals/                     { cc: 'originalsdir', caseId }       (only for photos that were edited)
  *           <photoId>.<ext>              { cc: 'orig', caseId, photoId }
  *
+ * Exported files (PowerPoint, PDF, web page) live in a SEPARATE folder, because the backup folder holds app data that must not
+ * be rearranged:
+ *
+ *   CaseCapture exports/                 appProperties { cc: 'exportsroot' }
+ *     <patient name - file no>/          { cc: 'exportdir', caseId, nm: <tag of the name last applied> }   (one per case)
+ *       <Patient>_CaseCapture.pptx       { cc: 'export', caseId, format }        (saved again = a new version of this file)
+ *       <Patient>_CaseCapture (date).pdf { cc: 'exportcopy', caseId, format }    ("Keep both": never replaced later)
+ *
  * Writes never make duplicates: the id of an existing file is looked up (remembered ids first, then a search on
  * `appProperties`) and the file is updated in place; a file is created only when none exists.
  */
@@ -39,6 +50,12 @@ import {
 export const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 export const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 export const ROOT_FOLDER_NAME = 'CaseCapture backup';
+export const EXPORTS_FOLDER_NAME = 'CaseCapture exports';
+/** Files above this size are sent with a resumable upload (a session, then pieces); smaller ones in one request. */
+export const RESUMABLE_THRESHOLD = 5 * 1024 * 1024;
+/** One piece of a resumable upload. Google needs a multiple of 256 KiB (except the last piece). */
+export const UPLOAD_CHUNK = 16 * 256 * 1024;
+const MAX_ATTEMPTS = 5;
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const PAGE_SIZE = 1000;
 
@@ -72,6 +89,10 @@ export interface GoogleDriveDeps {
   cache: IdCache;
   fetch?: typeof fetch;
   signal?: AbortSignal;
+  /** Test hooks for exported files: how long to wait between retries, and where the resumable upload switches on. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  resumableThreshold?: number;
+  chunkSize?: number;
 }
 
 /* ------------------------------ helpers ------------------------------ */
@@ -165,7 +186,7 @@ export async function fetchDriveAccountEmail(accessToken: string, fetchImpl: typ
 
 /* ------------------------------ the provider ------------------------------ */
 
-export class GoogleDriveProvider implements BackupProvider {
+export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   private readonly cache: IdCache;
   private readonly doFetch: typeof fetch;
 
@@ -176,13 +197,13 @@ export class GoogleDriveProvider implements BackupProvider {
 
   /* ---- low level ---- */
 
-  private async send(url: string, init: RequestInit = {}): Promise<Response> {
+  private async send(url: string, init: RequestInit = {}, signal: AbortSignal | undefined = this.deps.signal): Promise<Response> {
     const token = await this.deps.getToken();
     let res: Response;
     try {
-      res = await this.doFetch(url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` }, signal: this.deps.signal });
+      res = await this.doFetch(url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` }, signal });
     } catch {
-      if (this.deps.signal?.aborted) throw new Cancelled('Cancelled.');
+      if (signal?.aborted) throw new Cancelled('Cancelled.');
       throw new Offline('Google Drive could not be reached.');
     }
     if (!res.ok) throw await mapHttpError(res);
@@ -444,4 +465,315 @@ export class GoogleDriveProvider implements BackupProvider {
     const res = await this.download('library', { cc: 'library' });
     return res ? ((await res.json()) as unknown) : null;
   }
+  /* ---- ExportProvider: the dentist's exported files ---- */
+
+  /** Waits (rejects with `Cancelled` when the signal fires). */
+  private wait(ms: number, signal?: AbortSignal): Promise<void> {
+    if (this.deps.sleep) return this.deps.sleep(ms, signal);
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) return reject(new Cancelled('Cancelled.'));
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(new Cancelled('Cancelled.'));
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+
+  /** `send`, but a rate-limit answer or a Google hiccup (5xx) is waited out and tried again (up to four more times). */
+  private async xsend(url: string, init: RequestInit, signal: AbortSignal | undefined): Promise<Response> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.send(url, init, signal);
+      } catch (e) {
+        const retryable = e instanceof RateLimited || (e instanceof ServerError && e.status >= 500);
+        if (!retryable || attempt >= MAX_ATTEMPTS) throw e;
+        await this.wait(backoffMs(attempt, e instanceof RateLimited ? e.retryAfterMs : null), signal);
+      }
+    }
+  }
+
+  private async xjson<T>(url: string, init: RequestInit, signal: AbortSignal | undefined): Promise<T> {
+    const res = await this.xsend(url, init, signal);
+    const body = (await res.json().catch(() => null)) as T | null;
+    if (!body) throw new ServerError('Google Drive gave an answer we do not understand.', 502);
+    return body;
+  }
+
+  private async xlist(props: Props, fields: string, signal: AbortSignal | undefined, o: { order?: string; pageSize?: number } = {}): Promise<DriveItem[]> {
+    const out: DriveItem[] = [];
+    let token: string | undefined;
+    do {
+      const params = new URLSearchParams({ q: query(props), fields: `nextPageToken,files(${fields})`, pageSize: String(o.pageSize ?? PAGE_SIZE), spaces: 'drive', orderBy: o.order ?? 'createdTime' });
+      if (token) params.set('pageToken', token);
+      const body = await this.xjson<{ files?: DriveItem[]; nextPageToken?: string }>(`${DRIVE_API}/files?${params}`, {}, signal);
+      out.push(...(body.files ?? []));
+      token = o.pageSize ? undefined : body.nextPageToken;
+    } while (token);
+    return out;
+  }
+
+  /** A file or folder by id: null when it does not exist or is in the trash (a folder in the trash puts what is inside there too). */
+  private async xget(id: string, signal: AbortSignal | undefined): Promise<DriveItem | null> {
+    try {
+      const item = await this.xjson<DriveItem>(`${DRIVE_API}/files/${encodeURIComponent(id)}?fields=${encodeURIComponent(ITEM_FIELDS)}`, {}, signal);
+      return item.trashed ? null : item;
+    } catch (e) {
+      if (e instanceof NotFound) return null;
+      throw e;
+    }
+  }
+
+  /** A folder: the remembered id when it is still there, else the oldest live folder with these tags (wherever the dentist moved it), else null. */
+  private async liveFolder(key: string, props: Props, signal: AbortSignal | undefined): Promise<DriveItem | null> {
+    const known = await this.cache.get(key);
+    if (known) {
+      const item = await this.xget(known, signal);
+      if (item) return item;
+      await this.cache.delete(key);
+    }
+    const [found] = await this.xlist(props, ITEM_FIELDS, signal, { pageSize: 10 });
+    if (found) await this.cache.set(key, found.id);
+    return found ?? null;
+  }
+
+  private async newFolder(name: string, props: Props, parentId: string | null, signal: AbortSignal | undefined): Promise<DriveItem> {
+    const meta = { name, mimeType: FOLDER_MIME, appProperties: props, ...(parentId ? { parents: [parentId] } : {}) };
+    return this.xjson<DriveItem>(`${DRIVE_API}/files?fields=${encodeURIComponent(ITEM_FIELDS)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(meta) }, signal);
+  }
+
+  private async exportsRoot(signal: AbortSignal | undefined): Promise<string> {
+    const found = await this.liveFolder('exportsroot', { cc: 'exportsroot' }, signal);
+    if (found) return found.id;
+    const made = await this.newFolder(EXPORTS_FOLDER_NAME, { cc: 'exportsroot' }, null, signal);
+    await this.cache.set('exportsroot', made.id);
+    return made.id;
+  }
+
+  /** The folder name to use: `wanted`, unless another case's folder already has it (then a short piece of this case's id is added). */
+  private async freeFolderName(wanted: string, caseId: string, signal: AbortSignal | undefined): Promise<string> {
+    const others = (await this.xlist({ cc: 'exportdir' }, 'id,name,appProperties', signal)).filter((f) => f.appProperties?.caseId !== caseId);
+    const taken = new Set(others.map((f) => (f.name ?? '').toLowerCase()));
+    if (!taken.has(wanted.toLowerCase())) return wanted;
+    for (const len of [4, 8, 12]) {
+      const candidate = `${wanted} (${caseId.slice(0, len)})`;
+      if (!taken.has(candidate.toLowerCase())) return candidate;
+    }
+    return `${wanted} (${caseId})`;
+  }
+
+  /** The patient's folder: found again (and renamed when the patient was), or created inside "CaseCapture exports". */
+  private async patientFolder(caseId: string, wanted: string, signal: AbortSignal | undefined): Promise<DriveItem> {
+    const key = `exportdir:${caseId}`;
+    const tag = nameTag(wanted);
+    const existing = await this.liveFolder(key, { cc: 'exportdir', caseId }, signal);
+    if (existing) {
+      // The name is only touched when the patient's name changed: a folder the dentist renamed in Drive keeps their name.
+      if (existing.appProperties?.nm === tag) return existing;
+      const name = await this.freeFolderName(wanted, caseId, signal);
+      const renamed = await this.xjson<DriveItem>(
+        `${DRIVE_API}/files/${encodeURIComponent(existing.id)}?fields=${encodeURIComponent(ITEM_FIELDS)}`,
+        { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, appProperties: { nm: tag } }) },
+        signal,
+      );
+      return { ...existing, ...renamed };
+    }
+    const rootId = await this.exportsRoot(signal);
+    const name = await this.freeFolderName(wanted, caseId, signal);
+    const made = await this.newFolder(name, { cc: 'exportdir', caseId, nm: tag }, rootId, signal);
+    await this.cache.set(key, made.id);
+    return made;
+  }
+
+  /** The file to replace: remembered ids first, then a search on its tags. Null when there is none (or the dentist chose to keep both). */
+  private async exportTarget(req: SaveExportRequest, signal: AbortSignal | undefined): Promise<string | null> {
+    if (req.keepBoth) return null;
+    const key = `export:${req.caseId}:${req.format}`;
+    const remembered = [req.replaceFileId, await this.cache.get(key)].filter((x, i, all): x is string => !!x && all.indexOf(x) === i);
+    for (const id of remembered) {
+      const item = await this.xget(id, signal);
+      // Only a file of this very export can be replaced, whatever id was remembered.
+      if (item && item.appProperties?.cc === 'export' && item.appProperties.caseId === req.caseId) return id;
+    }
+    await this.cache.delete(key);
+    const [found] = await this.xlist({ cc: 'export', caseId: req.caseId, format: req.format }, 'id', signal, { order: 'createdTime desc', pageSize: 10 });
+    return found?.id ?? null;
+  }
+
+  async saveExport(req: SaveExportRequest): Promise<SaveExportResult> {
+    const signal = mergeSignals(this.deps.signal, req.signal);
+    if (signal?.aborted) throw new Cancelled('Cancelled.');
+    const { blob } = req;
+    const total = blob.size;
+    req.onProgress?.(0, total);
+
+    let folder = await this.patientFolder(req.caseId, req.patientFolderName, signal);
+    let target = await this.exportTarget(req, signal);
+    const meta = { name: req.fileName, mimeType: req.mime, appProperties: { cc: req.keepBoth ? 'exportcopy' : 'export', caseId: req.caseId, format: req.format } };
+    const fields = encodeURIComponent('id,webViewLink,parents');
+    const resumable = total > (this.deps.resumableThreshold ?? RESUMABLE_THRESHOLD);
+
+    let file: DriveItem | null = null;
+    for (let attempt = 0; !file; attempt++) {
+      const update = target !== null;
+      const base = update ? `${DRIVE_UPLOAD}/files/${encodeURIComponent(target!)}` : `${DRIVE_UPLOAD}/files`;
+      const method = update ? 'PATCH' : 'POST';
+      const body = update ? meta : { ...meta, parents: [folder.id] };
+      try {
+        file = resumable
+          ? await this.resumableUpload(`${base}?uploadType=resumable&fields=${fields}`, method, body, blob, req.mime, req.onProgress, signal)
+          : await this.multipartUpload(`${base}?uploadType=multipart&fields=${fields}`, method, body, blob, req.mime, signal);
+      } catch (e) {
+        if (!(e instanceof NotFound) || attempt >= 2) throw e;
+        if (update) {
+          // The file was deleted since it was looked up: make a new one.
+          target = null;
+        } else {
+          // The patient's folder was deleted since it was looked up: make it again.
+          await this.cache.delete(`exportdir:${req.caseId}`);
+          folder = await this.patientFolder(req.caseId, req.patientFolderName, signal);
+        }
+      }
+    }
+    // A "keep both" copy is never the one replaced later: only the main file's id is remembered.
+    const key = `export:${req.caseId}:${req.format}`;
+    if (!req.keepBoth || !(await this.cache.get(key))) await this.cache.set(key, file.id);
+    req.onProgress?.(total, total);
+    return {
+      fileId: file.id,
+      folderId: folder.id,
+      folderLink: folder.webViewLink ?? folderLink(folder.id),
+      webViewLink: file.webViewLink ?? null,
+      rootFolderId: (await this.cache.get('exportsroot')) ?? folder.parents?.[0] ?? null,
+    };
+  }
+
+  async getExportFolderLink(caseId: string): Promise<string | null> {
+    const folder = await this.liveFolder(`exportdir:${caseId}`, { cc: 'exportdir', caseId }, this.deps.signal);
+    return folder ? (folder.webViewLink ?? folderLink(folder.id)) : null;
+  }
+
+  /** Small files: the details and the content in one request. */
+  private async multipartUpload(url: string, method: string, meta: unknown, blob: Blob, mime: string, signal: AbortSignal | undefined): Promise<DriveItem> {
+    const { body, contentType } = multipart(meta, blob, mime);
+    return this.xjson<DriveItem>(url, { method, headers: { 'Content-Type': contentType }, body }, signal);
+  }
+
+  /**
+   * Big files: ONE request opens an upload session (the details go in it), then the content follows in pieces of `UPLOAD_CHUNK`
+   * bytes. A piece that fails (network, Google hiccup, rate limit) is not sent blindly again: Google is asked how much it has,
+   * and the upload carries on from there. A session Google has forgotten is opened once more (from the start).
+   */
+  private async resumableUpload(url: string, method: string, meta: unknown, blob: Blob, mime: string, onProgress: SaveExportRequest['onProgress'], signal: AbortSignal | undefined): Promise<DriveItem> {
+    const total = blob.size;
+    const chunk = this.deps.chunkSize ?? UPLOAD_CHUNK;
+    const open = async (): Promise<string> => {
+      const res = await this.xsend(
+        url,
+        { method, headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(total) }, body: JSON.stringify(meta) },
+        signal,
+      );
+      const location = res.headers.get('Location');
+      if (!location) throw new ServerError('Google Drive gave an answer we do not understand.', 502);
+      return location;
+    };
+    // A request to the session address. It carries its own permission: no sign-in token (which could expire during a long upload).
+    const put = async (session: string, headers: Record<string, string>, body?: Blob): Promise<Response | null> => {
+      try {
+        return await this.doFetch(session, { method: 'PUT', headers, body, signal });
+      } catch {
+        if (signal?.aborted) throw new Cancelled('Cancelled.');
+        return null;
+      }
+    };
+
+    let session = await open();
+    let offset = 0;
+    let failures = 0;
+    let reopened = false;
+    const reopen = async () => {
+      if (reopened) throw new ServerError('Google Drive forgot the upload.', 410);
+      reopened = true;
+      session = await open();
+      offset = 0;
+    };
+    for (;;) {
+      const end = Math.min(offset + chunk, total);
+      onProgress?.(offset, total);
+      const res = await put(session, { 'Content-Range': `bytes ${offset}-${end - 1}/${total}` }, blob.slice(offset, end));
+      if (res && (res.status === 200 || res.status === 201)) return this.finished(res);
+      if (res && res.status === 308) {
+        failures = 0;
+        offset = receivedBytes(res) ?? end;
+        continue;
+      }
+      if (res && (res.status === 404 || res.status === 410)) {
+        await reopen();
+        continue;
+      }
+      const transient = !res || res.status === 408 || res.status === 416 || res.status === 429 || res.status >= 500;
+      if (!transient) throw await mapHttpError(res as Response);
+      if (++failures >= MAX_ATTEMPTS) throw res ? await mapHttpError(res) : new Offline('Google Drive could not be reached.');
+      await this.wait(backoffMs(failures, res ? retryAfterMs(res) : null), signal);
+      // Ask where the upload stands, so nothing is sent twice or skipped.
+      const status = await put(session, { 'Content-Range': `bytes */${total}` });
+      if (status && (status.status === 200 || status.status === 201)) return this.finished(status);
+      if (status && status.status === 308) offset = receivedBytes(status) ?? 0;
+      else if (status && (status.status === 404 || status.status === 410)) await reopen();
+    }
+  }
+
+  private async finished(res: Response): Promise<DriveItem> {
+    const body = (await res.json().catch(() => null)) as DriveItem | null;
+    if (!body?.id) throw new ServerError('Google Drive gave an answer we do not understand.', 502);
+    return body;
+  }
+}
+
+/* ------------------------------ helpers for exported files ------------------------------ */
+
+/** What Drive says about a file or folder (only the fields asked for are there). */
+interface DriveItem {
+  id: string;
+  name?: string;
+  trashed?: boolean;
+  webViewLink?: string;
+  parents?: string[];
+  appProperties?: Props;
+}
+const ITEM_FIELDS = 'id,name,trashed,webViewLink,parents,appProperties';
+const folderLink = (id: string) => `https://drive.google.com/drive/folders/${id}`;
+
+/** A short tag of a folder name (FNV-1a), written on the folder to tell "the patient was renamed" from "the dentist renamed the folder". */
+export function nameTag(name: string): string {
+  let h = 0x811c9dc5;
+  for (const ch of name.trim().toLowerCase()) {
+    h ^= ch.codePointAt(0)!;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+/** 1 s, 2 s, 4 s, 8 s (at most 30 s), or what Google asked for. */
+function backoffMs(attempt: number, hint: number | null): number {
+  return Math.min(30_000, hint ?? 1000 * 2 ** (attempt - 1));
+}
+
+/** The bytes Google confirms it has: `Range: bytes=0-4194303` -> 4194304. Null when there is no such header. */
+function receivedBytes(res: Response): number | null {
+  const m = /bytes=\d+-(\d+)/.exec(res.headers.get('range') ?? '');
+  return m ? Number(m[1]) + 1 : null;
+}
+
+/** One signal that fires when either does. */
+function mergeSignals(a: AbortSignal | undefined, b: AbortSignal | undefined): AbortSignal | undefined {
+  if (!a || !b) return a ?? b;
+  const merged = new AbortController();
+  if (a.aborted || b.aborted) merged.abort();
+  else for (const s of [a, b]) s.addEventListener('abort', () => merged.abort(), { once: true });
+  return merged.signal;
 }

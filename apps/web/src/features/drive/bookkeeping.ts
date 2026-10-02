@@ -22,8 +22,15 @@ export const KV = {
   lastRestoreAt: 'drive.lastRestoreAt',
   /** Ids of cases restored with a stand-in for a thumbnail that was missing in Drive: fetched again on a later pass. */
   restoreRetry: 'drive.restoreRetry',
+  /** The "CaseCapture exports" folder (its id and link), once a file was saved there. */
+  exportsRoot: 'drive.exportsRoot',
 } as const;
 export const ID_PREFIX = 'drive.id.';
+/** What this device remembers about the files it saved to Drive for one case: `drive.export.<caseId>` (see `exports.ts`). */
+export const EXPORT_PREFIX = 'drive.export.';
+export const exportKey = (caseId: string): string => EXPORT_PREFIX + caseId;
+/** Exported files kept for a moment while the dentist goes to Google to connect Drive: `drive.exportStash.<caseId>`. */
+export const STASH_PREFIX = 'drive.exportStash.';
 
 /** Drive ids remembered in the per-user kv table, one row each (so remembering one id writes one small row). */
 export function createKvIdCache(db: CaseCaptureDB): IdCache {
@@ -42,6 +49,9 @@ export function createKvIdCache(db: CaseCaptureDB): IdCache {
 export async function resetDriveBookkeeping(db: CaseCaptureDB, now: number): Promise<void> {
   await db.transaction('rw', db.kv, db.cases, db.photos, async () => {
     await db.kv.where('key').startsWith(ID_PREFIX).delete();
+    // The files saved for exports belong to the old Drive account too (the ids and links mean nothing in a new one).
+    await db.kv.where('key').startsWith(EXPORT_PREFIX).delete();
+    await db.kv.delete(KV.exportsRoot);
     await db.kv.delete(KV.libraryHash);
     await db.kv.put({ key: KV.lastTombstoneAt, value: now });
     await db.cases.toCollection().modify((c) => {

@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CloudCheck, CloudDownload, CloudOff, CloudUpload, Info, LoaderCircle, RefreshCw, ShieldCheck, TriangleAlert, Unplug } from 'lucide-react';
-import { Button, Card, SectionTitle, cx } from '@/ui/primitives';
+import { CloudCheck, CloudDownload, CloudOff, CloudUpload, FolderOpen, Info, LoaderCircle, RefreshCw, ShieldCheck, TriangleAlert, Unplug } from 'lucide-react';
+import { useSettings } from '@/app/stores';
+import { Button, Card, SectionTitle, Switch, cx } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { useRelativeTime, useTick } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { useDriveAvailable } from './available';
+import { loadExportsRootLink, useExportRecords } from './exports';
 import { countPendingPhotos } from './fullPhotos';
 import { isConnectedStatus, useDrive } from './store';
 
@@ -28,6 +30,11 @@ export function DriveCard() {
   const backupNow = useDrive((s) => s.backupNow);
   const restoreNow = useDrive((s) => s.restoreNow);
   const [busy, setBusy] = useState<'connect' | 'disconnect' | 'backup' | 'restore' | null>(null);
+  const saveExports = useSettings((s) => s.driveSaveExports);
+  const exportsLink = useExportRecords((s) => s.rootLink);
+  useEffect(() => {
+    void loadExportsRootLink();
+  }, []);
 
   if (!available) return null;
 
@@ -146,6 +153,23 @@ export function DriveCard() {
           {restoreUnreadable > 0 && !busyNow && <Note icon={Info} text={t('drive.restore.unreadable', { count: restoreUnreadable })} />}
           {restoreHeld > 0 && !busyNow && <Note icon={Info} text={t('drive.restore.held', { count: restoreHeld })} />}
 
+          <div className="flex flex-col gap-2 border-t border-line pt-3">
+            <Switch
+              id="drive-save-exports"
+              checked={saveExports}
+              onChange={(v) => useSettings.getState().patch({ driveSaveExports: v })}
+              label={t('drive.autoSave')}
+            />
+            <p className="text-[12.5px] leading-snug text-ink-3">{t('drive.autoSaveHint')}</p>
+            {exportsLink && (
+              <div>
+                <Button size="sm" variant="secondary" icon={<FolderOpen className="size-4" aria-hidden />} onClick={() => window.open(exportsLink, '_blank', 'noopener')}>
+                  {t('drive.openExports')}
+                </Button>
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
@@ -171,6 +195,8 @@ export function DriveCard() {
           </div>
         </div>
       ) : null}
+
+      {ready && (status === 'disconnected' || connected) && <p className="mt-4 text-[13px] leading-relaxed text-ink-2">{t('drive.twoThings')}</p>}
 
       {ready && (
         <p className="mt-4 flex items-start gap-1.5 text-[12.5px] leading-relaxed text-ink-3">

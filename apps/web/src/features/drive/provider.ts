@@ -73,6 +73,52 @@ export interface BackupProvider {
   getLibrary(): Promise<unknown | null>;
 }
 
+/* ------------------------------ saving exported files ------------------------------ */
+
+/** One exported file (a PowerPoint, a PDF or the web page) to put in the dentist's Drive. */
+export interface SaveExportRequest {
+  caseId: string;
+  /** Which export it is (written on the file so it can be found again): `pptx`, `pdf` or `html`. */
+  format: string;
+  /** The name of the patient's folder (already tidied): a rename of the patient renames the same folder. */
+  patientFolderName: string;
+  /** The name of the file, as it is downloaded. */
+  fileName: string;
+  blob: Blob;
+  mime: string;
+  /** The id this device remembers for the same export from last time (verified; found again by its tags when it is gone). */
+  replaceFileId?: string | null;
+  /** Make a NEW file next to the old one instead of replacing it (the dentist chose "Keep both"). */
+  keepBoth?: boolean;
+  /** `sent` of `total` bytes. Called as the upload goes on. */
+  onProgress?: (sent: number, total: number) => void;
+  /** Stops the upload (rejects with `Cancelled`). */
+  signal?: AbortSignal;
+}
+
+export interface SaveExportResult {
+  fileId: string;
+  /** The patient's folder in Drive. */
+  folderId: string;
+  /** Opens the patient's folder in Google Drive. */
+  folderLink: string;
+  /** Opens the file in Google Drive (a preview for a web page: Drive does not run it as a live page). */
+  webViewLink: string | null;
+  /** The "CaseCapture exports" folder holding every patient's folder, when known. */
+  rootFolderId: string | null;
+}
+
+/** Saving what the dentist exported (not the backup): a folder per patient inside "CaseCapture exports". */
+export interface ExportProvider {
+  /**
+   * Puts one exported file in the patient's folder (created the first time, found again later, renamed when the patient was).
+   * Saving the same format again for the same case replaces the file (a new version in Drive) unless `keepBoth` is set.
+   */
+  saveExport(req: SaveExportRequest): Promise<SaveExportResult>;
+  /** The link to the case's folder in Drive, or null when there is none (never saved, or the dentist deleted it). Creates nothing. */
+  getExportFolderLink(caseId: string): Promise<string | null>;
+}
+
 /* ------------------------------ typed errors ------------------------------ */
 
 /** Base class: anything a provider can fail with. */

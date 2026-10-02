@@ -16,6 +16,8 @@ export interface AppSettings {
   defaultFormats: OutputFormat[];
   recentSpecialties: string[];
   onboarded: boolean;
+  /** Save every export to Google Drive right after it is made (off until the dentist turns it on). */
+  driveSaveExports: boolean;
 }
 export const DEFAULT_SETTINGS: AppSettings = {
   doctor: '',
@@ -25,6 +27,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultFormats: ['pptx'],
   recentSpecialties: [],
   onboarded: false,
+  driveSaveExports: false,
 };
 
 export const useSettings = create<AppSettings & { loaded: boolean; load: () => Promise<void>; patch: (p: Partial<AppSettings>) => void }>(

@@ -22,6 +22,7 @@ describe('syncEventSchema', () => {
       ev('feature_used', { feature: 'photo_edit', specialty: 'ortho' }),
       ev('feature_used', { feature: 'before_after' }),
       ev('feature_used', { feature: 'specialty_template', specialty: 'ortho' }),
+      ev('feature_used', { feature: 'drive_export_save', specialty: 'ortho' }),
     ];
     for (const e of good) expect(syncEventSchema.safeParse(e).success, JSON.stringify(e)).toBe(true);
   });
@@ -38,6 +39,9 @@ describe('syncEventSchema', () => {
     expect(syncEventSchema.safeParse(ev('case_status_changed', { caseId: CASE, status: 'weird' })).success).toBe(false);
     expect(syncEventSchema.safeParse(ev('case_exported', { caseId: CASE, specialty: 'endo', caseTypeIndex: 0, formats: [], slideCount: 1, photoCount: 1 })).success).toBe(false);
     expect(syncEventSchema.safeParse(ev('feature_used', { feature: 'anything' })).success).toBe(false);
+    // The Drive export event carries the feature word and the specialty only: no file or patient name can ride along.
+    expect(syncEventSchema.safeParse(ev('feature_used', { feature: 'drive_export_save', specialty: 'ortho', fileName: 'Ali_CaseCapture.pptx' })).success).toBe(false);
+    expect(syncEventSchema.safeParse(ev('feature_used', { feature: 'drive_export_save', specialty: 'Ali Hassan' })).success).toBe(false);
     expect(syncEventSchema.safeParse(ev('patient_note', {})).success).toBe(false);
     expect(syncEventSchema.safeParse(ev('app_opened', {}, { at: 'yesterday' })).success).toBe(false);
   });
