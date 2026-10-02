@@ -51,7 +51,7 @@
         "NODE_ENV": "development",
         "DEV_SKIP_STAFF_MFA": "true",
         "WEB_ORIGIN": "https://casecapture-preview.fayoum.workers.dev",
-        "APP_URL": "https://casecapture-preview.fayoum.workers.dev"
+        "APP_URL": "https://casecapture.pages.dev"
       }
     }
   }
