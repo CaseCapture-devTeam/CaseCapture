@@ -196,35 +196,45 @@ export function CasesHero({
       className={cx('cases-hero relative overflow-hidden rounded-[var(--radius)] bg-grad-hero text-white shadow-sm', phone ? 'px-3 py-2.5' : 'p-4 sm:p-5')}
     >
       {home ? (
-        // Phone: row 1 is [logo mark] name ......... (sync) (bell); row 2, right under the name, is the white New case button
-        // (the rest of the width) with the invite chip beside it at the end (the button takes the whole row when invites are off).
-        // Tablet and desktop: ONE row, [logo mark] name ... [invite chip] [New case] (the rail already carries sync and the bell); the
-        // name and the chip share the middle block, so a long name that leaves the chip too little room beside it pushes the chip
-        // under the name instead of squeezing the name to a few letters. The name always wraps rather than being cut off.
+        // Phone: row 1 is [full logo] ......... (sync) (bell); row 2 is the dentist's name under the logo (it wraps); row 3 is the
+        // white New case button (the rest of the width) with the invite chip beside it at the end (the button takes the whole row when
+        // invites are off). Tablet and desktop: row 1 is [full logo] ......... [invite chip] [New case] (the rail already carries sync
+        // and the bell); row 2 is the name under the logo. The name always wraps rather than being cut off. The logo is decoration here
+        // (the shell already says the product's name), so it is hidden from screen readers: no second brand announcement.
         phone ? (
           <div data-testid="hero-top">
-            <div className="flex items-start gap-x-2">
-              <BrandLogo variant="mark" tone="onDark" className="!h-6 w-auto shrink-0" />
-              {title}
-              {totalForReaders}
-              <PhoneStatus tone="onDark" className="-me-2.5" />
+            <div className="flex items-center gap-x-2">
+              <span aria-hidden="true" data-testid="hero-logo" className="shrink-0">
+                <BrandLogo variant="full" tone="onDark" className="!h-6 w-auto max-w-none" />
+              </span>
+              <PhoneStatus tone="onDark" className="ms-auto -me-2.5" />
             </div>
             {/* 12px under row 1: the 44px touch boxes of the sync icon and the bell reach about 10px below it. */}
-            <div data-testid="hero-actions" className="mt-3 flex items-center gap-2">
+            <div data-testid="hero-name" className="mt-3 min-w-0">
+              {title}
+              {totalForReaders}
+            </div>
+            <div data-testid="hero-actions" className="mt-2.5 flex items-center gap-2">
               <NewCaseButton onClick={showNew} label={t('nav.newCase')} className="min-w-0 flex-1 px-3 font-semibold" />
               {/* Beside the button, 44px high so the two read as one row; on the narrowest phones the shortest wording ("Invite +2"). */}
               <InviteChip compact={!tight} mini={tight} className="!min-h-11 shrink-0 after:!hidden" />
             </div>
           </div>
         ) : (
-          <div data-testid="hero-top" className="flex items-center gap-x-3">
-            <BrandLogo variant="mark" tone="onDark" className="h-9 w-auto shrink-0 sm:h-10" />
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
+          <div data-testid="hero-top">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span aria-hidden="true" data-testid="hero-logo" className="shrink-0">
+                <BrandLogo variant="full" tone="onDark" className="!h-9 w-auto max-w-none sm:!h-10" />
+              </span>
+              <div className="ms-auto flex shrink-0 items-center gap-x-3">
+                <InviteChip compact={narrow} className="shrink-0" />
+                <NewCaseButton onClick={showNew} label={t('nav.newCase')} className="shrink-0 px-3 font-bold sm:px-5 sm:text-[15px]" />
+              </div>
+            </div>
+            <div data-testid="hero-name" className="mt-2 min-w-0">
               {title}
               {totalForReaders}
-              <InviteChip compact={narrow} className="shrink-0" />
             </div>
-            <NewCaseButton onClick={showNew} label={t('nav.newCase')} className="shrink-0 px-3 font-bold sm:px-5 sm:text-[15px]" />
           </div>
         )
       ) : (
