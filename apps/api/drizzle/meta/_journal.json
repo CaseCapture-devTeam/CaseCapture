@@ -71,13 +71,6 @@
       "when": 1790928985320,
       "tag": "0009_referral_triggers_and_block",
       "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "6",
-      "when": 1790941397214,
-      "tag": "0010_marketing_core",
-      "breakpoints": true
     }
   ]
 }
