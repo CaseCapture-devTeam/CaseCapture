@@ -226,6 +226,8 @@ describe('InviteChip opens the invite pop-up', () => {
   });
 });
 
+const TRIGGERS_ALL = ['register', 'first_export', 'first_payment'] as const;
+
 describe('InviteChip follows the owner\'s trigger', () => {
   const TRIGGERS = ['register', 'first_export', 'first_payment'] as const;
   const EN = {
@@ -262,6 +264,44 @@ describe('InviteChip follows the owner\'s trigger', () => {
       expect(d.textContent).toContain(body);
       const wa = [...d.querySelectorAll('a')].find((a) => a.textContent === 'واتساب') as HTMLAnchorElement;
       expect(decodeURIComponent(wa.href)).toContain(`${after}: `);
+      act(() => root?.unmount());
+      host?.remove();
+      useReferral.getState().reset();
+    }
+  });
+});
+
+describe('InviteChip with the shipped default (nothing extra for the new dentist)', () => {
+  it('English: the inviter-only sentence and a share message without any offer, for every trigger', async () => {
+    for (const trigger of TRIGGERS_ALL) {
+      await show({ data: { ...BASE, inviterCredits: 2, inviteeCredits: 0, trigger }, state: 'ready' });
+      const d = await openDialog();
+      expect(d.textContent).toContain('Invite a colleague, get 2 free cases');
+      expect(d.textContent).not.toContain('extra free');
+      const wa = [...d.querySelectorAll('a')].find((a) => a.textContent === 'WhatsApp') as HTMLAnchorElement;
+      const shared = decodeURIComponent(wa.href);
+      expect(shared).toContain('Join with my link: ');
+      expect(shared).toContain('ACDEF34');
+      expect(shared).not.toContain('extra free');
+      act(() => root?.unmount());
+      host?.remove();
+      useReferral.getState().reset();
+    }
+  });
+
+  it('Arabic: the inviter-only sentence for every trigger and a share message without any offer', async () => {
+    await i18n.changeLanguage('ar');
+    const bodies = { register: 'تصلك حالاتك المجانية عندما يسجّل زميلك.', first_export: 'تصلك حالاتك المجانية عندما يصدّر زميلك أول حالة له.', first_payment: 'تصلك حالاتك المجانية عندما يدفع زميلك أول دفعة.' } as const;
+    for (const trigger of TRIGGERS_ALL) {
+      await show({ data: { ...BASE, inviteeCredits: 0, trigger }, state: 'ready' });
+      const d = await openDialog();
+      expect(d.textContent).toContain(bodies[trigger]);
+      expect(d.textContent).not.toContain('إضافية');
+      const wa = [...d.querySelectorAll('a')].find((a) => a.textContent === 'واتساب') as HTMLAnchorElement;
+      const shared = decodeURIComponent(wa.href);
+      expect(shared).toContain('انضم عبر رابطي: ');
+      expect(shared).toContain('ACDEF34');
+      expect(shared).not.toContain('إضافية');
       act(() => root?.unmount());
       host?.remove();
       useReferral.getState().reset();

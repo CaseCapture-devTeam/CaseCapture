@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ENGAGEMENT_SETTINGS, REFERRAL_CODE_ALPHABET, ledgerBalance, makeReferralCode, normalizeReferralCode, verifyLicence } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
-import { api, json, licenceOf, makeUser, submitPlanRequest, submitTopupRequest } from '../test/adminHelpers.js';
+import { BOTH_SIDES_PAID, api, json, licenceOf, makeUser, submitPlanRequest, submitTopupRequest } from '../test/adminHelpers.js';
 import { adminAuditLog, appSettings, notifications, quotaLedger, referralRewards, users, walletLedger } from '../db/schema.js';
 import { runAtomic } from '../db/atomic.js';
 import { DAY_MS, utcMonthStart } from '../lib/billingMath.js';
@@ -18,10 +18,10 @@ const registerBody = (ref?: string, n = 1) => ({ name: `Dr Test ${n}`, phone: `0
 const register = (ctx: TestContext, body: unknown) =>
   ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-async function invitedPair(ctx: TestContext) {
+async function invitedPair(ctx: TestContext, inviteeOverrides: Partial<typeof users.$inferInsert> = {}) {
   const inviter = await makeUser(ctx, 'user');
   const code = await ensureReferralCode(ctx.db, inviter.id);
-  const invitee = await makeUser(ctx, 'user', { referredBy: inviter.id });
+  const invitee = await makeUser(ctx, 'user', { referredBy: inviter.id, ...inviteeOverrides });
   return { inviter, invitee, code };
 }
 
@@ -41,8 +41,15 @@ async function expectBalancesMatchLedger(ctx: TestContext, userId: string) {
 }
 
 async function putEngagement(ctx: TestContext, token: string, patch: Partial<typeof DEFAULT_ENGAGEMENT_SETTINGS['referrals']>) {
-  return api(ctx, token, '/v1/admin/settings/engagement', { method: 'PUT', body: { ...DEFAULT_ENGAGEMENT_SETTINGS, referrals: { ...DEFAULT_ENGAGEMENT_SETTINGS.referrals, ...patch } } });
+  return api(ctx, token, '/v1/admin/settings/engagement', { method: 'PUT', body: { ...DEFAULT_ENGAGEMENT_SETTINGS, referrals: { ...DEFAULT_ENGAGEMENT_SETTINGS.referrals, ...BOTH_SIDES_PAID, ...patch } } });
 }
+
+/** The owner saves "both sides are paid" (2 for the inviter, 1 for the invited dentist); the shipped default pays the inviter only. */
+const payBothSides = async (ctx: TestContext) => {
+  const owner = await makeUser(ctx, 'owner');
+  expect((await putEngagement(ctx, owner.token, {})).status).toBe(200);
+  return owner;
+};
 
 describe('referral codes', () => {
   it('are 7 characters from the unambiguous alphabet, and normalised for lookup', () => {
@@ -66,7 +73,8 @@ describe('referral codes', () => {
     expect(before!.c).toBeNull();
 
     const first = await json(await api(ctx, a.token, '/v1/referral'));
-    expect(first).toMatchObject({ enabled: true, inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, rewardedThisMonth: 0, invited: 0, joined: 0 });
+    // Shipped defaults: 2 credits for the inviter, nothing extra for the invited dentist (they have the normal trial), at most 10 a month.
+    expect(first).toMatchObject({ enabled: true, inviterCredits: 2, inviteeCredits: 0, monthlyCap: 10, rewardedThisMonth: 0, invited: 0, joined: 0 });
     expect(first.code).toMatch(/^[A-Z0-9]{7}$/);
     expect(first.link).toBe(`http://localhost:5173/register?ref=${first.code}`);
     const again = await json(await api(ctx, a.token, '/v1/referral'));
@@ -153,13 +161,14 @@ const midMonth = (ctx: TestContext, monthsAhead: number) => utcMonthStart(ctx.no
 describe('the reward', () => {
   it('pays both when the invitee exports their FIRST case: ledger, balances, row, notices; the invitee payment path pays nothing', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
+    await payBothSides(ctx);
     const { inviter, invitee } = await invitedPair(ctx);
 
     const res = await exportCase(ctx, invitee.token);
     expect(res.status).toBe(200);
     expect(await json(res)).toMatchObject({ source: 'trial', alreadyCharged: false });
 
-    // Defaults: the inviter gets 2 credits (2000 piasters at 10 EGP), the new dentist 1 credit.
+    // Both sides paid (set by the owner above): the inviter gets 2 credits (2000 piasters at 10 EGP), the new dentist 1 credit.
     const expected = [[invitee, 'invitee', 1000, 1], [inviter, 'inviter', 2000, 2]] as const;
     for (const [who, side, amount, credits] of expected) {
       const rows = await rewardRows(ctx, who.id);
@@ -178,10 +187,42 @@ describe('the reward', () => {
     await ctx.close();
   });
 
+  it('with the untouched defaults the invitee first export pays the inviter 2 credits and the invited dentist nothing', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    // No settings saved at all: whatever the code ships with decides.
+    expect(await ctx.db.select().from(appSettings).where(eq(appSettings.key, 'engagement'))).toHaveLength(0);
+    const { inviter, invitee } = await invitedPair(ctx);
+
+    const res = await exportCase(ctx, invitee.token);
+    expect(res.status).toBe(200);
+    expect(await json(res)).toMatchObject({ source: 'trial', alreadyCharged: false });
+
+    // The inviter: 2 credits (2000 piasters at 10 EGP), one ledger row, one notice.
+    expect((await rewardRows(ctx, inviter.id)).map((r) => [r.kind, r.amount, r.reason])).toEqual([['bonus', 2000, `referral:inviter:${invitee.id}`]]);
+    expect(await balanceOf(ctx, inviter.id)).toBe(2000);
+    await expectBalancesMatchLedger(ctx, inviter.id);
+    const inviterNotes = await notesOf(ctx, inviter.id);
+    expect(inviterNotes).toHaveLength(1);
+    expect(inviterNotes[0]!.data).toEqual({ role: 'inviter', credits: 2, amount: 2000, trigger: 'first_export' });
+
+    // The invited dentist: nothing extra. No ledger row, no balance, no notice.
+    expect(await rewardRows(ctx, invitee.id)).toHaveLength(0);
+    expect(await ctx.db.select().from(walletLedger).where(eq(walletLedger.userId, invitee.id))).toHaveLength(0);
+    expect(await balanceOf(ctx, invitee.id)).toBe(0);
+    expect(await notesOf(ctx, invitee.id)).toHaveLength(0);
+
+    const rewards = await ctx.db.select().from(referralRewards);
+    expect(rewards).toHaveLength(1);
+    expect(rewards[0]).toMatchObject({ inviterId: inviter.id, inviteeId: invitee.id, paymentRequestId: null, inviterAmount: 2000, inviteeAmount: 0 });
+    expect(await json(await api(ctx, inviter.token, '/v1/referral'))).toMatchObject({ invited: 1, joined: 1, rewardedThisMonth: 1 });
+    await ctx.close();
+  });
+
   it('pays nothing more on the second export, on a retry of the same charge, or on a later payment', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const owner = await makeUser(ctx, 'owner');
-    const { inviter, invitee } = await invitedPair(ctx);
+    const owner = await payBothSides(ctx);
+    // A trial of one case for this invitee, so the second export is paid from the credit they just received.
+    const { inviter, invitee } = await invitedPair(ctx, { trialLimitOverride: 1 });
 
     const caseRef = randomUUID();
     expect((await exportCase(ctx, invitee.token, caseRef)).status).toBe(200);
@@ -229,9 +270,12 @@ describe('the reward', () => {
 
   it('pays nothing when the charge has no allowance (402); the first charge that really happens pays', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
+    await payBothSides(ctx);
     const { inviter, invitee } = await invitedPair(ctx);
-    // The invitee's one trial case was already used (a charge recorded before, which pays no reward).
-    await ctx.db.insert(quotaLedger).values({ userId: invitee.id, caseUuid: randomUUID(), eventId: randomUUID(), source: 'trial', countedAt: new Date(ctx.now()) });
+    // The invitee's two trial cases were already used (charges recorded before, which pay no reward).
+    for (let i = 0; i < 2; i++) {
+      await ctx.db.insert(quotaLedger).values({ userId: invitee.id, caseUuid: randomUUID(), eventId: randomUUID(), source: 'trial', countedAt: new Date(ctx.now()) });
+    }
 
     const refused = await exportCase(ctx, invitee.token);
     expect(refused.status).toBe(402);
@@ -267,6 +311,7 @@ describe('the reward', () => {
 
   it('two first exports of the same invitee at the same moment pay exactly once', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
+    await payBothSides(ctx);
     const inviter = await makeUser(ctx, 'user');
     const invitee = await makeUser(ctx, 'user', { referredBy: inviter.id, trialLimitOverride: 3 });
     const results = await Promise.all([exportCase(ctx, invitee.token), exportCase(ctx, invitee.token), exportCase(ctx, invitee.token, randomUUID())]);
@@ -482,14 +527,29 @@ describe('settings saved before the monthly cap existed', () => {
 });
 
 describe('the free trial', () => {
-  it('is 1 case for a new account; accounts with their own limit keep it', async () => {
+  it('is 2 cases for a new account; accounts with their own limit keep it', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const res = await register(ctx, registerBody(undefined, 7));
     expect(res.status).toBe(201);
     const licence = await verifyLicence((await json(res)).licence, ctx.config.LICENCE_PUBLIC_JWK!);
-    expect(licence.quota).toMatchObject({ trialLimit: 1, trialUsed: 0 });
+    expect(licence.quota).toMatchObject({ trialLimit: 2, trialUsed: 0 });
     const keeper = await makeUser(ctx, 'user', { trialLimitOverride: 3 });
     expect((await licenceOf(ctx, keeper.token)).quota.trialLimit).toBe(3);
+    await ctx.close();
+  });
+
+
+  it('lets a new account export 2 cases for free, then asks for credits', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const res = await register(ctx, registerBody(undefined, 8));
+    expect(res.status).toBe(201);
+    const token = (await json(res)).accessToken as string;
+    for (let i = 0; i < 2; i++) {
+      const ok = await exportCase(ctx, token);
+      expect(ok.status).toBe(200);
+      expect(await json(ok)).toMatchObject({ source: 'trial' });
+    }
+    expect((await exportCase(ctx, token)).status).toBe(402);
     await ctx.close();
   });
 });

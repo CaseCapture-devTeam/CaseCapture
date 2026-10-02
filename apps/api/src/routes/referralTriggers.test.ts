@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ENGAGEMENT_SETTINGS, ledgerBalance, type AdminReferralRow, type ReferralTrigger } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
-import { api, json, makeUser, submitPlanRequest, submitTopupRequest } from '../test/adminHelpers.js';
+import { BOTH_SIDES_PAID, api, json, makeUser, submitPlanRequest, submitTopupRequest } from '../test/adminHelpers.js';
 import { adminAuditLog, appSettings, notifications, referralRewards, users, walletLedger } from '../db/schema.js';
 import { runAtomic } from '../db/atomic.js';
 import { DAY_MS, utcMonthStart } from '../lib/billingMath.js';
@@ -13,7 +13,8 @@ import { createUser } from '../services/users.js';
 /**
  * The owner chooses WHEN the invite reward is paid: on sign-up, on the first export or on the first approved payment. Only the
  * selected trigger pays, once per invitee ever. Prices in these tests: 10 EGP per case (1000 piasters), 2 credits for the inviter,
- * 1 for the new dentist, a cap of 10 rewarded invites a month.
+ * 1 for the new dentist (both set explicitly by the owner settings helper below; the shipped default pays the inviter only),
+ * a cap of 10 rewarded invites a month.
  */
 
 const approve = (ctx: TestContext, token: string, id: string) => api(ctx, token, `/v1/admin/payment-requests/${id}/approve`, { method: 'POST' });
@@ -23,7 +24,7 @@ const register = (ctx: TestContext, body: unknown) =>
 const exportCase = (ctx: TestContext, token: string, caseRef: string = randomUUID()) => api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first' } });
 
 async function setReferrals(ctx: TestContext, token: string, patch: Record<string, unknown>) {
-  const res = await api(ctx, token, '/v1/admin/settings/engagement', { method: 'PUT', body: { ...DEFAULT_ENGAGEMENT_SETTINGS, referrals: { ...DEFAULT_ENGAGEMENT_SETTINGS.referrals, ...patch } } });
+  const res = await api(ctx, token, '/v1/admin/settings/engagement', { method: 'PUT', body: { ...DEFAULT_ENGAGEMENT_SETTINGS, referrals: { ...DEFAULT_ENGAGEMENT_SETTINGS.referrals, ...BOTH_SIDES_PAID, ...patch } } });
   expect(res.status).toBe(200);
 }
 const setTrigger = (ctx: TestContext, token: string, trigger: ReferralTrigger) => setReferrals(ctx, token, { trigger });
@@ -290,13 +291,16 @@ describe('the selected trigger at that moment decides, and a dentist is rewarded
     const ctx = await createTestContext({ simpleCatalogue: true });
     const owner = await makeUser(ctx, 'owner');
     const { inviter, code } = await inviterWithCode(ctx);
+    await setReferrals(ctx, owner.token, {});
     const token = (await json(await register(ctx, registerBody(code, 1)))).accessToken as string;
+    // A trial of one case for this dentist, so the second export has no allowance.
+    await ctx.db.update(users).set({ trialLimitOverride: 1 }).where(eq(users.email, 'trigger1@example.com'));
     expect(await rewards(ctx)).toHaveLength(0);
     await setTrigger(ctx, owner.token, 'register');
     expect((await exportCase(ctx, token)).status).toBe(200);
     expect(await rewards(ctx)).toHaveLength(0); // register is selected: an export pays nothing
     await setTrigger(ctx, owner.token, 'first_export');
-    expect((await exportCase(ctx, token)).status).toBe(402); // the one trial case is used (no allowance): still nothing
+    expect((await exportCase(ctx, token)).status).toBe(402); // the one trial case of this dentist is used (no allowance): still nothing
     expect(await rewards(ctx)).toHaveLength(0);
     await ctx.db.insert(walletLedger).values({ userId: (await userByEmail(ctx, 'trigger1@example.com')).id, kind: 'topup', amount: 5000, createdAt: new Date(ctx.now()) });
     await ctx.db.update(users).set({ walletBalance: 5000 }).where(eq(users.email, 'trigger1@example.com'));
@@ -323,6 +327,7 @@ describe('a dentist stopped from inviting', () => {
   it('shows enabled:false on the card endpoint, links no new sign-ups, and gets no reward for invitees already waiting (the invitee still does)', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const owner = await makeUser(ctx, 'owner');
+    await setReferrals(ctx, owner.token, {});
     const { inviter, code } = await inviterWithCode(ctx);
     const waiting = await makeUser(ctx, 'user', { referredBy: inviter.id });
     expect(await json(await api(ctx, inviter.token, '/v1/referral'))).toMatchObject({ enabled: true, code });

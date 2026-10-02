@@ -288,7 +288,7 @@ export type EngagementSettings = z.infer<typeof engagementSettingsSchema>;
 
 export const DEFAULT_ENGAGEMENT_SETTINGS: EngagementSettings = {
   celebrations: true,
-  referrals: { enabled: true, inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export' },
+  referrals: { enabled: true, inviterCredits: 2, inviteeCredits: 0, monthlyCap: 10, trigger: 'first_export' },
   checklist: true,
   monthlySummary: true,
   levels: {

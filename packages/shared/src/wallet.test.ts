@@ -103,7 +103,7 @@ describe('engagement settings and levels', () => {
   });
 
   it('referral, checklist and monthly-summary switches have defaults and are validated', () => {
-    expect(DEFAULT_ENGAGEMENT_SETTINGS).toMatchObject({ referrals: { enabled: true, inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export' }, checklist: true, monthlySummary: true });
+    expect(DEFAULT_ENGAGEMENT_SETTINGS).toMatchObject({ referrals: { enabled: true, inviterCredits: 2, inviteeCredits: 0, monthlyCap: 10, trigger: 'first_export' }, checklist: true, monthlySummary: true });
     const d = DEFAULT_ENGAGEMENT_SETTINGS;
     expect(ok({ ...d, referrals: { ...d.referrals, inviterCredits: 0 } })).toBe(true);
     expect(ok({ ...d, referrals: { ...d.referrals, inviteeCredits: 100 } })).toBe(true);

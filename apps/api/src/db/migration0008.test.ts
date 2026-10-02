@@ -26,8 +26,8 @@ const overrideOf = async (ctx: TestContext, id: string) => (await ctx.db.select(
 describe('migration 0008 (invite on first export, trial of 1 case)', () => {
   it('runs on a database that already ran it (empty of the settings it changes) without error', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    // The test database was migrated from empty and then seeded: the seed already says 1, and no engagement row exists.
-    expect(await setting(ctx, 'trial_cases')).toBe(1);
+    // The test database was migrated from empty and then seeded: the seed now says 2 (the product default), and no engagement row exists.
+    expect(await setting(ctx, 'trial_cases')).toBe(2);
     expect(await setting(ctx, 'engagement')).toBeUndefined();
     await runMigration0008(ctx);
     expect(await setting(ctx, 'engagement')).toBeUndefined();

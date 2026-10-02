@@ -72,6 +72,22 @@ describe('Register page: the invite banner follows the owner\'s trigger', () => 
     expect(await show('?ref=ACDEF34', { ...base, inviteeCredits: 0, trigger: 'register' })).toBe('');
   });
 
+  it('shows no banner with the shipped default (nothing extra for the new dentist), whatever the trigger, in English and Arabic', async () => {
+    // The untouched shipped settings themselves (no override at all).
+    expect(await show('?ref=ACDEF34')).toBe('');
+    act(() => root?.unmount());
+    host?.remove();
+    for (const lang of ['en', 'ar']) {
+      await i18n.changeLanguage(lang);
+      for (const trigger of ['register', 'first_export', 'first_payment'] as ReferralTrigger[]) {
+        clearStoredReferralCode();
+        expect(await show('?ref=ACDEF34', { ...base, inviteeCredits: 0, trigger })).toBe('');
+        act(() => root?.unmount());
+        host?.remove();
+      }
+    }
+  });
+
   it('reads in Arabic with the right plural, for every trigger', async () => {
     await i18n.changeLanguage('ar');
     expect(await show('?ref=ACDEF34', { ...base, inviteeCredits: 2, trigger: 'first_export' })).toBe('دعاك زميل. تحصل على حالتين مجانيتين إضافيتين بعد تصدير أول حالة لك.');

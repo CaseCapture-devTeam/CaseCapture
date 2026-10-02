@@ -10,6 +10,12 @@ let hashPromise: Promise<string> | undefined;
 /** One Argon2 hash for the whole test file (hashing is slow; tests that do not log in never need more). */
 export const passwordHash = () => (hashPromise ??= hashPassword(PASSWORD));
 
+/**
+ * The invite sizes the "both sides are paid" tests need: 2 credits for the inviter, 1 for the invited dentist. The shipped default
+ * pays the inviter only (invitee 0), so these tests set this explicitly (through the owner settings API) instead of relying on it.
+ */
+export const BOTH_SIDES_PAID = { inviterCredits: 2, inviteeCredits: 1 } as const;
+
 let counter = 0;
 
 export interface TestUser {

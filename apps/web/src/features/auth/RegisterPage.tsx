@@ -50,7 +50,7 @@ export default function RegisterPage() {
   // An invite link (/register?ref=CODE) is remembered for this tab until the account is created.
   const ref = useMemo(() => captureReferralCode(loc.search), [loc.search]);
   const referrals = config?.engagement?.referrals;
-  const showInvite = !!ref && referrals?.enabled !== false && (referrals?.inviteeCredits ?? 1) > 0;
+  const showInvite = !!ref && referrals?.enabled !== false && (referrals?.inviteeCredits ?? 0) > 0;
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const err = (key: string) => (errors[key] ? errorText(t, errors[key]) : undefined);
 
@@ -122,7 +122,7 @@ export default function RegisterPage() {
       {showInvite && (
         <div role="note" className="mb-5 flex items-start gap-3 rounded-xl bg-reward-soft p-3.5 text-[14px] leading-snug text-ink">
           <Gift className="mt-0.5 size-5 shrink-0 text-reward-text" aria-hidden />
-          <p>{t('invite.registerLine', { count: referrals?.inviteeCredits ?? 1, after: t(`invite.after_${referrals?.trigger ?? 'first_export'}`) })}</p>
+          <p>{t('invite.registerLine', { count: referrals?.inviteeCredits ?? 0, after: t(`invite.after_${referrals?.trigger ?? 'first_export'}`) })}</p>
         </div>
       )}
       <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">

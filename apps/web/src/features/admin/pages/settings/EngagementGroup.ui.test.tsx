@@ -112,7 +112,7 @@ describe('Owner Console: Gifts & invites form', () => {
     await act(async () => saveButton().click());
     expect(put).toHaveBeenCalledTimes(1);
     expect(put.mock.calls[0]![0]).toBe('engagement');
-    expect((put.mock.calls[0]![1] as { referrals: unknown }).referrals).toEqual({ enabled: true, inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_payment' });
+    expect((put.mock.calls[0]![1] as { referrals: unknown }).referrals).toEqual({ enabled: true, inviterCredits: 2, inviteeCredits: 0, monthlyCap: 10, trigger: 'first_payment' });
   });
 
   it('saves the cap the owner types (0 = no limit) and leaves the trial group alone when its number did not change', async () => {
@@ -122,7 +122,7 @@ describe('Owner Console: Gifts & invites form', () => {
     await act(async () => saveButton().click());
     expect(put).toHaveBeenCalledTimes(1);
     expect(put.mock.calls[0]![0]).toBe('engagement');
-    expect((put.mock.calls[0]![1] as { referrals: unknown }).referrals).toEqual({ enabled: true, inviterCredits: 2, inviteeCredits: 1, monthlyCap: 0, trigger: 'first_export' });
+    expect((put.mock.calls[0]![1] as { referrals: unknown }).referrals).toEqual({ enabled: true, inviterCredits: 2, inviteeCredits: 0, monthlyCap: 0, trigger: 'first_export' });
   });
 
   it('writes the trial size through the existing trial group (keeping its features), and Settings > Trial then shows the same number', async () => {
