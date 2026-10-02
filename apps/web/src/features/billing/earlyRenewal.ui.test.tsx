@@ -91,18 +91,22 @@ describe('checkout summary: when does the new month start?', () => {
   it('EN, cases left: starts on the date, and says how many cases are left until then', () => {
     const h = mount(summary(LEFT_PREVIEW));
     expect(note(h)?.getAttribute('data-note')).toBe('scheduled');
-    expect(txt(note(h))).toBe('Starts on 30 October 2026, when your current month ends. You still have 3 cases until then.');
+    expect(txt(note(h))).toBe('Starts on 30 October 2026, when your current month ends. You still have 3 cases until then. If you use them all first, it starts right away.');
   });
 
   it('EN, one case left uses the singular; a queued renewal without a case count keeps the plain sentence', () => {
-    expect(txt(note(mount(summary({ ...LEFT_PREVIEW, casesLeft: 1 }))))).toContain('You still have 1 case until then.');
+    expect(txt(note(mount(summary({ ...LEFT_PREVIEW, casesLeft: 1 }))))).toContain('You still have 1 case until then. If you use it first, it starts right away.');
     act(() => root?.unmount());
     host?.remove();
     expect(txt(note(mount(summary({ ...base, casesLeft: null }))))).toBe('Starts on 30 October 2026, when your current plan ends.');
   });
 
-  it('EN, yearly renewal that starts now says the new year and the monthly cases; an unlimited plan says unlimited', () => {
-    expect(txt(note(mount(summary(NOW_PREVIEW, { billing: 'yearly' }))))).toBe('Your new year starts as soon as we confirm your payment, with 15 new cases every month.');
+  it('EN, yearly renewal that starts now says the new year and the whole pool; an unlimited plan says unlimited', () => {
+    expect(txt(note(mount(summary(NOW_PREVIEW, { billing: 'yearly' }))))).toBe('Your new year starts as soon as we confirm your payment, with 180 cases for the whole year.');
+    act(() => root?.unmount());
+    host?.remove();
+    // The server's promise (bonus included) wins over what the plan says today.
+    expect(txt(note(mount(summary({ ...NOW_PREVIEW, poolCases: 200 }, { billing: 'yearly' }))))).toBe('Your new year starts as soon as we confirm your payment, with 200 cases for the whole year.');
     act(() => root?.unmount());
     host?.remove();
     expect(txt(note(mount(summary(NOW_PREVIEW, { plan: { ...MONTHLY, casesPerMonth: null } }))))).toBe('Your new plan starts as soon as we confirm your payment, with unlimited cases.');
@@ -139,7 +143,7 @@ describe('checkout summary: when does the new month start?', () => {
 
   it('AR, yearly and unlimited variants', async () => {
     await i18n.changeLanguage('ar');
-    expect(txt(note(mount(summary(NOW_PREVIEW, { billing: 'yearly' }))))).toBe('تبدأ سنتك الجديدة فور تأكيد دفعتك، بـ 15 حالة جديدة كل شهر.');
+    expect(txt(note(mount(summary(NOW_PREVIEW, { billing: 'yearly' }))))).toBe('تبدأ سنتك الجديدة فور تأكيد دفعتك، بـ 180 حالة للسنة كلها.');
     act(() => root?.unmount());
     host?.remove();
     expect(txt(note(mount(summary(NOW_PREVIEW, { plan: { ...MONTHLY, casesPerMonth: null } }))))).toBe('تبدأ باقتك الجديدة فور تأكيد دفعتك، بحالات غير محدودة.');
@@ -259,5 +263,63 @@ describe('the dentist\'s pending request row', () => {
   it('a request that is not a renewal shows no timing line', () => {
     const h = show(request({ preview: { ...base, scheduled: false } }));
     expect(h.querySelector('[data-testid="request-timing"]')).toBeNull();
+  });
+});
+
+describe('yearly pool wording', () => {
+  const pool = (over: Partial<Parameters<typeof SummaryStep>[0]> = {}) => {
+    const preview: PaymentPreview = { ...LEFT_PREVIEW, poolCases: 200 };
+    return (
+      <SummaryStep
+        name="Monthly"
+        target={{ kind: 'plan', planCode: 'monthly', billing: 'yearly' }}
+        plan={MONTHLY}
+        packCases={undefined}
+        amount={preview.amount}
+        lang={i18n.language}
+        pv={{ state: 'ready', preview }}
+        preview={preview}
+        note={previewNote(preview)}
+        onRetry={() => undefined}
+        {...over}
+      />
+    );
+  };
+
+  it('EN: a yearly summary names the pool, never "every month"; a queued renewal behind a pool says "year"', () => {
+    const h = mount(pool({ currentPeriod: 'year' }));
+    expect(txt(h)).toContain('Yearly · 365 days · 200 cases for the whole year');
+    expect(txt(h)).not.toContain('every month');
+    expect(txt(note(h))).toBe('Starts on 30 October 2026, when your current year ends. You still have 3 cases until then. If you use them all first, it starts right away.');
+  });
+
+  it('EN: behind a monthly plan the same renewal still says "month"', () => {
+    expect(txt(note(mount(pool({ currentPeriod: 'month' }))))).toContain('when your current month ends');
+  });
+
+  it('AR: the pool line and the queued-year sentence use the right plural (180 takes the singular noun)', async () => {
+    await i18n.changeLanguage('ar');
+    const h = mount(pool({ currentPeriod: 'year', preview: { ...LEFT_PREVIEW, poolCases: 180 } }));
+    expect(txt(h)).toContain('180 حالة للسنة كلها');
+    expect(txt(note(h))).toContain('عند انتهاء سنتك الحالية');
+  });
+
+  it('approval notice: a pool says "Your new year started with 180 cases"', async () => {
+    const data = { kind: 'plan', name: { en: 'Monthly', ar: 'شهري' }, endsAt: '2027-10-02T10:00:00.000Z', startsAt: '2026-10-02T10:00:00.000Z', scheduled: false, renewedEarly: true, monthlyCases: 15, poolCases: 180 };
+    const t = i18n.t.bind(i18n);
+    expect(notificationText({ type: 'payment_approved', data }, t, 'en').body).toBe('Your new year started with 180 cases. It runs until 2 October 2027.');
+    // A first yearly plan (not an early renewal) says what the year includes.
+    expect(notificationText({ type: 'payment_approved', data: { ...data, renewedEarly: false } }, t, 'en').body).toBe('It includes 180 cases for the whole year, to use any time.');
+    await i18n.changeLanguage('ar');
+    const ar = i18n.t.bind(i18n);
+    expect(notificationText({ type: 'payment_approved', data }, ar, 'ar').body).toContain('بـ 180 حالة');
+    expect(notificationText({ type: 'payment_approved', data: { ...data, poolCases: 105 } }, ar, 'ar').body).toContain('بـ 105 حالات');
+  });
+
+  it('the owner Requests row says "1 year · 180 cases" for a yearly pool and keeps "Yearly" for an old request', () => {
+    const t = i18n.t.bind(i18n);
+    const dto = { id: 'r1', kind: 'plan', planName: MONTHLY.name, billing: 'yearly', preview: { ...LEFT_PREVIEW, poolCases: 180 } } as unknown as AdminPaymentRequestDto;
+    expect(requestedText(dto, t, 'en').sub).toBe('1 year · 180 cases');
+    expect(requestedText({ ...dto, preview: LEFT_PREVIEW } as AdminPaymentRequestDto, t, 'en').sub).toBe('Yearly');
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, ArrowUpRight, Camera, CalendarClock, Check, CircleCheck, FileText, Info, ShieldCheck, Sparkles, Upload, WifiOff, X, Zap } from 'lucide-react';
-import { DEFAULT_CREDITS_SETTINGS, creditsBreakdown, normalizePhone, topupCredit, type PaymentMethod, type PaymentPreview, type PlanDto } from '@casecapture/shared';
+import { AlertCircle, ArrowUpRight, Camera, CalendarClock, Check, CircleCheck, FileText, Info, RefreshCw, ShieldCheck, Sparkles, TriangleAlert, Upload, WifiOff, X, Zap } from 'lucide-react';
+import { DEFAULT_CREDITS_SETTINGS, creditsBreakdown, normalizePhone, topupCredit, type BillingCycle, type PaymentMethod, type PaymentPreview, type PlanDto, type QuotaPeriod } from '@casecapture/shared';
 import { Dialog } from '@/ui/overlays';
 import { Button, Field, Input, cx } from '@/ui/primitives';
 import { ApiError, isApiError } from '@/features/auth/api';
@@ -9,8 +9,9 @@ import { useSession } from '@/features/auth/session';
 import { billingApi } from './api';
 import { useCheckout } from './checkoutStore';
 import { CopyButton, PayQr } from './parts';
-import { formatDate, formatMoney, formatMoneyExact, hasYearly, packLabel, parsePounds, pick, previewNote, previewNoteText, priceOf, validateReceipt, validateReceiptFields, type CheckoutTarget, type SubmissionFields } from './logic';
+import { cycleOptions, defaultCycle, formatDate, formatMoney, formatMoneyCents, formatMoneyExact, hasYearly, packLabel, parsePounds, pick, poolOf, previewNote, previewNoteText, priceOf, validateReceipt, validateReceiptFields, type CheckoutTarget, type CycleOption, type PlanPaymentTarget, type SubmissionFields } from './logic';
 import { useBilling } from './store';
+import { useStanding } from './useStanding';
 import { useCreditPrice } from './useCreditPrice';
 
 type Step = 1 | 2 | 3;
@@ -30,6 +31,9 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   const lang = i18n.language;
   const closeStore = useCheckout((s) => s.close);
   const plans = useBilling((s) => s.plans);
+  const plansState = useBilling((s) => s.plansState);
+  const sessionOnline = useSession((s) => s.online);
+  const standing = useStanding();
   const accountPhone = useSession((s) => s.user?.phone ?? '');
 
   const [open, setOpen] = useState(true);
@@ -52,10 +56,37 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   const minTopup = wallet?.minTopup ?? DEFAULT_CREDITS_SETTINGS.minTopup;
   const amounts = wallet?.topupAmounts ?? DEFAULT_CREDITS_SETTINGS.topupAmounts;
   const topupOk = target.kind === 'topup' && topup >= minTopup;
-  const effective: CheckoutTarget = target.kind === 'topup' ? { kind: 'topup', topupAmount: topup } : target;
   useEffect(() => {
     if (target.kind === 'topup' && !useBilling.getState().wallet) void useBilling.getState().loadWallet();
   }, [target.kind]);
+
+  // "Renew" / "Choose your plan": the prices are loaded in here when the page behind has not loaded them (Home), and the plan is the one
+  // the dentist is on. Nothing here ever changes the page.
+  const choose = target.kind === 'plan' && target.choose === true;
+  useEffect(() => {
+    if (choose && !useBilling.getState().plans) void useBilling.getState().loadPlans();
+  }, [choose]);
+  const planCode = target.kind !== 'plan' ? null : (target.planCode ?? (standing?.kind === 'plan' ? standing.planCode : null) ?? plans?.plans[0]?.code ?? null);
+  const plan = target.kind === 'plan' && planCode ? plans?.plans.find((p) => p.code === planCode) : undefined;
+  const pack = target.kind === 'pack' ? plans?.packs.find((p) => p.code === target.packCode) : undefined;
+
+  // How long: the plan cards fix the cycle; the renew pop-up lets the dentist pick it (starting on their current cycle).
+  const [picked, setPicked] = useState<BillingCycle | null>(null);
+  const wanted: BillingCycle = target.kind !== 'plan' ? 'monthly' : !target.choose ? target.billing : (picked ?? target.billing ?? defaultCycle(standing));
+  // A plan without a yearly price can only be bought monthly (a renew pop-up never offers the dead option).
+  const billing: BillingCycle = choose && plan && wanted === 'yearly' && !hasYearly(plan) ? 'monthly' : wanted;
+
+  // What the server is asked: exactly {kind, planCode, billing} for a plan (its schema is strict), and nothing until the plan is known.
+  const effective: PlanPaymentTarget | { kind: 'pack'; packCode: string } | { kind: 'topup'; topupAmount: number } | null =
+    target.kind === 'topup'
+      ? { kind: 'topup', topupAmount: topup }
+      : target.kind === 'pack'
+        ? { kind: 'pack', packCode: target.packCode }
+        : choose
+          ? plan
+            ? { kind: 'plan', planCode: plan.code, billing }
+            : null
+          : { kind: 'plan', planCode: target.planCode as string, billing };
 
   const [file, setFile] = useState<File | null>(null);
   const [senderPhone, setSenderPhone] = useState(accountPhone);
@@ -65,17 +96,23 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   const [submitting, setSubmitting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
 
-  const plan = target.kind === 'plan' ? plans?.plans.find((p) => p.code === target.planCode) : undefined;
-  const pack = target.kind === 'pack' ? plans?.packs.find((p) => p.code === target.packCode) : undefined;
   // A yearly checkout needs a yearly price: without one the plan is treated as unavailable (the server refuses it too).
-  const yearlyMissing = !!plan && target.kind === 'plan' && target.billing === 'yearly' && !hasYearly(plan);
+  const yearlyMissing = !!plan && target.kind === 'plan' && billing === 'yearly' && !hasYearly(plan);
+  const pricesPending = choose && !plans;
   const itemMissing = (target.kind !== 'topup' && !plan && !pack) || yearlyMissing;
 
   // What we will charge: the server's own answer, or (offline) the listed price.
   const effectiveKey = JSON.stringify(effective);
+  // A plan preview is kept per cycle, so flipping 1 year / 1 month and back does not ask the server again.
+  const previewCache = useRef(new Map<string, PaymentPreview>());
   useEffect(() => {
-    if (target.kind === 'topup' && !topupOk) {
+    if (!effective || (target.kind === 'topup' && !topupOk)) {
       setPv({ state: 'idle' });
+      return;
+    }
+    const cached = effective.kind === 'plan' ? previewCache.current.get(effectiveKey) : undefined;
+    if (cached) {
+      setPv({ state: 'ready', preview: cached });
       return;
     }
     let alive = true;
@@ -85,7 +122,10 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
       () => {
         billingApi
           .preview(effective)
-          .then((preview) => alive && setPv({ state: 'ready', preview }))
+          .then((preview) => {
+            if (effective.kind === 'plan') previewCache.current.set(effectiveKey, preview);
+            if (alive) setPv({ state: 'ready', preview });
+          })
           .catch((e) => alive && setPv(isApiError(e) && e.code === 'offline' ? { state: 'offline' } : { state: 'error', code: isApiError(e) ? (Object.values(e.fields)[0] ?? e.code) : 'unknown' }));
       },
       target.kind === 'topup' ? 350 : 0,
@@ -97,13 +137,27 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveKey, reload, topupOk]);
 
-  const listed = plan && target.kind === 'plan' ? priceOf(plan, target.billing) : target.kind === 'topup' ? topup : (pack?.price ?? 0);
+  const retryPreview = () => {
+    previewCache.current.delete(effectiveKey);
+    setReload((n) => n + 1);
+  };
+
+  const listed = plan && target.kind === 'plan' ? priceOf(plan, billing) : target.kind === 'topup' ? topup : (pack?.price ?? 0);
   const preview = pv.state === 'ready' ? pv.preview : null;
   const amount = target.kind === 'topup' ? topup : (preview?.amount ?? listed);
   const note = preview ? previewNote(preview) : null;
 
   const itemName = plan ? pick(plan.name, lang) : pack ? packLabel(pack, lang) : '';
-  const title = target.kind === 'plan' ? t('checkout.titlePlan', { name: itemName }) : target.kind === 'pack' ? t('checkout.titlePack', { name: itemName }) : t('checkout.titleTopup');
+  const title =
+    target.kind === 'plan'
+      ? choose
+        ? target.heading === 'choose'
+          ? t('checkout.titleChoose')
+          : itemName
+            ? t('checkout.titleRenew', { name: itemName })
+            : t('checkout.titleRenewGeneric')
+        : t('checkout.titlePlan', { name: itemName })
+      : target.kind === 'pack' ? t('checkout.titlePack', { name: itemName }) : t('checkout.titleTopup');
 
   // Preview of the picked receipt image.
   const previewUrl = useMemo(() => (file && file.type.startsWith('image/') ? URL.createObjectURL(file) : null), [file]);
@@ -122,6 +176,12 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   // One id per checkout attempt, created when the dentist first reaches submit and kept for every retry.
   const clientRequestId = useRef<string | null>(null);
 
+  const pickCycle = (c: BillingCycle) => {
+    // Another cycle is another purchase: it gets its own request id (the server drops duplicates by id).
+    if (c !== billing) clientRequestId.current = null;
+    setPicked(c);
+  };
+
   const phoneRef = useRef<HTMLInputElement>(null);
   const refRef = useRef<HTMLInputElement>(null);
 
@@ -134,6 +194,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
       (errs.senderPhone ? phoneRef.current : refRef.current)?.focus();
       return;
     }
+    if (!effective) return;
     clientRequestId.current ??= crypto.randomUUID();
     const fields: SubmissionFields = {
       ...effective,
@@ -199,7 +260,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
       <Button variant="ghost" onClick={dismiss}>
         {t('common.cancel')}
       </Button>
-      <Button variant="primary" disabled={itemMissing || (target.kind === 'topup' && !topupOk) || pv.state === 'loading' || pv.state === 'error'} onClick={() => setStep(2)}>
+      <Button variant="primary" disabled={itemMissing || !effective || (target.kind === 'topup' && !topupOk) || pv.state === 'loading' || pv.state === 'error'} onClick={() => setStep(2)}>
         {t('checkout.continueToPay')}
       </Button>
     </>
@@ -224,12 +285,14 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   );
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && dismiss()} title={title} description={outcome ? undefined : t(`checkout.subtitle${step}`)} size="md" footer={footer}>
+    <Dialog open={open} onOpenChange={(o) => !o && dismiss()} title={title} description={outcome ? undefined : t(choose && step === 1 ? 'checkout.subtitleChoose' : `checkout.subtitle${step}`)} size="md" footer={footer}>
       <div className="flex flex-col gap-5 pt-2">
         {!outcome && <StepIndicator step={step} />}
 
         {outcome ? (
           <OutcomeView outcome={outcome} />
+        ) : pricesPending ? (
+          <PricesState failed={plansState.status === 'error'} offline={plansState.error === 'offline' || !sessionOnline || navigator.onLine === false} onRetry={() => void useBilling.getState().loadPlans()} />
         ) : itemMissing ? (
           <Alert tone="danger">{t('checkout.itemUnavailable')}</Alert>
         ) : step === 1 && target.kind === 'topup' ? (
@@ -253,18 +316,23 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
             onRetry={() => setReload((n) => n + 1)}
           />
         ) : step === 1 ? (
-          <SummaryStep
-            name={itemName}
-            target={target}
-            plan={plan}
-            packCases={pack?.cases}
-            amount={amount}
-            lang={lang}
-            pv={pv}
-            preview={preview}
-            note={note}
-            onRetry={() => setReload((n) => n + 1)}
-          />
+          <div className="flex flex-col gap-5">
+            {choose && plan && <CycleStep plan={plan} billing={billing} onPick={pickCycle} lang={lang} standing={standing} />}
+            <SummaryStep
+              name={itemName}
+              target={target}
+              billing={billing}
+              currentPeriod={standing?.kind === 'plan' ? standing.period : undefined}
+              plan={plan}
+              packCases={pack?.cases}
+              amount={amount}
+              lang={lang}
+              pv={pv}
+              preview={preview}
+              note={note}
+              onRetry={retryPreview}
+            />
+          </div>
         ) : step === 2 ? (
           <PayStep method={method} onMethod={setMethod} amount={amount} lang={lang} />
         ) : (
@@ -338,6 +406,8 @@ function StepIndicator({ step }: { step: Step }) {
 export function SummaryStep({
   name,
   target,
+  billing: billingProp,
+  currentPeriod,
   plan,
   packCases,
   amount,
@@ -349,6 +419,10 @@ export function SummaryStep({
 }: {
   name: string;
   target: CheckoutTarget;
+  /** The cycle being bought (the renew pop-up lets the dentist change it); defaults to the target's own. */
+  billing?: BillingCycle;
+  /** What the dentist's current plan covers now: a queued renewal then says "when your current year ends". */
+  currentPeriod?: QuotaPeriod;
   plan: PlanDto | undefined;
   packCases: number | undefined;
   amount: number;
@@ -360,6 +434,10 @@ export function SummaryStep({
 }) {
   const { t } = useTranslation();
   const loading = pv.state === 'loading';
+  const billing: BillingCycle = billingProp ?? (target.kind === 'plan' ? (target.billing ?? 'monthly') : 'monthly');
+  // A yearly payment gives its cases as ONE pool: the server's promise, else worked out from the plan.
+  const pool = billing === 'yearly' && plan ? (preview?.poolCases ?? poolOf(plan)) : null;
+  const casesLine = !plan || plan.casesPerMonth === null ? t('checkout.unlimitedCases') : billing === 'yearly' ? t('checkout.casesForYear', { count: pool ?? 0 }) : t('checkout.casesPerMonth', { count: plan.casesPerMonth });
   return (
     <div className="flex flex-col gap-4">
       <div className="rounded-2xl border border-line bg-surface-2 p-4 sm:p-5">
@@ -370,9 +448,7 @@ export function SummaryStep({
           <div className="min-w-0">
             <div className="text-[17px] font-bold leading-tight text-ink">{name}</div>
             <div className="mt-0.5 text-[13.5px] text-ink-3">
-              {target.kind === 'plan'
-                ? `${t(target.billing === 'yearly' ? 'checkout.billingYearly' : 'checkout.billingMonthly')} · ${plan?.casesPerMonth == null ? t('checkout.unlimitedCases') : t('checkout.casesPerMonth', { count: plan.casesPerMonth })}`
-                : t('checkout.packCases', { count: packCases ?? 0 })}
+              {target.kind === 'plan' ? `${t(billing === 'yearly' ? 'checkout.billingYearly' : 'checkout.billingMonthly')} · ${casesLine}` : t('checkout.packCases', { count: packCases ?? 0 })}
             </div>
           </div>
         </div>
@@ -416,7 +492,7 @@ export function SummaryStep({
             ) : (
               <CalendarClock className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
             )}
-            {previewNoteText(note, t, lang, target.kind === 'plan' && plan ? { billing: target.billing, casesPerMonth: plan.casesPerMonth } : null)}
+            {previewNoteText(note, t, lang, target.kind === 'plan' && plan ? { billing, casesPerMonth: plan.casesPerMonth, poolCases: pool, currentPeriod } : null)}
           </span>
         </Alert>
       )}
@@ -425,6 +501,106 @@ export function SummaryStep({
         <p className="text-[13.5px] text-ink-2">{t('checkout.runsUntil', { date: formatDate(preview.endsAt, lang) })}</p>
       )}
       {target.kind === 'pack' && <p className="text-[13.5px] text-ink-2">{t('checkout.packNever')}</p>}
+    </div>
+  );
+}
+
+/* ------------------------------ step 1 (renew: how long?) ------------------------------ */
+
+/** Loading prices (a skeleton), or why they are missing: offline with no saved copy, or a failed load with Retry. */
+function PricesState({ failed, offline, onRetry }: { failed: boolean; offline: boolean; onRetry: () => void }) {
+  const { t } = useTranslation();
+  if (!failed) {
+    return (
+      <div className="flex flex-col gap-3" role="status" aria-busy>
+        <p className="text-[13.5px] font-medium text-ink-3">{t('checkout.loadingPrices')}</p>
+        <div className="grid gap-2.5 sm:grid-cols-2" aria-hidden>
+          {[0, 1].map((i) => (
+            <div key={i} className="h-[132px] animate-pulse rounded-xl border border-line bg-surface-2 motion-reduce:animate-none" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (offline) {
+    return (
+      <Alert tone="warn">
+        <span className="flex items-start gap-2">
+          <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {t('checkout.needInternetRenew')}
+        </span>
+      </Alert>
+    );
+  }
+  return (
+    <Alert tone="danger">
+      <p>{t('checkout.pricesFailed')}</p>
+      <Button size="sm" variant="secondary" className="mt-2" icon={<RefreshCw className="size-4" aria-hidden />} onClick={onRetry}>
+        {t('common.retry')}
+      </Button>
+    </Alert>
+  );
+}
+
+/**
+ * "How long?": two cards, 1 year first, then 1 month (same look as the top-up amount cards). The year card only exists when the plan has a
+ * yearly price. Every claim on a card is true for THIS plan: "+N free" only with a bonus, "Save" only when twelve months cost more,
+ * "Best value" only when a case is really cheaper on the yearly price.
+ */
+function CycleStep({ plan, billing, onPick, lang, standing }: { plan: PlanDto; billing: BillingCycle; onPick: (c: BillingCycle) => void; lang: string; standing: ReturnType<typeof useStanding> }) {
+  const { t } = useTranslation();
+  const { month, year } = cycleOptions(plan);
+  const options = [year, month].filter((o): o is CycleOption => o !== null);
+  // A yearly pool that is all used up ends when the new month starts (the payment starts at once): say so on the month card.
+  const poolUsedUp = !!standing && standing.kind === 'plan' && standing.period === 'year' && standing.limit !== null && standing.used >= standing.limit;
+  return (
+    <div>
+      <div id="cycle-label" className="mb-2 text-[13px] font-semibold text-ink-2">
+        {t('checkout.cycle.label')}
+      </div>
+      <div role="group" aria-labelledby="cycle-label" className={cx('grid gap-2.5', options.length > 1 && 'sm:grid-cols-2')}>
+        {options.map((o) => {
+          const selected = billing === o.cycle;
+          const yearly = o.cycle === 'yearly';
+          return (
+            <button
+              key={o.cycle}
+              type="button"
+              data-cycle={o.cycle}
+              aria-pressed={selected}
+              onClick={() => onPick(o.cycle)}
+              className={cx(
+                'flex min-h-[88px] flex-col items-start gap-1.5 rounded-xl border p-3 text-start transition-[border-color,background-color] duration-150',
+                selected ? 'border-accent bg-accent-soft' : 'border-line bg-surface hover:border-line-strong',
+              )}
+            >
+              <span className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <span className="text-[13px] font-semibold text-ink-3">{t(yearly ? 'checkout.cycle.year' : 'checkout.cycle.month')}</span>
+                {yearly && o.bestValue && <span className="rounded-full bg-accent px-2 py-0.5 text-[11.5px] font-bold text-on-accent">{t('checkout.cycle.bestValue')}</span>}
+              </span>
+              <span className="text-[20px] font-bold leading-tight text-ink tnum">{formatMoney(o.price, lang)}</span>
+              {o.unlimited ? (
+                <span className="text-[13.5px] font-semibold text-ink-2">{t(yearly ? 'checkout.cycle.unlimitedYear' : 'checkout.cycle.unlimitedMonth')}</span>
+              ) : (
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[13.5px] font-semibold text-ink-2 tnum">{t('checkout.cycle.cases', { count: o.cases ?? 0 })}</span>
+                  {yearly && o.bonus > 0 && <span className="rounded-full bg-reward px-2 py-0.5 text-[12px] font-bold text-on-reward tnum">{t('checkout.cycle.bonus', { count: o.bonus })}</span>}
+                </span>
+              )}
+              {yearly && !o.unlimited && <span className="text-[12.5px] leading-snug text-ink-3">{t('checkout.cycle.anyTime')}</span>}
+              {yearly && o.saving > 0 && <span className="text-[13px] font-semibold text-ok tnum">{t('checkout.cycle.save', { amount: formatMoney(o.saving, lang) })}</span>}
+              {o.perCase !== null && <span className="text-[12.5px] text-ink-3 tnum">{t('checkout.cycle.perCase', { price: formatMoneyCents(o.perCase, lang) })}</span>}
+              {yearly && !o.unlimited && <span className="text-[12.5px] leading-snug text-ink-3">{t('checkout.cycle.endWithYear')}</span>}
+              {!yearly && poolUsedUp && (
+                <span className="flex items-start gap-1.5 text-[12.5px] font-medium leading-snug text-ink-2" data-testid="year-ends-note">
+                  <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warn" aria-hidden />
+                  {t('checkout.cycle.yearEnds')}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

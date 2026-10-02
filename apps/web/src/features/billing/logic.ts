@@ -3,6 +3,7 @@ import {
   RECEIPT_MIME_TYPES,
   REFERRAL_TRIGGERS,
   normalizePhone,
+  yearlyPoolCases,
   type BillingCycle,
   type LicenceClaims,
   type LocalizedText,
@@ -11,6 +12,7 @@ import {
   type PaymentPreview,
   type PaymentRequestDto,
   type PlanDto,
+  type QuotaPeriod,
   type ReferralTrigger,
   type SubscriptionResponse,
 } from '@casecapture/shared';
@@ -35,6 +37,11 @@ export function formatMoneyExact(piasters: number, lang: string): string {
 /** Piasters to money with at most one decimal: "EGP 6.7" (used for "about EGP 6.7 per case"). */
 export function formatMoneyApprox(piasters: number, lang: string): string {
   return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(piasters / 100);
+}
+
+/** Piasters to money with two decimals, always: "EGP 6.67", "EGP 5.00" (a price per case, where the cents matter). */
+export function formatMoneyCents(piasters: number, lang: string): string {
+  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(piasters / 100);
 }
 
 /** What the dentist typed in the "other amount" box (whole pounds, Arabic digits work too) to piasters; null when it is not a whole number above zero. */
@@ -124,6 +131,8 @@ export interface Standing {
   used: number;
   bonusRemaining: number;
   periodEnd: string | null;
+  /** What `limit` covers: 'month' (resets every month; also the trial and old cards) or 'year' (a yearly pool for the whole subscription). */
+  period: QuotaPeriod;
 }
 
 export const daysLeftUntil = (endIso: string | null, now: number): number | null => (endIso ? Math.max(0, Math.ceil((new Date(endIso).getTime() - now) / DAY_MS)) : null);
@@ -143,6 +152,7 @@ export function standingFromSubscription(sub: SubscriptionResponse, pending: num
       used: Math.min(sub.trial.limit, sub.trial.used + pending),
       bonusRemaining: u.bonusRemaining,
       periodEnd: null,
+      period: 'month',
     };
   }
   const expired = u.periodEnd !== null && now > new Date(u.periodEnd).getTime();
@@ -157,6 +167,7 @@ export function standingFromSubscription(sub: SubscriptionResponse, pending: num
     used: (expired ? 0 : u.usedThisPeriod) + pending,
     bonusRemaining: u.bonusRemaining,
     periodEnd: u.periodEnd,
+    period: u.period === 'year' ? 'year' : 'month',
   };
 }
 
@@ -175,6 +186,7 @@ export function standingFromLicence(claims: LicenceClaims, pending: number, now:
       used: Math.min(q.trialLimit, q.trialUsed + pending),
       bonusRemaining: q.bonusRemaining,
       periodEnd: null,
+      period: 'month',
     };
   }
   const ends = claims.subscriptionEnd ? new Date(claims.subscriptionEnd).toISOString() : null;
@@ -190,6 +202,7 @@ export function standingFromLicence(claims: LicenceClaims, pending: number, now:
     used: (expired ? 0 : q.usedThisPeriod) + pending,
     bonusRemaining: q.bonusRemaining,
     periodEnd: q.periodEnd > 0 ? new Date(q.periodEnd).toISOString() : null,
+    period: q.period === 'year' ? 'year' : 'month',
   };
 }
 
@@ -201,7 +214,62 @@ export function casesLeft(s: Standing): number | null {
 
 /* ------------------------------ checkout ------------------------------ */
 
-export type CheckoutTarget = { kind: 'plan'; planCode: string; billing: BillingCycle } | { kind: 'pack'; packCode: string } | { kind: 'topup'; topupAmount: number };
+/** A plan with its billing cycle already chosen (the plan cards): the checkout goes straight to the summary. */
+export type PlanTarget = { kind: 'plan'; planCode: string; billing: BillingCycle; choose?: undefined; heading?: undefined };
+
+/**
+ * "Renew" / "Choose your plan": the checkout opens on a "How long?" step. `planCode` null = the plan the dentist is on (or the only
+ * paid plan, for a free trial), worked out inside the pop-up once the prices are loaded. `billing` is only the starting choice; without it
+ * the dentist's current cycle is used. `heading` 'choose' titles the pop-up "Choose your plan" instead of "Renew {name}".
+ */
+export type ChooseTarget = { kind: 'plan'; choose: true; planCode: string | null; billing?: BillingCycle; heading?: 'renew' | 'choose' };
+
+export type CheckoutTarget = PlanTarget | ChooseTarget | { kind: 'pack'; packCode: string } | { kind: 'topup'; topupAmount: number };
+
+/** What is sent to the server for a plan payment: exactly this (the server's schema is strict), never the pop-up's own flags. */
+export type PlanPaymentTarget = { kind: 'plan'; planCode: string; billing: BillingCycle };
+
+/** The cycle a renew pop-up starts on: the one the dentist is on now (yearly stays yearly), a trial starts on monthly. */
+export const defaultCycle = (standing: Pick<Standing, 'kind' | 'billing'> | null | undefined): BillingCycle => (standing?.kind === 'plan' && standing.billing === 'yearly' ? 'yearly' : 'monthly');
+
+/** One choice in the "How long?" step. Money is piasters. */
+export interface CycleOption {
+  cycle: BillingCycle;
+  price: number;
+  /** Unlimited plan: no case count, no per-case price. */
+  unlimited: boolean;
+  /** Cases the payment gives: one month's cases, or the whole year's pool. null = unlimited. */
+  cases: number | null;
+  /** Yearly only: the plan's free bonus cases inside `cases` (0 = none). */
+  bonus: number;
+  /** Price per case in piasters (rounded); null = unlimited. */
+  perCase: number | null;
+  /** Yearly only: what a year saves against twelve monthly payments (0 unless it is really cheaper). */
+  saving: number;
+  /** Yearly only: true ONLY when a case really costs less on the yearly price than on the monthly one. */
+  bestValue: boolean;
+}
+
+/**
+ * The two choices of the "How long?" step for a plan: `month` always, `year` only when the plan has a yearly price (no dead option).
+ * "Best value" is never claimed unless the yearly price per case is lower than the monthly one (an unlimited plan: unless the year costs less
+ * than twelve months). A missing bonus on a price list saved before bonuses existed counts as 0.
+ */
+export function cycleOptions(plan: Pick<PlanDto, 'priceMonthly' | 'priceYearly' | 'casesPerMonth' | 'yearlyBonusCases'>): { month: CycleOption; year: CycleOption | null } {
+  const cpm = plan.casesPerMonth;
+  const month: CycleOption = { cycle: 'monthly', price: plan.priceMonthly, unlimited: cpm === null, cases: cpm, bonus: 0, perCase: cpm === null || cpm <= 0 ? null : Math.round(plan.priceMonthly / cpm), saving: 0, bestValue: false };
+  if (!hasYearly(plan)) return { month, year: null };
+  const yearly = plan.priceYearly!;
+  const pool = yearlyPoolCases(cpm, plan.yearlyBonusCases);
+  const bonus = pool === null || cpm === null ? 0 : pool - cpm * 12;
+  const perCase = pool === null || pool <= 0 ? null : Math.round(yearly / pool);
+  const bestValue = pool === null || cpm === null ? yearly < plan.priceMonthly * 12 : pool > 0 && cpm > 0 && yearly * cpm < plan.priceMonthly * pool;
+  const year: CycleOption = { cycle: 'yearly', price: yearly, unlimited: pool === null, cases: pool, bonus, perCase, saving: Math.max(0, plan.priceMonthly * 12 - yearly), bestValue };
+  return { month, year };
+}
+
+/** The pool a yearly payment on this plan gives right now (null = unlimited plan). A price list saved before bonuses existed counts the bonus as 0. */
+export const poolOf = (plan: Pick<PlanDto, 'casesPerMonth' | 'yearlyBonusCases'>): number | null => yearlyPoolCases(plan.casesPerMonth, plan.yearlyBonusCases);
 
 export type PreviewNote =
   | { kind: 'extraDays'; days: number }
@@ -227,15 +295,26 @@ export function previewNote(p: Pick<PaymentPreview, 'kind' | 'isUpgrade' | 'extr
  * The sentence for a preview note, in the reader's language. `plan` = what is being bought (its cases decide "with 15 new cases").
  * Plurals (English one/other, Arabic zero/one/two/few/many) come from the translation keys.
  */
-export function previewNoteText(note: NonNullable<PreviewNote>, t: (key: string, opts?: Record<string, unknown>) => string, lang: string, plan: { billing: BillingCycle; casesPerMonth: number | null } | null): string {
+export function previewNoteText(
+  note: NonNullable<PreviewNote>,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  lang: string,
+  /**
+   * `poolCases` = the cases of a yearly payment (the server's promise, else worked out from the plan); `currentPeriod` = what the
+   * dentist's CURRENT plan covers now, so a queued renewal says "when your current year ends" for a yearly pool.
+   */
+  plan: { billing: BillingCycle; casesPerMonth: number | null; poolCases?: number | null; currentPeriod?: QuotaPeriod } | null,
+): string {
   switch (note.kind) {
     case 'extraDays':
       return t('checkout.extraDays', { count: note.days });
     case 'startsNow':
       if (!plan || plan.casesPerMonth === null) return t('checkout.startsNowUnlimited');
-      return t(plan.billing === 'yearly' ? 'checkout.startsNowYearly' : 'checkout.startsNow', { count: plan.casesPerMonth });
+      if (plan.billing === 'yearly') return t('checkout.startsNowYearly', { count: plan.poolCases ?? yearlyPoolCases(plan.casesPerMonth) ?? 0 });
+      return t('checkout.startsNow', { count: plan.casesPerMonth });
     case 'scheduled':
-      return note.casesLeft !== null ? t('checkout.scheduledLeft', { date: formatDate(note.startsAt, lang), count: note.casesLeft }) : t('checkout.scheduled', { date: formatDate(note.startsAt, lang) });
+      if (note.casesLeft === null) return t('checkout.scheduled', { date: formatDate(note.startsAt, lang) });
+      return t(plan?.currentPeriod === 'year' ? 'checkout.scheduledLeftYear' : 'checkout.scheduledLeft', { date: formatDate(note.startsAt, lang), count: note.casesLeft });
   }
 }
 
@@ -329,7 +408,7 @@ export function packLabel(p: Pick<PackDto, 'name' | 'cases'>, lang: string): str
 const asTrigger = (v: unknown): ReferralTrigger => ((REFERRAL_TRIGGERS as readonly unknown[]).includes(v) ? (v as ReferralTrigger) : 'first_export');
 
 export type NoticeView =
-  | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null; renewedEarly: boolean; monthlyCases: number | null }
+  | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null; renewedEarly: boolean; monthlyCases: number | null; poolCases: number | null }
   | { kind: 'pack_added'; cases: number }
   | { kind: 'topup_added'; amount: number; bonus: number; credited: number }
   | { kind: 'rejected'; name: string; note: string }
@@ -357,7 +436,7 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
     case 'payment_approved':
       if (d.kind === 'pack') return { kind: 'pack_added', cases: num(d.cases) ?? 0 };
       if (d.kind === 'topup') return { kind: 'topup_added', amount: num(d.amount) ?? 0, bonus: num(d.bonus) ?? 0, credited: num(d.credited) ?? num(d.amount) ?? 0 };
-      return { kind: 'plan_active', name: loc(d.name, lang), endsAt: str(d.endsAt), scheduled: d.scheduled === true, startsAt: str(d.startsAt), renewedEarly: d.renewedEarly === true, monthlyCases: num(d.monthlyCases) };
+      return { kind: 'plan_active', name: loc(d.name, lang), endsAt: str(d.endsAt), scheduled: d.scheduled === true, startsAt: str(d.startsAt), renewedEarly: d.renewedEarly === true, monthlyCases: num(d.monthlyCases), poolCases: num(d.poolCases) };
     case 'payment_rejected':
       return { kind: 'rejected', name: loc(d.name, lang), note: str(d.note) ?? '' };
     case 'payment_request_submitted':

@@ -6,7 +6,7 @@ import { Dialog } from '@/ui/overlays';
 import { Button } from '@/ui/primitives';
 import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
-import { openFirstPackCheckout, openTopupCheckout } from '@/features/billing/checkoutStore';
+import { hasPaidPlan, openFirstPackCheckout, openPlansOrRenew, openTopupCheckout } from '@/features/billing/checkoutStore';
 import { useQuotaDialog } from './gate';
 
 /** The friendly "you're out of cases" stop. Cases and photos are never touched — only a new count is refused. */
@@ -31,13 +31,16 @@ export function QuotaDialog() {
   // Pay as you go: a wallet top-up also unblocks exports (unless the owner switched it off).
   const canTopUp = claims?.wallet?.enabled !== false;
 
-  const title = reason === 'trial_exhausted' ? t('quota.trialTitle', { count: q?.trialLimit ?? 0 }) : t('quota.limitTitle');
+  // A dentist on a plan renews right here (never a page change); a free-trial dentist picks the plan in the same pop-up when only one is on offer.
+  const hasPlan = hasPaidPlan(claims);
+  const yearly = q?.period === 'year';
+  const title = reason === 'trial_exhausted' ? t('quota.trialTitle', { count: q?.trialLimit ?? 0 }) : t(yearly ? 'quota.limitTitleYear' : 'quota.limitTitle');
   const renews = q && q.periodEnd > 0 ? new Date(q.periodEnd).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) : null;
   const intro =
     reason === 'trial_exhausted'
       ? t('quota.trialBody', { count: q?.trialLimit ?? 0 })
       : renews
-        ? t('quota.limitBodyRenews', { count: (q?.monthlyLimit ?? 0) + (q?.bonusRemaining ?? 0), date: renews })
+        ? t(yearly ? 'quota.limitBodyYear' : 'quota.limitBodyRenews', { count: (q?.monthlyLimit ?? 0) + (q?.bonusRemaining ?? 0), date: renews })
         : t('quota.limitBody', { count: (q?.monthlyLimit ?? 0) + (q?.bonusRemaining ?? 0) });
 
   return (
@@ -82,10 +85,10 @@ export function QuotaDialog() {
             autoFocus
             onClick={() => {
               hide();
-              nav('/subscription#plans');
+              void openPlansOrRenew(hasPlan, () => nav('/subscription#plans'));
             }}
           >
-            {t('quota.upgradePlan')}
+            {t(hasPlan ? 'quota.renewPlan' : 'quota.upgradePlan')}
           </Button>
         </>
       }

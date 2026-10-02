@@ -8,7 +8,7 @@ import { useMediaQuery } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { useSettings } from '@/app/stores';
 import { useBilling } from '@/features/billing/store';
-import { openTopupCheckout, useCheckout } from '@/features/billing/checkoutStore';
+import { openRenewCheckout, openTopupCheckout } from '@/features/billing/checkoutStore';
 import { formatDate } from '@/features/billing/logic';
 import { useNewCase } from '@/features/cases/newCase';
 import { InviteChip } from '@/features/referral/InviteChip';
@@ -117,12 +117,8 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
   const act = (action: BarAction, _bar?: Bar) => {
     if (action === 'recharge') return openTopupCheckout();
     if (action === 'plans') return seePlans();
-    // Renew: the checkout for the same plan when its prices are loaded, else the plans themselves.
-    const plans = useBilling.getState().plans;
-    if (standing?.kind === 'plan' && standing.planCode && standing.billing && plans?.plans.some((p) => p.code === standing.planCode)) {
-      return useCheckout.getState().open({ kind: 'plan', planCode: standing.planCode, billing: standing.billing });
-    }
-    return seePlans();
+    // Renew: the "how long?" pop-up right here (it loads the prices itself); it never leaves the page.
+    return openRenewCheckout();
   };
 
   const total = model ? (model.total === 'unlimited' ? t('hero.totalUnlimited') : t('hero.total', { count: model.total })) : null;
@@ -187,7 +183,7 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
           {model.notices.length > 0 && (
             <div className={cx('flex flex-col gap-2', phone ? 'mt-2.5' : 'mt-3')}>
               {model.notices.map((n) => (
-                <Notice key={n.kind} compact={phone} notice={n} online={online} onRecharge={() => act('recharge')} onPlans={seePlans} />
+                <Notice key={n.kind} compact={phone} notice={n} online={online} onRecharge={() => act('recharge')} onPlans={standing?.kind === 'plan' ? () => openRenewCheckout() : seePlans} />
               ))}
             </div>
           )}

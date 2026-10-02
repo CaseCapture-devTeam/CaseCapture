@@ -19,14 +19,20 @@ export function notificationText(
       }
       if (v.renewedEarly) {
         // The cases of the old month were used up, so the new month started right away.
+        // A yearly pool says "Your new year started with 180 cases"; a monthly plan "Your new month started with 15 new cases".
         const body = v.endsAt
-          ? v.monthlyCases === null
-            ? t('notice.planRenewedBodyUnlimited', { date: formatDate(v.endsAt, lang) })
-            : t('notice.planRenewedBody', { count: v.monthlyCases, date: formatDate(v.endsAt, lang) })
+          ? v.poolCases !== null
+            ? t('notice.planRenewedBodyYear', { count: v.poolCases, date: formatDate(v.endsAt, lang) })
+            : v.monthlyCases === null
+              ? t('notice.planRenewedBodyUnlimited', { date: formatDate(v.endsAt, lang) })
+              : t('notice.planRenewedBody', { count: v.monthlyCases, date: formatDate(v.endsAt, lang) })
           : '';
         return { title: t('notice.planRenewedNow', { name: v.name }), body };
       }
-      return { title: v.endsAt ? t('notice.planActive', { name: v.name, date: formatDate(v.endsAt, lang) }) : t('notice.planActiveNoDate', { name: v.name }), body: '' };
+      return {
+        title: v.endsAt ? t('notice.planActive', { name: v.name, date: formatDate(v.endsAt, lang) }) : t('notice.planActiveNoDate', { name: v.name }),
+        body: v.poolCases !== null ? t('notice.planActiveYear', { count: v.poolCases }) : '',
+      };
     case 'topup_added':
       return {
         title: t('notice.topupAdded', { credits: t('wallet.credits', { count: creditsOf(v.credited, pricePerCase) }) }),

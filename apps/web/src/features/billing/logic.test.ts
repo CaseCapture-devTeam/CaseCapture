@@ -250,10 +250,13 @@ describe('where the dentist stands', () => {
 describe('notifications & the owner view', () => {
   it('words an approved plan, an approved pack and a rejection', () => {
     expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Pro', ar: 'برو' }, endsAt: '2026-11-01T00:00:00Z' } }, 'ar')).toEqual({
-      kind: 'plan_active', name: 'برو', endsAt: '2026-11-01T00:00:00Z', scheduled: false, startsAt: null, renewedEarly: false, monthlyCases: null,
+      kind: 'plan_active', name: 'برو', endsAt: '2026-11-01T00:00:00Z', scheduled: false, startsAt: null, renewedEarly: false, monthlyCases: null, poolCases: null,
     });
     expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Monthly', ar: 'شهري' }, endsAt: '2026-11-01T00:00:00Z', renewedEarly: true, monthlyCases: 15 } }, 'en')).toMatchObject({
-      kind: 'plan_active', scheduled: false, renewedEarly: true, monthlyCases: 15,
+      kind: 'plan_active', scheduled: false, renewedEarly: true, monthlyCases: 15, poolCases: null,
+    });
+    expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Monthly', ar: 'شهري' }, endsAt: '2027-10-01T00:00:00Z', renewedEarly: true, monthlyCases: 15, poolCases: 180 } }, 'en')).toMatchObject({
+      kind: 'plan_active', poolCases: 180,
     });
     expect(describeNotification({ type: 'payment_approved', data: { kind: 'pack', cases: 5 } }, 'en')).toEqual({ kind: 'pack_added', cases: 5 });
     expect(describeNotification({ type: 'payment_rejected', data: { name: { en: 'Pro', ar: 'برو' }, note: 'Wrong amount' } }, 'en')).toEqual({ kind: 'rejected', name: 'Pro', note: 'Wrong amount' });

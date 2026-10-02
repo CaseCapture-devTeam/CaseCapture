@@ -9,6 +9,7 @@ let liveValue = 0;
 vi.mock('dexie-react-hooks', () => ({ useLiveQuery: () => liveValue }));
 
 import { useBilling } from '@/features/billing/store';
+import { useCheckout } from '@/features/billing/checkoutStore';
 import { TrackCards } from './TrackCards';
 
 const NBSP = new RegExp(String.fromCharCode(160), 'g');
@@ -217,7 +218,7 @@ describe('TrackCards (the two ways to pay)', () => {
     it('cases left: the new month waits for this one to end, so nothing is lost', () => {
       liveValue = 0;
       onMonthly(12);
-      expect(txt(mount().querySelector('[data-testid="renew-note"]'))).toBe('You still have 3 cases this month. If you renew now, your new month starts when this one ends, so you lose nothing.');
+      expect(txt(mount().querySelector('[data-testid="renew-note"]'))).toBe('You still have 3 cases this month. If you renew now, your new month starts when this one ends, or as soon as you use them all, so you lose nothing.');
     });
 
     it('Arabic uses the right plural', async () => {
@@ -231,6 +232,76 @@ describe('TrackCards (the two ways to pay)', () => {
       liveValue = 0;
       useBilling.setState({ subscription: null } as never);
       expect(mount().querySelector('[data-testid="renew-note"]')).toBeNull();
+    });
+  });
+  describe('a yearly pool: the cases are for the whole year', () => {
+    afterEach(() => {
+      useBilling.setState({ subscription: null } as never);
+      useCheckout.setState({ target: null });
+    });
+
+    const YEARLY = { ...MONTHLY, priceYearly: 100_000, yearlyBonusCases: 20 };
+    const onPool = (used: number, over: Record<string, unknown> = {}) => {
+      useBilling.setState((s) => ({ plans: s.plans && { ...s.plans, plans: [YEARLY] } }));
+      useBilling.setState({
+        subscription: {
+          current: { id: 's1', planCode: 'monthly', planName: MONTHLY.name, billing: 'yearly', status: 'active', startsAt: '2026-10-01T00:00:00Z', endsAt: '2027-10-01T00:00:00Z', extraDays: 0, pricePaid: 100_000, endedReason: null },
+          scheduled: [],
+          history: [],
+          trial: { limit: 3, used: 3, remaining: 0 },
+          usage: { monthlyLimit: 200, usedThisPeriod: used, periodStart: '2026-10-01T00:00:00Z', periodEnd: '2027-10-01T00:00:00Z', bonusRemaining: 0, period: 'year', ...over },
+        },
+      } as never);
+    };
+
+    it('the card opens on the dentist own year: pool, per-case price from the pool, and unused cases end with the year', () => {
+      liveValue = 0;
+      onPool(20);
+      const m = card(mount(), 'monthly')!;
+      expect(txt(m)).toContain('EGP 1,000 / year');
+      expect(txt(m)).toContain('200 cases for the year');
+      expect(txt(m)).toContain('About EGP 5 per case');
+      expect(txt(m)).toContain('Unused cases end with the year');
+      expect(txt(m)).not.toContain('every month');
+      expect(txt(m.querySelector('[data-testid="monthly-box"]'))).toContain('Left this year');
+      expect(txt(m.querySelector('[data-testid="monthly-box-value"]'))).toBe('180 of 200 cases left');
+      expect(txt(m)).toContain('Renew Monthly');
+    });
+
+    it('renew hint: cases left say the new year starts when this one ends or when they are used up; none left says it starts at once', () => {
+      liveValue = 0;
+      onPool(188);
+      expect(txt(mount().querySelector('[data-testid="renew-note"]'))).toBe('You still have 12 cases this year. If you renew now, your new year starts when this one ends, or as soon as you use them all, so you lose nothing.');
+      act(() => root?.unmount());
+      host?.remove();
+      onPool(200);
+      expect(txt(mount().querySelector('[data-testid="renew-note"]'))).toBe('Your cases for this year are used up. If you renew now, your new year starts as soon as we confirm your payment.');
+    });
+
+    it('an old yearly plan (no pool) keeps its monthly wording', () => {
+      liveValue = 0;
+      onPool(3, { monthlyLimit: 15, period: undefined });
+      const m = card(mount(), 'monthly')!;
+      expect(txt(m.querySelector('[data-testid="monthly-box"]'))).not.toContain('this year');
+    });
+
+    it('"Renew" opens the "How long?" pop-up right here and never leaves the page', () => {
+      liveValue = 0;
+      onPool(20);
+      const h = mount();
+      const before = window.location.href;
+      act(() => [...h.querySelectorAll('button')].find((b) => txt(b).startsWith('Renew'))!.click());
+      expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: null });
+      expect(window.location.href).toBe(before);
+    });
+
+    it('Arabic: the pool uses the right plural (180 takes the singular noun)', async () => {
+      await i18n.changeLanguage('ar');
+      liveValue = 0;
+      useBilling.setState((s) => ({ plans: s.plans && { ...s.plans, plans: [{ ...YEARLY, yearlyBonusCases: 0 }] } }));
+      onPool(20, { monthlyLimit: 180 });
+      useBilling.setState((s) => ({ plans: s.plans && { ...s.plans, plans: [{ ...YEARLY, yearlyBonusCases: 0 }] } }));
+      expect(txt(card(mount(), 'monthly')!)).toContain('180 حالة للسنة');
     });
   });
 });

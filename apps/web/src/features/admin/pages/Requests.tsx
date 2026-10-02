@@ -41,8 +41,10 @@ export function requestedText(r: AdminPaymentRequestDto, t: TFunction, lang: str
     const sub = bonus > 0 ? t(r.topupBonus !== null ? 'console.requests.topupBonus' : 'console.requests.topupBonusEst', { bonus: formatEgp(bonus, lang) }) : t('console.requests.topupNoBonus');
     return { title, sub, tag: t('console.requests.kindTopup') };
   }
-  const sub = t(r.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly');
   const o = r.outcome ?? r.preview;
+  // A yearly payment is one pool of cases for the whole year, fixed when the dentist asked: "1 year · 180 cases".
+  const pool = r.billing === 'yearly' ? (r.preview.poolCases ?? null) : null;
+  const sub = pool !== null ? `${t('checkout.cycle.year')} · ${t('tracks.cases', { count: pool })}` : t(r.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly');
   const timing = requestTiming(r);
   const tag = o.isUpgrade
     ? t('admin.tagUpgrade')

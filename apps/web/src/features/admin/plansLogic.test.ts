@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { AdminPlanDto } from '@casecapture/shared';
-import { emptyPackForm, emptyPlanForm, moveCode, packFormToInput, planFormToInput, planToForm, validatePackForm, validatePlanForm, yearlySaving } from './plansLogic';
+import { emptyPackForm, emptyPlanForm, formYearPool, moveCode, packFormToInput, planFormToInput, planToForm, validatePackForm, validatePlanForm, yearPoolSummary, yearlySaving } from './plansLogic';
 
 const plan: AdminPlanDto = {
   code: 'pro',
@@ -79,5 +79,53 @@ describe('ordering and pricing helpers', () => {
     expect(yearlySaving(10000, 100000)).toBe(17);
     expect(yearlySaving(10000, 120000)).toBe(0);
     expect(yearlySaving(null, 100000)).toBe(0);
+  });
+});
+
+describe('yearly bonus cases', () => {
+  const limited: AdminPlanDto = { ...plan, casesPerMonth: 15, priceMonthly: 10_000, priceYearly: 100_000, yearlyBonusCases: 20 };
+
+  it('round-trips through the form and shows the year as one pool', () => {
+    const form = planToForm(limited);
+    expect(form.yearlyBonusCases).toBe('20');
+    expect(planFormToInput(form).yearlyBonusCases).toBe(20);
+    expect(formYearPool(form)).toEqual({ base: 180, bonus: 20, pool: 200, price: 100_000, perCase: 500 });
+    expect(yearPoolSummary(limited)).toEqual({ base: 180, bonus: 20, pool: 200, price: 100_000, perCase: 500 });
+  });
+
+  it('a new plan starts with no bonus', () => {
+    expect(emptyPlanForm().yearlyBonusCases).toBe('0');
+    expect(formYearPool({ ...emptyPlanForm(), offerYearly: true, priceYearly: 90_000, cases: '15' })).toMatchObject({ base: 180, bonus: 0, pool: 180, perCase: 500 });
+  });
+
+  it('a plan copy saved before bonuses existed counts as 0 bonus, never NaN', () => {
+    const old = { ...limited } as Partial<AdminPlanDto>;
+    delete old.yearlyBonusCases;
+    const form = planToForm(old as AdminPlanDto);
+    expect(form.yearlyBonusCases).toBe('0');
+    expect(yearPoolSummary(old as AdminPlanDto)).toMatchObject({ bonus: 0, pool: 180 });
+    expect(JSON.stringify(yearPoolSummary(old as AdminPlanDto))).not.toContain('null');
+  });
+
+  it('is checked only while the field is on screen: a yearly price on a limited plan', () => {
+    const form = planToForm(limited);
+    expect(validatePlanForm(form, false)).toEqual({});
+    expect(validatePlanForm({ ...form, yearlyBonusCases: '-1' }, false)).toHaveProperty('yearlyBonusCases');
+    expect(validatePlanForm({ ...form, yearlyBonusCases: '2.5' }, false)).toHaveProperty('yearlyBonusCases');
+    expect(validatePlanForm({ ...form, yearlyBonusCases: 'abc' }, false)).toHaveProperty('yearlyBonusCases');
+    expect(validatePlanForm({ ...form, yearlyBonusCases: '' }, false)).toHaveProperty('yearlyBonusCases');
+    // Hidden field (no yearly price, or unlimited): a typo there never blocks saving.
+    expect(validatePlanForm({ ...form, offerYearly: false, priceYearly: null, yearlyBonusCases: 'abc' }, false)).toEqual({});
+    expect(validatePlanForm({ ...form, unlimited: true, yearlyBonusCases: 'abc' }, false)).toEqual({});
+  });
+
+  it('no pool line without a yearly price, for an unlimited plan, or while a number is not valid', () => {
+    const form = planToForm(limited);
+    expect(formYearPool({ ...form, offerYearly: false })).toBeNull();
+    expect(formYearPool({ ...form, unlimited: true })).toBeNull();
+    expect(formYearPool({ ...form, yearlyBonusCases: 'abc' })).toBeNull();
+    expect(formYearPool({ ...form, cases: '' })).toBeNull();
+    expect(yearPoolSummary({ ...limited, priceYearly: null })).toBeNull();
+    expect(yearPoolSummary({ ...limited, casesPerMonth: null })).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { isSafeHttpsUrl, type AnnouncementDto } from '@casecapture/shared';
 import { useSession } from '@/features/auth/session';
-import { openTopupCheckout } from '@/features/billing/checkoutStore';
+import { hasPaidPlan, openPlansOrRenew, openTopupCheckout } from '@/features/billing/checkoutStore';
 import { InviteDialog } from '@/features/referral/InviteDialog';
 import { useInviteData } from '@/features/referral/useInviteData';
 import { isCaseEditorPath } from '@/features/support/SupportHost';
@@ -104,7 +104,8 @@ export function AnnouncementsHost() {
         openTopupCheckout();
         break;
       case 'plans':
-        navigate('/subscription');
+        // A dentist on a plan gets the renew pop-up right here; a free-trial dentist gets it when only one plan is on offer, else the Plans page.
+        void openPlansOrRenew(hasPaidPlan(useSession.getState().licence), () => navigate('/subscription'));
         break;
       case 'invite':
         void refreshInvite();

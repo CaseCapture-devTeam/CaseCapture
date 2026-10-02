@@ -2,16 +2,16 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarClock, Check, Lightbulb, RefreshCw, Wallet, WifiOff } from 'lucide-react';
-import type { BillingCycle, PlanDto } from '@casecapture/shared';
+import type { BillingCycle, PlanDto, QuotaPeriod } from '@casecapture/shared';
 import { Badge, Button, Card, Segmented, cx } from '@/ui/primitives';
 import { db } from '@/storage/db';
 import { useSession } from '@/features/auth/session';
 import { useQuota } from '@/features/sync/useQuota';
 import { useBilling } from '@/features/billing/store';
-import { useCheckout, openTopupCheckout } from '@/features/billing/checkoutStore';
+import { useCheckout, openRenewCheckout, openTopupCheckout } from '@/features/billing/checkoutStore';
 import { useCreditPrice } from '@/features/billing/useCreditPrice';
 import { useCreditsBalance } from '@/features/billing/useCreditsBalance';
-import { casesLeft, formatMoney, formatMoneyApprox, hasYearly, pick, planAction, priceOf, standingFromLicence, standingFromSubscription, type CurrentRef } from '@/features/billing/logic';
+import { casesLeft, formatMoney, formatMoneyApprox, hasYearly, pick, planAction, poolOf, priceOf, standingFromLicence, standingFromSubscription, type CurrentRef } from '@/features/billing/logic';
 import { casesInLast30Days, planPricePerCase, recommendTrack, type Recommendation } from './recommend';
 
 /* ------------------------------ "Best for you" ------------------------------ */
@@ -91,19 +91,38 @@ function WalletBalance() {
  * Inside the Monthly card, the twin of the wallet box: what the plan gives every month and what it saves next to credits.
  * A dentist already on the plan sees what is left this month instead. With a yearly price, the yearly saving is spelled out.
  */
-function MonthlyBox({ cases, left, saving, yearlySaving, yearly, lang, renewNote }: { cases: number | null; left: number | null; saving: number; yearlySaving: number; yearly: boolean; lang: string; renewNote?: string | null }) {
+function MonthlyBox({
+  cases,
+  left,
+  saving,
+  yearlySaving,
+  yearly,
+  period,
+  lang,
+  renewNote,
+}: {
+  cases: number | null;
+  left: number | null;
+  saving: number;
+  yearlySaving: number;
+  yearly: boolean;
+  /** What `cases` covers: 'year' = the whole year as one pool ("For the whole year you get", "Left this year"). */
+  period: QuotaPeriod;
+  lang: string;
+  renewNote?: string | null;
+}) {
   const { t } = useTranslation();
   const labelId = useId();
   const onPlan = left !== null && cases !== null;
   const line = yearly && yearlySaving > 0
     ? t('tracks.monthly.boxYearly', { saving: formatMoney(yearlySaving, lang) })
     : saving > 0
-      ? t('tracks.monthly.boxSave', { saving: formatMoney(saving, lang) })
+      ? t(period === 'year' ? 'tracks.monthly.boxSaveYear' : 'tracks.monthly.boxSave', { saving: formatMoney(saving, lang) })
       : t('tracks.monthly.boxFixed');
   return (
     <div role="group" aria-labelledby={labelId} data-testid="monthly-box" className="rounded-xl border border-line bg-accent-soft px-4 py-3.5">
       <p id={labelId} className="text-[13px] font-semibold text-ink-2">
-        {onPlan ? t('tracks.monthly.boxLeft') : t('tracks.monthly.boxLabel')}
+        {onPlan ? t(period === 'year' ? 'tracks.monthly.boxLeftYear' : 'tracks.monthly.boxLeft') : t(period === 'year' ? 'tracks.monthly.boxLabelYear' : 'tracks.monthly.boxLabel')}
       </p>
       <p className="mt-0.5 text-[24px] font-bold leading-tight tracking-[-0.01em] text-ink tnum" dir="auto" data-testid="monthly-box-value">
         {cases === null ? t('tracks.hero.unlimited') : onPlan ? t('tracks.hero.planLeft', { left, total: cases }) : t('tracks.cases', { count: cases })}
@@ -178,9 +197,12 @@ function TrackCard(p: TrackCardProps) {
 
 /* ------------------------------ comparison table ------------------------------ */
 
-function CompareTable({ plan, price, lang }: { plan: PlanDto; price: number; lang: string }) {
+function CompareTable({ plan, price, lang, cycle }: { plan: PlanDto; price: number; lang: string; cycle: BillingCycle }) {
   const { t } = useTranslation();
-  const perCase = planPricePerCase({ price: plan.priceMonthly, cases: plan.casesPerMonth });
+  // A yearly payment gives its cases as one pool for the year: price and cases both come from the pool.
+  const yearly = cycle === 'yearly' && hasYearly(plan);
+  const cases = yearly ? poolOf(plan) : plan.casesPerMonth;
+  const perCase = planPricePerCase({ price: yearly ? priceOf(plan, 'yearly') : plan.priceMonthly, cases });
   const creditsName = t('tracks.credits.name');
   const monthlyName = pick(plan.name, lang);
   const rows: { key: string; label: string; credits: string; monthly: string }[] = [
@@ -194,9 +216,9 @@ function CompareTable({ plan, price, lang }: { plan: PlanDto; price: number; lan
       key: 'cases',
       label: t('tracks.compare.casesIncluded'),
       credits: t('tracks.compare.creditsCases'),
-      monthly: plan.casesPerMonth === null ? t('tracks.compare.monthlyUnlimited') : t('tracks.cases', { count: plan.casesPerMonth }),
+      monthly: cases === null ? t('tracks.compare.monthlyUnlimited') : t('tracks.cases', { count: cases }),
     },
-    { key: 'expiry', label: t('tracks.compare.expiry'), credits: t('tracks.compare.creditsExpiry'), monthly: t('tracks.compare.monthlyExpiry') },
+    { key: 'expiry', label: t('tracks.compare.expiry'), credits: t('tracks.compare.creditsExpiry'), monthly: t(yearly ? 'tracks.compare.yearlyExpiry' : 'tracks.compare.monthlyExpiry') },
     { key: 'best', label: t('tracks.compare.bestFor'), credits: t('tracks.compare.creditsBest'), monthly: t('tracks.compare.monthlyBest') },
   ];
   return (
@@ -260,7 +282,8 @@ export function TrackCards({ id }: { id: string }) {
   const wallet = useBilling((s) => s.wallet);
   const { claims, pending } = useQuota();
   const price = useCreditPrice();
-  const [billing, setBilling] = useState<BillingCycle>('monthly');
+  // The cycle the card shows: the one the dentist picked, else the one they are on now (a yearly dentist sees their year, so "Renew" is right there).
+  const [pickedCycle, setPickedCycle] = useState<BillingCycle | null>(null);
 
   // Cases made in the last 30 days: counted from this device only, never sent anywhere.
   const casesLast30 = useLiveQuery(async () => casesInLast30Days(await db.cases.toArray(), Date.now()), [], 0);
@@ -271,6 +294,8 @@ export function TrackCards({ id }: { id: string }) {
   const now = Date.now();
   const standing = sub ? standingFromSubscription(sub, pending, now) : claims ? standingFromLicence(claims, pending, now) : null;
   const current: CurrentRef | null = standing && standing.kind === 'plan' && standing.planCode && standing.billing ? { planCode: standing.planCode, billing: standing.billing } : null;
+
+  const billing: BillingCycle = pickedCycle ?? (current?.billing === 'yearly' ? 'yearly' : 'monthly');
 
   const rec = recommendTrack({ casesLast30: casesLast30 ?? 0, pricePerCase: price, plan: plan && creditsOn ? { price: plan.priceMonthly, cases: plan.casesPerMonth } : null });
   const recommended = rec.recommended;
@@ -302,22 +327,35 @@ export function TrackCards({ id }: { id: string }) {
     const yearly = cycle === 'yearly';
     const label =
       action === 'current' ? t('tracks.monthly.renew', { name: planName }) : action === 'switch' ? t(yearly ? 'subscription.switchYearly' : 'subscription.switchMonthly') : t('tracks.monthly.get', { name: planName });
-    const perCase = planPricePerCase({ price: plan.priceMonthly, cases: plan.casesPerMonth });
+    // A yearly payment gives the year's cases as ONE pool (cases x 12 + the bonus): the count and the price per case come from it.
+    const pool = yearly ? poolOf(plan) : null;
+    const perCase = planPricePerCase({ price: yearly ? priceOf(plan, 'yearly') : plan.priceMonthly, cases: yearly ? pool : plan.casesPerMonth });
     return {
       label,
       price: yearly ? `${formatMoney(priceOf(plan, 'yearly'), lang)} ${t('plans.perYear')}` : t('tracks.monthly.price', { price: formatMoney(plan.priceMonthly, lang) }),
       bullets: [
-        plan.casesPerMonth === null ? t('tracks.monthly.unlimited') : t('tracks.monthly.cases', { count: plan.casesPerMonth }),
+        plan.casesPerMonth === null ? t(yearly ? 'tracks.monthly.unlimitedYear' : 'tracks.monthly.unlimited') : yearly ? t('tracks.monthly.casesYear', { count: pool ?? 0 }) : t('tracks.monthly.cases', { count: plan.casesPerMonth }),
         perCase !== null ? t('tracks.monthly.perCase', { price: formatMoneyApprox(perCase, lang) }) : null,
         t('tracks.monthly.noAuto'),
-        plan.casesPerMonth === null ? null : t('tracks.monthly.noCarry'),
+        plan.casesPerMonth === null ? null : t(yearly ? 'tracks.monthly.noCarryYear' : 'tracks.monthly.noCarry'),
       ].filter((b): b is string => b !== null),
     };
   })();
 
-  // Renewing the plan you are on: say plainly when the new month starts. Only the plan's own cases count (not extra packs or credits).
-  const planLeft = standing && standing.kind === 'plan' && standing.billing === 'monthly' && standing.limit !== null ? Math.max(0, standing.limit - standing.used) : null;
-  const renewNote = action === 'current' && plan && plan.casesPerMonth !== null && planLeft !== null ? (planLeft === 0 ? t('tracks.monthly.renewNow') : t('tracks.monthly.renewLater', { count: planLeft })) : null;
+  // What the plan you are on covers: a month's cases, or (a yearly pool) the whole year's. Old yearly plans without a pool reset monthly.
+  const pooled = standing?.kind === 'plan' && standing.period === 'year' && standing.limit !== null;
+  // Renewing the plan you are on: say plainly when the new month (or year) starts. Only the plan's own cases count (not extra packs or credits).
+  const planLeft = standing && standing.kind === 'plan' && (standing.billing === 'monthly' || pooled) && standing.limit !== null ? Math.max(0, standing.limit - standing.used) : null;
+  const renewNote =
+    action === 'current' && plan && plan.casesPerMonth !== null && planLeft !== null
+      ? planLeft === 0
+        ? t(pooled ? 'tracks.monthly.renewNowYear' : 'tracks.monthly.renewNow')
+        : t(pooled ? 'tracks.monthly.renewLaterYear' : 'tracks.monthly.renewLater', { count: planLeft })
+      : null;
+  // The number the box shows: on your own plan, what it covers now; otherwise what the chosen cycle would give.
+  const onOwnPlan = action === 'current' && standing?.kind === 'plan' && plan?.casesPerMonth !== null;
+  const boxPeriod: QuotaPeriod = onOwnPlan ? (pooled ? 'year' : 'month') : cycle === 'yearly' ? 'year' : 'month';
+  const boxCases = !plan ? null : onOwnPlan && standing && standing.limit !== null ? standing.limit : cycle === 'yearly' ? poolOf(plan) : plan.casesPerMonth;
 
   const showPlanSlot = plansState.status === 'error' && !plans ? 'error' : !plans ? 'loading' : plan ? 'plan' : 'none';
   const twoCols = creditsOn && showPlanSlot !== 'none';
@@ -376,7 +414,7 @@ export function TrackCards({ id }: { id: string }) {
                 {yearlyChoice && (
                   <Segmented
                     value={billing}
-                    onChange={setBilling}
+                    onChange={setPickedCycle}
                     options={[
                       { value: 'monthly', label: t('tracks.monthly.billingMonthly') },
                       { value: 'yearly', label: yearlyPct > 0 ? t('tracks.monthly.billingYearlySave', { pct: yearlyPct }) : t('tracks.monthly.billingYearly') },
@@ -384,11 +422,12 @@ export function TrackCards({ id }: { id: string }) {
                   />
                 )}
                 <MonthlyBox
-                  cases={plan.casesPerMonth}
-                  left={action === 'current' && standing && plan.casesPerMonth !== null ? Math.min(casesLeft(standing) ?? 0, plan.casesPerMonth) : null}
-                  saving={creditsOn && plan.casesPerMonth !== null ? plan.casesPerMonth * price - plan.priceMonthly : 0}
+                  cases={boxCases}
+                  left={action === 'current' && standing && boxCases !== null ? Math.min(casesLeft(standing) ?? 0, boxCases) : null}
+                  saving={creditsOn && boxCases !== null ? boxCases * price - (boxPeriod === 'year' ? priceOf(plan, 'yearly') : plan.priceMonthly) : 0}
                   yearlySaving={yearlySaving}
                   yearly={cycle === 'yearly'}
+                  period={boxPeriod}
                   lang={lang}
                   renewNote={renewNote}
                 />
@@ -398,7 +437,8 @@ export function TrackCards({ id }: { id: string }) {
             ctaVariant={recommended === 'credits' ? 'secondary' : 'primary'}
             disabled={!online}
             disabledHint={offlineHint}
-            onCta={() => useCheckout.getState().open({ kind: 'plan', planCode: plan.code, billing: cycle })}
+            // Renewing the plan you are on opens the "how long?" pop-up right here (never a page change); other choices go straight to their summary.
+            onCta={() => (action === 'current' ? openRenewCheckout() : useCheckout.getState().open({ kind: 'plan', planCode: plan.code, billing: cycle }))}
           />
         )}
         {showPlanSlot === 'loading' && <div className="h-[420px] animate-pulse rounded-[var(--radius)] border border-line bg-surface-2 motion-reduce:animate-none" aria-busy aria-label={t('tracks.loading')} />}
@@ -414,7 +454,7 @@ export function TrackCards({ id }: { id: string }) {
 
       {creditsOn && plan && (
         <div className="mt-5">
-          <CompareTable plan={plan} price={price} lang={lang} />
+          <CompareTable plan={plan} price={price} lang={lang} cycle={cycle} />
         </div>
       )}
     </section>

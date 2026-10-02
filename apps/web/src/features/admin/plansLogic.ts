@@ -1,4 +1,4 @@
-import { packCreateSchema, planCreateSchema, planPatchSchema, packPatchSchema, type AdminPackDto, type AdminPlanDto, type LicenceFormat, type PackCreateInput, type PlanCreateInput } from '@casecapture/shared';
+import { packCreateSchema, planCreateSchema, planPatchSchema, packPatchSchema, yearlyPoolCases, type AdminPackDto, type AdminPlanDto, type LicenceFormat, type PackCreateInput, type PlanCreateInput } from '@casecapture/shared';
 
 /** The plan / pack editing forms as plain values (strings the person typed, money in piasters) and the checks behind them. */
 
@@ -14,6 +14,8 @@ export interface PlanForm {
   priceYearly: number | null;
   unlimited: boolean;
   cases: string;
+  /** Free cases a yearly payment adds to the year's pool (text the person typed; "0" = none). */
+  yearlyBonusCases: string;
   formats: LicenceFormat[];
   watermark: boolean;
   branding: boolean;
@@ -35,6 +37,7 @@ export const emptyPlanForm = (): PlanForm => ({
   priceYearly: null,
   unlimited: false,
   cases: '30',
+  yearlyBonusCases: '0',
   formats: ['pptx', 'pdf'],
   watermark: false,
   branding: true,
@@ -57,6 +60,8 @@ export function planToForm(p: AdminPlanDto): PlanForm {
     priceYearly: p.priceYearly,
     unlimited: p.casesPerMonth === null,
     cases: p.casesPerMonth === null ? '30' : String(p.casesPerMonth),
+    // A copy of the plan saved before bonuses existed has none: that is 0, never "undefined".
+    yearlyBonusCases: typeof p.yearlyBonusCases === 'number' && Number.isFinite(p.yearlyBonusCases) ? String(p.yearlyBonusCases) : '0',
     formats: [...p.features.formats],
     watermark: p.features.watermark,
     branding: p.features.branding,
@@ -82,6 +87,8 @@ export function planFormToInput(f: PlanForm): PlanCreateInput {
     // No yearly option unless the switch is on (then a price is required).
     priceYearly: f.offerYearly ? (f.priceYearly ?? Number.NaN) : null,
     casesPerMonth: f.unlimited ? null : num(f.cases),
+    // Only checked while the field is on screen (a yearly price on a limited plan); otherwise a typo in a hidden field can never block saving.
+    yearlyBonusCases: f.offerYearly && !f.unlimited ? num(f.yearlyBonusCases) : Number.isFinite(num(f.yearlyBonusCases)) ? num(f.yearlyBonusCases) : 0,
     features: {
       formats: f.formats,
       watermark: f.watermark,
@@ -149,6 +156,37 @@ export function moveCode(codes: readonly string[], code: string, dir: -1 | 1): s
   const next = [...codes];
   [next[i], next[j]] = [next[j], next[i]];
   return next;
+}
+
+/** What one yearly payment gives, worked out for the owner: "1 year = 180 + 20 = 200 cases for EGP 1,000 (EGP 5.00 per case)". Money in piasters. */
+export interface YearPool {
+  /** cases per month x 12 */
+  base: number;
+  bonus: number;
+  pool: number;
+  price: number;
+  /** Piasters per case, rounded. */
+  perCase: number;
+}
+
+/**
+ * The yearly pool of a plan, or null when there is nothing to say: no yearly price, an unlimited plan, or numbers that are not (yet) valid.
+ * A missing bonus (a plan copy saved before bonuses existed) counts as 0, so nothing here is ever NaN.
+ */
+export function yearPoolSummary(p: { casesPerMonth: number | null; yearlyBonusCases?: number | null; priceYearly: number | null }): YearPool | null {
+  const { casesPerMonth: cpm, priceYearly: price } = p;
+  if (cpm === null || price === null || !Number.isInteger(cpm) || cpm < 1 || !Number.isFinite(price) || price <= 0) return null;
+  const pool = yearlyPoolCases(cpm, p.yearlyBonusCases);
+  if (pool === null) return null;
+  return { base: cpm * 12, bonus: pool - cpm * 12, pool, price, perCase: Math.round(price / pool) };
+}
+
+/** The same, for what is typed in the plan form (null while the yearly option is off, the plan is unlimited, or a number is not valid). */
+export function formYearPool(f: PlanForm): YearPool | null {
+  if (!f.offerYearly || f.unlimited) return null;
+  const bonus = num(f.yearlyBonusCases);
+  if (!Number.isFinite(bonus)) return null;
+  return yearPoolSummary({ casesPerMonth: num(f.cases), yearlyBonusCases: bonus, priceYearly: f.priceYearly });
 }
 
 /** "17% cheaper per year" - how much a yearly payment saves against twelve monthly ones (0 when it saves nothing). */

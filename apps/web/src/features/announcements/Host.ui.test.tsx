@@ -6,7 +6,13 @@ import type { AnnouncementDto } from '@casecapture/shared';
 import i18n from '@/i18n';
 
 const openTopupCheckout = vi.fn();
-vi.mock('@/features/billing/checkoutStore', () => ({ openTopupCheckout: (...a: unknown[]) => openTopupCheckout(...a) }));
+const openRenewCheckout = vi.fn();
+vi.mock('@/features/billing/checkoutStore', () => ({
+  openTopupCheckout: (...a: unknown[]) => openTopupCheckout(...a),
+  // The real rule lives in checkoutStore (and its own tests): a plan dentist renews in the pop-up, anyone else goes where the caller says.
+  hasPaidPlan: (c: { quota?: { isTrial?: boolean } } | null) => !!c?.quota && !c.quota.isTrial,
+  openPlansOrRenew: async (hasPlan: boolean, go: () => void) => (hasPlan ? openRenewCheckout() : go()),
+}));
 
 let invite = { data: { code: 'X' } as unknown, visible: true, refresh: vi.fn(async () => undefined) };
 vi.mock('@/features/referral/useInviteData', () => ({ useInviteData: () => invite }));
@@ -42,8 +48,9 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   await i18n.changeLanguage('en');
   openTopupCheckout.mockClear();
+  openRenewCheckout.mockClear();
   invite = { data: { code: 'X' }, visible: true, refresh: vi.fn(async () => undefined) };
-  useSession.setState({ user: { id: 'u1', role: 'user' } as never, online: true });
+  useSession.setState({ user: { id: 'u1', role: 'user' } as never, online: true, licence: null });
   useAnnouncements.getState().reset();
   event = vi.spyOn(announcementsApi, 'event').mockResolvedValue({ ok: true });
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
@@ -164,10 +171,20 @@ describe('call to action', () => {
     expect(reported()).toContain('a:clicked');
   });
 
-  it('plans goes to the subscription page', async () => {
+  it('plans goes to the subscription page for a dentist who has no plan', async () => {
     await mount([make('a', { cta: { kind: 'plans', label: { en: 'See offers', ar: 'العروض' } } })]);
     await click(/^See offers$/);
     expect(path()).toBe('/subscription');
+    expect(openRenewCheckout).not.toHaveBeenCalled();
+  });
+
+  it('plans opens the renew pop-up, right where the dentist is, when they are on a plan', async () => {
+    useSession.setState({ licence: { quota: { isTrial: false } } as never });
+    await mount([make('a', { cta: { kind: 'plans', label: { en: 'See offers', ar: 'العروض' } } })]);
+    const before = path();
+    await click(/^See offers$/);
+    expect(openRenewCheckout).toHaveBeenCalledTimes(1);
+    expect(path()).toBe(before);
   });
 
   it('invite opens the invite dialog (and is left out when invites are off)', async () => {

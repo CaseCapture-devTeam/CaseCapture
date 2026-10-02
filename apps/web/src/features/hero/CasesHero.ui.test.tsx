@@ -186,20 +186,21 @@ describe('CasesHero on Home', () => {
     expect(fill.style.width).toBe('60%');
   });
 
-  it('Renew goes to the plans when their prices are not loaded, and opens that plan\'s checkout when they are', async () => {
+  it('Renew opens the "how long?" pop-up right here, with or without the prices loaded, and never changes the page', async () => {
     setup({ plan: { limit: 5, used: 4 }, balance: 0 });
     await render();
     expect(bar('plan').getAttribute('data-tone')).toBe('low');
+    // Home: the prices are not loaded yet. The pop-up loads them itself.
+    expect(useBilling.getState().plans).toBeNull();
     await act(async () => button('Renew')!.click());
-    expect(where).toBe('/subscription#plans');
-    expect(useCheckout.getState().target).toBeNull();
+    expect(where).toBe('/');
+    expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: null });
 
-    act(() => root?.unmount());
-    host!.remove();
+    useCheckout.setState({ target: null });
     useBilling.setState({ plans: { plans: [{ code: 'pro', name: { en: 'Monthly plan', ar: 'الشهرية' }, casesPerMonth: 5 }] } as never });
-    await render();
     await act(async () => button('Renew')!.click());
-    expect(useCheckout.getState().target).toEqual({ kind: 'plan', planCode: 'pro', billing: 'monthly' });
+    expect(where).toBe('/');
+    expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: null });
   });
 
   it('Recharge opens the credits checkout', async () => {
@@ -232,8 +233,10 @@ describe('CasesHero on Home', () => {
     await render();
     expect(text()).toContain('Nothing covers your next case');
     expect($('[data-testid="notice-recharge"]')).not.toBeNull();
+    // A dentist on a plan renews right here: the same pop-up, no page change.
     await act(async () => $('[data-testid="notice-plans"]')!.click());
-    expect(where).toBe('/subscription#plans');
+    expect(where).toBe('/');
+    expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: null });
     expect(host!.querySelectorAll('[data-next]')).toHaveLength(0);
     expect($('[aria-live="polite"]')!.textContent).toBe('0 cases ready to use');
   });
@@ -709,8 +712,10 @@ describe('CasesHero on a phone', () => {
     await render();
     await act(async () => $('[data-testid="action-credits-recharge"]')!.click());
     expect(useCheckout.getState().target).toEqual({ kind: 'topup', topupAmount: 0 });
+    useCheckout.setState({ target: null });
     await act(async () => $('[data-testid="action-plan-renew"]')!.click());
-    expect(where).toBe('/subscription#plans');
+    expect(where).toBe('/');
+    expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: null });
   });
 
   it('the rewards box is one slim row, collapsed by default: level name, a small bar, 8/25, the streak and a chevron', async () => {

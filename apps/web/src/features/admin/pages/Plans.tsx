@@ -9,7 +9,8 @@ import { adminApi } from '../api';
 import { errorText, fieldErrorText, fieldErrorsOf, saveErrorText } from '../errors';
 import { formatEgp, formatNumber } from '../format';
 import { pickText } from '../labels';
-import { emptyPackForm, emptyPlanForm, moveCode, packFormToInput, packToForm, planFormToInput, planToForm, validatePackForm, validatePlanForm, yearlySaving, type PackForm, type PlanForm } from '../plansLogic';
+import { formatMoneyCents } from '@/features/billing/logic';
+import { emptyPackForm, emptyPlanForm, formYearPool, moveCode, packFormToInput, packToForm, planFormToInput, planToForm, validatePackForm, validatePlanForm, yearPoolSummary, yearlySaving, type PackForm, type PlanForm, type YearPool } from '../plansLogic';
 import { MoneyInput } from '../ui/MoneyInput';
 import { Section } from '../ui/Section';
 import { Callout, ErrorState, LoadingBlock } from '../ui/States';
@@ -107,6 +108,7 @@ function MonthlyTrack() {
                   <div className="rounded-xl bg-surface-2 p-3">
                     <div className="text-[12px] font-semibold text-ink-3">{t('subscription.yearly')}</div>
                     <div className="text-[18px] font-bold text-ink tnum">{formatEgp(p.priceYearly, lang)}</div>
+                    <YearLine pool={yearPoolSummary(p)} lang={lang} className="mt-1" />
                   </div>
                 )}
               </div>
@@ -382,6 +384,15 @@ function PlanEditor({ target, onClose, onSaved }: { target: AdminPlanDto | 'new'
           <div className="rounded-xl border border-line p-3.5">
             <Switch checked={form.offerYearly} onChange={(v) => set('offerYearly', v)} label={t('console.plans.offerYearly')} />
             <p className="mt-1.5 text-[12.5px] text-ink-3">{t('console.plans.offerYearlyHint')}</p>
+            {form.offerYearly && !form.unlimited && (
+              <div className="mt-3 border-t border-line pt-3">
+                <Field label={t('console.plans.yearlyBonus')} htmlFor="plan-yearly-bonus" hint={t('console.plans.yearlyBonusHint')} className="max-w-48">
+                  <Input id="plan-yearly-bonus" type="number" min={0} inputMode="numeric" dir="ltr" value={form.yearlyBonusCases} onChange={(e) => set('yearlyBonusCases', e.target.value)} className={bad('yearlyBonusCases')} aria-invalid={!!err('yearlyBonusCases') || undefined} />
+                  <FieldError code={err('yearlyBonusCases')} />
+                </Field>
+                <YearLine pool={formYearPool(form)} lang={i18n.language} className="mt-2" live />
+              </div>
+            )}
           </div>
           <div className="rounded-xl border border-line p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -432,6 +443,26 @@ function PlanEditor({ target, onClose, onSaved }: { target: AdminPlanDto | 'new'
   );
 }
 
+/** "1 year = 180 + 20 = 200 cases for EGP 1,000 (EGP 5.00 per case)": what one yearly payment gives. Nothing when there is no pool to show. */
+function YearLine({ pool, lang, className, live }: { pool: YearPool | null; lang: string; className?: string; live?: boolean }) {
+  const { t } = useTranslation();
+  if (!pool) return null;
+  const values = {
+    count: pool.pool,
+    base: formatNumber(pool.base, lang),
+    bonus: formatNumber(pool.bonus, lang),
+    pool: formatNumber(pool.pool, lang),
+    price: formatEgp(pool.price, lang),
+    perCase: formatMoneyCents(pool.perCase, lang),
+    lng: lang,
+  };
+  return (
+    <p className={cx('text-[12.5px] leading-snug text-ink-2 tnum', className)} aria-live={live ? 'polite' : undefined} data-testid="year-line">
+      {t(pool.bonus > 0 ? 'console.plans.yearLineBonus' : 'console.plans.yearLine', values)}
+    </p>
+  );
+}
+
 /** A live copy of how the plan card looks to a dentist, in either language. */
 function PlanPreview({ form, lang }: { form: PlanForm; lang: 'en' | 'ar' }) {
   const { t } = useTranslation();
@@ -461,6 +492,7 @@ function PlanPreview({ form, lang }: { form: PlanForm; lang: 'en' | 'ar' }) {
           {saving > 0 && <Badge tone="ok" className="ms-2">{t('plans.save', { percent: saving, lng: lang })}</Badge>}
         </div>
       )}
+      {form.offerYearly && <YearLine pool={formYearPool(form)} lang={lang} className="mt-1" />}
       <ul className="mt-3 flex flex-col gap-1.5 border-t border-line pt-3 text-[13.5px]">
         {rows.map((r, i) => (
           <li key={i} className={cx('flex items-center gap-2', r.on ? 'text-ink' : 'text-ink-3 line-through')}>

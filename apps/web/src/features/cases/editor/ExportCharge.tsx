@@ -5,7 +5,7 @@ import { Button, Card, cx } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
 import { useEditor } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
-import { openTopupCheckout } from '@/features/billing/checkoutStore';
+import { hasPaidPlan, openPlansOrRenew, openTopupCheckout } from '@/features/billing/checkoutStore';
 import { formatDate } from '@/features/billing/logic';
 import { duplicateGated } from '@/features/sync/gate';
 import type { ExportPlan } from '@/features/sync/charge';
@@ -35,6 +35,7 @@ export function ExportChargeLine({ plan }: { plan: ExportPlan }) {
   const nav = useNavigate();
   const cost = useCostText();
   const online = useSession((s) => s.online);
+  const hasPlan = useSession((s) => hasPaidPlan(s.licence));
   if (plan.kind === 'open') return null;
 
   if (plan.kind === 'free') {
@@ -68,8 +69,8 @@ export function ExportChargeLine({ plan }: { plan: ExportPlan }) {
         <p className="text-[14px] font-semibold leading-snug text-ink">{t(plan.reason === 'trial_exhausted' ? 'exportCharge.blockedTrial' : 'exportCharge.blockedLimit')}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onClick={() => nav('/subscription#plans')}>
-          {t('quota.upgradePlan')}
+        <Button variant="primary" onClick={() => void openPlansOrRenew(hasPlan, () => nav('/subscription#plans'))}>
+          {t(hasPlan ? 'quota.renewPlan' : 'quota.upgradePlan')}
         </Button>
         {plan.canTopUp && (
           <Button variant="secondary" onClick={() => openTopupCheckout()}>

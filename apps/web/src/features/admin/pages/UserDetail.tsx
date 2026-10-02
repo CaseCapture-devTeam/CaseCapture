@@ -259,10 +259,10 @@ function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
           ) : (
             <div>
               <div className="mb-2 flex items-baseline justify-between gap-3">
-                <span className="text-[13px] font-semibold text-ink-3">{t('console.userDetail.thisPeriod')}</span>
+                <span className="text-[13px] font-semibold text-ink-3">{t(quota.period === 'year' ? 'console.userDetail.yearPool' : 'console.userDetail.thisPeriod')}</span>
                 <span className="text-[15px] font-bold text-ink tnum">{quota.monthlyLimit === null ? `${quota.usedThisPeriod} · ${t('console.userDetail.unlimited')}` : t('console.userDetail.ofTotal', { used: quota.usedThisPeriod, limit: quota.monthlyLimit })}</span>
               </div>
-              <Meter value={quota.usedThisPeriod} max={quota.monthlyLimit} label={t('console.userDetail.thisPeriod')} />
+              <Meter value={quota.usedThisPeriod} max={quota.monthlyLimit} label={t(quota.period === 'year' ? 'console.userDetail.yearPool' : 'console.userDetail.thisPeriod')} />
               {quota.periodStart && quota.periodEnd && <p className="mt-2 text-[12.5px] text-ink-3">{t('console.userDetail.period', { from: formatDay(quota.periodStart, lang), to: formatDay(quota.periodEnd, lang) })}</p>}
             </div>
           )}

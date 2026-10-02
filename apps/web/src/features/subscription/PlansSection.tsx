@@ -7,7 +7,7 @@ import { useSession } from '@/features/auth/session';
 import { useQuota } from '@/features/sync/useQuota';
 import { useBilling } from '@/features/billing/store';
 import { useCheckout } from '@/features/billing/checkoutStore';
-import { anyYearly, bestSavingPercent, formatMoney, hasYearly, packLabel, pick, planAction, priceOf, standingFromLicence, standingFromSubscription, yearlyPerMonth, yearlySavingPercent, type CurrentRef, type PlanAction } from '@/features/billing/logic';
+import { anyYearly, bestSavingPercent, formatMoney, hasYearly, packLabel, pick, planAction, poolOf, priceOf, standingFromLicence, standingFromSubscription, yearlyPerMonth, yearlySavingPercent, type CurrentRef, type PlanAction } from '@/features/billing/logic';
 
 const FORMAT_KEY = { pptx: 'plans.fmtPptx', pdf: 'plans.fmtPdf', html: 'plans.fmtHtml' } as const;
 
@@ -76,7 +76,7 @@ function PlanCard({ plan, billing, action, hasCurrent, online, onChoose }: { pla
       </div>
 
       <p className="mt-4 rounded-lg bg-accent-soft px-3 py-2 text-[14px] font-semibold text-accent-text">
-        {plan.casesPerMonth === null ? t('plans.unlimited') : t('plans.casesPerMonth', { count: plan.casesPerMonth })}
+        {plan.casesPerMonth === null ? t('plans.unlimited') : yearly ? t('plans.casesPerYear', { count: poolOf(plan) ?? 0 }) : t('plans.casesPerMonth', { count: plan.casesPerMonth })}
       </p>
 
       <ul className="mt-4 flex flex-1 flex-col gap-2.5">
