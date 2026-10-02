@@ -41,7 +41,11 @@ const chargeReason = z.enum(CHARGE_REASONS);
 const cycleAndReasonAgree = (d: { cycle?: number; reason?: ChargeReason }) =>
   (d.cycle ?? 1) === 1 ? d.reason === undefined || d.reason === 'first' : d.reason !== undefined && d.reason !== 'first';
 
-export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup', 'photo_edit', 'before_after'] as const;
+/**
+ * `clinical_widget`: a clinical widget (tooth chart, ceph table…) was filled in for a case for the first time. Only the feature name
+ * and the specialty travel: never which widget, and never a value.
+ */
+export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup', 'photo_edit', 'before_after', 'clinical_widget'] as const;
 
 export const caseStatusSchema = caseStatus;
 

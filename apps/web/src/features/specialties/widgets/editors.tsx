@@ -1,4 +1,7 @@
 import type { ComponentType } from 'react';
+import { schemaEditor } from './SchemaWidgetEditor';
+import { WIDGET_SCHEMAS } from './schemas';
+import { ToothChart } from './ToothChart';
 
 export interface WidgetEditorProps<T = unknown> {
   value: T | undefined;
@@ -6,5 +9,9 @@ export interface WidgetEditorProps<T = unknown> {
   specialty: string;
 }
 
-/** Editors for clinical widgets, keyed by widget id (filled in by the widgets module). */
-export const WIDGET_EDITORS: Record<string, ComponentType<WidgetEditorProps<never>>> = {};
+/** Editors for clinical widgets, keyed by widget id. A widget id without an editor here is ignored by the Clinical step. */
+export const WIDGET_EDITORS: Record<string, ComponentType<WidgetEditorProps<unknown>>> = {
+  teeth: ToothChart,
+  ceph: schemaEditor(WIDGET_SCHEMAS.ceph),
+  orthoAnalysis: schemaEditor(WIDGET_SCHEMAS.orthoAnalysis),
+};

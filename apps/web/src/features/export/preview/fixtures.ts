@@ -10,6 +10,20 @@ export interface Fixture {
   photos: PhotoRecord[];
 }
 
+/** Believable clinical-widget data for whichever widgets the specialty has (so the deck tests cover the widget slides too). */
+export function fixtureWidgets(ids: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (ids.includes('teeth')) {
+    out.teeth = {
+      formatVersion: 1, system: 'FDI', dentition: 'permanent',
+      teeth: { '16': { status: ['caries', 'crown'] }, '18': { status: ['missing'] }, '28': { status: ['missing'] }, '26': { status: ['rct'] }, '36': { status: ['other'], note: 'cracked cusp' } },
+    };
+  }
+  if (ids.includes('ceph')) out.ceph = { formatVersion: 1, sna: 86, snb: 79, fma: 31, impa: 98, nla: 90 };
+  if (ids.includes('orthoAnalysis')) out.orthoAnalysis = { formatVersion: 1, molarR: 'II', overjet: 7, overbite: 5, crowdingU: 9, crossbite: ['16', '26'], habits: ['digit'] };
+  return out;
+}
+
 export function fixtureCase(specialtyId: string, opts: { lang?: 'en' | 'ar'; notesRows?: number; photoCount?: number } = {}): Fixture {
   const sp = getSpecialty(specialtyId);
   const ar = opts.lang === 'ar';
@@ -35,6 +49,7 @@ export function fixtureCase(specialtyId: string, opts: { lang?: 'en' | 'ar'; not
     if (why && row.values[0]) c.justify[justifyKey(row.label, row.values[0])] = why;
   });
   c.notes = { include: true, rows: opts.notesRows ?? 14, date: true, wire: true, next: true };
+  c.widgets = fixtureWidgets(sp.widgets);
 
   const cats = deckPhotoCats(sp.photoCats);
   const photos: PhotoRecord[] = [];

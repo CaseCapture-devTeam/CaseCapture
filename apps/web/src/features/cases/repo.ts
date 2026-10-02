@@ -87,6 +87,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   const now = Date.now();
   const copy: CaseRecord = {
     ...structuredClone(src),
+    // Cases saved before clinical widgets existed have no `widgets` at all.
+    widgets: structuredClone(src.widgets ?? {}),
     id: uid(),
     status: 'draft',
     createdAt: now,

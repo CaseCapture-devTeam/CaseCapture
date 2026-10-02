@@ -1,7 +1,7 @@
 import type { FEATURES } from '@casecapture/shared';
 import type { CaseRecord, CaseStatus, OutputFormat } from '@/domain/types';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
-import { db } from '@/storage/db';
+import { db, kvGet, kvSet } from '@/storage/db';
 import { track } from './events';
 import { ensureSyncId } from './syncId';
 
@@ -69,4 +69,23 @@ export const trackCaseExported = (c: CaseRecord, info: ExportInfo): Promise<void
 export const trackFeature = (feature: Feature, specialty?: string): Promise<void> =>
   safe(async () => {
     await track('feature_used', specialty ? { feature, specialty } : { feature });
+  });
+
+const WIDGETS_SEEN_KEY = 'tracked.clinicalWidgets';
+const widgetsSeenNow = new Set<string>();
+
+/**
+ * A clinical widget was filled in for a case for the first time: ONE `clinical_widget` event per case per widget, however often
+ * it is edited, cleared or refilled. The device remembers which (case, widget) pairs it has already counted; that memory never
+ * leaves the device, and the event itself carries only the feature name and the specialty.
+ */
+export const trackClinicalWidget = (c: Pick<CaseRecord, 'id' | 'specialty'>, widgetId: string): Promise<void> =>
+  safe(async () => {
+    const key = `${c.id}|${widgetId}`;
+    if (widgetsSeenNow.has(key)) return;
+    widgetsSeenNow.add(key);
+    const seen = await kvGet<string[]>(WIDGETS_SEEN_KEY, []);
+    if (seen.includes(key)) return;
+    await kvSet(WIDGETS_SEEN_KEY, [...seen, key].slice(-2000));
+    await trackFeature('clinical_widget', c.specialty);
   });

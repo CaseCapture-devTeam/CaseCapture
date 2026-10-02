@@ -3,6 +3,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { justifyKey } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { WIDGET_EDITORS } from '@/features/specialties/widgets/editors';
+import { widgetHasData } from '@/features/specialties/widgets/defs';
 
 export type StepId = 'photos' | 'patient' | 'findings' | 'problem' | 'plan' | 'justify' | 'steps' | 'clinical' | 'notes' | 'export';
 
@@ -34,7 +35,7 @@ export function stepsFor(sp: Specialty): StepDef[] {
       },
     },
     { id: 'steps', icon: ListChecks, done: (c) => Object.values(c.steps).some((x) => x.length > 0) },
-    hasClinical && { id: 'clinical', icon: Stethoscope, optional: true, done: (c) => Object.keys(c.widgets).length > 0 },
+    hasClinical && { id: 'clinical', icon: Stethoscope, optional: true, done: (c) => Object.entries(c.widgets ?? {}).some(([id, v]) => widgetHasData(id, v)) },
     { id: 'notes', icon: NotebookPen, optional: true, done: (c) => c.notes.include },
     { id: 'export', icon: FileDown, done: (c) => !!c.exportedAt },
   ];

@@ -21,6 +21,7 @@ describe('syncEventSchema', () => {
       ev('feature_used', { feature: 'template', specialty: 'perio' }),
       ev('feature_used', { feature: 'photo_edit', specialty: 'ortho' }),
       ev('feature_used', { feature: 'before_after' }),
+      ev('feature_used', { feature: 'clinical_widget', specialty: 'ortho' }),
     ];
     for (const e of good) expect(syncEventSchema.safeParse(e).success, JSON.stringify(e)).toBe(true);
   });
@@ -29,6 +30,13 @@ describe('syncEventSchema', () => {
     expect(syncEventSchema.safeParse(ev('case_deleted', { caseId: CASE, patientName: 'x' })).success).toBe(false);
     expect(syncEventSchema.safeParse(ev('app_opened', { note: 'x' })).success).toBe(false);
     expect(syncEventSchema.safeParse(ev('app_opened', {}, { extra: 1 })).success).toBe(false);
+  });
+
+  it('lets a clinical widget be counted by feature and specialty only, never by which widget or what it holds', () => {
+    expect(syncEventSchema.safeParse(ev('feature_used', { feature: 'clinical_widget' })).success).toBe(true);
+    for (const extra of [{ widget: 'ceph' }, { widgetId: 'teeth' }, { value: 'SNA 86' }, { sna: 86 }]) {
+      expect(syncEventSchema.safeParse(ev('feature_used', { feature: 'clinical_widget', specialty: 'ortho', ...extra })).success, JSON.stringify(extra)).toBe(false);
+    }
   });
 
   it('rejects free text, bad enums, bad ranges and unknown types', () => {

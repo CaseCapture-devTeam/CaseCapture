@@ -1,0 +1,368 @@
+import { useState } from 'react';
+import { act } from 'react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import i18n from '@/i18n';
+import { getSpecialty, useEditor } from '@/app/stores';
+import { blankCase } from '@/features/cases/repo';
+import { deleteUserDb, kvSet, openUserDb } from '@/storage/db';
+import { SchemaWidgetEditor } from './SchemaWidgetEditor';
+import { parseWidgetData, type WidgetData, type WidgetSchema } from './schema';
+import { CEPH_SCHEMA, ORTHO_SCHEMA } from './schemas';
+import { TOY } from './testSchema';
+import { $, $$, blur, button, click, flush, mount, setupDom, typeInto, unmount } from './ui.testkit';
+
+let latest: WidgetData | undefined;
+let changes = 0;
+
+function Harness({ def, initial, specialty = 'ortho' }: { def: WidgetSchema; initial?: unknown; specialty?: string }) {
+  const [v, setV] = useState<unknown>(initial);
+  latest = parseWidgetData(def, v);
+  return (
+    <SchemaWidgetEditor
+      def={def}
+      value={v}
+      onChange={(n) => {
+        changes++;
+        setV(n);
+      }}
+      specialty={specialty}
+    />
+  );
+}
+
+const input = (label: RegExp | string) => {
+  const l = $$<HTMLLabelElement>('label').find((x) => (typeof label === 'string' ? x.textContent === label : label.test(x.textContent ?? '')));
+  if (!l) throw new Error(`no label ${String(label)}`);
+  return document.getElementById(l.htmlFor) as HTMLInputElement;
+};
+const fieldBox = (inp: HTMLInputElement) => inp.closest('div.flex.flex-col') as HTMLElement;
+
+const startCase = (specialty = 'ortho') => {
+  const c = blankCase(getSpecialty(specialty));
+  useEditor.setState({ c, photos: [], past: [], future: [], save: 'saved' });
+  return c;
+};
+
+beforeAll(async () => {
+  setupDom();
+  await openUserDb('schema-editor-test');
+});
+afterAll(() => deleteUserDb('schema-editor-test'));
+beforeEach(async () => {
+  latest = undefined;
+  changes = 0;
+  await i18n.changeLanguage('en');
+  await kvSet('pref.toothNumbering', 'FDI');
+  startCase();
+});
+afterEach(async () => {
+  unmount();
+  await useEditor.getState().flush();
+  useEditor.setState({ c: null, past: [], future: [] });
+});
+
+describe('numeric fields', () => {
+  it('shows labelled decimal inputs with their unit, the norm as helper text, and no status until there is a value', () => {
+    mount(<Harness def={CEPH_SCHEMA} />);
+    const sna = input(/^SNA/);
+    expect(sna.inputMode).toBe('decimal');
+    expect(sna.getAttribute('dir')).toBe('ltr');
+    expect(sna.value).toBe('');
+    expect(fieldBox(sna).textContent).toContain('°');
+    expect(fieldBox(sna).textContent!.replace(/[⁦⁩]/g, '')).toContain('Norm 82 ± 2°'); // numbers are isolated (LRI/PDI) so Arabic text cannot reorder them
+    expect($('[data-status]', fieldBox(sna))).toBeNull();
+    expect($$('h4').map((h) => h.textContent)).toEqual(expect.arrayContaining(['Skeletal (antero-posterior)', 'Vertical', 'Dental', 'Soft tissue']));
+  });
+
+  it('shows a live status pill with an icon and word, and the wording of the reading', () => {
+    mount(<Harness def={CEPH_SCHEMA} />);
+    const sna = input(/^SNA/);
+    typeInto(sna, '85');
+    expect(latest!.sna).toBe(85);
+    const pill = $('[data-status]', fieldBox(sna))!;
+    expect(pill.getAttribute('data-status')).toBe('high');
+    expect(pill.textContent).toBe('High');
+    expect($('svg', pill)).toBeTruthy(); // an arrow, so colour is never the only cue
+    expect(fieldBox(sna).textContent).toContain('Protrusive maxilla');
+    typeInto(sna, '78');
+    expect($('[data-status]', fieldBox(sna))!.getAttribute('data-status')).toBe('low');
+    typeInto(sna, '82');
+    expect($('[data-status]', fieldBox(sna))!.textContent).toBe('Normal');
+    // beyond two SD is drawn with the danger tone, one step off with the warning tone
+    typeInto(sna, '90');
+    expect($('[data-status]', fieldBox(sna))!.className).toContain('bg-danger-soft');
+    typeInto(sna, '84.5');
+    expect($('[data-status]', fieldBox(sna))!.className).toContain('bg-warn-soft');
+  });
+
+  it('says High or Low even when a rule flags the number, and plain Flag when there is no norm', () => {
+    mount(<Harness def={ORTHO_SCHEMA} />);
+    const oj = input(/^Overjet/);
+    typeInto(oj, '7');
+    const pill = $('[data-status]', fieldBox(oj))!;
+    expect(pill.getAttribute('data-status')).toBe('flag');
+    expect(pill.textContent).toBe('High');
+    expect(pill.className).toContain('bg-danger-soft');
+    typeInto(oj, '-1');
+    expect($('[data-status]', fieldBox(oj))!.textContent).toBe('Low');
+    typeInto(input(/^Upper arch/), '9');
+    expect($('[data-status]', fieldBox(input(/^Upper arch/)))!.textContent).toBe('Flag');
+  });
+
+  it('works ANB out while it is empty, labels it Calculated, and lets the dentist overwrite it', () => {
+    mount(<Harness def={CEPH_SCHEMA} />);
+    typeInto(input(/^SNA/), '86');
+    typeInto(input(/^SNB/), '80');
+    const anb = input(/^ANB/);
+    expect(anb.value).toBe(''); // nothing typed: nothing stored…
+    expect(anb.placeholder).toBe('6'); // …the calculated value is the placeholder
+    expect(latest!.anb).toBeUndefined();
+    expect(fieldBox(anb).textContent).toContain('Calculated');
+    expect(fieldBox(anb).textContent).toContain('Skeletal Class II');
+    expect($('[data-headline]')!.textContent).toContain('Skeletal Class II');
+    typeInto(anb, '1');
+    expect(latest!.anb).toBe(1);
+    expect(fieldBox(anb).textContent).not.toContain('Calculated');
+    expect(fieldBox(anb).textContent).toContain('Skeletal Class I');
+  });
+
+  it('refuses a value outside the possible range without storing it, and says why', () => {
+    mount(<Harness def={CEPH_SCHEMA} />);
+    const sna = input(/^SNA/);
+    typeInto(sna, '85');
+    typeInto(sna, '400');
+    expect(latest!.sna).toBe(85); // still the last good value
+    expect($('[role="alert"]', fieldBox(sna))!.textContent).toBe('Enter a value between 55 and 110.');
+    expect(sna.getAttribute('aria-invalid')).toBe('true');
+    blur(sna);
+    expect(sna.value).toBe('85'); // leaving the field puts the stored value back
+    expect($('[role="alert"]', fieldBox(sna))).toBeNull();
+  });
+
+  it('accepts a comma or Arabic digits, and does not complain while a number is half typed', () => {
+    mount(<Harness def={CEPH_SCHEMA} />);
+    const sna = input(/^SNA/);
+    typeInto(sna, '83,5');
+    expect(latest!.sna).toBe(83.5);
+    typeInto(sna, '-');
+    expect($('[role="alert"]', fieldBox(sna))).toBeNull();
+    typeInto(sna, '٨٤');
+    expect(latest!.sna).toBe(84);
+    typeInto(sna, 'abc');
+    expect($('[role="alert"]', fieldBox(sna))).toBeTruthy();
+  });
+
+  it('removes the value when the field is emptied', () => {
+    mount(<Harness def={CEPH_SCHEMA} initial={{ sna: 85 }} />);
+    const sna = input(/^SNA/);
+    expect(sna.value).toBe('85');
+    typeInto(sna, '');
+    expect('sna' in latest!).toBe(false);
+    expect($('[data-status]', fieldBox(sna))).toBeNull();
+  });
+
+  it('counts what is filled and what is outside the norm in each section', () => {
+    mount(<Harness def={CEPH_SCHEMA} initial={{ sna: 90, snb: 80 }} />);
+    const head = $('#ceph-skeletal')!.parentElement!;
+    expect(head.textContent).toContain('3 of 4 filled'); // ANB is calculated, so it counts
+    expect(head.textContent).toContain('2 outside the norm'); // SNA and the calculated ANB
+    typeInto(input(/^SNA/), '82');
+    expect($('#ceph-skeletal')!.parentElement!.textContent).toContain('0 of 4'.replace('0', '3')); // still three
+  });
+});
+
+describe('selects, scores and text', () => {
+  it('picks one option from chips and flags a Class II molar', () => {
+    mount(<Harness def={ORTHO_SCHEMA} />);
+    const group = $('[role="radiogroup"][aria-labelledby]')!;
+    const label = document.getElementById(group.getAttribute('aria-labelledby')!)!.textContent;
+    expect(label).toBe('Molar relationship — right');
+    click(button('Class II', group));
+    expect(latest!.molarR).toBe('II');
+    expect(button('Class II', group)!.getAttribute('aria-checked')).toBe('true');
+    expect($('[data-status]', group.parentElement!)!.getAttribute('data-status')).toBe('flag');
+    click(button('Class I', group));
+    expect(latest!.molarR).toBe('I');
+    click(button('Class I', group)); // a second tap clears
+    expect('molarR' in latest!).toBe(false);
+  });
+
+  it('picks several habits', () => {
+    mount(<Harness def={ORTHO_SCHEMA} />);
+    const group = $$('[role="group"][aria-labelledby]').find((g) => document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent === 'Oral habits')!;
+    click(button('Digit sucking', group));
+    click(button('Bruxism', group));
+    expect(latest!.habits).toEqual(['digit', 'bruxism']);
+    click(button('Digit sucking', group));
+    expect(latest!.habits).toEqual(['bruxism']);
+    click(button('Bruxism', group));
+    expect('habits' in latest!).toBe(false);
+  });
+
+  it('adds up a score, shows its band, and edits short text', () => {
+    mount(<Harness def={TOY} />);
+    const fs = $('fieldset')!;
+    expect(fs.textContent).toContain('Risk');
+    click($$('input[type="checkbox"]', fs)[0]);
+    expect(latest!.risk).toEqual({ snore: true });
+    expect(fs.textContent).toContain('Low risk');
+    click($$('input[type="checkbox"]', fs)[2]); // weight 2
+    expect(fs.textContent).toContain('High risk');
+    typeInto(input('Note'), 'hello');
+    expect(latest!.note).toBe('hello');
+    expect(input('Note').maxLength).toBe(10);
+  });
+});
+
+describe('teeth field', () => {
+  it('chooses teeth in the picker and reads them (crossbite)', async () => {
+    mount(<Harness def={ORTHO_SCHEMA} />);
+    click(button('Choose teeth'));
+    await flush();
+    const dlg = $('[role="dialog"]')!;
+    expect(dlg).toBeTruthy();
+    click($('[data-fdi="16"]', dlg));
+    click($('[data-fdi="26"]', dlg));
+    expect($('[data-fdi="16"]', dlg)!.getAttribute('aria-pressed')).toBe('true');
+    click(button('Use 2 teeth', dlg));
+    await flush(600); // the sheet slides away before it is removed
+    expect(latest!.crossbite).toEqual(['16', '26']);
+    expect($('[role="dialog"]')).toBeNull();
+    expect(document.body.textContent).toContain('Bilateral posterior crossbite');
+    expect(button('Change teeth')).toBeTruthy();
+  });
+
+  it('cancelling leaves the teeth as they were', async () => {
+    mount(<Harness def={ORTHO_SCHEMA} initial={{ crossbite: ['11'] }} />);
+    click(button('Change teeth'));
+    await flush();
+    click($('[data-fdi="16"]', $('[role="dialog"]')!));
+    click(button('Cancel', $('[role="dialog"]')!));
+    await flush(600);
+    expect(latest!.crossbite).toEqual(['11']);
+  });
+});
+
+describe('suggested for this case', () => {
+  const ceph = { sna: 86, snb: 79 }; // ANB 7: Class II
+
+  const chip = (text: string) => $$<HTMLButtonElement>('section[aria-labelledby="sugg-title"] li > button:first-child').find((b) => b.textContent!.includes(text))!;
+
+  it('shows chips with where they would go, and adds nothing by itself', () => {
+    mount(<Harness def={CEPH_SCHEMA} initial={ceph} />);
+    const strip = $('section[aria-labelledby="sugg-title"]')!;
+    expect(strip.textContent).toContain('Suggested for this case');
+    expect(strip.textContent).toContain('Class II skeletal');
+    expect(strip.textContent).toContain('Problem list · Skeletal');
+    expect(strip.textContent).toContain('Key findings');
+    expect(useEditor.getState().c!.problem).toEqual({});
+    expect(useEditor.getState().c!.findings).toEqual([]);
+  });
+
+  it('adds a chip to the right problem column once, then shows it as added', () => {
+    mount(<Harness def={CEPH_SCHEMA} initial={ceph} />);
+    click(chip('Class II skeletal'));
+    const c = useEditor.getState().c!;
+    // ortho problem columns: Pathology, Skeletal, Dental, Soft tissue → "Skeletal" is column 1
+    expect(c.problem['1']).toEqual([{ text: 'Class II skeletal', hl: false }]);
+    expect(chip('Class II skeletal').disabled).toBe(true);
+    expect(chip('Class II skeletal').textContent).toContain('Added');
+    click(chip('Class II skeletal'));
+    expect(useEditor.getState().c!.problem['1']).toHaveLength(1);
+  });
+
+  it('adds a finding, flagged when the rule says so', () => {
+    mount(<Harness def={ORTHO_SCHEMA} initial={{ overjet: 7 }} />);
+    click(chip('Increased OJ'));
+    expect(useEditor.getState().c!.findings).toEqual([{ text: 'Increased OJ', flag: true }]);
+  });
+
+  it('adds a plan chip to the matching plan row', () => {
+    mount(<Harness def={ORTHO_SCHEMA} initial={{ crowdingU: 9 }} />);
+    click(chip('Therapeutic extraction'));
+    const row = useEditor.getState().c!.plan.find((r) => r.label === 'Extractions')!;
+    expect(row.values).toEqual(['Therapeutic extraction']);
+  });
+
+  it('is one undo step, and the chip comes back after the undo', () => {
+    mount(<Harness def={CEPH_SCHEMA} initial={ceph} />);
+    const past = useEditor.getState().past.length;
+    click(chip('Class II skeletal'));
+    expect(useEditor.getState().past.length).toBe(past + 1);
+    act(() => useEditor.getState().undo());
+    expect(useEditor.getState().c!.problem['1'] ?? []).toEqual([]);
+    expect(chip('Class II skeletal').disabled).toBe(false);
+  });
+
+  it('knows a chip the case already has (typed by hand) and does not duplicate it', () => {
+    const c = startCase();
+    c.problem['1'] = [{ text: 'class ii skeletal', hl: true }];
+    useEditor.setState({ c: structuredClone(c) });
+    mount(<Harness def={CEPH_SCHEMA} initial={ceph} />);
+    expect(chip('Class II skeletal').disabled).toBe(true);
+    expect(chip('Class II skeletal').textContent).toContain('Added');
+  });
+
+  it('can be dismissed, kept with the widget data, and brought back', () => {
+    mount(<Harness def={CEPH_SCHEMA} initial={ceph} />);
+    const dismiss = $$<HTMLButtonElement>('button').find((b) => b.getAttribute('aria-label') === 'Dismiss suggestion “Maxillary prognathism”')!;
+    click(dismiss);
+    expect(latest!._dismissed).toEqual(['problem|skeletal|maxillary prognathism']);
+    expect($('section[aria-labelledby="sugg-title"]')!.textContent).not.toContain('Maxillary prognathism');
+    click(button('Show 1 dismissed'));
+    expect($('section[aria-labelledby="sugg-title"]')!.textContent).toContain('Maxillary prognathism');
+    click(chip('Maxillary prognathism')); // tapping a dismissed chip restores it instead of adding it
+    expect(latest!._dismissed).toEqual([]);
+    expect(useEditor.getState().c!.problem['1']).toBeUndefined();
+  });
+
+  it('offers nothing for a specialty that has no matching column or row', () => {
+    startCase('endo');
+    mount(<Harness def={CEPH_SCHEMA} initial={{ sna: 86, snb: 79 }} specialty="endo" />);
+    // findings still have a place (every specialty has key findings), problem chips do not
+    const strip = $('section[aria-labelledby="sugg-title"]')!;
+    expect(strip.textContent).toContain('Class II');
+    expect(strip.textContent).not.toContain('Class II skeletal');
+  });
+
+  it('is not shown without any reading', () => {
+    mount(<Harness def={CEPH_SCHEMA} />);
+    expect($('section[aria-labelledby="sugg-title"]')).toBeNull();
+  });
+});
+
+describe('edits go through onChange (so they are part of undo and autosave)', () => {
+  it('calls onChange for every edit and never mutates what it was given', () => {
+    const initial = Object.freeze({ formatVersion: 1, sna: 85 });
+    mount(<Harness def={CEPH_SCHEMA} initial={initial} />);
+    typeInto(input(/^SNB/), '80');
+    expect(changes).toBe(1);
+    expect(latest).toMatchObject({ formatVersion: 1, sna: 85, snb: 80 });
+    expect(initial).toEqual({ formatVersion: 1, sna: 85 });
+  });
+
+  it('keeps keys it does not know', () => {
+    mount(<Harness def={CEPH_SCHEMA} initial={{ future: 'x', sna: 85 }} />);
+    typeInto(input(/^SNB/), '80');
+    expect(latest!.future).toBe('x');
+  });
+});
+
+describe('Arabic and RTL', () => {
+  it('speaks Arabic, keeps every number input left-to-right, and keeps the clinical terms in English', async () => {
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    mount(<Harness def={CEPH_SCHEMA} initial={{ sna: 86, snb: 79 }} />);
+    expect($$('h4').map((h) => h.textContent)).toContain('الهيكل (أمامي–خلفي)');
+    for (const inp of $$<HTMLInputElement>('input')) {
+      expect(inp.getAttribute('dir')).toBe('ltr');
+      expect(inp.inputMode).toBe('decimal');
+      expect(inp.parentElement!.getAttribute('dir')).toBe('ltr'); // the unit stays on the right of the number
+    }
+    expect(document.body.textContent).toContain('علاقة هيكلية Class II');
+    expect(document.body.textContent).toContain('مقترحات لهذه الحالة');
+    expect(document.body.textContent).toContain('المعدل ' + String.fromCharCode(0x2066) + '82 ± 2°' + String.fromCharCode(0x2069));
+    expect($('[data-status]')!.textContent).toBe('مرتفع');
+    document.documentElement.dir = 'ltr';
+  });
+});
