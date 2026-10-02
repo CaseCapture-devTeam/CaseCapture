@@ -90,9 +90,6 @@ const isRtlAt = (el: Element | null) => {
   if (typeof getComputedStyle === 'function' && el && getComputedStyle(el).direction === 'rtl') return true;
   return (el?.closest('[dir]') ?? document.documentElement).getAttribute('dir') === 'rtl';
 };
-const stopTouchScroll = (e: TouchEvent) => {
-  if (e.cancelable) e.preventDefault();
-};
 
 export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipTone, reorderable, editable }: Props) {
   const { t } = useTranslation();
@@ -167,6 +164,23 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   const live = useRef({ values, commit });
   live.current = { values, commit };
   useEffect(() => () => session.current?.finish(false), []);
+
+  // While a chip is being dragged by touch, the page must not scroll under the finger. The blocker is registered ONCE,
+  // up front, on the outer box (always mounted, unlike the <ul>, which only exists once there are chips), and not
+  // when the long press fires: iOS Safari decides at touchstart whether a touch can still be cancelled, so a
+  // touchmove listener added later (a window listener inside activate(), as this used to be) is ignored, the page
+  // scrolls, pointercancel ends the drag, and dragging straight down does nothing. It must be a native listener with
+  // { passive: false } (React's onTouchMove is passive), and it only cancels once the drag is active, so a quick swipe
+  // that starts on a chip (touch-pan-y) still scrolls the page. Do not "simplify" this back to a late listener.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!reorderable || !box) return;
+    const blockScroll = (e: TouchEvent) => {
+      if (session.current?.active && e.cancelable) e.preventDefault();
+    };
+    box.addEventListener('touchmove', blockScroll, { passive: false });
+    return () => box.removeEventListener('touchmove', blockScroll);
+  }, [reorderable]);
 
   /** Add ready-made values (suggestions): never split, so a preset that contains a comma stays whole. */
   const addExact = (raws: string[]) => {
@@ -259,7 +273,8 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     const update = () => {
       const others = moveItem(range, s.i, s.to).filter((k) => k !== s.i);
       const rects = others.flatMap((k) => liEls.current[k]?.getBoundingClientRect() ?? []);
-      s.to = indexFromPoint(rects, s.px, s.py, rtl);
+      // The dragged chip's own placeholder tells indexFromPoint whether a one-chip row is its row or a row below/above it.
+      s.to = indexFromPoint(rects, s.px, s.py, rtl, liEls.current[s.i]?.getBoundingClientRect());
       setDrag({ from: s.i, to: s.to, x: s.px, y: s.py, offX: s.offX, offY: s.offY, w: s.w });
     };
     const tick = () => {
@@ -275,7 +290,6 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
       s.active = true;
       window.clearTimeout(s.timer);
       if (s.type === 'touch') navigator.vibrate?.(10);
-      window.addEventListener('touchmove', stopTouchScroll, { passive: false });
       document.body.style.userSelect = 'none';
       window.getSelection()?.removeAllRanges();
       update();
@@ -308,7 +322,6 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('keydown', onEsc);
-      window.removeEventListener('touchmove', stopTouchScroll);
       document.body.style.userSelect = '';
       if (session.current === s) session.current = null;
       if (!s.active) return;

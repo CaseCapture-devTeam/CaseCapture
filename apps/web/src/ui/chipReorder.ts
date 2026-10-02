@@ -42,13 +42,27 @@ export function cancelsLongPress(dx: number, dy: number): boolean {
   return Math.hypot(dx, dy) > LONG_PRESS_TOLERANCE;
 }
 
+/** Whether two boxes share some vertical extent (touching edges do not count). */
+function overlapsVertically(a: Box, b: { top: number; bottom: number }): boolean {
+  return a.top < b.bottom && a.bottom > b.top;
+}
+
 /**
  * Where a dragged chip would land if dropped at (x, y). `rects` are the boxes of the OTHER chips in reading (DOM) order
  * and the result is the final index of the dragged chip (0 = first, rects.length = last).
  * Rows are found from the boxes (so wrapped flex rows work); within the nearest row the chip goes before the first
  * sibling whose centre lies ahead of the pointer in reading direction (`rtl` flips that).
+ *
+ * `self` is the dragged chip's own box (its placeholder in the list). It fixes narrow screens, where a long chip fills a
+ * whole row, so a straight vertical drag never changes the "slot inside the row" and the last slot cannot be reached:
+ * - when the nearest row holds a single chip and `self` is NOT in that row, the vertical middle of that row decides
+ *   (above it: before the chip, below it: after the chip), whatever x is;
+ * - when the pointer is below the last row, the chip goes last.
+ * A single-chip row that `self` shares keeps the x rule: with chips A, B on one row and A dragged, B is the only other
+ * chip, and a y rule there would reorder a chip that was only pressed in its lower half and never moved.
+ * Without `self` the function behaves exactly as it always did (including for a pointer below the last row).
  */
-export function indexFromPoint(rects: readonly Box[], x: number, y: number, rtl: boolean): number {
+export function indexFromPoint(rects: readonly Box[], x: number, y: number, rtl: boolean, self?: Box): number {
   if (rects.length === 0) return 0;
   const rows: { top: number; bottom: number; from: number; to: number }[] = [];
   rects.forEach((r, i) => {
@@ -59,6 +73,7 @@ export function indexFromPoint(rects: readonly Box[], x: number, y: number, rtl:
       row.bottom = Math.max(row.bottom, r.bottom);
     } else rows.push({ top: r.top, bottom: r.bottom, from: i, to: i });
   });
+  if (self && y > rows[rows.length - 1]!.bottom) return rects.length;
   let best = rows[0]!;
   let bestDist = Infinity;
   for (const row of rows) {
@@ -67,6 +82,9 @@ export function indexFromPoint(rects: readonly Box[], x: number, y: number, rtl:
       best = row;
       bestDist = d;
     }
+  }
+  if (self && best.from === best.to && !overlapsVertically(self, best)) {
+    return y < (best.top + best.bottom) / 2 ? best.from : best.from + 1;
   }
   for (let i = best.from; i <= best.to; i++) {
     const r = rects[i]!;

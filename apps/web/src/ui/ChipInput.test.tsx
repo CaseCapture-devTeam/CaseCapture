@@ -368,6 +368,144 @@ describe('ChipInput edit and reorder', () => {
       ptr(window, 'pointerup', 5, 10, 'touch');
       expect(texts()).toEqual(['C', 'A', 'B']);
     });
+
+    // Narrow phone: every chip fills a whole row, so the rows stack (200x30 boxes, 40px apart, in DOM order).
+    const stackRects = () => {
+      HTMLLIElement.prototype.getBoundingClientRect = function (this: HTMLLIElement) {
+        const y = [...this.parentElement!.children].indexOf(this) * 40;
+        return { left: 0, right: 200, top: y, bottom: y + 30, width: 200, height: 30, x: 0, y, toJSON: () => ({}) } as DOMRect;
+      };
+    };
+    const touchmove = (target: EventTarget, cancelable = true) => {
+      const e = new Event('touchmove', { bubbles: true, cancelable });
+      target.dispatchEvent(e);
+      return e;
+    };
+    const holdAndRelease = (main: HTMLElement, x: number, y: number, moves: [number, number][]) => {
+      ptr(main, 'pointerdown', x, y, 'touch');
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      for (const [mx, my] of moves) ptr(window, 'pointermove', mx, my, 'touch');
+      const [ex, ey] = moves.length ? moves[moves.length - 1]! : [x, y];
+      ptr(window, 'pointerup', ex, ey, 'touch');
+    };
+
+    // x never changes (x = 50 is left of every chip's centre, where the old row-and-x rule could never reach a later slot);
+    // the finger only goes straight down, through the chips in between.
+    const straightDown: { to: string; moves: [number, number][]; expected: string[] }[] = [
+      { to: 'the middle of the next chip', moves: [[50, 40], [50, 60]], expected: ['B', 'A', 'C'] },
+      { to: 'the last chip', moves: [[50, 40], [50, 60], [50, 100]], expected: ['B', 'C', 'A'] },
+    ];
+    for (const { to, moves, expected } of straightDown) {
+      it(`touch, stacked chips: a long press then a purely vertical move down to ${to} reorders`, () => {
+        vi.useFakeTimers();
+        stackRects();
+        const el = mount(<Reorder initial={three} />);
+        holdAndRelease(mainOf(el, 'A'), 50, 10, moves);
+        expect(texts()).toEqual(expected);
+      });
+    }
+
+    it('touch, stacked chips: a purely vertical move upwards also reorders', () => {
+      vi.useFakeTimers();
+      stackRects();
+      const el = mount(<Reorder initial={three} />);
+      holdAndRelease(mainOf(el, 'C'), 150, 90, [[150, 60], [150, 40], [150, 5]]); // x = 150 is right of the centres
+      expect(texts()).toEqual(['C', 'A', 'B']);
+    });
+
+    it.each([
+      ['A', 10, 28],
+      ['A', 40, 29],
+      ['B', 70, 28],
+      ['B', 100, 29],
+    ])('touch, two chips on one row: a long press on %s (x %i, y %i) released without moving leaves the order alone', (name, x, y) => {
+      vi.useFakeTimers();
+      const el = mount(<Reorder initial={[{ text: 'A' }, { text: 'B' }]} />);
+      ptr(mainOf(el, name), 'pointerdown', x, y, 'touch');
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(document.body.querySelector('.fixed')).not.toBeNull(); // the chip was picked up
+      ptr(window, 'pointerup', x, y, 'touch');
+      expect(texts()).toEqual(['A', 'B']);
+    });
+
+    describe('page scroll is blocked only while a chip is being dragged', () => {
+      const attach = (spy: { mock: { calls: readonly (readonly unknown[])[]; contexts: readonly unknown[] } }) =>
+        spy.mock.calls
+          .map((c, n) => ({ type: c[0], fn: c[1], passive: (c[2] as AddEventListenerOptions | undefined)?.passive, target: spy.mock.contexts[n] }))
+          .filter((c) => c.type === 'touchmove');
+
+      const checkBlocking = (el: HTMLElement) => {
+        const main = mainOf(el, 'A');
+        ptr(main, 'pointerdown', 10, 10, 'touch');
+        expect(touchmove(main).defaultPrevented).toBe(false); // waiting for the long press: a swipe still scrolls
+        act(() => {
+          vi.advanceTimersByTime(400);
+        });
+        expect(touchmove(main).defaultPrevented).toBe(true); // dragging: the page must not scroll
+        const notCancelable = new Event('touchmove', { bubbles: true, cancelable: false });
+        const spy = vi.spyOn(notCancelable, 'preventDefault');
+        main.dispatchEvent(notCancelable);
+        expect(spy).not.toHaveBeenCalled(); // a touch that can no longer be cancelled is left alone
+        ptr(window, 'pointerup', 10, 10, 'touch');
+        expect(touchmove(main).defaultPrevented).toBe(false); // released: scrolling is back
+      };
+
+      it('a cancelable touchmove on a chip is prevented only once the long press has fired', () => {
+        vi.useFakeTimers();
+        checkBlocking(mount(<Reorder initial={three} />));
+      });
+
+      it('the same holds for a field that was mounted empty and filled afterwards', () => {
+        vi.useFakeTimers();
+        const el = mount(<Reorder initial={[]} />);
+        expect(el.querySelector('ul')).toBeNull(); // no list yet, so nothing to hang a listener on but the outer box
+        type(el.querySelector('input')!, 'A, B, C,');
+        expect(texts()).toEqual(['A', 'B', 'C']);
+        checkBlocking(el);
+      });
+
+      it('one non-passive listener sits on the outer box from the start, none on window, and it is removed on unmount', () => {
+        vi.useFakeTimers();
+        const add = vi.spyOn(EventTarget.prototype, 'addEventListener');
+        const remove = vi.spyOn(EventTarget.prototype, 'removeEventListener');
+        try {
+          const el = mount(<Reorder initial={three} />);
+          const blockers = attach(add).filter((c) => c.passive === false); // React's own root listener is passive
+          expect(blockers).toHaveLength(1);
+          const box = blockers[0]!.target as HTMLElement;
+          expect(el.contains(box)).toBe(true);
+          expect(box.querySelector('ul')).not.toBeNull();
+          expect(box.parentElement?.getAttribute('dir')).toBe('ltr'); // the ChipInput's own outer box, not the <ul>
+
+          // Picking up, dragging and dropping never touch window.
+          holdAndRelease(mainOf(el, 'A'), 10, 10, [[200, 10]]);
+          expect(texts()).toEqual(['B', 'C', 'A']);
+          expect(attach(add).filter((c) => c.target === window)).toHaveLength(0);
+          expect(attach(add).filter((c) => c.passive === false)).toHaveLength(1);
+
+          expect(remove.mock.calls.some((c, n) => c[0] === 'touchmove' && c[1] === blockers[0]!.fn && remove.mock.contexts[n] === box)).toBe(false);
+          act(() => root!.unmount());
+          expect(remove.mock.calls.some((c, n) => c[0] === 'touchmove' && c[1] === blockers[0]!.fn && remove.mock.contexts[n] === box)).toBe(true);
+        } finally {
+          add.mockRestore();
+          remove.mockRestore();
+        }
+      });
+
+      it('a field that is not reorderable adds no blocker at all', () => {
+        const add = vi.spyOn(EventTarget.prototype, 'addEventListener');
+        try {
+          mount(<Harness initial={[{ text: 'A' }, { text: 'B' }]} />);
+          expect(attach(add).filter((c) => c.passive === false)).toHaveLength(0);
+        } finally {
+          add.mockRestore();
+        }
+      });
+    });
   });
 
   it('names the text box after the section it belongs to', () => {
