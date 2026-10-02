@@ -1,5 +1,7 @@
 /** Core domain model — shared by the editor, storage, learning and export engines. */
 
+import type { CompositeInfo, EditRecipe } from '@casecapture/shared';
+
 export type SpecialtyId = string;
 export type CaseStatus = 'draft' | 'active' | 'completed' | 'archived';
 export type PhotoKind = 'face' | 'intra' | 'opg' | 'ceph' | 'rad' | 'during' | 'final' | 'profile' | 'steps' | 'unused';
@@ -151,6 +153,16 @@ export interface PhotoRecord {
   pending?: boolean;
   /** The thumbnail was not in Google Drive when this photo was restored: `thumb` is a neutral placeholder, to be fetched again later. Never uploaded. */
   thumbPlaceholder?: boolean;
+  /**
+   * The untouched picture (the ≤2560px image as it was when first added), kept only once the photo has been edited. `blob` and
+   * `thumb` always hold the RENDERED result, so everything that shows or exports a picture needs no knowledge of editing; this is
+   * only for "edit again" and "reset to original". Travels with the photo to Google Drive and into a .ccbackup file.
+   */
+  orig?: Blob;
+  /** How `orig` was turned into `blob` (rotate, crop, brightness, annotations). Present exactly when `orig` is. */
+  edit?: EditRecipe;
+  /** This photo is a before/after picture made from two other photos of the case (see `BeforeAfterDialog`). Its own picture is `blob`. */
+  composite?: CompositeInfo;
   /** When this photo was last copied to the dentist's Google Drive. */
   driveSyncedAt?: number | null;
   /** What was uploaded to Drive for this photo (sizes of the full image and thumbnail, dimensions, type). Lets a change that only moved or renamed the photo skip uploading the picture again. */

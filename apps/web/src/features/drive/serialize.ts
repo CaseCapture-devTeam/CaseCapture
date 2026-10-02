@@ -1,3 +1,4 @@
+import { parseCompositeInfo, parseEditRecipe } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { LibraryData } from '@/storage/backup';
 
@@ -10,7 +11,7 @@ import type { LibraryData } from '@/storage/backup';
 
 export const FORMAT_VERSION = 1;
 
-export type BackupPhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'driveFileId' | 'driveSyncedAt' | 'driveSig' | 'thumbPlaceholder'> & {
+export type BackupPhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig' | 'driveFileId' | 'driveSyncedAt' | 'driveSig' | 'thumbPlaceholder'> & {
   /** What the pictures in Drive look like (see `photoSignature`): lets another device tell whether the image itself changed, not just its details. */
   sig?: string;
 };
@@ -33,17 +34,28 @@ export function caseBackupFile(c: CaseRecord, photos: readonly PhotoRecord[], sa
     case: caseFields,
     photos: [...photos]
       .sort((a, b) => a.order - b.order)
-      .map(({ blob, thumb, driveFileId: _file, driveSyncedAt: _synced, driveSig, thumbPlaceholder, ...meta }) => {
+      .map(({ blob, thumb, orig, driveFileId: _file, driveSyncedAt: _synced, driveSig, thumbPlaceholder, ...meta }) => {
         // A photo whose full image (or real thumbnail) is not on this device yet was restored: what is in Drive for it is what
         // it was restored from, so say that instead of describing the stand-in pictures.
-        const sig = meta.pending || thumbPlaceholder ? (driveSig ?? undefined) : photoSignature({ blob, thumb, w: meta.w, h: meta.h, mime: meta.mime });
+        const sig = meta.pending || thumbPlaceholder ? (driveSig ?? undefined) : photoSignature({ blob, thumb, orig, w: meta.w, h: meta.h, mime: meta.mime });
         return sig ? { ...meta, sig } : meta;
       }),
   };
 }
 
-/** What was uploaded for a photo's pictures: if it is unchanged, the pictures need not be uploaded again. */
-export const photoSignature = (p: Pick<PhotoRecord, 'blob' | 'thumb' | 'w' | 'h' | 'mime'>): string => `${p.blob.size}:${p.thumb.size}:${p.w}x${p.h}:${p.mime}`;
+/**
+ * What was uploaded for a photo's pictures: if it is unchanged, the pictures need not be uploaded again. The first part is always the
+ * size of the full image. An edited photo adds `:o<size of its original>`, so the first edit, and any change of the original, count
+ * as a change. (The recipe itself is not part of it: it is in the case file, and an edit that changes the picture changes its size.)
+ */
+export const photoSignature = (p: Pick<PhotoRecord, 'blob' | 'thumb' | 'w' | 'h' | 'mime'> & { orig?: Blob | undefined }): string =>
+  `${p.blob.size}:${p.thumb.size}:${p.w}x${p.h}:${p.mime}${p.orig ? `:o${p.orig.size}` : ''}`;
+
+/** The size of the original that a signature says was uploaded, or undefined when it holds none. */
+export const origSizeOfSignature = (sig: string | null | undefined): number | undefined => {
+  const m = /:o(\d+)$/.exec(sig ?? '');
+  return m ? Number(m[1]) : undefined;
+};
 
 /* ------------------------------ reading a backup back ------------------------------ */
 
@@ -75,6 +87,18 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
   for (const p of raw.photos) {
     if (!isObj(p) || !isStr(p.id) || !p.id || ids.has(p.id) || !isNum(p.order) || !isNum(p.w) || !isNum(p.h) || !isStr(p.mime) || !isNum(p.createdAt)) return { ok: false, reason: 'corrupt' };
     ids.add(p.id);
+    // How a photo was edited and what a before/after picture is made from: read tolerantly (a value from a newer app version, or a
+    // damaged one, is repaired or dropped: the photo then simply has no edit history).
+    if ('edit' in p) {
+      const edit = parseEditRecipe(p.edit);
+      if (edit) p.edit = edit;
+      else delete p.edit;
+    }
+    if ('composite' in p) {
+      const composite = parseCompositeInfo(p.composite);
+      if (composite) p.composite = composite;
+      else delete p.composite;
+    }
   }
   return { ok: true, file: raw as unknown as CaseBackupFile };
 }

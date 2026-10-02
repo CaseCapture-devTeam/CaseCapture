@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, Camera, Check, ChevronDown, Crown, Ellipsis, History, ImagePlus, Sparkles, Star, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, Check, ChevronDown, Columns2, Crown, Ellipsis, History, ImagePlus, Pencil, Sparkles, Star, Trash2, Upload } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { photoCategoriesFor, type PhotoCategory } from '@/features/specialties/catalog';
 import { addPhotos, deletePhoto, recategorize, reorderPhotos, restorePhoto, setPhotoCover } from '@/features/photos/service';
@@ -11,6 +11,10 @@ import { useLightbox } from '@/ui/Lightbox';
 import { objectUrl, useMediaQuery } from '@/lib/hooks';
 import { COVER_MAX, coverPreview } from './coverStrip';
 import { PendingBadge } from '@/features/drive/PendingPhotos';
+
+// The editors are heavy (canvas drawing, handles, gestures) and only needed on request: they load as their own chunks.
+const EditorDialog = lazy(() => import('@/features/photos/editor/EditorDialog'));
+const BeforeAfterDialog = lazy(() => import('@/features/photos/editor/BeforeAfterDialog'));
 
 export function PhotosStep() {
   const { t } = useTranslation();
@@ -25,6 +29,8 @@ export function PhotosStep() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [flashId, setFlashId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<PhotoRecord | null>(null);
+  const [maker, setMaker] = useState<{ editing: PhotoRecord | null; leftId: string | null; rightId: string | null } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
 
@@ -53,9 +59,31 @@ export function PhotosStep() {
     return () => window.removeEventListener('paste', onPaste);
   }, []);
 
+  /** The photos a before/after picture can be made from (made pictures are not offered again). */
+  const plain = useMemo(() => photos.filter((p) => !p.composite), [photos]);
+  const plainIds = useMemo(() => new Set(plain.map((p) => p.id)), [plain]);
+  /** Edit a photo: a before/after picture opens the maker (while both its photos are still in the case), anything else the editor. */
+  const startEdit = (p: PhotoRecord) => {
+    if (p.composite && plainIds.has(p.composite.leftId) && plainIds.has(p.composite.rightId)) setMaker({ editing: p, leftId: null, rightId: null });
+    else setEditing(p);
+  };
+  /** The maker, with the case's "before" and "after" photos filled in (and `p` in the slot that fits it). */
+  const startMaker = (p?: PhotoRecord) => {
+    let leftId = c.beforeIds.find((id) => plainIds.has(id)) ?? null;
+    let rightId = c.afterIds.find((id) => plainIds.has(id)) ?? null;
+    if (p) {
+      if (c.afterIds.includes(p.id) && !c.beforeIds.includes(p.id)) rightId = p.id;
+      else leftId = p.id;
+    }
+    setMaker({ editing: null, leftId, rightId });
+  };
+  const afterEdit = async () => {
+    await useEditor.getState().refreshPhotos();
+  };
+
   const openPhoto = (p: PhotoRecord) => {
     const sorted = [...photos].sort((a, b) => a.order - b.order);
-    const items = sorted.map((x) => ({ src: objectUrl(x.blob)!, caption: x.name }));
+    const items = sorted.map((x) => ({ src: objectUrl(x.blob)!, caption: x.name, origSrc: x.orig ? objectUrl(x.orig) : undefined, onEdit: () => startEdit(x) }));
     const idx = sorted.findIndex((x) => x.id === p.id);
     openLb(items, idx);
   };
@@ -95,7 +123,17 @@ export function PhotosStep() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionTitle title={t('steps.photos')} subtitle={t('photos.subtitle')} />
+      <SectionTitle
+        title={t('steps.photos')}
+        subtitle={t('photos.subtitle')}
+        aside={
+          plain.length >= 2 ? (
+            <Button variant="secondary" size="sm" icon={<Columns2 className="size-4" aria-hidden />} onClick={() => startMaker()}>
+              {t('photoEditor.makeBeforeAfter')}
+            </Button>
+          ) : undefined
+        }
+      />
 
       <div className="grid gap-6 xl:grid-cols-[1fr_260px]">
         <div className="order-2 flex min-w-0 flex-col gap-6 xl:order-1">
@@ -215,6 +253,9 @@ export function PhotosStep() {
                           flash={flashId === p.id}
                           onOpen={() => openPhoto(p)}
                           onMove={(dir) => void moveWithinCategory(p, dir)}
+                          onEdit={() => startEdit(p)}
+                          onEditPicture={() => setEditing(p)}
+                          onBeforeAfter={plain.length >= 2 && !p.composite ? () => startMaker(p) : undefined}
                         />
                       ))}
                     </div>
@@ -263,6 +304,23 @@ export function PhotosStep() {
           </Card>
         </div>
       </div>
+
+      <Suspense fallback={null}>
+        {editing && <EditorDialog key={editing.id} photo={editing} specialty={c.specialty} onClose={() => setEditing(null)} onSaved={afterEdit} />}
+        {maker && (
+          <BeforeAfterDialog
+            caseId={c.id}
+            specialty={c.specialty}
+            photos={photos}
+            cats={cats}
+            editing={maker.editing}
+            initialLeftId={maker.leftId}
+            initialRightId={maker.rightId}
+            onClose={() => setMaker(null)}
+            onSaved={afterEdit}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }
@@ -379,6 +437,9 @@ function PhotoCard({
   flash,
   onOpen,
   onMove,
+  onEdit,
+  onEditPicture,
+  onBeforeAfter,
 }: {
   p: PhotoRecord;
   c: CaseRecord;
@@ -388,6 +449,10 @@ function PhotoCard({
   flash: boolean;
   onOpen: () => void;
   onMove: (dir: -1 | 1) => void;
+  onEdit: () => void;
+  /** For a before/after picture: edit it as a plain picture instead of in the maker. */
+  onEditPicture: () => void;
+  onBeforeAfter?: () => void;
 }) {
   const { t } = useTranslation();
 
@@ -444,18 +509,24 @@ function PhotoCard({
     });
   };
 
-  const badges = [isCover && t('photos.roleCover'), isHero && t('photos.hero'), isBefore && t('photos.before'), isAfter && t('photos.after')].filter(
-    Boolean,
-  ) as string[];
+  const badges = [
+    isCover && t('photos.roleCover'),
+    isHero && t('photos.hero'),
+    isBefore && t('photos.before'),
+    isAfter && t('photos.after'),
+    p.composite && t('photoEditor.beforeAfterBadge'),
+    p.edit && t('photoEditor.edited'),
+  ].filter(Boolean) as string[];
 
   return (
     <Card
       id={`photo-${p.id}`}
-      className={cx('flex scroll-mt-24 flex-col gap-2 overflow-hidden p-2 transition-shadow duration-200', flash && 'ring-2 ring-accent')}
+      className={cx('group/card flex scroll-mt-24 flex-col gap-2 overflow-hidden p-2 transition-shadow duration-200', flash && 'ring-2 ring-accent')}
     >
       <div className="relative overflow-hidden rounded-lg bg-surface-2">
         <button type="button" onClick={onOpen} aria-label={`${t('photos.view')}: ${p.name}`} className="block aspect-[4/3] w-full">
-          <img data-patient-photo src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
+          {/* A before/after picture is wide: the whole of it is shown, not just its middle. */}
+          <img data-patient-photo src={objectUrl(p.thumb)} alt="" className={cx('size-full', p.composite ? 'object-contain' : 'object-cover')} loading="lazy" />
         </button>
         {p.pending && <PendingBadge label />}
         <div className="absolute start-1.5 top-1.5 grid grid-cols-4 gap-1 pointer-coarse:grid-cols-2 pointer-coarse:gap-1.5">
@@ -477,12 +548,27 @@ function PhotoCard({
               </button>
             }
             items={[
-              { label: t('photos.earlier'), icon: <ArrowLeft className="rtl:rotate-180" />, disabled: isFirst, onSelect: () => onMove(-1) },
+              { label: t(p.composite ? 'photoEditor.editPair' : 'photoEditor.edit'), icon: <Pencil />, onSelect: onEdit },
+              ...(p.composite ? [{ label: t('photoEditor.editPicture'), icon: <Pencil />, onSelect: onEditPicture }] : []),
+              ...(onBeforeAfter ? [{ label: t('photoEditor.beforeAfterWithThis'), icon: <Columns2 />, onSelect: onBeforeAfter }] : []),
+              { label: t('photos.earlier'), separatorBefore: true, icon: <ArrowLeft className="rtl:rotate-180" />, disabled: isFirst, onSelect: () => onMove(-1) },
               { label: t('photos.later'), icon: <ArrowRight className="rtl:rotate-180" />, disabled: isLast, onSelect: () => onMove(1) },
               { label: t('common.delete'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => void handleDelete() },
             ]}
           />
         </div>
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label={`${t(p.composite ? 'photoEditor.editPair' : 'photoEditor.edit')}: ${p.name}`}
+          title={t(p.composite ? 'photoEditor.editPair' : 'photoEditor.edit')}
+          className={cx(
+            'absolute end-1.5 top-10 grid size-8 place-items-center rounded-full bg-rail/70 text-white shadow-sm backdrop-blur-sm transition-[opacity,background-color] duration-150 hover:bg-rail',
+            'opacity-0 focus-visible:opacity-100 group-hover/card:opacity-100 pointer-coarse:top-14 pointer-coarse:size-11 pointer-coarse:opacity-100',
+          )}
+        >
+          <Pencil className="size-4" aria-hidden />
+        </button>
         {badges.length > 0 && (
           <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex flex-wrap gap-1" aria-hidden>
             {badges.map((b) => (
@@ -495,6 +581,7 @@ function PhotoCard({
       </div>
       <p className="truncate px-0.5 text-[12.5px] font-medium text-ink-2" title={p.name}>
         {p.name}
+        {p.edit && <span className="sr-only"> ({t('photoEditor.edited')})</span>}
       </p>
       <select
         value={p.category}

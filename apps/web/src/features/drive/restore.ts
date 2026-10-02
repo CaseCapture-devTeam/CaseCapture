@@ -355,6 +355,12 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
         const stand = thumbs.get(m.id) ?? null;
         if (!stand) usedStandIn = true;
         next = { ...next, blob: stand ?? deps.placeholder(), thumb: stand ?? deps.placeholder(), w: m.w, h: m.h, mime: m.mime, pending: true, driveSig: sig ?? null };
+        // The new picture comes with how it was edited and what it is made of; the old original does not belong to it (the new one arrives with the full image).
+        if (m.edit) next.edit = m.edit;
+        else delete next.edit;
+        if (m.composite) next.composite = m.composite;
+        else delete next.composite;
+        delete next.orig;
         if (stand) delete next.thumbPlaceholder;
         else next.thumbPlaceholder = true;
       } else if (!edited && mine.pending && sig && !mine.driveSig) {

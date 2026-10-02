@@ -41,7 +41,7 @@ const chargeReason = z.enum(CHARGE_REASONS);
 const cycleAndReasonAgree = (d: { cycle?: number; reason?: ChargeReason }) =>
   (d.cycle ?? 1) === 1 ? d.reason === undefined || d.reason === 'first' : d.reason !== undefined && d.reason !== 'first';
 
-export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup'] as const;
+export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup', 'photo_edit', 'before_after'] as const;
 
 export const caseStatusSchema = caseStatus;
 
