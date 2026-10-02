@@ -9,18 +9,11 @@ import { Callout } from '../ui/States';
 import { ChipEditor } from './ChipEditor';
 import { ColumnListEditor } from './ColumnListEditor';
 import { IssueLine, TextField } from './ui';
+import type { SpecialtyDraftAdapter } from './adapter';
 import { isKnownWidget, toggleWidget, unknownWidgets } from './photoOps';
 
-/** Everything the tabs of the specialty editor share. */
-export interface TabProps {
-  sp: SpecialtyContent;
-  /** `specialties.items.<id>`: the start of every field's path. */
-  base: string;
-  issues: Record<string, string>;
-  update: (fn: (sp: SpecialtyContent) => SpecialtyContent) => void;
-  /** The only enabled specialty: it cannot be switched off. */
-  lastEnabled: boolean;
-}
+/** Everything the tabs of the specialty editor share: the adapter of whichever screen hosts them (see adapter.ts). */
+export type TabProps = SpecialtyDraftAdapter;
 
 const T = CONTENT_LIMITS.text;
 
@@ -85,7 +78,7 @@ function IconPicker({ value, onChange, path, code }: { value: ContentIcon; onCha
   );
 }
 
-export function BasicsTab({ sp, base, issues, update, lastEnabled }: TabProps) {
+export function BasicsTab({ sp, base, issues, update, lastEnabled = false }: TabProps) {
   const { t } = useTranslation();
   const set = (patch: Partial<SpecialtyContent>) => update((s) => ({ ...s, ...patch }));
   const id = (k: string) => `${base}-${k}`;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -11,6 +11,7 @@ import {
   EyeOff,
   HardDrive,
   ImageUp,
+  LayoutTemplate,
   Pin,
   RotateCcw,
   Search,
@@ -35,14 +36,18 @@ import { Button, Card, Checkbox, EmptyState, Field, IconButton, Input, PageHeade
 import { confirmDialog, toast } from '@/ui/overlays';
 import { AccountTab } from '@/features/auth/AccountTab';
 import { useGlobalFeatures } from '@/features/appconfig/store';
+import { slotOf } from '@/features/templates/identity';
 import { SupportCard } from '@/features/support/SupportCard';
 import { DriveCard } from '@/features/drive/DriveCard';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
 
-type TabId = 'account' | 'profile' | 'defaults' | 'learning' | 'data';
-const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'learning', 'data'];
-const TAB_ICON: Record<TabId, LucideIcon> = { account: CircleUserRound, profile: UserRound, defaults: SlidersHorizontal, learning: Brain, data: Database };
+type TabId = 'account' | 'profile' | 'defaults' | 'templates' | 'learning' | 'data';
+const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'templates', 'learning', 'data'];
+const TAB_ICON: Record<TabId, LucideIcon> = { account: CircleUserRound, profile: UserRound, defaults: SlidersHorizontal, templates: LayoutTemplate, learning: Brain, data: Database };
+
+// The specialty template editor (and the editor tabs it shares with the Owner Console) loads only when this tab is opened.
+const TemplatesPage = lazy(() => import('@/features/templates/TemplatesPage'));
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -104,6 +109,11 @@ export default function SettingsPage() {
           {tab === 'account' && <AccountTab />}
           {tab === 'profile' && <ProfileTab />}
           {tab === 'defaults' && <DefaultsTab />}
+          {tab === 'templates' && (
+            <Suspense fallback={<div role="status" aria-busy aria-label={t('common.loading')} className="h-40 animate-pulse rounded-2xl bg-surface-2 motion-reduce:animate-none" />}>
+              <TemplatesPage />
+            </Suspense>
+          )}
           {tab === 'learning' && <LearningTab />}
           {tab === 'data' && <DataTab />}
           <SupportCard />
@@ -244,15 +254,17 @@ function describeArea(sp: Specialty, area: string, t: TFunction): string {
   if (area === 'findings') return t('steps.findings');
   if (area === 'cc') return t('patient.cc');
   if (area === 'casetype') return t('patient.casetype');
+  // Learned fields are keyed by a column's slot, and by the name a plan row first had (so they survive a rename in the dentist's own template).
   let m = /^problem\.(\d+)$/.exec(area);
-  if (m) return sp.problem[Number(m[1])]?.label || area;
+  if (m) return sp.problem.find((c, i) => slotOf(c, i) === Number(m![1]))?.label || area;
   m = /^steps\.(\d+)$/.exec(area);
-  if (m) return sp.steps[Number(m[1])]?.label || area;
+  if (m) return sp.steps.find((c, i) => slotOf(c, i) === Number(m![1]))?.label || area;
+  const planNamed = (key: string) => sp.plan.find((r) => (r.key ?? r.label).trim().toLowerCase() === key)?.label ?? key;
   m = /^plan\.(.+)$/.exec(area);
-  if (m) return sp.plan.find((r) => r.label.trim().toLowerCase() === m![1])?.label ?? m[1];
+  if (m) return planNamed(m[1]);
   m = /^why\.([^.]+)\.(.+)$/.exec(area);
   if (m) {
-    const planLabel = sp.plan.find((r) => r.label.trim().toLowerCase() === m![1])?.label ?? m[1];
+    const planLabel = planNamed(m[1]);
     return `${t('settings.why', 'Why')}: ${planLabel} → ${m[2]}`;
   }
   return area;

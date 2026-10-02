@@ -5,7 +5,8 @@ import { useEditor, getSpecialty } from '@/app/stores';
 import { caseValues } from '@/features/learning/engine';
 import { planLearnKeys } from './planKeys';
 import { isDiagnosisRow } from '@/features/export/planRows';
-import { uid, eqi } from '@/lib/text';
+import { uid } from '@/lib/text';
+import { matchPlanRow } from '@/features/templates/identity';
 import type { PlanRow } from '@/domain/types';
 import { Button, Card, Field, IconButton, Input, SectionTitle, Segmented } from '@/ui/primitives';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
@@ -19,8 +20,8 @@ export function PlanStep() {
   const presetOfRow = useRef(new Map<string, string>());
   useEffect(() => {
     c.plan.forEach((row) => {
-      const m = sp.plan.find((r) => eqi(r.label, row.label));
-      if (m) presetOfRow.current.set(row.id, m.label);
+      const m = matchPlanRow(sp.plan, row.label);
+      if (m) presetOfRow.current.set(row.id, m.key ?? m.label);
     });
   });
 
@@ -73,11 +74,11 @@ export function PlanStep() {
       <div className="flex flex-col gap-4">
         {diagIdx < 0 && caseTypeCard}
         {c.plan.map((row, i) => {
-          const match = sp.plan.find((r) => eqi(r.label, row.label));
+          const match = matchPlanRow(sp.plan, row.label);
           const values: ChipValue[] = row.values.map((v) => ({ text: v }));
           const keys = planLearnKeys(
             c.specialty,
-            sp.plan.map((r) => r.label),
+            sp.plan,
             row,
             i,
             presetOfRow.current.get(row.id),

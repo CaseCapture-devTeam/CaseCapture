@@ -3,6 +3,7 @@ import { photoCategoriesFor, type PhotoCategory, type Specialty } from '@/featur
 import { DESIGNS, THEMES, type DeckDesign, type DeckTheme } from './styles';
 import { blobToDataUrl } from '@/features/photos/service';
 import { formatAge, formatDoctor } from '@/lib/text';
+import { slotKey } from '@/features/templates/identity';
 import { deckLabels, type DeckLabels } from './labels';
 
 export interface DeckPhoto {
@@ -92,9 +93,9 @@ export async function buildContext(
     assets: { cap, capCard },
     watermark: opts.watermark ?? null,
     problemCols: sp.problem
-      .map((col, i) => ({ name: col.label, items: c.problem[String(i)] ?? [] }))
+      .map((col, i) => ({ name: col.label, items: c.problem[slotKey(col, i)] ?? [] }))
       .filter((x) => x.name),
-    phases: sp.steps.map((col, i) => ({ label: col.label, items: c.steps[String(i)] ?? [] })).filter((x) => x.label),
+    phases: sp.steps.map((col, i) => ({ label: col.label, items: c.steps[slotKey(col, i)] ?? [] })).filter((x) => x.label),
   };
 }
 
@@ -135,8 +136,8 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
     assets: { cap: '', capCard: '' },
     watermark: null,
     problemCols: sp.problem
-      .map((col, i) => ({ name: col.label, items: c.problem[String(i)] ?? [] }))
+      .map((col, i) => ({ name: col.label, items: c.problem[slotKey(col, i)] ?? [] }))
       .filter((x) => x.name),
-    phases: sp.steps.map((col, i) => ({ label: col.label, items: c.steps[String(i)] ?? [] })).filter((x) => x.label),
+    phases: sp.steps.map((col, i) => ({ label: col.label, items: c.steps[slotKey(col, i)] ?? [] })).filter((x) => x.label),
   };
 }

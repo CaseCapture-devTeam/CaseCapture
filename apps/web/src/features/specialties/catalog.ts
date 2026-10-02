@@ -22,6 +22,20 @@ export interface ShotSpec {
   icon: 'face-front' | 'face-profile' | 'face-smile' | 'face-34' | 'intra-front' | 'intra-right' | 'intra-left' | 'occ-upper' | 'occ-lower' | 'xray-pano' | 'xray-ceph' | 'xray-pa' | 'xray-cbct' | 'tooth';
 }
 
+/**
+ * A problem-list column or treatment phase. Cases store what was typed under the column's SLOT (as text: "0", "1" ...), which
+ * for the standard content is simply its position. A dentist's own template gives every column a fixed `slot`, so moving or
+ * removing columns never moves what is already saved in cases (see features/templates/identity.ts).
+ */
+export interface Column extends LegacyColumn {
+  slot?: number;
+}
+
+/** A treatment-plan row. `key` is the name the row had when it was first customised: it keeps old cases and learned suggestions attached after a rename. */
+export interface PlanRowSpec extends LegacyPlanRow {
+  key?: string;
+}
+
 export interface Specialty {
   id: string;
   name: string;
@@ -30,9 +44,9 @@ export interface Specialty {
   desc: string;
   descAr: string;
   titles: { problem: string; steps: string; plan: string };
-  problem: LegacyColumn[];
-  steps: LegacyColumn[];
-  plan: LegacyPlanRow[];
+  problem: Column[];
+  steps: Column[];
+  plan: PlanRowSpec[];
   findings: string[];
   cc: string[];
   caseTypes: string[];

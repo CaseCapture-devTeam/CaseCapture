@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
-import { ArrowRight, Copy, FilePlus2 } from 'lucide-react';
+import { ArrowRight, Copy, FilePlus2, SlidersHorizontal } from 'lucide-react';
 import { db } from '@/storage/db';
 import { Dialog } from '@/ui/overlays';
 import { cx } from '@/ui/primitives';
@@ -16,6 +16,9 @@ import { useSession } from '@/features/auth/session';
 import { pickDoctorName } from '@/lib/text';
 import { blankCase, DEFAULT_OUTPUT, saveCase } from './repo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
+import { standardSpecialty } from '@/features/content/merge';
+import { useTemplatesAccess } from '@/features/templates/access';
+import { templatesRoute } from '@/features/templates/links';
 
 export const useNewCase = create<{ open: boolean; show: () => void; hide: () => void }>((set) => ({
   open: false,
@@ -79,6 +82,8 @@ export function NewCaseDialog() {
   const [similar, setSimilar] = useState<{ sp: string; c: CaseRecord } | null>(null);
   const [busy, setBusy] = useState(false);
   const ar = i18n.language === 'ar';
+  const canCustomise = useTemplatesAccess().allowed;
+  const doc = useContent((s) => s.doc);
 
   const list = allSpecialties();
   const ordered = [...list].sort((a, b) => {
@@ -164,22 +169,40 @@ export function NewCaseDialog() {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-3 lg:grid-cols-4">
-          {ordered.map((sp) => (
-            <button
-              key={sp.id}
-              type="button"
-              disabled={busy}
-              onClick={() => void pick(sp.id)}
-              className={cx(
-                'group flex flex-col items-start gap-2 rounded-2xl border border-line bg-surface p-3.5 text-start',
-                'transition-[border-color,background-color,transform] duration-150 hover:-translate-y-0.5 hover:border-accent/60 hover:bg-accent-soft/40',
-              )}
-            >
-              <SpecialtyIcon id={sp.id} emoji={sp.icon} />
-              <span className="text-[14.5px] font-bold leading-tight text-ink">{ar ? sp.nameAr : sp.name}</span>
-              <span className="text-[12px] leading-snug text-ink-3">{ar ? sp.descAr : sp.desc}</span>
-            </button>
-          ))}
+          {ordered.map((sp) => {
+            const label = ar ? sp.nameAr : sp.name;
+            return (
+              <div key={sp.id} className="relative">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void pick(sp.id)}
+                  className={cx(
+                    'group flex h-full w-full flex-col items-start gap-2 rounded-2xl border border-line bg-surface p-3.5 text-start',
+                    'transition-[border-color,background-color,transform] duration-150 hover:-translate-y-0.5 hover:border-accent/60 hover:bg-accent-soft/40',
+                  )}
+                >
+                  <SpecialtyIcon id={sp.id} emoji={sp.icon} />
+                  <span className="text-[14.5px] font-bold leading-tight text-ink">{label}</span>
+                  <span className="text-[12px] leading-snug text-ink-3">{ar ? sp.descAr : sp.desc}</span>
+                </button>
+                {canCustomise && standardSpecialty(sp.id, doc) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hide();
+                      nav(templatesRoute(sp.id));
+                    }}
+                    aria-label={t('specialtyTemplates.customiseThisNamed', { name: label })}
+                    title={t('specialtyTemplates.customiseThis')}
+                    className="absolute end-1.5 top-1.5 grid size-9 place-items-center rounded-lg text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink pointer-coarse:size-11"
+                  >
+                    <SlidersHorizontal className="size-4" aria-hidden />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </Dialog>

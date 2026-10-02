@@ -3,7 +3,7 @@ import { ChevronRight, MessageSquareQuote, Wand2 } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { useLearning, whyField, topWhy } from '@/features/learning/engine';
 import { justifyKey } from '@/domain/types';
-import { eqi } from '@/lib/text';
+import { matchPlanRow } from '@/features/templates/identity';
 import { Button, Card, EmptyState, SectionTitle } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
@@ -26,8 +26,8 @@ export function JustifyStep() {
           if (!value.trim()) continue;
           const key = justifyKey(row.label, value);
           if ((d.justify[key] || '').trim()) continue;
-          const match = sp.plan.find((r) => eqi(r.label, row.label));
-          const guess = topWhy(learning, c.specialty, row.label, value) ?? match?.why?.[0] ?? '';
+          const match = matchPlanRow(sp.plan, row.label);
+          const guess = topWhy(learning, c.specialty, match?.key ?? row.label, value) ?? match?.why?.[0] ?? '';
           if (guess) {
             d.justify[key] = guess;
             count++;
@@ -80,11 +80,12 @@ function JustifyItem({ sp, label, value }: { sp: string; label: string; value: s
   const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const spData = getSpecialty(sp);
-  const match = spData.plan.find((r) => eqi(r.label, label));
+  const match = matchPlanRow(spData.plan, label);
   const key = justifyKey(label, value);
   const reasons = splitReasons(c.justify[key] ?? '');
   const values: ChipValue[] = reasons.map((text) => ({ text }));
-  const field = whyField(sp, label, value);
+  // Learned reasons stay under the row's first name, so renaming a row in the dentist's template keeps them.
+  const field = whyField(sp, match?.key ?? label, value);
 
   return (
     <Card className="p-4 sm:p-5">

@@ -3,6 +3,7 @@ import { useEditor, getSpecialty } from '@/app/stores';
 import { caseValues } from '@/features/learning/engine';
 import { Card, SectionTitle, cx } from '@/ui/primitives';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
+import { slotKey } from '@/features/templates/identity';
 
 export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
   const { t } = useTranslation();
@@ -16,9 +17,10 @@ export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
   const title = kind === 'problem' ? sp.titles.problem : sp.titles.steps;
   const subtitle = kind === 'problem' ? t('problem.subtitle') : t('stepsPage.subtitle');
 
-  const setColumn = (i: number, values: ChipValue[]) => {
+  // Text is kept under the column's slot: its position, unless the dentist's own template gave it a fixed one.
+  const setColumn = (slot: string, values: ChipValue[]) => {
     useEditor.getState().update((d) => {
-      d[kind][String(i)] = values.map((v) => ({ text: v.text, hl: !!v.hl }));
+      d[kind][slot] = values.map((v) => ({ text: v.text, hl: !!v.hl }));
     });
   };
 
@@ -28,7 +30,8 @@ export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
       <div className={cx('grid gap-4', kind === 'problem' && 'md:grid-cols-2')}>
         {columns.map((col, i) => {
           if (!col.label.trim()) return null;
-          const values: ChipValue[] = (record[String(i)] ?? []).map((tag) => ({ text: tag.text, hl: tag.hl }));
+          const slot = slotKey(col, i);
+          const values: ChipValue[] = (record[slot] ?? []).map((tag) => ({ text: tag.text, hl: tag.hl }));
           return (
             <Card key={i} className="p-4 sm:p-5">
               <div className="mb-3 flex items-center gap-2.5">
@@ -40,11 +43,11 @@ export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
                 <h3 className="text-[14.5px] font-bold text-ink">{col.label}</h3>
               </div>
               <ChipInput
-                field={`${c.specialty}|${kind}.${i}`}
+                field={`${c.specialty}|${kind}.${slot}`}
                 presets={col.presets}
                 label={col.label}
                 values={values}
-                onChange={(next) => setColumn(i, next)}
+                onChange={(next) => setColumn(slot, next)}
                 highlightable
                 reorderable
                 editable

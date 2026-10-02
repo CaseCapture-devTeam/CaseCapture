@@ -111,14 +111,14 @@ export function ColumnListEditor<R extends { label: string }>({
               <li key={ids.current[i]} data-path={rowPath}>
                 <Card className={cx('p-4 sm:p-5', rowCode && '!border-danger')}>
                   <div className="flex flex-wrap items-start gap-3">
-                    <span aria-hidden className="mt-7 grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-[13px] font-bold text-accent-text tnum">
+                    <span aria-hidden className="hidden size-8 shrink-0 place-items-center sm:mt-7 sm:grid rounded-full bg-accent-soft text-[13px] font-bold text-accent-text tnum">
                       {i + 1}
                     </span>
-                    <div className="min-w-0 flex-1 basis-56">
+                    <div className="min-w-0 flex-1 basis-40">
                       <TextField id={`${path}-${ids.current[i]}-label`} label={nameLabel} value={r.label} onChange={(v) => patchRow(i, { label: v } as Partial<R>)} path={`${rowPath}.label`} issues={issues} maxLen={CONTENT_LIMITS.text} ariaLabel={`${rowTitle(i + 1)}: ${nameLabel}`} />
                       <IssueLine code={rowCode} />
                     </div>
-                    <div className="mt-6 flex items-center gap-1">
+                    <div className="flex items-center gap-1 sm:mt-6">
                       <IconButton label={t('console.content.rows.moveUp', { name: rowTitle(i + 1) })} disabled={i === 0} onClick={() => move(i, -1)}>
                         <ArrowUp className="size-4" />
                       </IconButton>
