@@ -129,6 +129,9 @@ const en = {
     restore: 'Restore a backup',
     learning_reset: 'Reset what the app learned',
     drive_backup: 'Google Drive backup connected',
+    photo_edit: 'Photo edited',
+    before_after: 'Before/after picture made',
+    clinical_widget: 'Clinical tool filled in',
   },
   hours: {
     title: 'Busiest hours and days',
@@ -292,6 +295,9 @@ const ar = {
     restore: 'استعادة نسخة احتياطية',
     learning_reset: 'مسح ما تعلّمه التطبيق',
     drive_backup: 'ربط النسخ الاحتياطي على Google Drive',
+    photo_edit: 'تعديل صورة',
+    before_after: 'إنشاء صورة قبل/بعد',
+    clinical_widget: 'تعبئة أداة سريرية',
   },
   hours: {
     title: 'أكثر الساعات والأيام ازدحامًا',
