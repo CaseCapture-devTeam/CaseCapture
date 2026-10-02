@@ -37,6 +37,14 @@ export function useTick(ms = 30_000) {
   }, [ms]);
 }
 
+/**
+ * "Phone": below Tailwind's md breakpoint, which is where the side rail is hidden and the bottom bar is shown. A rem query on
+ * purpose: md is 48rem, and a media query in rem counts the browser's own default font size, so with a larger default font a
+ * pixel query (767px) would disagree with the rail over a band of widths (no rail, and no phone layout either). The hair under
+ * 48rem leaves no visible gap for fractional widths and no overlap with md.
+ */
+export const PHONE_QUERY = '(max-width: 47.999rem)';
+
 export function useMediaQuery(q: string) {
   const [m, setM] = useState(() => typeof window !== 'undefined' && matchMedia(q).matches);
   useEffect(() => {

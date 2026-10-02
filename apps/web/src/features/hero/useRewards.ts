@@ -21,8 +21,13 @@ export interface Rewards {
   gifts: UnseenGifts;
   /** "Got it": the gifts will not glow again on this device. */
   acknowledgeGifts: () => void;
-  /** A medal reached since the last look: it shines once. */
+  /**
+   * A medal reached since the last look: it shines once. It goes back to null about 4 seconds after it shows (that is when it
+   * counts as seen), so anything that must stay on screen longer has to keep its own copy (the smart line does).
+   */
   shineMedal: number | null;
+  /** The device notes (gifts seen, medal seen) are read: before that `gifts` and `shineMedal` are still empty, not "none". */
+  loaded: boolean;
 }
 
 /**
@@ -80,7 +85,7 @@ export function useRewards(medals: Medal[] | null): Rewards {
     }
   }, [medals, medalStored, latestMedal]);
 
-  return { gifts, acknowledgeGifts, shineMedal };
+  return { gifts, acknowledgeGifts, shineMedal, loaded: stored !== undefined && medalStored !== undefined };
 }
 
 /** Device-only: the dentist's own choice for the phone's rewards row (open or closed), and the "almost there" level already pointed out. */

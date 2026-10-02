@@ -1,8 +1,11 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
+import { PageHeader } from '@/ui/primitives';
+import { useSession } from '@/features/auth/session';
+import { WalletChip } from '@/features/sync/WalletChip';
 import { AppShell } from './AppShell';
 
 let root: Root | null = null;
@@ -61,5 +64,116 @@ describe('side menu', () => {
     const mode = [...group.querySelectorAll('button')][1]!;
     act(() => mode.click());
     expect(mode.textContent).toMatch(/^Mode: (Light|Dark)$/);
+  });
+});
+
+/* ------------------------------ phones: no strip, the cluster lives in the page ------------------------------ */
+
+const mockWidth = (phone: boolean) => {
+  window.matchMedia = ((q: string) => ({
+    matches: phone ? /max-width/.test(q) : q.includes('min-width'),
+    media: q,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    onchange: null,
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+};
+/** The shell around a page that shows a PageHeader (what Cases, Settings and Plans do). */
+function mountAt(path: string) {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  act(() =>
+    root!.render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="*" element={<PageHeader title="A page" />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    ),
+  );
+  return { main: host.querySelector('main')!, shell: host.firstElementChild as HTMLElement };
+}
+
+describe('on a phone', () => {
+  beforeEach(() => {
+    mockWidth(true);
+    useSession.setState({ licence: { features: { formats: ['pptx'], watermark: false, branding: true, driveBackup: false, templates: true }, wallet: { balance: 6000, pricePerCase: 500, enabled: true }, quota: null, serverTime: Date.now() } as never });
+  });
+  afterEach(() => useSession.setState({ licence: null }));
+
+  it('there is no bar of its own above the page any more: the page is the first and only thing in the main area', () => {
+    // Proof that this licence would have drawn the credits chip (so its absence below means something).
+    const probe = document.createElement('div');
+    const probeRoot = createRoot(probe);
+    act(() =>
+      probeRoot.render(
+        <MemoryRouter>
+          <WalletChip />
+        </MemoryRouter>,
+      ),
+    );
+    expect(probe.querySelector('a[href$="#wallet"]')).not.toBeNull();
+    act(() => probeRoot.unmount());
+
+    const { main } = mountAt('/cases');
+    expect(main.children).toHaveLength(1);
+    expect(main.firstElementChild!.querySelector('h1')!.textContent).toBe('A page');
+    // The credits chip left the top of the phone, with the old strip.
+    expect(main.querySelector('a[href$="#wallet"]')).toBeNull();
+    expect(main.querySelector(':scope > [class~="md:hidden"]')).toBeNull();
+  });
+
+  it('the sync icon and the bell sit at the end of the page header title row, once', () => {
+    const { main } = mountAt('/cases');
+    const cluster = main.querySelectorAll('[data-testid="phone-status"]');
+    expect(cluster).toHaveLength(1);
+    const slot = main.querySelector('[data-testid="page-header-slot"]')!;
+    expect(slot.contains(cluster[0]!)).toBe(true);
+    expect(cluster[0]!.querySelector('[data-sync-state]')!.getAttribute('data-sync-state')).toBe('synced');
+    expect(cluster[0]!.querySelector('[data-bell="bare"]')).not.toBeNull();
+  });
+
+  it('the page starts below the notch: top padding for the safe area, and a cover that keeps scrolled content out of the status bar', () => {
+    const { main, shell } = mountAt('/cases');
+    expect(main.className).toContain('pt-[env(safe-area-inset-top)]');
+    expect(main.className).toContain('md:pt-0');
+    const cover = shell.querySelector('[data-testid="safe-top-cover"]')!;
+    expect(cover.getAttribute('aria-hidden')).toBe('true');
+    expect(cover.className).toContain('fixed');
+    expect(cover.className).toContain('h-[env(safe-area-inset-top)]');
+    expect(cover.className).toContain('md:hidden');
+  });
+
+  it('inside a case: no padding and no cover from the shell (the editor header carries .safe-top itself) and no cluster (it has its own sync icon)', () => {
+    const { main, shell } = mountAt('/cases/abc123/photos');
+    expect(main.className).not.toContain('safe-area-inset-top');
+    expect(shell.querySelector('[data-testid="safe-top-cover"]')).toBeNull();
+    expect(main.querySelector('[data-testid="page-header-slot"]')).toBeNull();
+    expect(main.querySelector('[data-testid="phone-status"]')).toBeNull();
+  });
+
+  it('the rail and the bottom bar are still the shell\'s own: the bell and sync live in the rail from 768px up (unchanged)', () => {
+    const { shell } = mountAt('/cases');
+    expect(shell.querySelector('aside')).not.toBeNull();
+    expect(shell.querySelector('nav.safe-bottom')).not.toBeNull();
+  });
+});
+
+describe('from 768px up (tablet and desktop)', () => {
+  beforeEach(() => mockWidth(false));
+
+  it('no cluster in the page (the rail has sync and the bell), and no strip', () => {
+    const { main } = mountAt('/cases');
+    expect(main.querySelector('[data-testid="phone-status"]')).toBeNull();
+    expect(main.children).toHaveLength(1);
+    // The rail still carries both.
+    expect(host!.querySelector('aside [data-sync-state], aside button[aria-label^="Sync status"]')).not.toBeNull();
+    expect(host!.querySelector('aside button[aria-label="Notifications"]')).not.toBeNull();
   });
 });

@@ -1,17 +1,16 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ChevronDown, Crown, FolderOpen, Home, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, UserCog, X } from 'lucide-react';
-import { cx } from '@/ui/primitives';
+import { PageHeaderSlotProvider, cx } from '@/ui/primitives';
 import { Menu } from '@/ui/overlays';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { setLang } from '@/i18n';
 import { useMediaQuery } from '@/lib/hooks';
 import { useNewCase } from '@/features/cases/newCase';
 import { SyncIndicator } from '@/features/sync/SyncIndicator';
-import { WalletChip } from '@/features/sync/WalletChip';
 import { NotificationBell } from '@/features/billing/NotificationBell';
 import { isStaff } from '@casecapture/shared';
 import { useSession } from '@/features/auth/session';
@@ -24,6 +23,7 @@ import { InstallRailCard } from '@/features/install/InstallRailCard';
 import { openSupport, useSupport } from '@/features/support/store';
 import { useTheme } from './stores';
 import { useNavMenu } from './navMenu';
+import { PhoneStatus } from './PhoneStatus';
 
 function Logo({ compact }: { compact?: boolean }) {
   return compact ? (
@@ -60,6 +60,8 @@ export function AppShell() {
   const isAdmin = useSession((s) => (s.user ? isStaff(s.user.role) : false));
   const navItems = isAdmin ? [...NAV, ADMIN_NAV] : NAV;
   const inEditor = isCaseEditorPath(loc.pathname);
+  // What every page header shows at the end of its title row on a phone (nothing inside a case: its top bar has its own sync icon).
+  const pageSlot = useMemo(() => (inEditor ? null : <PhoneStatus />), [inEditor]);
   const isLg = useMediaQuery('(min-width: 1024px)');
   const menuOpen = useNavMenu((s) => s.open);
   const showMenu = useNavMenu((s) => s.show);
@@ -116,20 +118,19 @@ export function AppShell() {
         />
       </aside>
 
-      <main className="min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0">
+      {/* Phones in the installed app: the page starts below the notch / status bar, and what scrolls under it is covered. Outside a
+          case only: the case editor's own top bar carries the safe-area padding itself, so the inset is never counted twice. */}
+      {!inEditor && <div aria-hidden data-testid="safe-top-cover" className="fixed inset-x-0 top-0 z-[var(--z-sticky)] h-[env(safe-area-inset-top)] bg-bg/90 backdrop-blur md:hidden" />}
+      <main className={cx('min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0', !inEditor && 'pt-[env(safe-area-inset-top)] md:pt-0')}>
         <MaintenanceBanner />
         <SyncPausedBanner />
         {/* The owner's banners and pop-ups (never inside the case editor). */}
         <AnnouncementsHost />
-        {/* Phones have no rail, so the sync status sits on top of the page (the editor shows its own in its top bar). */}
-        {!inEditor && (
-          <div className="flex items-center justify-end gap-2 px-4 pt-1 md:hidden">
-            <WalletChip />
-            <SyncIndicator />
-            <NotificationBell />
-          </div>
-        )}
-        <Outlet />
+        {/* Phones have no rail, so no bar of its own either: the sync + bell cluster sits at the end of the first row of every page
+            (the Home box, or the page header's title row through this slot). The case editor shows its own sync icon in its top bar. */}
+        <PageHeaderSlotProvider value={pageSlot}>
+          <Outlet />
+        </PageHeaderSlotProvider>
       </main>
 
       {/* Bottom tab bar — phones */}

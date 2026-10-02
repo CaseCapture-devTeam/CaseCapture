@@ -4,7 +4,7 @@ import { blankCase } from '@/features/cases/repo';
 import type { CaseRecord } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, kvGet, kvSet, openUserDb } from '@/storage/db';
 import { isDeviceOnlyKey, readLibraryData } from '@/storage/backup';
-import { addWeek, previousWeekKey, recordExportWeek, seedExportWeeks, weekKey, weekStreak, WEEKS_KEY, WEEKS_SEEDED_KEY } from './weekStreak';
+import { addWeek, previousWeekKey, recordExportWeek, seedExportWeeks, weekDay, weekKey, weekStreak, WEEKS_KEY, WEEKS_SEEDED_KEY } from './weekStreak';
 
 vi.mock('@/features/sync/caseEvents', () => ({ trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackFeature: vi.fn(), trackStatusChanged: vi.fn() }));
 
@@ -12,6 +12,30 @@ vi.mock('@/features/sync/caseEvents', () => ({ trackCaseCreated: vi.fn(), trackC
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
 
 // 2026-10-03 is a Saturday: the week of Sat 3 Oct runs to Fri 9 Oct.
+describe('weekDay', () => {
+  it('counts the days of the week from Saturday: Saturday 0 ... Friday 6', () => {
+    const days = [3, 4, 5, 6, 7, 8, 9].map((d) => weekDay(at(2026, 10, d)));
+    expect(days).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+
+  it('the very start and the very end of a day belong to that day (local time)', () => {
+    expect(weekDay(at(2026, 10, 3, 0))).toBe(0); // Saturday 00:00
+    expect(weekDay(new Date(2026, 9, 3, 23, 59, 59).getTime())).toBe(0); // Saturday 23:59:59
+    expect(weekDay(new Date(2026, 9, 9, 23, 59, 59).getTime())).toBe(6); // Friday night
+    expect(weekDay(at(2026, 10, 10, 0))).toBe(0); // the next Saturday starts again at 0
+  });
+
+  it('agrees with weekKey: the week key is the date `weekDay` days back', () => {
+    for (let d = 3; d <= 9; d++) expect(weekKey(at(2026, 10, d))).toBe('2026-10-03');
+  });
+
+  it('is not thrown off by a daylight-saving change (it counts calendar days, not 24-hour blocks)', () => {
+    // Sunday 29 March and Sunday 25 October 2026 (clock changes in many zones), and the Monday after each.
+    expect([at(2026, 3, 29), at(2026, 3, 30), at(2026, 10, 25), at(2026, 10, 26)].map(weekDay)).toEqual([1, 2, 1, 2]);
+    expect([at(2026, 3, 29, 0), at(2026, 3, 29, 23), at(2026, 10, 25, 0), at(2026, 10, 25, 23)].map(weekDay)).toEqual([1, 1, 1, 1]);
+  });
+});
+
 describe('weekKey', () => {
   it('starts the week on Saturday, in local time', () => {
     expect(new Date(2026, 9, 3).getDay()).toBe(6);

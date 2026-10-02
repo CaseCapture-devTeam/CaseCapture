@@ -9,6 +9,7 @@ import { pick, standingFromLicence, standingFromSubscription, type Standing } fr
 import { useAppConfig } from '@/features/appconfig/store';
 import { seedExportWeeks, weekStreak, WEEKS_KEY } from '@/features/engagement/weekStreak';
 import { buildHeroModel, nextCreditsHigh, type HeroModel } from './heroModel';
+import { useQueuedPlan } from './queuedPlan';
 
 /** Device-only (the `hero.` prefix never travels in a backup): the most credits held since the wallet was last empty. */
 export const CREDITS_HIGH_KEY = 'hero.creditsHigh';
@@ -46,6 +47,8 @@ export function useCasesHero(): CasesHero {
   const wallet = useBilling((s) => s.wallet);
   const { balance, credits, negative } = useCreditsBalance();
   const engagement = useAppConfig((s) => s.config?.engagement);
+  // The renewal already queued behind the plan: from the subscription, a delivered notice or the last-known stamp (no network call).
+  const queued = useQueuedPlan();
 
   const high = useCreditsHigh(credits, balance !== null);
   const weeks = useLiveQuery(() => kvGet<string[]>(WEEKS_KEY, []), [], []);
@@ -59,12 +62,11 @@ export function useCasesHero(): CasesHero {
   const standing: Standing | null = sub ? standingFromSubscription(sub, pending, now) : claims?.quota ? standingFromLicence(claims, pending, now) : null;
   if (!standing) return { state: subState.status === 'error' ? 'error' : 'loading', model: null, standing: null };
 
-  const scheduled = sub?.scheduled?.[0];
   const model = buildHeroModel({
     standing,
     pending,
     planName: typeof standing.planName === 'string' ? standing.planName : pick(standing.planName, lang),
-    nextPlan: scheduled ? { name: pick(scheduled.planName, lang), startsAt: scheduled.startsAt } : null,
+    nextPlan: queued,
     credits,
     negativeBalance: negative,
     creditsEnabled: wallet?.enabled ?? claims?.wallet?.enabled ?? null,

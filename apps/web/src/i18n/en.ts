@@ -266,8 +266,10 @@ const en = {
   specialtyTemplates: templatesI18n.en,
   sync: {
     title: 'Sync status',
-    synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline',
+    synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline', paused: 'Paused', backupIssue: 'Backup issue',
     syncedBody: 'Everything is up to date.',
+    pausedBody: 'Syncing is paused until you verify your email. Everything is still saved on this device.',
+    backupIssueBody: 'Your Google Drive backup needs attention. The details are below.',
     waitingBody: '{{count}} items are waiting to be sent. They go out automatically.',
     errorBody: 'The server could not be reached. We’ll try again automatically.',
     offlineBody: 'You are offline. Everything is saved on this device and will sync when you are back online.',
@@ -465,6 +467,19 @@ const en = {
     },
     giftMore_one: 'and {{count}} more', giftMore_other: 'and {{count}} more',
     almostThere_one: 'Only {{count}} more case to {{name}}', almostThere_other: 'Only {{count}} more cases to {{name}}',
+    // The one-line nudge under the greeting (rewards, streak and the next step in the dentist's own work; never renew or money).
+    smart: {
+      medal_one: 'New medal: {{count}} case documented.', medal_other: 'New medal: {{count}} cases documented.',
+      toLevel_one: '{{count}} more case to {{name}}.', toLevel_other: '{{count}} more cases to {{name}}.',
+      toLevelGift_one: '{{count}} more case to {{name}}: {{gift}}.', toLevelGift_other: '{{count}} more cases to {{name}}: {{gift}}.',
+      streakKeep_one: '{{count}} week in a row. Export one case by Friday to keep it.', streakKeep_other: '{{count}} weeks in a row. Export one case by Friday to keep it.',
+      firstCase: 'Your first case takes two minutes.', start: 'Start',
+      continue: 'Continue {{patient}}’s case.', continueNoName: 'Continue your last case.', continueAction: 'Continue',
+      inviteBoth_one: 'Invite a colleague: you both get {{count}} free case.', inviteBoth_other: 'Invite a colleague: you both get {{count}} free cases.',
+      inviteYou_one: 'Invite a colleague and get {{count}} free case.', inviteYou_other: 'Invite a colleague and get {{count}} free cases.',
+      inviteAction: 'Invite',
+      ready: 'Ready when you are.',
+    },
   },
   invite: {
     title: 'Invite a colleague', cases_one: '{{count}} free case', cases_other: '{{count}} free cases',

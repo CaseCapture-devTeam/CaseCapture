@@ -124,7 +124,7 @@ export default function Editor() {
   return (
     <div className="flex h-dvh flex-col">
       {/* Top bar */}
-      <header className="z-[var(--z-sticky)] shrink-0 border-b border-line bg-surface">
+      <header className="safe-top z-[var(--z-sticky)] shrink-0 border-b border-line bg-surface">
         <div className="flex h-16 items-center gap-2 px-2 sm:gap-3 sm:px-4">
           {/* Phones have no side rail: this opens the same menu the rail expands into. */}
           <button
