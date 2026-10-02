@@ -16,6 +16,7 @@
     "db:migrate:preview": "wrangler d1 migrations apply casecapture-db-preview --remote --env preview",
     "db:migrate:prod": "wrangler d1 migrations apply casecapture-db --remote",
     "db:seed:sql": "tsx src/scripts/seedSql.ts",
+    "catalog:simplify": "tsx src/scripts/simplifyCatalog.ts",
     "worker:dev": "wrangler dev --env preview --local"
   },
   "dependencies": {

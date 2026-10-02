@@ -4,6 +4,7 @@ import type { Db } from '../db/client.js';
 import { guard, guardExists, guardMissing, optimistic, RETRY, runAtomic } from '../db/atomic.js';
 import { packs, plans, subscriptions } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
+import { storedYearly, yearlyOf } from '../lib/billingMath.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { planFeaturesOf } from './catalog.js';
 
@@ -16,7 +17,7 @@ export function toAdminPlanDto(p: PlanRow, activeSubscribers = 0): AdminPlanDto 
     name: { en: p.nameEn, ar: p.nameAr },
     description: { en: p.descEn, ar: p.descAr },
     priceMonthly: p.priceMonthly,
-    priceYearly: p.priceYearly,
+    priceYearly: yearlyOf(p.priceYearly),
     casesPerMonth: p.casesPerMonth,
     features: planFeaturesOf(p),
     badge: p.badge === 'popular' ? 'popular' : null,
@@ -69,7 +70,7 @@ export async function createPlan(db: Db, ctx: AuditCtx, input: PlanCreateInput):
       descEn: input.descEn,
       descAr: input.descAr,
       priceMonthly: input.priceMonthly,
-      priceYearly: input.priceYearly,
+      priceYearly: storedYearly(input.priceYearly),
       casesPerMonth: input.casesPerMonth,
       features: input.features,
       badge: input.badge,
@@ -100,7 +101,7 @@ export async function patchPlan(db: Db, ctx: AuditCtx, code: string, patch: Plan
     if (patch.descEn !== undefined) set.descEn = patch.descEn;
     if (patch.descAr !== undefined) set.descAr = patch.descAr;
     if (patch.priceMonthly !== undefined) set.priceMonthly = patch.priceMonthly;
-    if (patch.priceYearly !== undefined) set.priceYearly = patch.priceYearly;
+    if (patch.priceYearly !== undefined) set.priceYearly = storedYearly(patch.priceYearly);
     if (patch.casesPerMonth !== undefined) set.casesPerMonth = patch.casesPerMonth;
     if (patch.features !== undefined) set.features = patch.features;
     if (patch.badge !== undefined) set.badge = patch.badge;

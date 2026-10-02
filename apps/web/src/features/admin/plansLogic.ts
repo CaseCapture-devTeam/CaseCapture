@@ -9,6 +9,8 @@ export interface PlanForm {
   descEn: string;
   descAr: string;
   priceMonthly: number | null;
+  /** Does the plan have a yearly option? Off by default. */
+  offerYearly: boolean;
   priceYearly: number | null;
   unlimited: boolean;
   cases: string;
@@ -29,6 +31,7 @@ export const emptyPlanForm = (): PlanForm => ({
   descEn: '',
   descAr: '',
   priceMonthly: null,
+  offerYearly: false,
   priceYearly: null,
   unlimited: false,
   cases: '30',
@@ -50,6 +53,7 @@ export function planToForm(p: AdminPlanDto): PlanForm {
     descEn: p.description.en,
     descAr: p.description.ar,
     priceMonthly: p.priceMonthly,
+    offerYearly: p.priceYearly !== null,
     priceYearly: p.priceYearly,
     unlimited: p.casesPerMonth === null,
     cases: p.casesPerMonth === null ? '30' : String(p.casesPerMonth),
@@ -75,7 +79,8 @@ export function planFormToInput(f: PlanForm): PlanCreateInput {
     descEn: f.descEn,
     descAr: f.descAr,
     priceMonthly: f.priceMonthly ?? Number.NaN,
-    priceYearly: f.priceYearly ?? Number.NaN,
+    // No yearly option unless the switch is on (then a price is required).
+    priceYearly: f.offerYearly ? (f.priceYearly ?? Number.NaN) : null,
     casesPerMonth: f.unlimited ? null : num(f.cases),
     features: {
       formats: f.formats,

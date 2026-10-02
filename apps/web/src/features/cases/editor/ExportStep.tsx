@@ -44,6 +44,7 @@ import { trackCaseExported, trackFeature, trackStatusChanged } from '@/features/
 import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { db } from '@/storage/db';
+import { celebrateExport } from '@/features/engagement/exportMoments';
 import type { StepId } from './steps';
 
 /** The design lists per output setting (id → { name } or a plain name). */
@@ -283,12 +284,14 @@ export function ExportStep() {
       if (files.length) {
         const now = Date.now();
         const wasDraft = (useEditor.getState().c ?? c).status === 'draft';
+        const newlyExported = !(useEditor.getState().c ?? c).exportedAt;
         useEditor.getState().update((d) => {
           d.exportedAt = now;
           if (d.status === 'draft') d.status = 'active';
         });
         await useEditor.getState().flush();
         const saved = useEditor.getState().c ?? c;
+        void celebrateExport(newlyExported, t);
         void trackCaseExported(saved, {
           formats: files.map((f) => f.format),
           slideCount: totalPages,

@@ -23,6 +23,7 @@ export default function Settings() {
 
   // Pay-as-you-go lives next to the monthly plans, as the second track of Plans & packs.
   if (group === 'credits') return <Navigate to="/admin/plans?track=wallet" replace />;
+  if (group === 'engagement') return <Navigate to="/admin/plans?track=engagement" replace />;
   if (!group || !(GROUPS as readonly string[]).includes(group)) return <Navigate to="/admin/settings/payments" replace />;
   const active = group as UiGroup;
 

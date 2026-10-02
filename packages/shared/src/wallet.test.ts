@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CREDITS_SETTINGS, creditsSettingsSchema, settingsGroupSchemas } from './settings.js';
+import { DEFAULT_CREDITS_SETTINGS, DEFAULT_ENGAGEMENT_SETTINGS, creditsSettingsSchema, engagementSettingsSchema, levelFor, settingsGroupSchemas } from './settings.js';
 import { paymentPreviewSchema, paymentRequestFieldsSchema } from './billing.js';
 import { syncEventSchema } from './events.js';
 import { casesLeft, creditsBreakdown, creditsOf, ledgerBalance, nextChargeSource, topupBonus, topupCredit, walletAdjustSchema } from './wallet.js';
 import type { LicenceClaims } from './licence.js';
 
-const TIERS = DEFAULT_CREDITS_SETTINGS.tiers; // 10000 -> 1000, 25000 -> 4000, 50000 -> 10000
+const TIERS = [
+  { pay: 10_000, bonus: 1_000 },
+  { pay: 25_000, bonus: 4_000 },
+  { pay: 50_000, bonus: 10_000 },
+]; // the former default tiers: 10000 -> 1000, 25000 -> 4000, 50000 -> 10000
 
 describe('topupBonus / topupCredit', () => {
   it('gives the bonus of the highest tier reached, exactly at the boundary', () => {
@@ -60,6 +64,50 @@ describe('credits settings', () => {
     expect(ok({ tiers: [{ pay: 5, bonus: -1 }] })).toBe(false);
     expect(ok({ tiers: [] })).toBe(true);
     expect(ok({ extra: 1 })).toBe(false);
+  });
+
+  it('the simple defaults: 10 EGP per case, no bonus tiers, recharge chips 50 / 100 / 200 EGP', () => {
+    expect(DEFAULT_CREDITS_SETTINGS).toMatchObject({ pricePerCase: 1000, tiers: [], minTopup: 5000, topupAmounts: [5000, 10_000, 20_000] });
+  });
+
+  it('suggested amounts: 1-6, ascending, none below the minimum', () => {
+    const ok = (patch: Record<string, unknown>) => creditsSettingsSchema.safeParse({ ...DEFAULT_CREDITS_SETTINGS, ...patch }).success;
+    expect(ok({ topupAmounts: [5000] })).toBe(true);
+    expect(ok({ topupAmounts: [5000, 6000, 7000, 8000, 9000, 10_000] })).toBe(true);
+    expect(ok({ topupAmounts: [] })).toBe(false);
+    expect(ok({ topupAmounts: [5000, 6000, 7000, 8000, 9000, 10_000, 11_000] })).toBe(false);
+    expect(ok({ topupAmounts: [10_000, 5000] })).toBe(false);
+    expect(ok({ topupAmounts: [5000, 5000] })).toBe(false);
+    expect(ok({ topupAmounts: [4999, 6000] })).toBe(false);
+    expect(ok({ minTopup: 20_000 })).toBe(false);
+    expect(ok({ minTopup: 1000, topupAmounts: [1000, 2000] })).toBe(true);
+  });
+});
+
+describe('engagement settings and levels', () => {
+  const tiers = DEFAULT_ENGAGEMENT_SETTINGS.levels.tiers;
+  const ok = (v: unknown) => engagementSettingsSchema.safeParse(v).success;
+
+  it('accepts the defaults (Bronze 0/0, Silver 25 -> 2, Gold 100 -> 5) and rejects bad shapes', () => {
+    expect(ok(DEFAULT_ENGAGEMENT_SETTINGS)).toBe(true);
+    expect(tiers.map((t) => [t.id, t.minCases, t.giftCredits])).toEqual([['bronze', 0, 0], ['silver', 25, 2], ['gold', 100, 5]]);
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, celebrations: 1 })).toBe(false);
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [] } })).toBe(false);
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[1]!] } })).toBe(false);
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, tiers[2]!, tiers[1]!] } })).toBe(false);
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, { ...tiers[1]!, id: 'bronze' }] } })).toBe(false);
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, { ...tiers[1]!, id: 'platinum' }] } })).toBe(false);
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: false, tiers: [tiers[0]!] } })).toBe(true);
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, { ...tiers[1]!, giftCredits: -1 }] } })).toBe(false);
+    expect(settingsGroupSchemas.engagement).toBe(engagementSettingsSchema);
+  });
+
+  it('levelFor gives the highest level reached and the next one', () => {
+    expect(levelFor(0, tiers)).toMatchObject({ current: { id: 'bronze' }, next: { id: 'silver' } });
+    expect(levelFor(24, tiers).current?.id).toBe('bronze');
+    expect(levelFor(25, tiers)).toMatchObject({ current: { id: 'silver' }, next: { id: 'gold' } });
+    expect(levelFor(100, tiers)).toMatchObject({ current: { id: 'gold' }, next: null });
+    expect(levelFor(5, [])).toEqual({ current: null, next: null });
   });
 });
 

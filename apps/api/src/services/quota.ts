@@ -1,5 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
-import { DEFAULT_CREDITS_SETTINGS, type ChargeReason, type CreditsSettings } from '@casecapture/shared';
+import { DEFAULT_CREDITS_SETTINGS, type ChargeReason, type CreditsSettings, type EngagementSettings } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { runAtomic, type BatchItem } from '../db/atomic.js';
 import { bonusCredits, quotaLedger } from '../db/schema.js';
@@ -86,6 +86,8 @@ export interface ChargeContext {
    * leave it off and are recorded as a flagged overage.
    */
   requireAllowance?: boolean;
+  /** Loyalty levels (owner setting). When enabled, a charge that reaches a level also writes its one-time gift in the same batch. */
+  levels?: EngagementSettings['levels'];
 }
 
 /** SQL that picks the source, overage flag and wallet amount of one new charge from the rows already in the ledger. */
@@ -140,7 +142,7 @@ export function chargeCaseStmts(db: Db, userId: string, input: ChargeInput, ctx:
     select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, ${cycle}, ${reason}, c.charged, ${input.at ?? now}
     from (${chargeChoiceSql(userId, ctx)}) c where ${ctx.requireAllowance ? sql`c.overage = 0` : sql`true`}
     on conflict (user_id, case_uuid, cycle) do nothing`;
-  return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now)];
+  return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now), ...levelGiftStmts(db, userId, input.eventId, now, ctx)];
 }
 
 /**
@@ -158,7 +160,45 @@ export function windowExpiryChargeStmts(db: Db, userId: string, input: { caseUui
       (${chargeChoiceSql(userId, ctx)}) c
     where ${input.checkAt} > l.t + ${windowMs}
     on conflict (user_id, case_uuid, cycle) do nothing`;
-  return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now)];
+  return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now), ...levelGiftStmts(db, userId, input.eventId, now, ctx)];
+}
+
+/**
+ * Loyalty levels: when THIS charge (the quota row with `eventId`) leaves the dentist at or above a level, write that level's
+ * one-time gift and a 'level_reached' notice, in the same batch as the charge.
+ *   - The gift is a wallet 'bonus' row (reason 'level:<id>', amount = giftCredits x today's price per case). The unique index on
+ *     (user, reason) for level gifts makes it count once, whatever number of charges cross the level together (batches never
+ *     interleave, so the second one finds the gift already there).
+ *   - The notice is written once per level (NOT EXISTS), also for levels without a gift.
+ *   - A repeat of an already counted charge wrote no quota row, so nothing happens.
+ * The cached balance is set again at the end.
+ */
+function levelGiftStmts(db: Db, userId: string, eventId: string, now: number, ctx: ChargeContext): BatchItem<'sqlite'>[] {
+  const levels = ctx.levels;
+  if (!levels?.enabled) return [];
+  const out: BatchItem<'sqlite'>[] = [];
+  const price = ctx.credits.pricePerCase;
+  for (const tier of levels.tiers) {
+    if (tier.minCases <= 0) continue; // the starting level is not "reached"
+    const reached = sql`(select count(*) from quota_ledger where user_id = ${userId}) >= ${tier.minCases}
+      and exists (select 1 from quota_ledger where user_id = ${userId} and event_id = ${eventId})`;
+    if (tier.giftCredits > 0 && price > 0) {
+      out.push(
+        db.run(sql`insert into wallet_ledger (id, user_id, kind, amount, reason, created_at)
+          select ${crypto.randomUUID()}, ${userId}, 'bonus', ${tier.giftCredits * price}, ${`level:${tier.id}`}, ${now}
+          where ${reached}
+          on conflict do nothing`),
+      );
+    }
+    out.push(
+      db.run(sql`insert into notifications (id, user_id, type, data, created_at)
+        select ${crypto.randomUUID()}, ${userId}, 'level_reached', json_object('level', ${tier.id}, 'giftCredits', ${tier.giftCredits}), ${now}
+        where ${reached}
+          and not exists (select 1 from notifications where user_id = ${userId} and type = 'level_reached' and json_extract(data, '$.level') = ${tier.id})`),
+    );
+  }
+  if (out.length > 0) out.push(syncBalanceStmt(db, userId));
+  return out;
 }
 
 /** Steps 2 and 3 of a charge: the wallet 'charge' row for the quota row this event wrote (if it was wallet-paid), then the balance. */

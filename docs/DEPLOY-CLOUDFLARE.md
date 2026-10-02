@@ -57,6 +57,24 @@ Local copy of the preview secrets for `npm run worker:dev`: `apps/api/.dev.vars.
 (passwords from `apps/api/.env`, stored only as hashes). Apply with
 `wrangler d1 execute casecapture-db-preview --remote --env preview --file <out.sql>`, then delete the file.
 
+### Simplifying the catalogue to two tracks (one-off, safe to run twice)
+Credits at 10 EGP per case with no bonuses, plus one plan "Monthly" (100 EGP, 15 cases, no yearly price). Every other plan and
+every pack is only SOFT-removed (history stays; dentists who are subscribed now keep their plan until it ends). The credits
+settings get the new defaults (the on/off switch and the reuse-guard values are kept). Release order: `db:migrate:*` first.
+```
+# local database (apps/api/.env DATABASE_URL)
+npm run catalog:simplify -w @casecapture/api
+
+# preview D1: write the SQL, apply it, delete the file
+npm run catalog:simplify -w @casecapture/api -- --remote catalog.sql
+cd apps/api && npx wrangler d1 execute casecapture-db-preview --remote --env preview --file catalog.sql && rm catalog.sql
+
+# production D1 (only after the owner approved)
+npm run catalog:simplify -w @casecapture/api -- --remote catalog.sql
+cd apps/api && npx wrangler d1 execute casecapture-db --remote --file catalog.sql && rm catalog.sql
+```
+It does not write the audit log (it is a deployment step, not a console action).
+
 ### Limits to keep in mind
 - D1 allows at most 100 bound values per statement and, on the free Workers plan, 50 D1 calls per request. The busiest request
   (a sync of 50 events) uses about 25 calls; login about 17; payment submit about 23. The sync batch is capped at 50 events

@@ -1,16 +1,19 @@
 import { and, eq, sql } from 'drizzle-orm';
 import {
   DEFAULT_CREDITS_SETTINGS,
+  DEFAULT_ENGAGEMENT_SETTINGS,
   DEFAULT_GLOBAL_FEATURES,
   DEFAULT_SUPPORT_CHAT,
   SETTINGS_GROUPS,
   creditsSettingsSchema,
+  engagementSettingsSchema,
   globalFeaturesSchema,
   maintenanceSettingsSchema,
   registrationSettingsSchema,
   supportSettingsSchema,
   type AppConfigResponse,
   type CreditsSettings,
+  type EngagementSettings,
   type GlobalFeatures,
   type LegalInput,
   type LegalSettings,
@@ -54,6 +57,8 @@ export const getRegistrationSettings = (conn: Conn) => readMerged<RegistrationSe
 export const getSupportSettings = (conn: Conn) => readMerged<SupportSettings>(conn, 'support', DEFAULT_SUPPORT, supportSettingsSchema);
 /** Pay-as-you-go wallet settings (price per case, bonus tiers, free window...). Falls back to the defaults. */
 export const getCreditsSettings = (conn: Conn) => readMerged<CreditsSettings>(conn, 'credits', DEFAULT_CREDITS_SETTINGS, creditsSettingsSchema);
+/** Celebrations switch and loyalty levels. Falls back to the defaults. */
+export const getEngagementSettings = (conn: Conn) => readMerged<EngagementSettings>(conn, 'engagement', DEFAULT_ENGAGEMENT_SETTINGS, engagementSettingsSchema);
 export const getMaintenanceSettings = (conn: Conn) => readMerged<MaintenanceSettings>(conn, 'maintenance', DEFAULT_MAINTENANCE, maintenanceSettingsSchema);
 
 export async function getLegalSettings(conn: Conn): Promise<LegalSettings> {
@@ -106,6 +111,8 @@ async function readGroup(conn: Conn, group: SettingsGroup): Promise<unknown> {
       return getMaintenanceSettings(conn);
     case 'credits':
       return getCreditsSettings(conn);
+    case 'engagement':
+      return getEngagementSettings(conn);
   }
 }
 
@@ -116,7 +123,7 @@ export function getSettingsGroup(conn: Conn, group: SettingsGroup): Promise<unkn
 
 /** Every editable setting, grouped as the console shows them. */
 export async function getSettingsResponse(conn: Conn): Promise<SettingsResponse> {
-  const [payments, trial, rules, features, registration, support, legal, maintenance, credits] = await Promise.all(SETTINGS_GROUPS.map((g) => readGroup(conn, g)));
+  const [payments, trial, rules, features, registration, support, legal, maintenance, credits, engagement] = await Promise.all(SETTINGS_GROUPS.map((g) => readGroup(conn, g)));
   const p = payments as PaymentsSettings;
   return {
     payments: { ...p, instapay: { ...p.instapay, qrUrl: qrUrlFor(p.instapay.qrFileId) } },
@@ -128,6 +135,7 @@ export async function getSettingsResponse(conn: Conn): Promise<SettingsResponse>
     legal: legal as LegalSettings,
     maintenance: maintenance as MaintenanceSettings,
     credits: credits as CreditsSettings,
+    engagement: engagement as EngagementSettings,
   };
 }
 
@@ -142,6 +150,7 @@ const GROUP_KEYS: Record<SettingsGroup, string[]> = {
   maintenance: ['maintenance'],
   legal: ['legal'],
   credits: ['credits'],
+  engagement: ['engagement'],
 };
 
 /** The batch statement that saves one setting (insert or replace). */
@@ -220,6 +229,9 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
     case 'credits':
       set('credits', input);
       return { value: input, statements };
+    case 'engagement':
+      set('engagement', input);
+      return { value: input, statements };
     case 'legal': {
       const v = input as LegalInput;
       const current = await getLegalSettings(db);
@@ -233,12 +245,13 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
 
 /** Public config for the app (no login): switches the owner controls plus support and legal info. */
 export async function getPublicConfig(conn: Conn): Promise<AppConfigResponse> {
-  const [registration, maintenance, support, legal, globalFeatures] = await Promise.all([
+  const [registration, maintenance, support, legal, globalFeatures, engagement] = await Promise.all([
     getRegistrationSettings(conn),
     getMaintenanceSettings(conn),
     getSupportSettings(conn),
     getLegalSettings(conn),
     getGlobalFeatures(conn),
+    getEngagementSettings(conn),
   ]);
   return {
     registrationOpen: registration.open,
@@ -247,6 +260,7 @@ export async function getPublicConfig(conn: Conn): Promise<AppConfigResponse> {
     support,
     legalVersion: legal.version,
     globalFeatures,
+    engagement,
   };
 }
 

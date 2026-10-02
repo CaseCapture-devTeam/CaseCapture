@@ -251,6 +251,7 @@ export const plans = sqliteTable(
     descEn: text('desc_en').notNull().default(''),
     descAr: text('desc_ar').notNull().default(''),
     priceMonthly: integer('price_monthly').notNull(),
+    /** 0 = no yearly option (SQLite/D1 cannot relax NOT NULL without rebuilding the table; the API shows 0 as null). */
     priceYearly: integer('price_yearly').notNull(),
     /** null = unlimited cases per month. */
     casesPerMonth: integer('cases_per_month'),
@@ -408,6 +409,10 @@ export const walletLedger = sqliteTable(
     uniqueIndex('wallet_ledger_request_kind_unique')
       .on(table.paymentRequestId, table.kind)
       .where(sql`${table.paymentRequestId} IS NOT NULL AND ${table.kind} IN ('topup', 'bonus')`),
+    // A loyalty-level gift ('bonus' row, reason 'level:<id>') is paid once per dentist, however many charges cross the level together.
+    uniqueIndex('wallet_ledger_level_gift_unique')
+      .on(table.userId, table.reason)
+      .where(sql`${table.kind} = 'bonus' AND ${table.reason} LIKE 'level:%'`),
     check('wallet_ledger_kind_check', sql`${table.kind} IN (${sqlList(LEDGER_KINDS)})`),
     check('wallet_ledger_amount_check', sql`${table.amount} <> 0`),
     check('wallet_ledger_sign_check', sql`(${table.kind} IN ('topup', 'bonus', 'refund') AND ${table.amount} > 0) OR (${table.kind} = 'charge' AND ${table.amount} < 0) OR ${table.kind} = 'adjustment'`),
@@ -469,7 +474,7 @@ export const notifications = sqliteTable(
     index('notifications_user_read_idx').on(table.userId, table.readAt),
     check(
       'notifications_type_check',
-      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring')`,
+      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached')`,
     ),
   ],
 );

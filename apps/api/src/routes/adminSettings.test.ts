@@ -1,4 +1,4 @@
-import { DEFAULT_SUPPORT_CHAT } from '@casecapture/shared';
+import { DEFAULT_ENGAGEMENT_SETTINGS, DEFAULT_SUPPORT_CHAT } from '@casecapture/shared';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
@@ -23,7 +23,7 @@ describe('GET /v1/admin/settings', () => {
     const res = await api(ctx, viewer.token, '/v1/admin/settings');
     expect(res.status).toBe(200);
     const s = await json(res);
-    expect(Object.keys(s).sort()).toEqual(['credits', 'features', 'legal', 'maintenance', 'payments', 'registration', 'rules', 'support', 'trial']);
+    expect(Object.keys(s).sort()).toEqual(['credits', 'engagement', 'features', 'legal', 'maintenance', 'payments', 'registration', 'rules', 'support', 'trial']);
     expect(s.payments).toEqual({
       instapay: { ipa: 'casecapture@instapay', link: '', holder: 'CaseCapture', qrFileId: null, qrUrl: null },
       vodafone_cash: { number: '+201000000000', holder: 'CaseCapture' },
@@ -265,6 +265,7 @@ describe('public endpoints', () => {
       support: { whatsapp: '', email: '', helpEn: '', helpAr: '', chat: DEFAULT_SUPPORT_CHAT },
       legalVersion: 1,
       globalFeatures: { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true },
+      engagement: DEFAULT_ENGAGEMENT_SETTINGS,
     });
     await put(ctx, owner.token, 'maintenance', { active: true, messageEn: 'Upgrading', messageAr: 'ترقية' });
     await put(ctx, owner.token, 'support', { whatsapp: '01000000009', email: 'help@casecapture.app', helpEn: 'FAQ', helpAr: 'أسئلة' });

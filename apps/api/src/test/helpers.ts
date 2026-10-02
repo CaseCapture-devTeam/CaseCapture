@@ -6,6 +6,7 @@ import { runMigrations } from '../db/migrate.js';
 import { createApp } from '../app.js';
 import { CapturingMailer } from '../services/mailer.js';
 import { MemoryFileStorage } from '../services/files.js';
+import { seedLegacyTestCatalog } from './legacyCatalog.js';
 
 export const ADMIN_EMAIL = 'admin@casecapture.test';
 
@@ -26,12 +27,15 @@ export interface TestContext {
 export interface TestContextOptions {
   /** Staff log in without two-step login (default true, so most tests need no authenticator). */
   skipStaffMfa?: boolean;
+  /** Keep only the real dev seed (Monthly plan, 10 EGP per case, no bonuses) instead of the richer legacy test catalogue. */
+  simpleCatalogue?: boolean;
 }
 
 export async function createTestContext(options: TestContextOptions = {}): Promise<TestContext> {
   // Each call creates its own isolated in-memory SQLite database (nothing is shared between tests).
   const handle = await createDb(':memory:');
   await runMigrations(handle);
+  if (options.simpleCatalogue !== true) await seedLegacyTestCatalog(handle);
 
   const { publicKey, privateKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519', extractable: true });
   const LICENCE_PUBLIC_JWK = await exportJWK(publicKey);

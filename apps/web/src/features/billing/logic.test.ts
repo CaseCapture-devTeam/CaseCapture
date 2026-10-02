@@ -7,6 +7,10 @@ import {
   currentPackageOf,
   describeNotification,
   formatMoney,
+  formatMoneyApprox,
+  anyYearly,
+  hasYearly,
+  priceOf,
   planAction,
   previewNote,
   standingFromLicence,
@@ -18,6 +22,7 @@ import {
   yearlySavingPercent,
 } from './logic';
 
+const NBSP = new RegExp(String.fromCharCode(160), 'g');
 const plan = (over: Partial<PlanDto> & Pick<PlanDto, 'code' | 'priceMonthly' | 'priceYearly'>): PlanDto => ({
   name: { en: over.code, ar: over.code },
   description: { en: '', ar: '' },
@@ -228,5 +233,29 @@ describe('notifications & the owner view', () => {
     expect(currentPackageOf({ planId: 'basic', name: 'Basic', billing: 'monthly', endsAt: '2026-10-12T00:00:00Z', trialRemaining: 0 })).toEqual({
       kind: 'plan', name: 'Basic', billing: 'monthly', endsAt: '2026-10-12T00:00:00Z',
     });
+  });
+});
+
+describe('optional yearly price and level notices', () => {
+  const solo = plan({ code: 'solo', priceMonthly: 10_000, priceYearly: null });
+  const yearly = plan({ code: 'yr', priceMonthly: 10_000, priceYearly: 100_000 });
+  it('a plan without a yearly price has no yearly option, no saving and no yearly toggle', () => {
+    expect(hasYearly(solo)).toBe(false);
+    expect(hasYearly(yearly)).toBe(true);
+    expect(anyYearly([solo])).toBe(false);
+    expect(anyYearly([solo, yearly])).toBe(true);
+    expect(yearlySavingPercent(solo)).toBe(0);
+    expect(yearlyPerMonth(solo)).toBe(0);
+    expect(bestSavingPercent([solo])).toBe(0);
+    expect(priceOf(solo, 'monthly')).toBe(10_000);
+    expect(priceOf(yearly, 'yearly')).toBe(100_000);
+  });
+  it('describes a level-reached notice and refreshes the licence for it', () => {
+    expect(describeNotification({ type: 'level_reached', data: { level: 'silver', giftCredits: 2 } }, 'en')).toEqual({ kind: 'level_reached', level: 'silver', giftCredits: 2 });
+    expect(changesEntitlement({ type: 'level_reached' })).toBe(true);
+  });
+  it('formats "about EGP 6.7" with one decimal at most', () => {
+    expect(formatMoneyApprox(667, 'en').replace(NBSP, ' ')).toBe('EGP 6.7');
+    expect(formatMoneyApprox(1000, 'en').replace(NBSP, ' ')).toBe('EGP 10');
   });
 });

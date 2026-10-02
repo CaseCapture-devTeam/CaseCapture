@@ -1,10 +1,12 @@
 import { desc, eq, sql } from 'drizzle-orm';
 import {
+  LEVEL_IDS,
   WALLET_LEDGER_LIMIT,
   casesLeft,
   type AdminWalletLedgerEntryDto,
   type AdminWalletResponse,
   type LedgerKind,
+  type LevelId,
   type ReuseFlagDto,
   type WalletAdjustInput,
   type WalletAdjustResponse,
@@ -20,6 +22,7 @@ import { ApiError } from '../lib/errors.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { getCreditsSettings } from './consoleSettings.js';
 import { syncBalanceStmt } from './quota.js';
+import { getLevelInfo } from './levels.js';
 
 type LedgerRow = typeof walletLedger.$inferSelect;
 
@@ -30,6 +33,7 @@ const toEntry = (r: LedgerRow): WalletLedgerEntryDto => ({
   caseRef: r.caseRef,
   cycle: r.cycle,
   paymentRequestId: r.paymentRequestId,
+  levelId: r.reason?.startsWith('level:') && LEVEL_IDS.includes(r.reason.slice(6) as LevelId) ? (r.reason.slice(6) as LevelId) : null,
   createdAt: r.createdAt.toISOString(),
 });
 
@@ -41,10 +45,11 @@ export async function getWalletBalance(db: Db, userId: string): Promise<number> 
 
 /** What GET /v1/wallet returns: the balance, what it buys, the bonus tiers and the newest ledger rows (no admin ids or admin-written text). */
 export async function getWallet(db: Db, userId: string): Promise<WalletResponse> {
-  const [credits, balance, rows] = await Promise.all([
+  const [credits, balance, rows, level] = await Promise.all([
     getCreditsSettings(db),
     getWalletBalance(db, userId),
     db.select().from(walletLedger).where(eq(walletLedger.userId, userId)).orderBy(desc(walletLedger.createdAt), desc(walletLedger.id)).limit(WALLET_LEDGER_LIMIT),
+    getLevelInfo(db, userId),
   ]);
   return {
     balance,
@@ -53,7 +58,9 @@ export async function getWallet(db: Db, userId: string): Promise<WalletResponse>
     casesLeft: casesLeft(balance, credits.pricePerCase),
     enabled: credits.enabled,
     minTopup: credits.minTopup,
+    topupAmounts: credits.topupAmounts,
     tiers: credits.tiers.map((t) => ({ pay: t.pay, bonus: t.bonus })),
+    level,
     currency: 'EGP',
     ledger: rows.map(toEntry),
   };
@@ -143,6 +150,7 @@ export async function adjustWallet(db: Db, ctx: AuditCtx, userId: string, input:
         caseRef: null,
         cycle: null,
         paymentRequestId: null,
+        levelId: null,
         createdAt: createdAt.toISOString(),
         actor: ctx.actorId ? { id: ctx.actorId, name: actor?.name ?? '' } : null,
         reason,

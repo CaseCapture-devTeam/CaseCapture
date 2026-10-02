@@ -6,7 +6,18 @@ import { isEmail, normalizePhone } from './phone.js';
  * validates every PUT /v1/admin/settings/:group with the matching schema.
  */
 
-export const SETTINGS_GROUPS = ['payments', 'trial', 'rules', 'features', 'registration', 'support', 'legal', 'maintenance', 'credits'] as const;
+export const SETTINGS_GROUPS = [
+  'payments',
+  'trial',
+  'rules',
+  'features',
+  'registration',
+  'support',
+  'legal',
+  'maintenance',
+  'credits',
+  'engagement',
+] as const;
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
 
 const text = (code: string, max: number) => z.string(code).trim().max(max, code);
@@ -115,7 +126,10 @@ export const supportChatSchema = z.strictObject({
     .strictObject({
       /** 0 = Sunday ... 6 = Saturday. */
       days: z
-        .array(z.number('workdays_invalid').int('workdays_invalid').min(0, 'workdays_invalid').max(6, 'workdays_invalid'), 'workdays_invalid')
+        .array(
+          z.number('workdays_invalid').int('workdays_invalid').min(0, 'workdays_invalid').max(6, 'workdays_invalid'),
+          'workdays_invalid',
+        )
         .max(7, 'workdays_invalid')
         .refine((d) => new Set(d).size === d.length, 'workdays_invalid'),
       from: hhmm,
@@ -175,31 +189,105 @@ export type CreditsTier = z.infer<typeof creditsTierSchema>;
  * Pay-as-you-go wallet settings (all money in piasters). Tiers must be listed from the smallest to the largest `pay`,
  * with no two equal, so "the highest tier whose pay is at most the amount" is unambiguous.
  */
-export const creditsSettingsSchema = z.strictObject({
-  enabled: z.boolean('flag_invalid'),
-  pricePerCase: z.number('price_invalid').int('price_invalid').min(1, 'price_invalid').max(10_000_000, 'price_invalid'),
-  tiers: z
-    .array(creditsTierSchema, 'tiers_invalid')
-    .max(10, 'tiers_invalid')
-    .refine((tiers) => tiers.every((t, i) => i === 0 || t.pay > tiers[i - 1]!.pay), 'tiers_invalid'),
-  minTopup: z.number('min_topup_invalid').int('min_topup_invalid').min(100, 'min_topup_invalid').max(100_000_000, 'min_topup_invalid'),
-  freeWindowDays: z.number('window_invalid').int('window_invalid').min(1, 'window_invalid').max(365, 'window_invalid'),
-  photoChangeThresholdPct: z.number('threshold_invalid').int('threshold_invalid').min(1, 'threshold_invalid').max(100, 'threshold_invalid'),
-});
+/** Largest number of suggested recharge amounts the dentist sees as chips. */
+export const TOPUP_AMOUNTS_MAX = 6;
+
+export const creditsSettingsSchema = z
+  .strictObject({
+    enabled: z.boolean('flag_invalid'),
+    pricePerCase: z.number('price_invalid').int('price_invalid').min(1, 'price_invalid').max(10_000_000, 'price_invalid'),
+    tiers: z
+      .array(creditsTierSchema, 'tiers_invalid')
+      .max(10, 'tiers_invalid')
+      .refine((tiers) => tiers.every((t, i) => i === 0 || t.pay > tiers[i - 1]!.pay), 'tiers_invalid'),
+    minTopup: z.number('min_topup_invalid').int('min_topup_invalid').min(100, 'min_topup_invalid').max(100_000_000, 'min_topup_invalid'),
+    /** Suggested recharge amounts (piasters), shown as chips: 1-6 amounts, ascending, each at least `minTopup`. */
+    topupAmounts: z
+      .array(
+        z.number('amounts_invalid').int('amounts_invalid').min(1, 'amounts_invalid').max(100_000_000, 'amounts_invalid'),
+        'amounts_invalid',
+      )
+      .min(1, 'amounts_invalid')
+      .max(TOPUP_AMOUNTS_MAX, 'amounts_invalid')
+      .refine((a) => a.every((v, i) => i === 0 || v > a[i - 1]!), 'amounts_invalid'),
+    freeWindowDays: z.number('window_invalid').int('window_invalid').min(1, 'window_invalid').max(365, 'window_invalid'),
+    photoChangeThresholdPct: z
+      .number('threshold_invalid')
+      .int('threshold_invalid')
+      .min(1, 'threshold_invalid')
+      .max(100, 'threshold_invalid'),
+  })
+  .refine((v) => v.topupAmounts.every((a) => a >= v.minTopup), { message: 'amounts_invalid', path: ['topupAmounts'] });
 export type CreditsSettings = z.infer<typeof creditsSettingsSchema>;
 
 export const DEFAULT_CREDITS_SETTINGS: CreditsSettings = {
   enabled: true,
-  pricePerCase: 500,
-  tiers: [
-    { pay: 10_000, bonus: 1_000 },
-    { pay: 25_000, bonus: 4_000 },
-    { pay: 50_000, bonus: 10_000 },
-  ],
+  // Two simple tracks (owner decision): 10 EGP per case, no bonus tiers, recharge from 50 EGP.
+  pricePerCase: 1_000,
+  tiers: [],
   minTopup: 5_000,
+  topupAmounts: [5_000, 10_000, 20_000],
   freeWindowDays: 30,
   photoChangeThresholdPct: 50,
 };
+
+// ---------------------------------------------------------------- engagement (celebrations + loyalty levels)
+
+export const LEVEL_IDS = ['bronze', 'silver', 'gold'] as const;
+export type LevelId = (typeof LEVEL_IDS)[number];
+
+export const levelTierSchema = z.strictObject({
+  id: z.enum(LEVEL_IDS, 'level_invalid'),
+  name: z.strictObject({ en: text('level_invalid', 30).min(1, 'level_invalid'), ar: text('level_invalid', 30).min(1, 'level_invalid') }),
+  /** Charged cases needed to reach this level. */
+  minCases: z.number('level_invalid').int('level_invalid').min(0, 'level_invalid').max(1_000_000, 'level_invalid'),
+  /** One-time gift of free credits (cases) when the level is reached; paid in wallet value at the price per case of that day. */
+  giftCredits: z.number('level_invalid').int('level_invalid').min(0, 'level_invalid').max(1_000, 'level_invalid'),
+});
+export type LevelTier = z.infer<typeof levelTierSchema>;
+
+/** Tiers: 1-3, ids unique, ordered by `minCases` strictly ascending, the first one starts at 0 cases. */
+export const engagementSettingsSchema = z.strictObject({
+  celebrations: z.boolean('flag_invalid'),
+  levels: z.strictObject({
+    enabled: z.boolean('flag_invalid'),
+    tiers: z
+      .array(levelTierSchema, 'level_invalid')
+      .min(1, 'level_invalid')
+      .max(LEVEL_IDS.length, 'level_invalid')
+      .refine(
+        (tiers) =>
+          tiers[0]?.minCases === 0 &&
+          tiers.every((t, i) => i === 0 || t.minCases > tiers[i - 1]!.minCases) &&
+          new Set(tiers.map((t) => t.id)).size === tiers.length,
+        'level_invalid',
+      ),
+  }),
+});
+export type EngagementSettings = z.infer<typeof engagementSettingsSchema>;
+
+export const DEFAULT_ENGAGEMENT_SETTINGS: EngagementSettings = {
+  celebrations: true,
+  levels: {
+    enabled: true,
+    tiers: [
+      { id: 'bronze', name: { en: 'Bronze', ar: 'برونزي' }, minCases: 0, giftCredits: 0 },
+      { id: 'silver', name: { en: 'Silver', ar: 'فضي' }, minCases: 25, giftCredits: 2 },
+      { id: 'gold', name: { en: 'Gold', ar: 'ذهبي' }, minCases: 100, giftCredits: 5 },
+    ],
+  },
+};
+
+/** What the dentist's level is for `cases` charged cases: the highest tier reached, and the next one (null at the top). */
+export function levelFor(cases: number, tiers: readonly LevelTier[]): { current: LevelTier | null; next: LevelTier | null } {
+  let current: LevelTier | null = null;
+  let next: LevelTier | null = null;
+  for (const t of tiers) {
+    if (cases >= t.minCases) current = t;
+    else if (next === null) next = t;
+  }
+  return { current, next };
+}
 
 /** Body validators for PUT /v1/admin/settings/:group. */
 export const settingsGroupSchemas = {
@@ -212,6 +300,7 @@ export const settingsGroupSchemas = {
   legal: legalInputSchema,
   maintenance: maintenanceSettingsSchema,
   credits: creditsSettingsSchema,
+  engagement: engagementSettingsSchema,
 } as const;
 
 /** Response of GET /v1/admin/settings. */
@@ -225,6 +314,7 @@ export interface SettingsResponse {
   legal: LegalSettings;
   maintenance: MaintenanceSettings;
   credits: CreditsSettings;
+  engagement: EngagementSettings;
 }
 
 /** Response of GET /v1/app-config (public, no login). */
@@ -236,6 +326,8 @@ export interface AppConfigResponse {
   support: SupportSettings;
   legalVersion: number;
   globalFeatures: GlobalFeatures;
+  /** Celebrations switch and loyalty levels (the app shows the badge and progress only when `levels.enabled`). */
+  engagement: EngagementSettings;
 }
 
 /** Response of GET /v1/legal/:doc (public). */

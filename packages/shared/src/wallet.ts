@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { LicenceClaims } from './licence.js';
-import type { CreditsTier } from './settings.js';
+import type { CreditsTier, LevelId } from './settings.js';
 
 /**
  * Pay-as-you-go wallet (branch 7). Money is always an integer number of piasters (100 piasters = 1 EGP); the balance can
@@ -43,7 +43,19 @@ export interface WalletLedgerEntryDto {
   cycle: number | null;
   /** The top-up request this credit came from. */
   paymentRequestId: string | null;
+  /** Set on a loyalty-level gift ('bonus' row): the level that was reached. */
+  levelId: LevelId | null;
   createdAt: string;
+}
+
+/** The dentist's loyalty level (only present when the owner switched levels on). */
+export interface LevelInfo {
+  id: LevelId;
+  name: { en: string; ar: string };
+  /** Charged cases so far (all sources). */
+  cases: number;
+  /** The next level, or null at the top. */
+  next: { id: LevelId; name: { en: string; ar: string }; minCases: number; giftCredits: number } | null;
 }
 
 export interface WalletTierDto {
@@ -62,7 +74,11 @@ export interface WalletResponse {
   /** false = the owner switched pay-as-you-go off: no new top-ups (an existing balance can still be spent). */
   enabled: boolean;
   minTopup: number;
+  /** Suggested recharge amounts (piasters), ascending. */
+  topupAmounts: number[];
   tiers: WalletTierDto[];
+  /** Loyalty level; null when the owner switched levels off. */
+  level: LevelInfo | null;
   currency: 'EGP';
   /** Newest first, at most 50. Admin ids and admin-written reasons are never included. */
   ledger: WalletLedgerEntryDto[];

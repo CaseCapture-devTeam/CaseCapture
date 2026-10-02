@@ -5,6 +5,7 @@ import { packs, plans } from '../db/schema.js';
 import { parseFeatures, getPaymentInstructions } from './settings.js';
 import { getGlobalFeatures } from './consoleSettings.js';
 import type { PlanRow } from './subscriptions.js';
+import { yearlyOf } from '../lib/billingMath.js';
 
 const ALL_OFF = { formats: ['pptx', 'pdf', 'html'] as PlanDto['features']['formats'], watermark: false, branding: true, driveBackup: false, templates: true };
 
@@ -22,7 +23,7 @@ export function toPlanDto(plan: PlanRow): PlanDto {
     name: { en: plan.nameEn, ar: plan.nameAr },
     description: { en: plan.descEn, ar: plan.descAr },
     priceMonthly: plan.priceMonthly,
-    priceYearly: plan.priceYearly,
+    priceYearly: yearlyOf(plan.priceYearly),
     casesPerMonth: plan.casesPerMonth,
     features: planFeaturesOf(plan),
     badge: plan.badge === 'popular' ? 'popular' : null,

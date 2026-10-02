@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, ImageUp, Info, Plus, Trash2 } from 'lucide-react';
-import type { CreditsTier, GlobalFeatures, LegalInput, LicenceFormat, SettingsResponse } from '@casecapture/shared';
+import { ArrowDown, ArrowUp, ChevronDown, ImageUp, Info, Plus, Trash2, X } from 'lucide-react';
+import { TOPUP_AMOUNTS_MAX, type CreditsTier, type EngagementSettings, type GlobalFeatures, type LegalInput, type LicenceFormat, type SettingsResponse } from '@casecapture/shared';
 import { Button, Card, Checkbox, Field, IconButton, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { Markdown } from '@/features/legal/markdown';
@@ -520,13 +520,127 @@ export function MaintenanceGroup({ settings, onSaved, canEdit }: GroupProps) {
 
 /* ------------------------------ Credits (pay as you go) ------------------------------ */
 
+/** A collapsed "Advanced" block: the title row is a button (aria-expanded); the content is not rendered until opened. */
+function Disclosure({ title, hint, defaultOpen = false, children }: { title: string; hint?: string; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="rounded-[var(--radius)] border border-line bg-surface">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-start">
+        <span className="min-w-0">
+          <span className="block text-[15px] font-bold text-ink">{title}</span>
+          {hint && <span className="block text-[12.5px] text-ink-3">{hint}</span>}
+        </span>
+        <ChevronDown className={cx('size-4 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
+      </button>
+      {open && <div className="flex flex-col gap-5 border-t border-line p-4">{children}</div>}
+    </div>
+  );
+}
+
+/** The owner's suggested recharge amounts as removable chips, with a box to add one (kept sorted, no repeats, at most six). */
+function AmountChips({ amounts, onChange, canEdit, lang, error }: { amounts: number[]; onChange: (next: number[]) => void; canEdit: boolean; lang: string; error?: string }) {
+  const { t } = useTranslation();
+  const [adding, setAdding] = useState<number | null>(null);
+  const add = () => {
+    if (adding === null || adding <= 0 || amounts.includes(adding)) return;
+    onChange([...amounts, adding].sort((a, b) => a - b));
+    setAdding(null);
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <ul className="flex flex-wrap gap-2" aria-label={t('console.settings.amountsTitle')}>
+        {amounts.map((a) => (
+          <li key={a} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-line bg-surface-2 ps-4 pe-1 text-[14.5px] font-semibold text-ink tnum">
+            {formatEgp(a, lang)}
+            {canEdit && (
+              <IconButton label={t('console.settings.amountRemove')} onClick={() => onChange(amounts.filter((x) => x !== a))}>
+                <X className="size-4" aria-hidden />
+              </IconButton>
+            )}
+          </li>
+        ))}
+      </ul>
+      {canEdit && (
+        <div className="flex flex-wrap items-end gap-3">
+          <MoneyInput id="cr-amount-add" label={t('console.settings.amountAdd')} value={adding} className="w-44" onChange={setAdding} />
+          <Button variant="secondary" disabled={adding === null || amounts.length >= TOPUP_AMOUNTS_MAX} icon={<Plus className="size-4" aria-hidden />} onClick={add}>
+            {t('console.settings.amountAdd')}
+          </Button>
+        </div>
+      )}
+      <ErrorLine code={error} />
+    </div>
+  );
+}
+
+/* ------------------------------ Engagement (celebrations + loyalty levels) ------------------------------ */
+
+export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
+  const { t } = useTranslation();
+  const form = useGroupForm(
+    settings.engagement,
+    async (d) => {
+      const latest = await adminApi.settings.put('engagement', d);
+      onSaved(latest);
+      return latest.engagement;
+    },
+    t('console.settings.saved'),
+  );
+  const { draft, setDraft, errors } = form;
+  const setLevels = (patch: Partial<EngagementSettings['levels']>) => setDraft((d) => ({ ...d, levels: { ...d.levels, ...patch } }));
+  const setTier = (i: number, patch: Partial<EngagementSettings['levels']['tiers'][number]>) => setLevels({ tiers: draft.levels.tiers.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
+  const whole = (v: string) => (v.trim() === '' ? Number.NaN : Number(v));
+  const levelError = Object.keys(errors).find((k) => k.startsWith('levels'));
+
+  return (
+    <div className="flex flex-col gap-5">
+      <ViewOnly show={!canEdit} />
+      <Section title={t('console.settings.engagementTitle')} description={t('console.settings.engagementHint')}>
+        <div className="divide-y divide-line">
+          <SwitchRow id="eng-celebrations" label={t('console.settings.celebrations')} description={t('console.settings.celebrationsHelp')} checked={draft.celebrations} onChange={(v) => setDraft((d) => ({ ...d, celebrations: v }))} disabled={!canEdit} />
+          <SwitchRow id="eng-levels" label={t('console.settings.levelsEnabled')} description={t('console.settings.levelsEnabledHelp')} checked={draft.levels.enabled} onChange={(v) => setLevels({ enabled: v })} disabled={!canEdit} />
+        </div>
+      </Section>
+
+      <Section title={t('console.settings.levelsTitle')} description={t('console.settings.levelsHint')}>
+        <ul className="flex flex-col gap-3">
+          {draft.levels.tiers.map((tier, i) => (
+            <li key={tier.id} className={cx('rounded-xl border border-line p-3.5', !draft.levels.enabled && 'opacity-70')}>
+              <div className="mb-2.5 flex items-center gap-2 text-[13px] font-semibold text-ink-3">
+                <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-ink-2">{tier.id}</span>
+                {i === 0 && <span>{t('console.settings.levelDefaultTag')}</span>}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <Field label={t('console.settings.levelName', { lang: 'EN' })} htmlFor={`lv-en-${tier.id}`}>
+                  <Input id={`lv-en-${tier.id}`} dir="ltr" disabled={!canEdit} maxLength={30} value={tier.name.en} onChange={(e) => setTier(i, { name: { ...tier.name, en: e.target.value } })} className="rtl:text-right" />
+                </Field>
+                <Field label={t('console.settings.levelName', { lang: 'AR' })} htmlFor={`lv-ar-${tier.id}`}>
+                  <Input id={`lv-ar-${tier.id}`} dir="rtl" disabled={!canEdit} maxLength={30} value={tier.name.ar} onChange={(e) => setTier(i, { name: { ...tier.name, ar: e.target.value } })} />
+                </Field>
+                <Field label={t('console.settings.levelMin')} htmlFor={`lv-min-${tier.id}`}>
+                  <Input id={`lv-min-${tier.id}`} type="number" min={0} inputMode="numeric" dir="ltr" disabled={!canEdit || i === 0} value={Number.isNaN(tier.minCases) ? '' : tier.minCases} onChange={(e) => setTier(i, { minCases: whole(e.target.value) })} />
+                </Field>
+                <Field label={t('console.settings.levelGift')} htmlFor={`lv-gift-${tier.id}`}>
+                  <Input id={`lv-gift-${tier.id}`} type="number" min={0} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(tier.giftCredits) ? '' : tier.giftCredits} onChange={(e) => setTier(i, { giftCredits: whole(e.target.value) })} />
+                </Field>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <ErrorLine code={levelError ? 'level_invalid' : undefined} />
+      </Section>
+      <SaveBar form={form} disabled={!canEdit} />
+    </div>
+  );
+}
+
 export function CreditsGroup({ settings, onSaved, canEdit }: GroupProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const form = useGroupForm(
     settings.credits,
     async (d) => {
-      const latest = await adminApi.settings.put('credits', { ...d, tiers: normalizeTiers(d.tiers) });
+      const latest = await adminApi.settings.put('credits', { ...d, tiers: normalizeTiers(d.tiers), topupAmounts: [...new Set(d.topupAmounts)].sort((a, b) => a - b) });
       onSaved(latest);
       return latest.credits;
     },
@@ -553,6 +667,11 @@ export function CreditsGroup({ settings, onSaved, canEdit }: GroupProps) {
         </div>
       </Section>
 
+      <Section title={t('console.settings.amountsTitle')} description={t('console.settings.amountsHint')}>
+        <AmountChips amounts={draft.topupAmounts} canEdit={canEdit} lang={lang} error={errors.topupAmounts} onChange={(topupAmounts) => set({ topupAmounts })} />
+      </Section>
+
+      <Disclosure title={t('console.settings.advancedTitle')} hint={t('console.settings.advancedHint')} defaultOpen={draft.tiers.length > 0}>
       <Section title={t('console.settings.tiersTitle')} description={t('console.settings.tiersHint')}>
         <div className="flex flex-col gap-3">
           {draft.tiers.length === 0 && <p className="text-[13.5px] text-ink-3">{t('console.settings.tiersEmpty')}</p>}
@@ -602,6 +721,7 @@ export function CreditsGroup({ settings, onSaved, canEdit }: GroupProps) {
           )}
         </div>
       </Section>
+      </Disclosure>
 
       <Section title={t('console.settings.reuseTitle')} description={t('console.settings.reuseHint')}>
         <div className="grid gap-5 sm:grid-cols-2">

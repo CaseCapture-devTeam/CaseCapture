@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Minus, RefreshCw, WifiOff } from 'lucide-react';
+import { Check, Minus } from 'lucide-react';
 import type { BillingCycle, PackDto, PlanDto } from '@casecapture/shared';
 import { Badge, Button, Card, Segmented, SectionTitle, cx } from '@/ui/primitives';
 import { useSession } from '@/features/auth/session';
 import { useQuota } from '@/features/sync/useQuota';
 import { useBilling } from '@/features/billing/store';
 import { useCheckout } from '@/features/billing/checkoutStore';
-import { bestSavingPercent, formatMoney, packLabel, pick, planAction, priceOf, standingFromLicence, standingFromSubscription, yearlyPerMonth, yearlySavingPercent, type CurrentRef, type PlanAction } from '@/features/billing/logic';
+import { anyYearly, bestSavingPercent, formatMoney, hasYearly, packLabel, pick, planAction, priceOf, standingFromLicence, standingFromSubscription, yearlyPerMonth, yearlySavingPercent, type CurrentRef, type PlanAction } from '@/features/billing/logic';
 
 const FORMAT_KEY = { pptx: 'plans.fmtPptx', pdf: 'plans.fmtPdf', html: 'plans.fmtHtml' } as const;
 
@@ -133,13 +133,15 @@ function PackCard({ pack, online }: { pack: PackDto; online: boolean }) {
   );
 }
 
-/** Plan comparison (monthly/yearly toggle) and the extra-cases packs. */
+/**
+ * "More plans": any plan the owner offers beyond the first one (which has its own Monthly card above), and the extra-case
+ * packs. The monthly / yearly switch is shown only when one of these plans has a yearly price; the whole section is hidden
+ * when there is nothing to show (the usual case: one plan and no packs).
+ */
 export function PlansSection({ id }: { id: string }) {
   const { t } = useTranslation();
   const online = useSession((s) => s.online);
   const plans = useBilling((s) => s.plans);
-  const state = useBilling((s) => s.plansState);
-  const stale = useBilling((s) => s.plansStale);
   const sub = useBilling((s) => s.subscription);
   const { claims, pending } = useQuota();
   const [billing, setBilling] = useState<BillingCycle>('monthly');
@@ -147,84 +149,67 @@ export function PlansSection({ id }: { id: string }) {
   const now = Date.now();
   const standing = sub ? standingFromSubscription(sub, pending, now) : claims ? standingFromLicence(claims, pending, now) : null;
   const current: CurrentRef | null = standing && standing.kind === 'plan' && standing.planCode && standing.billing ? { planCode: standing.planCode, billing: standing.billing } : null;
-  const list = plans?.plans ?? [];
+  const all = plans?.plans ?? [];
+  const list = all.slice(1);
   const best = bestSavingPercent(list);
+  const showYearly = anyYearly(list);
+  const cycle: BillingCycle = showYearly ? billing : 'monthly';
   const showPacks = !!standing && standing.kind === 'plan' && standing.limit !== null && (plans?.packs.length ?? 0) > 0;
+
+  if (!plans || (list.length === 0 && !showPacks)) return null;
 
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-6">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h2 id={`${id}-title`} className="text-[22px] font-bold leading-tight tracking-[-0.015em] text-ink">
-            {t('plans.title')}
+            {t('tracks.morePlans')}
           </h2>
-          <p className="mt-1 max-w-[68ch] text-[14px] leading-relaxed text-ink-3">{t('plans.subtitle')}</p>
+          <p className="mt-1 max-w-[68ch] text-[14px] leading-relaxed text-ink-3">{t('tracks.moreSubtitle')}</p>
         </div>
-        <Segmented
-          size="lg"
-          value={billing}
-          onChange={setBilling}
-          options={[
-            { value: 'monthly', label: t('subscription.monthly') },
-            {
-              value: 'yearly',
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  {t('subscription.yearly')}
-                  {best > 0 && <span className="rounded-full bg-ok-soft px-1.5 py-0.5 text-[11px] font-bold text-ok">{t('plans.save', { percent: best })}</span>}
-                </span>
-              ),
-            },
-          ]}
-        />
+        {showYearly && (
+          <Segmented
+            size="lg"
+            value={billing}
+            onChange={setBilling}
+            options={[
+              { value: 'monthly', label: t('subscription.monthly') },
+              {
+                value: 'yearly',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    {t('subscription.yearly')}
+                    {best > 0 && <span className="rounded-full bg-ok-soft px-1.5 py-0.5 text-[11px] font-bold text-ok">{t('plans.save', { percent: best })}</span>}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        )}
       </div>
 
-      {stale && plans && (
-        <p className="mb-4 flex items-center gap-2 text-[13px] font-medium text-ink-3" role="status">
-          <WifiOff className="size-4 shrink-0" aria-hidden />
-          {t('plans.savedPrices')}
-        </p>
-      )}
-      {!online && (
-        <p className="mb-4 flex items-center gap-2 text-[13px] font-medium text-warn" role="status">
-          <WifiOff className="size-4 shrink-0" aria-hidden />
-          {t('subscription.needInternet')}
-        </p>
-      )}
-
-      {state.status === 'error' && !plans ? (
-        <Card className="p-6 text-center" role="alert">
-          <p className="text-[14.5px] font-medium text-ink-2">{t('plans.loadFailed')}</p>
-          <Button className="mt-3" variant="secondary" icon={<RefreshCw className="size-4" aria-hidden />} onClick={() => void useBilling.getState().loadPlans()}>
-            {t('common.retry')}
-          </Button>
-        </Card>
-      ) : !plans ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy>
-          {[0, 1].map((i) => (
-            <div key={i} className="h-[420px] animate-pulse rounded-[var(--radius)] border border-line bg-surface-2 motion-reduce:animate-none" />
-          ))}
-        </div>
-      ) : list.length === 0 ? (
-        <Card className="p-6 text-center text-[14.5px] text-ink-3">{t('plans.none')}</Card>
-      ) : (
+      {list.length > 0 && (
         <div className={cx('grid gap-4 md:grid-cols-2', list.length >= 3 && 'xl:grid-cols-3')}>
-          {list.map((plan) => (
-            <PlanCard
-              key={plan.code}
-              plan={plan}
-              billing={billing}
-              action={planAction(plan, billing, current, list)}
-              hasCurrent={!!current}
-              online={online}
-              onChoose={() => useCheckout.getState().open({ kind: 'plan', planCode: plan.code, billing })}
-            />
-          ))}
+          {list.map((plan) => {
+            // A plan with no yearly price is always offered monthly, even while the switch says yearly.
+            const planCycle: BillingCycle = cycle === 'yearly' && hasYearly(plan) ? 'yearly' : 'monthly';
+            return (
+              <PlanCard
+                key={plan.code}
+                plan={plan}
+                billing={planCycle}
+                action={planAction(plan, planCycle, current, all)}
+                hasCurrent={!!current}
+                online={online}
+                onChoose={() => useCheckout.getState().open({ kind: 'plan', planCode: plan.code, billing: planCycle })}
+              />
+            );
+          })}
         </div>
       )}
 
-      {plans && showPacks && (
-        <div className="mt-10">
+      {showPacks && (
+        <div className={list.length > 0 ? 'mt-10' : ''}>
           <SectionTitle title={t('plans.packsTitle')} subtitle={t('plans.packsSubtitle')} />
           <div className="grid gap-3 sm:grid-cols-2">
             {plans.packs.map((p) => (

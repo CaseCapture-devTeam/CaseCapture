@@ -9,7 +9,7 @@ import { useSession } from '@/features/auth/session';
 import { billingApi } from './api';
 import { useCheckout } from './checkoutStore';
 import { CopyButton, PayQr } from './parts';
-import { formatDate, formatMoney, formatMoneyExact, packLabel, parsePounds, pick, previewNote, priceOf, validateReceipt, validateReceiptFields, type CheckoutTarget, type SubmissionFields } from './logic';
+import { formatDate, formatMoney, formatMoneyExact, hasYearly, packLabel, parsePounds, pick, previewNote, priceOf, validateReceipt, validateReceiptFields, type CheckoutTarget, type SubmissionFields } from './logic';
 import { useBilling } from './store';
 import { useCreditPrice } from './useCreditPrice';
 
@@ -50,6 +50,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   const [custom, setCustom] = useState('');
   const tiers = wallet?.tiers ?? DEFAULT_CREDITS_SETTINGS.tiers;
   const minTopup = wallet?.minTopup ?? DEFAULT_CREDITS_SETTINGS.minTopup;
+  const amounts = wallet?.topupAmounts ?? DEFAULT_CREDITS_SETTINGS.topupAmounts;
   const topupOk = target.kind === 'topup' && topup >= minTopup;
   const effective: CheckoutTarget = target.kind === 'topup' ? { kind: 'topup', topupAmount: topup } : target;
   useEffect(() => {
@@ -66,7 +67,9 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
 
   const plan = target.kind === 'plan' ? plans?.plans.find((p) => p.code === target.planCode) : undefined;
   const pack = target.kind === 'pack' ? plans?.packs.find((p) => p.code === target.packCode) : undefined;
-  const itemMissing = target.kind !== 'topup' && !plan && !pack;
+  // A yearly checkout needs a yearly price: without one the plan is treated as unavailable (the server refuses it too).
+  const yearlyMissing = !!plan && target.kind === 'plan' && target.billing === 'yearly' && !hasYearly(plan);
+  const itemMissing = (target.kind !== 'topup' && !plan && !pack) || yearlyMissing;
 
   // What we will charge: the server's own answer, or (offline) the listed price.
   const effectiveKey = JSON.stringify(effective);
@@ -242,6 +245,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
               setTopup(parsePounds(text) ?? 0);
             }}
             tiers={tiers}
+            amounts={amounts}
             minTopup={minTopup}
             price={price}
             lang={lang}
@@ -435,6 +439,7 @@ function TopupStep({
   onPick,
   onCustom,
   tiers,
+  amounts,
   minTopup,
   price,
   lang,
@@ -446,6 +451,8 @@ function TopupStep({
   onPick: (piasters: number) => void;
   onCustom: (text: string) => void;
   tiers: { pay: number; bonus: number }[];
+  /** The owner's suggested amounts (piasters), shown as chips. */
+  amounts: number[];
   minTopup: number;
   /** Piasters per case = the value of one credit. */
   price: number;
@@ -466,24 +473,25 @@ function TopupStep({
         <div id="tiers-label" className="mb-2 text-[13px] font-semibold text-ink-2">
           {t('wallet.pickAmount')}
         </div>
-        {tiers.length > 0 && (
-          <div role="group" aria-labelledby="tiers-label" className="grid gap-2.5 sm:grid-cols-3">
-            {tiers.map((tier) => {
-              const selected = !typed && amount === tier.pay;
-              const cb = creditsBreakdown(tier.pay, tier.bonus, price);
+        {amounts.length > 0 && (
+          <div role="group" aria-labelledby="tiers-label" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {amounts.map((pay) => {
+              const selected = !typed && amount === pay;
+              // A bonus shows only when the owner has bonus tiers; with none, every chip is a plain "EGP 100 = 10 cases".
+              const cb = creditsBreakdown(pay, topupCredit(pay, tiers).bonus, price);
               return (
                 <button
-                  key={tier.pay}
+                  key={pay}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => onPick(tier.pay)}
+                  onClick={() => onPick(pay)}
                   className={cx(
                     'flex min-h-[88px] flex-col items-start gap-1 rounded-xl border p-3 text-start transition-[border-color,background-color] duration-150',
                     selected ? 'border-accent bg-accent-soft' : 'border-line bg-surface hover:border-line-strong',
                   )}
                 >
-                  <span className="text-[13px] font-semibold text-ink-3">{t('wallet.tierPay', { amount: formatMoneyExact(tier.pay, lang) })}</span>
-                  <span className="text-[18px] font-bold leading-tight text-ink tnum">{t('wallet.credits', { count: cb.credits })}</span>
+                  <span className="text-[18px] font-bold leading-tight text-ink tnum">{formatMoneyExact(pay, lang)}</span>
+                  <span className="text-[13px] font-semibold text-ink-3 tnum">{t('wallet.chipEquals', { count: cb.credits })}</span>
                   {cb.free > 0 && <span className="rounded-full bg-reward px-2 py-0.5 text-[12px] font-bold text-on-reward tnum">{t('wallet.tierBonus', { bonus: cb.free })}</span>}
                 </button>
               );

@@ -6,7 +6,7 @@ import { quotaLedger } from '../db/schema.js';
 import { DAY_MS } from '../lib/billingMath.js';
 import { getAppSettings } from './settings.js';
 import { getEntitlement } from './entitlement.js';
-import { getCreditsSettings } from './consoleSettings.js';
+import { getCreditsSettings, getEngagementSettings } from './consoleSettings.js';
 import { chargeCaseStmts } from './quota.js';
 
 export type OnlineChargeResult =
@@ -46,6 +46,7 @@ const toOk = (row: LedgerRow, alreadyCharged: boolean): OnlineChargeResult => ({
 export async function chargeOnline(db: Db, userId: string, input: ChargeRequest, now: number): Promise<OnlineChargeResult> {
   const settings = await getAppSettings(db);
   const credits = await getCreditsSettings(db);
+  const { levels } = await getEngagementSettings(db);
   const windowMs = credits.freeWindowDays * DAY_MS;
 
   const [latest] = await db
@@ -72,7 +73,7 @@ export async function chargeOnline(db: Db, userId: string, input: ChargeRequest,
 
   const ent = await getEntitlement(db, userId, now, settings);
   const eventId = crypto.randomUUID();
-  await runAtomic(db, chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true }));
+  await runAtomic(db, chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels }));
 
   const [row] = await db
     .select()

@@ -5,7 +5,7 @@ import { caseFingerprints, usageEvents } from '../db/schema.js';
 import { optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { getAppSettings } from './settings.js';
 import { getEntitlement, type Entitlement } from './entitlement.js';
-import { getCreditsSettings } from './consoleSettings.js';
+import { getCreditsSettings, getEngagementSettings } from './consoleSettings.js';
 import { DAY_MS } from '../lib/billingMath.js';
 import { chargeCaseStmts, windowExpiryChargeStmts, type ChargeContext } from './quota.js';
 
@@ -122,6 +122,7 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
   const settings = await getAppSettings(db);
   const ent: Entitlement = await getEntitlement(db, userId, now, settings);
   const credits = await getCreditsSettings(db);
+  const { levels } = await getEngagementSettings(db);
   const countOnCreate = settings.countRule === 'create';
   const touched = new Date();
 
@@ -140,7 +141,7 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
 
       // Legacy path (old app versions): a charge is taken when an allowance exists, otherwise it is recorded as a flagged
       // overage. Never into a negative wallet. New app versions charge through POST /v1/charges and send no `case_counted`.
-      const ctx: ChargeContext = { ent, credits, now };
+      const ctx: ChargeContext = { ent, credits, now, levels };
       if (event.type === 'case_created' && countOnCreate) {
         // New app versions already charged this case through POST /v1/charges (the insert is then a no-op). A case created
         // offline is not charged here without an allowance: its first export asks the server (and gets a 402 if nothing covers it).

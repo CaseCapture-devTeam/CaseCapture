@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CREDITS_SETTINGS, ledgerBalance } from '@casecapture/shared';
+import { ledgerBalance } from '@casecapture/shared';
+import { LEGACY_CREDITS } from '../test/legacyCatalog.js';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, licenceOf, makeUser, submitTopupRequest, syncEvents } from '../test/adminHelpers.js';
 import { adminAuditLog, appSettings, notifications, paymentRequests, plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
@@ -40,8 +41,8 @@ async function charges(ctx: TestContext, userId: string) {
 async function setCredits(ctx: TestContext, patch: Record<string, unknown>) {
   await ctx.db
     .insert(appSettings)
-    .values({ key: 'credits', value: { ...DEFAULT_CREDITS_SETTINGS, ...patch } })
-    .onConflictDoUpdate({ target: appSettings.key, set: { value: { ...DEFAULT_CREDITS_SETTINGS, ...patch } } });
+    .values({ key: 'credits', value: { ...LEGACY_CREDITS, ...patch } })
+    .onConflictDoUpdate({ target: appSettings.key, set: { value: { ...LEGACY_CREDITS, ...patch } } });
 }
 
 async function approve(ctx: TestContext, token: string, id: string) {
@@ -62,11 +63,13 @@ describe('GET /v1/wallet', () => {
       casesLeft: 0,
       enabled: true,
       minTopup: 5000,
+      topupAmounts: [5000, 10_000, 25_000, 50_000],
       tiers: [
         { pay: 10_000, bonus: 1_000 },
         { pay: 25_000, bonus: 4_000 },
         { pay: 50_000, bonus: 10_000 },
       ],
+      level: { id: 'bronze', name: { en: 'Bronze', ar: 'برونزي' }, cases: 0, next: { id: 'silver', name: { en: 'Silver', ar: 'فضي' }, minCases: 25, giftCredits: 2 } },
       currency: 'EGP',
       ledger: [],
     });
@@ -188,7 +191,7 @@ describe('top-up requests', () => {
     const dentist = await makeUser(ctx, 'user');
     const owner = await makeUser(ctx, 'owner');
     const request = await submitTopupRequest(ctx, dentist.token, 10_000);
-    const put = await api(ctx, owner.token, '/v1/admin/settings/credits', { method: 'PUT', body: { ...DEFAULT_CREDITS_SETTINGS, tiers: [{ pay: 10_000, bonus: 3000 }] } });
+    const put = await api(ctx, owner.token, '/v1/admin/settings/credits', { method: 'PUT', body: { ...LEGACY_CREDITS, tiers: [{ pay: 10_000, bonus: 3000 }] } });
     expect(put.status).toBe(200);
     expect((await json(await approve(ctx, owner.token, request.id))).request.topupBonus).toBe(3000);
     expect(await balanceOf(ctx, dentist.id)).toBe(13_000);
@@ -618,9 +621,9 @@ describe('console: settings, wallet page, adjustments, overview', () => {
     const owner = await makeUser(ctx, 'owner');
     const viewer = await makeUser(ctx, 'viewer');
     const read = await json(await api(ctx, viewer.token, '/v1/admin/settings'));
-    expect(read.credits).toEqual(DEFAULT_CREDITS_SETTINGS);
+    expect(read.credits).toEqual(LEGACY_CREDITS);
 
-    const next = { enabled: false, pricePerCase: 600, tiers: [{ pay: 20_000, bonus: 2000 }], minTopup: 2000, freeWindowDays: 45, photoChangeThresholdPct: 60 };
+    const next = { enabled: false, pricePerCase: 600, tiers: [{ pay: 20_000, bonus: 2000 }], minTopup: 2000, topupAmounts: [2000, 5000], freeWindowDays: 45, photoChangeThresholdPct: 60 };
     expect((await api(ctx, viewer.token, '/v1/admin/settings/credits', { method: 'PUT', body: next })).status).toBe(403);
     const saved = await api(ctx, owner.token, '/v1/admin/settings/credits', { method: 'PUT', body: next });
     expect(saved.status).toBe(200);
@@ -628,7 +631,7 @@ describe('console: settings, wallet page, adjustments, overview', () => {
     const wallet = await json(await api(ctx, (await makeUser(ctx, 'user')).token, '/v1/wallet'));
     expect(wallet).toMatchObject({ enabled: false, pricePerCase: 600, minTopup: 2000, tiers: [{ pay: 20_000, bonus: 2000 }] });
     const [audit] = await ctx.db.select().from(adminAuditLog).where(eq(adminAuditLog.action, 'settings.update'));
-    expect(audit).toMatchObject({ targetId: 'credits', before: DEFAULT_CREDITS_SETTINGS, after: next });
+    expect(audit).toMatchObject({ targetId: 'credits', before: LEGACY_CREDITS, after: next });
 
     const bad: [Record<string, unknown>, string][] = [
       [{ ...next, pricePerCase: 0 }, 'pricePerCase'],
@@ -639,6 +642,10 @@ describe('console: settings, wallet page, adjustments, overview', () => {
       [{ ...next, freeWindowDays: 0 }, 'freeWindowDays'],
       [{ ...next, photoChangeThresholdPct: 101 }, 'photoChangeThresholdPct'],
       [{ ...next, minTopup: 50 }, 'minTopup'],
+      [{ ...next, topupAmounts: [] }, 'topupAmounts'],
+      [{ ...next, topupAmounts: [5000, 2000] }, 'topupAmounts'],
+      [{ ...next, topupAmounts: [1000, 5000] }, 'topupAmounts'],
+      [{ ...next, topupAmounts: [2000, 3000, 4000, 5000, 6000, 7000, 8000] }, 'topupAmounts'],
       [{ ...next, enabled: 'yes' }, 'enabled'],
     ];
     for (const [body, path] of bad) {

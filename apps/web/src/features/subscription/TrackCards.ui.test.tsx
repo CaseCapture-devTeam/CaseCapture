@@ -1,0 +1,135 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PlansResponse } from '@casecapture/shared';
+import i18n from '@/i18n';
+
+// The cases made in the last 30 days come from the device's database; the test chooses the number.
+let liveValue = 0;
+vi.mock('dexie-react-hooks', () => ({ useLiveQuery: () => liveValue }));
+
+import { useBilling } from '@/features/billing/store';
+import { TrackCards } from './TrackCards';
+
+const NBSP = new RegExp(String.fromCharCode(160), 'g');
+const MONTHLY: PlansResponse['plans'][number] = {
+  code: 'monthly',
+  name: { en: 'Monthly', ar: 'شهري' },
+  description: { en: '', ar: '' },
+  priceMonthly: 10_000,
+  priceYearly: null,
+  casesPerMonth: 15,
+  features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true, maxDevices: 2, prioritySupport: false },
+  badge: null,
+};
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+beforeEach(async () => {
+  await i18n.changeLanguage('en');
+  useBilling.setState({
+    plans: { plans: [MONTHLY], packs: [], payment: {} as PlansResponse['payment'], currency: 'EGP', globalFeatures: {} as PlansResponse['globalFeatures'] },
+    plansState: { status: 'ready', error: null },
+    plansStale: false,
+    wallet: { balance: 0, negative: false, pricePerCase: 1000, casesLeft: 0, enabled: true, minTopup: 5000, topupAmounts: [5000, 10_000, 20_000], tiers: [], level: null, currency: 'EGP', ledger: [] },
+  });
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  host?.remove();
+  root = host = null;
+});
+
+function mount() {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  act(() => root!.render(<TrackCards id="plans" />));
+  return host;
+}
+
+const card = (h: HTMLElement, track: string) => h.querySelector<HTMLElement>(`article[data-track="${track}"]`);
+// Intl puts a no-break space between EGP and the number.
+const txt = (el: Element | null) => (el?.textContent ?? '').replace(NBSP, ' ');
+
+describe('TrackCards (the two ways to pay)', () => {
+  it('shows Credits and Monthly side by side on wide screens (two columns, stacked on phones), both the same height', () => {
+    liveValue = 0;
+    const h = mount();
+    const grid = h.querySelector('[data-testid="track-grid"]')!;
+    expect(grid.className).toContain('md:grid-cols-2');
+    expect(grid.className).toContain('items-stretch');
+    const credits = card(h, 'credits')!;
+    const monthly = card(h, 'monthly')!;
+    expect(credits).toBeTruthy();
+    expect(monthly).toBeTruthy();
+    expect(credits.className).toContain('h-full');
+    expect(monthly.className).toContain('h-full');
+    expect(txt(credits)).toContain('EGP 10 / case');
+    expect(txt(monthly)).toContain('EGP 100 / month');
+    expect(txt(monthly)).toContain('15 cases every month');
+    expect(txt(monthly)).toContain('About EGP 6.7 per case');
+    expect(txt(credits)).toContain('Never expires');
+    expect(txt(credits)).toContain('Recharge any amount from EGP 50');
+    expect(credits.querySelectorAll('li')).toHaveLength(4);
+    expect(monthly.querySelectorAll('li')).toHaveLength(4);
+    expect(credits.querySelector('button')?.textContent).toBe('Recharge credits');
+    expect(monthly.querySelector('button')?.textContent).toBe('Get Monthly');
+  });
+
+  it('with no cases yet there is a neutral tip and no ribbon', () => {
+    liveValue = 0;
+    const h = mount();
+    expect(txt(h)).toContain('Not sure which fits?');
+    expect(txt(h)).not.toContain('Recommended for you');
+  });
+
+  it('12 cases in 30 days: Monthly carries the "Recommended for you" ribbon and the saving line', () => {
+    liveValue = 12;
+    const h = mount();
+    expect(txt(card(h, 'monthly')!)).toContain('Recommended for you');
+    expect(txt(card(h, 'credits')!)).not.toContain('Recommended for you');
+    expect(card(h, 'monthly')!.getAttribute('data-recommended')).toBe('true');
+    expect(txt(h)).toContain('You made 12 cases in the last 30 days. Monthly saves you EGP 20.');
+  });
+
+  it('4 cases in 30 days: Credits are recommended and cost EGP 40 instead of 100', () => {
+    liveValue = 4;
+    const h = mount();
+    expect(txt(card(h, 'credits')!)).toContain('Recommended for you');
+    expect(txt(card(h, 'monthly')!)).not.toContain('Recommended for you');
+    expect(txt(h)).toContain('You made only 4 cases in the last 30 days. Credits cost you EGP 40 instead of EGP 100.');
+  });
+
+  it('has a comparison table with one row per point, and no yearly switch when the plan has no yearly price', () => {
+    liveValue = 0;
+    const h = mount();
+    const rows = h.querySelectorAll('table tbody tr');
+    expect(rows).toHaveLength(4);
+    expect(txt(h.querySelector('table')!)).toContain('Price per case');
+    expect(txt(h.querySelector('table')!)).toContain('Never expires');
+    expect(h.querySelector('[role="radiogroup"], [role="tablist"]')).toBeNull();
+    expect(txt(h)).not.toContain('Yearly');
+  });
+
+  it('is in Arabic with the same structure', async () => {
+    await i18n.changeLanguage('ar');
+    liveValue = 12;
+    const h = mount();
+    expect(txt(card(h, 'monthly')!)).toContain('موصى بها لك');
+    expect(card(h, 'credits')!.querySelectorAll('li')).toHaveLength(4);
+  });
+
+  it('hides the Credits card when the owner switched credits off', () => {
+    liveValue = 0;
+    useBilling.setState((s) => ({ wallet: s.wallet && { ...s.wallet, enabled: false } }));
+    const h = mount();
+    expect(card(h, 'credits')).toBeNull();
+    expect(card(h, 'monthly')).toBeTruthy();
+    expect(h.querySelector('[data-testid="track-grid"]')!.className).not.toContain('md:grid-cols-2');
+  });
+});

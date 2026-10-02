@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CREDITS_SETTINGS, ledgerBalance } from '@casecapture/shared';
+import { ledgerBalance } from '@casecapture/shared';
+import { LEGACY_CREDITS } from '../test/legacyCatalog.js';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, licenceOf, makeUser, syncEvents } from '../test/adminHelpers.js';
 import { appSettings, bonusCredits, plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
@@ -29,7 +30,7 @@ async function expectBalanceMatchesLedger(ctx: TestContext, userId: string) {
 const ledger = (ctx: TestContext, userId: string) => ctx.db.select().from(quotaLedger).where(eq(quotaLedger.userId, userId)).orderBy(sql`rowid`);
 
 async function setCredits(ctx: TestContext, patch: Record<string, unknown>) {
-  const value = { ...DEFAULT_CREDITS_SETTINGS, ...patch };
+  const value = { ...LEGACY_CREDITS, ...patch };
   await ctx.db.insert(appSettings).values({ key: 'credits', value }).onConflictDoUpdate({ target: appSettings.key, set: { value } });
 }
 

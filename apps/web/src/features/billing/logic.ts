@@ -30,6 +30,11 @@ export function formatMoneyExact(piasters: number, lang: string): string {
   return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }).format(piasters / 100);
 }
 
+/** Piasters to money with at most one decimal: "EGP 6.7" (used for "about EGP 6.7 per case"). */
+export function formatMoneyApprox(piasters: number, lang: string): string {
+  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(piasters / 100);
+}
+
 /** What the dentist typed in the "other amount" box (whole pounds, Arabic digits work too) to piasters; null when it is not a whole number above zero. */
 export function parsePounds(text: string): number | null {
   const digits = text
@@ -51,16 +56,25 @@ export function formatDateTime(iso: string | number, lang: string): string {
   return new Date(iso).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-export const priceOf = (plan: Pick<PlanDto, 'priceMonthly' | 'priceYearly'>, billing: BillingCycle): number => (billing === 'yearly' ? plan.priceYearly : plan.priceMonthly);
+/** Does the plan have a yearly option? (The owner may leave the yearly price out.) */
+export const hasYearly = (plan: Pick<PlanDto, 'priceYearly'>): boolean => plan.priceYearly !== null && plan.priceYearly > 0;
+
+/** Is there any plan with a yearly option? The yearly switch is shown only then. */
+export const anyYearly = (plans: readonly Pick<PlanDto, 'priceYearly'>[]): boolean => plans.some(hasYearly);
+
+/** The price of a cycle. Yearly on a plan without a yearly price counts as 12 months (callers hide that choice anyway). */
+export const priceOf = (plan: Pick<PlanDto, 'priceMonthly' | 'priceYearly'>, billing: BillingCycle): number =>
+  billing === 'yearly' && hasYearly(plan) ? plan.priceYearly! : billing === 'yearly' ? plan.priceMonthly * 12 : plan.priceMonthly;
 
 /** What a year costs per month when paid yearly (rounded to a whole piaster). */
-export const yearlyPerMonth = (plan: Pick<PlanDto, 'priceYearly'>): number => Math.round(plan.priceYearly / 12);
+export const yearlyPerMonth = (plan: Pick<PlanDto, 'priceYearly'>): number => (hasYearly(plan) ? Math.round(plan.priceYearly! / 12) : 0);
 
 /** "Save 17%": how much cheaper a year is than 12 monthly payments. 0 when there is no saving. */
 export function yearlySavingPercent(plan: Pick<PlanDto, 'priceMonthly' | 'priceYearly'>): number {
+  if (!hasYearly(plan)) return 0;
   const twelve = plan.priceMonthly * 12;
-  if (twelve <= 0 || plan.priceYearly >= twelve) return 0;
-  return Math.round((1 - plan.priceYearly / twelve) * 100);
+  if (twelve <= 0 || plan.priceYearly! >= twelve) return 0;
+  return Math.round((1 - plan.priceYearly! / twelve) * 100);
 }
 
 /** The biggest yearly saving over all plans (shown on the toggle). */
@@ -76,7 +90,7 @@ export interface CurrentRef {
 }
 
 /** Same rule as the server: a different plan whose monthly-equivalent price is strictly higher is an upgrade. */
-const perYear = (plan: Pick<PlanDto, 'priceMonthly' | 'priceYearly'>, billing: BillingCycle) => (billing === 'yearly' ? plan.priceYearly : plan.priceMonthly * 12);
+const perYear = (plan: Pick<PlanDto, 'priceMonthly' | 'priceYearly'>, billing: BillingCycle) => (billing === 'yearly' ? (hasYearly(plan) ? plan.priceYearly! : plan.priceMonthly * 12) : plan.priceMonthly * 12);
 
 /**
  * The button a plan card shows, given the billing choice on the toggle:
@@ -275,6 +289,7 @@ export type NoticeView =
   | { kind: 'rejected'; name: string; note: string }
   | { kind: 'submitted'; name: string; user: string }
   | { kind: 'expiring'; endsAt: string | null }
+  | { kind: 'level_reached'; level: string; giftCredits: number }
   | { kind: 'unknown' };
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
@@ -302,13 +317,15 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
       return { kind: 'submitted', name: loc(d.name, lang), user: str(d.userName) ?? '' };
     case 'subscription_expiring':
       return { kind: 'expiring', endsAt: str(d.endsAt) };
+    case 'level_reached':
+      return { kind: 'level_reached', level: str(d.level) ?? '', giftCredits: num(d.giftCredits) ?? 0 };
     default:
       return { kind: 'unknown' };
   }
 }
 
 /** Notifications that change what the dentist can do: the licence card must be refreshed when one arrives. */
-export const changesEntitlement = (n: Pick<NotificationDto, 'type'>): boolean => n.type === 'payment_approved';
+export const changesEntitlement = (n: Pick<NotificationDto, 'type'>): boolean => n.type === 'payment_approved' || n.type === 'level_reached';
 
 /* ------------------------------ wallet ------------------------------ */
 

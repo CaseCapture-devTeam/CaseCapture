@@ -21,16 +21,37 @@ export function periodDays(billing: BillingCycle): number {
 
 export interface PlanPrices {
   priceMonthly: number;
-  priceYearly: number;
+  /** null (or 0, how the database stores "none") = the plan has no yearly option. */
+  priceYearly: number | null;
 }
 
+/** The yearly price as the API shows it: a positive amount, or null when the plan has no yearly option. */
+export function yearlyOf(stored: number | null | undefined): number | null {
+  return typeof stored === 'number' && stored > 0 ? stored : null;
+}
+
+/** The yearly price as the database stores it (the column is NOT NULL, so "none" is 0). */
+export function storedYearly(price: number | null | undefined): number {
+  return yearlyOf(price) ?? 0;
+}
+
+/** Is `billing` possible on this plan? Monthly always; yearly only when the plan has a yearly price. */
+export function offersBilling(plan: PlanPrices, billing: BillingCycle): boolean {
+  return billing === 'monthly' || yearlyOf(plan.priceYearly) !== null;
+}
+
+/** Price to pay for a cycle. Throws when the plan has no yearly price (callers check `offersBilling` first). */
 export function priceFor(plan: PlanPrices, billing: BillingCycle): number {
-  return billing === 'yearly' ? plan.priceYearly : plan.priceMonthly;
+  if (billing === 'monthly') return plan.priceMonthly;
+  const yearly = yearlyOf(plan.priceYearly);
+  if (yearly === null) throw new Error('yearly_not_offered');
+  return yearly;
 }
 
 /** Price per month if paid this way: monthly price, or yearly price / 12. Returned x12 (per year) to stay in integers. */
 export function annualisedPrice(plan: PlanPrices, billing: BillingCycle): number {
-  return billing === 'yearly' ? plan.priceYearly : plan.priceMonthly * 12;
+  // A yearly subscription bought earlier on a plan whose yearly price was removed compares as 12 months.
+  return billing === 'yearly' ? (yearlyOf(plan.priceYearly) ?? plan.priceMonthly * 12) : plan.priceMonthly * 12;
 }
 
 export interface CurrentSubscriptionInfo extends PlanPrices {

@@ -23,6 +23,13 @@ describe('plan form', () => {
     expect(input).toMatchObject({ code: 'pro', nameEn: 'Pro', nameAr: 'احترافي', priceMonthly: 25000, priceYearly: 250000, casesPerMonth: null, badge: 'popular' });
     expect(input.features).toEqual(plan.features);
   });
+  it('a plan without a yearly price round-trips as null and needs no yearly price', () => {
+    const form = planToForm({ ...plan, priceYearly: null });
+    expect(form.offerYearly).toBe(false);
+    expect(planFormToInput(form).priceYearly).toBeNull();
+    expect(validatePlanForm(form, true)).toEqual({});
+    expect(planFormToInput({ ...form, offerYearly: true, priceYearly: 99_000 }).priceYearly).toBe(99_000);
+  });
   it('a complete form is valid, for creating and for editing', () => {
     const form = planToForm(plan);
     expect(validatePlanForm(form, true)).toEqual({});
@@ -34,7 +41,9 @@ describe('plan form', () => {
     expect(errors.nameEn).toBe('name_invalid');
     expect(errors.nameAr).toBe('name_invalid');
     expect(errors.priceMonthly).toBe('price_invalid');
-    expect(errors.priceYearly).toBe('price_invalid');
+    // The yearly price is optional: no error while the "offer a yearly price" switch is off.
+    expect(errors.priceYearly).toBeUndefined();
+    expect(validatePlanForm({ ...emptyPlanForm(), offerYearly: true }, true).priceYearly).toBe('price_invalid');
   });
   it('requires at least one format and a whole number of cases unless unlimited', () => {
     const form = { ...planToForm(plan), formats: [] as ('pptx' | 'pdf' | 'html')[] };

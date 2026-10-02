@@ -1,6 +1,6 @@
 import { DEFAULT_GLOBAL_FEATURES } from '@casecapture/shared';
 import type { DbHandle } from './client.js';
-import { appSettings, packs, plans } from './schema.js';
+import { appSettings, plans } from './schema.js';
 
 /** Default settings and the development sample catalogue (no file access, so it also runs on Workers). */
 const DEFAULT_SETTINGS: Record<string, unknown> = {
@@ -26,6 +26,21 @@ export async function seedAppSettings(handle: Pick<DbHandle, 'db'>): Promise<voi
 
 const ALL_FORMATS = ['pptx', 'pdf', 'html'];
 
+/** The one plan of the simple catalogue (owner decision): 100 EGP per month for 15 cases, no yearly price. Shared with the catalogue-simplify script. */
+export const MONTHLY_PLAN = {
+  code: 'monthly',
+  nameEn: 'Monthly',
+  nameAr: 'شهري',
+  descEn: '15 cases every month. Unused cases do not carry over.',
+  descAr: '١٥ حالة كل شهر. الحالات غير المستخدمة لا تُرحَّل.',
+  priceMonthly: 10_000,
+  priceYearly: 0,
+  casesPerMonth: 15,
+  features: { formats: ALL_FORMATS, watermark: false, branding: true, driveBackup: false, templates: true, maxDevices: 2, prioritySupport: false },
+  badge: null,
+  sort: 1,
+} as const;
+
 const DEV_PAYMENT_INSTRUCTIONS = {
   instapay: { ipa: 'casecapture@instapay', link: '', holder: 'CaseCapture' },
   vodafone_cash: { number: '+201000000000', holder: 'CaseCapture' },
@@ -33,7 +48,7 @@ const DEV_PAYMENT_INSTRUCTIONS = {
   note_ar: 'بيانات دفع تجريبية للتطوير فقط - استبدلها قبل الإطلاق.',
 };
 
-/** Idempotent development seed: two sample plans, one extra-case pack and sample payment instructions. */
+/** Idempotent development seed: ONE sample plan (Monthly: 100 EGP for 15 cases), no packs, and sample payment instructions. */
 export async function seedDevCatalog(handle: Pick<DbHandle, 'db'>): Promise<void> {
   await handle.db
     .insert(appSettings)
@@ -42,38 +57,6 @@ export async function seedDevCatalog(handle: Pick<DbHandle, 'db'>): Promise<void
 
   await handle.db
     .insert(plans)
-    .values([
-      {
-        code: 'basic',
-        nameEn: 'Basic',
-        nameAr: 'الأساسية',
-        descEn: 'For a growing practice: 20 cases every month.',
-        descAr: 'لعيادة في نمو: ٢٠ حالة كل شهر.',
-        priceMonthly: 30_000,
-        priceYearly: 300_000,
-        casesPerMonth: 20,
-        features: { formats: ALL_FORMATS, watermark: false, branding: true, driveBackup: false, templates: true, maxDevices: 2, prioritySupport: false },
-        badge: null,
-        sort: 1,
-      },
-      {
-        code: 'pro',
-        nameEn: 'Pro',
-        nameAr: 'الاحترافية',
-        descEn: 'Unlimited cases, Drive backup and priority support.',
-        descAr: 'حالات غير محدودة، نسخ احتياطي على درايف ودعم ذو أولوية.',
-        priceMonthly: 60_000,
-        priceYearly: 600_000,
-        casesPerMonth: null,
-        features: { formats: ALL_FORMATS, watermark: false, branding: true, driveBackup: true, templates: true, maxDevices: 5, prioritySupport: true },
-        badge: 'popular',
-        sort: 2,
-      },
-    ])
+    .values(MONTHLY_PLAN)
     .onConflictDoNothing({ target: plans.code });
-
-  await handle.db
-    .insert(packs)
-    .values({ code: 'plus5', nameEn: '+5 cases', nameAr: '+٥ حالات', cases: 5, price: 10_000, sort: 1 })
-    .onConflictDoNothing({ target: packs.code });
 }

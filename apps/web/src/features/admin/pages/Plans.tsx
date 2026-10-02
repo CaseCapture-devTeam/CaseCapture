@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Archive, ArrowDown, ArrowUp, Check, CalendarClock, Infinity as InfinityIcon, Pencil, Plus, RotateCcw, Trash2, Users, Wallet } from 'lucide-react';
+import { Archive, ArrowDown, ArrowUp, Check, CalendarClock, ChevronDown, HeartHandshake, Infinity as InfinityIcon, Pencil, Plus, RotateCcw, Trash2, Users, Wallet } from 'lucide-react';
 import type { AdminPackDto, AdminPlanDto, LicenceFormat } from '@casecapture/shared';
 import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, PageHeader, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
@@ -17,7 +17,7 @@ import { ConfirmWithReason } from '../ui/ConfirmWithReason';
 import { useLoader } from '../ui/hooks';
 import { useUrlState } from '../ui/useUrlState';
 import { can, useAdmin } from '../access';
-import { CreditsGroup } from './settings/groups';
+import { CreditsGroup, EngagementGroup } from './settings/groups';
 
 const FORMATS: LicenceFormat[] = ['pptx', 'pdf', 'html'];
 
@@ -30,6 +30,7 @@ function MonthlyTrack() {
   const [editPlan, setEditPlan] = useState<AdminPlanDto | 'new' | null>(null);
   const [editPack, setEditPack] = useState<AdminPackDto | 'new' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [showPacks, setShowPacks] = useState(false);
   const [removing, setRemoving] = useState<{ kind: 'plan' | 'pack'; code: string; name: string } | null>(null);
 
   if (plans.error && !plans.data) return <ErrorState error={plans.error} onRetry={() => void plans.reload()} />;
@@ -96,15 +97,17 @@ function MonthlyTrack() {
                 </div>
               </div>
               <p className="mt-2 min-h-10 text-[13.5px] leading-snug text-ink-3">{pickText(p.description, lang) || t('console.plans.noDescription')}</p>
-              <div className="mt-3 grid grid-cols-2 gap-3">
+              <div className={cx('mt-3 grid gap-3', p.priceYearly !== null && 'grid-cols-2')}>
                 <div className="rounded-xl bg-surface-2 p-3">
                   <div className="text-[12px] font-semibold text-ink-3">{t('subscription.monthly')}</div>
                   <div className="text-[18px] font-bold text-ink tnum">{formatEgp(p.priceMonthly, lang)}</div>
                 </div>
-                <div className="rounded-xl bg-surface-2 p-3">
-                  <div className="text-[12px] font-semibold text-ink-3">{t('subscription.yearly')}</div>
-                  <div className="text-[18px] font-bold text-ink tnum">{formatEgp(p.priceYearly, lang)}</div>
-                </div>
+                {p.priceYearly !== null && (
+                  <div className="rounded-xl bg-surface-2 p-3">
+                    <div className="text-[12px] font-semibold text-ink-3">{t('subscription.yearly')}</div>
+                    <div className="text-[18px] font-bold text-ink tnum">{formatEgp(p.priceYearly, lang)}</div>
+                  </div>
+                )}
               </div>
               <dl className="mt-3 flex flex-col gap-1.5 text-[13.5px]">
                 <div className="flex items-center justify-between gap-3">
@@ -156,6 +159,20 @@ function MonthlyTrack() {
         </Card>
       )}
 
+      <div className="rounded-[var(--radius)] border border-line bg-surface">
+        <button type="button" aria-expanded={showPacks} aria-controls="packs-advanced" onClick={() => setShowPacks((v) => !v)} className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-start">
+          <span className="min-w-0">
+            <span className="block text-[15px] font-bold text-ink">{t('console.plans.advanced')}</span>
+            <span className="block text-[12.5px] text-ink-3">{t('console.plans.advancedPacks')}</span>
+          </span>
+          <span className="flex items-center gap-2 text-[13px] font-medium text-ink-3">
+            {packs.data && packs.data.length > 0 && <Badge tone="neutral">{packs.data.length}</Badge>}
+            {showPacks ? t('console.plans.advancedHide') : t('console.plans.advancedShow')}
+            <ChevronDown className={cx('size-4 transition-transform duration-150 motion-reduce:transition-none', showPacks && 'rotate-180')} aria-hidden />
+          </span>
+        </button>
+        {showPacks && (
+      <div id="packs-advanced" className="border-t border-line p-4">
       <Section
         title={t('console.packs.title')}
         description={t('console.packs.subtitle')}
@@ -206,6 +223,9 @@ function MonthlyTrack() {
           </ul>
         )}
       </Section>
+      </div>
+        )}
+      </div>
 
       <ConfirmWithReason
         open={removing !== null}
@@ -356,7 +376,11 @@ function PlanEditor({ target, onClose, onSaved }: { target: AdminPlanDto | 'new'
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <MoneyInput label={t('console.plans.priceMonthly')} value={form.priceMonthly} onChange={(v) => set('priceMonthly', v)} error={err('priceMonthly') ? fieldErrorText(t, err('priceMonthly')) : undefined} />
-            <MoneyInput label={t('console.plans.priceYearly')} value={form.priceYearly} onChange={(v) => set('priceYearly', v)} error={err('priceYearly') ? fieldErrorText(t, err('priceYearly')) : undefined} />
+            {form.offerYearly && <MoneyInput label={t('console.plans.priceYearly')} value={form.priceYearly} onChange={(v) => set('priceYearly', v)} error={err('priceYearly') ? fieldErrorText(t, err('priceYearly')) : undefined} />}
+          </div>
+          <div className="rounded-xl border border-line p-3.5">
+            <Switch checked={form.offerYearly} onChange={(v) => set('offerYearly', v)} label={t('console.plans.offerYearly')} />
+            <p className="mt-1.5 text-[12.5px] text-ink-3">{t('console.plans.offerYearlyHint')}</p>
           </div>
           <div className="rounded-xl border border-line p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -412,7 +436,7 @@ function PlanPreview({ form, lang }: { form: PlanForm; lang: 'en' | 'ar' }) {
   const { t } = useTranslation();
   const name = (lang === 'ar' ? form.nameAr : form.nameEn) || t('console.plans.previewName');
   const desc = lang === 'ar' ? form.descAr : form.descEn;
-  const saving = yearlySaving(form.priceMonthly, form.priceYearly);
+  const saving = form.offerYearly ? yearlySaving(form.priceMonthly, form.priceYearly) : 0;
   const rows: { on: boolean; label: ReactNode }[] = [
     { on: true, label: form.unlimited ? t('plans.unlimited', { lng: lang }) : t('plans.casesPerMonth', { count: Number(form.cases) || 0, lng: lang }) },
     { on: true, label: form.formats.map((f) => f.toUpperCase()).join(' · ') || '—' },
@@ -430,10 +454,12 @@ function PlanPreview({ form, lang }: { form: PlanForm; lang: 'en' | 'ar' }) {
       </div>
       {desc && <p className="mt-1 text-[13px] leading-snug text-ink-3">{desc}</p>}
       <div className="mt-3 text-[26px] font-bold tracking-[-0.02em] text-ink tnum">{form.priceMonthly === null ? '—' : formatEgp(form.priceMonthly, lang)}<span className="ms-1 text-[13px] font-medium text-ink-3">{t('plans.perMonth', { lng: lang })}</span></div>
-      <div className="text-[13px] text-ink-2 tnum">
-        {form.priceYearly === null ? '—' : formatEgp(form.priceYearly, lang)} {t('plans.perYear', { lng: lang })}
-        {saving > 0 && <Badge tone="ok" className="ms-2">{t('plans.save', { percent: saving, lng: lang })}</Badge>}
-      </div>
+      {form.offerYearly && (
+        <div className="text-[13px] text-ink-2 tnum">
+          {form.priceYearly === null ? '—' : formatEgp(form.priceYearly, lang)} {t('plans.perYear', { lng: lang })}
+          {saving > 0 && <Badge tone="ok" className="ms-2">{t('plans.save', { percent: saving, lng: lang })}</Badge>}
+        </div>
+      )}
       <ul className="mt-3 flex flex-col gap-1.5 border-t border-line pt-3 text-[13.5px]">
         {rows.map((r, i) => (
           <li key={i} className={cx('flex items-center gap-2', r.on ? 'text-ink' : 'text-ink-3 line-through')}>
@@ -539,7 +565,7 @@ function PackEditor({ target, onClose, onSaved }: { target: AdminPackDto | 'new'
   );
 }
 
-type Track = 'monthly' | 'wallet';
+type Track = 'monthly' | 'wallet' | 'engagement';
 
 /**
  * Plans & packs has TWO TRACKS a dentist can choose from, each with its own rules and numbers:
@@ -550,7 +576,7 @@ export default function Plans() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [q, patchQ] = useUrlState({ track: 'monthly' });
-  const track: Track = q.track === 'wallet' ? 'wallet' : 'monthly';
+  const track: Track = q.track === 'wallet' ? 'wallet' : q.track === 'engagement' ? 'engagement' : 'monthly';
   const canEdit = can(useAdmin((s) => s.me?.permissions), 'settings.edit');
   const plans = useLoader(() => adminApi.plans.list(), []);
   const settings = useLoader(() => adminApi.settings.get(), []);
@@ -558,6 +584,7 @@ export default function Plans() {
 
   const subscribers = plans.data?.reduce((n, p) => n + p.activeSubscribers, 0);
   const credits = settings.data?.credits;
+  const engagement = settings.data?.engagement;
   const wallet = overview.data?.wallet;
   const dash = '—';
 
@@ -584,6 +611,14 @@ export default function Plans() {
         { label: t('console.plans.statTopups'), value: wallet ? formatEgp(wallet.topupRevenueThisMonth, lang) : dash },
       ],
     },
+    {
+      id: 'engagement',
+      icon: <HeartHandshake className="size-5" aria-hidden />,
+      title: t('console.plans.trackEngagement'),
+      hint: t('console.plans.trackEngagementHint'),
+      status: engagement ? { on: engagement.celebrations || engagement.levels.enabled, label: engagement.celebrations || engagement.levels.enabled ? t('console.plans.on') : t('console.plans.off') } : undefined,
+      stats: [],
+    },
   ];
 
   return (
@@ -591,7 +626,7 @@ export default function Plans() {
       <PageHeader title={t('console.plans.title')} subtitle={t('console.plans.subtitle')} />
 
       <Tabs.Root value={track} onValueChange={(v) => patchQ({ track: v })}>
-        <Tabs.List aria-label={t('console.plans.tracks')} className="grid gap-3 sm:grid-cols-2">
+        <Tabs.List aria-label={t('console.plans.tracks')} className="grid gap-3 sm:grid-cols-3">
           {cards.map((c) => (
             <Tabs.Trigger
               key={c.id}
@@ -633,6 +668,16 @@ export default function Plans() {
             <LoadingBlock rows={3} />
           ) : (
             <CreditsGroup settings={settings.data} onSaved={(latest) => { settings.setData(latest); void overview.reload(); }} canEdit={canEdit} />
+          )}
+        </Tabs.Content>
+
+        <Tabs.Content value="engagement" className="mt-6 focus-visible:outline-none">
+          {settings.error && !settings.data ? (
+            <ErrorState error={settings.error} onRetry={() => void settings.reload()} />
+          ) : !settings.data ? (
+            <LoadingBlock rows={3} />
+          ) : (
+            <EngagementGroup settings={settings.data} onSaved={(latest) => settings.setData(latest)} canEdit={canEdit} />
           )}
         </Tabs.Content>
       </Tabs.Root>

@@ -26,7 +26,7 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export const SUBSCRIPTION_STATUSES = ['active', 'scheduled', 'expired', 'cancelled'] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
-export const NOTIFICATION_TYPES = ['payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring'] as const;
+export const NOTIFICATION_TYPES = ['payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /** Receipt uploads: at most 8 MB; JPG, PNG, WebP or PDF, decided by the file's real bytes. */
@@ -154,7 +154,8 @@ export interface PlanDto {
   description: LocalizedText;
   /** Piasters. */
   priceMonthly: number;
-  priceYearly: number;
+  /** null = the plan has no yearly option. */
+  priceYearly: number | null;
   /** null = unlimited. */
   casesPerMonth: number | null;
   features: PlanFeatures;

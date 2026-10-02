@@ -1,5 +1,6 @@
 import { importJWK, jwtVerify, type JWK } from 'jose';
 import type { GlobalFeatures } from './settings.js';
+import type { LevelInfo } from './wallet.js';
 
 export type LicenceFormat = 'pptx' | 'pdf' | 'html';
 
@@ -40,6 +41,8 @@ export interface LicenceClaims {
   globalFeatures?: GlobalFeatures;
   /** Pay-as-you-go wallet at signing time (missing on older cards = no wallet). Piasters; `balance` can be negative. */
   wallet?: { balance: number; pricePerCase: number; enabled: boolean };
+  /** Loyalty level at signing time (missing when levels are off or on older cards). */
+  level?: LevelInfo;
   /** Reuse-guard settings the device applies (missing on older cards). */
   credits?: { freeWindowDays: number; photoChangeThresholdPct: number };
   /** Latest published content version at signing time (missing on older cards). */

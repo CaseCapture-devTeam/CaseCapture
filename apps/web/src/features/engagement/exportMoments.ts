@@ -1,0 +1,21 @@
+import type { TFunction } from 'i18next';
+import { db } from '@/storage/db';
+import { toast } from '@/ui/overlays';
+import { celebrate, celebrationsEnabled, exportMoment } from './celebrate';
+
+/**
+ * Called after a successful export: when this was the dentist's first exported case, or the 10th / 50th / 100th, show the
+ * confetti and a friendly toast. Never throws; does nothing when the owner switched celebrations off.
+ */
+export async function celebrateExport(newlyExported: boolean, t: TFunction): Promise<void> {
+  try {
+    if (!newlyExported || !celebrationsEnabled()) return;
+    const total = await db.cases.filter((c) => !!c.exportedAt && !c.deletedAt).count();
+    const moment = exportMoment(true, total);
+    if (!moment) return;
+    toast(moment === 'first' ? t('engage.firstExport') : t('engage.milestone', { count: moment }), { tone: 'ok' });
+    void celebrate(moment === 'first' ? 'firstExport' : 'milestone');
+  } catch {
+    /* a celebration must never get in the way of an export */
+  }
+}

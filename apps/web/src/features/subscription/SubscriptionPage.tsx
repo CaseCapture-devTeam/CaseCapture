@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft } from 'lucide-react';
 import { PageHeader } from '@/ui/primitives';
 import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
-import { CurrentPlanCard } from './CurrentPlanCard';
+import { StatusHero } from './StatusHero';
+import { TrackCards } from './TrackCards';
 import { PlansSection } from './PlansSection';
 import { RequestsSection } from './RequestsSection';
-import { PathCards, WalletCard } from './WalletSection';
+import { HistorySection } from './WalletSection';
 
 const PLANS_ID = 'plans';
 const POLL_MS = 20_000;
@@ -20,7 +21,7 @@ function scrollToPlans() {
   el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
 }
 
-/** /subscription — where the dentist stands, the plans to choose from, and the history of payment requests. */
+/** /subscription — what the dentist has now, the two ways to pay side by side, and the history of payments and credits. */
 export default function SubscriptionPage() {
   const { t } = useTranslation();
   const loc = useLocation();
@@ -60,8 +61,6 @@ export default function SubscriptionPage() {
     }
   }, [loc.hash]);
 
-  const seePlans = useCallback(() => scrollToPlans(), []);
-
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       <Link to="/" className="mb-4 inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-ink-3 hover:text-ink">
@@ -71,11 +70,11 @@ export default function SubscriptionPage() {
       <PageHeader title={t('subscription.title')} subtitle={t('subscription.subtitle')} />
 
       <div className="mt-6 flex flex-col gap-12">
-        <CurrentPlanCard onSeePlans={seePlans} />
-        <PathCards onSeePlans={seePlans} />
-        <WalletCard />
-        <PlansSection id={PLANS_ID} />
+        <StatusHero />
+        <TrackCards id={PLANS_ID} />
+        <PlansSection id="more-plans" />
         <RequestsSection />
+        <HistorySection />
       </div>
     </div>
   );

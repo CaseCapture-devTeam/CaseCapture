@@ -111,6 +111,9 @@ const nameField = z.string('name_invalid').trim().min(1, 'name_invalid').max(80,
 const descField = z.string('description_invalid').trim().max(500, 'description_invalid');
 const piasters = z.number('price_invalid').int('price_invalid').min(0, 'price_invalid').max(100_000_000, 'price_invalid');
 
+/** The optional yearly price: null = the plan has no yearly option. */
+const optionalYearly = z.number('price_invalid').int('price_invalid').min(1, 'price_invalid').max(100_000_000, 'price_invalid').nullable();
+
 export const planCreateSchema = z.strictObject({
   code: planCode,
   nameEn: nameField,
@@ -118,7 +121,7 @@ export const planCreateSchema = z.strictObject({
   descEn: descField.default(''),
   descAr: descField.default(''),
   priceMonthly: piasters,
-  priceYearly: piasters,
+  priceYearly: optionalYearly.default(null),
   /** null = unlimited. */
   casesPerMonth: z.number('cases_invalid').int('cases_invalid').min(1, 'cases_invalid').max(100_000, 'cases_invalid').nullable(),
   features: planFeaturesSchema,
@@ -133,7 +136,7 @@ export const planPatchSchema = z
     descEn: descField,
     descAr: descField,
     priceMonthly: piasters,
-    priceYearly: piasters,
+    priceYearly: optionalYearly,
     casesPerMonth: z.number('cases_invalid').int('cases_invalid').min(1, 'cases_invalid').max(100_000, 'cases_invalid').nullable(),
     features: planFeaturesSchema,
     badge: z.enum(['popular'], 'badge_invalid').nullable(),
@@ -447,7 +450,8 @@ export interface AdminPlanDto {
   name: LocalizedText;
   description: LocalizedText;
   priceMonthly: number;
-  priceYearly: number;
+  /** null = no yearly option. */
+  priceYearly: number | null;
   casesPerMonth: number | null;
   features: PlanFeatures;
   badge: 'popular' | null;

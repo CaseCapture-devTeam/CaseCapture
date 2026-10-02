@@ -1,6 +1,7 @@
 import type { ChargeReason, ChargeResponse } from '@casecapture/shared';
 import { api, isApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
+import { useBilling } from '@/features/billing/store';
 import type { CaseRecord } from '@/domain/types';
 import { useQuotaDialog, type BlockReason } from './quotaDialogState';
 import { ensureSyncId } from './syncId';
@@ -41,7 +42,11 @@ async function run(c: Pick<CaseRecord, 'id' | 'syncId'>, cycle: number, reason: 
   try {
     const res = await api.charge({ caseRef: await ensureSyncId(c), cycle, reason: cycle === 1 ? 'first' : reason === 'first' ? 'photos_replaced' : reason });
     // The fresh card carries the updated numbers (cases left, wallet balance), so the chip and the next plan are right.
+    const levelBefore = useSession.getState().licence?.level?.id;
     await useSession.getState().applyLicence(res.licence);
+    // A charge that reached a new level wrote a notice on the server: fetch it now so the celebration happens at once.
+    const levelAfter = useSession.getState().licence?.level?.id;
+    if (levelBefore && levelAfter && levelBefore !== levelAfter) void useBilling.getState().loadNotifications();
     return { ok: true, cycle: res.cycle, reason: res.reason, chargedAt: res.chargedAt, alreadyCharged: res.alreadyCharged, source: res.source };
   } catch (e) {
     if (isApiError(e)) {

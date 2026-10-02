@@ -1,5 +1,6 @@
 import { DEFAULT_CREDITS_SETTINGS, creditsOf, type NotificationDto } from '@casecapture/shared';
 import type { TFunction } from 'i18next';
+import { levelNameOf } from '@/features/engagement/levels';
 import { changesEntitlement, describeNotification, formatDate } from './logic';
 
 /** The words for one notification, in the reader's language. Used by the bell list and the pop-up message. */
@@ -28,6 +29,10 @@ export function notificationText(
       return { title: t('notice.rejected', { name: v.name }), body: v.note };
     case 'submitted':
       return { title: t('notice.submitted', { name: v.name }), body: v.user };
+    case 'level_reached': {
+      const name = levelNameOf(v.level, lang) ?? t('engage.level.' + v.level, { defaultValue: v.level });
+      return { title: t('engage.reached', { name }), body: v.giftCredits > 0 ? t('engage.gift', { credits: t('wallet.credits', { count: v.giftCredits }) }) : '' };
+    }
     case 'expiring':
       return { title: v.endsAt ? t('notice.expiring', { date: formatDate(v.endsAt, lang) }) : t('notice.expiringSoon'), body: '' };
     default:

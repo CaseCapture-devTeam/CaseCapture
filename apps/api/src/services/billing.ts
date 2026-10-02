@@ -18,7 +18,7 @@ import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, op
 import { likeCi, likePattern } from '../db/sql.js';
 import { bonusCredits, files, packs, paymentRequests, plans, subscriptions, users, walletLedger } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
-import { planOutcome, priceFor, type CurrentSubscriptionInfo, type PlanOutcome } from '../lib/billingMath.js';
+import { offersBilling, planOutcome, priceFor, type CurrentSubscriptionInfo, type PlanOutcome } from '../lib/billingMath.js';
 import { generateReferenceCode } from '../lib/referenceCode.js';
 import { getEntitlement } from './entitlement.js';
 import { getUsage } from './usage.js';
@@ -138,6 +138,7 @@ export async function previewRequest(db: Db, userId: string, input: PaymentPrevi
 
   const [plan] = await db.select().from(plans).where(and(eq(plans.code, input.planCode), eq(plans.active, true), isNull(plans.removedAt))).limit(1);
   if (!plan) throw fieldError('planCode', 'plan_not_found');
+  if (!offersBilling(plan, input.billing)) throw fieldError('billing', 'yearly_not_offered');
   const { outcome } = await planOutcomeFor(db, userId, plan, input.billing, now);
   return {
     preview: {
