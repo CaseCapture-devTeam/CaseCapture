@@ -16,6 +16,7 @@ import { VerifyBanner } from '@/features/auth/VerifyBanner';
 import { useAppConfig } from '@/features/appconfig/store';
 import { toast } from '@/ui/overlays';
 import { CasesHero } from '@/features/hero/CasesHero';
+import { workFromCases } from '@/features/hero/heroWork';
 import { ChecklistCard } from '@/features/engagement/ChecklistCard';
 import { MonthSummaryCard } from '@/features/engagement/MonthSummaryCard';
 import { checklistState, shouldShowChecklist, stepPath, type ChecklistStep } from '@/features/engagement/checklist';
@@ -79,6 +80,9 @@ export function Dashboard() {
 
   const cases = useMemo(() => data?.cases ?? [], [data]);
   const last = cases[0];
+  // What the Home box's smart line needs to know about the dentist's own work, from the list above (no second database query);
+  // null while that list is still loading, so the line waits instead of flashing the wrong sentence.
+  const work = useMemo(() => (data ? workFromCases(cases) : null), [data, cases]);
   const quick = (recentSp.length ? recentSp : ['ortho', 'endo', 'prostho', 'implant']).slice(0, 4);
 
   // Getting started: worked out from the cases and photos on this device.
@@ -125,8 +129,8 @@ export function Dashboard() {
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       <VerifyBanner />
 
-      {/* One welcoming box: logo, greeting (the page's h1), how many cases are ready and where they come from, New case, invite */}
-      <CasesHero variant="home" />
+      {/* One welcoming box: logo, the dentist's name (the page's h1), how many cases are ready and where they come from, one smart line, New case, invite */}
+      <CasesHero variant="home" work={work} />
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="text-[15px] font-medium text-ink-2">{t('dashboard.subtitle')}</p>

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { CalendarClock, Plus, RefreshCw, TriangleAlert } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { BrandLogo } from '@/ui/BrandLogo';
+import { PhoneStatus } from '@/app/PhoneStatus';
 import { useMediaQuery } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { useSettings } from '@/app/stores';
@@ -14,9 +15,12 @@ import { useNewCase } from '@/features/cases/newCase';
 import { InviteChip } from '@/features/referral/InviteChip';
 import { HeroAction, SourceBar } from './SourceBar';
 import { RewardsBox, hasRewards } from './RewardsBox';
+import { SmartLineRow } from './SmartLineRow';
 import { useCasesHero } from './useCasesHero';
 import { useRewards } from './useRewards';
+import { useLatchedMedal } from './useSmartLine';
 import type { Bar, BarAction, BarId, HeroModel } from './heroModel';
+import type { HeroWork } from './heroWork';
 
 export type CasesHeroVariant = 'home' | 'plans';
 
@@ -79,22 +83,44 @@ function usePulse(model: HeroModel | null, giftPulse: boolean): ReadonlySet<BarI
   return pulse;
 }
 
-/** "Good afternoon, Dr. Yousef" (the "Dr." is added for the dentist); just the greeting when no name is set. */
-export function greetingFor(greet: string, doctor: string, ar: boolean): string {
+/**
+ * A greeting taken apart: "Good afternoon", the comma that follows it (the Arabic one in Arabic) and the dentist's name with the
+ * "Dr." added (null when no name is set). A "Dr." or "د." the dentist typed is not doubled.
+ */
+export function greetParts(greet: string, doctor: string, ar: boolean): { greet: string; sep: string; name: string | null } {
   const bare = doctor.trim().replace(/^(dr\.\s*|dr\s+|د\.\s*)/i, '');
-  if (!bare) return greet;
-  const title = /[؀-ۿ]/.test(bare) ? 'د.' : 'Dr.';
-  return `${greet}${ar ? '،' : ','} ${title} ${bare}`;
+  const sep = ar ? '،' : ',';
+  if (!bare) return { greet, sep, name: null };
+  return { greet, sep, name: `${/[؀-ۿ]/.test(bare) ? 'د.' : 'Dr.'} ${bare}` };
+}
+
+/** "Good afternoon, Dr. Yousef"; just the greeting when no name is set. */
+export function greetingFor(greet: string, doctor: string, ar: boolean): string {
+  const g = greetParts(greet, doctor, ar);
+  return g.name ? `${g.greet}${g.sep} ${g.name}` : g.greet;
 }
 
 /**
  * "Your cases": the one welcoming navy box that says how many cases the dentist can still make and where they come from.
- * Compact: a top line (logo mark, greeting, the big total, the invite chip and New case), then two columns from 768px up:
- * the bars (one per source, in the order the app spends them) and the rewards box (level, streak, medals, new gifts).
- * On Home (`variant="home"`) the top line carries the greeting (the page's h1); on the Plans page (`variant="plans"`) it is just
- * the total. Works from the licence card on this device (no network call of its own), so it is right offline too.
+ * On Home (`variant="home"`) the top carries the greeting and the dentist's name (the page's h1), a small "12 cases ready" line,
+ * the invite chip and, from 768px up, New case; then ONE smart line (a single nudge); then the bars (one per source, in the
+ * order the app spends them) and the rewards box (level, streak, medals, new gifts), side by side from 768px up.
+ * On a phone the top is: logo mark + small greeting + the sync and bell cluster; the name as a bold line that wraps (never cut
+ * off); the total with the invite chip. On the Plans page (`variant="plans"`) there is no greeting and no smart line: the top is
+ * just the big total. Works from the licence card on this device (no network call of its own), so it is right offline too.
+ * `work` is the page's own list of cases (see `workFromCases`): `null` while it loads, `undefined` when the page does not tell.
  */
-export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; /** Where "See plans" goes; defaults to the Plans page. */ onSeePlans?: () => void }) {
+export function CasesHero({
+  variant,
+  onSeePlans,
+  work,
+}: {
+  variant: CasesHeroVariant;
+  /** Where "See plans" goes; defaults to the Plans page. */
+  onSeePlans?: () => void;
+  /** The dentist's own cases on this device, for the smart line (Home only). */
+  work?: HeroWork | null;
+}) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language === 'ar';
   const nav = useNavigate();
@@ -105,13 +131,16 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
   const phone = useMediaQuery('(max-width: 767px)');
   const narrow = useMediaQuery('(max-width: 1023px)');
   const { state, model, standing } = useCasesHero();
-  const { gifts, acknowledgeGifts, shineMedal } = useRewards(model?.badges ?? null);
+  const { gifts, acknowledgeGifts, shineMedal, loaded: notesLoaded } = useRewards(model?.badges ?? null);
+  // The smart line keeps a new medal for as long as this page is open (the rewards box lets it go after a few seconds).
+  const lineMedal = useLatchedMedal(shineMedal);
   const celebrations = !!model && model.badges !== null;
   const pulse = usePulse(model, gifts.total > 0 && celebrations);
   const titleId = useId();
   const home = variant === 'home';
   const hour = new Date().getHours();
   const greet = t(hour < 12 ? 'dashboard.greeting_morning' : hour < 18 ? 'dashboard.greeting_afternoon' : 'dashboard.greeting_evening');
+  const g = greetParts(greet, doctor, ar);
 
   const seePlans = () => (onSeePlans ? onSeePlans() : nav('/subscription#plans'));
   const act = (action: BarAction, _bar?: Bar) => {
@@ -135,31 +164,52 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
       aria-busy={state === 'loading' || undefined}
       data-variant={variant}
       data-compact={phone ? '' : undefined}
-      className={cx('cases-hero relative overflow-hidden rounded-[var(--radius)] bg-grad-hero text-white shadow-sm', phone ? 'p-3' : 'p-4 sm:p-5')}
+      className={cx('cases-hero relative overflow-hidden rounded-[var(--radius)] bg-grad-hero text-white shadow-sm', phone ? 'px-3 py-2.5' : 'p-4 sm:p-5')}
     >
       {home && phone ? (
-        // Phone: logo mark and greeting, the bold total right under it, the small invite chip at the end of the first line.
-        // No New case button here: the bottom bar's own one is right under the thumb.
+        // Phone, three short rows: [logo mark, small greeting, sync + bell]; the dentist's name as the bold headline (it wraps, it is
+        // never cut off); [the small total, the invite chip]. No New case button here: the bottom bar's own one is under the thumb.
         <div data-testid="hero-top" className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2.5">
-          <BrandLogo variant="mark" tone="onDark" className="row-span-2 h-8 w-auto shrink-0" />
-          <h1 id={titleId} className="min-w-0 truncate text-[12.5px] font-medium leading-tight">
-            {greetingFor(greet, doctor, ar)}
-          </h1>
-          <div className="row-span-1 flex items-center">
-            <InviteChip mini />
+          <BrandLogo variant="mark" tone="onDark" className="!h-6 w-auto shrink-0" />
+          {g.name ? (
+            <>
+              {/* The h1 below carries the greeting for assistive technology, so the small line is only decoration. */}
+              <p aria-hidden className="min-w-0 truncate text-[12.5px] font-medium leading-tight">
+                {g.greet}
+                {g.sep}
+              </p>
+              <PhoneStatus tone="onDark" />
+              <h1 id={titleId} dir="auto" className="col-span-3 min-w-0 max-w-full justify-self-start break-words text-[20px] font-bold leading-tight">
+                <span className="sr-only" dir={ar ? 'rtl' : 'ltr'}>
+                  {g.greet}
+                  {g.sep}{' '}
+                </span>
+                {g.name}
+              </h1>
+            </>
+          ) : (
+            <>
+              <h1 id={titleId} dir="auto" className="min-w-0 max-w-full justify-self-start break-words text-[18px] font-bold leading-tight">
+                {g.greet}
+              </h1>
+              <PhoneStatus tone="onDark" />
+            </>
+          )}
+          <div className="col-span-2 min-w-0">
+            <TotalLine text={total} size="small" compact />
           </div>
-          <div className="col-span-2 col-start-2">
-            <TotalLine text={total} />
-          </div>
+          <InviteChip mini className="justify-self-end" />
         </div>
       ) : home ? (
+        // Tablet and desktop: the greeting with the name is the bold headline, the total a smaller line beside it (under it when
+        // the name is long), then the invite chip and New case. The rail already carries sync and the bell.
         <div data-testid="hero-top" className="flex flex-wrap items-center gap-x-3 gap-y-3">
           <BrandLogo variant="mark" tone="onDark" className="h-9 w-auto shrink-0 sm:h-10" />
-          <div className="flex min-w-0 flex-1 basis-56 flex-wrap items-baseline gap-x-3">
-            <h1 id={titleId} className="text-[13.5px] font-medium leading-snug sm:text-[14px]">
+          <div className="flex min-w-0 flex-1 basis-56 flex-wrap items-baseline gap-x-4 gap-y-0.5">
+            <h1 id={titleId} dir="auto" className="min-w-0 break-words text-[22px] font-bold leading-tight tracking-[-0.01em] sm:text-[24px]">
               {greetingFor(greet, doctor, ar)}
             </h1>
-            <TotalLine text={total} />
+            <TotalLine text={total} size="small" />
           </div>
           <div className="flex w-full items-center gap-2 sm:w-auto">
             <div className="min-w-0 shrink">
@@ -179,11 +229,16 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
           </div>
         </div>
       ) : (
-        <TotalLine text={total} />
+        <TotalLine text={total} size="headline" />
       )}
 
       {state === 'ready' && model ? (
         <>
+          {home && (
+            <div className={phone ? 'mt-1.5' : 'mt-3'}>
+              <SmartLineRow compact={phone} model={model} work={work} newMedal={lineMedal} notesLoaded={notesLoaded} />
+            </div>
+          )}
           {model.notices.length > 0 && (
             <div className={cx('flex flex-col gap-2', phone ? 'mt-2.5' : 'mt-3')}>
               {model.notices.map((n) => (
@@ -191,7 +246,7 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
               ))}
             </div>
           )}
-          <div className={cx(phone ? 'mt-2.5 grid gap-2' : 'mt-4 grid gap-4', rewards && 'md:grid-cols-[1.2fr_1fr] md:items-start')} data-testid="hero-body">
+          <div className={cx(phone ? 'mt-2 grid gap-1.5' : home ? 'mt-3 grid gap-4' : 'mt-4 grid gap-4', rewards && 'md:grid-cols-[1.2fr_1fr] md:items-start')} data-testid="hero-body">
             <div className={cx('flex min-w-0 flex-col', phone ? 'gap-2' : 'gap-3')} data-testid="hero-bars">
               {model.bars.map((bar, i) => (
                 <SourceBar key={bar.id} compact={phone} bar={bar} index={i} pulse={pulse.has(bar.id)} offline={!online} onAction={(a) => act(a)} />
@@ -222,11 +277,21 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
   );
 }
 
-/** The big number: "12 cases ready to use". It is announced politely when it changes (an export, a recharge). */
-function TotalLine({ text }: { text: string | null }) {
+/**
+ * "12 cases ready to use". It is announced politely when it changes (an export, a recharge). `headline` is the big number of the
+ * Plans page; `small` is the quiet line under the dentist's name on Home (`compact`: the phone's 13px).
+ */
+function TotalLine({ text, size, compact = false }: { text: string | null; size: 'headline' | 'small'; compact?: boolean }) {
+  const small = size === 'small';
   return (
-    <p aria-live="polite" dir="auto" className="text-[22px] font-bold leading-tight tracking-[-0.02em] tnum sm:text-[24px]">
-      {text ?? <span className="inline-block h-6 w-48 max-w-full animate-pulse rounded-lg bg-white/15 align-middle motion-reduce:animate-none" />}
+    <p
+      aria-live="polite"
+      dir="auto"
+      data-testid="hero-total"
+      data-size={size}
+      className={cx('tnum leading-tight', small ? cx('font-semibold', compact ? 'text-[13px]' : 'text-[14px]') : 'text-[22px] font-bold tracking-[-0.02em] sm:text-[24px]')}
+    >
+      {text ?? <span className={cx('inline-block max-w-full animate-pulse rounded-lg bg-white/15 align-middle motion-reduce:animate-none', small ? 'h-4 w-36' : 'h-6 w-48')} />}
     </p>
   );
 }

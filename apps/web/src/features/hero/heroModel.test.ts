@@ -356,3 +356,92 @@ describe('level, gifts, streak and medals', () => {
     expect(buildHeroModel({ ...input, standing: null })).toBeNull();
   });
 });
+
+describe('a renewal that is already queued', () => {
+  const queued = { name: 'Pro Plus', startsAt: new Date(NOW + 4 * DAY).toISOString() };
+
+  it('ending soon is a reason to Renew only when nothing is queued: the notice says when the next plan starts instead', () => {
+    const open = run({ plan: { limit: 15, used: 2, endsInDays: 3 }, creditsEnabled: false }).model;
+    expect(bar(open, 'plan')).toMatchObject({ action: 'renew', primary: true });
+    expect(open.notices).toEqual([]);
+
+    const waiting = run({ plan: { limit: 15, used: 2, endsInDays: 3 }, creditsEnabled: false, nextPlan: queued }).model;
+    expect(bar(waiting, 'plan')).toMatchObject({ action: null, primary: false });
+    expect(waiting.notices).toEqual([{ kind: 'nextPlan', name: 'Pro Plus', startsAt: queued.startsAt }]);
+  });
+
+  it('every other case is unchanged by a queued plan: one case left and used up still offer Renew', () => {
+    const one = run({ plan: { limit: 5, used: 4 }, creditsEnabled: false, nextPlan: queued }).model;
+    expect(bar(one, 'plan')).toMatchObject({ left: 1, action: 'renew', primary: false });
+    const none = run({ plan: { limit: 5, used: 5 }, balance: 6000, nextPlan: queued }).model;
+    expect(bar(none, 'plan')).toMatchObject({ left: 0, action: 'renew', primary: true });
+    // Far from the end, nothing is offered with or without a queue.
+    expect(bar(run({ plan: { limit: 15, used: 2, endsInDays: 20 }, creditsEnabled: false, nextPlan: queued }).model, 'plan')!.action).toBeNull();
+    expect(bar(run({ plan: { limit: 15, used: 2, endsInDays: 20 }, creditsEnabled: false }).model, 'plan')!.action).toBeNull();
+  });
+
+  it('the seven-day line: day 7 still offers Renew, day 8 does not, and a queued plan removes it on day 7', () => {
+    const at = (days: number, nextPlan: Scenario['nextPlan'] = null) => bar(run({ plan: { limit: 15, used: 2, endsInDays: days }, creditsEnabled: false, nextPlan }).model, 'plan')!.action;
+    expect(at(7)).toBe('renew');
+    expect(at(8)).toBeNull();
+    expect(at(7, queued)).toBeNull();
+  });
+});
+
+describe('at most one filled pill', () => {
+  const primaries = (m: ReturnType<typeof run>['model']) => m.bars.filter((b) => b.primary).map((b) => b.id);
+
+  it('the owner example: the plan row is used up and the wallet covers it: Renew is the filled pill, Recharge is quiet', () => {
+    const { model } = run({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    expect(primaries(model)).toEqual(['plan']);
+    expect(bar(model, 'credits')).toMatchObject({ action: 'recharge', primary: false });
+  });
+
+  it('nothing covers the next case and credits are on: Recharge is the filled pill', () => {
+    const { model } = run({ plan: { limit: 5, used: 5 }, balance: 0 });
+    expect(primaries(model)).toEqual(['credits']);
+    expect(bar(model, 'plan')).toMatchObject({ action: 'renew', primary: false });
+    const trial = run({ trial: { limit: 3, used: 3 }, balance: 0 }).model;
+    expect(primaries(trial)).toEqual(['credits']);
+  });
+
+  it("nothing covers it and credits are off: the plan's Renew, or the free cases' See plans, is the filled pill", () => {
+    expect(primaries(run({ plan: { limit: 5, used: 5 }, balance: 0, creditsEnabled: false }).model)).toEqual(['plan']);
+    expect(primaries(run({ trial: { limit: 3, used: 3 }, balance: 0, creditsEnabled: false }).model)).toEqual(['trial']);
+  });
+
+  it('a quiet box has none: plenty left, or only an optional action', () => {
+    expect(primaries(run({ plan: { limit: 15, used: 2 }, balance: 1500 }).model)).toEqual([]);
+    expect(primaries(run({ trial: { limit: 3, used: 2 }, creditsEnabled: false }).model)).toEqual([]); // one free case left: See plans, quiet
+    expect(bar(run({ trial: { limit: 3, used: 2 }, creditsEnabled: false }).model, 'trial')).toMatchObject({ action: 'plans', primary: false });
+    expect(primaries(run({ plan: { limit: 5, used: 1 }, balance: 6000 }).model)).toEqual([]); // Recharge is there, but nothing is urgent
+  });
+
+  it('across the whole matrix: never more than one, never on a bar without an action', () => {
+    const scenarios: Scenario[] = [];
+    for (const used of [0, 1, 2, 3]) for (const balance of [0, 500, 6000]) for (const creditsEnabled of [true, false]) scenarios.push({ trial: { limit: 3, used }, balance, creditsEnabled });
+    for (const limit of [null, 1, 5, 15])
+      for (const used of [0, 4, 5, 9])
+        for (const bonus of [0, 2])
+          for (const balance of [0, 500, 6000])
+            for (const endsInDays of [2, 7, 8, 20])
+              for (const creditsEnabled of [true, false])
+                for (const nextPlan of [null, { name: 'Pro Plus', startsAt: new Date(NOW + 5 * DAY).toISOString() }])
+                  scenarios.push({ plan: { limit, used, bonus, endsInDays }, balance, creditsEnabled, nextPlan });
+    let filledTotal = 0;
+    for (const s of scenarios) {
+      const { model } = run(s);
+      const filled = model.bars.filter((b) => b.primary);
+      expect(filled.length, JSON.stringify(s)).toBeLessThanOrEqual(1);
+      for (const b of model.bars) if (b.primary) expect(b.action, JSON.stringify(s)).not.toBeNull();
+      // Nothing covers the next case with credits on: the filled pill is Recharge.
+      if (model.next === null && model.bars.some((b) => b.id === 'credits' && b.action === 'recharge')) expect(filled.map((b) => b.id), JSON.stringify(s)).toEqual(['credits']);
+      // A used-up plan that the wallet or extra cases cover: the filled pill is the plan's Renew.
+      const plan = bar(model, 'plan');
+      if (plan && plan.left === 0 && plan.action === 'renew' && model.next !== null) expect(filled.map((b) => b.id), JSON.stringify(s)).toEqual(['plan']);
+      filledTotal += filled.length;
+    }
+    expect(scenarios.length).toBeGreaterThan(1000);
+    expect(filledTotal).toBeGreaterThan(100);
+  });
+});

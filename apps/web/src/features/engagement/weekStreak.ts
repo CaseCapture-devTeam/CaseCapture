@@ -22,11 +22,15 @@ const dateOfKey = (key: string): Date => {
   return new Date(y!, m! - 1, d!);
 };
 
+/** How many days into its week `ms` falls, in local time: Saturday 0, Sunday 1, ... Friday 6. */
+export function weekDay(ms: number): number {
+  return (new Date(ms).getDay() + 1) % 7;
+}
+
 /** The key of the week that `ms` falls in: the date of the Saturday that started it, in local time. */
 export function weekKey(ms: number): string {
   const d = new Date(ms);
-  const sinceSaturday = (d.getDay() + 1) % 7; // Sat 0, Sun 1, ... Fri 6
-  return keyOfDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() - sinceSaturday));
+  return keyOfDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() - weekDay(ms)));
 }
 
 /** The key of the week before `key` (calendar arithmetic, so daylight-saving changes and year ends are no problem). */

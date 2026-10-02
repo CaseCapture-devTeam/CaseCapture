@@ -2,14 +2,23 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReferralDto } from '@casecapture/shared';
+import { DEFAULT_ENGAGEMENT_SETTINGS, DEFAULT_GLOBAL_FEATURES, type LicenceClaims, type ReferralDto } from '@casecapture/shared';
 import i18n from '@/i18n';
-import { closeUserDb, openUserDb } from '@/storage/db';
+import { closeUserDb, db, kvSet, openUserDb } from '@/storage/db';
+import type { CaseRecord } from '@/domain/types';
+import { getSpecialty, useSettings } from '@/app/stores';
+import { useAppConfig } from '@/features/appconfig/store';
+import { useNewCase } from '@/features/cases/newCase';
+import { blankCase } from '@/features/cases/repo';
+import { useInviteDialog } from '@/features/referral/inviteDialogStore';
+import { dayKey } from '@/features/hero/smartLine';
 import { useSession } from '@/features/auth/session';
 import { useReferral } from '@/features/referral/store';
 import { Dashboard } from './Dashboard';
 
 const READY: ReferralDto = { enabled: true, code: 'ACDEF34', link: 'http://x/register?ref=ACDEF34', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export', rewardedThisMonth: 0, invited: 0, joined: 0 };
+const DAY = 24 * 60 * 60 * 1000;
+const showNew = vi.fn();
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
@@ -101,5 +110,134 @@ describe('Dashboard', () => {
     useReferral.setState({ data: { ...READY, enabled: false, code: null, link: null } });
     await render();
     expect(host!.querySelector('[data-invite-chip]')).toBeNull();
+  });
+});
+
+/* ------------------------------ box v3: the name, the status cluster, the smart line ------------------------------ */
+
+const licence = () =>
+  ({
+    v: 2,
+    sub: 'u',
+    name: 'Dr',
+    plan: { id: 'pro', name: 'Monthly plan', billing: 'monthly' },
+    features: { formats: ['pptx'], watermark: false, branding: true, driveBackup: false, templates: true },
+    quota: { monthlyLimit: 5, usedThisPeriod: 1, periodStart: Date.now() - 10 * DAY, periodEnd: Date.now() + 20 * DAY, bonusRemaining: 0, trialLimit: 3, trialUsed: 3, isTrial: false },
+    subscriptionEnd: Date.now() + 20 * DAY,
+    countRule: 'export',
+    wallet: { balance: 1000, pricePerCase: 500, enabled: true },
+    offlineUntil: Date.now() + DAY,
+    serverTime: Date.now(),
+    iat: 0,
+    exp: 0,
+  }) as unknown as LicenceClaims;
+const mockPhone = (on: boolean) => {
+  window.matchMedia = ((q: string) => ({ matches: on && /max-width/.test(q), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as never;
+};
+const line = () => host!.querySelector<HTMLElement>('[data-testid="smart-line"]');
+async function renderWithLicence(cases: Promise<unknown> | null = null) {
+  useSession.setState({ licence: licence(), online: true });
+  useAppConfig.setState({ config: { globalFeatures: { ...DEFAULT_GLOBAL_FEATURES }, engagement: { ...DEFAULT_ENGAGEMENT_SETTINGS } } as never });
+  if (cases) await cases;
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<MemoryRouter><Dashboard /></MemoryRouter>));
+  for (let i = 0; i < 40 && !line(); i++) await act(async () => new Promise((r) => setTimeout(r, 50)));
+}
+const addCase = (over: Partial<CaseRecord> = {}) => db.cases.put({ ...blankCase(getSpecialty('endo')), ...over } as CaseRecord);
+
+describe('Dashboard, box v3', () => {
+  const realMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    useSettings.setState({ doctor: 'Yousef Samy' });
+    useNewCase.setState({ show: showNew });
+    showNew.mockClear();
+  });
+  afterEach(async () => {
+    window.matchMedia = realMatchMedia;
+    useSession.setState({ licence: null });
+    useSettings.setState({ doctor: '' });
+    await db.cases.clear();
+    await db.kv.clear();
+    useInviteDialog.getState().set(false);
+  });
+
+  it('the page\'s one h1 is the greeting with the dentist\'s name; the box is named by it', async () => {
+    await renderWithLicence();
+    expect(host!.querySelectorAll('h1')).toHaveLength(1);
+    const heading = host!.querySelector('h1')!;
+    expect(heading.textContent).toMatch(/^Good (morning|afternoon|evening), Dr\. Yousef Samy$/);
+    expect(heading.closest('section')!.getAttribute('aria-labelledby')).toBe(heading.id);
+    // On a wide screen the sync icon and the bell live in the rail, not in the box.
+    expect(host!.querySelector('[data-testid="phone-status"]')).toBeNull();
+  });
+
+  it('on a phone: the name is the h1 (with the greeting for screen readers), and the sync icon and the bell are at the end of the box\'s first row', async () => {
+    mockPhone(true);
+    await renderWithLicence();
+    const hero = host!.querySelector('h1')!.closest('section')!;
+    expect(host!.querySelectorAll('h1')).toHaveLength(1);
+    const heading = hero.querySelector('h1')!;
+    expect(heading.textContent).toMatch(/^Good (morning|afternoon|evening), Dr\. Yousef Samy$/);
+    expect(heading.className).not.toContain('truncate');
+    const cluster = host!.querySelectorAll('[data-testid="phone-status"]');
+    expect(cluster).toHaveLength(1);
+    expect(hero.contains(cluster[0]!)).toBe(true);
+    expect(cluster[0]!.querySelectorAll('button')).toHaveLength(2);
+    // The invite chip is the small one, the page has no second heading for the box.
+    expect(hero.querySelector('[data-invite-chip]')!.textContent).toBe('Invite +2');
+  });
+
+  it('a first visit with no case on this device: the smart line says the first case takes two minutes, and Start opens New case', async () => {
+    await renderWithLicence();
+    expect(line()!.dataset.smart).toBe('first-case');
+    expect(line()!.textContent).toBe('Your first case takes two minutes.Start');
+    await act(async () => line()!.querySelector<HTMLButtonElement>('[data-testid="smart-action"]')!.click());
+    expect(showNew).toHaveBeenCalledTimes(1);
+  });
+
+  it('with an unfinished case the line offers to continue it (the same case the "continue" card shows), by name, on this device only', async () => {
+    const c = { ...blankCase(getSpecialty('endo')), id: 'case-xyz', updatedAt: Date.now() };
+    c.patient = { ...c.patient, name: 'Moaz Abd El Fattah' };
+    await addCase(c);
+    await renderWithLicence();
+    expect(line()!.dataset.smart).toBe('continue');
+    expect(line()!.querySelector('[data-patient-field]')!.textContent).toBe('Moaz Abd El Fattah');
+    // The Dashboard's own continue card shows the same case.
+    expect(host!.querySelector('a[href="/cases/case-xyz"]')).not.toBeNull();
+  });
+
+  it('when the newest case is already exported there is nothing to continue (the card still shows it, the line does not)', async () => {
+    await kvSet('hero.inviteNudge', dayKey(Date.now() - 2 * DAY)); // keep the invite quiet so the next rule shows
+    await addCase({ id: 'old', updatedAt: Date.now() - 5000 });
+    await addCase({ id: 'done', updatedAt: Date.now(), exportedAt: Date.now() });
+    await renderWithLicence();
+    expect(line()!.dataset.smart).not.toBe('continue');
+    expect(line()!.dataset.smart).not.toBe('first-case');
+  });
+
+  it('the line waits for the case list instead of flashing "first case" for a dentist who has cases', async () => {
+    await addCase({ id: 'a' });
+    useSession.setState({ licence: licence(), online: true });
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => root!.render(<MemoryRouter><Dashboard /></MemoryRouter>));
+    // Whatever is on screen at any moment, it is never the "no case yet" sentence.
+    for (let i = 0; i < 10; i++) {
+      expect(host!.textContent).not.toContain('Your first case takes two minutes');
+      await act(async () => new Promise((r) => setTimeout(r, 20)));
+    }
+  });
+
+  it('the smart line\'s Invite button opens the very same pop-up as the chip: one dialog', async () => {
+    await addCase({ id: 'done', exportedAt: Date.now() });
+    await renderWithLicence();
+    expect(line()!.dataset.smart).toBe('invite');
+    await act(async () => line()!.querySelector<HTMLButtonElement>('[data-testid="smart-action"]')!.click());
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
+    expect(host!.querySelectorAll('[data-invite-chip]')).toHaveLength(1);
   });
 });

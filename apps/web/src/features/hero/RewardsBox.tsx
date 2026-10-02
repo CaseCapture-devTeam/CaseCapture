@@ -136,7 +136,7 @@ function CompactRewards({ model, gifts, glow, shineMedal, onGotIt }: RewardsProp
         aria-controls={bodyId}
         aria-label={t('hero.rewardsToggle', { summary })}
         onClick={toggle}
-        className="relative flex min-h-9 w-full items-center gap-2 rounded-xl px-2.5 text-start after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
+        className="relative flex min-h-8 w-full items-center gap-2 rounded-xl px-2.5 text-start after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']"
       >
         {model.level ? (
           <>

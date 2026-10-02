@@ -20,10 +20,29 @@ export function useGrown(): boolean {
   return grown;
 }
 
+export type HeroTone = 'glass' | 'primary' | 'solid';
+
+/** Each tone owns ALL of its colours (text, fill, ring, hover), so `clsx` never emits two classes that fight. */
+const TONES: Record<HeroTone, string> = {
+  glass: 'bg-rail/45 text-white ring-1 ring-white/50 hover:bg-rail/70',
+  primary: 'bg-white text-rail hover:bg-white/90',
+  solid: 'bg-rail text-white hover:bg-rail-active',
+};
+
 /**
- * A small pill button on dark glass with a white ring (readable on both ends of the gradient). It looks 28px tall, but the
- * invisible ::after makes the touch target 44px.
+ * The look of a small pill button inside the box. It looks 28px tall, but the invisible ::after makes the touch target 44px.
+ * `glass` (the default): dark glass with a white ring, readable on both ends of the gradient. `primary`: filled white, for the one
+ * action the dentist most needs to take (a box has at most one). `solid`: dark navy fill, for the "Got it" on the amber gift row.
  */
+export const heroPill = (tone: HeroTone = 'glass', className?: string): string =>
+  cx(
+    'relative inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 text-[12.5px] font-semibold',
+    "after:absolute after:-inset-x-1.5 after:-inset-y-2 after:content-['']",
+    TONES[tone],
+    'transition-[background-color,transform] duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-60',
+    className,
+  );
+
 export function HeroAction({
   children,
   onClick,
@@ -39,24 +58,10 @@ export function HeroAction({
   title?: string;
   ariaLabel?: string;
   testId?: string;
-  /** 'solid' = dark navy fill, for use on the amber gift row; 'text' = an underlined text button (phones). */
-  tone?: 'glass' | 'solid' | 'text';
+  tone?: HeroTone;
 }) {
   return (
-    <button
-      type="button"
-      data-testid={testId}
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      aria-label={ariaLabel}
-      className={cx(
-        'relative inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 text-[12.5px] font-semibold text-white',
-        "after:absolute after:-inset-x-1.5 after:-inset-y-2 after:content-['']",
-        tone === 'solid' ? 'bg-rail hover:bg-rail-active' : tone === 'text' ? 'rounded-md px-1.5 underline decoration-white/60 underline-offset-2 hover:bg-white/10' : 'bg-rail/45 ring-1 ring-white/50 hover:bg-rail/70',
-        'transition-[background-color,transform] duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-60',
-      )}
-    >
+    <button type="button" data-testid={testId} data-pill={tone} onClick={onClick} disabled={disabled} title={title} aria-label={ariaLabel} className={heroPill(tone)}>
       {children}
     </button>
   );
@@ -166,6 +171,7 @@ function FullBar({ bar, index, pulse, offline, onAction }: BarProps) {
           </p>
           {bar.action && (
             <HeroAction
+              tone={bar.primary ? 'primary' : 'glass'}
               testId={`action-${bar.id}-${bar.action}`}
               onClick={() => onAction(bar.action!, bar)}
               disabled={offline && actionNeedsNet}
@@ -181,13 +187,13 @@ function FullBar({ bar, index, pulse, offline, onAction }: BarProps) {
   );
 }
 
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const shortDate = (iso: string, lang: string) => new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short' });
 
 /**
- * The phone form: ONE row per source: a tiny icon and the name, the "Next" tag when this is the next source, the value at the end,
- * and only when it matters a short hint ("Used up", "ends 30 Oct") and the action as a small text button; a slim bar right under it.
- * Evergreen lines ("Never expire") are not shown but stay in the tooltip. Actions keep a 44px touch area.
+ * The phone form: ONE row per source: a tiny icon and the name, the "Next" tag when this is the next source, the value, and when
+ * it matters the action as a small pill (the filled one only for the row that needs acting on); a slim bar right under it.
+ * What the full form says under the bar ("Used up", "ends 30 Oct", "Never expire") does not fit beside a pill at 320px: it stays in
+ * the tooltip and in the bar's accessible name. Actions keep a 44px touch area.
  */
 function CompactBar({ bar, index, pulse, offline, onAction }: BarProps) {
   const { t, i18n } = useTranslation();
@@ -198,12 +204,6 @@ function CompactBar({ bar, index, pulse, offline, onAction }: BarProps) {
   const left = bar.left ?? 0;
   const value = bar.unlimited ? t('hero.unlimited') : bar.showOf ? t('hero.ofShort', { left, max: bar.max }) : bar.unit === 'credits' ? t('wallet.credits', { count: left }) : t('hero.packLeft', { count: left });
 
-  const hints: string[] = [];
-  if (bar.note === 'usedUp') hints.push(t('hero.hintUsedUp'));
-  if (bar.note === 'trialFinished') hints.push(t('hero.hintFinished'));
-  // The end date shows only when it is close; a used-up plan says "Used up" and "Renew" (the date stays in the tooltip).
-  const endsSoon = !!bar.endsAt && bar.note !== 'usedUp' && new Date(bar.endsAt).getTime() - Date.now() <= WEEK_MS;
-  if (endsSoon && bar.endsAt) hints.push(t('hero.endsOn', { date: shortDate(bar.endsAt, i18n.language) }));
   // Everything the full form says, kept for a long press / hover and for the bar's accessible name.
   const full: string[] = [];
   if (bar.endsAt) full.push(t('hero.endsOn', { date: shortDate(bar.endsAt, i18n.language) }));
@@ -219,14 +219,14 @@ function CompactBar({ bar, index, pulse, offline, onAction }: BarProps) {
 
   return (
     <div data-testid={`bar-${bar.id}`} data-next={bar.isNext ? '' : undefined} data-tone={bar.tone} data-compact="" title={full.join(' · ') || undefined} className="min-w-0">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-0">
-        <span className="flex min-w-[5rem] flex-1 items-center gap-1.5 text-[13px] font-semibold">
-          <Icon className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{name}</span>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span className="flex min-w-[5.5rem] flex-1 items-center gap-1.5 text-[13px] font-semibold">
+          <Icon className="size-3.5 shrink-0 max-[359px]:hidden" aria-hidden />
+          <span className="min-w-0 break-words leading-tight">{name}</span>
           {bar.isNext && (
             <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-white px-1.5 text-[12px] font-bold leading-[18px] text-rail">
               <CornerLeftUp className="size-3 shrink-0 rtl:-scale-x-100" aria-hidden />
-              <span aria-hidden>{t('hero.nextShort')}</span>
+              <span aria-hidden className="max-[359px]:hidden">{t('hero.nextShort')}</span>
               <span className="sr-only">{t('hero.nextCase')}</span>
             </span>
           )}
@@ -234,10 +234,9 @@ function CompactBar({ bar, index, pulse, offline, onAction }: BarProps) {
         <span className="shrink-0 text-[13px] font-bold tnum" dir="auto">
           {value}
         </span>
-        {hints.length > 0 && <span className="shrink-0 text-[12.5px]">{hints.join(' · ')}</span>}
         {bar.action && (
           <HeroAction
-            tone="text"
+            tone={bar.primary ? 'primary' : 'glass'}
             testId={`action-${bar.id}-${bar.action}`}
             onClick={() => onAction(bar.action!, bar)}
             disabled={offline && needsNet}
