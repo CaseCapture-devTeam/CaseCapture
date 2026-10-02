@@ -21,7 +21,7 @@ const ok = (rule: unknown) => segmentRuleSchema.safeParse(rule).success;
 describe('segment field table', () => {
   it('has one entry for every id, with the allowed operators of its kind', () => {
     expect(Object.keys(SEGMENT_FIELDS).sort()).toEqual([...SEGMENT_FIELD_IDS].sort());
-    expect(SEGMENT_FIELD_IDS).toHaveLength(16);
+    expect(SEGMENT_FIELD_IDS).toHaveLength(17);
     expect(OPS_BY_KIND.enum).toEqual(['eq', 'neq', 'in']);
     expect(OPS_BY_KIND.bool).toEqual(['eq', 'neq', 'in']);
     expect(OPS_BY_KIND.number).toEqual(['lt', 'lte', 'gt', 'gte', 'between']);

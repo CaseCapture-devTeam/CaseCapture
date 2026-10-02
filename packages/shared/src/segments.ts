@@ -27,6 +27,7 @@ export const SEGMENT_FIELD_IDS = [
   'planEndsInDays',
   'casesLast30d',
   'exportedEver',
+  'daysSinceFirstExport',
   'daysSinceActive',
   'daysSinceSignup',
   'specialty',
@@ -117,6 +118,14 @@ export const SEGMENT_FIELDS: Record<SegmentFieldId, SegmentFieldDef> = {
     label: { en: 'Has exported a case', ar: 'صدّر حالة من قبل' },
     help: { en: 'Exported at least one case, ever.', ar: 'صدّر حالة واحدة على الأقل.' },
   },
+  daysSinceFirstExport: {
+    kind: 'number',
+    values: null,
+    max: 36_500,
+    unit: 'days',
+    label: { en: 'Days since first export', ar: 'أيام منذ أول تصدير' },
+    help: { en: 'Whole days since the first case was exported. Dentists who never exported never match.', ar: 'الأيام منذ تصدير أول حالة. من لم يصدّر أبدًا لا يطابق.' },
+  },
   daysSinceActive: {
     kind: 'number',
     values: null,
@@ -205,6 +214,7 @@ export type SegmentFacts = {
   planEndsInDays: number | null;
   casesLast30d: number;
   exportedEver: boolean;
+  daysSinceFirstExport: number | null;
   daysSinceActive: number;
   daysSinceSignup: number;
   specialty: string | null;

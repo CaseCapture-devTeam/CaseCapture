@@ -18,3 +18,4 @@ export * from './supportBot.js';
 export * from './insights.js';
 export * from './segments.js';
 export * from './campaigns.js';
+export * from './autopilot.js';

@@ -197,6 +197,7 @@ function toProfile(u: typeof users.$inferSelect): AdminUserProfileDto {
     mainSpecialty: u.mainSpecialty,
     clinicType: u.clinicType as ClinicType | null,
     marketingOptIn: u.marketingOptIn,
+    whatsappBlocked: u.noWhatsapp,
   };
 }
 

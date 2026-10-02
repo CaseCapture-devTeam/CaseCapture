@@ -40,6 +40,7 @@ const SAMPLE_VALUES: Record<SegmentFieldId, (string | number | boolean)[]> = {
   planEndsInDays: [0, 3, 5, 7, 18, 30],
   casesLast30d: [0, 1, 10, 11],
   exportedEver: [true, false],
+  daysSinceFirstExport: [0, 3, 7, 30, 120],
   daysSinceActive: [0, 3, 14, 60, 120, 200],
   daysSinceSignup: [0, 3, 10, 30, 90, 150, 400],
   specialty: ['ortho', 'endo', 'perio', 'implant'],
@@ -162,6 +163,10 @@ describe('segment compilers: SQL and JavaScript agree', () => {
     expect(f('Q')).toMatchObject({ planState: 'trial', trialUsedUp: false, level: 'gold' });
     // P topped up 5 cases and has no plan.
     expect(f('P')).toMatchObject({ creditsLeft: 5, hasPaid: true, planState: 'none' });
+    // Days since the first export on record (case fingerprints): A's first was on 11 Aug, F's on 1 Mar; B never exported (unknown).
+    expect(f('A').daysSinceFirstExport).toBe(52);
+    expect(f('F').daysSinceFirstExport).toBe(214);
+    expect(f('B').daysSinceFirstExport).toBeNull();
     // Days: T is exactly 3 days old; the activity of someone who never signed in counts from sign-up.
     expect(f('T').daysSinceSignup).toBe(3);
     // B signed up 10 days ago and never signed in (its stray app_opened event is older than the account and still counts as "latest activity"

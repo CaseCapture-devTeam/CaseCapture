@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { D1Meter } from '../db/d1.js';
-import { campaigns, segments } from '../db/schema.js';
+import { appSettings, campaigns, quotaLedger, segments } from '../db/schema.js';
+import { DAY_MS } from '../lib/billingMath.js';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser } from '../test/adminHelpers.js';
 
@@ -21,6 +22,8 @@ describe('what live campaigns add to POST /v1/sync, in Cloudflare D1 calls', () 
 
   beforeAll(async () => {
     ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
+    // These tests are about delivery, not about how often one dentist may get a new message: the cap is lifted here (it has its own tests in autopilot.test.ts).
+    await ctx.db.insert(appSettings).values({ key: 'messaging', value: { frequencyHours: 24, maxPopups: 5, maxBanners: 5, whatsappRecentDays: 7 } });
   });
   afterAll(() => ctx.close());
 
@@ -87,10 +90,62 @@ describe('what live campaigns add to POST /v1/sync, in Cloudflare D1 calls', () 
     const threeAgain = await syncCalls(other.token);
     expect(threeAgain.announcements).toHaveLength(2);
     expect(threeAgain.calls - base).toBe(1);
-    // a dentist nothing matches for costs one read per sync, nothing else (the Alexandria message is the only one they would match)
+    // a dentist in Alexandria matches all three live campaigns: cache already warm, so one read and one write
     const alex = await makeUser(ctx, 'user', { governorate: 'alexandria' });
     const alexFirst = await syncCalls(alex.token);
     expect(alexFirst.announcements).toHaveLength(3);
     expect(alexFirst.calls - base).toBe(2); // cache already warm: read + write
+  });
+});
+
+describe('what an enabled Autopilot rule adds to POST /v1/sync, in Cloudflare D1 calls', () => {
+  const meter: D1Meter = { calls: 0 };
+  let ctx: TestContext;
+
+  beforeAll(async () => {
+    ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
+    await ctx.db.insert(appSettings).values({ key: 'messaging', value: { frequencyHours: 24, maxPopups: 5, maxBanners: 5, whatsappRecentDays: 7 } });
+  });
+  afterAll(() => ctx.close());
+
+  const syncCalls = async (token: string) => {
+    meter.calls = 0;
+    const res = await api(ctx, token, '/v1/sync', { body: { deviceId: randomUUID(), events: [] } });
+    expect(res.status).toBe(200);
+    return { calls: meter.calls, announcements: (await json(res)).announcements as unknown[] };
+  };
+
+  it('is just a live campaign: nothing while off, +3 the first time something is delivered, +1 afterwards, like a campaign', async () => {
+    const owner = await makeUser(ctx, 'owner');
+    const trialUsedUp = async () => {
+      const u = await makeUser(ctx, 'user', { createdAt: new Date(ctx.now() - 60 * DAY_MS) });
+      for (let i = 0; i < 3; i++) await ctx.db.insert(quotaLedger).values({ userId: u.id, caseUuid: randomUUID(), eventId: randomUUID(), source: 'trial', countedAt: new Date(ctx.now() - DAY_MS) });
+      return u;
+    };
+    // the five rules exist (switched off): the live list is empty, so syncing costs nothing extra
+    expect((await api(ctx, owner.token, '/v1/admin/autopilot')).status).toBe(200);
+    const matching = await trialUsedUp();
+    await syncCalls(matching.token); // warm-up: fills the cache with an empty list
+    const base = (await syncCalls(matching.token)).calls;
+    expect(base).toBe(30);
+
+    expect((await api(ctx, owner.token, '/v1/admin/autopilot/trial_finished', { method: 'PATCH', body: { enabled: true } })).status).toBe(200);
+    const first = await syncCalls(matching.token);
+    expect(first.announcements).toHaveLength(1);
+    expect(first.calls - base).toBe(3); // refill the cache + the batched read + the delivery batch
+    const again = await syncCalls(matching.token);
+    expect(again.announcements).toHaveLength(1);
+    expect(again.calls - base).toBe(1);
+
+    // a dentist the rule does not match: the refill is already done, so it is the one read, never a write
+    const other = await makeUser(ctx, 'user');
+    const nothing = await syncCalls(other.token);
+    expect(nothing.announcements).toHaveLength(0);
+    expect(nothing.calls - base).toBe(1);
+
+    // switching it off drops the cached list: the next sync is back to base + one refill, then nothing extra at all
+    expect((await api(ctx, owner.token, '/v1/admin/autopilot/trial_finished', { method: 'PATCH', body: { enabled: false } })).status).toBe(200);
+    expect((await syncCalls(other.token)).calls - base).toBe(1);
+    expect((await syncCalls(other.token)).calls - base).toBe(0);
   });
 });

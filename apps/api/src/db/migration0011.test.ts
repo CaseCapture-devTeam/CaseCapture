@@ -53,6 +53,7 @@ describe('migration 0011 (segments, campaigns, deliveries, automation rules, cam
     const journal = JSON.parse(readFileSync(path.join(DRIZZLE, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; tag: string }[] };
     expect(journal.entries[10]).toMatchObject({ idx: 10, tag: '0010_drive_backup_default' });
     expect(journal.entries[11]).toMatchObject({ idx: 11, tag: TAG });
+    expect(journal.entries.length).toBeGreaterThanOrEqual(12);
   });
 
   it('upgrades a database that already holds data: nothing existing changes, the six built-in segments appear, the new rules are enforced', async () => {

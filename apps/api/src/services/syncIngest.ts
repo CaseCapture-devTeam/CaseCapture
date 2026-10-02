@@ -87,7 +87,7 @@ export interface IngestResult {
   /** Every event id received (new or already stored). */
   accepted: string[];
   /** Settings this step already loaded (the campaign delivery of the same sync reuses them instead of reading again). */
-  context: { trialCases: number; pricePerCase: number; levelTiers: { id: string; minCases: number }[] | null };
+  context: { trialCases: number; pricePerCase: number; levelTiers: { id: string; minCases: number }[] | null; referralsEnabled: boolean };
 }
 
 /** Ids per `in (...)` query (D1 allows at most 100 bound values in one statement). */
@@ -124,7 +124,7 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
   const settings = await getAppSettings(db);
   const ent: Entitlement = await getEntitlement(db, userId, now, settings);
   const credits = await getCreditsSettings(db);
-  const { levels } = await getEngagementSettings(db);
+  const { levels, referrals } = await getEngagementSettings(db);
   const countOnCreate = settings.countRule === 'create';
   const touched = new Date();
 
@@ -171,6 +171,7 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
       trialCases: settings.trialCases,
       pricePerCase: credits.pricePerCase,
       levelTiers: levels.enabled ? levels.tiers.map((t) => ({ id: t.id, minCases: t.minCases })) : null,
+      referralsEnabled: referrals.enabled,
     },
   };
 }

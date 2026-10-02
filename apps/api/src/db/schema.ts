@@ -56,6 +56,8 @@ export const users = sqliteTable(
     referredBy: text('referred_by'),
     /** The owner stopped this dentist from inviting: no new sign-ups are linked to their code and they get no inviter reward. */
     referralBlocked: integer('referral_blocked', { mode: 'boolean' }).notNull().default(false),
+    /** Staff set: never list this dentist on a WhatsApp outreach list (they asked not to be contacted there). */
+    noWhatsapp: integer('no_whatsapp', { mode: 'boolean' }).notNull().default(false),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
@@ -824,6 +826,10 @@ export const campaigns = sqliteTable(
   (table) => [
     index('campaigns_status_starts_idx').on(table.status, table.startsAt),
     index('campaigns_segment_idx').on(table.segmentId),
+    // One WhatsApp outreach list per segment (its "contacted" marks live in campaign_deliveries under this campaign).
+    uniqueIndex('campaigns_whatsapp_segment_unique')
+      .on(table.segmentId)
+      .where(sql`${table.kind} = 'whatsapp'`),
     check('campaigns_kind_check', sql`${table.kind} IN (${sqlList(CAMPAIGN_KINDS)})`),
     check('campaigns_status_check', sql`${table.status} IN (${sqlList(CAMPAIGN_STATUSES)})`),
     check('campaigns_name_check', sql`length(${table.name}) BETWEEN 1 AND 80`),
@@ -856,9 +862,17 @@ export const campaignDeliveries = sqliteTable(
     giftedAt: tsOptional('gifted_at'),
     /** Piasters paid into the wallet by this delivery (0 for a plain announcement). */
     giftAmount: integer('gift_amount').notNull().default(0),
+    /**
+     * 0 for a campaign (a dentist gets it once). An Autopilot rule delivers again after its cooldown: the row then carries the start of
+     * its cooldown window (now rounded down to a multiple of the cooldown), so one dentist has at most one row per rule and window.
+     */
+    windowStart: integer('window_start').notNull().default(0),
+    /** WhatsApp lists: when staff marked this dentist as contacted from the list, and who (the first mark stays). */
+    contactedAt: tsOptional('contacted_at'),
+    contactedBy: text('contacted_by').references(() => users.id, { onDelete: 'set null' }),
   },
   (table) => [
-    uniqueIndex('campaign_deliveries_campaign_user_unique').on(table.campaignId, table.userId),
+    uniqueIndex('campaign_deliveries_campaign_user_unique').on(table.campaignId, table.userId, table.windowStart),
     index('campaign_deliveries_user_idx').on(table.userId, table.campaignId),
     check('campaign_deliveries_gift_amount_check', sql`${table.giftAmount} >= 0`),
   ],
@@ -888,6 +902,12 @@ export const automationRules = sqliteTable(
     content: jsonColumn('content').notNull(),
     giftCredits: integer('gift_credits').notNull().default(0),
     cooldownDays: integer('cooldown_days').notNull().default(30),
+    /** A rule-based audience (the built-in templates that are not one of the Insights groups): a segment rule as JSON. */
+    audienceRule: jsonColumn('audience_rule'),
+    /** Most gifts this rule may pay in one UTC month (required when gift_credits > 0). */
+    monthlyGiftCap: integer('monthly_gift_cap'),
+    /** The hidden campaign row (kind 'autopilot') this rule delivers through: deliveries, events and gifts reuse the campaign machinery. */
+    campaignId: text('campaign_id').references(() => campaigns.id, { onDelete: 'set null' }),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },

@@ -11,6 +11,7 @@ import {
   noteSchema,
   REFERRAL_STATUSES,
   referralBlockSchema,
+  whatsappBlockSchema,
   suspendSchema,
   trialLimitSchema,
   walletAdjustSchema,
@@ -36,6 +37,7 @@ import {
   reactivateUser,
   sendResetLink,
   setReferralBlocked,
+  setWhatsappBlocked,
   setTrialLimit,
   suspendUser,
 } from '../services/adminUserActions.js';
@@ -155,6 +157,13 @@ export function createAdminUserRoutes(deps: AppDeps): Hono {
     const id = uuidParam(c, 'id', 'User');
     const { blocked } = await parseJsonBody(c, referralBlockSchema);
     return c.json(await setReferralBlocked(db, ctxOf(c), id, blocked));
+  });
+
+  // Never list this dentist on a WhatsApp outreach list (or allow it again). Same permission as the other changes on a dentist's page.
+  app.post('/admin/users/:id/whatsapp-block', perm('users.edit'), async (c) => {
+    const id = uuidParam(c, 'id', 'User');
+    const { blocked } = await parseJsonBody(c, whatsappBlockSchema);
+    return c.json(await setWhatsappBlocked(db, ctxOf(c), id, blocked));
   });
 
   // The invites log (who invited whom, and what came of it). Read-only; it shows dentists' names, so it needs the same permission as the dentists list.

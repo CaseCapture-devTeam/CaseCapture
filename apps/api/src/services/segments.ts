@@ -182,7 +182,7 @@ export async function updateSegment(db: Db, cache: JsonCache, ctx: AuditCtx, id:
 
 /** Soft delete. A segment that a draft, running or paused campaign still points at cannot be deleted (409). */
 export async function deleteSegment(db: Db, cache: JsonCache, ctx: AuditCtx, id: string): Promise<void> {
-  const inUse = sql`select 1 from ${campaigns} where ${campaigns.segmentId} = ${id} and ${campaigns.status} in ('draft', 'active', 'paused')`;
+  const inUse = sql`select 1 from ${campaigns} where ${campaigns.segmentId} = ${id} and ${campaigns.status} in ('draft', 'active', 'paused') and ${campaigns.kind} in ('announcement', 'gift')`;
   await optimistic(async () => {
     const before = await loadLive(db, id);
     if (before.builtinId) throw new ApiError(409, 'builtin_read_only', 'The built-in segments cannot be deleted.');

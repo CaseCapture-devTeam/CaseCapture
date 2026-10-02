@@ -48,6 +48,8 @@ export const FIELD_SQL: Record<SegmentFieldId, (ctx: OpportunityContext) => SQL>
   planEndsInDays: () => sql.raw(`case when d.has_plan = 1 and d.plan_end_at is not null then (d.plan_end_at - d.now_ms + ${DAY_MS - 1}) / ${DAY} end`),
   casesLast30d: () => sql.raw('d.cases_30d'),
   exportedEver: () => sql.raw('d.has_export'),
+  // Whole days since the first export on record (case fingerprints); unknown when there is none.
+  daysSinceFirstExport: () => sql.raw('case when d.first_export_at is not null then max(0, (d.now_ms - d.first_export_at) / ' + DAY + ') end'),
   // Whole days since the later of sign-in and last sync; counted from sign-up when there was neither.
   daysSinceActive: () => sql.raw(`max(0, (d.now_ms - coalesce(d.last_active_at, d.created_at)) / ${DAY})`),
   daysSinceSignup: () => sql.raw(`max(0, (d.now_ms - d.created_at) / ${DAY})`),
@@ -200,6 +202,7 @@ export function factsFromRow(row: Record<string, unknown>): SegmentFacts {
     planEndsInDays: f('planEndsInDays') === null || f('planEndsInDays') === undefined ? null : Number(f('planEndsInDays')),
     casesLast30d: asNumber(f('casesLast30d')),
     exportedEver: asBool(f('exportedEver')),
+    daysSinceFirstExport: f('daysSinceFirstExport') === null || f('daysSinceFirstExport') === undefined ? null : Number(f('daysSinceFirstExport')),
     daysSinceActive: asNumber(f('daysSinceActive')),
     daysSinceSignup: asNumber(f('daysSinceSignup')),
     specialty: asTextOrNull(f('specialty')),
@@ -236,6 +239,16 @@ export function builtinSampleSql(id: OpportunityId, ctx: OpportunityContext, lim
   const def = OPPORTUNITIES.find((o) => o.id === id);
   if (!def) throw new Error(`Unknown opportunity: ${id}`);
   return sql`${dentistRowsSql(ctx)} select d.id as id, (select u.name from users u where u.id = d.id) as name from d where ${sql.raw(def.when)} order by d.created_at, d.id limit ${limit}`;
+}
+
+/** The SQL condition (over `d`) for "this dentist is in the segment": a built-in group's Insights definition, or a saved rule. */
+export function membershipSql(segment: { builtinId: string | null; rule: SegmentRule }, ctx: OpportunityContext): SQL {
+  if (segment.builtinId) {
+    const def = OPPORTUNITIES.find((o) => o.id === segment.builtinId);
+    if (!def) throw new Error(`Unknown opportunity: ${segment.builtinId}`);
+    return sql.raw(def.when);
+  }
+  return toSql(segment.rule, ctx);
 }
 
 /** One statement: how many dentists are in a built-in group. */

@@ -6,6 +6,7 @@ import {
   campaignContentSchema,
   campaignProblems,
   giftCostPiasters,
+  isWhatsappOnlyBuiltin,
   type CampaignContent,
   type CampaignCreateInput,
   type CampaignDto,
@@ -83,6 +84,8 @@ export interface ActiveCampaign {
   endsAt: number | null;
   /** Null = everyone. `builtinId` set = one of the Insights groups; otherwise `rule` is the saved rule. */
   segment: { builtinId: string | null; rule: SegmentRule | null } | null;
+  /** Set for the hidden campaign of an Autopilot rule (kind 'autopilot'): what the rule row adds. `giftCredits` above is then the rule's. */
+  autopilot: { key: string; cooldownDays: number; monthlyGiftCap: number | null } | null;
 }
 
 /**
@@ -103,21 +106,31 @@ export async function loadActiveCampaigns(db: Db, cache: JsonCache, now: number)
   const rows = await queryRows<Record<string, unknown>>(
     db,
     sql`select c.id as id, c.kind as kind, c.content as content, c.gift_credits as gift_credits, c.max_recipients as max_recipients,
-        c.starts_at as starts_at, c.ends_at as ends_at, s.id as segment_id, s.builtin_id as builtin_id, s.rule as rule
-      from campaigns c left join segments s on s.id = c.segment_id
-      where c.status = 'active' and (c.ends_at is null or c.ends_at > ${now}) and (c.segment_id is null or s.deleted_at is null)
+        c.starts_at as starts_at, c.ends_at as ends_at, s.id as segment_id, s.builtin_id as builtin_id, s.rule as rule,
+        r.key as rule_key, r.builtin_id as rule_builtin, r.audience_rule as rule_audience, r.gift_credits as rule_gift, r.cooldown_days as rule_cooldown, r.monthly_gift_cap as rule_cap
+      from campaigns c left join segments s on s.id = c.segment_id left join automation_rules r on r.campaign_id = c.id and c.kind = 'autopilot'
+      where c.status = 'active' and c.kind in ('announcement', 'gift', 'autopilot') and (c.ends_at is null or c.ends_at > ${now}) and (c.segment_id is null or s.deleted_at is null)
+        and (c.kind <> 'autopilot' or r.enabled = 1)
       order by c.starts_at desc, c.id`,
   );
-  const list: ActiveCampaign[] = rows.map((r) => ({
-    id: String(r.id),
-    kind: String(r.kind) as CampaignKind,
-    content: parseJson<CampaignContent>(r.content),
-    giftCredits: num(r.gift_credits),
-    maxRecipients: r.max_recipients === null || r.max_recipients === undefined ? null : num(r.max_recipients),
-    startsAt: num(r.starts_at),
-    endsAt: r.ends_at === null || r.ends_at === undefined ? null : num(r.ends_at),
-    segment: r.segment_id ? { builtinId: r.builtin_id ? String(r.builtin_id) : null, rule: r.builtin_id ? null : parseJson<SegmentRule>(r.rule) } : null,
-  }));
+  const list: ActiveCampaign[] = rows.map((r) => {
+    const autopilot = r.rule_key ? { key: String(r.rule_key), cooldownDays: num(r.rule_cooldown), monthlyGiftCap: r.rule_cap === null || r.rule_cap === undefined ? null : num(r.rule_cap) } : null;
+    return {
+      id: String(r.id),
+      kind: String(r.kind) as CampaignKind,
+      content: parseJson<CampaignContent>(r.content),
+      giftCredits: autopilot ? num(r.rule_gift) : num(r.gift_credits),
+      maxRecipients: r.max_recipients === null || r.max_recipients === undefined ? null : num(r.max_recipients),
+      startsAt: num(r.starts_at),
+      endsAt: r.ends_at === null || r.ends_at === undefined ? null : num(r.ends_at),
+      segment: autopilot
+        ? { builtinId: r.rule_builtin ? String(r.rule_builtin) : null, rule: r.rule_builtin ? null : parseJson<SegmentRule>(r.rule_audience) }
+        : r.segment_id
+          ? { builtinId: r.builtin_id ? String(r.builtin_id) : null, rule: r.builtin_id ? null : parseJson<SegmentRule>(r.rule) }
+          : null,
+      autopilot,
+    };
+  });
   await cache.put(ACTIVE_CAMPAIGNS_CACHE_KEY, JSON.stringify(list), ACTIVE_CAMPAIGNS_CACHE_SECONDS).catch(() => undefined);
   return list;
 }
@@ -144,7 +157,9 @@ export interface CampaignListFilter {
 export async function listCampaigns(db: Db, filter: CampaignListFilter = {}): Promise<CampaignsResponse> {
   const conditions = [];
   if (filter.status && filter.status !== 'all') conditions.push(eq(campaigns.status, filter.status));
+  // The console's list is for campaigns somebody wrote: an Autopilot rule's hidden campaign and a WhatsApp list's row are not shown here.
   if (filter.kind) conditions.push(eq(campaigns.kind, filter.kind));
+  else conditions.push(sql`${campaigns.kind} in ('announcement', 'gift')`);
   const rows = await db
     .select({ campaign: campaigns, segment: { id: segments.id, name: segments.name, builtinId: segments.builtinId } })
     .from(campaigns)
@@ -180,8 +195,10 @@ export async function getCampaign(db: Db, id: string): Promise<CampaignDto> {
 
 async function assertSegmentUsable(db: Db, segmentId: string | null): Promise<void> {
   if (segmentId === null) return;
-  const [row] = await db.select({ id: segments.id }).from(segments).where(and(eq(segments.id, segmentId), sql`${segments.deletedAt} is null`)).limit(1);
+  const [row] = await db.select({ id: segments.id, builtinId: segments.builtinId }).from(segments).where(and(eq(segments.id, segmentId), sql`${segments.deletedAt} is null`)).limit(1);
   if (!row) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'segmentId', code: 'segment_invalid' }]);
+  // Dentists who do not open the app cannot be reached by a message inside it: those groups are WhatsApp lists only.
+  if (isWhatsappOnlyBuiltin(row.builtinId)) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'segmentId', code: 'segment_whatsapp_only' }]);
 }
 
 const segmentStillUsable = (db: Db, segmentId: string | null): BatchItem<'sqlite'>[] =>

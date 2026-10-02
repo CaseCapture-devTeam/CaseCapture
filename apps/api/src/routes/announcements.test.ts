@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { verifyLicence, type AnnouncementDto } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
-import { campaignDeliveries, campaigns, users, walletLedger } from '../db/schema.js';
+import { appSettings, campaignDeliveries, campaigns, users, walletLedger } from '../db/schema.js';
 import { ANNOUNCEMENT_EVENT_LIMIT_PER_MINUTE } from './announcements.js';
 
 const CONTENT = {
@@ -26,6 +26,8 @@ describe('in-app announcements and gifts, delivered by the dentist\'s own sync',
     ctx = await createTestContext({ simpleCatalogue: true });
     owner = await makeUser(ctx, 'owner');
     marketing = await makeUser(ctx, 'marketing');
+    // These tests are about delivery, not about how often one dentist may get a new message: the cap is lifted here (it has its own tests in autopilot.test.ts).
+    await ctx.db.insert(appSettings).values({ key: 'messaging', value: { frequencyHours: 24, maxPopups: 5, maxBanners: 5, whatsappRecentDays: 7 } });
   });
   afterAll(() => ctx.close());
 
@@ -241,7 +243,7 @@ describe('in-app announcements and gifts, delivered by the dentist\'s own sync',
       });
       // call the service the way sync does, on its own: the first batch in a sync is the delivery's read when no events are sent
       const { deliverAnnouncements } = await import('../services/announcements.js');
-      const out = await deliverAnnouncements(ctx.db, ctx.cache, dentist.id, { trialCases: 2, pricePerCase: 1000, levelTiers: null }, ctx.now());
+      const out = await deliverAnnouncements(ctx.db, ctx.cache, dentist.id, { trialCases: 2, pricePerCase: 1000, levelTiers: null, referralsEnabled: true }, ctx.now());
       spy.mockRestore();
       expect(out).toEqual([]);
       expect(await giftRows(dentist.id)).toHaveLength(0);
@@ -264,7 +266,7 @@ describe('in-app announcements and gifts, delivered by the dentist\'s own sync',
         return out;
       });
       const { deliverAnnouncements } = await import('../services/announcements.js');
-      const out = await deliverAnnouncements(ctx.db, ctx.cache, dentist.id, { trialCases: 2, pricePerCase: 1000, levelTiers: null }, ctx.now());
+      const out = await deliverAnnouncements(ctx.db, ctx.cache, dentist.id, { trialCases: 2, pricePerCase: 1000, levelTiers: null, referralsEnabled: true }, ctx.now());
       spy.mockRestore();
       expect(out).toHaveLength(1);
       const rows = await giftRows(dentist.id);
