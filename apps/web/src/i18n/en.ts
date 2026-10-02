@@ -386,6 +386,12 @@ const en = {
     registerLine_one: 'Invited by a colleague. You get {{count}} extra free case {{after}}.',
     registerLine_other: 'Invited by a colleague. You get {{count}} extra free cases {{after}}.',
   },
+  // Messages from the CaseCapture team (banners and pop-ups). The words of the message itself come from the owner.
+  announce: {
+    region: 'Message from CaseCapture', dismiss: 'Dismiss this message', gotIt: 'Got it',
+    cta: { recharge: 'Recharge', plans: 'See plans', invite: 'Invite a colleague', link: 'Learn more' },
+    gift_one: '{{count}} free case was added to your credits.', gift_other: '{{count}} free cases were added to your credits.',
+  },
   checklist: {
     title: 'Getting started', progress: '{{done}} of {{total}} done', hide: 'Hide checklist', allDone: 'You are all set. Great start!',
     stepDone: 'Done',

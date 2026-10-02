@@ -8,6 +8,7 @@ import { wallet } from './wallet';
 import { support } from './support';
 import { audit, invite, mfa, perm, team } from './team';
 import { insights } from './insights';
+import { messaging } from './messaging';
 
 /** Everything under `console.*` (the Owner Console), one English and one Arabic tree with identical keys. */
 export const consoleEn = {
@@ -31,6 +32,7 @@ export const consoleEn = {
   audit: audit.en,
   support: support.en,
   insights: insights.en,
+  messaging: messaging.en,
 };
 
 export const consoleAr = {
@@ -54,4 +56,5 @@ export const consoleAr = {
   audit: audit.ar,
   support: support.ar,
   insights: insights.ar,
+  messaging: messaging.ar,
 };

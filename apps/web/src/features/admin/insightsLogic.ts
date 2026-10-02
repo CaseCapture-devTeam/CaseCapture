@@ -6,7 +6,7 @@ import { INSIGHT_RANGES, type InsightRange, type OpportunityId, type Permission 
  * The "Message these dentists" button of an opportunity card. It is shown switched off with a "Coming soon" hint until the
  * Messaging page can take `?segment=<opportunity id>`; flip this ONE constant to turn every card's button into a link.
  */
-export const OPPORTUNITY_MESSAGING_ENABLED = false;
+export const OPPORTUNITY_MESSAGING_ENABLED = true;
 
 export const messagingLink = (id: OpportunityId): string => `/admin/messaging?segment=${id}`;
 

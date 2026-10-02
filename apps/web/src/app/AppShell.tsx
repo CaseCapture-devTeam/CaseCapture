@@ -16,6 +16,7 @@ import { NotificationBell } from '@/features/billing/NotificationBell';
 import { isStaff } from '@casecapture/shared';
 import { useSession } from '@/features/auth/session';
 import { useLogout } from '@/features/auth/useLogout';
+import { AnnouncementsHost } from '@/features/announcements/Host';
 import { MaintenanceBanner } from '@/features/appconfig/MaintenanceBanner';
 import { SyncPausedBanner } from '@/features/auth/VerifyBanner';
 import { SupportHost, isCaseEditorPath } from '@/features/support/SupportHost';
@@ -118,6 +119,8 @@ export function AppShell() {
       <main className="min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0">
         <MaintenanceBanner />
         <SyncPausedBanner />
+        {/* The owner's banners and pop-ups (never inside the case editor). */}
+        <AnnouncementsHost />
         {/* Phones have no rail, so the sync status sits on top of the page (the editor shows its own in its top bar). */}
         {!inEditor && (
           <div className="flex items-center justify-end gap-2 px-4 pt-1 md:hidden">

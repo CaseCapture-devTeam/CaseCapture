@@ -92,4 +92,13 @@ export const AUDIT_ACTIONS: readonly string[] = [
   'export.users',
   'export.subscriptions',
   'export.audit',
+  'segment.create',
+  'segment.update',
+  'segment.delete',
+  'campaign.create',
+  'campaign.update',
+  'campaign.activate',
+  'campaign.pause',
+  'campaign.end',
+  'campaign.duplicate',
 ];

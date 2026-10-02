@@ -31,6 +31,8 @@ export interface SyncSendResult {
   licence?: string;
   notifications?: unknown[];
   contentVersion?: number;
+  /** The owner's in-app messages (AnnouncementDto[]); the web app hands them to its announcements store. */
+  announcements?: unknown[];
 }
 
 export interface SyncRunResult extends SyncSendResult {

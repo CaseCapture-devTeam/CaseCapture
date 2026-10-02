@@ -147,8 +147,9 @@ describe('built-in segment counts are the Insights counts', () => {
   it('shows the same numbers as the Insights opportunities', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     await seedInsightsFixture(ctx.db);
-    ctx.setNow(NOW);
+    // The login is made with the real clock (jose checks it), the app then runs on the fixture's "now".
     const staff = await makeUser(ctx, 'marketing');
+    ctx.setNow(NOW);
     const segmentsBody = await json(await api(ctx, staff.token, '/v1/admin/segments'));
     const insights = await getInsights(ctx.db, ctx.now(), 30);
     expect(segmentsBody.builtin.map((s: any) => [s.builtinId, s.count])).toEqual(insights.opportunities.map((o) => [o.id, o.count]));

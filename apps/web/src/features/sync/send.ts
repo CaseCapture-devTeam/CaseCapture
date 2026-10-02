@@ -30,7 +30,7 @@ export function createSend(deps: SendDeps) {
     const events = batch.map(({ id, type, at, data }) => ({ id, type, at, data })) as SyncEvent[];
     try {
       const res = await deps.post({ deviceId: await deps.deviceId(), events });
-      return { accepted: res.accepted, licence: res.licence, notifications: res.notifications, contentVersion: res.contentVersion };
+      return { accepted: res.accepted, licence: res.licence, notifications: res.notifications, contentVersion: res.contentVersion, announcements: res.announcements };
     } catch (e) {
       if (isApiError(e) && e.status === 422 && e.code === 'invalid_event' && e.index !== null && batch[e.index]) {
         return { accepted: [], rejected: [batch[e.index].id] };

@@ -180,7 +180,7 @@ function OpportunityCard({ id, count, permissions, lang }: { id: OpportunityId; 
           <Link to={messagingLink(id)} className={cx(linkBtn, 'bg-accent text-on-accent hover:bg-accent-hover')}>
             {t('console.insights.opp.message')}
           </Link>
-        ) : (
+        ) : !OPPORTUNITY_MESSAGING_ENABLED ? (
           <>
             <Button variant="secondary" disabled className="min-h-11" aria-describedby={hintId}>
               {t('console.insights.opp.message')}
@@ -189,7 +189,7 @@ function OpportunityCard({ id, count, permissions, lang }: { id: OpportunityId; 
               {t('console.insights.opp.soon')}
             </span>
           </>
-        )}
+        ) : null}
         {canList && list && count > 0 && (
           <Link to={list.to} className={cx(linkBtn, 'border border-line text-ink hover:bg-surface-2')}>
             {t('console.insights.opp.seeList')}

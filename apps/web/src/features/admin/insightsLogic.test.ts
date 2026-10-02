@@ -29,8 +29,8 @@ describe('"Updated N min ago"', () => {
 });
 
 describe('messaging switch and list links', () => {
-  it('"Message these dentists" is off for now, and points at the segment id when switched on', () => {
-    expect(OPPORTUNITY_MESSAGING_ENABLED).toBe(false);
+  it('"Message these dentists" is on, and points at the segment id', () => {
+    expect(OPPORTUNITY_MESSAGING_ENABLED).toBe(true);
     expect(messagingLink('quiet_14d')).toBe('/admin/messaging?segment=quiet_14d');
   });
   it('only lists a group where a console page shows exactly the same dentists', () => {

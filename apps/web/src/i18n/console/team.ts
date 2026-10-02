@@ -268,7 +268,7 @@ const auditEn = {
   empty: 'No actions recorded yet',
   emptyFiltered: 'No actions match these filters',
   emptyBody: 'Actions by the team will be listed here.',
-  type: { user: 'User', plan: 'Plan', pack: 'Pack', settings: 'Settings', invite: 'Invitation', roles: 'Roles', subscription: 'Subscription', payment_request: 'Payment request', export: 'Export', support_thread: 'Support conversation' },
+  type: { user: 'User', plan: 'Plan', pack: 'Pack', settings: 'Settings', invite: 'Invitation', roles: 'Roles', subscription: 'Subscription', payment_request: 'Payment request', export: 'Export', support_thread: 'Support conversation', segment: 'Segment', campaign: 'Campaign' },
 };
 const auditAr = {
   title: 'سجل المراجعة',
@@ -296,7 +296,7 @@ const auditAr = {
   empty: 'لا توجد إجراءات مسجَّلة بعد',
   emptyFiltered: 'لا توجد إجراءات تطابق هذه التصفية',
   emptyBody: 'ستُعرض هنا إجراءات الفريق.',
-  type: { user: 'مستخدم', plan: 'باقة', pack: 'حزمة', settings: 'إعدادات', invite: 'دعوة', roles: 'أدوار', subscription: 'اشتراك', payment_request: 'طلب دفع', export: 'تصدير', support_thread: 'محادثة دعم' },
+  type: { user: 'مستخدم', plan: 'باقة', pack: 'حزمة', settings: 'إعدادات', invite: 'دعوة', roles: 'أدوار', subscription: 'اشتراك', payment_request: 'طلب دفع', export: 'تصدير', support_thread: 'محادثة دعم', segment: 'شريحة', campaign: 'حملة' },
 };
 
 export const team = { en: teamEn, ar: teamAr };

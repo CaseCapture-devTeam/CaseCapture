@@ -6,13 +6,13 @@ import { NAV_ITEMS, can, firstAllowedPath, visibleNav } from './access';
 const ids = (perms: readonly string[]) => visibleNav(perms).flatMap((g) => g.items.map((i) => i.id));
 
 describe('console menu by permission', () => {
-  it('the owner sees every item, including the "coming soon" slot (Messaging)', () => {
+  it('the owner sees every item, and none is a "coming soon" slot any more (Messaging is live)', () => {
     expect(ids(PERMISSIONS)).toEqual(NAV_ITEMS.map((i) => i.id));
     const soon = visibleNav(PERMISSIONS)
       .flatMap((g) => g.items)
       .filter((i) => i.soon)
       .map((i) => i.id);
-    expect(soon).toEqual(['messaging']);
+    expect(soon).toEqual([]);
   });
 
   it('a payments person sees requests and subscriptions but not settings, team or plans', () => {

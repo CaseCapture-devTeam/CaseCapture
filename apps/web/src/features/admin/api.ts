@@ -1,4 +1,15 @@
 import type {
+  CampaignCreateInput,
+  CampaignDto,
+  CampaignPatchInput,
+  CampaignResponse,
+  CampaignsResponse,
+  SegmentCreateInput,
+  SegmentDto,
+  SegmentPatchInput,
+  SegmentPreviewInput,
+  SegmentPreviewResponse,
+  SegmentsResponse,
   AdminMeResponse,
   AdminSupportSummary,
   AdminSupportThreadList,
@@ -124,6 +135,11 @@ export interface GrantPlanBody {
 const get = <T>(path: string) => authedCall<T>('GET', path);
 const post = <T>(path: string, body?: unknown) => authedCall<T>('POST', path, body);
 
+export interface CampaignsFilter extends Query {
+  status?: string;
+  kind?: string;
+}
+
 export const adminApi = {
   me: () => get<AdminMeResponse>('/admin/me'),
   overview: () => get<AdminOverviewResponse>('/admin/overview'),
@@ -221,6 +237,27 @@ export const adminApi = {
       const form = new FormData();
       form.append('file', file, name);
       return authedForm<{ fileId: string; url: string; settings: SettingsResponse['payments'] }>('POST', '/admin/settings/payments/qr', form);
+    },
+  },
+
+  // ---- messaging: segments and campaigns
+  messaging: {
+    segments: {
+      list: () => get<SegmentsResponse>('/admin/segments'),
+      preview: (body: SegmentPreviewInput) => post<SegmentPreviewResponse>('/admin/segments/preview', body),
+      create: async (body: SegmentCreateInput): Promise<SegmentDto> => (await post<{ segment: SegmentDto }>('/admin/segments', body)).segment,
+      patch: async (id: string, body: SegmentPatchInput): Promise<SegmentDto> => (await authedCall<{ segment: SegmentDto }>('PATCH', `/admin/segments/${id}`, body)).segment,
+      remove: (id: string) => authedCall<{ ok: true }>('DELETE', `/admin/segments/${id}`),
+    },
+    campaigns: {
+      list: (f: CampaignsFilter = {}) => get<CampaignsResponse>(`/admin/campaigns${toQuery(f)}`),
+      get: async (id: string): Promise<CampaignDto> => (await get<CampaignResponse>(`/admin/campaigns/${id}`)).campaign,
+      create: async (body: CampaignCreateInput): Promise<CampaignDto> => (await post<CampaignResponse>('/admin/campaigns', body)).campaign,
+      patch: async (id: string, body: CampaignPatchInput): Promise<CampaignDto> => (await authedCall<CampaignResponse>('PATCH', `/admin/campaigns/${id}`, body)).campaign,
+      activate: async (id: string): Promise<CampaignDto> => (await post<CampaignResponse>(`/admin/campaigns/${id}/activate`)).campaign,
+      pause: async (id: string): Promise<CampaignDto> => (await post<CampaignResponse>(`/admin/campaigns/${id}/pause`)).campaign,
+      end: async (id: string): Promise<CampaignDto> => (await post<CampaignResponse>(`/admin/campaigns/${id}/end`)).campaign,
+      duplicate: async (id: string): Promise<CampaignDto> => (await post<CampaignResponse>(`/admin/campaigns/${id}/duplicate`)).campaign,
     },
   },
 
