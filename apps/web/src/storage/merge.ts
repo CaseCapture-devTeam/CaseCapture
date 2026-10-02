@@ -52,6 +52,13 @@ export function mergePhoto(existing: PhotoRecord | undefined, incoming: PhotoRec
     next.h = incoming.h;
     next.mime = incoming.mime;
     next.pending = false;
+    // The full picture comes with how it was edited (and its untouched original); a copy without them is a plain picture.
+    if (incoming.orig) next.orig = incoming.orig;
+    else delete next.orig;
+    if (incoming.edit) next.edit = incoming.edit;
+    else delete next.edit;
+    if (incoming.composite) next.composite = incoming.composite;
+    else delete next.composite;
     changed = true;
   }
   if (!existing.hash && incoming.hash) {

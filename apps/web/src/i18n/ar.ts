@@ -4,6 +4,7 @@ import { consoleAr } from './console';
 import { support } from './support';
 import { accountExtra, appConfig, authExtra, legal, profile } from './console/misc';
 import { driveI18n } from '@/features/drive/i18n';
+import { photoEditorI18n } from '@/features/photos/editor/i18n';
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
@@ -203,6 +204,7 @@ const ar = {
   legal: legal.ar,
   appConfig: appConfig.ar,
   drive: driveI18n.ar,
+  photoEditor: photoEditorI18n.ar,
   sync: {
     title: 'حالة المزامنة',
     synced: 'كل شيء متزامن', waiting: '{{count}} بانتظار الإرسال', syncing: 'جارٍ المزامنة…', offline: 'بدون إنترنت',

@@ -73,6 +73,9 @@
   --shadow-md: 0 1px 2px rgb(16 24 40 / 0.04), 0 6px 16px -4px rgb(16 24 40 / 0.08);
   --shadow-lg: 0 2px 4px rgb(16 24 40 / 0.04), 0 18px 40px -8px rgb(16 24 40 / 0.18);
   --radius: 14px;
+  /* The photo editor's picture area stays a neutral dark in light and dark mode, so colours and tones read the same. */
+  --stage: #0b0f14;
+  --on-stage: #e8ecf1;
   color-scheme: light;
 }
 
@@ -151,6 +154,8 @@
   --color-toast-error: var(--toast-error);
   --color-toast-action: var(--toast-action);
   --color-ok-soft: var(--ok-soft);
+  --color-stage: var(--stage);
+  --color-on-stage: var(--on-stage);
   --color-hl: var(--hl);
   --color-hl-text: var(--hl-text);
   --color-rail: var(--rail);
@@ -263,6 +268,9 @@ body {
 }
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
+}
+.safe-top {
+  padding-top: env(safe-area-inset-top);
 }
 
 @keyframes menu-in {

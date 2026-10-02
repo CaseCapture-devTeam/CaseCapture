@@ -29,6 +29,8 @@ import {
  *           <photoId>.<ext>              { cc: 'photo', caseId, photoId }
  *         thumbs/                        { cc: 'thumbsdir', caseId }
  *           <photoId>.jpg                { cc: 'thumb', caseId, photoId }
+ *         originals/                     { cc: 'originalsdir', caseId }       (only for photos that were edited)
+ *           <photoId>.<ext>              { cc: 'orig', caseId, photoId }
  *
  * Writes never make duplicates: the id of an existing file is looked up (remembered ids first, then a search on
  * `appProperties`) and the file is updated in place; a file is created only when none exists.
@@ -86,10 +88,16 @@ interface FolderSpec {
 const ROOT: FolderSpec = { key: 'root', name: ROOT_FOLDER_NAME, props: { cc: 'root' }, parent: null };
 const CASES: FolderSpec = { key: 'casesdir', name: 'cases', props: { cc: 'casesdir' }, parent: ROOT };
 const caseDir = (caseId: string): FolderSpec => ({ key: `casedir:${caseId}`, name: caseId, props: { cc: 'casedir', caseId }, parent: CASES });
+/** What each kind of picture is called in Drive: the kind written on the file, and the folder it lives in. */
+const PART: Record<PhotoPart, { kind: 'photo' | 'thumb' | 'orig'; dir: string; folder: string }> = {
+  full: { kind: 'photo', dir: 'photosdir', folder: 'photos' },
+  thumb: { kind: 'thumb', dir: 'thumbsdir', folder: 'thumbs' },
+  orig: { kind: 'orig', dir: 'originalsdir', folder: 'originals' },
+};
 const partDir = (caseId: string, part: PhotoPart): FolderSpec => ({
-  key: `${part === 'full' ? 'photosdir' : 'thumbsdir'}:${caseId}`,
-  name: part === 'full' ? 'photos' : 'thumbs',
-  props: { cc: part === 'full' ? 'photosdir' : 'thumbsdir', caseId },
+  key: `${PART[part].dir}:${caseId}`,
+  name: PART[part].folder,
+  props: { cc: PART[part].dir, caseId },
   parent: caseDir(caseId),
 });
 
@@ -335,7 +343,7 @@ export class GoogleDriveProvider implements BackupProvider {
   }
 
   async listPhotoFiles(caseId: string, part: PhotoPart): Promise<Map<string, string>> {
-    const kind = part === 'full' ? 'photo' : 'thumb';
+    const kind = PART[part].kind;
     const found = new Map<string, string>();
     let token: string | undefined;
     do {
@@ -374,12 +382,13 @@ export class GoogleDriveProvider implements BackupProvider {
   }
 
   async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob, mime: string, hint?: { fileId?: string | null }): Promise<PutPhotoResult> {
+    const kind = PART[part].kind;
     const fileId = await this.upsert({
-      key: `${part === 'full' ? 'photo' : 'thumb'}:${photoId}`,
+      key: `${kind}:${photoId}`,
       hint: part === 'full' ? hint?.fileId : undefined,
-      ident: { cc: part === 'full' ? 'photo' : 'thumb', caseId, photoId },
-      props: { cc: part === 'full' ? 'photo' : 'thumb', caseId, photoId },
-      name: part === 'full' ? `${photoId}.${photoExtension(mime)}` : `${photoId}.jpg`,
+      ident: { cc: kind, caseId, photoId },
+      props: { cc: kind, caseId, photoId },
+      name: part === 'thumb' ? `${photoId}.jpg` : `${photoId}.${photoExtension(mime)}`,
       mime,
       content: blob,
       parent: partDir(caseId, part),
@@ -388,14 +397,16 @@ export class GoogleDriveProvider implements BackupProvider {
   }
 
   async getPhoto(caseId: string, photoId: string, part: PhotoPart): Promise<Blob | null> {
-    const res = await this.download(`${part === 'full' ? 'photo' : 'thumb'}:${photoId}`, { cc: part === 'full' ? 'photo' : 'thumb', caseId, photoId });
+    const kind = PART[part].kind;
+    const res = await this.download(`${kind}:${photoId}`, { cc: kind, caseId, photoId });
     return res ? res.blob() : null;
   }
 
-  async deletePhoto(caseId: string, photoId: string): Promise<void> {
-    for (const part of ['full', 'thumb'] as const) {
-      const key = `${part === 'full' ? 'photo' : 'thumb'}:${photoId}`;
-      const props = { cc: part === 'full' ? 'photo' : 'thumb', caseId, photoId };
+  async deletePhoto(caseId: string, photoId: string, parts: PhotoPart[] = ['full', 'thumb', 'orig']): Promise<void> {
+    for (const part of parts) {
+      const kind = PART[part].kind;
+      const key = `${kind}:${photoId}`;
+      const props = { cc: kind, caseId, photoId };
       for (let attempt = 0; attempt < 2; attempt++) {
         const id = await this.locate(key, props);
         if (!id) break;

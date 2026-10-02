@@ -19,6 +19,8 @@ describe('syncEventSchema', () => {
       ev('feature_used', { feature: 'ocr' }),
       ev('feature_used', { feature: 'drive_backup' }),
       ev('feature_used', { feature: 'template', specialty: 'perio' }),
+      ev('feature_used', { feature: 'photo_edit', specialty: 'ortho' }),
+      ev('feature_used', { feature: 'before_after' }),
     ];
     for (const e of good) expect(syncEventSchema.safeParse(e).success, JSON.stringify(e)).toBe(true);
   });

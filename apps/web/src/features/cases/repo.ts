@@ -114,11 +114,11 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
     if (!asTemplate) {
       const photos = await listPhotos(id);
       const idMap = new Map<string, string>();
+      for (const p of photos) idMap.set(p.id, uid());
       for (const p of photos) {
-        const nid = uid();
-        idMap.set(p.id, nid);
-        // A copy's photos are new photos: their own stamps, and not on Drive yet.
-        await db.photos.add({ ...p, id: nid, caseId: copy.id, driveFileId: null, driveSyncedAt: null, driveSig: null, updatedAt: now });
+        // A copy's photos are new photos: their own stamps, and not on Drive yet. A before/after picture points at the COPIES of its two photos.
+        const composite = p.composite ? { ...p.composite, leftId: idMap.get(p.composite.leftId) ?? p.composite.leftId, rightId: idMap.get(p.composite.rightId) ?? p.composite.rightId } : undefined;
+        await db.photos.add({ ...p, ...(composite ? { composite } : {}), id: idMap.get(p.id)!, caseId: copy.id, driveFileId: null, driveSyncedAt: null, driveSig: null, updatedAt: now });
       }
       copy.heroId = copy.heroId ? idMap.get(copy.heroId) ?? null : null;
       copy.beforeIds = copy.beforeIds.map((x) => idMap.get(x)!).filter(Boolean);

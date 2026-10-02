@@ -300,6 +300,49 @@ describe('photos', () => {
     await provider.deletePhoto('c1', 'never-existed');
   });
 
+  it('keeps the untouched original of an edited photo under originals/, next to (never instead of) the picture', async () => {
+    const full = await provider.putPhoto('c1', 'p1', 'full', blob(1, 2, 3), 'image/jpeg', { fileId: null });
+    const orig = await provider.putPhoto('c1', 'p1', 'orig', blob(7, 7, 7, 7), 'image/png');
+    const file = drive.files.get(orig.fileId)!;
+    expect(orig.fileId).not.toBe(full.fileId);
+    expect(file).toMatchObject({ name: 'p1.png', appProperties: { cc: 'orig', caseId: 'c1', photoId: 'p1' } });
+    expect(drive.files.get(file.parents[0]!)).toMatchObject({ name: 'originals', appProperties: { cc: 'originalsdir', caseId: 'c1' } });
+    // The case's other pictures are untouched, and a second write updates in place.
+    expect(drive.byProp('photo')).toHaveLength(1);
+    const again = await provider.putPhoto('c1', 'p1', 'orig', blob(9), 'image/png');
+    expect(again.fileId).toBe(orig.fileId);
+    expect(drive.byProp('orig')).toHaveLength(1);
+    const back = await provider.getPhoto('c1', 'p1', 'orig');
+    expect([...new Uint8Array(await back!.arrayBuffer())]).toEqual([9]);
+    expect(await provider.getPhoto('c1', 'other', 'orig')).toBeNull();
+  });
+
+  it('lists the originals of a case in one request, and a restore on another device finds them', async () => {
+    await provider.putPhoto('c1', 'p1', 'orig', blob(1), 'image/jpeg');
+    await provider.putPhoto('c1', 'p2', 'orig', blob(2), 'image/jpeg');
+    await provider.putPhoto('c1', 'p3', 'full', blob(3), 'image/jpeg');
+    const device2 = new GoogleDriveProvider({ getToken: async () => 't', cache: new MemoryIdCache(), fetch: drive.fetch as typeof fetch });
+    const found = await device2.listPhotoFiles('c1', 'orig');
+    expect([...found.keys()].sort()).toEqual(['p1', 'p2']);
+    expect([...new Uint8Array(await (await device2.getPhoto('c1', 'p2', 'orig'))!.arrayBuffer())]).toEqual([2]);
+  });
+
+  it('deleting a photo removes its original too; "only the original" leaves the pictures; nothing to delete is fine', async () => {
+    await provider.putPhoto('c1', 'p1', 'full', blob(1), 'image/jpeg');
+    await provider.putPhoto('c1', 'p1', 'thumb', blob(1), 'image/jpeg');
+    await provider.putPhoto('c1', 'p1', 'orig', blob(1), 'image/jpeg');
+    await provider.deletePhoto('c1', 'p1', ['orig']);
+    expect(drive.byProp('orig')).toHaveLength(0);
+    expect(drive.byProp('photo')).toHaveLength(1);
+    expect(drive.byProp('thumb')).toHaveLength(1);
+    await provider.deletePhoto('c1', 'p1', ['orig']);
+    await provider.putPhoto('c1', 'p1', 'orig', blob(1), 'image/jpeg');
+    await provider.deletePhoto('c1', 'p1');
+    expect(drive.byProp('orig')).toHaveLength(0);
+    expect(drive.byProp('photo')).toHaveLength(0);
+    expect(drive.byProp('thumb')).toHaveLength(0);
+  });
+
   it('picks the file extension from the type', () => {
     expect(photoExtension('image/jpeg')).toBe('jpg');
     expect(photoExtension('image/PNG')).toBe('png');

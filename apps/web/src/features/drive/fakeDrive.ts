@@ -45,6 +45,7 @@ export class FakeDrive implements BackupProvider {
   cases = new Map<string, { json: string; updatedAt: number; deleted: boolean }>();
   thumbs = new Map<string, Blob>();
   fulls = new Map<string, Blob>();
+  origs = new Map<string, Blob>();
   library: string | null = null;
   /** Throws this on the call that `when` matches (consumed `times` times). */
   failures: { when: (call: string) => boolean; error: () => Error; times: number }[] = [];
@@ -53,6 +54,10 @@ export class FakeDrive implements BackupProvider {
   delay = 0;
   inFlight = 0;
   maxInFlight = 0;
+
+  private store(part: PhotoPart) {
+    return part === 'full' ? this.fulls : part === 'orig' ? this.origs : this.thumbs;
+  }
 
   private async enter(call: string) {
     this.calls.push(call);
@@ -73,6 +78,7 @@ export class FakeDrive implements BackupProvider {
       for (const p of photos) {
         this.thumbs.set(`${c.id}/${p.id}`, p.thumb);
         this.fulls.set(`${c.id}/${p.id}`, p.blob);
+        if (p.orig) this.origs.set(`${c.id}/${p.id}`, p.orig);
       }
     }
   }
@@ -112,7 +118,7 @@ export class FakeDrive implements BackupProvider {
   }
   async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob) {
     await this.enter(`putPhoto:${caseId}/${photoId}/${part}`);
-    (part === 'full' ? this.fulls : this.thumbs).set(`${caseId}/${photoId}`, blob);
+    this.store(part).set(`${caseId}/${photoId}`, blob);
     return { fileId: `file-${photoId}-${part}` };
   }
   async getPhoto(caseId: string, photoId: string, part: PhotoPart) {
@@ -120,7 +126,7 @@ export class FakeDrive implements BackupProvider {
     this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
     try {
       await this.enter(`getPhoto:${caseId}/${photoId}/${part}`);
-      return (part === 'full' ? this.fulls : this.thumbs).get(`${caseId}/${photoId}`) ?? null;
+      return this.store(part).get(`${caseId}/${photoId}`) ?? null;
     } finally {
       this.inFlight--;
     }
@@ -129,16 +135,15 @@ export class FakeDrive implements BackupProvider {
   listPhotoFiles: ((caseId: string, part: PhotoPart) => Promise<Map<string, string>>) | undefined = async (caseId, part) => {
     await this.enter(`listPhotoFiles:${caseId}/${part}`);
     const out = new Map<string, string>();
-    for (const key of (part === 'full' ? this.fulls : this.thumbs).keys()) {
+    for (const key of this.store(part).keys()) {
       const [cid, pid] = key.split('/');
       if (cid === caseId) out.set(pid!, `file-${pid}-${part}`);
     }
     return out;
   };
-  async deletePhoto(caseId: string, photoId: string) {
-    await this.enter(`deletePhoto:${caseId}/${photoId}`);
-    this.fulls.delete(`${caseId}/${photoId}`);
-    this.thumbs.delete(`${caseId}/${photoId}`);
+  async deletePhoto(caseId: string, photoId: string, parts?: PhotoPart[]) {
+    await this.enter(parts ? `deletePhoto:${caseId}/${photoId}:${parts.join('+')}` : `deletePhoto:${caseId}/${photoId}`);
+    for (const part of parts ?? (['full', 'thumb', 'orig'] as const)) this.store(part).delete(`${caseId}/${photoId}`);
   }
   async markDeleted(caseId: string, at: number) {
     await this.enter(`markDeleted:${caseId}@${at}`);

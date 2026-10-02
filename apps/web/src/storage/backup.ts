@@ -13,6 +13,7 @@ import {
   newCorrections,
   photoVsTombstone,
 } from './merge';
+import { parseCompositeInfo, parseEditRecipe } from '@casecapture/shared';
 import { trackFeature } from '@/features/sync/caseEvents';
 
 interface Manifest {
@@ -26,7 +27,7 @@ interface ZipReader {
   file(name: string): { async(type: 'text'): Promise<string>; async(type: 'arraybuffer'): Promise<ArrayBuffer> } | null;
 }
 
-type PhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb'>;
+type PhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig'>;
 
 /**
  * Settings keys that belong to ONE device and ONE Google account and must never travel in a backup (file or Drive): the Google
@@ -91,13 +92,15 @@ export async function exportBackup(opts: { onProgress?: (done: number, total: nu
   zip.file('snapshots.json', JSON.stringify(snapshots));
   zip.file('tombstones.json', JSON.stringify(tombstones));
 
-  const photoMeta: PhotoMeta[] = photos.map(({ blob: _blob, thumb: _thumb, ...meta }) => withoutDriveBookkeeping(meta));
+  const photoMeta: PhotoMeta[] = photos.map(({ blob: _blob, thumb: _thumb, orig: _orig, ...meta }) => withoutDriveBookkeeping(meta));
   zip.file('photos.json', JSON.stringify(photoMeta));
 
   const photosDir = zip.folder('photos')!;
   for (const p of photos) {
     photosDir.file(`${p.id}.bin`, p.blob);
     photosDir.file(`${p.id}.thumb.bin`, p.thumb);
+    // The untouched original of an edited photo (so it can be edited again or reset after a restore).
+    if (p.orig) photosDir.file(`${p.id}.orig.bin`, p.orig);
   }
 
   const blob = await zip.generateAsync({ type: 'blob' });
@@ -201,11 +204,23 @@ export async function importBackup(file: Blob): Promise<{ cases: number }> {
     const thumbFile = zip.file(`photos/${meta.id}.thumb.bin`);
     if (!blobFile || !thumbFile) continue;
     const [blobData, thumbData] = await Promise.all([blobFile.async('arraybuffer'), thumbFile.async('arraybuffer')]);
-    photos.push({
+    const rec: PhotoRecord = {
       ...meta,
       blob: new Blob([blobData], { type: meta.mime }),
       thumb: new Blob([thumbData], { type: meta.mime }),
-    });
+    };
+    // Edit details are read tolerantly, and only kept together with the original they belong to (files from before the photo editor have neither).
+    const origFile = zip.file(`photos/${meta.id}.orig.bin`);
+    const edit = parseEditRecipe(meta.edit);
+    delete rec.edit;
+    delete rec.composite;
+    if (origFile && edit) {
+      rec.orig = new Blob([await origFile.async('arraybuffer')], { type: meta.mime });
+      rec.edit = edit;
+    }
+    const composite = parseCompositeInfo(meta.composite);
+    if (composite) rec.composite = composite;
+    photos.push(rec);
   }
 
   let added = 0;

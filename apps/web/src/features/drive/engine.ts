@@ -5,7 +5,7 @@ import type { PhotoRecord } from '@/domain/types';
 import { KV, resetDriveBookkeeping } from './bookkeeping';
 import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type RemoteCaseEntry } from './provider';
 import { RESTORE_EVERY_MS, runRestore, neutralPlaceholder, type RestoreLabels, type RestoreOutcome } from './restore';
-import { caseBackupFile, libraryBackupFile, photoSignature, sha256Hex } from './serialize';
+import { caseBackupFile, libraryBackupFile, origSizeOfSignature, photoSignature, sha256Hex } from './serialize';
 import { isPermanent, mapLimit } from './pool';
 
 /**
@@ -241,6 +241,15 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         if (!p.thumbPlaceholder) await provider.putPhoto(caseId, p.id, 'thumb', p.thumb, p.thumb.type || 'image/jpeg');
         check();
         const res = await provider.putPhoto(caseId, p.id, 'full', p.blob, p.mime, { fileId: p.driveFileId });
+        // An edited photo also keeps its untouched original in Drive, uploaded once (an edit that leaves the original alone does not send it again).
+        const sentOrig = origSizeOfSignature(p.driveSig);
+        if (p.orig && sentOrig !== p.orig.size) {
+          check();
+          await provider.putPhoto(caseId, p.id, 'orig', p.orig, p.orig.type || p.mime);
+        } else if (!p.orig && sentOrig !== undefined) {
+          // The edit was undone: the original is just the picture again, and Drive keeps no second copy of it.
+          await provider.deletePhoto(caseId, p.id, ['orig']);
+        }
         await db.photos
           .where('id')
           .equals(p.id)

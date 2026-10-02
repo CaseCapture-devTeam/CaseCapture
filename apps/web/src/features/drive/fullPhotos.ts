@@ -1,10 +1,10 @@
 import type { PhotoRecord } from '@/domain/types';
 import type { CaseCaptureDB } from '@/storage/db';
 import { AuthExpired, Cancelled, NotFound, Offline, type BackupProvider } from './provider';
-import { photoSignature } from './serialize';
+import { origSizeOfSignature, photoSignature } from './serialize';
 
 /**
- * Phase two of a restore from Google Drive: the full-size images.
+ * Phase two of a restore from Google Drive: the full-size images (and, for a photo that was edited, its untouched original).
  *
  * A restore brings a case back with only the thumbnails (fast, small); each such photo is `pending`: its `blob` is the thumbnail.
  * `ensureFullPhotos` downloads the real images for one case and puts them in place. It is NOT an edit: it never changes `updatedAt`
@@ -124,6 +124,8 @@ async function download(src: FullPhotoSource, caseId: string, wanted: PhotoRecor
     // One request finds every full image of the case (where the provider can), so each download needs no search.
     let ids = new Map<string, string>();
     if (provider.listPhotoFiles) ids = await provider.listPhotoFiles(caseId, 'full');
+    // Edited photos also bring back their untouched original (so they can be edited again and reset).
+    if (provider.listPhotoFiles && wanted.some((p) => p.edit)) await provider.listPhotoFiles(caseId, 'orig');
     let next = 0;
     let failure: unknown = null;
     const worker = async () => {
@@ -131,6 +133,15 @@ async function download(src: FullPhotoSource, caseId: string, wanted: PhotoRecor
         const p = wanted[next++]!;
         try {
           const blob = await provider.getPhoto(caseId, p.id, 'full');
+          let orig: Blob | null = null;
+          if (blob && p.edit) {
+            try {
+              orig = await provider.getPhoto(caseId, p.id, 'orig');
+            } catch (e) {
+              // Without its original an edited photo is still a good picture: it just cannot be edited again (see below).
+              if (!(e instanceof NotFound)) throw e;
+            }
+          }
           if (!blob) {
             missing++;
           } else {
@@ -144,7 +155,16 @@ async function download(src: FullPhotoSource, caseId: string, wanted: PhotoRecor
                 wrong++;
                 return;
               }
+              const expectedOrig = origSizeOfSignature(row.driveSig);
+              if (orig && expectedOrig !== undefined && expectedOrig !== orig.size) {
+                wrong++;
+                return;
+              }
               const next: PhotoRecord = { ...row, blob, pending: false, driveFileId: ids.get(p.id) ?? row.driveFileId ?? null };
+              if (row.edit) {
+                if (orig) next.orig = orig;
+                else delete next.edit; // no original in Drive: the picture stays, the edit history cannot
+              }
               // What Drive holds for this photo is exactly these two images, so the upload engine sees nothing to send. (When the
               // thumbnail is still a stand-in, the signature stays the one Drive's case file gave.)
               if (!row.thumbPlaceholder) next.driveSig = photoSignature(next);

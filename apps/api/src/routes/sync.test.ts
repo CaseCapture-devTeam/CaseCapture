@@ -189,6 +189,20 @@ describe('POST /v1/sync', () => {
     await ctx.close();
   });
 
+  it('accepts the anonymous photo editor usage events (feature word and specialty only)', async () => {
+    const ctx = await createTestContext();
+    const { token, userId } = await register(ctx);
+    const e = makeEvents(ctx);
+    const res = await postSync(ctx, token, {
+      deviceId: DEVICE,
+      events: [e.ev('feature_used', { feature: 'photo_edit', specialty: 'ortho' }), e.ev('feature_used', { feature: 'before_after', specialty: 'ortho' })],
+    });
+    expect(res.status).toBe(200);
+    const rows = await ctx.db.select().from(usageEvents).where(eq(usageEvents.userId, userId));
+    expect(rows.map((r) => (r.data as { feature: string }).feature).sort()).toEqual(['before_after', 'photo_edit']);
+    await ctx.close();
+  });
+
   it('rejects free text, unknown types and malformed requests', async () => {
     const ctx = await createTestContext();
     const { token } = await register(ctx);

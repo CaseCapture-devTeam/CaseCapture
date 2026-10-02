@@ -1,4 +1,5 @@
 import { db } from '@/storage/db';
+import type { CompositeInfo, EditRecipe } from '@casecapture/shared';
 import { tombstoneId, type PhotoRecord } from '@/domain/types';
 import { uid } from '@/lib/text';
 import { resolveKind, type PhotoCategory } from '@/features/specialties/catalog';
@@ -158,14 +159,135 @@ export async function restorePhoto(photo: PhotoRecord) {
   });
 }
 
-export async function replacePhotoImage(id: string, blob: Blob, thumb: Blob, w: number, h: number, mime: string) {
+/**
+ * What an edit changes besides the picture. `orig` is the untouched image the recipe was applied to: it is stored the FIRST time a
+ * photo is edited and never replaced after that (a later edit starts from the same original again).
+ */
+export interface PhotoEditChange {
+  orig: Blob;
+  recipe: EditRecipe;
+}
+
+/** Thrown when a photo that is only a small preview (not downloaded from Google Drive yet) is asked to be edited. */
+export class PhotoNotReadyError extends Error {
+  constructor() {
+    super('The full picture is not on this device yet.');
+    this.name = 'PhotoNotReadyError';
+  }
+}
+
+/**
+ * Put a new picture in place of a photo's own.
+ *  - `edit` undefined: just a new picture (the photo's edit details are left alone).
+ *  - `edit` given: the picture is the RENDERED result of `edit.recipe` on `edit.orig`; the original is kept (the first one stays).
+ *  - `edit` null: the photo is back to its original: `blob` is the original, and the stored original and recipe are dropped.
+ * `hash` stays whatever the case: it is the fingerprint of the ORIGINAL picture, so a touched-up photo is never mistaken for a new
+ * one (and an edit can never cause a new charge). A new image is a complete one: it also ends any "small preview only" state.
+ */
+export async function replacePhotoImage(id: string, blob: Blob, thumb: Blob, w: number, h: number, mime: string, edit?: PhotoEditChange | null) {
+  await db.transaction('rw', db.photos, db.cases, async () => {
+    const p = await db.photos.get(id);
+    if (!p) return;
+    if (edit && p.pending) throw new PhotoNotReadyError();
+    const now = Date.now();
+    const next: PhotoRecord = { ...p, blob, thumb, w, h, mime, updatedAt: now, pending: false, thumbPlaceholder: false };
+    if (edit === null) {
+      delete next.orig;
+      delete next.edit;
+    } else if (edit) {
+      next.orig = p.orig ?? edit.orig;
+      next.edit = edit.recipe;
+    }
+    await db.photos.put(next);
+    await touchCase(p.caseId, now);
+  });
+}
+
+export interface RenderedPicture {
+  blob: Blob;
+  thumb: Blob;
+  w: number;
+  h: number;
+  mime: string;
+}
+
+export interface NewComposite {
+  caseId: string;
+  category: string;
+  name: string;
+  picture: RenderedPicture;
+  composite: CompositeInfo;
+}
+
+/**
+ * Store a before/after picture as a NEW photo of the case, right after the later of the two photos it was made from. Like any added
+ * photo it gets its own fingerprint (worked out from its own thumbnail) and stamps; the case moves forward. The reuse guard
+ * leaves composites out of its comparison (see `isCompositePhoto`), so adding one never costs a case.
+ */
+export async function addCompositePhoto(input: NewComposite): Promise<PhotoRecord> {
+  const hash = await hashBlob(input.picture.thumb);
+  const now = Date.now();
+  const rec: PhotoRecord = {
+    id: uid(),
+    caseId: input.caseId,
+    name: input.name,
+    category: input.category,
+    order: 0,
+    cover: false,
+    w: input.picture.w,
+    h: input.picture.h,
+    blob: input.picture.blob,
+    thumb: input.picture.thumb,
+    mime: input.picture.mime,
+    createdAt: now,
+    updatedAt: now,
+    composite: input.composite,
+    ...(hash ? { hash } : {}),
+  };
+  await db.transaction('rw', db.photos, db.cases, async () => {
+    const rows = (await db.photos.where('caseId').equals(input.caseId).toArray()).sort((a, b) => a.order - b.order);
+    const after = Math.max(rows.findIndex((r) => r.id === input.composite.leftId), rows.findIndex((r) => r.id === input.composite.rightId));
+    const at = after < 0 ? rows.length : after + 1;
+    rows.splice(at, 0, rec);
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i]!;
+      if (r === rec) {
+        rec.order = i;
+        await db.photos.add(rec);
+      } else if (r.order !== i) {
+        await db.photos.update(r.id, { order: i, updatedAt: now });
+      }
+    }
+    await touchCase(input.caseId, now);
+  });
+  return rec;
+}
+
+/**
+ * The dentist changed a before/after picture's settings: its picture is drawn again and its details replaced. The picture is a
+ * made one, so any "edit this picture" original/recipe is dropped (the pair settings are its recipe). The fingerprint stays.
+ */
+export async function updateCompositePhoto(id: string, input: { category: string; picture: RenderedPicture; composite: CompositeInfo }) {
   await db.transaction('rw', db.photos, db.cases, async () => {
     const p = await db.photos.get(id);
     if (!p) return;
     const now = Date.now();
-    // `hash` stays: it is the fingerprint of the ORIGINAL picture, so a touched-up version is not mistaken for a new photo.
-    // A new image is a complete one: it also ends any "small preview only" state of a photo restored from Google Drive.
-    await db.photos.update(id, { blob, thumb, w, h, mime, updatedAt: now, pending: false, thumbPlaceholder: false });
+    const next: PhotoRecord = {
+      ...p,
+      category: input.category,
+      blob: input.picture.blob,
+      thumb: input.picture.thumb,
+      w: input.picture.w,
+      h: input.picture.h,
+      mime: input.picture.mime,
+      composite: input.composite,
+      updatedAt: now,
+      pending: false,
+      thumbPlaceholder: false,
+    };
+    delete next.orig;
+    delete next.edit;
+    await db.photos.put(next);
     await touchCase(p.caseId, now);
   });
 }

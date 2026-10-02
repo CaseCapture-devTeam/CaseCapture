@@ -17,7 +17,12 @@ export async function pendingChargeCount(): Promise<number> {
   return pendingOfType('case_counted');
 }
 
-const usedPhotos = <P extends Pick<PhotoRecord, 'category'>>(photos: readonly P[]) => photos.filter((p) => p.category !== 'unused');
+/**
+ * The photos the reuse guard looks at: the ones used in the case, and NOT before/after pictures. A composite is made from two photos
+ * that are already in the case, so it carries no new patient picture; counting it would make every one the dentist makes look like
+ * "a replaced photo" (and in a small case could tip it over the line by itself).
+ */
+export const usedPhotos = <P extends Pick<PhotoRecord, 'category' | 'composite'>>(photos: readonly P[]) => photos.filter((p) => p.category !== 'unused' && !p.composite);
 
 /** The plan for exporting this case right now, read fresh from the database (used by the export itself). */
 export async function evaluateExport(c: CaseRecord, photos: readonly PhotoRecord[]): Promise<{ plan: ExportPlan; hashes: string[] }> {

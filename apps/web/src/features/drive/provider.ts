@@ -5,13 +5,17 @@
  * What is stored, whatever the provider (the Google layout is documented in `google.ts`):
  *  - one "case file" per case: the case, plus the details (not the pictures) of its photos, so a new device can be restored
  *    from the list of case files alone;
- *  - the full image and a small thumbnail of every photo;
+ *  - the full image and a small thumbnail of every photo (and the untouched original of a photo that was edited);
  *  - one "library file": what the app learned, templates and settings;
  *  - a deletion note per case deleted for good.
  * Restoring on a new device reads it all back (`restore.ts`): the case files and thumbnails first, the full images later.
  */
 
-export type PhotoPart = 'full' | 'thumb';
+/**
+ * The pictures kept for one photo: `full` (the picture the app shows and exports), `thumb` (a small copy for quick restores) and
+ * `orig` (the untouched picture of an edited photo, only present for photos that were edited).
+ */
+export type PhotoPart = 'full' | 'thumb' | 'orig';
 
 /** One case as the provider lists it (without downloading the case file). */
 export interface RemoteCaseEntry {
@@ -61,8 +65,8 @@ export interface BackupProvider {
    * do this leaves it out: restoring still works, with one lookup per image.
    */
   listPhotoFiles?(caseId: string, part: PhotoPart): Promise<Map<string, string>>;
-  /** Deletes both images of a photo. Nothing to delete is fine. */
-  deletePhoto(caseId: string, photoId: string): Promise<void>;
+  /** Deletes the images of a photo (all of them, or only the listed `parts`). Nothing to delete is fine. */
+  deletePhoto(caseId: string, photoId: string, parts?: PhotoPart[]): Promise<void>;
   /** A case was deleted for good at `at`: flags it so other devices honour it, and removes the patient data from its case file. */
   markDeleted(caseId: string, at: number): Promise<void>;
   putLibrary(json: string): Promise<void>;
