@@ -18,7 +18,7 @@ const DEFAULTS: AppSettings = {
   trialCases: 2,
   countRule: 'export',
   offlineGraceDays: 14,
-  trialFeatures: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true },
+  trialFeatures: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true },
 };
 
 const FORMATS = ['pptx', 'pdf', 'html'] as const;

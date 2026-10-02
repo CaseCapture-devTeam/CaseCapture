@@ -138,7 +138,32 @@ export interface PhotoRecord {
   /** Category the classifier originally suggested. */
   autoCategory?: string;
   driveFileId?: string | null;
+  /** When this photo's details last changed (added, moved to another category, reordered, cover on/off, image replaced). Missing only on photos from before the v5 database upgrade, which fills it from `createdAt`. */
+  updatedAt?: number;
+  /** 64-bit fingerprint (16 hex characters) of the ORIGINAL thumbnail, worked out once when the photo was added. Used by the reuse guard; never sent to the server. */
+  hash?: string;
+  /** The full image is not on this device yet (only the thumbnail is). Not used by the app yet. */
+  pending?: boolean;
+  /** When this photo was last copied to the dentist's Google Drive. */
+  driveSyncedAt?: number | null;
 }
+
+/**
+ * A note that a case or a photo was deleted for good, kept so that a restore or a sync from another copy does not bring it
+ * back. `id` is `${kind}:${refId}`. Holds only ids and a time, never patient data.
+ */
+export interface Tombstone {
+  id: string;
+  kind: 'case' | 'photo';
+  /** The id of the deleted case or photo. */
+  refId: string;
+  /** The case the item belonged to (the case itself for a case tombstone). */
+  caseId: string;
+  /** When it was deleted (ms epoch). */
+  at: number;
+}
+
+export const tombstoneId = (kind: Tombstone['kind'], refId: string) => `${kind}:${refId}`;
 
 export interface Snapshot {
   id: string;

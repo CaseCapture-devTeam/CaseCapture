@@ -1,11 +1,23 @@
 import { db } from '@/storage/db';
-import type { PhotoRecord } from '@/domain/types';
+import { tombstoneId, type PhotoRecord } from '@/domain/types';
 import { uid } from '@/lib/text';
 import { resolveKind, type PhotoCategory } from '@/features/specialties/catalog';
 import { classify, correctedCategory, nameHint } from './classifier';
+import { hashBlob } from './dhash';
 import { processInBackground } from './pipeline';
 
 export const IMAGE_TYPES = /^image\/(jpeg|png|webp|gif|bmp|avif|heic|heif)$/i;
+
+/**
+ * A change to a photo is a change to its case: the case's `updatedAt` moves forward (never back) so a copy of the case from
+ * another place can tell which side is newer. Only that one field is written, so the case editor's own autosave and its undo
+ * history are not affected (its next save simply stamps a later time). Call inside the transaction that changed the photo.
+ */
+async function touchCase(caseId: string, at: number) {
+  await db.cases.where('id').equals(caseId).modify((c) => {
+    if (c.updatedAt < at) c.updatedAt = at;
+  });
+}
 
 /** Process, auto-sort and store images for a case. Returns the new photo records. */
 export async function addPhotos(
@@ -30,6 +42,9 @@ export async function addPhotos(
         const auto = resolveKind(cats, classify(file.name, p.stats));
         const learned = correctedCategory(p.features, file.name, corrections);
         const category = learned && validIds.has(learned) ? learned : auto;
+        // The fingerprint of the original thumbnail is worked out once, here, and kept with the photo (null = this browser cannot read it).
+        const hash = await hashBlob(p.thumb);
+        const now = Date.now();
         const rec: PhotoRecord = {
           id: uid(),
           caseId,
@@ -42,11 +57,16 @@ export async function addPhotos(
           blob: p.blob,
           thumb: p.thumb,
           mime: p.mime,
-          createdAt: Date.now(),
+          createdAt: now,
+          updatedAt: now,
           features: p.features,
           autoCategory: category,
+          ...(hash ? { hash } : {}),
         };
-        await db.photos.add(rec);
+        await db.transaction('rw', db.photos, db.cases, async () => {
+          await db.photos.add(rec);
+          await touchCase(caseId, now);
+        });
         out.push(rec);
       } catch (e) {
         console.warn('Could not process', file.name, e);
@@ -61,7 +81,7 @@ export async function addPhotos(
 /** Move a photo to another category and remember the correction for next time. */
 export async function recategorize(photo: PhotoRecord, to: string, specialty: string) {
   if (photo.category === to) return;
-  await db.photos.update(photo.id, { category: to });
+  await setPhotoCategory(photo.id, to);
   if (photo.autoCategory && photo.autoCategory !== to) {
     await db.corrections.add({
       specialty,
@@ -77,18 +97,75 @@ export async function recategorize(photo: PhotoRecord, to: string, specialty: st
   }
 }
 
-export async function reorderPhotos(ids: string[]) {
-  await db.transaction('rw', db.photos, async () => {
-    for (let i = 0; i < ids.length; i++) await db.photos.update(ids[i], { order: i });
+/** Change one photo's category (no learning: see `recategorize` for a correction made by the dentist). */
+export async function setPhotoCategory(id: string, category: string) {
+  await db.transaction('rw', db.photos, db.cases, async () => {
+    const p = await db.photos.get(id);
+    if (!p) return;
+    const now = Date.now();
+    await db.photos.update(id, { category, updatedAt: now });
+    await touchCase(p.caseId, now);
   });
 }
 
+/** Mark a photo as a cover photo, or not. */
+export async function setPhotoCover(id: string, cover: boolean) {
+  await db.transaction('rw', db.photos, db.cases, async () => {
+    const p = await db.photos.get(id);
+    if (!p) return;
+    const now = Date.now();
+    await db.photos.update(id, { cover, updatedAt: now });
+    await touchCase(p.caseId, now);
+  });
+}
+
+/** Put the photos in this order. Only the photos that really moved get a new stamp. */
+export async function reorderPhotos(ids: string[]) {
+  await db.transaction('rw', db.photos, db.cases, async () => {
+    const now = Date.now();
+    const rows = await db.photos.bulkGet(ids);
+    const touched = new Set<string>();
+    for (let i = 0; i < ids.length; i++) {
+      const p = rows[i];
+      if (!p || p.order === i) continue;
+      await db.photos.update(p.id, { order: i, updatedAt: now });
+      touched.add(p.caseId);
+    }
+    for (const caseId of touched) await touchCase(caseId, now);
+  });
+}
+
+/** Delete a photo for good. It leaves a tombstone so a restore or sync from another copy cannot bring it back. */
 export async function deletePhoto(id: string) {
-  await db.photos.delete(id);
+  await db.transaction('rw', db.photos, db.cases, db.tombstones, async () => {
+    const p = await db.photos.get(id);
+    if (!p) return;
+    const at = Math.max(Date.now(), (p.updatedAt ?? p.createdAt) + 1);
+    await db.photos.delete(id);
+    await db.tombstones.put({ id: tombstoneId('photo', id), kind: 'photo', refId: id, caseId: p.caseId, at });
+    await touchCase(p.caseId, at);
+  });
+}
+
+/** Undo of `deletePhoto`: the photo comes back with a fresh stamp (newer than its tombstone, which is removed). */
+export async function restorePhoto(photo: PhotoRecord) {
+  await db.transaction('rw', db.photos, db.cases, db.tombstones, async () => {
+    const now = Date.now();
+    await db.photos.put({ ...photo, updatedAt: now });
+    await db.tombstones.delete(tombstoneId('photo', photo.id));
+    await touchCase(photo.caseId, now);
+  });
 }
 
 export async function replacePhotoImage(id: string, blob: Blob, thumb: Blob, w: number, h: number, mime: string) {
-  await db.photos.update(id, { blob, thumb, w, h, mime });
+  await db.transaction('rw', db.photos, db.cases, async () => {
+    const p = await db.photos.get(id);
+    if (!p) return;
+    const now = Date.now();
+    // `hash` stays: it is the fingerprint of the ORIGINAL picture, so a touched-up version is not mistaken for a new photo.
+    await db.photos.update(id, { blob, thumb, w, h, mime, updatedAt: now });
+    await touchCase(p.caseId, now);
+  });
 }
 
 export function blobToDataUrl(b: Blob): Promise<string> {

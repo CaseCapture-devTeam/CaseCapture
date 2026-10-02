@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import type { CaseCharge, CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
+import type { CustomTemplate, KV, LearnedItem, PairItem, PhotoCorrection } from './db';
+import {
+  caseVsTombstone,
+  correctionKey,
+  mergeCase,
+  mergeKv,
+  mergeLearned,
+  mergePair,
+  mergePhoto,
+  mergeSnapshot,
+  mergeTemplate,
+  mergeTombstone,
+  newCorrections,
+  photoVsTombstone,
+} from './merge';
+
+const charge = (cycle: number, chargedAt: number): CaseCharge => ({ cycle, chargedAt, photoHashes: [] });
+const caseRec = (over: Partial<CaseRecord> = {}): CaseRecord => ({ id: 'c1', updatedAt: 100, createdAt: 1, syncId: 'sync-a', countedAt: null, charge: null, patient: { name: 'x' }, ...over }) as unknown as CaseRecord;
+const photo = (over: Partial<PhotoRecord> = {}): PhotoRecord =>
+  ({ id: 'p1', caseId: 'c1', name: 'a.jpg', category: 'extraoral', order: 0, cover: false, w: 1, h: 1, blob: 'FULL' as unknown as Blob, thumb: 'THUMB' as unknown as Blob, mime: 'image/jpeg', createdAt: 10, updatedAt: 10, ...over }) as PhotoRecord;
+const tomb = (kind: 'case' | 'photo', refId: string, at: number): Tombstone => ({ id: `${kind}:${refId}`, kind, refId, caseId: 'c1', at });
+
+describe('mergeCase', () => {
+  it('adds a case that is not on the device', () => {
+    const inc = caseRec();
+    expect(mergeCase(undefined, inc)).toEqual(inc);
+  });
+  it('the newer copy wins in both directions, and the device keeps its copy on a tie', () => {
+    const device = caseRec({ updatedAt: 100, patient: { name: 'device' } as never });
+    const newer = caseRec({ updatedAt: 200, patient: { name: 'file' } as never });
+    const older = caseRec({ updatedAt: 50, patient: { name: 'old file' } as never });
+    expect(mergeCase(device, newer)?.patient.name).toBe('file');
+    expect(mergeCase(newer, device)).toBeNull(); // the device has the newer one
+    expect(mergeCase(device, older)).toBeNull();
+    expect(mergeCase(device, caseRec({ updatedAt: 100, patient: { name: 'tie' } as never }))).toBeNull();
+  });
+  it('keeps the sync id and the counted stamp of the device when the file has none (old backup), else creates one', () => {
+    const device = caseRec({ updatedAt: 1, syncId: 'device-sync', countedAt: 77 });
+    const oldFile = caseRec({ updatedAt: 2 });
+    delete (oldFile as Partial<CaseRecord>).syncId;
+    delete (oldFile as Partial<CaseRecord>).countedAt;
+    const merged = mergeCase(device, oldFile)!;
+    expect(merged.syncId).toBe('device-sync');
+    expect(merged.countedAt).toBe(77);
+    const fresh = mergeCase(undefined, oldFile, () => 'made-up')!;
+    expect(fresh.syncId).toBe('made-up');
+    expect(fresh.countedAt).toBeNull();
+    // a sync id in the file is not replaced
+    expect(mergeCase(device, caseRec({ updatedAt: 2, syncId: 'file-sync' }))!.syncId).toBe('file-sync');
+  });
+  it('keeps the newer paid-export memory whichever copy wins', () => {
+    const device = caseRec({ updatedAt: 1, charge: charge(2, 500) });
+    expect(mergeCase(device, caseRec({ updatedAt: 9, charge: charge(1, 900) }))!.charge).toEqual(charge(2, 500));
+    expect(mergeCase(device, caseRec({ updatedAt: 9, charge: charge(3, 100) }))!.charge).toEqual(charge(3, 100));
+    expect(mergeCase(device, caseRec({ updatedAt: 9, charge: null }))!.charge).toEqual(charge(2, 500));
+  });
+  it('does not change the object it was given', () => {
+    const inc = caseRec();
+    delete (inc as Partial<CaseRecord>).syncId;
+    mergeCase(undefined, inc, () => 'x');
+    expect(inc.syncId).toBeUndefined();
+  });
+});
+
+describe('mergePhoto', () => {
+  it('adds a photo that is not on the device and leaves an identical one alone', () => {
+    expect(mergePhoto(undefined, photo())).toEqual(photo());
+    expect(mergePhoto(photo(), photo())).toBeNull();
+  });
+  it('an incoming photo with a newer stamp replaces the details but keeps the device image', () => {
+    const device = photo({ category: 'extraoral', order: 0, cover: false, updatedAt: 10 });
+    const inc = photo({ name: 'renamed.jpg', category: 'intraoral', order: 3, cover: true, updatedAt: 20, blob: 'OTHER' as unknown as Blob });
+    const merged = mergePhoto(device, inc)!;
+    expect(merged).toMatchObject({ name: 'renamed.jpg', category: 'intraoral', order: 3, cover: true, updatedAt: 20, blob: 'FULL', thumb: 'THUMB' });
+  });
+  it('an older or equal stamp changes nothing', () => {
+    const device = photo({ category: 'intraoral', updatedAt: 20 });
+    expect(mergePhoto(device, photo({ category: 'extraoral', updatedAt: 10 }))).toBeNull();
+    expect(mergePhoto(device, photo({ category: 'extraoral', updatedAt: 20 }))).toBeNull();
+  });
+  it('a photo from before v5 (no stamp) counts as changed when it was added', () => {
+    const device = photo({ updatedAt: undefined, createdAt: 10, category: 'intraoral' });
+    expect(mergePhoto(device, photo({ updatedAt: undefined, createdAt: 10, category: 'x' }))).toBeNull();
+    expect(mergePhoto(device, photo({ updatedAt: 11, category: 'x' }))?.category).toBe('x');
+  });
+  it('a pending copy never replaces a full image, even when it is newer', () => {
+    const device = photo({ updatedAt: 10 });
+    const inc = photo({ updatedAt: 99, category: 'intraoral', pending: true, blob: 'EMPTY' as unknown as Blob, thumb: 'T2' as unknown as Blob });
+    const merged = mergePhoto(device, inc)!;
+    expect(merged.category).toBe('intraoral');
+    expect(merged.blob).toBe('FULL');
+    expect(merged.thumb).toBe('THUMB');
+    expect(merged.pending).toBeFalsy();
+  });
+  it('a full image does replace a pending one, and a pending photo can be added when there is nothing yet', () => {
+    const device = photo({ pending: true, blob: 'EMPTY' as unknown as Blob });
+    const merged = mergePhoto(device, photo({ blob: 'REAL' as unknown as Blob }))!;
+    expect(merged.blob).toBe('REAL');
+    expect(merged.pending).toBe(false);
+    expect(mergePhoto(undefined, photo({ pending: true }))?.pending).toBe(true);
+  });
+  it('fills in a missing fingerprint but never replaces one', () => {
+    expect(mergePhoto(photo(), photo({ hash: 'aaaaaaaaaaaaaaaa' }))?.hash).toBe('aaaaaaaaaaaaaaaa');
+    expect(mergePhoto(photo({ hash: 'bbbbbbbbbbbbbbbb' }), photo({ hash: 'aaaaaaaaaaaaaaaa', updatedAt: 99 }))?.hash).toBe('bbbbbbbbbbbbbbbb');
+  });
+});
+
+describe('the add-if-missing and newer-wins rules of the other tables', () => {
+  it('snapshots, learned values and settings are never overwritten', () => {
+    const snap = { id: 's', caseId: 'c1', at: 1, label: 'x', data: {} } as Snapshot;
+    expect(mergeSnapshot(undefined, snap)).toBe(snap);
+    expect(mergeSnapshot(snap, { ...snap, label: 'y' })).toBeNull();
+    const learned = { id: 'f::x', field: 'f', value: 'x', count: 1, lastUsed: 1, custom: false, pinned: false, hidden: false } as LearnedItem;
+    expect(mergeLearned(undefined, learned)).toBe(learned);
+    expect(mergeLearned(learned, { ...learned, count: 50 })).toBeNull();
+    const kv: KV = { key: 'settings', value: 1 };
+    expect(mergeKv(undefined, kv)).toBe(kv);
+    expect(mergeKv(kv, { key: 'settings', value: 2 })).toBeNull();
+  });
+  it('templates: the newer wins, a tie keeps the device', () => {
+    const tpl = (updatedAt: number, name = 't') => ({ id: 't1', baseId: 'b', updatedAt, name }) as unknown as CustomTemplate;
+    expect(mergeTemplate(undefined, tpl(1))).toEqual(tpl(1));
+    expect(mergeTemplate(tpl(1), tpl(2, 'new'))).toEqual(tpl(2, 'new'));
+    expect(mergeTemplate(tpl(2), tpl(1))).toBeNull();
+    expect(mergeTemplate(tpl(2), tpl(2, 'same'))).toBeNull();
+  });
+  it('pairs: the higher count wins', () => {
+    const pair = (count: number): PairItem => ({ id: 'a||b', a: 'a', b: 'b', count });
+    expect(mergePair(undefined, pair(2))).toEqual(pair(2));
+    expect(mergePair(pair(2), pair(5))).toEqual(pair(5));
+    expect(mergePair(pair(5), pair(2))).toBeNull();
+    expect(mergePair(pair(5), pair(5))).toBeNull();
+  });
+});
+
+describe('corrections', () => {
+  const corr = (over: Partial<PhotoCorrection> = {}): PhotoCorrection => ({ id: 9, specialty: 'ortho', features: [1, 2, 3], nameHint: 'h', from: 'a', to: 'b', at: 5, ...over });
+  it('the key is specialty + features + from + to + at (not the row number or the name hint)', () => {
+    expect(correctionKey(corr())).toBe(correctionKey(corr({ id: 1, nameHint: 'other' })));
+    for (const over of [{ specialty: 'x' }, { features: [1, 2] }, { from: 'z' }, { to: 'z' }, { at: 6 }] as Partial<PhotoCorrection>[]) {
+      expect(correctionKey(corr(over))).not.toBe(correctionKey(corr()));
+    }
+  });
+  it('only the ones that are new come through, without row numbers, and a repeat inside the file counts once', () => {
+    const fresh = newCorrections([corr({ id: 1 })], [corr({ id: 7 }), corr({ at: 6, id: 8 }), corr({ at: 6, id: 9 })]);
+    expect(fresh).toEqual([{ specialty: 'ortho', features: [1, 2, 3], nameHint: 'h', from: 'a', to: 'b', at: 6 }]);
+  });
+});
+
+describe('deletions (tombstones)', () => {
+  it('a case: a tombstone newer than its last change wins; a case changed or restored after it wins; a tie keeps the case', () => {
+    expect(caseVsTombstone(caseRec({ updatedAt: 100 }), tomb('case', 'c1', 101))).toBe('tombstone');
+    expect(caseVsTombstone(caseRec({ updatedAt: 100 }), tomb('case', 'c1', 99))).toBe('case');
+    expect(caseVsTombstone(caseRec({ updatedAt: 100 }), tomb('case', 'c1', 100))).toBe('case');
+    expect(caseVsTombstone(caseRec({ updatedAt: 100 }), undefined)).toBe('case');
+  });
+  it('a photo uses its stamp, or the time it was added when it has none', () => {
+    expect(photoVsTombstone(photo({ updatedAt: 10 }), tomb('photo', 'p1', 11))).toBe('tombstone');
+    expect(photoVsTombstone(photo({ updatedAt: 20 }), tomb('photo', 'p1', 11))).toBe('photo');
+    expect(photoVsTombstone(photo({ updatedAt: undefined, createdAt: 30 }), tomb('photo', 'p1', 11))).toBe('photo');
+    expect(photoVsTombstone(photo({ updatedAt: undefined, createdAt: 5 }), tomb('photo', 'p1', 11))).toBe('tombstone');
+  });
+  it('two notes about the same deletion: the later one is kept, a tie keeps the device', () => {
+    expect(mergeTombstone(undefined, tomb('case', 'c1', 5))?.at).toBe(5);
+    expect(mergeTombstone(tomb('case', 'c1', 5), tomb('case', 'c1', 9))?.at).toBe(9);
+    expect(mergeTombstone(tomb('case', 'c1', 9), tomb('case', 'c1', 5))).toBeNull();
+    expect(mergeTombstone(tomb('case', 'c1', 9), tomb('case', 'c1', 9))).toBeNull();
+  });
+});

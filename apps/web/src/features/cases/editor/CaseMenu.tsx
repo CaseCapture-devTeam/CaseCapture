@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Copy, FileStack, History as HistoryIcon, MoreHorizontal, Repeat, Settings2, Trash2, X } from 'lucide-react';
 import { useEditor, allSpecialties, getSpecialty } from '@/app/stores';
-import { db } from '@/storage/db';
+import { setPhotoCategory } from '@/features/photos/service';
 import type { CaseStatus, Snapshot } from '@/domain/types';
 import { photoCategoriesFor, resolveKind } from '@/features/specialties/catalog';
 import { uid } from '@/lib/text';
@@ -205,7 +205,7 @@ function SpecialtyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
         if (validIds.has(p.category)) continue;
         const kind = oldCats.find((x) => x.id === p.category)?.kind ?? 'intra';
         const to = resolveKind(newCats, kind);
-        await db.photos.update(p.id, { category: to });
+        await setPhotoCategory(p.id, to);
       }
 
       const next = structuredClone(cur);

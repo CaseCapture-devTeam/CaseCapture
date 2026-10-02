@@ -28,7 +28,7 @@ background**. Master plan: see `docs/PLAN.md`.
 
 - `apps/web` — React 18 + TypeScript + Vite PWA, Tailwind v4 tokens (`src/styles/index.css`), Radix UI, Dexie
   (IndexedDB), i18next (en/ar). Offline-first; heavy engines (pptxgenjs, pdf-lib, tesseract) are lazy-loaded.
-- `apps/api` — Node + TypeScript, Hono, PostgreSQL via Drizzle (PGlite in development), Zod validation.
+- `apps/api` — Node + TypeScript, Hono, Drizzle on SQLite (Cloudflare D1 in production; a libsql file in development and tests), Zod validation. There are no interactive transactions: every multi-step write goes through one guarded batch (see `apps/api/src/db/atomic.ts`).
 - `packages/shared` — Zod schemas, types, licence/quota logic, API client, sync engine core.
 - `legacy/` — the v1 single-file prototype (reference only, never edit).
 
@@ -36,5 +36,5 @@ background**. Master plan: see `docs/PLAN.md`.
 
 - Colours/spacing only from tokens in `src/styles/index.css`; logical CSS (`ms-/me-/start-/end-`) for RTL.
 - No emoji icons in UI (Lucide icons). 44px minimum touch targets. Every async surface has loading/empty/error states.
-- Money as integer piasters; times in UTC; UUID ids; every DB change through a migration.
+- Money as integer piasters; times in UTC; local (on-device) ids are 12-character random strings, server ids are UUIDs; every DB change through a migration.
 - Commands (from repo root): `npm run dev`, `npm run build`, `npm test`, `npm run typecheck`, `npm run lint`.

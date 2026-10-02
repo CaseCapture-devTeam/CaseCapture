@@ -1,5 +1,5 @@
 import { db } from '@/storage/db';
-import type { CaseRecord, OutputSettings, PhotoRecord, Snapshot } from '@/domain/types';
+import { tombstoneId, type CaseRecord, type OutputSettings, type PhotoRecord, type Snapshot, type Tombstone } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { uid } from '@/lib/text';
 import { newerCharge } from '@/domain/charge';
@@ -111,7 +111,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
       for (const p of photos) {
         const nid = uid();
         idMap.set(p.id, nid);
-        await db.photos.add({ ...p, id: nid, caseId: copy.id, driveFileId: null });
+        // A copy's photos are new photos: their own stamps, and not on Drive yet.
+        await db.photos.add({ ...p, id: nid, caseId: copy.id, driveFileId: null, driveSyncedAt: null, updatedAt: now });
       }
       copy.heroId = copy.heroId ? idMap.get(copy.heroId) ?? null : null;
       copy.beforeIds = copy.beforeIds.map((x) => idMap.get(x)!).filter(Boolean);
@@ -124,31 +125,50 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   return copy.id;
 }
 
+// Moving to the trash and bringing back count as changes: they stamp `updatedAt` so that a copy of the case from another place
+// (a backup file, later Google Drive) can tell which state is the newer one.
 export async function trashCase(id: string) {
-  await db.cases.update(id, { deletedAt: Date.now() });
+  const now = Date.now();
+  await db.cases.update(id, { deletedAt: now, updatedAt: now });
 }
 export async function restoreCase(id: string) {
-  await db.cases.update(id, { deletedAt: null });
+  await db.cases.update(id, { deletedAt: null, updatedAt: Date.now() });
 }
 /** Move several cases to the trash in ONE transaction: all of them, or (on an error) none. Returns how many moved. */
 export async function trashCases(ids: string[]): Promise<number> {
   if (ids.length === 0) return 0;
   const at = Date.now();
-  return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify({ deletedAt: at }));
+  return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify({ deletedAt: at, updatedAt: at }));
 }
 /** Bring several cases back from the trash in ONE transaction. Returns how many came back. */
 export async function restoreCases(ids: string[]): Promise<number> {
   if (ids.length === 0) return 0;
-  return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify({ deletedAt: null }));
+  return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify({ deletedAt: null, updatedAt: Date.now() }));
 }
-/** Delete cases, their photos and their saved versions for good, in ONE transaction. Returns how many were deleted. */
+/**
+ * Delete cases, their photos and their saved versions for good, in ONE transaction. Each deleted case and each of its photos
+ * leaves a tombstone (a note that it is gone, so a restore or sync from another copy cannot bring it back). Returns how many
+ * cases were deleted.
+ */
 export async function deleteCasesForever(ids: string[]): Promise<number> {
   if (ids.length === 0) return 0;
-  const rows = (await db.cases.bulkGet(ids)).filter((r): r is CaseRecord => !!r);
-  await db.transaction('rw', db.cases, db.photos, db.snapshots, async () => {
+  let rows: CaseRecord[] = [];
+  await db.transaction('rw', db.cases, db.photos, db.snapshots, db.tombstones, async () => {
+    rows = (await db.cases.bulkGet(ids)).filter((r): r is CaseRecord => !!r);
+    const now = Date.now();
+    // The note must be newer than the case's last change, even when that was a moment ago (or the clock is a little behind).
+    const at = new Map(rows.map((r) => [r.id, Math.max(now, r.updatedAt + 1)]));
+    const notes: Tombstone[] = rows.map((r) => ({ id: tombstoneId('case', r.id), kind: 'case', refId: r.id, caseId: r.id, at: at.get(r.id)! }));
+    // Only the photos' keys are read here (never the pictures).
+    for (const caseId of ids) {
+      for (const photoId of (await db.photos.where('caseId').equals(caseId).primaryKeys()) as string[]) {
+        notes.push({ id: tombstoneId('photo', photoId), kind: 'photo', refId: photoId, caseId, at: at.get(caseId) ?? now });
+      }
+    }
     await db.photos.where('caseId').anyOf(ids).delete();
     await db.snapshots.where('caseId').anyOf(ids).delete();
     await db.cases.bulkDelete(ids);
+    if (notes.length) await db.tombstones.bulkPut(notes);
   });
   // Only a real deletion is reported (moving to the trash is not).
   for (const row of rows) void trackCaseDeleted(row);

@@ -7,7 +7,7 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   trial_cases: 2,
   count_rule: 'export',
   offline_grace_days: 14,
-  trial_features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true },
+  trial_features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true },
   global_features: DEFAULT_GLOBAL_FEATURES,
   registration: { open: true, emailVerificationRequired: false },
   support: { whatsapp: '', email: '', helpEn: '', helpAr: '' },
@@ -36,7 +36,7 @@ export const MONTHLY_PLAN = {
   priceMonthly: 10_000,
   priceYearly: 0,
   casesPerMonth: 15,
-  features: { formats: ALL_FORMATS, watermark: false, branding: true, driveBackup: false, templates: true, maxDevices: 2, prioritySupport: false },
+  features: { formats: ALL_FORMATS, watermark: false, branding: true, driveBackup: true, templates: true, maxDevices: 2, prioritySupport: false },
   badge: null,
   sort: 1,
 } as const;
