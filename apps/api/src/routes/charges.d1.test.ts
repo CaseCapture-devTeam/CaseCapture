@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import type { D1Meter } from '../db/d1.js';
-import { plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
+import { plans, quotaLedger, subscriptions, walletLedger } from '../db/schema.js';
 import { DAY_MS } from '../lib/billingMath.js';
 import { syncBalanceStmt } from '../services/quota.js';
 import { createTestContext, type TestContext } from '../test/helpers.js';
@@ -13,8 +13,9 @@ import { api, makeUser } from '../test/adminHelpers.js';
  * write a dentist makes, so what it costs is pinned here through a fake D1 that counts calls. The yearly pool and the "a paid renewal starts when the
  * cases run out" rule decide INSIDE the one charge batch: they must add NOTHING for a dentist whose cases are not used up or who has nothing queued.
  *
- * The numbers for the ordinary cases (trial, plan with cases left, wallet, refused) were measured on the code from before the yearly pool and are
- * unchanged; the pooled dentist costs exactly what a monthly dentist costs.
+ * What the ordinary cases cost (trial, plan with cases left, wallet, refused) is pinned below: the pool and the queue check add no database call to
+ * them (they are pure TypeScript and SQL inside the one batch), and a pooled dentist costs exactly what a monthly dentist costs. The same goes for
+ * `POST /v1/sync`, whose cost of 30 calls is pinned in `syncCampaigns.d1.test.ts` and checked here for a pooled dentist.
  */
 
 const meter: D1Meter = { calls: 0 };
@@ -137,5 +138,3 @@ describe('what POST /v1/charges costs, in Cloudflare D1 calls', () => {
     await ctx.close();
   });
 });
-
-void users;

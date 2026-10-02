@@ -222,7 +222,7 @@ describe('the pool is fixed when the dentist asks', () => {
     const queueRow = (await json(await api(ctx, owner.token, '/v1/admin/payment-requests?status=pending'))).items.find((r: any) => r.id === request.id);
     expect(queueRow.preview.poolCases).toBe(200);
     expect(queueRow.outcome.poolCases).toBe(200);
-    expect(await approve(ctx, owner.token, request.id).then((r) => r.status)).toBe(200);
+    expect((await approve(ctx, owner.token, request.id)).status).toBe(200);
     expect((await subsOf(ctx, dentist.id))[0]).toMatchObject({ poolCases: 200 });
     expect((await licenceOf(ctx, dentist.token)).quota.monthlyLimit).toBe(200);
 

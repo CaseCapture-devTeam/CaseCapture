@@ -4,7 +4,7 @@ import { createTestContext } from '../test/helpers.js';
 import { eq } from 'drizzle-orm';
 import { bonusCredits, quotaLedger, users } from '../db/schema.js';
 import { monthlyPeriod } from '../lib/period.js';
-import { chooseCharge, chooseSource, recordCountedCase } from './quota.js';
+import { canStartQueuedRenewal, chooseCharge, chooseSource, recordCountedCase } from './quota.js';
 import { getUsage } from './usage.js';
 import { trialEntitlement, type Entitlement } from './entitlement.js';
 
@@ -112,5 +112,31 @@ describe('chooseCharge (trial -> plan -> extra-case pack -> wallet -> overage)',
   it('the wallet never goes below zero: when it cannot cover the price the charge is only flagged, nothing is taken', () => {
     expect(chooseCharge(t, usage(3, 0, 0), wallet(100))).toEqual({ source: 'trial', overage: true, charged: 0 });
     expect(chooseCharge(t, usage(3, 0, 0), wallet(0))).toEqual({ source: 'trial', overage: true, charged: 0 });
+  });
+  it('a yearly pool is just a bigger limit: case 180 comes from the plan, case 181 from the wallet (or is flagged)', () => {
+    const pool = { ...planEntitlement(Date.now(), 180), period: 'year' as const };
+    expect(chooseCharge(pool, usage(0, 179, 0), wallet(9999))).toEqual({ source: 'plan', overage: false, charged: 0 });
+    expect(chooseCharge(pool, usage(0, 180, 0), wallet(9999))).toEqual({ source: 'wallet', overage: false, charged: 500 });
+    expect(chooseCharge(pool, usage(0, 180, 0), wallet(0))).toEqual({ source: 'plan', overage: true, charged: 0 });
+  });
+});
+
+describe('canStartQueuedRenewal (could a paid renewal start when the plan cases run out?)', () => {
+  const base = { ...planEntitlement(Date.now(), 15), subscriptionEnd: 0 };
+  const monthly = { ...base, subscriptionEnd: base.periodEnd };
+  const pool = { ...base, plan: { id: 'basic', name: 'Basic', billing: 'yearly' as const }, monthlyLimit: 180, period: 'year' as const, periodEnd: 5_000_000_000, subscriptionEnd: 5_000_000_000 };
+
+  it('a monthly plan with a limit, and a yearly pool: yes', () => {
+    expect(canStartQueuedRenewal(monthly)).toBe(true);
+    expect(canStartQueuedRenewal(pool)).toBe(true);
+  });
+  it('the trial, an unlimited plan, and a yearly subscription without a pool: no', () => {
+    expect(canStartQueuedRenewal(trialEntitlement({ trialCases: 3, countRule: 'export', offlineGraceDays: 14, trialFeatures: FEATURES }))).toBe(false);
+    expect(canStartQueuedRenewal({ ...monthly, monthlyLimit: null })).toBe(false);
+    expect(canStartQueuedRenewal({ ...monthly, plan: { id: 'basic', name: 'Basic', billing: 'yearly' as const } })).toBe(false);
+  });
+  it('a plan with a long tail of extra days after this month: no (a fresh allowance is coming anyway)', () => {
+    expect(canStartQueuedRenewal({ ...monthly, subscriptionEnd: monthly.periodEnd + 10 * 24 * 3600 * 1000 })).toBe(false);
+    expect(canStartQueuedRenewal({ ...monthly, subscriptionEnd: monthly.periodEnd + 2 * 24 * 3600 * 1000 })).toBe(true);
   });
 });

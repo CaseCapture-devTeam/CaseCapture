@@ -82,6 +82,46 @@ describe('getEntitlement with subscriptions', () => {
     await ctx.close();
   });
 
+  it('a yearly POOL is one window for the whole subscription: the pool is the limit, the period is a year, and no month ever resets it', async () => {
+    const ctx = await createTestContext();
+    const { userId, basicId } = await setup(ctx);
+    const start = Date.UTC(2027, 0, 31, 10, 0, 0);
+    await ctx.db.insert(subscriptions).values({ ...sub(userId, basicId, start, start + 365 * DAY_MS), billing: 'yearly', poolCases: 240 });
+    for (const now of [start, Date.UTC(2027, 1, 15), Date.UTC(2027, 1, 28, 12), Date.UTC(2027, 8, 1), start + 364 * DAY_MS]) {
+      const ent = await getEntitlement(ctx.db, userId, now);
+      expect(ent).toMatchObject({ isTrial: false, monthlyLimit: 240, period: 'year', periodStart: start, periodEnd: start + 365 * DAY_MS, subscriptionEnd: start + 365 * DAY_MS });
+      expect(ent.plan).toEqual({ id: 'basic', name: 'Basic', billing: 'yearly' });
+    }
+    await ctx.close();
+  });
+
+  it('a yearly subscription WITHOUT a pool (made before pools existed) keeps the monthly windows and the plan\'s monthly cases', async () => {
+    const ctx = await createTestContext();
+    const { userId, basicId } = await setup(ctx);
+    const start = Date.UTC(2027, 0, 31, 10, 0, 0);
+    await ctx.db.insert(subscriptions).values({ ...sub(userId, basicId, start, start + 365 * DAY_MS), billing: 'yearly' });
+    const ent = await getEntitlement(ctx.db, userId, Date.UTC(2027, 1, 15));
+    expect(ent).toMatchObject({ monthlyLimit: 20, period: 'month', periodStart: start, periodEnd: Date.UTC(2027, 1, 28, 10, 0, 0), subscriptionEnd: start + 365 * DAY_MS });
+    await ctx.close();
+  });
+
+  it('an unlimited plan is unlimited whatever pool the row carries (the owner made the plan unlimited later)', async () => {
+    const ctx = await createTestContext();
+    const { userId, basicId } = await setup(ctx);
+    await ctx.db.update(plans).set({ casesPerMonth: null }).where(eq(plans.id, basicId));
+    const start = ctx.now() - DAY_MS;
+    await ctx.db.insert(subscriptions).values({ ...sub(userId, basicId, start, start + 365 * DAY_MS), billing: 'yearly', poolCases: 240 });
+    expect(await getEntitlement(ctx.db, userId, ctx.now())).toMatchObject({ monthlyLimit: null, period: 'month' });
+    await ctx.close();
+  });
+
+  it('the trial reads as a month with no limit of its own', async () => {
+    const ctx = await createTestContext();
+    const { userId } = await setup(ctx);
+    expect(await getEntitlement(ctx.db, userId, ctx.now())).toMatchObject({ isTrial: true, period: 'month', monthlyLimit: null });
+    await ctx.close();
+  });
+
   it('cancelled and not-yet-started subscriptions are never in force', async () => {
     const ctx = await createTestContext();
     const { userId, basicId } = await setup(ctx);
