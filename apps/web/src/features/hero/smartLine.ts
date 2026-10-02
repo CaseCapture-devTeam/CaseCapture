@@ -9,7 +9,7 @@ import type { HeroWork } from './heroWork';
  * The owner allowed only two kinds of nudge: rewards and streak, and the next step in the dentist's own work. It never carries a
  * renew or recharge reminder, nor money-saving advice (those stay on the rows and notices of the box).
  *
- * First match wins:
+ * First match wins (the invite numbers are the one thing that comes from the network; see `inviteLoading`):
  *  1. a medal was reached since the last visit            (needs celebrations)
  *  2. 3 cases or fewer to the next level                  (needs levels)
  *  3. a streak of 2+ weeks in danger, in its last 3 days  (needs celebrations)
@@ -58,6 +58,13 @@ export interface SmartLineInput {
   work: HeroWork | null;
   /** The invite programme as this dentist sees it; null when not known. `visible` = loaded and switched on for them. */
   invite: { visible: boolean; inviterCredits: number; inviteeCredits: number } | null;
+  /**
+   * The invite numbers are still on their way (the one network request behind the line). On a day the invite could be shown, the
+   * line is not picked past rule 5 until they are in: whatever it said instead, it would be swapped for the invite a moment later
+   * (and on a phone the box would grow with it). Rules 1 to 5 do not depend on the invite and never wait; neither does a quiet day
+   * nor a switched-off programme. The caller stops waiting for an answer that never comes (see `useSmartLine`).
+   */
+  inviteLoading: boolean;
   /** The day (local "YYYY-MM-DD") the invite nudge was first shown; null = never. */
   inviteShownDay: string | null;
 }
@@ -71,6 +78,14 @@ export interface SmartLineInput {
 export const INVITE_NUDGE_KEY = 'hero.inviteNudge';
 /** After the day it was shown, the invite nudge stays quiet for this many days. */
 export const INVITE_QUIET_DAYS = 7;
+/**
+ * The longest patient name (in characters, after trimming) the "Continue {{patient}}'s case." sentence carries. Measured at 320px
+ * (13px text, beside the icon and the Continue button): names of up to 27 characters made of ordinary words wrapped to two lines,
+ * 28 and more to three (Arabic is narrower and stayed on one line at 29). 24 leaves room for wider words. A longer name is the one
+ * input that could make the sentence three or more lines, so it falls back to the sentence without a name; the case's full name
+ * is on the "continue where you left off" card.
+ */
+export const MAX_PATIENT_NAME = 24;
 /** A streak is "in danger" in the last this many days of the week (Wednesday to Friday; the week starts on Saturday). */
 export const STREAK_DANGER_DAYS = 3;
 
@@ -135,9 +150,11 @@ export function pickSmartLine(input: SmartLineInput): SmartLine | null {
   // 4. No case on this device yet.
   if (work && work.count === 0) return { id: 'first-case', textKey: 'hero.smart.firstCase', params: {}, action: { kind: 'new-case', labelKey: 'hero.smart.start' } };
 
-  // 5. An unfinished case: pick it up again. The name is shown on this device only.
+  // 5. An unfinished case: pick it up again. The name is shown on this device only. A name that is blank, or too long for the
+  // sentence to stay within two lines on a small phone, gives "Continue your last case." (the full name is on the card below).
   if (work?.resume) {
-    const patient = work.resume.patient.trim();
+    const trimmed = work.resume.patient.trim();
+    const patient = [...trimmed].length <= MAX_PATIENT_NAME ? trimmed : '';
     return {
       id: 'continue',
       textKey: patient ? 'hero.smart.continue' : 'hero.smart.continueNoName',
@@ -147,13 +164,17 @@ export function pickSmartLine(input: SmartLineInput): SmartLine | null {
   }
 
   // 6. Invite a colleague: only when there is something in it for the dentist, and not more than one day in eight.
-  if (switches.referrals && invite?.visible && invite.inviterCredits > 0 && inviteNudgeDue(input.inviteShownDay, input.now)) {
-    return {
-      id: 'invite',
-      textKey: invite.inviteeCredits === invite.inviterCredits ? 'hero.smart.inviteBoth' : 'hero.smart.inviteYou',
-      params: { count: invite.inviterCredits },
-      action: { kind: 'invite', labelKey: 'hero.smart.inviteAction' },
-    };
+  if (switches.referrals && inviteNudgeDue(input.inviteShownDay, input.now)) {
+    // Its numbers are not here yet: no line rather than one that is swapped a moment later.
+    if (input.inviteLoading) return null;
+    if (invite?.visible && invite.inviterCredits > 0) {
+      return {
+        id: 'invite',
+        textKey: invite.inviteeCredits === invite.inviterCredits ? 'hero.smart.inviteBoth' : 'hero.smart.inviteYou',
+        params: { count: invite.inviterCredits },
+        action: { kind: 'invite', labelKey: 'hero.smart.inviteAction' },
+      };
+    }
   }
 
   // 7. The default: how far to the next level, else the streak, else a friendly line.

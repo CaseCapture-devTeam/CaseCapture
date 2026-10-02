@@ -45,14 +45,19 @@ function useSmartText(line: SmartLine): ReactNode {
   );
 }
 
+/** The row is never shorter than the small button (28px), with or without one; the place kept while the line is worked out has the same height. */
+const ROW_MIN_H = 'min-h-7';
+
 /**
  * The Home box's smart line: one short sentence with one nudge, and at most one small button. 13px on phones; it wraps (two lines
- * at most in practice) and is never cut off. Only the medal line is announced (`role="status"`: it appears because something just
- * happened); the others are plain text. Reserves one line of height while it is being worked out so the box does not jump.
+ * at most in practice: the one unbounded input, the patient's name, is bounded in `pickSmartLine`) and is never cut off. Only the
+ * medal line is announced (`role="status"`: it appears because something just happened); the others are plain text.
+ * While the line is being worked out its place is kept at the same height as a line, so the box does not jump when it appears
+ * (nor between a line with a button and one without).
  */
 export function SmartLineRow({ compact, ...sources }: SmartLineSources & { compact: boolean }) {
   const line = useSmartLine(sources);
-  return line ? <Line line={line} compact={compact} /> : <div data-testid="smart-line-space" aria-hidden className="min-h-5" />;
+  return line ? <Line line={line} compact={compact} /> : <div data-testid="smart-line-space" aria-hidden className={ROW_MIN_H} />;
 }
 
 function Line({ line, compact }: { line: SmartLine; compact: boolean }) {
@@ -67,7 +72,7 @@ function Line({ line, compact }: { line: SmartLine; compact: boolean }) {
     else openInviteDialog();
   };
   return (
-    <div data-testid="smart-line" data-smart={line.id} role={line.id === 'medal' ? 'status' : undefined} className={cx('flex items-center gap-2', compact ? 'text-[13px]' : 'text-[13.5px]')}>
+    <div data-testid="smart-line" data-smart={line.id} role={line.id === 'medal' ? 'status' : undefined} className={cx('flex items-center gap-2', ROW_MIN_H, compact ? 'text-[13px]' : 'text-[13.5px]')}>
       <Icon className="size-4 shrink-0" aria-hidden />
       <p dir="auto" className="min-w-0 flex-1 break-words font-medium leading-snug">
         {text}

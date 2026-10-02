@@ -4,7 +4,7 @@ import en from '@/i18n/en';
 import ar from '@/i18n/ar';
 import type { LevelModel } from './heroModel';
 import type { HeroWork } from './heroWork';
-import { dayKey, inStreakDangerDays, inviteNudgeDue, INVITE_QUIET_DAYS, pickSmartLine, type SmartLine, type SmartLineInput } from './smartLine';
+import { dayKey, inStreakDangerDays, inviteNudgeDue, INVITE_QUIET_DAYS, MAX_PATIENT_NAME, pickSmartLine, type SmartLine, type SmartLineInput } from './smartLine';
 
 /** A local date and time (week days and "today" live in the device's own time). */
 const at = (d: number, h = 12) => new Date(2026, 9, d, h).getTime();
@@ -42,6 +42,7 @@ function input(over: Partial<SmartLineInput> = {}): SmartLineInput {
     newMedal: null,
     work: work(),
     invite: null,
+    inviteLoading: false,
     inviteShownDay: null,
     ...over,
   };
@@ -177,6 +178,37 @@ describe('the owner switches', () => {
   });
 });
 
+describe('the invite numbers come from the network: the line waits for them only when they could matter', () => {
+  const loading = { inviteLoading: true };
+
+  it('on a day the nudge is due, no sentence is picked past the dentist\'s own work until the numbers are in (so it cannot swap later)', () => {
+    expect(pick({ ...loading, level: FAR })).toBeNull();
+    expect(pick({ ...loading, streak: { weeks: 3, doneThisWeek: true } })).toBeNull();
+    expect(pick({ ...loading })).toBeNull();
+    // Once they are in, the very same situation gives the invite line.
+    expect(id({ level: FAR, invite: INVITE })).toBe('invite');
+  });
+
+  it('rules 1 to 5 never wait: none of them depends on the invite', () => {
+    expect(id({ ...loading, newMedal: 25 })).toBe('medal');
+    expect(id({ ...loading, level: ALMOST })).toBe('almost');
+    expect(id({ ...loading, streak: { weeks: 3, doneThisWeek: false }, now: at(THU) })).toBe('streak-keep');
+    expect(id({ ...loading, work: work({ count: 0 }) })).toBe('first-case');
+    expect(id({ ...loading, work: work({ resume: { id: 'a', patient: 'Moaz' } }) })).toBe('continue');
+  });
+
+  it('a quiet day does not wait: the invite could not be shown today whatever the numbers say', () => {
+    expect(id({ ...loading, inviteShownDay: dayKey(at(TUE - 3)), level: FAR })).toBe('level');
+    expect(id({ ...loading, inviteShownDay: dayKey(at(TUE - 3)) })).toBe('ready');
+    // The day it was stamped it keeps showing, so that day it still waits for the numbers.
+    expect(pick({ ...loading, inviteShownDay: dayKey(at(TUE)) })).toBeNull();
+  });
+
+  it('invites switched off by the owner do not wait', () => {
+    expect(id({ ...loading, switches: { celebrations: true, levels: true, referrals: false }, level: FAR })).toBe('level');
+  });
+});
+
 describe('weeks start on Saturday: the last three days are Wednesday, Thursday and Friday', () => {
   const streak = { weeks: 3, doneThisWeek: false };
   // Outside the last three days the reminder stays quiet and the plain streak line ("3 weeks in a row") shows instead.
@@ -213,6 +245,20 @@ describe('"Continue" and the patient name (shown on this device only)', () => {
   it('the name is trimmed and passed on as is', () => {
     expect(pick({ work: resume('  Moaz Abd El Fattah  ') })!.params).toEqual({ patient: 'Moaz Abd El Fattah' });
     expect(pick({ work: resume('معاذ <b>x</b>') })!.params).toEqual({ patient: 'معاذ <b>x</b>' });
+  });
+  it('a name too long for two lines on a small phone is left out: "Continue your last case." (the line, not the name, is what must stay short)', () => {
+    const exactly = 'M'.repeat(MAX_PATIENT_NAME);
+    expect(pick({ work: resume(exactly) })!.params).toEqual({ patient: exactly });
+    expect(pick({ work: resume(`  ${exactly}  `) })!.params).toEqual({ patient: exactly }); // the spaces around it do not count
+    for (const long of [`${exactly}x`, 'Mohamed Abdelrahman El-Sayed Ibrahim Hassan', 'محمد عبد الرحمن السيد إبراهيم حسن المهدي']) {
+      const line = pick({ work: resume(long) })!;
+      expect(line.id).toBe('continue');
+      expect(line.textKey).toBe('hero.smart.continueNoName');
+      expect(line.params).toEqual({});
+      expect(line.action).toEqual({ kind: 'open-case', caseId: 'c1', labelKey: 'hero.smart.continueAction' }); // still takes them to the case
+    }
+    // Characters, not code units: 30 emoji-class characters are 30, even though each takes two units.
+    expect(pick({ work: resume('😀'.repeat(MAX_PATIENT_NAME)) })!.params).toEqual({ patient: '😀'.repeat(MAX_PATIENT_NAME) });
   });
   it('without a case to continue (null resume), there is no Continue line', () => {
     expect(id({ work: work({ resume: null }) })).toBe('ready');
@@ -327,6 +373,18 @@ describe('what the line may and may not say', () => {
     for (const [key, text] of Object.entries(smart)) expect(text, key).not.toMatch(/renew|recharge|price|save|EGP|discount|plan\b/i);
     const smartAr = (ar as unknown as { hero: { smart: Record<string, string> } }).hero.smart;
     for (const [key, text] of Object.entries(smartAr)) expect(text, key).not.toMatch(/جدّد|اشحن|وفّر|خصم|باقة|جنيه/);
+  });
+
+  it('the streak reminder names Friday as the last day to export, in all six Arabic forms (it shows on Friday too, and Friday still counts)', () => {
+    const smartAr = (ar as unknown as { hero: { smart: Record<string, string> } }).hero.smart;
+    const forms = Object.entries(smartAr).filter(([key]) => key.startsWith('streakKeep_'));
+    expect(forms.map(([key]) => key).sort()).toEqual(['streakKeep_few', 'streakKeep_many', 'streakKeep_one', 'streakKeep_other', 'streakKeep_two', 'streakKeep_zero']);
+    for (const [key, text] of forms) {
+      expect(text, key).toContain('حتى نهاية يوم الجمعة'); // "until the end of Friday"
+      expect(text, key).not.toContain('قبل الجمعة'); // "before Friday" would say Friday itself is too late
+    }
+    const smartEn = (en as unknown as { hero: { smart: Record<string, string> } }).hero.smart;
+    expect(smartEn.streakKeep_other).toContain('by Friday'); // the English "by" includes the day itself
   });
 
   it('does not touch its input', () => {

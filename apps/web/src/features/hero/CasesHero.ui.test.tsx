@@ -9,7 +9,8 @@ import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useBilling } from '@/features/billing/store';
 import { useCheckout } from '@/features/billing/checkoutStore';
-import { useReferral } from '@/features/referral/store';
+import { formatDate } from '@/features/billing/logic';
+import { referralApi, useReferral } from '@/features/referral/store';
 import { useInviteDialog } from '@/features/referral/inviteDialogStore';
 import { useNewCase } from '@/features/cases/newCase';
 import { useSettings } from '@/app/stores';
@@ -17,6 +18,7 @@ import { weekKey, WEEKS_KEY } from '@/features/engagement/weekStreak';
 import { CasesHero } from './CasesHero';
 import { QUEUED_PLAN_KEY } from './queuedPlan';
 import { dayKey, INVITE_NUDGE_KEY } from './smartLine';
+import { INVITE_WAIT_MS } from './useSmartLine';
 import type { HeroWork } from './heroWork';
 import { ALMOST_SEEN_KEY, GIFTS_SEEN_KEY, MEDAL_SEEN_KEY, REWARDS_OPEN_KEY } from './useRewards';
 import { useGiftSignals, type GiftAck } from './rewardSignals';
@@ -711,7 +713,7 @@ describe('CasesHero on a phone', () => {
     expect(host!.querySelector('h1')!.getAttribute('dir')).toBe('auto');
   });
 
-  it('with no name set the greeting itself is the h1: no small line above it, no wasted row, still exactly one h1', async () => {
+  it('with no name set the greeting itself is the h1: no small line above it, a row of its own (like the name), still exactly one h1', async () => {
     useSettings.setState({ doctor: '' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
@@ -722,9 +724,16 @@ describe('CasesHero on a phone', () => {
     expect($('[data-testid="hero-top"] p[aria-hidden]')).toBeNull();
     expect(h1.getAttribute('dir')).toBe('auto');
     expect(h1.className).toContain('font-bold');
-    // The h1 sits in the first row, between the mark and the status cluster.
-    expect(h1.previousElementSibling!.getAttribute('aria-label')).toBe('CaseCapture');
-    expect(h1.nextElementSibling!.getAttribute('data-testid')).toBe('phone-status');
+    // The first row is only the mark and the status cluster (the cluster in the last column); the headline has the whole row under
+    // them. Beside the cluster it would be squeezed whenever the sync pill shows words, and the invite chip would sit right under it.
+    const top = $('[data-testid="hero-top"]')!;
+    const status = top.querySelector('[data-testid="phone-status"]')!;
+    expect(status.className).toContain('col-start-3');
+    expect(h1.className).toContain('col-span-3');
+    expect(h1.className).toContain('text-[20px]');
+    const order = [top.querySelector('svg[aria-label="CaseCapture"]'), status, h1, top.querySelector('[data-testid="hero-total"]'), top.querySelector('[data-invite-chip]')];
+    expect(order.every(Boolean)).toBe(true);
+    for (let i = 0; i < order.length - 1; i++) expect(order[i]!.compareDocumentPosition(order[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
   });
 
   it('the sync + bell cluster is on the dark tone here, and the sync icon is quiet (no words when all is well)', async () => {
@@ -1144,6 +1153,15 @@ describe('the smart line on Home', () => {
     expect(line()!.querySelector('[data-patient-field]')).toBeNull();
   });
 
+  it('a name too long for two lines on a small phone is left out of the sentence, and the button still goes to the case', async () => {
+    setup({ plan: { limit: 5, used: 1 } });
+    await render('home', { work: { count: 3, resume: { id: 'case-9', patient: 'Mohamed Abdelrahman El-Sayed Ibrahim Hassan' } } });
+    expect(lineText()).toBe('Continue your last case.Continue');
+    expect(line()!.querySelector('[data-patient-field]')).toBeNull();
+    await act(async () => ($('[data-testid="smart-action"]') as HTMLButtonElement).click());
+    expect(where).toBe('/cases/case-9');
+  });
+
   it('the name never leaves the device, and Home asks the server for nothing about plans while the line is on screen', async () => {
     const send = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in this test'));
     try {
@@ -1321,8 +1339,125 @@ describe('the smart line on Home', () => {
     await render('home', { work: null });
     expect(line()).toBeNull();
     expect($('[data-testid="smart-line-space"]')).not.toBeNull();
-    expect($('[data-testid="smart-line-space"]')!.className).toContain('min-h-5');
+    expect($('[data-testid="smart-line-space"]')!.className).toContain('min-h-7');
     expect($('[data-testid="smart-line-space"]')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('a line, with a button or without, is never shorter than the place that was kept for it (28px, the height of the small button), so it does not move the box', async () => {
+    await quietInvite();
+    setup({ plan: { limit: 5, used: 1 }, level: SILVER });
+    await render('home', { work: finished }); // a sentence only
+    expect(line()!.className).toContain('min-h-7');
+    expect(line()!.querySelector('[data-pill]')).toBeNull();
+    await remountWith({ count: 3, resume: { id: 'c1', patient: 'Moaz' } }); // a sentence and a button
+    expect(line()!.className).toContain('min-h-7');
+    expect(line()!.querySelector('[data-pill]')).not.toBeNull();
+  });
+
+
+  describe('while the invite numbers are still on their way (they come from the network)', () => {
+    const space = () => $('[data-testid="smart-line-space"]');
+    const loading = () => useReferral.setState({ data: null, state: 'loading' });
+    const arrive = () => act(async () => useReferral.setState({ data: READY, state: 'ready' }));
+
+    it('on a day the invite is due the line waits, and then shows the invite: no other sentence in between, so nothing swaps', async () => {
+      loading();
+      setup({ plan: { limit: 5, used: 1 }, level: SILVER });
+      await render('home', { work: finished });
+      expect(line()).toBeNull();
+      expect(space()).not.toBeNull(); // its place is kept
+      await act(async () => new Promise((r) => setTimeout(r, 120)));
+      expect(line()).toBeNull(); // still waiting
+      await arrive();
+      expect(line()!.dataset.smart).toBe('invite');
+      expect(space()).toBeNull();
+    });
+
+    it('the first request is the one the line waits for: the store starts it, and the line shows when it answers', async () => {
+      let answer: (r: ReferralDto) => void = () => undefined;
+      const pending = new Promise<ReferralDto>((r) => (answer = r));
+      const get = vi.spyOn(referralApi, 'get').mockReturnValue(pending);
+      const realLoad = useReferral.getInitialState().load;
+      try {
+        useReferral.setState({ data: null, state: 'idle', load: realLoad });
+        setup({ plan: { limit: 5, used: 1 }, level: SILVER });
+        await render('home', { work: finished });
+        expect(get).toHaveBeenCalledTimes(1);
+        expect(line()).toBeNull();
+        await act(async () => answer(READY));
+        await act(async () => new Promise((r) => setTimeout(r, 20)));
+        expect(line()!.dataset.smart).toBe('invite');
+      } finally {
+        get.mockRestore();
+      }
+    });
+
+    it('the lines that come before the invite do not wait for it', async () => {
+      loading();
+      setup({ plan: { limit: 5, used: 1 } });
+      await render('home', { work: { count: 0, resume: null } });
+      expect(line()!.dataset.smart).toBe('first-case');
+      await remountWith({ count: 3, resume: { id: 'c1', patient: 'Moaz' } });
+      expect(line()!.dataset.smart).toBe('continue');
+    });
+
+    it('a quiet day does not wait: the invite could not be shown anyway', async () => {
+      await quietInvite();
+      loading();
+      setup({ plan: { limit: 5, used: 1 }, level: SILVER });
+      await render('home', { work: finished });
+      expect(line()!.dataset.smart).toBe('level');
+      await arrive();
+      expect(line()!.dataset.smart).toBe('level'); // and it does not change when the numbers arrive
+    });
+
+    it('invites switched off by the owner do not wait', async () => {
+      loading();
+      setup({ plan: { limit: 5, used: 1 }, level: SILVER }, { referrals: { ...DEFAULT_ENGAGEMENT_SETTINGS.referrals, enabled: false } });
+      await render('home', { work: finished });
+      expect(line()!.dataset.smart).toBe('level');
+    });
+
+    it('offline, or a failed request, is an answer too: the line carries on without the invite, and does not swap if the numbers come later', async () => {
+      useReferral.setState({ data: null, state: 'offline' });
+      setup({ plan: { limit: 5, used: 1 }, level: SILVER });
+      await render('home', { work: finished });
+      expect(line()!.dataset.smart).toBe('level');
+      await arrive(); // back online: the numbers arrive while the line is being read
+      expect(line()!.dataset.smart).toBe('level');
+      // The next visit has them from the start.
+      await remountWith();
+      expect(line()!.dataset.smart).toBe('invite');
+      useReferral.setState({ data: null, state: 'error' });
+      await remountWith();
+      expect(line()!.dataset.smart).toBe('level');
+    });
+
+    it('a request that never answers is not waited for forever: after a few seconds the line shows without the invite, and stays', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      loading();
+      setup({ plan: { limit: 5, used: 1 }, level: SILVER });
+      host = document.createElement('div');
+      document.body.appendChild(host);
+      root = createRoot(host);
+      await act(async () =>
+        root!.render(
+          <MemoryRouter>
+            <CasesHero variant="home" work={finished} />
+          </MemoryRouter>,
+        ),
+      );
+      const settle = async (ms: number) => {
+        for (let i = 0; i < Math.ceil(ms / 50); i++) await act(async () => void (await vi.advanceTimersByTimeAsync(50)));
+      };
+      await settle(INVITE_WAIT_MS - 500);
+      expect(line()).toBeNull();
+      await settle(1000);
+      expect(line()!.dataset.smart).toBe('level');
+      await arrive(); // very late
+      expect(line()!.dataset.smart).toBe('level');
+      expect(await kvGet(INVITE_NUDGE_KEY, null)).toBeNull();
+    });
   });
 
   it('a page that does not tell what the cases are gets the lines that need no cases', async () => {
@@ -1407,6 +1542,35 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     await render();
     expect(renew()).toBeNull();
     expect(text()).toContain('Next: Pro Plus starts');
+  });
+
+  it('an old notice does not overwrite a newer stamp that the subscription gave: the later date stays on the box and on the device', async () => {
+    // The renewal was queued for day 4 (that notice is still among the kept ones); the plan was extended since, and the
+    // subscription put the renewal on day 30. The device wrote that down a minute ago.
+    const later = new Date(Date.now() + 30 * DAY).toISOString();
+    const stamp = { name: { en: 'Pro Plus', ar: 'برو بلس' }, startsAt: later, savedAt: new Date(Date.now() - 60_000).toISOString() };
+    await kvSet(QUEUED_PLAN_KEY, stamp);
+    setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
+    const notice = queuedNotice();
+    useBilling.setState({ subscription: null, notifications: [notice] as never });
+    await render();
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect(text()).toContain(`Next: Pro Plus starts ${formatDate(later, 'en')}`);
+    expect(text()).not.toContain(formatDate(notice.data.startsAt, 'en'));
+    expect(renew()).toBeNull();
+    expect(await kvGet(QUEUED_PLAN_KEY, null)).toEqual(stamp); // not overwritten with the old date
+  });
+
+  it('a notice that arrives after the stamp was written is believed (an earlier start replaces it)', async () => {
+    const later = new Date(Date.now() + 30 * DAY).toISOString();
+    await kvSet(QUEUED_PLAN_KEY, { name: { en: 'Pro Plus', ar: 'برو بلس' }, startsAt: later, savedAt: new Date(Date.now() - 2 * 3600_000).toISOString() });
+    setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
+    const notice = queuedNotice(); // created an hour ago: after the stamp
+    useBilling.setState({ subscription: null, notifications: [notice] as never });
+    await render();
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect(text()).toContain(`Next: Pro Plus starts ${formatDate(notice.data.startsAt, 'en')}`);
+    expect(await kvGet<{ startsAt: string; savedAt?: string } | null>(QUEUED_PLAN_KEY, null)).toMatchObject({ startsAt: notice.data.startsAt, savedAt: expect.any(String) });
   });
 
   it('a stamp whose start date has passed does not count: Renew is back', async () => {

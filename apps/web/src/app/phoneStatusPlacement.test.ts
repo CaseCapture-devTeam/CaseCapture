@@ -51,6 +51,17 @@ describe('the phone status cluster: every page of the app shell has a home for i
     expect(shell).not.toMatch(/flex items-center justify-end gap-2 px-4 pt-1 md:hidden/);
   });
 
+  it('"phone" is one rem query shared by the cluster and the hero, in the unit Tailwind\'s md breakpoint (the rail) goes by', () => {
+    expect(src('lib/hooks.ts')).toContain("PHONE_QUERY = '(max-width: 47.999rem)'");
+    for (const file of ['app/PhoneStatus.tsx', 'features/hero/CasesHero.tsx']) {
+      expect(src(file), file).toContain('useMediaQuery(PHONE_QUERY)');
+      expect(src(file), file).not.toContain('767px'); // a pixel count disagrees with the rail when the browser's default font is larger
+    }
+    // The rail is shown from Tailwind's md (48rem unless the project changes it, which it does not).
+    expect(src('styles/index.css')).not.toMatch(/--breakpoint-md/);
+    expect(src('app/AppShell.tsx')).toMatch(/hidden[^"']*md:flex/);
+  });
+
   it('the case editor keeps its own sync icon in its top bar, and its header carries the safe-area padding itself', () => {
     const editor = src('features/cases/editor/Editor.tsx');
     expect(editor).toContain('<SyncIndicator');

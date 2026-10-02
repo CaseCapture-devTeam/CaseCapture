@@ -5,7 +5,7 @@ import { CalendarClock, Plus, RefreshCw, TriangleAlert } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { PhoneStatus } from '@/app/PhoneStatus';
-import { useMediaQuery } from '@/lib/hooks';
+import { PHONE_QUERY, useMediaQuery } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { useSettings } from '@/app/stores';
 import { useBilling } from '@/features/billing/store';
@@ -106,8 +106,9 @@ export function greetingFor(greet: string, doctor: string, ar: boolean): string 
  * the invite chip and, from 768px up, New case; then ONE smart line (a single nudge); then the bars (one per source, in the
  * order the app spends them) and the rewards box (level, streak, medals, new gifts), side by side from 768px up.
  * On a phone the top is: logo mark + small greeting + the sync and bell cluster; the name as a bold line that wraps (never cut
- * off); the total with the invite chip. On the Plans page (`variant="plans"`) there is no greeting and no smart line: the top is
- * just the big total. Works from the licence card on this device (no network call of its own), so it is right offline too.
+ * off; with no name the greeting itself is that line); the total with the invite chip. On the Plans page (`variant="plans"`) there is
+ * no greeting and no smart line: the top is just the big total. Works from the licence card on this device (no network call of its
+ * own), so it is right offline too.
  * `work` is the page's own list of cases (see `workFromCases`): `null` while it loads, `undefined` when the page does not tell.
  */
 export function CasesHero({
@@ -127,8 +128,9 @@ export function CasesHero({
   const online = useSession((s) => s.online);
   const doctor = useSettings((s) => s.doctor);
   const showNew = useNewCase((s) => s.show);
-  // Phones (below 768px, where the bottom bar with its own New case button is shown) get the radically compact form.
-  const phone = useMediaQuery('(max-width: 767px)');
+  // Phones (below the md breakpoint, where the bottom bar with its own New case button is shown and the rail is not) get the
+  // radically compact form. The same query as the shell's, so the sync and bell cluster is always where the rail is not.
+  const phone = useMediaQuery(PHONE_QUERY);
   const narrow = useMediaQuery('(max-width: 1023px)');
   const { state, model, standing } = useCasesHero();
   const { gifts, acknowledgeGifts, shineMedal, loaded: notesLoaded } = useRewards(model?.badges ?? null);
@@ -189,10 +191,13 @@ export function CasesHero({
             </>
           ) : (
             <>
-              <h1 id={titleId} dir="auto" className="min-w-0 max-w-full justify-self-start break-words text-[18px] font-bold leading-tight">
+              {/* No name: the greeting is the headline and, like the name above, has a row of its own. Beside the sync and bell
+                  cluster it would be squeezed whenever the sync pill shows words ("12 waiting", "Backup issue", Arabic), and the
+                  invite chip below would sit right under the cluster. */}
+              <PhoneStatus tone="onDark" className="col-start-3" />
+              <h1 id={titleId} dir="auto" className="col-span-3 min-w-0 max-w-full justify-self-start break-words text-[20px] font-bold leading-tight">
                 {g.greet}
               </h1>
-              <PhoneStatus tone="onDark" />
             </>
           )}
           <div className="col-span-2 min-w-0">

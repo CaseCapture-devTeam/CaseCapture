@@ -7,6 +7,7 @@ import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useBilling } from '@/features/billing/store';
 import { useSyncStatus } from '@/features/sync/engine';
+import { NotificationBell } from '@/features/billing/NotificationBell';
 import { PhoneStatus } from './PhoneStatus';
 
 let root: Root | null = null;
@@ -15,6 +16,24 @@ const realMatchMedia = window.matchMedia;
 const mockWidth = (phone: boolean) => {
   window.matchMedia = ((q: string) => ({ matches: phone && /max-width/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
 };
+/**
+ * A matchMedia that does what a browser does with width queries: `px` is a pixel count, `rem` counts the browser's DEFAULT font
+ * size (not the page's), which is also what Tailwind's `md` (48rem) breakpoint, and so the side rail, goes by.
+ */
+const mockViewport = (width: number, defaultFontPx = 16) => {
+  const px = (value: string, unit: string) => parseFloat(value) * (unit === 'rem' ? defaultFontPx : 1);
+  window.matchMedia = ((q: string) => {
+    const max = /max-width:\s*([\d.]+)(px|rem)/.exec(q);
+    const min = /min-width:\s*([\d.]+)(px|rem)/.exec(q);
+    const matches = !!(max || min) && (!max || width <= px(max[1]!, max[2]!)) && (!min || width >= px(min[1]!, min[2]!));
+    return { matches, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false };
+  }) as unknown as typeof window.matchMedia;
+};
+function remount(ui: React.ReactNode) {
+  act(() => root?.unmount());
+  host?.remove();
+  mount(ui);
+}
 function mount(ui: React.ReactNode) {
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -87,10 +106,42 @@ describe('PhoneStatus', () => {
     expect(badge.textContent).toBe('3');
     expect(badge.className).toContain('-top-1.5');
     expect(badge.className).toContain('ring-rail');
-    // The rail and header variants keep their old badge position.
-    act(() => root?.unmount());
-    host!.remove();
-    mount(<PhoneStatus />);
+    // On a light page header (the surface tone) the badge has no navy ring.
+    remount(<PhoneStatus />);
     expect(host!.querySelector('[data-bell] span[aria-hidden]')!.className).not.toContain('ring-rail');
+  });
+
+  it('the rail and the round header button keep their own badge position (on the corner of the icon), with no navy ring', () => {
+    mockWidth(true);
+    useBilling.setState({ unreadCount: 3, notifications: [] });
+    for (const variant of ['rail', 'icon'] as const) {
+      remount(<NotificationBell variant={variant} />);
+      const badge = host!.querySelector<HTMLElement>('button span[aria-hidden]')!;
+      expect(badge.textContent, variant).toBe('3');
+      expect(badge.classList.contains('-top-1'), variant).toBe(true);
+      expect(badge.classList.contains('end-0'), variant).toBe(true);
+      expect(badge.classList.contains('-top-1.5'), variant).toBe(false); // that one is the borderless bell's
+      expect(badge.classList.contains('-end-2'), variant).toBe(false);
+      expect(badge.className, variant).not.toContain('ring-rail');
+    }
+  });
+
+  it('follows the side rail, not a pixel count: with a larger default font size the cluster shows wherever the bottom bar does', () => {
+    // Tailwind's md is 48rem: with the browser's default font at 20px the rail only appears from 960px, so an 800px window still has
+    // the bottom bar (and no rail), and there the cluster is the only place for the sync icon and the bell.
+    mockViewport(800, 20);
+    mount(<PhoneStatus />);
+    expect(host!.querySelector('[data-testid="phone-status"]')).not.toBeNull();
+    // The usual default font: 800px is a tablet with the rail, and the cluster is not drawn.
+    mockViewport(800, 16);
+    remount(<PhoneStatus />);
+    expect(host!.querySelector('[data-testid="phone-status"]')).toBeNull();
+    // The edge itself: 767px is a phone, 768px is not.
+    mockViewport(767, 16);
+    remount(<PhoneStatus />);
+    expect(host!.querySelector('[data-testid="phone-status"]')).not.toBeNull();
+    mockViewport(768, 16);
+    remount(<PhoneStatus />);
+    expect(host!.querySelector('[data-testid="phone-status"]')).toBeNull();
   });
 });
