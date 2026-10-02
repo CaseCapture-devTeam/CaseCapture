@@ -399,6 +399,8 @@ const ar = {
     badges: 'الإنجازات', medalReached: '{{label}}: تم تحقيقه', medalToGo: '{{label}}: متبقٍ {{remaining}}',
     offline: 'يحتاج إلى اتصال بالإنترنت',
     rewards: 'المكافآت', gotIt: 'تم',
+    barShort: { credits: 'الرصيد' }, nextShort: 'التالي', ofShort: '{{left}} من {{max}}', hintUsedUp: 'استُهلكت', hintFinished: 'انتهت',
+    rewardsToggle: '{{summary}}. إظهار المكافآت أو إخفاؤها',
     giftTotal_zero: '+{{count}} حالة مجانية', giftTotal_one: '+حالة مجانية واحدة', giftTotal_two: '+حالتان مجانيتان',
     giftTotal_few: '+{{count}} حالات مجانية', giftTotal_many: '+{{count}} حالة مجانية', giftTotal_other: '+{{count}} حالة مجانية',
     giftReason: {
@@ -417,6 +419,7 @@ const ar = {
     headline_few: 'ادعُ زميلًا واحصل على {{count}} حالات مجانية', headline_many: 'ادعُ زميلًا واحصل على {{count}} حالة مجانية', headline_other: 'ادعُ زميلًا واحصل على {{count}} حالة مجانية',
     chip_zero: 'ادعُ زميلًا واحصل على {{count}} حالة مجانية', chip_one: 'ادعُ زميلًا واحصل على حالة مجانية واحدة', chip_two: 'ادعُ زميلًا واحصل على حالتين مجانيتين',
     chip_few: 'ادعُ زميلًا واحصل على {{count}} حالات مجانية', chip_many: 'ادعُ زميلًا واحصل على {{count}} حالة مجانية', chip_other: 'ادعُ زميلًا واحصل على {{count}} حالة مجانية',
+    chipMini_zero: 'ادعُ +{{count}}', chipMini_one: 'ادعُ +{{count}}', chipMini_two: 'ادعُ +{{count}}', chipMini_few: 'ادعُ +{{count}}', chipMini_many: 'ادعُ +{{count}}', chipMini_other: 'ادعُ +{{count}}', chipMiniPlain: 'ادعُ',
     chipShort_zero: 'احصل على {{count}} حالة مجانية', chipShort_one: 'احصل على حالة مجانية', chipShort_two: 'احصل على حالتين مجانيتين',
     chipShort_few: 'احصل على {{count}} حالات مجانية', chipShort_many: 'احصل على {{count}} حالة مجانية', chipShort_other: 'احصل على {{count}} حالة مجانية',
     body_zero: 'يحصل زميلك على {{count}} حالة مجانية إضافية. وتصلك حالاتك عندما {{when}}.', body_one: 'يحصل زميلك على حالة مجانية إضافية واحدة. وتصلك حالاتك عندما {{when}}.',

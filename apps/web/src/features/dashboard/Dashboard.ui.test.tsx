@@ -80,6 +80,23 @@ describe('Dashboard', () => {
     expect(dlg.textContent).toContain('WhatsApp');
   });
 
+  it('on a phone the hero drops its New case button (the bottom bar has it), and the empty state keeps its own "Start a new case"; from 768px up the hero button stays', async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: /max-width/.test(q), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as never;
+    try {
+      await render();
+      const hero = host!.querySelector('h1')!.closest('section')!;
+      expect([...hero.querySelectorAll('button')].some((b) => /new case/i.test(b.textContent ?? ''))).toBe(false);
+      const empty = [...host!.querySelectorAll('button')].filter((b) => b.textContent === i18n.t('dashboard.newCase'));
+      expect(empty).toHaveLength(1);
+      expect(hero.contains(empty[0]!)).toBe(false);
+      // The invite chip is still in the hero, in its small form.
+      expect(hero.querySelector('[data-invite-chip]')!.textContent).toBe('Invite +2');
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
   it('shows nothing extra when the owner switched invites off', async () => {
     useReferral.setState({ data: { ...READY, enabled: false, code: null, link: null } });
     await render();

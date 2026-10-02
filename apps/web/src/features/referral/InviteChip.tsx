@@ -14,40 +14,41 @@ import { useInviteData } from './useInviteData';
  * Amber fill with the dark `--on-reward` text: 8.0:1 on the amber end and 6.2:1 on the orange end of the gradient.
  * `compact` is the shorter wording for tight headers; the full sentence stays as its accessible name.
  */
-export function InviteChip({ compact = false, className }: { compact?: boolean; className?: string }) {
+export function InviteChip({ compact = false, mini = false, className }: { compact?: boolean; /** The smallest form (phones, where space is tight): icon and "Invite +2", with a 44px touch area. */ mini?: boolean; className?: string }) {
   const { data, visible, refresh } = useInviteData();
   if (!visible || !data) return null;
-  return <ChipButton data={data} compact={compact} className={className} onOpen={() => void refresh()} />;
+  return <ChipButton data={data} compact={compact} mini={mini} className={className} onOpen={() => void refresh()} />;
 }
 
-function ChipButton({ data, compact, className, onOpen }: { data: ReferralDto; compact: boolean; className?: string; onOpen: () => void }) {
+function ChipButton({ data, compact, mini, className, onOpen }: { data: ReferralDto; compact: boolean; mini: boolean; className?: string; onOpen: () => void }) {
   const { t } = useTranslation();
   const { headline } = useInviteCopy(data);
   const [open, setOpen] = useState(false);
   // Nothing in it for the inviter (the owner set 0): the plain title, never "get 0 free cases".
   const reward = data.inviterCredits > 0;
-  const label = !reward ? t('invite.title') : compact ? t('invite.chipShort', { count: data.inviterCredits }) : t('invite.chip', { count: data.inviterCredits });
+  const label = !reward ? (mini ? t('invite.chipMiniPlain') : t('invite.title')) : mini ? t('invite.chipMini', { count: data.inviterCredits }) : compact ? t('invite.chipShort', { count: data.inviterCredits }) : t('invite.chip', { count: data.inviterCredits });
   return (
     <>
       <button
         type="button"
         data-invite-chip=""
         aria-haspopup="dialog"
-        aria-label={compact ? headline : undefined}
+        aria-label={compact || mini ? headline : undefined}
         onClick={() => {
           setOpen(true);
           onOpen();
         }}
         className={cx(
-          'invite-chip inline-flex min-h-9 max-w-full shrink-0 select-none items-center gap-2 rounded-full bg-grad-reward px-3.5 py-1.5 text-start text-[13.5px] font-bold leading-snug text-on-reward shadow-sm',
-          'transition-[transform,filter] duration-150 ease-out hover:brightness-105 active:translate-y-px active:brightness-95 pointer-coarse:min-h-11',
+          'invite-chip inline-flex max-w-full shrink-0 select-none items-center rounded-full bg-grad-reward text-start font-bold leading-snug text-on-reward shadow-sm',
+          mini ? "min-h-7 gap-1.5 px-2.5 py-0.5 text-[12.5px] after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']" : 'min-h-9 gap-2 px-3.5 py-1.5 text-[13.5px] pointer-coarse:min-h-11',
+          'transition-[transform,filter] duration-150 ease-out hover:brightness-105 active:translate-y-px active:brightness-95',
           className,
         )}
       >
         <span className="invite-chip-shine" aria-hidden />
-        <Gift className="relative size-4 shrink-0" aria-hidden />
+        <Gift className={cx("relative shrink-0", mini ? "size-3.5" : "size-4")} aria-hidden />
         <span className="relative min-w-0">{label}</span>
-        <ChevronRight className="relative size-4 shrink-0 opacity-80 rtl:rotate-180" aria-hidden />
+        {!mini && <ChevronRight className="relative size-4 shrink-0 opacity-80 rtl:rotate-180" aria-hidden />}
       </button>
       <InviteDialog open={open} onOpenChange={setOpen} data={data} />
     </>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { kvGet, kvSet } from '@/storage/db';
 import { useBilling } from '@/features/billing/store';
@@ -81,4 +81,46 @@ export function useRewards(medals: Medal[] | null): Rewards {
   }, [medals, medalStored, latestMedal]);
 
   return { gifts, acknowledgeGifts, shineMedal };
+}
+
+/** Device-only: the dentist's own choice for the phone's rewards row (open or closed), and the "almost there" level already pointed out. */
+export const REWARDS_OPEN_KEY = 'hero.rewardsOpen';
+export const ALMOST_SEEN_KEY = 'hero.almostSeen';
+/** How long an "almost there" level is on screen before it counts as pointed out. */
+const ALMOST_SHOW_MS = 4_000;
+
+/**
+ * The phone's rewards row is an accordion: collapsed by default and remembered. It opens by itself while something worth seeing
+ * is there (a new gift, a new medal, or an "almost there" level pointed out for the first time) so a gift is never hidden behind
+ * a tap; after "Got it" it goes back to the dentist's own choice. `almostKey` names the next level while it is almost reached.
+ */
+export function useRewardsOpen(giftsTotal: number, shineMedal: number | null, almostKey: string | null) {
+  const stored = useLiveQuery(() => kvGet<boolean>(REWARDS_OPEN_KEY, false), [], undefined);
+  const almostSeen = useLiveQuery(() => kvGet<string | null>(ALMOST_SEEN_KEY, null), [], undefined);
+  const newAlmost = almostKey !== null && almostSeen !== undefined && almostSeen !== almostKey;
+  const [auto, setAuto] = useState(false);
+  const hadGifts = useRef(false);
+
+  useEffect(() => {
+    if (giftsTotal > 0 || shineMedal !== null || newAlmost) setAuto(true);
+  }, [giftsTotal, shineMedal, newAlmost]);
+  useEffect(() => {
+    if (giftsTotal > 0) hadGifts.current = true;
+    else if (hadGifts.current) {
+      hadGifts.current = false;
+      setAuto(false);
+    }
+  }, [giftsTotal]);
+  useEffect(() => {
+    if (!newAlmost || almostKey === null) return;
+    const id = window.setTimeout(() => void kvSet(ALMOST_SEEN_KEY, almostKey), ALMOST_SHOW_MS);
+    return () => window.clearTimeout(id);
+  }, [newAlmost, almostKey]);
+
+  const open = (stored ?? false) || auto;
+  const toggle = useCallback(() => {
+    setAuto(false);
+    void kvSet(REWARDS_OPEN_KEY, !open);
+  }, [open]);
+  return { open, toggle };
 }

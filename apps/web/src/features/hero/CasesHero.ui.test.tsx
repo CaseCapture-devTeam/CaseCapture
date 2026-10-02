@@ -14,7 +14,7 @@ import { useNewCase } from '@/features/cases/newCase';
 import { useSettings } from '@/app/stores';
 import { weekKey, WEEKS_KEY } from '@/features/engagement/weekStreak';
 import { CasesHero } from './CasesHero';
-import { GIFTS_SEEN_KEY, MEDAL_SEEN_KEY } from './useRewards';
+import { ALMOST_SEEN_KEY, GIFTS_SEEN_KEY, MEDAL_SEEN_KEY, REWARDS_OPEN_KEY } from './useRewards';
 import { useGiftSignals, type GiftAck } from './rewardSignals';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -619,5 +619,219 @@ describe('reduced motion', () => {
     window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
     expect(html()).toContain('width:0%');
     window.matchMedia = real;
+  });
+});
+
+/* ------------------------------ the phone form (below 768px) ------------------------------ */
+
+const realMatchMedia = window.matchMedia;
+/** Pretend the screen is a phone: every "max-width" query matches (so "min-width" ones and reduced motion do not). */
+const mockPhone = (on: boolean) => {
+  window.matchMedia = ((q: string) => ({ matches: on && /max-width/.test(q), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as never;
+};
+
+describe('CasesHero on a phone', () => {
+  beforeEach(() => mockPhone(true));
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+
+  it('top: logo mark and greeting, the total right under it, the small invite chip; no New case button (the bottom bar has it)', async () => {
+    useSettings.setState({ doctor: 'Yousef' });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    expect(host!.querySelector('section')!.hasAttribute('data-compact')).toBe(true);
+    const top = $('[data-testid="hero-top"]')!;
+    const parts = [top.querySelector('svg[aria-label="CaseCapture"]'), top.querySelector('h1'), top.querySelector('[data-invite-chip]'), top.querySelector('[aria-live="polite"]')];
+    expect(parts.every(Boolean)).toBe(true);
+    for (let i = 0; i < parts.length - 1; i++) expect(parts[i]!.compareDocumentPosition(parts[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
+    expect(top.querySelector('h1')!.className).toContain('truncate');
+    expect(top.querySelector('[data-invite-chip]')!.textContent).toBe('Invite +2');
+    expect(top.querySelector('[data-invite-chip]')!.getAttribute('aria-label')).toBe('Invite a colleague, get 2 free cases');
+    expect(button(/new case/i)).toBeUndefined();
+    expect($('[aria-live="polite"]')!.textContent).toBe('12 cases ready to use');
+    expect(host!.querySelectorAll('[data-invite-chip]')).toHaveLength(1);
+  });
+
+  it('the New case button is hidden on phones only: with the phone query off it is back', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    mockPhone(false);
+    await render();
+    expect(button(/new case/i)).toBeDefined();
+    expect(host!.querySelector('section')!.hasAttribute('data-compact')).toBe(false);
+    expect($('[data-testid="bar-plan"]')!.hasAttribute('data-compact')).toBe(false);
+  });
+
+  it('each source is one row: name, the Next tag, the value, and (only when it matters) a hint and a text button; no separate info line', async () => {
+    setup({ plan: { limit: 5, used: 5, endsInDays: 28 }, balance: 6000 });
+    await render();
+    const plan = bar('plan');
+    expect(plan.hasAttribute('data-compact')).toBe(true);
+    expect(plan.children).toHaveLength(2); // the row and the bar: nothing else
+    const row = plan.children[0] as HTMLElement;
+    expect(row.textContent).toContain('Monthly plan');
+    expect(row.textContent).toContain('0 of 5');
+    expect(row.textContent).toContain('Used up');
+    expect(row.textContent).not.toContain('ends'); // far away: no date
+    expect(row.textContent).not.toContain('using your credits');
+    const renew = plan.querySelector<HTMLElement>('[data-testid="action-plan-renew"]')!;
+    expect(row.contains(renew)).toBe(true);
+    expect(renew.className).toContain('after:-inset-y-2'); // 44px touch area
+    expect(plan.querySelector('[role="progressbar"]')!.className).toContain('h-[5px]');
+
+    const credits = bar('credits');
+    expect(credits.children).toHaveLength(2);
+    const crow = credits.children[0] as HTMLElement;
+    expect(crow.textContent).toContain('Credits');
+    expect(crow.textContent).toContain('Next');
+    expect(crow.textContent).toContain('12 credits');
+    expect(crow.querySelector('[data-testid="action-credits-recharge"]')).not.toBeNull();
+    // The evergreen line is not shown, but is kept in the tooltip and the accessible name.
+    expect(credits.textContent).not.toContain('Never expire');
+    expect(credits.getAttribute('title')).toContain('Never expire');
+    expect(credits.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toContain('Never expire');
+    expect(credits.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toContain('Credits wallet');
+  });
+
+  it('the plan end date shows as a small suffix only when it ends within a week', async () => {
+    setup({ plan: { limit: 5, used: 1, endsInDays: 3 }, balance: 0 });
+    await render();
+    expect(bar('plan').children[0]!.textContent).toMatch(/ends \d+ \w{3}/);
+    act(() => root?.unmount());
+    host!.remove();
+    setup({ plan: { limit: 5, used: 1, endsInDays: 20 }, balance: 0 });
+    await render();
+    expect(bar('plan').children[0]!.textContent).not.toContain('ends');
+  });
+
+  it('actions call the same handlers as before', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    await act(async () => $('[data-testid="action-credits-recharge"]')!.click());
+    expect(useCheckout.getState().target).toEqual({ kind: 'topup', topupAmount: 0 });
+    await act(async () => $('[data-testid="action-plan-renew"]')!.click());
+    expect(where).toBe('/subscription#plans');
+  });
+
+  it('the rewards box is one slim row, collapsed by default: level name, a small bar, 8/25, the streak and a chevron', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    const toggle = $('[data-testid="rewards-toggle"]')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect($('[data-testid="rewards-body"]')).toBeNull();
+    expect(toggle.textContent).toContain('Bronze');
+    expect(toggle.textContent).toContain('8/25');
+    expect($('[data-testid="streak-mini"]')).toBeNull(); // no streak recorded yet
+    expect(toggle.getAttribute('aria-label')).toContain('Bronze level: 8 of 25 cases');
+    // The mini bar is decoration inside the button: the button's own name carries the numbers.
+    expect(toggle.querySelector('[role="progressbar"]')).toBeNull();
+  });
+
+  it('tapping expands it (aria-expanded) to the next-reward line, the streak, the medals and the gifts earned, and the choice is remembered', async () => {
+    await kvSet(WEEKS_KEY, [weekKey(Date.now())]);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    const wallet = { balance: 6000, negative: false, pricePerCase: 500, casesLeft: 12, giftsEarned: 4, enabled: true, minTopup: 5000, topupAmounts: [], tiers: [], level: SILVER, currency: 'EGP', ledger: [] } as WalletResponse;
+    useBilling.setState({ wallet });
+    await render();
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect($('[data-testid="streak-mini"]')!.textContent).toBe('1');
+    await act(async () => $('[data-testid="rewards-toggle"]')!.click());
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('true');
+    const body = $('[data-testid="rewards-body"]')!;
+    expect(body.textContent).toContain('17 more cases to Silver: +2 free cases');
+    expect(body.querySelector('[data-testid="streak"]')).not.toBeNull();
+    expect(body.querySelectorAll('[data-medal]')).toHaveLength(5);
+    expect(body.textContent).toContain('4 gift cases earned so far');
+    expect(await kvGet(REWARDS_OPEN_KEY, false)).toBe(true);
+    // A fresh visit starts open, and tapping again closes it for good.
+    await remount();
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => $('[data-testid="rewards-toggle"]')!.click());
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('false');
+    expect(await kvGet(REWARDS_OPEN_KEY, true)).toBe(false);
+  });
+
+  it('a new gift opens it by itself with the glow, never hidden behind a tap; Got it brings it back to the remembered (closed) state', async () => {
+    await seen();
+    withGifts([referral('a')]);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('true');
+    expect($('[data-testid="rewards"]')!.hasAttribute('data-glow')).toBe(true);
+    expect($('[data-testid="gift-row"]')!.textContent).toContain('+2 free cases');
+    expect(await kvGet(REWARDS_OPEN_KEY, false)).toBe(false); // the dentist's own choice was not touched
+    await act(async () => $('[data-testid="gift-got-it"]')!.click());
+    await act(async () => new Promise((r) => setTimeout(r, 100)));
+    expect($('[data-testid="gift-row"]')).toBeNull();
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('false');
+    expect($('[data-testid="rewards"]')!.hasAttribute('data-glow')).toBe(false);
+  });
+
+  it('it also opens when a level is almost reached (the first time), and for a medal reached since the last visit', async () => {
+    setup({ plan: { limit: 5, used: 1 }, level: { ...SILVER, cases: 23 } });
+    await render();
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('true');
+    expect($('[data-testid="rewards-body"]')!.textContent).toContain('Only 2 more cases to Silver: +2 free cases');
+    expect($('[data-testid="level-spark"]')).not.toBeNull();
+    // Already pointed out before: it stays closed.
+    await kvSet(ALMOST_SEEN_KEY, 'Silver');
+    await remount();
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('false');
+    expect($('[data-testid="level-spark"]')).not.toBeNull(); // the spark on the mini bar stays
+    // A new medal (25 reached, 10 was the last one seen).
+    await kvSet(ALMOST_SEEN_KEY, null);
+    await kvSet(MEDAL_SEEN_KEY, 10);
+    act(() => root?.unmount());
+    host!.remove();
+    setup({ plan: { limit: 5, used: 1 }, level: { ...SILVER, cases: 26 } });
+    await render();
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('true');
+    expect(host!.querySelector('[data-new]')!.getAttribute('data-medal')).toBe('25');
+  });
+
+  it('celebrations off: the row still shows the level but no streak, no medals and no glow', async () => {
+    await kvSet(WEEKS_KEY, [weekKey(Date.now())]);
+    setup({ plan: { limit: 5, used: 1 }, level: SILVER }, { celebrations: false });
+    await render();
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect($('[data-testid="rewards-toggle"]')!.textContent).toContain('Bronze');
+    expect($('[data-testid="streak-mini"]')).toBeNull();
+    await act(async () => $('[data-testid="rewards-toggle"]')!.click());
+    expect($('[data-testid="medals"]')).toBeNull();
+    expect($('[data-testid="streak"]')).toBeNull();
+  });
+
+  it('the Plans page uses the same phone form without the greeting', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render('plans');
+    expect($('[data-testid="hero-top"]')).toBeNull();
+    expect(host!.querySelector('h1')).toBeNull();
+    expect(bar('credits').hasAttribute('data-compact')).toBe(true);
+    expect($('[data-testid="rewards"]')!.hasAttribute('data-compact')).toBe(true);
+    expect(host!.querySelector('section')!.firstElementChild!.getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('works in Arabic: short chip, short labels and values, the flipped Next tag', async () => {
+    await i18n.changeLanguage('ar');
+    useSettings.setState({ doctor: 'يوسف' });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    expect($('[data-invite-chip]')!.textContent).toBe(i18n.t('invite.chipMini', { count: 2 }));
+    expect($('[data-invite-chip]')!.textContent).toBe('ادعُ +2');
+    const crow = bar('credits').children[0]!;
+    expect(crow.textContent).toContain('الرصيد');
+    expect(crow.textContent).toContain('التالي');
+    expect(crow.querySelector('svg.rtl\\:-scale-x-100')).not.toBeNull();
+    expect(bar('plan').children[0]!.textContent).toContain('0 من 5');
+    expect(bar('plan').children[0]!.textContent).toContain('استُهلكت');
+    expect($('[data-testid="rewards-toggle"]')!.textContent).toContain('برونزي');
+    await i18n.changeLanguage('en');
   });
 });
