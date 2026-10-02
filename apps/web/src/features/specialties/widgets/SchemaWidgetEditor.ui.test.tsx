@@ -5,10 +5,11 @@ import i18n from '@/i18n';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import { deleteUserDb, kvSet, openUserDb } from '@/storage/db';
+import { ToastHost } from '@/ui/overlays';
 import { SchemaWidgetEditor } from './SchemaWidgetEditor';
 import { parseWidgetData, type WidgetData, type WidgetSchema } from './schema';
 import { CEPH_SCHEMA, ORTHO_SCHEMA } from './schemas';
-import { TOY } from './testSchema';
+import { TOY, TOY_REPEAT } from './testSchema';
 import { $, $$, blur, button, click, flush, mount, setupDom, typeInto, unmount } from './ui.testkit';
 
 let latest: WidgetData | undefined;
@@ -345,6 +346,127 @@ describe('edits go through onChange (so they are part of undo and autosave)', ()
     mount(<Harness def={CEPH_SCHEMA} initial={{ future: 'x', sna: 85 }} />);
     typeInto(input(/^SNB/), '80');
     expect(latest!.future).toBe('x');
+  });
+});
+
+describe('repeat: groups of fields', () => {
+  const groupEls = () => $$<HTMLElement>('article[data-group]').filter((a) => !a.parentElement?.closest('article[data-group]'));
+  const labelled = (el: HTMLElement, label: RegExp | string) => {
+    const l = $$<HTMLLabelElement>('label', el).find((x) => (typeof label === 'string' ? x.textContent === label : label.test(x.textContent ?? '')));
+    if (!l) throw new Error(`no label ${String(label)}`);
+    return document.getElementById(l.htmlFor) as HTMLInputElement;
+  };
+  const sites = () => (latest!.sites ?? []) as Record<string, unknown>[];
+  const initial = { sites: [{ id: 'a', tooth: ['36'], width: 7, diameter: 4.1 }, { id: 'b', width: 5, diameter: 4 }] };
+
+  it('shows one card per group with its own heading, fields, read-only calculation and prompts', () => {
+    mount(<Harness def={TOY_REPEAT} initial={{ sites: [...initial.sites, { id: 'c', diameter: 4 }] }} />);
+    const cards = groupEls();
+    expect(cards.map((c) => c.getAttribute('aria-label'))).toEqual(['Site 1 — 36', 'Site 2', 'Site 3']);
+    expect(labelled(cards[0], 'Bone width').value).toBe('7');
+    expect(labelled(cards[1], 'Bone width').value).toBe('5');
+    // the margin is worked out, shown as text, and has no input to type into
+    const margin = $('[data-readonly="margin"]', cards[1])!;
+    expect(margin.textContent).toContain('0.5 mm');
+    expect(margin.textContent).toContain('Under 1 mm');
+    expect($('input', margin)).toBeNull();
+    expect($('[data-readonly="margin"]', cards[2])!.textContent).toContain('Fill in the measurements above');
+    // a prompt is shown quietly in its own group
+    expect($('[data-note="info"]', cards[2])!.textContent).toBe('Width not recorded: confirm');
+    expect($('[data-note]', cards[0])).toBeNull();
+  });
+
+  it('typing in one group changes that group only, and the calculation follows', () => {
+    mount(<Harness def={TOY_REPEAT} initial={initial} />);
+    typeInto(labelled(groupEls()[1], 'Bone width'), '9');
+    expect(sites().map((g) => g.width)).toEqual([7, 9]);
+    expect($('[data-readonly="margin"]', groupEls()[1])!.textContent).toContain('2.5 mm');
+    typeInto(labelled(groupEls()[0], 'Diameter'), '');
+    expect('diameter' in sites()[0]).toBe(false);
+    expect(sites()[1].diameter).toBe(4);
+  });
+
+  it('adds a group with a new id, and adds a quick choice with its values', () => {
+    mount(<Harness def={TOY_REPEAT} initial={{ plan: 'molar' }} />);
+    expect(document.body.textContent).toContain('No sites yet.');
+    click(button('Add Site'));
+    expect(sites()).toHaveLength(1);
+    expect(sites()[0].id).toMatch(/^\w+$/);
+    click(button('Add Molar'));
+    expect(sites()).toHaveLength(2);
+    expect(sites()[1].tooth).toEqual(['16']);
+    expect(sites()[0].id).not.toBe(sites()[1].id);
+    expect(groupEls().map((c) => c.getAttribute('aria-label'))).toEqual(['Site 1', 'Site 2 — 16']);
+    // an empty group is kept (so it can be filled), but it is not "data"
+    expect(button('Add Site')!.disabled).toBe(false);
+  });
+
+  it('offers quick choices that depend on the parent, nested one level down', () => {
+    mount(<Harness def={TOY_REPEAT} initial={{ sites: [{ id: 'a', tooth: ['16'] }, { id: 'b', tooth: ['36'] }] }} />);
+    const [a, b] = groupEls();
+    expect(button('Add MB1', a)).toBeTruthy();
+    expect(button('Add MB1', b)).toBeNull(); // nothing preset for this tooth
+    click(button('Add MB2', a));
+    const canals = (sites()[0].canals ?? []) as Record<string, unknown>[];
+    expect(canals.map((c) => c.name)).toEqual(['MB2']);
+    expect(sites()[1].canals).toBeUndefined();
+    const nested = $$<HTMLElement>('article[data-group]', groupEls()[0]);
+    expect(nested.map((n) => n.getAttribute('aria-label'))).toEqual(['Canal MB2']);
+    typeInto(labelled(nested[0], 'Working length'), '22');
+    expect((sites()[0].canals as Record<string, unknown>[])[0].wl).toBe(22);
+  });
+
+  it('stops adding at the maximum and says so', () => {
+    mount(<Harness def={TOY_REPEAT} initial={{ sites: [1, 2, 3, 4].map((n) => ({ id: `s${n}`, width: 7 })) }} />);
+    expect(button('Add Site')!.disabled).toBe(true);
+    expect(document.body.textContent).toContain('Up to 4 are kept.');
+  });
+
+  it('moves a group up or down; ids stay with their values and the end buttons are disabled', () => {
+    mount(<Harness def={TOY_REPEAT} initial={initial} />);
+    expect(button('Move Site 1 — 36 up')!.disabled).toBe(true);
+    expect(button('Move Site 2 down')!.disabled).toBe(true);
+    click(button('Move Site 2 up'));
+    expect(sites().map((g) => [g.id, g.width])).toEqual([['b', 5], ['a', 7]]);
+    expect(groupEls().map((c) => c.getAttribute('aria-label'))).toEqual(['Site 1', 'Site 2 — 36']);
+    click(button('Move Site 1 down'));
+    expect(sites().map((g) => g.id)).toEqual(['a', 'b']);
+  });
+
+  it('removes a group and offers Undo, which puts it back', () => {
+    mount(
+      <>
+        <Harness def={TOY_REPEAT} initial={initial} />
+        <ToastHost />
+      </>,
+    );
+    click(button('Remove Site 1 — 36'));
+    expect(sites().map((g) => g.id)).toEqual(['b']);
+    expect(document.body.textContent).toContain('Removed Site 1 — 36');
+    click($$<HTMLButtonElement>('button').filter((b) => b.textContent === 'Undo').at(-1)!);
+    expect(sites().map((g) => g.id)).toEqual(['a', 'b']);
+    click(button('Remove Site 1 — 36'));
+    click(button('Remove Site 1'));
+    expect('sites' in latest!).toBe(false); // the last group takes the key with it
+    expect(document.body.textContent).toContain('No sites yet.');
+  });
+
+  it('offers usual entries while typing in a text field', () => {
+    mount(<Harness def={TOY_REPEAT} initial={{ sites: [{ id: 'a', tooth: ['16'], canals: [{ id: 'c', name: 'MB1' }] }] }} />);
+    const name = labelled($$<HTMLElement>('article[data-group]', groupEls()[0])[0], 'Name');
+    const list = document.getElementById(name.getAttribute('list')!)!;
+    expect($$('option', list).map((o) => o.getAttribute('value'))).toEqual(['MB1', 'MB2']);
+  });
+
+  it('is in Arabic, with number inputs still left-to-right', async () => {
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    mount(<Harness def={TOY_REPEAT} initial={initial} />);
+    expect(groupEls().map((c) => c.getAttribute('aria-label'))).toEqual(['موضع 1', 'موضع 2']);
+    expect(button('إضافة موضع')).toBeTruthy();
+    expect(button('نقل موضع 2 للأعلى')).toBeTruthy();
+    for (const inp of $$<HTMLInputElement>('input[inputmode="decimal"]')) expect(inp.getAttribute('dir')).toBe('ltr');
+    document.documentElement.dir = 'ltr';
   });
 });
 

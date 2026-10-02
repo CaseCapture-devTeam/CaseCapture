@@ -60,3 +60,55 @@ export const TOY: WidgetSchema = {
     },
   ],
 };
+
+/** A schema with a repeat (sites), a read-only computed field, a nested repeat (canals) and a review hook. Never imported by app code. */
+export const TOY_REPEAT: WidgetSchema = {
+  id: 'toyRepeat',
+  version: 1,
+  title: both('Toy sites', 'مواضع'),
+  slideTitle: both('Toy sites', 'مواضع'),
+  sections: [
+    {
+      id: 'sites',
+      title: both('Sites', 'المواضع'),
+      fields: [
+        { kind: 'text', key: 'plan', label: both('Plan', 'خطة') },
+        {
+          kind: 'repeat',
+          key: 'sites',
+          label: both('Sites', 'المواضع'),
+          itemLabel: both('Site', 'موضع'),
+          max: 4,
+          heading: (g, i) => both(`Site ${i + 1}${Array.isArray(g.tooth) && g.tooth[0] ? ` — ${g.tooth[0]}` : ''}`, `موضع ${i + 1}`),
+          quickAdd: (parent) => (parent.plan === 'molar' ? [{ label: 'Molar', values: { tooth: ['16'] } }] : [{ label: 'Premolar', values: { tooth: ['14'] } }]),
+          review: (g) => [
+            ...(g.width === undefined && g.diameter !== undefined ? [{ key: 'nowidth', tone: 'info' as const, text: both('Width not recorded: confirm', 'العرض غير مسجل') }] : []),
+            ...(typeof g.width === 'number' && g.width < 3 ? [{ key: 'tiny', tone: 'flag' as const, text: both('Ridge under 3 mm', 'أقل من 3 مم'), suggest: [{ target: 'findings' as const, text: 'Thin ridge' }] }] : []),
+          ],
+          fields: [
+            { kind: 'toothPicker', key: 'tooth', label: both('Tooth', 'السن') },
+            {
+              kind: 'number', key: 'width', label: both('Bone width', 'عرض العظم'), unit: 'mm', min: 1, max: 20,
+              bands: [{ when: { lt: 6 }, label: both('Narrow ridge', 'ضيق'), tone: 'flag', suggest: [{ target: 'problem', hint: 'Bone', text: 'Insufficient bone width' }] }],
+            },
+            { kind: 'number', key: 'diameter', label: both('Diameter', 'القطر'), unit: 'mm', min: 2, max: 8 },
+            {
+              kind: 'computed', key: 'margin', label: both('Bone left per side', 'العظم المتبقي'), unit: 'mm', min: -10, max: 10, readOnly: true, from: ['width', 'diameter'],
+              compute: (v) => (v.width !== undefined && v.diameter !== undefined ? (v.width - v.diameter) / 2 : undefined),
+              bands: [{ when: { lt: 1 }, label: both('Under 1 mm', 'أقل من 1'), tone: 'flag', suggest: [{ target: 'plan', hint: 'Augmentation', text: 'GBR' }] }],
+            },
+            {
+              kind: 'repeat', key: 'canals', label: both('Canals', 'القنوات'), itemLabel: both('Canal', 'قناة'), max: 6,
+              quickAdd: (parent) => (Array.isArray(parent.tooth) && parent.tooth[0] === '16' ? [{ label: 'MB1', values: { name: 'MB1' } }, { label: 'MB2', values: { name: 'MB2' } }] : []),
+              heading: (g, i) => both(typeof g.name === 'string' ? `Canal ${g.name}` : `Canal ${i + 1}`, `قناة ${i + 1}`),
+              fields: [
+                { kind: 'text', key: 'name', label: both('Name', 'الاسم'), maxLength: 6, suggestions: ['MB1', 'MB2'] },
+                { kind: 'number', key: 'wl', label: both('Working length', 'طول العمل'), unit: 'mm', min: 5, max: 35, norm: { low: 10, high: 30 } },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};

@@ -7,12 +7,14 @@ import { ISTYLES, WEB_FONTS } from '../styles';
 import { buildCaseHTML } from './buildCaseHtml';
 import { planDisplayRows } from '../planRows';
 import { WIDGET_DEFS } from '@/features/specialties/widgets/defs';
-import { caseWidgets, widgetSlides, widgetTable } from '@/features/specialties/widgets/slides';
+import { caseWidgets, pageTitle, widgetPages, widgetSlides } from '@/features/specialties/widgets/slides';
 
 /**
- * The "Clinical records" section of the web page: one card per widget that has data, in the case's own language, honouring
- * hidden slides and custom slide titles like every other section. Tables carry flagged cells; the tooth chart brings its
- * picture as inline SVG (print palette on its own white card), so the page needs no external file.
+ * The "Clinical records" section of the web page: one card per page of every widget that has data (a widget with several pages,
+ * like a tooth-by-tooth canal record or the two arches of the gum chart, gives several cards), in the case's own language,
+ * honouring hidden slides and custom slide titles like every other section. Tables carry flagged cells; the tooth chart and the
+ * gum chart bring their pictures as inline SVG (print palette on their own white card), so the page needs no external file.
+ * Quiet form prompts never appear here; only the tables do.
  */
 export function clinicalSections(ctx: DeckContext) {
   const { c } = ctx;
@@ -20,10 +22,23 @@ export function clinicalSections(ctx: DeckContext) {
   const lang = c.output?.lang === 'ar' ? 'ar' : 'en';
   return widgetSlides(ctx)
     .filter((w) => !hidden.has(`widget:${w.id}`))
-    .map((w) => {
-      const t = widgetTable(ctx, w.id)!;
-      const chart = WIDGET_DEFS[w.id].image?.(caseWidgets(ctx)[w.id], lang);
-      return { id: w.id, title: c.slides.titles[`widget:${w.id}`]?.trim() || w.title, head: t.head, rows: t.rows, svg: chart?.svg ?? '' };
+    .flatMap((w) => {
+      const def = WIDGET_DEFS[w.id];
+      const data = caseWidgets(ctx)[w.id];
+      const single = def.image?.(data, lang);
+      const many = def.images?.(data, lang, c) ?? {};
+      return widgetPages(ctx, w.id).map((p) => {
+        const keyed = (p.images ?? []).map((k) => many[k]).find(Boolean);
+        const chart = keyed ?? (p.images?.includes(w.id) ? single : undefined);
+        return {
+          id: w.id,
+          title: pageTitle(c.slides.titles[`widget:${w.id}`]?.trim() || w.title, p),
+          head: p.table.head,
+          rows: p.table.rows,
+          svg: chart?.svg ?? '',
+          note: p.note ?? '',
+        };
+      });
     });
 }
 

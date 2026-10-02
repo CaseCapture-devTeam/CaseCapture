@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { TOY } from './testSchema';
+import { TOY, TOY_REPEAT } from './testSchema';
 import {
+  addGroup,
   compareNorm,
+  moveGroup,
+  removeGroup,
   condMatches,
   formatNumber,
   interpret,
@@ -10,6 +13,8 @@ import {
   parseWidgetData,
   suggestions,
   toTable,
+  both,
+  type WidgetSchema,
 } from './schema';
 
 describe('numbers', () => {
@@ -246,5 +251,189 @@ describe('suggestions', () => {
     expect(suggestions(TOY, low, 'ortho').map((s) => s.text)).toContain('Maxillary deficiency');
     expect(suggestions(TOY, low, 'aligner').map((s) => s.text)).not.toContain('Maxillary deficiency');
     expect(suggestions(TOY, low).map((s) => s.text)).toContain('Maxillary deficiency');
+  });
+});
+
+describe('whole-widget reviews and text suggestions', () => {
+  const REVIEWED: WidgetSchema = {
+    id: 'rev',
+    version: 1,
+    title: both('Rev', 'ر'),
+    slideTitle: both('Rev', 'ر'),
+    review: (d) => [
+      ...(typeof d.a === 'number' && typeof d.b === 'number' && d.a + d.b > 10 ? [{ key: 'sum', tone: 'flag' as const, label: both('Impression', 'انطباع'), text: both('Sum over 10', 'المجموع فوق 10'), suggest: [{ target: 'findings' as const, text: 'Big sum' }] }] : []),
+      ...(d.a !== undefined && d.b === undefined ? [{ key: 'nob', tone: 'info' as const, text: both('b missing', 'ب ناقص') }] : []),
+      ...(d.a === 1 ? [{ key: 'named', tone: 'info' as const, label: both('Note', 'ملاحظة'), text: both('Labelled but quiet', 'مسمى وهادئ') }] : []),
+    ],
+    sections: [
+      {
+        id: 's',
+        title: both('S', 'س'),
+        fields: [
+          { kind: 'number', key: 'a', label: both('A', 'أ'), min: 0, max: 20 },
+          { kind: 'number', key: 'b', label: both('B', 'ب'), min: 0, max: 20 },
+          { kind: 'text', key: 'shade', label: both('Shade', 'لون'), suggest: (t) => (t.toUpperCase() === 'A2' ? [{ target: 'plan' as const, hint: 'Shade', text: 'A2' }] : []) },
+        ],
+      },
+    ],
+  };
+
+  it('runs the review on the parsed data and exposes the notes', () => {
+    expect(interpret(REVIEWED, { a: 8, b: 5 }).notes.map((n) => n.key)).toEqual(['sum']);
+    expect(interpret(REVIEWED, { a: 8 }).notes.map((n) => n.key)).toEqual(['nob']);
+    expect(interpret(REVIEWED, { a: '8', b: 'x' }).notes.map((n) => n.key)).toEqual(['nob']); // read from what was parsed
+    expect(interpret(REVIEWED, undefined).notes).toEqual([]);
+  });
+
+  it('writes flagged notes and labelled notes into the table (named by their label), not quiet ones', () => {
+    const t = toTable(REVIEWED, { a: 8, b: 5 }, 'en');
+    expect(t.rows.at(-1)).toEqual(['Impression', '', { text: 'Sum over 10', flag: true }]);
+    expect(toTable(REVIEWED, { a: 8, b: 5 }, 'ar').rows.at(-1)![0]).toBe('انطباع');
+    expect(JSON.stringify(toTable(REVIEWED, { a: 8 }, 'en').rows)).not.toContain('b missing');
+    expect(toTable(REVIEWED, { a: 1 }, 'en').rows.at(-1)).toEqual(['Note', '', { text: 'Labelled but quiet', flag: false }]);
+  });
+
+  it('takes the suggestions of a note, and of a text field', () => {
+    expect(suggestions(REVIEWED, { a: 8, b: 5 }).map((s) => s.id)).toEqual(['findings||big sum']);
+    expect(suggestions(REVIEWED, { shade: 'a2' }).map((s) => s.id)).toEqual(['plan|shade|a2']);
+    expect(suggestions(REVIEWED, { shade: 'zz' })).toEqual([]);
+  });
+});
+
+describe('repeat: lists of groups', () => {
+  const sites = (d: ReturnType<typeof parseWidgetData>) => d.sites as Record<string, unknown>[];
+
+  it('keeps each group’s id and values, and numbers a group that has no id', () => {
+    const d = parseWidgetData(TOY_REPEAT, { sites: [{ id: 'abc', width: '5,5', tooth: ['36'] }, { diameter: 4 }, { id: 'abc', width: 7 }] });
+    expect(sites(d).map((g) => g.id)).toEqual(['abc', 'g2', 'abcx']);
+    expect(sites(d)[0]).toEqual({ id: 'abc', width: 5.5, tooth: ['36'] });
+    expect(sites(d)[1]).toEqual({ id: 'g2', diameter: 4 });
+  });
+
+  it('drops groups and values it cannot read, never throws, and keeps simple unknown keys', () => {
+    const d = parseWidgetData(TOY_REPEAT, { sites: [5, 'x', null, [], { id: 'a b!', width: 'abc', diameter: 99, future: 'keep', deep: { no: 1 }, tooth: ['99'] }] });
+    expect(sites(d)).toEqual([{ id: 'g1', future: 'keep' }]);
+    for (const junk of [{ sites: 'x' }, { sites: {} }, { sites: [] }, { sites: null }]) expect('sites' in parseWidgetData(TOY_REPEAT, junk)).toBe(false);
+  });
+
+  it('stops at the maximum number of groups', () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, width: 7 }));
+    expect(sites(parseWidgetData(TOY_REPEAT, { sites: many }))).toHaveLength(4);
+  });
+
+  it('parses a nested repeat and drops a value outside its range inside it', () => {
+    const d = parseWidgetData(TOY_REPEAT, { sites: [{ id: 'a', canals: [{ id: 'c1', name: 'MB1', wl: 21 }, { name: 'DB', wl: 900 }] }] });
+    expect((sites(d)[0].canals as Record<string, unknown>[]).map((c) => [c.id, c.name, c.wl])).toEqual([['c1', 'MB1', 21], ['g2', 'DB', undefined]]);
+  });
+
+  it('never stores a read-only calculated value, even when it is in the data', () => {
+    const d = parseWidgetData(TOY_REPEAT, { sites: [{ id: 'a', width: 7, diameter: 4, margin: 9 }] });
+    expect('margin' in sites(d)[0]).toBe(false);
+  });
+
+  it('an empty group is not data; a group with a value is', () => {
+    expect(isFilled(TOY_REPEAT, { sites: [{ id: 'a' }] })).toBe(false);
+    expect(isFilled(TOY_REPEAT, { sites: [{ id: 'a', canals: [{ id: 'c' }] }] })).toBe(false);
+    expect(isFilled(TOY_REPEAT, { sites: [{ id: 'a', width: 7 }] })).toBe(true);
+    expect(isFilled(TOY_REPEAT, { sites: [{ id: 'a', canals: [{ id: 'c', name: 'MB1' }] }] })).toBe(true);
+    expect(isFilled(TOY_REPEAT, { plan: 'x' })).toBe(true);
+    expect(isFilled(TOY_REPEAT, { sites: 'junk' })).toBe(false);
+  });
+
+  it('reads every group on its own: values, a read-only calculation per group, flags, headings', () => {
+    const r = interpret(TOY_REPEAT, { sites: [{ id: 'a', tooth: ['36'], width: 7, diameter: 4.1 }, { id: 'b', width: 5, diameter: 4 }] });
+    const [a, b] = r.groups.sites;
+    expect(a.heading.en).toBe('Site 1 — 36');
+    expect(b.heading).toEqual({ en: 'Site 2', ar: 'موضع 2' });
+    expect(a.fields.margin).toMatchObject({ value: 1.5, status: 'none' }); // (7 − 4.1) / 2 = 1.45 → 1.5; not "calculated" (nothing to type over)
+    expect(a.fields.margin.derived).toBeUndefined();
+    expect(b.fields.margin).toMatchObject({ value: 0.5, status: 'flag' });
+    expect(b.fields.width.status).toBe('flag');
+    expect(b.findings.map((f) => f.key)).toEqual(['width', 'margin']);
+    expect(a.findings).toEqual([]);
+    // one group never reads another group’s numbers
+    const c = interpret(TOY_REPEAT, { sites: [{ id: 'a', width: 7 }, { id: 'b', diameter: 4 }] });
+    expect(c.groups.sites.every((g) => !g.fields.margin.filled)).toBe(true);
+  });
+
+  it('counts a repeat as one filled field, and every abnormal reading of its groups in its section', () => {
+    const r = interpret(TOY_REPEAT, { sites: [{ id: 'a', width: 5, diameter: 4 }, { id: 'b', width: 5.5, diameter: 4 }] });
+    expect(r.fields.sites).toMatchObject({ kind: 'repeat', filled: true, value: 2 });
+    expect(r.sections[0]).toEqual({ id: 'sites', filled: 1, total: 2, abnormal: 4 }); // two narrow ridges + two margins
+    expect(interpret(TOY_REPEAT, { sites: [{ id: 'a' }] }).fields.sites).toMatchObject({ filled: false, value: 0 });
+    expect(interpret(TOY_REPEAT, undefined).groups).toEqual({ sites: [] });
+  });
+
+  it('runs a group’s review and keeps its prompts apart from its readings', () => {
+    const r = interpret(TOY_REPEAT, { sites: [{ id: 'a', diameter: 4 }, { id: 'b', width: 8, diameter: 4 }] });
+    expect(r.groups.sites[0].notes.map((n) => n.key)).toEqual(['nowidth']);
+    expect(r.groups.sites[1].notes).toEqual([]);
+  });
+
+  it('reads a nested repeat inside its group', () => {
+    const r = interpret(TOY_REPEAT, { sites: [{ id: 'a', canals: [{ id: 'c1', name: 'MB1', wl: 8 }, { id: 'c2', name: 'DB', wl: 22 }] }] });
+    const canals = r.groups.sites[0].groups.canals;
+    expect(canals.map((c) => c.heading.en)).toEqual(['Canal MB1', 'Canal DB']);
+    expect(canals[0].fields.wl.status).toBe('low');
+    expect(r.sections[0].abnormal).toBe(1);
+  });
+
+  it('adds, removes and moves groups without touching their ids, and respects the maximum', () => {
+    let list = addGroup([], { width: 6 });
+    list = addGroup(list, { width: 7 });
+    list = addGroup(list);
+    expect(list).toHaveLength(3);
+    expect(new Set(list.map((g) => g.id)).size).toBe(3);
+    expect(list.every((g) => /^\w{1,40}$/.test(g.id))).toBe(true);
+    const [a, b, c] = list;
+    expect(moveGroup(list, b.id, -1).map((g) => g.id)).toEqual([b.id, a.id, c.id]);
+    expect(moveGroup(list, a.id, -1).map((g) => g.id)).toEqual([a.id, b.id, c.id]); // already first
+    expect(moveGroup(list, c.id, 1).map((g) => g.id)).toEqual([a.id, b.id, c.id]); // already last
+    expect(moveGroup(list, 'nope', 1)).toEqual(list);
+    expect(removeGroup(list, b.id).map((g) => g.id)).toEqual([a.id, c.id]);
+    expect(addGroup(list, {}, 3)).toHaveLength(3);
+    expect(list).toHaveLength(3); // the input is never changed
+    expect(moveGroup(list, a.id, 1)[0]).toBe(b);
+  });
+
+  it('survives a reorder: ids stay with their values after parse', () => {
+    const list = moveGroup(addGroup(addGroup([], { width: 6 }), { width: 9 }), 'x', 1);
+    const swapped = moveGroup(list, list[0].id, 1);
+    const d = parseWidgetData(TOY_REPEAT, { sites: swapped });
+    expect(sites(d).map((g) => [g.id, g.width])).toEqual([[list[1].id, 9], [list[0].id, 6]]);
+  });
+
+  it('tabulates one block per group: a heading row, the filled rows, then prompts; hides empty groups', () => {
+    const t = toTable(TOY_REPEAT, { sites: [{ id: 'a', tooth: ['36'], width: 5, diameter: 4 }, { id: 'e' }, { id: 'c', diameter: 4 }] }, 'en');
+    expect(t.head).toEqual(['Measure', 'Value', 'Interpretation']);
+    const labels = t.rows.map((r) => (typeof r[0] === 'string' ? r[0] : r[0].text));
+    expect(labels).toEqual(['Site 1 — 36', 'Tooth', 'Bone width', 'Diameter', 'Bone left per side', 'Site 3', 'Diameter']);
+    expect(t.rows[0]).toEqual([{ text: 'Site 1 — 36', head: true }, { text: '', head: true }, { text: '', head: true }]);
+    expect(t.rows[2]).toEqual(['Bone width', { text: '5 mm', flag: true }, { text: 'Narrow ridge', flag: true }]);
+    expect(t.rows[4]).toEqual(['Bone left per side', { text: '0.5 mm', flag: true }, { text: 'Under 1 mm', flag: true }]); // read-only: not "(calculated)"
+    // a quiet prompt is for the form only: it never reaches a slide or the web page
+    expect(JSON.stringify(t.rows)).not.toContain('Width not recorded');
+    expect(toTable(TOY_REPEAT, { sites: [{ id: 'a' }] }, 'en').rows).toEqual([]);
+  });
+
+  it('writes a FLAGGED prompt into the table as a Check row, counts it, and takes its suggestions', () => {
+    const data = { sites: [{ id: 'a', width: 2 }] };
+    const t = toTable(TOY_REPEAT, data, 'en');
+    expect(t.rows.at(-1)).toEqual(['Check', '', { text: 'Ridge under 3 mm', flag: true }]);
+    expect(toTable(TOY_REPEAT, data, 'ar').rows.at(-1)).toEqual(['للتأكد', '', { text: 'أقل من 3 مم', flag: true }]);
+    expect(interpret(TOY_REPEAT, data).sections[0].abnormal).toBe(2); // the narrow width and the prompt
+    expect(suggestions(TOY_REPEAT, data).map((x) => x.id)).toContain('findings||thin ridge');
+  });
+
+  it('puts nested groups under their group, and speaks Arabic', () => {
+    const t = toTable(TOY_REPEAT, { sites: [{ id: 'a', canals: [{ id: 'c', name: 'MB1', wl: 21 }] }] }, 'ar');
+    expect(t.rows.map((r) => (typeof r[0] === 'string' ? r[0] : r[0].text))).toEqual(['موضع 1', 'قناة 1', 'الاسم', 'طول العمل']);
+    expect(t.head[0]).toBe('القياس');
+  });
+
+  it('suggests from every group and from group prompts, once each', () => {
+    const s = suggestions(TOY_REPEAT, { sites: [{ id: 'a', width: 5, diameter: 4 }, { id: 'b', width: 5.5, diameter: 4.2 }] });
+    expect(s.map((x) => x.id)).toEqual(['problem|bone|insufficient bone width', 'plan|augmentation|gbr']);
+    expect(s[0].from).toEqual(['width']);
   });
 });

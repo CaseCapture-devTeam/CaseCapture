@@ -44,9 +44,9 @@ describe('Clinical step', () => {
     mount(<ClinicalStep />);
     expect($$('h3').map((h) => h.textContent)).toEqual(['Orthodontic analysis', 'Cephalometric analysis']);
     unmount();
-    startCase('endo'); // teeth (editor) + canals (no editor yet)
+    startCase('endo'); // the tooth chart and the root canal record
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Root canals']);
   });
 
   it('opens a case saved before widgets existed and saves into a fresh widgets object', () => {
@@ -95,7 +95,7 @@ describe('Clinical step', () => {
     const [ev] = await events();
     expect(ev.data).toEqual({ feature: 'clinical_widget', specialty: 'ortho' });
     expect(syncEventSchema.safeParse({ id: ev.id, type: ev.type, at: ev.at, data: ev.data }).success).toBe(true);
-    expect(JSON.stringify(ev)).not.toMatch(/85|sna|ceph/i);
+    expect(JSON.stringify(ev.data)).not.toMatch(/85|sna|ceph/i); // no values (the id is a random UUID, which can contain anything)
 
     // more edits, clearing and refilling: still just the one
     typeInto(sna(), '86');

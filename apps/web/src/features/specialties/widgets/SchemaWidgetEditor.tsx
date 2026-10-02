@@ -8,30 +8,36 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, Check, Flag, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Flag, Info, Plus, Trash2, X } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { Button, Checkbox, Input, cx } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
 import type { WidgetEditorProps } from './editors';
 import {
   STATUS_WORDS,
+  addGroup,
   formatNumber,
   interpret,
+  moveGroup,
   normText,
   parseNumber,
   parseWidgetData,
   pick,
+  removeGroup,
   suggestions,
   type Field,
   type FieldResult,
+  type Group,
+  type GroupReading,
   type Lang,
   type NumberField,
   type ComputedField,
+  type RepeatField,
+  type Suggested,
   type ScoreField,
   type SelectField,
   type TextField,
   type ToothPickerField,
-  type WidgetData,
   type WidgetSchema,
 } from './schema';
 import { applySuggestion, placementOf } from './suggest';
@@ -306,28 +312,196 @@ function TextInput({ f, value, lang, onSet }: { f: TextField; value: string; lan
       <label htmlFor={id} className="text-[13px] font-semibold text-ink-2">
         {pick(f.label, lang)}
       </label>
-      <Input id={id} value={value} maxLength={f.maxLength ?? 80} onChange={(e) => onSet(e.target.value)} />
+      <Input id={id} value={value} maxLength={f.maxLength ?? 80} list={f.suggestions?.length ? `${id}-list` : undefined} autoComplete="off" onChange={(e) => onSet(e.target.value)} />
+      {f.suggestions?.length ? (
+        <datalist id={`${id}-list`}>
+          {f.suggestions.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+      ) : null}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- calculated line (never typed) */
+
+function ReadOnlyValue({ f, r, lang }: { f: ComputedField; r: FieldResult; lang: Lang }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const decimals = f.decimals ?? 1;
+  return (
+    <div className="flex flex-col gap-1.5" data-readonly={f.key}>
+      <span id={id} className="text-[13px] font-semibold text-ink-2">
+        {pick(f.label, lang)}
+      </span>
+      <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] border border-dashed border-line bg-surface-2 px-3.5 py-1.5" aria-labelledby={id} role="group">
+        {r.filled ? (
+          <>
+            <output dir="ltr" className="text-[15px] font-bold tabular-nums text-ink">
+              {r.display.en}
+            </output>
+            <StatusPill r={r} lang={lang} />
+          </>
+        ) : (
+          <span className="text-[13px] text-ink-3">{t('widgets.repeat.waiting')}</span>
+        )}
+        {f.norm && r.filled && <span className="text-[12.5px] text-ink-3">{t('widgets.norm', { value: isolate(normText(f.norm, decimals, f.unit)) })}</span>}
+      </div>
+      {r.interpretation && <p className="text-[13px] font-semibold text-ink">{pick(r.interpretation, lang)}</p>}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- groups (repeat) */
+
+/** The values the form is editing and what they read like: the whole widget, or one group of a repeat. */
+interface Scope {
+  data: Record<string, unknown>;
+  results: Record<string, FieldResult>;
+  groups: Record<string, GroupReading[]>;
+  set: (key: string, v: unknown) => void;
+}
+
+const isEmptyValue = (v: unknown): boolean => v === undefined || v === '' || (Array.isArray(v) && !v.length) || (!!v && typeof v === 'object' && !Array.isArray(v) && !Object.values(v).some(Boolean));
+
+/** `obj` with one value set, or removed when the value is empty. Never changes `obj`. */
+function withValue<T extends Record<string, unknown>>(obj: T, key: string, v: unknown): T {
+  const next: Record<string, unknown> = { ...obj };
+  if (isEmptyValue(v)) delete next[key];
+  else next[key] = v;
+  return next as T;
+}
+
+function GroupNotes({ notes, lang }: { notes: GroupReading['notes']; lang: Lang }) {
+  const shown = notes.filter((n) => n.text);
+  if (!shown.length) return null;
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {shown.map((n) => (
+        <li key={n.key} data-note={n.tone} className={cx('flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold', n.tone === 'flag' ? 'bg-danger-soft text-danger' : 'bg-surface-2 text-ink-2')}>
+          {n.tone === 'flag' ? <Flag className="mt-0.5 size-4 shrink-0" aria-hidden /> : <Info className="mt-0.5 size-4 shrink-0" aria-hidden />}
+          <span>{pick(n.text, lang)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function RepeatEditor({ f, list, groups, parent, lang, onList }: { f: RepeatField; list: Group[]; groups: GroupReading[]; parent: Record<string, unknown>; lang: Lang; onList: (next: Group[]) => void }) {
+  const { t } = useTranslation();
+  const titleId = useId();
+  const max = f.max ?? 40;
+  const item = pick(f.itemLabel, lang);
+  const quick = f.quickAdd?.(parent) ?? [];
+  const add = (values: Record<string, unknown> = {}) => onList(addGroup(list, values, max));
+
+  const remove = (g: Group, heading: string) => {
+    const before = list;
+    onList(removeGroup(list, g.id));
+    toast(t('widgets.repeat.removedToast', { item: heading }), { action: { label: t('widgets.suggested.undo'), run: () => onList(before) } });
+  };
+
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 sm:col-span-2 xl:col-span-3">
+      <h5 id={titleId} className="text-[13.5px] font-bold text-ink">
+        {pick(f.label, lang)}
+      </h5>
+      {list.length === 0 && <p className="text-[13px] text-ink-3">{t('widgets.repeat.empty', { items: pick(f.label, lang).toLowerCase() })}</p>}
+      {list.map((g, i) => {
+        const gr = groups[i];
+        const heading = gr ? pick(gr.heading, lang) : `${item} ${i + 1}`;
+        const scope: Scope = { data: g, results: gr?.fields ?? {}, groups: gr?.groups ?? {}, set: (key, v) => onList(list.map((x) => (x.id === g.id ? withValue(x, key, v) : x))) };
+        return (
+          <article key={g.id} data-group={g.id} aria-label={heading} className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2/50 p-3 sm:p-4">
+            <header className="flex items-center justify-between gap-2">
+              <h6 className="text-[14px] font-bold text-ink">{heading}</h6>
+              <div className="flex items-center gap-0.5">
+                <Button variant="ghost" size="sm" className="!px-2" aria-label={t('widgets.repeat.moveUp', { item: heading })} disabled={i === 0} onClick={() => onList(moveGroup(list, g.id, -1))}>
+                  <ArrowUp className="size-4" aria-hidden />
+                </Button>
+                <Button variant="ghost" size="sm" className="!px-2" aria-label={t('widgets.repeat.moveDown', { item: heading })} disabled={i === list.length - 1} onClick={() => onList(moveGroup(list, g.id, 1))}>
+                  <ArrowDown className="size-4" aria-hidden />
+                </Button>
+                <Button variant="ghost" size="sm" className="!px-2" aria-label={t('widgets.repeat.remove', { item: heading })} onClick={() => remove(g, heading)}>
+                  <Trash2 className="size-4" aria-hidden />
+                </Button>
+              </div>
+            </header>
+            {gr && <GroupNotes notes={gr.notes} lang={lang} />}
+            <FieldsGrid fields={f.fields} scope={scope} lang={lang} />
+          </article>
+        );
+      })}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" size="sm" icon={<Plus className="size-4" />} disabled={list.length >= max} onClick={() => add()}>
+          {t('widgets.repeat.add', { item })}
+        </Button>
+        {list.length < max &&
+          quick.map((q) => (
+            <Button key={q.label} variant="soft" size="sm" onClick={() => add(q.values)}>
+              {t('widgets.repeat.addNamed', { name: q.label })}
+            </Button>
+          ))}
+        {list.length >= max && <span className="text-[12.5px] text-ink-3">{t('widgets.repeat.maxReached', { count: max })}</span>}
+      </div>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------- one field, any kind */
+
+function FieldView({ f, scope, lang }: { f: Field; scope: Scope; lang: Lang }) {
+  const r = scope.results[f.key];
+  const raw = scope.data[f.key];
+  if (!r) return null;
+  switch (f.kind) {
+    case 'number':
+    case 'computed':
+      if (f.kind === 'computed' && f.readOnly) return <ReadOnlyValue f={f} r={r} lang={lang} />;
+      return <NumberInput f={f} r={r} lang={lang} own={typeof raw === 'number'} value={typeof raw === 'number' ? raw : typeof r.value === 'number' ? r.value : undefined} onSet={(n) => scope.set(f.key, n)} />;
+    case 'select': {
+      const current = Array.isArray(raw) ? (raw as string[]) : typeof raw === 'string' ? [raw] : [];
+      return <SelectChips f={f} r={r} current={current} lang={lang} onSet={(v) => scope.set(f.key, f.multi ? v : v[0])} />;
+    }
+    case 'score':
+      return <ScoreItems f={f} r={r} lang={lang} current={(raw as Record<string, boolean>) ?? {}} onSet={(v) => scope.set(f.key, v)} />;
+    case 'toothPicker':
+      return <TeethField f={f} r={r} lang={lang} current={Array.isArray(raw) ? (raw as string[]) : []} onSet={(v) => scope.set(f.key, v)} />;
+    case 'text':
+      return <TextInput f={f} lang={lang} value={typeof raw === 'string' ? raw : ''} onSet={(v) => scope.set(f.key, v)} />;
+    case 'repeat':
+      return <RepeatEditor f={f} lang={lang} list={Array.isArray(raw) ? (raw as Group[]) : []} groups={scope.groups[f.key] ?? []} parent={scope.data} onList={(l) => scope.set(f.key, l)} />;
+  }
+}
+
+function FieldsGrid({ fields, scope, lang }: { fields: readonly Field[]; scope: Scope; lang: Lang }) {
+  return (
+    <div className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+      {fields.map((f) => (
+        <FieldView key={f.key} f={f} scope={scope} lang={lang} />
+      ))}
     </div>
   );
 }
 
 /* ---------------------------------------------------------------- suggestions */
 
-function SuggestionStrip({ def, data, onChange, specialty }: { def: WidgetSchema; data: WidgetData; onChange: (v: WidgetData) => void; specialty: string }) {
+export function SuggestionStrip({ suggested, dismissed: dismissedList, onDismissed, specialty }: { suggested: Suggested[]; dismissed: readonly string[] | undefined; onDismissed: (next: string[]) => void; specialty: string }) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c);
   const [showDismissed, setShowDismissed] = useState(false);
   const sp = getSpecialty(specialty);
-  const dismissed = useMemo(() => new Set(data._dismissed ?? []), [data._dismissed]);
+  const dismissed = useMemo(() => new Set(dismissedList ?? []), [dismissedList]);
 
   const items = useMemo(() => {
     if (!c) return [];
-    return suggestions(def, data, specialty)
+    return suggested
       .map((s) => ({ s, p: placementOf(c, sp, s) }))
       .filter((x): x is { s: (typeof x)['s']; p: NonNullable<(typeof x)['p']> } => !!x.p);
     // `sp` comes from the store by id: it only changes with the owner's content, which also changes `c`'s renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c, def, data, specialty]);
+  }, [c, suggested, specialty]);
 
   const open = items.filter((x) => !dismissed.has(x.s.id));
   const hiddenCount = items.length - open.length;
@@ -345,7 +519,7 @@ function SuggestionStrip({ def, data, onChange, specialty }: { def: WidgetSchema
       action: { label: t('widgets.suggested.undo'), run: () => useEditor.getState().undo() },
     });
   };
-  const dismiss = (id: string) => onChange({ ...data, _dismissed: [...dismissed, id] });
+  const dismiss = (id: string) => onDismissed([...dismissed, id]);
 
   return (
     <section aria-labelledby="sugg-title" className="rounded-xl border border-accent/30 bg-accent-soft/40 p-3 sm:p-4">
@@ -369,7 +543,7 @@ function SuggestionStrip({ def, data, onChange, specialty }: { def: WidgetSchema
                 type="button"
                 disabled={x.p.present}
                 aria-label={x.p.present ? t('widgets.suggested.addedAria', { text: x.s.text, where: where(x.p) }) : t('widgets.suggested.addAria', { text: x.s.text, where: where(x.p) })}
-                onClick={() => (isDismissed ? onChange({ ...data, _dismissed: [...dismissed].filter((d) => d !== x.s.id) }) : add(x))}
+                onClick={() => (isDismissed ? onDismissed([...dismissed].filter((d) => d !== x.s.id)) : add(x))}
                 className={cx(
                   'flex min-h-11 flex-col items-start justify-center px-3 py-1 text-start outline-none transition-colors',
                   'focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-accent/50',
@@ -407,33 +581,9 @@ export function SchemaWidgetEditor({ def, value, onChange, specialty }: WidgetEd
   const lang = toLang(i18n.language);
   const data = useMemo(() => parseWidgetData(def, value), [def, value]);
   const reading = useMemo(() => interpret(def, data), [def, data]);
+  const suggested = useMemo(() => suggestions(def, data, specialty), [def, data, specialty]);
 
-  const setField = (key: string, v: unknown) => {
-    const next: WidgetData = { ...data };
-    if (v === undefined || (Array.isArray(v) && !v.length) || (v && typeof v === 'object' && !Array.isArray(v) && !Object.values(v).some(Boolean)) || v === '') delete next[key];
-    else next[key] = v;
-    onChange(next);
-  };
-
-  const renderField = (f: Field) => {
-    const r = reading.fields[f.key];
-    switch (f.kind) {
-      case 'number':
-      case 'computed':
-        return <NumberInput key={f.key} f={f} r={r} lang={lang} own={typeof data[f.key] === 'number'} value={typeof data[f.key] === 'number' ? (data[f.key] as number) : typeof r.value === 'number' ? r.value : undefined} onSet={(n) => setField(f.key, n)} />;
-      case 'select': {
-        const raw = data[f.key];
-        const current = Array.isArray(raw) ? (raw as string[]) : typeof raw === 'string' ? [raw] : [];
-        return <SelectChips key={f.key} f={f} r={r} current={current} lang={lang} onSet={(v) => setField(f.key, f.multi ? v : v[0])} />;
-      }
-      case 'score':
-        return <ScoreItems key={f.key} f={f} r={r} lang={lang} current={(data[f.key] as Record<string, boolean>) ?? {}} onSet={(v) => setField(f.key, v)} />;
-      case 'toothPicker':
-        return <TeethField key={f.key} f={f} r={r} lang={lang} current={Array.isArray(data[f.key]) ? (data[f.key] as string[]) : []} onSet={(v) => setField(f.key, v)} />;
-      case 'text':
-        return <TextInput key={f.key} f={f} lang={lang} value={typeof data[f.key] === 'string' ? (data[f.key] as string) : ''} onSet={(v) => setField(f.key, v)} />;
-    }
-  };
+  const scope: Scope = { data, results: reading.fields, groups: reading.groups, set: (key, v) => onChange(withValue(data, key, v)) };
 
   return (
     <div className="flex flex-col gap-5">
@@ -443,7 +593,8 @@ export function SchemaWidgetEditor({ def, value, onChange, specialty }: WidgetEd
           {pick(reading.headline, lang)}
         </p>
       )}
-      <SuggestionStrip def={def} data={data} onChange={onChange} specialty={specialty} />
+      <GroupNotes notes={reading.notes} lang={lang} />
+      <SuggestionStrip suggested={suggested} dismissed={data._dismissed} onDismissed={(d) => onChange({ ...data, _dismissed: d })} specialty={specialty} />
       {def.sections.map((sec, si) => {
         const sum = reading.sections[si];
         return (
@@ -457,7 +608,7 @@ export function SchemaWidgetEditor({ def, value, onChange, specialty }: WidgetEd
                 {sum.abnormal > 0 && <span className="font-semibold text-warn"> · {t('widgets.outsideNorm', { count: sum.abnormal })}</span>}
               </p>
             </div>
-            <div className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">{sec.fields.map(renderField)}</div>
+            <FieldsGrid fields={sec.fields} scope={scope} lang={lang} />
           </section>
         );
       })}

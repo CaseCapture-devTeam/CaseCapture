@@ -96,7 +96,7 @@ export function buildCaseHTML(data: any): string {
   // Clinical records: widget tables (flagged readings highlighted) and, for the tooth chart, its picture as inline SVG.
   const clin=(data.clinical||[]).filter(w=>w&&w.rows&&w.rows.length);
   if(clin.length){
-    const cell=(c,i)=>{const o=(c&&typeof c==='object')?c:{text:c};const tag=i?'td':'th';return `<${tag}${i?'':' scope="row"'} class="${o.flag?'flag':''}">${esc(o.text)}</${tag}>`;};
+    const cell=(c,i)=>{const o=(c&&typeof c==='object')?c:{text:c};const tag=i?'td':'th';return `<${tag}${i?'':' scope="row"'} class="${o.head?'grp':o.flag?'flag':''}">${esc(o.text)}</${tag}>`;};
     sections.push(`
     <section class="sec clinical" data-name="${esc(data.clinicalTitle||'Clinical records')}">
       <h2 class="stitle reveal"><span class="pre">${esc(data.clinicalPre||'Clinical')}</span> ${esc(data.clinicalHeading||'Records')}</h2>
@@ -105,6 +105,7 @@ export function buildCaseHTML(data: any): string {
           <h3>${esc(w.title)}</h3>
           ${w.svg?`<div class="clin-pic">${w.svg}</div>`:''}
           <div class="clin-scroll"><table class="clin-tbl"><thead><tr>${w.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${w.rows.map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table></div>
+          ${w.note?`<p class="clin-note">${esc(w.note)}</p>`:''}
         </article>`).join('')}
       </div>
     </section>`);
@@ -249,6 +250,8 @@ body.light .glow{opacity:.2}
 .clin-tbl thead th{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
 .clin-tbl tbody th{font-weight:700;color:var(--ink)}
 .clin-tbl td.flag{color:#e0483f;background:rgba(244,80,80,.1);font-weight:600}
+.clin-tbl .grp{background:rgba(127,127,127,.14);font-weight:700;color:var(--ink)}
+.clin-note{margin-top:12px;font-size:13.5px;line-height:1.55;color:var(--mut)}
 .closing{text-align:center}
 .thanks{font-family:var(--script);font-size:clamp(46px,9vw,110px);color:var(--ink);z-index:2}
 .genby{margin-top:18px;color:var(--mut);letter-spacing:.24em;text-transform:uppercase;font-size:12px;z-index:2}
