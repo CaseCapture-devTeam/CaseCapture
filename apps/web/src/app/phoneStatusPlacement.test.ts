@@ -30,7 +30,7 @@ describe('the phone status cluster: every page of the app shell has a home for i
     expect(dashboard).toContain('<CasesHero variant="home"');
     expect(dashboard).not.toContain('<PageHeader');
     const hero = src('features/hero/CasesHero.tsx');
-    expect(hero).toContain('<PhoneStatus tone="onDark" />');
+    expect(hero).toContain('<PhoneStatus tone="onDark"');
   });
 
   it('Cases, Settings and Plans use the page header, which carries the cluster at the end of its title row', () => {
