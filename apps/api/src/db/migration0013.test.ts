@@ -35,7 +35,7 @@ async function freshAtVersion12(): Promise<{ db: Db; close: () => void }> {
 }
 
 describe('migration 0013 (marketing email consent, email delivery columns)', () => {
-  it('comes right after the Autopilot migration (0012) and is the latest', () => {
+  it('comes right after the Autopilot migration (0012)', () => {
     const journal = JSON.parse(readFileSync(path.join(DRIZZLE, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; tag: string }[] };
     expect(journal.entries[12]).toMatchObject({ idx: 12, tag: '0012_autopilot_whatsapp' });
     expect(journal.entries[13]).toMatchObject({ idx: 13, tag: TAG });
