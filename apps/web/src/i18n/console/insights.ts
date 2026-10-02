@@ -132,6 +132,7 @@ const en = {
     photo_edit: 'Photo edited',
     before_after: 'Before/after picture made',
     clinical_widget: 'Clinical tool filled in',
+    specialty_template: 'Specialty template customised',
   },
   hours: {
     title: 'Busiest hours and days',
@@ -298,6 +299,7 @@ const ar = {
     photo_edit: 'تعديل صورة',
     before_after: 'إنشاء صورة قبل/بعد',
     clinical_widget: 'تعبئة أداة سريرية',
+    specialty_template: 'تخصيص قالب تخصص',
   },
   hours: {
     title: 'أكثر الساعات والأيام ازدحامًا',

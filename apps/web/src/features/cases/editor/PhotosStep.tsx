@@ -19,9 +19,14 @@ const BeforeAfterDialog = lazy(() => import('@/features/photos/editor/BeforeAfte
 export function PhotosStep() {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;
-  const photos = useEditor((s) => s.photos);
+  const storedPhotos = useEditor((s) => s.photos);
   const sp = getSpecialty(c.specialty);
   const cats = useMemo(() => photoCategoriesFor(sp), [sp]);
+  // A photo whose category the specialty no longer has (the dentist removed it from their template) is shown under "Don't use", as the export treats it. The photo itself is untouched.
+  const photos = useMemo(() => {
+    const known = new Set(cats.map((x) => x.id));
+    return storedPhotos.some((p) => !known.has(p.category)) ? storedPhotos.map((p) => (known.has(p.category) ? p : { ...p, category: 'unused' })) : storedPhotos;
+  }, [storedPhotos, cats]);
   const isTouch = useMediaQuery('(pointer: coarse)');
   const openLb = useLightbox((s) => s.open);
 

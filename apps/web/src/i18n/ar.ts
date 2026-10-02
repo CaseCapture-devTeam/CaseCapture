@@ -5,6 +5,7 @@ import { support } from './support';
 import { accountExtra, appConfig, authExtra, legal, profile } from './console/misc';
 import { driveI18n } from '@/features/drive/i18n';
 import { photoEditorI18n } from '@/features/photos/editor/i18n';
+import { templatesI18n } from '@/features/templates/i18n';
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
@@ -155,7 +156,7 @@ const ar = {
     lockedDesign: 'رقِّ باقتك لفتح هذا التصميم', lockedDesignsHint: 'التصاميم التي عليها قفل ليست ضمن باقتك. رقِّ باقتك لفتحها.',
   },
   settings: {
-    title: 'الإعدادات', account: 'الحساب', profile: 'الملف والهوية', defaults: 'الافتراضيات', learning: 'ما تعلّمه كيس كابتشر', appearance: 'المظهر', data: 'البيانات والخصوصية', templates: 'قوالب التخصصات',
+    title: 'الإعدادات', account: 'الحساب', profile: 'الملف والهوية', defaults: 'الافتراضيات', learning: 'ما تعلّمه كيس كابتشر', appearance: 'المظهر', data: 'البيانات والخصوصية', templates: 'قوالب تخصصي',
     doctor: 'اسمك', doctorHint: 'يُستخدم في «تقديم» للحالات الجديدة.', clinic: 'اسم العيادة', clinicHint: 'يُطبع في تذييل كل شريحة.', logo: 'شعار العيادة', logoHint: 'يظهر في شريحة الغلاف بدلًا من شعار كيس كابتشر.', uploadLogo: 'رفع الشعار', removeLogo: 'إزالة',
     defaultSpecialty: 'التخصص الافتراضي', defaultFormats: 'الصيغ الافتراضية', theme: 'السمة', light: 'فاتح', dark: 'داكن', system: 'تلقائي', language: 'اللغة',
     learningHint: 'القيم التي تستخدمها كثيرًا تنتقل لمقدمة الاقتراحات. يمكنك تثبيت أو إخفاء أو نسيان أي منها.', learnedEmpty: 'لم يتم تعلم شيء بعد — يمتلئ هذا القسم أثناء عملك.', forget: 'نسيان', resetLearning: 'إعادة ضبط التعلم', resetLearningConfirm: 'نسيان كل ما تعلمه كيس كابتشر عن تفضيلاتك؟', learningReset: 'تمت إعادة ضبط التعلم', uses: '{{count}} استخدام',
@@ -240,6 +241,7 @@ const ar = {
   appConfig: appConfig.ar,
   drive: driveI18n.ar,
   photoEditor: photoEditorI18n.ar,
+  specialtyTemplates: templatesI18n.ar,
   sync: {
     title: 'حالة المزامنة',
     synced: 'كل شيء متزامن', waiting: '{{count}} بانتظار الإرسال', syncing: 'جارٍ المزامنة…', offline: 'بدون إنترنت',

@@ -3,6 +3,7 @@ import { support } from './support';
 import { accountExtra, appConfig, authExtra, legal, profile } from './console/misc';
 import { driveI18n } from '@/features/drive/i18n';
 import { photoEditorI18n } from '@/features/photos/editor/i18n';
+import { templatesI18n } from '@/features/templates/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
@@ -151,7 +152,7 @@ const en = {
     lockedDesign: 'Upgrade to unlock', lockedDesignsHint: 'Designs marked with a lock are not part of your plan. Upgrade to unlock them.',
   },
   settings: {
-    title: 'Settings', account: 'Account', profile: 'Profile & branding', defaults: 'Defaults', learning: 'What CaseCapture learned', appearance: 'Appearance', data: 'Data & privacy', templates: 'Specialty templates',
+    title: 'Settings', account: 'Account', profile: 'Profile & branding', defaults: 'Defaults', learning: 'What CaseCapture learned', appearance: 'Appearance', data: 'Data & privacy', templates: 'My specialty templates',
     doctor: 'Your name', doctorHint: 'Used for “Presented by” on new cases.', clinic: 'Clinic name', clinicHint: 'Printed on every slide footer.', logo: 'Clinic logo', logoHint: 'Shown on the cover slide instead of the CaseCapture mark.', uploadLogo: 'Upload logo', removeLogo: 'Remove',
     defaultSpecialty: 'Default specialty', defaultFormats: 'Default formats', theme: 'Theme', light: 'Light', dark: 'Dark', system: 'Auto', language: 'Language',
     learningHint: 'Values you use often move to the front of suggestions. Pin, hide or forget anything here.', learnedEmpty: 'Nothing learned yet — it fills up as you work.', forget: 'Forget', resetLearning: 'Reset all learning', resetLearningConfirm: 'Forget everything CaseCapture learned about your preferences?', learningReset: 'Learning reset', uses: '{{count}} uses',
@@ -236,6 +237,7 @@ const en = {
   appConfig: appConfig.en,
   drive: driveI18n.en,
   photoEditor: photoEditorI18n.en,
+  specialtyTemplates: templatesI18n.en,
   sync: {
     title: 'Sync status',
     synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline',

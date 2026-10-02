@@ -22,6 +22,7 @@ describe('syncEventSchema', () => {
       ev('feature_used', { feature: 'photo_edit', specialty: 'ortho' }),
       ev('feature_used', { feature: 'before_after' }),
       ev('feature_used', { feature: 'clinical_widget', specialty: 'ortho' }),
+      ev('feature_used', { feature: 'specialty_template', specialty: 'ortho' }),
     ];
     for (const e of good) expect(syncEventSchema.safeParse(e).success, JSON.stringify(e)).toBe(true);
   });

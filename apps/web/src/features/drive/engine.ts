@@ -529,6 +529,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       hookTable(db.cases, ['creating', 'updating']);
       hookTable(db.photos, ['creating', 'updating', 'deleting']);
       hookTable(db.tombstones, ['creating']);
+      // A change to the dentist's own specialty templates is a change to the library file (its hash includes them): back it up soon.
+      hookTable(db.templates, ['creating', 'updating', 'deleting']);
       interval = setInterval(() => {
         if (!sticky && deps.isOnline()) void runPass();
       }, EVERY_MS);

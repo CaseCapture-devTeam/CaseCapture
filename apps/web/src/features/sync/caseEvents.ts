@@ -14,7 +14,8 @@ import { ensureSyncId } from './syncId';
 type Feature = (typeof FEATURES)[number];
 
 async function caseTypeIndex(specialtyId: string, caseType: string): Promise<number> {
-  const types = BUILT_IN_SPECIALTIES[specialtyId]?.caseTypes ?? (await db.templates.get(specialtyId))?.caseTypes ?? [];
+  // The dentist's own copy first (their case types may differ from the standard), then the built-in list.
+  const types = (await db.templates.get(specialtyId))?.caseTypes ?? BUILT_IN_SPECIALTIES[specialtyId]?.caseTypes ?? [];
   return Math.min(20, Math.max(0, types.indexOf(caseType)));
 }
 

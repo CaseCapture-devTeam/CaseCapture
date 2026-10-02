@@ -1,0 +1,138 @@
+import type { Specialty } from '@/features/specialties/catalog';
+import { db, type CustomTemplate } from '@/storage/db';
+import { useSpecialties } from '@/app/stores';
+import { useContent } from '@/features/content/store';
+import { standardSpecialty } from '@/features/content/merge';
+import { addNewItems, addedCount, diffSections, effectiveBase, hasChanges, rebase, type ListChange } from './diff';
+import { fromDraft, initialNextSlots, normalizeDraft, toDraft, type DraftSpecialty } from './convert';
+import { sectionsOf, type NextSlots, type Sections } from './types';
+
+/**
+ * Reading and writing the dentist's own templates (`db.templates`). Every write also refreshes `useSpecialties`, so every
+ * open screen (the new-case picker, the case editor, the export) sees the change at once.
+ */
+
+/** The version of the standard content a template is made from: the published version number, 0 = the built-in content. */
+export const currentStandardVersion = (): number => useContent.getState().doc?.version ?? 0;
+
+/** The standard version of a specialty (never the dentist's copy). */
+export const currentStandard = (id: string): Specialty | undefined => standardSpecialty(id, useContent.getState().doc);
+
+export async function refreshSpecialties(): Promise<void> {
+  await useSpecialties.getState().load();
+}
+
+export const getTemplate = (id: string): Promise<CustomTemplate | undefined> => db.templates.get(id);
+
+/** The row to save for a draft: the dentist's edits on top of the standard, remembering what it was made from. */
+export function buildTemplateRow(args: {
+  id: string;
+  draft: DraftSpecialty;
+  std: Specialty;
+  existing?: CustomTemplate;
+  nextSlot: NextSlots;
+  version: number;
+  now: number;
+}): CustomTemplate {
+  const { id, draft, std, existing, nextSlot, version, now } = args;
+  return {
+    ...fromDraft(draft, std),
+    id,
+    baseId: id,
+    updatedAt: now,
+    // Kept from the first time it was customised (a later save does not make the template "newer than the standard").
+    baseVersion: existing ? existing.baseVersion : version,
+    baseSnapshot: existing ? existing.baseSnapshot : sectionsOf(std),
+    nextSlot,
+  };
+}
+
+/** Where editing starts for a specialty: the dentist's copy if there is one, else the standard. */
+export async function startDraft(id: string): Promise<{ draft: DraftSpecialty; std: Specialty; existing: CustomTemplate | undefined; nextSlot: NextSlots } | null> {
+  const std = currentStandard(id);
+  if (!std) return null;
+  const existing = await getTemplate(id);
+  const source: Specialty = existing ?? std;
+  const { draft, next } = normalizeDraft(toDraft(source), existing?.nextSlot ?? initialNextSlots(source));
+  return { draft, std, existing, nextSlot: next };
+}
+
+export async function writeTemplate(row: CustomTemplate): Promise<void> {
+  await db.templates.put(row);
+  await refreshSpecialties();
+}
+
+/** "Reset to standard": delete the dentist's copy. Resolves with the deleted row so the toast can offer Undo. */
+export async function resetTemplate(id: string): Promise<CustomTemplate | undefined> {
+  const row = await db.templates.get(id);
+  if (!row) return undefined;
+  await db.templates.delete(id);
+  await refreshSpecialties();
+  return row;
+}
+
+/** Undo of a reset: put the row back exactly as it was. */
+export async function restoreTemplate(row: CustomTemplate): Promise<void> {
+  await writeTemplate(row);
+}
+
+/* ------------------------------ the owner published newer content ------------------------------ */
+
+export interface StandardUpdate {
+  /** What the owner changed since the dentist's copy was made or last brought up to date. */
+  changes: ListChange[];
+  /** True when there is no saved snapshot (an older copy): only the "added" side is reliable. */
+  approximate: boolean;
+  /** How many new items "Add the new items to mine" can bring. */
+  newItems: number;
+  version: number;
+}
+
+const sectionsOfTemplate = (t: Specialty): Sections => sectionsOf(t);
+
+/**
+ * Has the owner changed this specialty since the dentist customised it? null = no (same version, an older copy without a
+ * version, a newer version that did not touch this specialty, or the standard is not available).
+ */
+export function standardUpdateFor(tpl: CustomTemplate | undefined, std: Specialty | undefined, version: number): StandardUpdate | null {
+  if (!tpl || !std || tpl.baseVersion === undefined || version <= tpl.baseVersion) return null;
+  const mine = sectionsOfTemplate(tpl);
+  const now = sectionsOf(std);
+  const base = effectiveBase(tpl.baseSnapshot, mine, now);
+  const changes = diffSections(base, now).filter((c) => (tpl.baseSnapshot ? true : c.added.length > 0));
+  if (!hasChanges(changes)) return null;
+  return { changes, approximate: !tpl.baseSnapshot, newItems: addedCount(changes), version };
+}
+
+/** [Keep mine]: remember the new standard as the one this copy is based on (the dentist's edits are untouched). */
+export async function keepMine(id: string): Promise<boolean> {
+  const tpl = await getTemplate(id);
+  const std = currentStandard(id);
+  if (!tpl || !std) return false;
+  const next: CustomTemplate = {
+    ...tpl,
+    baseVersion: currentStandardVersion(),
+    baseSnapshot: rebase(tpl.baseSnapshot, sectionsOfTemplate(tpl), sectionsOf(std)),
+    updatedAt: Date.now(),
+  };
+  await writeTemplate(next);
+  return true;
+}
+
+/** [Add the new items to mine]: append what the owner added (nothing of the dentist's own changes is touched), then keep mine. */
+export async function addNewItemsToMine(id: string): Promise<number> {
+  const tpl = await getTemplate(id);
+  const std = currentStandard(id);
+  if (!tpl || !std) return 0;
+  const merged = addNewItems(sectionsOfTemplate(tpl), tpl.nextSlot ?? initialNextSlots(tpl), tpl.baseSnapshot, sectionsOf(std));
+  const next: CustomTemplate = {
+    ...tpl,
+    ...merged.sections,
+    nextSlot: merged.nextSlot,
+    baseVersion: currentStandardVersion(),
+    baseSnapshot: merged.base,
+    updatedAt: Date.now(),
+  };
+  await writeTemplate(next);
+  return merged.added;
+}

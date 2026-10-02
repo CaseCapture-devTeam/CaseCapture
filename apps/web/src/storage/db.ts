@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie';
 import type { SyncEventType } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
+import type { NextSlots, Sections } from '@/features/templates/types';
 import type { SubmissionFields } from '@/features/billing/logic';
 
 /** One learned value for a field ("ortho|plan.appliance", "ortho|findings", …). */
@@ -72,9 +73,19 @@ export interface PendingRequestRow {
   error?: string | null;
 }
 
+/**
+ * A dentist's own version of a standard specialty (`id` = the specialty's id, so cases already using it pick it up).
+ * Everything after `updatedAt` is optional: rows from before "My specialty templates" (and old backups) do not have it.
+ */
 export interface CustomTemplate extends Specialty {
   baseId: string;
   updatedAt: number;
+  /** The standard it was made from: the published content version (0 = the built-in content). */
+  baseVersion?: number;
+  /** What the standard looked like then (only the editable sections), so a later owner update can be shown as "what changed". */
+  baseSnapshot?: Sections;
+  /** The next unused slot of the problem-list columns and treatment phases (see features/templates/identity.ts). */
+  nextSlot?: NextSlots;
 }
 
 export class CaseCaptureDB extends Dexie {

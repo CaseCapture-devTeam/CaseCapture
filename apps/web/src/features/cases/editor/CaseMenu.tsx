@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Copy, FileStack, History as HistoryIcon, MoreHorizontal, Repeat, Settings2, Trash2, X } from 'lucide-react';
+import { Copy, FileStack, History as HistoryIcon, MoreHorizontal, Repeat, Settings2, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { useEditor, allSpecialties, getSpecialty } from '@/app/stores';
 import { setPhotoCategory } from '@/features/photos/service';
 import type { CaseStatus, Snapshot } from '@/domain/types';
@@ -16,6 +16,10 @@ import { Dialog, Menu, toast, type MenuItem } from '@/ui/overlays';
 import { useSafeRunner } from '../useSafeRunner';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { useGlobalFeatures } from '@/features/appconfig/store';
+import { useContent } from '@/features/content/store';
+import { standardSpecialty } from '@/features/content/merge';
+import { useTemplatesAccess } from '@/features/templates/access';
+import { templatesRoute } from '@/features/templates/links';
 
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
 
@@ -24,6 +28,8 @@ export function CaseMenu() {
   const nav = useNavigate();
   const c = useEditor((s) => s.c)!;
   const templatesOn = useGlobalFeatures().templates;
+  const canCustomise = useTemplatesAccess().allowed;
+  const doc = useContent((s) => s.doc);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [specialtyOpen, setSpecialtyOpen] = useState(false);
@@ -44,6 +50,11 @@ export function CaseMenu() {
       nav(`/cases/${id}/photos`);
     }
   };
+  // Open the editor of this case's specialty in Settings (pending edits are saved first so nothing is lost on the way).
+  const customise = async () => {
+    await flush();
+    nav(templatesRoute(c.specialty));
+  };
   const moveToTrash = async () => {
     const id = c.id;
     await flush();
@@ -58,6 +69,7 @@ export function CaseMenu() {
     { label: t('editor.history'), icon: <HistoryIcon />, separatorBefore: true, onSelect: () => setHistoryOpen(true) },
     { label: t('editor.caseSettings'), icon: <Settings2 />, onSelect: () => setSettingsOpen(true) },
     { label: t('editor.changeSpecialty'), icon: <Repeat />, onSelect: () => setSpecialtyOpen(true) },
+    ...(canCustomise && standardSpecialty(c.specialty, doc) ? [{ label: t('specialtyTemplates.customiseThis'), icon: <SlidersHorizontal />, onSelect: () => void run('customise', customise) }] : []),
     { label: t('library.moveToTrash'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => void run('trash', moveToTrash) },
   ];
 

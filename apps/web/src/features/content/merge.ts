@@ -40,10 +40,47 @@ export function specialtyFromContent(item: SpecialtyContent): Specialty {
   return sp;
 }
 
-/** Find one specialty by id, whatever its state. Custom templates first, then the document, then the built-ins. */
+/** The standard version of a specialty: the owner's published content, else the built-in one (never the dentist's template). */
+export function standardSpecialty(id: string, doc: ContentDoc | null): Specialty | undefined {
+  const item = doc?.specialties.items[id];
+  return item ? specialtyFromContent(item) : BUILT_IN_SPECIALTIES[id];
+}
+
+/**
+ * A dentist's customised copy of a standard specialty. They change the suggestion lists and the photo setup; everything
+ * else (names, icon, section titles, clinical widgets) keeps following the standard, so the owner can still correct those.
+ */
+const overlaid = new WeakMap<Specialty, { std: Specialty; result: Specialty }>();
+function overlayStandard(mine: Specialty, std: Specialty): Specialty {
+  const hit = overlaid.get(mine);
+  if (hit && hit.std === std) return hit.result;
+  const result: Specialty = {
+    ...mine,
+    name: std.name,
+    nameAr: std.nameAr,
+    desc: std.desc,
+    descAr: std.descAr,
+    icon: std.icon,
+    titles: std.titles,
+    widgets: std.widgets,
+    builtIn: std.builtIn,
+  };
+  overlaid.set(mine, { std, result });
+  return result;
+}
+
+/**
+ * Find one specialty by id, whatever its state. The dentist's template first, then the document, then the built-ins.
+ * (The template for a standard specialty is saved under the SAME id, so every case already using it picks it up.)
+ */
 export function resolveSpecialty(id: string, doc: ContentDoc | null, custom: readonly Specialty[]): Specialty {
   const mine = custom.find((c) => c.id === id);
-  if (mine) return mine;
+  if (mine) {
+    // A copy made in "My specialty templates" (it remembers the standard version it came from) keeps following the standard for what
+    // a dentist cannot edit. Any other template is used exactly as it is.
+    const std = (mine as { baseVersion?: number }).baseVersion !== undefined ? standardSpecialty(id, doc) : undefined;
+    return std ? overlayStandard(mine, std) : mine;
+  }
   const item = doc?.specialties.items[id];
   if (item) return specialtyFromContent(item);
   const builtIn = BUILT_IN_SPECIALTIES[id];
@@ -52,7 +89,11 @@ export function resolveSpecialty(id: string, doc: ContentDoc | null, custom: rea
   return general ? specialtyFromContent(general) : BUILT_IN_SPECIALTIES.general;
 }
 
-/** The specialties a dentist can pick for a NEW case: enabled ones in the published order, then their own templates. */
+/**
+ * The specialties a dentist can pick for a NEW case: enabled ones in the published order (a customised one in its own place,
+ * with the dentist's version), then their own extra templates. A standard specialty the owner switched off is not offered,
+ * customised or not (cases that already use it still open).
+ */
 export function listSpecialties(doc: ContentDoc | null, custom: readonly Specialty[]): Specialty[] {
   const base = doc
     ? doc.specialties.order
@@ -60,5 +101,9 @@ export function listSpecialties(doc: ContentDoc | null, custom: readonly Special
         .filter((s): s is SpecialtyContent => !!s && s.enabled)
         .map(specialtyFromContent)
     : BUILT_IN_ORDER.map((id) => BUILT_IN_SPECIALTIES[id]);
-  return [...base, ...custom];
+  const mine = new Map(custom.map((c) => [c.id, c]));
+  const shown = base.map((s) => (mine.has(s.id) ? resolveSpecialty(s.id, doc, custom) : s));
+  const standardIds = new Set<string>([...Object.keys(BUILT_IN_SPECIALTIES), ...Object.keys(doc?.specialties.items ?? {})]);
+  // Only templates that are NOT a customised standard specialty are added at the end (those were handled above or are switched off).
+  return [...shown, ...custom.filter((c) => !standardIds.has(c.id))];
 }
