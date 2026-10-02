@@ -251,7 +251,7 @@ const en = {
   account: {
     title: 'Account', subtitle: 'Who is signed in on this device.', name: 'Name', email: 'Email', phone: 'Phone',
     verified: 'Verified', notVerified: 'Not verified', resend: 'Resend email', resent: 'Verification email sent — check your inbox.',
-    banner: 'Please verify your email address. We sent you a link.', bannerResend: 'Resend email',
+    banner: 'Please verify your email address. We sent you a link.', bannerClose: 'Close this reminder', bannerResend: 'Resend email',
     logout: 'Log out', loggedOut: 'Logged out. Your cases stay on this device.',
     planRow: 'Your plan', adminRow: 'Open the Owner Console',
     loggedOutFailed: 'Could not log out. Please try again.',
