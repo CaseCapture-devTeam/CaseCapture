@@ -15,8 +15,14 @@
  *
  * Norms are adult values unless said otherwise. Nothing here is a diagnosis: the app only describes the numbers.
  */
-import { both, type Band, type ComputedField, type Field, type L10n, type NumberField, type SelectField, type Sug, type ToothPickerField } from './schema';
+import { both, type Band, type ComputedField, type L10n, type NumberField, type SelectField, type Sug, type ToothPickerField } from './schema';
+import { describeSections, finding, plan, problem, type NormRow } from './normsKit';
 import { isPrimary, positionOf, quadrantOf } from './teeth/numbering';
+import { IMPLANT_CONFIRM, IMPLANT_NORM_NOTES, IMPLANT_NORM_ROWS } from './norms.implant';
+import { CANAL_CONFIRM, CANAL_NORM_NOTES, CANAL_NORM_ROWS } from './norms.endo';
+import { PERIO_CONFIRM, PERIO_NORM_NOTES, PERIO_NORM_ROWS } from './norms.perio';
+
+export type { NormRow, NormWidget } from './normsKit';
 
 /** Labels the specialty's problem columns / plan rows are matched by (case-insensitive). */
 const SKELETAL = 'Skeletal';
@@ -24,10 +30,6 @@ const DENTAL = 'Dental';
 const SOFT = ['Soft tissue', 'Esthetic'] as const;
 const PATHOLOGY = 'Pathology';
 const EXTRACTIONS = 'Extractions';
-
-const problem = (hint: string | readonly string[], text: string): Sug => ({ target: 'problem', hint, text });
-const finding = (text: string, flag = false): Sug => ({ target: 'findings', text, flag });
-const plan = (hint: string, text: string): Sug => ({ target: 'plan', hint, text });
 
 export const CEPH_STANDARD: L10n = both(
   'Steiner · Tweed · Downs · Jacobson (Wits) · Ricketts · Legan–Burstone — adult norms',
@@ -588,70 +590,22 @@ export const ORTHO_SECTIONS = [
 
 /* ============================================================ the flat list for the review document */
 
-export interface NormRow {
-  widget: 'ceph' | 'orthoAnalysis';
-  key: string;
-  measure: string;
-  unit: string;
-  /** "82 ± 2" or "1–3.5"; empty when the reading has no numeric norm. */
-  normal: string;
-  /** The rules that give a reading its wording, in the order they are tried. */
-  rules: { when: string; text: string; status: string; chips: string[] }[];
-  source: string;
-  notes: string[];
-}
-
-const num = (n: number) => String(Math.round(n * 1000) / 1000);
-
-function condText(c: Band['when'], at: Band['at'], norm: NumberField['norm']): string {
-  if (at) {
-    if (!norm) return at;
-    const [lo, hi] = 'mean' in norm ? [norm.mean - norm.sd, norm.mean + norm.sd] : [norm.low, norm.high];
-    return at === 'low' ? `below ${num(lo)}` : at === 'high' ? `above ${num(hi)}` : `${num(lo)} to ${num(hi)}`;
-  }
-  const parts: string[] = [];
-  if (c?.gte !== undefined) parts.push(`≥ ${num(c.gte)}`);
-  if (c?.gt !== undefined) parts.push(`> ${num(c.gt)}`);
-  if (c?.lte !== undefined) parts.push(`≤ ${num(c.lte)}`);
-  if (c?.lt !== undefined) parts.push(`< ${num(c.lt)}`);
-  return parts.join(' and ');
-}
-
-const chipText = (s: Sug) => `${s.target === 'findings' ? 'Findings' : s.target === 'plan' ? `Plan · ${[s.hint].flat().join('/')}` : `Problem · ${[s.hint].flat().join('/')}`}: ${s.text}`;
-
-function describe(widget: NormRow['widget'], f: Field): NormRow {
-  const notes: string[] = [...(f.docRules ?? [])];
-  const base = { widget, key: f.key, measure: f.label.en, source: f.source ?? '' };
-  if (f.kind === 'number' || f.kind === 'computed') {
-    const unit = f.unit ?? '';
-    if (f.kind === 'computed') notes.unshift(`Calculated from ${f.from.join(' and ')} when left empty (ANB = SNA − SNB).`);
-    const norm = f.norm;
-    return {
-      ...base,
-      unit,
-      normal: norm ? ('mean' in norm ? `${num(norm.mean)} ± ${num(norm.sd)}` : `${num(norm.low)} to ${num(norm.high)}`) : '',
-      rules: (f.bands ?? []).map((b) => ({ when: condText(b.when, b.at, norm), text: b.label.en, status: b.tone ?? b.at ?? '', chips: (b.suggest ?? []).map(chipText) })),
-      notes,
-    };
-  }
-  if (f.kind === 'select') {
-    return {
-      ...base,
-      unit: '',
-      normal: '',
-      rules: f.options.map((o) => ({ when: o.value, text: o.label.en, status: o.tone ?? '', chips: (o.suggest ?? []).map(chipText) })),
-      notes,
-    };
-  }
-  if (f.kind === 'toothPicker') return { ...base, unit: '', normal: '', rules: [], notes };
-  return { ...base, unit: '', normal: '', rules: [], notes };
-}
-
 /** Every measure of every clinical widget with its norm, thresholds and wording, for review. */
 export const CLINICAL_NORMS: readonly NormRow[] = [
-  ...CEPH_SECTIONS.flatMap((s) => s.fields.filter((f) => f.source).map((f) => describe('ceph', f))),
+  ...describeSections('ceph', CEPH_SECTIONS),
   // Plain pickers without a source (the "shifted to right / left" answers) carry no clinical value to review.
-  ...ORTHO_SECTIONS.flatMap((s) => s.fields.filter((f) => f.source).map((f) => describe('orthoAnalysis', f))),
+  ...describeSections('orthoAnalysis', ORTHO_SECTIONS),
+  ...PERIO_NORM_ROWS,
+  ...IMPLANT_NORM_ROWS,
+  ...CANAL_NORM_ROWS,
+];
+
+/** What the owner is asked to confirm first, widget by widget (the table at the top of the review document). */
+export const CONFIRM_LIST: readonly { widget: NormRow['widget']; item: string; question: string }[] = [
+  { widget: 'ceph', item: 'Spread of LAFH, U1–SN and the interincisal angle', question: 'The 55 % lower face height, 103° ± 6 and 131° ± 6 are the commonly taught values but their spreads are approximate. Agree?' },
+  ...PERIO_CONFIRM,
+  ...IMPLANT_CONFIRM,
+  ...CANAL_CONFIRM,
 ];
 
 /** Review notes where authorities differ or a value is approximate (shown in the review document). */
@@ -669,4 +623,7 @@ export const NORM_REVIEW_NOTES: Record<string, string> = {
   midlineU: 'The 2 mm limit is a widely used acceptability limit, not a diagnostic threshold.',
   spee: 'Andrews describes a flat to slight curve; 2 mm is used as the limit of "usual".',
   boltonAnterior: 'Bolton ratios are clinically significant beyond about 2 SD; readings between 1 and 2 SD are shown as mild.',
+  ...PERIO_NORM_NOTES,
+  ...IMPLANT_NORM_NOTES,
+  ...CANAL_NORM_NOTES,
 };

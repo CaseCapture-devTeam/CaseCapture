@@ -24,8 +24,12 @@ export function widgetCharts(c: CaseRecord, sp: Specialty): Record<string, Print
   const lang: Lang = c.output?.lang === 'ar' ? 'ar' : 'en';
   const out: Record<string, PrintedChart> = {};
   for (const id of sp.widgets) {
-    const chart = WIDGET_DEFS[id]?.image?.((c.widgets ?? {})[id], lang);
+    const def = WIDGET_DEFS[id];
+    const data = (c.widgets ?? {})[id];
+    const chart = def?.image?.(data, lang);
     if (chart) out[id] = chart;
+    // a widget with several pictures (the periodontal chart: one per arch) names them `id:part`
+    if (def?.images) Object.assign(out, def.images(data, lang, c));
   }
   return out;
 }

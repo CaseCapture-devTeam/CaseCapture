@@ -42,7 +42,7 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
   out.push({ id: 'plan', kind: 'plan', defaultTitle: sp.titles.plan || 'Treatment plan', pages: 1 });
   if (hasRationale(ctx)) out.push({ id: 'justify', kind: 'justify', defaultTitle: L.rationaleTitle, pages: 1 });
   out.push({ id: 'steps', kind: 'steps', defaultTitle: sp.titles.steps || 'Treatment steps', pages: 1 });
-  widgetSlides(ctx).forEach((w) => out.push({ id: `widget:${w.id}`, kind: 'widget', ref: w.id, defaultTitle: w.title, pages: 1 }));
+  widgetSlides(ctx).forEach((w) => out.push({ id: `widget:${w.id}`, kind: 'widget', ref: w.id, defaultTitle: w.title, pages: w.pages }));
   const dCat = ctx.cats.find((x) => x.kind === 'during');
   const fCat = ctx.cats.find((x) => x.kind === 'final');
   if (dCat) out.push({ id: 'record:during', kind: 'record', ref: dCat.id, defaultTitle: dCat.label, pages: 1, note: catPhotos(ctx, dCat.id).length ? undefined : 'Click-to-add frames' });

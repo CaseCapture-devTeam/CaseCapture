@@ -8,7 +8,7 @@ import { justifyKey, type Tag } from '@/domain/types';
 import { catPhotos, type DeckContext, type DeckPhoto } from '../context';
 import { slidePlan, type SlideEntry } from '../slidePlan';
 import { planDisplayRows } from '../planRows';
-import { renderWidgetSlide } from '@/features/specialties/widgets/slides';
+import { pageTitle, renderWidgetSlide, widgetPages } from '@/features/specialties/widgets/slides';
 
 export const HLY = 'FFE873';
 export const HLTX = '4A3B00';
@@ -473,10 +473,13 @@ function renderEntry(ctx: DeckContext, t: Target, e: SlideEntry) {
     case 'steps': return stepsSlide(ctx, t, e.title);
     case 'record': return recordSlide(ctx, t, e.title, e.ref!, e.id === 'record:final' ? ctx.L.framesFinal : ctx.L.framesDuring);
     case 'widget': {
-      const s = baseSlide(ctx, t);
-      header(ctx, s, e.title, ctx.c.patient.name || '');
-      renderWidgetSlide(ctx, s, e.ref!);
-      footerBar(ctx, s);
+      // a widget makes one slide, or several (a slide per tooth, per site, per arch)
+      widgetPages(ctx, e.ref!).forEach((p, i) => {
+        const s = baseSlide(ctx, t);
+        header(ctx, s, pageTitle(e.title, p), ctx.c.patient.name || '');
+        renderWidgetSlide(ctx, s, e.ref!, i);
+        footerBar(ctx, s);
+      });
       return;
     }
   }
