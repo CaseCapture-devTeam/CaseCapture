@@ -51,6 +51,7 @@ export const AUDIT_ACTIONS: readonly string[] = [
   'user.logout_all',
   'user.reset_link_sent',
   'user.trial_limit',
+  'user.referral_block',
   'user.bonus_cases',
   'wallet.adjust',
   'user.grant_plan',

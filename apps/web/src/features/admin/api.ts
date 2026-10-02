@@ -13,6 +13,7 @@ import type {
   AdminSubscriptionRowDto,
   AdminSubscriptionsResponse,
   AdminUserDetailResponse,
+  AdminReferralsResponse,
   AdminUsersResponse,
   AdminWalletResponse,
   AdminNoteDto,
@@ -64,6 +65,12 @@ export interface UsersFilter extends Query {
   casesMin?: number | string;
   sort?: string;
   dir?: string;
+  cursor?: string | null;
+  limit?: number;
+}
+export interface ReferralsFilter extends Query {
+  status?: string;
+  inviterId?: string;
   cursor?: string | null;
   limit?: number;
 }
@@ -133,6 +140,8 @@ export const adminApi = {
     logoutAll: (id: string) => post<{ devicesSignedOut: number }>(`/admin/users/${id}/logout-all`),
     resetLink: (id: string) => post<{ ok: true }>(`/admin/users/${id}/reset-link`),
     trialLimit: (id: string, limit: number | null) => post<{ trialLimitOverride: number | null }>(`/admin/users/${id}/trial-limit`, { limit }),
+    /** Stop (blocked = true) or allow again one dentist from inviting colleagues. */
+    setReferralBlocked: (id: string, blocked: boolean) => post<{ blocked: boolean }>(`/admin/users/${id}/referral-block`, { blocked }),
     bonus: (id: string, cases: number, reason: string) => post<{ cases: number }>(`/admin/users/${id}/bonus`, { cases, reason }),
     grantPlan: (id: string, body: GrantPlanBody) => post<{ subscriptionId: string; startsAt: string; endsAt: string; status: string }>(`/admin/users/${id}/grant-plan`, body),
     extend: (id: string, days: number, reason?: string) => post<{ subscriptionId: string; endsAt: string }>(`/admin/users/${id}/extend`, { days, ...(reason ? { reason } : {}) }),
@@ -141,6 +150,11 @@ export const adminApi = {
     wallet: (id: string, cursor?: string | null, limit?: number) => get<AdminWalletResponse>(`/admin/users/${id}/wallet${toQuery({ cursor, limit })}`),
     /** Add (positive) or take away (negative) credit with a reason. */
     adjustWallet: (id: string, body: WalletAdjustInput) => post<WalletAdjustResponse>(`/admin/users/${id}/wallet/adjust`, body),
+  },
+
+  // ---- invites log (read-only)
+  referrals: {
+    list: (f: ReferralsFilter) => get<AdminReferralsResponse>(`/admin/referrals${toQuery(f)}`),
   },
 
   // ---- payment requests

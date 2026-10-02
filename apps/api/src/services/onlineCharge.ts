@@ -41,7 +41,7 @@ const toOk = (row: LedgerRow, alreadyCharged: boolean): OnlineChargeResult => ({
  *     The wallet charge row and the cached balance are written in the same batch. The unique (user, case, cycle) index with
  *     ON CONFLICT DO NOTHING makes the same case and cycle count once however many requests arrive together, and because
  *     statements of different requests never interleave, two requests competing for the last allowance cannot both win.
- *     When this is the invited dentist's first charge, the invite reward statements (`referralRewardOnChargeStmts`) are appended
+ *     When the owner pays the invite reward on the first export and this is the invited dentist's first charge, the invite reward statements (`referralRewardOnChargeStmts`) are appended
  *     to the SAME batch, so the charge and the reward are written together or not at all. Those statements carry settings guards:
  *     when one trips (the owner saved the settings in between) nothing was written, and the whole flow starts again (`optimistic`).
  *  3. READ the row for that case and cycle back: ours = charged now; another event id = somebody else got there first
@@ -54,7 +54,8 @@ export function chargeOnline(db: Db, userId: string, input: ChargeRequest, now: 
 async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, now: number): Promise<OnlineChargeResult | typeof RETRY> {
   const settings = await getAppSettings(db);
   const credits = await getCreditsSettings(db);
-  const { levels } = await getEngagementSettings(db);
+  const engagement = await getEngagementSettings(db);
+  const { levels } = engagement;
   const windowMs = credits.freeWindowDays * DAY_MS;
 
   const [latest] = await db
@@ -82,7 +83,7 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, no
   const ent = await getEntitlement(db, userId, now, settings);
   const eventId = crypto.randomUUID();
   const items = chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels });
-  items.push(...(await referralRewardOnChargeStmts(db, userId, eventId, now)));
+  items.push(...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)));
   // false = a settings guard tripped and NOTHING was written (not even the charge): start again with the new settings.
   if (!(await runAtomic(db, items))) return RETRY;
 

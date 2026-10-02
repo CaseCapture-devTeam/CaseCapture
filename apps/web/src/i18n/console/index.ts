@@ -3,6 +3,7 @@ import { overview, userActions, userDetail, users } from './users';
 import { packs, plans, requests, subs } from './billing';
 import { content } from './content';
 import { settings } from './settings';
+import { invites } from './invites';
 import { wallet } from './wallet';
 import { support } from './support';
 import { audit, invite, mfa, perm, team } from './team';
@@ -19,6 +20,7 @@ export const consoleEn = {
   plans: plans.en,
   packs: packs.en,
   settings: settings.en,
+  invites: invites.en,
   wallet: wallet.en,
   content: content.en,
   team: team.en,
@@ -40,6 +42,7 @@ export const consoleAr = {
   plans: plans.ar,
   packs: packs.ar,
   settings: settings.ar,
+  invites: invites.ar,
   wallet: wallet.ar,
   content: content.ar,
   team: team.ar,

@@ -31,6 +31,7 @@ import { auditStmt, type AuditCtx } from './audit.js';
 import { getAllRolePermissions } from './permissions.js';
 import { getCreditsSettings, groupGuards } from './consoleSettings.js';
 import { syncBalanceStmt } from './quota.js';
+import { referralRewardOnPaymentStmts } from './referrals.js';
 import { getWalletBalance } from './wallet.js';
 
 export type BillingDeps = Pick<AppDeps, 'db' | 'mailer' | 'config' | 'now' | 'storage'>;
@@ -649,6 +650,8 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
       mailExtra = { startsAt: iso(outcome.startsAt), endsAt: iso(outcome.endsAt), extraDays: outcome.extraDays, scheduled: outcome.scheduled, cases: null, topup: null };
     }
 
+    // "Invite a colleague": when the owner pays the reward on the first payment, the invitee's FIRST approved payment pays it (a no-op in every other case).
+    items.push(...(await referralRewardOnPaymentStmts(db, { id: req.id, userId: req.userId }, at)));
     items.push(
       db
         .update(paymentRequests)

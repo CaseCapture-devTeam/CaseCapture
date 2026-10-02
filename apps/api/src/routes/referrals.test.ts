@@ -168,7 +168,7 @@ describe('the reward', () => {
       await expectBalancesMatchLedger(ctx, who.id);
       const notes = await notesOf(ctx, who.id);
       expect(notes).toHaveLength(1);
-      expect(notes[0]!.data).toEqual({ role: side, credits, amount });
+      expect(notes[0]!.data).toEqual({ role: side, credits, amount, trigger: 'first_export' });
     }
     const rewards = await ctx.db.select().from(referralRewards);
     expect(rewards).toHaveLength(1);
@@ -349,13 +349,13 @@ describe('referral settings', () => {
     expect((await putEngagement(ctx, owner.token, { inviterCredits: 4 })).status).toBe(200);
     const audit = await ctx.db.select().from(adminAuditLog);
     expect(audit.some((r) => r.action.startsWith('settings') && JSON.stringify(r.after).includes('"inviterCredits":4'))).toBe(true);
-    for (const bad of [{ inviterCredits: -1 }, { inviteeCredits: 101 }, { inviterCredits: 1.5 }, { monthlyCap: -1 }, { monthlyCap: 1001 }, { monthlyCap: 2.5 }]) {
+    for (const bad of [{ inviterCredits: -1 }, { inviteeCredits: 101 }, { inviterCredits: 1.5 }, { monthlyCap: -1 }, { monthlyCap: 1001 }, { monthlyCap: 2.5 }, { trigger: 'when_i_say' as never }]) {
       expect((await putEngagement(ctx, owner.token, bad)).status).toBe(422);
     }
     const missing = await api(ctx, owner.token, '/v1/admin/settings/engagement', { method: 'PUT', body: { celebrations: true, levels: DEFAULT_ENGAGEMENT_SETTINGS.levels } });
     expect(missing.status).toBe(422);
     const config = await json(await ctx.app.request('/v1/app-config'));
-    expect(config.engagement.referrals).toEqual({ enabled: true, inviterCredits: 4, inviteeCredits: 1, monthlyCap: 10 });
+    expect(config.engagement.referrals).toEqual({ enabled: true, inviterCredits: 4, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export' });
     // The cap is editable too: 0 = no limit.
     expect((await putEngagement(ctx, owner.token, { monthlyCap: 0 })).status).toBe(200);
     expect((await json(await ctx.app.request('/v1/app-config'))).engagement.referrals.monthlyCap).toBe(0);

@@ -253,8 +253,12 @@ describe('optional yearly price and level notices', () => {
   it('describes a level-reached notice and refreshes the licence for it', () => {
     expect(describeNotification({ type: 'level_reached', data: { level: 'silver', giftCredits: 2 } }, 'en')).toEqual({ kind: 'level_reached', level: 'silver', giftCredits: 2 });
     expect(changesEntitlement({ type: 'level_reached' })).toBe(true);
-    expect(describeNotification({ type: 'referral_reward', data: { role: 'inviter', credits: 3, amount: 3000 } }, 'en')).toEqual({ kind: 'referral_reward', role: 'inviter', credits: 3, amount: 3000 });
-    expect(describeNotification({ type: 'referral_reward', data: { credits: 2, amount: 2000 } }, 'ar')).toEqual({ kind: 'referral_reward', role: 'invitee', credits: 2, amount: 2000 });
+    expect(describeNotification({ type: 'referral_reward', data: { role: 'inviter', credits: 3, amount: 3000 } }, 'en')).toEqual({ kind: 'referral_reward', role: 'inviter', credits: 3, amount: 3000, trigger: 'first_export' });
+    // A notice saved before the owner could choose the trigger has none: it was paid on the first export. A known trigger is kept; an unknown one is ignored.
+    expect(describeNotification({ type: 'referral_reward', data: { credits: 2, amount: 2000 } }, 'ar')).toEqual({ kind: 'referral_reward', role: 'invitee', credits: 2, amount: 2000, trigger: 'first_export' });
+    expect(describeNotification({ type: 'referral_reward', data: { role: 'inviter', credits: 2, amount: 2000, trigger: 'register' } }, 'en')).toMatchObject({ trigger: 'register' });
+    expect(describeNotification({ type: 'referral_reward', data: { role: 'inviter', credits: 2, amount: 2000, trigger: 'first_payment' } }, 'en')).toMatchObject({ trigger: 'first_payment' });
+    expect(describeNotification({ type: 'referral_reward', data: { role: 'inviter', credits: 2, amount: 2000, trigger: 'x' } }, 'en')).toMatchObject({ trigger: 'first_export' });
     expect(changesEntitlement({ type: 'referral_reward' })).toBe(true);
   });
   it('formats "about EGP 6.7" with one decimal at most', () => {

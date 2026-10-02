@@ -91,3 +91,34 @@ describe('notificationText()', () => {
     expect(r.body).toBe('Amount did not match');
   });
 });
+
+describe('the invite reward notice follows the trigger', () => {
+  const inviter = (trigger?: string) => ({ type: 'referral_reward' as const, data: { role: 'inviter', credits: 2, amount: 2000, ...(trigger ? { trigger } : {}) } });
+  const t = ((key: string, opts?: Record<string, unknown>) => `${key}|${opts?.cases ?? ''}`) as never;
+
+  it('uses the wording of the trigger that paid; an old notice (no trigger) is the first-export wording', () => {
+    expect(notificationText(inviter('register'), t, 'en').title).toMatch(/^invite\.rewardInviter_register\|/);
+    expect(notificationText(inviter('first_export'), t, 'en').title).toMatch(/^invite\.rewardInviter_first_export\|/);
+    expect(notificationText(inviter('first_payment'), t, 'en').title).toMatch(/^invite\.rewardInviter_first_payment\|/);
+    expect(notificationText(inviter(), t, 'en').title).toMatch(/^invite\.rewardInviter_first_export\|/);
+    expect(notificationText({ type: 'referral_reward', data: { role: 'invitee', credits: 1, amount: 1000, trigger: 'register' } }, t, 'en').title).toMatch(/^invite\.rewardInvitee\|/);
+  });
+});
+
+describe('the invite reward notice, real words', () => {
+  it('English and Arabic, one line per trigger', async () => {
+    const { default: i18n } = await import('@/i18n');
+    for (const [lang, expected] of [
+      ['en', { register: 'Your colleague registered. You got 2 free cases!', first_export: 'Your colleague exported their first case. You got 2 free cases!', first_payment: 'Your colleague made their first payment. You got 2 free cases!' }],
+      ['ar', { register: 'سجّل زميلك. حصلت على', first_export: 'صدّر زميلك أول حالة له. حصلت على', first_payment: 'دفع زميلك أول دفعة. حصلت على' }],
+    ] as const) {
+      await i18n.changeLanguage(lang);
+      for (const trigger of ['register', 'first_export', 'first_payment'] as const) {
+        const text = notificationText({ type: 'referral_reward', data: { role: 'inviter', credits: 2, amount: 2000, trigger } }, i18n.t.bind(i18n) as never, lang).title;
+        if (lang === 'en') expect(text).toBe(expected[trigger]);
+        else expect(text.startsWith(expected[trigger])).toBe(true);
+      }
+    }
+    await i18n.changeLanguage('en');
+  });
+});

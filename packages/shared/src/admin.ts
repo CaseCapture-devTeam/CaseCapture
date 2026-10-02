@@ -89,6 +89,8 @@ export const suspendSchema = z.strictObject({ reason });
 export const trialLimitSchema = z.strictObject({
   limit: z.number('limit_invalid').int('limit_invalid').min(1, 'limit_invalid').max(1000, 'limit_invalid').nullable(),
 });
+/** Stop (or allow again) one dentist from inviting colleagues. */
+export const referralBlockSchema = z.strictObject({ blocked: z.boolean('flag_invalid') });
 export const bonusSchema = z.strictObject({
   cases: z.number('cases_invalid').int('cases_invalid').min(1, 'cases_invalid').max(1000, 'cases_invalid'),
   reason,

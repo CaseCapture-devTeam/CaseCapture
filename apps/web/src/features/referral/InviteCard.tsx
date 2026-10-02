@@ -65,7 +65,8 @@ export function InviteCard({ className }: { className?: string }) {
   }
 
   const link = inviteLink(data.code, window.location.origin);
-  const message = data.inviteeCredits > 0 ? t('invite.message', { count: data.inviteeCredits, link }) : t('invite.messageNoGift', { link });
+  const trigger = data.trigger;
+  const message = data.inviteeCredits > 0 ? t('invite.message', { count: data.inviteeCredits, after: t(`invite.after_${trigger}`), link }) : t('invite.messageNoGift', { link });
   const capReached = data.monthlyCap > 0 && data.rewardedThisMonth >= data.monthlyCap;
 
   const copy = async () => {
@@ -90,7 +91,7 @@ export function InviteCard({ className }: { className?: string }) {
             {t('invite.headline', { count: data.inviterCredits })}
           </h2>
           <p className="mt-0.5 text-[13.5px] leading-snug text-ink-3">
-            {data.inviteeCredits > 0 ? t('invite.body', { count: data.inviteeCredits }) : t('invite.bodyNoGift')}
+            {data.inviteeCredits > 0 ? t('invite.body', { count: data.inviteeCredits, when: t(`invite.whenThey_${trigger}`) }) : t('invite.bodyNoGift', { when: t(`invite.whenColleague_${trigger}`) })}
           </p>
         </div>
       </div>
@@ -129,7 +130,7 @@ export function InviteCard({ className }: { className?: string }) {
       </div>
 
       <p className="mt-3 text-[13px] font-medium text-ink-3" aria-live="polite">
-        {data.invited === 0 ? t('invite.statsEmpty') : t('invite.stats', { invited: data.invited, joined: data.joined })}
+        {data.invited === 0 ? t('invite.statsEmpty') : t(`invite.stats_${trigger}`, { invited: data.invited, joined: data.joined })}
       </p>
       {capReached && (
         <p className="mt-1 flex items-start gap-1.5 text-[13px] leading-snug text-ink-3" role="note">

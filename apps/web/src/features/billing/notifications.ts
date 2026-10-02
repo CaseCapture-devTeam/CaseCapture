@@ -35,7 +35,7 @@ export function notificationText(
     }
     case 'referral_reward': {
       const cases = t('invite.cases', { count: v.credits });
-      return { title: t(v.role === 'inviter' ? 'invite.rewardInviter' : 'invite.rewardInvitee', { cases }), body: '' };
+      return { title: v.role === 'inviter' ? t(`invite.rewardInviter_${v.trigger}`, { cases }) : t('invite.rewardInvitee', { cases }), body: '' };
     }
     case 'expiring':
       return { title: v.endsAt ? t('notice.expiring', { date: formatDate(v.endsAt, lang) }) : t('notice.expiringSoon'), body: '' };

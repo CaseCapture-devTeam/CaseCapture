@@ -1,9 +1,9 @@
 import { eq, sql } from 'drizzle-orm';
 import type { ClinicType, Governorate, ProfileFields, ProfileInput, Role } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { isUniqueViolation } from '../db/atomic.js';
+import { isGuardFailure, isUniqueViolation, type BatchItem } from '../db/atomic.js';
 import { users } from '../db/schema.js';
-import { newUniqueCode } from './referrals.js';
+import { newUniqueCode, referralRewardOnRegisterStmts } from './referrals.js';
 
 export type UserRow = typeof users.$inferSelect;
 
@@ -63,26 +63,46 @@ export interface CreateUserInput {
   referredBy?: string | null;
 }
 
-export async function createUser(db: Db, input: CreateUserInput): Promise<UserRow> {
+/**
+ * Create the account. A dentist who signed up with a valid invite code is linked to the inviter (`referred_by`). When the owner
+ * pays the invite reward ON SIGN-UP, the reward statements go into the SAME batch as the insert (see `referralRewardOnRegisterStmts`),
+ * so the account and the reward are written together or not at all. The reward must never get in the way of registering: when its
+ * settings guards keep tripping (the owner is saving settings at that very moment) the account is created without it.
+ */
+export async function createUser(db: Db, input: CreateUserInput, now: number = Date.now()): Promise<UserRow> {
+  const inviterId = input.role === 'user' ? (input.referredBy ?? null) : null;
+  let rewardTries = 0;
   for (let attempt = 0; ; attempt++) {
+    const values = {
+      id: crypto.randomUUID(),
+      name: input.name,
+      email: input.email,
+      phone: input.phone,
+      passwordHash: input.passwordHash,
+      role: input.role,
+      // Dentists get their invite code right away (older accounts get one on first use).
+      referralCode: input.role === 'user' ? await newUniqueCode(db) : null,
+      referredBy: inviterId,
+    };
     try {
-      const [row] = await db
-        .insert(users)
-        .values({
-          name: input.name,
-          email: input.email,
-          phone: input.phone,
-          passwordHash: input.passwordHash,
-          role: input.role,
-          // Dentists get their invite code right away (older accounts get one on first use).
-          referralCode: input.role === 'user' ? await newUniqueCode(db) : null,
-          referredBy: input.role === 'user' ? (input.referredBy ?? null) : null,
-        })
-        .returning();
+      const reward = inviterId && rewardTries < 5 ? await referralRewardOnRegisterStmts(db, values.id, inviterId, now) : [];
+      if (reward.length === 0) {
+        const [row] = await db.insert(users).values(values).returning();
+        return row!;
+      }
+      const items: BatchItem<'sqlite'>[] = [db.insert(users).values(values), ...reward];
+      await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+      // Read the row back: a batch on Cloudflare D1 returns raw results, not mapped rows.
+      const [row] = await db.select().from(users).where(eq(users.id, values.id)).limit(1);
       return row!;
     } catch (err) {
+      // The owner saved the invite/credit settings between our read and the write: nothing was written, read them again.
+      if (isGuardFailure(err) && attempt < 12) {
+        rewardTries++;
+        continue;
+      }
       // Two sign-ups drew the same code at the same moment: draw again.
-      if (attempt < 4 && isUniqueViolation(err, 'users.referral_code')) continue;
+      if (attempt < 12 && isUniqueViolation(err, 'users.referral_code')) continue;
       throw err;
     }
   }

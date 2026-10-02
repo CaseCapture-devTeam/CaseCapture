@@ -11,7 +11,7 @@ import { useBilling } from '@/features/billing/store';
 import { useCheckout, openTopupCheckout } from '@/features/billing/checkoutStore';
 import { useCreditPrice } from '@/features/billing/useCreditPrice';
 import { useCreditsBalance } from '@/features/billing/useCreditsBalance';
-import { formatMoney, formatMoneyApprox, hasYearly, pick, planAction, priceOf, standingFromLicence, standingFromSubscription, type CurrentRef } from '@/features/billing/logic';
+import { casesLeft, formatMoney, formatMoneyApprox, hasYearly, pick, planAction, priceOf, standingFromLicence, standingFromSubscription, type CurrentRef } from '@/features/billing/logic';
 import { casesInLast30Days, planPricePerCase, recommendTrack, type Recommendation } from './recommend';
 
 /* ------------------------------ "Best for you" ------------------------------ */
@@ -83,6 +83,33 @@ function WalletBalance() {
         {t('wallet.credits', { count: credits })}
       </p>
       <p className="mt-1 text-[13.5px] leading-snug text-ink-2">{credits > 0 ? t('tracks.credits.walletStays') : t('tracks.credits.walletEmpty')}</p>
+    </div>
+  );
+}
+
+/**
+ * Inside the Monthly card, the twin of the wallet box: what the plan gives every month and what it saves next to credits.
+ * A dentist already on the plan sees what is left this month instead. With a yearly price, the yearly saving is spelled out.
+ */
+function MonthlyBox({ cases, left, saving, yearlySaving, yearly, lang }: { cases: number | null; left: number | null; saving: number; yearlySaving: number; yearly: boolean; lang: string }) {
+  const { t } = useTranslation();
+  const labelId = useId();
+  const onPlan = left !== null && cases !== null;
+  const line = yearly && yearlySaving > 0
+    ? t('tracks.monthly.boxYearly', { saving: formatMoney(yearlySaving, lang) })
+    : saving > 0
+      ? t('tracks.monthly.boxSave', { saving: formatMoney(saving, lang) })
+      : t('tracks.monthly.boxFixed');
+  return (
+    <div role="group" aria-labelledby={labelId} data-testid="monthly-box" className="rounded-xl border border-line bg-accent-soft px-4 py-3.5">
+      <p id={labelId} className="text-[13px] font-semibold text-ink-2">
+        {onPlan ? t('tracks.monthly.boxLeft') : t('tracks.monthly.boxLabel')}
+      </p>
+      <p className="mt-0.5 text-[24px] font-bold leading-tight tracking-[-0.01em] text-ink tnum" dir="auto" data-testid="monthly-box-value">
+        {cases === null ? t('tracks.hero.unlimited') : onPlan ? t('tracks.hero.planLeft', { left, total: cases }) : t('tracks.cases', { count: cases })}
+      </p>
+      <p className="mt-1 text-[13.5px] leading-snug text-ink-2">{line}</p>
+      {!yearly && yearlySaving > 0 && <p className="mt-1.5 text-[13.5px] font-semibold leading-snug text-accent-text">{t('tracks.monthly.yearlyNudge', { saving: formatMoney(yearlySaving, lang) })}</p>}
     </div>
   );
 }
@@ -246,6 +273,9 @@ export function TrackCards({ id }: { id: string }) {
 
   const yearlyChoice = !!plan && hasYearly(plan);
   const cycle: BillingCycle = yearlyChoice ? billing : 'monthly';
+  // What paying once a year saves next to twelve monthly payments (0 when there is no yearly price or it is not cheaper).
+  const yearlySaving = plan && yearlyChoice ? Math.max(0, plan.priceMonthly * 12 - priceOf(plan, 'yearly')) : 0;
+  const yearlyPct = plan && plan.priceMonthly > 0 ? Math.round((yearlySaving / (plan.priceMonthly * 12)) * 100) : 0;
   const planName = plan ? pick(plan.name, lang) : '';
   const action = plan ? planAction(plan, cycle, current, list) : 'choose';
 
@@ -333,16 +363,26 @@ export function TrackCards({ id }: { id: string }) {
             bullets={monthlyCta.bullets}
             recommended={recommended === 'plan'}
             extra={
-              yearlyChoice ? (
-                <Segmented
-                  value={billing}
-                  onChange={setBilling}
-                  options={[
-                    { value: 'monthly', label: t('tracks.monthly.billingMonthly') },
-                    { value: 'yearly', label: t('tracks.monthly.billingYearly') },
-                  ]}
+              <div className="flex flex-col gap-3">
+                {yearlyChoice && (
+                  <Segmented
+                    value={billing}
+                    onChange={setBilling}
+                    options={[
+                      { value: 'monthly', label: t('tracks.monthly.billingMonthly') },
+                      { value: 'yearly', label: yearlyPct > 0 ? t('tracks.monthly.billingYearlySave', { pct: yearlyPct }) : t('tracks.monthly.billingYearly') },
+                    ]}
+                  />
+                )}
+                <MonthlyBox
+                  cases={plan.casesPerMonth}
+                  left={action === 'current' && standing && plan.casesPerMonth !== null ? Math.min(casesLeft(standing) ?? 0, plan.casesPerMonth) : null}
+                  saving={creditsOn && plan.casesPerMonth !== null ? plan.casesPerMonth * price - plan.priceMonthly : 0}
+                  yearlySaving={yearlySaving}
+                  yearly={cycle === 'yearly'}
+                  lang={lang}
                 />
-              ) : undefined
+              </div>
             }
             cta={monthlyCta.label}
             ctaVariant={recommended === 'credits' ? 'secondary' : 'primary'}

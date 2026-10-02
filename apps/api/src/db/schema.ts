@@ -54,6 +54,8 @@ export const users = sqliteTable(
     referralCode: text('referral_code'),
     /** Who invited this dentist (set once at sign-up; never changes). */
     referredBy: text('referred_by'),
+    /** The owner stopped this dentist from inviting: no new sign-ups are linked to their code and they get no inviter reward. */
+    referralBlocked: integer('referral_blocked', { mode: 'boolean' }).notNull().default(false),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
@@ -506,6 +508,8 @@ export const referralRewards = sqliteTable(
     paymentRequestId: text('payment_request_id').references(() => paymentRequests.id, { onDelete: 'set null' }),
     inviterAmount: integer('inviter_amount').notNull(),
     inviteeAmount: integer('invitee_amount').notNull(),
+    /** Why the inviter got nothing from this invite: 'cap' (monthly limit reached) or 'blocked' (stopped from inviting); null = paid / nothing to pay. */
+    inviterHold: text('inviter_hold'),
     createdAt: nowColumn('created_at'),
   },
   (table) => [uniqueIndex('referral_rewards_invitee_unique').on(table.inviteeId), index('referral_rewards_inviter_idx').on(table.inviterId)],

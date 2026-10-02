@@ -26,6 +26,7 @@ import { useUrlState } from '../ui/useUrlState';
 import { Timeline } from './user/Timeline';
 import { WalletTab } from './user/WalletTab';
 import { UserActionDialogs, type UserAction } from './user/UserActions';
+import { ReferralSwitch } from './user/ReferralSwitch';
 
 const TABS = ['overview', 'activity', 'subscriptions', 'payments', 'wallet', 'cases', 'devices', 'notes'] as const;
 type TabId = (typeof TABS)[number];
@@ -92,7 +93,8 @@ export default function UserDetail() {
               )}
             </div>
             {!isStaffAccount && (
-              <p className="mt-2.5 flex flex-wrap items-center gap-x-4 text-[13px] text-ink-3">
+              <div className="mt-2.5">
+              <p className="flex flex-wrap items-center gap-x-4 text-[13px] text-ink-3">
                 {data.referral.invitedBy && (
                   <span className="inline-flex items-center gap-1">
                     {t('console.userDetail.invitedBy')}
@@ -102,7 +104,14 @@ export default function UserDetail() {
                   </span>
                 )}
                 <span className="tnum">{t('console.userDetail.invitedStats', { invited: data.referral.invited, joined: data.referral.joined })}</span>
+                <Link to={`/admin/plans?track=engagement&view=invites&inviter=${profile.id}`} className="inline-flex min-h-9 items-center font-semibold text-accent-text hover:underline pointer-coarse:min-h-11">
+                  {t('console.userDetail.seeInvites')}
+                </Link>
               </p>
+              <div className="mt-1">
+                <ReferralSwitch userId={profile.id} blocked={data.referral.blocked} canEdit={canEdit} onChanged={(blocked) => patch((d) => ({ ...d, referral: { ...d.referral, blocked } }))} />
+              </div>
+              </div>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
               <a

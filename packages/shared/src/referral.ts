@@ -21,6 +21,8 @@ export function makeReferralCode(random: () => number = () => crypto.getRandomVa
   return out;
 }
 
+import type { ReferralTrigger } from './settings.js';
+
 /** Response of GET /v1/referral. */
 export interface ReferralDto {
   enabled: boolean;
@@ -28,7 +30,9 @@ export interface ReferralDto {
   code: string | null;
   /** Sign-up link with the code, e.g. https://app/register?ref=ABC1234 (null together with `code`). */
   link: string | null;
-  /** Free cases each side gets when the invited dentist exports their first case. */
+  /** When the reward is paid: the invited dentist registers, exports their first case, or makes their first approved payment. */
+  trigger: ReferralTrigger;
+  /** Free cases each side gets when `trigger` happens to the invited dentist. */
   inviterCredits: number;
   inviteeCredits: number;
   /** Most rewarded invites per inviter per calendar month (UTC); 0 = no limit. */
@@ -37,7 +41,7 @@ export interface ReferralDto {
   rewardedThisMonth: number;
   /** People who signed up with the code. */
   invited: number;
-  /** Of those, how many exported their first case (counted whether or not the inviter's reward was held back by the cap). */
+  /** Of those, how many reached the trigger and were rewarded (counted whether or not the inviter's reward was held back). */
   joined: number;
 }
 
@@ -47,6 +51,8 @@ export interface AdminReferralInfo {
   invited: number;
   joined: number;
   code: string | null;
+  /** The owner stopped this dentist from inviting (no new links, no inviter rewards). */
+  blocked: boolean;
 }
 
 /** `GET /v1/admin/referrals/summary`-style number for the Overview KPI: rewards given in a period. */
@@ -55,4 +61,39 @@ export interface AdminReferralKpi {
   rewardedThisMonth: number;
   /** New sign-ups with a valid invite code this month (UTC). */
   signedUpThisMonth: number;
+}
+
+/**
+ * Where one invited dentist stands in the owner's invites log.
+ *  - waiting:  signed up, the reward has not been triggered yet
+ *  - rewarded: both sides got their credits
+ *  - capped:   rewarded, but the inviter was over the monthly limit (only the invited dentist got credits)
+ *  - stopped:  the inviter is stopped from inviting (the invited dentist still gets theirs once the trigger happens)
+ */
+export const REFERRAL_STATUSES = ['waiting', 'rewarded', 'capped', 'stopped'] as const;
+export type ReferralStatus = (typeof REFERRAL_STATUSES)[number];
+
+/** One row of GET /v1/admin/referrals: an invited dentist and what came of the invite. Names only, no patient data. */
+export interface AdminReferralRow {
+  /** The invited dentist. */
+  inviteeId: string;
+  inviteeName: string;
+  inviterId: string;
+  inviterName: string;
+  /** When the invited dentist registered (ISO). */
+  registeredAt: string;
+  status: ReferralStatus;
+  /** Piasters credited to each side (0 while waiting, and 0 for the inviter when capped or stopped). */
+  inviterAmount: number;
+  inviteeAmount: number;
+  /** When the reward was given (ISO); null while waiting. */
+  rewardedAt: string | null;
+}
+
+export interface AdminReferralsResponse {
+  items: AdminReferralRow[];
+  total: number;
+  nextCursor: string | null;
+  /** The price per case today, to show piasters as credits. */
+  pricePerCase: number;
 }

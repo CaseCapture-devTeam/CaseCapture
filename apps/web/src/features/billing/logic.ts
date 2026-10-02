@@ -1,6 +1,7 @@
 import {
   RECEIPT_MAX_BYTES,
   RECEIPT_MIME_TYPES,
+  REFERRAL_TRIGGERS,
   normalizePhone,
   type BillingCycle,
   type LicenceClaims,
@@ -10,6 +11,7 @@ import {
   type PaymentPreview,
   type PaymentRequestDto,
   type PlanDto,
+  type ReferralTrigger,
   type SubscriptionResponse,
 } from '@casecapture/shared';
 
@@ -282,6 +284,8 @@ export function packLabel(p: Pick<PackDto, 'name' | 'cases'>, lang: string): str
   return pick(p.name, lang) || `+${p.cases}`;
 }
 
+const asTrigger = (v: unknown): ReferralTrigger => ((REFERRAL_TRIGGERS as readonly unknown[]).includes(v) ? (v as ReferralTrigger) : 'first_export');
+
 export type NoticeView =
   | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null }
   | { kind: 'pack_added'; cases: number }
@@ -290,7 +294,7 @@ export type NoticeView =
   | { kind: 'submitted'; name: string; user: string }
   | { kind: 'expiring'; endsAt: string | null }
   | { kind: 'level_reached'; level: string; giftCredits: number }
-  | { kind: 'referral_reward'; role: 'inviter' | 'invitee'; credits: number; amount: number }
+  | { kind: 'referral_reward'; role: 'inviter' | 'invitee'; credits: number; amount: number; trigger: ReferralTrigger }
   | { kind: 'unknown' };
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
@@ -321,7 +325,8 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
     case 'level_reached':
       return { kind: 'level_reached', level: str(d.level) ?? '', giftCredits: num(d.giftCredits) ?? 0 };
     case 'referral_reward':
-      return { kind: 'referral_reward', role: d.role === 'inviter' ? 'inviter' : 'invitee', credits: num(d.credits) ?? 0, amount: num(d.amount) ?? 0 };
+      // Notices saved before the owner could choose the trigger have none: they were paid on the first export.
+      return { kind: 'referral_reward', role: d.role === 'inviter' ? 'inviter' : 'invitee', credits: num(d.credits) ?? 0, amount: num(d.amount) ?? 0, trigger: asTrigger(d.trigger) };
     default:
       return { kind: 'unknown' };
   }

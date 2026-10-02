@@ -18,6 +18,7 @@ import { useLoader } from '../ui/hooks';
 import { useUrlState } from '../ui/useUrlState';
 import { can, useAdmin } from '../access';
 import { CreditsGroup, EngagementGroup } from './settings/groups';
+import { InvitesLog } from './InvitesLog';
 
 const FORMATS: LicenceFormat[] = ['pptx', 'pdf', 'html'];
 
@@ -575,9 +576,12 @@ type Track = 'monthly' | 'wallet' | 'engagement';
 export default function Plans() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const [q, patchQ] = useUrlState({ track: 'monthly' });
+  const [q, patchQ] = useUrlState({ track: 'monthly', view: 'settings', status: '', inviter: '' });
   const track: Track = q.track === 'wallet' ? 'wallet' : q.track === 'engagement' ? 'engagement' : 'monthly';
-  const canEdit = can(useAdmin((s) => s.me?.permissions), 'settings.edit');
+  const permissions = useAdmin((s) => s.me?.permissions);
+  const canEdit = can(permissions, 'settings.edit');
+  const canSeeInvites = can(permissions, 'users.view');
+  const giftsView: 'settings' | 'invites' = q.view === 'invites' && canSeeInvites ? 'invites' : 'settings';
   const plans = useLoader(() => adminApi.plans.list(), []);
   const settings = useLoader(() => adminApi.settings.get(), []);
   const overview = useLoader(() => adminApi.overview(), []);
@@ -672,7 +676,20 @@ export default function Plans() {
         </Tabs.Content>
 
         <Tabs.Content value="engagement" className="mt-6 focus-visible:outline-none">
-          {settings.error && !settings.data ? (
+          {canSeeInvites && (
+            <Segmented
+              value={giftsView}
+              onChange={(view) => patchQ({ view })}
+              className="mb-5"
+              options={[
+                { value: 'settings', label: t('console.plans.giftsSettings') },
+                { value: 'invites', label: t('console.plans.giftsInvites') },
+              ]}
+            />
+          )}
+          {giftsView === 'invites' ? (
+            <InvitesLog status={q.status} inviter={q.inviter} onFilter={(patch) => patchQ(patch)} />
+          ) : settings.error && !settings.data ? (
             <ErrorState error={settings.error} onRetry={() => void settings.reload()} />
           ) : !settings.data ? (
             <LoadingBlock rows={3} />

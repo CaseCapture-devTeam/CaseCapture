@@ -9,6 +9,8 @@ import {
   extendSchema,
   grantPlanSchema,
   noteSchema,
+  REFERRAL_STATUSES,
+  referralBlockSchema,
   suspendSchema,
   trialLimitSchema,
   walletAdjustSchema,
@@ -19,8 +21,10 @@ import { csvResponse, toCsv } from '../lib/csv.js';
 import { ApiError } from '../lib/errors.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { parseQuery, uuidParam } from './adminHelpers.js';
+import { UUID_RE } from '../lib/cursor.js';
 import { audit, auditCtx } from '../services/audit.js';
 import { getUserDetail, listUsers } from '../services/adminUsers.js';
+import { listAdminReferrals } from '../services/referrals.js';
 import {
   addBonusCases,
   addNote,
@@ -31,6 +35,7 @@ import {
   logoutAllDevices,
   reactivateUser,
   sendResetLink,
+  setReferralBlocked,
   setTrialLimit,
   suspendUser,
 } from '../services/adminUserActions.js';
@@ -57,6 +62,13 @@ const usersQuerySchema = z.object({
   cursor: z.string().min(1).max(200).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   format: z.enum(['json', 'csv']).optional(),
+});
+
+const referralsQuerySchema = z.object({
+  status: z.enum(REFERRAL_STATUSES).optional(),
+  inviterId: z.string().regex(UUID_RE).optional(),
+  cursor: z.string().min(1).max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 
 const walletQuerySchema = z.object({
@@ -137,6 +149,16 @@ export function createAdminUserRoutes(deps: AppDeps): Hono {
     const { limit } = await parseJsonBody(c, trialLimitSchema);
     return c.json(await setTrialLimit(db, ctxOf(c), id, limit));
   });
+
+  // Stop (or allow again) one dentist from inviting colleagues. Same permission as the other changes on a dentist's page.
+  app.post('/admin/users/:id/referral-block', perm('users.edit'), async (c) => {
+    const id = uuidParam(c, 'id', 'User');
+    const { blocked } = await parseJsonBody(c, referralBlockSchema);
+    return c.json(await setReferralBlocked(db, ctxOf(c), id, blocked));
+  });
+
+  // The invites log (who invited whom, and what came of it). Read-only; it shows dentists' names, so it needs the same permission as the dentists list.
+  app.get('/admin/referrals', perm('users.view'), async (c) => c.json(await listAdminReferrals(db, parseQuery(c, referralsQuerySchema))));
 
   app.post('/admin/users/:id/bonus', perm('users.edit'), async (c) => {
     const id = uuidParam(c, 'id', 'User');

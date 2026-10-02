@@ -573,20 +573,51 @@ function AmountChips({ amounts, onChange, canEdit, lang, error }: { amounts: num
   );
 }
 
-/* ------------------------------ Engagement (celebrations + loyalty levels) ------------------------------ */
+/* ------------------------------ Gifts & invites (trial size, invite reward, celebrations, loyalty levels) ------------------------------ */
+
+const REFERRAL_TRIGGER_OPTIONS = ['register', 'first_export', 'first_payment'] as const;
+
+/** When is the invite reward paid? One of three, each with a one-line explanation (the sign-up one carries a warning). */
+export function TriggerRadios({ value, onChange, disabled, dim }: { value: EngagementSettings['referrals']['trigger']; onChange: (v: EngagementSettings['referrals']['trigger']) => void; disabled?: boolean; dim?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <fieldset className={cx('mt-4 rounded-xl border border-line p-3.5', dim && 'opacity-70')} disabled={disabled}>
+      <legend className="px-1 text-[14px] font-semibold text-ink">{t('console.settings.triggerTitle')}</legend>
+      <div className="flex flex-col gap-1" role="radiogroup" aria-label={t('console.settings.triggerTitle')}>
+        {REFERRAL_TRIGGER_OPTIONS.map((opt) => (
+          <label key={opt} htmlFor={`ref-trigger-${opt}`} className={cx('flex min-h-11 cursor-pointer items-start gap-3 rounded-lg px-2 py-2.5 hover:bg-surface-2', disabled && 'cursor-default hover:bg-transparent')}>
+            <input id={`ref-trigger-${opt}`} type="radio" name="ref-trigger" value={opt} checked={value === opt} disabled={disabled} onChange={() => onChange(opt)} className="mt-0.5 size-5 shrink-0 accent-accent" />
+            <span className="min-w-0">
+              <span className="block text-[14.5px] font-semibold text-ink">{t(`console.settings.trigger_${opt}`)}</span>
+              <span className="mt-0.5 block text-[13.5px] leading-snug text-ink-3">{t(`console.settings.trigger_${opt}_help`)}</span>
+              {opt === 'register' && <span className="mt-1 block text-[13px] font-medium leading-snug text-warn">{t('console.settings.triggerRegisterWarning')}</span>}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
   const { t } = useTranslation();
+  // The free-trial size lives in the 'trial' settings group (Settings > Trial shows the same value). This form reads and writes it
+  // through the same API, then saves the gifts-and-invites group; the page's copy of the settings is replaced by the last answer.
+  const source = { eng: settings.engagement, trialCases: settings.trial.cases };
   const form = useGroupForm(
-    settings.engagement,
+    source,
     async (d) => {
-      const latest = await adminApi.settings.put('engagement', d);
+      let latest = settings;
+      if (d.trialCases !== settings.trial.cases) latest = await adminApi.settings.put('trial', { ...settings.trial, cases: d.trialCases });
+      if (JSON.stringify(d.eng) !== JSON.stringify(settings.engagement)) latest = await adminApi.settings.put('engagement', d.eng);
       onSaved(latest);
-      return latest.engagement;
+      return { eng: latest.engagement, trialCases: latest.trial.cases };
     },
     t('console.settings.saved'),
   );
-  const { draft, setDraft, errors } = form;
+  const { draft: full, setDraft: setFull, errors } = form;
+  const draft = full.eng;
+  const setDraft = (u: (d: EngagementSettings) => EngagementSettings) => setFull((f) => ({ ...f, eng: u(f.eng) }));
   const setLevels = (patch: Partial<EngagementSettings['levels']>) => setDraft((d) => ({ ...d, levels: { ...d.levels, ...patch } }));
   const setTier = (i: number, patch: Partial<EngagementSettings['levels']['tiers'][number]>) => setLevels({ tiers: draft.levels.tiers.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
   const setReferrals = (patch: Partial<EngagementSettings['referrals']>) => setDraft((d) => ({ ...d, referrals: { ...d.referrals, ...patch } }));
@@ -597,6 +628,24 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
   return (
     <div className="flex flex-col gap-5">
       <ViewOnly show={!canEdit} />
+      <Section title={t('console.settings.giftTrialTitle')} description={t('console.settings.giftTrialHint')}>
+        <Field label={t('console.settings.giftTrialCases')} htmlFor="gift-trial-cases" hint={t('console.settings.giftTrialCasesHint')} className="max-w-72">
+          <Input
+            id="gift-trial-cases"
+            type="number"
+            min={0}
+            max={1000}
+            inputMode="numeric"
+            dir="ltr"
+            disabled={!canEdit}
+            value={Number.isNaN(full.trialCases) ? '' : full.trialCases}
+            onChange={(e) => setFull((f) => ({ ...f, trialCases: whole(e.target.value) }))}
+            className={cx(errors['cases'] && '!border-danger')}
+          />
+          <ErrorLine code={errors['cases']} />
+        </Field>
+      </Section>
+
       <Section title={t('console.settings.engagementTitle')} description={t('console.settings.engagementHint')}>
         <div className="divide-y divide-line">
           <SwitchRow id="eng-celebrations" label={t('console.settings.celebrations')} description={t('console.settings.celebrationsHelp')} checked={draft.celebrations} onChange={(v) => setDraft((d) => ({ ...d, celebrations: v }))} disabled={!canEdit} />
@@ -610,6 +659,7 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
         <div className="divide-y divide-line">
           <SwitchRow id="eng-referrals" label={t('console.settings.referralsEnabled')} description={t('console.settings.referralsEnabledHelp')} checked={draft.referrals.enabled} onChange={(v) => setReferrals({ enabled: v })} disabled={!canEdit} />
         </div>
+        <TriggerRadios value={draft.referrals.trigger} onChange={(trigger) => setReferrals({ trigger })} disabled={!canEdit} dim={!draft.referrals.enabled} />
         <div className={cx('mt-4 grid gap-3 sm:grid-cols-2', !draft.referrals.enabled && 'opacity-70')}>
           <Field label={t('console.settings.referralInviter')} htmlFor="ref-inviter">
             <Input id="ref-inviter" type="number" min={0} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.referrals.inviterCredits) ? '' : draft.referrals.inviterCredits} onChange={(e) => setReferrals({ inviterCredits: whole(e.target.value) })} />
@@ -621,7 +671,7 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
             <Input id="ref-cap" type="number" min={0} max={1000} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.referrals.monthlyCap) ? '' : draft.referrals.monthlyCap} onChange={(e) => setReferrals({ monthlyCap: whole(e.target.value) })} />
           </Field>
         </div>
-        <p className="mt-2 text-[13px] text-ink-3">{t('console.settings.referralNote')}</p>
+        <p className="mt-2 text-[13px] text-ink-3">{t('console.settings.referralNote', { context: draft.referrals.trigger })}</p>
         <ErrorLine code={referralError ? 'referral_invalid' : undefined} />
       </Section>
 

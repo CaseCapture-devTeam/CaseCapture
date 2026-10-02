@@ -165,4 +165,32 @@ describe('TrackCards (the two ways to pay)', () => {
     expect(card(h, 'monthly')).toBeTruthy();
     expect(h.querySelector('[data-testid="track-grid"]')!.className).not.toContain('md:grid-cols-2');
   });
+
+  it('the Monthly card has a coloured box: the cases every month and the saving next to credits', () => {
+    liveValue = 0;
+    const box = mount().querySelector('[data-testid="monthly-box"]');
+    expect(txt(box)).toContain('Every month you get');
+    expect(txt(box?.querySelector('[data-testid="monthly-box-value"]') ?? null)).toBe('15 cases');
+    expect(txt(box)).toContain('You save EGP 50 every month compared with credits.');
+    expect(txt(box)).not.toContain('Pay yearly');
+  });
+
+  it('with a yearly price the box encourages paying yearly, and the switch shows the saving', () => {
+    liveValue = 0;
+    useBilling.setState((s) => ({ plans: s.plans && { ...s.plans, plans: [{ ...MONTHLY, priceYearly: 100_000 }] } }));
+    const h = mount();
+    expect(txt(h.querySelector('[data-testid="monthly-box"]'))).toContain('Pay yearly and save EGP 200 a year.');
+    const yearly = [...h.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => txt(b).includes('Yearly'))!;
+    expect(txt(yearly)).toBe('Yearly, save 17%');
+    act(() => yearly.click());
+    const box = h.querySelector('[data-testid="monthly-box"]');
+    expect(txt(box)).toContain('You save EGP 200 compared with paying monthly.');
+    expect(txt(box)).not.toContain('Pay yearly and save');
+  });
+
+  it('without credits the Monthly box shows no saving against credits', () => {
+    liveValue = 0;
+    useBilling.setState((s) => ({ wallet: s.wallet && { ...s.wallet, enabled: false } }));
+    expect(txt(mount().querySelector('[data-testid="monthly-box"]'))).toContain('One fixed price');
+  });
 });

@@ -103,7 +103,7 @@ describe('engagement settings and levels', () => {
   });
 
   it('referral, checklist and monthly-summary switches have defaults and are validated', () => {
-    expect(DEFAULT_ENGAGEMENT_SETTINGS).toMatchObject({ referrals: { enabled: true, inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10 }, checklist: true, monthlySummary: true });
+    expect(DEFAULT_ENGAGEMENT_SETTINGS).toMatchObject({ referrals: { enabled: true, inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export' }, checklist: true, monthlySummary: true });
     const d = DEFAULT_ENGAGEMENT_SETTINGS;
     expect(ok({ ...d, referrals: { ...d.referrals, inviterCredits: 0 } })).toBe(true);
     expect(ok({ ...d, referrals: { ...d.referrals, inviteeCredits: 100 } })).toBe(true);
@@ -111,6 +111,9 @@ describe('engagement settings and levels', () => {
     expect(ok({ ...d, referrals: { ...d.referrals, inviterCredits: -1 } })).toBe(false);
     expect(ok({ ...d, referrals: { ...d.referrals, inviterCredits: 2.5 } })).toBe(false);
     expect(ok({ ...d, referrals: { enabled: 'yes', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10 } })).toBe(false);
+    // The trigger: one of three, anything else is refused.
+    for (const trigger of ['register', 'first_export', 'first_payment']) expect(ok({ ...d, referrals: { ...d.referrals, trigger } })).toBe(true);
+    for (const trigger of ['first_case', '', 5, null]) expect(ok({ ...d, referrals: { ...d.referrals, trigger } })).toBe(false);
     // The monthly cap: 0 = no limit, at most 1000, whole numbers only.
     expect(ok({ ...d, referrals: { ...d.referrals, monthlyCap: 0 } })).toBe(true);
     expect(ok({ ...d, referrals: { ...d.referrals, monthlyCap: 1000 } })).toBe(true);
@@ -121,7 +124,7 @@ describe('engagement settings and levels', () => {
     const { monthlyCap: _cap, ...oldReferrals } = d.referrals;
     const parsed = engagementSettingsSchema.safeParse({ ...d, referrals: { ...oldReferrals, inviterCredits: 3, inviteeCredits: 3 } });
     expect(parsed.success).toBe(true);
-    expect(parsed.success && parsed.data.referrals).toEqual({ enabled: true, inviterCredits: 3, inviteeCredits: 3, monthlyCap: 10 });
+    expect(parsed.success && parsed.data.referrals).toEqual({ enabled: true, inviterCredits: 3, inviteeCredits: 3, monthlyCap: 10, trigger: 'first_export' });
     expect(ok({ ...d, checklist: 1 })).toBe(false);
     expect(ok({ ...d, monthlySummary: null })).toBe(false);
     const { referrals: _r, ...withoutReferrals } = d;

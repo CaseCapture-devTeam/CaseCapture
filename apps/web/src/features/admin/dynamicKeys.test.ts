@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { CLINIC_TYPES, GOVERNORATES, PERMISSIONS, ROLES, SUBSCRIPTION_STATUSES } from '@casecapture/shared';
+import { CLINIC_TYPES, GOVERNORATES, PERMISSIONS, REFERRAL_STATUSES, REFERRAL_TRIGGERS, ROLES, SUBSCRIPTION_STATUSES } from '@casecapture/shared';
 import en from '@/i18n/en';
 import ar from '@/i18n/ar';
 import { KNOWN_ERRORS, FIELD_ERROR_CODES } from './errors';
@@ -41,6 +41,11 @@ describe('run-time translation keys', () => {
   it('audit actions and timeline lines', () => {
     expectKeys(AUDIT_ACTIONS.map((a) => `console.auditActions.${actionKey(a)}`));
     expectKeys(TIMELINE_KINDS.map((k) => `console.timeline.${actionKey(k)}`));
+  });
+  it('invite reward: trigger options, invites-log statuses and the dentist-facing wording of every trigger', () => {
+    expectKeys(REFERRAL_TRIGGERS.flatMap((x) => [`console.settings.trigger_${x}`, `console.settings.trigger_${x}_help`, `console.settings.referralNote_${x}`]));
+    expectKeys(REFERRAL_STATUSES.map((s) => `console.invites.status_${s}`));
+    expectKeys(REFERRAL_TRIGGERS.flatMap((x) => [`invite.whenThey_${x}`, `invite.whenColleague_${x}`, `invite.after_${x}`, `invite.stats_${x}`, `invite.rewardInviter_${x}`]));
   });
   it('error sentences', () => {
     expectKeys([...KNOWN_ERRORS, 'unknown'].map((c) => `console.errors.${c}`));

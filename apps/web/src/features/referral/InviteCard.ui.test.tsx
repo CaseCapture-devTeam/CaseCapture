@@ -7,7 +7,7 @@ import { useSession } from '@/features/auth/session';
 import { InviteCard } from './InviteCard';
 import { useReferral } from './store';
 
-const BASE: ReferralDto = { enabled: true, code: 'ACDEF34', link: 'http://x/register?ref=ACDEF34', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, rewardedThisMonth: 1, invited: 3, joined: 1 };
+const BASE: ReferralDto = { enabled: true, code: 'ACDEF34', link: 'http://x/register?ref=ACDEF34', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export', rewardedThisMonth: 1, invited: 3, joined: 1 };
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
@@ -112,6 +112,48 @@ describe('InviteCard', () => {
     expect(text).toContain('يحصل زميلك على حالتين مجانيتين إضافيتين');
     expect(text).toContain('تمت دعوة 3 · صدّر أول حالة: 2');
     expect(text).toContain('وصلت إلى حد هذا الشهر: دعوتان بمكافأة');
+    await i18n.changeLanguage('en');
+  });
+});
+
+describe('InviteCard follows the owner\'s trigger', () => {
+  const TRIGGERS = ['register', 'first_export', 'first_payment'] as const;
+  const EN = {
+    register: { when: 'they register', after: 'when you sign up', colleague: 'your colleague registers', stats: '3 invited · 1 joined' },
+    first_export: { when: 'they export their first case', after: 'after you export your first case', colleague: 'your colleague exports their first case', stats: '3 invited · 1 exported a first case' },
+    first_payment: { when: 'they make their first payment', after: 'after your first payment', colleague: 'your colleague makes their first payment', stats: '3 invited · 1 made a first payment' },
+  } as const;
+
+  it.each(TRIGGERS)('English, %s: body, share message and counter', async (trigger) => {
+    await show({ data: { ...BASE, trigger }, state: 'ready' });
+    const text = host!.textContent ?? '';
+    expect(text).toContain(`Your colleague gets 1 extra free case. Yours arrive when ${EN[trigger].when}.`);
+    expect(text).toContain(EN[trigger].stats);
+    const wa = [...host!.querySelectorAll('a')].find((a) => a.textContent === 'WhatsApp') as HTMLAnchorElement;
+    expect(decodeURIComponent(wa.href)).toContain(`get 1 extra free case ${EN[trigger].after}: `);
+  });
+
+  it.each(TRIGGERS)('English, %s, nothing for the new dentist: the inviter-only sentence', async (trigger) => {
+    await show({ data: { ...BASE, trigger, inviteeCredits: 0 }, state: 'ready' });
+    expect(host!.textContent).toContain(`Your free cases arrive when ${EN[trigger].colleague}.`);
+  });
+
+  it('Arabic, every trigger, with the plural of the colleague gift', async () => {
+    await i18n.changeLanguage('ar');
+    const cases: [(typeof TRIGGERS)[number], number, string, string][] = [
+      ['register', 1, 'يحصل زميلك على حالة مجانية إضافية واحدة. وتصلك حالاتك عندما يسجّل.', 'عند التسجيل'],
+      ['first_export', 2, 'يحصل زميلك على حالتين مجانيتين إضافيتين. وتصلك حالاتك عندما يصدّر أول حالة له.', 'بعد تصدير أول حالة لك'],
+      ['first_payment', 5, 'يحصل زميلك على 5 حالات مجانية إضافية. وتصلك حالاتك عندما يدفع أول دفعة.', 'بعد أول دفعة لك'],
+    ];
+    for (const [trigger, count, body, after] of cases) {
+      await show({ data: { ...BASE, trigger, inviteeCredits: count }, state: 'ready' });
+      expect(host!.textContent).toContain(body);
+      const wa = [...host!.querySelectorAll('a')].find((a) => a.textContent === 'واتساب') as HTMLAnchorElement;
+      expect(decodeURIComponent(wa.href)).toContain(`${after}: `);
+      act(() => root?.unmount());
+      host?.remove();
+      useReferral.getState().reset();
+    }
     await i18n.changeLanguage('en');
   });
 });

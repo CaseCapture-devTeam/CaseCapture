@@ -246,18 +246,24 @@ export const levelTierSchema = z.strictObject({
 });
 export type LevelTier = z.infer<typeof levelTierSchema>;
 
+/** When the invite reward is paid (the owner picks one; only the selected one pays at that moment). */
+export const REFERRAL_TRIGGERS = ['register', 'first_export', 'first_payment'] as const;
+export type ReferralTrigger = (typeof REFERRAL_TRIGGERS)[number];
+
 /** Tiers: 1-3, ids unique, ordered by `minCases` strictly ascending, the first one starts at 0 cases. */
 export const engagementSettingsSchema = z.strictObject({
   celebrations: z.boolean('flag_invalid'),
   /**
-   * "Invite a colleague": both dentists get free cases when the invited dentist exports their first case. `monthlyCap` is the
-   * most rewarded invites one inviter can earn per calendar month (UTC); 0 = no limit. Settings saved before the cap existed get 10.
+   * "Invite a colleague": both dentists get free cases when `trigger` happens to the invited dentist (they register, export their
+   * first case, or make their first approved payment). `monthlyCap` is the most rewarded invites one inviter can earn per calendar
+   * month (UTC); 0 = no limit. Settings saved before the cap / the trigger existed get 10 / 'first_export'.
    */
   referrals: z.strictObject({
     enabled: z.boolean('flag_invalid'),
     inviterCredits: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(100, 'referral_invalid'),
     inviteeCredits: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(100, 'referral_invalid'),
     monthlyCap: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(1000, 'referral_invalid').default(10),
+    trigger: z.enum(REFERRAL_TRIGGERS, 'referral_invalid').default('first_export'),
   }),
   /** Device-only "getting started" checklist on the Dashboard. */
   checklist: z.boolean('flag_invalid'),
@@ -282,7 +288,7 @@ export type EngagementSettings = z.infer<typeof engagementSettingsSchema>;
 
 export const DEFAULT_ENGAGEMENT_SETTINGS: EngagementSettings = {
   celebrations: true,
-  referrals: { enabled: true, inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10 },
+  referrals: { enabled: true, inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export' },
   checklist: true,
   monthlySummary: true,
   levels: {

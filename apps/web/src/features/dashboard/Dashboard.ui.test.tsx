@@ -9,7 +9,7 @@ import { useSession } from '@/features/auth/session';
 import { useReferral } from '@/features/referral/store';
 import { Dashboard } from './Dashboard';
 
-const READY: ReferralDto = { enabled: true, code: 'ACDEF34', link: 'http://x/register?ref=ACDEF34', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, rewardedThisMonth: 0, invited: 0, joined: 0 };
+const READY: ReferralDto = { enabled: true, code: 'ACDEF34', link: 'http://x/register?ref=ACDEF34', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export', rewardedThisMonth: 0, invited: 0, joined: 0 };
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 

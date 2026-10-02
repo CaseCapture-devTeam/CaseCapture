@@ -122,7 +122,7 @@ export default function RegisterPage() {
       {showInvite && (
         <div role="note" className="mb-5 flex items-start gap-3 rounded-xl bg-reward-soft p-3.5 text-[14px] leading-snug text-ink">
           <Gift className="mt-0.5 size-5 shrink-0 text-reward-text" aria-hidden />
-          <p>{t('invite.registerLine', { count: referrals?.inviteeCredits ?? 1 })}</p>
+          <p>{t('invite.registerLine', { count: referrals?.inviteeCredits ?? 1, after: t(`invite.after_${referrals?.trigger ?? 'first_export'}`) })}</p>
         </div>
       )}
       <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">

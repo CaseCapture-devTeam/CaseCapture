@@ -82,3 +82,39 @@ describe('migration 0008 (invite on first export, trial of 1 case)', () => {
     await ctx.close();
   });
 });
+
+describe('migration 0009 (stop switch and the reason an inviter was not paid)', () => {
+  it('adds the two columns to a database that already has dentists and rewards, with safe defaults', async () => {
+    const { createDb } = await import('./node.js');
+    const handle = await createDb(':memory:');
+    const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../drizzle');
+    const journal = JSON.parse(readFileSync(path.join(dir, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; tag: string }[] };
+    const run = async (tag: string) => {
+      const statements = readFileSync(path.join(dir, `${tag}.sql`), 'utf8')
+        .split('--> statement-breakpoint')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      for (const statement of statements) await handle.db.run(sql.raw(statement));
+    };
+    const tags = [...journal.entries].sort((a, b) => a.idx - b.idx).map((e) => e.tag);
+    const index9 = tags.findIndex((t) => t.startsWith('0009_'));
+    expect(index9).toBeGreaterThan(0);
+    for (const tag of tags.slice(0, index9)) await run(tag);
+
+    // A database as it is today: two dentists, one invited by the other, with a reward row.
+    await handle.db.run(sql`insert into users (id, name, email, phone, password_hash, role, referral_code) values ('u1', 'A', 'a@x.test', '+201000000001', 'x', 'user', 'AAAAAAA'), ('u2', 'B', 'b@x.test', '+201000000002', 'x', 'user', 'BBBBBBB')`);
+    await handle.db.run(sql`update users set referred_by = 'u1' where id = 'u2'`);
+    await handle.db.run(sql`insert into referral_rewards (id, inviter_id, invitee_id, inviter_amount, invitee_amount) values ('r1', 'u1', 'u2', 2000, 1000)`);
+
+    await run(tags[index9]!);
+
+    const users9 = await handle.db.all<{ id: string; referral_blocked: number }>(sql`select id, referral_blocked from users order by id`);
+    expect(users9).toEqual([
+      { id: 'u1', referral_blocked: 0 },
+      { id: 'u2', referral_blocked: 0 },
+    ]);
+    const rewards9 = await handle.db.all<{ inviter_amount: number; inviter_hold: string | null }>(sql`select inviter_amount, inviter_hold from referral_rewards`);
+    expect(rewards9).toEqual([{ inviter_amount: 2000, inviter_hold: null }]);
+    await handle.close();
+  });
+});
