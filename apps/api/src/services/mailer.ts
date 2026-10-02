@@ -3,18 +3,30 @@ export interface MailMessage {
   subject: string;
   text: string;
   html: string;
+  /** Extra email headers (marketing email carries List-Unsubscribe and List-Unsubscribe-Post). Account emails carry none. */
+  headers?: Record<string, string>;
+  /** Where a reply goes. */
+  replyTo?: string;
 }
 
 export interface Mailer {
   send(message: MailMessage): Promise<void>;
+  /**
+   * True when messages really leave the server (a mail service key is set up). False for the console mailer, which only writes the email
+   * to the server log: the owner's "send me a test" says so instead of pretending.
+   */
+  readonly real?: boolean;
 }
 
 /** Prints emails to the server console. Used in development and as a safe default. */
 export class ConsoleMailer implements Mailer {
+  readonly real = false;
+
   async send(message: MailMessage): Promise<void> {
     console.log('--- Email ---');
     console.log(`To: ${message.to}`);
     console.log(`Subject: ${message.subject}`);
+    for (const [name, value] of Object.entries(message.headers ?? {})) console.log(`${name}: ${value}`);
     console.log(message.text);
     console.log('-------------');
   }
@@ -22,6 +34,8 @@ export class ConsoleMailer implements Mailer {
 
 /** Sends real email via the Resend API. */
 export class ResendMailer implements Mailer {
+  readonly real = true;
+
   constructor(
     private readonly apiKey: string,
     private readonly from: string,
@@ -40,6 +54,8 @@ export class ResendMailer implements Mailer {
         subject: message.subject,
         text: message.text,
         html: message.html,
+        ...(message.headers && Object.keys(message.headers).length > 0 ? { headers: message.headers } : {}),
+        ...(message.replyTo ? { reply_to: message.replyTo } : {}),
       }),
     });
     if (!res.ok) {
@@ -49,11 +65,16 @@ export class ResendMailer implements Mailer {
   }
 }
 
-/** Captures sent emails in memory instead of sending them. Used in tests. */
+/** Captures sent emails in memory instead of sending them. Used in tests (stands in for a real mail service unless `real` is false). */
 export class CapturingMailer implements Mailer {
   readonly sent: MailMessage[] = [];
+  /** Tests set this to make some sends fail (for example "to this address"). */
+  failWhen: ((message: MailMessage) => boolean) | null = null;
+  real = true;
 
   async send(message: MailMessage): Promise<void> {
+    await Promise.resolve();
+    if (this.failWhen?.(message)) throw new Error(`Resend send failed (422): ${message.to} refused`);
     this.sent.push(message);
   }
 

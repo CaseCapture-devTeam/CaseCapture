@@ -41,7 +41,14 @@ export const users = sqliteTable(
     city: text('city'),
     mainSpecialty: text('main_specialty'),
     clinicType: text('clinic_type'),
+    /**
+     * "Send me tips and offers" (marketing email). The column default is still true (a column default cannot be changed without
+     * rebuilding the table), so code that creates an account MUST set false (`createUser` does) and eligibility ALSO requires
+     * `marketing_opt_in_at` to be set: a row created by any other path is never emailed.
+     */
     marketingOptIn: integer('marketing_opt_in', { mode: 'boolean' }).notNull().default(true),
+    /** When the dentist last chose (ticked, unticked or unsubscribed). Null = they never chose, whatever the flag says. */
+    marketingOptInAt: tsOptional('marketing_opt_in_at'),
     /** Owner override of the free-trial case limit for this dentist (null = use the app setting). */
     trialLimitOverride: integer('trial_limit_override'),
     /**
@@ -870,10 +877,23 @@ export const campaignDeliveries = sqliteTable(
     /** WhatsApp lists: when staff marked this dentist as contacted from the list, and who (the first mark stays). */
     contactedAt: tsOptional('contacted_at'),
     contactedBy: text('contacted_by').references(() => users.id, { onDelete: 'set null' }),
+    /**
+     * Email campaigns. The row is written FIRST (the claim: the unique index above makes "one email per dentist per campaign" true
+     * even with two staff members pressing Send), the email is sent, then `sent_at` or `failed_at` + a short `error_code` is recorded.
+     * `attempts` counts tries (the first claim is 1); `attempted_at` is the last try (the daily ceiling counts it); `claim_token`
+     * names the request that took the row, so that request sends exactly its own rows.
+     */
+    sentAt: tsOptional('sent_at'),
+    failedAt: tsOptional('failed_at'),
+    errorCode: text('error_code'),
+    attempts: integer('attempts').notNull().default(0),
+    attemptedAt: tsOptional('attempted_at'),
+    claimToken: text('claim_token'),
   },
   (table) => [
     uniqueIndex('campaign_deliveries_campaign_user_unique').on(table.campaignId, table.userId, table.windowStart),
     index('campaign_deliveries_user_idx').on(table.userId, table.campaignId),
+    index('campaign_deliveries_attempted_idx').on(table.attemptedAt),
     check('campaign_deliveries_gift_amount_check', sql`${table.giftAmount} >= 0`),
   ],
 );

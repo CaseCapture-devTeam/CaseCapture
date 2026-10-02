@@ -1,11 +1,14 @@
 import { z } from 'zod';
 import type { LocalizedText } from './billing.js';
+import { emailContentSchema, type EmailContent } from './emailTemplate.js';
+import { URL_MAX, isSafeHttpsUrl } from './urls.js';
 
 /**
  * CAMPAIGNS: a message the owner sends to a segment of dentists (or everyone). This branch builds the in-app channels:
  *   - 'announcement' : a banner or pop-up inside the dentist's app,
  *   - 'gift'         : the same message, plus free credits paid into the wallet (owner only).
- * 'email', 'whatsapp' and 'autopilot' are reserved for later branches (the database already accepts them).
+ * 'email' is a message the owner writes once and the server mails to the dentists who agreed to marketing email (see emailCampaigns.ts);
+ * 'whatsapp' and 'autopilot' rows are created by their own screens and never listed here.
  * Privacy: a campaign holds the owner's own text and a segment reference. Nothing about patients, ever.
  */
 
@@ -27,7 +30,7 @@ export type CtaKind = (typeof CTA_KINDS)[number];
 export const TITLE_MAX = 80;
 export const BODY_MAX = 600;
 export const CTA_LABEL_MAX = 40;
-export const URL_MAX = 500;
+export { URL_MAX };
 export const NAME_MAX = 80;
 export const MAX_GIFT_CREDITS = 50;
 export const MAX_RECIPIENTS = 100_000;
@@ -36,16 +39,7 @@ export const MAX_RECIPIENTS = 100_000;
 export const ACTIVE_CAMPAIGNS_CACHE_KEY = 'campaigns:active:v1';
 export const ACTIVE_CAMPAIGNS_CACHE_SECONDS = 60;
 
-/** Only https links: no javascript:, data:, http: or relative addresses. */
-export function isSafeHttpsUrl(value: string): boolean {
-  if (value.length > URL_MAX || value !== value.trim()) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && url.hostname.length > 0 && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-}
+export { isSafeHttpsUrl };
 
 // ---------------------------------------------------------------- content
 
@@ -130,6 +124,24 @@ export const campaignCreateSchema = z.strictObject(campaignShape).superRefine((c
 });
 export type CampaignCreateInput = z.infer<typeof campaignCreateSchema>;
 
+/** An email campaign: a name, who gets it, and the message. No gift, no cap, no schedule (it is sent when the owner presses Send). */
+export const emailCampaignCreateSchema = z.strictObject({
+  kind: z.literal('email', 'kind_invalid'),
+  name: campaignName,
+  segmentId: segmentRef,
+  content: emailContentSchema,
+});
+export type EmailCampaignCreateInput = z.infer<typeof emailCampaignCreateSchema>;
+
+export const emailCampaignPatchSchema = z
+  .strictObject({
+    name: campaignName.optional(),
+    segmentId: segmentRef.optional(),
+    content: emailContentSchema.optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'no_fields' });
+export type EmailCampaignPatchInput = z.infer<typeof emailCampaignPatchSchema>;
+
 /** `kind` can never change after creation. Only a draft or paused campaign can be edited. */
 export const campaignPatchSchema = z
   .strictObject({
@@ -188,7 +200,8 @@ export interface CampaignDto {
   name: string;
   status: CampaignStatus;
   segment: { id: string; name: string; builtinId: string | null } | null;
-  content: CampaignContent;
+  /** A banner / pop-up for 'announcement' and 'gift'; the subject and body for 'email'. */
+  content: CampaignContent | EmailContent;
   giftCredits: number;
   maxRecipients: number | null;
   startsAt: string;
@@ -196,6 +209,17 @@ export interface CampaignDto {
   createdAt: string;
   updatedAt: string;
   stats: CampaignStats;
+  /** Only for kind 'email': how it went (numbers from its delivery rows). */
+  email?: EmailCampaignNumbers;
+}
+
+/** The numbers of an email campaign that come from its delivery rows. */
+export interface EmailCampaignNumbers {
+  sent: number;
+  failed: number;
+  pending: number;
+  unsubscribedAfter: number;
+  paidWithin7d: number;
 }
 
 export interface CampaignsResponse {

@@ -75,6 +75,16 @@ cd apps/api && npx wrangler d1 execute casecapture-db --remote --file catalog.sq
 ```
 It does not write the audit log (it is a deployment step, not a console action).
 
+### Switching on email campaigns (built, tested, OFF by default)
+Marketing email needs three things the project cannot create by itself: **your own domain**, an account with the mail service (Resend)
+with that domain verified (its SPF, DKIM and DMARC records added to the domain's DNS), and the key.
+1. `wrangler secret put RESEND_API_KEY [--env preview]` (the Worker then really sends; without it the console mailer only writes emails to the log).
+2. Set `MAIL_FROM` in `wrangler.jsonc` to an address on the verified domain, e.g. `CaseCapture <hello@yourdomain.com>`, and deploy.
+3. In the Owner Console, Messaging > Email: fill in the sender name and postal address (shown in every marketing email), optionally a reply-to
+   address, check the daily ceiling (90 by default: Resend's free plan allows 100 a day and the account emails share it), then turn the switch on.
+No new secret is needed for the unsubscribe links: they are signed with a key derived from `ACCESS_TOKEN_SECRET`.
+Only dentists who confirmed their email AND ticked "Send me tips and offers" are ever emailed (nobody was opted in by migration 0013).
+
 ### Limits to keep in mind
 - D1 allows at most 100 bound values per statement and, on the free Workers plan, 50 D1 calls per request. The busiest request
   (a sync of 50 events) uses about 25 calls; login about 17; payment submit about 23. The sync batch is capped at 50 events

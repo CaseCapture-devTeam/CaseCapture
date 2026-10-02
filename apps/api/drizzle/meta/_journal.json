@@ -92,6 +92,13 @@
       "when": 1790944477943,
       "tag": "0012_autopilot_whatsapp",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1790946781555,
+      "tag": "0013_email_campaigns",
+      "breakpoints": true
     }
   ]
 }

@@ -22,7 +22,7 @@ import {
   type StaffRole,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { guardExists, optimistic, queryRows, RETRY, runAtomic, selectBatch, type BatchItem } from '../db/atomic.js';
+import { guard, guardExists, optimistic, queryRows, RETRY, runAtomic, selectBatch, type BatchItem } from '../db/atomic.js';
 import { num } from '../db/sql.js';
 import { automationRules, campaigns } from '../db/schema.js';
 import { DAY_MS } from '../lib/billingMath.js';
@@ -51,8 +51,11 @@ import { getSetting } from './settings.js';
 type RuleRow = typeof automationRules.$inferSelect;
 
 
-/** The messaging limits as stored (falls back to the defaults for anything missing or malformed). Pure: the sync parses the raw text it already read. */
-export function parseMessagingSettings(raw: unknown): MessagingSettings {
+/**
+ * The `messaging` settings row holds two groups side by side: the frequency limits (here) and the email settings (emailCampaigns.ts).
+ * Each reader picks only its own keys, and each writer keeps the other group's keys as they are.
+ */
+export function messagingRowObject(raw: unknown): Record<string, unknown> {
   let value: unknown = raw;
   if (typeof value === 'string') {
     try {
@@ -61,8 +64,16 @@ export function parseMessagingSettings(raw: unknown): MessagingSettings {
       value = undefined;
     }
   }
-  const merged = typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...DEFAULT_MESSAGING_SETTINGS, ...value } : DEFAULT_MESSAGING_SETTINGS;
-  const parsed = messagingSettingsSchema.safeParse(merged);
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...(value as Record<string, unknown>) } : {};
+}
+
+const LIMIT_KEYS = Object.keys(messagingSettingsSchema.shape);
+
+const pick = (source: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> => Object.fromEntries(keys.filter((k) => k in source).map((k) => [k, source[k]]));
+
+/** The messaging limits as stored (falls back to the defaults for anything missing or malformed). Pure: the sync parses the raw text it already read. */
+export function parseMessagingSettings(raw: unknown): MessagingSettings {
+  const parsed = messagingSettingsSchema.safeParse({ ...DEFAULT_MESSAGING_SETTINGS, ...pick(messagingRowObject(raw), LIMIT_KEYS) });
   return parsed.success ? parsed.data : DEFAULT_MESSAGING_SETTINGS;
 }
 
@@ -70,9 +81,30 @@ export async function getMessagingSettings(db: Db): Promise<MessagingSettings> {
   return parseMessagingSettings(await getSetting(db, MESSAGING_SETTINGS_KEY));
 }
 
+/**
+ * Read-modify-write of the `messaging` row, safe against another save of the other group at the same moment: the batch starts with a guard
+ * ("the row is still exactly as read"), and the whole step runs again when the guard trips.
+ */
+export async function writeMessagingRow(
+  db: Db,
+  now: number,
+  build: (current: Record<string, unknown>) => { next: Record<string, unknown>; audit: BatchItem<'sqlite'> },
+): Promise<void> {
+  await optimistic(async () => {
+    const rows = await queryRows<{ value: string }>(db, sql`select value from app_settings where key = ${MESSAGING_SETTINGS_KEY}`);
+    const text = rows[0]?.value ?? null;
+    const { next, audit } = build(messagingRowObject(text));
+    const done = await runAtomic(db, [guard(db, sql`(select value from app_settings where key = ${MESSAGING_SETTINGS_KEY}) is ${text}`), setSettingStmt(db, MESSAGING_SETTINGS_KEY, next, now), audit]);
+    return done ? true : RETRY;
+  });
+}
+
 export async function updateMessagingSettings(db: Db, ctx: AuditCtx, input: MessagingSettings): Promise<MessagingSettings> {
-  const before = await getMessagingSettings(db);
-  await runAtomic(db, [setSettingStmt(db, MESSAGING_SETTINGS_KEY, input, ctx.now), auditStmt(db, ctx, 'messaging.settings', { type: 'settings', id: MESSAGING_SETTINGS_KEY }, before, input)]);
+  await writeMessagingRow(db, ctx.now, (current) => ({
+    // The email settings stored in the same row are kept exactly as they are.
+    next: { ...current, ...input },
+    audit: auditStmt(db, ctx, 'messaging.settings', { type: 'settings', id: MESSAGING_SETTINGS_KEY }, parseMessagingSettings(current), input),
+  }));
   return input;
 }
 

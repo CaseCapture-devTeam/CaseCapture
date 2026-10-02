@@ -247,7 +247,7 @@ describe('Owner Console messaging: campaigns', () => {
     expect(await fields(newCampaign({ giftCredits: 2 }))).toContainEqual({ path: 'giftCredits', code: 'gift_not_allowed' });
     expect(await fields(newGift({ giftCredits: 0 }))).toContainEqual({ path: 'giftCredits', code: 'gift_required' });
     expect(await fields(newGift({ maxRecipients: null }))).toContainEqual({ path: 'maxRecipients', code: 'cap_required' });
-    expect(await fields(newCampaign({ kind: 'email' }))).toContainEqual({ path: 'kind', code: 'kind_invalid' });
+    expect(await fields(newCampaign({ kind: 'whatsapp' }))).toContainEqual({ path: 'kind', code: 'kind_invalid' });
     expect(await fields(newCampaign({ segmentId: '5e6d0c00-0000-4000-8000-0000000000ff' }))).toContainEqual({ path: 'segmentId', code: 'segment_invalid' });
     const ok = await post(owner.token, '/v1/admin/campaigns', newCampaign({ content: { ...CONTENT, cta: { kind: 'link', labelEn: 'Open', labelAr: 'افتح', url: 'https://example.com/offer?x=1' } } }));
     expect(ok.status).toBe(201);

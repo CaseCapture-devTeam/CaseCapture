@@ -3,6 +3,8 @@ import {
   campaignCreateSchema,
   campaignListQuerySchema,
   campaignPatchSchema,
+  emailCampaignCreateSchema,
+  emailCampaignPatchSchema,
   segmentCreateSchema,
   segmentPatchSchema,
   segmentPreviewSchema,
@@ -13,7 +15,7 @@ import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { auditCtx } from '../services/audit.js';
 import { MemoryCache, type JsonCache } from '../services/cache.js';
-import { changeCampaignStatus, createCampaign, duplicateCampaign, getCampaign, listCampaigns, updateCampaign } from '../services/campaigns.js';
+import { campaignKindOf, changeCampaignStatus, createCampaign, duplicateCampaign, getCampaign, listCampaigns, updateCampaign } from '../services/campaigns.js';
 import { createSegment, deleteSegment, listSegments, previewSegment, updateSegment } from '../services/segments.js';
 import { parseQuery, uuidParam } from './adminHelpers.js';
 
@@ -60,13 +62,16 @@ export function createAdminMessagingRoutes(deps: AppDeps): Hono {
   app.get('/admin/campaigns/:id', perm, async (c) => c.json({ campaign: await getCampaign(db, uuidParam(c, 'id', 'Campaign')) } satisfies CampaignResponse));
 
   app.post('/admin/campaigns', perm, async (c) => {
-    const input = await parseJsonBody(c, campaignCreateSchema);
+    // Email has its own message shape: the request is checked against the schema of the kind it names.
+    const peek = (await c.req.json().catch(() => null)) as { kind?: unknown } | null;
+    const input = peek?.kind === 'email' ? await parseJsonBody(c, emailCampaignCreateSchema) : await parseJsonBody(c, campaignCreateSchema);
     return c.json({ campaign: await createCampaign(db, cache, ctxOf(c), actorOf(c), input) } satisfies CampaignResponse, 201);
   });
 
   app.patch('/admin/campaigns/:id', perm, async (c) => {
     const id = uuidParam(c, 'id', 'Campaign');
-    const patch = await parseJsonBody(c, campaignPatchSchema);
+    const kind = await campaignKindOf(db, id);
+    const patch = kind === 'email' ? await parseJsonBody(c, emailCampaignPatchSchema) : await parseJsonBody(c, campaignPatchSchema);
     return c.json({ campaign: await updateCampaign(db, cache, ctxOf(c), actorOf(c), id, patch) } satisfies CampaignResponse);
   });
 
