@@ -5,6 +5,9 @@ import { useEditor, getSpecialty } from '@/app/stores';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { useLearning, useSuggestions } from '@/features/learning/engine';
 import { readPatientFromImages } from '@/features/photos/ocr';
+import { listPhotos } from '@/features/cases/repo';
+import { ensureFullPhotos } from '@/features/drive/fullPhotos';
+import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { trackFeature } from '@/features/sync/caseEvents';
 import type { Patient } from '@/domain/types';
@@ -69,7 +72,16 @@ export function PatientStep() {
     setOcrBusy(true);
     setOcrStatus(t('patient.ocrLoading'));
     try {
-      const result = await readPatientFromImages(source.map((p) => p.blob), (msg) => {
+      // Text is read from the full-size images: pictures that are still small previews (restored from Google Drive) are completed first.
+      try {
+        await ensureFullPhotos(c.id, { photoIds: source.map((p) => p.id) });
+      } catch (e) {
+        setOcrStatus(fullPhotosMessage(e, t));
+        return;
+      }
+      const complete = new Map((await listPhotos(c.id)).map((p) => [p.id, p]));
+      void useEditor.getState().refreshPhotos();
+      const result = await readPatientFromImages(source.map((p) => (complete.get(p.id) ?? p).blob), (msg) => {
         if (msg === 'loading') setOcrStatus(t('patient.ocrLoading'));
         else {
           const m = /^reading:(\d+)\/(\d+)$/.exec(msg);

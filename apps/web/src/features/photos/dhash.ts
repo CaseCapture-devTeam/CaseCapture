@@ -117,13 +117,15 @@ const isHash = (h: unknown): h is string => typeof h === 'string' && /^[0-9a-f]{
  * page again costs nothing. It is deliberately not written back to the database: this runs while a page is showing, and a
  * write there would re-run live queries and could stamp a picture that was just replaced. Photos that cannot be read are left out.
  */
-export async function hashPhotos(photos: readonly (Pick<PhotoRecord, 'id' | 'thumb'> & { hash?: string })[]): Promise<string[]> {
+export async function hashPhotos(photos: readonly (Pick<PhotoRecord, 'id' | 'thumb'> & { hash?: string; thumbPlaceholder?: boolean })[]): Promise<string[]> {
   const out: string[] = [];
   for (const p of photos) {
     if (isHash(p.hash)) {
       out.push(p.hash);
       continue;
     }
+    // A neutral stand-in for a thumbnail that was missing in Google Drive says nothing about the photo: never fingerprint it.
+    if (p.thumbPlaceholder) continue;
     const key = `${p.id}:${p.thumb?.size ?? 0}`;
     if (!cache.has(key)) cache.set(key, p.thumb ? await hashBlob(p.thumb) : null);
     const h = cache.get(key);

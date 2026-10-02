@@ -1,4 +1,4 @@
-import { db, type CustomTemplate, type KV, type LearnedItem, type PairItem, type PhotoCorrection } from './db';
+import { db, type CaseCaptureDB, type CustomTemplate, type KV, type LearnedItem, type PairItem, type PhotoCorrection } from './db';
 import { tombstoneId, type CaseRecord, type PhotoRecord, type Snapshot, type Tombstone } from '@/domain/types';
 import {
   caseVsTombstone,
@@ -60,7 +60,12 @@ function withoutDriveBookkeeping<T extends { driveFolderId?: unknown; driveFileI
  * learning data, custom templates, version snapshots and app settings. Nothing ever leaves the device
  * except through this file, which the dentist stores wherever they like (e.g. their own Google Drive).
  */
-export async function exportBackup(): Promise<Blob> {
+export async function exportBackup(opts: { onProgress?: (done: number, total: number) => void } = {}): Promise<Blob> {
+  // Photos restored from Google Drive may still be small previews (`pending`): the file must hold the real images, so they are
+  // downloaded first (with progress), or the export stops with a clear message. Nothing is ever written with a stand-in picture.
+  const { ensureAllFullPhotos, FullPhotosError } = await import('@/features/drive/fullPhotos');
+  await ensureAllFullPhotos(opts.onProgress);
+
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
 
@@ -71,6 +76,9 @@ export async function exportBackup(): Promise<Blob> {
     db.tombstones.toArray(),
     readLibraryData(),
   ]);
+
+  const stillPending = photos.filter((p) => p.pending).length;
+  if (stillPending > 0) throw new FullPhotosError('failed', stillPending);
 
   const manifest: Manifest = { app: 'casecapture', version: 1, exportedAt: Date.now() };
   zip.file('manifest.json', JSON.stringify(manifest));
@@ -95,6 +103,50 @@ export async function exportBackup(): Promise<Blob> {
   const blob = await zip.generateAsync({ type: 'blob' });
   void trackFeature('backup');
   return blob;
+}
+
+/**
+ * Combine library data that came from somewhere else (a .ccbackup file, the Google Drive library file) with this device's own,
+ * by the rules in `merge.ts`: nothing the dentist built up here is overwritten. Call it inside a transaction over `learned`, `pairs`,
+ * `corrections`, `kv` and `templates`. Returns how many rows were written.
+ */
+export async function mergeLibraryData(data: LibraryData, database: CaseCaptureDB = db): Promise<number> {
+  let written = 0;
+  for (const tpl of data.templates) {
+    const merged = mergeTemplate(await database.templates.get(tpl.id), tpl);
+    if (merged) {
+      await database.templates.put(merged);
+      written++;
+    }
+  }
+  for (const it of data.learned) {
+    const merged = mergeLearned(await database.learned.get(it.id), it);
+    if (merged) {
+      await database.learned.put(merged);
+      written++;
+    }
+  }
+  for (const pr of data.pairs) {
+    const merged = mergePair(await database.pairs.get(pr.id), pr);
+    if (merged) {
+      await database.pairs.put(merged);
+      written++;
+    }
+  }
+  for (const kvRow of data.kv) {
+    if (isDeviceOnlyKey(kvRow.key)) continue;
+    const merged = mergeKv(await database.kv.get(kvRow.key), kvRow);
+    if (merged) {
+      await database.kv.put(merged);
+      written++;
+    }
+  }
+  const fresh = newCorrections(await database.corrections.toArray(), data.corrections);
+  if (fresh.length) {
+    await database.corrections.bulkAdd(fresh);
+    written += fresh.length;
+  }
+  return written;
 }
 
 function pad(n: number) {
@@ -226,26 +278,9 @@ export async function importBackup(file: Blob): Promise<{ cases: number }> {
         const merged = mergeSnapshot(await db.snapshots.get(s.id), s);
         if (merged) await db.snapshots.put(merged);
       }
-      for (const tpl of templates) {
-        const merged = mergeTemplate(await db.templates.get(tpl.id), tpl);
-        if (merged) await db.templates.put(merged);
-      }
 
-      // 4. Learning data, key/value settings and photo corrections never clobber what the dentist built up on this device.
-      for (const it of learned) {
-        const merged = mergeLearned(await db.learned.get(it.id), it);
-        if (merged) await db.learned.put(merged);
-      }
-      for (const pr of pairs) {
-        const merged = mergePair(await db.pairs.get(pr.id), pr);
-        if (merged) await db.pairs.put(merged);
-      }
-      for (const kvRow of kv) {
-        const merged = mergeKv(await db.kv.get(kvRow.key), kvRow);
-        if (merged) await db.kv.put(merged);
-      }
-      const fresh = newCorrections(await db.corrections.toArray(), corrections);
-      if (fresh.length) await db.corrections.bulkAdd(fresh);
+      // 4. Templates, learning data, key/value settings and photo corrections never clobber what the dentist built up on this device.
+      await mergeLibraryData({ learned, pairs, corrections, templates, kv });
     },
   );
 

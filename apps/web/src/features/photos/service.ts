@@ -164,7 +164,8 @@ export async function replacePhotoImage(id: string, blob: Blob, thumb: Blob, w: 
     if (!p) return;
     const now = Date.now();
     // `hash` stays: it is the fingerprint of the ORIGINAL picture, so a touched-up version is not mistaken for a new photo.
-    await db.photos.update(id, { blob, thumb, w, h, mime, updatedAt: now });
+    // A new image is a complete one: it also ends any "small preview only" state of a photo restored from Google Drive.
+    await db.photos.update(id, { blob, thumb, w, h, mime, updatedAt: now, pending: false, thumbPlaceholder: false });
     await touchCase(p.caseId, now);
   });
 }

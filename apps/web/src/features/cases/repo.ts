@@ -81,6 +81,9 @@ export async function listPhotos(caseId: string): Promise<PhotoRecord[]> {
 export async function duplicateCase(id: string, asTemplate = false): Promise<string | null> {
   const src = await db.cases.get(id);
   if (!src) return null;
+  // A copy gets new photo ids, which Google Drive does not know: photos that are still small previews (restored from Drive) must be
+  // complete first. Throws `FullPhotosError` (offline, Drive disconnected) without having created anything.
+  if (!asTemplate) await (await import('@/features/drive/fullPhotos')).ensureFullPhotos(id);
   const now = Date.now();
   const copy: CaseRecord = {
     ...structuredClone(src),
@@ -193,7 +196,7 @@ export async function purgeTrash() {
 }
 
 /* ---------- Version history ---------- */
-const MAX_SNAPSHOTS = 20;
+export const MAX_SNAPSHOTS = 20;
 export async function snapshot(c: CaseRecord, label: string) {
   const s: Snapshot = { id: uid(), caseId: c.id, at: Date.now(), label, data: structuredClone(c) };
   await db.snapshots.add(s);

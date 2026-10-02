@@ -37,6 +37,8 @@ import { AccountTab } from '@/features/auth/AccountTab';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { SupportCard } from '@/features/support/SupportCard';
 import { DriveCard } from '@/features/drive/DriveCard';
+import { FullPhotosError } from '@/features/drive/fullPhotos';
+import { fullPhotosMessage } from '@/features/drive/photosMessage';
 
 type TabId = 'account' | 'profile' | 'defaults' | 'learning' | 'data';
 const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'learning', 'data'];
@@ -369,6 +371,7 @@ function DataTab() {
   const { t } = useTranslation();
   const [usage, setUsage] = useState<{ used: number; quota: number } | null>(null);
   const [busy, setBusy] = useState<'backup' | 'restore' | null>(null);
+  const [backupNote, setBackupNote] = useState<string | null>(null);
   const backupOn = useGlobalFeatures().backup;
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -381,12 +384,14 @@ function DataTab() {
   const handleBackup = async () => {
     setBusy('backup');
     try {
-      const blob = await exportBackup();
+      // Photos restored from Google Drive as small previews are downloaded in full first, so the file is a complete copy.
+      const blob = await exportBackup({ onProgress: (done, total) => setBackupNote(t('drive.photos.downloadingProgress', { done: Math.min(done + 1, total), total })) });
       downloadBlob(blob, backupFileName());
       toast(t('settings.backupDone'), { tone: 'ok' });
     } catch (err) {
-      toast(String((err as Error)?.message ?? err), { tone: 'error' });
+      toast(err instanceof FullPhotosError ? fullPhotosMessage(err, t) : String((err as Error)?.message ?? err), { tone: 'error' });
     } finally {
+      setBackupNote(null);
       setBusy(null);
     }
   };
@@ -440,7 +445,9 @@ function DataTab() {
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="text-[14px] font-semibold text-ink">{t('settings.backup')}</div>
-              <div className="text-[12.5px] text-ink-3">{t('settings.backupHint')}</div>
+              <div className="text-[12.5px] text-ink-3" role="status" aria-live="polite">
+                {backupNote ?? t('settings.backupHint')}
+              </div>
             </div>
             <Button variant="secondary" icon={<Download className="size-4" />} loading={busy === 'backup'} disabled={!backupOn} onClick={() => void handleBackup()}>
               {t('settings.backup')}

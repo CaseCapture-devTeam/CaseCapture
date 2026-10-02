@@ -114,3 +114,39 @@ export function photoVsTombstone(photo: Pick<PhotoRecord, 'updatedAt' | 'created
 
 /** Two notes about the same deletion: the later one is kept; on a tie the one on the device stays. */
 export const mergeTombstone = (existing: Tombstone | undefined, incoming: Tombstone): Tombstone | null => (!existing || incoming.at > existing.at ? incoming : null);
+
+/* ------------------------------ a case listed by Google Drive ------------------------------ */
+
+/**
+ * What to do about ONE case the backup place lists, given what the device has. Only times are compared (the list does not carry the
+ * case itself), so this is cheap enough to run over every case on each check.
+ *  - `skip`: nothing to do (same version, the device's copy is newer and the remote one is nothing new, or the case stays deleted here);
+ *  - `restore`: the remote copy is newer and nothing changed here since the last copy: bring it in (or add it);
+ *  - `restore_conflict`: the remote copy is newer BUT this device changed the case too since it last matched: the newer one wins,
+ *    and the device's version is saved as a version (nothing is lost);
+ *  - `keep_local_conflict`: both changed and the device's copy is newer: it stays (and is uploaded), the remote one is saved as a version;
+ *  - `delete_local`: the remote copy is a deletion note newer than the case here: remove it here too (and remember the note);
+ *  - `record_deletion`: the remote copy is a deletion note and the case is not here: just remember the note;
+ *  - `keep_local_reupload`: the remote copy is a deletion note but the case here was edited after it (or at the same moment): it stays and
+ *    must go back to Drive.
+ * `driveSyncedAt` is the case's `updatedAt` when this device last matched Drive; "changed here" means `updatedAt` is newer than that.
+ */
+export type RemoteCaseDecision = 'skip' | 'restore' | 'restore_conflict' | 'keep_local_conflict' | 'delete_local' | 'record_deletion' | 'keep_local_reupload';
+
+export function decideRemoteCase(
+  local: Pick<CaseRecord, 'updatedAt' | 'driveSyncedAt'> | undefined,
+  tombstone: Pick<Tombstone, 'at'> | undefined,
+  remote: { updatedAt: number; deleted: boolean },
+): RemoteCaseDecision {
+  if (remote.deleted) {
+    if (!local) return tombstone && tombstone.at >= remote.updatedAt ? 'skip' : 'record_deletion';
+    return caseVsTombstone(local, { at: remote.updatedAt }) === 'tombstone' ? 'delete_local' : 'keep_local_reupload';
+  }
+  if (!local) return caseVsTombstone({ updatedAt: remote.updatedAt }, tombstone) === 'tombstone' ? 'skip' : 'restore';
+  if (remote.updatedAt === local.updatedAt) return 'skip';
+  const synced = local.driveSyncedAt ?? 0;
+  const changedHere = local.updatedAt > synced;
+  if (remote.updatedAt > local.updatedAt) return changedHere ? 'restore_conflict' : 'restore';
+  // The device's copy is the newer one: only a remote change since the last match is worth looking at.
+  return changedHere && remote.updatedAt > synced ? 'keep_local_conflict' : 'skip';
+}

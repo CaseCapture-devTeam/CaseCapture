@@ -3,8 +3,10 @@ import { readLibraryData } from '@/storage/backup';
 import { photoStamp } from '@/storage/merge';
 import type { PhotoRecord } from '@/domain/types';
 import { KV, resetDriveBookkeeping } from './bookkeeping';
-import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider } from './provider';
+import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type RemoteCaseEntry } from './provider';
+import { RESTORE_EVERY_MS, runRestore, neutralPlaceholder, type RestoreLabels, type RestoreOutcome } from './restore';
 import { caseBackupFile, libraryBackupFile, photoSignature, sha256Hex } from './serialize';
+import { isPermanent, mapLimit } from './pool';
 
 /**
  * Automatic backup to the provider (Google Drive). No queue: what is waiting is worked out from the data itself.
@@ -13,12 +15,15 @@ import { caseBackupFile, libraryBackupFile, photoSignature, sha256Hex } from './
  *    not on this device yet, `pending`, is never uploaded: only the real image is);
  *  - a deletion note while it is newer than `drive.lastTombstoneAt`;
  *  - the library file while its hash differs from the one last uploaded.
+ * A pass starts with a RESTORE step when one is due (see `restore.ts`; only when `deps.restore` is given): a cheap listing of what is in
+ * Drive, compared with the device; whatever is new or newer comes in first, then the upload step runs, in the same pass under the same
+ * lock, so the two never fight. A case that was just restored is not waiting (its stamps match Drive), so it is never sent back.
  * Per case the order is: pictures (thumbnail, then full image) first, the case file LAST, then the stamp. The stamp is
  * written only if the case did not change meanwhile, so an edit during an upload simply stays waiting. A crash anywhere
  * leaves the case waiting, and the next pass repeats only what is missing (uploads are idempotent: no duplicates).
  */
 
-export type EnginePhase = 'idle' | 'backing_up' | 'paused_offline' | 'error_auth' | 'error_full' | 'error';
+export type EnginePhase = 'idle' | 'restoring' | 'backing_up' | 'paused_offline' | 'error_auth' | 'error_full' | 'error';
 
 export interface EngineStatus {
   phase: EnginePhase;
@@ -30,6 +35,33 @@ export interface EngineStatus {
   /** A short code (never patient data) of the last problem: 'offline', 'rate_limited', 'server', 'some_cases_failed'… */
   lastError: string | null;
   nextRetryAt: number | null;
+  /** While cases are being brought in from Drive: how many of how many. */
+  restore: { done: number; total: number } | null;
+  lastRestoreAt: number | null;
+  /** An empty device and Drive has this many cases: waiting for the dentist's yes. */
+  restoreOffer: number | null;
+  /** Cases waiting for the editor to be closed before a newer copy from Drive can come in. */
+  restoreHeld: number;
+  /** Case files of the last restore that could not be read (skipped). */
+  restoreUnreadable: number;
+}
+
+/** What a restore step did (see `RestoreOutcome`), for the toast and the screens. */
+export interface RestoreSummary extends Omit<RestoreOutcome, 'remote'> {
+  /** The dentist asked for it (the button, or "Restore them"), as opposed to the automatic check. */
+  manual: boolean;
+}
+
+export interface RestoreHooks {
+  /** Is this case open in the editor? (Never replaced under the dentist's hands.) */
+  isOpen?: (caseId: string) => boolean;
+  /** Texts of the versions saved when two devices changed the same case. */
+  labels?: () => RestoreLabels;
+  placeholder?: () => Blob;
+  /** Every restore step that ran. */
+  onDone?: (summary: RestoreSummary) => void;
+  /** How often the check repeats while the app stays open (default 30 minutes). */
+  everyMs?: number;
 }
 
 export interface EngineDeps {
@@ -50,6 +82,8 @@ export interface EngineDeps {
   withLock?: <T>(fn: () => Promise<T>) => Promise<T | undefined>;
   /** Listen to the browser (online, tab hidden). Off in tests that drive passes by hand. */
   listen?: boolean;
+  /** Bring cases back from the provider (restore) before each upload when due. Without it the engine only backs up. */
+  restore?: RestoreHooks;
 }
 
 export interface DriveEngine {
@@ -64,6 +98,14 @@ export interface DriveEngine {
   refreshPending(): Promise<void>;
   /** Run a pass now if nothing is running; resolves when the running or new pass ends. */
   runPass(): Promise<void>;
+  /** "Restore from Google Drive": restores everything new (an empty device too, without asking), then backs up. */
+  restoreNow(): Promise<void>;
+  /** Look at Drive in the next pass even if it was looked at recently (e.g. the editor was closed). Asks first on an empty device. */
+  checkRestore(): Promise<void>;
+  /** The dentist said "Not now" to restoring an empty device: no more questions this session. */
+  declineOffer(): void;
+  /** Cases a newer copy is waiting for (they are open in the editor). */
+  heldCases(): string[];
 }
 
 export const AFTER_ACTIVITY_MS = 5_000;
@@ -72,28 +114,12 @@ const START_DELAY_MS = 1_500;
 const BACKOFF_BASE_MS = 5_000;
 const BACKOFF_MAX_MS = 15 * 60 * 1000;
 
-const isDriveOnly = (mods: Record<string, unknown>) => Object.keys(mods).length > 0 && Object.keys(mods).every((k) => k.startsWith('drive'));
-
-/** Run `fn` over `items`, at most `limit` at a time; the first failure stops starting new ones and is rethrown. */
-async function mapLimit<T>(items: readonly T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
-  let next = 0;
-  let failed: { error: unknown } | null = null;
-  const worker = async () => {
-    while (!failed && next < items.length) {
-      const item = items[next++]!;
-      try {
-        await fn(item);
-      } catch (error) {
-        failed ??= { error };
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  if (failed) throw (failed as { error: unknown }).error;
-}
-
-/** A refused request that retrying cannot fix (the provider said no to this very case). */
-const isPermanent = (e: unknown): boolean => e instanceof ServerError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+/**
+ * Our own bookkeeping writes are not changes to the data: stamps and ids, and a photo's full image arriving from Drive
+ * (`pending` turning off, without a new `updatedAt`: that is not an edit and must not make the case wait for backup).
+ */
+const isDriveOnly = (mods: Record<string, unknown>) =>
+  Object.keys(mods).length > 0 && (Object.keys(mods).every((k) => k.startsWith('drive')) || ('pending' in mods && !('updatedAt' in mods)));
 
 export function createDriveEngine(deps: EngineDeps): DriveEngine {
   const { db, provider } = deps;
@@ -109,11 +135,30 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let sticky: 'error_auth' | 'error_full' | null = null;
   let failures = 0;
   let rootChecked = false;
+  // Restore: when Drive was last looked at (this session), what was asked for, the answers given, and what waits for the editor.
+  let lastRestoreCheck: number | null = null;
+  let restoreRequested = false;
+  let restoreForced = false;
+  let declined = false;
+  let held = new Set<string>();
+  let remoteIndex: Map<string, RemoteCaseEntry> | null = null;
   let timer: unknown = null;
   let interval: unknown = null;
   const unsubs: (() => void)[] = [];
 
-  let st: EngineStatus = { phase: 'idle', pending: 0, progress: null, lastBackupAt: null, lastError: null, nextRetryAt: null };
+  let st: EngineStatus = {
+    phase: 'idle',
+    pending: 0,
+    progress: null,
+    lastBackupAt: null,
+    lastError: null,
+    nextRetryAt: null,
+    restore: null,
+    lastRestoreAt: null,
+    restoreOffer: null,
+    restoreHeld: 0,
+    restoreUnreadable: 0,
+  };
   const emit = (patch: Partial<EngineStatus>) => {
     st = { ...st, ...patch };
     deps.onStatus(st);
@@ -126,11 +171,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
 
   async function waiting() {
     const cases = await db.cases.toArray();
-    const ids = new Set(cases.filter((c) => c.updatedAt > (c.driveSyncedAt ?? 0)).map((c) => c.id));
+    // A case waiting for the editor to close (a newer copy from another device is in Drive) is not sent: that would overwrite it.
+    const ids = new Set(cases.filter((c) => c.updatedAt > (c.driveSyncedAt ?? 0) && !held.has(c.id)).map((c) => c.id));
     const known = new Set(cases.map((c) => c.id));
     // A photo can be waiting while its case is not (e.g. restored from a file): that case is worked on too.
     await db.photos.each((p) => {
-      if (p.pending || !known.has(p.caseId)) return;
+      if (p.pending || !known.has(p.caseId) || held.has(p.caseId)) return;
       if (photoStamp(p) > (p.driveSyncedAt ?? 0) || !p.driveFileId) ids.add(p.caseId);
     });
     const lastTomb = ((await db.kv.get(KV.lastTombstoneAt))?.value as number | undefined) ?? 0;
@@ -166,8 +212,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   async function pushTombstones(rows: Awaited<ReturnType<typeof waiting>>['tombstones']) {
     for (const t of rows) {
       check();
-      if (t.kind === 'case') await provider.markDeleted(t.caseId, t.at);
-      else await provider.deletePhoto(t.caseId, t.refId);
+      if (t.kind === 'case') {
+        // Drive already says this case was deleted (we just learned it from there): nothing to tell it.
+        const there = remoteIndex?.get(t.refId);
+        if (there?.deleted && there.updatedAt >= t.at) continue;
+        await provider.markDeleted(t.caseId, t.at);
+      } else await provider.deletePhoto(t.caseId, t.refId);
     }
     if (rows.length) await db.kv.put({ key: KV.lastTombstoneAt, value: Math.max(...rows.map((r) => r.at)) });
   }
@@ -187,7 +237,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         check();
         const sig = photoSignature(p);
         if (p.driveFileId && p.driveSig === sig) return;
-        await provider.putPhoto(caseId, p.id, 'thumb', p.thumb, p.thumb.type || 'image/jpeg');
+        // A stand-in thumbnail (the real one was missing in Drive when restored) is never sent: it would replace the real one.
+        if (!p.thumbPlaceholder) await provider.putPhoto(caseId, p.id, 'thumb', p.thumb, p.thumb.type || 'image/jpeg');
         check();
         const res = await provider.putPhoto(caseId, p.id, 'full', p.blob, p.mime, { fileId: p.driveFileId });
         await db.photos
@@ -226,16 +277,61 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     });
   }
 
-  async function work(): Promise<{ failed: number }> {
-    if (!rootChecked) {
-      const { created } = await provider.ensureRoot();
-      if (created) {
-        // The backup folder is new (first time, or the dentist deleted it): nothing counts as backed up any more.
-        await resetDriveBookkeeping(db, deps.now());
-      }
-      rootChecked = true;
+  async function ensureRootOnce() {
+    if (rootChecked) return;
+    const { created } = await provider.ensureRoot();
+    if (created) {
+      // The backup folder is new (first time, or the dentist deleted it): nothing counts as backed up any more.
+      await resetDriveBookkeeping(db, deps.now());
     }
+    rootChecked = true;
+  }
+
+  /* ------------------------------ the restore step ------------------------------ */
+
+  const restoreDue = () => !!deps.restore && (restoreRequested || lastRestoreCheck === null || deps.now() - lastRestoreCheck >= (deps.restore.everyMs ?? RESTORE_EVERY_MS));
+
+  async function restoreStep(manual: boolean): Promise<void> {
+    const hooks = deps.restore!;
+    // The dentist pressed the button: show "checking" at once. An automatic check stays quiet unless it finds something to bring in.
+    if (manual) emit({ phase: 'restoring', restore: null });
+    const outcome = await runRestore(
+      {
+        db,
+        provider,
+        now: deps.now,
+        check,
+        isOpen: hooks.isOpen ?? (() => false),
+        labels: hooks.labels ?? (() => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced by a newer copy from another device' })),
+        placeholder: hooks.placeholder ?? neutralPlaceholder,
+        onProgress: (p) => emit({ phase: 'restoring', restore: p }),
+      },
+      { confirmed: manual, declined },
+    );
+    lastRestoreCheck = deps.now();
+    restoreRequested = false;
+    remoteIndex = outcome.remote;
+    held = new Set(outcome.held);
+    const patch: Partial<EngineStatus> = { restore: null, restoreOffer: outcome.offered, restoreHeld: held.size, restoreUnreadable: outcome.unreadable };
+    if (outcome.offered === null && !outcome.declined) {
+      const at = deps.now();
+      await db.kv.put({ key: KV.lastRestoreAt, value: at });
+      patch.lastRestoreAt = at;
+    }
+    emit(patch);
+    const { remote: _remote, ...summary } = outcome;
+    try {
+      hooks.onDone?.({ ...summary, manual });
+    } catch (e) {
+      // A screen that fails to say "N cases arrived" must not turn a good restore into a backup problem.
+      console.warn('Restore notice failed', e);
+    }
+  }
+
+  async function work(): Promise<{ failed: number }> {
+    await ensureRootOnce();
     check();
+    emit({ phase: 'backing_up', restore: null });
     const w = await waiting();
     const total = w.caseIds.length;
     let done = 0;
@@ -277,12 +373,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (stopped || e instanceof Cancelled) return;
     if (e instanceof AuthExpired) {
       sticky = 'error_auth';
-      emit({ phase: 'error_auth', progress: null, lastError: 'auth', nextRetryAt: null });
+      emit({ phase: 'error_auth', progress: null, restore: null, lastError: 'auth', nextRetryAt: null });
       return;
     }
     if (e instanceof QuotaExceeded) {
       sticky = 'error_full';
-      emit({ phase: 'error_full', progress: null, lastError: 'full', nextRetryAt: null });
+      emit({ phase: 'error_full', progress: null, restore: null, lastError: 'full', nextRetryAt: null });
       return;
     }
     const delay = backoffDelay(e);
@@ -291,6 +387,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     emit({
       phase: offline ? 'paused_offline' : 'error',
       progress: null,
+      restore: null,
       lastError: offline ? 'offline' : e instanceof RateLimited ? 'rate_limited' : e instanceof ServerError ? 'server' : 'unknown',
       nextRetryAt: deps.now() + delay,
     });
@@ -300,15 +397,22 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   async function pass(): Promise<void> {
     if (stopped || !started || sticky) return;
     if (!deps.isOnline()) {
-      emit({ phase: 'paused_offline', progress: null, lastError: 'offline' });
+      emit({ phase: 'paused_offline', progress: null, restore: null, lastError: 'offline' });
       return;
     }
+    const manual = restoreForced;
+    restoreForced = false;
     emit({ phase: 'backing_up', lastError: null, nextRetryAt: null });
     try {
       let outcome: { failed: number } | undefined;
       const locked = await (deps.withLock ?? ((fn) => fn()))(async () => {
         for (let attempt = 0; ; attempt++) {
           try {
+            // First what is new in Drive, then what is new here.
+            if (manual || restoreDue()) {
+              await ensureRootOnce();
+              await restoreStep(manual);
+            }
             outcome = await work();
             return true;
           } catch (e) {
@@ -324,7 +428,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       check();
       if (!locked) {
         // Another tab is backing up right now.
-        emit({ phase: 'idle', progress: null });
+        emit({ phase: 'idle', progress: null, restore: null });
         return;
       }
       if (outcome && outcome.failed > 0) {
@@ -336,7 +440,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       failures = 0;
       const at = deps.now();
       await db.kv.put({ key: KV.lastBackupAt, value: at });
-      emit({ phase: 'idle', progress: null, lastBackupAt: at, lastError: null, nextRetryAt: null });
+      emit({ phase: 'idle', progress: null, restore: null, lastBackupAt: at, lastError: null, nextRetryAt: null });
       await refreshPending();
     } catch (e) {
       fail(e);
@@ -410,6 +514,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       void db.kv.get(KV.lastBackupAt).then((r) => {
         if (!stopped && typeof r?.value === 'number') emit({ lastBackupAt: r.value });
       });
+      void db.kv.get(KV.lastRestoreAt).then((r) => {
+        if (!stopped && typeof r?.value === 'number') emit({ lastRestoreAt: r.value });
+      });
       hookTable(db.cases, ['creating', 'updating']);
       hookTable(db.photos, ['creating', 'updating', 'deleting']);
       hookTable(db.tombstones, ['creating']);
@@ -453,6 +560,26 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       return runPass();
     },
 
+    async restoreNow() {
+      sticky = null;
+      failures = 0;
+      restoreForced = true;
+      // A pass that is already running does not take the request: ask again (a pass that cannot run, e.g. offline, ends it).
+      for (let i = 0; i < 3 && restoreForced && !stopped; i++) await runPass();
+      restoreForced = false;
+    },
+
+    checkRestore() {
+      restoreRequested = true;
+      return runPass();
+    },
+
+    declineOffer() {
+      declined = true;
+      emit({ restoreOffer: null });
+    },
+
+    heldCases: () => [...held],
     schedule,
     runPass,
     status: () => st,

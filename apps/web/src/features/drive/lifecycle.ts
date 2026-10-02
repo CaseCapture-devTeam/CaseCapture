@@ -1,12 +1,16 @@
-import { useEditor } from '@/app/stores';
+import i18n from '@/i18n';
+import { useEditor, useSettings, useSpecialties } from '@/app/stores';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useSession } from '@/features/auth/session';
+import { useLearning } from '@/features/learning/engine';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { db, type CaseCaptureDB } from '@/storage/db';
+import { confirmDialog, toast } from '@/ui/overlays';
 import { driveAuth } from './auth';
 import { KV, createKvIdCache, prepareAccount } from './bookkeeping';
 import { driveAvailableNow } from './available';
-import { createDriveEngine, type DriveEngine, type EngineStatus } from './engine';
+import { createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSummary } from './engine';
+import { downloadPendingInBackground, setFullPhotoSource } from './fullPhotos';
 import { GoogleDriveProvider } from './google';
 import { DRIVE_IDLE, useDrive } from './store';
 
@@ -14,6 +18,10 @@ import { DRIVE_IDLE, useDrive } from './store';
  * Starts and stops the Drive backup together with the signed-in dentist (one engine per dentist, like the usage sync): called
  * from `loadUserState` / `resetUserState`. It watches the licence, the owner's switches and the connection, and keeps the
  * engine running only while Drive backup is available AND connected.
+ *
+ * The same engine also restores: what is new in Drive comes in before each upload (see `restore.ts`). This file is where the
+ * restore meets the screens: the question for an empty device, the "N cases arrived" message, the editor that must not be
+ * replaced while it is open, and the slow download of full-size pictures.
  */
 
 interface Running {
@@ -31,10 +39,64 @@ let current: Running | null = null;
 const set = useDrive.setState;
 
 function fromEngine(s: EngineStatus) {
-  set({ status: s.phase, lastBackupAt: s.lastBackupAt, pendingCount: s.pending, progress: s.progress, lastError: s.lastError });
+  set({
+    status: s.phase,
+    lastBackupAt: s.lastBackupAt,
+    pendingCount: s.pending,
+    progress: s.progress,
+    lastError: s.lastError,
+    restore: s.restore,
+    lastRestoreAt: s.lastRestoreAt,
+    restoreOffer: s.restoreOffer,
+    restoreHeld: s.restoreHeld,
+    restoreUnreadable: s.restoreUnreadable,
+  });
+}
+
+/** The result of the last restore the dentist asked for (read by `restoreNowDrive`). */
+let manualSummary: RestoreSummary | null = null;
+let askingToRestore = false;
+let backgroundStarted = false;
+
+/** The Drive library brought in settings, templates or learned values: show them (the screens read these stores at start). */
+function reloadLibraryStores() {
+  void useSettings.getState().load();
+  void useSpecialties.getState().load();
+  void useLearning.getState().load();
+}
+
+/** An empty device and Drive has cases: ask once, in plain words. "Not now" is remembered until the app is closed. */
+async function askToRestore(count: number): Promise<void> {
+  if (askingToRestore) return;
+  askingToRestore = true;
+  try {
+    const yes = await confirmDialog({
+      title: i18n.t('drive.restore.foundTitle', { count }),
+      body: i18n.t('drive.restore.foundBody'),
+      confirmLabel: i18n.t('drive.restore.restoreThem'),
+      cancelLabel: i18n.t('drive.restore.notNow'),
+    });
+    if (yes) await restoreNowDrive();
+    else current?.engine?.declineOffer();
+  } finally {
+    askingToRestore = false;
+  }
+}
+
+function onRestoreDone(s: RestoreSummary) {
+  if (s.manual) manualSummary = s;
+  if (s.libraryChanged) reloadLibraryStores();
+  if (s.restored > 0) toast(i18n.t('drive.restore.arrived', { count: s.restored }), { tone: 'ok' });
+  if (s.offered !== null) void askToRestore(s.offered);
+  // Full-size pictures are fetched slowly in the background, for a few recent cases (bounded; the editor fetches what it opens).
+  if (s.offered === null && (s.restored > 0 || !backgroundStarted)) {
+    backgroundStarted = true;
+    void downloadPendingInBackground({ skip: (id) => useEditor.getState().c?.id === id });
+  }
 }
 
 function stopEngine(r: Running) {
+  setFullPhotoSource(null);
   r.engine?.stop();
   r.abort?.abort();
   r.engine = null;
@@ -46,14 +108,24 @@ function startEngine(r: Running) {
   const abort = new AbortController();
   const provider = new GoogleDriveProvider({ getToken: () => driveAuth.getAccessToken(), cache: createKvIdCache(r.database), signal: abort.signal });
   const locks = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { locks?: LockManager }).locks;
+  const isOnline = () => navigator.onLine !== false && useSession.getState().online;
+  const refreshAuth = () => driveAuth.getAccessToken({ force: true });
   r.abort = abort;
+  // Where the full-size pictures of restored cases come from, for as long as Drive is connected.
+  setFullPhotoSource({ provider, db: r.database, isOnline, refreshAuth });
   r.engine = createDriveEngine({
     db: r.database,
     provider,
-    refreshAuth: () => driveAuth.getAccessToken({ force: true }),
+    refreshAuth,
     now: () => Date.now(),
-    isOnline: () => navigator.onLine !== false && useSession.getState().online,
+    isOnline,
     onStatus: fromEngine,
+    restore: {
+      // A case open in the editor is never replaced under the dentist's hands: it waits until the editor is closed.
+      isOpen: (caseId) => useEditor.getState().c?.id === caseId,
+      labels: () => ({ fromOtherDevice: i18n.t('drive.restore.versionOther'), replacedHere: i18n.t('drive.restore.versionHere') }),
+      onDone: onRestoreDone,
+    },
     // One pass at a time across all open tabs of this dentist.
     withLock: locks
       ? (fn) => locks.request(`cc-drive-${r.userId}`, { ifAvailable: true }, async (lock) => (lock ? await fn() : undefined)) as Promise<Awaited<ReturnType<typeof fn>> | undefined>
@@ -109,6 +181,14 @@ export function startDrive(userId: string): void {
     useAppConfig.subscribe((s, prev) => {
       if (s.config?.driveClientId !== prev.config?.driveClientId || s.config?.globalFeatures !== prev.config?.globalFeatures) void reconcileDrive();
     }),
+    // The editor was closed on a case a newer copy was waiting for: bring it in (after the editor's own save has landed).
+    useEditor.subscribe((s, prev) => {
+      const was = prev.c?.id;
+      if (!was || s.c?.id === was || !r.engine?.heldCases().includes(was)) return;
+      setTimeout(() => {
+        if (current === r && useEditor.getState().c?.id !== was) void r.engine?.checkRestore();
+      }, 1_500);
+    }),
   ];
   r.stopWatching = () => unsubs.forEach((u) => u());
   void reconcileDrive();
@@ -118,6 +198,7 @@ export function stopDrive(): void {
   const r = current;
   if (!r) return;
   current = null;
+  backgroundStarted = false;
   r.stopWatching();
   stopEngine(r);
   set({ ...DRIVE_IDLE });
@@ -143,7 +224,8 @@ export async function afterDriveConnected(email: string | null): Promise<void> {
     void trackFeature('drive_backup');
   }
   await reconcileDrive();
-  // A reconnect after an error: clear the sticky state and look at what is waiting right away.
+  // A reconnect after an error: clear the sticky state and look at what is waiting right away. The first pass of a new
+  // connection also looks at what is already in Drive (a new device gets its cases back).
   void current?.engine?.runNow();
 }
 
@@ -156,4 +238,13 @@ export async function disconnectDrive(): Promise<void> {
 
 export async function backupNowDrive(): Promise<void> {
   await current?.engine?.runNow();
+}
+
+/** "Restore from Google Drive": the same pass as the automatic one, without asking. Resolves with what it did. */
+export async function restoreNowDrive(): Promise<RestoreSummary | undefined> {
+  const engine = current?.engine;
+  if (!engine) return undefined;
+  manualSummary = null;
+  await engine.restoreNow();
+  return manualSummary ?? undefined;
 }

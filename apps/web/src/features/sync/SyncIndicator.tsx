@@ -30,10 +30,12 @@ const PILL: Record<'rail' | 'surface', Record<State, string>> = {
 };
 
 /** The second line of the details: how the Google Drive backup is doing (null when it is not available or not connected). */
-function driveLine(d: Pick<DriveState, 'status' | 'lastBackupAt' | 'progress'>, t: (key: string, o?: Record<string, unknown>) => string, rel: (ts: number) => string): string | null {
+function driveLine(d: Pick<DriveState, 'status' | 'lastBackupAt' | 'progress' | 'restore'>, t: (key: string, o?: Record<string, unknown>) => string, rel: (ts: number) => string): string | null {
   switch (d.status) {
     case 'idle':
       return d.lastBackupAt ? t('drive.indicatorOk', { when: rel(d.lastBackupAt) }) : t('drive.indicatorNever');
+    case 'restoring':
+      return d.restore ? t('drive.indicatorRestoringProgress', { done: d.restore.done, total: d.restore.total }) : t('drive.indicatorRestoring');
     case 'backing_up':
       return d.progress ? t('drive.indicatorBackingUpProgress', { done: d.progress.done, total: d.progress.total }) : t('drive.indicatorBackingUp');
     case 'paused_offline':

@@ -25,6 +25,7 @@ import { JustifyStep } from './JustifyStep';
 import { NotesStep } from './NotesStep';
 import { ClinicalStep } from './ClinicalStep';
 import { ExportStep } from './ExportStep';
+import { PendingBadge, PendingPhotosNotice } from '@/features/drive/PendingPhotos';
 
 export default function Editor() {
   const { id = '', step } = useParams();
@@ -249,6 +250,7 @@ export default function Editor() {
               <h1 className="sr-only">
                 {c.patient.name || t('editor.untitled')} — {t(`steps.${current}`)}
               </h1>
+              <PendingPhotosNotice />
               {current !== 'photos' && current !== 'export' && <PhotoStrip />}
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
@@ -398,9 +400,10 @@ function PhotoStrip() {
             type="button"
             onClick={() => openLb(items, i)}
             title={t('editor.referenceHint')}
-            className="size-12 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-2 transition-transform duration-150 hover:scale-105"
+            className="relative size-12 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-2 transition-transform duration-150 hover:scale-105"
           >
             <img data-patient-photo src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
+            {p.pending && <PendingBadge />}
           </button>
         ))}
       </div>

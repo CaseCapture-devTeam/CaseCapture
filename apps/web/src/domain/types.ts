@@ -143,8 +143,14 @@ export interface PhotoRecord {
   updatedAt?: number;
   /** 64-bit fingerprint (16 hex characters) of the ORIGINAL thumbnail, worked out once when the photo was added. Used by the reuse guard; never sent to the server. */
   hash?: string;
-  /** The full image is not on this device yet (only the thumbnail is). Not used by the app yet. */
+  /**
+   * The full image is not on this device yet: it was restored from Google Drive and only the thumbnail has been downloaded.
+   * `blob` then holds the thumbnail (so everything that shows a picture keeps working, at low quality). Never uploaded as a
+   * full image, never overwrites a full image; `ensureFullPhotos` (features/drive/fullPhotos.ts) downloads the real one.
+   */
   pending?: boolean;
+  /** The thumbnail was not in Google Drive when this photo was restored: `thumb` is a neutral placeholder, to be fetched again later. Never uploaded. */
+  thumbPlaceholder?: boolean;
   /** When this photo was last copied to the dentist's Google Drive. */
   driveSyncedAt?: number | null;
   /** What was uploaded to Drive for this photo (sizes of the full image and thumbnail, dimensions, type). Lets a change that only moved or renamed the photo skip uploading the picture again. */

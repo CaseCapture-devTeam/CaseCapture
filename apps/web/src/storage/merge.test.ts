@@ -4,6 +4,7 @@ import type { CustomTemplate, KV, LearnedItem, PairItem, PhotoCorrection } from 
 import {
   caseVsTombstone,
   correctionKey,
+  decideRemoteCase,
   mergeCase,
   mergeKv,
   mergeLearned,
@@ -167,5 +168,57 @@ describe('deletions (tombstones)', () => {
     expect(mergeTombstone(tomb('case', 'c1', 5), tomb('case', 'c1', 9))?.at).toBe(9);
     expect(mergeTombstone(tomb('case', 'c1', 9), tomb('case', 'c1', 5))).toBeNull();
     expect(mergeTombstone(tomb('case', 'c1', 9), tomb('case', 'c1', 9))).toBeNull();
+  });
+});
+
+describe('decideRemoteCase (what to do about a case Drive lists)', () => {
+  const here = (updatedAt: number, driveSyncedAt: number | null) => ({ updatedAt, driveSyncedAt });
+  const there = (updatedAt: number, deleted = false) => ({ updatedAt, deleted });
+
+  it('a case that is not here is restored, unless it was deleted here after that version; a tie keeps the patient\'s data (restores)', () => {
+    expect(decideRemoteCase(undefined, undefined, there(100))).toBe('restore');
+    expect(decideRemoteCase(undefined, { at: 200 }, there(100))).toBe('skip');
+    expect(decideRemoteCase(undefined, { at: 100 }, there(100))).toBe('restore');
+    expect(decideRemoteCase(undefined, { at: 50 }, there(100))).toBe('restore');
+  });
+
+  it('the same time on both sides: nothing to do', () => {
+    expect(decideRemoteCase(here(100, 100), undefined, there(100))).toBe('skip');
+    expect(decideRemoteCase(here(100, null), undefined, there(100))).toBe('skip');
+  });
+
+  it('newer in Drive and nothing changed here since they matched: restore; changed here too (or never matched): the newer wins, the older is saved', () => {
+    expect(decideRemoteCase(here(100, 100), undefined, there(150))).toBe('restore');
+    expect(decideRemoteCase(here(120, 100), undefined, there(150))).toBe('restore_conflict');
+    expect(decideRemoteCase(here(120, null), undefined, there(150))).toBe('restore_conflict');
+  });
+
+  it('newer here: nothing to restore, unless Drive changed too since they matched (then the other copy is saved as a version)', () => {
+    expect(decideRemoteCase(here(200, 100), undefined, there(100))).toBe('skip');
+    expect(decideRemoteCase(here(200, 200), undefined, there(150))).toBe('skip');
+    expect(decideRemoteCase(here(200, 100), undefined, there(150))).toBe('keep_local_conflict');
+    expect(decideRemoteCase(here(200, null), undefined, there(150))).toBe('keep_local_conflict');
+  });
+
+  it('a deletion note in Drive: newer than the case here removes it; the case edited after it (or at the same moment) stays and goes back; not here: just remembered', () => {
+    expect(decideRemoteCase(here(100, 100), undefined, there(150, true))).toBe('delete_local');
+    expect(decideRemoteCase(here(150, 100), undefined, there(150, true))).toBe('keep_local_reupload');
+    expect(decideRemoteCase(here(200, 100), undefined, there(150, true))).toBe('keep_local_reupload');
+    expect(decideRemoteCase(undefined, undefined, there(150, true))).toBe('record_deletion');
+    expect(decideRemoteCase(undefined, { at: 150 }, there(150, true))).toBe('skip');
+    expect(decideRemoteCase(undefined, { at: 100 }, there(150, true))).toBe('record_deletion');
+  });
+});
+
+describe('mergePhoto and pending photos (the guard behind every restore)', () => {
+  it('a pending copy never replaces a full image on the device; a full image replaces a pending one', () => {
+    const full = photo({ blob: 'FULL' as unknown as Blob, pending: false });
+    const pendingIn = photo({ blob: 'THUMBSTANDIN' as unknown as Blob, pending: true, updatedAt: 99 });
+    const merged = mergePhoto(full, pendingIn)!;
+    expect(merged.blob).toBe('FULL');
+    expect(merged.pending).toBeFalsy();
+    const upgraded = mergePhoto(photo({ blob: 'STANDIN' as unknown as Blob, pending: true }), photo({ blob: 'REAL' as unknown as Blob, pending: false }))!;
+    expect(upgraded.blob).toBe('REAL');
+    expect(upgraded.pending).toBe(false);
   });
 });
