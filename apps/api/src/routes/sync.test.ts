@@ -67,7 +67,7 @@ describe('POST /v1/sync', () => {
     expect(claims.v).toBe(2);
     expect(claims.sub).toBe(userId);
     expect(claims.plan).toEqual({ id: 'trial', name: 'Free trial', billing: null });
-    expect(claims.features).toEqual({ formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true });
+    expect(claims.features).toEqual({ formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true });
     expect(claims.quota).toEqual({
       monthlyLimit: null,
       usedThisPeriod: 0,

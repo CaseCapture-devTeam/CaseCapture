@@ -30,7 +30,7 @@ describe('GET /v1/admin/settings', () => {
       note_en: expect.any(String),
       note_ar: expect.any(String),
     });
-    expect(s.trial).toEqual({ cases: 3, features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true } });
+    expect(s.trial).toEqual({ cases: 3, features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true } });
     expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14 });
     expect(s.features).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true });
     expect(s.registration).toEqual({ open: true, emailVerificationRequired: false });

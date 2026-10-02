@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { SyncEventType } from '@casecapture/shared';
-import type { CaseRecord, PhotoRecord, Snapshot } from '@/domain/types';
+import type { CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import type { SubmissionFields } from '@/features/billing/logic';
 
@@ -40,16 +40,6 @@ export interface PhotoCorrection {
 export interface KV {
   key: string;
   value: unknown;
-}
-
-export interface SyncJob {
-  id?: number;
-  kind: 'case' | 'photo' | 'export' | 'delete';
-  caseId: string;
-  ref?: string;
-  attempts: number;
-  nextAt: number;
-  error?: string;
 }
 
 /**
@@ -95,10 +85,10 @@ export class CaseCaptureDB extends Dexie {
   pairs!: EntityTable<PairItem, 'id'>;
   corrections!: EntityTable<PhotoCorrection, 'id'>;
   kv!: EntityTable<KV, 'key'>;
-  syncQueue!: EntityTable<SyncJob, 'id'>;
   templates!: EntityTable<CustomTemplate, 'id'>;
   outbox!: EntityTable<OutboxRow, 'id'>;
   pendingRequests!: EntityTable<PendingRequestRow, 'id'>;
+  tombstones!: EntityTable<Tombstone, 'id'>;
 
   constructor(name = 'casecapture', opts?: { autoOpen?: boolean }) {
     super(name, opts);
@@ -129,6 +119,19 @@ export class CaseCaptureDB extends Dexie {
     this.version(3).stores({ pendingRequests: 'id, createdAt' });
     // v4: an index on when a photo was added, so the monthly summary can count photos without loading the pictures.
     this.version(4).stores({ photos: 'id, caseId, [caseId+order], createdAt' });
+    // v5: groundwork for the Google Drive backup. Every photo remembers when it last changed (`updatedAt`, filled from
+    // `createdAt` for the ones that already exist), a `tombstones` table remembers what was deleted for good, and the
+    // never-used `syncQueue` table is removed. Nothing else about existing cases, photos or settings changes.
+    this.version(5)
+      .stores({ tombstones: 'id, kind, caseId, at', syncQueue: null })
+      .upgrade((tx) =>
+        tx
+          .table<PhotoRecord, string>('photos')
+          .toCollection()
+          .modify((p) => {
+            p.updatedAt ??= p.createdAt;
+          }),
+      );
   }
 }
 

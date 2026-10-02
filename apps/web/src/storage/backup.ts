@@ -1,6 +1,18 @@
 import { db, type CustomTemplate, type KV, type LearnedItem, type PairItem, type PhotoCorrection } from './db';
-import type { CaseRecord, PhotoRecord, Snapshot } from '@/domain/types';
-import { newerCharge } from '@/domain/charge';
+import { tombstoneId, type CaseRecord, type PhotoRecord, type Snapshot, type Tombstone } from '@/domain/types';
+import {
+  caseVsTombstone,
+  mergeCase,
+  mergeKv,
+  mergeLearned,
+  mergePair,
+  mergePhoto,
+  mergeSnapshot,
+  mergeTemplate,
+  mergeTombstone,
+  newCorrections,
+  photoVsTombstone,
+} from './merge';
 import { trackFeature } from '@/features/sync/caseEvents';
 
 interface Manifest {
@@ -25,7 +37,7 @@ export async function exportBackup(): Promise<Blob> {
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
 
-  const [cases, learned, pairs, corrections, kv, templates, snapshots, photos] = await Promise.all([
+  const [cases, learned, pairs, corrections, kv, templates, snapshots, photos, tombstones] = await Promise.all([
     db.cases.toArray(),
     db.learned.toArray(),
     db.pairs.toArray(),
@@ -34,6 +46,7 @@ export async function exportBackup(): Promise<Blob> {
     db.templates.toArray(),
     db.snapshots.toArray(),
     db.photos.toArray(),
+    db.tombstones.toArray(),
   ]);
 
   const manifest: Manifest = { app: 'casecapture', version: 1, exportedAt: Date.now() };
@@ -45,6 +58,7 @@ export async function exportBackup(): Promise<Blob> {
   zip.file('kv.json', JSON.stringify(kv));
   zip.file('templates.json', JSON.stringify(templates));
   zip.file('snapshots.json', JSON.stringify(snapshots));
+  zip.file('tombstones.json', JSON.stringify(tombstones));
 
   const photoMeta: PhotoMeta[] = photos.map(({ blob: _blob, thumb: _thumb, ...meta }) => meta);
   zip.file('photos.json', JSON.stringify(photoMeta));
@@ -85,7 +99,7 @@ export async function importBackup(file: Blob): Promise<{ cases: number }> {
     throw new Error('This file is not a CaseCapture backup.');
   }
 
-  const [cases, learned, pairs, corrections, kv, templates, snapshots, photoMeta] = await Promise.all([
+  const [cases, learned, pairs, corrections, kv, templates, snapshots, photoMeta, tombstoneRows] = await Promise.all([
     readJson<CaseRecord[]>(zip, 'cases.json', []),
     readJson<LearnedItem[]>(zip, 'learned.json', []),
     readJson<PairItem[]>(zip, 'pairs.json', []),
@@ -94,7 +108,12 @@ export async function importBackup(file: Blob): Promise<{ cases: number }> {
     readJson<CustomTemplate[]>(zip, 'templates.json', []),
     readJson<Snapshot[]>(zip, 'snapshots.json', []),
     readJson<PhotoMeta[]>(zip, 'photos.json', []),
+    readJson<Tombstone[]>(zip, 'tombstones.json', []),
   ]);
+  // Files from before deletions were recorded have no tombstones.json; ignore any row that is not a well-formed note.
+  const tombstones = tombstoneRows.filter(
+    (t) => t && (t.kind === 'case' || t.kind === 'photo') && typeof t.id === 'string' && typeof t.refId === 'string' && typeof t.at === 'number' && t.id === tombstoneId(t.kind, t.refId),
+  );
 
   const photos: PhotoRecord[] = [];
   for (const meta of photoMeta) {
@@ -112,51 +131,93 @@ export async function importBackup(file: Blob): Promise<{ cases: number }> {
   let added = 0;
   await db.transaction(
     'rw',
-    [db.cases, db.photos, db.snapshots, db.learned, db.pairs, db.corrections, db.kv, db.templates],
+    [db.cases, db.photos, db.snapshots, db.learned, db.pairs, db.corrections, db.kv, db.templates, db.tombstones],
     async () => {
+      // 1. Deletions first. A note that something was deleted for good is kept (it keeps the item from coming back later) and
+      //    applied to what is on the device, unless the device's copy was changed after the deletion.
+      const notes = new Map((await db.tombstones.toArray()).map((t) => [t.id, t]));
+      const deadCases = new Set<string>();
+      for (const incoming of tombstones) {
+        const note = mergeTombstone(notes.get(incoming.id), incoming);
+        if (!note) continue;
+        if (note.kind === 'case') {
+          const local = await db.cases.get(note.refId);
+          if (local) {
+            if (caseVsTombstone(local, note) === 'case') continue;
+            await db.photos.where('caseId').equals(note.refId).delete();
+            await db.snapshots.where('caseId').equals(note.refId).delete();
+            await db.cases.delete(note.refId);
+          }
+          deadCases.add(note.refId);
+        } else {
+          const local = await db.photos.get(note.refId);
+          if (local) {
+            if (photoVsTombstone(local, note) === 'photo') continue;
+            await db.photos.delete(note.refId);
+          }
+        }
+        await db.tombstones.put(note);
+        notes.set(note.id, note);
+      }
+
+      // 2. Cases. A case from the file that was deleted after its last change stays deleted (with its photos and versions).
       for (const c of cases) {
+        const note = notes.get(tombstoneId('case', c.id));
+        if (caseVsTombstone(c, note) === 'tombstone') {
+          deadCases.add(c.id);
+          continue;
+        }
+        deadCases.delete(c.id); // it survives, so do its photos and versions
         const existing = await db.cases.get(c.id);
-        // Backups from before usage sync have no anonymous id / counted stamp: keep the one on the device, else create one.
-        c.syncId ??= existing?.syncId ?? crypto.randomUUID();
-        c.countedAt ??= existing?.countedAt ?? null;
-        c.charge = newerCharge(existing?.charge, c.charge);
-        if (!existing) {
-          await db.cases.put(c);
-          added++;
-        } else if (c.updatedAt > existing.updatedAt) {
-          await db.cases.put(c);
+        const merged = mergeCase(existing, c);
+        if (!merged) continue;
+        await db.cases.put(merged);
+        if (!existing) added++;
+        if (note) {
+          // Edited or restored after it was deleted: the old note no longer applies.
+          await db.tombstones.delete(note.id);
+          notes.delete(note.id);
         }
       }
+
+      // 3. Photos and versions of the cases above.
       for (const p of photos) {
-        const existing = await db.photos.get(p.id);
-        if (!existing) await db.photos.put(p);
+        if (deadCases.has(p.caseId)) continue;
+        const note = notes.get(tombstoneId('photo', p.id));
+        if (photoVsTombstone(p, note) === 'tombstone') continue;
+        const merged = mergePhoto(await db.photos.get(p.id), p);
+        if (!merged) continue;
+        await db.photos.put(merged);
+        if (note) {
+          await db.tombstones.delete(note.id);
+          notes.delete(note.id);
+        }
       }
       for (const s of snapshots) {
-        const existing = await db.snapshots.get(s.id);
-        if (!existing) await db.snapshots.put(s);
+        if (deadCases.has(s.caseId)) continue;
+        const merged = mergeSnapshot(await db.snapshots.get(s.id), s);
+        if (merged) await db.snapshots.put(merged);
       }
       for (const tpl of templates) {
-        const existing = await db.templates.get(tpl.id);
-        if (!existing || tpl.updatedAt > existing.updatedAt) await db.templates.put(tpl);
+        const merged = mergeTemplate(await db.templates.get(tpl.id), tpl);
+        if (merged) await db.templates.put(merged);
       }
-      // Learning data, key/value settings and photo corrections are additive-only: never clobber
-      // preferences the dentist has built up locally with older values from the backup.
+
+      // 4. Learning data, key/value settings and photo corrections never clobber what the dentist built up on this device.
       for (const it of learned) {
-        const existing = await db.learned.get(it.id);
-        if (!existing) await db.learned.put(it);
+        const merged = mergeLearned(await db.learned.get(it.id), it);
+        if (merged) await db.learned.put(merged);
       }
       for (const pr of pairs) {
-        const existing = await db.pairs.get(pr.id);
-        if (!existing) await db.pairs.put(pr);
-        else await db.pairs.put({ ...pr, count: Math.max(pr.count, existing.count) });
+        const merged = mergePair(await db.pairs.get(pr.id), pr);
+        if (merged) await db.pairs.put(merged);
       }
       for (const kvRow of kv) {
-        const existing = await db.kv.get(kvRow.key);
-        if (!existing) await db.kv.put(kvRow);
+        const merged = mergeKv(await db.kv.get(kvRow.key), kvRow);
+        if (merged) await db.kv.put(merged);
       }
-      if (corrections.length) {
-        await db.corrections.bulkAdd(corrections.map(({ id: _id, ...rest }) => rest));
-      }
+      const fresh = newCorrections(await db.corrections.toArray(), corrections);
+      if (fresh.length) await db.corrections.bulkAdd(fresh);
     },
   );
 

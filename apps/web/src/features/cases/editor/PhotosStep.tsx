@@ -3,8 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, Camera, Check, ChevronDown, Crown, Ellipsis, History, ImagePlus, Sparkles, Star, Trash2, Upload } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { photoCategoriesFor, type PhotoCategory } from '@/features/specialties/catalog';
-import { addPhotos, deletePhoto, recategorize, reorderPhotos } from '@/features/photos/service';
-import { db } from '@/storage/db';
+import { addPhotos, deletePhoto, recategorize, reorderPhotos, restorePhoto, setPhotoCover } from '@/features/photos/service';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { Badge, Button, Card, EmptyState, SectionTitle, cx, inputCls } from '@/ui/primitives';
 import { Menu, toast } from '@/ui/overlays';
@@ -396,7 +395,7 @@ function PhotoCard({
   const isAfter = c.afterIds.includes(p.id);
 
   const toggleCover = async () => {
-    await db.photos.update(p.id, { cover: !p.cover });
+    await setPhotoCover(p.id, !p.cover);
     await useEditor.getState().refreshPhotos();
   };
   const toggleHero = () => {
@@ -436,7 +435,7 @@ function PhotoCard({
       action: {
         label: t('common.undo'),
         run: async () => {
-          await db.photos.put(p);
+          await restorePhoto(p);
           await useEditor.getState().refreshPhotos();
         },
       },

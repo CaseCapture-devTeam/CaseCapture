@@ -1,0 +1,239 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getSpecialty } from '@/app/stores';
+import { blankCase } from '@/features/cases/repo';
+import type { CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
+import { closeUserDb, db, deleteUserDb, openUserDb } from './db';
+import { exportBackup, importBackup } from './backup';
+
+vi.mock('@/features/sync/caseEvents', () => ({
+  trackCaseCreated: vi.fn(),
+  trackCaseDeleted: vi.fn(),
+  trackFeature: vi.fn(),
+  trackStatusChanged: vi.fn(),
+}));
+
+// The test database cannot keep real Blobs (it keeps them as empty objects), so pictures are plain bytes here and the size of what
+// reaches the database on import is read through a hook that sees the record before it is stored.
+const bytes = (...n: number[]) => new Uint8Array(n) as unknown as Blob;
+const photo = (caseId: string, n: number, over: Partial<PhotoRecord> = {}): PhotoRecord => ({
+  id: `${caseId}-p${n}`, caseId, name: `p${n}.jpg`, category: 'extraoral', order: n, cover: false, w: 4, h: 3,
+  blob: bytes(1, 2, 3, n + 1), thumb: bytes(9, n + 1), mime: 'image/jpeg', createdAt: 1000 + n, updatedAt: 1000 + n, hash: `${n}`.repeat(16), ...over,
+});
+const newCase = (over: Partial<CaseRecord> = {}): CaseRecord => ({ ...blankCase(getSpecialty('endo')), charge: null, ...over });
+
+let userId: string;
+let n = 0;
+beforeEach(async () => {
+  userId = `backup-test-${++n}`;
+  await openUserDb(userId);
+});
+afterEach(async () => {
+  closeUserDb();
+  await deleteUserDb(userId);
+});
+
+/** Everything on the device that can be compared, in a stable order, with pictures reduced to their byte length. */
+async function dump() {
+  const photos = (await db.photos.orderBy('id').toArray()).map(({ blob, thumb, ...rest }) => ({ ...rest, blob: (blob as unknown as Uint8Array).length, thumb: (thumb as unknown as Uint8Array).length }));
+  return {
+    cases: await db.cases.orderBy('id').toArray(),
+    photos,
+    snapshots: await db.snapshots.orderBy('id').toArray(),
+    learned: await db.learned.orderBy('id').toArray(),
+    pairs: await db.pairs.orderBy('id').toArray(),
+    corrections: (await db.corrections.toArray()).map(({ id: _id, ...rest }) => rest).sort((a, b) => a.at - b.at),
+    kv: await db.kv.orderBy('key').toArray(),
+    templates: await db.templates.orderBy('id').toArray(),
+    tombstones: await db.tombstones.orderBy('id').toArray(),
+  };
+}
+
+async function seed() {
+  const a = newCase({ id: 'case-a', updatedAt: 5000 });
+  const b = newCase({ id: 'case-b', updatedAt: 6000 });
+  await db.cases.bulkPut([a, b]);
+  await db.photos.bulkPut([photo(a.id, 0), photo(a.id, 1, { cover: true, category: 'intraoral' }), photo(b.id, 0)]);
+  await db.snapshots.put({ id: 'snap-1', caseId: a.id, at: 4000, label: 'Before', data: a } as Snapshot);
+  await db.learned.put({ id: 'f::x', field: 'f', value: 'x', count: 3, lastUsed: 7, custom: true, pinned: false, hidden: false });
+  await db.pairs.put({ id: 'a||b', a: 'a', b: 'b', count: 4 });
+  await db.kv.put({ key: 'settings', value: { doctor: 'Dr Mona' } });
+  await db.templates.put({ id: 'tpl-1', baseId: 'endo', updatedAt: 3000 } as never);
+  await db.corrections.bulkAdd([
+    { specialty: 'endo', features: [1, 2], nameHint: 'a', from: 'extraoral', to: 'intraoral', at: 11 },
+    { specialty: 'endo', features: [3, 4], nameHint: 'b', from: 'intraoral', to: 'extraoral', at: 12 },
+  ]);
+  await db.tombstones.put({ id: 'case:gone', kind: 'case', refId: 'gone', caseId: 'gone', at: 9000 });
+}
+
+async function wipe() {
+  for (const t of db.tables) await t.clear();
+}
+
+/** Build a `.ccbackup` file by hand (any combination of parts; missing parts are simply left out, like in old files). */
+async function makeFile(parts: { cases?: unknown[]; photos?: PhotoRecord[]; snapshots?: unknown[]; tombstones?: unknown[]; corrections?: unknown[]; photoMeta?: unknown[]; noBinary?: boolean }) {
+  const { default: JSZip } = await import('jszip');
+  const zip = new JSZip();
+  zip.file('manifest.json', JSON.stringify({ app: 'casecapture', version: 1, exportedAt: 1 }));
+  if (parts.cases) zip.file('cases.json', JSON.stringify(parts.cases));
+  if (parts.snapshots) zip.file('snapshots.json', JSON.stringify(parts.snapshots));
+  if (parts.tombstones) zip.file('tombstones.json', JSON.stringify(parts.tombstones));
+  if (parts.corrections) zip.file('corrections.json', JSON.stringify(parts.corrections));
+  const photos = parts.photos ?? [];
+  zip.file('photos.json', JSON.stringify(parts.photoMeta ?? photos.map(({ blob: _b, thumb: _t, ...meta }) => meta)));
+  for (const p of photos) {
+    zip.file(`photos/${p.id}.bin`, p.blob as unknown as Uint8Array);
+    zip.file(`photos/${p.id}.thumb.bin`, p.thumb as unknown as Uint8Array);
+  }
+  return zip.generateAsync({ type: 'blob' });
+}
+
+describe('.ccbackup round trip', () => {
+  it('export, wipe, import gives back the same cases, photos (with stamps and fingerprints), versions, learning data and deletion notes', async () => {
+    await seed();
+    const before = await dump();
+    const file = await exportBackup();
+
+    await wipe();
+    expect((await dump()).cases).toHaveLength(0);
+
+    const sizes = new Map<string, { size: number; type: string }>();
+    db.photos.hook('creating', (_key, obj) => {
+      sizes.set(obj.id, { size: obj.blob.size, type: obj.blob.type });
+    });
+    const res = await importBackup(file);
+    expect(res).toEqual({ cases: 2 });
+
+    // Pictures went through the file intact (sizes seen on their way into the database).
+    expect(sizes.get('case-a-p0')).toEqual({ size: 4, type: 'image/jpeg' });
+    expect([...sizes.keys()].sort()).toEqual(['case-a-p0', 'case-a-p1', 'case-b-p0']);
+
+    const after = await dump();
+    // The database cannot hold the imported pictures as real bytes in this test, so compare everything except their length.
+    const strip = (d: typeof before) => ({ ...d, photos: d.photos.map(({ blob: _b, thumb: _t, ...rest }) => rest) });
+    expect(strip(after)).toEqual(strip(before));
+    expect(after.photos.map((p) => p.hash)).toEqual(['0000000000000000', '1111111111111111', '0000000000000000']);
+    expect(after.tombstones).toEqual([{ id: 'case:gone', kind: 'case', refId: 'gone', caseId: 'gone', at: 9000 }]);
+  });
+
+  it('importing the same file again (or over the same data) changes nothing and does not duplicate corrections', async () => {
+    await seed();
+    const file = await exportBackup();
+
+    // On the same device it came from: nothing is added.
+    expect((await importBackup(file)).cases).toBe(0);
+    expect(await db.corrections.count()).toBe(2);
+    const once = await dump();
+
+    // Wipe, then twice in a row.
+    await wipe();
+    await importBackup(file);
+    await importBackup(file);
+    const twice = await dump();
+    const strip = (d: typeof once) => ({ ...d, photos: d.photos.map(({ blob: _b, thumb: _t, ...rest }) => rest) });
+    expect(strip(twice)).toEqual(strip(once));
+    expect(twice.corrections).toHaveLength(2);
+    expect(twice.cases).toHaveLength(2);
+    expect(twice.photos).toHaveLength(3);
+  });
+
+  it('a file with the same correction written twice adds it once', async () => {
+    const c = { specialty: 'endo', features: [1], nameHint: 'x', from: 'a', to: 'b', at: 5 };
+    const file = await makeFile({ corrections: [c, { ...c, id: 99 }] });
+    await importBackup(file);
+    expect(await db.corrections.count()).toBe(1);
+  });
+
+  it('an old-format file (no stamps, fingerprints, sync ids or deletion notes) still imports', async () => {
+    const old = newCase({ id: 'old-case', updatedAt: 10 });
+    delete (old as Partial<CaseRecord>).syncId;
+    delete (old as Partial<CaseRecord>).countedAt;
+    const p = photo('old-case', 0);
+    const meta: Record<string, unknown> = { ...p };
+    for (const k of ['blob', 'thumb', 'updatedAt', 'hash']) delete meta[k];
+    const file = await makeFile({ cases: [old], photos: [p], photoMeta: [meta] });
+
+    expect(await importBackup(file)).toEqual({ cases: 1 });
+    const got = await db.cases.get('old-case');
+    expect(got?.syncId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(got?.countedAt).toBeNull();
+    const stored = await db.photos.get('old-case-p0');
+    expect(stored?.updatedAt).toBeUndefined();
+    expect(stored?.hash).toBeUndefined();
+    expect(await db.tombstones.count()).toBe(0);
+  });
+
+  it('refuses a file that is not a CaseCapture backup', async () => {
+    const { default: JSZip } = await import('jszip');
+    const zip = new JSZip();
+    zip.file('manifest.json', JSON.stringify({ app: 'other' }));
+    await expect(importBackup(await zip.generateAsync({ type: 'blob' }))).rejects.toThrow(/not a CaseCapture backup/);
+  });
+});
+
+describe('restoring with deletions', () => {
+  const note = (kind: 'case' | 'photo', refId: string, caseId: string, at: number): Tombstone => ({ id: `${kind}:${refId}`, kind, refId, caseId, at });
+
+  it('a note newer than the device copy deletes the case with its photos and versions, and is kept', async () => {
+    const a = newCase({ id: 'x', updatedAt: 100 });
+    await db.cases.put(a);
+    await db.photos.put(photo('x', 0));
+    await db.snapshots.put({ id: 'sx', caseId: 'x', at: 1, label: 'v', data: a } as Snapshot);
+    await importBackup(await makeFile({ tombstones: [note('case', 'x', 'x', 200)] }));
+    expect(await db.cases.count()).toBe(0);
+    expect(await db.photos.count()).toBe(0);
+    expect(await db.snapshots.count()).toBe(0);
+    expect((await db.tombstones.get('case:x'))?.at).toBe(200);
+  });
+
+  it('a case that was edited or restored after the note stays, and the old note is not kept', async () => {
+    await db.cases.put(newCase({ id: 'x', updatedAt: 300 }));
+    await db.photos.put(photo('x', 0));
+    await importBackup(await makeFile({ tombstones: [note('case', 'x', 'x', 200)] }));
+    expect(await db.cases.count()).toBe(1);
+    expect(await db.photos.count()).toBe(1);
+    expect(await db.tombstones.count()).toBe(0);
+  });
+
+  it('a case in the file that was deleted on this device after its last change is not brought back (nor its photos and versions)', async () => {
+    await db.tombstones.bulkPut([note('case', 'x', 'x', 500), note('photo', 'x-p0', 'x', 500)]);
+    const c = newCase({ id: 'x', updatedAt: 100 });
+    const file = await makeFile({ cases: [c], photos: [photo('x', 0), photo('x', 1)], snapshots: [{ id: 'sx', caseId: 'x', at: 1, label: 'v', data: c }] });
+    expect(await importBackup(file)).toEqual({ cases: 0 });
+    expect(await db.cases.count()).toBe(0);
+    expect(await db.photos.count()).toBe(0);
+    expect(await db.snapshots.count()).toBe(0);
+  });
+
+  it('a case in the file that was restored or edited after the device deleted it comes back and the old note goes away', async () => {
+    await db.tombstones.bulkPut([note('case', 'x', 'x', 150), note('photo', 'x-p0', 'x', 150)]);
+    const file = await makeFile({ cases: [newCase({ id: 'x', updatedAt: 400 })], photos: [photo('x', 0, { updatedAt: 400 })] });
+    expect(await importBackup(file)).toEqual({ cases: 1 });
+    expect(await db.cases.count()).toBe(1);
+    expect(await db.photos.count()).toBe(1);
+    expect(await db.tombstones.count()).toBe(0);
+  });
+
+  it('a photo note deletes that photo only, unless the photo was changed after it', async () => {
+    await db.cases.put(newCase({ id: 'x', updatedAt: 100 }));
+    await db.photos.bulkPut([photo('x', 0, { updatedAt: 100 }), photo('x', 1, { updatedAt: 900 })]);
+    await importBackup(await makeFile({ tombstones: [note('photo', 'x-p0', 'x', 200), note('photo', 'x-p1', 'x', 200)] }));
+    expect((await db.photos.toArray()).map((p) => p.id)).toEqual(['x-p1']);
+  });
+
+  it('ignores deletion notes that are malformed', async () => {
+    await db.cases.put(newCase({ id: 'x', updatedAt: 100 }));
+    await importBackup(await makeFile({ tombstones: [{ id: 'case:x', kind: 'case', refId: 'x', at: 'later' }, { id: 'oops', kind: 'case', refId: 'x', caseId: 'x', at: 999 }, null] }));
+    expect(await db.cases.count()).toBe(1);
+    expect(await db.tombstones.count()).toBe(0);
+  });
+
+  it('a newer photo in the file changes the details of the device photo but keeps the device image', async () => {
+    await db.cases.put(newCase({ id: 'x', updatedAt: 100 }));
+    await db.photos.put(photo('x', 0, { category: 'extraoral', updatedAt: 100 }));
+    const incoming = photo('x', 0, { category: 'intraoral', cover: true, order: 4, updatedAt: 300, blob: bytes(7, 7) });
+    await importBackup(await makeFile({ photos: [incoming] }));
+    const p = (await db.photos.get('x-p0'))!;
+    expect(p).toMatchObject({ category: 'intraoral', cover: true, order: 4, updatedAt: 300 });
+    expect((p.blob as unknown as Uint8Array).length).toBe(4); // the device's own image
+  });
+});

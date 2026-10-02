@@ -38,7 +38,7 @@ export const emptyPlanForm = (): PlanForm => ({
   formats: ['pptx', 'pdf'],
   watermark: false,
   branding: true,
-  driveBackup: false,
+  driveBackup: true,
   templates: false,
   prioritySupport: false,
   maxDevices: '2',

@@ -10,7 +10,7 @@ import { errorText } from './atomic.js';
 import * as schema from './schema.js';
 
 const DRIZZLE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../drizzle');
-const TAG = '0010_marketing_core';
+const TAG = '0011_marketing_core';
 
 type Db = ReturnType<typeof drizzle<typeof schema>>;
 
@@ -27,11 +27,11 @@ async function apply(db: Db, filter: (entry: { idx: number; tag: string }) => bo
   }
 }
 
-async function freshAtVersion9(): Promise<{ db: Db; close: () => void }> {
+async function freshAtVersion10(): Promise<{ db: Db; close: () => void }> {
   const client = createClient({ url: ':memory:' });
   await client.execute('PRAGMA foreign_keys = ON');
   const db = drizzle(client, { schema });
-  await apply(db, (e) => e.tag !== TAG);
+  await apply(db, (e) => e.idx < 11);
   return { db, close: () => client.close() };
 }
 
@@ -48,14 +48,15 @@ const failsWith = async (statement: Promise<unknown>, pattern: RegExp): Promise<
 
 const one = async <T>(db: Db, query: ReturnType<typeof sql>): Promise<T> => ((await db.all<T>(query))[0] as T);
 
-describe('migration 0010 (segments, campaigns, deliveries, automation rules, campaign gift index)', () => {
-  it('is the latest migration and the journal lists it last', () => {
+describe('migration 0011 (segments, campaigns, deliveries, automation rules, campaign gift index)', () => {
+  it('comes right after the Drive-backup migration (0010) in the journal', () => {
     const journal = JSON.parse(readFileSync(path.join(DRIZZLE, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; tag: string }[] };
-    expect(journal.entries.at(-1)).toMatchObject({ idx: 10, tag: TAG });
+    expect(journal.entries[10]).toMatchObject({ idx: 10, tag: '0010_drive_backup_default' });
+    expect(journal.entries[11]).toMatchObject({ idx: 11, tag: TAG });
   });
 
   it('upgrades a database that already holds data: nothing existing changes, the six built-in segments appear, the new rules are enforced', async () => {
-    const { db, close } = await freshAtVersion9();
+    const { db, close } = await freshAtVersion10();
 
     // The world before: two dentists, a wallet with every kind of bonus row, an audit row.
     await db.run(sql`insert into users (id, name, email, phone, password_hash, role, wallet_balance) values ('u1', 'Dr One', 'one@example.com', '+201000000001', 'x', 'user', 3000)`);
@@ -123,7 +124,7 @@ describe('migration 0010 (segments, campaigns, deliveries, automation rules, cam
   });
 
   it('can run again without error (the built-in rows are inserted with INSERT OR IGNORE)', async () => {
-    const { db, close } = await freshAtVersion9();
+    const { db, close } = await freshAtVersion10();
     await apply(db, (e) => e.tag === TAG);
     const statements = readFileSync(path.join(DRIZZLE, `${TAG}.sql`), 'utf8').split('--> statement-breakpoint').map((s) => s.trim());
     const seed = statements.find((s) => s.includes('INSERT OR IGNORE INTO `segments`'))!;

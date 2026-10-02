@@ -108,10 +108,22 @@ export async function hashBlob(blob: Blob): Promise<string | null> {
 
 const cache = new Map<string, string | null>();
 
-/** Hashes of these photos' thumbnails (kept in memory per photo, so opening the export page again costs nothing). Photos that cannot be read are left out. */
-export async function hashPhotos(photos: readonly Pick<PhotoRecord, 'id' | 'thumb'>[]): Promise<string[]> {
+const isHash = (h: unknown): h is string => typeof h === 'string' && /^[0-9a-f]{16}$/.test(h);
+
+/**
+ * Hashes of these photos. A photo normally carries its own fingerprint (`hash`, worked out once when it was added, from the
+ * original thumbnail), which is used as is, even if the thumbnail was changed since. Only photos without one (added before
+ * fingerprints were stored) are read from their thumbnail, and that result is kept in memory per photo so opening the export
+ * page again costs nothing. It is deliberately not written back to the database: this runs while a page is showing, and a
+ * write there would re-run live queries and could stamp a picture that was just replaced. Photos that cannot be read are left out.
+ */
+export async function hashPhotos(photos: readonly (Pick<PhotoRecord, 'id' | 'thumb'> & { hash?: string })[]): Promise<string[]> {
   const out: string[] = [];
   for (const p of photos) {
+    if (isHash(p.hash)) {
+      out.push(p.hash);
+      continue;
+    }
     const key = `${p.id}:${p.thumb?.size ?? 0}`;
     if (!cache.has(key)) cache.set(key, p.thumb ? await hashBlob(p.thumb) : null);
     const h = cache.get(key);
