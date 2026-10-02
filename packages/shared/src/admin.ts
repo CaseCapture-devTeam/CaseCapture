@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isEmail, normalizePhone } from './phone.js';
-import { BILLING_CYCLES, planFeaturesSchema } from './billing.js';
-import type { AdminPaymentRequestDto, BillingCycle, LocalizedText, PlanFeatures, SubscriptionDto } from './billing.js';
+import { BILLING_CYCLES, planFeaturesSchema, YEARLY_BONUS_MAX } from './billing.js';
+import type { AdminPaymentRequestDto, BillingCycle, LocalizedText, PlanFeatures, QuotaPeriod, SubscriptionDto } from './billing.js';
 import type { ProfileFields } from './profile.js';
 import type { AdminOverviewWallet, AdminUserWalletSummary } from './wallet.js';
 import type { AdminReferralInfo, AdminReferralKpi } from './referral.js';
@@ -119,6 +119,9 @@ const piasters = z.number('price_invalid').int('price_invalid').min(0, 'price_in
 /** The optional yearly price: null = the plan has no yearly option. */
 const optionalYearly = z.number('price_invalid').int('price_invalid').min(1, 'price_invalid').max(100_000_000, 'price_invalid').nullable();
 
+/** Extra cases a yearly subscription adds to its pool (0 = none). Same "whole number of cases" message as the monthly cases. */
+const yearlyBonus = z.number('cases_invalid').int('cases_invalid').min(0, 'cases_invalid').max(YEARLY_BONUS_MAX, 'cases_invalid');
+
 export const planCreateSchema = z.strictObject({
   code: planCode,
   nameEn: nameField,
@@ -129,6 +132,8 @@ export const planCreateSchema = z.strictObject({
   priceYearly: optionalYearly.default(null),
   /** null = unlimited. */
   casesPerMonth: z.number('cases_invalid').int('cases_invalid').min(1, 'cases_invalid').max(100_000, 'cases_invalid').nullable(),
+  /** Optional: a missing value is 0 (the server fills it in). */
+  yearlyBonusCases: yearlyBonus.optional(),
   features: planFeaturesSchema,
   badge: z.enum(['popular'], 'badge_invalid').nullable().default(null),
 });
@@ -143,6 +148,7 @@ export const planPatchSchema = z
     priceMonthly: piasters,
     priceYearly: optionalYearly,
     casesPerMonth: z.number('cases_invalid').int('cases_invalid').min(1, 'cases_invalid').max(100_000, 'cases_invalid').nullable(),
+    yearlyBonusCases: yearlyBonus,
     features: planFeaturesSchema,
     badge: z.enum(['popular'], 'badge_invalid').nullable(),
   })
@@ -408,10 +414,13 @@ export interface AdminUserDetailResponse {
   profile: AdminUserProfileDto;
   quota: {
     trial: { limit: number; used: number; remaining: number; override: number | null };
+    /** Cases for the period; for `period: 'year'` this is the yearly pool. */
     monthlyLimit: number | null;
     usedThisPeriod: number;
     periodStart: string | null;
     periodEnd: string | null;
+    /** 'year' = a yearly pool: the period is the whole subscription (extending it adds days, never cases). Missing / 'month' = resets every month. */
+    period?: QuotaPeriod;
     bonusRemaining: number;
     bonusGranted: number;
   };
@@ -464,6 +473,8 @@ export interface AdminPlanDto {
   /** null = no yearly option. */
   priceYearly: number | null;
   casesPerMonth: number | null;
+  /** Extra cases a yearly subscription adds to its pool: pool = `casesPerMonth x 12 + yearlyBonusCases`. 0 = none. Only used when the plan is limited and has a yearly price. */
+  yearlyBonusCases: number;
   features: PlanFeatures;
   badge: 'popular' | null;
   sort: number;

@@ -19,6 +19,7 @@ export function toAdminPlanDto(p: PlanRow, activeSubscribers = 0): AdminPlanDto 
     priceMonthly: p.priceMonthly,
     priceYearly: yearlyOf(p.priceYearly),
     casesPerMonth: p.casesPerMonth,
+    yearlyBonusCases: p.yearlyBonusCases,
     features: planFeaturesOf(p),
     badge: p.badge === 'popular' ? 'popular' : null,
     sort: p.sort,
@@ -72,6 +73,7 @@ export async function createPlan(db: Db, ctx: AuditCtx, input: PlanCreateInput):
       priceMonthly: input.priceMonthly,
       priceYearly: storedYearly(input.priceYearly),
       casesPerMonth: input.casesPerMonth,
+      yearlyBonusCases: input.yearlyBonusCases ?? 0,
       features: input.features,
       badge: input.badge,
       sort: topSort + 1,
@@ -103,6 +105,7 @@ export async function patchPlan(db: Db, ctx: AuditCtx, code: string, patch: Plan
     if (patch.priceMonthly !== undefined) set.priceMonthly = patch.priceMonthly;
     if (patch.priceYearly !== undefined) set.priceYearly = storedYearly(patch.priceYearly);
     if (patch.casesPerMonth !== undefined) set.casesPerMonth = patch.casesPerMonth;
+    if (patch.yearlyBonusCases !== undefined) set.yearlyBonusCases = patch.yearlyBonusCases;
     if (patch.features !== undefined) set.features = patch.features;
     if (patch.badge !== undefined) set.badge = patch.badge;
     const dto = toAdminPlanDto({ ...row, ...set } as PlanRow);

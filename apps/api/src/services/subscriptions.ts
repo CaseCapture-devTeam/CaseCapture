@@ -89,6 +89,7 @@ export function toSubscriptionDto({ sub, plan }: SubscriptionWithPlan): Subscrip
     endsAt: sub.endsAt.toISOString(),
     extraDays: sub.extraDays,
     pricePaid: sub.pricePaid,
+    poolCases: sub.poolCases,
     endedReason: sub.endedReason,
   };
 }

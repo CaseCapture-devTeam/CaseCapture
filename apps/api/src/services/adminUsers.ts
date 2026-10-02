@@ -19,7 +19,7 @@ import { queryRows } from '../db/atomic.js';
 import { isoOrNull, likeCi, likePattern, num } from '../db/sql.js';
 import { adminNotes, caseFingerprints, users } from '../db/schema.js';
 import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
-import { monthlyPeriod } from '../lib/period.js';
+import { allowanceWindow } from '../lib/period.js';
 import { getEntitlement } from './entitlement.js';
 import { getAdminReferralInfo } from './referrals.js';
 import { getUsage } from './usage.js';
@@ -62,6 +62,9 @@ interface ListRow {
   billing: string | null;
   sub_starts_at: number | null;
   sub_ends_at: number | null;
+  /** The pool of the subscription in force (null = no pool: monthly resets) and the plan's cases per month (null = unlimited). */
+  sub_pool_cases: number | null;
+  plan_cases_per_month: number | null;
   trial_used: unknown;
   trial_limit: unknown;
   cases_total: unknown;
@@ -74,8 +77,8 @@ const ORDER_COLUMNS = { createdAt: 'created_at', lastActive: 'last_active_at', n
 function baseQuery(now: number, trialCases: number): SQL {
   return sql`
     with cur as (
-      select user_id, plan_code, billing, starts_at, ends_at from (
-        select s.user_id, p.code as plan_code, s.billing, s.starts_at, s.ends_at,
+      select user_id, plan_code, billing, starts_at, ends_at, pool_cases, cases_per_month from (
+        select s.user_id, p.code as plan_code, s.billing, s.starts_at, s.ends_at, s.pool_cases, p.cases_per_month,
                row_number() over (partition by s.user_id order by s.starts_at desc) as rn
         from subscriptions s join plans p on p.id = s.plan_id
         where s.status in ('active', 'scheduled') and s.starts_at <= ${now} and s.ends_at > ${now}
@@ -87,6 +90,8 @@ function baseQuery(now: number, trialCases: number): SQL {
         cur.plan_code, cur.billing,
         cur.starts_at as sub_starts_at,
         cur.ends_at as sub_ends_at,
+        cur.pool_cases as sub_pool_cases,
+        cur.cases_per_month as plan_cases_per_month,
         (select count(*) from quota_ledger q where q.user_id = u.id and q.source = 'trial') as trial_used,
         coalesce(u.trial_limit_override, ${trialCases}) as trial_limit,
         (select count(*) from quota_ledger q where q.user_id = u.id) as cases_total,
@@ -117,13 +122,17 @@ function whereClause(f: UserListFilter, now: number): SQL {
 /** Dentists per query: three bound values each, and D1 allows at most 100 bound values in one statement. */
 const PERIOD_CHUNK = 30;
 
-/** Cases counted against each dentist's plan in their CURRENT monthly window, for one page of rows (a few queries at most). */
+/** Cases counted against each dentist's plan in their CURRENT allowance window (the month, or the whole year of a yearly pool: `allowanceWindow`), for one page of rows (a few queries at most). */
 async function casesThisPeriod(db: Db, rows: ListRow[], now: number): Promise<Map<string, number>> {
-  const withPlan = rows.filter((r) => r.plan_code && r.sub_starts_at !== null);
+  const withPlan = rows.filter((r) => r.plan_code && r.sub_starts_at !== null && r.sub_ends_at !== null);
   const out = new Map<string, number>();
   for (let i = 0; i < withPlan.length; i += PERIOD_CHUNK) {
     const tuples = withPlan.slice(i, i + PERIOD_CHUNK).map((r) => {
-      const period = monthlyPeriod(Number(r.sub_starts_at), now);
+      const period = allowanceWindow(
+        { startsAt: Number(r.sub_starts_at), endsAt: Number(r.sub_ends_at), poolCases: r.sub_pool_cases === null ? null : Number(r.sub_pool_cases) },
+        r.plan_cases_per_month === null ? null : Number(r.plan_cases_per_month),
+        now,
+      );
       return sql`(${r.id}, ${period.start}, ${period.end})`;
     });
     const counts = await queryRows<{ uid: string; n: unknown }>(
@@ -265,6 +274,7 @@ export async function getUserDetail(db: Db, userId: string, now: number, timelin
       usedThisPeriod: usage.usedThisPeriod,
       periodStart: ent.isTrial ? null : new Date(ent.periodStart).toISOString(),
       periodEnd: ent.isTrial ? null : new Date(ent.periodEnd).toISOString(),
+      period: ent.period,
       bonusRemaining: usage.bonusRemaining,
       bonusGranted: num(granted?.n),
     },

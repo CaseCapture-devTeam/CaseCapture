@@ -99,6 +99,22 @@ export async function runAtomic(db: Db, items: BatchItem<'sqlite'>[], opts: { on
   }
 }
 
+/**
+ * `runAtomic`, plus the rows of ONE select placed in the same batch (still ONE database call). `probeIndex` is the position of that select in
+ * `items` (a `db.all(sql...)` item), or null for none. Put the probe BEFORE the writes: it then sees the data as it was before this batch changed
+ * anything, and what it saw is exactly what the guards and conditional inserts after it saw too.
+ * Returns `{ ok: false }` when a guard tripped (nothing was written), otherwise `{ ok: true, probe: rows }`.
+ */
+export async function runAtomicProbe(db: Db, items: BatchItem<'sqlite'>[], probeIndex: number | null): Promise<{ ok: false } | { ok: true; probe: Record<string, unknown>[] }> {
+  try {
+    const raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+    return { ok: true, probe: probeIndex === null ? [] : rowsOfBatchEntry(raw[probeIndex]) };
+  } catch (err) {
+    if (isGuardFailure(err)) return { ok: false };
+    throw err;
+  }
+}
+
 /** Return this from an `optimistic` step to say "the data changed under me, start again". */
 export const RETRY = Symbol('retry');
 

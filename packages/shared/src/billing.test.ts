@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { paymentPreviewSchema, paymentRequestFieldsSchema, rejectRequestSchema, markNotificationsReadSchema, planFeaturesSchema } from './billing.js';
+import { paymentPreviewSchema, paymentRequestFieldsSchema, rejectRequestSchema, markNotificationsReadSchema, planFeaturesSchema, yearlyPoolCases } from './billing.js';
+
+describe('yearlyPoolCases', () => {
+  it('is cases per month x 12 plus the yearly bonus', () => {
+    expect(yearlyPoolCases(15, 0)).toBe(180);
+    expect(yearlyPoolCases(15, 20)).toBe(200);
+    expect(yearlyPoolCases(1, 0)).toBe(12);
+  });
+  it('a missing, null, negative or invalid bonus counts as 0 (old cached price lists have none)', () => {
+    expect(yearlyPoolCases(15)).toBe(180);
+    expect(yearlyPoolCases(15, undefined)).toBe(180);
+    expect(yearlyPoolCases(15, null)).toBe(180);
+    expect(yearlyPoolCases(15, -5)).toBe(180);
+    expect(yearlyPoolCases(15, Number.NaN)).toBe(180);
+    expect(yearlyPoolCases(15, Number.POSITIVE_INFINITY)).toBe(180);
+  });
+  it('an unlimited plan stays unlimited (null), whatever the bonus', () => {
+    expect(yearlyPoolCases(null, 0)).toBeNull();
+    expect(yearlyPoolCases(null, 50)).toBeNull();
+    expect(yearlyPoolCases(undefined, 50)).toBeNull();
+  });
+  it('only whole cases are counted', () => {
+    expect(yearlyPoolCases(15, 2.9)).toBe(182);
+  });
+});
 
 const PLAN = { kind: 'plan', planCode: 'basic', billing: 'monthly', method: 'instapay', senderPhone: '01012345678', transactionRef: 'TX-123 abc', clientRequestId: '5b0d3b0e-6f0a-4c1d-9a55-0f3c3f0e9a11' };
 

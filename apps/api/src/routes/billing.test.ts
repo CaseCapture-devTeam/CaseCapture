@@ -382,7 +382,12 @@ describe('POST /v1/payment-requests/preview', () => {
       scheduled: false,
       renewsNow: false,
       casesLeft: null,
+      // A yearly Basic (20 cases a month in this catalogue) is one pool of the whole year's cases, fixed at request time.
+      poolCases: 240,
     });
+    // The same plan paid monthly has no pool.
+    const monthly = ((await (await api(ctx, token, '/v1/payment-requests/preview', { body: { kind: 'plan', planCode: 'basic', billing: 'monthly' } })).json()) as any).preview;
+    expect(monthly.poolCases).toBeNull();
     await ctx.close();
   });
 
@@ -939,7 +944,7 @@ describe('GET /v1/payment-requests and /v1/subscription', () => {
       scheduled: [],
       history: [],
       trial: { limit: 3, used: 0, remaining: 3 },
-      usage: { monthlyLimit: null, usedThisPeriod: 0, periodStart: null, periodEnd: null, bonusRemaining: 0 },
+      usage: { monthlyLimit: null, usedThisPeriod: 0, periodStart: null, periodEnd: null, period: 'month', bonusRemaining: 0 },
     });
     expect((await ctx.app.request('/v1/subscription')).status).toBe(401);
     await ctx.close();

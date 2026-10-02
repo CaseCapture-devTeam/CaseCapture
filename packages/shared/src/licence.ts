@@ -1,4 +1,5 @@
 import { importJWK, jwtVerify, type JWK } from 'jose';
+import type { QuotaPeriod } from './billing.js';
 import type { GlobalFeatures } from './settings.js';
 import type { LevelInfo } from './wallet.js';
 
@@ -21,13 +22,18 @@ export interface LicenceClaims {
     templates: boolean;
   };
   quota: {
-    /** Cases per period; null = unlimited. For the trial this is null (use trialLimit). */
+    /** Cases per period; null = unlimited. For the trial this is null (use trialLimit). For `period: 'year'` it is the whole year's pool. */
     monthlyLimit: number | null;
     usedThisPeriod: number;
     /** ms epoch; 0 for the trial. */
     periodStart: number;
-    /** ms epoch; 0 for the trial. */
+    /** ms epoch; 0 for the trial. For `period: 'year'` it is the end of the subscription. */
     periodEnd: number;
+    /**
+     * What the period is: 'month' = the plan's cases reset every month (also the trial); 'year' = a yearly pool, one allowance for the
+     * whole subscription with no monthly reset. Missing on older cards = 'month'. Old apps ignore it and read the numbers as before.
+     */
+    period?: QuotaPeriod;
     /** Extra-pack cases still available (never expire). */
     bonusRemaining: number;
     trialLimit: number;

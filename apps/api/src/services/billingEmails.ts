@@ -72,6 +72,12 @@ export function userApprovedEmail(
     renewedEarly?: boolean;
     /** Cases per month of the plan that was paid for; null = unlimited. */
     monthlyCases?: number | null;
+    /** A yearly pool: the cases for the whole year, to use any time until the plan ends; null / missing = no pool. */
+    poolCases?: number | null;
+    /** Early renewal only: the subscription that ended was a yearly pool (it was the pool that ran out, not a month). */
+    replacedPool?: boolean;
+    /** A queued renewal: it starts on the date, or sooner if the cases of the current plan run out first. */
+    startsWhenUsedUp?: boolean;
     cases: number | null;
     /** Top-ups: what was paid, the bonus and the balance right after (piasters). */
     topup?: { amount: number; bonus: number; balance: number } | null;
@@ -82,19 +88,39 @@ export function userApprovedEmail(
   if (info.kind === 'plan' && info.billing) {
     en.push(`Plan: ${info.nameEn} (${info.billing})`);
     ar.push(`الباقة: ${info.nameAr} (${BILLING_AR[info.billing]})`);
+    const pool = info.poolCases ?? null;
     if (info.scheduled) {
-      en.push(`It starts on ${formatDate(info.startsAt)} when your current plan ends, and runs until ${formatDate(info.endsAt)}.`);
-      ar.push(`تبدأ في ${formatDate(info.startsAt)} عند انتهاء باقتك الحالية، وتستمر حتى ${formatDate(info.endsAt)}.`);
+      if (info.startsWhenUsedUp) {
+        en.push(`It starts on ${formatDate(info.startsAt)} when your current plan ends, or as soon as the cases of your current plan are used up if that comes first. It runs for the full period from the day it starts.`);
+        ar.push(`تبدأ في ${formatDate(info.startsAt)} عند انتهاء باقتك الحالية، أو فور استخدام كل حالات باقتك الحالية إن حدث ذلك أولاً. وتستمر طوال مدتها الكاملة من يوم بدايتها.`);
+      } else {
+        en.push(`It starts on ${formatDate(info.startsAt)} when your current plan ends, and runs until ${formatDate(info.endsAt)}.`);
+        ar.push(`تبدأ في ${formatDate(info.startsAt)} عند انتهاء باقتك الحالية، وتستمر حتى ${formatDate(info.endsAt)}.`);
+      }
+      if (pool !== null) {
+        en.push(`It gives ${enCases(pool)} for the whole year, to use any time. Unused cases end with the year.`);
+        ar.push(`تمنحك ${arCases(pool)} للسنة كلها، تستخدمها في أي وقت. والحالات غير المستخدمة تنتهي مع نهاية السنة.`);
+      }
     } else if (info.renewedEarly) {
       const cases = info.monthlyCases;
-      en.push(
-        `It is active now${cases == null ? ' with unlimited cases' : ` with ${enCases(cases)} ${info.billing === 'yearly' ? 'every month' : 'for this month'}`} and runs until ${formatDate(info.endsAt)}.`,
-        'Your previous month ended today because all its cases were used, so your new month starts now.',
-      );
-      ar.push(
-        `الباقة فعّالة الآن${cases == null ? ' بحالات غير محدودة' : ` بـ ${arCases(cases)} ${info.billing === 'yearly' ? 'كل شهر' : 'لهذا الشهر'}`} وتستمر حتى ${formatDate(info.endsAt)}.`,
-        'انتهى شهرك السابق اليوم لأنك استخدمت كل حالاته، لذلك يبدأ شهرك الجديد الآن.',
-      );
+      if (pool !== null) {
+        en.push(`It is active now with ${enCases(pool)} for the whole year, to use any time until ${formatDate(info.endsAt)}. Unused cases end with the year.`);
+        ar.push(`الباقة فعّالة الآن بـ ${arCases(pool)} للسنة كلها، تستخدمها في أي وقت حتى ${formatDate(info.endsAt)}. والحالات غير المستخدمة تنتهي مع نهاية السنة.`);
+        en.push(info.replacedPool ? 'Your previous cases were all used, so your new year starts now.' : 'Your previous month ended today because all its cases were used, so your new year starts now.');
+        ar.push(info.replacedPool ? 'استخدمت كل حالاتك السابقة، لذلك تبدأ سنتك الجديدة الآن.' : 'انتهى شهرك السابق اليوم لأنك استخدمت كل حالاته، لذلك تبدأ سنتك الجديدة الآن.');
+      } else {
+        en.push(
+          `It is active now${cases == null ? ' with unlimited cases' : ` with ${enCases(cases)} ${info.billing === 'yearly' ? 'every month' : 'for this month'}`} and runs until ${formatDate(info.endsAt)}.`,
+          info.replacedPool ? 'Your previous cases were all used, so your new month starts now.' : 'Your previous month ended today because all its cases were used, so your new month starts now.',
+        );
+        ar.push(
+          `الباقة فعّالة الآن${cases == null ? ' بحالات غير محدودة' : ` بـ ${arCases(cases)} ${info.billing === 'yearly' ? 'كل شهر' : 'لهذا الشهر'}`} وتستمر حتى ${formatDate(info.endsAt)}.`,
+          info.replacedPool ? 'استخدمت كل حالاتك السابقة، لذلك يبدأ شهرك الجديد الآن.' : 'انتهى شهرك السابق اليوم لأنك استخدمت كل حالاته، لذلك يبدأ شهرك الجديد الآن.',
+        );
+      }
+    } else if (pool !== null) {
+      en.push(`It is active now with ${enCases(pool)} for the whole year, to use any time until ${formatDate(info.endsAt)}. Unused cases end with the year.`);
+      ar.push(`الباقة فعّالة الآن بـ ${arCases(pool)} للسنة كلها، تستخدمها في أي وقت حتى ${formatDate(info.endsAt)}. والحالات غير المستخدمة تنتهي مع نهاية السنة.`);
     } else {
       en.push(`It is active now and runs until ${formatDate(info.endsAt)}.`);
       ar.push(`الباقة فعّالة الآن وتستمر حتى ${formatDate(info.endsAt)}.`);

@@ -1,0 +1,141 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import type { D1Meter } from '../db/d1.js';
+import { plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
+import { DAY_MS } from '../lib/billingMath.js';
+import { syncBalanceStmt } from '../services/quota.js';
+import { createTestContext, type TestContext } from '../test/helpers.js';
+import { api, makeUser } from '../test/adminHelpers.js';
+
+/**
+ * Cloudflare's free plan allows about 50 D1 calls per request, and a whole `batch` counts as ONE call. A charge (`POST /v1/charges`) is the busiest
+ * write a dentist makes, so what it costs is pinned here through a fake D1 that counts calls. The yearly pool and the "a paid renewal starts when the
+ * cases run out" rule decide INSIDE the one charge batch: they must add NOTHING for a dentist whose cases are not used up or who has nothing queued.
+ *
+ * The numbers for the ordinary cases (trial, plan with cases left, wallet, refused) were measured on the code from before the yearly pool and are
+ * unchanged; the pooled dentist costs exactly what a monthly dentist costs.
+ */
+
+const meter: D1Meter = { calls: 0 };
+
+async function setup() {
+  const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
+  const [plan] = await ctx.db.select().from(plans).where(eq(plans.code, 'monthly'));
+  await ctx.db.update(plans).set({ priceYearly: 100_000 }).where(eq(plans.id, plan!.id));
+  return { ctx, planId: plan!.id };
+}
+
+/** D1 calls one charge costs, and its answer. */
+async function chargeCalls(ctx: TestContext, token: string): Promise<{ calls: number; status: number; source?: string }> {
+  meter.calls = 0;
+  const res = await api(ctx, token, '/v1/charges', { body: { caseRef: randomUUID(), cycle: 1, reason: 'first' } });
+  const calls = meter.calls;
+  return { calls, status: res.status, source: res.status === 200 ? ((await res.json()) as { source: string }).source : undefined };
+}
+
+async function givePlan(ctx: TestContext, userId: string, planId: string, over: Partial<typeof subscriptions.$inferInsert> = {}) {
+  await ctx.db.insert(subscriptions).values({
+    userId,
+    planId,
+    billing: 'monthly',
+    status: 'active',
+    startsAt: new Date(ctx.now() - DAY_MS),
+    endsAt: new Date(ctx.now() + 29 * DAY_MS),
+    pricePaid: 10_000,
+    ...over,
+  });
+}
+
+async function useUp(ctx: TestContext, userId: string, n: number) {
+  for (let i = 0; i < n; i++) {
+    await ctx.db.insert(quotaLedger).values({ userId, caseUuid: randomUUID(), eventId: randomUUID(), source: 'plan', countedAt: new Date(ctx.now() - 2 * 60 * 60 * 1000 + i), cycle: 1, reason: 'first' });
+  }
+}
+
+async function credit(ctx: TestContext, userId: string, amount: number) {
+  await ctx.db.insert(walletLedger).values({ userId, kind: 'topup', amount, createdAt: new Date(ctx.now()) });
+  await syncBalanceStmt(ctx.db, userId);
+}
+
+describe('what POST /v1/charges costs, in Cloudflare D1 calls', () => {
+  it('the ordinary charges cost what they always did: trial, plan with cases left, wallet, refused', async () => {
+    const { ctx, planId } = await setup();
+    // A free-trial dentist.
+    const trial = await makeUser(ctx, 'user');
+    const t = await chargeCalls(ctx, trial.token);
+    expect(t).toMatchObject({ status: 200, source: 'trial' });
+    expect(t.calls).toBe(32);
+
+    // A dentist on a plan with cases left (nothing used up, nothing queued).
+    const planned = await makeUser(ctx, 'user');
+    await givePlan(ctx, planned.id, planId);
+    const m = await chargeCalls(ctx, planned.token);
+    expect(m).toMatchObject({ status: 200, source: 'plan' });
+    expect(m.calls).toBe(33);
+
+    // All 15 plan cases used, nothing queued, credits in the wallet: the wallet pays. No extra read to look for a queue.
+    const wallet = await makeUser(ctx, 'user');
+    await givePlan(ctx, wallet.id, planId);
+    await useUp(ctx, wallet.id, 15);
+    await credit(ctx, wallet.id, 5_000);
+    const w = await chargeCalls(ctx, wallet.token);
+    expect(w).toMatchObject({ status: 200, source: 'wallet' });
+    expect(w.calls).toBe(33);
+
+    // All used, nothing queued, nothing else covers it: 402 (no licence card is issued for a refused charge), again no extra read.
+    const broke = await makeUser(ctx, 'user');
+    await givePlan(ctx, broke.id, planId);
+    await useUp(ctx, broke.id, 15);
+    const z = await chargeCalls(ctx, broke.token);
+    expect(z.status).toBe(402);
+    expect(z.calls).toBe(15);
+    await ctx.close();
+  });
+
+  it('a dentist with a yearly pool costs exactly what a monthly dentist costs, for a charge and for a sync', async () => {
+    const { ctx, planId } = await setup();
+    const monthly = await makeUser(ctx, 'user');
+    await givePlan(ctx, monthly.id, planId);
+    const pooled = await makeUser(ctx, 'user');
+    await givePlan(ctx, pooled.id, planId, { billing: 'yearly', endsAt: new Date(ctx.now() + 364 * DAY_MS), poolCases: 180 });
+    // A pool far into its year with most cases spent but some left: the same single charge batch.
+    await useUp(ctx, pooled.id, 100);
+
+    const a = await chargeCalls(ctx, monthly.token);
+    const b = await chargeCalls(ctx, pooled.token);
+    expect(a).toMatchObject({ status: 200, source: 'plan' });
+    expect(b).toMatchObject({ status: 200, source: 'plan' });
+    expect(b.calls).toBe(a.calls);
+
+    const syncCalls = async (token: string) => {
+      meter.calls = 0;
+      const res = await api(ctx, token, '/v1/sync', { body: { deviceId: randomUUID(), events: [] } });
+      expect(res.status).toBe(200);
+      return meter.calls;
+    };
+    await syncCalls(monthly.token); // warm-up
+    const monthlySync = await syncCalls(monthly.token);
+    const pooledSync = await syncCalls(pooled.token);
+    expect(pooledSync).toBe(monthlySync);
+    await ctx.close();
+  });
+
+  it('when the cases are used up and a paid renewal waits, the charge starts it: a few more calls, only on that one charge, and the next charge is ordinary again', async () => {
+    const { ctx, planId } = await setup();
+    const dentist = await makeUser(ctx, 'user');
+    await givePlan(ctx, dentist.id, planId);
+    await givePlan(ctx, dentist.id, planId, { status: 'scheduled', startsAt: new Date(ctx.now() + 29 * DAY_MS), endsAt: new Date(ctx.now() + 59 * DAY_MS) });
+    await useUp(ctx, dentist.id, 15);
+    const first = await chargeCalls(ctx, dentist.token);
+    expect(first).toMatchObject({ status: 200, source: 'plan' }); // from the NEW subscription, not the wallet or a 402
+    expect(first.calls).toBe(39); // 33 + the queue read, the fingerprint read, the start batch, and the second charge batch with its read-back
+    expect(first.calls).toBeLessThan(45); // far below the 50-call limit
+    const next = await chargeCalls(ctx, dentist.token);
+    expect(next).toMatchObject({ status: 200, source: 'plan' });
+    expect(next.calls).toBe(33);
+    await ctx.close();
+  });
+});
+
+void users;

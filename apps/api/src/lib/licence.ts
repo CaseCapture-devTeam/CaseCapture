@@ -44,6 +44,8 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
       usedThisPeriod: usage.usedThisPeriod,
       periodStart: ent.periodStart,
       periodEnd: ent.periodEnd,
+      // 'year' = a yearly pool (limit = the pool, the period = the whole subscription). Old apps ignore this field and read the numbers as before.
+      period: ent.period,
       bonusRemaining: usage.bonusRemaining,
       trialLimit: ent.trialLimit,
       trialUsed: usage.trialUsed,

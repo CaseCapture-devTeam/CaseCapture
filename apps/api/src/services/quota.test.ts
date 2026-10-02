@@ -18,6 +18,7 @@ function planEntitlement(now: number, monthlyLimit: number | null): Entitlement 
     plan: { id: 'basic', name: 'Basic', billing: 'monthly' },
     features: FEATURES,
     monthlyLimit,
+    period: 'month',
     periodStart: p.start,
     periodEnd: p.end,
     subscriptionEnd: p.end,

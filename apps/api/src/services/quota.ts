@@ -2,8 +2,8 @@ import { sql, type SQL } from 'drizzle-orm';
 import { DEFAULT_CREDITS_SETTINGS, type ChargeReason, type CreditsSettings, type EngagementSettings } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { runAtomic, type BatchItem } from '../db/atomic.js';
-import { bonusCredits, quotaLedger } from '../db/schema.js';
-import { DAY_MS } from '../lib/billingMath.js';
+import { bonusCredits, quotaLedger, subscriptions } from '../db/schema.js';
+import { DAY_MS, planCasesCanRunOut } from '../lib/billingMath.js';
 import type { Entitlement } from './entitlement.js';
 import type { Usage } from './usage.js';
 
@@ -88,6 +88,34 @@ export interface ChargeContext {
   requireAllowance?: boolean;
   /** Loyalty levels (owner setting). When enabled, a charge that reaches a level also writes its one-time gift in the same batch. */
   levels?: EngagementSettings['levels'];
+  /**
+   * `POST /v1/charges` only: when the plan's own cases are used up and a PAID renewal waits in the queue, write NOTHING now (the charge must not
+   * be taken from a pack or the wallet): the caller starts the queued renewal (`startQueuedNow`) and charges again from it. See `queuedStartDeferSql`.
+   */
+  startQueuedRenewal?: boolean;
+}
+
+/**
+ * Can a paid renewal that waits in the queue start the moment this entitlement's plan cases run out? The same definition as the early renewal
+ * at approval (`planCasesCanRunOut`): a monthly plan, or a yearly pool; a finite limit; and no long tail of extra days still to run.
+ * Pure: it needs no database read, so the charge can ask it for free.
+ */
+export function canStartQueuedRenewal(ent: Pick<Entitlement, 'isTrial' | 'plan' | 'monthlyLimit' | 'period' | 'periodEnd' | 'subscriptionEnd'>): boolean {
+  if (ent.isTrial || ent.plan.billing === null || ent.subscriptionEnd === null || ent.monthlyLimit === null) return false;
+  return planCasesCanRunOut({ billing: ent.plan.billing, endsAt: ent.subscriptionEnd }, { monthlyLimit: ent.monthlyLimit, periodEnd: ent.periodEnd, pooled: ent.period === 'year' });
+}
+
+/** Plan cases counted inside the entitlement's allowance window, as SQL. */
+const planUsedSql = (userId: string, ent: Pick<Entitlement, 'periodStart' | 'periodEnd'>): SQL =>
+  sql`(select count(*) from ${quotaLedger} where ${quotaLedger.userId} = ${userId} and ${quotaLedger.source} = 'plan' and ${quotaLedger.countedAt} >= ${ent.periodStart} and ${quotaLedger.countedAt} < ${ent.periodEnd})`;
+
+/**
+ * SQL condition (call it only when `canStartQueuedRenewal(ent)`): "all of the plan's own cases are used up AND a paid renewal is waiting in the
+ * queue". It is the `defer` column of the charge choice and the probe statement the caller reads, so both always agree. Evaluated inside the
+ * charge batch, so a dentist whose cases are not used up, or who has nothing queued, costs no extra database call.
+ */
+export function queuedStartDeferSql(userId: string, ent: Pick<Entitlement, 'monthlyLimit' | 'periodStart' | 'periodEnd'>, now: number): SQL {
+  return sql`(${planUsedSql(userId, ent)} >= ${ent.monthlyLimit} and exists (select 1 from ${subscriptions} where ${subscriptions.userId} = ${userId} and ${subscriptions.status} = 'scheduled' and ${subscriptions.startsAt} > ${now}))`;
 }
 
 /** SQL that picks the source, overage flag and wallet amount of one new charge from the rows already in the ledger. */
@@ -95,9 +123,7 @@ function chargeChoiceSql(userId: string, ctx: ChargeContext): SQL {
   const { ent, credits } = ctx;
   const ledger = (extra: SQL) => sql`(select count(*) from ${quotaLedger} where ${quotaLedger.userId} = ${userId} and ${extra})`;
   const trialUsed = ledger(sql`${quotaLedger.source} = 'trial'`);
-  const planUsed = ent.isTrial
-    ? sql`0`
-    : ledger(sql`${quotaLedger.source} = 'plan' and ${quotaLedger.countedAt} >= ${ent.periodStart} and ${quotaLedger.countedAt} < ${ent.periodEnd}`);
+  const planUsed = ent.isTrial ? sql`0` : planUsedSql(userId, ent);
   const bonusRemaining = sql`((select coalesce(sum(${bonusCredits.cases}), 0) from ${bonusCredits} where ${bonusCredits.userId} = ${userId}) - ${ledger(sql`${quotaLedger.source} = 'bonus'`)})`;
   const balance = sql`(select wallet_balance from users where id = ${userId})`;
   const price = credits.pricePerCase;
@@ -121,7 +147,9 @@ function chargeChoiceSql(userId: string, ctx: ChargeContext): SQL {
       stages.map((s) => sql`when ${s.when} then ${value(s)}`),
       sql` `,
     )} else ${value(fallback)} end`;
-  return sql`select ${pick((s) => s.source)} as source, ${pick((s) => s.overage)} as overage, ${pick((s) => s.charged)} as charged`;
+  // `defer` is only asked for by POST /v1/charges: a case that would fall to a pack or the wallet while a paid renewal waits is not written at all.
+  const defer = ctx.startQueuedRenewal && canStartQueuedRenewal(ent) ? queuedStartDeferSql(userId, ent, ctx.now) : null;
+  return sql`select ${pick((s) => s.source)} as source, ${pick((s) => s.overage)} as overage, ${pick((s) => s.charged)} as charged${defer ? sql`, case when ${defer} then 1 else 0 end as defer` : sql``}`;
 }
 
 /**
@@ -138,9 +166,11 @@ export function chargeCaseStmts(db: Db, userId: string, input: ChargeInput, ctx:
   const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
   const cycle = input.cycle ?? 1;
   const reason = input.reason ?? (cycle === 1 ? 'first' : 'photos_replaced');
+  // With a queued renewal that may start (`startQueuedRenewal`), a deferred charge (`c.defer = 1`) writes nothing; the SQL only mentions `defer` then.
+  const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
   const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at)
     select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, ${cycle}, ${reason}, c.charged, ${input.at ?? now}
-    from (${chargeChoiceSql(userId, ctx)}) c where ${ctx.requireAllowance ? sql`c.overage = 0` : sql`true`}
+    from (${chargeChoiceSql(userId, ctx)}) c where ${ctx.requireAllowance ? sql`c.overage = 0` : sql`true`}${deferrable ? sql` and c.defer = 0` : sql``}
     on conflict (user_id, case_uuid, cycle) do nothing`;
   return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now), ...levelGiftStmts(db, userId, input.eventId, now, ctx)];
 }

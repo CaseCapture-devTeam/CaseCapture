@@ -10,6 +10,7 @@ const plan: AdminPlanDto = {
   priceMonthly: 25000,
   priceYearly: 250000,
   casesPerMonth: null,
+  yearlyBonusCases: 0,
   features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true, maxDevices: 3, prioritySupport: true },
   badge: 'popular',
   sort: 1,

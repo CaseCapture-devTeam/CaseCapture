@@ -272,6 +272,11 @@ export const plans = sqliteTable(
     priceYearly: integer('price_yearly').notNull(),
     /** null = unlimited cases per month. */
     casesPerMonth: integer('cases_per_month'),
+    /**
+     * Extra cases a YEARLY subscription adds to its pool: pool = casesPerMonth x 12 + yearlyBonusCases (0 = none). Whole number 0..100000, checked by the
+     * API (zod), NOT by a table check: the table already has checks, and adding one would make drizzle-kit rebuild the table.
+     */
+    yearlyBonusCases: integer('yearly_bonus_cases').notNull().default(0),
     /** {formats[], watermark, branding, driveBackup, templates, maxDevices, prioritySupport} */
     features: jsonColumn('features').notNull(),
     badge: text('badge'),
@@ -463,6 +468,12 @@ export const subscriptions = sqliteTable(
     endsAt: tsRequired('ends_at'),
     pricePaid: integer('price_paid').notNull(),
     extraDays: integer('extra_days').notNull().default(0),
+    /**
+     * A yearly subscription's cases for the WHOLE year as one pool, fixed when it was bought (casesPerMonth x 12 + the plan's yearly bonus at that
+     * moment). NULL = no pool: the plan's cases reset every month (monthly plans, unlimited plans, and yearly subscriptions made before pools
+     * existed, which keep their monthly resets until they end). Never edited after the row is written. Not checked by a table check (see plans.yearlyBonusCases).
+     */
+    poolCases: integer('pool_cases'),
     sourceRequestId: text('source_request_id').references(() => paymentRequests.id, { onDelete: 'set null' }),
     endedReason: text('ended_reason'),
     /** 'payment' = bought (approved request); 'admin' = given by staff. */

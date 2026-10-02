@@ -26,6 +26,24 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export const SUBSCRIPTION_STATUSES = ['active', 'scheduled', 'expired', 'cancelled'] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
+/** What an allowance covers: a calendar month that resets every month, or a whole year (a yearly pool, no monthly reset). */
+export const QUOTA_PERIODS = ['month', 'year'] as const;
+export type QuotaPeriod = (typeof QUOTA_PERIODS)[number];
+
+/** The most "yearly bonus cases" a plan can add to its yearly pool. */
+export const YEARLY_BONUS_MAX = 100_000;
+
+/**
+ * The cases a YEARLY subscription gives as ONE pool, usable at any speed: `casesPerMonth x 12` plus the plan's yearly bonus cases.
+ * A missing or invalid bonus counts as 0 (copies of the price list saved on a device before the bonus existed carry none).
+ * An unlimited plan (null cases per month) stays unlimited: `null`.
+ */
+export function yearlyPoolCases(casesPerMonth: number | null | undefined, bonus?: number | null): number | null {
+  if (casesPerMonth === null || casesPerMonth === undefined) return null;
+  const extra = typeof bonus === 'number' && Number.isFinite(bonus) && bonus > 0 ? Math.floor(bonus) : 0;
+  return casesPerMonth * 12 + extra;
+}
+
 export const NOTIFICATION_TYPES = ['payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -158,6 +176,11 @@ export interface PlanDto {
   priceYearly: number | null;
   /** null = unlimited. */
   casesPerMonth: number | null;
+  /**
+   * Extra cases a YEARLY subscription of this plan adds to its pool (pool = `casesPerMonth x 12 + yearlyBonusCases`, see `yearlyPoolCases`).
+   * Missing on copies of the price list saved before the bonus existed = 0.
+   */
+  yearlyBonusCases?: number;
   features: PlanFeatures;
   badge: 'popular' | null;
 }
@@ -199,6 +222,11 @@ export interface SubscriptionDto {
   extraDays: number;
   /** Piasters actually paid. */
   pricePaid: number;
+  /**
+   * A yearly subscription's cases for the whole year as ONE pool (fixed when it was bought). null / missing = no pool: the plan's cases
+   * reset every month (monthly plans, unlimited plans and yearly subscriptions bought before pools existed).
+   */
+  poolCases?: number | null;
   /** Why it ended early ('upgraded', 'renewed_early' = renewed because the cases were used up, 'replaced_by_admin', 'admin_cancelled'); null otherwise. */
   endedReason: string | null;
 }
@@ -216,6 +244,8 @@ export interface SubscriptionResponse {
     /** null on the trial. */
     periodStart: string | null;
     periodEnd: string | null;
+    /** 'year' = `monthlyLimit` is a yearly pool and [periodStart, periodEnd) is the whole subscription; missing / 'month' = it resets every month. */
+    period?: QuotaPeriod;
     bonusRemaining: number;
   };
 }
@@ -235,17 +265,23 @@ export interface PaymentPreview {
   /** True when it will only start after the current subscription ends (renewal). */
   scheduled: boolean;
   /**
-   * True for an early renewal: the dentist has used up all the monthly cases of the current plan, so this payment starts
-   * right away (the current subscription ends at that moment) with a full new allowance and a fresh period.
-   * Missing on requests saved before this rule existed (= false).
+   * True for an early renewal: the dentist has used up all the cases of the current plan (this month's cases on a monthly plan, the
+   * whole pool on a yearly pool), so this payment starts right away (the current subscription ends at that moment) with a full new
+   * allowance and a fresh period. Missing on requests saved before this rule existed (= false).
    */
   renewsNow?: boolean;
   /**
-   * Renewals that are queued (`scheduled`) while the dentist is on a monthly plan with a monthly limit: how many cases of the
-   * current plan they still have this month ("You still have 3 cases until then"). Pack cases and credits are not counted.
-   * null / missing = not applicable.
+   * Renewals that are queued (`scheduled`) while the dentist is on a monthly plan with a monthly limit or on a yearly pool: how many
+   * cases of the current plan they still have ("You still have 3 cases until then"). Pack cases and credits are not counted.
+   * A queued renewal that is already paid starts as soon as those cases run out, so `startsAt` is the LATEST it can start.
+   * null / missing = not applicable (nothing is waiting, or the current plan can never run out).
    */
   casesLeft?: number | null;
+  /**
+   * A YEARLY plan payment on a limited plan: the cases for the whole year as one pool (cases per month x 12 + the plan's yearly bonus), fixed
+   * when the dentist asked, so a later console edit never changes a year that was already requested or paid. null / missing = no pool.
+   */
+  poolCases?: number | null;
   /**
    * Top-ups only: what the wallet will get. `bonus` is what the tiers give today; the bonus that is actually credited is the
    * one in force when the owner approves (see `PaymentRequestDto.topupBonus`).

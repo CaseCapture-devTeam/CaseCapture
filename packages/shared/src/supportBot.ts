@@ -186,7 +186,8 @@ export function paymentStatusText(lang: SupportLang, input: { name: string; scop
 export interface CasesInfo {
   isTrial: boolean;
   trial: { remaining: number; limit: number };
-  plan: { name: { en: string; ar: string }; limit: number | null; used: number; periodEnd: number; endsAt: number } | null;
+  /** `period: 'year'` = a yearly pool: `limit` is the whole year's cases and there is no monthly reset (missing = 'month'). */
+  plan: { name: { en: string; ar: string }; limit: number | null; used: number; periodEnd: number; endsAt: number; period?: 'month' | 'year' } | null;
   bonusRemaining: number;
   wallet: { enabled: boolean; balance: number; casesLeft: number; pricePerCase: number };
   tz: string;
@@ -207,6 +208,17 @@ export function casesLeftText(lang: SupportLang, input: { name: string; info: Ca
     if (p.limit === null) {
       anyLeft = true;
       lines.push(pick(lang, `Your ${p.name.en} plan has unlimited cases this month. It runs until ${end}.`, `باقتك ${p.name.ar} بلا حد للحالات هذا الشهر، وتنتهي في ${end}.`));
+    } else if (p.period === 'year') {
+      // A yearly pool: one allowance for the whole year, used at any speed, with no monthly reset.
+      const left = Math.max(0, p.limit - p.used);
+      anyLeft ||= left > 0;
+      lines.push(
+        pick(
+          lang,
+          `Your ${p.name.en} plan: ${left} of ${p.limit} cases left for the year. Use them any time until ${end}; unused cases end with the year.`,
+          `باقتك ${p.name.ar}: متبقي ${left} من ${p.limit} حالة لهذه السنة. استخدمها في أي وقت حتى ${end}، والحالات غير المستخدمة تنتهي مع نهاية السنة.`,
+        ),
+      );
     } else {
       const left = Math.max(0, p.limit - p.used);
       anyLeft ||= left > 0;

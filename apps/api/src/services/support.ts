@@ -460,7 +460,7 @@ async function casesInfo(db: Db, userId: string, chat: SupportChatSettings, now:
     isTrial: ent.isTrial,
     trial: { remaining: Math.max(0, ent.trialLimit - usage.trialUsed), limit: ent.trialLimit },
     plan: current
-      ? { name: { en: current.plan.nameEn, ar: current.plan.nameAr }, limit: ent.monthlyLimit, used: usage.usedThisPeriod, periodEnd: ent.periodEnd, endsAt: current.sub.endsAt.getTime() }
+      ? { name: { en: current.plan.nameEn, ar: current.plan.nameAr }, limit: ent.monthlyLimit, used: usage.usedThisPeriod, periodEnd: ent.periodEnd, endsAt: current.sub.endsAt.getTime(), period: ent.period }
       : null,
     bonusRemaining: usage.bonusRemaining,
     wallet: { enabled: credits.enabled, balance, casesLeft: casesLeft(balance, credits.pricePerCase), pricePerCase: credits.pricePerCase },

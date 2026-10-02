@@ -169,6 +169,14 @@ describe('assistant copy', () => {
     const plan = { name: { en: 'Pro', ar: 'برو' }, limit: 30, used: 12, periodEnd: WED_NOON_CAIRO, endsAt: WED_NOON_CAIRO };
     expect(casesLeftText('en', { name: 'Mona', info: { ...base, isTrial: false, plan } })).toContain('18 of 30 cases left this month');
     expect(casesLeftText('en', { name: 'Mona', info: { ...base, isTrial: false, plan: { ...plan, limit: null } } })).toContain('unlimited cases');
+    // a yearly pool: one allowance for the whole year, no monthly reset
+    const pool = { ...plan, limit: 180, used: 30, period: 'year' as const };
+    const poolEn = casesLeftText('en', { name: 'Mona', info: { ...base, isTrial: false, plan: pool } });
+    expect(poolEn).toContain('150 of 180 cases left for the year');
+    expect(poolEn).not.toContain('resets');
+    expect(casesLeftText('ar', { name: 'منى', info: { ...base, isTrial: false, plan: pool } })).toContain('متبقي 150 من 180 حالة لهذه السنة');
+    // a month plan that carries an explicit 'month' reads exactly as before
+    expect(casesLeftText('en', { name: 'Mona', info: { ...base, isTrial: false, plan: { ...plan, period: 'month' as const } } })).toContain('18 of 30 cases left this month');
     expect(casesLeftText('en', { name: 'Mona', info: { ...base, bonusRemaining: 3 } })).toContain('3 extra cases');
     expect(casesLeftText('en', { name: 'Mona', info: { ...base, wallet: { enabled: true, balance: 10_000, casesLeft: 20, pricePerCase: 500 } } })).toContain('20 credits (about EGP 100)');
     expect(casesLeftText('en', { name: 'Mona', info: { ...base, trial: { remaining: 0, limit: 5 } } })).toContain("out of cases");

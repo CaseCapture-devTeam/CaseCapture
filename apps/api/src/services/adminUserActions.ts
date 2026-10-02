@@ -1,5 +1,5 @@
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
-import { isStaff, type AdminNoteDto, type BillingCycle } from '@casecapture/shared';
+import { isStaff, yearlyPoolCases, type AdminNoteDto, type BillingCycle } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import type { Db } from '../db/client.js';
 import { guard, guardExists, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
@@ -208,13 +208,23 @@ export interface GrantPlanInput {
 
 const summary = (s: { id: string; startsAt: Date; endsAt: Date; status: string }) => ({ subscriptionId: s.id, startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString(), status: s.status });
 
+/** A "yearly" grant of at least this many days is a whole year: it gives the plan's yearly pool (shorter ones keep the monthly resets). */
+export const GRANTED_YEAR_DAYS = 365;
+
 /**
  * Give a dentist a plan for `days` days at no charge (source 'admin', price 0).
  * Default: it starts now and replaces the current subscription (which ends now); renewals queued behind it are moved
  * to start after it. With `queue: true` it starts when everything the dentist already has has ended.
- * One guarded atomic batch: it only runs if the dentist's subscriptions are exactly as we read them.
+ * A YEARLY grant of a whole year (`days` >= 365) on a limited plan is a pool like a bought year: the plan's cases per month x 12 plus its yearly
+ * bonus, for the whole subscription, taken from the plan at this moment and never changed afterwards. Any other grant keeps the monthly resets.
+ * One guarded atomic batch: it only runs if the dentist's subscriptions - and the plan - are exactly as we read them.
  */
-export async function grantPlan(db: Db, ctx: AuditCtx, userId: string, input: GrantPlanInput): Promise<{ subscriptionId: string; startsAt: string; endsAt: string; status: 'active' | 'scheduled' }> {
+export async function grantPlan(
+  db: Db,
+  ctx: AuditCtx,
+  userId: string,
+  input: GrantPlanInput,
+): Promise<{ subscriptionId: string; startsAt: string; endsAt: string; status: 'active' | 'scheduled'; poolCases: number | null }> {
   return optimistic(async () => {
     await loadTarget(db, userId);
     const [plan] = await db.select().from(plans).where(and(eq(plans.code, input.planCode), eq(plans.active, true), isNull(plans.removedAt))).limit(1);
@@ -228,6 +238,9 @@ export async function grantPlan(db: Db, ctx: AuditCtx, userId: string, input: Gr
     const length = input.days * DAY_MS;
 
     const items: BatchItem<'sqlite'>[] = [userExists(db, userId), guard(db, sql`${subscriptionsFingerprintSql(userId)} = ${seen}`)];
+    // The pool is worked out from the plan row we just read: if the owner edits the plan before the write, the batch starts again.
+    const poolCases = input.billing === 'yearly' && input.days >= GRANTED_YEAR_DAYS && plan.casesPerMonth !== null ? yearlyPoolCases(plan.casesPerMonth, plan.yearlyBonusCases) : null;
+    if (poolCases !== null) items.push(guardExists(db, sql`select 1 from ${plans} where ${plans.id} = ${plan.id} and ${plans.updatedAt} = ${plan.updatedAt.getTime()}`));
     let start = at;
     let status: 'active' | 'scheduled' = 'active';
     if (input.queue && (current || queued.length > 0)) {
@@ -266,6 +279,7 @@ export async function grantPlan(db: Db, ctx: AuditCtx, userId: string, input: Gr
       endsAt: new Date(start + length),
       pricePaid: 0,
       extraDays: 0,
+      poolCases,
       source: 'admin' as const,
       createdAt: new Date(at),
       updatedAt: new Date(at),
@@ -278,17 +292,21 @@ export async function grantPlan(db: Db, ctx: AuditCtx, userId: string, input: Gr
         'user.grant_plan',
         { type: 'user', id: userId },
         current ? { ...summary(current.sub), planCode: current.plan.code } : null,
-        { ...summary(sub), planCode: plan.code, billing: input.billing },
+        { ...summary(sub), planCode: plan.code, billing: input.billing, poolCases },
         { reason: input.reason, days: input.days, queue: !!input.queue },
       ),
     );
     if (!(await runAtomic(db, items))) return RETRY;
-    return { subscriptionId: sub.id, startsAt: sub.startsAt.toISOString(), endsAt: sub.endsAt.toISOString(), status };
+    return { subscriptionId: sub.id, startsAt: sub.startsAt.toISOString(), endsAt: sub.endsAt.toISOString(), status, poolCases };
   });
 }
 
-/** Add days to the subscription in force now; renewals queued behind it move back by the same amount. */
-export async function extendSubscription(db: Db, ctx: AuditCtx, userId: string, days: number, reason?: string): Promise<{ subscriptionId: string; endsAt: string }> {
+/**
+ * Add days to the subscription in force now; renewals queued behind it move back by the same amount.
+ * It adds DAYS, never cases: a yearly pool keeps its size (`poolCases`) and simply lasts longer; a monthly plan simply gets more months of its
+ * monthly cases. To give cases, use "bonus cases".
+ */
+export async function extendSubscription(db: Db, ctx: AuditCtx, userId: string, days: number, reason?: string): Promise<{ subscriptionId: string; endsAt: string; poolCases: number | null }> {
   return optimistic(async () => {
     await loadTarget(db, userId);
     const at = ctx.now;
@@ -315,10 +333,10 @@ export async function extendSubscription(db: Db, ctx: AuditCtx, userId: string, 
         { type: 'user', id: userId },
         { subscriptionId: current.sub.id, endsAt: current.sub.endsAt.toISOString() },
         { subscriptionId: current.sub.id, endsAt: newEnd.toISOString() },
-        { days, ...(reason ? { reason } : {}) },
+        { days, ...(reason ? { reason } : {}), poolCases: current.sub.poolCases },
       ),
     ]);
-    return done ? { subscriptionId: current.sub.id, endsAt: newEnd.toISOString() } : RETRY;
+    return done ? { subscriptionId: current.sub.id, endsAt: newEnd.toISOString(), poolCases: current.sub.poolCases } : RETRY;
   });
 }
 

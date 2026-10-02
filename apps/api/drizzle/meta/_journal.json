@@ -99,6 +99,13 @@
       "when": 1790946781555,
       "tag": "0013_email_campaigns",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1790971004986,
+      "tag": "0014_yearly_pool",
+      "breakpoints": true
     }
   ]
 }

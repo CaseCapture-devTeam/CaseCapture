@@ -25,6 +25,7 @@ export function toPlanDto(plan: PlanRow): PlanDto {
     priceMonthly: plan.priceMonthly,
     priceYearly: yearlyOf(plan.priceYearly),
     casesPerMonth: plan.casesPerMonth,
+    yearlyBonusCases: plan.yearlyBonusCases,
     features: planFeaturesOf(plan),
     badge: plan.badge === 'popular' ? 'popular' : null,
   };

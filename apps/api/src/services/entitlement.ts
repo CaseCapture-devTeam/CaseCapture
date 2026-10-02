@@ -1,17 +1,19 @@
 import { eq } from 'drizzle-orm';
-import type { LicenceClaims } from '@casecapture/shared';
+import type { LicenceClaims, QuotaPeriod } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { users } from '../db/schema.js';
-import { monthlyPeriod } from '../lib/period.js';
+import { allowanceWindow } from '../lib/period.js';
 import { getAppSettings, parseFeatures, type AppSettings } from './settings.js';
-import { getCurrentSubscription } from './subscriptions.js';
+import { getCurrentSubscription, type SubscriptionWithPlan } from './subscriptions.js';
 
 export interface Entitlement {
   isTrial: boolean;
   plan: LicenceClaims['plan'];
   features: LicenceClaims['features'];
-  /** Cases per period; null = unlimited (or trial, which uses trialLimit). */
+  /** Cases per period; null = unlimited (or trial, which uses trialLimit). For a yearly pool (`period` 'year') it is the whole year's pool. */
   monthlyLimit: number | null;
+  /** 'year' = a yearly pool: ONE allowance for the whole subscription, no monthly reset. 'month' otherwise (and for the trial). */
+  period: QuotaPeriod;
   /** ms epoch; 0 for the trial. */
   periodStart: number;
   periodEnd: number;
@@ -26,6 +28,7 @@ export function trialEntitlement(settings: AppSettings, trialLimitOverride: numb
     plan: { id: 'trial', name: 'Free trial', billing: null },
     features: settings.trialFeatures,
     monthlyLimit: null,
+    period: 'month',
     periodStart: 0,
     periodEnd: 0,
     subscriptionEnd: null,
@@ -33,29 +36,40 @@ export function trialEntitlement(settings: AppSettings, trialLimitOverride: numb
   };
 }
 
-/**
- * What the user is currently entitled to: the plan of the subscription in force right now
- * (its features, cases per month, the monthly window anchored on the subscription start, its end),
- * otherwise the one-time free trial. Queued renewals take over automatically once their start passes.
- */
-export async function getEntitlement(db: Db, userId: string, now: number, settings?: AppSettings): Promise<Entitlement> {
+/** The entitlement of a subscription that is in force at `now`: its features, its cases and the window they cover (see `allowanceWindow`), its end. Pure. */
+export function entitlementOf(current: SubscriptionWithPlan, settings: AppSettings, trialLimit: number, now: number): Entitlement {
+  const { sub, plan } = current;
+  const window = allowanceWindow(sub, plan.casesPerMonth, now);
+  return {
+    isTrial: false,
+    plan: { id: plan.code, name: plan.nameEn, billing: sub.billing as 'monthly' | 'yearly' },
+    features: parseFeatures(plan.features, settings.trialFeatures),
+    monthlyLimit: window.limit,
+    period: window.pooled ? 'year' : 'month',
+    periodStart: window.start,
+    periodEnd: window.end,
+    subscriptionEnd: sub.endsAt.getTime(),
+    trialLimit,
+  };
+}
+
+/** `getEntitlement` plus the subscription row it came from (undefined on the trial), for callers that decide something from it (the charge). */
+export async function getEntitlementDetail(db: Db, userId: string, now: number, settings?: AppSettings): Promise<{ ent: Entitlement; current: SubscriptionWithPlan | undefined }> {
   const s = settings ?? (await getAppSettings(db));
   // The owner can give one dentist a different free-trial limit than everyone else.
   const [owner] = await db.select({ override: users.trialLimitOverride }).from(users).where(eq(users.id, userId)).limit(1);
   const trialLimit = owner?.override ?? s.trialCases;
   const current = await getCurrentSubscription(db, userId, now);
-  if (!current) return trialEntitlement(s, owner?.override ?? null);
+  if (!current) return { ent: trialEntitlement(s, owner?.override ?? null), current: undefined };
+  return { ent: entitlementOf(current, s, trialLimit, now), current };
+}
 
-  const { sub, plan } = current;
-  const period = monthlyPeriod(sub.startsAt.getTime(), now);
-  return {
-    isTrial: false,
-    plan: { id: plan.code, name: plan.nameEn, billing: sub.billing as 'monthly' | 'yearly' },
-    features: parseFeatures(plan.features, s.trialFeatures),
-    monthlyLimit: plan.casesPerMonth,
-    periodStart: period.start,
-    periodEnd: period.end,
-    subscriptionEnd: sub.endsAt.getTime(),
-    trialLimit,
-  };
+/**
+ * What the user is currently entitled to: the plan of the subscription in force right now
+ * (its features, its cases and the window they cover - see `allowanceWindow`: the monthly window anchored on the subscription
+ * start, or the whole subscription for a yearly pool - and its end), otherwise the one-time free trial.
+ * Queued renewals take over automatically once their start passes.
+ */
+export async function getEntitlement(db: Db, userId: string, now: number, settings?: AppSettings): Promise<Entitlement> {
+  return (await getEntitlementDetail(db, userId, now, settings)).ent;
 }

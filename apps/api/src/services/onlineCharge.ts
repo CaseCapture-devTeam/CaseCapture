@@ -1,13 +1,14 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { ChargeReason, ChargeRequest, NoAllowanceReason } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { optimistic, runAtomic, RETRY } from '../db/atomic.js';
+import { optimistic, runAtomicProbe, RETRY, type BatchItem } from '../db/atomic.js';
 import { quotaLedger } from '../db/schema.js';
 import { DAY_MS } from '../lib/billingMath.js';
 import { getAppSettings } from './settings.js';
-import { getEntitlement } from './entitlement.js';
+import { getEntitlementDetail } from './entitlement.js';
 import { getCreditsSettings, getEngagementSettings } from './consoleSettings.js';
-import { chargeCaseStmts } from './quota.js';
+import { canStartQueuedRenewal, chargeCaseStmts, queuedStartDeferSql } from './quota.js';
+import { startQueuedNow } from './queuedStart.js';
 import { referralRewardOnChargeStmts } from './referrals.js';
 
 export type OnlineChargeResult =
@@ -80,18 +81,41 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, no
     }
   }
 
-  const ent = await getEntitlement(db, userId, now, settings);
-  const eventId = crypto.randomUUID();
-  const items = chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels });
-  items.push(...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)));
-  // false = a settings guard tripped and NOTHING was written (not even the charge): start again with the new settings.
-  if (!(await runAtomic(db, items))) return RETRY;
+  let { ent, current } = await getEntitlementDetail(db, userId, now, settings);
+  // Two rounds at most: the first charges from what the dentist has now; when a paid renewal had to be started first, the second charges from it.
+  for (let round = 0; round < 2; round++) {
+    const eventId = crypto.randomUUID();
+    // A paid renewal waiting in the queue starts the moment the plan's own cases run out (see `startQueuedNow`). Whether that COULD apply is known
+    // from the entitlement alone; whether it DOES (cases all used AND a renewal waits) is decided inside the charge batch, so the normal charge
+    // costs no extra database call. When it does apply, the charge writes nothing and the probe (the first statement) tells us so.
+    const startQueued = canStartQueuedRenewal(ent);
+    const probe = startQueued ? [db.all(sql`select 1 as deferred where ${queuedStartDeferSql(userId, ent, now)}`) as unknown as BatchItem<'sqlite'>] : [];
+    const items: BatchItem<'sqlite'>[] = [
+      ...probe,
+      ...chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels, startQueuedRenewal: startQueued }),
+      ...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)),
+    ];
+    // not ok = a settings guard tripped and NOTHING was written (not even the charge): start again with the new settings.
+    const written = await runAtomicProbe(db, items, startQueued ? 0 : null);
+    if (!written.ok) return RETRY;
 
-  const [row] = await db
-    .select()
-    .from(quotaLedger)
-    .where(and(eq(quotaLedger.userId, userId), eq(quotaLedger.caseUuid, input.caseRef), eq(quotaLedger.cycle, cycle)))
-    .limit(1);
-  if (row) return toOk(row, row.eventId !== eventId);
-  return { ok: false, reason: ent.isTrial ? 'trial_exhausted' : 'limit_reached', canTopUp: credits.enabled && credits.pricePerCase > 0 };
+    const [row] = await db
+      .select()
+      .from(quotaLedger)
+      .where(and(eq(quotaLedger.userId, userId), eq(quotaLedger.caseUuid, input.caseRef), eq(quotaLedger.cycle, cycle)))
+      .limit(1);
+    if (row) return toOk(row, row.eventId !== eventId);
+    if (!startQueued || written.probe.length === 0) {
+      return { ok: false, reason: ent.isTrial ? 'trial_exhausted' : 'limit_reached', canTopUp: credits.enabled && credits.pricePerCase > 0 };
+    }
+    // Nothing was written because the plan's cases are used up and a paid renewal waits: start it, then charge again from the NEW subscription
+    // (never from a pack or the wallet). If somebody else changed the dentist's subscriptions at the same moment (an approval, a console action,
+    // another charge that started the same renewal), the state is new: start the whole flow again.
+    if (round > 0 || !current) return RETRY;
+    const started = await startQueuedNow(db, userId, now, current, settings, ent.trialLimit);
+    if (!started) return RETRY;
+    ent = started;
+    current = undefined;
+  }
+  return RETRY;
 }

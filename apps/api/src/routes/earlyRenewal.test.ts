@@ -291,9 +291,11 @@ describe('early renewal: the queue behind it', () => {
 });
 
 describe('early renewal: when it does NOT apply', () => {
-  it('a yearly subscription with the monthly cases used up is still queued (it holds paid months)', async () => {
+  it('a yearly subscription from BEFORE pools existed (no pool) keeps its monthly resets: with the month\'s cases used up it is still queued (it holds paid months)', async () => {
     const { ctx, owner, dentist } = await setup();
     await subscribe(ctx, owner, dentist, 'basic', 'yearly');
+    // What every yearly subscription looked like before the pool existed: no pool, so the plan's cases reset every month.
+    await ctx.db.update(subscriptions).set({ poolCases: null }).where(eq(subscriptions.userId, dentist.id));
     const yearEnd = ctx.now() + 365 * DAY_MS;
     ctx.advance(10 * DAY_MS);
     await useCases(ctx, dentist.token, LIMIT);

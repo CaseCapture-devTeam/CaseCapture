@@ -18,6 +18,7 @@ import {
   mfaLoginSchema,
   paymentsSettingsSchema,
   planCreateSchema,
+  planPatchSchema,
   profileSchema,
   rolesPutSchema,
   rulesSettingsSchema,
@@ -116,6 +117,25 @@ describe('admin request schemas', () => {
     for (const bad of [{ priceMonthly: -1 }, { priceYearly: 0.5 }, { casesPerMonth: 0 }, { casesPerMonth: 100_001 }, { code: 'Gold' }, { code: '' }, { badge: 'hot' }]) {
       expect(planCreateSchema.safeParse({ ...plan, ...bad }).success, JSON.stringify(bad)).toBe(false);
     }
+  });
+
+  it('plans: the yearly bonus is optional, a whole number of cases 0..100000', () => {
+    const features = { formats: ['pdf'], watermark: false, branding: true, driveBackup: false, templates: true, maxDevices: 1, prioritySupport: false };
+    const plan = { code: 'gold', nameEn: 'Gold', nameAr: 'ذهبية', priceMonthly: 100, priceYearly: 1000, casesPerMonth: 15, features };
+    // missing is fine (the server counts it as 0); the schema does not invent a value, so an un-updated console keeps working
+    expect(planCreateSchema.parse(plan).yearlyBonusCases).toBeUndefined();
+    expect(planCreateSchema.parse({ ...plan, yearlyBonusCases: 20 }).yearlyBonusCases).toBe(20);
+    expect(planCreateSchema.safeParse({ ...plan, yearlyBonusCases: 0 }).success).toBe(true);
+    expect(planCreateSchema.safeParse({ ...plan, yearlyBonusCases: 100_000 }).success).toBe(true);
+    for (const bad of [-1, 100_001, 1.5, '20', null]) {
+      const created = planCreateSchema.safeParse({ ...plan, yearlyBonusCases: bad });
+      expect(created.success, `create ${String(bad)}`).toBe(false);
+      expect(planPatchSchema.safeParse({ yearlyBonusCases: bad }).success, `patch ${String(bad)}`).toBe(false);
+    }
+    expect(planPatchSchema.safeParse({ yearlyBonusCases: 20 }).success).toBe(true);
+    // the error is the same "whole number of cases" message as the monthly cases
+    const r = planPatchSchema.safeParse({ yearlyBonusCases: -1 });
+    expect(r.success ? [] : r.error.issues.map((i) => i.message)).toContain('cases_invalid');
   });
 
   it('roles editor: only non-owner roles, only real permissions, at least one role', () => {

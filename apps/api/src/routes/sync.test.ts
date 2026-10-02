@@ -73,6 +73,7 @@ describe('POST /v1/sync', () => {
       usedThisPeriod: 0,
       periodStart: 0,
       periodEnd: 0,
+      period: 'month',
       bonusRemaining: 0,
       trialLimit: 3,
       trialUsed: 0,
