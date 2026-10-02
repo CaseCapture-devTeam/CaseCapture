@@ -13,6 +13,7 @@ import { createAdminSettingsRoutes } from './adminSettings.js';
 import { createAdminTeamRoutes } from './adminTeam.js';
 import { createAdminContentRoutes } from './adminContent.js';
 import { createAdminSupportRoutes } from './adminSupport.js';
+import { createAdminInsightsRoutes } from './adminInsights.js';
 import { audit, auditCtx, listAudit } from '../services/audit.js';
 import { getOverview } from '../services/adminOverview.js';
 import { bulkApprove, cancelSubscription, listSubscriptions } from '../services/adminBilling.js';
@@ -158,6 +159,7 @@ export function createAdminRoutes(deps: AppDeps): Hono {
   app.route('/', createAdminTeamRoutes(deps));
   app.route('/', createAdminContentRoutes(deps));
   app.route('/', createAdminSupportRoutes(deps));
+  app.route('/', createAdminInsightsRoutes(deps));
 
   return app;
 }

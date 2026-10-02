@@ -7,6 +7,7 @@ import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import type { Mailer } from './services/mailer.js';
 import type { FileStorage } from './services/files.js';
+import type { JsonCache } from './services/cache.js';
 import { ApiError, sendError } from './lib/errors.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createBillingRoutes } from './routes/billing.js';
@@ -24,6 +25,8 @@ export interface AppDeps {
   config: Config;
   /** Where receipt uploads are kept (local folder now, Cloudflare R2 later). */
   storage: FileStorage;
+  /** Short-lived cache for computed answers (Cloudflare KV on Workers). Optional: each app falls back to its own memory cache. */
+  cache?: JsonCache;
   /** Injected clock (ms epoch), so tests can control time. Defaults to Date.now. */
   now: () => number;
 }

@@ -121,6 +121,23 @@ export async function queryRows<T>(db: Db, query: SQL): Promise<T[]> {
   return rows.map((row) => ({ ...(row as object) }) as T);
 }
 
+/**
+ * Several read-only selects in ONE database call. On D1 a `batch` counts as a single call (the free plan allows ~50 per
+ * request), so a report that needs a dozen aggregates asks for them together. Returns the rows of each query, in order.
+ *
+ * The two drivers answer a batch differently: libsql hands back the rows of every statement already (arrays of plain
+ * objects), while our D1 `batch` returns D1's own result objects (`{ results: [...rows] }`). Both are turned into plain rows.
+ */
+export async function selectBatch(db: Db, queries: readonly SQL[]): Promise<Record<string, unknown>[][]> {
+  if (queries.length === 0) return [];
+  const raw = (await db.batch(queries.map((q) => db.all(q)) as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+  return raw.map((entry) => {
+    const rows = Array.isArray(entry) ? entry : (entry as { results?: unknown } | null)?.results;
+    if (!Array.isArray(rows)) throw new Error('Unexpected batch result: no rows.');
+    return rows.map((row) => ({ ...(row as object) }) as Record<string, unknown>);
+  });
+}
+
 /** A comma-separated list of bound values for a hand-written `in (...)`. */
 export function sqlValues(values: readonly (string | number)[]): SQL {
   return sql.join(

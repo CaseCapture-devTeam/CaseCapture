@@ -33,6 +33,7 @@ const ENDPOINTS: Endpoint[] = [
   { name: 'settings.get', method: 'GET', path: '/v1/admin/settings' },
   { name: 'settings.put', method: 'PUT', path: '/v1/admin/settings/registration', body: { open: true, emailVerificationRequired: false } },
   { name: 'audit', method: 'GET', path: '/v1/admin/audit' },
+  { name: 'insights', method: 'GET', path: '/v1/admin/insights' },
   { name: 'team', method: 'GET', path: '/v1/admin/team' },
   { name: 'roles', method: 'GET', path: '/v1/admin/roles' },
   { name: 'content.draft', method: 'GET', path: '/v1/admin/content/draft' },
@@ -47,8 +48,8 @@ const ALLOWED: Record<Role, string[]> = {
   payments: ['overview', 'users.list', 'users.grant', 'wallet.view', 'wallet.adjust', 'requests.list', 'requests.bulk', 'subs.list'],
   support: ['overview', 'users.list', 'users.note', 'wallet.view', 'requests.list'],
   content: ['overview', 'content.draft', 'content.versions'],
-  marketing: ['overview', 'users.list', 'wallet.view'],
-  viewer: ['overview', 'users.list', 'wallet.view', 'requests.list', 'subs.list', 'settings.get', 'audit'],
+  marketing: ['overview', 'users.list', 'wallet.view', 'insights'],
+  viewer: ['overview', 'users.list', 'wallet.view', 'requests.list', 'subs.list', 'settings.get', 'audit', 'insights'],
   user: [],
 };
 

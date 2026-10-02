@@ -6,6 +6,7 @@ import { runMigrations } from '../db/migrate.js';
 import { createApp } from '../app.js';
 import { CapturingMailer } from '../services/mailer.js';
 import { MemoryFileStorage } from '../services/files.js';
+import { MemoryCache } from '../services/cache.js';
 import { seedLegacyTestCatalog } from './legacyCatalog.js';
 
 export const ADMIN_EMAIL = 'admin@casecapture.test';
@@ -15,6 +16,8 @@ export interface TestContext {
   db: DbHandle['db'];
   mailer: CapturingMailer;
   storage: MemoryFileStorage;
+  /** The short-lived answer cache (Insights). */
+  cache: MemoryCache;
   config: Config;
   /** Read the fake clock's current time (ms epoch). */
   now: () => number;
@@ -66,13 +69,15 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
 
   const mailer = new CapturingMailer();
   const storage = new MemoryFileStorage();
-  const app = createApp({ db: handle.db, mailer, config, storage, now });
+  const cache = new MemoryCache(now);
+  const app = createApp({ db: handle.db, mailer, config, storage, cache, now });
 
   return {
     app,
     db: handle.db,
     mailer,
     storage,
+    cache,
     config,
     now,
     setNow: (ms: number) => {

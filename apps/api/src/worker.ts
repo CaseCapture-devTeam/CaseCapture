@@ -7,6 +7,7 @@ import { parseConfig } from './config.js';
 import { createD1Db, type D1Meter } from './db/d1.js';
 import { ConsoleMailer, ResendMailer } from './services/mailer.js';
 import { KvFileStorage, type KvNamespaceLike } from './services/files.js';
+import { KvJsonCache, type KvTextNamespaceLike } from './services/cache.js';
 
 setWASMModules({ argon2WASM, blake2bWASM });
 
@@ -29,7 +30,9 @@ function getApp(env: Env): ReturnType<typeof createApp> {
     const config = parseConfig(env);
     const db = createD1Db(env.DB as Parameters<typeof createD1Db>[0], meter);
     const mailer = config.RESEND_API_KEY ? new ResendMailer(config.RESEND_API_KEY, config.MAIL_FROM) : new ConsoleMailer();
-    cachedApp = createApp({ db, mailer, config, storage: new KvFileStorage(env.FILES), now: () => Date.now() });
+    // The same KV namespace also holds short-lived cached answers (Insights), under keys that start with "cache:".
+    const cache = new KvJsonCache(env.FILES as unknown as KvTextNamespaceLike);
+    cachedApp = createApp({ db, mailer, config, storage: new KvFileStorage(env.FILES), cache, now: () => Date.now() });
   }
   return cachedApp;
 }
