@@ -139,7 +139,7 @@ export function LinkButton({ variant = 'secondary', className, children, ...rest
   return (
     <Link
       className={cx(
-        'inline-flex h-10 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-4 text-sm font-semibold',
+        'inline-flex h-10 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-4 text-sm font-semibold pointer-coarse:h-11',
         'transition-[background-color,border-color,color,transform] duration-150 ease-out active:translate-y-px',
         variant === 'primary' ? 'bg-accent text-on-accent shadow-sm hover:bg-accent-hover' : 'border border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-2',
         className,

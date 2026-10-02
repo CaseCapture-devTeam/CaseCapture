@@ -18,6 +18,7 @@ import { checkReceipt } from '../services/files.js';
 import { listRecentNotifications, markNotificationsRead } from '../services/notifications.js';
 import { getSubscriptionOverview } from '../services/subscriptionOverview.js';
 import { getWallet } from '../services/wallet.js';
+import { getReferral } from '../services/referrals.js';
 import { findUserById } from '../services/users.js';
 
 export const PAYMENT_REQUESTS_PER_HOUR = 10;
@@ -60,6 +61,14 @@ export function createBillingRoutes(deps: AppDeps): Hono {
   app.get('/wallet', auth, async (c) => {
     const { userId } = getAuth(c);
     return c.json(await getWallet(db, userId));
+  });
+
+  // ---- invite a colleague: the dentist's code, link, reward sizes and counters
+  app.get('/referral', auth, async (c) => {
+    const { userId } = getAuth(c);
+    const user = await findUserById(db, userId);
+    if (!user) return sendError(c, 404, 'not_found', 'User not found.');
+    return c.json(await getReferral(db, user, deps.config.APP_URL));
   });
 
   // ---- payment requests

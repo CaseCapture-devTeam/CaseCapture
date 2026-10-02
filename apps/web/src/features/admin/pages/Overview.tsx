@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock, ClipboardList, CreditCard, PiggyBank, RefreshCw, TrendingUp, TriangleAlert, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
+import { CalendarClock, ClipboardList, CreditCard, Gift, PiggyBank, RefreshCw, TrendingUp, TriangleAlert, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
 import { Button, PageHeader } from '@/ui/primitives';
 import { adminApi } from '../api';
 import { useAdmin } from '../access';
@@ -102,7 +102,7 @@ export default function Overview() {
         />
       </section>
 
-      <section aria-label={t('console.overview.walletTitle')} className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <section aria-label={t('console.overview.walletTitle')} className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           loading={loading && !data}
           icon={<Wallet />}
@@ -127,8 +127,15 @@ export default function Overview() {
           value={n(data?.wallet.negativeBalances)}
           hint={t('console.overview.negativeBalancesHint')}
         />
+        <KpiCard
+          loading={loading && !data}
+          icon={<Gift />}
+          label={t('console.overview.referrals')}
+          value={n(data?.referrals.rewardedThisMonth)}
+          hint={data ? t('console.overview.referralsHint', { signups: n(data.referrals.signedUpThisMonth) }) : ''}
+        />
         {data && data.wallet.topReuse.length > 0 && (
-          <div className="rounded-[var(--radius)] border border-line bg-surface p-4 sm:col-span-2 sm:p-5 xl:col-span-3">
+          <div className="rounded-[var(--radius)] border border-line bg-surface p-4 sm:col-span-2 sm:p-5 xl:col-span-4">
             <h3 className="text-[13px] font-semibold text-ink-3">{t('console.overview.topReuse')}</h3>
             <ul className="mt-2 divide-y divide-line">
               {data.wallet.topReuse.map((u) => {

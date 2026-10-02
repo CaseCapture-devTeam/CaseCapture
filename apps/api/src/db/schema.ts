@@ -50,11 +50,17 @@ export const users = sqliteTable(
      */
     walletBalance: integer('wallet_balance').notNull().default(0),
     suspendedReason: text('suspended_reason'),
+    /** The dentist's short invite code (7 characters, unambiguous alphabet). Created on first need; null until then. */
+    referralCode: text('referral_code'),
+    /** Who invited this dentist (set once at sign-up; never changes). */
+    referredBy: text('referred_by'),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
   (table) => [
     uniqueIndex('users_email_unique').on(table.email),
+    uniqueIndex('users_referral_code_unique').on(table.referralCode),
+    index('users_referred_by_idx').on(table.referredBy),
     uniqueIndex('users_email_lower_unique').on(sql`lower(${table.email})`),
     uniqueIndex('users_phone_unique').on(table.phone),
     check('users_role_check', sql`${table.role} IN (${sqlList(ROLES)})`),
@@ -413,6 +419,10 @@ export const walletLedger = sqliteTable(
     uniqueIndex('wallet_ledger_level_gift_unique')
       .on(table.userId, table.reason)
       .where(sql`${table.kind} = 'bonus' AND ${table.reason} LIKE 'level:%'`),
+    // A referral reward ('bonus' row, reason 'referral:inviter:<inviteeId>' / 'referral:invitee:<inviteeId>') is paid once.
+    uniqueIndex('wallet_ledger_referral_unique')
+      .on(table.userId, table.reason)
+      .where(sql`${table.kind} = 'bonus' AND ${table.reason} LIKE 'referral:%'`),
     check('wallet_ledger_kind_check', sql`${table.kind} IN (${sqlList(LEDGER_KINDS)})`),
     check('wallet_ledger_amount_check', sql`${table.amount} <> 0`),
     check('wallet_ledger_sign_check', sql`(${table.kind} IN ('topup', 'bonus', 'refund') AND ${table.amount} > 0) OR (${table.kind} = 'charge' AND ${table.amount} < 0) OR ${table.kind} = 'adjustment'`),
@@ -474,9 +484,31 @@ export const notifications = sqliteTable(
     index('notifications_user_read_idx').on(table.userId, table.readAt),
     check(
       'notifications_type_check',
-      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached')`,
+      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward')`,
     ),
   ],
+);
+
+/**
+ * One row per rewarded invite: written in the same batch that approves the invitee's FIRST payment and credits both wallets.
+ * The unique invitee makes "exactly once" a database rule. Amounts are piasters (credits x price per case at that moment).
+ */
+export const referralRewards = sqliteTable(
+  'referral_rewards',
+  {
+    id: idColumn(),
+    inviterId: text('inviter_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    inviteeId: text('invitee_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    paymentRequestId: text('payment_request_id').references(() => paymentRequests.id, { onDelete: 'set null' }),
+    inviterAmount: integer('inviter_amount').notNull(),
+    inviteeAmount: integer('invitee_amount').notNull(),
+    createdAt: nowColumn('created_at'),
+  },
+  (table) => [uniqueIndex('referral_rewards_invitee_unique').on(table.inviteeId), index('referral_rewards_inviter_idx').on(table.inviterId)],
 );
 
 /** Every admin action (who, what, when, before -> after), kept even if the staff account is later removed. */

@@ -179,7 +179,7 @@ export function ContentHeader({ onShowProblems }: { onShowProblems: () => void }
               { label: t('console.content.file.import'), icon: <FileUp />, onSelect: () => fileRef.current?.click(), separatorBefore: true },
             ]}
           />
-          <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void onFile(e.target.files?.[0])} />
+          <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-label={t('console.content.file.import')} onChange={(e) => void onFile(e.target.files?.[0])} />
         </div>
       </Card>
 

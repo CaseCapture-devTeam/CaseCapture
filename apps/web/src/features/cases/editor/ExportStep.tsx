@@ -311,10 +311,19 @@ export function ExportStep() {
     }
   };
 
+  /** The dentist took a file out of the app (download, share, open the page, save to a folder): the checklist's last step. */
+  const markShared = () => {
+    if (useEditor.getState().c?.sharedAt) return;
+    useEditor.getState().update((d) => {
+      d.sharedAt = Date.now();
+    });
+  };
+
   const handleSaveAll = async () => {
     if (!results) return;
     try {
       await saveAllToFolder(results);
+      markShared();
     } catch (e) {
       if ((e as Error)?.name !== 'AbortError') toast(String((e as Error)?.message ?? e), { tone: 'error' });
     }
@@ -693,17 +702,26 @@ export function ExportStep() {
                           <IconButton
                             size="sm"
                             label={t('exportPage.openPage')}
-                            onClick={() => window.open(URL.createObjectURL(f.data), '_blank')}
+                            onClick={() => {
+                              markShared();
+                              window.open(URL.createObjectURL(f.data), '_blank');
+                            }}
                           >
                             <ExternalLink className="size-[18px]" />
                           </IconButton>
                         )}
                         {canShare && (
-                          <IconButton size="sm" label={t('exportPage.share')} onClick={() => void shareOrDownload(f)}>
+                          <IconButton size="sm" label={t('exportPage.share')} onClick={() => {
+                              markShared();
+                              void shareOrDownload(f);
+                            }}>
                             <Share2 className="size-[18px]" />
                           </IconButton>
                         )}
-                        <IconButton size="sm" label={t('exportPage.download')} onClick={() => downloadBlob(f.data, f.name)}>
+                        <IconButton size="sm" label={t('exportPage.download')} onClick={() => {
+                            markShared();
+                            downloadBlob(f.data, f.name);
+                          }}>
                           <Download className="size-[18px]" />
                         </IconButton>
                       </div>

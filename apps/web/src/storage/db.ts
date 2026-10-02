@@ -127,6 +127,8 @@ export class CaseCaptureDB extends Dexie {
       );
     // v3: payment requests saved while offline, sent when the internet is back.
     this.version(3).stores({ pendingRequests: 'id, createdAt' });
+    // v4: an index on when a photo was added, so the monthly summary can count photos without loading the pictures.
+    this.version(4).stores({ photos: 'id, caseId, [caseId+order], createdAt' });
   }
 }
 

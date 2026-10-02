@@ -64,7 +64,7 @@ describe('settings validation: topup amounts and engagement', () => {
     const owner = await makeUser(ctx, 'owner');
     const viewer = await makeUser(ctx, 'viewer');
     expect((await json(await api(ctx, viewer.token, '/v1/admin/settings'))).engagement).toEqual(DEFAULT_ENGAGEMENT_SETTINGS);
-    const next = { celebrations: false, levels: { enabled: true, tiers: DEFAULT_ENGAGEMENT_SETTINGS.levels.tiers.map((t) => (t.id === 'silver' ? { ...t, minCases: 30, giftCredits: 3 } : t)) } };
+    const next = { ...DEFAULT_ENGAGEMENT_SETTINGS, celebrations: false, levels: { enabled: true, tiers: DEFAULT_ENGAGEMENT_SETTINGS.levels.tiers.map((t) => (t.id === 'silver' ? { ...t, minCases: 30, giftCredits: 3 } : t)) } };
     expect((await api(ctx, viewer.token, '/v1/admin/settings/engagement', { method: 'PUT', body: next })).status).toBe(403);
     const saved = await api(ctx, owner.token, '/v1/admin/settings/engagement', { method: 'PUT', body: next });
     expect(saved.status).toBe(200);

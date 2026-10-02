@@ -35,6 +35,8 @@ export const registerSchema = z.object({
   phone: phoneSchema,
   email: emailSchema,
   password: passwordSchema,
+  /** Invite code of a colleague (from a shared link). Optional; an unknown code is ignored, never an error. */
+  ref: z.string().trim().max(32).optional(),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 

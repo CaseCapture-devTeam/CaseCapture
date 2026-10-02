@@ -69,7 +69,7 @@ export default function Users() {
       cell: (u) => (
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Link to={`/admin/users/${u.id}`} onClick={(e) => e.stopPropagation()} className="truncate text-[14.5px] font-bold text-ink hover:text-accent-text hover:underline">
+            <Link to={`/admin/users/${u.id}`} onClick={(e) => e.stopPropagation()} className="truncate text-[14.5px] font-bold text-ink hover:text-accent-text hover:underline pointer-coarse:-my-2.5 pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center">
               {u.name}
             </Link>
             {u.role !== 'user' && <RoleBadge role={u.role} />}

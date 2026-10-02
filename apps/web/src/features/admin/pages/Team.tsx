@@ -12,6 +12,7 @@ import { errorText, fieldErrorText, fieldErrorsOf, saveErrorText } from '../erro
 import { formatDay, relativeDays } from '../format';
 import { EDITABLE_ROLES, changedRoles, isDefaultRole, isOwnerOnly, permKey, resetRole, sortPermissions, togglePermission, type RoleMatrix } from '../rolesLogic';
 import { DataTable, type Column } from '../ui/DataTable';
+import { TapCheckbox } from '../ui/TapCheckbox';
 import { RoleBadge } from '../ui/badges';
 import { Callout, ErrorState, LoadingBlock } from '../ui/States';
 import { Section } from '../ui/Section';
@@ -418,7 +419,7 @@ function RoleMatrixEditor({ data, onSaved, label }: { data: RolesResponse; onSav
                       const locked = !canEdit || isOwnerOnly(p);
                       return (
                         <td key={r} className="px-2 py-2.5 text-center">
-                          <input
+                          <TapCheckbox
                             type="checkbox"
                             checked={on}
                             disabled={locked}

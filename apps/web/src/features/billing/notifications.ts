@@ -33,6 +33,10 @@ export function notificationText(
       const name = levelNameOf(v.level, lang) ?? t('engage.level.' + v.level, { defaultValue: v.level });
       return { title: t('engage.reached', { name }), body: v.giftCredits > 0 ? t('engage.gift', { credits: t('wallet.credits', { count: v.giftCredits }) }) : '' };
     }
+    case 'referral_reward': {
+      const cases = t('invite.cases', { count: v.credits });
+      return { title: t(v.role === 'inviter' ? 'invite.rewardInviter' : 'invite.rewardInvitee', { cases }), body: '' };
+    }
     case 'expiring':
       return { title: v.endsAt ? t('notice.expiring', { date: formatDate(v.endsAt, lang) }) : t('notice.expiringSoon'), body: '' };
     default:

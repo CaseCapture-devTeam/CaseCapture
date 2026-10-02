@@ -56,6 +56,8 @@ export interface RegisterBody {
   phone: string;
   email: string;
   password: string;
+  /** Invite code of the colleague who shared the link (optional; an unknown code is ignored by the server). */
+  ref?: string;
 }
 
 /**

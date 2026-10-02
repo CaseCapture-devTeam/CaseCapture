@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as RMenu from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
-import { Bell, BellRing, CircleCheck, CircleX, Clock, Layers, Receipt, Trophy, type LucideIcon } from 'lucide-react';
+import { Bell, BellRing, CircleCheck, CircleX, Clock, Layers, Receipt, Gift, Trophy, type LucideIcon } from 'lucide-react';
 import type { NotificationDto } from '@casecapture/shared';
 import { cx } from '@/ui/primitives';
 import { useRelativeTime } from '@/lib/hooks';
@@ -11,7 +11,7 @@ import { useCreditPrice } from './useCreditPrice';
 import { describeNotification } from './logic';
 import { notificationText } from './notifications';
 
-const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, unknown: Bell };
+const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, unknown: Bell };
 const TONE: Record<string, string> = {
   plan_active: 'bg-ok-soft text-ok',
   pack_added: 'bg-ok-soft text-ok',
@@ -19,6 +19,7 @@ const TONE: Record<string, string> = {
   submitted: 'bg-accent-soft text-accent-text',
   expiring: 'bg-warn-soft text-warn',
   level_reached: 'bg-reward-soft text-reward-text',
+  referral_reward: 'bg-reward-soft text-reward-text',
   unknown: 'bg-surface-2 text-ink-2',
 };
 

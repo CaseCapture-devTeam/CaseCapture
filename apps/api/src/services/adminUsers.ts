@@ -21,6 +21,7 @@ import { adminNotes, caseFingerprints, users } from '../db/schema.js';
 import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
 import { monthlyPeriod } from '../lib/period.js';
 import { getEntitlement } from './entitlement.js';
+import { getAdminReferralInfo } from './referrals.js';
 import { getUsage } from './usage.js';
 import { getAppSettings } from './settings.js';
 import { getCurrentSubscription, getQueuedSubscriptions, getSubscriptionHistory, toSubscriptionDto, type SubscriptionWithPlan } from './subscriptions.js';
@@ -273,6 +274,7 @@ export async function getUserDetail(db: Db, userId: string, now: number, timelin
     sessions,
     notes,
     wallet: { balance: user.walletBalance, reuseFlags: await reuseFlagCount(db, userId) },
+    referral: await getAdminReferralInfo(db, userId),
   };
 }
 

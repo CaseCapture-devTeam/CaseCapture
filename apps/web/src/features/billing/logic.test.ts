@@ -253,6 +253,9 @@ describe('optional yearly price and level notices', () => {
   it('describes a level-reached notice and refreshes the licence for it', () => {
     expect(describeNotification({ type: 'level_reached', data: { level: 'silver', giftCredits: 2 } }, 'en')).toEqual({ kind: 'level_reached', level: 'silver', giftCredits: 2 });
     expect(changesEntitlement({ type: 'level_reached' })).toBe(true);
+    expect(describeNotification({ type: 'referral_reward', data: { role: 'inviter', credits: 3, amount: 3000 } }, 'en')).toEqual({ kind: 'referral_reward', role: 'inviter', credits: 3, amount: 3000 });
+    expect(describeNotification({ type: 'referral_reward', data: { credits: 2, amount: 2000 } }, 'ar')).toEqual({ kind: 'referral_reward', role: 'invitee', credits: 2, amount: 2000 });
+    expect(changesEntitlement({ type: 'referral_reward' })).toBe(true);
   });
   it('formats "about EGP 6.7" with one decimal at most', () => {
     expect(formatMoneyApprox(667, 'en').replace(NBSP, ' ')).toBe('EGP 6.7');

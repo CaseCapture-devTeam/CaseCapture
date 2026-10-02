@@ -146,7 +146,12 @@ export function Switch({ checked, onChange, label, id, disabled }: { checked: bo
         aria-checked={checked}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={cx('relative h-6 w-10 shrink-0 rounded-full transition-colors duration-150', checked ? 'bg-accent' : 'bg-surface-3')}
+        className={cx(
+          'relative h-6 w-10 shrink-0 rounded-full transition-colors duration-150',
+          // 44 px tap area on touch screens (an invisible frame around the 40x24 switch); the drawn size does not change.
+          "pointer-coarse:after:absolute pointer-coarse:after:-inset-[10px] pointer-coarse:after:content-['']",
+          checked ? 'bg-accent' : 'bg-surface-3',
+        )}
       >
         <span className={cx('absolute top-0.5 size-5 rounded-full bg-white shadow-sm transition-transform duration-150 ease-out start-0.5', checked && 'translate-x-4 rtl:-translate-x-4')} />
       </button>

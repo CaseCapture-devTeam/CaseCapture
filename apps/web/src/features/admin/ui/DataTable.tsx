@@ -5,6 +5,7 @@ import { Button, Card, EmptyState, cx } from '@/ui/primitives';
 import { useMediaQuery } from '@/lib/hooks';
 import { nextSort, type SortDir, type SortState } from '../tableLogic';
 import { ErrorState, Skeleton } from './States';
+import { TapCheckbox } from './TapCheckbox';
 
 export interface Column<T> {
   id: string;
@@ -89,7 +90,7 @@ export function DataTable<T>({
               <tr>
                 {selection && (
                   <th scope="col" className="w-11 px-3 py-2.5">
-                    <input
+                    <TapCheckbox
                       type="checkbox"
                       aria-label={t('console.table.selectAll')}
                       checked={!!allSelected}
@@ -151,7 +152,7 @@ export function DataTable<T>({
                       >
                         {selection && (
                           <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
-                            <input
+                            <TapCheckbox
                               type="checkbox"
                               aria-label={selection.label(id)}
                               checked={!!isSel}
@@ -214,7 +215,7 @@ export function DataTable<T>({
                 >
                   <div className="flex items-start gap-3">
                     {selection && (
-                      <input
+                      <TapCheckbox
                         type="checkbox"
                         aria-label={selection.label(id)}
                         checked={!!isSel}

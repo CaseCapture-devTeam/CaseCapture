@@ -62,7 +62,7 @@ export default function Settings() {
                 replace
                 className={({ isActive }) =>
                   cx(
-                    'inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold transition-colors duration-150 lg:h-11 lg:rounded-xl lg:px-3.5 lg:text-[14.5px]',
+                    'inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold transition-colors duration-150 pointer-coarse:h-11 lg:h-11 lg:rounded-xl lg:px-3.5 lg:text-[14.5px]',
                     isActive ? 'bg-accent text-on-accent lg:bg-accent-soft lg:text-accent-text' : 'bg-surface-2 text-ink-2 hover:text-ink lg:bg-transparent lg:hover:bg-surface-2',
                   )
                 }

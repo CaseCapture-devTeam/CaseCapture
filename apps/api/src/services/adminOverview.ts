@@ -4,6 +4,7 @@ import type { Db } from '../db/client.js';
 import { queryRows } from '../db/atomic.js';
 import { dayOf, num } from '../db/sql.js';
 import { DAY_MS } from '../lib/billingMath.js';
+import { getReferralKpi } from './referrals.js';
 
 /** Every time column is integer milliseconds (UTC), so a timestamp is just a number. */
 const ts = (ms: number) => sql`${ms}`;
@@ -137,6 +138,7 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
     expiring7: { count: num(expiring?.n) },
     sync: { events24h: num(events?.n) },
     trend,
+    referrals: await getReferralKpi(db, thisMonth),
     wallet: {
       topupRevenueThisMonth: num(topups?.n),
       balanceHeld: num(held?.held),

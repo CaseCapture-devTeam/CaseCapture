@@ -1,5 +1,6 @@
 import { useSession } from '@/features/auth/session';
 import { clearReceipts } from './receipts';
+import { useReferral } from '@/features/referral/store';
 import { resetBilling, useBilling } from './store';
 
 const RETRY_EVERY_MS = 60_000;
@@ -50,4 +51,5 @@ export function stopBilling(): void {
   current = null;
   clearReceipts();
   resetBilling();
+  useReferral.getState().reset();
 }

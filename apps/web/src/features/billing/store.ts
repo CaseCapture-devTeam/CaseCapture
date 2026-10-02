@@ -7,6 +7,7 @@ import { kvGet, kvSet, type PendingRequestRow } from '@/storage/db';
 import { metaStore } from '@/storage/metaDb';
 import { toast } from '@/ui/overlays';
 import { celebrate, markLevelCelebrated } from '@/features/engagement/celebrate';
+import { useReferral } from '@/features/referral/store';
 import { billingApi } from './api';
 import { createNotificationHandler, notificationText } from './notifications';
 import { createPendingFlusher, dexiePendingStore, newPendingRow } from './pending';
@@ -115,6 +116,9 @@ const handleNotifications = createNotificationHandler({
       void celebrate('level');
     } else if (n.type === 'payment_approved' && (n.data as { kind?: unknown }).kind === 'topup') {
       void celebrate('credits');
+    } else if (n.type === 'referral_reward') {
+      void celebrate('credits');
+      void useReferral.getState().load();
     }
     const text = notificationText(n, i18n.t.bind(i18n), i18n.language, useBilling.getState().wallet?.pricePerCase ?? useSession.getState().licence?.wallet?.pricePerCase);
     toast(text.body ? `${text.title} — ${text.body}` : text.title, { tone: n.type === 'payment_rejected' ? 'error' : n.type === 'payment_approved' ? 'ok' : 'default' });

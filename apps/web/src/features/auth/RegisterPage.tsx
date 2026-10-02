@@ -1,7 +1,7 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Check, Circle, Lock, Mail, MessageCircle } from 'lucide-react';
+import { Check, Circle, Gift, Lock, Mail, MessageCircle } from 'lucide-react';
 import { registerSchema } from '@casecapture/shared';
 import { Button, cx } from '@/ui/primitives';
 import { AuthHeading, AuthLayout } from './AuthLayout';
@@ -10,6 +10,7 @@ import { errorText, fieldErrorsFor, messageFor, zodFieldErrors } from './errors'
 import { useSession } from './session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { whatsappLink } from '@/features/admin/format';
+import { captureReferralCode, clearStoredReferralCode } from '@/features/referral/refCode';
 
 /** Live password rules — the same two rules the server enforces (8+ characters, not only digits). */
 function PasswordRules({ password }: { password: string }) {
@@ -45,6 +46,11 @@ export default function RegisterPage() {
   const [agree, setAgree] = useState(false);
   const [agreeError, setAgreeError] = useState(false);
   const config = useAppConfig((s) => s.config);
+  const loc = useLocation();
+  // An invite link (/register?ref=CODE) is remembered for this tab until the account is created.
+  const ref = useMemo(() => captureReferralCode(loc.search), [loc.search]);
+  const referrals = config?.engagement?.referrals;
+  const showInvite = !!ref && referrals?.enabled !== false && (referrals?.inviteeCredits ?? 3) > 0;
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const err = (key: string) => (errors[key] ? errorText(t, errors[key]) : undefined);
 
@@ -64,7 +70,8 @@ export default function RegisterPage() {
     setFormError(null);
     setBusy(true);
     try {
-      await register(parsed.data);
+      await register(ref ? { ...parsed.data, ref } : parsed.data);
+      clearStoredReferralCode();
     } catch (e2) {
       const fields = fieldErrorsFor(e2);
       setErrors(fields);
@@ -112,6 +119,16 @@ export default function RegisterPage() {
   return (
     <AuthLayout>
       <AuthHeading title={t('auth.register.title')} subtitle={t('auth.register.subtitle')} />
+      {showInvite && (
+        <div role="note" className="mb-5 flex items-start gap-3 rounded-xl bg-reward-soft p-3.5 text-[14px] leading-snug text-ink">
+          <Gift className="mt-0.5 size-5 shrink-0 text-reward-text" aria-hidden />
+          <p>
+            {referrals && referrals.inviteeCredits !== referrals.inviterCredits
+              ? t('invite.registerLineYou', { cases: t('invite.cases', { count: referrals.inviteeCredits }) })
+              : t('invite.registerLine', { cases: t('invite.cases', { count: referrals?.inviteeCredits ?? 3 }) })}
+          </p>
+        </div>
+      )}
       <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
         <FormAlert message={formError} />
         <TextField

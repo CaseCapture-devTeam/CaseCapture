@@ -163,7 +163,7 @@ export function PaymentsGroup({ settings, onSaved, canEdit }: GroupProps) {
             </div>
             {canEdit && (
               <div className="mt-3 flex flex-wrap gap-2">
-                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" id="qr-file" onChange={(e) => void upload(e.target.files?.[0])} />
+                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" id="qr-file" aria-label={t('console.settings.uploadQr')} onChange={(e) => void upload(e.target.files?.[0])} />
                 <Button variant="secondary" loading={uploading} icon={<ImageUp className="size-4" aria-hidden />} onClick={() => fileRef.current?.click()}>
                   {draft.instapay.qrFileId ? t('console.settings.replaceQr') : t('console.settings.uploadQr')}
                 </Button>
@@ -589,7 +589,9 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
   const { draft, setDraft, errors } = form;
   const setLevels = (patch: Partial<EngagementSettings['levels']>) => setDraft((d) => ({ ...d, levels: { ...d.levels, ...patch } }));
   const setTier = (i: number, patch: Partial<EngagementSettings['levels']['tiers'][number]>) => setLevels({ tiers: draft.levels.tiers.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
+  const setReferrals = (patch: Partial<EngagementSettings['referrals']>) => setDraft((d) => ({ ...d, referrals: { ...d.referrals, ...patch } }));
   const whole = (v: string) => (v.trim() === '' ? Number.NaN : Number(v));
+  const referralError = Object.keys(errors).find((k) => k.startsWith('referrals'));
   const levelError = Object.keys(errors).find((k) => k.startsWith('levels'));
 
   return (
@@ -599,7 +601,25 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
         <div className="divide-y divide-line">
           <SwitchRow id="eng-celebrations" label={t('console.settings.celebrations')} description={t('console.settings.celebrationsHelp')} checked={draft.celebrations} onChange={(v) => setDraft((d) => ({ ...d, celebrations: v }))} disabled={!canEdit} />
           <SwitchRow id="eng-levels" label={t('console.settings.levelsEnabled')} description={t('console.settings.levelsEnabledHelp')} checked={draft.levels.enabled} onChange={(v) => setLevels({ enabled: v })} disabled={!canEdit} />
+          <SwitchRow id="eng-checklist" label={t('console.settings.checklistSwitch')} description={t('console.settings.checklistHelp')} checked={draft.checklist} onChange={(v) => setDraft((d) => ({ ...d, checklist: v }))} disabled={!canEdit} />
+          <SwitchRow id="eng-summary" label={t('console.settings.summarySwitch')} description={t('console.settings.summaryHelp')} checked={draft.monthlySummary} onChange={(v) => setDraft((d) => ({ ...d, monthlySummary: v }))} disabled={!canEdit} />
         </div>
+      </Section>
+
+      <Section title={t('console.settings.referralsTitle')} description={t('console.settings.referralsHint')}>
+        <div className="divide-y divide-line">
+          <SwitchRow id="eng-referrals" label={t('console.settings.referralsEnabled')} description={t('console.settings.referralsEnabledHelp')} checked={draft.referrals.enabled} onChange={(v) => setReferrals({ enabled: v })} disabled={!canEdit} />
+        </div>
+        <div className={cx('mt-4 grid gap-3 sm:grid-cols-2', !draft.referrals.enabled && 'opacity-70')}>
+          <Field label={t('console.settings.referralInviter')} htmlFor="ref-inviter">
+            <Input id="ref-inviter" type="number" min={0} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.referrals.inviterCredits) ? '' : draft.referrals.inviterCredits} onChange={(e) => setReferrals({ inviterCredits: whole(e.target.value) })} />
+          </Field>
+          <Field label={t('console.settings.referralInvitee')} htmlFor="ref-invitee">
+            <Input id="ref-invitee" type="number" min={0} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.referrals.inviteeCredits) ? '' : draft.referrals.inviteeCredits} onChange={(e) => setReferrals({ inviteeCredits: whole(e.target.value) })} />
+          </Field>
+        </div>
+        <p className="mt-2 text-[13px] text-ink-3">{t('console.settings.referralNote')}</p>
+        <ErrorLine code={referralError ? 'referral_invalid' : undefined} />
       </Section>
 
       <Section title={t('console.settings.levelsTitle')} description={t('console.settings.levelsHint')}>

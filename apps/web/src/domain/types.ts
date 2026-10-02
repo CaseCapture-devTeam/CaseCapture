@@ -102,6 +102,8 @@ export interface CaseRecord {
   deletedAt: number | null;
   /** Last successful export (for the library "exported" badge). */
   exportedAt: number | null;
+  /** First time a generated file of this case was downloaded, shared or opened (for the getting-started checklist). */
+  sharedAt?: number | null;
   /** Drive folder id once synced. */
   driveFolderId?: string | null;
   driveSyncedAt?: number | null;

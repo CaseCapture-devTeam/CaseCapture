@@ -290,6 +290,7 @@ export type NoticeView =
   | { kind: 'submitted'; name: string; user: string }
   | { kind: 'expiring'; endsAt: string | null }
   | { kind: 'level_reached'; level: string; giftCredits: number }
+  | { kind: 'referral_reward'; role: 'inviter' | 'invitee'; credits: number; amount: number }
   | { kind: 'unknown' };
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
@@ -319,13 +320,15 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
       return { kind: 'expiring', endsAt: str(d.endsAt) };
     case 'level_reached':
       return { kind: 'level_reached', level: str(d.level) ?? '', giftCredits: num(d.giftCredits) ?? 0 };
+    case 'referral_reward':
+      return { kind: 'referral_reward', role: d.role === 'inviter' ? 'inviter' : 'invitee', credits: num(d.credits) ?? 0, amount: num(d.amount) ?? 0 };
     default:
       return { kind: 'unknown' };
   }
 }
 
 /** Notifications that change what the dentist can do: the licence card must be refreshed when one arrives. */
-export const changesEntitlement = (n: Pick<NotificationDto, 'type'>): boolean => n.type === 'payment_approved' || n.type === 'level_reached';
+export const changesEntitlement = (n: Pick<NotificationDto, 'type'>): boolean => n.type === 'payment_approved' || n.type === 'level_reached' || n.type === 'referral_reward';
 
 /* ------------------------------ wallet ------------------------------ */
 

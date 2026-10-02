@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import { PageHeader } from '@/ui/primitives';
 import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
+import { InviteCard } from '@/features/referral/InviteCard';
 import { StatusHero } from './StatusHero';
 import { TrackCards } from './TrackCards';
 import { PlansSection } from './PlansSection';
@@ -72,6 +73,7 @@ export default function SubscriptionPage() {
       <div className="mt-6 flex flex-col gap-12">
         <StatusHero />
         <TrackCards id={PLANS_ID} />
+        <InviteCard />
         <PlansSection id="more-plans" />
         <RequestsSection />
         <HistorySection />

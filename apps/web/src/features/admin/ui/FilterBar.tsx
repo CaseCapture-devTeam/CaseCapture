@@ -41,7 +41,7 @@ export function SearchInput({ value, onChange, placeholder, label, className, de
           if (e.key === 'Enter') onChange(text);
         }}
         placeholder={placeholder}
-        className={cx(inputCls, 'h-10 ps-9')}
+        className={cx(inputCls, 'h-10 pointer-coarse:h-11 ps-9')}
       />
     </div>
   );
@@ -76,7 +76,7 @@ export function SelectField({
       <label htmlFor={id} className="text-[12px] font-semibold text-ink-3">
         {label}
       </label>
-      <select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cx(inputCls, compact ? 'h-9' : 'h-10', 'appearance-auto py-0 pe-2')}>
+      <select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cx(inputCls, compact ? 'h-9 pointer-coarse:h-11' : 'h-10 pointer-coarse:h-11', 'appearance-auto py-0 pe-2')}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -94,7 +94,7 @@ export function DateField({ label, value, onChange, className }: { label: string
       <label htmlFor={id} className="text-[12px] font-semibold text-ink-3">
         {label}
       </label>
-      <input id={id} type="date" value={value} onChange={(e) => onChange(e.target.value)} className={cx(inputCls, 'h-10 py-0')} />
+      <input id={id} type="date" value={value} onChange={(e) => onChange(e.target.value)} className={cx(inputCls, 'h-10 pointer-coarse:h-11 py-0')} />
     </div>
   );
 }
@@ -107,7 +107,7 @@ export function ToggleChip({ pressed, onClick, children }: { pressed: boolean; o
       aria-pressed={pressed}
       onClick={onClick}
       className={cx(
-        'inline-flex h-10 items-center gap-1.5 rounded-[10px] border px-3.5 text-[13.5px] font-semibold transition-colors duration-150',
+        'inline-flex h-10 pointer-coarse:h-11 items-center gap-1.5 rounded-[10px] border px-3.5 text-[13.5px] font-semibold transition-colors duration-150',
         pressed ? 'border-accent bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-surface-2',
       )}
     >

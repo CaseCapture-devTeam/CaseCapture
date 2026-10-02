@@ -4,6 +4,7 @@ import { BILLING_CYCLES, planFeaturesSchema } from './billing.js';
 import type { AdminPaymentRequestDto, BillingCycle, LocalizedText, PlanFeatures, SubscriptionDto } from './billing.js';
 import type { ProfileFields } from './profile.js';
 import type { AdminOverviewWallet, AdminUserWalletSummary } from './wallet.js';
+import type { AdminReferralInfo, AdminReferralKpi } from './referral.js';
 
 /**
  * Owner Console: roles, permissions and the shapes of the /v1/admin endpoints.
@@ -291,6 +292,8 @@ export interface AdminOverviewResponse {
   /** Last 30 days (UTC), oldest first, one entry per day. */
   trend: { date: string; signups: number; exports: number }[];
   wallet: AdminOverviewWallet;
+  /** Invite a colleague: rewards and sign-ups with a code this month (UTC). */
+  referrals: AdminReferralKpi;
 }
 
 export interface AuditRowDto {
@@ -414,6 +417,8 @@ export interface AdminUserDetailResponse {
   notes: AdminNoteDto[];
   /** Balance and reuse flags; the full history is GET /v1/admin/users/:id/wallet. */
   wallet: AdminUserWalletSummary;
+  /** Who invited this dentist and how many they invited. */
+  referral: AdminReferralInfo;
 }
 
 export interface BulkApproveResult {

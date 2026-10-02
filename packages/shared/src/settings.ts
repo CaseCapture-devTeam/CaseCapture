@@ -249,6 +249,16 @@ export type LevelTier = z.infer<typeof levelTierSchema>;
 /** Tiers: 1-3, ids unique, ordered by `minCases` strictly ascending, the first one starts at 0 cases. */
 export const engagementSettingsSchema = z.strictObject({
   celebrations: z.boolean('flag_invalid'),
+  /** "Invite a colleague": both dentists get free cases when the invited one's first payment is approved. */
+  referrals: z.strictObject({
+    enabled: z.boolean('flag_invalid'),
+    inviterCredits: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(100, 'referral_invalid'),
+    inviteeCredits: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(100, 'referral_invalid'),
+  }),
+  /** Device-only "getting started" checklist on the Dashboard. */
+  checklist: z.boolean('flag_invalid'),
+  /** Device-only "Your practice in <month>" card on the Dashboard. */
+  monthlySummary: z.boolean('flag_invalid'),
   levels: z.strictObject({
     enabled: z.boolean('flag_invalid'),
     tiers: z
@@ -268,6 +278,9 @@ export type EngagementSettings = z.infer<typeof engagementSettingsSchema>;
 
 export const DEFAULT_ENGAGEMENT_SETTINGS: EngagementSettings = {
   celebrations: true,
+  referrals: { enabled: true, inviterCredits: 3, inviteeCredits: 3 },
+  checklist: true,
+  monthlySummary: true,
   levels: {
     enabled: true,
     tiers: [

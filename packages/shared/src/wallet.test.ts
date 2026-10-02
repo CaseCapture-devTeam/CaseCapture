@@ -102,6 +102,21 @@ describe('engagement settings and levels', () => {
     expect(settingsGroupSchemas.engagement).toBe(engagementSettingsSchema);
   });
 
+  it('referral, checklist and monthly-summary switches have defaults and are validated', () => {
+    expect(DEFAULT_ENGAGEMENT_SETTINGS).toMatchObject({ referrals: { enabled: true, inviterCredits: 3, inviteeCredits: 3 }, checklist: true, monthlySummary: true });
+    const d = DEFAULT_ENGAGEMENT_SETTINGS;
+    expect(ok({ ...d, referrals: { ...d.referrals, inviterCredits: 0 } })).toBe(true);
+    expect(ok({ ...d, referrals: { ...d.referrals, inviteeCredits: 100 } })).toBe(true);
+    expect(ok({ ...d, referrals: { ...d.referrals, inviteeCredits: 101 } })).toBe(false);
+    expect(ok({ ...d, referrals: { ...d.referrals, inviterCredits: -1 } })).toBe(false);
+    expect(ok({ ...d, referrals: { ...d.referrals, inviterCredits: 2.5 } })).toBe(false);
+    expect(ok({ ...d, referrals: { enabled: 'yes', inviterCredits: 3, inviteeCredits: 3 } })).toBe(false);
+    expect(ok({ ...d, checklist: 1 })).toBe(false);
+    expect(ok({ ...d, monthlySummary: null })).toBe(false);
+    const { referrals: _r, ...withoutReferrals } = d;
+    expect(ok(withoutReferrals)).toBe(false);
+  });
+
   it('levelFor gives the highest level reached and the next one', () => {
     expect(levelFor(0, tiers)).toMatchObject({ current: { id: 'bronze' }, next: { id: 'silver' } });
     expect(levelFor(24, tiers).current?.id).toBe('bronze');

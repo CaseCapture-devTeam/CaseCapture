@@ -35,6 +35,7 @@ import {
   markEmailVerified,
   type UserRow,
 } from '../services/users.js';
+import { findInviterId } from '../services/referrals.js';
 import { createSessionFamily, rotateSession, revokeSessionByToken, revokeAllForUser, refreshTtlMs, REFRESH_COOKIE_NAME } from '../services/sessions.js';
 import { createPasswordReset, consumePasswordReset } from '../services/passwordResets.js';
 import { createEmailVerification, consumeEmailVerification } from '../services/emailVerifications.js';
@@ -111,7 +112,9 @@ export function createAuthRoutes(deps: AppDeps): Hono {
 
     const passwordHash = await hashPassword(input.password);
     const role = isOwnerEmail ? 'owner' : 'user';
-    const user = await createUser(db, { name: input.name, email: input.email, phone: input.phone, passwordHash, role });
+    // An invite code of another active dentist is remembered; anything else is ignored (it must never block a sign-up).
+    const referredBy = role === 'user' ? await findInviterId(db, input.ref) : null;
+    const user = await createUser(db, { name: input.name, email: input.email, phone: input.phone, passwordHash, role, referredBy });
 
     const verifyToken = await createEmailVerification(db, user.id, now());
     const verifyMail = linkEmail({

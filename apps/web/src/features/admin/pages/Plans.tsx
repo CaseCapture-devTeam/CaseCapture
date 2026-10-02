@@ -141,10 +141,10 @@ function MonthlyTrack() {
                   {t('console.plans.remove')}
                 </Button>
                 <span className="ms-auto flex gap-1">
-                  <Button size="sm" variant="ghost" className="!px-2" aria-label={t('console.plans.moveUp', { name: pickText(p.name, lang) })} disabled={i === 0 || busy !== null} onClick={() => void move('plan', all, p.code, -1)}>
+                  <Button size="sm" variant="ghost" className="!px-2 pointer-coarse:min-w-11" aria-label={t('console.plans.moveUp', { name: pickText(p.name, lang) })} disabled={i === 0 || busy !== null} onClick={() => void move('plan', all, p.code, -1)}>
                     <ArrowUp className="size-4" aria-hidden />
                   </Button>
-                  <Button size="sm" variant="ghost" className="!px-2" aria-label={t('console.plans.moveDown', { name: pickText(p.name, lang) })} disabled={i === all.length - 1 || busy !== null} onClick={() => void move('plan', all, p.code, 1)}>
+                  <Button size="sm" variant="ghost" className="!px-2 pointer-coarse:min-w-11" aria-label={t('console.plans.moveDown', { name: pickText(p.name, lang) })} disabled={i === all.length - 1 || busy !== null} onClick={() => void move('plan', all, p.code, 1)}>
                     <ArrowDown className="size-4" aria-hidden />
                   </Button>
                 </span>
@@ -202,10 +202,10 @@ function MonthlyTrack() {
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <Button size="sm" variant="ghost" className="!px-2" aria-label={t('console.plans.moveUp', { name: pickText(p.name, lang) })} disabled={i === 0 || busy !== null} onClick={() => void move('pack', all, p.code, -1)}>
+                  <Button size="sm" variant="ghost" className="!px-2 pointer-coarse:min-w-11" aria-label={t('console.plans.moveUp', { name: pickText(p.name, lang) })} disabled={i === 0 || busy !== null} onClick={() => void move('pack', all, p.code, -1)}>
                     <ArrowUp className="size-4" aria-hidden />
                   </Button>
-                  <Button size="sm" variant="ghost" className="!px-2" aria-label={t('console.plans.moveDown', { name: pickText(p.name, lang) })} disabled={i === all.length - 1 || busy !== null} onClick={() => void move('pack', all, p.code, 1)}>
+                  <Button size="sm" variant="ghost" className="!px-2 pointer-coarse:min-w-11" aria-label={t('console.plans.moveDown', { name: pickText(p.name, lang) })} disabled={i === all.length - 1 || busy !== null} onClick={() => void move('pack', all, p.code, 1)}>
                     <ArrowDown className="size-4" aria-hidden />
                   </Button>
                   <Button size="sm" variant="secondary" icon={<Pencil className="size-4" aria-hidden />} onClick={() => setEditPack(p)}>
@@ -616,7 +616,7 @@ export default function Plans() {
       icon: <HeartHandshake className="size-5" aria-hidden />,
       title: t('console.plans.trackEngagement'),
       hint: t('console.plans.trackEngagementHint'),
-      status: engagement ? { on: engagement.celebrations || engagement.levels.enabled, label: engagement.celebrations || engagement.levels.enabled ? t('console.plans.on') : t('console.plans.off') } : undefined,
+      status: engagement ? (() => { const on = engagement.celebrations || engagement.levels.enabled || engagement.referrals.enabled || engagement.checklist || engagement.monthlySummary; return { on, label: on ? t('console.plans.on') : t('console.plans.off') }; })() : undefined,
       stats: [],
     },
   ];

@@ -233,7 +233,7 @@ function PanelBody({ lang, titleRef, composerRef, focusComposer }: { lang: Suppo
             accept="image/*"
             className="hidden"
             tabIndex={-1}
-            aria-hidden
+            aria-label={t('support.attach')}
             onChange={(e) => {
               pickFile(e.target.files?.[0]);
               e.target.value = '';

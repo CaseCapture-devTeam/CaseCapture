@@ -63,7 +63,7 @@ export default function UserDetail() {
 
   return (
     <div className="flex flex-col gap-5">
-      <Link to="/admin/users" className="inline-flex min-h-9 w-fit items-center gap-1.5 text-[13.5px] font-semibold text-ink-3 hover:text-ink">
+      <Link to="/admin/users" className="inline-flex min-h-9 w-fit items-center gap-1.5 pointer-coarse:min-h-11 text-[13.5px] font-semibold text-ink-3 hover:text-ink">
         <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
         {t('console.userDetail.back')}
       </Link>
@@ -91,21 +91,34 @@ export default function UserDetail() {
                 </Badge>
               )}
             </div>
+            {!isStaffAccount && (
+              <p className="mt-2.5 flex flex-wrap items-center gap-x-4 text-[13px] text-ink-3">
+                {data.referral.invitedBy && (
+                  <span className="inline-flex items-center gap-1">
+                    {t('console.userDetail.invitedBy')}
+                    <Link to={`/admin/users/${data.referral.invitedBy.id}`} className="inline-flex min-h-9 items-center font-semibold text-accent-text hover:underline pointer-coarse:min-h-11">
+                      {data.referral.invitedBy.name}
+                    </Link>
+                  </span>
+                )}
+                <span className="tnum">{t('console.userDetail.invitedStats', { invited: data.referral.invited, joined: data.referral.joined })}</span>
+              </p>
+            )}
             <div className="mt-3 flex flex-wrap gap-2">
               <a
                 href={whatsappLink(profile.phone, t('console.userDetail.whatsappText', { name: profile.name }))}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-line bg-surface px-3.5 text-[13.5px] font-semibold text-ink hover:border-line-strong hover:bg-surface-2"
+                className="inline-flex h-10 pointer-coarse:h-11 items-center gap-2 rounded-[10px] border border-line bg-surface px-3.5 text-[13.5px] font-semibold text-ink hover:border-line-strong hover:bg-surface-2"
               >
                 <MessageCircle className="size-4 text-ok" aria-hidden />
                 {t('console.userDetail.whatsapp')}
               </a>
-              <a href={`tel:${profile.phone}`} className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-line bg-surface px-3.5 text-[13.5px] font-semibold text-ink hover:border-line-strong hover:bg-surface-2">
+              <a href={`tel:${profile.phone}`} className="inline-flex h-10 pointer-coarse:h-11 items-center gap-2 rounded-[10px] border border-line bg-surface px-3.5 text-[13.5px] font-semibold text-ink hover:border-line-strong hover:bg-surface-2">
                 <Phone className="size-4 text-ink-3" aria-hidden />
                 <span dir="ltr" className="tnum">{profile.phone}</span>
               </a>
-              <a href={`mailto:${profile.email}`} className="inline-flex h-10 min-w-0 items-center gap-2 rounded-[10px] border border-line bg-surface px-3.5 text-[13.5px] font-semibold text-ink hover:border-line-strong hover:bg-surface-2">
+              <a href={`mailto:${profile.email}`} className="inline-flex h-10 pointer-coarse:h-11 min-w-0 items-center gap-2 rounded-[10px] border border-line bg-surface px-3.5 text-[13.5px] font-semibold text-ink hover:border-line-strong hover:bg-surface-2">
                 <Mail className="size-4 shrink-0 text-ink-3" aria-hidden />
                 <span dir="ltr" className="truncate">{profile.email}</span>
               </a>
