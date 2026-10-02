@@ -1,0 +1,84 @@
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { kvGet, kvSet } from '@/storage/db';
+import { useBilling } from '@/features/billing/store';
+import { useCreditPrice } from '@/features/billing/useCreditPrice';
+import type { Medal } from './heroModel';
+import { acknowledge, initialAck, newMedal, unseenGifts, useGiftSignals, type GiftAck, type UnseenGifts } from './rewardSignals';
+
+/** Device-only (the `hero.` prefix never travels): which gifts were acknowledged, and the highest medal already looked at. */
+export const GIFTS_SEEN_KEY = 'hero.giftsSeen';
+export const MEDAL_SEEN_KEY = 'hero.medalSeen';
+/** How long the rewards box must have been on screen before leaving the page counts as "seen". */
+export const GLOW_SEEN_AFTER_MS = 10_000;
+/** How long a new medal shines before it counts as seen. */
+const MEDAL_SHINE_MS = 4_000;
+
+const EMPTY: UnseenGifts = { total: 0, items: [], lines: [], more: 0, ids: [], latestAt: 0 };
+
+export interface Rewards {
+  /** The gifts not acknowledged yet (empty while the device notes are still loading). */
+  gifts: UnseenGifts;
+  /** "Got it": the gifts will not glow again on this device. */
+  acknowledgeGifts: () => void;
+  /** A medal reached since the last look: it shines once. */
+  shineMedal: number | null;
+}
+
+/**
+ * What the rewards box needs beyond the model: new gifts (from the notifications sync already delivered, the wallet ledger when
+ * the Plans page loaded it, and signals other features push; see rewardSignals.ts), and a new medal. No network call.
+ */
+export function useRewards(medals: Medal[] | null): Rewards {
+  const notifications = useBilling((s) => s.notifications);
+  const ledger = useBilling((s) => s.wallet?.ledger ?? null);
+  const signals = useGiftSignals((s) => s.signals);
+  const price = useCreditPrice();
+  const stored = useLiveQuery(() => kvGet<GiftAck | null>(GIFTS_SEEN_KEY, null), [], undefined);
+  const medalStored = useLiveQuery(() => kvGet<number | null>(MEDAL_SEEN_KEY, null), [], undefined);
+
+  // The first time on this device: start counting from yesterday, so a brand-new account's welcome gift still shows once.
+  const first = useMemo(() => initialAck(Date.now()), []);
+  useEffect(() => {
+    if (stored === null) void kvSet(GIFTS_SEEN_KEY, first);
+  }, [stored, first]);
+  const ack = stored === undefined ? null : (stored ?? first);
+
+  const gifts = useMemo(() => (ack ? unseenGifts({ notifications, ledger, signals, pricePerCase: price, now: Date.now() }, ack) : EMPTY), [ack, notifications, ledger, signals, price]);
+  const latest = useRef({ ack, gifts });
+  latest.current = { ack, gifts };
+  const acknowledgeGifts = useCallback(() => {
+    const { ack: a, gifts: g } = latest.current;
+    if (a && g.total > 0) void kvSet(GIFTS_SEEN_KEY, acknowledge(a, g));
+  }, []);
+
+  // Leaving the page after the gift had been on screen for a while counts as seen.
+  const shownAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (gifts.total > 0 && shownAt.current === null) shownAt.current = Date.now();
+    if (gifts.total === 0) shownAt.current = null;
+  }, [gifts.total]);
+  useEffect(
+    () => () => {
+      if (shownAt.current !== null && Date.now() - shownAt.current >= GLOW_SEEN_AFTER_MS) acknowledgeGifts();
+    },
+    [acknowledgeGifts],
+  );
+
+  // Medals: the first look just notes where the dentist stands; a medal reached later shines once, then counts as seen.
+  const latestMedal = medals?.find((m) => m.latest)?.n ?? 0;
+  const shineMedal = newMedal(medals, medalStored === undefined ? null : medalStored);
+  useEffect(() => {
+    if (!medals || medalStored === undefined) return;
+    if (medalStored === null) {
+      void kvSet(MEDAL_SEEN_KEY, latestMedal);
+      return;
+    }
+    if (latestMedal > medalStored) {
+      const id = window.setTimeout(() => void kvSet(MEDAL_SEEN_KEY, latestMedal), MEDAL_SHINE_MS);
+      return () => window.clearTimeout(id);
+    }
+  }, [medals, medalStored, latestMedal]);
+
+  return { gifts, acknowledgeGifts, shineMedal };
+}

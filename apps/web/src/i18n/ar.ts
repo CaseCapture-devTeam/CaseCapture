@@ -398,6 +398,17 @@ const ar = {
     streakKeep: 'صدّر حالة هذا الأسبوع لتحافظ على سلسلتك', streakDone: 'اكتمل هذا الأسبوع',
     badges: 'الإنجازات', medalReached: '{{label}}: تم تحقيقه', medalToGo: '{{label}}: متبقٍ {{remaining}}',
     offline: 'يحتاج إلى اتصال بالإنترنت',
+    rewards: 'المكافآت', gotIt: 'تم',
+    giftTotal_zero: '+{{count}} حالة مجانية', giftTotal_one: '+حالة مجانية واحدة', giftTotal_two: '+حالتان مجانيتان',
+    giftTotal_few: '+{{count}} حالات مجانية', giftTotal_many: '+{{count}} حالة مجانية', giftTotal_other: '+{{count}} حالة مجانية',
+    giftReason: {
+      invite: 'لأنك دعوت زميلًا', invited: 'هدية ترحيب بانضمامك', level: 'وصلت إلى {{name}}',
+      campaign: 'هدية من كيس كابتشر', granted: 'هدية من كيس كابتشر', gift: 'هدية من كيس كابتشر',
+    },
+    giftMore_zero: 'و{{count}} أخرى', giftMore_one: 'وهدية أخرى', giftMore_two: 'وهديتان أخريان',
+    giftMore_few: 'و{{count}} هدايا أخرى', giftMore_many: 'و{{count}} هدية أخرى', giftMore_other: 'و{{count}} هدية أخرى',
+    almostThere_zero: 'بقيت {{count}} حالة للوصول إلى {{name}}', almostThere_one: 'بقيت حالة واحدة فقط للوصول إلى {{name}}', almostThere_two: 'بقيت حالتان فقط للوصول إلى {{name}}',
+    almostThere_few: 'بقيت {{count}} حالات فقط للوصول إلى {{name}}', almostThere_many: 'بقيت {{count}} حالة فقط للوصول إلى {{name}}', almostThere_other: 'بقيت {{count}} حالة فقط للوصول إلى {{name}}',
   },
   invite: {
     title: 'ادعُ زميلًا', cases_zero: '{{count}} حالة مجانية', cases_one: 'حالة مجانية واحدة', cases_two: 'حالتان مجانيتان',
