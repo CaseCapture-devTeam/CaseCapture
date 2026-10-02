@@ -3,6 +3,7 @@
  * PDF output: the deck builders draw into a recorder (same API subset as PptxGenJS), then the recorded
  * ops are rendered with pdf-lib as vector text + images, using the same layout numbers. Ported from v1.
  */
+import { wrapParagraphs, wrapWords } from '../layout/wrap';
 
 export interface Recorder {
   __rec: true;
@@ -65,26 +66,11 @@ export async function renderPdfBytes(rec: Recorder): Promise<Uint8Array> {
     }
     return out;
   };
-  const wrap = (f: Font, t: string, sz: number, mw: number) => {
-    const ws = String(t).split(' ');
-    const ls: string[] = [];
-    let cur = '';
-    for (const w of ws) {
-      const s = cur ? cur + ' ' + w : w;
-      if (f.widthOfTextAtSize(s, sz) <= mw || !cur) cur = s;
-      else {
-        ls.push(cur);
-        cur = w;
-      }
-    }
-    if (cur !== '') ls.push(cur);
-    return ls.length ? ls : [''];
-  };
+  // Line breaking lives in layout/wrap.ts so the on-screen preview wraps text exactly the same way.
+  const wrap = (f: Font, t: string, sz: number, mw: number) => wrapWords(t, mw, (s) => f.widthOfTextAtSize(s, sz));
   function textPt(page: any, text: string, a: any) {
     const size = a.size, f = a.f, lh = size * (a.ls || 1.15);
-    let lines: string[] = [];
-    String(text).split('\n').forEach((par) => wrap(f, safe(f, par), size, a.w).forEach((l) => lines.push(l)));
-    if (!lines.length) lines = [''];
+    const lines = wrapParagraphs(text, a.w, (s) => f.widthOfTextAtSize(s, size), (par) => safe(f, par));
     const totalH = lines.length * lh, asc = size * 0.76;
     const fb = a.valign === 'top' ? a.top - asc : a.valign === 'bottom' ? a.top - a.h + totalH - asc : a.top - (a.h - totalH) / 2 - asc;
     lines.forEach((ln, i) => {

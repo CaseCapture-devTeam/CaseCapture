@@ -482,8 +482,31 @@ function renderEntry(ctx: DeckContext, t: Target, e: SlideEntry) {
   }
 }
 
+/** Which physical slides of the target belong to one entry of the slide plan (a range into `target.slides`). */
+export interface DeckSection {
+  entry: SlideEntry;
+  first: number;
+  count: number;
+}
+
+/**
+ * Build the deck against a target and report which slides each plan entry produced. With `includeHidden` the
+ * hidden entries are drawn too (the review screen previews them dimmed); exports never pass it.
+ */
+export function buildDeckSections(ctx: DeckContext, t: Target, opts: { includeHidden?: boolean } = {}): DeckSection[] {
+  ensureBaseMaster(ctx, t);
+  const sections: DeckSection[] = [];
+  const slideCount = () => (Array.isArray(t.slides) ? t.slides.length : 0);
+  for (const e of slidePlan(ctx)) {
+    if (e.hidden && !opts.includeHidden) continue;
+    const first = slideCount();
+    renderEntry(ctx, t, e);
+    sections.push({ entry: e, first, count: slideCount() - first });
+  }
+  return sections;
+}
+
 /** Build the whole deck against a target (real PptxGenJS or the PDF recorder). */
 export function buildDeck(ctx: DeckContext, t: Target) {
-  ensureBaseMaster(ctx, t);
-  for (const e of slidePlan(ctx)) if (!e.hidden) renderEntry(ctx, t, e);
+  buildDeckSections(ctx, t);
 }

@@ -16,6 +16,7 @@ import {
   Globe,
   GripVertical,
   Lock,
+  MonitorPlay,
   Presentation,
   RotateCcw,
   Share2,
@@ -26,6 +27,7 @@ import type { OutputFormat, OutputSettings } from '@/domain/types';
 import { buildPreviewContext } from '@/features/export/context';
 import { downloadBlob, generateFiles, saveAllToFolder, shareOrDownload, type GeneratedFile } from '@/features/export/generate';
 import { slidePlan, type SlideEntry } from '@/features/export/slidePlan';
+import { useInView, usePreviewDeck } from '@/features/export/preview/hooks';
 import { ARRANGES, BGFX, DESIGNS, FONT_NAMES, ISTYLES, MOTIONS, THEMES, TRANSITIONS } from '@/features/export/styles';
 import { snapshot } from '@/features/cases/repo';
 import { useLearning } from '@/features/learning/engine';
@@ -48,6 +50,7 @@ import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, cx, in
 import { toast } from '@/ui/overlays';
 import { db } from '@/storage/db';
 import { celebrateExport } from '@/features/engagement/exportMoments';
+import { ErrorLine, SlidePreviewDialog, SlideThumb } from './SlidePreview';
 import type { StepId } from './steps';
 
 /** The design lists per output setting (id → { name } or a plain name). */
@@ -127,6 +130,37 @@ export function ExportStep() {
       });
     }
   }, [c.output, access.doc, access.planCode]);
+
+  // Live slide preview: the real deck builders draw into a recorder (never PptxGenJS), fed exactly what the export would get.
+  const clinic = useSettings((s) => s.clinic);
+  const logoDataUrl = useSettings((s) => s.logoDataUrl);
+  const licenceFeatures = licence?.features;
+  const previewBrand = useMemo(
+    () => (licenceFeatures?.branding === false ? undefined : { clinic, logoDataUrl }),
+    [licenceFeatures?.branding, clinic, logoDataUrl],
+  );
+  const previewCase = useMemo(() => {
+    const fixed = resolveOutput(c.output, access.doc, access.planCode);
+    return fixed.changed.length ? { ...c, output: fixed.output } : c;
+  }, [c, access.doc, access.planCode]);
+  const previewWatermark = licenceFeatures?.watermark ? watermarkFor(access.doc, previewCase.output.lang) : null;
+  const slidesCardRef = useRef<HTMLUListElement>(null);
+  const slidesVisible = useInView(slidesCardRef, { rootMargin: '300px' });
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewStart, setPreviewStart] = useState<string | null>(null);
+  const preview = usePreviewDeck({
+    c: previewCase,
+    sp,
+    photos,
+    brand: previewBrand,
+    watermark: previewWatermark,
+    enabled: slidesVisible || previewOpen,
+  });
+  const sectionById = useMemo(() => new Map((preview.deck?.sections ?? []).map((sec) => [sec.entry.id, sec])), [preview.deck]);
+  const openPreview = (entryId: string | null) => {
+    setPreviewStart(entryId);
+    setPreviewOpen(true);
+  };
 
   const FORMAT_LABEL: Record<OutputFormat, string> = { pptx: t('exportPage.pptx'), pdf: t('exportPage.pdf'), html: t('exportPage.html') };
 
@@ -385,13 +419,19 @@ export function ExportStep() {
               title={t('exportPage.slides')}
               subtitle={t('exportPage.slidesHint')}
               aside={
-                <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} onClick={resetOrder}>
-                  {t('exportPage.resetOrder')}
-                </Button>
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button size="sm" variant="secondary" icon={<MonitorPlay className="size-4" />} onClick={() => openPreview(null)}>
+                    {t('exportPage.preview')}
+                  </Button>
+                  <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} onClick={resetOrder}>
+                    {t('exportPage.resetOrder')}
+                  </Button>
+                </div>
               }
             />
             <p className="mb-3 text-[12.5px] font-semibold text-ink-3">{t('exportPage.pages', { count: totalPages })}</p>
-            <ul className="flex flex-col gap-1.5">
+            {preview.status === 'error' && <ErrorLine retry={preview.retry} className="mb-3" />}
+            <ul ref={slidesCardRef} className="flex flex-col gap-1.5">
               {plan.map((entry, i) => {
                 const isCover = entry.id === 'cover';
                 const editing = editingId === entry.id;
@@ -409,14 +449,14 @@ export function ExportStep() {
                     }}
                     onDragEnd={() => setDragId(null)}
                     className={cx(
-                      'flex items-center gap-2 rounded-xl border border-line bg-surface p-2.5 transition-[opacity,border-color] duration-150',
+                      'flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2.5 transition-[opacity,border-color] duration-150',
                       entry.hidden && 'opacity-50',
                       dragId === entry.id && 'opacity-40',
                     )}
                   >
                     <span
                       className={cx(
-                        'grid size-8 shrink-0 place-items-center rounded-md text-ink-3',
+                        'hidden size-8 shrink-0 place-items-center rounded-md text-ink-3 sm:grid',
                         !isCover && 'cursor-grab active:cursor-grabbing',
                       )}
                     >
@@ -425,7 +465,17 @@ export function ExportStep() {
                     <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-2 text-[12px] font-bold text-ink-3 tnum">
                       {i + 1}
                     </span>
-                    <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      data-testid="slide-thumb-button"
+                      aria-label={t('exportPage.previewSlide', { title: entry.title })}
+                      disabled={!sectionById.get(entry.id)?.slides.length}
+                      onClick={() => openPreview(entry.id)}
+                      className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default"
+                    >
+                      <SlideThumb section={sectionById.get(entry.id)} loading={preview.status === 'loading'} label={entry.title} />
+                    </button>
+                    <div className="min-w-0 flex-1 basis-28">
                       {editing ? (
                         <Input
                           autoFocus={autoFocus}
@@ -458,7 +508,7 @@ export function ExportStep() {
                         )}
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-0.5">
+                    <div className="ms-auto flex shrink-0 items-center gap-0.5">
                       <IconButton size="sm" label={t('photos.earlier')} disabled={i <= 1} onClick={() => moveBy(entry.id, -1)}>
                         <ChevronUp className="size-4" />
                       </IconButton>
@@ -479,6 +529,9 @@ export function ExportStep() {
                 );
               })}
             </ul>
+            <p className="mt-3 text-[12.5px] leading-snug text-ink-3" data-testid="preview-note">
+              {t('exportPage.previewNote')}
+            </p>
           </Card>
         </div>
 
@@ -686,6 +739,14 @@ export function ExportStep() {
           <ExportChargeLine plan={exportPlan} />
           {chargeIssue && <ChargeIssueCard issue={chargeIssue} busy={busy} onRetry={() => void handleGenerate()} />}
           <ReuseDialog plan={reuse?.plan ?? null} onChoose={(v) => reuse?.resolve(v)} />
+          <SlidePreviewDialog
+            open={previewOpen}
+            onOpenChange={setPreviewOpen}
+            deck={preview.deck}
+            status={preview.status}
+            retry={preview.retry}
+            startEntryId={previewStart}
+          />
 
           <Button
             variant="primary"
