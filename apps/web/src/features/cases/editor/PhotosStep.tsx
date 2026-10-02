@@ -301,7 +301,7 @@ function CoverStrip({ cover, onJump }: { cover: ReturnType<typeof coverPreview<P
                 )}
               >
                 <img data-patient-photo src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
-                <span className="absolute start-1 top-1 grid size-[18px] place-items-center rounded-full bg-rail/80 text-[10px] font-bold text-white tnum">
+                <span className="absolute start-1 top-1 grid size-5 place-items-center rounded-full bg-rail/80 text-xs font-bold text-white tnum">
                   {i + 1}
                 </span>
               </button>
@@ -484,7 +484,7 @@ function PhotoCard({
         {badges.length > 0 && (
           <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex flex-wrap gap-1" aria-hidden>
             {badges.map((b) => (
-              <span key={b} className="rounded-full bg-rail/80 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+              <span key={b} className="rounded-full bg-rail/80 px-2 py-0.5 text-xs font-semibold text-white backdrop-blur-sm">
                 {b}
               </span>
             ))}

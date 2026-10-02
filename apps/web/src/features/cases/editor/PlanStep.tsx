@@ -90,7 +90,7 @@ export function PlanStep() {
                   placeholder={t('plan.rowLabel')}
                   aria-label={t('plan.rowLabel')}
                   onChange={(e) => updateRow(i, { label: e.target.value }, `plan.label.${row.id}`)}
-                  className="h-9 flex-1 font-semibold"
+                  className="h-9 flex-1 font-semibold pointer-coarse:h-11"
                 />
                 <IconButton label={t('photos.earlier')} size="sm" disabled={i === 0} onClick={() => moveRow(i, -1)}>
                   <ChevronUp className="size-4" />
@@ -106,6 +106,7 @@ export function PlanStep() {
                 field={keys.field}
                 suggest={{ alsoFields: keys.alsoFields }}
                 presets={match?.presets ?? []}
+                label={row.label || t('plan.rowLabel')}
                 values={values}
                 onChange={(next) => updateRow(i, { values: next.map((v) => v.text) })}
                 context={ctx}

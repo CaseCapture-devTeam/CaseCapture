@@ -89,7 +89,7 @@ export function ChatImage({ attachment, localUrl, source, onDark }: { attachment
 export function ContextLine({ meta }: { meta: SupportContextMeta }) {
   const { t } = useTranslation();
   return (
-    <p dir="ltr" className="mt-1 max-w-full break-words text-[11.5px] leading-snug text-ink-3" aria-label={t('support.contextLabel')}>
+    <p dir="ltr" className="mt-1 max-w-full break-words text-xs leading-snug text-ink-3" aria-label={t('support.contextLabel')}>
       <span className="font-semibold">{t('support.contextLabel')}:</span> {meta.path} · v{meta.appVersion} · {meta.lang.toUpperCase()} · {meta.theme} · {meta.viewport} · {meta.online ? t('support.contextOnline') : t('support.contextOffline')} · {meta.plan}
     </p>
   );

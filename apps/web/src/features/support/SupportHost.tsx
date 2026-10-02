@@ -53,7 +53,7 @@ export function SupportHost() {
           >
             <MessageCircle className="size-6" aria-hidden />
             {unread > 0 && (
-              <span className="absolute -end-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-bold leading-none text-white ring-2 ring-bg tnum" aria-hidden>
+              <span className="absolute -end-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-xs font-bold leading-none text-white ring-2 ring-bg tnum" aria-hidden>
                 {unreadBadge(unread)}
               </span>
             )}

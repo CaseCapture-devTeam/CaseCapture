@@ -23,7 +23,7 @@ const initials = (name: string) =>
 
 export function Avatar({ kind, name }: { kind: 'bot' | 'person'; name?: string }) {
   return (
-    <span aria-hidden className={cx('mt-auto grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-bold', kind === 'bot' ? 'bg-accent-soft text-accent-text' : 'bg-surface-3 text-ink-2')}>
+    <span aria-hidden className={cx('mt-auto grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold', kind === 'bot' ? 'bg-accent-soft text-accent-text' : 'bg-surface-3 text-ink-2')}>
       {kind === 'bot' ? <Bot className="size-4" /> : initials(name ?? '') || '·'}
     </span>
   );
@@ -119,16 +119,16 @@ function Bubble({
             <AlertCircle className="size-3.5" aria-hidden />
             {t('support.sendFailed')}
           </span>
-          <button type="button" onClick={() => onRetry?.(m.clientId!)} className="inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 font-semibold underline underline-offset-2">
+          <button type="button" onClick={() => onRetry?.(m.clientId!)} className="inline-flex min-h-11 items-center gap-1 rounded-md px-1.5 font-semibold underline underline-offset-2">
             <RotateCw className="size-3.5" aria-hidden />
             {t('support.retry')}
           </button>
-          <button type="button" onClick={() => onDiscard?.(m.clientId!)} className="min-h-8 rounded-md px-1.5 text-ink-3 underline underline-offset-2">
+          <button type="button" onClick={() => onDiscard?.(m.clientId!)} className="min-h-11 rounded-md px-1.5 text-ink-3 underline underline-offset-2">
             {t('support.discard')}
           </button>
         </span>
       ) : (
-        <span className="mt-0.5 px-1 text-[11.5px] text-ink-3 tnum">{m.local === 'sending' ? t('support.sending') : timeOf(m.createdAt, i18n.language)}</span>
+        <span className="mt-0.5 px-1 text-xs text-ink-3 tnum">{m.local === 'sending' ? t('support.sending') : timeOf(m.createdAt, i18n.language)}</span>
       )}
     </div>
   );

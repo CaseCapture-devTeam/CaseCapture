@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { AnimatePresence, motion } from 'motion/react';
+import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 interface LB {
@@ -22,6 +23,7 @@ export const useLightbox = create<LB>((set, get) => ({
 }));
 
 export function LightboxHost() {
+  const { t } = useTranslation();
   const { items, index, close, go } = useLightbox();
   const open = index >= 0 && items[index];
   useEffect(() => {
@@ -53,7 +55,7 @@ export function LightboxHost() {
               {index + 1} / {items.length}
               {items[index].caption ? ` · ${items[index].caption}` : ''}
             </span>
-            <button type="button" aria-label="Close" className="grid size-10 place-items-center rounded-full text-white hover:bg-white/10" onClick={close}>
+            <button type="button" aria-label={t('common.close')} className="grid size-11 place-items-center rounded-full text-white hover:bg-white/10" onClick={close}>
               <X className="size-5" />
             </button>
           </div>
@@ -71,10 +73,10 @@ export function LightboxHost() {
             />
             {items.length > 1 && (
               <>
-                <button type="button" aria-label="Previous" onClick={(e) => { e.stopPropagation(); go(-1); }} className="absolute start-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20">
+                <button type="button" aria-label={t('common.previous')} onClick={(e) => { e.stopPropagation(); go(-1); }} className="absolute start-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20">
                   <ChevronLeft className="size-5 rtl:rotate-180" />
                 </button>
-                <button type="button" aria-label="Next" onClick={(e) => { e.stopPropagation(); go(1); }} className="absolute end-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20">
+                <button type="button" aria-label={t('common.next')} onClick={(e) => { e.stopPropagation(); go(1); }} className="absolute end-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20">
                   <ChevronRight className="size-5 rtl:rotate-180" />
                 </button>
               </>

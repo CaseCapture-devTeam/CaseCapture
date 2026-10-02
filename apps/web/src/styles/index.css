@@ -20,7 +20,7 @@
   --border-strong: #cdd3dc;
   --text: #16191f;
   --text-2: #4a5361;
-  --text-3: #7a8494;
+  --text-3: #5c6879; /* 5.2:1 on --bg, 5.7:1 on --surface, 5.1:1 on --surface-2 */
   /* --accent is the fill behind white text, so it is the AA-safe cyan (4.52:1). The pure brand cyan
      #0896c0 (3.42:1 on white) lives in --brand-cyan and is for large text, icons and graphics only. */
   --accent: #0780a6;
@@ -82,7 +82,7 @@
   --border-strong: #334052;
   --text: #e8ecf1;
   --text-2: #a9b3c1;
-  --text-3: #778396;
+  --text-3: #8995a8; /* 6.3:1 on --bg, 5.4:1 on --surface-2, 4.8:1 on --surface-3 */
   --accent: #35c3ea;
   --accent-hover: #5fd0ef;
   --accent-soft: #0b2f3d;
@@ -201,6 +201,18 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   font-feature-settings: 'cv11', 'ss01';
+}
+/* iPhones zoom the page when a field with text under 16px is focused: every text field is 16px on touch screens. */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color']),
+  select {
+    min-height: 44px;
+  }
 }
 #root {
   min-height: 100dvh;

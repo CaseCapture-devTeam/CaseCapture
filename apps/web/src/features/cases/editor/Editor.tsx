@@ -34,6 +34,8 @@ export default function Editor() {
   useSpecialties((s) => s.custom);
   const scroller = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery('(min-width: 1024px)');
+  // From 640px up everything fits in one row; on a phone the secondary controls move to a second compact row.
+  const roomy = useMediaQuery('(min-width: 640px)');
   const keyboardOpen = useKeyboardOpen();
 
   useEffect(() => {
@@ -121,39 +123,57 @@ export default function Editor() {
   return (
     <div className="flex h-dvh flex-col">
       {/* Top bar */}
-      <header className="z-[var(--z-sticky)] flex h-16 shrink-0 items-center gap-2 border-b border-line bg-surface px-2 sm:gap-3 sm:px-4">
-        {/* Phones have no side rail: this opens the same menu the rail expands into. */}
-        <button
-          type="button"
-          onClick={() => useNavMenu.getState().show('start')}
-          aria-label={t('nav.menu')}
-          aria-haspopup="dialog"
-          title={t('nav.menu')}
-          className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2 md:hidden"
-        >
-          <MenuIcon className="size-5" />
-        </button>
-        <Link to="/cases" aria-label={t('nav.cases')} className="grid size-10 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2">
-          <ArrowLeft className="size-5 rtl:rotate-180" />
-        </Link>
-        <SpecialtyIcon id={sp.id} size="sm" className="hidden sm:grid" />
-        <div className="min-w-0 flex-1">
-          <div data-patient-field className="truncate text-[15.5px] font-bold leading-tight text-ink">{c.patient.name || t('editor.untitled')}</div>
-          <div className="flex items-center gap-2 truncate text-[12.5px] text-ink-3">
-            <span className="truncate">{ar ? sp.nameAr : sp.name} · {c.casetype}</span>
-            <SaveStatus />
+      <header className="z-[var(--z-sticky)] shrink-0 border-b border-line bg-surface">
+        <div className="flex h-16 items-center gap-2 px-2 sm:gap-3 sm:px-4">
+          {/* Phones have no side rail: this opens the same menu the rail expands into. */}
+          <button
+            type="button"
+            onClick={() => useNavMenu.getState().show('start')}
+            aria-label={t('nav.menu')}
+            aria-haspopup="dialog"
+            title={t('nav.menu')}
+            className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2 md:hidden"
+          >
+            <MenuIcon className="size-5" />
+          </button>
+          <Link to="/cases" aria-label={t('nav.cases')} className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2">
+            <ArrowLeft className="size-5 rtl:rotate-180" />
+          </Link>
+          <SpecialtyIcon id={sp.id} size="sm" className="hidden sm:grid" />
+          <div className="min-w-0 flex-1 max-sm:min-w-[40%]">
+            <div data-patient-field title={c.patient.name || undefined} className="truncate text-[15.5px] font-bold leading-tight text-ink">{c.patient.name || t('editor.untitled')}</div>
+            <div className="flex items-center gap-2 truncate text-[12.5px] text-ink-3">
+              <span className="truncate">{ar ? sp.nameAr : sp.name} · {c.casetype}</span>
+              {roomy && <SaveStatus />}
+            </div>
           </div>
+          {roomy && (
+            <>
+              <div className="flex items-center">
+                <UndoRedo />
+              </div>
+              <HelpButton />
+              <SyncIndicator iconOnly={!wide} />
+              <CaseMenu />
+            </>
+          )}
+          {current !== 'export' && (
+            <Button variant="primary" icon={<FileDown className="size-4" />} onClick={() => go('export')} aria-label={t('editor.export')}>
+              <span className="max-[359px]:hidden">{t('editor.export')}</span>
+            </Button>
+          )}
         </div>
-        <div className="hidden items-center sm:flex">
-          <UndoRedo />
-        </div>
-        <HelpButton />
-        <SyncIndicator iconOnly={!wide} />
-        <CaseMenu />
-        {current !== 'export' && (
-          <Button variant="primary" icon={<FileDown className="size-4" />} onClick={() => go('export')} className="hidden sm:inline-flex">
-            {t('editor.export')}
-          </Button>
+        {!roomy && (
+          <div className="flex h-11 items-center justify-between gap-1 border-t border-line/60 px-3">
+            <div className="min-w-0 truncate text-[12.5px] text-ink-3">
+              <SaveStatus lead={false} />
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <HelpButton />
+              <SyncIndicator iconOnly />
+              <CaseMenu />
+            </div>
+          </div>
         )}
       </header>
 
@@ -212,7 +232,7 @@ export default function Editor() {
                       if (on && el) el.scrollIntoView({ block: 'nearest', inline: 'center' });
                     }}
                     className={cx(
-                      'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150',
+                      'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 pointer-coarse:h-11',
                       on ? 'bg-accent text-on-accent' : done ? 'bg-accent-soft text-accent-text' : 'bg-surface-2 text-ink-2',
                     )}
                   >
@@ -226,6 +246,9 @@ export default function Editor() {
 
           <div className="flex min-h-0 flex-1">
             <div ref={scroller} className="scroll-thin min-w-0 flex-1 overflow-y-auto [overflow-anchor:auto]">
+              <h1 className="sr-only">
+                {c.patient.name || t('editor.untitled')} — {t(`steps.${current}`)}
+              </h1>
               {current !== 'photos' && current !== 'export' && <PhotoStrip />}
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
@@ -342,17 +365,18 @@ function UndoRedo() {
   );
 }
 
-function SaveStatus() {
+function SaveStatus({ lead = true }: { lead?: boolean }) {
   const { t } = useTranslation();
   const save = useEditor((s) => s.save);
   const savedAt = useEditor((s) => s.savedAt);
   const rel = useRelativeTime();
   useTick(20_000);
-  if (save === 'saving') return <span className="shrink-0 text-ink-3">· {t('common.saving')}</span>;
-  if (save === 'error') return <span className="shrink-0 text-danger">· !</span>;
+  const dot = lead ? '· ' : '';
+  if (save === 'saving') return <span className="shrink-0 text-ink-3">{dot}{t('common.saving')}</span>;
+  if (save === 'error') return <span className="shrink-0 text-danger">{dot}!</span>;
   return (
     <span className="inline-flex shrink-0 items-center gap-1 text-ink-3" title={t('common.saved')}>
-      · <Cloud className="size-3.5" /> {rel(savedAt)}
+      {dot}<Cloud className="size-3.5" /> {rel(savedAt)}
     </span>
   );
 }

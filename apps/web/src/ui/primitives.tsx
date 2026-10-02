@@ -15,8 +15,8 @@ const variants: Record<Variant, string> = {
   danger: 'bg-danger text-white hover:brightness-110 active:translate-y-px',
 };
 const sizes: Record<Size, string> = {
-  sm: 'h-8 px-3 text-[13px] gap-1.5 rounded-lg',
-  md: 'h-10 px-4 text-sm gap-2 rounded-[10px]',
+  sm: 'h-8 px-3 text-[13px] gap-1.5 rounded-lg pointer-coarse:h-11',
+  md: 'h-10 px-4 text-sm gap-2 rounded-[10px] pointer-coarse:h-11',
   lg: 'h-12 px-5 text-[15px] gap-2 rounded-xl',
 };
 
@@ -56,7 +56,8 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonProps & { label: s
   { label, className, size = 'md', variant = 'ghost', children, ...rest },
   ref,
 ) {
-  const dim = size === 'sm' ? 'size-8' : size === 'lg' ? 'size-12' : 'size-10';
+  // 32/40px with a mouse; 44px minimum on touch screens (the hit area is the button itself).
+  const dim = size === 'sm' ? 'size-8 pointer-coarse:size-11' : size === 'lg' ? 'size-12' : 'size-10 pointer-coarse:size-11';
   return (
     <Button ref={ref} aria-label={label} title={label} variant={variant} size={size} className={cx('!px-0', dim, className)} {...rest}>
       {children}
@@ -73,7 +74,7 @@ export function Card({ className, children, as: As = 'div', ...rest }: { classNa
 }
 
 export const inputCls =
-  'w-full rounded-[10px] border border-line bg-surface px-3.5 text-[15px] text-ink placeholder:text-ink-3 ' +
+  'w-full rounded-[10px] border border-line bg-surface px-3.5 text-[15px] pointer-coarse:text-[16px] text-ink placeholder:text-ink-3 ' +
   'transition-[border-color,box-shadow] duration-150 hover:border-line-strong ' +
   'focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent/20 disabled:opacity-50';
 
@@ -100,7 +101,7 @@ export function Field({ label, hint, htmlFor, children, className, aside }: { la
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, className, size = 'md' }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; className?: string; size?: 'sm' | 'md' | 'lg' }) {
+export function Segmented<T extends string>({ value, options, onChange, className, size = 'md' }: { value: T; options: { value: T; label: ReactNode; ariaLabel?: string }[]; onChange: (v: T) => void; className?: string; size?: 'sm' | 'md' | 'lg' }) {
   return (
     <div role="radiogroup" className={cx('inline-flex flex-wrap gap-1 rounded-xl bg-surface-2 p-1', className)}>
       {options.map((o) => (
@@ -109,10 +110,11 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
           type="button"
           role="radio"
           aria-checked={value === o.value}
+          aria-label={o.ariaLabel}
           onClick={() => onChange(o.value)}
           className={cx(
             'rounded-[9px] font-semibold transition-[background-color,color,box-shadow] duration-150',
-            size === 'sm' ? 'px-2.5 py-1 text-[12.5px]' : size === 'lg' ? 'min-h-11 px-4 text-[14px]' : 'px-3.5 py-1.5 text-[13.5px]',
+            size === 'sm' ? 'px-2.5 py-1 text-[12.5px] pointer-coarse:min-h-11 pointer-coarse:min-w-11' : size === 'lg' ? 'min-h-11 px-4 text-[14px]' : 'px-3.5 py-1.5 text-[13.5px] pointer-coarse:min-h-11',
             value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-ink-3 hover:text-ink',
           )}
         >

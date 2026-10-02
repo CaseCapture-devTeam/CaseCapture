@@ -32,6 +32,7 @@ export function FindingsStep() {
         <ChipInput
           field={field}
           presets={sp.findings}
+          label={t('steps.findings')}
           values={values}
           onChange={onChange}
           context={caseValues(c)}

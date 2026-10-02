@@ -494,7 +494,7 @@ export function ExportStep() {
                       <span className={cx('block text-[14px] font-semibold', locked ? 'text-ink-3' : 'text-ink')}>
                         {t(`exportPage.${f}`)}
                       </span>
-                      <span className="block truncate text-[12px] leading-snug text-ink-3">
+                      <span className="line-clamp-2 block text-[12px] leading-snug text-ink-3">
                         {locked
                           ? f === 'html' && !globalFeatures.htmlExport
                             ? t('appConfig.featureOff')
@@ -556,8 +556,8 @@ export function ExportStep() {
                   })}
                 </div>
               </Field>
-              <Field label={t('exportPage.style')}>
-                <select value={c.output.design} onChange={(e) => setOutput('design', e.target.value)} className={cx(inputCls, 'h-10')}>
+              <Field label={t('exportPage.style')} htmlFor="export-design">
+                <select id="export-design" value={c.output.design} onChange={(e) => setOutput('design', e.target.value)} className={cx(inputCls, 'h-10')}>
                   {Object.entries(DESIGNS).map(([id, d]) => (
                     <option key={id} value={id} disabled={!access.allows('design', id)}>
                       {optionLabel('design', id, d.name)}
@@ -565,8 +565,9 @@ export function ExportStep() {
                   ))}
                 </select>
               </Field>
-              <Field label={t('exportPage.transition')}>
+              <Field label={t('exportPage.transition')} htmlFor="export-transition">
                 <select
+                  id="export-transition"
                   value={c.output.transition}
                   onChange={(e) => setOutput('transition', e.target.value)}
                   className={cx(inputCls, 'h-10')}
@@ -596,13 +597,14 @@ export function ExportStep() {
             <Card className="p-4 sm:p-5">
               <SectionTitle title={t('exportPage.webDesign')} />
               <div className="flex flex-col gap-4">
-                <Field label={t('exportPage.webStyle')}>
+                <Field label={t('exportPage.webStyle')} htmlFor="export-istyle">
                   <div className="flex items-center gap-2">
                     <span className="flex size-9 shrink-0 overflow-hidden rounded-lg border border-line">
                       <span className="w-1/2" style={{ background: `#${ISTYLES[c.output.istyle]?.bg ?? '000'}` }} />
                       <span className="w-1/2" style={{ background: `#${ISTYLES[c.output.istyle]?.a ?? '000'}` }} />
                     </span>
                     <select
+                      id="export-istyle"
                       value={c.output.istyle}
                       onChange={(e) => setOutput('istyle', e.target.value)}
                       className={cx(inputCls, 'h-10 flex-1')}
@@ -615,8 +617,8 @@ export function ExportStep() {
                     </select>
                   </div>
                 </Field>
-                <Field label={t('exportPage.motion')}>
-                  <select value={c.output.motion} onChange={(e) => setOutput('motion', e.target.value)} className={cx(inputCls, 'h-10')}>
+                <Field label={t('exportPage.motion')} htmlFor="export-motion">
+                  <select id="export-motion" value={c.output.motion} onChange={(e) => setOutput('motion', e.target.value)} className={cx(inputCls, 'h-10')}>
                     {Object.entries(MOTIONS).map(([id, m]) => (
                       <option key={id} value={id} disabled={!access.allows('motion', id)}>
                         {optionLabel('motion', id, m.name)}
@@ -624,8 +626,8 @@ export function ExportStep() {
                     ))}
                   </select>
                 </Field>
-                <Field label={t('exportPage.font')}>
-                  <select value={c.output.ifont} onChange={(e) => setOutput('ifont', e.target.value)} className={cx(inputCls, 'h-10')}>
+                <Field label={t('exportPage.font')} htmlFor="export-ifont">
+                  <select id="export-ifont" value={c.output.ifont} onChange={(e) => setOutput('ifont', e.target.value)} className={cx(inputCls, 'h-10')}>
                     {Object.entries(FONT_NAMES).map(([id, name]) => (
                       <option key={id} value={id} disabled={!access.allows('ifont', id)}>
                         {optionLabel('ifont', id, name)}
@@ -633,8 +635,8 @@ export function ExportStep() {
                     ))}
                   </select>
                 </Field>
-                <Field label={t('exportPage.arrange')}>
-                  <select value={c.output.arrange} onChange={(e) => setOutput('arrange', e.target.value)} className={cx(inputCls, 'h-10')}>
+                <Field label={t('exportPage.arrange')} htmlFor="export-arrange">
+                  <select id="export-arrange" value={c.output.arrange} onChange={(e) => setOutput('arrange', e.target.value)} className={cx(inputCls, 'h-10')}>
                     {Object.entries(ARRANGES).map(([id, a]) => (
                       <option key={id} value={id} disabled={!access.allows('arrange', id)}>
                         {optionLabel('arrange', id, a.name)}
@@ -642,8 +644,8 @@ export function ExportStep() {
                     ))}
                   </select>
                 </Field>
-                <Field label={t('exportPage.bg')}>
-                  <select value={c.output.bgfx} onChange={(e) => setOutput('bgfx', e.target.value)} className={cx(inputCls, 'h-10')}>
+                <Field label={t('exportPage.bg')} htmlFor="export-bgfx">
+                  <select id="export-bgfx" value={c.output.bgfx} onChange={(e) => setOutput('bgfx', e.target.value)} className={cx(inputCls, 'h-10')}>
                     {Object.entries(BGFX).map(([id, b]) => (
                       <option key={id} value={id} disabled={!access.allows('bgfx', id)}>
                         {optionLabel('bgfx', id, b.name)}

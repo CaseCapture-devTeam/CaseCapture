@@ -16,7 +16,7 @@ const ar = {
   },
   common: {
     save: 'حفظ', cancel: 'إلغاء', close: 'إغلاق', delete: 'حذف', remove: 'إزالة', add: 'إضافة', edit: 'تعديل', done: 'تم',
-    back: 'رجوع', next: 'التالي', undo: 'تراجع', redo: 'إعادة', search: 'بحث', optional: 'اختياري', open: 'فتح', rename: 'إعادة تسمية',
+    back: 'رجوع', previous: 'السابق', next: 'التالي', undo: 'تراجع', redo: 'إعادة', search: 'بحث', optional: 'اختياري', open: 'فتح', rename: 'إعادة تسمية',
     duplicate: 'نسخ', restore: 'استعادة', more: 'المزيد', saved: 'تم الحفظ', saving: 'جارٍ الحفظ…', justNow: 'الآن', yes: 'نعم', no: 'لا',
     confirm: 'تأكيد', reset: 'إعادة ضبط', loading: 'جارٍ التحميل…', none: 'بدون', all: 'الكل', copy: 'نسخ', copied: 'تم النسخ', retry: 'حاول مرة أخرى',
     somethingFailed: 'حدث خطأ ما. يُرجى المحاولة مرة أخرى.',

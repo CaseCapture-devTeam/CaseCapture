@@ -369,4 +369,9 @@ describe('ChipInput edit and reorder', () => {
       expect(texts()).toEqual(['C', 'A', 'B']);
     });
   });
+
+  it('names the text box after the section it belongs to', () => {
+    const el = mount(<ChipInput field="test|field" presets={[]} values={[]} onChange={() => undefined} label="Extractions" />);
+    expect(el.querySelector('input')!.getAttribute('aria-label')).toBe('Extractions');
+  });
 });

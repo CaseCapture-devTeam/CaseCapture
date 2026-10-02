@@ -135,7 +135,7 @@ export function AppShell() {
           <div className="grid h-16 grid-cols-5 items-center">
             <Tab to="/" end icon={<Home className="size-[22px]" />} label={t('nav.home')} />
             <Tab to="/cases" icon={<FolderOpen className="size-[22px]" />} label={t('nav.cases')} />
-            <button type="button" onClick={showNew} aria-label={t('nav.newCase')} className="flex flex-col items-center gap-0.5 text-[11px] font-semibold text-accent-text">
+            <button type="button" onClick={showNew} aria-label={t('nav.newCase')} className="flex h-full flex-col items-center justify-center gap-0.5 text-xs font-semibold text-accent-text">
               <span className="grid size-9 place-items-center rounded-xl bg-accent text-on-accent shadow-sm">
                 <Plus className="size-5" />
               </span>
@@ -146,7 +146,7 @@ export function AppShell() {
               onClick={() => showMenu('end')}
               aria-haspopup="dialog"
               aria-expanded={menuOpen}
-              className="flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-ink-3 transition-colors duration-150 hover:text-ink"
+              className="flex h-full flex-col items-center justify-center gap-0.5 text-xs font-semibold text-ink-3 transition-colors duration-150 hover:text-ink"
             >
               <MenuIcon className="size-[22px]" />
               {t('nav.menu')}
@@ -439,7 +439,7 @@ function Tab({ to, icon, label, end }: { to: string; icon: React.ReactNode; labe
       to={to}
       end={end}
       className={({ isActive }) =>
-        cx('flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors duration-150', isActive ? 'text-accent-text' : 'text-ink-3')
+        cx('flex h-full flex-col items-center justify-center gap-0.5 text-xs font-semibold transition-colors duration-150', isActive ? 'text-accent-text' : 'text-ink-3')
       }
     >
       {icon}

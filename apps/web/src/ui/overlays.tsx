@@ -3,7 +3,7 @@ import * as RMenu from '@radix-ui/react-dropdown-menu';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { create } from 'zustand';
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, IconButton, cx } from './primitives';
 
@@ -27,6 +27,21 @@ export function Dialog({
 }) {
   const { t } = useTranslation();
   const w = { sm: 'sm:max-w-md', md: 'sm:max-w-xl', lg: 'sm:max-w-3xl', xl: 'sm:max-w-5xl' }[size];
+  // Remember what had focus when the dialog opened (the button that opened it) and give focus back when it closes,
+  // also for dialogs opened from a store (no Radix trigger) — otherwise keyboard focus falls to the page background.
+  const opener = useRef<HTMLElement | null>(null);
+  if (open && !opener.current && typeof document !== 'undefined') {
+    const a = document.activeElement;
+    if (a instanceof HTMLElement && a !== document.body) opener.current = a;
+  }
+  useEffect(() => {
+    if (open) return;
+    const el = opener.current;
+    opener.current = null;
+    if (!el || !el.isConnected) return;
+    const a = document.activeElement;
+    if (!a || a === document.body || a.closest('[role="dialog"]')) el.focus({ preventScroll: true });
+  }, [open]);
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <AnimatePresence>
@@ -41,7 +56,14 @@ export function Dialog({
                 transition={{ duration: 0.16 }}
               />
             </RDialog.Overlay>
-            <RDialog.Content asChild forceMount>
+            <RDialog.Content
+              asChild
+              forceMount
+              onCloseAutoFocus={(e) => {
+                // We already returned focus to the opener; stop Radix sending it to the page background.
+                e.preventDefault();
+              }}
+            >
               <motion.div
                 className={cx(
                   'fixed z-[var(--z-modal)] flex max-h-[92dvh] w-full flex-col bg-surface shadow-lg outline-none',

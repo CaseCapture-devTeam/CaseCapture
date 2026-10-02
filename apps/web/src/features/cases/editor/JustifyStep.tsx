@@ -98,6 +98,7 @@ function JustifyItem({ sp, label, value }: { sp: string; label: string; value: s
       <ChipInput
         field={field}
         presets={match?.why ?? []}
+        label={`${label}: ${value}`}
         suggest={{ pool: `${sp}|why.`, poolPresets: spData.plan.flatMap((r) => r.why ?? []) }}
         values={values}
         onChange={(next) =>

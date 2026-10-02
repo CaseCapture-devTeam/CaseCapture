@@ -157,11 +157,11 @@ function ProfileTab() {
       <Card className="p-4 sm:p-5">
         <SectionTitle title={t('settings.profile')} />
         <div className="flex flex-col gap-4">
-          <Field label={t('settings.doctor')} hint={t('settings.doctorHint')}>
-            <Input value={settings.doctor} onChange={(e) => useSettings.getState().patch({ doctor: e.target.value })} />
+          <Field label={t('settings.doctor')} hint={t('settings.doctorHint')} htmlFor="profile-doctor">
+            <Input id="profile-doctor" value={settings.doctor} onChange={(e) => useSettings.getState().patch({ doctor: e.target.value })} />
           </Field>
-          <Field label={t('settings.clinic')} hint={t('settings.clinicHint')}>
-            <Input value={settings.clinic} onChange={(e) => useSettings.getState().patch({ clinic: e.target.value })} />
+          <Field label={t('settings.clinic')} hint={t('settings.clinicHint')} htmlFor="profile-clinic">
+            <Input id="profile-clinic" value={settings.clinic} onChange={(e) => useSettings.getState().patch({ clinic: e.target.value })} />
           </Field>
           <Field label={t('settings.logo')} hint={t('settings.logoHint')}>
             <div className="flex flex-wrap items-center gap-3">

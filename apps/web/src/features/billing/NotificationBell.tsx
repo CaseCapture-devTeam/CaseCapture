@@ -61,7 +61,7 @@ export function NotificationBell({ variant = 'icon', compact = false }: { varian
             aria-label={label}
             title={t('bell.label')}
             className={cx(
-              'flex h-10 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium text-rail-text',
+              'flex h-10 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium text-rail-text pointer-coarse:h-11',
               'transition-[background-color,color] duration-150 hover:bg-rail-active/70 hover:text-white data-[state=open]:bg-rail-active data-[state=open]:text-white',
               compact ? 'justify-center' : 'justify-start',
             )}

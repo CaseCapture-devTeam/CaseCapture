@@ -216,8 +216,8 @@ export default function Library() {
             setPref('cc.view', v);
           }}
           options={[
-            { value: 'grid', label: <LayoutGrid className="size-4" aria-label={t('library.grid')} /> },
-            { value: 'list', label: <List className="size-4" aria-label={t('library.list')} /> },
+            { value: 'grid', ariaLabel: t('library.grid'), label: <LayoutGrid className="size-4" aria-hidden /> },
+            { value: 'list', ariaLabel: t('library.list'), label: <List className="size-4" aria-hidden /> },
           ]}
         />
       </div>

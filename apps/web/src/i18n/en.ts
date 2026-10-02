@@ -14,7 +14,7 @@ const en = {
   },
   common: {
     save: 'Save', cancel: 'Cancel', close: 'Close', delete: 'Delete', remove: 'Remove', add: 'Add', edit: 'Edit', done: 'Done',
-    back: 'Back', next: 'Next', undo: 'Undo', redo: 'Redo', search: 'Search', optional: 'optional', open: 'Open', rename: 'Rename',
+    back: 'Back', previous: 'Previous', next: 'Next', undo: 'Undo', redo: 'Redo', search: 'Search', optional: 'optional', open: 'Open', rename: 'Rename',
     duplicate: 'Duplicate', restore: 'Restore', more: 'More', saved: 'Saved', saving: 'Saving…', justNow: 'just now', yes: 'Yes', no: 'No',
     confirm: 'Confirm', reset: 'Reset', loading: 'Loading…', none: 'None', all: 'All', copy: 'Copy', copied: 'Copied', retry: 'Try again',
     somethingFailed: 'Something went wrong. Please try again.',

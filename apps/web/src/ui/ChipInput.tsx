@@ -46,6 +46,8 @@ interface Props {
   /** Other values in the case, to boost co-occurring suggestions. */
   context?: readonly string[];
   placeholder?: string;
+  /** Accessible name of the text box (the section or column it belongs to), so a screen reader does not just hear "Add a value". */
+  label?: string;
   /** How many suggestion chips to show before "show more". */
   visible?: number;
   /** Render chips with a flag style (findings). */
@@ -92,7 +94,7 @@ const stopTouchScroll = (e: TouchEvent) => {
   if (e.cancelable) e.preventDefault();
 };
 
-export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, visible = 10, renderChipExtra, chipTone, reorderable, editable }: Props) {
+export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipTone, reorderable, editable }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -492,7 +494,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                           title={t('chips.edit')}
                           aria-label={`${t('chips.edit')} ${v.text}`}
                           onClick={() => startEdit(i)}
-                          className="grid h-7 w-7 shrink-0 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 pointer-coarse:h-11 pointer-coarse:w-9"
+                          className="grid h-7 w-7 shrink-0 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 pointer-coarse:h-11 pointer-coarse:w-11"
                         >
                           <Pencil className="size-3.5" />
                         </button>
@@ -502,7 +504,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                         data-chip-action
                         aria-label={`${t('common.remove')} ${v.text}`}
                         onClick={() => remove(i)}
-                        className="me-1 grid size-7 shrink-0 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 pointer-coarse:size-9"
+                        className="me-1 grid size-7 shrink-0 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 pointer-coarse:size-11"
                       >
                         <X className="size-3.5" />
                       </button>
@@ -549,6 +551,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
           onFocus={() => setOpen(true)}
           onBlur={onBlur}
           placeholder={placeholder ?? t('chips.typeEnter')}
+          aria-label={label}
           className={cx(inputCls, 'h-11', text.trim() && 'pe-24')}
           role="combobox"
           aria-expanded={open && matches.length > 0}

@@ -172,7 +172,7 @@ export function Dashboard() {
                     className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3 text-start transition-[border-color,transform] duration-150 hover:-translate-y-0.5 hover:border-accent/50"
                   >
                     <SpecialtyIcon id={id} size="sm" />
-                    <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{ar ? sp.nameAr : sp.name}</span>
+                    <span className="line-clamp-2 min-w-0 flex-1 break-words text-[14px] font-semibold leading-snug text-ink">{ar ? sp.nameAr : sp.name}</span>
                     <Plus className="size-4 text-ink-3" />
                   </button>
                 );
@@ -184,7 +184,7 @@ export function Dashboard() {
           <section className="mt-9">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-[15px] font-bold text-ink">{t('dashboard.recent')}</h2>
-              <Link to="/cases" className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-accent-text hover:underline">
+              <Link to="/cases" className="inline-flex min-h-11 items-center gap-1 text-[13.5px] font-semibold text-accent-text hover:underline">
                 <FolderOpen className="size-4" />
                 {t('dashboard.viewAll')}
               </Link>

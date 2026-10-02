@@ -1,8 +1,8 @@
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
-import { ConfirmHost, Menu, confirmDialog } from './overlays';
+import { ConfirmHost, Dialog, Menu, confirmDialog } from './overlays';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -95,5 +95,34 @@ describe('confirm dialogs', () => {
     const cancel = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Cancel')!;
     await act(async () => cancel.click());
     expect(second).toBe(false);
+  });
+});
+
+describe('Dialog', () => {
+  it('gives focus back to the button that opened it when it closes', async () => {
+    function Host() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button id="opener" onClick={() => setOpen(true)}>
+            Recharge
+          </button>
+          <Dialog open={open} onOpenChange={setOpen} title="Recharge credits" />
+        </>
+      );
+    }
+    mount(<Host />);
+    const opener = document.getElementById('opener') as HTMLButtonElement;
+    opener.focus();
+    await act(async () => opener.click());
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+    expect(document.activeElement).not.toBe(opener);
+
+    const close = document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]')!;
+    await act(async () => close.click());
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(document.activeElement).toBe(opener);
   });
 });

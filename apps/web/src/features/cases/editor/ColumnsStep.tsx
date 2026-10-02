@@ -42,6 +42,7 @@ export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
               <ChipInput
                 field={`${c.specialty}|${kind}.${i}`}
                 presets={col.presets}
+                label={col.label}
                 values={values}
                 onChange={(next) => setColumn(i, next)}
                 highlightable
