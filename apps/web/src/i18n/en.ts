@@ -365,6 +365,8 @@ const en = {
   },
   invite: {
     title: 'Invite a colleague', cases_one: '{{count}} free case', cases_other: '{{count}} free cases',
+    chip_one: 'Invite & get {{count}} free case', chip_other: 'Invite & get {{count}} free cases',
+    chipShort_one: 'Get {{count}} free case', chipShort_other: 'Get {{count}} free cases',
     headline_one: 'Invite a colleague, get {{count}} free case', headline_other: 'Invite a colleague, get {{count}} free cases',
     body_one: 'Your colleague gets {{count}} extra free case. Yours arrive when {{when}}.',
     body_other: 'Your colleague gets {{count}} extra free cases. Yours arrive when {{when}}.',
@@ -380,7 +382,6 @@ const en = {
     stats_register: '{{invited}} invited · {{joined}} joined', stats_first_export: '{{invited}} invited · {{joined}} exported a first case', stats_first_payment: '{{invited}} invited · {{joined}} made a first payment', statsEmpty: 'No one invited yet',
     capReached_one: 'You reached this month’s limit of {{count}} rewarded invite. It starts again next month.',
     capReached_other: 'You reached this month’s limit of {{count}} rewarded invites. It starts again next month.',
-    loading: 'Loading your invite link', error: 'We could not load your invite link.', offline: 'Connect to the internet to see your invite link.', retry: 'Try again',
     rewardInviter_register: 'Your colleague registered. You got {{cases}}!', rewardInviter_first_export: 'Your colleague exported their first case. You got {{cases}}!', rewardInviter_first_payment: 'Your colleague made their first payment. You got {{cases}}!', rewardInvitee: 'Welcome gift: {{cases}} added to your credits.',
     registerLine_one: 'Invited by a colleague. You get {{count}} extra free case {{after}}.',
     registerLine_other: 'Invited by a colleague. You get {{count}} extra free cases {{after}}.',

@@ -3,7 +3,7 @@ import type { ReferralDto } from '@casecapture/shared';
 import { authedCall, isApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
 
-/** The dentist's invite data (code, reward sizes, counters), shared by the Dashboard card and the Plans page card. */
+/** The dentist's invite data (code, reward sizes, counters), shared by every invite chip (Home, Cases, Plans) and the pop-up they open. */
 
 export type ReferralState = 'idle' | 'loading' | 'ready' | 'error' | 'offline';
 

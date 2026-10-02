@@ -1,6 +1,6 @@
 import type { ReferralDto } from '@casecapture/shared';
 
-/** Pure helpers for the "Invite a colleague" card (no React, no network). */
+/** Pure helpers for the "Invite a colleague" chip and pop-up (no React, no network). */
 
 /** The WhatsApp link that opens a chat picker with the message filled in. */
 export const whatsappShareUrl = (text: string): string => `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -10,7 +10,7 @@ export function inviteLink(code: string, origin: string): string {
   return `${origin.replace(/\/+$/, '')}/register?ref=${encodeURIComponent(code)}`;
 }
 
-/** What the dentist can still do with the card: show it, or nothing when invites are off or there is no code. */
+/** Whether the invite chip shows: only when invites are on and the dentist has a code. */
 export function inviteVisible(r: Pick<ReferralDto, 'enabled' | 'code'> | null): boolean {
   return !!r && r.enabled && !!r.code;
 }

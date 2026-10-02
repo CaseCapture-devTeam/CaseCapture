@@ -5,7 +5,8 @@ import { ArrowLeft } from 'lucide-react';
 import { PageHeader } from '@/ui/primitives';
 import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
-import { InviteCard } from '@/features/referral/InviteCard';
+import { InviteChip } from '@/features/referral/InviteChip';
+import { useInviteData } from '@/features/referral/useInviteData';
 import { StatusHero } from './StatusHero';
 import { TrackCards } from './TrackCards';
 import { PlansSection } from './PlansSection';
@@ -27,6 +28,8 @@ export default function SubscriptionPage() {
   const { t } = useTranslation();
   const loc = useLocation();
   const online = useSession((s) => s.online);
+  // Make room for the chip in the page header only when it will show (invites on for this dentist).
+  const canInvite = useInviteData().visible;
   const waitingApproval = useBilling((s) => (s.requests ?? []).some((r) => r.status === 'pending'));
 
   useEffect(() => {
@@ -68,12 +71,11 @@ export default function SubscriptionPage() {
         <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
         {t('nav.home')}
       </Link>
-      <PageHeader title={t('subscription.title')} subtitle={t('subscription.subtitle')} />
+      <PageHeader title={t('subscription.title')} subtitle={t('subscription.subtitle')} actions={canInvite ? <InviteChip /> : undefined} />
 
       <div className="mt-6 flex flex-col gap-12">
         <StatusHero />
         <TrackCards id={PLANS_ID} />
-        <InviteCard />
         <PlansSection id="more-plans" />
         <RequestsSection />
         <HistorySection />

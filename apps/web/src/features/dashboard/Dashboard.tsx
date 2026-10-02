@@ -17,7 +17,7 @@ import { QuotaChip } from '@/features/sync/QuotaChip';
 import { WalletChip } from '@/features/sync/WalletChip';
 import { useAppConfig } from '@/features/appconfig/store';
 import { toast } from '@/ui/overlays';
-import { InviteCard } from '@/features/referral/InviteCard';
+import { InviteChip } from '@/features/referral/InviteChip';
 import { ChecklistCard } from '@/features/engagement/ChecklistCard';
 import { MonthSummaryCard } from '@/features/engagement/MonthSummaryCard';
 import { checklistState, shouldShowChecklist, stepPath, type ChecklistStep } from '@/features/engagement/checklist';
@@ -116,6 +116,7 @@ export function Dashboard() {
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <QuotaChip />
             <WalletChip />
+            <InviteChip />
           </div>
         </div>
         <Button
@@ -140,9 +141,6 @@ export function Dashboard() {
           </Button>
         )}
       </header>
-
-      {/* Invite a colleague: right under the greeting, above everything else (compact; the New case button stays in the hero above). */}
-      <InviteCard className="mt-5" />
 
       {cases.length > 0 && (showChecklist || (summaryOpen && canShowSummary && summary)) && (
         <div className="mt-6 grid gap-4">

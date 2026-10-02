@@ -41,34 +41,43 @@ async function render() {
 }
 
 describe('Dashboard', () => {
-  it('shows the Invite card right under the greeting heading, above the empty state, and keeps a New case button before it', async () => {
+  it('shows the invite chip in the hero next to the free-cases chips and the New case button, not as a card', async () => {
     await render();
-    const heading = host!.querySelector('h1');
-    const invite = host!.querySelector('[aria-labelledby="invite-title"]');
-    expect(heading).not.toBeNull();
-    expect(invite).not.toBeNull();
-    // Document order: the page heading comes first, then the invite card.
-    expect(heading!.compareDocumentPosition(invite!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const chip = host!.querySelector<HTMLButtonElement>('[data-invite-chip]');
+    expect(chip).not.toBeNull();
+    expect(chip!.textContent).toBe('Invite & get 2 free cases');
+    // Only one chip on the page, and the old full card is gone.
+    expect(host!.querySelectorAll('[data-invite-chip]')).toHaveLength(1);
+    expect(host!.querySelector('[aria-labelledby="invite-title"]')).toBeNull();
+    expect(host!.querySelector('input[readonly]')).toBeNull();
 
-    // With zero cases, the empty state and the privacy line come after the card.
+    // It sits in the brand hero (before the greeting heading), and the New case button is in the same hero.
+    const heading = host!.querySelector('h1')!;
+    expect(chip!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    let hero: HTMLElement | null = chip!.parentElement;
+    while (hero && ![...hero.querySelectorAll('button')].some((b) => /new case/i.test(b.textContent ?? ''))) hero = hero.parentElement;
+    expect(hero).not.toBeNull();
+    expect(hero!.contains(heading)).toBe(false);
+
+    // The empty state and the privacy line are still on the page.
     const text = host!.textContent ?? '';
-    expect(i18n.t('dashboard.emptyTitle').length).toBeGreaterThan(0);
-    expect(text.indexOf(i18n.t('dashboard.emptyTitle'))).toBeGreaterThan(text.indexOf('Invite a colleague'));
-    expect(text.indexOf(i18n.t('dashboard.privacy'))).toBeGreaterThan(text.indexOf('Invite a colleague'));
+    expect(text).toContain(i18n.t('dashboard.emptyTitle'));
+    expect(text).toContain(i18n.t('dashboard.privacy'));
+  });
 
-    // The primary action is still obvious: a New case button exists above the card (the hero), and one in the empty state.
-    const newCaseButtons = [...host!.querySelectorAll('button')].filter((b) => /new case/i.test(b.textContent ?? ''));
-    expect(newCaseButtons.length).toBeGreaterThanOrEqual(1);
-    expect(newCaseButtons[0]!.compareDocumentPosition(invite!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    expect(invite!.textContent).toContain('Invite a colleague, get 2 free cases');
-    // Only one card on the page (it moved, it was not duplicated).
-    expect(host!.querySelectorAll('[aria-labelledby="invite-title"]')).toHaveLength(1);
+  it('the chip opens the invite pop-up with the link and the buttons', async () => {
+    await render();
+    await act(async () => host!.querySelector<HTMLButtonElement>('[data-invite-chip]')!.click());
+    const dlg = document.querySelector('[role="dialog"]')!;
+    expect(dlg.querySelector('h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
+    expect((dlg.querySelector('input[readonly]') as HTMLInputElement).value).toMatch(/\/register\?ref=ACDEF34$/);
+    expect(dlg.textContent).toContain('Copy');
+    expect(dlg.textContent).toContain('WhatsApp');
   });
 
   it('shows nothing extra when the owner switched invites off', async () => {
     useReferral.setState({ data: { ...READY, enabled: false, code: null, link: null } });
     await render();
-    expect(host!.querySelector('[aria-labelledby="invite-title"]')).toBeNull();
+    expect(host!.querySelector('[data-invite-chip]')).toBeNull();
   });
 });
