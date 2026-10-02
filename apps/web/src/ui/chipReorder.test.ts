@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { REST_RADIUS, autoScrollDelta, cancelsLongPress, indexFromPoint, keyboardTarget, moveItem, resolveSlot, shouldStartDrag, type Box } from './chipReorder';
-import { feed, oscillates, pointerGrid, reachableSlots, scenes, seeded, settle, slotAt, type Sim } from '@/test/chipLayout';
+import { GAP, feed, oscillates, pointerGrid, reachableSlots, scenes, seeded, settle, slotAt, type Sim } from '@/test/chipLayout';
 
 const box = (left: number, top: number, w = 50, h = 30): Box => ({ left, right: left + w, top, bottom: top + h });
+/** The first few entries of a list, so a failing assertion prints a readable sample instead of thousands of lines. */
+const firstFew = <T,>(xs: T[]) => xs.slice(0, 3);
 
 describe('moveItem', () => {
   it('moves forward, backward and clamps', () => {
@@ -145,7 +147,6 @@ describe('indexFromPoint with the dragged chip (self)', () => {
 describe('indexFromPoint in a wrapping list (simulated layout, the list re-flows after every answer)', () => {
   const W = 340; // a phone
   const sim = (widths: number[], held: number, rtl: boolean, listWidth = W): Sim => ({ widths, listWidth, rtl, held });
-  const firstFew = <T,>(xs: T[]) => xs.slice(0, 3);
 
   // Named after the review findings. Each is [what it is, widths, held chip]:
   const named: [string, number[], number][] = [
@@ -176,7 +177,7 @@ describe('indexFromPoint in a wrapping list (simulated layout, the list re-flows
     it('survey: every slot can be reached by some pointer path, from wherever the chip was picked up', () => {
       const stuck = survey().filter((s) => reachableSlots(s, scenes(s), pointerGrid(s, 14, 5)).size !== s.widths.length);
       expect(firstFew(stuck.map((s) => `${s.widths.join(',')} hold ${s.held}`))).toEqual([]);
-    });
+    }, 30_000);
 
     it('survey: the rule alone leaves a resting pointer flip-flopping only in a rare re-flow case (under 0.05% of positions)', () => {
       let positions = 0;
@@ -189,8 +190,10 @@ describe('indexFromPoint in a wrapping list (simulated layout, the list re-flows
       }
       expect(positions).toBeGreaterThan(50_000);
       expect(flipping / positions).toBeLessThan(0.0005);
-    });
+    }, 30_000);
 
+    // The heaviest survey (every pointer position x every start slot x a series of events): about 1.5 s alone, 3 to 4 s while the
+    // whole suite runs, so it gets room well beyond vitest's 5 s default instead of failing on a busy machine.
     it('survey: with the rest guard no resting or trembling pointer ever flip-flops, and the guard never changes where the rule settles by itself', () => {
       let cases = 0;
       const unstable: string[] = [];
@@ -203,19 +206,22 @@ describe('indexFromPoint in a wrapping list (simulated layout, the list re-flows
           for (let from = 0; from < s.widths.length; from += 1) {
             cases += 1;
             const label = `${s.widths.join(',')} hold ${s.held} from ${from} at ${p.x},${p.y}`;
-            const rested = feed(s, all, from, Array(10).fill(p));
+            // slots[9] is where 10 events leave the chip, slots[19] where 20 do: one run answers both
+            const resting = feed(s, all, from, Array(20).fill(p)).slots;
+            const rested = resting[9]!;
             // keep going: not one more change, however long the pointer rests or trembles
-            if (feed(s, all, from, Array(20).fill(p)).slot !== rested.slot) unstable.push(label);
-            if (feed(s, all, from, shaking).slot !== feed(s, all, from, shaking.slice(0, 10)).slot) unstable.push(`${label} (trembling)`);
+            if (resting[19] !== rested) unstable.push(label);
+            const trembling = feed(s, all, from, shaking).slots;
+            if (trembling[19] !== trembling[9]) unstable.push(`${label} (trembling)`);
             const alone = settle(s, all, from, p.x, p.y);
-            if (alone !== null && alone !== rested.slot) moved.push(label);
+            if (alone !== null && alone !== rested) moved.push(label);
           }
         }
       }
       expect(cases).toBeGreaterThan(50_000);
       expect(firstFew(unstable)).toEqual([]);
       expect(firstFew(moved)).toEqual([]);
-    });
+    }, 30_000);
 
     // Moving the placeholder re-flows chips after it so that they land under the pointer: slot a says b, slot b says a.
     it.each<[string, number[], number, number, number]>([
@@ -382,6 +388,119 @@ describe('indexFromPoint in a wrapping list (simulated layout, the list re-flows
     // 0 or missing: the horizontal extent of the boxes (0..266) stands in; 200 + 60 fits, so the x rule
     expect(indexFromPoint([b, d], 150, 40, false, a, 0)).toBe(2);
     expect(indexFromPoint([b, d], 150, 40, false, a)).toBe(2);
+  });
+});
+
+// Two chips share a row only when BOTH widths AND the gap between them fit: 140 + 198 = 338 is under a 340px list, but
+// 140 + 6 + 198 = 344 is not, so those two are stacked and no x can put one beside the other.
+describe('indexFromPoint: the gap between chips counts when judging whether two chips can share a row', () => {
+  const a = { left: 0, right: 140, top: 0, bottom: 30 };
+  const b = { left: 0, right: 198, top: 36, bottom: 66 };
+
+  it('a pair that fits only without the gap is a stack: the vertical middle decides, whatever x is', () => {
+    for (const x of [-20, 10, 50, 98, 100, 150, 330]) {
+      expect(indexFromPoint([b], x, 40, false, a, 340, 6)).toBe(0); // upper half of B: before it
+      expect(indexFromPoint([b], x, 60, false, a, 340, 6)).toBe(1); // lower half: after it
+    }
+  });
+
+  it('a pair that fits exactly, gap included, can share a row: x decides; one pixel less room and it cannot', () => {
+    const exact = { left: 0, right: 134, top: 0, bottom: 30 }; // 134 + 6 + 200 = 340
+    const wide = { left: 0, right: 200, top: 36, bottom: 66 };
+    expect(indexFromPoint([wide], 50, 60, false, exact, 340, 6)).toBe(0); // x left of the centre (100): before, though y is low
+    expect(indexFromPoint([wide], 150, 40, false, exact, 340, 6)).toBe(1); // x right of the centre: after, though y is high
+    const over = { left: 0, right: 135, top: 0, bottom: 30 }; // 135 + 6 + 200 = 341
+    expect(indexFromPoint([wide], 50, 60, false, over, 340, 6)).toBe(1);
+    expect(indexFromPoint([wide], 150, 40, false, over, 340, 6)).toBe(0);
+  });
+
+  it('a gap that is missing or unreadable counts as none (how the function always behaved)', () => {
+    expect(indexFromPoint([b], 50, 60, false, a, 340)).toBe(0); // 338 <= 340: the x rule
+    expect(indexFromPoint([b], 50, 60, false, a, 340, 0)).toBe(0);
+    expect(indexFromPoint([b], 50, 60, false, a, 340, Number.NaN)).toBe(0);
+    expect(indexFromPoint([b], 50, 60, false, a, 340, -6)).toBe(0);
+  });
+
+  describe.each([false, true])('in a re-flowing list (rtl = %s)', (rtl) => {
+    const sim = (widths: number[], held: number, listWidth = 340): Sim => ({ widths, listWidth, rtl, held });
+    const at = (fromStart: number, listWidth = 340) => (rtl ? listWidth - fromStart : fromStart); // x measured from the start edge
+    /** The slots the placeholder goes through while the pointer moves straight from y0 to y1 at x (the list re-flows after every step). */
+    const walk = (s: Sim, x: number, y0: number, y1: number) => {
+      const all = scenes(s);
+      const seen = [s.held];
+      let to = s.held;
+      for (let y = y0; y1 >= y0 ? y <= y1 : y >= y1; y += y1 >= y0 ? 2 : -2) {
+        to = slotAt(s, all[to]!, x, y);
+        if (seen[seen.length - 1] !== to) seen.push(to);
+      }
+      return seen;
+    };
+
+    it('[A]/[B] with 140 + 198: holding A, a straight drag down at any x inside A reaches B\'s slot (it used to stay put at x < 99)', () => {
+      for (const x of [10, 50, 98, 100, 139]) expect(walk(sim([140, 198], 0), at(x), 15, 140)).toEqual([0, 1]);
+    });
+
+    it('[A]/[B] with 140 + 198: holding B, a straight drag up at any x inside B reaches the first slot', () => {
+      for (const x of [10, 100, 120, 197]) expect(walk(sim([140, 198], 1), at(x), 51, -60)).toEqual([1, 0]);
+    });
+
+    it('[A]/[B]/[C] with 200, 250, 136: holding the last chip, a straight drag up reaches every slot down to the first', () => {
+      for (const x of [10, 60, 120, 135]) expect(walk(sim([200, 250, 136], 2), at(x), 87, -60)).toEqual([2, 1, 0]);
+    });
+
+    it('[A]/[B]/[C] with 200, 250, 136: holding the first chip, a straight drag down reaches the last slot', () => {
+      for (const x of [10, 100, 190]) expect(walk(sim([200, 250, 136], 0), at(x), 15, 160)).toEqual([0, 1, 2]);
+    });
+
+    it('a pair that fits exactly (134 + 6 + 200 = 340) really can share a row, so x still decides there', () => {
+      // [200]/[250]/[134]: with the last chip at the front it sits beside the first, so a straight drag up at x = 120 ends
+      // on the second slot (the placeholder is on the first chip\'s row); moving left of that chip\'s centre goes on to the first.
+      const s = sim([200, 250, 134], 2);
+      expect(walk(s, at(120), 87, -60)).toEqual([2, 1]);
+      expect(walk(s, at(60), 87, -60)).toEqual([2, 1, 0]);
+    });
+
+    /**
+     * Stacked layouts of unequal widths in lists of several phone widths: from the held chip, a straight drag down (and up)
+     * at a constant x inside it never leaves the placeholder alone on its row, with the pointer past the end of the list,
+     * unless it has arrived at the last (first) slot.
+     */
+    it('survey: a straight drag down or up never leaves the held chip stranded alone on its row, wherever on the chip it was held', () => {
+      const rand = seeded(rtl ? 71 : 72);
+      let layouts = 0;
+      let inTheBand = 0; // layouts with a pair of chips whose widths fit the list only without the gap
+      const stranded: string[] = [];
+      for (let n = 0; n < 500; n += 1) {
+        const listWidth = [320, 340, 375, 430][Math.floor(rand() * 4)]!;
+        const count = 2 + Math.floor(rand() * 5);
+        const widths = Array.from({ length: count }, () => Math.round(listWidth * (0.42 + rand() * 0.58)));
+        // keep only layouts that start out stacked: every neighbouring pair is too wide to share a row
+        if (widths.some((w, i) => i > 0 && w + GAP + widths[i - 1]! <= listWidth)) continue;
+        layouts += 1;
+        if (widths.some((w, i) => widths.some((v, j) => j > i && w + v <= listWidth && w + v + GAP > listWidth))) inTheBand += 1;
+        for (let held = 0; held < count; held += 1) {
+          const s = sim(widths, held, listWidth);
+          const all = scenes(s);
+          const self = all[held]!.self;
+          const bottom = Math.max(...all.map((sc) => sc.self.bottom)) + 60;
+          for (const frac of [0.05, 0.3, 0.55, 0.95]) {
+            const x = self.left + (self.right - self.left) * frac;
+            const centre = (self.top + self.bottom) / 2;
+            for (const [dir, target, y1] of [['down', count - 1, bottom], ['up', 0, -60]] as const) {
+              const path: { x: number; y: number }[] = [];
+              for (let y = centre; dir === 'down' ? y <= y1 : y >= y1; y += dir === 'down' ? 2 : -2) path.push({ x, y });
+              const { slot } = feed(s, all, held, path);
+              const now = all[slot]!;
+              const alone = !now.others.some((o) => o.top < now.self.bottom && o.bottom > now.self.top);
+              if (slot !== target && alone) stranded.push(`${widths.join(',')} in ${listWidth}, hold ${held} at x ${Math.round(x)} ${dir}: ends in slot ${slot}`);
+            }
+          }
+        }
+      }
+      expect(layouts).toBeGreaterThan(150);
+      expect(inTheBand).toBeGreaterThan(10); // the survey does visit the band this fix is about
+      expect(firstFew(stranded)).toEqual([]);
+    }, 30_000);
   });
 });
 

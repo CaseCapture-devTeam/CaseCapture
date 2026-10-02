@@ -58,7 +58,8 @@ function gapTo(y: number, top: number, bottom: number): number {
  * Rows are found from the boxes (so wrapped flex rows work); within the nearest row the chip goes before the first
  * sibling whose centre lies ahead of the pointer in reading direction (`rtl` flips that).
  *
- * `self` is the dragged chip's own box (its placeholder in the list) and `width` the width of the list. They fix narrow
+ * `self` is the dragged chip's own box (its placeholder in the list), `width` the width of the list and `gap` the space
+ * between two chips on a row (the list's column gap; missing or unreadable counts as none). They fix narrow
  * screens, where a long chip fills a whole row, so a straight vertical drag never changes the "slot inside the row" and
  * the last slot cannot be reached. The placeholder moves with the answer and the other chips re-flow around it, so each
  * rule below is chosen from the chip widths and the pointer, never from where the placeholder happens to sit right now;
@@ -67,15 +68,15 @@ function gapTo(y: number, top: number, bottom: number): number {
  *    chip and not moving is therefore never a move, and a pointer above, below or between rows does not flicker.
  * 2. The pointer below the last row while the placeholder sits below every other row: the end.
  * 3. The nearest row holds a single chip, the placeholder is not on that row, and the dragged chip cannot fit beside that
- *    chip (the two widths against `width`, the gap ignored): the vertical middle of that row decides (above it: before
- *    the chip, below it: after it), whatever x is. When it could fit beside it, x decides: the placeholder may well end
- *    up on that row.
+ *    chip (the two widths AND the gap between them against `width`: 140 + 198 is under a 340px list but 140 + 6 + 198 is
+ *    not, so those two are stacked): the vertical middle of that row decides (above it: before the chip, below it: after
+ *    it), whatever x is. When it could fit beside it, x decides: the placeholder may well end up on that row.
  * Otherwise x decides. A single-chip row the placeholder shares keeps the x rule too: with chips A, B on one row and A
  * dragged, B is the only other chip, and a y rule there would reorder a chip that was only pressed in its lower half.
  * `width` missing or 0: the horizontal extent of the boxes stands in. Without `self` the function behaves exactly as it
  * always did (including for a pointer below the last row).
  */
-export function indexFromPoint(rects: readonly Box[], x: number, y: number, rtl: boolean, self?: Box, width?: number): number {
+export function indexFromPoint(rects: readonly Box[], x: number, y: number, rtl: boolean, self?: Box, width?: number, gap?: number): number {
   if (rects.length === 0) return 0;
   const rows: { top: number; bottom: number; from: number; to: number }[] = [];
   rects.forEach((r, i) => {
@@ -110,7 +111,8 @@ export function indexFromPoint(rects: readonly Box[], x: number, y: number, rtl:
     if (best.from === best.to && !overlapsVertically(self, best)) {
       const only = rects[best.from]!;
       const room = width && width > 0 ? width : Math.max(self.right, ...rects.map((r) => r.right)) - Math.min(self.left, ...rects.map((r) => r.left));
-      if (only.right - only.left + (self.right - self.left) > room) return y < (best.top + best.bottom) / 2 ? best.from : best.from + 1;
+      const between = gap && gap > 0 ? gap : 0; // also false for NaN
+      if (only.right - only.left + between + (self.right - self.left) > room) return y < (best.top + best.bottom) / 2 ? best.from : best.from + 1;
     }
   }
   for (let i = best.from; i <= best.to; i++) {

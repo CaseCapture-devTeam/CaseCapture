@@ -532,6 +532,34 @@ describe('ChipInput edit and reorder', () => {
         expect(texts()).toEqual(['B', 'a', 'D']);
       });
 
+      it('[A]/[B] with 140 + 198 in a 340px list: they are stacked (the 6px gap between chips counts), so a straight drag down from A at any x moves it after B', () => {
+        vi.useFakeTimers();
+        for (const x of [10, 50, 98, 130]) {
+          const el = mixed('AB', [140, 198]);
+          el.querySelector('ul')!.style.columnGap = '6px'; // what the list's gap-1.5 gives in a browser (jsdom loads no stylesheet)
+          pickUp(mainOf(el, 'A'), ahead(x), 15);
+          for (const y of [30, 45, 60, 100, 140]) ptr(window, 'pointermove', ahead(x), y, 'touch'); // straight down, x never changes
+          ptr(window, 'pointerup', ahead(x), 140, 'touch');
+          expect(texts()).toEqual(['B', 'A']);
+          act(() => root!.unmount());
+          host!.remove();
+        }
+      });
+
+      it('[A]/[B] with 140 + 198: holding B, a straight drag up at any x moves it before A', () => {
+        vi.useFakeTimers();
+        for (const x of [10, 120, 190]) {
+          const el = mixed('AB', [140, 198]);
+          el.querySelector('ul')!.style.columnGap = '6px';
+          pickUp(mainOf(el, 'B'), ahead(x), 51);
+          for (const y of [40, 25, 10, -20, -60]) ptr(window, 'pointermove', ahead(x), y, 'touch');
+          ptr(window, 'pointerup', ahead(x), -60, 'touch');
+          expect(texts()).toEqual(['B', 'A']);
+          act(() => root!.unmount());
+          host!.remove();
+        }
+      });
+
       it('[A]/[B]/[C d]: a finger resting where moving the chip re-flows the rows under it picks one place and keeps it', () => {
         vi.useFakeTimers();
         // Moving C changes which chips fit on which row, so slot after slot disagrees; the rest guard breaks the tie.
@@ -589,6 +617,9 @@ describe('ChipInput edit and reorder', () => {
         vi.useFakeTimers();
         const add = vi.spyOn(EventTarget.prototype, 'addEventListener');
         const remove = vi.spyOn(EventTarget.prototype, 'removeEventListener');
+        // window's own method: vitest binds it to the window when the environment is set up, so a spy on the prototype above
+        // never sees a call made as window.addEventListener(...).
+        const windowAdd = vi.spyOn(window, 'addEventListener');
         try {
           const el = mount(<Reorder initial={three} />);
           const blockers = attach(add).filter((c) => c.passive === false); // React's own root listener is passive
@@ -598,10 +629,11 @@ describe('ChipInput edit and reorder', () => {
           expect(box.querySelector('ul')).not.toBeNull();
           expect(box.parentElement?.getAttribute('dir')).toBe('ltr'); // the ChipInput's own outer box, not the <ul>
 
-          // Picking up, dragging and dropping never touch window.
+          // Picking up, dragging and dropping never add a touchmove listener on window (the old, too-late blocker).
           holdAndRelease(mainOf(el, 'A'), 10, 10, [[200, 10]]);
           expect(texts()).toEqual(['B', 'C', 'A']);
-          expect(attach(add).filter((c) => c.target === window)).toHaveLength(0);
+          expect(windowAdd.mock.calls.some((c) => c[0] === 'pointermove')).toBe(true); // the spy does see calls made on window
+          expect(windowAdd.mock.calls.filter((c) => c[0] === 'touchmove')).toEqual([]);
           expect(attach(add).filter((c) => c.passive === false)).toHaveLength(1);
 
           expect(remove.mock.calls.some((c, n) => c[0] === 'touchmove' && c[1] === blockers[0]!.fn && remove.mock.contexts[n] === box)).toBe(false);
@@ -610,6 +642,7 @@ describe('ChipInput edit and reorder', () => {
         } finally {
           add.mockRestore();
           remove.mockRestore();
+          windowAdd.mockRestore();
         }
       });
 

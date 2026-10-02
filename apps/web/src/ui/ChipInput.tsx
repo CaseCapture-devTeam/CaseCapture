@@ -93,6 +93,9 @@ const isRtlAt = (el: Element | null) => {
   return (el?.closest('[dir]') ?? document.documentElement).getAttribute('dir') === 'rtl';
 };
 
+/** The space (px) between two chips on one row of the list: its column gap, or 0 when the browser reports none. */
+const columnGapOf = (el: Element | null) => (typeof getComputedStyle === 'function' && el ? Number.parseFloat(getComputedStyle(el).columnGap) || 0 : 0);
+
 export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipTone, reorderable, editable }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
@@ -275,9 +278,10 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     const update = () => {
       const others = moveItem(range, s.i, s.to).filter((k) => k !== s.i);
       const rects = others.flatMap((k) => liEls.current[k]?.getBoundingClientRect() ?? []);
-      // The dragged chip's own placeholder and the list's width tell indexFromPoint which rows the chip could share.
+      // The dragged chip's own placeholder, the list's width and the gap between chips tell indexFromPoint which rows the
+      // chip could share (two chips fit one row only with the gap between them counted).
       const list = ulRef.current?.getBoundingClientRect();
-      const proposed = indexFromPoint(rects, s.px, s.py, rtl, liEls.current[s.i]?.getBoundingClientRect(), list?.width);
+      const proposed = indexFromPoint(rects, s.px, s.py, rtl, liEls.current[s.i]?.getBoundingClientRect(), list?.width, columnGapOf(ulRef.current));
       // A pointer that rests must not make the chip flip between two places as the list re-flows (see resolveSlot).
       const settled = resolveSlot(s.to, proposed, { x: s.px - (list?.left ?? 0), y: s.py - (list?.top ?? 0) }, s.rest);
       s.to = settled.slot;

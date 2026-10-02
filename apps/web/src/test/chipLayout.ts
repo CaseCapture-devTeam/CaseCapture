@@ -57,7 +57,7 @@ export function scenes(sim: Sim): Scene[] {
 
 /** The slot ChipInput's update() picks for a pointer at (x, y) while the placeholder sits in `scene`. */
 export function slotAt(sim: Sim, scene: Scene, x: number, y: number): number {
-  return indexFromPoint(scene.others, x, y, sim.rtl, scene.self, sim.listWidth);
+  return indexFromPoint(scene.others, x, y, sim.rtl, scene.self, sim.listWidth, GAP);
 }
 
 /** Keep calling update() at a pointer that does not move. The slot it comes to rest on, or null when it never does. */
@@ -75,19 +75,27 @@ export function settle(sim: Sim, all: readonly Scene[], from: number, x: number,
 
 /**
  * Feed ChipInput's update() a series of pointer events, the placeholder starting at slot `from`: the rule (`slotAt`), then
- * the rest guard (`resolveSlot`), then the list re-flows around the new slot. Returns the final slot and how often it changed.
+ * the rest guard (`resolveSlot`), then the list re-flows around the new slot. Returns the final slot, how often it changed and
+ * the slot after each event (so the answer for the first n events of a series is `slots[n - 1]`, without feeding it again).
  */
-export function feed(sim: Sim, all: readonly Scene[], from: number, events: readonly { x: number; y: number }[]): { slot: number; changes: number } {
+export function feed(
+  sim: Sim,
+  all: readonly Scene[],
+  from: number,
+  events: readonly { x: number; y: number }[],
+): { slot: number; changes: number; slots: number[] } {
   let slot = from;
   let rest: Rest | null = null;
   let changes = 0;
+  const slots: number[] = [];
   for (const e of events) {
     const next = resolveSlot(slot, slotAt(sim, all[slot]!, e.x, e.y), e, rest);
     if (next.slot !== slot) changes += 1;
     slot = next.slot;
     rest = next.rest;
+    slots.push(slot);
   }
-  return { slot, changes };
+  return { slot, changes, slots };
 }
 
 /** True when, at this pointer, some placeholder position makes update() flip between slots for ever. */
