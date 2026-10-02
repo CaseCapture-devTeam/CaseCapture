@@ -5,7 +5,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { WIDGET_EDITORS } from '@/features/specialties/widgets/editors';
 import { widgetHasData } from '@/features/specialties/widgets/defs';
 
-export type StepId = 'photos' | 'patient' | 'findings' | 'problem' | 'plan' | 'justify' | 'steps' | 'clinical' | 'notes' | 'export';
+export type StepId = 'photos' | 'patient' | 'findings' | 'clinical' | 'problem' | 'plan' | 'justify' | 'steps' | 'notes' | 'export';
 
 export interface StepDef {
   id: StepId;
@@ -17,12 +17,19 @@ export interface StepDef {
 
 const planValues = (c: CaseRecord) => c.plan.flatMap((r) => r.values.map((v) => [r.label, v] as const));
 
+/**
+ * The editor steps in the order the dentist works through them: findings and complaints, then the clinical records (tooth chart,
+ * cephalometric table...), then the problem list, the plan and its steps. The clinical step comes before the problem list because
+ * its suggestion chips feed the problem list and the plan. It is optional (not counted in progress) and only exists for a
+ * specialty that has at least one clinical tool with an editor.
+ */
 export function stepsFor(sp: Specialty): StepDef[] {
   const hasClinical = sp.widgets.some((w) => WIDGET_EDITORS[w]);
   const list: (StepDef | false)[] = [
     { id: 'photos', icon: Camera, done: (_c, p) => p.length > 0 },
     { id: 'patient', icon: UserRound, done: (c) => !!c.patient.name.trim() && !!c.patient.cc.trim() },
     { id: 'findings', icon: Flag, done: (c) => c.findings.some((f) => f.text.trim()) },
+    hasClinical && { id: 'clinical', icon: Stethoscope, optional: true, done: (c) => Object.entries(c.widgets ?? {}).some(([id, v]) => widgetHasData(id, v)) },
     { id: 'problem', icon: ListTree, done: (c) => Object.values(c.problem).some((x) => x.length > 0) },
     { id: 'plan', icon: ClipboardList, done: (c) => planValues(c).length > 0 },
     {
@@ -35,7 +42,6 @@ export function stepsFor(sp: Specialty): StepDef[] {
       },
     },
     { id: 'steps', icon: ListChecks, done: (c) => Object.values(c.steps).some((x) => x.length > 0) },
-    hasClinical && { id: 'clinical', icon: Stethoscope, optional: true, done: (c) => Object.entries(c.widgets ?? {}).some(([id, v]) => widgetHasData(id, v)) },
     { id: 'notes', icon: NotebookPen, optional: true, done: (c) => c.notes.include },
     { id: 'export', icon: FileDown, done: (c) => !!c.exportedAt },
   ];
