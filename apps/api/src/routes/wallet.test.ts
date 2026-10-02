@@ -61,6 +61,7 @@ describe('GET /v1/wallet', () => {
       negative: false,
       pricePerCase: 500,
       casesLeft: 0,
+      giftsEarned: 0,
       enabled: true,
       minTopup: 5000,
       topupAmounts: [5000, 10_000, 25_000, 50_000],
@@ -103,6 +104,44 @@ describe('GET /v1/wallet', () => {
     const wallet = await json(await api(ctx, dentist.token, '/v1/wallet'));
     expect(wallet.ledger).toHaveLength(50);
     expect(wallet.balance).toBe(5500);
+    await ctx.close();
+  });
+});
+
+describe('giftsEarned', () => {
+  it('counts level, invite and campaign gifts as cases, and ignores top-ups, recharge bonuses and adjustments', async () => {
+    const ctx = await createTestContext();
+    const dentist = await makeUser(ctx, 'user');
+    const owner = await makeUser(ctx, 'owner');
+    const payments = await makeUser(ctx, 'payments');
+    // A recharge of 250 EGP earns a 40 EGP bonus: that is part of the payment, not a gift.
+    const request = await submitTopupRequest(ctx, dentist.token, 25_000);
+    expect((await approve(ctx, payments.token, request.id)).status).toBe(200);
+    expect((await json(await api(ctx, dentist.token, '/v1/wallet'))).giftsEarned).toBe(0);
+
+    const gift = (amount: number, reason: string) => ctx.db.insert(walletLedger).values({ userId: dentist.id, kind: 'bonus', amount, reason, createdAt: new Date(ctx.now()) });
+    await gift(1000, 'level:silver'); // 2 cases at 500
+    await gift(1000, 'referral:inviter:someone'); // 2 cases
+    await gift(500, 'campaign:eid'); // 1 case
+    expect((await api(ctx, owner.token, `/v1/admin/users/${dentist.id}/wallet/adjust`, { body: { amount: 700, reason: 'goodwill' } })).status).toBe(201);
+    await syncBalanceStmt(ctx.db, dentist.id);
+    expect((await json(await api(ctx, dentist.token, '/v1/wallet'))).giftsEarned).toBe(5);
+    await ctx.close();
+  });
+
+  it("rounds down against today's price and never counts another dentist's gifts", async () => {
+    const ctx = await createTestContext();
+    const dentist = await makeUser(ctx, 'user');
+    const other = await makeUser(ctx, 'user');
+    await ctx.db.insert(walletLedger).values([
+      { userId: dentist.id, kind: 'bonus', amount: 1250, reason: 'level:gold', createdAt: new Date(ctx.now()) },
+      { userId: other.id, kind: 'bonus', amount: 5000, reason: 'level:gold', createdAt: new Date(ctx.now()) },
+    ]);
+    await syncBalanceStmt(ctx.db, dentist.id);
+    expect((await json(await api(ctx, dentist.token, '/v1/wallet'))).giftsEarned).toBe(2);
+    // The owner doubles the price: the same gifts now count as fewer cases.
+    await setCredits(ctx, { pricePerCase: 1000 });
+    expect((await json(await api(ctx, dentist.token, '/v1/wallet'))).giftsEarned).toBe(1);
     await ctx.close();
   });
 });

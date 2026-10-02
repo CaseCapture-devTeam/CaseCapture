@@ -411,6 +411,58 @@ body {
   }
 }
 
+/*
+  "Your cases" box (features/hero): always navy, so focus rings are white (the cyan ring would not show on it). The bar that
+  changed after an export pulses once, and the newest milestone medal gets one sheen. Transform/opacity only; both stand still
+  under prefers-reduced-motion.
+*/
+.cases-hero :focus-visible,
+.cases-hero .invite-chip:focus-visible {
+  outline-color: #fff;
+}
+.hero-pulse {
+  transform-origin: center;
+  animation: hero-pulse 700ms var(--ease-out) 1;
+}
+@keyframes hero-pulse {
+  0% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  35% {
+    transform: scaleY(1.9);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+.hero-medal-latest {
+  position: relative;
+  overflow: hidden;
+}
+.hero-medal-latest::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 45%;
+  background: linear-gradient(100deg, transparent 0%, rgb(255 255 255 / 0.55) 50%, transparent 100%);
+  transform: translateX(-130%) skewX(-20deg);
+  animation: invite-shine 1.2s ease-out 0.8s 1 both;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-pulse {
+    animation: none;
+  }
+  .hero-medal-latest::after {
+    display: none;
+  }
+}
+
 /* A real screen capture is taken while the support panel and bubble are hidden (set by features/support/screenshot.ts). */
 html[data-capturing] [data-support-ui],
 html[data-capturing] [data-support-bubble] {

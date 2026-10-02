@@ -6,7 +6,7 @@ import type { ReferralDto } from '@casecapture/shared';
 import i18n from '@/i18n';
 
 // The sections have their own tests and their own data; here only the page's layout is under test.
-vi.mock('./StatusHero', () => ({ StatusHero: () => <section data-stub="hero">hero</section> }));
+vi.mock('@/features/hero/CasesHero', () => ({ CasesHero: () => <section data-stub="hero">hero</section> }));
 vi.mock('./TrackCards', () => ({ TrackCards: () => <section data-stub="tracks">tracks</section> }));
 vi.mock('./PlansSection', () => ({ PlansSection: () => <section data-stub="plans">plans</section> }));
 vi.mock('./RequestsSection', () => ({ RequestsSection: () => <section data-stub="requests">requests</section> }));

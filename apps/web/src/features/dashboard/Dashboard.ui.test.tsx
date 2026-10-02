@@ -41,28 +41,33 @@ async function render() {
 }
 
 describe('Dashboard', () => {
-  it('shows the invite chip in the hero next to the free-cases chips and the New case button, not as a card', async () => {
+  it('has one welcoming hero: the greeting (the only h1), New case and the invite chip together, and the invite is a chip, not a card', async () => {
     await render();
-    const chip = host!.querySelector<HTMLButtonElement>('[data-invite-chip]');
-    expect(chip).not.toBeNull();
-    expect(chip!.textContent).toBe('Invite & get 2 free cases');
-    // Only one chip on the page, and the old full card is gone.
-    expect(host!.querySelectorAll('[data-invite-chip]')).toHaveLength(1);
+    const chips = host!.querySelectorAll<HTMLButtonElement>('[data-invite-chip]');
+    expect(chips).toHaveLength(1);
+    const chip = chips[0]!;
+    expect(chip.textContent).toBe('Invite & get 2 free cases');
     expect(host!.querySelector('[aria-labelledby="invite-title"]')).toBeNull();
     expect(host!.querySelector('input[readonly]')).toBeNull();
 
-    // It sits in the brand hero (before the greeting heading), and the New case button is in the same hero.
+    // The greeting is the page's one h1, and the hero section (named by it) holds the logo, the New case button and the chip.
+    expect(host!.querySelectorAll('h1')).toHaveLength(1);
     const heading = host!.querySelector('h1')!;
-    expect(chip!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    let hero: HTMLElement | null = chip!.parentElement;
-    while (hero && ![...hero.querySelectorAll('button')].some((b) => /new case/i.test(b.textContent ?? ''))) hero = hero.parentElement;
-    expect(hero).not.toBeNull();
-    expect(hero!.contains(heading)).toBe(false);
+    const hero = heading.closest('section')!;
+    expect(hero.getAttribute('aria-labelledby')).toBe(heading.id);
+    expect(hero.contains(chip)).toBe(true);
+    expect(hero.querySelector('svg[aria-label="CaseCapture"]')).not.toBeNull();
+    const newCase = [...hero.querySelectorAll('button')].find((b) => /new case/i.test(b.textContent ?? ''));
+    expect(newCase).toBeDefined();
+    // The slogan is a quiet line under the box, not a second heading, and the old chips are gone from Home.
+    expect(hero.nextElementSibling!.textContent).toContain(i18n.t('dashboard.subtitle'));
+    expect(host!.querySelector('a[href="/subscription"]')).toBeNull();
 
-    // The empty state and the privacy line are still on the page.
+    // The empty state and the privacy line are still on the page, and New case stays obvious with zero cases (hero + empty state).
     const text = host!.textContent ?? '';
     expect(text).toContain(i18n.t('dashboard.emptyTitle'));
     expect(text).toContain(i18n.t('dashboard.privacy'));
+    expect([...host!.querySelectorAll('button')].filter((b) => /new case/i.test(b.textContent ?? '')).length).toBeGreaterThanOrEqual(1);
   });
 
   it('the chip opens the invite pop-up with the link and the buttons', async () => {
