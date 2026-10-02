@@ -202,7 +202,13 @@ function SegmentEditor({ segment, lang, onClose, onSaved }: { segment: SegmentDt
           <h3 className="mb-2 text-[14px] font-bold text-ink">{t('console.messaging.segments.rule')}</h3>
           <RuleBuilder state={state} onChange={setState} lang={lang} />
           {ruleError && <p role="alert" className="mt-2 text-[12.5px] font-medium text-danger">{fieldErrorText(t, ruleError)}</p>}
-          {problems.length > 0 && <p className="mt-2 text-[12.5px] text-ink-3">{t('console.messaging.builder.needOne')}</p>}
+          {problems.includes('too_many_values') ? (
+            <p role="alert" className="mt-2 text-[12.5px] font-medium text-danger">
+              {fieldErrorText(t, 'too_many_values')}
+            </p>
+          ) : (
+            problems.length > 0 && <p className="mt-2 text-[12.5px] text-ink-3">{t('console.messaging.builder.needOne')}</p>
+          )}
           {!canAddRow(state) && <p className="mt-2 text-[12.5px] text-ink-3">{t('console.messaging.builder.full')}</p>}
         </div>
         <PreviewPanel state={preview} lang={lang} />

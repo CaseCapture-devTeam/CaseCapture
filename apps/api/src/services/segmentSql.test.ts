@@ -6,6 +6,7 @@ import {
   OPS_BY_KIND,
   SEGMENT_FIELDS,
   SEGMENT_FIELD_IDS,
+  ruleIssues,
   type SegmentCondition,
   type SegmentFacts,
   type SegmentFieldId,
@@ -17,7 +18,7 @@ import { appSettings, quotaLedger, users } from '../db/schema.js';
 import { queryRows } from '../db/atomic.js';
 import { readInsightSettings } from './adminInsights.js';
 import { OPPORTUNITIES, dentistRowsSql, opportunityMembersSql, type OpportunityContext } from './insightOpportunities.js';
-import { builtinFlagsFromRow, countRuleSql, factsFromRow, factsSql, matches, toSql } from './segmentSql.js';
+import { builtinFlagsFromRow, countRuleSql, factsFromRow, factsSql, matches, sampleRuleSql, toSql } from './segmentSql.js';
 import { randomUUID } from 'node:crypto';
 
 /** A small deterministic random generator (mulberry32), so a failing rule can be reproduced. */
@@ -227,6 +228,25 @@ describe('segment compilers: SQL and JavaScript agree', () => {
     const query = dialect.sqlToQuery(toSql(rule, octx));
     expect(query.params).toEqual(expect.arrayContaining(['cairo', 'giza', 'ortho', 2, 9]));
     for (const text of ['cairo', 'giza', 'ortho']) expect(query.sql).not.toContain(text);
+  });
+
+  it('even the largest allowed rule stays far below the 100 bound parameters Cloudflare D1 allows per statement', () => {
+    const dialect = new SQLiteSyncDialect();
+    const governorates = [...SEGMENT_FIELDS.governorate.values!];
+    const rule: SegmentRule = {
+      all: [
+        { field: 'governorate', op: 'in', value: governorates },
+        ...Array.from({ length: 11 }, (_, i) => ({ field: 'creditsLeft' as const, op: 'gte' as const, value: i })),
+      ],
+    };
+    expect(ruleIssues(rule)).toEqual([]);
+    const withTiers: OpportunityContext = { ...octx, levelTiers: [{ id: 'bronze', minCases: 0 }, { id: 'silver', minCases: 25 }, { id: 'gold', minCases: 100 }] };
+    const sizes = {
+      count: dialect.sqlToQuery(countRuleSql(rule, withTiers)).params.length,
+      sample: dialect.sqlToQuery(sampleRuleSql(rule, withTiers, 20)).params.length,
+      facts: dialect.sqlToQuery(factsSql('a-user-id', withTiers)).params.length,
+    };
+    for (const [name, n] of Object.entries(sizes)) expect(n, name).toBeLessThanOrEqual(90);
   });
 
   it('refuses a rule that does not validate, before it can reach SQL', () => {

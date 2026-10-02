@@ -193,6 +193,8 @@ export type SegmentRule = { all: SegmentNode[] } | { any: SegmentNode[] };
 
 export const MAX_SEGMENT_CONDITIONS = 12;
 export const MAX_IN_VALUES = 30;
+/** Most values in one rule altogether (a list counts each entry, a range counts two): they all become bound SQL parameters. */
+export const MAX_RULE_VALUES = 40;
 
 /** What is known about one dentist, as the matcher needs it (null = unknown). Built from the same SQL row Insights uses. */
 export type SegmentFacts = {
@@ -267,6 +269,11 @@ export function ruleIssues(raw: unknown): RuleIssue[] {
   if (list.length > MAX_SEGMENT_CONDITIONS) return [{ path: [key], code: 'rule_too_long' }];
 
   let leaves = 0;
+  let values = 0;
+  const countValues = (cond: unknown) => {
+    const c = cond as { op?: unknown; value?: unknown };
+    values += c.op === 'in' && Array.isArray(c.value) ? c.value.length : c.op === 'between' ? 2 : 1;
+  };
   list.forEach((node, i) => {
     if (isObject(node) && ('all' in node || 'any' in node)) {
       const nodeKeys = Object.keys(node);
@@ -284,14 +291,18 @@ export function ruleIssues(raw: unknown): RuleIssue[] {
         leaves += 1;
         const problem = conditionProblem(cond);
         if (problem) issues.push({ path: [key, i, gk, j], code: problem });
+        else countValues(cond);
       });
     } else {
       leaves += 1;
       const problem = conditionProblem(node);
       if (problem) issues.push({ path: [key, i], code: problem });
+      else countValues(node);
     }
   });
   if (leaves > MAX_SEGMENT_CONDITIONS) issues.push({ path: [key], code: 'rule_too_long' });
+  // Every value becomes a bound parameter of one SQL statement, and Cloudflare D1 allows 100 per statement (the dentist facts use about 40).
+  if (values > MAX_RULE_VALUES) issues.push({ path: [key], code: 'too_many_values' });
   return issues;
 }
 

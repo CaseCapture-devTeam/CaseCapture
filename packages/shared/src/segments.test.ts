@@ -151,6 +151,20 @@ describe('segment rule validation', () => {
   });
 });
 
+describe('how many values one rule may carry', () => {
+  it('at most 40 in total (they all become bound SQL parameters, and D1 allows 100 per statement)', () => {
+    const many = { field: 'governorate', op: 'in', value: [...SEGMENT_FIELDS.governorate.values!] } as const; // 28 values
+    const levels = { field: 'level', op: 'in', value: ['bronze', 'silver', 'gold'] } as const;
+    const more = (n: number) => Array.from({ length: n }, (_, i) => ({ field: 'creditsLeft', op: 'gte', value: i }));
+    expect(ruleIssues({ all: [many, ...more(11)] })).toEqual([]); // 28 + 11 = 39
+    expect(ruleIssues({ all: [many, levels, ...more(9)] })).toEqual([]); // 28 + 3 + 9 = 40
+    expect(ruleIssues({ all: [many, levels, ...more(10)] }).map((i) => i.code)).toEqual(['too_many_values']); // 41
+    // a range counts two, inside a group too
+    expect(ruleIssues({ all: [many, { any: [{ field: 'creditsLeft', op: 'between', value: [1, 5] }, ...more(10)] }] }).map((i) => i.code)).toEqual([]); // 28 + 2 + 10 = 40
+    expect(ruleIssues({ all: [many, { any: [{ field: 'creditsLeft', op: 'between', value: [1, 5] }, { field: 'invitedCount', op: 'between', value: [1, 5] }, ...more(9)] }] }).map((i) => i.code)).toEqual(['too_many_values']); // 28 + 4 + 9 = 41 (and 12 conditions)
+  });
+});
+
 describe('segment request bodies', () => {
   const rule = { all: [{ field: 'planState', op: 'eq', value: 'trial' }] };
 

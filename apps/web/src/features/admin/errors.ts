@@ -137,6 +137,7 @@ export const FIELD_ERROR_CODES = [
   'rule_empty',
   'rule_invalid',
   'rule_too_long',
+  'too_many_values',
   'too_deep',
   'group_invalid',
   'condition_invalid',
