@@ -304,10 +304,7 @@ const en = {
     topupAdded: 'Credits arrived: {{credits}}', topupBonus: 'Includes {{bonus}} free.',
   },
   wallet: {
-    title: 'Your credits', pathsTitle: 'Choose how you pay', pathsHint: 'Two ways to use CaseCapture. You can use both.',
-    pathPlan: 'Monthly plan', pathPlanBody: 'A fixed number of cases every month. Best for busy clinics.', seePlans: 'See plans',
-    pathPayg: 'Pay per case with credits', pathPaygBody: 'Recharge your credits. 1 credit = 1 case, used when you first export it. Your credits never expire.',
-    pathsNote: 'Free trial cases are always used first. On a plan, if you run out of monthly cases your credits pay automatically.',
+    title: 'Your credits',
     topUp: 'Recharge credits', topUpWallet: 'Recharge credits', oneCredit: '1 credit = 1 case',
     credits_one: '{{count}} credit', credits_other: '{{count}} credits', approx: '≈ {{amount}}', priceNote: '{{price}} per case',
     negativeShort: 'Below zero', negativeNote: 'Your credits are below zero. Recharge to continue exporting.',
@@ -331,15 +328,17 @@ const en = {
     },
     best: {
       title: 'Best for you',
-      neutral: 'Not sure which fits? Credits are a safe start: you pay only when you use them. We will suggest the best one after a few cases.',
+      neutral: 'Not sure which fits? The Credits wallet is a safe start: you pay only when you use it. We will suggest the best one after a few cases.',
       planSaves: 'You made {{cases}} in the last 30 days. {{name}} saves you {{saving}}.',
       planPlusCredits: 'You made {{cases}} in the last 30 days. {{name}} plus credits for the other {{extra}} saves you {{saving}}.',
-      creditsCheaper: 'You made only {{cases}} in the last 30 days. Credits cost you {{credits}} instead of {{plan}}.',
-      creditsSame: 'You made {{cases}} in the last 30 days. Both cost {{credits}}, and Credits need no commitment.',
+      creditsCheaper: 'You made only {{cases}} in the last 30 days. The wallet costs you {{credits}} instead of {{plan}}.',
+      creditsSame: 'You made {{cases}} in the last 30 days. Both cost {{credits}}, and the Credits wallet needs no commitment.',
     },
     recommended: 'Recommended for you', currentPlan: 'Current plan', thisIsYours: 'You are on this',
     credits: {
-      name: 'Credits', price: '{{price}} / case', b1: 'Pay only when you use', b2: 'Never expires', b3: 'No commitment', b4: 'Recharge any amount from {{min}}',
+      name: 'Credits wallet', price: '{{price}} / case', walletNow: 'In your wallet now', walletStays: 'Yours until you use them. They never expire.',
+      walletEmpty: 'Empty now. Recharge once and it stays here until you use it.',
+      b1: 'Recharge once, and your credits stay in your wallet', b2: '1 credit is used only when you export a new case', b3: 'Never expires, no monthly reset', b4: 'Recharge any amount from {{min}}',
     },
     monthly: {
       price: '{{price}} / month', cases_one: '{{count}} case every month', cases_other: '{{count}} cases every month', unlimited: 'Unlimited cases every month',
@@ -348,7 +347,7 @@ const en = {
     },
     compare: {
       title: 'Side by side', pricePerCase: 'Price per case', casesIncluded: 'Cases included', expiry: 'Expiry', bestFor: 'Best for',
-      creditsCases: 'As many as you recharge', monthlyUnlimited: 'Unlimited', creditsExpiry: 'Never expires', monthlyExpiry: 'Resets every month',
+      creditsCases: 'As many as you recharge', monthlyUnlimited: 'Unlimited', creditsExpiry: 'Stays in your wallet until you use it', monthlyExpiry: 'Unused cases end each month',
       creditsBest: 'A few cases a month, or quiet months', monthlyBest: 'A busy clinic, every month', about: 'About {{price}}',
     },
     morePlans: 'More plans', moreSubtitle: 'Other plans you can choose from.',

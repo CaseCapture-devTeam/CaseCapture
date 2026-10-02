@@ -73,7 +73,8 @@ describe('TrackCards (the two ways to pay)', () => {
     expect(txt(monthly)).toContain('EGP 100 / month');
     expect(txt(monthly)).toContain('15 cases every month');
     expect(txt(monthly)).toContain('About EGP 6.7 per case');
-    expect(txt(credits)).toContain('Never expires');
+    expect(txt(credits)).toContain('Credits wallet');
+    expect(txt(credits)).toContain('Never expires, no monthly reset');
     expect(txt(credits)).toContain('Recharge any amount from EGP 50');
     expect(credits.querySelectorAll('li')).toHaveLength(4);
     expect(monthly.querySelectorAll('li')).toHaveLength(4);
@@ -102,7 +103,7 @@ describe('TrackCards (the two ways to pay)', () => {
     const h = mount();
     expect(txt(card(h, 'credits')!)).toContain('Recommended for you');
     expect(txt(card(h, 'monthly')!)).not.toContain('Recommended for you');
-    expect(txt(h)).toContain('You made only 4 cases in the last 30 days. Credits cost you EGP 40 instead of EGP 100.');
+    expect(txt(h)).toContain('You made only 4 cases in the last 30 days. The wallet costs you EGP 40 instead of EGP 100.');
   });
 
   it('has a comparison table with one row per point, and no yearly switch when the plan has no yearly price', () => {
@@ -111,7 +112,9 @@ describe('TrackCards (the two ways to pay)', () => {
     const rows = h.querySelectorAll('table tbody tr');
     expect(rows).toHaveLength(4);
     expect(txt(h.querySelector('table')!)).toContain('Price per case');
-    expect(txt(h.querySelector('table')!)).toContain('Never expires');
+    expect(txt(h.querySelector('table')!)).toContain('Stays in your wallet until you use it');
+    expect(txt(h.querySelector('table')!)).toContain('Unused cases end each month');
+    expect(txt(h.querySelector('table')!)).toContain('Credits wallet');
     expect(h.querySelector('[role="radiogroup"], [role="tablist"]')).toBeNull();
     expect(txt(h)).not.toContain('Yearly');
   });
@@ -122,6 +125,36 @@ describe('TrackCards (the two ways to pay)', () => {
     const h = mount();
     expect(txt(card(h, 'monthly')!)).toContain('موصى بها لك');
     expect(card(h, 'credits')!.querySelectorAll('li')).toHaveLength(4);
+    expect(txt(card(h, 'credits')!)).toContain('محفظة الرصيد');
+    expect(txt(h.querySelector('[data-testid="wallet-balance"]'))).toContain('في محفظتك الآن');
+  });
+
+  it('the Credits card has a wallet box: empty wallet shows 0 credits and the "recharge once" line', () => {
+    liveValue = 0;
+    const box = card(mount(), 'credits')!.querySelector('[data-testid="wallet-balance"]');
+    expect(box).toBeTruthy();
+    expect(box!.getAttribute('role')).toBe('group');
+    expect(txt(box)).toContain('In your wallet now');
+    expect(txt(box!.querySelector('[data-testid="wallet-balance-value"]'))).toBe('0 credits');
+    expect(txt(box)).toContain('Empty now. Recharge once and it stays here until you use it.');
+    expect(txt(box)).not.toContain('Yours until you use them');
+  });
+
+  it('the wallet box shows the credits the dentist has and says they never expire', () => {
+    liveValue = 0;
+    useBilling.setState((s) => ({ wallet: s.wallet && { ...s.wallet, balance: 12_000 } }));
+    const box = card(mount(), 'credits')!.querySelector('[data-testid="wallet-balance"]');
+    expect(txt(box!.querySelector('[data-testid="wallet-balance-value"]'))).toBe('12 credits');
+    expect(txt(box)).toContain('Yours until you use them. They never expire.');
+    expect(txt(box)).not.toContain('Empty now');
+  });
+
+  it('a negative balance shows 0 credits and the empty line in the wallet box', () => {
+    liveValue = 0;
+    useBilling.setState((s) => ({ wallet: s.wallet && { ...s.wallet, balance: -3000, negative: true } }));
+    const box = card(mount(), 'credits')!.querySelector('[data-testid="wallet-balance"]');
+    expect(txt(box!.querySelector('[data-testid="wallet-balance-value"]'))).toBe('0 credits');
+    expect(txt(box)).toContain('Empty now');
   });
 
   it('hides the Credits card when the owner switched credits off', () => {

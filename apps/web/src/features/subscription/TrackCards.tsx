@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarClock, Check, Coins, Lightbulb, RefreshCw, WifiOff } from 'lucide-react';
+import { CalendarClock, Check, Lightbulb, RefreshCw, Wallet, WifiOff } from 'lucide-react';
 import type { BillingCycle, PlanDto } from '@casecapture/shared';
 import { Badge, Button, Card, Segmented, cx } from '@/ui/primitives';
 import { db } from '@/storage/db';
@@ -10,6 +10,7 @@ import { useQuota } from '@/features/sync/useQuota';
 import { useBilling } from '@/features/billing/store';
 import { useCheckout, openTopupCheckout } from '@/features/billing/checkoutStore';
 import { useCreditPrice } from '@/features/billing/useCreditPrice';
+import { useCreditsBalance } from '@/features/billing/useCreditsBalance';
 import { formatMoney, formatMoneyApprox, hasYearly, pick, planAction, priceOf, standingFromLicence, standingFromSubscription, type CurrentRef } from '@/features/billing/logic';
 import { casesInLast30Days, planPricePerCase, recommendTrack, type Recommendation } from './recommend';
 
@@ -62,6 +63,27 @@ function Bullet({ children }: { children: React.ReactNode }) {
 function Ribbon({ children }: { children: React.ReactNode }) {
   return (
     <span className="absolute -top-3 start-5 rounded-full bg-accent px-3 py-1 text-[12px] font-bold text-on-accent shadow-sm">{children}</span>
+  );
+}
+
+/**
+ * Inside the Credits card: what is in the wallet right now, so "what I recharge stays with me until I use it" is visible.
+ * Text is --text (ink) for the number and --text-2 for the line: both are AA on the amber-soft box in light and dark.
+ */
+function WalletBalance() {
+  const { t } = useTranslation();
+  const { credits } = useCreditsBalance();
+  const labelId = useId();
+  return (
+    <div role="group" aria-labelledby={labelId} data-testid="wallet-balance" className="rounded-xl border border-line bg-reward-soft px-4 py-3.5">
+      <p id={labelId} className="text-[13px] font-semibold text-ink-2">
+        {t('tracks.credits.walletNow')}
+      </p>
+      <p className="mt-0.5 text-[24px] font-bold leading-tight tracking-[-0.01em] text-ink tnum" dir="auto" data-testid="wallet-balance-value">
+        {t('wallet.credits', { count: credits })}
+      </p>
+      <p className="mt-1 text-[13.5px] leading-snug text-ink-2">{credits > 0 ? t('tracks.credits.walletStays') : t('tracks.credits.walletEmpty')}</p>
+    </div>
   );
 }
 
@@ -231,11 +253,12 @@ export function TrackCards({ id }: { id: string }) {
     id: 'credits',
     icon: (
       <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-reward-soft text-reward-text">
-        <Coins className="size-5" aria-hidden />
+        <Wallet className="size-5" aria-hidden />
       </span>
     ),
     name: t('tracks.credits.name'),
     price: t('tracks.credits.price', { price: formatMoney(price, lang) }),
+    extra: <WalletBalance />,
     bullets: [t('tracks.credits.b1'), t('tracks.credits.b2'), t('tracks.credits.b3'), t('tracks.credits.b4', { min: formatMoney(wallet?.minTopup ?? 5000, lang) })],
   };
 

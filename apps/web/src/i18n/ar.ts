@@ -308,10 +308,7 @@ const ar = {
     topupAdded: 'وصل رصيدك: {{credits}}', topupBonus: 'يشمل {{bonus}} مجانًا.',
   },
   wallet: {
-    title: 'رصيدك من الحالات', pathsTitle: 'اختر طريقة الدفع', pathsHint: 'طريقتان لاستخدام CaseCapture، ويمكنك الجمع بينهما.',
-    pathPlan: 'باقة شهرية', pathPlanBody: 'عدد ثابت من الحالات كل شهر. الأنسب للعيادات المزدحمة.', seePlans: 'عرض الباقات',
-    pathPayg: 'ادفع لكل حالة بالرصيد', pathPaygBody: 'اشحن رصيدك. رصيد واحد = حالة واحدة، ويُخصم عند أول تصدير لها. رصيدك لا تنتهي صلاحيته.',
-    pathsNote: 'تُستخدم الحالات التجريبية المجانية أولًا. وإذا كنت على باقة ونفدت حالات الشهر، يُخصم من رصيدك تلقائيًا.',
+    title: 'رصيدك من الحالات',
     topUp: 'اشحن رصيدك', topUpWallet: 'اشحن رصيدك', oneCredit: 'رصيد واحد = حالة واحدة',
     credits_zero: '{{count}} رصيد', credits_one: 'رصيد واحد', credits_two: 'رصيدان', credits_few: '{{count}} أرصدة', credits_many: '{{count}} رصيدًا', credits_other: '{{count}} رصيد',
     approx: '≈ {{amount}}', priceNote: '{{price}} للحالة',
@@ -336,15 +333,17 @@ const ar = {
     },
     best: {
       title: 'الأنسب لك',
-      neutral: 'لا تعرف الأنسب؟ الرصيد بداية آمنة: تدفع فقط عند الاستخدام. سنقترح لك الأفضل بعد بضع حالات.',
+      neutral: 'لا تعرف الأنسب؟ محفظة الرصيد بداية آمنة: تدفع فقط عند الاستخدام. سنقترح لك الأفضل بعد بضع حالات.',
       planSaves: 'أنجزت {{cases}} في آخر ٣٠ يومًا. باقة {{name}} توفّر لك {{saving}}.',
       planPlusCredits: 'أنجزت {{cases}} في آخر ٣٠ يومًا. باقة {{name}} مع الرصيد للحالات الأخرى ({{extra}}) توفّر لك {{saving}}.',
-      creditsCheaper: 'أنجزت {{cases}} فقط في آخر ٣٠ يومًا. الرصيد يكلّفك {{credits}} بدل {{plan}}.',
-      creditsSame: 'أنجزت {{cases}} في آخر ٣٠ يومًا. التكلفة {{credits}} في الحالتين، والرصيد بلا التزام.',
+      creditsCheaper: 'أنجزت {{cases}} فقط في آخر ٣٠ يومًا. المحفظة تكلّفك {{credits}} بدل {{plan}}.',
+      creditsSame: 'أنجزت {{cases}} في آخر ٣٠ يومًا. التكلفة {{credits}} في الحالتين، ومحفظة الرصيد بلا التزام.',
     },
     recommended: 'موصى بها لك', currentPlan: 'باقتك الحالية', thisIsYours: 'أنت على هذه',
     credits: {
-      name: 'الرصيد', price: '{{price}} / حالة', b1: 'تدفع فقط عند الاستخدام', b2: 'لا تنتهي صلاحيته', b3: 'بلا التزام', b4: 'اشحن أي مبلغ من {{min}}',
+      name: 'محفظة الرصيد', price: '{{price}} / حالة', walletNow: 'في محفظتك الآن', walletStays: 'رصيدك يبقى معك حتى تستخدمه، ولا تنتهي صلاحيته.',
+      walletEmpty: 'فارغة الآن. اشحن مرة واحدة ويبقى رصيدك هنا حتى تستخدمه.',
+      b1: 'اشحن مرة واحدة ويبقى رصيدك في محفظتك', b2: 'يُخصم رصيد واحد فقط عند تصدير حالة جديدة', b3: 'لا تنتهي صلاحيته ولا يُصفَّر كل شهر', b4: 'اشحن أي مبلغ من {{min}}',
     },
     monthly: {
       price: '{{price}} / شهر', cases_zero: '{{count}} حالة كل شهر', cases_one: 'حالة واحدة كل شهر', cases_two: 'حالتان كل شهر', cases_few: '{{count}} حالات كل شهر', cases_many: '{{count}} حالة كل شهر', cases_other: '{{count}} حالة كل شهر',
@@ -353,7 +352,7 @@ const ar = {
     },
     compare: {
       title: 'مقارنة سريعة', pricePerCase: 'سعر الحالة', casesIncluded: 'الحالات المشمولة', expiry: 'الصلاحية', bestFor: 'الأنسب لـ',
-      creditsCases: 'بقدر ما تشحن', monthlyUnlimited: 'غير محدودة', creditsExpiry: 'لا تنتهي', monthlyExpiry: 'تتجدد كل شهر',
+      creditsCases: 'بقدر ما تشحن', monthlyUnlimited: 'غير محدودة', creditsExpiry: 'يبقى في محفظتك حتى تستخدمه', monthlyExpiry: 'الحالات غير المستخدمة تنتهي كل شهر',
       creditsBest: 'حالات قليلة في الشهر أو شهور هادئة', monthlyBest: 'عيادة مزدحمة كل شهر', about: 'حوالي {{price}}',
     },
     morePlans: 'باقات أخرى', moreSubtitle: 'باقات أخرى يمكنك الاختيار منها.',

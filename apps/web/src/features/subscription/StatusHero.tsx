@@ -1,11 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Coins, CalendarClock, RefreshCw, Ticket, Trophy, TriangleAlert } from 'lucide-react';
-import { creditsOf, type LevelInfo } from '@casecapture/shared';
+import type { LevelInfo } from '@casecapture/shared';
 import { Button, Card, cx } from '@/ui/primitives';
 import { useQuota } from '@/features/sync/useQuota';
-import { effectiveWalletBalance } from '@/features/sync/wallet';
 import { useBilling } from '@/features/billing/store';
-import { useCreditPrice } from '@/features/billing/useCreditPrice';
+import { useCreditsBalance } from '@/features/billing/useCreditsBalance';
 import { casesLeft, formatDate, formatMoneyExact, pick, standingFromLicence, standingFromSubscription, type Standing } from '@/features/billing/logic';
 import { levelProgress } from '@/features/engagement/levels';
 
@@ -57,7 +56,7 @@ export function StatusHero() {
   const sub = useBilling((s) => s.subscription);
   const subState = useBilling((s) => s.subState);
   const wallet = useBilling((s) => s.wallet);
-  const price = useCreditPrice();
+  const { balance, credits, negative } = useCreditsBalance();
 
   const now = Date.now();
   const standing: Standing | null = sub ? standingFromSubscription(sub, pending, now) : claims ? standingFromLicence(claims, pending, now) : null;
@@ -78,12 +77,6 @@ export function StatusHero() {
     );
   }
 
-  // The wallet: the server's balance minus what this device spent since its licence card was made.
-  const cardBalance = effectiveWalletBalance(claims, pending, now);
-  const spentHere = claims?.wallet && cardBalance !== null ? Math.max(0, claims.wallet.balance - cardBalance) : 0;
-  const balance = wallet ? wallet.balance - spentHere : cardBalance;
-  const credits = balance === null ? 0 : creditsOf(balance, price);
-  const negative = balance !== null && balance < 0;
   const level = wallet?.level ?? claims?.level ?? null;
 
   const trial = standing.kind === 'trial';
