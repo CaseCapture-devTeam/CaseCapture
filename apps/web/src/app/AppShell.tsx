@@ -134,13 +134,13 @@ export function AppShell() {
         <nav className="safe-bottom fixed inset-x-0 bottom-0 z-[var(--z-nav)] border-t border-line bg-surface/95 backdrop-blur md:hidden" aria-label={t('nav.main')}>
           <div className="grid h-16 grid-cols-5 items-center">
             <Tab to="/" end icon={<Home className="size-[22px]" />} label={t('nav.home')} />
-            <Tab to="/cases" icon={<FolderOpen className="size-[22px]" />} label={t('nav.cases')} />
+            <Tab to="/settings" icon={<Settings className="size-[22px]" />} label={t('nav.settings')} />
             <button type="button" onClick={showNew} aria-label={t('nav.newCase')} className="flex h-full flex-col items-center justify-center gap-0.5 text-xs font-semibold text-accent-text">
               <span className="grid size-9 place-items-center rounded-xl bg-accent text-on-accent shadow-sm">
                 <Plus className="size-5" />
               </span>
             </button>
-            <Tab to="/settings" icon={<Settings className="size-[22px]" />} label={t('nav.settings')} />
+            <Tab to="/cases" icon={<FolderOpen className="size-[22px]" />} label={t('nav.cases')} />
             <button
               type="button"
               onClick={() => showMenu('end')}

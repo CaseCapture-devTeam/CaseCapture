@@ -39,6 +39,7 @@ import { evaluateExport, useExportPlan } from '@/features/sync/exportPlan';
 import { chargeAfterExport } from '@/features/sync/charge';
 import { authoriseExport } from '@/features/sync/onlineCharge';
 import { WalletChip } from '@/features/sync/WalletChip';
+import { InviteChip } from '@/features/referral/InviteChip';
 import { ChargeIssueCard, ExportChargeLine, ReuseDialog, useDuplicateAsNew, type ReuseChoice } from './ExportCharge';
 import { trackCaseExported, trackFeature, trackStatusChanged } from '@/features/sync/caseEvents';
 import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
@@ -681,6 +682,10 @@ export function ExportStep() {
           >
             {busy ? (stepLabel ?? t('exportPage.generating')) : t('exportPage.generate')}
           </Button>
+          {/* The invite offer sits right under Generate: the moment a dentist is about to use a case. */}
+          <div className="flex justify-center empty:hidden">
+            <InviteChip />
+          </div>
 
           {results && (
             <Card className="p-4 sm:p-5">

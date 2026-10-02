@@ -14,8 +14,6 @@ import { trackStatusChanged } from '@/features/sync/caseEvents';
 import { deleteCasesForever, emptyTrash, restoreCases, trashCases } from './repo';
 import { pruneSelection } from './selection';
 import { useSafeRunner } from './useSafeRunner';
-import { InviteChip } from '@/features/referral/InviteChip';
-import { useMediaQuery } from '@/lib/hooks';
 
 type Sort = 'updated' | 'created' | 'name';
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
@@ -47,8 +45,6 @@ export default function Library() {
   const [trashTarget, setTrashTarget] = useState<CaseRecord | null>(null);
   const actions = useMemo(() => ({ ...baseActions, inspectTrashed: trash ? setTrashTarget : undefined }), [baseActions, trash]);
   const ar = i18n.language === 'ar';
-  // The short chip wording on phones, where the header row is tight.
-  const phone = useMediaQuery('(max-width: 639px)');
 
   const all = useLiveQuery(() => db.cases.toArray(), []);
   const list = useMemo(() => {
@@ -168,7 +164,6 @@ export default function Library() {
             <Button variant={trash ? 'soft' : 'ghost'} icon={<Trash2 className="size-4" />} onClick={switchTrash}>
               {t('library.trash')}
             </Button>
-            {!trash && sel.size === 0 && <InviteChip compact={phone} />}
             {!trash && (
               <Button variant="primary" icon={<Plus className="size-4" />} onClick={showNew}>
                 {t('nav.newCase')}
