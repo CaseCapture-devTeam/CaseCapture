@@ -82,7 +82,7 @@ const en = {
   patient: {
     title: 'Patient details', subtitle: 'Appears on your cover slide.', ocr: 'Auto-fill from X-ray', ocrHint: 'Reads the name, date of birth and age printed on your uploaded X-ray header.',
     ocrLoading: 'Loading the reader…', ocrReading: 'Reading X-ray {{n}}…', ocrNone: 'No patient info found on the X-ray — type it in.', ocrNoImages: 'Add an X-ray in Photos first.',
-    ocrDone: 'Filled {{fields}}. Please double-check.', ocrFailed: 'The reader needs internet the first time. Type the details in manually.',
+    ocrDone: 'Filled {{fields}}. Please double-check.', ocrCheckDate: 'The date could be read day/month or month/day: we assumed day first, please check it.', ocrFailed: 'The reader needs internet the first time. Type the details in manually.',
     name: 'Patient name', namePh: 'e.g. Moaz Abd El Fattah', age: 'Age', agePh: 'e.g. 12', dob: 'Date of birth', gender: 'Gender', male: 'Male', female: 'Female',
     fileNo: 'File no.', cc: 'Chief complaint', ccHint: 'Pick a common one or type the patient’s own words.', ccPh: 'In the patient’s words…',
     doctor: 'Presented by', doctorHint: 'We add “Dr.” for you.', casetype: 'Case type',
