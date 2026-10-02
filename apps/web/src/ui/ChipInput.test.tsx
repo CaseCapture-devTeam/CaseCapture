@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@/i18n';
 import { useLearning } from '@/features/learning/engine';
+import { wrapLayout } from '@/test/chipLayout';
 import { ChipInput, type ChipValue } from './ChipInput';
 
 let root: Root | null = null;
@@ -297,6 +298,7 @@ describe('ChipInput edit and reorder', () => {
 
   describe('dragging', () => {
     const origRect = HTMLLIElement.prototype.getBoundingClientRect;
+    const origListRect = HTMLUListElement.prototype.getBoundingClientRect;
     beforeEach(() => {
       // One row, 50x30 chips every 60px, in their current DOM order.
       HTMLLIElement.prototype.getBoundingClientRect = function (this: HTMLLIElement) {
@@ -306,6 +308,7 @@ describe('ChipInput edit and reorder', () => {
     });
     afterEach(() => {
       HTMLLIElement.prototype.getBoundingClientRect = origRect;
+      HTMLUListElement.prototype.getBoundingClientRect = origListRect;
       vi.useRealTimers();
     });
     const ptr = (target: EventTarget, type: string, x: number, y: number, pointerType = 'mouse') =>
@@ -430,6 +433,120 @@ describe('ChipInput edit and reorder', () => {
       expect(document.body.querySelector('.fixed')).not.toBeNull(); // the chip was picked up
       ptr(window, 'pointerup', x, y, 'touch');
       expect(texts()).toEqual(['A', 'B']);
+    });
+
+    // A phone-width list that wraps like the real one: 340px wide, chips 30px tall with a 6px gap, each as wide as its name says,
+    // laid out in their current DOM order (so the placeholder of a lifted chip sits where it is dropped), mirrored in RTL.
+    const LIST_W = 340;
+    const wrapRects = (widths: Record<string, number>) => {
+      const layout = (li: HTMLElement) => {
+        const items = [...li.parentElement!.children] as HTMLElement[];
+        const rtl = li.closest('[dir]')?.getAttribute('dir') === 'rtl';
+        return wrapLayout(items.map((n) => widths[n.textContent!.trim()]!), LIST_W, rtl)[items.indexOf(li)]!;
+      };
+      HTMLLIElement.prototype.getBoundingClientRect = function (this: HTMLLIElement) {
+        const b = layout(this);
+        return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.right - b.left, height: b.bottom - b.top, x: b.left, y: b.top, toJSON: () => ({}) } as DOMRect;
+      };
+      HTMLUListElement.prototype.getBoundingClientRect = function () {
+        return { left: 0, right: LIST_W, top: 0, bottom: 200, width: LIST_W, height: 200, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      };
+    };
+    const domOrder = (el: HTMLElement) => [...el.querySelectorAll('ul li')].map((li) => li.textContent!.trim()).join('');
+    const boxOf = (el: HTMLElement, name: string) => chip(el, name).getBoundingClientRect();
+    const pickUp = (main: HTMLElement, x: number, y: number) => {
+      ptr(main, 'pointerdown', x, y, 'touch');
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+    };
+    const named = (names: string, widths: number[]): [ChipValue[], Record<string, number>] => [
+      [...names].map((text) => ({ text })),
+      Object.fromEntries([...names].map((n, i) => [n, widths[i]!])),
+    ];
+
+    describe.each([false, true])('wrapping rows of mixed chips (rtl = %s)', (rtl) => {
+      const mixed = (names: string, widths: number[]) => {
+        const [initial, sizes] = named(names, widths);
+        wrapRects(sizes);
+        return mount(<Reorder initial={initial} rtl={rtl} />);
+      };
+      const ahead = (fromStart: number) => (rtl ? LIST_W - fromStart : fromStart); // x measured from the start edge, in reading direction
+
+      it('[A B]/[L]: holding L with the finger resting above the list (between A and B) goes to the first place and stays there, not back and forth', () => {
+        vi.useFakeTimers();
+        const el = mixed('ABL', [100, 100, 340]);
+        pickUp(mainOf(el, 'L'), ahead(20), 45);
+        const seen: string[] = [];
+        // The finger rests, trembling by a pixel; between the centres of A (50) and B (156), above the first row.
+        for (const [x, y] of [[100, -15], [100, -15], [101, -16], [100, -15], [99, -14], [100, -15], [100, -15], [100, -15]] as const) {
+          ptr(window, 'pointermove', ahead(x), y, 'touch');
+          seen.push(domOrder(el));
+        }
+        expect(seen.slice(2)).toEqual(Array(6).fill('LAB')); // two moves at most to get there, then nothing changes any more
+        ptr(window, 'pointerup', ahead(100), -15, 'touch');
+        expect(texts()).toEqual(['L', 'A', 'B']);
+      });
+
+      // Press a chip, do not move, let go: nothing moves, wherever on the chip the finger was.
+      it.each([
+        ['[A]/[b c]/[D]', 'AbcD', [300, 100, 100, 300]],
+        ['[L]/[b c]', 'Lbc', [340, 100, 100]],
+        ['[a b]/[L]/[c d]', 'abLcd', [100, 100, 340, 100, 100]],
+        ['[a B]/[D]', 'aBD', [60, 200, 200]],
+      ])('%s: a long press on any chip released without moving leaves the order alone', (_name, names, widths) => {
+        vi.useFakeTimers();
+        for (const name of names) {
+          const el = mixed(names, widths as number[]);
+          const b = boxOf(el, name);
+          const points = [
+            [b.left + 2, b.top + 2],
+            [b.right - 2, b.top + 2],
+            [b.left + 2, b.bottom - 1],
+            [b.right - 2, b.bottom - 1],
+            [(b.left + b.right) / 2, b.bottom - 1],
+            [(b.left + b.right) / 2, (b.top + b.bottom) / 2],
+          ] as const;
+          for (const [x, y] of points) {
+            pickUp(mainOf(el, name), x, y);
+            expect(document.body.querySelector('.fixed')).not.toBeNull(); // picked up
+            ptr(window, 'pointerup', x, y, 'touch');
+            expect(texts()).toEqual([...names]);
+          }
+          act(() => root!.unmount());
+          host!.remove();
+        }
+      });
+
+      it('[a B]/[D]: moving straight down onto D and resting there gives one stable place', () => {
+        vi.useFakeTimers();
+        const el = mixed('aBD', [60, 200, 200]);
+        pickUp(mainOf(el, 'a'), ahead(10), 10);
+        const seen: string[] = [];
+        for (const y of [36, 44, 44, 44, 50, 56, 56, 60]) {
+          ptr(window, 'pointermove', ahead(20), y, 'touch'); // left of D's middle, in reading direction
+          seen.push(domOrder(el));
+        }
+        expect(new Set(seen)).toEqual(new Set(['BaD'])); // fits beside the lone chip, so x decides: before D
+        ptr(window, 'pointerup', ahead(20), 60, 'touch');
+        expect(texts()).toEqual(['B', 'a', 'D']);
+      });
+
+      it('[A]/[B]/[C d]: a finger resting where moving the chip re-flows the rows under it picks one place and keeps it', () => {
+        vi.useFakeTimers();
+        // Moving C changes which chips fit on which row, so slot after slot disagrees; the rest guard breaks the tie.
+        const el = mixed('ABCd', [146, 252, 146, 54]);
+        pickUp(mainOf(el, 'C'), ahead(20), 85);
+        const seen: string[] = [];
+        for (let k = 0; k < 8; k += 1) {
+          ptr(window, 'pointermove', ahead(126), 40, 'touch');
+          seen.push(domOrder(el));
+        }
+        expect(new Set(seen.slice(1)).size).toBe(1); // after the first move, repeated identical moves change nothing
+        const settled = seen[seen.length - 1]!;
+        ptr(window, 'pointerup', ahead(126), 40, 'touch');
+        expect(texts().join('')).toBe(settled);
+      });
     });
 
     describe('page scroll is blocked only while a chip is being dragged', () => {

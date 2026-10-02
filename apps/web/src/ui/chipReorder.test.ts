@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { autoScrollDelta, cancelsLongPress, indexFromPoint, keyboardTarget, moveItem, shouldStartDrag, type Box } from './chipReorder';
+import { REST_RADIUS, autoScrollDelta, cancelsLongPress, indexFromPoint, keyboardTarget, moveItem, resolveSlot, shouldStartDrag, type Box } from './chipReorder';
+import { feed, oscillates, pointerGrid, reachableSlots, scenes, seeded, settle, slotAt, type Sim } from '@/test/chipLayout';
 
 const box = (left: number, top: number, w = 50, h = 30): Box => ({ left, right: left + w, top, bottom: top + h });
 
@@ -138,6 +139,284 @@ describe('indexFromPoint with the dragged chip (self)', () => {
     expect(indexFromPoint([b, c], 10, 500, false)).toBe(1);
     expect(indexFromPoint([b, c], 150, 500, false)).toBe(2);
     expect(indexFromPoint([b, c], 10, 500, false, undefined)).toBe(1);
+  });
+});
+
+describe('indexFromPoint in a wrapping list (simulated layout, the list re-flows after every answer)', () => {
+  const W = 340; // a phone
+  const sim = (widths: number[], held: number, rtl: boolean, listWidth = W): Sim => ({ widths, listWidth, rtl, held });
+  const firstFew = <T,>(xs: T[]) => xs.slice(0, 3);
+
+  // Named after the review findings. Each is [what it is, widths, held chip]:
+  const named: [string, number[], number][] = [
+    ['a lone chip below a row the held chip shares: [a B]/[D], holding a', [60, 200, 200], 0],
+    ['the held chip alone above a multi-chip row: [A]/[b c]/[D], holding A', [300, 100, 100, 300], 0],
+    ['a mixed layout: [A B]/[L], holding L', [100, 100, 340], 2],
+  ];
+
+  describe.each([false, true])('right-to-left = %s', (rtl) => {
+    it.each(named)('%s: a pointer that rests anywhere settles, whichever slot the placeholder starts in', (_name, widths, held) => {
+      const s = sim(widths, held, rtl);
+      const all = scenes(s);
+      const bad = pointerGrid(s, 6, 2).filter((p) => oscillates(s, all, p.x, p.y));
+      expect(firstFew(bad)).toEqual([]);
+      expect(bad).toHaveLength(0);
+    });
+
+    // 36 random layouts of 3 to 5 chips, 40..340px wide (short tags up to full-row names), every chip held in turn, every
+    // pointer position on a grid, the placeholder starting in every slot. Seeded, so the same on every run and machine.
+    const survey = () => {
+      const rand = seeded(rtl ? 20260 : 20261);
+      return Array.from({ length: 36 }, () => {
+        const count = 3 + Math.floor(rand() * 3);
+        return Array.from({ length: count }, () => 40 + Math.floor(rand() * 301));
+      }).flatMap((widths) => widths.map((_, held) => sim(widths, held, rtl)));
+    };
+
+    it('survey: every slot can be reached by some pointer path, from wherever the chip was picked up', () => {
+      const stuck = survey().filter((s) => reachableSlots(s, scenes(s), pointerGrid(s, 14, 5)).size !== s.widths.length);
+      expect(firstFew(stuck.map((s) => `${s.widths.join(',')} hold ${s.held}`))).toEqual([]);
+    });
+
+    it('survey: the rule alone leaves a resting pointer flip-flopping only in a rare re-flow case (under 0.05% of positions)', () => {
+      let positions = 0;
+      let flipping = 0;
+      for (const s of survey()) {
+        const all = scenes(s);
+        const pts = pointerGrid(s, 14, 5);
+        positions += pts.length;
+        flipping += pts.filter((p) => oscillates(s, all, p.x, p.y)).length;
+      }
+      expect(positions).toBeGreaterThan(50_000);
+      expect(flipping / positions).toBeLessThan(0.0005);
+    });
+
+    it('survey: with the rest guard no resting or trembling pointer ever flip-flops, and the guard never changes where the rule settles by itself', () => {
+      let cases = 0;
+      const unstable: string[] = [];
+      const moved: string[] = [];
+      for (const s of survey().slice(0, 48)) {
+        const all = scenes(s);
+        for (const p of pointerGrid(s, 24, 10)) {
+          const tremble = [p, { x: p.x + 1, y: p.y }, { x: p.x, y: p.y + 1 }, { x: p.x + 1, y: p.y + 1 }];
+          const shaking = Array.from({ length: 20 }, (_, k) => tremble[k % 4]!);
+          for (let from = 0; from < s.widths.length; from += 1) {
+            cases += 1;
+            const label = `${s.widths.join(',')} hold ${s.held} from ${from} at ${p.x},${p.y}`;
+            const rested = feed(s, all, from, Array(10).fill(p));
+            // keep going: not one more change, however long the pointer rests or trembles
+            if (feed(s, all, from, Array(20).fill(p)).slot !== rested.slot) unstable.push(label);
+            if (feed(s, all, from, shaking).slot !== feed(s, all, from, shaking.slice(0, 10)).slot) unstable.push(`${label} (trembling)`);
+            const alone = settle(s, all, from, p.x, p.y);
+            if (alone !== null && alone !== rested.slot) moved.push(label);
+          }
+        }
+      }
+      expect(cases).toBeGreaterThan(50_000);
+      expect(firstFew(unstable)).toEqual([]);
+      expect(firstFew(moved)).toEqual([]);
+    });
+
+    // Moving the placeholder re-flows chips after it so that they land under the pointer: slot a says b, slot b says a.
+    it.each<[string, number[], number, number, number]>([
+      ['[A]/[B]/[C d], holding C', [146, 252, 146, 54], 2, 126, 214],
+      ['[A]/[B c]/[D e], holding D', [187, 259, 56, 145, 140], 3, 292, 48],
+    ])('known re-flow case %s: the rule alone cannot settle there, the rest guard can', (_name, widths, held, xLtr, xRtl) => {
+      const s = sim(widths, held, rtl);
+      const all = scenes(s);
+      const p = { x: rtl ? xRtl : xLtr, y: 40 };
+      expect(oscillates(s, all, p.x, p.y)).toBe(true);
+      for (let from = 0; from < widths.length; from += 1) {
+        const rested = feed(s, all, from, Array(30).fill(p));
+        expect(feed(s, all, from, Array(60).fill(p)).slot).toBe(rested.slot); // no later identical move changes it
+        expect(rested.changes).toBeLessThanOrEqual(widths.length - 1);
+      }
+    });
+
+    const pressLayouts: [string, number[]][] = [
+      ['[A B]/[L]', [100, 100, 340]],
+      ['[A]/[b c]/[D]', [300, 100, 100, 300]],
+      ['[A B]/[L]/[d e]', [100, 100, 340, 100, 100]],
+      ['[A]/[B c]', [200, 200, 50]],
+      ['[a B]/[D]', [60, 200, 200]],
+      ['a long chip above two short ones: [L]/[a b]', [340, 100, 100]],
+      ['[a b]/[L]/[c]', [100, 100, 340, 60]],
+      ['a stack of full-row chips: [A]/[B]/[C]/[D]', [340, 340, 340, 340]],
+      ['[A]/[B]/[c d]', [340, 340, 100, 100]],
+    ];
+    it.each(pressLayouts)('pressing a chip and not moving keeps it where it is, at every point of the chip: %s', (_name, widths) => {
+      const bad: string[] = [];
+      for (let held = 0; held < widths.length; held += 1) {
+        const s = sim(widths, held, rtl);
+        const all = scenes(s);
+        const self = all[held]!.self;
+        for (let x = self.left; x <= self.right; x += 2) {
+          for (let y = self.top; y <= self.bottom; y += 2) {
+            const to = slotAt(s, all[held]!, x, y);
+            if (to !== held) bad.push(`hold ${held} at ${x},${y} -> ${to}`);
+          }
+        }
+      }
+      expect(firstFew(bad)).toEqual([]);
+      expect(bad).toHaveLength(0);
+    });
+
+    it('holding the long chip of [A B]/[L] with the pointer above the list settles, on the first slot unless x is past B, and stays there', () => {
+      const s = sim([100, 100, 340], 2, rtl);
+      const all = scenes(s);
+      // A fills 0..100 (centre 50) and B 106..206 (centre 156) in a left-to-right list; mirrored in a right-to-left one.
+      const at = (fromStart: number) => (rtl ? 340 - fromStart : fromStart);
+      for (const y of [-30, -15, -1]) {
+        for (const [x, slot] of [[at(-10), 0], [at(40), 0], [at(100), 0], [at(150), 0], [at(170), 2], [at(330), 2]] as const) {
+          const to = settle(s, all, 2, x, y);
+          expect(to).toBe(slot);
+          expect(slotAt(s, all[to!]!, x, y)).toBe(slot); // and a second, identical move changes nothing
+        }
+      }
+    });
+
+    it('a straight vertical move down, with the list re-flowing after every step, walks through every slot of a stack and back up', () => {
+      const s = sim([340, 340, 340], 0, rtl);
+      const all = scenes(s);
+      const x = 170;
+      let to = 0;
+      const down: number[] = [];
+      for (let y = -10; y <= 150; y += 2) {
+        to = slotAt(s, all[to]!, x, y);
+        down.push(to);
+      }
+      expect([...new Set(down)]).toEqual([0, 1, 2]); // in order, never back and forth
+      expect(down).toEqual([...down].sort((p, q) => p - q));
+      const up: number[] = [];
+      for (let y = 150; y >= -10; y -= 2) {
+        to = slotAt(s, all[to]!, x, y);
+        up.push(to);
+      }
+      expect([...new Set(up)]).toEqual([2, 1, 0]);
+      expect(up).toEqual([...up].sort((p, q) => q - p));
+    });
+
+    it('one chip per row, then a short pair: a straight move down passes the first and second slot, and past the pair\'s last chip ends on the last', () => {
+      const s = sim([340, 340, 100, 100], 0, rtl);
+      const all = scenes(s);
+      const walk = (x: number) => {
+        let to = 0;
+        const seen: number[] = [];
+        for (let y = -10; y <= 200; y += 2) {
+          to = slotAt(s, all[to]!, x, y);
+          if (seen[seen.length - 1] !== to) seen.push(to);
+        }
+        return seen;
+      };
+      // At the start of the short pair's row, x still decides there (as in any row of several chips): the slot before the pair.
+      expect(walk(rtl ? 320 : 20)).toEqual([0, 1]);
+      // Beyond the pair's last chip, in reading direction, the move down ends on the last slot.
+      expect(walk(rtl ? -5 : 345)).toEqual([0, 1, 3]);
+    });
+
+    it('one row of four chips: a pointer a pixel or two under the row still picks the slot by x, not the end', () => {
+      const s = sim([60, 60, 60, 60], 0, rtl); // a b c d; hold a; the others are b c d
+      const row = scenes(s)[0]!;
+      const centre = (n: number) => (row.others[n]!.left + row.others[n]!.right) / 2;
+      const between = (centre(0) + centre(1)) / 2; // between the centres of b and c
+      for (const y of [31, 32]) expect(slotAt(s, row, between, y)).toBe(1);
+      for (const y of [31, 32]) expect(slotAt(s, row, centre(2) + (rtl ? -5 : 5), y)).toBe(3); // beyond d's centre
+    });
+
+    it('two chips on one row: the held chip pressed where it is and the pointer slipping below the row is no move', () => {
+      const s = sim([100, 100], 0, rtl);
+      const row = scenes(s)[0]!;
+      const x = (row.self.left + row.self.right) / 2;
+      for (const y of [31, 40, 60]) expect(slotAt(s, row, x, y)).toBe(0);
+    });
+
+    it('the held chip on an upper row and a multi-chip last row: just below that row is the x slot, not the end', () => {
+      const s = sim([340, 100, 100], 0, rtl); // [L]/[b c]; the last row ends at y = 66
+      const row = scenes(s)[0]!;
+      const first = row.others[0]!;
+      const near = (first.left + first.right) / 2 + (rtl ? 20 : -20); // just ahead of b's centre in reading direction
+      expect(slotAt(s, row, near, 68)).toBe(0);
+      expect(slotAt(s, row, near, 100)).toBe(0); // still nearest to that row
+    });
+
+    it('the held chip below every other row and the pointer below the last of them: the end, wherever x is', () => {
+      const s = sim([100, 100, 340], 2, rtl); // [a b]/[L]
+      const row = scenes(s)[2]!;
+      for (const x of [-20, 10, 120, 330]) {
+        expect(slotAt(s, row, x, 32)).toBe(2); // nearer the row above than L itself, but below it
+        expect(slotAt(s, row, x, 45)).toBe(2); // on L: it stays
+      }
+    });
+
+    it('a lone chip the held chip could sit beside is decided by x (before it, after it), and that is stable', () => {
+      // [a B]/[D] at 340: D is 200 wide and a is 60, so a fits on D's row.
+      const s = sim([60, 200, 200], 0, rtl);
+      const all = scenes(s);
+      const before = rtl ? 300 : 40; // ahead of D's centre in reading direction
+      const after = rtl ? 190 : 150;
+      expect(settle(s, all, 0, before, 50)).toBe(1);
+      expect(settle(s, all, 0, after, 50)).toBe(2);
+      expect(settle(s, all, 2, before, 50)).toBe(1);
+      expect(settle(s, all, 1, after, 50)).toBe(2);
+    });
+
+    it('a lone chip the held chip could NOT sit beside is decided by its vertical middle, whatever x is', () => {
+      // [A B]/[L], holding A: L is 340 wide, so it fills row two on its own and only y can tell before from after.
+      const s = sim([100, 100, 340], 0, rtl);
+      const all = scenes(s);
+      for (const x of [-5, 40, 170, 330]) {
+        expect(settle(s, all, 0, x, 40)).toBe(1); // upper half of L (middle 51): before it
+        expect(settle(s, all, 0, x, 60)).toBe(2); // lower half: after it
+      }
+    });
+  });
+
+  it('the list width tells whether the held chip fits beside a lone chip; without it the boxes are measured', () => {
+    // Held chip 60 wide on row one with B (200); D (200) alone below. In a 340 list a fits beside D: the x rule.
+    const a = { left: 0, right: 60, top: 0, bottom: 30 };
+    const b = { left: 66, right: 266, top: 0, bottom: 30 };
+    const d = { left: 0, right: 200, top: 36, bottom: 66 };
+    expect(indexFromPoint([b, d], 150, 40, false, a, 340)).toBe(2); // x rule: right of D's centre, after it
+    expect(indexFromPoint([b, d], 150, 40, false, a, 250)).toBe(1); // 200 + 60 > 250: y rule, upper half of D, before it
+    expect(indexFromPoint([b, d], 20, 60, false, a, 250)).toBe(2); // lower half: after it
+    // 0 or missing: the horizontal extent of the boxes (0..266) stands in; 200 + 60 fits, so the x rule
+    expect(indexFromPoint([b, d], 150, 40, false, a, 0)).toBe(2);
+    expect(indexFromPoint([b, d], 150, 40, false, a)).toBe(2);
+  });
+});
+
+describe('resolveSlot (the rest guard)', () => {
+  const at = (x: number, y: number) => ({ x, y });
+  it('lets a first change through and remembers where it happened', () => {
+    expect(resolveSlot(2, 2, at(10, 10), null)).toEqual({ slot: 2, rest: null });
+    expect(resolveSlot(2, 1, at(10, 10), null)).toEqual({ slot: 1, rest: { x: 10, y: 10, tried: [2, 1] } });
+  });
+  it('a pointer that rests does not go back to a slot it already left there', () => {
+    const first = resolveSlot(2, 1, at(10, 10), null);
+    const back = resolveSlot(first.slot, 2, at(10, 10), first.rest);
+    expect(back.slot).toBe(1);
+    expect(resolveSlot(back.slot, 2, at(12, 12), back.rest).slot).toBe(1); // 2.8px away: still resting
+  });
+  it('a chain through new slots still goes all the way, and then nothing returns', () => {
+    let state = resolveSlot(0, 1, at(5, 5), null);
+    state = resolveSlot(state.slot, 2, at(5, 5), state.rest);
+    expect(state.slot).toBe(2);
+    expect(resolveSlot(state.slot, 1, at(5, 5), state.rest).slot).toBe(2);
+    expect(resolveSlot(state.slot, 0, at(5, 5), state.rest).slot).toBe(2);
+  });
+  it('moving REST_RADIUS or more starts afresh: the slot it left can be taken again', () => {
+    const first = resolveSlot(2, 1, at(10, 10), null);
+    const moved = resolveSlot(first.slot, 2, at(10 + REST_RADIUS, 10), first.rest);
+    expect(moved.slot).toBe(2);
+    expect(moved.rest).toEqual({ x: 10 + REST_RADIUS, y: 10, tried: [1, 2] });
+    const justUnder = resolveSlot(first.slot, 2, at(10 + REST_RADIUS - 0.1, 10), first.rest);
+    expect(justUnder.slot).toBe(1);
+  });
+  it('an unchanged slot never needs a memory, and scrolling the list (a new position inside it) counts as moving', () => {
+    expect(resolveSlot(1, 1, at(50, 60), { x: 0, y: 0, tried: [0, 1] })).toEqual({ slot: 1, rest: null });
+    const first = resolveSlot(3, 2, at(10, 100), null);
+    // the pointer did not move, but the list scrolled 20px: inside the list it is 20px further down
+    expect(resolveSlot(first.slot, 3, at(10, 120), first.rest).slot).toBe(3);
   });
 });
 

@@ -19,7 +19,7 @@ import { eqi, splitChipText } from '@/lib/text';
 import { isCoarsePointer } from '@/lib/hooks';
 import { applyScrollDelta, findScrollParent, scrollDelta, stableOrder } from './scrollStable';
 import { cx, inputCls } from './primitives';
-import { LONG_PRESS_MS, autoScrollDelta, cancelsLongPress, indexFromPoint, keyboardTarget, moveItem, shouldStartDrag } from './chipReorder';
+import { LONG_PRESS_MS, autoScrollDelta, cancelsLongPress, indexFromPoint, keyboardTarget, moveItem, resolveSlot, shouldStartDrag, type Rest } from './chipReorder';
 
 export interface ChipValue {
   text: string;
@@ -77,6 +77,8 @@ interface Session {
   py: number;
   i: number;
   to: number;
+  /** Where the pointer was when `to` last changed (see resolveSlot). */
+  rest: Rest | null;
   active: boolean;
   timer: number | undefined;
   raf: number | undefined;
@@ -265,7 +267,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     const range = values.map((_, k) => k);
     const s: Session = {
       id: e.pointerId, type: e.pointerType, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY,
-      i, to: i, active: false, timer: undefined, raf: undefined,
+      i, to: i, rest: null, active: false, timer: undefined, raf: undefined,
       offX: e.clientX - box.left, offY: e.clientY - box.top, w: box.width, finish: () => undefined,
     };
     session.current = s;
@@ -273,8 +275,13 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     const update = () => {
       const others = moveItem(range, s.i, s.to).filter((k) => k !== s.i);
       const rects = others.flatMap((k) => liEls.current[k]?.getBoundingClientRect() ?? []);
-      // The dragged chip's own placeholder tells indexFromPoint whether a one-chip row is its row or a row below/above it.
-      s.to = indexFromPoint(rects, s.px, s.py, rtl, liEls.current[s.i]?.getBoundingClientRect());
+      // The dragged chip's own placeholder and the list's width tell indexFromPoint which rows the chip could share.
+      const list = ulRef.current?.getBoundingClientRect();
+      const proposed = indexFromPoint(rects, s.px, s.py, rtl, liEls.current[s.i]?.getBoundingClientRect(), list?.width);
+      // A pointer that rests must not make the chip flip between two places as the list re-flows (see resolveSlot).
+      const settled = resolveSlot(s.to, proposed, { x: s.px - (list?.left ?? 0), y: s.py - (list?.top ?? 0) }, s.rest);
+      s.to = settled.slot;
+      s.rest = settled.rest;
       setDrag({ from: s.i, to: s.to, x: s.px, y: s.py, offX: s.offX, offY: s.offY, w: s.w });
     };
     const tick = () => {
