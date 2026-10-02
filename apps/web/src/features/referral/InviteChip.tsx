@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Gift } from 'lucide-react';
 import type { ReferralDto } from '@casecapture/shared';
 import { cx } from '@/ui/primitives';
 import { InviteDialog } from './InviteDialog';
 import { useInviteCopy } from './InviteDetails';
+import { openInviteDialog, useInviteDialog } from './inviteDialogStore';
 import { useInviteData } from './useInviteData';
 
 /**
@@ -13,17 +14,22 @@ import { useInviteData } from './useInviteData';
  * the one-time shine are plain CSS (`.invite-chip` in index.css) and stand still when the person prefers less motion.
  * Amber fill with the dark `--on-reward` text: 8.0:1 on the amber end and 6.2:1 on the orange end of the gradient.
  * `compact` is the shorter wording for tight headers; the full sentence stays as its accessible name.
+ * The pop-up's open state is shared (`useInviteDialog`), so another entry point (the smart line's Invite button) opens this same
+ * pop-up; a page shows one chip, and the chip draws the pop-up.
  */
 export function InviteChip({ compact = false, mini = false, className }: { compact?: boolean; /** The smallest form (phones, where space is tight): icon and "Invite +2", with a 44px touch area. */ mini?: boolean; className?: string }) {
-  const { data, visible, refresh } = useInviteData();
+  const { data, visible } = useInviteData();
   if (!visible || !data) return null;
-  return <ChipButton data={data} compact={compact} mini={mini} className={className} onOpen={() => void refresh()} />;
+  return <ChipButton data={data} compact={compact} mini={mini} className={className} />;
 }
 
-function ChipButton({ data, compact, mini, className, onOpen }: { data: ReferralDto; compact: boolean; mini: boolean; className?: string; onOpen: () => void }) {
+function ChipButton({ data, compact, mini, className }: { data: ReferralDto; compact: boolean; mini: boolean; className?: string }) {
   const { t } = useTranslation();
   const { headline } = useInviteCopy(data);
-  const [open, setOpen] = useState(false);
+  const open = useInviteDialog((s) => s.open);
+  const setOpen = useInviteDialog((s) => s.set);
+  // The pop-up belongs to the chip: leaving the page (or the chip going away) closes it.
+  useEffect(() => () => setOpen(false), [setOpen]);
   // Nothing in it for the inviter (the owner set 0): the plain title, never "get 0 free cases".
   const reward = data.inviterCredits > 0;
   const label = !reward ? (mini ? t('invite.chipMiniPlain') : t('invite.title')) : mini ? t('invite.chipMini', { count: data.inviterCredits }) : compact ? t('invite.chipShort', { count: data.inviterCredits }) : t('invite.chip', { count: data.inviterCredits });
@@ -34,13 +40,10 @@ function ChipButton({ data, compact, mini, className, onOpen }: { data: Referral
         data-invite-chip=""
         aria-haspopup="dialog"
         aria-label={compact || mini ? headline : undefined}
-        onClick={() => {
-          setOpen(true);
-          onOpen();
-        }}
+        onClick={openInviteDialog}
         className={cx(
           'invite-chip inline-flex max-w-full shrink-0 select-none items-center rounded-full bg-grad-reward text-start font-bold leading-snug text-on-reward shadow-sm',
-          mini ? "min-h-7 gap-1.5 px-2.5 py-0.5 text-[12.5px] after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']" : 'min-h-9 gap-2 px-3.5 py-1.5 text-[13.5px] pointer-coarse:min-h-11',
+          mini ? "min-h-6 gap-1.5 px-2.5 text-[12.5px] after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-['']" : 'min-h-9 gap-2 px-3.5 py-1.5 text-[13.5px] pointer-coarse:min-h-11',
           'transition-[transform,filter] duration-150 ease-out hover:brightness-105 active:translate-y-px active:brightness-95',
           className,
         )}

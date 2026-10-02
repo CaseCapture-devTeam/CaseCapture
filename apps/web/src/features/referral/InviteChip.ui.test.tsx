@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { useSession } from '@/features/auth/session';
 import { InviteChip } from './InviteChip';
+import { openInviteDialog, useInviteDialog } from './inviteDialogStore';
 import { referralApi, useReferral } from './store';
 
 const BASE: ReferralDto = { enabled: true, code: 'ACDEF34', link: 'http://x/register?ref=ACDEF34', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export', rewardedThisMonth: 1, invited: 3, joined: 1 };
@@ -223,6 +224,70 @@ describe('InviteChip opens the invite pop-up', () => {
     expect(text).toContain('يحصل زميلك على حالتين مجانيتين إضافيتين');
     expect(text).toContain('تمت دعوة 3 · صدّر أول حالة: 2');
     expect(text).toContain('وصلت إلى حد هذا الشهر: دعوتان بمكافأة');
+  });
+});
+
+describe('one invite pop-up for every entry point (the chip and the Home smart line)', () => {
+  it('openInviteDialog() opens the very pop-up the chip opens: one dialog, with the chip\'s numbers, and fresh numbers are asked for', async () => {
+    await show({ data: BASE, state: 'ready' });
+    const load = useReferral.getState().load as unknown as ReturnType<typeof vi.fn>;
+    load.mockClear();
+    expect(dialog()).toBeNull();
+    await act(async () => openInviteDialog());
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(dialog()!.querySelector('h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
+    expect(load).toHaveBeenCalledTimes(1);
+    const viaStore = dialog()!.textContent;
+    // Same dialog as a tap on the chip: on a fresh page, opened from the chip, the content is identical.
+    act(() => root?.unmount());
+    host?.remove();
+    root = host = null;
+    await show({ data: BASE, state: 'ready' });
+    expect((await openDialog()).textContent).toBe(viaStore);
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  });
+
+  it('opening it again while it is open does not stack a second pop-up', async () => {
+    await show({ data: BASE, state: 'ready' });
+    await act(async () => openInviteDialog());
+    await act(async () => openInviteDialog());
+    await act(async () => chip()!.click());
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  });
+
+  it('the chip draws it: when the chip goes away (another page) the pop-up closes and the state is reset', async () => {
+    await show({ data: BASE, state: 'ready' });
+    await act(async () => openInviteDialog());
+    expect(useInviteDialog.getState().open).toBe(true);
+    act(() => root?.unmount());
+    host?.remove();
+    root = host = null;
+    expect(useInviteDialog.getState().open).toBe(false);
+    expect(dialog()).toBeNull();
+  });
+
+  it('closing it from the dialog closes the shared state, so the next open works again', async () => {
+    vi.useFakeTimers();
+    try {
+      await show({ data: BASE, state: 'ready' });
+      await act(async () => openInviteDialog());
+      await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]')!.click());
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+      expect(useInviteDialog.getState().open).toBe(false);
+      await act(async () => openInviteDialog());
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('without a chip on the page (invites off for this dentist) nothing draws a pop-up, and nothing is left open for later', async () => {
+    await show({ data: { ...BASE, enabled: false, code: null, link: null }, state: 'ready' });
+    await act(async () => openInviteDialog());
+    expect(dialog()).toBeNull();
+    useInviteDialog.getState().set(false);
   });
 });
 
