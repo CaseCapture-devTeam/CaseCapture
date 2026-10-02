@@ -134,6 +134,7 @@ const en = {
     before_after: 'Before/after picture made',
     clinical_widget: 'Clinical tool filled in',
     specialty_template: 'Specialty template customised',
+    drive_export_save: 'Export saved to Google Drive',
   },
   hours: {
     title: 'Busiest hours and days',
@@ -302,6 +303,7 @@ const ar = {
     before_after: 'إنشاء صورة قبل/بعد',
     clinical_widget: 'تعبئة أداة سريرية',
     specialty_template: 'تخصيص قالب تخصص',
+    drive_export_save: 'حفظ ملف مُصدَّر على Google Drive',
   },
   hours: {
     title: 'أكثر الساعات والأيام ازدحامًا',

@@ -4,6 +4,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { uid } from '@/lib/text';
 import { newerCharge } from '@/domain/charge';
 import { trackCaseCreated, trackCaseDeleted, trackFeature } from '@/features/sync/caseEvents';
+import { exportKey } from '@/features/drive/bookkeeping';
 
 export const DEFAULT_OUTPUT: OutputSettings = {
   formats: ['pptx'],
@@ -178,6 +179,8 @@ export async function deleteCasesForever(ids: string[]): Promise<number> {
     await db.cases.bulkDelete(ids);
     if (notes.length) await db.tombstones.bulkPut(notes);
   });
+  // What this device remembered about files saved to Google Drive for these cases goes with them (the files in Drive are the dentist's own and stay).
+  await db.kv.bulkDelete(ids.map(exportKey)).catch(() => undefined);
   // Only a real deletion is reported (moving to the trash is not).
   for (const row of rows) void trackCaseDeleted(row);
   return rows.length;

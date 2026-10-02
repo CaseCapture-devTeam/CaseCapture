@@ -78,8 +78,11 @@ export interface EngineDeps {
   clearTimer?: (id: unknown) => void;
   /** Photos uploaded at the same time inside one case. */
   photoConcurrency?: number;
-  /** Runs `fn` while holding a lock shared by every tab of this dentist; resolves undefined when another tab holds it. */
-  withLock?: <T>(fn: () => Promise<T>) => Promise<T | undefined>;
+  /**
+   * Runs `fn` while holding a lock shared by every tab of this dentist. An automatic pass does not wait: it resolves undefined when
+   * another tab holds the lock. A pass the dentist asked for (`wait: true`) waits its turn instead, so the request is never dropped.
+   */
+  withLock?: <T>(fn: () => Promise<T>, opts?: { wait?: boolean }) => Promise<T | undefined>;
   /** Listen to the browser (online, tab hidden). Off in tests that drive passes by hand. */
   listen?: boolean;
   /** Bring cases back from the provider (restore) before each upload when due. Without it the engine only backs up. */
@@ -300,25 +303,50 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
 
   const restoreDue = () => !!deps.restore && (restoreRequested || lastRestoreCheck === null || deps.now() - lastRestoreCheck >= (deps.restore.everyMs ?? RESTORE_EVERY_MS));
 
-  async function restoreStep(manual: boolean): Promise<void> {
+  /** The dentist's request for a restore ("Restore from Google Drive", or "Restore them") is taken by whichever step can answer it. */
+  function takeRestoreRequest(): boolean {
+    const asked = restoreForced;
+    restoreForced = false;
+    return asked;
+  }
+
+  async function restoreStep(startedAsManual: boolean): Promise<void> {
     const hooks = deps.restore!;
+    // A "look at Drive again" asked from now on (the editor was closed) must survive this step, so the flag is cleared first.
+    const wasRequested = restoreRequested;
+    restoreRequested = false;
+    // The button may have been pressed after this pass started: that is the same answer, so no question is asked on top of it.
+    let manual = startedAsManual || takeRestoreRequest();
     // The dentist pressed the button: show "checking" at once. An automatic check stays quiet unless it finds something to bring in.
     if (manual) emit({ phase: 'restoring', restore: null });
-    const outcome = await runRestore(
-      {
-        db,
-        provider,
-        now: deps.now,
-        check,
-        isOpen: hooks.isOpen ?? (() => false),
-        labels: hooks.labels ?? (() => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced by a newer copy from another device' })),
-        placeholder: hooks.placeholder ?? neutralPlaceholder,
-        onProgress: (p) => emit({ phase: 'restoring', restore: p }),
-      },
-      { confirmed: manual, declined },
-    );
+    const look = (confirmed: boolean) =>
+      runRestore(
+        {
+          db,
+          provider,
+          now: deps.now,
+          check,
+          isOpen: hooks.isOpen ?? (() => false),
+          labels: hooks.labels ?? (() => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced by a newer copy from another device' })),
+          placeholder: hooks.placeholder ?? neutralPlaceholder,
+          onProgress: (p) => emit({ phase: 'restoring', restore: p }),
+        },
+        { confirmed, declined },
+      );
+    let outcome: RestoreOutcome;
+    try {
+      outcome = await look(manual);
+      // The button was pressed while the automatic check was still looking, and the check stopped at the question: that was the answer.
+      if (outcome.offered !== null && takeRestoreRequest()) {
+        manual = true;
+        emit({ phase: 'restoring', restore: null });
+        outcome = await look(true);
+      }
+    } catch (e) {
+      if (wasRequested) restoreRequested = true;
+      throw e;
+    }
     lastRestoreCheck = deps.now();
-    restoreRequested = false;
     remoteIndex = outcome.remote;
     held = new Set(outcome.held);
     const patch: Partial<EngineStatus> = { restore: null, restoreOffer: outcome.offered, restoreHeld: held.size, restoreUnreadable: outcome.unreadable };
@@ -415,6 +443,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     try {
       let outcome: { failed: number } | undefined;
       const locked = await (deps.withLock ?? ((fn) => fn()))(async () => {
+        // Waiting for the lock can take a while (another tab's pass): the engine may have been stopped meanwhile.
+        check();
         for (let attempt = 0; ; attempt++) {
           try {
             // First what is new in Drive, then what is new here.
@@ -433,7 +463,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
             throw e;
           }
         }
-      });
+        // A pass the dentist asked for waits for the lock instead of being dropped when another tab is busy.
+      }, { wait: manual });
       check();
       if (!locked) {
         // Another tab is backing up right now.

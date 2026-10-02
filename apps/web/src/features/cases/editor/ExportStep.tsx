@@ -13,6 +13,7 @@ import {
   FileDown,
   FileText,
   FolderDown,
+  FolderOpen,
   Globe,
   GripVertical,
   Lock,
@@ -35,6 +36,9 @@ import { useSession } from '@/features/auth/session';
 import { QuotaChip } from '@/features/sync/QuotaChip';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
+import { DriveFileButton, DriveFileStatus, DriveSaveSection, useDriveExport } from '@/features/drive/ExportToDrive';
+import { exportsReadyNow, loadExportRecord, takeStashedExports, useExportRecords } from '@/features/drive/exports';
+import { useDriveAvailable } from '@/features/drive/available';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { resolveOutput, useDesignAccess, watermarkFor, type DesignKey } from '@/features/content/access';
 import { allowedFormats } from '@/features/sync/quota';
@@ -97,6 +101,12 @@ export function ExportStep() {
   const [busy, setBusy] = useState(false);
   const [stepLabel, setStepLabel] = useState<string | null>(null);
   const [results, setResults] = useState<GeneratedFile[] | null>(null);
+  // Saving the files to Google Drive (after they are made: it never makes or charges anything).
+  const driveExport = useDriveExport();
+  const driveAvailable = useDriveAvailable();
+  const driveRecord = useExportRecords((s) => s.records[c.id] ?? null);
+  // The files were kept while the dentist went to Google to connect Drive, and are back.
+  const [restoredFiles, setRestoredFiles] = useState(false);
   // Set when a new paid export could not be authorised (offline or a server problem): nothing was exported or charged.
   const [chargeIssue, setChargeIssue] = useState<'offline' | 'error' | null>(null);
   // A double tap must never start two exports (and so never two credit checks).
@@ -263,6 +273,8 @@ export function ExportStep() {
     running.current = true;
     setBusy(true);
     setResults(null);
+    driveExport.reset();
+    setRestoredFiles(false);
     setChargeIssue(null);
     setStepLabel(t('exportPage.preparing'));
     const settings = useSettings.getState();
@@ -353,6 +365,8 @@ export function ExportStep() {
         useLearning.getState().learnCase(c);
         await snapshot(c, 'Export');
         setResults(files);
+        // "Save every export to Google Drive automatically": starts now, without holding up the download buttons.
+        if (settings.driveSaveExports && exportsReadyNow()) void driveExport.save(saved, files, { onSaved: markShared });
       }
     } finally {
       running.current = false;
@@ -368,6 +382,18 @@ export function ExportStep() {
       d.sharedAt = Date.now();
     });
   };
+
+  // What this device remembers of the case's Drive folder, and the files kept while Google was connecting (they come back here).
+  useEffect(() => {
+    void loadExportRecord(c.id);
+    void takeStashedExports(c.id).then((kept) => {
+      if (!kept) return;
+      setResults((now) => now ?? kept);
+      setRestoredFiles(true);
+    });
+  }, [c.id]);
+
+  const openDriveFolder = (link: string) => window.open(link, '_blank', 'noopener');
 
   const handleSaveAll = async () => {
     if (!results) return;
@@ -762,6 +788,12 @@ export function ExportStep() {
           <div className="flex justify-center empty:hidden">
             <InviteChip />
           </div>
+          {/* This case already has a folder in Google Drive from an earlier save. */}
+          {driveAvailable && driveRecord && !results && (
+            <Button variant="ghost" className="self-center" icon={<FolderOpen className="size-4" aria-hidden />} onClick={() => openDriveFolder(driveRecord.folderLink)}>
+              {t('drive.export.openFolderItem')}
+            </Button>
+          )}
 
           {results && (
             <Card className="p-4 sm:p-5">
@@ -777,8 +809,10 @@ export function ExportStep() {
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[14px] font-semibold text-ink">{f.name}</div>
                         <div className="text-[12.5px] text-ink-3">{formatSize(f.data.size)}</div>
+                        <DriveFileStatus c={c} file={f} drive={driveExport} />
                       </div>
                       <div className="flex shrink-0 items-center gap-0.5">
+                        <DriveFileButton c={c} file={f} drive={driveExport} onSaved={markShared} />
                         {f.format === 'html' && (
                           <IconButton
                             size="sm"
@@ -810,6 +844,7 @@ export function ExportStep() {
                   );
                 })}
               </ul>
+              <DriveSaveSection c={c} files={results} drive={driveExport} onSaved={markShared} restored={restoredFiles} />
               {results.length > 1 && hasDirPicker && (
                 <Button
                   className="mt-3 w-full"

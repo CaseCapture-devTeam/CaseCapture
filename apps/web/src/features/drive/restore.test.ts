@@ -613,6 +613,78 @@ describe('inside the engine: restore first, then upload, one pass', () => {
     expect(await db.cases.get('c1')).toBeDefined();
   });
 
+  /** Holds the first look at Drive open until `release()`; `atListing` resolves once the pass is standing at it. */
+  function holdFirstListing() {
+    let release!: () => void;
+    let reached!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const atListing = new Promise<void>((r) => (reached = r));
+    drive.before = async (call) => {
+      if (call === 'listCases' && drive.count('listCases') === 1) {
+        reached();
+        await gate;
+      }
+    };
+    return { release, atListing };
+  }
+
+  it('"Restore from Google Drive" pressed while the automatic first look is running is the answer: no question, everything comes in', async () => {
+    drive.seedCase(makeCase('c1'), [makePhoto('c1', 0)]);
+    drive.seedCase(makeCase('c2'), []);
+    const hold = holdFirstListing();
+    make();
+    const automatic = engine.runPass();
+    await hold.atListing;
+    const button = engine.restoreNow();
+    hold.release();
+    await Promise.all([automatic, button]);
+    expect(summaries.filter((s) => s.offered !== null)).toEqual([]);
+    expect(summaries.reduce((sum, s) => sum + s.restored, 0)).toBe(2);
+    expect(summaries.some((s) => s.manual && s.restored === 2)).toBe(true);
+    expect(await db.cases.count()).toBe(2);
+    expect(last()).toMatchObject({ phase: 'idle', restoreOffer: null });
+  });
+
+  it('a "check Drive again" asked while a check is already looking is not lost: it runs right after', async () => {
+    await db.cases.put(makeCase('here', 100));
+    drive.seedCase(makeCase('c1'), [makePhoto('c1', 0)]);
+    const hold = holdFirstListing();
+    make();
+    const running = engine.runPass();
+    await hold.atListing;
+    const asked = engine.checkRestore();
+    hold.release();
+    await Promise.all([running, asked]);
+    expect(drive.count('listCases')).toBe(1);
+    // The pass that was queued behind it (the follow-up the engine schedules) looks at Drive again straight away.
+    const followUp = timers.find((t) => t.ms === AFTER_ACTIVITY_MS);
+    expect(followUp).toBeDefined();
+    followUp!.fn();
+    await engine.runPass();
+    expect(drive.count('listCases')).toBe(2);
+  });
+
+  it('the button waits for the lock when another tab is busy; an automatic pass just steps aside', async () => {
+    await db.cases.put(makeCase('here', 100));
+    drive.seedCase(makeCase('c1'), [makePhoto('c1', 0)]);
+    const waited: (boolean | undefined)[] = [];
+    // Another tab is in the middle of its own pass: a request that does not wait gets nothing.
+    make({
+      withLock: async (fn, opts) => {
+        waited.push(opts?.wait);
+        return opts?.wait ? await fn() : undefined;
+      },
+    });
+    await engine.runPass();
+    expect(drive.count('listCases')).toBe(0);
+    expect(await db.cases.get('c1')).toBeUndefined();
+
+    await engine.restoreNow();
+    expect(waited.at(-1)).toBe(true);
+    expect(summaries.at(-1)).toMatchObject({ restored: 1, manual: true });
+    expect(await db.cases.get('c1')).toBeDefined();
+  });
+
   it('checks Drive at start and then at most every 30 minutes (each check is one listing)', async () => {
     drive.seedCase(makeCase('c1'));
     await db.cases.put(makeCase('here', 100));

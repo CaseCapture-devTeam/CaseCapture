@@ -1,7 +1,7 @@
 import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
-import type { BackupProvider, PhotoPart, RemoteCaseEntry } from './provider';
+import { Cancelled, type BackupProvider, type ExportProvider, type PhotoPart, type RemoteCaseEntry, type SaveExportRequest, type SaveExportResult } from './provider';
 import { caseBackupFile, libraryBackupFile } from './serialize';
 import type { LibraryData } from '@/storage/backup';
 
@@ -40,13 +40,33 @@ export const makeCase = (id: string, updatedAt = 5000, over: Partial<CaseRecord>
   ...over,
 });
 
-export class FakeDrive implements BackupProvider {
+/** What the fake keeps of an exported file: its content, how often it was replaced (revisions) and whether it is a "keep both" copy. */
+export interface FakeExportFile {
+  id: string;
+  name: string;
+  blob: Blob;
+  mime: string;
+  format: string;
+  revisions: number;
+  copy: boolean;
+}
+export interface FakeExportFolder {
+  id: string;
+  caseId: string;
+  name: string;
+  files: FakeExportFile[];
+}
+
+export class FakeDrive implements BackupProvider, ExportProvider {
   calls: string[] = [];
   cases = new Map<string, { json: string; updatedAt: number; deleted: boolean }>();
   thumbs = new Map<string, Blob>();
   fulls = new Map<string, Blob>();
   origs = new Map<string, Blob>();
   library: string | null = null;
+  /** The "CaseCapture exports" folder: one folder per case (`saveExport`). */
+  exportFolders = new Map<string, FakeExportFolder>();
+  private nextExportId = 1;
   /** Throws this on the call that `when` matches (consumed `times` times). */
   failures: { when: (call: string) => boolean; error: () => Error; times: number }[] = [];
   /** Runs before a call completes, e.g. to edit the device while a download is going on. */
@@ -156,6 +176,44 @@ export class FakeDrive implements BackupProvider {
   async getLibrary() {
     await this.enter('getLibrary');
     return this.library ? (JSON.parse(this.library) as unknown) : null;
+  }
+
+  /** Exported files. Reports progress in three steps, honours `signal`, replaces the same format unless `keepBoth`, and renames the folder when the patient was renamed. */
+  async saveExport(req: SaveExportRequest): Promise<SaveExportResult> {
+    await this.enter(`saveExport:${req.caseId}/${req.format}`);
+    let folder = this.exportFolders.get(req.caseId);
+    const others = [...this.exportFolders.values()].filter((f) => f.caseId !== req.caseId).map((f) => f.name.toLowerCase());
+    const name = others.includes(req.patientFolderName.toLowerCase()) ? `${req.patientFolderName} (${req.caseId.slice(0, 4)})` : req.patientFolderName;
+    if (!folder) {
+      folder = { id: `xdir-${this.nextExportId++}`, caseId: req.caseId, name, files: [] };
+      this.exportFolders.set(req.caseId, folder);
+    } else {
+      folder.name = name;
+    }
+    const total = req.blob.size;
+    for (const part of [0, 0.5]) {
+      if (req.signal?.aborted) throw new Cancelled('Cancelled.');
+      req.onProgress?.(Math.round(total * part), total);
+      if (this.delay) await new Promise((r) => setTimeout(r, this.delay));
+    }
+    if (req.signal?.aborted) throw new Cancelled('Cancelled.');
+    let file = req.keepBoth ? undefined : folder.files.find((f) => !f.copy && f.format === req.format);
+    if (file) {
+      file.blob = req.blob;
+      file.name = req.fileName;
+      file.mime = req.mime;
+      file.revisions++;
+    } else {
+      file = { id: `xfile-${this.nextExportId++}`, name: req.fileName, blob: req.blob, mime: req.mime, format: req.format, revisions: 1, copy: !!req.keepBoth };
+      folder.files.push(file);
+    }
+    req.onProgress?.(total, total);
+    return { fileId: file.id, folderId: folder.id, folderLink: `https://drive.example/folders/${folder.id}`, webViewLink: `https://drive.example/files/${file.id}`, rootFolderId: 'xroot-1' };
+  }
+  async getExportFolderLink(caseId: string) {
+    await this.enter(`getExportFolderLink:${caseId}`);
+    const folder = this.exportFolders.get(caseId);
+    return folder ? `https://drive.example/folders/${folder.id}` : null;
   }
 
   fail(match: string | ((c: string) => boolean), error: () => Error, times = 1) {

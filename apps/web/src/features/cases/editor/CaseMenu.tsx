@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Copy, FileStack, History as HistoryIcon, MoreHorizontal, Repeat, Settings2, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Copy, FileStack, FolderOpen, History as HistoryIcon, MoreHorizontal, Repeat, Settings2, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { useEditor, allSpecialties, getSpecialty } from '@/app/stores';
 import { setPhotoCategory } from '@/features/photos/service';
 import type { CaseStatus, Snapshot } from '@/domain/types';
@@ -20,6 +20,8 @@ import { useContent } from '@/features/content/store';
 import { standardSpecialty } from '@/features/content/merge';
 import { useTemplatesAccess } from '@/features/templates/access';
 import { templatesRoute } from '@/features/templates/links';
+import { useDriveAvailable } from '@/features/drive/available';
+import { loadExportRecord, useExportRecords } from '@/features/drive/exports';
 
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
 
@@ -34,6 +36,12 @@ export function CaseMenu() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [specialtyOpen, setSpecialtyOpen] = useState(false);
   const run = useSafeRunner();
+  // A case that was saved to Google Drive before has a folder there: one tap opens it.
+  const driveOn = useDriveAvailable();
+  const driveFolder = useExportRecords((s) => s.records[c.id]?.folderLink ?? null);
+  useEffect(() => {
+    void loadExportRecord(c.id);
+  }, [c.id]);
 
   // Persist pending edits first so copies/trash act on the latest version.
   const flush = () => useEditor.getState().flush();
@@ -66,7 +74,8 @@ export function CaseMenu() {
   const items: MenuItem[] = [
     { label: t('common.duplicate'), icon: <Copy />, onSelect: () => void run('duplicate', duplicate) },
     ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void run('template', makeTemplate) }] : []),
-    { label: t('editor.history'), icon: <HistoryIcon />, separatorBefore: true, onSelect: () => setHistoryOpen(true) },
+    ...(driveOn && driveFolder ? [{ label: t('drive.export.openFolderItem'), icon: <FolderOpen />, separatorBefore: true, onSelect: () => void window.open(driveFolder, '_blank', 'noopener') }] : []),
+    { label: t('editor.history'), icon: <HistoryIcon />, separatorBefore: !(driveOn && driveFolder), onSelect: () => setHistoryOpen(true) },
     { label: t('editor.caseSettings'), icon: <Settings2 />, onSelect: () => setSettingsOpen(true) },
     { label: t('editor.changeSpecialty'), icon: <Repeat />, onSelect: () => setSpecialtyOpen(true) },
     ...(canCustomise && standardSpecialty(c.specialty, doc) ? [{ label: t('specialtyTemplates.customiseThis'), icon: <SlidersHorizontal />, onSelect: () => void run('customise', customise) }] : []),
