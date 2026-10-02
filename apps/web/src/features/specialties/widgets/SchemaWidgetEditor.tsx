@@ -593,6 +593,7 @@ export function SchemaWidgetEditor({ def, value, onChange, specialty }: WidgetEd
           {pick(reading.headline, lang)}
         </p>
       )}
+      <GroupNotes notes={reading.notes} lang={lang} />
       <SuggestionStrip suggested={suggested} dismissed={data._dismissed} onDismissed={(d) => onChange({ ...data, _dismissed: d })} specialty={specialty} />
       {def.sections.map((sec, si) => {
         const sum = reading.sections[si];

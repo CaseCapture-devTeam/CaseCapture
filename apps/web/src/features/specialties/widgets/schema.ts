@@ -131,6 +131,8 @@ export interface TextField extends FieldBase {
   maxLength?: number;
   /** Usual entries offered while typing (the dentist may still write anything). */
   suggestions?: readonly string[];
+  /** Chips this text suggests (a recognised shade, a file system). */
+  suggest?: (text: string) => readonly Sug[];
 }
 
 /** A gentle prompt (or a pure suggestion) about a whole group, e.g. "MB2 not recorded for an upper first molar: confirm". */
@@ -140,6 +142,8 @@ export interface GroupNote {
   text?: L10n;
   /** `flag` is drawn like an abnormal reading; `info` is a quiet reminder. */
   tone: 'info' | 'flag';
+  /** How the note is named in a table (default "Check"): "Impression" for a summary line. */
+  label?: L10n;
   suggest?: readonly Sug[];
 }
 
@@ -185,6 +189,8 @@ export interface WidgetSchema {
   /** Named analysis the norms come from, for the footnote under the form. */
   standard?: L10n;
   sections: readonly Section[];
+  /** Whole-widget reviews that need several fields at once (a risk band, "consistent with myalgia", missing items). */
+  review?: (data: Record<string, unknown>) => readonly GroupNote[];
 }
 
 /* ---------------------------------------------------------------- numbers */
@@ -437,6 +443,8 @@ export interface GroupReading {
 
 export interface Reading {
   fields: Record<string, FieldResult>;
+  /** Whole-widget prompts and impressions from the schema's `review`. */
+  notes: ResolvedNote[];
   /** Groups per repeat field (a repeat's key). Empty for a widget without repeats. */
   groups: Record<string, GroupReading[]>;
   /** Readings outside their norm or flagged, in form order. */
@@ -593,8 +601,8 @@ function readGroups(f: RepeatField, raw: unknown): GroupReading[] {
   });
 }
 
-/** Does a group show anything on a slide: a filled field, a FLAGGED prompt, or a filled group inside it? (Quiet prompts are for the form only.) */
-export const groupHasContent = (g: GroupReading): boolean => g.filled > 0 || g.notes.some((n) => n.text && n.tone === 'flag') || Object.values(g.groups).some((gs) => gs.some(groupHasContent));
+/** Does a group show anything on a slide: a filled field, a FLAGGED (or labelled) prompt, or a filled group inside it? (Quiet prompts are for the form only.) */
+export const groupHasContent = (g: GroupReading): boolean => g.filled > 0 || g.notes.some((n) => n.text && (n.tone === 'flag' || n.label)) || Object.values(g.groups).some((gs) => gs.some(groupHasContent));
 
 function readScope(fields: readonly Field[], data: Record<string, unknown>): Scope {
   const numbers = numericInputs(fields, data);
@@ -625,7 +633,7 @@ function readScope(fields: readonly Field[], data: Record<string, unknown>): Sco
         r = readTeeth(f, v);
         break;
       case 'text':
-        r = typeof v === 'string' ? { ...blank(f), filled: true, value: v, display: both(v) } : blank(f);
+        r = typeof v === 'string' ? { ...blank(f), filled: true, value: v, display: both(v), suggest: f.suggest?.(v) ?? [] } : blank(f);
         break;
       case 'repeat': {
         const gs = readGroups(f, v);
@@ -673,6 +681,7 @@ export function interpret(def: WidgetSchema, raw: unknown): Reading {
   return {
     fields,
     groups,
+    notes: [...(def.review?.(data) ?? [])],
     findings,
     headline: headlineParts.length ? { en: headlineParts.map((l) => l.en).join(' · '), ar: headlineParts.map((l) => l.ar).join(' · ') } : undefined,
     filled: Object.values(fields).filter((r) => r.filled).length,
@@ -700,7 +709,7 @@ function collectRows(fields: readonly Field[], scope: Scope): TableRow[] {
       for (const g of scope.groups[f.key] ?? []) {
         if (!groupHasContent(g)) continue;
         rows.push({ head: g.heading }, ...collectRows(f.fields, g));
-        for (const n of g.notes) if (n.text && n.tone === 'flag') rows.push({ note: n });
+        for (const n of g.notes) if (n.text && (n.tone === 'flag' || n.label)) rows.push({ note: n });
       }
     } else if (scope.fields[f.key]?.filled) rows.push({ r: scope.fields[f.key] });
   }
@@ -719,7 +728,7 @@ export interface TableOut {
  * when none of the rows has one.
  */
 export function readingTable(fields: readonly Field[], scope: Scope, lang: Lang, notes: readonly ResolvedNote[] = []): TableOut {
-  const items: TableRow[] = [...collectRows(fields, scope), ...notes.filter((n) => n.text && n.tone === 'flag').map((note) => ({ note }))];
+  const items: TableRow[] = [...collectRows(fields, scope), ...notes.filter((n) => n.text && (n.tone === 'flag' || n.label)).map((note) => ({ note }))];
   const withNorm = items.some((it) => 'r' in it && it.r.normText);
   const head = [pick(TABLE_HEAD.measure, lang), pick(TABLE_HEAD.value, lang), ...(withNorm ? [pick(TABLE_HEAD.norm, lang)] : []), pick(TABLE_HEAD.result, lang)];
   const cols = head.length;
@@ -727,7 +736,7 @@ export function readingTable(fields: readonly Field[], scope: Scope, lang: Lang,
     if ('head' in it) return Array.from({ length: cols }, (_, i): WidgetCell => ({ text: i === 0 ? pick(it.head, lang) : '', head: true }));
     if ('note' in it) {
       const flag = it.note.tone === 'flag';
-      return [pick(TABLE_HEAD.check, lang), '', ...(withNorm ? [''] : []), { text: pick(it.note.text, lang), flag }];
+      return [pick(it.note.label ?? TABLE_HEAD.check, lang), '', ...(withNorm ? [''] : []), { text: pick(it.note.text, lang), flag }];
     }
     const r = it.r;
     const flagged = abnormal(r.status);
@@ -742,7 +751,7 @@ export function readingTable(fields: readonly Field[], scope: Scope, lang: Lang,
 /** The widget as a table for a slide or the web page (see {@link readingTable}). */
 export function toTable(def: WidgetSchema, raw: unknown, lang: Lang): TableOut {
   const reading = interpret(def, raw);
-  return readingTable(allFields(def), reading, lang);
+  return readingTable(allFields(def), reading, lang, reading.notes);
 }
 
 /* ---------------------------------------------------------------- suggestions */
@@ -790,5 +799,6 @@ export function suggestions(def: WidgetSchema, raw: unknown, specialty?: string)
     }
   };
   walk(allFields(def), reading);
+  for (const n of reading.notes) offer(n.suggest ?? [], `review.${n.key}`);
   return [...out.values()];
 }

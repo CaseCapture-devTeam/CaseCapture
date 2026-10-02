@@ -13,6 +13,8 @@ import {
   parseWidgetData,
   suggestions,
   toTable,
+  both,
+  type WidgetSchema,
 } from './schema';
 
 describe('numbers', () => {
@@ -249,6 +251,52 @@ describe('suggestions', () => {
     expect(suggestions(TOY, low, 'ortho').map((s) => s.text)).toContain('Maxillary deficiency');
     expect(suggestions(TOY, low, 'aligner').map((s) => s.text)).not.toContain('Maxillary deficiency');
     expect(suggestions(TOY, low).map((s) => s.text)).toContain('Maxillary deficiency');
+  });
+});
+
+describe('whole-widget reviews and text suggestions', () => {
+  const REVIEWED: WidgetSchema = {
+    id: 'rev',
+    version: 1,
+    title: both('Rev', 'ر'),
+    slideTitle: both('Rev', 'ر'),
+    review: (d) => [
+      ...(typeof d.a === 'number' && typeof d.b === 'number' && d.a + d.b > 10 ? [{ key: 'sum', tone: 'flag' as const, label: both('Impression', 'انطباع'), text: both('Sum over 10', 'المجموع فوق 10'), suggest: [{ target: 'findings' as const, text: 'Big sum' }] }] : []),
+      ...(d.a !== undefined && d.b === undefined ? [{ key: 'nob', tone: 'info' as const, text: both('b missing', 'ب ناقص') }] : []),
+      ...(d.a === 1 ? [{ key: 'named', tone: 'info' as const, label: both('Note', 'ملاحظة'), text: both('Labelled but quiet', 'مسمى وهادئ') }] : []),
+    ],
+    sections: [
+      {
+        id: 's',
+        title: both('S', 'س'),
+        fields: [
+          { kind: 'number', key: 'a', label: both('A', 'أ'), min: 0, max: 20 },
+          { kind: 'number', key: 'b', label: both('B', 'ب'), min: 0, max: 20 },
+          { kind: 'text', key: 'shade', label: both('Shade', 'لون'), suggest: (t) => (t.toUpperCase() === 'A2' ? [{ target: 'plan' as const, hint: 'Shade', text: 'A2' }] : []) },
+        ],
+      },
+    ],
+  };
+
+  it('runs the review on the parsed data and exposes the notes', () => {
+    expect(interpret(REVIEWED, { a: 8, b: 5 }).notes.map((n) => n.key)).toEqual(['sum']);
+    expect(interpret(REVIEWED, { a: 8 }).notes.map((n) => n.key)).toEqual(['nob']);
+    expect(interpret(REVIEWED, { a: '8', b: 'x' }).notes.map((n) => n.key)).toEqual(['nob']); // read from what was parsed
+    expect(interpret(REVIEWED, undefined).notes).toEqual([]);
+  });
+
+  it('writes flagged notes and labelled notes into the table (named by their label), not quiet ones', () => {
+    const t = toTable(REVIEWED, { a: 8, b: 5 }, 'en');
+    expect(t.rows.at(-1)).toEqual(['Impression', '', { text: 'Sum over 10', flag: true }]);
+    expect(toTable(REVIEWED, { a: 8, b: 5 }, 'ar').rows.at(-1)![0]).toBe('انطباع');
+    expect(JSON.stringify(toTable(REVIEWED, { a: 8 }, 'en').rows)).not.toContain('b missing');
+    expect(toTable(REVIEWED, { a: 1 }, 'en').rows.at(-1)).toEqual(['Note', '', { text: 'Labelled but quiet', flag: false }]);
+  });
+
+  it('takes the suggestions of a note, and of a text field', () => {
+    expect(suggestions(REVIEWED, { a: 8, b: 5 }).map((s) => s.id)).toEqual(['findings||big sum']);
+    expect(suggestions(REVIEWED, { shade: 'a2' }).map((s) => s.id)).toEqual(['plan|shade|a2']);
+    expect(suggestions(REVIEWED, { shade: 'zz' })).toEqual([]);
   });
 });
 

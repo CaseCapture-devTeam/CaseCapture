@@ -10,7 +10,7 @@ import { slidePlan } from '@/features/export/slidePlan';
 import { buildDeck, buildDeckSections } from '@/features/export/pptx/deck';
 import { makeRecorder, renderPdfBytes } from '@/features/export/pdf/render';
 import { buildPreviewDeck } from '@/features/export/preview/buildPreview';
-import { fakeThumbs, fixtureCase } from '@/features/export/preview/fixtures';
+import { fakeThumbs, fixtureCase, fixtureWidgets } from '@/features/export/preview/fixtures';
 import { HANDLED_OPS, renderSlideSvg } from '@/features/export/preview/renderSvg';
 import { approxMeasure } from '@/features/export/preview/measure';
 import { flattenPages } from '@/features/export/preview/types';
@@ -261,7 +261,7 @@ describe('the web page', () => {
 
   it('respects hidden slides and custom titles like the other sections', async () => {
     const { page, data } = await html('prostho', 'en', (f) => {
-      f.c.slides.hidden = ['widget:teeth'];
+      f.c.slides.hidden = ['widget:teeth', 'widget:shade'];
     });
     expect(data.clinical).toEqual([]);
     expect(page).not.toContain('class="sec clinical"');
@@ -340,8 +340,8 @@ describe('cases saved before widgets existed (no `widgets` at all)', () => {
   it('shows the Clinical step only for specialties with a widget that has an editor', () => {
     expect(stepsFor(getSpecialty('ortho')).some((s) => s.id === 'clinical')).toBe(true);
     expect(stepsFor(getSpecialty('endo')).some((s) => s.id === 'clinical')).toBe(true); // tooth chart
-    expect(stepsFor(getSpecialty('tmd')).some((s) => s.id === 'clinical')).toBe(false); // tmdExam has no editor yet
-    expect(stepsFor(getSpecialty('oralmed')).some((s) => s.id === 'clinical')).toBe(false);
+    expect(stepsFor(getSpecialty('tmd')).some((s) => s.id === 'clinical')).toBe(true); // jaw joint exam
+    expect(stepsFor(getSpecialty('oralmed')).some((s) => s.id === 'clinical')).toBe(true); // medical risk
   });
 
   it('duplicates cleanly and the copy gets an empty widgets object', async () => {
@@ -552,6 +552,95 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
       expect(step.done(f.c, [])).toBe(false);
       f.c.widgets = { [id]: data };
       expect(step.done(f.c, []), sp).toBe(true);
+    }
+  });
+});
+
+describe('shade, medical risk, children’s risk, smile design, TMD exam and sleep screening in the exports', () => {
+  const CASES: [string, string, string][] = [
+    ['prostho', 'shade', 'Shade selection'],
+    ['resto', 'shade', 'Shade selection'],
+    ['cosmetic', 'smileDesign', 'Smile analysis'],
+    ['surgery', 'medicalRisk', 'Medical risk summary'],
+    ['oralmed', 'medicalRisk', 'Medical risk summary'],
+    ['pedo', 'pedoRisk', 'Children’s caries risk and behaviour'],
+    ['tmd', 'tmdExam', 'Jaw joint and muscle examination'],
+    ['sleep', 'sleepScreen', 'Sleep apnoea screening'],
+  ];
+
+  it('each makes a slide in the plan and the deck with its own title and a flagged reading in red on pink', () => {
+    for (const [sp, id, title] of CASES) {
+      const ctx = ctxOf(sp);
+      const e = slidePlan(ctx).find((x) => x.id === `widget:${id}`);
+      expect(e, `${sp}/${id}`).toMatchObject({ kind: 'widget', title, pages: 1 });
+      const rec = makeRecorder();
+      const sec = buildDeckSections(ctx, rec).find((s) => s.entry.id === `widget:${id}`)!;
+      expect(sec.count, id).toBe(1);
+      const table = rec.slides[sec.first]._ops.find((o: unknown[]) => o[0] === 'table')!;
+      const rows = table[1] as { text: string; options: { fill?: { color: string } } }[][];
+      expect(rows.length, id).toBeGreaterThan(2);
+      // the shade guide has no numeric norms, so nothing in it is ever flagged
+      expect(rows.some((r) => r.some((c) => c.options?.fill?.color === 'FFE7E7')), `${id} flagged cell`).toBe(id !== 'shade');
+    }
+  });
+
+  it('the content reads as intended on the slide (a few real lines)', () => {
+    const rowsOf = (sp: string, id: string) => {
+      const ctx = ctxOf(sp);
+      const rec = makeRecorder();
+      const sec = buildDeckSections(ctx, rec).find((s) => s.entry.id === `widget:${id}`)!;
+      return (rec.slides[sec.first]._ops.find((o: unknown[]) => o[0] === 'table')![1] as { text: string }[][]).map((r) => r.map((c) => c.text));
+    };
+    const med = rowsOf('surgery', 'medicalRisk');
+    expect(med.find((r) => r[0] === 'INR (warfarin-type drugs)')).toEqual(['INR (warfarin-type drugs)', '4.2', '4 or more: delay invasive treatment and consult the physician']);
+    const ped = rowsOf('pedo', 'pedoRisk');
+    expect(ped.find((r) => r[0] === 'Caries risk')![2]).toBe('High caries risk');
+    expect(ped.find((r) => r[0] === 'dmft (primary teeth)')![1]).toBe('4');
+    const tmd = rowsOf('tmd', 'tmdExam');
+    expect(tmd.find((r) => r[0] === 'Consistent with')![2]).toContain('Myalgia (DC/TMD)');
+    const sleep = rowsOf('sleep', 'sleepScreen');
+    expect(sleep.find((r) => r[0] === 'BMI')![1]).toBe('36.6 kg/m²');
+    expect(sleep.find((r) => r[0].startsWith('Epworth'))![1]).toBe('14');
+  });
+
+  it('the preview shows them with known drawing operations only; the web page has a card each; Arabic works', async () => {
+    for (const [sp, id] of CASES) {
+      const f = fixtureCase(sp);
+      const ctx = buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos) });
+      const deck = buildPreviewDeck(ctx);
+      for (const p of flattenPages(deck, true)) for (const op of p.slide.ops) expect(HANDLED_OPS as readonly string[]).toContain(op[0]);
+      const sec = deck.sections.find((s) => s.entry.ref === id)!;
+      for (const slide of sec.slides) expect(renderToStaticMarkup(renderSlideSvg(slide, { measure: approxMeasure })), id).not.toMatch(/NaN|undefined|Infinity/);
+      const data = await caseHtmlData(ctx);
+      expect(data.clinical.some((c: { id: string }) => c.id === id), `${sp}/${id} on the web page`).toBe(true);
+      const ar = fixtureCase(sp, { lang: 'ar' });
+      const arCtx = buildLivePreviewContext(ar.c, ar.sp, ar.photos, { thumbs: fakeThumbs(ar.photos) });
+      expect(slidePlan(arCtx).find((x) => x.id === `widget:${id}`)!.title).toMatch(/[؀-ۿ]/);
+      const arPage = buildCaseHTML(await caseHtmlData(arCtx)) as string;
+      expect(arPage).toContain('<span class="pre">السجلات</span> السريرية');
+    }
+  });
+
+  it('a flagged TMD or children’s impression reaches the web page; a quiet prompt never does', async () => {
+    const f = fixtureCase('surgery');
+    f.c.widgets.medicalRisk = { conditions: ['diabetes', 'antiresorptive'], asa: 'II' };
+    const page = buildCaseHTML(await caseHtmlData(buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos) }))) as string;
+    expect(page).toContain('medication-related osteonecrosis');
+    expect(page).not.toContain('HbA1c not recorded');
+  });
+
+  it('counts the Clinical step as done for each, and every specialty that names a widget has the step', () => {
+    for (const [sp, id] of CASES) {
+      const f = fixtureCase(sp);
+      const step = stepsFor(f.sp).find((s) => s.id === 'clinical')!;
+      expect(step, sp).toBeTruthy();
+      f.c.widgets = {};
+      expect(step.done(f.c, []), sp).toBe(false);
+      f.c.widgets = { [id]: fixtureWidgets([id])[id] };
+      expect(step.done(f.c, []), sp).toBe(true);
+    }
+    for (const id of ['ortho', 'aligner', 'endo', 'perio', 'prostho', 'implant', 'surgery', 'pedo', 'cosmetic', 'resto', 'general', 'oralmed', 'tmd', 'sleep']) {
+      expect(stepsFor(getSpecialty(id)).some((s) => s.id === 'clinical'), id).toBe(true);
     }
   });
 });

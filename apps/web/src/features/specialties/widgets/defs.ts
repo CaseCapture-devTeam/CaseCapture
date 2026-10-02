@@ -112,6 +112,12 @@ export const WIDGET_DEFS: Record<string, WidgetDef> = {
   perioChart,
   implantSite: schemaDef('implantSite', { pages: (data, ctx) => implantPages(WIDGET_SCHEMAS.implantSite, data, langOf(ctx)) }),
   canals: schemaDef('canals', { pages: (data, ctx) => canalPages(WIDGET_SCHEMAS.canals, data, langOf(ctx)) }),
+  shade: schemaDef('shade'),
+  medicalRisk: schemaDef('medicalRisk'),
+  pedoRisk: schemaDef('pedoRisk'),
+  smileDesign: schemaDef('smileDesign'),
+  tmdExam: schemaDef('tmdExam'),
+  sleepScreen: schemaDef('sleepScreen'),
 };
 
 /** Does this widget have data worth saving / putting on a slide? Unknown ids and old cases never throw. */

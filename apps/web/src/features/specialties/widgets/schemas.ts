@@ -2,6 +2,7 @@
 import { both, type WidgetSchema } from './schema';
 import { CEPH_SECTIONS, CEPH_STANDARD, ORTHO_SECTIONS } from './norms';
 import { IMPLANT_ITEM, IMPLANT_SITE_FIELDS, IMPLANT_TITLE, implantHeading, implantReview } from './norms.implant';
+import { MEDICAL_SCHEMA, PEDO_SCHEMA, SHADE_SCHEMA, SLEEP_SCHEMA, SMILE_SCHEMA, TMD_SCHEMA } from './norms.more';
 import { CANAL_FIELDS, CANAL_ITEM, CANAL_TOOTH_ITEM, TOOTH_FIELDS, canalHeading, canalItemHeading, canalQuickAdd, canalReview } from './norms.endo';
 
 export const CEPH_SCHEMA: WidgetSchema = {
@@ -83,4 +84,10 @@ export const WIDGET_SCHEMAS: Record<string, WidgetSchema> = {
   orthoAnalysis: ORTHO_SCHEMA,
   implantSite: IMPLANT_SCHEMA,
   canals: CANALS_SCHEMA,
+  shade: SHADE_SCHEMA,
+  medicalRisk: MEDICAL_SCHEMA,
+  pedoRisk: PEDO_SCHEMA,
+  smileDesign: SMILE_SCHEMA,
+  tmdExam: TMD_SCHEMA,
+  sleepScreen: SLEEP_SCHEMA,
 };

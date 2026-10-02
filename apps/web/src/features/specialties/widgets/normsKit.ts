@@ -69,7 +69,7 @@ export function describeField(widget: NormWidget, f: Field, prefix = ''): NormRo
     case 'number':
     case 'computed': {
       const norm = f.norm;
-      if (f.kind === 'computed') notes.unshift(f.readOnly ? 'Worked out from other entries of the same group; never typed.' : `Calculated from ${f.from.join(' and ')} when left empty${f.key === 'anb' ? ' (ANB = SNA − SNB)' : ''}.`);
+      if (f.kind === 'computed') notes.unshift(f.readOnly ? 'Worked out from other entries; never typed.' : `Calculated from ${f.from.join(' and ')} when left empty${f.key === 'anb' ? ' (ANB = SNA − SNB)' : ''}.`);
       return [
         {
           ...base,

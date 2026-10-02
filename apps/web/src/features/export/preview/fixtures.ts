@@ -42,6 +42,12 @@ export function fixtureWidgets(ids: readonly string[]): Record<string, unknown> 
       ],
     };
   }
+  if (ids.includes('shade')) out.shade = { formatVersion: 1, system: 'classical', target: 'A2', bleaching: 'office', records: [{ id: 's1', teeth: ['11', '21'], shade: 'A2', stump: 'ND3', translucency: 'high' }] };
+  if (ids.includes('medicalRisk')) out.medicalRisk = { formatVersion: 1, asa: 'III', conditions: ['diabetes', 'anticoagulant'], hba1c: 9.4, inr: 4.2, allergies: 'Penicillin' };
+  if (ids.includes('pedoRisk')) out.pedoRisk = { formatVersion: 1, riskFactors: { sugarFrequent: true, bottleNight: true }, findings: { whiteSpots: true }, protective: { fluorideBrush: true }, dp: 3, fp: 1, frankl: '2' };
+  if (ids.includes('smileDesign')) out.smileDesign = { formatVersion: 1, smileLine: 'high', gingivalDisplay: 4.5, midline: 3, incisorW: 9, incisorL: 10.5, rule: 'golden' };
+  if (ids.includes('tmdExam')) out.tmdExam = { formatVersion: 1, maxOpening: 32, assisted: 36, pattern: 'defR', soundR: 'click', muscleFamiliar: ['masseterR'], pain: 6, parafunction: ['bruxism'] };
+  if (ids.includes('sleepScreen')) out.sleepScreen = { formatVersion: 1, stopbang: { snoring: true, tired: true, observed: true, pressure: true, male: true }, ess: 14, mallampati: 'III', height: 175, weight: 112, neck: 43, ahi: 22 };
   if (ids.includes('canals')) {
     out.canals = {
       formatVersion: 1,

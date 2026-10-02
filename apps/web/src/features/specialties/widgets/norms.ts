@@ -19,6 +19,7 @@ import { both, type Band, type ComputedField, type L10n, type NumberField, type 
 import { describeSections, finding, plan, problem, type NormRow } from './normsKit';
 import { isPrimary, positionOf, quadrantOf } from './teeth/numbering';
 import { IMPLANT_CONFIRM, IMPLANT_NORM_NOTES, IMPLANT_NORM_ROWS } from './norms.implant';
+import { MORE_CONFIRM, MORE_NORM_NOTES, MORE_NORM_ROWS } from './norms.more';
 import { CANAL_CONFIRM, CANAL_NORM_NOTES, CANAL_NORM_ROWS } from './norms.endo';
 import { PERIO_CONFIRM, PERIO_NORM_NOTES, PERIO_NORM_ROWS } from './norms.perio';
 
@@ -598,6 +599,7 @@ export const CLINICAL_NORMS: readonly NormRow[] = [
   ...PERIO_NORM_ROWS,
   ...IMPLANT_NORM_ROWS,
   ...CANAL_NORM_ROWS,
+  ...MORE_NORM_ROWS,
 ];
 
 /** What the owner is asked to confirm first, widget by widget (the table at the top of the review document). */
@@ -606,6 +608,7 @@ export const CONFIRM_LIST: readonly { widget: NormRow['widget']; item: string; q
   ...PERIO_CONFIRM,
   ...IMPLANT_CONFIRM,
   ...CANAL_CONFIRM,
+  ...MORE_CONFIRM,
 ];
 
 /** Review notes where authorities differ or a value is approximate (shown in the review document). */
@@ -626,4 +629,5 @@ export const NORM_REVIEW_NOTES: Record<string, string> = {
   ...PERIO_NORM_NOTES,
   ...IMPLANT_NORM_NOTES,
   ...CANAL_NORM_NOTES,
+  ...MORE_NORM_NOTES,
 };
