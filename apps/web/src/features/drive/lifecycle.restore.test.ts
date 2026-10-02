@@ -31,7 +31,10 @@ vi.mock('./google', () => ({
 
 const licence = () => ({ features: { formats: ['pptx'], watermark: false, branding: true, driveBackup: true, templates: true } }) as unknown as LicenceClaims;
 const record = (): DriveAuthRecord => ({ refreshToken: 'r', accessToken: 'a', expiresAt: Date.now() + 3_600_000, scope: DRIVE_SCOPE, email: 'dr@example.com', connectedAt: 1 });
-const settle = (ms = 200) => new Promise((r) => setTimeout(r, ms));
+// Everything below waits for a state, never for a fixed time: the machine may be busy (the whole suite runs in parallel).
+const WAIT = { timeout: 8000 };
+/** startDrive looks up the saved connection and starts the engine a moment later: wait until it has. */
+const engineStarted = () => vi.waitFor(() => expect(useDrive.getState().ready).toBe(true), WAIT);
 
 let userId: string;
 let n = 0;
@@ -68,10 +71,12 @@ describe('a new device (no cases) that connects to a Drive with cases', () => {
   it('asks "We found 2 cases in your Google Drive"; Restore them brings them in and says so', async () => {
     seedDrive(2);
     startDrive(userId);
-    await settle();
+    await engineStarted();
     await backupNowDrive();
-    // The restore finishes a moment after the question is answered: wait for its last step instead of a fixed pause.
-    await vi.waitFor(() => expect(toastTexts()).toContain('2 cases arrived from your Google Drive'), { timeout: 5000 });
+    // The restore finishes a moment after the question is answered, and the message comes before the pass is over:
+    // wait for the message, then for the pass to end (back to "idle") before looking at the final state.
+    await vi.waitFor(() => expect(toastTexts()).toContain('2 cases arrived from your Google Drive'), WAIT);
+    await vi.waitFor(() => expect(useDrive.getState()).toMatchObject({ restoreOffer: null, status: 'idle' }), WAIT);
 
     expect(mocks.confirmDialog).toHaveBeenCalledTimes(1);
     expect(mocks.confirmDialog.mock.calls[0]![0]).toMatchObject({ title: 'We found 2 cases in your Google Drive', confirmLabel: 'Restore them', cancelLabel: 'Not now' });
@@ -87,13 +92,13 @@ describe('a new device (no cases) that connects to a Drive with cases', () => {
     mocks.confirmDialog.mockImplementation(async () => false);
     seedDrive(2);
     startDrive(userId);
-    await settle();
+    await engineStarted();
     await backupNowDrive();
-    await settle();
+    // "Not now" is recorded a moment after the question is answered.
+    await vi.waitFor(() => expect(useDrive.getState().restoreOffer).toBeNull(), WAIT);
+    expect(mocks.confirmDialog).toHaveBeenCalledTimes(1);
     expect(await db.cases.count()).toBe(0);
-    expect(useDrive.getState().restoreOffer).toBeNull();
     await backupNowDrive();
-    await settle();
     expect(mocks.confirmDialog).toHaveBeenCalledTimes(1);
     expect(toastTexts()).toEqual([]);
     // The button in Settings still works, without a question.
@@ -106,25 +111,24 @@ describe('a new device (no cases) that connects to a Drive with cases', () => {
     await i18n.changeLanguage('ar');
     seedDrive(2);
     startDrive(userId);
-    await settle();
+    await engineStarted();
     await backupNowDrive();
-    await settle();
+    await vi.waitFor(() => expect(toastTexts()).toContain('وصلت حالتان من جوجل درايف'), WAIT);
     expect(mocks.confirmDialog.mock.calls[0]![0]).toMatchObject({
       title: 'عثرنا على حالتين في جوجل درايف',
       confirmLabel: 'استعدها',
       cancelLabel: 'ليس الآن',
     });
-    expect(toastTexts()).toContain('وصلت حالتان من جوجل درايف');
   });
 
   it('connecting looks at Drive in the very first pass (a new device gets its cases back)', async () => {
     seedDrive(1);
     startDrive(userId);
-    await settle();
+    await engineStarted();
     await afterDriveConnected('dr@example.com');
-    await settle();
+    // The first pass starts by itself (not awaited by afterDriveConnected), asks, and restores once the question is answered.
+    await vi.waitFor(async () => expect(await db.cases.count()).toBe(1), WAIT);
     expect(drive.count('listCases')).toBeGreaterThan(0);
-    expect(await db.cases.count()).toBe(1);
   });
 });
 
@@ -133,9 +137,9 @@ describe('a device that already has cases', () => {
     await db.cases.put(makeCase('mine', 100));
     seedDrive(3);
     startDrive(userId);
-    await settle();
+    await engineStarted();
+    // No question on this device, so the whole restore (and its message) happens inside the pass that is awaited.
     await backupNowDrive();
-    await settle();
     expect(mocks.confirmDialog).not.toHaveBeenCalled();
     expect(await db.cases.count()).toBe(4);
     expect(toastTexts()).toEqual(['3 cases arrived from your Google Drive']);
@@ -144,16 +148,15 @@ describe('a device that already has cases', () => {
   it('says nothing when nothing arrived', async () => {
     await db.cases.put(makeCase('mine', 100));
     startDrive(userId);
-    await settle();
+    await engineStarted();
     await backupNowDrive();
-    await settle();
     expect(mocks.toast).not.toHaveBeenCalled();
   });
 
   it('the Settings button answers with what happened (nothing new, or how many)', async () => {
     await db.cases.put(makeCase('mine', 100));
     startDrive(userId);
-    await settle();
+    await engineStarted();
     expect(await restoreNowDrive()).toMatchObject({ restored: 0, removed: 0, unreadable: 0, manual: true });
     seedDrive(1);
     expect(await restoreNowDrive()).toMatchObject({ restored: 1 });
@@ -164,22 +167,21 @@ describe('a device that already has cases', () => {
     expect(await restoreNowDrive()).toBeUndefined();
   });
 
-  it('a case open in the editor waits; when the editor is closed it comes in by itself', async () => {
+  it('a case open in the editor waits; when the editor is closed it comes in by itself', { timeout: 20_000 }, async () => {
     await db.cases.put({ ...makeCase('c1', 5000), driveSyncedAt: 5000 });
     drive.seedCase(makeCase('c1', 8000));
     useEditor.setState({ c: makeCase('c1', 5000) });
     startDrive(userId);
-    await settle();
+    await engineStarted();
     await backupNowDrive();
-    await settle();
     expect(useDrive.getState().restoreHeld).toBe(1);
     expect((await db.cases.get('c1'))!.updatedAt).toBe(5000);
 
+    // Closing the editor makes the app look again after a short pause (1.5 s, so the editor's own save lands first).
     useEditor.setState({ c: null });
-    await settle(1_900);
-    expect(useDrive.getState().restoreHeld).toBe(0);
+    await vi.waitFor(() => expect(toastTexts()).toContain('1 case arrived from your Google Drive'), { timeout: 12_000 });
+    await vi.waitFor(() => expect(useDrive.getState().restoreHeld).toBe(0), WAIT);
     expect((await db.cases.get('c1'))!.updatedAt).toBe(8000);
-    expect(toastTexts()).toContain('1 case arrived from your Google Drive');
   });
 
   it('the screens know what is happening: restoring, with how many of how many', async () => {
@@ -187,7 +189,7 @@ describe('a device that already has cases', () => {
     seedDrive(2);
     drive.delay = 15;
     startDrive(userId);
-    await settle();
+    await engineStarted();
     const seen: string[] = [];
     const off = useDrive.subscribe((s) => {
       if (s.status === 'restoring') seen.push(s.restore ? `${s.restore.done}/${s.restore.total}` : 'checking');

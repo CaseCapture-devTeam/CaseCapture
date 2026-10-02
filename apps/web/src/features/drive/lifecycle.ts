@@ -130,9 +130,11 @@ function startEngine(r: Running) {
       labels: () => ({ fromOtherDevice: i18n.t('drive.restore.versionOther'), replacedHere: i18n.t('drive.restore.versionHere') }),
       onDone: onRestoreDone,
     },
-    // One pass at a time across all open tabs of this dentist.
+    // One pass at a time across all open tabs of this dentist. An automatic pass steps aside when another tab is busy; a pass the
+    // dentist asked for (the button, "Restore them") waits for that tab to finish instead of silently doing nothing.
     withLock: locks
-      ? (fn) => locks.request(`cc-drive-${r.userId}`, { ifAvailable: true }, async (lock) => (lock ? await fn() : undefined)) as Promise<Awaited<ReturnType<typeof fn>> | undefined>
+      ? (fn, opts) =>
+          locks.request(`cc-drive-${r.userId}`, opts?.wait ? {} : { ifAvailable: true }, async (lock) => (lock ? await fn() : undefined)) as Promise<Awaited<ReturnType<typeof fn>> | undefined>
       : undefined,
   });
   set({ status: 'idle' });
