@@ -20,6 +20,13 @@ import type { HeroWork } from './heroWork';
  * A new gift keeps its own glowing row in the rewards box and is never repeated here.
  */
 
+/**
+ * Whether the Home box shows the smart line. Hidden at the owner's request, 2026-10-03: the box is simpler and calmer without it.
+ * Everything else (`pickSmartLine`, `useSmartLine`, `SmartLineRow` and their tests) is kept: set this to `true` to bring it back.
+ * While it is `false` nothing is worked out: the line is not mounted, so it waits for nothing and stamps nothing on the device.
+ */
+export const SHOW_SMART_LINE = false;
+
 export type SmartLineId = 'medal' | 'almost' | 'streak-keep' | 'first-case' | 'continue' | 'invite' | 'level' | 'streak' | 'ready';
 
 export type SmartAction =

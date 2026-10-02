@@ -17,7 +17,7 @@ import { useSettings } from '@/app/stores';
 import { weekKey, WEEKS_KEY } from '@/features/engagement/weekStreak';
 import { CasesHero } from './CasesHero';
 import { QUEUED_PLAN_KEY } from './queuedPlan';
-import { dayKey, INVITE_NUDGE_KEY } from './smartLine';
+import { dayKey, INVITE_NUDGE_KEY, SHOW_SMART_LINE } from './smartLine';
 import { INVITE_WAIT_MS } from './useSmartLine';
 import type { HeroWork } from './heroWork';
 import { ALMOST_SEEN_KEY, GIFTS_SEEN_KEY, MEDAL_SEEN_KEY, REWARDS_OPEN_KEY } from './useRewards';
@@ -32,6 +32,8 @@ let host: HTMLElement | null = null;
 let userId: string;
 let n = 0;
 let where = '';
+/** The smart line is hidden (`SHOW_SMART_LINE`); its own tests switch it on for the page they render. */
+let forceSmartLine = false;
 const showNew = vi.fn();
 
 function Where() {
@@ -86,7 +88,7 @@ async function render(variant: 'home' | 'plans' = 'home', props: { onSeePlans?: 
     root!.render(
       <MemoryRouter>
         <Where />
-        <CasesHero variant={variant} {...props} />
+        <CasesHero variant={variant} {...(forceSmartLine ? { smartLine: true } : {})} {...props} />
       </MemoryRouter>,
     ),
   );
@@ -120,6 +122,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   host?.remove();
   root = host = null;
+  forceSmartLine = false;
   useReferral.getState().reset();
   closeUserDb();
   await deleteUserDb(userId);
@@ -642,41 +645,92 @@ describe('CasesHero on a phone', () => {
     window.matchMedia = realMatchMedia;
   });
 
-  it('top, in order: logo mark, the small greeting, the sync + bell cluster; then the name as the headline; then the small total and the invite chip; then the smart line; no New case button (the bottom bar has it)', async () => {
+  it('two rows: [logo mark, the name as the headline, the sync + bell cluster]; then the New case button with the invite chip beside it; nothing else above the bars (no small greeting, no drawn total, no smart line)', async () => {
     useSettings.setState({ doctor: 'Yousef' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     expect(host!.querySelector('section')!.hasAttribute('data-compact')).toBe(true);
     const top = $('[data-testid="hero-top"]')!;
-    const eyebrow = top.querySelector('p[aria-hidden]');
+    const actions = $('[data-testid="hero-actions"]')!;
+    expect(top.contains(actions)).toBe(true);
     const parts = [
       top.querySelector('svg[aria-label="CaseCapture"]'),
-      eyebrow,
-      top.querySelector('[data-testid="phone-status"]'),
       top.querySelector('h1'),
-      top.querySelector('[data-testid="hero-total"]'),
-      top.querySelector('[data-invite-chip]'),
-      $('[data-testid="smart-line"]'),
+      top.querySelector('[data-testid="phone-status"]'),
+      actions,
+      $('[data-testid="hero-body"]'),
     ];
     expect(parts.every(Boolean), parts.map(Boolean).join()).toBe(true);
     for (let i = 0; i < parts.length - 1; i++) expect(parts[i]!.compareDocumentPosition(parts[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
-    // The small line says only the greeting (the headline carries it for screen readers); the status cluster is the quiet sync icon and the bell.
-    expect(eyebrow!.textContent).toMatch(/^Good (morning|afternoon|evening),$/);
+    // The small greeting line is gone; the status cluster is the quiet sync icon and the bell.
+    expect(top.querySelector('p[aria-hidden]')).toBeNull();
     expect(top.querySelector('[data-testid="phone-status"] [data-sync-state]')!.getAttribute('data-sync-state')).toBe('synced');
     expect(top.querySelector('[data-testid="phone-status"] [data-bell="bare"]')).not.toBeNull();
     // The mark, not the full logo: a roughly square view box, small.
     const logo = top.querySelector('svg[aria-label="CaseCapture"]')!;
     const [, , w, h] = logo.getAttribute('viewBox')!.split(' ').map(Number);
     expect(w! / h!).toBeLessThan(1.6);
-    expect(top.querySelector('[data-invite-chip]')!.textContent).toBe('Invite +2');
-    expect(top.querySelector('[data-invite-chip]')!.getAttribute('aria-label')).toBe('Invite a colleague, get 2 free cases');
-    expect(button(/new case/i)).toBeUndefined();
+    // The chip is no longer in the first row: it is the button's sibling in the second.
+    const chip = top.querySelector<HTMLElement>('[data-invite-chip]')!;
+    expect(chip.parentElement).toBe(actions);
+    expect(top.querySelector('[data-testid="phone-status"]')!.contains(chip)).toBe(false);
+    expect(chip.textContent).toBe('Invite +2'); // the phone query is mocked as the narrowest phone
+    expect(chip.getAttribute('aria-label')).toBe('Invite a colleague, get 2 free cases');
+    expect(chip.className).toContain('!min-h-11');
+    expect(host!.querySelectorAll('[data-invite-chip]')).toHaveLength(1);
+    // The total is said, not drawn; the smart line is not there.
     expect($('[data-testid="hero-total"]')!.textContent).toBe('12 cases ready to use');
     expect($('[data-testid="hero-total"]')!.getAttribute('aria-live')).toBe('polite');
-    expect($('[data-testid="hero-total"]')!.dataset.size).toBe('small');
-    expect(host!.querySelectorAll('[data-invite-chip]')).toHaveLength(1);
+    expect($('[data-testid="hero-total"]')!.className).toContain('sr-only');
+    expect($('[data-testid="smart-line"]')).toBeNull();
   });
 
+  it('exactly one New case button in the box on a phone: the filled white one in the second row, taking the rest of the width, and it opens the New case dialog', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    const buttons = [...host!.querySelectorAll('button')].filter((b) => /new case/i.test(b.textContent ?? ''));
+    expect(buttons).toHaveLength(1);
+    const btn = buttons[0]!;
+    const actions = $('[data-testid="hero-actions"]')!;
+    expect(btn.parentElement).toBe(actions);
+    for (const c of ['min-h-11', 'flex-1', 'rounded-xl', 'bg-white', 'text-rail', 'font-semibold']) expect(btn.className, c).toContain(c);
+    expect(btn.querySelector('svg')).not.toBeNull();
+    // Beside the chip, button first (the chip is at the end of the row).
+    const chip = actions.querySelector('[data-invite-chip]')!;
+    expect(btn.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(actions.className).toContain('flex');
+    await act(async () => btn.click());
+    expect(showNew).toHaveBeenCalledTimes(1);
+  });
+
+  it('the sync icon and the bell sit in the first row, 12px above the second one, so no touch area reaches the button or the chip', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    const top = $('[data-testid="hero-top"]')!;
+    const rows = [...top.children];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.querySelector('[data-testid="phone-status"]')).not.toBeNull();
+    expect(rows[1]).toBe($('[data-testid="hero-actions"]'));
+    // The cluster's 44px boxes reach about 10px under the first row; the second row starts 12px (mt-3) under it.
+    expect(rows[1]!.className).toContain('mt-3');
+    expect($('[data-testid="phone-status"]')!.className).toContain('-my-2.5');
+  });
+
+  it('wider phones get the short invite wording beside the button, and with invites off the button takes the whole row', async () => {
+    window.matchMedia = ((q: string) => ({ matches: /max-width/.test(q) && !q.includes('399'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as never;
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    expect($('[data-invite-chip]')!.textContent).toBe('Get 2 free cases');
+    expect($('[data-invite-chip]')!.className).toContain('!min-h-11');
+    act(() => root?.unmount());
+    host!.remove();
+    useReferral.setState({ data: null, state: 'idle' });
+    await render();
+    expect($('[data-invite-chip]')).toBeNull();
+    const actions = $('[data-testid="hero-actions"]')!;
+    expect(actions.children).toHaveLength(1);
+    expect(actions.firstElementChild!.className).toContain('flex-1');
+  });
   it('the name is the one h1: bold, wrapping (never cut off), auto direction, with the greeting for screen readers', async () => {
     useSettings.setState({ doctor: 'Yousef Samy' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
@@ -696,7 +750,6 @@ describe('CasesHero on a phone', () => {
     expect(h1.textContent).toMatch(/^Good (morning|afternoon|evening), Dr\. Yousef Samy$/);
     expect(host!.querySelector('section')!.getAttribute('aria-labelledby')).toBe(h1.id);
   });
-
   it('a very long name wraps over lines and is all there; an Arabic name keeps its own direction', async () => {
     const long = 'Mohamed Abdelrahman El-Sayed Ibrahim Hassan Al-Mahdy Abdelfattah';
     useSettings.setState({ doctor: long });
@@ -713,7 +766,7 @@ describe('CasesHero on a phone', () => {
     expect(host!.querySelector('h1')!.getAttribute('dir')).toBe('auto');
   });
 
-  it('with no name set the greeting itself is the h1: no small line above it, a row of its own (like the name), still exactly one h1', async () => {
+  it('with no name set the greeting itself is the h1 (the box is never headless): no hidden prefix, still exactly one h1, the chip and button in the second row', async () => {
     useSettings.setState({ doctor: '' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
@@ -724,18 +777,13 @@ describe('CasesHero on a phone', () => {
     expect($('[data-testid="hero-top"] p[aria-hidden]')).toBeNull();
     expect(h1.getAttribute('dir')).toBe('auto');
     expect(h1.className).toContain('font-bold');
-    // The first row is only the mark and the status cluster (the cluster in the last column); the headline has the whole row under
-    // them. Beside the cluster it would be squeezed whenever the sync pill shows words, and the invite chip would sit right under it.
-    const top = $('[data-testid="hero-top"]')!;
-    const status = top.querySelector('[data-testid="phone-status"]')!;
-    expect(status.className).toContain('col-start-3');
-    expect(h1.className).toContain('col-span-3');
     expect(h1.className).toContain('text-[20px]');
-    const order = [top.querySelector('svg[aria-label="CaseCapture"]'), status, h1, top.querySelector('[data-testid="hero-total"]'), top.querySelector('[data-invite-chip]')];
+    const top = $('[data-testid="hero-top"]')!;
+    const order = [top.querySelector('svg[aria-label="CaseCapture"]'), h1, top.querySelector('[data-testid="phone-status"]'), $('[data-testid="hero-actions"]')];
     expect(order.every(Boolean)).toBe(true);
     for (let i = 0; i < order.length - 1; i++) expect(order[i]!.compareDocumentPosition(order[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
+    expect($('[data-testid="hero-actions"]')!.querySelector('[data-invite-chip]')).not.toBeNull();
   });
-
   it('the sync + bell cluster is on the dark tone here, and the sync icon is quiet (no words when all is well)', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
@@ -746,15 +794,15 @@ describe('CasesHero on a phone', () => {
     expect(status.querySelectorAll('button')).toHaveLength(2);
   });
 
-  it('the New case button is hidden on phones only: with the phone query off it is back', async () => {
+  it('the New case button is the same one on a bigger screen: with the phone query off it is in the top row, not in a second one', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     mockPhone(false);
     await render();
-    expect(button(/new case/i)).toBeDefined();
+    expect([...host!.querySelectorAll('button')].filter((b) => /new case/i.test(b.textContent ?? ''))).toHaveLength(1);
+    expect($('[data-testid="hero-actions"]')).toBeNull();
     expect(host!.querySelector('section')!.hasAttribute('data-compact')).toBe(false);
     expect($('[data-testid="bar-plan"]')!.hasAttribute('data-compact')).toBe(false);
   });
-
   it('each source is one row: the name, the Next tag, the value and (only when it matters) a pill button; no hint in the row, no separate info line', async () => {
     setup({ plan: { limit: 5, used: 5, endsInDays: 28 }, balance: 6000 });
     await render();
@@ -823,7 +871,7 @@ describe('CasesHero on a phone', () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     const pills = [...host!.querySelectorAll<HTMLElement>('[data-pill]')];
-    expect(pills.length).toBeGreaterThanOrEqual(3); // Renew, Recharge, the invite pill of the smart line
+    expect(pills.length).toBeGreaterThanOrEqual(2); // Renew and Recharge (the smart line's pill is hidden)
     for (const p of pills) {
       expect(p.className).not.toContain('underline');
       expect(p.className).toContain('rounded-full');
@@ -992,8 +1040,8 @@ describe('CasesHero on a phone', () => {
     expect(bar('plan').getAttribute('title')).toContain('استُهلكت');
     expect(bar('plan').querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toContain('استُهلكت');
     expect($('[data-testid="rewards-toggle"]')!.textContent).toContain('برونزي');
-    // The top: the Arabic comma after the greeting, the Arabic name as the headline, the Arabic total.
-    expect($('[data-testid="hero-top"] p[aria-hidden]')!.textContent).toMatch(/،$/);
+    // The top: the Arabic comma ends the screen-reader-only greeting, the Arabic name is the headline, the Arabic total is said.
+    expect(host!.querySelector('h1 .sr-only')!.textContent).toMatch(/،\s$/);
     expect(host!.querySelector('h1')!.textContent).toMatch(/، د\. يوسف$/);
     expect($('[data-testid="hero-total"]')!.textContent).toBe(i18n.t('hero.total', { count: 12 }));
     await i18n.changeLanguage('en');
@@ -1008,7 +1056,7 @@ describe('CasesHero on a tablet or desktop', () => {
     window.matchMedia = realMatchMedia;
   });
 
-  it('the greeting with the name is the bold headline, the total a smaller line beside it; no small greeting line and no status cluster (the rail has them)', async () => {
+  it('ONE top row: logo mark, the name as the bold headline (one h1, the greeting only for screen readers), the invite chip, New case; no small greeting, no drawn total, no status cluster (the rail has them)', async () => {
     useSettings.setState({ doctor: 'Yousef Samy' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render('home', { work: { count: 4, resume: null } });
@@ -1016,25 +1064,28 @@ describe('CasesHero on a tablet or desktop', () => {
     const h1 = top.querySelector('h1')!;
     expect(host!.querySelectorAll('h1')).toHaveLength(1);
     expect(h1.textContent).toMatch(/^Good (morning|afternoon|evening), Dr\. Yousef Samy$/);
-    expect(h1.querySelector('.sr-only')).toBeNull(); // the name is visible here
+    expect(h1.querySelector('.sr-only')!.textContent).toMatch(/^Good (morning|afternoon|evening), $/); // only the name is seen
     for (const c of ['text-[22px]', 'sm:text-[24px]', 'font-bold', 'break-words']) expect(h1.className, c).toContain(c);
     expect(h1.getAttribute('dir')).toBe('auto');
     expect(top.querySelector('p[aria-hidden]')).toBeNull();
     expect(top.querySelector('[data-testid="phone-status"]')).toBeNull();
-    // The total is the smaller line, next to the headline in the same group.
+    expect($('[data-testid="hero-actions"]')).toBeNull();
+    // The total is said to screen readers, politely, and not drawn.
     const total = top.querySelector<HTMLElement>('[data-testid="hero-total"]')!;
-    expect(total.dataset.size).toBe('small');
-    expect(total.className).toContain('text-[14px]');
-    expect(total.className).not.toContain('text-[22px]');
-    expect(total.parentElement).toBe(h1.parentElement);
-    expect(h1.compareDocumentPosition(total) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Same DOM order as before, then the smart line, then the two-column body.
-    expect(button(/new case/i)).toBeDefined();
-    expect($('[data-testid="smart-line"]')).not.toBeNull();
-    expect(top.compareDocumentPosition($('[data-testid="smart-line"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect($('[data-testid="smart-line"]')!.compareDocumentPosition($('[data-testid="hero-body"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(total.dataset.size).toBe('hidden');
+    expect(total.className).toContain('sr-only');
+    expect(total.textContent).toBe('12 cases ready to use');
+    expect(total.getAttribute('aria-live')).toBe('polite');
+    // Logo mark, name, chip, New case in ONE row (in this order); then the two-column body. No smart line.
+    const chip = top.querySelector('[data-invite-chip]')!;
+    const newCase = button(/new case/i)!;
+    expect(top.contains(newCase)).toBe(true);
+    const order = [top.querySelector('svg[aria-label="CaseCapture"]'), h1, chip, newCase, $('[data-testid="hero-body"]')];
+    expect(order.every(Boolean)).toBe(true);
+    for (let i = 0; i < order.length - 1; i++) expect(order[i]!.compareDocumentPosition(order[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
+    expect($('[data-testid="smart-line"]')).toBeNull();
+    expect($('[data-testid="smart-line-space"]')).toBeNull();
   });
-
   it('a long name wraps instead of being cut, and no name leaves just the greeting as the headline', async () => {
     useSettings.setState({ doctor: 'Mohamed Abdelrahman El-Sayed Ibrahim Hassan' });
     setup({ plan: { limit: 5, used: 1 } });
@@ -1073,9 +1124,53 @@ describe('CasesHero on the Plans page, phone', () => {
   });
 });
 
+/* ------------------------------ the smart line is hidden ------------------------------ */
+
+describe('the smart line is switched off (hidden at the owner\'s request, 2026-10-03)', () => {
+  const finished: HeroWork = { count: 4, resume: null };
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+
+  it('the one switch is off', () => {
+    expect(SHOW_SMART_LINE).toBe(false);
+  });
+
+  for (const [name, phone] of [['a wide screen', false], ['a phone', true]] as const) {
+    it(`Home on ${name} renders no smart line and keeps no place for one, and nothing is stamped on the device (it would have shown the invite)`, async () => {
+      mockPhone(phone);
+      setup({ plan: { limit: 5, used: 1 } });
+      await render('home', { work: finished }); // on any other day this would be the invite nudge, which stamps today
+      await act(async () => new Promise((r) => setTimeout(r, 100)));
+      expect($('[data-testid="smart-line"]')).toBeNull();
+      expect($('[data-testid="smart-line-space"]')).toBeNull();
+      expect($('[data-testid="smart-action"]')).toBeNull();
+      expect(text()).not.toMatch(/Continue|Ready when you are|more cases to|Invite a colleague/);
+      expect(await kvGet(INVITE_NUDGE_KEY, null)).toBeNull();
+    });
+  }
+
+  it('the rows start right under the top: the body follows the top block with no smart line between them', async () => {
+    mockPhone(true);
+    setup({ plan: { limit: 5, used: 1 } });
+    await render('home', { work: finished });
+    expect($('[data-testid="hero-top"]')!.nextElementSibling).toBe($('[data-testid="hero-body"]'));
+  });
+
+  it('the line itself still works when it is switched on for a page (the tests of its sentences rely on it)', async () => {
+    forceSmartLine = true;
+    setup({ plan: { limit: 5, used: 1 } });
+    await render('home', { work: finished });
+    expect($('[data-testid="smart-line"]')).not.toBeNull();
+  });
+});
+
 /* ------------------------------ the smart line ------------------------------ */
 
-describe('the smart line on Home', () => {
+describe('the smart line on Home (switched on for these tests: it is hidden in the app, see SHOW_SMART_LINE)', () => {
+  beforeEach(() => {
+    forceSmartLine = true;
+  });
   const finished: HeroWork = { count: 4, resume: null };
   const line = () => $('[data-testid="smart-line"]');
   const lineText = () => line()?.textContent ?? '';
@@ -1287,7 +1382,7 @@ describe('the smart line on Home', () => {
     await act(async () =>
       root!.render(
         <MemoryRouter>
-          <CasesHero variant="home" work={finished} />
+          <CasesHero variant="home" work={finished} smartLine />
         </MemoryRouter>,
       ),
     );
@@ -1443,7 +1538,7 @@ describe('the smart line on Home', () => {
       await act(async () =>
         root!.render(
           <MemoryRouter>
-            <CasesHero variant="home" work={finished} />
+            <CasesHero variant="home" work={finished} smartLine />
           </MemoryRouter>,
         ),
       );

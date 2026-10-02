@@ -16,6 +16,19 @@ import { useSession } from '@/features/auth/session';
 import { useReferral } from '@/features/referral/store';
 import { Dashboard } from './Dashboard';
 
+// The smart line is hidden in the app (`SHOW_SMART_LINE`, off at the owner's request). The tests below that cover how the Home page feeds it
+// (the page's own cases) switch it on for themselves through this flag; everything else sees the real, hidden state.
+const smartSwitch = vi.hoisted(() => ({ on: false }));
+vi.mock('@/features/hero/smartLine', async (importActual) => {
+  const actual = await importActual<typeof import('@/features/hero/smartLine')>();
+  return {
+    ...actual,
+    get SHOW_SMART_LINE() {
+      return smartSwitch.on;
+    },
+  };
+});
+
 const READY: ReferralDto = { enabled: true, code: 'ACDEF34', link: 'http://x/register?ref=ACDEF34', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export', rewardedThisMonth: 0, invited: 0, joined: 0 };
 const DAY = 24 * 60 * 60 * 1000;
 const showNew = vi.fn();
@@ -89,18 +102,28 @@ describe('Dashboard', () => {
     expect(dlg.textContent).toContain('WhatsApp');
   });
 
-  it('on a phone the hero drops its New case button (the bottom bar has it), and the empty state keeps its own "Start a new case"; from 768px up the hero button stays', async () => {
+  it('on a phone the hero has its own New case button (second row, with the invite chip beside it) next to the bottom bar\'s; the empty state keeps its own "Start a new case"; from 768px up the hero button is in the top row', async () => {
     const real = window.matchMedia;
     window.matchMedia = ((q: string) => ({ matches: /max-width/.test(q), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as never;
     try {
       await render();
       const hero = host!.querySelector('h1')!.closest('section')!;
-      expect([...hero.querySelectorAll('button')].some((b) => /new case/i.test(b.textContent ?? ''))).toBe(false);
+      const heroNew = [...hero.querySelectorAll('button')].filter((b) => /new case/i.test(b.textContent ?? ''));
+      expect(heroNew).toHaveLength(1);
+      const chip = hero.querySelector('[data-invite-chip]')!;
+      expect(chip.parentElement).toBe(heroNew[0]!.parentElement);
       const empty = [...host!.querySelectorAll('button')].filter((b) => b.textContent === i18n.t('dashboard.newCase'));
       expect(empty).toHaveLength(1);
       expect(hero.contains(empty[0]!)).toBe(false);
-      // The invite chip is still in the hero, in its small form.
-      expect(hero.querySelector('[data-invite-chip]')!.textContent).toBe('Invite +2');
+      // The invite chip is in the hero, in its smallest wording on the narrowest phones.
+      expect(chip.textContent).toBe('Invite +2');
+      window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as never;
+      act(() => root?.unmount());
+      host!.remove();
+      await render();
+      const wide = host!.querySelector('h1')!.closest('section')!;
+      expect([...wide.querySelectorAll('button')].filter((b) => /new case/i.test(b.textContent ?? ''))).toHaveLength(1);
+      expect(wide.querySelector('[data-testid="hero-actions"]')).toBeNull();
     } finally {
       window.matchMedia = real;
     }
@@ -150,11 +173,13 @@ const addCase = (over: Partial<CaseRecord> = {}) => db.cases.put({ ...blankCase(
 describe('Dashboard, box v3', () => {
   const realMatchMedia = window.matchMedia;
   beforeEach(() => {
+    smartSwitch.on = true;
     useSettings.setState({ doctor: 'Yousef Samy' });
     useNewCase.setState({ show: showNew });
     showNew.mockClear();
   });
   afterEach(async () => {
+    smartSwitch.on = false;
     window.matchMedia = realMatchMedia;
     useSession.setState({ licence: null });
     useSettings.setState({ doctor: '' });
