@@ -330,12 +330,12 @@ describe('Autopilot tab', () => {
   it('the tab is in the menu of the Messaging page, and the WhatsApp tab is not offered without the phone-number permission', async () => {
     await show('/admin/messaging');
     const tabs = [...host!.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
-    expect(tabs).toEqual(['Campaigns', 'Autopilot', 'Segments']);
+    expect(tabs).toEqual(['Campaigns', 'Email', 'Autopilot', 'Segments']);
     act(() => root?.unmount());
     host?.remove();
     signIn('marketing', ['users.view']);
     await show('/admin/messaging');
-    expect([...host!.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Campaigns', 'Autopilot', 'Segments', 'WhatsApp lists']);
+    expect([...host!.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Campaigns', 'Email', 'Autopilot', 'Segments', 'WhatsApp lists']);
   });
 
   describe('Arabic', () => {

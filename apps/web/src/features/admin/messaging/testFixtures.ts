@@ -1,4 +1,4 @@
-import { OPPORTUNITY_IDS, type CampaignDto, type CampaignsResponse, type SegmentDto, type SegmentsResponse } from '@casecapture/shared';
+import { OPPORTUNITY_IDS, type CampaignDto, type CampaignsResponse, type EmailStats, type EmailStatusResponse, type SegmentDto, type SegmentsResponse } from '@casecapture/shared';
 
 /** Test data for the Messaging screens (used by the .ui.test files only). */
 
@@ -62,3 +62,38 @@ export const GIFT_ENDED = campaign({
 export const GIFT_LIVE = campaign({ id: '11111111-0000-4000-8000-000000000007', name: 'Gift live', kind: 'gift', status: 'active', giftCredits: 1, maxRecipients: 10, stats: stats({ delivered: 1, gifted: 1, giftTotal: 1000 }) });
 
 export const CAMPAIGNS: CampaignsResponse = { items: [LIVE, DRAFT, GIFT_DRAFT, PAUSED, GIFT_ENDED, GIFT_LIVE], pricePerCase: 1000 };
+
+/* ------------------------------ email ------------------------------ */
+
+export const EMAIL_CONTENT = {
+  subjectEn: 'New features',
+  subjectAr: 'مميزات جديدة',
+  bodyEn: 'Hello Doctor\n\nSee what is new',
+  bodyAr: 'مرحبا دكتور\n\nتعرف على الجديد',
+  button: { labelEn: 'Open', labelAr: 'افتح', url: 'https://app.example.com/new' },
+};
+const emailNumbers = (over: Partial<NonNullable<CampaignDto['email']>> = {}): NonNullable<CampaignDto['email']> => ({ sent: 0, failed: 0, pending: 0, unsubscribedAfter: 0, paidWithin7d: 0, ...over });
+
+export const emailCampaign = (over: Partial<CampaignDto> = {}): CampaignDto =>
+  campaign({ id: '22222222-0000-4000-8000-000000000001', kind: 'email', name: 'Spring tips', status: 'draft', content: EMAIL_CONTENT, email: emailNumbers(), ...over });
+
+export const EMAIL_DRAFT = emailCampaign();
+export const EMAIL_LIVE = emailCampaign({ id: '22222222-0000-4000-8000-000000000002', name: 'Live email', status: 'active', email: emailNumbers({ sent: 40, failed: 2 }) });
+
+export const EMAIL_SETTINGS_OFF = { emailEnabled: false, emailBatchSize: 20, emailDailyCeiling: 90, emailPostalLine: 'CaseCapture, 1 Nile Street, Cairo', emailReplyTo: '' };
+export const EMAIL_STATUS_OFF: EmailStatusResponse = { settings: EMAIL_SETTINGS_OFF, mailReady: false, sentLast24h: 0, canEdit: true };
+export const EMAIL_STATUS_ON: EmailStatusResponse = { settings: { ...EMAIL_SETTINGS_OFF, emailEnabled: true }, mailReady: true, sentLast24h: 12, canEdit: true };
+
+export const emailStats = (over: Partial<EmailStats> = {}): EmailStats => ({
+  sent: 40,
+  failed: 2,
+  retryable: 2,
+  pending: 0,
+  remaining: 30,
+  eligible: 72,
+  unsubscribedAfter: 3,
+  paidWithin7d: 5,
+  sentLast24h: 42,
+  dailyCeiling: 90,
+  ...over,
+});

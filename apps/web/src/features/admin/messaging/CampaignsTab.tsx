@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Gift, MoreHorizontal, Pause, Pencil, Play, Send, Square } from 'lucide-react';
+import { Copy, Gift, Mail, MoreHorizontal, Pause, Pencil, Play, Send, Square } from 'lucide-react';
 import { CAMPAIGN_STATUSES, giftCostPiasters, type CampaignDto, type CampaignStatus } from '@casecapture/shared';
 import { Badge, Button, IconButton } from '@/ui/primitives';
 import { Menu, toast } from '@/ui/overlays';
@@ -29,6 +29,7 @@ export function KindBadge({ kind }: { kind: string }) {
   return (
     <Badge tone={kind === 'gift' ? 'warn' : 'neutral'}>
       {kind === 'gift' && <Gift className="size-3" aria-hidden />}
+      {kind === 'email' && <Mail className="size-3" aria-hidden />}
       {t(`console.messaging.kind.${kind}`, { defaultValue: kind })}
     </Badge>
   );
@@ -52,6 +53,7 @@ export function CampaignsTab({
   onFilter,
   onOpen,
   onNew,
+  onNewEmail,
 }: {
   lang: string;
   isOwner: boolean;
@@ -60,6 +62,7 @@ export function CampaignsTab({
   onFilter: (patch: { status?: string; kind?: string }) => void;
   onOpen: (id: string) => void;
   onNew: () => void;
+  onNewEmail: () => void;
 }) {
   const { t } = useTranslation();
   const { data, error, loading, reload } = useLoader(() => adminApi.messaging.campaigns.list({ status: status === 'all' ? undefined : status, kind: kind || undefined }), [status, kind]);
@@ -88,7 +91,7 @@ export function CampaignsTab({
   };
 
   const totals = items.reduce(
-    (acc, c) => ({ live: acc.live + (c.status === 'active' ? 1 : 0), delivered: acc.delivered + c.stats.delivered, gifts: acc.gifts + c.stats.giftTotal }),
+    (acc, c) => ({ live: acc.live + (c.status === 'active' ? 1 : 0), delivered: acc.delivered + (c.kind === 'email' ? (c.email?.sent ?? 0) : c.stats.delivered), gifts: acc.gifts + c.stats.giftTotal }),
     { live: 0, delivered: 0, gifts: 0 },
   );
 
@@ -117,9 +120,22 @@ export function CampaignsTab({
         </span>
       ),
     },
-    { id: 'delivered', header: t('console.messaging.col.delivered'), align: 'end', cell: (c) => <span className="tnum">{n(c.stats.delivered)}</span> },
-    { id: 'seen', header: t('console.messaging.col.seen'), align: 'end', cell: (c) => <span className="tnum">{n(c.stats.seen)}</span> },
-    { id: 'clicked', header: t('console.messaging.col.clicked'), align: 'end', cell: (c) => <span className="tnum">{n(c.stats.clicked)}</span> },
+    {
+      id: 'delivered',
+      header: t('console.messaging.col.delivered'),
+      align: 'end',
+      cell: (c) =>
+        c.kind === 'email' && c.email ? (
+          <span className="tnum">
+            {n(c.email.sent)}
+            {c.email.failed > 0 && <span className="block text-[12px] text-danger">{t('console.messaging.email.failedCell', { n: n(c.email.failed) })}</span>}
+          </span>
+        ) : (
+          <span className="tnum">{n(c.stats.delivered)}</span>
+        ),
+    },
+    { id: 'seen', header: t('console.messaging.col.seen'), align: 'end', cell: (c) => (c.kind === 'email' ? <span className="text-ink-3">—</span> : <span className="tnum">{n(c.stats.seen)}</span>) },
+    { id: 'clicked', header: t('console.messaging.col.clicked'), align: 'end', cell: (c) => (c.kind === 'email' ? <span className="text-ink-3">—</span> : <span className="tnum">{n(c.stats.clicked)}</span>) },
     {
       id: 'gifts',
       header: t('console.messaging.col.gifts'),
@@ -173,9 +189,14 @@ export function CampaignsTab({
         activeCount={(status !== 'all' ? 1 : 0) + (kind ? 1 : 0)}
         onClear={() => onFilter({ status: 'all', kind: '' })}
         actions={
-          <Button variant="primary" icon={<Send className="size-4" aria-hidden />} onClick={onNew}>
-            {t('console.messaging.newCampaign')}
-          </Button>
+          <>
+            <Button variant="secondary" icon={<Mail className="size-4" aria-hidden />} onClick={onNewEmail}>
+              {t('console.messaging.email.newEmail')}
+            </Button>
+            <Button variant="primary" icon={<Send className="size-4" aria-hidden />} onClick={onNew}>
+              {t('console.messaging.newCampaign')}
+            </Button>
+          </>
         }
       >
         <SelectField label={t('console.messaging.filter.status')} value={status} onChange={(v) => onFilter({ status: v })} options={[{ value: 'all', label: t('console.messaging.filter.all') }, ...CAMPAIGN_STATUSES.map((s) => ({ value: s, label: t(`console.messaging.status.${s}`) }))]} />
@@ -187,6 +208,7 @@ export function CampaignsTab({
             { value: '', label: t('console.messaging.filter.all') },
             { value: 'announcement', label: t('console.messaging.kind.announcement') },
             { value: 'gift', label: t('console.messaging.kind.gift') },
+            { value: 'email', label: t('console.messaging.kind.email') },
           ]}
         />
       </FilterBar>
@@ -218,7 +240,9 @@ export function CampaignsTab({
               ? t('console.messaging.confirm.endBody')
               : isGift
                 ? t('console.messaging.confirm.activateGift', { count: target.maxRecipients ?? 0, n: n(target.maxRecipients ?? 0), credits: target.giftCredits, amount: formatEgp(maxCost, lang), segment: segmentName(target, t) })
-                : t('console.messaging.confirm.activateBody', { segment: segmentName(target, t) })
+                : target.kind === 'email'
+                  ? t('console.messaging.email.form.activateBody', { segment: segmentName(target, t) })
+                  : t('console.messaging.confirm.activateBody', { segment: segmentName(target, t) })
           }
           confirmLabel={confirm.action === 'end' ? t('console.messaging.action.end') : t('console.messaging.action.activate')}
           onConfirm={async () => {

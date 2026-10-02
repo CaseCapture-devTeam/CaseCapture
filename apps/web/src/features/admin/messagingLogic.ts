@@ -180,7 +180,7 @@ export function fromLocalInput(local: string): string | null {
 }
 
 export function formFromCampaign(c: CampaignDto): CampaignForm {
-  const content = c.content;
+  const content = c.content as CampaignContent; // the banner form is only opened for banner, pop-up and gift campaigns
   const cta = content.cta;
   return {
     kind: (c.kind === 'gift' ? 'gift' : 'announcement') as InAppCampaignKind,

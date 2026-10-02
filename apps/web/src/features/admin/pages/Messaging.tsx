@@ -4,6 +4,9 @@ import { PageHeader, cx } from '@/ui/primitives';
 import { useAdmin } from '../access';
 import { AutopilotTab } from '../messaging/AutopilotTab';
 import { CampaignEditor } from '../messaging/CampaignEditor';
+import { CampaignRoute } from '../messaging/CampaignRoute';
+import { EmailCampaignEditor } from '../messaging/EmailCampaignEditor';
+import { EmailTab } from '../messaging/EmailTab';
 import { CampaignsTab } from '../messaging/CampaignsTab';
 import { SegmentsTab } from '../messaging/SegmentsTab';
 import { WhatsappTab } from '../messaging/WhatsappTab';
@@ -11,12 +14,12 @@ import { NoAccess } from '../ui/States';
 import { useUrlState } from '../ui/useUrlState';
 import { canUseWhatsapp } from '../whatsappLogic';
 
-const TABS = ['campaigns', 'autopilot', 'segments', 'whatsapp'] as const;
+const TABS = ['campaigns', 'email', 'autopilot', 'segments', 'whatsapp'] as const;
 type TabId = (typeof TABS)[number];
 
 /**
- * Owner Console "Messaging": campaigns (in-app banners and pop-ups, and gifts), Autopilot (standing rules), the segments they go to, and
- * WhatsApp lists (people to message by hand). The address bar keeps the state: `?tab=`, `?campaign=new` / `?campaign=<id>` (the form),
+ * Owner Console "Messaging": campaigns (in-app banners and pop-ups, gifts, and email), the Email settings (the global switch), Autopilot (standing rules), the segments they go to, and
+ * WhatsApp lists (people to message by hand). The address bar keeps the state: `?tab=`, `?campaign=new` / `?campaign=new-email` / `?campaign=<id>` (the form of its kind),
  * `?segment=<id or Insights opportunity id>` (the form with that audience chosen: the Insights page links here), `?list=<id>` (a WhatsApp
  * list) and the campaign filters.
  */
@@ -31,6 +34,12 @@ export default function Messaging() {
   // A bare `?segment=` (from the Insights page) opens the new-campaign form with that audience.
   const editing = q.campaign || (q.segment ? 'new' : '');
 
+  if (editing === 'new-email') {
+    return <EmailCampaignEditor key="new-email" id={null} lang={lang} onClose={() => patch({ campaign: '' })} />;
+  }
+  if (q.campaign && q.campaign !== 'new') {
+    return <CampaignRoute key={editing} id={editing} lang={lang} isOwner={isOwner} onClose={() => patch({ campaign: '' })} />;
+  }
   if (editing) {
     return (
       <CampaignEditor
@@ -64,7 +73,10 @@ export default function Messaging() {
           ))}
         </Tabs.List>
         <Tabs.Content value="campaigns" className="outline-none">
-          <CampaignsTab lang={lang} isOwner={isOwner} status={q.status} kind={q.kind} onFilter={patch} onOpen={(id) => patch({ campaign: id })} onNew={() => patch({ campaign: 'new' })} />
+          <CampaignsTab lang={lang} isOwner={isOwner} status={q.status} kind={q.kind} onFilter={patch} onOpen={(id) => patch({ campaign: id })} onNew={() => patch({ campaign: 'new' })} onNewEmail={() => patch({ campaign: 'new-email' })} />
+        </Tabs.Content>
+        <Tabs.Content value="email" className="outline-none">
+          <EmailTab lang={lang} isOwner={isOwner} onNewEmail={() => patch({ campaign: 'new-email' })} />
         </Tabs.Content>
         <Tabs.Content value="autopilot" className="outline-none">
           <AutopilotTab lang={lang} isOwner={isOwner} canWhatsapp={canWhatsapp} />
