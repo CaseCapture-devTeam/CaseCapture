@@ -88,7 +88,7 @@ describe('a year given from the console is a pool too', () => {
     await ctx.close();
   });
 
-  it('only a WHOLE year on a LIMITED plan: a monthly grant, a short "yearly" grant and an unlimited plan keep the monthly way', async () => {
+  it('only EXACTLY a year on a LIMITED plan: a monthly grant, a shorter or a longer "yearly" grant and an unlimited plan keep the monthly way', async () => {
     const { ctx, owner } = await setup();
     const pooled = async (body: Record<string, unknown>) => {
       const d = await makeUser(ctx, 'user');
@@ -97,11 +97,21 @@ describe('a year given from the console is a pool too', () => {
       return (await json(res)).poolCases;
     };
     expect(await pooled({})).toBe(240); // Basic: 20 x 12, no bonus
-    expect(await pooled({ days: 400 })).toBe(240); // a year and some more days
+    // A longer gift (a year and some days, two years) keeps the monthly resets as before pools: one year's pool would give fewer cases than 24 months of monthly cases.
+    expect(await pooled({ days: 400 })).toBeNull();
+    expect(await pooled({ days: 730 })).toBeNull();
+    expect(await pooled({ days: 366 })).toBeNull();
     expect(await pooled({ billing: 'monthly', days: 30 })).toBeNull();
     expect(await pooled({ billing: 'yearly', days: 30 })).toBeNull(); // a short gift is not a year
     expect(await pooled({ billing: 'yearly', days: 364 })).toBeNull();
     expect(await pooled({ planCode: 'pro' })).toBeNull(); // unlimited stays unlimited
+
+    // A two-year gift therefore behaves as it always did: the plan's cases every month (no pool, a monthly window), for the whole two years.
+    const twoYears = await makeUser(ctx, 'user');
+    expect((await grant(ctx, owner.token, twoYears.id, { days: 730 })).status).toBe(201);
+    const card = await licenceOf(ctx, twoYears.token);
+    expect(card.quota).toMatchObject({ monthlyLimit: 20, period: 'month' });
+    expect(card.subscriptionEnd! - ctx.now()).toBe(730 * DAY_MS);
     await ctx.close();
   });
 

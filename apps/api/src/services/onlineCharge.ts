@@ -4,20 +4,35 @@ import type { Db } from '../db/client.js';
 import { optimistic, runAtomicProbe, RETRY, type BatchItem } from '../db/atomic.js';
 import { quotaLedger } from '../db/schema.js';
 import { DAY_MS } from '../lib/billingMath.js';
+import { retryClock, type Clock, type RetryClock } from '../lib/clock.js';
 import { getAppSettings } from './settings.js';
 import { getEntitlementDetail } from './entitlement.js';
+import { entitlementStillHolds } from './entitlementGuard.js';
 import { getCreditsSettings, getEngagementSettings } from './consoleSettings.js';
 import { canStartQueuedRenewal, chargeCaseStmts, queuedStartDeferSql } from './quota.js';
-import { startQueuedNow } from './queuedStart.js';
+import { startQueuedNow, startRenewalAfterLastCase } from './queuedStart.js';
 import { referralRewardOnChargeStmts } from './referrals.js';
 
 export type OnlineChargeResult =
-  | { ok: true; alreadyCharged: boolean; source: 'trial' | 'plan' | 'bonus' | 'wallet'; charged: number; cycle: number; reason: ChargeReason; chargedAt: number }
+  | {
+      ok: true;
+      alreadyCharged: boolean;
+      source: 'trial' | 'plan' | 'bonus' | 'wallet';
+      charged: number;
+      cycle: number;
+      reason: ChargeReason;
+      chargedAt: number;
+      /**
+       * The moment the licence card in the answer must be issued for: the request's clock, or - when this request started a renewal - the start of that
+       * renewal (a hair later), so the card shows the allowance the dentist now has.
+       */
+      asOf: number;
+    }
   | { ok: false; reason: NoAllowanceReason; canTopUp: boolean };
 
 type LedgerRow = typeof quotaLedger.$inferSelect;
 
-const toOk = (row: LedgerRow, alreadyCharged: boolean): OnlineChargeResult => ({
+const toOk = (row: LedgerRow, alreadyCharged: boolean, asOf: number): OnlineChargeResult => ({
   ok: true,
   alreadyCharged,
   source: row.source as 'trial' | 'plan' | 'bonus' | 'wallet',
@@ -25,6 +40,7 @@ const toOk = (row: LedgerRow, alreadyCharged: boolean): OnlineChargeResult => ({
   cycle: row.cycle,
   reason: (row.reason as ChargeReason | null) ?? (row.cycle === 1 ? 'first' : 'photos_replaced'),
   chargedAt: (row.eventAt ?? row.countedAt).getTime(),
+  asOf,
 });
 
 /**
@@ -42,17 +58,33 @@ const toOk = (row: LedgerRow, alreadyCharged: boolean): OnlineChargeResult => ({
  *     The wallet charge row and the cached balance are written in the same batch. The unique (user, case, cycle) index with
  *     ON CONFLICT DO NOTHING makes the same case and cycle count once however many requests arrive together, and because
  *     statements of different requests never interleave, two requests competing for the last allowance cannot both win.
+ *     The first statement is a guard that the entitlement we read is still what is in force (`entitlementStillHolds`): a request that was overtaken
+ *     (another charge started the renewal, an approval replaced the plan, the owner cancelled it) writes nothing and decides again from the new state,
+ *     so a case is never charged against a plan that has just ended.
  *     When the owner pays the invite reward on the first export and this is the invited dentist's first charge, the invite reward statements (`referralRewardOnChargeStmts`) are appended
  *     to the SAME batch, so the charge and the reward are written together or not at all. Those statements carry settings guards:
  *     when one trips (the owner saved the settings in between) nothing was written, and the whole flow starts again (`optimistic`).
  *  3. READ the row for that case and cycle back: ours = charged now; another event id = somebody else got there first
  *     (a repeat); nothing = no allowance (402).
+ *
+ * A PAID renewal waiting in the queue starts the moment the plan's own cases run out (see `startQueuedNow`), in the request that runs them out:
+ *   - the charge that takes the plan's LAST case leaves the plan used up with a renewal waiting: the renewal is started right after it, before the
+ *     licence card of the answer is issued, so the card already shows the fresh allowance and the app never meets a "0 left" with a renewal paid and waiting;
+ *   - a charge that finds the plan already used up with a renewal waiting (the start of that renewal did not happen yet, or failed) writes nothing, starts it,
+ *     and charges again from it - never from a pack or the wallet.
+ * Whether any of this COULD apply is known from the entitlement alone; whether it DOES is decided by one probe select at the END of the charge batch (the
+ * state the batch left), so the normal charge costs no extra database call.
+ *
+ * `clock` = the request's clock (a function: it is read again on every attempt) or a fixed time. An attempt that starts again after another request
+ * changed the data decides at a LATER moment than before (see `retryClock`), and a renewal started here begins no earlier than the cases counted before it.
  */
-export function chargeOnline(db: Db, userId: string, input: ChargeRequest, now: number): Promise<OnlineChargeResult> {
-  return optimistic(() => chargeOnlineOnce(db, userId, input, now));
+export function chargeOnline(db: Db, userId: string, input: ChargeRequest, clock: Clock): Promise<OnlineChargeResult> {
+  const time = retryClock(clock);
+  return optimistic(() => chargeOnlineOnce(db, userId, input, time));
 }
 
-async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, now: number): Promise<OnlineChargeResult | typeof RETRY> {
+async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, time: RetryClock): Promise<OnlineChargeResult | typeof RETRY> {
+  let now = time.next();
   const settings = await getAppSettings(db);
   const credits = await getCreditsSettings(db);
   const engagement = await getEngagementSettings(db);
@@ -71,13 +103,13 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, no
   if (latest) {
     const expired = now > (latest.eventAt ?? latest.countedAt).getTime() + windowMs;
     if (input.cycle > latest.cycle) {
-      if (input.reason === 'window_expired' && !expired) return toOk(latest, true);
+      if (input.reason === 'window_expired' && !expired) return toOk(latest, true, now);
       cycle = latest.cycle + 1;
     } else if (expired) {
       cycle = latest.cycle + 1;
       reason = 'window_expired';
     } else {
-      return toOk(latest, true);
+      return toOk(latest, true, now);
     }
   }
 
@@ -85,27 +117,46 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, no
   // Two rounds at most: the first charges from what the dentist has now; when a paid renewal had to be started first, the second charges from it.
   for (let round = 0; round < 2; round++) {
     const eventId = crypto.randomUUID();
-    // A paid renewal waiting in the queue starts the moment the plan's own cases run out (see `startQueuedNow`). Whether that COULD apply is known
-    // from the entitlement alone; whether it DOES (cases all used AND a renewal waits) is decided inside the charge batch, so the normal charge
-    // costs no extra database call. When it does apply, the charge writes nothing and the probe (the first statement) tells us so.
-    const startQueued = canStartQueuedRenewal(ent);
-    const probe = startQueued ? [db.all(sql`select 1 as deferred where ${queuedStartDeferSql(userId, ent, now)}`) as unknown as BatchItem<'sqlite'>] : [];
+    // Could a paid renewal start when this plan's cases run out? Known from the entitlement alone (a plan that can run out, with a finite limit).
+    const startQueued = !!current && canStartQueuedRenewal(ent);
     const items: BatchItem<'sqlite'>[] = [
-      ...probe,
+      entitlementStillHolds(db, userId, current, now),
       ...chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels, startQueuedRenewal: startQueued }),
       ...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)),
     ];
-    // not ok = a settings guard tripped and NOTHING was written (not even the charge): start again with the new settings.
-    const written = await runAtomicProbe(db, items, startQueued ? 0 : null);
+    // The probe, LAST: "the plan's cases are all used AND a paid renewal waits", as the batch left it (after our own charge).
+    let probeIndex: number | null = null;
+    if (startQueued) {
+      probeIndex = items.length;
+      items.push(db.all(sql`select 1 as exhausted where ${queuedStartDeferSql(userId, ent, now)}`) as unknown as BatchItem<'sqlite'>);
+    }
+    // not ok = a guard tripped and NOTHING was written (not even the charge): start again from a fresh read (a later clock, the new state).
+    const written = await runAtomicProbe(db, items, probeIndex);
     if (!written.ok) return RETRY;
+    const exhausted = written.probe.length > 0;
 
     const [row] = await db
       .select()
       .from(quotaLedger)
       .where(and(eq(quotaLedger.userId, userId), eq(quotaLedger.caseUuid, input.caseRef), eq(quotaLedger.cycle, cycle)))
       .limit(1);
-    if (row) return toOk(row, row.eventId !== eventId);
-    if (!startQueued || written.probe.length === 0) {
+    if (row) {
+      // The charge took the plan's last case (or found it gone) with a paid renewal waiting: start it now, so the licence card issued next is the fresh one.
+      // The case is already counted; a failure here must not turn it into an error (the next charge starts the renewal, see below).
+      if (exhausted && current) {
+        try {
+          const started = await startRenewalAfterLastCase(db, userId, { now, current, trialLimit: ent.trialLimit }, settings, time);
+          if (started) {
+            now = started.at;
+            time.atLeast(now);
+          }
+        } catch (err) {
+          console.error('Could not start the paid renewal after the last plan case', err);
+        }
+      }
+      return toOk(row, row.eventId !== eventId, now);
+    }
+    if (!startQueued || !exhausted) {
       return { ok: false, reason: ent.isTrial ? 'trial_exhausted' : 'limit_reached', canTopUp: credits.enabled && credits.pricePerCase > 0 };
     }
     // Nothing was written because the plan's cases are used up and a paid renewal waits: start it, then charge again from the NEW subscription
@@ -114,8 +165,10 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, no
     if (round > 0 || !current) return RETRY;
     const started = await startQueuedNow(db, userId, now, current, settings, ent.trialLimit);
     if (!started) return RETRY;
-    ent = started;
-    current = undefined;
+    ent = started.ent;
+    current = started.current;
+    now = started.at;
+    time.atLeast(now);
   }
   return RETRY;
 }

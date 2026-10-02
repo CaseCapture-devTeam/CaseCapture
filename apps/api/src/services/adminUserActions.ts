@@ -10,7 +10,7 @@ import { auditStmt, audit, emailHash, type AuditCtx } from './audit.js';
 import { createPasswordReset } from './passwordResets.js';
 import { linkEmail } from './mailer.js';
 import { countSignedInDevices, revokeAllStmt } from './sessions.js';
-import { getCurrentSubscription, getQueuedSubscriptions, readSubscriptionsFingerprint, subscriptionsFingerprintSql } from './subscriptions.js';
+import { getCurrentSubscription, getQueuedSubscriptions, planCasesStartedBefore, readSubscriptionsFingerprint, settleAndFingerprint, subscriptionsFingerprintSql } from './subscriptions.js';
 import type { Actor } from './team.js';
 
 type UserRow = typeof users.$inferSelect;
@@ -208,15 +208,19 @@ export interface GrantPlanInput {
 
 const summary = (s: { id: string; startsAt: Date; endsAt: Date; status: string }) => ({ subscriptionId: s.id, startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString(), status: s.status });
 
-/** A "yearly" grant of at least this many days is a whole year: it gives the plan's yearly pool (shorter ones keep the monthly resets). */
+/**
+ * A "yearly" grant of EXACTLY this many days is a whole year: it gives the plan's yearly pool. Any other length keeps the monthly resets, as before pools
+ * existed: a shorter "yearly" grant is not a year, and a longer one (a two-year gift, 400 days) would get fewer cases from one year's pool than from monthly
+ * resets over the same time.
+ */
 export const GRANTED_YEAR_DAYS = 365;
 
 /**
  * Give a dentist a plan for `days` days at no charge (source 'admin', price 0).
  * Default: it starts now and replaces the current subscription (which ends now); renewals queued behind it are moved
  * to start after it. With `queue: true` it starts when everything the dentist already has has ended.
- * A YEARLY grant of a whole year (`days` >= 365) on a limited plan is a pool like a bought year: the plan's cases per month x 12 plus its yearly
- * bonus, for the whole subscription, taken from the plan at this moment and never changed afterwards. Any other grant keeps the monthly resets.
+ * A YEARLY grant of exactly a whole year (`days` = 365) on a limited plan is a pool like a bought year: the plan's cases per month x 12 plus its yearly
+ * bonus, for the whole subscription, taken from the plan at this moment and never changed afterwards. Any other grant (a shorter or a longer one) keeps the monthly resets.
  * One guarded atomic batch: it only runs if the dentist's subscriptions - and the plan - are exactly as we read them.
  */
 export async function grantPlan(
@@ -230,16 +234,17 @@ export async function grantPlan(
     const [plan] = await db.select().from(plans).where(and(eq(plans.code, input.planCode), eq(plans.active, true), isNull(plans.removedAt))).limit(1);
     if (!plan) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'planCode', code: 'plan_not_found' }]);
 
-    const at = ctx.now;
-    const current = await getCurrentSubscription(db, userId, at);
+    // The fingerprint is read BEFORE the subscriptions (see `settleAndFingerprint`): a change that lands between our reads trips the guard.
+    // `at` is the owner's clock, raised to the start of the newest subscription already running (never decide before a renewal that has begun).
+    const { seen, at } = await settleAndFingerprint(db, userId, ctx.now);
+    const current = await getCurrentSubscription(db, userId, at, { settled: true });
     const queued = await getQueuedSubscriptions(db, userId, at);
-    const seen = await readSubscriptionsFingerprint(db, userId);
     const lastQueuedEnd = queued.length > 0 ? Math.max(...queued.map((q) => q.sub.endsAt.getTime())) : null;
     const length = input.days * DAY_MS;
 
     const items: BatchItem<'sqlite'>[] = [userExists(db, userId), guard(db, sql`${subscriptionsFingerprintSql(userId)} = ${seen}`)];
     // The pool is worked out from the plan row we just read: if the owner edits the plan before the write, the batch starts again.
-    const poolCases = input.billing === 'yearly' && input.days >= GRANTED_YEAR_DAYS && plan.casesPerMonth !== null ? yearlyPoolCases(plan.casesPerMonth, plan.yearlyBonusCases) : null;
+    const poolCases = input.billing === 'yearly' && input.days === GRANTED_YEAR_DAYS && plan.casesPerMonth !== null ? yearlyPoolCases(plan.casesPerMonth, plan.yearlyBonusCases) : null;
     if (poolCases !== null) items.push(guardExists(db, sql`select 1 from ${plans} where ${plans.id} = ${plan.id} and ${plans.updatedAt} = ${plan.updatedAt.getTime()}`));
     let start = at;
     let status: 'active' | 'scheduled' = 'active';
@@ -247,6 +252,8 @@ export async function grantPlan(
       start = Math.max(current?.sub.endsAt.getTime() ?? at, lastQueuedEnd ?? at, at);
       status = 'scheduled';
     } else {
+      // It starts now: after every plan case counted so far.
+      items.push(planCasesStartedBefore(db, userId, at));
       if (current) {
         items.push(
           db
@@ -309,11 +316,16 @@ export async function grantPlan(
 export async function extendSubscription(db: Db, ctx: AuditCtx, userId: string, days: number, reason?: string): Promise<{ subscriptionId: string; endsAt: string; poolCases: number | null }> {
   return optimistic(async () => {
     await loadTarget(db, userId);
-    const at = ctx.now;
-    const current = await getCurrentSubscription(db, userId, at);
-    if (!current) throw new ApiError(409, 'no_active_subscription', 'This dentist has no subscription to extend.');
+    // The fingerprint is read BEFORE the subscriptions (see `settleAndFingerprint`): a change that lands between our reads trips the guard.
+    // `at` is the owner's clock, raised to the start of the newest subscription already running (never decide before a renewal that has begun).
+    const { seen, at } = await settleAndFingerprint(db, userId, ctx.now);
+    const current = await getCurrentSubscription(db, userId, at, { settled: true });
+    if (!current) {
+      // "Nothing to extend" is only believed when nothing changed since our first read: a renewal that began a moment ago (a charge started the waiting one) is the answer.
+      if ((await readSubscriptionsFingerprint(db, userId)) !== seen) return RETRY;
+      throw new ApiError(409, 'no_active_subscription', 'This dentist has no subscription to extend.');
+    }
     const queued = await getQueuedSubscriptions(db, userId, at);
-    const seen = await readSubscriptionsFingerprint(db, userId);
     const delta = days * DAY_MS;
     const newEnd = new Date(current.sub.endsAt.getTime() + delta);
     const done = await runAtomic(db, [

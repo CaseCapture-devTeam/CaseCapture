@@ -59,14 +59,16 @@ export function createSyncRoutes(deps: AppDeps): Hono {
       return sendError(c, 403, 'email_unverified', 'Please verify your email address to continue.');
     }
 
-    const { accepted, context } = await ingestSyncBatch(db, userId, parsed.data, now());
+    // The live clock itself (not one reading of it): an attempt that has to start again reads it again.
+    const { accepted, context, asOf } = await ingestSyncBatch(db, userId, parsed.data, now);
     // The owner's in-app messages (and gifts) come BEFORE the licence is signed, so a gift is already in the wallet of this response.
     // Free of cost when no campaign is live; a problem in here must never break a sync.
     const announcements = await deliverAnnouncements(db, cache, userId, context, now()).catch((err) => {
       console.error('announcement delivery failed', err);
       return [];
     });
-    const licence = await issueLicence(config, db, { id: user.id, name: user.name }, now());
+    // At the moment the sync ended at: when it started a paid renewal, the card shows that renewal's fresh allowance.
+    const licence = await issueLicence(config, db, { id: user.id, name: user.name }, Math.max(now(), asOf));
     const notifications = await listUnreadNotifications(db, userId, SYNC_NOTIFICATION_LIMIT);
     // The newest published content version rides along, so the app knows when to fetch GET /v1/content.
     const contentVersion = await currentContentVersion(db);

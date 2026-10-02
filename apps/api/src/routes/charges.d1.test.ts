@@ -137,4 +137,49 @@ describe('what POST /v1/charges costs, in Cloudflare D1 calls', () => {
     expect(next.calls).toBe(33);
     await ctx.close();
   });
+
+  it('the charge that takes the LAST plan case with a paid renewal waiting starts it in the same request: a few more calls, only on that one charge', async () => {
+    const { ctx, planId } = await setup();
+    const dentist = await makeUser(ctx, 'user');
+    await givePlan(ctx, dentist.id, planId);
+    await givePlan(ctx, dentist.id, planId, { status: 'scheduled', startsAt: new Date(ctx.now() + 29 * DAY_MS), endsAt: new Date(ctx.now() + 59 * DAY_MS) });
+    await useUp(ctx, dentist.id, 14);
+    // A dentist with one case left but NOTHING queued costs what any plan charge costs (the queue is looked for inside the one batch).
+    const plain = await makeUser(ctx, 'user');
+    await givePlan(ctx, plain.id, planId);
+    await useUp(ctx, plain.id, 14);
+    expect(await chargeCalls(ctx, plain.token)).toMatchObject({ status: 200, source: 'plan', calls: 33 });
+
+    const last = await chargeCalls(ctx, dentist.token);
+    expect(last).toMatchObject({ status: 200, source: 'plan' });
+    // 33 + the fingerprint and newest-case read (one call), the queue read and the start batch.
+    expect(last.calls).toBe(36);
+    expect(last.calls).toBeLessThan(45); // far below the 50-call limit
+    ctx.advance(1000); // the renewal started a millisecond after the last case: the next request comes later, as it does in real life
+    const next = await chargeCalls(ctx, dentist.token);
+    expect(next).toMatchObject({ status: 200, source: 'plan' });
+    expect(next.calls).toBe(33);
+    await ctx.close();
+  });
+
+  it('a sync with several cases costs the same for a dentist with a renewal waiting as for one without, as long as the plan is not used up', async () => {
+    const { ctx, planId } = await setup();
+    const plain = await makeUser(ctx, 'user');
+    await givePlan(ctx, plain.id, planId);
+    const queued = await makeUser(ctx, 'user');
+    await givePlan(ctx, queued.id, planId);
+    await givePlan(ctx, queued.id, planId, { status: 'scheduled', startsAt: new Date(ctx.now() + 29 * DAY_MS), endsAt: new Date(ctx.now() + 59 * DAY_MS) });
+    const syncCalls = async (token: string) => {
+      meter.calls = 0;
+      const events = [1, 2, 3].map(() => ({ id: randomUUID(), type: 'case_counted', at: ctx.now() - 1000, data: { caseId: randomUUID(), specialty: 'ortho' } }));
+      const res = await api(ctx, token, '/v1/sync', { body: { deviceId: randomUUID(), events } });
+      expect(res.status).toBe(200);
+      return meter.calls;
+    };
+    await syncCalls(plain.token); // warm-up (caches)
+    const without = await syncCalls(plain.token);
+    const withQueue = await syncCalls(queued.token);
+    expect(withQueue).toBe(without);
+    await ctx.close();
+  });
 });

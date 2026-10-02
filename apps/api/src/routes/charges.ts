@@ -47,14 +47,16 @@ export function createChargesRoutes(deps: AppDeps): Hono {
       return sendError(c, 403, 'email_unverified', 'Please verify your email address to continue.');
     }
 
-    const result = await chargeOnline(db, userId, parsed.data, now());
+    // The live clock itself (not one reading of it): an attempt that has to start again reads it again.
+    const result = await chargeOnline(db, userId, parsed.data, now);
     if (!result.ok) {
       return sendError(c, 402, 'no_allowance', 'No case or credit is left to cover this case.', [
         { path: NO_ALLOWANCE_FIELD.reason, code: result.reason },
         { path: NO_ALLOWANCE_FIELD.canTopUp, code: result.canTopUp ? 'true' : 'false' },
       ]);
     }
-    const licence = await issueLicence(config, db, { id: user.id, name: user.name }, now());
+    // At the moment the charge ended at: when it started a paid renewal, the card shows that renewal's fresh allowance.
+    const licence = await issueLicence(config, db, { id: user.id, name: user.name }, Math.max(now(), result.asOf));
     const body: ChargeResponse = {
       source: result.source,
       charged: result.charged,

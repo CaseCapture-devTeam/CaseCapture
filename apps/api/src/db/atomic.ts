@@ -101,16 +101,24 @@ export async function runAtomic(db: Db, items: BatchItem<'sqlite'>[], opts: { on
 
 /**
  * `runAtomic`, plus the rows of ONE select placed in the same batch (still ONE database call). `probeIndex` is the position of that select in
- * `items` (a `db.all(sql...)` item), or null for none. Put the probe BEFORE the writes: it then sees the data as it was before this batch changed
- * anything, and what it saw is exactly what the guards and conditional inserts after it saw too.
- * Returns `{ ok: false }` when a guard tripped (nothing was written), otherwise `{ ok: true, probe: rows }`.
+ * `items` (a `db.all(sql...)` item), or null for none. The select sees the data exactly as the statements BEFORE it left it: put it before the writes
+ * to learn what the batch found, or after them to learn what the batch left behind.
+ * Returns `{ ok: false }` when a guard tripped (nothing was written; with `onUniqueViolation`, a duplicate on that index counts the same), otherwise
+ * `{ ok: true, probe: rows }`.
  */
-export async function runAtomicProbe(db: Db, items: BatchItem<'sqlite'>[], probeIndex: number | null): Promise<{ ok: false } | { ok: true; probe: Record<string, unknown>[] }> {
+export async function runAtomicProbe(
+  db: Db,
+  items: BatchItem<'sqlite'>[],
+  probeIndex: number | null,
+  opts: { onUniqueViolation?: string } = {},
+): Promise<{ ok: false } | { ok: true; probe: Record<string, unknown>[] }> {
+  if (items.length === 0) return { ok: true, probe: [] };
   try {
     const raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
     return { ok: true, probe: probeIndex === null ? [] : rowsOfBatchEntry(raw[probeIndex]) };
   } catch (err) {
     if (isGuardFailure(err)) return { ok: false };
+    if (opts.onUniqueViolation !== undefined && isUniqueViolation(err, opts.onUniqueViolation)) return { ok: false };
     throw err;
   }
 }

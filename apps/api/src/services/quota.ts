@@ -89,7 +89,7 @@ export interface ChargeContext {
   /** Loyalty levels (owner setting). When enabled, a charge that reaches a level also writes its one-time gift in the same batch. */
   levels?: EngagementSettings['levels'];
   /**
-   * `POST /v1/charges` only: when the plan's own cases are used up and a PAID renewal waits in the queue, write NOTHING now (the charge must not
+   * `POST /v1/charges` and sync: when the plan's own cases are used up and a PAID renewal waits in the queue, write NOTHING now (the charge must not
    * be taken from a pack or the wallet): the caller starts the queued renewal (`startQueuedNow`) and charges again from it. See `queuedStartDeferSql`.
    */
   startQueuedRenewal?: boolean;
@@ -111,8 +111,10 @@ const planUsedSql = (userId: string, ent: Pick<Entitlement, 'periodStart' | 'per
 
 /**
  * SQL condition (call it only when `canStartQueuedRenewal(ent)`): "all of the plan's own cases are used up AND a paid renewal is waiting in the
- * queue". It is the `defer` column of the charge choice and the probe statement the caller reads, so both always agree. Evaluated inside the
- * charge batch, so a dentist whose cases are not used up, or who has nothing queued, costs no extra database call.
+ * queue". It is the `defer` column of the charge choice (evaluated BEFORE a charge's row is written, so a charge that would fall to a pack or the
+ * wallet writes nothing) and the probe statement the caller reads at the END of the same batch (AFTER the charge: true when the charge took the plan's
+ * last case, or found it already gone), so both always agree. Evaluated inside the charge batch, so a dentist whose cases are not used up, or who has
+ * nothing queued, costs no extra database call.
  */
 export function queuedStartDeferSql(userId: string, ent: Pick<Entitlement, 'monthlyLimit' | 'periodStart' | 'periodEnd'>, now: number): SQL {
   return sql`(${planUsedSql(userId, ent)} >= ${ent.monthlyLimit} and exists (select 1 from ${subscriptions} where ${subscriptions.userId} = ${userId} and ${subscriptions.status} = 'scheduled' and ${subscriptions.startsAt} > ${now}))`;
@@ -184,11 +186,13 @@ export function windowExpiryChargeStmts(db: Db, userId: string, input: { caseUui
   const { ent, now, credits } = ctx;
   const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
   const windowMs = credits.freeWindowDays * DAY_MS;
+  // With a queued renewal that may start (`startQueuedRenewal`), a deferred charge (`c.defer = 1`) writes nothing, exactly as in `chargeCaseStmts`.
+  const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
   const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at)
     select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, l.cycle + 1, 'window_expired', c.charged, ${input.checkAt}
     from (select cycle, coalesce(event_at, counted_at) as t from quota_ledger where user_id = ${userId} and case_uuid = ${input.caseUuid} order by cycle desc limit 1) l,
       (${chargeChoiceSql(userId, ctx)}) c
-    where ${input.checkAt} > l.t + ${windowMs}
+    where ${input.checkAt} > l.t + ${windowMs}${deferrable ? sql` and c.defer = 0` : sql``}
     on conflict (user_id, case_uuid, cycle) do nothing`;
   return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now), ...levelGiftStmts(db, userId, input.eventId, now, ctx)];
 }

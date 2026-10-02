@@ -6,6 +6,7 @@ import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, licenceOf, makeUser, submitPlanRequest, type TestUser } from '../test/adminHelpers.js';
 import { adminAuditLog, appSettings, bonusCredits, notifications, plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
 import { DAY_MS } from '../lib/billingMath.js';
+import { verifyLicence } from '@casecapture/shared';
 import { extendSubscription } from '../services/adminUserActions.js';
 import { approveRequest } from '../services/billing.js';
 import { chargeOnline } from '../services/onlineCharge.js';
@@ -13,8 +14,10 @@ import { syncBalanceStmt } from '../services/quota.js';
 
 /**
  * A renewal that is already PAID and waiting in the queue starts the moment the current plan's cases run out - this month's cases of a monthly plan,
- * or a whole yearly pool - instead of waiting for the period to end. It is started by the next charge (POST /v1/charges), which is then taken from the
- * NEW subscription (source 'plan'), never from an extra pack or the wallet. Same "used up" definition as the early renewal at approval.
+ * or a whole yearly pool - instead of waiting for the period to end. The charge (POST /v1/charges) that takes the plan's LAST case starts it in the same
+ * request (the licence card of the answer already shows the fresh allowance); a charge that finds the plan already used up with a renewal waiting starts
+ * it too and is taken from the NEW subscription (source 'plan'), never from an extra pack or the wallet. The renewal starts a millisecond after the last
+ * case the old plan counted (that case does not count again in the renewal). Same "used up" definition as the early renewal at approval.
  * Basic is given 3 cases a month (a pool of 3 x 12 + 1 = 37) here.
  */
 
@@ -69,7 +72,7 @@ async function expectOneInForceAndChained(ctx: TestContext, userId: string) {
 }
 
 describe('a paid renewal starts when the monthly cases run out', () => {
-  it('the next charge starts it, is taken from it (not from the pack or the wallet), and the queue behind it moves up', async () => {
+  it('the charge that takes the last plan case starts it, the next ones are taken from it (not from the pack or the wallet), and the queue behind it moves up', async () => {
     const { ctx, owner, dentist } = await setup();
     await ctx.db.insert(bonusCredits).values({ userId: dentist.id, cases: 5, source: 'pack:test', createdAt: new Date(ctx.now()) });
     await credit(ctx, dentist.id, 5_000);
@@ -81,16 +84,18 @@ describe('a paid renewal starts when the monthly cases run out', () => {
 
     // With cases left the queue simply waits.
     ctx.advance(5 * DAY_MS);
-    for (let i = 0; i < LIMIT; i++) expect(await json(await charge(ctx, dentist.token))).toMatchObject({ source: 'plan' });
+    for (let i = 0; i < LIMIT - 1; i++) expect(await json(await charge(ctx, dentist.token))).toMatchObject({ source: 'plan' });
     expect((await subsOf(ctx, dentist.id)).map((s) => s.status)).toEqual(['active', 'scheduled', 'scheduled']);
     expect(await startedAudits(ctx)).toHaveLength(0);
 
-    // All 3 cases used. The next charge starts the first renewal right now.
+    // The next case is the plan's LAST: it is charged to the plan and starts the renewal in the same request.
     ctx.advance(1000);
-    const promotedAt = ctx.now();
+    const lastCaseAt = ctx.now();
+    const promotedAt = lastCaseAt + 1; // the renewal starts after the case that finished the old plan, so that case does not count again in it
     const res = await charge(ctx, dentist.token);
     expect(res.status).toBe(200);
-    expect(await json(res)).toMatchObject({ source: 'plan', charged: 0, alreadyCharged: false });
+    const answer = await json(res);
+    expect(answer).toMatchObject({ source: 'plan', charged: 0, alreadyCharged: false });
 
     const subs = await subsOf(ctx, dentist.id);
     expect(subs.map((s) => s.status)).toEqual(['cancelled', 'active', 'scheduled']);
@@ -103,20 +108,27 @@ describe('a paid renewal starts when the monthly cases run out', () => {
     expect(subs[2]!.endsAt.getTime()).toBe(promotedAt + 60 * DAY_MS);
     await expectOneInForceAndChained(ctx, dentist.id);
 
-    // The licence card issued after it reflects the new subscription: a full month, one case used.
+    // The licence card in the answer already shows the renewal: a full month, nothing used (the case that finished the old month is not counted again).
+    const card = await verifyLicence(answer.licence, ctx.config.LICENCE_PUBLIC_JWK!);
+    expect(card.quota).toMatchObject({ monthlyLimit: LIMIT, usedThisPeriod: 0, periodStart: promotedAt, bonusRemaining: 5, period: 'month' });
+    expect(card.subscriptionEnd).toBe(promotedAt + 30 * DAY_MS);
+
+    // A moment later the same is true of every other way of asking, and the next case is the renewal's first.
+    ctx.advance(1000);
     const licence = await licenceOf(ctx, dentist.token);
-    expect(licence.quota).toMatchObject({ monthlyLimit: LIMIT, usedThisPeriod: 1, periodStart: promotedAt, bonusRemaining: 5, period: 'month' });
-    expect(licence.subscriptionEnd).toBe(promotedAt + 30 * DAY_MS);
+    expect(licence.quota).toMatchObject({ monthlyLimit: LIMIT, usedThisPeriod: 0, periodStart: promotedAt, bonusRemaining: 5, period: 'month' });
     const view = await json(await api(ctx, dentist.token, '/v1/subscription'));
     expect(view.current).toMatchObject({ status: 'active', startsAt: iso(promotedAt) });
     expect(view.scheduled).toHaveLength(1);
     expect(view.history[0]).toMatchObject({ status: 'cancelled', endedReason: 'renewed_early' });
+    expect(await json(await charge(ctx, dentist.token))).toMatchObject({ source: 'plan', charged: 0 });
+    expect((await licenceOf(ctx, dentist.token)).quota).toMatchObject({ usedThisPeriod: 1 });
 
-    // The pack cases and the wallet were not touched, and the case went to the plan.
+    // The pack cases and the wallet were not touched, and every case went to the plan.
     expect(await walletOf(ctx, dentist.id)).toBe(5_000);
     const rows = await ctx.db.select().from(quotaLedger).where(eq(quotaLedger.userId, dentist.id)).orderBy(asc(quotaLedger.countedAt));
-    expect(rows.map((r) => r.source)).toEqual(['plan', 'plan', 'plan', 'plan']);
-    expect(rows[3]!.charged).toBe(0);
+    expect(rows.map((r) => r.source)).toEqual(Array(LIMIT + 1).fill('plan'));
+    expect(rows.every((r) => r.charged === 0)).toBe(true);
     expect(await ctx.db.select().from(walletLedger).where(eq(walletLedger.userId, dentist.id))).toHaveLength(1);
 
     // An audit row (done by the system, no staff actor) and a notice tell what happened.
@@ -127,13 +139,37 @@ describe('a paid renewal starts when the monthly cases run out', () => {
     expect(notice).toMatchObject({ type: 'payment_approved' });
     expect(notice!.data).toMatchObject({ kind: 'plan', scheduled: false, renewedEarly: true, startedFromQueue: true, startsAt: iso(promotedAt), endsAt: iso(promotedAt + 30 * DAY_MS), monthlyCases: LIMIT, poolCases: null });
 
-    // The new month works, and when its 3 cases are gone the next renewal starts the same way.
-    for (let i = 0; i < LIMIT - 1; i++) expect(await json(await charge(ctx, dentist.token))).toMatchObject({ source: 'plan' });
+    // The renewal's own cases work, and when its last case is charged the next renewal starts the same way.
+    for (let i = 0; i < LIMIT - 2; i++) expect(await json(await charge(ctx, dentist.token))).toMatchObject({ source: 'plan' });
     ctx.advance(1000);
     expect(await json(await charge(ctx, dentist.token))).toMatchObject({ source: 'plan' });
+    ctx.advance(1000);
     expect((await subsOf(ctx, dentist.id)).map((s) => s.status)).toEqual(['cancelled', 'cancelled', 'active']);
     expect(await startedAudits(ctx)).toHaveLength(2);
     expect(await walletOf(ctx, dentist.id)).toBe(5_000);
+    await expectOneInForceAndChained(ctx, dentist.id);
+    await ctx.close();
+  });
+
+  it('a charge that finds the plan ALREADY used up (cases counted another way) starts it too and is taken from it, not from the pack or the wallet', async () => {
+    const { ctx, owner, dentist } = await setup();
+    await ctx.db.insert(bonusCredits).values({ userId: dentist.id, cases: 5, source: 'pack:test', createdAt: new Date(ctx.now()) });
+    await credit(ctx, dentist.id, 5_000);
+    await pay(ctx, owner, dentist, 'monthly');
+    await pay(ctx, owner, dentist, 'monthly');
+    await pay(ctx, owner, dentist, 'monthly');
+    ctx.advance(5 * DAY_MS);
+    await fill(ctx, dentist.id, LIMIT);
+    ctx.advance(1000);
+    const promotedAt = ctx.now();
+    expect(await json(await charge(ctx, dentist.token))).toMatchObject({ source: 'plan', charged: 0 });
+    const subs = await subsOf(ctx, dentist.id);
+    expect(subs.map((s) => s.status)).toEqual(['cancelled', 'active', 'scheduled']);
+    expect(subs[1]!.startsAt.getTime()).toBe(promotedAt);
+    expect(subs[2]!.startsAt.getTime()).toBe(promotedAt + 30 * DAY_MS);
+    expect(await walletOf(ctx, dentist.id)).toBe(5_000);
+    ctx.advance(1000);
+    expect((await licenceOf(ctx, dentist.token)).quota).toMatchObject({ usedThisPeriod: 1, bonusRemaining: 5 });
     await expectOneInForceAndChained(ctx, dentist.id);
     await ctx.close();
   });
@@ -190,17 +226,22 @@ describe('a paid renewal starts when a yearly pool runs out', () => {
     ]);
 
     ctx.advance(40 * DAY_MS);
-    await fill(ctx, dentist.id, POOL - 1);
+    await fill(ctx, dentist.id, POOL - 2);
     ctx.advance(1000);
-    // One case left: still the old year, still queued.
+    // Two cases left: the next one leaves one, still the old year, still queued.
     expect(await json(await charge(ctx, dentist.token))).toMatchObject({ source: 'plan' });
     expect((await subsOf(ctx, dentist.id)).map((s) => s.status)).toEqual(['active', 'scheduled', 'scheduled']);
 
+    // The last pool case starts the queued year in the same request.
     ctx.advance(1000);
-    const promotedAt = ctx.now();
+    const promotedAt = ctx.now() + 1;
     const res = await charge(ctx, dentist.token);
     expect(res.status).toBe(200);
-    expect(await json(res)).toMatchObject({ source: 'plan', charged: 0 });
+    const answer = await json(res);
+    expect(answer).toMatchObject({ source: 'plan', charged: 0 });
+    expect((await verifyLicence(answer.licence, ctx.config.LICENCE_PUBLIC_JWK!)).quota).toMatchObject({ monthlyLimit: POOL, usedThisPeriod: 0, period: 'year', periodStart: promotedAt });
+    ctx.advance(1000);
+    expect(await json(await charge(ctx, dentist.token))).toMatchObject({ source: 'plan', charged: 0 });
 
     const subs = await subsOf(ctx, dentist.id);
     expect(subs.map((s) => [s.status, s.endedReason])).toEqual([
@@ -308,19 +349,35 @@ describe('starting a queued renewal is race-safe', () => {
 
   it('several charges at the same moment: exactly one renewal starts, every case is charged once from the plan, none from the wallet', async () => {
     const { ctx, dentist, promotedAt } = await exhaustedWithQueue();
-    // The new month holds exactly 3 cases, so three simultaneous charges all fit in it.
-    const results = await Promise.all([1, 2, 3].map(() => charge(ctx, dentist.token)));
-    expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
-    expect((await Promise.all(results.map((r) => json(r)))).map((b) => b.source)).toEqual(['plan', 'plan', 'plan']);
+    // The new month holds 3 cases and two charges leave one: only one renewal starts.
+    const results = await Promise.all([1, 2].map(() => charge(ctx, dentist.token)));
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    expect((await Promise.all(results.map((r) => json(r)))).map((b) => b.source)).toEqual(['plan', 'plan']);
     expect(await startedAudits(ctx)).toHaveLength(1);
     expect(await startedNotices(ctx, dentist.id)).toHaveLength(1);
+    ctx.advance(1000);
     const subs = await expectOneInForceAndChained(ctx, dentist.id);
     expect(subs.map((s) => s.status)).toEqual(['cancelled', 'active', 'scheduled']);
     const fresh = await planRowsSince(ctx, dentist.id, promotedAt);
-    expect(fresh).toHaveLength(3);
+    expect(fresh).toHaveLength(2);
     expect(fresh.every((r) => r.source === 'plan' && r.charged === 0)).toBe(true);
     expect(await walletOf(ctx, dentist.id)).toBe(50_000);
-    expect((await licenceOf(ctx, dentist.token)).quota).toMatchObject({ usedThisPeriod: 3, monthlyLimit: LIMIT });
+    expect((await licenceOf(ctx, dentist.token)).quota).toMatchObject({ usedThisPeriod: 2, monthlyLimit: LIMIT });
+    await ctx.close();
+  });
+
+  it('as many charges at the same moment as the renewal holds: each one is charged from the plan, and the last of them starts the next renewal', async () => {
+    const { ctx, dentist } = await exhaustedWithQueue();
+    // 3 charges use the whole new month (and its last case starts the next renewal).
+    const results = await Promise.all([1, 2, 3].map(() => charge(ctx, dentist.token)));
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect((await Promise.all(results.map((r) => json(r)))).map((b) => b.source)).toEqual(['plan', 'plan', 'plan']);
+    expect(await startedAudits(ctx)).toHaveLength(2);
+    ctx.advance(1000);
+    const subs = await expectOneInForceAndChained(ctx, dentist.id);
+    expect(subs.map((s) => s.status)).toEqual(['cancelled', 'cancelled', 'active']);
+    expect(await walletOf(ctx, dentist.id)).toBe(50_000);
+    expect((await licenceOf(ctx, dentist.token)).quota).toMatchObject({ usedThisPeriod: 0, monthlyLimit: LIMIT });
     await ctx.close();
   });
 

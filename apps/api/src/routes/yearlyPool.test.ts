@@ -445,13 +445,16 @@ describe('early renewal with a pool', () => {
     const [a, c] = await Promise.all([approve(ctx, owner.token, request.id), charge(ctx, dentist.token)]);
     expect(a.status).toBe(200);
     expect(c.status).toBe(200);
+    // A renewal that starts right after a case was counted starts a millisecond after it (the case belongs to the plan before): look a moment later.
+    ctx.advance(1000);
     const now = ctx.now();
     const subs = await subsOf(ctx, dentist.id);
     expect(subs.filter((s) => (s.status === 'active' || s.status === 'scheduled') && s.startsAt.getTime() <= now && s.endsAt.getTime() > now)).toHaveLength(1);
     expect(await ctx.db.select().from(quotaLedger).where(eq(quotaLedger.userId, dentist.id))).toHaveLength(POOL);
-    const statuses = subs.map((s) => s.status);
-    if ((await json(a)).request.outcome.renewsNow) expect(statuses).toEqual(['cancelled', 'active']);
-    else expect(statuses).toEqual(['active', 'scheduled']);
+    // Either the charge came first (the pool was then used up, the approval renewed early) or the approval came first (the renewal was queued and the charge, which
+    // took the pool's last case, started it at once): the old year is over and the paid renewal is the one running.
+    expect(subs.map((s) => s.status)).toEqual(['cancelled', 'active']);
+    expect(subs[0]!.endedReason).toBe('renewed_early');
     await ctx.close();
   });
 

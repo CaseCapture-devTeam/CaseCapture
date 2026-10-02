@@ -18,14 +18,15 @@ import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, op
 import { likeCi, likePattern } from '../db/sql.js';
 import { bonusCredits, files, packs, paymentRequests, plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
-import { offersBilling, planCasesUsedUp, planOutcome, priceFor, type CurrentSubscriptionInfo, type PlanOutcome } from '../lib/billingMath.js';
+import { offersBilling, planCasesCanRunOut, planCasesUsedUp, planOutcome, priceFor, type CurrentSubscriptionInfo, type PlanOutcome } from '../lib/billingMath.js';
 import { allowanceWindow } from '../lib/period.js';
+import { retryClock } from '../lib/clock.js';
 import { generateReferenceCode } from '../lib/referenceCode.js';
 import { getEntitlement } from './entitlement.js';
 import { countPlanCases, getUsage } from './usage.js';
 import { getAppSettings } from './settings.js';
 import { adminNewRequestEmail, userApprovedEmail, userRejectedEmail, type RequestEmailInfo } from './billingEmails.js';
-import { getCurrentSubscription, getQueuedSubscriptions, readSubscriptionsFingerprint, subscriptionsFingerprintSql, type PlanRow } from './subscriptions.js';
+import { getCurrentSubscription, getQueuedSubscriptions, planCasesStartedBefore, settleAndFingerprint, subscriptionsFingerprintSql, type PlanRow } from './subscriptions.js';
 import { notificationStmt } from './notifications.js';
 import { newStorageKey } from './files.js';
 import { auditStmt, type AuditCtx } from './audit.js';
@@ -107,9 +108,10 @@ const storedPoolOf = (preview: unknown): number | null => {
  * Work out when a plan would start/end for this dentist right now (used by both preview and approval).
  * Besides the dates it reads how much of the current plan's allowance is used (this month's cases, or a yearly pool): when it is ALL used
  * (and the rules of `planCasesUsedUp` hold) a renewal starts now instead of waiting for the current period to end.
+ * `settled: true` = the caller has just run `settleAndFingerprint` for this `now` (approval: the fingerprint is read BEFORE these reads).
  */
-async function planOutcomeFor(conn: Db, userId: string, plan: PlanRow, billing: BillingCycle, now: number) {
-  const current = await getCurrentSubscription(conn, userId, now);
+async function planOutcomeFor(conn: Db, userId: string, plan: PlanRow, billing: BillingCycle, now: number, opts: { settled?: boolean } = {}) {
+  const current = await getCurrentSubscription(conn, userId, now, opts);
   const queued = await getQueuedSubscriptions(conn, userId, now);
   const lastQueuedEnd = queued.length > 0 ? Math.max(...queued.map((q) => q.sub.endsAt.getTime())) : null;
   let allowance: CurrentAllowance | null = null;
@@ -120,6 +122,8 @@ async function planOutcomeFor(conn: Db, userId: string, plan: PlanRow, billing: 
   }
   const info = current ? currentInfo(current.sub, current.plan, allowance) : null;
   const currentUsedUp = !!info && !!allowance && planCasesUsedUp(info, { monthlyLimit: allowance.limit, usedThisPeriod: allowance.used, periodEnd: allowance.periodEnd, pooled: allowance.pooled });
+  // COULD the current plan's cases run out in a way that starts a waiting renewal early (a monthly plan or a pool, a finite limit, no long tail of extra days)?
+  const canRunOut = !!info && !!allowance && planCasesCanRunOut(info, { monthlyLimit: allowance.limit, periodEnd: allowance.periodEnd, pooled: allowance.pooled });
   const outcome: PlanOutcome = planOutcome({
     now,
     current: info,
@@ -128,7 +132,7 @@ async function planOutcomeFor(conn: Db, userId: string, plan: PlanRow, billing: 
     billing,
     currentUsedUp,
   });
-  return { current, queued, outcome, allowance, currentUsedUp };
+  return { current, queued, outcome, allowance, currentUsedUp, canRunOut };
 }
 
 /**
@@ -633,7 +637,7 @@ async function sendUserEmail(deps: BillingDeps, to: string, body: { subject: str
  *   days; renewals that were queued behind the old plan are re-queued behind the new one (their paid days are kept).
  * - Renewal / same or cheaper plan, the dentist STILL HAS plan cases (this month's, or the yearly pool's), or is on an unlimited plan, or on a
  *   yearly subscription from before pools existed: queued to start when the current (and any queued) subscription ends - or sooner, when the
- *   cases of the current plan run out first (`startQueuedNow`, on the next charge) - so nothing they paid for is lost.
+ *   cases of the current plan run out first (`startQueuedNow`, in the charge or sync that takes the plan's last case) - so nothing they paid for is lost.
  * - Renewal / same or cheaper plan, the cases of the current plan are USED UP (`planCasesUsedUp`: this month's cases, or the whole yearly pool): an
  *   "early renewal". The old subscription ends now ('cancelled', reason 'renewed_early'), the new one is active now with a full allowance and a
  *   fresh period (usage starts at 0 because the allowance window is anchored on the new subscription's start); renewals queued behind are
@@ -646,9 +650,11 @@ async function sendUserEmail(deps: BillingDeps, to: string, body: { subject: str
  */
 export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId: string, meta: Record<string, unknown> = {}): Promise<AdminPaymentRequestDto> {
   const { db, now } = deps;
-  const at = now();
+  const time = retryClock(now);
 
   const decided = await optimistic<Decided>(async () => {
+    // One moment per attempt, later than the attempt before it (see `retryClock`); a plan payment raises it to the start of the newest subscription already running.
+    let at = time.next();
     const req = await loadPendingRequest(db, requestId);
     const items: BatchItem<'sqlite'>[] = [stillPending(db, req.id)];
     const applied: Record<string, unknown> = {};
@@ -697,9 +703,13 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
       const [plan] = await db.select().from(plans).where(eq(plans.id, req.planId!)).limit(1);
       if (!plan) throw new ApiError(409, 'plan_missing', 'The plan no longer exists.');
       const billing = req.billing as BillingCycle;
-      const found = await planOutcomeFor(db, req.userId, plan, billing, at);
-      const { current, queued, outcome, allowance } = found;
-      const seen = await readSubscriptionsFingerprint(db, req.userId);
+      // The fingerprint of the dentist's subscriptions is read FIRST, then the subscriptions: a change that lands between our reads (another request
+      // started the waiting renewal, the owner moved or cancelled one) is caught by the guard below instead of being read as if it had always been so.
+      const snapshot = await settleAndFingerprint(db, req.userId, at);
+      const seen = snapshot.seen;
+      at = snapshot.at;
+      const found = await planOutcomeFor(db, req.userId, plan, billing, at, { settled: true });
+      const { current, queued, outcome, allowance, canRunOut } = found;
       items.push(guard(db, sql`${subscriptionsFingerprintSql(req.userId)} = ${seen}`));
       // A YEARLY payment on a limited plan becomes a pool: the one promised when the dentist asked (the saved preview), or - for a request made before
       // pools existed - worked out from the plan now. Either way it is written once and never edited. The decision to give a pool at all depends on the
@@ -723,7 +733,16 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
         } else {
           items.push(guard(db, sql`(select ${plans.casesPerMonth} from ${plans} where ${plans.id} = ${current.plan.id}) is ${allowance.limit}`));
         }
-        if (allowance.limit !== null && (current.sub.billing === 'monthly' || allowance.pooled) && !outcome.isUpgrade) {
+        if (outcome.isUpgrade && allowance.pooled) {
+          // Leaving a yearly pool: the old year is worth the smaller of the time left and the cases left (`extraDaysFor`), so the credit rests on the EXACT number of
+          // cases used in the pool. A case charged between our read and this write must make the batch start again, or the credit would be for a case that is gone.
+          items.push(
+            guard(
+              db,
+              sql`(select count(*) from ${quotaLedger} where ${quotaLedger.userId} = ${req.userId} and ${quotaLedger.source} = 'plan' and ${quotaLedger.countedAt} >= ${allowance.periodStart} and ${quotaLedger.countedAt} < ${allowance.periodEnd}) = ${allowance.used}`,
+            ),
+          );
+        } else if (allowance.limit !== null && (current.sub.billing === 'monthly' || allowance.pooled) && !outcome.isUpgrade) {
           // The raw fact "all of the allowance is used" must not flip between our read and the write. (It is NOT the same as the early-renewal
           // decision `currentUsedUp`: a subscription with a long tail of extra days has all its cases used but is still queued.)
           items.push(
@@ -735,6 +754,8 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
         }
       }
 
+      // A subscription that starts now (nothing was running, an upgrade, an early renewal) starts after every plan case counted so far.
+      if (outcome.startsAt === at) items.push(planCasesStartedBefore(db, req.userId, at));
       if ((outcome.isUpgrade || outcome.renewedEarly) && current) {
         // An upgrade ends the old plan now ('upgraded'); so does an early renewal ('renewed_early'): its cases are all used, so the new
         // period starts now. Nothing from the old period is carried over (an upgrade is the only case that converts leftover days).
@@ -817,7 +838,8 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
         // The old subscription was a yearly pool: its cases were what ran out.
         replacedPool: outcome.renewedEarly && !!allowance?.pooled,
         // A paid renewal that is waiting also starts as soon as the current plan's cases run out (not only on the date).
-        startsWhenUsedUp: outcome.scheduled && !!allowance && allowance.limit !== null && (current?.sub.billing === 'monthly' || allowance.pooled),
+        // (the same definition the server uses to start it: a monthly plan or a pool that can run out; NOT a plan with a long tail of extra days still to come)
+        startsWhenUsedUp: outcome.scheduled && canRunOut,
         cases: null,
         topup: null,
       };

@@ -40,6 +40,13 @@ async function useCases(ctx: TestContext, token: string, n: number) {
   ctx.advance(1000);
 }
 
+/** `n` plan cases written straight into the ledger, then a moment passes (as in useCases). */
+async function fillCases(ctx: TestContext, userId: string, n: number) {
+  const rows = Array.from({ length: n }, (_, i) => ({ userId, caseUuid: randomUUID(), eventId: randomUUID(), source: 'plan', countedAt: new Date(ctx.now() - 1000 + i), cycle: 1, reason: 'first' }));
+  await ctx.db.insert(quotaLedger).values(rows);
+  ctx.advance(1000);
+}
+
 /** Basic monthly, approved right away (starts now, 30 days). */
 async function subscribe(ctx: TestContext, owner: { token: string }, dentist: { token: string }, planCode = 'basic', billing = 'monthly') {
   const req = await submitPlanRequest(ctx, dentist.token, planCode, billing);
@@ -211,6 +218,8 @@ describe('early renewal: the plan cases are used up', () => {
     const [a, c] = await Promise.all([approve(ctx, owner.token, request.id), charge(ctx, dentist.token)]);
     expect(a.status).toBe(200);
     expect(c.status).toBe(200);
+    // A renewal that starts right after a case was counted starts a millisecond after it (the case belongs to the plan before): look a moment later.
+    ctx.advance(1000);
     const now = ctx.now();
     const subs = await ctx.db.select().from(subscriptions).where(eq(subscriptions.userId, dentist.id)).orderBy(asc(subscriptions.startsAt));
     const inForce = subs.filter((s) => (s.status === 'active' || s.status === 'scheduled') && s.startsAt.getTime() <= now && s.endsAt.getTime() > now);
@@ -218,11 +227,11 @@ describe('early renewal: the plan cases are used up', () => {
     const ledger = await ctx.db.select().from(quotaLedger).where(eq(quotaLedger.userId, dentist.id));
     expect(ledger).toHaveLength(LIMIT);
     const body = (await json(a)).request;
-    if (body.outcome.renewsNow) {
-      expect(subs.map((s) => s.status)).toEqual(['cancelled', 'active']);
-    } else {
-      expect(subs.map((s) => s.status)).toEqual(['active', 'scheduled']);
-    }
+    // Either the charge came first (the cases were then used up, the approval renewed early) or the approval came first (the renewal was queued and the charge, which
+    // took the plan's last case, started it at once). The result is the same: the old subscription is over and the paid renewal is the one running.
+    expect(subs.map((s) => s.status)).toEqual(['cancelled', 'active']);
+    expect(subs[0]!.endedReason).toBe('renewed_early');
+    expect(typeof body.outcome.renewsNow).toBe('boolean');
     await ctx.close();
   });
 
@@ -270,7 +279,9 @@ describe('early renewal: the queue behind it', () => {
     const queuedYearly = await submitPlanRequest(ctx, dentist.token, 'basic', 'yearly'); // queued after it, days 60-425
     expect((await approve(ctx, owner.token, queuedYearly.id)).status).toBe(200);
     ctx.advance(5 * DAY_MS);
-    await useCases(ctx, dentist.token, LIMIT);
+    // The cases are written straight into the ledger: a CHARGE that takes the plan's last case would start the first queued renewal at once (a paid
+    // renewal starts when the plan's cases run out, see queuedStart.test.ts), and this test is about the approval that finds them used up with renewals queued.
+    await fillCases(ctx, dentist.id, LIMIT);
 
     const early = await submitPlanRequest(ctx, dentist.token, 'basic', 'monthly');
     const at = ctx.now();
