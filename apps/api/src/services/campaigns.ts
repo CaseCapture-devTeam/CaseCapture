@@ -5,22 +5,28 @@ import {
   NAME_MAX,
   campaignContentSchema,
   campaignProblems,
+  emailContentSchema,
   giftCostPiasters,
   isWhatsappOnlyBuiltin,
   type CampaignContent,
   type CampaignCreateInput,
+  type EmailCampaignNumbers,
   type CampaignDto,
   type CampaignKind,
   type CampaignPatchInput,
   type CampaignStats,
   type CampaignStatus,
   type CampaignsResponse,
+  type EmailCampaignCreateInput,
+  type EmailCampaignPatchInput,
+  type EmailContent,
   type InAppCampaignKind,
   type SegmentRule,
   type StaffRole,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { guardExists, optimistic, queryRows, RETRY, runAtomic, selectBatch, type BatchItem } from '../db/atomic.js';
+import { emailEnabledGuard, emailNumbersFromRow, emailNumbersSql, getEmailSettings } from './emailCampaigns.js';
 import { num } from '../db/sql.js';
 import { campaigns, segments } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
@@ -53,14 +59,19 @@ export async function invalidateActiveCampaigns(cache: JsonCache): Promise<void>
 
 const EMPTY_STATS: CampaignStats = { delivered: 0, seen: 0, clicked: 0, dismissed: 0, gifted: 0, giftTotal: 0 };
 
-export function toCampaignDto(row: CampaignRow, segment: Pick<SegmentRow, 'id' | 'name' | 'builtinId'> | null, stats: CampaignStats = EMPTY_STATS): CampaignDto {
+export function toCampaignDto(
+  row: CampaignRow,
+  segment: Pick<SegmentRow, 'id' | 'name' | 'builtinId'> | null,
+  stats: CampaignStats = EMPTY_STATS,
+  email?: EmailCampaignNumbers,
+): CampaignDto {
   return {
     id: row.id,
     kind: row.kind as CampaignKind,
     name: row.name,
     status: row.status as CampaignStatus,
     segment: segment ? { id: segment.id, name: segment.name, builtinId: segment.builtinId } : null,
-    content: row.content as CampaignContent,
+    content: row.content as CampaignContent | EmailContent,
     giftCredits: row.giftCredits,
     maxRecipients: row.maxRecipients,
     startsAt: row.startsAt.toISOString(),
@@ -68,6 +79,7 @@ export function toCampaignDto(row: CampaignRow, segment: Pick<SegmentRow, 'id' |
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     stats,
+    ...(row.kind === 'email' ? { email: email ?? emailNumbersFromRow(undefined) } : {}),
   };
 }
 
@@ -159,21 +171,27 @@ export async function listCampaigns(db: Db, filter: CampaignListFilter = {}): Pr
   if (filter.status && filter.status !== 'all') conditions.push(eq(campaigns.status, filter.status));
   // The console's list is for campaigns somebody wrote: an Autopilot rule's hidden campaign and a WhatsApp list's row are not shown here.
   if (filter.kind) conditions.push(eq(campaigns.kind, filter.kind));
-  else conditions.push(sql`${campaigns.kind} in ('announcement', 'gift')`);
+  else conditions.push(sql`${campaigns.kind} in ('announcement', 'gift', 'email')`);
   const rows = await db
     .select({ campaign: campaigns, segment: { id: segments.id, name: segments.name, builtinId: segments.builtinId } })
     .from(campaigns)
     .leftJoin(segments, eq(segments.id, campaigns.segmentId))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(campaigns.createdAt), desc(campaigns.id));
-  const [stats] = await selectBatch(db, [
+  const wantsEmail = rows.some((r) => r.campaign.kind === 'email');
+  const [stats, emailRows] = await selectBatch(db, [
     sql`select campaign_id, count(*) as delivered, count(seen_at) as seen, count(clicked_at) as clicked, count(dismissed_at) as dismissed,
         count(gifted_at) as gifted, coalesce(sum(gift_amount), 0) as gift_total
       from campaign_deliveries group by campaign_id`,
+    ...(wantsEmail ? [emailNumbersSql()] : []),
   ]);
   const byCampaign = new Map((stats ?? []).map((r) => [String(r.campaign_id), r]));
+  const emailByCampaign = new Map((emailRows ?? []).map((r) => [String(r.campaign_id), r]));
   const { pricePerCase } = await getCreditsSettings(db);
-  return { items: rows.map((r) => toCampaignDto(r.campaign, r.segment?.id ? r.segment : null, statsFromRow(byCampaign.get(r.campaign.id)))), pricePerCase };
+  return {
+    items: rows.map((r) => toCampaignDto(r.campaign, r.segment?.id ? r.segment : null, statsFromRow(byCampaign.get(r.campaign.id)), emailNumbersFromRow(emailByCampaign.get(r.campaign.id)))),
+    pricePerCase,
+  };
 }
 
 export async function getCampaign(db: Db, id: string): Promise<CampaignDto> {
@@ -184,21 +202,23 @@ export async function getCampaign(db: Db, id: string): Promise<CampaignDto> {
     .where(eq(campaigns.id, id))
     .limit(1);
   if (!row) throw new ApiError(404, 'not_found', 'Campaign not found.');
-  const [stats] = await selectBatch(db, [
+  const isEmail = row.campaign.kind === 'email';
+  const [stats, emailRows] = await selectBatch(db, [
     sql`select count(*) as delivered, count(seen_at) as seen, count(clicked_at) as clicked, count(dismissed_at) as dismissed,
         count(gifted_at) as gifted, coalesce(sum(gift_amount), 0) as gift_total from campaign_deliveries where campaign_id = ${id}`,
+    ...(isEmail ? [emailNumbersSql(id)] : []),
   ]);
-  return toCampaignDto(row.campaign, row.segment?.id ? row.segment : null, statsFromRow(stats?.[0]));
+  return toCampaignDto(row.campaign, row.segment?.id ? row.segment : null, statsFromRow(stats?.[0]), isEmail ? emailNumbersFromRow(emailRows?.[0]) : undefined);
 }
 
 // ---------------------------------------------------------------- writing
 
-async function assertSegmentUsable(db: Db, segmentId: string | null): Promise<void> {
+async function assertSegmentUsable(db: Db, segmentId: string | null, kind: string = 'announcement'): Promise<void> {
   if (segmentId === null) return;
   const [row] = await db.select({ id: segments.id, builtinId: segments.builtinId }).from(segments).where(and(eq(segments.id, segmentId), sql`${segments.deletedAt} is null`)).limit(1);
   if (!row) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'segmentId', code: 'segment_invalid' }]);
-  // Dentists who do not open the app cannot be reached by a message inside it: those groups are WhatsApp lists only.
-  if (isWhatsappOnlyBuiltin(row.builtinId)) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'segmentId', code: 'segment_whatsapp_only' }]);
+  // Dentists who do not open the app cannot be reached by a message inside it: those groups are WhatsApp lists only. (An email reaches them.)
+  if (kind !== 'email' && isWhatsappOnlyBuiltin(row.builtinId)) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'segmentId', code: 'segment_whatsapp_only' }]);
 }
 
 const segmentStillUsable = (db: Db, segmentId: string | null): BatchItem<'sqlite'>[] =>
@@ -215,11 +235,13 @@ async function giftMeta(db: Db, row: Pick<CampaignRow, 'kind' | 'giftCredits' | 
   return { kind: 'gift', giftCredits: row.giftCredits, maxRecipients: row.maxRecipients, pricePerCase, maxCost: giftCostPiasters(row.giftCredits, row.maxRecipients ?? 0, pricePerCase) };
 }
 
-export async function createCampaign(db: Db, cache: JsonCache, ctx: AuditCtx, actor: CampaignActor, input: CampaignCreateInput): Promise<CampaignDto> {
+export async function createCampaign(db: Db, cache: JsonCache, ctx: AuditCtx, actor: CampaignActor, input: CampaignCreateInput | EmailCampaignCreateInput): Promise<CampaignDto> {
   requireOwnerForGift(actor, input.kind);
-  await assertSegmentUsable(db, input.segmentId);
+  await assertSegmentUsable(db, input.segmentId, input.kind);
   const id = crypto.randomUUID();
-  const startsAt = input.startsAt ? new Date(input.startsAt) : new Date(ctx.now);
+  const email = input.kind === 'email';
+  const full = email ? null : (input as CampaignCreateInput);
+  const startsAt = full?.startsAt ? new Date(full.startsAt) : new Date(ctx.now);
   const row = {
     id,
     kind: input.kind,
@@ -227,10 +249,10 @@ export async function createCampaign(db: Db, cache: JsonCache, ctx: AuditCtx, ac
     status: 'draft',
     segmentId: input.segmentId,
     content: input.content,
-    giftCredits: input.giftCredits,
-    maxRecipients: input.maxRecipients,
+    giftCredits: full?.giftCredits ?? 0,
+    maxRecipients: full?.maxRecipients ?? null,
     startsAt,
-    endsAt: input.endsAt ? new Date(input.endsAt) : null,
+    endsAt: full?.endsAt ? new Date(full.endsAt) : null,
     createdBy: actor.id,
     createdAt: new Date(ctx.now),
     updatedAt: new Date(ctx.now),
@@ -247,32 +269,53 @@ export async function createCampaign(db: Db, cache: JsonCache, ctx: AuditCtx, ac
 }
 
 /** Edit a draft or paused campaign. An active one must be paused first, so what dentists see never changes under them mid-air. */
-export async function updateCampaign(db: Db, cache: JsonCache, ctx: AuditCtx, actor: CampaignActor, id: string, patch: CampaignPatchInput): Promise<CampaignDto> {
+/** The kind of a campaign (404 when missing): the route picks the right request schema with it. */
+export async function campaignKindOf(db: Db, id: string): Promise<CampaignKind> {
+  return (await requireRow(db, id)).kind as CampaignKind;
+}
+
+export async function updateCampaign(
+  db: Db,
+  cache: JsonCache,
+  ctx: AuditCtx,
+  actor: CampaignActor,
+  id: string,
+  patch: CampaignPatchInput | EmailCampaignPatchInput,
+): Promise<CampaignDto> {
   await optimistic(async () => {
     const before = await requireRow(db, id);
     requireOwnerForGift(actor, before.kind);
     if (before.status !== 'draft' && before.status !== 'paused') throw new ApiError(409, 'campaign_not_editable', 'Pause the campaign before editing it.');
-    if (patch.segmentId !== undefined) await assertSegmentUsable(db, patch.segmentId);
+    // Each kind has its own request shape (the route chose the schema from the stored kind). A field of another kind is a mistake.
+    const inApp = patch as CampaignPatchInput;
+    if (before.kind === 'email' && ('giftCredits' in patch || 'maxRecipients' in patch || 'startsAt' in patch || 'endsAt' in patch)) {
+      throw problemsToError([{ path: 'giftCredits', code: 'gift_not_allowed' }]);
+    }
+    if (patch.segmentId !== undefined) await assertSegmentUsable(db, patch.segmentId, before.kind);
 
     const next = {
       name: patch.name ?? before.name,
       segmentId: patch.segmentId === undefined ? before.segmentId : patch.segmentId,
-      content: patch.content ?? (before.content as CampaignContent),
-      giftCredits: patch.giftCredits ?? before.giftCredits,
-      maxRecipients: patch.maxRecipients === undefined ? before.maxRecipients : patch.maxRecipients,
-      startsAt: patch.startsAt === undefined ? before.startsAt : patch.startsAt ? new Date(patch.startsAt) : new Date(ctx.now),
-      endsAt: patch.endsAt === undefined ? before.endsAt : patch.endsAt ? new Date(patch.endsAt) : null,
+      content: patch.content ?? (before.content as CampaignContent | EmailContent),
+      giftCredits: inApp.giftCredits ?? before.giftCredits,
+      maxRecipients: inApp.maxRecipients === undefined ? before.maxRecipients : inApp.maxRecipients,
+      startsAt: inApp.startsAt === undefined ? before.startsAt : inApp.startsAt ? new Date(inApp.startsAt) : new Date(ctx.now),
+      endsAt: inApp.endsAt === undefined ? before.endsAt : inApp.endsAt ? new Date(inApp.endsAt) : null,
     };
-    const problems = campaignProblems({
-      kind: before.kind as InAppCampaignKind,
-      giftCredits: next.giftCredits,
-      maxRecipients: next.maxRecipients,
-      startsAt: next.startsAt.toISOString(),
-      endsAt: next.endsAt ? next.endsAt.toISOString() : null,
-    });
-    if (problems.length > 0) throw problemsToError(problems);
-    const content = campaignContentSchema.safeParse(next.content);
-    if (!content.success) throw problemsToError([{ path: 'content', code: 'content_invalid' }]);
+    if (before.kind === 'email') {
+      if (!emailContentSchema.safeParse(next.content).success) throw problemsToError([{ path: 'content', code: 'content_invalid' }]);
+    } else {
+      const problems = campaignProblems({
+        kind: before.kind as InAppCampaignKind,
+        giftCredits: next.giftCredits,
+        maxRecipients: next.maxRecipients,
+        startsAt: next.startsAt.toISOString(),
+        endsAt: next.endsAt ? next.endsAt.toISOString() : null,
+      });
+      if (problems.length > 0) throw problemsToError(problems);
+      const content = campaignContentSchema.safeParse(next.content);
+      if (!content.success) throw problemsToError([{ path: 'content', code: 'content_invalid' }]);
+    }
 
     const meta = await giftMeta(db, { kind: before.kind, giftCredits: next.giftCredits, maxRecipients: next.maxRecipients });
     const done = await runAtomic(db, [
@@ -317,7 +360,12 @@ export async function changeCampaignStatus(db: Db, cache: JsonCache, ctx: AuditC
     let startsAt = before.startsAt;
     if (action === 'activate') {
       if (before.endsAt && before.endsAt.getTime() <= ctx.now) throw problemsToError([{ path: 'endsAt', code: 'end_in_past' }]);
-      await assertSegmentUsable(db, before.segmentId);
+      await assertSegmentUsable(db, before.segmentId, before.kind);
+      if (before.kind === 'email') {
+        // Email is switched off until the owner has a domain and a mail key: a draft can be written, nothing can go live.
+        if (!(await getEmailSettings(db)).emailEnabled) throw new ApiError(409, 'email_disabled', 'Email campaigns are switched off.');
+        if (!emailContentSchema.safeParse(before.content).success) throw problemsToError([{ path: 'content', code: 'content_invalid' }]);
+      }
       if (before.kind === 'gift') {
         const credits = await getCreditsSettings(db);
         if (!credits.enabled || credits.pricePerCase <= 0) throw new ApiError(409, 'credits_disabled', 'Turn the wallet on in Settings before giving credits.');
@@ -329,6 +377,7 @@ export async function changeCampaignStatus(db: Db, cache: JsonCache, ctx: AuditC
     const meta = await giftMeta(db, before);
     const done = await runAtomic(db, [
       guardExists(db, sql`select 1 from ${campaigns} where ${campaigns.id} = ${id} and ${campaigns.status} = ${before.status}`),
+      ...(action === 'activate' && before.kind === 'email' ? [emailEnabledGuard(db)] : []),
       ...(action === 'activate' ? segmentStillUsable(db, before.segmentId) : []),
       db.update(campaigns).set({ status: TO[action], startsAt, updatedAt: new Date(ctx.now) }).where(eq(campaigns.id, id)),
       auditStmt(db, ctx, `campaign.${action}`, { type: 'campaign', id }, { status: before.status }, { status: TO[action] }, { name: before.name, ...meta }),
@@ -346,7 +395,7 @@ export async function duplicateCampaign(db: Db, cache: JsonCache, ctx: AuditCtx,
   const copyId = crypto.randomUUID();
   const suffix = ' (copy)';
   const name = source.name.length + suffix.length > NAME_MAX ? source.name.slice(0, NAME_MAX - suffix.length) + suffix : source.name + suffix;
-  await assertSegmentUsable(db, source.segmentId);
+  await assertSegmentUsable(db, source.segmentId, source.kind);
   const meta = await giftMeta(db, source);
   const done = await runAtomic(db, [
     ...segmentStillUsable(db, source.segmentId),

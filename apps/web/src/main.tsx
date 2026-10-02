@@ -25,6 +25,7 @@ import RegisterPage from './features/auth/RegisterPage';
 import ForgotPage from './features/auth/ForgotPage';
 import ResetPage from './features/auth/ResetPage';
 import VerifyEmailPage from './features/auth/VerifyEmailPage';
+import UnsubscribePage from './features/auth/UnsubscribePage';
 import StaffInvitePage from './features/auth/StaffInvitePage';
 import LegalPage from './features/legal/LegalPage';
 import { startAppConfig } from './features/appconfig/store';
@@ -105,6 +106,8 @@ function routes(): RouteObject[] {
   { path: '/forgot-password', element: <PublicOnly><ForgotPage /></PublicOnly> },
   { path: '/reset-password', element: <ResetPage /> },
   { path: '/verify-email', element: <VerifyEmailPage /> },
+  // The link at the bottom of marketing emails: public (no sign-in), outside the signed-in app like the other link pages.
+  { path: '/unsubscribe', element: <UnsubscribePage /> },
   { path: '/staff-invite', element: <StaffInvitePage /> },
   { path: '/legal/:doc', element: <LegalPage /> },
   {

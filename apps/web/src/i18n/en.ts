@@ -210,6 +210,12 @@ const en = {
       title: 'Email verification', working: 'Verifying your email…', okTitle: 'Email verified', ok: 'Thank you — your email address is confirmed.',
       failTitle: 'We could not verify this link', continue: 'Continue', toLogin: 'Go to log in',
     },
+    unsubscribe: {
+      title: 'Tips and offers', working: 'Updating your choice…', okTitle: 'You are unsubscribed', ok: 'You will no longer receive tips and offers by email.',
+      undoHint: 'Changed your mind? Sign in and tick “Send me tips and offers by email” in Settings.', undo: 'Sign in to change this',
+      failTitle: 'We could not use this link', fail: 'This unsubscribe link is not valid. Open it again from the email, or turn tips and offers off in your profile settings.',
+      retry: 'Try again',
+    },
     locked: {
       title: 'Connect to the internet to continue',
       graceBody: 'CaseCapture can work offline for a limited time, and that time has run out. Connect once and it unlocks again.',

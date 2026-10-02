@@ -16,6 +16,7 @@ import { createAdminSupportRoutes } from './adminSupport.js';
 import { createAdminInsightsRoutes } from './adminInsights.js';
 import { createAdminMessagingRoutes } from './adminMessaging.js';
 import { createAdminAutopilotRoutes } from './adminAutopilot.js';
+import { createAdminEmailRoutes } from './adminEmail.js';
 import { createAdminWhatsappRoutes } from './adminWhatsapp.js';
 import { audit, auditCtx, listAudit } from '../services/audit.js';
 import { getOverview } from '../services/adminOverview.js';
@@ -165,6 +166,7 @@ export function createAdminRoutes(deps: AppDeps): Hono {
   app.route('/', createAdminInsightsRoutes(deps));
   app.route('/', createAdminMessagingRoutes(deps));
   app.route('/', createAdminAutopilotRoutes(deps));
+  app.route('/', createAdminEmailRoutes(deps));
   app.route('/', createAdminWhatsappRoutes(deps));
 
   return app;

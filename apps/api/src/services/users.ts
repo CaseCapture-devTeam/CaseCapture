@@ -1,4 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
+import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core';
 import type { ClinicType, Governorate, ProfileFields, ProfileInput, Role } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { isGuardFailure, isUniqueViolation, type BatchItem } from '../db/atomic.js';
@@ -83,6 +84,10 @@ export async function createUser(db: Db, input: CreateUserInput, now: number = D
       // Dentists get their invite code right away (older accounts get one on first use).
       referralCode: input.role === 'user' ? await newUniqueCode(db) : null,
       referredBy: inviterId,
+      // Marketing email is opt-in: a new account starts UNTICKED, with no recorded choice. (The column's own default is still true, so this
+      // must be explicit; eligibility also needs a recorded choice time, so an account made any other way is never emailed.)
+      marketingOptIn: false,
+      marketingOptInAt: null,
     };
     try {
       const reward = inviterId && rewardTries < 5 ? await referralRewardOnRegisterStmts(db, values.id, inviterId, now) : [];
@@ -122,12 +127,18 @@ export async function touchLastLogin(db: Db, userId: string, now: Date): Promise
 
 /** Save the optional profile answers (only the fields that were sent; `null` clears one). Returns the updated user. */
 export async function updateProfile(db: Db, userId: string, input: ProfileInput, now: Date): Promise<UserRow | undefined> {
-  const set: Partial<typeof users.$inferInsert> = { updatedAt: now };
+  const set: SQLiteUpdateSetSource<typeof users> = { updatedAt: now };
   if (input.governorate !== undefined) set.governorate = input.governorate;
   if (input.city !== undefined) set.city = input.city;
   if (input.mainSpecialty !== undefined) set.mainSpecialty = input.mainSpecialty;
   if (input.clinicType !== undefined) set.clinicType = input.clinicType;
-  if (input.marketingOptIn !== undefined) set.marketingOptIn = input.marketingOptIn;
+  if (input.marketingOptIn !== undefined) {
+    // The time of the dentist's choice is recorded when the box changes, and the first time they save a choice at all (never recorded
+    // = never chose). Saving the same answer again keeps the original time. Decided inside the statement, so it cannot race.
+    const flag = input.marketingOptIn ? 1 : 0;
+    set.marketingOptInAt = sql`case when ${users.marketingOptIn} <> ${flag} or ${users.marketingOptInAt} is null then ${now.getTime()} else ${users.marketingOptInAt} end`;
+    set.marketingOptIn = input.marketingOptIn;
+  }
   const [row] = await db.update(users).set(set).where(eq(users.id, userId)).returning();
   return row;
 }

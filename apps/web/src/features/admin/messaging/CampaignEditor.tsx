@@ -41,10 +41,10 @@ const bad = (error?: string) => (error ? { 'aria-invalid': true as const, classN
  * schedule and, for a gift, the credits with a clear cost line. A draft can be saved at any time; activating asks first.
  * `?segment=<id or Insights opportunity id>` picks the audience (the Insights page links here).
  */
-export function CampaignEditor({ id, prefillSegment, lang, isOwner, onClose }: { id: string | null; prefillSegment: string; lang: string; isOwner: boolean; onClose: () => void }) {
+export function CampaignEditor({ id, initial, prefillSegment, lang, isOwner, onClose }: { id: string | null; initial?: CampaignDto; prefillSegment: string; lang: string; isOwner: boolean; onClose: () => void }) {
   const { t } = useTranslation();
-  const [current, setCurrent] = useState<CampaignDto | null>(null);
-  const [form, setForm] = useState<CampaignForm | null>(id ? null : emptyCampaignForm());
+  const [current, setCurrent] = useState<CampaignDto | null>(initial ?? null);
+  const [form, setForm] = useState<CampaignForm | null>(id ? (initial ? formFromCampaign(initial) : null) : emptyCampaignForm());
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
@@ -55,7 +55,7 @@ export function CampaignEditor({ id, prefillSegment, lang, isOwner, onClose }: {
 
   const segments = useLoader(() => adminApi.messaging.segments.list(), []);
   const prices = useLoader(() => adminApi.messaging.campaigns.list({ status: 'draft' }), []);
-  const loaded = useLoader(async () => (id ? adminApi.messaging.campaigns.get(id) : null), [id]);
+  const loaded = useLoader(async () => (id && !initial ? adminApi.messaging.campaigns.get(id) : null), [id]);
 
   // An existing campaign fills the form once it arrives.
   useEffect(() => {

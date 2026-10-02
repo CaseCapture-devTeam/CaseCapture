@@ -21,3 +21,5 @@ export * from './photoEdit.js';
 export * from './segments.js';
 export * from './campaigns.js';
 export * from './autopilot.js';
+export * from './emailTemplate.js';
+export * from './emailCampaigns.js';

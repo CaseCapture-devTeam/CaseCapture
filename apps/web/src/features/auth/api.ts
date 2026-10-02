@@ -275,6 +275,8 @@ export const api = {
   forgot: (email: string) => call<{ ok: true }>('POST', '/auth/forgot', { email }),
   reset: (token: string, password: string) => call<{ ok: true }>('POST', '/auth/reset', { token, password }),
   verifyEmail: (token: string) => call<{ ok: true }>('POST', '/auth/verify-email', { token }),
+  /** The link at the bottom of a marketing email: stops tips and offers by email. No sign-in; the token in the link is the proof. Safe to repeat. */
+  unsubscribe: (token: string) => call<{ ok: true }>('POST', `/public/unsubscribe?token=${encodeURIComponent(token)}`),
   resendVerification: () => authed<{ ok: true }>('POST', '/auth/resend-verification'),
   me: () => authed<{ user: UserDto }>('GET', '/me'),
   licence: () => authed<{ licence: string }>('GET', '/licence'),
