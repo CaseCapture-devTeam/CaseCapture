@@ -115,6 +115,9 @@ const ar = {
     needName: 'أضف اسم المريض أولًا.', needFormat: 'اختر صيغة واحدة على الأقل.', failed: 'فشل {{fmt}}: {{msg}}',
     summary: 'ملخص', missing: 'يستحق المراجعة', missingName: 'اسم المريض فارغ', missingPhotos: 'لم تتم إضافة صور', missingPlan: 'خطة العلاج فارغة',
     pages: '{{count}} شريحة', hidden: 'مخفية', resetOrder: 'إعادة الترتيب', showSlide: 'إظهار الشريحة', hideSlide: 'إخفاء الشريحة', pdfArabicNote: 'يستخدم PDF خطوطًا قياسية؛ للنص العربي يُفضّل التصدير إلى باوربوينت أو صفحة ويب.',
+    preview: 'معاينة', previewTitle: 'معاينة الشرائح', previewSlide: 'معاينة الشريحة: {{title}}', previewNote: 'معاينة. قد يلتف النص في الملف المُصدَّر بشكل مختلف قليلًا.',
+    previewPage: 'الشريحة {{current}} من {{total}}', previewPageBadge: 'الصفحة {{page}} من {{pages}}', previewGoTo: 'انتقل إلى الشريحة {{n}}: {{title}}', previewStrip: 'كل الشرائح',
+    previewIncludeHidden: 'إظهار الشرائح المخفية', previewEmpty: 'لا توجد شرائح لعرضها بعد.', previewFailed: 'تعذّر رسم المعاينة. ما زال التصدير يعمل.',
     lockedDesign: 'رقِّ باقتك لفتح هذا التصميم', lockedDesignsHint: 'التصاميم التي عليها قفل ليست ضمن باقتك. رقِّ باقتك لفتحها.',
   },
   settings: {

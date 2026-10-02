@@ -100,6 +100,34 @@ export async function buildContext(
 
 export const catPhotos = (ctx: DeckContext, catId: string) => ctx.photos.filter((p) => p.category === catId);
 
+/** Where the two-tone CaseCapture wordmark lives (the real export reads the same files). */
+export const WORDMARK_URL = '/brand/wordmark-color.png';
+export const WORDMARK_DARK_URL = '/brand/wordmark-color-dark.png';
+
+/**
+ * Preview context with real pictures, for the on-screen slide preview: like {@link buildContext} but synchronous,
+ * photos carry the URL of their 480px thumbnail (an object URL the caller owns and revokes) instead of base64 data,
+ * and the wordmark is referenced by its public path. Branding and watermark are passed exactly as the real export
+ * passes them. Never hand this context to the actual export engines.
+ */
+export function buildLivePreviewContext(
+  c: CaseRecord,
+  sp: Specialty,
+  photos: PhotoRecord[],
+  opts: { thumbs: ReadonlyMap<string, string>; brand?: Partial<Branding>; watermark?: string | null },
+): DeckContext {
+  const base = buildPreviewContext(c, sp, photos);
+  const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '');
+  return {
+    ...base,
+    photos: base.photos.map((p) => ({ ...p, dataUrl: opts.thumbs.get(p.id) ?? '' })),
+    doctor,
+    brand: { doctor, clinic: opts.brand?.clinic ?? '', logoDataUrl: opts.brand?.logoDataUrl ?? null },
+    assets: { cap: WORDMARK_URL, capCard: WORDMARK_DARK_URL },
+    watermark: opts.watermark ?? null,
+  };
+}
+
 /**
  * Cheap, synchronous stand-in for {@link buildContext} used by the review screen: same shape, but photo
  * data URLs are left empty (no blob→base64 conversion) so the slide list can be rebuilt instantly while
