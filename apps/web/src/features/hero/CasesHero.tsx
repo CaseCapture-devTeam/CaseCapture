@@ -101,7 +101,9 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
   const online = useSession((s) => s.online);
   const doctor = useSettings((s) => s.doctor);
   const showNew = useNewCase((s) => s.show);
-  const phone = useMediaQuery('(max-width: 1023px)');
+  // Phones (below 768px, where the bottom bar with its own New case button is shown) get the radically compact form.
+  const phone = useMediaQuery('(max-width: 767px)');
+  const narrow = useMediaQuery('(max-width: 1023px)');
   const { state, model, standing } = useCasesHero();
   const { gifts, acknowledgeGifts, shineMedal } = useRewards(model?.badges ?? null);
   const celebrations = !!model && model.badges !== null;
@@ -132,9 +134,25 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
       aria-label={home ? undefined : t('hero.label')}
       aria-busy={state === 'loading' || undefined}
       data-variant={variant}
-      className="cases-hero relative overflow-hidden rounded-[var(--radius)] bg-grad-hero p-4 text-white shadow-sm sm:p-5"
+      data-compact={phone ? '' : undefined}
+      className={cx('cases-hero relative overflow-hidden rounded-[var(--radius)] bg-grad-hero text-white shadow-sm', phone ? 'p-3' : 'p-4 sm:p-5')}
     >
-      {home ? (
+      {home && phone ? (
+        // Phone: logo mark and greeting, the bold total right under it, the small invite chip at the end of the first line.
+        // No New case button here: the bottom bar's own one is right under the thumb.
+        <div data-testid="hero-top" className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2.5">
+          <BrandLogo variant="mark" tone="onDark" className="row-span-2 h-8 w-auto shrink-0" />
+          <h1 id={titleId} className="min-w-0 truncate text-[12.5px] font-medium leading-tight">
+            {greetingFor(greet, doctor, ar)}
+          </h1>
+          <div className="row-span-1 flex items-center">
+            <InviteChip mini />
+          </div>
+          <div className="col-span-2 col-start-2">
+            <TotalLine text={total} />
+          </div>
+        </div>
+      ) : home ? (
         <div data-testid="hero-top" className="flex flex-wrap items-center gap-x-3 gap-y-3">
           <BrandLogo variant="mark" tone="onDark" className="h-9 w-auto shrink-0 sm:h-10" />
           <div className="flex min-w-0 flex-1 basis-56 flex-wrap items-baseline gap-x-3">
@@ -143,9 +161,9 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
             </h1>
             <TotalLine text={total} />
           </div>
-          <div className="flex w-full items-center gap-1.5 sm:w-auto sm:gap-2">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             <div className="min-w-0 shrink">
-              <InviteChip compact={phone} />
+              <InviteChip compact={narrow} />
             </div>
             <button
               type="button"
@@ -167,19 +185,19 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
       {state === 'ready' && model ? (
         <>
           {model.notices.length > 0 && (
-            <div className="mt-3 flex flex-col gap-2">
+            <div className={cx('flex flex-col gap-2', phone ? 'mt-2.5' : 'mt-3')}>
               {model.notices.map((n) => (
-                <Notice key={n.kind} notice={n} online={online} onRecharge={() => act('recharge')} onPlans={seePlans} />
+                <Notice key={n.kind} compact={phone} notice={n} online={online} onRecharge={() => act('recharge')} onPlans={seePlans} />
               ))}
             </div>
           )}
-          <div className={cx('mt-4 grid gap-4', rewards && 'md:grid-cols-[1.2fr_1fr] md:items-start')} data-testid="hero-body">
-            <div className="flex min-w-0 flex-col gap-3" data-testid="hero-bars">
+          <div className={cx(phone ? 'mt-2.5 grid gap-2' : 'mt-4 grid gap-4', rewards && 'md:grid-cols-[1.2fr_1fr] md:items-start')} data-testid="hero-body">
+            <div className={cx('flex min-w-0 flex-col', phone ? 'gap-2' : 'gap-3')} data-testid="hero-bars">
               {model.bars.map((bar, i) => (
-                <SourceBar key={bar.id} bar={bar} index={i} pulse={pulse.has(bar.id)} offline={!online} onAction={(a) => act(a)} />
+                <SourceBar key={bar.id} compact={phone} bar={bar} index={i} pulse={pulse.has(bar.id)} offline={!online} onAction={(a) => act(a)} />
               ))}
             </div>
-            {rewards && <RewardsBox model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} onGotIt={acknowledgeGifts} />}
+            {rewards && <RewardsBox compact={phone} model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} onGotIt={acknowledgeGifts} />}
           </div>
         </>
       ) : state === 'error' ? (
@@ -207,13 +225,13 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
 /** The big number: "12 cases ready to use". It is announced politely when it changes (an export, a recharge). */
 function TotalLine({ text }: { text: string | null }) {
   return (
-    <p aria-live="polite" dir="auto" className="text-[20px] font-bold leading-tight tracking-[-0.02em] tnum sm:text-[24px]">
+    <p aria-live="polite" dir="auto" className="text-[22px] font-bold leading-tight tracking-[-0.02em] tnum sm:text-[24px]">
       {text ?? <span className="inline-block h-6 w-48 max-w-full animate-pulse rounded-lg bg-white/15 align-middle motion-reduce:animate-none" />}
     </p>
   );
 }
 
-function Notice({ notice, online, onRecharge, onPlans }: { notice: HeroModel['notices'][number]; online: boolean; onRecharge: () => void; onPlans: () => void }) {
+function Notice({ notice, online, compact, onRecharge, onPlans }: { notice: HeroModel['notices'][number]; online: boolean; compact: boolean; onRecharge: () => void; onPlans: () => void }) {
   const { t, i18n } = useTranslation();
   const box = 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-lg bg-rail/45 px-3 py-2 text-[13px] font-medium ring-1 ring-white/20';
   if (notice.kind === 'nextPlan') {
@@ -237,12 +255,12 @@ function Notice({ notice, online, onRecharge, onPlans }: { notice: HeroModel['no
     );
   }
   return (
-    <div role="status" className={box}>
+    <div role="status" className={box} title={compact ? t('hero.nothingNextHint') : undefined}>
       <span className="flex min-w-0 items-start gap-2">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
         <span>
           <span className="block font-bold">{t('hero.nothingNext')}</span>
-          <span className="block font-normal">{t('hero.nothingNextHint')}</span>
+          {!compact && <span className="block font-normal">{t('hero.nothingNextHint')}</span>}
         </span>
       </span>
       <span className="flex flex-wrap gap-2">

@@ -456,6 +456,8 @@ const en = {
     badges: 'Milestones', medalReached: '{{label}}: reached', medalToGo: '{{label}}: {{remaining}} to go',
     offline: 'Needs an internet connection',
     rewards: 'Rewards', gotIt: 'Got it',
+    barShort: { credits: 'Credits' }, nextShort: 'Next', ofShort: '{{left}} of {{max}}', hintUsedUp: 'Used up', hintFinished: 'Finished',
+    rewardsToggle: '{{summary}}. Show or hide your rewards',
     giftTotal_one: '+{{count}} free case', giftTotal_other: '+{{count}} free cases',
     giftReason: {
       invite: 'For inviting a colleague', invited: 'A welcome gift for joining', level: 'You reached {{name}}',
@@ -468,6 +470,7 @@ const en = {
     title: 'Invite a colleague', cases_one: '{{count}} free case', cases_other: '{{count}} free cases',
     chip_one: 'Invite & get {{count}} free case', chip_other: 'Invite & get {{count}} free cases',
     chipShort_one: 'Get {{count}} free case', chipShort_other: 'Get {{count}} free cases',
+    chipMini_one: 'Invite +{{count}}', chipMini_other: 'Invite +{{count}}', chipMiniPlain: 'Invite',
     headline_one: 'Invite a colleague, get {{count}} free case', headline_other: 'Invite a colleague, get {{count}} free cases',
     body_one: 'Your colleague gets {{count}} extra free case. Yours arrive when {{when}}.',
     body_other: 'Your colleague gets {{count}} extra free cases. Yours arrive when {{when}}.',

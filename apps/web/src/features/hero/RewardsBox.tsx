@@ -1,8 +1,10 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Gift } from 'lucide-react';
+import { ChevronDown, Flame, Gift, Trophy } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { levelNameOf } from '@/features/engagement/levels';
-import { LevelBar } from './LevelBar';
+import { LevelBar, MiniLevel, useLevelLine } from './LevelBar';
+import { useRewardsOpen } from './useRewards';
 import { HeroAction } from './SourceBar';
 import { MedalRow, StreakLine } from './StreakBadges';
 import type { HeroModel } from './heroModel';
@@ -57,7 +59,20 @@ function GiftRow({ gifts, onGotIt }: { gifts: UnseenGifts; onGotIt: () => void }
  * streak, the medals, and the gift cases earned so far. With celebrations switched off there is no glow, streak or medals; a
  * waiting gift still shows its plain highlight row once, because free cases are information about the balance.
  */
-export function RewardsBox({ model, gifts, glow, shineMedal, onGotIt }: { model: HeroModel; gifts: UnseenGifts; glow: boolean; shineMedal: number | null; onGotIt: () => void }) {
+interface RewardsProps {
+  model: HeroModel;
+  gifts: UnseenGifts;
+  glow: boolean;
+  shineMedal: number | null;
+  onGotIt: () => void;
+}
+
+/** The rewards box. `compact` (phones) is one slim accordion row that opens by itself when there is a gift to see. */
+export function RewardsBox({ compact = false, ...props }: RewardsProps & { compact?: boolean }) {
+  return compact ? <CompactRewards {...props} /> : <FullRewards {...props} />;
+}
+
+function FullRewards({ model, gifts, glow, shineMedal, onGotIt }: RewardsProps) {
   const { t } = useTranslation();
   const hasGifts = gifts.total > 0;
   const glowing = hasGifts && glow;
@@ -85,6 +100,81 @@ export function RewardsBox({ model, gifts, glow, shineMedal, onGotIt }: { model:
           </p>
         )}
       </div>
+    </section>
+  );
+}
+
+/**
+ * The phone form: one slim row (trophy, level name, a small flexible bar, "8/25", a tiny flame and the streak, a chevron) that
+ * opens like an accordion to the next-reward line, the streak, the medals and the gifts earned. Collapsed by default and
+ * remembered on the device. While there is a new gift, a new medal or an almost-there level it opens and glows by itself, so
+ * a gift is never hidden behind a tap.
+ */
+function CompactRewards({ model, gifts, glow, shineMedal, onGotIt }: RewardsProps) {
+  const { t } = useTranslation();
+  const bodyId = useId();
+  const hasGifts = gifts.total > 0;
+  const glowing = hasGifts && glow;
+  const almostKey = model.level?.almost && model.level.next ? model.level.next.name : null;
+  const { open, toggle } = useRewardsOpen(gifts.total, glow ? shineMedal : null, almostKey);
+  const levelLine = useLevelLine(model.level);
+  const summary = model.level && levelLine ? `${levelLine.label}: ${model.level.next ? t('hero.levelCases', { cases: model.level.cases, max: model.level.next.minCases }) : t('hero.levelTop')}` : t('hero.rewards');
+  return (
+    <section
+      aria-label={t('hero.rewards')}
+      data-testid="rewards"
+      data-compact=""
+      data-open={open ? '' : undefined}
+      data-glow={glowing ? '' : undefined}
+      className={cx('relative min-w-0 rounded-xl bg-rail/45 ring-1 ring-white/20', glowing && 'hero-glow')}
+    >
+      {glowing && <span className="hero-glow-shine" aria-hidden />}
+      <button
+        type="button"
+        data-testid="rewards-toggle"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        aria-label={t('hero.rewardsToggle', { summary })}
+        onClick={toggle}
+        className="relative flex min-h-9 w-full items-center gap-2 rounded-xl px-2.5 text-start after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
+      >
+        {model.level ? (
+          <>
+            <Trophy className="size-3.5 shrink-0" aria-hidden />
+            <MiniLevel level={model.level} />
+          </>
+        ) : (
+          <>
+            <Gift className="size-3.5 shrink-0" aria-hidden />
+            <span className="flex-1 text-[13px] font-semibold">{t('hero.rewards')}</span>
+          </>
+        )}
+        {model.streak && (
+          <span data-testid="streak-mini" className="flex shrink-0 items-center gap-0.5 text-[13px] font-bold tnum">
+            <Flame className="size-3.5 text-reward" aria-hidden />
+            {model.streak.weeks}
+          </span>
+        )}
+        <ChevronDown className={cx('size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
+      </button>
+      {open && (
+        <div id={bodyId} data-testid="rewards-body" className="space-y-2.5 px-3 pb-3 pt-1">
+          {hasGifts && <GiftRow gifts={gifts} onGotIt={onGotIt} />}
+          {levelLine && <p className="text-[12.5px] leading-snug">{levelLine.line}</p>}
+          {(model.streak || model.badges) && (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              {model.streak ? <StreakLine streak={model.streak} /> : <span />}
+              {model.badges && <MedalRow medals={model.badges} shine={glow ? shineMedal : null} />}
+            </div>
+          )}
+          {model.giftsEarned !== null && (
+            <p data-testid="gifts-earned" className="flex items-center gap-1.5 text-[12.5px] font-medium leading-snug">
+              <Gift className="size-3.5 shrink-0 text-reward" aria-hidden />
+              {t('hero.gifts', { count: model.giftsEarned })}
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }
