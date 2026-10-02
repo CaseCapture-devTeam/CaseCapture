@@ -70,7 +70,8 @@ describe('a new device (no cases) that connects to a Drive with cases', () => {
     startDrive(userId);
     await settle();
     await backupNowDrive();
-    await settle();
+    // The restore finishes a moment after the question is answered: wait for its last step instead of a fixed pause.
+    await vi.waitFor(() => expect(toastTexts()).toContain('2 cases arrived from your Google Drive'), { timeout: 5000 });
 
     expect(mocks.confirmDialog).toHaveBeenCalledTimes(1);
     expect(mocks.confirmDialog.mock.calls[0]![0]).toMatchObject({ title: 'We found 2 cases in your Google Drive', confirmLabel: 'Restore them', cancelLabel: 'Not now' });
