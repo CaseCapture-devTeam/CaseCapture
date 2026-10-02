@@ -333,14 +333,22 @@ describe('level, gifts, streak and medals', () => {
     expect(run({ plan: { limit: 5, used: 1 }, streak: { weeks: 0, doneThisWeek: false } }).model.streak).toBeNull();
   });
 
-  it('gift cases earned show on one bar: free cases, else extra cases, else credits; never when zero or unknown', () => {
-    expect(bar(run({ trial: { limit: 3, used: 0 }, giftsEarned: 4, balance: 500 }).model, 'trial')!.gifts).toBe(4);
-    const pack = run({ plan: { limit: 5, used: 1, bonus: 2 }, giftsEarned: 4, balance: 500 }).model;
-    expect(pack.bars.map((b) => b.gifts)).toEqual([null, 4, null]);
-    const credits = run({ plan: { limit: 5, used: 1 }, giftsEarned: 4, balance: 500 }).model;
-    expect(credits.bars.map((b) => b.gifts)).toEqual([null, 4]);
-    expect(run({ plan: { limit: 5, used: 1 }, giftsEarned: 0 }).model.bars.every((b) => b.gifts === null)).toBe(true);
-    expect(run({ plan: { limit: 5, used: 1 }, giftsEarned: null }).model.bars.every((b) => b.gifts === null)).toBe(true);
+  it('gift cases earned are a number of their own for the rewards box; none or unknown is null', () => {
+    expect(run({ plan: { limit: 5, used: 1 }, giftsEarned: 4 }).model.giftsEarned).toBe(4);
+    expect(run({ plan: { limit: 5, used: 1 }, giftsEarned: 0 }).model.giftsEarned).toBeNull();
+    expect(run({ plan: { limit: 5, used: 1 }, giftsEarned: null }).model.giftsEarned).toBeNull();
+    expect(run({ plan: { limit: 5, used: 1 }, giftsEarned: 4 }).model.bars.every((b) => !('gifts' in b))).toBe(true);
+  });
+
+  it('"almost there" is 3 cases or fewer to the next level, and never at the top or at 0 left', () => {
+    const at = (cases: number): LevelInfo => ({ ...silver, cases });
+    const almost = (cases: number) => run({ plan: { limit: 5, used: 1 }, level: at(cases) }).model.level!.almost;
+    expect(almost(8)).toBe(false);
+    expect(almost(21)).toBe(false); // 4 to go
+    expect(almost(22)).toBe(true); // 3 to go
+    expect(almost(24)).toBe(true); // 1 to go
+    expect(almost(25)).toBe(false); // reached (the server would already have moved the level)
+    expect(run({ plan: { limit: 5, used: 1 }, level: gold }).model.level!.almost).toBe(false);
   });
 
   it('is null while the standing is not known', () => {

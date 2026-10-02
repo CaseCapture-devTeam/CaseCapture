@@ -39,8 +39,6 @@ export interface Bar {
   note: BarNote;
   /** For a used-up bar: the bar that takes over now (null = nothing does). */
   followOn: BarId | null;
-  /** Gift cases earned so far, shown on one bar only (the first of free cases, extra cases, credits). */
-  gifts: number | null;
   action: BarAction | null;
 }
 
@@ -55,6 +53,8 @@ export interface LevelModel {
   cases: number;
   next: { name: string; remaining: number; giftCredits: number; minCases: number } | null;
   pct: number;
+  /** Only a few cases to the next level: the line gets an encouraging wording and the bar an amber spark. */
+  almost: boolean;
 }
 
 export interface Medal {
@@ -73,6 +73,8 @@ export interface HeroModel {
   next: BarId | null;
   notices: Notice[];
   level: LevelModel | null;
+  /** Gift cases earned so far (from the server's wallet answer); null when not known or none. */
+  giftsEarned: number | null;
   /** Null when celebrations are off or there is nothing to show. */
   streak: { weeks: number; doneThisWeek: boolean } | null;
   /** Null when celebrations are off. */
@@ -107,6 +109,9 @@ export interface HeroInput {
   /** Exported cases on this device (used for the badges when there is no level). */
   casesCount: number;
 }
+
+/** This many cases (or fewer) to the next level is "almost there". */
+export const ALMOST_THERE = 3;
 
 /** Medals, in cases. */
 export const MEDALS = [1, 10, 25, 50, 100] as const;
@@ -163,7 +168,6 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
     endsAt: null,
     note: null,
     followOn: null,
-    gifts: null,
     action: null,
   });
 
@@ -228,11 +232,6 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
     if (bar.id === 'trial') bar.note = 'trialFinished';
   }
 
-  if (input.giftsEarned !== null && input.giftsEarned > 0) {
-    const holder = bars.find((b) => b.id === 'trial') ?? bars.find((b) => b.id === 'pack') ?? bars.find((b) => b.id === 'credits') ?? null;
-    if (holder) holder.gifts = input.giftsEarned;
-  }
-
   const unlimited = bars.some((b) => b.unlimited);
   const total = unlimited ? 'unlimited' : bars.reduce((sum, b) => sum + (b.left ?? 0), 0);
 
@@ -250,6 +249,7 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
       cases: p.cases,
       next: p.next ? { name: p.next.name, remaining: p.next.remaining, giftCredits: p.next.giftCredits, minCases: input.level.next!.minCases } : null,
       pct: p.pct,
+      almost: !!p.next && p.next.remaining > 0 && p.next.remaining <= ALMOST_THERE,
     };
   }
 
@@ -261,6 +261,7 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
     next: next ? next.id : null,
     notices,
     level,
+    giftsEarned: input.giftsEarned !== null && input.giftsEarned > 0 ? input.giftsEarned : null,
     streak: input.celebrations && input.streak.weeks > 0 ? { weeks: input.streak.weeks, doneThisWeek: input.streak.doneThisWeek } : null,
     badges: input.celebrations ? medalsFor(medalCount) : null,
   };

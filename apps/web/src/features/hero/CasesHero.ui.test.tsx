@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ENGAGEMENT_SETTINGS, DEFAULT_GLOBAL_FEATURES, type LevelInfo, type LicenceClaims, type ReferralDto, type SubscriptionResponse, type WalletResponse } from '@casecapture/shared';
 import i18n from '@/i18n';
-import { closeUserDb, deleteUserDb, kvSet, openUserDb } from '@/storage/db';
+import { closeUserDb, deleteUserDb, kvDelete, kvGet, kvSet, openUserDb } from '@/storage/db';
 import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useBilling } from '@/features/billing/store';
@@ -14,6 +14,8 @@ import { useNewCase } from '@/features/cases/newCase';
 import { useSettings } from '@/app/stores';
 import { weekKey, WEEKS_KEY } from '@/features/engagement/weekStreak';
 import { CasesHero } from './CasesHero';
+import { GIFTS_SEEN_KEY, MEDAL_SEEN_KEY } from './useRewards';
+import { useGiftSignals, type GiftAck } from './rewardSignals';
 
 const DAY = 24 * 60 * 60 * 1000;
 const READY: ReferralDto = { enabled: true, code: 'ACDEF34', link: 'http://x/register?ref=ACDEF34', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export', rewardedThisMonth: 0, invited: 0, joined: 0 };
@@ -103,7 +105,8 @@ beforeEach(async () => {
   useNewCase.setState({ show: showNew });
   useSettings.setState({ doctor: '' });
   useReferral.setState({ load: vi.fn(async () => undefined), data: READY, state: 'ready' });
-  useBilling.setState({ subscription: null, wallet: null, plans: null, subState: { status: 'idle', error: null } });
+  useBilling.setState({ subscription: null, wallet: null, plans: null, notifications: [], subState: { status: 'idle', error: null } });
+  useGiftSignals.setState({ signals: [] });
   useCheckout.setState({ target: null });
   useSession.setState({ licence: null, online: true });
 });
@@ -355,7 +358,7 @@ describe('CasesHero on the Plans page', () => {
     expect(text()).toContain('Next: Pro Plus starts');
     expect(text()).toContain('Your credits are below zero');
     expect(bar('plan').textContent).toContain('Pro');
-    expect(bar('credits').textContent).toContain('4 gift cases earned so far');
+    expect($('[data-testid="gifts-earned"]')!.textContent).toBe('4 gift cases earned so far');
     expect(host!.querySelector('[role="alert"]')).not.toBeNull();
   });
 
@@ -370,5 +373,251 @@ describe('CasesHero on the Plans page', () => {
     expect($('[role="alert"]')!.textContent).toContain('We could not load your plan');
     await act(async () => button('Try again')!.click());
     expect(retry).toHaveBeenCalledTimes(1);
+  });
+});
+
+/* ------------------------------ the compact layout ------------------------------ */
+
+describe('CasesHero compact layout', () => {
+  it('top line, in order: logo mark, greeting, the total, the invite chip, New case', async () => {
+    useSettings.setState({ doctor: 'Yousef' });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    const top = $('[data-testid="hero-top"]')!;
+    const logo = top.querySelector('svg[aria-label="CaseCapture"]');
+    const parts = [logo, top.querySelector('h1'), top.querySelector('[aria-live="polite"]'), top.querySelector('[data-invite-chip]'), [...top.querySelectorAll('button')].find((b) => /new case/i.test(b.textContent ?? ''))];
+    expect(parts.every(Boolean)).toBe(true);
+    for (let i = 0; i < parts.length - 1; i++) expect(parts[i]!.compareDocumentPosition(parts[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
+    // The mark, not the full logo: a roughly square view box.
+    const [, , w, h] = logo!.getAttribute('viewBox')!.split(' ').map(Number);
+    expect(w! / h!).toBeLessThan(1.6);
+    // Greeting and total share one line group.
+    expect(top.querySelector('h1')!.parentElement).toBe(top.querySelector('[aria-live="polite"]')!.parentElement);
+  });
+
+  it('the body is two columns from 768px up: bars on the left, the rewards box on the right, no width cap', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    const body = $('[data-testid="hero-body"]')!;
+    expect(body.className).toContain('md:grid-cols-[1.2fr_1fr]');
+    expect(body.children).toHaveLength(2);
+    expect(body.children[0]).toBe($('[data-testid="hero-bars"]'));
+    expect(body.children[1]).toBe($('[data-testid="rewards"]'));
+    expect(host!.innerHTML).not.toContain('max-w-[720px]');
+  });
+
+  it('without anything to reward (no level, celebrations off) the bars take the whole width', async () => {
+    setup({ plan: { limit: 5, used: 1 } }, { celebrations: false });
+    await render();
+    expect($('[data-testid="rewards"]')).toBeNull();
+    expect($('[data-testid="hero-body"]')!.className).not.toContain('grid-cols-[');
+  });
+
+  it('each bar is a tight block: name and value on one row, then one line with the info, the tag and the pill button', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    const plan = bar('plan');
+    const renew = plan.querySelector<HTMLElement>('[data-testid="action-plan-renew"]')!;
+    const info = [...plan.querySelectorAll('p')].find((p) => /Used up/.test(p.textContent ?? ''))!;
+    expect(renew.parentElement).toBe(info.parentElement);
+    expect(info.textContent).toMatch(/^ends \d+ \w+ · Used up, now using your credits$/);
+    const recharge = bar('credits').querySelector<HTMLElement>('[data-testid="action-credits-recharge"]')!;
+    const line = recharge.parentElement!;
+    expect(line.textContent).toContain('Never expire');
+    expect(line.textContent).toContain('Next case uses this');
+    // Looks like a small pill but keeps a 44px touch target (28px + 8px above and below).
+    expect(renew.className).toContain('h-7');
+    expect(renew.className).toContain('after:-inset-y-2');
+    // Slim 6px bars.
+    expect(plan.querySelector('[role="progressbar"]')!.className).toContain('h-1.5');
+  });
+
+  it('the Plans page uses the same body, with the total first and no greeting', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render('plans');
+    expect($('[data-testid="hero-top"]')).toBeNull();
+    expect($('[data-testid="hero-body"]')!.className).toContain('md:grid-cols-[1.2fr_1fr]');
+    expect(host!.querySelector('section')!.firstElementChild!.getAttribute('aria-live')).toBe('polite');
+    expect($('[data-testid="rewards"]')).not.toBeNull();
+  });
+});
+
+/* ------------------------------ the rewards box ------------------------------ */
+
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+const referral = (id: string, agoMs = 60_000, credits = 2, role = 'inviter') => ({ id, type: 'referral_reward', data: { role, credits, amount: credits * 500, trigger: 'first_export' }, readAt: null, createdAt: ago(agoMs) });
+const levelGift = (id: string, agoMs = 60_000) => ({ id, type: 'level_reached', data: { level: 'silver', giftCredits: 2 }, readAt: null, createdAt: ago(agoMs) });
+const seen = (ack: Partial<GiftAck> = {}) => kvSet(GIFTS_SEEN_KEY, { ids: [], at: Date.now() - 24 * 3600_000, ...ack });
+const withGifts = (list: unknown[]) => useBilling.setState({ notifications: list as never });
+const remount = async () => {
+  act(() => root?.unmount());
+  host!.remove();
+  await render();
+};
+
+describe('CasesHero rewards box', () => {
+  it('a new gift: the box glows, a highlight row says what and why, and the credits bar pulses once', async () => {
+    await seen();
+    withGifts([referral('a')]);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    const box = $('[data-testid="rewards"]')!;
+    expect(box.hasAttribute('data-glow')).toBe(true);
+    expect(box.className).toContain('hero-glow');
+    expect(box.querySelector('.hero-glow-shine')).not.toBeNull();
+    const row = $('[data-testid="gift-row"]')!;
+    expect(row.getAttribute('role')).toBe('status');
+    expect(row.textContent).toContain('+2 free cases');
+    expect(row.textContent).toContain('For inviting a colleague');
+    expect(row.querySelector('button')!.textContent).toBe('Got it');
+    expect(bar('credits').querySelector('[data-pct]')!.className).toContain('hero-pulse');
+    expect(bar('plan').querySelector('[data-pct]')!.className).not.toContain('hero-pulse');
+  });
+
+  it('Got it acknowledges: the row and the glow go, it is remembered on the device, and the same gift never glows again', async () => {
+    await seen();
+    withGifts([referral('a')]);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    await act(async () => $('[data-testid="gift-got-it"]')!.click());
+    await act(async () => new Promise((r) => setTimeout(r, 80)));
+    expect($('[data-testid="gift-row"]')).toBeNull();
+    expect($('[data-testid="rewards"]')!.hasAttribute('data-glow')).toBe(false);
+    expect((await kvGet<GiftAck | null>(GIFTS_SEEN_KEY, null))!.ids).toEqual(['n:a']);
+    // Come back later (a fresh mount, the same notification delivered again): nothing glows.
+    await remount();
+    expect($('[data-testid="gift-row"]')).toBeNull();
+    // A different, newer gift does.
+    withGifts([referral('a'), levelGift('b', 10_000)]);
+    await remount();
+    expect($('[data-testid="gift-total"]')!.textContent).toBe('+2 free cases');
+    expect($('[data-testid="gift-row"]')!.textContent).toContain('You reached Silver');
+  });
+
+  it('several gifts stack into one total with at most three reasons, then "and N more"', async () => {
+    await seen();
+    withGifts([referral('a', 50_000), levelGift('b', 40_000), referral('c', 30_000, 1, 'invitee'), referral('d', 20_000, 3), referral('e', 10_000)]);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    expect($('[data-testid="gift-total"]')!.textContent).toBe('+10 free cases');
+    expect(host!.querySelectorAll('[data-testid="gift-line"]')).toHaveLength(3);
+    expect($('[data-testid="gift-more"]')!.textContent).toBe('and 2 more');
+    expect($('[data-testid="gift-line"]')!.textContent).toBe('+2 · For inviting a colleague'); // newest first
+  });
+
+  it('the same gift from the notification and the wallet ledger shows once', async () => {
+    await seen();
+    withGifts([referral('a')]);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    const ledger = [{ id: 'row1', kind: 'bonus', amount: 1000, caseRef: null, cycle: null, paymentRequestId: null, levelId: null, createdAt: ago(55_000) }];
+    useBilling.setState({ wallet: { balance: 6000, negative: false, pricePerCase: 500, casesLeft: 12, enabled: true, minTopup: 5000, topupAmounts: [], tiers: [], level: null, currency: 'EGP', ledger } as WalletResponse });
+    await render();
+    expect($('[data-testid="gift-total"]')!.textContent).toBe('+2 free cases');
+    expect(host!.querySelectorAll('[data-testid="gift-line"]')).toHaveLength(1);
+  });
+
+  it('a gift pushed by another feature (a campaign) shows with its own words', async () => {
+    await seen();
+    useGiftSignals.setState({ signals: [{ ids: ['campaign:eid'], cases: 3, reason: 'campaign', label: 'Eid gift', at: Date.now() - 1000 }] });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    expect($('[data-testid="gift-total"]')!.textContent).toBe('+3 free cases');
+    expect($('[data-testid="gift-row"]')!.textContent).toContain('Eid gift');
+  });
+
+  it('gifts already acknowledged, or older than the first-run window, do not show', async () => {
+    await seen({ ids: ['n:a'] });
+    withGifts([referral('a'), referral('old', 3 * 24 * 3600_000)]);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    expect($('[data-testid="gift-row"]')).toBeNull();
+  });
+
+  it('with no note on the device yet, the first look counts the last day only and then remembers', async () => {
+    withGifts([referral('new', 3 * 3600_000), referral('old', 3 * 24 * 3600_000)]);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    expect($('[data-testid="gift-total"]')!.textContent).toBe('+2 free cases');
+    expect(await kvGet(GIFTS_SEEN_KEY, null)).not.toBeNull();
+  });
+
+  it('celebrations off: no glow, no streak, no medals, no pulse; the plain gift row still shows as information', async () => {
+    await seen();
+    withGifts([referral('a')]);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER }, { celebrations: false });
+    await render();
+    const box = $('[data-testid="rewards"]')!;
+    expect(box.hasAttribute('data-glow')).toBe(false);
+    expect(box.className).not.toContain('hero-glow');
+    expect(box.querySelector('.hero-glow-shine')).toBeNull();
+    expect($('[data-testid="gift-row"]')).not.toBeNull();
+    expect($('[data-testid="streak"]')).toBeNull();
+    expect($('[data-testid="medals"]')).toBeNull();
+    expect(bar('credits').querySelector('[data-pct]')!.className).not.toContain('hero-pulse');
+  });
+
+  it('almost there: 3 or fewer cases to the next level reads encouraging and the bar gets a spark; further away it does not', async () => {
+    setup({ plan: { limit: 5, used: 1 }, level: { ...SILVER, cases: 23 } });
+    await render();
+    const level = $('[data-testid="level-bar"]')!;
+    expect(level.textContent).toContain('Only 2 more cases to Silver: +2 free cases');
+    expect(level.hasAttribute('data-almost')).toBe(true);
+    expect($('[data-testid="level-spark"]')).not.toBeNull();
+    act(() => root?.unmount());
+    host!.remove();
+    setup({ plan: { limit: 5, used: 1 }, level: { ...SILVER, cases: 20 } });
+    await render();
+    expect($('[data-testid="level-bar"]')!.textContent).toContain('5 more cases to Silver');
+    expect($('[data-testid="level-spark"]')).toBeNull();
+  });
+
+  it('a medal reached since the last visit shines once; the first visit ever does not, and notes where the dentist stands', async () => {
+    await kvSet(MEDAL_SEEN_KEY, 10);
+    setup({ plan: { limit: 5, used: 1 }, level: { ...SILVER, cases: 26 } });
+    await render();
+    const fresh = host!.querySelector<HTMLElement>('[data-medal][data-new]')!;
+    expect(fresh.dataset.medal).toBe('25');
+    expect(fresh.className).toContain('hero-medal-new');
+    await kvSet(MEDAL_SEEN_KEY, 25);
+    await remount();
+    expect(host!.querySelector('[data-new]')).toBeNull();
+    // First ever look: nothing shines, and the highest medal is remembered.
+    await kvDelete(MEDAL_SEEN_KEY);
+    await remount();
+    expect(host!.querySelector('[data-new]')).toBeNull();
+    expect(await kvGet(MEDAL_SEEN_KEY, null)).toBe(25);
+  });
+
+  it('works in Arabic: gift total and reasons use Arabic plurals', async () => {
+    await i18n.changeLanguage('ar');
+    await seen();
+    withGifts([referral('a', 20_000, 2), levelGift('b', 10_000)]);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: { ...SILVER, cases: 23 } });
+    await render();
+    expect($('[data-testid="gift-total"]')!.textContent).toBe(i18n.t('hero.giftTotal', { count: 4 }));
+    expect($('[data-testid="gift-total"]')!.textContent).toBe('+4 حالات مجانية');
+    expect($('[data-testid="gift-row"]')!.textContent).toContain('وصلت إلى فضي');
+    expect($('[data-testid="gift-row"]')!.textContent).toContain('لأنك دعوت زميلًا');
+    expect($('[data-testid="level-bar"]')!.textContent).toContain('بقيت حالتان فقط للوصول إلى فضي');
+    expect(button(i18n.t('hero.gotIt'))).toBeDefined();
+    await i18n.changeLanguage('en');
+  });
+});
+
+/* ------------------------------ reduced motion ------------------------------ */
+
+describe('reduced motion', () => {
+  it('bars are drawn at their width at once (no first-paint grow); with motion allowed they start empty', async () => {
+    const { renderToString } = await import('react-dom/server');
+    const { I18nextProvider } = await import('react-i18next');
+    const { SourceBar } = await import('./SourceBar');
+    const bar = { id: 'plan', planName: 'Pro', unit: 'cases', left: 3, max: 5, showOf: true, pct: 60, tone: 'normal', isNext: false, unlimited: false, endsAt: null, note: null, followOn: null, action: null } as never;
+    const html = () => renderToString(<I18nextProvider i18n={i18n}><SourceBar bar={bar} index={0} pulse={false} offline={false} onAction={() => undefined} /></I18nextProvider>);
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
+    expect(html()).toContain('width:60%');
+    window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
+    expect(html()).toContain('width:0%');
+    window.matchMedia = real;
   });
 });

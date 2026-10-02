@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { CalendarClock, Plus, RefreshCw, TriangleAlert } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { BrandLogo } from '@/ui/BrandLogo';
+import { useMediaQuery } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { useSettings } from '@/app/stores';
 import { useBilling } from '@/features/billing/store';
@@ -11,10 +12,10 @@ import { openTopupCheckout, useCheckout } from '@/features/billing/checkoutStore
 import { formatDate } from '@/features/billing/logic';
 import { useNewCase } from '@/features/cases/newCase';
 import { InviteChip } from '@/features/referral/InviteChip';
-import { LevelBar } from './LevelBar';
 import { HeroAction, SourceBar } from './SourceBar';
-import { MedalRow, StreakLine } from './StreakBadges';
+import { RewardsBox, hasRewards } from './RewardsBox';
 import { useCasesHero } from './useCasesHero';
+import { useRewards } from './useRewards';
 import type { Bar, BarAction, BarId, HeroModel } from './heroModel';
 
 export type CasesHeroVariant = 'home' | 'plans';
@@ -38,8 +39,11 @@ const writeSeen = (seen: Seen) => {
   }
 };
 
-/** The bars whose number changed since this tab last saw them (an export just used one), so they can pulse once. */
-function usePulse(model: HeroModel | null): ReadonlySet<BarId> {
+/**
+ * The bars that pulse once: those whose number changed since this tab last saw them (an export just used one), and the credits
+ * bar when a new gift is on show (`giftPulse`).
+ */
+function usePulse(model: HeroModel | null, giftPulse: boolean): ReadonlySet<BarId> {
   const [pulse, setPulse] = useState<ReadonlySet<BarId>>(() => new Set());
   const seen = useRef<Seen | null | undefined>(undefined);
   const signature = model ? model.bars.map((b) => `${b.id}:${b.left ?? 'u'}`).join('|') : '';
@@ -58,6 +62,20 @@ function usePulse(model: HeroModel | null): ReadonlySet<BarId> {
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the signature is the model's numbers
   }, [signature]);
+
+  // A new gift arrived: the credits bar pulses once too (only when the gift first shows).
+  const gifted = useRef(false);
+  useEffect(() => {
+    if (!giftPulse) {
+      gifted.current = false;
+      return;
+    }
+    if (gifted.current) return;
+    gifted.current = true;
+    setPulse((p) => new Set([...p, 'credits']));
+    const id = window.setTimeout(() => setPulse(new Set()), 1200);
+    return () => window.clearTimeout(id);
+  }, [giftPulse]);
   return pulse;
 }
 
@@ -70,10 +88,11 @@ export function greetingFor(greet: string, doctor: string, ar: boolean): string 
 }
 
 /**
- * "Your cases": the one welcoming navy box that says how many cases the dentist can still make and where they come from, with
- * a bar per source in the order the app spends them. On Home (`variant="home"`) it also carries the logo, the greeting (the
- * page's h1), the New case button and the invite chip; on the Plans page (`variant="plans"`) it is just the numbers.
- * Works from the licence card on this device (no network call of its own), so it is right offline too.
+ * "Your cases": the one welcoming navy box that says how many cases the dentist can still make and where they come from.
+ * Compact: a top line (logo mark, greeting, the big total, the invite chip and New case), then two columns from 768px up:
+ * the bars (one per source, in the order the app spends them) and the rewards box (level, streak, medals, new gifts).
+ * On Home (`variant="home"`) the top line carries the greeting (the page's h1); on the Plans page (`variant="plans"`) it is just
+ * the total. Works from the licence card on this device (no network call of its own), so it is right offline too.
  */
 export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; /** Where "See plans" goes; defaults to the Plans page. */ onSeePlans?: () => void }) {
   const { t, i18n } = useTranslation();
@@ -82,8 +101,11 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
   const online = useSession((s) => s.online);
   const doctor = useSettings((s) => s.doctor);
   const showNew = useNewCase((s) => s.show);
+  const phone = useMediaQuery('(max-width: 1023px)');
   const { state, model, standing } = useCasesHero();
-  const pulse = usePulse(model);
+  const { gifts, acknowledgeGifts, shineMedal } = useRewards(model?.badges ?? null);
+  const celebrations = !!model && model.badges !== null;
+  const pulse = usePulse(model, gifts.total > 0 && celebrations);
   const titleId = useId();
   const home = variant === 'home';
   const hour = new Date().getHours();
@@ -102,7 +124,7 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
   };
 
   const total = model ? (model.total === 'unlimited' ? t('hero.totalUnlimited') : t('hero.total', { count: model.total })) : null;
-  const twoColumns = !!model && model.bars.length >= 3;
+  const rewards = !!model && hasRewards(model, gifts);
 
   return (
     <section
@@ -110,74 +132,72 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
       aria-label={home ? undefined : t('hero.label')}
       aria-busy={state === 'loading' || undefined}
       data-variant={variant}
-      className="cases-hero relative overflow-hidden rounded-[var(--radius)] bg-grad-hero p-5 text-white shadow-sm sm:p-7 lg:p-8"
+      className="cases-hero relative overflow-hidden rounded-[var(--radius)] bg-grad-hero p-4 text-white shadow-sm sm:p-5"
     >
-      {home && (
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
-          <div className="min-w-0">
-            <BrandLogo variant="full" tone="onDark" className="h-9 w-auto sm:h-11" />
-            <h1 id={titleId} className="mt-4 text-[20px] font-semibold leading-snug sm:text-[22px]">
+      {home ? (
+        <div data-testid="hero-top" className="flex flex-wrap items-center gap-x-3 gap-y-3">
+          <BrandLogo variant="mark" tone="onDark" className="h-9 w-auto shrink-0 sm:h-10" />
+          <div className="flex min-w-0 flex-1 basis-56 flex-wrap items-baseline gap-x-3">
+            <h1 id={titleId} className="text-[13.5px] font-medium leading-snug sm:text-[14px]">
               {greetingFor(greet, doctor, ar)}
             </h1>
             <TotalLine text={total} />
           </div>
-          <div className="flex flex-col gap-3 lg:items-end">
+          <div className="flex w-full items-center gap-1.5 sm:w-auto sm:gap-2">
+            <div className="min-w-0 shrink">
+              <InviteChip compact={phone} />
+            </div>
             <button
               type="button"
               onClick={showNew}
               className={cx(
-                'inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-white px-6 text-[15.5px] font-bold text-rail shadow-sm lg:w-auto',
+                'inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3 text-[14.5px] font-bold text-rail shadow-sm sm:flex-none sm:px-5 sm:text-[15px]',
                 'transition-[background-color,transform] duration-150 hover:bg-white/90 active:translate-y-px',
               )}
             >
-              <Plus className="size-5" aria-hidden />
+              <Plus className="size-[18px]" aria-hidden />
               {t('nav.newCase')}
             </button>
-            <InviteChip className="self-start lg:self-end" />
           </div>
         </div>
+      ) : (
+        <TotalLine text={total} />
       )}
-      {!home && <TotalLine text={total} first />}
 
       {state === 'ready' && model ? (
         <>
           {model.notices.length > 0 && (
-            <div className="mt-5 flex flex-col gap-2.5">
+            <div className="mt-3 flex flex-col gap-2">
               {model.notices.map((n) => (
                 <Notice key={n.kind} notice={n} online={online} onRecharge={() => act('recharge')} onPlans={seePlans} />
               ))}
             </div>
           )}
-          <div className={cx('mt-6 grid gap-x-10 gap-y-5', twoColumns ? 'lg:grid-cols-2' : 'lg:max-w-[720px]')} data-testid="hero-bars">
-            {model.bars.map((bar, i) => (
-              <SourceBar key={bar.id} bar={bar} index={i} pulse={pulse.has(bar.id)} offline={!online} onAction={(a) => act(a)} />
-            ))}
-          </div>
-          {(model.level || model.streak || model.badges) && (
-            <div className="mt-6 space-y-4 rounded-xl bg-rail/45 p-4 ring-1 ring-white/20 sm:p-5" data-testid="hero-footer">
-              {model.level && <LevelBar level={model.level} />}
-              {(model.streak || model.badges) && (
-                <div className={cx('flex flex-wrap items-center justify-between gap-x-6 gap-y-3', model.level && 'border-t border-white/20 pt-4')}>
-                  {model.streak ? <StreakLine streak={model.streak} /> : <span />}
-                  {model.badges && <MedalRow medals={model.badges} />}
-                </div>
-              )}
+          <div className={cx('mt-4 grid gap-4', rewards && 'md:grid-cols-[1.2fr_1fr] md:items-start')} data-testid="hero-body">
+            <div className="flex min-w-0 flex-col gap-3" data-testid="hero-bars">
+              {model.bars.map((bar, i) => (
+                <SourceBar key={bar.id} bar={bar} index={i} pulse={pulse.has(bar.id)} offline={!online} onAction={(a) => act(a)} />
+              ))}
             </div>
-          )}
+            {rewards && <RewardsBox model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} onGotIt={acknowledgeGifts} />}
+          </div>
         </>
       ) : state === 'error' ? (
-        <div role="alert" className="mt-5 flex flex-col items-start gap-3">
-          <p className="text-[14.5px] font-medium">{t('hero.loadFailed')}</p>
+        <div role="alert" className="mt-3 flex flex-col items-start gap-3">
+          <p className="text-[14px] font-medium">{t('hero.loadFailed')}</p>
           <HeroAction onClick={() => void useBilling.getState().loadSubscription()}>
-            <RefreshCw className="me-2 size-4" aria-hidden />
+            <RefreshCw className="me-1.5 size-3.5" aria-hidden />
             {t('common.retry')}
           </HeroAction>
         </div>
       ) : (
-        <div className="mt-6 grid animate-pulse gap-4 motion-reduce:animate-none lg:max-w-[720px]" role="status" aria-label={t('hero.loading')}>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-11 rounded-lg bg-white/15" />
-          ))}
+        <div className="mt-4 grid animate-pulse gap-3 motion-reduce:animate-none md:grid-cols-[1.2fr_1fr]" role="status" aria-label={t('hero.loading')}>
+          <div className="grid gap-3">
+            {[0, 1].map((i) => (
+              <div key={i} className="h-10 rounded-lg bg-white/15" />
+            ))}
+          </div>
+          <div className="hidden h-24 rounded-xl bg-white/10 md:block" />
         </div>
       )}
     </section>
@@ -185,17 +205,17 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
 }
 
 /** The big number: "12 cases ready to use". It is announced politely when it changes (an export, a recharge). */
-function TotalLine({ text, first = false }: { text: string | null; first?: boolean }) {
+function TotalLine({ text }: { text: string | null }) {
   return (
-    <p aria-live="polite" dir="auto" className={cx('text-[26px] font-bold leading-tight tracking-[-0.02em] tnum sm:text-[38px]', first ? '' : 'mt-1')}>
-      {text ?? <span className="inline-block h-9 w-56 max-w-full animate-pulse rounded-lg bg-white/15 align-middle motion-reduce:animate-none" />}
+    <p aria-live="polite" dir="auto" className="text-[20px] font-bold leading-tight tracking-[-0.02em] tnum sm:text-[24px]">
+      {text ?? <span className="inline-block h-6 w-48 max-w-full animate-pulse rounded-lg bg-white/15 align-middle motion-reduce:animate-none" />}
     </p>
   );
 }
 
 function Notice({ notice, online, onRecharge, onPlans }: { notice: HeroModel['notices'][number]; online: boolean; onRecharge: () => void; onPlans: () => void }) {
   const { t, i18n } = useTranslation();
-  const box = 'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl bg-rail/45 px-4 py-3 text-[13.5px] font-medium ring-1 ring-white/20';
+  const box = 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-lg bg-rail/45 px-3 py-2 text-[13px] font-medium ring-1 ring-white/20';
   if (notice.kind === 'nextPlan') {
     return (
       <p className={box}>

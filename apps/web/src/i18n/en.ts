@@ -444,6 +444,14 @@ const en = {
     streakKeep: 'Export a case this week to keep it going', streakDone: 'This week is done',
     badges: 'Milestones', medalReached: '{{label}}: reached', medalToGo: '{{label}}: {{remaining}} to go',
     offline: 'Needs an internet connection',
+    rewards: 'Rewards', gotIt: 'Got it',
+    giftTotal_one: '+{{count}} free case', giftTotal_other: '+{{count}} free cases',
+    giftReason: {
+      invite: 'For inviting a colleague', invited: 'A welcome gift for joining', level: 'You reached {{name}}',
+      campaign: 'A gift from CaseCapture', granted: 'A gift from CaseCapture', gift: 'A gift from CaseCapture',
+    },
+    giftMore_one: 'and {{count}} more', giftMore_other: 'and {{count}} more',
+    almostThere_one: 'Only {{count}} more case to {{name}}', almostThere_other: 'Only {{count}} more cases to {{name}}',
   },
   invite: {
     title: 'Invite a colleague', cases_one: '{{count}} free case', cases_other: '{{count}} free cases',
