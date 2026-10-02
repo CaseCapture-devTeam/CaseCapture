@@ -617,6 +617,9 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
           <Field label={t('console.settings.referralInvitee')} htmlFor="ref-invitee">
             <Input id="ref-invitee" type="number" min={0} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.referrals.inviteeCredits) ? '' : draft.referrals.inviteeCredits} onChange={(e) => setReferrals({ inviteeCredits: whole(e.target.value) })} />
           </Field>
+          <Field label={t('console.settings.referralMonthlyCap')} htmlFor="ref-cap" hint={t('console.settings.referralMonthlyCapHelp')} className="sm:col-span-2">
+            <Input id="ref-cap" type="number" min={0} max={1000} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.referrals.monthlyCap) ? '' : draft.referrals.monthlyCap} onChange={(e) => setReferrals({ monthlyCap: whole(e.target.value) })} />
+          </Field>
         </div>
         <p className="mt-2 text-[13px] text-ink-3">{t('console.settings.referralNote')}</p>
         <ErrorLine code={referralError ? 'referral_invalid' : undefined} />

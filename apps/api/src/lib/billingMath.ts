@@ -15,6 +15,12 @@ import type { BillingCycle } from '@casecapture/shared';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Start (ms, UTC) of the calendar month that contains `ms`, moved by `offsetMonths` months. */
+export function utcMonthStart(ms: number, offsetMonths = 0): number {
+  const d = new Date(ms);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offsetMonths, 1);
+}
+
 export function periodDays(billing: BillingCycle): number {
   return billing === 'yearly' ? 365 : 30;
 }

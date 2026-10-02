@@ -26,6 +26,8 @@ export const LEGACY_CREDITS = {
 
 export async function seedLegacyTestCatalog(handle: Pick<DbHandle, 'db'>): Promise<void> {
   await handle.db.delete(plans).where(eq(plans.code, 'monthly'));
+  // The old tests were written for a 3-case trial; the real default is now 1 (tests with `simpleCatalogue: true` see the real default).
+  await handle.db.update(appSettings).set({ value: 3 }).where(eq(appSettings.key, 'trial_cases'));
   await handle.db.insert(appSettings).values({ key: 'credits', value: LEGACY_CREDITS }).onConflictDoNothing({ target: appSettings.key });
   await handle.db
     .insert(plans)

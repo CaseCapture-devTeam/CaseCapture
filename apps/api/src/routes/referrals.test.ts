@@ -1,10 +1,17 @@
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ENGAGEMENT_SETTINGS, REFERRAL_CODE_ALPHABET, ledgerBalance, makeReferralCode, normalizeReferralCode } from '@casecapture/shared';
+import { DEFAULT_ENGAGEMENT_SETTINGS, REFERRAL_CODE_ALPHABET, ledgerBalance, makeReferralCode, normalizeReferralCode, verifyLicence } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
-import { api, json, makeUser, submitPlanRequest, submitTopupRequest } from '../test/adminHelpers.js';
-import { adminAuditLog, notifications, referralRewards, users, walletLedger } from '../db/schema.js';
-import { ensureReferralCode } from '../services/referrals.js';
+import { api, json, licenceOf, makeUser, submitPlanRequest, submitTopupRequest } from '../test/adminHelpers.js';
+import { adminAuditLog, appSettings, notifications, quotaLedger, referralRewards, users, walletLedger } from '../db/schema.js';
+import { runAtomic } from '../db/atomic.js';
+import { DAY_MS, utcMonthStart } from '../lib/billingMath.js';
+import { ensureReferralCode, referralRewardOnChargeStmts } from '../services/referrals.js';
+import { chargeCaseStmts } from '../services/quota.js';
+import { getAppSettings } from '../services/settings.js';
+import { getEntitlement } from '../services/entitlement.js';
+import { getCreditsSettings } from '../services/consoleSettings.js';
 
 const approve = (ctx: TestContext, token: string, id: string) => api(ctx, token, `/v1/admin/payment-requests/${id}/approve`, { method: 'POST' });
 const registerBody = (ref?: string, n = 1) => ({ name: `Dr Test ${n}`, phone: `0101234567${n}`, email: `ref${n}@example.com`, password: 'goodpass1', ...(ref === undefined ? {} : { ref }) });
@@ -59,7 +66,7 @@ describe('referral codes', () => {
     expect(before!.c).toBeNull();
 
     const first = await json(await api(ctx, a.token, '/v1/referral'));
-    expect(first).toMatchObject({ enabled: true, inviterCredits: 3, inviteeCredits: 3, invited: 0, joined: 0 });
+    expect(first).toMatchObject({ enabled: true, inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, rewardedThisMonth: 0, invited: 0, joined: 0 });
     expect(first.code).toMatch(/^[A-Z0-9]{7}$/);
     expect(first.link).toBe(`http://localhost:5173/register?ref=${first.code}`);
     const again = await json(await api(ctx, a.token, '/v1/referral'));
@@ -135,153 +142,354 @@ describe('sign-up with an invite code', () => {
   });
 });
 
+/** The invited dentist exports a case: a new case reference, charged online (this is what "export" means to the server). */
+const exportCase = (ctx: TestContext, token: string, caseRef: string = randomUUID()) => api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first' } });
+
+const notesOf = async (ctx: TestContext, userId: string) => (await ctx.db.select().from(notifications).where(eq(notifications.userId, userId))).filter((n) => n.type === 'referral_reward');
+
+/** A fixed, future time inside a calendar month (UTC), so tests do not depend on the day they run. */
+const midMonth = (ctx: TestContext, monthsAhead: number) => utcMonthStart(ctx.now(), monthsAhead) + 10 * DAY_MS;
+
 describe('the reward', () => {
-  it('pays both once when the invitee FIRST payment (a plan) is approved: ledger, balances, row, notices and no second reward', async () => {
+  it('pays both when the invitee exports their FIRST case: ledger, balances, row, notices; the invitee payment path pays nothing', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const owner = await makeUser(ctx, 'owner');
     const { inviter, invitee } = await invitedPair(ctx);
 
-    const first = await submitPlanRequest(ctx, invitee.token, 'monthly', 'monthly');
-    const res = await approve(ctx, owner.token, first.id);
+    const res = await exportCase(ctx, invitee.token);
     expect(res.status).toBe(200);
+    expect(await json(res)).toMatchObject({ source: 'trial', alreadyCharged: false });
 
-    for (const [who, side] of [[invitee, 'invitee'], [inviter, 'inviter']] as const) {
+    // Defaults: the inviter gets 2 credits (2000 piasters at 10 EGP), the new dentist 1 credit.
+    const expected = [[invitee, 'invitee', 1000, 1], [inviter, 'inviter', 2000, 2]] as const;
+    for (const [who, side, amount, credits] of expected) {
       const rows = await rewardRows(ctx, who.id);
-      expect(rows.map((r) => [r.kind, r.amount, r.reason])).toEqual([['bonus', 3000, `referral:${side}:${invitee.id}`]]);
-      expect(await balanceOf(ctx, who.id)).toBe(3000);
+      expect(rows.map((r) => [r.kind, r.amount, r.reason])).toEqual([['bonus', amount, `referral:${side}:${invitee.id}`]]);
+      expect(await balanceOf(ctx, who.id)).toBe(amount);
       await expectBalancesMatchLedger(ctx, who.id);
-      const notes = (await ctx.db.select().from(notifications).where(eq(notifications.userId, who.id))).filter((n) => n.type === 'referral_reward');
+      const notes = await notesOf(ctx, who.id);
       expect(notes).toHaveLength(1);
-      expect(notes[0]!.data).toEqual({ role: side, credits: 3, amount: 3000 });
+      expect(notes[0]!.data).toEqual({ role: side, credits, amount });
     }
     const rewards = await ctx.db.select().from(referralRewards);
     expect(rewards).toHaveLength(1);
-    expect(rewards[0]).toMatchObject({ inviterId: inviter.id, inviteeId: invitee.id, paymentRequestId: first.id, inviterAmount: 3000, inviteeAmount: 3000 });
+    expect(rewards[0]).toMatchObject({ inviterId: inviter.id, inviteeId: invitee.id, paymentRequestId: null, inviterAmount: 2000, inviteeAmount: 1000 });
 
-    // The invitee's SECOND payment pays nothing more.
-    const second = await submitTopupRequest(ctx, invitee.token, 5000);
-    expect((await approve(ctx, owner.token, second.id)).status).toBe(200);
-    expect(await rewardRows(ctx, invitee.id)).toHaveLength(1);
-    expect(await rewardRows(ctx, inviter.id)).toHaveLength(1);
-    expect(await ctx.db.select().from(referralRewards)).toHaveLength(1);
-    expect(await balanceOf(ctx, invitee.id)).toBe(5000 + 3000);
-
-    const stats = await json(await api(ctx, inviter.token, '/v1/referral'));
-    expect(stats).toMatchObject({ invited: 1, joined: 1 });
+    expect(await json(await api(ctx, inviter.token, '/v1/referral'))).toMatchObject({ invited: 1, joined: 1, rewardedThisMonth: 1 });
     await ctx.close();
   });
 
-  it('also pays on a first credit recharge, using the price per case at that moment', async () => {
+  it('pays nothing more on the second export, on a retry of the same charge, or on a later payment', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const owner = await makeUser(ctx, 'owner');
     const { inviter, invitee } = await invitedPair(ctx);
-    expect((await putEngagement(ctx, owner.token, { inviterCredits: 2, inviteeCredits: 5 })).status).toBe(200);
 
-    const req = await submitTopupRequest(ctx, invitee.token, 10_000);
-    expect((await approve(ctx, owner.token, req.id)).status).toBe(200);
-    expect(await balanceOf(ctx, invitee.id)).toBe(10_000 + 5000);
+    const caseRef = randomUUID();
+    expect((await exportCase(ctx, invitee.token, caseRef)).status).toBe(200);
+    // The same case and cycle again (a retry, or another device): a repeat, nothing is paid.
+    const retry = await exportCase(ctx, invitee.token, caseRef);
+    expect(await json(retry)).toMatchObject({ alreadyCharged: true });
+    // A second case: the invitee pays it from the credit they just received. Still one reward.
+    const second = await exportCase(ctx, invitee.token);
+    expect(second.status).toBe(200);
+    expect(await json(second)).toMatchObject({ source: 'wallet' });
+
+    expect(await ctx.db.select().from(referralRewards)).toHaveLength(1);
+    expect(await rewardRows(ctx, invitee.id)).toHaveLength(1);
+    expect(await rewardRows(ctx, inviter.id)).toHaveLength(1);
+    expect(await notesOf(ctx, invitee.id)).toHaveLength(1);
+    expect(await notesOf(ctx, inviter.id)).toHaveLength(1);
     expect(await balanceOf(ctx, inviter.id)).toBe(2000);
+    expect(await balanceOf(ctx, invitee.id)).toBe(0); // 1000 reward - 1000 for the second case
     await expectBalancesMatchLedger(ctx, invitee.id);
-    const [reward] = await ctx.db.select().from(referralRewards);
-    expect(reward).toMatchObject({ inviterAmount: 2000, inviteeAmount: 5000 });
+
+    // A payment approved afterwards does not pay a reward either.
+    const topup = await submitTopupRequest(ctx, invitee.token, 5000);
+    expect((await approve(ctx, owner.token, topup.id)).status).toBe(200);
+    expect(await ctx.db.select().from(referralRewards)).toHaveLength(1);
+    expect(await rewardRows(ctx, invitee.id)).toHaveLength(1);
+    await ctx.close();
+  });
+
+  it('approving the invitee payment no longer pays the reward', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const owner = await makeUser(ctx, 'owner');
+    const { inviter, invitee } = await invitedPair(ctx);
+
+    const plan = await submitPlanRequest(ctx, invitee.token, 'monthly', 'monthly');
+    expect((await approve(ctx, owner.token, plan.id)).status).toBe(200);
+    const topup = await submitTopupRequest(ctx, invitee.token, 5000);
+    expect((await approve(ctx, owner.token, topup.id)).status).toBe(200);
+    expect(await ctx.db.select().from(referralRewards)).toHaveLength(0);
+    expect(await rewardRows(ctx, invitee.id)).toHaveLength(0);
+    expect(await rewardRows(ctx, inviter.id)).toHaveLength(0);
+    expect(await balanceOf(ctx, inviter.id)).toBe(0);
+    expect(await balanceOf(ctx, invitee.id)).toBe(5000);
+    await ctx.close();
+  });
+
+  it('pays nothing when the charge has no allowance (402); the first charge that really happens pays', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const { inviter, invitee } = await invitedPair(ctx);
+    // The invitee's one trial case was already used (a charge recorded before, which pays no reward).
+    await ctx.db.insert(quotaLedger).values({ userId: invitee.id, caseUuid: randomUUID(), eventId: randomUUID(), source: 'trial', countedAt: new Date(ctx.now()) });
+
+    const refused = await exportCase(ctx, invitee.token);
+    expect(refused.status).toBe(402);
+    expect(await ctx.db.select().from(referralRewards)).toHaveLength(0);
+    expect(await rewardRows(ctx, inviter.id)).toHaveLength(0);
+    expect(await notesOf(ctx, inviter.id)).toHaveLength(0);
+
+    // The invitee tops up the wallet and exports: now a charge is really written, and the reward goes with it.
+    await ctx.db.insert(walletLedger).values({ userId: invitee.id, kind: 'topup', amount: 5000, createdAt: new Date(ctx.now()) });
+    await ctx.db.update(users).set({ walletBalance: 5000 }).where(eq(users.id, invitee.id));
+    expect((await exportCase(ctx, invitee.token)).status).toBe(200);
+    expect(await ctx.db.select().from(referralRewards)).toHaveLength(1);
+    expect(await balanceOf(ctx, inviter.id)).toBe(2000);
+    expect(await balanceOf(ctx, invitee.id)).toBe(5000 - 1000 + 1000);
+    await expectBalancesMatchLedger(ctx, invitee.id);
     await ctx.close();
   });
 
   it('pays nothing to a dentist nobody invited, or when the inviter was suspended in the meantime', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const owner = await makeUser(ctx, 'owner');
     const plain = await makeUser(ctx, 'user');
-    const r1 = await submitTopupRequest(ctx, plain.token, 5000);
-    await approve(ctx, owner.token, r1.id);
+    expect((await exportCase(ctx, plain.token)).status).toBe(200);
     expect(await ctx.db.select().from(referralRewards)).toHaveLength(0);
+    expect(await balanceOf(ctx, plain.id)).toBe(0);
 
     const { inviter, invitee } = await invitedPair(ctx);
     await ctx.db.update(users).set({ status: 'suspended' }).where(eq(users.id, inviter.id));
-    const r2 = await submitTopupRequest(ctx, invitee.token, 5000);
-    await approve(ctx, owner.token, r2.id);
+    expect((await exportCase(ctx, invitee.token)).status).toBe(200);
     expect(await ctx.db.select().from(referralRewards)).toHaveLength(0);
-    expect(await balanceOf(ctx, invitee.id)).toBe(5000);
+    expect(await balanceOf(ctx, invitee.id)).toBe(0);
     await ctx.close();
   });
 
-  it('a rejected first request does not use up the reward; the next approved one pays', async () => {
+  it('two first exports of the same invitee at the same moment pay exactly once', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const owner = await makeUser(ctx, 'owner');
-    const { inviter, invitee } = await invitedPair(ctx);
-    const bad = await submitTopupRequest(ctx, invitee.token, 5000);
-    expect((await api(ctx, owner.token, `/v1/admin/payment-requests/${bad.id}/reject`, { body: { note: 'Receipt unreadable' } })).status).toBe(200);
-    expect(await ctx.db.select().from(referralRewards)).toHaveLength(0);
-    const good = await submitTopupRequest(ctx, invitee.token, 5000);
-    await approve(ctx, owner.token, good.id);
-    expect(await ctx.db.select().from(referralRewards)).toHaveLength(1);
-    expect(await balanceOf(ctx, inviter.id)).toBe(3000);
-    await ctx.close();
-  });
-
-  it('two approvals at the same moment (two requests of the invitee) pay exactly once', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
-    const owner = await makeUser(ctx, 'owner');
-    const payments = await makeUser(ctx, 'payments');
-    const { inviter, invitee } = await invitedPair(ctx);
-    const a = await submitTopupRequest(ctx, invitee.token, 5000);
-    const b = await submitTopupRequest(ctx, invitee.token, 6000);
-    const results = await Promise.all([approve(ctx, owner.token, a.id), approve(ctx, payments.token, b.id)]);
-    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    const inviter = await makeUser(ctx, 'user');
+    const invitee = await makeUser(ctx, 'user', { referredBy: inviter.id, trialLimitOverride: 3 });
+    const results = await Promise.all([exportCase(ctx, invitee.token), exportCase(ctx, invitee.token), exportCase(ctx, invitee.token, randomUUID())]);
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
     expect(await ctx.db.select().from(referralRewards)).toHaveLength(1);
     expect(await rewardRows(ctx, invitee.id)).toHaveLength(1);
     expect(await rewardRows(ctx, inviter.id)).toHaveLength(1);
-    expect(await balanceOf(ctx, inviter.id)).toBe(3000);
-    expect(await balanceOf(ctx, invitee.id)).toBe(5000 + 6000 + 3000);
+    expect(await notesOf(ctx, invitee.id)).toHaveLength(1);
+    expect(await notesOf(ctx, inviter.id)).toHaveLength(1);
+    expect(await balanceOf(ctx, inviter.id)).toBe(2000);
+    expect(await balanceOf(ctx, invitee.id)).toBe(1000);
     await expectBalancesMatchLedger(ctx, invitee.id);
-    const notes = (await ctx.db.select().from(notifications)).filter((n) => n.type === 'referral_reward');
-    expect(notes).toHaveLength(2);
+    await expectBalancesMatchLedger(ctx, inviter.id);
     await ctx.close();
   });
 
-  it('approving the very same request twice at once pays once (one approval wins, the other answers 409)', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
-    const owner = await makeUser(ctx, 'owner');
-    const payments = await makeUser(ctx, 'payments');
-    const { invitee } = await invitedPair(ctx);
-    const a = await submitTopupRequest(ctx, invitee.token, 5000);
-    const results = await Promise.all([approve(ctx, owner.token, a.id), approve(ctx, payments.token, a.id)]);
-    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect(await ctx.db.select().from(referralRewards)).toHaveLength(1);
-    expect(await rewardRows(ctx, invitee.id)).toHaveLength(1);
-    await ctx.close();
-  });
-
-  it('when the owner has switched referrals off, nothing is paid then or later', async () => {
+  it('when the owner has switched referrals off, nothing is paid', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const owner = await makeUser(ctx, 'owner');
     const { inviter, invitee } = await invitedPair(ctx);
     expect((await putEngagement(ctx, owner.token, { enabled: false })).status).toBe(200);
-    const first = await submitTopupRequest(ctx, invitee.token, 5000);
-    await approve(ctx, owner.token, first.id);
-    expect(await ctx.db.select().from(referralRewards)).toHaveLength(0);
-
-    expect((await putEngagement(ctx, owner.token, { enabled: true })).status).toBe(200);
-    const second = await submitTopupRequest(ctx, invitee.token, 5000);
-    await approve(ctx, owner.token, second.id);
+    expect((await exportCase(ctx, invitee.token)).status).toBe(200);
     expect(await ctx.db.select().from(referralRewards)).toHaveLength(0);
     expect(await balanceOf(ctx, inviter.id)).toBe(0);
+    expect(await balanceOf(ctx, invitee.id)).toBe(0);
+    expect(await notesOf(ctx, inviter.id)).toHaveLength(0);
     await ctx.close();
   });
 
+  it('a credit size of 0 for the new dentist pays only the inviter, and 0 for the inviter pays only the new dentist', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const owner = await makeUser(ctx, 'owner');
+    expect((await putEngagement(ctx, owner.token, { inviteeCredits: 0 })).status).toBe(200);
+    const a = await invitedPair(ctx);
+    expect((await exportCase(ctx, a.invitee.token)).status).toBe(200);
+    expect(await balanceOf(ctx, a.inviter.id)).toBe(2000);
+    expect(await balanceOf(ctx, a.invitee.id)).toBe(0);
+    expect(await notesOf(ctx, a.invitee.id)).toHaveLength(0);
+    expect(await ctx.db.select().from(referralRewards)).toHaveLength(1);
+
+    expect((await putEngagement(ctx, owner.token, { inviterCredits: 0, inviteeCredits: 1 })).status).toBe(200);
+    const b = await invitedPair(ctx);
+    expect((await exportCase(ctx, b.invitee.token)).status).toBe(200);
+    expect(await balanceOf(ctx, b.inviter.id)).toBe(0);
+    expect(await balanceOf(ctx, b.invitee.id)).toBe(1000);
+    await ctx.close();
+  });
+
+  it('a settings save that lands between the read and the write aborts the whole batch (charge included); the retry pays with the new settings', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const owner = await makeUser(ctx, 'owner');
+    const { inviter, invitee } = await invitedPair(ctx);
+    const caseUuid = randomUUID();
+    const eventId = randomUUID();
+    const now = ctx.now();
+    const settings = await getAppSettings(ctx.db);
+    const ent = await getEntitlement(ctx.db, invitee.id, now, settings);
+    const credits = await getCreditsSettings(ctx.db);
+    const items = chargeCaseStmts(ctx.db, invitee.id, { caseUuid, eventId, cycle: 1, reason: 'first', at: now }, { ent, credits, now, requireAllowance: true });
+    items.push(...(await referralRewardOnChargeStmts(ctx.db, invitee.id, eventId, now)));
+
+    // The owner saves the invite settings now: the guards inside the prepared batch no longer match.
+    expect((await putEngagement(ctx, owner.token, { inviterCredits: 5 })).status).toBe(200);
+    expect(await runAtomic(ctx.db, items)).toBe(false);
+    expect(await ctx.db.select().from(quotaLedger).where(eq(quotaLedger.userId, invitee.id))).toHaveLength(0);
+    expect(await ctx.db.select().from(referralRewards)).toHaveLength(0);
+
+    // A normal export (which starts again by itself when a guard trips) charges once and pays with the NEW size.
+    expect((await exportCase(ctx, invitee.token, caseUuid)).status).toBe(200);
+    expect(await ctx.db.select().from(quotaLedger).where(eq(quotaLedger.userId, invitee.id))).toHaveLength(1);
+    expect(await balanceOf(ctx, inviter.id)).toBe(5000);
+    await ctx.close();
+  });
+});
+
+describe('referral settings', () => {
   it('writes an audit row when the owner changes the referral settings and rejects out-of-range numbers', async () => {
     const ctx = await createTestContext();
     const owner = await makeUser(ctx, 'owner');
     expect((await putEngagement(ctx, owner.token, { inviterCredits: 4 })).status).toBe(200);
     const audit = await ctx.db.select().from(adminAuditLog);
     expect(audit.some((r) => r.action.startsWith('settings') && JSON.stringify(r.after).includes('"inviterCredits":4'))).toBe(true);
-    for (const bad of [{ inviterCredits: -1 }, { inviteeCredits: 101 }, { inviterCredits: 1.5 }]) {
+    for (const bad of [{ inviterCredits: -1 }, { inviteeCredits: 101 }, { inviterCredits: 1.5 }, { monthlyCap: -1 }, { monthlyCap: 1001 }, { monthlyCap: 2.5 }]) {
       expect((await putEngagement(ctx, owner.token, bad)).status).toBe(422);
     }
     const missing = await api(ctx, owner.token, '/v1/admin/settings/engagement', { method: 'PUT', body: { celebrations: true, levels: DEFAULT_ENGAGEMENT_SETTINGS.levels } });
     expect(missing.status).toBe(422);
     const config = await json(await ctx.app.request('/v1/app-config'));
-    expect(config.engagement.referrals).toEqual({ enabled: true, inviterCredits: 4, inviteeCredits: 3 });
+    expect(config.engagement.referrals).toEqual({ enabled: true, inviterCredits: 4, inviteeCredits: 1, monthlyCap: 10 });
+    // The cap is editable too: 0 = no limit.
+    expect((await putEngagement(ctx, owner.token, { monthlyCap: 0 })).status).toBe(200);
+    expect((await json(await ctx.app.request('/v1/app-config'))).engagement.referrals.monthlyCap).toBe(0);
     expect(config.engagement).toMatchObject({ checklist: true, monthlySummary: true });
+    await ctx.close();
+  });
+});
+
+describe('the monthly cap on rewarded invites', () => {
+  async function inviteeOf(ctx: TestContext, inviterId: string) {
+    return makeUser(ctx, 'user', { referredBy: inviterId });
+  }
+
+  it('with a cap of 1 the second invitee still gets theirs but the inviter gets nothing for that one; next month pays again', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const owner = await makeUser(ctx, 'owner');
+    const inviter = await makeUser(ctx, 'user');
+    await ensureReferralCode(ctx.db, inviter.id);
+    expect((await putEngagement(ctx, owner.token, { monthlyCap: 1 })).status).toBe(200);
+
+    const thisMonth = midMonth(ctx, 1);
+    ctx.setNow(thisMonth);
+    const one = await inviteeOf(ctx, inviter.id);
+    const two = await inviteeOf(ctx, inviter.id);
+    expect((await exportCase(ctx, one.token)).status).toBe(200);
+    expect(await balanceOf(ctx, inviter.id)).toBe(2000);
+    expect((await exportCase(ctx, two.token)).status).toBe(200);
+    // The second invitee has their credit, the inviter has nothing more and gets no notice for it.
+    expect(await balanceOf(ctx, two.id)).toBe(1000);
+    expect(await rewardRows(ctx, two.id)).toHaveLength(1);
+    expect(await balanceOf(ctx, inviter.id)).toBe(2000);
+    expect(await rewardRows(ctx, inviter.id)).toHaveLength(1);
+    expect(await notesOf(ctx, inviter.id)).toHaveLength(1);
+    expect(await notesOf(ctx, two.id)).toHaveLength(1);
+    const rows = await ctx.db.select().from(referralRewards).orderBy(referralRewards.createdAt);
+    expect(rows.map((r) => [r.inviteeId, r.inviterAmount, r.inviteeAmount])).toEqual([
+      [one.id, 2000, 1000],
+      [two.id, 0, 1000],
+    ]);
+    // The card can say the cap is reached; the capped invite still counts as a colleague who exported.
+    expect(await json(await api(ctx, inviter.token, '/v1/referral'))).toMatchObject({ monthlyCap: 1, rewardedThisMonth: 1, invited: 2, joined: 2 });
+    await expectBalancesMatchLedger(ctx, inviter.id);
+
+    // Next calendar month (UTC) the count starts from zero.
+    ctx.setNow(thisMonth + 31 * DAY_MS);
+    expect(utcMonthStart(ctx.now())).toBeGreaterThan(utcMonthStart(thisMonth));
+    const three = await inviteeOf(ctx, inviter.id);
+    expect((await exportCase(ctx, three.token)).status).toBe(200);
+    expect(await balanceOf(ctx, inviter.id)).toBe(4000);
+    expect(await json(await api(ctx, inviter.token, '/v1/referral'))).toMatchObject({ monthlyCap: 1, rewardedThisMonth: 1 });
+    await ctx.close();
+  });
+
+  it('the cap counts only rewards of the current UTC month, and only those that paid the inviter', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const owner = await makeUser(ctx, 'owner');
+    const inviter = await makeUser(ctx, 'user');
+    expect((await putEngagement(ctx, owner.token, { monthlyCap: 2 })).status).toBe(200);
+    ctx.setNow(midMonth(ctx, 1));
+    // Last month the inviter earned two rewards (they do not count now); one capped row (amount 0) never counts.
+    const lastMonth = new Date(utcMonthStart(ctx.now()) - DAY_MS);
+    for (let i = 0; i < 2; i++) {
+      const old = await inviteeOf(ctx, inviter.id);
+      await ctx.db.insert(referralRewards).values({ inviterId: inviter.id, inviteeId: old.id, inviterAmount: 2000, inviteeAmount: 1000, createdAt: lastMonth });
+    }
+    const capped = await inviteeOf(ctx, inviter.id);
+    await ctx.db.insert(referralRewards).values({ inviterId: inviter.id, inviteeId: capped.id, inviterAmount: 0, inviteeAmount: 1000, createdAt: new Date(ctx.now()) });
+
+    for (let i = 0; i < 3; i++) {
+      const next = await inviteeOf(ctx, inviter.id);
+      expect((await exportCase(ctx, next.token)).status).toBe(200);
+    }
+    // Two paid (cap 2), the third was held back.
+    expect(await balanceOf(ctx, inviter.id)).toBe(4000);
+    expect(await json(await api(ctx, inviter.token, '/v1/referral'))).toMatchObject({ monthlyCap: 2, rewardedThisMonth: 2 });
+    await ctx.close();
+  });
+
+  it('a cap of 0 means no limit', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const owner = await makeUser(ctx, 'owner');
+    const inviter = await makeUser(ctx, 'user');
+    expect((await putEngagement(ctx, owner.token, { monthlyCap: 0 })).status).toBe(200);
+    for (let i = 0; i < 4; i++) {
+      const invitee = await inviteeOf(ctx, inviter.id);
+      expect((await exportCase(ctx, invitee.token)).status).toBe(200);
+    }
+    expect(await balanceOf(ctx, inviter.id)).toBe(4 * 2000);
+    expect(await json(await api(ctx, inviter.token, '/v1/referral'))).toMatchObject({ monthlyCap: 0, rewardedThisMonth: 4, joined: 4 });
+    await expectBalancesMatchLedger(ctx, inviter.id);
+    await ctx.close();
+  });
+
+  it('two invitees of the same inviter exporting at the same moment cannot both pass a cap of 1', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const owner = await makeUser(ctx, 'owner');
+    const inviter = await makeUser(ctx, 'user');
+    expect((await putEngagement(ctx, owner.token, { monthlyCap: 1 })).status).toBe(200);
+    const invitees = await Promise.all([1, 2, 3].map(() => inviteeOf(ctx, inviter.id)));
+    const results = await Promise.all(invitees.map((i) => exportCase(ctx, i.token)));
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(await balanceOf(ctx, inviter.id)).toBe(2000);
+    const rows = await ctx.db.select().from(referralRewards);
+    expect(rows).toHaveLength(3);
+    expect(rows.filter((r) => r.inviterAmount > 0)).toHaveLength(1);
+    for (const i of invitees) expect(await balanceOf(ctx, i.id)).toBe(1000);
+    await ctx.close();
+  });
+});
+
+describe('settings saved before the monthly cap existed', () => {
+  it('still read (the cap becomes 10, the stored sizes are kept) and the card data carries them', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const owner = await makeUser(ctx, 'owner');
+    const dentist = await makeUser(ctx, 'user');
+    const old = { ...DEFAULT_ENGAGEMENT_SETTINGS, celebrations: false, referrals: { enabled: true, inviterCredits: 3, inviteeCredits: 4 } };
+    await ctx.db.insert(appSettings).values({ key: 'engagement', value: old }).onConflictDoUpdate({ target: appSettings.key, set: { value: old } });
+
+    expect(await json(await api(ctx, dentist.token, '/v1/referral'))).toMatchObject({ enabled: true, inviterCredits: 3, inviteeCredits: 4, monthlyCap: 10, rewardedThisMonth: 0 });
+    const settings = await json(await api(ctx, owner.token, '/v1/admin/settings'));
+    expect(settings.engagement).toMatchObject({ celebrations: false, referrals: { enabled: true, inviterCredits: 3, inviteeCredits: 4, monthlyCap: 10 } });
+    await ctx.close();
+  });
+});
+
+describe('the free trial', () => {
+  it('is 1 case for a new account; accounts with their own limit keep it', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const res = await register(ctx, registerBody(undefined, 7));
+    expect(res.status).toBe(201);
+    const licence = await verifyLicence((await json(res)).licence, ctx.config.LICENCE_PUBLIC_JWK!);
+    expect(licence.quota).toMatchObject({ trialLimit: 1, trialUsed: 0 });
+    const keeper = await makeUser(ctx, 'user', { trialLimitOverride: 3 });
+    expect((await licenceOf(ctx, keeper.token)).quota.trialLimit).toBe(3);
     await ctx.close();
   });
 });
@@ -293,8 +501,7 @@ describe('owner console views', () => {
     const viewer = await makeUser(ctx, 'viewer');
     const dentist = await makeUser(ctx, 'user');
     const { inviter, invitee } = await invitedPair(ctx);
-    const req = await submitTopupRequest(ctx, invitee.token, 5000);
-    await approve(ctx, owner.token, req.id);
+    expect((await exportCase(ctx, invitee.token)).status).toBe(200);
 
     const inviteeDetail = await json(await api(ctx, owner.token, `/v1/admin/users/${invitee.id}`));
     expect(inviteeDetail.referral).toMatchObject({ invitedBy: { id: inviter.id }, invited: 0, joined: 0 });

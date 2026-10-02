@@ -490,7 +490,7 @@ export const notifications = sqliteTable(
 );
 
 /**
- * One row per rewarded invite: written in the same batch that approves the invitee's FIRST payment and credits both wallets.
+ * One row per rewarded invite: written in the same batch that records the invitee's FIRST successful online charge (first export) and credits the wallets. `payment_request_id` is kept for old rows and is null now; `inviter_amount` is 0 when the inviter's monthly cap was reached.
  * The unique invitee makes "exactly once" a database rule. Amounts are piasters (credits x price per case at that moment).
  */
 export const referralRewards = sqliteTable(

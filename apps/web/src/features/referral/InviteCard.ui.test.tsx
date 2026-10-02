@@ -7,7 +7,7 @@ import { useSession } from '@/features/auth/session';
 import { InviteCard } from './InviteCard';
 import { useReferral } from './store';
 
-const BASE: ReferralDto = { enabled: true, code: 'ACDEF34', link: 'http://x/register?ref=ACDEF34', inviterCredits: 3, inviteeCredits: 3, invited: 3, joined: 1 };
+const BASE: ReferralDto = { enabled: true, code: 'ACDEF34', link: 'http://x/register?ref=ACDEF34', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, rewardedThisMonth: 1, invited: 3, joined: 1 };
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
@@ -38,14 +38,59 @@ describe('InviteCard', () => {
   it('shows the reward, the link, the buttons and the counters', async () => {
     await show({ data: BASE, state: 'ready' });
     const text = host!.textContent ?? '';
-    expect(text).toContain('Give 3 free cases, get 3 free cases');
-    expect(text).toContain('3 invited · 1 joined');
+    expect(text).toContain('Invite a colleague, get 2 free cases');
+    expect(text).toContain('Your colleague gets 1 extra free case. Yours arrive when they export their first case.');
+    expect(text).toContain('3 invited · 1 exported a first case');
+    expect(text).not.toContain('reached this month');
     expect((host!.querySelector('input[readonly]') as HTMLInputElement).value).toMatch(/\/register\?ref=ACDEF34$/);
     const labels = [...host!.querySelectorAll('button, a')].map((el) => el.textContent?.trim());
     expect(labels).toEqual(expect.arrayContaining(['Copy', 'WhatsApp']));
     const wa = [...host!.querySelectorAll('a')].find((a) => a.textContent === 'WhatsApp') as HTMLAnchorElement;
     expect(wa.href.startsWith('https://wa.me/?text=')).toBe(true);
     expect(decodeURIComponent(wa.href)).toContain('ACDEF34');
+    // The shared message matches the new offer: the colleague gets an extra case after their first export.
+    expect(decodeURIComponent(wa.href)).toContain('get 1 extra free case after you export your first case');
+  });
+
+  it('says so when no one was invited yet', async () => {
+    await show({ data: { ...BASE, invited: 0, joined: 0, rewardedThisMonth: 0 }, state: 'ready' });
+    expect(host!.textContent).toContain('No one invited yet');
+  });
+
+  it('uses the plural for the inviter reward (1 free case)', async () => {
+    await show({ data: { ...BASE, inviterCredits: 1, inviteeCredits: 2 }, state: 'ready' });
+    const text = host!.textContent ?? '';
+    expect(text).toContain('Invite a colleague, get 1 free case');
+    expect(text).not.toContain('get 1 free cases');
+    expect(text).toContain('Your colleague gets 2 extra free cases.');
+  });
+
+  it('when the new dentist gets nothing, the text only talks about the inviter cases and the shared message has no offer', async () => {
+    await show({ data: { ...BASE, inviteeCredits: 0 }, state: 'ready' });
+    const text = host!.textContent ?? '';
+    expect(text).toContain('Your free cases arrive when your colleague exports their first case.');
+    expect(text).not.toContain('extra free case');
+    const wa = [...host!.querySelectorAll('a')].find((a) => a.textContent === 'WhatsApp') as HTMLAnchorElement;
+    expect(decodeURIComponent(wa.href)).not.toContain('extra free');
+    expect(decodeURIComponent(wa.href)).toContain('ACDEF34');
+  });
+
+  it('shows a neutral note when the monthly limit of rewarded invites is reached, and not before', async () => {
+    await show({ data: { ...BASE, monthlyCap: 3, rewardedThisMonth: 3 }, state: 'ready' });
+    expect(host!.textContent).toContain('You reached this month’s limit of 3 rewarded invites. It starts again next month.');
+    act(() => root?.unmount());
+    host?.remove();
+    await show({ data: { ...BASE, monthlyCap: 1, rewardedThisMonth: 1 }, state: 'ready' });
+    expect(host!.textContent).toContain('limit of 1 rewarded invite. It starts');
+    act(() => root?.unmount());
+    host?.remove();
+    await show({ data: { ...BASE, monthlyCap: 3, rewardedThisMonth: 2 }, state: 'ready' });
+    expect(host!.textContent).not.toContain('reached this month');
+    act(() => root?.unmount());
+    host?.remove();
+    // 0 = no limit, so never reached.
+    await show({ data: { ...BASE, monthlyCap: 0, rewardedThisMonth: 50 }, state: 'ready' });
+    expect(host!.textContent).not.toContain('reached this month');
   });
 
   it('is hidden when the owner switched invites off', async () => {
@@ -61,8 +106,12 @@ describe('InviteCard', () => {
 
   it('works in Arabic with the reward in the right plural', async () => {
     await i18n.changeLanguage('ar');
-    await show({ data: { ...BASE, inviteeCredits: 2, inviterCredits: 1 }, state: 'ready' });
-    expect(host!.textContent).toContain('امنح حالتان مجانيتان، واحصل على حالة مجانية واحدة');
+    await show({ data: { ...BASE, inviteeCredits: 2, inviterCredits: 1, monthlyCap: 2, rewardedThisMonth: 2, joined: 2 }, state: 'ready' });
+    const text = host!.textContent ?? '';
+    expect(text).toContain('ادعُ زميلًا واحصل على حالة مجانية واحدة');
+    expect(text).toContain('يحصل زميلك على حالتين مجانيتين إضافيتين');
+    expect(text).toContain('تمت دعوة 3 · صدّر أول حالة: 2');
+    expect(text).toContain('وصلت إلى حد هذا الشهر: دعوتان بمكافأة');
     await i18n.changeLanguage('en');
   });
 });

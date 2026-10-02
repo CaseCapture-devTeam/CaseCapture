@@ -141,6 +141,9 @@ export function Dashboard() {
         )}
       </header>
 
+      {/* Invite a colleague: right under the greeting, above everything else (compact; the New case button stays in the hero above). */}
+      <InviteCard className="mt-5" />
+
       {cases.length > 0 && (showChecklist || (summaryOpen && canShowSummary && summary)) && (
         <div className="mt-6 grid gap-4">
           {summaryOpen && canShowSummary && summary && <MonthSummaryCard summary={summary} onClose={() => setSummaryOpen(false)} />}
@@ -268,8 +271,6 @@ export function Dashboard() {
           </section>
         </>
       )}
-
-      <InviteCard className="mt-9" />
 
       <p className="mt-10 flex items-center gap-2 text-[12.5px] text-ink-3">
         <ShieldCheck className="size-4 shrink-0 text-ok" />

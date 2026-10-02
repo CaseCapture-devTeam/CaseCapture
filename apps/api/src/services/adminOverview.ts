@@ -3,16 +3,11 @@ import type { AdminOverviewResponse } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { queryRows } from '../db/atomic.js';
 import { dayOf, num } from '../db/sql.js';
-import { DAY_MS } from '../lib/billingMath.js';
+import { DAY_MS, utcMonthStart } from '../lib/billingMath.js';
 import { getReferralKpi } from './referrals.js';
 
 /** Every time column is integer milliseconds (UTC), so a timestamp is just a number. */
 const ts = (ms: number) => sql`${ms}`;
-
-function utcMonthStart(ms: number, offsetMonths = 0): number {
-  const d = new Date(ms);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offsetMonths, 1);
-}
 
 /** Today's numbers at a glance. "Dentists" = accounts with role 'user'; times are UTC. */
 export async function getOverview(db: Db, now: number): Promise<AdminOverviewResponse> {

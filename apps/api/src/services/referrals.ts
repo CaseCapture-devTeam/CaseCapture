@@ -1,8 +1,9 @@
-import { and, count, eq, gte, isNotNull, sql } from 'drizzle-orm';
+import { and, count, eq, gt, gte, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { makeReferralCode, normalizeReferralCode, type AdminReferralInfo, type AdminReferralKpi, type ReferralDto } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { isUniqueViolation, type BatchItem } from '../db/atomic.js';
+import { isUniqueViolation, queryRows, type BatchItem } from '../db/atomic.js';
 import { referralRewards, users } from '../db/schema.js';
+import { utcMonthStart } from '../lib/billingMath.js';
 import { getCreditsSettings, getEngagementSettings, groupGuards } from './consoleSettings.js';
 import { syncBalanceStmt } from './quota.js';
 
@@ -12,7 +13,11 @@ import { syncBalanceStmt } from './quota.js';
  * - Every dentist has a short code (`users.referral_code`). New accounts get one at creation, older accounts the first
  *   time they open the Invite card (`ensureReferralCode`).
  * - A sign-up with a valid code of ANOTHER active dentist stores `users.referred_by`. An unknown or unusable code is ignored.
- * - When the invitee's FIRST payment request is approved, `referralRewardStmts` adds both rewards inside the approval batch.
+ * - When the invited dentist EXPORTS THEIR FIRST CASE (their first successful online charge, `POST /v1/charges`),
+ *   `referralRewardOnChargeStmts` adds both rewards to the charge's own batch: the inviter gets `inviterCredits`, the new
+ *   dentist `inviteeCredits`. The inviter earns again for every colleague, up to `monthlyCap` rewarded invites per calendar
+ *   month (UTC, 0 = no limit); over the cap the new dentist still gets theirs and the inviter gets nothing for that one.
+ * - The legacy offline `case_counted` sync path does NOT pay rewards. Nothing is paid when the owner switched referrals off.
  */
 
 /** A fresh code that no other account has. Used by `createUser`. */
@@ -58,9 +63,18 @@ async function countInvited(db: Db, userId: string): Promise<{ invited: number; 
 }
 
 /** GET /v1/referral. Staff accounts and an owner switch-off give `enabled: false` and no code. */
-export async function getReferral(db: Db, user: { id: string; role: string }, appUrl: string): Promise<ReferralDto> {
+export async function getReferral(db: Db, user: { id: string; role: string }, appUrl: string, now: number = Date.now()): Promise<ReferralDto> {
   const { referrals } = await getEngagementSettings(db);
-  const base = { inviterCredits: referrals.inviterCredits, inviteeCredits: referrals.inviteeCredits };
+  const [rewarded] = await db
+    .select({ n: count() })
+    .from(referralRewards)
+    .where(and(eq(referralRewards.inviterId, user.id), gt(referralRewards.inviterAmount, 0), gte(referralRewards.createdAt, new Date(utcMonthStart(now)))));
+  const base = {
+    inviterCredits: referrals.inviterCredits,
+    inviteeCredits: referrals.inviteeCredits,
+    monthlyCap: referrals.monthlyCap,
+    rewardedThisMonth: Number(rewarded?.n ?? 0),
+  };
   const counts = await countInvited(db, user.id);
   if (!referrals.enabled || user.role !== 'user') return { enabled: false, code: null, link: null, ...base, ...counts };
   const code = await ensureReferralCode(db, user.id);
@@ -68,54 +82,75 @@ export async function getReferral(db: Db, user: { id: string; role: string }, ap
 }
 
 /**
- * The batch statements that pay the invite reward. Put them in the approval batch of a payment request (before the request
- * is marked approved). They are all conditional INSIDE the database, so they cannot pay twice or pay the wrong request:
- *   - the dentist was invited by an active dentist,
- *   - no reward exists yet for this invitee (also a UNIQUE index),
- *   - no OTHER payment request of the invitee is approved (this must be the FIRST payment).
- * Guards on the engagement and credits settings make the caller start again if the owner saves them in between.
- * Nothing is paid when the owner has switched referrals off. The amounts are credits x the price per case right now.
+ * The batch statements that pay the invite reward when the INVITED dentist's charge is written. Append them to the SAME
+ * `runAtomic` batch as the charge (`chargeOnline`), after the charge statements. `eventId` is the id of the charge being
+ * written, `at` the server time (ms).
+ *
+ * A cheap read first (no inviter, reward already paid, referrals off, price 0) returns nothing, so the hot path of every
+ * later charge stays light. That read is only a shortcut: what makes the reward correct is the SQL below and the unique indexes.
+ *
+ * Inside the database ONE reward row is written only when ALL of these hold at that moment:
+ *   - the invitee still has this inviter, and both are active dentists,
+ *   - no reward row exists yet for this invitee (also a UNIQUE index: the first charge pays, never a second one),
+ *   - this very batch wrote the charge (a quota ledger row with `eventId` exists). A repeat of an already counted case, or a
+ *     charge without allowance (402), writes no row, so nothing is paid.
+ * The inviter's amount in that row is 0 when the inviter already has `monthlyCap` rewards with an amount above 0 since the
+ * start of the current UTC month (cap 0 = no limit). That count is evaluated ONCE, inside the reward row. Everything after it
+ * (wallet bonus rows, notices) looks at THAT row by its id, so it cannot disagree with it: the invitee always gets their
+ * credit, the inviter's bonus and notice exist only when the row says inviter_amount > 0.
+ * Guards on the engagement and credits settings abort the batch if the owner saves them in between; the caller then starts
+ * the whole charge again (`optimistic`), so a guard failure loses nothing and charges nothing twice. The amounts are
+ * credits x the price per case right now.
  */
-export async function referralRewardStmts(db: Db, req: { id: string; userId: string }, at: number): Promise<BatchItem<'sqlite'>[]> {
-  const [invitee] = await db.select({ referredBy: users.referredBy }).from(users).where(eq(users.id, req.userId)).limit(1);
-  const inviterId = invitee?.referredBy ?? null;
-  if (!inviterId) return [];
+export async function referralRewardOnChargeStmts(db: Db, userId: string, eventId: string, at: number): Promise<BatchItem<'sqlite'>[]> {
+  const [pre] = await queryRows<{ inviter: string | null; rewarded: number }>(
+    db,
+    sql`select referred_by as inviter, exists (select 1 from referral_rewards where invitee_id = users.id) as rewarded from users where id = ${userId}`,
+  );
+  const inviterId = pre?.inviter ?? null;
+  if (!inviterId || Number(pre?.rewarded ?? 0) > 0) return [];
 
-  const items: BatchItem<'sqlite'>[] = [...(await groupGuards(db, 'engagement')), ...(await groupGuards(db, 'credits'))];
+  // Read the guards BEFORE the settings: if a save lands in between, the guard fails and the caller starts again.
+  const guards: BatchItem<'sqlite'>[] = [...(await groupGuards(db, 'engagement')), ...(await groupGuards(db, 'credits'))];
   const { referrals } = await getEngagementSettings(db);
   const { pricePerCase } = await getCreditsSettings(db);
   const inviterAmount = referrals.inviterCredits * pricePerCase;
   const inviteeAmount = referrals.inviteeCredits * pricePerCase;
-  if (!referrals.enabled || pricePerCase <= 0 || (inviterAmount <= 0 && inviteeAmount <= 0)) return items;
+  if (!referrals.enabled || pricePerCase <= 0 || (inviterAmount <= 0 && inviteeAmount <= 0)) return [];
 
-  const invitee0 = req.userId;
-  const earlier = sql`select 1 from payment_requests where user_id = ${invitee0} and status = 'approved' and id <> ${req.id}`;
-  const cond = sql`exists (select 1 from users where id = ${inviterId} and status = 'active' and role = 'user')
-    and exists (select 1 from users where id = ${invitee0} and status = 'active' and role = 'user')
-    and not exists (select 1 from referral_rewards where invitee_id = ${invitee0})
-    and not exists (${earlier})`;
+  const monthStart = utcMonthStart(at);
+  const rewardId = crypto.randomUUID();
+  const capNotReached =
+    referrals.monthlyCap > 0
+      ? sql`(select count(*) from referral_rewards where inviter_id = ${inviterId} and inviter_amount > 0 and created_at >= ${monthStart}) < ${referrals.monthlyCap}`
+      : sql`1`;
 
-  const bonusRow = (userId: string, amount: number, side: 'inviter' | 'invitee') =>
-    db.run(sql`insert into wallet_ledger (id, user_id, kind, amount, reason, created_at)
-      select ${crypto.randomUUID()}, ${userId}, 'bonus', ${amount}, ${`referral:${side}:${invitee0}`}, ${at}
-      where ${cond}
-      on conflict do nothing`);
-  if (inviteeAmount > 0) items.push(bonusRow(invitee0, inviteeAmount, 'invitee'));
-  if (inviterAmount > 0) items.push(bonusRow(inviterId, inviterAmount, 'inviter'));
+  const items: BatchItem<'sqlite'>[] = [...guards];
   items.push(
     db.run(sql`insert into referral_rewards (id, inviter_id, invitee_id, payment_request_id, inviter_amount, invitee_amount, created_at)
-      select ${crypto.randomUUID()}, ${inviterId}, ${invitee0}, ${req.id}, ${inviterAmount}, ${inviteeAmount}, ${at}
-      where ${cond}`),
+      select ${rewardId}, ${inviterId}, ${userId}, null, case when ${capNotReached} then ${inviterAmount} else 0 end, ${inviteeAmount}, ${at}
+      where exists (select 1 from users where id = ${inviterId} and status = 'active' and role = 'user')
+        and exists (select 1 from users where id = ${userId} and status = 'active' and role = 'user' and referred_by = ${inviterId})
+        and not exists (select 1 from referral_rewards where invitee_id = ${userId})
+        and exists (select 1 from quota_ledger where user_id = ${userId} and event_id = ${eventId})`),
   );
-  // From here on the reward row exists only if THIS batch wrote it for THIS request.
-  const written = sql`exists (select 1 from referral_rewards where invitee_id = ${invitee0} and payment_request_id = ${req.id})`;
-  const notice = (userId: string, role: 'inviter' | 'invitee', credits: number, amount: number) =>
+  // From here on the reward row exists only if THIS batch wrote it (its id was made just now).
+  const written = sql`exists (select 1 from referral_rewards where id = ${rewardId})`;
+  const inviterPaid = sql`exists (select 1 from referral_rewards where id = ${rewardId} and inviter_amount > 0)`;
+  const bonusRow = (who: string, amount: number, side: 'inviter' | 'invitee', when: SQL) =>
+    db.run(sql`insert into wallet_ledger (id, user_id, kind, amount, reason, created_at)
+      select ${crypto.randomUUID()}, ${who}, 'bonus', ${amount}, ${`referral:${side}:${userId}`}, ${at}
+      where ${when}
+      on conflict do nothing`);
+  const notice = (who: string, role: 'inviter' | 'invitee', credits: number, amount: number, when: SQL) =>
     db.run(sql`insert into notifications (id, user_id, type, data, created_at)
-      select ${crypto.randomUUID()}, ${userId}, 'referral_reward', json_object('role', ${role}, 'credits', ${credits}, 'amount', ${amount}), ${at}
-      where ${written}`);
-  if (inviteeAmount > 0) items.push(notice(invitee0, 'invitee', referrals.inviteeCredits, inviteeAmount));
-  if (inviterAmount > 0) items.push(notice(inviterId, 'inviter', referrals.inviterCredits, inviterAmount));
-  items.push(syncBalanceStmt(db, invitee0), syncBalanceStmt(db, inviterId));
+      select ${crypto.randomUUID()}, ${who}, 'referral_reward', json_object('role', ${role}, 'credits', ${credits}, 'amount', ${amount}), ${at}
+      where ${when}`);
+  if (inviteeAmount > 0) items.push(bonusRow(userId, inviteeAmount, 'invitee', written));
+  if (inviterAmount > 0) items.push(bonusRow(inviterId, inviterAmount, 'inviter', inviterPaid));
+  if (inviteeAmount > 0) items.push(notice(userId, 'invitee', referrals.inviteeCredits, inviteeAmount, written));
+  if (inviterAmount > 0) items.push(notice(inviterId, 'inviter', referrals.inviterCredits, inviterAmount, inviterPaid));
+  items.push(syncBalanceStmt(db, userId), syncBalanceStmt(db, inviterId));
   return items;
 }
 

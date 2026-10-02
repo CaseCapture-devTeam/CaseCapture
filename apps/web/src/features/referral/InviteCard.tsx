@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Gift, MessageCircle, RefreshCw, Share2 } from 'lucide-react';
+import { Copy, Gift, Info, MessageCircle, RefreshCw, Share2 } from 'lucide-react';
 import { Button, Card, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { useSession } from '@/features/auth/session';
@@ -65,9 +65,8 @@ export function InviteCard({ className }: { className?: string }) {
   }
 
   const link = inviteLink(data.code, window.location.origin);
-  const give = t('invite.cases', { count: data.inviteeCredits });
-  const get = t('invite.cases', { count: data.inviterCredits });
-  const message = t('invite.message', { cases: give, link });
+  const message = data.inviteeCredits > 0 ? t('invite.message', { count: data.inviteeCredits, link }) : t('invite.messageNoGift', { link });
+  const capReached = data.monthlyCap > 0 && data.rewardedThisMonth >= data.monthlyCap;
 
   const copy = async () => {
     toast((await copyText(link)) ? t('invite.copied') : t('invite.copyFailed'), { tone: 'default' });
@@ -88,13 +87,15 @@ export function InviteCard({ className }: { className?: string }) {
         </span>
         <div className="min-w-0 flex-1">
           <h2 id="invite-title" className="text-[16px] font-bold leading-snug text-ink">
-            {t('invite.headline', { give, get })}
+            {t('invite.headline', { count: data.inviterCredits })}
           </h2>
-          <p className="mt-0.5 text-[13.5px] leading-snug text-ink-3">{t('invite.body')}</p>
+          <p className="mt-0.5 text-[13.5px] leading-snug text-ink-3">
+            {data.inviteeCredits > 0 ? t('invite.body', { count: data.inviteeCredits }) : t('invite.bodyNoGift')}
+          </p>
         </div>
       </div>
 
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="flex min-h-11 min-w-0 flex-1 items-center rounded-[10px] border border-line bg-surface-2 px-3">
           <span className="sr-only">{t('invite.linkLabel')}</span>
           <input
@@ -130,6 +131,12 @@ export function InviteCard({ className }: { className?: string }) {
       <p className="mt-3 text-[13px] font-medium text-ink-3" aria-live="polite">
         {data.invited === 0 ? t('invite.statsEmpty') : t('invite.stats', { invited: data.invited, joined: data.joined })}
       </p>
+      {capReached && (
+        <p className="mt-1 flex items-start gap-1.5 text-[13px] leading-snug text-ink-3" role="note">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>{t('invite.capReached', { count: data.monthlyCap })}</span>
+        </p>
+      )}
     </Card>
   );
 }

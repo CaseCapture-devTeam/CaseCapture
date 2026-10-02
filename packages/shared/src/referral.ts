@@ -28,12 +28,16 @@ export interface ReferralDto {
   code: string | null;
   /** Sign-up link with the code, e.g. https://app/register?ref=ABC1234 (null together with `code`). */
   link: string | null;
-  /** Free cases each side gets after the invited dentist's first payment. */
+  /** Free cases each side gets when the invited dentist exports their first case. */
   inviterCredits: number;
   inviteeCredits: number;
+  /** Most rewarded invites per inviter per calendar month (UTC); 0 = no limit. */
+  monthlyCap: number;
+  /** Invites that already paid this dentist a reward in the current calendar month (UTC), so the card can say when the cap is reached. */
+  rewardedThisMonth: number;
   /** People who signed up with the code. */
   invited: number;
-  /** Of those, how many were rewarded (made their first approved payment). */
+  /** Of those, how many exported their first case (counted whether or not the inviter's reward was held back by the cap). */
   joined: number;
 }
 

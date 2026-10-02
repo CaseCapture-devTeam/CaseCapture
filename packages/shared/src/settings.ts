@@ -249,11 +249,15 @@ export type LevelTier = z.infer<typeof levelTierSchema>;
 /** Tiers: 1-3, ids unique, ordered by `minCases` strictly ascending, the first one starts at 0 cases. */
 export const engagementSettingsSchema = z.strictObject({
   celebrations: z.boolean('flag_invalid'),
-  /** "Invite a colleague": both dentists get free cases when the invited one's first payment is approved. */
+  /**
+   * "Invite a colleague": both dentists get free cases when the invited dentist exports their first case. `monthlyCap` is the
+   * most rewarded invites one inviter can earn per calendar month (UTC); 0 = no limit. Settings saved before the cap existed get 10.
+   */
   referrals: z.strictObject({
     enabled: z.boolean('flag_invalid'),
     inviterCredits: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(100, 'referral_invalid'),
     inviteeCredits: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(100, 'referral_invalid'),
+    monthlyCap: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(1000, 'referral_invalid').default(10),
   }),
   /** Device-only "getting started" checklist on the Dashboard. */
   checklist: z.boolean('flag_invalid'),
@@ -278,7 +282,7 @@ export type EngagementSettings = z.infer<typeof engagementSettingsSchema>;
 
 export const DEFAULT_ENGAGEMENT_SETTINGS: EngagementSettings = {
   celebrations: true,
-  referrals: { enabled: true, inviterCredits: 3, inviteeCredits: 3 },
+  referrals: { enabled: true, inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10 },
   checklist: true,
   monthlySummary: true,
   levels: {

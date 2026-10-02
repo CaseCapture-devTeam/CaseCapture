@@ -4,7 +4,7 @@ import { appSettings, plans } from './schema.js';
 
 /** Default settings and the development sample catalogue (no file access, so it also runs on Workers). */
 const DEFAULT_SETTINGS: Record<string, unknown> = {
-  trial_cases: 3,
+  trial_cases: 1,
   count_rule: 'export',
   offline_grace_days: 14,
   trial_features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true },

@@ -68,7 +68,7 @@ export function createBillingRoutes(deps: AppDeps): Hono {
     const { userId } = getAuth(c);
     const user = await findUserById(db, userId);
     if (!user) return sendError(c, 404, 'not_found', 'User not found.');
-    return c.json(await getReferral(db, user, deps.config.APP_URL));
+    return c.json(await getReferral(db, user, deps.config.APP_URL, now()));
   });
 
   // ---- payment requests

@@ -1,13 +1,14 @@
 import { and, desc, eq } from 'drizzle-orm';
 import type { ChargeReason, ChargeRequest, NoAllowanceReason } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { runAtomic } from '../db/atomic.js';
+import { optimistic, runAtomic, RETRY } from '../db/atomic.js';
 import { quotaLedger } from '../db/schema.js';
 import { DAY_MS } from '../lib/billingMath.js';
 import { getAppSettings } from './settings.js';
 import { getEntitlement } from './entitlement.js';
 import { getCreditsSettings, getEngagementSettings } from './consoleSettings.js';
 import { chargeCaseStmts } from './quota.js';
+import { referralRewardOnChargeStmts } from './referrals.js';
 
 export type OnlineChargeResult =
   | { ok: true; alreadyCharged: boolean; source: 'trial' | 'plan' | 'bonus' | 'wallet'; charged: number; cycle: number; reason: ChargeReason; chargedAt: number }
@@ -40,10 +41,17 @@ const toOk = (row: LedgerRow, alreadyCharged: boolean): OnlineChargeResult => ({
  *     The wallet charge row and the cached balance are written in the same batch. The unique (user, case, cycle) index with
  *     ON CONFLICT DO NOTHING makes the same case and cycle count once however many requests arrive together, and because
  *     statements of different requests never interleave, two requests competing for the last allowance cannot both win.
+ *     When this is the invited dentist's first charge, the invite reward statements (`referralRewardOnChargeStmts`) are appended
+ *     to the SAME batch, so the charge and the reward are written together or not at all. Those statements carry settings guards:
+ *     when one trips (the owner saved the settings in between) nothing was written, and the whole flow starts again (`optimistic`).
  *  3. READ the row for that case and cycle back: ours = charged now; another event id = somebody else got there first
  *     (a repeat); nothing = no allowance (402).
  */
-export async function chargeOnline(db: Db, userId: string, input: ChargeRequest, now: number): Promise<OnlineChargeResult> {
+export function chargeOnline(db: Db, userId: string, input: ChargeRequest, now: number): Promise<OnlineChargeResult> {
+  return optimistic(() => chargeOnlineOnce(db, userId, input, now));
+}
+
+async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, now: number): Promise<OnlineChargeResult | typeof RETRY> {
   const settings = await getAppSettings(db);
   const credits = await getCreditsSettings(db);
   const { levels } = await getEngagementSettings(db);
@@ -73,7 +81,10 @@ export async function chargeOnline(db: Db, userId: string, input: ChargeRequest,
 
   const ent = await getEntitlement(db, userId, now, settings);
   const eventId = crypto.randomUUID();
-  await runAtomic(db, chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels }));
+  const items = chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels });
+  items.push(...(await referralRewardOnChargeStmts(db, userId, eventId, now)));
+  // false = a settings guard tripped and NOTHING was written (not even the charge): start again with the new settings.
+  if (!(await runAtomic(db, items))) return RETRY;
 
   const [row] = await db
     .select()
