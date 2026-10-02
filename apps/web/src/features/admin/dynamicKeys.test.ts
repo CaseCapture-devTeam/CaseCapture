@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { CLINIC_TYPES, GOVERNORATES, PERMISSIONS, REFERRAL_STATUSES, REFERRAL_TRIGGERS, ROLES, SUBSCRIPTION_STATUSES } from '@casecapture/shared';
+import { CLINIC_TYPES, DEVICE_TYPES, EXPORT_FORMATS, FEATURES, FUNNEL_STEP_IDS, GOVERNORATES, OPPORTUNITY_IDS, PERMISSIONS, REFERRAL_STATUSES, REFERRAL_TRIGGERS, ROLES, SUBSCRIPTION_STATUSES } from '@casecapture/shared';
 import en from '@/i18n/en';
 import ar from '@/i18n/ar';
 import { KNOWN_ERRORS, FIELD_ERROR_CODES } from './errors';
@@ -58,6 +58,13 @@ describe('run-time translation keys', () => {
   it('governorates and clinic types', () => {
     expectKeys(GOVERNORATES.map((g) => `profile.governorates.${g}`));
     expectKeys(CLINIC_TYPES.map((c) => `profile.clinicTypes.${c}`));
+  });
+  it('Insights: opportunity groups, funnel steps, formats, features and device kinds', () => {
+    expectKeys(OPPORTUNITY_IDS.flatMap((id) => [`console.insights.opp.${id}.title`, `console.insights.opp.${id}.hint`]));
+    expectKeys(FUNNEL_STEP_IDS.map((id) => `console.insights.funnel.${id}`));
+    expectKeys(EXPORT_FORMATS.map((f) => `console.insights.formats.${f}`));
+    expectKeys(FEATURES.map((f) => `console.insights.features.${f}`));
+    expectKeys(DEVICE_TYPES.map((d) => `console.insights.devices.${d}`));
   });
   it('settings screens, feature switches and misc families', () => {
     expectKeys(['payments', 'credits', 'trial', 'features', 'registration', 'support', 'legal', 'maintenance'].map((g) => `console.settings.group.${g}`));

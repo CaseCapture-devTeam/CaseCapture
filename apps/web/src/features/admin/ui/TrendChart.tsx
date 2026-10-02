@@ -9,6 +9,8 @@ export interface TrendSeries {
   color: string;
   /** Draw dashed so the two lines differ by more than colour. */
   dashed?: boolean;
+  /** A custom dash pattern ("2 3" = dotted) for a third line; wins over `dashed`. */
+  dash?: string;
   /** Fill the area under the line. */
   area?: boolean;
 }
@@ -39,7 +41,34 @@ const M = { top: 14, right: 14, bottom: 28, left: 38 };
  * A small line/area chart drawn with plain SVG (no chart library). Hover or use the arrow keys to read a day's values;
  * a hidden table gives screen readers the same numbers. Lines differ by dash pattern as well as colour.
  */
-export function TrendChart({ data, series, height = 240, lang, title, description }: { data: TrendPoint[]; series: TrendSeries[]; height?: number; lang: string; title: string; description: string }) {
+const dashOf = (s: TrendSeries, long: boolean): string | undefined => s.dash ?? (s.dashed ? (long ? '6 4' : '5 4') : undefined);
+
+export function TrendChart({
+  data,
+  series,
+  height = 240,
+  lang,
+  title,
+  description,
+  formatValue,
+  formatLabel,
+  formatTick,
+}: {
+  data: TrendPoint[];
+  series: TrendSeries[];
+  height?: number;
+  lang: string;
+  title: string;
+  description: string;
+  /** How a value is written on the axis, in the tooltip and in the legend (default: a plain localised number). */
+  formatValue?: (value: number) => string;
+  /** How a point's `date` is written (default: a short day like "3 Oct"). Use it for months. */
+  formatLabel?: (date: string) => string;
+  /** How a value is written on the y axis only (default: the same as `formatValue`). A short form such as 25K keeps the axis narrow. */
+  formatTick?: (value: number) => string;
+}) {
+  const fmt = formatValue ?? ((n: number) => formatNumber(n, lang));
+  const label = formatLabel ?? ((d: string) => formatShortDay(d, lang));
   const { t } = useTranslation();
   const uid = useId();
   const wrap = useRef<HTMLDivElement>(null);
@@ -97,10 +126,10 @@ export function TrendChart({ data, series, height = 240, lang, title, descriptio
         {totals.map((s) => (
           <span key={s.key} className="inline-flex items-center gap-2 text-[13px] text-ink-2">
             <svg width="22" height="8" aria-hidden>
-              <line x1="0" y1="4" x2="22" y2="4" stroke={s.color} strokeWidth="2" strokeLinecap="round" strokeDasharray={s.dashed ? '5 4' : undefined} />
+              <line x1="0" y1="4" x2="22" y2="4" stroke={s.color} strokeWidth="2" strokeLinecap="round" strokeDasharray={dashOf(s, false)} />
             </svg>
             <span className="font-medium">{s.label}</span>
-            <span className="font-bold text-ink tnum">{formatNumber(s.total, lang)}</span>
+            <span className="font-bold text-ink tnum">{fmt(s.total)}</span>
           </span>
         ))}
       </figcaption>
@@ -124,14 +153,14 @@ export function TrendChart({ data, series, height = 240, lang, title, descriptio
             <g key={v}>
               <line x1={M.left} x2={width - M.right} y1={y(v)} y2={y(v)} stroke="var(--border)" strokeWidth="1" strokeDasharray={v === 0 ? undefined : '2 4'} />
               <text x={M.left - 8} y={y(v)} textAnchor="end" dominantBaseline="middle" fontSize="11" fill="var(--text-3)" className="tnum">
-                {formatNumber(Math.round(v), lang)}
+                {(formatTick ?? fmt)(Math.round(v))}
               </text>
             </g>
           ))}
           {data.map((d, i) =>
             i % labelEvery === 0 ? (
               <text key={d.date} x={x(i)} y={height - 8} textAnchor="middle" fontSize="11" fill="var(--text-3)">
-                {formatShortDay(d.date, lang)}
+                {label(d.date)}
               </text>
             ) : null,
           )}
@@ -139,7 +168,7 @@ export function TrendChart({ data, series, height = 240, lang, title, descriptio
             s.area ? <path key={`${s.key}-a`} d={areaPath(s.key)} fill={s.color} opacity="0.1" /> : null,
           )}
           {series.map((s) => (
-            <path key={s.key} d={path(s.key)} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={s.dashed ? '6 4' : undefined} />
+            <path key={s.key} d={path(s.key)} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={dashOf(s, true)} />
           ))}
           {active !== null && (
             <g pointerEvents="none">
@@ -156,20 +185,20 @@ export function TrendChart({ data, series, height = 240, lang, title, descriptio
             className="pointer-events-none absolute z-[var(--z-popover)] w-40 rounded-xl border border-line bg-surface p-2.5 text-[12.5px] shadow-lg"
             style={{ left: tipLeft, top: 8 }}
           >
-            <div className="mb-1 font-bold text-ink">{formatShortDay(point.date, lang)}</div>
+            <div className="mb-1 font-bold text-ink">{label(point.date)}</div>
             {series.map((s) => (
               <div key={s.key} className="flex items-center justify-between gap-2 text-ink-2">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="size-2 rounded-full" style={{ background: s.color }} aria-hidden />
                   {s.label}
                 </span>
-                <span className="font-bold text-ink tnum">{formatNumber(Number(point[s.key]) || 0, lang)}</span>
+                <span className="font-bold text-ink tnum">{fmt(Number(point[s.key]) || 0)}</span>
               </div>
             ))}
           </div>
         )}
         <span className="sr-only" role="status" aria-live="polite">
-          {point ? `${formatShortDay(point.date, lang)}: ${series.map((s) => `${s.label} ${Number(point[s.key]) || 0}`).join(', ')}` : ''}
+          {point ? `${label(point.date)}: ${series.map((s) => `${s.label} ${fmt(Number(point[s.key]) || 0)}`).join(', ')}` : ''}
         </span>
       </div>
 
@@ -188,9 +217,9 @@ export function TrendChart({ data, series, height = 240, lang, title, descriptio
         <tbody>
           {data.map((d) => (
             <tr key={d.date}>
-              <th scope="row">{formatShortDay(d.date, lang)}</th>
+              <th scope="row">{label(d.date)}</th>
               {series.map((s) => (
-                <td key={s.key}>{Number(d[s.key]) || 0}</td>
+                <td key={s.key}>{fmt(Number(d[s.key]) || 0)}</td>
               ))}
             </tr>
           ))}

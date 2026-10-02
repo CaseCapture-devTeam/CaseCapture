@@ -6,13 +6,13 @@ import { NAV_ITEMS, can, firstAllowedPath, visibleNav } from './access';
 const ids = (perms: readonly string[]) => visibleNav(perms).flatMap((g) => g.items.map((i) => i.id));
 
 describe('console menu by permission', () => {
-  it('the owner sees every item, including the "coming soon" slots', () => {
+  it('the owner sees every item, including the "coming soon" slot (Messaging)', () => {
     expect(ids(PERMISSIONS)).toEqual(NAV_ITEMS.map((i) => i.id));
     const soon = visibleNav(PERMISSIONS)
       .flatMap((g) => g.items)
       .filter((i) => i.soon)
       .map((i) => i.id);
-    expect(soon).toEqual(['insights', 'messaging']);
+    expect(soon).toEqual(['messaging']);
   });
 
   it('a payments person sees requests and subscriptions but not settings, team or plans', () => {
@@ -53,6 +53,14 @@ describe('console menu by permission', () => {
     expect(firstAllowedPath(['requests.view'])).toBe('/admin/requests');
     expect(firstAllowedPath(['content.edit'])).toBe('/admin/content'); // a Content-only person lands on the editor
     expect(firstAllowedPath([])).toBeNull();
+  });
+
+  it('Insights is a real page now: a marketing person lands on it only after Overview, and it is not a "soon" slot', () => {
+    const item = NAV_ITEMS.find((i) => i.id === 'insights')!;
+    expect(item.soon).toBeUndefined();
+    expect(item.permission).toBe('insights.view');
+    expect(ids(DEFAULT_ROLE_PERMISSIONS.marketing)).toEqual(['overview', 'users', 'insights', 'messaging']);
+    expect(firstAllowedPath(['insights.view'])).toBe('/admin/insights');
   });
 
   it('can() answers per permission', () => {

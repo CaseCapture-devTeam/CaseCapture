@@ -46,7 +46,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'support', to: '/admin/support', labelKey: 'support', icon: MessageCircle, group: 'business', permission: 'support.reply' },
   { id: 'content', to: '/admin/content', labelKey: 'content', icon: FileText, group: 'product', permission: 'content.edit' },
   { id: 'settings', to: '/admin/settings', labelKey: 'settings', icon: Settings, group: 'product', permission: 'settings.view' },
-  { id: 'insights', to: '/admin/insights', labelKey: 'insights', icon: BarChart3, group: 'growth', permission: 'insights.view', soon: true },
+  { id: 'insights', to: '/admin/insights', labelKey: 'insights', icon: BarChart3, group: 'growth', permission: 'insights.view' },
   { id: 'messaging', to: '/admin/messaging', labelKey: 'messaging', icon: Megaphone, group: 'growth', permission: 'messaging.send', soon: true },
   { id: 'team', to: '/admin/team', labelKey: 'team', icon: UserCog, group: 'admin', permission: 'team.manage' },
   { id: 'audit', to: '/admin/audit', labelKey: 'audit', icon: ScrollText, group: 'admin', permission: 'audit.view' },
