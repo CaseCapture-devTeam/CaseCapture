@@ -380,6 +380,8 @@ describe('POST /v1/payment-requests/preview', () => {
       startsAt: new Date(ctx.now()).toISOString(),
       endsAt: new Date(ctx.now() + 365 * DAY_MS).toISOString(),
       scheduled: false,
+      renewsNow: false,
+      casesLeft: null,
     });
     await ctx.close();
   });

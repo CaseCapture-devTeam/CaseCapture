@@ -102,7 +102,7 @@ export function createAdminRoutes(deps: AppDeps): Hono {
   app.get('/admin/overview', perm('overview.view'), async (c) => c.json(await getOverview(db, now())));
 
   // ---- payment requests
-  app.get('/admin/payment-requests', perm('requests.view'), async (c) => c.json(await listAdminRequests(db, parseQuery(c, requestsQuerySchema))));
+  app.get('/admin/payment-requests', perm('requests.view'), async (c) => c.json(await listAdminRequests(db, parseQuery(c, requestsQuerySchema), now())));
 
   // Approve up to 50 requests at once; each one runs in its own transaction and reports its own result.
   app.post('/admin/payment-requests/bulk-approve', perm('requests.decide'), async (c) => {

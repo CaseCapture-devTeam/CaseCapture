@@ -193,4 +193,44 @@ describe('TrackCards (the two ways to pay)', () => {
     useBilling.setState((s) => ({ wallet: s.wallet && { ...s.wallet, enabled: false } }));
     expect(txt(mount().querySelector('[data-testid="monthly-box"]'))).toContain('One fixed price');
   });
+
+  describe('renewing the plan you are on says when the new month starts', () => {
+    afterEach(() => useBilling.setState({ subscription: null } as never));
+
+    const onMonthly = (used: number) =>
+      useBilling.setState({
+        subscription: {
+          current: { id: 's1', planCode: 'monthly', planName: MONTHLY.name, billing: 'monthly', status: 'active', startsAt: '2026-10-01T00:00:00Z', endsAt: '2027-12-01T00:00:00Z', extraDays: 0, pricePaid: 10_000, endedReason: null },
+          scheduled: [],
+          history: [],
+          trial: { limit: 3, used: 3, remaining: 0 },
+          usage: { monthlyLimit: 15, usedThisPeriod: used, periodStart: '2026-10-01T00:00:00Z', periodEnd: '2027-12-01T00:00:00Z', bonusRemaining: 0 },
+        },
+      } as never);
+
+    it('all cases used: "your new month starts as soon as we confirm your payment"', () => {
+      liveValue = 0;
+      onMonthly(15);
+      expect(txt(mount().querySelector('[data-testid="renew-note"]'))).toBe('Your cases for this month are used up. If you renew now, your new month starts as soon as we confirm your payment.');
+    });
+
+    it('cases left: the new month waits for this one to end, so nothing is lost', () => {
+      liveValue = 0;
+      onMonthly(12);
+      expect(txt(mount().querySelector('[data-testid="renew-note"]'))).toBe('You still have 3 cases this month. If you renew now, your new month starts when this one ends, so you lose nothing.');
+    });
+
+    it('Arabic uses the right plural', async () => {
+      await i18n.changeLanguage('ar');
+      liveValue = 0;
+      onMonthly(13);
+      expect(txt(mount().querySelector('[data-testid="renew-note"]'))).toContain('ما زالت لديك حالتان هذا الشهر');
+    });
+
+    it('no note when you are not on this plan yet', () => {
+      liveValue = 0;
+      useBilling.setState({ subscription: null } as never);
+      expect(mount().querySelector('[data-testid="renew-note"]')).toBeNull();
+    });
+  });
 });

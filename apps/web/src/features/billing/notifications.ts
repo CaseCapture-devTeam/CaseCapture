@@ -17,6 +17,15 @@ export function notificationText(
       if (v.scheduled && v.startsAt) {
         return { title: t('notice.planScheduled', { name: v.name, date: formatDate(v.startsAt, lang) }), body: v.endsAt ? t('notice.planUntil', { date: formatDate(v.endsAt, lang) }) : '' };
       }
+      if (v.renewedEarly) {
+        // The cases of the old month were used up, so the new month started right away.
+        const body = v.endsAt
+          ? v.monthlyCases === null
+            ? t('notice.planRenewedBodyUnlimited', { date: formatDate(v.endsAt, lang) })
+            : t('notice.planRenewedBody', { count: v.monthlyCases, date: formatDate(v.endsAt, lang) })
+          : '';
+        return { title: t('notice.planRenewedNow', { name: v.name }), body };
+      }
       return { title: v.endsAt ? t('notice.planActive', { name: v.name, date: formatDate(v.endsAt, lang) }) : t('notice.planActiveNoDate', { name: v.name }), body: '' };
     case 'topup_added':
       return {

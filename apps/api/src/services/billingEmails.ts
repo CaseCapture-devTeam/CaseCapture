@@ -52,12 +52,26 @@ export function adminNewRequestEmail(info: RequestEmailInfo & { userName: string
   };
 }
 
+/** "15 cases" in English (singular for 1). */
+const enCases = (n: number) => `${n} ${n === 1 ? 'case' : 'cases'}`;
+
+/** "15 cases" in Arabic with the right number form: 1 / 2 / 3-10 / 11 and more. */
+function arCases(n: number): string {
+  if (n === 1) return 'حالة واحدة';
+  if (n === 2) return 'حالتان';
+  return n >= 3 && n <= 10 ? `${n} حالات` : `${n} حالة`;
+}
+
 export function userApprovedEmail(
   info: RequestEmailInfo & {
     startsAt: string | null;
     endsAt: string | null;
     extraDays: number;
     scheduled: boolean;
+    /** Early renewal: the cases of the previous plan were used up, so the new plan started right away. */
+    renewedEarly?: boolean;
+    /** Cases per month of the plan that was paid for; null = unlimited. */
+    monthlyCases?: number | null;
     cases: number | null;
     /** Top-ups: what was paid, the bonus and the balance right after (piasters). */
     topup?: { amount: number; bonus: number; balance: number } | null;
@@ -71,6 +85,16 @@ export function userApprovedEmail(
     if (info.scheduled) {
       en.push(`It starts on ${formatDate(info.startsAt)} when your current plan ends, and runs until ${formatDate(info.endsAt)}.`);
       ar.push(`تبدأ في ${formatDate(info.startsAt)} عند انتهاء باقتك الحالية، وتستمر حتى ${formatDate(info.endsAt)}.`);
+    } else if (info.renewedEarly) {
+      const cases = info.monthlyCases;
+      en.push(
+        `It is active now${cases == null ? ' with unlimited cases' : ` with ${enCases(cases)} ${info.billing === 'yearly' ? 'every month' : 'for this month'}`} and runs until ${formatDate(info.endsAt)}.`,
+        'Your previous month ended today because all its cases were used, so your new month starts now.',
+      );
+      ar.push(
+        `الباقة فعّالة الآن${cases == null ? ' بحالات غير محدودة' : ` بـ ${arCases(cases)} ${info.billing === 'yearly' ? 'كل شهر' : 'لهذا الشهر'}`} وتستمر حتى ${formatDate(info.endsAt)}.`,
+        'انتهى شهرك السابق اليوم لأنك استخدمت كل حالاته، لذلك يبدأ شهرك الجديد الآن.',
+      );
     } else {
       en.push(`It is active now and runs until ${formatDate(info.endsAt)}.`);
       ar.push(`الباقة فعّالة الآن وتستمر حتى ${formatDate(info.endsAt)}.`);

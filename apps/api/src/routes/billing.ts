@@ -133,7 +133,7 @@ export function createBillingRoutes(deps: AppDeps): Hono {
 
   app.get('/payment-requests', auth, async (c) => {
     const { userId } = getAuth(c);
-    return c.json({ requests: await listOwnRequests(db, userId) });
+    return c.json({ requests: await listOwnRequests(db, userId, 100, now()) });
   });
 
   app.get('/payment-requests/:id/receipt', auth, async (c) => {

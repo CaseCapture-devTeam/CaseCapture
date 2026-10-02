@@ -15,3 +15,6 @@ test-results
 
 # Original prototype (a reference copy lives in legacy/)
 /CaseCapture Premium.html
+
+# Agent worktree folders (never stage)
+.claude/worktrees/

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, ArrowUpRight, Camera, CalendarClock, Check, CircleCheck, FileText, Info, ShieldCheck, Sparkles, Upload, WifiOff, X } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, Camera, CalendarClock, Check, CircleCheck, FileText, Info, ShieldCheck, Sparkles, Upload, WifiOff, X, Zap } from 'lucide-react';
 import { DEFAULT_CREDITS_SETTINGS, creditsBreakdown, normalizePhone, topupCredit, type PaymentMethod, type PaymentPreview, type PlanDto } from '@casecapture/shared';
 import { Dialog } from '@/ui/overlays';
 import { Button, Field, Input, cx } from '@/ui/primitives';
@@ -9,7 +9,7 @@ import { useSession } from '@/features/auth/session';
 import { billingApi } from './api';
 import { useCheckout } from './checkoutStore';
 import { CopyButton, PayQr } from './parts';
-import { formatDate, formatMoney, formatMoneyExact, hasYearly, packLabel, parsePounds, pick, previewNote, priceOf, validateReceipt, validateReceiptFields, type CheckoutTarget, type SubmissionFields } from './logic';
+import { formatDate, formatMoney, formatMoneyExact, hasYearly, packLabel, parsePounds, pick, previewNote, previewNoteText, priceOf, validateReceipt, validateReceiptFields, type CheckoutTarget, type SubmissionFields } from './logic';
 import { useBilling } from './store';
 import { useCreditPrice } from './useCreditPrice';
 
@@ -335,7 +335,7 @@ function StepIndicator({ step }: { step: Step }) {
 
 /* ------------------------------ step 1 ------------------------------ */
 
-function SummaryStep({
+export function SummaryStep({
   name,
   target,
   plan,
@@ -406,19 +406,17 @@ function SummaryStep({
         </Alert>
       )}
 
-      {note?.kind === 'extraDays' && (
+      {note && (
         <Alert tone="info">
-          <span className="flex items-start gap-2">
-            <Sparkles className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
-            {t('checkout.extraDays', { count: note.days })}
-          </span>
-        </Alert>
-      )}
-      {note?.kind === 'scheduled' && (
-        <Alert tone="info">
-          <span className="flex items-start gap-2">
-            <CalendarClock className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
-            {t('checkout.scheduled', { date: formatDate(note.startsAt, lang) })}
+          <span className="flex items-start gap-2" data-testid="preview-note" data-note={note.kind}>
+            {note.kind === 'extraDays' ? (
+              <Sparkles className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
+            ) : note.kind === 'startsNow' ? (
+              <Zap className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
+            ) : (
+              <CalendarClock className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
+            )}
+            {previewNoteText(note, t, lang, target.kind === 'plan' && plan ? { billing: target.billing, casesPerMonth: plan.casesPerMonth } : null)}
           </span>
         </Alert>
       )}

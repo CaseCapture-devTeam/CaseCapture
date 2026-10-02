@@ -214,7 +214,7 @@ export async function getUserDetail(db: Db, userId: string, now: number, timelin
 
   const [current, queued, history] = await Promise.all([getCurrentSubscription(db, userId, now), getQueuedSubscriptions(db, userId, now), getSubscriptionHistory(db, userId)]);
   const [requests, caseRows, sessionRows, noteRows, timelinePage] = await Promise.all([
-    listRequestsForUserAdmin(db, userId),
+    listRequestsForUserAdmin(db, userId, 100, now),
     db.select().from(caseFingerprints).where(eq(caseFingerprints.userId, userId)).orderBy(desc(caseFingerprints.createdAt)).limit(200),
     listActiveSessions(db, userId, now),
     db
