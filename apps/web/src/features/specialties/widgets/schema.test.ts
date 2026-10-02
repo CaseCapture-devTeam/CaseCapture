@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest';
+import { TOY } from './testSchema';
+import {
+  compareNorm,
+  condMatches,
+  formatNumber,
+  interpret,
+  isFilled,
+  parseNumber,
+  parseWidgetData,
+  suggestions,
+  toTable,
+} from './schema';
+
+describe('numbers', () => {
+  it('reads plain, decimal-comma, Arabic-Indic and signed numbers; rejects garbage', () => {
+    expect(parseNumber('82')).toBe(82);
+    expect(parseNumber(' 3.5 ')).toBe(3.5);
+    expect(parseNumber('3,5')).toBe(3.5);
+    expect(parseNumber('٨٢٫٥')).toBe(82.5);
+    expect(parseNumber('−2')).toBe(-2);
+    expect(parseNumber(7)).toBe(7);
+    for (const bad of ['', ' ', 'abc', '1e3', '1.2.3', '--1', '12mm', NaN, Infinity, null, undefined, {}, [], true]) expect(parseNumber(bad)).toBeUndefined();
+  });
+
+  it('formats with the unit the way a dentist writes it', () => {
+    expect(formatNumber(84, 1, '°')).toBe('84°');
+    expect(formatNumber(3.5, 1, 'mm')).toBe('3.5 mm');
+    expect(formatNumber(55, 1, '%')).toBe('55%');
+    expect(formatNumber(2.04, 1)).toBe('2');
+  });
+
+  it('matches every bound of a condition', () => {
+    expect(condMatches({ gt: 4 }, 4)).toBe(false);
+    expect(condMatches({ gt: 4 }, 4.1)).toBe(true);
+    expect(condMatches({ gte: 4 }, 4)).toBe(true);
+    expect(condMatches({ gte: 1, lt: 4 }, 4)).toBe(false);
+    expect(condMatches({ gte: 1, lt: 4 }, 1)).toBe(true);
+    expect(condMatches({ lte: -1 }, -1)).toBe(true);
+  });
+});
+
+describe('status against a norm', () => {
+  it('mean ± sd: inside is normal, the edges are normal, outside is low or high, beyond two SD is marked', () => {
+    const n = { mean: 82, sd: 2 };
+    expect(compareNorm(80, n)).toEqual({ at: 'normal' });
+    expect(compareNorm(84, n)).toEqual({ at: 'normal' });
+    expect(compareNorm(79.9, n)).toEqual({ at: 'low', severity: 'mild' });
+    expect(compareNorm(84.1, n)).toEqual({ at: 'high', severity: 'mild' });
+    expect(compareNorm(77.9, n).severity).toBe('marked');
+    expect(compareNorm(86.1, n).severity).toBe('marked');
+    expect(compareNorm(86, n).severity).toBe('mild');
+  });
+
+  it('low–high range: inside is normal, outside is low or high', () => {
+    const n = { low: 1, high: 3 };
+    expect(compareNorm(1, n).at).toBe('normal');
+    expect(compareNorm(3, n).at).toBe('normal');
+    expect(compareNorm(0.9, n).at).toBe('low');
+    expect(compareNorm(3.1, n)).toEqual({ at: 'high', severity: 'mild' });
+    expect(compareNorm(5.1, n).severity).toBe('marked');
+  });
+
+  it('gives each field its status, wording and norm text', () => {
+    const r = interpret(TOY, { sna: 85, snb: 80, oj: 7, free: 4 });
+    expect(r.fields.sna.status).toBe('high');
+    expect(r.fields.sna.interpretation?.en).toBe('Prognathic');
+    expect(r.fields.sna.normText).toBe('82 ± 2°');
+    expect(r.fields.snb.status).toBe('normal');
+    expect(r.fields.oj.normText).toBe('1–3 mm');
+    // a band tone overrides the norm: 7 mm is beyond the range AND marked "flag"
+    expect(r.fields.oj.status).toBe('flag');
+    expect(r.fields.oj.interpretation?.ar).toBe('واضح');
+    // no norm, no bands: nothing to compare
+    expect(r.fields.free.status).toBe('none');
+    expect(r.fields.free.filled).toBe(true);
+  });
+
+  it('leaves empty fields unfilled and counts sections', () => {
+    const r = interpret(TOY, { sna: 81 });
+    expect(r.fields.snb.filled).toBe(false);
+    expect(r.fields.snb.status).toBe('none');
+    expect(r.sections[0]).toEqual({ id: 'a', filled: 1, total: 5, abnormal: 0 });
+    expect(interpret(TOY, undefined).filled).toBe(0);
+  });
+});
+
+describe('computed fields', () => {
+  it('works ANB out from SNA and SNB while ANB is empty, and says so', () => {
+    const r = interpret(TOY, { sna: 86, snb: 79.5 });
+    expect(r.fields.anb.value).toBe(6.5);
+    expect(r.fields.anb.derived).toBe(true);
+    expect(r.fields.anb.status).toBe('high');
+    expect(r.fields.anb.interpretation?.en).toBe('Class II');
+    expect(r.headline?.en).toBe('Class II');
+  });
+
+  it('rounds so floating point never decides a threshold', () => {
+    // 82.4 − 79.6 = 2.8000000000000114 in floating point
+    expect(interpret(TOY, { sna: 82.4, snb: 79.6 }).fields.anb.value).toBe(2.8);
+    // exactly ANB 4: still Class I (the norm ends at 4)
+    expect(interpret(TOY, { sna: 84, snb: 80 }).fields.anb.interpretation?.en).toBe('Class I');
+    expect(interpret(TOY, { sna: 84.5, snb: 80 }).fields.anb.interpretation?.en).toBe('Class II');
+    expect(interpret(TOY, { sna: 80, snb: 80.5 }).fields.anb.interpretation?.en).toBe('Class III');
+  });
+
+  it('prefers the dentist’s own value over the calculation', () => {
+    const r = interpret(TOY, { sna: 86, snb: 79.5, anb: 1 });
+    expect(r.fields.anb.value).toBe(1);
+    expect(r.fields.anb.derived).toBeUndefined();
+    expect(r.fields.anb.interpretation?.en).toBe('Class I');
+  });
+
+  it('shows nothing when an input is missing or the result is not believable', () => {
+    expect(interpret(TOY, { sna: 86 }).fields.anb.filled).toBe(false);
+    expect(interpret(TOY, { sna: 110, snb: 50 }).fields.anb.filled).toBe(false); // 60° is out of range
+  });
+
+  it('does not count a calculated value as something the dentist entered', () => {
+    expect(isFilled(TOY, { sna: 86, snb: 79.5 })).toBe(true);
+    expect(isFilled(TOY, {})).toBe(false);
+    expect(isFilled(TOY, undefined)).toBe(false);
+  });
+});
+
+describe('selects, scores and teeth', () => {
+  it('flags the marked answer and joins a multi-select', () => {
+    const r = interpret(TOY, { molar: 'II', habits: ['digit', 'tongue'] });
+    expect(r.fields.molar.status).toBe('flag');
+    expect(r.fields.molar.display.en).toBe('Class II');
+    expect(r.fields.habits.display).toEqual({ en: 'Digit, Tongue', ar: 'إصبع، لسان' });
+    expect(interpret(TOY, { molar: 'I' }).fields.molar.status).toBe('normal');
+  });
+
+  it('adds weighted yes/no items and reads the band of the total', () => {
+    expect(interpret(TOY, { risk: { snore: true } }).fields.risk).toMatchObject({ value: 1, status: 'normal' });
+    expect(interpret(TOY, { risk: { snore: true, tired: true } }).fields.risk).toMatchObject({ value: 2, status: 'flag' });
+    const heavy = interpret(TOY, { risk: { bp: true } }).fields.risk;
+    expect(heavy.value).toBe(2);
+    expect(heavy.interpretation?.en).toBe('High risk');
+  });
+
+  it('lists the chosen teeth in chart order', () => {
+    const r = interpret(TOY, { xb: ['26', '11', '16'] });
+    expect(r.fields.xb.value).toEqual(['16', '11', '26']);
+    expect(r.fields.xb.display.en).toBe('16, 11, 26');
+  });
+
+  it('collects abnormal readings as findings, with a headline of the marked readings', () => {
+    const r = interpret(TOY, { sna: 86, snb: 80, molar: 'II' });
+    expect(r.findings.map((f) => f.key)).toEqual(['sna', 'anb', 'molar']);
+    expect(r.findings[1]).toMatchObject({ status: 'high', severity: 'mild' });
+    expect(r.headline?.en).toBe('Class II');
+  });
+});
+
+describe('tolerant parsing', () => {
+  it('coerces numeric strings and rounds', () => {
+    const d = parseWidgetData(TOY, { sna: '83,5', snb: ' 80 ', oj: '٣٫٢٥٠٠٠٤' });
+    expect(d.sna).toBe(83.5);
+    expect(d.snb).toBe(80);
+    expect(d.oj).toBe(3.25);
+    expect(d.formatVersion).toBe(1);
+  });
+
+  it('drops invalid values without throwing and keeps unknown keys', () => {
+    const d = parseWidgetData(TOY, { sna: 'abc', snb: 999, oj: null, molar: 'IV', habits: ['digit', 'x', 'digit'], risk: { snore: 'yes', tired: true, ghost: true }, xb: '16, 99, 11', note: '   ', future: { a: 1 }, formatVersion: 3 });
+    expect(d.sna).toBeUndefined();
+    expect(d.snb).toBeUndefined();
+    expect('oj' in d).toBe(false);
+    expect(d.molar).toBeUndefined();
+    expect(d.habits).toEqual(['digit']);
+    expect(d.risk).toEqual({ tired: true });
+    expect(d.xb).toEqual(['16', '11']);
+    expect(d.note).toBeUndefined();
+    expect(d.future).toEqual({ a: 1 });
+    expect(d.formatVersion).toBe(3);
+  });
+
+  it('survives anything stored: undefined, a string, an array, a number', () => {
+    for (const junk of [undefined, null, 'x', 7, [], [1, 2], true]) {
+      expect(parseWidgetData(TOY, junk)).toEqual({ formatVersion: 1 });
+      expect(() => interpret(TOY, junk)).not.toThrow();
+      expect(toTable(TOY, junk, 'en').rows).toEqual([]);
+    }
+  });
+
+  it('cuts text to its length and turns a lone string into a multi-select', () => {
+    expect(parseWidgetData(TOY, { note: 'abcdefghijklmnop' }).note).toBe('abcdefghij');
+    expect(parseWidgetData(TOY, { habits: 'tongue' }).habits).toEqual(['tongue']);
+  });
+
+  it('keeps the dismissed suggestions list', () => {
+    expect(parseWidgetData(TOY, { _dismissed: ['a', 3, 'b'] })._dismissed).toEqual(['a', 'b']);
+  });
+});
+
+describe('table', () => {
+  it('has one row per FILLED field only, flags the abnormal ones and drops the Norm column when no row has a norm', () => {
+    const t = toTable(TOY, { sna: 85, free: 4 }, 'en');
+    expect(t.head).toEqual(['Measure', 'Value', 'Norm', 'Interpretation']);
+    expect(t.rows).toHaveLength(2);
+    expect(t.rows[0]).toEqual(['SNA', { text: '85°', flag: true }, '82 ± 2°', { text: 'Prognathic', flag: true }]);
+    expect(t.rows[1]).toEqual(['Free', { text: '4', flag: false }, '', { text: '', flag: false }]);
+
+    const plain = toTable(TOY, { habits: ['digit'] }, 'en');
+    expect(plain.head).toEqual(['Measure', 'Value', 'Interpretation']);
+    expect(plain.rows).toEqual([['Habits', { text: 'Digit', flag: false }, { text: '', flag: false }]]);
+  });
+
+  it('marks a calculated row and speaks Arabic when asked', () => {
+    const en = toTable(TOY, { sna: 86, snb: 79.5 }, 'en');
+    expect(en.rows.find((r) => String(r[0]).startsWith('ANB'))?.[0]).toBe('ANB (calculated)');
+    const ar = toTable(TOY, { sna: 86, snb: 79.5 }, 'ar');
+    expect(ar.head[0]).toBe('القياس');
+    expect(ar.rows.find((r) => String(r[0]).startsWith('ANB'))?.[0]).toBe('ANB (محسوب)');
+    expect(ar.rows[0][3]).toEqual({ text: 'بارز', flag: true });
+  });
+
+  it('shows a chosen option as its own answer (flagged when abnormal) and leaves the result column empty', () => {
+    const t = toTable(TOY, { molar: 'II' }, 'en');
+    expect(t.rows[0]).toEqual(['Molar', { text: 'Class II', flag: true }, { text: '', flag: false }]);
+  });
+});
+
+describe('suggestions', () => {
+  it('lists the chips of the readings, once each, and remembers where they came from', () => {
+    const s = suggestions(TOY, { sna: 86, snb: 79.5, molar: 'II' });
+    expect(s.map((x) => x.id)).toEqual([
+      'problem|skeletal|maxillary prognathism',
+      'problem|skeletal|class ii skeletal',
+      'findings||class ii',
+    ]);
+    const classII = s.find((x) => x.text === 'Class II skeletal')!;
+    expect(classII.from).toEqual(['anb', 'molar']);
+    expect(classII).toMatchObject({ target: 'problem', hint: ['Skeletal'], flag: false });
+  });
+
+  it('offers nothing for normal readings without suggestions or for empty data', () => {
+    expect(suggestions(TOY, { sna: 82 })).toEqual([]);
+    expect(suggestions(TOY, undefined)).toEqual([]);
+  });
+
+  it('keeps a chip meant for one specialty out of the others', () => {
+    const low = { sna: 78 };
+    expect(suggestions(TOY, low, 'ortho').map((s) => s.text)).toContain('Maxillary deficiency');
+    expect(suggestions(TOY, low, 'aligner').map((s) => s.text)).not.toContain('Maxillary deficiency');
+    expect(suggestions(TOY, low).map((s) => s.text)).toContain('Maxillary deficiency');
+  });
+});

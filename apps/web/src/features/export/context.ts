@@ -4,6 +4,7 @@ import { DESIGNS, THEMES, type DeckDesign, type DeckTheme } from './styles';
 import { blobToDataUrl } from '@/features/photos/service';
 import { formatAge, formatDoctor } from '@/lib/text';
 import { deckLabels, type DeckLabels } from './labels';
+import { widgetImagesPng, widgetImagesSync, type WidgetImage } from '@/features/specialties/widgets/images';
 
 export interface DeckPhoto {
   id: string;
@@ -38,6 +39,11 @@ export interface DeckContext {
   watermark: string | null;
   problemCols: { name: string; items: Tag[] }[];
   phases: { label: string; items: Tag[] }[];
+  /**
+   * Pictures of clinical widgets (the tooth chart), by widget id, made ahead of time so the deck builders stay synchronous:
+   * PNG data URLs in the real export, SVG data URLs in the live preview. Missing = the widget's slide is table-only.
+   */
+  widgetImages?: Record<string, WidgetImage>;
 }
 
 const assetCache = new Map<string, string>();
@@ -78,6 +84,7 @@ export async function buildContext(
   );
   const [cap, capCard] = await Promise.all([assetDataUrl('/brand/wordmark-color.png'), assetDataUrl('/brand/wordmark-color-dark.png')]);
   const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '');
+  const widgetImages = await widgetImagesPng(c, sp);
   return {
     c,
     sp,
@@ -90,6 +97,7 @@ export async function buildContext(
     ageStr: formatAge(c.patient.age),
     brand: { doctor, clinic: opts.brand?.clinic ?? '', logoDataUrl: opts.brand?.logoDataUrl ?? null },
     assets: { cap, capCard },
+    widgetImages,
     watermark: opts.watermark ?? null,
     problemCols: sp.problem
       .map((col, i) => ({ name: col.label, items: c.problem[String(i)] ?? [] }))
@@ -124,6 +132,7 @@ export function buildLivePreviewContext(
     doctor,
     brand: { doctor, clinic: opts.brand?.clinic ?? '', logoDataUrl: opts.brand?.logoDataUrl ?? null },
     assets: { cap: WORDMARK_URL, capCard: WORDMARK_DARK_URL },
+    widgetImages: widgetImagesSync(c, sp),
     watermark: opts.watermark ?? null,
   };
 }

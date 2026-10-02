@@ -93,6 +93,23 @@ export function buildCaseHTML(data: any): string {
     </section>`);
   }
 
+  // Clinical records: widget tables (flagged readings highlighted) and, for the tooth chart, its picture as inline SVG.
+  const clin=(data.clinical||[]).filter(w=>w&&w.rows&&w.rows.length);
+  if(clin.length){
+    const cell=(c,i)=>{const o=(c&&typeof c==='object')?c:{text:c};const tag=i?'td':'th';return `<${tag}${i?'':' scope="row"'} class="${o.flag?'flag':''}">${esc(o.text)}</${tag}>`;};
+    sections.push(`
+    <section class="sec clinical" data-name="${esc(data.clinicalTitle||'Clinical records')}">
+      <h2 class="stitle reveal"><span class="pre">${esc(data.clinicalPre||'Clinical')}</span> ${esc(data.clinicalHeading||'Records')}</h2>
+      <div class="clin-list reveal" data-d="1">
+        ${clin.map(w=>`<article class="clin-card">
+          <h3>${esc(w.title)}</h3>
+          ${w.svg?`<div class="clin-pic">${w.svg}</div>`:''}
+          <div class="clin-scroll"><table class="clin-tbl"><thead><tr>${w.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${w.rows.map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table></div>
+        </article>`).join('')}
+      </div>
+    </section>`);
+  }
+
   // 6) DURING-treatment gallery, 7) FINAL-result gallery
   if(during.length) sections.push(gallerySection((data.during&&data.during.label)||'During Treatment','During',during));
   if(finalP.length) sections.push(gallerySection((data.final&&data.final.label)||'Final Result','The',finalP));
@@ -220,6 +237,18 @@ body.light .glow{opacity:.2}
 .tbody h3{font-size:17px;margin-bottom:10px;color:var(--ink)}
 .tchips span{display:inline-block;padding:6px 13px;margin:3px 6px 3px 0;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13.5px;color:var(--ink)}
 .tchips span.hot{color:#e0483f;border-color:rgba(244,110,110,.4)}
+/* clinical records */
+.clin-list{width:min(94vw,1100px);z-index:2;display:flex;flex-direction:column;gap:22px}
+.clin-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px;backdrop-filter:blur(8px)}
+.clin-card h3{font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--a);margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:12px}
+.clin-pic{background:#fff;border-radius:12px;padding:8px;margin-bottom:16px;overflow-x:auto}
+.clin-pic svg{display:block;width:100%;height:auto;min-width:560px}
+.clin-scroll{overflow-x:auto}
+.clin-tbl{width:100%;border-collapse:collapse;font-size:14.5px}
+.clin-tbl th,.clin-tbl td{padding:9px 12px;text-align:start;border-bottom:1px solid var(--line);vertical-align:top}
+.clin-tbl thead th{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.clin-tbl tbody th{font-weight:700;color:var(--ink)}
+.clin-tbl td.flag{color:#e0483f;background:rgba(244,80,80,.1);font-weight:600}
 .closing{text-align:center}
 .thanks{font-family:var(--script);font-size:clamp(46px,9vw,110px);color:var(--ink);z-index:2}
 .genby{margin-top:18px;color:var(--mut);letter-spacing:.24em;text-transform:uppercase;font-size:12px;z-index:2}
