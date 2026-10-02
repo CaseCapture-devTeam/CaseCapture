@@ -57,6 +57,26 @@ export function buildCaseHTML(data: any): string {
   // 2) RECORDS gallery (initial documentation — categorised per specialty upstream)
   if(gallery.length) sections.push(gallerySection(data.galleryTitle||'Case Documentation','Case',gallery));
 
+  // 3) CLINICAL records: straight after the photo gallery and before the problem list (the editor's order).
+  // Widget tables (flagged readings highlighted) and, for the tooth chart, its picture as inline SVG.
+  const clin=(data.clinical||[]).filter(w=>w&&w.rows&&w.rows.length);
+  if(clin.length){
+    const cell=(c,i)=>{const o=(c&&typeof c==='object')?c:{text:c};const tag=i?'td':'th';return `<${tag}${i?'':' scope="row"'} class="${o.head?'grp':o.flag?'flag':''}">${esc(o.text)}</${tag}>`;};
+    sections.push(`
+    <section class="sec clinical" data-name="${esc(data.clinicalTitle||'Clinical records')}">
+      <h2 class="stitle reveal"><span class="pre">${esc(data.clinicalPre||'Clinical')}</span> ${esc(data.clinicalHeading||'Records')}</h2>
+      <div class="clin-list reveal" data-d="1">
+        ${clin.map(w=>`<article class="clin-card">
+          <h3>${esc(w.title)}</h3>
+          ${w.svg?`<div class="clin-pic">${w.svg}</div>`:''}
+          <div class="clin-scroll"><table class="clin-tbl"><thead><tr>${w.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${w.rows.map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table></div>
+          ${w.note?`<p class="clin-note">${esc(w.note)}</p>`:''}
+        </article>`).join('')}
+      </div>
+    </section>`);
+  }
+
+  // 4) PROBLEM list, 5) TREATMENT plan, 6) TREATMENT steps
   const prob=(data.problem||[]).filter(c=>c.name&&c.items&&c.items.length);
   if(prob.length){
     sections.push(`
@@ -93,29 +113,11 @@ export function buildCaseHTML(data: any): string {
     </section>`);
   }
 
-  // Clinical records: widget tables (flagged readings highlighted) and, for the tooth chart, its picture as inline SVG.
-  const clin=(data.clinical||[]).filter(w=>w&&w.rows&&w.rows.length);
-  if(clin.length){
-    const cell=(c,i)=>{const o=(c&&typeof c==='object')?c:{text:c};const tag=i?'td':'th';return `<${tag}${i?'':' scope="row"'} class="${o.head?'grp':o.flag?'flag':''}">${esc(o.text)}</${tag}>`;};
-    sections.push(`
-    <section class="sec clinical" data-name="${esc(data.clinicalTitle||'Clinical records')}">
-      <h2 class="stitle reveal"><span class="pre">${esc(data.clinicalPre||'Clinical')}</span> ${esc(data.clinicalHeading||'Records')}</h2>
-      <div class="clin-list reveal" data-d="1">
-        ${clin.map(w=>`<article class="clin-card">
-          <h3>${esc(w.title)}</h3>
-          ${w.svg?`<div class="clin-pic">${w.svg}</div>`:''}
-          <div class="clin-scroll"><table class="clin-tbl"><thead><tr>${w.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${w.rows.map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table></div>
-          ${w.note?`<p class="clin-note">${esc(w.note)}</p>`:''}
-        </article>`).join('')}
-      </div>
-    </section>`);
-  }
-
-  // 6) DURING-treatment gallery, 7) FINAL-result gallery
+  // 7) DURING-treatment gallery, 8) FINAL-result gallery
   if(during.length) sections.push(gallerySection((data.during&&data.during.label)||'During Treatment','During',during));
   if(finalP.length) sections.push(gallerySection((data.final&&data.final.label)||'Final Result','The',finalP));
 
-  // 8) BEFORE / AFTER reveal (the climax) — initial record vs final result
+  // 9) BEFORE / AFTER reveal (the climax) — initial record vs final result
   if(hasBA){
     const n=Math.max(beforeArr.length, afterArr.length);
     for(let i=0;i<n;i++){
