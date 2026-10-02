@@ -1,6 +1,7 @@
 import type { CaseRecord, OutputFormat, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { safeFileName } from '@/lib/text';
+import { FullPhotosError } from '@/features/drive/fullPhotos';
 import { buildContext, type Branding } from './context';
 import { buildDeck } from './pptx/deck';
 import { postprocessPptx } from './pptx/postprocess';
@@ -33,6 +34,9 @@ export function baseFileName(c: CaseRecord) {
 
 /** Generate the requested files. Engines are imported lazily so they never weigh on first load. */
 export async function generateFiles(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: GenerateOptions) {
+  // Never build a file from small previews: the caller must have completed the photos first (`ensureFullPhotos`).
+  const incomplete = photos.filter((p) => p.pending).length;
+  if (incomplete > 0) throw new FullPhotosError('failed', incomplete);
   opts.onStep?.('prepare');
   const ctx = await buildContext(c, sp, photos, { brand: opts.brand, watermark: opts.watermark });
   const base = baseFileName(c);

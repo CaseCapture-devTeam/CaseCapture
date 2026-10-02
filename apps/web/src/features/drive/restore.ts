@@ -1,0 +1,481 @@
+import { tombstoneId, type CaseRecord, type PhotoRecord, type Snapshot, type Tombstone } from '@/domain/types';
+import { newerCharge } from '@/domain/charge';
+import { MAX_SNAPSHOTS } from '@/features/cases/repo';
+import { mergeLibraryData } from '@/storage/backup';
+import type { CaseCaptureDB } from '@/storage/db';
+import {
+  caseVsTombstone,
+  decideRemoteCase,
+  mergeCase,
+  mergePhoto,
+  mergeSnapshot,
+  mergeTombstone,
+  photoStamp,
+  photoVsTombstone,
+  type RemoteCaseDecision,
+} from '@/storage/merge';
+import { KV } from './bookkeeping';
+import { isPermanent, mapLimit } from './pool';
+import type { BackupProvider, RemoteCaseEntry } from './provider';
+import { parseCaseBackup, parseLibraryBackup, photoSignature, type BackupPhotoMeta, type CaseBackupFile } from './serialize';
+
+/**
+ * Bringing the dentist's cases back from Google Drive, and keeping a second device up to date. This is BACKUP + RESTORE, not live
+ * two-way sync: a pass compares what Drive lists with what is on the device (times only, one cheap listing), then reads only the
+ * cases that are new or newer. Safe to run again and again, and on a device that already has cases.
+ *
+ * Phase 1 (this file), per case: the case file and every thumbnail, written in ONE transaction, each photo `pending` with the
+ * thumbnail standing in for the full image. A crash between cases (or between thumbnails) leaves nothing half-written.
+ * Phase 2 (`fullPhotos.ts`): the full images, when they are needed.
+ */
+
+export const RESTORE_EVERY_MS = 30 * 60 * 1000;
+
+export interface RestoreLabels {
+  /** The saved version is the OTHER device's copy (this device's copy won). */
+  fromOtherDevice: string;
+  /** The saved version is THIS device's copy (a newer copy from another device replaced it). */
+  replacedHere: string;
+}
+
+export interface RestoreDeps {
+  db: CaseCaptureDB;
+  provider: BackupProvider;
+  now: () => number;
+  /** Throws `Cancelled` when the work was stopped. */
+  check: () => void;
+  /** Is this case open in the editor right now? It is never replaced under the dentist's hands. */
+  isOpen: (caseId: string) => boolean;
+  labels: () => RestoreLabels;
+  /** A neutral picture for a thumbnail that is missing in Drive. */
+  placeholder: () => Blob;
+  newId?: () => string;
+  /** Called with the number of cases to bring in as it becomes known, then after each one. */
+  onProgress: (p: { done: number; total: number }) => void;
+  thumbConcurrency?: number;
+}
+
+export interface RestoreRequest {
+  /** The dentist said yes (or pressed "Restore from Google Drive"): an empty device is restored without asking. */
+  confirmed: boolean;
+  /** The dentist said "Not now" to the question for an empty device: leave it alone. */
+  declined: boolean;
+}
+
+export interface RestoreOutcome {
+  /** Cases written to this device (new ones, or replaced by a newer copy). */
+  restored: number;
+  /** Of those, how many were not on this device at all. */
+  added: number;
+  /** Cases removed because they were deleted for good on another device. */
+  removed: number;
+  /** Times both sides had changed: the older version was saved as a version of the case. */
+  conflicts: number;
+  /** Case files that could not be read (damaged, from a newer app version, missing): skipped, the rest went on. */
+  unreadable: number;
+  /** Cases not touched because they are open in the editor; they are brought in once it is closed. */
+  held: string[];
+  /** An empty device and Drive has cases: how many, waiting for the dentist's yes. */
+  offered: number | null;
+  /** Empty device, Drive has cases, and the dentist said "Not now". */
+  declined: boolean;
+  /** The Drive library file added something to this device. */
+  libraryChanged: boolean;
+  /** What Drive listed (the upload step uses it so it does not repeat a deletion note that is already there). */
+  remote: Map<string, RemoteCaseEntry>;
+}
+
+/** A case file we cannot use: skipped and counted, never a reason to stop. */
+class Unreadable extends Error {}
+
+/** A 1x1 neutral picture: stands in for a thumbnail that is missing in Drive. */
+export function neutralPlaceholder(): Blob {
+  const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+  return new Blob([bytes], { type: 'image/png' });
+}
+
+/* ------------------------------ photo rules ------------------------------ */
+
+/** The image of this device's photo was changed here since it last matched Drive (or never did): it must not be replaced by another one. */
+const localImageEdited = (p: PhotoRecord): boolean => !p.pending && (!p.driveSig || photoSignature(p) !== p.driveSig);
+
+/** Did the image itself (not just its details) change in Drive since this device's copy? Compared by signature; older files without one only by size and type. */
+function imageChangedRemotely(local: PhotoRecord, remote: BackupPhotoMeta): boolean {
+  const localSig = local.pending ? (local.driveSig ?? undefined) : photoSignature(local);
+  if (remote.sig && localSig) return remote.sig !== localSig;
+  return photoStamp(remote) > photoStamp(local) && (remote.w !== local.w || remote.h !== local.h || remote.mime !== local.mime);
+}
+
+/** A photo as the device holds it right after a restore: the thumbnail stands in for the full image. */
+function restoredPhoto(caseId: string, m: BackupPhotoMeta, thumb: Blob | null, placeholder: () => Blob): PhotoRecord {
+  const { sig, ...meta } = m;
+  const stand = thumb ?? placeholder();
+  return {
+    ...meta,
+    caseId, // a photo always belongs to the case whose file lists it
+    blob: stand,
+    thumb: stand,
+    pending: true,
+    ...(thumb ? {} : { thumbPlaceholder: true }),
+    updatedAt: photoStamp(m),
+    // Drive already holds exactly this: the upload engine has nothing to send for it.
+    driveFileId: null,
+    driveSyncedAt: photoStamp(m),
+    driveSig: sig ?? null,
+  };
+}
+
+/* ------------------------------ the pass ------------------------------ */
+
+export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promise<RestoreOutcome> {
+  const { db, provider } = deps;
+  const out: RestoreOutcome = { restored: 0, added: 0, removed: 0, conflicts: 0, unreadable: 0, held: [], offered: null, declined: false, libraryChanged: false, remote: new Map() };
+
+  for await (const entry of provider.listCases()) {
+    deps.check();
+    out.remote.set(entry.caseId, entry);
+  }
+
+  out.libraryChanged = await restoreLibrary(deps);
+  deps.check();
+
+  const locals = new Map((await db.cases.toArray()).map((c) => [c.id, c]));
+  const notes = new Map((await db.tombstones.where('kind').equals('case').toArray()).map((t) => [t.refId, t]));
+  let jobs: { entry: RemoteCaseEntry; decision: RemoteCaseDecision }[] = [];
+  for (const entry of out.remote.values()) {
+    const decision = decideRemoteCase(locals.get(entry.caseId), notes.get(entry.caseId), entry);
+    if (decision !== 'skip') jobs.push({ entry, decision });
+  }
+
+  // An empty device (a new phone, a fresh install): the dentist is asked before dozens of cases are copied in.
+  const arriving = jobs.filter((j) => j.decision === 'restore' || j.decision === 'restore_conflict').length;
+  if (locals.size === 0 && arriving > 0 && !req.confirmed) {
+    if (req.declined) out.declined = true;
+    else out.offered = arriving;
+    return out;
+  }
+
+  // What is open in the editor is left alone (it comes in when the editor is closed).
+  jobs = jobs.filter((j) => {
+    const replaces = j.decision === 'restore' || j.decision === 'restore_conflict' || j.decision === 'delete_local';
+    if (replaces && deps.isOpen(j.entry.caseId)) {
+      out.held.push(j.entry.caseId);
+      return false;
+    }
+    return true;
+  });
+  const rank: Record<RemoteCaseDecision, number> = { delete_local: 0, record_deletion: 0, keep_local_reupload: 1, restore: 2, restore_conflict: 2, keep_local_conflict: 3, skip: 9 };
+  jobs.sort((a, b) => rank[a.decision] - rank[b.decision] || b.entry.updatedAt - a.entry.updatedAt);
+
+  const total = jobs.length;
+  let done = 0;
+  if (total > 0) deps.onProgress({ done, total });
+  for (const { entry, decision } of jobs) {
+    deps.check();
+    try {
+      switch (decision) {
+        case 'delete_local':
+        case 'record_deletion':
+          if ((await applyDeletion(deps, entry.caseId, entry.updatedAt)) === 'removed') out.removed++;
+          break;
+        case 'keep_local_reupload':
+          await markForUpload(db, entry.caseId);
+          break;
+        default: {
+          const r = await restoreCase(deps, entry);
+          if (r.kind === 'restored') {
+            out.restored++;
+            if (r.added) out.added++;
+            if (r.conflict) out.conflicts++;
+          } else if (r.kind === 'kept') out.conflicts++;
+          else if (r.kind === 'removed') out.removed++;
+          else if (r.kind === 'held') out.held.push(entry.caseId);
+        }
+      }
+    } catch (e) {
+      // A case file we cannot use, or one the provider refuses for good, must not stop the others; anything else (offline, sign-in,
+      // quota, Google trouble) ends the pass and the next one carries on: what was written stays.
+      if (e instanceof Unreadable || isPermanent(e)) out.unreadable++;
+      else throw e;
+    }
+    deps.onProgress({ done: ++done, total });
+  }
+
+  await repairThumbnails(deps);
+  return out;
+}
+
+/* ------------------------------ the library ------------------------------ */
+
+async function restoreLibrary(deps: RestoreDeps): Promise<boolean> {
+  let raw: unknown;
+  try {
+    raw = await deps.provider.getLibrary();
+  } catch (e) {
+    if (e instanceof SyntaxError) return false; // a damaged library file is skipped: the cases matter more
+    throw e;
+  }
+  const lib = raw === null ? null : parseLibraryBackup(raw);
+  if (!lib) return false;
+  const { db } = deps;
+  const written = await db.transaction('rw', [db.learned, db.pairs, db.corrections, db.kv, db.templates], () => mergeLibraryData(lib, db));
+  return written > 0;
+}
+
+/* ------------------------------ deletions ------------------------------ */
+
+async function applyDeletion(deps: RestoreDeps, caseId: string, at: number): Promise<'removed' | 'recorded' | 'unchanged'> {
+  const { db } = deps;
+  const note: Tombstone = { id: tombstoneId('case', caseId), kind: 'case', refId: caseId, caseId, at };
+  return db.transaction('rw', [db.cases, db.photos, db.snapshots, db.tombstones], async () => {
+    const local = await db.cases.get(caseId);
+    if (local) {
+      // Edited after it was deleted somewhere else (or at the same moment): the case stays.
+      if (caseVsTombstone(local, note) === 'case') return 'unchanged';
+      await db.photos.where('caseId').equals(caseId).delete();
+      await db.snapshots.where('caseId').equals(caseId).delete();
+      await db.cases.delete(caseId);
+    }
+    const merged = mergeTombstone(await db.tombstones.get(note.id), note);
+    if (merged) await db.tombstones.put(merged);
+    return local ? 'removed' : 'recorded';
+  });
+}
+
+/** The case stays on this device although Drive says it was deleted: make the next backup pass send all of it again. */
+async function markForUpload(db: CaseCaptureDB, caseId: string): Promise<void> {
+  await db.transaction('rw', db.cases, db.photos, async () => {
+    await db.cases.where('id').equals(caseId).modify((c) => {
+      c.driveSyncedAt = null;
+      c.driveFolderId = null;
+    });
+    await db.photos.where('caseId').equals(caseId).modify((p) => {
+      p.driveFileId = null;
+      p.driveSyncedAt = null;
+      p.driveSig = null;
+    });
+  });
+}
+
+/* ------------------------------ one case ------------------------------ */
+
+type CaseResult = { kind: 'restored'; added: boolean; conflict: boolean } | { kind: 'kept' } | { kind: 'removed' } | { kind: 'held' } | { kind: 'unchanged' };
+
+async function readCaseFile(deps: RestoreDeps, caseId: string): Promise<CaseBackupFile | { deletedAt: number }> {
+  let raw: unknown;
+  try {
+    raw = await deps.provider.getCase(caseId);
+  } catch (e) {
+    if (e instanceof SyntaxError) throw new Unreadable('corrupt');
+    throw e;
+  }
+  if (raw === null) throw new Unreadable('missing');
+  const parsed = parseCaseBackup(raw);
+  if (parsed.ok) {
+    if (parsed.file.case.id !== caseId) throw new Unreadable('corrupt');
+    return parsed.file;
+  }
+  if (parsed.reason === 'deleted') return { deletedAt: parsed.deletedAt };
+  throw new Unreadable(parsed.reason);
+}
+
+async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<CaseResult> {
+  const { db, provider } = deps;
+  const caseId = entry.caseId;
+  const file = await readCaseFile(deps, caseId);
+  if ('deletedAt' in file) return (await applyDeletion(deps, caseId, file.deletedAt)) === 'removed' ? { kind: 'removed' } : { kind: 'unchanged' };
+
+  // The listing can be a little older than the file: decide again with what the file really says.
+  const remoteAt = file.case.updatedAt;
+  const local = await db.cases.get(caseId);
+  const decision = decideRemoteCase(local, await db.tombstones.get(tombstoneId('case', caseId)), { updatedAt: remoteAt, deleted: false });
+  if (decision === 'keep_local_conflict') return keepLocal(deps, file);
+  if (decision !== 'restore' && decision !== 'restore_conflict') return { kind: 'unchanged' };
+
+  // Network first (nothing is written yet): the thumbnails of the photos that are new here or whose image changed.
+  const photosHere = new Map((await db.photos.where('caseId').equals(caseId).toArray()).map((p) => [p.id, p]));
+  const photoNotes = await photoTombstones(db, file.photos.filter((m) => !photosHere.has(m.id)));
+  const wanted = file.photos.filter((m) => needsThumbnail(m, photosHere.get(m.id), photoNotes.get(m.id)));
+  const thumbs = new Map<string, Blob | null>();
+  if (wanted.length > 0) {
+    await provider.listPhotoFiles?.(caseId, 'thumb');
+    await mapLimit(wanted, deps.thumbConcurrency ?? 3, async (m) => {
+      deps.check();
+      try {
+        thumbs.set(m.id, await provider.getPhoto(caseId, m.id, 'thumb'));
+      } catch (e) {
+        if (!isPermanent(e)) throw e;
+        thumbs.set(m.id, null);
+      }
+    });
+  }
+
+  // Then ONE transaction: the case, its photos, the versions: all of it or none.
+  let outcome: CaseResult = { kind: 'unchanged' };
+  let usedStandIn = false;
+  await db.transaction('rw', [db.cases, db.photos, db.snapshots, db.tombstones], async () => {
+    const cur = await db.cases.get(caseId);
+    const caseNote = await db.tombstones.get(tombstoneId('case', caseId));
+    const decided = decideRemoteCase(cur, caseNote, { updatedAt: remoteAt, deleted: false });
+    // Something changed here while the pictures were coming: look again on the next pass.
+    if (decided !== 'restore' && decided !== 'restore_conflict') return;
+    if (deps.isOpen(caseId)) {
+      outcome = { kind: 'held' };
+      return;
+    }
+    const curPhotos = new Map((await db.photos.where('caseId').equals(caseId).toArray()).map((p) => [p.id, p]));
+    const curNotes = await photoTombstones(db, file.photos.filter((m) => !curPhotos.has(m.id)));
+
+    const put: PhotoRecord[] = [];
+    const clearNotes: string[] = [];
+    let keptLocalWork = false;
+    for (const m of file.photos) {
+      const mine = curPhotos.get(m.id);
+      const note = curNotes.get(m.id);
+      if (!mine) {
+        // Deleted here after that version of the photo: it stays deleted (the upload pass tells Drive).
+        if (photoVsTombstone(m, note) === 'tombstone') continue;
+        // An id that already belongs to another case here is never taken over.
+        const other = await db.photos.get(m.id);
+        if (other && other.caseId !== caseId) continue;
+        if (!thumbs.has(m.id)) return;
+        if (note) clearNotes.push(note.id);
+        const stand = thumbs.get(m.id) ?? null;
+        if (!stand) usedStandIn = true;
+        put.push(restoredPhoto(caseId, m, stand, deps.placeholder));
+        continue;
+      }
+      const { sig, ...meta } = m;
+      // Details by the newest change; the full image on the device is never replaced by a pending copy (mergePhoto).
+      const incoming: PhotoRecord = { ...meta, blob: mine.blob, thumb: mine.thumb, pending: mine.pending, driveSig: mine.driveSig };
+      let next: PhotoRecord = { ...(mergePhoto(mine, incoming) ?? mine) };
+      const edited = localImageEdited(mine);
+      if (!edited && imageChangedRemotely(mine, m)) {
+        if (!thumbs.has(m.id)) return;
+        const stand = thumbs.get(m.id) ?? null;
+        if (!stand) usedStandIn = true;
+        next = { ...next, blob: stand ?? deps.placeholder(), thumb: stand ?? deps.placeholder(), w: m.w, h: m.h, mime: m.mime, pending: true, driveSig: sig ?? null };
+        if (stand) delete next.thumbPlaceholder;
+        else next.thumbPlaceholder = true;
+      } else if (!edited && mine.pending && sig && !mine.driveSig) {
+        next.driveSig = sig;
+      }
+      if (edited || photoStamp(mine) > photoStamp(m)) keptLocalWork = true;
+      else next.driveSyncedAt = photoStamp(next);
+      put.push(next);
+    }
+    // Photos here that the new copy does not list: deleted elsewhere (they were in Drive and unchanged since), or added here and not sent yet (kept).
+    const listed = new Set(file.photos.map((m) => m.id));
+    const remove: string[] = [];
+    for (const [id, mine] of curPhotos) {
+      if (listed.has(id)) continue;
+      if (mine.driveSyncedAt != null && photoStamp(mine) <= mine.driveSyncedAt) remove.push(id);
+      else keptLocalWork = true;
+    }
+
+    const incomingCase = { ...file.case } as CaseRecord;
+    const merged = mergeCase(cur, incomingCase, deps.newId);
+    if (!merged) return;
+    merged.driveFolderId = cur?.driveFolderId ?? null;
+    merged.driveSyncedAt = remoteAt;
+    // The merge holds something that is only on this device: it is a new version, and goes back to Drive.
+    if (keptLocalWork) merged.updatedAt = Math.max(deps.now(), remoteAt + 1);
+
+    if (decided === 'restore_conflict' && cur) {
+      await addSnapshot(db, { id: `drive-local-${caseId}-${cur.updatedAt}`, caseId, at: deps.now(), label: deps.labels().replacedHere, data: { ...structuredClone(cur), driveFolderId: null, driveSyncedAt: null } });
+    }
+    await db.cases.put(merged);
+    if (put.length) await db.photos.bulkPut(put);
+    if (remove.length) await db.photos.bulkDelete(remove);
+    if (caseNote) await db.tombstones.delete(caseNote.id); // edited after it was deleted: the note no longer applies
+    if (clearNotes.length) await db.tombstones.bulkDelete(clearNotes);
+    outcome = { kind: 'restored', added: !cur, conflict: decided === 'restore_conflict' };
+  });
+
+  if (usedStandIn) await rememberRetry(db, caseId);
+  return outcome;
+}
+
+/** This device's copy is newer, but Drive's was changed too since they last matched: keep ours, save theirs as a version, and never lose a paid-export memory. */
+async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseResult> {
+  const { db } = deps;
+  const caseId = file.case.id;
+  const remoteAt = file.case.updatedAt;
+  let kept = false;
+  await db.transaction('rw', [db.cases, db.snapshots], async () => {
+    const cur = await db.cases.get(caseId);
+    if (!cur || decideRemoteCase(cur, undefined, { updatedAt: remoteAt, deleted: false }) !== 'keep_local_conflict') return;
+    await addSnapshot(db, { id: `drive-remote-${caseId}-${remoteAt}`, caseId, at: deps.now(), label: deps.labels().fromOtherDevice, data: structuredClone(file.case as CaseRecord) });
+    // The other device may have made a paid export meanwhile: that memory (and the counting stamp) is never lost.
+    const charge = newerCharge(cur.charge, file.case.charge);
+    const patch: Partial<CaseRecord> = {};
+    if (charge && charge !== cur.charge) patch.charge = charge;
+    if (cur.countedAt == null && file.case.countedAt != null) patch.countedAt = file.case.countedAt;
+    if (Object.keys(patch).length) await db.cases.update(caseId, patch);
+    kept = true;
+  });
+  return kept ? { kind: 'kept' } : { kind: 'unchanged' };
+}
+
+/** Versions never change once saved (the id says which copy it is), and only the newest few are kept. */
+async function addSnapshot(db: CaseCaptureDB, snap: Snapshot): Promise<void> {
+  const merged = mergeSnapshot(await db.snapshots.get(snap.id), snap);
+  if (!merged) return;
+  await db.snapshots.put(merged);
+  const all = await db.snapshots.where('caseId').equals(snap.caseId).sortBy('at');
+  if (all.length > MAX_SNAPSHOTS) await db.snapshots.bulkDelete(all.slice(0, all.length - MAX_SNAPSHOTS).map((s) => s.id));
+}
+
+function needsThumbnail(m: BackupPhotoMeta, mine: PhotoRecord | undefined, note: Tombstone | undefined): boolean {
+  if (!mine) return photoVsTombstone(m, note) !== 'tombstone';
+  return !localImageEdited(mine) && imageChangedRemotely(mine, m);
+}
+
+async function photoTombstones(db: CaseCaptureDB, metas: readonly BackupPhotoMeta[]): Promise<Map<string, Tombstone>> {
+  const rows = await db.tombstones.bulkGet(metas.map((m) => tombstoneId('photo', m.id)));
+  return new Map(rows.filter((t): t is Tombstone => !!t).map((t) => [t.refId, t]));
+}
+
+/* ------------------------------ thumbnails that were missing ------------------------------ */
+
+async function rememberRetry(db: CaseCaptureDB, caseId: string): Promise<void> {
+  const ids = ((await db.kv.get(KV.restoreRetry))?.value as string[] | undefined) ?? [];
+  if (!ids.includes(caseId)) await db.kv.put({ key: KV.restoreRetry, value: [...ids, caseId] });
+}
+
+const REPAIR_CASES_PER_PASS = 10;
+
+/** Cases restored with a stand-in thumbnail: look for the real one again (it may have been uploaded since). */
+async function repairThumbnails(deps: RestoreDeps): Promise<void> {
+  const { db, provider } = deps;
+  const ids = ((await db.kv.get(KV.restoreRetry))?.value as string[] | undefined) ?? [];
+  if (ids.length === 0) return;
+  const stillMissing: string[] = [];
+  for (const caseId of ids.slice(0, REPAIR_CASES_PER_PASS)) {
+    deps.check();
+    const stands = (await db.photos.where('caseId').equals(caseId).toArray()).filter((p) => p.thumbPlaceholder);
+    if (stands.length === 0) continue;
+    await provider.listPhotoFiles?.(caseId, 'thumb');
+    let missing = 0;
+    for (const p of stands) {
+      const thumb = await provider.getPhoto(caseId, p.id, 'thumb');
+      if (!thumb) {
+        missing++;
+        continue;
+      }
+      await db.photos
+        .where('id')
+        .equals(p.id)
+        .modify((r: PhotoRecord) => {
+          if (!r.thumbPlaceholder) return;
+          r.thumb = thumb;
+          if (r.pending) r.blob = thumb;
+          delete r.thumbPlaceholder;
+        });
+    }
+    if (missing > 0) stillMissing.push(caseId);
+  }
+  const rest = [...stillMissing, ...ids.slice(REPAIR_CASES_PER_PASS)];
+  if (rest.length) await db.kv.put({ key: KV.restoreRetry, value: rest });
+  else await db.kv.delete(KV.restoreRetry);
+}

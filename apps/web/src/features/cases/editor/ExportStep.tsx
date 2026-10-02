@@ -31,6 +31,8 @@ import { snapshot } from '@/features/cases/repo';
 import { useLearning } from '@/features/learning/engine';
 import { useSession } from '@/features/auth/session';
 import { QuotaChip } from '@/features/sync/QuotaChip';
+import { ensureFullPhotos } from '@/features/drive/fullPhotos';
+import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { resolveOutput, useDesignAccess, watermarkFor, type DesignKey } from '@/features/content/access';
 import { allowedFormats } from '@/features/sync/quota';
@@ -231,8 +233,21 @@ export function ExportStep() {
     setStepLabel(t('exportPage.preparing'));
     const settings = useSettings.getState();
     try {
+      // Photos that came back from Google Drive as small previews must be complete BEFORE anything is charged or built: wait for
+      // the downloads (with progress), or stop with a clear message (offline, Drive disconnected) without having spent anything.
+      try {
+        await ensureFullPhotos(c.id, {
+          onProgress: (done, total) => setStepLabel(t('drive.photos.downloadingProgress', { done: Math.min(done + 1, total), total })),
+        });
+      } catch (e) {
+        toast(fullPhotosMessage(e, t), { tone: 'error' });
+        return;
+      }
+      await useEditor.getState().refreshPhotos();
+      setStepLabel(t('exportPage.preparing'));
+      const exportPhotos = useEditor.getState().photos;
       // What this export costs, decided from the licence card, the case's last paid export and its photos right now.
-      const { plan: decided, hashes } = await evaluateExport(useEditor.getState().c ?? c, photos);
+      const { plan: decided, hashes } = await evaluateExport(useEditor.getState().c ?? c, exportPhotos);
       if (decided.kind === 'blocked') {
         useQuotaDialog.getState().show(decided.reason);
         return;
@@ -274,7 +289,7 @@ export function ExportStep() {
       // Last look: never build a file with a design the plan does not include.
       const fixed = resolveOutput(c.output, access.doc, access.planCode);
       const caseToExport = fixed.changed.length ? { ...c, output: fixed.output } : c;
-      const { files, errors } = await generateFiles(caseToExport, sp, photos, {
+      const { files, errors } = await generateFiles(caseToExport, sp, exportPhotos, {
         formats: selectedFormats,
         brand: planFeatures?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
         watermark: planFeatures?.watermark ? watermarkFor(access.doc, caseToExport.output.lang) : null,

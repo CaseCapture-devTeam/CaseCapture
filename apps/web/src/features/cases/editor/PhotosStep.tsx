@@ -10,6 +10,7 @@ import { Menu, toast } from '@/ui/overlays';
 import { useLightbox } from '@/ui/Lightbox';
 import { objectUrl, useMediaQuery } from '@/lib/hooks';
 import { COVER_MAX, coverPreview } from './coverStrip';
+import { PendingBadge } from '@/features/drive/PendingPhotos';
 
 export function PhotosStep() {
   const { t } = useTranslation();
@@ -300,6 +301,7 @@ function CoverStrip({ cover, onJump }: { cover: ReturnType<typeof coverPreview<P
                 )}
               >
                 <img data-patient-photo src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
+                {p.pending && <PendingBadge />}
                 <span className="absolute start-1 top-1 grid size-5 place-items-center rounded-full bg-rail/80 text-xs font-bold text-white tnum">
                   {i + 1}
                 </span>
@@ -455,6 +457,7 @@ function PhotoCard({
         <button type="button" onClick={onOpen} aria-label={`${t('photos.view')}: ${p.name}`} className="block aspect-[4/3] w-full">
           <img data-patient-photo src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
         </button>
+        {p.pending && <PendingBadge label />}
         <div className="absolute start-1.5 top-1.5 grid grid-cols-4 gap-1 pointer-coarse:grid-cols-2 pointer-coarse:gap-1.5">
           <RoleToggle on={isCover} label={t('photos.tipCover')} icon={<Star />} onClick={() => void toggleCover()} />
           <RoleToggle on={isHero} label={t('photos.tipHero')} icon={<Crown />} onClick={toggleHero} />

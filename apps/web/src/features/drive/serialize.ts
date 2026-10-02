@@ -10,7 +10,10 @@ import type { LibraryData } from '@/storage/backup';
 
 export const FORMAT_VERSION = 1;
 
-export type BackupPhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'driveFileId' | 'driveSyncedAt' | 'driveSig'>;
+export type BackupPhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'driveFileId' | 'driveSyncedAt' | 'driveSig' | 'thumbPlaceholder'> & {
+  /** What the pictures in Drive look like (see `photoSignature`): lets another device tell whether the image itself changed, not just its details. */
+  sig?: string;
+};
 
 export interface CaseBackupFile {
   formatVersion: typeof FORMAT_VERSION;
@@ -30,12 +33,64 @@ export function caseBackupFile(c: CaseRecord, photos: readonly PhotoRecord[], sa
     case: caseFields,
     photos: [...photos]
       .sort((a, b) => a.order - b.order)
-      .map(({ blob: _blob, thumb: _thumb, driveFileId: _file, driveSyncedAt: _ps, driveSig: _sig, ...meta }) => meta),
+      .map(({ blob, thumb, driveFileId: _file, driveSyncedAt: _synced, driveSig, thumbPlaceholder, ...meta }) => {
+        // A photo whose full image (or real thumbnail) is not on this device yet was restored: what is in Drive for it is what
+        // it was restored from, so say that instead of describing the stand-in pictures.
+        const sig = meta.pending || thumbPlaceholder ? (driveSig ?? undefined) : photoSignature({ blob, thumb, w: meta.w, h: meta.h, mime: meta.mime });
+        return sig ? { ...meta, sig } : meta;
+      }),
   };
 }
 
 /** What was uploaded for a photo's pictures: if it is unchanged, the pictures need not be uploaded again. */
 export const photoSignature = (p: Pick<PhotoRecord, 'blob' | 'thumb' | 'w' | 'h' | 'mime'>): string => `${p.blob.size}:${p.thumb.size}:${p.w}x${p.h}:${p.mime}`;
+
+/* ------------------------------ reading a backup back ------------------------------ */
+
+export type ParsedCase =
+  | { ok: true; file: CaseBackupFile }
+  /** `newer`: written by a newer version of the app; `deleted`: the deletion note of a case; `corrupt`: not a case file we can use. */
+  | { ok: false; reason: 'corrupt' | 'newer' }
+  | { ok: false; reason: 'deleted'; deletedAt: number };
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isStr = (v: unknown): v is string => typeof v === 'string';
+
+/**
+ * Checks what came out of Drive before anything is written to the device: the file may be damaged, edited by hand, or written
+ * by a newer version of the app. Only what the app cannot work without is checked; unknown extra fields are left alone.
+ */
+export function parseCaseBackup(raw: unknown): ParsedCase {
+  if (!isObj(raw) || !isNum(raw.formatVersion) || raw.formatVersion < 1) return { ok: false, reason: 'corrupt' };
+  if (raw.formatVersion > FORMAT_VERSION) return { ok: false, reason: 'newer' };
+  if (raw.kind === 'deleted') return isNum(raw.deletedAt) ? { ok: false, reason: 'deleted', deletedAt: raw.deletedAt } : { ok: false, reason: 'corrupt' };
+  if (raw.kind !== 'case') return { ok: false, reason: 'corrupt' };
+  const c = raw.case;
+  if (!isObj(c) || !isStr(c.id) || !c.id || !isNum(c.updatedAt) || !isNum(c.createdAt) || !isStr(c.specialty)) return { ok: false, reason: 'corrupt' };
+  if (!isObj(c.patient) || !isObj(c.problem) || !isObj(c.steps) || !isObj(c.output) || !isObj(c.slides) || !isObj(c.notes)) return { ok: false, reason: 'corrupt' };
+  if (!Array.isArray(c.findings) || !Array.isArray(c.plan) || !Array.isArray(c.beforeIds) || !Array.isArray(c.afterIds) || !Array.isArray(c.tags)) return { ok: false, reason: 'corrupt' };
+  if (!Array.isArray(raw.photos)) return { ok: false, reason: 'corrupt' };
+  const ids = new Set<string>();
+  for (const p of raw.photos) {
+    if (!isObj(p) || !isStr(p.id) || !p.id || ids.has(p.id) || !isNum(p.order) || !isNum(p.w) || !isNum(p.h) || !isStr(p.mime) || !isNum(p.createdAt)) return { ok: false, reason: 'corrupt' };
+    ids.add(p.id);
+  }
+  return { ok: true, file: raw as unknown as CaseBackupFile };
+}
+
+/** The library file as library data, or null when it cannot be used (missing parts become empty). */
+export function parseLibraryBackup(raw: unknown): LibraryData | null {
+  if (!isObj(raw) || !isNum(raw.formatVersion) || raw.formatVersion < 1 || raw.formatVersion > FORMAT_VERSION || raw.kind !== 'library') return null;
+  const list = <T>(v: unknown): T[] => (Array.isArray(v) ? (v.filter((x) => isObj(x)) as T[]) : []);
+  return {
+    learned: list(raw.learned),
+    pairs: list(raw.pairs),
+    corrections: list(raw.corrections),
+    templates: list(raw.templates),
+    kv: list<{ key: string; value: unknown }>(raw.kv).filter((r) => isStr(r.key)),
+  };
+}
 
 export interface LibraryBackupFile extends LibraryData {
   formatVersion: typeof FORMAT_VERSION;

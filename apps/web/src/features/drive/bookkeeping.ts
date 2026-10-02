@@ -18,6 +18,10 @@ export const KV = {
   tracked: 'drive.tracked',
   /** The Home "Protect your cases" card was dismissed at this time. */
   protectDismissedAt: 'drive.protectDismissedAt',
+  /** The last time a check of what is in Drive (and bringing in what is new) finished. */
+  lastRestoreAt: 'drive.lastRestoreAt',
+  /** Ids of cases restored with a stand-in for a thumbnail that was missing in Drive: fetched again on a later pass. */
+  restoreRetry: 'drive.restoreRetry',
 } as const;
 export const ID_PREFIX = 'drive.id.';
 

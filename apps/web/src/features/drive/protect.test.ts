@@ -9,6 +9,10 @@ describe('shouldShowProtect', () => {
     expect(shouldShowProtect(base)).toBe(true);
   });
 
+  it('disappears once Drive is connected, including while the first restore is running', () => {
+    expect(shouldShowProtect({ ...base, status: 'restoring' })).toBe(false);
+  });
+
   it('needs at least one case', () => {
     expect(shouldShowProtect({ ...base, caseCount: 0 })).toBe(false);
   });
@@ -16,7 +20,7 @@ describe('shouldShowProtect', () => {
   it('not when Drive is unavailable, not looked up yet, or already connected / in any other state', () => {
     expect(shouldShowProtect({ ...base, available: false })).toBe(false);
     expect(shouldShowProtect({ ...base, ready: false })).toBe(false);
-    for (const status of ['off', 'idle', 'backing_up', 'paused_offline', 'error_auth', 'error_full', 'error'] as const) expect(shouldShowProtect({ ...base, status }), status).toBe(false);
+    for (const status of ['off', 'idle', 'restoring', 'backing_up', 'paused_offline', 'error_auth', 'error_full', 'error'] as const) expect(shouldShowProtect({ ...base, status }), status).toBe(false);
   });
 
   it('stays hidden for 14 days after being dismissed, then comes back', () => {

@@ -446,3 +446,53 @@ describe('fetchDriveAccountEmail', () => {
     expect(await fetchDriveAccountEmail('t', (async () => { throw new Error('x'); }) as unknown as typeof fetch)).toBeNull();
   });
 });
+
+describe('reading everything back on a new device (restore)', () => {
+  const fresh = () => new GoogleDriveProvider({ getToken: async () => 'tok-2', cache: new MemoryIdCache(), fetch: drive.fetch as typeof fetch });
+  const lists = () => drive.log.filter((c) => c.method === 'GET' && !c.url.includes('alt=media'));
+  const downloads = () => drive.log.filter((c) => c.method === 'GET' && c.url.includes('alt=media'));
+
+  it('one list request names every picture of a case; the reads that follow need no search at all', async () => {
+    await provider.putCase('c1', '{"k":1}', { updatedAt: 5 });
+    for (const id of ['p0', 'p1', 'p2']) {
+      await provider.putPhoto('c1', id, 'thumb', blob(1), 'image/jpeg');
+      await provider.putPhoto('c1', id, 'full', blob(2, 2), 'image/jpeg');
+    }
+    await provider.putPhoto('other', 'x', 'thumb', blob(9), 'image/jpeg'); // another case's picture is not listed
+
+    const device2 = fresh();
+    for await (const _e of device2.listCases()) void _e;
+    drive.log.length = 0;
+    const thumbs = await device2.listPhotoFiles('c1', 'thumb');
+    expect([...thumbs.keys()].sort()).toEqual(['p0', 'p1', 'p2']);
+    expect(lists()).toHaveLength(1);
+    expect(new URL(lists()[0]!.url).searchParams.get('q')).toBe("appProperties has { key='cc' and value='thumb' } and appProperties has { key='caseId' and value='c1' } and trashed = false");
+
+    drive.log.length = 0;
+    expect(await device2.getCase('c1')).toEqual({ k: 1 }); // the case file's id came with the listing
+    for (const id of ['p0', 'p1', 'p2']) expect(await device2.getPhoto('c1', id, 'thumb')).not.toBeNull();
+    expect(lists()).toHaveLength(0);
+    expect(downloads()).toHaveLength(4);
+
+    // The same for the full images, when a case is opened later.
+    expect((await device2.listPhotoFiles('c1', 'full')).size).toBe(3);
+    drive.log.length = 0;
+    await device2.getPhoto('c1', 'p1', 'full');
+    expect(lists()).toHaveLength(0);
+  });
+
+  it('the start-up check for a dentist with 200 cases is ONE list request (a page holds 1000), asking only for ids and properties', async () => {
+    for (let i = 0; i < 200; i++) {
+      (drive as unknown as { add: (m: unknown, c: Buffer) => unknown }).add({ name: 'case.json', appProperties: { cc: 'case', caseId: `c${i}`, updatedAt: String(100 + i), deleted: '0' } }, Buffer.alloc(0));
+    }
+    const device2 = fresh();
+    drive.log.length = 0;
+    const out = [];
+    for await (const e of device2.listCases()) out.push(e);
+    expect(out).toHaveLength(200);
+    expect(drive.log).toHaveLength(1);
+    const url = new URL(drive.log[0]!.url);
+    expect(url.searchParams.get('pageSize')).toBe('1000');
+    expect(url.searchParams.get('fields')).toBe('nextPageToken,files(id,appProperties)');
+  });
+});

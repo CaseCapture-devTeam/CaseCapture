@@ -1,17 +1,20 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CloudCheck, CloudOff, CloudUpload, LoaderCircle, RefreshCw, ShieldCheck, TriangleAlert, Unplug } from 'lucide-react';
+import { CloudCheck, CloudDownload, CloudOff, CloudUpload, Info, LoaderCircle, RefreshCw, ShieldCheck, TriangleAlert, Unplug } from 'lucide-react';
 import { Button, Card, SectionTitle, cx } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { useRelativeTime, useTick } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { useDriveAvailable } from './available';
+import { countPendingPhotos } from './fullPhotos';
 import { isConnectedStatus, useDrive } from './store';
 
 /**
  * Settings → Data & privacy: the Google Drive backup. Renders nothing at all when the backup is not available (plan, owner
  * switch, or no Google client id). Every state has its own text: checking, disconnected, connected (idle, backing up with a
- * progress bar, offline), and the three problems (reconnect, Drive full, retrying).
+ * progress bar, offline), and the three problems (reconnect, Drive full, retrying). A connected card also has the
+ * "Restore from Google Drive" button, a progress line while cases are brought in ("Restoring 4 of 42…"), and when Drive was
+ * last checked for cases from other devices.
  */
 export function DriveCard() {
   const { t } = useTranslation();
@@ -19,11 +22,12 @@ export function DriveCard() {
   useTick(30_000);
   const available = useDriveAvailable();
   const online = useSession((s) => s.online);
-  const { status, ready, lastBackupAt, pendingCount, progress, email, lastError } = useDrive();
+  const { status, ready, lastBackupAt, pendingCount, progress, email, lastError, restore, lastRestoreAt, restoreUnreadable, restoreHeld } = useDrive();
   const connect = useDrive((s) => s.connect);
   const disconnect = useDrive((s) => s.disconnect);
   const backupNow = useDrive((s) => s.backupNow);
-  const [busy, setBusy] = useState<'connect' | 'disconnect' | 'backup' | null>(null);
+  const restoreNow = useDrive((s) => s.restoreNow);
+  const [busy, setBusy] = useState<'connect' | 'disconnect' | 'backup' | 'restore' | null>(null);
 
   if (!available) return null;
 
@@ -40,8 +44,21 @@ export function DriveCard() {
 
   const onConnect = () => run('connect', () => connect(), t('drive.connectFailed'));
   const onBackup = () => run('backup', () => backupNow());
+  const onRestore = () =>
+    run('restore', async () => {
+      const r = await restoreNow();
+      // The "N cases arrived" message comes from the restore itself; here only the answer for "nothing to bring in".
+      if (r && r.restored === 0 && r.removed === 0 && r.unreadable === 0 && r.offered === null) toast(t('drive.restore.upToDate'), { tone: 'ok' });
+    });
   const onDisconnect = async () => {
-    const ok = await confirmDialog({ title: t('drive.disconnectTitle'), body: t('drive.disconnectBody'), confirmLabel: t('drive.disconnect'), danger: true });
+    // Photos that are still small previews can only be completed from Drive: say so before the connection is removed.
+    const previews = await countPendingPhotos();
+    const ok = await confirmDialog({
+      title: t('drive.disconnectTitle'),
+      body: previews > 0 ? `${t('drive.disconnectBody')} ${t('drive.restore.disconnectPhotos', { count: previews })}` : t('drive.disconnectBody'),
+      confirmLabel: t('drive.disconnect'),
+      danger: true,
+    });
     if (!ok) return;
     await run('disconnect', async () => {
       await disconnect();
@@ -51,6 +68,9 @@ export function DriveCard() {
 
   const connected = isConnectedStatus(status);
   const backingUp = status === 'backing_up';
+  const restoring = status === 'restoring';
+  const busyNow = backingUp || restoring;
+  const shown = restoring ? restore : progress;
 
   return (
     <Card as="section" className="p-4 sm:p-5" aria-labelledby="drive-title" data-drive-card data-drive-status={status}>
@@ -81,36 +101,41 @@ export function DriveCard() {
       ) : connected ? (
         <div className="flex flex-col gap-4">
           <div className="flex items-start gap-3">
-            <Badge icon={status === 'paused_offline' ? CloudOff : backingUp ? CloudUpload : CloudCheck} tone={status === 'idle' ? 'ok' : 'accent'} />
+            <Badge icon={status === 'paused_offline' ? CloudOff : restoring ? CloudDownload : backingUp ? CloudUpload : CloudCheck} tone={status === 'idle' ? 'ok' : 'accent'} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-[14px] font-semibold text-ink" dir="auto">
                 {email ?? t('drive.accountUnknown')}
               </div>
               <div className="text-[13px] text-ink-3" role="status" aria-live="polite">
-                {backingUp
-                  ? progress
-                    ? t('drive.backingUpProgress', { done: progress.done, total: progress.total })
-                    : t('drive.backingUp')
-                  : lastBackupAt
-                    ? t('drive.lastBackup', { when: rel(lastBackupAt) })
-                    : t('drive.neverBackedUp')}
-                {!backingUp && pendingCount > 0 && <span> · {t('drive.waiting', { count: pendingCount })}</span>}
+                {restoring
+                  ? restore
+                    ? t('drive.restoringProgress', { done: restore.done, total: restore.total })
+                    : t('drive.restoreChecking')
+                  : backingUp
+                    ? progress
+                      ? t('drive.backingUpProgress', { done: progress.done, total: progress.total })
+                      : t('drive.backingUp')
+                    : lastBackupAt
+                      ? t('drive.lastBackup', { when: rel(lastBackupAt) })
+                      : t('drive.neverBackedUp')}
+                {!busyNow && pendingCount > 0 && <span> · {t('drive.waiting', { count: pendingCount })}</span>}
               </div>
+              {!busyNow && lastRestoreAt && <div className="text-[12.5px] text-ink-3">{t('drive.restore.lastChecked', { when: rel(lastRestoreAt) })}</div>}
             </div>
           </div>
 
-          {backingUp && (
+          {busyNow && (
             <div
               role="progressbar"
-              aria-label={t('drive.progressLabel')}
+              aria-label={restoring ? t('drive.restoring') : t('drive.progressLabel')}
               aria-valuemin={0}
-              aria-valuemax={progress?.total ?? undefined}
-              aria-valuenow={progress ? progress.done : undefined}
+              aria-valuemax={shown?.total ?? undefined}
+              aria-valuenow={shown ? shown.done : undefined}
               className="h-2 overflow-hidden rounded-full bg-surface-3"
             >
               <div
-                className={cx('h-full rounded-full bg-accent transition-[width] duration-200 ease-out motion-reduce:transition-none', !progress && 'w-1/3 animate-pulse motion-reduce:animate-none')}
-                style={progress ? { width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` } : undefined}
+                className={cx('h-full rounded-full bg-accent transition-[width] duration-200 ease-out motion-reduce:transition-none', !shown && 'w-1/3 animate-pulse motion-reduce:animate-none')}
+                style={shown ? { width: `${Math.round((shown.done / Math.max(1, shown.total)) * 100)}%` } : undefined}
               />
             </div>
           )}
@@ -118,16 +143,27 @@ export function DriveCard() {
           {status === 'paused_offline' && <Note icon={CloudOff} text={t('drive.offline')} />}
           {status === 'error_full' && <Problem title={t('drive.errorFullTitle')} body={t('drive.errorFullBody')} />}
           {status === 'error' && <Problem title={t('drive.errorTitle')} body={lastError === 'some_cases_failed' ? t('drive.errorSome') : t('drive.errorBody')} />}
+          {restoreUnreadable > 0 && !busyNow && <Note icon={Info} text={t('drive.restore.unreadable', { count: restoreUnreadable })} />}
+          {restoreHeld > 0 && !busyNow && <Note icon={Info} text={t('drive.restore.held', { count: restoreHeld })} />}
 
           <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
               icon={<RefreshCw className="size-4" aria-hidden />}
               loading={busy === 'backup' || backingUp}
-              disabled={!online}
+              disabled={!online || restoring}
               onClick={() => void onBackup()}
             >
               {t('drive.backupNow')}
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<CloudDownload className="size-4" aria-hidden />}
+              loading={busy === 'restore' || restoring}
+              disabled={!online || backingUp}
+              onClick={() => void onRestore()}
+            >
+              {t('drive.restore.button')}
             </Button>
             <Button variant="ghost" icon={<Unplug className="size-4" aria-hidden />} loading={busy === 'disconnect'} onClick={() => void onDisconnect()}>
               {t('drive.disconnect')}

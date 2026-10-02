@@ -8,7 +8,7 @@
  *  - the full image and a small thumbnail of every photo;
  *  - one "library file": what the app learned, templates and settings;
  *  - a deletion note per case deleted for good.
- * Restoring on a new device (reading it all back) is a separate step; the read methods exist so it can be built on this.
+ * Restoring on a new device reads it all back (`restore.ts`): the case files and thumbnails first, the full images later.
  */
 
 export type PhotoPart = 'full' | 'thumb';
@@ -55,6 +55,12 @@ export interface BackupProvider {
   putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob, mime: string, hint?: { fileId?: string | null }): Promise<PutPhotoResult>;
   /** The image, or null when the provider has none. */
   getPhoto(caseId: string, photoId: string, part: PhotoPart): Promise<Blob | null>;
+  /**
+   * Optional speed-up for a restore: finds the provider's ids of ALL of a case's images of one kind in one request (and remembers
+   * them, so the `getPhoto` calls that follow need no search each). Returns photo id -> provider file id. A provider that cannot
+   * do this leaves it out: restoring still works, with one lookup per image.
+   */
+  listPhotoFiles?(caseId: string, part: PhotoPart): Promise<Map<string, string>>;
   /** Deletes both images of a photo. Nothing to delete is fine. */
   deletePhoto(caseId: string, photoId: string): Promise<void>;
   /** A case was deleted for good at `at`: flags it so other devices honour it, and removes the patient data from its case file. */

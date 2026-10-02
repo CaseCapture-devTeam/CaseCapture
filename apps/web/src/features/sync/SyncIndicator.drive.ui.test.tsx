@@ -61,6 +61,27 @@ describe('SyncIndicator and Google Drive', () => {
     expect((await openPopover())?.textContent).toBe('Google Drive: backing up 3 of 12');
   });
 
+  it('describes restoring with its progress, and "checking" before the count is known; Arabic too', async () => {
+    setup('restoring', { restore: { done: 4, total: 42 } });
+    await render();
+    expect((await openPopover())?.textContent).toBe('Google Drive: restoring 4 of 42');
+    expect(dot()).toBeNull();
+    await act(async () => root!.unmount());
+    host!.remove();
+    document.body.innerHTML = '';
+    setup('restoring', { restore: null });
+    await render();
+    expect((await openPopover())?.textContent).toBe('Google Drive: checking for your cases…');
+    await act(async () => root!.unmount());
+    host!.remove();
+    document.body.innerHTML = '';
+    await i18n.changeLanguage('ar');
+    setup('restoring', { restore: { done: 4, total: 42 } });
+    await render();
+    expect((await openPopover())?.textContent).toBe(i18n.t('drive.indicatorRestoringProgress', { done: 4, total: 42 }));
+    expect(i18n.t('drive.indicatorRestoringProgress', { done: 4, total: 42 })).toMatch(/[؀-ۿ]/);
+  });
+
   it('a warning dot appears for each problem state, and the button name mentions it', async () => {
     for (const [status, text] of [['error_auth', 'please reconnect'], ['error_full', 'full'], ['error', 'problem']] as const) {
       setup(status);

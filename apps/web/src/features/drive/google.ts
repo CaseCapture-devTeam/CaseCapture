@@ -327,7 +327,28 @@ export class GoogleDriveProvider implements BackupProvider {
       }
       token = page.next;
     } while (token);
-    for (const entry of newest.values()) yield entry;
+    for (const entry of newest.values()) {
+      // The list already says where each case file is: remember it, so reading the case needs no search.
+      if ((await this.cache.get(`casefile:${entry.caseId}`)) !== entry.fileId) await this.cache.set(`casefile:${entry.caseId}`, entry.fileId);
+      yield entry;
+    }
+  }
+
+  async listPhotoFiles(caseId: string, part: PhotoPart): Promise<Map<string, string>> {
+    const kind = part === 'full' ? 'photo' : 'thumb';
+    const found = new Map<string, string>();
+    let token: string | undefined;
+    do {
+      const page = await this.list({ cc: kind, caseId }, 'id,appProperties', token);
+      for (const f of page.files) {
+        const photoId = f.appProperties?.photoId;
+        // The oldest file wins, like a single lookup would (`findOne`).
+        if (photoId && !found.has(photoId)) found.set(photoId, f.id);
+      }
+      token = page.next;
+    } while (token);
+    for (const [photoId, id] of found) await this.cache.set(`${kind}:${photoId}`, id);
+    return found;
   }
 
   async putCase(caseId: string, caseJson: string, meta: { updatedAt: number }, hint?: { folderId?: string | null }): Promise<PutCaseResult> {

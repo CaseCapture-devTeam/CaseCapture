@@ -4,6 +4,8 @@ import { blankCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from './db';
 import { exportBackup, importBackup } from './backup';
+import { FakeDrive } from '@/features/drive/fakeDrive';
+import { FullPhotosError, setFullPhotoSource } from '@/features/drive/fullPhotos';
 
 vi.mock('@/features/sync/caseEvents', () => ({
   trackCaseCreated: vi.fn(),
@@ -282,5 +284,50 @@ describe('the Google Drive bookkeeping never travels in a backup', () => {
     ]);
     const { readLibraryData } = await import('./backup');
     expect((await readLibraryData()).kv.map((r) => r.key)).toEqual(['settings']);
+  });
+});
+
+describe('exporting photos that are still small previews (restored from Google Drive)', () => {
+  const real = bytes(7, 7, 7, 7, 7, 7);
+  let drive: FakeDrive;
+  let online: boolean;
+  beforeEach(() => {
+    drive = new FakeDrive();
+    online = true;
+    setFullPhotoSource({ provider: drive, db, isOnline: () => online });
+  });
+  afterEach(() => setFullPhotoSource(null));
+
+  async function seedPreview() {
+    await db.cases.put(newCase({ id: 'case-a' }));
+    await db.photos.put(photo('case-a', 0, { pending: true, blob: bytes(1), thumb: bytes(1) }));
+    drive.fulls.set('case-a/case-a-p0', real);
+  }
+
+  it('downloads the real images first (with progress), so the file is a complete copy', async () => {
+    await seedPreview();
+    const progress: [number, number][] = [];
+    const file = await exportBackup({ onProgress: (d, t) => void progress.push([d, t]) });
+    expect(progress.at(-1)).toEqual([1, 1]);
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(file);
+    expect([...(await zip.file('photos/case-a-p0.bin')!.async('uint8array'))]).toEqual([7, 7, 7, 7, 7, 7]);
+    const meta = JSON.parse(await zip.file('photos.json')!.async('text')) as { pending?: boolean }[];
+    expect(meta[0]!.pending).toBe(false);
+  });
+
+  it('offline: stops with a clear reason and writes no file', async () => {
+    await seedPreview();
+    online = false;
+    await expect(exportBackup()).rejects.toBeInstanceOf(FullPhotosError);
+    await expect(exportBackup()).rejects.toMatchObject({ reason: 'offline' });
+  });
+
+  it('a device with no previews needs neither Drive nor the network', async () => {
+    setFullPhotoSource(null);
+    await db.cases.put(newCase({ id: 'case-b' }));
+    await db.photos.put(photo('case-b', 0));
+    await expect(exportBackup()).resolves.toBeInstanceOf(Blob);
+    expect(drive.calls).toEqual([]);
   });
 });
