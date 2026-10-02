@@ -14,6 +14,7 @@ import { referralApi, useReferral } from '@/features/referral/store';
 import { useInviteDialog } from '@/features/referral/inviteDialogStore';
 import { useNewCase } from '@/features/cases/newCase';
 import { useSettings } from '@/app/stores';
+import { FULL_VIEWBOX, ICON_PATHS } from '@/ui/brandPaths';
 import { weekKey, WEEKS_KEY } from '@/features/engagement/weekStreak';
 import { CasesHero } from './CasesHero';
 import { QUEUED_PLAN_KEY } from './queuedPlan';
@@ -388,20 +389,43 @@ describe('CasesHero on the Plans page', () => {
 /* ------------------------------ the compact layout ------------------------------ */
 
 describe('CasesHero compact layout', () => {
-  it('top line, in order: logo mark, greeting, the total, the invite chip, New case', async () => {
+  it('top block, in order: first row = full logo, the invite chip, New case; second row, under the logo = the greeting with the total beside it for readers', async () => {
     useSettings.setState({ doctor: 'Yousef' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     const top = $('[data-testid="hero-top"]')!;
     const logo = top.querySelector('svg[aria-label="CaseCapture"]');
-    const parts = [logo, top.querySelector('h1'), top.querySelector('[aria-live="polite"]'), top.querySelector('[data-invite-chip]'), [...top.querySelectorAll('button')].find((b) => /new case/i.test(b.textContent ?? ''))];
+    const newCase = [...top.querySelectorAll('button')].find((b) => /new case/i.test(b.textContent ?? ''));
+    const parts = [logo, top.querySelector('[data-invite-chip]'), newCase, top.querySelector('h1'), top.querySelector('[aria-live="polite"]')];
     expect(parts.every(Boolean)).toBe(true);
     for (let i = 0; i < parts.length - 1; i++) expect(parts[i]!.compareDocumentPosition(parts[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
-    // The mark, not the full logo: a roughly square view box.
-    const [, , w, h] = logo!.getAttribute('viewBox')!.split(' ').map(Number);
-    expect(w! / h!).toBeLessThan(1.6);
+    // Two rows: the logo row holds the logo, the chip and the button; the name row holds the greeting and the total.
+    const rows = [...top.children];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.contains(logo!) && rows[0]!.contains(newCase!) && rows[0]!.contains(top.querySelector('[data-invite-chip]'))).toBe(true);
+    expect(rows[1]!.contains(top.querySelector('h1'))).toBe(true);
     // Greeting and total share one line group.
     expect(top.querySelector('h1')!.parentElement).toBe(top.querySelector('[aria-live="polite"]')!.parentElement);
+    // The logo sits at the start of its row, the buttons at the end (the chip and button are pushed by an auto start margin).
+    expect(rows[0]!.firstElementChild).toBe($('[data-testid="hero-logo"]'));
+    expect(rows[0]!.lastElementChild!.className).toContain('ms-auto');
+  });
+
+  it('shows the FULL logo (icon + wordmark), not the mark, on the desktop Home box: wide view box, tall enough to read, decoration for screen readers', async () => {
+    useSettings.setState({ doctor: 'Yousef' });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    const wrap = $('[data-testid="hero-logo"]')!;
+    expect(wrap.getAttribute('aria-hidden')).toBe('true'); // the brand is not announced twice
+    const logo = wrap.querySelector('svg')!;
+    const [, , w, h] = logo.getAttribute('viewBox')!.split(' ').map(Number);
+    expect(w! / h!).toBeGreaterThan(3); // icon + "CaseCapture" is about 3.6 times as wide as high; the mark alone is about 1.2
+    expect(logo.getAttribute('viewBox')).toBe(FULL_VIEWBOX);
+    expect(logo.querySelectorAll('path').length).toBeGreaterThan(ICON_PATHS.length); // the wordmark's letters are drawn too
+    for (const c of ['!h-9', 'sm:!h-10', 'w-auto']) expect(logo.getAttribute('class'), c).toContain(c);
+    // Its tone is the always-dark one (the box is navy in light and dark mode).
+    expect(logo.innerHTML).toContain('--brand-navy-on-dark');
+    expect(host!.querySelectorAll('svg[aria-label="CaseCapture"]')).toHaveLength(1);
   });
 
   it('the body is two columns from 768px up: bars on the left, the rewards box on the right, no width cap', async () => {
@@ -645,7 +669,7 @@ describe('CasesHero on a phone', () => {
     window.matchMedia = realMatchMedia;
   });
 
-  it('two rows: [logo mark, the name as the headline, the sync + bell cluster]; then the New case button with the invite chip beside it; nothing else above the bars (no small greeting, no drawn total, no smart line)', async () => {
+  it('three rows: [full logo, the sync + bell cluster]; the name as the headline under the logo; then the New case button with the invite chip beside it; nothing else above the bars (no small greeting, no drawn total, no smart line)', async () => {
     useSettings.setState({ doctor: 'Yousef' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
@@ -655,8 +679,8 @@ describe('CasesHero on a phone', () => {
     expect(top.contains(actions)).toBe(true);
     const parts = [
       top.querySelector('svg[aria-label="CaseCapture"]'),
-      top.querySelector('h1'),
       top.querySelector('[data-testid="phone-status"]'),
+      top.querySelector('h1'),
       actions,
       $('[data-testid="hero-body"]'),
     ];
@@ -666,10 +690,18 @@ describe('CasesHero on a phone', () => {
     expect(top.querySelector('p[aria-hidden]')).toBeNull();
     expect(top.querySelector('[data-testid="phone-status"] [data-sync-state]')!.getAttribute('data-sync-state')).toBe('synced');
     expect(top.querySelector('[data-testid="phone-status"] [data-bell="bare"]')).not.toBeNull();
-    // The mark, not the full logo: a roughly square view box, small.
+    // The FULL logo (icon + wordmark), not the mark: a wide view box, 24px high, never squashed, hidden from screen readers.
     const logo = top.querySelector('svg[aria-label="CaseCapture"]')!;
+    expect(logo.getAttribute('viewBox')).toBe(FULL_VIEWBOX);
     const [, , w, h] = logo.getAttribute('viewBox')!.split(' ').map(Number);
-    expect(w! / h!).toBeLessThan(1.6);
+    expect(w! / h!).toBeGreaterThan(3);
+    for (const c of ['!h-6', 'w-auto', 'max-w-none']) expect(logo.getAttribute('class'), c).toContain(c);
+    const wrap = $('[data-testid="hero-logo"]')!;
+    expect(wrap.getAttribute('aria-hidden')).toBe('true');
+    expect(wrap.className).toContain('shrink-0');
+    expect(wrap.contains(logo)).toBe(true);
+    expect(logo.querySelectorAll('path').length).toBeGreaterThan(ICON_PATHS.length);
+    expect(host!.querySelectorAll('svg[aria-label="CaseCapture"]')).toHaveLength(1);
     // The chip is no longer in the first row: it is the button's sibling in the second.
     const chip = top.querySelector<HTMLElement>('[data-invite-chip]')!;
     expect(chip.parentElement).toBe(actions);
@@ -703,16 +735,24 @@ describe('CasesHero on a phone', () => {
     expect(showNew).toHaveBeenCalledTimes(1);
   });
 
-  it('the sync icon and the bell sit in the first row, 12px above the second one, so no touch area reaches the button or the chip', async () => {
+  it('the sync icon and the bell sit in the first row (logo at the start, cluster at the end), 12px above the name, so no touch area reaches the name, the button or the chip', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     const top = $('[data-testid="hero-top"]')!;
     const rows = [...top.children];
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(rows[0]!.querySelector('[data-testid="phone-status"]')).not.toBeNull();
-    expect(rows[1]).toBe($('[data-testid="hero-actions"]'));
-    // The cluster's 44px boxes reach about 10px under the first row; the second row starts 12px (mt-3) under it.
+    expect(rows[0]!.querySelector('svg[aria-label="CaseCapture"]')).not.toBeNull();
+    // The logo is the row's first child (the start side, also in Arabic), the cluster the last one, pushed to the end by an auto margin.
+    expect(rows[0]!.firstElementChild).toBe($('[data-testid="hero-logo"]'));
+    expect(rows[0]!.lastElementChild).toBe($('[data-testid="phone-status"]'));
+    expect($('[data-testid="phone-status"]')!.className).toContain('ms-auto');
+    expect(rows[1]).toBe($('[data-testid="hero-name"]'));
+    expect(rows[1]!.querySelector('h1')).not.toBeNull();
+    expect(rows[2]).toBe($('[data-testid="hero-actions"]'));
+    // The cluster's 44px boxes reach about 10px under the first row; the name row starts 12px (mt-3) under it, the button row 10px under the name.
     expect(rows[1]!.className).toContain('mt-3');
+    expect(rows[2]!.className).toContain('mt-2.5');
     expect($('[data-testid="phone-status"]')!.className).toContain('-my-2.5');
   });
 
@@ -779,7 +819,7 @@ describe('CasesHero on a phone', () => {
     expect(h1.className).toContain('font-bold');
     expect(h1.className).toContain('text-[20px]');
     const top = $('[data-testid="hero-top"]')!;
-    const order = [top.querySelector('svg[aria-label="CaseCapture"]'), h1, top.querySelector('[data-testid="phone-status"]'), $('[data-testid="hero-actions"]')];
+    const order = [top.querySelector('svg[aria-label="CaseCapture"]'), top.querySelector('[data-testid="phone-status"]'), h1, $('[data-testid="hero-actions"]')];
     expect(order.every(Boolean)).toBe(true);
     for (let i = 0; i < order.length - 1; i++) expect(order[i]!.compareDocumentPosition(order[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
     expect($('[data-testid="hero-actions"]')!.querySelector('[data-invite-chip]')).not.toBeNull();
@@ -1056,7 +1096,7 @@ describe('CasesHero on a tablet or desktop', () => {
     window.matchMedia = realMatchMedia;
   });
 
-  it('ONE top row: logo mark, the name as the bold headline (one h1, the greeting only for screen readers), the invite chip, New case; no small greeting, no drawn total, no status cluster (the rail has them)', async () => {
+  it('top block: row 1 = full logo, the invite chip, New case; row 2 = the name under the logo as the bold headline (one h1, the greeting only for screen readers); no small greeting, no drawn total, no status cluster (the rail has them)', async () => {
     useSettings.setState({ doctor: 'Yousef Samy' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render('home', { work: { count: 4, resume: null } });
@@ -1076,11 +1116,15 @@ describe('CasesHero on a tablet or desktop', () => {
     expect(total.className).toContain('sr-only');
     expect(total.textContent).toBe('12 cases ready to use');
     expect(total.getAttribute('aria-live')).toBe('polite');
-    // Logo mark, name, chip, New case in ONE row (in this order); then the two-column body. No smart line.
+    // Full logo, chip, New case in the first row (in this order), the name under the logo; then the two-column body. No smart line.
     const chip = top.querySelector('[data-invite-chip]')!;
     const newCase = button(/new case/i)!;
     expect(top.contains(newCase)).toBe(true);
-    const order = [top.querySelector('svg[aria-label="CaseCapture"]'), h1, chip, newCase, $('[data-testid="hero-body"]')];
+    expect(top.children).toHaveLength(2);
+    expect(top.children[0]!.contains(newCase) && top.children[0]!.contains(chip)).toBe(true);
+    expect(top.children[1]!.contains(h1)).toBe(true);
+    expect(top.querySelector('svg[aria-label="CaseCapture"]')!.getAttribute('viewBox')).toBe(FULL_VIEWBOX);
+    const order = [top.querySelector('svg[aria-label="CaseCapture"]'), chip, newCase, h1, $('[data-testid="hero-body"]')];
     expect(order.every(Boolean)).toBe(true);
     for (let i = 0; i < order.length - 1; i++) expect(order[i]!.compareDocumentPosition(order[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
     expect($('[data-testid="smart-line"]')).toBeNull();

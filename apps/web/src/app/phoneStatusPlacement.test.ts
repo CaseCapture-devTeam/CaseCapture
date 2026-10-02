@@ -31,6 +31,11 @@ describe('the phone status cluster: every page of the app shell has a home for i
     expect(dashboard).not.toContain('<PageHeader');
     const hero = src('features/hero/CasesHero.tsx');
     expect(hero).toContain('<PhoneStatus tone="onDark"');
+    // First row = the full logo (not the mark) at the start, the cluster at the end; the name comes under them.
+    expect(hero).toContain('<BrandLogo variant="full" tone="onDark"');
+    expect(hero).not.toContain('<BrandLogo variant="mark"');
+    expect(hero.indexOf('<PhoneStatus')).toBeGreaterThan(hero.indexOf('<BrandLogo variant="full"'));
+    expect(hero.indexOf('data-testid="hero-name"')).toBeGreaterThan(hero.indexOf('<PhoneStatus'));
   });
 
   it('Cases, Settings and Plans use the page header, which carries the cluster at the end of its title row', () => {

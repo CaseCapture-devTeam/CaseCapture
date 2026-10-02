@@ -13,6 +13,7 @@ import { blankCase } from '@/features/cases/repo';
 import { useInviteDialog } from '@/features/referral/inviteDialogStore';
 import { dayKey } from '@/features/hero/smartLine';
 import { useSession } from '@/features/auth/session';
+import { FULL_VIEWBOX } from '@/ui/brandPaths';
 import { useReferral } from '@/features/referral/store';
 import { Dashboard } from './Dashboard';
 
@@ -78,7 +79,9 @@ describe('Dashboard', () => {
     const hero = heading.closest('section')!;
     expect(hero.getAttribute('aria-labelledby')).toBe(heading.id);
     expect(hero.contains(chip)).toBe(true);
-    expect(hero.querySelector('svg[aria-label="CaseCapture"]')).not.toBeNull();
+    const logo = hero.querySelector('svg[aria-label="CaseCapture"]');
+    expect(logo).not.toBeNull();
+    expect(logo!.getAttribute('viewBox')).toBe(FULL_VIEWBOX); // the full logo (icon + wordmark), not the mark
     const newCase = [...hero.querySelectorAll('button')].find((b) => /new case/i.test(b.textContent ?? ''));
     expect(newCase).toBeDefined();
     // The slogan is a quiet line under the box, not a second heading, and the old chips are gone from Home.
@@ -117,6 +120,9 @@ describe('Dashboard', () => {
       expect(hero.contains(empty[0]!)).toBe(false);
       // The invite chip is in the hero, in its smallest wording on the narrowest phones.
       expect(chip.textContent).toBe('Invite +2');
+      // The phone box shows the full logo too (its first row).
+      expect(hero.querySelector('svg[aria-label="CaseCapture"]')!.getAttribute('viewBox')).toBe(FULL_VIEWBOX);
+      expect(hero.querySelector('[data-testid="hero-logo"]')!.getAttribute('aria-hidden')).toBe('true');
       window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as never;
       act(() => root?.unmount());
       host!.remove();
