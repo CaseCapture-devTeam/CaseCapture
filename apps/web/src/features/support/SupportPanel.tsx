@@ -14,7 +14,8 @@ import { canSend, shouldShowLocalGreeting, showCounter, visiblePending } from '.
 import { askQuick, attachmentCache, closeSupport, dismissFailed, reloadSupport, retryMessage, sendMessage, sendPicture, touch, useSupport } from './store';
 import { PicturePreview, usePictureDraft } from './Preview';
 import { readContext } from './context';
-import { SUPPORT_UI_ATTR } from './screenshot';
+import { SUPPORT_UI_ATTR, canCaptureScreen, markGuideSeen, needsGuide } from './screenshot';
+import { AttachGuide } from './AttachGuide';
 import type { ImageSource } from './ChatImage';
 
 /** Pictures in the dentist's chat are downloaded with the sign-in header and kept (as local addresses) until the chat is reset. */
@@ -107,6 +108,17 @@ function PanelBody({ lang, titleRef, composerRef, focusComposer }: { lang: Suppo
   const { draft, capture, attach, clear } = usePictureDraft();
   const fileRef = useRef<HTMLInputElement>(null);
   const openPicker = () => fileRef.current?.click();
+  // Computers capture the real screen; phones and tablets cannot, so their first Attach shows a short how-to.
+  const canCapture = useMemo(() => canCaptureScreen(), []);
+  const [guide, setGuide] = useState(false);
+  const closeGuide = () => {
+    markGuideSeen();
+    setGuide(false);
+  };
+  const onAttachTap = () => {
+    if (needsGuide(canCapture)) setGuide(true);
+    else openPicker();
+  };
   const pickFile = (file: File | undefined) => {
     if (file) void attach(file);
   };
@@ -227,7 +239,15 @@ function PanelBody({ lang, titleRef, composerRef, focusComposer }: { lang: Suppo
               e.target.value = '';
             }}
           />
-          {draft ? (
+          {guide && !draft ? (
+            <AttachGuide
+              onAttach={() => {
+                closeGuide();
+                openPicker();
+              }}
+              onLater={closeGuide}
+            />
+          ) : draft ? (
             <PicturePreview
               draft={draft}
               online={online}
@@ -255,7 +275,7 @@ function PanelBody({ lang, titleRef, composerRef, focusComposer }: { lang: Suppo
                 onRetry={retryMessage}
                 onDiscard={dismissFailed}
               />
-              <Composer composerRef={composerRef} focusOnMount={focusComposer} online={online} resolved={status === 'resolved'} waHref={waHref} onCapture={() => void capture()} onPick={openPicker} />
+              <Composer composerRef={composerRef} focusOnMount={focusComposer} online={online} resolved={status === 'resolved'} waHref={waHref} onCapture={canCapture ? () => void capture() : null} onPick={onAttachTap} />
             </>
           )}
         </>
@@ -278,7 +298,7 @@ function Composer({
   online: boolean;
   resolved: boolean;
   waHref: string | null;
-  onCapture: () => void;
+  onCapture: (() => void) | null;
   onPick: () => void;
 }) {
   const { t } = useTranslation();
@@ -340,9 +360,11 @@ function Composer({
         {t('support.privacy')}
       </p>
       <div className="flex items-end gap-1.5">
-        <IconButton label={t('support.capture')} className="!size-11 shrink-0" onClick={onCapture} disabled={!online}>
-          <Camera className="size-5" aria-hidden />
-        </IconButton>
+        {onCapture && (
+          <IconButton label={t('support.capture')} className="!size-11 shrink-0" onClick={onCapture} disabled={!online}>
+            <Camera className="size-5" aria-hidden />
+          </IconButton>
+        )}
         <IconButton label={t('support.attach')} className="!size-11 shrink-0" onClick={onPick} disabled={!online}>
           <ImagePlus className="size-5" aria-hidden />
         </IconButton>

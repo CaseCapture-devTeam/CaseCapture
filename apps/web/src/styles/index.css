@@ -313,3 +313,9 @@ body {
     opacity: 0.6;
   }
 }
+
+/* A real screen capture is taken while the support panel and bubble are hidden (set by features/support/screenshot.ts). */
+html[data-capturing] [data-support-ui],
+html[data-capturing] [data-support-bubble] {
+  visibility: hidden !important;
+}

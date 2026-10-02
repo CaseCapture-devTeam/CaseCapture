@@ -4,7 +4,7 @@ import { AlertCircle, Loader2, RotateCcw, ShieldCheck } from 'lucide-react';
 import { SUPPORT_BODY_MAX } from '@casecapture/shared';
 import { Button, Switch, cx, inputCls } from '@/ui/primitives';
 import { useLightbox } from '@/ui/Lightbox';
-import { captureScreen, downscale, shouldMask, type PictureKind, type Shrunk } from './screenshot';
+import { captureScreen, downscale, isCaptureCancel, shouldMask, type PictureKind, type Shrunk } from './screenshot';
 
 /**
  * The step between "I picked or captured a picture" and "Send": the dentist sees exactly what will be sent, can add a note,
@@ -14,7 +14,7 @@ import { captureScreen, downscale, shouldMask, type PictureKind, type Shrunk } f
 export type Draft =
   | { kind: 'busy'; source: PictureKind }
   | { kind: 'error'; source: PictureKind; reason: 'capture' | 'unreadable' }
-  | { kind: 'capture'; masked: Shrunk; unmasked: Shrunk | null }
+  | { kind: 'capture'; masked: Shrunk; unmasked: Shrunk | null; maskSkipped: boolean }
   | { kind: 'attached'; picture: Shrunk };
 
 /** Owns the draft: capturing the screen (both copies come from one capture) or shrinking a picture the dentist chose. */
@@ -26,18 +26,25 @@ export function usePictureDraft() {
     const mine = ++token.current;
     setDraft({ kind: 'busy', source: 'capture' });
     try {
-      // Let the "capturing" state paint before the (heavy) page render starts.
+      // Let the "capturing" state paint before the browser's sharing window opens.
       await new Promise((r) => requestAnimationFrame(() => r(null)));
       const shot = await captureScreen();
       const masked = await downscale(shot.masked);
       if (token.current !== mine) return;
-      setDraft({ kind: 'capture', masked, unmasked: null });
+      if (shot.maskSkipped) {
+        // Nothing could be hidden automatically: the picture is shown as it is, with a warning (the privacy switch is off and locked).
+        setDraft({ kind: 'capture', masked, unmasked: masked, maskSkipped: true });
+        return;
+      }
+      setDraft({ kind: 'capture', masked, unmasked: null, maskSkipped: false });
       // The real screen is prepared in the background, so the toggle answers at once.
       const unmasked = await downscale(shot.unmasked);
       if (token.current !== mine) return;
       setDraft((d) => (d?.kind === 'capture' ? { ...d, unmasked } : d));
-    } catch {
-      if (token.current === mine) setDraft({ kind: 'error', source: 'capture', reason: 'capture' });
+    } catch (e) {
+      if (token.current !== mine) return;
+      // Declining or closing the browser's window is a quiet "never mind", not an error.
+      setDraft(isCaptureCancel(e) ? null : { kind: 'error', source: 'capture', reason: 'capture' });
     }
   }, []);
 
@@ -85,7 +92,8 @@ export function PicturePreview({
   const [hide, setHide] = useState(true);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const isCapture = draft.kind === 'capture';
-  const masked = shouldMask(isCapture || (draft.kind === 'busy' && draft.source === 'capture') ? 'capture' : 'attached', hide);
+  const skipped = draft.kind === 'capture' && draft.maskSkipped;
+  const masked = shouldMask(isCapture || (draft.kind === 'busy' && draft.source === 'capture') ? 'capture' : 'attached', hide && !skipped);
 
   // The picture to show: the masked copy when hiding, the real screen once it is ready.
   const chosen: Shrunk | null = draft.kind === 'capture' ? (masked ? draft.masked : (draft.unmasked ?? null)) : draft.kind === 'attached' ? draft.picture : null;
@@ -143,10 +151,10 @@ export function PicturePreview({
 
         {(isCapture || (draft.kind === 'busy' && draft.source === 'capture')) && (
           <div className="rounded-xl border border-line bg-surface-2 px-3.5 py-3">
-            <Switch id="support-hide-patient" checked={hide} onChange={setHide} label={t('support.hidePatient')} />
-            <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] leading-snug text-ink-3">
-              <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              {hide ? t('support.hiddenNote') : t('support.shownNote')}
+            <Switch id="support-hide-patient" checked={hide && !skipped} onChange={setHide} disabled={skipped} label={t('support.hidePatient')} />
+            <p role={skipped ? 'alert' : undefined} className={cx('mt-1.5 flex items-start gap-1.5 text-[12.5px] leading-snug', skipped ? 'font-semibold text-warn' : 'text-ink-3')}>
+              {skipped ? <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden /> : <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />}
+              {skipped ? t('support.maskSkipped') : hide ? t('support.hiddenNote') : t('support.shownNote')}
             </p>
           </div>
         )}

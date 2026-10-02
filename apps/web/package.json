@@ -26,7 +26,6 @@
     "clsx": "^2.1.1",
     "dexie": "^4.4.6",
     "dexie-react-hooks": "^4.4.0",
-    "html2canvas-pro": "^2.5.0",
     "i18next": "^26.4.2",
     "jszip": "^3.10.2",
     "lucide-react": "^1.48.0",

@@ -134,14 +134,15 @@ export function Badge({ tone = 'neutral', children, className }: { tone?: 'neutr
   return <span className={cx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-semibold', tones[tone], className)}>{children}</span>;
 }
 
-export function Switch({ checked, onChange, label, id }: { checked: boolean; onChange: (v: boolean) => void; label?: ReactNode; id?: string }) {
+export function Switch({ checked, onChange, label, id, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: ReactNode; id?: string; disabled?: boolean }) {
   return (
-    <label htmlFor={id} className="inline-flex cursor-pointer select-none items-center gap-3">
+    <label htmlFor={id} className={cx('inline-flex select-none items-center gap-3', disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer')}>
       <button
         id={id}
         type="button"
         role="switch"
         aria-checked={checked}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cx('relative h-6 w-10 shrink-0 rounded-full transition-colors duration-150', checked ? 'bg-accent' : 'bg-surface-3')}
       >

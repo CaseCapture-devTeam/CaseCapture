@@ -43,7 +43,7 @@ describe('PicturePreview', () => {
   it('a capture starts with patient data hidden and sends the hidden copy; switching it off sends the real screen', () => {
     const masked = shrunk('masked');
     const real = shrunk('real');
-    const h = mount({ kind: 'capture', masked, unmasked: real });
+    const h = mount({ kind: 'capture', masked, unmasked: real, maskSkipped: false });
     const toggle = host!.querySelector<HTMLElement>('[role="switch"]')!;
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     expect(host!.textContent).toContain('Patient privacy: hidden by default.');
@@ -64,9 +64,22 @@ describe('PicturePreview', () => {
   });
 
   it('cannot send the real screen before it is ready', () => {
-    mount({ kind: 'capture', masked: shrunk('masked'), unmasked: null });
+    mount({ kind: 'capture', masked: shrunk('masked'), unmasked: null, maskSkipped: false });
     act(() => host!.querySelector<HTMLElement>('[role="switch"]')!.click());
     expect(button(/Send picture/).disabled).toBe(true);
+  });
+
+  it('when masking was skipped the switch is off and locked, a warning shows, and the picture can be sent at once', () => {
+    const pic = shrunk('whole');
+    const h = mount({ kind: 'capture', masked: pic, unmasked: pic, maskSkipped: true });
+    const toggle = host!.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    expect(toggle.disabled).toBe(true);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(host!.textContent).toContain('We couldn’t hide patient details automatically in this picture');
+    act(() => toggle.click());
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    act(() => button(/Send picture/).click());
+    expect(h.onSend).toHaveBeenLastCalledWith(pic, '');
   });
 
   it('an attached picture has no switch, only the reminder, and Retake and Cancel call back', () => {
@@ -81,7 +94,7 @@ describe('PicturePreview', () => {
 
   it('shows the friendly fallback when the capture failed, with nothing to send', () => {
     mount({ kind: 'error', source: 'capture', reason: 'capture' });
-    expect(host!.textContent).toContain('Attach a picture');
+    expect(host!.textContent).toContain('You can attach a picture instead.');
     expect(button(/Send picture/).disabled).toBe(true);
   });
 
