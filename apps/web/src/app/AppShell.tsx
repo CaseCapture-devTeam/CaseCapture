@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useEffect, useId, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Crown, FolderOpen, Home, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, X } from 'lucide-react';
+import { ChevronDown, Crown, FolderOpen, Home, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, UserCog, X } from 'lucide-react';
 import { cx } from '@/ui/primitives';
+import { Menu } from '@/ui/overlays';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { setLang } from '@/i18n';
 import { useMediaQuery } from '@/lib/hooks';
@@ -45,7 +46,6 @@ const NAV = [
   { to: '/', icon: Home, key: 'nav.home', end: true },
   { to: '/cases', icon: FolderOpen, key: 'nav.cases', end: false },
   { to: '/subscription', icon: Crown, key: 'nav.plans', end: false },
-  { to: '/settings', icon: Settings, key: 'nav.settings', end: false },
 ] as const;
 
 /** Shown to every staff role (owner, manager, payments, …). The server checks the role and permissions on every call as well. */
@@ -164,7 +164,7 @@ export function AppShell() {
 
 type NavItem = { to: string; icon: typeof Home; key: string; end: boolean };
 
-/** Everything the rail and the menu panel share: logo, new case, pages, sync, language and theme. */
+/** Everything the rail and the menu panel share: logo, new case, pages, sync, support, notifications and the account group. */
 function RailBody({
   compact,
   navItems,
@@ -185,12 +185,34 @@ function RailBody({
   const { t, i18n } = useTranslation();
   const user = useSession((s) => s.user);
   const { mode, setMode } = useTheme();
+  const navigate = useNavigate();
+  const accountId = useId();
   const nextMode = mode === 'light' ? 'dark' : mode === 'dark' ? 'system' : 'light';
   const ThemeIcon = mode === 'light' ? Sun : mode === 'dark' ? Moon : SunMoon;
   const flip = (fn: () => void) => () => {
     fn();
     onNavigate?.();
   };
+  // "Account & settings" keeps the look, the language and the settings page together, at the end of the list.
+  // Closed until the dentist opens it (the choice is remembered), so the menu stays short.
+  const [accountOpen, setAccountOpen] = useState(() => {
+    try {
+      return localStorage.getItem('cc.rail.account') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('cc.rail.account', accountOpen ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }, [accountOpen]);
+  const toggleAccount = () => setAccountOpen((o) => !o);
+  const modeLabel = t('nav.mode', { mode: t(`settings.${mode}`) });
+  const langLabel = t('nav.language', { lang: i18n.language === 'ar' ? 'العربية' : 'English' });
+  const switchLang = flip(() => setLang(i18n.language === 'ar' ? 'en' : 'ar'));
 
   return (
     <>
@@ -240,13 +262,60 @@ function RailBody({
         </div>
         <SupportRailButton compact={compact} onNavigate={onNavigate} />
         <NotificationBell variant="rail" compact={compact} />
-        <RailButton
-          compact={compact}
-          icon={<Languages className="size-5" />}
-          label={i18n.language === 'ar' ? 'English' : 'العربية'}
-          onClick={flip(() => setLang(i18n.language === 'ar' ? 'en' : 'ar'))}
-        />
-        <RailButton compact={compact} icon={<ThemeIcon className="size-5" />} label={t(`settings.${mode}`)} onClick={() => setMode(nextMode)} />
+        {compact ? (
+          // Slim rail: one icon that opens the three choices as a small menu.
+          <Menu
+            align="start"
+            trigger={
+              <button
+                type="button"
+                title={t('nav.account')}
+                aria-label={t('nav.account')}
+                className="flex h-11 items-center justify-center rounded-xl px-3 text-rail-text transition-[background-color,color] duration-150 hover:bg-rail-active/70 hover:text-white"
+              >
+                <UserCog className="size-5" />
+              </button>
+            }
+            items={[
+              { label: modeLabel, icon: <ThemeIcon />, onSelect: () => setMode(nextMode) },
+              { label: langLabel, icon: <Languages />, onSelect: switchLang },
+              { label: t('nav.settings'), icon: <Settings />, onSelect: () => navigate('/settings') },
+            ]}
+          />
+        ) : (
+          <div data-testid="rail-account">
+            <button
+              type="button"
+              onClick={toggleAccount}
+              aria-expanded={accountOpen}
+              aria-controls={accountId}
+              className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium text-rail-text transition-[background-color,color] duration-150 hover:bg-rail-active/70 hover:text-white"
+            >
+              <UserCog className="size-5 shrink-0" />
+              <span className="min-w-0 flex-1 truncate text-start">{t('nav.account')}</span>
+              <ChevronDown className={cx('size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none', accountOpen && 'rotate-180')} aria-hidden />
+            </button>
+            {accountOpen && (
+              <div id={accountId} className="ms-5 mt-1 flex flex-col gap-1 border-s border-white/10 ps-2">
+                <RailButton compact={false} icon={<ThemeIcon className="size-[18px]" />} label={modeLabel} onClick={() => setMode(nextMode)} />
+                <RailButton compact={false} icon={<Languages className="size-[18px]" />} label={langLabel} onClick={switchLang} />
+                <NavLink
+                  to="/settings"
+                  onClick={onNavigate}
+                  className={({ isActive }) =>
+                    cx(
+                      'flex h-11 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium transition-[background-color,color] duration-150',
+                      isActive ? 'bg-rail-active text-white' : 'text-rail-text hover:bg-rail-active/70 hover:text-white',
+                    )
+                  }
+                >
+                  <Settings className="size-[18px] shrink-0" />
+                  <span>{t('nav.settings')}</span>
+                </NavLink>
+              </div>
+            )}
+          </div>
+        )}
         <div className="mt-2 flex flex-col gap-1 border-t border-white/10 pt-3">
           <InstallRailCard compact={compact} />
           {user && <AccountRow name={user.name} email={user.email} compact={compact} onNavigate={onNavigate} />}

@@ -6,7 +6,7 @@ import { accountExtra, appConfig, authExtra, legal, profile } from './console/mi
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
-  nav: { menu: 'القائمة', main: 'التنقل الرئيسي', home: 'الرئيسية', cases: 'الحالات', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', admin: 'لوحة التحكم', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
+  nav: { menu: 'القائمة', main: 'التنقل الرئيسي', home: 'الرئيسية', cases: 'الحالات', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', admin: 'لوحة التحكم', account: 'الحساب والإعدادات', mode: 'المظهر: {{mode}}', language: 'اللغة: {{lang}}', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
   install: {
     title: 'ثبّت التطبيق', hint: 'يفتح أسرع ويعمل بدون إنترنت.', cta: 'تثبيت', done: 'تم تثبيت CaseCapture',
     why: 'أضف CaseCapture إلى هذا الجهاز وافتحه مثل أي تطبيق آخر.',
@@ -120,7 +120,7 @@ const ar = {
   settings: {
     title: 'الإعدادات', account: 'الحساب', profile: 'الملف والهوية', defaults: 'الافتراضيات', learning: 'ما تعلّمه كيس كابتشر', appearance: 'المظهر', data: 'البيانات والخصوصية', templates: 'قوالب التخصصات',
     doctor: 'اسمك', doctorHint: 'يُستخدم في «تقديم» للحالات الجديدة.', clinic: 'اسم العيادة', clinicHint: 'يُطبع في تذييل كل شريحة.', logo: 'شعار العيادة', logoHint: 'يظهر في شريحة الغلاف بدلًا من شعار كيس كابتشر.', uploadLogo: 'رفع الشعار', removeLogo: 'إزالة',
-    defaultSpecialty: 'التخصص الافتراضي', defaultFormats: 'الصيغ الافتراضية', theme: 'السمة', light: 'فاتح', dark: 'داكن', system: 'حسب النظام', language: 'اللغة',
+    defaultSpecialty: 'التخصص الافتراضي', defaultFormats: 'الصيغ الافتراضية', theme: 'السمة', light: 'فاتح', dark: 'داكن', system: 'تلقائي', language: 'اللغة',
     learningHint: 'القيم التي تستخدمها كثيرًا تنتقل لمقدمة الاقتراحات. يمكنك تثبيت أو إخفاء أو نسيان أي منها.', learnedEmpty: 'لم يتم تعلم شيء بعد — يمتلئ هذا القسم أثناء عملك.', forget: 'نسيان', resetLearning: 'إعادة ضبط التعلم', resetLearningConfirm: 'نسيان كل ما تعلمه كيس كابتشر عن تفضيلاتك؟', learningReset: 'تمت إعادة ضبط التعلم', uses: '{{count}} استخدام',
     backup: 'نسخ احتياطي لكل شيء', backupHint: 'تنزيل كل الحالات والصور في ملف ‎.ccbackup واحد.', restore: 'استعادة نسخة احتياطية', restoreHint: 'يضيف الحالات من ملف ‎.ccbackup (تبقى الحالات الحالية).', wipe: 'حذف كل البيانات المحلية', wipeConfirm: 'حذف كل الحالات والصور والتفضيلات على هذا الجهاز؟ خذ نسخة احتياطية أولًا.',
     storage: 'المساحة المستخدمة على هذا الجهاز', why: 'السبب', logoFailed: 'تعذّرت قراءة هذه الصورة.', privacy: 'بيانات المرضى لا تغادر هذا الجهاز إلا إذا صدّرتها أو ربطت جوجل درايف الخاص بك.', backupDone: 'تم تنزيل النسخة الاحتياطية', restoreDone: 'تمت استعادة {{count}} حالة',
