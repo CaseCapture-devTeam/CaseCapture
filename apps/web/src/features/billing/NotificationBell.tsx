@@ -25,9 +25,18 @@ const TONE: Record<string, string> = {
 
 /**
  * The notification bell with an unread-count badge. Opening it shows the latest notices (approved, rejected, …) and
- * marks them read. `variant="rail"` is the wide row for the dark side rail; `"icon"` is a round button for a page header.
+ * marks them read. `variant="rail"` is the wide row for the dark side rail; `"icon"` is a round button for a page header; `"bare"` is
+ * the borderless icon of the phone status cluster (its own 44px touch box, no frame). `tone="onDark"` is for the navy hero box.
  */
-export function NotificationBell({ variant = 'icon', compact = false }: { variant?: 'rail' | 'icon'; compact?: boolean }) {
+export function NotificationBell({
+  variant = 'icon',
+  compact = false,
+  tone = 'surface',
+}: {
+  variant?: 'rail' | 'icon' | 'bare';
+  compact?: boolean;
+  tone?: 'surface' | 'onDark';
+}) {
   const { t, i18n } = useTranslation();
   const rel = useRelativeTime();
   const list = useBilling((s) => s.notifications);
@@ -36,10 +45,17 @@ export function NotificationBell({ variant = 'icon', compact = false }: { varian
 
   const label = unread > 0 ? t('bell.labelUnread', { count: unread }) : t('bell.label');
   const Icon = unread > 0 ? BellRing : Bell;
+  const onDark = tone === 'onDark';
   const badge = unread > 0 && (
     <span
       aria-hidden
-      className="absolute -top-1 end-0 grid min-w-[18px] place-items-center rounded-full bg-danger px-1 text-[11px] font-bold leading-[18px] text-white tnum"
+      className={cx(
+        'absolute grid min-w-[18px] place-items-center rounded-full bg-danger px-1 text-[11px] font-bold leading-[18px] text-white tnum',
+        // The borderless icon has no frame to sit in, so the badge hangs off its corner and leaves the bell readable.
+        variant === 'bare' ? '-top-1.5 -end-2' : '-top-1 end-0',
+        // On the navy box the badge gets a navy ring so it stays separate from the dark glass.
+        onDark && 'ring-2 ring-rail',
+      )}
     >
       {unread > 99 ? '99+' : unread}
     </span>
@@ -72,6 +88,22 @@ export function NotificationBell({ variant = 'icon', compact = false }: { varian
               {badge}
             </span>
             <span className={cx(compact && 'hidden')}>{t('bell.label')}</span>
+          </button>
+        ) : variant === 'bare' ? (
+          <button
+            type="button"
+            data-bell="bare"
+            aria-label={label}
+            title={t('bell.label')}
+            className={cx(
+              'relative grid size-11 shrink-0 place-items-center rounded-xl transition-[background-color,color] duration-150',
+              onDark ? 'text-white hover:bg-white/10 data-[state=open]:bg-white/15' : 'text-ink-2 hover:bg-surface-2 hover:text-ink data-[state=open]:bg-surface-2',
+            )}
+          >
+            <span className="relative">
+              <Icon className="size-5" aria-hidden />
+              {badge}
+            </span>
           </button>
         ) : (
           <button

@@ -207,8 +207,10 @@ const en = {
   specialtyTemplates: templatesI18n.en,
   sync: {
     title: 'Sync status',
-    synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline',
+    synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline', paused: 'Paused', backupIssue: 'Backup issue',
     syncedBody: 'Everything is up to date.',
+    pausedBody: 'Syncing is paused until you verify your email. Everything is still saved on this device.',
+    backupIssueBody: 'Your Google Drive backup needs attention. The details are below.',
     waitingBody: '{{count}} items are waiting to be sent. They go out automatically.',
     errorBody: 'The server could not be reached. We’ll try again automatically.',
     offlineBody: 'You are offline. Everything is saved on this device and will sync when you are back online.',
