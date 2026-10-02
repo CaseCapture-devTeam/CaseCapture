@@ -13,6 +13,9 @@ export interface Recorder {
   addSlide(): any;
 }
 
+/** Is this PowerPoint face name a serif one (the journal style's)? The PDF then uses Times, the preview a serif stack. */
+export const isSerifFace = (face: unknown): boolean => /times|georgia|garamond|serif/i.test(String(face ?? '')) && !/sans/i.test(String(face ?? ''));
+
 export function makeRecorder(): Recorder {
   const rec: Recorder = {
     __rec: true,
@@ -43,6 +46,11 @@ export async function renderPdfBytes(rec: Recorder): Promise<Uint8Array> {
   const Fb = await doc.embedFont(StandardFonts.HelveticaBold);
   const Fo = await doc.embedFont(StandardFonts.HelveticaOblique);
   const Fbo = await doc.embedFont(StandardFonts.HelveticaBoldOblique);
+  // The journal style sets everything in a serif face: the standard Times family (nothing is embedded, they are built into every reader).
+  const wantsSerif = rec.slides.some((sl) => sl._ops.some((op: any[]) => isSerifFace(op[2]?.fontFace)));
+  const [Tr, Tb, Ti, Tbi] = wantsSerif
+    ? await Promise.all([StandardFonts.TimesRoman, StandardFonts.TimesRomanBold, StandardFonts.TimesRomanItalic, StandardFonts.TimesRomanBoldItalic].map((f) => doc.embedFont(f)))
+    : [Fr, Fb, Fo, Fbo];
   const PW = 960, PH = 540, SC = 72;
   type Font = typeof Fr;
   const col = (hx: string) => {
@@ -50,7 +58,13 @@ export async function renderPdfBytes(rec: Recorder): Promise<Uint8Array> {
     if (hx.length !== 6) hx = '000000';
     return rgb(parseInt(hx.slice(0, 2), 16) / 255, parseInt(hx.slice(2, 4), 16) / 255, parseInt(hx.slice(4, 6), 16) / 255);
   };
-  const font = (o: any): Font => (o?.bold ? (o?.italic ? Fbo : Fb) : o?.italic ? Fo : Fr);
+  const font = (o: any): Font => {
+    const serif = isSerifFace(o?.fontFace);
+    if (o?.bold) return o?.italic ? (serif ? Tbi : Fbo) : serif ? Tb : Fb;
+    return o?.italic ? (serif ? Ti : Fo) : serif ? Tr : Fr;
+  };
+  /** A table's own font face applies to every cell and run that does not name one. */
+  const withFace = (o: any, face: unknown) => (o?.fontFace || !face ? o : { ...(o || {}), fontFace: face });
   const SYM: Record<string, string> = { '⚑': '! ', '＋': '+', '🖼': '', '⭐': '', '🏷': '', '●': '•', '“': '"', '”': '"', '’': "'", '‘': "'", '–': '-', '—': '-', '→': '>', '×': 'x' };
   const safe = (f: Font, str: unknown) => {
     let out = '';
@@ -97,7 +111,7 @@ export async function renderPdfBytes(rec: Recorder): Promise<Uint8Array> {
     lines.forEach((line) => {
       if (!line.length) return;
       const P = line.map((r) => {
-        const fo = r.options || {};
+        const fo = withFace(r.options || {}, a.face);
         const f = font(fo);
         const sz = fo.fontSize || s0;
         return { t: safe(f, r.text || ''), f, sz, c: col(fo.color || a.defColor || '000000'), hl: fo.highlight };
@@ -117,7 +131,7 @@ export async function renderPdfBytes(rec: Recorder): Promise<Uint8Array> {
     });
   }
   const runsBox = (page: any, runs: any[], o: any) =>
-    runsPt(page, runs, { x: o.x * SC, top: PH - o.y * SC, w: (o.w || 4) * SC, h: (o.h || 0.5) * SC, size: o.fontSize || 14, align: o.align, valign: o.valign, ls: o.lineSpacingMultiple, defColor: o.color });
+    runsPt(page, runs, { x: o.x * SC, top: PH - o.y * SC, w: (o.w || 4) * SC, h: (o.h || 0.5) * SC, size: o.fontSize || 14, align: o.align, valign: o.valign, ls: o.lineSpacingMultiple, defColor: o.color, face: o.fontFace });
   function drawTable(page: any, rows: any[][], o: any) {
     const x0 = o.x * SC, top = PH - o.y * SC, totalW = o.w * SC;
     const nC = rows[0].length;
@@ -127,7 +141,7 @@ export async function renderPdfBytes(rec: Recorder): Promise<Uint8Array> {
     const rowHArr: number[] | null = Array.isArray(o.rowH) ? o.rowH.map((v: number) => v * SC) : null;
     const minRow = (Array.isArray(o.rowH) ? 0 : o.rowH || 0.4) * SC;
     const cellH = (cell: any, cw: number) => {
-      const co = cell?.options || {};
+      const co = withFace(cell?.options || {}, o.fontFace);
       const t = cell?.text;
       const sz = co.fontSize || 12;
       const avail = cw - 2 * mg;
@@ -143,7 +157,7 @@ export async function renderPdfBytes(rec: Recorder): Promise<Uint8Array> {
         lines.forEach((line) => {
           let w = 0;
           line.forEach((r) => {
-            const rf = font(r.options || {});
+            const rf = font(withFace(r.options || {}, o.fontFace));
             w += rf.widthOfTextAtSize(safe(rf, r.text || ''), r.options?.fontSize || sz);
           });
           n += Math.max(1, Math.ceil(w / avail - 0.02));
@@ -166,11 +180,11 @@ export async function renderPdfBytes(rec: Recorder): Promise<Uint8Array> {
       let cx = x0;
       row.forEach((cell, ci) => {
         const cw = colW[ci] || totalW / nC;
-        const co = cell?.options || {};
+        const co = withFace(cell?.options || {}, o.fontFace);
         if (co.fill?.color) page.drawRectangle({ x: cx, y: cy - rh, width: cw, height: rh, color: col(co.fill.color) });
         if (o.border?.color) page.drawRectangle({ x: cx, y: cy - rh, width: cw, height: rh, borderColor: col(o.border.color), borderWidth: o.border.pt || 1 });
         const t = cell?.text;
-        const cbox = { x: cx + mg, top: cy - mg, w: cw - 2 * mg, h: rh - 2 * mg, size: co.fontSize || 12, align: co.align || 'left', valign: co.valign || 'middle', ls: 1.12, defColor: co.color || '334155' };
+        const cbox = { x: cx + mg, top: cy - mg, w: cw - 2 * mg, h: rh - 2 * mg, size: co.fontSize || 12, align: co.align || 'left', valign: co.valign || 'middle', ls: 1.12, defColor: co.color || '334155', face: co.fontFace };
         if (Array.isArray(t)) runsPt(page, t, cbox);
         else textPt(page, t != null ? String(t) : '', { ...cbox, f: font(co), color: col(co.color || '334155') });
         cx += cw;

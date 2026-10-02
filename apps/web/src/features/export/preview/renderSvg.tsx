@@ -10,11 +10,15 @@
 import { memo, useMemo, type ReactElement } from 'react';
 import { wrapParagraphs, wrapRuns, type RunPiece } from '../layout/wrap';
 import { PREVIEW_FONT_STACK, approxMeasure, getMeasure, useFontEpoch, type Measure } from './measure';
+import { isSerifFace } from '../pdf/render';
 import type { PreviewOp, PreviewSlide } from './types';
 
 /** Slide size in inches (13.333 × 7.5). One SVG unit is one inch. */
 export const SLIDE_W = 13.333;
 export const SLIDE_H = 7.5;
+/** The journal style's serif text (a slide names the PowerPoint face; the preview draws it with the closest serif it has). */
+export const SERIF_STACK = "'Times New Roman', Tinos, 'Liberation Serif', Georgia, serif";
+const familyOf = (face: unknown): string | undefined => (isSerifFace(face) ? SERIF_STACK : undefined);
 const PT = 72;
 
 /** Op kinds this renderer draws. A parity test fails if the deck starts emitting one that is not listed. */
@@ -92,6 +96,7 @@ interface PlainSpec {
   cs: number;
   opacity?: number;
   transform?: string;
+  family?: string;
 }
 
 function plainText(s: PlainSpec, measure: Measure, key: string): ReactElement {
@@ -107,6 +112,7 @@ function plainText(s: PlainSpec, measure: Measure, key: string): ReactElement {
       fontStyle={s.italic ? 'italic' : 'normal'}
       fill={s.color}
       fillOpacity={s.opacity}
+      fontFamily={s.family}
       letterSpacing={s.cs ? fmt(s.cs / PT) : undefined}
       textAnchor={anchorFor(s.align, s.rtl)}
       direction={s.rtl ? 'rtl' : undefined}
@@ -176,6 +182,7 @@ interface RunsSpec {
   ls: number;
   opacity?: number;
   transform?: string;
+  family?: string;
 }
 
 function runsText(s: RunsSpec, measure: Measure, key: string): ReactElement | null {
@@ -208,7 +215,7 @@ function runsText(s: RunsSpec, measure: Measure, key: string): ReactElement | nu
   return (
     <g key={key} data-op="text" fillOpacity={s.opacity} transform={s.transform}>
       {rects}
-      <text textAnchor="start" xmlSpace="preserve">
+      <text textAnchor="start" xmlSpace="preserve" fontFamily={s.family}>
         {spans}
       </text>
     </g>
@@ -225,10 +232,10 @@ function renderText(op: PreviewOp, key: string, measure: Measure): ReactElement 
   const opacity = opacityOf(o.transparency);
   const transform = rotation(o, box);
   if (Array.isArray(raw)) {
-    return runsText({ runs: normaliseRuns(raw, size, o.color), box, size, align: o.align, valign: o.valign, ls: numOr(o.lineSpacingMultiple, 1.2), opacity, transform }, measure, key);
+    return runsText({ runs: normaliseRuns(raw, size, o.color), box, size, align: o.align, valign: o.valign, ls: numOr(o.lineSpacingMultiple, 1.2), opacity, transform, family: familyOf(o.fontFace) }, measure, key);
   }
   return plainText(
-    { text: raw == null ? '' : String(raw), box, size, bold: !!o.bold, italic: !!o.italic, color: color(o.color), align: o.align, valign: o.valign, ls: numOr(o.lineSpacingMultiple, 1.15), rtl: o.rtlMode === true, cs: num(o.charSpacing), opacity, transform },
+    { text: raw == null ? '' : String(raw), box, size, bold: !!o.bold, italic: !!o.italic, color: color(o.color), align: o.align, valign: o.valign, ls: numOr(o.lineSpacingMultiple, 1.15), rtl: o.rtlMode === true, cs: num(o.charSpacing), opacity, transform, family: familyOf(o.fontFace) },
     measure,
     key,
   );
@@ -336,9 +343,9 @@ function renderTable(op: PreviewOp, key: string, measure: Measure): ReactElement
       const align = co.align || o.align || 'left';
       const valign = co.valign || o.valign || 'middle';
       const node = Array.isArray(t)
-        ? runsText({ runs: normaliseRuns(t, size, co.color || '334155'), box, size, align, valign, ls: 1.12 }, measure, `${k}t`)
+        ? runsText({ runs: normaliseRuns(t, size, co.color || '334155'), box, size, align, valign, ls: 1.12, family: familyOf(co.fontFace ?? o.fontFace) }, measure, `${k}t`)
         : plainText(
-            { text: t != null ? String(t) : '', box, size, bold: !!co.bold, italic: !!co.italic, color: color(co.color || '334155'), align, valign, ls: 1.12, rtl: co.rtlMode === true, cs: num(co.charSpacing) },
+            { text: t != null ? String(t) : '', box, size, bold: !!co.bold, italic: !!co.italic, color: color(co.color || '334155'), align, valign, ls: 1.12, rtl: co.rtlMode === true, cs: num(co.charSpacing), family: familyOf(co.fontFace ?? o.fontFace) },
             measure,
             `${k}t`,
           );
@@ -376,19 +383,37 @@ function renderOp(op: PreviewOp, i: number, measure: Measure): ReactElement | nu
 }
 
 /** One slide as an `<svg viewBox="0 0 13.333 7.5">`. */
-export function renderSlideSvg(slide: Pick<PreviewSlide, 'background' | 'ops'>, opts: { measure?: Measure; label?: string } = {}): ReactElement {
+export function renderSlideSvg(
+  slide: Pick<PreviewSlide, 'background' | 'ops'>,
+  opts: {
+    measure?: Measure;
+    label?: string;
+    /** Drawing area in inches when it is not a 16:9 slide (the vertical story pictures are 7.5 × 13.333). */
+    size?: { w: number; h: number };
+    /** Fixed pixel size (the picture of a story, 1080 × 1920): the SVG then carries width and height instead of filling its box. */
+    pixels?: { w: number; h: number };
+  } = {},
+): ReactElement {
   const measure = opts.measure ?? approxMeasure;
+  const w = opts.size?.w ?? SLIDE_W;
+  const h = opts.size?.h ?? SLIDE_H;
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox={`0 0 ${SLIDE_W} ${SLIDE_H}`}
+      viewBox={`0 0 ${w} ${h}`}
+      width={opts.pixels?.w}
+      height={opts.pixels?.h}
       preserveAspectRatio="xMidYMid meet"
       role="img"
       aria-label={opts.label}
       data-slide-svg=""
-      style={{ display: 'block', width: '100%', height: 'auto', fontFamily: PREVIEW_FONT_STACK, textRendering: 'geometricPrecision' }}
+      style={
+        opts.pixels
+          ? { fontFamily: PREVIEW_FONT_STACK, textRendering: 'geometricPrecision' }
+          : { display: 'block', width: '100%', height: 'auto', fontFamily: PREVIEW_FONT_STACK, textRendering: 'geometricPrecision' }
+      }
     >
-      <rect data-part="background" x={0} y={0} width={SLIDE_W} height={SLIDE_H} fill={color(slide.background, 'FFFFFF')} />
+      <rect data-part="background" x={0} y={0} width={w} height={h} fill={color(slide.background, 'FFFFFF')} />
       {(slide.ops ?? []).map((op, i) => renderOp(op, i, measure))}
     </svg>
   );

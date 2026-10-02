@@ -418,6 +418,7 @@ const en = {
     motions: 'Motion styles',
     arranges: 'Arrangements',
     backgrounds: 'Backgrounds',
+    exportStyles: 'Export styles (one-tap looks)',
   },
   access: {
     hint: '“All plans” includes plans you add later. If you tick every plan one by one, it becomes “All plans” too. A design nobody can use stays hidden from every dentist.',
@@ -944,6 +945,7 @@ const ar = {
     motions: 'أنماط الحركة',
     arranges: 'أنماط ترتيب الصور',
     backgrounds: 'الخلفيات',
+    exportStyles: 'أنماط التصدير (مظهر بلمسة واحدة)',
   },
   access: {
     hint: '«كل الباقات» تشمل الباقات التي تضيفها لاحقًا. وإذا حدّدت كل الباقات واحدة واحدة فتصبح «كل الباقات» أيضًا. التصميم الذي لا تستطيع أي باقة استخدامه يبقى مخفيًا عن كل الأطباء.',

@@ -4,7 +4,7 @@ import type { DeckContext } from './context';
 import { catPhotos } from './context';
 import { widgetSlides } from '@/features/specialties/widgets/slides';
 
-export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'record' | 'widget';
+export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'record' | 'widget' | 'before' | 'after' | 'references';
 
 export interface SlideEntry {
   id: string;
@@ -33,6 +33,7 @@ export function hasRationale(ctx: DeckContext) {
 export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[] {
   const { c, sp, L } = ctx;
   const out: Omit<SlideEntry, 'title' | 'hidden'>[] = [];
+  if (ctx.look?.patient) return patientSlides(ctx);
   out.push({ id: 'cover', kind: 'cover', defaultTitle: c.patient.name || 'Case overview', pages: 1, note: 'Patient · findings · photos · problem list · steps' });
   if (c.notes.include) {
     const pages = Math.ceil(Math.max(4, Math.min(60, c.notes.rows || 12)) / 6);
@@ -53,6 +54,22 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
   const fCat = ctx.cats.find((x) => x.kind === 'final');
   if (dCat) out.push({ id: 'record:during', kind: 'record', ref: dCat.id, defaultTitle: dCat.label, pages: 1, note: catPhotos(ctx, dCat.id).length ? undefined : 'Click-to-add frames' });
   if (fCat) out.push({ id: 'record:final', kind: 'record', ref: fCat.id, defaultTitle: fCat.label, pages: 1, note: catPhotos(ctx, fCat.id).length ? undefined : 'Click-to-add frames' });
+  // The journal style closes with a References slide (the lines are the dentist's own, kept on the case).
+  if (ctx.look?.journal) out.push({ id: 'references', kind: 'references', defaultTitle: L.references, pages: 1, note: 'Editable lines' });
+  return out;
+}
+
+/**
+ * The patient-friendly deck: a cover, then Before, What we did, After. Nothing clinical: no notes, photo tables, clinical records,
+ * problem list, plan or rationale. (The dentist can still reorder, hide and rename these slides like any others.)
+ */
+function patientSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[] {
+  const { c, L } = ctx;
+  const out: Omit<SlideEntry, 'title' | 'hidden'>[] = [];
+  out.push({ id: 'cover', kind: 'cover', defaultTitle: c.patient.name || L.yourSmile, pages: 1 });
+  out.push({ id: 'before', kind: 'before', defaultTitle: L.before, pages: 1 });
+  if (ctx.phases.some((p) => p.items.length)) out.push({ id: 'steps', kind: 'steps', defaultTitle: L.whatWeDid, pages: 1 });
+  out.push({ id: 'after', kind: 'after', defaultTitle: L.after, pages: 1 });
   return out;
 }
 

@@ -5,7 +5,8 @@
  * All inputs come from the DeckContext; there are no globals.
  */
 import { justifyKey, type Tag } from '@/domain/types';
-import { catPhotos, type DeckContext, type DeckPhoto } from '../context';
+import { beforeAfterPhotos, catPhotos, type DeckContext, type DeckPhoto } from '../context';
+import { tokens } from '../looks/tokens';
 import { slidePlan, type SlideEntry } from '../slidePlan';
 import { planDisplayRows } from '../planRows';
 import { pageTitle, renderWidgetSlide, widgetPages } from '@/features/specialties/widgets/slides';
@@ -25,7 +26,9 @@ const slideBg = (ctx: DeckContext) => dcol(ctx, ctx.D.bg);
 export const thOpt = (ctx: DeckContext, extra?: object) =>
   Object.assign({ fill: { color: dcol(ctx, ctx.D.thFill) }, color: dcol(ctx, ctx.D.thText), bold: true, valign: 'middle' }, extra || {});
 export const tblBorder = (ctx: DeckContext) => ({ type: 'solid', color: dcol(ctx, ctx.D.line), pt: ctx.D.lineW || 1 });
-export const zfill = (ctx: DeckContext, r: number) => (ctx.D.zebra ? (r % 2 ? 'FFFFFF' : dcol(ctx, ctx.D.soft)) : 'FFFFFF');
+export { tokens };
+const tk = (ctx: DeckContext) => tokens(ctx.C);
+export const zfill = (ctx: DeckContext, r: number) => (ctx.D.zebra ? (r % 2 ? tk(ctx).page : dcol(ctx, ctx.D.soft)) : tk(ctx).page);
 const isRec = (t: Target) => !!t.__rec;
 const rtl = (ctx: DeckContext) => (ctx.c.output.lang === 'ar' ? { rtlMode: true } : {});
 
@@ -41,8 +44,39 @@ export function fitImage(s: Slide, p: DeckPhoto, bx: number, by: number, bw: num
   s.addImage({ data: p.dataUrl, x: bx + (bw - w) / 2, y: by + (bh - h) / 2, w, h });
 }
 
+/** A picture in its frame: the design's frame colour and width (classic: the theme line, 1 pt) and its room around the picture when it sets one. */
+function framedPhoto(ctx: DeckContext, s: Slide, p: DeckPhoto, x: number, y: number, w: number, h: number, opt: { inset?: number; radius?: number } = {}) {
+  const D = ctx.D;
+  s.addShape('roundRect', { x, y, w, h, rectRadius: opt.radius ?? 0.05, fill: { color: ctx.C.soft }, line: { color: dcol(ctx, D.frame ?? 'line'), width: D.frameW ?? 1 } });
+  fitImage(s, p, x, y, w, h, D.inset ?? opt.inset ?? 0.06);
+}
+
+/** The slide number of the section being drawn (journal style prints "3. Title"); 0 = no number. Set by buildDeckSections around each entry. */
+let SECTION_NO = 0;
+/** "Figure N." counters, one per target, so the numbers run across the whole deck. */
+const FIGURES = new WeakMap<object, { n: number }>();
+function figureCaption(ctx: DeckContext, s: Slide, t: Target, label: string, x: number, y: number, w: number) {
+  const f = FIGURES.get(t) ?? { n: 0 };
+  FIGURES.set(t, f);
+  f.n += 1;
+  s.addText(`${ctx.L.figure} ${f.n}. ${label}`, { x, y, w, h: 0.3, fontSize: 11, italic: true, color: ctx.C.muted, align: 'center', valign: 'middle', ...rtl(ctx) });
+}
+const FIG_H = 0.34;
+
+/** A journal deck is set in a serif face: every text and table of the slide gets it unless it names its own. */
+function styled(ctx: DeckContext, s: Slide) {
+  const face = ctx.look?.fontFace;
+  if (!face) return s;
+  const addText = s.addText.bind(s);
+  const addTable = s.addTable.bind(s);
+  s.addText = (t: any, o: any) => addText(t, { fontFace: face, ...(o || {}) });
+  s.addTable = (r: any, o: any) => addTable(r, { fontFace: face, ...(o || {}) });
+  return s;
+}
+const faceOpt = (ctx: DeckContext) => (ctx.look?.fontFace ? { fontFace: ctx.look.fontFace } : {});
+
 /** Key findings as coloured pills (flags red, others teal). Returns bottom Y. */
-function drawPills(s: Slide, items: { text: string; flag: boolean }[], x: number, y: number, maxW: number, opt: { fontSize?: number; h?: number } = {}) {
+function drawPills(s: Slide, T: ReturnType<typeof tokens>, items: { text: string; flag: boolean }[], x: number, y: number, maxW: number, opt: { fontSize?: number; h?: number } = {}) {
   const fs = opt.fontSize || 12.5;
   const h = opt.h || 0.42;
   const gap = 0.12;
@@ -57,9 +91,9 @@ function drawPills(s: Slide, items: { text: string; flag: boolean }[], x: number
       cx = x;
       cy += h + rowGap;
     }
-    const fill = it.flag ? 'FFE7E7' : 'E7FBF8';
-    const line = it.flag ? 'F0A3A3' : '87E6DE';
-    const col = it.flag ? 'C81E1E' : '0E7A72';
+    const fill = it.flag ? 'FFE7E7' : T.pill;
+    const line = it.flag ? 'F0A3A3' : T.pillLine;
+    const col = it.flag ? 'C81E1E' : T.pillText;
     s.addShape('roundRect', { x: cx, y: cy, w, h, rectRadius: h / 2, fill: { color: fill }, line: { color: line, width: 1.25 } });
     s.addText(label, { x: cx, y: cy, w, h, align: 'center', valign: 'middle', fontSize: fs, bold: true, color: col });
     cx += w + gap;
@@ -67,8 +101,9 @@ function drawPills(s: Slide, items: { text: string; flag: boolean }[], x: number
   return cy + h;
 }
 
-export function header(ctx: DeckContext, slide: Slide, title: string, right?: string) {
+export function header(ctx: DeckContext, slide: Slide, rawTitle: string, right?: string) {
   const { C, D } = ctx;
+  const title = SECTION_NO ? `${SECTION_NO}. ${rawTitle}` : rawTitle;
   const st = D.header || 'bar';
   if (st === 'rule') {
     slide.addText(title, { x: 0.5, y: 0.26, w: 9.2, h: 0.62, fontSize: D.titleFS || 26, bold: true, color: C.ink, align: 'left', valign: 'middle', ...rtl(ctx) });
@@ -99,12 +134,13 @@ function capGeo() {
 function capObjs(ctx: DeckContext) {
   const g = capGeo();
   const objs: any[] = [];
-  if (ctx.assets.cap) {
-    objs.push({ text: { text: ctx.L.generatedBy, options: { x: g.tx, y: g.ly, w: g.tw, h: g.lh, align: 'right', valign: 'middle', fontSize: 8, italic: true, color: ctx.C.muted } } });
-    objs.push({ image: { x: g.lx, y: g.ly, w: g.lw, h: g.lh, data: ctx.assets.cap } });
+  const mark = ctx.look?.dark ? ctx.assets.capCard : ctx.assets.cap;
+  if (mark) {
+    objs.push({ text: { text: ctx.L.generatedBy, options: { x: g.tx, y: g.ly, w: g.tw, h: g.lh, align: 'right', valign: 'middle', fontSize: 8, italic: true, color: ctx.C.muted, ...faceOpt(ctx) } } });
+    objs.push({ image: { x: g.lx, y: g.ly, w: g.lw, h: g.lh, data: mark } });
   }
-  if (ctx.brand.clinic) objs.push({ text: { text: ctx.brand.clinic, options: { x: 0.4, y: g.ly, w: 5, h: g.lh, align: 'left', valign: 'middle', fontSize: 8.5, bold: true, color: ctx.C.muted } } });
-  if (ctx.watermark) objs.push({ text: { text: ctx.watermark, options: { x: 4.2, y: g.ly, w: 5, h: g.lh, align: 'center', valign: 'middle', fontSize: 8, color: ctx.C.muted } } });
+  if (ctx.brand.clinic) objs.push({ text: { text: ctx.brand.clinic, options: { x: 0.4, y: g.ly, w: 5, h: g.lh, align: 'left', valign: 'middle', fontSize: 8.5, bold: true, color: ctx.C.muted, ...faceOpt(ctx) } } });
+  if (ctx.watermark) objs.push({ text: { text: ctx.watermark, options: { x: 4.2, y: g.ly, w: 5, h: g.lh, align: 'center', valign: 'middle', fontSize: 8, color: ctx.C.muted, ...faceOpt(ctx) } } });
   return objs;
 }
 function ensureBaseMaster(ctx: DeckContext, t: Target) {
@@ -130,7 +166,7 @@ function coverChrome(ctx: DeckContext) {
     objs.push({ image: { x: g.cx, y: g.cy, w: g.cw, h: g.ch, data: ctx.assets.capCard } });
   }
   if (ctx.doctor)
-    objs.push({ text: { text: `${L.presentedBy} ${ctx.doctor}`, options: { x: g.cx - 0.35, y: g.cy + g.ch + 0.03, w: g.cw + 0.7, h: 0.24, align: 'center', valign: 'middle', fontSize: 8.5, italic: true, color: C.headLo } } });
+    objs.push({ text: { text: `${L.presentedBy} ${ctx.doctor}`, options: { x: g.cx - 0.35, y: g.cy + g.ch + 0.03, w: g.cw + 0.7, h: 0.24, align: 'center', valign: 'middle', fontSize: 8.5, italic: true, color: C.headLo, ...faceOpt(ctx) } } });
   return objs;
 }
 function ensureCoverMaster(ctx: DeckContext, t: Target) {
@@ -152,7 +188,7 @@ export function footerBar(ctx: DeckContext, s: Slide) {
 function baseSlide(ctx: DeckContext, t: Target) {
   const s = t.addSlide({ masterName: 'CCBASE' });
   s.background = { color: slideBg(ctx) };
-  return s;
+  return styled(ctx, s);
 }
 
 /* ---------- slides ---------- */
@@ -169,10 +205,11 @@ function coverPhotos(ctx: DeckContext) {
 }
 
 function coverSlide(ctx: DeckContext, t: Target) {
+  if (ctx.look?.patient) return patientCover(ctx, t);
   const { C, L, c } = ctx;
   const rec = isRec(t);
   if (!rec) ensureCoverMaster(ctx, t);
-  const s = rec ? t.addSlide() : t.addSlide({ masterName: 'CCCOVER' });
+  const s = styled(ctx, rec ? t.addSlide() : t.addSlide({ masterName: 'CCCOVER' }));
   s.background = { color: slideBg(ctx) };
   const HH = coverGeo().HH;
   if (rec) drawObjs(s, coverChrome(ctx));
@@ -213,7 +250,7 @@ function coverSlide(ctx: DeckContext, t: Target) {
   s.addText(L.keyFindings, { x: 0.5, y: fY, w: 3, h: 0.26, fontSize: 11.5, bold: true, color: C.accentD, charSpacing: 1 });
   s.addShape('rect', { x: 0.52, y: fY + 0.26, w: 0.55, h: 0.03, fill: { color: C.accent } });
   let findBottom = fY + 0.38;
-  if (fitems.length) findBottom = drawPills(s, fitems, 0.5, fY + 0.4, 12.4, { fontSize: 12.5, h: 0.42 });
+  if (fitems.length) findBottom = drawPills(s, tk(ctx), fitems, 0.5, fY + 0.4, 12.4, { fontSize: 12.5, h: 0.42 });
 
   const stripY = Math.max(fY + 0.86, findBottom + 0.16);
   const stripH = 4.24 - stripY;
@@ -223,8 +260,7 @@ function coverSlide(ctx: DeckContext, t: Target) {
     const cw = (totalW - gap * (strip.length - 1)) / strip.length;
     strip.forEach((p, i) => {
       const x = x0 + i * (cw + gap);
-      s.addShape('roundRect', { x, y: stripY, w: cw, h: stripH, rectRadius: 0.05, fill: { color: C.soft }, line: { color: C.line, width: 1 } });
-      fitImage(s, p, x, stripY, cw, stripH, 0.06);
+      framedPhoto(ctx, s, p, x, stripY, cw, stripH, { inset: 0.06 });
     });
   } else if (stripH > 0.4) {
     s.addShape('roundRect', { x: 0.5, y: stripY, w: 12.33, h: stripH, rectRadius: 0.05, fill: { color: C.soft }, line: { color: C.line, width: 1 } });
@@ -244,7 +280,7 @@ function coverSlide(ctx: DeckContext, t: Target) {
     for (let r = 0; r < maxR; r++)
       body.push(cols.map((col) => {
         const it = col.items[r];
-        return { text: it ? '• ' + it.text : '', options: { fontSize: plfs, color: it && it.hl ? HLTX : '334155', valign: 'middle', fill: { color: it && it.hl ? HLY : zfill(ctx, r) } } };
+        return { text: it ? '• ' + it.text : '', options: { fontSize: plfs, color: it && it.hl ? HLTX : tk(ctx).body, valign: 'middle', fill: { color: it && it.hl ? HLY : zfill(ctx, r) } } };
       }));
     s.addTable([head, ...body], { x: plX, y: botY + 0.34, w: plW, colW: Array(cols.length).fill(plW / cols.length), border: tblBorder(ctx), rowH: (botH - 0.34) / (maxR + 1), valign: 'middle', align: 'left', margin: 3 });
   } else {
@@ -262,8 +298,8 @@ function coverSlide(ctx: DeckContext, t: Target) {
     const sumH = rawH.reduce((a, b) => a + b, 0);
     const rowHs = rawH.map((v) => (availH * v) / sumH);
     const rows = phases.map((p, i) => [
-      { text: p.label, options: { bold: true, color: C.white, fill: { color: i === 0 ? C.accentD : i === 1 ? C.accent : C.accent2 }, fontSize: Math.min(12, fs + 1), align: 'center', valign: 'middle' } },
-      { text: runs(p.items, fs), options: { fontSize: fs, valign: 'middle', fill: { color: 'FFFFFF' } } },
+      { text: p.label, options: { bold: true, color: tk(ctx).onPhase, fill: { color: tk(ctx).phase[Math.min(i, 2)] }, fontSize: Math.min(12, fs + 1), align: 'center', valign: 'middle' } },
+      { text: runs(p.items, tk(ctx).body, fs), options: { fontSize: fs, valign: 'middle', fill: { color: tk(ctx).page } } },
     ]);
     s.addTable(rows, { x: tsX, y: botY + 0.34, w: tsW, colW: [1.5, tsW - 1.5], border: tblBorder(ctx), rowH: rowHs, valign: 'middle', align: 'left', margin: 4 });
   } else {
@@ -272,8 +308,8 @@ function coverSlide(ctx: DeckContext, t: Target) {
   if (ctx.watermark) s.addText(ctx.watermark, { x: 4.2, y: H - 0.35, w: 5, h: 0.25, align: 'center', fontSize: 8, color: C.muted });
 }
 
-const runs = (items: Tag[], fs?: number) =>
-  items.map((it) => ({ text: '• ' + it.text, options: Object.assign({ breakLine: true, color: it.hl ? HLTX : '334155' }, fs ? { fontSize: fs } : {}, it.hl ? { highlight: HLY } : {}) }));
+const runs = (items: Tag[], body: string, fs?: number) =>
+  items.map((it) => ({ text: '• ' + it.text, options: Object.assign({ breakLine: true, color: it.hl ? HLTX : body }, fs ? { fontSize: fs } : {}, it.hl ? { highlight: HLY } : {}) }));
 
 function notesSlides(ctx: DeckContext, t: Target, title: string) {
   const { c, C, L } = ctx;
@@ -297,7 +333,7 @@ function notesSlides(ctx: DeckContext, t: Target, title: string) {
     const head = cols.map((x) => ({ text: x.t, options: thOpt(ctx, { fontSize: 13, align: 'center' }) }));
     const body: any[] = [];
     for (let r = start; r < end; r++)
-      body.push(cols.map((x) => ({ text: x.k === 'visit' ? String(r + 1) : '', options: { fontSize: 14, bold: x.k === 'visit', color: x.k === 'visit' ? C.accentD : '334155', align: x.k === 'visit' ? 'center' : 'left', valign: 'middle', fill: { color: zfill(ctx, r) } } })));
+      body.push(cols.map((x) => ({ text: x.k === 'visit' ? String(r + 1) : '', options: { fontSize: 14, bold: x.k === 'visit', color: x.k === 'visit' ? C.accentD : tk(ctx).body, align: x.k === 'visit' ? 'center' : 'left', valign: 'middle', fill: { color: zfill(ctx, r) } } })));
     const y = 1.1, h = H - y - 0.72;
     s.addTable([head, ...body], { x: 0.4, y, w: total, colW, border: tblBorder(ctx), rowH: h / (end - start + 1), valign: 'middle', align: 'left', margin: 8 });
     footerBar(ctx, s);
@@ -318,7 +354,7 @@ function ensurePicMaster(ctx: DeckContext, t: Target) {
   t.__picMaster = true;
   const objs: any[] = recGeo().map((g, i) => ({
     placeholder: {
-      options: { name: 'pic' + i, type: 'image', idx: 100 + i, x: g.x, y: g.y, w: g.w, h: g.h, fill: { color: ctx.C.soft }, line: { color: '9FB3C8', width: 1.5, dashType: 'dash' }, align: 'center', valign: 'middle', color: '475569', fontSize: 14, bold: true },
+      options: { name: 'pic' + i, type: 'image', idx: 100 + i, x: g.x, y: g.y, w: g.w, h: g.h, fill: { color: ctx.C.soft }, line: { color: tokens(ctx.C).dash, width: 1.5, dashType: 'dash' }, align: 'center', valign: 'middle', color: tokens(ctx.C).dashText, fontSize: 14, bold: true },
       text: g.lb + '\n(click to add photo)',
     },
   }));
@@ -332,21 +368,22 @@ function recordSlide(ctx: DeckContext, t: Target, title: string, catId: string, 
     const s = baseSlide(ctx, t);
     header(ctx, s, title, ctx.c.patient.name || '');
     recGeo().forEach((g) => {
-      s.addShape('roundRect', { x: g.x, y: g.y, w: g.w, h: g.h, rectRadius: 0.06, fill: { color: ctx.C.soft }, line: { color: '9FB3C8', width: 1.5, dashType: 'dash' } });
-      s.addText(g.lb, { x: g.x, y: g.y + g.h / 2 - 0.2, w: g.w, h: 0.4, align: 'center', color: '475569', fontSize: 15, bold: true });
+      s.addShape('roundRect', { x: g.x, y: g.y, w: g.w, h: g.h, rectRadius: 0.06, fill: { color: ctx.C.soft }, line: { color: tk(ctx).dash, width: 1.5, dashType: 'dash' } });
+      s.addText(g.lb, { x: g.x, y: g.y + g.h / 2 - 0.2, w: g.w, h: 0.4, align: 'center', color: tk(ctx).dashText, fontSize: 15, bold: true });
     });
     s.addText(caption, { x: 0.4, y: H - 0.82, w: 12.5, h: 0.3, align: 'center', color: ctx.C.muted, fontSize: 12, italic: true });
     footerBar(ctx, s);
     return;
   }
   ensurePicMaster(ctx, t);
-  const s = t.addSlide({ masterName: 'PICGRID5' });
+  const s = styled(ctx, t.addSlide({ masterName: 'PICGRID5' }));
   header(ctx, s, title, ctx.c.patient.name || '');
   s.addText(`${caption}   ${ctx.L.clickToAdd}`, { x: 0.4, y: H - 0.82, w: 12.5, h: 0.3, align: 'center', color: ctx.C.muted, fontSize: 12, italic: true });
 }
 
 function photoGridSlide(ctx: DeckContext, t: Target, items: DeckPhoto[], title: string) {
   if (items.length === 1) return singlePhotoSlide(ctx, t, items[0], title);
+  const capH = ctx.look?.journal ? FIG_H : 0;
   const s = baseSlide(ctx, t);
   header(ctx, s, title, ctx.c.patient.name || '');
   const n = items.length;
@@ -360,8 +397,8 @@ function photoGridSlide(ctx: DeckContext, t: Target, items: DeckPhoto[], title: 
   items.forEach((p, i) => {
     const r = Math.floor(i / cols), c = i % cols;
     const x = gx + c * (cw + gap), y = gy + r * (ch + gap);
-    s.addShape('roundRect', { x, y, w: cw, h: ch, rectRadius: 0.05, fill: { color: ctx.C.soft }, line: { color: ctx.C.line, width: 1 } });
-    fitImage(s, p, x, y, cw, ch, 0.07);
+    framedPhoto(ctx, s, p, x, y, cw, ch - capH, { inset: 0.07 });
+    if (capH) figureCaption(ctx, s, t, title, x, y + ch - capH + 0.02, cw);
   });
   footerBar(ctx, s);
 }
@@ -369,9 +406,10 @@ function photoGridSlide(ctx: DeckContext, t: Target, items: DeckPhoto[], title: 
 function singlePhotoSlide(ctx: DeckContext, t: Target, p: DeckPhoto, title: string) {
   const s = baseSlide(ctx, t);
   header(ctx, s, title, ctx.c.patient.name || '');
-  const y = 1.15, h = H - y - 0.72, w = 11.85, x = 0.5;
-  s.addShape('roundRect', { x, y, w, h, rectRadius: 0.05, fill: { color: ctx.C.soft }, line: { color: ctx.C.line, width: 1 } });
-  fitImage(s, p, x, y, w, h, 0.12);
+  const capH = ctx.look?.journal ? FIG_H : 0;
+  const y = 1.15, h = H - y - 0.72 - capH, w = 11.85, x = 0.5;
+  framedPhoto(ctx, s, p, x, y, w, h, { inset: 0.12 });
+  if (capH) figureCaption(ctx, s, t, title, x, y + h + 0.02, w);
   footerBar(ctx, s);
 }
 
@@ -390,7 +428,7 @@ function problemSlide(ctx: DeckContext, t: Target, title: string) {
   for (let r = 0; r < maxR; r++)
     body.push(heads.map((col) => {
       const it = col.items[r];
-      return { text: it ? '•  ' + it.text : '', options: { fontSize: 13.5, color: it && it.hl ? HLTX : '334155', valign: 'middle', fill: { color: it && it.hl ? HLY : zfill(ctx, r) } } };
+      return { text: it ? '•  ' + it.text : '', options: { fontSize: 13.5, color: it && it.hl ? HLTX : tk(ctx).body, valign: 'middle', fill: { color: it && it.hl ? HLY : zfill(ctx, r) } } };
     }));
   const y = 1.2, h = H - y - 0.72;
   s.addTable([headRow, ...body], { x: 0.4, y, w: 11.95, colW: Array(heads.length).fill(11.95 / heads.length), border: tblBorder(ctx), rowH: h / (maxR + 1), valign: 'middle', align: 'left', margin: 6 });
@@ -404,8 +442,8 @@ function planSlide(ctx: DeckContext, t: Target, title: string) {
   const rows = planDisplayRows(ctx.c, ctx.L.caseType).map((r) => {
     const vals = r.values;
     const valCell = vals.length > 1
-      ? { text: vals.map((v) => ({ text: '• ' + v, options: { breakLine: true } })), options: { color: '334155', fontSize: 15, valign: 'middle' } }
-      : { text: vals[0] || '—', options: { color: '334155', fontSize: 16, valign: 'middle' } };
+      ? { text: vals.map((v) => ({ text: '• ' + v, options: { breakLine: true } })), options: { color: tk(ctx).body, fontSize: 15, valign: 'middle' } }
+      : { text: vals[0] || '—', options: { color: tk(ctx).body, fontSize: 16, valign: 'middle' } };
     return [{ text: r.label, options: { bold: true, color: C.ink, fill: { color: C.soft }, fontSize: 16, valign: 'middle' } }, valCell];
   });
   if (rows.length) {
@@ -428,7 +466,7 @@ function justifySlide(ctx: DeckContext, t: Target, title: string) {
   const body = data.map((d, i) => [
     { text: d[0], options: { bold: true, color: C.ink, fill: { color: C.soft }, fontSize: 14, valign: 'middle' } },
     { text: d[1], options: { bold: true, color: C.accentD, fontSize: 14, valign: 'middle' } },
-    { text: d[2] || '—', options: { color: '334155', fontSize: 13.5, valign: 'middle', fill: { color: zfill(ctx, i) } } },
+    { text: d[2] || '—', options: { color: tk(ctx).body, fontSize: 13.5, valign: 'middle', fill: { color: zfill(ctx, i) } } },
   ]);
   const y = 1.25, h = H - y - 0.72;
   s.addTable([head, ...body], { x: 0.4, y, w: 11.95, colW: [2.8, 3.0, 11.95 - 5.8], border: tblBorder(ctx), rowH: h / (data.length + 1), valign: 'middle', align: 'left', margin: 8 });
@@ -436,14 +474,13 @@ function justifySlide(ctx: DeckContext, t: Target, title: string) {
 }
 
 function stepsSlide(ctx: DeckContext, t: Target, title: string) {
-  const { C } = ctx;
   const s = baseSlide(ctx, t);
   header(ctx, s, title);
   const phases = ctx.phases.filter((p) => p.items.length);
   const stepPics = catPhotos(ctx, 'steps');
   const rows = phases.map((p, i) => [
-    { text: p.label, options: { bold: true, color: C.white, fill: { color: i === 0 ? C.accentD : i === 1 ? C.accent : C.accent2 }, fontSize: 16, align: 'center', valign: 'middle' } },
-    { text: runs(p.items), options: { fontSize: 14.5, valign: 'middle', fill: { color: 'FFFFFF' } } },
+    { text: p.label, options: { bold: true, color: tk(ctx).onPhase, fill: { color: tk(ctx).phase[Math.min(i, 2)] }, fontSize: 16, align: 'center', valign: 'middle' } },
+    { text: runs(p.items, tk(ctx).body), options: { fontSize: 14.5, valign: 'middle', fill: { color: tk(ctx).page } } },
   ]);
   const hasPics = stepPics.length > 0;
   const tableW = hasPics ? 8.4 : 11.75;
@@ -455,10 +492,95 @@ function stepsSlide(ctx: DeckContext, t: Target, title: string) {
     const ph = (h - 0.16 * (per - 1)) / per;
     stepPics.slice(0, 3).forEach((p, i) => {
       const yy = y + i * (ph + 0.16);
-      s.addShape('roundRect', { x: px, y: yy, w: pw, h: ph, rectRadius: 0.05, fill: { color: C.soft }, line: { color: C.line, width: 1 } });
-      fitImage(s, p, px, yy, pw, ph, 0.06);
+      framedPhoto(ctx, s, p, px, yy, pw, ph, { inset: 0.06 });
     });
   }
+  footerBar(ctx, s);
+}
+
+/* ---------- patient-friendly slides ---------- */
+
+/** Cover of the patient-friendly deck: a big picture, the name in large type, the doctor and the clinic. No clinical words. */
+function patientCover(ctx: DeckContext, t: Target) {
+  const { C, L, c } = ctx;
+  const s = baseSlide(ctx, t);
+  const ba = beforeAfterPhotos(ctx);
+  const lead = ctx.photos.find((p) => p.id === c.heroId) ?? ctx.photos.find((p) => p.cover) ?? ba.after[0] ?? ba.before[0];
+  s.addShape('rect', { x: 0, y: 0, w: W, h: 0.22, fill: { color: C.accent } });
+  const px = 0.6, py = 0.7, pw = 6.1, ph = 5.9;
+  if (lead) framedPhoto(ctx, s, lead, px, py, pw, ph, { inset: 0.05, radius: 0.12 });
+  else {
+    s.addShape('roundRect', { x: px, y: py, w: pw, h: ph, rectRadius: 0.12, fill: { color: C.soft }, line: { color: tk(ctx).dash, width: 1.5, dashType: 'dash' } });
+    s.addText(L.addPhotos, { x: px, y: py, w: pw, h: ph, align: 'center', valign: 'middle', fontSize: 16, color: C.muted });
+  }
+  const tx = 7.25, tw = W - tx - 0.6;
+  s.addText(L.yourSmile.toUpperCase(), { x: tx, y: 1.5, w: tw, h: 0.4, fontSize: 14, bold: true, color: C.accentD, charSpacing: 3, valign: 'middle', ...rtl(ctx) });
+  s.addShape('rect', { x: tx + 0.02, y: 1.95, w: 0.9, h: 0.06, fill: { color: C.accent } });
+  const nm = c.patient.name || L.yourSmile;
+  const nameFS = Math.min(46, Math.max(24, (tw * 72) / (Math.max(nm.length, 1) * 0.58)));
+  s.addText(nm, { x: tx, y: 2.2, w: tw, h: 1.5, fontSize: nameFS, bold: true, color: C.ink, valign: 'top', ...rtl(ctx) });
+  let y = 4.1;
+  if (ctx.doctor) {
+    s.addText(`${L.presentedBy} ${ctx.doctor}`, { x: tx, y, w: tw, h: 0.45, fontSize: 18, color: tk(ctx).body, valign: 'middle', ...rtl(ctx) });
+    y += 0.55;
+  }
+  if (ctx.brand.clinic) s.addText(ctx.brand.clinic, { x: tx, y, w: tw, h: 0.45, fontSize: 18, bold: true, color: C.accentD, valign: 'middle', ...rtl(ctx) });
+  if (ctx.brand.logoDataUrl) s.addImage({ data: ctx.brand.logoDataUrl, x: W - 0.6 - 1.2, y: H - 0.5 - 1.2, w: 1.2, h: 1.2, sizing: { type: 'contain', w: 1.2, h: 1.2 } });
+  footerBar(ctx, s);
+}
+
+/** "Before" / "After": one big picture, or two side by side, and nothing else. */
+function beforeAfterSlide(ctx: DeckContext, t: Target, title: string, photos: DeckPhoto[]) {
+  const s = baseSlide(ctx, t);
+  header(ctx, s, title);
+  const shown = photos.slice(0, 2);
+  const y = 1.25, h = H - y - 0.72;
+  if (!shown.length) {
+    s.addText(ctx.L.noPhotoYet, { x: 0.5, y, w: 12.33, h, align: 'center', valign: 'middle', fontSize: 20, color: ctx.C.muted, ...rtl(ctx) });
+  } else if (shown.length === 1) {
+    framedPhoto(ctx, s, shown[0], 0.6, y, 12.13, h, { inset: 0.05, radius: 0.1 });
+  } else {
+    const gap = 0.25, w = (12.13 - gap) / 2;
+    shown.forEach((p, i) => framedPhoto(ctx, s, p, 0.6 + i * (w + gap), y, w, h, { inset: 0.05, radius: 0.1 }));
+  }
+  footerBar(ctx, s);
+}
+
+/** "What we did": the treatment steps as a short bulleted list in large type. */
+export function patientSteps(ctx: DeckContext): string[] {
+  return ctx.phases.flatMap((p) => p.items.map((it) => it.text)).filter((x) => x.trim()).slice(0, 8);
+}
+function patientStepsSlide(ctx: DeckContext, t: Target, title: string) {
+  const { C } = ctx;
+  const s = baseSlide(ctx, t);
+  header(ctx, s, title);
+  const items = patientSteps(ctx);
+  const fs = items.length <= 4 ? 28 : items.length <= 6 ? 24 : 21;
+  const y = 1.4, h = H - y - 0.9;
+  s.addShape('roundRect', { x: 0.7, y, w: 11.93, h, rectRadius: 0.12, fill: { color: C.soft }, line: { color: C.line, width: 1 } });
+  if (items.length) {
+    const runsOut = items.map((x) => ({ text: '•  ' + x, options: { breakLine: true, color: tk(ctx).body, fontSize: fs } }));
+    s.addText(runsOut, { x: 1.2, y: y + 0.2, w: 10.9, h: h - 0.4, fontSize: fs, valign: 'middle', align: 'left', lineSpacingMultiple: 1.25, ...rtl(ctx) });
+  } else {
+    s.addText(ctx.L.noEntries, { x: 0.7, y, w: 11.93, h, align: 'center', valign: 'middle', fontSize: 18, color: C.muted });
+  }
+  footerBar(ctx, s);
+}
+
+/* ---------- journal: references ---------- */
+
+/** The reference lines of the case, one per line (the dentist's own, or the placeholder lines to overwrite). */
+export function referenceLines(ctx: DeckContext): string[] {
+  const own = (ctx.c.references ?? []).map((x) => x.trim()).filter(Boolean);
+  return own.length ? own : ctx.L.referencePlaceholders;
+}
+function referencesSlide(ctx: DeckContext, t: Target, title: string) {
+  const s = baseSlide(ctx, t);
+  header(ctx, s, title);
+  const lines = referenceLines(ctx);
+  const fs = lines.length > 12 ? 11 : lines.length > 8 ? 13 : 15;
+  const runsOut = lines.map((x) => ({ text: x, options: { breakLine: true, color: tk(ctx).body, fontSize: fs } }));
+  s.addText(runsOut, { x: 0.7, y: 1.3, w: 11.9, h: H - 1.3 - 0.9, fontSize: fs, valign: 'top', align: 'left', lineSpacingMultiple: 1.3, ...rtl(ctx) });
   footerBar(ctx, s);
 }
 
@@ -470,7 +592,10 @@ function renderEntry(ctx: DeckContext, t: Target, e: SlideEntry) {
     case 'problem': return problemSlide(ctx, t, e.title);
     case 'plan': return planSlide(ctx, t, e.title);
     case 'justify': return justifySlide(ctx, t, e.title);
-    case 'steps': return stepsSlide(ctx, t, e.title);
+    case 'steps': return ctx.look?.patient ? patientStepsSlide(ctx, t, e.title) : stepsSlide(ctx, t, e.title);
+    case 'before': return beforeAfterSlide(ctx, t, e.title, beforeAfterPhotos(ctx).before);
+    case 'after': return beforeAfterSlide(ctx, t, e.title, beforeAfterPhotos(ctx).after);
+    case 'references': return referencesSlide(ctx, t, e.title);
     case 'record': return recordSlide(ctx, t, e.title, e.ref!, e.id === 'record:final' ? ctx.L.framesFinal : ctx.L.framesDuring);
     case 'widget': {
       // a widget makes one slide, or several (a slide per tooth, per site, per arch)
@@ -498,12 +623,25 @@ export interface DeckSection {
  */
 export function buildDeckSections(ctx: DeckContext, t: Target, opts: { includeHidden?: boolean } = {}): DeckSection[] {
   ensureBaseMaster(ctx, t);
+  FIGURES.set(t, { n: 0 });
   const sections: DeckSection[] = [];
   const slideCount = () => (Array.isArray(t.slides) ? t.slides.length : 0);
-  for (const e of slidePlan(ctx)) {
+  const plan = slidePlan(ctx);
+  // Journal: sections after the cover are numbered 1, 2, 3... in the order they are shown (hidden ones take no number).
+  const numbers = new Map<string, number>();
+  if (ctx.look?.journal) {
+    let n = 0;
+    for (const e of plan) if (e.id !== 'cover' && !e.hidden) numbers.set(e.id, ++n);
+  }
+  for (const e of plan) {
     if (e.hidden && !opts.includeHidden) continue;
     const first = slideCount();
-    renderEntry(ctx, t, e);
+    SECTION_NO = numbers.get(e.id) ?? 0;
+    try {
+      renderEntry(ctx, t, e);
+    } finally {
+      SECTION_NO = 0;
+    }
     sections.push({ entry: e, first, count: slideCount() - first });
   }
   return sections;

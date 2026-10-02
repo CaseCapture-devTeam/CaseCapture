@@ -49,6 +49,11 @@ export interface OutputSettings {
   design: string;
   transition: string;
   istyle: string;
+  /**
+   * The one-tap export style (clinic brand, dark studio, journal, patient-friendly, social stories). It sets the deck AND the web page
+   * look together. Missing = no style chosen: the theme, layout and web style above apply exactly as before (every older case).
+   */
+  style?: string;
   motion: string;
   ifont: string;
   arrange: string;
@@ -119,6 +124,8 @@ export interface CaseRecord {
   countedAt?: number | null;
   /** The latest paid export (see `CaseCharge`). Missing on cases counted before the wallet existed. */
   charge?: CaseCharge | null;
+  /** Reference lines for the final slide of the journal export style (one per line, edited on the export page). Missing = the placeholder lines. */
+  references?: string[];
 }
 
 export interface PhotoRecord {
