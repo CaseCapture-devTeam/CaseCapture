@@ -177,6 +177,18 @@ describe('POST /v1/sync', () => {
     await ctx.close();
   });
 
+  it('accepts the anonymous "connected Google Drive backup" usage event and stores nothing but the feature word', async () => {
+    const ctx = await createTestContext();
+    const { token, userId } = await register(ctx);
+    const e = makeEvents(ctx);
+    const res = await postSync(ctx, token, { deviceId: DEVICE, events: [e.ev('feature_used', { feature: 'drive_backup' })] });
+    expect(res.status).toBe(200);
+    const rows = await ctx.db.select().from(usageEvents).where(eq(usageEvents.userId, userId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ type: 'feature_used', data: { feature: 'drive_backup' } });
+    await ctx.close();
+  });
+
   it('rejects free text, unknown types and malformed requests', async () => {
     const ctx = await createTestContext();
     const { token } = await register(ctx);

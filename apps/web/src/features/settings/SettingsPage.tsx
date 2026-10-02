@@ -36,6 +36,7 @@ import { confirmDialog, toast } from '@/ui/overlays';
 import { AccountTab } from '@/features/auth/AccountTab';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { SupportCard } from '@/features/support/SupportCard';
+import { DriveCard } from '@/features/drive/DriveCard';
 
 type TabId = 'account' | 'profile' | 'defaults' | 'learning' | 'data';
 const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'learning', 'data'];
@@ -430,6 +431,8 @@ function DataTab() {
           {t('settings.privacy')}
         </p>
       </Card>
+
+      <DriveCard />
 
       <Card className="p-4 sm:p-5">
         <SectionTitle title={t('settings.data')} subtitle={backupOn ? undefined : t('appConfig.featureOff')} />

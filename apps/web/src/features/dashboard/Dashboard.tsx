@@ -23,6 +23,11 @@ import { MonthSummaryCard } from '@/features/engagement/MonthSummaryCard';
 import { checklistState, shouldShowChecklist, stepPath, type ChecklistStep } from '@/features/engagement/checklist';
 import { monthBounds, monthKey, monthSummary, previousMonth, shouldAutoShowSummary } from '@/features/engagement/monthSummary';
 import { celebrate } from '@/features/engagement/celebrate';
+import { ProtectCard } from '@/features/drive/ProtectCard';
+import { useDriveAvailable } from '@/features/drive/available';
+import { KV as DRIVE_KV } from '@/features/drive/bookkeeping';
+import { shouldShowProtect } from '@/features/drive/protect';
+import { isConnectedStatus, useDrive } from '@/features/drive/store';
 
 const CHECKLIST_DISMISSED_KEY = 'engage.checklist.dismissed';
 const SUMMARY_SEEN_KEY = 'engage.summary.seen';
@@ -40,6 +45,10 @@ export function Dashboard() {
   const checklistOn = engagement?.checklist ?? true;
   const summaryOn = engagement?.monthlySummary ?? true;
   const lastMonth = useMemo(() => previousMonth(new Date()), []);
+  const driveOn = useDriveAvailable();
+  const driveStatus = useDrive((s) => s.status);
+  const driveReady = useDrive((s) => s.ready);
+  const driveConnected = isConnectedStatus(driveStatus);
 
   const data = useLiveQuery(async () => {
     const cases = (await db.cases.orderBy('updatedAt').reverse().toArray()).filter((c) => !c.deletedAt);
@@ -62,7 +71,14 @@ export function Dashboard() {
   }, []);
 
   // Small things remembered on this device for this dentist (their own database).
-  const flags = useLiveQuery(async () => ({ dismissed: await kvGet<boolean>(CHECKLIST_DISMISSED_KEY, false), seen: await kvGet<string[]>(SUMMARY_SEEN_KEY, []) }), []);
+  const flags = useLiveQuery(
+    async () => ({
+      dismissed: await kvGet<boolean>(CHECKLIST_DISMISSED_KEY, false),
+      seen: await kvGet<string[]>(SUMMARY_SEEN_KEY, []),
+      protectDismissedAt: await kvGet<number | null>(DRIVE_KV.protectDismissedAt, null),
+    }),
+    [],
+  );
 
   const h = new Date().getHours();
   const greet = t(h < 12 ? 'dashboard.greeting_morning' : h < 18 ? 'dashboard.greeting_afternoon' : 'dashboard.greeting_evening');
@@ -71,7 +87,10 @@ export function Dashboard() {
   const quick = (recentSp.length ? recentSp : ['ortho', 'endo', 'prostho', 'implant']).slice(0, 4);
 
   // Getting started: worked out from the cases and photos on this device.
-  const checklist = useMemo(() => (data ? checklistState(cases, data.photoOwners.map((caseId) => ({ caseId }))) : null), [data, cases]);
+  const checklist = useMemo(
+    () => (data ? checklistState(cases, data.photoOwners.map((caseId) => ({ caseId })), driveOn ? { backup: { connected: driveConnected } } : {}) : null),
+    [data, cases, driveOn, driveConnected],
+  );
   const showChecklist = !!checklist && !!flags && cases.length > 0 && shouldShowChecklist(checklist, { enabled: checklistOn, dismissed: flags.dismissed });
   const wasAllDone = useRef<boolean | null>(null);
   useEffect(() => {
@@ -84,6 +103,9 @@ export function Dashboard() {
     wasAllDone.current = checklist.allDone;
   }, [checklist, checklistOn, t]);
   const dismissChecklist = () => void kvSet(CHECKLIST_DISMISSED_KEY, true);
+  // "Protect your cases": a nudge to connect Google Drive, hidden for 14 days when dismissed.
+  const showProtect = !!flags && shouldShowProtect({ available: driveOn, ready: driveReady, status: driveStatus, caseCount: cases.length, dismissedAt: flags.protectDismissedAt, now: Date.now() });
+  const dismissProtect = () => void kvSet(DRIVE_KV.protectDismissedAt, Date.now());
   const openStep = (step: ChecklistStep) => {
     const path = stepPath(step);
     if (path) nav(path);
@@ -142,9 +164,10 @@ export function Dashboard() {
         )}
       </header>
 
-      {cases.length > 0 && (showChecklist || (summaryOpen && canShowSummary && summary)) && (
+      {cases.length > 0 && (showChecklist || showProtect || (summaryOpen && canShowSummary && summary)) && (
         <div className="mt-6 grid gap-4">
           {summaryOpen && canShowSummary && summary && <MonthSummaryCard summary={summary} onClose={() => setSummaryOpen(false)} />}
+          {showProtect && <ProtectCard onDismiss={dismissProtect} />}
           {showChecklist && checklist && <ChecklistCard state={checklist} onStep={openStep} onDismiss={dismissChecklist} />}
         </div>
       )}

@@ -39,6 +39,8 @@ const Library = lazy(() => import('./features/cases/Library'));
 const Editor = lazy(() => import('./features/cases/editor/Editor'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
 const SubscriptionPage = lazy(() => import('./features/subscription/SubscriptionPage'));
+// Where Google sends the dentist back after they connect their Drive (a full-page return, so it is a route of the signed-in app).
+const OAuthDrivePage = lazy(() => import('./features/drive/OAuthDrivePage'));
 const AdminOverview = lazy(() => import('./features/admin/pages/Overview'));
 const AdminUsers = lazy(() => import('./features/admin/pages/Users'));
 const AdminUserDetail = lazy(() => import('./features/admin/pages/UserDetail'));
@@ -106,6 +108,7 @@ function routes(): RouteObject[] {
   {
     element: <AuthGate>{(userId) => <Root key={userId} />}</AuthGate>,
     children: [
+      { path: '/oauth/drive', element: page(<OAuthDrivePage />) },
       // The dentist's app: side rail + pages.
       {
         element: (

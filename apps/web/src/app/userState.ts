@@ -3,6 +3,7 @@ import { useLearning } from '@/features/learning/engine';
 import { purgeTrash } from '@/features/cases/repo';
 import { startSync, stopSync } from '@/features/sync/engine';
 import { startBilling, stopBilling } from '@/features/billing/lifecycle';
+import { startDrive, stopDrive } from '@/features/drive/lifecycle';
 import { useSession } from '@/features/auth/session';
 import { startContentRefresh, stopContentRefresh } from '@/features/content/store';
 import { kvGet, kvSet } from '@/storage/db';
@@ -27,6 +28,8 @@ export function loadUserState() {
   const userId = useSession.getState().user?.id;
   if (userId) {
     startSync(userId);
+    // Automatic backup to the dentist's own Google Drive (only runs when it is available and connected).
+    startDrive(userId);
     // Plan features: send payment requests saved offline, and fetch approval / rejection notices.
     startBilling(userId);
     // The owner's published content: fetch now, then every 6 hours (a sync also triggers it when a newer version exists).
@@ -46,6 +49,7 @@ async function seedDoctorName() {
 
 export function resetUserState() {
   stopSync();
+  stopDrive();
   stopBilling();
   stopContentRefresh();
   useEditor.setState({ c: null, photos: [], loading: false, missing: false, save: 'idle', savedAt: 0, past: [], future: [] });

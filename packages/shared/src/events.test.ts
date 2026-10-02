@@ -17,6 +17,7 @@ describe('syncEventSchema', () => {
       ev('case_deleted', { caseId: CASE }),
       ev('case_status_changed', { caseId: CASE, status: 'completed' }),
       ev('feature_used', { feature: 'ocr' }),
+      ev('feature_used', { feature: 'drive_backup' }),
       ev('feature_used', { feature: 'template', specialty: 'perio' }),
     ];
     for (const e of good) expect(syncEventSchema.safeParse(e).success, JSON.stringify(e)).toBe(true);

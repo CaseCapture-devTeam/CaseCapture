@@ -104,8 +104,9 @@ export interface CaseRecord {
   exportedAt: number | null;
   /** First time a generated file of this case was downloaded, shared or opened (for the getting-started checklist). */
   sharedAt?: number | null;
-  /** Drive folder id once synced. */
+  /** Id of this case's folder in the dentist's Google Drive, once backed up. Device-only bookkeeping: never written to Drive or to a backup file. */
   driveFolderId?: string | null;
+  /** The case's `updatedAt` as it was when it was last fully copied to Drive; the case is waiting for backup while `updatedAt` is newer. Device-only. */
   driveSyncedAt?: number | null;
   /**
    * Random UUID that stands for this case in the anonymous usage events sent to the server (the local `id` is not
@@ -146,6 +147,8 @@ export interface PhotoRecord {
   pending?: boolean;
   /** When this photo was last copied to the dentist's Google Drive. */
   driveSyncedAt?: number | null;
+  /** What was uploaded to Drive for this photo (sizes of the full image and thumbnail, dimensions, type). Lets a change that only moved or renamed the photo skip uploading the picture again. */
+  driveSig?: string | null;
 }
 
 /**

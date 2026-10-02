@@ -3,6 +3,7 @@ import type { Strings } from './en';
 import { consoleAr } from './console';
 import { support } from './support';
 import { accountExtra, appConfig, authExtra, legal, profile } from './console/misc';
+import { driveI18n } from '@/features/drive/i18n';
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
@@ -201,6 +202,7 @@ const ar = {
   profile: profile.ar,
   legal: legal.ar,
   appConfig: appConfig.ar,
+  drive: driveI18n.ar,
   sync: {
     title: 'حالة المزامنة',
     synced: 'كل شيء متزامن', waiting: '{{count}} بانتظار الإرسال', syncing: 'جارٍ المزامنة…', offline: 'بدون إنترنت',
@@ -411,6 +413,7 @@ const ar = {
     patient: 'أكمل بيانات المريض والخطة', patientHint: 'اسم المريض وخطة علاج.',
     export: 'صدّر حالتك', exportHint: 'أنشئ ملف باوربوينت أو PDF أو صفحة ويب.',
     share: 'شاركها أو اعرضها', shareHint: 'شارك ملفًا أو افتح صفحة الويب.',
+    backup: 'انسخ إلى جوجل درايف', backupHint: 'احتفظ بنسخة آمنة من حالاتك في درايف الخاص بك.',
   },
   summary: {
     title: 'عيادتك في {{month}}', lastMonth: 'الشهر الماضي', close: 'إغلاق',

@@ -4,6 +4,7 @@ export * from './licence.js';
 export * from './events.js';
 export * from './sync.js';
 export * from './charges.js';
+export * from './drive.js';
 export * from './billing.js';
 export * from './wallet.js';
 export * from './referral.js';

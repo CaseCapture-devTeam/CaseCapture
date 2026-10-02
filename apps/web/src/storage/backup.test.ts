@@ -237,3 +237,50 @@ describe('restoring with deletions', () => {
     expect((p.blob as unknown as Uint8Array).length).toBe(4); // the device's own image
   });
 });
+
+describe('the Google Drive bookkeeping never travels in a backup', () => {
+  it('a .ccbackup file has no sign-in tokens, no Drive ids and no "already copied" stamps', async () => {
+    await seed();
+    await db.kv.bulkPut([
+      { key: 'drive.auth', value: { refreshToken: 'SECRET-REFRESH', accessToken: 'SECRET-ACCESS' } },
+      { key: 'drive.id.root', value: 'folder-1' },
+      { key: 'drive.lastBackupAt', value: 5 },
+    ]);
+    await db.cases.update('case-a', { driveFolderId: 'folder-a', driveSyncedAt: 5000 });
+    await db.photos.put(photo('case-a', 0, { driveFileId: 'file-1', driveSyncedAt: 1000, driveSig: 'sig' }));
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(await exportBackup());
+    const all = (await Promise.all(Object.keys(zip.files).filter((name) => name.endsWith('.json')).map((name) => zip.file(name)!.async('text')))).join('\n');
+    for (const secret of ['SECRET-REFRESH', 'SECRET-ACCESS', 'drive.auth', 'drive.id', 'drive.lastBackupAt', 'folder-a', 'file-1', 'driveFolderId', 'driveFileId', 'driveSyncedAt', 'driveSig']) {
+      expect(all, secret).not.toContain(secret);
+    }
+    // Everything else of the settings is still there.
+    expect(JSON.parse(await zip.file('kv.json')!.async('text')).map((r: { key: string }) => r.key)).toEqual(['settings']);
+  });
+
+  it('importing an older file that carries them ignores them (the tokens and ids of another device are not true here)', async () => {
+    const c = newCase({ id: 'case-z', updatedAt: 9000, driveFolderId: 'other-drive-folder', driveSyncedAt: 9000 });
+    const p = photo('case-z', 0, { driveFileId: 'other-file', driveSyncedAt: 1000, driveSig: 'x' });
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(await makeFile({ cases: [c], photos: [p] }));
+    zip.file('kv.json', JSON.stringify([{ key: 'drive.auth', value: { refreshToken: 'FOREIGN' } }, { key: 'drive.id.root', value: 'x' }, { key: 'settings', value: { doctor: 'Dr Z' } }]));
+    await importBackup(await zip.generateAsync({ type: 'blob' }));
+    expect(await db.kv.get('drive.auth')).toBeUndefined();
+    expect(await db.kv.get('drive.id.root')).toBeUndefined();
+    expect(await db.kv.get('settings')).toBeDefined();
+    const row = (await db.cases.get('case-z'))!;
+    expect(row.driveFolderId ?? null).toBeNull();
+    expect(row.driveSyncedAt ?? null).toBeNull();
+    const ph = (await db.photos.get('case-z-p0'))!;
+    expect([ph.driveFileId ?? null, ph.driveSyncedAt ?? null, ph.driveSig ?? null]).toEqual([null, null, null]);
+  });
+
+  it('the library helper leaves the device-only keys out', async () => {
+    await db.kv.bulkPut([
+      { key: 'settings', value: 1 },
+      { key: 'drive.auth', value: 2 },
+    ]);
+    const { readLibraryData } = await import('./backup');
+    expect((await readLibraryData()).kv.map((r) => r.key)).toEqual(['settings']);
+  });
+});

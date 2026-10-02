@@ -14,6 +14,7 @@ import { createAdminRoutes } from './routes/admin.js';
 import { createMeRoutes } from './routes/me.js';
 import { createSyncRoutes } from './routes/sync.js';
 import { createChargesRoutes } from './routes/charges.js';
+import { createDriveRoutes } from './routes/drive.js';
 import { createPublicRoutes } from './routes/public.js';
 import { createContentRoutes } from './routes/content.js';
 import { createSupportRoutes } from './routes/support.js';
@@ -26,6 +27,8 @@ export interface AppDeps {
   storage: FileStorage;
   /** Injected clock (ms epoch), so tests can control time. Defaults to Date.now. */
   now: () => number;
+  /** Outgoing HTTP calls to other services (Google's token endpoint). Defaults to the global fetch; tests replace it. */
+  fetch?: typeof fetch;
 }
 
 export function createApp(deps: AppDeps): Hono {
@@ -96,6 +99,8 @@ export function createApp(deps: AppDeps): Hono {
   app.route('/v1', createBillingRoutes(deps));
   app.route('/v1', createAdminRoutes(deps));
   app.route('/v1', createSupportRoutes(deps));
+  // Before the Me routes: they put a login check on everything below them, and this route wants its own no-store header on every answer.
+  app.route('/v1', createDriveRoutes(deps));
   app.route('/v1', createMeRoutes(deps));
   app.route('/v1', createSyncRoutes(deps));
   app.route('/v1', createChargesRoutes(deps));

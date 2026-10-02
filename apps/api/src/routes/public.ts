@@ -16,7 +16,7 @@ export function createPublicRoutes(deps: AppDeps): Hono {
 
   app.get('/app-config', async (c) => {
     c.header('Cache-Control', 'public, max-age=30');
-    return c.json(await getPublicConfig(db));
+    return c.json(await getPublicConfig(db, { driveClientId: deps.config.GOOGLE_CLIENT_ID?.trim() || null }));
   });
 
   app.get('/legal/:doc', async (c) => {

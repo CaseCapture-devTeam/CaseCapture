@@ -151,7 +151,8 @@ export async function deletePhoto(id: string) {
 export async function restorePhoto(photo: PhotoRecord) {
   await db.transaction('rw', db.photos, db.cases, db.tombstones, async () => {
     const now = Date.now();
-    await db.photos.put({ ...photo, updatedAt: now });
+    // Its Drive copy was deleted when the deletion was backed up: it must be uploaded again.
+    await db.photos.put({ ...photo, updatedAt: now, driveFileId: null, driveSyncedAt: null, driveSig: null });
     await db.tombstones.delete(tombstoneId('photo', photo.id));
     await touchCase(photo.caseId, now);
   });

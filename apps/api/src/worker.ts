@@ -15,6 +15,9 @@ export interface Env {
   DB: unknown;
   FILES: KvNamespaceLike;
   ASSETS?: { fetch(request: Request): Promise<Response> };
+  /** Google Drive backup: the public OAuth client id (a var) and its secret (`wrangler secret put GOOGLE_CLIENT_SECRET`). Both optional. */
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
   [setting: string]: unknown;
 }
 

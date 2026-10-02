@@ -266,6 +266,8 @@ describe('public endpoints', () => {
       legalVersion: 1,
       globalFeatures: { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true },
       engagement: DEFAULT_ENGAGEMENT_SETTINGS,
+      // No Google client id is configured in the test setup: Drive backup is not set up on this server.
+      driveClientId: null,
     });
     await put(ctx, owner.token, 'maintenance', { active: true, messageEn: 'Upgrading', messageAr: 'ترقية' });
     await put(ctx, owner.token, 'support', { whatsapp: '01000000009', email: 'help@casecapture.app', helpEn: 'FAQ', helpAr: 'أسئلة' });

@@ -1,6 +1,7 @@
 import { consoleEn } from './console';
 import { support } from './support';
 import { accountExtra, appConfig, authExtra, legal, profile } from './console/misc';
+import { driveI18n } from '@/features/drive/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
@@ -199,6 +200,7 @@ const en = {
   profile: profile.en,
   legal: legal.en,
   appConfig: appConfig.en,
+  drive: driveI18n.en,
   sync: {
     title: 'Sync status',
     synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline',
@@ -393,6 +395,7 @@ const en = {
     patient: 'Fill in the patient and plan', patientHint: 'The patient name and a treatment plan.',
     export: 'Export your case', exportHint: 'Make the PowerPoint, PDF or web page.',
     share: 'Share or present it', shareHint: 'Share a file or open the web page.',
+    backup: 'Back up to Google Drive', backupHint: 'Keep a safe copy of your cases in your own Drive.',
   },
   summary: {
     title: 'Your practice in {{month}}', lastMonth: 'Last month', close: 'Close',

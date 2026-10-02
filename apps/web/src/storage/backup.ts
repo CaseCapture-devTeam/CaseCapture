@@ -29,6 +29,33 @@ interface ZipReader {
 type PhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb'>;
 
 /**
+ * Settings keys that belong to ONE device and ONE Google account and must never travel in a backup (file or Drive): the Google
+ * sign-in tokens and the Drive bookkeeping all start with "drive.". A .ccbackup file is kept anywhere the dentist likes, so a
+ * refresh token inside it would be a leaked key.
+ */
+export const isDeviceOnlyKey = (key: string): boolean => key.startsWith('drive.');
+
+/** What the Drive library file and the .ccbackup file share: everything that is not a case, a photo or a deletion note. */
+export interface LibraryData {
+  learned: LearnedItem[];
+  pairs: PairItem[];
+  corrections: PhotoCorrection[];
+  templates: CustomTemplate[];
+  kv: KV[];
+}
+
+export async function readLibraryData(): Promise<LibraryData> {
+  const [learned, pairs, corrections, templates, kv] = await Promise.all([db.learned.toArray(), db.pairs.toArray(), db.corrections.toArray(), db.templates.toArray(), db.kv.toArray()]);
+  return { learned, pairs, corrections, templates, kv: kv.filter((row) => !isDeviceOnlyKey(row.key)) };
+}
+
+/** The Drive bookkeeping of a case or photo (which Drive folder or file it lives in, when it was copied): only true for the device and the Drive account it was made on. */
+function withoutDriveBookkeeping<T extends { driveFolderId?: unknown; driveFileId?: unknown; driveSyncedAt?: unknown; driveSig?: unknown }>(row: T): T {
+  const { driveFolderId: _a, driveFileId: _b, driveSyncedAt: _c, driveSig: _d, ...rest } = row;
+  return rest as T;
+}
+
+/**
  * Package everything in IndexedDB into one .ccbackup (zip) file: cases, photos (metadata + binary blobs),
  * learning data, custom templates, version snapshots and app settings. Nothing ever leaves the device
  * except through this file, which the dentist stores wherever they like (e.g. their own Google Drive).
@@ -37,21 +64,17 @@ export async function exportBackup(): Promise<Blob> {
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
 
-  const [cases, learned, pairs, corrections, kv, templates, snapshots, photos, tombstones] = await Promise.all([
+  const [cases, snapshots, photos, tombstones, { learned, pairs, corrections, kv, templates }] = await Promise.all([
     db.cases.toArray(),
-    db.learned.toArray(),
-    db.pairs.toArray(),
-    db.corrections.toArray(),
-    db.kv.toArray(),
-    db.templates.toArray(),
     db.snapshots.toArray(),
     db.photos.toArray(),
     db.tombstones.toArray(),
+    readLibraryData(),
   ]);
 
   const manifest: Manifest = { app: 'casecapture', version: 1, exportedAt: Date.now() };
   zip.file('manifest.json', JSON.stringify(manifest));
-  zip.file('cases.json', JSON.stringify(cases));
+  zip.file('cases.json', JSON.stringify(cases.map(withoutDriveBookkeeping)));
   zip.file('learned.json', JSON.stringify(learned));
   zip.file('pairs.json', JSON.stringify(pairs));
   zip.file('corrections.json', JSON.stringify(corrections));
@@ -60,7 +83,7 @@ export async function exportBackup(): Promise<Blob> {
   zip.file('snapshots.json', JSON.stringify(snapshots));
   zip.file('tombstones.json', JSON.stringify(tombstones));
 
-  const photoMeta: PhotoMeta[] = photos.map(({ blob: _blob, thumb: _thumb, ...meta }) => meta);
+  const photoMeta: PhotoMeta[] = photos.map(({ blob: _blob, thumb: _thumb, ...meta }) => withoutDriveBookkeeping(meta));
   zip.file('photos.json', JSON.stringify(photoMeta));
 
   const photosDir = zip.folder('photos')!;
@@ -99,7 +122,8 @@ export async function importBackup(file: Blob): Promise<{ cases: number }> {
     throw new Error('This file is not a CaseCapture backup.');
   }
 
-  const [cases, learned, pairs, corrections, kv, templates, snapshots, photoMeta, tombstoneRows] = await Promise.all([
+  // Cases and photos from a file are copies from another place: whatever it says about Drive (older files kept it) is not true for this device.
+  const [casesIn, learned, pairs, corrections, kvIn, templates, snapshots, photoMetaIn, tombstoneRows] = await Promise.all([
     readJson<CaseRecord[]>(zip, 'cases.json', []),
     readJson<LearnedItem[]>(zip, 'learned.json', []),
     readJson<PairItem[]>(zip, 'pairs.json', []),
@@ -110,6 +134,10 @@ export async function importBackup(file: Blob): Promise<{ cases: number }> {
     readJson<PhotoMeta[]>(zip, 'photos.json', []),
     readJson<Tombstone[]>(zip, 'tombstones.json', []),
   ]);
+  const cases = casesIn.map(withoutDriveBookkeeping);
+  const photoMeta = photoMetaIn.map(withoutDriveBookkeeping);
+  // Sign-in keys and Drive bookkeeping of the device the file came from (older files kept them) are never taken over.
+  const kv = kvIn.filter((row) => !isDeviceOnlyKey(row.key));
   // Files from before deletions were recorded have no tombstones.json; ignore any row that is not a well-formed note.
   const tombstones = tombstoneRows.filter(
     (t) => t && (t.kind === 'case' || t.kind === 'photo') && typeof t.id === 'string' && typeof t.refId === 'string' && typeof t.at === 'number' && t.id === tombstoneId(t.kind, t.refId),

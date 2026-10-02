@@ -30,6 +30,9 @@ const envSchema = z
     LICENCE_PRIVATE_JWK: jsonJwk(),
     LICENCE_PUBLIC_JWK: jsonJwk(),
     ADMIN_EMAIL: z.string().optional(),
+    // Google Drive backup (optional: without both, the feature is hidden in the app). The id is public, the secret never leaves the server.
+    GOOGLE_CLIENT_ID: z.string().optional(),
+    GOOGLE_CLIENT_SECRET: z.string().optional(),
     RESEND_API_KEY: z.string().optional(),
     // Where receipt uploads are stored while we use the local-folder FileStorage (deployment branch swaps in R2).
     UPLOAD_DIR: z.string().default('./.data/uploads'),

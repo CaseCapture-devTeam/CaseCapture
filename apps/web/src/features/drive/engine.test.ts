@@ -1,0 +1,610 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getSpecialty } from '@/app/stores';
+import { blankCase } from '@/features/cases/repo';
+import type { CaseRecord, PhotoRecord } from '@/domain/types';
+import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { KV } from './bookkeeping';
+import { AFTER_ACTIVITY_MS, createDriveEngine, type DriveEngine, type EngineDeps, type EngineStatus } from './engine';
+import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type PhotoPart } from './provider';
+import type { CaseBackupFile } from './serialize';
+
+/** The test database cannot keep real Blobs, so a picture is a small object with the two fields the engine reads. */
+const pic = (size: number, type = 'image/jpeg') => ({ size, type }) as unknown as Blob;
+const photo = (caseId: string, n: number, over: Partial<PhotoRecord> = {}): PhotoRecord => ({
+  id: `${caseId}-p${n}`, caseId, name: `p${n}.jpg`, category: 'extraoral', order: n, cover: false, w: 4, h: 3,
+  blob: pic(100 + n), thumb: pic(10 + n), mime: 'image/jpeg', createdAt: 1000 + n, updatedAt: 1000 + n, ...over,
+});
+const mkCase = (id: string, updatedAt = 5000, over: Partial<CaseRecord> = {}): CaseRecord => ({ ...blankCase(getSpecialty('endo')), id, updatedAt, createdAt: 1, charge: null, ...over });
+
+/** An in-memory backup place that records every call, in order, and can be told to fail. */
+class FakeProvider implements BackupProvider {
+  calls: string[] = [];
+  cases = new Map<string, { json: string; updatedAt: number; deleted: boolean }>();
+  photos = new Map<string, { size: number }>();
+  library: string | null = null;
+  rootCreated = false;
+  /** Throws this on the call that `when` matches (consumed `times` times). */
+  failures: { when: (call: string) => boolean; error: () => Error; times: number }[] = [];
+  /** Runs before a call completes, e.g. to edit the case while it is being uploaded. */
+  before: ((call: string) => Promise<void>) | null = null;
+  inFlight = 0;
+  maxInFlight = 0;
+  photoDelay = 0;
+
+  private async enter(call: string) {
+    this.calls.push(call);
+    await this.before?.(call);
+    const f = this.failures.find((x) => x.times > 0 && x.when(call));
+    if (f) {
+      f.times--;
+      throw f.error();
+    }
+  }
+  async ensureRoot() {
+    await this.enter('root');
+    const created = this.rootCreated;
+    this.rootCreated = false;
+    return { id: 'root-1', created };
+  }
+  async *listCases() {
+    for (const [caseId, c] of this.cases) yield { caseId, updatedAt: c.updatedAt, deleted: c.deleted, fileId: `f-${caseId}` };
+  }
+  async putCase(caseId: string, json: string, meta: { updatedAt: number }) {
+    await this.enter(`putCase:${caseId}`);
+    this.cases.set(caseId, { json, updatedAt: meta.updatedAt, deleted: false });
+    return { folderId: `dir-${caseId}`, fileId: `f-${caseId}` };
+  }
+  async getCase() {
+    return null;
+  }
+  async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob) {
+    this.inFlight++;
+    this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
+    try {
+      await this.enter(`putPhoto:${caseId}/${photoId}/${part}`);
+      if (this.photoDelay) await new Promise((r) => setTimeout(r, this.photoDelay));
+      this.photos.set(`${caseId}/${photoId}/${part}`, { size: blob.size });
+      return { fileId: `file-${photoId}-${part}` };
+    } finally {
+      this.inFlight--;
+    }
+  }
+  async getPhoto() {
+    return null;
+  }
+  async deletePhoto(caseId: string, photoId: string) {
+    await this.enter(`deletePhoto:${caseId}/${photoId}`);
+    this.photos.delete(`${caseId}/${photoId}/full`);
+    this.photos.delete(`${caseId}/${photoId}/thumb`);
+  }
+  async markDeleted(caseId: string, at: number) {
+    await this.enter(`markDeleted:${caseId}@${at}`);
+    this.cases.set(caseId, { json: '{}', updatedAt: at, deleted: true });
+  }
+  async putLibrary(json: string) {
+    await this.enter('putLibrary');
+    this.library = json;
+  }
+  async getLibrary() {
+    return null;
+  }
+
+  fail(match: string | ((c: string) => boolean), error: () => Error, times = 1) {
+    this.failures.push({ when: typeof match === 'string' ? (c) => c.startsWith(match) : match, error, times });
+  }
+  count(prefix: string) {
+    return this.calls.filter((c) => c.startsWith(prefix)).length;
+  }
+}
+
+let userId: string;
+let n = 0;
+let provider: FakeProvider;
+let engine: DriveEngine;
+let statuses: EngineStatus[];
+let timers: { id: number; fn: () => void; ms: number }[];
+let online: boolean;
+let refreshAuth: ReturnType<typeof vi.fn>;
+let clock: number;
+
+function make(over: Partial<EngineDeps> = {}) {
+  engine = createDriveEngine({
+    db,
+    provider,
+    refreshAuth: refreshAuth as unknown as () => Promise<unknown>,
+    now: () => ++clock,
+    isOnline: () => online,
+    onStatus: (s) => void statuses.push(s),
+    random: () => 1,
+    setTimer: (fn, ms) => {
+      const id = timers.length + 1;
+      timers.push({ id, fn, ms });
+      return id;
+    },
+    clearTimer: (id) => {
+      timers = timers.filter((t) => t.id !== id);
+    },
+    listen: false,
+    ...over,
+  });
+  return engine;
+}
+const last = () => statuses.at(-1)!;
+const retryTimers = () => timers.filter((t) => t.ms !== 1_000 && t.ms !== 1_500);
+
+beforeEach(async () => {
+  userId = `drive-engine-${++n}`;
+  await openUserDb(userId);
+  provider = new FakeProvider();
+  statuses = [];
+  timers = [];
+  online = true;
+  clock = 10_000_000;
+  refreshAuth = vi.fn(async () => undefined);
+  make();
+  engine.start();
+});
+afterEach(async () => {
+  engine.stop();
+  closeUserDb();
+  await deleteUserDb(userId);
+});
+
+async function seed() {
+  await db.cases.bulkPut([mkCase('c1', 5000), mkCase('c2', 6000)]);
+  await db.photos.bulkPut([photo('c1', 0), photo('c1', 1), photo('c2', 0)]);
+}
+
+describe('a pass', () => {
+  it('turns waiting into backed up: pictures first, the case file LAST, then the stamps; a second pass does nothing', async () => {
+    await seed();
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'idle', pending: 0, lastError: null });
+
+    // For every case: all its picture uploads come before its case file.
+    for (const id of ['c1', 'c2']) {
+      const caseAt = provider.calls.indexOf(`putCase:${id}`);
+      const picAt = provider.calls.flatMap((c, i) => (c.startsWith(`putPhoto:${id}/`) ? [i] : []));
+      expect(caseAt).toBeGreaterThan(-1);
+      expect(picAt.length).toBeGreaterThan(0);
+      expect(Math.max(...picAt)).toBeLessThan(caseAt);
+    }
+    // Thumbnail before full image for each photo.
+    expect(provider.calls.indexOf('putPhoto:c1/c1-p0/thumb')).toBeLessThan(provider.calls.indexOf('putPhoto:c1/c1-p0/full'));
+
+    const c1 = (await db.cases.get('c1'))!;
+    expect(c1).toMatchObject({ driveSyncedAt: 5000, driveFolderId: 'dir-c1' });
+    expect(await db.photos.get('c1-p0')).toMatchObject({ driveFileId: 'file-c1-p0-full', driveSyncedAt: 1000, driveSig: '100:10:4x3:image/jpeg' });
+    expect(provider.library).not.toBeNull();
+    expect(await db.kv.get(KV.lastBackupAt)).toBeDefined();
+
+    const before = provider.calls.length;
+    await engine.runPass();
+    expect(provider.calls.length).toBe(before);
+    expect(last().pending).toBe(0);
+  });
+
+  it('writes the case file with the full case and its photos\' details (no bookkeeping, no pictures), formatVersion 1', async () => {
+    await db.cases.put(mkCase('c1', 5000, { syncId: 'sync-1', countedAt: 77, charge: { cycle: 1, chargedAt: 3, photoHashes: ['a'] }, driveFolderId: 'old', driveSyncedAt: 1 }));
+    await db.photos.bulkPut([photo('c1', 1, { hash: 'abc', cover: true }), photo('c1', 0)]);
+    await engine.runPass();
+    const file = JSON.parse(provider.cases.get('c1')!.json) as CaseBackupFile;
+    expect(file).toMatchObject({ formatVersion: 1, kind: 'case' });
+    expect(file.case).toMatchObject({ id: 'c1', syncId: 'sync-1', countedAt: 77, charge: { cycle: 1 } });
+    expect('driveFolderId' in file.case).toBe(false);
+    expect('driveSyncedAt' in file.case).toBe(false);
+    expect(file.photos.map((p) => p.id)).toEqual(['c1-p0', 'c1-p1']);
+    expect(file.photos[1]).toMatchObject({ hash: 'abc', cover: true, mime: 'image/jpeg', w: 4, h: 3 });
+    for (const p of file.photos) {
+      expect(Object.keys(p)).not.toEqual(expect.arrayContaining(['blob']));
+      expect('blob' in p || 'thumb' in p || 'driveFileId' in p || 'driveSyncedAt' in p || 'driveSig' in p).toBe(false);
+    }
+  });
+
+  it('a change that only moves or renames a photo updates the case file but does not upload the pictures again', async () => {
+    await seed();
+    await engine.runPass();
+    provider.calls.length = 0;
+    await db.photos.update('c1-p0', { category: 'intraoral', updatedAt: 9000 });
+    await db.cases.update('c1', { updatedAt: 9000 });
+    await engine.runPass();
+    expect(provider.count('putPhoto')).toBe(0);
+    expect(provider.count('putCase:c1')).toBe(1);
+    expect(JSON.parse(provider.cases.get('c1')!.json).photos[0].category).toBe('intraoral');
+    // A replaced image is uploaded again.
+    provider.calls.length = 0;
+    await db.photos.update('c1-p0', { blob: pic(555), updatedAt: 9500 });
+    await db.cases.update('c1', { updatedAt: 9500 });
+    await engine.runPass();
+    expect(provider.count('putPhoto:c1/c1-p0')).toBe(2);
+    expect(provider.count('putPhoto:c1/c1-p1')).toBe(0);
+  });
+
+  it('a photo that is waiting while its case is not still gets its case backed up', async () => {
+    await seed();
+    await engine.runPass();
+    provider.calls.length = 0;
+    await db.photos.update('c2-p0', { updatedAt: 99_999 }); // the case row stays clean
+    await engine.refreshPending();
+    expect(last().pending).toBe(1);
+    await engine.runPass();
+    expect(provider.count('putCase:c2')).toBe(1);
+    expect(await db.photos.get('c2-p0')).toMatchObject({ driveSyncedAt: 99_999 });
+  });
+
+  it('sends photos at most two at a time', async () => {
+    await db.cases.put(mkCase('c1'));
+    await db.photos.bulkPut([0, 1, 2, 3, 4, 5].map((i) => photo('c1', i)));
+    provider.photoDelay = 5;
+    await engine.runPass();
+    expect(provider.maxInFlight).toBe(2);
+    expect(provider.photos.size).toBe(12);
+  });
+
+  it('reports progress as cases done of cases waiting', async () => {
+    await seed();
+    await engine.runPass();
+    const progress = statuses.map((s) => s.progress).filter(Boolean);
+    expect(progress[0]).toEqual({ done: 0, total: 2 });
+    expect(progress.at(-1)).toEqual({ done: 2, total: 2 });
+    expect(last().progress).toBeNull();
+  });
+
+  it('trashed cases are backed up too (they can be brought back)', async () => {
+    await db.cases.put(mkCase('c1', 5000, { deletedAt: 4000 }));
+    await engine.runPass();
+    expect(JSON.parse(provider.cases.get('c1')!.json).case.deletedAt).toBe(4000);
+  });
+});
+
+describe('an edit during the upload', () => {
+  it('stays waiting (the stamp is only written if the case did not change meanwhile) and is uploaded on the next pass', async () => {
+    await db.cases.put(mkCase('c1', 5000));
+    let edited = false;
+    provider.before = async (call) => {
+      if (call === 'putCase:c1' && !edited) {
+        edited = true;
+        await db.cases.update('c1', { updatedAt: 7000 });
+      }
+    };
+    await engine.runPass();
+    const row = (await db.cases.get('c1'))!;
+    expect(row.updatedAt).toBe(7000);
+    expect(row.driveSyncedAt).toBeUndefined();
+    expect(last().pending).toBe(1);
+    // The first copy is in Drive, the newer one is still waiting.
+    expect(provider.cases.get('c1')!.updatedAt).toBe(5000);
+    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+
+    await engine.runPass();
+    expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(7000);
+    expect(provider.cases.get('c1')!.updatedAt).toBe(7000);
+    expect(last().pending).toBe(0);
+  });
+
+  it('a photo replaced during its upload is uploaded again (its signature no longer matches)', async () => {
+    await db.cases.put(mkCase('c1'));
+    await db.photos.put(photo('c1', 0));
+    let swapped = false;
+    provider.before = async (call) => {
+      if (call === 'putPhoto:c1/c1-p0/full' && !swapped) {
+        swapped = true;
+        await db.photos.update('c1-p0', { blob: pic(999), updatedAt: 20_000 });
+        await db.cases.update('c1', { updatedAt: 20_000 });
+      }
+    };
+    await engine.runPass();
+    expect((await db.photos.get('c1-p0'))!.driveSig).not.toBe('999:10:4x3:image/jpeg');
+    provider.calls.length = 0;
+    await engine.runPass();
+    expect(provider.count('putPhoto:c1/c1-p0/full')).toBe(1);
+    expect((await db.photos.get('c1-p0'))!.driveSig).toBe('999:10:4x3:image/jpeg');
+  });
+});
+
+describe('a crash in the middle of a case', () => {
+  it('resumes without duplicates and still writes the case file last', async () => {
+    await seed();
+    provider.fail('putCase:c1', () => new ServerError('boom', 500));
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'error', lastError: 'server' });
+    // Pictures of c1 are up, its case file is not, and it is still waiting.
+    expect(provider.photos.has('c1/c1-p0/full')).toBe(true);
+    expect(provider.cases.has('c1')).toBe(false);
+    expect((await db.cases.get('c1'))!.driveSyncedAt ?? 0).toBeLessThan(5000);
+    expect((await db.photos.get('c1-p0'))!.driveFileId).toBe('file-c1-p0-full');
+
+    provider.calls.length = 0;
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'idle', pending: 0 });
+    // The pictures were not sent again; the case file was; nothing doubled.
+    expect(provider.count('putPhoto:c1/')).toBe(0);
+    expect(provider.count('putCase:c1')).toBe(1);
+    expect(provider.photos.size).toBe(6);
+    expect(provider.cases.size).toBe(2);
+  });
+
+  it('a case the provider refuses for good does not hold up the others, and is reported', async () => {
+    await seed();
+    provider.fail('putCase:c1', () => new ServerError('too big', 413), 99);
+    await engine.runPass();
+    expect(provider.cases.has('c2')).toBe(true);
+    expect(last()).toMatchObject({ phase: 'error', lastError: 'some_cases_failed' });
+    expect((await db.cases.get('c1'))!.driveSyncedAt ?? 0).toBeLessThan(5000);
+    expect(last().pending).toBe(1);
+  });
+});
+
+describe('deletions', () => {
+  it('are pushed once: a case note flags the case, a photo note deletes its pictures', async () => {
+    await seed();
+    await engine.runPass();
+    provider.calls.length = 0;
+    await db.tombstones.bulkPut([
+      { id: 'case:gone', kind: 'case', refId: 'gone', caseId: 'gone', at: 20_000_000 },
+      { id: 'photo:gone-p1', kind: 'photo', refId: 'gone-p1', caseId: 'gone', at: 20_000_000 },
+      { id: 'photo:c1-px', kind: 'photo', refId: 'c1-px', caseId: 'c1', at: 20_000_005 },
+    ]);
+    await engine.runPass();
+    expect(provider.calls.filter((c) => /^(markDeleted|deletePhoto)/.test(c)).sort()).toEqual(['deletePhoto:c1/c1-px', 'deletePhoto:gone/gone-p1', 'markDeleted:gone@20000000']);
+    expect((await db.kv.get(KV.lastTombstoneAt))!.value).toBe(20_000_005);
+    provider.calls.length = 0;
+    await engine.runPass();
+    await engine.runPass();
+    expect(provider.calls.filter((c) => /^(markDeleted|deletePhoto)/.test(c))).toEqual([]);
+  });
+
+  it('notes from before the connection are not pushed', async () => {
+    await db.kv.put({ key: KV.lastTombstoneAt, value: 500 });
+    await db.tombstones.put({ id: 'case:old', kind: 'case', refId: 'old', caseId: 'old', at: 400 });
+    await engine.runPass();
+    expect(provider.count('markDeleted')).toBe(0);
+  });
+
+  it('a failed push is repeated on the next pass (and nothing is marked as pushed)', async () => {
+    await db.tombstones.put({ id: 'case:g', kind: 'case', refId: 'g', caseId: 'g', at: 20_000_000 });
+    provider.fail('markDeleted', () => new RateLimited('slow', null));
+    await engine.runPass();
+    expect((await db.kv.get(KV.lastTombstoneAt))?.value ?? 0).toBeLessThan(20_000_000);
+    await engine.runPass();
+    expect(provider.count('markDeleted')).toBe(2);
+    expect((await db.kv.get(KV.lastTombstoneAt))!.value).toBe(20_000_000);
+  });
+});
+
+describe('photos that are only placeholders', () => {
+  it('a `pending` photo is never uploaded (not the full image, not the thumbnail), is not waiting, but is listed in the case file', async () => {
+    await db.cases.put(mkCase('c1'));
+    await db.photos.bulkPut([photo('c1', 0, { pending: true }), photo('c1', 1)]);
+    await engine.runPass();
+    expect(provider.calls.some((c) => c.startsWith('putPhoto:c1/c1-p0'))).toBe(false);
+    expect(provider.photos.has('c1/c1-p1/full')).toBe(true);
+    const file = JSON.parse(provider.cases.get('c1')!.json) as CaseBackupFile;
+    expect(file.photos.map((p) => [p.id, p.pending])).toEqual([['c1-p0', true], ['c1-p1', undefined]]);
+    expect(last().pending).toBe(0);
+    await engine.runPass();
+    expect(provider.calls.some((c) => c.startsWith('putPhoto:c1/c1-p0'))).toBe(false);
+  });
+});
+
+describe('the library file', () => {
+  it('is uploaded when it changed and not otherwise; the Google sign-in keys never count or travel', async () => {
+    await db.kv.put({ key: 'settings', value: { doctor: 'Dr Mona' } });
+    await db.learned.put({ id: 'f::x', field: 'f', value: 'x', count: 1, lastUsed: 1, custom: false, pinned: false, hidden: false });
+    await engine.runPass();
+    expect(provider.count('putLibrary')).toBe(1);
+    const lib = JSON.parse(provider.library!);
+    expect(lib).toMatchObject({ formatVersion: 1, kind: 'library', learned: [{ id: 'f::x' }] });
+    expect(lib.kv.map((r: { key: string }) => r.key)).toEqual(['settings']);
+
+    // Tokens and bookkeeping change all the time and must neither trigger an upload nor be inside it.
+    await db.kv.put({ key: 'drive.auth', value: { refreshToken: 'SECRET-REFRESH' } });
+    await db.kv.put({ key: KV.lastBackupAt, value: 1 });
+    await engine.runPass();
+    expect(provider.count('putLibrary')).toBe(1);
+    expect(provider.library).not.toContain('SECRET-REFRESH');
+
+    await db.pairs.put({ id: 'a||b', a: 'a', b: 'b', count: 2 });
+    await engine.runPass();
+    expect(provider.count('putLibrary')).toBe(2);
+  });
+});
+
+describe('problems', () => {
+  it('a full Drive stops everything with a sticky state: no retry storm, automatic triggers do nothing, "Back up now" tries again', async () => {
+    await seed();
+    provider.fail('putPhoto', () => new QuotaExceeded('full'), 999);
+    timers = [];
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'error_full', nextRetryAt: null });
+    expect(retryTimers()).toHaveLength(0);
+    const calls = provider.calls.length;
+
+    // Timer, edit and visibility style triggers run a pass: it is skipped.
+    await engine.runPass();
+    await engine.runPass();
+    engine.schedule(10);
+    timers.at(-1)!.fn();
+    await engine.runPass();
+    expect(provider.calls.length).toBe(calls);
+
+    // The dentist freed space and presses the button.
+    provider.failures = [];
+    await engine.runNow();
+    expect(last()).toMatchObject({ phase: 'idle', pending: 0 });
+    expect(provider.cases.size).toBe(2);
+  });
+
+  it('an expired sign-in is renewed ONCE and the pass retried; a second refusal is a sticky "reconnect"', async () => {
+    await seed();
+    provider.fail('putCase:c1', () => new AuthExpired('expired'), 1);
+    await engine.runPass();
+    expect(refreshAuth).toHaveBeenCalledTimes(1);
+    expect(last()).toMatchObject({ phase: 'idle', pending: 0 });
+
+    await db.cases.update('c1', { updatedAt: 99_000 });
+    provider.fail('putCase', () => new AuthExpired('still no'), 99);
+    refreshAuth.mockClear();
+    timers = [];
+    await engine.runPass();
+    expect(refreshAuth).toHaveBeenCalledTimes(1);
+    expect(last()).toMatchObject({ phase: 'error_auth', nextRetryAt: null });
+    const calls = provider.calls.length;
+    await engine.runPass();
+    expect(provider.calls.length).toBe(calls);
+    expect(retryTimers()).toHaveLength(0);
+  });
+
+  it('when renewing the sign-in itself fails for good the state is error_auth', async () => {
+    await seed();
+    provider.fail('root', () => new AuthExpired('x'), 1);
+    refreshAuth.mockRejectedValueOnce(new AuthExpired('revoked'));
+    await engine.runPass();
+    expect(last().phase).toBe('error_auth');
+  });
+
+  it('offline: nothing is attempted, the state is paused; it resumes when the internet is back', async () => {
+    await seed();
+    online = false;
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'paused_offline' });
+    expect(provider.calls).toHaveLength(0);
+    online = true;
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'idle', pending: 0 });
+    expect(provider.cases.size).toBe(2);
+  });
+
+  it('losing the connection mid-way pauses and retries with growing, jittered delays', async () => {
+    await seed();
+    const rnd = vi.fn(() => 1);
+    make({ random: rnd });
+    engine.start();
+    provider.fail('putCase', () => new Offline('down'), 99);
+    const delays: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      await engine.runPass();
+      expect(last().phase).toBe('paused_offline');
+      delays.push(retryTimers().at(-1)!.ms);
+    }
+    expect(delays).toEqual([5000, 10_000, 20_000, 40_000]);
+    rnd.mockReturnValue(0);
+    await engine.runPass();
+    expect(retryTimers().at(-1)!.ms).toBe(0.5 * 5000 * 2 ** 4);
+    expect(last().nextRetryAt).toBeGreaterThan(clock);
+    // It recovers by itself and the waiting time starts over.
+    provider.failures = [];
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'idle', pending: 0 });
+    provider.fail('putCase', () => new Offline('down'), 1);
+    await db.cases.update('c1', { updatedAt: 99_000 });
+    rnd.mockReturnValue(1);
+    await engine.runPass();
+    expect(retryTimers().at(-1)!.ms).toBe(5000);
+  });
+
+  it('rate limiting backs off and never retries sooner than Google asked', async () => {
+    await seed();
+    provider.fail('putCase', () => new RateLimited('slow', 120_000), 1);
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'error', lastError: 'rate_limited' });
+    expect(retryTimers().at(-1)!.ms).toBeGreaterThanOrEqual(120_000);
+  });
+});
+
+describe('stopping', () => {
+  it('sign-out cancels a running pass: nothing more is uploaded or stamped and no status is published afterwards', async () => {
+    await seed();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    provider.before = async (call) => {
+      if (call === 'putPhoto:c1/c1-p0/thumb') await gate;
+    };
+    const running = engine.runPass();
+    await vi.waitFor(() => expect(provider.calls).toContain('putPhoto:c1/c1-p0/thumb'));
+    engine.stop();
+    const seen = statuses.length;
+    release();
+    await running;
+    expect(provider.cases.size).toBe(0);
+    expect(provider.calls.some((c) => c.startsWith('putCase'))).toBe(false);
+    expect(statuses.length).toBe(seen);
+    expect((await db.cases.get('c1'))!.driveSyncedAt ?? 0).toBe(0);
+    // A pass asked for after stopping does nothing.
+    await engine.runPass();
+    expect(provider.calls.some((c) => c.startsWith('putCase'))).toBe(false);
+    expect(timers.filter((t) => t.ms === AFTER_ACTIVITY_MS)).toHaveLength(0);
+  });
+
+  it('a cancelled provider call is not an error', async () => {
+    await seed();
+    provider.fail('putCase', () => new Cancelled('x'), 99);
+    await engine.runPass();
+    expect(last().phase).not.toBe('error');
+  });
+});
+
+describe('triggers', () => {
+  it('a change to a case, a photo or a deletion note schedules a pass in about 5 seconds; the engine\'s own stamps do not', async () => {
+    await db.cases.put(mkCase('c1'));
+    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+    timers = [];
+    await db.cases.update('c1', { patient: { name: 'x', age: '', dob: '', gender: '', cc: '', fileNo: '' } as never });
+    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+
+    timers = [];
+    await db.cases.update('c1', { driveSyncedAt: 5, driveFolderId: 'x' });
+    await db.photos.put(photo('c1', 0));
+    expect(timers.filter((t) => t.ms === AFTER_ACTIVITY_MS)).toHaveLength(1); // only the new photo
+
+    timers = [];
+    await db.photos.update('c1-p0', { driveFileId: 'f', driveSig: 's', driveSyncedAt: 1 });
+    expect(timers.filter((t) => t.ms === AFTER_ACTIVITY_MS)).toHaveLength(0);
+    await db.photos.update('c1-p0', { category: 'x' });
+    expect(timers.filter((t) => t.ms === AFTER_ACTIVITY_MS)).toHaveLength(1);
+
+    timers = [];
+    await db.tombstones.put({ id: 'case:z', kind: 'case', refId: 'z', caseId: 'z', at: 1 });
+    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+  });
+
+  it('starts with a pass shortly after start and counts what is waiting at once', async () => {
+    expect(timers.some((t) => t.ms === 1_500)).toBe(true);
+    make();
+    await seed();
+    engine.start();
+    await vi.waitFor(() => expect(last().pending).toBe(3)); // two cases and the library file
+  });
+
+  it('an edit while a pass runs asks for one more pass soon', async () => {
+    await db.cases.put(mkCase('c1'));
+    provider.before = async (call) => {
+      if (call === 'putCase:c1') {
+        engine.schedule(0);
+        void engine.runPass();
+      }
+    };
+    await engine.runPass();
+    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+  });
+});
+
+describe('the backup folder', () => {
+  it('a new (or deleted and re-made) backup folder means everything is uploaded again, and old deletion notes are not pushed', async () => {
+    await seed();
+    await engine.runPass();
+    expect(provider.cases.size).toBe(2);
+    provider.cases.clear();
+    provider.photos.clear();
+    await db.tombstones.put({ id: 'case:old', kind: 'case', refId: 'old', caseId: 'old', at: 10_000_001 });
+    await db.kv.put({ key: KV.lastTombstoneAt, value: 10_000_002 });
+
+    make();
+    engine.start();
+    provider.rootCreated = true;
+    await engine.runPass();
+    expect(provider.cases.size).toBe(2);
+    expect(provider.photos.size).toBe(6);
+    expect(provider.count('markDeleted')).toBe(0);
+  });
+});

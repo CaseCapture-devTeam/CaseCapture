@@ -61,6 +61,9 @@ export async function saveCase(c: CaseRecord) {
       row.countedAt = prev.countedAt ?? row.countedAt ?? null;
       // Same for the charge memory: the newest cycle wins, whichever copy holds it.
       row.charge = newerCharge(prev.charge, row.charge);
+      // The Drive bookkeeping belongs to the database, not to the editor's copy of the case (which may be older than a backup pass).
+      row.driveFolderId = prev.driveFolderId ?? row.driveFolderId ?? null;
+      row.driveSyncedAt = prev.driveSyncedAt ?? row.driveSyncedAt ?? null;
     }
     await db.cases.put(row);
   });
@@ -112,7 +115,7 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
         const nid = uid();
         idMap.set(p.id, nid);
         // A copy's photos are new photos: their own stamps, and not on Drive yet.
-        await db.photos.add({ ...p, id: nid, caseId: copy.id, driveFileId: null, driveSyncedAt: null, updatedAt: now });
+        await db.photos.add({ ...p, id: nid, caseId: copy.id, driveFileId: null, driveSyncedAt: null, driveSig: null, updatedAt: now });
       }
       copy.heroId = copy.heroId ? idMap.get(copy.heroId) ?? null : null;
       copy.beforeIds = copy.beforeIds.map((x) => idMap.get(x)!).filter(Boolean);

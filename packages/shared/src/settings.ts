@@ -351,6 +351,8 @@ export interface AppConfigResponse {
   globalFeatures: GlobalFeatures;
   /** Celebrations switch and loyalty levels (the app shows the badge and progress only when `levels.enabled`). */
   engagement: EngagementSettings;
+  /** Public Google OAuth client id for the Drive backup (a public value, safe to expose); null = Drive backup is not set up on this server. */
+  driveClientId: string | null;
 }
 
 /** Response of GET /v1/legal/:doc (public). */

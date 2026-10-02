@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { getSpecialty } from '@/app/stores';
 import type { PhotoRecord } from '@/domain/types';
-import { blankCase, deleteCaseForever, deleteCasesForever, duplicateCase, emptyTrash, purgeTrash, restoreCase, restoreCases, trashCase, trashCases } from './repo';
+import { deletePhoto, restorePhoto } from '@/features/photos/service';
+import { blankCase, saveCase, deleteCaseForever, deleteCasesForever, duplicateCase, emptyTrash, purgeTrash, restoreCase, restoreCases, trashCase, trashCases } from './repo';
 
 vi.mock('@/features/sync/caseEvents', () => ({
   trackCaseCreated: vi.fn(),
@@ -147,5 +148,38 @@ describe('the photos of a duplicate are new photos', () => {
     const [p] = await db.photos.where('caseId').equals(copyId).toArray();
     expect(p).toMatchObject({ driveFileId: null, driveSyncedAt: null, hash: 'abcdefabcdefabcd' });
     expect(p!.updatedAt).toBeGreaterThan(1);
+  });
+});
+
+describe('the Drive bookkeeping of a case', () => {
+  it('saving an older copy of the case from the editor does not wipe it', async () => {
+    const [id] = await seed(1, 0);
+    const editorCopy = (await db.cases.get(id!))!; // loaded before the backup ran
+    await db.cases.update(id!, { driveFolderId: 'folder-1', driveSyncedAt: 1000 });
+    await saveCase({ ...editorCopy, patient: { ...editorCopy.patient, name: 'Edited' } });
+    const row = (await db.cases.get(id!))!;
+    expect(row).toMatchObject({ driveFolderId: 'folder-1', driveSyncedAt: 1000 });
+    // The edit is newer than the copy in Drive, so it is waiting for backup.
+    expect(row.updatedAt).toBeGreaterThan(row.driveSyncedAt!);
+  });
+});
+
+describe('a photo brought back by undo', () => {
+  it('is uploaded to Drive again (its Drive copy was deleted when the deletion was backed up)', async () => {
+    const [id] = await seed(1, 1);
+    const photoId = `${id}-p0`;
+    await db.photos.update(photoId, { driveFileId: 'f1', driveSyncedAt: 5, driveSig: 'sig' });
+    const p = (await db.photos.get(photoId))!;
+    await deletePhoto(p.id);
+    await restorePhoto(p);
+    expect(await db.photos.get(p.id)).toMatchObject({ driveFileId: null, driveSyncedAt: null, driveSig: null });
+  });
+
+  it('a duplicate of a case does not carry the "already uploaded" signature either', async () => {
+    const [id] = await seed(1, 1);
+    await db.photos.update(`${id}-p0`, { driveFileId: 'f1', driveSyncedAt: 5, driveSig: 'sig' });
+    const copyId = (await duplicateCase(id!, false))!;
+    const [p] = await db.photos.where('caseId').equals(copyId).toArray();
+    expect(p!.driveSig).toBeNull();
   });
 });

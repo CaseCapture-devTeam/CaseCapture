@@ -244,7 +244,7 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
 }
 
 /** Public config for the app (no login): switches the owner controls plus support and legal info. */
-export async function getPublicConfig(conn: Conn): Promise<AppConfigResponse> {
+export async function getPublicConfig(conn: Conn, extra: { driveClientId?: string | null } = {}): Promise<AppConfigResponse> {
   const [registration, maintenance, support, legal, globalFeatures, engagement] = await Promise.all([
     getRegistrationSettings(conn),
     getMaintenanceSettings(conn),
@@ -261,6 +261,7 @@ export async function getPublicConfig(conn: Conn): Promise<AppConfigResponse> {
     legalVersion: legal.version,
     globalFeatures,
     engagement,
+    driveClientId: extra.driveClientId ?? null,
   };
 }
 

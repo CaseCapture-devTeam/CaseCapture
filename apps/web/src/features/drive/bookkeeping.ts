@@ -1,0 +1,69 @@
+import type { CaseCaptureDB } from '@/storage/db';
+import type { IdCache } from './google';
+
+/**
+ * What this device remembers about its copy in Google Drive, all in the per-user `kv` table under keys that start with
+ * `drive.` (these keys never go into a backup file or the Drive library: see `isDeviceOnlyKey`).
+ */
+export const KV = {
+  auth: 'drive.auth',
+  /** Email of the Google account the stamps below belong to. */
+  account: 'drive.account',
+  /** Deletion notes at or before this time have been pushed to Drive. */
+  lastTombstoneAt: 'drive.lastTombstoneAt',
+  /** Hash of the library as last uploaded. */
+  libraryHash: 'drive.libraryHash',
+  lastBackupAt: 'drive.lastBackupAt',
+  /** The usage event "connected Drive" was queued once. */
+  tracked: 'drive.tracked',
+  /** The Home "Protect your cases" card was dismissed at this time. */
+  protectDismissedAt: 'drive.protectDismissedAt',
+} as const;
+export const ID_PREFIX = 'drive.id.';
+
+/** Drive ids remembered in the per-user kv table, one row each (so remembering one id writes one small row). */
+export function createKvIdCache(db: CaseCaptureDB): IdCache {
+  return {
+    get: async (key) => ((await db.kv.get(ID_PREFIX + key))?.value as string | undefined) ?? undefined,
+    set: async (key, id) => void (await db.kv.put({ key: ID_PREFIX + key, value: id })),
+    delete: async (key) => db.kv.delete(ID_PREFIX + key),
+    clear: async () => void (await db.kv.where('key').startsWith(ID_PREFIX).delete()),
+  };
+}
+
+/**
+ * Forget everything that says "this is already in Drive" (the Drive account changed, or the backup folder was deleted): the next
+ * pass uploads everything again. Deletion notes from before now are not pushed (a new Drive has nothing to delete).
+ */
+export async function resetDriveBookkeeping(db: CaseCaptureDB, now: number): Promise<void> {
+  await db.transaction('rw', db.kv, db.cases, db.photos, async () => {
+    await db.kv.where('key').startsWith(ID_PREFIX).delete();
+    await db.kv.delete(KV.libraryHash);
+    await db.kv.put({ key: KV.lastTombstoneAt, value: now });
+    await db.cases.toCollection().modify((c) => {
+      c.driveFolderId = null;
+      c.driveSyncedAt = null;
+    });
+    await db.photos.toCollection().modify((p) => {
+      p.driveFileId = null;
+      p.driveSyncedAt = null;
+      p.driveSig = null;
+    });
+  });
+}
+
+/**
+ * Called right after a successful connection. A different Google account than before means the old stamps are wrong; the very
+ * first connection starts the deletion notes from now.
+ */
+export async function prepareAccount(db: CaseCaptureDB, email: string | null, now: number): Promise<{ reset: boolean }> {
+  const previous = (await db.kv.get(KV.account))?.value as string | undefined;
+  let reset = false;
+  if (email && previous && previous.toLowerCase() !== email.toLowerCase()) {
+    await resetDriveBookkeeping(db, now);
+    reset = true;
+  }
+  if (email) await db.kv.put({ key: KV.account, value: email });
+  if ((await db.kv.get(KV.lastTombstoneAt)) === undefined) await db.kv.put({ key: KV.lastTombstoneAt, value: now });
+  return { reset };
+}

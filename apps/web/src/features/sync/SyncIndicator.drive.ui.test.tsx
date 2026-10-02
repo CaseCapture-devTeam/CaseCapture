@@ -1,0 +1,102 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_GLOBAL_FEATURES, type LicenceClaims } from '@casecapture/shared';
+import i18n from '@/i18n';
+import { useSession } from '@/features/auth/session';
+import { useAppConfig } from '@/features/appconfig/store';
+import { DRIVE_IDLE, useDrive, type DriveState, type DriveStatus } from '@/features/drive/store';
+import { SyncIndicator } from './SyncIndicator';
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+const licence = (driveBackup: boolean) => ({ features: { formats: ['pptx'], watermark: false, branding: true, driveBackup, templates: true } }) as unknown as LicenceClaims;
+function setup(status: DriveStatus, over: Partial<DriveState> = {}, available = true) {
+  useSession.setState({ licence: licence(available), online: true });
+  useAppConfig.setState({ config: { driveClientId: 'client-1', globalFeatures: { ...DEFAULT_GLOBAL_FEATURES } } as never });
+  useDrive.setState({ ...DRIVE_IDLE, ready: true, status, ...over });
+}
+async function render() {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<SyncIndicator />));
+}
+async function openPopover() {
+  const trigger = host!.querySelector('button')!;
+  await act(async () => {
+    trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
+  });
+  return document.body.querySelector('[data-drive-line]');
+}
+const dot = () => host!.querySelector('[data-drive-warning]');
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+beforeEach(async () => {
+  await i18n.changeLanguage('en');
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  host?.remove();
+  root = host = null;
+  document.body.innerHTML = '';
+  useDrive.setState({ ...DRIVE_IDLE });
+});
+
+describe('SyncIndicator and Google Drive', () => {
+  it('shows the Drive state as a second line in the details, without a warning dot while all is well', async () => {
+    setup('idle', { lastBackupAt: Date.now() - 5 * 60_000 });
+    await render();
+    expect(dot()).toBeNull();
+    const line = await openPopover();
+    expect(line?.textContent).toMatch(/^Google Drive: backed up .*5/);
+  });
+
+  it('describes backing up with its progress', async () => {
+    setup('backing_up', { progress: { done: 3, total: 12 } });
+    await render();
+    expect((await openPopover())?.textContent).toBe('Google Drive: backing up 3 of 12');
+  });
+
+  it('a warning dot appears for each problem state, and the button name mentions it', async () => {
+    for (const [status, text] of [['error_auth', 'please reconnect'], ['error_full', 'full'], ['error', 'problem']] as const) {
+      setup(status);
+      await render();
+      expect(dot(), status).not.toBeNull();
+      expect(host!.querySelector('button')!.getAttribute('aria-label'), status).toContain(text);
+      await act(async () => root!.unmount());
+      host!.remove();
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('an offline pause is shown as a line but is not a warning dot', async () => {
+    setup('paused_offline');
+    await render();
+    expect(dot()).toBeNull();
+    expect((await openPopover())?.textContent).toBe('Google Drive: paused until you are online');
+  });
+
+  it('shows nothing about Drive when it is not connected, off, or not available', async () => {
+    for (const [status, available] of [['disconnected', true], ['off', true], ['error_auth', false]] as const) {
+      setup(status, {}, available);
+      await render();
+      expect(dot(), `${status}/${available}`).toBeNull();
+      expect(await openPopover()).toBeNull();
+      await act(async () => root!.unmount());
+      host!.remove();
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('is translated', async () => {
+    await i18n.changeLanguage('ar');
+    setup('error_full');
+    await render();
+    expect(host!.querySelector('button')!.getAttribute('aria-label')).toContain(i18n.t('drive.indicatorFull'));
+    expect(i18n.t('drive.indicatorFull')).toMatch(/[؀-ۿ]/);
+  });
+});

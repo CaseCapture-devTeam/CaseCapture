@@ -29,6 +29,10 @@ export interface TestContextOptions {
   skipStaffMfa?: boolean;
   /** Keep only the real dev seed (Monthly plan, 10 EGP per case, no bonuses) instead of the richer legacy test catalogue. */
   simpleCatalogue?: boolean;
+  /** Settings to override (e.g. the Google client id and secret). */
+  config?: Partial<Config>;
+  /** Replaces the global fetch for outgoing calls (Google). */
+  fetch?: typeof fetch;
 }
 
 export async function createTestContext(options: TestContextOptions = {}): Promise<TestContext> {
@@ -55,6 +59,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
     UPLOAD_DIR: './.data/uploads-test',
     MAIL_FROM: 'CaseCapture <no-reply@casecapture.test>',
     DEV_SKIP_STAFF_MFA: options.skipStaffMfa ?? true,
+    ...options.config,
   };
 
   // Base the fake clock on the real current time (not an arbitrary fixed date):
@@ -66,7 +71,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
 
   const mailer = new CapturingMailer();
   const storage = new MemoryFileStorage();
-  const app = createApp({ db: handle.db, mailer, config, storage, now });
+  const app = createApp({ db: handle.db, mailer, config, storage, now, fetch: options.fetch });
 
   return {
     app,

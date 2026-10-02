@@ -182,3 +182,6 @@ export async function kvGet<T>(key: string, fallback: T): Promise<T> {
 export async function kvSet(key: string, value: unknown) {
   await db.kv.put({ key, value });
 }
+export async function kvDelete(key: string) {
+  await db.kv.delete(key);
+}

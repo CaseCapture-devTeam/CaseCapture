@@ -3,6 +3,8 @@ import type {
   AppConfigResponse,
   ClinicType,
   ContentResponse,
+  DriveTokenRequest,
+  DriveTokenResponse,
   Governorate,
   LegalDocResponse,
   LicenceClaims,
@@ -280,6 +282,8 @@ export const api = {
   sync: (body: SyncRequest) => authed<SyncResponse>('POST', '/sync', body),
   /** Ask the server to take one case (a new charge cycle) while online. 402 `no_allowance` = nothing covers it. Safe to repeat. */
   charge: (body: ChargeRequest) => authed<ChargeResponse>('POST', '/charges', body),
+  /** Swap a Google sign-in code or refresh key for an access pass (our server holds the Google secret). Nothing is stored or logged there. */
+  driveToken: (body: DriveTokenRequest) => authed<DriveTokenResponse>('POST', '/drive/token', body),
   /** The published dental content. `since` = the version this device holds; resolves undefined (HTTP 204) when it is up to date. */
   content: (since?: number) => authed<ContentResponse | undefined>('GET', since === undefined ? '/content' : `/content?since=${since}`),
 };

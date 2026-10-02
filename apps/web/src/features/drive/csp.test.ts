@@ -1,0 +1,52 @@
+// @vitest-environment node
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const root = join(__dirname, '..', '..', '..');
+const headers = readFileSync(join(root, 'public', '_headers'), 'utf8');
+const policyLine = headers.split('\n').find((l) => l.trim().startsWith('Content-Security-Policy'))!;
+const policy = policyLine.slice(policyLine.indexOf(':') + 1).trim();
+const directive = (name: string) => policy.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `))?.split(/\s+/).slice(1) ?? [];
+
+describe('public/_headers (Content-Security-Policy)', () => {
+  it('is REPORT-ONLY for now: it must not block anything yet', () => {
+    expect(policyLine.trim().startsWith('Content-Security-Policy-Report-Only:')).toBe(true);
+    expect(headers).not.toMatch(/^\s*Content-Security-Policy:/m);
+  });
+
+  it('applies to every page', () => {
+    expect(headers.split('\n').some((l) => l.trim() === '/*')).toBe(true);
+  });
+
+  it('lets the backup talk to Google (and only the two Google hosts it needs)', () => {
+    const connect = directive('connect-src');
+    expect(connect).toEqual(expect.arrayContaining(["'self'", 'https://www.googleapis.com', 'https://oauth2.googleapis.com']));
+    // The sign-in page is a normal navigation, not a fetch: accounts.google.com is deliberately absent.
+    expect(connect).not.toContain('https://accounts.google.com');
+  });
+
+  it('pins the inline theme script of index.html by its hash (so changing that script without this file is caught here)', () => {
+    const html = readFileSync(join(root, 'index.html'), 'utf8');
+    const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+    expect(inline).toHaveLength(1);
+    const hash = `'sha256-${createHash('sha256').update(inline[0]!).digest('base64')}'`;
+    expect(directive('script-src')).toContain(hash);
+  });
+
+  it('allows what the app loads: blob/data pictures, blob workers, wasm, the OCR host, bundled fonts', () => {
+    expect(directive('default-src')).toEqual(["'self'"]);
+    expect(directive('img-src')).toEqual(expect.arrayContaining(["'self'", 'blob:', 'data:']));
+    expect(directive('worker-src')).toEqual(expect.arrayContaining(["'self'", 'blob:']));
+    expect(directive('script-src')).toEqual(expect.arrayContaining(["'self'", "'wasm-unsafe-eval'", 'https://cdn.jsdelivr.net']));
+    expect(directive('connect-src')).toContain('https://cdn.jsdelivr.net');
+    expect(directive('font-src')).toEqual(expect.arrayContaining(["'self'", 'data:']));
+    expect(directive('frame-ancestors')).toEqual(["'none'"]);
+    expect(directive('style-src')).toEqual(expect.arrayContaining(["'self'", "'unsafe-inline'"]));
+    // No wildcard and no script 'unsafe-inline' / 'unsafe-eval'.
+    expect(policy).not.toMatch(/\*(?!\/)/);
+    expect(directive('script-src')).not.toContain("'unsafe-inline'");
+    expect(directive('script-src')).not.toContain("'unsafe-eval'");
+  });
+});

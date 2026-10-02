@@ -39,6 +39,15 @@ npm run deploy:prod            # production web build + deploy (only after the o
 
 ### Secrets and settings (per environment; set with `wrangler secret put NAME [--env preview]`, piping the value)
 `ACCESS_TOKEN_SECRET`, `LICENCE_PRIVATE_JWK`, `LICENCE_PUBLIC_JWK`, `ADMIN_EMAIL`, optional `RESEND_API_KEY`.
+**Google Drive backup (optional, two more settings).** `GOOGLE_CLIENT_ID` (public, a plain variable: add it under `vars` in
+`wrangler.jsonc`, in the `preview` block for the test copy) and `GOOGLE_CLIENT_SECRET` (a secret: `wrangler secret put
+GOOGLE_CLIENT_SECRET --env preview`, omit `--env` for production). Without both, the Drive backup card is simply not shown and
+`POST /v1/drive/token` answers 503 `drive_not_configured`. In Google Cloud Console create an OAuth client of type "Web
+application", scope `https://www.googleapis.com/auth/drive.file` only, and register these authorised redirect URIs: `<APP_URL>/oauth/drive`
+and, when it differs, `<WEB_ORIGIN>/oauth/drive` (e.g. `https://casecapture.pages.dev/oauth/drive`,
+`https://casecapture-preview.fayoum.workers.dev/oauth/drive`, `http://localhost:5173/oauth/drive`). The server refuses any other
+redirect address. The server only swaps Google codes and refresh keys for access passes; it never stores or logs them, and
+patient data never reaches it (the browser talks to Google Drive directly).
 Plain variables are in `wrangler.jsonc` (`NODE_ENV`, `WEB_ORIGIN`, `APP_URL`, and on preview `DEV_SKIP_STAFF_MFA`).
 The web app needs the licence PUBLIC key at build time: `VITE_LICENCE_PUBLIC_JWK` in `apps/web/.env.preview.local` (preview) or
 `apps/web/.env.production.local` (production). Both files are git-ignored.

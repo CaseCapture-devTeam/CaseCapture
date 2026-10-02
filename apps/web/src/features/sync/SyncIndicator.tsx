@@ -5,6 +5,8 @@ import { CloudCheck, CloudOff, CloudUpload, LoaderCircle, RefreshCw, ShieldCheck
 import { Button, cx } from '@/ui/primitives';
 import { useRelativeTime, useTick } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
+import { useDriveAvailable } from '@/features/drive/available';
+import { isProblemStatus, useDrive, type DriveState } from '@/features/drive/store';
 import { syncNow, useSyncStatus } from './engine';
 
 type State = 'syncing' | 'offline' | 'waiting' | 'synced';
@@ -27,6 +29,26 @@ const PILL: Record<'rail' | 'surface', Record<State, string>> = {
   },
 };
 
+/** The second line of the details: how the Google Drive backup is doing (null when it is not available or not connected). */
+function driveLine(d: Pick<DriveState, 'status' | 'lastBackupAt' | 'progress'>, t: (key: string, o?: Record<string, unknown>) => string, rel: (ts: number) => string): string | null {
+  switch (d.status) {
+    case 'idle':
+      return d.lastBackupAt ? t('drive.indicatorOk', { when: rel(d.lastBackupAt) }) : t('drive.indicatorNever');
+    case 'backing_up':
+      return d.progress ? t('drive.indicatorBackingUpProgress', { done: d.progress.done, total: d.progress.total }) : t('drive.indicatorBackingUp');
+    case 'paused_offline':
+      return t('drive.indicatorOffline');
+    case 'error_auth':
+      return t('drive.indicatorAuth');
+    case 'error_full':
+      return t('drive.indicatorFull');
+    case 'error':
+      return t('drive.indicatorError');
+    default:
+      return null;
+  }
+}
+
 /**
  * Small status pill: "All synced" / "3 waiting" / "Syncing…" / "Offline". Tapping it opens the details with a
  * "Sync now" button. `iconOnly` shrinks it to the icon (narrow rail, phone editor bar).
@@ -48,6 +70,10 @@ export function SyncIndicator({
   const online = useSession((s) => s.online);
   const { pending, syncing, lastSyncAt, lastError } = useSyncStatus();
   const [busy, setBusy] = useState(false);
+  const driveOn = useDriveAvailable();
+  const drive = useDrive();
+  const driveText = driveOn ? driveLine(drive, t, rel) : null;
+  const driveProblem = driveOn && isProblemStatus(drive.status);
 
   const state: State = syncing || busy ? 'syncing' : !online ? 'offline' : pending > 0 ? 'waiting' : 'synced';
   const Icon = ICON[state];
@@ -77,8 +103,8 @@ export function SyncIndicator({
       <RMenu.Trigger asChild>
         <button
           type="button"
-          aria-label={`${t('sync.title')}: ${label}`}
-          className={cx('inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-xl', className)}
+          aria-label={`${t('sync.title')}: ${label}${driveProblem && driveText ? `. ${driveText}` : ''}`}
+          className={cx('relative inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-xl', className)}
         >
           <span
             className={cx(
@@ -90,6 +116,7 @@ export function SyncIndicator({
             <Icon className={cx('size-4 shrink-0', state === 'syncing' && 'animate-spin motion-reduce:animate-none')} aria-hidden />
             {!iconOnly && label}
           </span>
+          {driveProblem && <span data-drive-warning aria-hidden className="absolute end-1 top-1.5 size-2.5 rounded-full border border-surface bg-warn" />}
         </button>
       </RMenu.Trigger>
       <RMenu.Portal>
@@ -109,6 +136,11 @@ export function SyncIndicator({
               <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{detail}</p>
             </div>
           </div>
+          {driveText && (
+            <p data-drive-line className={cx('mt-2 text-[12.5px] font-medium', driveProblem ? 'text-warn' : 'text-ink-3')}>
+              {driveText}
+            </p>
+          )}
           <p className="mt-3 text-[12.5px] font-medium text-ink-3">{lastSyncAt ? t('sync.lastSynced', { when: rel(lastSyncAt) }) : t('sync.neverSynced')}</p>
           <RMenu.Item asChild onSelect={(e) => e.preventDefault()}>
             <Button
