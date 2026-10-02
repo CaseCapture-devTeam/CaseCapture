@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createSyncEngine, type NotificationDto, type SyncEngine, type SyncStatus } from '@casecapture/shared';
 import { api } from '@/features/auth/api';
+import { useAnnouncements } from '@/features/announcements/store';
 import { useBilling } from '@/features/billing/store';
 import { useContent } from '@/features/content/store';
 import { useSession } from '@/features/auth/session';
@@ -49,6 +50,8 @@ export function startSync(userId: string): void {
       if (result.contentVersion !== undefined) void useContent.getState().noteServerVersion(result.contentVersion);
       // Approval / rejection notices ride along with the sync answer (an approval also refreshes the licence and the plan screens).
       if (result.notifications?.length) void useBilling.getState().ingestNotifications(result.notifications as NotificationDto[]);
+      // The owner's banners, pop-ups and gifts (already paid into the wallet of this same answer).
+      if (result.announcements) void useAnnouncements.getState().ingest(userId, result.announcements);
       // A refused event ended its batch early: send whatever is left shortly.
       if (result.rejected?.length) engine.schedule(500);
     },

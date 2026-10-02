@@ -27,6 +27,7 @@ import { Timeline } from './user/Timeline';
 import { WalletTab } from './user/WalletTab';
 import { UserActionDialogs, type UserAction } from './user/UserActions';
 import { ReferralSwitch } from './user/ReferralSwitch';
+import { WhatsappSwitch } from './user/WhatsappSwitch';
 
 const TABS = ['overview', 'activity', 'subscriptions', 'payments', 'wallet', 'cases', 'devices', 'notes'] as const;
 type TabId = (typeof TABS)[number];
@@ -110,6 +111,9 @@ export default function UserDetail() {
               </p>
               <div className="mt-1">
                 <ReferralSwitch userId={profile.id} blocked={data.referral.blocked} canEdit={canEdit} onChanged={(blocked) => patch((d) => ({ ...d, referral: { ...d.referral, blocked } }))} />
+              </div>
+              <div>
+                <WhatsappSwitch userId={profile.id} blocked={profile.whatsappBlocked} canEdit={canEdit} onChanged={(blocked) => patch((d) => ({ ...d, profile: { ...d.profile, whatsappBlocked: blocked } }))} />
               </div>
               </div>
             )}

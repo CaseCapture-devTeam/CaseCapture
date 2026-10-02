@@ -1,4 +1,23 @@
 import type {
+  AutopilotKey,
+  AutopilotPatchInput,
+  AutopilotResponse,
+  AutopilotRuleDto,
+  MessagingSettings,
+  WhatsappContactResponse,
+  WhatsappListResponse,
+  WhatsappTemplateInput,
+  CampaignCreateInput,
+  CampaignDto,
+  CampaignPatchInput,
+  CampaignResponse,
+  CampaignsResponse,
+  SegmentCreateInput,
+  SegmentDto,
+  SegmentPatchInput,
+  SegmentPreviewInput,
+  SegmentPreviewResponse,
+  SegmentsResponse,
   AdminMeResponse,
   AdminSupportSummary,
   AdminSupportThreadList,
@@ -124,6 +143,18 @@ export interface GrantPlanBody {
 const get = <T>(path: string) => authedCall<T>('GET', path);
 const post = <T>(path: string, body?: unknown) => authedCall<T>('POST', path, body);
 
+export interface CampaignsFilter extends Query {
+  status?: string;
+  kind?: string;
+}
+
+export interface WhatsappFilter extends Query {
+  segmentId: string;
+  filter?: string;
+  cursor?: string | null;
+  limit?: number;
+}
+
 export const adminApi = {
   me: () => get<AdminMeResponse>('/admin/me'),
   overview: () => get<AdminOverviewResponse>('/admin/overview'),
@@ -146,6 +177,8 @@ export const adminApi = {
     trialLimit: (id: string, limit: number | null) => post<{ trialLimitOverride: number | null }>(`/admin/users/${id}/trial-limit`, { limit }),
     /** Stop (blocked = true) or allow again one dentist from inviting colleagues. */
     setReferralBlocked: (id: string, blocked: boolean) => post<{ blocked: boolean }>(`/admin/users/${id}/referral-block`, { blocked }),
+    /** Never list this dentist on a WhatsApp outreach list (blocked = true), or allow it again. */
+    setWhatsappBlocked: (id: string, blocked: boolean) => post<{ blocked: boolean }>(`/admin/users/${id}/whatsapp-block`, { blocked }),
     bonus: (id: string, cases: number, reason: string) => post<{ cases: number }>(`/admin/users/${id}/bonus`, { cases, reason }),
     grantPlan: (id: string, body: GrantPlanBody) => post<{ subscriptionId: string; startsAt: string; endsAt: string; status: string }>(`/admin/users/${id}/grant-plan`, body),
     extend: (id: string, days: number, reason?: string) => post<{ subscriptionId: string; endsAt: string }>(`/admin/users/${id}/extend`, { days, ...(reason ? { reason } : {}) }),
@@ -221,6 +254,37 @@ export const adminApi = {
       const form = new FormData();
       form.append('file', file, name);
       return authedForm<{ fileId: string; url: string; settings: SettingsResponse['payments'] }>('POST', '/admin/settings/payments/qr', form);
+    },
+  },
+
+  // ---- messaging: segments and campaigns
+  messaging: {
+    autopilot: {
+      get: () => get<AutopilotResponse>('/admin/autopilot'),
+      patch: async (key: AutopilotKey, body: AutopilotPatchInput): Promise<AutopilotRuleDto> => (await authedCall<{ rule: AutopilotRuleDto }>('PATCH', `/admin/autopilot/${key}`, body)).rule,
+      saveSettings: async (body: MessagingSettings): Promise<MessagingSettings> => (await authedCall<{ settings: MessagingSettings }>('PUT', '/admin/autopilot/settings', body)).settings,
+    },
+    whatsapp: {
+      list: (f: WhatsappFilter) => get<WhatsappListResponse>(`/admin/whatsapp/list${toQuery(f)}`),
+      saveTemplate: async (segmentId: string, body: WhatsappTemplateInput) => (await authedCall<{ template: WhatsappTemplateInput }>('PUT', `/admin/whatsapp/lists/${segmentId}/template`, body)).template,
+      contacted: (segmentId: string, userId: string) => post<WhatsappContactResponse>(`/admin/whatsapp/lists/${segmentId}/contacted`, { userId }),
+    },
+    segments: {
+      list: () => get<SegmentsResponse>('/admin/segments'),
+      preview: (body: SegmentPreviewInput) => post<SegmentPreviewResponse>('/admin/segments/preview', body),
+      create: async (body: SegmentCreateInput): Promise<SegmentDto> => (await post<{ segment: SegmentDto }>('/admin/segments', body)).segment,
+      patch: async (id: string, body: SegmentPatchInput): Promise<SegmentDto> => (await authedCall<{ segment: SegmentDto }>('PATCH', `/admin/segments/${id}`, body)).segment,
+      remove: (id: string) => authedCall<{ ok: true }>('DELETE', `/admin/segments/${id}`),
+    },
+    campaigns: {
+      list: (f: CampaignsFilter = {}) => get<CampaignsResponse>(`/admin/campaigns${toQuery(f)}`),
+      get: async (id: string): Promise<CampaignDto> => (await get<CampaignResponse>(`/admin/campaigns/${id}`)).campaign,
+      create: async (body: CampaignCreateInput): Promise<CampaignDto> => (await post<CampaignResponse>('/admin/campaigns', body)).campaign,
+      patch: async (id: string, body: CampaignPatchInput): Promise<CampaignDto> => (await authedCall<CampaignResponse>('PATCH', `/admin/campaigns/${id}`, body)).campaign,
+      activate: async (id: string): Promise<CampaignDto> => (await post<CampaignResponse>(`/admin/campaigns/${id}/activate`)).campaign,
+      pause: async (id: string): Promise<CampaignDto> => (await post<CampaignResponse>(`/admin/campaigns/${id}/pause`)).campaign,
+      end: async (id: string): Promise<CampaignDto> => (await post<CampaignResponse>(`/admin/campaigns/${id}/end`)).campaign,
+      duplicate: async (id: string): Promise<CampaignDto> => (await post<CampaignResponse>(`/admin/campaigns/${id}/duplicate`)).campaign,
     },
   },
 

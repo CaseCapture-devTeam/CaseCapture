@@ -10,6 +10,8 @@ import { ingestSyncBatch } from '../services/syncIngest.js';
 import { listUnreadNotifications } from '../services/notifications.js';
 import { getRegistrationSettings } from '../services/consoleSettings.js';
 import { currentContentVersion } from '../services/content.js';
+import { deliverAnnouncements } from '../services/announcements.js';
+import { MemoryCache, type JsonCache } from '../services/cache.js';
 
 export const SYNC_RATE_LIMIT_PER_MINUTE = 120;
 /** Unread notifications returned with each sync. */
@@ -18,6 +20,7 @@ export const SYNC_NOTIFICATION_LIMIT = 20;
 export function createSyncRoutes(deps: AppDeps): Hono {
   const app = new Hono();
   const { db, config, now } = deps;
+  const cache: JsonCache = deps.cache ?? new MemoryCache(now);
   const limiter = createRateLimiter({ windowMs: 60 * 1000, max: SYNC_RATE_LIMIT_PER_MINUTE });
 
   app.use('/sync', requireAuth(config));
@@ -56,12 +59,18 @@ export function createSyncRoutes(deps: AppDeps): Hono {
       return sendError(c, 403, 'email_unverified', 'Please verify your email address to continue.');
     }
 
-    const { accepted } = await ingestSyncBatch(db, userId, parsed.data, now());
+    const { accepted, context } = await ingestSyncBatch(db, userId, parsed.data, now());
+    // The owner's in-app messages (and gifts) come BEFORE the licence is signed, so a gift is already in the wallet of this response.
+    // Free of cost when no campaign is live; a problem in here must never break a sync.
+    const announcements = await deliverAnnouncements(db, cache, userId, context, now()).catch((err) => {
+      console.error('announcement delivery failed', err);
+      return [];
+    });
     const licence = await issueLicence(config, db, { id: user.id, name: user.name }, now());
     const notifications = await listUnreadNotifications(db, userId, SYNC_NOTIFICATION_LIMIT);
     // The newest published content version rides along, so the app knows when to fetch GET /v1/content.
     const contentVersion = await currentContentVersion(db);
-    const body: SyncResponse = { accepted, licence, notifications, contentVersion };
+    const body: SyncResponse = { accepted, licence, notifications, contentVersion, announcements };
     return c.json(body, 200);
   });
 

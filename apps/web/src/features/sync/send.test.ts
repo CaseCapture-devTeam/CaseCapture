@@ -24,6 +24,13 @@ describe('createSend()', () => {
     expect(res.contentVersion).toBe(7);
   });
 
+  it('passes the owner\'s messages from the server along (and nothing when an older server sends none)', async () => {
+    const message = { id: 'm1', display: 'banner', title: { en: 'Hi', ar: 'مرحبا' }, body: { en: 'B', ar: 'ن' }, cta: null, dismissible: true, gift: null, deliveredAt: 1 };
+    const withMessages = vi.fn(async (b: SyncRequest) => ({ ...ok(b.events.map((e) => e.id)), announcements: [message] }) as SyncResponse);
+    expect((await createSend(deps(withMessages))([row('a')])).announcements).toEqual([message]);
+    const older = vi.fn(async (b: SyncRequest) => ok(b.events.map((e) => e.id)));
+    expect((await createSend(deps(older))([row('a')])).announcements).toBeUndefined();
+  });
 
   it('posts only the four event fields plus the device id, and returns accepted ids and the fresh licence', async () => {
     const post = vi.fn(async (b: SyncRequest) => ok(b.events.map((e) => e.id)));

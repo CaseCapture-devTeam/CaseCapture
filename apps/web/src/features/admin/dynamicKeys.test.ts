@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { CLINIC_TYPES, DEVICE_TYPES, EXPORT_FORMATS, FEATURES, FUNNEL_STEP_IDS, GOVERNORATES, OPPORTUNITY_IDS, PERMISSIONS, REFERRAL_STATUSES, REFERRAL_TRIGGERS, ROLES, SUBSCRIPTION_STATUSES } from '@casecapture/shared';
+import { AUTOPILOT_KEYS, WHATSAPP_ONLY_BUILTINS, WHATSAPP_VARIABLES, CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CTA_KINDS, CLINIC_TYPES, DEVICE_TYPES, PLAN_STATES, SEGMENT_OPS, EXPORT_FORMATS, FEATURES, FUNNEL_STEP_IDS, GOVERNORATES, OPPORTUNITY_IDS, PERMISSIONS, REFERRAL_STATUSES, REFERRAL_TRIGGERS, ROLES, SUBSCRIPTION_STATUSES } from '@casecapture/shared';
 import en from '@/i18n/en';
 import ar from '@/i18n/ar';
 import { KNOWN_ERRORS, FIELD_ERROR_CODES } from './errors';
@@ -65,6 +65,20 @@ describe('run-time translation keys', () => {
     expectKeys(EXPORT_FORMATS.map((f) => `console.insights.formats.${f}`));
     expectKeys(FEATURES.map((f) => `console.insights.features.${f}`));
     expectKeys(DEVICE_TYPES.map((d) => `console.insights.devices.${d}`));
+  });
+  it('Messaging: operators, account stages, units, campaign kinds and statuses, buttons and actions, and the dentist-side button words', () => {
+    expectKeys(SEGMENT_OPS.map((o) => `console.messaging.ops.${o}`));
+    expectKeys(PLAN_STATES.map((p) => `console.messaging.planState.${p}`));
+    expectKeys(['cases', 'days'].map((u) => `console.messaging.unit.${u}`));
+    expectKeys(CAMPAIGN_KINDS.map((k) => `console.messaging.kind.${k}`));
+    expectKeys(CAMPAIGN_STATUSES.map((s) => `console.messaging.status.${s}`));
+    expectKeys(['none', ...CTA_KINDS].map((k) => `console.messaging.cta.${k}`));
+    expectKeys(['edit', 'activate', 'resume', 'pause', 'end', 'duplicate'].map((a) => `console.messaging.action.${a}`));
+    expectKeys(CTA_KINDS.map((k) => `announce.cta.${k}`));
+    expectKeys(['segment', 'campaign'].map((t) => `console.audit.type.${t}`));
+    expectKeys(AUTOPILOT_KEYS.flatMap((k) => [`console.messaging.autopilot.rule.${k}.title`, `console.messaging.autopilot.rule.${k}.when`]));
+    expectKeys(WHATSAPP_VARIABLES.map((v) => `console.messaging.whatsapp.var.${v}`));
+    expectKeys(WHATSAPP_ONLY_BUILTINS.flatMap((id) => [`console.insights.opp.${id}.title`, `console.insights.opp.${id}.hint`]));
   });
   it('settings screens, feature switches and misc families', () => {
     expectKeys(['payments', 'credits', 'trial', 'features', 'registration', 'support', 'legal', 'maintenance'].map((g) => `console.settings.group.${g}`));

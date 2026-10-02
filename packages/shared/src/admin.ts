@@ -91,6 +91,8 @@ export const trialLimitSchema = z.strictObject({
 });
 /** Stop (or allow again) one dentist from inviting colleagues. */
 export const referralBlockSchema = z.strictObject({ blocked: z.boolean('flag_invalid') });
+/** Never list this dentist on a WhatsApp outreach list (they asked not to be contacted there), or allow it again. */
+export const whatsappBlockSchema = z.strictObject({ blocked: z.boolean('flag_invalid') });
 export const bonusSchema = z.strictObject({
   cases: z.number('cases_invalid').int('cases_invalid').min(1, 'cases_invalid').max(1000, 'cases_invalid'),
   reason,
@@ -357,6 +359,8 @@ export interface AdminUserProfileDto extends ProfileFields {
   trialLimitOverride: number | null;
   lastLoginAt: string | null;
   createdAt: string;
+  /** Staff set: this dentist never appears on a WhatsApp outreach list. */
+  whatsappBlocked: boolean;
 }
 export interface AdminSubscriptionDto extends SubscriptionDto {
   source: 'payment' | 'admin';

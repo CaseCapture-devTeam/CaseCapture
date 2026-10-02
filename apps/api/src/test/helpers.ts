@@ -4,6 +4,9 @@ import type { DbHandle } from '../db/client.js';
 import { createDb } from '../db/node.js';
 import { runMigrations } from '../db/migrate.js';
 import { createApp } from '../app.js';
+import { createD1Db, type D1Meter } from '../db/d1.js';
+import type { Client } from '@libsql/client';
+import { fakeD1 } from './fakeD1.js';
 import { CapturingMailer } from '../services/mailer.js';
 import { MemoryFileStorage } from '../services/files.js';
 import { MemoryCache } from '../services/cache.js';
@@ -36,6 +39,8 @@ export interface TestContextOptions {
   config?: Partial<Config>;
   /** Replaces the global fetch for outgoing calls (Google). */
   fetch?: typeof fetch;
+  /** Serve the app through a fake Cloudflare D1 (the same in-memory database) and count its calls. `ctx.db` stays the plain libsql handle for seeding and reading. */
+  d1Meter?: D1Meter;
 }
 
 export async function createTestContext(options: TestContextOptions = {}): Promise<TestContext> {
@@ -75,7 +80,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
   const mailer = new CapturingMailer();
   const storage = new MemoryFileStorage();
   const cache = new MemoryCache(now);
-  const app = createApp({ db: handle.db, mailer, config, storage, cache, now, fetch: options.fetch });
+  const app = createApp({ db: options.d1Meter ? createD1Db(fakeD1(handle.client as Client), options.d1Meter) : handle.db, mailer, config, storage, cache, now, fetch: options.fetch });
 
   return {
     app,

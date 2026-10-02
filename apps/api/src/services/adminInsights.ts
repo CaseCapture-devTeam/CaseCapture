@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   DEFAULT_CREDITS_SETTINGS,
+  DEFAULT_ENGAGEMENT_SETTINGS,
   DEVICE_TYPES,
   EXPORT_FORMATS,
   FEATURES,
@@ -8,6 +9,7 @@ import {
   OPPORTUNITY_IDS,
   classifyDevice,
   creditsSettingsSchema,
+  engagementSettingsSchema,
   type AdminInsightsResponse,
   type DeviceType,
   type InsightRange,
@@ -29,8 +31,8 @@ type Row = Record<string, unknown>;
 export type InsightsBody = Omit<AdminInsightsResponse, 'fromCache'>;
 
 /** What the definitions need from the owner's settings: the trial limit and the price of one case (2 values, ONE query). */
-export async function readInsightSettings(db: Db): Promise<Pick<OpportunityContext, 'trialCases' | 'pricePerCase'>> {
-  const rows = await queryRows<{ key: string; value: unknown }>(db, sql`select key, value from app_settings where key in ('trial_cases', 'credits')`);
+export async function readInsightSettings(db: Db): Promise<Pick<OpportunityContext, 'trialCases' | 'pricePerCase' | 'levelTiers'>> {
+  const rows = await queryRows<{ key: string; value: unknown }>(db, sql`select key, value from app_settings where key in ('trial_cases', 'credits', 'engagement')`);
   const parse = (key: string): unknown => {
     const raw = rows.find((r) => r.key === key)?.value;
     if (typeof raw !== 'string') return raw;
@@ -44,7 +46,13 @@ export async function readInsightSettings(db: Db): Promise<Pick<OpportunityConte
   const creditsRaw = parse('credits');
   const merged = typeof creditsRaw === 'object' && creditsRaw !== null && !Array.isArray(creditsRaw) ? { ...DEFAULT_CREDITS_SETTINGS, ...creditsRaw } : DEFAULT_CREDITS_SETTINGS;
   const credits = creditsSettingsSchema.safeParse(merged);
+  // Loyalty tiers (only the segment field "level" uses them).
+  const engagementRaw = parse('engagement');
+  const engagementMerged = typeof engagementRaw === 'object' && engagementRaw !== null && !Array.isArray(engagementRaw) ? { ...DEFAULT_ENGAGEMENT_SETTINGS, ...engagementRaw } : DEFAULT_ENGAGEMENT_SETTINGS;
+  const engagement = engagementSettingsSchema.safeParse(engagementMerged);
+  const levels = engagement.success ? engagement.data.levels : DEFAULT_ENGAGEMENT_SETTINGS.levels;
   return {
+    levelTiers: levels.enabled ? levels.tiers.map((t) => ({ id: t.id, minCases: t.minCases })) : null,
     trialCases: typeof trial === 'number' ? trial : DEFAULT_TRIAL_CASES,
     pricePerCase: credits.success ? credits.data.pricePerCase : DEFAULT_CREDITS_SETTINGS.pricePerCase,
   };

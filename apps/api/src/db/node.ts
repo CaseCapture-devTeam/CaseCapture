@@ -29,5 +29,5 @@ export async function createDb(databaseUrl: string | undefined): Promise<DbHandl
     await client.execute('PRAGMA busy_timeout = 5000');
   }
   const db = drizzle(client, { schema });
-  return { db, kind: 'libsql', close: async () => client.close() };
+  return { db, kind: 'libsql', client, close: async () => client.close() };
 }

@@ -78,6 +78,20 @@
       "when": 1790934721289,
       "tag": "0010_drive_backup_default",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1790944103788,
+      "tag": "0011_marketing_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1790944477943,
+      "tag": "0012_autopilot_whatsapp",
+      "breakpoints": true
     }
   ]
 }

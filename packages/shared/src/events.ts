@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { NotificationDto } from './billing.js';
+import type { AnnouncementDto } from './campaigns.js';
 
 /**
  * The ONLY events the server accepts from devices. Privacy rule: no free text
@@ -106,4 +107,6 @@ export interface SyncResponse {
   notifications: NotificationDto[];
   /** Latest published content version (see content.ts). A device that holds an older one fetches GET /v1/content. */
   contentVersion?: number;
+  /** In-app messages from the owner (banners, pop-ups, gifts). Optional: older apps ignore it. */
+  announcements?: AnnouncementDto[];
 }

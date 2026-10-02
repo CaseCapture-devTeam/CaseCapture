@@ -26,6 +26,16 @@ export interface OpportunityContext {
   trialCases: number;
   /** Piasters one case costs on the wallet; 0 = pay-as-you-go has no price. */
   pricePerCase: number;
+  /** Loyalty levels (only the segment field "level" needs them): the tiers from the owner's settings, or null/absent when levels are switched off. */
+  levelTiers?: readonly { id: string; minCases: number }[] | null;
+}
+
+/** Options of `dentistRowsSql`. */
+export interface DentistRowsOptions {
+  /** Only this dentist's row (a sync computing one dentist's facts). The `where` keeps the same "active dentist" rule. */
+  userId?: string;
+  /** Also compute the extra columns the segment fields need (see `services/segmentSql.ts`). Insights does not pay for them. */
+  segmentFacts?: boolean;
 }
 
 /** "Has created a case" / "has exported a case" for the user row aliased `alias` (a plain identifier). The same words as in the funnel. */
@@ -79,10 +89,25 @@ export const OPPORTUNITY_ORDER: readonly OpportunityId[] = OPPORTUNITIES.map((o)
 if (OPPORTUNITY_ORDER.join() !== OPPORTUNITY_IDS.join()) throw new Error('OPPORTUNITIES must list exactly OPPORTUNITY_IDS, in the same order.');
 
 /** `with d as (...)`: one row per active dentist with every fact the conditions above use. */
-export function dentistRowsSql(ctx: OpportunityContext): SQL {
+export function dentistRowsSql(ctx: OpportunityContext, opts: DentistRowsOptions = {}): SQL {
   const { now } = ctx;
+  // Extra columns for the segment fields: the raw facts only; the field definitions built on them live in ONE place, segmentSql.ts.
+  const extra = opts.segmentFacts
+    ? sql`
+      cast(${now} as integer) as now_ms,
+      u.main_specialty as specialty,
+      u.governorate as governorate,
+      u.clinic_type as clinic_type,
+      u.marketing_opt_in as marketing_opt_in,
+      (u.email_verified_at is not null) as email_verified,
+      (select count(*) from users iu where iu.referred_by = u.id) as invited_count,
+      (select count(*) from quota_ledger lq where lq.user_id = u.id) as cases_total,
+      (select min(ff.first_exported_at) from case_fingerprints ff where ff.user_id = u.id and ff.first_exported_at is not null) as first_export_at,
+      (select max(ps.ends_at) from subscriptions ps where ps.user_id = u.id and ps.status in ('active', 'scheduled') and ps.ends_at > ${now}) as plan_end_at,`
+    : sql``;
+  const only = opts.userId === undefined ? sql`` : sql` and u.id = ${opts.userId}`;
   return sql`with d as (
-    select
+    select${extra}
       u.id as id,
       u.created_at as created_at,
       (select count(*) from quota_ledger q where q.user_id = u.id and q.source = 'trial') as trial_used,
@@ -105,7 +130,7 @@ export function dentistRowsSql(ctx: OpportunityContext): SQL {
       ${now - 14 * DAY_MS} as quiet_before,
       ${now - 3 * DAY_MS} as new_before
     from users u
-    where u.role = 'user' and u.status = 'active'
+    where u.role = 'user' and u.status = 'active'${only}
   )`;
 }
 

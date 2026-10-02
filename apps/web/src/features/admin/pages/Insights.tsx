@@ -16,6 +16,7 @@ import {
   TOP_N,
   busiest,
   hourRange,
+  isWhatsappOnlyOpportunity,
   messagingLink,
   minutesAgo,
   monthLabel,
@@ -169,7 +170,8 @@ function OpportunityCard({ id, count, permissions, lang }: { id: OpportunityId; 
   const hintId = `opp-${id}-soon`;
   const list = OPPORTUNITY_LIST_LINKS[id];
   const canList = !!list && permissions.includes(list.permission);
-  const canMessage = OPPORTUNITY_MESSAGING_ENABLED && permissions.includes('messaging.send') && count > 0;
+  const whatsappOnly = isWhatsappOnlyOpportunity(id);
+  const canMessage = OPPORTUNITY_MESSAGING_ENABLED && permissions.includes('messaging.send') && (!whatsappOnly || permissions.includes('users.view')) && count > 0;
   return (
     <li className="flex flex-col rounded-[var(--radius)] border border-line bg-surface p-4 sm:p-5" data-opportunity={id}>
       <h3 className="text-[14.5px] font-semibold text-ink">{t(`console.insights.opp.${id}.title`)}</h3>
@@ -178,9 +180,9 @@ function OpportunityCard({ id, count, permissions, lang }: { id: OpportunityId; 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {canMessage ? (
           <Link to={messagingLink(id)} className={cx(linkBtn, 'bg-accent text-on-accent hover:bg-accent-hover')}>
-            {t('console.insights.opp.message')}
+            {whatsappOnly ? t('console.insights.opp.whatsapp') : t('console.insights.opp.message')}
           </Link>
-        ) : (
+        ) : !OPPORTUNITY_MESSAGING_ENABLED ? (
           <>
             <Button variant="secondary" disabled className="min-h-11" aria-describedby={hintId}>
               {t('console.insights.opp.message')}
@@ -189,7 +191,7 @@ function OpportunityCard({ id, count, permissions, lang }: { id: OpportunityId; 
               {t('console.insights.opp.soon')}
             </span>
           </>
-        )}
+        ) : null}
         {canList && list && count > 0 && (
           <Link to={list.to} className={cx(linkBtn, 'border border-line text-ink hover:bg-surface-2')}>
             {t('console.insights.opp.seeList')}

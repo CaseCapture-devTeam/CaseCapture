@@ -171,6 +171,19 @@ export async function setReferralBlocked(db: Db, ctx: AuditCtx, userId: string, 
   });
 }
 
+/** Never list this dentist on a WhatsApp outreach list (or allow it again). Audited like the other actions on a dentist's page. */
+export async function setWhatsappBlocked(db: Db, ctx: AuditCtx, userId: string, blocked: boolean): Promise<{ blocked: boolean }> {
+  return optimistic(async () => {
+    const target = await loadTarget(db, userId);
+    const done = await runAtomic(db, [
+      userExists(db, userId),
+      db.update(users).set({ noWhatsapp: blocked, updatedAt: new Date(ctx.now) }).where(eq(users.id, userId)),
+      auditStmt(db, ctx, 'user.whatsapp_block', { type: 'user', id: userId }, { blocked: target.noWhatsapp }, { blocked }),
+    ]);
+    return done ? { blocked } : RETRY;
+  });
+}
+
 export async function addBonusCases(db: Db, ctx: AuditCtx, userId: string, cases: number, reason: string): Promise<{ cases: number }> {
   return optimistic(async () => {
     await loadTarget(db, userId);

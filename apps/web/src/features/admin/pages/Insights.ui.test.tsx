@@ -128,7 +128,7 @@ describe('Insights page (Owner Console)', () => {
     expect(host!.textContent).toContain('Opportunities');
   });
 
-  it('puts the opportunities first, each with a plain title, a count and a switched-off message button', async () => {
+  it('puts the opportunities first, each with a plain title and a count', async () => {
     insights.mockResolvedValue(makeData());
     await show();
     const sections = [...host!.querySelectorAll('section h2')].map((h) => h.textContent);
@@ -140,12 +140,31 @@ describe('Insights page (Owner Console)', () => {
     expect(card('plan_ends_7d').textContent).toContain('1 dentist');
     expect(card('plan_ends_7d').textContent).not.toContain('1 dentists');
     expect(card('credits_would_save_on_monthly').textContent).toContain('Nobody in this group right now.');
+    // this person may not message dentists: no message button at all (and no "coming soon")
     for (const id of OPPORTUNITY_IDS) {
-      const message = [...card(id).querySelectorAll('button')].find((b) => b.textContent === 'Message these dentists')!;
-      expect(message.disabled).toBe(true);
-      expect(card(id).textContent).toContain('Coming soon');
+      expect([...card(id).querySelectorAll('button')].some((b) => b.textContent === 'Message these dentists')).toBe(false);
+      expect(card(id).textContent).not.toContain('Coming soon');
       expect(card(id).querySelector('a[href^="/admin/messaging"]')).toBeNull();
     }
+  });
+
+  it('gives people who may send messages a "Message these dentists" link to the Messaging page, for groups that have dentists in them', async () => {
+    setPermissions(['insights.view', 'messaging.send']);
+    insights.mockResolvedValue(makeData());
+    await show();
+    expect(card('trial_used_up_unpaid').querySelector('a[href="/admin/messaging?segment=trial_used_up_unpaid"]')?.textContent).toBe('Message these dentists');
+    // the two groups that do not open the app are reached on WhatsApp: that link needs the permission that shows phone numbers too
+    expect(card('quiet_14d').querySelector('a')).toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    setPermissions(['insights.view', 'messaging.send', 'users.view']);
+    insights.mockResolvedValue(makeData());
+    await show();
+    expect(card('quiet_14d').querySelector('a[href="/admin/messaging?tab=whatsapp&list=quiet_14d"]')?.textContent).toBe('Open the WhatsApp list');
+    expect(card('never_created_case').querySelector('a[href="/admin/messaging?tab=whatsapp&list=never_created_case"]')).not.toBeNull();
+    expect(card('trial_used_up_unpaid').querySelector('a[href="/admin/messaging?segment=trial_used_up_unpaid"]')?.textContent).toBe('Message these dentists');
+    // nobody in the group: nothing to message
+    expect(card('credits_would_save_on_monthly').querySelector('a[href^="/admin/messaging"]')).toBeNull();
   });
 
   it('links "See the list" only where a page shows the same dentists, and only to people who may open it', async () => {
@@ -230,7 +249,7 @@ describe('Insights page (Owner Console)', () => {
     expect(unit('quiet_14d')).toContain('طبيبًا'); // 11
     expect(unit('never_created_case')).toContain('طبيب'); // 100
     expect(card('trial_used_up_unpaid').textContent).toContain('لا أحد في هذه المجموعة الآن.'); // 0
-    expect(host!.textContent).toContain('قريبًا');
+    expect(host!.textContent).not.toContain('قريبًا'); // messaging is live now: no "coming soon" left on the cards
     expect([...host!.querySelectorAll('[role="radio"]')].map((r) => r.textContent)).toEqual(['٣٠ يومًا', '٩٠ يومًا', '٣٦٥ يومًا']);
   });
 });

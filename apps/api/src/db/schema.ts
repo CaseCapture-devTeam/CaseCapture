@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, LEDGER_KINDS, PAYMENT_KINDS, ROLES, SYNC_EVENT_TYPES } from '@casecapture/shared';
+import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, LEDGER_KINDS, PAYMENT_KINDS, ROLES, SYNC_EVENT_TYPES } from '@casecapture/shared';
 
 /**
  * SQLite schema (runs on D1 in the cloud, and on a plain SQLite file on a VPS or a developer's PC).
@@ -56,6 +56,8 @@ export const users = sqliteTable(
     referredBy: text('referred_by'),
     /** The owner stopped this dentist from inviting: no new sign-ups are linked to their code and they get no inviter reward. */
     referralBlocked: integer('referral_blocked', { mode: 'boolean' }).notNull().default(false),
+    /** Staff set: never list this dentist on a WhatsApp outreach list (they asked not to be contacted there). */
+    noWhatsapp: integer('no_whatsapp', { mode: 'boolean' }).notNull().default(false),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
@@ -425,6 +427,10 @@ export const walletLedger = sqliteTable(
     uniqueIndex('wallet_ledger_referral_unique')
       .on(table.userId, table.reason)
       .where(sql`${table.kind} = 'bonus' AND ${table.reason} LIKE 'referral:%'`),
+    // A campaign gift ('bonus' row, reason 'campaign:<campaign id>') is paid once per dentist and campaign.
+    uniqueIndex('wallet_ledger_campaign_gift_unique')
+      .on(table.userId, table.reason)
+      .where(sql`${table.kind} = 'bonus' AND ${table.reason} LIKE 'campaign:%'`),
     check('wallet_ledger_kind_check', sql`${table.kind} IN (${sqlList(LEDGER_KINDS)})`),
     check('wallet_ledger_amount_check', sql`${table.amount} <> 0`),
     check('wallet_ledger_sign_check', sql`(${table.kind} IN ('topup', 'bonus', 'refund') AND ${table.amount} > 0) OR (${table.kind} = 'charge' AND ${table.amount} < 0) OR ${table.kind} = 'adjustment'`),
@@ -761,5 +767,154 @@ export const supportAttachments = sqliteTable(
     uniqueIndex('support_attachments_message_unique').on(table.messageId),
     index('support_attachments_thread_idx').on(table.threadId, table.createdAt),
     check('support_attachments_mime_check', sql`${table.mime} IN ('image/jpeg', 'image/png')`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Marketing (branch "marketing core"): segments, in-app campaigns, gifts. Account-level data only, never patient data.
+// ---------------------------------------------------------------------------
+
+/**
+ * A saved group of dentists: a small rule over account/billing/usage facts (packages/shared/src/segments.ts).
+ * The six built-in groups of the Insights page are rows with `builtin_id` set (seeded by the migration, read-only in the console);
+ * their `rule` is only a placeholder, the real definition lives in `services/insightOpportunities.ts`.
+ */
+export const segments = sqliteTable(
+  'segments',
+  {
+    id: idColumn(),
+    name: text('name').notNull(),
+    description: text('description'),
+    rule: jsonColumn('rule').notNull(),
+    builtinId: text('builtin_id'),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: nowColumn('created_at'),
+    updatedAt: nowColumn('updated_at'),
+    /** Soft delete: a segment that campaigns once used stays readable in their history. */
+    deletedAt: tsOptional('deleted_at'),
+  },
+  (table) => [
+    uniqueIndex('segments_builtin_unique').on(table.builtinId).where(sql`${table.builtinId} IS NOT NULL`),
+    index('segments_deleted_idx').on(table.deletedAt),
+    check('segments_name_check', sql`length(${table.name}) BETWEEN 1 AND 80`),
+    check('segments_description_check', sql`${table.description} IS NULL OR length(${table.description}) <= 300`),
+  ],
+);
+
+/**
+ * One message campaign. `kind` already allows the later channels ('email', 'whatsapp', 'autopilot'); this branch writes
+ * 'announcement' and 'gift' only. `content` = { display, titleEn, titleAr, bodyEn, bodyAr, cta?, dismissible } (campaigns.ts in shared).
+ * `segment_id` null = everyone. Gifts are `gift_credits` cases at the price per case of the moment they are paid.
+ */
+export const campaigns = sqliteTable(
+  'campaigns',
+  {
+    id: idColumn(),
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    status: text('status').notNull().default('draft'),
+    segmentId: text('segment_id').references(() => segments.id, { onDelete: 'restrict' }),
+    content: jsonColumn('content').notNull(),
+    giftCredits: integer('gift_credits').notNull().default(0),
+    maxRecipients: integer('max_recipients'),
+    startsAt: tsRequired('starts_at'),
+    endsAt: tsOptional('ends_at'),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: nowColumn('created_at'),
+    updatedAt: nowColumn('updated_at'),
+  },
+  (table) => [
+    index('campaigns_status_starts_idx').on(table.status, table.startsAt),
+    index('campaigns_segment_idx').on(table.segmentId),
+    // One WhatsApp outreach list per segment (its "contacted" marks live in campaign_deliveries under this campaign).
+    uniqueIndex('campaigns_whatsapp_segment_unique')
+      .on(table.segmentId)
+      .where(sql`${table.kind} = 'whatsapp'`),
+    check('campaigns_kind_check', sql`${table.kind} IN (${sqlList(CAMPAIGN_KINDS)})`),
+    check('campaigns_status_check', sql`${table.status} IN (${sqlList(CAMPAIGN_STATUSES)})`),
+    check('campaigns_name_check', sql`length(${table.name}) BETWEEN 1 AND 80`),
+    check('campaigns_gift_check', sql`(${table.kind} <> 'gift' OR ${table.giftCredits} > 0) AND (${table.kind} = 'gift' OR ${table.giftCredits} = 0)`),
+    check('campaigns_max_recipients_check', sql`${table.maxRecipients} IS NULL OR ${table.maxRecipients} > 0`),
+    check('campaigns_dates_check', sql`${table.endsAt} IS NULL OR ${table.endsAt} > ${table.startsAt}`),
+  ],
+);
+
+/**
+ * A dentist received a campaign. Written by the dentist's own sync (no scheduled job). UNIQUE (campaign, dentist) = a dentist
+ * gets each campaign at most once, however many devices sync at the same moment. A gift campaign writes its wallet ledger row
+ * (reason `campaign:<campaign id>`) in the same batch as this row.
+ */
+export const campaignDeliveries = sqliteTable(
+  'campaign_deliveries',
+  {
+    id: idColumn(),
+    campaignId: text('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    deliveredAt: tsRequired('delivered_at'),
+    /** First time each happened (the first timestamp wins). */
+    seenAt: tsOptional('seen_at'),
+    clickedAt: tsOptional('clicked_at'),
+    dismissedAt: tsOptional('dismissed_at'),
+    giftedAt: tsOptional('gifted_at'),
+    /** Piasters paid into the wallet by this delivery (0 for a plain announcement). */
+    giftAmount: integer('gift_amount').notNull().default(0),
+    /**
+     * 0 for a campaign (a dentist gets it once). An Autopilot rule delivers again after its cooldown: the row then carries the start of
+     * its cooldown window (now rounded down to a multiple of the cooldown), so one dentist has at most one row per rule and window.
+     */
+    windowStart: integer('window_start').notNull().default(0),
+    /** WhatsApp lists: when staff marked this dentist as contacted from the list, and who (the first mark stays). */
+    contactedAt: tsOptional('contacted_at'),
+    contactedBy: text('contacted_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (table) => [
+    uniqueIndex('campaign_deliveries_campaign_user_unique').on(table.campaignId, table.userId, table.windowStart),
+    index('campaign_deliveries_user_idx').on(table.userId, table.campaignId),
+    check('campaign_deliveries_gift_amount_check', sql`${table.giftAmount} >= 0`),
+  ],
+);
+
+/**
+ * RESERVED for the Autopilot branch (nothing reads or writes it yet). One row = one standing rule such as "when a dentist uses
+ * their last free case, show this message once". Shape:
+ *   key           stable name of the rule, e.g. 'trial_used_up_unpaid' (unique)
+ *   enabled       the owner's on/off switch
+ *   segment_id    who it applies to: a segment row (custom or built-in; built-ins are rows with builtin_id) - null = everyone
+ *   builtin_id    shortcut for a built-in Insights opportunity id (same meaning as segments.builtin_id)
+ *   kind          'announcement' | 'gift'
+ *   content       the campaign content JSON (same shape as campaigns.content)
+ *   gift_credits  cases given with the message (0 for a plain announcement)
+ *   cooldown_days days before the same dentist can get this rule's message again
+ */
+export const automationRules = sqliteTable(
+  'automation_rules',
+  {
+    id: idColumn(),
+    key: text('key').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+    segmentId: text('segment_id').references(() => segments.id, { onDelete: 'set null' }),
+    builtinId: text('builtin_id'),
+    kind: text('kind').notNull().default('announcement'),
+    content: jsonColumn('content').notNull(),
+    giftCredits: integer('gift_credits').notNull().default(0),
+    cooldownDays: integer('cooldown_days').notNull().default(30),
+    /** A rule-based audience (the built-in templates that are not one of the Insights groups): a segment rule as JSON. */
+    audienceRule: jsonColumn('audience_rule'),
+    /** Most gifts this rule may pay in one UTC month (required when gift_credits > 0). */
+    monthlyGiftCap: integer('monthly_gift_cap'),
+    /** The hidden campaign row (kind 'autopilot') this rule delivers through: deliveries, events and gifts reuse the campaign machinery. */
+    campaignId: text('campaign_id').references(() => campaigns.id, { onDelete: 'set null' }),
+    createdAt: nowColumn('created_at'),
+    updatedAt: nowColumn('updated_at'),
+  },
+  (table) => [
+    uniqueIndex('automation_rules_key_unique').on(table.key),
+    check('automation_rules_kind_check', sql`${table.kind} IN ('announcement', 'gift')`),
+    check('automation_rules_gift_check', sql`${table.giftCredits} >= 0`),
+    check('automation_rules_cooldown_check', sql`${table.cooldownDays} >= 0`),
   ],
 );
