@@ -13,11 +13,9 @@ import { useCaseActions } from '@/features/cases/useCaseActions';
 import { getSpecialty, useSettings } from '@/app/stores';
 import { useRelativeTime } from '@/lib/hooks';
 import { VerifyBanner } from '@/features/auth/VerifyBanner';
-import { QuotaChip } from '@/features/sync/QuotaChip';
-import { WalletChip } from '@/features/sync/WalletChip';
 import { useAppConfig } from '@/features/appconfig/store';
 import { toast } from '@/ui/overlays';
-import { InviteChip } from '@/features/referral/InviteChip';
+import { CasesHero } from '@/features/hero/CasesHero';
 import { ChecklistCard } from '@/features/engagement/ChecklistCard';
 import { MonthSummaryCard } from '@/features/engagement/MonthSummaryCard';
 import { checklistState, shouldShowChecklist, stepPath, type ChecklistStep } from '@/features/engagement/checklist';
@@ -38,7 +36,6 @@ export function Dashboard() {
   const showNew = useNewCase((s) => s.show);
   const actions = useCaseActions();
   const rel = useRelativeTime();
-  const doctor = useSettings((s) => s.doctor);
   const recentSp = useSettings((s) => s.recentSpecialties);
   const ar = i18n.language === 'ar';
   const engagement = useAppConfig((s) => s.config?.engagement);
@@ -80,8 +77,6 @@ export function Dashboard() {
     [],
   );
 
-  const h = new Date().getHours();
-  const greet = t(h < 12 ? 'dashboard.greeting_morning' : h < 18 ? 'dashboard.greeting_afternoon' : 'dashboard.greeting_evening');
   const cases = useMemo(() => data?.cases ?? [], [data]);
   const last = cases[0];
   const quick = (recentSp.length ? recentSp : ['ortho', 'endo', 'prostho', 'implant']).slice(0, 4);
@@ -130,39 +125,17 @@ export function Dashboard() {
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       <VerifyBanner />
 
-      {/* Brand hero */}
-      <div className="mb-6 flex flex-col gap-4 rounded-[var(--radius)] border border-line bg-surface p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7 lg:p-8">
-        <div className="flex flex-col items-start gap-2">
-          <BrandLogo variant="full" className="h-12 w-auto md:h-16 lg:h-[72px]" />
-          <p className="text-[13px] font-medium text-ink-3 md:text-[14px]">{t('app.tagline')}</p>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <QuotaChip />
-            <WalletChip />
-            <InviteChip />
-          </div>
-        </div>
-        <Button
-          variant="primary"
-          size="lg"
-          icon={<Plus className="size-5" />}
-          onClick={showNew}
-          className="w-full justify-center sm:w-auto sm:shrink-0"
-        >
-          {t('nav.newCase')}
-        </Button>
-      </div>
+      {/* One welcoming box: logo, greeting (the page's h1), how many cases are ready and where they come from, New case, invite */}
+      <CasesHero variant="home" />
 
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[14px] font-medium text-ink-3">{greet}{doctor ? `, ${doctor.replace(/^dr\.?\s*/i, 'Dr. ')}` : ''}</p>
-          <h1 className="mt-0.5 text-[28px] font-bold leading-tight tracking-[-0.025em] text-ink sm:text-[34px]">{t('dashboard.subtitle')}</h1>
-        </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p className="text-[15px] font-medium text-ink-2">{t('dashboard.subtitle')}</p>
         {canShowSummary && (
           <Button variant="ghost" icon={<CalendarDays className="size-4" aria-hidden />} aria-expanded={summaryOpen} onClick={() => setSummaryOpen((v) => !v)}>
             {t('summary.lastMonth')}
           </Button>
         )}
-      </header>
+      </div>
 
       {cases.length > 0 && (showChecklist || showProtect || (summaryOpen && canShowSummary && summary)) && (
         <div className="mt-6 grid gap-4">

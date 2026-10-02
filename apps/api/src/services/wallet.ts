@@ -43,19 +43,41 @@ export async function getWalletBalance(db: Db, userId: string): Promise<number> 
   return row?.balance ?? 0;
 }
 
+/**
+ * The gift part of the wallet, in piasters: the 'bonus' rows that were gifts (a loyalty level, an invite, a campaign), not the
+ * bonus that comes with a recharge (those rows have a payment request). One indexed SELECT on the dentist's own ledger rows.
+ */
+export async function giftPiasters(db: Db, userId: string): Promise<number> {
+  const [row] = await queryRows<{ n: unknown }>(
+    db,
+    sql`select coalesce(sum(amount), 0) as n from wallet_ledger
+      where user_id = ${userId} and kind = 'bonus' and payment_request_id is null
+        and (reason like 'level:%' or reason like 'referral:%' or reason like 'campaign:%')`,
+  );
+  return num(row?.n);
+}
+
+/**
+ * Gift CASES earned so far. The ledger keeps piasters and prices can change, so this is the gifts divided by TODAY's price per
+ * case, rounded down: honest enough for "4 gift cases earned so far". 0 when the price is not above zero.
+ */
+export const giftCases = (piasters: number, pricePerCase: number): number => (pricePerCase > 0 && piasters > 0 ? Math.floor(piasters / pricePerCase) : 0);
+
 /** What GET /v1/wallet returns: the balance, what it buys, the bonus tiers and the newest ledger rows (no admin ids or admin-written text). */
 export async function getWallet(db: Db, userId: string): Promise<WalletResponse> {
-  const [credits, balance, rows, level] = await Promise.all([
+  const [credits, balance, rows, level, gifts] = await Promise.all([
     getCreditsSettings(db),
     getWalletBalance(db, userId),
     db.select().from(walletLedger).where(eq(walletLedger.userId, userId)).orderBy(desc(walletLedger.createdAt), desc(walletLedger.id)).limit(WALLET_LEDGER_LIMIT),
     getLevelInfo(db, userId),
+    giftPiasters(db, userId),
   ]);
   return {
     balance,
     negative: balance < 0,
     pricePerCase: credits.pricePerCase,
     casesLeft: casesLeft(balance, credits.pricePerCase),
+    giftsEarned: giftCases(gifts, credits.pricePerCase),
     enabled: credits.enabled,
     minTopup: credits.minTopup,
     topupAmounts: credits.topupAmounts,

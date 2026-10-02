@@ -7,7 +7,7 @@ import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
 import { InviteChip } from '@/features/referral/InviteChip';
 import { useInviteData } from '@/features/referral/useInviteData';
-import { StatusHero } from './StatusHero';
+import { CasesHero } from '@/features/hero/CasesHero';
 import { TrackCards } from './TrackCards';
 import { PlansSection } from './PlansSection';
 import { RequestsSection } from './RequestsSection';
@@ -74,7 +74,7 @@ export default function SubscriptionPage() {
       <PageHeader title={t('subscription.title')} subtitle={t('subscription.subtitle')} actions={canInvite ? <InviteChip /> : undefined} />
 
       <div className="mt-6 flex flex-col gap-12">
-        <StatusHero />
+        <CasesHero variant="plans" onSeePlans={scrollToPlans} />
         <TrackCards id={PLANS_ID} />
         <PlansSection id="more-plans" />
         <RequestsSection />

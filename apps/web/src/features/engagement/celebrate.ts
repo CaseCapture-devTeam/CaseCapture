@@ -1,14 +1,14 @@
 import { useAppConfig } from '@/features/appconfig/store';
 
 /**
- * Light celebrations (confetti) for happy moments: credits arrived, a first export, 10 / 50 / 100 exports, a new level.
+ * Light celebrations (confetti) for happy moments: credits arrived, a first export, 10 / 25 / 50 / 100 exports, a new level.
  * The confetti library loads only when a celebration actually runs (its own chunk). Nothing runs when the owner switched
  * celebrations off, or when the device asks for reduced motion.
  */
 
 export type CelebrationKind = 'credits' | 'firstExport' | 'milestone' | 'level';
 
-export const EXPORT_MILESTONES = [10, 50, 100] as const;
+export const EXPORT_MILESTONES = [10, 25, 50, 100] as const;
 
 /** Is the owner's celebrations switch on? On until the app learns otherwise (offline first start). */
 export function celebrationsEnabled(): boolean {
@@ -20,7 +20,7 @@ export function prefersReducedMotion(): boolean {
 }
 
 /**
- * What an export deserves: 'first' (the dentist's very first exported case), a milestone number (10 / 50 / 100 exported
+ * What an export deserves: 'first' (the dentist's very first exported case), a milestone number (10 / 25 / 50 / 100 exported
  * cases), or null. Only a case exported for the first time counts (re-exporting an old case adds nothing).
  */
 export function exportMoment(newlyExported: boolean, totalExported: number): 'first' | (typeof EXPORT_MILESTONES)[number] | null {

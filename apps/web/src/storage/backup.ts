@@ -32,9 +32,11 @@ type PhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig'>;
 /**
  * Settings keys that belong to ONE device and ONE Google account and must never travel in a backup (file or Drive): the Google
  * sign-in tokens and the Drive bookkeeping all start with "drive.". A .ccbackup file is kept anywhere the dentist likes, so a
- * refresh token inside it would be a leaked key.
+ * refresh token inside it would be a leaked key. The "Your cases" box also keeps two small notes that only make sense on the
+ * device that made them under "hero." (the credits bar scale and the week-streak rebuild marker). The weekly streak itself
+ * ("engage.weeks") is plain data and DOES travel with the dentist.
  */
-export const isDeviceOnlyKey = (key: string): boolean => key.startsWith('drive.');
+export const isDeviceOnlyKey = (key: string): boolean => key.startsWith('drive.') || key.startsWith('hero.');
 
 /** What the Drive library file and the .ccbackup file share: everything that is not a case, a photo or a deletion note. */
 export interface LibraryData {

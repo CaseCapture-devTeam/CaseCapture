@@ -71,6 +71,11 @@ export interface WalletResponse {
   pricePerCase: number;
   /** Whole cases the positive balance still pays for (0 when negative). */
   casesLeft: number;
+  /**
+   * Gift cases earned so far (loyalty levels, invites, campaigns; not the bonus on a recharge): the sum of those gifts in piasters
+   * divided by today's price per case, rounded down. Missing from older servers.
+   */
+  giftsEarned?: number;
   /** false = the owner switched pay-as-you-go off: no new top-ups (an existing balance can still be spent). */
   enabled: boolean;
   minTopup: number;
