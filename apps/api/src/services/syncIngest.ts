@@ -86,6 +86,8 @@ function fingerprintStmt(db: Db, userId: string, event: SyncEvent, at: Date, now
 export interface IngestResult {
   /** Every event id received (new or already stored). */
   accepted: string[];
+  /** Settings this step already loaded (the campaign delivery of the same sync reuses them instead of reading again). */
+  context: { trialCases: number; pricePerCase: number; levelTiers: { id: string; minCases: number }[] | null };
 }
 
 /** Ids per `in (...)` query (D1 allows at most 100 bound values in one statement). */
@@ -163,5 +165,12 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
     return done ? true : RETRY;
   });
 
-  return { accepted: req.events.map((e) => e.id) };
+  return {
+    accepted: req.events.map((e) => e.id),
+    context: {
+      trialCases: settings.trialCases,
+      pricePerCase: credits.pricePerCase,
+      levelTiers: levels.enabled ? levels.tiers.map((t) => ({ id: t.id, minCases: t.minCases })) : null,
+    },
+  };
 }

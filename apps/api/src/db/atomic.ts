@@ -131,11 +131,14 @@ export async function queryRows<T>(db: Db, query: SQL): Promise<T[]> {
 export async function selectBatch(db: Db, queries: readonly SQL[]): Promise<Record<string, unknown>[][]> {
   if (queries.length === 0) return [];
   const raw = (await db.batch(queries.map((q) => db.all(q)) as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
-  return raw.map((entry) => {
-    const rows = Array.isArray(entry) ? entry : (entry as { results?: unknown } | null)?.results;
-    if (!Array.isArray(rows)) throw new Error('Unexpected batch result: no rows.');
-    return rows.map((row) => ({ ...(row as object) }) as Record<string, unknown>);
-  });
+  return raw.map(rowsOfBatchEntry);
+}
+
+/** The rows of one entry of a `db.batch` result, on either driver (libsql: an array of rows; D1: `{ results: [...rows] }`). */
+export function rowsOfBatchEntry(entry: unknown): Record<string, unknown>[] {
+  const rows = Array.isArray(entry) ? entry : (entry as { results?: unknown } | null)?.results;
+  if (!Array.isArray(rows)) throw new Error('Unexpected batch result: no rows.');
+  return rows.map((row) => ({ ...(row as object) }) as Record<string, unknown>);
 }
 
 /** A comma-separated list of bound values for a hand-written `in (...)`. */

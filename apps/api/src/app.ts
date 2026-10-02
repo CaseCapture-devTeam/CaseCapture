@@ -7,7 +7,7 @@ import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import type { Mailer } from './services/mailer.js';
 import type { FileStorage } from './services/files.js';
-import type { JsonCache } from './services/cache.js';
+import { MemoryCache, type JsonCache } from './services/cache.js';
 import { ApiError, sendError } from './lib/errors.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createBillingRoutes } from './routes/billing.js';
@@ -18,6 +18,7 @@ import { createChargesRoutes } from './routes/charges.js';
 import { createPublicRoutes } from './routes/public.js';
 import { createContentRoutes } from './routes/content.js';
 import { createSupportRoutes } from './routes/support.js';
+import { createAnnouncementRoutes } from './routes/announcements.js';
 
 export interface AppDeps {
   db: Db;
@@ -31,7 +32,9 @@ export interface AppDeps {
   now: () => number;
 }
 
-export function createApp(deps: AppDeps): Hono {
+export function createApp(given: AppDeps): Hono {
+  // One cache for the whole app (the live-campaign list written by the console and read by sync must be the same object).
+  const deps: AppDeps = { ...given, cache: given.cache ?? new MemoryCache(given.now) };
   const app = new Hono();
 
   // Public images (the payment QR) are shown by the web app from another origin, so they may be embedded cross-origin.
@@ -101,6 +104,7 @@ export function createApp(deps: AppDeps): Hono {
   app.route('/v1', createSupportRoutes(deps));
   app.route('/v1', createMeRoutes(deps));
   app.route('/v1', createSyncRoutes(deps));
+  app.route('/v1', createAnnouncementRoutes(deps));
   app.route('/v1', createChargesRoutes(deps));
   app.route('/v1', createContentRoutes(deps));
 
