@@ -5,7 +5,7 @@ import { Badge, Button, Switch, cx } from '@/ui/primitives';
 import { Callout } from '@/features/admin/ui/States';
 import { widgetName } from '@/features/admin/content/photoOps';
 import { toolSetting, type ClinicalConfig, type FieldEdit, type LimitEdit, type NormEdit } from '@/features/specialties/widgets/clinicalConfig';
-import { editableFields, hideableFields, isStandardNorm, normEdges, staleEdits, type EditableField, type LockReason } from '@/features/specialties/widgets/customSchema';
+import { editableFields, hideableFields, isStandardNorm, labelWith, normEdges, staleEdits, type EditableField, type LockReason } from '@/features/specialties/widgets/customSchema';
 import { crossToolInputs, ensureTools, toolOf } from '@/features/specialties/widgets/registry';
 import { activeSetIds, pick, round, type Lang, type WidgetSchema } from '@/features/specialties/widgets/schema';
 import type { ClinicalTool } from '@/features/specialties/widgets/tool';
@@ -223,7 +223,7 @@ function NormRow({ tool, field, edit, issues, lang, onEdit }: { tool: string; fi
               const e = err(`clinical.${tool}.band.${field.key}.${b.id}`);
               return (
                 <li key={b.id} data-band={b.id} className="rounded-lg bg-surface-2/60 p-2.5">
-                  <p className="text-[12.5px] text-ink-2">{pick(b.label, lang)}</p>
+                  <p className="text-[12.5px] text-ink-2" data-band-label>{pick(labelWith(b.label, b.limits, now), lang)}</p>
                   <div className="mt-1.5 grid grid-cols-2 gap-3 sm:max-w-md">
                     {b.editable.map((k) => (
                       <ClinicalNumInput

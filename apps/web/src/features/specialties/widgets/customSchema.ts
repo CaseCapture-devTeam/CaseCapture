@@ -101,6 +101,12 @@ const hasToken = (tpl: L10n): boolean => /\uE000/.test(tpl.en + tpl.ar);
 
 /* ---------------------------------------------------------------- bands */
 
+/** A band's wording with the limits now in force (what the reading will say); the standard wording when it states no number of its own. */
+export function labelWith(label: L10n, standard: Cond, now: Cond): L10n {
+  const tpl = template(label, standard as Record<string, number>);
+  return tpl && hasToken(tpl) ? fill(tpl, now as Record<string, number>) : label;
+}
+
 const LIMIT_KEYS = ['gt', 'gte', 'lt', 'lte'] as const;
 
 /** A band's own id: the standard limits it was made from, e.g. `gt:6` or `gte:1|lte:3.5`. Stable when bands are added, moved or removed. */

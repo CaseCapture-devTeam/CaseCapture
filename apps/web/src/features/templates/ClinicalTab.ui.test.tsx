@@ -263,6 +263,8 @@ describe('normal values', () => {
     expect(band.textContent).toContain('more than 6 mm');
     await commit(numInput(band, /Above$/), '7');
     expect(toolSetting(cfg(), 'orthoAnalysis')!.edits!.overjet!.bands).toEqual({ 'gt:6': { gt: 7 } });
+    // the wording shown is the wording the reading will have
+    expect(oj.querySelector('[data-band="gt:6"] [data-band-label]')!.textContent).toBe('Markedly increased overjet (more than 7 mm)');
     await commit(numInput(oj.querySelector<HTMLElement>('[data-band="gt:6"]')!, /Above$/), '6');
     expect(toolSetting(cfg(), 'orthoAnalysis')?.edits).toBeUndefined(); // typed back to the standard: no edit
     // a zero limit is a definition: only the 1 of "0 to under 1 mm" is offered, and "reverse overjet" is listed as fixed
