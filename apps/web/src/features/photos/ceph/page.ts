@@ -68,23 +68,23 @@ const optsOf = (cell: Cell, decimalColumn: boolean, exact: boolean, signedColumn
   return exact ? cands.slice(0, 1).map((c) => ({ value: c.value, cost: 0 })) : cands.map((c) => ({ value: c.value, cost: c.cost }));
 };
 
-interface Resolved {
+export interface Resolved {
   key: CephKey;
   unitUnsure?: CephKey;
   drop?: boolean;
 }
 
 /** Decide between a measurement and its same-name mate in the other unit (LAFH % / mm, U1-NA ° / mm). */
-function resolveUnit(key: CephKey, v: Cell, n: Cell | null, label: string): Resolved {
+export function resolveUnitFor(key: CephKey, o: { unit?: string; norm?: number; label: string; value: number }): Resolved {
   const mate = UNIT_MATES[key];
-  const cellUnit = v.num.unit;
+  const cellUnit = o.unit;
   if (!mate) return cellUnit && cellUnit !== UNITS[key] ? { key, drop: true } : { key };
   if (cellUnit) {
     if (cellUnit === UNITS[key]) return { key };
     if (cellUnit === UNITS[mate]) return { key: mate };
     return { key, drop: true };
   }
-  const l = label.toLowerCase();
+  const l = o.label.toLowerCase();
   const wantMm = /\(\s*mm\s*\)|\bmm\b|distance|\bdist\b|linear/.test(l);
   const wantPct = /%|ratio|prozent|\/\s*n\s*-?\s*me/.test(l);
   const wantDeg = /°|\bdeg\b|angle|winkel/.test(l);
@@ -93,19 +93,23 @@ function resolveUnit(key: CephKey, v: Cell, n: Cell | null, label: string): Reso
   if (wantPct) return { key: isUnit(key, '%') ? key : mate };
   if (wantDeg) return { key: isUnit(key, '°') ? key : mate };
   // the norm printed on the row tells which one it is
-  if (n && !n.range) {
-    const a = normDistance(key, n.num.value);
-    const b = normDistance(mate, n.num.value);
+  if (o.norm !== undefined) {
+    const a = normDistance(key, o.norm);
+    const b = normDistance(mate, o.norm);
     if (Math.min(a, b) <= 1.5 && Math.abs(a - b) >= 2) return { key: a < b ? key : mate };
   }
   // the value itself fits only one of the two ranges
   const inRange = (k: CephKey, x: number) => x >= SANE[k][0] && x <= SANE[k][1];
-  const x = v.num.value;
+  const x = o.value;
   const fitKey = inRange(key, x) || inRange(key, x / 10);
   const fitMate = inRange(mate, x) || inRange(mate, x / 10);
   if (fitKey && !fitMate) return { key };
   if (fitMate && !fitKey) return { key: mate };
   return { key, unitUnsure: mate };
+}
+
+function resolveUnit(key: CephKey, v: Cell, n: Cell | null, label: string): Resolved {
+  return resolveUnitFor(key, { unit: v.num.unit, norm: n && !n.range ? n.num.value : undefined, label, value: v.num.value });
 }
 
 export interface PageParseOptions {

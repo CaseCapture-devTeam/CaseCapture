@@ -164,7 +164,7 @@ export function createCephReader(deps: CephReaderDeps = {}): CephReader {
     ctl.passes++;
     ctl.ms += b.ms;
     ctl.check();
-    let parse: PageParse = parsePageWords({ words: b.words, source: 'ocr', width: raster.width, height: raster.height });
+    const parse: PageParse = parsePageWords({ words: b.words, source: 'ocr', width: raster.width, height: raster.height });
     let readings = crossCheckAnb(parse.readings);
 
     // value sheet
@@ -269,18 +269,19 @@ function boxOf(b: { x0: number; y0: number; x1: number; y1: number } | null): Ce
 export function confirmWith(readings: CephReading[], other: CephReading[]): CephReading[] {
   // a measurement only the second opinion found is added, unverified (never ticked)
   const extra = other.filter((o) => !readings.some((r) => r.key === o.key)).map((o) => ({ ...o, verified: 'none' as const }));
-  return [...readings, ...extra].map((r) => {
+  const confirmed = readings.map((r): CephReading => {
     if (r.verified !== 'none') return r;
     const o = other.find((x) => x.key === r.key);
     if (!o) return r;
     if (Math.abs(o.value - r.value) < 0.05) {
       if (signRisky(r)) return withSignDoubt(r);
       const c = Math.min(100, Math.max(r.confidence, 80) + 4);
-      return { ...r, verified: 'two-reads', confidence: c, level: c >= 70 ? 'high' : 'medium' };
+      return { ...r, verified: 'two-reads' as const, confidence: c, level: c >= 70 ? ('high' as const) : ('medium' as const) };
     }
     if (r.flags.includes('reread-mismatch')) return r;
-    return { ...r, flags: [...r.flags, 'reread-mismatch'], alternatives: [o.value, ...(r.alternatives ?? [])].filter((v, k, a) => Math.abs(v - r.value) >= 0.05 && a.indexOf(v) === k).slice(0, 2), confidence: Math.min(r.confidence, 45), level: 'low' };
+    return { ...r, flags: [...r.flags, 'reread-mismatch'], alternatives: [o.value, ...(r.alternatives ?? [])].filter((v, k, a) => Math.abs(v - r.value) >= 0.05 && a.indexOf(v) === k).slice(0, 2), confidence: Math.min(r.confidence, 45), level: 'low' as const };
   });
+  return [...confirmed, ...extra];
 }
 
 // ---- budget, time and cancellation -------------------------------------------------------------------------------------------

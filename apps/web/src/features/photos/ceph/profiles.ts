@@ -62,7 +62,7 @@ export const PROFILES: readonly ReportProfile[] = [
   },
   {
     id: 'xray-centre',
-    detect: [/\bvalue\s+mean\s+sd\b/, /romexis|planmeca|vatech|ezceph|carestream|cs\s*imaging|cephalometric\s*parameters/],
+    detect: [/\bvalue\s+mean\s+sd\b/, /\bparameter\s+value\b/, /romexis|planmeca|vatech|ezceph|carestream|cs\s*imaging|cephalometric\s*parameters/],
     columns: ['value', 'norm', 'sd'],
     norm: 'plain',
     dev: 'none',

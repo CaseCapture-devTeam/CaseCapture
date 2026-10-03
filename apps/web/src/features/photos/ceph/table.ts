@@ -145,7 +145,7 @@ export function buildTable(words: Word[], options: BuildOptions = {}): Table {
     cx: (c.x0 + c.x1) / 2,
     size: c.cells.length,
     decimal: c.cells.filter((x) => x.num.hasDecimal).length >= 0.6 * c.cells.length,
-    signed: c.cells.filter((x) => x.num.sign === '+').length >= 3 && c.cells.filter((x) => x.num.sign !== '').length >= 0.5 * c.cells.length,
+    signed: c.cells.filter((x) => x.num.sign === '+').length >= 2 && c.cells.filter((x) => x.num.sign !== '').length >= 0.5 * c.cells.length,
     role: null,
     roleFrom: null,
   }));

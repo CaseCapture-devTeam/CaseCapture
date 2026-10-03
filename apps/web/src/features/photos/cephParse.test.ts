@@ -202,7 +202,9 @@ describe('ANB', () => {
 
 describe('junk rejection', () => {
   it('numbers outside a believable range are dropped', () => {
-    expect(values(parseCeph('SNA 182\nSNB 8.2\nIMPA 9\nFMA 140\nWits 50\nNLA 20'))).toEqual({});
+    expect(values(parseCeph('SNA 182\nSNB 8.2\nIMPA 9\nFMA 560\nWits 500\nNLA 20'))).toEqual({});
+    // a number that only fits once its lost decimal point is put back is repaired (and never called a clear reading)
+    expect(get(parseCeph('FMA 140'), 'fma')).toMatchObject({ value: 14, level: 'medium' });
   });
   it('a value in the wrong unit is dropped', () => {
     expect(values(parseCeph('SNA 84.5 mm\nWits 3 °'))).toEqual({});

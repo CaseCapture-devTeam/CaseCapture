@@ -5,6 +5,7 @@
  * Run: npm run test:ocr -w @casecapture/web
  */
 import { describe, expect, it } from 'vitest';
+import { TUNING } from '../../src/features/photos/cephRead';
 import { shouldPreTick } from '../../src/features/specialties/widgets/cephRead/review';
 import { runCephPipeline } from './currentReaders';
 import { listFixtures, loadTruth } from './harness';
@@ -47,6 +48,8 @@ export const THRESHOLDS = {
 
 describe('ceph reader accuracy (real engine)', () => {
   it('reads every ceph fixture', async () => {
+    // a way to compare settings: CEPH_TUNE='{"tableLayout":"block"}' npm run test:ocr ...
+    if (process.env.CEPH_TUNE) Object.assign(TUNING, JSON.parse(process.env.CEPH_TUNE));
     const fixtures = listFixtures().filter((f) => f.id.startsWith('ceph-') && f.truthPath && f.kind !== 'dicom');
     const byLayout = new Map<string, Row>();
     const byVariant = new Map<string, Row>();

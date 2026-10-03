@@ -1,15 +1,13 @@
 /**
  * `npm run ocr:samples`: read whatever the owner dropped in <repo root>/samples/ceph and <repo root>/samples/xray with the current
- * readers and print a LOCAL report. Nothing is written, copied or committed (the folder is git-ignored: real patient data stays on this
+ * readers (ceph reports: the new pipeline, listing every value with how it was checked and its flags) and print a LOCAL report. Nothing is written, copied or committed (the folder is git-ignored: real patient data stays on this
  * machine). With empty or missing folders it only says how to use it.
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'vitest';
-import { parseCeph } from '../../src/features/photos/cephParse';
-import { rowsOf } from '../../src/features/reader/layout';
-import { runCurrentCeph, runCurrentPatient } from './currentReaders';
-import { readDicomFixture, readFixture, REPO_ROOT } from './harness';
+import { runCephPipeline, runCurrentPatient } from './currentReaders';
+import { readDicomFixture, REPO_ROOT } from './harness';
 
 const SAMPLES = join(REPO_ROOT, 'samples');
 const files = (dir: string) => {
@@ -32,15 +30,12 @@ describe('owner samples (local report only)', () => {
     for (const path of ceph) {
       const name = path.split(/[\\/]/).pop()!;
       try {
-        if (/\.pdf$/i.test(path)) {
-          const page = await readFixture(path);
-          const text = rowsOf(page.words).map((r) => r.words.map((w) => w.text).join(' ')).join('\n');
-          const p = parseCeph(text);
-          out.push(`[ceph] ${name}: PDF text layer, ${page.words.length} words -> ${p.found}/${p.total} measurements: ${p.readings.map((r) => `${r.key}=${r.value}`).join(' ')}`);
-        } else {
-          const run = await runCurrentCeph(path);
-          const p = run.result;
-          out.push(`[ceph] ${name}: ${p.found}/${p.total} measurements in ${Math.round(run.ms)} ms (${run.passes.length} passes): ${p.readings.map((r) => `${r.key}=${r.value}(${r.level})`).join(' ')}`);
+        const run = await runCephPipeline(path);
+        const p = run.result;
+        const how = p.stats?.textLayer ? 'PDF text layer' : `${run.passes.length} engine passes`;
+        out.push(`[ceph] ${name}: ${p.found}/${p.total} measurements in ${Math.round(run.ms)} ms (${how})`);
+        for (const r of p.readings) {
+          out.push(`         ${r.key.padEnd(13)} ${String(r.value).padStart(7)} ${r.unit}  ${r.verified.padEnd(10)} ${r.labelMatch === 'fuzzy' ? 'fuzzy-name ' : ''}${r.flags.join(',')}${r.alternatives ? ' alternatives ' + r.alternatives.join('/') : ''}  | ${r.source}`);
         }
       } catch (e) {
         out.push(`[ceph] ${name}: could not be read (${e instanceof Error ? e.message : String(e)})`);

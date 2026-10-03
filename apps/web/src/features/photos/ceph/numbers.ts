@@ -24,7 +24,7 @@ export function cleanNumberText(s: string): string {
     .replace(/٫/g, '.')
     .replace(/[−–—‒‐‑]/g, '-')
     .replace(/[º˚]/g, '°')
-    .replace(/[   ]/g, ' ');
+    .replace(/[\u00a0\u2007\u202f]/g, ' ');
 }
 
 const LETTER_DIGIT: Record<string, string> = { O: '0', o: '0', Q: '0', l: '1', I: '1', i: '1', '|': '1', S: '5', s: '5', B: '8', Z: '2', z: '2', G: '6', g: '9' };
@@ -227,9 +227,9 @@ export function itemsOfRow(words: Word[], h: number): RowItem[] {
       const nt = next.text.trim();
       const so = parts.map((p) => p.text).join('');
       let merged: ParsedNumber | null = null;
-      if (!cur.hasDecimal && !cur.unit && /^[.,]d+$/.test(nt) && g < 0.9 * h) merged = parseNumberToken(so + nt); // 84 + .5
-      else if (/^[+-]?d+[.,]$/.test(so) && /^d+$/.test(nt) && g < 0.6 * h) merged = parseNumberToken(so + nt); // 84. + 5
-      else if (!cur.hasDecimal && !cur.unit && /^[+-]?d+$/.test(so) && /^d+(?:[.,]d+)?$/.test(nt) && g < 0.2 * h && g > -0.5 * h) merged = parseNumberToken(so + nt); // 8 + 4.5
+      if (!cur.hasDecimal && !cur.unit && /^[.,]\d+$/.test(nt) && g < 0.9 * h) merged = parseNumberToken(so + nt); // 84 + .5
+      else if (/^[+-]?\d+[.,]$/.test(so) && /^\d+$/.test(nt) && g < 0.6 * h) merged = parseNumberToken(so + nt); // 84. + 5
+      else if (!cur.hasDecimal && !cur.unit && /^[+-]?\d+$/.test(so) && /^\d+(?:[.,]\d+)?$/.test(nt) && g < 0.2 * h && g > -0.5 * h) merged = parseNumberToken(so + nt); // 8 + 4.5
       if (merged) {
         parts.push(next);
         cur = merged;

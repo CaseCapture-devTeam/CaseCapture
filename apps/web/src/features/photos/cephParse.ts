@@ -19,8 +19,11 @@ import {
   type CephFlag, type CephKey, type CephLevel, type CephParse, type CephReading,
 } from './ceph/model';
 import type { DocPage } from '@/features/reader/types';
-import { DISTANCE_MATE, LABEL_RES } from './ceph/labels';
-import { crossCheckAnb, parsePageWords } from './ceph/page';
+import type { Word } from '@/features/reader/types';
+import { DISTANCE_MATE, LABEL_RES, UNIT_MATES, matchLabel } from './ceph/labels';
+import { isListedNorm } from './ceph/norms';
+import { itemsOfRow, looksNumeric, numberCandidates, type ParsedNumber } from './ceph/numbers';
+import { crossCheckAnb, parsePageWords, resolveUnitFor } from './ceph/page';
 
 export * from './ceph/model';
 
@@ -50,11 +53,7 @@ function cleanChars(s: string): string {
     .replace(/\u00b1|\+\/-/g, '±')
     .replace(/[\u00a0\u2007\u202f]/g, ' ')
     // 82,5 -> 82.5 (decimal comma): same length
-    .replace(/(\d),(?=\d)/g, '$1.')
-    // letters read instead of digits, only touching digits: 8O.5, 82.O, l5
-    .replace(/(?<=\d)[Oo](?=[\d.]|(?![A-Za-z]))/g, '0')
-    .replace(/(?<=[.,])[Oo](?![A-Za-z])/g, '0')
-    .replace(/(?<=\d)[lI](?=[\d.])/g, '1');
+    .replace(/(\d),(?=\d)/g, '$1.');
 }
 
 function toRows(input: string | OcrLine[]): Row[] {
@@ -156,35 +155,45 @@ interface Num {
   unit?: CephReading['unit'];
   plus: boolean;
   cue?: Role;
+  parsed: ParsedNumber;
+  /** "mean ± sd": a norm by its form. */
+  meanSd?: boolean;
 }
 
 const CUE_WORDS: [Role, RegExp][] = [
-  ['norm', /(?:norm|normal|mean|std|standard|ref|reference|avg|average)[\s:=(]*$/i],
-  ['dev', /(?:dev|deviation|diff|difference|delta|Δ|sd)[\s:=(]*$/i],
-  ['value', /(?:value|measured|patient|actual|pt|result)[\s:=(]*$/i],
+  ['norm', /(?:norm|normal|mean|std|standard|ref|reference|avg|average|soll)[\s:=(]*$/i],
+  ['dev', /(?:dev|deviation|diff|difference|delta|Δ|sd|abweichung)[\s:=(]*$/i],
+  ['value', /(?:value|measured|patient|actual|pt|result|ist)[\s:=(]*$/i],
 ];
 
-/** Numbers of a text span, leaving out "± sd" and "a - b" ranges (those belong to the norm). */
-function numbersIn(row: Row, from: number, to: number): Num[] {
-  let seg = row.text.slice(from, to);
-  const mask = (re: RegExp) => {
-    seg = seg.replace(re, (m) => ' '.repeat(m.length));
-  };
-  mask(/±\s*\d+(?:\.\d+)?/g);
-  seg = seg.replace(/(?<![\d.])(\d+(?:\.\d+)?)(\s+-\s+|-)(\d+(?:\.\d+)?)(?![\d])/g, (m, a: string, _sep: string, b: string) => (+b > +a ? ' '.repeat(m.length) : m));
+/**
+ * Numbers of a text span, leaving out "± sd" and "a - b" ranges (those belong to the norm). A spaced "a - b" is a range unless
+ * the header has room for one more number (`roleCount`): then it is a norm followed by a negative value ("0.0 - 3.1").
+ */
+function numbersIn(row: Row, from: number, to: number, roleCount = 0): Num[] {
+  let seg = row.text.slice(from, to).replace(/[()[\],;:=]/g, ' ');
+  // "80-84" / "80 - 84": an ascending pair is a range
+  seg = seg.replace(/(?<![\d.])(\d+(?:\.\d+)?)(\s+-\s+|-)(\d+(?:\.\d+)?)(?![\d])/g, (m, a: string, sep: string, b: string) => {
+    if (!(+b > +a)) return m;
+    if (sep !== '-' && roleCount > 0) {
+      const count = (seg.match(/[-+]?\d+(?:\.\d+)?/g) ?? []).length;
+      if (roleCount >= count) return `${a}${' '.repeat(sep.length - 1)}-${b}`; // a norm, then a negative number (same length)
+    }
+    return ' '.repeat(m.length);
+  });
+  const words: Word[] = [];
+  for (const m of seg.matchAll(/\S+/g)) words.push({ text: m[0], conf: 90, x0: (m.index ?? 0) * 10, x1: ((m.index ?? 0) + m[0].length) * 10, y0: 0, y1: 20 });
   const out: Num[] = [];
-  const re = /(?<![A-Za-z\d.])([-+]?)(\d+(?:\.\d+)?)(?![\d])(?:\s*(°|deg(?:rees?)?|mm|%))?/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(seg))) {
-    const value = (m[1] === '-' ? -1 : 1) * Number(m[2]);
-    if (!Number.isFinite(value)) continue;
-    const u = m[3]?.toLowerCase();
-    const unit = u === 'mm' ? 'mm' : u === '%' ? '%' : u ? '°' : undefined;
-    const before = seg.slice(Math.max(0, m.index - 16), m.index);
+  for (const it of itemsOfRow(words, 20)) {
+    if (it.kind !== 'cell' || it.cell.range) continue;
+    const c = it.cell;
+    const start = Math.round(c.x0 / 10);
+    const before = seg.slice(Math.max(0, start - 16), start);
     const lastNumber = before.search(/\d(?!.*\d)/);
     const ctx = lastNumber >= 0 ? before.slice(lastNumber + 1) : before;
-    const cue = CUE_WORDS.find(([, c]) => c.test(ctx))?.[0];
-    out.push({ value, start: from + m.index, end: from + m.index + m[0].length, unit, plus: m[1] === '+', cue });
+    const cue = c.sd ? 'norm' : CUE_WORDS.find(([, re]) => re.test(ctx))?.[0];
+    const u = c.num.unit;
+    out.push({ value: c.num.value, start: from + start, end: from + Math.round(c.x1 / 10), unit: u, plus: c.num.sign === '+', cue, parsed: c.num, meanSd: !!c.sd });
   }
   return out;
 }
@@ -198,43 +207,97 @@ interface Choice {
   flags: CephFlag[];
   start: number;
   end: number;
+  unit?: CephReading['unit'];
 }
 
 const near = (a: number, b: number, tol = 0.11) => Math.abs(a - b) <= tol;
 
-function pickValue(key: CephKey, nums: Num[], roles: Role[] | null): Choice | null {
+/** The range a measurement (or its same-name mate in the other unit) may have. */
+function rangeOf(key: CephKey): [number, number] {
+  const mate = UNIT_MATES[key];
   const [lo, hi] = SANE[key];
-  const unit = UNITS[key];
-  const std = STANDARD_NORM[key] ?? Number.NaN;
-  const okNum = (n: Num) => n.value >= lo && n.value <= hi && (!n.unit || n.unit === unit);
-  const done = (n: Num, base: number, flags: CephFlag[] = []): Choice => ({ value: n.value, base, flags, start: n.start, end: n.end });
+  if (!mate) return [lo, hi];
+  return [Math.min(lo, SANE[mate][0]), Math.max(hi, SANE[mate][1])];
+}
 
-  // 1. Table header: the column whose heading says "value / measured / patient".
+/**
+ * The number as this measurement can hold it: as read when that is believable; otherwise a repair that is (a lost decimal point,
+ * the degree sign read as the letter o); otherwise as read (and rejected by the range check).
+ */
+function fitToKey(key: CephKey, n: Num): { num: Num; ambiguousO: boolean; repaired: boolean } {
+  const [lo, hi] = rangeOf(key);
+  const inRange = (x: number) => x >= lo && x <= hi;
+  const cands = numberCandidates(n.parsed, { decimalColumn: false, signRepair: false }).sort((a, b) => a.cost - b.cost);
+  const sane = cands.filter((c) => inRange(c.value));
+  if (!sane.length) return { num: n, ambiguousO: false, repaired: false };
+  const first = sane[0];
+  const ambiguousO = n.parsed.trailingO && sane.some((c) => c.why === 'degree-o') && sane.some((c) => c.why === 'zero-o');
+  return { num: { ...n, value: first.value }, ambiguousO, repaired: first.why === 'decimal' || first.why === 'zero-o' };
+}
+
+function pickValue(key: CephKey, rawNums: Num[], roles: Role[] | null): Choice | null {
+  const [lo, hi] = rangeOf(key);
+  const mate = UNIT_MATES[key];
+  const std = STANDARD_NORM[key] ?? Number.NaN;
+  let ambiguousO = false;
+  const repairedNums = new Set<Num>();
+  const nums = rawNums.map((n) => {
+    const f = fitToKey(key, n);
+    if (f.ambiguousO) ambiguousO = true;
+    if (f.repaired) repairedNums.add(f.num);
+    return f.num;
+  });
+  const hasOwnUnit = nums.some((n) => n.unit === UNITS[key]);
+  const unitOk = (n: Num) => !n.unit || n.unit === UNITS[key] || (!!mate && n.unit === UNITS[mate] && !hasOwnUnit);
+  const okNum = (n: Num) => n.value >= lo && n.value <= hi && unitOk(n);
+  const isNorm = (n: Num) => isListedNorm(key, n.value) || near(n.value, std, 0.05);
+  const done = (n: Num, base: number, flags: CephFlag[] = []): Choice => ({
+    value: n.value,
+    // a number repaired to fit (a lost decimal point) is never a "clear" reading
+    base: repairedNums.has(n) ? Math.min(base, 60) : base,
+    flags: ambiguousO && n.parsed.trailingO ? [...flags, 'ambiguous'] : flags,
+    start: n.start,
+    end: n.end,
+    unit: n.unit,
+  });
+
+  // 1. Table header: the column whose heading says "value / measured / patient". A cell that was not read leaves the position
+  //    uncertain: then the header only counts when every way of dropping a column puts the value in the same place.
+  let forceGuess = false;
   if (roles) {
-    for (const variant of roleVariants(roles, nums.length)) {
-      const n = nums[variant.indexOf('value')];
-      if (n && okNum(n)) return done(n, 88);
+    const valueAt = roles.indexOf('value');
+    if (roles.length < nums.length && valueAt >= 0) {
+      const n = nums[valueAt];
+      if (n && okNum(n)) return done(n, 84, []);
+    } else {
+      const variants = roleVariants(roles, nums.length);
+      const spots = new Set(variants.map((v) => v.indexOf('value')));
+      if (variants.length && spots.size === 1) {
+        const n = nums[[...spots][0]];
+        if (n && okNum(n)) return done(n, 88);
+      } else if (variants.length) forceGuess = true;
     }
   }
+  const guess = (c: Choice): Choice => (forceGuess && !c.flags.includes('column-guess') ? { ...c, flags: [...c.flags, 'column-guess'], base: Math.min(c.base, 62) } : c);
 
   // 2. Words in the row itself ("Norm 82", "Value: 84.5").
   const cuedValue = nums.filter((n) => n.cue === 'value' && okNum(n));
-  if (cuedValue.length === 1) return done(cuedValue[0], 86);
+  if (cuedValue.length === 1) return guess(done(cuedValue[0], 86));
 
   // 3. Numbers that are plausible for this measurement at all, without the ones named norm or difference.
-  const named = nums.filter((n) => n.cue !== 'norm' && n.cue !== 'dev');
+  const named = nums.filter((n) => n.cue !== 'norm' && n.cue !== 'dev' && !n.meanSd);
   let cands = named.filter(okNum);
   if (!cands.length) return null;
   if (cands.length === 1) {
     const n = cands[0];
-    const equalsNorm = near(n.value, std, 0.05);
-    return done(n, equalsNorm && nums.length > 1 ? 66 : 84, equalsNorm ? ['equals-norm'] : []);
+    const equalsNorm = isNorm(n);
+    return guess(done(n, equalsNorm && nums.length > 1 ? 66 : 84, equalsNorm ? ['equals-norm'] : []));
   }
 
   // 4. "+2.5" is a difference column; drop signed-plus numbers when others remain.
   const unsigned = cands.filter((n) => !n.plus);
   if (unsigned.length && unsigned.length < cands.length) cands = unsigned;
-  if (cands.length === 1) return done(cands[0], 76);
+  if (cands.length === 1) return guess(done(cands[0], 76));
 
   // 5. value - norm = difference: a triple that adds up tells which is which.
   for (const v of cands) {
@@ -242,13 +305,13 @@ function pickValue(key: CephKey, nums: Num[], roles: Role[] | null): Choice | nu
       if (nm === v) continue;
       for (const d of nums) {
         if (d === v || d === nm) continue;
-        if (near(v.value - nm.value, d.value) && Math.abs(d.value) <= Math.abs(v.value) && (near(nm.value, std, 0.6) || !okNum(d))) return done(v, 80);
+        if (near(v.value - nm.value, d.value) && Math.abs(d.value) <= Math.abs(v.value) && (isNorm(nm) || near(nm.value, std, 0.6) || !okNum(d))) return guess(done(v, 80));
       }
     }
   }
 
-  // 6. Drop numbers equal to the standard norm (the norm column), keep the rest.
-  const notNorm = cands.filter((n) => !near(n.value, std, 0.05));
+  // 6. Drop numbers equal to a norm the widget lists (the norm column), keep the rest.
+  const notNorm = cands.filter((n) => !isNorm(n));
   if (notNorm.length > 1 && notNorm.every((n) => n.value === notNorm[0].value)) return done(notNorm[0], 66, ['column-guess']);
   if (notNorm.length === 1) return done(notNorm[0], 62, ['column-guess']);
   if (notNorm.length === 0) return done(cands[0], 55, ['equals-norm', 'column-guess']);
@@ -262,6 +325,8 @@ interface Hit {
   key: CephKey;
   start: number;
   end: number;
+  /** Recognised by close resemblance, not by an alias. */
+  fuzzy?: boolean;
 }
 
 function labelHits(text: string, eBlock: boolean): Hit[] {
@@ -283,6 +348,20 @@ function labelHits(text: string, eBlock: boolean): Hit[] {
     const l = E_ROW_LOWER.exec(text);
     if (u) hits.push({ key: 'eUpper', start: 0, end: u[0].length });
     else if (l) hits.push({ key: 'eLower', start: 0, end: l[0].length });
+  }
+  if (!hits.length) {
+    // a garbled name ("5NA", "lMPA", "SN8"): the first one to three words, by close resemblance
+    const toks = [...text.matchAll(/\S+/g)];
+    for (let k = 1; k <= 3 && k <= toks.length; k++) {
+      if (looksNumeric(toks[k - 1][0])) break;
+      const start = toks[0].index ?? 0;
+      const end = (toks[k - 1].index ?? 0) + toks[k - 1][0].length;
+      const m = matchLabel(text.slice(start, end));
+      if (m && !m.exact) {
+        hits.push({ key: m.key, start, end, fuzzy: true });
+        break;
+      }
+    }
   }
   hits.sort((a, b) => a.start - b.start || b.end - a.end);
   const kept: Hit[] = [];
@@ -310,15 +389,34 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
     if (E_CONTEXT.test(row.text) && !(row.text.match(/\d/g) ?? []).length) eBlockUntil = i + 4;
     const hits = labelHits(row.text, i <= eBlockUntil);
     if (!hits.length) return;
-    const roles = header && i - header.at <= 30 ? header.roles : null;
+    const roles = header ? header.roles : null;
 
-    const emit = (key: CephKey, pick: Choice | null) => {
+    const emit = (key0: CephKey, pick: Choice | null, hit?: Hit, nums: Num[] = []) => {
       if (!pick) return;
+      const res = resolveUnitFor(key0, { unit: pick.unit, norm: (nums.find((n) => n.cue === 'norm' || n.meanSd) ?? nums.find((n) => n.start !== pick.start && (isListedNorm(key0, n.value) || (!!UNIT_MATES[key0] && isListedNorm(UNIT_MATES[key0]!, n.value)))))?.value, label: hit ? row.text.slice(hit.start, hit.end) : '', value: pick.value });
+      if (res.drop) return;
+      const key = res.key;
+      const flags = [...pick.flags];
+      if (res.unitUnsure) flags.push('unit-unsure');
+      if (hit?.fuzzy) flags.push('fuzzy-label');
       const ocr = avgConf(row, pick.start, pick.end);
       let confidence = pick.base * (0.6 + 0.4 * (ocr / 100));
-      if (pick.flags.includes('equals-norm')) confidence -= 6;
+      if (flags.includes('equals-norm')) confidence -= 6;
+      // a guess is never "clear": it stays low however well the digits were read
+      if (flags.length) confidence = Math.min(confidence, 49);
       confidence = Math.max(1, Math.min(100, Math.round(confidence)));
-      found.push({ key, value: Math.round(pick.value * 100) / 100, unit: UNITS[key], confidence, level: levelOf(confidence), flags: pick.flags, source: row.text.trim(), verified: 'none', labelMatch: 'exact' });
+      found.push({
+        key,
+        value: Math.round(pick.value * 100) / 100,
+        unit: UNITS[key],
+        confidence,
+        level: levelOf(confidence),
+        flags,
+        source: row.text.trim(),
+        verified: 'none',
+        labelMatch: hit?.fuzzy ? 'fuzzy' : 'exact',
+        ...(res.unitUnsure ? { altKey: res.unitUnsure } : {}),
+      });
     };
 
     // "SNA / SNB / ANB   82 / 79 / 3": several names, then as many numbers in the same order.
@@ -327,7 +425,7 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
     if (bare) {
       const nums = numbersIn(row, hits[hits.length - 1].end, row.text.length);
       if (nums.length === hits.length) {
-        hits.forEach((h, k) => emit(h.key, okAlone(h.key, nums[k]) ? { value: nums[k].value, base: 82, flags: [], start: nums[k].start, end: nums[k].end } : null));
+        hits.forEach((h, k) => emit(h.key, okAlone(h.key, nums[k]) ? { value: nums[k].value, base: 82, flags: [], start: nums[k].start, end: nums[k].end, unit: nums[k].unit } : null, h, nums));
         return;
       }
     }
@@ -335,11 +433,11 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
     hits.forEach((h, k) => {
       // A name repeated for the same measurement ("IMPA (L1-GoMe)") shares the numbers after the last of them.
       if (k + 1 < hits.length && hits[k + 1].key === h.key) return;
-      const nums = numbersIn(row, h.end, segEnd(k));
-      emit(h.key, pickValue(h.key, nums, roles));
+      const nums = numbersIn(row, h.end, segEnd(k), roles?.length ?? 0);
+      emit(h.key, pickValue(h.key, nums, roles), h, nums);
       // "U1-NA 22.0 ° 4.0 mm": one name, the angle and the distance side by side. The distance is taken only when it says "mm".
       const mate = DISTANCE_MATE[h.key];
-      if (mate && !hits.some((x) => x.key === mate)) emit(mate, pickValue(mate, nums.filter((n) => n.unit === 'mm'), null));
+      if (mate && !hits.some((x) => x.key === mate)) emit(mate, pickValue(mate, nums.filter((n) => n.unit === 'mm'), null), h, nums);
     });
     // The numbers may be on the next row when this row holds only the name (cells read as separate lines).
     hits.forEach((h) => {
@@ -347,7 +445,7 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
       if (hits.length !== 1 || rows[i + 1] === undefined) return;
       const next = rows[i + 1];
       if (labelHits(next.text, false).length || headerRoles(next.text)) return;
-      const nums = numbersIn(next, 0, next.text.length);
+      const nums = numbersIn(next, 0, next.text.length, roles?.length ?? 0);
       if (!nums.length) return;
       const pick = pickValue(h.key, nums, roles);
       if (pick) {
