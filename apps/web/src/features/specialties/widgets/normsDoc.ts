@@ -18,7 +18,7 @@ const noteFor = (r: NormRow): string | undefined => NORM_REVIEW_NOTES[`${r.widge
 export function renderNormsMarkdown(): string {
   const out: string[] = [];
   out.push('# Clinical norms and wording: for the owner’s review', '');
-  out.push('> **Status: NOT YET SIGNED OFF.** This file lists every number and every sentence the clinical widgets use to describe a reading. It is generated from `apps/web/src/features/specialties/widgets/norms*.ts` (a test fails if the two drift apart). Please read it as a dentist, mark anything you disagree with, and the numbers will be changed in those files.', '');
+  out.push('> **Status: NOT YET SIGNED OFF.** This file lists every number and every sentence the clinical widgets use to describe a reading. It is generated from `apps/web/src/features/specialties/widgets/tools/*.tool.ts` (a test fails if the two drift apart). Please read it as a dentist, mark anything you disagree with, and the numbers will be changed in those files.', '');
   out.push('## How the app uses these values', '');
   out.push(
     '- **Normal** is either `mean ± 1 SD` or a `low to high` range. A reading outside it is shown as **High** or **Low**; more than 2 SD (or more than one extra range-width) outside is shown as **marked**.',

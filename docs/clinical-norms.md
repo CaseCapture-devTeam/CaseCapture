@@ -1,6 +1,6 @@
 # Clinical norms and wording: for the owner’s review
 
-> **Status: NOT YET SIGNED OFF.** This file lists every number and every sentence the clinical widgets use to describe a reading. It is generated from `apps/web/src/features/specialties/widgets/norms*.ts` (a test fails if the two drift apart). Please read it as a dentist, mark anything you disagree with, and the numbers will be changed in those files.
+> **Status: NOT YET SIGNED OFF.** This file lists every number and every sentence the clinical widgets use to describe a reading. It is generated from `apps/web/src/features/specialties/widgets/tools/*.tool.ts` (a test fails if the two drift apart). Please read it as a dentist, mark anything you disagree with, and the numbers will be changed in those files.
 
 ## How the app uses these values
 
