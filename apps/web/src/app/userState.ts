@@ -5,6 +5,7 @@ import { startSync, stopSync } from '@/features/sync/engine';
 import { startBilling, stopBilling } from '@/features/billing/lifecycle';
 import { startDrive, stopDrive } from '@/features/drive/lifecycle';
 import { useSession } from '@/features/auth/session';
+import { resetOverlayStores } from './signOutReset';
 import { startContentRefresh, stopContentRefresh } from '@/features/content/store';
 import { kvGet, kvSet } from '@/storage/db';
 import { doctorToSeed } from '@/lib/text';
@@ -48,6 +49,8 @@ async function seedDoctorName() {
 }
 
 export function resetUserState() {
+  // Whatever pop-up or menu was open belongs to the screen that is going away (never "open" at the next sign-in).
+  resetOverlayStores();
   stopSync();
   stopDrive();
   stopBilling();

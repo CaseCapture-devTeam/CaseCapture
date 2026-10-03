@@ -119,6 +119,13 @@ const useConfirmStore = create<{ queue: ConfirmReq[]; push: (r: ConfirmReq) => v
   shift: () => set((s) => ({ queue: s.queue.slice(1) })),
 }));
 
+/** Drop every waiting question (each answers "no", so nobody keeps waiting): used when the dentist signs out. */
+export function dismissAllConfirms(): void {
+  const { queue } = useConfirmStore.getState();
+  useConfirmStore.setState({ queue: [] });
+  for (const r of queue) r.resolve(false);
+}
+
 export function confirmDialog(opts: Omit<ConfirmReq, 'resolve'>): Promise<boolean> {
   return new Promise((resolve) => useConfirmStore.getState().push({ ...opts, resolve }));
 }

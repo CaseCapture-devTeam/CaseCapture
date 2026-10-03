@@ -10,6 +10,7 @@ import { startAppUpdate } from './app/appUpdate';
 import { UpdateBanner } from './app/UpdateBanner';
 import { AppShell } from './app/AppShell';
 import { loadUserState, resetUserState } from './app/userState';
+import { startSignOutReset } from './app/signOutReset';
 import { ConfirmHost, ToastHost } from './ui/overlays';
 import { ErrorBoundary, PageBoundary, RouteError } from './ui/ErrorBoundary';
 import { startGlobalErrors } from './lib/globalErrors';
@@ -213,6 +214,7 @@ startAppUpdate();
 startKeyboardSafe();
 startGlobalErrors();
 startSession();
+startSignOutReset();
 startAppConfig();
 // Catch the browser's "install this app" offer early, for the Install button in the side menu.
 startInstall();

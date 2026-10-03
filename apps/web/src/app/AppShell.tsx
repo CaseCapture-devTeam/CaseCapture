@@ -1,11 +1,12 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { ChevronDown, CirclePlay, Crown, FolderOpen, Home, Languages, LayoutTemplate, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, UserCog, X } from 'lucide-react';
 import { PageHeaderSlotProvider, cx } from '@/ui/primitives';
 import { Menu } from '@/ui/overlays';
+import { useExitPresence } from '@/ui/useExitPresence';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { setLang } from '@/i18n';
 import { useMediaQuery } from '@/lib/hooks';
@@ -56,6 +57,26 @@ const NAV = [
 /** Shown to every staff role (owner, manager, payments, …). The server checks the role and permissions on every call as well. */
 const ADMIN_NAV = { to: '/admin', icon: ShieldCheck, key: 'nav.admin', end: false } as const;
 
+/** How long the menu stays in the page after it closed, so it can slide out (a little more than the slide itself). */
+const MENU_EXIT_MS = 200;
+
+/**
+ * Whether the menu is open, as the shell sees it. The menu always starts closed when the shell mounts (after a log-in, say) and
+ * is closed again when the shell goes away (a log-out from inside the menu): it never survives a sign-out. The reset runs in a
+ * layout effect, so it lands before the first paint, and until it ran the shell reports "closed" even if the store still says open.
+ */
+function useMenuOpen(): boolean {
+  const open = useNavMenu((s) => s.open);
+  const [armed, setArmed] = useState(false);
+  useLayoutEffect(() => {
+    const { hide } = useNavMenu.getState();
+    hide();
+    setArmed(true);
+    return hide;
+  }, []);
+  return armed && open;
+}
+
 export function AppShell() {
   const { t } = useTranslation();
   const loc = useLocation();
@@ -67,7 +88,7 @@ export function AppShell() {
   // What every page header shows at the end of its title row on a phone (nothing inside a case: its top bar has its own sync icon).
   const pageSlot = useMemo(() => (inEditor ? null : <PhoneStatus />), [inEditor]);
   const isLg = useMediaQuery('(min-width: 1024px)');
-  const menuOpen = useNavMenu((s) => s.open);
+  const menuOpen = useMenuOpen();
   const showMenu = useNavMenu((s) => s.show);
   const hideMenu = useNavMenu((s) => s.hide);
   const [collapsed, setCollapsed] = useState(() => {
@@ -163,7 +184,7 @@ export function AppShell() {
         </nav>
       )}
 
-      <MenuPanel navItems={navItems} onNewCase={showNew} onLogout={logout} />
+      <MenuPanel open={menuOpen} navItems={navItems} onNewCase={showNew} onLogout={logout} />
       {/* The support bubble; inside a case on a phone it gives way to the page (the menu still has a Support entry). */}
       <SupportHost />
     </div>
@@ -361,9 +382,8 @@ function RailBody({
  * It reuses the rail's items. Esc or a tap outside closes it, focus stays inside while it is open and returns afterwards,
  * and it slides in from the start side (left in English, right in Arabic).
  */
-function MenuPanel({ navItems, onNewCase, onLogout }: { navItems: readonly NavItem[]; onNewCase: () => void; onLogout: () => void }) {
+function MenuPanel({ open, navItems, onNewCase, onLogout }: { open: boolean; navItems: readonly NavItem[]; onNewCase: () => void; onLogout: () => void }) {
   const { t, i18n } = useTranslation();
-  const open = useNavMenu((s) => s.open);
   const side = useNavMenu((s) => s.side);
   const setOpen = useNavMenu((s) => s.set);
   const calm = useReducedMotion();
@@ -371,61 +391,61 @@ function MenuPanel({ navItems, onNewCase, onLogout }: { navItems: readonly NavIt
   // The start side is the left in English and the right in Arabic; the end side is the opposite one.
   const fromRight = (side === 'start') === rtl;
   const from = fromRight ? '100%' : '-100%';
+  // In the page while open and for a moment after it closed (the slide-out), then gone: a timer decides, not the animation
+  // library, so a closed menu can never stay on screen (see useExitPresence). The animation only follows `open`.
+  const shown = useExitPresence(open, calm ? 0 : MENU_EXIT_MS);
 
   return (
     <RDialog.Root open={open} onOpenChange={setOpen}>
-      <AnimatePresence>
-        {open && (
-          <RDialog.Portal forceMount>
-            <RDialog.Overlay asChild forceMount>
-              <motion.div
-                className="fixed inset-0 z-[var(--z-drawer)] bg-[rgb(8_12_18/0.55)]"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: calm ? 0 : 0.16 }}
-              />
-            </RDialog.Overlay>
-            <RDialog.Content asChild forceMount aria-describedby={undefined}>
-              <motion.aside
-                data-side={side}
-                className={cx(
-                  'fixed inset-y-0 z-[var(--z-drawer)] flex w-[min(288px,86vw)] flex-col bg-rail px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-lg outline-none',
-                  side === 'end' ? 'end-0' : 'start-0',
-                )}
-                initial={{ x: from }}
-                animate={{ x: 0 }}
-                exit={{ x: from, transition: { duration: calm ? 0 : 0.14, ease: 'easeIn' } }}
-                transition={{ duration: calm ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] }}
-              >
-                <RDialog.Title className="sr-only">{t('nav.menu')}</RDialog.Title>
-                <RDialog.Close asChild>
-                  <button
-                    type="button"
-                    aria-label={t('common.close')}
-                    title={t('common.close')}
-                    className={cx(
-                      'absolute top-[max(0.75rem,env(safe-area-inset-top))] grid size-11 place-items-center rounded-xl text-rail-text transition-colors duration-150 hover:bg-rail-active/70 hover:text-white',
-                      side === 'end' ? 'start-2' : 'end-2',
-                    )}
-                  >
-                    <X className="size-5" />
-                  </button>
-                </RDialog.Close>
-                <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto">
-                  <RailBody
-                    compact={false}
-                    navItems={navItems}
-                    onNewCase={onNewCase}
-                    onNavigate={() => setOpen(false)}
-                    onLogout={onLogout}
-                  />
-                </div>
-              </motion.aside>
-            </RDialog.Content>
-          </RDialog.Portal>
-        )}
-      </AnimatePresence>
+      {shown && (
+        <RDialog.Portal forceMount>
+          <RDialog.Overlay asChild forceMount>
+            <motion.div
+              className={cx('fixed inset-0 z-[var(--z-drawer)] bg-[rgb(8_12_18/0.55)]', !open && 'pointer-events-none')}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: open ? 1 : 0 }}
+              transition={{ duration: calm ? 0 : 0.16 }}
+            />
+          </RDialog.Overlay>
+          <RDialog.Content asChild forceMount aria-describedby={undefined}>
+            <motion.aside
+              data-side={side}
+              className={cx(
+                'fixed inset-y-0 z-[var(--z-drawer)] flex w-[min(288px,86vw)] flex-col bg-rail px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-lg outline-none',
+                side === 'end' ? 'end-0' : 'start-0',
+                !open && 'pointer-events-none',
+              )}
+              initial={{ x: from }}
+              animate={{ x: open ? 0 : from }}
+              transition={open ? { duration: calm ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] } : { duration: calm ? 0 : 0.14, ease: 'easeIn' }}
+            >
+              <RDialog.Title className="sr-only">{t('nav.menu')}</RDialog.Title>
+              <RDialog.Close asChild>
+                <button
+                  type="button"
+                  aria-label={t('common.close')}
+                  title={t('common.close')}
+                  className={cx(
+                    'absolute top-[max(0.75rem,env(safe-area-inset-top))] grid size-11 place-items-center rounded-xl text-rail-text transition-colors duration-150 hover:bg-rail-active/70 hover:text-white',
+                    side === 'end' ? 'start-2' : 'end-2',
+                  )}
+                >
+                  <X className="size-5" />
+                </button>
+              </RDialog.Close>
+              <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto">
+                <RailBody
+                  compact={false}
+                  navItems={navItems}
+                  onNewCase={onNewCase}
+                  onNavigate={() => setOpen(false)}
+                  onLogout={onLogout}
+                />
+              </div>
+            </motion.aside>
+          </RDialog.Content>
+        </RDialog.Portal>
+      )}
     </RDialog.Root>
   );
 }
