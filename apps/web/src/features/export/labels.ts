@@ -26,6 +26,17 @@ export interface DeckLabels {
   years: string;
   thankYou: string;
   caseType: string;
+  /** Patient-friendly and story slides. */
+  before: string;
+  whatWeDid: string;
+  after: string;
+  result: string;
+  yourSmile: string;
+  noPhotoYet: string;
+  /** Journal style. */
+  figure: string;
+  references: string;
+  referencePlaceholders: string[];
 }
 
 const en: DeckLabels = {
@@ -55,6 +66,19 @@ const en: DeckLabels = {
   years: 'years',
   thankYou: 'Thank you',
   caseType: 'Case type',
+  before: 'Before',
+  whatWeDid: 'What we did',
+  after: 'After',
+  result: 'The result',
+  yourSmile: 'Your treatment story',
+  noPhotoYet: 'No photo added yet',
+  figure: 'Figure',
+  references: 'References',
+  referencePlaceholders: [
+    '[1] Author A, Author B. Title of the article. Journal name. Year;Volume(Issue):Pages.',
+    '[2] Author C. Title of the book. Edition. City: Publisher; Year.',
+    '[3] Author D, Author E. Title of the article. Journal name. Year;Volume(Issue):Pages.',
+  ],
 };
 
 const ar: DeckLabels = {
@@ -84,6 +108,19 @@ const ar: DeckLabels = {
   years: 'سنة',
   thankYou: 'شكرًا لكم',
   caseType: 'نوع الحالة',
+  before: 'قبل',
+  whatWeDid: 'ما قمنا به',
+  after: 'بعد',
+  result: 'النتيجة',
+  yourSmile: 'قصة علاجك',
+  noPhotoYet: 'لم تُضف صورة بعد',
+  figure: 'شكل',
+  references: 'المراجع',
+  referencePlaceholders: [
+    '[1] المؤلف أ، المؤلف ب. عنوان المقال. اسم المجلة. السنة؛المجلد(العدد):الصفحات.',
+    '[2] المؤلف ج. عنوان الكتاب. الطبعة. المدينة: الناشر؛ السنة.',
+    '[3] المؤلف د، المؤلف هـ. عنوان المقال. اسم المجلة. السنة؛المجلد(العدد):الصفحات.',
+  ],
 };
 
 export const deckLabels = (lang: 'en' | 'ar') => (lang === 'ar' ? ar : en);

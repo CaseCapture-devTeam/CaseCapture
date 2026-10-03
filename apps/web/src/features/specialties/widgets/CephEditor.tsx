@@ -1,0 +1,60 @@
+/**
+ * The Cephalometric widget: the usual schema form, with a "Read values from a tracing" action on top. The action reads the printed
+ * values of a ceph analysis report on the device (see CephReadDialog) and fills the ticked ones through this editor's normal
+ * `onChange`, so one Apply is one undo step and is saved like any other edit.
+ */
+import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ScanText } from 'lucide-react';
+import { useEditor } from '@/app/stores';
+import { useGlobalFeatures } from '@/features/appconfig/store';
+import { CEPH_KEYS, type CephKey } from '@/features/photos/cephParse';
+import { Button } from '@/ui/primitives';
+import { toast } from '@/ui/overlays';
+import { CephReadDialog, type CephRead } from './CephReadDialog';
+import type { WidgetEditorProps } from './editors';
+import { parseWidgetData } from './schema';
+import { CEPH_SCHEMA } from './schemas';
+import { schemaEditor } from './SchemaWidgetEditor';
+
+const CephForm = schemaEditor(CEPH_SCHEMA);
+
+export function CephEditor(props: WidgetEditorProps<unknown> & { read?: CephRead }) {
+  const { read, ...editorProps } = props;
+  const { t } = useTranslation();
+  const ocrOn = useGlobalFeatures().ocr;
+  const [open, setOpen] = useState(false);
+  const data = useMemo(() => parseWidgetData(CEPH_SCHEMA, props.value), [props.value]);
+  const current = useMemo(() => {
+    const out: Partial<Record<CephKey, number>> = {};
+    for (const k of CEPH_KEYS) if (typeof data[k] === 'number') out[k] = data[k] as number;
+    return out;
+  }, [data]);
+
+  const apply = (values: Partial<Record<CephKey, number>>) => {
+    const keys = CEPH_KEYS.filter((k) => values[k] !== undefined);
+    if (!keys.length) return;
+    const next: Record<string, unknown> = { ...data };
+    for (const k of keys) next[k] = values[k];
+    props.onChange(next);
+    toast(t('cephRead.applied', { count: keys.length }), { tone: 'ok', action: { label: t('common.undo'), run: () => useEditor.getState().undo() } });
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      {ocrOn && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius)] border border-accent/30 bg-accent-soft px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-[14px] font-bold text-ink">{t('cephRead.banner')}</div>
+            <p className="text-[12.5px] text-ink-2">{t('cephRead.hint')}</p>
+          </div>
+          <Button variant="secondary" icon={<ScanText className="size-4" />} onClick={() => setOpen(true)} className="min-h-11">
+            {t('cephRead.action')}
+          </Button>
+        </div>
+      )}
+      <CephForm {...editorProps} />
+      <CephReadDialog open={open} onOpenChange={setOpen} current={current} onApply={apply} specialty={props.specialty} read={read} />
+    </div>
+  );
+}

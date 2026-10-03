@@ -44,6 +44,9 @@ async function render() {
   await act(async () => root!.render(<MemoryRouter><SubscriptionPage /></MemoryRouter>));
 }
 
+/** The whole page header block: heading row (inside the title block) and the actions. */
+const pageHeader = (heading: HTMLElement) => heading.parentElement!.parentElement!.parentElement!;
+
 describe('Plans page', () => {
   it('puts the invite chip beside the page heading, above the plan sections, and no longer a card at the bottom', async () => {
     await render();
@@ -53,7 +56,7 @@ describe('Plans page', () => {
     const heading = host!.querySelector('h1')!;
     expect(heading).not.toBeNull();
     // In the same header block as the heading, and before the status hero and everything else.
-    expect(heading.parentElement!.parentElement!.contains(chip)).toBe(true);
+    expect(pageHeader(heading).contains(chip)).toBe(true);
     for (const stub of ['hero', 'tracks', 'plans', 'requests', 'history']) {
       expect(chip.compareDocumentPosition(host!.querySelector(`[data-stub="${stub}"]`)!) & Node.DOCUMENT_POSITION_FOLLOWING, stub).toBeTruthy();
     }
@@ -65,7 +68,7 @@ describe('Plans page', () => {
     useReferral.setState({ data: { ...READY, enabled: false, code: null, link: null } });
     await render();
     expect(host!.querySelector('[data-invite-chip]')).toBeNull();
-    const header = host!.querySelector('h1')!.parentElement!.parentElement!;
+    const header = pageHeader(host!.querySelector('h1')!);
     expect(header.children).toHaveLength(1);
   });
 });

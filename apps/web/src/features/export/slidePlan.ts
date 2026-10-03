@@ -4,7 +4,7 @@ import type { DeckContext } from './context';
 import { catPhotos } from './context';
 import { widgetSlides } from '@/features/specialties/widgets/slides';
 
-export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'record' | 'widget';
+export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'record' | 'widget' | 'before' | 'after' | 'references';
 
 export interface SlideEntry {
   id: string;
@@ -25,10 +25,15 @@ export function hasRationale(ctx: DeckContext) {
   return ctx.c.plan.some((r) => r.values.some((v) => (ctx.c.justify[justifyKey(r.label, v)] || '').trim()));
 }
 
-/** Default slide order for the case, before the user's reordering. */
+/**
+ * Default slide order for the case, before the user's reordering: cover, notes (when included), one slide per photo category,
+ * the clinical records (one entry per widget with data), problem list, plan, rationale (when there is one), treatment steps,
+ * then the during and final photo records.
+ */
 export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[] {
   const { c, sp, L } = ctx;
   const out: Omit<SlideEntry, 'title' | 'hidden'>[] = [];
+  if (ctx.look?.patient) return patientSlides(ctx);
   out.push({ id: 'cover', kind: 'cover', defaultTitle: c.patient.name || 'Case overview', pages: 1, note: 'Patient · findings · photos · problem list · steps' });
   if (c.notes.include) {
     const pages = Math.ceil(Math.max(4, Math.min(60, c.notes.rows || 12)) / 6);
@@ -38,31 +43,75 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
     const n = catPhotos(ctx, cat.id).length;
     if (n) out.push({ id: `photos:${cat.id}`, kind: 'photos', ref: cat.id, defaultTitle: cat.label, pages: 1, note: `${n} photo${n > 1 ? 's' : ''}` });
   });
+  // Clinical records (tooth chart, cephalometric table...) come right after the case photos and before the problem list, the same
+  // order as the editor steps: findings, clinical records, problem list, plan.
+  widgetSlides(ctx).forEach((w) => out.push({ id: `widget:${w.id}`, kind: 'widget', ref: w.id, defaultTitle: w.title, pages: w.pages }));
   out.push({ id: 'problem', kind: 'problem', defaultTitle: sp.titles.problem || 'Problem list', pages: 1 });
   out.push({ id: 'plan', kind: 'plan', defaultTitle: sp.titles.plan || 'Treatment plan', pages: 1 });
   if (hasRationale(ctx)) out.push({ id: 'justify', kind: 'justify', defaultTitle: L.rationaleTitle, pages: 1 });
   out.push({ id: 'steps', kind: 'steps', defaultTitle: sp.titles.steps || 'Treatment steps', pages: 1 });
-  widgetSlides(ctx).forEach((w) => out.push({ id: `widget:${w.id}`, kind: 'widget', ref: w.id, defaultTitle: w.title, pages: w.pages }));
   const dCat = ctx.cats.find((x) => x.kind === 'during');
   const fCat = ctx.cats.find((x) => x.kind === 'final');
   if (dCat) out.push({ id: 'record:during', kind: 'record', ref: dCat.id, defaultTitle: dCat.label, pages: 1, note: catPhotos(ctx, dCat.id).length ? undefined : 'Click-to-add frames' });
   if (fCat) out.push({ id: 'record:final', kind: 'record', ref: fCat.id, defaultTitle: fCat.label, pages: 1, note: catPhotos(ctx, fCat.id).length ? undefined : 'Click-to-add frames' });
+  // The journal style closes with a References slide (the lines are the dentist's own, kept on the case).
+  if (ctx.look?.journal) out.push({ id: 'references', kind: 'references', defaultTitle: L.references, pages: 1, note: 'Editable lines' });
   return out;
 }
 
-/** Apply the user's order: known ids in their order; new ids slot in after their default predecessor. */
+/**
+ * The patient-friendly deck: a cover, then Before, What we did, After. Nothing clinical: no notes, photo tables, clinical records,
+ * problem list, plan or rationale. (The dentist can still reorder, hide and rename these slides like any others.)
+ */
+function patientSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[] {
+  const { c, L } = ctx;
+  const out: Omit<SlideEntry, 'title' | 'hidden'>[] = [];
+  out.push({ id: 'cover', kind: 'cover', defaultTitle: c.patient.name || L.yourSmile, pages: 1 });
+  out.push({ id: 'before', kind: 'before', defaultTitle: L.before, pages: 1 });
+  if (ctx.phases.some((p) => p.items.length)) out.push({ id: 'steps', kind: 'steps', defaultTitle: L.whatWeDid, pages: 1 });
+  out.push({ id: 'after', kind: 'after', defaultTitle: L.after, pages: 1 });
+  return out;
+}
+
+const isWidget = (id: string) => id.startsWith('widget:');
+
+/**
+ * Where a clinical slide that is missing from a saved order goes so the clinical records stay together: right after the nearest
+ * earlier clinical slide the order already holds, else right before the nearest later one. -1 when the order holds no clinical
+ * slide at all (the caller then uses the ordinary rule).
+ */
+function besideClinicalSibling(defaults: string[], i: number, result: string[]): number {
+  for (let j = i - 1; j >= 0; j--) {
+    const k = isWidget(defaults[j]) ? result.indexOf(defaults[j]) : -1;
+    if (k >= 0) return k + 1;
+  }
+  for (let j = i + 1; j < defaults.length; j++) {
+    const k = isWidget(defaults[j]) ? result.indexOf(defaults[j]) : -1;
+    if (k >= 0) return k;
+  }
+  return -1;
+}
+
+/**
+ * Apply the user's order: known ids in their order. A new id slots in after its default predecessor, except a clinical slide,
+ * which slots in next to a clinical slide the saved order already holds (so the records filled in later never split up); with no
+ * clinical slide in the saved order it follows its default predecessor, which puts it after the photos and before the problem list.
+ */
 export function orderIds(defaults: string[], user: string[]): string[] {
   const known = new Set(defaults);
   const result = user.filter((id) => known.has(id));
   const placed = new Set(result);
   defaults.forEach((id, i) => {
     if (placed.has(id)) return;
-    let at = 0;
-    for (let j = i - 1; j >= 0; j--) {
-      const k = result.indexOf(defaults[j]);
-      if (k >= 0) {
-        at = k + 1;
-        break;
+    let at = isWidget(id) ? besideClinicalSibling(defaults, i, result) : -1;
+    if (at < 0) {
+      at = 0;
+      for (let j = i - 1; j >= 0; j--) {
+        const k = result.indexOf(defaults[j]);
+        if (k >= 0) {
+          at = k + 1;
+          break;
+        }
       }
     }
     result.splice(at, 0, id);

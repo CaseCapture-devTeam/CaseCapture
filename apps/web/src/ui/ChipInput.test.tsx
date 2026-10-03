@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@/i18n';
 import { useLearning } from '@/features/learning/engine';
+import { wrapLayout } from '@/test/chipLayout';
 import { ChipInput, type ChipValue } from './ChipInput';
 
 let root: Root | null = null;
@@ -297,6 +298,7 @@ describe('ChipInput edit and reorder', () => {
 
   describe('dragging', () => {
     const origRect = HTMLLIElement.prototype.getBoundingClientRect;
+    const origListRect = HTMLUListElement.prototype.getBoundingClientRect;
     beforeEach(() => {
       // One row, 50x30 chips every 60px, in their current DOM order.
       HTMLLIElement.prototype.getBoundingClientRect = function (this: HTMLLIElement) {
@@ -306,6 +308,7 @@ describe('ChipInput edit and reorder', () => {
     });
     afterEach(() => {
       HTMLLIElement.prototype.getBoundingClientRect = origRect;
+      HTMLUListElement.prototype.getBoundingClientRect = origListRect;
       vi.useRealTimers();
     });
     const ptr = (target: EventTarget, type: string, x: number, y: number, pointerType = 'mouse') =>
@@ -367,6 +370,291 @@ describe('ChipInput edit and reorder', () => {
       ptr(window, 'pointermove', 5, 10, 'touch');
       ptr(window, 'pointerup', 5, 10, 'touch');
       expect(texts()).toEqual(['C', 'A', 'B']);
+    });
+
+    // Narrow phone: every chip fills a whole row, so the rows stack (200x30 boxes, 40px apart, in DOM order).
+    const stackRects = () => {
+      HTMLLIElement.prototype.getBoundingClientRect = function (this: HTMLLIElement) {
+        const y = [...this.parentElement!.children].indexOf(this) * 40;
+        return { left: 0, right: 200, top: y, bottom: y + 30, width: 200, height: 30, x: 0, y, toJSON: () => ({}) } as DOMRect;
+      };
+    };
+    const touchmove = (target: EventTarget, cancelable = true) => {
+      const e = new Event('touchmove', { bubbles: true, cancelable });
+      target.dispatchEvent(e);
+      return e;
+    };
+    const holdAndRelease = (main: HTMLElement, x: number, y: number, moves: [number, number][]) => {
+      ptr(main, 'pointerdown', x, y, 'touch');
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      for (const [mx, my] of moves) ptr(window, 'pointermove', mx, my, 'touch');
+      const [ex, ey] = moves.length ? moves[moves.length - 1]! : [x, y];
+      ptr(window, 'pointerup', ex, ey, 'touch');
+    };
+
+    // x never changes (x = 50 is left of every chip's centre, where the old row-and-x rule could never reach a later slot);
+    // the finger only goes straight down, through the chips in between.
+    const straightDown: { to: string; moves: [number, number][]; expected: string[] }[] = [
+      { to: 'the middle of the next chip', moves: [[50, 40], [50, 60]], expected: ['B', 'A', 'C'] },
+      { to: 'the last chip', moves: [[50, 40], [50, 60], [50, 100]], expected: ['B', 'C', 'A'] },
+    ];
+    for (const { to, moves, expected } of straightDown) {
+      it(`touch, stacked chips: a long press then a purely vertical move down to ${to} reorders`, () => {
+        vi.useFakeTimers();
+        stackRects();
+        const el = mount(<Reorder initial={three} />);
+        holdAndRelease(mainOf(el, 'A'), 50, 10, moves);
+        expect(texts()).toEqual(expected);
+      });
+    }
+
+    it('touch, stacked chips: a purely vertical move upwards also reorders', () => {
+      vi.useFakeTimers();
+      stackRects();
+      const el = mount(<Reorder initial={three} />);
+      holdAndRelease(mainOf(el, 'C'), 150, 90, [[150, 60], [150, 40], [150, 5]]); // x = 150 is right of the centres
+      expect(texts()).toEqual(['C', 'A', 'B']);
+    });
+
+    it.each([
+      ['A', 10, 28],
+      ['A', 40, 29],
+      ['B', 70, 28],
+      ['B', 100, 29],
+    ])('touch, two chips on one row: a long press on %s (x %i, y %i) released without moving leaves the order alone', (name, x, y) => {
+      vi.useFakeTimers();
+      const el = mount(<Reorder initial={[{ text: 'A' }, { text: 'B' }]} />);
+      ptr(mainOf(el, name), 'pointerdown', x, y, 'touch');
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(document.body.querySelector('.fixed')).not.toBeNull(); // the chip was picked up
+      ptr(window, 'pointerup', x, y, 'touch');
+      expect(texts()).toEqual(['A', 'B']);
+    });
+
+    // A phone-width list that wraps like the real one: 340px wide, chips 30px tall with a 6px gap, each as wide as its name says,
+    // laid out in their current DOM order (so the placeholder of a lifted chip sits where it is dropped), mirrored in RTL.
+    const LIST_W = 340;
+    const wrapRects = (widths: Record<string, number>) => {
+      const layout = (li: HTMLElement) => {
+        const items = [...li.parentElement!.children] as HTMLElement[];
+        const rtl = li.closest('[dir]')?.getAttribute('dir') === 'rtl';
+        return wrapLayout(items.map((n) => widths[n.textContent!.trim()]!), LIST_W, rtl)[items.indexOf(li)]!;
+      };
+      HTMLLIElement.prototype.getBoundingClientRect = function (this: HTMLLIElement) {
+        const b = layout(this);
+        return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.right - b.left, height: b.bottom - b.top, x: b.left, y: b.top, toJSON: () => ({}) } as DOMRect;
+      };
+      HTMLUListElement.prototype.getBoundingClientRect = function () {
+        return { left: 0, right: LIST_W, top: 0, bottom: 200, width: LIST_W, height: 200, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      };
+    };
+    const domOrder = (el: HTMLElement) => [...el.querySelectorAll('ul li')].map((li) => li.textContent!.trim()).join('');
+    const boxOf = (el: HTMLElement, name: string) => chip(el, name).getBoundingClientRect();
+    const pickUp = (main: HTMLElement, x: number, y: number) => {
+      ptr(main, 'pointerdown', x, y, 'touch');
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+    };
+    const named = (names: string, widths: number[]): [ChipValue[], Record<string, number>] => [
+      [...names].map((text) => ({ text })),
+      Object.fromEntries([...names].map((n, i) => [n, widths[i]!])),
+    ];
+
+    describe.each([false, true])('wrapping rows of mixed chips (rtl = %s)', (rtl) => {
+      const mixed = (names: string, widths: number[]) => {
+        const [initial, sizes] = named(names, widths);
+        wrapRects(sizes);
+        return mount(<Reorder initial={initial} rtl={rtl} />);
+      };
+      const ahead = (fromStart: number) => (rtl ? LIST_W - fromStart : fromStart); // x measured from the start edge, in reading direction
+
+      it('[A B]/[L]: holding L with the finger resting above the list (between A and B) goes to the first place and stays there, not back and forth', () => {
+        vi.useFakeTimers();
+        const el = mixed('ABL', [100, 100, 340]);
+        pickUp(mainOf(el, 'L'), ahead(20), 45);
+        const seen: string[] = [];
+        // The finger rests, trembling by a pixel; between the centres of A (50) and B (156), above the first row.
+        for (const [x, y] of [[100, -15], [100, -15], [101, -16], [100, -15], [99, -14], [100, -15], [100, -15], [100, -15]] as const) {
+          ptr(window, 'pointermove', ahead(x), y, 'touch');
+          seen.push(domOrder(el));
+        }
+        expect(seen.slice(2)).toEqual(Array(6).fill('LAB')); // two moves at most to get there, then nothing changes any more
+        ptr(window, 'pointerup', ahead(100), -15, 'touch');
+        expect(texts()).toEqual(['L', 'A', 'B']);
+      });
+
+      // Press a chip, do not move, let go: nothing moves, wherever on the chip the finger was.
+      it.each([
+        ['[A]/[b c]/[D]', 'AbcD', [300, 100, 100, 300]],
+        ['[L]/[b c]', 'Lbc', [340, 100, 100]],
+        ['[a b]/[L]/[c d]', 'abLcd', [100, 100, 340, 100, 100]],
+        ['[a B]/[D]', 'aBD', [60, 200, 200]],
+      ])('%s: a long press on any chip released without moving leaves the order alone', (_name, names, widths) => {
+        vi.useFakeTimers();
+        for (const name of names) {
+          const el = mixed(names, widths as number[]);
+          const b = boxOf(el, name);
+          const points = [
+            [b.left + 2, b.top + 2],
+            [b.right - 2, b.top + 2],
+            [b.left + 2, b.bottom - 1],
+            [b.right - 2, b.bottom - 1],
+            [(b.left + b.right) / 2, b.bottom - 1],
+            [(b.left + b.right) / 2, (b.top + b.bottom) / 2],
+          ] as const;
+          for (const [x, y] of points) {
+            pickUp(mainOf(el, name), x, y);
+            expect(document.body.querySelector('.fixed')).not.toBeNull(); // picked up
+            ptr(window, 'pointerup', x, y, 'touch');
+            expect(texts()).toEqual([...names]);
+          }
+          act(() => root!.unmount());
+          host!.remove();
+        }
+      });
+
+      it('[a B]/[D]: moving straight down onto D and resting there gives one stable place', () => {
+        vi.useFakeTimers();
+        const el = mixed('aBD', [60, 200, 200]);
+        pickUp(mainOf(el, 'a'), ahead(10), 10);
+        const seen: string[] = [];
+        for (const y of [36, 44, 44, 44, 50, 56, 56, 60]) {
+          ptr(window, 'pointermove', ahead(20), y, 'touch'); // left of D's middle, in reading direction
+          seen.push(domOrder(el));
+        }
+        expect(new Set(seen)).toEqual(new Set(['BaD'])); // fits beside the lone chip, so x decides: before D
+        ptr(window, 'pointerup', ahead(20), 60, 'touch');
+        expect(texts()).toEqual(['B', 'a', 'D']);
+      });
+
+      it('[A]/[B] with 140 + 198 in a 340px list: they are stacked (the 6px gap between chips counts), so a straight drag down from A at any x moves it after B', () => {
+        vi.useFakeTimers();
+        for (const x of [10, 50, 98, 130]) {
+          const el = mixed('AB', [140, 198]);
+          el.querySelector('ul')!.style.columnGap = '6px'; // what the list's gap-1.5 gives in a browser (jsdom loads no stylesheet)
+          pickUp(mainOf(el, 'A'), ahead(x), 15);
+          for (const y of [30, 45, 60, 100, 140]) ptr(window, 'pointermove', ahead(x), y, 'touch'); // straight down, x never changes
+          ptr(window, 'pointerup', ahead(x), 140, 'touch');
+          expect(texts()).toEqual(['B', 'A']);
+          act(() => root!.unmount());
+          host!.remove();
+        }
+      });
+
+      it('[A]/[B] with 140 + 198: holding B, a straight drag up at any x moves it before A', () => {
+        vi.useFakeTimers();
+        for (const x of [10, 120, 190]) {
+          const el = mixed('AB', [140, 198]);
+          el.querySelector('ul')!.style.columnGap = '6px';
+          pickUp(mainOf(el, 'B'), ahead(x), 51);
+          for (const y of [40, 25, 10, -20, -60]) ptr(window, 'pointermove', ahead(x), y, 'touch');
+          ptr(window, 'pointerup', ahead(x), -60, 'touch');
+          expect(texts()).toEqual(['B', 'A']);
+          act(() => root!.unmount());
+          host!.remove();
+        }
+      });
+
+      it('[A]/[B]/[C d]: a finger resting where moving the chip re-flows the rows under it picks one place and keeps it', () => {
+        vi.useFakeTimers();
+        // Moving C changes which chips fit on which row, so slot after slot disagrees; the rest guard breaks the tie.
+        const el = mixed('ABCd', [146, 252, 146, 54]);
+        pickUp(mainOf(el, 'C'), ahead(20), 85);
+        const seen: string[] = [];
+        for (let k = 0; k < 8; k += 1) {
+          ptr(window, 'pointermove', ahead(126), 40, 'touch');
+          seen.push(domOrder(el));
+        }
+        expect(new Set(seen.slice(1)).size).toBe(1); // after the first move, repeated identical moves change nothing
+        const settled = seen[seen.length - 1]!;
+        ptr(window, 'pointerup', ahead(126), 40, 'touch');
+        expect(texts().join('')).toBe(settled);
+      });
+    });
+
+    describe('page scroll is blocked only while a chip is being dragged', () => {
+      const attach = (spy: { mock: { calls: readonly (readonly unknown[])[]; contexts: readonly unknown[] } }) =>
+        spy.mock.calls
+          .map((c, n) => ({ type: c[0], fn: c[1], passive: (c[2] as AddEventListenerOptions | undefined)?.passive, target: spy.mock.contexts[n] }))
+          .filter((c) => c.type === 'touchmove');
+
+      const checkBlocking = (el: HTMLElement) => {
+        const main = mainOf(el, 'A');
+        ptr(main, 'pointerdown', 10, 10, 'touch');
+        expect(touchmove(main).defaultPrevented).toBe(false); // waiting for the long press: a swipe still scrolls
+        act(() => {
+          vi.advanceTimersByTime(400);
+        });
+        expect(touchmove(main).defaultPrevented).toBe(true); // dragging: the page must not scroll
+        const notCancelable = new Event('touchmove', { bubbles: true, cancelable: false });
+        const spy = vi.spyOn(notCancelable, 'preventDefault');
+        main.dispatchEvent(notCancelable);
+        expect(spy).not.toHaveBeenCalled(); // a touch that can no longer be cancelled is left alone
+        ptr(window, 'pointerup', 10, 10, 'touch');
+        expect(touchmove(main).defaultPrevented).toBe(false); // released: scrolling is back
+      };
+
+      it('a cancelable touchmove on a chip is prevented only once the long press has fired', () => {
+        vi.useFakeTimers();
+        checkBlocking(mount(<Reorder initial={three} />));
+      });
+
+      it('the same holds for a field that was mounted empty and filled afterwards', () => {
+        vi.useFakeTimers();
+        const el = mount(<Reorder initial={[]} />);
+        expect(el.querySelector('ul')).toBeNull(); // no list yet, so nothing to hang a listener on but the outer box
+        type(el.querySelector('input')!, 'A, B, C,');
+        expect(texts()).toEqual(['A', 'B', 'C']);
+        checkBlocking(el);
+      });
+
+      it('one non-passive listener sits on the outer box from the start, none on window, and it is removed on unmount', () => {
+        vi.useFakeTimers();
+        const add = vi.spyOn(EventTarget.prototype, 'addEventListener');
+        const remove = vi.spyOn(EventTarget.prototype, 'removeEventListener');
+        // window's own method: vitest binds it to the window when the environment is set up, so a spy on the prototype above
+        // never sees a call made as window.addEventListener(...).
+        const windowAdd = vi.spyOn(window, 'addEventListener');
+        try {
+          const el = mount(<Reorder initial={three} />);
+          const blockers = attach(add).filter((c) => c.passive === false); // React's own root listener is passive
+          expect(blockers).toHaveLength(1);
+          const box = blockers[0]!.target as HTMLElement;
+          expect(el.contains(box)).toBe(true);
+          expect(box.querySelector('ul')).not.toBeNull();
+          expect(box.parentElement?.getAttribute('dir')).toBe('ltr'); // the ChipInput's own outer box, not the <ul>
+
+          // Picking up, dragging and dropping never add a touchmove listener on window (the old, too-late blocker).
+          holdAndRelease(mainOf(el, 'A'), 10, 10, [[200, 10]]);
+          expect(texts()).toEqual(['B', 'C', 'A']);
+          expect(windowAdd.mock.calls.some((c) => c[0] === 'pointermove')).toBe(true); // the spy does see calls made on window
+          expect(windowAdd.mock.calls.filter((c) => c[0] === 'touchmove')).toEqual([]);
+          expect(attach(add).filter((c) => c.passive === false)).toHaveLength(1);
+
+          expect(remove.mock.calls.some((c, n) => c[0] === 'touchmove' && c[1] === blockers[0]!.fn && remove.mock.contexts[n] === box)).toBe(false);
+          act(() => root!.unmount());
+          expect(remove.mock.calls.some((c, n) => c[0] === 'touchmove' && c[1] === blockers[0]!.fn && remove.mock.contexts[n] === box)).toBe(true);
+        } finally {
+          add.mockRestore();
+          remove.mockRestore();
+          windowAdd.mockRestore();
+        }
+      });
+
+      it('a field that is not reorderable adds no blocker at all', () => {
+        const add = vi.spyOn(EventTarget.prototype, 'addEventListener');
+        try {
+          mount(<Harness initial={[{ text: 'A' }, { text: 'B' }]} />);
+          expect(attach(add).filter((c) => c.passive === false)).toHaveLength(0);
+        } finally {
+          add.mockRestore();
+        }
+      });
     });
   });
 

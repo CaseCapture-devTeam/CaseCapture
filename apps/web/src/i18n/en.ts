@@ -4,10 +4,11 @@ import { accountExtra, appConfig, authExtra, legal, profile } from './console/mi
 import { driveI18n } from '@/features/drive/i18n';
 import { photoEditorI18n } from '@/features/photos/editor/i18n';
 import { templatesI18n } from '@/features/templates/i18n';
+import { howItWorksI18n } from '@/features/howItWorks/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
-  nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', admin: 'Console', account: 'Account & settings', mode: 'Mode: {{mode}}', language: 'Language: {{lang}}', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
+  nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', howItWorks: 'How it works', admin: 'Console', account: 'Account & settings', mode: 'Mode: {{mode}}', language: 'Language: {{lang}}', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
   install: {
     title: 'Install the app', hint: 'Opens faster and works offline.', cta: 'Install', done: 'CaseCapture is installed',
     why: 'Add CaseCapture to this device and open it like any other app.',
@@ -38,6 +39,7 @@ const en = {
     emptyTitle: 'Your first case is two minutes away',
     emptyBody: 'Drop in the photos, tick a few chips, and CaseCapture builds the PowerPoint, PDF and an interactive web page for you.',
     privacy: 'Your patients’ photos and data stay on this device (and in your own Google Drive if you connect it).',
+    seeHow: 'See how it works',
   },
   library: {
     title: 'Cases', subtitle: '{{count}} cases', searchPh: 'Search patient, complaint, tag…',
@@ -85,7 +87,7 @@ const en = {
   patient: {
     title: 'Patient details', subtitle: 'Appears on your cover slide.', ocr: 'Auto-fill from X-ray', ocrHint: 'Reads the name, date of birth and age printed on your uploaded X-ray header.',
     ocrLoading: 'Loading the reader…', ocrReading: 'Reading X-ray {{n}}…', ocrNone: 'No patient info found on the X-ray — type it in.', ocrNoImages: 'Add an X-ray in Photos first.',
-    ocrDone: 'Filled {{fields}}. Please double-check.', ocrFailed: 'The reader needs internet the first time. Type the details in manually.',
+    ocrDone: 'Filled {{fields}}. Please double-check.', ocrCheckDate: 'The date could be read day/month or month/day: we assumed day first, please check it.', ocrFailed: 'The reader needs internet the first time. Type the details in manually.',
     name: 'Patient name', namePh: 'e.g. Moaz Abd El Fattah', age: 'Age', agePh: 'e.g. 12', dob: 'Date of birth', gender: 'Gender', male: 'Male', female: 'Female',
     fileNo: 'File no.', cc: 'Chief complaint', ccHint: 'Pick a common one or type the patient’s own words.', ccPh: 'In the patient’s words…',
     doctor: 'Presented by', doctorHint: 'We add “Dr.” for you.', casetype: 'Case type',
@@ -99,6 +101,38 @@ const en = {
   justify: { subtitle: 'Why did you choose each part of the plan? Your usual reasons are suggested first.', empty: 'Fill in the treatment plan first — your choices appear here to justify.', placeholder: 'Why this choice?', autofill: 'Fill with my usual reasons', filled: 'Filled {{count}} rationales' },
   stepsPage: { subtitle: 'Add each step per phase.' },
   clinical: { subtitle: 'Structured clinical records for this specialty. They get their own slide.' },
+  cephRead: {
+    banner: 'Have a traced ceph report?',
+    hint: 'Read the printed values (SNA, SNB, ANB…) from a screenshot or photo of your ceph software’s report. It is read on this device and nothing is uploaded.',
+    action: 'Read values from a tracing',
+    title: 'Read values from a tracing',
+    description: 'Pick a picture of the analysis report. It is read on this device and is not added to the case.',
+    fromCase: 'Pictures in this case',
+    noCasePhotos: 'This case has no pictures yet. Choose or take one below.',
+    badge: 'Ceph', pickPhoto: 'Read “{{name}}”',
+    chooseFile: 'Choose an image', takePhoto: 'Take a photo',
+    privacy: 'The picture stays on this device. It is only added to the case if you add it in Photos yourself.',
+    loading: 'Loading the reader…', reading: 'Reading the report… step {{n}} of {{total}}',
+    failedOffline: 'The reader needs internet the first time. Check the connection and try again.',
+    failed: 'Could not read this picture. Try a sharper, larger image of the report.',
+    found_one: 'We found {{count}} of {{total}} values', found_other: 'We found {{count}} of {{total}} values',
+    reviewHint: 'Tick the values to fill in, and compare them with your report first.',
+    none: 'No values found. Try a sharper, larger picture of the report table.',
+    notFound: 'Not found: {{names}}',
+    replace: 'Replace {{old}} with {{new}}', same: 'Already {{value}}', empty: 'Empty now',
+    level: { high: 'Clear read', medium: 'Please check', low: 'Unsure, please check' },
+    flag: {
+      'column-guess': 'Picked from several numbers on the row',
+      'equals-norm': 'Equals the norm value; make sure it is the patient’s',
+      ambiguous: 'Any of several numbers could be the value',
+      'inconsistent-anb': 'ANB does not match SNA minus SNB',
+    },
+    calculated: '{{name}} {{value}}: worked out from SNA and SNB, filled in automatically.',
+    source: 'Read from: {{text}}',
+    apply_one: 'Fill {{count}} value', apply_other: 'Fill {{count}} values',
+    applied_one: 'Filled {{count}} value from the tracing.', applied_other: 'Filled {{count}} values from the tracing.',
+    readAnother: 'Read another picture', tryAgain: 'Try again',
+  },
   widgets: {
     calculated: 'Calculated', norm: 'Norm {{value}}', outOfRange: 'Enter a value between {{min}} and {{max}}.',
     filledCount: '{{filled}} of {{total}} filled', outsideNorm_one: '{{count}} outside the norm', outsideNorm_other: '{{count}} outside the norm',
@@ -170,6 +204,24 @@ const en = {
     previewPage: 'Slide {{current}} of {{total}}', previewPageBadge: 'Page {{page}} of {{pages}}', previewGoTo: 'Go to slide {{n}}: {{title}}', previewStrip: 'All slides',
     previewIncludeHidden: 'Include hidden slides', previewEmpty: 'There are no slides to show yet.', previewFailed: 'The preview could not be drawn. Exporting still works.',
     lockedDesign: 'Upgrade to unlock', lockedDesignsHint: 'Designs marked with a lock are not part of your plan. Upgrade to unlock them.',
+  },
+  exportStyle: {
+    title: 'Style', hint: 'One tap sets the slides, the PDF and the web page together.', custom: 'My own look', customDesc: 'The colours and layout you pick under Fine-tune.',
+    brand: 'Clinic brand', brandDesc: 'The colours of your clinic logo, with your logo and name on the web page.',
+    dark: 'Dark studio', darkDesc: 'Near-black slides, big photos and X-rays with thin light frames. Good for lectures.',
+    journal: 'Journal / case report', journalDesc: 'White pages, serif type, numbered sections, figure captions and a References slide.',
+    patient: 'Patient-friendly', patientDesc: 'Big before and after, few words. The clinical tables are left out.',
+    social: 'Social stories', socialDesc: 'Patient-friendly slides, plus vertical 1080 x 1920 pictures for stories.',
+    thumbAlt: 'Sample of the {{name}} style',
+    noLogo: 'Add your clinic logo in Settings to use its colours. Until then the default colours are used.',
+    readingLogo: 'Reading the colours of your logo…', logoColours: 'Colours taken from your logo',
+    fineTune: 'Fine-tune', fineTuneHint: 'Colours, layout and web page options. Changing the colour theme, the layout style or the page style switches the style to “My own look”.',
+    referencesHint: 'One reference per line. They are printed on the last slide. Leave it empty to print example lines you can overwrite in PowerPoint.',
+    referencesLabel: 'Reference lines', referencesPh: '[1] Author. Title of the article. Journal. Year;Volume(Issue):Pages.',
+    storiesNote: 'Story pictures are made together with your files. They are part of the same export: no extra credit.',
+    storiesLabel: 'Story pictures', storiesMaking: 'Making the story pictures…', storiesTitle: 'Story pictures', storiesCount_one: '{{count}} vertical picture, 1080 x 1920', storiesCount_other: '{{count}} vertical pictures, 1080 x 1920',
+    storiesShare: 'Share all', storiesDownload: 'Download all', storiesFolder: 'Save all to a folder', storyAlt: 'Story picture {{n}}',
+    consentTitle: 'Before you share', consentBody: 'Make sure your patient agreed before sharing their photos.', consentContinue: 'My patient agreed', consentCancel: 'Cancel',
   },
   settings: {
     title: 'Settings', account: 'Account', profile: 'Profile & branding', defaults: 'Defaults', learning: 'What CaseCapture learned', appearance: 'Appearance', data: 'Data & privacy', templates: 'My specialty templates',
@@ -264,10 +316,13 @@ const en = {
   drive: driveI18n.en,
   photoEditor: photoEditorI18n.en,
   specialtyTemplates: templatesI18n.en,
+  howItWorks: howItWorksI18n.en,
   sync: {
     title: 'Sync status',
-    synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline',
+    synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline', paused: 'Paused', backupIssue: 'Backup issue',
     syncedBody: 'Everything is up to date.',
+    pausedBody: 'Syncing is paused until you verify your email. Everything is still saved on this device.',
+    backupIssueBody: 'Your Google Drive backup needs attention. The details are below.',
     waitingBody: '{{count}} items are waiting to be sent. They go out automatically.',
     errorBody: 'The server could not be reached. We’ll try again automatically.',
     offlineBody: 'You are offline. Everything is saved on this device and will sync when you are back online.',
@@ -492,6 +547,19 @@ const en = {
     },
     giftMore_one: 'and {{count}} more', giftMore_other: 'and {{count}} more',
     almostThere_one: 'Only {{count}} more case to {{name}}', almostThere_other: 'Only {{count}} more cases to {{name}}',
+    // The one-line nudge under the greeting (rewards, streak and the next step in the dentist's own work; never renew or money).
+    smart: {
+      medal_one: 'New medal: {{count}} case documented.', medal_other: 'New medal: {{count}} cases documented.',
+      toLevel_one: '{{count}} more case to {{name}}.', toLevel_other: '{{count}} more cases to {{name}}.',
+      toLevelGift_one: '{{count}} more case to {{name}}: {{gift}}.', toLevelGift_other: '{{count}} more cases to {{name}}: {{gift}}.',
+      streakKeep_one: '{{count}} week in a row. Export one case by Friday to keep it.', streakKeep_other: '{{count}} weeks in a row. Export one case by Friday to keep it.',
+      firstCase: 'Your first case takes two minutes.', start: 'Start',
+      continue: 'Continue {{patient}}’s case.', continueNoName: 'Continue your last case.', continueAction: 'Continue',
+      inviteBoth_one: 'Invite a colleague: you both get {{count}} free case.', inviteBoth_other: 'Invite a colleague: you both get {{count}} free cases.',
+      inviteYou_one: 'Invite a colleague and get {{count}} free case.', inviteYou_other: 'Invite a colleague and get {{count}} free cases.',
+      inviteAction: 'Invite',
+      ready: 'Ready when you are.',
+    },
   },
   invite: {
     title: 'Invite a colleague', cases_one: '{{count}} free case', cases_other: '{{count}} free cases',

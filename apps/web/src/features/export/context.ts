@@ -1,6 +1,8 @@
 import type { CaseRecord, PhotoRecord, Tag } from '@/domain/types';
 import { photoCategoriesFor, type PhotoCategory, type Specialty } from '@/features/specialties/catalog';
-import { DESIGNS, THEMES, type DeckDesign, type DeckTheme } from './styles';
+import type { DeckDesign, DeckTheme, WebStyle } from './styles';
+import { resolveLook, type Look } from './looks/exportStyles';
+import { paletteForLogo, type BrandPalette } from './looks/brandPalette';
 import { blobToDataUrl } from '@/features/photos/service';
 import { formatAge, formatDoctor } from '@/lib/text';
 import { slotKey } from '@/features/templates/identity';
@@ -21,6 +23,8 @@ export interface Branding {
   doctor: string;
   clinic: string;
   logoDataUrl: string | null;
+  /** Colours read from the logo (only needed by the clinic-brand style; read on demand when missing). */
+  palette?: BrandPalette | null;
 }
 
 /** Everything the export engines need, resolved once — no globals, no DOM. */
@@ -31,6 +35,9 @@ export interface DeckContext {
   photos: DeckPhoto[];
   C: DeckTheme;
   D: DeckDesign;
+  /** The look flags of the chosen export style (dark, journal, patient...), and the web page style it resolved to. */
+  look: Look;
+  web: WebStyle;
   L: DeckLabels;
   doctor: string;
   ageStr: string;
@@ -86,17 +93,22 @@ export async function buildContext(
   const [cap, capCard] = await Promise.all([assetDataUrl('/brand/wordmark-color.png'), assetDataUrl('/brand/wordmark-color-dark.png')]);
   const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '');
   const widgetImages = await widgetImagesPng(c, sp);
+  const logo = opts.brand?.logoDataUrl ?? null;
+  const palette = c.output.style === 'brand' ? (opts.brand?.palette !== undefined ? opts.brand.palette : await paletteForLogo(logo)) : null;
+  const rl = resolveLook(c.output, { palette });
   return {
     c,
     sp,
     cats,
     photos: deckPhotos,
-    C: { ...(THEMES[c.output.theme] ?? THEMES.teal) },
-    D: { ...(DESIGNS[c.output.design] ?? DESIGNS.cards) },
+    C: rl.C,
+    D: rl.D,
+    look: rl.look,
+    web: rl.web,
     L: deckLabels(c.output.lang),
     doctor,
     ageStr: formatAge(c.patient.age),
-    brand: { doctor, clinic: opts.brand?.clinic ?? '', logoDataUrl: opts.brand?.logoDataUrl ?? null },
+    brand: { doctor, clinic: opts.brand?.clinic ?? '', logoDataUrl: logo, palette },
     assets: { cap, capCard },
     widgetImages,
     watermark: opts.watermark ?? null,
@@ -125,13 +137,14 @@ export function buildLivePreviewContext(
   photos: PhotoRecord[],
   opts: { thumbs: ReadonlyMap<string, string>; brand?: Partial<Branding>; watermark?: string | null },
 ): DeckContext {
-  const base = buildPreviewContext(c, sp, photos);
+  const palette = c.output.style === 'brand' ? (opts.brand?.palette ?? null) : null;
+  const base = buildPreviewContext(c, sp, photos, { palette });
   const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '');
   return {
     ...base,
     photos: base.photos.map((p) => ({ ...p, dataUrl: opts.thumbs.get(p.id) ?? '' })),
     doctor,
-    brand: { doctor, clinic: opts.brand?.clinic ?? '', logoDataUrl: opts.brand?.logoDataUrl ?? null },
+    brand: { doctor, clinic: opts.brand?.clinic ?? '', logoDataUrl: opts.brand?.logoDataUrl ?? null, palette },
     assets: { cap: WORDMARK_URL, capCard: WORDMARK_DARK_URL },
     widgetImages: widgetImagesSync(c, sp),
     watermark: opts.watermark ?? null,
@@ -143,7 +156,7 @@ export function buildLivePreviewContext(
  * data URLs are left empty (no blob→base64 conversion) so the slide list can be rebuilt instantly while
  * the dentist reorders/toggles slides. Never pass this context to the actual export engines.
  */
-export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoRecord[]): DeckContext {
+export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: { palette?: BrandPalette | null } = {}): DeckContext {
   const cats = photoCategoriesFor(sp);
   const valid = new Set(cats.map((x) => x.id));
   const deckPhotos: DeckPhoto[] = photos
@@ -159,22 +172,48 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
       dataUrl: '',
     }));
   const doctor = formatDoctor(c.doctor);
+  const rl = resolveLook(c.output, { palette: opts.palette });
   return {
     c,
     sp,
     cats,
     photos: deckPhotos,
-    C: { ...(THEMES[c.output.theme] ?? THEMES.teal) },
-    D: { ...(DESIGNS[c.output.design] ?? DESIGNS.cards) },
+    C: rl.C,
+    D: rl.D,
+    look: rl.look,
+    web: rl.web,
     L: deckLabels(c.output.lang),
     doctor,
     ageStr: formatAge(c.patient.age),
-    brand: { doctor, clinic: '', logoDataUrl: null },
+    brand: { doctor, clinic: '', logoDataUrl: null, palette: opts.palette ?? null },
     assets: { cap: '', capCard: '' },
     watermark: null,
     problemCols: sp.problem
       .map((col, i) => ({ name: col.label, items: c.problem[slotKey(col, i)] ?? [] }))
       .filter((x) => x.name),
     phases: sp.steps.map((col, i) => ({ label: col.label, items: c.steps[slotKey(col, i)] ?? [] })).filter((x) => x.label),
+  };
+}
+
+/**
+ * The pictures for the before / after of a case: the ones the dentist picked on the photos step, else the first face (or intra-oral,
+ * or during-treatment) photo as "before" and the first final-result photo as "after". Shared by the web page, the patient-friendly
+ * deck and the story pictures, so all three show the same pair.
+ */
+export function beforeAfterPhotos(ctx: DeckContext): { before: DeckPhoto[]; after: DeckPhoto[] } {
+  const { c, cats } = ctx;
+  const byId = (id: string) => ctx.photos.find((p) => p.id === id);
+  const pick = (ids: string[]) => ids.map(byId).filter((p): p is DeckPhoto => !!p);
+  const dCat = cats.find((x) => x.kind === 'during');
+  const fCat = cats.find((x) => x.kind === 'final');
+  const faceP = cats.filter((x) => x.kind === 'face').flatMap((x) => catPhotos(ctx, x.id));
+  const intraP = cats.filter((x) => x.kind === 'intra').flatMap((x) => catPhotos(ctx, x.id));
+  const beforeSel = pick(c.beforeIds);
+  const afterSel = pick(c.afterIds);
+  const autoBefore = faceP[0] || intraP[0] || (dCat ? catPhotos(ctx, dCat.id)[0] : undefined);
+  const autoAfter = fCat ? catPhotos(ctx, fCat.id)[0] : undefined;
+  return {
+    before: beforeSel.length ? beforeSel : autoBefore ? [autoBefore] : [],
+    after: afterSel.length ? afterSel : autoAfter ? [autoAfter] : [],
   };
 }

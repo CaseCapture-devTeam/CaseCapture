@@ -39,23 +39,27 @@ describe('widget slides', () => {
       ['widget:orthoAnalysis', 'Orthodontic analysis'],
       ['widget:ceph', 'Cephalometric analysis'],
     ]);
-    // after the treatment steps, before the during/final records
+    // after the last photos slide and directly before the problem list (the editor's order: findings, clinical records, problem list)
     const ids = plan.map((e) => e.id);
-    expect(ids.indexOf('widget:orthoAnalysis')).toBe(ids.indexOf('steps') + 1);
+    const lastPhotos = Math.max(...ids.map((id, i) => (id.startsWith('photos:') ? i : -1)));
+    expect(ids.indexOf('widget:orthoAnalysis')).toBe(lastPhotos + 1);
+    expect(ids.indexOf('widget:ceph')).toBe(ids.indexOf('problem') - 1);
+    expect(ids.slice(lastPhotos + 1, ids.indexOf('problem'))).toEqual(['widget:orthoAnalysis', 'widget:ceph']);
+    expect(ids.indexOf('widget:ceph')).toBeLessThan(ids.indexOf('steps'));
   });
 
   it('follows the slide settings: custom title, hidden, order', () => {
     const ctx = ctxOf('ortho', 'en', (f) => {
       f.c.slides.titles = { 'widget:ceph': 'My ceph table' };
       f.c.slides.hidden = ['widget:orthoAnalysis'];
-      f.c.slides.order = ['cover', 'widget:ceph', 'steps'];
+      f.c.slides.order = ['cover', 'steps', 'widget:ceph'];
     });
     const plan = slidePlan(ctx);
     expect(plan.find((e) => e.id === 'widget:ceph')).toMatchObject({ title: 'My ceph table', hidden: false });
     expect(plan.find((e) => e.id === 'widget:orthoAnalysis')?.hidden).toBe(true);
-    // by default the table comes after the steps; the dentist moved it before them
+    // by default the table comes before the problem list; the dentist moved it after the steps and the saved order wins
     const ids = plan.map((e) => e.id);
-    expect(ids.indexOf('widget:ceph')).toBeLessThan(ids.indexOf('steps'));
+    expect(ids.indexOf('widget:ceph')).toBeGreaterThan(ids.indexOf('steps'));
     const rec = makeRecorder();
     buildDeck(ctx, rec);
     expect(JSON.stringify(ops(rec))).toContain('My ceph table');
@@ -221,9 +225,33 @@ describe('the live preview', () => {
     expect(decodeURIComponent(imgs.teeth.dataUrl.split(',')[1])).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
     expect(imgs.teeth.w).toBeGreaterThan(imgs.teeth.h);
   });
+
+  it('lists, previews and exports the clinical slides in one order: after the photos, directly before the problem list', () => {
+    for (const id of ['ortho', 'endo', 'perio', 'prostho'] as const) {
+      const f = fixtureCase(id);
+      const ctx = buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos) });
+      const planIds = slidePlan(ctx).map((e) => e.id);
+      const deck = buildPreviewDeck(ctx);
+      expect(deck.sections.map((s) => s.entry.id), id).toEqual(planIds);
+      const rec = makeRecorder();
+      const sections = buildDeckSections(ctx, rec);
+      expect(sections.map((s) => s.entry.id), id).toEqual(planIds);
+      // the PowerPoint and PDF slides run photos, then the clinical slides without a gap, then the problem list
+      const widgets = sections.filter((s) => s.entry.kind === 'widget');
+      expect(widgets.length, id).toBeGreaterThan(0);
+      const first = (sid: string) => sections.find((s) => s.entry.id === sid)!;
+      const lastPhotos = sections.filter((s) => s.entry.kind === 'photos').at(-1)!;
+      expect(widgets[0].first, id).toBe(lastPhotos.first + lastPhotos.count);
+      const last = widgets.at(-1)!;
+      expect(last.first + last.count, id).toBe(first('problem').first);
+      expect(first('problem').first, id).toBeLessThan(first('steps').first);
+    }
+  });
 });
 
 describe('the web page', () => {
+  const at = (page: string, marker: string) => page.indexOf(marker);
+
   async function html(specialty: string, lang: 'en' | 'ar' = 'en', mutate?: (f: ReturnType<typeof fixtureCase>) => void) {
     const f = fixtureCase(specialty, { lang });
     mutate?.(f);
@@ -248,6 +276,40 @@ describe('the web page', () => {
     expect(o).toContain('Protrusive maxilla');
     // the section is wired into the navigation dots
     expect(o).toContain('title="Clinical records"');
+  });
+
+  it('puts the Clinical records after the photo gallery and before the problem list, plan and steps, in the page and in the navigation dots', async () => {
+    const dotTitles = (page: string) => [...page.matchAll(/<button class="dot" data-i="\d+" title="([^"]*)"><\/button>/g)].map((m) => m[1]);
+    for (const sp of ['ortho', 'endo', 'prostho']) {
+      const { page, data } = await html(sp);
+      const order = ['class="sec gal"', 'class="sec clinical"', 'class="sec cols"', 'class="sec plan"', 'class="sec steps"'].map((m) => at(page, m));
+      expect(order.every((i) => i >= 0), sp).toBe(true);
+      expect(order, sp).toEqual([...order].sort((a, b) => a - b));
+      // the dots follow the sections: gallery, clinical records, then the problem list straight after it
+      const dots = dotTitles(page);
+      expect(dots.length, sp).toBe((page.match(/<section class="sec /g) ?? []).length);
+      expect(dots.indexOf('Clinical records'), sp).toBeGreaterThan(dots.indexOf('Case Documentation'));
+      expect(dots.indexOf(data.problemTitle), sp).toBe(dots.indexOf('Clinical records') + 1);
+      expect(dots.indexOf(data.planTitle), sp).toBe(dots.indexOf(data.problemTitle) + 1);
+      expect(dots.indexOf(data.stepsTitle), sp).toBe(dots.indexOf(data.planTitle) + 1);
+    }
+    // the page has no slide order of its own: a case with a saved custom order gets the same page
+    const normal = (await html('ortho')).page;
+    const saved = (await html('ortho', 'en', (f) => {
+      f.c.slides.order = ['cover', 'steps', 'plan', 'problem', 'widget:ceph'];
+    })).page;
+    expect(dotTitles(saved)).toEqual(dotTitles(normal));
+    expect(at(saved, 'class="sec clinical"')).toBeLessThan(at(saved, 'class="sec cols"'));
+  });
+
+  it('puts the Clinical records first after the cover when the case has no photos, still before the problem list', async () => {
+    const { page } = await html('endo', 'en', (f) => {
+      f.photos.length = 0;
+      f.c.heroId = null;
+    });
+    expect(page).not.toContain('class="sec gal"');
+    expect(at(page, 'class="sec hero')).toBeLessThan(at(page, 'class="sec clinical"'));
+    expect(at(page, 'class="sec clinical"')).toBeLessThan(at(page, 'class="sec cols"'));
   });
 
   it('is self-contained: no external file is requested', async () => {

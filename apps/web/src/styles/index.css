@@ -553,3 +553,22 @@ html[data-capturing] [data-support-ui],
 html[data-capturing] [data-support-bubble] {
   visibility: hidden !important;
 }
+
+/* "How it works" story: the progress segment of the scene that is playing fills over its length (transform only). */
+@keyframes story-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.story-fill {
+  transform-origin: left;
+  animation-name: story-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+[dir='rtl'] .story-fill {
+  transform-origin: right;
+}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowRight, CalendarDays, Camera, FileDown, FolderOpen, Plus, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, CalendarDays, Camera, CirclePlay, FileDown, FolderOpen, Plus, ShieldCheck, Sparkles } from 'lucide-react';
 import { db, kvGet, kvSet } from '@/storage/db';
 import { Button, Card, EmptyState } from '@/ui/primitives';
 import { BrandLogo } from '@/ui/BrandLogo';
@@ -16,6 +16,7 @@ import { VerifyBanner } from '@/features/auth/VerifyBanner';
 import { useAppConfig } from '@/features/appconfig/store';
 import { toast } from '@/ui/overlays';
 import { CasesHero } from '@/features/hero/CasesHero';
+import { workFromCases } from '@/features/hero/heroWork';
 import { ChecklistCard } from '@/features/engagement/ChecklistCard';
 import { MonthSummaryCard } from '@/features/engagement/MonthSummaryCard';
 import { checklistState, shouldShowChecklist, stepPath, type ChecklistStep } from '@/features/engagement/checklist';
@@ -26,6 +27,7 @@ import { useDriveAvailable } from '@/features/drive/available';
 import { KV as DRIVE_KV } from '@/features/drive/bookkeeping';
 import { shouldShowProtect } from '@/features/drive/protect';
 import { isConnectedStatus, useDrive } from '@/features/drive/store';
+import { useFirstRunStory } from '@/features/howItWorks/autoShow';
 
 const CHECKLIST_DISMISSED_KEY = 'engage.checklist.dismissed';
 const SUMMARY_SEEN_KEY = 'engage.summary.seen';
@@ -78,7 +80,12 @@ export function Dashboard() {
   );
 
   const cases = useMemo(() => data?.cases ?? [], [data]);
+  // A brand-new dentist (no cases, never seen it) is taken to the "How it works" story once.
+  useFirstRunStory(data ? data.cases.length : null);
   const last = cases[0];
+  // What the Home box's smart line needs to know about the dentist's own work, from the list above (no second database query);
+  // null while that list is still loading, so the line waits instead of flashing the wrong sentence.
+  const work = useMemo(() => (data ? workFromCases(cases) : null), [data, cases]);
   const quick = (recentSp.length ? recentSp : ['ortho', 'endo', 'prostho', 'implant']).slice(0, 4);
 
   // Getting started: worked out from the cases and photos on this device.
@@ -125,8 +132,8 @@ export function Dashboard() {
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       <VerifyBanner />
 
-      {/* One welcoming box: logo, greeting (the page's h1), how many cases are ready and where they come from, New case, invite */}
-      <CasesHero variant="home" />
+      {/* One welcoming box: logo, the dentist's name (the page's h1), how many cases are ready and where they come from, one smart line, New case, invite */}
+      <CasesHero variant="home" work={work} />
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="text-[15px] font-medium text-ink-2">{t('dashboard.subtitle')}</p>
@@ -158,9 +165,18 @@ export function Dashboard() {
                 title={t('dashboard.emptyTitle')}
                 body={t('dashboard.emptyBody')}
                 action={
-                  <Button variant="primary" size="lg" icon={<Plus className="size-5" />} onClick={showNew}>
-                    {t('dashboard.newCase')}
-                  </Button>
+                  <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:justify-start">
+                    <Button variant="primary" size="lg" icon={<Plus className="size-5" />} onClick={showNew}>
+                      {t('dashboard.newCase')}
+                    </Button>
+                    <Link
+                      to="/how-it-works"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-[14.5px] font-semibold text-accent-text transition-colors duration-150 hover:bg-accent-soft"
+                    >
+                      <CirclePlay className="size-[18px]" aria-hidden />
+                      {t('dashboard.seeHow')}
+                    </Link>
+                  </div>
                 }
               />
             </div>

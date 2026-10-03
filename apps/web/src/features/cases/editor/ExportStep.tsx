@@ -55,10 +55,16 @@ import { toast } from '@/ui/overlays';
 import { db } from '@/storage/db';
 import { celebrateExport } from '@/features/engagement/exportMoments';
 import { ErrorLine, SlidePreviewDialog, SlideThumb } from './SlidePreview';
+import { StylePicker } from './StylePicker';
+import { StoryResults } from './StoryResults';
+import { useBrandPalette } from '@/features/export/looks/brandPalette';
+import { STYLE_ORDER } from '@/features/export/looks/exportStyles';
+import type { StoryFile } from '@/features/export/stories/makeStories';
 import type { StepId } from './steps';
 
 /** The design lists per output setting (id → { name } or a plain name). */
 const designOptions: Record<DesignKey, Record<string, unknown>> = {
+  style: Object.fromEntries(STYLE_ORDER.map((id) => [id, id])),
   theme: THEMES,
   design: DESIGNS,
   istyle: ISTYLES,
@@ -101,6 +107,8 @@ export function ExportStep() {
   const [busy, setBusy] = useState(false);
   const [stepLabel, setStepLabel] = useState<string | null>(null);
   const [results, setResults] = useState<GeneratedFile[] | null>(null);
+  // The vertical story pictures of the social-stories style, made together with the files.
+  const [stories, setStories] = useState<StoryFile[]>([]);
   // Saving the files to Google Drive (after they are made: it never makes or charges anything).
   const driveExport = useDriveExport();
   const driveAvailable = useDriveAvailable();
@@ -147,9 +155,11 @@ export function ExportStep() {
   const clinic = useSettings((s) => s.clinic);
   const logoDataUrl = useSettings((s) => s.logoDataUrl);
   const licenceFeatures = licence?.features;
+  // The colours of the clinic logo, read on this device (the clinic-brand style); cached per logo.
+  const logoColours = useBrandPalette(licenceFeatures?.branding === false ? null : logoDataUrl);
   const previewBrand = useMemo(
-    () => (licenceFeatures?.branding === false ? undefined : { clinic, logoDataUrl }),
-    [licenceFeatures?.branding, clinic, logoDataUrl],
+    () => (licenceFeatures?.branding === false ? undefined : { clinic, logoDataUrl, palette: logoColours.palette }),
+    [licenceFeatures?.branding, clinic, logoDataUrl, logoColours.palette],
   );
   const previewCase = useMemo(() => {
     const fixed = resolveOutput(c.output, access.doc, access.planCode);
@@ -174,7 +184,7 @@ export function ExportStep() {
     setPreviewOpen(true);
   };
 
-  const FORMAT_LABEL: Record<OutputFormat, string> = { pptx: t('exportPage.pptx'), pdf: t('exportPage.pdf'), html: t('exportPage.html') };
+  const FORMAT_LABEL: Record<OutputFormat | 'stories', string> = { pptx: t('exportPage.pptx'), pdf: t('exportPage.pdf'), html: t('exportPage.html'), stories: t('exportStyle.storiesLabel') };
 
   const warnings: { key: string; label: string; step: StepId }[] = [];
   if (!c.patient.name.trim()) warnings.push({ key: 'name', label: t('exportPage.missingName'), step: 'patient' });
@@ -186,6 +196,13 @@ export function ExportStep() {
   const setOutput = <K extends keyof OutputSettings>(key: K, value: OutputSettings[K]) =>
     useEditor.getState().update((d) => {
       d.output[key] = value;
+    });
+
+  /** The colour theme, layout and web-page style are the "my own look" controls: touching one leaves the chosen style. */
+  const setDesign = (key: 'theme' | 'design' | 'istyle', value: string) =>
+    useEditor.getState().update((d) => {
+      d.output[key] = value;
+      delete d.output.style;
     });
 
   const reorder = (ids: string[]) =>
@@ -275,6 +292,7 @@ export function ExportStep() {
     running.current = true;
     setBusy(true);
     setResults(null);
+    setStories([]);
     driveExport.reset();
     setRestoredFiles(false);
     setChargeIssue(null);
@@ -349,12 +367,16 @@ export function ExportStep() {
       // Last look: never build a file with a design the plan does not include.
       const fixed = resolveOutput(c.output, access.doc, access.planCode);
       const caseToExport = fixed.changed.length ? { ...c, output: fixed.output } : c;
-      const { files, errors } = await generateFiles(caseToExport, sp, exportPhotos, {
+      const { files, errors, stories: madeStories } = await generateFiles(caseToExport, sp, exportPhotos, {
         formats: selectedFormats,
         brand: planFeatures?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
         watermark: planFeatures?.watermark ? watermarkFor(access.doc, caseToExport.output.lang) : null,
+        // The story pictures (social-stories style) come with the same export: no second credit check, no server call.
+        stories: caseToExport.output.style === 'social',
         onStep: (step) =>
-          setStepLabel(step === 'prepare' ? t('exportPage.preparing') : t('exportPage.making', { fmt: FORMAT_LABEL[step] })),
+          setStepLabel(
+            step === 'prepare' ? t('exportPage.preparing') : step === 'stories' ? t('exportStyle.storiesMaking') : t('exportPage.making', { fmt: FORMAT_LABEL[step] }),
+          ),
       });
       for (const e of errors) toast(t('exportPage.failed', { fmt: FORMAT_LABEL[e.format], msg: e.message }), { tone: 'error' });
       if (files.length) {
@@ -379,6 +401,7 @@ export function ExportStep() {
         useLearning.getState().learnCase(c);
         await snapshot(c, 'Export');
         setResults(files);
+        setStories(madeStories ?? []);
         // "Save every export to Google Drive automatically": starts now, without holding up the download buttons.
         if (settings.driveSaveExports && exportsReadyNow()) void driveExport.save(saved, files, { onSaved: markShared });
       }
@@ -633,6 +656,23 @@ export function ExportStep() {
             )}
           </Card>
 
+          <StylePicker
+            c={previewCase}
+            sp={sp}
+            photos={photos}
+            brand={previewBrand}
+            hasLogo={!!previewBrand?.logoDataUrl}
+            paletteReady={logoColours.ready}
+            palette={logoColours.palette}
+          />
+
+          {/* The older colour, layout and web-page pickers: they apply when no style is chosen ("my own look"). */}
+          <details className="group flex flex-col gap-5" data-testid="fine-tune">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl border border-line bg-surface px-4 text-[14px] font-semibold text-ink hover:border-line-strong [&::-webkit-details-marker]:hidden">
+              <span>{t('exportStyle.fineTune')}</span>
+              <ChevronDown className="size-4 text-ink-3 transition-transform duration-150 group-open:rotate-180" aria-hidden />
+            </summary>
+            <p className="-mt-2 text-[12.5px] leading-snug text-ink-3">{t('exportStyle.fineTuneHint')}</p>
           <Card className="p-4 sm:p-5">
             <SectionTitle title={t('exportPage.deckDesign')} />
             <div className="flex flex-col gap-4">
@@ -649,7 +689,7 @@ export function ExportStep() {
                         aria-disabled={locked || undefined}
                         title={label}
                         aria-label={label}
-                        onClick={() => !locked && setOutput('theme', id)}
+                        onClick={() => !locked && setDesign('theme', id)}
                         className={cx(
                           'relative overflow-hidden rounded-lg border-2 transition-colors duration-150',
                           locked
@@ -676,7 +716,7 @@ export function ExportStep() {
                 </div>
               </Field>
               <Field label={t('exportPage.style')} htmlFor="export-design">
-                <select id="export-design" value={c.output.design} onChange={(e) => setOutput('design', e.target.value)} className={cx(inputCls, 'h-10')}>
+                <select id="export-design" value={c.output.design} onChange={(e) => setDesign('design', e.target.value)} className={cx(inputCls, 'h-10')}>
                   {Object.entries(DESIGNS).map(([id, d]) => (
                     <option key={id} value={id} disabled={!access.allows('design', id)}>
                       {optionLabel('design', id, d.name)}
@@ -725,7 +765,7 @@ export function ExportStep() {
                     <select
                       id="export-istyle"
                       value={c.output.istyle}
-                      onChange={(e) => setOutput('istyle', e.target.value)}
+                      onChange={(e) => setDesign('istyle', e.target.value)}
                       className={cx(inputCls, 'h-10 flex-1')}
                     >
                       {Object.entries(ISTYLES).map(([id, s]) => (
@@ -776,6 +816,7 @@ export function ExportStep() {
               </div>
             </Card>
           )}
+          </details>
 
           <ExportChargeLine plan={exportPlan} checking={checkingCredit} />
           {chargeIssue && <ChargeIssueCard issue={chargeIssue} busy={busy} onRetry={() => void handleGenerate()} />}
@@ -872,6 +913,7 @@ export function ExportStep() {
               )}
             </Card>
           )}
+          {stories.length > 0 && <StoryResults stories={stories} onShared={markShared} />}
         </div>
       </div>
     </div>

@@ -95,7 +95,7 @@ export const KNOWN_WIDGET_IDS = [
 ] as const;
 
 /** The kinds of export design a plan can be given access to (keys of `exportAccess`). */
-export const EXPORT_ACCESS_KINDS = ['themes', 'designs', 'webStyles', 'fonts', 'motions', 'arranges', 'backgrounds'] as const;
+export const EXPORT_ACCESS_KINDS = ['themes', 'designs', 'webStyles', 'fonts', 'motions', 'arranges', 'backgrounds', 'exportStyles'] as const;
 export type ExportAccessKind = (typeof EXPORT_ACCESS_KINDS)[number];
 
 /** Limits the editor should show as counters. */
@@ -203,6 +203,8 @@ const exportAccessSchema = z.strictObject({
   motions: accessMap,
   arranges: accessMap,
   backgrounds: accessMap,
+  /** The one-tap export styles. Optional in stored documents: ones saved before the styles existed simply lack it (= open to all). */
+  exportStyles: accessMap.default({}),
 });
 export type ExportAccess = z.infer<typeof exportAccessSchema>;
 
@@ -332,7 +334,7 @@ function refineBody(doc: ContentBody, ctx: Ctx): void {
   // ---- export access: only ids the app really has; no repeated plan codes
   for (const kind of EXPORT_ACCESS_KINDS) {
     const known = EXPORT_CATALOG[kind] as Record<string, string>;
-    for (const [id, access] of Object.entries(doc.exportAccess[kind])) {
+    for (const [id, access] of Object.entries(doc.exportAccess[kind] ?? {})) {
       if (!(id in known)) add(ctx, ['exportAccess', kind, id], 'unknown_id');
       else if (access !== 'all') noDuplicates(ctx, ['exportAccess', kind, id], access);
     }

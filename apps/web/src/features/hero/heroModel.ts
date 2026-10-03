@@ -40,6 +40,11 @@ export interface Bar {
   /** For a used-up bar: the bar that takes over now (null = nothing does). */
   followOn: BarId | null;
   action: BarAction | null;
+  /**
+   * The row's action is THE one the dentist most needs to take (drawn as the filled white pill). At most one bar in the whole
+   * model has it; every other action is a quiet glass pill. Always false for a bar without an action.
+   */
+  primary: boolean;
 }
 
 export type Notice =
@@ -153,6 +158,8 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
   // Credits show when the owner has them on, and also when an existing balance can still be spent after they were switched off.
   const creditsShown = input.creditsEnabled === true || credits > 0;
   const bars: Bar[] = [];
+  /** The plan ends within a week and no renewal is queued. */
+  let planEndsSoon = false;
 
   const base = (id: BarId, unit: Bar['unit']): Bar => ({
     id,
@@ -169,6 +176,7 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
     note: null,
     followOn: null,
     action: null,
+    primary: false,
   });
 
   if (trial) {
@@ -182,6 +190,7 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
     const planLeft = limited ? Math.max(0, standing.limit! - standing.used) : null;
     const days = standing.daysLeft;
     const endingSoon = days !== null && days <= RENEW_SOON_DAYS;
+    planEndsSoon = endingSoon && !input.nextPlan;
     const tone = toneOf(planLeft);
     bars.push({
       ...base('plan', 'cases'),
@@ -194,7 +203,9 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
       unlimited: !limited,
       endsAt: standing.endsAt,
       note: limited ? null : 'unlimited',
-      action: tone !== 'normal' || endingSoon ? 'renew' : null,
+      // "Ending soon" is not a reason to renew when the renewal is already queued (the notice says when the next plan starts);
+      // running out (one case left or none) still is.
+      action: tone !== 'normal' || planEndsSoon ? 'renew' : null,
     });
     // Extra cases come after the plan's own, and only while the plan has a limit to run out of.
     if (limited && standing.bonusRemaining > 0) {
@@ -231,6 +242,16 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
     if (bar.id === 'plan') bar.note = 'usedUp';
     if (bar.id === 'trial') bar.note = 'trialFinished';
   }
+
+  // At most ONE filled pill: the action of the row that needs acting on. Nothing covers the next case: Recharge (else the plan's
+  // Renew, else the free cases' See plans). Otherwise a plan that is used up or ends within a week (with no renewal queued).
+  const withAction = (id: BarId) => bars.find((b) => b.id === id && b.action !== null);
+  const primary = !next
+    ? ((withAction('credits')?.action === 'recharge' ? withAction('credits') : undefined) ?? withAction('plan') ?? withAction('trial'))
+    : withAction('plan')?.action === 'renew' && (withAction('plan')!.left === 0 || planEndsSoon)
+      ? withAction('plan')
+      : undefined;
+  if (primary) primary.primary = true;
 
   const unlimited = bars.some((b) => b.unlimited);
   const total = unlimited ? 'unlimited' : bars.reduce((sum, b) => sum + (b.left ?? 0), 0);

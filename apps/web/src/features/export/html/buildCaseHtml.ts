@@ -14,6 +14,14 @@ export function buildCaseHTML(data: any): string {
   const TITLEFONT = TFD ? ("'CCTitle',"+TFB) : 'var(--font)';
   const FONTFACE = TFD ? ("@font-face{font-family:'CCTitle';src:url("+TFD+") format('"+TFF+"');font-display:swap}") : '';
   const P=x=>'#'+x;
+  const ONA=data.ona?'#'+String(data.ona).replace('#',''):'#fff';
+  // Export styles: journal numbers its sections and figures, patient-friendly drops the "Clinical/The/Treatment" lead words.
+  const JOURNAL=!!data.journal, PATIENT=!!data.patientLook, FRAMES=data.frames||'';
+  let secNo=0, figNo=0;
+  const ttl=(pre,text,full)=>JOURNAL?`<span class="secnum">${++secNo}.</span> ${esc(full||text)}`:(PATIENT?esc(full||text):`<span class="pre">${esc(pre)}</span> ${esc(text)}`);
+  const figCap=(label)=>JOURNAL?esc((data.figureWord||'Figure')+' '+(++figNo)+'. '+(label||'')):esc(label||'');
+  const clinicName=(data.clinicName||'').trim(), clinicLogo=data.clinicLogo||'';
+  const clinicBlock=(cls)=>(clinicName||clinicLogo)?`<div class="${cls}">${clinicLogo?`<img class="cl-logo" src="${clinicLogo}" alt="">`:''}${clinicName?`<b>${esc(clinicName)}</b>`:''}</div>`:'';
   const findings=(data.findings||[]).filter(f=>f.text);
   const gallery=(data.gallery||[]).filter(g=>g.src);
   const beforeArr = Array.isArray(data.before)?data.before.filter(x=>x&&x.src):((data.before&&data.before.src)?[data.before]:[]);
@@ -24,9 +32,9 @@ export function buildCaseHTML(data: any): string {
   const finalP=((data.final&&data.final.photos)||[]).filter(g=>g.src);
   const gallerySection=(title,pre,items)=>`
     <section class="sec gal" data-name="${esc(title)}">
-      <h2 class="stitle reveal"><span class="pre">${esc(pre)}</span> ${esc(title)}</h2>
+      <h2 class="stitle reveal">${ttl(pre,title)}</h2>
       <div class="grid reveal" data-d="1">
-        ${items.map((g,i)=>`<figure class="card" style="--i:${i}" data-src="${g.src}"><img src="${g.src}" alt="${esc(g.label||'')}"><figcaption>${esc(g.label||'')}</figcaption></figure>`).join('')}
+        ${items.map((g,i)=>`<figure class="card" style="--i:${i}" data-src="${g.src}"><img src="${g.src}" alt="${esc(g.label||'')}"><figcaption>${figCap(g.label)}</figcaption></figure>`).join('')}
       </div>
     </section>`;
 
@@ -57,49 +65,14 @@ export function buildCaseHTML(data: any): string {
   // 2) RECORDS gallery (initial documentation — categorised per specialty upstream)
   if(gallery.length) sections.push(gallerySection(data.galleryTitle||'Case Documentation','Case',gallery));
 
-  const prob=(data.problem||[]).filter(c=>c.name&&c.items&&c.items.length);
-  if(prob.length){
-    sections.push(`
-    <section class="sec cols" data-name="${esc(data.problemTitle||'Problem list')}">
-      <h2 class="stitle reveal"><span class="pre">Clinical</span> ${esc(data.problemTitle||'Problem List')}</h2>
-      <div class="colgrid reveal" data-d="1">
-        ${prob.map((c,i)=>`<div class="colcard" style="--i:${i}"><h3>${esc(c.name)}</h3><ul>${c.items.map(it=>`<li class="${it.hl?'hot':''}">${esc(it.text)}</li>`).join('')}</ul></div>`).join('')}
-      </div>
-    </section>`);
-  }
-
-  const plan=(data.plan||[]).filter(r=>r.values&&r.values.length);
-  if(plan.length){
-    sections.push(`
-    <section class="sec plan" data-name="${esc(data.planTitle||'Treatment plan')}">
-      <h2 class="stitle reveal"><span class="pre">The</span> ${esc(data.planTitle||'Treatment Plan')}</h2>
-      <div class="planlist reveal" data-d="1">
-        ${plan.map((r,i)=>`<div class="planrow" style="--i:${i}">
-          <div class="pl-k">${esc(r.label)}</div>
-          <div class="pl-v">${r.values.map(v=>`<span>${esc(v)}</span>`).join('')}${r.why?`<em>${esc(r.why)}</em>`:''}</div>
-        </div>`).join('')}
-      </div>
-    </section>`);
-  }
-
-  const steps=(data.steps||[]).filter(p=>p.label&&p.items&&p.items.length);
-  if(steps.length){
-    sections.push(`
-    <section class="sec steps" data-name="${esc(data.stepsTitle||'Treatment steps')}">
-      <h2 class="stitle reveal"><span class="pre">Treatment</span> ${esc(data.stepsTitle||'Journey')}</h2>
-      <div class="timeline reveal" data-d="1">
-        ${steps.map((p,i)=>`<div class="tstep" style="--i:${i}"><div class="tnum">${i+1}</div><div class="tbody"><h3>${esc(p.label)}</h3><div class="tchips">${p.items.map(it=>`<span class="${it.hl?'hot':''}">${esc(it.text)}</span>`).join('')}</div></div></div>`).join('')}
-      </div>
-    </section>`);
-  }
-
-  // Clinical records: widget tables (flagged readings highlighted) and, for the tooth chart, its picture as inline SVG.
+  // 3) CLINICAL records: straight after the photo gallery and before the problem list (the editor's order).
+  // Widget tables (flagged readings highlighted) and, for the tooth chart, its picture as inline SVG.
   const clin=(data.clinical||[]).filter(w=>w&&w.rows&&w.rows.length);
   if(clin.length){
     const cell=(c,i)=>{const o=(c&&typeof c==='object')?c:{text:c};const tag=i?'td':'th';return `<${tag}${i?'':' scope="row"'} class="${o.head?'grp':o.flag?'flag':''}">${esc(o.text)}</${tag}>`;};
     sections.push(`
     <section class="sec clinical" data-name="${esc(data.clinicalTitle||'Clinical records')}">
-      <h2 class="stitle reveal"><span class="pre">${esc(data.clinicalPre||'Clinical')}</span> ${esc(data.clinicalHeading||'Records')}</h2>
+      <h2 class="stitle reveal">${ttl(data.clinicalPre||'Clinical',data.clinicalHeading||'Records',data.clinicalTitle||'Clinical records')}</h2>
       <div class="clin-list reveal" data-d="1">
         ${clin.map(w=>`<article class="clin-card">
           <h3>${esc(w.title)}</h3>
@@ -111,11 +84,55 @@ export function buildCaseHTML(data: any): string {
     </section>`);
   }
 
-  // 6) DURING-treatment gallery, 7) FINAL-result gallery
+  // 4) PROBLEM list, 5) TREATMENT plan, 6) TREATMENT steps
+  const prob=(data.problem||[]).filter(c=>c.name&&c.items&&c.items.length);
+  if(prob.length){
+    sections.push(`
+    <section class="sec cols" data-name="${esc(data.problemTitle||'Problem list')}">
+      <h2 class="stitle reveal">${ttl('Clinical',data.problemTitle||'Problem List')}</h2>
+      <div class="colgrid reveal" data-d="1">
+        ${prob.map((c,i)=>`<div class="colcard" style="--i:${i}"><h3>${esc(c.name)}</h3><ul>${c.items.map(it=>`<li class="${it.hl?'hot':''}">${esc(it.text)}</li>`).join('')}</ul></div>`).join('')}
+      </div>
+    </section>`);
+  }
+
+  const plan=(data.plan||[]).filter(r=>r.values&&r.values.length);
+  if(plan.length){
+    sections.push(`
+    <section class="sec plan" data-name="${esc(data.planTitle||'Treatment plan')}">
+      <h2 class="stitle reveal">${ttl('The',data.planTitle||'Treatment Plan')}</h2>
+      <div class="planlist reveal" data-d="1">
+        ${plan.map((r,i)=>`<div class="planrow" style="--i:${i}">
+          <div class="pl-k">${esc(r.label)}</div>
+          <div class="pl-v">${r.values.map(v=>`<span>${esc(v)}</span>`).join('')}${r.why?`<em>${esc(r.why)}</em>`:''}</div>
+        </div>`).join('')}
+      </div>
+    </section>`);
+  }
+
+  const steps=(data.steps||[]).filter(p=>p.label&&p.items&&p.items.length);
+  const stepsList=(data.stepsList||[]).filter(Boolean);
+  if(stepsList.length){
+    sections.push(`
+    <section class="sec steps simple" data-name="${esc(data.stepsTitle||'What we did')}">
+      <h2 class="stitle reveal">${ttl('',data.stepsTitle||'What we did')}</h2>
+      <ul class="simple-list reveal" data-d="1">${stepsList.map((x,i)=>`<li style="--i:${i}">${esc(x)}</li>`).join('')}</ul>
+    </section>`);
+  } else if(steps.length){
+    sections.push(`
+    <section class="sec steps" data-name="${esc(data.stepsTitle||'Treatment steps')}">
+      <h2 class="stitle reveal">${ttl('Treatment',data.stepsTitle||'Journey',data.stepsTitle||'Treatment steps')}</h2>
+      <div class="timeline reveal" data-d="1">
+        ${steps.map((p,i)=>`<div class="tstep" style="--i:${i}"><div class="tnum">${i+1}</div><div class="tbody"><h3>${esc(p.label)}</h3><div class="tchips">${p.items.map(it=>`<span class="${it.hl?'hot':''}">${esc(it.text)}</span>`).join('')}</div></div></div>`).join('')}
+      </div>
+    </section>`);
+  }
+
+  // 7) DURING-treatment gallery, 8) FINAL-result gallery
   if(during.length) sections.push(gallerySection((data.during&&data.during.label)||'During Treatment','During',during));
   if(finalP.length) sections.push(gallerySection((data.final&&data.final.label)||'Final Result','The',finalP));
 
-  // 8) BEFORE / AFTER reveal (the climax) — initial record vs final result
+  // 9) BEFORE / AFTER reveal (the climax) — initial record vs final result
   if(hasBA){
     const n=Math.max(beforeArr.length, afterArr.length);
     for(let i=0;i<n;i++){
@@ -124,13 +141,13 @@ export function buildCaseHTML(data: any): string {
       const cnt=n>1?` <span style="opacity:.55;font-weight:400">${i+1} / ${n}</span>`:'';
       sections.push(`
       <section class="sec ba" data-name="Transformation${n>1?' '+(i+1):''}">
-        <h2 class="stitle reveal"><span class="pre">The</span> Transformation${cnt}</h2>
+        <h2 class="stitle reveal">${ttl('The',data.baHeading||'Transformation',data.baHeading||'Transformation')}${cnt}</h2>
         <div class="ba-wrap reveal" data-d="1">
           <div class="ba-slider" data-ba="1">
             <img class="ba-after" src="${asrc}" alt="after">
             <div class="ba-before-wrap"><img class="ba-before" src="${bsrc}" alt="before"></div>
             <div class="ba-handle"><div class="ba-knob">&#8596;</div></div>
-            <div class="ba-tag tag-b">BEFORE</div><div class="ba-tag tag-a">AFTER</div>
+            <div class="ba-tag tag-b">${esc(data.tagBefore||'BEFORE')}</div><div class="ba-tag tag-a">${esc(data.tagAfter||'AFTER')}</div>
           </div>
         </div>
         <p class="hint reveal" data-d="2">Drag to reveal</p>
@@ -138,11 +155,21 @@ export function buildCaseHTML(data: any): string {
     }
   }
 
+  const refs=(data.references||[]).filter(Boolean);
+  if(JOURNAL&&refs.length){
+    sections.push(`
+    <section class="sec refs" data-name="${esc(data.referencesTitle||'References')}">
+      <h2 class="stitle reveal">${ttl('',data.referencesTitle||'References')}</h2>
+      <ol class="reflist reveal" data-d="1">${refs.map(r=>`<li>${esc(r)}</li>`).join('')}</ol>
+    </section>`);
+  }
+
   sections.push(`
   <section class="sec closing" data-name="End">
     <div class="glow g1"></div>
     <div class="reveal">
-      <div class="thanks">Thank you</div>
+      <div class="thanks">${esc(data.thanks||'Thank you')}</div>
+      ${clinicBlock('cl-closing')}
       ${data.doctor?`<div class="presedby"><span>Presented by</span> ${esc(data.doctor)}</div>`:''}
       <div class="genby">Generated by</div>
       <img class="cclogo" src="${data.logo||''}" alt="CaseCapture">
@@ -156,7 +183,7 @@ export function buildCaseHTML(data: any): string {
 <title>${esc(data.name||'Case')} — CaseCapture</title>
 <style>
 ${FONTFACE}
-:root{--a:${P(A)};--ad:${P(AD)};--a2:${P(A2)};--gold:${P(GOLD)};--bg:${P(BG)};--ink:${P(INK)};--mut:${P(MUT)};--card:${CARD};--line:${LINE};--font:${FONT};--script:${SCRIPT};--tw:${TW};--titlefont:${TITLEFONT}}
+:root{--a:${P(A)};--ad:${P(AD)};--a2:${P(A2)};--gold:${P(GOLD)};--bg:${P(BG)};--ink:${P(INK)};--mut:${P(MUT)};--card:${CARD};--line:${LINE};--font:${FONT};--script:${SCRIPT};--tw:${TW};--titlefont:${TITLEFONT};--ona:${ONA}}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{background-color:var(--bg);color:var(--ink);font-family:var(--font);overflow-x:hidden;-webkit-font-smoothing:antialiased}
@@ -209,10 +236,10 @@ body.light .glow{opacity:.2}
 .ba-before-wrap{position:absolute;top:0;left:0;height:100%;width:50%;overflow:hidden;background:#0a0e14}
 .ba-before{position:absolute;top:0;left:0;height:100%;object-fit:contain;pointer-events:none;max-width:none}
 .ba-handle{position:absolute;top:0;bottom:0;left:50%;width:3px;background:#fff;transform:translateX(-50%);box-shadow:0 0 20px rgba(0,0,0,.5);pointer-events:none}
-.ba-knob{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:50%;background:var(--a);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.ba-knob{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:50%;background:var(--a);color:var(--ona);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;box-shadow:0 6px 24px rgba(0,0,0,.5)}
 .ba-tag{position:absolute;bottom:18px;padding:7px 16px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.18em;backdrop-filter:blur(6px)}
 .tag-b{left:18px;background:rgba(0,0,0,.5);color:#fff}
-.tag-a{right:18px;background:var(--a);color:#fff}
+.tag-a{right:18px;background:var(--a);color:var(--ona)}
 .hint{margin-top:22px;color:var(--mut);font-size:13px;letter-spacing:.2em;text-transform:uppercase;z-index:2}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;width:min(94vw,1200px);z-index:2}
 .card{position:relative;border-radius:16px;overflow:hidden;aspect-ratio:4/3;border:1px solid var(--line);cursor:zoom-in;background:var(--card)}
@@ -233,7 +260,7 @@ body.light .glow{opacity:.2}
 .pl-v em{display:block;margin-top:6px;color:var(--mut);font-size:13px;font-style:italic}
 .timeline{width:min(92vw,900px);z-index:2;display:flex;flex-direction:column;gap:14px}
 .tstep{display:grid;grid-template-columns:64px 1fr;gap:20px;align-items:start}
-.tnum{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--a2),var(--a));box-shadow:0 8px 30px color-mix(in srgb,var(--a) 40%,transparent)}
+.tnum{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:var(--ona);background:linear-gradient(135deg,var(--a2),var(--a));box-shadow:0 8px 30px color-mix(in srgb,var(--a) 40%,transparent)}
 .tbody{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 22px;backdrop-filter:blur(8px)}
 .tbody h3{font-size:17px;margin-bottom:10px;color:var(--ink)}
 .tchips span{display:inline-block;padding:6px 13px;margin:3px 6px 3px 0;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13.5px;color:var(--ink)}
@@ -397,11 +424,32 @@ body.bgfx-vignette{background-image:radial-gradient(ellipse 120% 82% at 50% 42%,
 body.light.bgfx-vignette{background-image:radial-gradient(ellipse 120% 82% at 50% 42%, transparent 46%, rgba(0,0,0,.14) 100%)}
 body.bgfx-glow{background-image:radial-gradient(at 18% 22%, color-mix(in srgb,var(--a) 26%,transparent), transparent 44%),radial-gradient(at 82% 80%, color-mix(in srgb,var(--a2) 18%,transparent), transparent 48%)}
 body.bgfx-rays{background-image:repeating-conic-gradient(from 0deg at 50% 46%, color-mix(in srgb,var(--a) 7%,transparent) 0deg 5deg, transparent 5deg 10deg)}
+/* export styles */
+.clinic{display:flex;align-items:center;gap:8px;margin-bottom:6px;max-width:44vw}
+.clinic b{font-size:13px;color:var(--ink);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-logo{height:34px;width:auto;max-width:120px;object-fit:contain;background:#fff;border-radius:8px;padding:3px;display:block}
+.cl-closing{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:18px}
+.cl-closing .cl-logo{height:72px;max-width:220px;padding:6px;border-radius:12px}
+.cl-closing b{font-size:clamp(18px,2.2vw,26px);color:var(--ink);font-weight:700}
+.simple-list{list-style:none;width:min(92vw,820px);z-index:2;display:flex;flex-direction:column;gap:14px}
+.simple-list li{position:relative;padding:18px 24px 18px 58px;border-radius:18px;background:var(--card);border:1px solid var(--line);font-size:clamp(18px,2.4vw,26px);line-height:1.3;color:var(--ink)}
+.simple-list li:before{content:'';position:absolute;left:24px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--a)}
+.patient .stitle{font-size:clamp(34px,6vw,72px)}
+.secnum{font-variant-numeric:tabular-nums;margin-right:.35em;color:var(--a)}
+.journal .stitle{text-transform:none;letter-spacing:0;text-align:left;width:min(94vw,1000px);border-bottom:1px solid var(--line);padding-bottom:.3em;font-size:clamp(26px,3.6vw,44px)}
+.journal .sec{align-items:flex-start}
+.journal .closing{align-items:center}
+.journal .card{aspect-ratio:auto;overflow:visible;border:0;background:none;cursor:zoom-in}
+.journal .card img{height:auto;aspect-ratio:4/3;border:1px solid var(--line);border-radius:4px}
+.journal .card figcaption{position:static;background:none;color:var(--ink);font-weight:400;font-style:italic;font-size:14px;padding:8px 2px 0}
+.reflist{width:min(94vw,1000px);z-index:2;display:flex;flex-direction:column;gap:12px;list-style:none;color:var(--ink);font-size:clamp(14px,1.6vw,18px);line-height:1.5}
+body.frames-thin .card,body.frames-thin .hero-img img,body.frames-thin .ba-slider,body.frames-thin .hs{border:1px solid rgba(255,255,255,.6);border-radius:4px}
+body.frames-thin .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))}
 body.bgfx-carbon{background-image:linear-gradient(45deg,var(--line) 0 1px,transparent 1px 10px),linear-gradient(-45deg,var(--line) 0 1px,transparent 1px 10px)}
 </style></head>
-<body class="${LIGHT?'light':''} m-${data.motion||'flow'} al-${ALIGN} ${PRE} ${CAPS} arr-${data.arrange||'cards'} bgfx-${data.bgfx||'plain'}">
+<body class="${LIGHT?'light':''} ${JOURNAL?'journal':''} ${PATIENT?'patient':''} ${FRAMES?'frames-'+FRAMES:''} m-${data.motion||'flow'} al-${ALIGN} ${PRE} ${CAPS} arr-${data.arrange||'cards'} bgfx-${data.bgfx||'plain'}">
 <div class="prog" id="prog"></div>
-<div class="brand"><span>Generated by</span><img src="${data.logo||''}" alt="CaseCapture"></div>
+<div class="brand">${clinicBlock('clinic')}<span>Generated by</span><img src="${data.logo||''}" alt="CaseCapture"></div>
 ${data.doctor?`<div class="presenter"><span>Presented by</span><b>${esc(data.doctor)}</b></div>`:''}
 <nav class="nav" id="nav">${navDots}</nav>
 <div class="scroller" id="scroller">
