@@ -37,6 +37,42 @@ export interface DeckLabels {
   figure: string;
   references: string;
   referencePlaceholders: string[];
+  /** Stand-ins when the case has no patient name / case type / section title yet. */
+  patientLabel: string;
+  caseLabel: string;
+  problemList: string;
+  treatmentSteps: string;
+  /** The five record-photo frames of a blank record slide, and the prompt inside each. */
+  recLabels: string[];
+  clickToAddPhoto: string;
+  /** Words of the interactive web page. */
+  web: WebLabels;
+}
+
+/** Every word of the interactive web page that is not the dentist's own content (so an Arabic page has no English UI word). */
+export interface WebLabels {
+  scroll: string;
+  dragToReveal: string;
+  caseDocumentation: string;
+  overview: string;
+  end: string;
+  transformation: string;
+  duringTreatment: string;
+  finalResult: string;
+  clinicalRecords: string;
+  /** Small lead words set in the script face before a section title ("Clinical" Problem List). Empty in Arabic: the title stands alone. */
+  preClinical: string;
+  preThe: string;
+  preTreatment: string;
+  preCase: string;
+  preDuring: string;
+  /** Short title words used when a section has no name of its own. */
+  problemTitle: string;
+  planTitle: string;
+  journey: string;
+  sections: string;
+  alt: { before: string; after: string };
+  lightbox: { pen: string; highlighter: string; laser: string; undo: string; clear: string; close: string; hint: string };
 }
 
 const en: DeckLabels = {
@@ -79,6 +115,42 @@ const en: DeckLabels = {
     '[2] Author C. Title of the book. Edition. City: Publisher; Year.',
     '[3] Author D, Author E. Title of the article. Journal name. Year;Volume(Issue):Pages.',
   ],
+  patientLabel: 'Patient',
+  caseLabel: 'Case',
+  problemList: 'Problem list',
+  treatmentSteps: 'Treatment steps',
+  recLabels: ['Right', 'Frontal', 'Left', 'Upper Occlusal', 'Lower Occlusal'],
+  clickToAddPhoto: '(click to add photo)',
+  web: {
+    scroll: 'scroll',
+    dragToReveal: 'Drag to reveal',
+    caseDocumentation: 'Case Documentation',
+    overview: 'Overview',
+    end: 'End',
+    transformation: 'Transformation',
+    duringTreatment: 'During Treatment',
+    finalResult: 'Final Result',
+    clinicalRecords: 'Clinical records',
+    preClinical: 'Clinical',
+    preThe: 'The',
+    preTreatment: 'Treatment',
+    preCase: 'Case',
+    preDuring: 'During',
+    problemTitle: 'Problem List',
+    planTitle: 'Treatment Plan',
+    journey: 'Journey',
+    sections: 'Sections',
+    alt: { before: 'before', after: 'after' },
+    lightbox: {
+      pen: 'Pen — draw & write',
+      highlighter: 'Highlighter',
+      laser: 'Laser pointer',
+      undo: 'Undo',
+      clear: 'Clear all',
+      close: 'Close',
+      hint: 'Pen / highlighter to annotate · Laser to point · works with stylus & touch',
+    },
+  },
 };
 
 const ar: DeckLabels = {
@@ -121,6 +193,42 @@ const ar: DeckLabels = {
     '[2] المؤلف ج. عنوان الكتاب. الطبعة. المدينة: الناشر؛ السنة.',
     '[3] المؤلف د، المؤلف هـ. عنوان المقال. اسم المجلة. السنة؛المجلد(العدد):الصفحات.',
   ],
+  patientLabel: 'المريض',
+  caseLabel: 'حالة',
+  problemList: 'قائمة المشكلات',
+  treatmentSteps: 'خطوات العلاج',
+  recLabels: ['يمين', 'أمامي', 'يسار', 'إطباقي علوي', 'إطباقي سفلي'],
+  clickToAddPhoto: '(اضغط لإضافة صورة)',
+  web: {
+    scroll: 'مرّر للأسفل',
+    dragToReveal: 'اسحب للمقارنة',
+    caseDocumentation: 'توثيق الحالة',
+    overview: 'نظرة عامة',
+    end: 'الختام',
+    transformation: 'التحوّل',
+    duringTreatment: 'أثناء العلاج',
+    finalResult: 'النتيجة النهائية',
+    clinicalRecords: 'السجلات السريرية',
+    preClinical: '',
+    preThe: '',
+    preTreatment: '',
+    preCase: '',
+    preDuring: '',
+    problemTitle: 'قائمة المشكلات',
+    planTitle: 'خطة العلاج',
+    journey: 'رحلة العلاج',
+    sections: 'الأقسام',
+    alt: { before: 'قبل', after: 'بعد' },
+    lightbox: {
+      pen: 'قلم — للرسم والكتابة',
+      highlighter: 'قلم تمييز',
+      laser: 'مؤشر ليزر',
+      undo: 'تراجع',
+      clear: 'مسح الكل',
+      close: 'إغلاق',
+      hint: 'القلم أو التمييز للتعليق · الليزر للإشارة · يعمل بالقلم الرقمي واللمس',
+    },
+  },
 };
 
 export const deckLabels = (lang: 'en' | 'ar') => (lang === 'ar' ? ar : en);

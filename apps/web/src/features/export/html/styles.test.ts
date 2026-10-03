@@ -115,7 +115,7 @@ describe('the web page gets the chosen style', () => {
 
   it('patient-friendly page in Arabic: plain Arabic words and right-to-left', async () => {
     const page = await html({ style: 'patient', lang: 'ar' });
-    expect(page).toContain('<html lang="ar" dir="rtl">');
+    expect(page).toContain('<html lang="ar" dir="rtl" class="no-js">');
     expect(page).toContain('ما قمنا به');
     expect(page).toContain('قبل · بعد');
     expect(page).toContain('شكرًا لكم');
