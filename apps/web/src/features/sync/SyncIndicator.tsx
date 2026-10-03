@@ -6,7 +6,8 @@ import { Button, cx } from '@/ui/primitives';
 import { useRelativeTime, useTick } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { useDriveAvailable } from '@/features/drive/available';
-import { isProblemStatus, useDrive, type DriveState } from '@/features/drive/store';
+import { SyncResultLine, useDriveSyncNow } from '@/features/drive/SyncNow';
+import { isConnectedStatus, isProblemStatus, useDrive, type DriveState } from '@/features/drive/store';
 import { useEmailGate } from './emailGate';
 import { syncNow, useSyncStatus } from './engine';
 
@@ -112,6 +113,10 @@ export function SyncIndicator({
   const drive = useDrive();
   const driveText = driveOn ? driveLine(drive, t, rel) : null;
   const driveProblem = driveOn && isProblemStatus(drive.status);
+  // With Google Drive connected, "Sync now" also runs one full Drive pass (what is new there comes in, then what is new here goes up).
+  const driveConnected = driveOn && isConnectedStatus(drive.status);
+  const driveSync = useDriveSyncNow();
+  const driveRunning = driveConnected && driveSync.running;
 
   // Quiet form: "Syncing…" shows only once syncing has lasted a while; a short one shows whatever comes next.
   const syncingNow = syncing || busy;
@@ -176,7 +181,7 @@ export function SyncIndicator({
   const run = async () => {
     setBusy(true);
     try {
-      await syncNow();
+      await Promise.all([syncNow(), driveConnected ? driveSync.run() : undefined]);
     } finally {
       setBusy(false);
     }
@@ -232,17 +237,19 @@ export function SyncIndicator({
                 {driveText}
               </p>
             )}
+            {driveConnected && driveSync.result && <SyncResultLine result={driveSync.result} className="mt-1 !min-h-0 font-medium" />}
             <p className="mt-3 text-[12.5px] font-medium text-ink-3">{lastSyncAt ? t('sync.lastSynced', { when: rel(lastSyncAt) }) : t('sync.neverSynced')}</p>
             <RMenu.Item asChild onSelect={(e) => e.preventDefault()}>
               <Button
                 variant="secondary"
                 className="mt-3 w-full !h-11"
-                loading={busy || syncing}
+                loading={busy || syncing || driveRunning}
                 disabled={!online}
-                icon={!(busy || syncing) ? <RefreshCw className="size-4" /> : undefined}
+                icon={!(busy || syncing || driveRunning) ? <RefreshCw className="size-4" /> : undefined}
                 onClick={() => void run()}
+                data-drive-sync-now={driveConnected ? '' : undefined}
               >
-                {t('sync.syncNow')}
+                {driveConnected && driveSync.failed ? t('drive.sync.retry') : t('sync.syncNow')}
               </Button>
             </RMenu.Item>
             <p className="mt-3 flex items-start gap-1.5 text-[12px] leading-snug text-ink-3">

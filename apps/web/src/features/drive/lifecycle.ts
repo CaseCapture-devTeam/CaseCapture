@@ -13,7 +13,8 @@ import { createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSum
 import { setExportSource } from './exports';
 import { downloadPendingInBackground, setFullPhotoSource } from './fullPhotos';
 import { GoogleDriveProvider } from './google';
-import { DRIVE_IDLE, useDrive } from './store';
+import { browserFastCheck, isSyncMode, type DriveSyncMode } from './fastCheck';
+import { DRIVE_IDLE, useDrive, type DriveSyncProblem, type DriveSyncResult } from './store';
 
 /**
  * Starts and stops the Drive backup together with the signed-in dentist (one engine per dentist, like the usage sync): called
@@ -56,7 +57,10 @@ function fromEngine(s: EngineStatus) {
 
 /** The result of the last restore the dentist asked for (read by `restoreNowDrive`). */
 let manualSummary: RestoreSummary | null = null;
+const lastManualSummary = (): RestoreSummary | null => manualSummary;
 let askingToRestore = false;
+/** A "Sync now" is running: it says "N cases arrived" itself, so the toast of the restore step stays away. */
+let syncingByHand = false;
 let backgroundStarted = false;
 
 /** The Drive library brought in settings, templates or learned values: show them (the screens read these stores at start). */
@@ -87,13 +91,19 @@ async function askToRestore(count: number): Promise<void> {
 function onRestoreDone(s: RestoreSummary) {
   if (s.manual) manualSummary = s;
   if (s.libraryChanged) reloadLibraryStores();
-  if (s.restored > 0) toast(i18n.t('drive.restore.arrived', { count: s.restored }), { tone: 'ok' });
+  if (s.restored > 0 && !syncingByHand) toast(i18n.t('drive.restore.arrived', { count: s.restored }), { tone: 'ok' });
   if (s.offered !== null) void askToRestore(s.offered);
   // Full-size pictures are fetched slowly in the background, for a few recent cases (bounded; the editor fetches what it opens).
   if (s.offered === null && (s.restored > 0 || !backgroundStarted)) {
     backgroundStarted = true;
     void downloadPendingInBackground({ skip: (id) => useEditor.getState().c?.id === id });
   }
+}
+
+/** The dentist's choice for "Keep my devices in step" (anything unknown counts as Standard). */
+function currentSyncMode(): DriveSyncMode {
+  const m = useSettings.getState().driveSyncMode;
+  return isSyncMode(m) ? m : 'standard';
 }
 
 function stopEngine(r: Running) {
@@ -124,6 +134,8 @@ function startEngine(r: Running) {
     now: () => Date.now(),
     isOnline,
     onStatus: fromEngine,
+    // "Keep my devices in step: Faster" (the dentist's setting): also look at Drive about every minute while it is a good moment.
+    fast: browserFastCheck({ mode: currentSyncMode, unsavedTyping: () => useEditor.getState().save === 'saving', isOnline }),
     restore: {
       // A case open in the editor is never replaced under the dentist's hands: it waits until the editor is closed.
       isOpen: (caseId) => useEditor.getState().c?.id === caseId,
@@ -244,6 +256,49 @@ export async function disconnectDrive(): Promise<void> {
 
 export async function backupNowDrive(): Promise<void> {
   await current?.engine?.runNow();
+}
+
+/** How a finished pass looks to the dentist: plain reasons, never codes. */
+function problemOf(phase: string, code: string | null): DriveSyncProblem | null {
+  switch (phase) {
+    case 'paused_offline':
+      return 'offline';
+    case 'error_auth':
+      return 'auth';
+    case 'error_full':
+      return 'full';
+    case 'error':
+      return code === 'rate_limited' ? 'busy' : code === 'server' ? 'server' : code === 'some_cases_failed' ? 'some' : 'unknown';
+    default:
+      return null;
+  }
+}
+
+/**
+ * "Sync now": ONE full pass right now, started by the dentist: what is new in Drive comes in (no question asked), then what is new
+ * here goes up. It uses the engine's own pass, so it never runs next to another one (the lock), a sign-in problem is retried, and
+ * it clears a problem that was waiting for its next try. Resolves with how it ended; the same answer is kept in the store.
+ */
+export async function syncNowDrive(): Promise<DriveSyncResult | undefined> {
+  const engine = current?.engine;
+  if (!engine) return undefined;
+  syncingByHand = true;
+  let result: DriveSyncResult;
+  try {
+    manualSummary = null;
+    await engine.restoreNow();
+    const at = Date.now();
+    const st = engine.status();
+    const problem = problemOf(st.phase, st.lastError);
+    const summary = lastManualSummary();
+    result = problem ? { kind: 'error', reason: problem, at } : summary && summary.restored > 0 ? { kind: 'arrived', count: summary.restored, at } : { kind: 'up_to_date', at };
+  } catch {
+    result = { kind: 'error', reason: 'unknown', at: Date.now() };
+  } finally {
+    syncingByHand = false;
+  }
+  if (current?.engine === engine) set({ lastSync: result });
+  return result;
 }
 
 /** "Restore from Google Drive": the same pass as the automatic one, without asking. Resolves with what it did. */

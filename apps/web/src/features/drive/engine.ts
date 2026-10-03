@@ -87,6 +87,20 @@ export interface EngineDeps {
   listen?: boolean;
   /** Bring cases back from the provider (restore) before each upload when due. Without it the engine only backs up. */
   restore?: RestoreHooks;
+  /**
+   * "Faster" device catch-up: while `enabled()` and `allowed()` hold, look at Drive about every `everyMs` (default one minute) in a
+   * quiet pass: the cheap listing, and uploads only when something is waiting. It stays out of the way of a running pass and of a
+   * backoff after a problem. When it is off or not allowed, the normal cadence carries on unchanged.
+   */
+  fast?: FastCheck;
+}
+
+export interface FastCheck {
+  everyMs?: number;
+  /** The dentist's setting. */
+  enabled: () => boolean;
+  /** Right now is a good moment (tab visible, online, no data saver, no unsaved typing). */
+  allowed: () => boolean;
 }
 
 export interface DriveEngine {
@@ -113,6 +127,8 @@ export interface DriveEngine {
 
 export const AFTER_ACTIVITY_MS = 5_000;
 export const EVERY_MS = 5 * 60 * 1000;
+/** The "Faster" setting looks at Drive this often (when allowed). */
+export const FAST_EVERY_MS = 60 * 1000;
 const START_DELAY_MS = 1_500;
 const BACKOFF_BASE_MS = 5_000;
 const BACKOFF_MAX_MS = 15 * 60 * 1000;
@@ -147,6 +163,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let remoteIndex: Map<string, RemoteCaseEntry> | null = null;
   let timer: unknown = null;
   let interval: unknown = null;
+  let fastTimer: unknown = null;
+  // The next pass is a "Faster" check: it shows nothing unless it finds something to bring in or send.
+  let quietNext = false;
   const unsubs: (() => void)[] = [];
 
   let st: EngineStatus = {
@@ -365,14 +384,17 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     }
   }
 
-  async function work(): Promise<{ failed: number }> {
+  async function work(quiet: boolean): Promise<{ failed: number }> {
     await ensureRootOnce();
     check();
-    emit({ phase: 'backing_up', restore: null });
+    if (!quiet) emit({ phase: 'backing_up', restore: null });
     const w = await waiting();
     const total = w.caseIds.length;
     let done = 0;
     let failed = 0;
+    // A quiet check that finds nothing waiting stays quiet: no "Backing up…" flicker once a minute.
+    if (quiet && total + w.tombstones.length === 0 && !w.library.changed) return { failed: 0 };
+    if (quiet) emit({ phase: 'backing_up', restore: null });
     emit({ pending: total + w.tombstones.length + (w.library.changed ? 1 : 0), progress: total > 0 ? { done, total } : null });
 
     await pushTombstones(w.tombstones);
@@ -439,7 +461,10 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     }
     const manual = restoreForced;
     restoreForced = false;
-    emit({ phase: 'backing_up', lastError: null, nextRetryAt: null });
+    // A "Faster" check stays quiet (see `work`), unless the dentist asked for a pass meanwhile.
+    const quiet = quietNext && !manual;
+    quietNext = false;
+    if (!quiet) emit({ phase: 'backing_up', lastError: null, nextRetryAt: null });
     try {
       let outcome: { failed: number } | undefined;
       const locked = await (deps.withLock ?? ((fn) => fn()))(async () => {
@@ -452,7 +477,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
               await ensureRootOnce();
               await restoreStep(manual);
             }
-            outcome = await work();
+            outcome = await work(quiet);
             return true;
           } catch (e) {
             // One renewal of the sign-in, then once more; a second refusal means the dentist must connect again.
@@ -511,6 +536,31 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       timer = null;
       void runPass();
     }, ms);
+  }
+
+  /* ------------------------------ "Faster": look at Drive about every minute ------------------------------ */
+
+  function fastTick() {
+    const f = deps.fast;
+    // Never on top of a running pass, a backoff after a problem, a dead sign-in, or when the moment is not right.
+    if (!f || stopped || !started || sticky || running || failures > 0) return;
+    if (!f.enabled() || !deps.isOnline() || !f.allowed()) return;
+    quietNext = true;
+    restoreRequested = true;
+    void runPass().finally(() => {
+      quietNext = false;
+    });
+  }
+  function armFast() {
+    if (!deps.fast || stopped) return;
+    fastTimer = setTimer(() => {
+      fastTimer = null;
+      try {
+        fastTick();
+      } finally {
+        armFast();
+      }
+    }, deps.fast.everyMs ?? FAST_EVERY_MS);
   }
 
   /* ------------------------------ triggers ------------------------------ */
@@ -578,6 +628,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       }
       void refreshPending();
       schedule(START_DELAY_MS);
+      armFast();
     },
 
     stop() {
@@ -585,6 +636,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       started = false;
       if (timer !== null) clearTimer(timer);
       if (countTimer !== null) clearTimer(countTimer);
+      if (fastTimer !== null) clearTimer(fastTimer);
+      fastTimer = null;
       if (interval !== null) clearInterval(interval as ReturnType<typeof setInterval>);
       timer = countTimer = interval = null;
       for (const off of unsubs.splice(0)) {
