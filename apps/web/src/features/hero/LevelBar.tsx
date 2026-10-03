@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Trophy } from 'lucide-react';
-import { useGrown } from './SourceBar';
+import { useGrown } from './HeroAction';
 import type { LevelModel } from './heroModel';
 
 /** The line under the level bar: what is left to the next level and what it is worth ("Only 2 more cases to Silver: +2 free cases"). */

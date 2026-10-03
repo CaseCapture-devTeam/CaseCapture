@@ -1,32 +1,31 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CalendarClock, Plus, RefreshCw, TriangleAlert } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { PhoneStatus } from '@/app/PhoneStatus';
 import { PHONE_QUERY, useMediaQuery } from '@/lib/hooks';
-import { useSession } from '@/features/auth/session';
 import { useSettings } from '@/app/stores';
 import { useBilling } from '@/features/billing/store';
-import { openPlansOrRenew, openRenewCheckout, openTopupCheckout } from '@/features/billing/checkoutStore';
+import { openAddCases } from '@/features/billing/checkoutStore';
 import { formatDate } from '@/features/billing/logic';
 import { useNewCase } from '@/features/cases/newCase';
 import { InviteChip } from '@/features/referral/InviteChip';
-import { HeroAction, SourceBar } from './SourceBar';
+import { BalanceRow } from './BalanceRow';
+import { HeroAction } from './HeroAction';
 import { RewardsBox, hasRewards } from './RewardsBox';
 import { SmartLineRow } from './SmartLineRow';
 import { SHOW_SMART_LINE } from './smartLine';
 import { useCasesHero } from './useCasesHero';
 import { useRewards } from './useRewards';
 import { useLatchedMedal } from './useSmartLine';
-import type { Bar, BarAction, BarId, HeroModel } from './heroModel';
+import type { HeroModel } from './heroModel';
 import type { HeroWork } from './heroWork';
 
 export type CasesHeroVariant = 'home' | 'plans';
 
-const SEEN_KEY = 'hero.seen';
-type Seen = Partial<Record<BarId, number | null>>;
+const SEEN_KEY = 'hero.seenTotal';
+type Seen = number | 'u';
 
 const readSeen = (): Seen | null => {
   try {
@@ -45,30 +44,26 @@ const writeSeen = (seen: Seen) => {
 };
 
 /**
- * The bars that pulse once: those whose number changed since this tab last saw them (an export just used one), and the credits
- * bar when a new gift is on show (`giftPulse`).
+ * True for a moment (once) when the case balance changed since this tab last saw it (an export just used a case, a recharge added some),
+ * and when a new gift is on show (`giftPulse`).
  */
-function usePulse(model: HeroModel | null, giftPulse: boolean): ReadonlySet<BarId> {
-  const [pulse, setPulse] = useState<ReadonlySet<BarId>>(() => new Set());
+function usePulse(model: HeroModel | null, giftPulse: boolean): boolean {
+  const [pulse, setPulse] = useState(false);
   const seen = useRef<Seen | null | undefined>(undefined);
-  const signature = model ? model.bars.map((b) => `${b.id}:${b.left ?? 'u'}`).join('|') : '';
+  const total: Seen | null = model ? (model.total === 'unlimited' ? 'u' : model.total) : null;
   useEffect(() => {
-    if (!model) return;
+    if (total === null) return;
     if (seen.current === undefined) seen.current = readSeen();
     const before = seen.current;
-    const now: Seen = {};
-    for (const b of model.bars) now[b.id] = b.left;
-    seen.current = now;
-    writeSeen(now);
-    const changed = before ? model.bars.filter((b) => b.id in before && before[b.id] !== b.left).map((b) => b.id) : [];
-    if (!changed.length) return;
-    setPulse(new Set(changed));
-    const id = window.setTimeout(() => setPulse(new Set()), 1200);
+    seen.current = total;
+    writeSeen(total);
+    if (before === null || before === total) return;
+    setPulse(true);
+    const id = window.setTimeout(() => setPulse(false), 1200);
     return () => window.clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the signature is the model's numbers
-  }, [signature]);
+  }, [total]);
 
-  // A new gift arrived: the credits bar pulses once too (only when the gift first shows).
+  // A new gift arrived: the balance pulses once too (only when the gift first shows).
   const gifted = useRef(false);
   useEffect(() => {
     if (!giftPulse) {
@@ -77,8 +72,8 @@ function usePulse(model: HeroModel | null, giftPulse: boolean): ReadonlySet<BarI
     }
     if (gifted.current) return;
     gifted.current = true;
-    setPulse((p) => new Set([...p, 'credits']));
-    const id = window.setTimeout(() => setPulse(new Set()), 1200);
+    setPulse(true);
+    const id = window.setTimeout(() => setPulse(false), 1200);
     return () => window.clearTimeout(id);
   }, [giftPulse]);
   return pulse;
@@ -96,16 +91,16 @@ export function greetParts(greet: string, doctor: string, ar: boolean): { greet:
 }
 
 /**
- * "Your cases": the one welcoming navy box that says how many cases the dentist can still make and where they come from.
+ * "Your cases": the one welcoming navy box that says how many cases the dentist can still make.
  * On Home (`variant="home"`) the dentist's name is the page's h1 (bold, it wraps and is never cut off; with no name set the
  * greeting itself is the h1). From 768px up the top is ONE row: logo mark, name, invite chip, New case. On a phone it is two: logo
  * mark, name and the sync and bell cluster; then, right under the name, the white New case button with the invite chip beside it.
- * The greeting ("Good morning,") and the total ("12 cases ready to use") are no longer drawn; they stay in the page for screen
- * readers (a visually hidden prefix inside the h1, and a visually hidden polite live region). The smart line
- * (one nudge under the top) is switched off, see `SHOW_SMART_LINE`. Then the bars (one per source, in the order the app spends
- * them) and the rewards box (level, streak, medals, new gifts), side by side from 768px up. On the Plans page
- * (`variant="plans"`) there is no greeting and no smart line: the top is just the big total. Works from the licence card on this
- * device (no network call of its own), so it is right offline too.
+ * The greeting ("Good morning,") is not drawn; it stays in the page for screen readers (a visually hidden prefix inside the h1). The
+ * smart line (one nudge under the top) is switched off, see `SHOW_SMART_LINE`. Then ONE "Case balance" row (the number the dentist can
+ * spend, a quiet line saying where it comes from, and the "+ Add cases" pill; see `BalanceRow`) and the rewards box (level, streak,
+ * medals, new gifts), side by side from 768px up. On the Plans page (`variant="plans"`) there is no greeting and no smart line: the top
+ * is the balance row. Works from the licence card on this device (no network call of its own), so it is right offline too.
+ * `onSeePlans` is where a free-trial dentist with several plans to compare lands from "Add cases" (the Plans page itself scrolls to them).
  * `work` is the page's own list of cases (see `workFromCases`): `null` while it loads, `undefined` when the page does not tell.
  * It only feeds the smart line, so while that is hidden nothing reads it.
  */
@@ -116,7 +111,7 @@ export function CasesHero({
   smartLine = SHOW_SMART_LINE,
 }: {
   variant: CasesHeroVariant;
-  /** Where "See plans" goes; defaults to the Plans page. */
+  /** Where "Add cases" sends a free-trial dentist who has several plans to compare; defaults to the Plans page. */
   onSeePlans?: () => void;
   /** The dentist's own cases on this device, for the smart line (Home only). */
   work?: HeroWork | null;
@@ -125,8 +120,6 @@ export function CasesHero({
 }) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language === 'ar';
-  const nav = useNavigate();
-  const online = useSession((s) => s.online);
   const doctor = useSettings((s) => s.doctor);
   const showNew = useNewCase((s) => s.show);
   // Phones (below the md breakpoint, where the bottom bar with its own New case button is shown and the rail is not) get the
@@ -135,7 +128,7 @@ export function CasesHero({
   const narrow = useMediaQuery('(max-width: 1023px)');
   // Phones narrower than this have no room for the short invite wording beside the New case button.
   const tight = useMediaQuery('(max-width: 399px)');
-  const { state, model, standing } = useCasesHero();
+  const { state, model } = useCasesHero();
   const { gifts, acknowledgeGifts, shineMedal, loaded: notesLoaded } = useRewards(model?.badges ?? null);
   // The smart line keeps a new medal for as long as this page is open (the rewards box lets it go after a few seconds).
   const lineMedal = useLatchedMedal(shineMedal);
@@ -147,23 +140,8 @@ export function CasesHero({
   const greet = t(hour < 12 ? 'dashboard.greeting_morning' : hour < 18 ? 'dashboard.greeting_afternoon' : 'dashboard.greeting_evening');
   const g = greetParts(greet, doctor, ar);
 
-  const seePlans = () => (onSeePlans ? onSeePlans() : nav('/subscription#plans'));
-  const onPlan = standing?.kind === 'plan';
-  // "See plans": a dentist on a plan renews right here; a free-trial dentist gets the same pop-up ("Choose your plan") when exactly one plan is on
-  // offer, else the Plans page. The Plans page itself already shows the plans, so there it just scrolls to them.
-  const choosePlan = () => {
-    if (onPlan) return openRenewCheckout();
-    if (onSeePlans) return seePlans();
-    void openPlansOrRenew(false, seePlans);
-  };
-  const act = (action: BarAction, _bar?: Bar) => {
-    if (action === 'recharge') return openTopupCheckout();
-    if (action === 'plans') return choosePlan();
-    // Renew: the "how long?" pop-up right here (it loads the prices itself); it never leaves the page.
-    return openRenewCheckout();
-  };
-
-  const total = model ? (model.total === 'unlimited' ? t('hero.totalUnlimited') : t('hero.total', { count: model.total })) : null;
+  // "Add cases": the chooser (Plan or Wallet) right here; it never leaves the page by itself.
+  const addCases = () => openAddCases(onSeePlans ? { goToPlans: onSeePlans } : {});
   const rewards = !!model && hasRewards(model, gifts);
 
   // The dentist's name is the page's h1; with no name the greeting itself is, so the box is never headless.
@@ -187,8 +165,6 @@ export function CasesHero({
       )}
     </h1>
   );
-  // Said to screen readers, not drawn: the count changes when a case is exported or a plan renewed.
-  const totalForReaders = <TotalLine text={total} size="hidden" />;
 
   return (
     <section
@@ -199,13 +175,13 @@ export function CasesHero({
       data-compact={phone ? '' : undefined}
       className={cx('cases-hero relative overflow-hidden rounded-[var(--radius)] bg-grad-hero text-white shadow-sm', phone ? 'px-3 py-2.5' : 'p-4 sm:p-5')}
     >
-      {home ? (
+      {home &&
         // Phone: row 1 is [full logo] ......... (sync) (bell); row 2 is the dentist's name under the logo (it wraps); row 3 is the
         // white New case button (the rest of the width) with the invite chip beside it at the end (the button takes the whole row when
         // invites are off). Tablet and desktop: row 1 is [full logo] ......... [invite chip] [New case] (the rail already carries sync
         // and the bell); row 2 is the name under the logo. The name always wraps rather than being cut off. The logo is decoration here
         // (the shell already says the product's name), so it is hidden from screen readers: no second brand announcement.
-        phone ? (
+        (phone ? (
           <div data-testid="hero-top">
             <div className="flex items-center gap-x-2">
               <span aria-hidden="true" data-testid="hero-logo" className="shrink-0">
@@ -216,7 +192,6 @@ export function CasesHero({
             {/* 12px under row 1: the 44px touch boxes of the sync icon and the bell reach about 10px below it. */}
             <div data-testid="hero-name" className="mt-3 min-w-0">
               {title}
-              {totalForReaders}
             </div>
             <div data-testid="hero-actions" className="mt-2.5 flex items-center gap-2">
               <NewCaseButton onClick={showNew} label={t('nav.newCase')} className="min-w-0 flex-1 px-3 font-semibold" />
@@ -237,13 +212,9 @@ export function CasesHero({
             </div>
             <div data-testid="hero-name" className="mt-2 min-w-0">
               {title}
-              {totalForReaders}
             </div>
           </div>
-        )
-      ) : (
-        <TotalLine text={total} size="headline" />
-      )}
+        ))}
 
       {state === 'ready' && model ? (
         <>
@@ -253,18 +224,23 @@ export function CasesHero({
             </div>
           )}
           {model.notices.length > 0 && (
-            <div className={cx('flex flex-col gap-2', phone && !home ? 'mt-2.5' : 'mt-3')}>
+            <div className={cx('flex flex-col gap-2', home && 'mt-3')}>
               {model.notices.map((n) => (
-                <Notice key={n.kind} compact={phone} notice={n} online={online} onRecharge={() => act('recharge')} onPlans={choosePlan} renew={onPlan} />
+                <Notice key={n.kind} compact={phone} notice={n} onAdd={addCases} />
               ))}
             </div>
           )}
-          <div className={cx(phone ? (home && !smartLine && model.notices.length === 0 ? 'mt-3' : 'mt-2') + ' grid gap-1.5' : home ? 'mt-3 grid gap-4' : 'mt-4 grid gap-4', rewards && 'md:grid-cols-[1.2fr_1fr] md:items-start')} data-testid="hero-body">
-            <div className={cx('flex min-w-0 flex-col', phone ? 'gap-2' : 'gap-3')} data-testid="hero-bars">
-              {model.bars.map((bar, i) => (
-                <SourceBar key={bar.id} compact={phone} bar={bar} index={i} pulse={pulse.has(bar.id)} offline={!online} onAction={(a) => act(a)} />
-              ))}
-            </div>
+          <div
+            className={cx(
+              'grid',
+              phone ? 'gap-3' : 'gap-4',
+              // Under something (the name, the smart line, a notice) the body has a gap; alone at the top (the Plans page) it has none.
+              (home || model.notices.length > 0) && (phone ? (home && !smartLine && model.notices.length === 0 ? 'mt-3' : 'mt-2') : 'mt-3'),
+              rewards && 'md:grid-cols-[1.2fr_1fr] md:items-center',
+            )}
+            data-testid="hero-body"
+          >
+            <BalanceRow model={model} compact={phone} pulse={pulse} onAdd={addCases} />
             {rewards && <RewardsBox compact={phone} model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} onGotIt={acknowledgeGifts} />}
           </div>
         </>
@@ -277,11 +253,10 @@ export function CasesHero({
           </HeroAction>
         </div>
       ) : (
-        <div className="mt-4 grid animate-pulse gap-3 motion-reduce:animate-none md:grid-cols-[1.2fr_1fr]" role="status" aria-label={t('hero.loading')}>
-          <div className="grid gap-3">
-            {[0, 1].map((i) => (
-              <div key={i} className="h-10 rounded-lg bg-white/15" />
-            ))}
+        <div className={cx('grid animate-pulse gap-3 motion-reduce:animate-none md:grid-cols-[1.2fr_1fr]', home && 'mt-4')} role="status" aria-label={t('hero.loading')}>
+          <div className="grid gap-2">
+            <div className="h-4 w-28 rounded bg-white/15" />
+            <div className="h-8 w-44 rounded-lg bg-white/15" />
           </div>
           <div className="hidden h-24 rounded-xl bg-white/10 md:block" />
         </div>
@@ -308,26 +283,7 @@ function NewCaseButton({ onClick, label, className }: { onClick: () => void; lab
   );
 }
 
-/**
- * "12 cases ready to use". It is announced politely when it changes (an export, a recharge). `headline` is the big number of the
- * Plans page; `hidden` is Home's: not drawn (visually hidden) but still there for screen readers, with the same test id.
- */
-function TotalLine({ text, size }: { text: string | null; size: 'headline' | 'hidden' }) {
-  const hidden = size === 'hidden';
-  return (
-    <p
-      aria-live="polite"
-      dir="auto"
-      data-testid="hero-total"
-      data-size={size}
-      className={cx('tnum leading-tight', hidden ? 'sr-only' : 'text-[22px] font-bold tracking-[-0.02em] sm:text-[24px]')}
-    >
-      {text ?? (hidden ? null : <span className="inline-block h-6 w-48 max-w-full animate-pulse rounded-lg bg-white/15 align-middle motion-reduce:animate-none" />)}
-    </p>
-  );
-}
-
-function Notice({ notice, online, compact, onRecharge, onPlans, renew }: { notice: HeroModel['notices'][number]; online: boolean; compact: boolean; onRecharge: () => void; onPlans: () => void; renew: boolean }) {
+function Notice({ notice, compact, onAdd }: { notice: HeroModel['notices'][number]; compact: boolean; onAdd: () => void }) {
   const { t, i18n } = useTranslation();
   const box = 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-lg bg-rail/45 px-3 py-2 text-[13px] font-medium ring-1 ring-white/20';
   if (notice.kind === 'nextPlan') {
@@ -359,17 +315,10 @@ function Notice({ notice, online, compact, onRecharge, onPlans, renew }: { notic
           {!compact && <span className="block font-normal">{t('hero.nothingNextHint')}</span>}
         </span>
       </span>
-      <span className="flex flex-wrap gap-2">
-        {notice.recharge && (
-          <HeroAction testId="notice-recharge" onClick={onRecharge} disabled={!online} title={!online ? t('hero.offline') : undefined}>
-            {t('hero.recharge')}
-          </HeroAction>
-        )}
-        <HeroAction testId="notice-plans" onClick={onPlans}>
-          {/* A dentist on a plan gets the renew pop-up, so the button says what it does. */}
-          {renew ? t('quota.renewPlan') : t('hero.seePlans')}
-        </HeroAction>
-      </span>
+      {/* One quiet button: the chooser (Plan or Wallet) decides what happens next. */}
+      <HeroAction testId="notice-add" onClick={onAdd}>
+        {t('addCases.cta')}
+      </HeroAction>
     </div>
   );
 }

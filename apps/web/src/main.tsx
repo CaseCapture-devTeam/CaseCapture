@@ -16,6 +16,7 @@ import { LightboxHost } from './ui/Lightbox';
 import { NewCaseDialog } from './features/cases/newCase';
 import { QuotaDialog } from './features/sync/QuotaDialog';
 import { CheckoutHost } from './features/billing/CheckoutDialog';
+import { AddCasesHost } from './features/billing/AddCasesDialog';
 import { Dashboard } from './features/dashboard/Dashboard';
 import { AuthGate, PublicOnly } from './features/auth/AuthGate';
 import { AdminOnly } from './features/auth/AdminOnly';
@@ -86,6 +87,7 @@ function Root() {
       <ProfileDialog />
       <NewCaseDialog />
       <QuotaDialog />
+      <AddCasesHost />
       <CheckoutHost />
       <ConfirmHost />
       <ToastHost />

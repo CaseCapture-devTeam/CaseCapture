@@ -5,7 +5,7 @@ import { Flame, FolderOpen, Gift, Medal, Sparkles, Trophy, type LucideIcon } fro
 import { cx } from '@/ui/primitives';
 import { useNewCase } from '@/features/cases/newCase';
 import { openInviteDialog } from '@/features/referral/inviteDialogStore';
-import { HeroAction } from './SourceBar';
+import { HeroAction } from './HeroAction';
 import { useSmartLine, type SmartLineSources } from './useSmartLine';
 import type { SmartAction, SmartLine, SmartLineId } from './smartLine';
 

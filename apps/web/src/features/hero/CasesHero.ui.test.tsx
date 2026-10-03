@@ -8,7 +8,7 @@ import { closeUserDb, deleteUserDb, kvDelete, kvGet, kvSet, openUserDb } from '@
 import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useBilling } from '@/features/billing/store';
-import { useCheckout } from '@/features/billing/checkoutStore';
+import { useAddCases, useCheckout } from '@/features/billing/checkoutStore';
 import { formatDate } from '@/features/billing/logic';
 import { referralApi, useReferral } from '@/features/referral/store';
 import { useInviteDialog } from '@/features/referral/inviteDialogStore';
@@ -99,7 +99,11 @@ async function render(variant: 'home' | 'plans' = 'home', props: { onSeePlans?: 
 const $ = (sel: string) => host!.querySelector<HTMLElement>(sel);
 const text = () => host!.textContent ?? '';
 const button = (label: string | RegExp) => [...host!.querySelectorAll('button')].find((b) => (typeof label === 'string' ? b.textContent === label : label.test(b.textContent ?? ''))) as HTMLButtonElement | undefined;
-const bar = (id: string) => $(`[data-testid="bar-${id}"]`)!;
+/** A date as the quiet line writes it: "23 Oct" (the year only when it is not this one). `days` from now. */
+const shortOn = (days: number, lang = 'en-GB') => {
+  const d = new Date(Date.now() + days * DAY);
+  return d.toLocaleDateString(lang, { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+};
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -117,6 +121,7 @@ beforeEach(async () => {
   useBilling.setState({ subscription: null, wallet: null, plans: null, notifications: [], subState: { status: 'idle', error: null } });
   useGiftSignals.setState({ signals: [] });
   useCheckout.setState({ target: null });
+  useAddCases.setState({ open: false, goToPlans: null });
   useSession.setState({ licence: null, online: true });
 });
 afterEach(async () => {
@@ -130,14 +135,14 @@ afterEach(async () => {
 });
 
 describe('CasesHero on Home', () => {
-  it('greets the dentist by name, in the page heading, with the total, the New case button and the invite chip', async () => {
+  it('greets the dentist by name, in the page heading, with the case balance, the New case button and the invite chip', async () => {
     useSettings.setState({ doctor: 'Yousef' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     const h1 = host!.querySelector('h1')!;
     expect(h1.textContent).toMatch(/^Good (morning|afternoon|evening), Dr\. Yousef$/);
     expect(host!.querySelectorAll('h1')).toHaveLength(1);
-    expect($('[aria-live="polite"]')!.textContent).toBe('12 cases ready to use');
+    expect($('[aria-live="polite"]')!.textContent).toBe('12 cases');
     expect(host!.querySelector('svg[aria-label="CaseCapture"]')).not.toBeNull();
     expect(button('Start a new case') ?? button(/new case/i)).toBeDefined();
     expect(host!.querySelectorAll('[data-invite-chip]')).toHaveLength(1);
@@ -165,144 +170,198 @@ describe('CasesHero on Home', () => {
     expect(showNew).toHaveBeenCalledTimes(1);
   });
 
-  it('the owner example: plan 0 of 5 and 12 credits; the credits bar says it is next; every bar is a progressbar with a spoken text', async () => {
-    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+  it('the owner example: plan 0 of 5 and 12 credits: ONE "Case balance" row with the number big and a quiet line saying where it comes from', async () => {
+    setup({ plan: { limit: 5, used: 5, endsInDays: 20 }, balance: 6000, level: SILVER });
     await render();
-    const plan = bar('plan');
-    expect(plan.textContent).toContain('0 of 5 left');
-    expect(plan.textContent).toContain('Used up, now using your credits');
-    expect(plan.textContent).not.toContain('Next case uses this');
-    expect(plan.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toBe('Monthly plan: 0 of 5 cases left');
-    const credits = bar('credits');
-    expect(credits.textContent).toContain('12 credits');
-    expect(credits.textContent).toContain('Never expire');
-    expect(credits.textContent).toContain('Next case uses this');
-    expect(credits.getAttribute('data-next')).toBe('');
-    expect(credits.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toBe('Credits wallet: 12 credits');
-    expect(host!.querySelectorAll('[data-next]')).toHaveLength(1);
-    // Level strip: 8 of 25, the next level and its gift.
+    const row = $('[data-testid="hero-balance"]')!;
+    expect(host!.querySelectorAll('[data-testid="hero-balance"]')).toHaveLength(1);
+    expect(row.getAttribute('role')).toBe('group');
+    expect(row.textContent).toContain('Case balance');
+    const total = $('[data-testid="hero-total"]')!;
+    expect(total.textContent).toBe('12 cases');
+    expect(total.className).toContain('font-bold');
+    expect(total.getAttribute('aria-live')).toBe('polite');
+    expect($('[data-testid="hero-detail"]')!.textContent).toBe(`Plan 0 of 5 · ends ${shortOn(20)} · Credits 12`);
+    // Nothing of the old rows is left: no row per source, no bars, no Renew / Recharge / See plans pills.
+    expect(host!.querySelectorAll('[data-testid^="bar-"]')).toHaveLength(0);
+    expect(host!.querySelectorAll('[data-testid^="action-"]')).toHaveLength(0);
+    for (const old of ['Renew', 'Recharge', 'See plans', 'Monthly plan', 'Credits wallet', 'Never expire', 'Used up, now using your credits']) expect(text(), old).not.toContain(old);
+    // Level strip: 8 of 25, the next level and its gift. It is the only progress bar left in the box.
     const level = $('[data-testid="level-bar"]')!;
     expect(level.textContent).toContain('Bronze level');
     expect(level.textContent).toContain('8 of 25 cases');
     expect(level.textContent).toContain('17 more cases to Silver: +2 free cases');
     expect(level.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('8');
+    expect(host!.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
   });
 
-  it('the bars start empty and then fill (first paint), and the widths match the model', async () => {
-    setup({ plan: { limit: 10, used: 4 }, balance: 1500 });
-    await render();
-    const fill = bar('plan').querySelector<HTMLElement>('[data-pct]')!;
-    expect(fill.dataset.pct).toBe('60');
-    expect(fill.style.width).toBe('60%');
-  });
-
-  it('Renew opens the "how long?" pop-up right here, with or without the prices loaded, and never changes the page', async () => {
-    setup({ plan: { limit: 5, used: 4 }, balance: 0 });
-    await render();
-    expect(bar('plan').getAttribute('data-tone')).toBe('low');
-    // Home: the prices are not loaded yet. The pop-up loads them itself.
-    expect(useBilling.getState().plans).toBeNull();
-    await act(async () => button('Renew')!.click());
-    expect(where).toBe('/');
-    expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: null });
-
-    useCheckout.setState({ target: null });
-    useBilling.setState({ plans: { plans: [{ code: 'pro', name: { en: 'Monthly plan', ar: 'الشهرية' }, casesPerMonth: 5 }] } as never });
-    await act(async () => button('Renew')!.click());
-    expect(where).toBe('/');
-    expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: null });
-  });
-
-  it('Recharge opens the credits checkout', async () => {
+  it('which source the next case uses is said to screen readers only: no visual tag', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
-    await act(async () => button('Recharge')!.click());
-    expect(useCheckout.getState().target).toEqual({ kind: 'topup', topupAmount: 0 });
+    expect(text()).not.toContain('Next case uses this');
+    expect(host!.querySelectorAll('[data-next]')).toHaveLength(0);
+    const row = $('[data-testid="hero-balance"]')!;
+    const description = host!.querySelector<HTMLElement>(`#${CSS.escape(row.getAttribute('aria-describedby')!)}`)!;
+    expect(description.textContent).toBe('The next case uses your credits.');
+    expect(description.className).toContain('sr-only');
+    expect(row.getAttribute('aria-labelledby')).not.toBeNull();
+    // The plan still has cases: the plan is next.
+    act(() => root?.unmount());
+    host!.remove();
+    setup({ plan: { limit: 5, used: 1 }, balance: 6000 });
+    await render();
+    expect($('[data-testid="hero-next-uses"]')!.textContent).toBe('The next case uses your plan.');
   });
 
-  it('Recharge and Renew are switched off with a reason while offline', async () => {
+  it('the detail line only has the parts that apply, in the order the cases are used', async () => {
+    // A free trial: the free cases, then the credits (even at zero, while the wallet is on).
+    setup({ trial: { limit: 3, used: 2 }, balance: 0 });
+    await render();
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('1 case');
+    expect($('[data-testid="hero-detail"]')!.textContent).toBe('Free cases 1 of 3 · Credits 0');
+    act(() => root?.unmount());
+    host!.remove();
+    // Wallet off and empty: no credits part at all.
+    setup({ trial: { limit: 3, used: 1 }, walletOff: true });
+    await render();
+    expect($('[data-testid="hero-detail"]')!.textContent).toBe('Free cases 2 of 3');
+    act(() => root?.unmount());
+    host!.remove();
+    // Extra cases (a pack) between the plan and the credits, only while there are some.
+    setup({ plan: { limit: 5, used: 5, bonus: 3, endsInDays: 20 }, balance: 6000 });
+    await render();
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('15 cases');
+    expect($('[data-testid="hero-detail"]')!.textContent).toBe(`Plan 0 of 5 · ends ${shortOn(20)} · Extra cases 3 · Credits 12`);
+    act(() => root?.unmount());
+    host!.remove();
+    // An unlimited plan has no number to count: "Unlimited plan", and when it ends.
+    setup({ plan: { limit: null, used: 30, endsInDays: 20 }, balance: 0 });
+    await render();
+    expect($('[data-testid="hero-detail"]')!.textContent).toBe(`Unlimited plan · ends ${shortOn(20)} · Credits 0`);
+  });
+
+  it('says "renews" only when a renewal is already queued behind the plan, "ends" otherwise (a plan does not renew by itself)', async () => {
+    setup({ plan: { limit: 5, used: 5, endsInDays: 5 }, balance: 6000 });
+    const startsAt = new Date(Date.now() + 5 * DAY).toISOString();
+    await kvSet(QUEUED_PLAN_KEY, { name: { en: 'Pro Plus', ar: 'برو بلس' }, startsAt });
+    await render();
+    expect($('[data-testid="hero-detail"]')!.textContent).toContain(`renews ${shortOn(5)}`);
+    expect(text()).toContain('Next: Pro Plus starts');
+  });
+
+  it('the Add cases pill: the one white pill at the end of the row, a 44px touch area, opens the chooser right here and never changes the page', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    expect(host!.querySelectorAll('[data-testid="balance-add"]')).toHaveLength(1);
+    const add = $('[data-testid="balance-add"]')!;
+    expect(add.tagName).toBe('BUTTON');
+    expect(add.textContent).toBe('Add cases');
+    expect(add.className).toContain('bg-white');
+    // 36px high with an invisible 4px frame all round = 44px to touch.
+    expect(add.className).toContain('h-9');
+    expect(add.className).toContain('after:-inset-y-1');
+    // It follows the number (the end of the row).
+    expect($('[data-testid="hero-total"]')!.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(useAddCases.getState().open).toBe(false);
+    await act(async () => add.click());
+    expect(useAddCases.getState().open).toBe(true);
+    expect(where).toBe('/');
+    expect(useCheckout.getState().target).toBeNull();
+  });
+
+  it('the pill is not switched off offline (the chooser says what the connection is needed for) and is hidden for an unlimited plan', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     useSession.setState({ online: false });
     await render();
-    expect(button('Recharge')!.disabled).toBe(true);
-    expect(button('Recharge')!.title).toBe('Needs an internet connection');
-    expect(button('Renew')!.disabled).toBe(true);
-  });
-
-  // Prices already on screen's store (the hero does not load them itself): n plans, so the "one plan" rule can be decided without a network.
-  const withPlans = (codes: string[]) =>
-    useBilling.setState({
-      plans: { plans: codes.map((code) => ({ code, name: { en: code, ar: code }, priceMonthly: 10_000, priceYearly: null, casesPerMonth: 15, yearlyBonusCases: 0 })), packs: [] } as never,
-      plansState: { status: 'ready', error: null },
-    });
-
-  it('a free trial dentist with one case left gets See plans, which goes to the plans when there are several to compare', async () => {
-    setup({ trial: { limit: 3, used: 2 }, walletOff: true });
-    withPlans(['monthly', 'pro']);
-    await render();
-    expect(bar('trial').textContent).toContain('1 of 3 left');
-    expect(bar('trial').textContent).toContain('Next case uses this');
-    await act(async () => button('See plans')!.click());
-    expect(where).toBe('/subscription#plans');
-    expect(useCheckout.getState().target).toBeNull();
-  });
-
-  it('a free trial dentist, with exactly one paid plan on offer, gets the "Choose your plan" pop-up right here (bar and notice alike)', async () => {
-    setup({ trial: { limit: 3, used: 2 }, walletOff: true });
-    withPlans(['monthly']);
-    await render();
-    await act(async () => button('See plans')!.click());
-    expect(where).toBe('/');
-    expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: 'monthly', heading: 'choose' });
-    useCheckout.setState({ target: null });
+    expect(($('[data-testid="balance-add"]') as HTMLButtonElement).disabled).toBe(false);
     act(() => root?.unmount());
     host!.remove();
-    setup({ trial: { limit: 3, used: 3 }, balance: 0 });
+    useSession.setState({ online: true });
+    setup({ plan: { limit: null, used: 30 }, balance: 0 });
     await render();
-    await act(async () => $('[data-testid="notice-plans"]')!.click());
-    expect(where).toBe('/');
-    expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: 'monthly', heading: 'choose' });
-    expect($('[data-testid="notice-plans"]')!.textContent).toBe('See plans');
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('Unlimited');
+    expect($('[data-testid="balance-add"]')).toBeNull();
+    expect(button('Add cases')).toBeUndefined();
   });
 
-  it('on the Plans page the plans are right there: a trial dentist’s See plans scrolls to them even with one plan', async () => {
+  it('the number turns amber at exactly one case and at none, and nowhere else', async () => {
+    const tone = () => $('[data-testid="hero-balance"]')!.getAttribute('data-tone');
+    const amber = () => $('[data-testid="hero-total"]')!.className.includes('bg-reward');
+    setup({ plan: { limit: 5, used: 1 }, walletOff: true });
+    await render();
+    expect([tone(), amber(), $('[data-testid="hero-total"]')!.textContent]).toEqual(['normal', false, '4 cases']);
+    act(() => root?.unmount());
+    host!.remove();
+    setup({ plan: { limit: 5, used: 4 }, walletOff: true });
+    await render();
+    expect([tone(), amber(), $('[data-testid="hero-total"]')!.textContent]).toEqual(['low', true, '1 case']);
+    act(() => root?.unmount());
+    host!.remove();
+    setup({ plan: { limit: 5, used: 5 }, walletOff: true });
+    await render();
+    expect([tone(), amber(), $('[data-testid="hero-total"]')!.textContent]).toEqual(['empty', true, 'No cases left']);
+    act(() => root?.unmount());
+    host!.remove();
+    setup({ plan: { limit: null, used: 30 }, balance: 0 });
+    await render();
+    expect([tone(), amber()]).toEqual(['normal', false]);
+  });
+
+  it('a free trial dentist gets the same pill, and the page stays where it is', async () => {
+    setup({ trial: { limit: 3, used: 2 }, walletOff: true });
+    await render();
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('1 case');
+    await act(async () => $('[data-testid="balance-add"]')!.click());
+    expect(useAddCases.getState().open).toBe(true);
+    expect(where).toBe('/');
+  });
+
+  it('on the Plans page the plans are right there: the page\'s own scroll is where Add cases sends a trial dentist with several plans', async () => {
     setup({ trial: { limit: 3, used: 3 }, balance: 0 });
-    withPlans(['monthly']);
     const scroll = vi.fn();
     await render('plans', { onSeePlans: scroll });
-    await act(async () => $('[data-testid="notice-plans"]')!.click());
-    expect(scroll).toHaveBeenCalledTimes(1);
-    expect(useCheckout.getState().target).toBeNull();
+    await act(async () => $('[data-testid="balance-add"]')!.click());
+    expect(useAddCases.getState().goToPlans).toBe(scroll);
+    // On Home there is no override: the Plans page is the default.
+    act(() => root?.unmount());
+    host!.remove();
+    useAddCases.getState().hide();
+    await render('home');
+    await act(async () => $('[data-testid="balance-add"]')!.click());
+    expect(useAddCases.getState().goToPlans).toBeNull();
   });
 
-  it('nothing left: says so, with Recharge and See plans', async () => {
+  it('nothing left: says so in amber, with ONE Add cases button in the notice instead of Renew / Recharge / See plans', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 0 });
     await render();
     expect(text()).toContain('Nothing covers your next case');
-    expect($('[data-testid="notice-recharge"]')).not.toBeNull();
-    // A dentist on a plan renews right here: the same pop-up, no page change, and the button says so.
-    expect($('[data-testid="notice-plans"]')!.textContent).toBe('Renew plan');
-    await act(async () => $('[data-testid="notice-plans"]')!.click());
+    expect(text()).toContain('Add cases to keep exporting.');
+    const notice = $('[data-testid="notice-add"]')!;
+    expect(notice.textContent).toBe('Add cases');
+    for (const old of ['notice-recharge', 'notice-plans']) expect($(`[data-testid="${old}"]`)).toBeNull();
+    expect(button('Renew plan')).toBeUndefined();
+    expect(button('Recharge')).toBeUndefined();
+    expect(button('See plans')).toBeUndefined();
+    await act(async () => notice.click());
+    expect(useAddCases.getState().open).toBe(true);
     expect(where).toBe('/');
-    expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: null });
-    expect(host!.querySelectorAll('[data-next]')).toHaveLength(0);
-    expect($('[aria-live="polite"]')!.textContent).toBe('0 cases ready to use');
+    expect(useCheckout.getState().target).toBeNull();
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('No cases left');
   });
 
   it('an unlimited plan reads "Unlimited"', async () => {
     setup({ plan: { limit: null, used: 30 }, balance: 0 });
     await render();
-    expect($('[aria-live="polite"]')!.textContent).toBe('Unlimited cases ready to use');
-    expect(bar('plan').textContent).toContain('Unlimited');
-    expect(bar('plan').querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toBe('Monthly plan: unlimited cases');
+    expect($('[aria-live="polite"]')!.textContent).toBe('Unlimited');
+    expect($('[data-testid="hero-next-uses"]')!.textContent).toBe('The next case uses your plan.');
   });
 
   it('an old licence card without a wallet or a level shows the plan and nothing broken', async () => {
-    setup({ plan: { limit: 5, used: 2 }, noWallet: true });
+    setup({ plan: { limit: 5, used: 2, endsInDays: 20 }, noWallet: true });
     await render();
-    expect(host!.querySelectorAll('[data-testid^="bar-"]')).toHaveLength(1);
     expect($('[data-testid="level-bar"]')).toBeNull();
-    expect($('[aria-live="polite"]')!.textContent).toBe('3 cases ready to use');
+    expect($('[aria-live="polite"]')!.textContent).toBe('3 cases');
+    expect($('[data-testid="hero-detail"]')!.textContent).toBe(`Plan 3 of 5 · ends ${shortOn(20)}`);
   });
 
   it('shows the streak and the medals; this week not done yet says how to keep the streak', async () => {
@@ -357,17 +416,20 @@ describe('CasesHero on Home', () => {
     expect(host!.querySelector('section')!.getAttribute('aria-busy')).toBe('true');
   });
 
-  it('works in Arabic: Arabic words, Arabic plurals and a right-to-left flipped marker', async () => {
+  it('works in Arabic: the name, the number with its Arabic plural, the quiet line and the pill', async () => {
     await i18n.changeLanguage('ar');
     useSettings.setState({ doctor: 'يوسف' });
-    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    setup({ plan: { limit: 5, used: 5, endsInDays: 20 }, balance: 6000, level: SILVER });
     await render();
     expect(host!.querySelector('h1')!.textContent).toMatch(/، د\. يوسف$/);
-    expect($('[aria-live="polite"]')!.textContent).toBe(i18n.t('hero.total', { count: 12 }));
-    expect($('[aria-live="polite"]')!.textContent).toContain('حالة جاهزة للاستخدام');
-    expect(bar('credits').textContent).toContain(i18n.t('hero.nextCase'));
-    expect(bar('credits').querySelector('svg.rtl\\:-scale-x-100')).not.toBeNull();
-    expect(button(i18n.t('hero.recharge'))).toBeDefined();
+    expect($('[data-testid="hero-balance"]')!.textContent).toContain('رصيد الحالات');
+    expect($('[data-testid="hero-total"]')!.textContent).toBe(i18n.t('hero.balance.cases', { count: 12 }));
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('12 حالة');
+    expect($('[data-testid="hero-detail"]')!.textContent).toMatch(/^الباقة 0 من 5 · تنتهي .+ · الرصيد 12$/);
+    expect($('[data-testid="balance-add"]')!.textContent).toBe('إضافة حالات');
+    expect($('[data-testid="hero-next-uses"]')!.textContent).toBe('الحالة القادمة تُخصم من رصيدك.');
+    // The Arabic forms of the number: none, one, two, a few, many.
+    expect([0, 1, 2, 5, 12].map((count) => i18n.t('hero.balance.cases', { count }))).toEqual(['0 حالة', 'حالة واحدة', 'حالتان', '5 حالات', '12 حالة']);
     await i18n.changeLanguage('en');
   });
 });
@@ -382,17 +444,28 @@ describe('CasesHero on the Plans page', () => {
     expect(button(/new case/i)).toBeUndefined();
     expect(host!.querySelector('[data-invite-chip]')).toBeNull();
     expect(host!.querySelector('section')!.getAttribute('aria-label')).toBe('Your cases');
-    expect($('[aria-live="polite"]')!.textContent).toBe('12 cases ready to use');
-    expect(bar('credits').textContent).toContain('Next case uses this');
+    // The same single row as on Home: the balance, the quiet line and the pill. No source rows, no bars.
+    expect(host!.querySelectorAll('[data-testid="hero-balance"]')).toHaveLength(1);
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('12 cases');
+    expect($('[data-testid="hero-total"]')!.getAttribute('aria-live')).toBe('polite');
+    expect($('[data-testid="hero-detail"]')!.textContent).toContain('Plan 0 of 5');
+    expect(host!.querySelectorAll('[data-testid^="bar-"]')).toHaveLength(0);
+    expect(host!.querySelectorAll('[data-testid^="action-"]')).toHaveLength(0);
+    expect(host!.querySelectorAll('[role="progressbar"]')).toHaveLength(0);
+    expect(text()).not.toContain('Monthly plan');
+    expect(text()).not.toContain('Credits wallet');
   });
 
-  it('See plans calls the page\'s own scroll when it gives one', async () => {
+  it('Add cases opens the chooser, and passes the page\'s own scroll on for a trial dentist with several plans', async () => {
     setup({ trial: { limit: 3, used: 3 }, balance: 0 });
     const scroll = vi.fn();
     await render('plans', { onSeePlans: scroll });
-    await act(async () => $('[data-testid="notice-plans"]')!.click());
-    expect(scroll).toHaveBeenCalledTimes(1);
+    await act(async () => $('[data-testid="balance-add"]')!.click());
+    expect(useAddCases.getState().open).toBe(true);
+    expect(useAddCases.getState().goToPlans).toBe(scroll);
     expect(where).toBe('/');
+    // Nothing is navigated by the box itself: the scroll runs only when the chooser sends the dentist to the plans.
+    expect(scroll).not.toHaveBeenCalled();
   });
 
   it('uses the server answers once the page has loaded them: the queued plan, the gift cases and a negative balance', async () => {
@@ -408,7 +481,8 @@ describe('CasesHero on the Plans page', () => {
     await render('plans');
     expect(text()).toContain('Next: Pro Plus starts');
     expect(text()).toContain('Your credits are below zero');
-    expect(bar('plan').textContent).toContain('Pro');
+    // The queued plan is a renewal behind this one, so the line says renews; the negative balance reads as zero credits.
+    expect($('[data-testid="hero-detail"]')!.textContent).toMatch(/^Plan 0 of 5 · renews .+ · Credits 0$/);
     expect($('[data-testid="gifts-earned"]')!.textContent).toBe('4 gift cases earned so far');
     expect(host!.querySelector('[role="alert"]')).not.toBeNull();
   });
@@ -430,23 +504,24 @@ describe('CasesHero on the Plans page', () => {
 /* ------------------------------ the compact layout ------------------------------ */
 
 describe('CasesHero compact layout', () => {
-  it('top block, in order: first row = full logo, the invite chip, New case; second row, under the logo = the greeting with the total beside it for readers', async () => {
+  it('top block, in order: first row = full logo, the invite chip, New case; second row, under the logo = the greeting (the balance is its own row below, not part of the top)', async () => {
     useSettings.setState({ doctor: 'Yousef' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     const top = $('[data-testid="hero-top"]')!;
     const logo = top.querySelector('svg[aria-label="CaseCapture"]');
     const newCase = [...top.querySelectorAll('button')].find((b) => /new case/i.test(b.textContent ?? ''));
-    const parts = [logo, top.querySelector('[data-invite-chip]'), newCase, top.querySelector('h1'), top.querySelector('[aria-live="polite"]')];
+    const parts = [logo, top.querySelector('[data-invite-chip]'), newCase, top.querySelector('h1')];
     expect(parts.every(Boolean)).toBe(true);
     for (let i = 0; i < parts.length - 1; i++) expect(parts[i]!.compareDocumentPosition(parts[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
-    // Two rows: the logo row holds the logo, the chip and the button; the name row holds the greeting and the total.
+    // Two rows: the logo row holds the logo, the chip and the button; the name row holds the greeting.
     const rows = [...top.children];
     expect(rows).toHaveLength(2);
     expect(rows[0]!.contains(logo!) && rows[0]!.contains(newCase!) && rows[0]!.contains(top.querySelector('[data-invite-chip]'))).toBe(true);
     expect(rows[1]!.contains(top.querySelector('h1'))).toBe(true);
-    // Greeting and total share one line group.
-    expect(top.querySelector('h1')!.parentElement).toBe(top.querySelector('[aria-live="polite"]')!.parentElement);
+    // The balance (the live number) is below the top, in the body.
+    expect(top.querySelector('[aria-live="polite"]')).toBeNull();
+    expect($('[data-testid="hero-body"]')!.contains($('[data-testid="hero-total"]'))).toBe(true);
     // The logo sits at the start of its row, the buttons at the end (the chip and button are pushed by an auto start margin).
     expect(rows[0]!.firstElementChild).toBe($('[data-testid="hero-logo"]'));
     expect(rows[0]!.lastElementChild!.className).toContain('ms-auto');
@@ -469,49 +544,49 @@ describe('CasesHero compact layout', () => {
     expect(host!.querySelectorAll('svg[aria-label="CaseCapture"]')).toHaveLength(1);
   });
 
-  it('the body is two columns from 768px up: bars on the left, the rewards box on the right, no width cap', async () => {
+  it('the body is two columns from 768px up: the balance row on the left, the rewards box on the right, no width cap', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
     await render();
     const body = $('[data-testid="hero-body"]')!;
     expect(body.className).toContain('md:grid-cols-[1.2fr_1fr]');
     expect(body.children).toHaveLength(2);
-    expect(body.children[0]).toBe($('[data-testid="hero-bars"]'));
+    expect(body.children[0]).toBe($('[data-testid="hero-balance"]'));
     expect(body.children[1]).toBe($('[data-testid="rewards"]'));
     expect(host!.innerHTML).not.toContain('max-w-[720px]');
   });
 
-  it('without anything to reward (no level, celebrations off) the bars take the whole width', async () => {
+  it('without anything to reward (no level, celebrations off) the balance row takes the whole width', async () => {
     setup({ plan: { limit: 5, used: 1 } }, { celebrations: false });
     await render();
     expect($('[data-testid="rewards"]')).toBeNull();
     expect($('[data-testid="hero-body"]')!.className).not.toContain('grid-cols-[');
   });
 
-  it('each bar is a tight block: name and value on one row, then one line with the info, the tag and the pill button', async () => {
+  it('the balance row is tight: the name and the number on the left, the pill at the end of the same row, the quiet line under both', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
-    const plan = bar('plan');
-    const renew = plan.querySelector<HTMLElement>('[data-testid="action-plan-renew"]')!;
-    const info = [...plan.querySelectorAll('p')].find((p) => /Used up/.test(p.textContent ?? ''))!;
-    expect(renew.parentElement).toBe(info.parentElement);
-    expect(info.textContent).toMatch(/^ends \d+ \w+ · Used up, now using your credits$/);
-    const recharge = bar('credits').querySelector<HTMLElement>('[data-testid="action-credits-recharge"]')!;
-    const line = recharge.parentElement!;
-    expect(line.textContent).toContain('Never expire');
-    expect(line.textContent).toContain('Next case uses this');
-    // Looks like a small pill but keeps a 44px touch target (28px + 8px above and below).
-    expect(renew.className).toContain('h-7');
-    expect(renew.className).toContain('after:-inset-y-2');
-    // Slim 6px bars.
-    expect(plan.querySelector('[role="progressbar"]')!.className).toContain('h-1.5');
+    const row = $('[data-testid="hero-balance"]')!;
+    const add = $('[data-testid="balance-add"]')!;
+    const detail = $('[data-testid="hero-detail"]')!;
+    // One grid with two columns: [name + number | pill], then the line across both (so it has the whole width and rarely wraps).
+    expect(row.className).toContain('grid-cols-[minmax(0,1fr)_auto]');
+    expect(add.className).toContain('col-start-2');
+    expect(add.className).toContain('row-start-1');
+    expect(detail.className).toContain('col-span-2');
+    expect(detail.className).toContain('row-start-2');
+    // The number is one line of text with the plural built in; no bar, no tag, no extra row for an action.
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('12 cases');
+    expect(row.querySelectorAll('[role="progressbar"]')).toHaveLength(0);
+    expect(row.querySelectorAll('button')).toHaveLength(1);
   });
 
-  it('the Plans page uses the same body, with the total first and no greeting', async () => {
+  it('the Plans page uses the same body, with the balance first and no greeting', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
     await render('plans');
     expect($('[data-testid="hero-top"]')).toBeNull();
     expect($('[data-testid="hero-body"]')!.className).toContain('md:grid-cols-[1.2fr_1fr]');
-    expect(host!.querySelector('section')!.firstElementChild!.getAttribute('aria-live')).toBe('polite');
+    expect(host!.querySelector('section')!.firstElementChild).toBe($('[data-testid="hero-body"]'));
+    expect($('[data-testid="hero-body"]')!.firstElementChild).toBe($('[data-testid="hero-balance"]'));
     expect($('[data-testid="rewards"]')).not.toBeNull();
   });
 });
@@ -530,7 +605,7 @@ const remount = async () => {
 };
 
 describe('CasesHero rewards box', () => {
-  it('a new gift: the box glows, a highlight row says what and why, and the credits bar pulses once', async () => {
+  it('a new gift: the box glows, a highlight row says what and why, and the balance pulses once', async () => {
     await seen();
     withGifts([referral('a')]);
     setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
@@ -544,8 +619,7 @@ describe('CasesHero rewards box', () => {
     expect(row.textContent).toContain('+2 free cases');
     expect(row.textContent).toContain('For inviting a colleague');
     expect(row.querySelector('button')!.textContent).toBe('Got it');
-    expect(bar('credits').querySelector('[data-pct]')!.className).toContain('hero-pulse');
-    expect(bar('plan').querySelector('[data-pct]')!.className).not.toContain('hero-pulse');
+    expect($('[data-testid="hero-total"]')!.className).toContain('hero-pulse');
   });
 
   it('Got it acknowledges: the row and the glow go, it is remembered on the device, and the same gift never glows again', async () => {
@@ -627,7 +701,7 @@ describe('CasesHero rewards box', () => {
     expect($('[data-testid="gift-row"]')).not.toBeNull();
     expect($('[data-testid="streak"]')).toBeNull();
     expect($('[data-testid="medals"]')).toBeNull();
-    expect(bar('credits').querySelector('[data-pct]')!.className).not.toContain('hero-pulse');
+    expect($('[data-testid="hero-total"]')!.className).not.toContain('hero-pulse');
   });
 
   it('almost there: 3 or fewer cases to the next level reads encouraging and the bar gets a spark; further away it does not', async () => {
@@ -681,17 +755,17 @@ describe('CasesHero rewards box', () => {
 /* ------------------------------ reduced motion ------------------------------ */
 
 describe('reduced motion', () => {
-  it('bars are drawn at their width at once (no first-paint grow); with motion allowed they start empty', async () => {
+  it('the level bar is drawn at its width at once (no first-paint grow); with motion allowed it starts empty', async () => {
     const { renderToString } = await import('react-dom/server');
-    const { I18nextProvider } = await import('react-i18next');
-    const { SourceBar } = await import('./SourceBar');
-    const bar = { id: 'plan', planName: 'Pro', unit: 'cases', left: 3, max: 5, showOf: true, pct: 60, tone: 'normal', isNext: false, unlimited: false, endsAt: null, note: null, followOn: null, action: null } as never;
-    const html = () => renderToString(<I18nextProvider i18n={i18n}><SourceBar bar={bar} index={0} pulse={false} offline={false} onAction={() => undefined} /></I18nextProvider>);
+    const { useGrown } = await import('./HeroAction');
+    function Probe() {
+      return <span>{String(useGrown())}</span>;
+    }
     const real = window.matchMedia;
     window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
-    expect(html()).toContain('width:60%');
+    expect(renderToString(<Probe />)).toContain('true');
     window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
-    expect(html()).toContain('width:0%');
+    expect(renderToString(<Probe />)).toContain('false');
     window.matchMedia = real;
   });
 });
@@ -710,7 +784,7 @@ describe('CasesHero on a phone', () => {
     window.matchMedia = realMatchMedia;
   });
 
-  it('three rows: [full logo, the sync + bell cluster]; the name as the headline under the logo; then the New case button with the invite chip beside it; nothing else above the bars (no small greeting, no drawn total, no smart line)', async () => {
+  it('three rows: [full logo, the sync + bell cluster]; the name as the headline under the logo; then the New case button with the invite chip beside it; nothing else above the balance row (no small greeting, no smart line)', async () => {
     useSettings.setState({ doctor: 'Yousef' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
@@ -751,10 +825,11 @@ describe('CasesHero on a phone', () => {
     expect(chip.getAttribute('aria-label')).toBe('Invite a colleague, get 2 free cases');
     expect(chip.className).toContain('!min-h-11');
     expect(host!.querySelectorAll('[data-invite-chip]')).toHaveLength(1);
-    // The total is said, not drawn; the smart line is not there.
-    expect($('[data-testid="hero-total"]')!.textContent).toBe('12 cases ready to use');
+    // The balance is drawn in the body below (one row, not in the top block); the smart line is not there.
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('12 cases');
     expect($('[data-testid="hero-total"]')!.getAttribute('aria-live')).toBe('polite');
-    expect($('[data-testid="hero-total"]')!.className).toContain('sr-only');
+    expect($('[data-testid="hero-total"]')!.className).not.toContain('sr-only');
+    expect(top.contains($('[data-testid="hero-total"]'))).toBe(false);
     expect($('[data-testid="smart-line"]')).toBeNull();
   });
 
@@ -882,123 +957,65 @@ describe('CasesHero on a phone', () => {
     expect([...host!.querySelectorAll('button')].filter((b) => /new case/i.test(b.textContent ?? ''))).toHaveLength(1);
     expect($('[data-testid="hero-actions"]')).toBeNull();
     expect(host!.querySelector('section')!.hasAttribute('data-compact')).toBe(false);
-    expect($('[data-testid="bar-plan"]')!.hasAttribute('data-compact')).toBe(false);
-  });
-  it('each source is one row: the name, the Next tag, the value and (only when it matters) a pill button; no hint in the row, no separate info line', async () => {
-    setup({ plan: { limit: 5, used: 5, endsInDays: 28 }, balance: 6000 });
-    await render();
-    const plan = bar('plan');
-    expect(plan.hasAttribute('data-compact')).toBe(true);
-    expect(plan.children).toHaveLength(2); // the row and the bar: nothing else
-    const row = plan.children[0] as HTMLElement;
-    expect(row.textContent).toContain('Monthly plan');
-    expect(row.textContent).toContain('0 of 5');
-    // The hints ("Used up", "ends 30 Oct") do not fit beside a pill at 320px: they are not in the row.
-    expect(row.textContent).not.toContain('Used up');
-    expect(row.textContent).not.toContain('ends');
-    expect(row.textContent).not.toContain('using your credits');
-    expect(row.textContent).toBe('Monthly plan0 of 5Renew');
-    const renew = plan.querySelector<HTMLElement>('[data-testid="action-plan-renew"]')!;
-    expect(row.contains(renew)).toBe(true);
-    expect(renew.className).toContain('after:-inset-y-2'); // 44px touch area
-    expect(plan.querySelector('[role="progressbar"]')!.className).toContain('h-[5px]');
-
-    const credits = bar('credits');
-    expect(credits.children).toHaveLength(2);
-    const crow = credits.children[0] as HTMLElement;
-    expect(crow.textContent).toContain('Credits');
-    expect(crow.textContent).toContain('Next');
-    expect(crow.textContent).toContain('12 credits');
-    expect(crow.querySelector('[data-testid="action-credits-recharge"]')).not.toBeNull();
-    // The evergreen line is not shown, but is kept in the tooltip and the accessible name.
-    expect(credits.textContent).not.toContain('Never expire');
-    expect(credits.getAttribute('title')).toContain('Never expire');
-    expect(credits.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toContain('Never expire');
-    expect(credits.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toContain('Credits wallet');
+    // The number is a little bigger off the phone.
+    expect($('[data-testid="hero-total"]')!.className).toContain('text-[28px]');
   });
 
-  it('what the row leaves out is kept in the tooltip and in the progress bar\'s accessible name: used up, where it goes next, when it ends', async () => {
+  it('the balance is ONE row on a phone too: the name and the number, the Add cases pill at the end, the quiet line under both; no row per source', async () => {
     setup({ plan: { limit: 5, used: 5, endsInDays: 28 }, balance: 6000 });
     await render();
-    const plan = bar('plan');
-    expect(plan.getAttribute('title')).toMatch(/^ends \d+ \w{3} · Used up, now using your credits$/);
-    expect(plan.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toMatch(/^Monthly plan: 0 of 5 cases left\. ends \d+ \w{3}\. Used up, now using your credits$/);
-    expect(plan.querySelector('[role="progressbar"]')!.getAttribute('aria-valuetext')).toBe('0 of 5 cases left');
-    // The "Next" tag keeps its full words for screen readers.
-    expect(bar('credits').querySelector('.sr-only')!.textContent).toBe('Next case uses this');
-    act(() => root?.unmount());
-    host!.remove();
+    const row = $('[data-testid="hero-balance"]')!;
+    expect(host!.querySelectorAll('[data-testid="hero-balance"]')).toHaveLength(1);
+    expect(host!.querySelectorAll('[data-testid^="bar-"]')).toHaveLength(0);
+    expect($('[data-testid="hero-total"]')!.className).toContain('text-[24px]');
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('12 cases');
+    expect(row.textContent).toContain('Case balance');
+    // Everything the quiet line says is in the page (no tooltip needed), on one block that spans the row.
+    expect($('[data-testid="hero-detail"]')!.textContent).toBe(`Plan 0 of 5 · ends ${shortOn(28)} · Credits 12`);
+    expect($('[data-testid="hero-detail"]')!.className).toContain('col-span-2');
+    // The pill: one, white, a 44px touch area (36px + 4px all round).
+    const add = $('[data-testid="balance-add"]')!;
+    expect(row.contains(add)).toBe(true);
+    expect(add.className).toContain('h-9');
+    expect(add.className).toContain('after:-inset-y-1');
+    expect(add.className).toContain('after:-inset-x-1');
+    expect(add.className).toContain('bg-white');
+  });
+
+  it('which source is next is only said to screen readers on a phone too (no "Next" tag), and the row is a named group', async () => {
     setup({ trial: { limit: 3, used: 3 }, balance: 6000 });
     await render();
-    expect(bar('trial').getAttribute('title')).toBe('Free cases finished, now using your credits');
-    expect(bar('trial').children[0]!.textContent).not.toContain('finished');
+    expect(text()).not.toContain('Next case uses this');
+    expect($('[data-testid="hero-next-uses"]')!.className).toContain('sr-only');
+    expect($('[data-testid="hero-next-uses"]')!.textContent).toBe('The next case uses your credits.');
+    expect($('[data-testid="hero-balance"]')!.getAttribute('role')).toBe('group');
+    expect($('[data-testid="hero-detail"]')!.textContent).toBe('Free cases 0 of 3 · Credits 12');
   });
 
-  it('the plan end date is in the tooltip and the accessible name (a short date), whether it ends within a week or not; never in the row', async () => {
-    setup({ plan: { limit: 5, used: 1, endsInDays: 3 }, balance: 0 });
-    await render();
-    expect(bar('plan').children[0]!.textContent).not.toMatch(/ends/);
-    expect(bar('plan').getAttribute('title')).toMatch(/^ends \d+ \w{3}(?! \d{4})/);
-    expect(bar('plan').querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toMatch(/ends \d+ \w{3}/);
-    act(() => root?.unmount());
-    host!.remove();
-    setup({ plan: { limit: 5, used: 1, endsInDays: 20 }, balance: 0 });
-    await render();
-    expect(bar('plan').children[0]!.textContent).not.toContain('ends');
-    expect(bar('plan').getAttribute('title')).toMatch(/ends \d+ \w{3}/);
-  });
-
-  it('the actions are pill buttons (filled white or dark glass), never underlined text; at most one filled pill in the whole box', async () => {
-    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
-    await render();
-    const pills = [...host!.querySelectorAll<HTMLElement>('[data-pill]')];
-    expect(pills.length).toBeGreaterThanOrEqual(2); // Renew and Recharge (the smart line's pill is hidden)
-    for (const p of pills) {
-      expect(p.className).not.toContain('underline');
-      expect(p.className).toContain('rounded-full');
-      expect(p.className).toContain('h-7');
-      expect(p.className).toContain('after:-inset-y-2');
-      expect(['glass', 'primary', 'solid']).toContain(p.dataset.pill);
-    }
-    // Renew is the one that needs acting on (used up), Recharge is quiet.
-    expect(host!.querySelectorAll('[data-pill="primary"]')).toHaveLength(1);
-    expect($('[data-testid="action-plan-renew"]')!.dataset.pill).toBe('primary');
-    expect($('[data-testid="action-plan-renew"]')!.className).toContain('bg-white');
-    expect($('[data-testid="action-credits-recharge"]')!.dataset.pill).toBe('glass');
-    expect($('[data-testid="action-credits-recharge"]')!.className).toContain('ring-white/50');
-    expect($('[data-testid="action-credits-recharge"]')!.className).not.toContain('bg-white');
-  });
-
-  it('nothing covers the next case: Recharge is the filled pill, and the notice\'s own buttons stay quiet', async () => {
+  it('nothing covers the next case: the box has the white pill in the row and one quiet Add cases in the notice, both opening the same chooser', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 0 });
     await render();
-    expect(host!.querySelectorAll('[data-pill="primary"]')).toHaveLength(1);
-    expect($('[data-testid="action-credits-recharge"]')!.dataset.pill).toBe('primary');
-    expect($('[data-testid="action-plan-renew"]')!.dataset.pill).toBe('glass');
-    expect($('[data-testid="notice-recharge"]')!.dataset.pill).toBe('glass');
-    expect($('[data-testid="notice-plans"]')!.dataset.pill).toBe('glass');
+    expect($('[data-testid="balance-add"]')!.className).toContain('bg-white');
+    expect($('[data-testid="notice-add"]')!.dataset.pill).toBe('glass');
+    expect($('[data-testid="notice-add"]')!.className).toContain('ring-white/50');
+    expect($('[data-testid="notice-add"]')!.className).toContain('after:-inset-y-2'); // 44px touch area
+    expect(host!.querySelectorAll('[data-pill="primary"]')).toHaveLength(0);
+    for (const id of ['notice-recharge', 'notice-plans', 'action-plan-renew', 'action-credits-recharge']) expect($(`[data-testid="${id}"]`), id).toBeNull();
+    await act(async () => $('[data-testid="notice-add"]')!.click());
+    expect(useAddCases.getState().open).toBe(true);
+    useAddCases.getState().hide();
+    await act(async () => $('[data-testid="balance-add"]')!.click());
+    expect(useAddCases.getState().open).toBe(true);
+    expect(where).toBe('/');
+    expect(useCheckout.getState().target).toBeNull();
   });
 
-  it('offline: Renew and Recharge are switched off with a reason, the others still work', async () => {
+  it('offline: Add cases is still there (the chooser explains what needs the connection)', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     useSession.setState({ online: false });
     await render();
-    for (const id of ['action-plan-renew', 'action-credits-recharge']) {
-      const b = $(`[data-testid="${id}"]`) as HTMLButtonElement;
-      expect(b.disabled, id).toBe(true);
-      expect(b.title, id).toBe('Needs an internet connection');
-    }
-  });
-
-  it('actions call the same handlers as before', async () => {
-    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
-    await render();
-    await act(async () => $('[data-testid="action-credits-recharge"]')!.click());
-    expect(useCheckout.getState().target).toEqual({ kind: 'topup', topupAmount: 0 });
-    useCheckout.setState({ target: null });
-    await act(async () => $('[data-testid="action-plan-renew"]')!.click());
-    expect(where).toBe('/');
-    expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: null });
+    expect(($('[data-testid="balance-add"]') as HTMLButtonElement).disabled).toBe(false);
+    expect(host!.querySelectorAll('[disabled]')).toHaveLength(0);
   });
 
   it('the rewards box is one slim row, collapsed by default: level name, a small bar, 8/25, the streak and a chevron', async () => {
@@ -1101,32 +1118,27 @@ describe('CasesHero on a phone', () => {
     await render('plans');
     expect($('[data-testid="hero-top"]')).toBeNull();
     expect(host!.querySelector('h1')).toBeNull();
-    expect(bar('credits').hasAttribute('data-compact')).toBe(true);
+    expect($('[data-testid="hero-balance"]')!.textContent).toContain('Case balance');
+    expect($('[data-testid="hero-total"]')!.className).toContain('text-[24px]');
     expect($('[data-testid="rewards"]')!.hasAttribute('data-compact')).toBe(true);
-    expect(host!.querySelector('section')!.firstElementChild!.getAttribute('aria-live')).toBe('polite');
+    expect(host!.querySelector('section')!.firstElementChild).toBe($('[data-testid="hero-body"]'));
   });
 
-  it('works in Arabic: short chip, short labels and values, the flipped Next tag', async () => {
+  it('works in Arabic: short chip, the Arabic name and number, the quiet line and the pill on the phone', async () => {
     await i18n.changeLanguage('ar');
     useSettings.setState({ doctor: 'يوسف' });
-    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    setup({ plan: { limit: 5, used: 5, endsInDays: 28 }, balance: 6000, level: SILVER });
     await render();
     expect($('[data-invite-chip]')!.textContent).toBe(i18n.t('invite.chipMini', { count: 2 }));
     expect($('[data-invite-chip]')!.textContent).toBe('ادعُ +2');
-    const crow = bar('credits').children[0]!;
-    expect(crow.textContent).toContain('الرصيد');
-    expect(crow.textContent).toContain('التالي');
-    expect(crow.querySelector('svg.rtl\\:-scale-x-100')).not.toBeNull();
-    expect(bar('plan').children[0]!.textContent).toContain('0 من 5');
-    // The Arabic hint is kept out of the row too, and is in the tooltip and the accessible name.
-    expect(bar('plan').children[0]!.textContent).not.toContain('استُهلكت');
-    expect(bar('plan').getAttribute('title')).toContain('استُهلكت');
-    expect(bar('plan').querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toContain('استُهلكت');
+    expect($('[data-testid="hero-balance"]')!.textContent).toContain('رصيد الحالات');
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('12 حالة');
+    expect($('[data-testid="hero-detail"]')!.textContent).toMatch(/^الباقة 0 من 5 · تنتهي .+ · الرصيد 12$/);
+    expect($('[data-testid="balance-add"]')!.textContent).toBe('إضافة حالات');
     expect($('[data-testid="rewards-toggle"]')!.textContent).toContain('برونزي');
-    // The top: the Arabic comma ends the screen-reader-only greeting, the Arabic name is the headline, the Arabic total is said.
+    // The top: the Arabic comma ends the screen-reader-only greeting, the Arabic name is the headline.
     expect(host!.querySelector('h1 .sr-only')!.textContent).toMatch(/،\s$/);
     expect(host!.querySelector('h1')!.textContent).toMatch(/، د\. يوسف$/);
-    expect($('[data-testid="hero-total"]')!.textContent).toBe(i18n.t('hero.total', { count: 12 }));
     await i18n.changeLanguage('en');
   });
 });
@@ -1139,7 +1151,7 @@ describe('CasesHero on a tablet or desktop', () => {
     window.matchMedia = realMatchMedia;
   });
 
-  it('top block: row 1 = full logo, the invite chip, New case; row 2 = the name under the logo as the bold headline (one h1, the greeting only for screen readers); no small greeting, no drawn total, no status cluster (the rail has them)', async () => {
+  it('top block: row 1 = full logo, the invite chip, New case; row 2 = the name under the logo as the bold headline (one h1, the greeting only for screen readers); no small greeting, no status cluster (the rail has them)', async () => {
     useSettings.setState({ doctor: 'Yousef Samy' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render('home', { work: { count: 4, resume: null } });
@@ -1153,11 +1165,10 @@ describe('CasesHero on a tablet or desktop', () => {
     expect(top.querySelector('p[aria-hidden]')).toBeNull();
     expect(top.querySelector('[data-testid="phone-status"]')).toBeNull();
     expect($('[data-testid="hero-actions"]')).toBeNull();
-    // The total is said to screen readers, politely, and not drawn.
-    const total = top.querySelector<HTMLElement>('[data-testid="hero-total"]')!;
-    expect(total.dataset.size).toBe('hidden');
-    expect(total.className).toContain('sr-only');
-    expect(total.textContent).toBe('12 cases ready to use');
+    // The balance is not part of the top: it is the one row of the body, announced politely when it changes.
+    expect(top.querySelector('[data-testid="hero-total"]')).toBeNull();
+    const total = $('[data-testid="hero-body"] [data-testid="hero-total"]')!;
+    expect(total.textContent).toBe('12 cases');
     expect(total.getAttribute('aria-live')).toBe('polite');
     // Full logo, chip, New case in the first row (in this order), the name under the logo; then the two-column body. No smart line.
     const chip = top.querySelector('[data-invite-chip]')!;
@@ -1187,11 +1198,12 @@ describe('CasesHero on a tablet or desktop', () => {
     expect(host!.querySelectorAll('h1')).toHaveLength(1);
   });
 
-  it('the Plans page keeps the big total and has no smart line, on every size', async () => {
+  it('the Plans page has the same one balance row (the number big and bold) and no smart line, on every size', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render('plans');
-    expect($('[data-testid="hero-total"]')!.dataset.size).toBe('headline');
-    expect($('[data-testid="hero-total"]')!.className).toContain('text-[22px]');
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('12 cases');
+    expect($('[data-testid="hero-total"]')!.className).toContain('text-[28px]');
+    expect($('[data-testid="hero-total"]')!.className).toContain('font-bold');
     expect($('[data-testid="smart-line"]')).toBeNull();
     expect($('[data-testid="smart-line-space"]')).toBeNull();
   });
@@ -1202,12 +1214,13 @@ describe('CasesHero on the Plans page, phone', () => {
   afterEach(() => {
     window.matchMedia = realMatchMedia;
   });
-  it('no smart line, no status cluster, the big total', async () => {
+  it('no smart line, no status cluster, the same balance row', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render('plans');
     expect($('[data-testid="smart-line"]')).toBeNull();
     expect($('[data-testid="phone-status"]')).toBeNull();
-    expect($('[data-testid="hero-total"]')!.dataset.size).toBe('headline');
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('12 cases');
+    expect(host!.querySelectorAll('[data-testid="hero-balance"]')).toHaveLength(1);
   });
 });
 
@@ -1678,7 +1691,9 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     readAt: null,
     createdAt: new Date(Date.now() - 3600_000).toISOString(),
   });
-  const renew = () => $('[data-testid="action-plan-renew"]');
+  // What the queued plan changes in the box: the "Next: ..." notice, and the plan's date in the quiet line (renews instead of ends).
+  const queued = () => text().includes('Next: ');
+  const planDate = () => /(renews|ends) \d/.exec($('[data-testid="hero-detail"]')?.textContent ?? '')?.[1];
   const subscription = (scheduled: unknown[]) =>
     ({
       current: { planCode: 'pro', planName: { en: 'Pro', ar: 'برو' }, billing: 'monthly', endsAt: new Date(Date.now() + 5 * DAY).toISOString() },
@@ -1687,20 +1702,21 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
       scheduled,
     }) as unknown as SubscriptionResponse;
 
-  it('a plan ending in 5 days with nothing queued: Renew is there, and it is the filled pill', async () => {
+  it('a plan ending in 5 days with nothing queued: the line says it ends, there is no next-plan notice', async () => {
     setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
     await render();
-    expect(renew()).not.toBeNull();
-    expect(renew()!.dataset.pill).toBe('primary');
-    expect(text()).not.toContain('Next: ');
+    expect(queued()).toBe(false);
+    expect(planDate()).toBe('ends');
+    // The Add cases pill is the only way in; there is no separate Renew pill any more.
+    expect($('[data-testid="action-plan-renew"]')).toBeNull();
+    expect(host!.querySelectorAll('[data-testid="balance-add"]')).toHaveLength(1);
   });
 
-  it('a "payment approved, starts later" notice that sync already delivered is enough: no Renew, and the next plan is shown', async () => {
+  it('a "payment approved, starts later" notice that sync already delivered is enough: the next plan is shown, and the line says renews', async () => {
     setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
     useBilling.setState({ subscription: null, notifications: [queuedNotice()] as never });
     await render();
-    expect(renew()).toBeNull();
-    expect(host!.querySelectorAll('[data-pill="primary"]')).toHaveLength(0);
+    expect(planDate()).toBe('renews');
     expect(text()).toMatch(/Next: Pro Plus starts \d+ \w+ \d{4}/);
   });
 
@@ -1714,7 +1730,7 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     useBilling.setState({ subscription: null, notifications: [] });
     useSession.setState({ online: false });
     await render();
-    expect(renew()).toBeNull();
+    expect(planDate()).toBe('renews');
     expect(text()).toContain('Next: Pro Plus starts');
   });
 
@@ -1722,7 +1738,7 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     await kvSet(QUEUED_PLAN_KEY, { name: { en: 'Pro Plus', ar: 'برو بلس' }, startsAt: future() });
     setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
     await render();
-    expect(renew()).toBeNull();
+    expect(planDate()).toBe('renews');
     expect(text()).toContain('Next: Pro Plus starts');
   });
 
@@ -1739,7 +1755,6 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     await act(async () => new Promise((r) => setTimeout(r, 60)));
     expect(text()).toContain(`Next: Pro Plus starts ${formatDate(later, 'en')}`);
     expect(text()).not.toContain(formatDate(notice.data.startsAt, 'en'));
-    expect(renew()).toBeNull();
     expect(await kvGet(QUEUED_PLAN_KEY, null)).toEqual(stamp); // not overwritten with the old date
   });
 
@@ -1755,54 +1770,56 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     expect(await kvGet<{ startsAt: string; savedAt?: string } | null>(QUEUED_PLAN_KEY, null)).toMatchObject({ startsAt: notice.data.startsAt, savedAt: expect.any(String) });
   });
 
-  it('a stamp whose start date has passed does not count: Renew is back', async () => {
+  it('a stamp whose start date has passed does not count: nothing is queued any more', async () => {
     await kvSet(QUEUED_PLAN_KEY, { name: { en: 'Pro Plus', ar: 'برو بلس' }, startsAt: new Date(Date.now() - DAY).toISOString() });
     setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
     await render();
-    expect(renew()).not.toBeNull();
-    expect(text()).not.toContain('Next: ');
+    expect(planDate()).toBe('ends');
+    expect(queued()).toBe(false);
   });
 
   it('an old notice of a plan that has started does not count either', async () => {
     setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
     useBilling.setState({ subscription: null, notifications: [queuedNotice(new Date(Date.now() - DAY).toISOString())] as never });
     await render();
-    expect(renew()).not.toBeNull();
+    expect(planDate()).toBe('ends');
+    expect(queued()).toBe(false);
   });
 
-  it('the loaded subscription wins: it says nothing is queued, so Renew is back and the old stamp is cleared; when it says one is queued, that is stamped', async () => {
+  it('the loaded subscription wins: it says nothing is queued, so the line says ends again and the old stamp is cleared; when it says one is queued, that is stamped', async () => {
     await kvSet(QUEUED_PLAN_KEY, { name: { en: 'Pro Plus', ar: 'برو بلس' }, startsAt: future() });
     setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
     useBilling.setState({ subscription: subscription([]), notifications: [queuedNotice()] as never });
     await render();
-    expect(renew()).not.toBeNull();
+    expect(planDate()).toBe('ends');
     await act(async () => new Promise((r) => setTimeout(r, 60)));
     expect(await kvGet(QUEUED_PLAN_KEY, null)).toBeNull();
     act(() => root?.unmount());
     host!.remove();
     useBilling.setState({ subscription: subscription([{ planName: { en: 'Max', ar: 'ماكس' }, startsAt: future() }]), notifications: [] });
     await render();
-    expect(renew()).toBeNull();
+    expect(planDate()).toBe('renews');
     expect(text()).toContain('Next: Max starts');
     await act(async () => new Promise((r) => setTimeout(r, 60)));
     expect(await kvGet(QUEUED_PLAN_KEY, null)).toMatchObject({ name: { en: 'Max', ar: 'ماكس' } });
   });
 
-  it('used up or one case left still offer Renew even with a plan queued', async () => {
+  it('used up with a plan queued: the notice and the same single balance row, with the Add cases pill', async () => {
     setup({ plan: { limit: 5, used: 5, endsInDays: 5 }, balance: 6000 });
     useBilling.setState({ subscription: null, notifications: [queuedNotice()] as never });
     await render();
-    expect(renew()).not.toBeNull();
+    expect($('[data-testid="balance-add"]')).not.toBeNull();
     expect(text()).toContain('Next: Pro Plus starts');
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('12 cases');
   });
 
-  it('works in Arabic: the queued plan name is the Arabic one', async () => {
+  it('works in Arabic: the queued plan name is the Arabic one, and the line says it renews', async () => {
     await i18n.changeLanguage('ar');
     setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
     useBilling.setState({ subscription: null, notifications: [queuedNotice()] as never });
     await render();
     expect(text()).toContain('برو بلس');
-    expect(renew()).toBeNull();
+    expect($('[data-testid="hero-detail"]')!.textContent).toContain('تتجدد');
     await i18n.changeLanguage('en');
   });
 });

@@ -10,6 +10,25 @@ export const useCheckout = create<{ target: CheckoutTarget | null; open: (t: Che
   close: () => set({ target: null }),
 }));
 
+/** The "Add cases" pop-up (the plan-or-wallet chooser) is mounted once in the app root (`AddCasesHost`) and opened with `openAddCases`. */
+export const useAddCases = create<{ open: boolean; goToPlans: (() => void) | null; show: (goToPlans?: () => void) => void; hide: () => void }>((set) => ({
+  open: false,
+  goToPlans: null,
+  show: (goToPlans) => set({ open: true, goToPlans: goToPlans ?? null }),
+  hide: () => set({ open: false }),
+}));
+
+/**
+ * "Add cases" from anywhere: the ONE entry for every button that lets the dentist get more cases (the Case balance, the out-of-cases
+ * pop-up, the blocked export). It opens a small chooser (Plan or Wallet) right where the dentist is and NEVER navigates by itself; the
+ * choice leads on to the renew pop-up or the recharge pop-up. With only one way available (the owner switched the wallet off, or no plan
+ * is on sale) the chooser is skipped and that way opens at once. `goToPlans` is where a free-trial dentist with several plans to compare
+ * lands (the Plans page by default; the Plans page itself passes its own scroll).
+ */
+export function openAddCases(opts: { goToPlans?: () => void } = {}): void {
+  useAddCases.getState().show(opts.goToPlans);
+}
+
 /** "Top up" from anywhere: opens the checkout on the amount step (`amount` = piasters to start from, 0 = nothing picked yet). */
 export const openTopupCheckout = (amount = 0) => useCheckout.getState().open({ kind: 'topup', topupAmount: amount });
 

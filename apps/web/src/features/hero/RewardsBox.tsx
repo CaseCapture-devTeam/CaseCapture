@@ -5,7 +5,7 @@ import { cx } from '@/ui/primitives';
 import { levelNameOf } from '@/features/engagement/levels';
 import { LevelBar, MiniLevel, useLevelLine } from './LevelBar';
 import { useRewardsOpen } from './useRewards';
-import { HeroAction } from './SourceBar';
+import { HeroAction } from './HeroAction';
 import { MedalRow, StreakLine } from './StreakBadges';
 import type { HeroModel } from './heroModel';
 import type { Gift as GiftItem, UnseenGifts } from './rewardSignals';

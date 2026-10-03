@@ -5,7 +5,7 @@ import { Button, Card, cx } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
 import { useEditor } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
-import { hasPaidPlan, openPlansOrRenew, openTopupCheckout } from '@/features/billing/checkoutStore';
+import { openAddCases } from '@/features/billing/checkoutStore';
 import { formatDate } from '@/features/billing/logic';
 import { duplicateGated } from '@/features/sync/gate';
 import type { ExportPlan } from '@/features/sync/charge';
@@ -32,10 +32,8 @@ export function useCostText() {
 /** The line above the Generate button: what this export will cost, before the dentist clicks. */
 export function ExportChargeLine({ plan, checking = false }: { plan: ExportPlan; checking?: boolean }) {
   const { t, i18n } = useTranslation();
-  const nav = useNavigate();
   const cost = useCostText();
   const online = useSession((s) => s.online);
-  const hasPlan = useSession((s) => hasPaidPlan(s.licence));
   if (plan.kind === 'open') return null;
 
   if (plan.kind === 'free') {
@@ -80,14 +78,10 @@ export function ExportChargeLine({ plan, checking = false }: { plan: ExportPlan;
         <p className="text-[14px] font-semibold leading-snug text-ink">{t(plan.reason === 'trial_exhausted' ? 'exportCharge.blockedTrial' : 'exportCharge.blockedLimit')}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onClick={() => void openPlansOrRenew(hasPlan, () => nav('/subscription#plans'))}>
-          {t(hasPlan ? 'quota.renewPlan' : 'quota.upgradePlan')}
+        {/* One button for every way to get more cases: the chooser (Plan or Wallet) opens right here. */}
+        <Button variant="primary" onClick={() => openAddCases()}>
+          {t('addCases.cta')}
         </Button>
-        {plan.canTopUp && (
-          <Button variant="secondary" onClick={() => openTopupCheckout()}>
-            {t('wallet.topUpWallet')}
-          </Button>
-        )}
       </div>
     </Card>
   );

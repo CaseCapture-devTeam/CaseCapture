@@ -438,8 +438,8 @@ body {
 }
 
 /*
-  "Your cases" box (features/hero): always navy, so focus rings are white (the cyan ring would not show on it). The bar that
-  changed after an export pulses once, and the newest milestone medal gets one sheen. Transform/opacity only; both stand still
+  "Your cases" box (features/hero): always navy, so focus rings are white (the cyan ring would not show on it). The case balance
+  number pulses once when it changed after an export, and the newest milestone medal gets one sheen. Transform/opacity only; both stand still
   under prefers-reduced-motion.
   The rewards box glows amber while a gift is waiting (the invite chip's language: a halo that breathes a few times, one sheen, then a
   steady soft glow); reduced motion keeps only the steady ring and glow. Nothing animates forever.
@@ -454,15 +454,15 @@ body {
 }
 @keyframes hero-pulse {
   0% {
-    transform: scaleY(1);
+    transform: scale(1);
     opacity: 1;
   }
   35% {
-    transform: scaleY(1.9);
-    opacity: 0.85;
+    transform: scale(1.07);
+    opacity: 0.9;
   }
   100% {
-    transform: scaleY(1);
+    transform: scale(1);
     opacity: 1;
   }
 }
