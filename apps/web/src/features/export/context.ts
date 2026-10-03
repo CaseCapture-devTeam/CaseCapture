@@ -77,20 +77,16 @@ export async function buildContext(
 ): Promise<DeckContext> {
   const cats = photoCategoriesFor(sp);
   const valid = new Set(cats.map((x) => x.id));
-  const deckPhotos: DeckPhoto[] = await Promise.all(
-    photos
-      .slice()
-      .sort((a, b) => a.order - b.order)
-      .map(async (p) => ({
-        id: p.id,
-        name: p.name,
-        category: valid.has(p.category) ? p.category : 'unused',
-        cover: p.cover,
-        w: p.w,
-        h: p.h,
-        dataUrl: await blobToDataUrl(p.blob),
-      })),
-  );
+  // Pictures are turned into base64 text ONE AT A TIME (a case can hold dozens of multi-megabyte photos; doing them all at once is what
+  // makes a phone run out of memory), and a photo in "Don't use" is skipped unless something names it: it is the cover strip's photo,
+  // the hero, or part of the before / after pair. No export engine reads any other photo of that category.
+  const named = new Set<string>([...(c.heroId ? [c.heroId] : []), ...c.beforeIds, ...c.afterIds]);
+  const deckPhotos: DeckPhoto[] = [];
+  for (const p of photos.slice().sort((a, b) => a.order - b.order)) {
+    const category = valid.has(p.category) ? p.category : 'unused';
+    if (category === 'unused' && !p.cover && !named.has(p.id)) continue;
+    deckPhotos.push({ id: p.id, name: p.name, category, cover: p.cover, w: p.w, h: p.h, dataUrl: await blobToDataUrl(p.blob) });
+  }
   const [cap, capCard] = await Promise.all([assetDataUrl('/brand/wordmark-color.png'), assetDataUrl('/brand/wordmark-color-dark.png')]);
   const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '');
   await ensureCaseTools(c, sp.widgets); // the clinical tools of this case, before anything reads their tables or pictures

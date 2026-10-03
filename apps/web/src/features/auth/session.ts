@@ -64,6 +64,8 @@ export interface SessionDeps {
   setAccessToken: (token: string | null) => void;
   /** Saves any pending editor autosave before the database is closed. */
   flushPending?: () => Promise<void>;
+  /** Forgets what must not stay behind when the dentist signs out (the finished export files kept on this device). Runs before the database is closed. */
+  clearKept?: () => Promise<void>;
   /** Waits a while (replaced in tests). */
   wait?: (ms: number) => Promise<void>;
 }
@@ -87,6 +89,7 @@ export const defaultSessionDeps: SessionDeps = {
   claimLegacy: (userId) => claimLegacyData(userId, db, metaStore),
   closeUserDb,
   setAccessToken,
+  clearKept: async () => (await import('@/features/export/kept')).dropAllKept(),
   flushPending: async () => {
     await useEditor.getState().flush();
     // Best effort: send waiting usage events before the database is closed (max 4 s, never blocks logout).
@@ -191,6 +194,8 @@ export function createSessionStore(deps: SessionDeps) {
       // Save the last edits into this dentist's database before it is closed.
       await deps.flushPending?.().catch(() => undefined);
       deps.setAccessToken(null);
+      // Finished export files (patient data) are not left on the device after sign-out.
+      await deps.clearKept?.().catch(() => undefined);
       // Show the signed-out screen first so the app unmounts before its database is closed underneath it.
       set({ status: 'signedOut', user: null, licence: null, lockReason: null, notice, mfaSetupRequired: false });
       await new Promise((r) => setTimeout(r, 0));

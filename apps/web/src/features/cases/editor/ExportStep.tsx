@@ -6,13 +6,10 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronUp,
-  Download,
-  ExternalLink,
   EyeOff,
   Eye,
   FileDown,
   FileText,
-  FolderDown,
   FolderOpen,
   Globe,
   GripVertical,
@@ -20,13 +17,14 @@ import {
   MonitorPlay,
   Presentation,
   RotateCcw,
-  Share2,
   TriangleAlert,
 } from 'lucide-react';
 import { getSpecialty, useEditor, useSettings, useSpecialties } from '@/app/stores';
 import type { OutputFormat, OutputSettings } from '@/domain/types';
 import { buildPreviewContext } from '@/features/export/context';
-import { downloadBlob, generateFiles, saveAllToFolder, shareOrDownload, type GeneratedFile } from '@/features/export/generate';
+import { generateFiles, type GeneratedFile } from '@/features/export/generate';
+import { detectPlatform } from '@/features/export/deliver';
+import { fingerprintOf, isStale, keepExports, loadKept } from '@/features/export/kept';
 import { slidePlan, type SlideEntry } from '@/features/export/slidePlan';
 import { useInView, usePreviewDeck } from '@/features/export/preview/hooks';
 import { ARRANGES, BGFX, DESIGNS, FONT_NAMES, ISTYLES, MOTIONS, THEMES, TRANSITIONS } from '@/features/export/styles';
@@ -36,8 +34,8 @@ import { useSession } from '@/features/auth/session';
 import { QuotaChip } from '@/features/sync/QuotaChip';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
-import { DriveFileButton, DriveFileStatus, DriveSaveSection, useDriveExport } from '@/features/drive/ExportToDrive';
-import { exportsReadyNow, loadExportRecord, takeStashedExports, useExportRecords } from '@/features/drive/exports';
+import { useDriveExport } from '@/features/drive/ExportToDrive';
+import { exportsReadyNow, loadExportRecord, useExportRecords } from '@/features/drive/exports';
 import { useDriveAvailable } from '@/features/drive/available';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { resolveOutput, useDesignAccess, watermarkFor, type DesignKey } from '@/features/content/access';
@@ -57,6 +55,8 @@ import { celebrateExport } from '@/features/engagement/exportMoments';
 import { ErrorLine, SlidePreviewDialog, SlideThumb } from './SlidePreview';
 import { StylePicker } from './StylePicker';
 import { StoryResults } from './StoryResults';
+import { ExportResults } from './ExportResults';
+import { InAppGuard } from './InAppGuard';
 import { useBrandPalette } from '@/features/export/looks/brandPalette';
 import { STYLE_ORDER } from '@/features/export/looks/exportStyles';
 import type { StoryFile } from '@/features/export/stories/makeStories';
@@ -80,11 +80,6 @@ const DECK_KEYS: DesignKey[] = ['theme', 'design'];
 const WEB_KEYS: DesignKey[] = ['istyle', 'motion', 'ifont', 'arrange', 'bgfx'];
 
 const FORMAT_ICON: Record<OutputFormat, typeof Presentation> = { pptx: Presentation, pdf: FileText, html: Globe };
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function LockedHint({ text }: { text: string }) {
   return (
@@ -118,6 +113,15 @@ export function ExportStep() {
   const driveRecord = useExportRecords((s) => s.records[c.id] ?? null);
   // The files were kept while the dentist went to Google to connect Drive, and are back.
   const [restoredFiles, setRestoredFiles] = useState(false);
+  // What the case looked like when the files on screen were made (to say "made before your last changes"), and whether the device could keep them.
+  const [resultsFingerprint, setResultsFingerprint] = useState('');
+  const [keptInMemoryOnly, setKeptInMemoryOnly] = useState(false);
+  // The files could not be made. `charged`: this case is already counted (so trying again is free); otherwise nothing was charged.
+  const [makeError, setMakeError] = useState<{ charged: boolean } | null>(null);
+  // The page is open inside another app's browser: Generate waits for "Export anyway".
+  const platform = useMemo(() => detectPlatform(), []);
+  const [inAppOk, setInAppOk] = useState(false);
+  const guarded = !!platform.inApp && !inAppOk;
   // Set when a new paid export could not be authorised (offline or a server problem): nothing was exported or charged.
   const [chargeIssue, setChargeIssue] = useState<'offline' | 'error' | null>(null);
   // True while the server is being asked whether this export may start a new case: the export card shows "checking" instead of a forecast.
@@ -284,9 +288,6 @@ export function ExportStep() {
       d.output.formats = has ? d.output.formats.filter((x) => x !== f) : [...d.output.formats, f];
     });
 
-  const canShare = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function';
-  const hasDirPicker = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
-
   const handleGenerate = async () => {
     if (!c.patient.name.trim()) {
       toast(t('exportPage.needName'), { tone: 'error' });
@@ -297,6 +298,7 @@ export function ExportStep() {
       toast(t('exportPage.needFormat'), { tone: 'error' });
       return;
     }
+    if (guarded) return;
     if (running.current) return;
     running.current = true;
     setBusy(true);
@@ -305,6 +307,9 @@ export function ExportStep() {
     driveExport.reset();
     setRestoredFiles(false);
     setChargeIssue(null);
+    setMakeError(null);
+    // Becomes true once a charge was saved (or none was needed): the honest wording of the error card depends on it.
+    let alreadyCounted = false;
     setStepLabel(t('exportPage.preparing'));
     const settings = useSettings.getState();
     try {
@@ -355,6 +360,7 @@ export function ExportStep() {
         setStepLabel(t('exportPage.checkingCredit'));
         setCheckingCredit(true);
       }
+      alreadyCounted = decided.kind === 'free'; // a re-export inside the free window: this case is already counted
       const auth = await authoriseExport(decided, useEditor.getState().c ?? c, oldCard);
       setCheckingCredit(false);
       if (!auth.ok) {
@@ -371,11 +377,18 @@ export function ExportStep() {
           d.charge = chargeAfterExport(paid.cycle, paid.chargedAt, hashes);
         });
         await useEditor.getState().flush();
+        alreadyCounted = true;
       }
       const planFeatures = useSession.getState().licence?.features;
       // Last look: never build a file with a design the plan does not include.
       const fixed = resolveOutput(c.output, access.doc, access.planCode);
       const caseToExport = fixed.changed.length ? { ...c, output: fixed.output } : c;
+      // What the case looks like as the files start to be built, read the way the screen reads it later (the editor's own state, with the
+      // plan-resolved design, and the photos the step shows): the "made before your last changes" note compares like with like, so it
+      // never appears after a fresh export, and an edit made while the files were being built does show it.
+      const builtFrom = useEditor.getState().c ?? c;
+      const builtFix = resolveOutput(builtFrom.output, access.doc, access.planCode);
+      const fingerprint = fingerprintOf(builtFix.changed.length ? { ...builtFrom, output: builtFix.output } : builtFrom, useEditor.getState().photos);
       const { files, errors, stories: madeStories } = await generateFiles(caseToExport, sp, exportPhotos, {
         formats: selectedFormats,
         brand: planFeatures?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
@@ -388,32 +401,53 @@ export function ExportStep() {
           ),
       });
       for (const e of errors) toast(t('exportPage.failed', { fmt: FORMAT_LABEL[e.format], msg: e.message }), { tone: 'error' });
+      // Every format failed: the files could not be made (the charge, if any, is already saved: trying again is free).
+      if (!files.length && errors.length) setMakeError({ charged: alreadyCounted });
       if (files.length) {
-        const now = Date.now();
-        const wasDraft = (useEditor.getState().c ?? c).status === 'draft';
-        const newlyExported = !(useEditor.getState().c ?? c).exportedAt;
-        useEditor.getState().update((d) => {
-          d.exportedAt = now;
-          if (d.status === 'draft') d.status = 'active';
-        });
-        await useEditor.getState().flush();
-        const saved = useEditor.getState().c ?? c;
-        void celebrateExport(newlyExported, t);
-        void trackCaseExported(saved, {
-          formats: files.map((f) => f.format),
-          slideCount: totalPages,
-          photoCount: ctx.photos.filter((p) => p.category !== 'unused').length,
-          cycle,
-        });
-        if (wasDraft) void trackStatusChanged(saved, 'active');
-        if (files.some((f) => f.format === 'html')) void trackFeature('html_export', saved.specialty);
-        useLearning.getState().learnCase(c);
-        await snapshot(c, 'Export');
+        // The files are put on screen and kept on this device FIRST. Everything after this (saving the case, the usage events, the
+        // saved version) is bookkeeping: if it fails the dentist still has the files they paid for.
         setResults(files);
         setStories(madeStories ?? []);
+        setResultsFingerprint(fingerprint);
+        const keptNow = await keepExports(c.id, files, { fingerprint, stories: madeStories ?? [] });
+        setKeptInMemoryOnly(!keptNow.persisted);
+        let saved = useEditor.getState().c ?? c;
+        try {
+          const now = Date.now();
+          const wasDraft = saved.status === 'draft';
+          const newlyExported = !saved.exportedAt;
+          useEditor.getState().update((d) => {
+            d.exportedAt = now;
+            if (d.status === 'draft') d.status = 'active';
+          });
+          await useEditor.getState().flush();
+          saved = useEditor.getState().c ?? c;
+          void celebrateExport(newlyExported, t);
+          void trackCaseExported(saved, {
+            formats: files.map((f) => f.format),
+            slideCount: totalPages,
+            photoCount: ctx.photos.filter((p) => p.category !== 'unused').length,
+            cycle,
+          });
+          if (wasDraft) void trackStatusChanged(saved, 'active');
+          if (files.some((f) => f.format === 'html')) void trackFeature('html_export', saved.specialty);
+          useLearning.getState().learnCase(c);
+        } catch (bookkeepingError) {
+          console.error(bookkeepingError);
+        }
+        try {
+          await snapshot(c, 'Export');
+        } catch (snapshotError) {
+          // The saved version is a convenience: a full disk must never throw away files that were just made and paid for.
+          console.error(snapshotError);
+        }
         // "Save every export to Google Drive automatically": starts now, without holding up the download buttons.
         if (settings.driveSaveExports && exportsReadyNow()) void driveExport.save(saved, files, { onSaved: markShared });
       }
+    } catch (e) {
+      // Anything that went wrong on the way (reading the photos, the credit check, building the files): say so plainly, with a Retry.
+      console.error(e);
+      setMakeError({ charged: alreadyCounted });
     } finally {
       running.current = false;
       setCheckingCredit(false);
@@ -430,27 +464,33 @@ export function ExportStep() {
     });
   };
 
-  // What this device remembers of the case's Drive folder, and the files kept while Google was connecting (they come back here).
+  // What this device remembers of the case's Drive folder, and the files of the last export (kept on this device: a reload, a phone that
+  // closed the browser, or coming back to this step shows them again without a new export). Files kept while Google was connecting come back here too.
   useEffect(() => {
     void loadExportRecord(c.id);
-    void takeStashedExports(c.id).then((kept) => {
-      if (!kept) return;
-      setResults((now) => now ?? kept);
-      setRestoredFiles(true);
+    let live = true;
+    void loadKept(c.id).then((kept) => {
+      if (!kept || !live) return;
+      setResults((now) => now ?? kept.files);
+      setStories((now) => (now.length ? now : kept.stories));
+      setResultsFingerprint((now) => now || kept.fingerprint);
+      if (kept.via === 'drive') {
+        setRestoredFiles(true);
+        // The round trip is over: from now on they are plain kept files (they stay for a reload, but no longer say "restored").
+        void keepExports(c.id, kept.files, { fingerprint: kept.fingerprint, stories: kept.stories });
+      }
     });
+    return () => {
+      live = false;
+    };
   }, [c.id]);
 
-  const openDriveFolder = (link: string) => window.open(link, '_blank', 'noopener');
+  // The files on screen were made before the case's latest changes (a photo, the plan, the style...).
+  // (worked out only while files are on screen: it reads the whole case)
+  const currentFingerprint = useMemo(() => (results ? fingerprintOf(c, photos) : ''), [results, c, photos]);
+  const resultsStale = !!results && isStale({ fingerprint: resultsFingerprint }, currentFingerprint);
 
-  const handleSaveAll = async () => {
-    if (!results) return;
-    try {
-      await saveAllToFolder(results);
-      markShared();
-    } catch (e) {
-      if ((e as Error)?.name !== 'AbortError') toast(String((e as Error)?.message ?? e), { tone: 'error' });
-    }
-  };
+  const openDriveFolder = (link: string) => window.open(link, '_blank', 'noopener');
 
   return (
     <div className="flex flex-col gap-6">
@@ -461,6 +501,9 @@ export function ExportStep() {
           </div>
         }
       />
+
+      {/* Inside another app's browser files usually cannot be saved: say so before anything is charged. */}
+      {guarded && <InAppGuard platform={platform} onProceed={() => setInAppOk(true)} />}
 
       <div className="lg:grid lg:grid-cols-[1.2fr_0.8fr] lg:items-start lg:gap-6">
         {/* Left column */}
@@ -844,6 +887,7 @@ export function ExportStep() {
             size="lg"
             className="w-full"
             loading={busy}
+            disabled={guarded}
             icon={!busy ? <FileDown className="size-5" /> : undefined}
             onClick={() => void handleGenerate()}
           >
@@ -860,67 +904,31 @@ export function ExportStep() {
             </Button>
           )}
 
-          {results && (
-            <Card className="p-4 sm:p-5">
-              <SectionTitle title={t('exportPage.readyTitle')} />
-              <ul className="flex flex-col gap-2">
-                {results.map((f) => {
-                  const Icon = FORMAT_ICON[f.format];
-                  return (
-                    <li key={f.format} className="flex items-center gap-3 rounded-xl border border-line p-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent-text">
-                        <Icon className="size-5" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[14px] font-semibold text-ink">{f.name}</div>
-                        <div className="text-[12.5px] text-ink-3">{formatSize(f.data.size)}</div>
-                        <DriveFileStatus c={c} file={f} drive={driveExport} />
-                      </div>
-                      <div className="flex shrink-0 items-center gap-0.5">
-                        <DriveFileButton c={c} file={f} drive={driveExport} onSaved={markShared} />
-                        {f.format === 'html' && (
-                          <IconButton
-                            size="sm"
-                            label={t('exportPage.openPage')}
-                            onClick={() => {
-                              markShared();
-                              window.open(URL.createObjectURL(f.data), '_blank');
-                            }}
-                          >
-                            <ExternalLink className="size-[18px]" />
-                          </IconButton>
-                        )}
-                        {canShare && (
-                          <IconButton size="sm" label={t('exportPage.share')} onClick={() => {
-                              markShared();
-                              void shareOrDownload(f);
-                            }}>
-                            <Share2 className="size-[18px]" />
-                          </IconButton>
-                        )}
-                        <IconButton size="sm" label={t('exportPage.download')} onClick={() => {
-                            markShared();
-                            downloadBlob(f.data, f.name);
-                          }}>
-                          <Download className="size-[18px]" />
-                        </IconButton>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              <DriveSaveSection c={c} files={results} drive={driveExport} onSaved={markShared} restored={restoredFiles} />
-              {results.length > 1 && hasDirPicker && (
-                <Button
-                  className="mt-3 w-full"
-                  variant="secondary"
-                  icon={<FolderDown className="size-4" />}
-                  onClick={() => void handleSaveAll()}
-                >
-                  {t('exportPage.saveAll')}
-                </Button>
-              )}
+          {makeError && (
+            <Card className="border-warn/30 bg-warn-soft p-4" role="alert" data-testid="make-error">
+              <div className="flex items-start gap-3">
+                <TriangleAlert className="mt-0.5 size-5 shrink-0 text-warn" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14px] font-bold text-ink">{t('exportDelivery.makeError.title')}</div>
+                  <p className="mt-0.5 text-[13.5px] leading-snug text-ink-2">{t(makeError.charged ? 'exportDelivery.makeError.counted' : 'exportDelivery.makeError.free')}</p>
+                  <Button className="mt-3" variant="primary" icon={<RotateCcw className="size-4" aria-hidden />} disabled={busy || guarded} onClick={() => void handleGenerate()}>
+                    {t('exportDelivery.makeError.retry')}
+                  </Button>
+                </div>
+              </div>
             </Card>
+          )}
+
+          {results && (
+            <ExportResults
+              c={c}
+              files={results}
+              drive={driveExport}
+              onDelivered={markShared}
+              restored={restoredFiles}
+              stale={resultsStale}
+              memoryOnly={keptInMemoryOnly}
+            />
           )}
           {stories.length > 0 && <StoryResults stories={stories} onShared={markShared} />}
         </div>

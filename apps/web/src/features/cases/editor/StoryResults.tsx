@@ -1,22 +1,66 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, FolderDown, ShieldAlert, Share2 } from 'lucide-react';
-import { downloadBlob, saveAllToFolder, shareOrDownloadMany } from '@/features/export/generate';
+import {
+  detectPlatform,
+  isDelivered,
+  releaseFor,
+  resolveStrategy,
+  runAction,
+  shareFiles,
+  urlFor,
+  zipFiles,
+  type DeliverEnv,
+  type DeliverFile,
+  type DeliverResult,
+} from '@/features/export/deliver';
+import { saveAllToFolder } from '@/features/export/generate';
 import type { StoryFile } from '@/features/export/stories/makeStories';
 import { Button, Card, SectionTitle } from '@/ui/primitives';
-import { Dialog, toast } from '@/ui/overlays';
+import { Dialog } from '@/ui/overlays';
+
+/** "Jane_story_cover.png" -> "Jane_stories.zip" */
+export function storiesZipName(stories: readonly StoryFile[]): string {
+  const base = stories[0]?.name.replace(/_story_[^_.]+\.[a-z]+$/i, '');
+  return `${base && base !== stories[0]?.name ? base : 'CaseCapture'}_stories.zip`;
+}
 
 /**
  * The finished story pictures (9:16, 1080 x 1920) with share / download buttons. Before anything leaves the app, pictures that show the
  * patient's photos need a reminder about consent: the dentist confirms once per action.
+ *  - "Share all": ONE share sheet with every picture, where the device can do that.
+ *  - "Download all": ONE zip file (never a burst of downloads, which phones and in-app browsers swallow).
  */
-export function StoryResults({ stories, onShared }: { stories: StoryFile[]; onShared: () => void }) {
+export function StoryResults({ stories, onShared, env }: { stories: StoryFile[]; onShared: () => void; env?: DeliverEnv }) {
   const { t } = useTranslation();
+  const platform = useMemo(() => detectPlatform(env), [env]);
   const [pending, setPending] = useState<null | (() => Promise<void> | void)>(null);
-  const urls = useMemo(() => stories.map((s) => URL.createObjectURL(s.data)), [stories]);
-  useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
-  const canShare = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function';
-  const hasDirPicker = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+  const [urls, setUrls] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [line, setLine] = useState<DeliverResult | null>(null);
+  useEffect(() => {
+    setUrls(stories.map((s) => urlFor(s)));
+    return () => releaseFor(stories);
+  }, [stories]);
+  // The zip is made ahead of the tap: phones only allow "share" / "save" very soon after a tap, and making it takes a moment.
+  const [zip, setZip] = useState<DeliverFile | null>(null);
+  useEffect(() => {
+    let live = true;
+    let made: DeliverFile | null = null;
+    setZip(null);
+    zipFiles(stories, storiesZipName(stories)).then(
+      (z) => {
+        made = z;
+        if (live) setZip(z);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+      if (made) releaseFor([made]);
+    };
+  }, [stories]);
+  const canShareAll = platform.canShareFiles(stories);
   const withFaces = stories.some((s) => s.hasPhotos);
 
   /** Run an action that takes the pictures out of the app, after the consent reminder when they show the patient. */
@@ -30,21 +74,37 @@ export function StoryResults({ stories, onShared }: { stories: StoryFile[]; onSh
     if (action) void action();
   };
 
-  const share = async () => {
-    onShared();
-    await shareOrDownloadMany(stories);
+  const finish = (r: DeliverResult) => {
+    setLine(r);
+    if (isDelivered(r)) onShared();
   };
-  const downloadAll = () => {
-    onShared();
-    stories.forEach((s, i) => setTimeout(() => downloadBlob(s.data, s.name), i * 350));
-  };
-  const saveFolder = async () => {
+  const run = async (work: () => Promise<DeliverResult>) => {
+    setBusy(true);
+    setLine(null);
     try {
-      if (await saveAllToFolder(stories)) onShared();
+      finish(await work());
     } catch (e) {
-      if ((e as Error)?.name !== 'AbortError') toast(String((e as Error)?.message ?? e), { tone: 'error' });
+      console.error(e);
+      finish({ how: 'failed' });
+    } finally {
+      setBusy(false);
     }
   };
+
+  const share = () => run(() => shareFiles(stories, env));
+  const downloadAll = () =>
+    run(async () => {
+      const file = zip ?? (await zipFiles(stories, storiesZipName(stories)));
+      return runAction(resolveStrategy(platform, file).primary, file, env);
+    });
+  const saveFolder = () =>
+    run(async () => {
+      try {
+        return (await saveAllToFolder(stories)) ? { how: 'saved' } : { how: 'failed' };
+      } catch (e) {
+        return (e as Error)?.name === 'AbortError' ? { how: 'cancelled' } : { how: 'failed' };
+      }
+    });
 
   if (!stories.length) return null;
   return (
@@ -58,20 +118,24 @@ export function StoryResults({ stories, onShared }: { stories: StoryFile[]; onSh
         ))}
       </ul>
       <div className="flex flex-wrap gap-2">
-        {canShare && (
-          <Button variant="primary" icon={<Share2 className="size-4" />} onClick={() => guard(share)}>
+        {canShareAll && (
+          <Button variant="primary" icon={<Share2 className="size-4" aria-hidden />} disabled={busy} onClick={() => guard(share)}>
             {t('exportStyle.storiesShare')}
           </Button>
         )}
-        <Button variant="secondary" icon={<Download className="size-4" />} onClick={() => guard(downloadAll)}>
+        <Button variant={canShareAll ? 'secondary' : 'primary'} icon={<Download className="size-4" aria-hidden />} loading={busy} onClick={() => guard(downloadAll)}>
           {t('exportStyle.storiesDownload')}
         </Button>
-        {hasDirPicker && (
-          <Button variant="secondary" icon={<FolderDown className="size-4" />} onClick={() => guard(saveFolder)}>
+        {platform.canPickFolder && (
+          <Button variant="secondary" icon={<FolderDown className="size-4" aria-hidden />} disabled={busy} onClick={() => guard(saveFolder)}>
             {t('exportStyle.storiesFolder')}
           </Button>
         )}
       </div>
+      <p className="mt-2 text-[12.5px] leading-snug text-ink-3">{t('exportDelivery.storiesZipNote')}</p>
+      <p className="mt-1.5 min-h-0 text-[12.5px] leading-snug text-ink-2 empty:hidden" role="status" aria-live="polite">
+        {line ? (line.hint ? t(line.hint) : t(`exportDelivery.status.${line.how}`)) : ''}
+      </p>
 
       <Dialog
         open={pending !== null}

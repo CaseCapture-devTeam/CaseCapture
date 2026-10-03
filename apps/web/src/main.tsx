@@ -46,6 +46,8 @@ const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
 // The animated "How it works" story: its own chunk, only fetched when someone opens it.
 const HowItWorksPage = lazy(() => import('./features/howItWorks/HowItWorksPage'));
 const SubscriptionPage = lazy(() => import('./features/subscription/SubscriptionPage'));
+// "Check exports on this device" (Settings > Data): builds a made-up case in every format and tries the real save / share buttons.
+const ExportCheckPage = lazy(() => import('./features/export/check/ExportCheckPage'));
 // Where Google sends the dentist back after they connect their Drive (a full-page return, so it is a route of the signed-in app).
 const OAuthDrivePage = lazy(() => import('./features/drive/OAuthDrivePage'));
 const AdminOverview = lazy(() => import('./features/admin/pages/Overview'));
@@ -157,6 +159,7 @@ function routes(): RouteObject[] {
           { path: '/cases', element: page(<Library />) },
           { path: '/cases/:id/:step?', element: page(<Editor />) },
           { path: '/settings/:tab?', element: page(<SettingsPage />) },
+          { path: '/export-check', element: page(<ExportCheckPage />) },
           { path: '/subscription', element: page(<SubscriptionPage />) },
           { path: '/how-it-works', element: page(<HowItWorksPage />) },
         ],

@@ -22,7 +22,7 @@ function shellRoutes(): string[] {
 
 describe('the phone status cluster: every page of the app shell has a home for it', () => {
   it('the pages under the shell are the ones this test knows about', () => {
-    expect(shellRoutes()).toEqual(['/', '/cases', '/cases/:id/:step?', '/settings/:tab?', '/subscription', '/how-it-works']);
+    expect(shellRoutes()).toEqual(['/', '/cases', '/cases/:id/:step?', '/settings/:tab?', '/export-check', '/subscription', '/how-it-works']);
   });
 
   it('Home puts it in the box\'s first row (the box is the page\'s first element), not in a page header', () => {
@@ -38,8 +38,8 @@ describe('the phone status cluster: every page of the app shell has a home for i
     expect(hero.indexOf('data-testid="hero-name"')).toBeGreaterThan(hero.indexOf('<PhoneStatus'));
   });
 
-  it('Cases, Settings and Plans use the page header, which carries the cluster at the end of its title row', () => {
-    for (const page of ['features/cases/Library.tsx', 'features/settings/SettingsPage.tsx', 'features/subscription/SubscriptionPage.tsx']) {
+  it('Cases, Settings, Plans and the export check use the page header, which carries the cluster at the end of its title row', () => {
+    for (const page of ['features/cases/Library.tsx', 'features/settings/SettingsPage.tsx', 'features/subscription/SubscriptionPage.tsx', 'features/export/check/ExportCheckPage.tsx']) {
       expect(src(page), page).toContain('<PageHeader');
     }
     const primitives = src('ui/primitives.tsx');

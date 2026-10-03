@@ -5,6 +5,7 @@ import { uid } from '@/lib/text';
 import { newerCharge } from '@/domain/charge';
 import { trackCaseCreated, trackCaseDeleted, trackFeature } from '@/features/sync/caseEvents';
 import { exportKey } from '@/features/drive/bookkeeping';
+import { dropKept } from '@/features/export/kept';
 
 export const DEFAULT_OUTPUT: OutputSettings = {
   formats: ['pptx'],
@@ -181,6 +182,8 @@ export async function deleteCasesForever(ids: string[]): Promise<number> {
   });
   // What this device remembered about files saved to Google Drive for these cases goes with them (the files in Drive are the dentist's own and stay).
   await db.kv.bulkDelete(ids.map(exportKey)).catch(() => undefined);
+  // So do the finished files kept on this device for these cases (patient data must not outlive the case).
+  await Promise.all(ids.map((id) => dropKept(id)));
   // Only a real deletion is reported (moving to the trash is not).
   for (const row of rows) void trackCaseDeleted(row);
   return rows.length;

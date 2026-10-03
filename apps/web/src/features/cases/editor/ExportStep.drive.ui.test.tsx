@@ -128,7 +128,7 @@ describe('Save to Google Drive in the export step', () => {
     await generateNow();
     expect(drive.exportFolders.get('c1')!.files).toHaveLength(2);
     expect(text()).toContain('Saved to Google Drive');
-    expect(host!.querySelectorAll('button[aria-label="Download"]').length).toBe(2);
+    expect(host!.querySelectorAll('button[data-primary-action="download"]').length).toBe(2);
     expect(drive.count('saveExport')).toBe(2);
     // Generating again re-saves over the same files (a new version), it does not pile up copies.
     await generateNow();
@@ -146,7 +146,7 @@ describe('Save to Google Drive in the export step', () => {
     expect(text()).toContain('Your files are ready');
     expect(button('Connect Google Drive to save')).toBeDefined();
     expect(drive.count('saveExport')).toBe(0);
-    expect(host!.querySelectorAll('button[aria-label="Download"]').length).toBe(2);
+    expect(host!.querySelectorAll('button[data-primary-action="download"]').length).toBe(2);
   });
 
   it('when Drive is not available for this dentist the card has no Drive controls at all', async () => {
