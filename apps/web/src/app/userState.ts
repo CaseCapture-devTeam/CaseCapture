@@ -35,6 +35,8 @@ export function loadUserState() {
     startBilling(userId);
     // The owner's published content: fetch now, then every 6 hours (a sync also triggers it when a newer version exists).
     startContentRefresh();
+    // When the device is idle, quietly fetch the text reader's files so reading photos and PDFs also works offline (tiny, never throws).
+    if (import.meta.env.MODE !== 'test') void import('@/features/reader/assets').then((m) => m.prepareReaderOffline()).catch(() => undefined);
   }
 }
 

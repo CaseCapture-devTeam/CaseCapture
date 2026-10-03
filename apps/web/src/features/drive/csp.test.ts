@@ -27,6 +27,12 @@ describe('public/_headers (Content-Security-Policy)', () => {
     expect(connect).not.toContain('https://accounts.google.com');
   });
 
+  it('names no third-party host for the readers: the text engine and the PDF worker are served by the app itself', () => {
+    expect(policy).not.toContain('jsdelivr');
+    expect(directive('script-src').filter((s) => s.startsWith('http'))).toEqual([]);
+    expect(directive('connect-src').filter((s) => s.startsWith('http')).sort()).toEqual(['https://oauth2.googleapis.com', 'https://www.googleapis.com']);
+  });
+
   it('pins the inline theme script of index.html by its hash (so changing that script without this file is caught here)', () => {
     const html = readFileSync(join(root, 'index.html'), 'utf8');
     const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
@@ -35,12 +41,11 @@ describe('public/_headers (Content-Security-Policy)', () => {
     expect(directive('script-src')).toContain(hash);
   });
 
-  it('allows what the app loads: blob/data pictures, blob workers, wasm, the OCR host, bundled fonts', () => {
+  it('allows what the app loads: blob/data pictures, our own workers (text reader, PDF reader), wasm, bundled fonts', () => {
     expect(directive('default-src')).toEqual(["'self'"]);
     expect(directive('img-src')).toEqual(expect.arrayContaining(["'self'", 'blob:', 'data:']));
     expect(directive('worker-src')).toEqual(expect.arrayContaining(["'self'", 'blob:']));
-    expect(directive('script-src')).toEqual(expect.arrayContaining(["'self'", "'wasm-unsafe-eval'", 'https://cdn.jsdelivr.net']));
-    expect(directive('connect-src')).toContain('https://cdn.jsdelivr.net');
+    expect(directive('script-src')).toEqual(expect.arrayContaining(["'self'", "'wasm-unsafe-eval'"]));
     expect(directive('font-src')).toEqual(expect.arrayContaining(["'self'", 'data:']));
     expect(directive('frame-ancestors')).toEqual(["'none'"]);
     expect(directive('style-src')).toEqual(expect.arrayContaining(["'self'", "'unsafe-inline'"]));

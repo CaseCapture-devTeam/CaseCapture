@@ -45,8 +45,11 @@ export interface PreprocessOptions {
   invert?: InvertMode;
   /** Stretch the brightness range to fill 0-255. Default true. */
   contrast?: boolean;
-  /** Reduce to pure black and white with an automatic (Otsu) threshold. Default false. */
-  binarize?: boolean;
+  /**
+   * Reduce to pure black and white. true / 'otsu': one automatic (Otsu) threshold for the whole picture. 'adaptive': a local
+   * (Sauvola) threshold, for uneven lighting or shading. Default false.
+   */
+  binarize?: boolean | 'otsu' | 'adaptive';
 }
 
 export interface PreprocessResult {
@@ -205,6 +208,70 @@ export function binarize(img: PixelImage, threshold = otsuThreshold(img)): Pixel
   return { data: out, width: img.width, height: img.height };
 }
 
+export interface AdaptiveOptions {
+  /** Side (px) of the square neighbourhood the local threshold is worked out from. Default: about 1/16 of the short side (min 15). */
+  window?: number;
+  /** Sauvola sensitivity (0.2 - 0.5). Higher keeps less of faint grey. Default 0.34. */
+  k?: number;
+  /** 'sauvola' (default) follows the local contrast too; 'mean' is the plain local average minus a small offset. */
+  method?: 'sauvola' | 'mean';
+}
+
+/**
+ * Local (adaptive) black-and-white conversion for dark text on a lighter background whose brightness changes across the picture
+ * (a photographed screen or page, a shaded corner). Each pixel is compared with the average of its own neighbourhood, so one
+ * global threshold cannot lose the text in the dark part. Works on an integral image: the cost does not depend on the window.
+ */
+export function adaptiveThreshold(img: PixelImage, opts: AdaptiveOptions = {}): PixelImage {
+  const { width: w, height: h } = img;
+  const { k = 0.34, method = 'sauvola' } = opts;
+  let win = opts.window ?? Math.max(15, Math.round(Math.min(w, h) / 16));
+  win = Math.max(3, Math.min(win, Math.max(w, h)));
+  const r = Math.floor(win / 2);
+  const stride = w + 1;
+  // integral images of brightness and brightness squared (Float64: the sums reach 255^2 * pixels)
+  const sum = new Float64Array(stride * (h + 1));
+  const sq = new Float64Array(stride * (h + 1));
+  const gray = new Uint8ClampedArray(w * h);
+  for (let y = 0; y < h; y++) {
+    let rowSum = 0;
+    let rowSq = 0;
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const v = luma(img.data[i], img.data[i + 1], img.data[i + 2]);
+      gray[y * w + x] = v;
+      rowSum += v;
+      rowSq += v * v;
+      sum[(y + 1) * stride + x + 1] = sum[y * stride + x + 1] + rowSum;
+      sq[(y + 1) * stride + x + 1] = sq[y * stride + x + 1] + rowSq;
+    }
+  }
+  const out = new Uint8ClampedArray(img.data.length);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(w, x + r + 1);
+      const n = (x1 - x0) * (y1 - y0);
+      const s = sum[y1 * stride + x1] - sum[y0 * stride + x1] - sum[y1 * stride + x0] + sum[y0 * stride + x0];
+      const mean = s / n;
+      let t: number;
+      if (method === 'mean') t = mean - 10;
+      else {
+        const s2 = sq[y1 * stride + x1] - sq[y0 * stride + x1] - sq[y1 * stride + x0] + sq[y0 * stride + x0];
+        const sd = Math.sqrt(Math.max(0, s2 / n - mean * mean));
+        t = mean * (1 + k * (sd / 128 - 1));
+      }
+      const v = gray[y * w + x] > t ? 255 : 0;
+      const o = (y * w + x) * 4;
+      out[o] = out[o + 1] = out[o + 2] = v;
+      out[o + 3] = 255;
+    }
+  }
+  return { data: out, width: w, height: h };
+}
+
 /** Grayscale, decide polarity, stretch contrast, optionally binarise. */
 export function preprocessForOcr(img: PixelImage, opts: PreprocessOptions = {}): PreprocessResult {
   const mode = opts.invert ?? 'auto';
@@ -213,6 +280,7 @@ export function preprocessForOcr(img: PixelImage, opts: PreprocessOptions = {}):
   const inverted = mode === 'auto' ? auto : mode === 'opposite' ? !auto : mode;
   if (inverted) image = invertImage(image);
   if (opts.contrast !== false) image = stretchContrast(image);
+  if (opts.binarize === 'adaptive') return { image: adaptiveThreshold(image), inverted };
   if (opts.binarize) {
     const threshold = otsuThreshold(image);
     return { image: binarize(image, threshold), inverted, threshold };

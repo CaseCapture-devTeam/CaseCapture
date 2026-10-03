@@ -1,8 +1,9 @@
 /**
  * The on-device text reader (tesseract.js), wrapped so the rest of the app never touches the library directly.
- * Tesseract and its language data are loaded on demand the first time and cached by the browser; the picture itself never
- * leaves the device. Language data comes from the same host as the engine (cdn.jsdelivr.net), so Arabic needs no new host.
+ * The engine is the shared one in features/reader/engine.ts (pooled worker, time limit, files served by the app itself from /ocr/);
+ * the picture itself never leaves the device. This file keeps the small page structure the parsers read.
  */
+import { getEngine, type Engine, type EngineResult } from '../reader/engine';
 
 export interface OcrWord {
   text: string;
@@ -109,29 +110,36 @@ function clampConf(n: number | undefined): number {
   return typeof n === 'number' && isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
 }
 
-/** Start a reader. Call `close()` when done (it frees the engine's memory). */
-export async function createOcrSession(langs = 'eng'): Promise<OcrSession> {
-  const { createWorker, PSM } = await import('tesseract.js');
-  const worker = await createWorker(langs);
-  const psm: Record<OcrLayout, string> = { sparse: PSM.SPARSE_TEXT, block: PSM.SINGLE_BLOCK, auto: PSM.AUTO };
-  let current: OcrLayout | null = null;
-  const setLayout = async (layout: OcrLayout) => {
-    if (current === layout) return;
-    await worker.setParameters({ tessedit_pageseg_mode: psm[layout] as never, preserve_interword_spaces: '1' });
-    current = layout;
-  };
+/** The engine's positioned words as the small page structure the parsers read. */
+export function pageFromEngine(r: EngineResult): OcrPage {
+  const lines: OcrLine[] = r.lines.map((l) => ({
+    text: l.text,
+    confidence: l.conf,
+    words: l.words.map((w) => ({ text: w.text, confidence: w.conf, bbox: { x0: w.x0, y0: w.y0, x1: w.x1, y1: w.y1 } })),
+  }));
+  if (!lines.length && r.text.trim()) return pageFromText(r.text, clampConf(r.confidence));
+  return { text: r.text, lines, confidence: clampConf(r.confidence) };
+}
+
+/**
+ * A reader session over an engine. The engine keeps its worker for the next session (about 90 s), so starting a reader again right
+ * after one finished does not load the engine again; `close()` therefore only lets go of this session.
+ */
+export function ocrSessionOn(engine: Engine, langs: string): OcrSession {
+  let current = langs;
   return {
-    async recognize(image, layout = 'sparse') {
-      await setLayout(layout);
-      const { data } = await worker.recognize(image, {}, { text: true, blocks: true });
-      return pageFromTesseract(data as unknown as TPage);
-    },
+    recognize: async (image, layout = 'sparse') => pageFromEngine(await engine.recognize(current, image, { layout })),
     async useLanguages(next) {
-      await worker.reinitialize(next);
-      current = null; // reinitialising resets the engine's parameters
+      await engine.warm(next); // rejects when the data cannot be loaded (offline, never fetched)
+      current = next;
     },
-    close: async () => {
-      await worker.terminate();
-    },
+    close: async () => undefined,
   };
+}
+
+/** Start a reader (loads the engine and the language data the first time; they are served by the app itself and cached). */
+export async function createOcrSession(langs = 'eng'): Promise<OcrSession> {
+  const engine = getEngine();
+  await engine.warm(langs);
+  return ocrSessionOn(engine, langs);
 }

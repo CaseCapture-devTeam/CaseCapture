@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { stripClinicalDocsPlugin } from './vite.stripClinicalDocs';
+import { ocrAssetsPlugin } from './vite.ocrAssets';
 
 const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
@@ -16,12 +17,31 @@ export default defineConfig({
     tailwindcss(),
     // the owner's review text of the clinical tools (norms blocks, sources, rule notes) is not part of the app: see the file
     stripClinicalDocsPlugin(),
+    // the text reader's engine files, served by the app itself under /ocr/ (no third-party host)
+    ocrAssetsPlugin(),
     VitePWA({
       // 'prompt': the new version waits until the dentist taps Refresh in the app (see src/app/appUpdate.ts); it never swaps by itself.
       registerType: 'prompt',
       includeAssets: ['brand/*.png', 'brand/logo.svg', 'favicon.svg'],
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,ttf}'],
+        // mjs: the PDF reader's worker (pdf.js) is a hashed .mjs file of ours and must be available offline.
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,ttf}'],
+        // The text reader's engine (/ocr/, about 12 MB: worker, wasm core, language data) is NOT precached. The precache is
+        // all-or-nothing: one failed download of 4 MB on a weak connection would stop the whole app from becoming available offline.
+        // The files are cached the first time they are used (the rule below) and fetched quietly when idle (features/reader/assets.ts).
+        globIgnores: ['ocr/**'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }: { url: URL }) => url.pathname.startsWith('/ocr/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'ocr-engine',
+              // a new app version can ship a new engine under the same names: keep the old copies only for a while
+              expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
         // 'prompt' mode keeps skipWaiting OFF (the new version waits for the Refresh tap) — the generated worker still listens for the
         // { type: 'SKIP_WAITING' } message that Refresh sends. clientsClaim ON: the moment a version switches on it takes over EVERY
         // open window, including ones opened without a worker (hard reload, first visit). Without it such a window silently keeps
@@ -29,7 +49,7 @@ export default defineConfig({
         // the tapped one and offers the same Refresh in the others, so old and new files are never mixed for long.
         clientsClaim: true,
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/api\//, /^\/v1\//, /^\/health/],
+        navigateFallbackDenylist: [/^\/api\//, /^\/v1\//, /^\/health/, /^\/ocr\//],
       },
       manifest: {
         name: 'CaseCapture',
@@ -56,5 +76,6 @@ export default defineConfig({
     },
   },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
-  test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'] },
+  // *.ocr.test.ts run the real text engine (slow, Node): `npm run test:ocr`, see vitest.ocr.config.ts. Not part of `npm test`.
+  test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'], exclude: ['**/node_modules/**', '**/dist/**', '**/*.ocr.test.ts'] },
 } as any);
