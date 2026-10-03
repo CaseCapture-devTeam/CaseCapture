@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, useEditor, useSettings } from '@/app/stores';
 import type { GeneratedFile } from '@/features/export/generate';
 import { loadKept, dropAllKept, KEPT_PREFIX } from '@/features/export/kept';
 import { releaseAll } from '@/features/export/deliver';
+import * as fullPhotos from '@/features/drive/fullPhotos';
 import { useSession } from '@/features/auth/session';
 import { makeCase, makePhoto, pic } from '@/features/drive/fakeDrive';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
@@ -283,5 +284,93 @@ describe('finished files are never thrown away', () => {
     await settle();
     expect(clicked).toEqual(['Ali_CaseCapture.pdf']);
     expect(useEditor.getState().c?.sharedAt).toBeTruthy();
+  });
+});
+
+describe('"made before your last changes" never shows after a fresh export', () => {
+  const stale = () => host!.querySelector('[data-testid="results-stale"]');
+  const edit = async (fn: (d: ReturnType<typeof useEditor.getState>['c'] & object) => void) => {
+    await act(async () => {
+      useEditor.getState().update((d) => fn(d));
+    });
+    await settle(80);
+  };
+
+  it('the bookkeeping of a paid export (charge fields, resolved design, status) is not a change', async () => {
+    mocks.authorise.mockImplementation(async () => ({ ok: true as const, charge: { cycle: 1, reason: 'first', chargedAt: Date.now(), alreadyCharged: false, source: 'plan' } }));
+    await seed();
+    await render();
+    await generateNow();
+    expect(host!.querySelectorAll('[data-file]')).toHaveLength(2);
+    expect(useEditor.getState().c?.charge?.cycle).toBe(1);
+    expect(useEditor.getState().c?.exportedAt).toBeTruthy();
+    expect(stale()).toBeNull();
+    await settle(900); // the editor's own save has come and gone
+    expect(stale()).toBeNull();
+  });
+
+  it('Google Drive photos completed to full size during the export are not a change', async () => {
+    await seed();
+    // the step starts with small placeholders; the download that Generate waits for hands back full-size records
+    const placeholders = (await db.photos.toArray()).map((p) => ({ ...p, pending: true, blob: new Blob(['t']) }));
+    await db.photos.bulkPut(placeholders);
+    useEditor.setState({ photos: placeholders });
+    await render();
+    vi.spyOn(fullPhotos, 'ensureFullPhotos').mockImplementation(async () => {
+      await db.photos.toCollection().modify((p) => {
+        p.pending = false;
+        p.blob = new Blob(['f'.repeat(9000)]);
+      });
+    });
+    await generateNow();
+    expect(host!.querySelectorAll('[data-file]')).toHaveLength(2);
+    expect(useEditor.getState().photos.every((p) => !p.pending)).toBe(true);
+    expect(stale()).toBeNull();
+    // and the same after coming back (the kept files are read again and compared with the photos in the database)
+    await unmount();
+    await render();
+    await settle(150);
+    expect(host!.querySelectorAll('[data-file]')).toHaveLength(2);
+    expect(stale()).toBeNull();
+  });
+
+  it('after a reload with no edits the files are not old; after a plan change or a new style they are', async () => {
+    await seed();
+    await render();
+    await generateNow();
+    await unmount();
+    await render();
+    await settle(150);
+    expect(host!.querySelectorAll('[data-file]')).toHaveLength(2);
+    expect(stale()).toBeNull();
+    await edit((d) => {
+      d.plan = [{ id: 'p1', label: 'Plan', values: ['A new crown'] }];
+    });
+    expect(stale()).toBeTruthy();
+    // undoing the change makes them current again
+    await edit((d) => {
+      d.plan = [];
+    });
+    await unmount();
+    await render();
+    await settle(150);
+    await edit((d) => {
+      d.output.style = 'dark';
+    });
+    expect(stale()).toBeTruthy();
+  });
+
+  it('a change made while the files were being built shows the note', async () => {
+    mocks.generateFiles.mockImplementationOnce(async () => {
+      useEditor.getState().update((d) => {
+        d.patient.name = 'Ali Hassan';
+      });
+      return { files: [gen('pptx'), gen('pdf')], errors: [] };
+    });
+    await seed();
+    await render();
+    await generateNow();
+    await settle(80);
+    expect(stale()).toBeTruthy();
   });
 });

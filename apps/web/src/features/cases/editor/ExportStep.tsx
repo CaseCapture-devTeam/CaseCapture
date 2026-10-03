@@ -383,6 +383,12 @@ export function ExportStep() {
       // Last look: never build a file with a design the plan does not include.
       const fixed = resolveOutput(c.output, access.doc, access.planCode);
       const caseToExport = fixed.changed.length ? { ...c, output: fixed.output } : c;
+      // What the case looks like as the files start to be built, read the way the screen reads it later (the editor's own state, with the
+      // plan-resolved design, and the photos the step shows): the "made before your last changes" note compares like with like, so it
+      // never appears after a fresh export, and an edit made while the files were being built does show it.
+      const builtFrom = useEditor.getState().c ?? c;
+      const builtFix = resolveOutput(builtFrom.output, access.doc, access.planCode);
+      const fingerprint = fingerprintOf(builtFix.changed.length ? { ...builtFrom, output: builtFix.output } : builtFrom, useEditor.getState().photos);
       const { files, errors, stories: madeStories } = await generateFiles(caseToExport, sp, exportPhotos, {
         formats: selectedFormats,
         brand: planFeatures?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
@@ -400,7 +406,6 @@ export function ExportStep() {
       if (files.length) {
         // The files are put on screen and kept on this device FIRST. Everything after this (saving the case, the usage events, the
         // saved version) is bookkeeping: if it fails the dentist still has the files they paid for.
-        const fingerprint = fingerprintOf(c, exportPhotos);
         setResults(files);
         setStories(madeStories ?? []);
         setResultsFingerprint(fingerprint);
@@ -481,7 +486,8 @@ export function ExportStep() {
   }, [c.id]);
 
   // The files on screen were made before the case's latest changes (a photo, the plan, the style...).
-  const currentFingerprint = useMemo(() => fingerprintOf(c, photos), [c, photos]);
+  // (worked out only while files are on screen: it reads the whole case)
+  const currentFingerprint = useMemo(() => (results ? fingerprintOf(c, photos) : ''), [results, c, photos]);
   const resultsStale = !!results && isStale({ fingerprint: resultsFingerprint }, currentFingerprint);
 
   const openDriveFolder = (link: string) => window.open(link, '_blank', 'noopener');

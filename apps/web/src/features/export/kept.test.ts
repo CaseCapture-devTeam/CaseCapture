@@ -6,7 +6,7 @@ import { discardStash, stashExports, takeStashedExports } from '@/features/drive
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import type { GeneratedFile } from './generate';
 import type { StoryFile } from './stories/makeStories';
-import { KEPT_MAX_AGE_MS, KEPT_PREFIX, dropAllKept, dropKept, fingerprintOf, isStale, keepExports, loadKept } from './kept';
+import { KEPT_INDEX_KEY, KEPT_MAX_AGE_MS, KEPT_PREFIX, dropAllKept, dropKept, fingerprintOf, isStale, keepExports, loadKept } from './kept';
 
 let userId = '';
 let n = 0;
@@ -91,6 +91,111 @@ describe('keeping the files of an export', () => {
   });
 });
 
+describe('expiry never reads other cases files', () => {
+  /** Every kept row that was read by value (a `get` of a kept key, or a scan that loads values). */
+  function spyReads() {
+    const rowsRead: string[] = [];
+    const realGet = db.kv.get.bind(db.kv);
+    vi.spyOn(db.kv, 'get').mockImplementation(((key: string) => {
+      if (typeof key === 'string' && key.startsWith(KEPT_PREFIX)) rowsRead.push(key);
+      return realGet(key as never);
+    }) as never);
+    const proto = Object.getPrototypeOf(db.kv.where('key').startsWith('x')) as { toArray: () => Promise<unknown[]> };
+    const realToArray = proto.toArray;
+    const scans = vi.fn();
+    vi.spyOn(proto, 'toArray').mockImplementation(function (this: unknown) {
+      scans();
+      return realToArray.call(this);
+    });
+    return { rowsRead, scans };
+  }
+
+  it('loading one case reads that one row and never scans values', async () => {
+    for (const id of ['a', 'b', 'c', 'd']) await keepExports(id, files(), { fingerprint: id });
+    const spy = spyReads();
+    expect((await loadKept('c'))?.fingerprint).toBe('c');
+    expect(spy.rowsRead).toEqual([KEPT_PREFIX + 'c']);
+    expect(spy.scans).not.toHaveBeenCalled();
+    // (the spy does see a value scan when there is one)
+    await db.kv.where('key').startsWith(KEPT_PREFIX).toArray();
+    expect(spy.scans).toHaveBeenCalledTimes(1);
+  });
+
+  it('purging expired files by the index reads no other row, and deletes only the expired ones', async () => {
+    await keepExports('old', files(), { fingerprint: 'o' });
+    await new Promise((r) => setTimeout(r, 5));
+    await keepExports('new', files(), { fingerprint: 'n' });
+    const idx = (await db.kv.get(KEPT_INDEX_KEY))!.value as Record<string, number>;
+    const spy = spyReads();
+    // a hair past a day for 'old', a few milliseconds short of it for 'new'
+    expect(await loadKept('new', idx.old! + KEPT_MAX_AGE_MS + 1)).not.toBeNull();
+    expect(spy.rowsRead).toEqual([KEPT_PREFIX + 'new']);
+    expect(await db.kv.get(KEPT_PREFIX + 'old')).toBeUndefined();
+    expect(await db.kv.get(KEPT_PREFIX + 'new')).toBeDefined();
+  });
+
+  it('keeps a small index of ages under a device-only key that the files own prefix does not match', async () => {
+    expect(isDeviceOnlyKey(KEPT_INDEX_KEY)).toBe(true);
+    expect(KEPT_INDEX_KEY.startsWith(KEPT_PREFIX)).toBe(false);
+    await keepExports('a', files(), { fingerprint: 'a' });
+    await keepExports('b', files(), { fingerprint: 'b' });
+    const idx = (await db.kv.get(KEPT_INDEX_KEY))!.value as Record<string, number>;
+    expect(Object.keys(idx).sort()).toEqual(['a', 'b']);
+    await dropKept('a');
+    expect(Object.keys((await db.kv.get(KEPT_INDEX_KEY))!.value as object)).toEqual(['b']);
+    await dropAllKept();
+    expect(await db.kv.get(KEPT_INDEX_KEY)).toBeUndefined();
+    expect(await db.kv.where('key').startsWith(KEPT_PREFIX).count()).toBe(0);
+  });
+
+  it('a missing index is rebuilt: only rows it does not know are read, once, to learn their age', async () => {
+    await keepExports('a', files(), { fingerprint: 'a' });
+    await keepExports('b', files(), { fingerprint: 'b' });
+    await db.kv.delete(KEPT_INDEX_KEY);
+    const spy = spyReads();
+    expect(await loadKept('a')).not.toBeNull();
+    expect([...spy.rowsRead].sort()).toEqual([KEPT_PREFIX + 'a', KEPT_PREFIX + 'a', KEPT_PREFIX + 'b']);
+    expect(Object.keys((await db.kv.get(KEPT_INDEX_KEY))!.value as object).sort()).toEqual(['a', 'b']);
+    spy.rowsRead.length = 0;
+    await loadKept('a');
+    expect(spy.rowsRead).toEqual([KEPT_PREFIX + 'a']); // all known now
+  });
+
+  it('a missing index still expires old files', async () => {
+    await keepExports('a', files(), { fingerprint: 'a' });
+    await db.kv.delete(KEPT_INDEX_KEY);
+    expect(await loadKept('a', Date.now() + KEPT_MAX_AGE_MS + 60_000)).toBeNull();
+    expect(await db.kv.where('key').startsWith(KEPT_PREFIX).count()).toBe(0);
+  });
+
+  it('a damaged index is treated as missing', async () => {
+    await keepExports('a', files(), { fingerprint: 'a' });
+    await db.kv.put({ key: KEPT_INDEX_KEY, value: 'garbage' });
+    expect(await loadKept('a')).not.toBeNull();
+    await db.kv.put({ key: KEPT_INDEX_KEY, value: { a: 'yesterday', b: null } });
+    expect(await loadKept('a', Date.now() + KEPT_MAX_AGE_MS + 60_000)).toBeNull();
+    expect(await db.kv.where('key').startsWith(KEPT_PREFIX).count()).toBe(0);
+  });
+
+  it('a stale index: entries without files are dropped; files the index does not list are looked up', async () => {
+    await keepExports('a', files(), { fingerprint: 'a' });
+    await db.kv.put({ key: KEPT_INDEX_KEY, value: { a: Date.now(), ghost: Date.now() } }); // "ghost" has no files
+    await db.kv.put({ key: KEPT_PREFIX + 'unlisted', value: { at: Date.now() - KEPT_MAX_AGE_MS - 5000, fingerprint: 'u', files: files(), stories: [] } });
+    expect(await loadKept('a')).not.toBeNull();
+    const idx = (await db.kv.get(KEPT_INDEX_KEY))!.value as Record<string, number>;
+    expect(Object.keys(idx)).toEqual(['a']);
+    expect(await db.kv.get(KEPT_PREFIX + 'unlisted')).toBeUndefined();
+  });
+
+  it('a file that fails to be stored leaves no index entry behind', async () => {
+    vi.spyOn(db.kv, 'put').mockImplementation(((row: { key: string }) => (row.key.startsWith(KEPT_PREFIX) ? Promise.reject(new Error('full')) : Promise.resolve(row.key))) as never);
+    expect((await keepExports('a', files(), { fingerprint: 'a' })).persisted).toBe(false);
+    vi.restoreAllMocks();
+    const row = await db.kv.get(KEPT_INDEX_KEY);
+    expect(Object.keys((row?.value as object) ?? {})).not.toContain('a');
+  });
+});
+
 describe('patient files never leave the device through a backup', () => {
   it('the kept files are under a device-only key: not in the backup file or the Drive library', async () => {
     expect(isDeviceOnlyKey(KEPT_PREFIX + 'case-1')).toBe(true);
@@ -111,6 +216,15 @@ describe('"made before your last changes"', () => {
     expect(fingerprintOf({ ...c, output: { ...c.output, style: 'dark' } }, photos)).not.toBe(before);
     expect(fingerprintOf(c, photos.slice(1))).not.toBe(before);
     expect(fingerprintOf(c, photos.map((p, i) => (i === 0 ? { ...p, category: 'unused' } : p)))).not.toBe(before);
+  });
+
+  it('does not change when a Google Drive photo only finishes downloading (bigger picture, no longer pending)', () => {
+    const { c, photos } = fixtureCase('endo');
+    const placeholder = photos.map((p) => ({ ...p, pending: true, blob: new Blob(['t']) }));
+    const full = photos.map((p) => ({ ...p, pending: false, blob: new Blob(['f'.repeat(5000)]) }));
+    expect(fingerprintOf(c, placeholder)).toBe(fingerprintOf(c, full));
+    // but a photo the dentist edited (its updatedAt moves) does change it
+    expect(fingerprintOf(c, full.map((p, i) => (i === 0 ? { ...p, updatedAt: 99 } : p)))).not.toBe(fingerprintOf(c, full));
   });
 
   it('isStale compares, and an unknown fingerprint never says stale', () => {
