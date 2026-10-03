@@ -4,6 +4,8 @@ import { tokens } from '@/features/export/looks/tokens';
 import { WIDGET_DEFS, type WidgetPage, type WidgetTable } from './defs';
 import { readContextFor } from './registry';
 import { pick } from './schema';
+import { TABLE_AREA, cellHead, cellText, minRowHeight, noteBlockHeight, rowTextHeight, splitPage, tableFont, tableRoom } from './tablePaging';
+import { langOf } from './tool';
 
 /** The widget data of a case. Old cases were saved before `widgets` existed, so it may be missing. */
 export const caseWidgets = (ctx: Pick<DeckContext, 'c'>): Record<string, unknown> => ctx.c.widgets ?? {};
@@ -19,10 +21,14 @@ export function widgetTable(ctx: DeckContext, id: string): WidgetTable | null {
   return t.rows.length ? t : null;
 }
 
+/** The picture a page is drawn with: its first picture that was made (a page whose picture could not be made is a plain table). */
+const pictureOf = (ctx: Pick<DeckContext, 'widgetImages'>, p: WidgetPage) => (p.images ?? []).map((k) => ctx.widgetImages?.[k]).find((i) => i?.dataUrl && i.w > 0 && i.h > 0);
+
 /**
  * The slides (and web cards) of one widget: its own pages (a slide per tooth, per site, per arch) or, by default, one page with
  * its table and picture. Pages that are only worth showing with their picture are dropped when the pictures were made and this
- * one could not be drawn.
+ * one could not be drawn. A table taller than the slide continues on further pages ("(2 of 3)"), so no row ever runs off the slide
+ * (see tablePaging.ts).
  */
 export function widgetPages(ctx: DeckContext, id: string): WidgetPage[] {
   const w = WIDGET_DEFS[id];
@@ -34,7 +40,10 @@ export function widgetPages(ctx: DeckContext, id: string): WidgetPage[] {
     const t = widgetTable(ctx, id);
     pages = t ? [{ table: t, images: w.image ? [id] : undefined }] : [];
   }
-  return pages.filter((p) => p.table.rows.length > 0 && !(p.needsImage && ctx.widgetImages && !p.images?.some((k) => ctx.widgetImages?.[k])));
+  const lang = langOf(ctx);
+  return pages
+    .filter((p) => p.table.rows.length > 0 && !(p.needsImage && ctx.widgetImages && !p.images?.some((k) => ctx.widgetImages?.[k])))
+    .flatMap((p) => splitPage(p, lang, !!pictureOf(ctx, p)));
 }
 
 /** Widgets in this case that have data worth a slide, with the number of slides each makes. */
@@ -46,9 +55,7 @@ export function widgetSlides(ctx: DeckContext): { id: string; title: string; pag
     .filter((w) => w.pages > 0);
 }
 
-const cellText = (cell: unknown): string => (typeof cell === 'object' && cell !== null ? String((cell as { text?: string }).text ?? '') : String(cell ?? ''));
 const cellFlag = (cell: unknown): boolean => typeof cell === 'object' && cell !== null && !!(cell as { flag?: boolean }).flag;
-const cellHead = (cell: unknown): boolean => typeof cell === 'object' && cell !== null && !!(cell as { head?: boolean }).head;
 
 function bodyCell(ctx: DeckContext, cell: unknown, ci: number, i: number, fontSize: number) {
   const C = ctx.C;
@@ -68,23 +75,29 @@ function bodyCell(ctx: DeckContext, cell: unknown, ci: number, i: number, fontSi
   };
 }
 
-/** Draw a widget's table under the slide header (full width), with an optional line of facts under it. */
+/**
+ * Draw a widget's table under the slide header (full width), with an optional line of facts under it. `widgetPages` already cut the
+ * page to fit (see tablePaging.ts), so the rows end above the footer bar; the minimum row height is the one that estimate used.
+ */
 function drawTable(ctx: DeckContext, s: any, t: WidgetTable, note?: string) {
   const { head, rows, colW } = t;
   const C = ctx.C;
-  const total = 11.95;
+  const total = TABLE_AREA.width;
   const widths = colW ?? Array(head.length).fill(total / head.length);
   const scale = total / widths.reduce((a, b) => a + b, 0);
-  const headRow = head.map((x) => ({ text: x, options: { bold: true, fontSize: 13, color: tokens(C).onTh, fill: { color: tokens(C).th }, align: 'center', valign: 'middle' } }));
-  const body = rows.map((r, i) => r.map((cell, ci) => bodyCell(ctx, cell, ci, i, rows.length > 14 ? 10.5 : 12.5)));
-  const y = 1.25;
-  const h = 7.5 - y - 0.72 - (note ? 0.8 : 0);
+  const headRow = head.map((x) => ({ text: x, options: { bold: true, fontSize: TABLE_AREA.headFont, color: tokens(C).onTh, fill: { color: tokens(C).th }, align: 'center', valign: 'middle' } }));
+  const room = tableRoom(note);
+  const font = tableFont(t, room);
+  const body = rows.map((r, i) => r.map((cell, ci) => bodyCell(ctx, cell, ci, i, font)));
   s.addTable([headRow, ...body], {
-    x: 0.4, y, w: total, colW: widths.map((x) => x * scale),
+    x: 0.4, y: TABLE_AREA.top, w: total, colW: widths.map((x) => x * scale),
     border: { type: 'solid', color: C.line, pt: 1 },
-    rowH: Math.min(0.5, h / (rows.length + 1)), valign: 'middle', margin: 5,
+    rowH: minRowHeight(rows.length, room), valign: 'middle', margin: 5,
   });
-  if (note) s.addText(note, { x: 0.4, y: 7.5 - 0.72 - 0.72, w: total, h: 0.62, fontSize: 12, color: C.ink, align: 'left', valign: 'middle' });
+  if (note) {
+    const boxH = noteBlockHeight(note) - TABLE_AREA.noteGap;
+    s.addText(note, { x: 0.4, y: TABLE_AREA.bottom - 0.1 - boxH, w: total, h: boxH, fontSize: TABLE_AREA.noteFont, color: C.ink, align: 'left', valign: 'middle' });
+  }
 }
 
 /**
@@ -93,15 +106,24 @@ function drawTable(ctx: DeckContext, s: any, t: WidgetTable, note?: string) {
  */
 function drawPictureAndSummary(ctx: DeckContext, s: any, t: WidgetTable, img: { dataUrl: string; w: number; h: number }) {
   const C = ctx.C;
-  // The summary: up to three (finding | teeth) pairs side by side, at most five rows each, so it never grows tall.
+  // The summary: up to three (finding | teeth) pairs side by side, at most five rows each (`widgetPages` keeps a picture page to 15 rows).
   const per = 5;
   const pairs = Math.max(1, Math.min(3, Math.ceil(t.rows.length / per)));
   const rowsPerPair = Math.min(per, Math.ceil(t.rows.length / pairs));
   const rowH = 0.27;
-  const tableH = (rowsPerPair + 1) * rowH;
   const total = Math.min(12.2, pairs * 6.2);
   const tableX = (13.333 - total) / 2;
-  const tableY = 7.5 - 0.72 - 0.1 - tableH;
+  const pairW = total / pairs;
+  const [wa, wb] = t.colW ?? [1, 1];
+  const a = (pairW * wa) / (wa + wb);
+  // A row grows with its wrapped text, so the table's height is estimated the way the renderers lay it out (see tablePaging.ts).
+  const widths = Array.from({ length: pairs }).flatMap(() => [a, pairW - a]);
+  let tableH = Math.max(rowH, rowTextHeight(Array.from({ length: pairs }).flatMap(() => t.head.slice(0, 2)), widths, 11, true));
+  for (let r = 0; r < rowsPerPair; r++) {
+    const cells = Array.from({ length: pairs }).flatMap((_, p) => [t.rows[p * rowsPerPair + r]?.[0] ?? '', t.rows[p * rowsPerPair + r]?.[1] ?? '']);
+    tableH += Math.max(rowH, rowTextHeight(cells, widths, 10.5));
+  }
+  const tableY = TABLE_AREA.bottom - 0.1 - tableH;
 
   // The picture takes the room that is left under the header and above the summary, never stretched.
   const boxX = 0.4, boxY = 1.2, boxW = 12.53, boxH = tableY - 0.15 - boxY;
@@ -109,9 +131,6 @@ function drawPictureAndSummary(ctx: DeckContext, s: any, t: WidgetTable, img: { 
   const w = img.w * k, h = img.h * k;
   s.addImage({ data: img.dataUrl, x: boxX + (boxW - w) / 2, y: boxY + (boxH - h) / 2, w, h });
 
-  const pairW = total / pairs;
-  const [wa, wb] = t.colW ?? [1, 1];
-  const a = (pairW * wa) / (wa + wb);
   const headCells = Array.from({ length: pairs }).flatMap(() => t.head.slice(0, 2).map((x) => ({ text: x, options: { bold: true, fontSize: 11, color: tokens(C).onTh, fill: { color: tokens(C).th }, align: 'center', valign: 'middle' } })));
   const rowsOut: any[][] = [];
   for (let r = 0; r < rowsPerPair; r++) {
@@ -129,14 +148,32 @@ function drawPictureAndSummary(ctx: DeckContext, s: any, t: WidgetTable, img: { 
   });
 }
 
-/** Draw one page of a widget under the slide header: its table, with its picture on top when it has one (and the picture could be made). */
-export function renderWidgetSlide(ctx: DeckContext, s: any, id: string, page = 0) {
-  const p = widgetPages(ctx, id)[page];
+/**
+ * Draw one page of a widget under the slide header: its table, with its picture on top when it has one (and the picture could be
+ * made). Pass the page itself: the deck works a widget's pages out once and draws each one. An id and a page number still work.
+ */
+export function renderWidgetSlide(ctx: DeckContext, s: any, idOrPage: string | WidgetPage, page = 0) {
+  const p = typeof idOrPage === 'string' ? widgetPages(ctx, idOrPage)[page] : idOrPage;
   if (!p) return;
-  const img = (p.images ?? []).map((k) => ctx.widgetImages?.[k]).find((i) => i?.dataUrl && i.w > 0 && i.h > 0);
+  const img = pictureOf(ctx, p);
   if (img) drawPictureAndSummary(ctx, s, p.table, img);
   else drawTable(ctx, s, p.table, p.note);
 }
 
-/** The slide title of a page: the entry's title, plus the page's own suffix ("Root canal treatment record — Tooth 36"). */
-export const pageTitle = (title: string, p: WidgetPage): string => (p.suffix ? `${title} — ${p.suffix}` : title);
+/** Longest slide title: about what the header bar holds before the text wraps to a second line. */
+export const MAX_TITLE_CHARS = 64;
+
+/**
+ * The slide title of a page: the entry's title, plus the page's own suffix ("Root canal treatment record — Tooth 36"). A long suffix
+ * is cut with an ellipsis so the title stays on one line; the part number of a continuation page ("(2 of 3)") is always kept.
+ */
+export function pageTitle(title: string, p: WidgetPage): string {
+  if (!p.suffix) return title;
+  const m = /\s*(\([^()]*\))$/.exec(p.suffix);
+  const part = m ? m[1] : '';
+  let body = m ? p.suffix.slice(0, m.index) : p.suffix;
+  const glue = body ? ' — ' : ' ';
+  const room = MAX_TITLE_CHARS - title.length - glue.length - (part ? part.length + 1 : 0);
+  if (body.length > Math.max(12, room)) body = `${body.slice(0, Math.max(11, room - 1)).trimEnd()}…`;
+  return body ? `${title} — ${body}${part ? ` ${part}` : ''}` : `${title} ${part}`;
+}

@@ -159,7 +159,7 @@ describe('the default slide order', () => {
     const f = fixtureCase('perio');
     const ctx = buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos) });
     const entry = slidePlan(ctx).find((e) => e.id === 'widget:perioChart')!;
-    expect(entry.pages).toBe(3);
+    expect(entry.pages).toBe(4); // the summary (two parts) and one slide per arch
     const ids = slidePlan(ctx).map((e) => e.id);
     expect(ids.indexOf('widget:perioChart')).toBeLessThan(ids.indexOf('problem'));
   });

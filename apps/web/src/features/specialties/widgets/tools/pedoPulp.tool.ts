@@ -5,7 +5,7 @@
  */
 import { both, type GroupNote, type L10n, type RepeatField, type SelectField, type SelectOption, type ToothPickerField, type WidgetSchema } from '../schema';
 import { describeSections, plan, problem, type NormRow } from '../normsKit';
-import { implantPages } from '../repeatPages';
+import { matrixPages } from '../repeatPages';
 import { isPrimary } from '../teeth/numbering';
 import { schemaTool, type ClinicalTool } from '../tool';
 
@@ -219,7 +219,7 @@ export const PULP_SCHEMA: WidgetSchema = {
 
 export const tool: ClinicalTool = schemaTool({
   schema: PULP_SCHEMA,
-  pages: implantPages,
+  pages: matrixPages,
   norms: {
     title: 'Pulp therapy and crowns (`pedoPulp`)',
     order: 150,

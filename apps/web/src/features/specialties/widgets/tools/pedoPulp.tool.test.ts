@@ -56,16 +56,18 @@ describe('the record, its slides and its chips', () => {
     ],
   };
 
-  it('every tooth is a slide of its own with its material, crown and space maintainer', () => {
+  it('the teeth are one compact table, a row per tooth with its material, crown and space maintainer', () => {
     const pages = pagesOf(data);
-    expect(pages.map((p) => p.suffix)).toEqual(['Tooth 74: Pulpotomy', 'Tooth 85: Pulpectomy', 'Tooth 75: Space maintainer only', 'Tooth 64: Indirect pulp cap']);
-    const text = pages.map((p) => JSON.stringify(p.table.rows));
+    expect(pages).toHaveLength(1);
+    const rows = pages[0].table.rows.map((r) => r.map((c) => (typeof c === 'string' ? c : c.text)));
+    expect(rows.map((r) => r[0])).toEqual(['Tooth 74: Pulpotomy', 'Tooth 85: Pulpectomy', 'Tooth 75: Space maintainer only', 'Tooth 64: Indirect pulp cap']);
+    const text = rows.map((r) => r.join(' | '));
     expect(text[0]).toContain('Calcium silicate cement (MTA type)');
     expect(text[0]).toContain('Stainless steel crown');
     expect(text[1]).toContain('Iodoform and calcium hydroxide paste');
     expect(text[1]).toContain('Zirconia crown');
     expect(text[2]).toContain('Band and loop');
-    expect(pagesOf(data, 'ar').map((p) => p.suffix)[0]).toBe('السن 74: بتر اللب');
+    expect(pagesOf(data, 'ar')[0].table.rows[0][0]).toBe('السن 74: بتر اللب');
     expectBothLanguages(PULP_SCHEMA, data);
   });
 
