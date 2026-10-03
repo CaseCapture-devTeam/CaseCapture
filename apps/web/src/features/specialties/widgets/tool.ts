@@ -115,8 +115,11 @@ export function schemaTool({ schema, norms, pages, editor }: SchemaToolOptions):
     name: schema.title,
     slideTitle: schema.slideTitle,
     isFilled: (data) => isFilled(schema, data),
-    toTable: (data, ctx) => toTable(schema, data, langOf(ctx), ctx.rc),
-    ...(pages ? { pages: (data, ctx) => pages(schema, data, langOf(ctx), ctx.rc) } : {}),
+    // A slide (and web card) exists only once the dentist has entered something here. Values the tool works out from other records (a
+    // DMFT from the tooth chart, a complexity total from the ortho analysis) never make one by themselves: an old case whose only data
+    // is a tooth chart would otherwise print a risk or score nobody chose to record.
+    toTable: (data, ctx) => (isFilled(schema, data) ? toTable(schema, data, langOf(ctx), ctx.rc) : { head: [], rows: [] }),
+    ...(pages ? { pages: (data, ctx) => (isFilled(schema, data) ? pages(schema, data, langOf(ctx), ctx.rc) : []) } : {}),
   };
   return { id: schema.id, def, schema, editor: editor ?? schemaEditorLoader(schema), norms };
 }

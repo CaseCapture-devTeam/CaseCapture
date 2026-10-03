@@ -7,7 +7,7 @@
  * Sources: ABO Discrepancy Index scoring sheet (updated 04/01/2016), https://americanboardortho.com/media/1189/discrepancy_index_scoring_system.pdf ;
  * Cangialosi et al., Am J Orthod Dentofacial Orthop 2004;125:270-8 (crowding bands).
  */
-import { both, isFilled, type ComputedField, type GroupNote, type L10n, type NumberField, type ReadContext, type SelectField, type WidgetSchema } from '../schema';
+import { both, type ComputedField, type GroupNote, type L10n, type NumberField, type ReadContext, type SelectField, type WidgetSchema } from '../schema';
 import { describeSections } from '../normsKit';
 import { schemaTool, type ClinicalTool } from '../tool';
 import { isPrimary, positionOf } from '../teeth/numbering';
@@ -327,11 +327,6 @@ const built: ClinicalTool = schemaTool({
   },
 });
 
-/**
- * The slide and the web card appear only once the dentist has entered something here (a tick or a typed point): the other records alone
- * fill the form with a total, but an unofficial score is never printed for a case where nobody chose to record it.
- */
-const tabulate = built.def.toTable;
-built.def.toTable = (data, ctx) => (isFilled(COMPLEXITY_SCHEMA, data) && tabulate ? tabulate(data, ctx) : { head: [], rows: [] });
-
 export const tool: ClinicalTool = built;
+
+// (The slide and the web card appear only once the dentist has entered something here: that is the rule of every schema tool, see schemaTool.)
