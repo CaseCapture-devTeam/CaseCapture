@@ -14,7 +14,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 'prompt': the new version waits until the dentist taps Refresh in the app (see src/app/appUpdate.ts); it never swaps by itself.
+      registerType: 'prompt',
       includeAssets: ['brand/*.png', 'brand/logo.svg', 'favicon.svg'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,ttf}'],

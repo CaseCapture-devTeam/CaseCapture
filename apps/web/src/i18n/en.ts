@@ -23,6 +23,7 @@ const en = {
     confirm: 'Confirm', reset: 'Reset', loading: 'Loading…', none: 'None', all: 'All', copy: 'Copy', copied: 'Copied', retry: 'Try again',
     somethingFailed: 'Something went wrong. Please try again.',
   },
+  appUpdate: { ready: 'A new version of CaseCapture is ready.', saved: 'Your work is saved.', refresh: 'Refresh', dismiss: 'Close' },
   errorScreen: {
     title: 'Something went wrong', body: 'Your cases are safe on this device. Reload the page and carry on, or go back to your cases.',
     reload: 'Reload', back: 'Back to cases', details: 'Technical details',

@@ -1,12 +1,13 @@
 import { StrictMode, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider, Navigate, Outlet, type RouteObject } from 'react-router-dom';
-import { registerSW } from 'virtual:pwa-register';
 import './styles/index.css';
 import './i18n';
 import { Loading } from './ui/Loading';
 import { startKeyboardSafe } from './app/keyboardSafe';
 import { RadixDirection } from './app/RadixDirection';
+import { startAppUpdate } from './app/appUpdate';
+import { UpdateBanner } from './app/UpdateBanner';
 import { AppShell } from './app/AppShell';
 import { loadUserState, resetUserState } from './app/userState';
 import { ConfirmHost, ToastHost } from './ui/overlays';
@@ -99,11 +100,26 @@ function Root() {
 /** Pages of the signed-in app that anyone may open without signing in (they then show on their own, outside the app). */
 const PUBLIC_IN_APP = ['/how-it-works'];
 
+/** Wraps every route (signed in or public, and the recovery screen) so the update message shows on all of them. */
+function AppFrame() {
+  return (
+    <>
+      <Outlet />
+      <UpdateBanner />
+    </>
+  );
+}
+
 const router = createBrowserRouter([
   {
-    // Anything that goes wrong while drawing a route lands on the friendly recovery screen, never a dead page.
-    errorElement: <RouteError />,
-    children: routes(),
+    element: <AppFrame />,
+    children: [
+      {
+        // Anything that goes wrong while drawing a route lands on the friendly recovery screen, never a dead page.
+        errorElement: <RouteError />,
+        children: routes(),
+      },
+    ],
   },
 ]);
 
@@ -189,14 +205,9 @@ function routes(): RouteObject[] {
   ];
 }
 
-// Keep the installed app current: a new version downloads in the background and the page reloads onto it by itself
-// (otherwise the old saved copy keeps showing until a second manual reload). Checked on start and every hour.
-registerSW({
-  immediate: true,
-  onRegisteredSW(_url, registration) {
-    if (registration) window.setInterval(() => void registration.update(), 60 * 60 * 1000);
-  },
-});
+// Keep the installed app current: a new version downloads quietly and a small "New version ready · Refresh" message offers it
+// (never reloads by itself). Checked on start, when the app comes back to the front, and every 30 minutes.
+startAppUpdate();
 
 // Read the saved sign-in (offline-safe), then keep it fresh in the background.
 startKeyboardSafe();

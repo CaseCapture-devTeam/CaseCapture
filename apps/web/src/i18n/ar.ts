@@ -25,6 +25,7 @@ const ar = {
     confirm: 'تأكيد', reset: 'إعادة ضبط', loading: 'جارٍ التحميل…', none: 'بدون', all: 'الكل', copy: 'نسخ', copied: 'تم النسخ', retry: 'حاول مرة أخرى',
     somethingFailed: 'حدث خطأ ما. يُرجى المحاولة مرة أخرى.',
   },
+  appUpdate: { ready: 'يتوفر إصدار جديد من CaseCapture.', saved: 'عملك محفوظ.', refresh: 'تحديث', dismiss: 'إغلاق' },
   errorScreen: {
     title: 'حدث خطأ ما', body: 'حالاتك محفوظة بأمان على هذا الجهاز. أعد تحميل الصفحة وتابع عملك، أو ارجع إلى حالاتك.',
     reload: 'إعادة التحميل', back: 'العودة إلى الحالات', details: 'تفاصيل تقنية',
