@@ -7,6 +7,7 @@ import { buildDeck } from './pptx/deck';
 import { postprocessPptx } from './pptx/postprocess';
 import { makeRecorder, renderPdfBytes } from './pdf/render';
 import { buildInteractiveHtml } from './html';
+import type { StoryFile } from './stories/makeStories';
 
 export interface GeneratedFile {
   format: OutputFormat;
@@ -19,7 +20,9 @@ export interface GenerateOptions {
   formats: OutputFormat[];
   brand?: Partial<Branding>;
   watermark?: string | null;
-  onStep?: (step: OutputFormat | 'prepare') => void;
+  /** Also make the vertical story pictures (the social-stories style). Part of the same export: no extra credit, no server call. */
+  stories?: boolean;
+  onStep?: (step: OutputFormat | 'stories' | 'prepare') => void;
 }
 
 const MIME: Record<OutputFormat, string> = {
@@ -41,7 +44,8 @@ export async function generateFiles(c: CaseRecord, sp: Specialty, photos: PhotoR
   const ctx = await buildContext(c, sp, photos, { brand: opts.brand, watermark: opts.watermark });
   const base = baseFileName(c);
   const files: GeneratedFile[] = [];
-  const errors: { format: OutputFormat; message: string }[] = [];
+  const errors: { format: OutputFormat | 'stories'; message: string }[] = [];
+  let stories: StoryFile[] = [];
 
   for (const format of opts.formats) {
     opts.onStep?.(format);
@@ -73,7 +77,17 @@ export async function generateFiles(c: CaseRecord, sp: Specialty, photos: PhotoR
       errors.push({ format, message: String((e as Error)?.message ?? e) });
     }
   }
-  return { files, errors };
+  if (opts.stories && ctx.look?.stories) {
+    opts.onStep?.('stories');
+    try {
+      const { makeStoryImages } = await import('./stories/makeStories');
+      stories = await makeStoryImages(ctx, { baseName: base });
+    } catch (e) {
+      console.error(e);
+      errors.push({ format: 'stories', message: String((e as Error)?.message ?? e) });
+    }
+  }
+  return { files, errors, stories };
 }
 
 export function downloadBlob(data: Blob, name: string) {
@@ -102,8 +116,26 @@ export async function shareOrDownload(f: GeneratedFile): Promise<'shared' | 'dow
   return 'downloaded';
 }
 
+/**
+ * Share several files at once through the native sheet where supported (phones/tablets: one "share" with all the pictures),
+ * else download them one after the other.
+ */
+export async function shareOrDownloadMany(files: { name: string; mime: string; data: Blob }[]): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  try {
+    const list = files.map((f) => new File([f.data], f.name, { type: f.mime }));
+    if (list.length && navigator.canShare?.({ files: list })) {
+      await navigator.share({ files: list });
+      return 'shared';
+    }
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') return 'cancelled';
+  }
+  files.forEach((f, i) => setTimeout(() => downloadBlob(f.data, f.name), i * 350));
+  return 'downloaded';
+}
+
 /** Save several files into one folder the user picks (desktop Chromium), else individual downloads. */
-export async function saveAllToFolder(files: GeneratedFile[]): Promise<boolean> {
+export async function saveAllToFolder(files: { name: string; data: Blob }[]): Promise<boolean> {
   const picker = (window as unknown as { showDirectoryPicker?: (o: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
   if (!picker) return false;
   const dir = await picker({ mode: 'readwrite' });

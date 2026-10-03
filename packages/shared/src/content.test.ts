@@ -30,10 +30,24 @@ describe('the built-in content', () => {
 
   it('opens every design to every plan', () => {
     const doc = clone();
-    for (const kind of ['themes', 'designs', 'webStyles', 'fonts', 'motions', 'arranges', 'backgrounds'] as const) {
+    for (const kind of ['themes', 'designs', 'webStyles', 'fonts', 'motions', 'arranges', 'backgrounds', 'exportStyles'] as const) {
       expect(Object.keys(doc.exportAccess[kind]).sort()).toEqual(Object.keys(EXPORT_CATALOG[kind]).sort());
       expect(Object.values(doc.exportAccess[kind]).every((v) => v === 'all')).toBe(true);
     }
+  });
+
+  it('opens every export style to every plan, and a document saved before the styles existed still parses (styles open to all)', () => {
+    expect(Object.keys(clone().exportAccess.exportStyles).sort()).toEqual(['brand', 'dark', 'journal', 'patient', 'social']);
+    const old = JSON.parse(JSON.stringify(clone())) as { exportAccess: Record<string, unknown> };
+    delete old.exportAccess.exportStyles;
+    const r = parseContent(old);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.doc.exportAccess.exportStyles).toEqual({});
+    expect(contentAllows(r.ok ? r.doc : null, 'exportStyles', 'social', 'trial')).toBe(true);
+    // an unknown style id is reported
+    const bad = clone();
+    bad.exportAccess.exportStyles.sparkle = 'all';
+    expect(paths(bad)).toEqual(['exportAccess.exportStyles.sparkle:unknown_id']);
   });
 
   it('uses only allowed icons', () => {

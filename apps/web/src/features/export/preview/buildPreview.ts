@@ -44,3 +44,14 @@ export function buildPreviewDeck(ctx: DeckContext): PreviewDeck {
     })),
   };
 }
+
+/** Just the cover slide of the case, for the sample cards of the style picker (nothing else is drawn). */
+export function buildCoverSlide(ctx: DeckContext): PreviewSlide | null {
+  const rec = makeRecorder();
+  buildDeckSections(ctx, rec, { only: ['cover'] });
+  const s: any = rec.slides[0];
+  if (!s) return null;
+  const background = String(s.background?.color ?? 'FFFFFF');
+  const ops: PreviewOp[] = s._ops;
+  return { background, ops, hash: hashSlide(background, ops) };
+}

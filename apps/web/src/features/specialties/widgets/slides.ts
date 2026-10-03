@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { DeckContext } from '@/features/export/context';
+import { tokens } from '@/features/export/looks/tokens';
 import { WIDGET_DEFS, type WidgetPage, type WidgetTable } from './defs';
 import { pick } from './schema';
 
@@ -55,8 +56,8 @@ function bodyCell(ctx: DeckContext, cell: unknown, ci: number, i: number, fontSi
     options: {
       fontSize,
       bold: ci === 0,
-      color: flag ? 'C81E1E' : ci === 0 ? C.ink : '334155',
-      fill: { color: flag ? 'FFE7E7' : i % 2 ? 'FFFFFF' : C.soft },
+      color: flag ? 'C81E1E' : ci === 0 ? C.ink : tokens(C).body,
+      fill: { color: flag ? 'FFE7E7' : i % 2 ? tokens(C).page : C.soft },
       valign: 'middle',
       align: ci === 0 ? 'left' : 'center',
     },
@@ -70,7 +71,7 @@ function drawTable(ctx: DeckContext, s: any, t: WidgetTable, note?: string) {
   const total = 11.95;
   const widths = colW ?? Array(head.length).fill(total / head.length);
   const scale = total / widths.reduce((a, b) => a + b, 0);
-  const headRow = head.map((x) => ({ text: x, options: { bold: true, fontSize: 13, color: 'FFFFFF', fill: { color: C.accentD }, align: 'center', valign: 'middle' } }));
+  const headRow = head.map((x) => ({ text: x, options: { bold: true, fontSize: 13, color: tokens(C).onTh, fill: { color: tokens(C).th }, align: 'center', valign: 'middle' } }));
   const body = rows.map((r, i) => r.map((cell, ci) => bodyCell(ctx, cell, ci, i, rows.length > 14 ? 10.5 : 12.5)));
   const y = 1.25;
   const h = 7.5 - y - 0.72 - (note ? 0.8 : 0);
@@ -107,7 +108,7 @@ function drawPictureAndSummary(ctx: DeckContext, s: any, t: WidgetTable, img: { 
   const pairW = total / pairs;
   const [wa, wb] = t.colW ?? [1, 1];
   const a = (pairW * wa) / (wa + wb);
-  const headCells = Array.from({ length: pairs }).flatMap(() => t.head.slice(0, 2).map((x) => ({ text: x, options: { bold: true, fontSize: 11, color: 'FFFFFF', fill: { color: C.accentD }, align: 'center', valign: 'middle' } })));
+  const headCells = Array.from({ length: pairs }).flatMap(() => t.head.slice(0, 2).map((x) => ({ text: x, options: { bold: true, fontSize: 11, color: tokens(C).onTh, fill: { color: tokens(C).th }, align: 'center', valign: 'middle' } })));
   const rowsOut: any[][] = [];
   for (let r = 0; r < rowsPerPair; r++) {
     const row: any[] = [];

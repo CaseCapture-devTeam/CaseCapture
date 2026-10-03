@@ -38,7 +38,7 @@ export default function AccessMatrix() {
   if (!plansLoad.data || !doc) return <LoadingBlock rows={3} />;
 
   const planName = (p: ContentPlanRef) => (p.code === 'trial' ? t('console.plan.trial') : pickText(p.name, lang) || p.code);
-  const accessOf = (k: ExportAccessKind, id: string): ContentAccess | undefined => doc.exportAccess[k][id];
+  const accessOf = (k: ExportAccessKind, id: string): ContentAccess | undefined => doc.exportAccess[k]?.[id];
   const change = (k: ExportAccessKind, id: string, next: ContentAccess) => edit((d) => setAccess(d, k, id, next));
   const kinds = wide ? EXPORT_ACCESS_KINDS : ([kind] as const);
 

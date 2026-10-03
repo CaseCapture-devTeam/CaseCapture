@@ -3,6 +3,7 @@ import { CONTENT_ICONS, EXPORT_CATALOG, defaultContentDoc, validateContent } fro
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { ARRANGES, BGFX, DESIGNS, FONT_NAMES, ISTYLES, MOTIONS, THEMES, TRANSITIONS } from '@/features/export/styles';
 import { DEFAULT_OUTPUT } from '@/features/cases/repo';
+import { STYLE_IDS } from '@/features/export/looks/exportStyles';
 import { CONTENT_ICON_COMPONENTS } from './icons';
 import { specialtyFromContent } from './merge';
 
@@ -39,6 +40,8 @@ describe('the built-in content equals the shared defaults', () => {
     expect(EXPORT_CATALOG.arranges).toEqual(names(ARRANGES));
     expect(EXPORT_CATALOG.backgrounds).toEqual(names(BGFX));
     expect(EXPORT_CATALOG.transitions).toEqual(TRANSITIONS);
+    // the one-tap styles: the catalogue lists exactly the styles the engine knows
+    expect(Object.keys(EXPORT_CATALOG.exportStyles)).toEqual([...STYLE_IDS]);
   });
 
   it('starts new cases with the same design choices the app has always used', () => {

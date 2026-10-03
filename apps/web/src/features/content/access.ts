@@ -18,10 +18,11 @@ import { useContent } from './store';
  */
 
 /** The output settings that are a choice of design (the ones a plan can lock). */
-export type DesignKey = 'theme' | 'design' | 'istyle' | 'motion' | 'ifont' | 'arrange' | 'bgfx';
-export const DESIGN_KEYS: readonly DesignKey[] = ['theme', 'design', 'istyle', 'motion', 'ifont', 'arrange', 'bgfx'];
+export type DesignKey = 'style' | 'theme' | 'design' | 'istyle' | 'motion' | 'ifont' | 'arrange' | 'bgfx';
+export const DESIGN_KEYS: readonly DesignKey[] = ['style', 'theme', 'design', 'istyle', 'motion', 'ifont', 'arrange', 'bgfx'];
 
 export const ACCESS_KIND: Record<DesignKey, ExportAccessKind> = {
+  style: 'exportStyles',
   theme: 'themes',
   design: 'designs',
   istyle: 'webStyles',
@@ -39,8 +40,9 @@ export function planCodeOf(licence: Pick<LicenceClaims, 'plan'> | null | undefin
   return licence?.plan?.id ?? null;
 }
 
-export function isDesignAllowed(doc: ContentDoc | null, key: DesignKey, id: string, planCode: string | null): boolean {
-  if (planCode === null) return true;
+export function isDesignAllowed(doc: ContentDoc | null, key: DesignKey, id: string | undefined, planCode: string | null): boolean {
+  // No style chosen ("my own look", every older case) is never locked.
+  if (planCode === null || id === undefined) return true;
   return contentAllows(doc, ACCESS_KIND[key], id, planCode);
 }
 
@@ -60,6 +62,12 @@ export function resolveOutput(
   const changed: DesignKey[] = [];
   for (const key of DESIGN_KEYS) {
     if (isDesignAllowed(doc, key, output[key], planCode)) continue;
+    if (key === 'style') {
+      // A style the plan does not include falls back to no style: the case's own theme, layout and web style (never another style by surprise).
+      delete next.style;
+      changed.push('style');
+      continue;
+    }
     const preferred = (doc?.exportDefaults ?? BUILTIN_EXPORT_DEFAULTS)[key];
     const pick = isDesignAllowed(doc, key, preferred, planCode)
       ? preferred
