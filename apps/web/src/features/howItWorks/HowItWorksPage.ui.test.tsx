@@ -3,10 +3,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
+const t = (k: string) => i18n.t(k);
 import { DEFAULT_SETTINGS, useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
 import { useNewCase } from '@/features/cases/newCase';
 import HowItWorksPage from './HowItWorksPage';
+import { enter } from './Illustrations';
 
 // Real timers for waiting on animations (the story's own clock runs on the fake ones).
 const realSetTimeout = globalThis.setTimeout;
@@ -79,7 +81,7 @@ const click = (el: Element | undefined) => act(() => (el as HTMLElement).click()
 const tick = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
 /** Let n scenes play out (one at a time: the clock for the next scene is only set once the screen has caught up). */
 async function scenes(n: number) {
-  for (let i = 0; i < n; i++) await tick(4000);
+  for (let i = 0; i < n; i++) await tick(3200);
 }
 const current = () => host!.querySelector('[aria-current="step"]')?.getAttribute('data-segment') ?? null;
 const key = (k: string, target: EventTarget = document.body) => act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })));
@@ -93,12 +95,13 @@ async function headline(text: string) {
 }
 
 describe('How it works: the story', () => {
-  it('opens on scene 1 with a headline, one supporting line, five progress segments and a page title', () => {
+  it('opens on scene 1 with a step label, a headline, one supporting line, nine progress segments and a page title', () => {
     mount();
     expect(host!.querySelector('h1')!.textContent).toBe('How it works');
-    expect(host!.querySelector('h2')!.textContent).toBe('Snap your case photos');
-    expect(host!.textContent).toContain('Take them the way you always do, with your phone or your camera.');
-    expect(host!.querySelectorAll('[data-segment]')).toHaveLength(5);
+    expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('Step 1 · Photos');
+    expect(host!.querySelector('h2')!.textContent).toBe('Drop your photos in, they sort themselves');
+    expect(host!.textContent).toContain('Snap them or drop them in. Each photo lands in its own labelled slot.');
+    expect(host!.querySelectorAll('[data-segment]')).toHaveLength(9);
     expect(current()).toBe('1');
     expect(document.title).toBe('How it works · CaseCapture');
     // The picture is decorative; each scene is announced politely instead.
@@ -106,19 +109,19 @@ describe('How it works: the story', () => {
     const status = host!.querySelector('[data-testid="story-live"]')!;
     expect(status.getAttribute('role')).toBe('status');
     expect(status.getAttribute('aria-live')).toBe('polite');
-    expect(live()).toBe('Scene 1 of 5: Snap your case photos. Take them the way you always do, with your phone or your camera.');
+    expect(live()).toBe('Scene 1 of 9: Drop your photos in, they sort themselves. Snap them or drop them in. Each photo lands in its own labelled slot.');
   });
 
-  it('plays by itself, about 4 s per scene, and ends on the call to action after the fifth', async () => {
+  it('plays by itself, about 3 s per scene (under 30 s in all), and ends on the call to action after the ninth', async () => {
     mount();
-    await tick(3900);
+    await tick(3100);
     expect(current()).toBe('1');
     await tick(200);
     expect(current()).toBe('2');
-    expect(live()).toContain('Scene 2 of 5: Drop them in, they sort themselves.');
-    await scenes(3);
-    expect(current()).toBe('5');
-    await tick(4000);
+    expect(live()).toContain('Scene 2 of 9: Details fill themselves from the X-ray.');
+    await scenes(7);
+    expect(current()).toBe('9');
+    await tick(3200);
     expect(current()).toBeNull();
     expect(live()).toContain('Ready when you are');
     // It stops there: nothing moves on its own any more.
@@ -128,13 +131,13 @@ describe('How it works: the story', () => {
 
   it('pause keeps the time left in the scene and play carries on from there', async () => {
     mount();
-    await tick(3000);
+    await tick(2800);
     click(btn('Pause'));
     expect(btn('Play')).toBeDefined();
     await tick(30_000);
     expect(current()).toBe('1');
     click(btn('Play'));
-    await tick(900);
+    await tick(300);
     expect(current()).toBe('1');
     await tick(200);
     expect(current()).toBe('2');
@@ -151,14 +154,22 @@ describe('How it works: the story', () => {
     await tick(60_000);
     expect(current()).toBe('1');
     setVisibility('visible');
-    await tick(3100);
+    await tick(2300);
     expect(current()).toBe('2');
+    // Some phones report "hidden" twice in a row: it must still carry on when the page is back.
+    setVisibility('hidden');
+    setVisibility('hidden');
+    await tick(60_000);
+    expect(current()).toBe('2');
+    setVisibility('visible');
+    await tick(3300);
+    expect(current()).toBe('3');
     // Paused by the dentist, then hidden and shown: it stays paused.
     click(btn('Pause'));
     setVisibility('hidden');
     setVisibility('visible');
     await tick(30_000);
-    expect(current()).toBe('2');
+    expect(current()).toBe('3');
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
   });
 
@@ -170,12 +181,12 @@ describe('How it works: the story', () => {
     expect(current()).toBe('2');
     click(btn('Next scene'));
     expect(current()).toBe('3');
-    await headline('Tick a few chips');
+    await headline('Clinical records in seconds');
     click(btn('Previous scene'));
     expect(current()).toBe('2');
     click(btn(/^Go to scene 4:/));
     expect(current()).toBe('4');
-    expect(live()).toContain('One tap: PowerPoint, PDF and a web page');
+    expect(live()).toContain('Tap a few chips');
     // Going by hand while paused stays paused.
     await tick(20_000);
     expect(current()).toBe('4');
@@ -226,6 +237,22 @@ describe('How it works: the story', () => {
     expect(current()).toBe('1');
   });
 
+  it('a swipe does not stop the story: it carries on by itself afterwards', async () => {
+    mount();
+    const section = host!.querySelector('section')!;
+    act(() => void section.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 100 })));
+    act(() => void section.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 100, clientY: 102 })));
+    expect(current()).toBe('2');
+    expect(btn('Pause')).toBeDefined();
+    await tick(3300);
+    expect(current()).toBe('3');
+    // A plain tap (no drag) changes nothing either.
+    act(() => void section.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 100 })));
+    act(() => void section.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 201, clientY: 100 })));
+    await tick(3300);
+    expect(current()).toBe('4');
+  });
+
   it('"Skip to the end" jumps to the call to action; "Watch again" replays from scene 1', async () => {
     mount();
     click(btn(/Skip to the end/));
@@ -234,7 +261,7 @@ describe('How it works: the story', () => {
     click(btn('Watch again'));
     expect(current()).toBe('1');
     expect(btn('Pause')).toBeDefined();
-    await tick(4100);
+    await tick(3300);
     expect(current()).toBe('2');
   });
 
@@ -247,10 +274,10 @@ describe('How it works: the story', () => {
     expect(btn('Next scene')).toBeUndefined();
     expect(btn('Pause')).toBeUndefined();
     expect(host!.querySelector('h1')!.className).toContain('sr-only');
-    expect(host!.querySelectorAll('[data-segment]')).toHaveLength(5);
-    await scenes(3);
-    expect(current()).toBe('1');
+    expect(host!.querySelectorAll('[data-segment]')).toHaveLength(9);
     await scenes(7);
+    expect(current()).toBe('1');
+    await scenes(5);
     expect(current()).not.toBeNull();
     expect(host!.querySelector('a[href="/register"]')).toBeNull();
   });
@@ -299,7 +326,7 @@ describe('How it works: remembering that it was seen', () => {
   it('finishing the story sets the onboarded flag', async () => {
     mount('/how-it-works', false);
     expect(useSettings.getState().onboarded).toBe(false);
-    await scenes(5);
+    await scenes(9);
     expect(useSettings.getState().onboarded).toBe(true);
   });
 
@@ -332,7 +359,7 @@ describe('How it works: remembering that it was seen', () => {
   it('nothing is saved for a visitor who is not signed in', async () => {
     useSession.setState({ status: 'signedOut', user: null });
     mount();
-    await scenes(5);
+    await scenes(9);
     expect(useSettings.getState().onboarded).toBe(false);
   });
 });
@@ -342,41 +369,90 @@ describe('How it works: reduced motion', () => {
     reduced = true;
   });
 
-  it('never moves on its own and offers no play button; the buttons still work', async () => {
+  it('still plays by itself, with the pause button there; only the movement is gone', async () => {
     mount();
-    expect(btn('Pause')).toBeUndefined();
-    expect(btn('Play')).toBeUndefined();
-    await tick(60_000);
-    expect(current()).toBe('1');
-    // The progress is a still bar (no running animation).
-    expect(host!.querySelector('.story-fill')).toBeNull();
-    click(btn('Next scene'));
+    expect(btn('Pause')).toBeDefined();
+    await tick(3300);
     expect(current()).toBe('2');
-    key('ArrowRight');
+    await tick(3300);
     expect(current()).toBe('3');
+    // The progress is a still bar (no running CSS animation), and the buttons still work.
+    expect(host!.querySelector('.story-fill')).toBeNull();
+    click(btn('Pause'));
+    await tick(30_000);
+    expect(current()).toBe('3');
+    click(btn('Play'));
+    await tick(3300);
+    expect(current()).toBe('4');
+    key('ArrowRight');
+    expect(current()).toBe('5');
   });
 
-  it('even a looping link does not play', async () => {
+  it('keeps playing after a swipe, and a looping link keeps looping', async () => {
+    mount();
+    const section = host!.querySelector('section')!;
+    act(() => void section.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 100 })));
+    act(() => void section.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 100, clientY: 100 })));
+    expect(current()).toBe('2');
+    await tick(3300);
+    expect(current()).toBe('3');
+    act(() => root!.unmount());
+    host!.remove();
     mount('/how-it-works?loop=1');
-    await tick(60_000);
+    await scenes(9);
     expect(current()).toBe('1');
+  });
+
+  it('the scenes only fade in: no movement is asked of the drawings', () => {
+    expect(enter(true, { x: 80, y: -40, scale: 0.3, rotate: 12 }, 1.2)).toEqual({
+      initial: { opacity: 0 },
+      animate: { opacity: 1 },
+      transition: { delay: expect.any(Number), duration: expect.any(Number), ease: 'easeOut' },
+    });
+    expect(enter(false, { x: 80 }, 1.2).initial).toMatchObject({ x: 80 });
+  });
+});
+
+describe('How it works: the steps behind the scenes', () => {
+  it('each scene carries the label of the editor step it shows', async () => {
+    mount();
+    click(btn('Pause'));
+    const labels: string[] = [];
+    for (let i = 0; i < 9; i++) {
+      // The old text fades out first (real time), then the next scene's label is on screen.
+      await headline(t(`howItWorks.s${i + 1}Title`));
+      labels.push(host!.querySelector('[data-testid="story-step-label"]')!.textContent!);
+      if (i < 8) click(btn('Next scene'));
+    }
+    expect(labels).toEqual([
+      'Step 1 · Photos',
+      'Step 2 · Patient',
+      'Step 3 · Clinical records',
+      'Step 4 · Key findings',
+      'Step 5 · Problem list',
+      'Steps 6–7 · Treatment plan & Justification',
+      'Step 8 · Treatment steps',
+      'Step 10 · Review & export',
+      'After you export',
+    ]);
   });
 });
 
 describe('How it works: Arabic and no network', () => {
-  it('shows natural Arabic copy for the five scenes and the ending, right to left', async () => {
+  it('shows natural Arabic copy for the nine scenes and the ending, right to left', async () => {
     await i18n.changeLanguage('ar');
     document.documentElement.dir = 'rtl';
     mount();
     expect(host!.querySelector('h1')!.textContent).toBe('كيف يعمل');
-    expect(host!.querySelector('h2')!.textContent).toBe('التقط صور حالتك');
+    expect(host!.querySelector('h2')!.textContent).toBe('أسقط صورك وسترتّب نفسها');
+    expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('الخطوة 1 · الصور');
     expect(document.title).toBe('كيف يعمل · كيس كابتشر');
-    expect(live()).toBe('المشهد 1 من 5: التقط صور حالتك. صوّرها كما تعوّدت، بهاتفك أو بكاميرتك.');
+    expect(live()).toBe('المشهد 1 من 9: أسقط صورك وسترتّب نفسها. التقطها أو أسقطها هنا، وكل صورة تجد خانتها المسمّاة.');
     const en = i18n.getResourceBundle('en', 'translation').howItWorks as Record<string, string>;
     const ar = i18n.getResourceBundle('ar', 'translation').howItWorks as Record<string, string>;
     expect(Object.keys(ar).sort()).toEqual(Object.keys(en).sort());
     for (const k of Object.keys(en)) {
-      if (['filePdf', 'opg'].includes(k)) continue;
+      if (['filePdf', 'opg', 'sampleAge'].includes(k)) continue;
       expect(ar[k], k).not.toBe(en[k]);
       expect(ar[k]!.trim(), k).not.toBe('');
     }
@@ -388,7 +464,7 @@ describe('How it works: Arabic and no network', () => {
     globalThis.fetch = fetchSpy as never;
     const xhr = vi.spyOn(XMLHttpRequest.prototype, 'open');
     mount();
-    await scenes(6);
+    await scenes(10);
     click(btn('Watch again'));
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(xhr).not.toHaveBeenCalled();
