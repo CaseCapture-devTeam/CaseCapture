@@ -101,7 +101,8 @@ export async function verifyJwtWithPureJs(token: string, publicJwk: JWK, options
   if (!payload) throw new JWTInvalid('JWT Claims Set must be a top-level JSON object');
 
   for (const claim of ['iss', 'aud']) {
-    if (!Object.hasOwn(payload, claim)) throw new JWTClaimValidationFailed(`missing required "${claim}" claim`, payload, claim, 'missing');
+    // Not Object.hasOwn: this file exists for old browsers, and Safari before 15.4 does not have it.
+    if (!Object.prototype.hasOwnProperty.call(payload, claim)) throw new JWTClaimValidationFailed(`missing required "${claim}" claim`, payload, claim, 'missing');
   }
   if (payload.iss !== options.issuer) throw new JWTClaimValidationFailed('unexpected "iss" claim value', payload, 'iss', 'check_failed');
   const aud = payload.aud;
