@@ -2,10 +2,12 @@
  * Orthodontic analysis (`orthoAnalysis`): the clinical / study-model record (molar and canine relationship, overjet, overbite, space,
  * midlines, crossbite, Bolton, habits) with its thresholds. Every number and sentence is here, with its source.
  */
-import { both, type Band, type L10n, type NumberField, type SelectField, type Sug, type ToothPickerField, type WidgetSchema } from '../schema';
+import { both, type AnalysisSet, type Band, type L10n, type NumberField, type SelectField, type Sug, type ToothPickerField, type WidgetSchema } from '../schema';
 import { describeSections, finding, plan, problem } from '../normsKit';
 import { schemaTool, type ClinicalTool } from '../tool';
 import { isPrimary, positionOf, quadrantOf } from '../teeth/numbering';
+import { LITTLE_1975, LITTLE_FIELDS, TANAKA_JOHNSTON, TJ_FIELDS } from './orthoSpace';
+import { pagesBySet } from './setPages';
 
 /** Labels the specialty's problem columns / plan rows are matched by (case-insensitive). */
 const DENTAL = 'Dental';
@@ -308,7 +310,21 @@ export const ORTHO_SECTIONS = [
   { id: 'incisors', title: both('Overjet, overbite and open bite', 'البروز، العضة والعضة المفتوحة'), fields: [OVERJET, OVERBITE, OVERBITE_PCT, OPEN_BITE, SPEE] },
   { id: 'space', title: both('Space and midlines', 'المسافات والخطوط الوسطية'), fields: [CROWDING_U, CROWDING_L, MIDLINE_U, MIDLINE_U_SIDE, MIDLINE_L, MIDLINE_L_SIDE] },
   { id: 'transverse', title: both('Crossbite, tooth size and habits', 'العضة المتقاطعة، حجم الأسنان والعادات'), fields: [CROSSBITE, BOLTON_ANT, BOLTON_ALL, HABITS] },
+  { id: 'mixed', title: both('Mixed-dentition space prediction (Tanaka–Johnston)', 'توقع المسافة في الأسنان المختلطة (Tanaka–Johnston)'), fields: TJ_FIELDS },
+  { id: 'little', title: both('Little’s irregularity index', 'مؤشر Little لعدم الانتظام'), fields: LITTLE_FIELDS },
 ] as const;
+
+const CORE_KEYS = [MOLAR_R, MOLAR_L, CANINE_R, CANINE_L, OVERJET, OVERBITE, OVERBITE_PCT, OPEN_BITE, SPEE, CROWDING_U, CROWDING_L, MIDLINE_U, MIDLINE_U_SIDE, MIDLINE_L, MIDLINE_L_SIDE, CROSSBITE, BOLTON_ANT, BOLTON_ALL, HABITS].map((f) => f.key);
+
+/**
+ * The record has always had the bite and alignment entries (the "core" set, on by default, so saved cases look the same). The two
+ * space analyses are sets the dentist switches on when the case needs them.
+ */
+export const ORTHO_SETS: readonly AnalysisSet[] = [
+  { id: 'core', label: both('Bite and alignment', 'الإطباق والاصطفاف'), fields: CORE_KEYS },
+  { id: 'mixed', label: both('Mixed-dentition space (Tanaka–Johnston)', 'مسافة الأسنان المختلطة (Tanaka–Johnston)'), source: TANAKA_JOHNSTON, fields: TJ_FIELDS.map((f) => f.key) },
+  { id: 'little', label: both('Little’s irregularity index', 'مؤشر Little لعدم الانتظام'), source: LITTLE_1975, fields: LITTLE_FIELDS.map((f) => f.key) },
+];
 
 export const ORTHO_SCHEMA: WidgetSchema = {
   id: 'orthoAnalysis',
@@ -316,16 +332,28 @@ export const ORTHO_SCHEMA: WidgetSchema = {
   title: both('Orthodontic analysis', 'تحليل التقويم'),
   slideTitle: both('Orthodontic analysis', 'تحليل التقويم'),
   sections: ORTHO_SECTIONS,
+  sets: ORTHO_SETS,
+  defaultSets: ['core'],
 };
 
 export const tool: ClinicalTool = schemaTool({
   schema: ORTHO_SCHEMA,
+  // the bite and alignment rows on the first slide; each space analysis in use on a slide of its own
+  pages: pagesBySet(['core']),
   norms: {
     title: 'Orthodontic analysis (`orthoAnalysis`)',
     order: 20,
     // Plain pickers without a source (the "shifted to right / left" answers) carry no clinical value to review.
     rows: describeSections('orthoAnalysis', ORTHO_SECTIONS),
+    confirm: [
+      { item: 'Tanaka–Johnston prediction', question: 'The width of canine + two premolars of one side is predicted as half the sum of the four lower incisors plus 10.5 mm (lower arch) or 11.0 mm (upper arch). The balance is the space available minus that prediction; below zero is a shortage. The formula predicts an average, with an error of a millimetre or two. Agree?' },
+      { item: 'Grading of the predicted shortage', question: 'For a whole arch the shortage is graded like the crowding entry: mild 1 to under 4 mm, moderate 4 to under 8, severe 8 or more. For one side only the sign is used. The app never suggests an extraction from this prediction. Agree?' },
+      { item: 'Little’s irregularity index bands', question: '0 perfect, 1–3 minimal, 4–6 moderate, 7–9 severe, 10 or more very severe (Little 1975, lower arch). With decimals the app reads 3.4 as minimal and 4.0 as moderate. The same scale is used for the upper arch, which Little did not describe. Agree?' },
+    ],
     notes: {
+      tjSum: 'Half of this sum + 10.5 mm (lower) or + 11.0 mm (upper) is the predicted width of canine and two premolars on one side.',
+      tjArchUpper: 'Same grading as the crowding entry; no extraction chip in the mixed dentition.',
+      littleL: 'Little 1975 described the lower arch only.',
       overjet: 'Textbooks give the upper limit of normal as 2, 3, 3.5 or 4 mm; the IOTN limit (3.5 mm) is used.',
       overbite: 'Textbooks quote 2–4 mm or 1–3 mm; 1–4 mm is used so borderline readings are not flagged.',
       crowdingU: 'Grading bands (1 / 4 / 8 mm) are the common clinical ones; there is no single published standard.',

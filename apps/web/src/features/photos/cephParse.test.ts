@@ -6,8 +6,11 @@ const values = (p: CephParse): Partial<Record<CephKey, number>> => Object.fromEn
 const get = (p: CephParse, k: CephKey) => p.readings.find((r) => r.key === k);
 
 describe('standard norms are taken from the widget', () => {
-  it('has a norm for every measurement', () => {
-    for (const k of CEPH_KEYS) expect(typeof STANDARD_NORM[k]).toBe('number');
+  it('has a norm for every measurement that has one (a few are recorded without a norm)', () => {
+    const withoutNorm = ['occSn', 'u1apog', 'sGo', 'nMe'];
+    for (const k of CEPH_KEYS) expect(typeof STANDARD_NORM[k], k).toBe(withoutNorm.includes(k) ? 'undefined' : 'number');
+    // a norm by sex or age counts by its general norm
+    expect(STANDARD_NORM.coA).toBeCloseTo(95.4, 5);
     expect(STANDARD_NORM.sna).toBe(82);
     expect(STANDARD_NORM.snb).toBe(80);
     expect(STANDARD_NORM.fma).toBe(25);
@@ -216,7 +219,7 @@ describe('junk rejection', () => {
     expect(parseCeph('Patient: Ahmed Ali  Age: 14  12/03/2025\nSNA 84.5').readings.map((r) => r.value)).toEqual([84.5]);
   });
   it('other analyses on the same sheet (U1-NA) are not U1-SN', () => {
-    expect(values(parseCeph('U1-NA 22.0 °   4.0 mm\nL1-NB 25.0 ° 4.0 mm'))).toEqual({});
+    expect(values(parseCeph('U1-NA 22.0 °   4.0 mm\nL1-NB 25.0 ° 4.0 mm'))).toEqual({ u1na: 22, u1naMm: 4, l1nb: 25, l1nbMm: 4 });
   });
 });
 
