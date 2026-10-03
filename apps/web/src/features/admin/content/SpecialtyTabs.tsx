@@ -10,7 +10,7 @@ import { ChipEditor } from './ChipEditor';
 import { ColumnListEditor } from './ColumnListEditor';
 import { IssueLine, TextField } from './ui';
 import type { SpecialtyDraftAdapter } from './adapter';
-import { isKnownWidget, toggleWidget, unknownWidgets } from './photoOps';
+import { isKnownWidget, toggleWidget, unknownWidgets, widgetHelp, widgetName } from './photoOps';
 
 /** Everything the tabs of the specialty editor share: the adapter of whichever screen hosts them (see adapter.ts). */
 export type TabProps = SpecialtyDraftAdapter;
@@ -237,7 +237,7 @@ export function CaseTypesTab({ sp, base, issues, update }: TabProps) {
 /* ------------------------------ Widgets ------------------------------ */
 
 export function WidgetsTab({ sp, base, issues, update }: TabProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const unknown = unknownWidgets(sp.widgets);
   return (
     <Section title={t('console.content.widgets.title')} description={t('console.content.widgets.hint')}>
@@ -247,8 +247,8 @@ export function WidgetsTab({ sp, base, issues, update }: TabProps) {
             <li key={w} className="rounded-xl border border-line px-3 py-2.5 hover:bg-surface-2/60" data-path={sp.widgets.includes(w) ? `${base}.widgets.${sp.widgets.indexOf(w)}` : undefined}>
               <Checkbox checked={sp.widgets.includes(w)} onChange={(on) => update((s) => ({ ...s, widgets: toggleWidget(s.widgets, w, on) }))}>
                 <span className="min-w-0">
-                  <span className="block">{t(`console.content.widgetNames.${w}`)}</span>
-                  <span className="block text-[12.5px] font-normal text-ink-3">{t(`console.content.widgetHelp.${w}`)}</span>
+                  <span className="block">{widgetName(w, i18n.language)}</span>
+                  <span className="block text-[12.5px] font-normal text-ink-3">{widgetHelp(w, i18n.language)}</span>
                 </span>
               </Checkbox>
             </li>

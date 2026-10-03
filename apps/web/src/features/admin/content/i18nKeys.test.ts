@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { CONTENT_ICONS, CONTENT_ISSUE_CODES, CONTENT_PHOTO_KINDS, CONTENT_SHOT_ICONS, EXPORT_ACCESS_KINDS, KNOWN_WIDGET_IDS } from '@casecapture/shared';
+import { CONTENT_ICONS, CONTENT_ISSUE_CODES, CONTENT_PHOTO_KINDS, CONTENT_SHOT_ICONS, EXPORT_ACCESS_KINDS } from '@casecapture/shared';
 import en from '@/i18n/en';
 import ar from '@/i18n/ar';
 import { issueKey, locateIssue, SPECIALTY_TABS } from './paths';
@@ -23,7 +23,6 @@ describe('content run-time translation keys', () => {
     expectKeys(CONTENT_ICONS.map((k) => `${K}iconNames.${k}`));
     expectKeys(CONTENT_PHOTO_KINDS.map((k) => `${K}photoKinds.${k}`));
     expectKeys(CONTENT_SHOT_ICONS.map((k) => `${K}shotIcons.${k}`));
-    expectKeys(KNOWN_WIDGET_IDS.flatMap((k) => [`${K}widgetNames.${k}`, `${K}widgetHelp.${k}`]));
     expectKeys(EXPORT_ACCESS_KINDS.map((k) => `${K}accessKinds.${k}`));
     expectKeys(CONTENT_ISSUE_CODES.map((c) => `${K}issue.${issueKey(c)}`));
   });
