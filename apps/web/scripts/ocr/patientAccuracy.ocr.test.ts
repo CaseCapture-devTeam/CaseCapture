@@ -162,5 +162,5 @@ describe('patient reader accuracy (real engine)', () => {
   });
 });
 
-/** Totals reached (see the header): 56 of 58 fields (97%), 26 of 28 on the xray-* stamps, none wrong. */
-const THRESHOLDS = { fieldsCorrect: 0.95, wrongAtMost: 0, xrayCorrectAtLeast: 26 };
+/** Totals reached (see the header): 58 of 58 fields, 28 of 28 on the xray-* stamps, none wrong. */
+const THRESHOLDS = { fieldsCorrect: 1, wrongAtMost: 0, xrayCorrectAtLeast: 28 };

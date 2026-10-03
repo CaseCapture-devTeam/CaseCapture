@@ -23,6 +23,7 @@ import {
   type PatientReadStatus,
   type ReadSource,
 } from '@/features/photos/ocr';
+import { ageFromDob } from '@/features/photos/ocrParse';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { objectUrl } from '@/lib/hooks';
@@ -36,6 +37,15 @@ const LABEL = { name: 'patient.name', age: 'patient.age', dob: 'patient.dob', ge
 /** The fields that become read-only after a paid export. */
 const LOCKABLE = new Set<PatientField>(['name', 'fileNo']);
 const norm = (v: string) => v.toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** The age worked out from a date of birth as the dentist may have typed it (12-03-1985, 12/3/1985, 12.03.1985); null when it is not a date. */
+function ageOfDobText(text: string): string | null {
+  const m = /^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\s*$/.exec(text);
+  if (!m) return null;
+  const [d, mo, y] = [+m[1], +m[2], +m[3]];
+  if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return null;
+  return ageFromDob(`${String(d).padStart(2, '0')}-${String(mo).padStart(2, '0')}-${y}`);
+}
 
 export interface PatientReadDialogProps {
   open: boolean;
@@ -90,6 +100,7 @@ export default function PatientReadDialog({ open, onClose, reader = readPatient,
   const abortRef = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
+  const ageTouched = useRef(false);
 
   // closing (or leaving) stops a reading that is still going
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -145,6 +156,10 @@ export default function PatientReadDialog({ open, onClose, reader = readPatient,
       // ticked for the dentist only when it fills an empty field and was read as a labelled, sure, unflagged value
       out[f] = { on: !isLocked && !current && isPreTickable(r), value: r.value };
     }
+    // An age worked out from the date of birth follows the date of birth: ticked when that is ticked (and was read without a doubt).
+    const age = result.fields.age;
+    const dob = result.fields.dob;
+    if (age && out.age && dob && out.dob && age.flags.length === 1 && age.flags[0] === 'derived') out.age.on = out.dob.on && !patient.age;
     return out;
   };
 
@@ -171,6 +186,7 @@ export default function PatientReadDialog({ open, onClose, reader = readPatient,
         setPhase({ kind: 'error', message: t('patientRead.errNothing') });
         return;
       }
+      ageTouched.current = false;
       setRows(initRows(result));
       setPhase({ kind: 'review', result });
     } catch (e) {
@@ -188,7 +204,29 @@ export default function PatientReadDialog({ open, onClose, reader = readPatient,
     setPhase({ kind: 'choose' });
   };
 
-  const setRow = (f: PatientField, patch: Partial<Row>) => setRows((r) => ({ ...r, [f]: { ...(r[f] as Row), ...patch } }));
+  /** Is the age on screen the one worked out from the date of birth (and not yet touched by the dentist)? */
+  const ageFollowsDob = (result: PatientReadResult) => {
+    const a = result.fields.age;
+    return !!a && a.flags.includes('derived') && !ageTouched.current;
+  };
+
+  const setRow = (f: PatientField, patch: Partial<Row>) =>
+    setRows((r) => {
+      const next = { ...r, [f]: { ...(r[f] as Row), ...patch } };
+      if (f === 'age') ageTouched.current = true;
+      if (f === 'dob' && phase.kind === 'review' && next.age && ageFollowsDob(phase.result)) {
+        const dobRow = next.dob as Row;
+        const worked = ageOfDobText(dobRow.value);
+        if (!worked || !dobRow.on) next.age = { ...next.age, on: false, ...(worked ? { value: worked } : {}) };
+        else {
+          const dobReading = phase.result.fields.dob;
+          // ticking a date that was read without a doubt ticks the age with it; a flagged date leaves the age as it was
+          const clean = !!dobReading && dobReading.flags.length === 0 && dobReading.value === dobRow.value;
+          next.age = { value: worked, on: patch.on === true && clean && !patient.age ? true : next.age.on && !patient.age };
+        }
+      }
+      return next;
+    });
 
   const ticked = ORDER.filter((f) => rows[f]?.on && rows[f]!.value.trim() && !(locked && LOCKABLE.has(f)));
 

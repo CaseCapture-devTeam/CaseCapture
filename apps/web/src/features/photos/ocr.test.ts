@@ -41,6 +41,7 @@ interface Call {
   langs: string;
   rect: { x: number; y: number; w: number; h: number };
   opposite: boolean;
+  bin?: unknown;
   layout?: string;
 }
 type Script = (c: Call) => Word[] | Error | 'hang';
@@ -54,8 +55,8 @@ function setup(script: Script, o: { arabicWarm?: () => Promise<void> } = {}) {
   const rasters: { picture: number; closed: boolean; strips: unknown[] }[] = [];
   const engine: Engine = {
     async recognize(langs, image, opts?: RecognizeOptions): Promise<EngineResult> {
-      const meta = JSON.parse(new TextDecoder().decode(image as Uint8Array)) as { picture: number; rect: Call['rect']; scale: number; opposite: boolean };
-      const call: Call = { picture: meta.picture, langs, rect: meta.rect, opposite: meta.opposite, layout: opts?.layout };
+      const meta = JSON.parse(new TextDecoder().decode(image as Uint8Array)) as { picture: number; rect: Call['rect']; scale: number; opposite: boolean; bin?: unknown };
+      const call: Call = { picture: meta.picture, langs, rect: meta.rect, opposite: meta.opposite, bin: meta.bin, layout: opts?.layout };
       calls.push(call);
       const out = script(call);
       if (out === 'hang') {
@@ -90,7 +91,7 @@ function fakeRaster(picture: number, rec: { closed: boolean; strips: unknown[] }
     height: HGT,
     async render(opts) {
       const plan = planRender(W, HGT, opts);
-      const image = new TextEncoder().encode(JSON.stringify({ picture, rect: plan.rect, scale: plan.scale, opposite: opts.prep?.invert === 'opposite' }));
+      const image = new TextEncoder().encode(JSON.stringify({ picture, rect: plan.rect, scale: plan.scale, opposite: opts.prep?.invert === 'opposite', bin: opts.prep?.binarize }));
       return { image, width: plan.width, height: plan.height, rect: plan.rect, scale: plan.scale, rotateDeg: 0 };
     },
     async strip(rect) {
@@ -198,7 +199,24 @@ describe('readPatient: pictures', () => {
     const s = setup((c) => (c.rect.y === 0 && c.rect.h < HGT ? lines(['Name: John Smith']) : c.rect.y > 0 ? lines(['DOB: 1985-03-12']) : []));
     const r = await run(pics(1), s.deps);
     expect(values(r)).toMatchObject({ name: 'John Smith', dob: '12-03-1985' });
+    expect(s.calls.slice(0, 2).map((c) => c.rect.y === 0)).toEqual([true, false]);
+  });
+
+  it('good enough but the date of birth or the sex is missing: ONE more look at the same place with the adaptive threshold', async () => {
+    const s = setup((c) => (c.rect.y === 0 && c.rect.h < HGT ? lines(['Name: John Smith', 'Age: 40Y']) : []));
+    const r = await run(pics(1), s.deps, {});
+    expect(r.fields.name?.value).toBe('John Smith');
+    // top (good enough), then the same region once more
     expect(s.calls).toHaveLength(2);
+    expect(s.calls[1].rect).toEqual(s.calls[0].rect);
+    expect(s.calls[1].bin).toBe('adaptive');
+    // nothing more when all four are there, or when the picture's passes are used up
+    const full = setup((c) => (c.rect.y === 0 && c.rect.h < HGT ? lines(['Name: John Smith', 'Age: 40Y', 'DOB: 1985-03-12', 'Sex: M']) : []));
+    await run(pics(1), full.deps);
+    expect(full.calls).toHaveLength(1);
+    const capped = setup((c) => (c.rect.y === 0 && c.rect.h < HGT ? lines(['Name: John Smith', 'Age: 40Y']) : []));
+    await run(pics(1), capped.deps, { maxPassesPerPicture: 1 });
+    expect(capped.calls).toHaveLength(1);
   });
 
   it('gives every picture its share of the passes: the third is not starved', async () => {
