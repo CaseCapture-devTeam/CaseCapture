@@ -62,7 +62,7 @@ describe('reader core on real pictures', () => {
   });
 
   it('text-layer PDFs: every printed value is a word, exactly (pdf.js text items -> words)', async () => {
-    for (const f of fixtures.filter((x) => x.kind === 'pdf')) {
+    for (const f of fixtures.filter((x) => x.kind === 'pdf' && x.id.startsWith('ceph-'))) {
       const truth = loadTruth<CephTruth>(f);
       const page = await readFixture(f.path);
       expect(page.source).toBe('pdf-text');

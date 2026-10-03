@@ -49,6 +49,11 @@ async function render() {
   await act(async () => root!.render(<MemoryRouter><PatientStep /></MemoryRouter>));
 }
 const flush = (ms = 80) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+/** Waits (polling) for something that depends on a lazy chunk or a database, so a busy machine does not make the test flaky. */
+const until = async (cond: () => boolean, ms = 4000) => {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await flush(25);
+};
 const buttons = () => [...document.body.querySelectorAll('button')] as HTMLButtonElement[];
 const readButton = () => buttons().find((b) => b.textContent === i18n.t('patientRead.button'));
 const startReading = () => buttons().find((b) => b.textContent === i18n.t('patientRead.read'))!;
@@ -82,7 +87,7 @@ describe('reading patient details from the Patient step', () => {
     await render();
     expect(readButton()).toBeTruthy();
     await act(async () => readButton()!.click());
-    await flush();
+    await until(() => !!document.body.textContent?.includes(i18n.t('patientRead.title')));
     expect(document.body.textContent).toContain(i18n.t('patientRead.title'));
     expect(document.body.textContent).toContain(i18n.t('patientRead.noPictures'));
   });
@@ -98,9 +103,9 @@ describe('reading patient details from the Patient step', () => {
     await seedXray();
     await render();
     await act(async () => readButton()!.click());
-    await flush();
+    await until(() => buttons().some((b) => b.textContent === i18n.t('patientRead.read')));
     await act(async () => startReading().click());
-    await flush(120);
+    await until(() => mocks.read.mock.calls.length > 0);
     expect(mocks.read).toHaveBeenCalledTimes(1);
     const sources = mocks.read.mock.calls[0]![0] as ReadSource[];
     expect(sources).toHaveLength(1);
@@ -113,9 +118,9 @@ describe('reading patient details from the Patient step', () => {
     online = false;
     await render();
     await act(async () => readButton()!.click());
-    await flush();
+    await until(() => buttons().some((b) => b.textContent === i18n.t('patientRead.read')));
     await act(async () => startReading().click());
-    await flush(60);
+    await until(() => !!document.body.textContent?.includes('You are offline'));
     expect(mocks.read).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain('You are offline, so the full-size photos cannot be downloaded yet.');
   });

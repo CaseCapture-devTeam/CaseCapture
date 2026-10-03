@@ -529,7 +529,8 @@ export async function readPatient(sources: readonly ReadSource[], options: ReadP
         let textH = 0;
         let lastMeanConf = 100;
         let lastWords = 0;
-        let useAra = arabicHinted ? await ensureArabic() : false;
+        // Arabic from the first pass: the app is Arabic, or a file / text / earlier picture of this reading already showed Arabic letters
+        let useAra = arabicHinted || cands.some((c) => hasArabic(c.value)) ? await ensureArabic() : false;
 
         /** The size of the text in the enlarged render the engine saw, px (the engine reads best around IDEAL_TEXT_PX). */
         const tryRead = async (region: OcrRegion, how: { opposite?: boolean; bin?: false | 'adaptive'; scale?: number }): Promise<{ n: number; textPx: number } | null> => {
