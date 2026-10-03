@@ -3,7 +3,8 @@ import type { CaseRecord, OutputFormat } from '@/domain/types';
 import type { GeneratedFile } from '@/features/export/generate';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { db, type CaseCaptureDB } from '@/storage/db';
-import { KV, STASH_PREFIX, exportKey } from './bookkeeping';
+import { dropKept, keepExports, KEPT_MAX_AGE_MS, loadKept } from '@/features/export/kept';
+import { KV, exportKey } from './bookkeeping';
 import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, type ExportProvider } from './provider';
 
 /**
@@ -244,44 +245,25 @@ export async function saveExportsToDrive(c: CaseRecord, files: readonly Generate
 
 /* ------------------------------ keeping files while Google connects ------------------------------ */
 
-/** The files wait this long for the dentist to come back from Google. */
-export const STASH_MAX_AGE_MS = 24 * 3_600_000;
+// The files wait on this device while the dentist is at Google. The keeping itself lives in `features/export/kept.ts` (one place
+// for every "files of the last export" case); these three functions are the Google round trip's view of it.
 
-interface Stash {
-  at: number;
-  files: GeneratedFile[];
-}
+/** The files wait this long for the dentist to come back from Google. */
+export const STASH_MAX_AGE_MS = KEPT_MAX_AGE_MS;
 
 /** Keeps the generated files on this device for a moment (the page is replaced while the dentist is at Google). Resolves to false when they could not be kept. */
 export async function stashExports(caseId: string, files: readonly GeneratedFile[]): Promise<boolean> {
-  try {
-    await db.kv.put({ key: STASH_PREFIX + caseId, value: { at: Date.now(), files: [...files] } satisfies Stash });
-    return true;
-  } catch {
-    return false;
-  }
+  return (await keepExports(caseId, files, { fingerprint: '', via: 'drive' })).persisted;
 }
 
 export async function discardStash(caseId: string): Promise<void> {
-  try {
-    await db.kv.delete(STASH_PREFIX + caseId);
-  } catch {
-    /* nothing to discard */
-  }
+  await dropKept(caseId);
 }
 
-/** The files kept for this case (and forgets them), or null. Anything older than a day anywhere is thrown away. */
+/** The files kept for the Google round trip of this case (and forgets them), or null. Anything older than a day anywhere is thrown away. */
 export async function takeStashedExports(caseId: string, now = Date.now()): Promise<GeneratedFile[] | null> {
-  try {
-    for (const row of await db.kv.where('key').startsWith(STASH_PREFIX).toArray()) {
-      if (now - ((row.value as Stash | undefined)?.at ?? 0) > STASH_MAX_AGE_MS) await db.kv.delete(row.key);
-    }
-    const row = await db.kv.get(STASH_PREFIX + caseId);
-    if (!row) return null;
-    await db.kv.delete(row.key);
-    const stash = row.value as Stash;
-    return Array.isArray(stash.files) && stash.files.length > 0 ? stash.files : null;
-  } catch {
-    return null;
-  }
+  const kept = await loadKept(caseId, now);
+  if (!kept || kept.via !== 'drive') return null;
+  await dropKept(caseId);
+  return kept.files;
 }
