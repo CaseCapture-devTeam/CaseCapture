@@ -39,7 +39,7 @@ describe('widget slides', () => {
       ['widget:orthoAnalysis', 'Orthodontic analysis'],
       ['widget:ceph', 'Cephalometric analysis'],
     ]);
-    // after the last photos slide and directly before the problem list (the editor's order: findings, clinical records, problem list)
+    // after the last photos slide and directly before the problem list (the editor's order: clinical records, findings, problem list; the findings are on the cover)
     const ids = plan.map((e) => e.id);
     const lastPhotos = Math.max(...ids.map((id, i) => (id.startsWith('photos:') ? i : -1)));
     expect(ids.indexOf('widget:orthoAnalysis')).toBe(lastPhotos + 1);

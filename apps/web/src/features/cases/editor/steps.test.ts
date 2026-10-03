@@ -10,13 +10,13 @@ const ids = (sp: Specialty) => stepsFor(sp).map((s) => s.id);
 const withoutClinical = (widgets: string[] = []): Specialty => ({ ...getSpecialty('ortho'), widgets });
 
 describe('editor step order', () => {
-  it('puts the clinical records after the findings and before the problem list', () => {
-    expect(ids(getSpecialty('ortho'))).toEqual(['photos', 'patient', 'findings', 'clinical', 'problem', 'plan', 'justify', 'steps', 'notes', 'export']);
+  it('puts the clinical records after the patient and before the key findings', () => {
+    expect(ids(getSpecialty('ortho'))).toEqual(['photos', 'patient', 'clinical', 'findings', 'problem', 'plan', 'justify', 'steps', 'notes', 'export']);
   });
 
   it('is the same order for every built-in specialty (they all have clinical tools)', () => {
     for (const id of BUILT_IN_ORDER) {
-      expect(ids(getSpecialty(id)), id).toEqual(['photos', 'patient', 'findings', 'clinical', 'problem', 'plan', 'justify', 'steps', 'notes', 'export']);
+      expect(ids(getSpecialty(id)), id).toEqual(['photos', 'patient', 'clinical', 'findings', 'problem', 'plan', 'justify', 'steps', 'notes', 'export']);
     }
   });
 

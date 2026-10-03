@@ -111,6 +111,15 @@ describe('the default slide order', () => {
     }
   });
 
+  it('has no slide of its own for the key findings (they are on the cover), so the clinical records stay before every findings-derived slide', () => {
+    const { defaults, ctx } = planOf('ortho');
+    expect(ctx.c.findings.some((f) => f.text)).toBe(true);
+    expect(defaults.filter((id) => /finding/i.test(id))).toEqual([]);
+    expect(defaults[0]).toBe('cover');
+    expect(defaultSlides(ctx)[0].note).toContain('findings');
+    expect(defaults.indexOf('widget:ceph')).toBeLessThan(defaults.indexOf('problem'));
+  });
+
   it('has no clinical slides for a case without clinical data, and the rest keeps its order', () => {
     const { defaults } = planOf('ortho', (f) => {
       f.c.widgets = {};

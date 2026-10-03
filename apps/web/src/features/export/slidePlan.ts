@@ -44,7 +44,7 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
     if (n) out.push({ id: `photos:${cat.id}`, kind: 'photos', ref: cat.id, defaultTitle: cat.label, pages: 1, note: `${n} photo${n > 1 ? 's' : ''}` });
   });
   // Clinical records (tooth chart, cephalometric table...) come right after the case photos and before the problem list, the same
-  // order as the editor steps: findings, clinical records, problem list, plan.
+  // order as the editor steps: clinical records, findings, problem list, plan. (The key findings have no slide of their own: they sit on the cover, so nothing here moves.)
   widgetSlides(ctx).forEach((w) => out.push({ id: `widget:${w.id}`, kind: 'widget', ref: w.id, defaultTitle: w.title, pages: w.pages }));
   out.push({ id: 'problem', kind: 'problem', defaultTitle: sp.titles.problem || 'Problem list', pages: 1 });
   out.push({ id: 'plan', kind: 'plan', defaultTitle: sp.titles.plan || 'Treatment plan', pages: 1 });

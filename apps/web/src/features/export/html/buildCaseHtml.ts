@@ -65,7 +65,7 @@ export function buildCaseHTML(data: any): string {
   // 2) RECORDS gallery (initial documentation — categorised per specialty upstream)
   if(gallery.length) sections.push(gallerySection(data.galleryTitle||'Case Documentation','Case',gallery));
 
-  // 3) CLINICAL records: straight after the photo gallery and before the problem list (the editor's order).
+  // 3) CLINICAL records: straight after the photo gallery and before the problem list (the editor's order: clinical records, findings, problem list; the key findings are the hero pills, not a section).
   // Widget tables (flagged readings highlighted) and, for the tooth chart, its picture as inline SVG.
   const clin=(data.clinical||[]).filter(w=>w&&w.rows&&w.rows.length);
   if(clin.length){

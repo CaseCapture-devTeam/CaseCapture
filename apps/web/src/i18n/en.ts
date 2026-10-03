@@ -69,8 +69,8 @@ const en = {
     shortcuts: 'Shortcuts', beforeRestore: 'Before restore',
   },
   steps: {
-    photos: 'Photos', patient: 'Patient', findings: 'Key findings', problem: 'Problem list', plan: 'Treatment plan',
-    justify: 'Justification', steps: 'Treatment steps', clinical: 'Clinical records', notes: 'Notes page', export: 'Review & export',
+    photos: 'Photos', patient: 'Patient', clinical: 'Clinical records', findings: 'Key findings', problem: 'Problem list', plan: 'Treatment plan',
+    justify: 'Justification', steps: 'Treatment steps', notes: 'Notes page', export: 'Review & export',
   },
   photos: {
     title: 'Photos', subtitle: 'Drop all your case photos in — they are sorted automatically (X-ray vs photo, mouth vs face) and learn from your corrections.',
