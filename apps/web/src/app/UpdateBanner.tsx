@@ -20,6 +20,8 @@ export function UpdateBanner() {
   const signedIn = useSession((s) => !!s.user);
   const ready = useAppUpdate((s) => s.ready);
   const dismissed = useAppUpdate((s) => s.dismissed);
+  const applying = useAppUpdate((s) => s.applying);
+  const problem = useAppUpdate((s) => s.problem);
   const dismiss = useAppUpdate((s) => s.dismiss);
   const calm = useReducedMotion();
 
@@ -53,11 +55,22 @@ export function UpdateBanner() {
               </span>
               <div className="min-w-0">
                 <p className="text-sm font-semibold leading-snug text-ink">{t('appUpdate.ready')}</p>
-                {inEditor && <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{t('appUpdate.saved')}</p>}
+                {problem && (
+                  <p role="alert" className="mt-0.5 text-[13px] leading-snug text-danger">
+                    {t(problem === 'offline' ? 'appUpdate.offline' : 'appUpdate.failed')}
+                  </p>
+                )}
+                {inEditor && !problem && <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{t('appUpdate.saved')}</p>}
               </div>
             </div>
-            <Button variant="primary" className="w-full min-h-11 sm:w-auto" onClick={refreshApp}>
-              {t('appUpdate.refresh')}
+            <Button
+              variant="primary"
+              className="w-full min-h-11 sm:w-auto"
+              loading={applying}
+              aria-busy={applying}
+              onClick={() => void refreshApp()}
+            >
+              {t(applying ? 'appUpdate.updating' : 'appUpdate.refresh')}
             </Button>
             <IconButton label={t('appUpdate.dismiss')} onClick={dismiss} className="absolute end-1 top-1 !size-11 sm:static sm:-me-1">
               <X className="size-[18px]" />

@@ -1,23 +1,58 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The real "virtual:pwa-register" only exists in a built app; here it just hands us the callbacks and an updateSW spy.
+// The real "virtual:pwa-register" only exists in a built app; here it just hands us the callbacks.
 interface RegisterOpts {
   immediate?: boolean;
   onNeedRefresh?: () => void;
+  onNeedReload?: () => void;
   onRegisteredSW?: (url: string, reg: ServiceWorkerRegistration | undefined) => void;
 }
-const h = vi.hoisted(() => ({ opts: null as null | RegisterOpts, updateSW: null as unknown as ReturnType<typeof import('vitest').vi.fn> }));
+const h = vi.hoisted(() => ({ opts: null as null | RegisterOpts }));
 vi.mock('virtual:pwa-register', () => ({
   registerSW: vi.fn((opts: RegisterOpts) => {
     h.opts = opts;
-    return h.updateSW;
+    return vi.fn();
   }),
 }));
 
-import { CHECK_EVERY_MS, CHECK_THROTTLE_MS, refreshApp, startAppUpdate, useAppUpdate } from './appUpdate';
+import {
+  CHECK_EVERY_MS,
+  CHECK_THROTTLE_MS,
+  DOWNLOAD_TIMEOUT_MS,
+  SWITCH_TIMEOUT_MS,
+  pageActions,
+  refreshApp,
+  startAppUpdate,
+  useAppUpdate,
+} from './appUpdate';
+
+class FakeWorker extends EventTarget {
+  postMessage = vi.fn();
+  constructor(public state: string = 'installed') {
+    super();
+  }
+  setState(state: string) {
+    this.state = state;
+    this.dispatchEvent(new Event('statechange'));
+  }
+}
+class FakeRegistration extends EventTarget {
+  waiting: FakeWorker | null = null;
+  installing: FakeWorker | null = null;
+  active: FakeWorker | null = new FakeWorker('activated');
+  update = vi.fn().mockResolvedValue(undefined);
+}
+class FakeContainer extends EventTarget {
+  controller: FakeWorker | null = null;
+  registration: FakeRegistration | undefined;
+  getRegistration = vi.fn(async () => this.registration);
+}
 
 let stop: () => void;
-let registration: { update: ReturnType<typeof vi.fn>; waiting: unknown };
+let reg: FakeRegistration;
+let container: FakeContainer;
+let reload: ReturnType<typeof vi.fn>;
+let online = true;
 
 function setVisibility(state: 'visible' | 'hidden') {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
@@ -25,61 +60,111 @@ function setVisibility(state: 'visible' | 'hidden') {
 async function settle() {
   await vi.advanceTimersByTimeAsync(0);
 }
-async function boot() {
+/** Start the updater as a page that is controlled by `reg.active` (the usual case) or not controlled at all. */
+async function boot(controlled = true) {
+  if (controlled) container.controller = reg.active;
   stop = startAppUpdate();
-  h.opts!.onRegisteredSW!('/sw.js', registration as unknown as ServiceWorkerRegistration);
+  h.opts!.onRegisteredSW!('/sw.js', reg as unknown as ServiceWorkerRegistration);
   await settle();
 }
+/** A new version finished downloading and waits. */
+function newVersionWaiting() {
+  const w = new FakeWorker('installed');
+  reg.waiting = w;
+  return w;
+}
+const state = () => useAppUpdate.getState();
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-01-01T10:00:00Z'));
-  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {} });
-  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
+  online = true;
+  container = new FakeContainer();
+  reg = new FakeRegistration();
+  container.registration = reg;
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: container });
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
   setVisibility('visible');
   h.opts = null;
-  h.updateSW = vi.fn().mockResolvedValue(undefined);
-  registration = { update: vi.fn().mockResolvedValue(undefined), waiting: null };
-  useAppUpdate.setState({ ready: false, dismissed: false });
+  reload = vi.fn();
+  vi.spyOn(pageActions, 'reload').mockImplementation(reload as () => void);
+  useAppUpdate.setState({ ready: false, dismissed: false, applying: false, problem: null });
 });
 afterEach(() => {
   stop?.();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, 'serviceWorker');
   Reflect.deleteProperty(document, 'visibilityState');
 });
 
-describe('app update: store', () => {
-  it('registers with immediate:true and is not ready at first', async () => {
+describe('app update: when the message shows', () => {
+  it('registers with immediate:true, is quiet at first, and switches the helper reload off', async () => {
     await boot();
     expect(h.opts?.immediate).toBe(true);
-    expect(useAppUpdate.getState()).toMatchObject({ ready: false, dismissed: false });
+    expect(typeof h.opts?.onNeedReload).toBe('function');
+    expect(state()).toMatchObject({ ready: false, dismissed: false, applying: false, problem: null });
   });
 
-  it('becomes ready when the browser reports a waiting version', async () => {
+  it('shows it when a version is really waiting', async () => {
     await boot();
+    newVersionWaiting();
     h.opts!.onNeedRefresh!();
-    expect(useAppUpdate.getState().ready).toBe(true);
+    expect(state().ready).toBe(true);
   });
 
-  it('dismiss hides it, and the next need-refresh shows it again', async () => {
+  it('does NOT show it when the browser reports a new version but nothing is waiting', async () => {
     await boot();
     h.opts!.onNeedRefresh!();
-    useAppUpdate.getState().dismiss();
-    expect(useAppUpdate.getState()).toMatchObject({ ready: true, dismissed: true });
+    expect(state().ready).toBe(false);
+  });
+
+  it('a version already waiting when the app starts shows it at once', async () => {
+    newVersionWaiting();
+    await boot();
+    expect(state().ready).toBe(true);
+  });
+
+  it('hides it again when the waiting version is replaced by nothing (redundant)', async () => {
+    await boot();
+    reg.waiting = new FakeWorker('installed');
     h.opts!.onNeedRefresh!();
-    expect(useAppUpdate.getState()).toMatchObject({ ready: true, dismissed: false });
+    expect(state().ready).toBe(true);
+    reg.waiting = null;
+    h.opts!.onNeedRefresh!();
+    expect(state()).toMatchObject({ ready: false, dismissed: false });
+  });
+
+  it('shows it when an update finishes downloading (updatefound -> installed)', async () => {
+    await boot();
+    const w = new FakeWorker('installing');
+    reg.installing = w;
+    reg.dispatchEvent(new Event('updatefound'));
+    reg.installing = null;
+    reg.waiting = w;
+    w.setState('installed');
+    expect(state().ready).toBe(true);
+  });
+
+  it('dismiss hides it, and the next report of a waiting version shows it again', async () => {
+    await boot();
+    newVersionWaiting();
+    h.opts!.onNeedRefresh!();
+    state().dismiss();
+    expect(state()).toMatchObject({ ready: true, dismissed: true });
+    h.opts!.onNeedRefresh!();
+    expect(state()).toMatchObject({ ready: true, dismissed: false });
   });
 
   it('after dismiss, a later check that finds a waiting version shows it again', async () => {
     await boot();
+    newVersionWaiting();
     h.opts!.onNeedRefresh!();
-    useAppUpdate.getState().dismiss();
-    registration.waiting = {};
+    state().dismiss();
     await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
     window.dispatchEvent(new Event('focus'));
     await settle();
-    expect(useAppUpdate.getState().dismissed).toBe(false);
+    expect(state().dismissed).toBe(false);
   });
 
   it('a check that finds nothing new does not show the message', async () => {
@@ -87,92 +172,261 @@ describe('app update: store', () => {
     await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
     window.dispatchEvent(new Event('focus'));
     await settle();
-    expect(useAppUpdate.getState().ready).toBe(false);
+    expect(state().ready).toBe(false);
+  });
+});
+
+describe('app update: Refresh', () => {
+  it('with a waiting version: sends SKIP_WAITING to it and reloads once when the browser hands the page over', async () => {
+    await boot();
+    const w = newVersionWaiting();
+    h.opts!.onNeedRefresh!();
+    expect(reload).not.toHaveBeenCalled();
+
+    const done = refreshApp();
+    await done;
+    expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    expect(state().applying).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+
+    container.dispatchEvent(new Event('controllerchange'));
+    container.dispatchEvent(new Event('controllerchange'));
+    await vi.advanceTimersByTimeAsync(SWITCH_TIMEOUT_MS * 2);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('refreshApp calls updateSW(true) (activate and reload) and nothing reloads before that', async () => {
+  it('a double tap sends one message and reloads once', async () => {
     await boot();
-    h.opts!.onNeedRefresh!();
-    expect(h.updateSW).not.toHaveBeenCalled();
-    refreshApp();
-    expect(h.updateSW).toHaveBeenCalledWith(true);
+    const w = newVersionWaiting();
+    const a = refreshApp();
+    const b = refreshApp();
+    await Promise.all([a, b]);
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
+    container.dispatchEvent(new Event('controllerchange'));
+    await vi.advanceTimersByTimeAsync(SWITCH_TIMEOUT_MS * 2);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('with nothing waiting: checks the server, and when the version has downloaded switches it on and reloads', async () => {
+    await boot();
+    reg.update.mockClear();
+    const next = new FakeWorker('installed');
+    reg.update.mockImplementation(async () => {
+      reg.waiting = next;
+    });
+    await refreshApp();
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    expect(next.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('with nothing waiting and a download still running: waits for it, then switches it on', async () => {
+    await boot();
+    const next = new FakeWorker('installing');
+    reg.update.mockImplementation(async () => {
+      reg.installing = next;
+    });
+    const run = refreshApp();
+    await settle();
+    expect(next.postMessage).not.toHaveBeenCalled();
+    reg.installing = null;
+    reg.waiting = next;
+    next.setState('installed');
+    await run;
+    expect(next.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('with nothing new anywhere: just reloads (the newest is what is already there)', async () => {
+    await boot();
+    await refreshApp();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('timeout fallback: if the browser never hands the page over, it reloads anyway after a few seconds', async () => {
+    await boot();
+    const w = newVersionWaiting();
+    await refreshApp();
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(SWITCH_TIMEOUT_MS - 1);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a page opened without any worker (hard reload): the switched-on version is offered, and Refresh reloads straight onto it', async () => {
+    await boot(false);
+    const w = new FakeWorker('installing');
+    reg.installing = w;
+    reg.dispatchEvent(new Event('updatefound'));
+    // With no page to wait for, the new version switches itself on and never "waits".
+    reg.installing = null;
+    const old = reg.active;
+    reg.active = w;
+    w.setState('activated');
+    expect(old).not.toBe(w);
+    expect(state().ready).toBe(true);
+    reg.update.mockClear();
+    await refreshApp();
+    expect(reg.update).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('offline with nothing downloaded: says so, does not reload, and can be tried again', async () => {
+    await boot();
+    online = false;
+    useAppUpdate.setState({ ready: true });
+    await refreshApp();
+    expect(state()).toMatchObject({ applying: false, problem: 'offline' });
+    expect(reg.update).toHaveBeenCalledTimes(1); // only the check on start
+    expect(reload).not.toHaveBeenCalled();
+    online = true;
+    await refreshApp();
+    expect(state().problem).toBeNull();
+  });
+
+  it('offline but the new version is already downloaded: still switches it on (no internet needed)', async () => {
+    await boot();
+    online = false;
+    const w = newVersionWaiting();
+    await refreshApp();
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
+    expect(state().problem).toBeNull();
+  });
+
+  it('a failing server check says "offline" or "failed" and never throws', async () => {
+    await boot();
+    reg.update.mockRejectedValueOnce(new Error('boom'));
+    await expect(refreshApp()).resolves.toBeUndefined();
+    expect(state()).toMatchObject({ applying: false, problem: 'failed' });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a download that never finishes ends with a message, not a frozen button', async () => {
+    await boot();
+    const next = new FakeWorker('installing');
+    reg.update.mockImplementation(async () => {
+      reg.installing = next;
+    });
+    const run = refreshApp();
+    await vi.advanceTimersByTimeAsync(DOWNLOAD_TIMEOUT_MS + 1);
+    await run;
+    expect(state()).toMatchObject({ applying: false, problem: 'failed' });
+  });
+
+  it('a waiting version that has already gone redundant when Refresh is tapped just reloads', async () => {
+    await boot();
+    const w = newVersionWaiting();
+    w.postMessage.mockImplementation(() => {
+      throw new Error('InvalidStateError');
+    });
+    await refreshApp();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('app update: several windows', () => {
+  it('another window switched the new version on: this page is old, so the message shows, and nothing reloads by itself', async () => {
+    await boot();
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(state().ready).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+    await refreshApp();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('the helper reload-on-takeover is a no-op (it would reload every window at once)', async () => {
+    await boot();
+    h.opts!.onNeedReload!();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('the very first install claiming a page that had no worker is not an update', async () => {
+    reg.active = null;
+    await boot(false);
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(state().ready).toBe(false);
   });
 });
 
 describe('app update: when it checks', () => {
   it('checks once on start', async () => {
     await boot();
-    expect(registration.update).toHaveBeenCalledTimes(1);
+    expect(reg.update).toHaveBeenCalledTimes(1);
   });
 
   it('two focus events within 5 minutes make one check; after 5 minutes another', async () => {
     await boot();
-    registration.update.mockClear();
+    reg.update.mockClear();
     await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
     window.dispatchEvent(new Event('focus'));
     await vi.advanceTimersByTimeAsync(60 * 1000);
     window.dispatchEvent(new Event('focus'));
     await settle();
-    expect(registration.update).toHaveBeenCalledTimes(1);
+    expect(reg.update).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
     window.dispatchEvent(new Event('focus'));
     await settle();
-    expect(registration.update).toHaveBeenCalledTimes(2);
+    expect(reg.update).toHaveBeenCalledTimes(2);
   });
 
   it('checks when the tab becomes visible, but not when it is hidden', async () => {
     await boot();
-    registration.update.mockClear();
+    reg.update.mockClear();
     await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
     setVisibility('hidden');
     document.dispatchEvent(new Event('visibilitychange'));
     await settle();
-    expect(registration.update).not.toHaveBeenCalled();
+    expect(reg.update).not.toHaveBeenCalled();
     setVisibility('visible');
     document.dispatchEvent(new Event('visibilitychange'));
     await settle();
-    expect(registration.update).toHaveBeenCalledTimes(1);
+    expect(reg.update).toHaveBeenCalledTimes(1);
   });
 
   it('checks when the network comes back, but not while offline', async () => {
     await boot();
-    registration.update.mockClear();
+    reg.update.mockClear();
     await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
-    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+    online = false;
     window.dispatchEvent(new Event('focus'));
     await settle();
-    expect(registration.update).not.toHaveBeenCalled();
-    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
+    expect(reg.update).not.toHaveBeenCalled();
+    online = true;
     window.dispatchEvent(new Event('online'));
     await settle();
-    expect(registration.update).toHaveBeenCalledTimes(1);
+    expect(reg.update).toHaveBeenCalledTimes(1);
   });
 
   it('checks every 30 minutes while the app stays open', async () => {
     await boot();
-    registration.update.mockClear();
+    reg.update.mockClear();
     await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
-    expect(registration.update).toHaveBeenCalledTimes(1);
+    expect(reg.update).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
-    expect(registration.update).toHaveBeenCalledTimes(2);
+    expect(reg.update).toHaveBeenCalledTimes(2);
   });
 
   it('a failing check never throws and the next one still runs', async () => {
     await boot();
-    registration.update.mockRejectedValueOnce(new Error('offline'));
+    reg.update.mockRejectedValueOnce(new Error('offline'));
     await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
     await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
-    expect(registration.update).toHaveBeenCalledTimes(3);
+    expect(reg.update).toHaveBeenCalledTimes(3);
   });
 
   it('stop() removes the listeners and the timer', async () => {
     await boot();
-    registration.update.mockClear();
+    reg.update.mockClear();
     stop();
     await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
     window.dispatchEvent(new Event('focus'));
+    container.dispatchEvent(new Event('controllerchange'));
     await settle();
-    expect(registration.update).not.toHaveBeenCalled();
+    expect(reg.update).not.toHaveBeenCalled();
+    expect(state().ready).toBe(false);
   });
 
   it('does nothing where there are no service workers', async () => {
