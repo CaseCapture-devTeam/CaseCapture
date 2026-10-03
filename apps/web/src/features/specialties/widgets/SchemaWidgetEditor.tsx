@@ -18,6 +18,8 @@ import {
   addGroup,
   fieldNorm,
   formatNumber,
+  localUnit,
+  normTextOf,
   interpret,
   moveGroup,
   parseNumber,
@@ -142,7 +144,7 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet }: { f: NumberField | 
           onChange={(e) => change(e.target.value)}
           className={cx('pe-14 text-start tabular-nums', calc && 'placeholder:italic placeholder:text-ink-2', bad && 'border-danger focus:border-danger focus:ring-danger/20')}
         />
-        {f.unit && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] font-semibold text-ink-3">{f.unit}</span>}
+        {f.unit && <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-[13px] font-semibold text-ink-3">{localUnit(f.unit, lang)}</span>}
       </div>
       <div id={`${id}-help`} className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
         {bad ? (
@@ -400,7 +402,7 @@ function ReadOnlyValue({ f, r, lang }: { f: ComputedField; r: FieldResult; lang:
         ) : (
           <span className="text-[13px] text-ink-3">{t('widgets.repeat.waiting')}</span>
         )}
-        {r.normText && r.filled && <span className="text-[12.5px] text-ink-3">{t('widgets.norm', { value: isolate(r.normText) })}</span>}
+        {r.normText && r.filled && <span className="text-[12.5px] text-ink-3">{t('widgets.norm', { value: isolate(normTextOf(r, lang)) })}</span>}
         {r.filled && <NormBasis basis={r.normBasis} label={r.normLabel} lang={lang} />}
       </div>
       {r.interpretation && <p className="text-[13px] font-semibold text-ink">{pick(r.interpretation, lang)}</p>}

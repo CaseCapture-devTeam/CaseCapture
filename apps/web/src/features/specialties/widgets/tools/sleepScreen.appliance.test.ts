@@ -102,7 +102,7 @@ describe('titration log', () => {
     expect(heads).toEqual(['Visit 1: 2026-03-01 · 2 mm', 'Visit 2: 2026-03-15 · 4.5 mm', 'Visit 3: 2026-04-05 · 6 mm']);
     expect(JSON.stringify(rows)).toContain('Jaw or joint pain, More saliva');
     const ar = JSON.stringify(toTable(SLEEP_SCHEMA, { titrationLog: log }, 'ar').rows);
-    expect(ar).toContain('الزيارة 2: 2026-03-15 · 4.5 mm');
+    expect(ar).toContain('الزيارة 2: 2026-03-15 · 4.5 مم');
     expect(ar).toContain('ألم في الفك أو المفصل، زيادة اللعاب');
   });
 

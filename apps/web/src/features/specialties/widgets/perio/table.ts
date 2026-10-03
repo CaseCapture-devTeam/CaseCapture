@@ -53,8 +53,8 @@ export function summaryRows(data: PerioChartData, teeth: readonly string[], syst
     row('bop', both('Bleeding on probing', 'النزف عند الجس'), both(`${whole(s.bopPct)}% (${s.sitesBop} of ${s.sitesProbed} sites)`, `${whole(s.bopPct)}% (${s.sitesBop} من ${s.sitesProbed} موضعًا)`), (s.bopPct ?? 0) >= PERIO_NORMS.bop.healthyBelowPct);
     row('sites4', both('Sites 4 mm or more', 'مواضع 4 مم أو أكثر'), both(`${s.sites4} (${whole(s.pct4)}%)`), s.sites4 > 0);
     row('sites6', both('Sites 6 mm or more', 'مواضع 6 مم أو أكثر'), both(`${s.sites6} (${whole(s.pct6)}%)`), s.sites6 > 0);
-    row('mean', both('Mean probing depth', 'متوسط عمق الجس'), both(`${s.meanPd} mm`));
-    if (s.deepest) row('deepest', both('Deepest site', 'أعمق موضع'), both(deepestText(s.deepest, num)), s.deepest.pd >= PERIO_NORMS.pd.deep);
+    row('mean', both('Mean probing depth', 'متوسط عمق الجس'), both(`${s.meanPd} mm`, `${s.meanPd} مم`));
+    if (s.deepest) row('deepest', both('Deepest site', 'أعمق موضع'), both(deepestText(s.deepest, num), deepestText(s.deepest, num, 'ar')), s.deepest.pd >= PERIO_NORMS.pd.deep);
   }
   if (s.mobility.length) row('mobility', both('Tooth mobility (grade)', 'حركة الأسنان (الدرجة)'), both(s.mobility.map((m) => `${num(m.tooth)}: ${m.grade}`).join(' · ')), s.mobility.some((m) => m.grade >= 2));
   if (s.furcation.length) row('furcation', both('Furcation involvement (degree)', 'إصابة التشعب (الدرجة)'), both(s.furcation.map((f) => `${num(f.tooth)}: ${ROMAN[f.degree]}`).join(' · ')), s.furcation.some((f) => f.degree >= 2));
@@ -112,7 +112,7 @@ export function archRows(data: PerioChartData, teeth: readonly string[], arch: '
   if (s.sitesProbed > 0) {
     rows.push({ key: 'bop', label: both(`Bleeding (${label})`, `النزف (${arch === 'upper' ? 'العلوي' : 'السفلي'})`), value: both(`${whole(s.bopPct)}%`), flag: (s.bopPct ?? 0) >= PERIO_NORMS.bop.healthyBelowPct });
     rows.push({ key: 'sites4', label: both(`Sites 4 mm or more (${label})`, `مواضع 4 مم فأكثر (${arch === 'upper' ? 'العلوي' : 'السفلي'})`), value: both(`${s.sites4} (${whole(s.pct4)}%)`), flag: s.sites4 > 0 });
-    if (s.deepest) rows.push({ key: 'deepest', label: both(`Deepest (${label})`, `الأعمق (${arch === 'upper' ? 'العلوي' : 'السفلي'})`), value: both(deepestText(s.deepest, num)), flag: s.deepest.pd >= PERIO_NORMS.pd.deep });
+    if (s.deepest) rows.push({ key: 'deepest', label: both(`Deepest (${label})`, `الأعمق (${arch === 'upper' ? 'العلوي' : 'السفلي'})`), value: both(deepestText(s.deepest, num), deepestText(s.deepest, num, 'ar')), flag: s.deepest.pd >= PERIO_NORMS.pd.deep });
   }
   return rows;
 }

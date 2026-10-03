@@ -1,4 +1,5 @@
 /** The numbers of a periodontal chart: sites probed, bleeding, pockets, deepest site, mobility and furcation. Pure and tested. */
+import { localUnit, type Lang } from '../schema';
 import { PERIO_NORMS } from '../norms.perio';
 import { SITES, siteName, type PerioChartData, type SiteIndex } from './model';
 import { isUpper } from '../teeth/numbering';
@@ -113,6 +114,6 @@ export function summarizePerio(data: PerioChartData, teeth: readonly string[]): 
 }
 
 /** "16 DB · 7 mm": where the deepest site is, for a sentence or a table cell (`numbered` turns a tooth number into the chart's system). */
-export function deepestText(d: DeepestSite, numbered: (fdi: string) => string): string {
-  return `${numbered(d.tooth)} ${siteName(d.site, isUpper(d.tooth))} · ${d.pd} mm`;
+export function deepestText(d: DeepestSite, numbered: (fdi: string) => string, lang: Lang = 'en'): string {
+  return `${numbered(d.tooth)} ${siteName(d.site, isUpper(d.tooth))} · ${d.pd} ${localUnit('mm', lang)}`;
 }
