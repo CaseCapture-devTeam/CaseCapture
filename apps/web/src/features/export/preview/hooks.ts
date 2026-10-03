@@ -47,19 +47,29 @@ export function useBlobUrls(items: { id: string; blob: Blob | null | undefined }
 
 /* ---------- scheduling ---------- */
 
-type IdleHandle = { kind: 'idle'; id: number } | { kind: 'timeout'; id: ReturnType<typeof setTimeout> };
+export type IdleHandle = { kind: 'idle'; id: number } | { kind: 'timeout'; id: ReturnType<typeof setTimeout> };
 
 /** Run `fn` when the browser is idle (or soon after paint where idle callbacks do not exist). */
-function whenIdle(fn: () => void): IdleHandle {
+export function whenIdle(fn: () => void): IdleHandle {
   if (typeof requestIdleCallback === 'function') return { kind: 'idle', id: requestIdleCallback(fn, { timeout: 1200 }) };
   return { kind: 'timeout', id: setTimeout(fn, 0) };
 }
-function cancelIdle(h: IdleHandle | null) {
+export function cancelIdle(h: IdleHandle | null) {
   if (!h) return;
   if (h.kind === 'idle') {
     if (typeof cancelIdleCallback === 'function') cancelIdleCallback(h.id);
   }
   else clearTimeout(h.id);
+}
+
+/**
+ * Everything about the case that can change a slide. Bookkeeping (save time, status, charge memory) and the settings that only
+ * matter to the PowerPoint transitions or the web page (formats, motion, fonts...) are left out.
+ */
+export function previewCaseKey(c: CaseRecord): string {
+  const { theme, design, lang, style } = c.output;
+  const bookkeeping = { updatedAt: 0, createdAt: 0, deletedAt: null, exportedAt: null, sharedAt: null, driveFolderId: null, driveSyncedAt: null, countedAt: null, charge: null, status: 'draft' as const, tags: [] as string[] };
+  return hashString(JSON.stringify({ ...c, ...bookkeeping, output: { theme, design, lang, style } }));
 }
 
 /* ---------- the preview deck ---------- */
@@ -99,18 +109,15 @@ export function usePreviewDeck({ c, sp, photos, brand, watermark = null, enabled
 
   // Everything about the case that can change a slide. Bookkeeping (save time, status, charge memory) and the settings
   // that only matter to the PowerPoint transitions or the web page (formats, motion, fonts…) are left out.
-  const caseKey = useMemo(() => {
-    const { theme, design, lang } = c.output;
-    const bookkeeping = { updatedAt: 0, createdAt: 0, deletedAt: null, exportedAt: null, sharedAt: null, driveFolderId: null, driveSyncedAt: null, countedAt: null, charge: null, status: 'draft' as const, tags: [] as string[] };
-    return hashString(JSON.stringify({ ...c, ...bookkeeping, output: { theme, design, lang } }));
-  }, [c]);
+  const caseKey = useMemo(() => previewCaseKey(c), [c]);
   const spKey = useMemo(() => hashString(JSON.stringify(sp)), [sp]);
   const logoKey = useMemo(() => hashString(brand?.logoDataUrl ?? ''), [brand?.logoDataUrl]);
   const photoKey = useMemo(
     () => photos.map((p) => `${p.id}:${p.order}:${p.category}:${p.cover ? 1 : 0}:${p.w}x${p.h}:${thumbs?.get(p.id) ?? ''}`).join('|'),
     [photos, thumbs],
   );
-  const key = `${caseKey}.${spKey}.${photoKey}.${brand?.clinic ?? ''}.${brand?.doctor ?? ''}.${logoKey}.${watermark ?? ''}`;
+  const paletteKey = brand?.palette ? `${brand.palette.primary}${brand.palette.accent}` : '';
+  const key = `${caseKey}.${spKey}.${photoKey}.${brand?.clinic ?? ''}.${brand?.doctor ?? ''}.${logoKey}.${paletteKey}.${watermark ?? ''}`;
 
   const [state, setState] = useState<{ deck: PreviewDeck | null; error: Error | null; building: boolean }>({ deck: null, error: null, building: false });
   const [nonce, setNonce] = useState(0);

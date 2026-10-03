@@ -2,7 +2,8 @@ import { justifyKey } from '@/domain/types';
 import { esc } from '@/lib/text';
 import { deckPhotoCats } from '@/features/specialties/catalog';
 import { blobToDataUrl } from '@/features/photos/service';
-import { catPhotos, type DeckContext } from '../context';
+import { beforeAfterPhotos, catPhotos, type DeckContext } from '../context';
+import { patientSteps, referenceLines } from '../pptx/deck';
 import { ISTYLES, WEB_FONTS } from '../styles';
 import { buildCaseHTML } from './buildCaseHtml';
 import { planDisplayRows } from '../planRows';
@@ -55,15 +56,8 @@ export async function caseHtmlData(ctx: DeckContext) {
   const { c, cats } = ctx;
   const dCat = cats.find((x) => x.kind === 'during');
   const fCat = cats.find((x) => x.kind === 'final');
-  const faceP = cats.filter((x) => x.kind === 'face').flatMap((x) => catPhotos(ctx, x.id));
-  const intraP = cats.filter((x) => x.kind === 'intra').flatMap((x) => catPhotos(ctx, x.id));
   const byId = (id: string) => ctx.photos.find((p) => p.id === id);
-  const beforeSel = c.beforeIds.map(byId).filter(Boolean);
-  const afterSel = c.afterIds.map(byId).filter(Boolean);
-  const autoBefore = faceP[0] || intraP[0] || (dCat ? catPhotos(ctx, dCat.id)[0] : undefined);
-  const autoAfter = fCat ? catPhotos(ctx, fCat.id)[0] : undefined;
-  const beforeArr = beforeSel.length ? beforeSel : autoBefore ? [autoBefore] : [];
-  const afterArr = afterSel.length ? afterSel : autoAfter ? [autoAfter] : [];
+  const { before: beforeArr, after: afterArr } = beforeAfterPhotos(ctx);
   const hero = c.heroId ? byId(c.heroId) : undefined;
   const hidden = new Set(c.slides.hidden);
 
@@ -80,7 +74,11 @@ export async function caseHtmlData(ctx: DeckContext) {
     why: r.caseType ? '' : r.values.map((v) => c.justify[justifyKey(r.label.trim(), v.trim())]).find(Boolean) || '',
   }));
 
-  const st = ISTYLES[c.output.istyle] ?? ISTYLES.aurora;
+  // The chosen export style decides the page look (ctx.web); a context without one (old callers) falls back to the web style picked.
+  const st = ctx.web ?? ISTYLES[c.output.istyle] ?? ISTYLES.aurora;
+  const look = ctx.look;
+  const patient = !!look?.patient;
+  const journal = !!look?.journal;
   // The style's own `name` must not overwrite the patient's name.
   const { name: _styleName, ...styleVars } = st;
   const fontId = c.output.ifont && c.output.ifont !== 'auto' ? c.output.ifont : st.titleFont;
@@ -101,24 +99,44 @@ export async function caseHtmlData(ctx: DeckContext) {
     gender: c.patient.gender,
     cc: c.patient.cc,
     doctor: ctx.doctor,
-    findings: c.findings.filter((f) => f.text).map((f) => ({ text: f.text, hl: f.flag })),
+    findings: patient ? [] : c.findings.filter((f) => f.text).map((f) => ({ text: f.text, hl: f.flag })),
     hero: { img: hero?.dataUrl ?? null, strip: ctx.photos.filter((p) => p.cover).map((p) => p.dataUrl) },
     before: beforeArr.map((p) => ({ src: p!.dataUrl })),
     after: afterArr.map((p) => ({ src: p!.dataUrl })),
-    gallery,
+    gallery: patient ? [] : gallery,
     galleryTitle: 'Case Documentation',
-    during: { label: dCat?.label ?? 'During Treatment', photos: dCat && !hidden.has('record:during') ? catPhotos(ctx, dCat.id).map((p) => ({ src: p.dataUrl, label: dCat.label })) : [] },
+    during: { label: dCat?.label ?? 'During Treatment', photos: dCat && !patient && !hidden.has('record:during') ? catPhotos(ctx, dCat.id).map((p) => ({ src: p.dataUrl, label: dCat.label })) : [] },
     final: { label: fCat?.label ?? 'Final Result', photos: fCat && !hidden.has('record:final') ? catPhotos(ctx, fCat.id).map((p) => ({ src: p.dataUrl, label: fCat.label })) : [] },
     problemTitle: c.slides.titles.problem || ctx.sp.titles.problem,
-    problem: hidden.has('problem') ? [] : ctx.problemCols.filter((x) => x.items.length),
+    problem: patient || hidden.has('problem') ? [] : ctx.problemCols.filter((x) => x.items.length),
     planTitle: c.slides.titles.plan || ctx.sp.titles.plan,
-    plan: hidden.has('plan') ? [] : plan,
-    stepsTitle: c.slides.titles.steps || ctx.sp.titles.steps,
-    steps: hidden.has('steps') ? [] : ctx.phases.filter((p) => p.items.length),
-    clinical: clinicalSections(ctx),
+    plan: patient || hidden.has('plan') ? [] : plan,
+    stepsTitle: c.slides.titles.steps || (patient ? ctx.L.whatWeDid : ctx.sp.titles.steps),
+    // Patient-friendly: the steps become a short bulleted "What we did" list; the clinical tables are left out.
+    steps: patient || hidden.has('steps') ? [] : ctx.phases.filter((p) => p.items.length),
+    stepsList: patient && !hidden.has('steps') ? patientSteps(ctx) : [],
+    clinical: patient ? [] : clinicalSections(ctx),
     clinicalPre: c.output?.lang === 'ar' ? 'السجلات' : 'Clinical',
     clinicalHeading: c.output?.lang === 'ar' ? 'السريرية' : 'Records',
     clinicalTitle: c.output?.lang === 'ar' ? 'السجلات السريرية' : 'Clinical records',
+    ...(look?.styleId
+      ? {
+          // Words of the page in the case's language once a style is chosen (older pages keep their English words).
+          thanks: ctx.L.thankYou,
+          tagBefore: ctx.L.before.toUpperCase(),
+          tagAfter: ctx.L.after.toUpperCase(),
+        }
+      : {}),
+    baHeading: patient ? `${ctx.L.before} · ${ctx.L.after}` : undefined,
+    patientLook: patient,
+    journal,
+    figureWord: ctx.L.figure,
+    references: journal ? referenceLines(ctx) : [],
+    referencesTitle: ctx.L.references,
+    frames: look?.dark ? 'thin' : '',
+    // The clinic's own mark (plan branding is already applied: the export passes no brand when the plan has none).
+    clinicName: ctx.brand?.clinic ?? '',
+    clinicLogo: ctx.brand?.logoDataUrl ?? '',
     motion: c.output.motion,
     arrange: c.output.arrange,
     bgfx: c.output.bgfx,

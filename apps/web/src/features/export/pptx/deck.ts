@@ -621,7 +621,7 @@ export interface DeckSection {
  * Build the deck against a target and report which slides each plan entry produced. With `includeHidden` the
  * hidden entries are drawn too (the review screen previews them dimmed); exports never pass it.
  */
-export function buildDeckSections(ctx: DeckContext, t: Target, opts: { includeHidden?: boolean } = {}): DeckSection[] {
+export function buildDeckSections(ctx: DeckContext, t: Target, opts: { includeHidden?: boolean; only?: string[] } = {}): DeckSection[] {
   ensureBaseMaster(ctx, t);
   FIGURES.set(t, { n: 0 });
   const sections: DeckSection[] = [];
@@ -635,6 +635,8 @@ export function buildDeckSections(ctx: DeckContext, t: Target, opts: { includeHi
   }
   for (const e of plan) {
     if (e.hidden && !opts.includeHidden) continue;
+    // The style samples only draw the cover.
+    if (opts.only && !opts.only.includes(e.id)) continue;
     const first = slideCount();
     SECTION_NO = numbers.get(e.id) ?? 0;
     try {
