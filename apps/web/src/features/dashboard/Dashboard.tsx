@@ -24,8 +24,7 @@ import { monthBounds, monthKey, monthSummary, previousMonth, shouldAutoShowSumma
 import { celebrate } from '@/features/engagement/celebrate';
 import { ProtectCard } from '@/features/drive/ProtectCard';
 import { useDriveAvailable } from '@/features/drive/available';
-import { KV as DRIVE_KV } from '@/features/drive/bookkeeping';
-import { shouldShowProtect } from '@/features/drive/protect';
+import { recordDismissal, shouldShowHomeOffer, useOfferState } from '@/features/drive/offer';
 import { isConnectedStatus, useDrive } from '@/features/drive/store';
 import { useFirstRunStory } from '@/features/howItWorks/autoShow';
 
@@ -48,6 +47,7 @@ export function Dashboard() {
   const driveStatus = useDrive((s) => s.status);
   const driveReady = useDrive((s) => s.ready);
   const driveConnected = isConnectedStatus(driveStatus);
+  const offer = useOfferState();
 
   const data = useLiveQuery(async () => {
     const cases = (await db.cases.orderBy('updatedAt').reverse().toArray()).filter((c) => !c.deletedAt);
@@ -74,7 +74,6 @@ export function Dashboard() {
     async () => ({
       dismissed: await kvGet<boolean>(CHECKLIST_DISMISSED_KEY, false),
       seen: await kvGet<string[]>(SUMMARY_SEEN_KEY, []),
-      protectDismissedAt: await kvGet<number | null>(DRIVE_KV.protectDismissedAt, null),
     }),
     [],
   );
@@ -105,9 +104,11 @@ export function Dashboard() {
     wasAllDone.current = checklist.allDone;
   }, [checklist, checklistOn, t]);
   const dismissChecklist = () => void kvSet(CHECKLIST_DISMISSED_KEY, true);
-  // "Protect your cases": a nudge to connect Google Drive, hidden for 14 days when dismissed.
-  const showProtect = !!flags && shouldShowProtect({ available: driveOn, ready: driveReady, status: driveStatus, caseCount: cases.length, dismissedAt: flags.protectDismissedAt, now: Date.now() });
-  const dismissProtect = () => void kvSet(DRIVE_KV.protectDismissedAt, Date.now());
+  // "Protect your cases": a gentle offer to connect Google Drive, after the third case or the first export. The shared rules in
+  // drive/offer.ts keep it away for 14 days after "Not now" and stop it after the third one.
+  const showProtect =
+    !!offer && !!data && shouldShowHomeOffer({ available: driveOn, ready: driveReady, status: driveStatus, state: offer, now: Date.now(), caseCount: cases.length, exportedCount: data.exported });
+  const dismissProtect = () => void recordDismissal();
   const openStep = (step: ChecklistStep) => {
     const path = stepPath(step);
     if (path) nav(path);
