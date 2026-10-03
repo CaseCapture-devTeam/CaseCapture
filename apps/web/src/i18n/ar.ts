@@ -6,10 +6,11 @@ import { accountExtra, appConfig, authExtra, legal, profile } from './console/mi
 import { driveI18n } from '@/features/drive/i18n';
 import { photoEditorI18n } from '@/features/photos/editor/i18n';
 import { templatesI18n } from '@/features/templates/i18n';
+import { howItWorksI18n } from '@/features/howItWorks/i18n';
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
-  nav: { menu: 'القائمة', main: 'التنقل الرئيسي', home: 'الرئيسية', cases: 'الحالات', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', admin: 'لوحة التحكم', account: 'الحساب والإعدادات', mode: 'المظهر: {{mode}}', language: 'اللغة: {{lang}}', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
+  nav: { menu: 'القائمة', main: 'التنقل الرئيسي', home: 'الرئيسية', cases: 'الحالات', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', howItWorks: 'كيف يعمل', admin: 'لوحة التحكم', account: 'الحساب والإعدادات', mode: 'المظهر: {{mode}}', language: 'اللغة: {{lang}}', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
   install: {
     title: 'ثبّت التطبيق', hint: 'يفتح أسرع ويعمل بدون إنترنت.', cta: 'تثبيت', done: 'تم تثبيت CaseCapture',
     why: 'أضف CaseCapture إلى هذا الجهاز وافتحه مثل أي تطبيق آخر.',
@@ -40,6 +41,7 @@ const ar = {
     emptyTitle: 'أول حالة لك على بُعد دقيقتين',
     emptyBody: 'أضف الصور واختر بعض الخيارات، وسيُنشئ كيس كابتشر ملف باوربوينت وPDF وصفحة ويب تفاعلية.',
     privacy: 'صور وبيانات مرضاك تبقى على هذا الجهاز (وفي جوجل درايف الخاص بك إن قمت بربطه).',
+    seeHow: 'شاهد كيف يعمل',
   },
   library: {
     title: 'الحالات', subtitle: '{{count}} حالة', searchPh: 'ابحث بالاسم أو الشكوى أو الوسم…',
@@ -268,6 +270,7 @@ const ar = {
   drive: driveI18n.ar,
   photoEditor: photoEditorI18n.ar,
   specialtyTemplates: templatesI18n.ar,
+  howItWorks: howItWorksI18n.ar,
   sync: {
     title: 'حالة المزامنة',
     synced: 'كل شيء متزامن', waiting: '{{count}} بانتظار الإرسال', syncing: 'جارٍ المزامنة…', offline: 'بدون إنترنت', paused: 'متوقفة', backupIssue: 'مشكلة في النسخ الاحتياطي',

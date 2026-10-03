@@ -28,6 +28,7 @@ import VerifyEmailPage from './features/auth/VerifyEmailPage';
 import UnsubscribePage from './features/auth/UnsubscribePage';
 import StaffInvitePage from './features/auth/StaffInvitePage';
 import LegalPage from './features/legal/LegalPage';
+import { PublicWhenSignedOut } from './features/howItWorks/PublicWhenSignedOut';
 import { startAppConfig } from './features/appconfig/store';
 import { startInstall } from './features/install/store';
 import { startContent } from './features/content/store';
@@ -39,6 +40,8 @@ import { AdminHome } from './features/admin/AdminHome';
 const Library = lazy(() => import('./features/cases/Library'));
 const Editor = lazy(() => import('./features/cases/editor/Editor'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
+// The animated "How it works" story: its own chunk, only fetched when someone opens it.
+const HowItWorksPage = lazy(() => import('./features/howItWorks/HowItWorksPage'));
 const SubscriptionPage = lazy(() => import('./features/subscription/SubscriptionPage'));
 // Where Google sends the dentist back after they connect their Drive (a full-page return, so it is a route of the signed-in app).
 const OAuthDrivePage = lazy(() => import('./features/drive/OAuthDrivePage'));
@@ -91,6 +94,9 @@ function Root() {
   );
 }
 
+/** Pages of the signed-in app that anyone may open without signing in (they then show on their own, outside the app). */
+const PUBLIC_IN_APP = ['/how-it-works'];
+
 const router = createBrowserRouter([
   {
     // Anything that goes wrong while drawing a route lands on the friendly recovery screen, never a dead page.
@@ -111,7 +117,13 @@ function routes(): RouteObject[] {
   { path: '/staff-invite', element: <StaffInvitePage /> },
   { path: '/legal/:doc', element: <LegalPage /> },
   {
-    element: <AuthGate>{(userId) => <Root key={userId} />}</AuthGate>,
+    // "/how-it-works" is public too, like the pages above. It is one page that lives inside the signed-in app (side menu stays for a
+    // dentist who is signed in, no remount of the app); a visitor who is signed out gets the same page full-screen instead of the login.
+    element: (
+      <PublicWhenSignedOut paths={PUBLIC_IN_APP} publicPage={page(<HowItWorksPage standalone />)}>
+        <AuthGate>{(userId) => <Root key={userId} />}</AuthGate>
+      </PublicWhenSignedOut>
+    ),
     children: [
       { path: '/oauth/drive', element: page(<OAuthDrivePage />) },
       // The dentist's app: side rail + pages.
@@ -127,6 +139,7 @@ function routes(): RouteObject[] {
           { path: '/cases/:id/:step?', element: page(<Editor />) },
           { path: '/settings/:tab?', element: page(<SettingsPage />) },
           { path: '/subscription', element: page(<SubscriptionPage />) },
+          { path: '/how-it-works', element: page(<HowItWorksPage />) },
         ],
       },
       // The Owner Console: its own layout (sidebar, top bar, search). Every page checks permissions again on the server.
