@@ -24,10 +24,20 @@ export const PERIO_NORMS = {
   gingivitisMaxPd: 3,
   /** Share of teeth: below = localized, from = generalized (Tonetti 2018). */
   extentGeneralizedFromPct: 30,
-  /** Periodontitis case definition at buccal / oral sites: attachment loss of at least `cal` mm with a pocket of at least `pd` mm (deeper than 3) on `teeth` or more teeth. */
-  caseDefinition: { teeth: 2, cal: 3, pd: 4 },
+  /**
+   * Periodontitis case definition (EFP/AAP 2018, Tonetti 2018 and Papapanou 2018): EITHER interdental attachment loss detectable at
+   * `interdentalTeeth` or more NON-ADJACENT teeth (`interdentalCalMin` mm or more is read as "detectable": Stage I starts at 1 mm),
+   * OR buccal / oral attachment loss of at least `cal` mm with a pocket of at least `pd` mm (deeper than 3) on `teeth` or more teeth.
+   */
+  caseDefinition: { teeth: 2, cal: 3, pd: 4, interdentalTeeth: 2, interdentalCalMin: 1 },
   /** Stage by the greatest interdental clinical attachment loss (mm): Stage I 1–2, II 3–4, III from 5. */
   stageByCal: { II: 3, III: 5 },
+  /**
+   * Stage by radiographic bone loss (Tonetti 2018, Table 4; "if CAL is not available, RBL should be used"), % of the root length at the worst
+   * tooth: Stage I below `II` (coronal third, under 15%), Stage II from `II` up to and including `III` (coronal third, 15–33%), Stage III from
+   * above `III` (extending to the middle third of the root and beyond).
+   */
+  stageByBoneLoss: { II: 15, III: 33 },
   /** Complexity factors that lift a stage (Tonetti 2018, Table 4). */
   complexity: { stage3Pd: 6, stage3Furcation: 2, stage4Mobility: 2 },
   /** Teeth lost because of periodontitis (Tonetti 2018, Table 4): 1 to 4 is a Stage III factor, 5 or more a Stage IV factor. */
@@ -44,8 +54,13 @@ export const PERIO_NORMS = {
   molarIncisor: { molars: ['16', '26', '36', '46'], incisors: ['11', '12', '21', '22', '31', '32', '41', '42'] },
   /** Diabetes: the HbA1c line between Grade B and Grade C (%), and smoking: cigarettes a day (Tonetti 2018, Table 5). */
   modifierLines: { hba1c: 7.0, cigarettes: 10 },
-  /** Recession entered in mm; 0 means "margin at the cemento-enamel junction", which is an answer, not a blank. */
+  /**
+   * Gingival margin position entered in mm below the cemento-enamel junction (recession): 0 means "margin at the CEJ", which is an answer,
+   * not a blank. A margin ABOVE the CEJ (healthy gingiva usually covers it) is entered as a negative number, down to `-maxCoronal`.
+   * Attachment loss = probing depth + this value, never below 0.
+   */
   maxRecession: 15,
+  maxCoronal: 10,
   /** Mobility (Miller 1950, as used by Laster et al. 1975) and furcation (Hamp et al. 1975) grades. */
   maxMobility: 3,
   maxFurcation: 3,
@@ -58,14 +73,26 @@ export const FURCATION_NOTE = 'Molars and upper premolars.';
 
 export const PERIO_WORDS = {
   title: both('Periodontal chart', 'مخطط اللثة'),
-  stageNeedsData: both('Stage: needs CAL or bone-loss data', 'المرحلة (Stage): تحتاج إلى بيانات فقدان الارتباط (CAL) أو فقدان العظم'),
+  stageNeedsData: both(
+    'Stage: needs interdental attachment loss (gingival margin positions) or radiographic bone loss; probing depth alone is not enough',
+    'المرحلة (Stage): تحتاج إلى فقدان الارتباط البيني (مواضع حافة اللثة) أو فقدان العظم الشعاعي؛ عمق الجس وحده لا يكفي',
+  ),
   gradeNeedsData: both('Grade: needs progression evidence (not derived from this chart)', 'الدرجة (Grade): تحتاج إلى دليل على التقدم (لا تُستنتج من هذا المخطط)'),
-  noCaseDefinition: both('The periodontitis case definition is not met on the entered data', 'لا ينطبق تعريف التهاب دواعم السن على البيانات المدخلة'),
+  noCaseDefinition: both(
+    'The periodontitis case definition is not met on the entered data (no interdental attachment loss at 2 or more non-adjacent teeth, and no buccal/oral loss of 3 mm or more with a pocket deeper than 3 mm at 2 or more teeth)',
+    'لا ينطبق تعريف التهاب دواعم السن على البيانات المدخلة (لا فقدان ارتباط بيني في سنّين متباعدين أو أكثر، ولا فقدان شدقي/فموي 3 مم أو أكثر مع جيب أعمق من 3 مم في سنّين أو أكثر)',
+  ),
   health: both('No pocket deeper than 3 mm and bleeding on fewer than 10% of sites', 'لا جيوب أعمق من 3 مم ونزف في أقل من 10% من المواضع'),
   gingivitisLocalized: both('Localized gingivitis pattern (bleeding on 10–30% of sites, no pocket deeper than 3 mm)', 'نمط التهاب لثة موضعي (نزف في 10–30% من المواضع ولا جيوب أعمق من 3 مم)'),
   gingivitisGeneralized: both('Generalized gingivitis pattern (bleeding on more than 30% of sites, no pocket deeper than 3 mm)', 'نمط التهاب لثة معمم (نزف في أكثر من 30% من المواضع ولا جيوب أعمق من 3 مم)'),
-  pocketsNeedCal: both('Pockets of 4 mm or more: the periodontitis case definition needs attachment-level data (enter recession, including 0)', 'جيوب بعمق 4 مم أو أكثر: تعريف التهاب دواعم السن يحتاج إلى مستوى الارتباط (أدخل الانحسار، حتى 0)'),
-  caseDefinitionMet: both('Buccal/oral attachment loss of 3 mm or more with pockets deeper than 3 mm on 2 or more teeth', 'فقدان ارتباط شدقي/فموي 3 مم أو أكثر مع جيوب أعمق من 3 مم في سنّين أو أكثر'),
+  pocketsNeedCal: both(
+    'Pockets of 4 mm or more: the periodontitis case definition needs attachment-level data (enter the gingival margin position: recession, 0 at the CEJ, a minus sign above it)',
+    'جيوب بعمق 4 مم أو أكثر: تعريف التهاب دواعم السن يحتاج إلى مستوى الارتباط (أدخل موضع حافة اللثة: انحسار، 0 عند الملتقى المينائي الملاطي، وبإشارة سالب إن كانت فوقه)',
+  ),
+  caseDefinitionMet: both(
+    'Periodontitis case definition met: interdental attachment loss at 2 or more non-adjacent teeth, or buccal/oral attachment loss of 3 mm or more with a pocket deeper than 3 mm at 2 or more teeth',
+    'تعريف التهاب دواعم السن متحقق: فقدان ارتباط بيني في سنّين متباعدين أو أكثر، أو فقدان ارتباط شدقي/فموي 3 مم أو أكثر مع جيب أعمق من 3 مم في سنّين أو أكثر',
+  ),
   localized: both('Localized', 'موضعي (Localized)'),
   generalized: both('Generalized', 'معمم (Generalized)'),
 } as const;
@@ -77,7 +104,15 @@ const joinTeeth = (teeth: readonly string[]) => teeth.join(', ');
 /** Sentences with numbers in them. Terms like "Stage" stay in English inside the Arabic text (owner decision). */
 export const PERIO_TEXT = {
   stageDerived: (n: 1 | 2 | 3, cal: number): L10n =>
-    both(`Stage ${ROMAN[n]} (greatest estimated interdental attachment loss ${cal} mm)`, `Stage ${ROMAN[n]} (أكبر فقدان ارتباط بيني مُقدَّر ${cal} مم)`),
+    both(`Stage ${ROMAN[n]} (greatest estimated interdental attachment loss ${cal} mm, from probing depth plus the margin position entered)`, `Stage ${ROMAN[n]} (أكبر فقدان ارتباط بيني مُقدَّر ${cal} مم، من عمق الجس مع موضع الحافة المُدخل)`),
+  stageByBone: (n: 1 | 2 | 3, bone: number, calStage?: 1 | 2 | 3): L10n =>
+    both(
+      `Stage ${ROMAN[n]} (radiographic bone loss ${bone}%${calStage ? `; the attachment loss entered so far already points to Stage ${ROMAN[calStage]}` : ''}; no complete interdental attachment loss entered)`,
+      `Stage ${ROMAN[n]} (فقدان العظم الشعاعي ${bone}%${calStage ? `؛ وفقدان الارتباط المُدخل حتى الآن يشير أصلًا إلى Stage ${ROMAN[calStage]}` : ''}؛ ولم يُدخل فقدان الارتباط البيني كاملًا)`,
+    ),
+  /** Added to a CAL-based stage when the radiographic bone loss points to another stage: the dentist checks both. */
+  stageBoneCheck: (n: 1 | 2 | 3, bone: number): L10n =>
+    both(`radiographic bone loss ${bone}% points to Stage ${ROMAN[n]}: please check the margin positions entered`, `فقدان العظم الشعاعي ${bone}% يشير إلى Stage ${ROMAN[n]}: يرجى مراجعة مواضع الحافة المُدخلة`),
   stageAtLeast: (n: 1 | 2 | 3, known: number, of: number): L10n =>
     both(`At least Stage ${ROMAN[n]} (recession entered on ${known} of ${of} teeth, so more loss may be missing)`, `Stage ${ROMAN[n]} على الأقل (الانحسار مُدخل لـ ${known} من ${of} أسنان، وقد يكون فقدان الارتباط أكبر)`),
   extent: (kind: 'localized' | 'generalized', teeth: number, of: number, pct: number): L10n =>
@@ -226,27 +261,35 @@ export const PERIO_NORM_ROWS: NormRow[] = [
   ),
   row(
     'caseDefinition',
-    'Periodontitis case definition (buccal / oral sites)',
+    'Periodontitis case definition (EFP/AAP 2018)',
     '',
     '',
     [
-      rule(`attachment loss ≥ ${P.caseDefinition.cal} mm with a pocket ≥ ${P.caseDefinition.pd} mm on ≥ ${P.caseDefinition.teeth} teeth`, PERIO_WORDS.caseDefinitionMet.en, 'flag'),
-      rule('pockets ≥ 4 mm but recession not entered', PERIO_WORDS.pocketsNeedCal.en, ''),
+      rule(`interdental attachment loss ≥ ${P.caseDefinition.interdentalCalMin} mm at ≥ ${P.caseDefinition.interdentalTeeth} non-adjacent teeth`, PERIO_WORDS.caseDefinitionMet.en, 'flag'),
+      rule(`buccal / oral attachment loss ≥ ${P.caseDefinition.cal} mm with a pocket ≥ ${P.caseDefinition.pd} mm on ≥ ${P.caseDefinition.teeth} teeth`, PERIO_WORDS.caseDefinitionMet.en, 'flag'),
+      rule('pockets ≥ 4 mm on 2 teeth but margin positions not entered', PERIO_WORDS.pocketsNeedCal.en, ''),
+      rule('margin positions entered on every probed tooth and neither arm met', PERIO_WORDS.noCaseDefinition.en, ''),
     ],
-    TONETTI,
+    `${TONETTI}; Papapanou et al. 2018 (J Periodontol 89 Suppl 1:S173–S182)`,
     [
-      'Attachment loss at a buccal or oral site = probing depth + recession entered for that surface. A surface with no recession entered is unknown, never assumed to be 0. The definition also requires that the loss is not due to non-periodontal causes; only the dentist can judge that.',
+      'Two arms, either one makes a case: (1) interdental clinical attachment loss detectable at 2 or more NON-ADJACENT teeth (two neighbouring teeth that share one interdental site count once), or (2) buccal / oral attachment loss of 3 mm or more with a pocket deeper than 3 mm at 2 or more teeth. Both arms exclude loss that is not periodontal in origin (for example trauma, a restoration margin, an endodontic lesion); only the dentist can judge that.',
+      'Attachment loss at a site = probing depth + the margin position entered for that surface (0 = margin at the CEJ, a minus sign = margin above the CEJ), never below 0. The chart has one margin value per surface, so the interdental sites of that surface use it (a stand-in). A surface with no value is unknown, never assumed to be 0.',
+      `“Detectable” interdental loss is read as ${P.caseDefinition.interdentalCalMin} mm or more (Stage I starts at 1 mm). The source papers do not give a number: see the review question.`,
     ],
   ),
   row(
     'stage',
-    'Stage (by greatest interdental attachment loss)',
-    'mm',
+    'Stage (interdental attachment loss, else radiographic bone loss)',
+    'mm / %',
     '',
     [
-      rule(`1 to ${P.stageByCal.II - 1}`, 'Stage I', '', ['Problem · Diagnosis: Periodontitis Stage I']),
-      rule(`${P.stageByCal.II} to ${P.stageByCal.III - 1}`, 'Stage II', '', ['Problem · Diagnosis: Stage II']),
-      rule(`≥ ${P.stageByCal.III}`, 'Stage III (Stage IV also needs complexity factors for complex rehabilitation, which this chart cannot judge)', '', ['Problem · Diagnosis: Stage III']),
+      rule(`interdental attachment loss 1 to ${P.stageByCal.II - 1} mm`, 'Stage I', '', ['Problem · Diagnosis: Periodontitis Stage I']),
+      rule(`interdental attachment loss ${P.stageByCal.II} to ${P.stageByCal.III - 1} mm`, 'Stage II', '', ['Problem · Diagnosis: Stage II']),
+      rule(`interdental attachment loss ≥ ${P.stageByCal.III} mm`, 'Stage III (Stage IV also needs complexity factors for complex rehabilitation, which this chart cannot judge)', '', ['Problem · Diagnosis: Stage III']),
+      rule(`no complete margin positions; radiographic bone loss < ${P.stageByBoneLoss.II}% (coronal third)`, 'Stage I (from bone loss)', '', ['Problem · Diagnosis: Periodontitis Stage I']),
+      rule(`no complete margin positions; radiographic bone loss ${P.stageByBoneLoss.II}–${P.stageByBoneLoss.III}% (coronal third)`, 'Stage II (from bone loss)', '', ['Problem · Diagnosis: Stage II']),
+      rule(`no complete margin positions; radiographic bone loss > ${P.stageByBoneLoss.III}% (middle third of the root and beyond)`, 'Stage III (from bone loss)', '', ['Problem · Diagnosis: Stage III']),
+      rule('neither complete margin positions nor bone loss', 'Stage: needs interdental attachment loss or radiographic bone loss; probing depth alone is not enough. No stage, no chip', ''),
       rule(`pocket ≥ ${P.complexity.stage3Pd} mm, or furcation grade ≥ ${P.complexity.stage3Furcation}`, 'Lifts the stage to at least III (complexity factors)', ''),
       rule(`mobility grade ≥ ${P.complexity.stage4Mobility}`, 'Listed as a Stage IV complexity factor; never sets Stage IV by itself', ''),
       rule(`teeth lost to periodontitis ${P.toothLoss.stage3From} to ${P.toothLoss.stage4From - 1}`, 'Lifts the stage to at least III (complexity factor)', ''),
@@ -254,10 +297,13 @@ export const PERIO_NORM_ROWS: NormRow[] = [
     ],
     TONETTI,
     [
-      'The stage is offered ONLY when recession (0 or more) is entered on both surfaces of every probed tooth. The attachment loss of an interdental site is estimated as its probing depth + the recession entered for that surface (a mid-surface recession stands in for the interdental one). If recession is missing the chart says "Stage: needs CAL or bone-loss data" and lists the complexity factors it found, without choosing a stage. If recession is partial it shows "at least Stage X" as text only, with no chip.',
+      'The stage is offered only when the case definition is met (or, with pockets of 4 mm or more on 2 teeth, still open for lack of margin data) AND real attachment loss or bone loss exists. Probing depth alone never gives a stage: a healthy 3 mm sulcus on a margin above the CEJ has no attachment loss.',
+      'Basis 1, interdental attachment loss: used when a margin position is entered on both surfaces of every probed tooth (0 = at the CEJ, a minus sign = above it). Loss at a site = probing depth + margin position, never below 0; the greatest interdental value sets the stage. If the radiographic bone loss points to another stage the text says so, and the dentist checks the margin entries.',
+      'Basis 2, radiographic bone loss (Tonetti 2018: “if CAL is not available, RBL should be used”): under 15% = Stage I, 15 to 33% = Stage II (coronal third), above 33% = Stage III (middle third and beyond). Used when the margin positions are not complete. The bone loss is the % of the root length at the worst tooth, typed from the radiograph.',
+      'Old charts keep their meaning: a recession of 0 still means “margin at the CEJ”. What changed is that a margin above the CEJ can now be entered, and that a stage no longer rests on pocket depth alone.',
       'The number of teeth lost to periodontitis is typed in by the dentist (the tooth chart cannot say why a tooth is missing). Tonetti 2018 Table 4: no tooth loss for Stages I and II, up to 4 teeth for Stage III, 5 or more for Stage IV.',
-      'Not evaluated, because the chart cannot know them: the stage by radiographic bone loss, vertical bone loss, ridge defects, bite collapse and the number of remaining teeth.',
-      'Please confirm the CAL-from-recession approximation is acceptable.',
+      'Not evaluated, because the chart cannot know them: vertical bone loss, ridge defects, bite collapse and the number of remaining teeth.',
+      'Please confirm the stage basis (margin positions first, bone loss second) and the one-margin-per-surface stand-in for interdental sites.',
     ],
   ),
   row(
@@ -329,7 +375,7 @@ export const PERIO_NORM_ROWS: NormRow[] = [
     '',
     [rule('≥ 1', 'Gingival recession', '', ['Problem · Clinical findings: Gingival recession', 'Findings: Gingival recession'])],
     CATON,
-    [`Optional, whole millimetres 0 to ${P.maxRecession}; one value per tooth and surface. A margin coronal to the cemento-enamel junction cannot be entered.`],
+    [`Optional, whole millimetres, one value per tooth and surface: ${P.maxRecession} down to 0 (margin at the CEJ), and a minus sign down to −${P.maxCoronal} for a margin above the cemento-enamel junction (a healthy gingiva usually covers it). Only a value above 0 is “recession”.`],
   ),
   row(
     'mobility',
@@ -366,7 +412,8 @@ export const PERIO_NORM_ROWS: NormRow[] = [
 export const PERIO_NORM_NOTES: Record<string, string> = {};
 
 export const PERIO_CONFIRM: { widget: 'perioChart'; item: string; question: string }[] = [
-  { widget: 'perioChart', item: 'Stage from recession', question: 'The attachment loss of an interdental site is estimated as probing depth + the recession entered for that surface. Is that acceptable, given the stage is only offered when recession is entered on both sides of every probed tooth?' },
+  { widget: 'perioChart', item: 'Stage basis', question: 'The stage follows the greatest interdental attachment loss (probing depth + the margin position entered for that surface, a margin above the CEJ entered as a minus; one value per surface stands in for its interdental sites) when margin positions are entered on every probed tooth. Otherwise it follows the radiographic bone loss (under 15% = I, 15 to 33% = II, above 33% = III). With neither, no stage is proposed: probing depth alone never gives one. Agree?' },
+  { widget: 'perioChart', item: 'Case definition: interdental arm', question: 'The EFP/AAP case definition also counts interdental attachment loss at 2 or more non-adjacent teeth. The papers do not say how much loss is “detectable”: the chart reads 1 mm or more (where Stage I begins). Should it be 2 mm, to stay clear of measurement error?' },
   { widget: 'perioChart', item: 'Extent of pockets', question: 'Localized / generalized (30% of teeth) is applied to teeth with a pocket of 4 mm or more, as a stand-in for “teeth involved”. Agree?' },
   { widget: 'perioChart', item: 'SRP chips', question: 'SRP by quadrant / full mouth is suggested from that extent as soon as a pocket of 4 mm or more exists. Should it wait for the periodontitis case definition?' },
   { widget: 'perioChart', item: 'Grade from bone loss and age', question: 'Grade A below 0.25, Grade B from 0.25 up to and including 1.0, Grade C above 1.0 (percentage of bone loss at the worst tooth divided by age), raised by smoking (under 10 a day = B, 10 or more = C) and HbA1c (under 7.0% = B, 7.0% or more = C). The app only suggests; you confirm. Agree with the suggestion, and with using “smoker” or “diabetes” from the Medical risk record as at least Grade B when the number of cigarettes or the HbA1c is missing?' },

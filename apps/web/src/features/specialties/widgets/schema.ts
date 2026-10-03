@@ -91,6 +91,12 @@ export interface NormRule {
 export interface NormTable {
   general: NormValue;
   rules: readonly NormRule[];
+  /**
+   * The norms are adult values: from this age (years) they apply; under it, or when the patient's age is not on the case, the number is
+   * recorded WITHOUT a norm (no band, no flag, no chip) and the form's quiet note says why. The `general` norm then only stands in for a
+   * adult whose sex is not on the case.
+   */
+  adultFrom?: number;
 }
 
 export type Norm = NormValue | NormTable;

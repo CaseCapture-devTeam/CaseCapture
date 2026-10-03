@@ -64,6 +64,7 @@ export function describeField(widget: NormWidget, f: Field, prefix = ''): NormRo
       const norm = f.norm;
       if (norm && isNormTable(norm)) {
         const who = (r: (typeof norm.rules)[number]) => [r.sex, r.ageFrom !== undefined || r.ageTo !== undefined ? `age ${r.ageFrom ?? 0}–${r.ageTo ?? '…'}` : ''].filter(Boolean).join(' ');
+        if (norm.adultFrom !== undefined) notes.unshift(`Adult values only: not graded (no band, flag or chip) under ${norm.adultFrom} years or when the patient's age is not on the case; a quiet note says so. For an adult whose sex is not on the case the general norm stands in and is labelled “general norm”.`);
         notes.unshift(`General norm (used when the patient's sex or age is not on the case): ${valueText(norm.general)}. By patient: ${norm.rules.map((r) => `${who(r)} ${valueText(r.norm)}`).join('; ')}.`);
       }
       if (f.kind === 'computed') notes.unshift(f.readOnly ? 'Worked out from other entries; never typed.' : `Calculated from ${f.from.join(' and ')} when left empty${f.key === 'anb' ? ' (ANB = SNA − SNB)' : ''}.`);

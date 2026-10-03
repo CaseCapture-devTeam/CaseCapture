@@ -305,6 +305,13 @@ const adultBySex = (male: NormValue, female: NormValue, general: NormValue): Nor
   ],
 });
 
+/**
+ * McNamara's lengths (Co–A, Co–Gn, their differential and the lower anterior face height in mm) are ADULT values: they are not graded
+ * under 18 or when the age is not on the case (no band, flag or chip; the number is recorded and a quiet note says so). From 18 the
+ * sex-specific norm applies, and the general norm only stands in for an adult whose sex is not on the case (labelled "general norm").
+ */
+const adultLengthBySex = (male: NormValue, female: NormValue, general: NormValue): NormTable => ({ ...adultBySex(male, female, general), adultFrom: 18 });
+
 /** Ricketts' norms grow or shrink by a fixed amount for every year after age 9 (adult value at 18, means to one decimal); the age-9 value is the general norm. */
 const ricketts9 = (at9: number, perYear: number, sd: number): NormTable => {
   const at = (age: number): NormValue => ({ mean: Math.round((at9 + perYear * (age - 9)) * 10) / 10, sd });
@@ -486,7 +493,7 @@ const CO_A: NumberField = {
   min: 60,
   max: 130,
   step: 0.5,
-  norm: adultBySex({ mean: 99.8, sd: 6.0 }, { mean: 91.0, sd: 4.3 }, { mean: 95.4, sd: 6.0 }),
+  norm: adultLengthBySex({ mean: 99.8, sd: 6.0 }, { mean: 91.0, sd: 4.3 }, { mean: 95.4, sd: 6.0 }),
   source: MCNAMARA_1984,
   bands: [
     { at: 'low', label: both('Short maxilla (Co–A)', 'قصر الفك العلوي (Co–A)') },
@@ -503,7 +510,7 @@ const CO_GN: NumberField = {
   min: 80,
   max: 170,
   step: 0.5,
-  norm: adultBySex({ mean: 134.3, sd: 6.8 }, { mean: 120.2, sd: 5.3 }, { mean: 127.3, sd: 6.8 }),
+  norm: adultLengthBySex({ mean: 134.3, sd: 6.8 }, { mean: 120.2, sd: 5.3 }, { mean: 127.3, sd: 6.8 }),
   source: MCNAMARA_1984,
   bands: [
     { at: 'low', label: both('Short mandible (Co–Gn)', 'قصر الفك السفلي (Co–Gn)') },
@@ -522,7 +529,7 @@ const MM_DIFF: ComputedField = {
   step: 0.5,
   from: ['coA', 'coGn'],
   compute: (v) => (v.coA !== undefined && v.coGn !== undefined ? v.coGn - v.coA : undefined),
-  norm: adultBySex({ mean: 34.5, sd: 4.0 }, { mean: 29.2, sd: 3.3 }, { mean: 31.9, sd: 4.0 }),
+  norm: adultLengthBySex({ mean: 34.5, sd: 4.0 }, { mean: 29.2, sd: 3.3 }, { mean: 31.9, sd: 4.0 }),
   source: MCNAMARA_1984,
   bands: [
     { at: 'high', label: both('Mandible long for the maxilla (differential increased)', 'الفك السفلي طويل نسبةً للعلوي'), suggest: [problem(SKELETAL, 'Class III skeletal')] },
@@ -539,7 +546,7 @@ const LAFH_MM: NumberField = {
   min: 40,
   max: 100,
   step: 0.5,
-  norm: adultBySex({ mean: 74.6, sd: 5.0 }, { mean: 66.7, sd: 4.1 }, { mean: 70.7, sd: 5.0 }),
+  norm: adultLengthBySex({ mean: 74.6, sd: 5.0 }, { mean: 66.7, sd: 4.1 }, { mean: 70.7, sd: 5.0 }),
   source: MCNAMARA_1984,
   docRules: ['In millimetres (ANS to menton). The "LAFH %" entry is the same region as a share of the total face height.'],
   bands: [
@@ -942,20 +949,21 @@ export const CEPH_SETS: readonly AnalysisSet[] = [
   { id: 'jarabak', label: both('Jarabak (Björk polygon)', 'جاراباك (Jarabak)'), source: JARABAK, fields: ['saddle', 'articular', 'gonial', 'jarabakSum', 'sGo', 'nMe', 'jarabakRatio'] },
 ];
 
-const MCNAMARA_KEYS = ['aNperp', 'pogNperp', 'coA', 'coGn', 'mmDiff', 'lafhMm'];
+/** The McNamara measurements whose norms are adult lengths (the A / pogonion to nasion-perpendicular distances are not in this group). */
+const MCNAMARA_ADULT_LENGTH_KEYS = ['coA', 'coGn', 'mmDiff', 'lafhMm'];
 
-/** Quiet note: McNamara's length norms are adult values. */
+/** Quiet note: McNamara's length norms are adult values, so under 18 (or with no age on the case) the lengths are not graded. */
 export function cephReview(data: Record<string, unknown>, ctx?: ReadContext): readonly GroupNote[] {
   const age = ctx?.patient?.ageYears;
-  const using = activeSetIds(CEPH_SCHEMA, data).includes('mcnamara') && MCNAMARA_KEYS.some((k) => typeof data[k] === 'number');
-  if (using && age !== undefined && age < 18) {
+  const using = activeSetIds(CEPH_SCHEMA, data).includes('mcnamara') && MCNAMARA_ADULT_LENGTH_KEYS.some((k) => typeof data[k] === 'number');
+  if (using && (age === undefined || age < 18)) {
     return [
       {
         key: 'mcnamaraAdult',
         tone: 'info',
         text: both(
-          'The McNamara norms used here are adult values. This patient is still growing, so compare the lengths with the growth tables of the original paper.',
-          'معايير ماكنمارا المستخدمة هنا لدى البالغين. هذا المريض ما زال في طور النمو، لذا قارن الأطوال بجداول النمو في الورقة الأصلية.',
+          'McNamara length norms apply to adults; not graded for a growing patient (or when the age is not on the case). The lengths are recorded without a band or flag.',
+          'معايير أطوال ماكنمارا للبالغين؛ لا تُقيَّم لدى المريض في طور النمو (أو عند غياب العمر في الحالة). تُسجَّل الأطوال دون نطاق أو علامة.',
         ),
       },
     ];

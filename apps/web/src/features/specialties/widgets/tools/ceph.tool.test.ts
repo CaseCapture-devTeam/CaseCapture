@@ -101,20 +101,34 @@ describe('McNamara: norms by sex and age (adults), the general norm otherwise', 
     expect(norm('pogNperp', patient({ sex: 'female', ageYears: 25 }))).toBe('-1.8 ± 4.5 mm');
   });
 
-  it('under 18, or with the sex or age missing, the general norm is used and says so', () => {
+  it('the nasion-perpendicular distances keep the general norm under 18 or with the sex or age missing', () => {
     for (const p of [patient({ sex: 'male', ageYears: 17.9 }), patient({ sex: 'male' }), patient({ ageYears: 30 }), patient({}), {}]) {
-      expect(read('coA', 95, {}, p)).toMatchObject({ normBasis: 'general', normText: '95.4 ± 6 mm' });
+      expect(read('aNperp', 1, {}, p)).toMatchObject({ normBasis: 'general', normText: '0.8 ± 2.7 mm' });
     }
-    expect(read('coA', 95)).toMatchObject({ normBasis: 'general', normText: '95.4 ± 6 mm' }); // no context at all: the general norm too
   });
 
-  it('the general norm is the middle of the two sexes with the larger spread', () => {
-    const general = (key: string) => read(key, SAMPLE[key]).normText;
-    expect(general('aNperp')).toBe('0.8 ± 2.7 mm');
-    expect(general('pogNperp')).toBe('-1.1 ± 4.5 mm');
-    expect(general('coGn')).toBe('127.3 ± 6.8 mm');
-    expect(general('mmDiff')).toBe('31.9 ± 4 mm');
-    expect(general('lafhMm')).toBe('70.7 ± 5 mm');
+  it('the four adult lengths (Co–A, Co–Gn, the differential, LAFH mm) are NOT graded under 18 or with no age: no norm, band, flag or chip', () => {
+    const values: Record<string, number> = { coA: 80, coGn: 100, mmDiff: 20, lafhMm: 55 }; // far outside the adult norms
+    for (const p of [patient({ sex: 'male', ageYears: 17.9 }), patient({ sex: 'female', ageYears: 12 }), patient({ sex: 'male' }), patient({}), {}]) {
+      for (const key of Object.keys(values)) {
+        const r = read(key, values[key], {}, p);
+        expect(r, `${key}`).toMatchObject({ filled: true, status: 'none', value: values[key] });
+        expect(r.normText).toBeUndefined();
+        expect(r.normBasis).toBeUndefined();
+        expect(r.direction).toBeUndefined();
+        expect(r.suggest).toEqual([]);
+        expect(r.interpretation).toBeUndefined();
+      }
+    }
+    const young = patient({ sex: 'male', ageYears: 12 });
+    expect(suggestions(CEPH_SCHEMA, { coA: 99.8, coGn: 100, _sets: ALL }, 'ortho', young)).toEqual([]); // a growing mandible would have read "Class II skeletal"
+    expect(suggestions(CEPH_SCHEMA, { coA: 99.8, coGn: 100, _sets: ALL }, 'ortho')).toEqual([]); // no age on the case
+    expect(suggestions(CEPH_SCHEMA, { coA: 99.8, coGn: 100, _sets: ALL }, 'ortho', patient({ sex: 'male', ageYears: 30 })).map((s) => s.text)).toEqual(['Class II skeletal']);
+  });
+
+  it('an adult with no sex on the case keeps the general norm and it is labelled as such', () => {
+    expect(read('coA', 95, {}, patient({ ageYears: 30 }))).toMatchObject({ normBasis: 'general', normText: '95.4 ± 6 mm' });
+    expect(read('mmDiff', 20, {}, patient({ ageYears: 30 }))).toMatchObject({ normBasis: 'general', status: 'low' });
   });
 
   it('chips: a maxilla or chin behind or in front of the nasion perpendicular', () => {
@@ -136,14 +150,15 @@ describe('McNamara: norms by sex and age (adults), the general norm otherwise', 
     expect(read('mmDiff', undefined, { coA: 99.8 }, male).filled).toBe(false);
   });
 
-  it('a quiet note tells that the norms are adult values when the patient is under 18 and a McNamara value is there', () => {
+  it('a quiet note tells that the length norms are adult values when the patient is under 18 (or has no age) and a McNamara length is there', () => {
     const young = patient({ sex: 'male', ageYears: 12 });
     const noteOf = (data: Record<string, unknown>, ctx?: ReadContext) => interpret(CEPH_SCHEMA, data, ctx).notes.map((n) => n.key);
     expect(noteOf({ _sets: ALL, coA: 85 }, young)).toEqual(['mcnamaraAdult']);
     expect(noteOf({ _sets: ALL, coA: 85 }, patient({ sex: 'male', ageYears: 30 }))).toEqual([]);
     expect(noteOf({ _sets: ALL }, young)).toEqual([]); // nothing from McNamara entered
     expect(noteOf({ _sets: ['steiner'], coA: 85 }, young)).toEqual([]); // the set is not in use
-    expect(noteOf({ _sets: ALL, coA: 85 })).toEqual([]); // age unknown
+    expect(noteOf({ _sets: ALL, coA: 85 })).toEqual(['mcnamaraAdult']); // age unknown: not graded, so the note says so
+    expect(noteOf({ _sets: ALL, aNperp: 1 }, young)).toEqual([]); // the nasion-perpendicular distances are not part of it
     expect(cephReview(parseWidgetData(CEPH_SCHEMA, { _sets: ALL, coA: 85 }), young)).toHaveLength(1);
   });
 });

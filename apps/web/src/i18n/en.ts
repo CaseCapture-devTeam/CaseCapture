@@ -174,7 +174,7 @@ const en = {
       order: { ltr: 'Order: patient’s right to left', rtl: 'Order: patient’s left to right' },
       legend: { label: 'Colour key', amber: '4–5 mm', red: '6 mm or more', bop: 'Bleeding on probing' },
       surfaceAria: 'Probing depths, {{surface}}', siteWord: 'Tooth', cellAria: 'Tooth {{tooth}}, {{site}}: {{pd}} mm{{bleeding}}', cellEmptyAria: 'Tooth {{tooth}}, {{site}}: not probed{{bleeding}}', bleeding: ', bleeding',
-      recession: 'Recession (mm)', recessionHint: 'Optional. Enter 0 when the margin is at the cemento-enamel junction: a blank means not measured, and attachment loss is only worked out where it is entered.',
+      recession: 'Margin position (mm)', recessionHint: 'Optional. Recession in mm below the cemento-enamel junction (CEJ). Enter 0 when the margin is at the CEJ, and a minus sign (for example -2) when it is above the CEJ, as in a healthy gingiva. A blank means not measured: attachment loss (probing depth + margin position) and the stage are only worked out where it is entered.',
       recessionAria: 'Tooth {{tooth}}, {{side}} recession in millimetres', sides: { buccal: 'buccal', lingual: 'lingual', palatal: 'palatal' },
       empty: 'There are no teeth to chart. Teeth marked missing, as a bridge pontic or as an implant in the tooth chart are skipped.',
       now: 'Now: tooth {{tooth}}, {{site}}',

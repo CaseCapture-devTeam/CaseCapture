@@ -85,12 +85,21 @@ describe('cephalometric form: analysis sets', () => {
     expect(input(/^Maxillomandibular differential/).placeholder).toBe('40');
   });
 
-  it('with no sex on the case the general norm is shown and named', () => {
+  it('with no sex on an adult case the general norm is shown and named; with no age the length is recorded without a norm', () => {
+    startCase('ortho', { age: '30' });
     mount(<Harness def={CEPH_SCHEMA} />);
     click(chip('mcnamara'));
     typeInto(input(/^Effective maxillary length/), '95');
     expect(box(input(/^Effective maxillary length/)).textContent).toContain('95.4 ± 6 mm');
     expect($('[data-norm-basis="general"]', box(input(/^Effective maxillary length/)))!.textContent).toBe('General norm');
+    unmount();
+    startCase('ortho', {});
+    mount(<Harness def={CEPH_SCHEMA} />);
+    click(chip('mcnamara'));
+    typeInto(input(/^Effective maxillary length/), '95');
+    expect(box(input(/^Effective maxillary length/)).textContent).not.toContain('95.4');
+    expect($('[data-norm-basis]', box(input(/^Effective maxillary length/)))).toBeNull();
+    expect(document.body.textContent).toContain('McNamara length norms apply to adults; not graded for a growing patient');
   });
 
   it('FMIA is worked out from FMA and IMPA and the form says so', () => {
@@ -115,7 +124,7 @@ describe('cephalometric form: analysis sets', () => {
   it('the McNamara note for a growing patient is shown on the form', () => {
     startCase('ortho', { gender: 'Male', age: '12' });
     mount(<Harness def={CEPH_SCHEMA} initial={{ coA: 85, _sets: ['steiner', 'mcnamara'] }} />);
-    expect(document.body.textContent).toContain('The McNamara norms used here are adult values');
+    expect(document.body.textContent).toContain('McNamara length norms apply to adults; not graded for a growing patient');
   });
 
   it('in Arabic the set names, the new labels and the CVM stages are translated', async () => {

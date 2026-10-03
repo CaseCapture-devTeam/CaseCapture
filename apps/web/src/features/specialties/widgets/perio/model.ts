@@ -35,7 +35,10 @@ export interface PerioTooth {
   pd: (number | null)[];
   /** Site numbers that bled on probing, ascending. */
   bop: number[];
-  /** Recession in mm: buccal side and lingual / palatal side. Absent = not measured (0 is a real answer). */
+  /**
+   * Gingival margin position in mm below the cemento-enamel junction (recession): buccal side and lingual / palatal side.
+   * 0 = margin at the CEJ; a NEGATIVE number = margin above the CEJ (healthy gingiva usually covers it). Absent = not measured (0 is a real answer).
+   */
   recB?: number;
   recL?: number;
   mob?: number;
@@ -96,8 +99,8 @@ function parseTooth(fdi: string, raw: unknown): PerioTooth | null {
   for (let i = 0; i < SITE_COUNT; i++) t.pd[i] = intIn(pdIn[i], 0, PERIO_NORMS.maxPd) ?? null;
   const bop = Array.isArray(raw.bop) ? raw.bop : [];
   t.bop = [...new Set(bop.map((v) => intIn(v, 0, SITE_COUNT - 1)).filter((v): v is number => v !== undefined))].sort((a, b) => a - b);
-  const recB = intIn(raw.recB, 0, PERIO_NORMS.maxRecession);
-  const recL = intIn(raw.recL, 0, PERIO_NORMS.maxRecession);
+  const recB = intIn(raw.recB, -PERIO_NORMS.maxCoronal, PERIO_NORMS.maxRecession);
+  const recL = intIn(raw.recL, -PERIO_NORMS.maxCoronal, PERIO_NORMS.maxRecession);
   if (recB !== undefined) t.recB = recB;
   if (recL !== undefined) t.recL = recL;
   const mob = intIn(raw.mob, 0, PERIO_NORMS.maxMobility);
@@ -238,7 +241,7 @@ export const setRecession = (data: PerioChartData, fdi: string, side: 'buccal' |
   withTooth(data, fdi, (t) => {
     const key = side === 'buccal' ? 'recB' : 'recL';
     if (value === undefined) delete t[key];
-    else t[key] = Math.min(PERIO_NORMS.maxRecession, Math.max(0, Math.round(value)));
+    else t[key] = Math.min(PERIO_NORMS.maxRecession, Math.max(-PERIO_NORMS.maxCoronal, Math.round(value)));
   });
 
 export const setMobility = (data: PerioChartData, fdi: string, grade: number): PerioChartData =>

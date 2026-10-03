@@ -74,7 +74,7 @@ function RecessionInput({ label, value, onSet }: { label: string; value: number 
     <input
       aria-label={label}
       dir="ltr"
-      inputMode="numeric"
+      inputMode="text"
       autoComplete="off"
       value={text}
       placeholder="–"
@@ -84,11 +84,14 @@ function RecessionInput({ label, value, onSet }: { label: string; value: number 
         setText(value === undefined ? '' : String(value));
       }}
       onChange={(e) => {
-        const raw = e.target.value.replace(/[^\d]/g, '').slice(0, 2);
+        // Digits, with one leading minus sign for a margin ABOVE the cemento-enamel junction (a healthy gingiva usually covers it).
+        const typed = e.target.value.replace('−', '-');
+        const raw = (typed.trimStart().startsWith('-') ? '-' : '') + typed.replace(/[^\d]/g, '').slice(0, 2);
         setText(raw);
         if (raw === '') return onSet(undefined);
-        const n = Number(raw);
-        if (n <= PERIO_NORMS.maxRecession) onSet(n);
+        if (raw === '-') return; // waiting for the digits
+        const n = Number(raw) || 0; // "-0" is 0
+        if (n <= PERIO_NORMS.maxRecession && n >= -PERIO_NORMS.maxCoronal) onSet(n);
       }}
       className="h-9 w-full rounded-md border border-line bg-surface px-1 text-center text-[13px] font-semibold tabular-nums text-ink outline-none placeholder:text-ink-3 focus:border-accent focus:ring-[3px] focus:ring-accent/20 pointer-coarse:h-11"
     />
