@@ -122,7 +122,7 @@ const SHOTS: Record<string, ShotSpec[]> = {
 };
 
 const WIDGETS: Record<string, string[]> = {
-  ortho: ['orthoAnalysis', 'ceph'],
+  ortho: ['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity'],
   endo: ['teeth', 'canals'],
   perio: ['teeth', 'perioChart'],
   prostho: ['teeth', 'shade'],
@@ -134,7 +134,7 @@ const WIDGETS: Record<string, string[]> = {
   general: ['teeth'],
   oralmed: ['medicalRisk'],
   tmd: ['tmdExam'],
-  aligner: ['orthoAnalysis'],
+  aligner: ['teeth', 'orthoAnalysis', 'alignerPlan', 'caseComplexity'],
   sleep: ['sleepScreen'],
 };
 

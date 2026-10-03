@@ -5,11 +5,13 @@ import i18n from '@/i18n';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import { db, deleteUserDb, openUserDb } from '@/storage/db';
-import { $, $$, button, click, mount, setupDom, typeInto, unmount } from '@/features/specialties/widgets/ui.testkit';
+import { $$, button, click, mount, setupDom, typeInto, unmount } from '@/features/specialties/widgets/ui.testkit';
 import { preloadEditors } from '@/features/specialties/widgets/editors';
 import { ClinicalStep } from './ClinicalStep';
 
 const events = async () => (await db.outbox.toArray()).filter((e) => e.type === 'feature_used');
+/** The molar answers of the orthodontic analysis (the tooth chart and the cephalometric class come before or after it). */
+const molarGroup = () => $$('[role="radiogroup"]').find((g) => $$('button', g).some((b) => b.textContent === 'Class II'))!;
 const sna = () => $$<HTMLLabelElement>('label').filter((l) => /^SNA/.test(l.textContent ?? '')).map((l) => document.getElementById(l.htmlFor) as HTMLInputElement)[0];
 
 function startCase(specialty = 'ortho', oldShape = false) {
@@ -44,7 +46,7 @@ describe('Clinical step', () => {
   it('shows one card per widget of the specialty that has an editor', () => {
     startCase('ortho');
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Orthodontic analysis', 'Cephalometric analysis']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Orthodontic analysis', 'Cephalometric analysis', 'Case complexity (based on the ABO Discrepancy Index)']);
     unmount();
     startCase('endo'); // the tooth chart and the root canal record
     mount(<ClinicalStep />);
@@ -84,7 +86,7 @@ describe('Clinical step', () => {
     startCase('ortho');
     mount(<ClinicalStep />);
     typeInto(sna(), '85');
-    click(button('Class II', $('[role="radiogroup"]')!));
+    click(button('Class II', molarGroup()));
     expect(Object.keys(useEditor.getState().c!.widgets).sort()).toEqual(['ceph', 'orthoAnalysis']);
   });
 
@@ -107,7 +109,7 @@ describe('Clinical step', () => {
     expect(await events()).toHaveLength(1);
 
     // another widget of the same case is its own first use
-    click(button('Class II', $('[role="radiogroup"]')!));
+    click(button('Class II', molarGroup()));
     await vi.waitFor(async () => expect(await events()).toHaveLength(2));
 
     // a new case counts again
@@ -132,7 +134,7 @@ describe('Clinical step', () => {
     await i18n.changeLanguage('ar');
     startCase('ortho');
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['تحليل التقويم', 'التحليل السيفالومتري']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['مخطط الأسنان', 'تحليل التقويم', 'التحليل السيفالومتري', 'تعقيد الحالة (مبني على مؤشر ABO للتباين)']);
     await i18n.changeLanguage('en');
   });
 });

@@ -216,7 +216,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
       { label: 'Lateral ceph', cat: 'ceph', icon: 'xray-ceph' },
     ],
-    widgets: ['orthoAnalysis', 'ceph'],
+    widgets: ['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity'],
   },
   aligner: {
     id: 'aligner',
@@ -290,7 +290,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Frontal (occlusion)', cat: 'intraoral', icon: 'intra-front' },
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
     ],
-    widgets: ['orthoAnalysis'],
+    widgets: ['teeth', 'orthoAnalysis', 'alignerPlan', 'caseComplexity'],
   },
   endo: {
     id: 'endo',

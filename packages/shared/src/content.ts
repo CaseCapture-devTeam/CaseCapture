@@ -103,6 +103,8 @@ export const WIDGET_CATALOGUE = [
   { id: 'sleepScreen', name: { en: 'Sleep screening', ar: 'فحص النوم' }, help: { en: 'Sleep apnoea screening questions.', ar: 'أسئلة فحص انقطاع النفس أثناء النوم.' } },
   { id: 'orthoAnalysis', name: { en: 'Orthodontic analysis', ar: 'تحليل التقويم' }, help: { en: 'Bite and alignment analysis.', ar: 'تحليل الإطباق والاصطفاف.' } },
   { id: 'ceph', name: { en: 'Cephalometric tracing', ar: 'تتبّع الأشعة السيفالومترية' }, help: { en: 'Cephalometric measurements.', ar: 'القياسات السيفالومترية.' } },
+  { id: 'caseComplexity', name: { en: 'Case complexity', ar: 'تعقيد الحالة' }, help: { en: 'A complexity total based on the ABO Discrepancy Index.', ar: 'مجموع تعقيد مبني على مؤشر ABO للتباين.' } },
+  { id: 'alignerPlan', name: { en: 'Aligner plan', ar: 'خطة المصففات' }, help: { en: 'Aligner count, IPR, attachments, elastics and refinements.', ar: 'عدد المصففات، التفريز، المرفقات، المطاطات وجولات التحسين.' } },
 ] as const satisfies readonly WidgetCatalogueEntry[];
 
 export type KnownWidgetId = (typeof WIDGET_CATALOGUE)[number]['id'];
