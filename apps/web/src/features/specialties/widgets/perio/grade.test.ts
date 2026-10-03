@@ -234,7 +234,7 @@ describe('full-mouth scores, the rows of the slide and the chips', () => {
   });
 
   it('an old chart (no confirmation) prints a count of marked teeth, never a full-mouth score; the score appears only once the dentist confirms the whole mouth', () => {
-    const rowsOf = (extra: object, lang: 'en' | 'ar' = 'en') => summaryTable(summaryRows(chart(base, extra), teeth, 'FDI', ctxFor('60')), lang).rows.map((r) => [r[0], typeof r[1] === 'string' ? r[1] : r[1].text]);
+    const rowsOf = (extra: Record<string, unknown>, lang: 'en' | 'ar' = 'en') => summaryTable(summaryRows(chart(base, extra), teeth, 'FDI', ctxFor('60')), lang).rows.map((r) => [r[0], typeof r[1] === 'string' ? r[1] : r[1].text]);
     const old = rowsOf({});
     expect(old.map((r) => r[0])).not.toContain('Full-mouth plaque score');
     expect(old).toContainEqual(['Teeth marked with plaque', '2']);

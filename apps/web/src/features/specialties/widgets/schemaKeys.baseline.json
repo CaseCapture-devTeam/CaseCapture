@@ -2,55 +2,331 @@
   "ceph": {
     "version": 1,
     "fields": {
+      "aNperp": {
+        "kind": "number",
+        "min": -15,
+        "max": 20
+      },
+      "abPlane": {
+        "kind": "number",
+        "min": -20,
+        "max": 10
+      },
       "anb": {
-        "kind": "computed"
+        "kind": "computed",
+        "min": -15,
+        "max": 20
+      },
+      "articular": {
+        "kind": "number",
+        "min": 120,
+        "max": 170
+      },
+      "coA": {
+        "kind": "number",
+        "min": 60,
+        "max": 130
+      },
+      "coGn": {
+        "kind": "number",
+        "min": 80,
+        "max": 170
+      },
+      "convexityAngle": {
+        "kind": "number",
+        "min": -30,
+        "max": 30
+      },
+      "convexityMm": {
+        "kind": "number",
+        "min": -15,
+        "max": 20
+      },
+      "cvm": {
+        "kind": "select",
+        "options": [
+          "CS1",
+          "CS2",
+          "CS3",
+          "CS4",
+          "CS5",
+          "CS6"
+        ]
       },
       "eLower": {
-        "kind": "number"
+        "kind": "number",
+        "min": -15,
+        "max": 15
       },
       "eUpper": {
-        "kind": "number"
+        "kind": "number",
+        "min": -15,
+        "max": 15
+      },
+      "facialAxis": {
+        "kind": "number",
+        "min": 70,
+        "max": 110
+      },
+      "facialDepth": {
+        "kind": "number",
+        "min": 70,
+        "max": 105
       },
       "fma": {
-        "kind": "number"
+        "kind": "number",
+        "min": 5,
+        "max": 60
+      },
+      "fmia": {
+        "kind": "computed",
+        "min": 30,
+        "max": 110
+      },
+      "gonial": {
+        "kind": "number",
+        "min": 100,
+        "max": 150
       },
       "impa": {
-        "kind": "number"
+        "kind": "number",
+        "min": 65,
+        "max": 125
       },
       "interincisal": {
-        "kind": "number"
+        "kind": "number",
+        "min": 90,
+        "max": 180
+      },
+      "jarabakRatio": {
+        "kind": "computed",
+        "min": 40,
+        "max": 90
+      },
+      "jarabakSum": {
+        "kind": "computed",
+        "min": 340,
+        "max": 440
+      },
+      "l1Occ": {
+        "kind": "number",
+        "min": -10,
+        "max": 50
+      },
+      "l1apog": {
+        "kind": "number",
+        "min": -12,
+        "max": 15
+      },
+      "l1nb": {
+        "kind": "number",
+        "min": -5,
+        "max": 70
+      },
+      "l1nbMm": {
+        "kind": "number",
+        "min": -10,
+        "max": 20
       },
       "lafh": {
-        "kind": "number"
+        "kind": "number",
+        "min": 40,
+        "max": 70
+      },
+      "lafhMm": {
+        "kind": "number",
+        "min": 40,
+        "max": 100
+      },
+      "lfhAngle": {
+        "kind": "number",
+        "min": 30,
+        "max": 65
+      },
+      "mmDiff": {
+        "kind": "computed",
+        "min": 0,
+        "max": 60
+      },
+      "nMe": {
+        "kind": "number",
+        "min": 70,
+        "max": 160
       },
       "nla": {
-        "kind": "number"
+        "kind": "number",
+        "min": 60,
+        "max": 140
+      },
+      "occPlaneFh": {
+        "kind": "number",
+        "min": -10,
+        "max": 30
+      },
+      "occSn": {
+        "kind": "number",
+        "min": -10,
+        "max": 40
+      },
+      "pogNperp": {
+        "kind": "number",
+        "min": -30,
+        "max": 20
+      },
+      "sGo": {
+        "kind": "number",
+        "min": 40,
+        "max": 110
+      },
+      "saddle": {
+        "kind": "number",
+        "min": 100,
+        "max": 150
+      },
+      "skeletalClass": {
+        "kind": "proposal",
+        "options": [
+          "I",
+          "II",
+          "III"
+        ]
       },
       "sna": {
-        "kind": "number"
+        "kind": "number",
+        "min": 55,
+        "max": 110
       },
       "snb": {
-        "kind": "number"
+        "kind": "number",
+        "min": 55,
+        "max": 110
+      },
+      "snd": {
+        "kind": "number",
+        "min": 55,
+        "max": 100
       },
       "snmp": {
-        "kind": "number"
+        "kind": "number",
+        "min": 10,
+        "max": 70
+      },
+      "u1apog": {
+        "kind": "number",
+        "min": -10,
+        "max": 15
+      },
+      "u1na": {
+        "kind": "number",
+        "min": -10,
+        "max": 60
+      },
+      "u1naMm": {
+        "kind": "number",
+        "min": -10,
+        "max": 20
       },
       "u1sn": {
-        "kind": "number"
+        "kind": "number",
+        "min": 70,
+        "max": 140
       },
       "wits": {
-        "kind": "number"
+        "kind": "number",
+        "min": -20,
+        "max": 20
+      },
+      "yAxis": {
+        "kind": "number",
+        "min": 45,
+        "max": 80
       }
-    }
+    },
+    "sets": {
+      "steiner": [
+        "anb",
+        "interincisal",
+        "l1nb",
+        "l1nbMm",
+        "occSn",
+        "sna",
+        "snb",
+        "snd",
+        "snmp",
+        "u1na",
+        "u1naMm",
+        "u1sn"
+      ],
+      "tweed": [
+        "fma",
+        "fmia",
+        "impa"
+      ],
+      "extras": [
+        "eLower",
+        "eUpper",
+        "lafh",
+        "nla",
+        "wits"
+      ],
+      "mcnamara": [
+        "aNperp",
+        "coA",
+        "coGn",
+        "lafhMm",
+        "mmDiff",
+        "pogNperp"
+      ],
+      "ricketts": [
+        "convexityMm",
+        "eLower",
+        "eUpper",
+        "facialAxis",
+        "facialDepth",
+        "fma",
+        "l1apog",
+        "lfhAngle"
+      ],
+      "downs": [
+        "abPlane",
+        "convexityAngle",
+        "facialDepth",
+        "fma",
+        "impa",
+        "interincisal",
+        "l1Occ",
+        "occPlaneFh",
+        "u1apog",
+        "yAxis"
+      ],
+      "jarabak": [
+        "articular",
+        "gonial",
+        "jarabakRatio",
+        "jarabakSum",
+        "nMe",
+        "sGo",
+        "saddle"
+      ]
+    },
+    "defaultSets": [
+      "extras",
+      "steiner",
+      "tweed"
+    ]
   },
   "orthoAnalysis": {
     "version": 1,
     "fields": {
       "boltonAnterior": {
-        "kind": "number"
+        "kind": "number",
+        "min": 60,
+        "max": 95
       },
       "boltonOverall": {
-        "kind": "number"
+        "kind": "number",
+        "min": 75,
+        "max": 110
       },
       "canineL": {
         "kind": "select",
@@ -76,10 +352,14 @@
         "kind": "toothPicker"
       },
       "crowdingL": {
-        "kind": "number"
+        "kind": "number",
+        "min": -20,
+        "max": 20
       },
       "crowdingU": {
-        "kind": "number"
+        "kind": "number",
+        "min": -20,
+        "max": 20
       },
       "habits": {
         "kind": "select",
@@ -92,8 +372,70 @@
           "tongue"
         ]
       },
+      "litL1": {
+        "kind": "number",
+        "min": 0,
+        "max": 15
+      },
+      "litL2": {
+        "kind": "number",
+        "min": 0,
+        "max": 15
+      },
+      "litL3": {
+        "kind": "number",
+        "min": 0,
+        "max": 15
+      },
+      "litL4": {
+        "kind": "number",
+        "min": 0,
+        "max": 15
+      },
+      "litL5": {
+        "kind": "number",
+        "min": 0,
+        "max": 15
+      },
+      "litU1": {
+        "kind": "number",
+        "min": 0,
+        "max": 15
+      },
+      "litU2": {
+        "kind": "number",
+        "min": 0,
+        "max": 15
+      },
+      "litU3": {
+        "kind": "number",
+        "min": 0,
+        "max": 15
+      },
+      "litU4": {
+        "kind": "number",
+        "min": 0,
+        "max": 15
+      },
+      "litU5": {
+        "kind": "number",
+        "min": 0,
+        "max": 15
+      },
+      "littleL": {
+        "kind": "computed",
+        "min": 0,
+        "max": 60
+      },
+      "littleU": {
+        "kind": "computed",
+        "min": 0,
+        "max": 60
+      },
       "midlineL": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 15
       },
       "midlineLSide": {
         "kind": "select",
@@ -103,7 +445,9 @@
         ]
       },
       "midlineU": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 15
       },
       "midlineUSide": {
         "kind": "select",
@@ -143,18 +487,170 @@
         ]
       },
       "overbite": {
-        "kind": "number"
+        "kind": "number",
+        "min": -15,
+        "max": 15
       },
       "overbitePct": {
-        "kind": "number"
+        "kind": "number",
+        "min": -50,
+        "max": 100
       },
       "overjet": {
-        "kind": "number"
+        "kind": "number",
+        "min": -15,
+        "max": 20
       },
       "spee": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 10
+      },
+      "tjArchLower": {
+        "kind": "computed",
+        "min": -50,
+        "max": 50
+      },
+      "tjArchUpper": {
+        "kind": "computed",
+        "min": -50,
+        "max": 50
+      },
+      "tjAvailLL": {
+        "kind": "number",
+        "min": 10,
+        "max": 40
+      },
+      "tjAvailLR": {
+        "kind": "number",
+        "min": 10,
+        "max": 40
+      },
+      "tjAvailUL": {
+        "kind": "number",
+        "min": 10,
+        "max": 40
+      },
+      "tjAvailUR": {
+        "kind": "number",
+        "min": 10,
+        "max": 40
+      },
+      "tjBalLL": {
+        "kind": "computed",
+        "min": -25,
+        "max": 25
+      },
+      "tjBalLR": {
+        "kind": "computed",
+        "min": -25,
+        "max": 25
+      },
+      "tjBalUL": {
+        "kind": "computed",
+        "min": -25,
+        "max": 25
+      },
+      "tjBalUR": {
+        "kind": "computed",
+        "min": -25,
+        "max": 25
+      },
+      "tjPredLower": {
+        "kind": "computed",
+        "min": 15,
+        "max": 40
+      },
+      "tjPredUpper": {
+        "kind": "computed",
+        "min": 15,
+        "max": 40
+      },
+      "tjSum": {
+        "kind": "computed",
+        "min": 12,
+        "max": 38
+      },
+      "tjW31": {
+        "kind": "number",
+        "min": 3,
+        "max": 9.5
+      },
+      "tjW32": {
+        "kind": "number",
+        "min": 3,
+        "max": 9.5
+      },
+      "tjW41": {
+        "kind": "number",
+        "min": 3,
+        "max": 9.5
+      },
+      "tjW42": {
+        "kind": "number",
+        "min": 3,
+        "max": 9.5
       }
-    }
+    },
+    "sets": {
+      "core": [
+        "boltonAnterior",
+        "boltonOverall",
+        "canineL",
+        "canineR",
+        "crossbite",
+        "crowdingL",
+        "crowdingU",
+        "habits",
+        "midlineL",
+        "midlineLSide",
+        "midlineU",
+        "midlineUSide",
+        "molarL",
+        "molarR",
+        "openBite",
+        "overbite",
+        "overbitePct",
+        "overjet",
+        "spee"
+      ],
+      "mixed": [
+        "tjArchLower",
+        "tjArchUpper",
+        "tjAvailLL",
+        "tjAvailLR",
+        "tjAvailUL",
+        "tjAvailUR",
+        "tjBalLL",
+        "tjBalLR",
+        "tjBalUL",
+        "tjBalUR",
+        "tjPredLower",
+        "tjPredUpper",
+        "tjSum",
+        "tjW31",
+        "tjW32",
+        "tjW41",
+        "tjW42"
+      ],
+      "little": [
+        "litL1",
+        "litL2",
+        "litL3",
+        "litL4",
+        "litL5",
+        "litU1",
+        "litU2",
+        "litU3",
+        "litU4",
+        "litU5",
+        "littleL",
+        "littleU"
+      ]
+    },
+    "defaultSets": [
+      "core"
+    ]
   },
   "implantSite": {
     "version": 1,
@@ -166,10 +662,14 @@
             "kind": "toothPicker"
           },
           "boneWidth": {
-            "kind": "number"
+            "kind": "number",
+            "min": 0.5,
+            "max": 20
           },
           "boneHeight": {
-            "kind": "number"
+            "kind": "number",
+            "min": 1,
+            "max": 40
           },
           "density": {
             "kind": "select",
@@ -181,13 +681,19 @@
             ]
           },
           "keratinized": {
-            "kind": "number"
+            "kind": "number",
+            "min": 0,
+            "max": 15
           },
           "mdSpace": {
-            "kind": "number"
+            "kind": "number",
+            "min": 2,
+            "max": 60
           },
           "restSpace": {
-            "kind": "number"
+            "kind": "number",
+            "min": 1,
+            "max": 30
           },
           "vitalStructure": {
             "kind": "select",
@@ -200,25 +706,39 @@
             ]
           },
           "vitalDistance": {
-            "kind": "number"
+            "kind": "number",
+            "min": 0,
+            "max": 30
           },
           "diameter": {
-            "kind": "number"
+            "kind": "number",
+            "min": 2.5,
+            "max": 7.5
           },
           "length": {
-            "kind": "number"
+            "kind": "number",
+            "min": 4,
+            "max": 21
           },
           "boneEachSide": {
-            "kind": "computed"
+            "kind": "computed",
+            "min": -10,
+            "max": 15
           },
           "clearance": {
-            "kind": "computed"
+            "kind": "computed",
+            "min": -10,
+            "max": 30
           },
           "betweenImplants": {
-            "kind": "number"
+            "kind": "number",
+            "min": 0,
+            "max": 30
           },
           "lengthMargin": {
-            "kind": "computed"
+            "kind": "computed",
+            "min": -30,
+            "max": 40
           },
           "timing": {
             "kind": "select",
@@ -355,7 +875,9 @@
             ]
           },
           "probing": {
-            "kind": "number"
+            "kind": "number",
+            "min": 0,
+            "max": 15
           },
           "mobility": {
             "kind": "select",
@@ -386,7 +908,8 @@
               "reversible",
               "sip",
               "treated"
-            ]
+            ],
+            "legacyKey": "pulpal"
           },
           "periapicalDx": {
             "kind": "proposal",
@@ -397,7 +920,8 @@
               "normal",
               "osteitis",
               "sap"
-            ]
+            ],
+            "legacyKey": "periapical"
           },
           "pulpal": {
             "kind": "select",
@@ -409,7 +933,8 @@
               "reversible",
               "sip",
               "treated"
-            ]
+            ],
+            "hidden": true
           },
           "periapical": {
             "kind": "select",
@@ -420,7 +945,8 @@
               "normal",
               "osteitis",
               "sap"
-            ]
+            ],
+            "hidden": true
           },
           "rubberDam": {
             "kind": "select",
@@ -430,7 +956,9 @@
             ]
           },
           "visits": {
-            "kind": "number"
+            "kind": "number",
+            "min": 1,
+            "max": 6
           },
           "restoration": {
             "kind": "select",
@@ -460,7 +988,9 @@
             ]
           },
           "recallMonths": {
-            "kind": "number"
+            "kind": "number",
+            "min": 0,
+            "max": 240
           },
           "recallSymptoms": {
             "kind": "select",
@@ -487,10 +1017,14 @@
                 "kind": "text"
               },
               "wl": {
-                "kind": "number"
+                "kind": "number",
+                "min": 5,
+                "max": 35
               },
               "maf": {
-                "kind": "number"
+                "kind": "number",
+                "min": 6,
+                "max": 140
               },
               "taper": {
                 "kind": "select",
@@ -628,16 +1162,24 @@
         ]
       },
       "dia": {
-        "kind": "number"
+        "kind": "number",
+        "min": 30,
+        "max": 160
       },
       "hba1c": {
-        "kind": "number"
+        "kind": "number",
+        "min": 3,
+        "max": 20
       },
       "inr": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0.5,
+        "max": 10
       },
       "sys": {
-        "kind": "number"
+        "kind": "number",
+        "min": 60,
+        "max": 260
       },
       "trimester": {
         "kind": "select",
@@ -653,25 +1195,39 @@
     "version": 1,
     "fields": {
       "DMFT": {
-        "kind": "computed"
+        "kind": "computed",
+        "min": 0,
+        "max": 32
       },
       "ageGap": {
-        "kind": "computed"
+        "kind": "computed",
+        "min": -18,
+        "max": 18
       },
       "chronoAge": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 18
       },
       "dentalAge": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 18
       },
       "dmft": {
-        "kind": "computed"
+        "kind": "computed",
+        "min": 0,
+        "max": 20
       },
       "dp": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 20
       },
       "dt": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 32
       },
       "findings": {
         "kind": "score",
@@ -682,7 +1238,9 @@
         ]
       },
       "fp": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 20
       },
       "frankl": {
         "kind": "select",
@@ -694,13 +1252,19 @@
         ]
       },
       "ft": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 32
       },
       "mp": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 20
       },
       "mt": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 32
       },
       "protective": {
         "kind": "score",
@@ -739,25 +1303,37 @@
         ]
       },
       "gingivalDisplay": {
-        "kind": "number"
+        "kind": "number",
+        "min": -8,
+        "max": 12
       },
       "incisorL": {
-        "kind": "number"
+        "kind": "number",
+        "min": 6,
+        "max": 16
       },
       "incisorW": {
-        "kind": "number"
+        "kind": "number",
+        "min": 5,
+        "max": 14
       },
       "midline": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 10
       },
       "proportionNote": {
         "kind": "text"
       },
       "ratio": {
-        "kind": "computed"
+        "kind": "computed",
+        "min": 40,
+        "max": 140
       },
       "restDisplay": {
-        "kind": "number"
+        "kind": "number",
+        "min": -3,
+        "max": 10
       },
       "rule": {
         "kind": "select",
@@ -776,7 +1352,9 @@
         ]
       },
       "zenithDiff": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 5
       }
     }
   },
@@ -784,7 +1362,120 @@
     "version": 1,
     "fields": {
       "assisted": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 80
+      },
+      "clickMovesL": {
+        "kind": "select",
+        "options": [
+          "close",
+          "lateral",
+          "open",
+          "protrusive"
+        ]
+      },
+      "clickMovesR": {
+        "kind": "select",
+        "options": [
+          "close",
+          "lateral",
+          "open",
+          "protrusive"
+        ]
+      },
+      "dxArthralgiaL": {
+        "kind": "proposal",
+        "options": [
+          "arthralgia",
+          "none"
+        ]
+      },
+      "dxArthralgiaR": {
+        "kind": "proposal",
+        "options": [
+          "arthralgia",
+          "none"
+        ]
+      },
+      "dxDiscL": {
+        "kind": "proposal",
+        "options": [
+          "ddr",
+          "ddrIl",
+          "ddwoLimited",
+          "ddwoNoLimit",
+          "none"
+        ]
+      },
+      "dxDiscR": {
+        "kind": "proposal",
+        "options": [
+          "ddr",
+          "ddrIl",
+          "ddwoLimited",
+          "ddwoNoLimit",
+          "none"
+        ]
+      },
+      "dxDjdL": {
+        "kind": "proposal",
+        "options": [
+          "djd",
+          "none"
+        ]
+      },
+      "dxDjdR": {
+        "kind": "proposal",
+        "options": [
+          "djd",
+          "none"
+        ]
+      },
+      "dxHeadache": {
+        "kind": "proposal",
+        "options": [
+          "headache",
+          "none"
+        ]
+      },
+      "dxMuscleL": {
+        "kind": "proposal",
+        "options": [
+          "localMyalgia",
+          "myalgia",
+          "myofascialPain",
+          "myofascialReferral",
+          "none"
+        ]
+      },
+      "dxMuscleR": {
+        "kind": "proposal",
+        "options": [
+          "localMyalgia",
+          "myalgia",
+          "myofascialPain",
+          "myofascialReferral",
+          "none"
+        ]
+      },
+      "dxSubluxation": {
+        "kind": "proposal",
+        "options": [
+          "none",
+          "subluxation"
+        ]
+      },
+      "familiarOnMove": {
+        "kind": "select",
+        "options": [
+          "masseterL",
+          "masseterR",
+          "temporalisL",
+          "temporalisR",
+          "tmjL",
+          "tmjR"
+        ]
       },
       "headache": {
         "kind": "select",
@@ -792,6 +1483,20 @@
           "none",
           "other",
           "temporal"
+        ]
+      },
+      "headacheFamiliar": {
+        "kind": "select",
+        "options": [
+          "temporalisL",
+          "temporalisR"
+        ]
+      },
+      "headacheModified": {
+        "kind": "select",
+        "options": [
+          "no",
+          "yes"
         ]
       },
       "jointFamiliar": {
@@ -809,13 +1514,42 @@
         ]
       },
       "lateralL": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 25
       },
       "lateralR": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 25
+      },
+      "lockClosed": {
+        "kind": "select",
+        "options": [
+          "intermittent",
+          "none",
+          "persistent"
+        ]
+      },
+      "lockOpen": {
+        "kind": "select",
+        "options": [
+          "no",
+          "yes"
+        ]
+      },
+      "lockSide": {
+        "kind": "select",
+        "options": [
+          "both",
+          "left",
+          "right"
+        ]
       },
       "maxOpening": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 80
       },
       "muscleFamiliar": {
         "kind": "select",
@@ -835,11 +1569,56 @@
           "temporalisR"
         ]
       },
+      "muscleReferral": {
+        "kind": "select",
+        "options": [
+          "masseterL",
+          "masseterR",
+          "temporalisL",
+          "temporalisR"
+        ]
+      },
+      "muscleSpread": {
+        "kind": "select",
+        "options": [
+          "masseterL",
+          "masseterR",
+          "temporalisL",
+          "temporalisR"
+        ]
+      },
+      "noiseHistory": {
+        "kind": "select",
+        "options": [
+          "no",
+          "yes"
+        ]
+      },
       "pain": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 10
       },
       "painFree": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 80
+      },
+      "painLocation": {
+        "kind": "select",
+        "options": [
+          "ear",
+          "jaw",
+          "preauricular",
+          "temple"
+        ]
+      },
+      "painModified": {
+        "kind": "select",
+        "options": [
+          "no",
+          "yes"
+        ]
       },
       "parafunction": {
         "kind": "select",
@@ -861,7 +1640,9 @@
         ]
       },
       "protrusive": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 25
       },
       "soundL": {
         "kind": "select",
@@ -880,6 +1661,19 @@
           "crepitus",
           "none"
         ]
+      },
+      "suppPain": {
+        "kind": "select",
+        "options": [
+          "lateralPterygoidL",
+          "lateralPterygoidR",
+          "posteriorMandL",
+          "posteriorMandR",
+          "submandibularL",
+          "submandibularR",
+          "temporalisTendonL",
+          "temporalisTendonR"
+        ]
       }
     }
   },
@@ -887,19 +1681,44 @@
     "version": 1,
     "fields": {
       "advancement": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 15
+      },
+      "advancementPct": {
+        "kind": "computed",
+        "min": 0,
+        "max": 150
       },
       "ahi": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 150
+      },
+      "ahiAppliance": {
+        "kind": "number",
+        "min": 0,
+        "max": 150
+      },
+      "ahiChange": {
+        "kind": "computed",
+        "min": -1000,
+        "max": 100
       },
       "bmi": {
-        "kind": "computed"
+        "kind": "computed",
+        "min": 8,
+        "max": 100
       },
       "ess": {
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 24
       },
       "height": {
-        "kind": "number"
+        "kind": "number",
+        "min": 100,
+        "max": 230
       },
       "mallampati": {
         "kind": "select",
@@ -911,7 +1730,19 @@
         ]
       },
       "neck": {
-        "kind": "number"
+        "kind": "number",
+        "min": 25,
+        "max": 70
+      },
+      "protrusiveRange": {
+        "kind": "number",
+        "min": 3,
+        "max": 25
+      },
+      "startPct": {
+        "kind": "number",
+        "min": 0,
+        "max": 100
       },
       "stopbang": {
         "kind": "score",
@@ -929,8 +1760,47 @@
       "titration": {
         "kind": "text"
       },
+      "titrationLog": {
+        "kind": "repeat",
+        "children": {
+          "date": {
+            "kind": "date"
+          },
+          "advance": {
+            "kind": "number",
+            "min": 0,
+            "max": 25
+          },
+          "symptoms": {
+            "kind": "select",
+            "options": [
+              "dryMouth",
+              "morningHeadache",
+              "observedApnoea",
+              "sleepiness",
+              "snoring",
+              "wakeTired"
+            ]
+          },
+          "sideEffects": {
+            "kind": "select",
+            "options": [
+              "biteChange",
+              "dryMouth",
+              "gumIrritation",
+              "jawPain",
+              "jointNoise",
+              "muscleStiffness",
+              "salivation",
+              "toothSoreness"
+            ]
+          }
+        }
+      },
       "weight": {
-        "kind": "number"
+        "kind": "number",
+        "min": 20,
+        "max": 300
       }
     }
   }

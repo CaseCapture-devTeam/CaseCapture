@@ -107,7 +107,7 @@ describe('implant site form', () => {
 
   it('suggests chips and adds one to the implant specialty’s own column (once, one undo step)', () => {
     mount(<Harness def={IMPLANT_SCHEMA} initial={{ sites: [{ id: 'a', boneWidth: 5, grafting: 'gbr', diameter: 3.3 }] }} specialty="implant" />);
-    const strip = $('section[aria-labelledby="sugg-title"]')!;
+    const strip = $('section[data-suggestions]')!;
     expect(strip.textContent).toContain('Problem list · Bone & soft tissue');
     expect(strip.textContent).toContain('Treatment plan · Bone augmentation');
     const chip = (text: string) => $$<HTMLButtonElement>('li > button:first-child', strip).find((b) => b.textContent!.includes(text))!;
@@ -207,7 +207,7 @@ describe('root canal form', () => {
     click(button('EDTA', irrigation));
     expect((teethList()[0].canals as Record<string, unknown>[])[0].irrigation).toEqual(['naocl', 'edta']);
     click(button('Pulp necrosis', chips(tooth, 'Pulpal diagnosis')));
-    const strip = $('section[aria-labelledby="sugg-title"]')!;
+    const strip = $('section[data-suggestions]')!;
     const texts = $$('li > button:first-child', strip).map((b) => b.textContent!);
     expect(texts.some((x) => x.includes('NaOCl + EDTA'))).toBe(true);
     expect(texts.some((x) => x.includes('Rotary NiTi'))).toBe(true);

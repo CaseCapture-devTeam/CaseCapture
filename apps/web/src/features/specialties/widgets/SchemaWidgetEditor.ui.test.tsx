@@ -247,11 +247,27 @@ describe('teeth field', () => {
 describe('suggested for this case', () => {
   const ceph = { sna: 86, snb: 79 }; // ANB 7: Class II
 
-  const chip = (text: string) => $$<HTMLButtonElement>('section[aria-labelledby="sugg-title"] li > button:first-child').find((b) => b.textContent!.includes(text))!;
+  const chip = (text: string) => $$<HTMLButtonElement>('section[data-suggestions] li > button:first-child').find((b) => b.textContent!.includes(text))!;
+
+  it('two tool cards on the page never share an element id (each strip names its own title)', () => {
+    mount(
+      <div>
+        <Harness def={CEPH_SCHEMA} initial={ceph} />
+        <Harness def={ORTHO_SCHEMA} initial={{ overjet: 8, overbite: 6, molarR: 'II' }} />
+      </div>,
+    );
+    const strips = $$('section[data-suggestions]');
+    expect(strips.length).toBe(2);
+    const titles = strips.map((s) => s.getAttribute('aria-labelledby')!);
+    expect(new Set(titles).size).toBe(2);
+    for (const id of titles) expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
+    const ids = $$('[id]').map((el) => el.id);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i), 'duplicate ids on the page').toEqual([]);
+  });
 
   it('shows chips with where they would go, and adds nothing by itself', () => {
     mount(<Harness def={CEPH_SCHEMA} initial={ceph} />);
-    const strip = $('section[aria-labelledby="sugg-title"]')!;
+    const strip = $('section[data-suggestions]')!;
     expect(strip.textContent).toContain('Suggested for this case');
     expect(strip.textContent).toContain('Class II skeletal');
     expect(strip.textContent).toContain('Problem list · Skeletal');
@@ -309,9 +325,9 @@ describe('suggested for this case', () => {
     const dismiss = $$<HTMLButtonElement>('button').find((b) => b.getAttribute('aria-label') === 'Dismiss suggestion “Maxillary prognathism”')!;
     click(dismiss);
     expect(latest!._dismissed).toEqual(['problem|skeletal|maxillary prognathism']);
-    expect($('section[aria-labelledby="sugg-title"]')!.textContent).not.toContain('Maxillary prognathism');
+    expect($('section[data-suggestions]')!.textContent).not.toContain('Maxillary prognathism');
     click(button('Show 1 dismissed'));
-    expect($('section[aria-labelledby="sugg-title"]')!.textContent).toContain('Maxillary prognathism');
+    expect($('section[data-suggestions]')!.textContent).toContain('Maxillary prognathism');
     click(chip('Maxillary prognathism')); // tapping a dismissed chip restores it instead of adding it
     expect(latest!._dismissed).toEqual([]);
     expect(useEditor.getState().c!.problem['1']).toBeUndefined();
@@ -321,14 +337,14 @@ describe('suggested for this case', () => {
     startCase('endo');
     mount(<Harness def={CEPH_SCHEMA} initial={{ sna: 86, snb: 79 }} specialty="endo" />);
     // findings still have a place (every specialty has key findings), problem chips do not
-    const strip = $('section[aria-labelledby="sugg-title"]')!;
+    const strip = $('section[data-suggestions]')!;
     expect(strip.textContent).toContain('Class II');
     expect(strip.textContent).not.toContain('Class II skeletal');
   });
 
   it('is not shown without any reading', () => {
     mount(<Harness def={CEPH_SCHEMA} />);
-    expect($('section[aria-labelledby="sugg-title"]')).toBeNull();
+    expect($('section[data-suggestions]')).toBeNull();
   });
 });
 

@@ -9,6 +9,7 @@ import { TOOLS, TOOL_BY_ID, TOOL_IDS, crossToolInputs, providedType, toolOf } fr
 import { WIDGET_SCHEMAS } from './schemas';
 import type { Field, L10n, WidgetSchema } from './schema';
 import { additiveViolations, schemaShape, type SchemaShape } from './schemaKeys';
+import { isTranslatable } from './tools/chipsKit.testkit';
 
 const filled = (l: L10n | undefined) => !!l && l.en.trim().length > 0 && l.ar.trim().length > 0;
 
@@ -61,6 +62,12 @@ describe('the registry of clinical tools', () => {
       expect(filled(w.name), `${w.id} name`).toBe(true);
       expect(filled(w.help), `${w.id} help`).toBe(true);
     }
+  });
+
+  it('no Arabic wording of a schema is a copy of the English (abbreviations, numbers and names may stand as they are)', () => {
+    const copies: string[] = [];
+    for (const t of TOOLS) if (t.schema) for (const [name, l] of wording(t.schema)) if (l && isTranslatable(l.en) && l.ar.trim() === l.en.trim()) copies.push(`${name}: ${l.en}`);
+    expect(copies).toEqual([]);
   });
 
   it('every tool has English and Arabic labels, a slide configuration and a form', async () => {
@@ -181,7 +188,15 @@ describe('keys of shipped tools never move', () => {
     expect(Object.keys(shipped).sort()).toEqual(['canals', 'ceph', 'implantSite', 'medicalRisk', 'orthoAnalysis', 'pedoRisk', 'shade', 'sleepScreen', 'smileDesign', 'tmdExam']);
   });
 
-  it('each shipped tool still has every key, kind, option and score item it had (it may only have more)', () => {
+  it('(run with UPDATE_SCHEMA_BASELINE=1 after shipping a tool to rewrite the baseline file)', async () => {
+    if (!process.env.UPDATE_SCHEMA_BASELINE) return;
+    const { writeFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const next = Object.fromEntries(Object.keys(shipped).map((id) => [id, schemaShape(toolOf(id)!.schema!)]));
+    writeFileSync(join(__dirname, 'schemaKeys.baseline.json'), `${JSON.stringify(next, null, 2)}\n`);
+  });
+
+  it('each shipped tool still has every key, kind, option, score item, entry range, legacyKey and analysis set it had (it may only have more)', () => {
     for (const [id, before] of Object.entries(shipped)) {
       const tool = toolOf(id);
       expect(tool?.schema, `${id} is gone`).toBeTruthy();

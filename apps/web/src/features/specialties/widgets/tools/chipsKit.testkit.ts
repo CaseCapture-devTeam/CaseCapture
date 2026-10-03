@@ -38,10 +38,30 @@ export function tableText(schema: WidgetSchema, data: unknown, lang: Lang): stri
   return JSON.stringify(t.rows);
 }
 
+/** Does this English text hold real words (not just an abbreviation, a number or a proper name)? Two words of four letters or more. */
+export const isTranslatable = (en: string): boolean => en.split(/\s+/).filter((w) => /^[A-Za-z]{4,}$/.test(w)).length >= 2;
+
+/**
+ * The table of a record in both languages: every row is there in both, nothing reads undefined or NaN, and the wording of a row (its label and
+ * its reading) is really written in Arabic: an Arabic cell that is a copy of the English one fails, unless it is only an abbreviation,
+ * a number or a name.
+ */
 export function expectBothLanguages(schema: WidgetSchema, data: unknown): void {
-  for (const lang of ['en', 'ar'] as const) {
-    const t = toTable(schema, data, lang);
+  const text = (c: unknown) => (typeof c === 'string' ? c : (c as { text: string }).text);
+  const en = toTable(schema, data, 'en');
+  const ar = toTable(schema, data, 'ar');
+  for (const [lang, t] of [['en', en], ['ar', ar]] as const) {
     expect(t.rows.length, lang).toBeGreaterThan(0);
     expect(JSON.stringify(t.rows), lang).not.toMatch(/undefined|NaN/);
   }
+  expect(ar.rows.length).toBe(en.rows.length);
+  expect(ar.head, 'the column headings are translated').not.toEqual(en.head);
+  const copied: string[] = [];
+  en.rows.forEach((row, i) => {
+    for (const col of [0, row.length - 1]) {
+      const e = text(row[col]);
+      if (isTranslatable(e) && text(ar.rows[i][col]) === e) copied.push(`row ${i + 1} column ${col + 1}: ${e}`);
+    }
+  });
+  expect(copied, 'Arabic wording that is a copy of the English').toEqual([]);
 }

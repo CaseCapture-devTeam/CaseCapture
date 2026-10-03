@@ -732,6 +732,7 @@ export function SuggestionStrip({ suggested, dismissed: dismissedList, onDismiss
   const { t } = useTranslation();
   const c = useEditor((s) => s.c);
   const [showDismissed, setShowDismissed] = useState(false);
+  const titleId = useId(); // several tool cards can be on the page at once: an id of their own
   const sp = getSpecialty(specialty);
   const dismissed = useMemo(() => new Set(dismissedList ?? []), [dismissedList]);
 
@@ -763,9 +764,9 @@ export function SuggestionStrip({ suggested, dismissed: dismissedList, onDismiss
   const dismiss = (id: string) => onDismissed([...dismissed, id]);
 
   return (
-    <section aria-labelledby="sugg-title" className="rounded-xl border border-accent/30 bg-accent-soft/40 p-3 sm:p-4">
+    <section aria-labelledby={titleId} data-suggestions className="rounded-xl border border-accent/30 bg-accent-soft/40 p-3 sm:p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 id="sugg-title" className="text-[14px] font-bold text-ink">
+        <h4 id={titleId} className="text-[14px] font-bold text-ink">
           {t('widgets.suggested.title')}
         </h4>
         {hiddenCount > 0 && (
