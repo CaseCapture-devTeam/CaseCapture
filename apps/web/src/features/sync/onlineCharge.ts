@@ -4,6 +4,7 @@ import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
 import type { CaseRecord } from '@/domain/types';
 import { useQuotaDialog, type BlockReason } from './quotaDialogState';
+import { asksServerWhenBlocked } from './charge';
 import { ensureSyncId } from './syncId';
 
 /**
@@ -66,21 +67,26 @@ async function run(c: Pick<CaseRecord, 'id' | 'syncId'>, cycle: number, reason: 
 }
 
 /** The part of an export plan that decides whether the server must be asked first. */
-type PlanLike = { kind: 'open' | 'free' | 'blocked' } | { kind: 'charge'; cycle: number; reason: ChargeReason };
+type PlanLike =
+  | { kind: 'open' | 'free' }
+  | { kind: 'charge'; cycle: number; reason: ChargeReason }
+  | { kind: 'blocked'; reason: 'trial_exhausted' | 'limit_reached'; cycle: number; chargeReason: ChargeReason };
 
 /**
  * Authorise one export. A free re-export (and anything that is not a new paid cycle) needs no connection: it returns
  * `{ ok: true, charge: null }` without touching the network. A new paid export asks the server first, so offline it is
- * refused (`why: 'offline'`) and nothing is exported or charged. `needsCharge` covers an old licence card (no quota numbers)
- * for a case that was never charged: the server still takes its first case.
+ * refused (`why: 'offline'`) and nothing is exported or charged. A plan that looks used up on the licence card (`blocked`
+ * for the plan's allowance) asks the server too, see `asksServerWhenBlocked` in charge.ts. `needsCharge` covers an old licence card (no
+ * quota numbers) for a case that was never charged: the server still takes its first case.
  */
 export async function authoriseExport(
   plan: PlanLike,
   c: Pick<CaseRecord, 'id' | 'syncId'>,
   needsCharge = false,
 ): Promise<{ ok: true; charge: Extract<ChargeAttempt, { ok: true }> | null } | Exclude<ChargeAttempt, { ok: true }>> {
-  if (plan.kind !== 'charge' && !needsCharge) return { ok: true, charge: null };
-  const wanted = plan.kind === 'charge' ? plan : { cycle: 1, reason: 'first' as const };
+  if (plan.kind !== 'charge' && !asksServerWhenBlocked(plan) && !needsCharge) return { ok: true, charge: null };
+  const wanted =
+    plan.kind === 'charge' ? plan : plan.kind === 'blocked' ? { cycle: plan.cycle, reason: plan.chargeReason } : { cycle: 1, reason: 'first' as const };
   const attempt = await authoriseCharge(c, wanted.cycle, wanted.reason);
   return attempt.ok ? { ok: true, charge: attempt } : attempt;
 }

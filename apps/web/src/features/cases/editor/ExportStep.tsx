@@ -44,7 +44,7 @@ import { resolveOutput, useDesignAccess, watermarkFor, type DesignKey } from '@/
 import { allowedFormats } from '@/features/sync/quota';
 import { useQuotaDialog } from '@/features/sync/gate';
 import { evaluateExport, useExportPlan } from '@/features/sync/exportPlan';
-import { chargeAfterExport } from '@/features/sync/charge';
+import { asksServerWhenBlocked, chargeAfterExport } from '@/features/sync/charge';
 import { authoriseExport } from '@/features/sync/onlineCharge';
 import { WalletChip } from '@/features/sync/WalletChip';
 import { InviteChip } from '@/features/referral/InviteChip';
@@ -109,6 +109,8 @@ export function ExportStep() {
   const [restoredFiles, setRestoredFiles] = useState(false);
   // Set when a new paid export could not be authorised (offline or a server problem): nothing was exported or charged.
   const [chargeIssue, setChargeIssue] = useState<'offline' | 'error' | null>(null);
+  // True while the server is being asked whether this export may start a new case: the export card shows "checking" instead of a forecast.
+  const [checkingCredit, setCheckingCredit] = useState(false);
   // A double tap must never start two exports (and so never two credit checks).
   const running = useRef(false);
   const exportPlan = useExportPlan(c, photos);
@@ -294,13 +296,21 @@ export function ExportStep() {
       const exportPhotos = useEditor.getState().photos;
       // What this export costs, decided from the licence card, the case's last paid export and its photos right now.
       const { plan: decided, hashes } = await evaluateExport(useEditor.getState().c ?? c, exportPhotos);
-      if (decided.kind === 'blocked') {
+      // The licence card says nothing covers it. A used-up free trial is a local stop; a used-up PLAN still asks the server (below),
+      // because a renewal the dentist already paid for starts in that very call. The server's 402 opens the "out of cases" dialog.
+      if (decided.kind === 'blocked' && !asksServerWhenBlocked(decided)) {
         useQuotaDialog.getState().show(decided.reason);
         return;
       }
       // Most photos were replaced since the last paid export: say so before charging a new case.
-      if (decided.kind === 'charge' && decided.reason === 'photos_replaced') {
-        const choice = await askReuse(decided);
+      const forecast: Extract<typeof decided, { kind: 'charge' }> | null =
+        decided.kind === 'charge'
+          ? decided
+          : decided.kind === 'blocked'
+            ? { kind: 'charge', cycle: decided.cycle, reason: decided.chargeReason, source: 'plan', price: 0, unlimited: false }
+            : null;
+      if (forecast && forecast.reason === 'photos_replaced') {
+        const choice = await askReuse(forecast);
         setReuse(null);
         if (choice === 'cancel') return;
         if (choice === 'duplicate') {
@@ -314,8 +324,12 @@ export function ExportStep() {
       const counted = before.countedAt ?? useEditor.getState().c?.countedAt ?? null;
       const oldCard = decided.kind === 'open' && !counted && !!useSession.getState().licence;
       let cycle = before.charge?.cycle ?? 1;
-      if (decided.kind === 'charge' || oldCard) setStepLabel(t('exportPage.checkingCredit'));
+      if (decided.kind === 'charge' || decided.kind === 'blocked' || oldCard) {
+        setStepLabel(t('exportPage.checkingCredit'));
+        setCheckingCredit(true);
+      }
       const auth = await authoriseExport(decided, useEditor.getState().c ?? c, oldCard);
+      setCheckingCredit(false);
       if (!auth.ok) {
         // 402: the "out of cases" dialog is already open. Offline or a server problem: say so, with a Retry.
         if (auth.why !== 'no_allowance') setChargeIssue(auth.why);
@@ -370,6 +384,7 @@ export function ExportStep() {
       }
     } finally {
       running.current = false;
+      setCheckingCredit(false);
       setBusy(false);
       setStepLabel(null);
     }
@@ -762,7 +777,7 @@ export function ExportStep() {
             </Card>
           )}
 
-          <ExportChargeLine plan={exportPlan} />
+          <ExportChargeLine plan={exportPlan} checking={checkingCredit} />
           {chargeIssue && <ChargeIssueCard issue={chargeIssue} busy={busy} onRetry={() => void handleGenerate()} />}
           <ReuseDialog plan={reuse?.plan ?? null} onChoose={(v) => reuse?.resolve(v)} />
           <SlidePreviewDialog

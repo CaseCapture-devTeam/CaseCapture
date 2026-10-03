@@ -30,7 +30,7 @@ export function useCostText() {
 }
 
 /** The line above the Generate button: what this export will cost, before the dentist clicks. */
-export function ExportChargeLine({ plan }: { plan: ExportPlan }) {
+export function ExportChargeLine({ plan, checking = false }: { plan: ExportPlan; checking?: boolean }) {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
   const cost = useCostText();
@@ -58,6 +58,17 @@ export function ExportChargeLine({ plan }: { plan: ExportPlan }) {
           {why && <p className="mt-0.5 text-[13px] leading-snug text-ink-2">{why}</p>}
           {!online && <p className="mt-0.5 text-[13px] leading-snug text-ink-2">{t('exportCharge.needsConnection')}</p>}
         </div>
+      </Card>
+    );
+  }
+
+  // The card says nothing covers it, but the server has the last word (a paid renewal can start in the request itself): while it is
+  // being asked, show "checking" and not the "out of cases" card, which would flash away if the answer is yes.
+  if (checking) {
+    return (
+      <Card className="flex items-start gap-3 border-accent/30 bg-accent-soft p-3.5" role="status">
+        <Ticket className="mt-0.5 size-5 shrink-0 text-accent-text" aria-hidden />
+        <p className="text-[14px] font-semibold leading-snug text-ink">{t('exportPage.checkingCredit')}</p>
       </Card>
     );
   }

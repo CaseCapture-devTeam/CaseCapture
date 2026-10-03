@@ -124,6 +124,30 @@ describe('authoriseExport()', () => {
     expect(useQuotaDialog.getState().reason).toBe('trial_exhausted');
   });
 
+  it('a plan used up on the licence card still asks the server (a paid renewal may start there); success proceeds', async () => {
+    const charge = vi.spyOn(api, 'charge').mockResolvedValue(answer({ cycle: 2, reason: 'window_expired' }));
+    const blocked = { kind: 'blocked', reason: 'limit_reached', cycle: 2, chargeReason: 'window_expired' } as const;
+    expect(await authoriseExport(blocked, CASE)).toMatchObject({ ok: true, charge: { cycle: 2 } });
+    expect(charge).toHaveBeenCalledTimes(1);
+    expect(charge).toHaveBeenCalledWith({ caseRef: CASE.syncId, cycle: 2, reason: 'window_expired' });
+  });
+
+  it('a used-up plan the server also refuses: 402 opens the out-of-cases dialog', async () => {
+    vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(402, 'no_allowance', 'no', { reason: 'limit_reached' }));
+    const r = await authoriseExport({ kind: 'blocked', reason: 'limit_reached', cycle: 1, chargeReason: 'first' }, CASE);
+    expect(r).toMatchObject({ ok: false, why: 'no_allowance' });
+    expect(useQuotaDialog.getState().reason).toBe('limit_reached');
+  });
+
+  it('a used-up plan offline: blocked without any call; a used-up free trial never asks the server', async () => {
+    online = false;
+    const charge = vi.spyOn(api, 'charge');
+    expect(await authoriseExport({ kind: 'blocked', reason: 'limit_reached', cycle: 1, chargeReason: 'first' }, CASE)).toEqual({ ok: false, why: 'offline' });
+    online = true;
+    expect(await authoriseExport({ kind: 'blocked', reason: 'trial_exhausted', cycle: 1, chargeReason: 'first' }, CASE)).toEqual({ ok: true, charge: null });
+    expect(charge).not.toHaveBeenCalled();
+  });
+
   it('an old licence card (no quota numbers) still has the server take the first case of a never-charged case', async () => {
     const charge = vi.spyOn(api, 'charge').mockResolvedValue(answer());
     expect(await authoriseExport({ kind: 'open' }, CASE, true)).toMatchObject({ ok: true, charge: { cycle: 1 } });

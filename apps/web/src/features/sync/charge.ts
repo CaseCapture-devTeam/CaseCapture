@@ -66,6 +66,14 @@ export function planExport(i: ExportPlanInput): ExportPlan {
   return { kind: 'charge', cycle, reason, source: next.source, price: next.price, unlimited: !q.isTrial && q.monthlyLimit === null };
 }
 
+/**
+ * A plan that used its last case is "blocked" on the licence card, but the card can be behind the server: a renewal the dentist
+ * already paid for, waiting in the queue, starts the moment the plan's cases run out, inside the charge call itself. So a
+ * plan-allowance stop is still sent to the server (the judge): a 402 gives the "out of cases" answer, a success carries on.
+ * A used-up free trial has no queue behind it and stays a local stop.
+ */
+export const asksServerWhenBlocked = (plan: { kind: string; reason?: string }): boolean => plan.kind === 'blocked' && plan.reason === 'limit_reached';
+
 /** Plan for a case record (uses its charge memory). */
 export const planForCase = (c: Pick<CaseRecord, 'charge' | 'countedAt'>, rest: Omit<ExportPlanInput, 'charge'>): ExportPlan => planExport({ ...rest, charge: effectiveCharge(c) });
 
