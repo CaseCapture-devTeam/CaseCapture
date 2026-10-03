@@ -127,6 +127,35 @@ describe('typed dependencies between tools', () => {
     }
   });
 
+  it('every tool another tool reads is on every built-in specialty that lists the reader, or the reader has a typed fallback for it', () => {
+    const problems: string[] = [];
+    for (const sp of Object.values(BUILT_IN_SPECIALTIES)) {
+      for (const id of sp.widgets) {
+        const reader = toolOf(id);
+        if (!reader?.schema) continue;
+        for (const { field, ref } of crossToolInputs(reader.schema)) {
+          if (sp.widgets.includes(ref.tool)) continue;
+          if (ref.optional) continue; // the calculation runs without it
+          const own = reader.schema.sections.flatMap((s) => [...s.fields]).find((f) => f.key === ref.fallback);
+          if (!ref.fallback || own?.kind !== 'number') problems.push(`${sp.id}: ${id}.${field} reads ${ref.tool}.${ref.key}, but ${sp.id} does not list ${ref.tool} and ${id} has no typed fallback for it`);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('a typed fallback is a number field of the reader, of the type the input declares', () => {
+    for (const t of TOOLS) {
+      if (!t.schema) continue;
+      for (const { field, ref } of crossToolInputs(t.schema)) {
+        if (!ref.fallback) continue;
+        const own = t.schema.sections.flatMap((s) => [...s.fields]).find((f) => f.key === ref.fallback);
+        expect(own, `${t.id}.${field}: fallback ${ref.fallback} is not a field`).toBeTruthy();
+        expect(providedType(t, ref.fallback), `${t.id}.${field}`).toBe(ref.type);
+      }
+    }
+  });
+
   it('there is no loop: a tool never depends on itself through other tools', () => {
     const edges = new Map<string, Set<string>>();
     for (const t of TOOLS) edges.set(t.id, new Set(t.schema ? crossToolInputs(t.schema).map((x) => x.ref.tool) : []));

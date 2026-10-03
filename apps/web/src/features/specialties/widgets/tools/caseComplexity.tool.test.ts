@@ -124,10 +124,28 @@ describe('the total, worked out from the other records of the case', () => {
     expect(r.fields.crowdPts).toMatchObject({ filled: false });
     expect(r.fields.crowdPts.missing?.map((m) => m.en)).toEqual(['Upper crowding (orthodontic analysis)', 'Lower crowding (orthodontic analysis)']);
     expect(r.fields.occPts.missing?.map((m) => m.en)).toEqual(['Molar relationship, left (orthodontic analysis)']);
-    expect(r.fields.anbPts.missing?.map((m) => m.en)).toEqual(['ANB (cephalometric analysis)']);
-    expect(r.fields.snmpPts.missing?.map((m) => m.en)).toEqual(['SN–MP (cephalometric analysis)']);
+    expect(r.fields.anbPts.missing?.map((m) => m.en)).toEqual(['ANB (cephalometric analysis, or typed below)']);
+    expect(r.fields.snmpPts.missing?.map((m) => m.en)).toEqual(['SN–MP (cephalometric analysis, or typed below)']);
     expect(r.fields.counted.value).toBe(2);
     expect(r.fields.total.value).toBe(5); // 3 + 2
+  });
+
+  it('a specialty with no cephalometric analysis (the aligner one) types ANB, SN–MP and IMPA directly; the analysis wins when it has a value', () => {
+    const own = { anbTyped: 7, snmpTyped: 40, impaTyped: 101 };
+    const r = read(own, { orthoAnalysis: { overjet: 6, overbite: 4, molarR: 'I', molarL: 'I', crowdingU: 0, crowdingL: 0 } });
+    expect([r.fields.anbPts.value, r.fields.snmpPts.value, r.fields.impaPts.value]).toEqual([5, 6, 3]); // ANB 7: 4+1; SN–MP 40: 2+2·2; IMPA 101: 1+2
+    expect(r.fields.anbPts.missing).toBeUndefined();
+    expect(r.fields.counted.value).toBe(7);
+    // the typed value is only for when the cephalometric analysis has none
+    expect(read(own, { ceph: { sna: 86, snb: 80, snmp: 30, impa: 90 } }).fields.snmpPts.value).toBe(0);
+    expect(read(own, { ceph: { sna: 86, snb: 80, snmp: 30, impa: 90 } }).fields.anbPts.value).toBe(4);
+  });
+
+  it('the count says it is of the parts available, and the missing ones are still named', () => {
+    const r = read({}, { orthoAnalysis: { overjet: 6 } });
+    expect(r.fields.counted.label.en).toBe('Parts counted, of the parts available (of 7)');
+    expect(r.fields.counted.value).toBe(1);
+    expect(r.fields.impaPts.missing?.map((m) => m.en)).toEqual(['IMPA (cephalometric analysis, or typed below)']);
   });
 
   it('with no other record at all there is no total', () => {

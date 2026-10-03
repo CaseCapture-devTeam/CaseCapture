@@ -162,23 +162,41 @@ const OCCLUSION_PTS = component('occPts', 'Molars', both('Molar relationship poi
 const ANB_PTS = component('anbPts', 'ANB', both('ANB points', 'نقاط ANB'), 60, {
   source: ABO_2016,
   docRules: ['ANB of 6° or more, or of −2° or less: 4 points, plus 1 for each whole degree beyond 6° (or beyond −2°).'],
-  inputs: { anb: { tool: CEPH, key: 'anb', type: 'number', label: both('ANB (cephalometric analysis)', 'ANB (التحليل السيفالومتري)') } },
+  inputs: { anb: { tool: CEPH, key: 'anb', type: 'number', fallback: 'anbTyped', label: both('ANB (cephalometric analysis, or typed below)', 'ANB (التحليل السيفالومتري، أو يُكتب أدناه)') } },
   compute: (_v, x) => anbPoints(x.anb as number),
 });
 
 const SNMP_PTS = component('snmpPts', 'SN–MP', both('SN–MP points', 'نقاط SN–MP'), 80, {
   source: ABO_2016,
   docRules: ['SN–MP of 38° or more: 2 points, plus 2 for each whole degree beyond 38°. SN–MP of 26° or less: 1 point, plus 1 for each whole degree below 26°.'],
-  inputs: { snmp: { tool: CEPH, key: 'snmp', type: 'number', label: both('SN–MP (cephalometric analysis)', 'SN–MP (التحليل السيفالومتري)') } },
+  inputs: { snmp: { tool: CEPH, key: 'snmp', type: 'number', fallback: 'snmpTyped', label: both('SN–MP (cephalometric analysis, or typed below)', 'SN–MP (التحليل السيفالومتري، أو يُكتب أدناه)') } },
   compute: (_v, x) => snmpPoints(x.snmp as number),
 });
 
 const IMPA_PTS = component('impaPts', 'IMPA', both('IMPA points', 'نقاط IMPA'), 60, {
   source: ABO_2016,
   docRules: ['IMPA of 99° or more: 1 point, plus 1 for each whole degree beyond 99°.'],
-  inputs: { impa: { tool: CEPH, key: 'impa', type: 'number', label: both('IMPA (cephalometric analysis)', 'IMPA (التحليل السيفالومتري)') } },
+  inputs: { impa: { tool: CEPH, key: 'impa', type: 'number', fallback: 'impaTyped', label: both('IMPA (cephalometric analysis, or typed below)', 'IMPA (التحليل السيفالومتري، أو يُكتب أدناه)') } },
   compute: (_v, x) => impaPoints(x.impa as number),
 });
+
+/** The three cephalometric values, for a specialty with no cephalometric analysis (or a case where it is empty): the dentist types them here. */
+const typedAngle = (key: string, abbr: string, en: string, ar: string, min: number, max: number): NumberField => ({
+  kind: 'number',
+  key,
+  abbr,
+  label: both(en, ar),
+  unit: '°',
+  min,
+  max,
+  step: 0.5,
+  decimals: 1,
+  source: 'Standard record item (the same measurement as the cephalometric analysis)',
+  docRules: ['Used only when the case has no value of this measurement in the cephalometric analysis (the analysis wins when it has one). The entry range is the cephalometric analysis’s own.'],
+});
+const ANB_TYPED = typedAngle('anbTyped', 'ANB', 'ANB, typed here (when there is no cephalometric analysis)', 'ANB، يُكتب هنا (عند عدم وجود التحليل السيفالومتري)', -15, 20);
+const SNMP_TYPED = typedAngle('snmpTyped', 'SN–MP', 'SN–MP, typed here (when there is no cephalometric analysis)', 'SN–MP، يُكتب هنا (عند عدم وجود التحليل السيفالومتري)', 10, 70);
+const IMPA_TYPED = typedAngle('impaTyped', 'IMPA', 'IMPA, typed here (when there is no cephalometric analysis)', 'IMPA، يُكتب هنا (عند عدم وجود التحليل السيفالومتري)', 65, 125);
 
 const IMPINGING: SelectField = {
   kind: 'select',
@@ -232,13 +250,13 @@ const COUNTED: ComputedField = {
   kind: 'computed',
   key: 'counted',
   abbr: 'Counted',
-  label: both('Parts worked out from the other records (of 7)', 'الأجزاء المحسوبة من السجلات الأخرى (من 7)'),
+  label: both('Parts counted, of the parts available (of 7)', 'الأجزاء المحسوبة، من الأجزاء المتاحة (من 7)'),
   min: 0,
   max: 7,
   decimals: 0,
   from: [],
   readOnly: true,
-  docRules: ['How many of overjet, overbite, crowding, molar relationship, ANB, SN–MP and IMPA could be worked out. A part whose record is missing is named under it and is not counted.'],
+  docRules: ['How many of overjet, overbite, crowding, molar relationship, ANB, SN–MP and IMPA could be counted, from the other records or from the values typed here (ANB, SN–MP and IMPA). It is a count of the parts available, not a promise that all seven are there: a part whose record is missing is named under it and is not counted.'],
   inputs: Object.fromEntries(['ojPts', 'obPts', 'crowdPts', 'occPts', 'anbPts', 'snmpPts', 'impaPts'].map((k) => [k, { key: k, type: 'number' as const, optional: true }])),
   compute: (_v, x) => Object.values(x).filter((v) => typeof v === 'number').length,
 };
@@ -269,6 +287,7 @@ const TOTAL: ComputedField = {
 export const COMPLEXITY_SECTIONS = [
   { id: 'auto', title: both('Worked out from the other records', 'محسوب من السجلات الأخرى'), fields: [OVERJET_PTS, OVERBITE_PTS, CROWDING_PTS, OCCLUSION_PTS, ANB_PTS, SNMP_PTS, IMPA_PTS] },
   { id: 'entered', title: both('Counted by the dentist', 'يحسبها الطبيب'), fields: [IMPINGING, OPEN_BITE_PTS, CROSSBITE_PTS, OTHER_PTS] },
+  { id: 'cephTyped', title: both('Cephalometric values typed here (when there is no cephalometric analysis)', 'قيم سيفالومترية تُكتب هنا (عند عدم وجود التحليل السيفالومتري)'), fields: [ANB_TYPED, SNMP_TYPED, IMPA_TYPED] },
   { id: 'total', title: both('Total', 'المجموع'), fields: [COUNTED, TOTAL] },
 ] as const;
 
