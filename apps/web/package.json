@@ -9,6 +9,9 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
+    "test:ocr": "vitest run --config vitest.ocr.config.ts",
+    "ocr:samples": "vitest run --config vitest.ocr.config.ts scripts/ocr/samples.ocr.test.ts",
+    "ocr:fixtures": "node scripts/ocr/gen-fixtures.mjs",
     "icons": "node scripts/gen-icons.mjs",
     "deck-logos": "node scripts/gen-deck-logos.mjs"
   },
