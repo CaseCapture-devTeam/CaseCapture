@@ -1,0 +1,112 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { getSpecialty, useEditor } from '@/app/stores';
+import { blankCase } from '@/features/cases/repo';
+import { useLearning } from '@/features/learning/engine';
+import type { Specialty } from '@/features/specialties/catalog';
+import { slotKey } from '@/features/templates/identity';
+import { deleteUserDb, openUserDb } from '@/storage/db';
+import { suggestions, type Suggested } from './schema';
+import { CEPH_SCHEMA } from './schemas';
+import { applySuggestion, placementOf } from './suggest';
+
+/** "Class II skeletal" is suggested for the column called Skeletal; "Acute nasolabial angle" for Soft tissue. */
+const chips = (sp: string) => suggestions(CEPH_SCHEMA, { sna: 86, snb: 79, nla: 90 }, sp);
+const skeletal = (s: Suggested[]) => s.find((x) => x.text === 'Class II skeletal')!;
+const soft = (s: Suggested[]) => s.find((x) => x.text === 'Acute nasolabial angle')!;
+
+/** The dentist's own template: columns moved and removed, each keeping the slot it was created with. */
+function customised(base: Specialty): Specialty {
+  const byLabel = (l: string) => base.problem.findIndex((c) => c.label === l);
+  const skel = { ...base.problem[byLabel('Skeletal')], slot: byLabel('Skeletal') };
+  const soft = { ...base.problem[byLabel('Soft tissue')], slot: byLabel('Soft tissue') };
+  const dental = { ...base.problem[byLabel('Dental')], slot: byLabel('Dental') };
+  // Skeletal and Soft tissue swapped, Dental moved to the front; everything else removed.
+  return { ...base, id: 'ortho', builtIn: false, problem: [dental, soft, skel] };
+}
+
+beforeAll(async () => {
+  await openUserDb('suggest-test');
+});
+afterAll(() => deleteUserDb('suggest-test'));
+beforeEach(() => {
+  useLearning.setState({ items: new Map(), pairs: new Map() });
+});
+afterEach(async () => {
+  await useEditor.getState().flush();
+  useEditor.setState({ c: null, past: [], future: [] });
+});
+
+describe('suggestions find their problem column the way the case editor does: by label, then by slot', () => {
+  const ortho = getSpecialty('ortho');
+
+  it('on the standard content the slot is the position, so nothing changes', () => {
+    const c = blankCase(ortho);
+    const p = placementOf(c, ortho, skeletal(chips('ortho')))!;
+    expect(p).toMatchObject({ kind: 'problem', where: 'Skeletal', index: 1, slot: '1', field: 'ortho|problem.1' });
+  });
+
+  it('on a template with moved and removed columns the chip addresses the column’s SLOT, not its position', () => {
+    const sp = customised(ortho);
+    const c = blankCase(sp);
+    const idx = sp.problem.findIndex((x) => x.label === 'Skeletal');
+    expect(idx).toBe(2); // position in the dentist's template…
+    expect(slotKey(sp.problem[idx], idx)).toBe('1'); // …is not the slot the case stores it under
+    const p = placementOf(c, sp, skeletal(chips('ortho')))!;
+    expect(p).toMatchObject({ kind: 'problem', where: 'Skeletal', index: 2, slot: '1', field: 'ortho|problem.1' });
+    const q = placementOf(c, sp, soft(chips('ortho')))!;
+    expect(q).toMatchObject({ where: 'Soft tissue', index: 1, slot: String(ortho.problem.findIndex((x) => x.label === 'Soft tissue')) });
+  });
+
+  it('"already added" reads the slot too: what the editor saved under the slot shows as added', () => {
+    const sp = customised(ortho);
+    const c = blankCase(sp);
+    c.problem['1'] = [{ text: 'Class II skeletal', hl: false }]; // the editor's ColumnsStep stores under the slot
+    expect(placementOf(c, sp, skeletal(chips('ortho')))!.present).toBe(true);
+    // the old position-based key must not be mistaken for it
+    const other = blankCase(sp);
+    other.problem['2'] = [{ text: 'Class II skeletal', hl: false }];
+    expect(placementOf(other, sp, skeletal(chips('ortho')))!.present).toBe(false);
+  });
+
+  it('adding the chip writes into the slot, leaves every other column alone and teaches the slot’s learning field', () => {
+    const sp = customised(ortho);
+    const c = blankCase(sp);
+    c.problem['0'] = [{ text: 'untouched', hl: false }];
+    c.problem['2'] = [{ text: 'also untouched', hl: false }];
+    useEditor.setState({ c, photos: [], past: [], future: [], save: 'saved' });
+    const s = skeletal(chips('ortho'));
+    const p = placementOf(c, sp, s)!;
+    expect(applySuggestion(p, s)).toBe(true);
+    const after = useEditor.getState().c!;
+    expect(after.problem['1']).toEqual([{ text: 'Class II skeletal', hl: false }]);
+    expect(after.problem['0']).toEqual([{ text: 'untouched', hl: false }]);
+    expect(after.problem['2']).toEqual([{ text: 'also untouched', hl: false }]);
+    // the learning engine hears about it under the same field the column's chip box uses
+    const learned = [...useLearning.getState().items.values()].find((i) => i.value === 'Class II skeletal');
+    expect(learned?.field).toBe('ortho|problem.1');
+    // adding it again does nothing
+    expect(applySuggestion(placementOf(useEditor.getState().c!, sp, s)!, s)).toBe(false);
+  });
+
+  it('a column that was removed from the template gets no chip, and what is saved under its slot is not touched', () => {
+    const sp = customised(ortho);
+    const withoutSkeletal = { ...sp, problem: sp.problem.filter((x) => x.label !== 'Skeletal') };
+    const c = blankCase(withoutSkeletal);
+    c.problem['1'] = [{ text: 'kept in the case', hl: false }];
+    expect(placementOf(c, withoutSkeletal, skeletal(chips('ortho')))).toBeNull();
+    expect(c.problem['1']).toEqual([{ text: 'kept in the case', hl: false }]);
+  });
+
+  it('two columns with the same label: the first one, like the editor lists them', () => {
+    const sp = { ...ortho, problem: [{ ...ortho.problem[1], slot: 1 }, { ...ortho.problem[1], slot: 7 }] }; // both "Skeletal"
+    const c = blankCase(sp);
+    expect(placementOf(c, sp, skeletal(chips('ortho')))).toMatchObject({ index: 0, slot: '1' });
+  });
+
+  it('plan rows and findings are unaffected', () => {
+    const sp = customised(ortho);
+    const c = blankCase(sp);
+    const s = suggestions(CEPH_SCHEMA, { sna: 86, snb: 79 }, 'ortho').find((x) => x.target === 'findings')!;
+    expect(placementOf(c, sp, s)).toMatchObject({ kind: 'findings', slot: '', field: 'ortho|findings' });
+  });
+});
