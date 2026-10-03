@@ -191,6 +191,7 @@ const en = {
         title: 'Grade and extent', hint: 'The app suggests a grade and an extent and says why. Only what you confirm is saved and printed.',
         boneLoss: 'Radiographic bone loss at the most affected tooth (% of the root length)', boneLossHint: 'Read on the radiograph, as a share of the root length. Divided by the age it gives the grade.',
         teethLost: 'Teeth lost because of periodontitis', teethLostHint: 'Stage III counts 1 to 4 teeth, Stage IV 5 or more.',
+        plaqueWhole: 'Plaque was assessed for the whole mouth', plaqueWholeHint: 'Tick this only when every tooth was checked for plaque. Then the summary prints the full-mouth plaque score; otherwise it prints how many teeth are marked with plaque.',
         modifiers: 'Risk modifiers read:', grade: 'Grade (progression)', extent: 'Extent and distribution',
       },
     },

@@ -59,8 +59,10 @@ export function summaryRows(data: PerioChartData, teeth: readonly string[], syst
   if (s.mobility.length) row('mobility', both('Tooth mobility (grade)', 'حركة الأسنان (الدرجة)'), both(s.mobility.map((m) => `${num(m.tooth)}: ${m.grade}`).join(' · ')), s.mobility.some((m) => m.grade >= 2));
   if (s.furcation.length) row('furcation', both('Furcation involvement (degree)', 'إصابة التشعب (الدرجة)'), both(s.furcation.map((f) => `${num(f.tooth)}: ${ROMAN[f.degree]}`).join(' · ')), s.furcation.some((f) => f.degree >= 2));
   if (s.recessionTeeth > 0) row('recession', both('Gingival recession', 'انحسار اللثة'), both(`${s.recessionTeeth} teeth`, `${s.recessionTeeth} أسنان`));
-  if (s.plaqueTeeth > 0) row('plaque', both('Teeth with plaque', 'أسنان عليها لويحة'), both(String(s.plaqueTeeth)));
-  if (s.plaquePct !== null) row('plaquePct', both('Full-mouth plaque score', 'نسبة اللويحة في الفم كله'), both(`${whole(s.plaquePct)}% (${s.plaqueTeeth} of ${s.teeth} teeth)`, `${whole(s.plaquePct)}% (${s.plaqueTeeth} من ${s.teeth} أسنان)`));
+  // Ticks are one mark per tooth and are often made only where plaque was seen, so they are printed as a count of marked teeth. The full-mouth
+  // score is printed only when the dentist confirms plaque was assessed for the whole mouth (a share of ALL the charted teeth).
+  if (s.plaqueTeeth > 0) row('plaque', both('Teeth marked with plaque', 'أسنان عليها علامة لويحة'), both(String(s.plaqueTeeth)));
+  if (data.plaqueWholeMouth && s.teeth > 0) row('plaquePct', both('Full-mouth plaque score', 'نسبة اللويحة في الفم كله'), both(`${whole(pct(s.plaqueTeeth, s.teeth))}% (${s.plaqueTeeth} of ${s.teeth} teeth)`, `${whole(pct(s.plaqueTeeth, s.teeth))}% (${s.plaqueTeeth} من ${s.teeth} أسنان)`));
   if (data.boneLossPct !== undefined) row('boneLoss', both('Radiographic bone loss (worst tooth)', 'فقد العظم الشعاعي (أسوأ سن)'), both(`${data.boneLossPct}% of the root length`, `${data.boneLossPct}% من طول الجذر`));
   if (data.teethLost !== undefined && data.teethLost > 0) row('teethLost', both('Teeth lost to periodontitis', 'أسنان فُقدت بسبب التهاب دواعم السن'), both(String(data.teethLost)), true);
 

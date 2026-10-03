@@ -35,6 +35,7 @@ export interface PerioSummary {
   /**
    * Full-mouth plaque score: teeth marked with plaque as a share of the teeth on the chart (percent, two decimals; one mark per tooth,
    * a simplification of O'Leary's per-surface record). null while no tooth is marked: nothing marked cannot be told from "not assessed".
+   * It is PRINTED only when the dentist confirms plaque was assessed for the whole mouth (`plaqueWholeMouth`); otherwise the table shows the count of marked teeth.
    */
   plaquePct: number | null;
   /** Teeth with a recession of 1 mm or more on either side. */

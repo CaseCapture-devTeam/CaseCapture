@@ -65,6 +65,8 @@ export interface PerioChartData {
   thirdMolars?: boolean;
   /** The numbering the chart is shown in (taken from the dentist's preference when the chart is first filled). */
   system?: NumberingSystem;
+  /** The dentist confirms plaque was assessed for the whole mouth, so the full-mouth plaque score may be printed (default off; ticks alone are a count). */
+  plaqueWholeMouth?: boolean;
   smoking?: SmokingLevel;
   diabetes?: DiabetesLevel;
   _dismissed?: string[];
@@ -117,10 +119,11 @@ export function parsePerioChart(raw: unknown): PerioChartData {
     const t = parseTooth(fdi, src[fdi]);
     if (t) teeth[fdi] = t;
   }
-  const { teeth: _t, formatVersion: _f, thirdMolars, system, smoking, diabetes, boneLossPct, teethLost, grade, extentPattern, _dismissed, ...unknown } = rec;
+  const { teeth: _t, formatVersion: _f, thirdMolars, plaqueWholeMouth, system, smoking, diabetes, boneLossPct, teethLost, grade, extentPattern, _dismissed, ...unknown } = rec;
   const out: PerioChartData = { ...unknown, formatVersion: 1, teeth };
   if (thirdMolars === true) out.thirdMolars = true;
   if (NUMBERING_SYSTEMS.includes(system as NumberingSystem)) out.system = system as NumberingSystem;
+  if (plaqueWholeMouth === true) out.plaqueWholeMouth = true;
   if (SMOKING.includes(smoking as SmokingLevel) && smoking !== undefined) out.smoking = smoking as SmokingLevel;
   if (DIABETES.includes(diabetes as DiabetesLevel) && diabetes !== undefined) out.diabetes = diabetes as DiabetesLevel;
   const bone = intIn(boneLossPct, 0, PERIO_NORMS.maxBoneLossPct);
@@ -267,6 +270,12 @@ export const setTeethLost = (data: PerioChartData, value: number | undefined): P
 export const setChoice = (data: PerioChartData, key: 'grade' | 'extentPattern', value: StoredChoice | undefined): PerioChartData => {
   const { [key]: _old, ...rest } = data;
   return value === undefined ? (rest as PerioChartData) : { ...rest, [key]: value };
+};
+
+/** The dentist says plaque was (or was not) assessed for the whole mouth. */
+export const setPlaqueWholeMouth = (data: PerioChartData, on: boolean): PerioChartData => {
+  const { plaqueWholeMouth: _p, ...rest } = data;
+  return on ? { ...rest, plaqueWholeMouth: true } : (rest as PerioChartData);
 };
 
 export const setPlaque = (data: PerioChartData, fdi: string, on: boolean): PerioChartData =>

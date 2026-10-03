@@ -83,6 +83,16 @@ describe('the grade and extent panel of the gum chart', () => {
     expect(latest!.grade).toEqual({ value: 'C', decision: 'accepted', suggested: 'C' });
   });
 
+  it('"plaque was assessed for the whole mouth" is off for a chart that never said so, and turns the full-mouth score on', () => {
+    mount(<Harness initial={pockets} />);
+    const box1 = $<HTMLInputElement>('[data-plaque-whole] input[type="checkbox"]', panel())!;
+    expect(box1.checked).toBe(false);
+    click(box1);
+    expect(latest!.plaqueWholeMouth).toBe(true);
+    click($<HTMLInputElement>('[data-plaque-whole] input[type="checkbox"]', panel())!);
+    expect(latest!.plaqueWholeMouth).toBeUndefined();
+  });
+
   it('reads smoking from the Medical risk record of the case and says so', () => {
     startCase('60', { medicalRisk: { conditions: ['smoking'] } });
     mount(<Harness initial={{ ...pockets, boneLossPct: 10 }} />);

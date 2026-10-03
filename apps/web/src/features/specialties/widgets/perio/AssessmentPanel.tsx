@@ -5,12 +5,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check } from 'lucide-react';
-import { Button, cx } from '@/ui/primitives';
+import { Button, Checkbox, cx } from '@/ui/primitives';
 import { pick, type L10n, type Lang } from '../schema';
 import { StaleProposalNotice } from '../StaleProposalNotice';
 import { EXTENT_OPTIONS, GRADE_OPTIONS, PERIO_NORMS } from '../norms.perio';
 import type { PerioAssessment } from './staging';
-import { setBoneLoss, setChoice, setTeethLost, type PerioChartData, type StoredChoice } from './model';
+import { setBoneLoss, setChoice, setPlaqueWholeMouth, setTeethLost, type PerioChartData, type StoredChoice } from './model';
 
 interface Option {
   value: string;
@@ -153,6 +153,12 @@ export function AssessmentPanel({ data, assessment, lang, commit }: { data: Peri
       <div className="flex flex-wrap gap-x-8 gap-y-3">
         <WholeNumber label={t('widgets.perio.assess.boneLoss')} hint={t('widgets.perio.assess.boneLossHint')} value={data.boneLossPct} max={PERIO_NORMS.maxBoneLossPct} suffix="%" onSet={(n) => commit(setBoneLoss(data, n))} />
         <WholeNumber label={t('widgets.perio.assess.teethLost')} hint={t('widgets.perio.assess.teethLostHint')} value={data.teethLost} max={PERIO_NORMS.maxTeethLost} onSet={(n) => commit(setTeethLost(data, n))} />
+      </div>
+      <div className="flex flex-col gap-1" data-plaque-whole>
+        <Checkbox checked={!!data.plaqueWholeMouth} onChange={(on) => commit(setPlaqueWholeMouth(data, on))}>
+          <span className="text-[13px]">{t('widgets.perio.assess.plaqueWhole')}</span>
+        </Checkbox>
+        <p className="text-[12.5px] text-ink-3">{t('widgets.perio.assess.plaqueWholeHint')}</p>
       </div>
       {g.modifiers.length > 0 && (
         <p className="text-[12.5px] text-ink-2" data-modifiers>
