@@ -244,6 +244,15 @@ describe('Export step: styles never change what an export costs', () => {
 });
 
 describe('Export step: story pictures', () => {
+  /** The names of the files a download was started for (an anchor with a "download" name was clicked). */
+  let clicked: string[] = [];
+  const downloads = () => clicked;
+  beforeEach(() => {
+    clicked = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.download);
+    });
+  });
   const withStories = (stories: StoryFile[]) => mocks.generateFiles.mockImplementation(async () => ({ files: [file('pptx')], errors: [], stories }));
 
   it('shows the story pictures after a social export, with a consent reminder before anything is shared', async () => {
@@ -264,8 +273,10 @@ describe('Export step: story pictures', () => {
     await act(async () => button('Download all', results)!.click());
     await act(async () => button('My patient agreed', document.querySelector('[role="dialog"]')!)!.click());
     await settle(1500);
-    expect(mocks.downloadBlob).toHaveBeenCalledTimes(3);
-    expect(mocks.downloadBlob.mock.calls.map((c) => c[1])).toEqual(['Jane_story_cover.png', 'Jane_story_whatWeDid.png', 'Jane_story_clinic.png']);
+    // ONE zip with all three pictures, not three timed downloads
+    expect(mocks.downloadBlob).not.toHaveBeenCalled();
+    expect(downloads()).toEqual(['Jane_stories.zip']);
+    expect(results.querySelector('[role="status"]')!.textContent).toContain('Downloaded');
     expect(useEditor.getState().c!.sharedAt).toBeTruthy();
   });
 
@@ -277,7 +288,7 @@ describe('Export step: story pictures', () => {
     await act(async () => button('Download all', results)!.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     await settle(900);
-    expect(mocks.downloadBlob).toHaveBeenCalledTimes(2);
+    expect(downloads()).toEqual(['Jane_stories.zip']);
   });
 
   it('there is no story card for the other styles or before an export', async () => {
