@@ -528,6 +528,7 @@ export async function readPatient(sources: readonly ReadSource[], options: ReadP
         const { raster } = item;
         let textH = 0;
         let lastMeanConf = 100;
+        let lastRead: { region: OcrRegion; bin: false | 'adaptive' } | null = null;
         let lastWords = 0;
         // Arabic from the first pass: the app is Arabic, or a file / text / earlier picture of this reading already showed Arabic letters
         let useAra = arabicHinted || cands.some((c) => hasArabic(c.value)) ? await ensureArabic() : false;
@@ -579,6 +580,7 @@ export async function readPatient(sources: readonly ReadSource[], options: ReadP
         const pass = async (region: OcrRegion, how: { opposite?: boolean; bin?: false | 'adaptive' } = {}): Promise<number | null> => {
           const first = await tryRead(region, how);
           if (!first) return null;
+          lastRead = { region, bin: how.bin ?? false };
           let n = first.n;
           if (first.textPx && (first.textPx > TEXT_PX_MAX || first.textPx < TEXT_PX_MIN) && !goodEnough(current())) {
             const again = await tryRead(region, { ...how, scale: renderScale(regionRect(region, raster.width, raster.height), textH) });
@@ -630,6 +632,11 @@ export async function readPatient(sources: readonly ReadSource[], options: ReadP
               if (check() || hasName(fields)) break;
             }
           }
+          // Good enough to stop, but the date of birth or the sex is still missing and the picture has passes left: one more look at the
+          // same place with a local black-and-white threshold, which reads text on uneven backgrounds (text over bone, bands, shading).
+          const have = current();
+          const again = lastRead as { region: OcrRegion; bin: false | 'adaptive' } | null;
+          if (done && !stopped() && engineOk && (!have.dob || !have.gender) && again && !again.bin) await pass(again.region, { bin: 'adaptive' });
         } finally {
           stats.perPicture.push({ index: pic.index, passes: used, ms: Date.now() - picStart });
           // the pixels stay until the strips are cut (below)

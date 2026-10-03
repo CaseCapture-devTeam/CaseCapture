@@ -95,7 +95,7 @@ describe('reading patient details from the Patient step', () => {
   it('the old silent auto-fill button is gone', async () => {
     await seedXray();
     await render();
-    expect(buttons().some((b) => b.textContent === i18n.t('patient.ocr'))).toBe(false);
+    expect(buttons().some((b) => b.textContent === 'Auto-fill from X-ray')).toBe(false);
     expect(readButton()).toBeTruthy();
   });
 

@@ -330,6 +330,63 @@ describe('the review', () => {
     expect(patient()).toMatchObject({ name: '', fileNo: '', age: '40 Y' });
   });
 
+  describe('the age worked out from the date of birth', () => {
+    const derived = (over: Partial<FieldReading> = {}) => reading('age', '41 Y', { flags: ['derived'], ...over });
+
+    it('is ticked with a ticked, unflagged date of birth, and follows its edits', async () => {
+      await pick();
+      await render({ reader: scripted(result(reading('name', 'John Smith'), reading('dob', '12-03-1985'), derived())) });
+      await readNow();
+      expect(checkbox('dob').checked).toBe(true);
+      expect(checkbox('age').checked).toBe(true);
+      expect(valueInput('age').value).toBe('41 Y');
+      // the date is corrected: the age is recomputed (a birthday in 2000 is 26 on 2026-10-03; use a fixed far year to stay date-proof)
+      await typeInto(valueInput('dob'), '01/01/2000');
+      expect(checkbox('age').checked).toBe(true);
+      expect(valueInput('age').value).toMatch(/^\d+ Y$/);
+      expect(valueInput('age').value).not.toBe('41 Y');
+      // an unparseable date unticks the age
+      await typeInto(valueInput('dob'), 'sometime in May');
+      expect(checkbox('age').checked).toBe(false);
+    });
+
+    it('unticking the date of birth unticks the age, ticking it again ticks it back', async () => {
+      await pick();
+      await render({ reader: scripted(result(reading('dob', '12-03-1985'), derived())) });
+      await readNow();
+      await click(checkbox('dob'));
+      expect(checkbox('age').checked).toBe(false);
+      await click(checkbox('dob'));
+      expect(checkbox('age').checked).toBe(true);
+    });
+
+    it('stays unticked when the date of birth is flagged, or the case already has an age; an age the dentist touched is theirs', async () => {
+      await pick();
+      await render({ reader: scripted(result(reading('dob', '12-03-1985', { flags: ['ambiguous-date'] }), derived({ flags: ['derived', 'ambiguous-date'] }))) });
+      await readNow();
+      expect(checkbox('age').checked).toBe(false);
+      await click(checkbox('dob'));
+      expect(checkbox('age').checked).toBe(false); // a doubtful date does not carry its age with it
+      await act(async () => root!.unmount());
+      root = null;
+      host?.remove();
+
+      await seed([makePhoto('c1', 0, { category: radiographCategory().id })], { patient: { ...makeCase('x').patient, age: '30' } });
+      await render({ reader: scripted(result(reading('dob', '12-03-1985'), derived())) });
+      await readNow();
+      expect(checkbox('dob').checked).toBe(true);
+      expect(checkbox('age').checked).toBe(false);
+    });
+
+    it('fills the date and its age together, in one change', async () => {
+      await pick();
+      await render({ reader: scripted(result(reading('dob', '12-03-1985'), derived())) });
+      await readNow();
+      await click(buttonByText(tx('patientRead.fill')));
+      expect(patient()).toMatchObject({ dob: '12-03-1985', age: '41 Y' });
+    });
+  });
+
   it('lists what was not found', async () => {
     await pick();
     await render({ reader: scripted(result(reading('name', 'John Smith'))) });
