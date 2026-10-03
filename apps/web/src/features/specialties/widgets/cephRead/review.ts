@@ -1,12 +1,12 @@
 /** Pure helpers of the review list: which rows start ticked, how typed numbers are read and checked, which alternatives are offered. */
 import type { CephKey, CephReading } from '@/features/photos/cephParse';
-import { CEPH_SECTIONS } from '../tools/ceph.tool';
+import { CEPH_SCHEMA } from '../schemas';
 import { formatNumber, parseNumber } from '../schema';
 
 export type CephField = NonNullable<ReturnType<typeof fieldOf>>;
 
 const FIELDS = new Map(
-  CEPH_SECTIONS.flatMap((s) => s.fields.flatMap((f) => (f.kind === 'number' || f.kind === 'computed' ? [[f.key as CephKey, f] as const] : []))),
+  CEPH_SCHEMA.sections.flatMap((s) => s.fields.flatMap((f) => (f.kind === 'number' || f.kind === 'computed' ? [[f.key as CephKey, f] as const] : []))),
 );
 
 /** The widget's definition of a measurement (abbreviation, name, unit, range, decimals). */
