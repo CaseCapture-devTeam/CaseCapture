@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.setConfig({ testTimeout: 60000 });
 import { BUILT_IN_ORDER } from '@/features/specialties/catalog';
 import { buildDeck } from '../pptx/deck';
-import { makeRecorder, placeImage, renderPdf } from '../pdf/render';
+import { ARABIC_FONT_FAILED, makeRecorder, placeImage, renderPdf, renderPdfBytes } from '../pdf/render';
 import { deckFixture, loadFontFromDisk } from './fixtures';
 import { pdfPageTexts } from './pdfText';
 
@@ -90,6 +90,22 @@ describe('PDF export: Arabic', () => {
       },
     });
     expect(noFont.warnings.join('\n')).toContain('Arabic font could not be loaded');
+    expect(noFont.arabicFontFailed).toBe(true);
+    expect(withFont.arabicFontFailed).toBeUndefined();
+  });
+
+  it('does not hand back an Arabic PDF whose font could not be loaded (the file would show "?" for the patient)', async () => {
+    const arabic = makeRecorder();
+    arabic.addSlide().addText('مرحبا', { x: 1, y: 1, w: 5, h: 1, rtlMode: true });
+    const offline = async () => {
+      throw new Error('offline');
+    };
+    await expect(renderPdfBytes(arabic, { loadFont: offline })).rejects.toThrow(ARABIC_FONT_FAILED);
+    expect((await renderPdfBytes(arabic, { loadFont: loadFontFromDisk })).length).toBeGreaterThan(1000);
+    // a deck with no right-to-left text never needs the font, so being offline changes nothing
+    const latin = makeRecorder();
+    latin.addSlide().addText('Hello', { x: 1, y: 1, w: 5, h: 1 });
+    expect((await renderPdfBytes(latin, { loadFont: offline })).length).toBeGreaterThan(500);
   });
 
   it('turns a failing drawing step into a warning, not a silent skip', async () => {

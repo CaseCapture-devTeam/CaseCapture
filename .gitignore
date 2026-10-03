@@ -22,3 +22,7 @@ test-results
 
 # The owner's real sample reports and X-rays for tuning the readers (patient data: never commit)
 /samples/
+
+# Browser tests (apps/web/e2e): the test build of the app and the throw-away licence key
+apps/web/dist-e2e
+apps/web/e2e/.generated

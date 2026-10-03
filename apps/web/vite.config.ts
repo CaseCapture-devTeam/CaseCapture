@@ -6,7 +6,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { stripClinicalDocsPlugin } from './vite.stripClinicalDocs';
 import { ocrAssetsPlugin } from './vite.ocrAssets';
-import { PDF_GLOB_IGNORES, isPdfRuntimeAsset } from './vite.pdfAssets';
+import { PDF_GLOB_IGNORES, pdfRuntimeMatch } from './vite.pdfAssets';
 
 const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
@@ -34,7 +34,8 @@ export default defineConfig({
         globIgnores: ['ocr/**', ...PDF_GLOB_IGNORES],
         runtimeCaching: [
           {
-            urlPattern: ({ url }: { url: URL }) => isPdfRuntimeAsset(url.pathname),
+            // the function's text is copied into the worker: it must not call anything from this file (see vite.pdfAssets.ts)
+            urlPattern: pdfRuntimeMatch,
             handler: 'CacheFirst',
             options: {
               cacheName: 'pdf-arabic',
@@ -89,5 +90,5 @@ export default defineConfig({
   },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
   // *.ocr.test.ts run the real text engine (slow, Node): `npm run test:ocr`, see vitest.ocr.config.ts. Not part of `npm test`.
-  test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'], exclude: ['**/node_modules/**', '**/dist/**', '**/*.ocr.test.ts'] },
+  test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'], exclude: ['**/node_modules/**', '**/dist/**', '**/dist-e2e/**', '**/*.ocr.test.ts', 'e2e/**'] },
 } as any);

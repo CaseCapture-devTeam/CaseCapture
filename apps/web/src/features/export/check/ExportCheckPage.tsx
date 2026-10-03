@@ -6,7 +6,7 @@ import { detectPlatform, copyText, resolveStrategy } from '@/features/export/del
 import { generateFiles } from '@/features/export/generate';
 import { ExportResults, type ResultFile } from '@/features/cases/editor/ExportResults';
 import { Button, Card, PageHeader, Segmented, SectionTitle, cx } from '@/ui/primitives';
-import { buildSample } from './sample';
+import { buildSample, sampleLookFromQuery } from './sample';
 import { buildReport, formatBytes, formatSeconds, type Answer, type CheckRow } from './report';
 
 const IDS: CheckRow['id'][] = ['pptx', 'pdf', 'html', 'story'];
@@ -27,6 +27,8 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 export default function ExportCheckPage() {
   const { t, i18n } = useTranslation();
   const platform = useMemo(() => detectPlatform(), []);
+  // Optional ?motion= / ?style= ... in the address: lets the automatic browser tests build every web-page mode (see sampleLookFromQuery).
+  const look = useMemo(() => sampleLookFromQuery(window.location.search), []);
   const [lang, setLang] = useState<'en' | 'ar'>(i18n.language === 'ar' ? 'ar' : 'en');
   const [rows, setRows] = useState<CheckRow[]>(() => freshRows(t));
   const [files, setFiles] = useState<ResultFile[] | null>(null);
@@ -51,7 +53,7 @@ export default function ExportCheckPage() {
     setRows(freshRows(t));
     const made: ResultFile[] = [];
     try {
-      const sample = await buildSample(lang);
+      const sample = await buildSample(lang, undefined, look);
       for (const id of IDS) {
         setRow(id, { status: 'running' });
         const t0 = now();

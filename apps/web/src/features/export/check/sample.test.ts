@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { detectPlatform } from '@/features/export/deliver';
-import { buildSample, drawSamplePicture } from './sample';
+import { buildSample, drawSamplePicture, sampleLookFromQuery } from './sample';
 import { buildReport } from './report';
 
 const draw = vi.fn(async (_i: number, _w: number, _h: number) => new Blob(['jpeg'], { type: 'image/jpeg' }));
@@ -60,5 +60,29 @@ describe('the report', () => {
     expect(text).toContain('- Web page: not run');
     expect(text).toContain('- PowerPoint: NO');
     expect(text.split('\n').length).toBeLessThan(40);
+  });
+});
+
+describe('the optional look read from the address (for the browser tests)', () => {
+  it('changes nothing without a query', async () => {
+    expect(sampleLookFromQuery('')).toEqual({});
+    const plain = await buildSample('en', draw);
+    const same = await buildSample('en', draw, sampleLookFromQuery(''));
+    expect(same.c.output).toEqual(plain.c.output);
+    expect(same.c.beforeIds).toEqual([]);
+  });
+
+  it('takes only names the app knows and ignores the rest', () => {
+    expect(sampleLookFromQuery('?motion=slides&istyle=ivory&arrange=wide&bgfx=mesh&style=dark&ba=1')).toEqual({ motion: 'slides', istyle: 'ivory', arrange: 'wide', bgfx: 'mesh', style: 'dark', beforeAfter: true });
+    expect(sampleLookFromQuery('?motion=nope&istyle=__proto__&arrange=constructor&style=evil&ba=0&lang=ar')).toEqual({});
+  });
+
+  it('puts the look on the sample case and picks a before and an after picture when asked', async () => {
+    const s = await buildSample('ar', draw, { motion: 'cinematic', istyle: 'onyx', beforeAfter: true });
+    expect(s.c.output.motion).toBe('cinematic');
+    expect(s.c.output.istyle).toBe('onyx');
+    expect(s.c.output.lang).toBe('ar');
+    expect(s.c.beforeIds).toEqual([s.photos[1]!.id]);
+    expect(s.c.afterIds).toEqual([s.photos[2]!.id]);
   });
 });
