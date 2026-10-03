@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock, Plus, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Plus, RefreshCw, TriangleAlert } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { PhoneStatus } from '@/app/PhoneStatus';
@@ -8,7 +8,6 @@ import { PHONE_QUERY, useMediaQuery } from '@/lib/hooks';
 import { useSettings } from '@/app/stores';
 import { useBilling } from '@/features/billing/store';
 import { openAddCases } from '@/features/billing/checkoutStore';
-import { formatDate } from '@/features/billing/logic';
 import { useNewCase } from '@/features/cases/newCase';
 import { InviteChip } from '@/features/referral/InviteChip';
 import { BalanceRow } from './BalanceRow';
@@ -19,10 +18,13 @@ import { SHOW_SMART_LINE } from './smartLine';
 import { useCasesHero } from './useCasesHero';
 import { useRewards } from './useRewards';
 import { useLatchedMedal } from './useSmartLine';
-import type { HeroModel } from './heroModel';
+import type { HeroModel, Notice as ModelNotice } from './heroModel';
 import type { HeroWork } from './heroWork';
 
 export type CasesHeroVariant = 'home' | 'plans';
+
+/** The notices the box itself draws: the queued next plan is left to the pop-up. */
+type BoxNotice = Exclude<ModelNotice, { kind: 'nextPlan' }>;
 
 const SEEN_KEY = 'hero.seenTotal';
 type Seen = number | 'u';
@@ -143,6 +145,8 @@ export function CasesHero({
   // "Add cases": the chooser (Plan or Wallet) right here; it never leaves the page by itself.
   const addCases = () => openAddCases(onSeePlans ? { goToPlans: onSeePlans } : {});
   const rewards = !!model && hasRewards(model, gifts);
+  // The queued next plan ("Next: Monthly starts 30 October") is not a line of the box: the "Your case balance" pop-up says it.
+  const notices = model ? model.notices.filter((n): n is BoxNotice => n.kind !== 'nextPlan') : [];
 
   // The dentist's name is the page's h1; with no name the greeting itself is, so the box is never headless.
   const title = (
@@ -223,9 +227,9 @@ export function CasesHero({
               <SmartLineRow compact={phone} model={model} work={work} newMedal={lineMedal} notesLoaded={notesLoaded} />
             </div>
           )}
-          {model.notices.length > 0 && (
+          {notices.length > 0 && (
             <div className={cx('flex flex-col gap-2', home && 'mt-3')}>
-              {model.notices.map((n) => (
+              {notices.map((n) => (
                 <Notice key={n.kind} compact={phone} notice={n} onAdd={addCases} />
               ))}
             </div>
@@ -235,7 +239,7 @@ export function CasesHero({
               'grid',
               phone ? 'gap-3' : 'gap-4',
               // Under something (the name, the smart line, a notice) the body has a gap; alone at the top (the Plans page) it has none.
-              (home || model.notices.length > 0) && (phone ? (home && !smartLine && model.notices.length === 0 ? 'mt-3' : 'mt-2') : 'mt-3'),
+              (home || notices.length > 0) && (phone ? (home && !smartLine && notices.length === 0 ? 'mt-3' : 'mt-2') : 'mt-3'),
               rewards && 'md:grid-cols-[1.2fr_1fr] md:items-center',
             )}
             data-testid="hero-body"
@@ -283,19 +287,9 @@ function NewCaseButton({ onClick, label, className }: { onClick: () => void; lab
   );
 }
 
-function Notice({ notice, compact, onAdd }: { notice: HeroModel['notices'][number]; compact: boolean; onAdd: () => void }) {
-  const { t, i18n } = useTranslation();
+function Notice({ notice, compact, onAdd }: { notice: BoxNotice; compact: boolean; onAdd: () => void }) {
+  const { t } = useTranslation();
   const box = 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-lg bg-rail/45 px-3 py-2 text-[13px] font-medium ring-1 ring-white/20';
-  if (notice.kind === 'nextPlan') {
-    return (
-      <p className={box}>
-        <span className="flex items-center gap-2">
-          <CalendarClock className="size-4 shrink-0" aria-hidden />
-          {t('hero.nextPlan', { name: notice.name, date: formatDate(notice.startsAt, i18n.language) })}
-        </span>
-      </p>
-    );
-  }
   if (notice.kind === 'negative') {
     return (
       <p role="alert" className={box}>

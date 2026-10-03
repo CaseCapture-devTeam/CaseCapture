@@ -98,6 +98,12 @@ async function render(variant: 'home' | 'plans' = 'home', props: { onSeePlans?: 
 
 const $ = (sel: string) => host!.querySelector<HTMLElement>(sel);
 const text = () => host!.textContent ?? '';
+/** Opens the "Your case balance" pop-up (it is drawn outside the box, in the page's overlay layer) and says what it shows. */
+const dialogText = async (): Promise<string> => {
+  await act(async () => $('[data-testid="balance-details"]')!.click());
+  await act(async () => new Promise((r) => setTimeout(r, 220)));
+  return document.body.querySelector<HTMLElement>('[role="dialog"]')?.textContent ?? '';
+};
 const button = (label: string | RegExp) => [...host!.querySelectorAll('button')].find((b) => (typeof label === 'string' ? b.textContent === label : label.test(b.textContent ?? ''))) as HTMLButtonElement | undefined;
 /** A date as the quiet line writes it: "23 Oct" (the year only when it is not this one). `days` from now. */
 const shortOn = (days: number, lang = 'en-GB') => {
@@ -170,7 +176,7 @@ describe('CasesHero on Home', () => {
     expect(showNew).toHaveBeenCalledTimes(1);
   });
 
-  it('the owner example: plan 0 of 5 and 12 credits: ONE row with only the big number (a button) and the pill; the name and the quiet line are for screen readers only', async () => {
+  it('the owner example: plan 0 of 5 and 12 credits: ONE row with the small name and icon above the big number (a button) and the pill; the quiet line is for screen readers only', async () => {
     setup({ plan: { limit: 5, used: 5, endsInDays: 20 }, balance: 6000, level: SILVER });
     await render();
     const row = $('[data-testid="hero-balance"]')!;
@@ -179,10 +185,14 @@ describe('CasesHero on Home', () => {
     const total = $('[data-testid="hero-total"]')!;
     expect(total.textContent).toBe('12 cases');
     expect(total.className).toContain('font-bold');
-    // The name and the detail line are no longer drawn, but they are still in the page for screen readers.
+    // The name is drawn small above the number, with its icon; it is not read a second time (the button's name says it). The detail line is not drawn, but is in the page for screen readers.
     const label = $('[data-testid="hero-label"]')!;
     expect(label.textContent).toBe('Case balance');
-    expect(label.className).toContain('sr-only');
+    expect(label.className).not.toContain('sr-only');
+    expect(label.querySelector('svg')).not.toBeNull();
+    expect(label.getAttribute('aria-hidden')).toBe('true');
+    expect(label.nextElementSibling).not.toBeNull();
+    expect(label.compareDocumentPosition($('[data-testid="balance-details"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row.getAttribute('aria-labelledby')).toBe(label.id);
     const detail = $('[data-testid="hero-detail"]')!;
     expect(detail.textContent).toBe(`Plan 0 of 5 · ends ${shortOn(20)} · Credits 12`);
@@ -262,7 +272,8 @@ describe('CasesHero on Home', () => {
     await kvSet(QUEUED_PLAN_KEY, { name: { en: 'Pro Plus', ar: 'برو بلس' }, startsAt });
     await render();
     expect($('[data-testid="hero-detail"]')!.textContent).toContain(`renews ${shortOn(5)}`);
-    expect(text()).toContain('Next: Pro Plus starts');
+    expect(text()).not.toContain('Next: ');
+    expect(await dialogText()).toContain('Next: Pro Plus starts');
   });
 
   it('the Add cases pill: the one white pill at the end of the row, a 44px touch area, opens the chooser right here and never changes the page', async () => {
@@ -495,7 +506,8 @@ describe('CasesHero on the Plans page', () => {
     const wallet = { balance: -300, negative: true, pricePerCase: 500, casesLeft: 0, giftsEarned: 4, enabled: true, minTopup: 5000, topupAmounts: [], tiers: [], level: null, currency: 'EGP', ledger: [] } as WalletResponse;
     useBilling.setState({ subscription: sub, wallet });
     await render('plans');
-    expect(text()).toContain('Next: Pro Plus starts');
+    expect(text()).not.toContain('Next: ');
+    expect(await dialogText()).toContain('Next: Pro Plus starts');
     expect(text()).toContain('Your credits are below zero');
     // The queued plan is a renewal behind this one, so the line says renews; the negative balance reads as zero credits.
     expect($('[data-testid="hero-detail"]')!.textContent).toMatch(/^Plan 0 of 5 · renews .+ · Credits 0$/);
@@ -977,7 +989,7 @@ describe('CasesHero on a phone', () => {
     expect($('[data-testid="hero-total"]')!.className).toContain('text-[28px]');
   });
 
-  it('the balance is ONE row on a phone too: the number button and the Add cases pill at the end; the name and the quiet line are only for screen readers; no row per source', async () => {
+  it('the balance is ONE row on a phone too: the number button and the Add cases pill at the end; the name is drawn small above the number and the quiet line is only for screen readers; no row per source', async () => {
     setup({ plan: { limit: 5, used: 5, endsInDays: 28 }, balance: 6000 });
     await render();
     const row = $('[data-testid="hero-balance"]')!;
@@ -985,7 +997,8 @@ describe('CasesHero on a phone', () => {
     expect(host!.querySelectorAll('[data-testid^="bar-"]')).toHaveLength(0);
     expect($('[data-testid="hero-total"]')!.className).toContain('text-[24px]');
     expect($('[data-testid="hero-total"]')!.textContent).toBe('12 cases');
-    expect($('[data-testid="hero-label"]')!.className).toContain('sr-only');
+    expect($('[data-testid="hero-label"]')!.className).not.toContain('sr-only');
+    expect($('[data-testid="hero-label"]')!.querySelector('svg')).not.toBeNull();
     // Everything the quiet line says is still in the page, for screen readers; the details pop-up shows it to everyone else.
     expect($('[data-testid="hero-detail"]')!.textContent).toBe(`Plan 0 of 5 · ends ${shortOn(28)} · Credits 12`);
     expect($('[data-testid="hero-detail"]')!.className).toContain('sr-only');
@@ -1724,8 +1737,8 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     readAt: null,
     createdAt: new Date(Date.now() - 3600_000).toISOString(),
   });
-  // What the queued plan changes in the box: the "Next: ..." notice, and the plan's date in the quiet line (renews instead of ends).
-  const queued = () => text().includes('Next: ');
+  // What the queued plan changes in the box: the plan's date in the quiet line (renews instead of ends). The "Next: ..." line is not in the box any more: the pop-up has it.
+  const queued = async () => (await dialogText()).includes('Next: ');
   const planDate = () => /(renews|ends) \d/.exec($('[data-testid="hero-detail"]')?.textContent ?? '')?.[1];
   const subscription = (scheduled: unknown[]) =>
     ({
@@ -1738,7 +1751,7 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
   it('a plan ending in 5 days with nothing queued: the line says it ends, there is no next-plan notice', async () => {
     setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
     await render();
-    expect(queued()).toBe(false);
+    expect(await queued()).toBe(false);
     expect(planDate()).toBe('ends');
     // The Add cases pill is the only way in; there is no separate Renew pill any more.
     expect($('[data-testid="action-plan-renew"]')).toBeNull();
@@ -1750,7 +1763,8 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     useBilling.setState({ subscription: null, notifications: [queuedNotice()] as never });
     await render();
     expect(planDate()).toBe('renews');
-    expect(text()).toMatch(/Next: Pro Plus starts \d+ \w+ \d{4}/);
+    expect(text()).not.toContain('Next: ');
+    expect(await dialogText()).toMatch(/Next: Pro Plus starts \d+ \w+ \d{4}/);
   });
 
   it('it is remembered on the device, so the next visit (nothing delivered, nothing loaded, even offline) still knows', async () => {
@@ -1764,7 +1778,8 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     useSession.setState({ online: false });
     await render();
     expect(planDate()).toBe('renews');
-    expect(text()).toContain('Next: Pro Plus starts');
+    expect(text()).not.toContain('Next: ');
+    expect(await dialogText()).toContain('Next: Pro Plus starts');
   });
 
   it('only the device stamp (an earlier session): same', async () => {
@@ -1772,7 +1787,8 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
     await render();
     expect(planDate()).toBe('renews');
-    expect(text()).toContain('Next: Pro Plus starts');
+    expect(text()).not.toContain('Next: ');
+    expect(await dialogText()).toContain('Next: Pro Plus starts');
   });
 
   it('an old notice does not overwrite a newer stamp that the subscription gave: the later date stays on the box and on the device', async () => {
@@ -1786,8 +1802,10 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     useBilling.setState({ subscription: null, notifications: [notice] as never });
     await render();
     await act(async () => new Promise((r) => setTimeout(r, 60)));
-    expect(text()).toContain(`Next: Pro Plus starts ${formatDate(later, 'en')}`);
-    expect(text()).not.toContain(formatDate(notice.data.startsAt, 'en'));
+    expect(text()).not.toContain('Next: ');
+    const dlg = await dialogText();
+    expect(dlg).toContain(`Next: Pro Plus starts ${formatDate(later, 'en')}`);
+    expect(dlg).not.toContain(formatDate(notice.data.startsAt, 'en'));
     expect(await kvGet(QUEUED_PLAN_KEY, null)).toEqual(stamp); // not overwritten with the old date
   });
 
@@ -1799,7 +1817,8 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     useBilling.setState({ subscription: null, notifications: [notice] as never });
     await render();
     await act(async () => new Promise((r) => setTimeout(r, 60)));
-    expect(text()).toContain(`Next: Pro Plus starts ${formatDate(notice.data.startsAt, 'en')}`);
+    expect(text()).not.toContain('Next: ');
+    expect(await dialogText()).toContain(`Next: Pro Plus starts ${formatDate(notice.data.startsAt, 'en')}`);
     expect(await kvGet<{ startsAt: string; savedAt?: string } | null>(QUEUED_PLAN_KEY, null)).toMatchObject({ startsAt: notice.data.startsAt, savedAt: expect.any(String) });
   });
 
@@ -1808,7 +1827,7 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
     await render();
     expect(planDate()).toBe('ends');
-    expect(queued()).toBe(false);
+    expect(await queued()).toBe(false);
   });
 
   it('an old notice of a plan that has started does not count either', async () => {
@@ -1816,7 +1835,7 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     useBilling.setState({ subscription: null, notifications: [queuedNotice(new Date(Date.now() - DAY).toISOString())] as never });
     await render();
     expect(planDate()).toBe('ends');
-    expect(queued()).toBe(false);
+    expect(await queued()).toBe(false);
   });
 
   it('the loaded subscription wins: it says nothing is queued, so the line says ends again and the old stamp is cleared; when it says one is queued, that is stamped', async () => {
@@ -1832,7 +1851,8 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     useBilling.setState({ subscription: subscription([{ planName: { en: 'Max', ar: 'ماكس' }, startsAt: future() }]), notifications: [] });
     await render();
     expect(planDate()).toBe('renews');
-    expect(text()).toContain('Next: Max starts');
+    expect(text()).not.toContain('Next: ');
+    expect(await dialogText()).toContain('Next: Max starts');
     await act(async () => new Promise((r) => setTimeout(r, 60)));
     expect(await kvGet(QUEUED_PLAN_KEY, null)).toMatchObject({ name: { en: 'Max', ar: 'ماكس' } });
   });
@@ -1842,8 +1862,21 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     useBilling.setState({ subscription: null, notifications: [queuedNotice()] as never });
     await render();
     expect($('[data-testid="balance-add"]')).not.toBeNull();
-    expect(text()).toContain('Next: Pro Plus starts');
+    expect(text()).not.toContain('Next: ');
+    expect(await dialogText()).toContain('Next: Pro Plus starts');
     expect($('[data-testid="hero-total"]')!.textContent).toBe('12 cases');
+  });
+
+  it('a queued plan alone adds no line to the box on Home or Plans (the pop-up has it): the body stays where it was', async () => {
+    setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
+    useBilling.setState({ subscription: null, notifications: [queuedNotice()] as never });
+    await render('plans');
+    const section = host!.querySelector('section')!;
+    expect(section.querySelectorAll('[role="alert"], [role="status"]')).toHaveLength(0);
+    expect(section.querySelector('svg.lucide-calendar-clock')).toBeNull();
+    expect(section.firstElementChild).toBe($('[data-testid="hero-body"]'));
+    expect(text()).not.toContain('Next: ');
+    expect(await dialogText()).toContain('Next: Pro Plus starts');
   });
 
   it('works in Arabic: the queued plan name is the Arabic one, and the line says it renews', async () => {
@@ -1851,7 +1884,8 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     setup({ plan: { limit: 5, used: 1, endsInDays: 5 }, balance: 0 });
     useBilling.setState({ subscription: null, notifications: [queuedNotice()] as never });
     await render();
-    expect(text()).toContain('برو بلس');
+    expect(text()).not.toContain('برو بلس');
+    expect(await dialogText()).toContain('برو بلس');
     expect($('[data-testid="hero-detail"]')!.textContent).toContain('تتجدد');
     await i18n.changeLanguage('en');
   });

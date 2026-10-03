@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Plus, TriangleAlert } from 'lucide-react';
+import { ChevronRight, Plus, Ticket, TriangleAlert } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { BalanceDetailsDialog } from './BalanceDetailsDialog';
 import type { DetailPart, HeroModel } from './heroModel';
@@ -38,9 +38,9 @@ export function useBalanceValue(model: HeroModel): string {
 /**
  * The ONE row of the box: the big number the dentist can spend, and the white "+ Add cases" pill at the end (hidden for an unlimited plan:
  * nothing to add). The number is a button (with a small chevron, so it reads as tappable, and a 44px touch area) that opens the "Your case
- * balance" pop-up, which says where the cases come from (see `BalanceDetailsDialog`). The name "Case balance" and the line that says
- * where the number comes from ("Plan 0 of 5 · ends 30 Oct · Credits 12") are no longer drawn: they stay for screen readers (the button's
- * name and description). No bar. Exactly one case, or none, turns the number amber (a filled amber chip with the dark on-reward text,
+ * balance" pop-up, which says where the cases come from (see `BalanceDetailsDialog`). The name "Case balance" is drawn small above the
+ * number (icon + words; hidden from screen readers because the button's name already says it). The line that says where the number comes
+ * from ("Plan 0 of 5 · ends 30 Oct · Credits 12") is not drawn: it stays for screen readers (the button's description). No bar. Exactly one case, or none, turns the number amber (a filled amber chip with the dark on-reward text,
  * which keeps its contrast on both ends of the gradient). `compact` = phones. `onSeePlans` is the Plans page's own scroll (the pop-up's
  * "See plans" goes to the Plans page from anywhere else).
  */
@@ -60,10 +60,12 @@ export function BalanceRow({ model, compact, pulse, onAdd, onSeePlans }: { model
   return (
     <div data-testid="hero-balance" data-tone={model.totalTone} role="group" aria-labelledby={nameId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
       <div className="min-w-0">
-        {/* Not drawn, but read: the name of the row, where the number comes from, and which source the next case uses. */}
-        <p id={nameId} className="sr-only" data-testid="hero-label">
+        {/* The name of the row, drawn small above the number (icon + words). It names the group; the button's own name already says it, so it is not read a second time. */}
+        <p id={nameId} aria-hidden="true" data-testid="hero-label" className="flex items-center gap-1.5 text-[13px] font-semibold leading-tight sm:text-[13.5px]">
+          <Ticket className="size-3.5 shrink-0" aria-hidden />
           {t('hero.balance.label')}
         </p>
+        {/* Not drawn, but read: where the number comes from, and which source the next case uses. */}
         <p id={detailId} className="sr-only" data-testid="hero-detail" dir="auto">
           {detail}
         </p>
