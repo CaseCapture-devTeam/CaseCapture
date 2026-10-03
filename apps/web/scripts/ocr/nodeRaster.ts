@@ -6,7 +6,7 @@
  */
 import sharp, { type OutputInfo } from 'sharp';
 import { preprocessForOcr } from '../../src/features/photos/ocrImage';
-import { clampRect, planRender, type RasterSource } from '../../src/features/reader/raster';
+import { clampRect, planRender, planSheet, type RasterSource } from '../../src/features/reader/raster';
 
 const WHITE = { r: 255, g: 255, b: 255, alpha: 1 };
 
@@ -48,6 +48,34 @@ export async function createNodeRaster(input: string | Uint8Array): Promise<Rast
         rotateDeg: plan.rotateDeg,
         inverted,
       };
+    },
+    async sheet(rects, opts = {}) {
+      if (closed) throw new Error('raster-closed');
+      const plan = planSheet(width, height, rects, opts);
+      const parts = await Promise.all(
+        plan.cells.map(async (c) => ({
+          input: await fresh()
+            .extract({ left: c.rect.x, top: c.rect.y, width: c.rect.w, height: c.rect.h })
+            .resize(c.w, c.h, { fit: 'fill', kernel: 'lanczos3' })
+            .flatten({ background: WHITE })
+            .png()
+            .toBuffer(),
+          left: c.x,
+          top: c.y,
+        })),
+      );
+      const base = await sharp({ create: { width: plan.width, height: plan.height, channels: 4, background: WHITE } })
+        .composite(parts)
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      let out: Buffer;
+      if (opts.prep) {
+        const done = preprocessForOcr({ data: new Uint8ClampedArray(base.data.buffer, base.data.byteOffset, base.data.byteLength), width: base.info.width, height: base.info.height }, opts.prep);
+        out = await sharp(Buffer.from(done.image.data.buffer, done.image.data.byteOffset, done.image.data.byteLength), { raw: { width: done.image.width, height: done.image.height, channels: 4 } }).png().toBuffer();
+      } else {
+        out = await sharp(base.data, { raw: { width: base.info.width, height: base.info.height, channels: 4 } }).png().toBuffer();
+      }
+      return { image: new Uint8Array(out), width: plan.width, height: plan.height, lines: plan.lines };
     },
     async strip(rect, maxW = 640) {
       if (closed) throw new Error('raster-closed');
