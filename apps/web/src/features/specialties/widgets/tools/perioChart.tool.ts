@@ -37,5 +37,5 @@ export const tool: ClinicalTool = {
   id: 'perioChart',
   def,
   editor: () => import('../PerioChart').then((m) => ({ default: m.PerioChart })),
-  norms: { title: 'Periodontal chart (`perioChart`)', order: 30, rows: PERIO_NORM_ROWS, confirm: PERIO_CONFIRM, notes: PERIO_NORM_NOTES },
+  norms: { title: 'Periodontal chart (`perioChart`)', order: 50, rows: PERIO_NORM_ROWS, confirm: PERIO_CONFIRM, notes: PERIO_NORM_NOTES },
 };

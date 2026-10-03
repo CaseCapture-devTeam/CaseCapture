@@ -107,6 +107,12 @@ interface FieldBase {
   source?: string;
   /** Count this reading in the widget's one-line headline. */
   headline?: boolean;
+  /**
+   * "Hidden but kept": the key stays in the schema (so it parses, round-trips and is never lost, and other fields may still read it),
+   * but it is not drawn in the form, the slides, the web page or the findings. For a key that a later version replaced with a better
+   * control (see `ProposalField.legacyKey`).
+   */
+  hidden?: boolean;
 }
 
 export interface NumberField extends FieldBase {
@@ -161,6 +167,18 @@ export interface ToothPickerField extends FieldBase {
   many?: boolean;
   /** Reads the chosen teeth (FDI numbers, chart order) into a wording, a tone and suggestions. */
   interpret?: (teeth: string[]) => { label?: L10n; tone?: Tone; suggest?: readonly Sug[] } | undefined;
+}
+
+/**
+ * A calendar date (`kind: 'date'`, stored `YYYY-MM-DD`) or a time of day (`kind: 'time'`, stored `HH:MM`, 24 hours). The form uses the browser's
+ * own date / time input. A stored text that was typed before the field existed still reads when it is a real date or time written
+ * this way (also with Arabic digits, a `T` between date and time, or a slash); anything else is kept aside as "kept but not used".
+ */
+export interface DateField extends FieldBase {
+  kind: 'date' | 'time';
+  /** Earliest / latest accepted value, in the same format (an entry check, not a norm). */
+  min?: string;
+  max?: string;
 }
 
 export interface TextField extends FieldBase {
@@ -230,9 +248,15 @@ export interface ProposalField extends FieldBase {
   options: readonly SelectOption[];
   inputs: InputRefs;
   propose: (x: Inputs, ctx: ReadContext | undefined) => { value: string; reason: L10n } | undefined;
+  /**
+   * The key of an older `select` field of the same group that asked the same question with the same option values (give it
+   * `hidden: true`). While this field has no value of its own, that older value is read as the dentist's own choice
+   * (`decision: 'chosen'`), so an old case shows, exports and suggests exactly what it did before. Nothing is rewritten in storage.
+   */
+  legacyKey?: string;
 }
 
-export type Field = NumberField | ComputedField | SelectField | ScoreField | ToothPickerField | TextField | RepeatField | ProposalField;
+export type Field = NumberField | ComputedField | SelectField | ScoreField | ToothPickerField | TextField | DateField | RepeatField | ProposalField;
 
 export interface Section {
   id: string;
@@ -290,6 +314,33 @@ export function parseNumber(x: unknown): number | undefined {
   if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return undefined;
   const n = Number(s);
   return Number.isFinite(n) ? n : undefined;
+}
+
+const westernDigits = (s: string): string =>
+  s
+    .trim()
+    .replace(/[٠-٩]/g, (d) => String(ARABIC_INDIC.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String(EXT_ARABIC_INDIC.indexOf(d)));
+
+/** "2024-03-05", "2024/3/5", "2024-03-05T14:30" (the time part is ignored), Arabic digits → "2024-03-05" if it is a real calendar date; else undefined. */
+export function parseDate(x: unknown): string | undefined {
+  if (typeof x !== 'string') return undefined;
+  const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s]\d{1,2}:\d{2}.*)?$/.exec(westernDigits(x));
+  if (!m) return undefined;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (y < 1000 || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return undefined;
+  return `${m[1]}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/** "14:30", "9:05", "٠٩:٠٥", "2024-03-05T14:30" → "14:30" (24 hours) if it is a real time of day; else undefined. */
+export function parseTime(x: unknown): string | undefined {
+  if (typeof x !== 'string') return undefined;
+  const m = /^(?:\d{4}-\d{1,2}-\d{1,2}[T\s])?(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(westernDigits(x));
+  if (!m) return undefined;
+  const [h, mi] = [Number(m[1]), Number(m[2])];
+  if (h > 23 || mi > 59) return undefined;
+  return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
 }
 
 export const round = (n: number, digits: number): number => {
@@ -462,6 +513,13 @@ function coerceField(f: Field, raw: unknown): Coerced {
       if (!full) return {};
       const cut = full.slice(0, f.maxLength ?? 80);
       return { value: cut, rejected: cut.length < full.length ? full : undefined };
+    }
+    case 'date':
+    case 'time': {
+      if (isEmptyRaw(raw)) return {};
+      const v = f.kind === 'date' ? parseDate(raw) : parseTime(raw);
+      if (v === undefined || (f.min !== undefined && v < f.min) || (f.max !== undefined && v > f.max)) return { rejected: jsonSafe(raw) };
+      return { value: v };
     }
     case 'proposal': {
       if (isEmptyRaw(raw)) return {};
@@ -651,7 +709,7 @@ export interface FieldResult {
   normBasis?: 'matched' | 'general';
   /** Who a matched sex / age norm is for ("male, 12–15 years"). */
   normLabel?: L10n;
-  /** The field is in an analysis set the dentist did not choose: its value is kept but it stays out of the form, readings and exports. */
+  /** The field is in an analysis set the dentist did not choose, or is declared `hidden`: its value is kept but it stays out of the form, readings and exports. */
   hidden?: boolean;
   /** Required inputs (of this tool or of another) that are not there, so a calculation, band or proposal could not run. */
   missing?: L10n[];
@@ -820,8 +878,14 @@ function readSelect(f: SelectField | ProposalField, raw: unknown): FieldResult {
  * A proposal: the dentist's stored choice reads like any chosen option (and only that choice gives chips, tone and export text); the
  * suggestion rides along in `proposal` for the form. Nothing here ever turns the suggestion into a value.
  */
-function readProposal(f: ProposalField, raw: unknown, ctx: ReadContext | undefined, inp: ReturnType<typeof resolveInputs>): FieldResult {
-  const stored = isRecord(raw) && typeof raw.value === 'string' ? (raw as unknown as StoredProposal) : undefined;
+/** What is stored for a proposal field in this scope, with the older `legacyKey` value standing in (as the dentist's own choice) while it has none. */
+function proposalStored(f: ProposalField, raw: unknown, data: Record<string, unknown>): StoredProposal | undefined {
+  if (isRecord(raw) && typeof raw.value === 'string') return raw as unknown as StoredProposal;
+  const old = f.legacyKey ? data[f.legacyKey] : undefined;
+  return typeof old === 'string' && f.options.some((o) => o.value === old) ? { value: old, decision: 'chosen' } : undefined;
+}
+
+function readProposal(f: ProposalField, stored: StoredProposal | undefined, ctx: ReadContext | undefined, inp: ReturnType<typeof resolveInputs>): FieldResult {
   let suggested: ProposalReading['suggested'];
   if (!inp.missing.length) {
     const p = f.propose(inp.values, ctx);
@@ -932,7 +996,7 @@ function readGroups(f: RepeatField, raw: unknown, ctx: ReadContext | undefined):
       groups: scope.groups,
       findings: findingsOf(f.fields, scope.fields),
       notes: [...(f.review?.(values, list) ?? [])],
-      filled: Object.values(scope.fields).filter((r) => r.filled).length,
+      filled: Object.values(scope.fields).filter((r) => r.filled && !r.hidden).length,
       flagged: flaggedItems(f.fields, values._flagged),
     };
   });
@@ -963,12 +1027,14 @@ function readScope(fields: readonly Field[], data: Record<string, unknown>, ctx?
       case 'number':
       case 'select':
       case 'text':
+      case 'date':
+      case 'time':
       case 'toothPicker':
         return v;
       case 'computed':
         return typeof v === 'number' && !f.readOnly ? v : calc(f).value;
       case 'proposal':
-        return isRecord(v) ? v.value : undefined;
+        return proposalStored(f, v, data)?.value;
       case 'score': {
         const on = isRecord(v) ? v : {};
         const picked = f.items.filter((it) => on[it.key]);
@@ -1016,7 +1082,7 @@ function readScope(fields: readonly Field[], data: Record<string, unknown>, ctx?
         r = readSelect(f, v);
         break;
       case 'proposal':
-        r = readProposal(f, v, ctx, inputsOf(f));
+        r = readProposal(f, proposalStored(f, v, data), ctx, inputsOf(f));
         break;
       case 'score':
         r = readScore(f, v);
@@ -1027,6 +1093,10 @@ function readScope(fields: readonly Field[], data: Record<string, unknown>, ctx?
       case 'text':
         r = typeof v === 'string' ? { ...blank(f), filled: true, value: v, display: both(v), suggest: f.suggest?.(v) ?? [] } : blank(f);
         break;
+      case 'date':
+      case 'time':
+        r = typeof v === 'string' ? { ...blank(f), filled: true, value: v, display: both(v) } : blank(f);
+        break;
       case 'repeat': {
         const gs = readGroups(f, v, ctx);
         groups[f.key] = gs;
@@ -1035,7 +1105,7 @@ function readScope(fields: readonly Field[], data: Record<string, unknown>, ctx?
         break;
       }
     }
-    if (visible && !visible.has(f.key)) r = { ...r, hidden: true };
+    if ((visible && !visible.has(f.key)) || f.hidden) r = { ...r, hidden: true };
     results[f.key] = r;
   }
   return { fields: results, groups };

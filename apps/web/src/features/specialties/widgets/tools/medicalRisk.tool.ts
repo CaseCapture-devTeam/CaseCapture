@@ -179,7 +179,7 @@ export const tool: ClinicalTool = schemaTool({
   schema: MEDICAL_SCHEMA,
   norms: {
     title: 'Medical risk (`medicalRisk`)',
-    order: 70,
+    order: 130,
     rows: [
       ...describeSections('medicalRisk', MEDICAL_SCHEMA.sections),
       row('medicalRisk', 'prompts', 'Prompts for entries that go with a chosen condition', '', '', [

@@ -184,8 +184,8 @@ export const LESION_NORM_NOTES: Record<string, string> = {
 export const LESION_SCHEMA: WidgetSchema = {
   id: 'lesion',
   version: 1,
-  title: both('Lesion / cyst record', 'سجل الآفة / الكيس'),
-  slideTitle: both('Lesion / cyst record', 'سجل الآفة / الكيس'),
+  title: both('Jaw lesion / cyst record', 'سجل آفة / كيس الفك'),
+  slideTitle: both('Jaw lesion / cyst record', 'سجل آفة / كيس الفك'),
   standard: both('Standard clinical and radiographic descriptors, biopsy type and histopathology result', 'الأوصاف السريرية والشعاعية المعتادة، ونوع الخزعة ونتيجة الفحص النسيجي'),
   sections: [
     {
@@ -199,5 +199,5 @@ export const LESION_SCHEMA: WidgetSchema = {
 export const tool: ClinicalTool = schemaTool({
   schema: LESION_SCHEMA,
   pages: implantPages,
-  norms: { title: 'Lesion / cyst record (`lesion`)', order: 321, rows: LESION_NORM_ROWS, confirm: LESION_CONFIRM, notes: LESION_NORM_NOTES },
+  norms: { title: 'Jaw lesion / cyst record (`lesion`)', order: 115, rows: LESION_NORM_ROWS, confirm: LESION_CONFIRM, notes: LESION_NORM_NOTES },
 });

@@ -480,5 +480,5 @@ export const PROSTHO_NORM_NOTES: Record<string, string> = {
 
 export const tool: ClinicalTool = schemaTool({
   schema: PROSTHO_SCHEMA,
-  norms: { title: 'Prosthodontic diagnosis (`prosthoDiagnosis`)', order: 300, rows: PROSTHO_NORM_ROWS, confirm: PROSTHO_CONFIRM, notes: PROSTHO_NORM_NOTES },
+  norms: { title: 'Prosthodontic diagnosis (`prosthoDiagnosis`)', order: 80, rows: PROSTHO_NORM_ROWS, confirm: PROSTHO_CONFIRM, notes: PROSTHO_NORM_NOTES },
 });

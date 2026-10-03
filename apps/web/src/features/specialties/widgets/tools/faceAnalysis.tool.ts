@@ -226,7 +226,7 @@ export const tool: ClinicalTool = schemaTool({
   pages: sectionPages,
   norms: {
     title: 'Facial analysis (`faceAnalysis`)',
-    order: 140,
+    order: 165,
     rows: [
       ...describeSections('faceAnalysis', FACE_SCHEMA.sections),
       row('overlap', 'What is NOT here (it is in Smile design)', '', '', [

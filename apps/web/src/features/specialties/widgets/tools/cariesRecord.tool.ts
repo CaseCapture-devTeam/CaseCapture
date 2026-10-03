@@ -197,7 +197,7 @@ export const tool: ClinicalTool = schemaTool({
   pages: implantPages,
   norms: {
     title: 'Caries record (`cariesRecord`)',
-    order: 54,
+    order: 60,
     rows: [
       ...describeSections('cariesRecord', CARIES_RECORD_SCHEMA.sections),
       row(

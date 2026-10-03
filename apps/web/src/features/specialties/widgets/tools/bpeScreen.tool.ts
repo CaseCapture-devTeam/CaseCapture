@@ -115,7 +115,7 @@ export const tool: ClinicalTool = schemaTool({
   schema: BPE_SCHEMA,
   norms: {
     title: 'Periodontal screening (`bpeScreen`)',
-    order: 32,
+    order: 55,
     rows: [
       ...describeSections('bpeScreen', BPE_SCHEMA.sections),
       {

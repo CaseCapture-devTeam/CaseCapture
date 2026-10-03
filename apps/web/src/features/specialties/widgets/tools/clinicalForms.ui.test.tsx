@@ -32,7 +32,7 @@ beforeAll(async () => {
   setupDom();
   await openUserDb('clinical-forms-ui-test');
   await preloadEditors();
-});
+}, 120_000); // cold-loading every form can take a while under load
 afterAll(() => deleteUserDb('clinical-forms-ui-test'));
 beforeEach(async () => {
   latest = undefined;

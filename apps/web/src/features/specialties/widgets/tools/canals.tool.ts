@@ -59,6 +59,7 @@ const PULPAL: SelectField = {
   key: 'pulpal',
   abbr: 'Pulpal',
   label: both('Pulpal diagnosis', 'تشخيص اللب'),
+  hidden: true, // the first version of the form; `pulpalDx` replaced it and reads this value while it has none of its own
   source: AAE,
   options: [
     { value: 'normal', label: both('Normal pulp', 'لب طبيعي'), tone: 'normal' },
@@ -76,6 +77,7 @@ const PERIAPICAL: SelectField = {
   key: 'periapical',
   abbr: 'Periapical',
   label: both('Periapical diagnosis', 'تشخيص ما حول الذروة'),
+  hidden: true, // the first version of the form; `periapicalDx` replaced it and reads this value while it has none of its own
   source: AAE,
   options: [
     { value: 'normal', label: both('Normal apical tissues', 'أنسجة ذروية طبيعية'), tone: 'normal', suggest: [problem('Periapical diagnosis', 'Normal apical tissues')] },
@@ -433,9 +435,11 @@ const PULPAL_DX: ProposalField = {
   kind: 'proposal',
   key: 'pulpalDx',
   abbr: 'Pulpal',
-  label: both('Pulpal diagnosis (suggested from the tests)', 'تشخيص اللب (مقترح من الاختبارات)'),
+  label: both('Pulpal diagnosis', 'تشخيص اللب'),
+  legacyKey: 'pulpal',
   source: DX_SRC,
   docRules: [
+    'This is the one diagnosis control. A case saved before the tests were added keeps its old pulpal diagnosis (stored under `pulpal`, now hidden): it shows here as the dentist’s own choice and is printed from here.',
     'Suggested only; the stored value is the dentist’s choice. If the control tooth did not respond, or the readable tests disagree (some respond, some do not), nothing is suggested.',
     'Order of the rules: every readable test gives no response → pulp necrosis (the reason says whether the control tooth was normal); a lingering response, or pain without a stimulus → symptomatic irreversible pulpitis; an exaggerated response that stops at once → reversible pulpitis; all normal → normal pulp.',
     'Never suggested: asymptomatic irreversible pulpitis, previously treated, previously initiated (they come from the history and the radiograph, not from the tests).',
@@ -454,9 +458,11 @@ const PERIAPICAL_DX: ProposalField = {
   kind: 'proposal',
   key: 'periapicalDx',
   abbr: 'Periapical',
-  label: both('Periapical diagnosis (suggested from the findings)', 'تشخيص ما حول الذروة (مقترح من الموجودات)'),
+  label: both('Periapical diagnosis', 'تشخيص ما حول الذروة'),
+  legacyKey: 'periapical',
   source: DX_SRC,
   docRules: [
+    'This is the one diagnosis control. A case saved before the tests were added keeps its old periapical diagnosis (stored under `periapical`, now hidden): it shows here as the dentist’s own choice and is printed from here.',
     'Suggested only; the stored value is the dentist’s choice.',
     'Order of the rules: a sinus tract → chronic apical abscess; swelling with pain or tenderness → acute apical abscess; tender to percussion, palpation or biting → symptomatic apical periodontitis; PAI 3 or more with no tenderness → asymptomatic apical periodontitis; not tender, PAI 2 or less (if given), no swelling → normal apical tissues.',
     'Never suggested: condensing osteitis (a radiographic judgement).',
@@ -545,7 +551,6 @@ export function canalReview(g: Record<string, unknown>): readonly GroupNote[] {
   if (noWl.length) notes.push({ key: 'wl', tone: 'info', text: both(`Working length not recorded for ${noWl.join(', ')}`, `لم يُسجَّل طول العمل لـ ${noWl.join('، ')}`) });
   // Quiet prompts about the tests (the form only; never written on a slide).
   const pick = (k: string) => (typeof g[k] === 'string' ? (g[k] as string) : undefined);
-  const dxOf = (k: string) => (g[k] && typeof g[k] === 'object' ? (g[k] as { value?: unknown }).value : g[k]);
   const testAnswers = { cold: pick('coldTest'), heat: pick('heatTest'), ept: pick('eptTest') };
   const anyTest = Object.values(testAnswers).some((v) => v !== undefined && v !== 'unreliable');
   if (pick('controlResponse') === 'none') {
@@ -555,13 +560,6 @@ export function canalReview(g: Record<string, unknown>): readonly GroupNote[] {
   }
   if (testsDisagree({ cold: testAnswers.cold, heat: testAnswers.heat, ept: testAnswers.ept })) {
     notes.push({ key: 'testsDisagree', tone: 'info', text: both('The pulp tests disagree (some respond, some do not): repeat them before deciding; no pulpal diagnosis is suggested', 'اختبارات اللب غير متفقة (بعضها يستجيب وبعضها لا): كرّرها قبل القرار؛ ولا يُقترح تشخيص للب') });
-  }
-  const oldP = pick('pulpal');
-  const oldA = pick('periapical');
-  const newP = dxOf('pulpalDx');
-  const newA = dxOf('periapicalDx');
-  if ((oldP && newP && oldP !== newP) || (oldA && newA && oldA !== newA)) {
-    notes.push({ key: 'dxTwice', tone: 'info', text: both('The diagnosis is entered twice with different answers: the one confirmed from the tests is printed first', 'التشخيص مُدخل مرتين بإجابتين مختلفتين: يُطبع المؤكَّد من الاختبارات أولًا') });
   }
   if (pick('recallSymptoms') === 'present' && (pick('paiRecall') === '1' || pick('paiRecall') === '2')) {
     notes.push({ key: 'symptoms', tone: 'info', text: both('Symptoms at the review: the outcome is yours to call', 'أعراض عند المراجعة: النتيجة قرارك أنت') });
@@ -637,7 +635,6 @@ export const CANAL_NORM_ROWS: NormRow[] = [
       rule('a pulp test entered, no control tooth response', 'Pulp tests entered without a control tooth: record the control tooth’s response', 'info'),
       rule('the control tooth did not respond', 'The pulp test results cannot be relied on, so no pulpal diagnosis is suggested', 'info'),
       rule('some pulp tests respond, some do not', 'The pulp tests disagree: repeat them; no pulpal diagnosis is suggested', 'info'),
-      rule('pulpal or periapical diagnosis entered twice with different answers', 'Entered twice with different answers: the one confirmed from the tests is printed first', 'info'),
       rule('symptoms at the review with PAI 1–2', 'The outcome is yours to call', 'info'),
     ],
     'Jafarzadeh & Abbott 2010 (Int Endod J 43:738–762): sensibility tests are compared with a control tooth, and both false positives and false negatives occur',
@@ -714,5 +711,5 @@ export const CANALS_SCHEMA: WidgetSchema = {
 export const tool: ClinicalTool = schemaTool({
   schema: CANALS_SCHEMA,
   pages: canalPages,
-  norms: { title: 'Root canal record (`canals`)', order: 50, rows: CANAL_NORM_ROWS, confirm: CANAL_CONFIRM, notes: CANAL_NORM_NOTES },
+  norms: { title: 'Root canal record (`canals`)', order: 40, rows: CANAL_NORM_ROWS, confirm: CANAL_CONFIRM, notes: CANAL_NORM_NOTES },
 });

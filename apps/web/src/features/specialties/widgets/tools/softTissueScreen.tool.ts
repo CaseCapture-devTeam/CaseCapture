@@ -178,7 +178,7 @@ export const tool: ClinicalTool = schemaTool({
   schema: SOFT_TISSUE_SCHEMA,
   norms: {
     title: 'Oral cancer screening (`softTissueScreen`)',
-    order: 33,
+    order: 120,
     rows: [
       ...describeSections('softTissueScreen', SOFT_TISSUE_SCHEMA.sections),
       {

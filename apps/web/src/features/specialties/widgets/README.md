@@ -63,6 +63,8 @@ widgets/
 | A value from another tool of the case | `inputs: { anb: { tool: 'ceph', key: 'anb', type: 'number', label } }` on a computed field, a band (`given`) or a proposal. The registry reads it; a test checks the target and its type exist and that there is no loop. Missing inputs are named; nothing is guessed. |
 | A choice of this tool in a calculation or band | `inputs: { molar: { key: 'molar', type: 'choice' } }` (`optional: true` lets the calculation run without it). |
 | The app proposes, the dentist confirms | `kind: 'proposal'` with `options`, `inputs`, `propose(x) → { value, reason }`. Stored `{ value, decision: 'accepted' \| 'overridden' \| 'chosen', suggested }`; exports print the stored value only. |
+| A date or a time of day | `kind: 'date'` (stored `YYYY-MM-DD`) or `kind: 'time'` (stored `HH:MM`): the browser's own picker. Text typed before the field existed still reads when it is a real date or time; anything else is kept as "kept but not used". Never type a date as `text`. |
+| A key that a better control replaced | Give the old field `hidden: true` (it keeps parsing and round-tripping but is not drawn in the form, slides, web page, findings or the review document) and give the new proposal `legacyKey: 'oldKey'`: while the new field is empty the old value reads as the dentist's own choice. Nothing is rewritten in storage (see `tools/canals.tool.ts`). |
 | A calculation over the tooth chart (DMFT, Kennedy class) | input `{ tool: 'teeth', key: 'chart', type: 'toothChart' }` |
 
 ## Rules a tool must keep (they protect saved cases)

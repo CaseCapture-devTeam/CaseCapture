@@ -39,13 +39,14 @@ describe('widget slides', () => {
       ['widget:teeth', 'Tooth chart'],
       ['widget:orthoAnalysis', 'Orthodontic analysis'],
       ['widget:ceph', 'Cephalometric analysis'],
+      ['widget:caseComplexity', 'Case complexity (based on the ABO Discrepancy Index)'],
     ]);
     // after the last photos slide and directly before the problem list (the editor's order: clinical records, findings, problem list; the findings are on the cover)
     const ids = plan.map((e) => e.id);
     const lastPhotos = Math.max(...ids.map((id, i) => (id.startsWith('photos:') ? i : -1)));
     expect(ids.indexOf('widget:teeth')).toBe(lastPhotos + 1);
-    expect(ids.indexOf('widget:ceph')).toBe(ids.indexOf('problem') - 1);
-    expect(ids.slice(lastPhotos + 1, ids.indexOf('problem'))).toEqual(['widget:teeth', 'widget:orthoAnalysis', 'widget:ceph']);
+    expect(ids.indexOf('widget:caseComplexity')).toBe(ids.indexOf('problem') - 1);
+    expect(ids.slice(lastPhotos + 1, ids.indexOf('problem'))).toEqual(['widget:teeth', 'widget:orthoAnalysis', 'widget:ceph', 'widget:caseComplexity']);
     expect(ids.indexOf('widget:ceph')).toBeLessThan(ids.indexOf('steps'));
   });
 
@@ -324,7 +325,7 @@ describe('the web page', () => {
 
   it('respects hidden slides and custom titles like the other sections', async () => {
     const { page, data } = await html('prostho', 'en', (f) => {
-      f.c.slides.hidden = ['widget:teeth', 'widget:shade'];
+      f.c.slides.hidden = ['widget:teeth', 'widget:shade', 'widget:prosthoDiagnosis', 'widget:abutmentEval'];
     });
     expect(data.clinical).toEqual([]);
     expect(page).not.toContain('class="sec clinical"');
@@ -567,7 +568,7 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
 
     const i = fixtureCase('implant');
     const idata = await caseHtmlData(buildLivePreviewContext(i.c, i.sp, i.photos, { thumbs: fakeThumbs(i.photos) }));
-    expect(idata.clinical.map((c: { title: string }) => c.title)).toEqual(['Tooth chart', 'Implant site plan — Site 1 — tooth 36', 'Implant site plan — Site 2 — tooth 25', 'Medical risk summary']);
+    expect(idata.clinical.map((c: { title: string }) => c.title)).toEqual(['Tooth chart', 'Implant site plan — Site 1 — tooth 36', 'Implant site plan — Site 2 — tooth 25', 'Medical risk summary', 'Implant esthetic risk and complexity', 'Implant surgery record — Implant: tooth 36']);
 
     const e = fixtureCase('endo');
     const edata = await caseHtmlData(buildLivePreviewContext(e.c, e.sp, e.photos, { thumbs: fakeThumbs(e.photos) }));

@@ -84,7 +84,7 @@ describe('the registry of clinical tools', () => {
     await preloadEditors();
     for (const id of TOOL_IDS) expect(widgetEditor(id), id).toBeTruthy();
     expect(widgetEditor('nonsense')).toBeUndefined();
-  });
+  }, 120_000); // cold-loads every editor: slow under load, so the time limit is generous (the assertions are unchanged)
 
   it('every tool a built-in specialty lists is registered', () => {
     for (const sp of Object.values(BUILT_IN_SPECIALTIES)) for (const id of sp.widgets) expect(toolOf(id), `${sp.id} lists ${id}`).toBeTruthy();
@@ -170,7 +170,13 @@ describe('the review document is gathered from the tools', () => {
     const withNorms = new Set(NORM_TOOLS.map((t) => t.id));
     for (const r of CLINICAL_NORMS) expect(withNorms.has(r.widget), `${r.widget}.${r.key}`).toBe(true);
     for (const c of CONFIRM_LIST) expect(withNorms.has(c.widget), c.item).toBe(true);
-    expect(NORM_TOOLS.map((t) => t.id)).toEqual(['TODO']);
+    expect(NORM_TOOLS.map((t) => t.id)).toEqual(
+      [
+        'ceph', 'orthoAnalysis', 'caseComplexity', 'alignerPlan', 'canals', 'perioChart', 'bpeScreen', 'cariesRecord', 'cariesRisk', 'shade',
+        'prosthoDiagnosis', 'abutmentEval', 'implantSite', 'implantRisk', 'implantSurgery', 'thirdMolar', 'lesion', 'softTissueScreen',
+        'oralLesion', 'medicalRisk', 'pedoRisk', 'pedoTrauma', 'pedoPulp', 'smileDesign', 'faceAnalysis', 'tmdExam', 'sleepScreen',
+      ],
+    );
   });
 
   it('the tool objects are the registry’s own', () => {

@@ -90,6 +90,7 @@ describe('the default slide order', () => {
       'widget:teeth',
       'widget:orthoAnalysis',
       'widget:ceph',
+      'widget:caseComplexity',
       'problem',
       'plan',
       'justify',
@@ -151,7 +152,7 @@ describe('the default slide order', () => {
       f.c.justify = {};
     });
     expect(defaults).not.toContain('justify');
-    expect(defaults.slice(defaults.indexOf('widget:ceph'))).toEqual(['widget:ceph', 'problem', 'plan', 'steps', 'record:during', 'record:final']);
+    expect(defaults.slice(defaults.indexOf('widget:ceph'))).toEqual(['widget:ceph', 'widget:caseComplexity', 'problem', 'plan', 'steps', 'record:during', 'record:final']);
   });
 
   it('only changes the plan entries, not the page counts: a widget with several pages still counts them', () => {
@@ -166,7 +167,7 @@ describe('the default slide order', () => {
 
 describe('a saved custom slide order', () => {
   it('is replayed as saved, even when it still has the clinical records after the treatment steps', () => {
-    const saved = ['cover', 'notes', 'photos:extraoral', 'photos:intraoral', 'photos:opg', 'photos:ceph', 'photos:tracing', 'problem', 'plan', 'justify', 'steps', 'widget:teeth', 'widget:orthoAnalysis', 'widget:ceph', 'record:during', 'record:final'];
+    const saved = ['cover', 'notes', 'photos:extraoral', 'photos:intraoral', 'photos:opg', 'photos:ceph', 'photos:tracing', 'problem', 'plan', 'justify', 'steps', 'widget:teeth', 'widget:orthoAnalysis', 'widget:ceph', 'widget:caseComplexity', 'record:during', 'record:final'];
     const { plan } = planOf('ortho', (f) => {
       f.c.slides.order = [...saved];
     });
@@ -174,7 +175,7 @@ describe('a saved custom slide order', () => {
   });
 
   it('is replayed as saved when the dentist reordered the slides freely, clinical slides included', () => {
-    const saved = ['cover', 'plan', 'photos:opg', 'widget:ceph', 'problem', 'notes', 'photos:extraoral', 'photos:intraoral', 'photos:ceph', 'photos:tracing', 'widget:teeth', 'widget:orthoAnalysis', 'justify', 'steps', 'record:during', 'record:final'];
+    const saved = ['cover', 'plan', 'photos:opg', 'widget:ceph', 'widget:caseComplexity', 'problem', 'notes', 'photos:extraoral', 'photos:intraoral', 'photos:ceph', 'photos:tracing', 'widget:teeth', 'widget:orthoAnalysis', 'justify', 'steps', 'record:during', 'record:final'];
     const { plan } = planOf('ortho', (f) => {
       f.c.slides.order = [...saved];
     });
@@ -189,7 +190,7 @@ describe('a saved custom slide order', () => {
     });
     expect(plan).toEqual([
       'cover', 'notes', 'photos:extraoral', 'photos:intraoral', 'photos:opg', 'photos:ceph', 'photos:tracing',
-      'widget:teeth', 'widget:orthoAnalysis', 'widget:ceph',
+      'widget:teeth', 'widget:orthoAnalysis', 'widget:ceph', 'widget:caseComplexity',
       'problem', 'plan', 'justify', 'steps', 'record:during', 'record:final',
     ]);
   });
@@ -201,7 +202,7 @@ describe('a saved custom slide order', () => {
       f.c.slides.order = [...saved];
     });
     expect(plan).toEqual([
-      'cover', 'notes', 'photos:tracing', 'widget:teeth', 'widget:orthoAnalysis', 'widget:ceph', 'photos:extraoral', 'photos:intraoral', 'photos:opg', 'photos:ceph',
+      'cover', 'notes', 'photos:tracing', 'widget:teeth', 'widget:orthoAnalysis', 'widget:ceph', 'widget:caseComplexity', 'photos:extraoral', 'photos:intraoral', 'photos:opg', 'photos:ceph',
       'problem', 'plan', 'justify', 'steps', 'record:during', 'record:final',
     ]);
   });
@@ -214,7 +215,7 @@ describe('a saved custom slide order', () => {
     });
     expect(plan).toEqual([
       'cover', 'notes', 'photos:extraoral', 'photos:intraoral', 'photos:opg', 'photos:ceph', 'photos:tracing',
-      'problem', 'plan', 'justify', 'steps', 'widget:teeth', 'widget:orthoAnalysis', 'widget:ceph', 'record:during', 'record:final',
+      'problem', 'plan', 'justify', 'steps', 'widget:teeth', 'widget:orthoAnalysis', 'widget:ceph', 'widget:caseComplexity', 'record:during', 'record:final',
     ]);
   });
 

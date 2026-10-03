@@ -510,7 +510,7 @@ export const tool: ClinicalTool = schemaTool({
   pages: sectionPages,
   norms: {
     title: 'Jaw joint exam (`tmdExam`)',
-    order: 100,
+    order: 170,
     rows: [
       ...describeSections('tmdExam', TMD_SCHEMA.sections),
       row('tmdExam', 'impressions', 'Impressions (“consistent with …”)', '', '', [

@@ -249,5 +249,5 @@ export const THIRD_MOLAR_SCHEMA: WidgetSchema = {
 export const tool: ClinicalTool = schemaTool({
   schema: THIRD_MOLAR_SCHEMA,
   pages: implantPages,
-  norms: { title: 'Third molar record (`thirdMolar`)', order: 320, rows: THIRD_MOLAR_NORM_ROWS, confirm: THIRD_MOLAR_CONFIRM, notes: THIRD_MOLAR_NORM_NOTES },
+  norms: { title: 'Third molar record (`thirdMolar`)', order: 110, rows: THIRD_MOLAR_NORM_ROWS, confirm: THIRD_MOLAR_CONFIRM, notes: THIRD_MOLAR_NORM_NOTES },
 });

@@ -239,7 +239,7 @@ export const tool: ClinicalTool = schemaTool({
   schema: CARIES_RISK_SCHEMA,
   norms: {
     title: 'Adult caries risk (`cariesRisk`)',
-    order: 56,
+    order: 65,
     rows: [
       ...describeSections('cariesRisk', CARIES_RISK_SCHEMA.sections),
       {

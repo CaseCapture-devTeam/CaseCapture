@@ -33,26 +33,23 @@ const CANAL_COLUMNS: { key: string; head: L10n; w: number }[] = [
   { key: 'sealer', head: both('Sealer', 'السيلر'), w: 1.8 },
 ];
 
-const FACT_KEYS = ['pulpal', 'periapical', 'rubberDam', 'visits', 'restoration', 'recall'] as const;
+const FACT_KEYS = ['pulpalDx', 'periapicalDx', 'rubberDam', 'visits', 'restoration', 'recall'] as const;
 
-/** Fields of a treated tooth that go on their own slides: the tests and diagnosis, then the radiographic follow-up. */
-export const TEST_KEYS: readonly string[] = ['controlTooth', 'controlResponse', 'spontaneous', 'coldTest', 'heatTest', 'eptTest', 'percussion', 'palpation', 'biteTest', 'softTissue', 'probing', 'mobility', 'pulpalDx', 'periapicalDx'];
+/** Fields of a treated tooth that go on their own slides: the tests, then the radiographic follow-up (the diagnosis stays on the tooth line, once). */
+export const TEST_KEYS: readonly string[] = ['controlTooth', 'controlResponse', 'spontaneous', 'coldTest', 'heatTest', 'eptTest', 'percussion', 'palpation', 'biteTest', 'softTissue', 'probing', 'mobility'];
 export const FOLLOW_UP_KEYS: readonly string[] = ['paiPre', 'paiRecall', 'recallMonths', 'recallSymptoms', 'outcome'];
-/** A diagnosis the dentist confirmed from the tests stands in for the direct choice of the same name. */
-const DX_OF: Record<string, string> = { pulpal: 'pulpalDx', periapical: 'periapicalDx' };
-
 /** The facts about the whole tooth, as one line: "Pulpal: Pulp necrosis · Rubber dam: Used · …". */
 function toothFacts(g: GroupReading, lang: Lang): string {
+  // one diagnosis line each: the diagnosis field already reads an older case's first-version choice (see `ProposalField.legacyKey`)
   return FACT_KEYS.map((k) => {
-    const dx = DX_OF[k] && g.fields[DX_OF[k]]?.filled ? g.fields[DX_OF[k]] : undefined;
-    const r = dx ?? g.fields[k];
-    return r?.filled ? `${pick(g.fields[k].label, lang)}: ${pick(r.display, lang)}` : '';
+    const r = g.fields[k];
+    return r?.filled ? `${pick(r.label, lang)}: ${pick(r.display, lang)}` : '';
   })
     .filter(Boolean)
     .join('  ·  ');
 }
 
-const TEST_PAGE = { tests: both('tests and diagnosis', 'الاختبارات والتشخيص'), followUp: both('radiographic follow-up', 'المتابعة الشعاعية') };
+const TEST_PAGE = { tests: both('tests', 'الاختبارات'), followUp: both('radiographic follow-up', 'المتابعة الشعاعية') };
 
 /** Slides of the tests and the follow-up of one tooth (only the fields that were filled). */
 function testPages(rep: RepeatField, g: GroupReading, lang: Lang): WidgetPage[] {

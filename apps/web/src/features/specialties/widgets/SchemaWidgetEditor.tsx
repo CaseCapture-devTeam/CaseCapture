@@ -34,6 +34,7 @@ import {
   type Lang,
   type NumberField,
   type ComputedField,
+  type DateField,
   type ProposalField,
   type ReadContext,
   type RepeatField,
@@ -363,6 +364,20 @@ function TextInput({ f, value, lang, onSet }: { f: TextField; value: string; lan
   );
 }
 
+/* ---------------------------------------------------------------- date and time (the browser's own pickers) */
+
+function DateInput({ f, value, lang, onSet }: { f: DateField; value: string; lang: Lang; onSet: (v: string | undefined) => void }) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1.5" data-date={f.key}>
+      <label htmlFor={id} className="text-[13px] font-semibold text-ink-2">
+        {pick(f.label, lang)}
+      </label>
+      <Input id={id} type={f.kind === 'time' ? 'time' : 'date'} dir="ltr" value={value} min={f.min} max={f.max} autoComplete="off" className="text-start tabular-nums" onChange={(e) => onSet(e.target.value || undefined)} />
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------------- calculated line (never typed) */
 
 function ReadOnlyValue({ f, r, lang }: { f: ComputedField; r: FieldResult; lang: Lang }) {
@@ -519,14 +534,14 @@ function RepeatEditor({ f, list, groups, parent, lang, ctx, onList }: { f: Repea
 
 const isStoredProposal = (v: unknown): v is StoredProposal => !!v && typeof v === 'object' && typeof (v as { value?: unknown }).value === 'string';
 
-function ProposalControl({ f, r, stored, lang, onSet }: { f: ProposalField; r: FieldResult; stored: StoredProposal | undefined; lang: Lang; onSet: (v: StoredProposal | undefined) => void }) {
+function ProposalControl({ f, r, stored, fromOlder, lang, onSet }: { f: ProposalField; r: FieldResult; stored: StoredProposal | undefined; /** The value shown is the one an older version of the form stored under another key: tapping it again keeps it as the dentist's own entry. */ fromOlder?: boolean; lang: Lang; onSet: (v: StoredProposal | undefined) => void }) {
   const { t } = useTranslation();
   const id = useId();
   const suggestion = r.proposal?.suggested;
   const label = (v: string) => pick(f.options.find((o) => o.value === v)?.label, lang);
   // The stored value is ALWAYS the dentist's choice; the suggestion is only remembered next to it.
   const choose = (value: string, how: 'accepted' | 'picked') => {
-    if (stored?.value === value && how === 'picked') return onSet(undefined);
+    if (stored?.value === value && how === 'picked' && !fromOlder) return onSet(undefined);
     const decision = !suggestion ? 'chosen' : value === suggestion.value ? 'accepted' : 'overridden';
     onSet({ value, decision, ...(suggestion && decision !== 'chosen' ? { suggested: suggestion.value } : {}) });
   };
@@ -671,13 +686,16 @@ function FieldView({ f, scope, lang }: { f: Field; scope: Scope; lang: Lang }) {
       return <SelectChips f={f} r={r} current={current} lang={lang} onSet={(v) => scope.set(f.key, f.multi ? v : v[0])} />;
     }
     case 'proposal':
-      return <ProposalControl f={f} r={r} lang={lang} stored={isStoredProposal(raw) ? raw : undefined} onSet={(v) => scope.set(f.key, v)} />;
+      return <ProposalControl f={f} r={r} lang={lang} stored={isStoredProposal(raw) ? raw : r.filled && typeof r.value === 'string' ? { value: r.value, decision: r.proposal?.decision ?? 'chosen' } : undefined} fromOlder={!isStoredProposal(raw) && r.filled} onSet={(v) => scope.set(f.key, v)} />;
     case 'score':
       return <ScoreItems f={f} r={r} lang={lang} current={(raw as Record<string, boolean>) ?? {}} onSet={(v) => scope.set(f.key, v)} />;
     case 'toothPicker':
       return <TeethField f={f} r={r} lang={lang} current={Array.isArray(raw) ? (raw as string[]) : []} onSet={(v) => scope.set(f.key, v)} />;
     case 'text':
       return <TextInput f={f} lang={lang} value={typeof raw === 'string' ? raw : ''} onSet={(v) => scope.set(f.key, v)} />;
+    case 'date':
+    case 'time':
+      return <DateInput f={f} lang={lang} value={typeof raw === 'string' ? raw : ''} onSet={(v) => scope.set(f.key, v)} />;
     case 'repeat':
       return <RepeatEditor f={f} lang={lang} list={Array.isArray(raw) ? (raw as Group[]) : []} groups={scope.groups[f.key] ?? []} parent={scope.data} ctx={scope.ctx} onList={(l) => scope.set(f.key, l)} />;
   }

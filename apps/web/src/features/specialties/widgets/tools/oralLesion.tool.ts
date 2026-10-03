@@ -294,8 +294,8 @@ const LESIONS: RepeatField = {
 export const LESION_SCHEMA: WidgetSchema = {
   id: 'oralLesion',
   version: 1,
-  title: both('Oral lesions', 'آفات الفم'),
-  slideTitle: both('Oral lesion record', 'سجل آفات الفم'),
+  title: both('Oral mucosal lesion record', 'سجل آفة الغشاء المخاطي للفم'),
+  slideTitle: both('Oral mucosal lesion record', 'سجل آفة الغشاء المخاطي للفم'),
   standard: both('WHO Collaborating Centre 2021 (potentially malignant disorders), NICE NG12 and Scully 2008 (referral triggers)', 'WHO Collaborating Centre 2021 (الاضطرابات المحتملة التحول الخبيث) وNICE NG12 وScully 2008 (محفزات الإحالة)'),
   sections: [{ id: 'lesions', title: both('Lesions', 'الآفات'), fields: [LESIONS] }],
 };
@@ -304,8 +304,8 @@ export const tool: ClinicalTool = schemaTool({
   schema: LESION_SCHEMA,
   pages: implantPages,
   norms: {
-    title: 'Oral lesions (`oralLesion`)',
-    order: 150,
+    title: 'Oral mucosal lesion record (`oralLesion`)',
+    order: 125,
     rows: [
       ...describeSections('oralLesion', LESION_SCHEMA.sections),
       row('referralRules', 'Referral flag proposed: the rules (the dentist confirms)', '', '', [

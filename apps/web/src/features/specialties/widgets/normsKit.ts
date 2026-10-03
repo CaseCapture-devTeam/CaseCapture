@@ -58,7 +58,7 @@ export function describeField(widget: NormWidget, f: Field, prefix = ''): NormRo
   const base = { widget, key: f.key, measure: prefix + f.label.en, source: f.source ?? '' };
   switch (f.kind) {
     case 'repeat':
-      return f.fields.filter((x) => x.kind === 'repeat' || x.source).flatMap((x) => describeField(widget, x, `${f.itemLabel.en}: `));
+      return f.fields.filter((x) => !x.hidden && (x.kind === 'repeat' || x.source)).flatMap((x) => describeField(widget, x, `${f.itemLabel.en}: `));
     case 'number':
     case 'computed': {
       const norm = f.norm;
@@ -92,10 +92,12 @@ export function describeField(widget: NormWidget, f: Field, prefix = ''): NormRo
       ];
     case 'toothPicker':
     case 'text':
+    case 'date':
+    case 'time':
       return [{ ...base, unit: '', normal: '', rules: [], notes }];
   }
 }
 
 /** Rows for a whole section list; fields without a source (plain pickers like "shifted to right / left") carry nothing to review. */
 export const describeSections = (widget: NormWidget, sections: readonly { fields: readonly Field[] }[]): NormRow[] =>
-  sections.flatMap((s) => s.fields.flatMap((f) => (f.kind === 'repeat' || f.source ? describeField(widget, f) : [])));
+  sections.flatMap((s) => s.fields.flatMap((f) => (f.hidden ? [] : f.kind === 'repeat' || f.source ? describeField(widget, f) : [])));

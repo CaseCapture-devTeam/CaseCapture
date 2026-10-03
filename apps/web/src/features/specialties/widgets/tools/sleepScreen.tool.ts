@@ -3,7 +3,7 @@
  * appliance record (protrusive range, advancement, titration log, AHI with the appliance).
  * Where a published instrument is not freely reusable its text is NOT reproduced (see the notes below).
  */
-import { both, type ComputedField, type GroupNote, type L10n, type NumberField, type RepeatField, type ScoreField, type SelectField, type TextField, type WidgetSchema } from '../schema';
+import { both, type ComputedField, type DateField, type GroupNote, type L10n, type NumberField, type RepeatField, type ScoreField, type SelectField, type TextField, type WidgetSchema } from '../schema';
 import { describeSections, plan, problem, type NormRow } from '../normsKit';
 import { sectionPages } from '../sectionPages';
 import { schemaTool, type ClinicalTool } from '../tool';
@@ -255,7 +255,7 @@ const symptomOptions: SelectField['options'] = [
   { value: 'wakeTired', label: both('Wakes up unrefreshed', 'يستيقظ غير مرتاح') },
   { value: 'dryMouth', label: both('Dry mouth on waking', 'جفاف الفم عند الاستيقاظ') },
 ];
-const LOG_DATE: TextField = { kind: 'text', key: 'date', abbr: 'Date', label: both('Date (YYYY-MM-DD)', 'التاريخ (سنة-شهر-يوم)'), maxLength: 10, source: 'Standard record item' };
+const LOG_DATE: DateField = { kind: 'date', key: 'date', abbr: 'Date', label: both('Date of the visit', 'تاريخ الزيارة'), source: 'Standard record item' };
 const LOG_ADVANCEMENT: NumberField = { kind: 'number', key: 'advance', abbr: 'Advancement', label: both('Advancement at this visit', 'التقدّم في هذه الزيارة'), unit: 'mm', min: 0, max: 25, step: 0.5, source: 'Standard record item' };
 const LOG_SYMPTOMS: SelectField = { kind: 'select', key: 'symptoms', abbr: 'Symptoms', label: both('Symptoms still present', 'الأعراض المتبقية'), multi: true, source: 'Standard record item', options: symptomOptions };
 const LOG_SIDE_EFFECTS: SelectField = { kind: 'select', key: 'sideEffects', abbr: 'Side effects', label: both('Side effects', 'الآثار الجانبية'), multi: true, source: 'Standard record item; the guideline asks for periodic dental follow-up (Ramar et al. 2015)', options: sideEffectOptions };
@@ -328,7 +328,7 @@ export const tool: ClinicalTool = schemaTool({
   pages: sectionPages,
   norms: {
     title: 'Sleep screening (`sleepScreen`)',
-    order: 110,
+    order: 180,
     rows: [
       ...describeSections('sleepScreen', SLEEP_SCHEMA.sections),
       row('sleepScreen', 'prompts', 'Prompts', '', '', [

@@ -163,7 +163,7 @@ export const tool: ClinicalTool = schemaTool({
   schema: SMILE_SCHEMA,
   norms: {
     title: 'Smile design (`smileDesign`)',
-    order: 90,
+    order: 160,
     rows: [
       ...describeSections('smileDesign', SMILE_SCHEMA.sections),
 
@@ -172,7 +172,8 @@ export const tool: ClinicalTool = schemaTool({
       { item: 'Smile limits', question: 'Gingival display over 3 mm, midline over 2 mm, incisor display at rest 2–4 mm, zenith difference over 1 mm, width/length ratio 75–85%. Agree?' },
     ],
     notes: {
-      'smileDesign.gingivalDisplay': 'The 3 mm limit is a commonly used one; Kokich found dentists notice 2 mm and lay people 4 mm. Please confirm.',
+      'smileDesign.gingivalDisplay': 'The 3 mm limit is a commonly used one, not a number taken from Kokich 1999: the full text of that paper was not read for this app, so the thresholds it reports for gingival display could not be checked (the earlier note here, "dentists notice 2 mm and lay people 4 mm", was unverified and has been removed). Please confirm.',
+      'smileDesign.midline': 'The 2 mm limit is a commonly used one. A secondary summary of Kokich 1999 says orthodontists needed a 4 mm maxillary midline deviation before rating it significantly less attractive, so 2 mm is stricter than that paper (full text not read). Please confirm.',
       'smileDesign.restDisplay': 'Please confirm 2–4 mm (it depends on age and sex).',
     },
   },

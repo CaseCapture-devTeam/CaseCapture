@@ -46,8 +46,8 @@ export function fixtureWidgets(ids: readonly string[]): Record<string, unknown> 
   if (ids.includes('medicalRisk')) out.medicalRisk = { formatVersion: 1, asa: 'III', conditions: ['diabetes', 'anticoagulant'], hba1c: 9.4, inr: 4.2, allergies: 'Penicillin' };
   if (ids.includes('pedoRisk')) out.pedoRisk = { formatVersion: 1, riskFactors: { sugarFrequent: true, bottleNight: true }, findings: { whiteSpots: true }, protective: { fluorideBrush: true }, dp: 3, fp: 1, frankl: '2' };
   if (ids.includes('smileDesign')) out.smileDesign = { formatVersion: 1, smileLine: 'high', gingivalDisplay: 4.5, midline: 3, incisorW: 9, incisorL: 10.5, rule: 'golden' };
-  if (ids.includes('tmdExam')) out.tmdExam = { formatVersion: 1, maxOpening: 32, assisted: 36, pattern: 'defR', soundR: 'click', muscleFamiliar: ['masseterR'], pain: 6, parafunction: ['bruxism'] };
-  if (ids.includes('sleepScreen')) out.sleepScreen = { formatVersion: 1, stopbang: { snoring: true, tired: true, observed: true, pressure: true, male: true }, ess: 14, mallampati: 'III', height: 175, weight: 112, neck: 43, ahi: 22 };
+  if (ids.includes('tmdExam')) out.tmdExam = { formatVersion: 1, maxOpening: 32, assisted: 36, pattern: 'defR', soundR: 'click', muscleFamiliar: ['masseterR'], pain: 6, parafunction: ['bruxism'], painLocation: ['jaw'], painModified: 'yes' };
+  if (ids.includes('sleepScreen')) out.sleepScreen = { formatVersion: 1, stopbang: { snoring: true, tired: true, observed: true, pressure: true, male: true }, ess: 14, mallampati: 'III', height: 175, weight: 112, neck: 43, ahi: 22, titrationLog: [{ id: 'v1', date: '2026-09-15', advance: 2, symptoms: ['snoring'] }] };
   if (ids.includes('canals')) {
     out.canals = {
       formatVersion: 1,
@@ -56,6 +56,23 @@ export function fixtureWidgets(ids: readonly string[]): Record<string, unknown> 
       ],
     };
   }
+  // The records added with the clinical engine (modest, believable values)
+  if (ids.includes('caseComplexity')) out.caseComplexity = { formatVersion: 1, impinging: 'yes', openBitePts: 0, crossbitePts: 2, otherPts: 1 };
+  if (ids.includes('alignerPlan')) out.alignerPlan = { formatVersion: 1, arches: 'both', upperAligners: 24, lowerAligners: 22, daysPerAligner: 14, hoursPerDay: 22, attachments: ['13', '23', '35'], ipr: [{ id: 'p1', teeth: ['12', '11'], amount: 0.3, stage: 4 }], auxiliaries: ['elasticII'] };
+  if (ids.includes('bpeScreen')) out.bpeScreen = { formatVersion: 1, ur: '2', ua: '1', ul: '2', ll: '3', la: '1', lr: '2' };
+  if (ids.includes('softTissueScreen')) out.softTissueScreen = { formatVersion: 1, sites: ['tongueSides', 'buccal', 'floor'], findings: ['white'], weeks: 4, where: 'Left buccal mucosa, about 6 mm', habits: ['smoking'] };
+  if (ids.includes('cariesRecord')) out.cariesRecord = { formatVersion: 1, teeth: [{ id: 'k1', tooth: ['46'], surfaces: ['O', 'D'], icdas: '4', activity: 'active', depth: 'D1', management: 'restore', material: 'composite' }, { id: 'k2', tooth: ['15'], surfaces: ['M'], icdas: '2', management: 'monitor' }] };
+  if (ids.includes('cariesRisk')) out.cariesRisk = { formatVersion: 1, indicators: { whiteSpots: true }, riskFactors: { sugar: true, plaque: true }, protective: { toothpaste: true } };
+  if (ids.includes('prosthoDiagnosis')) out.prosthoDiagnosis = { formatVersion: 1, ridgeUpper: 'III', ridgeLower: 'IV', seibertUpper: 'II' };
+  if (ids.includes('abutmentEval')) out.abutmentEval = { formatVersion: 1, abutments: [{ id: 'u1', tooth: ['34'], crownLength: 8, rootLength: 13, mobility: '1', probing: 3, endo: 'vital', remaining: 'walls3', ferrule: 2 }] };
+  if (ids.includes('implantRisk')) out.implantRisk = { formatVersion: 1, medical: 'low', smoking: 'medium', expectations: 'low', smileLine: 'medium', phenotype: 'low' };
+  if (ids.includes('implantSurgery')) out.implantSurgery = { formatVersion: 1, implants: [{ id: 'i1', tooth: ['36'], system: 'Straumann BLT', lot: 'LOT-2209', diameter: 4.1, length: 10, torque: 35, isq: 72, healing: 'cap', misch: 'D3' }] };
+  if (ids.includes('thirdMolar')) out.thirdMolar = { formatVersion: 1, molars: [{ id: 'm1', tooth: ['48'], winter: 'mesioangular', pgClass: 'II', pgPosition: 'B', rootForm: 'curved', ianRelation: 'overlap' }] };
+  if (ids.includes('lesion')) out.lesion = { formatVersion: 1, lesions: [{ id: 'l1', site: 'Mandible, body (right)', teeth: ['45', '46'], sizeLong: 22, sizeShort: 15, locularity: 'uni', border: 'corticated', density: 'lucent', biopsy: 'incisional', provisional: 'Radicular cyst' }] };
+  if (ids.includes('oralLesion')) out.oralLesion = { formatVersion: 1, lesions: [{ id: 'o1', site: 'lateralTongue', side: 'left', sizeMm: 12, sizeMm2: 8, colour: ['white'], surface: ['rough'], durationWeeks: 5, habits: ['smoking'], opmdType: 'leukoplakia', biopsy: 'planned' }] };
+  if (ids.includes('pedoTrauma')) out.pedoTrauma = { formatVersion: 1, teeth: [{ id: 'x1', tooth: ['21'], injury: 'lateral', injuryDate: '2026-09-30', injuryTime: '16:40', rootMaturity: 'closed', emergency: ['reposition', 'splint'], splintWeeks: 2 }] };
+  if (ids.includes('pedoPulp')) out.pedoPulp = { formatVersion: 1, teeth: [{ id: 'y1', tooth: ['74'], pulpStatus: 'reversible', exposure: 'carious', treatment: 'indirect', isolation: 'rubberDam', restoration: 'ssc', recall: '6m' }] };
+  if (ids.includes('faceAnalysis')) out.faceAnalysis = { formatVersion: 1, profile: 'straight', lipsRest: 'competent', ipLine: 'level', incisalCant: 1, midlineSide: 'aligned', upperThird: 60, middleThird: 62, lowerThird: 66 };
   return out;
 }
 

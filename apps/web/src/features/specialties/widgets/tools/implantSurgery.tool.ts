@@ -155,5 +155,5 @@ export const IMPLANT_SURGERY_SCHEMA: WidgetSchema = {
 export const tool: ClinicalTool = schemaTool({
   schema: IMPLANT_SURGERY_SCHEMA,
   pages: implantPages,
-  norms: { title: 'Implant surgery record (`implantSurgery`)', order: 311, rows: SURGERY_NORM_ROWS, confirm: SURGERY_CONFIRM, notes: SURGERY_NORM_NOTES },
+  norms: { title: 'Implant surgery record (`implantSurgery`)', order: 100, rows: SURGERY_NORM_ROWS, confirm: SURGERY_CONFIRM, notes: SURGERY_NORM_NOTES },
 });

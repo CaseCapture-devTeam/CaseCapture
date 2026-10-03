@@ -274,5 +274,5 @@ export const ABUTMENT_SCHEMA: WidgetSchema = {
 export const tool: ClinicalTool = schemaTool({
   schema: ABUTMENT_SCHEMA,
   pages: implantPages,
-  norms: { title: 'Abutment evaluation (`abutmentEval`)', order: 301, rows: ABUTMENT_NORM_ROWS, confirm: ABUTMENT_CONFIRM, notes: ABUTMENT_NORM_NOTES },
+  norms: { title: 'Abutment evaluation (`abutmentEval`)', order: 85, rows: ABUTMENT_NORM_ROWS, confirm: ABUTMENT_CONFIRM, notes: ABUTMENT_NORM_NOTES },
 });

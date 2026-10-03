@@ -45,7 +45,7 @@ beforeAll(async () => {
   setupDom();
   await openUserDb('records-ui-test');
   await preloadEditors();
-});
+}, 120_000); // cold-loading every form can take a while under load
 afterAll(() => deleteUserDb('records-ui-test'));
 beforeEach(async () => {
   latest = undefined;

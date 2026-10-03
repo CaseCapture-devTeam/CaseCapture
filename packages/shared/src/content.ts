@@ -104,7 +104,7 @@ export const WIDGET_CATALOGUE = [
   { id: 'pedoTrauma', name: { en: 'Dental trauma', ar: 'إصابات الأسنان' }, help: { en: 'Injury type, avulsion details and follow-up for each injured tooth.', ar: 'نوع الإصابة وتفاصيل الاقتلاع والمتابعة لكل سن مصاب.' } },
   { id: 'pedoPulp', name: { en: 'Pulp therapy and crowns', ar: 'علاج اللب والتيجان' }, help: { en: 'Pulp therapy, crown and space maintainer for each child’s tooth.', ar: 'علاج اللب والتاج وحافظ المسافة لكل سن عند الطفل.' } },
   { id: 'faceAnalysis', name: { en: 'Facial analysis', ar: 'تحليل الوجه' }, help: { en: 'Incisal plane, facial thirds, profile, lips and smile.', ar: 'المستوى القاطع وثلاثات الوجه والجانب والشفتان والابتسامة.' } },
-  { id: 'oralLesion', name: { en: 'Oral lesions', ar: 'آفات الفم' }, help: { en: 'Describe each mouth lesion, biopsy result and referral flag.', ar: 'وصف كل آفة في الفم ونتيجة الخزعة وعلامة الإحالة.' } },
+  { id: 'oralLesion', name: { en: 'Oral mucosal lesion record', ar: 'سجل آفة الغشاء المخاطي للفم' }, help: { en: 'Soft-tissue (mucosal) lesion: look, type, biopsy result and a referral proposal. For jaw-bone lesions and cysts use the jaw lesion record.', ar: 'آفة في الأنسجة الرخوة (الغشاء المخاطي): الشكل والنوع ونتيجة الخزعة واقتراح الإحالة. لآفات عظم الفك والأكياس استخدم سجل آفة / كيس الفك.' } },
   { id: 'orthoAnalysis', name: { en: 'Orthodontic analysis', ar: 'تحليل التقويم' }, help: { en: 'Bite and alignment analysis.', ar: 'تحليل الإطباق والاصطفاف.' } },
   { id: 'ceph', name: { en: 'Cephalometric tracing', ar: 'تتبّع الأشعة السيفالومترية' }, help: { en: 'Cephalometric measurements.', ar: 'القياسات السيفالومترية.' } },
   { id: 'caseComplexity', name: { en: 'Case complexity', ar: 'تعقيد الحالة' }, help: { en: 'A complexity total based on the ABO Discrepancy Index.', ar: 'مجموع تعقيد مبني على مؤشر ABO للتباين.' } },
@@ -118,7 +118,7 @@ export const WIDGET_CATALOGUE = [
   { id: 'implantRisk', name: { en: 'Implant esthetic risk', ar: 'المخاطر الجمالية للزرعة' }, help: { en: 'Twelve esthetic risk factors and the complexity class.', ar: 'اثنا عشر عامل خطورة جمالية وصنف التعقيد.' } },
   { id: 'implantSurgery', name: { en: 'Implant surgery record', ar: 'سجل جراحة الزرعة' }, help: { en: 'Torque, ISQ, brand, lot and bone quality per implant.', ar: 'عزم الإدخال وISQ والماركة والدفعة وجودة العظم لكل زرعة.' } },
   { id: 'thirdMolar', name: { en: 'Third molar record', ar: 'سجل ضرس العقل' }, help: { en: 'Winter, Pell & Gregory, nerve signs and difficulty.', ar: 'Winter وPell & Gregory وعلامات العصب والصعوبة.' } },
-  { id: 'lesion', name: { en: 'Lesion / cyst record', ar: 'سجل الآفة / الكيس' }, help: { en: 'Site, size, features, biopsy and histopathology.', ar: 'الموضع والحجم والموجودات والخزعة والفحص النسيجي.' } },
+  { id: 'lesion', name: { en: 'Jaw lesion / cyst record', ar: 'سجل آفة / كيس الفك' }, help: { en: 'Bone lesion or cyst of the jaws: site, size, radiographic features, biopsy and histopathology. For mouth-lining (mucosal) lesions use the oral mucosal lesion record.', ar: 'آفة عظمية أو كيس في الفكين: الموضع والحجم والموجودات الشعاعية والخزعة والفحص النسيجي. لآفات بطانة الفم (المخاطية) استخدم سجل آفة الغشاء المخاطي للفم.' } },
 ] as const satisfies readonly WidgetCatalogueEntry[];
 
 export type KnownWidgetId = (typeof WIDGET_CATALOGUE)[number]['id'];

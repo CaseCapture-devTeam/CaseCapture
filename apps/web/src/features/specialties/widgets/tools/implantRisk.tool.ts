@@ -177,5 +177,5 @@ export const IMPLANT_RISK_NORM_NOTES: Record<string, string> = {
 
 export const tool: ClinicalTool = schemaTool({
   schema: IMPLANT_RISK_SCHEMA,
-  norms: { title: 'Implant esthetic risk and complexity (`implantRisk`)', order: 310, rows: IMPLANT_RISK_NORM_ROWS, confirm: IMPLANT_RISK_CONFIRM, notes: IMPLANT_RISK_NORM_NOTES },
+  norms: { title: 'Implant esthetic risk and complexity (`implantRisk`)', order: 95, rows: IMPLANT_RISK_NORM_ROWS, confirm: IMPLANT_RISK_CONFIRM, notes: IMPLANT_RISK_NORM_NOTES },
 });

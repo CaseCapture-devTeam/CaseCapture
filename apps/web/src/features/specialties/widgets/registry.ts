@@ -81,6 +81,8 @@ export function providedType(tool: ClinicalTool, key: string): InputType | undef
     case 'proposal':
       return 'choice';
     case 'text':
+    case 'date':
+    case 'time':
       return 'text';
     case 'toothPicker':
       return 'teeth';

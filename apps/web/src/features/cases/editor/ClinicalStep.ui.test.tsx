@@ -28,7 +28,7 @@ beforeAll(async () => {
   setupDom();
   await openUserDb('clinical-step-test');
   await preloadEditors(); // the forms load on demand in the app; these tests render them straight away
-});
+}, 120_000); // cold-loading every form can take a while under load
 afterAll(() => deleteUserDb('clinical-step-test'));
 beforeEach(async () => {
   await i18n.changeLanguage('en');

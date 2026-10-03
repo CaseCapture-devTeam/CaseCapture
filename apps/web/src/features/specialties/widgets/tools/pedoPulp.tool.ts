@@ -222,7 +222,7 @@ export const tool: ClinicalTool = schemaTool({
   pages: implantPages,
   norms: {
     title: 'Pulp therapy and crowns (`pedoPulp`)',
-    order: 130,
+    order: 150,
     rows: [
       ...describeSections('pedoPulp', PULP_SCHEMA.sections),
       row('prompts', 'Prompts (quiet reminders, only in the form)', '', '', [

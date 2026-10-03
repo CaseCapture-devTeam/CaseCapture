@@ -81,13 +81,11 @@ describe('endo: tests with a control tooth, and the suggested diagnoses', () => 
     expect(tooth({ paiRecall: '2' }).fields.paiRecall.status).toBe('normal');
   });
 
-  it('quiet prompts: no control, tests that disagree, the diagnosis entered twice, symptoms at a review', () => {
+  it('quiet prompts: no control, tests that disagree, symptoms at a review', () => {
     expect(keys({ tooth: ['36'], coldTest: 'normal' })).toContain('noControl');
     expect(keys({ tooth: ['36'], coldTest: 'normal', controlResponse: 'normal' })).not.toContain('noControl');
     expect(keys({ tooth: ['36'], coldTest: 'unreliable' })).not.toContain('noControl');
     expect(keys({ tooth: ['36'], coldTest: 'none', eptTest: 'normal', controlResponse: 'normal' })).toContain('testsDisagree');
-    expect(keys({ tooth: ['36'], pulpal: 'sip', pulpalDx: { value: 'necrosis', decision: 'chosen' } })).toContain('dxTwice');
-    expect(keys({ tooth: ['36'], pulpal: 'sip', pulpalDx: { value: 'sip', decision: 'chosen' } })).not.toContain('dxTwice');
     expect(keys({ tooth: ['36'], paiRecall: '1', recallSymptoms: 'present' })).toContain('symptoms');
     expect(canalReview({ tooth: ['36'], coldTest: 'normal' }).every((n) => n.tone === 'info')).toBe(true);
   });
@@ -130,25 +128,23 @@ describe('endo: the slides', () => {
     ],
   };
 
-  it('a tooth gets its canal slide, a tests-and-diagnosis slide and a follow-up slide, in both languages', () => {
+  it('a tooth gets its canal slide, a tests slide and a follow-up slide, in both languages', () => {
     const pages = canalPages(CANALS_SCHEMA, data, 'en');
-    expect(pages.map((p) => p.suffix)).toEqual(['Tooth 36', 'Tooth 36: tests and diagnosis', 'Tooth 36: radiographic follow-up']);
+    expect(pages.map((p) => p.suffix)).toEqual(['Tooth 36', 'Tooth 36: tests', 'Tooth 36: radiographic follow-up']);
     const tests = pages[1].table.rows.map((r) => r.map((c) => (typeof c === 'string' ? c : c.text)));
     const find = (label: string) => tests.find((r) => r[0] === label)!;
     expect(find('Control tooth (a healthy tooth of the same type)')[1]).toBe('46');
     expect(find('Cold test')[1]).toBe('No response');
     expect(find('Percussion')[1]).toBe('Tender');
     expect(find('Deepest probing depth around the tooth')[1]).toBe('4 mm');
-    expect(find('Pulpal diagnosis (suggested from the tests)')[1]).toBe('Pulp necrosis');
-    expect(find('Periapical diagnosis (suggested from the findings)')[1]).toBe('Symptomatic apical periodontitis');
     expect(JSON.stringify(pages[1].table.rows)).toContain('"flag":true');
     const follow = pages[2].table.rows.map((r) => r.map((c) => (typeof c === 'string' ? c : c.text)));
     expect(follow.find((r) => r[0] === 'Outcome at the review')![1]).toBe('Healed');
     expect(follow.find((r) => r[0] === 'Months since treatment at this review')![1]).toBe('12 months');
-    // the tooth line prints the confirmed diagnosis under the old names, once
+    // the tooth line prints the confirmed diagnosis, once (the tests slide has the tests only)
     expect(pages[0].note).toBe('Pulpal diagnosis: Pulp necrosis  ·  Periapical diagnosis: Symptomatic apical periodontitis');
     const ar = canalPages(CANALS_SCHEMA, data, 'ar');
-    expect(ar[1].suffix).toContain('الاختبارات والتشخيص');
+    expect(ar[1].suffix).toContain('الاختبارات');
     expect(ar[1].table.head[0]).toBe('القياس');
     expect(JSON.stringify(ar[1].table.rows)).toContain('لا استجابة');
   });
@@ -156,7 +152,7 @@ describe('endo: the slides', () => {
   it('only the tests that were filled appear; a tooth with tests but no canal still gets its slides; suggestions are never printed', () => {
     const only = { teeth: [{ id: 't', tooth: ['16'], percussion: 'normal' }] };
     const pages = canalPages(CANALS_SCHEMA, only, 'en');
-    expect(pages.map((p) => p.suffix)).toEqual(['Tooth 16: tests and diagnosis']);
+    expect(pages.map((p) => p.suffix)).toEqual(['Tooth 16: tests']);
     expect(pages[0].table.rows).toHaveLength(1);
     // a suggestion alone (nothing confirmed) is not printed
     const sug = canalPages(CANALS_SCHEMA, { teeth: [{ id: 't', tooth: ['16'], coldTest: 'none', controlResponse: 'normal' }] }, 'en');

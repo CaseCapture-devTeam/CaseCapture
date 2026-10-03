@@ -3,7 +3,7 @@
  * wording); the follow-up schedule is PROPOSED from the IADT 2020 guidelines (permanent teeth, and the separate primary-dentition
  * guideline) and the dentist confirms it. Nothing here is a treatment instruction.
  */
-import { both, type GroupNote, type L10n, type NumberField, type ProposalField, type RepeatField, type SelectField, type SelectOption, type TextField, type ToothPickerField, type WidgetSchema } from '../schema';
+import { both, type GroupNote, type L10n, type DateField, type NumberField, type ProposalField, type RepeatField, type SelectField, type SelectOption, type ToothPickerField, type WidgetSchema } from '../schema';
 import { describeSections, finding, problem, type NormRow } from '../normsKit';
 import { implantPages } from '../repeatPages';
 import { isPrimary } from '../teeth/numbering';
@@ -51,8 +51,8 @@ const INJURY: SelectField = {
     injury('avulsion', 'Avulsion (completely out of the socket)', 'اقتلاع (خارج السنخ كليًا)'),
   ],
 };
-const INJURY_DATE: TextField = { kind: 'text', key: 'injuryDate', abbr: 'Date', label: both('Date of injury (YYYY-MM-DD)', 'تاريخ الإصابة (سنة-شهر-يوم)'), maxLength: 10, source: 'Standard record item' };
-const INJURY_TIME: TextField = { kind: 'text', key: 'injuryTime', abbr: 'Time', label: both('Time of injury (HH:MM)', 'وقت الإصابة (ساعة:دقيقة)'), maxLength: 5, source: 'Standard record item' };
+const INJURY_DATE: DateField = { kind: 'date', key: 'injuryDate', abbr: 'Date', label: both('Date of injury', 'تاريخ الإصابة'), source: 'Standard record item' };
+const INJURY_TIME: DateField = { kind: 'time', key: 'injuryTime', abbr: 'Time', label: both('Time of injury', 'وقت الإصابة'), source: 'Standard record item' };
 const ROOT: SelectField = {
   kind: 'select',
   key: 'rootMaturity',
@@ -295,7 +295,7 @@ export const tool: ClinicalTool = schemaTool({
   pages: implantPages,
   norms: {
     title: 'Dental trauma (`pedoTrauma`)',
-    order: 120,
+    order: 145,
     rows: [
       ...describeSections('pedoTrauma', TRAUMA_SCHEMA.sections),
       row('followUpSchedule', 'Follow-up schedule proposed (IADT 2020)', '', '', [
@@ -329,7 +329,6 @@ export const tool: ClinicalTool = schemaTool({
     confirm: [
       { item: 'Trauma follow-up schedules', question: 'The follow-up schedule the app proposes for each injury type (see the table “Follow-up schedule proposed”), taken from the IADT 2020 guidelines. The dentist confirms each one. Agree with every row? (The permanent-teeth rows were read from the accepted manuscripts of the guidelines, not the final journal print: please check against the print.)' },
       { item: 'Avulsion: dry time groups', question: 'Dry time: about 15 minutes or less (replanted at the site) most likely viable; under 60 minutes viable but compromised when a medium was used; over 60 minutes likely non-viable (IADT 2020). Agree?' },
-      { item: 'Date and time of injury', question: 'The date and time are typed as text (YYYY-MM-DD and HH:MM) because the form has no date picker yet. Acceptable for now?' },
       { item: 'Injury names (Arabic)', question: 'Please check the Arabic names of the twelve injury types.' },
     ],
     notes: {
