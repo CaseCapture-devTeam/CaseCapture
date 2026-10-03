@@ -111,7 +111,7 @@ describe('preprocessForOcr', () => {
 });
 
 describe('regions and scale', () => {
-  const regions: OcrRegion[] = ['top', 'bottom', 'corner-tl', 'corner-tr', 'corner-bl', 'corner-br', 'full'];
+  const regions: OcrRegion[] = ['top', 'bottom', 'left', 'right', 'corner-tl', 'corner-tr', 'corner-bl', 'corner-br', 'full'];
   it('every region stays inside the picture', () => {
     for (const size of [[3000, 1500], [800, 400], [10, 10], [1, 1]]) {
       for (const r of regions) {

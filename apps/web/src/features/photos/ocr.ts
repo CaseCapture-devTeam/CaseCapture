@@ -133,7 +133,7 @@ export async function scanImagesForPatient(images: Blob[], deps: ScanDeps, optio
 }
 
 /** Decode a photo once and crop/prepare regions of it on demand. */
-async function openImage(blob: Blob): Promise<RegionRenderer> {
+export async function openImage(blob: Blob): Promise<RegionRenderer> {
   const img = await loadImage(blob);
   return {
     async render(region, opts) {

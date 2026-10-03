@@ -8,6 +8,8 @@ export interface OcrWord {
   text: string;
   /** 0-100 */
   confidence: number;
+  /** Position in the image the reader saw (pixels), when known. */
+  bbox?: { x0: number; y0: number; x1: number; y1: number };
 }
 
 export interface OcrLine {
@@ -46,7 +48,7 @@ export function pageFromText(text: string, confidence = 70): OcrPage {
 interface TLine {
   text?: string;
   confidence?: number;
-  words?: { text?: string; confidence?: number }[];
+  words?: { text?: string; confidence?: number; bbox?: { x0: number; y0: number; x1: number; y1: number } }[];
 }
 interface TPage {
   text?: string;
@@ -62,7 +64,7 @@ export function pageFromTesseract(data: TPage): OcrPage {
       for (const l of p.lines ?? []) {
         const words = (l.words ?? [])
           .filter((w) => (w.text ?? '').trim())
-          .map((w) => ({ text: (w.text ?? '').trim(), confidence: clampConf(w.confidence) }));
+          .map((w) => ({ text: (w.text ?? '').trim(), confidence: clampConf(w.confidence), bbox: w.bbox }));
         const text = (l.text ?? words.map((w) => w.text).join(' ')).replace(/\s+$/g, '');
         if (!text.trim()) continue;
         const conf = words.length ? words.reduce((s, w) => s + w.confidence, 0) / words.length : clampConf(l.confidence);
@@ -72,6 +74,35 @@ export function pageFromTesseract(data: TPage): OcrPage {
   }
   if (!lines.length && data.text) return pageFromText(data.text, clampConf(data.confidence));
   return { text: data.text ?? lines.map((l) => l.text).join('\n'), lines, confidence: clampConf(data.confidence) };
+}
+
+/**
+ * Put words back into table rows using their positions. The reader's own "lines" depend on its layout mode: in sparse mode every
+ * table cell can come out as a line of its own, which separates a label from its numbers. Rows rebuilt from positions do not.
+ * Returns the page unchanged when words have no positions.
+ */
+export function regroupIntoRows(page: OcrPage): OcrPage {
+  const words = page.lines.flatMap((l) => l.words ?? []).filter((w) => w.bbox);
+  if (!words.length || page.lines.some((l) => !l.words?.length)) return page;
+  const heights = words.map((w) => w.bbox!.y1 - w.bbox!.y0).sort((a, b) => a - b);
+  const h = heights[Math.floor(heights.length / 2)] || 1;
+  const cy = (w: OcrWord) => (w.bbox!.y0 + w.bbox!.y1) / 2;
+  const sorted = [...words].sort((a, b) => cy(a) - cy(b));
+  const rows: { y: number; words: OcrWord[] }[] = [];
+  for (const w of sorted) {
+    const row = rows.find((r) => Math.abs(r.y - cy(w)) <= h * 0.6);
+    if (row) {
+      row.words.push(w);
+      row.y = row.words.reduce((s, x) => s + cy(x), 0) / row.words.length;
+    } else rows.push({ y: cy(w), words: [w] });
+  }
+  const lines: OcrLine[] = rows
+    .sort((a, b) => a.y - b.y)
+    .map((r) => {
+      const ws = r.words.sort((a, b) => a.bbox!.x0 - b.bbox!.x0);
+      return { text: ws.map((x) => x.text).join(' '), confidence: ws.reduce((s, x) => s + x.confidence, 0) / ws.length, words: ws };
+    });
+  return { text: lines.map((l) => l.text).join('\n'), lines, confidence: page.confidence };
 }
 
 function clampConf(n: number | undefined): number {

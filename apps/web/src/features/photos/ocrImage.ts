@@ -18,7 +18,7 @@ export interface PixelImage {
   height: number;
 }
 
-export type OcrRegion = 'top' | 'bottom' | 'corner-tl' | 'corner-tr' | 'corner-bl' | 'corner-br' | 'full';
+export type OcrRegion = 'top' | 'bottom' | 'left' | 'right' | 'corner-tl' | 'corner-tr' | 'corner-bl' | 'corner-br' | 'full';
 
 export interface Rect {
   x: number;
@@ -224,6 +224,9 @@ export function preprocessForOcr(img: PixelImage, opts: PreprocessOptions = {}):
 const REGION_FRACTIONS: Record<OcrRegion, [number, number, number, number]> = {
   top: [0, 0, 1, 0.28],
   bottom: [0, 0.74, 1, 0.26],
+  // Halves overlap a little so a table cut by the middle is whole in one of them.
+  left: [0, 0, 0.55, 1],
+  right: [0.45, 0, 0.55, 1],
   'corner-tl': [0, 0, 0.42, 0.32],
   'corner-tr': [0.58, 0, 0.42, 0.32],
   'corner-bl': [0, 0.68, 0.42, 0.32],
