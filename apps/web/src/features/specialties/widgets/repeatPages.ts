@@ -35,11 +35,35 @@ const CANAL_COLUMNS: { key: string; head: L10n; w: number }[] = [
 
 const FACT_KEYS = ['pulpal', 'periapical', 'rubberDam', 'visits', 'restoration', 'recall'] as const;
 
+/** Fields of a treated tooth that go on their own slides: the tests and diagnosis, then the radiographic follow-up. */
+export const TEST_KEYS: readonly string[] = ['controlTooth', 'controlResponse', 'spontaneous', 'coldTest', 'heatTest', 'eptTest', 'percussion', 'palpation', 'biteTest', 'softTissue', 'probing', 'mobility', 'pulpalDx', 'periapicalDx'];
+export const FOLLOW_UP_KEYS: readonly string[] = ['paiPre', 'paiRecall', 'recallMonths', 'recallSymptoms', 'outcome'];
+/** A diagnosis the dentist confirmed from the tests stands in for the direct choice of the same name. */
+const DX_OF: Record<string, string> = { pulpal: 'pulpalDx', periapical: 'periapicalDx' };
+
 /** The facts about the whole tooth, as one line: "Pulpal: Pulp necrosis · Rubber dam: Used · …". */
 function toothFacts(g: GroupReading, lang: Lang): string {
-  return FACT_KEYS.filter((k) => g.fields[k]?.filled)
-    .map((k) => `${pick(g.fields[k].label, lang)}: ${pick(g.fields[k].display, lang)}`)
+  return FACT_KEYS.map((k) => {
+    const dx = DX_OF[k] && g.fields[DX_OF[k]]?.filled ? g.fields[DX_OF[k]] : undefined;
+    const r = dx ?? g.fields[k];
+    return r?.filled ? `${pick(g.fields[k].label, lang)}: ${pick(r.display, lang)}` : '';
+  })
+    .filter(Boolean)
     .join('  ·  ');
+}
+
+const TEST_PAGE = { tests: both('tests and diagnosis', 'الاختبارات والتشخيص'), followUp: both('radiographic follow-up', 'المتابعة الشعاعية') };
+
+/** Slides of the tests and the follow-up of one tooth (only the fields that were filled). */
+function testPages(rep: RepeatField, g: GroupReading, lang: Lang): WidgetPage[] {
+  const pages: WidgetPage[] = [];
+  for (const [keys, title] of [[TEST_KEYS, TEST_PAGE.tests], [FOLLOW_UP_KEYS, TEST_PAGE.followUp]] as const) {
+    const fields = rep.fields.filter((f) => keys.includes(f.key));
+    if (!fields.some((f) => g.fields[f.key]?.filled)) continue;
+    const notes = g.notes.filter((n) => n.text && (n.tone === 'flag' || n.label));
+    pages.push({ suffix: `${pick(g.heading, lang)}: ${pick(title, lang)}`, table: readingTable(fields, g, lang, notes) });
+  }
+  return pages;
 }
 
 /** One slide per treated tooth: a row per canal (columns nobody filled are left out) and the tooth-level facts under it. */
@@ -54,8 +78,9 @@ export function canalPages(schema: WidgetSchema, data: unknown, lang: Lang, rc?:
     const note = toothFacts(g, lang);
     if (!canals.length) {
       // no canal recorded: show what there is about the tooth as a plain table
-      const plain = readingTable(rep.fields.filter((f) => f.kind !== 'repeat' && f.key !== 'tooth'), g, lang, g.notes);
+      const plain = readingTable(rep.fields.filter((f) => f.kind !== 'repeat' && f.key !== 'tooth' && !TEST_KEYS.includes(f.key) && !FOLLOW_UP_KEYS.includes(f.key)), g, lang, g.notes);
       if (plain.rows.length) pages.push({ suffix: pick(g.heading, lang), table: plain });
+      pages.push(...testPages(rep, g, lang));
       continue;
     }
     const cols = CANAL_COLUMNS.filter((c) => c.key === 'name' || canals.some((canal) => canal.fields[c.key]?.filled));
@@ -66,6 +91,7 @@ export function canalPages(schema: WidgetSchema, data: unknown, lang: Lang, rc?:
       }),
     );
     pages.push({ suffix: pick(g.heading, lang), table: { head: cols.map((c) => pick(c.head, lang)), rows, colW: cols.map((c) => c.w) }, note: note || undefined });
+    pages.push(...testPages(rep, g, lang));
   }
   return pages;
 }

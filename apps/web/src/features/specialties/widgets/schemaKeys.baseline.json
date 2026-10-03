@@ -280,6 +280,125 @@
           "tooth": {
             "kind": "toothPicker"
           },
+          "controlTooth": {
+            "kind": "toothPicker"
+          },
+          "controlResponse": {
+            "kind": "select",
+            "options": [
+              "none",
+              "normal"
+            ]
+          },
+          "spontaneous": {
+            "kind": "select",
+            "options": [
+              "no",
+              "yes"
+            ]
+          },
+          "coldTest": {
+            "kind": "select",
+            "options": [
+              "exaggerated",
+              "lingering",
+              "none",
+              "normal",
+              "unreliable"
+            ]
+          },
+          "heatTest": {
+            "kind": "select",
+            "options": [
+              "exaggerated",
+              "lingering",
+              "none",
+              "normal",
+              "unreliable"
+            ]
+          },
+          "eptTest": {
+            "kind": "select",
+            "options": [
+              "none",
+              "normal",
+              "unreliable"
+            ]
+          },
+          "percussion": {
+            "kind": "select",
+            "options": [
+              "normal",
+              "tender"
+            ]
+          },
+          "palpation": {
+            "kind": "select",
+            "options": [
+              "normal",
+              "tender"
+            ]
+          },
+          "biteTest": {
+            "kind": "select",
+            "options": [
+              "normal",
+              "painful"
+            ]
+          },
+          "softTissue": {
+            "kind": "select",
+            "options": [
+              "none",
+              "sinus",
+              "swelling"
+            ]
+          },
+          "probing": {
+            "kind": "number"
+          },
+          "mobility": {
+            "kind": "select",
+            "options": [
+              "0",
+              "1",
+              "2",
+              "3"
+            ]
+          },
+          "paiPre": {
+            "kind": "select",
+            "options": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ]
+          },
+          "pulpalDx": {
+            "kind": "proposal",
+            "options": [
+              "aip",
+              "initiated",
+              "necrosis",
+              "normal",
+              "reversible",
+              "sip",
+              "treated"
+            ]
+          },
+          "periapicalDx": {
+            "kind": "proposal",
+            "options": [
+              "aaa",
+              "aap",
+              "caa",
+              "normal",
+              "osteitis",
+              "sap"
+            ]
+          },
           "pulpal": {
             "kind": "select",
             "options": [
@@ -328,6 +447,34 @@
               "12m",
               "3m",
               "6m"
+            ]
+          },
+          "paiRecall": {
+            "kind": "select",
+            "options": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ]
+          },
+          "recallMonths": {
+            "kind": "number"
+          },
+          "recallSymptoms": {
+            "kind": "select",
+            "options": [
+              "none",
+              "present"
+            ]
+          },
+          "outcome": {
+            "kind": "proposal",
+            "options": [
+              "healed",
+              "healing",
+              "notHealed"
             ]
           },
           "canals": {

@@ -251,7 +251,7 @@ describe('the Clinical step for the new records', () => {
   it('shows the gum chart for perio, with the tooth chart, and saves typed depths into the case through the editor (undo works)', async () => {
     startCase('perio');
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Gum chart']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Gum chart', 'Medical risk']);
     const first = $<HTMLButtonElement>('[data-site="17.2"]')!;
     first.focus();
     act(() => {
@@ -273,6 +273,6 @@ describe('the Clinical step for the new records', () => {
     unmount();
     startCase('endo');
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Root canals']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Root canals', 'Medical risk']);
   });
 });

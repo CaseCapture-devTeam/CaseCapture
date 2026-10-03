@@ -263,7 +263,7 @@ describe('the web page', () => {
 
   it('has a Clinical records section with the tables, flagged cells and the tooth chart drawn inline', async () => {
     const { data, page } = await html('endo');
-    expect(data.clinical.map((c: { id: string }) => c.id)).toEqual(['teeth', 'canals']);
+    expect(data.clinical.map((c: { id: string }) => c.id)).toEqual(['teeth', 'canals', 'medicalRisk']);
     expect(page).toContain('class="sec clinical"');
     expect(page).toContain('Clinical</span> Records');
     expect(page).toContain('<article class="clin-card">');
@@ -559,7 +559,7 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
     const f = fixtureCase('perio');
     const ctx = buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos) });
     const data = await caseHtmlData(ctx);
-    expect(data.clinical.map((c: { title: string }) => c.title)).toEqual(['Tooth chart', 'Periodontal chart', 'Periodontal chart — Upper arch', 'Periodontal chart — Lower arch']);
+    expect(data.clinical.map((c: { title: string }) => c.title)).toEqual(['Tooth chart', 'Periodontal chart', 'Periodontal chart — Upper arch', 'Periodontal chart — Lower arch', 'Medical risk summary']);
     const page = buildCaseHTML(data) as string;
     expect(page.match(/<div class="clin-pic"><svg/g)).toHaveLength(3); // teeth + two arches
     expect(page).toContain('<th scope="row" class="">Bleeding on probing</th>');
@@ -581,7 +581,7 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
     expect(custom.clinical.map((c: { title: string }) => c.title)).toContain('Endo record — Tooth 16');
     e.c.slides.hidden = ['widget:canals'];
     const hidden = await caseHtmlData(buildLivePreviewContext(e.c, e.sp, e.photos, { thumbs: fakeThumbs(e.photos) }));
-    expect(hidden.clinical.map((c: { id: string }) => c.id)).toEqual(['teeth']);
+    expect(hidden.clinical.map((c: { id: string }) => c.id)).toEqual(['teeth', 'medicalRisk']);
   });
 
   it('cases without data for these widgets add nothing, and old cases without `widgets` do not crash', async () => {

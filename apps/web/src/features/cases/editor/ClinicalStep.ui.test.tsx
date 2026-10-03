@@ -48,9 +48,9 @@ describe('Clinical step', () => {
     mount(<ClinicalStep />);
     expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Orthodontic analysis', 'Cephalometric analysis', 'Case complexity (based on the ABO Discrepancy Index)']);
     unmount();
-    startCase('endo'); // the tooth chart and the root canal record
+    startCase('endo'); // the tooth chart, the root canal record and the medical screen
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Root canals']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Root canals', 'Medical risk']);
   });
 
   it('opens a case saved before widgets existed and saves into a fresh widgets object', () => {

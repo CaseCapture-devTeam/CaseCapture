@@ -4,7 +4,7 @@
  * are written from the same constants (so the document the owner signs off cannot drift from what the app does).
  *
  * The app describes the numbers it was given. It never diagnoses: a stage is offered only when the data honestly supports it, and
- * a grade is never derived (it needs progression evidence the chart does not hold).
+ * the grade and the extent are only PROPOSED (see `perio/grade.ts`): the dentist confirms, and only that choice is stored and printed.
  */
 import { both, type L10n } from './schema';
 import { finding, plan, problem, type NormRow } from './normsKit';
@@ -30,6 +30,20 @@ export const PERIO_NORMS = {
   stageByCal: { II: 3, III: 5 },
   /** Complexity factors that lift a stage (Tonetti 2018, Table 4). */
   complexity: { stage3Pd: 6, stage3Furcation: 2, stage4Mobility: 2 },
+  /** Teeth lost because of periodontitis (Tonetti 2018, Table 4): 1 to 4 is a Stage III factor, 5 or more a Stage IV factor. */
+  toothLoss: { stage3From: 1, stage4From: 5 },
+  /**
+   * Grade from the radiographic bone loss at the worst tooth (% of the root length) divided by the age in years (Tonetti 2018, Table 5):
+   * below `A` = Grade A, from `A` up to and including `C` = Grade B, above `C` = Grade C.
+   */
+  gradeRatio: { A: 0.25, C: 1.0 },
+  /** What the form accepts: a share (%) and a number of teeth. Entry checks, not norms. */
+  maxBoneLossPct: 100,
+  maxTeethLost: 32,
+  /** First molars and incisors (FDI), for the molar / incisor pattern of extent. */
+  molarIncisor: { molars: ['16', '26', '36', '46'], incisors: ['11', '12', '21', '22', '31', '32', '41', '42'] },
+  /** Diabetes: the HbA1c line between Grade B and Grade C (%), and smoking: cigarettes a day (Tonetti 2018, Table 5). */
+  modifierLines: { hba1c: 7.0, cigarettes: 10 },
   /** Recession entered in mm; 0 means "margin at the cemento-enamel junction", which is an answer, not a blank. */
   maxRecession: 15,
   /** Mobility (Miller 1950, as used by Laster et al. 1975) and furcation (Hamp et al. 1975) grades. */
@@ -56,6 +70,7 @@ export const PERIO_WORDS = {
   generalized: both('Generalized', 'معمم (Generalized)'),
 } as const;
 
+const P0 = PERIO_NORMS;
 const ROMAN = ['', 'I', 'II', 'III', 'IV'] as const;
 const joinTeeth = (teeth: readonly string[]) => teeth.join(', ');
 
@@ -82,6 +97,10 @@ export const PERIO_TEXT = {
       `Suggestion: risk modifiers point to at least Grade ${g} (${reasons.map((r) => r.en).join('; ')}). The grade itself comes from progression evidence`,
       `اقتراح: عوامل الخطر تشير إلى Grade ${g} على الأقل (${reasons.map((r) => r.ar).join('؛ ')}). أما الدرجة نفسها فتأتي من دليل التقدم`,
     ),
+  factorToothLoss: (n: number): L10n =>
+    n >= P0.toothLoss.stage4From
+      ? both(`${n} teeth lost to periodontitis (a Stage IV complexity factor; Stage IV also needs complex rehabilitation, which only you can judge)`, `${n} أسنان فُقدت بسبب التهاب دواعم السن (عامل تعقيد للمرحلة IV؛ وتحتاج المرحلة IV أيضًا إلى تأهيل معقد، وهذا تقديرك أنت)`)
+      : both(`${n === 1 ? '1 tooth' : `${n} teeth`} lost to periodontitis (Stage III complexity factor)`, `${n} ${n === 1 ? 'سن فُقد' : 'أسنان فُقدت'} بسبب التهاب دواعم السن (عامل تعقيد للمرحلة III)`),
   recessionProgress: (known: number, of: number): L10n => both(`Recession entered on ${known} of ${of} probed teeth`, `الانحسار مُدخل لـ ${known} من ${of} أسنان مفحوصة`),
 } as const;
 
@@ -101,7 +120,7 @@ export const PERIO_CHIPS = {
   smoking: problem('Risk factors', 'Smoking'),
   diabetes: problem('Risk factors', 'Diabetes'),
   stage: (n: 1 | 2 | 3) => problem('Diagnosis', n === 1 ? 'Periodontitis Stage I' : n === 2 ? 'Stage II' : 'Stage III'),
-  grade: (g: 'B' | 'C') => problem('Diagnosis', `Grade ${g}`),
+  grade: (g: 'A' | 'B' | 'C') => problem('Diagnosis', `Grade ${g}`),
   planStage: (extent: 'Localized' | 'Generalized', n: 1 | 2 | 3) => plan('Diagnosis', `${extent} Stage ${'I'.repeat(n)}`),
   srpFull: plan('Non-surgical therapy', 'SRP full mouth'),
   srpQuad: plan('Non-surgical therapy', 'SRP by quadrant'),
@@ -126,6 +145,18 @@ export const PERIO_MODIFIERS = {
     { value: 'uncontrolled', label: both('Diabetes, HbA1c 7.0% or more', 'سكري، HbA1c 7.0% فأكثر'), grade: 'C' as const },
   ],
 } as const;
+
+/** The options a dentist confirms the grade and the extent with (the app only suggests one of them). */
+export const GRADE_OPTIONS = [
+  { value: 'A', label: both('Grade A: slow progression', 'Grade A: تقدم بطيء'), tone: 'normal' as const },
+  { value: 'B', label: both('Grade B: moderate progression', 'Grade B: تقدم متوسط') },
+  { value: 'C', label: both('Grade C: rapid progression', 'Grade C: تقدم سريع'), tone: 'flag' as const },
+] as const;
+export const EXTENT_OPTIONS = [
+  { value: 'localized', label: both('Localized (fewer than 30% of teeth)', 'موضعي (أقل من 30% من الأسنان)') },
+  { value: 'generalized', label: both('Generalized (30% of teeth or more)', 'معمم (30% من الأسنان أو أكثر)'), tone: 'flag' as const },
+  { value: 'molarIncisor', label: both('Molar / incisor pattern', 'نمط الأرحاء / القواطع') },
+] as const;
 
 /** Grade modifiers can only raise a grade; this is the wording of the reading and who it belongs to. */
 export const MODIFIER_WORDS = {
@@ -218,28 +249,78 @@ export const PERIO_NORM_ROWS: NormRow[] = [
       rule(`≥ ${P.stageByCal.III}`, 'Stage III (Stage IV also needs complexity factors for complex rehabilitation, which this chart cannot judge)', '', ['Problem · Diagnosis: Stage III']),
       rule(`pocket ≥ ${P.complexity.stage3Pd} mm, or furcation grade ≥ ${P.complexity.stage3Furcation}`, 'Lifts the stage to at least III (complexity factors)', ''),
       rule(`mobility grade ≥ ${P.complexity.stage4Mobility}`, 'Listed as a Stage IV complexity factor; never sets Stage IV by itself', ''),
+      rule(`teeth lost to periodontitis ${P.toothLoss.stage3From} to ${P.toothLoss.stage4From - 1}`, 'Lifts the stage to at least III (complexity factor)', ''),
+      rule(`teeth lost to periodontitis ≥ ${P.toothLoss.stage4From}`, 'Listed as a Stage IV complexity factor; never sets Stage IV by itself', ''),
     ],
     TONETTI,
     [
       'The stage is offered ONLY when recession (0 or more) is entered on both surfaces of every probed tooth. The attachment loss of an interdental site is estimated as its probing depth + the recession entered for that surface (a mid-surface recession stands in for the interdental one). If recession is missing the chart says "Stage: needs CAL or bone-loss data" and lists the complexity factors it found, without choosing a stage. If recession is partial it shows "at least Stage X" as text only, with no chip.',
-      'Not evaluated, because the chart cannot know them: radiographic bone loss, tooth loss due to periodontitis, vertical bone loss, ridge defects, bite collapse and the number of remaining teeth.',
+      'The number of teeth lost to periodontitis is typed in by the dentist (the tooth chart cannot say why a tooth is missing). Tonetti 2018 Table 4: no tooth loss for Stages I and II, up to 4 teeth for Stage III, 5 or more for Stage IV.',
+      'Not evaluated, because the chart cannot know them: the stage by radiographic bone loss, vertical bone loss, ridge defects, bite collapse and the number of remaining teeth.',
       'Please confirm the CAL-from-recession approximation is acceptable.',
     ],
   ),
   row(
     'grade',
-    'Grade (never derived)',
+    'Grade (suggested; the dentist confirms)',
     '',
     '',
     [
-      rule('smoking under 10 a day, or HbA1c under 7.0% in a diabetic patient', 'Modifier suggests at least Grade B', '', ['Problem · Diagnosis: Grade B']),
-      rule('smoking 10 or more a day, or HbA1c 7.0% or more in a diabetic patient', 'Modifier suggests Grade C', 'flag', ['Problem · Diagnosis: Grade C']),
-      rule('no modifier entered', PERIO_WORDS.gradeNeedsData.en, ''),
+      rule(`bone loss % ÷ age below ${P.gradeRatio.A}`, 'Suggests Grade A (slow progression)', 'normal', ['Problem · Diagnosis: Grade A (after the dentist confirms)']),
+      rule(`bone loss % ÷ age from ${P.gradeRatio.A} to ${P.gradeRatio.C.toFixed(1)}`, 'Suggests Grade B (moderate progression)', '', ['Problem · Diagnosis: Grade B (after the dentist confirms)']),
+      rule(`bone loss % ÷ age above ${P.gradeRatio.C.toFixed(1)}`, 'Suggests Grade C (rapid progression)', 'flag', ['Problem · Diagnosis: Grade C (after the dentist confirms)']),
+      rule(`smoking under ${P.modifierLines.cigarettes} a day, or diabetes with HbA1c under ${P.modifierLines.hba1c.toFixed(1)}%`, 'Modifier: at least Grade B', ''),
+      rule(`smoking ${P.modifierLines.cigarettes} or more a day, or diabetes with HbA1c ${P.modifierLines.hba1c.toFixed(1)}% or more`, 'Modifier: Grade C', 'flag'),
+      rule('no bone loss or no patient age', 'No suggestion: the form names what is missing', ''),
     ],
     TONETTI,
     [
-      'Grade is set from direct or indirect evidence of progression (attachment loss over time, bone loss in relation to age). This chart holds none of that, so it only shows the two risk modifiers Tonetti lists and says the grade itself must come from the dentist. Modifiers can only raise a grade. A grade chip is offered only when the case definition is met.',
+      'The suggestion is the higher of two grades: the one the ratio gives and the one the modifiers give (modifiers can only raise a grade). The ratio is compared unrounded: 0.25 exactly is Grade B, 1.0 exactly is Grade B, above 1.0 is Grade C. The age is the one on the case.',
+      'Smoking and diabetes come from the chart’s own optional selectors when set (they know the number of cigarettes). When not set they are read from the case’s Medical risk record: a smoker there counts as at least Grade B (the number of cigarettes is not recorded there), diabetes with an HbA1c counts as B below 7.0% and C from 7.0%, diabetes without an HbA1c counts as at least B.',
+      'The direct evidence of progression (attachment loss over 5 years: none = A, under 2 mm = B, 2 mm or more = C) and the case phenotype (biofilm against destruction) are not in the chart, so they stay with the dentist: choose another grade if they say so.',
+      'Only the grade the dentist confirms is stored, printed on the slide and turned into a chip. Until then the older text suggestion from the modifiers (once the case is staged) is shown.',
+      'The research notes had one source quoting 0.5 instead of 1.0 for the upper limit of Grade B; two independent summaries of the Tonetti table give 0.25 and 1.0, which is what is used here. The primary paper itself could not be opened (HTTP 403).',
     ],
+  ),
+  row(
+    'boneLoss',
+    'Radiographic bone loss at the worst tooth (% of the root length)',
+    '%',
+    '',
+    [],
+    TONETTI,
+    [`Whole numbers 0 to ${P.maxBoneLossPct}, typed by the dentist from the radiograph. It only feeds the grade (bone loss ÷ age) and is printed as entered. No norm: it is a measurement.`],
+  ),
+  row(
+    'teethLost',
+    'Teeth lost because of periodontitis',
+    'teeth',
+    '',
+    [rule(`${P.toothLoss.stage3From} to ${P.toothLoss.stage4From - 1}`, 'Stage III complexity factor', ''), rule(`≥ ${P.toothLoss.stage4From}`, 'Stage IV complexity factor (listed; never sets Stage IV)', 'flag')],
+    TONETTI,
+    [`Whole numbers 0 to ${P.maxTeethLost}, typed by the dentist.`],
+  ),
+  row(
+    'extentPattern',
+    'Extent and distribution (suggested; the dentist confirms)',
+    '',
+    '',
+    [
+      rule(`only first molars and incisors have a pocket of ${P.pd.watch} mm or more, at least one of each`, 'Suggests the molar / incisor pattern', ''),
+      rule(`pocket teeth below ${P.extentGeneralizedFromPct}% of the probed teeth`, 'Suggests localized', ''),
+      rule(`pocket teeth from ${P.extentGeneralizedFromPct}% of the probed teeth`, 'Suggests generalized', 'flag'),
+    ],
+    TONETTI,
+    ['“Teeth involved” is counted as teeth with a pocket of 4 mm or more (a stand-in; strictly it means attachment loss). The confirmed extent replaces the chart’s own count in the plan chip “Localized / Generalized Stage …”; a molar / incisor pattern has no plan chip.'],
+  ),
+  row(
+    'plaquePct',
+    'Full-mouth plaque score (teeth with plaque as a share of the teeth on the chart)',
+    '%',
+    '',
+    [],
+    'O’Leary, Drake & Naylor 1972 (J Periodontol 43:38), simplified to one mark per tooth',
+    ['Shown as a percentage once at least one tooth is marked (a chart with no mark cannot be told from “not assessed”). No band is applied: the commonly quoted targets (for example 20% or less) could not be verified, so the owner is asked.'],
   ),
   row(
     'recession',
@@ -288,7 +369,11 @@ export const PERIO_CONFIRM: { widget: 'perioChart'; item: string; question: stri
   { widget: 'perioChart', item: 'Stage from recession', question: 'The attachment loss of an interdental site is estimated as probing depth + the recession entered for that surface. Is that acceptable, given the stage is only offered when recession is entered on both sides of every probed tooth?' },
   { widget: 'perioChart', item: 'Extent of pockets', question: 'Localized / generalized (30% of teeth) is applied to teeth with a pocket of 4 mm or more, as a stand-in for “teeth involved”. Agree?' },
   { widget: 'perioChart', item: 'SRP chips', question: 'SRP by quadrant / full mouth is suggested from that extent as soon as a pocket of 4 mm or more exists. Should it wait for the periodontitis case definition?' },
-  { widget: 'perioChart', item: 'Grade', question: 'The chart never derives a grade; it only suggests B or C from smoking and HbA1c once the case is staged. Agree?' },
+  { widget: 'perioChart', item: 'Grade from bone loss and age', question: 'Grade A below 0.25, Grade B from 0.25 up to and including 1.0, Grade C above 1.0 (percentage of bone loss at the worst tooth divided by age), raised by smoking (under 10 a day = B, 10 or more = C) and HbA1c (under 7.0% = B, 7.0% or more = C). The app only suggests; you confirm. Agree with the suggestion, and with using “smoker” or “diabetes” from the Medical risk record as at least Grade B when the number of cigarettes or the HbA1c is missing?' },
+  { widget: 'perioChart', item: 'Extent and molar / incisor pattern', question: 'Localized below 30% of teeth, generalized from 30%, molar / incisor pattern when only first molars and incisors (at least one of each) are involved, with “involved” counted as a pocket of 4 mm or more. Agree?' },
+  { widget: 'perioChart', item: 'Teeth lost to periodontitis', question: '1 to 4 teeth lifts the stage to at least III; 5 or more is listed as a Stage IV factor but never sets Stage IV. Agree?' },
+  { widget: 'perioChart', item: 'Plaque score band', question: 'The full-mouth plaque score is shown as a percentage without a band. Do you want a target line (for example 20% or less)? The commonly quoted figures could not be verified.' },
+
   { widget: 'perioChart', item: 'Recession chip', question: 'Any recession of 1 mm or more suggests the “Gingival recession” chip. Should the threshold be higher (for example 2 mm)?' },
   { widget: 'perioChart', item: 'Teeth on the chart', question: 'Third molars are left off unless switched on; missing teeth, bridge pontics and implants are skipped (taken from the tooth chart). Agree?' },
 ];

@@ -5,7 +5,7 @@
  *   3 ML/MP · 4 L/P · 5 DL/DP   (lingual side for the lower arch, palatal for the upper)
  * "Mesial" always means toward the midline, so the same site number means the same place on every tooth.
  */
-import { PERIO_NORMS } from '../norms.perio';
+import { EXTENT_OPTIONS, GRADE_OPTIONS, PERIO_NORMS } from '../norms.perio';
 import { parseToothChart } from '../teeth/model';
 import { ARCH_ORDER, NUMBERING_SYSTEMS, compareFdi, isPrimary, isValidFdi, isUpper, positionOf, quadrantOf, toothType, type NumberingSystem } from '../teeth/numbering';
 
@@ -43,9 +43,24 @@ export interface PerioTooth {
   plaque?: boolean;
 }
 
+/** A value the dentist confirmed after the app suggested one (the same shape the schema tools store for a proposal). */
+export interface StoredChoice {
+  value: string;
+  decision: 'accepted' | 'overridden' | 'chosen';
+  suggested?: string;
+}
+
 export interface PerioChartData {
   formatVersion: 1;
   teeth: Record<string, PerioTooth>;
+  /** Radiographic bone loss at the most affected tooth, % of the root length (whole numbers 0–100). */
+  boneLossPct?: number;
+  /** Teeth lost because of periodontitis. */
+  teethLost?: number;
+  /** The grade the dentist confirmed (A / B / C). */
+  grade?: StoredChoice;
+  /** The extent the dentist confirmed (localized / generalized / molarIncisor). */
+  extentPattern?: StoredChoice;
   /** Third molars are left off the chart unless asked for (or they already have readings). */
   thirdMolars?: boolean;
   /** The numbering the chart is shown in (taken from the dentist's preference when the chart is first filled). */
@@ -102,19 +117,36 @@ export function parsePerioChart(raw: unknown): PerioChartData {
     const t = parseTooth(fdi, src[fdi]);
     if (t) teeth[fdi] = t;
   }
-  const { teeth: _t, formatVersion: _f, thirdMolars, system, smoking, diabetes, _dismissed, ...unknown } = rec;
+  const { teeth: _t, formatVersion: _f, thirdMolars, system, smoking, diabetes, boneLossPct, teethLost, grade, extentPattern, _dismissed, ...unknown } = rec;
   const out: PerioChartData = { ...unknown, formatVersion: 1, teeth };
   if (thirdMolars === true) out.thirdMolars = true;
   if (NUMBERING_SYSTEMS.includes(system as NumberingSystem)) out.system = system as NumberingSystem;
   if (SMOKING.includes(smoking as SmokingLevel) && smoking !== undefined) out.smoking = smoking as SmokingLevel;
   if (DIABETES.includes(diabetes as DiabetesLevel) && diabetes !== undefined) out.diabetes = diabetes as DiabetesLevel;
+  const bone = intIn(boneLossPct, 0, PERIO_NORMS.maxBoneLossPct);
+  if (bone !== undefined) out.boneLossPct = bone;
+  const lost = intIn(teethLost, 0, PERIO_NORMS.maxTeethLost);
+  if (lost !== undefined) out.teethLost = lost;
+  const g = parseChoice(grade, GRADE_OPTIONS);
+  if (g) out.grade = g;
+  const e = parseChoice(extentPattern, EXTENT_OPTIONS);
+  if (e) out.extentPattern = e;
   if (Array.isArray(_dismissed)) out._dismissed = _dismissed.filter((x): x is string => typeof x === 'string').slice(0, 200);
+  return out;
+}
+
+function parseChoice(raw: unknown, options: readonly { value: string }[]): StoredChoice | undefined {
+  const rec = isRecord(raw) ? raw : typeof raw === 'string' ? { value: raw } : undefined;
+  if (!rec || typeof rec.value !== 'string' || !options.some((o) => o.value === rec.value)) return undefined;
+  const decision = rec.decision === 'accepted' || rec.decision === 'overridden' ? rec.decision : 'chosen';
+  const out: StoredChoice = { value: rec.value, decision };
+  if (decision !== 'chosen' && typeof rec.suggested === 'string' && options.some((o) => o.value === rec.suggested)) out.suggested = rec.suggested;
   return out;
 }
 
 export const hasPerioData = (raw: unknown): boolean => {
   const d = parsePerioChart(raw);
-  return Object.keys(d.teeth).length > 0 || d.smoking !== undefined || d.diabetes !== undefined;
+  return Object.keys(d.teeth).length > 0 || d.smoking !== undefined || d.diabetes !== undefined || d.boneLossPct !== undefined || d.teethLost !== undefined || !!d.grade || !!d.extentPattern;
 };
 
 /* ---------------------------------------------------------------- which teeth are on the chart */
@@ -220,6 +252,22 @@ export const setFurcation = (data: PerioChartData, fdi: string, degree: number):
     if (degree > 0 && canHaveFurcation(fdi)) t.fur = Math.min(PERIO_NORMS.maxFurcation, Math.round(degree));
     else delete t.fur;
   });
+
+export const setBoneLoss = (data: PerioChartData, value: number | undefined): PerioChartData => {
+  const { boneLossPct: _b, ...rest } = data;
+  return value === undefined ? (rest as PerioChartData) : { ...rest, boneLossPct: Math.min(PERIO_NORMS.maxBoneLossPct, Math.max(0, Math.round(value))) };
+};
+
+export const setTeethLost = (data: PerioChartData, value: number | undefined): PerioChartData => {
+  const { teethLost: _t, ...rest } = data;
+  return value === undefined ? (rest as PerioChartData) : { ...rest, teethLost: Math.min(PERIO_NORMS.maxTeethLost, Math.max(0, Math.round(value))) };
+};
+
+/** Store (or, with `undefined`, clear) the dentist's confirmed grade or extent. */
+export const setChoice = (data: PerioChartData, key: 'grade' | 'extentPattern', value: StoredChoice | undefined): PerioChartData => {
+  const { [key]: _old, ...rest } = data;
+  return value === undefined ? (rest as PerioChartData) : { ...rest, [key]: value };
+};
 
 export const setPlaque = (data: PerioChartData, fdi: string, on: boolean): PerioChartData =>
   withTooth(data, fdi, (t) => {
