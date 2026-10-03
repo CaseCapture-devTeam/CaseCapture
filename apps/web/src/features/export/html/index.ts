@@ -11,20 +11,22 @@ import { planDisplayRows } from '../planRows';
 import { WIDGET_DEFS } from '@/features/specialties/widgets/defs';
 import { effectiveTool } from '@/features/specialties/widgets/effective';
 import { caseWidgets, pageTitle, widgetPages, widgetSlides } from '@/features/specialties/widgets/slides';
+import { isPlanStepWidget } from '@casecapture/shared';
 
 /**
  * The "Clinical records" section of the web page: one card per page of every widget that has data (a widget with several pages,
  * like a tooth-by-tooth canal record or the two arches of the gum chart, gives several cards), in the case's own language,
  * honouring hidden slides and custom slide titles like every other section. Tables carry flagged cells; the tooth chart and the
  * gum chart bring their pictures as inline SVG (print palette on their own white card), so the page needs no external file.
- * Quiet form prompts never appear here; only the tables do.
+ * Quiet form prompts never appear here; only the tables do. The charts that belong to the treatment plan are kept out of the clinical
+ * list (`planChartSections` gives them their own block after the plan).
  */
-export function clinicalSections(ctx: DeckContext) {
+function widgetCards(ctx: DeckContext, keep: (id: string) => boolean) {
   const { c } = ctx;
   const hidden = new Set(c.slides.hidden);
   const lang = c.output?.lang === 'ar' ? 'ar' : 'en';
   return widgetSlides(ctx)
-    .filter((w) => !hidden.has(`widget:${w.id}`))
+    .filter((w) => keep(w.id) && !hidden.has(`widget:${w.id}`))
     .flatMap((w) => {
       const def = effectiveTool(ctx.sp, w.id)?.def ?? WIDGET_DEFS[w.id];
       const data = caseWidgets(ctx)[w.id];
@@ -44,6 +46,11 @@ export function clinicalSections(ctx: DeckContext) {
       });
     });
 }
+
+export const clinicalSections = (ctx: DeckContext) => widgetCards(ctx, (id) => !isPlanStepWidget(id));
+
+/** The charts of the Treatment plan step (the planning tooth chart): one block right after the plan section, not among the clinical records. */
+export const planChartSections = (ctx: DeckContext) => widgetCards(ctx, isPlanStepWidget);
 
 const fontCache = new Map<string, string>();
 async function fontDataUrl(file: string): Promise<string> {
@@ -130,6 +137,8 @@ export async function caseHtmlData(ctx: DeckContext) {
     steps: patient || hidden.has('steps') ? [] : ctx.phases.filter((p) => p.items.length),
     stepsList: patient && !hidden.has('steps') ? patientSteps(ctx) : [],
     clinical: patient ? [] : clinicalSections(ctx),
+    planChart: patient ? [] : planChartSections(ctx),
+    planChartTitle: W.planChart,
     clinicalPre: lang === 'ar' ? 'السجلات' : 'Clinical',
     clinicalHeading: lang === 'ar' ? 'السريرية' : 'Records',
     clinicalTitle: W.clinicalRecords,

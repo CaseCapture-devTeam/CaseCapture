@@ -60,6 +60,8 @@ export interface WebLabels {
   duringTreatment: string;
   finalResult: string;
   clinicalRecords: string;
+  /** Title of the planned-treatment tooth chart block, right after the treatment plan. */
+  planChart: string;
   /** Small lead words set in the script face before a section title ("Clinical" Problem List). Empty in Arabic: the title stands alone. */
   preClinical: string;
   preThe: string;
@@ -131,6 +133,7 @@ const en: DeckLabels = {
     duringTreatment: 'During Treatment',
     finalResult: 'Final Result',
     clinicalRecords: 'Clinical records',
+    planChart: 'Treatment plan chart',
     preClinical: 'Clinical',
     preThe: 'The',
     preTreatment: 'Treatment',
@@ -209,6 +212,7 @@ const ar: DeckLabels = {
     duringTreatment: 'أثناء العلاج',
     finalResult: 'النتيجة النهائية',
     clinicalRecords: 'السجلات السريرية',
+    planChart: 'مخطط خطة العلاج',
     preClinical: '',
     preThe: '',
     preTreatment: '',

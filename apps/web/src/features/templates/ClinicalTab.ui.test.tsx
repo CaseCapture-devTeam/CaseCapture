@@ -112,9 +112,9 @@ async function expand(id: string, ready: string) {
 describe('the list of tools', () => {
   it('shows the specialty tools in order, each with its description, and every other tool to add', async () => {
     await open();
-    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity']);
+    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity', 'teethPlan']);
     expect(text()).toContain('Tools in your Clinical step');
-    expect(text()).toContain('In use: 4');
+    expect(text()).toContain('In use: 5');
     expect(tool('ceph').textContent).toContain('Cephalometric tracing');
     expect(tool('ceph').textContent).toContain('Cephalometric measurements.');
     expect(host!.querySelector('[data-other-tool="shade"]')).toBeTruthy();
@@ -128,22 +128,22 @@ describe('the list of tools', () => {
     await open();
     expect(button(/^Reset tools to standard$/)).toBeUndefined(); // nothing differs yet
     await click(button(/Remove Cephalometric tracing from the Clinical step/));
-    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity']);
+    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
     expect(host!.querySelector('[data-other-tool="ceph"]')).toBeTruthy();
 
     await click(button(/Add Shade guide to the Clinical step/));
-    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'shade']);
+    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'teethPlan', 'shade']);
     await click(button(/Move Shade guide up/));
-    expect(effectiveWidgets(cfg()!)).toEqual(['teeth', 'orthoAnalysis', 'shade', 'caseComplexity']);
-    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'shade', 'caseComplexity']);
+    expect(effectiveWidgets(cfg()!)).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'shade', 'teethPlan']);
+    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'shade', 'teethPlan']);
     expect(tool('shade').textContent).toContain('Added by you');
     expect(button(/Move Tooth chart up/)!.disabled).toBe(true);
 
     // saved by itself, and the specialty's tool list follows
-    await vi.waitFor(async () => expect((await db.templates.get('ortho'))!.widgets).toEqual(['teeth', 'orthoAnalysis', 'shade', 'caseComplexity']));
+    await vi.waitFor(async () => expect((await db.templates.get('ortho'))!.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'shade', 'teethPlan']));
 
     await click(button(/^Reset tools to standard$/));
-    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity']);
+    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity', 'teethPlan']);
     expect(button(/^Reset tools to standard$/)).toBeUndefined();
     await vi.waitFor(async () => expect((await db.templates.get('ortho'))!.clinical).toBeUndefined()); // back to following the standard
   });
@@ -166,7 +166,7 @@ describe('the list of tools', () => {
     await click([...document.querySelectorAll('[role="dialog"] button')].find((b) => /^Reset everything$/.test(b.textContent ?? '')));
     await settle();
     expect(draft().clinical).toBeUndefined();
-    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity']);
+    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity', 'teethPlan']);
   });
 });
 
@@ -604,14 +604,14 @@ describe('the standard tool list was updated by the owner', () => {
     await click([...dialog.querySelectorAll('button')].find((b) => /^Close$/.test(b.textContent ?? '')));
     await click(button(/Add the new items to mine/));
     await vi.waitFor(() => expect(text()).not.toContain('The standard version was updated'));
-    await vi.waitFor(() => expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'tmdExam']));
+    await vi.waitFor(() => expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'teethPlan', 'tmdExam']));
   });
 
   it('"Keep mine" keeps the list; the new tool stays available under the other tools', async () => {
     await withUpdate();
     await click(button(/^Keep mine$/));
     await vi.waitFor(() => expect(text()).not.toContain('The standard version was updated'));
-    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph']);
+    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'teethPlan']);
     expect(host!.querySelector('[data-other-tool="tmdExam"]')).toBeTruthy();
   });
 });
@@ -658,7 +658,7 @@ describe('the states around it', () => {
     await i18n.changeLanguage('ar');
     await open();
     expect(text()).toContain('الأدوات في خطوة السجلات السريرية');
-    expect(text()).toContain('قيد الاستخدام: 4');
+    expect(text()).toContain('قيد الاستخدام: 5');
     expect(tool('ceph').textContent).toContain('تتبّع الأشعة السيفالومترية');
     expect(tool('ceph').textContent).toContain('القياسات السيفالومترية');
     await expand('ceph', '[data-norm-field="sna"]');
@@ -695,5 +695,38 @@ describe('the states around it', () => {
     expect(boxes.length).toBeGreaterThan(3);
     for (const b of boxes) expect(b.closest('label')!.className).toMatch(/min-h-11/);
     await settle();
+  });
+});
+
+describe('the planning tooth chart in the list', () => {
+  const planBadge = 'Shown in the Treatment plan step';
+
+  it('is a standard tool with a small badge that says where it shows; the Clinical step does not draw it', async () => {
+    await open();
+    expect(toolIds()).toContain('teethPlan');
+    expect(tool('teethPlan').textContent).toContain('Treatment plan chart');
+    expect(tool('teethPlan').textContent).toContain(planBadge);
+    expect(tool('teeth').textContent).not.toContain(planBadge);
+  });
+
+  it('shows it in the off list, with the badge, once the dentist has switched it off (a customised list never gets it silently)', async () => {
+    await open();
+    await click(button(/Remove Treatment plan chart from the Clinical step/));
+    expect(toolIds()).not.toContain('teethPlan');
+    const other = host!.querySelector('[data-other-tool="teethPlan"]')!;
+    expect(other).toBeTruthy();
+    expect(other.textContent).toContain('Treatment plan chart');
+    expect(other.textContent).toContain(planBadge);
+    expect(other.textContent).toContain('Standard'); // still marked as a standard tool of this specialty
+    // switching it back on works like any other tool
+    await click(button(/Add Treatment plan chart to the Clinical step/));
+    expect(toolIds()).toContain('teethPlan');
+  });
+
+  it('says the badge in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    await open();
+    expect(tool('teethPlan').textContent).toContain('مخطط خطة العلاج');
+    expect(tool('teethPlan').textContent).toContain('يظهر في خطوة خطة العلاج');
   });
 });

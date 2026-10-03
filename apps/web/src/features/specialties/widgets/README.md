@@ -39,6 +39,8 @@ widgets/
 3. **The catalogue line.** Add one line to `WIDGET_CATALOGUE` in `packages/shared/src/content.ts`: the id with its English and
    Arabic name and help (the console's specialty editor shows these). A test fails until the catalogue and the tool files agree.
    Raising the per-specialty limit is never needed (`CONTENT_LIMITS.widgets.max`).
+   A tool whose form belongs in the **Treatment plan** step instead (the planning tooth chart, `tools/teethPlan.tool.ts`) also gets `step: 'plan'` on its catalogue
+   line and `placement: 'plan'` on the tool (a test keeps the two equal): the Clinical step then skips it, the steps never count it, and its slide follows the plan.
 4. **Put it on a specialty.** Add the id to that specialty's list in `WIDGETS` (`features/specialties/catalog.ts`). The owner can
    also tick it per specialty in the console.
 5. **Wording for chips.** A chip names the specialty's own problem column or plan row (`problem('Skeletal', 'Class II skeletal')`);

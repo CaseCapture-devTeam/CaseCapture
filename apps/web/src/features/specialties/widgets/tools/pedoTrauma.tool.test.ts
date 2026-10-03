@@ -169,7 +169,7 @@ describe('the record, its slides and its chips', () => {
   });
 
   it('is listed for paediatric dentistry, with a norms block that names its sources', () => {
-    expect(getSpecialty('pedo').widgets).toEqual(['teeth', 'pedoRisk', 'pedoTrauma', 'pedoPulp']);
+    expect(getSpecialty('pedo').widgets).toEqual(['teeth', 'pedoRisk', 'pedoTrauma', 'pedoPulp', 'teethPlan']);
     expect(tool.norms!.rows.every((r) => r.source)).toBe(true);
     expect(tool.norms!.confirm!.length).toBeGreaterThan(0);
   });

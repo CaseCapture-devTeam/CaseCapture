@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Info, Stethoscope } from 'lucide-react';
+import { isPlanStepWidget } from '@casecapture/shared';
 import { useEditor, useSpecialties, getSpecialty } from '@/app/stores';
 import { caseToolIds, ensureTools, toolsLoaded } from '@/features/specialties/widgets/registry';
 import { widgetEditor } from '@/features/specialties/widgets/editors';
@@ -29,12 +30,13 @@ export function ClinicalStep() {
   const sp = getSpecialty(c.specialty);
   // Cases saved before clinical widgets existed have no `widgets` object.
   const widgets = c.widgets ?? {};
-  const ids = sp.widgets.filter((id) => widgetEditor(id));
+  // Tools that live in the Treatment plan step (the planning tooth chart) are not part of this step.
+  const ids = sp.widgets.filter((id) => !isPlanStepWidget(id) && widgetEditor(id));
   // A removed tool that held data stays on screen for this visit even when its data is cleared while it is being edited.
   const seen = useRef(new Set<string>());
   // A template that dropped a tool still shows it for a case that holds data in it (read-only notice; the form opens on request).
   for (const id of removedWithData(sp, widgets)) seen.current.add(id);
-  const removed = [...seen.current].filter((id) => !sp.widgets.includes(id) && !!sp.clinical && widgetEditor(id));
+  const removed = [...seen.current].filter((id) => !sp.widgets.includes(id) && !!sp.clinical && !isPlanStepWidget(id) && widgetEditor(id));
   const lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const [editing, setEditing] = useState<ReadonlySet<string>>(new Set());
 

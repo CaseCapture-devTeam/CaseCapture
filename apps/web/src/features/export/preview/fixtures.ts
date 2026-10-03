@@ -6,6 +6,7 @@ import { deckPhotoCats, type Specialty } from '@/features/specialties/catalog';
 import { WIDGET_SCHEMAS } from '@/features/specialties/widgets/registry';
 import type { Field } from '@/features/specialties/widgets/schema';
 import { TOOTH_STATUSES } from '@/features/specialties/widgets/teeth/model';
+import { PLAN_ITEM_IDS } from '@/features/specialties/widgets/teeth/planModel';
 
 export interface Fixture {
   c: CaseRecord;
@@ -208,6 +209,10 @@ export function fullestWidgets(ids: readonly string[]): Record<string, unknown> 
       smoking: 'heavy',
       teeth: Object.fromEntries(FDI.map((t, i) => [t, { pd: [3 + (i % 4), 6, 4, 3, 5 + (i % 3), 3], bop: [1, 2, 4], recB: i % 3, recL: 1, mob: i % 3, fur: i % 4 === 0 ? 2 : 0, plaque: i % 2 === 0 }])),
     };
+  }
+  if (ids.includes('teethPlan')) {
+    // every planned item on some teeth, and two items on a tooth: the picture's legend and the summary at their longest
+    out.teethPlan = { formatVersion: 1, teeth: Object.fromEntries(FDI.map((t, i) => [t, { plan: [PLAN_ITEM_IDS[i % PLAN_ITEM_IDS.length], PLAN_ITEM_IDS[(i + 7) % PLAN_ITEM_IDS.length]], ...(i % 3 === 0 ? { note: 'Note about this tooth' } : {}) }])) };
   }
   return out;
 }

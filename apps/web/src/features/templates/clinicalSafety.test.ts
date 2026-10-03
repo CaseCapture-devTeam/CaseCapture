@@ -21,7 +21,7 @@ import { interpret, parseWidgetData } from '@/features/specialties/widgets/schem
 import { WIDGET_SCHEMAS } from '@/features/specialties/widgets/registry';
 import { diffClinical } from './diff';
 import { setHidden, setToolOn, validateClinical, setFieldEdit, setNorm, setBandLimits } from './clinicalOps';
-import { buildTemplateRow, standardUpdateFor, startDraft, addNewItemsToMine } from './repo';
+import { buildTemplateRow, standardUpdateFor, startDraft, addNewItemsToMine, keepMine } from './repo';
 import { createTemplateSession } from './session';
 
 vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(async () => undefined), trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn(), trackClinicalWidget: vi.fn() }));
@@ -215,7 +215,7 @@ describe('a newer row without a clinical section never wipes the section out', (
     expect(a.findings).toEqual(['From the other device']);
     expect(a.clinical).toEqual(withSection.clinical);
     expect(a.clinicalAt).toBe(10);
-    expect(a.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity']);
+    expect(a.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
     // on this device the plain row, from the file the older section row
     const b = mergeTemplate(newerPlain, withSection)!;
     expect(b.findings).toEqual(['From the other device']);
@@ -264,7 +264,7 @@ describe('a newer row without a clinical section never wipes the section out', (
     const after = (await db.templates.get('ortho'))!;
     expect(after.findings).toEqual(['theirs']);
     expect(after.clinical).toEqual(mine.clinical);
-    expect(after.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity']);
+    expect(after.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
   });
 
   it('saving a template carries over what the row held that this editor does not know, and a reset is stamped', async () => {
@@ -286,23 +286,41 @@ describe('a newer row without a clinical section never wipes the section out', (
 describe('tools the app itself rolls out reach a customised tool list (no published version needed)', () => {
   it('the banner offers a new built-in tool although the content version did not move', async () => {
     // a template whose section was made before `caseComplexity` was one of ortho's standard tools
-    const baseTools = ORTHO.filter((x) => x !== 'caseComplexity');
+    const baseTools = ORTHO.filter((x) => x !== 'caseComplexity' && x !== 'teethPlan');
     const clinical: ClinicalConfig = { v: 1, baseTools, tools: baseTools.map((id) => ({ id, on: true })) };
     const tpl = row({ clinical, baseVersion: 0, widgets: baseTools });
     const std = getSpecialty('ortho'); // built-in content: version 0
     expect(useContent.getState().doc).toBeNull();
     const up = standardUpdateFor(sanitizeClinicalRow(tpl), BUILT_IN_SPECIALTIES.ortho!, 0)!;
-    expect(up.changes).toEqual([{ section: 'clinical', added: ['caseComplexity'], removed: [] }]);
-    expect(up.newItems).toBe(1);
+    expect(up.changes).toEqual([{ section: 'clinical', added: ['caseComplexity', 'teethPlan'], removed: [] }]);
+    expect(up.newItems).toBe(2);
     expect(std.id).toBe('ortho');
     // and "add the new items" brings it in
     await db.templates.put(tpl);
-    expect(await addNewItemsToMine('ortho')).toBe(1);
+    expect(await addNewItemsToMine('ortho')).toBe(2);
     expect((await db.templates.get('ortho'))!.widgets).toEqual(ORTHO);
     expect(standardUpdateFor((await db.templates.get('ortho'))!, BUILT_IN_SPECIALTIES.ortho!, 0)).toBeNull();
     // a template without a section, or a section that is up to date, has nothing to say
     expect(standardUpdateFor(row(), BUILT_IN_SPECIALTIES.ortho!, 0)).toBeNull();
     expect(diffClinical(startClinical(ORTHO), ORTHO)).toEqual([]);
+  });
+
+  it('the planning tooth chart is never added silently to a customised tool list: the banner names it, and the dentist decides', async () => {
+    // a section made before the planning chart existed (its standard list had every ortho tool but that one)
+    const baseTools = ORTHO.filter((x) => x !== 'teethPlan');
+    const clinical: ClinicalConfig = { v: 1, baseTools, tools: baseTools.map((id) => ({ id, on: true })) };
+    const tpl = row({ clinical, baseVersion: 0, widgets: baseTools });
+    // what the dentist's own specialty offers in a case: exactly their list, without the chart
+    expect(effectiveWidgets(clinical)).not.toContain('teethPlan');
+    expect(tpl.widgets).not.toContain('teethPlan');
+    const up = standardUpdateFor(sanitizeClinicalRow(tpl), BUILT_IN_SPECIALTIES.ortho!, 0)!;
+    expect(up.changes).toEqual([{ section: 'clinical', added: ['teethPlan'], removed: [] }]); // the banner lists it (named from the catalogue)
+    expect(up.newItems).toBe(1);
+    // "Keep mine": the list stays as it is and the chart is not offered again
+    await db.templates.put(tpl);
+    expect(await keepMine('ortho')).toBe(true);
+    expect((await db.templates.get('ortho'))!.widgets).not.toContain('teethPlan');
+    expect(standardUpdateFor((await db.templates.get('ortho'))!, BUILT_IN_SPECIALTIES.ortho!, 0)).toBeNull();
   });
 
   it('the list changes still wait for a published version; the tool list does not', () => {

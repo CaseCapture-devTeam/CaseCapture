@@ -10,6 +10,7 @@ import { matchPlanRow } from '@/features/templates/identity';
 import type { PlanRow } from '@/domain/types';
 import { Button, Card, Field, IconButton, Input, SectionTitle, Segmented } from '@/ui/primitives';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
+import { PlanChartCard, showsPlanChart } from './PlanChartCard';
 
 export function PlanStep() {
   const { t } = useTranslation();
@@ -70,6 +71,8 @@ export function PlanStep() {
   return (
     <div className="flex flex-col gap-6">
       <SectionTitle title={t('steps.plan')} subtitle={t('plan.subtitle')} />
+
+      {showsPlanChart(sp, c.widgets) && <PlanChartCard />}
 
       <div className="flex flex-col gap-4">
         {diagIdx < 0 && caseTypeCard}

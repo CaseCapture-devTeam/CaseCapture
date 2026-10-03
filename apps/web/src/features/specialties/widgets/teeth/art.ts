@@ -42,7 +42,7 @@ export const SCREEN_PALETTE: Palette = {
   status: Object.fromEntries(TOOTH_STATUSES.map((s) => [s.id, `var(${s.token})`])) as Palette['status'],
 };
 
-interface Shape {
+export interface Shape {
   crown: string;
   roots: string[];
   /** Pulp canal lines for a root-canal-treated tooth, root tip to crown. */
@@ -71,6 +71,9 @@ const SHAPES: Record<ToothType, Shape> = {
     canals: ['M12.5 9 L13 40', 'M27.5 9 L27 40'],
   },
 };
+
+/** The outline of a tooth of this type (the planned-treatment marks draw on the same crown and canals). */
+export const shapeOf = (fdi: string): Shape => SHAPES[toothType(fdi)];
 
 /** Draw one tooth with its statuses, in the 40 × 64 box described above. */
 export function toothPrims(fdi: string, statuses: readonly ToothStatusId[], pal: Palette): Prim[] {

@@ -7,6 +7,9 @@ import {
   diffContent,
   enabledSpecialties,
   KNOWN_WIDGET_IDS,
+  PLAN_STEP_WIDGET_IDS,
+  WIDGET_CATALOGUE,
+  isPlanStepWidget,
   newSpecialtyContent,
   ORIGINAL_WIDGET_IDS,
   parseContent,
@@ -392,6 +395,68 @@ describe('rolling new tools out to published content', () => {
     expect(recordsNewSeen(stampSeenWidgets(oldDoc()), oldDoc())).toBe(true);
     expect(recordsNewSeen(oldDoc(), stampSeenWidgets(oldDoc()))).toBe(false);
     expect(recordsNewSeen(oldDoc(), oldDoc())).toBe(false);
+  });
+});
+
+describe('the planning tooth chart (teethPlan)', () => {
+  /** A document published just before the chart existed: it has seen every tool but this one, and its specialties do not list it. */
+  const before = (): ContentDoc => {
+    const d = clone();
+    for (const sp of Object.values(d.specialties.items)) sp.widgets = sp.widgets.filter((w) => w !== 'teethPlan');
+    d.seenWidgets = KNOWN_WIDGET_IDS.filter((w) => w !== 'teethPlan');
+    return d;
+  };
+  const withTeeth = () => Object.entries(clone().specialties.items).filter(([, sp]) => sp.builtIn && sp.widgets.includes('teeth')).map(([id]) => id);
+
+  it('is in the catalogue as a tool of the Treatment plan step, known without loading it', () => {
+    const entry = WIDGET_CATALOGUE.find((w) => w.id === 'teethPlan') as { step?: string; name: { en: string; ar: string }; help: { en: string; ar: string } };
+    expect(entry.step).toBe('plan');
+    expect(entry.name.en && entry.name.ar && entry.help.en && entry.help.ar).toBeTruthy();
+    expect(PLAN_STEP_WIDGET_IDS).toEqual(['teethPlan']);
+    expect(isPlanStepWidget('teethPlan')).toBe(true);
+    expect(isPlanStepWidget('teeth')).toBe(false);
+    expect(isPlanStepWidget('unknown')).toBe(false);
+    expect((ORIGINAL_WIDGET_IDS as readonly string[]).includes('teethPlan')).toBe(false); // so existing dentists get it through the rollout
+  });
+
+  it('is a default of every built-in specialty that lists the tooth chart, and of no other', () => {
+    const items = clone().specialties.items;
+    const listing = Object.entries(items).filter(([, sp]) => sp.widgets.includes('teethPlan')).map(([id]) => id).sort();
+    expect(listing).toEqual(withTeeth().sort());
+    expect(listing.length).toBeGreaterThanOrEqual(11);
+    for (const id of listing) expect(items[id]!.widgets.indexOf('teethPlan')).toBeGreaterThan(items[id]!.widgets.indexOf('teeth'));
+  });
+
+  it('reaches a published document once, on exactly the specialties with a tooth chart', () => {
+    const doc = before();
+    const r = withNewDefaultTools(doc);
+    expect(Object.keys(r.added).sort()).toEqual(withTeeth().sort());
+    for (const tools of Object.values(r.added)) expect(tools).toEqual(['teethPlan']);
+    for (const id of withTeeth()) expect(r.doc.specialties.items[id]!.widgets.filter((w) => w === 'teethPlan')).toHaveLength(1);
+    expect(withNewDefaultTools(r.doc).added).toEqual({}); // once
+    expect(validateContent(r.doc)).toEqual([]);
+  });
+
+  it('is not added again after the owner removes it and publishes', () => {
+    const r = withNewDefaultTools(before());
+    const doc: ContentDoc = structuredClone(r.doc);
+    doc.specialties.items.endo!.widgets = doc.specialties.items.endo!.widgets.filter((w) => w !== 'teethPlan');
+    const next = withNewDefaultTools(stampSeenWidgets(doc));
+    expect(next.added).toEqual({});
+    expect(next.doc.specialties.items.endo!.widgets).not.toContain('teethPlan');
+    expect(next.doc.specialties.items.ortho!.widgets).toContain('teethPlan');
+  });
+
+  it('never touches an owner list that already holds it, or a custom specialty', () => {
+    const doc = before();
+    doc.specialties.items.endo!.widgets.push('teethPlan');
+    doc.specialties.items.mine = { ...newSpecialtyContent('mine'), widgets: ['teeth'] };
+    doc.specialties.order.push('mine');
+    const r = withNewDefaultTools(doc);
+    expect(r.doc.specialties.items.endo!.widgets.filter((w) => w === 'teethPlan')).toHaveLength(1);
+    expect(r.doc.specialties.items.mine!.widgets).toEqual(['teeth']);
+    expect(Object.keys(r.added)).not.toContain('endo');
+    expect(Object.keys(r.added)).not.toContain('mine');
   });
 });
 

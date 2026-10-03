@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTENT_LIMITS, KNOWN_WIDGET_IDS, WIDGET_CATALOGUE } from '@casecapture/shared';
+import { CONTENT_LIMITS, KNOWN_WIDGET_IDS, PLAN_STEP_WIDGET_IDS, WIDGET_CATALOGUE, isPlanStepWidget } from '@casecapture/shared';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import baseline from './schemaKeys.baseline.json';
 import { WIDGET_DEFS } from './defs';
@@ -55,6 +55,17 @@ describe('the registry of clinical tools', () => {
     expect([...TOOL_IDS].sort(), 'catalogue (packages/shared/src/content.ts WIDGET_CATALOGUE) and tools/*.tool.ts disagree').toEqual(catalogue);
     expect(WIDGET_CATALOGUE.map((w) => w.id)).toEqual(KNOWN_WIDGET_IDS);
     expect(KNOWN_WIDGET_IDS.length).toBeLessThanOrEqual(CONTENT_LIMITS.widgets.max);
+  });
+
+  it('where a tool lives (Clinical step or Treatment plan step) is the same in the catalogue and in the tool', () => {
+    for (const t of TOOLS) {
+      const entry = WIDGET_CATALOGUE.find((w) => w.id === t.id) as { step?: 'plan' } | undefined;
+      expect(t.placement, `${t.id}: tool.placement must equal the catalogue's step`).toBe(entry?.step);
+      expect(isPlanStepWidget(t.id)).toBe(t.placement === 'plan');
+    }
+    expect(PLAN_STEP_WIDGET_IDS).toEqual(['teethPlan']);
+    expect(isPlanStepWidget('teeth')).toBe(false);
+    expect(isPlanStepWidget('nonsense')).toBe(false);
   });
 
   it('every catalogue entry has English and Arabic name and help', () => {

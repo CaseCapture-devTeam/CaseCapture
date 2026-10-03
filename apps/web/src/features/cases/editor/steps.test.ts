@@ -54,3 +54,44 @@ describe('editor step order', () => {
     expect(clinical.done(c, [])).toBe(true);
   });
 });
+
+describe('the planning tooth chart does not belong to the clinical step', () => {
+  const PLAN = { formatVersion: 1, teeth: { '18': { plan: ['extraction'] } } };
+
+  it('a specialty whose only tool is the planning chart gets no empty Clinical step', () => {
+    expect(ids(withoutClinical(['teethPlan']))).toEqual(['photos', 'patient', 'findings', 'problem', 'plan', 'justify', 'steps', 'notes', 'export']);
+    // any other tool with a form brings the step back
+    expect(ids(withoutClinical(['teethPlan', 'ceph']))).toContain('clinical');
+    // every built-in specialty that lists the chart still has its clinical step (it lists other tools too)
+    for (const id of BUILT_IN_ORDER) if (getSpecialty(id).widgets.includes('teethPlan')) expect(ids(getSpecialty(id)), id).toContain('clinical');
+  });
+
+  it('data in the planning chart never makes the Clinical step exist or count as done', () => {
+    const only = withoutClinical(['teethPlan']);
+    expect(stepsFor(only, { teethPlan: PLAN }).map((s) => s.id)).not.toContain('clinical');
+    expect(stepsFor(only, { teethPlan: PLAN }, false).some((s) => s.id === 'clinical')).toBe(false);
+    const sp = getSpecialty('ortho');
+    const clinical = stepsFor(sp).find((s) => s.id === 'clinical')!;
+    const c = blankCase(sp);
+    c.widgets = { teethPlan: PLAN };
+    expect(clinical.done(c, [])).toBe(false);
+    c.widgets = { teethPlan: PLAN, ceph: { formatVersion: 1, sna: 82 } };
+    expect(clinical.done(c, [])).toBe(true);
+  });
+
+  it('a template that dropped the chart does not turn it into a Clinical step for a case that holds its data', () => {
+    const dropped: Specialty = { ...getSpecialty('ortho'), widgets: [], clinical: { v: 1, tools: [{ id: 'teethPlan', on: false }], baseTools: [] } };
+    expect(ids(dropped)).not.toContain('clinical');
+    expect(stepsFor(dropped, { teethPlan: PLAN }).map((s) => s.id)).not.toContain('clinical');
+  });
+
+  it('leaves the Treatment plan step done rule alone: plan rows only', () => {
+    const sp = getSpecialty('ortho');
+    const plan = stepsFor(sp).find((s) => s.id === 'plan')!;
+    const c = blankCase(sp);
+    c.widgets = { teethPlan: PLAN };
+    expect(plan.done(c, [])).toBe(false);
+    c.plan[0].values = ['Fixed appliance'];
+    expect(plan.done(c, [])).toBe(true);
+  });
+});

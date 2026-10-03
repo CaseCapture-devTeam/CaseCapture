@@ -34,6 +34,8 @@ export interface Placement {
   where: string;
   /** Already in the case: the chip shows as added and cannot be added twice. */
   present: boolean;
+  /** Plan chips only: there is no matching row, so the chip goes into a NEW row named `where` (`index` is -1). Only the planned-treatment chart offers this. */
+  newRow?: boolean;
 }
 
 const lower = (s: string) => s.trim().toLowerCase();

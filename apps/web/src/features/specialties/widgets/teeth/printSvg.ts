@@ -7,7 +7,7 @@ import { esc } from '@/lib/text';
 import { pick, type Lang } from '../schema';
 import { PRINT_PALETTE, TOOTH_H, TOOTH_W, legendPrims, primsToSvg, toothPrims } from './art';
 import { summarize, type ToothChartData } from './model';
-import { ARCH_ORDER, quadrantOf, toothGlyph, type Dentition, type Quadrant } from './numbering';
+import { ARCH_ORDER, quadrantOf, toothGlyph, type Dentition, type NumberingSystem, type Quadrant } from './numbering';
 
 export const SLOT = 50;
 const SIDE = 40;
@@ -50,12 +50,37 @@ function archRows(dentition: Dentition, arch: 'upper' | 'lower'): RowSpec[] {
   return arch === 'upper' ? [perm, prim] : [prim, perm];
 }
 
-export function toothChartSvg(data: ToothChartData, lang: Lang): PrintedChart {
+/** One tooth of a chart: its drawing in the 40 × 64 box (root at the top, not flipped) and whether its number is drawn dark (it carries a mark). */
+export interface ChartTooth {
+  markup: string;
+  marked: boolean;
+}
+
+/** One line of a chart's legend: a swatch (already drawn, in the 40 × 64 box, shown at half size) and its name. */
+export interface ChartLegendEntry {
+  markup: string;
+  label: string;
+}
+
+export interface ChartSpec {
+  dentition: Dentition;
+  system: NumberingSystem;
+  tooth: (fdi: string) => ChartTooth;
+  legend: readonly ChartLegendEntry[];
+}
+
+/**
+ * The shared geometry of every exported tooth chart (the findings chart and the planned-treatment chart): the two arches in viewer
+ * order, the midline and R / L, the tooth numbers (with Palmer's brackets) and the wrapped legend. What is drawn ON a tooth, and
+ * what the legend lists, comes from the caller.
+ */
+export function renderChartSvg(spec: ChartSpec): PrintedChart {
+  const { dentition, system } = spec;
   const slots = 16;
   const w = SIDE * 2 + slots * SLOT + MID_GAP;
   const rowH = LABEL_H + TOOTH_H;
-  const upperRows = archRows(data.dentition, 'upper');
-  const lowerRows = archRows(data.dentition, 'lower');
+  const upperRows = archRows(dentition, 'upper');
+  const lowerRows = archRows(dentition, 'lower');
   const parts: string[] = [];
 
   const drawRow = (row: RowSpec, y: number, upper: boolean) => {
@@ -65,12 +90,12 @@ export function toothChartSvg(data: ToothChartData, lang: Lang): PrintedChart {
       const x = SIDE + offset + i * SLOT + (i >= n / 2 ? MID_GAP : 0) + (SLOT - TOOTH_W) / 2;
       const cx = x + TOOTH_W / 2;
       const ty = upper ? y + LABEL_H : y;
-      const statuses = data.teeth[fdi]?.status ?? [];
+      const { markup, marked } = spec.tooth(fdi);
       const flip = upper ? '' : ` transform="translate(0 ${TOOTH_H}) scale(1 -1)"`;
-      parts.push(`<g transform="translate(${x} ${ty})"><g${flip}>${primsToSvg(toothPrims(fdi, statuses, PRINT_PALETTE))}</g></g>`);
+      parts.push(`<g transform="translate(${x} ${ty})"><g${flip}>${markup}</g></g>`);
       const base = upper ? y + 14 : y + TOOTH_H + 16;
-      if (data.system === 'Palmer') parts.push(palmerBracket(quadrantOf(fdi), cx, base));
-      parts.push(`<text x="${cx}" y="${base}" text-anchor="middle" font-family="${FONT}" font-size="13" font-weight="700" fill="${statuses.length ? INK : MUTED}">${esc(toothGlyph(fdi, data.system))}</text>`);
+      if (system === 'Palmer') parts.push(palmerBracket(quadrantOf(fdi), cx, base));
+      parts.push(`<text x="${cx}" y="${base}" text-anchor="middle" font-family="${FONT}" font-size="13" font-weight="700" fill="${marked ? INK : MUTED}">${esc(toothGlyph(fdi, system))}</text>`);
     });
   };
 
@@ -92,21 +117,21 @@ export function toothChartSvg(data: ToothChartData, lang: Lang): PrintedChart {
   parts.push(`<text x="${SIDE / 2}" y="${midY + 5}" text-anchor="middle" font-family="${FONT}" font-size="16" font-weight="700" fill="${MUTED}">R</text>`);
   parts.push(`<text x="${w - SIDE / 2}" y="${midY + 5}" text-anchor="middle" font-family="${FONT}" font-size="16" font-weight="700" fill="${MUTED}">L</text>`);
 
-  // Legend: only the statuses this chart uses, wrapped onto as many lines as needed. It runs left to right in both languages
+  // Legend: only what this chart uses, wrapped onto as many lines as needed. It runs left to right in both languages
   // (swatch, then its name): an Arabic name still shapes and orders itself, and no name can run into the next swatch.
-  const used = summarize(data);
+  const used = spec.legend;
   let ly = archesBottom + 18;
   if (used.length) {
     let lx = SIDE;
     const maxX = w - SIDE;
     used.forEach((s) => {
-      const text = pick(s.label, lang);
+      const text = s.label;
       const itemW = 30 + text.length * 7.2 + 22;
       if (lx + itemW > maxX && lx > SIDE) {
         lx = SIDE;
         ly += LEGEND_ROW;
       }
-      parts.push(`<g transform="translate(${lx} ${ly}) scale(0.5)">${primsToSvg(legendPrims(s.status, PRINT_PALETTE))}</g>`);
+      parts.push(`<g transform="translate(${lx} ${ly}) scale(0.5)">${s.markup}</g>`);
       parts.push(`<text x="${lx + 26}" y="${ly + 18}" font-family="${FONT}" font-size="13" fill="${INK}">${esc(text)}</text>`);
       lx += itemW;
     });
@@ -115,4 +140,16 @@ export function toothChartSvg(data: ToothChartData, lang: Lang): PrintedChart {
   const h = Math.ceil(used.length ? ly : archesBottom + PAD);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img"><rect width="${w}" height="${h}" fill="#FFFFFF"/>${parts.join('')}</svg>`;
   return { svg, w, h };
+}
+
+export function toothChartSvg(data: ToothChartData, lang: Lang): PrintedChart {
+  return renderChartSvg({
+    dentition: data.dentition,
+    system: data.system,
+    tooth: (fdi) => {
+      const statuses = data.teeth[fdi]?.status ?? [];
+      return { markup: primsToSvg(toothPrims(fdi, statuses, PRINT_PALETTE)), marked: statuses.length > 0 };
+    },
+    legend: summarize(data).map((s) => ({ markup: primsToSvg(legendPrims(s.status, PRINT_PALETTE)), label: pick(s.label, lang) })),
+  });
 }

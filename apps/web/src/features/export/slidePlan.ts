@@ -4,6 +4,7 @@ import type { DeckContext } from './context';
 import { catPhotos } from './context';
 import { presetAr } from './labels';
 import { widgetSlides } from '@/features/specialties/widgets/slides';
+import { isPlanStepWidget } from '@casecapture/shared';
 
 export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'record' | 'widget' | 'before' | 'after' | 'references';
 
@@ -28,8 +29,8 @@ export function hasRationale(ctx: DeckContext) {
 
 /**
  * Default slide order for the case, before the user's reordering: cover, notes (when included), one slide per photo category,
- * the clinical records (one entry per widget with data), problem list, plan, rationale (when there is one), treatment steps,
- * then the during and final photo records.
+ * the clinical records (one entry per widget with data), problem list, plan, the plan-step charts (the treatment plan chart: right after
+ * the plan), rationale (when there is one), treatment steps, then the during and final photo records.
  */
 export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[] {
   const { c, sp, L } = ctx;
@@ -46,9 +47,12 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
   });
   // Clinical records (tooth chart, cephalometric table...) come right after the case photos and before the problem list, the same
   // order as the editor steps: clinical records, findings, problem list, plan. (The key findings have no slide of their own: they sit on the cover, so nothing here moves.)
-  widgetSlides(ctx).forEach((w) => out.push({ id: `widget:${w.id}`, kind: 'widget', ref: w.id, defaultTitle: w.title, pages: w.pages }));
+  const widgets = widgetSlides(ctx);
+  widgets.filter((w) => !isPlanStepWidget(w.id)).forEach((w) => out.push({ id: `widget:${w.id}`, kind: 'widget', ref: w.id, defaultTitle: w.title, pages: w.pages }));
   out.push({ id: 'problem', kind: 'problem', defaultTitle: presetAr(sp.titles.problem || 'Problem list', c.output.lang), pages: 1 });
   out.push({ id: 'plan', kind: 'plan', defaultTitle: presetAr(sp.titles.plan || 'Treatment plan', c.output.lang), pages: 1 });
+  // The charts that belong to the treatment plan (the planning tooth chart) follow it directly, apart from the clinical records.
+  widgets.filter((w) => isPlanStepWidget(w.id)).forEach((w) => out.push({ id: `widget:${w.id}`, kind: 'widget', ref: w.id, defaultTitle: w.title, pages: w.pages }));
   if (hasRationale(ctx)) out.push({ id: 'justify', kind: 'justify', defaultTitle: L.rationaleTitle, pages: 1 });
   out.push({ id: 'steps', kind: 'steps', defaultTitle: presetAr(sp.titles.steps || 'Treatment steps', c.output.lang), pages: 1 });
   const dCat = ctx.cats.find((x) => x.kind === 'during');
@@ -74,7 +78,8 @@ function patientSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[]
   return out;
 }
 
-const isWidget = (id: string) => id.startsWith('widget:');
+/** A clinical-records slide. The charts of the Treatment plan step (`widget:teethPlan`) are not: they belong after the plan, not among the records. */
+const isWidget = (id: string) => id.startsWith('widget:') && !isPlanStepWidget(id.slice('widget:'.length));
 
 /**
  * Where a clinical slide that is missing from a saved order goes so the clinical records stay together: right after the nearest
@@ -97,6 +102,7 @@ function besideClinicalSibling(defaults: string[], i: number, result: string[]):
  * Apply the user's order: known ids in their order. A new id slots in after its default predecessor, except a clinical slide,
  * which slots in next to a clinical slide the saved order already holds (so the records filled in later never split up); with no
  * clinical slide in the saved order it follows its default predecessor, which puts it after the photos and before the problem list.
+ * The treatment plan chart is not a clinical record: it follows its default predecessor, the plan, wherever the dentist moved the plan.
  */
 export function orderIds(defaults: string[], user: string[]): string[] {
   const known = new Set(defaults);

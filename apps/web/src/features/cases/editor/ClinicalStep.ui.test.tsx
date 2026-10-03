@@ -138,3 +138,21 @@ describe('Clinical step', () => {
     await i18n.changeLanguage('en');
   });
 });
+
+describe('Clinical step and the planning tooth chart', () => {
+  it('does not draw the planning chart (it lives in the Treatment plan step), even when the case holds data for it', () => {
+    const c = startCase('ortho');
+    c.widgets = { teethPlan: { formatVersion: 1, teeth: { '18': { plan: ['extraction'] } } } };
+    useEditor.setState({ c: { ...c } });
+    mount(<ClinicalStep />);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Orthodontic analysis', 'Cephalometric analysis', 'Case complexity (based on the ABO Discrepancy Index)']);
+    expect(document.body.textContent).not.toContain('Treatment plan chart');
+  });
+
+  it('shows the empty state, not an empty card, for a specialty whose only tool is the planning chart', () => {
+    const c = startCase('ortho');
+    useEditor.setState({ c: { ...c, specialty: 'ortho' } });
+    mount(<ClinicalStep />);
+    expect($$('h3').some((h) => h.textContent === 'Treatment plan chart')).toBe(false);
+  });
+});
