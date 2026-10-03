@@ -320,16 +320,26 @@ describe('jaw joint exam (DC/TMD)', () => {
 describe('sleep screening', () => {
   const stop = (n: number) => Object.fromEntries(['snoring', 'tired', 'observed', 'pressure', 'bmi', 'age', 'neck', 'male'].slice(0, n).map((k) => [k, true]));
 
-  it('STOP-BANG: 0–2 low, 3–4 intermediate, 5–8 high — every edge on both sides', () => {
+  it('general OSA risk-factor count: 0–2 fewer, 3–4 several, 5–8 many — every edge on both sides; the old stored key still reads', () => {
     const r = (n: number) => read('sleepScreen', 'stopbang', stop(n));
-    expect(r(1)).toMatchObject({ value: 1, status: 'normal', interpretation: { en: 'Low risk of obstructive sleep apnoea (0–2)' } });
+    expect(r(1)).toMatchObject({ value: 1, status: 'normal', interpretation: { en: 'Fewer risk factors (0–2)' } });
     expect(r(2)).toMatchObject({ value: 2, status: 'normal' });
-    expect(r(3)).toMatchObject({ value: 3, status: 'high', interpretation: { en: 'Intermediate risk (3–4)' } });
+    expect(r(3)).toMatchObject({ value: 3, status: 'high', interpretation: { en: 'Several risk factors (3–4): a sleep study is worth discussing' } });
     expect(r(4)).toMatchObject({ value: 4, status: 'high' });
-    expect(r(5)).toMatchObject({ value: 5, status: 'flag', interpretation: { en: 'High risk (5–8)' } });
+    expect(r(5)).toMatchObject({ value: 5, status: 'flag', interpretation: { en: 'Many risk factors (5–8): a sleep study is worth discussing' } });
     expect(r(8)).toMatchObject({ value: 8, status: 'flag' });
     expect(texts('sleepScreen', { stopbang: stop(2) })).toEqual([]);
-    expect(texts('sleepScreen', { stopbang: stop(3) })).toEqual(['problem: STOP-BANG ≥ 3']);
+    expect(texts('sleepScreen', { stopbang: stop(3) })).toEqual(['problem: OSA risk factors ≥ 3']);
+  });
+
+  it('the visible wording is our own: the licensed tool is neither named nor laid out, and the eight item keys are unchanged', () => {
+    const field = S.sleepScreen.sections.flatMap((s) => s.fields).find((f) => f.key === 'stopbang');
+    expect(field?.kind).toBe('score');
+    if (field?.kind !== 'score') return;
+    expect(field.items.map((i) => i.key)).toEqual(['snoring', 'tired', 'observed', 'pressure', 'bmi', 'age', 'neck', 'male']);
+    const visible = JSON.stringify([field.label, field.help, field.items, field.bands.map((b) => [b.label, b.suggest])]);
+    expect(visible).not.toMatch(/stop-?bang/i);
+    for (const lang of ['en', 'ar'] as const) expect(JSON.stringify(toTable(S.sleepScreen, { stopbang: stop(4), ess: 12, ahi: 20 }, lang).rows)).not.toMatch(/stop-?bang/i);
   });
 
   it('Epworth total: 10 normal, 11–12 mild, 13–15 moderate, 16–24 severe; only a total is asked for', () => {

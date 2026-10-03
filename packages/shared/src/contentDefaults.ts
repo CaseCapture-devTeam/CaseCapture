@@ -998,7 +998,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Lower occlusal', cat: 'intraoral', icon: 'occ-lower' },
       { label: 'Bitewings', cat: 'radiograph', icon: 'xray-pa' },
     ],
-    widgets: ['teeth', 'pedoRisk'],
+    widgets: ['teeth', 'pedoRisk', 'pedoTrauma', 'pedoPulp'],
   },
   cosmetic: {
     id: 'cosmetic',
@@ -1110,7 +1110,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Retracted frontal', cat: 'intraoral', icon: 'intra-front' },
       { label: 'Shade / mock-up', cat: 'shade', icon: 'tooth' },
     ],
-    widgets: ['shade', 'smileDesign'],
+    widgets: ['teeth', 'shade', 'smileDesign', 'faceAnalysis'],
   },
   resto: {
     id: 'resto',
@@ -1300,7 +1300,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Frontal (occlusion)', cat: 'intraoral', icon: 'intra-front' },
       { label: 'Imaging', cat: 'radiograph', icon: 'xray-pano' },
     ],
-    widgets: ['medicalRisk'],
+    widgets: ['medicalRisk', 'oralLesion'],
   },
   tmd: {
     id: 'tmd',
@@ -1335,10 +1335,16 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
         label: 'Diagnosis (DC/TMD)',
         presets: [
           'Myalgia',
+          'Local myalgia',
+          'Myofascial pain',
+          'Myofascial pain with referral',
           'Arthralgia',
+          'Headache attributed to TMD',
           'Disc displacement with reduction',
+          'Disc displacement with reduction and intermittent locking',
           'Disc displacement without reduction',
           'Degenerative joint disease',
+          'Subluxation',
         ],
       },
     ],
@@ -1356,7 +1362,19 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
     plan: [
       {
         label: 'Diagnosis',
-        presets: ['Myalgia', 'Arthralgia', 'Disc displacement with reduction', 'Degenerative joint disease'],
+        presets: [
+          'Myalgia',
+          'Local myalgia',
+          'Myofascial pain',
+          'Myofascial pain with referral',
+          'Arthralgia',
+          'Headache attributed to TMD',
+          'Disc displacement with reduction',
+          'Disc displacement with reduction and intermittent locking',
+          'Disc displacement without reduction',
+          'Degenerative joint disease',
+          'Subluxation',
+        ],
         why: ['DC/TMD criteria', 'Clinical examination', 'Imaging findings'],
       },
       {
@@ -1403,7 +1421,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       },
       {
         label: 'Screening',
-        presets: ['STOP-BANG ≥ 3', 'Epworth > 10', 'Mallampati III–IV', 'Large neck circumference', 'BMI > 30'],
+        presets: ['OSA risk factors ≥ 3', 'Epworth > 10', 'Mallampati III–IV', 'Large neck circumference', 'BMI > 30'],
       },
       {
         label: 'Oral findings',
@@ -1447,7 +1465,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Frontal (occlusion)', cat: 'intraoral', icon: 'intra-front' },
       { label: 'Lateral ceph', cat: 'ceph', icon: 'xray-ceph' },
     ],
-    widgets: ['sleepScreen'],
+    widgets: ['sleepScreen', 'tmdExam'],
   },
   general: {
     id: 'general',

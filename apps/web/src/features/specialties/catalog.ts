@@ -127,15 +127,15 @@ const WIDGETS: Record<string, string[]> = {
   perio: ['teeth', 'perioChart', 'medicalRisk'],
   prostho: ['teeth', 'shade', 'prosthoDiagnosis', 'abutmentEval'],
   surgery: ['teeth', 'medicalRisk', 'thirdMolar', 'lesion'],
-  pedo: ['teeth', 'pedoRisk'],
-  cosmetic: ['shade', 'smileDesign'],
+  pedo: ['teeth', 'pedoRisk', 'pedoTrauma', 'pedoPulp'],
+  cosmetic: ['teeth', 'shade', 'smileDesign', 'faceAnalysis'],
   resto: ['teeth', 'shade', 'cariesRecord', 'cariesRisk'],
   implant: ['teeth', 'implantSite', 'medicalRisk', 'implantRisk', 'implantSurgery'],
   general: ['teeth', 'medicalRisk', 'bpeScreen', 'cariesRisk', 'softTissueScreen'],
-  oralmed: ['medicalRisk'],
+  oralmed: ['medicalRisk', 'oralLesion'],
   tmd: ['tmdExam'],
   aligner: ['teeth', 'orthoAnalysis', 'alignerPlan', 'caseComplexity'],
-  sleep: ['sleepScreen'],
+  sleep: ['sleepScreen', 'tmdExam'],
 };
 
 /* ---------- Specialties that did not exist in v1 (data only) ---------- */
@@ -177,7 +177,7 @@ const NEW_SPECIALTIES: Record<string, Omit<Specialty, 'id' | 'nameAr' | 'descAr'
       { label: 'Symptoms', presets: ['Joint pain', 'Muscle pain', 'Clicking', 'Crepitus', 'Locking', 'Headache', 'Ear pain'] },
       { label: 'Examination', presets: ['Limited opening', 'Deviation on opening', 'Deflection on opening', 'Masseter tenderness', 'Temporalis tenderness', 'Joint tenderness'] },
       { label: 'Contributing factors', presets: ['Bruxism', 'Clenching', 'Stress', 'Poor sleep', 'Occlusal interference', 'Trauma'] },
-      { label: 'Diagnosis (DC/TMD)', presets: ['Myalgia', 'Arthralgia', 'Disc displacement with reduction', 'Disc displacement without reduction', 'Degenerative joint disease'] },
+      { label: 'Diagnosis (DC/TMD)', presets: ['Myalgia', 'Local myalgia', 'Myofascial pain', 'Myofascial pain with referral', 'Arthralgia', 'Headache attributed to TMD', 'Disc displacement with reduction', 'Disc displacement with reduction and intermittent locking', 'Disc displacement without reduction', 'Degenerative joint disease', 'Subluxation'] },
     ],
     steps: [
       { label: 'Conservative', presets: ['Education & reassurance', 'Soft diet', 'Jaw exercises', 'Heat / cold', 'NSAIDs', 'Habit reversal'] },
@@ -185,7 +185,7 @@ const NEW_SPECIALTIES: Record<string, Omit<Specialty, 'id' | 'nameAr' | 'descAr'
       { label: 'Review / referral', presets: ['Review in 4 weeks', 'Physiotherapy referral', 'Maxillofacial referral', 'Imaging (MRI/CBCT)'] },
     ],
     plan: [
-      { label: 'Diagnosis', presets: ['Myalgia', 'Arthralgia', 'Disc displacement with reduction', 'Degenerative joint disease'], why: ['DC/TMD criteria', 'Clinical examination', 'Imaging findings'] },
+      { label: 'Diagnosis', presets: ['Myalgia', 'Local myalgia', 'Myofascial pain', 'Myofascial pain with referral', 'Arthralgia', 'Headache attributed to TMD', 'Disc displacement with reduction', 'Disc displacement with reduction and intermittent locking', 'Disc displacement without reduction', 'Degenerative joint disease', 'Subluxation'], why: ['DC/TMD criteria', 'Clinical examination', 'Imaging findings'] },
       { label: 'Splint therapy', presets: ['Upper stabilisation splint', 'Lower stabilisation splint', 'None'], why: ['Reduce parafunction load', 'Protect teeth', 'Muscle relaxation'] },
       { label: 'Adjuncts', presets: ['Physiotherapy', 'Medication', 'Occlusal adjustment', 'Botox referral'], why: ['Pain control', 'Improve function'] },
     ],
@@ -239,7 +239,7 @@ const NEW_SPECIALTIES: Record<string, Omit<Specialty, 'id' | 'nameAr' | 'descAr'
     titles: { problem: 'Screening', steps: 'Therapy steps', plan: 'Sleep plan' },
     problem: [
       { label: 'Symptoms', presets: ['Loud snoring', 'Witnessed apneas', 'Daytime sleepiness', 'Morning headache', 'Dry mouth', 'Bruxism'] },
-      { label: 'Screening', presets: ['STOP-BANG ≥ 3', 'Epworth > 10', 'Mallampati III–IV', 'Large neck circumference', 'BMI > 30'] },
+      { label: 'Screening', presets: ['OSA risk factors ≥ 3', 'Epworth > 10', 'Mallampati III–IV', 'Large neck circumference', 'BMI > 30'] },
       { label: 'Oral findings', presets: ['Scalloped tongue', 'Retrognathic mandible', 'Narrow maxilla', 'Enlarged tonsils', 'Low soft palate'] },
       { label: '', presets: [] },
     ],
