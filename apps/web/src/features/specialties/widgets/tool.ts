@@ -91,6 +91,8 @@ export interface ClinicalTool {
   def: WidgetDef;
   /** Tools that run on the schema engine carry their declaration. Custom tools (tooth chart, periodontal chart) leave it out. */
   schema?: WidgetSchema;
+  /** Where the form lives: left out = the Clinical records step; `'plan'` = inside the Treatment plan step (the Clinical step skips it). Mirrors `step` in the shared catalogue (a test keeps them equal). */
+  placement?: 'plan';
   /** The form, loaded on demand so the engine's UI is not part of the main bundle. */
   editor: () => Promise<{ default: ComponentType<WidgetEditorProps<unknown>> }>;
   /** Values other tools may read (custom tools only; a schema tool offers every one of its fields). */

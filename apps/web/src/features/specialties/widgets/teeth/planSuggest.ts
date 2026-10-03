@@ -1,0 +1,173 @@
+/**
+ * Plan chips for the planned-treatment chart: "Extraction: 18, 28", "Crown: 16", "Implant: 47", one chip per planned item, offered
+ * in the same "Suggested for this case" strip as every other tool. Tapping a chip adds it to the specialty's matching plan row.
+ *
+ * Keeping the chips in step with the chart: the chart remembers, per item, the exact text it last put into the plan (`_applied`).
+ * When the teeth of that item change, THAT chip is replaced (and its rationale in `case.justify` moves with it, because the
+ * rationale is keyed by the value's text) in the same editor update as the chart change, so one Undo takes everything back. A chip
+ * the dentist edited by hand (its text no longer equals what the chart put there) is never touched, and a suggestion the dentist
+ * dismissed is not offered again until the teeth of that item change (the suggestion's id contains the teeth).
+ */
+import type { CaseRecord, PlanRow } from '@/domain/types';
+import { justifyKey } from '@/domain/types';
+import { useEditor } from '@/app/stores';
+import type { Specialty } from '@/features/specialties/catalog';
+import { eqi, uid } from '@/lib/text';
+import { pick, suggestionId, type Lang, type Suggested } from '../schema';
+import { placementOf, type Placement } from '../suggest';
+import type { NumberingSystem } from './numbering';
+import { PLAN_ITEM_IDS, parseToothPlan, planItemDef, planTeethText, summarizePlan, type PlanItemId, type ToothPlanData } from './planModel';
+
+const STORE_KEY = 'teethPlan';
+
+/**
+ * The standard specialty's plan row each item belongs in, by the row's standard name (a template may rename or move the row: the
+ * chip still finds it, see `placementOf`). An item with no row here goes into a new row named after the item.
+ */
+export const PLAN_ROW_HINTS: Readonly<Record<string, Partial<Record<PlanItemId, string>>>> = {
+  ortho: { extraction: 'Extractions', restoration: 'Additional dental TTT', crown: 'Additional dental TTT', rct: 'Additional dental TTT', implant: 'Additional dental TTT', observe: 'Additional dental TTT', orthoMove: 'Special procedure' },
+  endo: { rct: 'Technique', retreatment: 'Technique', crown: 'Final restoration', onlay: 'Final restoration', restoration: 'Final restoration', postCore: 'Final restoration', veneer: 'Final restoration' },
+  perio: { scaling: 'Non-surgical therapy', perioSurgery: 'Surgical therapy' },
+  prostho: { crown: 'Prosthesis type', onlay: 'Prosthesis type', veneer: 'Prosthesis type', bridgePontic: 'Prosthesis type', bridgeAbutment: 'Abutments' },
+  implant: { implant: 'Implant system', crown: 'Prosthesis', bridgePontic: 'Prosthesis', bridgeAbutment: 'Prosthesis' },
+  surgery: { extraction: 'Procedure', implant: 'Procedure' },
+  pedo: { sealant: 'Preventive', restoration: 'Restorative', ssc: 'Restorative', crown: 'Restorative', pulpotomy: 'Pulp therapy', spaceMaintainer: 'Space management' },
+  cosmetic: { veneer: 'Treatment', whitening: 'Treatment', crown: 'Treatment', onlay: 'Treatment', restoration: 'Treatment' },
+  resto: { restoration: 'Restoration type', onlay: 'Restoration type', crown: 'Restoration type', postCore: 'Restoration type' },
+  general: { restoration: 'Treatment', crown: 'Treatment', rct: 'Treatment', extraction: 'Treatment', scaling: 'Treatment', implant: 'Treatment', onlay: 'Treatment', veneer: 'Treatment' },
+};
+
+const caseLang = (c: Pick<CaseRecord, 'output'>): Lang => (c.output?.lang === 'ar' ? 'ar' : 'en');
+
+/** The chip of one item: "Extraction: 18, 28", the teeth numbered the way the chart shows them. */
+export function planChipText(plan: ToothPlanData, item: PlanItemId, system: NumberingSystem, lang: Lang): string | undefined {
+  const s = summarizePlan(plan).find((x) => x.item === item);
+  return s ? `${pick(planItemDef(item).short, lang)}: ${planTeethText(plan, s, system)}` : undefined;
+}
+
+/** One plan chip per planned item, in item order, each pointing at the specialty's matching plan row. */
+export function planSuggestions(plan: ToothPlanData, system: NumberingSystem, lang: Lang, specialtyId?: string): Suggested[] {
+  return summarizePlan(plan).map((s) => {
+    const text = planChipText(plan, s.item, system, lang)!;
+    const hint = specialtyId ? PLAN_ROW_HINTS[specialtyId]?.[s.item] : undefined;
+    const base = { target: 'plan' as const, text, ...(hint ? { hint } : {}) };
+    return { id: suggestionId(base), target: 'plan', hint: hint ? [hint] : [], text, flag: false, from: [s.item] };
+  });
+}
+
+/** The name of the new plan row an item's chip goes into when the specialty has no matching row ("Extraction"). */
+export const newRowName = (item: PlanItemId, lang: Lang): string => pick(planItemDef(item).short, lang);
+
+const itemOf = (s: Suggested): PlanItemId | undefined => s.from.map((f) => PLAN_ITEM_IDS.find((i) => i === f)).find(Boolean);
+
+/** Where a chip goes: the matching row of the case, else a row already named after the item, else a new row. */
+export function placePlanChip(c: CaseRecord, sp: Specialty, s: Suggested): Placement | null {
+  const found = placementOf(c, sp, s);
+  if (found) return found;
+  const item = itemOf(s);
+  if (!item) return null;
+  const label = newRowName(item, caseLang(c));
+  const index = c.plan.findIndex((r) => eqi(r.label, label));
+  return { kind: 'plan', field: '', presets: [], index, slot: '', where: label, present: index >= 0 && c.plan[index].values.some((v) => eqi(v, s.text)), newRow: index < 0 };
+}
+
+export interface PlanSyncContext {
+  lang: Lang;
+  system: NumberingSystem;
+}
+
+/** Where a chip's exact text sits in the plan (the first row that holds it). */
+function locate(plan: readonly PlanRow[], text: string): { row: PlanRow; at: number } | undefined {
+  for (const row of plan) {
+    const at = row.values.indexOf(text);
+    if (at >= 0) return { row, at };
+  }
+  return undefined;
+}
+
+/** Move the rationale of a value to its new text (rationale is keyed by the value's text). Nothing typed is ever overwritten. */
+function moveRationale(d: Pick<CaseRecord, 'justify'>, label: string, from: string, to: string) {
+  const a = justifyKey(label, from);
+  const b = justifyKey(label, to);
+  if (a === b || d.justify[a] === undefined) return;
+  if (!(d.justify[b] || '').trim()) d.justify[b] = d.justify[a];
+  delete d.justify[a];
+}
+
+/**
+ * Bring the chips this chart put into the plan in step with the chart, on the case being edited (`d` is the editor's draft).
+ * A chip is replaced when its item's teeth changed, removed when the item has no teeth left, and left alone (forgotten) when the
+ * dentist edited or deleted it. Returns the chart with its `_applied` record updated.
+ */
+export function syncAppliedChips(d: CaseRecord, next: ToothPlanData, ctx: PlanSyncContext): ToothPlanData {
+  const applied = { ...(next._applied ?? {}) };
+  for (const [item, old] of Object.entries(applied)) {
+    const text = planChipText(next, item as PlanItemId, ctx.system, ctx.lang);
+    const at = locate(d.plan, old);
+    if (!at) {
+      delete applied[item]; // the dentist edited or removed it: hands off
+      continue;
+    }
+    if (text === old) continue;
+    const { row } = at;
+    if (!text) {
+      row.values = row.values.filter((_, i) => i !== at.at); // nothing planned any more; the rationale stays in the case
+      delete applied[item];
+      continue;
+    }
+    if (row.values.some((v, i) => i !== at.at && v === text)) row.values = row.values.filter((_, i) => i !== at.at);
+    else row.values = row.values.map((v, i) => (i === at.at ? text : v));
+    moveRationale(d, row.label, old, text);
+    applied[item] = text;
+  }
+  const { _applied: _drop, ...rest } = next;
+  return { ...rest, ...(Object.keys(applied).length ? { _applied: applied } : {}) };
+}
+
+/** Drop dismissed suggestions that are no longer on offer (their teeth changed): a change of the teeth makes a chip new again. */
+export const pruneDismissed = (plan: ToothPlanData, current: readonly Suggested[]): ToothPlanData => {
+  const keep = (plan._dismissed ?? []).filter((id) => current.some((s) => s.id === id));
+  const { _dismissed: _drop, ...rest } = plan;
+  return keep.length ? { ...rest, _dismissed: keep } : rest;
+};
+
+/** Write a changed chart into the case together with its plan chips, in ONE editor update (one Undo step). */
+export function commitPlanChart(next: ToothPlanData, ctx: PlanSyncContext & { specialtyId: string }, coalesce?: string) {
+  useEditor.getState().update((d) => {
+    const synced = syncAppliedChips(d, next, ctx);
+    const pruned = pruneDismissed(synced, planSuggestions(synced, ctx.system, ctx.lang, ctx.specialtyId));
+    d.widgets = { ...(d.widgets ?? {}), [STORE_KEY]: pruned };
+  }, coalesce ? `widget.${STORE_KEY}.${coalesce}` : undefined);
+}
+
+/** The strip's "add this chip": into the matching row (or a new one), remembered in `_applied`, in ONE editor update. */
+export function applyPlanChip(s: Suggested, sp: Specialty, ctx: PlanSyncContext): boolean {
+  const item = itemOf(s);
+  if (!item) return false;
+  let added = false;
+  useEditor.getState().update((d) => {
+    const data = parseToothPlan(d.widgets?.[STORE_KEY]);
+    const synced = syncAppliedChips(d, data, ctx);
+    const old = synced._applied?.[item];
+    const at = old ? locate(d.plan, old) : undefined;
+    const p = placementOf(d, sp, s);
+    let row: PlanRow | undefined = p ? d.plan[p.index] : undefined;
+    if (!row) {
+      const label = newRowName(item, ctx.lang);
+      row = d.plan.find((r) => eqi(r.label, label));
+      if (!row) {
+        row = { id: uid(6), label, values: [] };
+        d.plan.push(row);
+      }
+    }
+    if (row.values.some((v) => eqi(v, s.text))) return;
+    if (at && old !== s.text) {
+      // an older chip of this item that the chart put in: replaced, with its rationale
+      at.row.values = at.row.values.map((v, i) => (i === at.at ? s.text : v));
+      moveRationale(d, at.row.label, old!, s.text);
+    } else row.values = [...row.values, s.text];
+    d.widgets = { ...(d.widgets ?? {}), [STORE_KEY]: { ...synced, _applied: { ...(synced._applied ?? {}), [item]: s.text } } };
+    added = true;
+  });
+  return added;
+}

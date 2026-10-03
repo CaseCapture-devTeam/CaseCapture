@@ -80,6 +80,15 @@ export function StatusSwatch({ status, className }: { status: ToothStatusId; cla
   );
 }
 
+/** Any list of marks in the 40 × 64 tooth box, as a small picture (the planned items' swatches). */
+export function PrimsSvg({ prims, className }: { prims: readonly Prim[]; className?: string }) {
+  return (
+    <svg viewBox={`0 0 ${TOOTH_W} ${TOOTH_H}`} className={className} aria-hidden focusable="false">
+      {prims.map(drawPrim)}
+    </svg>
+  );
+}
+
 const BRACKET: Record<Quadrant, string> = {
   UR: 'border-b-[1.5px] border-r-[1.5px]',
   UL: 'border-b-[1.5px] border-l-[1.5px]',

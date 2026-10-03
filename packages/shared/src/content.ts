@@ -83,6 +83,11 @@ export interface WidgetCatalogueEntry {
   id: string;
   name: { en: string; ar: string };
   help: { en: string; ar: string };
+  /**
+   * Where the tool's form lives. Left out: the Clinical records step. `'plan'`: inside the Treatment plan step (the Clinical step skips
+   * it). Known here, without loading the tool's code, so the steps can decide whether the Clinical step exists.
+   */
+  step?: 'plan';
 }
 
 /**
@@ -119,12 +124,19 @@ export const WIDGET_CATALOGUE = [
   { id: 'implantSurgery', name: { en: 'Implant surgery record', ar: 'سجل جراحة الزرعة' }, help: { en: 'Torque, ISQ, brand, lot and bone quality per implant.', ar: 'عزم الإدخال وISQ والماركة والدفعة وجودة العظم لكل زرعة.' } },
   { id: 'thirdMolar', name: { en: 'Third molar record', ar: 'سجل ضرس العقل' }, help: { en: 'Winter, Pell & Gregory, nerve signs and difficulty.', ar: 'Winter وPell & Gregory وعلامات العصب والصعوبة.' } },
   { id: 'lesion', name: { en: 'Jaw lesion / cyst record', ar: 'سجل آفة / كيس الفك' }, help: { en: 'Bone lesion or cyst of the jaws: site, size, radiographic features, biopsy and histopathology. For mouth-lining (mucosal) lesions use the oral mucosal lesion record.', ar: 'آفة عظمية أو كيس في الفكين: الموضع والحجم والموجودات الشعاعية والخزعة والفحص النسيجي. لآفات بطانة الفم (المخاطية) استخدم سجل آفة الغشاء المخاطي للفم.' } },
+  { id: 'teethPlan', name: { en: 'Treatment plan chart', ar: 'مخطط خطة العلاج' }, help: { en: 'Plan what to do on each tooth, on the tooth chart, inside the Treatment plan step.', ar: 'خطط لما سيُجرى على كل سن على مخطط الأسنان، داخل خطوة خطة العلاج.' }, step: 'plan' },
 ] as const satisfies readonly WidgetCatalogueEntry[];
 
 export type KnownWidgetId = (typeof WIDGET_CATALOGUE)[number]['id'];
 
 /** Every tool id of the catalogue. */
 export const KNOWN_WIDGET_IDS: readonly KnownWidgetId[] = WIDGET_CATALOGUE.map((w) => w.id);
+
+/** The tools whose form sits inside the Treatment plan step instead of the Clinical records step. */
+export const PLAN_STEP_WIDGET_IDS: readonly string[] = WIDGET_CATALOGUE.filter((w) => 'step' in w && w.step === 'plan').map((w) => w.id);
+
+/** Does this tool live in the Treatment plan step (so the Clinical step leaves it out)? Unknown ids: no. */
+export const isPlanStepWidget = (id: string): boolean => PLAN_STEP_WIDGET_IDS.includes(id);
 
 /**
  * The twelve tools the app had BEFORE the clinical-records work. A published document saved before it recorded which tools the

@@ -2,7 +2,7 @@ import { Camera, ClipboardList, FileDown, Flag, ListChecks, ListTree, MessageSqu
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { justifyKey } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { KNOWN_WIDGET_IDS } from '@casecapture/shared';
+import { KNOWN_WIDGET_IDS, isPlanStepWidget } from '@casecapture/shared';
 import { removedWithData, toolHasData } from '@/features/specialties/widgets/effective';
 
 export type StepId = 'photos' | 'patient' | 'clinical' | 'findings' | 'problem' | 'plan' | 'justify' | 'steps' | 'notes' | 'export';
@@ -28,11 +28,12 @@ const planValues = (c: CaseRecord) => c.plan.flatMap((r) => r.values.map((v) => 
  */
 export function stepsFor(sp: Specialty, widgets?: Record<string, unknown>, keepClinical = false): StepDef[] {
   // A template that dropped every tool still has the step for a case that holds data in one of them (it shows what the case keeps).
-  const hasClinical = sp.widgets.some((w) => HAS_FORM.has(w)) || keepClinical || removedWithData(sp, widgets).length > 0;
+  // A tool whose form sits inside the Treatment plan step (the planning tooth chart) never makes the Clinical step exist or count as done.
+  const hasClinical = sp.widgets.some((w) => HAS_FORM.has(w) && !isPlanStepWidget(w)) || keepClinical || removedWithData(sp, widgets).some((id) => !isPlanStepWidget(id));
   const list: (StepDef | false)[] = [
     { id: 'photos', icon: Camera, done: (_c, p) => p.length > 0 },
     { id: 'patient', icon: UserRound, done: (c) => !!c.patient.name.trim() && !!c.patient.cc.trim() },
-    hasClinical && { id: 'clinical', icon: Stethoscope, optional: true, done: (c) => Object.entries(c.widgets ?? {}).some(([id, v]) => toolHasData(sp, id, v)) },
+    hasClinical && { id: 'clinical', icon: Stethoscope, optional: true, done: (c) => Object.entries(c.widgets ?? {}).some(([id, v]) => !isPlanStepWidget(id) && toolHasData(sp, id, v)) },
     { id: 'findings', icon: Flag, done: (c) => c.findings.some((f) => f.text.trim()) },
     { id: 'problem', icon: ListTree, done: (c) => Object.values(c.problem).some((x) => x.length > 0) },
     { id: 'plan', icon: ClipboardList, done: (c) => planValues(c).length > 0 },
