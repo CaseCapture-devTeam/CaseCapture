@@ -51,13 +51,16 @@ function toothFacts(g: GroupReading, lang: Lang): string {
 
 const TEST_PAGE = { tests: both('tests', 'الاختبارات'), followUp: both('radiographic follow-up', 'المتابعة الشعاعية') };
 
-/** Slides of the tests and the follow-up of one tooth (only the fields that were filled). */
-function testPages(rep: RepeatField, g: GroupReading, lang: Lang): WidgetPage[] {
+/**
+ * Slides of the tests and the follow-up of one tooth (only the fields that were filled). The prompts of the tooth (a flagged one, a labelled
+ * one) are printed once, on the first of these slides, when withNotes; the other slides of the same tooth do not repeat them.
+ */
+function testPages(rep: RepeatField, g: GroupReading, lang: Lang, withNotes = true): WidgetPage[] {
   const pages: WidgetPage[] = [];
   for (const [keys, title] of [[TEST_KEYS, TEST_PAGE.tests], [FOLLOW_UP_KEYS, TEST_PAGE.followUp]] as const) {
     const fields = rep.fields.filter((f) => keys.includes(f.key));
     if (!fields.some((f) => g.fields[f.key]?.filled)) continue;
-    const notes = g.notes.filter((n) => n.text && (n.tone === 'flag' || n.label));
+    const notes = withNotes && pages.length === 0 ? g.notes.filter((n) => n.text && (n.tone === 'flag' || n.label)) : [];
     pages.push({ suffix: `${pick(g.heading, lang)}: ${pick(title, lang)}`, table: readingTable(fields, g, lang, notes) });
   }
   return pages;
@@ -77,7 +80,8 @@ export function canalPages(schema: WidgetSchema, data: unknown, lang: Lang, rc?:
       // no canal recorded: show what there is about the tooth as a plain table
       const plain = readingTable(rep.fields.filter((f) => f.kind !== 'repeat' && f.key !== 'tooth' && !TEST_KEYS.includes(f.key) && !FOLLOW_UP_KEYS.includes(f.key)), g, lang, g.notes);
       if (plain.rows.length) pages.push({ suffix: pick(g.heading, lang), table: plain });
-      pages.push(...testPages(rep, g, lang));
+      // the tooth's prompts are on the plain page when there is one (they are part of its table)
+      pages.push(...testPages(rep, g, lang, plain.rows.length === 0));
       continue;
     }
     const cols = CANAL_COLUMNS.filter((c) => c.key === 'name' || canals.some((canal) => canal.fields[c.key]?.filled));
