@@ -404,3 +404,17 @@ describe('a renewal that is already queued', () => {
     expect(waiting.next).toBe(open.next);
   });
 });
+
+describe('what the "Your case balance" pop-up reads from the plan source', () => {
+  it('the plan source carries its name and that it resets monthly', () => {
+    const { model } = run({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    expect(source(model, 'plan')).toMatchObject({ planName: 'Pro', period: 'month' });
+    expect(source(model, 'credits')).toMatchObject({ planName: '', period: 'month' });
+  });
+
+  it('a yearly pool and a localized plan name come through (the name in the dentist\'s language)', () => {
+    const { input } = run({ plan: { limit: 180, used: 100 } });
+    const named = buildHeroModel({ ...input, lang: 'ar', standing: { ...input.standing!, period: 'year', planName: { en: 'Yearly', ar: 'سنوية' } } })!;
+    expect(source(named, 'plan')).toMatchObject({ planName: 'سنوية', period: 'year', left: 80, max: 180 });
+  });
+});

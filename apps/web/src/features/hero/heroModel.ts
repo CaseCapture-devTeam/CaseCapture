@@ -1,6 +1,7 @@
 import type { LevelId, LevelInfo } from '@casecapture/shared';
 import type { Standing } from '@/features/billing/logic';
 import { levelProgress } from '@/features/engagement/levels';
+import { pick } from '@/features/billing/logic';
 
 /**
  * The model behind the "Your cases" box (no React, no network, no wording): given what the device knows, work out the ONE number
@@ -31,6 +32,10 @@ export interface Source {
   unlimited: boolean;
   /** ISO date the plan ends (plan source only). */
   endsAt: string | null;
+  /** The plan's name in the dentist's language (plan source only; '' otherwise and when the licence card has none). */
+  planName: string;
+  /** What `max` covers: 'month' (resets every month) or 'year' (a yearly pool for the whole subscription). Only the plan source can be 'year'. */
+  period: 'month' | 'year';
 }
 
 /**
@@ -133,7 +138,7 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
   const creditsShown = input.creditsEnabled === true || credits > 0;
   const sources: Source[] = [];
 
-  const base = (id: SourceId, unit: Source['unit']): Source => ({ id, unit, left: 0, max: null, showOf: false, tone: 'normal', isNext: false, unlimited: false, endsAt: null });
+  const base = (id: SourceId, unit: Source['unit']): Source => ({ id, unit, left: 0, max: null, showOf: false, tone: 'normal', isNext: false, unlimited: false, endsAt: null, planName: '', period: 'month' });
 
   if (trial) {
     const limit = standing.limit ?? 0;
@@ -152,6 +157,8 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
       tone: toneOf(planLeft),
       unlimited: !limited,
       endsAt: standing.endsAt,
+      planName: typeof standing.planName === 'string' ? standing.planName : pick(standing.planName, input.lang),
+      period: standing.period === 'year' ? 'year' : 'month',
     });
     // Extra cases come after the plan's own, and only while the plan has a limit to run out of.
     if (limited && standing.bonusRemaining > 0) {
