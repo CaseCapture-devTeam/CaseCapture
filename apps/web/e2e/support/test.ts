@@ -1,7 +1,6 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { TEST_LOGIN } from '../fixtures/api';
 import { mockApi, type ApiMock } from './mockApi';
-import { ED25519_SHIM } from './ed25519Shim';
 
 /** Sign in through the real login page (the server's answer comes from the in-browser mock) and wait for the signed-in app. */
 export async function signIn(page: Page): Promise<void> {
@@ -15,7 +14,6 @@ export async function signIn(page: Page): Promise<void> {
 
 export const test = base.extend<{ api: ApiMock; app: Page }>({
   api: async ({ context }, provide) => {
-    await context.addInitScript(ED25519_SHIM);
     await provide(await mockApi(context));
   },
   /** A page that is signed in to the app. */
