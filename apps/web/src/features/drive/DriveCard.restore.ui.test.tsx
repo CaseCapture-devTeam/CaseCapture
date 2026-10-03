@@ -71,7 +71,7 @@ describe('DriveCard: restore (English)', () => {
     await render();
     expect(button('Restore from Google Drive')).toBeDefined();
     expect(button('Back up now')).toBeDefined();
-    expect(text()).toMatch(/Checked for new cases .*5/);
+    expect(text()).toMatch(/Last checked .*5/);
   });
 
   it('not offered when Drive is disconnected or needs reconnecting', async () => {

@@ -6,12 +6,13 @@ import { DEFAULT_GLOBAL_FEATURES, type LicenceClaims, type ReferralDto } from '@
 import i18n from '@/i18n';
 import { blankCase } from '@/features/cases/repo';
 import { getSpecialty } from '@/app/stores';
-import { closeUserDb, db, deleteUserDb, kvGet, openUserDb } from '@/storage/db';
+import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useReferral } from '@/features/referral/store';
 import { DRIVE_IDLE, useDrive, type DriveStatus } from '@/features/drive/store';
 import { KV } from '@/features/drive/bookkeeping';
+import { OFFER_KEY, type OfferState } from '@/features/drive/offer';
 import { Dashboard } from './Dashboard';
 
 const REFERRAL: ReferralDto = { enabled: false, code: null, link: null, inviterCredits: 2, inviteeCredits: 0, monthlyCap: 10, trigger: 'first_export', rewardedThisMonth: 0, invited: 0, joined: 0 };
@@ -61,10 +62,14 @@ afterEach(async () => {
 });
 
 const oneCase = () => db.cases.put(blankCase(getSpecialty('endo')));
+const threeCases = async () => {
+  for (let i = 0; i < 3; i++) await oneCase();
+};
+const offerRecord = async () => (await db.kv.get(OFFER_KEY))?.value as OfferState | undefined;
 
 describe('Home: "Protect your cases"', () => {
-  it('shows for a dentist with a case when Drive is available and not connected, and Connect starts the connection', async () => {
-    await oneCase();
+  it('shows after the third case when Drive is available and not connected, and Connect starts the connection', async () => {
+    await threeCases();
     setup();
     await render();
     expect(protect()).not.toBeNull();
@@ -74,14 +79,27 @@ describe('Home: "Protect your cases"', () => {
     expect(connect).toHaveBeenCalledTimes(1);
   });
 
-  it('is not shown with no cases', async () => {
+  it('is not shown with no cases, nor with only one or two (nothing worth protecting yet)', async () => {
     setup();
+    await render();
+    expect(protect()).toBeNull();
+    await act(async () => root!.unmount());
+    host!.remove();
+    await oneCase();
+    await oneCase();
     await render();
     expect(protect()).toBeNull();
   });
 
+  it('shows for one case when it has been exported', async () => {
+    await db.cases.put({ ...blankCase(getSpecialty('endo')), exportedAt: Date.now() });
+    setup();
+    await render();
+    expect(protect()).not.toBeNull();
+  });
+
   it('is not shown when Drive is connected, unavailable (plan or switch), or in another state', async () => {
-    await oneCase();
+    await threeCases();
     for (const over of [{ status: 'idle' as const }, { available: false }, { status: 'error_auth' as const }]) {
       setup(over);
       await render();
@@ -92,13 +110,14 @@ describe('Home: "Protect your cases"', () => {
   });
 
   it('hiding it remembers the time on this device and keeps it away for 14 days', async () => {
-    await oneCase();
+    await threeCases();
     setup();
     await render();
     await act(async () => (protect()!.querySelector('button[aria-label="Hide for now"]') as HTMLButtonElement).click());
     await act(async () => new Promise((r) => setTimeout(r, 100)));
     expect(protect()).toBeNull();
-    expect(await kvGet<number | null>(KV.protectDismissedAt, null)).toBeGreaterThan(0);
+    expect((await offerRecord())!.dismissals).toBe(1);
+    expect((await offerRecord())!.lastDismissedAt).toBeGreaterThan(0);
 
     // A new visit: still hidden.
     await act(async () => root!.unmount());
@@ -109,9 +128,25 @@ describe('Home: "Protect your cases"', () => {
     // 15 days later: back.
     await act(async () => root!.unmount());
     host!.remove();
-    await db.kv.put({ key: KV.protectDismissedAt, value: Date.now() - 15 * 86_400_000 });
+    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 1, lastDismissedAt: Date.now() - 15 * 86_400_000, welcomeAt: null } satisfies OfferState });
     await render();
     expect(protect()).not.toBeNull();
+  });
+
+  it('stops for good after the third "Hide for now"', async () => {
+    await threeCases();
+    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 3, lastDismissedAt: Date.now() - 100 * 86_400_000, welcomeAt: null } satisfies OfferState });
+    setup();
+    await render();
+    expect(protect()).toBeNull();
+  });
+
+  it('a card hidden before the new rules existed still counts (the old 14-day note)', async () => {
+    await threeCases();
+    await db.kv.put({ key: KV.protectDismissedAt, value: Date.now() - 2 * 86_400_000 });
+    setup();
+    await render();
+    expect(protect()).toBeNull();
   });
 });
 

@@ -7,6 +7,7 @@ import { Dialog, toast } from '@/ui/overlays';
 import { metaStore } from '@/storage/metaDb';
 import { api, isApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
+import { DriveWelcomeOffer } from '@/features/drive/WelcomeOffer';
 import { ProfileFields } from './ProfileForm';
 import { buildProfileInput, profilePromptKey, profileToForm, shouldAskProfile, validateProfile, type ProfileForm } from './profileLogic';
 
@@ -24,6 +25,10 @@ export function ProfileDialog() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  // The second step of the welcome: once these questions were answered or skipped, the one-time offer to connect Google Drive
+  // may follow (it checks for itself that Drive is available and that nothing else is on screen).
+  const [offerNext, setOfferNext] = useState(false);
+  const endOffer = useCallback(() => setOfferNext(false), []);
   const userId = user?.id;
 
   // Has this dentist already answered or skipped on this device?
@@ -46,6 +51,7 @@ export function ProfileDialog() {
 
   const remember = useCallback(async () => {
     setDone(true);
+    setOfferNext(true);
     if (userId) await metaStore.kvSet(profilePromptKey(userId), true).catch(() => undefined);
   }, [userId]);
 
@@ -79,34 +85,37 @@ export function ProfileDialog() {
 
   if (!user) return null;
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => !o && !busy && skip()}
-      title={
-        <span className="inline-flex items-center gap-2">
-          <Sparkles className="size-5 text-accent-text" aria-hidden />
-          {t('profile.onboardTitle')}
-        </span>
-      }
-      description={t('profile.onboardBody')}
-      size="sm"
-      footer={
-        <>
-          <Button variant="ghost" disabled={busy} onClick={skip}>
-            {t('profile.notNow')}
-          </Button>
-          <Button variant="primary" loading={busy} onClick={() => void save()}>
-            {t('common.save')}
-          </Button>
-        </>
-      }
-    >
-      <div className="pt-2">
-        <ProfileFields form={form} onChange={(p) => setForm((f) => ({ ...f, ...p }))} errors={errors} idPrefix="ob" />
-        <p role="alert" className="mt-3 min-h-5 text-[13px] font-medium text-danger">
-          {failed ? t('profile.saveFailed') : ''}
-        </p>
-      </div>
-    </Dialog>
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(o) => !o && !busy && skip()}
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Sparkles className="size-5 text-accent-text" aria-hidden />
+            {t('profile.onboardTitle')}
+          </span>
+        }
+        description={t('profile.onboardBody')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" disabled={busy} onClick={skip}>
+              {t('profile.notNow')}
+            </Button>
+            <Button variant="primary" loading={busy} onClick={() => void save()}>
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        <div className="pt-2">
+          <ProfileFields form={form} onChange={(p) => setForm((f) => ({ ...f, ...p }))} errors={errors} idPrefix="ob" />
+          <p role="alert" className="mt-3 min-h-5 text-[13px] font-medium text-danger">
+            {failed ? t('profile.saveFailed') : ''}
+          </p>
+        </div>
+      </Dialog>
+      {offerNext && <DriveWelcomeOffer onDone={endOffer} />}
+    </>
   );
 }

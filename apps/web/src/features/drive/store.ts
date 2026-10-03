@@ -21,6 +21,12 @@ export const isConnectedStatus = (s: DriveStatus): boolean => CONNECTED_STATUSES
 /** States that need the dentist's attention (the sync indicator shows a warning dot). */
 export const isProblemStatus = (s: DriveStatus): boolean => s === 'error_auth' || s === 'error_full' || s === 'error';
 
+/** Why a "Sync now" did not finish (shown in plain words; see `drive.sync.error.*`). */
+export type DriveSyncProblem = 'offline' | 'auth' | 'full' | 'busy' | 'server' | 'some' | 'unknown';
+
+/** How the last "Sync now" ended. */
+export type DriveSyncResult = { kind: 'up_to_date'; at: number } | { kind: 'arrived'; count: number; at: number } | { kind: 'error'; reason: DriveSyncProblem; at: number };
+
 export interface DriveState {
   status: DriveStatus;
   /** False until the saved connection has been looked up (the card shows "checking" instead of flashing "disconnected"). */
@@ -43,6 +49,8 @@ export interface DriveState {
   restoreHeld: number;
   /** Case files of the last restore that could not be read (skipped). */
   restoreUnreadable: number;
+  /** How the last "Sync now" ended (null until the dentist presses it, and again after a disconnect). */
+  lastSync: DriveSyncResult | null;
   /** Go to Google to connect (leaves the page; the dentist comes back to where they were). */
   connect: (returnTo?: string) => Promise<void>;
   /** Stop backing up. Files already in Drive stay there. */
@@ -51,6 +59,8 @@ export interface DriveState {
   backupNow: () => Promise<void>;
   /** "Restore from Google Drive": bring in every case that is new or newer. Resolves with what happened (undefined when not connected). */
   restoreNow: () => Promise<RestoreSummary | undefined>;
+  /** "Sync now": one full pass right now (what is new in Drive comes in, then what is new here goes up). Resolves with how it ended (undefined when not connected). */
+  syncNow: () => Promise<DriveSyncResult | undefined>;
 }
 
 export const DRIVE_IDLE = {
@@ -66,6 +76,7 @@ export const DRIVE_IDLE = {
   restoreOffer: null,
   restoreHeld: 0,
   restoreUnreadable: 0,
+  lastSync: null,
 } as const satisfies Partial<DriveState>;
 
 // The actions live in the lifecycle module (it owns the engine); it is loaded on demand so this file stays free of cycles.
@@ -75,4 +86,5 @@ export const useDrive = create<DriveState>(() => ({
   disconnect: async () => (await import('./lifecycle')).disconnectDrive(),
   backupNow: async () => (await import('./lifecycle')).backupNowDrive(),
   restoreNow: async () => (await import('./lifecycle')).restoreNowDrive(),
+  syncNow: async () => (await import('./lifecycle')).syncNowDrive(),
 }));

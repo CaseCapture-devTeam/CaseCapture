@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CloudCheck, CloudDownload, CloudOff, CloudUpload, FolderOpen, Info, LoaderCircle, RefreshCw, ShieldCheck, TriangleAlert, Unplug } from 'lucide-react';
+import { ChevronRight, CloudCheck, CloudDownload, CloudOff, CloudUpload, FolderOpen, Info, LoaderCircle, RefreshCw, ShieldCheck, TriangleAlert, Unplug } from 'lucide-react';
 import { useSettings } from '@/app/stores';
 import { Button, Card, SectionTitle, Switch, cx } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { useRelativeTime, useTick } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { useDriveAvailable } from './available';
+import { DriveDevices } from './DriveDevices';
 import { loadExportsRootLink, useExportRecords } from './exports';
 import { countPendingPhotos } from './fullPhotos';
+import { recordSettingsVisit } from './offer';
 import { isConnectedStatus, useDrive } from './store';
 
 /**
@@ -35,6 +37,10 @@ export function DriveCard() {
   useEffect(() => {
     void loadExportsRootLink();
   }, []);
+  // The dentist opened Settings > Data themselves: offers that had stopped for good may come back (see offer.ts).
+  useEffect(() => {
+    if (available) void recordSettingsVisit().catch(() => undefined);
+  }, [available]);
 
   if (!available) return null;
 
@@ -170,25 +176,36 @@ export function DriveCard() {
             )}
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              icon={<RefreshCw className="size-4" aria-hidden />}
-              loading={busy === 'backup' || backingUp}
-              disabled={!online || restoring}
-              onClick={() => void onBackup()}
-            >
-              {t('drive.backupNow')}
-            </Button>
-            <Button
-              variant="secondary"
-              icon={<CloudDownload className="size-4" aria-hidden />}
-              loading={busy === 'restore' || restoring}
-              disabled={!online || backingUp}
-              onClick={() => void onRestore()}
-            >
-              {t('drive.restore.button')}
-            </Button>
+          <DriveDevices />
+
+          <details className="group border-t border-line pt-3" data-drive-more>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-[13.5px] font-semibold text-ink-2 [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="size-4 transition-transform duration-150 group-open:rotate-90 rtl:rotate-180 rtl:group-open:rotate-90 motion-reduce:transition-none" aria-hidden />
+              {t('drive.moreOptions')}
+            </summary>
+            <div className="flex flex-wrap gap-2 pt-2">
+              <Button
+                variant="secondary"
+                icon={<RefreshCw className="size-4" aria-hidden />}
+                loading={busy === 'backup' || backingUp}
+                disabled={!online || restoring}
+                onClick={() => void onBackup()}
+              >
+                {t('drive.backupNow')}
+              </Button>
+              <Button
+                variant="secondary"
+                icon={<CloudDownload className="size-4" aria-hidden />}
+                loading={busy === 'restore' || restoring}
+                disabled={!online || backingUp}
+                onClick={() => void onRestore()}
+              >
+                {t('drive.restore.button')}
+              </Button>
+            </div>
+          </details>
+
+          <div>
             <Button variant="ghost" icon={<Unplug className="size-4" aria-hidden />} loading={busy === 'disconnect'} onClick={() => void onDisconnect()}>
               {t('drive.disconnect')}
             </Button>

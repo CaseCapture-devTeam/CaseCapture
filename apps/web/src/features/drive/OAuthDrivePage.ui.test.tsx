@@ -9,7 +9,8 @@ const completeConnect = vi.fn<(search: string) => Promise<ConnectOutcome>>();
 const afterDriveConnected = vi.fn(async (_email: string | null) => undefined);
 vi.mock('./auth', () => ({ driveAuth: { completeConnect: (s: string) => completeConnect(s) } }));
 vi.mock('./lifecycle', () => ({ afterDriveConnected: (e: string | null) => afterDriveConnected(e) }));
-vi.mock('@/ui/overlays', () => ({ toast: vi.fn() }));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('@/ui/overlays', () => ({ toast }));
 
 import OAuthDrivePage from './OAuthDrivePage';
 
@@ -44,6 +45,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   completeConnect.mockReset();
   afterDriveConnected.mockClear();
+  toast.mockClear();
   window.history.replaceState(null, '', '/oauth/drive?code=SECRET-CODE&state=abc');
 });
 afterEach(async () => {
@@ -63,6 +65,27 @@ describe('/oauth/drive', () => {
     expect(window.location.href).not.toContain('SECRET-CODE');
     expect(afterDriveConnected).toHaveBeenCalledWith('dr@example.com');
     expect(host!.querySelector('[data-where]')!.textContent).toBe('/cases/abc/photos');
+  });
+
+  it('says clearly that it worked and that the backup has started, whichever offer the dentist came from', async () => {
+    for (const where of ['/', '/cases/c1/export', '/settings/data']) {
+      toast.mockClear();
+      window.history.replaceState(null, '', '/oauth/drive?code=SECRET-CODE&state=abc');
+      completeConnect.mockResolvedValue({ kind: 'ok', returnTo: where, email: 'dr@example.com' });
+      await render();
+      expect(toast).toHaveBeenCalledWith('Google Drive is connected. Your cases are being backed up.', { tone: 'ok' });
+      // Back where they were: the Home card, the export results, or Settings.
+      expect(host!.querySelector('[data-where]')!.textContent).toBe(where);
+      await act(async () => root!.unmount());
+      host!.remove();
+    }
+  });
+
+  it('says it in Arabic too', async () => {
+    await i18n.changeLanguage('ar');
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/', email: null });
+    await render();
+    expect(toast).toHaveBeenCalledWith('تم ربط جوجل درايف. حالاتك قيد النسخ الاحتياطي.', { tone: 'ok' });
   });
 
   for (const [outcome, titleKey] of [

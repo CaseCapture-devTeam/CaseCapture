@@ -7,6 +7,7 @@ import { listSpecialties, resolveSpecialty } from '@/features/content/merge';
 import type { CaseRecord, OutputFormat, PhotoRecord } from '@/domain/types';
 import { getCase, listPhotos, saveCase, snapshot } from '@/features/cases/repo';
 import { ensureSyncId } from '@/features/sync/syncId';
+import type { DriveSyncMode } from '@/features/drive/fastCheck';
 
 /* ---------------- App settings (profile, branding, defaults) ---------------- */
 export interface AppSettings {
@@ -19,6 +20,8 @@ export interface AppSettings {
   onboarded: boolean;
   /** Save every export to Google Drive right after it is made (off until the dentist turns it on). */
   driveSaveExports: boolean;
+  /** How often this device looks at Google Drive for cases from the dentist's other device ("Keep my devices in step"). */
+  driveSyncMode: DriveSyncMode;
 }
 export const DEFAULT_SETTINGS: AppSettings = {
   doctor: '',
@@ -29,6 +32,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   recentSpecialties: [],
   onboarded: false,
   driveSaveExports: false,
+  driveSyncMode: 'standard',
 };
 
 export const useSettings = create<AppSettings & { loaded: boolean; load: () => Promise<void>; patch: (p: Partial<AppSettings>) => void }>(
