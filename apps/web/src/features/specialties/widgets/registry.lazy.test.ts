@@ -77,6 +77,18 @@ describe('nothing pulls the tools back into the main chunks', () => {
     expect(offenders, 'import a tool through registry.ensureTools, not by file').toEqual([]);
   });
 
+  it('the app never reads the owner’s review text, so the production build can leave it out of the tool chunks (vite.stripClinicalDocs.ts)', () => {
+    const readers: string[] = [];
+    for (const f of files) {
+      const rel = relative(root, f).replace(/\\/g, '/');
+      // the review document and its helpers are the only readers; a tool file only declares the text
+      if (/(^|\/)(norms[^/]*|normsKit|normsDoc)\.ts$/.test(rel) || rel.includes('widgets/tools/')) continue;
+      if (/\.docRules\b|\.norms\b|\bdocRules\s*[,:)]/.test(readFileSync(f, 'utf8'))) readers.push(rel);
+    }
+    // the type declarations name these properties; they are not reads
+    expect(readers.filter((r) => !/\/(schema|tool)\.ts$/.test(r))).toEqual([]);
+  });
+
   it('the case store (main chunk) does not import the registry statically', () => {
     for (const rel of ['app/stores.ts']) {
       const text = readFileSync(join(root, rel), 'utf8');
