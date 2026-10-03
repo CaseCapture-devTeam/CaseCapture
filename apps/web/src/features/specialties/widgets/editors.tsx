@@ -1,5 +1,5 @@
 import { lazy, type ComponentType } from 'react';
-import { TOOL_IDS, toolOf } from './registry';
+import { TOOL_IDS, ensureTools, toolOf } from './registry';
 import type { WidgetEditorProps } from './tool';
 
 export type { WidgetEditorProps } from './tool';
@@ -35,6 +35,7 @@ export function widgetEditor(id: string): Editor | undefined {
 
 /** Load forms ahead of time (the given tool ids, or all). Used to warm the Clinical step and by tests that render a form straight away. */
 export async function preloadEditors(ids: readonly string[] = TOOL_IDS): Promise<void> {
+  await ensureTools(ids);
   await Promise.all(
     ids.map(async (id) => {
       const tool = toolOf(id);
@@ -44,4 +45,4 @@ export async function preloadEditors(ids: readonly string[] = TOOL_IDS): Promise
 }
 
 /** Does the app have a form for this tool id? */
-export const hasWidgetEditor = (id: string): boolean => !!toolOf(id);
+export const hasWidgetEditor = (id: string): boolean => TOOL_IDS.includes(id);

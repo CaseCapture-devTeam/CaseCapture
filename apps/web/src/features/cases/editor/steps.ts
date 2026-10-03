@@ -2,7 +2,7 @@ import { Camera, ClipboardList, FileDown, Flag, ListChecks, ListTree, MessageSqu
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { justifyKey } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { hasWidgetEditor } from '@/features/specialties/widgets/editors';
+import { KNOWN_WIDGET_IDS } from '@casecapture/shared';
 import { widgetHasData } from '@/features/specialties/widgets/defs';
 
 export type StepId = 'photos' | 'patient' | 'clinical' | 'findings' | 'problem' | 'plan' | 'justify' | 'steps' | 'notes' | 'export';
@@ -15,6 +15,9 @@ export interface StepDef {
   done: (c: CaseRecord, photos: PhotoRecord[]) => boolean;
 }
 
+/** The tools the app has a form for: the shared catalogue (a test keeps it equal to the tool files), so the steps never need the tools loaded. */
+const HAS_FORM: ReadonlySet<string> = new Set(KNOWN_WIDGET_IDS);
+
 const planValues = (c: CaseRecord) => c.plan.flatMap((r) => r.values.map((v) => [r.label, v] as const));
 
 /**
@@ -24,7 +27,7 @@ const planValues = (c: CaseRecord) => c.plan.flatMap((r) => r.values.map((v) => 
  * (not counted in progress) and only exists for a specialty that has at least one clinical tool with an editor.
  */
 export function stepsFor(sp: Specialty): StepDef[] {
-  const hasClinical = sp.widgets.some((w) => hasWidgetEditor(w));
+  const hasClinical = sp.widgets.some((w) => HAS_FORM.has(w));
   const list: (StepDef | false)[] = [
     { id: 'photos', icon: Camera, done: (_c, p) => p.length > 0 },
     { id: 'patient', icon: UserRound, done: (c) => !!c.patient.name.trim() && !!c.patient.cc.trim() },

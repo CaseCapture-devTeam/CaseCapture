@@ -9,22 +9,95 @@ import type { CaseRecord } from '@/domain/types';
 import { patientInfoOf, type InputType, type ReadContext } from './context';
 import type { InputRef } from './inputs';
 import { interpret, type Field, type Reading, type WidgetSchema } from './schema';
-import type { ClinicalTool } from './tool';
+import type { ClinicalTool, WidgetDef } from './tool';
 
-// One module per tool, found by file name. The sort keeps the order stable (it never changes what a tool does).
-const found = import.meta.glob<ClinicalTool>('./tools/*.tool.ts', { eager: true, import: 'tool' });
+// One module per tool, found by file name and loaded ON DEMAND: a case only pays for its own specialty's tools (see `ensureTools`).
+// A tool's id is its file name (a test checks this).
+const loaders = import.meta.glob<ClinicalTool>('./tools/*.tool.ts', { import: 'tool' });
+const idOfPath = (path: string): string => path.replace(/^.*\/([^/]+)\.tool\.ts$/, '$1');
+const LOADER_BY_ID = new Map(Object.entries(loaders).map(([path, load]) => [idOfPath(path), load] as const));
+const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-export const TOOLS: readonly ClinicalTool[] = Object.entries(found)
-  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  .map(([, tool]) => tool);
+/** Ids of every tool of the app, known without loading any of them. */
+export const TOOL_IDS: readonly string[] = [...LOADER_BY_ID.keys()].sort();
 
-/** Tools by id. No prototype, so an id like "constructor" is simply unknown. */
-export const TOOL_BY_ID: Readonly<Record<string, ClinicalTool>> = Object.assign(Object.create(null) as Record<string, ClinicalTool>, Object.fromEntries(TOOLS.map((t) => [t.id, t])));
+/**
+ * The tools loaded so far, by id (no prototype, so an id like "constructor" is simply unknown), with their definitions and schemas.
+ * They fill up as `ensureTools` loads tools; the synchronous readers (`toolOf`, `WIDGET_DEFS`, `widgetHasData`…) see whatever is
+ * loaded, and a tool that is not loaded reads as unknown. So every entry point that works on a case awaits `ensureCaseTools` first
+ * (the editor when it opens a case, the exports, the preview).
+ */
+export const TOOL_BY_ID: Record<string, ClinicalTool> = Object.create(null) as Record<string, ClinicalTool>;
+export const WIDGET_DEFS: Record<string, WidgetDef> = Object.create(null) as Record<string, WidgetDef>;
+export const WIDGET_SCHEMAS: Record<string, WidgetSchema> = Object.create(null) as Record<string, WidgetSchema>;
+/** The loaded tools in id order: always the same array object, so an importer sees the current list. */
+export const TOOLS: ClinicalTool[] = [];
 
 export const toolOf = (id: string): ClinicalTool | undefined => TOOL_BY_ID[id];
 
-/** Ids of every registered tool. */
-export const TOOL_IDS: readonly string[] = TOOLS.map((t) => t.id);
+function register(tool: ClinicalTool) {
+  if (TOOL_BY_ID[tool.id]) return;
+  TOOL_BY_ID[tool.id] = tool;
+  WIDGET_DEFS[tool.id] = tool.def;
+  if (tool.schema) WIDGET_SCHEMAS[tool.id] = tool.schema;
+  TOOLS.push(tool);
+  TOOLS.sort(byId);
+}
+
+const loading = new Map<string, Promise<ClinicalTool | undefined>>();
+function loadOne(id: string): Promise<ClinicalTool | undefined> {
+  const have = TOOL_BY_ID[id];
+  if (have) return Promise.resolve(have);
+  const load = LOADER_BY_ID.get(id);
+  if (!load) return Promise.resolve(undefined);
+  let p = loading.get(id);
+  if (!p) {
+    p = load().then(
+      (tool) => {
+        register(tool);
+        return tool;
+      },
+      (e: unknown) => {
+        loading.delete(id); // a failed load (offline) may be tried again
+        throw e;
+      },
+    );
+    loading.set(id, p);
+  }
+  return p;
+}
+
+/**
+ * Load these tools, and the tools their calculations read (typed inputs), so the synchronous readers know them. Unknown ids are
+ * ignored. Safe to call again and again: a loaded tool costs nothing.
+ */
+export async function ensureTools(ids: Iterable<string>): Promise<void> {
+  const seen = new Set<string>();
+  let wave = [...ids].filter((id) => LOADER_BY_ID.has(id));
+  while (wave.length) {
+    const fresh = [...new Set(wave)].filter((id) => !seen.has(id));
+    fresh.forEach((id) => seen.add(id));
+    const tools = await Promise.all(fresh.map(loadOne));
+    wave = tools.flatMap((t) => (t?.schema ? crossToolInputs(t.schema).map((x) => x.ref.tool) : [])).filter((id) => LOADER_BY_ID.has(id) && !seen.has(id));
+  }
+}
+
+/** The tools a case needs: its specialty's, and every tool it holds data for (a case keeps the data of a tool its specialty dropped). */
+export const caseToolIds = (c: Partial<Pick<CaseRecord, 'widgets'>>, specialtyWidgets: readonly string[]): string[] => [...new Set([...specialtyWidgets, ...Object.keys(c.widgets ?? {})])];
+
+/** Load every tool a case needs (see {@link ensureTools}). */
+export const ensureCaseTools = (c: Partial<Pick<CaseRecord, 'widgets'>>, specialtyWidgets: readonly string[]): Promise<void> => ensureTools(caseToolIds(c, specialtyWidgets));
+
+/** Are all these tools loaded already? Lets a synchronous caller skip waiting. */
+export const toolsLoaded = (ids: Iterable<string>): boolean => [...ids].every((id) => !LOADER_BY_ID.has(id) || !!TOOL_BY_ID[id]);
+
+/** Load every tool (the review document, tests). */
+export const ensureAllTools = (): Promise<void> => ensureTools(TOOL_IDS);
+
+// Tests read tools synchronously without a case to open, so a test run loads them all up front. The test of the lazy loading itself
+// turns this off with `globalThis.__LAZY_TOOLS__ = true` before it imports this file. (`MODE` is a build-time constant: the line
+// is gone from the production bundle.)
+if (import.meta.env.MODE === 'test' && !(globalThis as { __LAZY_TOOLS__?: boolean }).__LAZY_TOOLS__) await ensureAllTools();
 
 /* ---------------------------------------------------------------- reading a whole case */
 

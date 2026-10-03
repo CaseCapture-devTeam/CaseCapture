@@ -14,9 +14,8 @@ import { toast } from '@/ui/overlays';
 import { CephReadDialog, type CephRead } from './CephReadDialog';
 import type { WidgetEditorProps } from './tool';
 import { activeKeys, activeSetIds, parseWidgetData } from './schema';
-import { CEPH_SCHEMA } from './schemas';
 import { schemaEditor } from './SchemaWidgetEditor';
-import { setsToShow } from './tools/ceph.tool';
+import { CEPH_SCHEMA, setsToShow } from './tools/ceph.tool';
 
 const CephForm = schemaEditor(CEPH_SCHEMA);
 
