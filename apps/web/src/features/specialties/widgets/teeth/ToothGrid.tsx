@@ -11,6 +11,7 @@ import { cx } from '@/ui/primitives';
 import { SCREEN_PALETTE, TOOTH_H, TOOTH_W, legendPrims, toothPrims, type Prim } from './art';
 import { ARCH_ORDER, isUpper, quadrantOf, toothGlyph, type Dentition, type NumberingSystem, type Quadrant } from './numbering';
 import type { ToothStatusId } from './model';
+import { FADED_OPACITY, FADED_SCREEN } from './planArt';
 
 function drawPrim(p: Prim, i: number): ReactElement {
   const style = {
@@ -27,17 +28,47 @@ function drawPrim(p: Prim, i: number): ReactElement {
   return <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} rx={p.rx} style={style} />;
 }
 
-/** One tooth drawn with its statuses. Colours follow the theme tokens, so light and dark both work. */
-export const ToothSvg = memo(function ToothSvg({ fdi, statuses, className }: { fdi: string; statuses: readonly ToothStatusId[]; className?: string }) {
+/** A second layer drawn over the statuses (the planned-treatment marks): the ids it holds on this tooth and how to draw them. */
+export interface ToothOverlay {
+  ids: readonly string[];
+  /** Must be a stable function (a module-level one), so a tooth only redraws when its own marks change. */
+  prims: (fdi: string, ids: readonly string[]) => Prim[];
+}
+
+/**
+ * One tooth drawn with its statuses. Colours follow the theme tokens, so light and dark both work. With `faded` the statuses are
+ * drawn in neutral grey at a third of their strength (today's findings under a plan); an `overlay` is drawn on top at full strength.
+ */
+type ToothSvgProps = { fdi: string; statuses: readonly ToothStatusId[]; className?: string; faded?: boolean; overlay?: ToothOverlay };
+const sameTooth = (a: ToothSvgProps, b: ToothSvgProps) =>
+  a.fdi === b.fdi && a.className === b.className && !!a.faded === !!b.faded && a.statuses.join(',') === b.statuses.join(',') && (a.overlay?.ids.join(',') ?? '') === (b.overlay?.ids.join(',') ?? '') && a.overlay?.prims === b.overlay?.prims;
+
+export const ToothSvg = memo(function ToothSvg({
+  fdi,
+  statuses,
+  className,
+  faded,
+  overlay,
+}: {
+  fdi: string;
+  statuses: readonly ToothStatusId[];
+  className?: string;
+  faded?: boolean;
+  overlay?: ToothOverlay;
+}) {
   const key = statuses.join(',');
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for the statuses list
-  const prims = useMemo(() => toothPrims(fdi, statuses, SCREEN_PALETTE), [fdi, key]);
+  const overlayKey = overlay?.ids.join(',') ?? '';
+  const base = useMemo(() => toothPrims(fdi, statuses, faded ? FADED_SCREEN : SCREEN_PALETTE), [fdi, key, faded]); // eslint-disable-line react-hooks/exhaustive-deps -- `key` stands for the statuses list
+  const over = useMemo(() => (overlay && overlay.ids.length ? overlay.prims(fdi, overlay.ids) : []), [fdi, overlayKey, overlay?.prims]); // eslint-disable-line react-hooks/exhaustive-deps -- `overlayKey` stands for the ids
   return (
     <svg viewBox={`0 0 ${TOOTH_W} ${TOOTH_H}`} className={className} aria-hidden focusable="false">
-      <g transform={isUpper(fdi) ? undefined : `translate(0 ${TOOTH_H}) scale(1 -1)`}>{prims.map(drawPrim)}</g>
+      <g transform={isUpper(fdi) ? undefined : `translate(0 ${TOOTH_H}) scale(1 -1)`}>
+        {faded && statuses.length ? <g opacity={FADED_OPACITY}>{base.map(drawPrim)}</g> : base.map(drawPrim)}
+        {over.map(drawPrim)}
+      </g>
     </svg>
   );
-});
+}, sameTooth);
 
 /** The mark of one status on a plain tooth, for legends and pickers. */
 export function StatusSwatch({ status, className }: { status: ToothStatusId; className?: string }) {
@@ -70,6 +101,10 @@ export interface ToothGridProps {
   system: NumberingSystem;
   /** Statuses to draw on a tooth (the picker draws none). */
   statusOf?: (fdi: string) => readonly ToothStatusId[];
+  /** Draw the statuses faded (grey, a third of their strength): a second layer sits on top. */
+  faded?: boolean;
+  /** A second layer on top of the statuses (the planned marks), by tooth. */
+  overlayOf?: (fdi: string) => ToothOverlay | undefined;
   selected?: ReadonlySet<string>;
   /** Selection mode: buttons report `aria-pressed`. */
   pressable?: boolean;
@@ -81,7 +116,7 @@ export interface ToothGridProps {
   className?: string;
 }
 
-export function ToothGrid({ dentition, system, statusOf, selected, pressable, label, onPick, groupLabels, className }: ToothGridProps) {
+export function ToothGrid({ dentition, system, statusOf, faded, overlayOf, selected, pressable, label, onPick, groupLabels, className }: ToothGridProps) {
   const rows = useMemo(() => chartRows(dentition), [dentition]);
   const refs = useRef(new Map<string, HTMLButtonElement>());
   const [focusFdi, setFocusFdi] = useState<string>(() => rows[0][0]);
@@ -143,12 +178,13 @@ export function ToothGrid({ dentition, system, statusOf, selected, pressable, la
                 <div key={si} className={cx('flex min-w-0 flex-1', si === 1 && 'ms-3 border-s border-dashed border-line-strong ps-3')}>
                   {side.map((fdi) => {
                     const statuses = statusOf?.(fdi) ?? [];
+                    const overlay = overlayOf?.(fdi);
                     const on = selected?.has(fdi) ?? false;
                     const glyph = (
                       <span
                         className={cx(
                           'inline-flex min-w-5 items-center justify-center px-0.5 text-[12px] font-bold leading-none tabular-nums',
-                          statuses.length ? 'text-ink' : 'text-ink-3',
+                          statuses.length || overlay?.ids.length ? 'text-ink' : 'text-ink-3',
                           system === 'Palmer' && cx('border-ink-3', BRACKET[quadrantOf(fdi)], upper ? 'pb-1' : 'pt-1'),
                         )}
                       >
@@ -178,7 +214,7 @@ export function ToothGrid({ dentition, system, statusOf, selected, pressable, la
                         )}
                       >
                         {glyph}
-                        <ToothSvg fdi={fdi} statuses={statuses} className="w-full max-w-[46px]" />
+                        <ToothSvg fdi={fdi} statuses={statuses} faded={faded} overlay={overlay} className="w-full max-w-[46px]" />
                       </button>
                     );
                   })}
