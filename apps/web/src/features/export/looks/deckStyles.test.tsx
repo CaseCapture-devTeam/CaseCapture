@@ -77,6 +77,14 @@ describe('every style draws through the deck builders (the recorder the PDF and 
     expect(rec.slides).toHaveLength(pages.length);
     const bytes = await renderPdfBytes(rec);
     expect(String.fromCharCode(...bytes.slice(0, 5))).toBe('%PDF-');
+    // …and the real PowerPoint engine accepts the same slides: one slide file per page
+    const { default: PptxGenJS } = await import('pptxgenjs');
+    const pptx = new PptxGenJS();
+    pptx.defineLayout({ name: 'W', width: 13.333, height: 7.5 });
+    pptx.layout = 'W';
+    buildDeck(ctx, pptx);
+    const zip = await JSZip.loadAsync((await pptx.write({ outputType: 'arraybuffer' })) as ArrayBuffer);
+    expect(Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))).toHaveLength(pages.length);
   }, 30000);
 
   it('with no style the deck is exactly what it was before the styles existed', () => {
