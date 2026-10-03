@@ -146,6 +146,7 @@ const en = {
     confirm: 'Publish now',
     done: 'Published version {{version}}.',
     noChanges: 'Nothing has changed since the published version, so there is nothing to publish.',
+    toolsOnly: 'The content is the same. Publishing records which new tools you have seen, so the ones you removed are not offered again.',
     firstBuiltIn: 'You haven’t changed anything yet. Publishing now makes the built-in content version 1.',
   },
   problems: {
@@ -288,6 +289,11 @@ const en = {
     deleteBody: 'It disappears from the list of new cases. Cases dentists already made with it still open, using a safe fallback. Built-in specialties can’t be deleted, only switched off.',
     deleteConfirm: 'Delete specialty',
     created: 'Specialty added. It is switched off until you turn it on.',
+    newTools: {
+      title: 'New tools were added to your specialties',
+      body: 'The app gained clinical tools since you last published. They are switched on below for the built-in specialties named here. Remove any you don’t want, then publish; the ones you remove stay removed.',
+      entry: '{{name}}: {{tools}}',
+    },
   },
   new: {
     title: 'New specialty',
@@ -613,6 +619,7 @@ const ar = {
     confirm: 'انشر الآن',
     done: 'تم نشر النسخة {{version}}.',
     noChanges: 'لم يتغيّر شيء منذ النسخة المنشورة، فلا يوجد ما يُنشر.',
+    toolsOnly: 'المحتوى كما هو. النشر يسجّل الأدوات الجديدة التي اطّلعت عليها، فلا تُعرض مجددًا الأدوات التي حذفتها.',
     firstBuiltIn: 'لم تغيّر شيئًا بعد. النشر الآن يجعل المحتوى المدمج النسخة رقم 1.',
   },
   problems: {
@@ -781,6 +788,11 @@ const ar = {
     deleteBody: 'سيختفي من قائمة الحالات الجديدة. الحالات التي أنشأها الأطباء به ستظل تُفتح باستخدام بديل آمن. لا يمكن حذف التخصصات المدمجة، بل إيقافها فقط.',
     deleteConfirm: 'حذف التخصص',
     created: 'تمت إضافة التخصص. سيبقى متوقفًا إلى أن تفعّله.',
+    newTools: {
+      title: 'أُضيفت أدوات جديدة إلى تخصصاتك',
+      body: 'حصل التطبيق على أدوات سريرية جديدة منذ آخر نشر لك. هي مفعّلة أدناه للتخصصات المدمجة المذكورة هنا. احذف ما لا تريده ثم انشر؛ وما تحذفه يبقى محذوفًا.',
+      entry: '{{name}}: {{tools}}',
+    },
   },
   new: {
     title: 'تخصص جديد',

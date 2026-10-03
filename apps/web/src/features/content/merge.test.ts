@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { defaultContentDoc, newSpecialtyContent, type ContentDoc } from '@casecapture/shared';
+import { defaultContentDoc, KNOWN_WIDGET_IDS, newSpecialtyContent, ORIGINAL_WIDGET_IDS, stampSeenWidgets, type ContentDoc } from '@casecapture/shared';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/catalog';
-import { listSpecialties, resolveSpecialty, specialtyFromContent } from './merge';
+import { effectiveDoc, listSpecialties, resolveSpecialty, specialtyFromContent, standardSpecialty, withCurrentChips } from './merge';
 
 const doc = (edit: (d: ContentDoc) => void = () => undefined): ContentDoc => {
   const d = defaultContentDoc();
@@ -116,5 +116,112 @@ describe('with published content', () => {
     expect(specialtyFromContent(item)).toBe(a);
     a.findings.push('x');
     expect(item.findings).not.toContain('x');
+  });
+});
+
+describe('new tools reach devices with published content', () => {
+  const original = new Set<string>(ORIGINAL_WIDGET_IDS);
+  /** Published before the new tools existed: built-in specialties list only the original twelve; no record of seen tools. */
+  const oldDoc = (edit: (d: ContentDoc) => void = () => undefined): ContentDoc => {
+    const d = doc((x) => {
+      for (const sp of Object.values(x.specialties.items)) sp.widgets = sp.widgets.filter((w) => original.has(w));
+      edit(x);
+    });
+    return d;
+  };
+  const builtInTools = (id: string) => BUILT_IN_SPECIALTIES[id]!.widgets;
+  const gainOf = (id: string) => builtInTools(id).filter((w) => !original.has(w));
+
+  it('adds the built-in tools the document has never seen to each built-in specialty, after the owner’s own', () => {
+    const d = oldDoc();
+    const withGain = Object.keys(d.specialties.items).filter((id) => gainOf(id).length > 0);
+    expect(withGain.length).toBeGreaterThan(0);
+    for (const id of withGain) {
+      const widgets = resolveSpecialty(id, d, []).widgets;
+      expect(widgets).toEqual([...d.specialties.items[id]!.widgets, ...gainOf(id)]);
+    }
+    // the same for the list shown for a new case and for the standard version
+    for (const sp of listSpecialties(d, [])) expect(sp.widgets).toEqual(resolveSpecialty(sp.id, d, []).widgets);
+    expect(standardSpecialty('endo', d)!.widgets).toEqual(resolveSpecialty('endo', d, []).widgets);
+  });
+
+  it('a document that records the tools as seen (what a publish does) gets nothing added, and the owner’s removal sticks', () => {
+    const d = oldDoc();
+    const id = Object.keys(d.specialties.items).find((x) => gainOf(x).length > 0)!;
+    // the owner switched the new tools on, removed one and published
+    const rolled = effectiveDoc(d)!;
+    const removed = gainOf(id)[0]!;
+    const edited = stampSeenWidgets({ ...rolled, specialties: { ...rolled.specialties, items: { ...rolled.specialties.items, [id]: { ...rolled.specialties.items[id]!, widgets: rolled.specialties.items[id]!.widgets.filter((w) => w !== removed) } } } });
+    expect(resolveSpecialty(id, edited, []).widgets).not.toContain(removed);
+    expect(effectiveDoc(edited)).toBe(edited);
+  });
+
+  it('a document without the record has seen only the original twelve; with it, exactly what it lists', () => {
+    const d = oldDoc();
+    const id = Object.keys(d.specialties.items).find((x) => gainOf(x).length > 0)!;
+    const tool = gainOf(id)[0]!;
+    expect(resolveSpecialty(id, d, []).widgets).toContain(tool);
+    // a record that lists this tool as seen (but the specialty lacks it) leaves it out
+    const seenIt = { ...d, seenWidgets: [...ORIGINAL_WIDGET_IDS, tool] };
+    expect(resolveSpecialty(id, seenIt, []).widgets).not.toContain(tool);
+    // and one that has seen the whole catalogue adds nothing anywhere
+    const all = { ...d, seenWidgets: [...KNOWN_WIDGET_IDS] };
+    for (const key of Object.keys(all.specialties.items)) expect(resolveSpecialty(key, all, []).widgets).toEqual(all.specialties.items[key]!.widgets);
+  });
+
+  it('never touches the owner’s own (custom) specialties', () => {
+    const d = oldDoc((x) => {
+      x.specialties.items.mine = { ...newSpecialtyContent('mine'), enabled: true, widgets: ['teeth'] };
+      x.specialties.order.push('mine');
+    });
+    expect(resolveSpecialty('mine', d, []).widgets).toEqual(['teeth']);
+  });
+
+  it('does not touch the dentist’s own templates, and still follows the standard tools for a copy of a standard specialty', () => {
+    const d = oldDoc();
+    const own = template('ortho~mine');
+    expect(resolveSpecialty('ortho~mine', d, [own])).toBe(own);
+    const copy = { ...BUILT_IN_SPECIALTIES.endo!, widgets: ['teeth'], baseVersion: 1 } as Specialty;
+    expect(resolveSpecialty('endo', d, [copy]).widgets).toEqual(standardSpecialty('endo', d)!.widgets);
+  });
+
+  it('returns the same prepared document each time, and the published object is never changed', () => {
+    const d = oldDoc();
+    const before = JSON.stringify(d);
+    expect(effectiveDoc(d)).toBe(effectiveDoc(d));
+    expect(JSON.stringify(d)).toBe(before);
+    expect(effectiveDoc(null)).toBeNull();
+  });
+});
+
+describe('a renamed suggestion chip in published content and in templates', () => {
+  const OLD = 'STOP-BANG ≥ 3';
+  const NEW = 'OSA risk factors ≥ 3';
+
+  it('shows the new wording once when the published document still holds the old one (or both)', () => {
+    const d = doc((x) => {
+      const col = x.specialties.items.sleep!.problem.find((c) => c.presets.includes(NEW))!;
+      col.presets = col.presets.map((p) => (p === NEW ? OLD : p));
+    });
+    const presets = resolveSpecialty('sleep', d, []).problem.flatMap((c) => c.presets);
+    expect(presets).toContain(NEW);
+    expect(presets).not.toContain(OLD);
+    const both = doc((x) => {
+      const col = x.specialties.items.sleep!.problem.find((c) => c.presets.includes(NEW))!;
+      col.presets = [OLD, ...col.presets];
+    });
+    expect(resolveSpecialty('sleep', both, []).problem.flatMap((c) => c.presets).filter((p) => p === NEW || p === OLD)).toEqual([NEW]);
+  });
+
+  it('shows a dentist’s saved template in the new wording without changing what is stored', () => {
+    const base = BUILT_IN_SPECIALTIES.sleep!;
+    const mine: Specialty = { ...base, id: 'sleep', builtIn: false, problem: base.problem.map((c) => ({ ...c, presets: c.presets.map((p) => (p === NEW ? OLD : p)) })) };
+    const shown = resolveSpecialty('sleep', null, [mine]);
+    expect(shown.problem.flatMap((c) => c.presets)).toContain(NEW);
+    expect(shown.problem.flatMap((c) => c.presets)).not.toContain(OLD);
+    expect(mine.problem.flatMap((c) => c.presets)).toContain(OLD); // stored copy untouched
+    // a template with nothing renamed comes back as the very same object
+    const plain = template('ortho~mine');
+    expect(withCurrentChips(plain)).toBe(plain);
   });
 });

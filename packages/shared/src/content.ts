@@ -126,6 +126,26 @@ export type KnownWidgetId = (typeof WIDGET_CATALOGUE)[number]['id'];
 /** Every tool id of the catalogue. */
 export const KNOWN_WIDGET_IDS: readonly KnownWidgetId[] = WIDGET_CATALOGUE.map((w) => w.id);
 
+/**
+ * The twelve tools the app had BEFORE the clinical-records work. A published document saved before it recorded which tools the
+ * owner had seen (`seenWidgets`) is read as having seen exactly these, so every tool added since reaches dentists once (see
+ * `withNewDefaultTools`). Never edit this list: it is a historical fact, not the catalogue.
+ */
+export const ORIGINAL_WIDGET_IDS: readonly string[] = [
+  'teeth',
+  'canals',
+  'perioChart',
+  'shade',
+  'medicalRisk',
+  'pedoRisk',
+  'smileDesign',
+  'implantSite',
+  'tmdExam',
+  'sleepScreen',
+  'orthoAnalysis',
+  'ceph',
+];
+
 /** The kinds of export design a plan can be given access to (keys of `exportAccess`). */
 export const EXPORT_ACCESS_KINDS = ['themes', 'designs', 'webStyles', 'fonts', 'motions', 'arranges', 'backgrounds', 'exportStyles'] as const;
 export type ExportAccessKind = (typeof EXPORT_ACCESS_KINDS)[number];
@@ -145,6 +165,8 @@ export const CONTENT_LIMITS = {
   /** Tools one specialty may list. The catalogue holds well under this; the limit only stops a runaway document. */
   widgets: { max: 60 },
   planCodes: { max: 50 },
+  /** Tool ids a document may record as seen. The catalogue holds well under this; the limit only stops a runaway document. */
+  seenWidgets: { max: 200 },
 } as const;
 
 // ---------------------------------------------------------------- building blocks
@@ -273,6 +295,14 @@ const metaShape = {
   /** ISO time the version was published; null for a draft or the built-in content. */
   publishedAt: z.string('invalid_type').nullable(),
   note: z.string('invalid_type').max(CONTENT_LIMITS.note, 'too_long'),
+  /**
+   * The tool ids the owner had been offered when this document was published (a snapshot of the catalogue, stamped by the server).
+   * Optional and additive: a document without it is read as having seen only the original twelve tools (ORIGINAL_WIDGET_IDS).
+   */
+  seenWidgets: z
+    .array(z.string('invalid_type').regex(WIDGET_ID_RE, 'invalid_format'), 'invalid_type')
+    .max(CONTENT_LIMITS.seenWidgets.max, 'too_many')
+    .optional(),
 };
 
 // ---------------------------------------------------------------- cross-checks (duplicates, references, known ids)
@@ -343,9 +373,10 @@ function checkSpecialty(sp: SpecialtyContent, path: (string | number)[], ctx: Ct
   });
 }
 
-type ContentBody = { [K in keyof typeof bodyShape]: z.infer<(typeof bodyShape)[K]> };
+type ContentBody = { [K in keyof typeof bodyShape]: z.infer<(typeof bodyShape)[K]> } & { seenWidgets?: string[] | undefined };
 
 function refineBody(doc: ContentBody, ctx: Ctx): void {
+  if (doc.seenWidgets) noDuplicates(ctx, ['seenWidgets'], doc.seenWidgets);
   // ---- specialties
   const { order, items } = doc.specialties;
   const keys = Object.keys(items);
@@ -404,6 +435,7 @@ export const contentDraftInputSchema = z
     version: metaShape.version.optional(),
     publishedAt: metaShape.publishedAt.optional(),
     note: metaShape.note.optional(),
+    seenWidgets: metaShape.seenWidgets,
   })
   .superRefine(refineBody);
 
@@ -525,6 +557,7 @@ export function parseContentDraft(input: unknown, fallbackVersion = 0): ParseCon
     specialties: d.specialties,
     exportAccess: d.exportAccess,
     exportDefaults: d.exportDefaults,
+    ...(d.seenWidgets ? { seenWidgets: d.seenWidgets } : {}),
   };
   return { ok: true, doc, issues: [] };
 }
@@ -555,6 +588,76 @@ export function contentAllows(
 export function enabledSpecialties(doc: Pick<ContentDoc, 'specialties'>): SpecialtyContent[] {
   const { order, items } = doc.specialties;
   return order.map((id) => items[id]).filter((s): s is SpecialtyContent => !!s && s.enabled);
+}
+
+// ---------------------------------------------------------------- rolling new tools out to published content
+
+/**
+ * The tools this document has "seen": the snapshot stamped when it was published, or - for a document that has none - the original
+ * twelve. A tool that is not in this set was added to the app after the owner last published.
+ */
+export function seenToolIds(doc: Pick<ContentDoc, 'seenWidgets'>): Set<string> {
+  return new Set(doc.seenWidgets ?? ORIGINAL_WIDGET_IDS);
+}
+
+/** True when the document has already seen every tool of the catalogue (nothing new can be rolled out to it). */
+export function seenWholeCatalogue(doc: Pick<ContentDoc, 'seenWidgets'>): boolean {
+  const seen = seenToolIds(doc);
+  return WIDGET_CATALOGUE.every((w) => seen.has(w.id));
+}
+
+/** Does `draft` record tools as seen that the published version has not? Then publishing it is a change even if the content looks the same. */
+export function recordsNewSeen(draft: Pick<ContentDoc, 'seenWidgets'>, published: Pick<ContentDoc, 'seenWidgets'>): boolean {
+  const before = seenToolIds(published);
+  for (const id of seenToolIds(draft)) if (!before.has(id)) return true;
+  return false;
+}
+
+/** The document with its seen snapshot set to the whole catalogue (plus anything it already listed). The server does this when it publishes. */
+export function stampSeenWidgets<T extends Pick<ContentDoc, 'seenWidgets'>>(doc: T): T {
+  const all = new Set<string>([...(doc.seenWidgets ?? ORIGINAL_WIDGET_IDS), ...KNOWN_WIDGET_IDS]);
+  return { ...doc, seenWidgets: [...all] };
+}
+
+/**
+ * The default tools of each BUILT-IN specialty that the document has never seen and that its specialty does not list: the ones the app
+ * added after the owner published. A tool the owner removed is not here as long as it was seen (every publish records the whole
+ * catalogue as seen). Custom specialties (not built in) and ones the app has no default for are never touched.
+ * Result: specialty id -> tool ids, only for specialties that gain something.
+ */
+export function newDefaultTools(doc: Pick<ContentDoc, 'specialties' | 'seenWidgets'>): Record<string, string[]> {
+  const seen = seenToolIds(doc);
+  const known = new Set<string>(KNOWN_WIDGET_IDS);
+  const out: Record<string, string[]> = {};
+  for (const [id, item] of Object.entries(doc.specialties.items)) {
+    const defaults = DEFAULT_SPECIALTY_ITEMS[id];
+    if (!item.builtIn || !defaults) continue;
+    const have = new Set(item.widgets);
+    const room = Math.max(0, CONTENT_LIMITS.widgets.max - item.widgets.length);
+    const gain = defaults.widgets.filter((w) => known.has(w) && !seen.has(w) && !have.has(w)).slice(0, room);
+    if (gain.length > 0) out[id] = gain;
+  }
+  return out;
+}
+
+export interface RolloutResult<T> {
+  doc: T;
+  /** Specialty id -> the tool ids that were added to it (empty when nothing was). */
+  added: Record<string, string[]>;
+}
+
+/**
+ * Apply `newDefaultTools`: append the new default tools to the built-in specialties of a published document and record the whole
+ * catalogue as seen (so a tool the owner then removes and publishes is not added again). When nothing is new the SAME document
+ * object is returned untouched. Pure; the input is never changed.
+ */
+export function withNewDefaultTools<T extends Pick<ContentDoc, 'specialties' | 'seenWidgets'>>(doc: T): RolloutResult<T> {
+  const added = newDefaultTools(doc);
+  const ids = Object.keys(added);
+  if (ids.length === 0) return { doc, added };
+  const items = { ...doc.specialties.items };
+  for (const id of ids) items[id] = { ...items[id]!, widgets: [...items[id]!.widgets, ...added[id]!] };
+  return { doc: stampSeenWidgets({ ...doc, specialties: { ...doc.specialties, items } }), added };
 }
 
 /** A valid, mostly empty specialty for the editor's "New specialty" button. */

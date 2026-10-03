@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultContentDoc, type ContentDoc } from '@casecapture/shared';
+import { defaultContentDoc, KNOWN_WIDGET_IDS, type ContentDoc } from '@casecapture/shared';
 import { BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/catalog';
 import { listSpecialties, resolveSpecialty, standardSpecialty } from '@/features/content/merge';
 import type { CustomTemplate } from '@/storage/db';
@@ -45,6 +45,7 @@ describe('which version of a specialty is used', () => {
       d.specialties.items.ortho!.name = { en: 'Orthodontics Plus', ar: 'تقويم بلس' };
       d.specialties.items.ortho!.titles.problem = 'Diagnosis';
       d.specialties.items.ortho!.widgets = ['teeth'];
+      d.seenWidgets = [...KNOWN_WIDGET_IDS]; // published after the newest tools: a shortened list is the owner's choice
     });
     const sp = resolveSpecialty('ortho', doc, [templateOf('ortho', ['Mine'])]);
     expect(sp).toMatchObject({ name: 'Orthodontics Plus', nameAr: 'تقويم بلس', widgets: ['teeth'], findings: ['Mine'] });
