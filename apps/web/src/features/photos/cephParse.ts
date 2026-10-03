@@ -44,7 +44,16 @@ export type CephFlag =
   /** Could be more than one of the numbers on the row. */
   | 'ambiguous'
   /** ANB does not equal SNA - SNB. */
-  | 'inconsistent-anb';
+  | 'inconsistent-anb'
+  /** The second reading of the value cell disagrees with the first (both are kept as alternatives). */
+  | 'reread-mismatch'
+  /** The measurement name was recognised by close resemblance, not exactly. */
+  | 'fuzzy-label'
+  /** Several units are possible for this number and the report prints none. */
+  | 'unit-unsure';
+
+/** How a value was double-checked: a real PDF text layer, two independent readings that agree, or arithmetic on the row. */
+export type CephVerified = 'exact-text' | 'two-reads' | 'arith' | 'none';
 
 export type CephLevel = 'high' | 'medium' | 'low';
 
@@ -58,6 +67,27 @@ export interface CephReading {
   flags: CephFlag[];
   /** The text row it came from (for the dentist to compare with the report). */
   source: string;
+  /** How the value was double-checked. Plain text and single reads are 'none'. */
+  verified: CephVerified;
+  /** Whether the measurement NAME was matched exactly or by close resemblance (fuzzy: never pre-ticked). */
+  labelMatch: 'exact' | 'fuzzy';
+  /** Other values the cell may hold (the second reading, a repaired degree sign ...), best first. */
+  alternatives?: number[];
+  /** The row (label to last cell) in the pixels of the source picture / PDF page: for the "what was read" strip. */
+  box?: CephBox;
+  /** The value cell itself, same pixel space. */
+  cell?: CephBox;
+  /** Page of the document (0-based). */
+  page?: number;
+  /** Which opened document it came from; set by the review dialog when it reads several inputs. */
+  docId?: number;
+}
+
+export interface CephBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export interface CephParse {
@@ -67,6 +97,20 @@ export interface CephParse {
   /** How many measurements were found (a derived ANB counts). */
   found: number;
   total: number;
+  /** Diagnostics of a document read (absent for plain text). */
+  stats?: CephReadStats;
+}
+
+export interface CephReadStats {
+  /** Engine passes made and engine time (ms). */
+  passes: number;
+  ms: number;
+  /** The table as the survey found it (page pixels), when it was found. */
+  tableBox?: CephBox | null;
+  /** Tilt that was corrected, degrees. */
+  skew?: number;
+  /** True when the words came from a PDF text layer (no engine at all). */
+  textLayer?: boolean;
 }
 
 const UNITS: Record<CephKey, CephReading['unit']> = {
@@ -471,7 +515,7 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
       let confidence = pick.base * (0.6 + 0.4 * (ocr / 100));
       if (pick.flags.includes('equals-norm')) confidence -= 6;
       confidence = Math.max(1, Math.min(100, Math.round(confidence)));
-      found.push({ key, value: Math.round(pick.value * 100) / 100, unit: UNITS[key], confidence, level: levelOf(confidence), flags: pick.flags, source: row.text.trim() });
+      found.push({ key, value: Math.round(pick.value * 100) / 100, unit: UNITS[key], confidence, level: levelOf(confidence), flags: pick.flags, source: row.text.trim(), verified: 'none', labelMatch: 'exact' });
     };
 
     // "SNA / SNB / ANB   82 / 79 / 3": several names, then as many numbers in the same order.
@@ -506,7 +550,7 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
       if (pick) {
         const ocr = avgConf(next, pick.start, pick.end);
         const confidence = Math.max(1, Math.min(100, Math.round(pick.base * 0.9 * (0.6 + 0.4 * (ocr / 100)))));
-        found.push({ key: h.key, value: Math.round(pick.value * 100) / 100, unit: UNITS[h.key], confidence, level: levelOf(confidence), flags: pick.flags, source: `${row.text.trim()} ${next.text.trim()}` });
+        found.push({ key: h.key, value: Math.round(pick.value * 100) / 100, unit: UNITS[h.key], confidence, level: levelOf(confidence), flags: pick.flags, source: `${row.text.trim()} ${next.text.trim()}`, verified: 'none', labelMatch: 'exact' });
       }
     });
   });
@@ -558,4 +602,52 @@ export function finish(all: CephReading[]): CephParse {
 
   const readings = CEPH_KEYS.map((k) => best.get(k)).filter((r): r is CephReading => !!r);
   return { readings, derivedAnb, found: readings.length + (derivedAnb !== undefined ? 1 : 0), total: CEPH_KEYS.length };
+}
+
+/**
+ * Put the readings of a second picture (or a second read of the same one) together with those found before. Per measurement: a verified
+ * value is never replaced by an unverified one; between two of the same standing the more confident wins; when both are verified but
+ * differ, the earlier one stays and the other becomes an alternative with a 'reread-mismatch' flag.
+ */
+export function mergeCephParses(base: CephParse | undefined, add: CephParse): CephParse {
+  if (!base) return add;
+  const rank = (r: CephReading) => (r.verified !== 'none' ? 1 : 0);
+  const out = new Map<CephKey, CephReading>(base.readings.map((r) => [r.key, r]));
+  for (const r of add.readings) {
+    const have = out.get(r.key);
+    if (!have) {
+      out.set(r.key, r);
+      continue;
+    }
+    if (Math.abs(have.value - r.value) < 0.05) {
+      // the same value read twice: trust grows, keep the better-verified copy
+      const keep = rank(r) > rank(have) || (rank(r) === rank(have) && r.confidence > have.confidence) ? r : have;
+      const c = Math.min(100, Math.max(have.confidence, r.confidence) + 4);
+      out.set(r.key, { ...keep, confidence: c, level: levelOf(c) });
+      continue;
+    }
+    if (rank(r) > rank(have) || (rank(r) === rank(have) && r.confidence > have.confidence + 10)) {
+      out.set(r.key, { ...r, alternatives: uniqueAlt([have.value, ...(r.alternatives ?? [])], r.value) });
+    } else if (rank(have) === 1 && rank(r) === 1) {
+      out.set(r.key, { ...have, flags: have.flags.includes('reread-mismatch') ? have.flags : [...have.flags, 'reread-mismatch'], alternatives: uniqueAlt([r.value, ...(have.alternatives ?? [])], have.value) });
+    } else {
+      out.set(r.key, { ...have, alternatives: uniqueAlt([r.value, ...(have.alternatives ?? [])], have.value) });
+    }
+  }
+  const readings = CEPH_KEYS.map((k) => out.get(k)).filter((r): r is CephReading => !!r);
+  const derivedAnb = add.derivedAnb ?? base.derivedAnb;
+  const hasAnb = readings.some((r) => r.key === 'anb');
+  return {
+    readings,
+    derivedAnb: hasAnb ? undefined : derivedAnb,
+    found: readings.length + (!hasAnb && derivedAnb !== undefined ? 1 : 0),
+    total: CEPH_KEYS.length,
+    stats: add.stats ?? base.stats,
+  };
+}
+
+function uniqueAlt(list: number[], not: number): number[] {
+  const out: number[] = [];
+  for (const v of list) if (Math.abs(v - not) >= 0.05 && !out.some((o) => Math.abs(o - v) < 0.05)) out.push(v);
+  return out;
 }
