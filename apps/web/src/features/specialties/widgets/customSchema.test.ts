@@ -104,7 +104,11 @@ describe('edited norms', () => {
   it('is edited exactly once, per template revision, and never touches the shared schema', () => {
     const a = effectiveTool(s, 'ceph');
     expect(effectiveTool(s, 'ceph')).toBe(a);
-    expect(effectiveTool(sp(structuredClone(edited)), 'ceph')).not.toBe(a); // a saved template is a new revision
+    // the same settings read again from the database (new objects) build nothing twice; changed settings are a new revision
+    expect(effectiveTool(sp(structuredClone(edited)), 'ceph')).toBe(a);
+    const changed = structuredClone(edited);
+    changed.tools[0]!.edits!.sna = { norm: { mean: 85, sd: 2 } };
+    expect(effectiveTool(sp(changed), 'ceph')).not.toBe(a);
     expect(WIDGET_SCHEMAS.ceph).toBe(ceph);
     expect(ceph.normSet).toBeUndefined();
     expect(normsEditedFor(s, 'ceph')).toBe(true);

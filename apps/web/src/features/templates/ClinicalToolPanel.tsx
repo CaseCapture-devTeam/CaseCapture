@@ -198,7 +198,7 @@ function NormsSection({ tool, schema, cfg, change, issues, lang }: { tool: strin
     <section aria-labelledby={titleId} className="flex flex-col gap-3">
       <SubTitle
         id={titleId}
-        title={t('specialtyTemplates.clinical.panel.norms')}
+        title={t('specialtyTemplates.clinical.panel.normalValues')}
         hint={t('specialtyTemplates.clinical.panel.normsHint')}
         aside={
           anyEdit && (

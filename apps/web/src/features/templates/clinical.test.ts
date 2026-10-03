@@ -379,6 +379,24 @@ describe('usage events never carry what the dentist typed', () => {
   });
 });
 
+describe('suggestion chips with a clinical section', () => {
+  it('still resolve a problem column by its slot when the dentist also moved columns', async () => {
+    const s = createTemplateSession({ delay: 10, now: () => 5_000_000, track: () => undefined });
+    await s.getState().open('ortho');
+    s.getState().edit((d) => ({ ...d, problem: [...d.problem.slice(2), ...d.problem.slice(0, 2)], clinical: setToolOn(configOf(d.clinical, ORTHO), 'ceph', false) }));
+    await s.getState().close();
+    await useSpecialties.getState().load();
+    const sp = getSpecialty('ortho');
+    expect(sp.clinical).toBeDefined();
+    const idx = sp.problem.findIndex((c) => c.label === 'Skeletal');
+    expect(idx).not.toBe(1); // moved...
+    const { placementOf } = await import('@/features/specialties/widgets/suggest');
+    const { blankCase } = await import('@/features/cases/repo');
+    const p = placementOf(blankCase(sp), sp, { id: 'x', target: 'problem', hint: ['Skeletal'], text: 'Class II skeletal', flag: false, from: [] })!;
+    expect(p).toMatchObject({ where: 'Skeletal', index: idx, slot: '1', field: 'ortho|problem.1' }); // ...and still its own slot
+  });
+});
+
 describe('a tool that is switched off for the template', () => {
   it('proposals and typed inputs keep working: the missing input is named, and a value the case does hold still flows', () => {
     const complexity = WIDGET_SCHEMAS.caseComplexity!;

@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_GLOBAL_FEATURES, type LicenceClaims } from '@casecapture/shared';
+import { DEFAULT_GLOBAL_FEATURES, defaultContentDoc, type LicenceClaims } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
@@ -357,6 +357,44 @@ describe('own fields', () => {
     expect(toolSetting(cfg(), 'shade')!.own!.map((o) => o.label)).toEqual(['Second', 'First']);
     await click(button(/^Remove field Second$/));
     expect(toolSetting(cfg(), 'shade')!.own!.map((o) => o.label)).toEqual(['First']);
+  });
+});
+
+describe('the standard tool list was updated by the owner', () => {
+  async function withUpdate() {
+    await open();
+    await click(button(/Remove Case complexity from the Clinical step/));
+    await vi.waitFor(async () => expect((await db.templates.get('ortho'))?.clinical).toBeDefined());
+    await act(async () => useTemplateSession.getState().close());
+    await act(async () => root!.unmount());
+    host!.remove();
+    root = host = null;
+    const d = defaultContentDoc();
+    d.specialties.items.ortho!.widgets = [...d.specialties.items.ortho!.widgets, 'tmdExam'];
+    useContent.setState({ doc: { ...d, version: 2, publishedAt: '2026-01-01T00:00:00.000Z' } });
+    await open();
+    await vi.waitFor(() => expect(text()).toContain('The standard version was updated'));
+  }
+
+  it('names the new tool, and "Add the new items" brings it in switched on without touching the dentist’s choices', async () => {
+    await withUpdate();
+    await click(button(/See what changed/));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('What changed in the standard Orthodontics'));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('Clinical tools');
+    expect(dialog.textContent).toContain('Jaw joint exam');
+    await click([...dialog.querySelectorAll('button')].find((b) => /^Close$/.test(b.textContent ?? '')));
+    await click(button(/Add the new items to mine/));
+    await vi.waitFor(() => expect(text()).not.toContain('The standard version was updated'));
+    await vi.waitFor(() => expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'tmdExam']));
+  });
+
+  it('"Keep mine" keeps the list; the new tool stays available under the other tools', async () => {
+    await withUpdate();
+    await click(button(/^Keep mine$/));
+    await vi.waitFor(() => expect(text()).not.toContain('The standard version was updated'));
+    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph']);
+    expect(host!.querySelector('[data-other-tool="tmdExam"]')).toBeTruthy();
   });
 });
 

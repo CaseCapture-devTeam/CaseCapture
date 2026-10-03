@@ -3,7 +3,7 @@
  * (the form, the Clinical step, the exports, the steps' "done" state), so a template's settings apply everywhere or nowhere.
  *
  *  - `effectiveTool(sp, id)`: the tool with the template's settings applied, built ONCE per template revision (cached on the
- *    template's `clinical` object, which is replaced whenever the template is saved) and never touching the shared tool.
+ *    template's settings object, and by their content, so reading the same saved row again builds nothing) and never touching the shared tool.
  *  - `toolIdsForExport` / `toolIdsForStep`: which tools a case shows and exports. A template that dropped a tool still shows and exports
  *    it for a case that holds data for it (`removedWithData`), so nothing a dentist entered ever disappears.
  *
@@ -19,8 +19,6 @@ import { langOf, type ClinicalTool, type WidgetDef, type WidgetPage, type Widget
 type WithClinical = Pick<Specialty, 'widgets'> & { clinical?: ClinicalConfig };
 
 const OWN_PAGE_TITLE = { en: 'My fields', ar: 'حقولي' } as const;
-
-const cache = new WeakMap<ClinicalConfig, Map<string, { base: ClinicalTool; built: ClinicalTool; effective: Effective }>>();
 
 const settingHasEffect = (s: ToolSetting | undefined): s is ToolSetting => !!s && !!(s.hide?.length || s.sets?.length || (s.edits && Object.keys(s.edits).length) || s.own?.length);
 
@@ -75,21 +73,42 @@ function build(base: ClinicalTool, s: ToolSetting): { built: ClinicalTool; effec
   return { built, effective };
 }
 
-/** The tool as this specialty uses it: the shared tool, or (when the template has settings for it) a version built once per template revision. `undefined` while it is not loaded. */
+type Entry = { base: ClinicalTool; built: ClinicalTool; effective: Effective };
+
+/** Fast path: the settings object of a loaded template row. */
+const bySetting = new WeakMap<ToolSetting, Entry>();
+/**
+ * Second path: the same settings read again from the database (a saved row comes back as new objects) build nothing twice. Keyed by
+ * tool and the settings themselves; small, because a dentist has a handful of customised tools.
+ */
+const bySignature = new Map<string, Entry>();
+const SIGNATURE_CAP = 64;
+
+function entryOf(base: ClinicalTool, s: ToolSetting): Entry | undefined {
+  const fast = bySetting.get(s);
+  if (fast && fast.base === base) return fast;
+  const key = `${s.id}|${JSON.stringify(s)}`;
+  let hit = bySignature.get(key);
+  if (!hit || hit.base !== base) {
+    const made = build(base, s);
+    if (!made) return undefined;
+    hit = { base, ...made };
+    bySignature.delete(key);
+    bySignature.set(key, hit);
+    if (bySignature.size > SIGNATURE_CAP) bySignature.delete(bySignature.keys().next().value as string);
+  }
+  bySetting.set(s, hit);
+  return hit;
+}
+
+/** The tool as this specialty uses it: the shared tool, or (when the template has settings for it) a version built once per template revision. `undefined` while the tool is not loaded. */
 export function effectiveTool(sp: Pick<WithClinical, 'clinical'> | undefined, id: string): ClinicalTool | undefined {
   const base = toolOf(id);
   const cfg = sp?.clinical;
   if (!base || !cfg) return base;
   const s = toolSetting(cfg, id);
   if (!settingHasEffect(s)) return base;
-  let per = cache.get(cfg);
-  if (!per) cache.set(cfg, (per = new Map()));
-  const hit = per.get(id);
-  if (hit && hit.base === base) return hit.built;
-  const made = build(base, s);
-  if (!made) return base;
-  per.set(id, { base, ...made });
-  return made.built;
+  return entryOf(base, s)?.built ?? base;
 }
 
 /** The effective schema of a tool for this specialty, or `fallback` when there is nothing to apply (or the tool is unknown). */
@@ -103,8 +122,7 @@ export function normsEditedFor(sp: Pick<WithClinical, 'clinical'> | undefined, i
   const cfg = sp?.clinical;
   const s = toolSetting(cfg, id);
   if (!base?.schema || !cfg || !settingHasEffect(s)) return false;
-  effectiveTool(sp, id);
-  return cache.get(cfg)?.get(id)?.effective.normsEdited ?? false;
+  return entryOf(base, s)?.effective.normsEdited ?? false;
 }
 
 /** Does this tool hold anything the dentist entered, read with the template's schema (own fields count)? */
