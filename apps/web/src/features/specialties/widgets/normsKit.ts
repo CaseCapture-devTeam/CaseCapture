@@ -1,24 +1,14 @@
 /**
- * Shared pieces of the norm files (`norms.ts`, `norms.perio.ts`, `norms.implant.ts`, `norms.endo.ts`, `norms.more.ts`):
+ * Shared pieces of the tool files (`tools/*.tool.ts`) and their norm files:
  * the three chip makers, the row type of the review document and the function that turns a field into review rows.
  * Nothing clinical lives here; every number and sentence is in the norm files, so the owner reads them in one list
  * (`docs/clinical-norms.md`, generated from them).
  */
-import type { Band, Field, NumberField, Sug } from './schema';
+import { isNormTable } from './context';
+import type { Band, Field, NormValue, NumberField, Sug } from './schema';
 
-/** Which widget a review row belongs to. */
-export type NormWidget =
-  | 'ceph'
-  | 'orthoAnalysis'
-  | 'perioChart'
-  | 'implantSite'
-  | 'canals'
-  | 'shade'
-  | 'medicalRisk'
-  | 'pedoRisk'
-  | 'smileDesign'
-  | 'tmdExam'
-  | 'sleepScreen';
+/** Which widget a review row belongs to: a tool id (see `registry.ts`; a test checks every row names a registered tool). */
+export type NormWidget = string;
 
 export interface NormRow {
   widget: NormWidget;
@@ -39,10 +29,13 @@ export const plan = (hint: string, text: string): Sug => ({ target: 'plan', hint
 
 export const num = (n: number) => String(Math.round(n * 1000) / 1000);
 
+const valueText = (n: NormValue) => ('mean' in n ? `${num(n.mean)} ± ${num(n.sd)}` : `${num(n.low)} to ${num(n.high)}`);
+
 export function condText(c: Band['when'], at: Band['at'], norm: NumberField['norm']): string {
   if (at) {
     if (!norm) return at;
-    const [lo, hi] = 'mean' in norm ? [norm.mean - norm.sd, norm.mean + norm.sd] : [norm.low, norm.high];
+    const n = isNormTable(norm) ? norm.general : norm;
+    const [lo, hi] = 'mean' in n ? [n.mean - n.sd, n.mean + n.sd] : [n.low, n.high];
     return at === 'low' ? `below ${num(lo)}` : at === 'high' ? `above ${num(hi)}` : `${num(lo)} to ${num(hi)}`;
   }
   const parts: string[] = [];
@@ -69,18 +62,23 @@ export function describeField(widget: NormWidget, f: Field, prefix = ''): NormRo
     case 'number':
     case 'computed': {
       const norm = f.norm;
+      if (norm && isNormTable(norm)) {
+        const who = (r: (typeof norm.rules)[number]) => [r.sex, r.ageFrom !== undefined || r.ageTo !== undefined ? `age ${r.ageFrom ?? 0}–${r.ageTo ?? '…'}` : ''].filter(Boolean).join(' ');
+        notes.unshift(`General norm (used when the patient's sex or age is not on the case): ${valueText(norm.general)}. By patient: ${norm.rules.map((r) => `${who(r)} ${valueText(r.norm)}`).join('; ')}.`);
+      }
       if (f.kind === 'computed') notes.unshift(f.readOnly ? 'Worked out from other entries; never typed.' : `Calculated from ${f.from.join(' and ')} when left empty${f.key === 'anb' ? ' (ANB = SNA − SNB)' : ''}.`);
       return [
         {
           ...base,
           unit: f.unit ?? '',
-          normal: norm ? ('mean' in norm ? `${num(norm.mean)} ± ${num(norm.sd)}` : `${num(norm.low)} to ${num(norm.high)}`) : '',
+          normal: norm ? valueText(isNormTable(norm) ? norm.general : norm) : '',
           rules: (f.bands ?? []).map((b) => ({ when: condText(b.when, b.at, norm), text: b.label.en, status: b.tone ?? b.at ?? '', chips: (b.suggest ?? []).map(chipText) })),
           notes,
         },
       ];
     }
     case 'select':
+    case 'proposal':
       return [{ ...base, unit: '', normal: '', rules: f.options.map((o) => ({ when: o.value, text: o.label.en, status: o.tone ?? '', chips: (o.suggest ?? []).map(chipText) })), notes }];
     case 'score':
       return [

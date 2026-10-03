@@ -2,16 +2,16 @@
  * Slides for the widgets that are lists of groups: one slide per planned implant site, one per treated tooth (a canal matrix with
  * the tooth-level facts under it). Built from the same readings the form shows, so a flagged value is flagged the same way.
  */
-import { both, groupHasContent, interpret, pick, readingTable, type FieldResult, type GroupReading, type Lang, type L10n, type RepeatField, type WidgetCell, type WidgetSchema } from './schema';
-import type { WidgetPage } from './defs';
+import { both, groupHasContent, interpret, pick, readingTable, type ReadContext, type FieldResult, type GroupReading, type Lang, type L10n, type RepeatField, type WidgetCell, type WidgetSchema } from './schema';
+import type { WidgetPage } from './tool';
 
 const repeatOf = (schema: WidgetSchema): RepeatField | undefined => schema.sections.flatMap((s) => [...s.fields]).find((f): f is RepeatField => f.kind === 'repeat');
 
 /** One slide per planned site: the site's own measurements, margins and plan, with flagged values drawn red. */
-export function implantPages(schema: WidgetSchema, data: unknown, lang: Lang): WidgetPage[] {
+export function implantPages(schema: WidgetSchema, data: unknown, lang: Lang, rc?: ReadContext): WidgetPage[] {
   const rep = repeatOf(schema);
   if (!rep) return [];
-  const reading = interpret(schema, data);
+  const reading = interpret(schema, data, rc);
   return (reading.groups[rep.key] ?? [])
     .filter(groupHasContent)
     .map((g) => ({ suffix: pick(g.heading, lang), table: readingTable(rep.fields.filter((f) => f.key !== 'tooth'), g, lang, g.notes) }))
@@ -43,11 +43,11 @@ function toothFacts(g: GroupReading, lang: Lang): string {
 }
 
 /** One slide per treated tooth: a row per canal (columns nobody filled are left out) and the tooth-level facts under it. */
-export function canalPages(schema: WidgetSchema, data: unknown, lang: Lang): WidgetPage[] {
+export function canalPages(schema: WidgetSchema, data: unknown, lang: Lang, rc?: ReadContext): WidgetPage[] {
   const rep = repeatOf(schema);
   const canalRep = rep?.fields.find((f): f is RepeatField => f.kind === 'repeat');
   if (!rep || !canalRep) return [];
-  const reading = interpret(schema, data);
+  const reading = interpret(schema, data, rc);
   const pages: WidgetPage[] = [];
   for (const g of (reading.groups[rep.key] ?? []).filter(groupHasContent)) {
     const canals = (g.groups[canalRep.key] ?? []).filter((c) => c.filled > 0);

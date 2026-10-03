@@ -5,10 +5,14 @@
  *   - a reading of the values: status, wording, findings       ({@link interpret}),
  *   - a table for slides and the web page                      ({@link toTable}),
  *   - chips to add to the problem list / plan / findings       ({@link suggestions}).
- * Pure and fully typed: no React, no DOM, no storage. All clinical numbers live in `norms.ts`, not here.
+ * Pure and fully typed: no React, no DOM, no storage. All clinical numbers live in the tool files (`tools/<id>.tool.ts`), not here.
  */
-import { z } from 'zod';
 import { compareFdi, isValidFdi } from './teeth/numbering';
+import { resolveNorm, type PatientInfo, type ReadContext } from './context';
+import { resolveInputs, type InputRefs, type Inputs } from './inputs';
+
+export type { InputType, PatientInfo, ReadContext, Sex } from './context';
+export type { InputRef, InputRefs, Inputs } from './inputs';
 
 export type Lang = 'en' | 'ar';
 /** Wording in both languages. Clinical terms may stay English inside the Arabic text (owner decision). */
@@ -60,9 +64,36 @@ export interface Band {
   /** Overrides the status the norm would give. */
   tone?: Tone;
   suggest?: readonly Sug[];
+  /**
+   * An extra condition on the field's declared `inputs` (a choice of this tool, a value of another tool). Used with `when` / `at`
+   * (both must hold); when an input is missing the band is skipped and the result says which input is missing.
+   */
+  given?: (x: Inputs) => boolean;
 }
 
-export type Norm = { mean: number; sd: number } | { low: number; high: number };
+/** One norm: `mean ± sd` or a `low` to `high` range. */
+export type NormValue = { mean: number; sd: number } | { low: number; high: number };
+
+/** One line of a norm lookup: this norm applies to patients of this sex and/or in this age band (`ageFrom` ≤ age < `ageTo`, in years). */
+export interface NormRule {
+  sex?: 'male' | 'female';
+  ageFrom?: number;
+  ageTo?: number;
+  norm: NormValue;
+  /** Says who the norm is for ("male, 12–15 years"); made up from the rule when left out. */
+  label?: L10n;
+}
+
+/**
+ * A norm that depends on the patient: the first rule that fits the case's patient details wins; when none fits (or the sex / age is
+ * not on the case) the `general` norm is used and the form says "general norm".
+ */
+export interface NormTable {
+  general: NormValue;
+  rules: readonly NormRule[];
+}
+
+export type Norm = NormValue | NormTable;
 
 interface FieldBase {
   key: string;
@@ -88,13 +119,19 @@ export interface NumberField extends FieldBase {
   decimals?: number;
   norm?: Norm;
   bands?: readonly Band[];
+  /** Typed inputs the bands (`Band.given`) or a calculation read: this tool's own choices and numbers, or values of another tool. */
+  inputs?: InputRefs;
 }
 
 /** Derived from other fields; used only while the dentist has not typed a value of their own. */
 export interface ComputedField extends Omit<NumberField, 'kind'> {
   kind: 'computed';
   from: readonly string[];
-  compute: (v: Record<string, number | undefined>) => number | undefined;
+  /**
+   * `v` holds the numbers typed in this tool (for the keys in `from`); `x` holds the declared `inputs`. When any required input is
+   * missing `compute` is not called and the result names what is missing: nothing is ever guessed.
+   */
+  compute: (v: Record<string, number | undefined>, x: Inputs) => number | undefined;
   /** Never typed by the dentist and never stored: always worked out (a BMI, a bone margin). Shown as a read-only line. */
   readOnly?: boolean;
 }
@@ -172,12 +209,49 @@ export interface RepeatField extends FieldBase {
   review?: (values: Record<string, unknown>, siblings: readonly Record<string, unknown>[]) => readonly GroupNote[];
 }
 
-export type Field = NumberField | ComputedField | SelectField | ScoreField | ToothPickerField | TextField | RepeatField;
+/** How the dentist settled a proposed value. `chosen`: there was no suggestion at the time. */
+export type ProposalDecision = 'accepted' | 'overridden' | 'chosen';
+
+/** What is stored for a proposal field: ALWAYS the dentist's choice, plus how it came about. */
+export interface StoredProposal {
+  value: string;
+  decision: ProposalDecision;
+  /** What the app suggested when the dentist decided (absent when it had nothing to suggest). */
+  suggested?: string;
+}
+
+/**
+ * A classification the app PROPOSES and the dentist CONFIRMS ("Suggested: Grade B, because bone loss / age = 0.6").
+ * `propose` runs on the declared `inputs` only when all required ones are there. The suggestion is shown, never stored by itself:
+ * the stored value is the dentist's choice (accepted with one tap, or another option) and exports print that choice only.
+ */
+export interface ProposalField extends FieldBase {
+  kind: 'proposal';
+  options: readonly SelectOption[];
+  inputs: InputRefs;
+  propose: (x: Inputs, ctx: ReadContext | undefined) => { value: string; reason: L10n } | undefined;
+}
+
+export type Field = NumberField | ComputedField | SelectField | ScoreField | ToothPickerField | TextField | RepeatField | ProposalField;
 
 export interface Section {
   id: string;
   title: L10n;
   fields: readonly Field[];
+}
+
+/**
+ * A named group of measurements of one tool (a cephalometric analysis: Steiner, Tweed…). A measurement in several sets keeps ONE key and
+ * one stored value. A field of the tool that is in no set is always shown. Values of sets the dentist did not choose are kept, never
+ * deleted; they only stay out of the form, the readings and the exports.
+ */
+export interface AnalysisSet {
+  id: string;
+  label: L10n;
+  /** Keys of the tool's top-level fields that belong to this set. */
+  fields: readonly string[];
+  /** Where the set comes from (for docs/clinical-norms.md). */
+  source?: string;
 }
 
 export interface WidgetSchema {
@@ -189,8 +263,12 @@ export interface WidgetSchema {
   /** Named analysis the norms come from, for the footnote under the form. */
   standard?: L10n;
   sections: readonly Section[];
+  /** Several named analyses over the same fields; the dentist ticks which ones to use (see {@link AnalysisSet}). */
+  sets?: readonly AnalysisSet[];
+  /** The sets that are on until the dentist chooses. Default: the first set. */
+  defaultSets?: readonly string[];
   /** Whole-widget reviews that need several fields at once (a risk band, "consistent with myalgia", missing items). */
-  review?: (data: Record<string, unknown>) => readonly GroupNote[];
+  review?: (data: Record<string, unknown>, ctx?: ReadContext) => readonly GroupNote[];
 }
 
 /* ---------------------------------------------------------------- numbers */
@@ -232,110 +310,267 @@ export function condMatches(c: Cond, v: number): boolean {
 
 /* ---------------------------------------------------------------- stored data */
 
-/** What is stored on the case for one widget: a version, the field values, and any keys this app does not know. */
-export type WidgetData = { formatVersion: number; _dismissed?: string[] } & Record<string, unknown>;
+/**
+ * What is stored on the case for one tool: a version, the field values, the dentist's choices about the tool and any keys this app does
+ * not know (kept untouched, so data written by a newer version or a customised template survives a load and save).
+ */
+export type WidgetData = {
+  formatVersion: number;
+  _dismissed?: string[];
+  /** The analysis sets the dentist ticked. Missing = the tool's default sets. Values of unticked sets stay in the data. */
+  _sets?: string[];
+  /** The set of norms the readings were interpreted with. Missing = {@link STANDARD_NORM_SET}. */
+  _normSet?: string;
+  /** Values that could not be used (outside the allowed range, a choice that does not exist…), kept exactly as they were. */
+  _flagged?: Record<string, unknown>;
+} & Record<string, unknown>;
 
+/** The norms of docs/clinical-norms.md. A dentist's own norms get another name (a later Settings tab). */
+export const STANDARD_NORM_SET = 'standard';
+
+const META_KEYS = new Set(['formatVersion', '_dismissed', '_sets', '_normSet', '_flagged']);
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const GROUP_ID = /^[\w-]{1,40}$/;
 /** Largest number of groups kept in one list when a field gives no `max`. */
 const DEFAULT_GROUPS = 40;
 
-/** Groups of a repeat: each keeps its `id` (made up from its place when it has none), its field values and any simple unknown keys. */
-function coerceGroups(f: RepeatField, raw: unknown): unknown {
-  const list = Array.isArray(raw) ? raw : [];
+/** A copy of any stored value that is plain JSON (what unknown keys are made of); undefined for anything else. */
+function jsonSafe(v: unknown, depth = 0): unknown {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (depth > 12) return undefined;
+  if (Array.isArray(v)) return v.map((x) => jsonSafe(x, depth + 1) ?? null);
+  if (isRecord(v)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) {
+      if (k === '__proto__') continue;
+      const y = jsonSafe(x, depth + 1);
+      if (y !== undefined) out[k] = y;
+    }
+    return out;
+  }
+  return undefined;
+}
+
+const safeRecord = (v: unknown): Record<string, unknown> => (isRecord(v) ? (jsonSafe(v) as Record<string, unknown>) : {});
+
+/** One field read from what was stored: the clean value (if any), and whatever part of the stored value could not be used. */
+interface Coerced {
+  value?: unknown;
+  rejected?: unknown;
+}
+
+const isEmptyRaw = (raw: unknown): boolean => raw === undefined || raw === null || (typeof raw === 'string' && !raw.trim());
+
+/** Groups of a repeat: each keeps its `id` (made up from its place when it has none), its field values and EVERY other key it holds. */
+function coerceGroups(f: RepeatField, raw: unknown): Coerced {
+  if (raw === undefined || raw === null) return {};
+  if (!Array.isArray(raw)) return { rejected: [jsonSafe(raw) ?? null] };
   const groups: Record<string, unknown>[] = [];
+  const rejected: unknown[] = [];
   const seen = new Set<string>();
-  const known = new Set(['id', ...f.fields.map((x) => x.key)]);
-  for (const item of list) {
-    if (groups.length >= (f.max ?? DEFAULT_GROUPS)) break;
-    if (!isRecord(item)) continue;
+  const known = new Set(['id', '_flagged', ...f.fields.map((x) => x.key)]);
+  for (const item of raw) {
+    if (!isRecord(item) || groups.length >= (f.max ?? DEFAULT_GROUPS)) {
+      // not a group, or beyond the maximum: kept aside, never thrown away
+      const safe = jsonSafe(item);
+      if (safe !== undefined) rejected.push(safe);
+      continue;
+    }
     let id = typeof item.id === 'string' && GROUP_ID.test(item.id) ? item.id : `g${groups.length + 1}`;
     while (seen.has(id)) id += 'x';
     seen.add(id);
     const g: Record<string, unknown> = { id };
-    for (const [k, v] of Object.entries(item)) if (!known.has(k) && (typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 200))) g[k] = v;
-    for (const sub of f.fields) {
-      const v = coerceField(sub, item[sub.key]);
-      if (v !== undefined) g[sub.key] = v;
+    for (const [k, v] of Object.entries(item)) {
+      if (known.has(k) || k === '__proto__') continue;
+      const y = jsonSafe(v);
+      if (y !== undefined) g[k] = y;
     }
+    const { values, flagged } = coerceKnown(f.fields, item, safeRecord(item._flagged));
+    Object.assign(g, values);
+    if (Object.keys(flagged).length) g._flagged = flagged;
     groups.push(g);
   }
-  return groups.length ? groups : undefined;
+  return { value: groups.length ? groups : undefined, rejected: rejected.length ? rejected : undefined };
 }
 
-function coerceField(f: Field, raw: unknown): unknown {
+function coerceField(f: Field, raw: unknown): Coerced {
   switch (f.kind) {
     case 'repeat':
       return coerceGroups(f, raw);
     case 'number':
     case 'computed': {
-      if (f.kind === 'computed' && f.readOnly) return undefined;
+      if (f.kind === 'computed' && f.readOnly) return {};
+      if (isEmptyRaw(raw)) return {};
       const n = parseNumber(raw);
-      if (n === undefined || n < f.min || n > f.max) return undefined;
-      return round(n, 3);
+      if (n === undefined || n < f.min || n > f.max) return { rejected: jsonSafe(raw) };
+      return { value: round(n, 3) };
     }
     case 'select': {
+      if (isEmptyRaw(raw)) return {};
       const valid = new Set(f.options.map((o) => o.value));
-      const list = Array.isArray(raw) ? raw : raw === undefined || raw === null ? [] : [raw];
-      const kept = [...new Set(list.map(String).filter((v) => valid.has(v)))];
-      if (!kept.length) return undefined;
-      return f.multi ? kept : kept[0];
+      const list = Array.isArray(raw) ? raw : [raw];
+      const kept: string[] = [];
+      const bad: unknown[] = [];
+      for (const v of list) {
+        const s = String(v);
+        if (valid.has(s)) {
+          if (!kept.includes(s)) kept.push(s);
+        } else if (!(typeof v === 'string' && !v.trim())) bad.push(jsonSafe(v) ?? null);
+      }
+      if (!f.multi && kept.length > 1) bad.push(...kept.slice(1));
+      const rejected = bad.length ? (f.multi || Array.isArray(raw) ? bad : bad[0]) : undefined;
+      return { value: kept.length ? (f.multi ? kept : kept[0]) : undefined, rejected };
     }
     case 'score': {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+      if (raw === undefined || raw === null) return {};
+      if (!isRecord(raw)) return { rejected: jsonSafe(raw) };
       const on: Record<string, boolean> = {};
-      for (const it of f.items) {
-        const v = (raw as Record<string, unknown>)[it.key];
-        if (v === true || v === 'true' || v === 1 || v === '1') on[it.key] = true;
+      const bad: Record<string, unknown> = {};
+      const items = new Set(f.items.map((it) => it.key));
+      for (const [k, v] of Object.entries(raw)) {
+        if (k === '__proto__') continue;
+        if (items.has(k)) {
+          if (v === true || v === 'true' || v === 1 || v === '1') on[k] = true;
+          else if (!(v === false || v === 'false' || v === 0 || v === '0' || v === null || v === '')) bad[k] = jsonSafe(v) ?? null;
+        } else bad[k] = jsonSafe(v) ?? null;
       }
-      return Object.keys(on).length ? on : undefined;
+      return { value: Object.keys(on).length ? on : undefined, rejected: Object.keys(bad).length ? bad : undefined };
     }
     case 'toothPicker': {
-      const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[\s,;]+/) : raw === undefined || raw === null ? [] : [raw];
-      const teeth = [...new Set(list.map((t) => String(t).trim()).filter(isValidFdi))].sort(compareFdi);
-      if (!teeth.length) return undefined;
-      return f.many ? teeth : teeth.slice(0, 1);
+      if (isEmptyRaw(raw)) return {};
+      const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[\s,;]+/) : [raw];
+      const bad: unknown[] = [];
+      const good: string[] = [];
+      for (const t of list) {
+        const s = String(t).trim();
+        if (!s) continue;
+        if (isValidFdi(s)) good.push(s);
+        else bad.push(jsonSafe(t) ?? null);
+      }
+      let teeth = [...new Set(good)].sort(compareFdi);
+      if (!f.many && teeth.length > 1) {
+        bad.push(...teeth.slice(1));
+        teeth = teeth.slice(0, 1);
+      }
+      return { value: teeth.length ? teeth : undefined, rejected: bad.length ? bad : undefined };
     }
     case 'text': {
-      if (typeof raw !== 'string' && typeof raw !== 'number') return undefined;
-      const s = String(raw).trim().slice(0, f.maxLength ?? 80);
-      return s || undefined;
+      if (raw === undefined || raw === null) return {};
+      if (typeof raw !== 'string' && typeof raw !== 'number') return { rejected: jsonSafe(raw) };
+      const full = String(raw).trim();
+      if (!full) return {};
+      const cut = full.slice(0, f.maxLength ?? 80);
+      return { value: cut, rejected: cut.length < full.length ? full : undefined };
+    }
+    case 'proposal': {
+      if (isEmptyRaw(raw)) return {};
+      const valid = new Set(f.options.map((o) => o.value));
+      const rec = isRecord(raw) ? raw : { value: raw };
+      const value = typeof rec.value === 'string' ? rec.value : undefined;
+      if (value === undefined || !valid.has(value)) return { rejected: jsonSafe(raw) };
+      const decision: ProposalDecision = rec.decision === 'accepted' || rec.decision === 'overridden' ? rec.decision : 'chosen';
+      const out: StoredProposal = { value, decision };
+      if (typeof rec.suggested === 'string' && valid.has(rec.suggested) && decision !== 'chosen') out.suggested = rec.suggested;
+      return { value: out };
     }
   }
 }
 
-const parsers = new WeakMap<WidgetSchema, z.ZodType<Record<string, unknown>>>();
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** The zod parser of one widget: keeps unknown keys, coerces what it can and silently drops what it cannot. */
-export function widgetParser(def: WidgetSchema): z.ZodType<Record<string, unknown>> {
-  const hit = parsers.get(def);
-  if (hit) return hit;
-  const shape: Record<string, z.ZodType> = {
-    formatVersion: z.unknown().transform((v) => (typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : def.version)).optional(),
-    _dismissed: z.unknown().transform((v) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 200) : undefined)).optional(),
-  };
-  for (const s of def.sections) for (const f of s.fields) shape[f.key] = z.unknown().transform((v) => coerceField(f, v)).optional();
-  const parser = z.looseObject(shape) as unknown as z.ZodType<Record<string, unknown>>;
-  parsers.set(def, parser);
-  return parser;
+/**
+ * The known fields of one scope (the tool, or one group), read from what was stored. Anything a field cannot use is not lost: it is
+ * returned in `flagged` (kept as it was) and shown to the dentist as "kept but not used". A value kept earlier (`previous`) is carried on,
+ * and taken back into the field when the field accepts it now (a widened range, a new option).
+ */
+function coerceKnown(fields: readonly Field[], raw: Record<string, unknown>, previous: Record<string, unknown>): { values: Record<string, unknown>; flagged: Record<string, unknown> } {
+  const values: Record<string, unknown> = {};
+  const flagged: Record<string, unknown> = {};
+  const keys = new Set<string>();
+  for (const f of fields) {
+    keys.add(f.key);
+    const c = coerceField(f, raw[f.key]);
+    const had = previous[f.key];
+    if (c.value !== undefined) values[f.key] = c.value;
+    let rejected = c.rejected;
+    if (had !== undefined) {
+      if (f.kind === 'repeat') {
+        const list = [...(Array.isArray(had) ? had : [had]), ...(Array.isArray(rejected) ? rejected : rejected === undefined ? [] : [rejected])];
+        rejected = list.filter((x, i) => list.findIndex((y) => sameJson(x, y)) === i);
+      } else if (c.value === undefined) {
+        // nothing usable now: try again with what was kept (the schema may accept it by now)
+        const again = coerceField(f, had);
+        if (again.value !== undefined) {
+          values[f.key] = again.value;
+          rejected = rejected ?? again.rejected;
+        } else rejected = rejected ?? had;
+      } else if (Array.isArray(c.value) && Array.isArray(had)) {
+        // a list (several choices, several teeth): add back the kept entries that are accepted now
+        const again = coerceField(f, had);
+        if (Array.isArray(again.value)) values[f.key] = [...new Set([...(c.value as string[]), ...(again.value as string[])])];
+        rejected = rejected ?? again.rejected;
+      } else rejected = rejected ?? had;
+    }
+    if (rejected !== undefined) flagged[f.key] = rejected;
+  }
+  // kept values of keys this scope no longer has a field for
+  for (const [k, v] of Object.entries(previous)) if (!keys.has(k)) flagged[k] = v;
+  return { values, flagged };
 }
 
-/** Whatever is stored (undefined, an old shape, garbage) → a clean {@link WidgetData}. Never throws. */
+const allFields = (def: WidgetSchema): Field[] => def.sections.flatMap((s) => [...s.fields]);
+
+/** Whatever is stored (undefined, an old shape, garbage) → a clean {@link WidgetData}. Never throws, never loses a value (see `_flagged`). */
 export function parseWidgetData(def: WidgetSchema, raw: unknown): WidgetData {
   const empty: WidgetData = { formatVersion: def.version };
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return empty;
+  if (!isRecord(raw)) return empty;
   try {
-    const parsed = widgetParser(def).parse(raw);
+    const fields = allFields(def);
+    const known = new Set(fields.map((f) => f.key));
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(parsed)) if (v !== undefined) out[k] = v;
-    out.formatVersion = typeof out.formatVersion === 'number' ? out.formatVersion : def.version;
+    for (const [k, v] of Object.entries(raw)) {
+      if (k === '__proto__' || known.has(k) || META_KEYS.has(k)) continue;
+      const y = jsonSafe(v);
+      if (y !== undefined) out[k] = y;
+    }
+    const { values, flagged } = coerceKnown(fields, raw, safeRecord(raw._flagged));
+    Object.assign(out, values);
+    out.formatVersion = typeof raw.formatVersion === 'number' && Number.isFinite(raw.formatVersion) && raw.formatVersion >= 1 ? Math.floor(raw.formatVersion) : def.version;
+    if (Array.isArray(raw._dismissed)) out._dismissed = raw._dismissed.filter((x): x is string => typeof x === 'string').slice(0, 200);
+    if (Array.isArray(raw._sets)) out._sets = [...new Set(raw._sets.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 40))].slice(0, 40);
+    if (typeof raw._normSet === 'string' && raw._normSet.trim() && raw._normSet.length <= 40) out._normSet = raw._normSet.trim();
+    if (Object.keys(flagged).length) out._flagged = flagged;
     return out as WidgetData;
   } catch {
     return empty;
   }
 }
 
-const allFields = (def: WidgetSchema): Field[] => def.sections.flatMap((s) => [...s.fields]);
+/** The norm set a tool's data was interpreted with. */
+export const normSetOf = (data: Pick<WidgetData, '_normSet'> | undefined): string => data?._normSet ?? STANDARD_NORM_SET;
+
+/* ---------------------------------------------------------------- analysis sets */
+
+/** The ids of the sets in use: what the dentist ticked (unknown ids ignored), else the tool's default sets. [] when the tool has no sets. */
+export function activeSetIds(def: WidgetSchema, data: { _sets?: unknown } | undefined): string[] {
+  const sets = def.sets ?? [];
+  if (!sets.length) return [];
+  const ids = new Set(sets.map((s) => s.id));
+  if (Array.isArray(data?._sets)) return (data._sets as unknown[]).filter((x): x is string => typeof x === 'string' && ids.has(x));
+  const wanted = (def.defaultSets ?? [sets[0].id]).filter((id) => ids.has(id));
+  return wanted.length ? wanted : [sets[0].id];
+}
+
+/** The keys of the top-level fields to show: those in no set, and those of the sets in use. `undefined` when the tool has no sets (all fields). */
+export function activeKeys(def: WidgetSchema, data: { _sets?: unknown } | undefined): ReadonlySet<string> | undefined {
+  if (!def.sets?.length) return undefined;
+  const inSets = new Set(def.sets.flatMap((s) => s.fields));
+  const on = new Set(allFields(def).filter((f) => !inSets.has(f.key)).map((f) => f.key));
+  const chosen = new Set(activeSetIds(def, data));
+  for (const s of def.sets) if (chosen.has(s.id)) for (const k of s.fields) on.add(k);
+  return on;
+}
 
 /** Numbers the computed fields can read: the typed value of every number field of this scope (the widget, or one group). */
 function numericInputs(fields: readonly Field[], data: Record<string, unknown>): Record<string, number | undefined> {
@@ -412,7 +647,39 @@ export interface FieldResult {
   derived?: boolean;
   /** "82 ± 2°" or "1–3.5 mm". */
   normText?: string;
+  /** Only for a norm that depends on sex / age: `matched` = a rule fitted this patient, `general` = none did, so the general norm was used. */
+  normBasis?: 'matched' | 'general';
+  /** Who a matched sex / age norm is for ("male, 12–15 years"). */
+  normLabel?: L10n;
+  /** The field is in an analysis set the dentist did not choose: its value is kept but it stays out of the form, readings and exports. */
+  hidden?: boolean;
+  /** Required inputs (of this tool or of another) that are not there, so a calculation, band or proposal could not run. */
+  missing?: L10n[];
+  /** Proposal fields: what the app suggests and what the dentist did with it. */
+  proposal?: ProposalReading;
   suggest: readonly Sug[];
+}
+
+/** The suggestion of a proposal field and how it stands against the dentist's stored choice. */
+export interface ProposalReading {
+  suggested?: { value: string; label: L10n; reason: L10n };
+  /** How the stored value came about; absent while the dentist has not chosen. */
+  decision?: ProposalDecision;
+  /** The dentist's value is not the current suggestion (they chose another, or the inputs changed after they accepted). */
+  differs: boolean;
+}
+
+/** A stored value that could not be used, shown as "kept but not used". */
+export interface FlaggedItem {
+  key: string;
+  label: L10n;
+  /** What was stored, exactly. */
+  raw: unknown;
+  /** The same as short text for the screen. */
+  text: string;
+  reason: 'range' | 'choice' | 'format' | 'items';
+  min?: number;
+  max?: number;
 }
 
 export interface Finding {
@@ -439,10 +706,18 @@ export interface GroupReading {
   notes: ResolvedNote[];
   /** Number of fields the dentist (or a calculation) filled in this group. */
   filled: number;
+  /** Stored values of this group that could not be used (kept as they were). */
+  flagged: FlaggedItem[];
 }
 
 export interface Reading {
   fields: Record<string, FieldResult>;
+  /** Stored values that could not be used (kept as they were). */
+  flagged: FlaggedItem[];
+  /** The analysis sets of the tool, when it has any, and which are in use. */
+  sets?: { available: readonly AnalysisSet[]; selected: string[]; isDefault: boolean };
+  /** The norms the readings were made with ("standard"). */
+  normSet: string;
   /** Whole-widget prompts and impressions from the schema's `review`. */
   notes: ResolvedNote[];
   /** Groups per repeat field (a repeat's key). Empty for a widget without repeats. */
@@ -463,7 +738,7 @@ export const STATUS_WORDS: Record<Exclude<FieldStatus, 'none'>, L10n> = {
   flag: both('Flag', 'مهم'),
 };
 
-export function normText(norm: Norm, decimals: number, unit?: string): string {
+export function normText(norm: NormValue, decimals: number, unit?: string): string {
   if ('mean' in norm) {
     const u = unit === '°' || unit === '%' ? unit : unit ? ` ${unit}` : '';
     return `${round(norm.mean, decimals)} ± ${round(norm.sd, decimals)}${u}`;
@@ -472,7 +747,7 @@ export function normText(norm: Norm, decimals: number, unit?: string): string {
 }
 
 /** Where a number sits against its norm: below, inside or above, and how far (beyond one SD / one range-width is "marked"). */
-export function compareNorm(v: number, norm: Norm): { at: 'low' | 'normal' | 'high'; severity?: Severity } {
+export function compareNorm(v: number, norm: NormValue): { at: 'low' | 'normal' | 'high'; severity?: Severity } {
   if ('mean' in norm) {
     const lo = norm.mean - norm.sd;
     const hi = norm.mean + norm.sd;
@@ -488,11 +763,23 @@ export function compareNorm(v: number, norm: Norm): { at: 'low' | 'normal' | 'hi
 
 const blank = (f: Field): FieldResult => ({ key: f.key, kind: f.kind, label: f.label, abbr: f.abbr, filled: false, display: both(''), status: 'none', suggest: [] });
 
-function readNumber(f: NumberField | ComputedField, v: number, derived: boolean): FieldResult {
+/** The norm of a number field for this patient, without a value: its text, and whether a sex / age rule fitted or the general norm stands in. */
+export function fieldNorm(f: Pick<NumberField, 'norm' | 'decimals' | 'unit'>, patient?: PatientInfo): { norm?: NormValue; text?: string; basis?: 'matched' | 'general'; label?: L10n } {
+  const rn = resolveNorm(f.norm, patient);
+  if (!rn.norm) return {};
+  return { norm: rn.norm, text: normText(rn.norm, f.decimals ?? 1, f.unit), basis: rn.basis === 'fixed' ? undefined : rn.basis, label: rn.label };
+}
+
+function readNumber(f: NumberField | ComputedField, v: number, derived: boolean, ctx: ReadContext | undefined, inp: ReturnType<typeof resolveInputs>): FieldResult {
   const decimals = f.decimals ?? 1;
   const value = round(v, decimals);
-  const cmp = f.norm ? compareNorm(value, f.norm) : undefined;
-  const band = (f.bands ?? []).find((b) => (b.when ? condMatches(b.when, value) : false) || (b.at !== undefined && cmp?.at === b.at));
+  const fn = fieldNorm(f, ctx?.patient);
+  const cmp = fn.norm ? compareNorm(value, fn.norm) : undefined;
+  const ready = !inp.missing.length;
+  const band = (f.bands ?? []).find((b) => {
+    const base = b.when || b.at !== undefined ? (b.when ? condMatches(b.when, value) : false) || (b.at !== undefined && cmp?.at === b.at) : b.given !== undefined;
+    return base && (!b.given || (ready && b.given(inp.values)));
+  });
   const status: FieldStatus = band?.tone ?? cmp?.at ?? 'none';
   const severity: Severity | undefined = status === 'flag' ? 'marked' : status === 'low' || status === 'high' ? (cmp?.at === status ? cmp.severity : 'mild') : undefined;
   return {
@@ -505,12 +792,15 @@ function readNumber(f: NumberField | ComputedField, v: number, derived: boolean)
     direction: cmp && cmp.at !== 'normal' ? cmp.at : undefined,
     interpretation: band?.label,
     derived: derived || undefined,
-    normText: f.norm ? normText(f.norm, decimals, f.unit) : undefined,
+    normText: fn.text,
+    normBasis: fn.basis,
+    normLabel: fn.basis === 'matched' ? fn.label : undefined,
+    missing: inp.missing.length && f.bands?.some((b) => b.given) ? inp.missing : undefined,
     suggest: band?.suggest ?? [],
   };
 }
 
-function readSelect(f: SelectField, raw: unknown): FieldResult {
+function readSelect(f: SelectField | ProposalField, raw: unknown): FieldResult {
   const chosen = (Array.isArray(raw) ? raw : [raw]).map((v) => f.options.find((o) => o.value === v)).filter((o): o is SelectOption => !!o);
   if (!chosen.length) return blank(f);
   const flagged = chosen.filter((o) => o.tone === 'flag');
@@ -518,11 +808,31 @@ function readSelect(f: SelectField, raw: unknown): FieldResult {
   return {
     ...blank(f),
     filled: true,
-    value: f.multi ? chosen.map((o) => o.value) : chosen[0].value,
+    value: f.kind === 'select' && f.multi ? chosen.map((o) => o.value) : chosen[0].value,
     display: { en: chosen.map((o) => o.label.en).join(', '), ar: chosen.map((o) => o.label.ar).join('، ') },
     status,
     severity: status === 'flag' ? 'marked' : undefined,
     suggest: chosen.flatMap((o) => o.suggest ?? []),
+  };
+}
+
+/**
+ * A proposal: the dentist's stored choice reads like any chosen option (and only that choice gives chips, tone and export text); the
+ * suggestion rides along in `proposal` for the form. Nothing here ever turns the suggestion into a value.
+ */
+function readProposal(f: ProposalField, raw: unknown, ctx: ReadContext | undefined, inp: ReturnType<typeof resolveInputs>): FieldResult {
+  const stored = isRecord(raw) && typeof raw.value === 'string' ? (raw as unknown as StoredProposal) : undefined;
+  let suggested: ProposalReading['suggested'];
+  if (!inp.missing.length) {
+    const p = f.propose(inp.values, ctx);
+    const o = p && f.options.find((x) => x.value === p.value);
+    if (p && o) suggested = { value: p.value, label: o.label, reason: p.reason };
+  }
+  const base = stored ? readSelect(f, stored.value) : blank(f);
+  return {
+    ...base,
+    proposal: { suggested, decision: stored?.decision, differs: !!(stored && suggested && stored.value !== suggested.value) },
+    missing: inp.missing.length ? inp.missing : undefined,
   };
 }
 
@@ -570,23 +880,49 @@ export interface Scope {
 }
 
 const abnormal = (s: FieldStatus) => s === 'low' || s === 'high' || s === 'flag';
+const isChoice = (r: FieldResult) => r.kind === 'select' || r.kind === 'proposal';
 
 function findingsOf(fields: readonly Field[], results: Record<string, FieldResult>): Finding[] {
   const out: Finding[] = [];
   for (const f of fields) {
     const r = results[f.key];
-    if (!r?.filled) continue;
+    if (!r?.filled || r.hidden) continue;
     if (r.status === 'low' || r.status === 'high' || r.status === 'flag') {
-      out.push({ key: f.key, label: f.label, text: r.interpretation ?? (r.kind === 'select' ? r.display : STATUS_WORDS[r.status === 'flag' && r.direction ? r.direction : r.status]), status: r.status, severity: r.severity });
+      out.push({ key: f.key, label: f.label, text: r.interpretation ?? (isChoice(r) ? r.display : STATUS_WORDS[r.status === 'flag' && r.direction ? r.direction : r.status]), status: r.status, severity: r.severity });
     }
   }
   return out;
 }
 
-function readGroups(f: RepeatField, raw: unknown): GroupReading[] {
+const clip = (s: string, n = 60) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** The values of one scope that could not be used (`_flagged`), as items for the screen. */
+function flaggedItems(fields: readonly Field[], stored: unknown): FlaggedItem[] {
+  if (!isRecord(stored)) return [];
+  const byKey = new Map(fields.map((f) => [f.key, f]));
+  const out: FlaggedItem[] = [];
+  for (const [key, raw] of Object.entries(stored)) {
+    const f = byKey.get(key);
+    const text = clip(typeof raw === 'string' ? raw : JSON.stringify(raw) ?? '');
+    let reason: FlaggedItem['reason'] = 'format';
+    let min: number | undefined;
+    let max: number | undefined;
+    if (f?.kind === 'repeat') reason = 'items';
+    else if (f?.kind === 'select' || f?.kind === 'proposal' || f?.kind === 'score' || f?.kind === 'toothPicker') reason = 'choice';
+    else if ((f?.kind === 'number' || f?.kind === 'computed') && parseNumber(raw) !== undefined) {
+      reason = 'range';
+      min = f.min;
+      max = f.max;
+    }
+    out.push({ key, label: f?.label ?? both(key, key), raw, text, reason, min, max });
+  }
+  return out;
+}
+
+function readGroups(f: RepeatField, raw: unknown, ctx: ReadContext | undefined): GroupReading[] {
   const list = (Array.isArray(raw) ? raw : []).filter(isRecord);
   return list.map((values, index) => {
-    const scope = readScope(f.fields, values);
+    const scope = readScope(f.fields, values, ctx);
     return {
       id: String(values.id ?? `g${index + 1}`),
       index,
@@ -597,6 +933,7 @@ function readGroups(f: RepeatField, raw: unknown): GroupReading[] {
       findings: findingsOf(f.fields, scope.fields),
       notes: [...(f.review?.(values, list) ?? [])],
       filled: Object.values(scope.fields).filter((r) => r.filled).length,
+      flagged: flaggedItems(f.fields, values._flagged),
     };
   });
 }
@@ -604,27 +941,82 @@ function readGroups(f: RepeatField, raw: unknown): GroupReading[] {
 /** Does a group show anything on a slide: a filled field, a FLAGGED (or labelled) prompt, or a filled group inside it? (Quiet prompts are for the form only.) */
 export const groupHasContent = (g: GroupReading): boolean => g.filled > 0 || g.notes.some((n) => n.text && (n.tone === 'flag' || n.label)) || Object.values(g.groups).some((gs) => gs.some(groupHasContent));
 
-function readScope(fields: readonly Field[], data: Record<string, unknown>): Scope {
+/**
+ * The readings of one scope. `visible` (top level only) lists the keys that are in use; every other field is still read (its value is
+ * real and other fields may calculate from it) but marked `hidden`, so it stays out of the form, the findings and the exports.
+ */
+function readScope(fields: readonly Field[], data: Record<string, unknown>, ctx?: ReadContext, visible?: ReadonlySet<string>): Scope {
   const numbers = numericInputs(fields, data);
   const results: Record<string, FieldResult> = {};
   const groups: Record<string, GroupReading[]> = {};
+  const byKey = new Map(fields.map((f) => [f.key, f]));
+  const labelOf = (key: string) => byKey.get(key)?.label;
+
+  // Calculated values are worked out on demand, so one calculation may read another (in any order) without looping.
+  const computed = new Map<string, { value?: number; missing: L10n[] }>();
+  const working = new Set<string>();
+  const selfValue = (key: string): unknown => {
+    const f = byKey.get(key);
+    if (!f) return undefined;
+    const v = data[key];
+    switch (f.kind) {
+      case 'number':
+      case 'select':
+      case 'text':
+      case 'toothPicker':
+        return v;
+      case 'computed':
+        return typeof v === 'number' && !f.readOnly ? v : calc(f).value;
+      case 'proposal':
+        return isRecord(v) ? v.value : undefined;
+      case 'score': {
+        const on = isRecord(v) ? v : {};
+        const picked = f.items.filter((it) => on[it.key]);
+        return picked.length ? picked.reduce((a, it) => a + (it.weight ?? 1), 0) : undefined;
+      }
+      default:
+        return undefined;
+    }
+  };
+  const inputsOf = (f: NumberField | ComputedField | ProposalField) => resolveInputs(f.inputs, selfValue, labelOf, ctx);
+  function calc(f: ComputedField): { value?: number; missing: L10n[] } {
+    const hit = computed.get(f.key);
+    if (hit) return hit;
+    if (working.has(f.key)) return { missing: [] };
+    working.add(f.key);
+    const inp = inputsOf(f);
+    let value: number | undefined;
+    if (!inp.missing.length) {
+      const c = f.compute(numbers, inp.values);
+      value = c !== undefined && Number.isFinite(c) ? c : undefined;
+    }
+    working.delete(f.key);
+    const out = { value, missing: inp.missing };
+    computed.set(f.key, out);
+    return out;
+  }
+
   for (const f of fields) {
     const v = data[f.key];
     let r: FieldResult;
     switch (f.kind) {
       case 'number':
-        r = typeof v === 'number' ? readNumber(f, v, false) : blank(f);
+        r = typeof v === 'number' ? readNumber(f, v, false, ctx, inputsOf(f)) : blank(f);
         break;
       case 'computed': {
         const own = typeof v === 'number' && !f.readOnly ? v : undefined;
-        const calc = own === undefined ? f.compute(numbers) : undefined;
-        r = own !== undefined ? readNumber(f, own, false) : calc !== undefined && Number.isFinite(calc) ? readNumber(f, calc, !f.readOnly) : blank(f);
+        const c = own === undefined ? calc(f) : undefined;
+        r = own !== undefined ? readNumber(f, own, false, ctx, inputsOf(f)) : c?.value !== undefined ? readNumber(f, c.value, !f.readOnly, ctx, inputsOf(f)) : blank(f);
+        if (!r.filled && c?.missing.length) r = { ...r, missing: c.missing };
         // A value worked out from other fields still has to be a believable reading.
         if (r.filled && typeof r.value === 'number' && (r.value < f.min || r.value > f.max)) r = blank(f);
         break;
       }
       case 'select':
         r = readSelect(f, v);
+        break;
+      case 'proposal':
+        r = readProposal(f, v, ctx, inputsOf(f));
         break;
       case 'score':
         r = readScore(f, v);
@@ -636,13 +1028,14 @@ function readScope(fields: readonly Field[], data: Record<string, unknown>): Sco
         r = typeof v === 'string' ? { ...blank(f), filled: true, value: v, display: both(v), suggest: f.suggest?.(v) ?? [] } : blank(f);
         break;
       case 'repeat': {
-        const gs = readGroups(f, v);
+        const gs = readGroups(f, v, ctx);
         groups[f.key] = gs;
         const used = gs.filter(groupHasContent).length;
         r = { ...blank(f), filled: used > 0, value: used, display: both(String(used)) };
         break;
       }
     }
+    if (visible && !visible.has(f.key)) r = { ...r, hidden: true };
     results[f.key] = r;
   }
   return { fields: results, groups };
@@ -657,35 +1050,44 @@ function abnormalInGroups(groups: Record<string, GroupReading[]>): number {
   return n;
 }
 
-/** Read the stored values: status per field, wording, overall findings. `data` may be anything stored (it is parsed first). */
-export function interpret(def: WidgetSchema, raw: unknown): Reading {
+/**
+ * Read the stored values: status per field, wording, overall findings. `raw` may be anything stored (it is parsed first). `ctx` brings the
+ * patient's sex and age (for norms) and the other tools of the case (for typed inputs); without it a reading is made from this tool alone.
+ */
+export function interpret(def: WidgetSchema, raw: unknown, ctx?: ReadContext): Reading {
   const data = parseWidgetData(def, raw);
   const top = allFields(def);
-  const { fields, groups } = readScope(top, data);
+  const visible = activeKeys(def, data);
+  const { fields, groups } = readScope(top, data, ctx, visible);
 
   const findings = findingsOf(top, fields);
   const headlineParts: L10n[] = [];
   for (const f of top) {
     const r = fields[f.key];
-    if (r.filled && f.headline && r.interpretation && !headlineParts.some((p) => p.en === r.interpretation!.en)) headlineParts.push(r.interpretation);
+    if (r.filled && !r.hidden && f.headline && r.interpretation && !headlineParts.some((p) => p.en === r.interpretation!.en)) headlineParts.push(r.interpretation);
   }
   const sections = def.sections.map((s) => {
-    const rs = s.fields.map((f) => fields[f.key]);
+    const rs = s.fields.map((f) => fields[f.key]).filter((r) => !r.hidden);
     return {
       id: s.id,
       filled: rs.filter((r) => r.filled).length,
       total: rs.length,
-      abnormal: rs.filter((r) => abnormal(r.status)).length + s.fields.filter((f) => f.kind === 'repeat').reduce((a, f) => a + abnormalInGroups({ [f.key]: groups[f.key] ?? [] }), 0),
+      abnormal: rs.filter((r) => abnormal(r.status)).length + s.fields.filter((f) => f.kind === 'repeat' && !fields[f.key].hidden).reduce((a, f) => a + abnormalInGroups({ [f.key]: groups[f.key] ?? [] }), 0),
     };
   });
+  const shown = Object.values(fields).filter((r) => !r.hidden);
+  const selected = activeSetIds(def, data);
   return {
     fields,
     groups,
-    notes: [...(def.review?.(data) ?? [])],
+    flagged: flaggedItems(top, data._flagged),
+    sets: def.sets?.length ? { available: def.sets, selected, isDefault: !Array.isArray(data._sets) } : undefined,
+    normSet: normSetOf(data),
+    notes: [...(def.review?.(data, ctx) ?? [])],
     findings,
     headline: headlineParts.length ? { en: headlineParts.map((l) => l.en).join(' · '), ar: headlineParts.map((l) => l.ar).join(' · ') } : undefined,
-    filled: Object.values(fields).filter((r) => r.filled).length,
-    total: Object.keys(fields).length,
+    filled: shown.filter((r) => r.filled).length,
+    total: shown.length,
     sections,
   };
 }
@@ -702,16 +1104,27 @@ const TABLE_HEAD = {
 
 type TableRow = { r: FieldResult } | { head: L10n } | { note: ResolvedNote };
 
+const GENERAL_NORM = both('general norm', 'معدل عام');
+
+/** The Norm cell: the norm text, and for a sex / age norm who it was taken for ("male, 12–15 years") or that the general norm stood in. */
+function normCell(r: FieldResult, lang: Lang): string {
+  if (!r.normText) return '';
+  if (r.normBasis === 'general') return `${r.normText} (${pick(GENERAL_NORM, lang)})`;
+  if (r.normBasis === 'matched' && r.normLabel) return `${r.normText} (${pick(r.normLabel, lang)})`;
+  return r.normText;
+}
+
 function collectRows(fields: readonly Field[], scope: Scope): TableRow[] {
   const rows: TableRow[] = [];
   for (const f of fields) {
     if (f.kind === 'repeat') {
+      if (scope.fields[f.key]?.hidden) continue;
       for (const g of scope.groups[f.key] ?? []) {
         if (!groupHasContent(g)) continue;
         rows.push({ head: g.heading }, ...collectRows(f.fields, g));
         for (const n of g.notes) if (n.text && (n.tone === 'flag' || n.label)) rows.push({ note: n });
       }
-    } else if (scope.fields[f.key]?.filled) rows.push({ r: scope.fields[f.key] });
+    } else if (scope.fields[f.key]?.filled && !scope.fields[f.key].hidden) rows.push({ r: scope.fields[f.key] });
   }
   return rows;
 }
@@ -742,15 +1155,15 @@ export function readingTable(fields: readonly Field[], scope: Scope, lang: Lang,
     const flagged = abnormal(r.status);
     const label = pick(r.label, lang) + (r.derived ? (lang === 'ar' ? ' (محسوب)' : ' (calculated)') : '');
     // A chosen option already says what it is (its cell is flagged when it is abnormal), so only numbers get a High / Low word.
-    const result = r.interpretation ? pick(r.interpretation, lang) : r.status === 'none' || r.kind === 'select' || r.kind === 'toothPicker' ? '' : pick(STATUS_WORDS[r.status === 'flag' && r.direction ? r.direction : r.status], lang);
-    return [label, { text: pick(r.display, lang), flag: flagged }, ...(withNorm ? [r.normText ?? ''] : []), { text: result, flag: flagged && !!result }];
+    const result = r.interpretation ? pick(r.interpretation, lang) : r.status === 'none' || isChoice(r) || r.kind === 'toothPicker' ? '' : pick(STATUS_WORDS[r.status === 'flag' && r.direction ? r.direction : r.status], lang);
+    return [label, { text: pick(r.display, lang), flag: flagged }, ...(withNorm ? [normCell(r, lang)] : []), { text: result, flag: flagged && !!result }];
   });
   return { head, rows: body, colW: withNorm ? [3.6, 2.2, 2.4, 3.75] : [4.2, 3.4, 4.35] };
 }
 
 /** The widget as a table for a slide or the web page (see {@link readingTable}). */
-export function toTable(def: WidgetSchema, raw: unknown, lang: Lang): TableOut {
-  const reading = interpret(def, raw);
+export function toTable(def: WidgetSchema, raw: unknown, lang: Lang, ctx?: ReadContext): TableOut {
+  const reading = interpret(def, raw, ctx);
   return readingTable(allFields(def), reading, lang, reading.notes);
 }
 
@@ -773,8 +1186,8 @@ export const suggestionId = (s: Pick<Sug, 'target' | 'text'> & { hint?: string |
   `${s.target}|${hintList(s.hint).join('/').toLowerCase()}|${s.text.toLowerCase()}`;
 
 /** Chips this widget's readings suggest, de-duplicated, in form order. `specialty` drops chips meant for other specialties. */
-export function suggestions(def: WidgetSchema, raw: unknown, specialty?: string): Suggested[] {
-  const reading = interpret(def, raw);
+export function suggestions(def: WidgetSchema, raw: unknown, specialty?: string, ctx?: ReadContext): Suggested[] {
+  const reading = interpret(def, raw, ctx);
   const out = new Map<string, Suggested>();
   const offer = (list: readonly Sug[], from: string) => {
     for (const s of list) {
@@ -790,6 +1203,7 @@ export function suggestions(def: WidgetSchema, raw: unknown, specialty?: string)
   };
   const walk = (fields: readonly Field[], scope: Scope) => {
     for (const f of fields) {
+      if (scope.fields[f.key]?.hidden) continue;
       if (f.kind === 'repeat') {
         for (const g of scope.groups[f.key] ?? []) {
           walk(f.fields, g);

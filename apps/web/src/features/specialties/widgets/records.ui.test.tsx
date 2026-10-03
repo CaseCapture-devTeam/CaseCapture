@@ -8,6 +8,7 @@ import { ClinicalStep } from '@/features/cases/editor/ClinicalStep';
 import { deleteUserDb, kvSet, openUserDb } from '@/storage/db';
 import { SchemaWidgetEditor } from './SchemaWidgetEditor';
 import { parseWidgetData, type WidgetData, type WidgetSchema } from './schema';
+import { preloadEditors } from './editors';
 import { CANALS_SCHEMA, IMPLANT_SCHEMA } from './schemas';
 import { $, $$, button, click, flush, mount, setupDom, typeInto, unmount } from './ui.testkit';
 
@@ -43,6 +44,7 @@ const startCase = (specialty: string) => {
 beforeAll(async () => {
   setupDom();
   await openUserDb('records-ui-test');
+  await preloadEditors();
 });
 afterAll(() => deleteUserDb('records-ui-test'));
 beforeEach(async () => {

@@ -2,7 +2,7 @@ import { Camera, ClipboardList, FileDown, Flag, ListChecks, ListTree, MessageSqu
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { justifyKey } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { WIDGET_EDITORS } from '@/features/specialties/widgets/editors';
+import { hasWidgetEditor } from '@/features/specialties/widgets/editors';
 import { widgetHasData } from '@/features/specialties/widgets/defs';
 
 export type StepId = 'photos' | 'patient' | 'clinical' | 'findings' | 'problem' | 'plan' | 'justify' | 'steps' | 'notes' | 'export';
@@ -24,7 +24,7 @@ const planValues = (c: CaseRecord) => c.plan.flatMap((r) => r.values.map((v) => 
  * (not counted in progress) and only exists for a specialty that has at least one clinical tool with an editor.
  */
 export function stepsFor(sp: Specialty): StepDef[] {
-  const hasClinical = sp.widgets.some((w) => WIDGET_EDITORS[w]);
+  const hasClinical = sp.widgets.some((w) => hasWidgetEditor(w));
   const list: (StepDef | false)[] = [
     { id: 'photos', icon: Camera, done: (_c, p) => p.length > 0 },
     { id: 'patient', icon: UserRound, done: (c) => !!c.patient.name.trim() && !!c.patient.cc.trim() },

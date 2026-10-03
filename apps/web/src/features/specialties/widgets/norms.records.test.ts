@@ -3,8 +3,8 @@ import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import { interpret, parseWidgetData, suggestions, type Field, type FieldStatus, type GroupReading } from './schema';
 import { CANALS_SCHEMA, IMPLANT_SCHEMA } from './schemas';
-import { CANAL_FIELDS, TOOTH_FIELDS, canalPresets, canalQuickAdd, canalReview } from './norms.endo';
-import { IMPLANT_SITE_FIELDS, implantReview } from './norms.implant';
+import { CANAL_FIELDS, TOOTH_FIELDS, canalPresets, canalQuickAdd, canalReview } from './tools/canals.tool';
+import { IMPLANT_SITE_FIELDS, implantReview } from './tools/implantSite.tool';
 import { placementOf } from './suggest';
 import { canalPages, implantPages } from './repeatPages';
 import { CLINICAL_NORMS } from './norms';
@@ -191,7 +191,8 @@ describe('implant site: parsing, old data and slides', () => {
       expect(implantPages(IMPLANT_SCHEMA, junk, 'en')).toEqual([]);
     }
     const d = parseWidgetData(IMPLANT_SCHEMA, { sites: [{ id: 'a', boneWidth: '6,5', diameter: 99, tooth: ['36', '46'], density: 'D3', boneEachSide: 5 }] });
-    expect(d.sites).toEqual([{ id: 'a', boneWidth: 6.5, tooth: ['46'], density: 'D3' }]); // a single-tooth field keeps the first in chart order; a calculated value is never stored
+    // a single-tooth field keeps the first in chart order (the others are kept aside); a calculated value is never stored; an impossible diameter is kept but flagged
+    expect(d.sites).toEqual([{ id: 'a', boneWidth: 6.5, tooth: ['46'], density: 'D3', _flagged: { diameter: 99, tooth: ['36'] } }]);
   });
 
   it('makes one slide per site that has data, titled with the site, with flagged values and calculated rows', () => {
@@ -278,8 +279,8 @@ describe('canals: completeness prompts and suggestions', () => {
 
 describe('canals: working length, ranges and suggestions in the endo specialty', () => {
   it('stores 5–35 mm, marks anything outside 8–30 mm “please re-check”, and each edge is tried on both sides', () => {
-    expect(parseWidgetData(CANALS_SCHEMA, { teeth: [{ id: 't', canals: [{ id: 'c', wl: 4.5 }] }] }).teeth).toEqual([{ id: 't', canals: [{ id: 'c' }] }]); // refused as a slip
-    expect(parseWidgetData(CANALS_SCHEMA, { teeth: [{ id: 't', canals: [{ id: 'c', wl: 35.5 }] }] }).teeth).toEqual([{ id: 't', canals: [{ id: 'c' }] }]);
+    expect(parseWidgetData(CANALS_SCHEMA, { teeth: [{ id: 't', canals: [{ id: 'c', wl: 4.5 }] }] }).teeth).toEqual([{ id: 't', canals: [{ id: 'c', _flagged: { wl: 4.5 } }] }]); // refused as a slip, but kept aside
+    expect(parseWidgetData(CANALS_SCHEMA, { teeth: [{ id: 't', canals: [{ id: 'c', wl: 35.5 }] }] }).teeth).toEqual([{ id: 't', canals: [{ id: 'c', _flagged: { wl: 35.5 } }] }]);
     check((v) => canal({ wl: v }).fields.wl, [
       [5, 'Unusually short: please re-check the measurement', 'low'],
       [7.5, 'Unusually short: please re-check the measurement', 'low'],
@@ -331,7 +332,7 @@ describe('canals: tolerant parsing and the slides', () => {
       expect(canalPages(CANALS_SCHEMA, junk, 'en')).toEqual([]);
     }
     const d = parseWidgetData(CANALS_SCHEMA, { teeth: [{ id: 't', tooth: ['16', '26'], pulpal: 'x', canals: [{ id: 'c', name: 'MB1', future: 'keep', taper: '06', irrigation: ['naocl', 'oops'] }] }] });
-    expect(d.teeth).toEqual([{ id: 't', tooth: ['16'], canals: [{ id: 'c', future: 'keep', name: 'MB1', taper: '06', irrigation: ['naocl'] }] }]);
+    expect(d.teeth).toEqual([{ id: 't', tooth: ['16'], _flagged: { tooth: ['26'], pulpal: 'x' }, canals: [{ id: 'c', future: 'keep', name: 'MB1', taper: '06', irrigation: ['naocl'], _flagged: { irrigation: ['oops'] } }] }]);
   });
 
   const full = {

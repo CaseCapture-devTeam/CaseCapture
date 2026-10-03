@@ -18,7 +18,7 @@ import { CEPH_KEYS, type CephKey, type CephParse, type CephReading } from '@/fea
 import { Button, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 import { loadFullPhotoBlob } from './cephPhotos';
-import { CEPH_SECTIONS } from './norms';
+import { CEPH_SECTIONS } from './tools/ceph.tool';
 import { formatNumber, pick, type Lang } from './schema';
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');

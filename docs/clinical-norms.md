@@ -37,9 +37,7 @@ These values or rules are rules of thumb, differ between authors, or are convent
 | Implant site record (`implantSite`) | Restorative space minimums | Cement-retained crown 8 mm, screw-retained 6 mm, fixed bridge 8 mm, overdenture 12 mm, full-arch fixed 15 mm. Agree? |
 | Root canal record (`canals`) | Working length check | Usual range 8–30 mm (stored 5–35 mm); outside it the entry is marked “please re-check”. Suitable for your cases, including primary teeth? |
 | Root canal record (`canals`) | Canal name lists | The quick-add canal names per tooth type (for example MB1, MB2, DB, P for upper molars). Agree? |
-| Sleep screening (`sleepScreen`) | STOP-BANG licence | STOP-Bang belongs to the University Health Network and its website asks for permission/licence. The app uses the eight screening factors in its own words with the published bands. Do you want to (a) obtain a licence, (b) keep our own-words factors, or (c) replace it with a plain risk-factor count? |
-| Sleep screening (`sleepScreen`) | Epworth licence | Epworth questions are licensed (Mapi Research Trust). The app records only the total from the patient’s own form. Agree? |
-| Sleep screening (`sleepScreen`) | Epworth, AHI, BMI, neck bands | Epworth 11 / 13 / 16; AHI 5 / 15 / 30 (from, not including the upper limit); BMI WHO groups; neck over 40 cm. Agree? |
+| Shade guide (`shade`) | Shade names | Standard VITA classical and 3D-MASTER tab names are suggested while typing; any other text is kept as typed. Agree? |
 | Medical risk (`medicalRisk`) | INR limit | INR 4.0 or more flags “consult the physician” (SDCEP 2022: below 4 can proceed). Your usual limit may be 3.5. Which do you want? |
 | Medical risk (`medicalRisk`) | HbA1c bands | Usual target 7%; from 9% elective surgery is “usually deferred”. Agree? |
 | Medical risk (`medicalRisk`) | Blood pressure limits | Elevated from 140 / 90; defer elective treatment from 180 / 110. Agree? |
@@ -49,7 +47,9 @@ These values or rules are rules of thumb, differ between authors, or are convent
 | Smile design (`smileDesign`) | Smile limits | Gingival display over 3 mm, midline over 2 mm, incisor display at rest 2–4 mm, zenith difference over 1 mm, width/length ratio 75–85%. Agree? |
 | Jaw joint exam (`tmdExam`) | Opening and movement limits | Unassisted opening under 35 mm limited, 35–40 borderline; assisted under 40 mm (DC/TMD); lateral under 7 mm and protrusive under 6 mm reduced. Agree? |
 | Jaw joint exam (`tmdExam`) | Pain bands | Pain 1–4 mild, 5–6 moderate, 7–10 severe (Serlin 1995). Agree? |
-| Shade guide (`shade`) | Shade names | Standard VITA classical and 3D-MASTER tab names are suggested while typing; any other text is kept as typed. Agree? |
+| Sleep screening (`sleepScreen`) | STOP-BANG licence | STOP-Bang belongs to the University Health Network and its website asks for permission/licence. The app uses the eight screening factors in its own words with the published bands. Do you want to (a) obtain a licence, (b) keep our own-words factors, or (c) replace it with a plain risk-factor count? |
+| Sleep screening (`sleepScreen`) | Epworth licence | Epworth questions are licensed (Mapi Research Trust). The app records only the total from the patient’s own form. Agree? |
+| Sleep screening (`sleepScreen`) | Epworth, AHI, BMI, neck bands | Epworth 11 / 13 / 16; AHI 5 / 15 / 30 (from, not including the upper limit); BMI WHO groups; neck over 40 cm. Agree? |
 
 ## Cephalometric analysis (`ceph`)
 

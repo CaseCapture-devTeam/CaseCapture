@@ -12,7 +12,7 @@
  *  - reads decimal commas, unicode minus signs, Arabic-Indic digits and tolerates letters mistaken for digits;
  *  - gives every value a confidence and flags; when it is unsure it says so instead of guessing silently.
  */
-import { CEPH_SECTIONS } from '@/features/specialties/widgets/norms';
+import { CEPH_SECTIONS } from '@/features/specialties/widgets/tools/ceph.tool';
 import type { OcrLine } from './ocrSession';
 
 export type CephKey = 'sna' | 'snb' | 'anb' | 'wits' | 'fma' | 'snmp' | 'lafh' | 'u1sn' | 'impa' | 'interincisal' | 'nla' | 'eUpper' | 'eLower';
