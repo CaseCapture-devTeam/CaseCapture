@@ -116,7 +116,7 @@ describe('the slides and chips', () => {
   });
 
   it('is listed for cosmetic dentistry together with the tooth chart', () => {
-    expect(getSpecialty('cosmetic').widgets).toEqual(['teeth', 'shade', 'smileDesign', 'faceAnalysis']);
+    expect(getSpecialty('cosmetic').widgets).toEqual(['teeth', 'shade', 'smileDesign', 'faceAnalysis', 'teethPlan']);
     expect(tool.norms!.rows.every((r) => r.source)).toBe(true);
   });
 });

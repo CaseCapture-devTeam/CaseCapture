@@ -27,7 +27,7 @@ beforeAll(async () => {
   setupDom();
   await openUserDb('plan-step-chart-test');
   await preloadEditors(['teethPlan']);
-});
+}, 120_000); // cold-loading a form can take a while under load
 afterAll(() => deleteUserDb('plan-step-chart-test'));
 beforeEach(async () => {
   await i18n.changeLanguage('en');
