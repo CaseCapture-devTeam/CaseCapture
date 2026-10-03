@@ -59,6 +59,10 @@ export interface FixtureOptions {
   arabicNames?: boolean;
   /** Fill every clinical tool of the specialty as far as it goes (the widest values), not just the believable ones. */
   fullest?: boolean;
+  /** Change the case before the context is built (doctor, age...). */
+  mutate?: (f: Fixture) => void;
+  /** Change the finished context (brand, watermark...). */
+  mutateCtx?: (ctx: DeckContext) => void;
   /** Width ÷ height of the clinic logo (the default is a wide one). */
   logoRatio?: number;
 }
@@ -71,6 +75,7 @@ export function deckFixture(o: FixtureOptions): DeckFixture {
     f.c.patient = { ...f.c.patient, name: 'أحمد محمد علي', cc: 'My front teeth stick out' };
     f.c.doctor = 'د. سارة';
   }
+  o.mutate?.(f);
   // the web page shows a before/after slider when the case has a pair
   if (f.photos.length > 1) {
     f.c.beforeIds = [f.photos[0].id];
@@ -82,5 +87,6 @@ export function deckFixture(o: FixtureOptions): DeckFixture {
   ctx.brand = { doctor: ctx.doctor, clinic: o.lang === 'ar' || o.arabicNames ? 'عيادة الابتسامة' : 'Smile Clinic', logoDataUrl: pngDataUrl(Math.round(40 * ratio), 40, [200, 80, 80]), palette: null };
   ctx.assets = { cap: pngDataUrl(121, 34), capCard: pngDataUrl(121, 34, [255, 255, 255]) };
   ctx.watermark = o.lang === 'ar' ? 'جرّبت كيس كابتشر' : 'CaseCapture trial';
+  o.mutateCtx?.(ctx);
   return { ...f, ctx };
 }

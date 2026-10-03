@@ -6,6 +6,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { stripClinicalDocsPlugin } from './vite.stripClinicalDocs';
 import { ocrAssetsPlugin } from './vite.ocrAssets';
+import { PDF_GLOB_IGNORES, isPdfRuntimeAsset } from './vite.pdfAssets';
 
 const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
@@ -29,8 +30,19 @@ export default defineConfig({
         // The text reader's engine (/ocr/, about 12 MB: worker, wasm core, language data) is NOT precached. The precache is
         // all-or-nothing: one failed download of 4 MB on a weak connection would stop the whole app from becoming available offline.
         // The files are cached the first time they are used (the rule below) and fetched quietly when idle (features/reader/assets.ts).
-        globIgnores: ['ocr/**'],
+        // The Arabic PDF's font engine and fonts are left out too (vite.pdfAssets.ts): cached the first time an Arabic PDF is made.
+        globIgnores: ['ocr/**', ...PDF_GLOB_IGNORES],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }: { url: URL }) => isPdfRuntimeAsset(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'pdf-arabic',
+              // hashed chunk names change with each version: keep a few old copies for a while, then let them go
+              expiration: { maxEntries: 6, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             urlPattern: ({ url }: { url: URL }) => url.pathname.startsWith('/ocr/'),
             handler: 'CacheFirst',

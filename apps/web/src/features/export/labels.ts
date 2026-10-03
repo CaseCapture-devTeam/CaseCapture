@@ -232,3 +232,66 @@ const ar: DeckLabels = {
 };
 
 export const deckLabels = (lang: 'en' | 'ar') => (lang === 'ar' ? ar : en);
+
+/**
+ * Arabic wording of the specialties' standard section titles and photo-group names. The specialty definitions only carry English for
+ * these (and for their problem columns, phases, plan rows, case types and finding chips: that is the dentist's own content and stays as
+ * written). Only an exact match is translated, so a title the dentist renamed is never touched.
+ */
+const PRESET_AR: Record<string, string> = {
+  'Problem list': 'قائمة المشكلات',
+  'Treatment steps': 'خطوات العلاج',
+  'Treatment plan': 'خطة العلاج',
+  'Aligner stages': 'مراحل المصففات',
+  'Aligner plan': 'خطة المصففات',
+  Diagnosis: 'التشخيص',
+  'Treatment sequence': 'تسلسل العلاج',
+  'Diagnosis & findings': 'التشخيص والنتائج',
+  'Treatment phases': 'مراحل العلاج',
+  Findings: 'النتائج',
+  'Clinical findings': 'النتائج السريرية',
+  'Clinical stages': 'المراحل السريرية',
+  'Prosthetic plan': 'الخطة التعويضية',
+  'Site assessment': 'تقييم الموضع',
+  'Implant sequence': 'تسلسل الزرع',
+  'Implant plan': 'خطة الزرع',
+  'Surgical sequence': 'التسلسل الجراحي',
+  'Surgical plan': 'الخطة الجراحية',
+  'Care plan': 'خطة الرعاية',
+  'Esthetic analysis': 'التحليل الجمالي',
+  'Smile makeover': 'تجميل الابتسامة',
+  'Esthetic plan': 'الخطة الجمالية',
+  Treatment: 'العلاج',
+  'Restorative plan': 'الخطة الترميمية',
+  Management: 'التدبير العلاجي',
+  'Diagnostic plan': 'الخطة التشخيصية',
+  Examination: 'الفحص',
+  Screening: 'الفحص المبدئي',
+  'Therapy steps': 'خطوات العلاج',
+  'Sleep plan': 'خطة النوم',
+  Plan: 'الخطة',
+  'Extraoral (face)': 'خارج الفم (الوجه)',
+  Extraoral: 'خارج الفم',
+  Intraoral: 'داخل الفم',
+  'Panoramic (OPG)': 'بانوراما (OPG)',
+  'Cephalometric (lateral)': 'سيفالومتري (جانبي)',
+  Cephalometric: 'سيفالومتري',
+  'Tracing / superimposition': 'التتبّع / التطابق',
+  'During-treatment photos': 'صور أثناء العلاج',
+  'Final-result photos': 'صور النتيجة النهائية',
+  'Digital setup': 'التخطيط الرقمي',
+  Progress: 'التقدّم',
+  'Final result': 'النتيجة النهائية',
+  'During treatment': 'أثناء العلاج',
+  Result: 'النتيجة',
+  Before: 'قبل',
+  After: 'بعد',
+  Radiographs: 'الأشعة',
+  Imaging: 'التصوير',
+  'Final restoration': 'الترميم النهائي',
+  Shade: 'اللون',
+  Review: 'المراجعة',
+};
+
+/** The Arabic wording of a standard title or photo-group name for an Arabic deck; anything else (custom, unknown, English deck) comes back as it is. */
+export const presetAr = (text: string, lang: 'en' | 'ar'): string => (lang === 'ar' ? PRESET_AR[text] ?? text : text);

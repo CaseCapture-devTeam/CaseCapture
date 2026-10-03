@@ -6,7 +6,7 @@ import { paletteForLogo, type BrandPalette } from './looks/brandPalette';
 import { blobToDataUrl } from '@/features/photos/service';
 import { formatAge, formatDoctor } from '@/lib/text';
 import { slotKey } from '@/features/templates/identity';
-import { deckLabels, type DeckLabels } from './labels';
+import { deckLabels, presetAr, type DeckLabels } from './labels';
 import { widgetImagesPng, widgetImagesSync, type WidgetImage } from '@/features/specialties/widgets/images';
 import { ensureCaseTools } from '@/features/specialties/widgets/registry';
 
@@ -75,7 +75,7 @@ export async function buildContext(
   photos: PhotoRecord[],
   opts: { brand?: Partial<Branding>; watermark?: string | null } = {},
 ): Promise<DeckContext> {
-  const cats = photoCategoriesFor(sp);
+  const cats = photoCategoriesFor(sp).map((x) => ({ ...x, label: presetAr(x.label, c.output.lang) }));
   const valid = new Set(cats.map((x) => x.id));
   // Pictures are turned into base64 text ONE AT A TIME (a case can hold dozens of multi-megabyte photos; doing them all at once is what
   // makes a phone run out of memory), and a photo in "Don't use" is skipped unless something names it: it is the cover strip's photo,
@@ -88,7 +88,7 @@ export async function buildContext(
     deckPhotos.push({ id: p.id, name: p.name, category, cover: p.cover, w: p.w, h: p.h, dataUrl: await blobToDataUrl(p.blob) });
   }
   const [cap, capCard] = await Promise.all([assetDataUrl('/brand/wordmark-color.png'), assetDataUrl('/brand/wordmark-color-dark.png')]);
-  const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '');
+  const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '', c.output.lang);
   await ensureCaseTools(c, sp.widgets); // the clinical tools of this case, before anything reads their tables or pictures
   const widgetImages = await widgetImagesPng(c, sp);
   const logo = opts.brand?.logoDataUrl ?? null;
@@ -105,7 +105,7 @@ export async function buildContext(
     web: rl.web,
     L: deckLabels(c.output.lang),
     doctor,
-    ageStr: formatAge(c.patient.age),
+    ageStr: formatAge(c.patient.age, c.output.lang),
     brand: { doctor, clinic: opts.brand?.clinic ?? '', logoDataUrl: logo, palette },
     assets: { cap, capCard },
     widgetImages,
@@ -137,7 +137,7 @@ export function buildLivePreviewContext(
 ): DeckContext {
   const palette = c.output.style === 'brand' ? (opts.brand?.palette ?? null) : null;
   const base = buildPreviewContext(c, sp, photos, { palette });
-  const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '');
+  const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '', c.output.lang);
   return {
     ...base,
     photos: base.photos.map((p) => ({ ...p, dataUrl: opts.thumbs.get(p.id) ?? '' })),
@@ -155,7 +155,7 @@ export function buildLivePreviewContext(
  * the dentist reorders/toggles slides. Never pass this context to the actual export engines.
  */
 export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: { palette?: BrandPalette | null } = {}): DeckContext {
-  const cats = photoCategoriesFor(sp);
+  const cats = photoCategoriesFor(sp).map((x) => ({ ...x, label: presetAr(x.label, c.output.lang) }));
   const valid = new Set(cats.map((x) => x.id));
   const deckPhotos: DeckPhoto[] = photos
     .slice()
@@ -169,7 +169,7 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
       h: p.h,
       dataUrl: '',
     }));
-  const doctor = formatDoctor(c.doctor);
+  const doctor = formatDoctor(c.doctor, c.output.lang);
   const rl = resolveLook(c.output, { palette: opts.palette });
   return {
     c,
@@ -182,7 +182,7 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
     web: rl.web,
     L: deckLabels(c.output.lang),
     doctor,
-    ageStr: formatAge(c.patient.age),
+    ageStr: formatAge(c.patient.age, c.output.lang),
     brand: { doctor, clinic: '', logoDataUrl: null, palette: opts.palette ?? null },
     assets: { cap: '', capCard: '' },
     watermark: null,

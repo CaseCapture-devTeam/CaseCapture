@@ -103,7 +103,7 @@ describe('PowerPoint export: an Arabic deck', () => {
     const all = await textOf(zip, /^ppt\/(slides|slideLayouts|slideMasters)\/[^/]+\.xml$/);
     const text = Array.from(all.matchAll(/<a:t>([^<]*)<\/a:t>/g)).map((m) => m[1]).join('\n');
     const en = deckLabels('en');
-    const words = [en.chiefComplaint, en.keyFindings, en.generatedBy, en.presentedBy, en.notesTitle, en.wire, en.notesCol, en.nextVisit, en.rationaleTitle, en.why, en.noEntries, en.addPhotos, en.thankYou, ...en.recLabels, en.clickToAddPhoto, 'Patient', 'click to add'];
+    const words = [en.chiefComplaint, en.keyFindings, en.generatedBy, en.presentedBy, en.notesTitle, en.wire, en.notesCol, en.nextVisit, en.rationaleTitle, en.why, en.noEntries, en.addPhotos, en.thankYou, ...en.recLabels, en.clickToAddPhoto, 'Patient', 'click to add', 'PROBLEM LIST', 'TREATMENT STEPS', 'years', 'Dr.'];
     for (const w of words) expect(text, `English label "${w}" in an Arabic deck`).not.toContain(w);
     // and the Arabic ones are there
     const ar = deckLabels('ar');

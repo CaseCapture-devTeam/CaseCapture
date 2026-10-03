@@ -242,7 +242,7 @@ const en = {
     readyTitle: 'Your files are ready', download: 'Download', share: 'Share', saveAll: 'Save all to a folder', openPage: 'Open web page',
     needName: 'Add the patient’s name first.', needFormat: 'Pick at least one format.', failed: '{{fmt}} failed: {{msg}}',
     summary: 'Summary', missing: 'Worth checking', missingName: 'Patient name is empty', missingPhotos: 'No photos added', missingPlan: 'Treatment plan is empty',
-    pages: '{{count}} slides', hidden: 'Hidden', resetOrder: 'Reset order', showSlide: 'Show slide', hideSlide: 'Hide slide', pdfArabicNote: 'PDF uses standard fonts; Arabic text is best exported as PowerPoint or web page.',
+    pages: '{{count}} slides', hidden: 'Hidden', resetOrder: 'Reset order', showSlide: 'Show slide', hideSlide: 'Hide slide',
     preview: 'Preview', previewTitle: 'Slide preview', previewSlide: 'Preview slide: {{title}}', previewNote: 'Preview. The exported file may wrap text slightly differently.',
     previewPage: 'Slide {{current}} of {{total}}', previewPageBadge: 'Page {{page}} of {{pages}}', previewGoTo: 'Go to slide {{n}}: {{title}}', previewStrip: 'All slides',
     previewIncludeHidden: 'Include hidden slides', previewEmpty: 'There are no slides to show yet.', previewFailed: 'The preview could not be drawn. Exporting still works.',

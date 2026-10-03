@@ -1,5 +1,6 @@
 import { justifyKey } from '@/domain/types';
 import { esc } from '@/lib/text';
+import { presetAr } from '../labels';
 import { deckPhotoCats } from '@/features/specialties/catalog';
 import { blobToDataUrl } from '@/features/photos/service';
 import { beforeAfterPhotos, catPhotos, type DeckContext } from '../context';
@@ -120,11 +121,11 @@ export async function caseHtmlData(ctx: DeckContext) {
     galleryTitle: W.caseDocumentation,
     during: { label: dCat?.label ?? W.duringTreatment, photos: dCat && !patient && !hidden.has('record:during') ? catPhotos(ctx, dCat.id).map((p) => ({ src: p.dataUrl, label: dCat.label })) : [] },
     final: { label: fCat?.label ?? W.finalResult, photos: fCat && !hidden.has('record:final') ? catPhotos(ctx, fCat.id).map((p) => ({ src: p.dataUrl, label: fCat.label })) : [] },
-    problemTitle: c.slides.titles.problem || ctx.sp.titles.problem,
+    problemTitle: c.slides.titles.problem || presetAr(ctx.sp.titles.problem, lang),
     problem: patient || hidden.has('problem') ? [] : ctx.problemCols.filter((x) => x.items.length),
-    planTitle: c.slides.titles.plan || ctx.sp.titles.plan,
+    planTitle: c.slides.titles.plan || presetAr(ctx.sp.titles.plan, lang),
     plan: patient || hidden.has('plan') ? [] : plan,
-    stepsTitle: c.slides.titles.steps || (patient ? ctx.L.whatWeDid : ctx.sp.titles.steps),
+    stepsTitle: c.slides.titles.steps || (patient ? ctx.L.whatWeDid : presetAr(ctx.sp.titles.steps, lang)),
     // Patient-friendly: the steps become a short bulleted "What we did" list; the clinical tables are left out.
     steps: patient || hidden.has('steps') ? [] : ctx.phases.filter((p) => p.items.length),
     stepsList: patient && !hidden.has('steps') ? patientSteps(ctx) : [],
