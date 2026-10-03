@@ -39,8 +39,10 @@ import { ProfileDialog } from './features/profile/ProfileDialog';
 import { AdminGate } from './features/admin/AdminGate';
 import { AdminLayout } from './features/admin/AdminLayout';
 import { AdminHome } from './features/admin/AdminHome';
+import { LegacyTemplatesRedirect } from './features/templates/LegacyTemplatesRedirect';
 
 const Library = lazy(() => import('./features/cases/Library'));
+const TemplatesTabPage = lazy(() => import('./features/cases/TemplatesTabPage'));
 const Editor = lazy(() => import('./features/cases/editor/Editor'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
 // The animated "How it works" story: its own chunk, only fetched when someone opens it.
@@ -157,7 +159,11 @@ function routes(): RouteObject[] {
         children: [
           { path: '/', element: <Dashboard /> },
           { path: '/cases', element: page(<Library />) },
+          // "My templates" is the second tab of the Cases page (features/templates/links.ts: TEMPLATES_ROUTE); `templates` is never a case id.
+          { path: '/cases/templates', element: page(<TemplatesTabPage />) },
           { path: '/cases/:id/:step?', element: page(<Editor />) },
+          // The old address (LEGACY_TEMPLATES_ROUTE) keeps working, query string included. It is more specific than `/settings/:tab?`, so it wins.
+          { path: '/settings/templates', element: <LegacyTemplatesRedirect /> },
           { path: '/settings/:tab?', element: page(<SettingsPage />) },
           { path: '/export-check', element: page(<ExportCheckPage />) },
           { path: '/subscription', element: page(<SubscriptionPage />) },

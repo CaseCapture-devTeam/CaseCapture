@@ -1,7 +1,11 @@
-export const TEMPLATES_ROUTE = '/settings/templates';
+/** My templates is the second tab of the Cases page. */
+export const TEMPLATES_ROUTE = '/cases/templates';
+
+/** The old address (it was a Settings section). It redirects to TEMPLATES_ROUTE and keeps the query string, so saved links still work. */
+export const LEGACY_TEMPLATES_ROUTE = '/settings/templates';
 
 /**
- * `/settings/templates?specialty=ortho&tab=plan` opens that specialty's template editor ("Customise this specialty" links).
+ * `/cases/templates?specialty=ortho&tab=plan` opens that specialty's template editor ("Customise this specialty" links).
  * Kept apart from the page so the links do not pull the editor into the main bundle.
  */
 export const templatesRoute = (specialtyId?: string, tab?: string): string => {

@@ -37,7 +37,7 @@ async function render() {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => root!.render(<MemoryRouter><Library /></MemoryRouter>));
+  await act(async () => root!.render(<MemoryRouter initialEntries={['/cases']}><Library /></MemoryRouter>));
   for (let i = 0; i < 40 && host.querySelectorAll('input[type="checkbox"]').length === 0; i++) await act(async () => new Promise((r) => setTimeout(r, 50)));
 }
 const chip = () => host!.querySelector<HTMLButtonElement>('[data-invite-chip]');
@@ -49,5 +49,29 @@ describe('Cases page', () => {
     await render();
     expect(chip()).toBeNull();
     expect(buttonByText(/^New case$/i)).toBeTruthy();
+  });
+
+  it('shows the Cases / My templates tabs under the header, with Cases open, above the toolbar', async () => {
+    await db.cases.add(blankCase(getSpecialty('endo')));
+    await render();
+    const nav = host!.querySelector('nav[aria-label="Cases sections"]')!;
+    expect(nav).toBeTruthy();
+    expect([...nav.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
+      ['Cases', '/cases', 'page'],
+      ['My templates', '/cases/templates', null],
+    ]);
+    const h1 = host!.querySelector('h1')!;
+    const toolbar = host!.querySelector('input[type="text"], input:not([type])')!.closest('.sticky')!;
+    expect(h1.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nav.compareDocumentPosition(toolbar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('hides the tabs in the trash (a corner of the case list), and brings them back', async () => {
+    await db.cases.add(blankCase(getSpecialty('endo')));
+    await render();
+    await act(async () => buttonByText(/^Trash$/i).click());
+    expect(host!.querySelector('nav[aria-label="Cases sections"]')).toBeNull();
+    await act(async () => buttonByText(/^Trash$/i).click());
+    expect(host!.querySelector('nav[aria-label="Cases sections"]')).not.toBeNull();
   });
 });

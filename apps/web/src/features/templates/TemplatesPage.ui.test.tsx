@@ -14,6 +14,7 @@ import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { useTemplateSession } from './session';
 import { addNewItemsToMine } from './repo';
 import TemplatesPage from './TemplatesPage';
+import { TEMPLATES_ROUTE } from './links';
 import { fromDraft, initialNextSlots, normalizeDraft, toDraft } from './convert';
 import { sectionsOf } from './types';
 
@@ -68,7 +69,7 @@ function Where() {
   where = loc.pathname + loc.search;
   return null;
 }
-async function render(url = '/settings/templates') {
+async function render(url = TEMPLATES_ROUTE) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -77,7 +78,7 @@ async function render(url = '/settings/templates') {
       <MemoryRouter initialEntries={[url]}>
         <Where />
         <Routes>
-          <Route path="/settings/templates" element={<TemplatesPage />} />
+          <Route path={TEMPLATES_ROUTE} element={<TemplatesPage />} />
           <Route path="/subscription" element={<p>plans page</p>} />
         </Routes>
         <ConfirmHost />
@@ -162,7 +163,7 @@ describe('customising', () => {
     await render();
     await vi.waitFor(() => expect(host!.querySelectorAll('li h3').length).toBe(14));
     await click(button(/Customise: Orthodontics/));
-    expect(where).toBe('/settings/templates?specialty=ortho');
+    expect(where).toBe(`${TEMPLATES_ROUTE}?specialty=ortho`);
     await vi.waitFor(() => expect(text()).toContain('Problem list'));
     const tabs = [...host!.querySelectorAll('nav[aria-label="Parts of the specialty"] button')].map((b) => b.textContent?.trim());
     expect(tabs).toEqual(['Problem list', 'Treatment steps', 'Plan & reasons', 'Findings & complaints', 'Case types', 'Photos', 'Clinical records']);
@@ -174,7 +175,7 @@ describe('customising', () => {
   });
 
   it('a change is saved by itself and the specialty then shows as Customised in the list', async () => {
-    await render('/settings/templates?specialty=ortho&tab=findings');
+    await render(`${TEMPLATES_ROUTE}?specialty=ortho&tab=findings`);
     await vi.waitFor(() => expect(text()).toContain('Key findings'));
     const adder = host!.querySelector<HTMLInputElement>('input[aria-labelledby]')!;
     await type(adder, 'Retained primary tooth');
@@ -184,12 +185,12 @@ describe('customising', () => {
     expect(saved.findings.at(-1)).toBe('Retained primary tooth');
 
     await click(button(/^Done$/));
-    expect(where).toBe('/settings/templates');
+    expect(where).toBe(TEMPLATES_ROUTE);
     await vi.waitFor(() => expect(row('Orthodontics').textContent).toMatch(/Customised/));
   });
 
   it('Undo takes the last change back (and the change is saved again)', async () => {
-    await render('/settings/templates?specialty=ortho&tab=findings');
+    await render(`${TEMPLATES_ROUTE}?specialty=ortho&tab=findings`);
     await vi.waitFor(() => expect(text()).toContain('Key findings'));
     const adder = host!.querySelector<HTMLInputElement>('input[aria-labelledby]')!;
     await type(adder, 'Temporary');
@@ -202,7 +203,7 @@ describe('customising', () => {
   });
 
   it('a rule-breaking edit is marked, not saved, and Done asks before leaving it behind', async () => {
-    await render('/settings/templates?specialty=ortho&tab=steps');
+    await render(`${TEMPLATES_ROUTE}?specialty=ortho&tab=steps`);
     await vi.waitFor(() => expect(host!.querySelector('input[value="Initial"]')).not.toBeNull());
     await type(host!.querySelector<HTMLInputElement>('input[value="Initial"]')!, '');
     await vi.waitFor(() => expect(text()).toContain('Fix the highlighted items to save'));
@@ -214,13 +215,13 @@ describe('customising', () => {
     expect(await db.templates.count()).toBe(0);
     await click(button(/^Done$/));
     await click(button(/^Leave$/));
-    await vi.waitFor(() => expect(where).toBe('/settings/templates'));
+    await vi.waitFor(() => expect(where).toBe(TEMPLATES_ROUTE));
     expect(await db.templates.count()).toBe(0);
   });
 
   it('removing a column that cases use shows a gentle note; their content stays', async () => {
     await db.cases.put({ id: 'c1', specialty: 'ortho', deletedAt: null, problem: { '1': [{ text: 'Class II skeletal', hl: false }] }, steps: {}, plan: [], casetype: '' } as never);
-    await render('/settings/templates?specialty=ortho&tab=problem');
+    await render(`${TEMPLATES_ROUTE}?specialty=ortho&tab=problem`);
     await vi.waitFor(() => expect(host!.querySelector('input[value="Skeletal"]')).not.toBeNull());
     const removeSkeletal = button(/Remove Column 2/)!;
     await click(removeSkeletal);
@@ -266,7 +267,7 @@ describe('the standard was updated', () => {
   async function openEditor() {
     await saveTemplate('ortho', (d) => ({ ...d, findings: [...d.findings, 'My finding'] }));
     useContent.setState({ doc: owner });
-    await render('/settings/templates?specialty=ortho&tab=findings');
+    await render(`${TEMPLATES_ROUTE}?specialty=ortho&tab=findings`);
     await vi.waitFor(() => expect(text()).toContain('The standard version was updated'));
   }
 
@@ -310,7 +311,7 @@ describe('the standard was updated', () => {
     await click([...host!.querySelectorAll('section button')].find((b) => /^Reset to standard$/.test(b.textContent ?? '')));
     await vi.waitFor(() => expect(text()).toContain('Reset Orthodontics to standard?'));
     await click([...document.querySelectorAll('[role="dialog"] button')].find((b) => /^Reset to standard$/.test(b.textContent ?? '')));
-    await vi.waitFor(() => expect(where).toBe('/settings/templates'));
+    await vi.waitFor(() => expect(where).toBe(TEMPLATES_ROUTE));
     await vi.waitFor(async () => expect(await db.templates.get('ortho')).toBeUndefined());
     await settle();
     expect(await db.templates.get('ortho')).toBeUndefined(); // the editor did not write it back while closing
@@ -320,7 +321,7 @@ describe('the standard was updated', () => {
 describe('locked states', () => {
   it('a plan without templates: a lock with an upgrade hint, no list, no editor even from a link', async () => {
     allow({ plan: false });
-    await render('/settings/templates?specialty=ortho');
+    await render(`${TEMPLATES_ROUTE}?specialty=ortho`);
     expect(text()).toContain('Specialty templates are not in your plan');
     expect(text()).toContain('Templates you already made keep working');
     expect(host!.querySelector('li h3')).toBeNull();

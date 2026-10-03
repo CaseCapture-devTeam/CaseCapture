@@ -15,6 +15,7 @@ import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { blankCase } from '@/features/cases/repo';
 import { useTemplateSession } from './session';
 import TemplatesPage from './TemplatesPage';
+import { TEMPLATES_ROUTE } from './links';
 
 vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(async () => undefined), trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
 
@@ -63,9 +64,9 @@ async function open(id = 'ortho', tab = 'clinical') {
   root = createRoot(host);
   await act(async () =>
     root!.render(
-      <MemoryRouter initialEntries={[`/settings/templates?specialty=${id}&tab=${tab}`]}>
+      <MemoryRouter initialEntries={[`${TEMPLATES_ROUTE}?specialty=${id}&tab=${tab}`]}>
         <Routes>
-          <Route path="/settings/templates" element={<TemplatesPage />} />
+          <Route path={TEMPLATES_ROUTE} element={<TemplatesPage />} />
         </Routes>
         <ConfirmHost />
         <ToastHost />
@@ -641,9 +642,9 @@ describe('the states around it', () => {
     root = createRoot(host);
     await act(async () =>
       root!.render(
-        <MemoryRouter initialEntries={['/settings/templates?specialty=ortho&tab=clinical']}>
+        <MemoryRouter initialEntries={[`${TEMPLATES_ROUTE}?specialty=ortho&tab=clinical`]}>
           <Routes>
-            <Route path="/settings/templates" element={<TemplatesPage />} />
+            <Route path={TEMPLATES_ROUTE} element={<TemplatesPage />} />
           </Routes>
         </MemoryRouter>,
       ),

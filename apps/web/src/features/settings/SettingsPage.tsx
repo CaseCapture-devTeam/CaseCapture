@@ -1,10 +1,11 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
   Brain,
   ChevronLeft,
+  ArrowUpRight,
   ChevronRight,
   CircleUserRound,
   Database,
@@ -41,17 +42,26 @@ import { confirmDialog, toast } from '@/ui/overlays';
 import { AccountTab } from '@/features/auth/AccountTab';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { slotOf } from '@/features/templates/identity';
+import { TEMPLATES_ROUTE } from '@/features/templates/links';
 import { SupportCard } from '@/features/support/SupportCard';
 import { DriveCard } from '@/features/drive/DriveCard';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
 
-type TabId = 'account' | 'profile' | 'defaults' | 'templates' | 'learning' | 'data';
-const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'templates', 'learning', 'data'];
-const TAB_ICON: Record<TabId, LucideIcon> = { account: CircleUserRound, profile: UserRound, defaults: SlidersHorizontal, templates: LayoutTemplate, learning: Brain, data: Database };
+type TabId = 'account' | 'profile' | 'defaults' | 'learning' | 'data';
+const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'learning', 'data'];
+const TAB_ICON: Record<TabId, LucideIcon> = { account: CircleUserRound, profile: UserRound, defaults: SlidersHorizontal, learning: Brain, data: Database };
 
-// The specialty template editor (and the editor tabs it shares with the Owner Console) loads only when this tab is opened.
-const TemplatesPage = lazy(() => import('@/features/templates/TemplatesPage'));
+/** "My specialty templates" is not a section of Settings any more: it is the second tab of the Cases page. These rows lead there. */
+function OpensInCases({ className }: { className?: string }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <ArrowUpRight className={cx('shrink-0 rtl:-scale-x-100', className)} aria-hidden />
+      <span className="sr-only">{t('casesTabs.opensInCases')}</span>
+    </>
+  );
+}
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -84,11 +94,6 @@ export default function SettingsPage() {
       {section === 'account' && <AccountTab />}
       {section === 'profile' && <ProfileTab />}
       {section === 'defaults' && <DefaultsTab />}
-      {section === 'templates' && (
-        <Suspense fallback={<div role="status" aria-busy aria-label={t('common.loading')} className="h-40 animate-pulse rounded-2xl bg-surface-2 motion-reduce:animate-none" />}>
-          <TemplatesPage />
-        </Suspense>
-      )}
       {section === 'learning' && <LearningTab />}
       {section === 'data' && <DataTab />}
       <SupportCard />
@@ -140,6 +145,18 @@ export default function SettingsPage() {
                     </li>
                   );
                 })}
+                <li>
+                  <Link to={TEMPLATES_ROUTE} className="flex min-h-[64px] items-center gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-surface-2 active:bg-surface-2">
+                    <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
+                      <LayoutTemplate className="size-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-semibold text-ink">{t('settings.templates')}</span>
+                      <span className="block text-[12.5px] leading-snug text-ink-3">{t('settings.sectionHint.templates')}</span>
+                    </span>
+                    <OpensInCases className="size-5 text-ink-3" />
+                  </Link>
+                </li>
               </ul>
             </nav>
             <div className="mt-5">
@@ -175,6 +192,14 @@ export default function SettingsPage() {
             </button>
           );
         })}
+        <Link
+          to={TEMPLATES_ROUTE}
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-4 text-[13.5px] font-semibold text-ink-2 transition-colors duration-150 hover:text-ink"
+        >
+          <LayoutTemplate className="size-4" aria-hidden />
+          {t('settings.templates')}
+          <OpensInCases className="size-3.5" />
+        </Link>
       </nav>
 
       <div className="mt-5 lg:flex lg:items-start lg:gap-8">
@@ -198,6 +223,14 @@ export default function SettingsPage() {
               </button>
             );
           })}
+          <Link
+            to={TEMPLATES_ROUTE}
+            className="flex h-11 items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+          >
+            <LayoutTemplate className="size-[18px] shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">{t('settings.templates')}</span>
+            <OpensInCases className="size-4 text-ink-3" />
+          </Link>
         </nav>
 
         {content}
