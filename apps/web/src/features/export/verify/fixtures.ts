@@ -71,6 +71,11 @@ export function deckFixture(o: FixtureOptions): DeckFixture {
     f.c.patient = { ...f.c.patient, name: 'أحمد محمد علي', cc: 'My front teeth stick out' };
     f.c.doctor = 'د. سارة';
   }
+  // the web page shows a before/after slider when the case has a pair
+  if (f.photos.length > 1) {
+    f.c.beforeIds = [f.photos[0].id];
+    f.c.afterIds = [f.photos[1].id];
+  }
   const ctx = buildPreviewContext(f.c, f.sp, f.photos);
   ctx.photos = ctx.photos.map((p, i) => ({ ...p, dataUrl: pngDataUrl(p.w / 100, p.h / 100, [40 + i * 30, 110, 170 - i * 20]) }));
   const ratio = o.logoRatio ?? 4;
