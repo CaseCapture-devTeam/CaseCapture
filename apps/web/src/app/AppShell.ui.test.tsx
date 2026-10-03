@@ -179,7 +179,7 @@ describe('from 768px up (tablet and desktop)', () => {
   });
 });
 
-/* ------------------------------ "My templates" in the menu ------------------------------ */
+/* ------------------------------ "My templates" is a tab of Cases, not a menu line ------------------------------ */
 
 function Here() {
   return <p data-testid="here">{useLocation().pathname}</p>;
@@ -202,11 +202,10 @@ function mountShellAt(path: string) {
   return host;
 }
 const link = (scope: ParentNode, label: string) => [...scope.querySelectorAll('a')].find((a) => (a.textContent ?? '').trim() === label || a.getAttribute('aria-label') === label) as HTMLAnchorElement | undefined;
-const here = () => host!.querySelector('[data-testid="here"]')!.textContent;
 const drawer = () => document.body.querySelector('[role="dialog"]')!;
 const licenceWith = (templates: boolean) => ({ features: { formats: ['pptx'], watermark: false, branding: true, driveBackup: false, templates }, wallet: null, quota: null, serverTime: Date.now() }) as never;
 
-describe('"My templates" menu item', () => {
+describe('"My templates" is a tab of the Cases page, not a menu line', () => {
   beforeEach(() => {
     localStorage.setItem('cc.rail', '0');
     useSession.setState({ licence: licenceWith(true) });
@@ -216,63 +215,66 @@ describe('"My templates" menu item', () => {
     useSession.setState({ licence: null });
   });
 
-  it('is in the side rail, next to How it works, and opens the templates page', () => {
+  it('is not in the side rail any more', () => {
     mountShellAt('/cases');
     const rail = host!.querySelector('aside')!;
     const names = [...rail.querySelector('nav')!.querySelectorAll('a')].map((a) => (a.textContent ?? '').trim());
-    expect(names).toContain('My templates');
-    expect(names.indexOf('My templates')).toBe(names.indexOf('How it works') - 1);
-    const item = link(rail, 'My templates')!;
-    expect(item.getAttribute('href')).toBe('/settings/templates');
-    act(() => item.click());
-    expect(here()).toBe('/settings/templates');
+    expect(names).not.toContain('My templates');
+    expect(names).toEqual(['Home', 'Cases', 'Plans', 'How it works']);
+    expect(link(rail, 'My templates')).toBeUndefined();
   });
 
-  it("is lit up while the templates page is open (and the account group's Settings link is not)", () => {
+  it('is not in the phone Menu drawer either', () => {
+    mockWidth(true);
+    mountShellAt('/cases');
+    act(() => useNavMenu.getState().show('end'));
+    expect(link(drawer(), 'Cases')).toBeTruthy();
+    expect(link(drawer(), 'My templates')).toBeUndefined();
+  });
+
+  it('Cases is lit in the rail at /cases and at /cases/templates (and Settings is not)', () => {
     localStorage.setItem('cc.rail.account', '1');
-    mountShellAt('/settings/templates');
-    const rail = host!.querySelector('aside')!;
-    expect(link(rail, 'My templates')!.getAttribute('aria-current')).toBe('page');
-    expect(link(rail, 'Home')!.getAttribute('aria-current')).toBeNull();
-    expect(link(rail, 'Settings')!.getAttribute('aria-current')).toBeNull();
+    for (const path of ['/cases', '/cases/templates', '/cases/templates?specialty=ortho&tab=plan']) {
+      mountShellAt(path);
+      const rail = host!.querySelector('aside')!;
+      expect(link(rail, 'Cases')!.getAttribute('aria-current'), path).toBe('page');
+      expect(link(rail, 'Home')!.getAttribute('aria-current'), path).toBeNull();
+      expect(link(rail, 'Settings')!.getAttribute('aria-current'), path).toBeNull();
+      act(() => root?.unmount());
+      host?.remove();
+    }
   });
 
-  it('other Settings sections do not light it up', () => {
+  it('Cases is lit in the drawer at /cases/templates', () => {
+    mockWidth(true);
+    mountShellAt('/cases/templates');
+    act(() => useNavMenu.getState().show('end'));
+    expect(link(drawer(), 'Cases')!.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('other Settings sections still light Settings, not Cases', () => {
     localStorage.setItem('cc.rail.account', '1');
     mountShellAt('/settings/profile');
     const rail = host!.querySelector('aside')!;
-    expect(link(rail, 'My templates')!.getAttribute('aria-current')).toBeNull();
+    expect(link(rail, 'Cases')!.getAttribute('aria-current')).toBeNull();
     expect(link(rail, 'Settings')!.getAttribute('aria-current')).toBe('page');
   });
 
-  it('is in the phone Menu drawer too, and tapping it closes the drawer and opens the page', () => {
+  it('on a phone the bottom bar is there at /cases/templates, with Cases lit (it is not a case editor)', () => {
     mockWidth(true);
-    mountShellAt('/cases');
-    act(() => useNavMenu.getState().show('end'));
-    const item = link(drawer(), 'My templates')!;
-    expect(item).toBeTruthy();
-    expect(item.getAttribute('href')).toBe('/settings/templates');
-    act(() => item.click());
-    expect(here()).toBe('/settings/templates');
-    expect(useNavMenu.getState().open).toBe(false);
+    mountShellAt('/cases/templates');
+    const bar = host!.querySelector('nav[aria-label="Main navigation"].md\\:hidden')!;
+    expect(bar).toBeTruthy();
+    expect(link(bar, 'Cases')!.getAttribute('aria-current')).toBe('page');
+    expect(link(bar, 'Home')!.getAttribute('aria-current')).toBeNull();
+    // The safe-area cover and padding stay too: the page header sits below the notch.
+    expect(host!.querySelector('[data-testid="safe-top-cover"]')).not.toBeNull();
   });
 
-  it('is shown as active in the drawer on the templates page', () => {
+  it('inside a real case there is no bottom bar, as before', () => {
     mockWidth(true);
-    mountShellAt('/settings/templates');
-    act(() => useNavMenu.getState().show('end'));
-    expect(link(drawer(), 'My templates')!.getAttribute('aria-current')).toBe('page');
-  });
-
-  it('is still there when templates are locked for this dentist (the page shows the lock card)', () => {
-    useSession.setState({ licence: licenceWith(false) });
-    mountShellAt('/cases');
-    expect(link(host!.querySelector('aside')!, 'My templates')!.getAttribute('href')).toBe('/settings/templates');
-  });
-
-  it('is in Arabic as قوالبي', async () => {
-    await i18n.changeLanguage('ar');
-    mountShellAt('/cases');
-    expect(link(host!.querySelector('aside')!, 'قوالبي')!.getAttribute('href')).toBe('/settings/templates');
+    mountShellAt('/cases/abc123def456/photos');
+    expect(host!.querySelector('nav[aria-label="Main navigation"].md\\:hidden')).toBeNull();
+    expect(host!.querySelector('[data-testid="safe-top-cover"]')).toBeNull();
   });
 });

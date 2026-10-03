@@ -12,6 +12,7 @@ import { NewCaseDialog, useNewCase } from '@/features/cases/newCase';
 import { useAdminDraftAdapter } from '@/features/admin/content/adminAdapter';
 import { useEditor as useAdminEditor } from '@/features/admin/content/editorStore';
 import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
+import { TEMPLATES_ROUTE } from './links';
 
 vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(async () => undefined), trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
 
@@ -80,7 +81,7 @@ describe('"Customise this specialty" in the new-case dialog', () => {
     const ortho = links().find((b) => b.getAttribute('aria-label') === 'Customise Orthodontics')!;
     expect(ortho.title).toBe('Customise this specialty');
     await act(async () => ortho.click());
-    expect(where).toBe('/settings/templates?specialty=ortho');
+    expect(where).toBe(`${TEMPLATES_ROUTE}?specialty=ortho`);
     expect(useNewCase.getState().open).toBe(false); // the dialog closed
   });
 

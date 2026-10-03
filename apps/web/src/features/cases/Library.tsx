@@ -9,6 +9,7 @@ import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { allSpecialties, useSpecialties } from '@/app/stores';
 import { useNewCase } from './newCase';
 import { CaseCard, CaseRow } from './CaseCard';
+import { CasesTabs } from './CasesTabs';
 import { useCaseActions } from './useCaseActions';
 import { trackStatusChanged } from '@/features/sync/caseEvents';
 import { deleteCasesForever, emptyTrash, restoreCases, trashCases } from './repo';
@@ -173,8 +174,11 @@ export default function Library() {
         }
       />
 
+      {/* Cases · My templates. Not in the trash, which is a corner of the case list rather than a page of its own. */}
+      {!trash && <CasesTabs className="mt-5" />}
+
       {/* Toolbar */}
-      <div className="sticky top-[env(safe-area-inset-top)] z-[var(--z-sticky)] md:top-0 -mx-4 mt-6 flex flex-wrap items-center gap-2 bg-bg/90 px-4 py-2.5 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+      <div className={cx('sticky top-[env(safe-area-inset-top)] z-[var(--z-sticky)] md:top-0 -mx-4 flex flex-wrap items-center gap-2 bg-bg/90 px-4 py-2.5 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10', trash ? 'mt-6' : 'mt-3')}>
         <div className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('library.searchPh')} className={cx(inputCls, 'h-10 ps-9')} aria-label={t('common.search')} />

@@ -4,12 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { MessageCircle } from 'lucide-react';
 import { useSession } from '@/features/auth/session';
+import { isCaseEditorPath } from '@/features/cases/paths';
 import { unreadBadge } from './logic';
 import { SupportPanel } from './SupportPanel';
 import { openSupport, resetSupport, startSupportBackground, useSupport } from './store';
 
-/** The case editor route: /cases/:id/:step. */
-export const isCaseEditorPath = (pathname: string) => /^\/cases\/[^/]+/.test(pathname);
+// The rule lives next to the Cases page (`/cases/templates` is a tab there, not a case); re-exported so every importer stays as it was.
+export { isCaseEditorPath };
 
 /**
  * Everything the support chat needs on a signed-in page: the floating bubble (with its unread count), the panel, and the

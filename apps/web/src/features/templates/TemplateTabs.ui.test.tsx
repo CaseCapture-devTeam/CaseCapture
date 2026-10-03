@@ -12,6 +12,7 @@ import { ConfirmHost, ToastHost } from '@/ui/overlays';
 import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
 import { useTemplateSession } from './session';
 import TemplatesPage from './TemplatesPage';
+import { TEMPLATES_ROUTE } from './links';
 
 vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(async () => undefined), trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
 
@@ -59,9 +60,9 @@ async function open(tab: string, id = 'ortho') {
   root = createRoot(host);
   await act(async () =>
     root!.render(
-      <MemoryRouter initialEntries={[`/settings/templates?specialty=${id}&tab=${tab}`]}>
+      <MemoryRouter initialEntries={[`${TEMPLATES_ROUTE}?specialty=${id}&tab=${tab}`]}>
         <Routes>
-          <Route path="/settings/templates" element={<TemplatesPage />} />
+          <Route path={TEMPLATES_ROUTE} element={<TemplatesPage />} />
         </Routes>
         <ConfirmHost />
         <ToastHost />
