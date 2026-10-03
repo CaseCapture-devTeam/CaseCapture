@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { Button } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
@@ -39,7 +40,9 @@ export function ProfileDialog() {
     };
   }, [userId]);
 
-  const open = status === 'signedIn' && shouldAskProfile(user, done);
+  // Never on top of the "How it works" story: a new dentist sees the story first, then these questions on Home.
+  const onStory = useLocation().pathname.startsWith('/how-it-works');
+  const open = status === 'signedIn' && !onStory && shouldAskProfile(user, done);
 
   const remember = useCallback(async () => {
     setDone(true);
