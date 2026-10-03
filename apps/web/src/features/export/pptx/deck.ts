@@ -9,6 +9,7 @@ import { beforeAfterPhotos, catPhotos, type DeckContext, type DeckPhoto } from '
 import { tokens } from '../looks/tokens';
 import { slidePlan, type SlideEntry } from '../slidePlan';
 import { planDisplayRows } from '../planRows';
+import { presetAr } from '../labels';
 import { pageTitle, renderWidgetSlide, widgetPages } from '@/features/specialties/widgets/slides';
 
 export const HLY = 'FFE873';
@@ -30,7 +31,8 @@ export { tokens };
 const tk = (ctx: DeckContext) => tokens(ctx.C);
 export const zfill = (ctx: DeckContext, r: number) => (ctx.D.zebra ? (r % 2 ? tk(ctx).page : dcol(ctx, ctx.D.soft)) : tk(ctx).page);
 const isRec = (t: Target) => !!t.__rec;
-const rtl = (ctx: DeckContext) => (ctx.c.output.lang === 'ar' ? { rtlMode: true } : {});
+const isAr = (ctx: DeckContext) => ctx.c.output.lang === 'ar';
+const rtl = (ctx: DeckContext) => (isAr(ctx) ? { rtlMode: true } : {});
 
 /** Fit an image inside a box preserving its aspect ratio, centred. Never stretches. */
 export function fitImage(s: Slide, p: DeckPhoto, bx: number, by: number, bw: number, bh: number, inset = 0.06) {
@@ -63,14 +65,48 @@ function figureCaption(ctx: DeckContext, s: Slide, t: Target, label: string, x: 
 }
 const FIG_H = 0.34;
 
+/** A box at least this wide (inches) is a body of text, not a title or a label: in a right-to-left deck it starts at the right edge. */
+const WIDE_BOX = 10.5;
+
+/** One text run (or table cell) option set for a right-to-left deck: the paragraph runs right to left. */
+const rtlRun = (r: any) => (r && typeof r === 'object' ? { ...r, options: { rtlMode: true, ...(r.options || {}) } } : r);
+
+/**
+ * Right-to-left decks (Arabic): every text and table cell is a right-to-left paragraph, table cells and wide text blocks start at the
+ * right edge, and a table runs from the right (its first column is the rightmost). Rich-text runs carry the flag on each run, because
+ * PptxGenJS reads a paragraph's direction from its first run. Everything is applied here, once, so every slide builder (and the clinical
+ * widget tables) gets it without knowing.
+ */
+function rtlText(t: any, o: any) {
+  const opts: any = { rtlMode: true, ...(o || {}) };
+  if (opts.align === 'left' && (opts.w || 0) >= WIDE_BOX) opts.align = 'right';
+  return [Array.isArray(t) ? t.map(rtlRun) : t, opts];
+}
+function rtlTable(rows: any[][], o: any) {
+  const startAlign = (a: unknown) => (a === undefined || a === 'left' ? 'right' : a);
+  const cell = (c: any) => {
+    const base = c && typeof c === 'object' && !Array.isArray(c) ? c : { text: c, options: {} };
+    const text = Array.isArray(base.text) ? base.text.map(rtlRun) : base.text;
+    return { ...base, text, options: { rtlMode: true, ...(base.options || {}), align: startAlign(base.options?.align ?? o?.align) } };
+  };
+  return [rows.map((r) => r.map(cell)), { ...(o || {}), rtlMode: true, align: startAlign(o?.align) }];
+}
+
 /** A journal deck is set in a serif face: every text and table of the slide gets it unless it names its own. */
 function styled(ctx: DeckContext, s: Slide) {
   const face = ctx.look?.fontFace;
-  if (!face) return s;
+  const ar = isAr(ctx);
+  if (!face && !ar) return s;
   const addText = s.addText.bind(s);
   const addTable = s.addTable.bind(s);
-  s.addText = (t: any, o: any) => addText(t, { fontFace: face, ...(o || {}) });
-  s.addTable = (r: any, o: any) => addTable(r, { fontFace: face, ...(o || {}) });
+  s.addText = (t: any, o: any) => {
+    const [text, opts] = ar ? rtlText(t, o) : [t, o];
+    return addText(text, face ? { fontFace: face, ...(opts || {}) } : opts);
+  };
+  s.addTable = (r: any, o: any) => {
+    const [rows, opts] = ar ? rtlTable(r, o) : [r, o];
+    return addTable(rows, face ? { fontFace: face, ...(opts || {}) } : opts);
+  };
   return s;
 }
 const faceOpt = (ctx: DeckContext) => (ctx.look?.fontFace ? { fontFace: ctx.look.fontFace } : {});
@@ -136,11 +172,11 @@ function capObjs(ctx: DeckContext) {
   const objs: any[] = [];
   const mark = ctx.look?.dark ? ctx.assets.capCard : ctx.assets.cap;
   if (mark) {
-    objs.push({ text: { text: ctx.L.generatedBy, options: { x: g.tx, y: g.ly, w: g.tw, h: g.lh, align: 'right', valign: 'middle', fontSize: 8, italic: true, color: ctx.C.muted, ...faceOpt(ctx) } } });
+    objs.push({ text: { text: ctx.L.generatedBy, options: { x: g.tx, y: g.ly, w: g.tw, h: g.lh, align: 'right', valign: 'middle', fontSize: 8, italic: true, color: ctx.C.muted, ...faceOpt(ctx), ...rtl(ctx) } } });
     objs.push({ image: { x: g.lx, y: g.ly, w: g.lw, h: g.lh, data: mark } });
   }
-  if (ctx.brand.clinic) objs.push({ text: { text: ctx.brand.clinic, options: { x: 0.4, y: g.ly, w: 5, h: g.lh, align: 'left', valign: 'middle', fontSize: 8.5, bold: true, color: ctx.C.muted, ...faceOpt(ctx) } } });
-  if (ctx.watermark) objs.push({ text: { text: ctx.watermark, options: { x: 4.2, y: g.ly, w: 5, h: g.lh, align: 'center', valign: 'middle', fontSize: 8, color: ctx.C.muted, ...faceOpt(ctx) } } });
+  if (ctx.brand.clinic) objs.push({ text: { text: ctx.brand.clinic, options: { x: 0.4, y: g.ly, w: 5, h: g.lh, align: 'left', valign: 'middle', fontSize: 8.5, bold: true, color: ctx.C.muted, ...faceOpt(ctx), ...rtl(ctx) } } });
+  if (ctx.watermark) objs.push({ text: { text: ctx.watermark, options: { x: 4.2, y: g.ly, w: 5, h: g.lh, align: 'center', valign: 'middle', fontSize: 8, color: ctx.C.muted, ...faceOpt(ctx), ...rtl(ctx) } } });
   return objs;
 }
 function ensureBaseMaster(ctx: DeckContext, t: Target) {
@@ -162,11 +198,11 @@ function coverChrome(ctx: DeckContext) {
   if (ctx.brand.logoDataUrl) {
     objs.push({ image: { x: g.cx + g.cw / 2 - 0.55, y: 0.18, w: 1.1, h: 1.1, data: ctx.brand.logoDataUrl, sizing: { type: 'contain', w: 1.1, h: 1.1 } } });
   } else if (ctx.assets.capCard) {
-    objs.push({ text: { text: L.generatedBy, options: { x: g.cx, y: g.cy - 0.28, w: g.cw, h: 0.24, align: 'center', valign: 'middle', fontSize: 9, italic: true, color: C.headLo } } });
+    objs.push({ text: { text: L.generatedBy, options: { x: g.cx, y: g.cy - 0.28, w: g.cw, h: 0.24, align: 'center', valign: 'middle', fontSize: 9, italic: true, color: C.headLo, ...rtl(ctx) } } });
     objs.push({ image: { x: g.cx, y: g.cy, w: g.cw, h: g.ch, data: ctx.assets.capCard } });
   }
   if (ctx.doctor)
-    objs.push({ text: { text: `${L.presentedBy} ${ctx.doctor}`, options: { x: g.cx - 0.35, y: g.cy + g.ch + 0.03, w: g.cw + 0.7, h: 0.24, align: 'center', valign: 'middle', fontSize: 8.5, italic: true, color: C.headLo, ...faceOpt(ctx) } } });
+    objs.push({ text: { text: `${L.presentedBy} ${ctx.doctor}`, options: { x: g.cx - 0.35, y: g.cy + g.ch + 0.03, w: g.cw + 0.7, h: 0.24, align: 'center', valign: 'middle', fontSize: 8.5, italic: true, color: C.headLo, ...faceOpt(ctx), ...rtl(ctx) } } });
   return objs;
 }
 function ensureCoverMaster(ctx: DeckContext, t: Target) {
@@ -223,11 +259,11 @@ function coverSlide(ctx: DeckContext, t: Target) {
     nameX = 2.28;
     nameW = 4.65;
   }
-  const chipTxt = (c.casetype || 'Case').toUpperCase();
+  const chipTxt = (c.casetype || L.caseLabel).toUpperCase();
   const chipW = Math.min(5.2, Math.max(1.7, chipTxt.length * 0.108 + 0.5));
   s.addShape('roundRect', { x: nameX, y: 0.2, w: chipW, h: 0.34, rectRadius: 0.17, fill: { color: C.accent } });
   s.addText(chipTxt, { x: nameX, y: 0.2, w: chipW, h: 0.34, align: 'center', valign: 'middle', fontSize: 11, bold: true, color: C.chipText, charSpacing: 1 });
-  const nm = c.patient.name || 'Patient';
+  const nm = c.patient.name || L.patientLabel;
   const nameFS = Math.min(32, Math.max(15, (nameW * 72) / (Math.max(nm.length, 1) * 0.6)));
   s.addText(nm, { x: nameX, y: 0.66, w: nameW, h: 0.56, fontSize: nameFS, bold: true, color: C.white, valign: 'middle', ...rtl(ctx) });
   const metaRuns: any[] = [];
@@ -269,7 +305,7 @@ function coverSlide(ctx: DeckContext, t: Target) {
 
   const botY = 4.34, botH = 2.86;
   const plX = 0.4, plW = 6.5;
-  s.addText((ctx.sp.titles.problem || 'Problem list').toUpperCase(), { x: plX, y: botY, w: plW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
+  s.addText(presetAr(ctx.sp.titles.problem || L.problemList, c.output.lang).toUpperCase(), { x: plX, y: botY, w: plW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
   s.addShape('rect', { x: plX + 0.02, y: botY + 0.28, w: 0.55, h: 0.03, fill: { color: C.accent } });
   const cols = ctx.problemCols.filter((col) => col.items.length);
   if (cols.length) {
@@ -287,7 +323,7 @@ function coverSlide(ctx: DeckContext, t: Target) {
     s.addText('—', { x: plX, y: botY + 0.34, w: plW, h: 0.5, color: C.muted, fontSize: 12 });
   }
   const tsX = 7.15, tsW = 5.78;
-  s.addText((ctx.sp.titles.steps || 'Treatment steps').toUpperCase(), { x: tsX, y: botY, w: tsW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
+  s.addText(presetAr(ctx.sp.titles.steps || L.treatmentSteps, c.output.lang).toUpperCase(), { x: tsX, y: botY, w: tsW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
   s.addShape('rect', { x: tsX + 0.02, y: botY + 0.28, w: 0.55, h: 0.03, fill: { color: C.accent } });
   const phases = ctx.phases.filter((p) => p.items.length);
   if (phases.length) {
@@ -340,11 +376,10 @@ function notesSlides(ctx: DeckContext, t: Target, title: string) {
   }
 }
 
-const REC_LABELS = ['Right', 'Frontal', 'Left', 'Upper Occlusal', 'Lower Occlusal'];
-function recGeo() {
+function recGeo(ctx: DeckContext) {
   const cols = 3, rows = 2, gx = 0.4, gy = 1.2, gw = W - 0.8, gh = H - 1.2 - 0.95, gap = 0.2;
   const cw = (gw - gap * (cols - 1)) / cols, ch = (gh - gap * (rows - 1)) / rows;
-  return REC_LABELS.map((lb, i) => {
+  return ctx.L.recLabels.map((lb, i) => {
     const r = Math.floor(i / cols), c = i % cols;
     return { lb, x: gx + c * (cw + gap), y: gy + r * (ch + gap), w: cw, h: ch };
   });
@@ -352,10 +387,10 @@ function recGeo() {
 function ensurePicMaster(ctx: DeckContext, t: Target) {
   if (t.__picMaster) return;
   t.__picMaster = true;
-  const objs: any[] = recGeo().map((g, i) => ({
+  const objs: any[] = recGeo(ctx).map((g, i) => ({
     placeholder: {
       options: { name: 'pic' + i, type: 'image', idx: 100 + i, x: g.x, y: g.y, w: g.w, h: g.h, fill: { color: ctx.C.soft }, line: { color: tokens(ctx.C).dash, width: 1.5, dashType: 'dash' }, align: 'center', valign: 'middle', color: tokens(ctx.C).dashText, fontSize: 14, bold: true },
-      text: g.lb + '\n(click to add photo)',
+      text: g.lb + '\n' + ctx.L.clickToAddPhoto,
     },
   }));
   capObjs(ctx).forEach((o) => objs.push(o));
@@ -367,7 +402,7 @@ function recordSlide(ctx: DeckContext, t: Target, title: string, catId: string, 
   if (isRec(t)) {
     const s = baseSlide(ctx, t);
     header(ctx, s, title, ctx.c.patient.name || '');
-    recGeo().forEach((g) => {
+    recGeo(ctx).forEach((g) => {
       s.addShape('roundRect', { x: g.x, y: g.y, w: g.w, h: g.h, rectRadius: 0.06, fill: { color: ctx.C.soft }, line: { color: tk(ctx).dash, width: 1.5, dashType: 'dash' } });
       s.addText(g.lb, { x: g.x, y: g.y + g.h / 2 - 0.2, w: g.w, h: 0.4, align: 'center', color: tk(ctx).dashText, fontSize: 15, bold: true });
     });

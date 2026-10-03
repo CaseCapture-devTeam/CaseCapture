@@ -1,18 +1,19 @@
 /**
- * `npm run ocr:samples`: read whatever the owner dropped in <repo root>/samples/ceph and <repo root>/samples/xray with the current
- * readers (ceph reports: the new pipeline, listing every value with how it was checked and its flags) and print a LOCAL report. Nothing is written, copied or committed (the folder is git-ignored: real patient data stays on this
- * machine). With empty or missing folders it only says how to use it.
+ * `npm run ocr:samples`: read whatever the owner dropped in <repo root>/samples/ceph and <repo root>/samples/xray with the app's own
+ * readers (the patient reader handles pictures, PDFs, DICOM files and .txt) and print a LOCAL report. Nothing is written, copied or
+ * committed (the folder is git-ignored: real patient data stays on this machine). With empty or missing folders it only says how to use it.
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'vitest';
 import { runCephPipeline, runCurrentPatient } from './currentReaders';
-import { readDicomFixture, REPO_ROOT } from './harness';
+import { isPreTickable, type FieldReading } from '../../src/features/photos/ocr';
+import { REPO_ROOT } from './harness';
 
 const SAMPLES = join(REPO_ROOT, 'samples');
 const files = (dir: string) => {
   const d = join(SAMPLES, dir);
-  return existsSync(d) ? readdirSync(d).filter((f) => /\.(png|jpe?g|webp|pdf|dcm)$/i.test(f)).sort().map((f) => join(d, f)) : [];
+  return existsSync(d) ? readdirSync(d).filter((f) => /\.(png|jpe?g|webp|pdf|dcm|txt)$/i.test(f)).sort().map((f) => join(d, f)) : [];
 };
 
 describe('owner samples (local report only)', () => {
@@ -44,12 +45,11 @@ describe('owner samples (local report only)', () => {
     for (const path of xray) {
       const name = path.split(/[\\/]/).pop()!;
       try {
-        if (/\.dcm$/i.test(path)) {
-          out.push(`[xray] ${name}: DICOM tags ${JSON.stringify(readDicomFixture(path))}`);
-        } else {
-          const run = await runCurrentPatient(path);
-          out.push(`[xray] ${name}: ${run.result ? JSON.stringify(run.result.patient) : 'nothing found'} in ${Math.round(run.ms)} ms (${run.passes.length} passes)`);
-        }
+        // the app's own patient reader: DICOM tags, PDF text layer, text, or a picture read by the engine
+        const run = await runCurrentPatient(path);
+        const fields = Object.values(run.result.fields) as FieldReading[];
+        const shown = fields.map((f) => `${f.field}=${f.value} (${Math.round(f.confidence)}%, ${f.source}${f.flags.length ? `, ${f.flags.join('/')}` : ''}${isPreTickable(f) ? ', would be ticked' : ''})`);
+        out.push(`[xray] ${name}: ${fields.length ? shown.join('  ') : 'nothing found'} in ${Math.round(run.ms)} ms (${run.result.stats.passes} passes)`);
       } catch (e) {
         out.push(`[xray] ${name}: could not be read (${e instanceof Error ? e.message : String(e)})`);
       }

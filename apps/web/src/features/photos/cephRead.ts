@@ -75,6 +75,8 @@ interface SurveyData {
   /** Was there any text at all. */
   words: number;
   inverted: boolean;
+  /** Measurements the survey saw a value for: when the table pass misses one, a second opinion is worth a pass. */
+  keys: string[];
 }
 
 /** One reader. `defaultCephReader` below is the one the app uses; tests and the accuracy harness build their own with an engine. */
@@ -118,7 +120,7 @@ export function createCephReader(deps: CephReaderDeps = {}): CephReader {
             return r;
           })()
         : null;
-      return { skew, wordHeight, box, words: words.length, inverted: !!rendered.inverted };
+      return { skew, wordHeight, box, words: words.length, inverted: !!rendered.inverted, keys: parsed ? parsed.readings.map((r) => r.key) : [] };
     })();
     surveys.set(raster, run);
     run.catch(() => surveys.delete(raster));
@@ -183,7 +185,7 @@ export function createCephReader(deps: CephReaderDeps = {}): CephReader {
     }
 
     // a second opinion of the whole table when values are still unverified
-    const unverified = () => readings.some((r) => r.verified === 'none' && !r.flags.includes('reread-mismatch'));
+    const unverified = () => readings.some((r) => r.verified === 'none' && !r.flags.includes('reread-mismatch')) || sv.keys.some((k) => !readings.some((r) => r.key === k));
     if (unverified() && ctl.canRun()) {
       ctl.progress({ step: 'second' });
       try {

@@ -133,6 +133,14 @@ describe('pictures: survey, table, value sheet', () => {
     expect(p.readings.every((r) => r.verified === 'two-reads')).toBe(true); // the whole table twice agrees
   });
 
+  it('a measurement the survey saw but the table pass missed gets a second opinion even when everything else is verified', async () => {
+    const withSnb = tableWords({ header: [['Measurement', 40], ['Result', 300]], colX: [300], rows: [{ label: 'SNA', cells: ['84.5'] }, { label: 'IMPA', cells: ['97.0'] }, { label: 'FMA', cells: ['31.0'] }, { label: 'SNB', cells: ['79.2'] }] });
+    const { engine, calls } = fakeEngine((n) => (n === 1 || n === 4 ? withSnb : n === 2 ? REPORT : sheetWords(['84.5', '97.0', '31.0'])));
+    const p = await reader(engine).read(picDoc(fakeRaster().raster));
+    expect(calls).toHaveLength(4);
+    expect(p.readings.find((r) => r.key === 'snb')).toMatchObject({ value: 79.2, verified: 'none' });
+  });
+
   it('stops at once when every value is verified (no pass C)', async () => {
     const { engine, calls } = fakeEngine((n) => (n <= 2 ? REPORT : sheetWords(['84.5', '97.0', '31.0'])));
     await reader(engine).read(picDoc(fakeRaster().raster));

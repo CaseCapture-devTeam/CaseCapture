@@ -33,7 +33,7 @@ function Locked({ lock }: { lock: 'plan' | 'global' }) {
   );
 }
 
-/** Settings > My specialty templates: the list of specialties, and the editor of the one that is open. */
+/** Cases > My templates: the list of specialties, and the editor of the one that is open. */
 export default function TemplatesPage() {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();

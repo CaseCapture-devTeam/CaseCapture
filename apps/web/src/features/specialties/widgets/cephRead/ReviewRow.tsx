@@ -140,7 +140,7 @@ export function ReviewRow({ fieldKey, reading: r, text, ticked, now, docs, strip
               className="size-[18px] shrink-0 rounded accent-[var(--accent)]"
             />
           )}
-          <span className="min-w-0 text-[13.5px] font-semibold text-ink">{label}</span>
+          <span className="min-w-0 break-words text-[13.5px] font-semibold text-ink">{label}</span>
         </label>
         {r ? (
           <span data-level={r.level} className={cx('mt-2.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-bold', tone)}>
@@ -199,7 +199,7 @@ export function ReviewRow({ fieldKey, reading: r, text, ticked, now, docs, strip
 
         {canMove && alt && r?.altKey && (
           <div>
-            <Button className="min-h-11" onClick={onMove}>
+            <Button className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-start" onClick={onMove}>
               {t('cephReader.moveTo', { abbr: alt.abbr ?? r.altKey, unit: localUnit(alt.unit ?? '', lang) })}
             </Button>
           </div>

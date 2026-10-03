@@ -40,9 +40,9 @@ const line = (name: string, r: Row) =>
 /** What the run must reach (locked in from the measured results, with a small margin). */
 export const THRESHOLDS = {
   /** correct / printed, all pictures (PDFs are counted apart) */
-  picturesCorrect: 0.98, // reached 219/220 (99.5%)
+  picturesCorrect: 0.995, // reached 220/220
   /** (correct + wrong-but-unticked) / printed: a value is either right or shown as unsure */
-  picturesHandled: 0.99, // reached 100%
+  picturesHandled: 1, // reached 100%
   /** pre-ticked and correct / printed: how much the dentist does not have to tick (reached 197/220 = 89%) */
   tickedShare: 0.8,
   /** every variant on its own (tilt and blur included) */

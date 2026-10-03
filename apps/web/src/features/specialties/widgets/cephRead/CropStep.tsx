@@ -126,7 +126,7 @@ export function CropStep({ page, blob, survey, onRead, onReadAll }: CropStepProp
       </div>
 
       {/* room around the picture so the handles on its edge can be grabbed */}
-      <div className="px-5 py-5">
+      <div className="px-6 py-6">
         <div
           ref={wrap}
           dir="ltr"
@@ -149,7 +149,14 @@ export function CropStep({ page, blob, survey, onRead, onReadAll }: CropStepProp
             </div>
           )}
 
-          {/* the frame: drag to move; the area outside is dimmed */}
+          {/* the dimming is clipped to the picture (a huge shadow would otherwise cover the whole dialog) */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+            <div
+              className="absolute shadow-[0_0_0_9999px_rgb(8_12_18/0.5)]"
+              style={{ left: `${pct.left}%`, top: `${pct.top}%`, width: `${pct.width}%`, height: `${pct.height}%` }}
+            />
+          </div>
+          {/* the frame: drag to move */}
           <div
             role="group"
             tabIndex={0}
@@ -161,7 +168,7 @@ export function CropStep({ page, blob, survey, onRead, onReadAll }: CropStepProp
             onPointerUp={end}
             onPointerCancel={end}
             onKeyDown={key(null)}
-            className="absolute cursor-move border-2 border-accent shadow-[0_0_0_9999px_rgb(8_12_18/0.5)] outline-none focus-visible:ring-[3px] focus-visible:ring-accent/60"
+            className="absolute cursor-move border-2 border-accent outline-none focus-visible:ring-[3px] focus-visible:ring-accent/60"
             style={{ left: `${pct.left}%`, top: `${pct.top}%`, width: `${pct.width}%`, height: `${pct.height}%`, touchAction: 'none' }}
           />
 

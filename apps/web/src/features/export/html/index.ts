@@ -1,5 +1,6 @@
 import { justifyKey } from '@/domain/types';
 import { esc } from '@/lib/text';
+import { presetAr } from '../labels';
 import { deckPhotoCats } from '@/features/specialties/catalog';
 import { blobToDataUrl } from '@/features/photos/service';
 import { beforeAfterPhotos, catPhotos, type DeckContext } from '../context';
@@ -92,7 +93,19 @@ export async function caseHtmlData(ctx: DeckContext) {
       titleFontData = '';
     }
   }
+  const lang = c.output?.lang === 'ar' ? 'ar' : 'en';
+  const W = ctx.L.web;
   return {
+    lang,
+    rtl: lang === 'ar',
+    /** Every word of the page that is not the dentist's own (labels.ts): an Arabic page has no English UI word. */
+    web: W,
+    ageWord: ctx.L.age.replace(/[:：]\s*$/, '').trim(),
+    dobWord: ctx.L.dob.replace(/[:：]\s*$/, '').trim(),
+    patientWord: ctx.L.patientLabel,
+    caseWord: ctx.L.caseLabel,
+    presentedBy: ctx.L.presentedBy,
+    generatedBy: ctx.L.generatedBy,
     name: c.patient.name,
     casetype: c.casetype,
     age: ctx.ageStr,
@@ -105,29 +118,25 @@ export async function caseHtmlData(ctx: DeckContext) {
     before: beforeArr.map((p) => ({ src: p!.dataUrl })),
     after: afterArr.map((p) => ({ src: p!.dataUrl })),
     gallery: patient ? [] : gallery,
-    galleryTitle: 'Case Documentation',
-    during: { label: dCat?.label ?? 'During Treatment', photos: dCat && !patient && !hidden.has('record:during') ? catPhotos(ctx, dCat.id).map((p) => ({ src: p.dataUrl, label: dCat.label })) : [] },
-    final: { label: fCat?.label ?? 'Final Result', photos: fCat && !hidden.has('record:final') ? catPhotos(ctx, fCat.id).map((p) => ({ src: p.dataUrl, label: fCat.label })) : [] },
-    problemTitle: c.slides.titles.problem || ctx.sp.titles.problem,
+    galleryTitle: W.caseDocumentation,
+    during: { label: dCat?.label ?? W.duringTreatment, photos: dCat && !patient && !hidden.has('record:during') ? catPhotos(ctx, dCat.id).map((p) => ({ src: p.dataUrl, label: dCat.label })) : [] },
+    final: { label: fCat?.label ?? W.finalResult, photos: fCat && !hidden.has('record:final') ? catPhotos(ctx, fCat.id).map((p) => ({ src: p.dataUrl, label: fCat.label })) : [] },
+    problemTitle: c.slides.titles.problem || presetAr(ctx.sp.titles.problem, lang),
     problem: patient || hidden.has('problem') ? [] : ctx.problemCols.filter((x) => x.items.length),
-    planTitle: c.slides.titles.plan || ctx.sp.titles.plan,
+    planTitle: c.slides.titles.plan || presetAr(ctx.sp.titles.plan, lang),
     plan: patient || hidden.has('plan') ? [] : plan,
-    stepsTitle: c.slides.titles.steps || (patient ? ctx.L.whatWeDid : ctx.sp.titles.steps),
+    stepsTitle: c.slides.titles.steps || (patient ? ctx.L.whatWeDid : presetAr(ctx.sp.titles.steps, lang)),
     // Patient-friendly: the steps become a short bulleted "What we did" list; the clinical tables are left out.
     steps: patient || hidden.has('steps') ? [] : ctx.phases.filter((p) => p.items.length),
     stepsList: patient && !hidden.has('steps') ? patientSteps(ctx) : [],
     clinical: patient ? [] : clinicalSections(ctx),
-    clinicalPre: c.output?.lang === 'ar' ? 'السجلات' : 'Clinical',
-    clinicalHeading: c.output?.lang === 'ar' ? 'السريرية' : 'Records',
-    clinicalTitle: c.output?.lang === 'ar' ? 'السجلات السريرية' : 'Clinical records',
-    ...(look?.styleId
-      ? {
-          // Words of the page in the case's language once a style is chosen (older pages keep their English words).
-          thanks: ctx.L.thankYou,
-          tagBefore: ctx.L.before.toUpperCase(),
-          tagAfter: ctx.L.after.toUpperCase(),
-        }
-      : {}),
+    clinicalPre: lang === 'ar' ? 'السجلات' : 'Clinical',
+    clinicalHeading: lang === 'ar' ? 'السريرية' : 'Records',
+    clinicalTitle: W.clinicalRecords,
+    // Words of the page in the case's language, with or without a chosen style.
+    thanks: ctx.L.thankYou,
+    tagBefore: ctx.L.before.toUpperCase(),
+    tagAfter: ctx.L.after.toUpperCase(),
     baHeading: patient ? `${ctx.L.before} · ${ctx.L.after}` : undefined,
     patientLook: patient,
     journal,
@@ -152,11 +161,11 @@ export async function caseHtmlData(ctx: DeckContext) {
 
 export async function buildInteractiveHtml(ctx: DeckContext): Promise<string> {
   let html = buildCaseHTML(await caseHtmlData(ctx));
-  if (ctx.c.output.lang === 'ar') html = html.replace('<html lang="en">', '<html lang="ar" dir="rtl">');
+  // the watermark sits at the bottom centre; `inset-inline:0` + centred text needs no left/right, so it is the same in both directions
   if (ctx.watermark)
     html = html.replace(
       '</body>',
-      `<div style="position:fixed;bottom:10px;left:50%;transform:translateX(-50%);font:12px system-ui;opacity:.6;z-index:70">${esc(ctx.watermark)}</div></body>`,
+      `<div style="position:fixed;bottom:10px;inset-inline:0;text-align:center;pointer-events:none;font:12px system-ui;opacity:.6;z-index:70">${esc(ctx.watermark)}</div></body>`,
     );
   return html;
 }

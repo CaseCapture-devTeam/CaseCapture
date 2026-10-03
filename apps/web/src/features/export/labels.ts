@@ -37,6 +37,42 @@ export interface DeckLabels {
   figure: string;
   references: string;
   referencePlaceholders: string[];
+  /** Stand-ins when the case has no patient name / case type / section title yet. */
+  patientLabel: string;
+  caseLabel: string;
+  problemList: string;
+  treatmentSteps: string;
+  /** The five record-photo frames of a blank record slide, and the prompt inside each. */
+  recLabels: string[];
+  clickToAddPhoto: string;
+  /** Words of the interactive web page. */
+  web: WebLabels;
+}
+
+/** Every word of the interactive web page that is not the dentist's own content (so an Arabic page has no English UI word). */
+export interface WebLabels {
+  scroll: string;
+  dragToReveal: string;
+  caseDocumentation: string;
+  overview: string;
+  end: string;
+  transformation: string;
+  duringTreatment: string;
+  finalResult: string;
+  clinicalRecords: string;
+  /** Small lead words set in the script face before a section title ("Clinical" Problem List). Empty in Arabic: the title stands alone. */
+  preClinical: string;
+  preThe: string;
+  preTreatment: string;
+  preCase: string;
+  preDuring: string;
+  /** Short title words used when a section has no name of its own. */
+  problemTitle: string;
+  planTitle: string;
+  journey: string;
+  sections: string;
+  alt: { before: string; after: string };
+  lightbox: { pen: string; highlighter: string; laser: string; undo: string; clear: string; close: string; hint: string };
 }
 
 const en: DeckLabels = {
@@ -79,6 +115,42 @@ const en: DeckLabels = {
     '[2] Author C. Title of the book. Edition. City: Publisher; Year.',
     '[3] Author D, Author E. Title of the article. Journal name. Year;Volume(Issue):Pages.',
   ],
+  patientLabel: 'Patient',
+  caseLabel: 'Case',
+  problemList: 'Problem list',
+  treatmentSteps: 'Treatment steps',
+  recLabels: ['Right', 'Frontal', 'Left', 'Upper Occlusal', 'Lower Occlusal'],
+  clickToAddPhoto: '(click to add photo)',
+  web: {
+    scroll: 'scroll',
+    dragToReveal: 'Drag to reveal',
+    caseDocumentation: 'Case Documentation',
+    overview: 'Overview',
+    end: 'End',
+    transformation: 'Transformation',
+    duringTreatment: 'During Treatment',
+    finalResult: 'Final Result',
+    clinicalRecords: 'Clinical records',
+    preClinical: 'Clinical',
+    preThe: 'The',
+    preTreatment: 'Treatment',
+    preCase: 'Case',
+    preDuring: 'During',
+    problemTitle: 'Problem List',
+    planTitle: 'Treatment Plan',
+    journey: 'Journey',
+    sections: 'Sections',
+    alt: { before: 'before', after: 'after' },
+    lightbox: {
+      pen: 'Pen — draw & write',
+      highlighter: 'Highlighter',
+      laser: 'Laser pointer',
+      undo: 'Undo',
+      clear: 'Clear all',
+      close: 'Close',
+      hint: 'Pen / highlighter to annotate · Laser to point · works with stylus & touch',
+    },
+  },
 };
 
 const ar: DeckLabels = {
@@ -121,6 +193,105 @@ const ar: DeckLabels = {
     '[2] المؤلف ج. عنوان الكتاب. الطبعة. المدينة: الناشر؛ السنة.',
     '[3] المؤلف د، المؤلف هـ. عنوان المقال. اسم المجلة. السنة؛المجلد(العدد):الصفحات.',
   ],
+  patientLabel: 'المريض',
+  caseLabel: 'حالة',
+  problemList: 'قائمة المشكلات',
+  treatmentSteps: 'خطوات العلاج',
+  recLabels: ['يمين', 'أمامي', 'يسار', 'إطباقي علوي', 'إطباقي سفلي'],
+  clickToAddPhoto: '(اضغط لإضافة صورة)',
+  web: {
+    scroll: 'مرّر للأسفل',
+    dragToReveal: 'اسحب للمقارنة',
+    caseDocumentation: 'توثيق الحالة',
+    overview: 'نظرة عامة',
+    end: 'الختام',
+    transformation: 'التحوّل',
+    duringTreatment: 'أثناء العلاج',
+    finalResult: 'النتيجة النهائية',
+    clinicalRecords: 'السجلات السريرية',
+    preClinical: '',
+    preThe: '',
+    preTreatment: '',
+    preCase: '',
+    preDuring: '',
+    problemTitle: 'قائمة المشكلات',
+    planTitle: 'خطة العلاج',
+    journey: 'رحلة العلاج',
+    sections: 'الأقسام',
+    alt: { before: 'قبل', after: 'بعد' },
+    lightbox: {
+      pen: 'قلم — للرسم والكتابة',
+      highlighter: 'قلم تمييز',
+      laser: 'مؤشر ليزر',
+      undo: 'تراجع',
+      clear: 'مسح الكل',
+      close: 'إغلاق',
+      hint: 'القلم أو التمييز للتعليق · الليزر للإشارة · يعمل بالقلم الرقمي واللمس',
+    },
+  },
 };
 
 export const deckLabels = (lang: 'en' | 'ar') => (lang === 'ar' ? ar : en);
+
+/**
+ * Arabic wording of the specialties' standard section titles and photo-group names. The specialty definitions only carry English for
+ * these (and for their problem columns, phases, plan rows, case types and finding chips: that is the dentist's own content and stays as
+ * written). Only an exact match is translated, so a title the dentist renamed is never touched.
+ */
+const PRESET_AR: Record<string, string> = {
+  'Problem list': 'قائمة المشكلات',
+  'Treatment steps': 'خطوات العلاج',
+  'Treatment plan': 'خطة العلاج',
+  'Aligner stages': 'مراحل المصففات',
+  'Aligner plan': 'خطة المصففات',
+  Diagnosis: 'التشخيص',
+  'Treatment sequence': 'تسلسل العلاج',
+  'Diagnosis & findings': 'التشخيص والنتائج',
+  'Treatment phases': 'مراحل العلاج',
+  Findings: 'النتائج',
+  'Clinical findings': 'النتائج السريرية',
+  'Clinical stages': 'المراحل السريرية',
+  'Prosthetic plan': 'الخطة التعويضية',
+  'Site assessment': 'تقييم الموضع',
+  'Implant sequence': 'تسلسل الزرع',
+  'Implant plan': 'خطة الزرع',
+  'Surgical sequence': 'التسلسل الجراحي',
+  'Surgical plan': 'الخطة الجراحية',
+  'Care plan': 'خطة الرعاية',
+  'Esthetic analysis': 'التحليل الجمالي',
+  'Smile makeover': 'تجميل الابتسامة',
+  'Esthetic plan': 'الخطة الجمالية',
+  Treatment: 'العلاج',
+  'Restorative plan': 'الخطة الترميمية',
+  Management: 'التدبير العلاجي',
+  'Diagnostic plan': 'الخطة التشخيصية',
+  Examination: 'الفحص',
+  Screening: 'الفحص المبدئي',
+  'Therapy steps': 'خطوات العلاج',
+  'Sleep plan': 'خطة النوم',
+  Plan: 'الخطة',
+  'Extraoral (face)': 'خارج الفم (الوجه)',
+  Extraoral: 'خارج الفم',
+  Intraoral: 'داخل الفم',
+  'Panoramic (OPG)': 'بانوراما (OPG)',
+  'Cephalometric (lateral)': 'سيفالومتري (جانبي)',
+  Cephalometric: 'سيفالومتري',
+  'Tracing / superimposition': 'التتبّع / التطابق',
+  'During-treatment photos': 'صور أثناء العلاج',
+  'Final-result photos': 'صور النتيجة النهائية',
+  'Digital setup': 'التخطيط الرقمي',
+  Progress: 'التقدّم',
+  'Final result': 'النتيجة النهائية',
+  'During treatment': 'أثناء العلاج',
+  Result: 'النتيجة',
+  Before: 'قبل',
+  After: 'بعد',
+  Radiographs: 'الأشعة',
+  Imaging: 'التصوير',
+  'Final restoration': 'الترميم النهائي',
+  Shade: 'اللون',
+  Review: 'المراجعة',
+};
+
+/** The Arabic wording of a standard title or photo-group name for an Arabic deck; anything else (custom, unknown, English deck) comes back as it is. */
+export const presetAr = (text: string, lang: 'en' | 'ar'): string => (lang === 'ar' ? PRESET_AR[text] ?? text : text);

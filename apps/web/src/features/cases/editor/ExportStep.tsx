@@ -700,12 +700,6 @@ export function ExportStep() {
                 );
               })}
             </div>
-            {c.output.lang === 'ar' && selectedFormats.includes('pdf') && (
-              <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] leading-snug text-warn">
-                <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-                {t('exportPage.pdfArabicNote')}
-              </p>
-            )}
           </Card>
 
           <StylePicker
