@@ -33,6 +33,7 @@ import { db } from '@/storage/db';
 import { backupFileName, exportBackup, importBackup } from '@/storage/backup';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { downloadBlob } from '@/features/export/generate';
+import { ExportCheckLink } from '@/features/export/check/ExportCheckLink';
 import { setLang } from '@/i18n';
 import { PHONE_QUERY, useMediaQuery } from '@/lib/hooks';
 import { Button, Card, Checkbox, EmptyState, Field, IconButton, Input, PageHeader, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
@@ -557,6 +558,7 @@ function DataTab() {
             </Button>
             <input ref={fileRef} type="file" accept=".ccbackup" className="hidden" onChange={(e) => void handleRestoreFile(e)} />
           </div>
+          <ExportCheckLink />
           <div className="flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="text-[14px] font-semibold text-danger">{t('settings.wipe')}</div>
