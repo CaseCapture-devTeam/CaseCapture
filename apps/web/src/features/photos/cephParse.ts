@@ -79,6 +79,8 @@ export interface CephReading {
   cell?: CephBox;
   /** Page of the document (0-based). */
   page?: number;
+  /** With flag 'unit-unsure': the other measurement this number may belong to (same name, other unit: LAFH % / mm, U1-NA ° / mm). */
+  altKey?: CephKey;
   /** Which opened document it came from; set by the review dialog when it reads several inputs. */
   docId?: number;
 }
