@@ -11,7 +11,8 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 import { CEPH_KEYS, type CephKey } from '@/features/photos/cephParse';
 import { Button } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
-import { CephReadDialog, type CephRead } from './CephReadDialog';
+import type { CephReader } from '@/features/photos/ceph/types';
+import { CephReadDialog } from './CephReadDialog';
 import type { WidgetEditorProps } from './tool';
 import { activeKeys, activeSetIds, parseWidgetData } from './schema';
 import { effectiveSchema } from './effective';
@@ -20,8 +21,8 @@ import { CEPH_SCHEMA, setsToShow } from './tools/ceph.tool';
 
 const CephForm = schemaEditor(CEPH_SCHEMA);
 
-export function CephEditor(props: WidgetEditorProps<unknown> & { read?: CephRead }) {
-  const { read, ...editorProps } = props;
+export function CephEditor(props: WidgetEditorProps<unknown> & { reader?: Partial<CephReader> }) {
+  const { reader, ...editorProps } = props;
   const { t } = useTranslation();
   const ocrOn = useGlobalFeatures().ocr;
   const [open, setOpen] = useState(false);
@@ -50,7 +51,7 @@ export function CephEditor(props: WidgetEditorProps<unknown> & { read?: CephRead
     const add = setsToShow(keys, activeSetIds(schema, data));
     if (add.length) next._sets = [...activeSetIds(schema, data), ...add];
     props.onChange(next);
-    toast(t('cephRead.applied', { count: keys.length }), { tone: 'ok', action: { label: t('common.undo'), run: () => useEditor.getState().undo() } });
+    toast(t('cephReader.applied', { count: keys.length }), { tone: 'ok', action: { label: t('common.undo'), run: () => useEditor.getState().undo() } });
   };
 
   return (
@@ -58,16 +59,16 @@ export function CephEditor(props: WidgetEditorProps<unknown> & { read?: CephRead
       {ocrOn && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius)] border border-accent/30 bg-accent-soft px-4 py-3">
           <div className="min-w-0 flex-1">
-            <div className="text-[14px] font-bold text-ink">{t('cephRead.banner')}</div>
-            <p className="text-[12.5px] text-ink-2">{t('cephRead.hint')}</p>
+            <div className="text-[14px] font-bold text-ink">{t('cephReader.banner')}</div>
+            <p className="text-[12.5px] text-ink-2">{t('cephReader.hint')}</p>
           </div>
           <Button variant="secondary" icon={<ScanText className="size-4" />} onClick={() => setOpen(true)} className="min-h-11">
-            {t('cephRead.action')}
+            {t('cephReader.action')}
           </Button>
         </div>
       )}
       <CephForm {...editorProps} />
-      <CephReadDialog open={open} onOpenChange={setOpen} current={current} keys={shown} onApply={apply} specialty={props.specialty} read={read} />
+      <CephReadDialog open={open} onOpenChange={setOpen} current={current} keys={shown} onApply={apply} specialty={props.specialty} reader={reader} />
     </div>
   );
 }

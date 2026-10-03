@@ -13,169 +13,19 @@
  *  - reads decimal commas, unicode minus signs, Arabic-Indic digits and tolerates letters mistaken for digits;
  *  - gives every value a confidence and flags; when it is unsure it says so instead of guessing silently.
  */
-import type { Norm } from '@/features/specialties/widgets/schema';
-import { CEPH_SECTIONS } from '@/features/specialties/widgets/tools/ceph.tool';
 import type { OcrLine } from './ocrSession';
+import {
+  CEPH_KEYS, SANE, UNITS, STANDARD_NORM,
+  type CephFlag, type CephKey, type CephLevel, type CephParse, type CephReading,
+} from './ceph/model';
+import type { DocPage } from '@/features/reader/types';
+import type { Word } from '@/features/reader/types';
+import { DISTANCE_MATE, LABEL_RES, UNIT_MATES, matchLabel } from './ceph/labels';
+import { isListedNorm } from './ceph/norms';
+import { itemsOfRow, looksNumeric, numberCandidates, type ParsedNumber } from './ceph/numbers';
+import { crossCheckAnb, parsePageWords, resolveUnitFor } from './ceph/page';
 
-export type CephKey =
-  // the first 13 (unchanged)
-  | 'sna' | 'snb' | 'anb' | 'wits' | 'fma' | 'snmp' | 'lafh' | 'u1sn' | 'impa' | 'interincisal' | 'nla' | 'eUpper' | 'eLower'
-  // Steiner and Tweed
-  | 'snd' | 'u1na' | 'u1naMm' | 'l1nb' | 'l1nbMm' | 'occSn' | 'fmia'
-  // McNamara
-  | 'aNperp' | 'pogNperp' | 'coA' | 'coGn' | 'mmDiff' | 'lafhMm'
-  // Ricketts and Downs
-  | 'facialAxis' | 'facialDepth' | 'lfhAngle' | 'convexityMm' | 'l1apog' | 'convexityAngle' | 'abPlane' | 'yAxis' | 'occPlaneFh' | 'l1Occ' | 'u1apog'
-  // Jarabak
-  | 'saddle' | 'articular' | 'gonial' | 'jarabakSum' | 'sGo' | 'nMe' | 'jarabakRatio';
-export const CEPH_KEYS: readonly CephKey[] = [
-  'sna', 'snb', 'anb', 'wits', 'fma', 'snmp', 'lafh', 'u1sn', 'impa', 'interincisal', 'nla', 'eUpper', 'eLower',
-  'snd', 'u1na', 'u1naMm', 'l1nb', 'l1nbMm', 'occSn', 'fmia',
-  'aNperp', 'pogNperp', 'coA', 'coGn', 'mmDiff', 'lafhMm',
-  'facialAxis', 'facialDepth', 'lfhAngle', 'convexityMm', 'l1apog', 'convexityAngle', 'abPlane', 'yAxis', 'occPlaneFh', 'l1Occ', 'u1apog',
-  'saddle', 'articular', 'gonial', 'jarabakSum', 'sGo', 'nMe', 'jarabakRatio',
-];
-
-export type CephFlag =
-  /** Several numbers on the row; the measured value was chosen by elimination. */
-  | 'column-guess'
-  /** The number equals the standard norm exactly: it may be the norm column, not the patient. */
-  | 'equals-norm'
-  /** Could be more than one of the numbers on the row. */
-  | 'ambiguous'
-  /** ANB does not equal SNA - SNB. */
-  | 'inconsistent-anb';
-
-export type CephLevel = 'high' | 'medium' | 'low';
-
-export interface CephReading {
-  key: CephKey;
-  value: number;
-  unit: '°' | 'mm' | '%';
-  /** 0-100 */
-  confidence: number;
-  level: CephLevel;
-  flags: CephFlag[];
-  /** The text row it came from (for the dentist to compare with the report). */
-  source: string;
-}
-
-export interface CephParse {
-  readings: CephReading[];
-  /** SNA - SNB when ANB itself was not printed: shown for information, never stored (the widget calculates it). */
-  derivedAnb?: number;
-  /** How many measurements were found (a derived ANB counts). */
-  found: number;
-  total: number;
-}
-
-const UNITS: Record<CephKey, CephReading['unit']> = {
-  sna: '°', snb: '°', anb: '°', wits: 'mm', fma: '°', snmp: '°', lafh: '%', u1sn: '°', impa: '°', interincisal: '°', nla: '°', eUpper: 'mm', eLower: 'mm',
-  snd: '°', u1na: '°', u1naMm: 'mm', l1nb: '°', l1nbMm: 'mm', occSn: '°', fmia: '°',
-  aNperp: 'mm', pogNperp: 'mm', coA: 'mm', coGn: 'mm', mmDiff: 'mm', lafhMm: 'mm',
-  facialAxis: '°', facialDepth: '°', lfhAngle: '°', convexityMm: 'mm', l1apog: 'mm', convexityAngle: '°', abPlane: '°', yAxis: '°', occPlaneFh: '°', l1Occ: '°', u1apog: 'mm',
-  saddle: '°', articular: '°', gonial: '°', jarabakSum: '°', sGo: 'mm', nMe: 'mm', jarabakRatio: '%',
-};
-
-/** Believable values for a patient (tighter than what the form accepts); a number outside is a misread or another column. */
-const SANE: Record<CephKey, [number, number]> = {
-  sna: [65, 100], snb: [60, 100], anb: [-12, 18], wits: [-16, 16], fma: [8, 55], snmp: [15, 60], lafh: [40, 70],
-  u1sn: [70, 140], impa: [65, 125], interincisal: [90, 180], nla: [60, 140], eUpper: [-15, 15], eLower: [-15, 15],
-  snd: [60, 95], u1na: [-5, 50], u1naMm: [-8, 16], l1nb: [0, 60], l1nbMm: [-6, 16], occSn: [0, 35], fmia: [40, 100],
-  aNperp: [-12, 15], pogNperp: [-25, 15], coA: [70, 115], coGn: [95, 150], mmDiff: [10, 50], lafhMm: [50, 95],
-  facialAxis: [75, 105], facialDepth: [75, 100], lfhAngle: [35, 60], convexityMm: [-8, 12], l1apog: [-8, 12], convexityAngle: [-25, 25], abPlane: [-15, 5], yAxis: [50, 75], occPlaneFh: [-5, 25], l1Occ: [-5, 45], u1apog: [-6, 12],
-  saddle: [105, 145], articular: [125, 165], gonial: [105, 145], jarabakSum: [360, 430], sGo: [45, 100], nMe: [80, 150], jarabakRatio: [45, 85],
-};
-
-/**
- * The widget's own norm (middle of the normal band; the general norm when it depends on sex or age), used to spot the "norm" column.
- * A measurement without a norm is simply left out, so it is never mistaken for a printed norm.
- */
-export const STANDARD_NORM: Partial<Record<CephKey, number>> = (() => {
-  const out: Partial<Record<CephKey, number>> = {};
-  for (const sec of CEPH_SECTIONS) {
-    for (const f of sec.fields) {
-      const raw = (f as { norm?: Norm }).norm;
-      if (!raw) continue;
-      const n = 'general' in raw ? raw.general : raw;
-      out[f.key as CephKey] = 'mean' in n ? n.mean : (n.low + n.high) / 2;
-    }
-  }
-  return out;
-})();
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Names of each measurement
-
-const SEP = '\\s*[-/.]?\\s*';
-
-// A tooth-to-line measurement is printed twice by most programs, once as an angle and once as a distance: the hint after the name says which.
-const MM_HINT = '[\\s(]*(?:mm|dist(?:ance)?|lin(?:ear)?)';
-const toLine = (tooth: string, line: string) => `(?:${tooth})\\s*(?:to|[-/])\\s*${line}`;
-const U1 = 'u\\s*1|ui|(?:upper|max(?:illary)?\\.?)\\s*incisor';
-const L1 = 'l\\s*1|li|md\\s*1|(?:lower|mand(?:ibular)?\\.?)\\s*incisor';
-const U1_NA = toLine(U1, 'na');
-const L1_NB = toLine(L1, 'nb');
-const NOT_ANGLE = '(?!\\s*(?:angle|\\(\\s*(?:deg|°)))';
-
-const LABELS: Record<CephKey, string[]> = {
-  sna: [`s${SEP}n${SEP}a`, 'sella[-\\s]*nasion[-\\s]*a'],
-  snb: [`s${SEP}n${SEP}b`, 'sella[-\\s]*nasion[-\\s]*b'],
-  anb: [`a${SEP}n${SEP}b`],
-  wits: ['wits(?:\\s*appraisal)?', 'ao\\s*[-/]\\s*bo'],
-  fma: ['fma', 'fmpa', 'fh\\s*[-/]\\s*mp', 'fh\\s*[-/]\\s*mandibular(?:\\s*plane)?', 'fh\\s*to\\s*mp', 'frankfort[-\\s]*mandibular(?:\\s*plane)?(?:\\s*angle)?', 'fh\\s*[-/]\\s*go\\s*-?\\s*gn'],
-  snmp: [
-    'sn\\s*[-/]\\s*mp', 'mp\\s*[-/]\\s*sn', 'sn\\s*[-/]\\s*go\\s*-?\\s*gn', 'gogn\\s*[-/]\\s*sn', 'sn\\s*[-/]\\s*go\\s*-?\\s*me', 'sn\\s*[-/]\\s*ml', 'sn\\s*[-/]\\s*mand(?:ibular)?(?:\\s*plane)?',
-    'sn\\s*to\\s*(?:mp|go\\s*-?\\s*gn|mandibular\\s*plane)', 'sn\\s*[-/]\\s*gn\\s*-?\\s*go',
-  ],
-  lafh: ['lafh', 'ans\\s*-?\\s*me(?:\\s*[/]\\s*n\\s*-?\\s*me)?', 'lower\\s*(?:anterior\\s*)?face\\s*height', 'lfh(?:\\s*[/]\\s*tfh)?', 'lafh\\s*[/]\\s*tafh'],
-  u1sn: ['u\\s*1\\s*[-/]\\s*sn', 'ui\\s*[-/]\\s*sn', 'u\\s*1\\s*to\\s*sn', 'sn\\s*[-/]\\s*u\\s*1', '(?:upper|max(?:illary)?\\.?)\\s*(?:incisor|1)\\s*(?:to|[-/])\\s*sn', 'u1\\s*[-/]\\s*sella'],
-  impa: ['impa', 'l\\s*1\\s*[-/]\\s*mp', 'li\\s*[-/]\\s*mp', 'l\\s*1\\s*to\\s*mp', 'l\\s*1\\s*[-/]\\s*go\\s*-?\\s*(?:me|gn)', 'md\\s*1\\s*[-/]\\s*mp', 'mp\\s*[-/]\\s*l\\s*1', '(?:lower|mand(?:ibular)?\\.?)\\s*(?:incisor|1)\\s*(?:to|[-/])\\s*mp'],
-  interincisal: ['inter\\s*-?\\s*incisal(?:\\s*angle)?', 'u\\s*1\\s*[-/]\\s*l\\s*1', 'ui\\s*[-/]\\s*li', 'u\\s*1\\s*to\\s*l\\s*1', 'l\\s*1\\s*[-/]\\s*u\\s*1', 'upper\\s*1\\s*to\\s*lower\\s*1'],
-  nla: ['nasolabial(?:\\s*angle)?', 'nla', '(?:cm|col(?:umella)?)\\s*[-/]\\s*sn\\s*[-/]\\s*ls'],
-  eUpper: [
-    '(?:upper\\s*lip|ls|ul)\\s*(?:to|[-/])\\s*(?:\\(?ricketts\\)?\\s*)?(?:e[-\\s]*(?:line|plane)|esthetic\\s*plane)', 'upper\\s*lip\\s*\\(?ls\\)?\\s*(?:to|[-/])\\s*e[-\\s]*(?:line|plane)',
-    'e[-\\s]*(?:line|plane)\\s*[-:/(]*\\s*(?:upper\\s*lip|ls)', 'ls\\s*[-/]\\s*e(?![a-z])', 'ricketts[^0-9\\n]{0,14}upper\\s*lip',
-  ],
-  eLower: [
-    '(?:lower\\s*lip|li|ll)\\s*(?:to|[-/])\\s*(?:\\(?ricketts\\)?\\s*)?(?:e[-\\s]*(?:line|plane)|esthetic\\s*plane)', 'lower\\s*lip\\s*\\(?li\\)?\\s*(?:to|[-/])\\s*e[-\\s]*(?:line|plane)',
-    'e[-\\s]*(?:line|plane)\\s*[-:/(]*\\s*(?:lower\\s*lip|li)', 'li\\s*[-/]\\s*e(?![a-z])', 'ricketts[^0-9\\n]{0,14}lower\\s*lip',
-  ],
-  snd: [`s${SEP}n${SEP}d`, 'sella[-\\s]*nasion[-\\s]*d'],
-  u1na: [`${U1_NA}(?!${MM_HINT})`],
-  u1naMm: [`${U1_NA}${MM_HINT}\\)?`],
-  l1nb: [`${L1_NB}(?!${MM_HINT})`],
-  l1nbMm: [`${L1_NB}${MM_HINT}\\)?`],
-  occSn: ['occ(?:lusal)?\\s*(?:plane)?\\s*(?:to|[-/])\\s*sn', 'sn\\s*(?:to|[-/])\\s*occ(?:lusal)?(?:\\s*plane)?', 'sn\\s*[-/]\\s*op', 'op\\s*[-/]\\s*sn'],
-  fmia: ['fmia', 'fh\\s*[-/]\\s*l\\s*1', 'l\\s*1\\s*[-/]\\s*fh', 'fh\\s*[-/]\\s*li', 'lower\\s*incisor\\s*(?:to|[-/])\\s*(?:fh|frankfort)'],
-  aNperp: ['a(?:\\s*point)?\\s*(?:to|[-/])\\s*n[-\\s]*perp(?:endicular)?', 'n[-\\s]*perp(?:endicular)?\\s*(?:to|[-/])\\s*a(?:\\s*point)?'],
-  pogNperp: ['(?:pog(?:onion)?|pg)\\s*(?:to|[-/])\\s*n[-\\s]*perp(?:endicular)?', 'n[-\\s]*perp(?:endicular)?\\s*(?:to|[-/])\\s*(?:pog(?:onion)?|pg)'],
-  coA: ['co\\s*[-/]\\s*a', '(?:effective\\s*)?(?:midfacial|maxillary)\\s*length'],
-  coGn: ['co\\s*[-/]\\s*gn', '(?:effective\\s*)?mandibular\\s*length'],
-  mmDiff: ['maxillo\\s*-?\\s*mandibular\\s*(?:differential|difference)', 'max(?:illary)?\\s*[-/]\\s*mand(?:ibular)?\\s*diff(?:erence|erential)?', 'mx\\s*[-/]\\s*md\\s*diff(?:erence|erential)?'],
-  lafhMm: ['ans\\s*-?\\s*me\\s*\\(\\s*mm\\s*\\)', 'lafh\\s*\\(\\s*mm\\s*\\)', 'lower\\s*(?:anterior\\s*)?face\\s*height\\s*\\(\\s*mm\\s*\\)'],
-  facialAxis: ['facial\\s*axis', 'ba\\s*-?\\s*n\\s*(?:to|[-/^])\\s*pt\\s*-?\\s*gn'],
-  facialDepth: ['facial\\s*depth', 'facial\\s*angle', 'fh\\s*(?:to|[-/])\\s*n\\s*-?\\s*pog'],
-  lfhAngle: ['lower\\s*face\\s*height\\s*\\(\\s*(?:ans\\s*-?\\s*xi\\s*-?\\s*pm|angle)\\s*\\)', 'ans\\s*-?\\s*xi\\s*-?\\s*pm', 'lfh\\s*angle'],
-  convexityMm: [`convexity${NOT_ANGLE}(?:\\s*of\\s*(?:point\\s*)?a)?`, 'a\\s*(?:to|[-/])\\s*n\\s*-?\\s*pog'],
-  l1apog: [toLine(L1, 'a\\s*-?\\s*pog(?:onion)?')],
-  convexityAngle: ['angle\\s*of\\s*convexity', 'convexity\\s*(?:angle|\\(\\s*(?:deg|°)[^)]*\\))', 'n\\s*-?\\s*a\\s*-?\\s*pog'],
-  abPlane: ['a\\s*-?\\s*b\\s*plane(?:\\s*angle)?', 'ab\\s*plane', 'a\\s*-?\\s*b\\s*to\\s*n\\s*-?\\s*pog'],
-  yAxis: ['y\\s*-?\\s*axis', 'growth\\s*axis', 's\\s*-?\\s*gn\\s*[-/]\\s*fh'],
-  occPlaneFh: ['occ(?:lusal)?\\s*(?:plane)?\\s*(?:to|[-/])\\s*(?:fh|frankfort)', '(?:fh|frankfort)\\s*[-/]\\s*occ(?:lusal)?(?:\\s*plane)?', 'cant\\s*of\\s*(?:the\\s*)?occlusal\\s*plane'],
-  l1Occ: [toLine(L1, 'occ(?:lusal)?(?:\\s*plane)?'), 'occ(?:lusal)?\\s*plane\\s*(?:to|[-/])\\s*l\\s*1'],
-  u1apog: [toLine(U1, 'a\\s*-?\\s*pog(?:onion)?')],
-  saddle: ['saddle(?:\\s*angle)?', 'n\\s*-?\\s*s\\s*-?\\s*ar'],
-  articular: ['articular(?:\\s*angle)?', 's\\s*-?\\s*ar\\s*-?\\s*go'],
-  gonial: ['(?<!(?:upper|lower)\\s*)gonial(?:\\s*angle)?', 'ar\\s*-?\\s*go\\s*-?\\s*(?:me|gn)'],
-  jarabakSum: ['sum\\s*of\\s*(?:the\\s*)?(?:posterior\\s*|three\\s*)?angles?', 'total\\s*of\\s*(?:the\\s*)?angles', 'bj[oö]rk\\s*sum', 'jarabak\\s*sum'],
-  sGo: ['posterior\\s*(?:face|facial)\\s*height', 'pfh(?!\\s*/)', 's\\s*-?\\s*go(?!\\s*/)'],
-  nMe: ['anterior\\s*(?:face|facial)\\s*height', 'afh', 'total\\s*(?:anterior\\s*)?face\\s*height', 'tafh', 'n\\s*-?\\s*me'],
-  jarabakRatio: ['s\\s*-?\\s*go\\s*/\\s*n\\s*-?\\s*me', 'pfh\\s*/\\s*afh', 'posterior\\s*/\\s*anterior(?:\\s*(?:face|facial))?(?:\\s*height)?(?:\\s*ratio)?', 'jarabak\\s*ratio', '(?:face|facial)\\s*height\\s*ratio'],
-};
-/** Measurements printed as an angle and a distance under one name. */
-const DISTANCE_MATE: Partial<Record<CephKey, CephKey>> = { u1na: 'u1naMm', l1nb: 'l1nbMm' };
-const LABEL_RES = Object.fromEntries(CEPH_KEYS.map((k) => [k, new RegExp(`(?<![a-z0-9])(?:${LABELS[k].join('|')})(?![a-z])`, 'gi')])) as Record<CephKey, RegExp>;
+export * from './ceph/model';
 
 /** "E-line" on a line of its own opens a block whose rows are just "Upper lip" / "Lower lip". */
 const E_CONTEXT = /e[-\s]*(?:line|plane)|esthetic\s*plane|ricketts/i;
@@ -203,11 +53,7 @@ function cleanChars(s: string): string {
     .replace(/\u00b1|\+\/-/g, '±')
     .replace(/[\u00a0\u2007\u202f]/g, ' ')
     // 82,5 -> 82.5 (decimal comma): same length
-    .replace(/(\d),(?=\d)/g, '$1.')
-    // letters read instead of digits, only touching digits: 8O.5, 82.O, l5
-    .replace(/(?<=\d)[Oo](?=[\d.]|(?![A-Za-z]))/g, '0')
-    .replace(/(?<=[.,])[Oo](?![A-Za-z])/g, '0')
-    .replace(/(?<=\d)[lI](?=[\d.])/g, '1');
+    .replace(/(\d),(?=\d)/g, '$1.');
 }
 
 function toRows(input: string | OcrLine[]): Row[] {
@@ -309,35 +155,45 @@ interface Num {
   unit?: CephReading['unit'];
   plus: boolean;
   cue?: Role;
+  parsed: ParsedNumber;
+  /** "mean ± sd": a norm by its form. */
+  meanSd?: boolean;
 }
 
 const CUE_WORDS: [Role, RegExp][] = [
-  ['norm', /(?:norm|normal|mean|std|standard|ref|reference|avg|average)[\s:=(]*$/i],
-  ['dev', /(?:dev|deviation|diff|difference|delta|Δ|sd)[\s:=(]*$/i],
-  ['value', /(?:value|measured|patient|actual|pt|result)[\s:=(]*$/i],
+  ['norm', /(?:norm|normal|mean|std|standard|ref|reference|avg|average|soll)[\s:=(]*$/i],
+  ['dev', /(?:dev|deviation|diff|difference|delta|Δ|sd|abweichung)[\s:=(]*$/i],
+  ['value', /(?:value|measured|patient|actual|pt|result|ist)[\s:=(]*$/i],
 ];
 
-/** Numbers of a text span, leaving out "± sd" and "a - b" ranges (those belong to the norm). */
-function numbersIn(row: Row, from: number, to: number): Num[] {
-  let seg = row.text.slice(from, to);
-  const mask = (re: RegExp) => {
-    seg = seg.replace(re, (m) => ' '.repeat(m.length));
-  };
-  mask(/±\s*\d+(?:\.\d+)?/g);
-  seg = seg.replace(/(?<![\d.])(\d+(?:\.\d+)?)(\s+-\s+|-)(\d+(?:\.\d+)?)(?![\d])/g, (m, a: string, _sep: string, b: string) => (+b > +a ? ' '.repeat(m.length) : m));
+/**
+ * Numbers of a text span, leaving out "± sd" and "a - b" ranges (those belong to the norm). A spaced "a - b" is a range unless
+ * the header has room for one more number (`roleCount`): then it is a norm followed by a negative value ("0.0 - 3.1").
+ */
+function numbersIn(row: Row, from: number, to: number, roleCount = 0): Num[] {
+  let seg = row.text.slice(from, to).replace(/[()[\],;:=]/g, ' ');
+  // "80-84" / "80 - 84": an ascending pair is a range
+  seg = seg.replace(/(?<![\d.])(\d+(?:\.\d+)?)(\s+-\s+|-)(\d+(?:\.\d+)?)(?![\d])/g, (m, a: string, sep: string, b: string) => {
+    if (!(+b > +a)) return m;
+    if (sep !== '-' && roleCount > 0) {
+      const count = (seg.match(/[-+]?\d+(?:\.\d+)?/g) ?? []).length;
+      if (roleCount >= count) return `${a}${' '.repeat(sep.length - 1)}-${b}`; // a norm, then a negative number (same length)
+    }
+    return ' '.repeat(m.length);
+  });
+  const words: Word[] = [];
+  for (const m of seg.matchAll(/\S+/g)) words.push({ text: m[0], conf: 90, x0: (m.index ?? 0) * 10, x1: ((m.index ?? 0) + m[0].length) * 10, y0: 0, y1: 20 });
   const out: Num[] = [];
-  const re = /(?<![A-Za-z\d.])([-+]?)(\d+(?:\.\d+)?)(?![\d])(?:\s*(°|deg(?:rees?)?|mm|%))?/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(seg))) {
-    const value = (m[1] === '-' ? -1 : 1) * Number(m[2]);
-    if (!Number.isFinite(value)) continue;
-    const u = m[3]?.toLowerCase();
-    const unit = u === 'mm' ? 'mm' : u === '%' ? '%' : u ? '°' : undefined;
-    const before = seg.slice(Math.max(0, m.index - 16), m.index);
+  for (const it of itemsOfRow(words, 20)) {
+    if (it.kind !== 'cell' || it.cell.range) continue;
+    const c = it.cell;
+    const start = Math.round(c.x0 / 10);
+    const before = seg.slice(Math.max(0, start - 16), start);
     const lastNumber = before.search(/\d(?!.*\d)/);
     const ctx = lastNumber >= 0 ? before.slice(lastNumber + 1) : before;
-    const cue = CUE_WORDS.find(([, c]) => c.test(ctx))?.[0];
-    out.push({ value, start: from + m.index, end: from + m.index + m[0].length, unit, plus: m[1] === '+', cue });
+    const cue = c.sd ? 'norm' : CUE_WORDS.find(([, re]) => re.test(ctx))?.[0];
+    const u = c.num.unit;
+    out.push({ value: c.num.value, start: from + start, end: from + Math.round(c.x1 / 10), unit: u, plus: c.num.sign === '+', cue, parsed: c.num, meanSd: !!c.sd });
   }
   return out;
 }
@@ -351,43 +207,97 @@ interface Choice {
   flags: CephFlag[];
   start: number;
   end: number;
+  unit?: CephReading['unit'];
 }
 
 const near = (a: number, b: number, tol = 0.11) => Math.abs(a - b) <= tol;
 
-function pickValue(key: CephKey, nums: Num[], roles: Role[] | null): Choice | null {
+/** The range a measurement (or its same-name mate in the other unit) may have. */
+function rangeOf(key: CephKey): [number, number] {
+  const mate = UNIT_MATES[key];
   const [lo, hi] = SANE[key];
-  const unit = UNITS[key];
-  const std = STANDARD_NORM[key] ?? Number.NaN;
-  const okNum = (n: Num) => n.value >= lo && n.value <= hi && (!n.unit || n.unit === unit);
-  const done = (n: Num, base: number, flags: CephFlag[] = []): Choice => ({ value: n.value, base, flags, start: n.start, end: n.end });
+  if (!mate) return [lo, hi];
+  return [Math.min(lo, SANE[mate][0]), Math.max(hi, SANE[mate][1])];
+}
 
-  // 1. Table header: the column whose heading says "value / measured / patient".
+/**
+ * The number as this measurement can hold it: as read when that is believable; otherwise a repair that is (a lost decimal point,
+ * the degree sign read as the letter o); otherwise as read (and rejected by the range check).
+ */
+function fitToKey(key: CephKey, n: Num): { num: Num; ambiguousO: boolean; repaired: boolean } {
+  const [lo, hi] = rangeOf(key);
+  const inRange = (x: number) => x >= lo && x <= hi;
+  const cands = numberCandidates(n.parsed, { decimalColumn: false, signRepair: false }).sort((a, b) => a.cost - b.cost);
+  const sane = cands.filter((c) => inRange(c.value));
+  if (!sane.length) return { num: n, ambiguousO: false, repaired: false };
+  const first = sane[0];
+  const ambiguousO = n.parsed.trailingO && sane.some((c) => c.why === 'degree-o') && sane.some((c) => c.why === 'zero-o');
+  return { num: { ...n, value: first.value }, ambiguousO, repaired: first.why === 'decimal' || first.why === 'zero-o' };
+}
+
+function pickValue(key: CephKey, rawNums: Num[], roles: Role[] | null): Choice | null {
+  const [lo, hi] = rangeOf(key);
+  const mate = UNIT_MATES[key];
+  const std = STANDARD_NORM[key] ?? Number.NaN;
+  let ambiguousO = false;
+  const repairedNums = new Set<Num>();
+  const nums = rawNums.map((n) => {
+    const f = fitToKey(key, n);
+    if (f.ambiguousO) ambiguousO = true;
+    if (f.repaired) repairedNums.add(f.num);
+    return f.num;
+  });
+  const hasOwnUnit = nums.some((n) => n.unit === UNITS[key]);
+  const unitOk = (n: Num) => !n.unit || n.unit === UNITS[key] || (!!mate && n.unit === UNITS[mate] && !hasOwnUnit);
+  const okNum = (n: Num) => n.value >= lo && n.value <= hi && unitOk(n);
+  const isNorm = (n: Num) => isListedNorm(key, n.value) || near(n.value, std, 0.05);
+  const done = (n: Num, base: number, flags: CephFlag[] = []): Choice => ({
+    value: n.value,
+    // a number repaired to fit (a lost decimal point) is never a "clear" reading
+    base: repairedNums.has(n) ? Math.min(base, 60) : base,
+    flags: ambiguousO && n.parsed.trailingO ? [...flags, 'ambiguous'] : flags,
+    start: n.start,
+    end: n.end,
+    unit: n.unit,
+  });
+
+  // 1. Table header: the column whose heading says "value / measured / patient". A cell that was not read leaves the position
+  //    uncertain: then the header only counts when every way of dropping a column puts the value in the same place.
+  let forceGuess = false;
   if (roles) {
-    for (const variant of roleVariants(roles, nums.length)) {
-      const n = nums[variant.indexOf('value')];
-      if (n && okNum(n)) return done(n, 88);
+    const valueAt = roles.indexOf('value');
+    if (roles.length < nums.length && valueAt >= 0) {
+      const n = nums[valueAt];
+      if (n && okNum(n)) return done(n, 84, []);
+    } else {
+      const variants = roleVariants(roles, nums.length);
+      const spots = new Set(variants.map((v) => v.indexOf('value')));
+      if (variants.length && spots.size === 1) {
+        const n = nums[[...spots][0]];
+        if (n && okNum(n)) return done(n, 88);
+      } else if (variants.length) forceGuess = true;
     }
   }
+  const guess = (c: Choice): Choice => (forceGuess && !c.flags.includes('column-guess') ? { ...c, flags: [...c.flags, 'column-guess'], base: Math.min(c.base, 62) } : c);
 
   // 2. Words in the row itself ("Norm 82", "Value: 84.5").
   const cuedValue = nums.filter((n) => n.cue === 'value' && okNum(n));
-  if (cuedValue.length === 1) return done(cuedValue[0], 86);
+  if (cuedValue.length === 1) return guess(done(cuedValue[0], 86));
 
   // 3. Numbers that are plausible for this measurement at all, without the ones named norm or difference.
-  const named = nums.filter((n) => n.cue !== 'norm' && n.cue !== 'dev');
+  const named = nums.filter((n) => n.cue !== 'norm' && n.cue !== 'dev' && !n.meanSd);
   let cands = named.filter(okNum);
   if (!cands.length) return null;
   if (cands.length === 1) {
     const n = cands[0];
-    const equalsNorm = near(n.value, std, 0.05);
-    return done(n, equalsNorm && nums.length > 1 ? 66 : 84, equalsNorm ? ['equals-norm'] : []);
+    const equalsNorm = isNorm(n);
+    return guess(done(n, equalsNorm && nums.length > 1 ? 66 : 84, equalsNorm ? ['equals-norm'] : []));
   }
 
   // 4. "+2.5" is a difference column; drop signed-plus numbers when others remain.
   const unsigned = cands.filter((n) => !n.plus);
   if (unsigned.length && unsigned.length < cands.length) cands = unsigned;
-  if (cands.length === 1) return done(cands[0], 76);
+  if (cands.length === 1) return guess(done(cands[0], 76));
 
   // 5. value - norm = difference: a triple that adds up tells which is which.
   for (const v of cands) {
@@ -395,13 +305,13 @@ function pickValue(key: CephKey, nums: Num[], roles: Role[] | null): Choice | nu
       if (nm === v) continue;
       for (const d of nums) {
         if (d === v || d === nm) continue;
-        if (near(v.value - nm.value, d.value) && Math.abs(d.value) <= Math.abs(v.value) && (near(nm.value, std, 0.6) || !okNum(d))) return done(v, 80);
+        if (near(v.value - nm.value, d.value) && Math.abs(d.value) <= Math.abs(v.value) && (isNorm(nm) || near(nm.value, std, 0.6) || !okNum(d))) return guess(done(v, 80));
       }
     }
   }
 
-  // 6. Drop numbers equal to the standard norm (the norm column), keep the rest.
-  const notNorm = cands.filter((n) => !near(n.value, std, 0.05));
+  // 6. Drop numbers equal to a norm the widget lists (the norm column), keep the rest.
+  const notNorm = cands.filter((n) => !isNorm(n));
   if (notNorm.length > 1 && notNorm.every((n) => n.value === notNorm[0].value)) return done(notNorm[0], 66, ['column-guess']);
   if (notNorm.length === 1) return done(notNorm[0], 62, ['column-guess']);
   if (notNorm.length === 0) return done(cands[0], 55, ['equals-norm', 'column-guess']);
@@ -415,6 +325,8 @@ interface Hit {
   key: CephKey;
   start: number;
   end: number;
+  /** Recognised by close resemblance, not by an alias. */
+  fuzzy?: boolean;
 }
 
 function labelHits(text: string, eBlock: boolean): Hit[] {
@@ -436,6 +348,20 @@ function labelHits(text: string, eBlock: boolean): Hit[] {
     const l = E_ROW_LOWER.exec(text);
     if (u) hits.push({ key: 'eUpper', start: 0, end: u[0].length });
     else if (l) hits.push({ key: 'eLower', start: 0, end: l[0].length });
+  }
+  if (!hits.length) {
+    // a garbled name ("5NA", "lMPA", "SN8"): the first one to three words, by close resemblance
+    const toks = [...text.matchAll(/\S+/g)];
+    for (let k = 1; k <= 3 && k <= toks.length; k++) {
+      if (looksNumeric(toks[k - 1][0])) break;
+      const start = toks[0].index ?? 0;
+      const end = (toks[k - 1].index ?? 0) + toks[k - 1][0].length;
+      const m = matchLabel(text.slice(start, end));
+      if (m && !m.exact) {
+        hits.push({ key: m.key, start, end, fuzzy: true });
+        break;
+      }
+    }
   }
   hits.sort((a, b) => a.start - b.start || b.end - a.end);
   const kept: Hit[] = [];
@@ -463,15 +389,34 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
     if (E_CONTEXT.test(row.text) && !(row.text.match(/\d/g) ?? []).length) eBlockUntil = i + 4;
     const hits = labelHits(row.text, i <= eBlockUntil);
     if (!hits.length) return;
-    const roles = header && i - header.at <= 30 ? header.roles : null;
+    const roles = header ? header.roles : null;
 
-    const emit = (key: CephKey, pick: Choice | null) => {
+    const emit = (key0: CephKey, pick: Choice | null, hit?: Hit, nums: Num[] = []) => {
       if (!pick) return;
+      const res = resolveUnitFor(key0, { unit: pick.unit, norm: (nums.find((n) => n.cue === 'norm' || n.meanSd) ?? nums.find((n) => n.start !== pick.start && (isListedNorm(key0, n.value) || (!!UNIT_MATES[key0] && isListedNorm(UNIT_MATES[key0]!, n.value)))))?.value, label: hit ? row.text.slice(hit.start, hit.end) : '', value: pick.value });
+      if (res.drop) return;
+      const key = res.key;
+      const flags = [...pick.flags];
+      if (res.unitUnsure) flags.push('unit-unsure');
+      if (hit?.fuzzy) flags.push('fuzzy-label');
       const ocr = avgConf(row, pick.start, pick.end);
       let confidence = pick.base * (0.6 + 0.4 * (ocr / 100));
-      if (pick.flags.includes('equals-norm')) confidence -= 6;
+      if (flags.includes('equals-norm')) confidence -= 6;
+      // a guess is never "clear": it stays low however well the digits were read
+      if (flags.length) confidence = Math.min(confidence, 49);
       confidence = Math.max(1, Math.min(100, Math.round(confidence)));
-      found.push({ key, value: Math.round(pick.value * 100) / 100, unit: UNITS[key], confidence, level: levelOf(confidence), flags: pick.flags, source: row.text.trim() });
+      found.push({
+        key,
+        value: Math.round(pick.value * 100) / 100,
+        unit: UNITS[key],
+        confidence,
+        level: levelOf(confidence),
+        flags,
+        source: row.text.trim(),
+        verified: 'none',
+        labelMatch: hit?.fuzzy ? 'fuzzy' : 'exact',
+        ...(res.unitUnsure ? { altKey: res.unitUnsure } : {}),
+      });
     };
 
     // "SNA / SNB / ANB   82 / 79 / 3": several names, then as many numbers in the same order.
@@ -480,7 +425,7 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
     if (bare) {
       const nums = numbersIn(row, hits[hits.length - 1].end, row.text.length);
       if (nums.length === hits.length) {
-        hits.forEach((h, k) => emit(h.key, okAlone(h.key, nums[k]) ? { value: nums[k].value, base: 82, flags: [], start: nums[k].start, end: nums[k].end } : null));
+        hits.forEach((h, k) => emit(h.key, okAlone(h.key, nums[k]) ? { value: nums[k].value, base: 82, flags: [], start: nums[k].start, end: nums[k].end, unit: nums[k].unit } : null, h, nums));
         return;
       }
     }
@@ -488,11 +433,11 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
     hits.forEach((h, k) => {
       // A name repeated for the same measurement ("IMPA (L1-GoMe)") shares the numbers after the last of them.
       if (k + 1 < hits.length && hits[k + 1].key === h.key) return;
-      const nums = numbersIn(row, h.end, segEnd(k));
-      emit(h.key, pickValue(h.key, nums, roles));
+      const nums = numbersIn(row, h.end, segEnd(k), roles?.length ?? 0);
+      emit(h.key, pickValue(h.key, nums, roles), h, nums);
       // "U1-NA 22.0 ° 4.0 mm": one name, the angle and the distance side by side. The distance is taken only when it says "mm".
       const mate = DISTANCE_MATE[h.key];
-      if (mate && !hits.some((x) => x.key === mate)) emit(mate, pickValue(mate, nums.filter((n) => n.unit === 'mm'), null));
+      if (mate && !hits.some((x) => x.key === mate)) emit(mate, pickValue(mate, nums.filter((n) => n.unit === 'mm'), null), h, nums);
     });
     // The numbers may be on the next row when this row holds only the name (cells read as separate lines).
     hits.forEach((h) => {
@@ -500,13 +445,13 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
       if (hits.length !== 1 || rows[i + 1] === undefined) return;
       const next = rows[i + 1];
       if (labelHits(next.text, false).length || headerRoles(next.text)) return;
-      const nums = numbersIn(next, 0, next.text.length);
+      const nums = numbersIn(next, 0, next.text.length, roles?.length ?? 0);
       if (!nums.length) return;
       const pick = pickValue(h.key, nums, roles);
       if (pick) {
         const ocr = avgConf(next, pick.start, pick.end);
         const confidence = Math.max(1, Math.min(100, Math.round(pick.base * 0.9 * (0.6 + 0.4 * (ocr / 100)))));
-        found.push({ key: h.key, value: Math.round(pick.value * 100) / 100, unit: UNITS[h.key], confidence, level: levelOf(confidence), flags: pick.flags, source: `${row.text.trim()} ${next.text.trim()}` });
+        found.push({ key: h.key, value: Math.round(pick.value * 100) / 100, unit: UNITS[h.key], confidence, level: levelOf(confidence), flags: pick.flags, source: `${row.text.trim()} ${next.text.trim()}`, verified: 'none', labelMatch: 'exact' });
       }
     });
   });
@@ -515,6 +460,11 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
 }
 
 export const parseCeph = (input: string | OcrLine[]): CephParse => finish(parseCephRaw(input));
+
+/** The readings of one page of positioned words (a picture read by the engine, or a PDF text layer), by the table model. */
+export function parseCephPage(page: Pick<DocPage, 'words' | 'source' | 'width' | 'height'>): CephParse {
+  return finish(crossCheckAnb(parsePageWords(page).readings));
+}
 
 function okAlone(key: CephKey, n: Num): boolean {
   const [lo, hi] = SANE[key];
@@ -551,11 +501,59 @@ export function finish(all: CephReading[]): CephParse {
         best.set('anb', { ...anb, confidence: c, level: levelOf(c) });
       } else {
         const c = Math.round(anb.confidence * 0.7);
-        best.set('anb', { ...anb, confidence: c, level: levelOf(c), flags: [...anb.flags, 'inconsistent-anb'] });
+        best.set('anb', { ...anb, confidence: c, level: levelOf(c), flags: anb.flags.includes('inconsistent-anb') ? anb.flags : [...anb.flags, 'inconsistent-anb'] });
       }
     } else if (calc >= SANE.anb[0] && calc <= SANE.anb[1]) derivedAnb = calc;
   }
 
   const readings = CEPH_KEYS.map((k) => best.get(k)).filter((r): r is CephReading => !!r);
   return { readings, derivedAnb, found: readings.length + (derivedAnb !== undefined ? 1 : 0), total: CEPH_KEYS.length };
+}
+
+/**
+ * Put the readings of a second picture (or a second read of the same one) together with those found before. Per measurement: a verified
+ * value is never replaced by an unverified one; between two of the same standing the more confident wins; when both are verified but
+ * differ, the earlier one stays and the other becomes an alternative with a 'reread-mismatch' flag.
+ */
+export function mergeCephParses(base: CephParse | undefined, add: CephParse): CephParse {
+  if (!base) return add;
+  const rank = (r: CephReading) => (r.verified !== 'none' ? 1 : 0);
+  const out = new Map<CephKey, CephReading>(base.readings.map((r) => [r.key, r]));
+  for (const r of add.readings) {
+    const have = out.get(r.key);
+    if (!have) {
+      out.set(r.key, r);
+      continue;
+    }
+    if (Math.abs(have.value - r.value) < 0.05) {
+      // the same value read twice: trust grows, keep the better-verified copy
+      const keep = rank(r) > rank(have) || (rank(r) === rank(have) && r.confidence > have.confidence) ? r : have;
+      const c = Math.min(100, Math.max(have.confidence, r.confidence) + 4);
+      out.set(r.key, { ...keep, confidence: c, level: levelOf(c) });
+      continue;
+    }
+    if (rank(r) > rank(have) || (rank(r) === rank(have) && r.confidence > have.confidence + 10)) {
+      out.set(r.key, { ...r, alternatives: uniqueAlt([have.value, ...(r.alternatives ?? [])], r.value) });
+    } else if (rank(have) === 1 && rank(r) === 1) {
+      out.set(r.key, { ...have, flags: have.flags.includes('reread-mismatch') ? have.flags : [...have.flags, 'reread-mismatch'], alternatives: uniqueAlt([r.value, ...(have.alternatives ?? [])], have.value) });
+    } else {
+      out.set(r.key, { ...have, alternatives: uniqueAlt([r.value, ...(have.alternatives ?? [])], have.value) });
+    }
+  }
+  const readings = CEPH_KEYS.map((k) => out.get(k)).filter((r): r is CephReading => !!r);
+  const derivedAnb = add.derivedAnb ?? base.derivedAnb;
+  const hasAnb = readings.some((r) => r.key === 'anb');
+  return {
+    readings,
+    derivedAnb: hasAnb ? undefined : derivedAnb,
+    found: readings.length + (!hasAnb && derivedAnb !== undefined ? 1 : 0),
+    total: CEPH_KEYS.length,
+    stats: add.stats ?? base.stats,
+  };
+}
+
+function uniqueAlt(list: number[], not: number): number[] {
+  const out: number[] = [];
+  for (const v of list) if (Math.abs(v - not) >= 0.05 && !out.some((o) => Math.abs(o - v) < 0.05)) out.push(v);
+  return out;
 }

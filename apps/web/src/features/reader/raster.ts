@@ -41,10 +41,32 @@ export interface RenderedImage {
   inverted?: boolean;
 }
 
+export interface SheetOptions {
+  /** Height every cell is drawn at (px). Default 44. */
+  cellHeight?: number;
+  /** Grayscale / polarity / contrast of the whole sheet (applied after the cells are placed). */
+  prep?: PreprocessOptions;
+  /** Upper bound for the size of the sheet. Default 6 million pixels. */
+  maxPixels?: number;
+}
+
+export interface SheetResult {
+  image: EngineImage;
+  width: number;
+  height: number;
+  /** The band of each cell on the sheet (y0 .. y1), in the order the cells were given. */
+  lines: { y0: number; y1: number }[];
+}
+
 export interface RasterSource {
   width: number;
   height: number;
   render(opts: RasterRenderOptions): Promise<RenderedImage>;
+  /**
+   * Optional: all of these small parts of the source on ONE picture, one per line, each enlarged to the same height with plenty of
+   * white around it (a "value sheet": the engine reads a column of separate numbers far more steadily than the same cells inside a table).
+   */
+  sheet?(rects: Rect[], opts?: SheetOptions): Promise<SheetResult>;
   /** A small picture of a part of the source, to show the dentist what was read (a JPEG, at most `maxW` wide). */
   strip(rect: Rect, maxW?: number): Promise<Blob>;
   /** Free the pixels. */
@@ -62,6 +84,52 @@ export function clampRect(rect: Rect | undefined, width: number, height: number)
   const w = Math.max(1, Math.min(width - x, Math.ceil(r.w)));
   const h = Math.max(1, Math.min(height - y, Math.ceil(r.h)));
   return { x, y, w, h };
+}
+
+export interface SheetCell {
+  /** The part of the source (clamped to the picture). */
+  rect: Rect;
+  /** Where it is drawn on the sheet. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface SheetPlan {
+  cells: SheetCell[];
+  width: number;
+  height: number;
+  lines: { y0: number; y1: number }[];
+}
+
+export const SHEET_MARGIN = 28;
+export const SHEET_GAP = 22;
+
+/** Where each part goes on a value sheet (pure, shared by the browser and the Node raster). Shrinks the whole sheet to fit `maxPixels`. */
+export function planSheet(srcW: number, srcH: number, rects: Rect[], opts: SheetOptions = {}): SheetPlan {
+  const target = opts.cellHeight ?? 44;
+  const cap = opts.maxPixels ?? 6_000_000;
+  const build = (cellH: number): SheetPlan => {
+    let y = SHEET_MARGIN;
+    let widest = 0;
+    const cells: SheetCell[] = [];
+    const lines: { y0: number; y1: number }[] = [];
+    for (const r of rects) {
+      const rect = clampRect(r, srcW, srcH);
+      const s = Math.max(0.3, Math.min(8, cellH / rect.h));
+      const w = Math.max(1, Math.round(rect.w * s));
+      const h = Math.max(1, Math.round(rect.h * s));
+      cells.push({ rect, x: SHEET_MARGIN, y, w, h });
+      lines.push({ y0: y - SHEET_GAP / 2, y1: y + h + SHEET_GAP / 2 });
+      widest = Math.max(widest, w);
+      y += h + SHEET_GAP;
+    }
+    return { cells, width: Math.max(160, widest + 2 * SHEET_MARGIN), height: Math.max(40, y + SHEET_MARGIN - SHEET_GAP), lines };
+  };
+  let plan = build(target);
+  if (plan.width * plan.height > cap) plan = build(Math.max(20, target * Math.sqrt(cap / (plan.width * plan.height))));
+  return plan;
 }
 
 /** Size of the canvas that holds a w x h picture turned by `deg` degrees. */
@@ -191,6 +259,23 @@ export function createCanvasRaster(source: CanvasImageSource, width: number, hei
       }
       const image = await encode(canvas, 'image/png');
       return { image, width: plan.width, height: plan.height, rect: plan.rect, scale: plan.scale, rotateDeg: plan.rotateDeg, inverted };
+    },
+    async sheet(rects, opts = {}) {
+      alive();
+      const plan = planSheet(width, height, rects, opts);
+      const canvas = makeCanvas(plan.width, plan.height);
+      const ctx = context(canvas);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, plan.width, plan.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      for (const c of plan.cells) ctx.drawImage(source, c.rect.x, c.rect.y, c.rect.w, c.rect.h, c.x, c.y, c.w, c.h);
+      if (opts.prep) {
+        const px = ctx.getImageData(0, 0, plan.width, plan.height);
+        const done = preprocessForOcr(px, opts.prep);
+        ctx.putImageData(new ImageData(new Uint8ClampedArray(done.image.data), done.image.width, done.image.height), 0, 0);
+      }
+      return { image: await encode(canvas, 'image/png'), width: plan.width, height: plan.height, lines: plan.lines };
     },
     async strip(rect, maxW = 640) {
       alive();

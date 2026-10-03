@@ -66,7 +66,7 @@ describe('nothing pulls the tools back into the main chunks', () => {
 
   it('only the schema editors of the tools themselves import a tool file statically', () => {
     // These load lazily with the forms (or the review document), so a static import there does not reach the main chunks.
-    const allowed = new Set(['features/specialties/widgets/schemas.ts', 'features/specialties/widgets/CephEditor.tsx', 'features/specialties/widgets/CephReadDialog.tsx', 'features/photos/cephParse.ts']);
+    const allowed = new Set(['features/specialties/widgets/schemas.ts', 'features/specialties/widgets/CephEditor.tsx', 'features/specialties/widgets/CephReadDialog.tsx', 'features/photos/cephParse.ts', 'features/photos/ceph/model.ts', 'features/photos/ceph/norms.ts']);
     const offenders: string[] = [];
     for (const f of files) {
       const rel = relative(root, f).replace(/\\/g, '/');

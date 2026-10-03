@@ -1,136 +1,237 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CephReadCancelled, scanCephImage, type CephReadDeps } from './cephRead';
-import { pageFromText, regroupIntoRows, type OcrPage, type OcrSession, type OcrWord } from './ocrSession';
-import type { RegionRenderer } from './ocr';
-import type { OcrRegion, RenderOptions } from './ocrImage';
+import { EngineError, type Engine, type EngineResult, type RecognizeOptions } from '../reader/engine';
+import type { RasterSource, Rect, RenderedImage } from '../reader/raster';
+import type { DocPage, ReadDoc, Word } from '../reader/types';
+import { tableWords, w } from './ceph/testkit';
+import { CephReadCancelled, confirmWith, createCephReader } from './cephRead';
+import { parseCeph, type CephReading } from './cephParse';
+
+const REPORT = tableWords({
+  header: [['Measurement', 40], ['Result', 300]],
+  colX: [300],
+  rows: [
+    { label: 'SNA', cells: ['84.5'] },
+    { label: 'IMPA', cells: ['97.0'] },
+    { label: 'FMA', cells: ['31.0'] },
+  ],
+});
 
 interface Call {
-  region: OcrRegion;
-  opts: RenderOptions;
-  layout: string;
+  layout?: string;
+  whitelist?: string;
+  n: number;
 }
 
-function fakeDeps(script: (c: Call, n: number) => OcrPage | string | Error | null) {
+/** An engine that answers from a script: call n gets script(n, options). */
+function fakeEngine(script: (n: number, o: RecognizeOptions) => Word[] | Error) {
   const calls: Call[] = [];
-  const session: OcrSession = {
-    recognize: vi.fn(async (blob: Blob, layout = 'sparse') => {
-      const meta = JSON.parse(await blob.text()) as Omit<Call, 'layout'>;
-      const call = { ...meta, layout };
-      calls.push(call);
-      const out = script(call, calls.length);
+  const engine: Engine = {
+    async recognize(_langs, _image, o = {}): Promise<EngineResult> {
+      const n = calls.length + 1;
+      calls.push({ layout: o.layout, whitelist: o.whitelist, n });
+      if (o.signal?.aborted) throw new EngineError('aborted');
+      const out = script(n, o);
       if (out instanceof Error) throw out;
-      if (!out) return pageFromText('');
-      return typeof out === 'string' ? pageFromText(out, 90) : out;
-    }),
-    useLanguages: vi.fn(async () => undefined),
-    close: vi.fn(async () => undefined),
+      return { words: out, lines: [], text: '', confidence: 90, ms: 5 };
+    },
+    warm: async () => undefined,
+    shutdown: async () => undefined,
+    size: () => 0,
   };
-  const closed = vi.fn();
-  const open = vi.fn(
-    async (): Promise<RegionRenderer> => ({
-      render: async (region, opts) => ({ blob: new Blob([JSON.stringify({ region, opts })]), inverted: false }),
-      close: closed,
-    }),
-  );
-  const deps: CephReadDeps = { session, open };
-  return { deps, calls, closed };
+  return { engine, calls };
 }
 
-const FULL = `Measurement Norm Value Diff
-SNA 82.0 84.5 2.5
-SNB 80.0 79.2 -0.8
-ANB 2.0 5.3 3.3
-Wits 0.0 3.1 3.1
-FMA 25.0 31.0 6.0
-SN-MP 32.0 38.4 6.4
-LAFH 55.0 58.2 3.2
-U1-SN 103.0 111.5 8.5
-IMPA 90.0 97.0 7.0
-Interincisal 131.0 118.0 -13.0`;
+function fakeRaster(width = 1200, height = 800, withSheet = true) {
+  const renders: { rect?: Rect; scale: number; rotateDeg?: number; prep?: unknown }[] = [];
+  const raster: RasterSource = {
+    width,
+    height,
+    async render(o): Promise<RenderedImage> {
+      renders.push({ rect: o.rect, scale: o.scale, rotateDeg: o.rotateDeg, prep: o.prep });
+      // boxes the fake engine returns are already in source pixels: an identity render
+      return { image: new Uint8Array([1]), width, height, rect: { x: 0, y: 0, w: width, h: height }, scale: 1, rotateDeg: 0, inverted: false };
+    },
+    ...(withSheet
+      ? {
+          async sheet(rects: Rect[]) {
+            return { image: new Uint8Array([2]), width: 300, height: rects.length * 100, lines: rects.map((_, i) => ({ y0: i * 100, y1: i * 100 + 100 })) };
+          },
+        }
+      : {}),
+    strip: async () => new Blob(['x']),
+    close: vi.fn(),
+  };
+  return { raster, renders };
+}
 
-const img = new Blob(['x']);
+const picDoc = (raster: RasterSource): ReadDoc => ({ kind: 'image', pages: [{ width: raster.width, height: raster.height, words: [], source: 'ocr', raster }] });
+/** What the value sheet returns for these numbers (one word per line, in the line's band). */
+const sheetWords = (vals: (string | null)[]): Word[] => vals.flatMap((v, i) => (v === null ? [] : [w(v, 30, i * 100 + 30)]));
 
-describe('scanCephImage', () => {
-  it('stops after the first pass when most measurements are found; reports are not inverted', async () => {
-    const { deps, calls, closed } = fakeDeps(() => FULL);
-    const r = await scanCephImage(img, deps);
-    expect(r.readings.length).toBe(10);
-    expect(calls).toHaveLength(1);
-    expect(calls[0].opts).toMatchObject({ invert: false });
-    expect(calls[0].region).toBe('full');
-    expect(closed).toHaveBeenCalled();
-  });
+const reader = (engine: Engine, extra: Parameters<typeof createCephReader>[0] = {}) => createCephReader({ engine, maxPixels: 8_000_000, ...extra });
 
-  it('combines passes: the right half has what the whole picture missed', async () => {
-    const { deps, calls } = fakeDeps((c) => (c.region === 'full' && !c.opts.binarize ? 'SNA 84.5' : c.region === 'right' ? 'SNB 79.2\nIMPA 97' : null));
-    const r = await scanCephImage(img, deps);
-    expect(r.readings.map((x) => [x.key, x.value])).toEqual([['sna', 84.5], ['snb', 79.2], ['impa', 97]]);
-    expect(calls.map((c) => c.region).slice(0, 2)).toEqual(['full', 'right']);
-  });
-
-  it('stops when extra passes add nothing', async () => {
-    const { deps, calls } = fakeDeps((c) => (c.region === 'full' && c.layout === 'auto' ? 'SNA 84.5' : null));
-    await scanCephImage(img, deps);
-    expect(calls.length).toBeLessThanOrEqual(3);
-  });
-
-  it('tries the opposite polarity once when nothing at all is found', async () => {
-    const { deps, calls } = fakeDeps((c) => (c.opts.invert === 'opposite' ? 'SNA 84.5\nSNB 79.2' : null));
-    const r = await scanCephImage(img, deps);
-    expect(calls).toHaveLength(5);
-    expect(calls[4].opts).toMatchObject({ invert: 'opposite' });
-    expect(r.readings).toHaveLength(2);
-  });
-
-  it('returns an empty result when the picture has nothing', async () => {
-    const { deps } = fakeDeps(() => null);
-    const r = await scanCephImage(img, deps);
-    expect(r.found).toBe(0);
-  });
-
-  it('cancels between passes', async () => {
-    const ctl = new AbortController();
-    const { deps, calls } = fakeDeps((_c, n) => {
-      if (n === 1) ctl.abort();
-      return null;
-    });
-    await expect(scanCephImage(img, deps, { signal: ctl.signal })).rejects.toBeInstanceOf(CephReadCancelled);
-    expect(calls).toHaveLength(1);
-  });
-
-  it('reports progress', async () => {
-    const { deps } = fakeDeps(() => null);
-    const seen: unknown[] = [];
-    await scanCephImage(img, deps, { onProgress: (p) => seen.push(p) });
-    expect(seen[0]).toEqual({ pass: 1, total: 4 });
-  });
-
-  it('surfaces a broken reader instead of "nothing found"', async () => {
-    const { deps } = fakeDeps(() => new Error('Failed to fetch'));
-    await expect(scanCephImage(img, deps)).rejects.toThrow('Failed to fetch');
+describe('pass 0: the PDF text layer', () => {
+  it('reads a text-layer page with no engine pass at all, as exact text', async () => {
+    const { engine, calls } = fakeEngine(() => []);
+    const page: DocPage = { width: 1200, height: 800, words: REPORT, source: 'pdf-text' };
+    const p = await reader(engine).read({ kind: 'pdf', pages: [page] });
+    expect(calls).toHaveLength(0);
+    expect(p.readings.map((r) => [r.key, r.value, r.verified])).toEqual([['sna', 84.5, 'exact-text'], ['fma', 31, 'exact-text'], ['impa', 97, 'exact-text']]);
+    expect(p.stats).toMatchObject({ passes: 0, textLayer: true });
   });
 });
 
-describe('regroupIntoRows', () => {
-  const w = (text: string, x: number, y: number, conf = 90): OcrWord => ({ text, confidence: conf, bbox: { x0: x, y0: y, x1: x + 40, y1: y + 20 } });
-  it('puts the cells of a table row back together even when the reader made one line per cell', () => {
-    const page: OcrPage = {
-      text: '',
-      confidence: 80,
-      lines: [
-        { text: '84.5', confidence: 90, words: [w('84.5', 300, 102)] },
-        { text: 'SNA', confidence: 90, words: [w('SNA', 10, 100)] },
-        { text: '82.0', confidence: 90, words: [w('82.0', 150, 99)] },
-        { text: 'SNB', confidence: 90, words: [w('SNB', 10, 140)] },
-        { text: '79.2', confidence: 90, words: [w('79.2', 300, 141)] },
-        { text: '80.0', confidence: 90, words: [w('80.0', 150, 142)] },
-      ],
-    };
-    const rows = regroupIntoRows(page);
-    expect(rows.lines.map((l) => l.text)).toEqual(['SNA 82.0 84.5', 'SNB 80.0 79.2']);
+describe('pictures: survey, table, value sheet', () => {
+  it('normally three engine passes: survey and table in layout sparse, the sheet with digits only', async () => {
+    const { engine, calls } = fakeEngine((n) => (n <= 2 ? REPORT : sheetWords(['84.5', '97.0', '31.0'])));
+    const { raster } = fakeRaster();
+    const p = await reader(engine).read(picDoc(raster));
+    expect(calls.map((c) => c.layout)).toEqual(['sparse', 'sparse', 'block']);
+    expect(calls[2].whitelist).toBe('0123456789.-+');
+    expect(p.readings.every((r) => r.verified === 'two-reads')).toBe(true);
+    expect(p.stats?.passes).toBe(3);
   });
-  it('leaves pages without positions alone', () => {
-    const p = pageFromText('a\nb');
-    expect(regroupIntoRows(p)).toBe(p);
+
+  it('never relies on the automatic page analysis', async () => {
+    const { engine, calls } = fakeEngine(() => REPORT);
+    await reader(engine).read(picDoc(fakeRaster().raster));
+    expect(calls.every((c) => c.layout !== 'auto')).toBe(true);
+  });
+
+  it('the table is read straightened and enlarged from the survey: the box, the tilt and the text size come from pass A', async () => {
+    const tilted = REPORT.map((x) => ({ ...x }));
+    const { engine } = fakeEngine((n) => (n <= 2 ? tilted : sheetWords(['84.5', '97.0', '31.0'])));
+    const { raster, renders } = fakeRaster();
+    await reader(engine).read(picDoc(raster));
+    expect(renders).toHaveLength(2); // survey, table (the sheet is cut by raster.sheet)
+    expect(renders[1].rect).toBeDefined();
+    expect(renders[1].rect!.w).toBeLessThan(1200);
+    expect(renders[1].scale).toBeGreaterThan(0.7);
+    // the report is read with the automatic polarity so dark reports come out dark-on-light
+    expect(renders[1].prep).toMatchObject({ invert: 'auto' });
+  });
+
+  it('the dentist\'s crop replaces the detected table box', async () => {
+    const { engine } = fakeEngine((n) => (n <= 2 ? REPORT : sheetWords(['84.5', '97.0', '31.0'])));
+    const { raster, renders } = fakeRaster();
+    await reader(engine).read(picDoc(raster), { rect: { x: 10, y: 20, w: 700, h: 500 } });
+    expect(renders[1].rect).toEqual({ x: 10, y: 20, w: 700, h: 500 });
+  });
+
+  it('a second reading that disagrees keeps both values and flags the row', async () => {
+    const { engine } = fakeEngine((n) => (n <= 2 ? REPORT : sheetWords(['84.5', '91.0', '31.0'])));
+    const p = await reader(engine).read(picDoc(fakeRaster().raster));
+    const impa = p.readings.find((r) => r.key === 'impa')!;
+    expect(impa).toMatchObject({ value: 97, verified: 'none', alternatives: [91] });
+    expect(impa.flags).toContain('reread-mismatch');
+  });
+
+  it('values still unverified get a second opinion (pass C) within the normal budget of four', async () => {
+    const { engine, calls } = fakeEngine((n) => (n === 3 ? [] : REPORT));
+    const p = await reader(engine).read(picDoc(fakeRaster().raster));
+    expect(calls).toHaveLength(4);
+    expect(p.readings.every((r) => r.verified === 'two-reads')).toBe(true); // the whole table twice agrees
+  });
+
+  it('a measurement the survey saw but the table pass missed gets a second opinion even when everything else is verified', async () => {
+    const withSnb = tableWords({ header: [['Measurement', 40], ['Result', 300]], colX: [300], rows: [{ label: 'SNA', cells: ['84.5'] }, { label: 'IMPA', cells: ['97.0'] }, { label: 'FMA', cells: ['31.0'] }, { label: 'SNB', cells: ['79.2'] }] });
+    const { engine, calls } = fakeEngine((n) => (n === 1 || n === 4 ? withSnb : n === 2 ? REPORT : sheetWords(['84.5', '97.0', '31.0'])));
+    const p = await reader(engine).read(picDoc(fakeRaster().raster));
+    expect(calls).toHaveLength(4);
+    expect(p.readings.find((r) => r.key === 'snb')).toMatchObject({ value: 79.2, verified: 'none' });
+  });
+
+  it('stops at once when every value is verified (no pass C)', async () => {
+    const { engine, calls } = fakeEngine((n) => (n <= 2 ? REPORT : sheetWords(['84.5', '97.0', '31.0'])));
+    await reader(engine).read(picDoc(fakeRaster().raster));
+    expect(calls).toHaveLength(3);
+  });
+
+  it('the budget is enforced: a smaller budget means fewer passes', async () => {
+    const { engine, calls } = fakeEngine(() => REPORT);
+    await reader(engine, { budget: { passes: 2 } }).read(picDoc(fakeRaster().raster));
+    expect(calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it('out of time: the optional passes are skipped, what was read is still returned (unverified)', async () => {
+    let t = 0;
+    const { engine, calls } = fakeEngine(() => REPORT);
+    const p = await reader(engine, { now: () => (t += 20_000), budget: { ms: 45_000 } }).read(picDoc(fakeRaster().raster));
+    expect(calls.length).toBeLessThan(3);
+    expect(p.readings.length).toBe(3);
+    expect(p.readings.every((r) => r.verified === 'none')).toBe(true);
+  });
+
+  it('without a sheet (a raster that cannot make one) the table is still read', async () => {
+    const { engine } = fakeEngine(() => REPORT);
+    const p = await reader(engine).read(picDoc(fakeRaster(1200, 800, false).raster));
+    expect(p.readings).toHaveLength(3);
+  });
+
+  it('a picture with no table gives an empty result, not an error', async () => {
+    const { engine } = fakeEngine(() => [w('Patient', 40, 100), w('Ahmed', 140, 100)]);
+    const p = await reader(engine).read(picDoc(fakeRaster().raster));
+    expect(p.found).toBe(0);
+  });
+
+  it('cancelling stops the read and rejects with CephReadCancelled', async () => {
+    const ctl = new AbortController();
+    const { engine, calls } = fakeEngine((n) => {
+      if (n === 1) ctl.abort();
+      return REPORT;
+    });
+    await expect(reader(engine).read(picDoc(fakeRaster().raster), { signal: ctl.signal })).rejects.toBeInstanceOf(CephReadCancelled);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('an engine that cannot start is an error for the dialog to show (offline first use)', async () => {
+    const { engine } = fakeEngine(() => new EngineError('load-failed'));
+    await expect(reader(engine).read(picDoc(fakeRaster().raster))).rejects.toMatchObject({ code: 'load-failed' });
+  });
+
+  it('reports progress in plain steps', async () => {
+    const { engine } = fakeEngine((n) => (n <= 2 ? REPORT : sheetWords(['84.5', '97.0', '31.0'])));
+    const steps: string[] = [];
+    await reader(engine).read(picDoc(fakeRaster().raster), { onProgress: (p) => steps.push(p.step) });
+    expect(steps).toEqual(['survey', 'table', 'sheet']);
+  });
+
+  it('another input merges into the same result; a verified value is never replaced by an unverified one', async () => {
+    const { engine } = fakeEngine((n) => (n <= 2 ? REPORT : sheetWords(['84.5', '97.0', '31.0'])));
+    const first = await reader(engine).read(picDoc(fakeRaster().raster));
+    const noisy = tableWords({ header: [['Measurement', 40], ['Result', 300]], colX: [300], rows: [{ label: 'SNA', cells: ['83.9'] }, { label: 'SNB', cells: ['79.0'] }, { label: 'ANB', cells: ['5.0'] }] });
+    const { engine: e2 } = fakeEngine(() => noisy);
+    const merged = await reader(e2, { budget: { passes: 2 } }).read(picDoc(fakeRaster().raster), { previous: first });
+    expect(merged.readings.find((r) => r.key === 'sna')).toMatchObject({ value: 84.5, verified: 'two-reads' });
+    expect(merged.readings.find((r) => r.key === 'snb')).toBeDefined(); // new ones are added
+  });
+
+  it('the survey is kept: reading after asking for the table box does not survey again', async () => {
+    const { engine, calls } = fakeEngine((n) => (n <= 2 ? REPORT : sheetWords(['84.5', '97.0', '31.0'])));
+    const { raster } = fakeRaster();
+    const r = reader(engine);
+    const doc = picDoc(raster);
+    const sv = await r.survey(doc);
+    expect(sv.box).not.toBeNull();
+    expect(calls).toHaveLength(1);
+    await r.read(doc);
+    expect(calls).toHaveLength(3); // table + sheet only
+  });
+
+  it('close frees the pixels', () => {
+    const { raster } = fakeRaster();
+    reader(fakeEngine(() => []).engine).close(picDoc(raster));
+    expect(raster.close).toHaveBeenCalled();
+  });
+});
+
+describe('confirmWith (second opinion of the whole table)', () => {
+  const r = (key: 'sna' | 'snb', value: number, over: Partial<CephReading> = {}): CephReading => ({ ...parseCeph(`${key.toUpperCase()} ${value}`).readings[0], verified: 'none', ...over });
+  it('agreement verifies, a difference flags, a measurement only the second saw is added unverified', () => {
+    const out = confirmWith([r('sna', 84.5), r('snb', 79.2)], [r('sna', 84.5), r('snb', 70.2)]);
+    expect(out[0].verified).toBe('two-reads');
+    expect(out[1].flags).toContain('reread-mismatch');
+    const added = confirmWith([r('sna', 84.5)], [r('snb', 79.2)]);
+    expect(added.find((x) => x.key === 'snb')!.verified).toBe('none');
   });
 });
