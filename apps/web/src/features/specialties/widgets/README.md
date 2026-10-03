@@ -81,7 +81,19 @@ widgets/
   field cannot use (a number outside `min`–`max`, a choice that no longer exists) is kept in `_flagged`, shown as "kept but not
   used", left out of readings and exports, and taken back automatically if a later version of the schema accepts it.
 - **Min/max is an entry check**, not a norm: never loosen a range to make a norm fit.
-- **`_normSet`** records which norms a reading was made with (`standard` unless a dentist has their own). Written by the later
-  Settings tab; `interpret()` reports it as `reading.normSet`.
+- **`_normSet`** records which norms a reading was made with (`standard` unless a dentist has their own). The Clinical step writes
+  `custom` when the specialty's template edited a norm of that tool (`stampFor` in `effective.ts`); `interpret()` reports it as
+  `reading.normSet`, and every export of such a tool carries the line "Norms: customised by the dentist".
+- **Dentists customise tools per template** (Settings > My specialty templates > Clinical records). Nothing in a tool file changes for
+  that: `effective.ts` builds, once per template revision, a copy of the tool with the template's settings applied
+  (`customSchema.ts`), and every reader goes through `effectiveTool(sp, id)` / `toolIdsForExport` / `toolIdsForStep`. What this means for
+  a tool author:
+  - A field a dentist hides gets `softHidden` (hidden only while the case holds no value for it); the key never leaves the schema.
+  - Only the norm of a plain `{mean, sd}` / `{low, high}` field and the limits of a band with a fixed `when` can be edited (a band
+    with `at` follows the norm; a norm that depends on sex or age is shown, not edited). `min` / `max` are never touched.
+  - Own fields live under the key prefix `cf_` (a test fails if a built-in key starts with it), in a section after yours, are plain
+    numbers, single choices and short texts, and never give chips. A tool with its own slide builder gets one extra page for them.
+  - A tool that is not a schema tool (tooth chart, periodontal chart) can only be switched on/off, ordered and left out of exports.
+  - `schemaTool` stores `rebuild(schema)` on the tool for this; keep passing everything the tool needs through `schemaTool` options.
 - **The review text is not part of the app.** `norms`, `docRules` and `source` are read only by the review document; the production build strips them from the tool chunks (`apps/web/vite.stripClinicalDocs.ts`). Never read them in app code (a test checks).
 - **Privacy.** Everything here runs on the dentist's device. No tool may send patient data anywhere.
