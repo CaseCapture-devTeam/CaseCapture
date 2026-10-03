@@ -494,6 +494,8 @@ export const TMD_SCHEMA: WidgetSchema = {
   slideTitle: both('Jaw joint and muscle examination', 'فحص المفصل الفكي والعضلات'),
   standard: both('DC/TMD examination (Schiffman et al. 2014)', 'فحص DC/TMD (Schiffman وزملاؤه 2014)'),
   review: tmdReview,
+  // tmdReview applies the DC/TMD limited-opening criterion to the assisted opening
+  fixedReads: ['assisted', 'maxOpening'],
   sections: [
     { id: 'movement', title: both('Movement', 'الحركة'), fields: [PAIN_FREE, MAX_OPEN, ASSISTED, LATERAL_R, LATERAL_L, PROTRUSIVE, PATTERN] },
     { id: 'sounds', title: both('Joint sounds', 'أصوات المفصل'), fields: [SOUND_R, SOUND_L, clickMoves('R'), clickMoves('L')] },

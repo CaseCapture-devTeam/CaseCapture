@@ -1,27 +1,17 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from 'lucide-react';
-import { Button, IconButton, Input, Switch, Badge, cx } from '@/ui/primitives';
+import { RotateCcw } from 'lucide-react';
+import { Badge, Button, Switch, cx } from '@/ui/primitives';
 import { Callout } from '@/features/admin/ui/States';
-import {
-  OWN_FIELD_LIMIT,
-  OWN_LABEL_MAX,
-  OWN_OPTIONS_MAX,
-  OWN_OPTION_MAX,
-  OWN_UNIT_MAX,
-  toolSetting,
-  type ClinicalConfig,
-  type FieldEdit,
-  type LimitEdit,
-  type NormEdit,
-  type OwnField,
-} from '@/features/specialties/widgets/clinicalConfig';
-import { editableFields, hideableFields, isStandardNorm, type EditableField } from '@/features/specialties/widgets/customSchema';
-import { ensureTools, toolOf } from '@/features/specialties/widgets/registry';
+import { widgetName } from '@/features/admin/content/photoOps';
+import { toolSetting, type ClinicalConfig, type FieldEdit, type LimitEdit, type NormEdit } from '@/features/specialties/widgets/clinicalConfig';
+import { editableFields, hideableFields, isStandardNorm, normEdges, staleEdits, type EditableField, type LockReason } from '@/features/specialties/widgets/customSchema';
+import { crossToolInputs, ensureTools, toolOf } from '@/features/specialties/widgets/registry';
 import { activeSetIds, pick, round, type Lang, type WidgetSchema } from '@/features/specialties/widgets/schema';
 import type { ClinicalTool } from '@/features/specialties/widgets/tool';
 import { ClinicalNumInput } from './ClinicalNumInput';
-import { addOwnField, moveOwnField, newOwnId, removeOwnField, resetField, resetNorms, setBandLimits, setDefaultSets, setExport, setHidden, setNorm, updateOwnField, type ClinicalIssue } from './clinicalOps';
+import { OwnFieldsSection } from './ClinicalOwnFields';
+import { removeStaleEdits, resetNorms, setDefaultSets, setExport, setFieldEdit, setHidden, type ClinicalIssue } from './clinicalOps';
 
 type Change = (fn: (cfg: ClinicalConfig) => ClinicalConfig) => void;
 
@@ -49,7 +39,7 @@ function useTool(id: string) {
 
 const issueAt = (issues: readonly ClinicalIssue[], path: string) => issues.find((i) => i.path === path);
 
-function SubTitle({ id, title, hint, aside }: { id: string; title: string; hint?: string; aside?: React.ReactNode }) {
+function SubTitle({ id, title, hint, aside }: { id: string; title: string; hint?: string; aside?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
       <div className="min-w-0 flex-1 basis-60">
@@ -63,6 +53,9 @@ function SubTitle({ id, title, hint, aside }: { id: string; title: string; hint?
   );
 }
 
+/** Text that must read left to right inside Arabic (a limit sign and its number), the way the case form isolates a number. */
+const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
+
 /* ---------------------------------------------------------------- normal values */
 
 const LIMIT_SIGN = { lt: '<', lte: '≤', gt: '>', gte: '≥' } as const;
@@ -74,16 +67,75 @@ function limitText(limits: LimitEdit, unit: string | undefined): string {
     .join(', ');
 }
 
-function NormRow({ tool, field, edit, issues, lang, onNorm, onBand, onReset }: { tool: string; field: EditableField; edit: FieldEdit | undefined; issues: readonly ClinicalIssue[]; lang: Lang; onNorm: (n: NormEdit | undefined) => void; onBand: (index: number, l: LimitEdit | undefined) => void; onReset: () => void }) {
+const LOCK_TEXT: Record<LockReason, string> = { rule: 'fixedRule', advice: 'fixedRule', label: 'fixedLabel', zero: 'fixedZero' };
+
+function NormRow({ tool, field, edit, issues, lang, onEdit }: { tool: string; field: EditableField; edit: FieldEdit | undefined; issues: readonly ClinicalIssue[]; lang: Lang; onEdit: (next: FieldEdit | undefined) => void }) {
   const { t } = useTranslation();
   const name = pick(field.label, lang);
   const std = field.norm;
-  const cur = edit?.norm ?? std;
+  const unlocked = !!std && !field.normLocked;
+  const cur = (unlocked && edit?.norm) || std;
   const edited = !!edit && (edit.norm !== undefined || Object.keys(edit.bands ?? {}).length > 0);
-  const normIssue = issueAt(issues, `clinical.${tool}.norm.${field.key}`);
-  const normError = normIssue ? t(`specialtyTemplates.clinical.issue.${normIssue.code}`) : undefined;
-  const commit = (next: NormEdit) => onNorm(std && isStandardNorm(std, next) ? undefined : next);
+  const err = (path: string) => {
+    const i = issueAt(issues, path);
+    return i ? t(`specialtyTemplates.clinical.issue.${i.code}`) : undefined;
+  };
+  const normError = err(`clinical.${tool}.norm.${field.key}`);
+  const fieldError = err(`clinical.${tool}.field.${field.key}`);
   const unit = field.unit;
+  const bandEdit = (b: EditableField['bands'][number]) => edit?.bands?.[b.id] ?? edit?.bands?.[String(b.index)];
+
+  /** One edit of this field: its norm and the limits of its bands, in one step. */
+  const write = (norm: NormEdit | undefined, bands: Record<string, LimitEdit>) => {
+    const keep = Object.fromEntries(Object.entries(bands).filter(([, l]) => Object.keys(l).length));
+    onEdit(norm || Object.keys(keep).length ? { ...(norm ? { norm } : {}), ...(Object.keys(keep).length ? { bands: keep } : {}) } : undefined);
+  };
+  const currentBands = (): Record<string, LimitEdit> => {
+    // ids only: an older edit keyed by position is carried under its id
+    const out: Record<string, LimitEdit> = {};
+    for (const b of field.bands) {
+      const e = bandEdit(b);
+      if (e) out[b.id] = e;
+    }
+    return out;
+  };
+
+  const commitNorm = (next: NormEdit) => {
+    const same = !!std && isStandardNorm(std, next);
+    const bands = currentBands();
+    // a limit that is an edge of the normal range (the "normal" band 1 to 3.5 mm) moves together with it
+    if (std) {
+      const se = normEdges(std);
+      const ne = normEdges('mean' in next ? { mean: next.mean, sd: next.sd } : next);
+      for (const b of field.bands) {
+        const moved: LimitEdit = { ...(bands[b.id] ?? {}) };
+        for (const k of b.editable) {
+          const v = b.limits[k]!;
+          if (Math.abs(v - se.lo) < 1e-9) moved[k] = ne.lo;
+          else if (Math.abs(v - se.hi) < 1e-9) moved[k] = ne.hi;
+          else continue;
+          if (moved[k] === v) delete moved[k];
+        }
+        if (Object.keys(moved).length) bands[b.id] = moved;
+        else delete bands[b.id];
+      }
+    }
+    write(same ? undefined : next, bands);
+  };
+  const commitBand = (b: EditableField['bands'][number], limits: LimitEdit) => {
+    const bands = currentBands();
+    const same = Object.keys(limits).every((k) => limits[k as keyof LimitEdit] === b.limits[k as keyof LimitEdit]);
+    if (same) delete bands[b.id];
+    else bands[b.id] = limits;
+    write(unlocked ? edit?.norm : undefined, bands);
+  };
+
+  const standardLine = (value: number) => (
+    <>
+      {t('specialtyTemplates.clinical.panel.standardValue', { value: '' })}
+      <Ltr>{round(value, field.decimals)}</Ltr>
+    </>
+  );
 
   return (
     <li data-norm-field={field.key} className={cx('rounded-xl border px-3.5 py-3', edited ? 'border-accent/40 bg-accent-soft/30' : 'border-line')}>
@@ -97,90 +149,120 @@ function NormRow({ tool, field, edit, issues, lang, onNorm, onBand, onReset }: {
           )}
         </p>
         {edited && (
-          <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" aria-hidden />} aria-label={t('specialtyTemplates.clinical.panel.resetField', { name })} onClick={onReset} className="min-h-11 sm:min-h-8">
+          <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" aria-hidden />} aria-label={t('specialtyTemplates.clinical.panel.resetField', { name })} onClick={() => onEdit(undefined)} className="min-h-11 sm:min-h-8">
             {t('specialtyTemplates.reset')}
           </Button>
         )}
       </div>
 
-      {std && cur && 'mean' in std && 'mean' in cur && (
+      {unlocked && std && cur && 'mean' in std && 'mean' in cur && (
         <div className="mt-2 grid grid-cols-2 gap-3 sm:max-w-md">
           <ClinicalNumInput
             label={t('specialtyTemplates.clinical.panel.mean')}
             ariaLabel={`${name}: ${t('specialtyTemplates.clinical.panel.mean')}`}
             value={cur.mean}
             unit={unit}
-            hint={t('specialtyTemplates.clinical.panel.standardValue', { value: round(std.mean, field.decimals) })}
+            decimals={field.decimals}
+            hint={standardLine(std.mean)}
             error={normError}
-            onCommit={(v) => commit({ mean: v, sd: cur.sd })}
+            onCommit={(v) => commitNorm({ mean: v, sd: cur.sd })}
           />
           <ClinicalNumInput
             label={t('specialtyTemplates.clinical.panel.spread')}
             ariaLabel={`${name}: ${t('specialtyTemplates.clinical.panel.spread')}`}
             value={cur.sd}
             unit={unit}
-            hint={t('specialtyTemplates.clinical.panel.standardValue', { value: round(std.sd, field.decimals) })}
-            error={normError && /spread|above zero|الانحراف/.test(normError) ? normError : undefined}
-            onCommit={(v) => commit({ mean: cur.mean, sd: v })}
+            decimals={field.decimals}
+            hint={standardLine(std.sd)}
+            onCommit={(v) => commitNorm({ mean: cur.mean, sd: v })}
           />
         </div>
       )}
-      {std && cur && 'low' in std && 'low' in cur && (
+      {unlocked && std && cur && 'low' in std && 'low' in cur && (
         <div className="mt-2 grid grid-cols-2 gap-3 sm:max-w-md">
           <ClinicalNumInput
             label={t('specialtyTemplates.clinical.panel.low')}
             ariaLabel={`${name}: ${t('specialtyTemplates.clinical.panel.low')}`}
             value={cur.low}
             unit={unit}
-            hint={t('specialtyTemplates.clinical.panel.standardValue', { value: round(std.low, field.decimals) })}
+            decimals={field.decimals}
+            hint={standardLine(std.low)}
             error={normError}
-            onCommit={(v) => commit({ low: v, high: cur.high })}
+            onCommit={(v) => commitNorm({ low: v, high: cur.high })}
           />
           <ClinicalNumInput
             label={t('specialtyTemplates.clinical.panel.high')}
             ariaLabel={`${name}: ${t('specialtyTemplates.clinical.panel.high')}`}
             value={cur.high}
             unit={unit}
-            hint={t('specialtyTemplates.clinical.panel.standardValue', { value: round(std.high, field.decimals) })}
-            onCommit={(v) => commit({ low: cur.low, high: v })}
+            decimals={field.decimals}
+            hint={standardLine(std.high)}
+            onCommit={(v) => commitNorm({ low: cur.low, high: v })}
           />
         </div>
       )}
       {field.tableNorm && <p className="mt-1.5 text-[12.5px] text-ink-3">{t('specialtyTemplates.clinical.panel.tableNorm')}</p>}
+      {std && field.normLocked && (
+        <p data-norm-locked={field.normLocked} className="mt-1.5 text-[12.5px] text-ink-3">
+          {t(`specialtyTemplates.clinical.panel.normLocked.${field.normLocked}`)}
+        </p>
+      )}
+      {fieldError && (
+        <p role="alert" data-field-issue className="mt-2 text-[12.5px] font-medium text-danger">
+          {fieldError}
+        </p>
+      )}
 
       {field.bands.length > 0 && (
         <div className="mt-3">
           <p className="text-[12.5px] font-semibold text-ink-2">{t('specialtyTemplates.clinical.panel.limits')}</p>
           <ul className="mt-1.5 flex flex-col gap-2.5">
             {field.bands.map((b) => {
-              const mine = edit?.bands?.[String(b.index)];
+              const mine = bandEdit(b);
               const now: LimitEdit = { ...b.limits, ...(mine ?? {}) };
-              const bandIssue = issueAt(issues, `clinical.${tool}.band.${field.key}.${b.index}`);
-              const err = bandIssue ? t(`specialtyTemplates.clinical.issue.${bandIssue.code}`) : undefined;
+              const e = err(`clinical.${tool}.band.${field.key}.${b.id}`);
               return (
-                <li key={b.index} data-band={b.index} className="rounded-lg bg-surface-2/60 p-2.5">
+                <li key={b.id} data-band={b.id} className="rounded-lg bg-surface-2/60 p-2.5">
                   <p className="text-[12.5px] text-ink-2">{pick(b.label, lang)}</p>
                   <div className="mt-1.5 grid grid-cols-2 gap-3 sm:max-w-md">
-                    {LIMIT_KEYS.filter((k) => b.limits[k] !== undefined).map((k) => (
+                    {b.editable.map((k) => (
                       <ClinicalNumInput
                         key={k}
-                        label={`${t(`specialtyTemplates.clinical.panel.${k}`)} (${LIMIT_SIGN[k]})`}
+                        label={
+                          <>
+                            {t(`specialtyTemplates.clinical.panel.${k}`)} (<Ltr>{LIMIT_SIGN[k]}</Ltr>)
+                          </>
+                        }
                         ariaLabel={`${name}, ${pick(b.label, lang)}: ${t(`specialtyTemplates.clinical.panel.${k}`)}`}
                         value={now[k]!}
                         unit={unit}
-                        hint={t('specialtyTemplates.clinical.panel.standardLimit', { value: limitText({ [k]: b.limits[k] }, undefined) })}
-                        error={err}
-                        onCommit={(v) => {
-                          const next: LimitEdit = { ...now, [k]: v };
-                          const same = LIMIT_KEYS.every((key) => next[key] === b.limits[key]);
-                          onBand(b.index, same ? undefined : next);
-                        }}
+                        decimals={field.decimals}
+                        hint={
+                          <>
+                            {t('specialtyTemplates.clinical.panel.standardLimit', { value: '' })}
+                            <Ltr>{limitText({ [k]: b.limits[k] }, undefined)}</Ltr>
+                          </>
+                        }
+                        error={e}
+                        onCommit={(v) => commitBand(b, { ...now, [k]: v })}
                       />
                     ))}
                   </div>
                 </li>
               );
             })}
+          </ul>
+        </div>
+      )}
+      {field.fixedBands.length > 0 && (
+        <div data-fixed-bands className="mt-3">
+          <p className="text-[12.5px] font-semibold text-ink-2">{t('specialtyTemplates.clinical.panel.fixedTitle')}</p>
+          <ul className="mt-1 flex flex-col gap-1">
+            {field.fixedBands.map((b) => (
+              <li key={b.id} data-fixed-band={b.id} className="text-[12.5px] text-ink-3">
+                {pick(b.label, lang)} (<Ltr>{limitText(b.limits, unit)}</Ltr>): {t(`specialtyTemplates.clinical.panel.${LOCK_TEXT[b.reason]}`)}
+              </li>
+            ))}
           </ul>
         </div>
       )}
@@ -192,8 +274,10 @@ function NormsSection({ tool, schema, cfg, change, issues, lang }: { tool: strin
   const { t } = useTranslation();
   const titleId = useId();
   const fields = editableFields(schema);
-  const edits = toolSetting(cfg, tool)?.edits ?? {};
+  const setting = toolSetting(cfg, tool);
+  const edits = setting?.edits ?? {};
   const anyEdit = Object.keys(edits).length > 0;
+  const stale = staleEdits(schema, setting);
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-3">
       <SubTitle
@@ -209,22 +293,20 @@ function NormsSection({ tool, schema, cfg, change, issues, lang }: { tool: strin
         }
       />
       {anyEdit && <Callout tone="warn">{t('specialtyTemplates.clinical.panel.normsCustom')}</Callout>}
+      {stale.length > 0 && (
+        <Callout tone="warn" className="flex flex-wrap items-center justify-between gap-2">
+          <span>{t('specialtyTemplates.clinical.panel.stale')}</span>
+          <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-8" onClick={() => change((c) => removeStaleEdits(c, tool, stale))}>
+            {t('specialtyTemplates.clinical.panel.staleRemove')}
+          </Button>
+        </Callout>
+      )}
       {fields.length === 0 ? (
         <p className="text-[13px] text-ink-3">{t('specialtyTemplates.clinical.panel.normsNone')}</p>
       ) : (
         <ul className="flex flex-col gap-2.5">
           {fields.map((f) => (
-            <NormRow
-              key={f.key}
-              tool={tool}
-              field={f}
-              edit={edits[f.key]}
-              issues={issues}
-              lang={lang}
-              onNorm={(n) => change((c) => setNorm(c, tool, f.key, n))}
-              onBand={(index, l) => change((c) => setBandLimits(c, tool, f.key, index, l))}
-              onReset={() => change((c) => resetField(c, tool, f.key))}
-            />
+            <NormRow key={f.key} tool={tool} field={f} edit={edits[f.key]} issues={issues} lang={lang} onEdit={(next) => change((c) => setFieldEdit(c, tool, f.key, next))} />
           ))}
         </ul>
       )}
@@ -318,143 +400,46 @@ function FieldsSection({ tool, schema, cfg, change, lang }: { tool: string; sche
   );
 }
 
-/* ---------------------------------------------------------------- own fields */
+/* ---------------------------------------------------------------- what this tool reads from others */
 
-function OwnFieldEditor({ tool, field, index, count, issues, change }: { tool: string; field: OwnField; index: number; count: number; issues: readonly ClinicalIssue[]; change: Change }) {
-  const { t } = useTranslation();
-  const id = useId();
-  const base = `clinical.${tool}.own.${index}`;
-  const patch = (fn: (f: OwnField) => OwnField) => change((c) => updateOwnField(c, tool, field.id, fn));
-  const err = (path: string) => {
-    const i = issueAt(issues, path);
-    return i ? t(`specialtyTemplates.clinical.issue.${i.code}`) : undefined;
-  };
-  const labelErr = err(`${base}.label`);
-  const name = field.label.trim() || t(`specialtyTemplates.clinical.panel.kind.${field.kind}`);
-  return (
-    <li data-own-field={field.id} className={cx('rounded-xl border p-3.5', labelErr || err(`${base}.options`) ? 'border-danger' : 'border-line')}>
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1 basis-48">
-          <label htmlFor={`${id}-label`} className="flex items-center gap-2 text-[12.5px] font-semibold text-ink-2">
-            {t('specialtyTemplates.clinical.panel.ownName')}
-            <Badge>{t(`specialtyTemplates.clinical.panel.kind.${field.kind}`)}</Badge>
-          </label>
-          <Input id={`${id}-label`} value={field.label} maxLength={OWN_LABEL_MAX + 20} aria-invalid={!!labelErr || undefined} onChange={(e) => patch((f) => ({ ...f, label: e.target.value }))} className={cx('mt-1 h-11', labelErr && '!border-danger')} />
-          <p className="mt-1 flex justify-between gap-2 text-[12px] text-ink-3 tnum">
-            <span role={labelErr ? 'alert' : undefined} className={labelErr ? 'font-medium text-danger' : undefined}>
-              {labelErr}
-            </span>
-            <span>
-              {field.label.trim().length}/{OWN_LABEL_MAX}
-            </span>
-          </p>
-        </div>
-        {field.kind === 'number' && (
-          <div className="w-32">
-            <label htmlFor={`${id}-unit`} className="text-[12.5px] font-semibold text-ink-2">
-              {t('specialtyTemplates.clinical.panel.ownUnit')}
-            </label>
-            <Input id={`${id}-unit`} value={field.unit ?? ''} maxLength={OWN_UNIT_MAX + 8} aria-invalid={!!err(`${base}.unit`) || undefined} onChange={(e) => patch((f) => ({ ...f, unit: e.target.value }))} className="mt-1 h-11" dir="ltr" />
-            {err(`${base}.unit`) && <p role="alert" className="mt-1 text-[12px] font-medium text-danger">{err(`${base}.unit`)}</p>}
-          </div>
-        )}
-        <div className="flex items-center gap-1 sm:mt-6">
-          <IconButton label={t('specialtyTemplates.clinical.moveUp', { name })} disabled={index === 0} onClick={() => change((c) => moveOwnField(c, tool, field.id, -1))}>
-            <ArrowUp className="size-4" />
-          </IconButton>
-          <IconButton label={t('specialtyTemplates.clinical.moveDown', { name })} disabled={index === count - 1} onClick={() => change((c) => moveOwnField(c, tool, field.id, 1))}>
-            <ArrowDown className="size-4" />
-          </IconButton>
-          <IconButton label={t('specialtyTemplates.clinical.panel.removeField', { name })} onClick={() => change((c) => removeOwnField(c, tool, field.id))} className="hover:!text-danger">
-            <Trash2 className="size-4" />
-          </IconButton>
-        </div>
-      </div>
-
-      {field.kind === 'choice' && (
-        <div className="mt-3">
-          <p className="text-[12.5px] font-semibold text-ink-2">{t('specialtyTemplates.clinical.panel.ownOptions')}</p>
-          <ul className="mt-1.5 flex flex-col gap-2">
-            {(field.options ?? []).map((o, m) => {
-              const e = err(`${base}.options.${m}`);
-              return (
-                <li key={o.id} className="flex items-start gap-2">
-                  <div className="min-w-0 flex-1">
-                    <Input
-                      value={o.label}
-                      maxLength={OWN_OPTION_MAX + 20}
-                      aria-label={t('specialtyTemplates.clinical.panel.ownOption', { n: m + 1 })}
-                      aria-invalid={!!e || undefined}
-                      placeholder={t('specialtyTemplates.clinical.panel.ownOption', { n: m + 1 })}
-                      onChange={(ev) => patch((f) => ({ ...f, options: (f.options ?? []).map((x) => (x.id === o.id ? { ...x, label: ev.target.value } : x)) }))}
-                      className={cx('h-11', e && '!border-danger')}
-                    />
-                    {e && <p role="alert" className="mt-1 text-[12px] font-medium text-danger">{e}</p>}
-                  </div>
-                  <IconButton
-                    label={t('specialtyTemplates.clinical.panel.removeOption', { n: m + 1 })}
-                    disabled={(field.options ?? []).length <= 2}
-                    onClick={() => patch((f) => ({ ...f, options: (f.options ?? []).filter((x) => x.id !== o.id) }))}
-                  >
-                    <Trash2 className="size-4" />
-                  </IconButton>
-                </li>
-              );
-            })}
-          </ul>
-          {err(`${base}.options`) && <p role="alert" className="mt-1 text-[12.5px] font-medium text-danger">{err(`${base}.options`)}</p>}
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Plus className="size-4" aria-hidden />}
-            disabled={(field.options ?? []).length >= OWN_OPTIONS_MAX}
-            onClick={() => patch((f) => ({ ...f, options: [...(f.options ?? []), { id: newOwnId('o_'), label: '' }] }))}
-            className="mt-2 min-h-11 sm:min-h-9"
-          >
-            {t('specialtyTemplates.clinical.panel.addOption')}
-          </Button>
-        </div>
-      )}
-    </li>
-  );
-}
-
-function OwnFieldsSection({ tool, cfg, change, issues }: { tool: string; cfg: ClinicalConfig; change: Change; issues: readonly ClinicalIssue[] }) {
+/** The values this tool takes from OTHER tools of the case, and a warning when the tool is off in this template or the field is hidden there. */
+function ReadsSection({ schema, cfg, lang }: { schema: WidgetSchema; cfg: ClinicalConfig; lang: Lang }) {
   const { t } = useTranslation();
   const titleId = useId();
-  const own = toolSetting(cfg, tool)?.own ?? [];
-  const full = own.length >= OWN_FIELD_LIMIT;
+  const bySource = new Map<string, Map<string, string>>();
+  for (const { ref } of crossToolInputs(schema)) {
+    const src = toolOf(ref.tool);
+    const field = src?.schema?.sections.flatMap((s) => [...s.fields]).find((f) => f.key === ref.key);
+    const m = bySource.get(ref.tool) ?? new Map<string, string>();
+    m.set(ref.key, field ? pick(field.label, lang) : ref.label ? pick(ref.label, lang) : ref.key);
+    bySource.set(ref.tool, m);
+  }
+  if (!bySource.size) return null;
   return (
-    <section aria-labelledby={titleId} data-own-section className="flex flex-col gap-3">
-      <SubTitle
-        id={titleId}
-        title={t('specialtyTemplates.clinical.panel.own')}
-        hint={t('specialtyTemplates.clinical.panel.ownHint', { max: OWN_FIELD_LIMIT })}
-        aside={
-          <span className={cx('text-[12.5px] tnum', full ? 'font-bold text-warn' : 'text-ink-3')} data-own-count>
-            {t('specialtyTemplates.clinical.panel.ownCount', { count: own.length, max: OWN_FIELD_LIMIT })}
-          </span>
-        }
-      />
-      {own.length === 0 ? (
-        <p className="text-[13px] text-ink-3">{t('specialtyTemplates.clinical.panel.ownNone')}</p>
-      ) : (
-        <ul className="flex flex-col gap-2.5">
-          {own.map((f, i) => (
-            <OwnFieldEditor key={f.id} tool={tool} field={f} index={i} count={own.length} issues={issues} change={change} />
-          ))}
-        </ul>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[12.5px] font-semibold text-ink-2">{t('specialtyTemplates.clinical.panel.addLabel')}</span>
-        {(['number', 'choice', 'text'] as const).map((k) => (
-          <Button key={k} size="sm" variant="secondary" icon={<Plus className="size-4" aria-hidden />} disabled={full} onClick={() => change((c) => addOwnField(c, tool, k))} className="min-h-11 sm:min-h-9">
-            {t(`specialtyTemplates.clinical.panel.add${k === 'number' ? 'Number' : k === 'choice' ? 'Choice' : 'Text'}`)}
-          </Button>
-        ))}
-      </div>
-      {full && <p className="text-[12.5px] font-medium text-warn">{t('specialtyTemplates.clinical.panel.ownLimit', { max: OWN_FIELD_LIMIT })}</p>}
-      <p className="text-[12px] text-ink-3">{t('specialtyTemplates.clinical.panel.ownNote')} {t('specialtyTemplates.clinical.panel.removeFieldHint')}</p>
+    <section aria-labelledby={titleId} data-reads className="flex flex-col gap-2">
+      <SubTitle id={titleId} title={t('specialtyTemplates.clinical.panel.reads')} hint={t('specialtyTemplates.clinical.panel.readsHint')} />
+      <ul className="flex flex-col gap-2">
+        {[...bySource].map(([src, fields]) => {
+          const on = cfg.tools.some((x) => x.id === src && x.on);
+          const hidden = [...fields.keys()].filter((k) => toolSetting(cfg, src)?.hide?.includes(k));
+          const name = widgetName(src, lang);
+          return (
+            <li key={src} data-read-from={src} className="rounded-lg bg-surface-2/60 px-3 py-2 text-[13px] text-ink-2">
+              <span className="font-semibold text-ink">{name}</span>: {[...fields.values()].join(lang === 'ar' ? '، ' : ', ')}
+              {!on && (
+                <p role="note" data-read-off className="mt-1 font-medium text-warn">
+                  {t('specialtyTemplates.clinical.panel.readsOff', { tool: name })}
+                </p>
+              )}
+              {hidden.length > 0 && (
+                <p role="note" data-read-hidden className="mt-1 font-medium text-warn">
+                  {t('specialtyTemplates.clinical.panel.readsHidden', { fields: hidden.map((k) => fields.get(k)).join(lang === 'ar' ? '، ' : ', '), tool: name })}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -493,6 +478,7 @@ export function ToolPanel({ id, cfg, change, issues, lang }: { id: string; cfg: 
         <Switch checked={setting?.export !== false} onChange={(on) => change((c) => setExport(c, id, on))} label={t('specialtyTemplates.clinical.panel.exports')} />
         <p className="text-[12.5px] text-ink-3">{t('specialtyTemplates.clinical.panel.exportsHint')}</p>
       </div>
+      {schema && <ReadsSection schema={schema} cfg={cfg} lang={lang} />}
       {schema?.sets && schema.sets.length > 0 && <SetsSection tool={id} schema={schema} cfg={cfg} change={change} lang={lang} />}
       {schema && <NormsSection tool={id} schema={schema} cfg={cfg} change={change} issues={issues} lang={lang} />}
       {schema && <FieldsSection tool={id} schema={schema} cfg={cfg} change={change} lang={lang} />}
@@ -500,4 +486,3 @@ export function ToolPanel({ id, cfg, change, issues, lang }: { id: string; cfg: 
     </div>
   );
 }
-

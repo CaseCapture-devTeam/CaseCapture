@@ -62,6 +62,7 @@ import { STYLE_ORDER } from '@/features/export/looks/exportStyles';
 import type { StoryFile } from '@/features/export/stories/makeStories';
 import type { StepId } from './steps';
 import { staleConfirmations } from '@/features/specialties/widgets/registry';
+import { toolIdsForExport } from '@/features/specialties/widgets/effective';
 import { pick } from '@/features/specialties/widgets/schema';
 
 /** The design lists per output setting (id → { name } or a plain name). */
@@ -194,7 +195,7 @@ export function ExportStep() {
   if (!c.plan.some((r) => r.values.length > 0)) warnings.push({ key: 'plan', label: t('exportPage.missingPlan'), step: 'plan' });
   // A suggestion the dentist accepted, while the records behind it changed: the export prints what was accepted, so say so here.
   const uiLang = i18n.language === 'ar' ? 'ar' : 'en';
-  staleConfirmations(c, sp.widgets).forEach((s, i) => {
+  staleConfirmations(c, toolIdsForExport(sp, c.widgets)).forEach((s, i) => {
     const name = `${pick(s.field, uiLang)}${s.where ? ` (${pick(s.where, uiLang)})` : ''}`;
     warnings.push({ key: `stale${i}`, label: t('widgets.proposal.staleWarning', { items: `${name}: ${pick(s.accepted, uiLang)} (${t('widgets.proposal.nowSuggests', { value: pick(s.suggested, uiLang) })})` }), step: 'clinical' });
   });

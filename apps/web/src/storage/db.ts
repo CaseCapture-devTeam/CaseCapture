@@ -86,6 +86,8 @@ export interface CustomTemplate extends Specialty {
   baseSnapshot?: Sections;
   /** The next unused slot of the problem-list columns and treatment phases (see features/templates/identity.ts). */
   nextSlot?: NextSlots;
+  /** When the clinical section was last changed on purpose (a reset counts: the section is then absent but this stays). A row without it never touched the section. */
+  clinicalAt?: number;
 }
 
 export class CaseCaptureDB extends Dexie {

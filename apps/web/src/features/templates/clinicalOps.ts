@@ -1,12 +1,8 @@
 import {
-  CLINICAL_VERSION,
   OWN_FIELD_LIMIT,
-  OWN_LABEL_MAX,
-  OWN_OPTIONS_MAX,
-  OWN_OPTIONS_MIN,
-  OWN_OPTION_MAX,
   OWN_KEY_PREFIX,
-  OWN_UNIT_MAX,
+  OWN_TOTAL_LIMIT,
+  toolSetting,
   hasSettings,
   startClinical,
   type ClinicalConfig,
@@ -16,7 +12,10 @@ import {
   type OwnField,
   type ToolSetting,
 } from '@/features/specialties/widgets/clinicalConfig';
-import { eqi } from '@/lib/text';
+import type { StaleEdit } from '@/features/specialties/widgets/customSchema';
+
+export { validateClinical, tidyLabel, type ClinicalIssue } from './clinicalCheck';
+export { staleEdits } from '@/features/specialties/widgets/customSchema';
 
 /**
  * Pure edits of a template's clinical section (the Settings tab calls these through the session's `edit`). Every function returns a new
@@ -129,16 +128,40 @@ function setEdit(cfg: ClinicalConfig, id: string, key: string, fn: (e: FieldEdit
 export const setNorm = (cfg: ClinicalConfig, id: string, key: string, norm: NormEdit | undefined): ClinicalConfig =>
   setEdit(cfg, id, key, (e) => (norm === undefined ? without(e, 'norm') : { ...e, norm }));
 
-/** New limits for one band of a field (`undefined` goes back to the standard limits). */
-export const setBandLimits = (cfg: ClinicalConfig, id: string, key: string, band: number, limits: LimitEdit | undefined): ClinicalConfig =>
+/**
+ * New limits for one band of a field, by the band's own id (undefined goes back to the standard limits). legacyIndex also clears an
+ * older edit that was keyed by list position.
+ */
+export const setBandLimits = (cfg: ClinicalConfig, id: string, key: string, band: string, limits: LimitEdit | undefined, legacyIndex?: number): ClinicalConfig =>
   setEdit(cfg, id, key, (e) => {
     const bands = { ...(e.bands ?? {}) };
-    if (limits === undefined) delete bands[String(band)];
-    else bands[String(band)] = limits;
+    if (legacyIndex !== undefined) delete bands[String(legacyIndex)];
+    if (limits === undefined) delete bands[band];
+    else bands[band] = limits;
     return { ...e, bands };
   });
 
+/** Remove edits that no longer match the tool (see staleEdits). */
+export function removeStaleEdits(cfg: ClinicalConfig, id: string, stale: readonly StaleEdit[]): ClinicalConfig {
+  return patchTool(cfg, id, (t) => {
+    const edits: Record<string, FieldEdit> = {};
+    for (const [key, e] of Object.entries(t.edits ?? {})) {
+      const mine = stale.filter((x) => x.field === key);
+      if (!mine.length) edits[key] = e;
+      else if (mine.some((x) => x.band === undefined)) continue; // the whole field's edit is gone
+      else {
+        const bands = Object.fromEntries(Object.entries(e.bands ?? {}).filter(([b]) => !mine.some((x) => x.band === b)));
+        if (e.norm || Object.keys(bands).length) edits[key] = { ...(e.norm ? { norm: e.norm } : {}), ...(Object.keys(bands).length ? { bands } : {}) };
+      }
+    }
+    return { ...t, edits };
+  });
+}
+
 export const resetField = (cfg: ClinicalConfig, id: string, key: string): ClinicalConfig => setEdit(cfg, id, key, () => ({}));
+
+/** Set (or, with undefined, clear) everything edited for one field at once: its norm and the limits of its bands. */
+export const setFieldEdit = (cfg: ClinicalConfig, id: string, key: string, edit: FieldEdit | undefined): ClinicalConfig => setEdit(cfg, id, key, () => edit ?? {});
 
 export const resetNorms = (cfg: ClinicalConfig, id: string): ClinicalConfig => patchTool(cfg, id, (t) => without(t, 'edits'));
 
@@ -153,7 +176,7 @@ export function newOwnId(prefix = OWN_KEY_PREFIX): string {
 
 export function addOwnField(cfg: ClinicalConfig, id: string, kind: OwnField['kind'], make: () => string = newOwnId): ClinicalConfig {
   return patchTool(cfg, id, (t) => {
-    if ((t.own?.length ?? 0) >= OWN_FIELD_LIMIT) return t;
+    if (activeOwn(t) >= OWN_FIELD_LIMIT || (t.own?.length ?? 0) >= OWN_TOTAL_LIMIT) return t;
     const taken = new Set((t.own ?? []).map((o) => o.id));
     let fid = make();
     while (taken.has(fid)) fid = make();
@@ -165,6 +188,32 @@ export function addOwnField(cfg: ClinicalConfig, id: string, kind: OwnField['kin
 export const updateOwnField = (cfg: ClinicalConfig, id: string, fieldId: string, fn: (f: OwnField) => OwnField): ClinicalConfig =>
   patchTool(cfg, id, (t) => ({ ...t, own: (t.own ?? []).map((o) => (o.id === fieldId ? fn(o) : o)) }));
 
+/** How many own fields are in use (retired ones do not count towards the limit of ten). */
+export const activeOwn = (t: ToolSetting | undefined): number => (t?.own ?? []).filter((o) => !o.retired).length;
+
+/**
+ * Retire an own field instead of deleting it: it stays in the definition, hidden for new input, and a case that holds a value for it still
+ * shows and exports it (labelled "retired"). Restoring brings it back (when there is room: ten fields in use at most).
+ */
+export const retireOwnField = (cfg: ClinicalConfig, id: string, fieldId: string): ClinicalConfig => updateOwnField(cfg, id, fieldId, (f) => ({ ...f, retired: true }));
+export function restoreOwnField(cfg: ClinicalConfig, id: string, fieldId: string): ClinicalConfig {
+  if (activeOwn(toolSetting(cfg, id)) >= OWN_FIELD_LIMIT) return cfg;
+  return updateOwnField(cfg, id, fieldId, (f) => {
+    const { retired: _r, ...rest } = f;
+    return rest;
+  });
+}
+/** Retire one choice of an own choice field (it keeps its last label for the cases that hold it) or bring it back. */
+export const setOptionRetired = (cfg: ClinicalConfig, id: string, fieldId: string, optionId: string, retired: boolean): ClinicalConfig =>
+  updateOwnField(cfg, id, fieldId, (f) => ({
+    ...f,
+    options: (f.options ?? []).map((o) => {
+      if (o.id !== optionId) return o;
+      const { retired: _r, ...rest } = o;
+      return retired ? { ...rest, retired: true as const } : rest;
+    }),
+  }));
+
 export const removeOwnField = (cfg: ClinicalConfig, id: string, fieldId: string): ClinicalConfig => patchTool(cfg, id, (t) => ({ ...t, own: (t.own ?? []).filter((o) => o.id !== fieldId) }));
 
 /** Move an own field one place up or down. */
@@ -172,81 +221,11 @@ export function moveOwnField(cfg: ClinicalConfig, id: string, fieldId: string, d
   return patchTool(cfg, id, (t) => {
     const list = [...(t.own ?? [])];
     const i = list.findIndex((o) => o.id === fieldId);
-    const j = i + delta;
+    let j = i + delta;
+    while (j >= 0 && j < list.length && list[j]!.retired) j += delta; // a retired field is out of the way: move past it
     if (i < 0 || j < 0 || j >= list.length) return t;
     [list[i], list[j]] = [list[j]!, list[i]!];
     return { ...t, own: list };
   });
 }
 
-/* ---------------------------------------------------------------- checking */
-
-export interface ClinicalIssue {
-  /** `clinical.<toolId>.own.<n>.label`, `clinical.<toolId>.norm.<key>` … (the Settings tab finds its field by this path). */
-  path: string;
-  code: 'empty' | 'long' | 'duplicate' | 'few' | 'many' | 'badNumber' | 'badRange' | 'badSpread' | 'tooMany';
-}
-
-const tidy1 = (s: string) => s.replace(/\s+/g, ' ').trim();
-
-/** The problems in a clinical section. A section with a problem is not saved (like any other section of the template). */
-export function validateClinical(cfg: ClinicalConfig | undefined): ClinicalIssue[] {
-  const out: ClinicalIssue[] = [];
-  if (!cfg) return out;
-  for (const t of cfg.tools) {
-    const own = t.own ?? [];
-    if (own.length > OWN_FIELD_LIMIT) out.push({ path: `clinical.${t.id}.own`, code: 'tooMany' });
-    const labels: string[] = [];
-    own.forEach((o, n) => {
-      const base = `clinical.${t.id}.own.${n}`;
-      const label = tidy1(o.label);
-      if (!label) out.push({ path: `${base}.label`, code: 'empty' });
-      else if (label.length > OWN_LABEL_MAX) out.push({ path: `${base}.label`, code: 'long' });
-      else if (labels.some((l) => eqi(l, label))) out.push({ path: `${base}.label`, code: 'duplicate' });
-      labels.push(label);
-      if (o.kind === 'number' && o.unit && tidy1(o.unit).length > OWN_UNIT_MAX) out.push({ path: `${base}.unit`, code: 'long' });
-      if (o.kind === 'choice') {
-        const opts = o.options ?? [];
-        const names: string[] = [];
-        let blank = false;
-        opts.forEach((c, m) => {
-          const name = tidy1(c.label);
-          if (!name) {
-            blank = true;
-            out.push({ path: `${base}.options.${m}`, code: 'empty' });
-          } else if (name.length > OWN_OPTION_MAX) out.push({ path: `${base}.options.${m}`, code: 'long' });
-          else if (names.some((x) => eqi(x, name))) out.push({ path: `${base}.options.${m}`, code: 'duplicate' });
-          names.push(name);
-        });
-        if (opts.length < OWN_OPTIONS_MIN && !blank) out.push({ path: `${base}.options`, code: 'few' });
-        if (opts.length > OWN_OPTIONS_MAX) out.push({ path: `${base}.options`, code: 'many' });
-      }
-    });
-    for (const [key, e] of Object.entries(t.edits ?? {})) {
-      const n = e.norm;
-      if (n) {
-        if ('mean' in n) {
-          if (!Number.isFinite(n.mean) || !Number.isFinite(n.sd)) out.push({ path: `clinical.${t.id}.norm.${key}`, code: 'badNumber' });
-          else if (!(n.sd > 0)) out.push({ path: `clinical.${t.id}.norm.${key}`, code: 'badSpread' });
-        } else if (!Number.isFinite(n.low) || !Number.isFinite(n.high)) out.push({ path: `clinical.${t.id}.norm.${key}`, code: 'badNumber' });
-        else if (!(n.low < n.high)) out.push({ path: `clinical.${t.id}.norm.${key}`, code: 'badRange' });
-      }
-      for (const [band, lim] of Object.entries(e.bands ?? {})) {
-        const values = Object.values(lim);
-        const path = `clinical.${t.id}.band.${key}.${band}`;
-        if (values.some((v) => typeof v !== 'number' || !Number.isFinite(v))) out.push({ path, code: 'badNumber' });
-        else {
-          const lo = lim.gt ?? lim.gte;
-          const hi = lim.lt ?? lim.lte;
-          if (lo !== undefined && hi !== undefined && !(lo < hi)) out.push({ path, code: 'badRange' });
-        }
-      }
-    }
-  }
-  return out;
-}
-
-/** The labels a dentist typed, tidied the way they are stored and shown (spaces collapsed). */
-export const tidyLabel = tidy1;
-
-export { CLINICAL_VERSION };

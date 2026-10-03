@@ -316,6 +316,8 @@ export const SLEEP_SCHEMA: WidgetSchema = {
   slideTitle: both('Sleep apnoea screening', 'فحص انقطاع النفس أثناء النوم'),
   standard: both('General OSA risk-factor count, Epworth total bands, Mallampati, WHO BMI groups, AASM AHI groups and the AASM / AADSM oral appliance targets', 'عدد عوامل الخطر العامة ونطاقات مجموع إبوورث وMallampati وفئات BMI لمنظمة الصحة العالمية وفئات AHI لـ AASM وأهداف الجهاز الفموي حسب AASM / AADSM'),
   review: sleepReview,
+  // sleepReview words fixed thresholds (BMI over 35, neck over 40 cm, the AHI targets): these readings keep the standard limits
+  fixedReads: ['bmi', 'neck', 'ahi', 'ahiAppliance', 'ahiChange'],
   sections: [
     { id: 'screen', title: both('Screening', 'الفحص'), fields: [RISK_COUNT, ESS, MALLAMPATI] },
     { id: 'body', title: both('Body measures', 'قياسات الجسم'), fields: [HEIGHT, WEIGHT, BMI, NECK] },

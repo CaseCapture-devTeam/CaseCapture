@@ -143,7 +143,7 @@ const en = {
   widgets: {
     calculated: 'Calculated', norm: 'Norm {{value}}', outOfRange: 'Enter a value between {{min}} and {{max}}.',
     filledCount: '{{filled}} of {{total}} filled', outsideNorm_one: '{{count}} outside the norm', outsideNorm_other: '{{count}} outside the norm',
-    standard: 'Norms follow: {{name}}. They are adult values unless stated otherwise.', headline: 'Summary',
+    normsCustomised: 'Some normal values in this form were changed by you in your specialty template. They are your own values, not the standard ones.', standard: 'Norms follow: {{name}}. They are adult values unless stated otherwise.', headline: 'Summary',
     generalNorm: 'General norm', generalNormHint: 'This case has no matching sex or age, so the general value is used.',
     normFor: 'Norm for {{who}}',
     needs: 'Needs: {{items}}',

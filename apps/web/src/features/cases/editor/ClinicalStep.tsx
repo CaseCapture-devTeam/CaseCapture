@@ -1,7 +1,8 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Info, Stethoscope } from 'lucide-react';
-import { useEditor, getSpecialty } from '@/app/stores';
+import { useEditor, useSpecialties, getSpecialty } from '@/app/stores';
+import { caseToolIds, ensureTools, toolsLoaded } from '@/features/specialties/widgets/registry';
 import { widgetEditor } from '@/features/specialties/widgets/editors';
 import { WIDGET_DEFS } from '@/features/specialties/widgets/defs';
 import { effectiveTool, removedWithData, stampFor, toolHasData } from '@/features/specialties/widgets/effective';
@@ -23,14 +24,36 @@ function EditorLoading() {
 export function ClinicalStep() {
   const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
+  // the dentist's templates (they can change, or finish loading, while a case is open)
+  useSpecialties((s) => s.custom);
   const sp = getSpecialty(c.specialty);
   // Cases saved before clinical widgets existed have no `widgets` object.
   const widgets = c.widgets ?? {};
   const ids = sp.widgets.filter((id) => widgetEditor(id));
+  // A removed tool that held data stays on screen for this visit even when its data is cleared while it is being edited.
+  const seen = useRef(new Set<string>());
   // A template that dropped a tool still shows it for a case that holds data in it (read-only notice; the form opens on request).
-  const removed = removedWithData(sp, widgets).filter((id) => widgetEditor(id));
+  for (const id of removedWithData(sp, widgets)) seen.current.add(id);
+  const removed = [...seen.current].filter((id) => !sp.widgets.includes(id) && !!sp.clinical && widgetEditor(id));
   const lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const [editing, setEditing] = useState<ReadonlySet<string>>(new Set());
+
+  // The tools of this case are loaded when it opens; a template that changes or finishes loading afterwards (a tool it adds) is loaded here.
+  const needed = caseToolIds(c, sp.widgets);
+  const [, setLoaded] = useState(0);
+  const wanted = needed.join('|');
+  useEffect(() => {
+    if (toolsLoaded(needed)) return;
+    let live = true;
+    ensureTools(needed).then(
+      () => live && setLoaded((n) => n + 1),
+      (e: unknown) => console.error('clinical tools did not load', e),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
 
   const form = (id: string) => {
     const Editor = widgetEditor(id)!;

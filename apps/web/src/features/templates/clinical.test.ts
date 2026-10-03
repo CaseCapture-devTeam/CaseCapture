@@ -22,6 +22,7 @@ import {
   resetToolList,
   setBandLimits,
   setDefaultSets,
+  setFieldEdit,
   setExport,
   setHidden,
   setNorm,
@@ -45,6 +46,9 @@ vi.mock('@/features/sync/caseEvents', () => ({
 
 const ORTHO = BUILT_IN_SPECIALTIES.ortho!.widgets; // teeth, orthoAnalysis, ceph, caseComplexity
 const cfg0 = (): ClinicalConfig => startClinical(ORTHO);
+/** The normal overjet 1 to 4 mm: the limits that are the edges of the normal range move with it (the Settings tab does this itself). */
+const OJ_EDIT = { norm: { low: 1, high: 4 }, bands: { 'gte:1|lte:3.5': { lte: 4 }, 'gt:3.5': { gt: 4 } } };
+const ojNorm = (c: ClinicalConfig): ClinicalConfig => setFieldEdit(c, 'orthoAnalysis', 'overjet', OJ_EDIT);
 
 let userId: string;
 let n = 0;
@@ -116,12 +120,12 @@ describe('editing the list of tools', () => {
   it('norms: edit, band limits, reset per field and per tool', () => {
     let c = setNorm(cfg0(), 'ceph', 'sna', { mean: 84, sd: 2 });
     c = setNorm(c, 'ceph', 'snb', { mean: 81, sd: 2 });
-    c = setBandLimits(c, 'orthoAnalysis', 'overjet', 4, { gt: 5 });
+    c = setBandLimits(c, 'orthoAnalysis', 'overjet', 'gt:3.5', { gt: 5 });
     expect(c.tools.find((x) => x.id === 'ceph')!.edits).toEqual({ sna: { norm: { mean: 84, sd: 2 } }, snb: { norm: { mean: 81, sd: 2 } } });
-    expect(c.tools.find((x) => x.id === 'orthoAnalysis')!.edits).toEqual({ overjet: { bands: { '4': { gt: 5 } } } });
+    expect(c.tools.find((x) => x.id === 'orthoAnalysis')!.edits).toEqual({ overjet: { bands: { 'gt:3.5': { gt: 5 } } } });
     c = resetField(c, 'ceph', 'sna');
     expect(c.tools.find((x) => x.id === 'ceph')!.edits).toEqual({ snb: { norm: { mean: 81, sd: 2 } } });
-    c = setBandLimits(c, 'orthoAnalysis', 'overjet', 4, undefined);
+    c = setBandLimits(c, 'orthoAnalysis', 'overjet', 'gt:3.5', undefined);
     expect(c.tools.find((x) => x.id === 'orthoAnalysis')!.edits).toBeUndefined();
     c = resetNorms(c, 'ceph');
     expect(isStandardClinical(c, ORTHO)).toBe(true);
@@ -178,14 +182,14 @@ describe('own fields', () => {
     expect(validateClinical(setNorm(cfg0(), 'ceph', 'sna', { mean: 84, sd: 0 })).map((i) => i.code)).toEqual(['badSpread']);
     expect(validateClinical(setNorm(cfg0(), 'ceph', 'sna', { mean: Number.NaN, sd: 2 })).map((i) => i.code)).toEqual(['badNumber']);
     expect(validateClinical(setNorm(cfg0(), 'orthoAnalysis', 'overjet', { low: 4, high: 3 })).map((i) => i.code)).toEqual(['badRange']);
-    expect(validateClinical(setBandLimits(cfg0(), 'orthoAnalysis', 'overjet', 6, { gte: 5, lte: 2 })).map((i) => i.code)).toEqual(['badRange']);
+    expect(validateClinical(setBandLimits(cfg0(), 'orthoAnalysis', 'overjet', 'gte:1|lte:3.5', { gte: 5, lte: 2 })).map((i) => i.code)).toEqual(['badRange']);
     expect(validateClinical(setNorm(cfg0(), 'ceph', 'sna', { mean: 84, sd: 2 }))).toEqual([]);
   });
 });
 
 describe('the template row', () => {
   it('stores the section and the tool list it makes; the session does not save a section with a problem', async () => {
-    const row = (await edit((c) => setNorm(setToolOn(setToolOn(c, 'ceph', false), 'shade', true), 'orthoAnalysis', 'overjet', { low: 1, high: 4 })))!;
+    const row = (await edit((c) => ojNorm(setToolOn(setToolOn(c, 'ceph', false), 'shade', true))))!;
     expect(row.clinical!.tools.map((x) => [x.id, x.on])).toEqual([['teeth', true], ['orthoAnalysis', true], ['caseComplexity', true], ['shade', true]]);
     expect(row.clinical!.baseTools).toEqual(ORTHO);
     expect(row.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'shade']);
@@ -270,14 +274,14 @@ describe('the owner updated the standard tool list', () => {
   });
 
   it('"Add the new items" appends the tool, switched on, and touches nothing else; then there is nothing left to add', async () => {
-    await edit((c) => setNorm(setToolOn(c, 'ceph', false), 'orthoAnalysis', 'overjet', { low: 1, high: 4 }));
+    await edit((c) => ojNorm(setToolOn(c, 'ceph', false)));
     const doc = owner([...ORTHO, 'tmdExam']);
     useContent.setState({ doc });
     expect(await addNewItemsToMine('ortho')).toBe(1);
     const after = (await db.templates.get('ortho'))!;
     expect(after.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'tmdExam']);
     expect(after.clinical!.tools.at(-1)).toEqual({ id: 'tmdExam', on: true });
-    expect(after.clinical!.tools.find((x) => x.id === 'orthoAnalysis')!.edits).toEqual({ overjet: { norm: { low: 1, high: 4 } } });
+    expect(after.clinical!.tools.find((x) => x.id === 'orthoAnalysis')!.edits).toEqual({ overjet: OJ_EDIT });
     expect(after.clinical!.baseTools).toEqual([...ORTHO, 'tmdExam']);
     expect(after.baseVersion).toBe(2);
     expect(standardUpdateFor(after, std(doc), 2)).toBeNull();
@@ -331,8 +335,7 @@ describe('the template travels', () => {
   const full = async () =>
     (await edit((c) => {
       let x = setToolOn(setToolOn(c, 'ceph', false), 'shade', true);
-      x = setNorm(x, 'orthoAnalysis', 'overjet', { low: 1, high: 4 });
-      x = setBandLimits(x, 'orthoAnalysis', 'overjet', 4, { gt: 5 });
+      x = ojNorm(x);
       x = setDefaultSets(x, 'orthoAnalysis', ['core', 'mixed']);
       x = setHidden(x, 'orthoAnalysis', 'molarR', true);
       x = addOwnField(x, 'shade', 'choice', () => `${OWN_KEY_PREFIX}w1`);
@@ -406,6 +409,17 @@ describe('a tool that is switched off for the template', () => {
     expect(anb.missing?.map((m) => m.en).join(' ')).toMatch(/ANB/);
     // the cephalometric table is not on the template, but this case holds a value for it: it is read
     const held = readContextFor({ patient: { name: '', age: '', sex: '', cc: '' } as never, widgets: { ceph: { sna: 90, snb: 78 } } });
-    expect(interpret(complexity, {}, held).fields.anbPts!.filled).toBe(true);
+    const reading = interpret(complexity, {}, held).fields.anbPts!;
+    expect(reading.filled).toBe(true);
+    expect(reading.missing).toBeUndefined();
+    // the value typed in the tool itself (the fallback it offers for exactly this case) works without the table
+    const typed = interpret(complexity, { anbTyped: 6 }, readContextFor({ patient: { name: '', age: '', sex: '', cc: '' } as never, widgets: {} })).fields.anbPts!;
+    expect(typed.filled).toBe(true);
+    expect(typed.value).toBeGreaterThan(0);
+    // a proposal whose source field is not entered names what it needs, and proposes once it is there
+    const ceph = WIDGET_SCHEMAS.ceph!;
+    expect(interpret(ceph, {}).fields.skeletalClass!.missing?.map((m) => m.en)).toEqual(['ANB']);
+    expect(interpret(ceph, {}).fields.skeletalClass!.proposal?.suggested).toBeUndefined();
+    expect(interpret(ceph, { sna: 90, snb: 78 }).fields.skeletalClass!.proposal?.suggested?.value).toBe('II');
   });
 });

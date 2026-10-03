@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import i18n from '@/i18n';
 import { getSpecialty, useEditor, useSpecialties } from '@/app/stores';
@@ -9,6 +9,8 @@ import { $$, button, click, mount, setupDom, typeInto, unmount } from '@/feature
 import { preloadEditors } from '@/features/specialties/widgets/editors';
 import { effectiveWidgets, startClinical, type ClinicalConfig } from '@/features/specialties/widgets/clinicalConfig';
 import { widgetSlides } from '@/features/specialties/widgets/slides';
+import { toolIdsForExport } from '@/features/specialties/widgets/effective';
+import * as registry from '@/features/specialties/widgets/registry';
 import { buildLivePreviewContext } from '@/features/export/context';
 import { ClinicalStep } from './ClinicalStep';
 import { stepsFor } from './steps';
@@ -172,7 +174,6 @@ describe('the effective schema in the form', () => {
     startCase({ ceph: { formatVersion: 1, sna: 84 } });
     mount(<ClinicalStep />);
     expect(sna().value).toBe('84');
-    act(() => undefined);
   });
 
   it('default analyses: a new case starts with the template’s and stores them once it has values; an old record keeps what it used', () => {
@@ -189,5 +190,117 @@ describe('the effective schema in the form', () => {
     expect(sna().value).toBe('84');
     typeInto(label(/^SNB/), '79');
     expect((useEditor.getState().c!.widgets.ceph as { _sets?: string[] })._sets).toEqual(['steiner', 'tweed', 'extras']);
+  });
+});
+
+describe('what the form keeps on screen while it is being edited', () => {
+  it('clearing the value of a hidden field does not make the field vanish under the cursor; the next visit starts without it', () => {
+    useTemplate((c) => ({ ...c, tools: c.tools.map((t) => (t.id === 'ceph' ? { ...t, hide: ['sna'] } : t)) }));
+    startCase({ ceph: { formatVersion: 1, sna: 84 } });
+    mount(<ClinicalStep />);
+    const input = sna();
+    typeInto(input, '');
+    expect(useEditor.getState().c!.widgets.ceph).not.toHaveProperty('sna');
+    expect(sna()).toBeDefined();
+    expect(sna()).toBe(input); // the very same input: it did not unmount while it was being typed in
+    typeInto(sna(), '85');
+    expect((useEditor.getState().c!.widgets.ceph as { sna?: number }).sna).toBe(85);
+    unmount();
+    startCase({ ceph: { formatVersion: 1, snb: 79 } });
+    mount(<ClinicalStep />);
+    expect(sna()).toBeUndefined();
+  });
+
+  it('clearing the last value of a tool the template removed keeps its card for this visit', () => {
+    useTemplate(off('ceph'));
+    startCase({ ceph: { formatVersion: 1, sna: 80 } });
+    mount(<ClinicalStep />);
+    click(button('Edit these records', $$('[data-removed-tool]')[0]!));
+    typeInto(sna(), '');
+    expect($$('[data-removed-tool]')).toHaveLength(1);
+    expect(sna()).toBeDefined();
+    typeInto(sna(), '82');
+    expect((useEditor.getState().c!.widgets.ceph as { sna?: number }).sna).toBe(82);
+  });
+
+  it('the Clinical step stays while its last value is cleared, for a template that removed every tool', () => {
+    useTemplate((c) => ({ ...c, tools: c.tools.map((t) => ({ ...t, on: false })) }));
+    const sp = getSpecialty('ortho');
+    expect(stepsFor(sp, { ceph: { formatVersion: 1, sna: 80 } }).some((x) => x.id === 'clinical')).toBe(true);
+    expect(stepsFor(sp, { ceph: { formatVersion: 1 } }).some((x) => x.id === 'clinical')).toBe(false);
+    expect(stepsFor(sp, { ceph: { formatVersion: 1 } }, true).some((x) => x.id === 'clinical')).toBe(true); // once it was shown for this case
+  });
+});
+
+describe('words that never contradict the number in force, in the form', () => {
+  const overjet = () => label(/^Overjet/);
+
+  it('after the dentist moves a limit, the reading says the number in force', () => {
+    useTemplate((c) => ({ ...c, tools: c.tools.map((t) => (t.id === 'orthoAnalysis' ? { ...t, edits: { overjet: { bands: { 'gt:6': { gt: 7 } } } } } : t)) }));
+    startCase();
+    mount(<ClinicalStep />);
+    typeInto(overjet(), '7.5');
+    expect(document.body.textContent).toContain('Markedly increased overjet (more than 7 mm)');
+    expect(document.body.textContent).not.toContain('more than 6 mm');
+    typeInto(overjet(), '6.5');
+    expect(document.body.textContent).not.toContain('Markedly increased overjet');
+    expect(document.body.textContent).toContain('Increased overjet');
+  });
+
+  it('the form says the norms are the dentist’s own when they are, and names the standard when they are not', () => {
+    useTemplate((c) => ({ ...c, tools: c.tools.map((t) => (t.id === 'ceph' ? { ...t, edits: { snb: { norm: { mean: 81, sd: 2 } } } } : t)) }));
+    startCase();
+    mount(<ClinicalStep />);
+    typeInto(sna(), '85');
+    expect(document.body.querySelector('[data-norms-customised]')!.textContent).toContain('changed by you');
+    expect(document.body.textContent).not.toContain('Norms follow: Steiner');
+    unmount();
+    useSpecialties.setState({ custom: [] });
+    startCase();
+    mount(<ClinicalStep />);
+    typeInto(sna(), '85');
+    expect(document.body.querySelector('[data-norms-customised]')).toBeNull();
+    expect(document.body.textContent).toContain('Norms follow: Steiner');
+  });
+
+  it('a case stamped with the dentist’s norms is not described as customised once the template is back to the standard', () => {
+    startCase({ ceph: { formatVersion: 1, sna: 85, _normSet: 'custom' } });
+    mount(<ClinicalStep />);
+    expect(document.body.querySelector('[data-norms-customised]')).toBeNull();
+  });
+});
+
+describe('tools that load after the case opened', () => {
+  it('a tool the template adds is loaded by the step itself, then drawn', async () => {
+    startCase();
+    const ensure = vi.spyOn(registry, 'ensureTools').mockResolvedValue(undefined);
+    let ready = false;
+    const loaded = vi.spyOn(registry, 'toolsLoaded').mockImplementation(() => ready);
+    mount(<ClinicalStep />);
+    useTemplate((c) => ({ ...c, tools: [...c.tools, { id: 'shade', on: true }] })); // the templates finish loading while the case is open
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(ensure).toHaveBeenCalled();
+    expect(ensure.mock.calls.some(([ids]) => [...(ids as Iterable<string>)].includes('shade'))).toBe(true);
+    ready = true;
+    ensure.mockRestore();
+    loaded.mockRestore();
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect($$('h3').map((h) => h.textContent)).toContain('Shade guide');
+  });
+});
+
+describe('confirmations of a tool that is still exported', () => {
+  it('the export step checks the stale confirmations of a removed tool that still holds data', () => {
+    useTemplate(off('ceph'));
+    // the dentist accepted Class I, then the measurements changed so that the app now suggests Class II
+    const widgets = { ceph: { formatVersion: 1, sna: 90, snb: 78, skeletalClass: { value: 'I', decision: 'accepted', suggested: 'I' } } };
+    const c = startCase(widgets);
+    const sp = getSpecialty('ortho');
+    expect(registry.staleConfirmations(c, sp.widgets)).toEqual([]); // what the step used to look at
+    const ids = toolIdsForExport(sp, c.widgets);
+    expect(ids).toContain('ceph');
+    const stale = registry.staleConfirmations(c, ids);
+    expect(stale).toHaveLength(1);
+    expect(stale[0]!.tool).toBe('ceph');
   });
 });

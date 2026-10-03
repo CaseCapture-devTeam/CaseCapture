@@ -47,7 +47,10 @@ export default function Editor() {
 
   const sp = c ? getSpecialty(c.specialty) : null;
   const widgetData = c?.widgets;
-  const steps = useMemo(() => (sp ? stepsFor(sp, widgetData) : []), [sp, widgetData]);
+  // the Clinical step of a template that dropped every tool stays for as long as this case is open once it was there (clearing its last value must not move the dentist away)
+  const clinicalSeen = useRef('');
+  const steps = useMemo(() => (sp ? stepsFor(sp, widgetData, clinicalSeen.current === id) : []), [sp, widgetData]);
+  if (steps.some((s) => s.id === 'clinical')) clinicalSeen.current = id;
   const current = (steps.find((s) => s.id === step)?.id ?? steps[0]?.id ?? 'photos') as StepId;
   const idx = steps.findIndex((s) => s.id === current);
   const go = (sid: StepId) => nav(`/cases/${id}/${sid}`, { replace: false });

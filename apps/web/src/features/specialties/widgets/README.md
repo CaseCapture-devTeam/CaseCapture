@@ -91,6 +91,11 @@ widgets/
   - A field a dentist hides gets `softHidden` (hidden only while the case holds no value for it); the key never leaves the schema.
   - Only the norm of a plain `{mean, sd}` / `{low, high}` field and the limits of a band with a fixed `when` can be edited (a band
     with `at` follows the norm; a norm that depends on sex or age is shown, not edited). `min` / `max` are never touched.
+  - **Words never contradict the number in force.** A band label that states its limit ("more than 6 mm") is written again from the
+    EFFECTIVE limit, so every number in it must be one of the band's own limits: write the label that way. A label with another number, a
+    label that is advice (it has a colon, or is longer than a sentence), a limit of 0 (a definition) and every field that a rule of your
+    code reads stay as the standard and show "fixed" in the panel. Name the fields your code reads in `fixedReads` (a review prompt that
+    says "BMI over 35"); a field a proposal reads through `inputs` counts by itself. `customSchema.registry.test.ts` checks every tool.
   - Own fields live under the key prefix `cf_` (a test fails if a built-in key starts with it), in a section after yours, are plain
     numbers, single choices and short texts, and never give chips. A tool with its own slide builder gets one extra page for them.
   - A tool that is not a schema tool (tooth chart, periodontal chart) can only be switched on/off, ordered and left out of exports.

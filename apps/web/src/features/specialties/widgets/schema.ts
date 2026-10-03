@@ -157,6 +157,8 @@ export interface ComputedField extends Omit<NumberField, 'kind'> {
 export interface SelectOption {
   value: string;
   label: L10n;
+  /** Taken away by a dentist's template: not offered for new input, but still drawn (and exported) when the case holds it. */
+  retired?: boolean;
   /** `flag` marks a finding worth a red cell; `normal` marks the expected answer. */
   tone?: 'normal' | 'flag';
   suggest?: readonly Sug[];
@@ -308,6 +310,13 @@ export interface WidgetSchema {
    * `_sets`) is read with. So changing the default for NEW cases never re-words a case that was entered under the standard default.
    */
   legacyDefaultSets?: readonly string[];
+  /**
+   * Keys of top-level fields whose standard thresholds are used by this tool's own code (a review prompt that says "BMI over 35", a
+   * proposal that says "Class I is 0° to 4°"). A dentist's template cannot edit the norms or band limits of these fields: the wording
+   * of the rule would contradict the number in force; the same goes for a field whose bands carry published advice (INR 4, HbA1c 7). (Fields
+   * that a proposal reads through its `inputs` count automatically.)
+   */
+  fixedReads?: readonly string[];
   /** Set by a dentist's template that edited norms or band limits: the name readings are stamped with (`custom`). */
   normSet?: string;
   /** Whole-widget reviews that need several fields at once (a risk band, "consistent with myalgia", missing items). */
@@ -1198,7 +1207,8 @@ export function interpret(def: WidgetSchema, raw: unknown, ctx?: ReadContext): R
     groups,
     flagged: flaggedItems(top, data._flagged),
     sets: def.sets?.length ? { available: def.sets, selected, isDefault: !Array.isArray(data._sets) } : undefined,
-    normSet: def.normSet ?? normSetOf(data),
+    // the norms THIS reading used: the template's own when it edited them; a stamp of `custom` left on a case by an earlier template is not one
+    normSet: def.normSet ?? (data._normSet === 'custom' ? STANDARD_NORM_SET : normSetOf(data)),
     notes: [...(def.review?.(data, ctx) ?? [])],
     findings,
     headline: headlineParts.length ? { en: headlineParts.map((l) => l.en).join(' · '), ar: headlineParts.map((l) => l.ar).join(' · ') } : undefined,

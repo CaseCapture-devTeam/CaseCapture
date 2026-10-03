@@ -5,9 +5,12 @@ import type { CustomTemplate } from '@/storage/db';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { normalizeDraft, validateDraft, type DraftSpecialty } from './convert';
 import { buildTemplateRow, currentStandardVersion, startDraft, writeTemplate } from './repo';
+import { toolOf } from '@/features/specialties/widgets/registry';
 import { validateClinical, type ClinicalIssue } from './clinicalOps';
 import type { NextSlots } from './types';
 
+/** A tool's standard schema when it is loaded (the checks of norms and limits need it; without it they wait for the next edit). */
+const schemaOf = (id: string) => toolOf(id)?.schema;
 /**
  * One dentist editing one specialty template.
  *  - Edits change a draft in memory (checked with the owner's content rules on every change).
@@ -130,7 +133,7 @@ export function createTemplateSession(deps: SessionDeps) {
     const apply = (draft: DraftSpecialty, extra: Partial<SessionState> = {}) => {
       const s = get();
       const { draft: norm, next } = normalizeDraft(draft, s.nextSlot);
-      set({ draft: norm, nextSlot: next, issues: validateDraft(norm), clinicalIssues: validateClinical(norm.clinical), dirty: true, names: rememberNames(s.names, norm), ...extra });
+      set({ draft: norm, nextSlot: next, issues: validateDraft(norm), clinicalIssues: validateClinical(norm.clinical, schemaOf), dirty: true, names: rememberNames(s.names, norm), ...extra });
       schedule();
     };
 
@@ -149,7 +152,7 @@ export function createTemplateSession(deps: SessionDeps) {
         existing: start.existing,
         nextSlot: start.nextSlot,
         issues: validateDraft(start.draft),
-        clinicalIssues: validateClinical(start.draft.clinical),
+        clinicalIssues: validateClinical(start.draft.clinical, schemaOf),
         dirty: false,
         past: [],
         future: [],

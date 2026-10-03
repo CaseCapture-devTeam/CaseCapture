@@ -1,6 +1,7 @@
 import type { CustomTemplate, KV, LearnedItem, PairItem, PhotoCorrection } from './db';
 import type { CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
 import { newerCharge } from '@/domain/charge';
+import { effectiveWidgets, sanitizeClinicalRow } from '@/features/specialties/widgets/clinicalConfig';
 
 /**
  * The rules for combining a copy of the data that came from somewhere else (a `.ccbackup` file today, Google Drive later)
@@ -71,9 +72,41 @@ export function mergePhoto(existing: PhotoRecord | undefined, incoming: PhotoRec
 /** A saved version of a case: add-if-missing (a version never changes once saved). */
 export const mergeSnapshot = (existing: Snapshot | undefined, incoming: Snapshot): Snapshot | null => (existing ? null : incoming);
 
-/** The dentist's own specialty template: the newer `updatedAt` wins; on a tie the one on the device stays. */
-export const mergeTemplate = (existing: CustomTemplate | undefined, incoming: CustomTemplate): CustomTemplate | null =>
-  !existing || incoming.updatedAt > existing.updatedAt ? incoming : null;
+/**
+ * How recent a row's clinical section is, for merging. A row that says when it was changed on purpose (`clinicalAt`, also for a reset)
+ * says it; a row with a section but no stamp (written before the stamp existed) counts as 0; a row with neither never touched the
+ * section (another device, or a device still on an older version of the app): -1, so it can never wipe a section out.
+ */
+const clinicalStamp = (t: CustomTemplate): number => (typeof t.clinicalAt === 'number' ? t.clinicalAt : t.clinical ? 0 : -1);
+
+/**
+ * The dentist's own specialty template. The row with the newer `updatedAt` wins; on a tie the one on the device stays. The clinical section
+ * is merged on its own: the newer clinical change wins whichever row carries it, so a newer row that simply has no section (written by a
+ * device that does not know it) keeps the section the other row has; a deliberate reset (`clinicalAt` without a section) does win.
+ * Both rows are read through `parseClinical` first, so a malformed section from a backup or a Drive file never gets in.
+ */
+export function mergeTemplate(existing: CustomTemplate | undefined, incoming: CustomTemplate): CustomTemplate | null {
+  const inc = sanitizeClinicalRow(incoming);
+  if (!existing) return inc;
+  const ex = sanitizeClinicalRow(existing);
+  const winner = inc.updatedAt > ex.updatedAt ? inc : ex;
+  const a = clinicalStamp(ex);
+  const b = clinicalStamp(inc);
+  // on a tie of stamps the row that has a section (then the one on the device) keeps it
+  const source = b > a || (b === a && !ex.clinical && !!inc.clinical) ? inc : ex;
+  const { clinical: _c, clinicalAt: _at, ...rest } = winner;
+  const merged: CustomTemplate = {
+    ...rest,
+    ...(source.clinical ? { clinical: source.clinical, widgets: effectiveWidgets(source.clinical) } : {}),
+    ...(typeof source.clinicalAt === 'number' ? { clinicalAt: source.clinicalAt } : {}),
+  };
+  return stable(merged) === stable(existing) ? null : merged;
+}
+
+/** JSON with the keys in order, so two rows with the same content compare equal whatever order their keys were written in. */
+function stable(x: unknown): string {
+  return JSON.stringify(x, (_k, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v));
+}
 
 /** Learned values are add-if-missing: never overwrite what the dentist built up on this device. */
 export const mergeLearned = (existing: LearnedItem | undefined, incoming: LearnedItem): LearnedItem | null => (existing ? null : incoming);

@@ -169,6 +169,8 @@ export const MEDICAL_SCHEMA: WidgetSchema = {
   slideTitle: both('Medical risk summary', 'ملخص المخاطر الطبية'),
   standard: both('ASA physical status, ADA diabetes targets, SDCEP anticoagulant guidance and common dental blood-pressure limits', 'الحالة البدنية ASA، أهداف السكري، إرشادات SDCEP لمضادات التخثر وحدود الضغط المعتمدة في طب الأسنان'),
   review: medicalReview,
+  // the INR, HbA1c and blood-pressure bands carry published thresholds with clinical advice (INR 4, HbA1c 7 and 9, 140/180, 90/110)
+  fixedReads: ['hba1c', 'sys', 'dia', 'inr'],
   sections: [
     { id: 'status', title: both('Overall status', 'الحالة العامة'), fields: [ASA, CONDITIONS, ALLERGIES] },
     { id: 'values', title: both('Readings', 'القراءات'), fields: [HBA1C, SYSTOLIC, DIASTOLIC, INR, TRIMESTER] },

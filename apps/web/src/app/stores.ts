@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { db, kvGet, kvSet, type CustomTemplate } from '@/storage/db';
+import { sanitizeClinicalRow } from '@/features/specialties/widgets/clinicalConfig';
 import type { Specialty } from '@/features/specialties/catalog';
 import { useContent } from '@/features/content/store';
 import { listSpecialties, resolveSpecialty } from '@/features/content/merge';
@@ -87,7 +88,7 @@ export const useTheme = create<{ mode: ThemeMode; setMode: (m: ThemeMode) => voi
 export const useSpecialties = create<{ custom: CustomTemplate[]; load: () => Promise<void> }>((set) => ({
   custom: [],
   async load() {
-    set({ custom: await db.templates.toArray() });
+    set({ custom: (await db.templates.toArray()).map(sanitizeClinicalRow) });
   },
 }));
 

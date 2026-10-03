@@ -38,6 +38,32 @@ export async function loadUsage(specialtyId: string): Promise<TemplateUsage> {
   return usage;
 }
 
+/** How many of the dentist's cases hold an answer in each own field of a tool, and in each choice of an own choice field. */
+export interface OwnUsage {
+  /** Cases with a value in the field, by the field's id. */
+  fields: Record<string, number>;
+  /** Cases that chose the option, by `fieldId:optionId`. */
+  options: Record<string, number>;
+}
+
+export async function loadOwnUsage(specialtyId: string, toolId: string): Promise<OwnUsage> {
+  const usage: OwnUsage = { fields: {}, options: {} };
+  await db.cases
+    .where('specialty')
+    .equals(specialtyId)
+    .filter((c) => !c.deletedAt)
+    .each((c) => {
+      const data = (c.widgets ?? {})[toolId];
+      if (!data || typeof data !== 'object') return;
+      for (const [key, v] of Object.entries(data as Record<string, unknown>)) {
+        if (!key.startsWith('cf_') || v === undefined || v === null || v === '') continue;
+        bump(usage.fields, key);
+        if (typeof v === 'string') bump(usage.options, `${key}:${v}`);
+      }
+    });
+  return usage;
+}
+
 /** Photos per category in this specialty's cases (read when the Photos tab opens: it has to look at every photo's row). */
 export async function loadPhotoUsage(specialtyId: string): Promise<Record<string, number>> {
   const ids = await db.cases

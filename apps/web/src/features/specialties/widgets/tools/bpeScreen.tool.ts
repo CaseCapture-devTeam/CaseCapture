@@ -139,6 +139,8 @@ export const BPE_SCHEMA: WidgetSchema = {
   slideTitle: both('Periodontal screening (BPE)', 'فحص اللثة السريع (BPE)'),
   standard: both('BSP Basic Periodontal Examination 2019, in the app’s own words (adult BPE; a separate simplified BPE applies under 18; not used around implants)', 'الفحص اللثوي الأساسي BPE من BSP 2019 بصياغة مستقلة (BPE للبالغين؛ ويُطبَّق BPE مبسط ومستقل دون 18 سنة؛ ولا يُستعمل حول الزرعات)'),
   review: bpeReview,
+  // the code bands are the published BPE treatment guidance
+  fixedReads: ['highest'],
   sections: [
     { id: 'sextants', title: both('Code of each sextant', 'رمز كل سدس'), fields: SEXTANTS.map((s) => sextantField(s.key, s.label)) },
     { id: 'result', title: both('Result', 'النتيجة'), fields: [FURCATION, HIGHEST] },

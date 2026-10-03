@@ -7,10 +7,12 @@ import i18n from '@/i18n';
 import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useContent } from '@/features/content/store';
-import { useSpecialties } from '@/app/stores';
+import { useSpecialties, getSpecialty } from '@/app/stores';
 import { ConfirmHost, ToastHost } from '@/ui/overlays';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { OWN_FIELD_LIMIT, effectiveWidgets, toolSetting } from '@/features/specialties/widgets/clinicalConfig';
+import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
+import { blankCase } from '@/features/cases/repo';
 import { useTemplateSession } from './session';
 import TemplatesPage from './TemplatesPage';
 
@@ -82,8 +84,19 @@ const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
 function type(input: HTMLInputElement, value: string) {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   return act(async () => {
+    input.focus();
     set.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+/** Type a number and leave the field: a number is taken when the dentist leaves it, never key by key. */
+function commit(input: HTMLInputElement, value: string) {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  return act(async () => {
+    input.focus();
+    set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.blur();
   });
 }
 const toolIds = () => [...host!.querySelectorAll('ol > li[data-tool]')].map((li) => li.getAttribute('data-tool'));
@@ -166,7 +179,7 @@ describe('normal values', () => {
     const mean = numInput(sna, /: Normal value$/);
     expect(mean.value).toBe('82');
 
-    await type(mean, '84');
+    await commit(mean, '84');
     expect(toolSetting(cfg(), 'ceph')!.edits).toEqual({ sna: { norm: { mean: 84, sd: 2 } } });
     expect(sna.textContent).toContain('Edited');
     expect(sna.textContent).toContain('Standard: 82'); // the standard stays visible
@@ -178,43 +191,125 @@ describe('normal values', () => {
     expect(toolSetting(cfg(), 'ceph')?.edits).toBeUndefined();
     expect(numInput(norm('sna'), /: Normal value$/).value).toBe('82');
 
-    await type(numInput(norm('sna'), /: Normal value$/), '85');
-    await type(numInput(norm('snb'), /: Normal value$/), '81');
+    await commit(numInput(norm('sna'), /: Normal value$/), '85');
+    await commit(numInput(norm('snb'), /: Normal value$/), '81');
     expect(Object.keys(toolSetting(cfg(), 'ceph')!.edits!)).toEqual(['sna', 'snb']);
     await click(button(/^Reset all normal values of this tool$/));
     expect(toolSetting(cfg(), 'ceph')?.edits).toBeUndefined();
     expect(text()).not.toContain('Own normal values');
   });
 
-  it('typing something that is not (yet) a number changes nothing; a spread of zero blocks saving with a clear line', async () => {
+  it('a number is taken when the field is left, not key by key; digits are rounded to what the field shows', async () => {
     await open();
     await expand('ceph', '[data-norm-field="sna"]');
-    await type(numInput(norm('sna'), /: Normal value$/), 'abc');
+    const mean = () => numInput(norm('sna'), /: Normal value$/);
+    // half-typed "8" on the way to "84": nothing is saved
+    await type(mean(), '8');
     expect(cfg()).toBeUndefined();
+    await type(mean(), '84.26');
+    expect(cfg()).toBeUndefined();
+    await act(async () => mean().blur());
+    expect(toolSetting(cfg(), 'ceph')!.edits).toEqual({ sna: { norm: { mean: 84.3, sd: 2 } } }); // one digit, like the field
+    expect(mean().value).toBe('84.3');
+    // Enter takes it too
+    await type(mean(), '85');
+    await act(async () => void mean().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+    expect(toolSetting(cfg(), 'ceph')!.edits).toEqual({ sna: { norm: { mean: 85, sd: 2 } } });
+    // Arabic digits and a decimal comma read as numbers
+    await commit(mean(), '٨٤٫٥');
+    expect(toolSetting(cfg(), 'ceph')!.edits).toEqual({ sna: { norm: { mean: 84.5, sd: 2 } } });
+  });
+
+  it('something that is not a number is not taken: it says so while typed and goes back to the stored value when the field is left', async () => {
+    await open();
+    await expand('ceph', '[data-norm-field="sna"]');
+    const mean = () => numInput(norm('sna'), /: Normal value$/);
+    await type(mean(), 'abc');
     expect(norm('sna').querySelector('[role="alert"]')).toBeTruthy();
-    await type(numInput(norm('sna'), /: Normal value$/), '82');
-    await type(numInput(norm('sna'), /: Spread/), '0');
+    await act(async () => mean().blur());
+    expect(mean().value).toBe('82');
+    expect(norm('sna').querySelector('[role="alert"]')).toBeNull();
+    expect(cfg()).toBeUndefined();
+    // cleared and left: the same
+    await commit(mean(), '');
+    expect(mean().value).toBe('82');
+    expect(cfg()).toBeUndefined();
+    expect(useTemplateSession.getState().save).not.toBe('saved');
+  });
+
+  it('a spread of zero blocks saving with a clear line, and a number outside the field’s range too', async () => {
+    await open();
+    await expand('ceph', '[data-norm-field="sna"]');
+    await commit(numInput(norm('sna'), /: Spread/), '0');
     await vi.waitFor(() => expect(useTemplateSession.getState().clinicalIssues.map((i) => i.code)).toEqual(['badSpread']));
     expect(norm('sna').textContent).toContain('The spread must be above zero.');
     expect(useTemplateSession.getState().save).toBe('invalid');
     expect(host!.querySelector('nav[aria-label="Parts of the specialty"]')!.textContent).toContain('1'); // the tab is marked
-    await type(numInput(norm('sna'), /: Spread/), '2.5');
+    await commit(numInput(norm('sna'), /: Spread/), '2.5');
     await vi.waitFor(() => expect(useTemplateSession.getState().clinicalIssues).toEqual([]));
+    await commit(numInput(norm('sna'), /: Normal value$/), '500');
+    await vi.waitFor(() => expect(useTemplateSession.getState().clinicalIssues.map((i) => i.code)).toEqual(['outOfRange']));
+    expect(norm('sna').textContent).toContain('outside the values the field accepts');
   });
 
-  it('band limits that are fixed are edited as their own limits, with the standard beside them', async () => {
+  it('band limits that are fixed are edited as their own limits, with the standard beside them; the wording follows', async () => {
     await open();
     await expand('orthoAnalysis', '[data-norm-field="overjet"]');
     const oj = norm('overjet');
     const bands = [...oj.querySelectorAll<HTMLElement>('[data-band]')];
-    expect(bands.length).toBeGreaterThan(3);
-    // the band "markedly increased overjet: more than 6 mm"
-    const band = bands.find((b) => b.textContent?.includes('Markedly increased overjet'))!;
+    expect(bands.map((x) => x.getAttribute('data-band'))).toEqual(['gte:0|lt:1', 'gt:9', 'gt:6', 'gt:3.5', 'gte:1|lte:3.5']);
+    const band = oj.querySelector<HTMLElement>('[data-band="gt:6"]')!;
     expect(band.textContent).toContain('Standard: > 6');
-    await type(numInput(band, /Above$/), '7');
-    expect(toolSetting(cfg(), 'orthoAnalysis')!.edits!.overjet!.bands).toEqual({ [band.getAttribute('data-band')!]: { gt: 7 } });
-    await type(numInput(band, /Above$/), '6');
+    expect(band.textContent).toContain('more than 6 mm');
+    await commit(numInput(band, /Above$/), '7');
+    expect(toolSetting(cfg(), 'orthoAnalysis')!.edits!.overjet!.bands).toEqual({ 'gt:6': { gt: 7 } });
+    await commit(numInput(oj.querySelector<HTMLElement>('[data-band="gt:6"]')!, /Above$/), '6');
     expect(toolSetting(cfg(), 'orthoAnalysis')?.edits).toBeUndefined(); // typed back to the standard: no edit
+    // a zero limit is a definition: only the 1 of "0 to under 1 mm" is offered, and "reverse overjet" is listed as fixed
+    expect(oj.querySelector('[data-band="gte:0|lt:1"]')!.querySelectorAll('input')).toHaveLength(1);
+    expect(oj.querySelector('[data-fixed-band="lt:0"]')!.textContent).toContain('zero is a definition');
+  });
+
+  it('a limit that is the edge of the normal range moves together with it, in one step', async () => {
+    await open();
+    await expand('orthoAnalysis', '[data-norm-field="overjet"]');
+    await commit(numInput(norm('overjet'), /: High end$/), '4');
+    expect(toolSetting(cfg(), 'orthoAnalysis')!.edits).toEqual({ overjet: { norm: { low: 1, high: 4 }, bands: { 'gte:1|lte:3.5': { lte: 4 }, 'gt:3.5': { gt: 4 } } } });
+    expect(useTemplateSession.getState().clinicalIssues).toEqual([]);
+    await click(button(/^Reset Overjet/, norm('overjet')));
+    expect(toolSetting(cfg(), 'orthoAnalysis')?.edits).toBeUndefined();
+  });
+
+  it('what a rule of the tool reads, and advice tied to a published number, are shown but not editable, with the reason', async () => {
+    await open();
+    await expand('ceph', '[data-norm-field="sna"]');
+    const anb = norm('anb');
+    expect(anb.querySelectorAll('input')).toHaveLength(0);
+    expect(anb.querySelector('[data-norm-locked="rule"]')!.textContent).toContain('uses the standard value');
+    await click(button(/Add Medical risk to the Clinical step/));
+    await expand('medicalRisk', '[data-norm-field="inr"]');
+    const inr = norm('inr');
+    expect(inr.querySelectorAll('input')).toHaveLength(0);
+    expect(inr.querySelector('[data-fixed-bands]')!.textContent).toContain('Below 4: minor oral surgery can usually proceed');
+    expect(inr.querySelector('[data-fixed-bands]')!.textContent).toContain('tied to the published number');
+  });
+
+  it('edits that no longer match the tool are named, ignored, and can be removed', async () => {
+    await db.templates.put({
+      ...BUILT_IN_SPECIALTIES.ortho!,
+      id: 'ortho',
+      baseId: 'ortho',
+      updatedAt: 1,
+      baseVersion: 0,
+      clinical: { v: 1, baseTools: BUILT_IN_SPECIALTIES.ortho!.widgets, tools: BUILT_IN_SPECIALTIES.ortho!.widgets.map((id) => ({ id, on: true, ...(id === 'orthoAnalysis' ? { edits: { overjet: { bands: { '0': { gt: 5 } } }, gone: { norm: { mean: 1, sd: 1 } } } } : {}) })) },
+    } as never);
+    await useSpecialties.getState().load();
+    await open();
+    await expand('orthoAnalysis', '[data-norm-field="overjet"]');
+    expect(tool('orthoAnalysis').querySelector('[data-stale-edits]') ?? [...tool('orthoAnalysis').querySelectorAll('div')].find((d) => /no longer match this tool/.test(d.textContent ?? ''))).toBeTruthy();
+    await click(button(/^Remove them$/, tool('orthoAnalysis')));
+    expect(toolSetting(cfg(), 'orthoAnalysis')?.edits).toBeUndefined();
+    expect(tool('orthoAnalysis').textContent).not.toContain('no longer match this tool');
   });
 
   it('the allowed entry range is never offered', async () => {
@@ -222,6 +317,29 @@ describe('normal values', () => {
     await expand('ceph', '[data-norm-field="sna"]');
     expect(tool('ceph').textContent).not.toMatch(/\bmin\b|\bmax\b|entry range/i);
     expect([...norm('sna').querySelectorAll('input')]).toHaveLength(2);
+  });
+});
+
+describe('what a tool reads from other tools', () => {
+  it('says what Case complexity reads, and warns when a source tool is off or a source field is hidden', async () => {
+    await open();
+    await expand('caseComplexity', '[data-reads]');
+    const reads = () => tool('caseComplexity').querySelector<HTMLElement>('[data-reads]')!;
+    expect(reads().querySelector('[data-read-from="orthoAnalysis"]')!.textContent).toContain('Orthodontic analysis');
+    expect(reads().querySelector('[data-read-from="orthoAnalysis"]')!.textContent).toContain('Overjet');
+    expect(reads().querySelector('[data-read-from="ceph"]')!.textContent).toContain('Cephalometric tracing');
+    expect(reads().querySelector('[data-read-off]')).toBeNull();
+    expect(reads().querySelector('[data-read-hidden]')).toBeNull();
+    // the source tool is switched off in this template
+    await click(button(/Remove Orthodontic analysis from the Clinical step/));
+    expect(reads().querySelector('[data-read-from="orthoAnalysis"] [data-read-off]')!.textContent).toContain('Orthodontic analysis is off in your template');
+    // switched on again, but its field is hidden
+    await click(button(/Add Orthodontic analysis to the Clinical step/));
+    expect(reads().querySelector('[data-read-off]')).toBeNull();
+    await expand('orthoAnalysis', '[data-norm-field="overjet"]');
+    await click(button(/^Choose fields/, tool('orthoAnalysis')));
+    await click(tool('orthoAnalysis').querySelector('input[aria-label^="Show Overjet"]'));
+    expect(reads().querySelector('[data-read-from="orthoAnalysis"] [data-read-hidden]')!.textContent).toContain('hidden in Orthodontic analysis');
   });
 });
 
@@ -360,6 +478,103 @@ describe('own fields', () => {
   });
 });
 
+describe('taking an own field or choice away retires it; nothing a case holds is hidden', () => {
+  const ID = 'cf_remark1';
+  const HABIT = 'cf_habit01';
+  async function seed(cases: Record<string, unknown>[]) {
+    const std = BUILT_IN_SPECIALTIES.ortho!;
+    const tools = std.widgets.map((id) => ({ id, on: true }));
+    tools.push({ id: 'shade', on: true, own: [{ id: ID, kind: 'text', label: 'Remark' }, { id: HABIT, kind: 'choice', label: 'Habit', options: [{ id: 'o1', label: 'Thumb' }, { id: 'o2', label: 'Dummy' }, { id: 'o3', label: 'Nail' }] }] } as never);
+    await db.templates.put({ ...std, id: 'ortho', baseId: 'ortho', updatedAt: 1, baseVersion: 0, clinical: { v: 1, baseTools: std.widgets, tools }, widgets: [...std.widgets, 'shade'] } as never);
+    await useSpecialties.getState().load();
+    for (const [i, shade] of cases.entries()) {
+      const c = blankCase(getSpecialty('ortho'));
+      await db.cases.put({ ...c, id: `case${i}`, widgets: { shade: { formatVersion: 1, ...shade } } } as never);
+    }
+    await open();
+    await expand('shade', '[data-own-section]');
+  }
+  const own = () => toolSetting(cfg(), 'shade')!.own!;
+  const dialog = () => document.querySelector('[role="dialog"]');
+  const confirmWith = async (re: RegExp) => {
+    await vi.waitFor(() => expect(dialog()).toBeTruthy());
+    await click([...dialog()!.querySelectorAll('button')].find((b) => re.test(b.textContent ?? '')));
+  };
+
+  it('a field no case holds a value in simply goes', async () => {
+    await seed([{}]);
+    await click(button(/^Remove field Remark$/));
+    await vi.waitFor(() => expect(own().map((o) => o.id)).toEqual([HABIT]));
+    expect(dialog()).toBeNull();
+  });
+
+  it('a field some cases hold is retired after asking how many: kept, labelled, and it can be restored', async () => {
+    await seed([{ [ID]: 'tight bite' }, { [ID]: 'wide' }, {}]);
+    await click(button(/^Remove field Remark$/));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Retire “Remark”?'));
+    expect(dialog()!.textContent).toContain('Cases holding a value in this field: 2');
+    await confirmWith(/^Retire$/);
+    await vi.waitFor(() => expect(own().find((o) => o.id === ID)!.retired).toBe(true));
+    // out of the way for new input, listed as retired with the number of cases
+    const section = tool('shade').querySelector<HTMLElement>('[data-retired-field="' + ID + '"]')!;
+    expect(section.textContent).toContain('Remark');
+    await vi.waitFor(() => expect(section.textContent).toContain('Cases: 2'));
+    expect(tool('shade').querySelector('[data-own-count]')!.textContent).toBe('1 of 10'); // retired does not count towards the ten
+    expect(tool('shade').querySelector(`[data-own-field="${ID}"]`)).toBeNull();
+    expect(useTemplateSession.getState().clinicalIssues).toEqual([]);
+    // restore brings it back
+    await click(button(/^Restore$/, section));
+    expect(own().find((o) => o.id === ID)!.retired).toBeUndefined();
+    expect(tool('shade').querySelector(`[data-own-field="${ID}"]`)).toBeTruthy();
+  });
+
+  it('asking can be declined: the field stays as it is', async () => {
+    await seed([{ [ID]: 'x' }]);
+    await click(button(/^Remove field Remark$/));
+    await vi.waitFor(() => expect(dialog()).toBeTruthy());
+    await click([...dialog()!.querySelectorAll('button')].find((b) => /^Cancel$/.test(b.textContent ?? '')));
+    expect(own().find((o) => o.id === ID)!.retired).toBeUndefined();
+  });
+
+  it('a choice some cases chose is retired, keeping its label; renaming one that cases use asks first', async () => {
+    await seed([{ [HABIT]: 'o2' }, { [HABIT]: 'o2' }, { [HABIT]: 'o1' }]);
+    const habit = () => tool('shade').querySelector<HTMLElement>(`[data-own-field="${HABIT}"]`)!;
+    // renaming "Dummy" (2 cases chose it) asks, and declining puts the old name back
+    const dummy = () => habit().querySelector<HTMLInputElement>('input[aria-label="Choice 2"]')!;
+    await vi.waitFor(() => expect(habit().textContent).toContain('Cases: 2'));
+    await type(dummy(), 'Pacifier');
+    await act(async () => dummy().blur());
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Rename the choice “Dummy”?'));
+    expect(dialog()!.textContent).toContain('Cases that chose it: 2');
+    await click([...dialog()!.querySelectorAll('button')].find((b) => /^Cancel$/.test(b.textContent ?? '')));
+    await vi.waitFor(() => expect(dummy().value).toBe('Dummy'));
+    expect(own().find((o) => o.id === HABIT)!.options!.map((o) => o.label)).toEqual(['Thumb', 'Dummy', 'Nail']);
+    // accepting renames it
+    await type(dummy(), 'Pacifier');
+    await act(async () => dummy().blur());
+    await confirmWith(/^Rename$/);
+    await vi.waitFor(() => expect(own().find((o) => o.id === HABIT)!.options!.map((o) => o.label)).toEqual(['Thumb', 'Pacifier', 'Nail']));
+    // an unused choice is renamed as it is typed, and taken away outright
+    await type(habit().querySelector<HTMLInputElement>('input[aria-label="Choice 3"]')!, 'Nails');
+    expect(own().find((o) => o.id === HABIT)!.options![2]!.label).toBe('Nails');
+    await click(button(/^Remove choice 3$/, habit()));
+    await vi.waitFor(() => expect(own().find((o) => o.id === HABIT)!.options!.map((o) => o.id)).toEqual(['o1', 'o2']));
+  });
+
+  it('retiring a chosen choice keeps its last label for the cases that hold it', async () => {
+    await seed([{ [HABIT]: 'o3' }]);
+    const habit = () => tool('shade').querySelector<HTMLElement>(`[data-own-field="${HABIT}"]`)!;
+    await vi.waitFor(() => expect(habit().textContent).toContain('Cases: 1'));
+    await click(button(/^Remove choice 3$/, habit()));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Retire the choice “Nail”?'));
+    await confirmWith(/^Retire$/);
+    await vi.waitFor(() => expect(own().find((o) => o.id === HABIT)!.options!.find((o) => o.id === 'o3')).toEqual({ id: 'o3', label: 'Nail', retired: true }));
+    expect(habit().querySelector('[data-retired-option="o3"]')!.textContent).toContain('Nail');
+    await click(button(/^Restore$/, habit().querySelector<HTMLElement>('[data-retired-option="o3"]')!));
+    expect(own().find((o) => o.id === HABIT)!.options!.find((o) => o.id === 'o3')).toEqual({ id: 'o3', label: 'Nail' });
+  });
+});
+
 describe('the standard tool list was updated by the owner', () => {
   async function withUpdate() {
     await open();
@@ -446,9 +661,21 @@ describe('the states around it', () => {
     await expand('ceph', '[data-norm-field="sna"]');
     expect(norm('sna').textContent).toContain('القياسي: 82');
     expect(tool('ceph').textContent).toContain('القيم الطبيعية');
-    expect(document.documentElement.dir === 'rtl' || host!.closest('[dir="rtl"]') !== null || i18n.dir() === 'rtl').toBe(true);
-    // every button has a name a screen reader can read
-    for (const b of host!.querySelectorAll('button:not([role="switch"])')) expect((b.textContent ?? '').trim() || b.getAttribute('aria-label')).toBeTruthy();
+    expect(i18n.dir()).toBe('rtl');
+    // nothing of the panel is left in English, and every button has a name a screen reader can read, in Arabic
+    for (const english of ['Normal values', 'Include in exports', 'My fields', 'Fields shown', 'Standard:', 'Reset to standard', 'Edited']) expect(tool('ceph').textContent).not.toContain(english);
+    for (const b of host!.querySelectorAll('button:not([role="switch"])')) {
+      const name = (b.textContent ?? '').trim() || b.getAttribute('aria-label') || '';
+      expect(name).toBeTruthy();
+      expect(name).not.toMatch(/^(Move|Remove|Add|Settings of) /);
+    }
+    // limit signs and their numbers read left to right inside the Arabic text
+    await expand('orthoAnalysis', '[data-norm-field="overjet"]');
+    const band = norm('overjet').querySelector<HTMLElement>('[data-band="gt:6"]')!;
+    const isolated = [...band.querySelectorAll('bdi[dir="ltr"]')].map((b) => b.textContent);
+    expect(isolated).toContain('>');
+    expect(isolated.some((x) => /^>\s*6$/.test(x ?? ''))).toBe(true);
+    expect(norm('overjet').querySelector('[data-fixed-band="lt:0"] bdi[dir="ltr"]')!.textContent).toMatch(/^<\s*0 /);
   });
 
   it('every control is at least 44px tall on a touch screen (the touch classes are on the buttons and inputs)', async () => {
@@ -457,7 +684,13 @@ describe('the states around it', () => {
     const iconButtons = [...host!.querySelectorAll<HTMLElement>('button[aria-label^="Move"], button[aria-label^="Remove"]')];
     expect(iconButtons.length).toBeGreaterThan(4);
     for (const b of iconButtons) expect(b.className).toMatch(/pointer-coarse:size-11|size-12/);
-    for (const i of host!.querySelectorAll<HTMLElement>('[data-norm-field] input')) expect(i.className).toMatch(/h-11/);
+    const inputs = [...host!.querySelectorAll<HTMLElement>('[data-norm-field] input')];
+    expect(inputs.length).toBeGreaterThan(4);
+    for (const i of inputs) expect(i.className).toMatch(/h-11/);
+    // the checkboxes of the analyses are inside labels that are 44px tall
+    const boxes = [...tool('ceph').querySelectorAll<HTMLInputElement>('fieldset input[type="checkbox"]')];
+    expect(boxes.length).toBeGreaterThan(3);
+    for (const b of boxes) expect(b.closest('label')!.className).toMatch(/min-h-11/);
     await settle();
   });
 });

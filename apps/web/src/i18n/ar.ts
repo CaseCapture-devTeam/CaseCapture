@@ -148,7 +148,7 @@ const ar = {
     calculated: 'محسوب', norm: 'المعدل {{value}}', outOfRange: 'أدخل قيمة بين {{min}} و{{max}}.',
     filledCount: 'تمت تعبئة {{filled}} من {{total}}',
     outsideNorm_zero: 'لا قيم خارج المعدل', outsideNorm_one: 'قيمة واحدة خارج المعدل', outsideNorm_two: 'قيمتان خارج المعدل', outsideNorm_few: '{{count}} قيم خارج المعدل', outsideNorm_many: '{{count}} قيمة خارج المعدل', outsideNorm_other: '{{count}} قيمة خارج المعدل',
-    standard: 'المعدلات حسب: {{name}}. وهي قيم البالغين ما لم يُذكر غير ذلك.', headline: 'الخلاصة',
+    normsCustomised: 'بعض القيم الطبيعية في هذا النموذج غيّرتها أنت في قالب تخصصك. هي قيمك الخاصة وليست القياسية.', standard: 'المعدلات حسب: {{name}}. وهي قيم البالغين ما لم يُذكر غير ذلك.', headline: 'الخلاصة',
     generalNorm: 'معدل عام', generalNormHint: 'لا يوجد في هذه الحالة جنس أو عمر مطابق، لذا استُخدمت القيمة العامة.',
     normFor: 'المعدل لـ {{who}}',
     needs: 'يحتاج إلى: {{items}}',

@@ -5,7 +5,7 @@ import { useContent } from '@/features/content/store';
 import { standardSpecialty } from '@/features/content/merge';
 import { addNewItems, addNewTools, addedCount, diffClinical, diffSections, effectiveBase, hasChanges, rebase, rebaseClinical, type ListChange } from './diff';
 import { fromDraft, initialNextSlots, normalizeDraft, toDraft, type DraftSpecialty } from './convert';
-import { effectiveWidgets } from '@/features/specialties/widgets/clinicalConfig';
+import { effectiveWidgets, parseClinical, sanitizeClinicalRow } from '@/features/specialties/widgets/clinicalConfig';
 import { sectionsOf, type NextSlots, type Sections } from './types';
 
 /**
@@ -23,7 +23,11 @@ export async function refreshSpecialties(): Promise<void> {
   await useSpecialties.getState().load();
 }
 
-export const getTemplate = (id: string): Promise<CustomTemplate | undefined> => db.templates.get(id);
+/** The dentist's copy, with its clinical section read through parseClinical (a section that is not one is dropped). */
+export const getTemplate = async (id: string): Promise<CustomTemplate | undefined> => {
+  const row = await db.templates.get(id);
+  return row && sanitizeClinicalRow(row);
+};
 
 /** The row to save for a draft: the dentist's edits on top of the standard, remembering what it was made from. */
 export function buildTemplateRow(args: {
@@ -36,8 +40,20 @@ export function buildTemplateRow(args: {
   now: number;
 }): CustomTemplate {
   const { id, draft, std, existing, nextSlot, version, now } = args;
+  const fresh = fromDraft(draft, std);
+  // Whatever the row held that this editor does not know about (a section a newer version of the app added) is carried over, never dropped.
+  const carried: Record<string, unknown> = { ...(existing ?? {}) };
+  // The clinical section is its own thing: it is replaced only when it really changed, and its change is stamped, so a merge with another
+  // device can tell "changed here" from "never touched here" (and a deliberate reset from a row that simply has no section).
+  const changed = JSON.stringify(parseClinical(existing?.clinical) ?? null) !== JSON.stringify(fresh.clinical ?? null);
+  if (changed) {
+    delete carried.clinical;
+    carried.clinicalAt = now;
+  }
   return {
-    ...fromDraft(draft, std),
+    ...(carried as Partial<CustomTemplate>),
+    ...fresh,
+    ...(!changed && existing && 'clinical' in existing ? { clinical: existing.clinical } : {}),
     id,
     baseId: id,
     updatedAt: now,
@@ -52,8 +68,8 @@ export function buildTemplateRow(args: {
 export async function startDraft(id: string): Promise<{ draft: DraftSpecialty; std: Specialty; existing: CustomTemplate | undefined; nextSlot: NextSlots } | null> {
   const std = currentStandard(id);
   if (!std) return null;
-  const existing = await getTemplate(id);
-  const source: Specialty = existing ?? std;
+  const existing = await db.templates.get(id); // as stored: a section this version cannot read is carried over, not lost
+  const source: Specialty = existing ? sanitizeClinicalRow(existing) : std;
   const { draft, next } = normalizeDraft(toDraft(source), existing?.nextSlot ?? initialNextSlots(source));
   return { draft, std, existing, nextSlot: next };
 }
@@ -96,11 +112,16 @@ const sectionsOfTemplate = (t: Specialty): Sections => sectionsOf(t);
  * version, a newer version that did not touch this specialty, or the standard is not available).
  */
 export function standardUpdateFor(tpl: CustomTemplate | undefined, std: Specialty | undefined, version: number): StandardUpdate | null {
-  if (!tpl || !std || tpl.baseVersion === undefined || version <= tpl.baseVersion) return null;
+  if (!tpl || !std) return null;
+  // The tool list is checked whatever the version number says: the app rolls out new tools of its own without a published version (the
+  // built-in content is version 0), and those reach a customised tool list here too.
+  const clinical = diffClinical(tpl.clinical, std.widgets);
+  const owner = tpl.baseVersion !== undefined && version > tpl.baseVersion;
   const mine = sectionsOfTemplate(tpl);
   const now = sectionsOf(std);
   const base = effectiveBase(tpl.baseSnapshot, mine, now);
-  const changes = [...diffSections(base, now).filter((c) => (tpl.baseSnapshot ? true : c.added.length > 0)), ...diffClinical(tpl.clinical, std.widgets)];
+  const lists = owner ? diffSections(base, now).filter((c) => (tpl.baseSnapshot ? true : c.added.length > 0)) : [];
+  const changes = [...lists, ...clinical];
   if (!hasChanges(changes)) return null;
   return { changes, approximate: !tpl.baseSnapshot, newItems: addedCount(changes), version };
 }
@@ -114,7 +135,7 @@ export async function keepMine(id: string): Promise<boolean> {
     ...tpl,
     baseVersion: currentStandardVersion(),
     baseSnapshot: rebase(tpl.baseSnapshot, sectionsOfTemplate(tpl), sectionsOf(std)),
-    ...(tpl.clinical ? { clinical: rebaseClinical(tpl.clinical, std.widgets) } : {}),
+    ...(tpl.clinical ? { clinical: rebaseClinical(tpl.clinical, std.widgets), clinicalAt: Date.now() } : {}),
     updatedAt: Date.now(),
   };
   await writeTemplate(next);
@@ -132,7 +153,7 @@ export async function addNewItemsToMine(id: string): Promise<number> {
   const next: CustomTemplate = {
     ...tpl,
     ...merged.sections,
-    ...(tools ? { clinical: tools.clinical, widgets: effectiveWidgets(tools.clinical) } : {}),
+    ...(tools ? { clinical: tools.clinical, clinicalAt: Date.now(), widgets: effectiveWidgets(tools.clinical) } : {}),
     nextSlot: merged.nextSlot,
     baseVersion: currentStandardVersion(),
     baseSnapshot: merged.base,

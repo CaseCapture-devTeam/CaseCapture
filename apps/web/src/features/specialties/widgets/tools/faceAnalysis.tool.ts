@@ -213,6 +213,8 @@ export const FACE_SCHEMA: WidgetSchema = {
   title: both('Facial analysis', 'تحليل الوجه'),
   slideTitle: both('Facial analysis', 'تحليل الوجه'),
   standard: both('Kokich (incisal plane), Legan & Burstone (profile) and the facial keys of Arnett & Bergman; Smile design holds the rest of the smile', 'Kokich (المستوى القاطع) وLegan & Burstone (الجانب) والمفاتيح الوجهية لـ Arnett & Bergman؛ وتصميم الابتسامة يضم بقية الابتسامة'),
+  // the incisal cant bands cite what dentists and lay people were found to notice
+  fixedReads: ['incisalCant'],
   sections: [
     { id: 'lines', title: both('Lines and planes', 'الخطوط والمستويات'), fields: [IP_LINE, CANT_RELATION, INCISAL_CANT, MIDLINE_SIDE] },
     { id: 'thirds', title: both('Facial thirds', 'ثلاثات الوجه'), fields: [UPPER_THIRD, MIDDLE_THIRD, LOWER_THIRD, UPPER_PCT, MIDDLE_PCT, LOWER_PCT, UPPER_LIP, LOWER_LIP_CHIN, UPPER_LIP_SHARE] },

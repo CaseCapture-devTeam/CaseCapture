@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Specialty } from '@/features/specialties/catalog';
 import { CUSTOM_NORM_SET, OWN_KEY_PREFIX, startClinical, type ClinicalConfig, type ToolSetting } from './clinicalConfig';
-import { applySettings, editableFields, hideableFields } from './customSchema';
+import { applySettings, editableFields, editedNorm, hideableFields, staleEdits } from './customSchema';
 import { effectiveSchema, effectiveTool, normsEditedFor, removedWithData, stampFor, toolHasData, toolIdsForExport, toolIdsForStep } from './effective';
 import { TOOLS, WIDGET_SCHEMAS } from './registry';
-import { activeSetIds, interpret, parseWidgetData, toTable } from './schema';
+import { activeSetIds, interpret, parseWidgetData, toTable, type NumberField } from './schema';
+import { skeletalClassProposal } from './tools/ceph.tool';
 import { widgetPages, widgetSlides } from './slides';
 import type { DeckContext } from '@/features/export/context';
 
@@ -65,7 +66,7 @@ describe('analysis sets on by default', () => {
 });
 
 describe('edited norms', () => {
-  const edited = cfg([{ id: 'ceph', on: true, edits: { sna: { norm: { mean: 86, sd: 2 } } } }, { id: 'orthoAnalysis', on: true, edits: { overjet: { bands: { '0': { lt: -1 }, '4': { gt: 5 } } } } }]);
+  const edited = cfg([{ id: 'ceph', on: true, edits: { sna: { norm: { mean: 86, sd: 2 } } } }, { id: 'orthoAnalysis', on: true, edits: { overjet: { bands: { 'gt:6': { gt: 7 }, 'gt:3.5': { gt: 5 } } } } }]);
   const s = sp(edited);
 
   it('the norm and the bands that follow it move together; the allowed entry range never does', () => {
@@ -88,17 +89,58 @@ describe('edited norms', () => {
     expect(interpret(ceph, { sna: 87 }).normSet).toBe('standard');
   });
 
-  it('a band with fixed limits is edited as its own limits (only the limits it has)', () => {
-    const base = ortho.sections.flatMap((x) => [...x.fields]).find((x) => x.key === 'overjet') as unknown as { bands: { when?: object }[] };
-    const mine = effectiveSchema(s, ortho);
-    const oj = mine.sections.flatMap((x) => [...x.fields]).find((x) => x.key === 'overjet') as unknown as { bands: { when?: object }[] };
-    expect(base.bands[0]!.when).toEqual({ lt: 0 });
-    expect(oj.bands[0]!.when).toEqual({ lt: -1 });
-    expect(base.bands[4]!.when).toEqual({ gt: 3.5 });
+  it('a band with fixed limits is edited as its own limits, and its wording is written again from the limit in force', () => {
+    const field = (sc: typeof ortho) => sc.sections.flatMap((x) => [...x.fields]).find((x) => x.key === 'overjet') as unknown as { bands: { when?: object; label: { en: string; ar: string } }[] };
+    const base = field(ortho);
+    const oj = field(effectiveSchema(s, ortho));
+    const at = (list: typeof base.bands, limits: object) => list.find((x) => JSON.stringify(x.when) === JSON.stringify(limits))!;
+    expect(at(base.bands, { gt: 6 }).label.en).toBe('Markedly increased overjet (more than 6 mm)');
+    expect(at(oj.bands, { gt: 7 }).label.en).toBe('Markedly increased overjet (more than 7 mm)');
+    expect(at(oj.bands, { gt: 7 }).label.ar).toContain('7');
+    expect(at(oj.bands, { gt: 7 }).label.ar).not.toContain('6');
+    expect(at(oj.bands, { gt: 5 }).label.en).toBe('Increased overjet');
+    // 0 is a definition (reverse overjet): the band is not touched
+    expect(oj.bands[0]!.when).toEqual({ lt: 0 });
+    // no label of the edited field states the old number any more
+    for (const band of oj.bands) expect(band.label.en + band.label.ar).not.toMatch(/more than 6\b|أكثر من 6\b/);
+    // 6.5 mm was "markedly increased" with the standard limits and is only "increased" with the dentist's
+    expect(interpret(ortho, { overjet: 6.5 }).fields.overjet!.interpretation?.en).toBe('Markedly increased overjet (more than 6 mm)');
+    expect(interpret(effectiveSchema(s, ortho), { overjet: 6.5 }).fields.overjet!.interpretation?.en).toBe('Increased overjet');
+    expect(interpret(effectiveSchema(s, ortho), { overjet: 7.5 }).fields.overjet!.interpretation?.en).toBe('Markedly increased overjet (more than 7 mm)');
+  });
+
+  it('an older edit keyed by the position of the band in the list still applies, once, to that band', () => {
+    const old = sp(cfg([{ id: 'orthoAnalysis', on: true, edits: { overjet: { bands: { '4': { gt: 5 } } } } }]));
+    const oj = effectiveSchema(old, ortho).sections.flatMap((x) => [...x.fields]).find((x) => x.key === 'overjet') as unknown as { bands: { when?: object }[] };
     expect(oj.bands[4]!.when).toEqual({ gt: 5 });
-    // 4.2 mm was "increased" with the standard limits and is not with the dentist's
-    expect(interpret(ortho, { overjet: 4.2 }).fields.overjet!.interpretation?.en).toMatch(/Increased overjet/);
-    expect(interpret(mine, { overjet: 4.2 }).fields.overjet!.interpretation?.en ?? '').not.toMatch(/^Increased overjet/);
+    // a position that is another kind of band no longer matches: ignored, and named as stale
+    const wrong = sp(cfg([{ id: 'orthoAnalysis', on: true, edits: { overjet: { bands: { '0': { gt: 5 } } } } }]));
+    expect(applySettings(ortho, wrong.clinical!.tools[0]!).normsEdited).toBe(false);
+    expect(staleEdits(ortho, wrong.clinical!.tools[0]!)).toEqual([{ field: 'overjet', band: '0' }]);
+    expect(staleEdits(ortho, old.clinical!.tools[0]!)).toEqual([]);
+  });
+
+  it('a norm that the wording of a band states is written again from the norm in force', () => {
+    const jar = sp(cfg([{ id: 'ceph', on: true, edits: { jarabakRatio: { norm: { low: 60, high: 67 } } } }]));
+    const f = (sc: typeof ceph) => sc.sections.flatMap((x) => [...x.fields]).find((x) => x.key === 'jarabakRatio') as unknown as { bands: { label: { en: string; ar: string } }[]; norm: unknown };
+    expect(f(ceph).bands[0]!.label.en).toBe('Horizontal growth tendency (ratio above 65 %)');
+    const mine = f(effectiveSchema(jar, ceph));
+    expect(mine.norm).toEqual({ low: 60, high: 67 });
+    expect(mine.bands[0]!.label.en).toBe('Horizontal growth tendency (ratio above 67 %)');
+    expect(mine.bands[0]!.label.ar).toContain('67');
+    expect(mine.bands[1]!.label.en).toBe('Vertical growth tendency (ratio below 60 %)');
+  });
+
+  it('what a rule of the tool reads keeps its standard norm: an edit of it is ignored, so no wording contradicts it', () => {
+    const anb = sp(cfg([{ id: 'ceph', on: true, edits: { anb: { norm: { mean: 3, sd: 2 } }, wits: { norm: { mean: 1, sd: 2 } } } }]));
+    const r = applySettings(ceph, anb.clinical!.tools[0]!);
+    expect(r.normsEdited).toBe(false);
+    expect(r.plain).toBe(ceph);
+    const f = editableFields(ceph).find((x) => x.key === 'anb')!;
+    expect(f.normLocked).toBe('rule');
+    expect(staleEdits(ceph, anb.clinical!.tools[0]!).map((x) => x.field).sort()).toEqual(['anb', 'wits']);
+    // the proposal's reason still says what it says: it is the standard, and nothing edited contradicts it
+    expect(skeletalClassProposal({ anb: 3 })!.reason.en).toContain('Class I is 0° to 4°');
   });
 
   it('is edited exactly once, per template revision, and never touches the shared schema', () => {
@@ -120,16 +162,34 @@ describe('edited norms', () => {
     expect(interpret(effectiveSchema(reset, ceph), { sna: 87 }).fields.sna!.status).toBe('high');
   });
 
-  it('an edit that equals the standard, does not fit the field or is not a number is no edit', () => {
+  it('an edit that equals the standard is no edit: no copy, no stamp, no note', () => {
     const same = applySettings(ceph, { id: 'ceph', on: true, edits: { sna: { norm: { mean: 82, sd: 2 } } } });
-    // equal numbers still build a field copy, but the reading is the standard one
-    expect(interpret(same.full, { sna: 87 }).fields.sna!.status).toBe('high');
+    expect(same.normsEdited).toBe(false);
+    expect(same.plain).toBe(ceph);
+    expect(same.full).toBe(ceph);
+    const f = ceph.sections.flatMap((x) => [...x.fields]).find((x) => x.key === 'sna') as NumberField;
+    expect(editedNorm(f, { norm: { mean: 82, sd: 2 } })).toBe(f.norm);
+    expect(editedNorm(f, { norm: { mean: 82.0000000001, sd: 2 } })).toBe(f.norm);
+    const sameBand = applySettings(ortho, { id: 'orthoAnalysis', on: true, edits: { overjet: { bands: { 'gt:6': { gt: 6 } } } } });
+    expect(sameBand.normsEdited).toBe(false);
+    expect(sameBand.plain).toBe(ortho);
+    const quiet = sp(cfg([{ id: 'ceph', on: true, edits: { sna: { norm: { mean: 82, sd: 2 } } }, hide: ['facialAxis'] }]));
+    expect(normsEditedFor(quiet, 'ceph')).toBe(false);
+    expect((stampFor(quiet, 'ceph', { formatVersion: 1, sna: 80 }, {}) as { _normSet?: string })._normSet).toBeUndefined();
+    const pages = widgetPages(ctxFor(quiet, { ceph: { sna: 87, snb: 80 } }), 'ceph');
+    expect(pages.length).toBeGreaterThan(0);
+    expect(pages.every((p) => !p.note)).toBe(true);
+  });
+
+  it('an edit that does not fit the field, is not a number or names a field that is not there is no edit either', () => {
     const wrongShape = applySettings(ceph, { id: 'ceph', on: true, edits: { sna: { norm: { low: 1, high: 2 } } } });
     expect(wrongShape.normsEdited).toBe(false);
+    expect(wrongShape.plain).toBe(ceph);
     const nan = applySettings(ceph, { id: 'ceph', on: true, edits: { sna: { norm: { mean: Number.NaN, sd: 2 } } } });
     expect(nan.normsEdited).toBe(false);
     const gone = applySettings(ceph, { id: 'ceph', on: true, edits: { nothere: { norm: { mean: 1, sd: 1 } } } });
     expect(gone.normsEdited).toBe(false);
+    expect(staleEdits(ceph, { id: 'ceph', on: true, edits: { nothere: { norm: { mean: 1, sd: 1 } } } })).toEqual([{ field: 'nothere' }]);
   });
 
   it('the Settings tab is offered the fields that have a norm or fixed band limits (and not an age/sex table as editable)', () => {
@@ -139,10 +199,13 @@ describe('edited norms', () => {
     expect(sna.tableNorm).toBe(false);
     expect(sna.bands).toEqual([]); // its bands follow the norm
     const withTable = list.find((x) => x.tableNorm);
-    expect(withTable?.norm).toBeUndefined();
+    expect(withTable).toBeDefined();
+    expect(withTable!.norm).toBeUndefined();
+    expect(list.find((x) => x.key === 'anb')!.normLocked).toBe('rule');
     const oj = editableFields(ortho).find((x) => x.key === 'overjet')!;
-    expect(oj.bands.map((b) => b.limits)).toContainEqual({ lt: 0 });
-    expect(oj.bands.every((b) => Object.keys(b.limits).length > 0)).toBe(true);
+    expect(oj.bands.map((b) => b.id)).toEqual(['gte:0|lt:1', 'gt:9', 'gt:6', 'gt:3.5', 'gte:1|lte:3.5']);
+    expect(oj.bands.find((b) => b.id === 'gte:0|lt:1')!.editable).toEqual(['lt']); // the 0 is a definition
+    expect(oj.fixedBands.map((b) => [b.id, b.reason])).toEqual([['lt:0', 'zero']]);
   });
 
   it('exports carry the "Norms: customised by the dentist" line only when norms were edited (English and Arabic)', () => {
@@ -157,7 +220,9 @@ describe('edited norms', () => {
 
     // nothing edited (only a hidden field): no line
     const quiet = sp(cfg([{ id: 'ceph', on: true, hide: ['facialAxis'] }]));
-    expect(widgetPages(ctxFor(quiet, { ceph: data }), 'ceph').every((p) => !p.note)).toBe(true);
+    const quietPages = widgetPages(ctxFor(quiet, { ceph: data }), 'ceph');
+    expect(quietPages.length).toBeGreaterThan(0);
+    expect(quietPages.every((p) => !p.note)).toBe(true);
     // a tool without a table of pages gets the line as the last row
     const onlyOrtho = sp(edited);
     const t = effectiveTool(onlyOrtho, 'orthoAnalysis')!.def.toTable!({ overjet: 7 }, { c: { output: { lang: 'en' } } as never });
@@ -257,11 +322,21 @@ describe('own fields', () => {
   });
 
   it('a tool that has its own slide builder gets an extra page for them', () => {
-    const pages = effectiveTool(s, 'implantSite')!.def.pages!({ [own[2]!.id]: 'note on the site' }, { c: { output: { lang: 'en' } } as never });
-    expect(pages.map((p) => p.suffix)).toEqual(['My fields']);
-    expect(JSON.stringify(pages[0]!.table.rows)).toContain('note on the site');
-    // the standard slide builder does not show them twice
-    expect(JSON.stringify(TOOLS.find((x) => x.id === 'implantSite')!.def.pages!({ [own[2]!.id]: 'x' }, { c: { output: { lang: 'en' } } as never }))).not.toContain('Remark');
+    const site = { id: 's1', tooth: '36', boneWidth: 7, boneHeight: 11 };
+    const ctx = { c: { output: { lang: 'en' } } as never };
+    // only an own value: one page, the own fields
+    const alone = effectiveTool(s, 'implantSite')!.def.pages!({ [own[2]!.id]: 'note on the site' }, ctx);
+    expect(alone.map((p) => p.suffix)).toEqual(['My fields']);
+    expect(JSON.stringify(alone[0]!.table.rows)).toContain('note on the site');
+    // a real site and an own value: the site's slide, then the own fields; the standard builder shows no own field at all
+    const data = { sites: [site], [own[2]!.id]: 'note on the site' };
+    const std = TOOLS.find((x) => x.id === 'implantSite')!.def.pages!(data, ctx);
+    const mine = effectiveTool(s, 'implantSite')!.def.pages!(data, ctx);
+    expect(std.length).toBeGreaterThan(0);
+    expect(JSON.stringify(std)).not.toContain('Remark');
+    expect(mine.length).toBe(std.length + 1);
+    expect(mine.at(-1)!.suffix).toBe('My fields');
+    expect(JSON.stringify(mine.slice(0, -1))).not.toContain('note on the site');
   });
 
   it('a case that holds only own-field values still counts as filled, and an empty one does not', () => {

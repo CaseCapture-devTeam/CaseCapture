@@ -49,6 +49,7 @@ import {
   type WidgetSchema,
 } from './schema';
 import { effectiveSchema } from './effective';
+import { keepShown } from './customSchema';
 import { readContextFor } from './registry';
 import { applySuggestion, placementOf } from './suggest';
 import { StaleProposalNotice } from './StaleProposalNotice';
@@ -211,7 +212,8 @@ function SelectChips({ f, r, current, lang, onSet }: { f: SelectField; r: FieldR
         {pick(f.label, lang)}
       </span>
       <div role={f.multi ? 'group' : 'radiogroup'} aria-labelledby={id} className="flex flex-wrap gap-1.5">
-        {f.options.map((o) => {
+        {/* a choice the dentist retired is not offered for new answers, but a case that holds it still shows it */}
+        {f.options.filter((o) => !o.retired || current.includes(o.value)).map((o) => {
           const on = current.includes(o.value);
           const flag = o.tone === 'flag';
           return (
@@ -825,12 +827,19 @@ export function SchemaWidgetEditor({ def: standard, value, onChange, specialty }
   // The tool as this specialty's template shapes it (default sets, edited norms, hidden and own fields); the standard schema without one.
   const custom = useSpecialties((s) => s.custom);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const def = useMemo(() => effectiveSchema(getSpecialty(specialty), standard), [standard, specialty, custom]);
+  const effective = useMemo(() => effectiveSchema(getSpecialty(specialty), standard), [standard, specialty, custom]);
   // The patient (sex, age) and the other tools of the case, so norms and typed inputs can be worked out.
   const patient = useEditor((s) => s.c?.patient);
   const widgets = useEditor((s) => s.c?.widgets);
   const ctx = useMemo<ReadContext | undefined>(() => (patient ? readContextFor({ patient, widgets }) : undefined), [patient, widgets]);
-  const data = useMemo(() => parseWidgetData(def, value), [def, value]);
+  const data = useMemo(() => parseWidgetData(effective, value), [effective, value]);
+  // A field the template hides for new input but that holds a value is drawn; once drawn it stays for this editing session, so clearing its
+  // value (backspace in the input) never makes the field disappear under the cursor.
+  const kept = useRef(new Set<string>());
+  for (const sec of effective.sections) for (const f of sec.fields) if (f.softHidden && data[f.key] !== undefined) kept.current.add(f.key);
+  const keptKey = [...kept.current].join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const def = useMemo(() => (kept.current.size ? keepShown(effective, kept.current) : effective), [effective, keptKey]);
   const reading = useMemo(() => interpret(def, data, ctx), [def, data, ctx]);
   const suggested = useMemo(() => suggestions(def, data, specialty, ctx), [def, data, specialty, ctx]);
 
@@ -867,7 +876,13 @@ export function SchemaWidgetEditor({ def: standard, value, onChange, specialty }
           </section>
         );
       })}
-      {def.standard && <p className="text-[12.5px] leading-relaxed text-ink-3">{t('widgets.standard', { name: pick(def.standard, lang) })}</p>}
+      {reading.normSet === 'custom' ? (
+        <p className="text-[12.5px] leading-relaxed text-ink-3" data-norms-customised>
+          {t('widgets.normsCustomised')}
+        </p>
+      ) : (
+        def.standard && <p className="text-[12.5px] leading-relaxed text-ink-3">{t('widgets.standard', { name: pick(def.standard, lang) })}</p>
+      )}
     </div>
   );
 }
