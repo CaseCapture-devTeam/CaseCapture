@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowUpRight, Camera, CalendarClock, Check, CircleCheck, FileText, Info, RefreshCw, ShieldCheck, Sparkles, TriangleAlert, Upload, WifiOff, X, Zap } from 'lucide-react';
 import { DEFAULT_CREDITS_SETTINGS, creditsBreakdown, normalizePhone, topupCredit, type BillingCycle, type PaymentMethod, type PaymentPreview, type PlanDto, type QuotaPeriod } from '@casecapture/shared';
 import { Dialog } from '@/ui/overlays';
@@ -34,6 +35,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   const plansState = useBilling((s) => s.plansState);
   const sessionOnline = useSession((s) => s.online);
   const standing = useStanding();
+  const nav = useNavigate();
   const accountPhone = useSession((s) => s.user?.phone ?? '');
 
   const [open, setOpen] = useState(true);
@@ -63,10 +65,28 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   // "Renew" / "Choose your plan": the prices are loaded in here when the page behind has not loaded them (Home), and the plan is the one
   // the dentist is on. Nothing here ever changes the page.
   const choose = target.kind === 'plan' && target.choose === true;
+  // Did THIS pop-up already ask for the prices? (An earlier failure left behind by another page must not flash as an error before our own load starts.)
+  const [asked, setAsked] = useState(false);
+  const loadPrices = () => {
+    setAsked(false);
+    void useBilling.getState().loadPlans().finally(() => setAsked(true));
+  };
   useEffect(() => {
-    if (choose && !useBilling.getState().plans) void useBilling.getState().loadPlans();
+    if (choose && !useBilling.getState().plans) loadPrices();
   }, [choose]);
-  const planCode = target.kind !== 'plan' ? null : (target.planCode ?? (standing?.kind === 'plan' ? standing.planCode : null) ?? plans?.plans[0]?.code ?? null);
+  // The connection came back while there were no prices to show: ask again by itself (the dentist should not have to close and reopen).
+  const wasOnline = useRef(sessionOnline);
+  useEffect(() => {
+    if (sessionOnline && !wasOnline.current && choose && !useBilling.getState().plans) loadPrices();
+    wasOnline.current = sessionOnline;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionOnline]);
+  const ownCode = standing?.kind === 'plan' ? standing.planCode : null;
+  const onSale = plans?.plans ?? [];
+  // The dentist's own plan can be off sale (archived in the console, or granted while hidden). They still need a way to renew: the only plan on
+  // offer takes its place (titled "Choose your plan", never "Renew <a plan they are not on>"); with several, the Plans page is where they compare.
+  const ownOffSale = choose && target.kind === 'plan' && target.planCode === null && !!plans && !!ownCode && !onSale.some((p) => p.code === ownCode);
+  const planCode = target.kind !== 'plan' ? null : (target.planCode ?? (ownOffSale ? (onSale.length === 1 ? onSale[0]!.code : null) : (ownCode ?? onSale[0]?.code ?? null)));
   const plan = target.kind === 'plan' && planCode ? plans?.plans.find((p) => p.code === planCode) : undefined;
   const pack = target.kind === 'pack' ? plans?.packs.find((p) => p.code === target.packCode) : undefined;
 
@@ -99,6 +119,8 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   // A yearly checkout needs a yearly price: without one the plan is treated as unavailable (the server refuses it too).
   const yearlyMissing = !!plan && target.kind === 'plan' && billing === 'yearly' && !hasYearly(plan);
   const pricesPending = choose && !plans;
+  // Prices are here but no plan can be bought from this pop-up: say so and lead to the Plans page (the one place left to choose).
+  const noPlanToBuy = choose && !!plans && !plan;
   const itemMissing = (target.kind !== 'topup' && !plan && !pack) || yearlyMissing;
 
   // What we will charge: the server's own answer, or (offline) the listed price.
@@ -151,7 +173,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   const title =
     target.kind === 'plan'
       ? choose
-        ? target.heading === 'choose'
+        ? target.heading === 'choose' || ownOffSale
           ? t('checkout.titleChoose')
           : itemName
             ? t('checkout.titleRenew', { name: itemName })
@@ -292,7 +314,22 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
         {outcome ? (
           <OutcomeView outcome={outcome} />
         ) : pricesPending ? (
-          <PricesState failed={plansState.status === 'error'} offline={plansState.error === 'offline' || !sessionOnline || navigator.onLine === false} onRetry={() => void useBilling.getState().loadPlans()} />
+          <PricesState failed={asked && plansState.status === 'error'} offline={plansState.error === 'offline' || !sessionOnline || navigator.onLine === false} onRetry={loadPrices} />
+        ) : noPlanToBuy ? (
+          <Alert tone="warn">
+            <p>{t(ownOffSale ? 'checkout.planOffSale' : 'checkout.itemUnavailable')}</p>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="mt-2"
+              onClick={() => {
+                dismiss();
+                nav('/subscription#plans');
+              }}
+            >
+              {t('hero.seePlans')}
+            </Button>
+          </Alert>
         ) : itemMissing ? (
           <Alert tone="danger">{t('checkout.itemUnavailable')}</Alert>
         ) : step === 1 && target.kind === 'topup' ? (
@@ -529,6 +566,9 @@ function PricesState({ failed, offline, onRetry }: { failed: boolean; offline: b
           <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
           {t('checkout.needInternetRenew')}
         </span>
+        <Button size="sm" variant="secondary" className="mt-2" icon={<RefreshCw className="size-4" aria-hidden />} onClick={onRetry}>
+          {t('common.retry')}
+        </Button>
       </Alert>
     );
   }

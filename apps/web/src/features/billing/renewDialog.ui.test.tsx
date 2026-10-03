@@ -441,6 +441,129 @@ describe('submitting from the pop-up', () => {
   });
 });
 
+/** The dentist's own plan can be off sale (archived in the console, or granted while hidden): Renew must still lead somewhere. */
+describe('a dentist whose own plan is no longer on sale', () => {
+  const RETIRED = (): LicenceClaims => ({ ...licence('monthly'), plan: { id: 'basic', name: 'Basic', billing: 'monthly' } }) as LicenceClaims;
+  const PRO: PlanDto = { ...PLAN, code: 'pro', name: { en: 'Pro', ar: 'برو' }, priceMonthly: 30_000, priceYearly: null };
+  const SEE_PLANS = /^See plans$/;
+
+  it('with exactly one plan on offer, that plan takes its place: titled "Choose your plan", the cards and the price are there (never a dead end)', async () => {
+    useSession.setState({ licence: RETIRED() });
+    openRenewCheckout();
+    await mountHost();
+    expect(dialog()!.textContent).toContain('Choose your plan');
+    expect(dialog()!.textContent).not.toContain('Renew');
+    expect(text()).not.toContain('no longer');
+    expect(cards()).toHaveLength(2);
+    expect(planCalls()).toEqual([{ kind: 'plan', planCode: 'monthly', billing: 'monthly' }]);
+    expect(button('Continue to payment')!.disabled).toBe(false);
+    expect(where).toBe('/');
+  });
+
+  it('with several plans on offer, it says so and offers "See plans", which closes the pop-up and opens the Plans page', async () => {
+    plansSpy.mockResolvedValue(response([PLAN, PRO]));
+    useSession.setState({ licence: RETIRED() });
+    openRenewCheckout();
+    await mountHost();
+    expect(text()).toContain('Your current plan is no longer on sale.');
+    expect(cards()).toHaveLength(0);
+    expect(previewSpy).not.toHaveBeenCalled();
+    expect(button('Continue to payment')!.disabled).toBe(true);
+    expect(where).toBe('/');
+    await click(button(SEE_PLANS));
+    expect(where).toBe('/subscription#plans');
+    // The pop-up closes itself a moment later (after its closing animation): wait for that, so it cannot reach into the next test.
+    await act(async () => void (await new Promise((r) => setTimeout(r, 300))));
+    expect(useCheckout.getState().target).toBeNull();
+    expect(dialog()).toBeNull();
+  });
+
+  it('with no plan on offer at all it still leads to the Plans page', async () => {
+    plansSpy.mockResolvedValue(response([]));
+    useSession.setState({ licence: RETIRED() });
+    openRenewCheckout();
+    await mountHost();
+    expect(button(SEE_PLANS)).toBeDefined();
+    await click(button(SEE_PLANS));
+    expect(where).toBe('/subscription#plans');
+    await act(async () => void (await new Promise((r) => setTimeout(r, 300))));
+  });
+
+  it('a dentist whose plan IS on sale is not affected: "Renew {plan}" with the cards', async () => {
+    openRenewCheckout();
+    await mountHost();
+    expect(dialog()!.textContent).toContain('Renew Monthly');
+    expect(button(SEE_PLANS)).toBeUndefined();
+  });
+});
+
+describe('prices that are slow, missing or come back', () => {
+  it('an earlier failed load left on the store does not flash "Could not load prices." before this pop-up asks: it shows "Loading prices…"', async () => {
+    useBilling.setState({ plansState: { status: 'error', error: 'unknown' } });
+    let release!: (r: PlansResponse) => void;
+    plansSpy.mockImplementation(() => new Promise<PlansResponse>((r) => (release = r)));
+    openRenewCheckout();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    // Render and look at the very first screen, before any wait.
+    await act(async () => {
+      root!.render(
+        <MemoryRouter>
+          <CheckoutHost />
+        </MemoryRouter>,
+      );
+    });
+    expect(text()).toContain('Loading prices…');
+    expect(text()).not.toContain('Could not load prices.');
+    await act(async () => release(response([PLAN])));
+    await flush();
+    expect(cards()).toHaveLength(2);
+  });
+
+  it('offline with no saved copy: Try again is offered, and asks once more', async () => {
+    plansSpy.mockRejectedValueOnce(new ApiError(0, 'offline'));
+    openRenewCheckout();
+    await mountHost();
+    expect(text()).toContain('Connect to the internet to renew.');
+    expect(button('Try again')).toBeDefined();
+    await click(button('Try again'));
+    await flush();
+    expect(plansSpy).toHaveBeenCalledTimes(2);
+    expect(cards()).toHaveLength(2);
+    expect(text()).not.toContain('Connect to the internet');
+  });
+
+  it('offline with no saved copy: when the connection comes back the prices load by themselves', async () => {
+    useSession.setState({ online: false });
+    plansSpy.mockRejectedValueOnce(new ApiError(0, 'offline'));
+    openRenewCheckout();
+    await mountHost();
+    expect(text()).toContain('Connect to the internet to renew.');
+    expect(plansSpy).toHaveBeenCalledTimes(1);
+    await act(async () => useSession.setState({ online: true }));
+    await flush();
+    expect(plansSpy).toHaveBeenCalledTimes(2);
+    expect(cards()).toHaveLength(2);
+    expect(text()).not.toContain('Connect to the internet');
+  });
+});
+
+describe('the out-of-cases sentence for a yearly pool uses the right Arabic plural', () => {
+  it('1, 2, 3-10, 11-99 and 100 read correctly; 108 (a pool of 9 a month) says "حالات", not "حالة"', async () => {
+    await i18n.changeLanguage('ar');
+    const body = (count: number) => clean(i18n.t('quota.limitBodyYear', { count, date: '1 Oct' }));
+    expect(body(108)).toContain('108 حالات للسنة كلها');
+    expect(body(180)).toContain('180 حالة للسنة كلها');
+    expect(body(1)).toContain('حالة واحدة للسنة كلها');
+    expect(body(2)).toContain('حالتين للسنة كلها');
+    expect(body(5)).toContain('5 حالات للسنة كلها');
+    await i18n.changeLanguage('en');
+    expect(clean(i18n.t('quota.limitBodyYear', { count: 1, date: '1 Oct' }))).toContain('1 case for the year, and it’s used');
+    expect(clean(i18n.t('quota.limitBodyYear', { count: 180, date: '1 Oct' }))).toContain('180 cases for the year, and they’re all used');
+  });
+});
+
 describe('Arabic and the other entry', () => {
   it('Arabic: right-to-left cards with the pool, the free cases and the per-case price, 180 with the singular noun', async () => {
     await i18n.changeLanguage('ar');

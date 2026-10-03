@@ -16,6 +16,7 @@ import {
   requestTiming,
   standingFromLicence,
   standingFromSubscription,
+  startsWhenUsedUp,
   toFormData,
   validateReceipt,
   validateReceiptFields,
@@ -247,10 +248,37 @@ describe('where the dentist stands', () => {
   });
 });
 
+describe('startsWhenUsedUp() — may a waiting renewal be promised "as soon as your cases run out"?', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const periodEnd = Date.parse('2027-12-01T00:00:00Z');
+  const standing = (over: Record<string, unknown>) => ({
+    kind: 'plan', planCode: 'monthly', planName: 'M', billing: 'monthly', endsAt: new Date(periodEnd).toISOString(), daysLeft: 20, limit: 15, used: 3, bonusRemaining: 0, periodEnd: new Date(periodEnd).toISOString(), period: 'month', ...over,
+  }) as Parameters<typeof startsWhenUsedUp>[0];
+  const endsIn = (days: number) => new Date(periodEnd + days * DAY).toISOString();
+  it('yes for a monthly plan that ends with its month, and up to 7 days of tail (a short February)', () => {
+    expect(startsWhenUsedUp(standing({}))).toBe(true);
+    expect(startsWhenUsedUp(standing({ endsAt: endsIn(7) }))).toBe(true);
+  });
+  it('no when more than 7 days of extra days still come after the month (the server never starts it early)', () => {
+    expect(startsWhenUsedUp(standing({ endsAt: endsIn(8) }))).toBe(false);
+    expect(startsWhenUsedUp(standing({ endsAt: endsIn(10) }))).toBe(false);
+  });
+  it('yes for a yearly pool (its window is the whole subscription); no for an old yearly plan that still resets monthly', () => {
+    expect(startsWhenUsedUp(standing({ billing: 'yearly', period: 'year', limit: 180 }))).toBe(true);
+    expect(startsWhenUsedUp(standing({ billing: 'yearly', period: 'month' }))).toBe(false);
+  });
+  it('no for unlimited plans, the free trial, and when the dates are not known', () => {
+    expect(startsWhenUsedUp(standing({ limit: null }))).toBe(false);
+    expect(startsWhenUsedUp(standing({ kind: 'trial' }))).toBe(false);
+    expect(startsWhenUsedUp(standing({ periodEnd: null }))).toBe(false);
+    expect(startsWhenUsedUp(standing({ endsAt: null }))).toBe(false);
+  });
+});
+
 describe('notifications & the owner view', () => {
   it('words an approved plan, an approved pack and a rejection', () => {
     expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Pro', ar: 'برو' }, endsAt: '2026-11-01T00:00:00Z' } }, 'ar')).toEqual({
-      kind: 'plan_active', name: 'برو', endsAt: '2026-11-01T00:00:00Z', scheduled: false, startsAt: null, renewedEarly: false, monthlyCases: null, poolCases: null,
+      kind: 'plan_active', name: 'برو', endsAt: '2026-11-01T00:00:00Z', scheduled: false, startsAt: null, renewedEarly: false, monthlyCases: null, poolCases: null, startsWhenUsedUp: false,
     });
     expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Monthly', ar: 'شهري' }, endsAt: '2026-11-01T00:00:00Z', renewedEarly: true, monthlyCases: 15 } }, 'en')).toMatchObject({
       kind: 'plan_active', scheduled: false, renewedEarly: true, monthlyCases: 15, poolCases: null,

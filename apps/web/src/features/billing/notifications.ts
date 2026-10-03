@@ -15,7 +15,8 @@ export function notificationText(
   switch (v.kind) {
     case 'plan_active':
       if (v.scheduled && v.startsAt) {
-        return { title: t('notice.planScheduled', { name: v.name, date: formatDate(v.startsAt, lang) }), body: v.endsAt ? t('notice.planUntil', { date: formatDate(v.endsAt, lang) }) : '' };
+        // A renewal that waits behind a plan whose cases can run out also starts the moment they do: never promise only the date.
+        return { title: t(v.startsWhenUsedUp ? 'notice.planScheduledEarly' : 'notice.planScheduled', { name: v.name, date: formatDate(v.startsAt, lang) }), body: v.endsAt ? t('notice.planUntil', { date: formatDate(v.endsAt, lang) }) : '' };
       }
       if (v.renewedEarly) {
         // The cases of the old month were used up, so the new month started right away.

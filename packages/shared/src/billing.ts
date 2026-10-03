@@ -274,7 +274,8 @@ export interface PaymentPreview {
    * Renewals that are queued (`scheduled`) while the dentist is on a monthly plan with a monthly limit or on a yearly pool: how many
    * cases of the current plan they still have ("You still have 3 cases until then"). Pack cases and credits are not counted.
    * A queued renewal that is already paid starts as soon as those cases run out, so `startsAt` is the LATEST it can start.
-   * null / missing = not applicable (nothing is waiting, or the current plan can never run out).
+   * null / missing = not applicable: nothing is waiting, or the current plan's cases cannot start it early (unlimited, an old yearly plan
+   * without a pool, or a plan with a long tail of extra days still to come). So a number here ALWAYS means "if you use them all first, it starts right away".
    */
   casesLeft?: number | null;
   /**

@@ -142,13 +142,14 @@ async function planOutcomeFor(conn: Db, userId: string, plan: PlanRow, billing: 
 function planPreview(
   plan: PlanRow,
   billing: BillingCycle,
-  found: { current: { sub: { billing: string } } | undefined; outcome: PlanOutcome; allowance: CurrentAllowance | null },
+  found: { current: { sub: { billing: string } } | undefined; outcome: PlanOutcome; allowance: CurrentAllowance | null; canRunOut: boolean },
   fixedPool?: number | null,
 ): PaymentPreview {
-  const { current, outcome, allowance } = found;
-  // "You still have N cases until then" makes sense for a monthly plan with a monthly limit, or a yearly pool, while the renewal is waiting.
-  const casesLeft =
-    outcome.scheduled && (current?.sub.billing === 'monthly' || allowance?.pooled) && allowance && allowance.limit !== null ? Math.max(0, allowance.limit - allowance.used) : null;
+  const { current, outcome, allowance, canRunOut } = found;
+  // "You still have N cases until then (and if you use them all first it starts right away)" is only true while the renewal waits behind a plan whose
+  // cases CAN run out in the way that starts it (a monthly plan or a pool, a finite limit, no long tail of extra days: `planCasesCanRunOut`).
+  // Otherwise the number is not sent, so no screen can promise an early start the server will not give.
+  const casesLeft = outcome.scheduled && canRunOut && (current?.sub.billing === 'monthly' || allowance?.pooled) && allowance && allowance.limit !== null ? Math.max(0, allowance.limit - allowance.used) : null;
   return {
     kind: 'plan',
     amount: priceFor(plan, billing),
@@ -826,6 +827,8 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
         monthlyCases: plan.casesPerMonth,
         // The whole year's cases when this is a yearly pool ("Your new year started with 180 cases"); null otherwise.
         poolCases,
+        // A paid renewal that waits also starts as soon as the current plan's cases run out (the same definition the server starts it by).
+        startsWhenUsedUp: outcome.scheduled && canRunOut,
       };
       mailExtra = {
         startsAt: iso(outcome.startsAt),

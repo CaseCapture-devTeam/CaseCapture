@@ -119,6 +119,22 @@ describe('yearly bonus cases', () => {
     expect(validatePlanForm({ ...form, unlimited: true, yearlyBonusCases: 'abc' }, false)).toEqual({});
   });
 
+  it('a hidden field never blocks saving, even with a number that is out of range (too big, or negative / fractional text)', () => {
+    const form = planToForm(limited);
+    for (const typed of ['200001', '999999999999', '-1', '-5', '2.5', '']) {
+      for (const hidden of [{ offerYearly: false, priceYearly: null }, { unlimited: true }]) {
+        const f = { ...form, ...hidden, yearlyBonusCases: typed };
+        expect(validatePlanForm(f, false), `${typed} ${JSON.stringify(hidden)}`).toEqual({});
+        expect(validatePlanForm(f, true) as Record<string, string>).not.toHaveProperty('yearlyBonusCases');
+        expect(planFormToInput(f).yearlyBonusCases).toBe(0);
+      }
+    }
+    // A valid number in a hidden field is kept (switching the yearly option back on shows the same value).
+    expect(planFormToInput({ ...form, offerYearly: false, priceYearly: null, yearlyBonusCases: '30' }).yearlyBonusCases).toBe(30);
+    // Shown: the same out-of-range number is flagged, as before.
+    expect(validatePlanForm({ ...form, yearlyBonusCases: '200001' }, false)).toHaveProperty('yearlyBonusCases');
+  });
+
   it('no pool line without a yearly price, for an unlimited plan, or while a number is not valid', () => {
     const form = planToForm(limited);
     expect(formYearPool({ ...form, offerYearly: false })).toBeNull();

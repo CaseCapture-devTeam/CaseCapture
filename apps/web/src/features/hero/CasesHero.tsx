@@ -8,7 +8,7 @@ import { useMediaQuery } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { useSettings } from '@/app/stores';
 import { useBilling } from '@/features/billing/store';
-import { openRenewCheckout, openTopupCheckout } from '@/features/billing/checkoutStore';
+import { openPlansOrRenew, openRenewCheckout, openTopupCheckout } from '@/features/billing/checkoutStore';
 import { formatDate } from '@/features/billing/logic';
 import { useNewCase } from '@/features/cases/newCase';
 import { InviteChip } from '@/features/referral/InviteChip';
@@ -114,9 +114,17 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
   const greet = t(hour < 12 ? 'dashboard.greeting_morning' : hour < 18 ? 'dashboard.greeting_afternoon' : 'dashboard.greeting_evening');
 
   const seePlans = () => (onSeePlans ? onSeePlans() : nav('/subscription#plans'));
+  const onPlan = standing?.kind === 'plan';
+  // "See plans": a dentist on a plan renews right here; a free-trial dentist gets the same pop-up ("Choose your plan") when exactly one plan is on
+  // offer, else the Plans page. The Plans page itself already shows the plans, so there it just scrolls to them.
+  const choosePlan = () => {
+    if (onPlan) return openRenewCheckout();
+    if (onSeePlans) return seePlans();
+    void openPlansOrRenew(false, seePlans);
+  };
   const act = (action: BarAction, _bar?: Bar) => {
     if (action === 'recharge') return openTopupCheckout();
-    if (action === 'plans') return seePlans();
+    if (action === 'plans') return choosePlan();
     // Renew: the "how long?" pop-up right here (it loads the prices itself); it never leaves the page.
     return openRenewCheckout();
   };
@@ -183,7 +191,7 @@ export function CasesHero({ variant, onSeePlans }: { variant: CasesHeroVariant; 
           {model.notices.length > 0 && (
             <div className={cx('flex flex-col gap-2', phone ? 'mt-2.5' : 'mt-3')}>
               {model.notices.map((n) => (
-                <Notice key={n.kind} compact={phone} notice={n} online={online} onRecharge={() => act('recharge')} onPlans={standing?.kind === 'plan' ? () => openRenewCheckout() : seePlans} />
+                <Notice key={n.kind} compact={phone} notice={n} online={online} onRecharge={() => act('recharge')} onPlans={choosePlan} renew={onPlan} />
               ))}
             </div>
           )}
@@ -227,7 +235,7 @@ function TotalLine({ text }: { text: string | null }) {
   );
 }
 
-function Notice({ notice, online, compact, onRecharge, onPlans }: { notice: HeroModel['notices'][number]; online: boolean; compact: boolean; onRecharge: () => void; onPlans: () => void }) {
+function Notice({ notice, online, compact, onRecharge, onPlans, renew }: { notice: HeroModel['notices'][number]; online: boolean; compact: boolean; onRecharge: () => void; onPlans: () => void; renew: boolean }) {
   const { t, i18n } = useTranslation();
   const box = 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-lg bg-rail/45 px-3 py-2 text-[13px] font-medium ring-1 ring-white/20';
   if (notice.kind === 'nextPlan') {
@@ -266,7 +274,8 @@ function Notice({ notice, online, compact, onRecharge, onPlans }: { notice: Hero
           </HeroAction>
         )}
         <HeroAction testId="notice-plans" onClick={onPlans}>
-          {t('hero.seePlans')}
+          {/* A dentist on a plan gets the renew pop-up, so the button says what it does. */}
+          {renew ? t('quota.renewPlan') : t('hero.seePlans')}
         </HeroAction>
       </span>
     </div>

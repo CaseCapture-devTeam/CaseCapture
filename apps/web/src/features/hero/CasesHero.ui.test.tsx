@@ -219,13 +219,50 @@ describe('CasesHero on Home', () => {
     expect(button('Renew')!.disabled).toBe(true);
   });
 
-  it('a free trial dentist with one case left gets See plans, which goes to the plans', async () => {
+  // Prices already on screen's store (the hero does not load them itself): n plans, so the "one plan" rule can be decided without a network.
+  const withPlans = (codes: string[]) =>
+    useBilling.setState({
+      plans: { plans: codes.map((code) => ({ code, name: { en: code, ar: code }, priceMonthly: 10_000, priceYearly: null, casesPerMonth: 15, yearlyBonusCases: 0 })), packs: [] } as never,
+      plansState: { status: 'ready', error: null },
+    });
+
+  it('a free trial dentist with one case left gets See plans, which goes to the plans when there are several to compare', async () => {
     setup({ trial: { limit: 3, used: 2 }, walletOff: true });
+    withPlans(['monthly', 'pro']);
     await render();
     expect(bar('trial').textContent).toContain('1 of 3 left');
     expect(bar('trial').textContent).toContain('Next case uses this');
     await act(async () => button('See plans')!.click());
     expect(where).toBe('/subscription#plans');
+    expect(useCheckout.getState().target).toBeNull();
+  });
+
+  it('a free trial dentist, with exactly one paid plan on offer, gets the "Choose your plan" pop-up right here (bar and notice alike)', async () => {
+    setup({ trial: { limit: 3, used: 2 }, walletOff: true });
+    withPlans(['monthly']);
+    await render();
+    await act(async () => button('See plans')!.click());
+    expect(where).toBe('/');
+    expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: 'monthly', heading: 'choose' });
+    useCheckout.setState({ target: null });
+    act(() => root?.unmount());
+    host!.remove();
+    setup({ trial: { limit: 3, used: 3 }, balance: 0 });
+    await render();
+    await act(async () => $('[data-testid="notice-plans"]')!.click());
+    expect(where).toBe('/');
+    expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: 'monthly', heading: 'choose' });
+    expect($('[data-testid="notice-plans"]')!.textContent).toBe('See plans');
+  });
+
+  it('on the Plans page the plans are right there: a trial dentist’s See plans scrolls to them even with one plan', async () => {
+    setup({ trial: { limit: 3, used: 3 }, balance: 0 });
+    withPlans(['monthly']);
+    const scroll = vi.fn();
+    await render('plans', { onSeePlans: scroll });
+    await act(async () => $('[data-testid="notice-plans"]')!.click());
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(useCheckout.getState().target).toBeNull();
   });
 
   it('nothing left: says so, with Recharge and See plans', async () => {
@@ -233,7 +270,8 @@ describe('CasesHero on Home', () => {
     await render();
     expect(text()).toContain('Nothing covers your next case');
     expect($('[data-testid="notice-recharge"]')).not.toBeNull();
-    // A dentist on a plan renews right here: the same pop-up, no page change.
+    // A dentist on a plan renews right here: the same pop-up, no page change, and the button says so.
+    expect($('[data-testid="notice-plans"]')!.textContent).toBe('Renew plan');
     await act(async () => $('[data-testid="notice-plans"]')!.click());
     expect(where).toBe('/');
     expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: null });

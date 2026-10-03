@@ -137,7 +137,7 @@ describe('early renewal: the plan cases are used up', () => {
     expect(sub.history).toEqual([]);
     expect(sub.usage.usedThisPeriod).toBe(LIMIT - 1);
     const [notice] = (await ctx.db.select().from(notifications).where(eq(notifications.userId, dentist.id))).filter((n) => (n.data as any).requestId === request.id && n.type === 'payment_approved');
-    expect(notice!.data).toMatchObject({ scheduled: true, renewedEarly: false, startsAt: iso(firstEnd) });
+    expect(notice!.data).toMatchObject({ scheduled: true, renewedEarly: false, startsAt: iso(firstEnd), startsWhenUsedUp: true }); // the notice says "or as soon as your cases run out"
     expect(ctx.mailer.lastTo(dentist.email)!.text).toContain('when your current plan ends');
     await ctx.close();
   });
@@ -346,6 +346,28 @@ describe('early renewal: when it does NOT apply', () => {
     await useCases(ctx, dentist.token, LIMIT);
     const { preview } = await json(await api(ctx, dentist.token, '/v1/payment-requests/preview', { body: { kind: 'plan', planCode: 'pro', billing: 'monthly' } }));
     expect(preview).toMatchObject({ scheduled: true, renewsNow: false });
+    await ctx.close();
+  });
+
+  it('a plan with a long tail of extra days never promises an early start: with cases left, casesLeft stays null (no "if you use them all first")', async () => {
+    const { ctx, owner, dentist } = await setup();
+    await subscribe(ctx, owner, dentist, 'basic', 'monthly');
+    ctx.advance(10 * DAY_MS);
+    await ctx.db.update(plans).set({ casesPerMonth: LIMIT }).where(eq(plans.code, 'pro'));
+    const up = await submitPlanRequest(ctx, dentist.token, 'pro', 'monthly');
+    await approve(ctx, owner.token, up.id); // 40 days: 10 days come after the first allowance month, so the cases can never start a waiting renewal
+    await useCases(ctx, dentist.token, LIMIT - 1);
+    const ask = async () => (await json(await api(ctx, dentist.token, '/v1/payment-requests/preview', { body: { kind: 'plan', planCode: 'pro', billing: 'monthly' } }))).preview;
+    expect(await ask()).toMatchObject({ scheduled: true, renewsNow: false, casesLeft: null });
+    // The same on the saved request (the list the dentist and the owner read).
+    const request = await submitPlanRequest(ctx, dentist.token, 'pro', 'monthly');
+    const own = (await json(await api(ctx, dentist.token, '/v1/payment-requests'))).requests.find((r: any) => r.id === request.id);
+    expect(own.preview).toMatchObject({ scheduled: true, casesLeft: null });
+    expect(own.outcome).toMatchObject({ scheduled: true, casesLeft: null });
+    // And the notice after approval does not promise it either.
+    expect((await approve(ctx, owner.token, request.id)).status).toBe(200);
+    const [notice] = (await ctx.db.select().from(notifications).where(eq(notifications.userId, dentist.id))).filter((n) => (n.data as any).requestId === request.id && n.type === 'payment_approved');
+    expect(notice!.data).toMatchObject({ scheduled: true, startsWhenUsedUp: false });
     await ctx.close();
   });
 

@@ -158,6 +158,8 @@ export const useBilling = create<BillingState>((set, get) => ({
 
   async loadPlans() {
     if (!get().plans) {
+      // Asking again: a failure left by an earlier attempt is over until this one says otherwise (no error flash while the saved copy is read).
+      if (get().plansState.status !== 'ready') set({ plansState: LOADING });
       // Show the saved copy straight away (prices rarely change), then check the server.
       try {
         const cached = await metaStore.kvGet<PlansResponse>(PLANS_CACHE_KEY);

@@ -221,6 +221,29 @@ describe('TrackCards (the two ways to pay)', () => {
       expect(txt(mount().querySelector('[data-testid="renew-note"]'))).toBe('You still have 3 cases this month. If you renew now, your new month starts when this one ends, or as soon as you use them all, so you lose nothing.');
     });
 
+    it('a plan with a long tail of extra days (40 days: 10 come after this month) never promises an early start, with cases left or none', () => {
+      liveValue = 0;
+      const tail = (used: number, endsAt = '2027-12-11T00:00:00Z') =>
+        useBilling.setState({
+          subscription: {
+            current: { id: 's1', planCode: 'monthly', planName: MONTHLY.name, billing: 'monthly', status: 'active', startsAt: '2026-10-01T00:00:00Z', endsAt, extraDays: 10, pricePaid: 10_000, endedReason: null },
+            scheduled: [],
+            history: [],
+            trial: { limit: 3, used: 3, remaining: 0 },
+            usage: { monthlyLimit: 15, usedThisPeriod: used, periodStart: '2026-10-01T00:00:00Z', periodEnd: '2027-12-01T00:00:00Z', bonusRemaining: 0 },
+          },
+        } as never);
+      for (const used of [12, 15]) {
+        tail(used);
+        const note = txt(mount().querySelector('[data-testid="renew-note"]'));
+        expect(note).toBe('If you renew now, your new month starts when your current plan ends.');
+        expect(note).not.toContain('as soon as');
+      }
+      // Seven days or fewer of tail still count as "this month" (a short February): the early-start wording stays.
+      tail(15, '2027-12-08T00:00:00Z');
+      expect(txt(mount().querySelector('[data-testid="renew-note"]'))).toContain('Your cases for this month are used up. If you renew now, your new month starts as soon as we confirm your payment.');
+    });
+
     it('Arabic uses the right plural', async () => {
       await i18n.changeLanguage('ar');
       liveValue = 0;

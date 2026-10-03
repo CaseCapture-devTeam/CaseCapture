@@ -212,6 +212,24 @@ export function casesLeft(s: Standing): number | null {
   return Math.max(0, s.limit + (s.kind === 'plan' ? s.bonusRemaining : 0) - s.used);
 }
 
+/**
+ * The server's rule (EARLY_RENEWAL_MAX_TAIL_DAYS): a plan with MORE than this many days still to run after its current allowance month has
+ * "more allowance coming", so a waiting renewal never starts early because of it.
+ */
+const EARLY_RENEWAL_MAX_TAIL_DAYS = 7;
+
+/**
+ * Would a renewal that is paid and waiting start the moment this plan's cases run out? The same conditions the server uses to start it
+ * (`planCasesCanRunOut`): a monthly plan or a yearly pool, a finite limit, and no long tail of extra days after the current month (a pool's
+ * window ends with the subscription, so it never has one). When the dates are unknown it answers no, so nothing is promised that may not happen.
+ */
+export function startsWhenUsedUp(s: Standing): boolean {
+  if (s.kind !== 'plan' || s.limit === null || s.limit <= 0) return false;
+  if (s.period === 'year') return true;
+  if (s.billing !== 'monthly' || !s.endsAt || !s.periodEnd) return false;
+  return new Date(s.endsAt).getTime() - new Date(s.periodEnd).getTime() <= EARLY_RENEWAL_MAX_TAIL_DAYS * DAY_MS;
+}
+
 /* ------------------------------ checkout ------------------------------ */
 
 /** A plan with its billing cycle already chosen (the plan cards): the checkout goes straight to the summary. */
@@ -408,7 +426,7 @@ export function packLabel(p: Pick<PackDto, 'name' | 'cases'>, lang: string): str
 const asTrigger = (v: unknown): ReferralTrigger => ((REFERRAL_TRIGGERS as readonly unknown[]).includes(v) ? (v as ReferralTrigger) : 'first_export');
 
 export type NoticeView =
-  | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null; renewedEarly: boolean; monthlyCases: number | null; poolCases: number | null }
+  | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null; renewedEarly: boolean; monthlyCases: number | null; poolCases: number | null; startsWhenUsedUp: boolean }
   | { kind: 'pack_added'; cases: number }
   | { kind: 'topup_added'; amount: number; bonus: number; credited: number }
   | { kind: 'rejected'; name: string; note: string }
@@ -436,7 +454,7 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
     case 'payment_approved':
       if (d.kind === 'pack') return { kind: 'pack_added', cases: num(d.cases) ?? 0 };
       if (d.kind === 'topup') return { kind: 'topup_added', amount: num(d.amount) ?? 0, bonus: num(d.bonus) ?? 0, credited: num(d.credited) ?? num(d.amount) ?? 0 };
-      return { kind: 'plan_active', name: loc(d.name, lang), endsAt: str(d.endsAt), scheduled: d.scheduled === true, startsAt: str(d.startsAt), renewedEarly: d.renewedEarly === true, monthlyCases: num(d.monthlyCases), poolCases: num(d.poolCases) };
+      return { kind: 'plan_active', name: loc(d.name, lang), endsAt: str(d.endsAt), scheduled: d.scheduled === true, startsAt: str(d.startsAt), renewedEarly: d.renewedEarly === true, monthlyCases: num(d.monthlyCases), poolCases: num(d.poolCases), startsWhenUsedUp: d.startsWhenUsedUp === true };
     case 'payment_rejected':
       return { kind: 'rejected', name: loc(d.name, lang), note: str(d.note) ?? '' };
     case 'payment_request_submitted':

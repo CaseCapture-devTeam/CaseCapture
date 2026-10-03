@@ -1,4 +1,4 @@
-import { packCreateSchema, planCreateSchema, planPatchSchema, packPatchSchema, yearlyPoolCases, type AdminPackDto, type AdminPlanDto, type LicenceFormat, type PackCreateInput, type PlanCreateInput } from '@casecapture/shared';
+import { YEARLY_BONUS_MAX, packCreateSchema, planCreateSchema, planPatchSchema, packPatchSchema, yearlyPoolCases, type AdminPackDto, type AdminPlanDto, type LicenceFormat, type PackCreateInput, type PlanCreateInput } from '@casecapture/shared';
 
 /** The plan / pack editing forms as plain values (strings the person typed, money in piasters) and the checks behind them. */
 
@@ -75,6 +75,11 @@ export function planToForm(p: AdminPlanDto): PlanForm {
 
 const num = (s: string): number => (/^\d+$/.test(s.trim()) ? Number(s.trim()) : Number.NaN);
 
+const hiddenBonus = (s: string): number => {
+  const n = num(s);
+  return Number.isFinite(n) && n <= YEARLY_BONUS_MAX ? n : 0;
+};
+
 /** The request body for a plan. Fields that are not filled in become `NaN`/`null` so the shared schema flags them. */
 export function planFormToInput(f: PlanForm): PlanCreateInput {
   return {
@@ -87,8 +92,9 @@ export function planFormToInput(f: PlanForm): PlanCreateInput {
     // No yearly option unless the switch is on (then a price is required).
     priceYearly: f.offerYearly ? (f.priceYearly ?? Number.NaN) : null,
     casesPerMonth: f.unlimited ? null : num(f.cases),
-    // Only checked while the field is on screen (a yearly price on a limited plan); otherwise a typo in a hidden field can never block saving.
-    yearlyBonusCases: f.offerYearly && !f.unlimited ? num(f.yearlyBonusCases) : Number.isFinite(num(f.yearlyBonusCases)) ? num(f.yearlyBonusCases) : 0,
+    // Only checked while the field is on screen (a yearly price on a limited plan); a hidden field sends a value the server accepts (what was typed
+    // when that is in range, else 0), so something typed earlier can never block saving for a reason the owner cannot see.
+    yearlyBonusCases: f.offerYearly && !f.unlimited ? num(f.yearlyBonusCases) : hiddenBonus(f.yearlyBonusCases),
     features: {
       formats: f.formats,
       watermark: f.watermark,

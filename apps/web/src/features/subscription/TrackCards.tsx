@@ -11,7 +11,7 @@ import { useBilling } from '@/features/billing/store';
 import { useCheckout, openRenewCheckout, openTopupCheckout } from '@/features/billing/checkoutStore';
 import { useCreditPrice } from '@/features/billing/useCreditPrice';
 import { useCreditsBalance } from '@/features/billing/useCreditsBalance';
-import { casesLeft, formatMoney, formatMoneyApprox, hasYearly, pick, planAction, poolOf, priceOf, standingFromLicence, standingFromSubscription, type CurrentRef } from '@/features/billing/logic';
+import { casesLeft, formatMoney, formatMoneyApprox, hasYearly, pick, planAction, poolOf, priceOf, standingFromLicence, standingFromSubscription, startsWhenUsedUp, type CurrentRef } from '@/features/billing/logic';
 import { casesInLast30Days, planPricePerCase, recommendTrack, type Recommendation } from './recommend';
 
 /* ------------------------------ "Best for you" ------------------------------ */
@@ -346,9 +346,12 @@ export function TrackCards({ id }: { id: string }) {
   const pooled = standing?.kind === 'plan' && standing.period === 'year' && standing.limit !== null;
   // Renewing the plan you are on: say plainly when the new month (or year) starts. Only the plan's own cases count (not extra packs or credits).
   const planLeft = standing && standing.kind === 'plan' && (standing.billing === 'monthly' || pooled) && standing.limit !== null ? Math.max(0, standing.limit - standing.used) : null;
+  // Only a plan whose cases can start a waiting renewal early may say so; one with a long tail of extra days just says when the new month starts.
   const renewNote =
     action === 'current' && plan && plan.casesPerMonth !== null && planLeft !== null
-      ? planLeft === 0
+      ? !standing || !startsWhenUsedUp(standing)
+        ? t('tracks.monthly.renewAtEnd')
+        : planLeft === 0
         ? t(pooled ? 'tracks.monthly.renewNowYear' : 'tracks.monthly.renewNow')
         : t(pooled ? 'tracks.monthly.renewLaterYear' : 'tracks.monthly.renewLater', { count: planLeft })
       : null;

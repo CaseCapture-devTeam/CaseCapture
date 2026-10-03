@@ -92,7 +92,13 @@ describe('notificationText()', () => {
   });
   it('queued renewal keeps its own wording', () => {
     const r = notificationText({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Monthly', ar: 'شهري' }, scheduled: true, startsAt: '2026-10-30T00:00:00Z', endsAt: '2026-11-29T00:00:00Z', renewedEarly: false } }, t, 'en');
-    expect(r.title).toContain('notice.planScheduled');
+    expect(r.title).toMatch(/^notice.planScheduled:/);
+  });
+  it('a queued renewal that also starts when the current cases run out says so; one that cannot (a long tail of extra days) names the date only', () => {
+    const data = { kind: 'plan', name: { en: 'Monthly', ar: 'شهري' }, scheduled: true, startsAt: '2026-10-30T00:00:00Z', endsAt: '2026-11-29T00:00:00Z', renewedEarly: false };
+    expect(notificationText({ type: 'payment_approved', data: { ...data, startsWhenUsedUp: true } }, t, 'en').title).toMatch(/^notice.planScheduledEarly:/);
+    expect(notificationText({ type: 'payment_approved', data: { ...data, startsWhenUsedUp: false } }, t, 'en').title).toMatch(/^notice.planScheduled:/);
+    expect(notificationText({ type: 'payment_approved', data }, t, 'en').title).toMatch(/^notice.planScheduled:/); // a notice saved before this existed
   });
   it('approved pack → "+5 cases added"', () => {
     const r = notificationText({ type: 'payment_approved', data: { kind: 'pack', cases: 5 } }, t, 'en');
