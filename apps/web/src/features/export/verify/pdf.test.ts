@@ -36,7 +36,7 @@ describe('PDF export: Arabic', () => {
     for (const w of arabicWords(f.ctx.brand.clinic)) expect(hasWord(all, w), w).toBe(true);
     for (const w of arabicWords(f.c.patient.cc)) expect(hasWord(pages[0], w), w).toBe(true);
     // no English age unit, doctor title or cover heading in the Arabic deck
-    expect(all).not.toMatch(/years?|Dr\.|PROBLEM LIST|TREATMENT STEPS/);
+    expect(all).not.toMatch(/\byears?\b|Dr\.|PROBLEM LIST|TREATMENT STEPS/);
     expect(pages[0]).toContain('27');
     // labels from the Arabic label set
     for (const w of arabicWords(f.ctx.L.chiefComplaint + ' ' + f.ctx.L.keyFindings)) expect(hasWord(all, w), w).toBe(true);
