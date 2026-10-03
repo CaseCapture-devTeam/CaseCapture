@@ -165,10 +165,10 @@ describe('numeric fields', () => {
   it('counts what is filled and what is outside the norm in each section', () => {
     mount(<Harness def={CEPH_SCHEMA} initial={{ sna: 90, snb: 80 }} />);
     const head = $('#ceph-skeletal')!.parentElement!;
-    expect(head.textContent).toContain('3 of 4 filled'); // ANB is calculated, so it counts
+    expect(head.textContent).toContain('3 of 5 filled'); // ANB is calculated, so it counts
     expect(head.textContent).toContain('2 outside the norm'); // SNA and the calculated ANB
     typeInto(input(/^SNA/), '82');
-    expect($('#ceph-skeletal')!.parentElement!.textContent).toContain('0 of 4'.replace('0', '3')); // still three
+    expect($('#ceph-skeletal')!.parentElement!.textContent).toContain('3 of 5'); // still three
   });
 });
 

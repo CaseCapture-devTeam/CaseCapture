@@ -1,7 +1,8 @@
 /**
  * Pure parser for the printed values of a cephalometric tracing / analysis report (Dolphin, OnyxCeph, Romexis, Vatech EzCeph,
  * Carestream, NemoCeph style). It receives the text the on-device reader found and returns the 13 measurements the Cephalometric
- * widget stores (sna, snb, anb, wits, fma, snmp, lafh, u1sn, impa, interincisal, nla, eUpper, eLower).
+ * widget stores: the 13 it always had (sna, snb, anb, wits, fma, snmp, lafh, u1sn, impa, interincisal, nla, eUpper, eLower) and the
+ * measurements of the Steiner, Tweed, McNamara, Ricketts, Downs and Jarabak analyses (see CEPH_KEYS).
  *
  * Reports print a table row such as "SNA  82.0 °  84.5  +2.5" (norm, measured value, difference) in a layout that differs per
  * program, so the parser:
@@ -12,11 +13,28 @@
  *  - reads decimal commas, unicode minus signs, Arabic-Indic digits and tolerates letters mistaken for digits;
  *  - gives every value a confidence and flags; when it is unsure it says so instead of guessing silently.
  */
+import type { Norm } from '@/features/specialties/widgets/schema';
 import { CEPH_SECTIONS } from '@/features/specialties/widgets/tools/ceph.tool';
 import type { OcrLine } from './ocrSession';
 
-export type CephKey = 'sna' | 'snb' | 'anb' | 'wits' | 'fma' | 'snmp' | 'lafh' | 'u1sn' | 'impa' | 'interincisal' | 'nla' | 'eUpper' | 'eLower';
-export const CEPH_KEYS: readonly CephKey[] = ['sna', 'snb', 'anb', 'wits', 'fma', 'snmp', 'lafh', 'u1sn', 'impa', 'interincisal', 'nla', 'eUpper', 'eLower'];
+export type CephKey =
+  // the first 13 (unchanged)
+  | 'sna' | 'snb' | 'anb' | 'wits' | 'fma' | 'snmp' | 'lafh' | 'u1sn' | 'impa' | 'interincisal' | 'nla' | 'eUpper' | 'eLower'
+  // Steiner and Tweed
+  | 'snd' | 'u1na' | 'u1naMm' | 'l1nb' | 'l1nbMm' | 'occSn' | 'fmia'
+  // McNamara
+  | 'aNperp' | 'pogNperp' | 'coA' | 'coGn' | 'mmDiff' | 'lafhMm'
+  // Ricketts and Downs
+  | 'facialAxis' | 'facialDepth' | 'lfhAngle' | 'convexityMm' | 'l1apog' | 'convexityAngle' | 'abPlane' | 'yAxis' | 'occPlaneFh' | 'l1Occ' | 'u1apog'
+  // Jarabak
+  | 'saddle' | 'articular' | 'gonial' | 'jarabakSum' | 'sGo' | 'nMe' | 'jarabakRatio';
+export const CEPH_KEYS: readonly CephKey[] = [
+  'sna', 'snb', 'anb', 'wits', 'fma', 'snmp', 'lafh', 'u1sn', 'impa', 'interincisal', 'nla', 'eUpper', 'eLower',
+  'snd', 'u1na', 'u1naMm', 'l1nb', 'l1nbMm', 'occSn', 'fmia',
+  'aNperp', 'pogNperp', 'coA', 'coGn', 'mmDiff', 'lafhMm',
+  'facialAxis', 'facialDepth', 'lfhAngle', 'convexityMm', 'l1apog', 'convexityAngle', 'abPlane', 'yAxis', 'occPlaneFh', 'l1Occ', 'u1apog',
+  'saddle', 'articular', 'gonial', 'jarabakSum', 'sGo', 'nMe', 'jarabakRatio',
+];
 
 export type CephFlag =
   /** Several numbers on the row; the measured value was chosen by elimination. */
@@ -46,29 +64,41 @@ export interface CephParse {
   readings: CephReading[];
   /** SNA - SNB when ANB itself was not printed: shown for information, never stored (the widget calculates it). */
   derivedAnb?: number;
-  /** How many of the 13 measurements were found (a derived ANB counts). */
+  /** How many measurements were found (a derived ANB counts). */
   found: number;
   total: number;
 }
 
 const UNITS: Record<CephKey, CephReading['unit']> = {
   sna: '°', snb: '°', anb: '°', wits: 'mm', fma: '°', snmp: '°', lafh: '%', u1sn: '°', impa: '°', interincisal: '°', nla: '°', eUpper: 'mm', eLower: 'mm',
+  snd: '°', u1na: '°', u1naMm: 'mm', l1nb: '°', l1nbMm: 'mm', occSn: '°', fmia: '°',
+  aNperp: 'mm', pogNperp: 'mm', coA: 'mm', coGn: 'mm', mmDiff: 'mm', lafhMm: 'mm',
+  facialAxis: '°', facialDepth: '°', lfhAngle: '°', convexityMm: 'mm', l1apog: 'mm', convexityAngle: '°', abPlane: '°', yAxis: '°', occPlaneFh: '°', l1Occ: '°', u1apog: 'mm',
+  saddle: '°', articular: '°', gonial: '°', jarabakSum: '°', sGo: 'mm', nMe: 'mm', jarabakRatio: '%',
 };
 
 /** Believable values for a patient (tighter than what the form accepts); a number outside is a misread or another column. */
 const SANE: Record<CephKey, [number, number]> = {
   sna: [65, 100], snb: [60, 100], anb: [-12, 18], wits: [-16, 16], fma: [8, 55], snmp: [15, 60], lafh: [40, 70],
   u1sn: [70, 140], impa: [65, 125], interincisal: [90, 180], nla: [60, 140], eUpper: [-15, 15], eLower: [-15, 15],
+  snd: [60, 95], u1na: [-5, 50], u1naMm: [-8, 16], l1nb: [0, 60], l1nbMm: [-6, 16], occSn: [0, 35], fmia: [40, 100],
+  aNperp: [-12, 15], pogNperp: [-25, 15], coA: [70, 115], coGn: [95, 150], mmDiff: [10, 50], lafhMm: [50, 95],
+  facialAxis: [75, 105], facialDepth: [75, 100], lfhAngle: [35, 60], convexityMm: [-8, 12], l1apog: [-8, 12], convexityAngle: [-25, 25], abPlane: [-15, 5], yAxis: [50, 75], occPlaneFh: [-5, 25], l1Occ: [-5, 45], u1apog: [-6, 12],
+  saddle: [105, 145], articular: [125, 165], gonial: [105, 145], jarabakSum: [360, 430], sGo: [45, 100], nMe: [80, 150], jarabakRatio: [45, 85],
 };
 
-/** The widget's own norm (middle of the normal band), used to spot the "norm" column. */
-export const STANDARD_NORM: Record<CephKey, number> = (() => {
-  const out = {} as Record<CephKey, number>;
+/**
+ * The widget's own norm (middle of the normal band; the general norm when it depends on sex or age), used to spot the "norm" column.
+ * A measurement without a norm is simply left out, so it is never mistaken for a printed norm.
+ */
+export const STANDARD_NORM: Partial<Record<CephKey, number>> = (() => {
+  const out: Partial<Record<CephKey, number>> = {};
   for (const sec of CEPH_SECTIONS) {
     for (const f of sec.fields) {
-      const n = (f as { norm?: { mean?: number; low?: number; high?: number } }).norm;
-      if (!n) continue;
-      out[f.key as CephKey] = n.mean ?? ((n.low ?? 0) + (n.high ?? 0)) / 2;
+      const raw = (f as { norm?: Norm }).norm;
+      if (!raw) continue;
+      const n = 'general' in raw ? raw.general : raw;
+      out[f.key as CephKey] = 'mean' in n ? n.mean : (n.low + n.high) / 2;
     }
   }
   return out;
@@ -78,6 +108,16 @@ export const STANDARD_NORM: Record<CephKey, number> = (() => {
 // Names of each measurement
 
 const SEP = '\\s*[-/.]?\\s*';
+
+// A tooth-to-line measurement is printed twice by most programs, once as an angle and once as a distance: the hint after the name says which.
+const MM_HINT = '[\\s(]*(?:mm|dist(?:ance)?|lin(?:ear)?)';
+const toLine = (tooth: string, line: string) => `(?:${tooth})\\s*(?:to|[-/])\\s*${line}`;
+const U1 = 'u\\s*1|ui|(?:upper|max(?:illary)?\\.?)\\s*incisor';
+const L1 = 'l\\s*1|li|md\\s*1|(?:lower|mand(?:ibular)?\\.?)\\s*incisor';
+const U1_NA = toLine(U1, 'na');
+const L1_NB = toLine(L1, 'nb');
+const NOT_ANGLE = '(?!\\s*(?:angle|\\(\\s*(?:deg|°)))';
+
 const LABELS: Record<CephKey, string[]> = {
   sna: [`s${SEP}n${SEP}a`, 'sella[-\\s]*nasion[-\\s]*a'],
   snb: [`s${SEP}n${SEP}b`, 'sella[-\\s]*nasion[-\\s]*b'],
@@ -101,7 +141,40 @@ const LABELS: Record<CephKey, string[]> = {
     '(?:lower\\s*lip|li|ll)\\s*(?:to|[-/])\\s*(?:\\(?ricketts\\)?\\s*)?(?:e[-\\s]*(?:line|plane)|esthetic\\s*plane)', 'lower\\s*lip\\s*\\(?li\\)?\\s*(?:to|[-/])\\s*e[-\\s]*(?:line|plane)',
     'e[-\\s]*(?:line|plane)\\s*[-:/(]*\\s*(?:lower\\s*lip|li)', 'li\\s*[-/]\\s*e(?![a-z])', 'ricketts[^0-9\\n]{0,14}lower\\s*lip',
   ],
+  snd: [`s${SEP}n${SEP}d`, 'sella[-\\s]*nasion[-\\s]*d'],
+  u1na: [`${U1_NA}(?!${MM_HINT})`],
+  u1naMm: [`${U1_NA}${MM_HINT}\\)?`],
+  l1nb: [`${L1_NB}(?!${MM_HINT})`],
+  l1nbMm: [`${L1_NB}${MM_HINT}\\)?`],
+  occSn: ['occ(?:lusal)?\\s*(?:plane)?\\s*(?:to|[-/])\\s*sn', 'sn\\s*(?:to|[-/])\\s*occ(?:lusal)?(?:\\s*plane)?', 'sn\\s*[-/]\\s*op', 'op\\s*[-/]\\s*sn'],
+  fmia: ['fmia', 'fh\\s*[-/]\\s*l\\s*1', 'l\\s*1\\s*[-/]\\s*fh', 'fh\\s*[-/]\\s*li', 'lower\\s*incisor\\s*(?:to|[-/])\\s*(?:fh|frankfort)'],
+  aNperp: ['a(?:\\s*point)?\\s*(?:to|[-/])\\s*n[-\\s]*perp(?:endicular)?', 'n[-\\s]*perp(?:endicular)?\\s*(?:to|[-/])\\s*a(?:\\s*point)?'],
+  pogNperp: ['(?:pog(?:onion)?|pg)\\s*(?:to|[-/])\\s*n[-\\s]*perp(?:endicular)?', 'n[-\\s]*perp(?:endicular)?\\s*(?:to|[-/])\\s*(?:pog(?:onion)?|pg)'],
+  coA: ['co\\s*[-/]\\s*a', '(?:effective\\s*)?(?:midfacial|maxillary)\\s*length'],
+  coGn: ['co\\s*[-/]\\s*gn', '(?:effective\\s*)?mandibular\\s*length'],
+  mmDiff: ['maxillo\\s*-?\\s*mandibular\\s*(?:differential|difference)', 'max(?:illary)?\\s*[-/]\\s*mand(?:ibular)?\\s*diff(?:erence|erential)?', 'mx\\s*[-/]\\s*md\\s*diff(?:erence|erential)?'],
+  lafhMm: ['ans\\s*-?\\s*me\\s*\\(\\s*mm\\s*\\)', 'lafh\\s*\\(\\s*mm\\s*\\)', 'lower\\s*(?:anterior\\s*)?face\\s*height\\s*\\(\\s*mm\\s*\\)'],
+  facialAxis: ['facial\\s*axis', 'ba\\s*-?\\s*n\\s*(?:to|[-/^])\\s*pt\\s*-?\\s*gn'],
+  facialDepth: ['facial\\s*depth', 'facial\\s*angle', 'fh\\s*(?:to|[-/])\\s*n\\s*-?\\s*pog'],
+  lfhAngle: ['lower\\s*face\\s*height\\s*\\(\\s*(?:ans\\s*-?\\s*xi\\s*-?\\s*pm|angle)\\s*\\)', 'ans\\s*-?\\s*xi\\s*-?\\s*pm', 'lfh\\s*angle'],
+  convexityMm: [`convexity${NOT_ANGLE}(?:\\s*of\\s*(?:point\\s*)?a)?`, 'a\\s*(?:to|[-/])\\s*n\\s*-?\\s*pog'],
+  l1apog: [toLine(L1, 'a\\s*-?\\s*pog(?:onion)?')],
+  convexityAngle: ['angle\\s*of\\s*convexity', 'convexity\\s*(?:angle|\\(\\s*(?:deg|°)[^)]*\\))', 'n\\s*-?\\s*a\\s*-?\\s*pog'],
+  abPlane: ['a\\s*-?\\s*b\\s*plane(?:\\s*angle)?', 'ab\\s*plane', 'a\\s*-?\\s*b\\s*to\\s*n\\s*-?\\s*pog'],
+  yAxis: ['y\\s*-?\\s*axis', 'growth\\s*axis', 's\\s*-?\\s*gn\\s*[-/]\\s*fh'],
+  occPlaneFh: ['occ(?:lusal)?\\s*(?:plane)?\\s*(?:to|[-/])\\s*(?:fh|frankfort)', '(?:fh|frankfort)\\s*[-/]\\s*occ(?:lusal)?(?:\\s*plane)?', 'cant\\s*of\\s*(?:the\\s*)?occlusal\\s*plane'],
+  l1Occ: [toLine(L1, 'occ(?:lusal)?(?:\\s*plane)?'), 'occ(?:lusal)?\\s*plane\\s*(?:to|[-/])\\s*l\\s*1'],
+  u1apog: [toLine(U1, 'a\\s*-?\\s*pog(?:onion)?')],
+  saddle: ['saddle(?:\\s*angle)?', 'n\\s*-?\\s*s\\s*-?\\s*ar'],
+  articular: ['articular(?:\\s*angle)?', 's\\s*-?\\s*ar\\s*-?\\s*go'],
+  gonial: ['(?<!(?:upper|lower)\\s*)gonial(?:\\s*angle)?', 'ar\\s*-?\\s*go\\s*-?\\s*(?:me|gn)'],
+  jarabakSum: ['sum\\s*of\\s*(?:the\\s*)?(?:posterior\\s*|three\\s*)?angles?', 'total\\s*of\\s*(?:the\\s*)?angles', 'bj[oö]rk\\s*sum', 'jarabak\\s*sum'],
+  sGo: ['posterior\\s*(?:face|facial)\\s*height', 'pfh(?!\\s*/)', 's\\s*-?\\s*go(?!\\s*/)'],
+  nMe: ['anterior\\s*(?:face|facial)\\s*height', 'afh', 'total\\s*(?:anterior\\s*)?face\\s*height', 'tafh', 'n\\s*-?\\s*me'],
+  jarabakRatio: ['s\\s*-?\\s*go\\s*/\\s*n\\s*-?\\s*me', 'pfh\\s*/\\s*afh', 'posterior\\s*/\\s*anterior(?:\\s*(?:face|facial))?(?:\\s*height)?(?:\\s*ratio)?', 'jarabak\\s*ratio', '(?:face|facial)\\s*height\\s*ratio'],
 };
+/** Measurements printed as an angle and a distance under one name. */
+const DISTANCE_MATE: Partial<Record<CephKey, CephKey>> = { u1na: 'u1naMm', l1nb: 'l1nbMm' };
 const LABEL_RES = Object.fromEntries(CEPH_KEYS.map((k) => [k, new RegExp(`(?<![a-z0-9])(?:${LABELS[k].join('|')})(?![a-z])`, 'gi')])) as Record<CephKey, RegExp>;
 
 /** "E-line" on a line of its own opens a block whose rows are just "Upper lip" / "Lower lip". */
@@ -285,7 +358,7 @@ const near = (a: number, b: number, tol = 0.11) => Math.abs(a - b) <= tol;
 function pickValue(key: CephKey, nums: Num[], roles: Role[] | null): Choice | null {
   const [lo, hi] = SANE[key];
   const unit = UNITS[key];
-  const std = STANDARD_NORM[key];
+  const std = STANDARD_NORM[key] ?? Number.NaN;
   const okNum = (n: Num) => n.value >= lo && n.value <= hi && (!n.unit || n.unit === unit);
   const done = (n: Num, base: number, flags: CephFlag[] = []): Choice => ({ value: n.value, base, flags, start: n.start, end: n.end });
 
@@ -415,7 +488,11 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
     hits.forEach((h, k) => {
       // A name repeated for the same measurement ("IMPA (L1-GoMe)") shares the numbers after the last of them.
       if (k + 1 < hits.length && hits[k + 1].key === h.key) return;
-      emit(h.key, pickValue(h.key, numbersIn(row, h.end, segEnd(k)), roles));
+      const nums = numbersIn(row, h.end, segEnd(k));
+      emit(h.key, pickValue(h.key, nums, roles));
+      // "U1-NA 22.0 ° 4.0 mm": one name, the angle and the distance side by side. The distance is taken only when it says "mm".
+      const mate = DISTANCE_MATE[h.key];
+      if (mate && !hits.some((x) => x.key === mate)) emit(mate, pickValue(mate, nums.filter((n) => n.unit === 'mm'), null));
     });
     // The numbers may be on the next row when this row holds only the name (cells read as separate lines).
     hits.forEach((h) => {

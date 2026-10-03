@@ -96,7 +96,7 @@ describe('Read values from a tracing', () => {
     choose(file());
     await flush(30);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(text()).toContain('We found 5 of 13 values');
+    expect(text()).toContain('We found 5 of 20 values');
     expect(text()).toMatch(/Not found: .*Wits.*FMA/);
     for (const k of ['sna', 'snb', 'anb', 'impa', 'interincisal']) expect(box(k)!.checked).toBe(true);
     click(box('snb'));
@@ -154,7 +154,7 @@ describe('Read values from a tracing', () => {
     await openDialog();
     choose(file());
     await flush(30);
-    expect(text()).toContain('We found 3 of 13 values');
+    expect(text()).toContain('We found 3 of 20 values');
     expect($('[data-derived="anb"]')!.textContent).toContain('5°');
     click(button(/^Fill 2 values$/)!);
     await flush(30);
@@ -166,7 +166,7 @@ describe('Read values from a tracing', () => {
     await openDialog();
     choose(file());
     await flush(30);
-    expect(text()).toContain('We found 0 of 13 values');
+    expect(text()).toContain('We found 0 of 20 values');
     expect(text()).toContain('No values found');
     expect(button(/^Fill/)!.disabled).toBe(true);
   });
@@ -228,7 +228,7 @@ describe('Read values from a tracing', () => {
     await flush(30);
     choose(file());
     await flush(30);
-    expect(text()).toContain('وجدنا 5 قيم من 13');
+    expect(text()).toContain('وجدنا 5 قيم من 20');
     const value = $('[data-reading="sna"] [dir="ltr"]')!;
     expect(value.textContent).toContain('84.5');
     await i18n.changeLanguage('en');
@@ -239,5 +239,42 @@ describe('Read values from a tracing', () => {
     const sna = $$<HTMLLabelElement>('label').find((l) => /^SNA/.test(l.textContent ?? ''))!;
     typeInto(document.getElementById(sna.htmlFor) as HTMLInputElement, '83');
     expect(latest!.sna).toBe(83);
+  });
+});
+
+describe('Read values from a tracing: the other analyses', () => {
+  const MCNAMARA = `Measurement  Norm  Value  Diff
+SNA  82.0  84.5  2.5
+Co-A  99.8  93.0  -6.8
+Co-Gn  134.3  121.0  -13.3
+Saddle angle 123.0 125.0 2.0`;
+
+  it('counts the measurements of the analyses in use, reads the others too, and switches their analysis on when they are filled', async () => {
+    const read = vi.fn(async () => parseCeph(MCNAMARA));
+    mount(<Harness read={read} />);
+    await openDialog();
+    choose(file());
+    await flush(30);
+    // 20 measurements in the analyses in use plus the 3 the report held from analyses that are off
+    expect(text()).toContain('We found 4 of 23 values');
+    expect(row('coA')).not.toBeNull();
+    expect(row('saddle')).not.toBeNull();
+    click(button(/^Fill 4 values/)!);
+    await flush(30);
+    expect(latest).toMatchObject({ sna: 84.5, coA: 93, coGn: 121, saddle: 125 });
+    // McNamara and Jarabak are switched on so the filled values are not hidden
+    expect(latest!._sets).toEqual(['steiner', 'tweed', 'extras', 'mcnamara', 'jarabak']);
+    expect(text()).toContain('Effective maxillary length');
+  });
+
+  it('a value of an analysis already in use does not touch the chosen analyses', async () => {
+    const read = vi.fn(async () => parseCeph(REPORT));
+    mount(<Harness read={read} />);
+    await openDialog();
+    choose(file());
+    await flush(30);
+    click(button(/^Fill 5 values/)!);
+    await flush(30);
+    expect(latest!._sets).toBeUndefined();
   });
 });
