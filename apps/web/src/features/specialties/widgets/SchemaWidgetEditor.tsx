@@ -9,7 +9,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, Check, Flag, Info, Plus, Trash2, X } from 'lucide-react';
-import { useEditor, getSpecialty } from '@/app/stores';
+import { useEditor, useSpecialties, getSpecialty } from '@/app/stores';
 import { Button, Checkbox, Input, cx } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
 import type { WidgetEditorProps } from './tool';
@@ -48,6 +48,7 @@ import {
   type ToothPickerField,
   type WidgetSchema,
 } from './schema';
+import { effectiveSchema } from './effective';
 import { readContextFor } from './registry';
 import { applySuggestion, placementOf } from './suggest';
 import { StaleProposalNotice } from './StaleProposalNotice';
@@ -818,9 +819,13 @@ export function SuggestionStrip({ suggested, dismissed: dismissedList, onDismiss
 
 /* ---------------------------------------------------------------- the editor */
 
-export function SchemaWidgetEditor({ def, value, onChange, specialty }: WidgetEditorProps<unknown> & { def: WidgetSchema }) {
+export function SchemaWidgetEditor({ def: standard, value, onChange, specialty }: WidgetEditorProps<unknown> & { def: WidgetSchema }) {
   const { t, i18n } = useTranslation();
   const lang = toLang(i18n.language);
+  // The tool as this specialty's template shapes it (default sets, edited norms, hidden and own fields); the standard schema without one.
+  const custom = useSpecialties((s) => s.custom);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const def = useMemo(() => effectiveSchema(getSpecialty(specialty), standard), [standard, specialty, custom]);
   // The patient (sex, age) and the other tools of the case, so norms and typed inputs can be worked out.
   const patient = useEditor((s) => s.c?.patient);
   const widgets = useEditor((s) => s.c?.widgets);

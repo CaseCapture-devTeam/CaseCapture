@@ -3,8 +3,9 @@ import { db, type CustomTemplate } from '@/storage/db';
 import { useSpecialties } from '@/app/stores';
 import { useContent } from '@/features/content/store';
 import { standardSpecialty } from '@/features/content/merge';
-import { addNewItems, addedCount, diffSections, effectiveBase, hasChanges, rebase, type ListChange } from './diff';
+import { addNewItems, addNewTools, addedCount, diffClinical, diffSections, effectiveBase, hasChanges, rebase, rebaseClinical, type ListChange } from './diff';
 import { fromDraft, initialNextSlots, normalizeDraft, toDraft, type DraftSpecialty } from './convert';
+import { effectiveWidgets } from '@/features/specialties/widgets/clinicalConfig';
 import { sectionsOf, type NextSlots, type Sections } from './types';
 
 /**
@@ -99,7 +100,7 @@ export function standardUpdateFor(tpl: CustomTemplate | undefined, std: Specialt
   const mine = sectionsOfTemplate(tpl);
   const now = sectionsOf(std);
   const base = effectiveBase(tpl.baseSnapshot, mine, now);
-  const changes = diffSections(base, now).filter((c) => (tpl.baseSnapshot ? true : c.added.length > 0));
+  const changes = [...diffSections(base, now).filter((c) => (tpl.baseSnapshot ? true : c.added.length > 0)), ...diffClinical(tpl.clinical, std.widgets)];
   if (!hasChanges(changes)) return null;
   return { changes, approximate: !tpl.baseSnapshot, newItems: addedCount(changes), version };
 }
@@ -113,6 +114,7 @@ export async function keepMine(id: string): Promise<boolean> {
     ...tpl,
     baseVersion: currentStandardVersion(),
     baseSnapshot: rebase(tpl.baseSnapshot, sectionsOfTemplate(tpl), sectionsOf(std)),
+    ...(tpl.clinical ? { clinical: rebaseClinical(tpl.clinical, std.widgets) } : {}),
     updatedAt: Date.now(),
   };
   await writeTemplate(next);
@@ -125,14 +127,17 @@ export async function addNewItemsToMine(id: string): Promise<number> {
   const std = currentStandard(id);
   if (!tpl || !std) return 0;
   const merged = addNewItems(sectionsOfTemplate(tpl), tpl.nextSlot ?? initialNextSlots(tpl), tpl.baseSnapshot, sectionsOf(std));
+  // New tools the owner added reach a customised tool list too: appended, switched on, nothing of the dentist's is touched.
+  const tools = tpl.clinical ? addNewTools(tpl.clinical, std.widgets) : undefined;
   const next: CustomTemplate = {
     ...tpl,
     ...merged.sections,
+    ...(tools ? { clinical: tools.clinical, widgets: effectiveWidgets(tools.clinical) } : {}),
     nextSlot: merged.nextSlot,
     baseVersion: currentStandardVersion(),
     baseSnapshot: merged.base,
     updatedAt: Date.now(),
   };
   await writeTemplate(next);
-  return merged.added;
+  return merged.added + (tools?.added ?? 0);
 }

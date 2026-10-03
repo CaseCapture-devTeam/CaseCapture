@@ -9,6 +9,7 @@ import {
   type SpecialtyContent,
 } from '@casecapture/shared';
 import type { Column, PhotoCategory, PlanRowSpec, ShotSpec, Specialty } from '@/features/specialties/catalog';
+import { effectiveWidgets, isStandardClinical, type ClinicalConfig } from '@/features/specialties/widgets/clinicalConfig';
 import { SECTION_KEYS, type NextSlots } from './types';
 
 /**
@@ -22,6 +23,8 @@ export interface DraftSpecialty extends Omit<SpecialtyContent, 'problem' | 'step
   problem: DraftColumn[];
   steps: DraftColumn[];
   plan: DraftPlanRow[];
+  /** The dentist's choice of clinical tools and their settings. Missing = the template follows the standard tools. */
+  clinical?: ClinicalConfig;
 }
 
 const ICONS = new Set<string>(CONTENT_ICONS);
@@ -46,6 +49,7 @@ export function toDraft(sp: Specialty): DraftSpecialty {
     photoCats: sp.photoCats.map((c) => ({ id: c.id, label: c.label, kind: c.kind as SpecialtyContent['photoCats'][number]['kind'] })),
     shots: sp.shots.map((s) => ({ label: s.label, cat: s.cat, icon: s.icon })),
     widgets: [...sp.widgets],
+    ...(sp.clinical ? { clinical: structuredClone(sp.clinical) } : {}),
   };
 }
 
@@ -88,6 +92,8 @@ export function fromDraft(draft: DraftSpecialty, base: Specialty): Specialty {
   };
   const cats: PhotoCategory[] = draft.photoCats.map((c) => ({ id: c.id, label: tidy(c.label), kind: c.kind }));
   const shots: ShotSpec[] = draft.shots.map((s) => ({ label: tidy(s.label), cat: s.cat, icon: s.icon }));
+  // A clinical section that is just the standard tools, unchanged, is not kept: the template then follows the standard list again.
+  const clinical = draft.clinical && !isStandardClinical(draft.clinical, base.widgets) ? tidyClinical(draft.clinical) : undefined;
   return {
     ...base,
     problem: draft.problem.map(col),
@@ -98,6 +104,19 @@ export function fromDraft(draft: DraftSpecialty, base: Specialty): Specialty {
     caseTypes: draft.caseTypes.map(tidy),
     photoCats: cats,
     shots,
+    ...(clinical ? { clinical, widgets: effectiveWidgets(clinical) } : {}),
+  };
+}
+
+/** The labels the dentist typed, tidied the way they are stored (spaces collapsed). Nothing else changes. */
+function tidyClinical(cfg: ClinicalConfig): ClinicalConfig {
+  return {
+    ...cfg,
+    tools: cfg.tools.map((t) =>
+      t.own
+        ? { ...t, own: t.own.map((o) => ({ ...o, label: tidy(o.label), ...(o.unit !== undefined ? { unit: tidy(o.unit) } : {}), ...(o.options ? { options: o.options.map((c) => ({ ...c, label: tidy(c.label) })) } : {}) })) }
+        : t,
+    ),
   };
 }
 

@@ -119,6 +119,12 @@ interface FieldBase {
    * control (see `ProposalField.legacyKey`).
    */
   hidden?: boolean;
+  /**
+   * "Hidden for new input" (a dentist's template hides the field): it is not drawn in the form, the slides or the web page while the case
+   * holds no value for it. A case that already holds a value still shows and exports it, so nothing a dentist entered ever disappears.
+   * Set only by the effective schema of a template (`customSchema.ts`); a tool file never sets it.
+   */
+  softHidden?: boolean;
 }
 
 export interface NumberField extends FieldBase {
@@ -297,6 +303,13 @@ export interface WidgetSchema {
   sets?: readonly AnalysisSet[];
   /** The sets that are on until the dentist chooses. Default: the first set. */
   defaultSets?: readonly string[];
+  /**
+   * Set by a dentist's template that changed the default sets: the sets a record that already holds values (and never stored its own
+   * `_sets`) is read with. So changing the default for NEW cases never re-words a case that was entered under the standard default.
+   */
+  legacyDefaultSets?: readonly string[];
+  /** Set by a dentist's template that edited norms or band limits: the name readings are stamped with (`custom`). */
+  normSet?: string;
   /** Whole-widget reviews that need several fields at once (a risk band, "consistent with myalgia", missing items). */
   review?: (data: Record<string, unknown>, ctx?: ReadContext) => readonly GroupNote[];
 }
@@ -642,9 +655,13 @@ export function activeSetIds(def: WidgetSchema, data: { _sets?: unknown } | unde
   if (!sets.length) return [];
   const ids = new Set(sets.map((s) => s.id));
   if (Array.isArray(data?._sets)) return (data._sets as unknown[]).filter((x): x is string => typeof x === 'string' && ids.has(x));
-  const wanted = (def.defaultSets ?? [sets[0].id]).filter((id) => ids.has(id));
+  const base = def.legacyDefaultSets && holdsValues(data) ? def.legacyDefaultSets : def.defaultSets;
+  const wanted = (base ?? [sets[0].id]).filter((id) => ids.has(id));
   return wanted.length ? wanted : [sets[0].id];
 }
+
+/** Does this stored object hold any value of the dentist (not just its own bookkeeping keys)? */
+export const holdsValues = (data: object | undefined): boolean => !!data && Object.entries(data).some(([k, v]) => !META_KEYS.has(k) && v !== undefined);
 
 /** The keys of the top-level fields to show: those in no set, and those of the sets in use. `undefined` when the tool has no sets (all fields). */
 export function activeKeys(def: WidgetSchema, data: { _sets?: unknown } | undefined): ReadonlySet<string> | undefined {
@@ -1134,7 +1151,7 @@ function readScope(fields: readonly Field[], data: Record<string, unknown>, ctx?
         break;
       }
     }
-    if ((visible && !visible.has(f.key)) || f.hidden) r = { ...r, hidden: true };
+    if ((visible && !visible.has(f.key)) || f.hidden || (f.softHidden && v === undefined)) r = { ...r, hidden: true };
     results[f.key] = r;
   }
   return { fields: results, groups };
@@ -1181,7 +1198,7 @@ export function interpret(def: WidgetSchema, raw: unknown, ctx?: ReadContext): R
     groups,
     flagged: flaggedItems(top, data._flagged),
     sets: def.sets?.length ? { available: def.sets, selected, isDefault: !Array.isArray(data._sets) } : undefined,
-    normSet: normSetOf(data),
+    normSet: def.normSet ?? normSetOf(data),
     notes: [...(def.review?.(data, ctx) ?? [])],
     findings,
     headline: headlineParts.length ? { en: headlineParts.map((l) => l.en).join(' · '), ar: headlineParts.map((l) => l.ar).join(' · ') } : undefined,

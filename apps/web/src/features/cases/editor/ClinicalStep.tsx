@@ -1,12 +1,13 @@
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Stethoscope } from 'lucide-react';
+import { Info, Stethoscope } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { widgetEditor } from '@/features/specialties/widgets/editors';
-import { WIDGET_DEFS, widgetHasData } from '@/features/specialties/widgets/defs';
+import { WIDGET_DEFS } from '@/features/specialties/widgets/defs';
+import { effectiveTool, removedWithData, stampFor, toolHasData } from '@/features/specialties/widgets/effective';
 import { pick } from '@/features/specialties/widgets/schema';
 import { trackClinicalWidget } from '@/features/sync/caseEvents';
-import { Card, EmptyState, SectionTitle } from '@/ui/primitives';
+import { Button, Card, EmptyState, SectionTitle } from '@/ui/primitives';
 
 /** Shown while a tool's form is being loaded (it is fetched the first time a specialty's Clinical step opens). */
 function EditorLoading() {
@@ -23,40 +24,84 @@ export function ClinicalStep() {
   const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
-  const ids = sp.widgets.filter((id) => widgetEditor(id));
   // Cases saved before clinical widgets existed have no `widgets` object.
   const widgets = c.widgets ?? {};
+  const ids = sp.widgets.filter((id) => widgetEditor(id));
+  // A template that dropped a tool still shows it for a case that holds data in it (read-only notice; the form opens on request).
+  const removed = removedWithData(sp, widgets).filter((id) => widgetEditor(id));
   const lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
+  const [editing, setEditing] = useState<ReadonlySet<string>>(new Set());
+
+  const form = (id: string) => {
+    const Editor = widgetEditor(id)!;
+    return (
+      <Suspense fallback={<EditorLoading />}>
+        <Editor
+          value={widgets[id]}
+          onChange={(v) => {
+            const first = !toolHasData(sp, id, widgets[id]) && toolHasData(sp, id, v);
+            // Typing in a field coalesces into one undo step; every other change is its own step.
+            useEditor.getState().update((d) => {
+              d.widgets = { ...(d.widgets ?? {}), [id]: stampFor(sp, id, v, widgets[id]) };
+            }, `widget.${id}`);
+            if (first) void trackClinicalWidget(c, id);
+          }}
+          specialty={c.specialty}
+        />
+      </Suspense>
+    );
+  };
+  const title = (id: string) => {
+    const def = effectiveTool(sp, id)?.def ?? WIDGET_DEFS[id];
+    return def?.name ? <h3 className="mb-3 text-[14.5px] font-bold text-ink">{pick(def.name, lang)}</h3> : null;
+  };
 
   return (
     <div className="flex flex-col gap-6">
       <SectionTitle title={t('steps.clinical')} subtitle={t('clinical.subtitle')} />
-      {ids.length === 0 ? (
+      {ids.length === 0 && removed.length === 0 ? (
         <EmptyState icon={<Stethoscope className="size-6" />} title={t('clinical.subtitle')} />
       ) : (
-        ids.map((id) => {
-          const Editor = widgetEditor(id)!;
-          const def = WIDGET_DEFS[id];
-          return (
+        <>
+          {ids.map((id) => (
             <Card key={id} className="p-4 sm:p-5">
-              {def?.name && <h3 className="mb-3 text-[14.5px] font-bold text-ink">{pick(def.name, lang)}</h3>}
-              <Suspense fallback={<EditorLoading />}>
-                <Editor
-                  value={widgets[id]}
-                  onChange={(v) => {
-                    const first = !widgetHasData(id, widgets[id]) && widgetHasData(id, v);
-                    // Typing in a field coalesces into one undo step; every other change is its own step.
-                    useEditor.getState().update((d) => {
-                      d.widgets = { ...(d.widgets ?? {}), [id]: v };
-                    }, `widget.${id}`);
-                    if (first) void trackClinicalWidget(c, id);
-                  }}
-                  specialty={c.specialty}
-                />
-              </Suspense>
+              {title(id)}
+              {form(id)}
             </Card>
-          );
-        })
+          ))}
+          {removed.map((id) => {
+            const open = editing.has(id);
+            return (
+              <Card key={id} data-removed-tool={id} className="p-4 sm:p-5">
+                {title(id)}
+                <div role="note" className="mb-3 flex items-start gap-2.5 rounded-xl border border-accent/30 bg-accent-soft/40 p-3 text-[13px] text-ink-2">
+                  <Info className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ink">{t('clinical.removedTitle')}</p>
+                    <p className="mt-0.5">{t('clinical.removedBody')}</p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="mt-2"
+                      aria-expanded={open}
+                      onClick={() =>
+                        setEditing((cur) => {
+                          const next = new Set(cur);
+                          if (next.has(id)) next.delete(id);
+                          else next.add(id);
+                          return next;
+                        })
+                      }
+                    >
+                      {open ? t('clinical.removedHide') : t('clinical.removedEdit')}
+                    </Button>
+                  </div>
+                </div>
+                {open && form(id)}
+              </Card>
+            );
+          })}
+        </>
       )}
     </div>
   );

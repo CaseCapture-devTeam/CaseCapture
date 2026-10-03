@@ -8,6 +8,7 @@ import { ISTYLES, WEB_FONTS } from '../styles';
 import { buildCaseHTML } from './buildCaseHtml';
 import { planDisplayRows } from '../planRows';
 import { WIDGET_DEFS } from '@/features/specialties/widgets/defs';
+import { effectiveTool } from '@/features/specialties/widgets/effective';
 import { caseWidgets, pageTitle, widgetPages, widgetSlides } from '@/features/specialties/widgets/slides';
 
 /**
@@ -24,7 +25,7 @@ export function clinicalSections(ctx: DeckContext) {
   return widgetSlides(ctx)
     .filter((w) => !hidden.has(`widget:${w.id}`))
     .flatMap((w) => {
-      const def = WIDGET_DEFS[w.id];
+      const def = effectiveTool(ctx.sp, w.id)?.def ?? WIDGET_DEFS[w.id];
       const data = caseWidgets(ctx)[w.id];
       const single = def.image?.(data, lang);
       const many = def.images?.(data, lang, c) ?? {};

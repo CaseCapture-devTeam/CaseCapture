@@ -2,6 +2,7 @@
 import type { DeckContext } from '@/features/export/context';
 import { tokens } from '@/features/export/looks/tokens';
 import { WIDGET_DEFS, type WidgetPage, type WidgetTable } from './defs';
+import { effectiveTool, toolIdsForExport } from './effective';
 import { readContextFor } from './registry';
 import { pick } from './schema';
 import { TABLE_AREA, cellHead, cellText, minRowHeight, noteBlockHeight, rowTextHeight, splitPage, tableFont, tableRoom } from './tablePaging';
@@ -11,11 +12,14 @@ import { langOf } from './tool';
 export const caseWidgets = (ctx: Pick<DeckContext, 'c'>): Record<string, unknown> => ctx.c.widgets ?? {};
 
 /** What a tool needs to tabulate this case: the case itself and the context of its patient (sex, age) and its other tools. */
+/** The definition of a tool as this specialty uses it (the template's settings applied), else the shared one. */
+const defOf = (ctx: Pick<DeckContext, 'sp'>, id: string) => effectiveTool(ctx.sp, id)?.def ?? WIDGET_DEFS[id];
+
 const exportCtx = (ctx: Pick<DeckContext, 'c'>) => ({ c: ctx.c, rc: readContextFor(ctx.c) });
 
 /** The table of one widget for this case, or null when the widget is unknown or has nothing to show. */
 export function widgetTable(ctx: DeckContext, id: string): WidgetTable | null {
-  const w = WIDGET_DEFS[id];
+  const w = defOf(ctx, id);
   if (!w?.toTable) return null;
   const t = w.toTable(caseWidgets(ctx)[id], exportCtx(ctx));
   return t.rows.length ? t : null;
@@ -31,7 +35,7 @@ const pictureOf = (ctx: Pick<DeckContext, 'widgetImages'>, p: WidgetPage) => (p.
  * (see tablePaging.ts).
  */
 export function widgetPages(ctx: DeckContext, id: string): WidgetPage[] {
-  const w = WIDGET_DEFS[id];
+  const w = defOf(ctx, id);
   if (!w) return [];
   const data = caseWidgets(ctx)[id];
   let pages: WidgetPage[];
@@ -49,9 +53,9 @@ export function widgetPages(ctx: DeckContext, id: string): WidgetPage[] {
 /** Widgets in this case that have data worth a slide, with the number of slides each makes. */
 export function widgetSlides(ctx: DeckContext): { id: string; title: string; pages: number }[] {
   const lang = ctx.c.output?.lang === 'ar' ? 'ar' : 'en';
-  return (ctx.sp.widgets ?? [])
-    .filter((id) => WIDGET_DEFS[id])
-    .map((id) => ({ id, title: pick(WIDGET_DEFS[id].slideTitle, lang), pages: widgetPages(ctx, id).length }))
+  return toolIdsForExport(ctx.sp, caseWidgets(ctx))
+    .filter((id) => defOf(ctx, id))
+    .map((id) => ({ id, title: pick(defOf(ctx, id)!.slideTitle, lang), pages: widgetPages(ctx, id).length }))
     .filter((w) => w.pages > 0);
 }
 

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Camera, Check, FileText, ListChecks, ListTree, Redo2, Stethoscope, Tags, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeft, Camera, Check, FileText, ListChecks, ListTree, Redo2, Stethoscope, Tags, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, IconButton, cx } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
@@ -18,11 +18,13 @@ import { useTemplateSession } from './session';
 import { useTemplateDraftAdapter } from './useTemplateAdapter';
 import { loadPhotoUsage, loadUsage, removedCaseTypes, removedCategories, removedColumns, removedPlanRows, type TemplateUsage } from './usage';
 
-export const TEMPLATE_TABS = ['problem', 'steps', 'plan', 'findings', 'caseTypes', 'photos'] as const;
+export const TEMPLATE_TABS = ['problem', 'steps', 'plan', 'findings', 'caseTypes', 'photos', 'clinical'] as const;
 export type TemplateTab = (typeof TEMPLATE_TABS)[number];
 export const isTemplateTab = (v: unknown): v is TemplateTab => typeof v === 'string' && (TEMPLATE_TABS as readonly string[]).includes(v);
 
-const TAB_ICONS: Record<TemplateTab, LucideIcon> = { problem: ListChecks, steps: ListTree, plan: FileText, findings: Stethoscope, caseTypes: Tags, photos: Camera };
+const ClinicalTab = lazy(() => import('./ClinicalTab').then((m) => ({ default: m.ClinicalTab })));
+
+const TAB_ICONS: Record<TemplateTab, LucideIcon> = { problem: ListChecks, steps: ListTree, plan: FileText, findings: Stethoscope, caseTypes: Tags, photos: Camera, clinical: Activity };
 
 /**
  * The editor of ONE specialty template. The tabs are the very same components the Owner Console uses (problem list, steps,
@@ -34,6 +36,7 @@ export default function TemplateEditor({ id, tab, onTab, onDone, onReset }: { id
   const std = useTemplateSession((s) => s.std);
   const draft = useTemplateSession((s) => s.draft);
   const issues = useTemplateSession((s) => s.issues);
+  const clinicalIssues = useTemplateSession((s) => s.clinicalIssues);
   const save = useTemplateSession((s) => s.save);
   const names = useTemplateSession((s) => s.names);
   const canUndo = useTemplateSession((s) => s.past.length > 0);
@@ -69,7 +72,7 @@ export default function TemplateEditor({ id, tab, onTab, onDone, onReset }: { id
     };
   }, [id, tab, photoUsage]);
 
-  const byTab = useMemo(() => issuesByTab(issues, id), [issues, id]);
+  const byTab = useMemo(() => ({ ...issuesByTab(issues, id), clinical: clinicalIssues.length }), [issues, id, clinicalIssues]);
   const mine = custom.find((c) => c.id === id);
   const update = standardUpdateFor(mine, std ?? undefined, doc?.version ?? 0);
   const ar = i18n.language === 'ar';
@@ -93,7 +96,7 @@ export default function TemplateEditor({ id, tab, onTab, onDone, onReset }: { id
 
   const finish = async () => {
     const s = useTemplateSession.getState();
-    if (s.issues.length > 0 && s.dirty) {
+    if (s.issues.length + s.clinicalIssues.length > 0 && s.dirty) {
       const ok = await confirmDialog({ title: t('specialtyTemplates.leaveTitle'), body: t('specialtyTemplates.leaveBody'), confirmLabel: t('specialtyTemplates.leaveConfirm'), cancelLabel: t('specialtyTemplates.keepEditing'), danger: true });
       if (!ok) return;
     } else if (!(await s.flush())) {
@@ -128,7 +131,7 @@ export default function TemplateEditor({ id, tab, onTab, onDone, onReset }: { id
     );
   }
 
-  const problems = issues.length;
+  const problems = issues.length + clinicalIssues.length;
   const stateText = save === 'invalid' ? t('specialtyTemplates.state.invalid') : t(`specialtyTemplates.state.${save}`);
 
   return (
@@ -239,6 +242,11 @@ export default function TemplateEditor({ id, tab, onTab, onDone, onReset }: { id
           {tab === 'findings' && <FindingsTab {...adapter} />}
           {tab === 'caseTypes' && <CaseTypesTab {...adapter} />}
           {tab === 'photos' && <PhotosTab {...adapter} />}
+          {tab === 'clinical' && (
+            <Suspense fallback={<LoadingBlock rows={3} />}>
+              <ClinicalTab />
+            </Suspense>
+          )}
         </div>
       </fieldset>
     </div>

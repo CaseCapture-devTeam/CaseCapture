@@ -5,6 +5,7 @@ import type { CustomTemplate } from '@/storage/db';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { normalizeDraft, validateDraft, type DraftSpecialty } from './convert';
 import { buildTemplateRow, currentStandardVersion, startDraft, writeTemplate } from './repo';
+import { validateClinical, type ClinicalIssue } from './clinicalOps';
 import type { NextSlots } from './types';
 
 /**
@@ -32,6 +33,8 @@ export interface SessionState {
   existing: CustomTemplate | undefined;
   nextSlot: NextSlots;
   issues: ContentIssue[];
+  /** Problems in the clinical-records settings (they block saving, like the others). */
+  clinicalIssues: ClinicalIssue[];
   /** Edits not yet written to the database. */
   dirty: boolean;
   save: TemplateSaveState;
@@ -67,6 +70,8 @@ function shapeOf(d: DraftSpecialty): string {
     d.plan.map((r) => [r.presets.length, r.why.length]),
     d.photoCats.map((c) => c.id),
     d.shots.length,
+    // the clinical settings: the list of tools (which, on or off, in which order) and how many things each holds
+    d.clinical?.tools.map((t) => [t.id, t.on, t.export === false, t.sets?.length ?? 0, t.hide?.length ?? 0, Object.keys(t.edits ?? {}).length, (t.own ?? []).map((o) => [o.id, o.kind, o.options?.length ?? 0])]),
   ]);
 }
 
@@ -78,6 +83,7 @@ const initial = {
   existing: undefined,
   nextSlot: { problem: 0, steps: 0 },
   issues: [] as ContentIssue[],
+  clinicalIssues: [] as ClinicalIssue[],
   dirty: false,
   save: 'idle' as TemplateSaveState,
   savedAt: 0,
@@ -115,15 +121,16 @@ export function createTemplateSession(deps: SessionDeps) {
   return create<SessionState>((set, get) => {
     const schedule = () => {
       clearTimer();
-      set({ save: get().issues.length > 0 ? 'invalid' : 'saving' });
-      if (get().issues.length > 0) return;
+      const blocked = get().issues.length + get().clinicalIssues.length > 0;
+      set({ save: blocked ? 'invalid' : 'saving' });
+      if (blocked) return;
       timer = setTimeout(() => void get().flush(), deps.delay);
     };
 
     const apply = (draft: DraftSpecialty, extra: Partial<SessionState> = {}) => {
       const s = get();
       const { draft: norm, next } = normalizeDraft(draft, s.nextSlot);
-      set({ draft: norm, nextSlot: next, issues: validateDraft(norm), dirty: true, names: rememberNames(s.names, norm), ...extra });
+      set({ draft: norm, nextSlot: next, issues: validateDraft(norm), clinicalIssues: validateClinical(norm.clinical), dirty: true, names: rememberNames(s.names, norm), ...extra });
       schedule();
     };
 
@@ -142,6 +149,7 @@ export function createTemplateSession(deps: SessionDeps) {
         existing: start.existing,
         nextSlot: start.nextSlot,
         issues: validateDraft(start.draft),
+        clinicalIssues: validateClinical(start.draft.clinical),
         dirty: false,
         past: [],
         future: [],
@@ -211,7 +219,7 @@ export function createTemplateSession(deps: SessionDeps) {
         if (inflight) await inflight;
         const s = get();
         if (!s.draft || !s.std || !s.id || !s.dirty) return true;
-        if (s.issues.length > 0) {
+        if (s.issues.length + s.clinicalIssues.length > 0) {
           set({ save: 'invalid' });
           return false;
         }

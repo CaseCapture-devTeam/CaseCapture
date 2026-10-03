@@ -98,6 +98,8 @@ export interface ClinicalTool {
   norms?: ToolNorms;
   /** Confirmed suggestions that no longer match what the app suggests (a Kennedy class accepted before the tooth chart changed). A schema tool gets this from its proposals. */
   stale?: (data: unknown, ctx: WidgetExportContext) => StaleProposal[];
+  /** A schema tool can be made again over another schema (a template's settings applied): same slides, same norms text, same form. */
+  rebuild?: (schema: WidgetSchema) => ClinicalTool;
 }
 
 /** The form of a schema tool: the generic schema editor with this tool's declaration bound in. */
@@ -125,6 +127,9 @@ export function schemaTool({ schema, norms, pages, editor }: SchemaToolOptions):
     toTable: (data, ctx) => (isFilled(schema, data) ? toTable(schema, data, langOf(ctx), ctx.rc) : { head: [], rows: [] }),
     ...(pages ? { pages: (data, ctx) => (isFilled(schema, data) ? pages(schema, data, langOf(ctx), ctx.rc) : []) } : {}),
   };
-  return { id: schema.id, def, schema, editor: editor ?? schemaEditorLoader(schema), norms, stale: (data, ctx) => staleProposals(schema, data, ctx.rc) };
+  const tool: ClinicalTool = { id: schema.id, def, schema, editor: editor ?? schemaEditorLoader(schema), norms, stale: (data, ctx) => staleProposals(schema, data, ctx.rc) };
+  // The rebuilt tool keeps the original's form: the generic form looks up the template's effective schema itself.
+  tool.rebuild = (next) => ({ ...schemaTool({ schema: next, norms, pages, editor: tool.editor }), rebuild: tool.rebuild });
+  return tool;
 }
 

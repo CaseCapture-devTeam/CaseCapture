@@ -46,7 +46,8 @@ export default function Editor() {
   useEffect(() => () => useEditor.getState().close(), []);
 
   const sp = c ? getSpecialty(c.specialty) : null;
-  const steps = useMemo(() => (sp ? stepsFor(sp) : []), [sp]);
+  const widgetData = c?.widgets;
+  const steps = useMemo(() => (sp ? stepsFor(sp, widgetData) : []), [sp, widgetData]);
   const current = (steps.find((s) => s.id === step)?.id ?? steps[0]?.id ?? 'photos') as StepId;
   const idx = steps.findIndex((s) => s.id === current);
   const go = (sid: StepId) => nav(`/cases/${id}/${sid}`, { replace: false });

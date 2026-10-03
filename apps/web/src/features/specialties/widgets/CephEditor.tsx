@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScanText } from 'lucide-react';
-import { useEditor } from '@/app/stores';
+import { useEditor, useSpecialties, getSpecialty } from '@/app/stores';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { CEPH_KEYS, type CephKey } from '@/features/photos/cephParse';
 import { Button } from '@/ui/primitives';
@@ -14,6 +14,7 @@ import { toast } from '@/ui/overlays';
 import { CephReadDialog, type CephRead } from './CephReadDialog';
 import type { WidgetEditorProps } from './tool';
 import { activeKeys, activeSetIds, parseWidgetData } from './schema';
+import { effectiveSchema } from './effective';
 import { schemaEditor } from './SchemaWidgetEditor';
 import { CEPH_SCHEMA, setsToShow } from './tools/ceph.tool';
 
@@ -24,7 +25,11 @@ export function CephEditor(props: WidgetEditorProps<unknown> & { read?: CephRead
   const { t } = useTranslation();
   const ocrOn = useGlobalFeatures().ocr;
   const [open, setOpen] = useState(false);
-  const data = useMemo(() => parseWidgetData(CEPH_SCHEMA, props.value), [props.value]);
+  // The cephalometric table as this specialty's template shapes it (default analyses, own and hidden fields).
+  const custom = useSpecialties((s) => s.custom);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const schema = useMemo(() => effectiveSchema(getSpecialty(props.specialty), CEPH_SCHEMA), [props.specialty, custom]);
+  const data = useMemo(() => parseWidgetData(schema, props.value), [schema, props.value]);
   const current = useMemo(() => {
     const out: Partial<Record<CephKey, number>> = {};
     for (const k of CEPH_KEYS) if (typeof data[k] === 'number') out[k] = data[k] as number;
@@ -32,9 +37,9 @@ export function CephEditor(props: WidgetEditorProps<unknown> & { read?: CephRead
   }, [data]);
 
   const shown = useMemo(() => {
-    const on = activeKeys(CEPH_SCHEMA, data);
+    const on = activeKeys(schema, data);
     return on ? CEPH_KEYS.filter((k) => on.has(k)) : CEPH_KEYS;
-  }, [data]);
+  }, [schema, data]);
 
   const apply = (values: Partial<Record<CephKey, number>>) => {
     const keys = CEPH_KEYS.filter((k) => values[k] !== undefined);
@@ -42,8 +47,8 @@ export function CephEditor(props: WidgetEditorProps<unknown> & { read?: CephRead
     const next: Record<string, unknown> = { ...data };
     for (const k of keys) next[k] = values[k];
     // a value of an analysis that is switched off would be filled but hidden: switch that analysis on
-    const add = setsToShow(keys, activeSetIds(CEPH_SCHEMA, data));
-    if (add.length) next._sets = [...activeSetIds(CEPH_SCHEMA, data), ...add];
+    const add = setsToShow(keys, activeSetIds(schema, data));
+    if (add.length) next._sets = [...activeSetIds(schema, data), ...add];
     props.onChange(next);
     toast(t('cephRead.applied', { count: keys.length }), { tone: 'ok', action: { label: t('common.undo'), run: () => useEditor.getState().undo() } });
   };

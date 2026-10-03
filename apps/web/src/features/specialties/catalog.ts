@@ -6,6 +6,7 @@ import {
   type LegacyColumn,
   type LegacyPlanRow,
 } from './legacyData';
+import type { ClinicalConfig } from './widgets/clinicalConfig';
 
 export interface PhotoCategory {
   id: string;
@@ -54,6 +55,8 @@ export interface Specialty {
   shots: ShotSpec[];
   /** Clinical widgets shown in the "Clinical" step (ids from the widget registry). */
   widgets: string[];
+  /** A dentist's own choice of clinical tools and their settings (only on a template; see widgets/clinicalConfig.ts). */
+  clinical?: ClinicalConfig;
   /** Built-in (true) or user-cloned template. */
   builtIn: boolean;
 }

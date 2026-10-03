@@ -101,7 +101,13 @@ const en = {
   plan: { subtitle: 'Choose the case type, then add one or more values per row.', addRow: 'Add row', rowLabel: 'Row label', removeRow: 'Remove row', valuePh: 'Add a value & press Enter…' },
   justify: { subtitle: 'Why did you choose each part of the plan? Your usual reasons are suggested first.', empty: 'Fill in the treatment plan first — your choices appear here to justify.', placeholder: 'Why this choice?', autofill: 'Fill with my usual reasons', filled: 'Filled {{count}} rationales' },
   stepsPage: { subtitle: 'Add each step per phase.' },
-  clinical: { subtitle: 'Structured clinical records for this specialty. They get their own slide.' },
+  clinical: {
+    subtitle: 'Structured clinical records for this specialty. They get their own slide.',
+    removedTitle: 'This case has records in a tool you removed',
+    removedBody: 'Your template no longer lists this tool, but the case keeps what was entered and still exports it.',
+    removedEdit: 'Edit these records',
+    removedHide: 'Hide the form',
+  },
   cephRead: {
     banner: 'Have a traced ceph report?',
     hint: 'Read the printed values (SNA, SNB, ANB…) from a screenshot or photo of your ceph software’s report. It is read on this device and nothing is uploaded.',

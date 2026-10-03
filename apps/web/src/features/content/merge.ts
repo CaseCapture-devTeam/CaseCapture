@@ -1,6 +1,7 @@
 import { withNewDefaultTools, type ContentDoc, type SpecialtyContent } from '@casecapture/shared';
 import { currentChipList } from '@/lib/chipAlias';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/catalog';
+import { effectiveWidgets } from '@/features/specialties/widgets/clinicalConfig';
 
 /**
  * How the published content and the built-in content become the specialties the app uses.
@@ -95,7 +96,8 @@ export function standardSpecialty(id: string, published: ContentDoc | null): Spe
 
 /**
  * A dentist's customised copy of a standard specialty. They change the suggestion lists and the photo setup; everything
- * else (names, icon, section titles, clinical widgets) keeps following the standard, so the owner can still correct those.
+ * else (names, icon, section titles) keeps following the standard, so the owner can still correct those. The clinical tools follow the
+ * standard list too, unless the dentist customised them (a template with a `clinical` section chooses its own tools and order).
  */
 const overlaid = new WeakMap<Specialty, { std: Specialty; result: Specialty }>();
 function overlayStandard(mine: Specialty, std: Specialty): Specialty {
@@ -109,7 +111,8 @@ function overlayStandard(mine: Specialty, std: Specialty): Specialty {
     descAr: std.descAr,
     icon: std.icon,
     titles: std.titles,
-    widgets: std.widgets,
+    // A template with a clinical section chooses its own tools; without one it keeps following the standard list.
+    widgets: mine.clinical ? effectiveWidgets(mine.clinical) : std.widgets,
     builtIn: std.builtIn,
   };
   overlaid.set(mine, { std, result });

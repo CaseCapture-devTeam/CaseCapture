@@ -1,6 +1,7 @@
 import { CONTENT_LIMITS } from '@casecapture/shared';
 import type { Column, PhotoCategory, PlanRowSpec, ShotSpec } from '@/features/specialties/catalog';
 import { eqi } from '@/lib/text';
+import type { ClinicalConfig } from '@/features/specialties/widgets/clinicalConfig';
 import { slotOf } from './identity';
 import type { NextSlots, SectionKey, Sections } from './types';
 
@@ -23,7 +24,7 @@ export const NO_ROW = '\u0000';
 const has = (list: readonly string[], v: string): boolean => list.some((x) => eqi(x, v));
 
 export interface ListChange {
-  section: SectionKey;
+  section: SectionKey | 'clinical';
   /** The column, phase or plan row the items belong to (empty for the flat lists). */
   group?: string;
   /** Inside a plan row: its options or its reasons. */
@@ -248,3 +249,27 @@ export function rebase(oldBase: Sections | undefined, mine: Sections, current: S
     shots: current.shots.map((s: ShotSpec) => ({ ...s })),
   };
 }
+
+/* ------------------------------ the clinical tools ------------------------------ */
+
+/**
+ * What the owner changed in a specialty's standard tool list since the dentist's clinical section was started or last brought up to
+ * date. A tool is NEW only when the owner added it (it is not in `baseTools`) and the dentist has not already listed it themselves
+ * (on or off: a tool the dentist switched off is a choice, not something new). Tools are named by id; the screen gives them names.
+ */
+export function diffClinical(clinical: ClinicalConfig | undefined, stdWidgets: readonly string[]): ListChange[] {
+  if (!clinical) return [];
+  const added = stdWidgets.filter((id) => !clinical.baseTools.includes(id) && !clinical.tools.some((t) => t.id === id));
+  const removed = clinical.baseTools.filter((id) => !stdWidgets.includes(id));
+  return added.length || removed.length ? [{ section: 'clinical', added, removed }] : [];
+}
+
+/** Append the tools the owner added to the dentist's list (switched on, at the end). The dentist's own choices are never touched. */
+export function addNewTools(clinical: ClinicalConfig, stdWidgets: readonly string[]): { clinical: ClinicalConfig; added: number } {
+  const fresh = diffClinical(clinical, stdWidgets).flatMap((c) => c.added);
+  const tools = [...clinical.tools, ...fresh.map((id) => ({ id, on: true }))];
+  return { clinical: { ...clinical, tools, baseTools: [...stdWidgets] }, added: fresh.length };
+}
+
+/** [Keep mine]: the new standard list is now the one the dentist's section is based on. */
+export const rebaseClinical = (clinical: ClinicalConfig, stdWidgets: readonly string[]): ClinicalConfig => ({ ...clinical, baseTools: [...stdWidgets] });

@@ -7,6 +7,7 @@
 import type { CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { WIDGET_DEFS } from './defs';
+import { effectiveTool, toolIdsForExport } from './effective';
 import type { Lang } from './schema';
 import type { PrintedChart } from './teeth/printSvg';
 
@@ -23,8 +24,8 @@ export const svgDataUrl = (svg: string): string => `data:image/svg+xml;charset=u
 export function widgetCharts(c: CaseRecord, sp: Specialty): Record<string, PrintedChart> {
   const lang: Lang = c.output?.lang === 'ar' ? 'ar' : 'en';
   const out: Record<string, PrintedChart> = {};
-  for (const id of sp.widgets) {
-    const def = WIDGET_DEFS[id];
+  for (const id of toolIdsForExport(sp, c.widgets)) {
+    const def = effectiveTool(sp, id)?.def ?? WIDGET_DEFS[id];
     const data = (c.widgets ?? {})[id];
     const chart = def?.image?.(data, lang);
     if (chart) out[id] = chart;

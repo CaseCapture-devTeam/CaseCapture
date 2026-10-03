@@ -4,12 +4,15 @@ import { RefreshCw } from 'lucide-react';
 import type { Specialty } from '@/features/specialties/catalog';
 import { Badge, Button, cx } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
+import { widgetName } from '@/features/admin/content/photoOps';
 import type { ListChange } from './diff';
 import type { StandardUpdate } from './repo';
 
 /** The words for one change: "Added: a, b" / "Removed: c" under the list it belongs to. */
 function ChangeRow({ c }: { c: ListChange }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // The clinical tools are listed by id: name them the way the catalogue does.
+  const named = (list: string[]) => (c.section === 'clinical' ? list.map((id) => widgetName(id, i18n.language)) : list);
   const where = [
     t(`specialtyTemplates.sections.${c.section}`),
     c.group,
@@ -27,7 +30,7 @@ function ChangeRow({ c }: { c: ListChange }) {
       {c.added.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span className="text-[12.5px] font-semibold text-ok">{t('specialtyTemplates.added')}</span>
-          {c.added.map((v) => (
+          {named(c.added).map((v) => (
             <span key={v} className="rounded-full bg-ok-soft px-2.5 py-1 text-[13px] font-medium text-ok">
               {v}
             </span>
@@ -37,7 +40,7 @@ function ChangeRow({ c }: { c: ListChange }) {
       {c.removed.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span className="text-[12.5px] font-semibold text-ink-3">{t('specialtyTemplates.removedItems')}</span>
-          {c.removed.map((v) => (
+          {named(c.removed).map((v) => (
             <span key={v} className="rounded-full bg-surface-2 px-2.5 py-1 text-[13px] font-medium text-ink-3 line-through">
               {v}
             </span>

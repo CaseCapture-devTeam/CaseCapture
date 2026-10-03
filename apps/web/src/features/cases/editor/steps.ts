@@ -3,7 +3,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { justifyKey } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { KNOWN_WIDGET_IDS } from '@casecapture/shared';
-import { widgetHasData } from '@/features/specialties/widgets/defs';
+import { removedWithData, toolHasData } from '@/features/specialties/widgets/effective';
 
 export type StepId = 'photos' | 'patient' | 'clinical' | 'findings' | 'problem' | 'plan' | 'justify' | 'steps' | 'notes' | 'export';
 
@@ -26,12 +26,13 @@ const planValues = (c: CaseRecord) => c.plan.flatMap((r) => r.values.map((v) => 
  * step comes before the findings because its suggestion chips feed the findings, the problem list and the plan. It is optional
  * (not counted in progress) and only exists for a specialty that has at least one clinical tool with an editor.
  */
-export function stepsFor(sp: Specialty): StepDef[] {
-  const hasClinical = sp.widgets.some((w) => HAS_FORM.has(w));
+export function stepsFor(sp: Specialty, widgets?: Record<string, unknown>): StepDef[] {
+  // A template that dropped every tool still has the step for a case that holds data in one of them (it shows what the case keeps).
+  const hasClinical = sp.widgets.some((w) => HAS_FORM.has(w)) || removedWithData(sp, widgets).length > 0;
   const list: (StepDef | false)[] = [
     { id: 'photos', icon: Camera, done: (_c, p) => p.length > 0 },
     { id: 'patient', icon: UserRound, done: (c) => !!c.patient.name.trim() && !!c.patient.cc.trim() },
-    hasClinical && { id: 'clinical', icon: Stethoscope, optional: true, done: (c) => Object.entries(c.widgets ?? {}).some(([id, v]) => widgetHasData(id, v)) },
+    hasClinical && { id: 'clinical', icon: Stethoscope, optional: true, done: (c) => Object.entries(c.widgets ?? {}).some(([id, v]) => toolHasData(sp, id, v)) },
     { id: 'findings', icon: Flag, done: (c) => c.findings.some((f) => f.text.trim()) },
     { id: 'problem', icon: ListTree, done: (c) => Object.values(c.problem).some((x) => x.length > 0) },
     { id: 'plan', icon: ClipboardList, done: (c) => planValues(c).length > 0 },
