@@ -82,7 +82,7 @@ export function PatientStep() {
       const complete = new Map((await listPhotos(c.id)).map((p) => [p.id, p]));
       void useEditor.getState().refreshPhotos();
       const result = await readPatientFromImages(source.map((p) => (complete.get(p.id) ?? p).blob), (msg) => {
-        if (msg === 'loading') setOcrStatus(t('patient.ocrLoading'));
+        if (msg === 'loading' || msg === 'arabic') setOcrStatus(t('patient.ocrLoading'));
         else {
           const m = /^reading:(\d+)\/(\d+)$/.exec(msg);
           if (m) setOcrStatus(t('patient.ocrReading', { n: m[1] }));
@@ -93,9 +93,10 @@ export function PatientStep() {
         return;
       }
       const filled: string[] = [];
+      const found = result.patient;
       useEditor.getState().update((d) => {
-        (Object.keys(result) as (keyof Patient)[]).forEach((k) => {
-          const v = result[k];
+        (Object.keys(found) as (keyof typeof found)[]).forEach((k) => {
+          const v = found[k];
           if (v && !d.patient[k]) {
             d.patient[k] = v;
             filled.push(t(`patient.${k}`, k));
@@ -103,7 +104,11 @@ export function PatientStep() {
         });
       });
       if (filled.length) void trackFeature('ocr', c.specialty);
-      setOcrStatus(filled.length ? t('patient.ocrDone', { fields: filled.join(', ') }) : t('patient.ocrNone'));
+      // A date like 03/04/1990 can be read two ways; we assumed day first, so say so when we filled it.
+      const checkDate = filled.length > 0 && result.flags.dob?.includes('ambiguous-date') && !c.patient.dob;
+      setOcrStatus(
+        filled.length ? t('patient.ocrDone', { fields: filled.join(', ') }) + (checkDate ? ` ${t('patient.ocrCheckDate')}` : '') : t('patient.ocrNone'),
+      );
     } catch (e) {
       console.error(e);
       setOcrStatus(t('patient.ocrFailed'));
