@@ -278,7 +278,7 @@ describe('startsWhenUsedUp() — may a waiting renewal be promised "as soon as y
 describe('notifications & the owner view', () => {
   it('words an approved plan, an approved pack and a rejection', () => {
     expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Pro', ar: 'برو' }, endsAt: '2026-11-01T00:00:00Z' } }, 'ar')).toEqual({
-      kind: 'plan_active', name: 'برو', endsAt: '2026-11-01T00:00:00Z', scheduled: false, startsAt: null, renewedEarly: false, monthlyCases: null, poolCases: null, startsWhenUsedUp: false,
+      kind: 'plan_active', name: 'برو', endsAt: '2026-11-01T00:00:00Z', scheduled: false, startsAt: null, renewedEarly: false, monthlyCases: null, poolCases: null, startsWhenUsedUp: false, startedBecause: null, paidAt: null,
     });
     expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Monthly', ar: 'شهري' }, endsAt: '2026-11-01T00:00:00Z', renewedEarly: true, monthlyCases: 15 } }, 'en')).toMatchObject({
       kind: 'plan_active', scheduled: false, renewedEarly: true, monthlyCases: 15, poolCases: null,

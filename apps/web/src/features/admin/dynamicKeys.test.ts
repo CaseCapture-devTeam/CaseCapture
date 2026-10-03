@@ -4,7 +4,7 @@ import { AUTOPILOT_KEYS, WHATSAPP_ONLY_BUILTINS, WHATSAPP_VARIABLES, CAMPAIGN_KI
 import en from '@/i18n/en';
 import ar from '@/i18n/ar';
 import { KNOWN_ERRORS, FIELD_ERROR_CODES } from './errors';
-import { AUDIT_ACTIONS, actionKey } from './labels';
+import { AUDIT_ACTIONS, ENDED_REASONS, actionKey } from './labels';
 import { NAV_ITEMS, NAV_GROUPS } from './access';
 import { permKey } from './rolesLogic';
 import { CANNED_REPLIES, INBOX_FILTERS } from './supportLogic';
@@ -41,6 +41,7 @@ describe('run-time translation keys', () => {
   it('audit actions and timeline lines', () => {
     expectKeys(AUDIT_ACTIONS.map((a) => `console.auditActions.${actionKey(a)}`));
     expectKeys(TIMELINE_KINDS.map((k) => `console.timeline.${actionKey(k)}`));
+    expectKeys(ENDED_REASONS.map((r) => `console.subs.endedReason.${r}`));
   });
   it('invite reward: trigger options, invites-log statuses and the dentist-facing wording of every trigger', () => {
     expectKeys(REFERRAL_TRIGGERS.flatMap((x) => [`console.settings.trigger_${x}`, `console.settings.trigger_${x}_help`, `console.settings.referralNote_${x}`]));

@@ -243,19 +243,21 @@ interface Toast {
   msg: ReactNode;
   tone: 'default' | 'ok' | 'error';
   action?: { label: string; run: () => void };
+  /** How long it stays (ms). Default: 3.2 s, or 6 s with an action. A longer message asks for longer. */
+  duration?: number;
 }
 const useToasts = create<{ list: Toast[]; push: (t: Omit<Toast, 'id'>) => void; drop: (id: number) => void }>((set, get) => ({
   list: [],
   push: (t) => {
     const id = Date.now() + Math.random();
     set({ list: [...get().list.slice(-2), { ...t, id }] });
-    setTimeout(() => get().drop(id), t.action ? 6000 : 3200);
+    setTimeout(() => get().drop(id), t.duration ?? (t.action ? 6000 : 3200));
   },
   drop: (id) => set({ list: get().list.filter((x) => x.id !== id) }),
 }));
 
-export const toast = (msg: ReactNode, opts: { tone?: Toast['tone']; action?: Toast['action'] } = {}) =>
-  useToasts.getState().push({ msg, tone: opts.tone ?? 'default', action: opts.action });
+export const toast = (msg: ReactNode, opts: { tone?: Toast['tone']; action?: Toast['action']; duration?: number } = {}) =>
+  useToasts.getState().push({ msg, tone: opts.tone ?? 'default', action: opts.action, duration: opts.duration });
 
 export function ToastHost() {
   const list = useToasts((s) => s.list);

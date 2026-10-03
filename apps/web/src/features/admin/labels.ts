@@ -44,6 +44,10 @@ export const actionKey = (action: string): string => action.replace(/[.:]/g, '_'
 /** The plain-language name of an audit action ("Suspended an account"). */
 export const auditActionLabel = (t: TFunction, action: string): string => t(`console.auditActions.${actionKey(action)}`, { defaultValue: action });
 
+/** Why a subscription ended (the server's `endedReason` codes), so the console never shows a raw code. Unknown codes show as they are. */
+export const ENDED_REASONS: readonly string[] = ['renewed_early', 'admin_cancelled', 'replaced_by_admin'];
+export const endedReasonLabel = (t: TFunction, reason: string | null | undefined): string => (reason ? t(`console.subs.endedReason.${reason}`, { defaultValue: reason }) : '—');
+
 export const AUDIT_ACTIONS: readonly string[] = [
   'user.viewed',
   'user.suspend',
@@ -62,6 +66,7 @@ export const AUDIT_ACTIONS: readonly string[] = [
   'payment_request.approve',
   'payment_request.reject',
   'subscription.cancel',
+  'subscription.queued_started',
   'plan.create',
   'plan.update',
   'plan.archive',
