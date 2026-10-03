@@ -17,13 +17,13 @@ const def: WidgetDef = {
   isFilled: hasPerioData,
   toTable: (data, ctx) => {
     const { data: d, teeth: present, system } = perioContext(data, ctx.c);
-    return summaryTable(summaryRows(d, present, system), langOf(ctx));
+    return summaryTable(summaryRows(d, present, system, ctx.rc), langOf(ctx));
   },
   pages: (data, ctx) => {
     const lang = langOf(ctx);
     const { data: d, teeth: present, system } = perioContext(data, ctx.c);
     const pages: WidgetPage[] = [];
-    const rows = summaryRows(d, present, system);
+    const rows = summaryRows(d, present, system, ctx.rc);
     if (rows.length) pages.push({ table: summaryTable(rows, lang) });
     for (const arch of ['upper', 'lower'] as const) {
       if (archHasData(d, present, arch)) pages.push({ suffix: pick(ARCH_SUFFIX[arch], lang), images: [`perioChart:${arch}`], needsImage: true, table: summaryTable(archRows(d, present, arch, system), lang) });

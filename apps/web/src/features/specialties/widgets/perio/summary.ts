@@ -31,6 +31,11 @@ export interface PerioSummary {
   mobility: { tooth: string; grade: number }[];
   furcation: { tooth: string; degree: number }[];
   plaqueTeeth: number;
+  /**
+   * Full-mouth plaque score: teeth marked with plaque as a share of the teeth on the chart (percent, two decimals; one mark per tooth,
+   * a simplification of O'Leary's per-surface record). null while no tooth is marked: nothing marked cannot be told from "not assessed".
+   */
+  plaquePct: number | null;
   /** Teeth with a recession of 1 mm or more on either side. */
   recessionTeeth: number;
 }
@@ -102,6 +107,7 @@ export function summarizePerio(data: PerioChartData, teeth: readonly string[]): 
     mobility,
     furcation,
     plaqueTeeth,
+    plaquePct: plaqueTeeth > 0 ? pct(plaqueTeeth, teeth.length) : null,
     recessionTeeth,
   };
 }

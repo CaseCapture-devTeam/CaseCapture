@@ -182,7 +182,13 @@ const en = {
       perTooth: { missing: 'Missing', notCharted: 'Not charted (tooth chart)', present: 'Present', markMissing: 'Mark tooth {{tooth}} missing', markPresent: 'Mark tooth {{tooth}} present', mobility: 'Mobility', mobilityAria: 'Tooth {{tooth}} mobility grade {{grade}}', furcation: 'Furcation', furcationAria: 'Tooth {{tooth}} furcation degree {{degree}}', plaque: 'Plaque' },
       summary: { title: 'Summary', empty: 'Enter probing depths to see the summary.' },
       thirdMolars: 'Include third molars', skipHint: 'Teeth marked missing in the tooth chart are skipped.',
-      modifiers: { title: 'Optional: risk modifiers for the grade', hint: 'Used only to suggest a grade once the case is staged. The grade itself is your decision.', smoking: 'Smoking', diabetes: 'Diabetes' },
+      modifiers: { title: 'Optional: risk modifiers for the grade', hint: 'Used to suggest the grade. Leave them empty to use the Medical risk record of this case (smoker yes / no, HbA1c); set them to say how many cigarettes a day. The grade itself is your decision.', smoking: 'Smoking', diabetes: 'Diabetes' },
+      assess: {
+        title: 'Grade and extent', hint: 'The app suggests a grade and an extent and says why. Only what you confirm is saved and printed.',
+        boneLoss: 'Radiographic bone loss at the most affected tooth (% of the root length)', boneLossHint: 'Read on the radiograph, as a share of the root length. Divided by the age it gives the grade.',
+        teethLost: 'Teeth lost because of periodontitis', teethLostHint: 'Stage III counts 1 to 4 teeth, Stage IV 5 or more.',
+        modifiers: 'Risk modifiers read:', grade: 'Grade (progression)', extent: 'Extent and distribution',
+      },
     },
     pickTeeth: {
       choose: 'Choose teeth', edit: 'Change teeth', hintMany: 'Tap every tooth that applies, then confirm.', hintOne: 'Tap the tooth, then confirm.',

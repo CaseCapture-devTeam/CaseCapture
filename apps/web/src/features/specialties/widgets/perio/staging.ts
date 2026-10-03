@@ -6,13 +6,15 @@
  *  - Stage needs attachment loss. We only have it where the dentist entered recession (0 counts), as probing depth + recession.
  *    No recession → "Stage: needs CAL or bone-loss data" (the complexity factors found are listed, no stage is chosen).
  *    Some recession → "at least Stage X" as text, never as a chip. Recession on both sides of every probed tooth → a stage, and chips.
- *  - Grade is never derived. Smoking and diabetes (HbA1c) modifiers can only suggest a grade, and only once the case is staged.
+ *  - Grade is only ever PROPOSED (`grade.ts`: bone loss ÷ age, raised by smoking and HbA1c); the dentist confirms it and only that choice is stored and printed.
+ *    Until then the older text suggestion from the modifiers is shown, and only once the case is staged.
  *  - Extent counts teeth with a pocket of 4 mm or more (a proxy for "teeth involved", said so in the wording).
  */
-import { suggestionId, type L10n, type Sug, type Suggested } from '../schema';
+import { suggestionId, type L10n, type ReadContext, type Sug, type Suggested } from '../schema';
 import { MODIFIER_WORDS, PERIO_CHIPS, PERIO_MODIFIERS, PERIO_NORMS, PERIO_TEXT, PERIO_WORDS } from '../norms.perio';
 import { isInterdental, SITES, sideOfSite, type PerioChartData } from './model';
 import { pct, summarizePerio, type PerioSummary } from './summary';
+import { proposeExtent, proposeGrade, type ExtentReading, type GradeReading } from './grade';
 
 const NO_TEXT: L10n = { en: '', ar: '' };
 
@@ -21,7 +23,7 @@ export type CaseDefinition = 'none' | 'needsCal' | 'met' | 'notMet';
 export type StageState = 'notApplicable' | 'needsData' | 'atLeast' | 'derived';
 
 export interface Factor {
-  key: 'pd6' | 'furcation' | 'mobility';
+  key: 'pd6' | 'furcation' | 'mobility' | 'toothLoss';
   text: L10n;
   teeth: string[];
 }
@@ -41,11 +43,14 @@ export interface PerioAssessment {
   caseDefinition: CaseDefinition;
   stage: { state: StageState; stage?: 1 | 2 | 3; factors: Factor[]; text: L10n };
   grade: { modifier?: 'B' | 'C'; reasons: L10n[]; text: L10n };
+  /** The grade proposal (bone loss ÷ age, raised by the modifiers) and the extent proposal: the dentist confirms both. */
+  gradeProposal: GradeReading;
+  extentProposal: ExtentReading;
   /** Chips this chart suggests (problem list, plan, key findings). Stage and grade chips follow the rules above. */
   chips: Sug[];
 }
 
-export function assessPerio(data: PerioChartData, teeth: readonly string[], summary: PerioSummary = summarizePerio(data, teeth)): PerioAssessment {
+export function assessPerio(data: PerioChartData, teeth: readonly string[], summary: PerioSummary = summarizePerio(data, teeth), ctx?: ReadContext): PerioAssessment {
   const N = PERIO_NORMS;
   const probed = teeth.filter((t) => data.teeth[t]?.pd.some((v) => v !== null));
 
@@ -97,7 +102,9 @@ export function assessPerio(data: PerioChartData, teeth: readonly string[], summ
   if (fur.length) factors.push({ key: 'furcation', text: PERIO_TEXT.factorFurcation(fur), teeth: fur });
   const mob = summary.mobility.filter((m) => m.grade >= N.complexity.stage4Mobility).map((m) => m.tooth);
   if (mob.length) factors.push({ key: 'mobility', text: PERIO_TEXT.factorMobility(mob), teeth: mob });
-  const lifts3 = factors.some((f) => f.key === 'pd6' || f.key === 'furcation');
+  const lost = data.teethLost ?? 0;
+  if (lost >= N.toothLoss.stage3From) factors.push({ key: 'toothLoss', text: PERIO_TEXT.factorToothLoss(lost), teeth: [] });
+  const lifts3 = factors.some((f) => f.key === 'pd6' || f.key === 'furcation' || f.key === 'toothLoss');
 
   /* stage */
   let stage: PerioAssessment['stage'];
@@ -128,6 +135,8 @@ export function assessPerio(data: PerioChartData, teeth: readonly string[], summ
   }
   const modifier: 'B' | 'C' | undefined = caseDefinition === 'met' && grades.length ? (grades.includes('C') ? 'C' : 'B') : undefined;
   const grade = { modifier, reasons: modifier ? reasons : [], text: modifier ? PERIO_TEXT.gradeModifier(modifier, reasons) : PERIO_WORDS.gradeNeedsData };
+  const gradeProposal = proposeGrade(data, ctx);
+  const extentProposal = proposeExtent(summary);
 
   /* chips */
   const chips: Sug[] = [];
@@ -144,21 +153,25 @@ export function assessPerio(data: PerioChartData, teeth: readonly string[], summ
   if (gingival === 'gingivitisLocalized' || gingival === 'gingivitisGeneralized') chips.push(PERIO_CHIPS.gingivitis);
   if (data.smoking === 'light' || data.smoking === 'heavy') chips.push(PERIO_CHIPS.smoking);
   if (data.diabetes === 'controlled' || data.diabetes === 'uncontrolled') chips.push(PERIO_CHIPS.diabetes);
+  // The extent the dentist confirmed stands in for the chart's own count (a molar / incisor pattern has no plan wording of its own).
+  const planExtent = data.extentPattern ? (data.extentPattern.value === 'localized' ? 'Localized' : data.extentPattern.value === 'generalized' ? 'Generalized' : null) : extent ? (extent.kind === 'generalized' ? 'Generalized' : 'Localized') : null;
   if (stage.state === 'derived' && stage.stage) {
     chips.push(PERIO_CHIPS.stage(stage.stage));
-    if (extent) chips.push(PERIO_CHIPS.planStage(extent.kind === 'generalized' ? 'Generalized' : 'Localized', stage.stage));
+    if (planExtent) chips.push(PERIO_CHIPS.planStage(planExtent, stage.stage));
   }
-  if (modifier) chips.push(PERIO_CHIPS.grade(modifier));
+  // A grade the dentist confirmed gives its chip; until then only the modifier-based one (for a staged case) is offered.
+  if (data.grade) chips.push(PERIO_CHIPS.grade(data.grade.value as 'A' | 'B' | 'C'));
+  else if (modifier) chips.push(PERIO_CHIPS.grade(modifier));
   if (extent) chips.push(extent.kind === 'generalized' ? PERIO_CHIPS.srpFull : PERIO_CHIPS.srpQuad);
 
-  return { gingival, extent, attachment: { teethProbed: probed.length, teethWithRecession, complete, maxCal }, caseDefinition, stage, grade, chips };
+  return { gingival, extent, attachment: { teethProbed: probed.length, teethWithRecession, complete, maxCal }, caseDefinition, stage, grade, gradeProposal, extentProposal, chips };
 }
 
 
 /** The chips as the Clinical step's suggestion strip wants them (de-duplicated). */
-export function perioSuggestions(data: PerioChartData, teeth: readonly string[], specialty?: string): Suggested[] {
+export function perioSuggestions(data: PerioChartData, teeth: readonly string[], specialty?: string, ctx?: ReadContext): Suggested[] {
   const out = new Map<string, Suggested>();
-  for (const s of assessPerio(data, teeth).chips) {
+  for (const s of assessPerio(data, teeth, undefined, ctx).chips) {
     if (specialty && s.specialties && !s.specialties.includes(specialty)) continue;
     const id = suggestionId(s);
     if (!out.has(id)) out.set(id, { id, target: s.target, hint: s.hint === undefined ? [] : typeof s.hint === 'string' ? [s.hint] : [...s.hint], text: s.text, flag: !!s.flag, from: ['perio'] });

@@ -3,8 +3,9 @@
  * numbering the chart uses. Everything here follows `norms.perio.ts`; this file only arranges it.
  */
 import type { CaseRecord } from '@/domain/types';
-import { both, pick, type L10n, type Lang, type WidgetCell } from '../schema';
+import { both, pick, type L10n, type Lang, type ReadContext, type WidgetCell } from '../schema';
 import { PERIO_NORMS, PERIO_WORDS } from '../norms.perio';
+import { extentLabel, gradeLabel } from './grade';
 import { storedSystem } from '../teeth/model';
 import { NUMBERING_SYSTEMS, toothText, type NumberingSystem } from '../teeth/numbering';
 import type { PrintedChart } from '../teeth/printSvg';
@@ -39,9 +40,9 @@ export function perioContext(raw: unknown, c?: Pick<CaseRecord, 'widgets'>) {
 }
 
 /** The rows of the summary, in the order of the slide. Rows with nothing to say are left out. */
-export function summaryRows(data: PerioChartData, teeth: readonly string[], system: NumberingSystem): SummaryRow[] {
+export function summaryRows(data: PerioChartData, teeth: readonly string[], system: NumberingSystem, ctx?: ReadContext): SummaryRow[] {
   const s = summarizePerio(data, teeth);
-  const a = assessPerio(data, teeth, s);
+  const a = assessPerio(data, teeth, s, ctx);
   const num = (fdi: string) => toothText(fdi, system);
   const rows: SummaryRow[] = [];
   const row = (key: string, label: L10n, value: L10n, flag = false) => rows.push({ key, label, value, flag });
@@ -59,6 +60,9 @@ export function summaryRows(data: PerioChartData, teeth: readonly string[], syst
   if (s.furcation.length) row('furcation', both('Furcation involvement (degree)', 'إصابة التشعب (الدرجة)'), both(s.furcation.map((f) => `${num(f.tooth)}: ${ROMAN[f.degree]}`).join(' · ')), s.furcation.some((f) => f.degree >= 2));
   if (s.recessionTeeth > 0) row('recession', both('Gingival recession', 'انحسار اللثة'), both(`${s.recessionTeeth} teeth`, `${s.recessionTeeth} أسنان`));
   if (s.plaqueTeeth > 0) row('plaque', both('Teeth with plaque', 'أسنان عليها لويحة'), both(String(s.plaqueTeeth)));
+  if (s.plaquePct !== null) row('plaquePct', both('Full-mouth plaque score', 'نسبة اللويحة في الفم كله'), both(`${whole(s.plaquePct)}% (${s.plaqueTeeth} of ${s.teeth} teeth)`, `${whole(s.plaquePct)}% (${s.plaqueTeeth} من ${s.teeth} أسنان)`));
+  if (data.boneLossPct !== undefined) row('boneLoss', both('Radiographic bone loss (worst tooth)', 'فقد العظم الشعاعي (أسوأ سن)'), both(`${data.boneLossPct}% of the root length`, `${data.boneLossPct}% من طول الجذر`));
+  if (data.teethLost !== undefined && data.teethLost > 0) row('teethLost', both('Teeth lost to periodontitis', 'أسنان فُقدت بسبب التهاب دواعم السن'), both(String(data.teethLost)), true);
 
   if (s.sitesProbed > 0) {
     if (a.gingival === 'health') row('pattern', both('Gingival pattern', 'نمط اللثة'), PERIO_WORDS.health);
@@ -70,7 +74,14 @@ export function summaryRows(data: PerioChartData, teeth: readonly string[], syst
     if (a.caseDefinition === 'notMet') row('case', both('Periodontitis case definition', 'تعريف التهاب دواعم السن'), PERIO_WORDS.noCaseDefinition);
     if (a.stage.state !== 'notApplicable') row('stage', both('Stage', 'المرحلة (Stage)'), a.stage.text, a.stage.state === 'derived');
     for (const f of a.stage.factors) row(`factor.${f.key}`, both('Complexity factor', 'عامل تعقيد'), f.text);
-    if (a.caseDefinition === 'met') row('grade', both('Grade', 'الدرجة (Grade)'), a.grade.text);
+    if (a.caseDefinition === 'met' && !data.grade) row('grade', both('Grade', 'الدرجة (Grade)'), a.grade.text);
+  }
+  // What the dentist confirmed (the app only suggested it): printed whether or not the chart is complete.
+  if (data.extentPattern) row('extentPattern', both('Extent and distribution', 'الامتداد والتوزع'), extentLabel(data.extentPattern.value), data.extentPattern.value === 'generalized');
+  if (data.grade) {
+    const ratio = a.gradeProposal.ratio;
+    const label = gradeLabel(data.grade.value);
+    row('grade', both('Grade', 'الدرجة (Grade)'), ratio === undefined ? label : both(`${label.en} (bone loss ÷ age = ${ratio})`, `${label.ar} (فقد العظم ÷ العمر = ${ratio})`), data.grade.value === 'C');
   }
   return rows;
 }
