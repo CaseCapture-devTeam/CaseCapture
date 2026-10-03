@@ -138,6 +138,25 @@ const en = {
     calculated: 'Calculated', norm: 'Norm {{value}}', outOfRange: 'Enter a value between {{min}} and {{max}}.',
     filledCount: '{{filled}} of {{total}} filled', outsideNorm_one: '{{count}} outside the norm', outsideNorm_other: '{{count}} outside the norm',
     standard: 'Norms follow: {{name}}. They are adult values unless stated otherwise.', headline: 'Summary',
+    generalNorm: 'General norm', generalNormHint: 'This case has no matching sex or age, so the general value is used.',
+    normFor: 'Norm for {{who}}',
+    needs: 'Needs: {{items}}',
+    sets: {
+      title: 'Analyses to use', hint: 'Tap to switch an analysis on or off. A measurement that belongs to several analyses is entered once. Values of analyses you switch off are kept; they just stay out of the form and the export.',
+      aria: 'Analyses to use for this record',
+    },
+    proposal: {
+      suggested: 'Suggested: {{value}}, because {{reason}}', accept: 'Accept {{value}}', acceptedBadge: 'Accepted', yourChoice: 'Your choice',
+      overridden: 'You chose {{value}} instead of the suggestion ({{suggested}}). Only your choice is used.',
+      changed: 'The suggestion changed to {{value}}, because {{reason}}. Your value stays as you set it.',
+      needs: 'To get a suggestion, add: {{items}}', none: 'No suggestion for these values: choose the value yourself.',
+      hint: 'The app only suggests; the value you pick is the one that is saved and printed.',
+    },
+    flagged: {
+      title: 'Kept but not used', hint: 'These stored values do not fit this form (a number out of range, a choice that does not exist). They are kept exactly as they were and are left out of the readings and the export.',
+      range: '{{label}}: {{value}} is outside {{min}} to {{max}}', choice: '{{label}}: {{value}} is not an option of this form', format: '{{label}}: {{value}} could not be read', items: '{{label}}: entries kept aside: {{value}}',
+      remove: 'Remove {{label}}',
+    },
     suggested: {
       title: 'Suggested for this case', hint: 'Nothing is added until you tap a chip. You can undo it.',
       findings: 'Key findings', problem: 'Problem list · {{column}}', plan: 'Treatment plan · {{row}}',

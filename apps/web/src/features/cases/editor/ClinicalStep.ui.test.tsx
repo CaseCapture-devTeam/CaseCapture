@@ -6,6 +6,7 @@ import { getSpecialty, useEditor } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import { db, deleteUserDb, openUserDb } from '@/storage/db';
 import { $, $$, button, click, mount, setupDom, typeInto, unmount } from '@/features/specialties/widgets/ui.testkit';
+import { preloadEditors } from '@/features/specialties/widgets/editors';
 import { ClinicalStep } from './ClinicalStep';
 
 const events = async () => (await db.outbox.toArray()).filter((e) => e.type === 'feature_used');
@@ -24,6 +25,7 @@ function startCase(specialty = 'ortho', oldShape = false) {
 beforeAll(async () => {
   setupDom();
   await openUserDb('clinical-step-test');
+  await preloadEditors(); // the forms load on demand in the app; these tests render them straight away
 });
 afterAll(() => deleteUserDb('clinical-step-test'));
 beforeEach(async () => {

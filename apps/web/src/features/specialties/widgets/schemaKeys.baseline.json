@@ -1,0 +1,790 @@
+{
+  "ceph": {
+    "version": 1,
+    "fields": {
+      "anb": {
+        "kind": "computed"
+      },
+      "eLower": {
+        "kind": "number"
+      },
+      "eUpper": {
+        "kind": "number"
+      },
+      "fma": {
+        "kind": "number"
+      },
+      "impa": {
+        "kind": "number"
+      },
+      "interincisal": {
+        "kind": "number"
+      },
+      "lafh": {
+        "kind": "number"
+      },
+      "nla": {
+        "kind": "number"
+      },
+      "sna": {
+        "kind": "number"
+      },
+      "snb": {
+        "kind": "number"
+      },
+      "snmp": {
+        "kind": "number"
+      },
+      "u1sn": {
+        "kind": "number"
+      },
+      "wits": {
+        "kind": "number"
+      }
+    }
+  },
+  "orthoAnalysis": {
+    "version": 1,
+    "fields": {
+      "boltonAnterior": {
+        "kind": "number"
+      },
+      "boltonOverall": {
+        "kind": "number"
+      },
+      "canineL": {
+        "kind": "select",
+        "options": [
+          "I",
+          "II",
+          "II-half",
+          "III",
+          "III-half"
+        ]
+      },
+      "canineR": {
+        "kind": "select",
+        "options": [
+          "I",
+          "II",
+          "II-half",
+          "III",
+          "III-half"
+        ]
+      },
+      "crossbite": {
+        "kind": "toothPicker"
+      },
+      "crowdingL": {
+        "kind": "number"
+      },
+      "crowdingU": {
+        "kind": "number"
+      },
+      "habits": {
+        "kind": "select",
+        "options": [
+          "bruxism",
+          "digit",
+          "lip",
+          "mouth",
+          "nail",
+          "tongue"
+        ]
+      },
+      "midlineL": {
+        "kind": "number"
+      },
+      "midlineLSide": {
+        "kind": "select",
+        "options": [
+          "L",
+          "R"
+        ]
+      },
+      "midlineU": {
+        "kind": "number"
+      },
+      "midlineUSide": {
+        "kind": "select",
+        "options": [
+          "L",
+          "R"
+        ]
+      },
+      "molarL": {
+        "kind": "select",
+        "options": [
+          "I",
+          "II",
+          "II-half",
+          "III",
+          "III-half"
+        ]
+      },
+      "molarR": {
+        "kind": "select",
+        "options": [
+          "I",
+          "II",
+          "II-half",
+          "III",
+          "III-half"
+        ]
+      },
+      "openBite": {
+        "kind": "select",
+        "options": [
+          "anterior",
+          "none",
+          "posterior-both",
+          "posterior-left",
+          "posterior-right"
+        ]
+      },
+      "overbite": {
+        "kind": "number"
+      },
+      "overbitePct": {
+        "kind": "number"
+      },
+      "overjet": {
+        "kind": "number"
+      },
+      "spee": {
+        "kind": "number"
+      }
+    }
+  },
+  "implantSite": {
+    "version": 1,
+    "fields": {
+      "sites": {
+        "kind": "repeat",
+        "children": {
+          "tooth": {
+            "kind": "toothPicker"
+          },
+          "boneWidth": {
+            "kind": "number"
+          },
+          "boneHeight": {
+            "kind": "number"
+          },
+          "density": {
+            "kind": "select",
+            "options": [
+              "D1",
+              "D2",
+              "D3",
+              "D4"
+            ]
+          },
+          "keratinized": {
+            "kind": "number"
+          },
+          "mdSpace": {
+            "kind": "number"
+          },
+          "restSpace": {
+            "kind": "number"
+          },
+          "vitalStructure": {
+            "kind": "select",
+            "options": [
+              "ian",
+              "mental",
+              "nasal",
+              "none",
+              "sinus"
+            ]
+          },
+          "vitalDistance": {
+            "kind": "number"
+          },
+          "diameter": {
+            "kind": "number"
+          },
+          "length": {
+            "kind": "number"
+          },
+          "boneEachSide": {
+            "kind": "computed"
+          },
+          "clearance": {
+            "kind": "computed"
+          },
+          "betweenImplants": {
+            "kind": "number"
+          },
+          "lengthMargin": {
+            "kind": "computed"
+          },
+          "timing": {
+            "kind": "select",
+            "options": [
+              "delayed",
+              "earlyBone",
+              "earlySoft",
+              "immediate"
+            ]
+          },
+          "loading": {
+            "kind": "select",
+            "options": [
+              "conventional",
+              "early",
+              "immediate"
+            ]
+          },
+          "grafting": {
+            "kind": "select",
+            "options": [
+              "block",
+              "gbr",
+              "none",
+              "sinusCrestal",
+              "sinusLateral",
+              "socket"
+            ]
+          },
+          "restoration": {
+            "kind": "select",
+            "options": [
+              "bridge",
+              "cement",
+              "fullArch",
+              "overdenture",
+              "screw"
+            ]
+          },
+          "provisional": {
+            "kind": "select",
+            "options": [
+              "chairside",
+              "lab",
+              "none",
+              "removable"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "canals": {
+    "version": 1,
+    "fields": {
+      "teeth": {
+        "kind": "repeat",
+        "children": {
+          "tooth": {
+            "kind": "toothPicker"
+          },
+          "pulpal": {
+            "kind": "select",
+            "options": [
+              "aip",
+              "initiated",
+              "necrosis",
+              "normal",
+              "reversible",
+              "sip",
+              "treated"
+            ]
+          },
+          "periapical": {
+            "kind": "select",
+            "options": [
+              "aaa",
+              "aap",
+              "caa",
+              "normal",
+              "osteitis",
+              "sap"
+            ]
+          },
+          "rubberDam": {
+            "kind": "select",
+            "options": [
+              "no",
+              "yes"
+            ]
+          },
+          "visits": {
+            "kind": "number"
+          },
+          "restoration": {
+            "kind": "select",
+            "options": [
+              "composite",
+              "crown",
+              "onlay",
+              "postCore"
+            ]
+          },
+          "recall": {
+            "kind": "select",
+            "options": [
+              "12m",
+              "3m",
+              "6m"
+            ]
+          },
+          "canals": {
+            "kind": "repeat",
+            "children": {
+              "name": {
+                "kind": "text"
+              },
+              "refPoint": {
+                "kind": "text"
+              },
+              "wl": {
+                "kind": "number"
+              },
+              "maf": {
+                "kind": "number"
+              },
+              "taper": {
+                "kind": "select",
+                "options": [
+                  "02",
+                  "04",
+                  "06",
+                  "08",
+                  "10",
+                  "var"
+                ]
+              },
+              "system": {
+                "kind": "text"
+              },
+              "irrigation": {
+                "kind": "select",
+                "options": [
+                  "activation",
+                  "chx",
+                  "edta",
+                  "naocl",
+                  "saline"
+                ]
+              },
+              "medicament": {
+                "kind": "select",
+                "options": [
+                  "abx",
+                  "caoh",
+                  "chx",
+                  "none"
+                ]
+              },
+              "obturation": {
+                "kind": "select",
+                "options": [
+                  "carrier",
+                  "cwave",
+                  "lateral",
+                  "single",
+                  "warm"
+                ]
+              },
+              "sealer": {
+                "kind": "text"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "shade": {
+    "version": 1,
+    "fields": {
+      "bleaching": {
+        "kind": "select",
+        "options": [
+          "both",
+          "home",
+          "none",
+          "office"
+        ]
+      },
+      "bleachingNotes": {
+        "kind": "text"
+      },
+      "records": {
+        "kind": "repeat",
+        "children": {
+          "teeth": {
+            "kind": "toothPicker"
+          },
+          "shade": {
+            "kind": "text"
+          },
+          "stump": {
+            "kind": "text"
+          },
+          "translucency": {
+            "kind": "select",
+            "options": [
+              "high",
+              "low",
+              "medium"
+            ]
+          },
+          "characterisation": {
+            "kind": "text"
+          }
+        }
+      },
+      "system": {
+        "kind": "select",
+        "options": [
+          "classical",
+          "master3d",
+          "other"
+        ]
+      },
+      "target": {
+        "kind": "text"
+      }
+    }
+  },
+  "medicalRisk": {
+    "version": 1,
+    "fields": {
+      "allergies": {
+        "kind": "text"
+      },
+      "asa": {
+        "kind": "select",
+        "options": [
+          "I",
+          "II",
+          "III",
+          "IV",
+          "V",
+          "VI"
+        ]
+      },
+      "conditions": {
+        "kind": "select",
+        "options": [
+          "anticoagulant",
+          "antiresorptive",
+          "cardiac",
+          "diabetes",
+          "hypertension",
+          "immuno",
+          "pregnancy",
+          "smoking"
+        ]
+      },
+      "dia": {
+        "kind": "number"
+      },
+      "hba1c": {
+        "kind": "number"
+      },
+      "inr": {
+        "kind": "number"
+      },
+      "sys": {
+        "kind": "number"
+      },
+      "trimester": {
+        "kind": "select",
+        "options": [
+          "1",
+          "2",
+          "3"
+        ]
+      }
+    }
+  },
+  "pedoRisk": {
+    "version": 1,
+    "fields": {
+      "DMFT": {
+        "kind": "computed"
+      },
+      "ageGap": {
+        "kind": "computed"
+      },
+      "chronoAge": {
+        "kind": "number"
+      },
+      "dentalAge": {
+        "kind": "number"
+      },
+      "dmft": {
+        "kind": "computed"
+      },
+      "dp": {
+        "kind": "number"
+      },
+      "dt": {
+        "kind": "number"
+      },
+      "findings": {
+        "kind": "score",
+        "items": [
+          "cavities",
+          "plaque",
+          "whiteSpots"
+        ]
+      },
+      "fp": {
+        "kind": "number"
+      },
+      "frankl": {
+        "kind": "select",
+        "options": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ]
+      },
+      "ft": {
+        "kind": "number"
+      },
+      "mp": {
+        "kind": "number"
+      },
+      "mt": {
+        "kind": "number"
+      },
+      "protective": {
+        "kind": "score",
+        "items": [
+          "dentalHome",
+          "fluorideBrush",
+          "fluorideProfessional",
+          "fluorideWater"
+        ]
+      },
+      "riskFactors": {
+        "kind": "score",
+        "items": [
+          "bottleNight",
+          "caregiverCaries",
+          "dryMouth",
+          "limitedAccess",
+          "specialNeeds",
+          "sugarFrequent"
+        ]
+      },
+      "space": {
+        "kind": "text"
+      }
+    }
+  },
+  "smileDesign": {
+    "version": 1,
+    "fields": {
+      "buccalCorridor": {
+        "kind": "select",
+        "options": [
+          "average",
+          "minimal",
+          "wide"
+        ]
+      },
+      "gingivalDisplay": {
+        "kind": "number"
+      },
+      "incisorL": {
+        "kind": "number"
+      },
+      "incisorW": {
+        "kind": "number"
+      },
+      "midline": {
+        "kind": "number"
+      },
+      "proportionNote": {
+        "kind": "text"
+      },
+      "ratio": {
+        "kind": "computed"
+      },
+      "restDisplay": {
+        "kind": "number"
+      },
+      "rule": {
+        "kind": "select",
+        "options": [
+          "custom",
+          "golden",
+          "red"
+        ]
+      },
+      "smileLine": {
+        "kind": "select",
+        "options": [
+          "average",
+          "high",
+          "low"
+        ]
+      },
+      "zenithDiff": {
+        "kind": "number"
+      }
+    }
+  },
+  "tmdExam": {
+    "version": 1,
+    "fields": {
+      "assisted": {
+        "kind": "number"
+      },
+      "headache": {
+        "kind": "select",
+        "options": [
+          "none",
+          "other",
+          "temporal"
+        ]
+      },
+      "jointFamiliar": {
+        "kind": "select",
+        "options": [
+          "tmjL",
+          "tmjR"
+        ]
+      },
+      "jointPain": {
+        "kind": "select",
+        "options": [
+          "tmjL",
+          "tmjR"
+        ]
+      },
+      "lateralL": {
+        "kind": "number"
+      },
+      "lateralR": {
+        "kind": "number"
+      },
+      "maxOpening": {
+        "kind": "number"
+      },
+      "muscleFamiliar": {
+        "kind": "select",
+        "options": [
+          "masseterL",
+          "masseterR",
+          "temporalisL",
+          "temporalisR"
+        ]
+      },
+      "musclePain": {
+        "kind": "select",
+        "options": [
+          "masseterL",
+          "masseterR",
+          "temporalisL",
+          "temporalisR"
+        ]
+      },
+      "pain": {
+        "kind": "number"
+      },
+      "painFree": {
+        "kind": "number"
+      },
+      "parafunction": {
+        "kind": "select",
+        "options": [
+          "bruxism",
+          "clenching",
+          "gum",
+          "nails"
+        ]
+      },
+      "pattern": {
+        "kind": "select",
+        "options": [
+          "defL",
+          "defR",
+          "devL",
+          "devR",
+          "straight"
+        ]
+      },
+      "protrusive": {
+        "kind": "number"
+      },
+      "soundL": {
+        "kind": "select",
+        "options": [
+          "both",
+          "click",
+          "crepitus",
+          "none"
+        ]
+      },
+      "soundR": {
+        "kind": "select",
+        "options": [
+          "both",
+          "click",
+          "crepitus",
+          "none"
+        ]
+      }
+    }
+  },
+  "sleepScreen": {
+    "version": 1,
+    "fields": {
+      "advancement": {
+        "kind": "number"
+      },
+      "ahi": {
+        "kind": "number"
+      },
+      "bmi": {
+        "kind": "computed"
+      },
+      "ess": {
+        "kind": "number"
+      },
+      "height": {
+        "kind": "number"
+      },
+      "mallampati": {
+        "kind": "select",
+        "options": [
+          "I",
+          "II",
+          "III",
+          "IV"
+        ]
+      },
+      "neck": {
+        "kind": "number"
+      },
+      "stopbang": {
+        "kind": "score",
+        "items": [
+          "age",
+          "bmi",
+          "male",
+          "neck",
+          "observed",
+          "pressure",
+          "snoring",
+          "tired"
+        ]
+      },
+      "titration": {
+        "kind": "text"
+      },
+      "weight": {
+        "kind": "number"
+      }
+    }
+  }
+}

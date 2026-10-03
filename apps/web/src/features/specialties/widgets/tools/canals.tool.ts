@@ -2,9 +2,11 @@
  * The endodontic record (`canals`): one group per tooth, one nested group per canal. Terminology is the AAE consensus list; the
  * only numbers are a sanity range for the working length (a check on typing, not a norm). Every sentence the record shows is here.
  */
-import { both, type GroupNote, type L10n, type NumberField, type QuickAdd, type SelectField, type TextField, type ToothPickerField } from './schema';
-import { describeSections, plan, problem, type NormRow } from './normsKit';
-import { isPrimary, isUpper, isValidFdi, positionOf, toothType } from './teeth/numbering';
+import { both, type WidgetSchema, type GroupNote, type L10n, type NumberField, type QuickAdd, type SelectField, type TextField, type ToothPickerField } from '../schema';
+import { describeSections, plan, problem, type NormRow } from '../normsKit';
+import { isPrimary, isUpper, isValidFdi, positionOf, toothType } from '../teeth/numbering';
+import { schemaTool, type ClinicalTool } from '../tool';
+import { canalPages } from '../repeatPages';
 
 const AAE = 'AAE Consensus Conference Recommended Diagnostic Terminology, Glickman 2009 (J Endod 35:1619)';
 
@@ -246,7 +248,6 @@ const SEALER: TextField = { kind: 'text', key: 'sealer', label: both('Sealer', '
 export const CANAL_FIELDS = [NAME, REF_POINT, WORKING_LENGTH, MAF, TAPER, SYSTEM, IRRIGATION, MEDICAMENT, OBTURATION, SEALER] as const;
 export const TOOTH_FIELDS = [TOOTH, PULPAL, PERIAPICAL, RUBBER_DAM, VISITS, RESTORATION, RECALL] as const;
 
-
 /* ---------------------------------------------------------------- reviews of a tooth group */
 
 const canalsOf = (g: Record<string, unknown>): Record<string, unknown>[] => (Array.isArray(g.canals) ? (g.canals as Record<string, unknown>[]) : []);
@@ -351,3 +352,48 @@ export const CANAL_CONFIRM: { widget: 'canals'; item: string; question: string }
 export const CANAL_NORM_NOTES: Record<string, string> = {
   'canals.wl': 'The range 8–30 mm is a typing sanity check (stored range 5–35 mm), not a norm. Please confirm it suits your cases (primary teeth are short).',
 };
+
+/** A list of teeth, each with a list of canals (its fields are declared above). */
+export const CANALS_SCHEMA: WidgetSchema = {
+  id: 'canals',
+  version: 1,
+  title: both('Root canals', 'قنوات الجذور'),
+  slideTitle: both('Root canal treatment record', 'سجل علاج قنوات الجذور'),
+  standard: both('AAE diagnostic terminology; canal names follow Vertucci and the usual teaching', 'مصطلحات AAE التشخيصية؛ وأسماء القنوات حسب Vertucci والتدريس المعتاد'),
+  sections: [
+    {
+      id: 'teeth',
+      title: both('Treated teeth', 'الأسنان المعالجة'),
+      fields: [
+        {
+          kind: 'repeat',
+          key: 'teeth',
+          label: both('Treated teeth', 'الأسنان المعالجة'),
+          itemLabel: CANAL_TOOTH_ITEM,
+          max: 16,
+          heading: canalHeading,
+          review: (g) => canalReview(g),
+          fields: [
+            ...TOOTH_FIELDS,
+            {
+              kind: 'repeat',
+              key: 'canals',
+              label: both('Canals', 'القنوات'),
+              itemLabel: CANAL_ITEM,
+              max: 8,
+              heading: canalItemHeading,
+              quickAdd: canalQuickAdd,
+              fields: CANAL_FIELDS,
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+export const tool: ClinicalTool = schemaTool({
+  schema: CANALS_SCHEMA,
+  pages: canalPages,
+  norms: { title: 'Root canal record (`canals`)', order: 50, rows: CANAL_NORM_ROWS, confirm: CANAL_CONFIRM, notes: CANAL_NORM_NOTES },
+});

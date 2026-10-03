@@ -312,7 +312,9 @@ describe('repeat: lists of groups', () => {
 
   it('drops groups and values it cannot read, never throws, and keeps simple unknown keys', () => {
     const d = parseWidgetData(TOY_REPEAT, { sites: [5, 'x', null, [], { id: 'a b!', width: 'abc', diameter: 99, future: 'keep', deep: { no: 1 }, tooth: ['99'] }] });
-    expect(sites(d)).toEqual([{ id: 'g1', future: 'keep' }]);
+    // unknown keys of any shape survive; what a field cannot use is kept aside ("kept but flagged"), not dropped
+    expect(sites(d)).toEqual([{ id: 'g1', future: 'keep', deep: { no: 1 }, _flagged: { width: 'abc', diameter: 99, tooth: ['99'] } }]);
+    expect(d._flagged).toEqual({ sites: [5, 'x', null, []] });
     for (const junk of [{ sites: 'x' }, { sites: {} }, { sites: [] }, { sites: null }]) expect('sites' in parseWidgetData(TOY_REPEAT, junk)).toBe(false);
   });
 

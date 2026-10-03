@@ -112,3 +112,103 @@ export const TOY_REPEAT: WidgetSchema = {
     },
   ],
 };
+
+/**
+ * A schema for the engine's newer features: analysis sets (a measurement shared by two sets), a norm that depends on sex and age, a
+ * calculation that reads another tool and a choice of this tool, and a proposal. It follows the shape of the real ceph / ortho keys so
+ * the cross-tool tests can read the real tools. Never imported by app code.
+ */
+export const TOY_ENGINE: WidgetSchema = {
+  id: 'toyEngine',
+  version: 1,
+  title: both('Toy engine', 'محرك'),
+  slideTitle: both('Toy engine', 'محرك'),
+  sets: [
+    { id: 'steiner', label: both('Steiner', 'ستاينر'), fields: ['sna', 'snb', 'impa'] },
+    { id: 'tweed', label: both('Tweed', 'تويد'), fields: ['fma', 'impa'] },
+  ],
+  defaultSets: ['steiner'],
+  sections: [
+    {
+      id: 'meas',
+      title: both('Measurements', 'القياسات'),
+      fields: [
+        {
+          kind: 'number', key: 'sna', label: both('SNA', 'SNA'), unit: '°', min: 50, max: 110, norm: { mean: 82, sd: 2 },
+          bands: [{ at: 'high', label: both('Prognathic', 'بارز'), suggest: [{ target: 'problem', hint: 'Skeletal', text: 'Maxillary prognathism' }] }],
+        },
+        { kind: 'number', key: 'snb', label: both('SNB', 'SNB'), unit: '°', min: 50, max: 110, norm: { mean: 80, sd: 2 } },
+        {
+          kind: 'number', key: 'impa', label: both('IMPA', 'IMPA'), unit: '°', min: 60, max: 130,
+          norm: {
+            general: { mean: 90, sd: 5 },
+            rules: [
+              { ageTo: 12, norm: { mean: 95, sd: 6 } },
+              { sex: 'male', ageFrom: 18, norm: { mean: 92, sd: 5 } },
+              { sex: 'female', ageFrom: 18, norm: { mean: 88, sd: 5 } },
+            ],
+          },
+          bands: [{ at: 'high', label: both('Proclined lower incisors', 'قواطع سفلية بارزة'), suggest: [{ target: 'problem', hint: 'Dental', text: 'Proclined lower incisors' }] }],
+        },
+        { kind: 'number', key: 'fma', label: both('FMA', 'FMA'), unit: '°', min: 10, max: 50, norm: { mean: 25, sd: 3 } },
+        { kind: 'number', key: 'free', label: both('Always shown', 'دائم'), min: 0, max: 10 },
+      ],
+    },
+    {
+      id: 'classify',
+      title: both('Classification', 'التصنيف'),
+      fields: [
+        {
+          kind: 'select', key: 'molar', label: both('Molar', 'الرحى'),
+          options: [{ value: 'I', label: both('Class I', 'Class I'), tone: 'normal' }, { value: 'II', label: both('Class II', 'Class II'), tone: 'flag' }],
+        },
+        { kind: 'number', key: 'boneLoss', label: both('Bone loss', 'فقد العظم'), unit: 'mm', min: 0, max: 20 },
+        { kind: 'number', key: 'age', label: both('Age at diagnosis', 'العمر'), min: 1, max: 110 },
+        {
+          // the app proposes, the dentist confirms
+          kind: 'proposal', key: 'grade', label: both('Grade', 'الدرجة'),
+          options: [
+            { value: 'A', label: both('Grade A', 'الدرجة A'), tone: 'normal' },
+            { value: 'B', label: both('Grade B', 'الدرجة B') },
+            { value: 'C', label: both('Grade C', 'الدرجة C'), tone: 'flag' },
+          ],
+          inputs: { loss: { key: 'boneLoss', type: 'number' }, age: { key: 'age', type: 'number' } },
+          propose: (x) => {
+            const ratio = (x.loss as number) / (x.age as number);
+            const shown = Math.round(ratio * 100) / 100;
+            return { value: ratio < 0.25 ? 'A' : ratio <= 1 ? 'B' : 'C', reason: both(`bone loss / age = ${shown}`, `فقد العظم / العمر = ${shown}`) };
+          },
+        },
+        {
+          // reads two OTHER tools (ceph, orthoAnalysis) and a choice of this one
+          kind: 'computed', key: 'complexity', label: both('Complexity points', 'نقاط التعقيد'), min: 0, max: 100, from: [],
+          inputs: {
+            anb: { tool: 'ceph', key: 'anb', type: 'number', label: both('ANB (cephalometric analysis)', 'ANB (التحليل السيفالومتري)') },
+            snmp: { tool: 'ceph', key: 'snmp', type: 'number', label: both('SN–MP (cephalometric analysis)', 'SN–MP') },
+            overjet: { tool: 'orthoAnalysis', key: 'overjet', type: 'number', label: both('Overjet (orthodontic analysis)', 'البروز') },
+            molar: { key: 'molar', type: 'choice', optional: true },
+          },
+          compute: (_v, x) => {
+            const anb = x.anb as number;
+            const snmp = x.snmp as number;
+            const oj = x.overjet as number;
+            return (anb >= 6 ? 4 : 0) + (snmp >= 38 ? 2 : 0) + (oj > 3 ? 2 : 0) + (x.molar === 'II' ? 1 : 0);
+          },
+          bands: [
+            { when: { gte: 5 }, label: both('Complex', 'معقد'), tone: 'flag' },
+            { when: { gte: 0 }, label: both('Simple', 'بسيط'), given: (x) => x.molar !== 'II' },
+          ],
+        },
+        {
+          // DMFT-style count read from the tooth chart of the case
+          kind: 'computed', key: 'dmft', label: both('DMFT', 'DMFT'), min: 0, max: 32, from: [], readOnly: true,
+          inputs: { chart: { tool: 'teeth', key: 'chart', type: 'toothChart', label: both('Tooth chart', 'مخطط الأسنان') } },
+          compute: (_v, x) => {
+            const teeth = Object.values((x.chart as { teeth: Record<string, { status: string[] }> }).teeth);
+            return teeth.filter((t) => t.status.some((s) => s === 'caries' || s === 'missing' || s === 'restoration')).length;
+          },
+        },
+      ],
+    },
+  ],
+};

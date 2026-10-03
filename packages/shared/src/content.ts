@@ -78,21 +78,37 @@ export const CONTENT_SHOT_ICONS = [
 ] as const;
 export type ContentShotIcon = (typeof CONTENT_SHOT_ICONS)[number];
 
-/** Clinical widgets the app can show in the "Clinical" step (a widget id the app does not know is ignored). */
-export const KNOWN_WIDGET_IDS = [
-  'teeth',
-  'canals',
-  'perioChart',
-  'shade',
-  'medicalRisk',
-  'pedoRisk',
-  'smileDesign',
-  'implantSite',
-  'tmdExam',
-  'sleepScreen',
-  'orthoAnalysis',
-  'ceph',
-] as const;
+/** One clinical tool the owner can switch on for a specialty: its id (the key in a case's `widgets`) and how the console names it. */
+export interface WidgetCatalogueEntry {
+  id: string;
+  name: { en: string; ar: string };
+  help: { en: string; ar: string };
+}
+
+/**
+ * THE CATALOGUE of clinical tools the app can show in the "Clinical" step (a widget id the app does not know is ignored). To add a
+ * tool, add ONE line here and one file `tools/<id>.tool.ts` in the web app (see features/specialties/widgets/README.md); a test
+ * fails when the two disagree. Never rename or remove an id: stored cases and templates refer to it.
+ */
+export const WIDGET_CATALOGUE = [
+  { id: 'teeth', name: { en: 'Tooth chart', ar: 'مخطط الأسنان' }, help: { en: 'Mark teeth and their conditions.', ar: 'تحديد الأسنان وحالاتها.' } },
+  { id: 'canals', name: { en: 'Root canals', ar: 'قنوات الجذور' }, help: { en: 'Record canals and working lengths.', ar: 'تسجيل القنوات وأطوال العمل.' } },
+  { id: 'perioChart', name: { en: 'Gum chart', ar: 'مخطط اللثة' }, help: { en: 'Pocket depths and gum findings.', ar: 'أعماق الجيوب وموجودات اللثة.' } },
+  { id: 'shade', name: { en: 'Shade guide', ar: 'دليل درجات اللون' }, help: { en: 'Pick tooth shades.', ar: 'اختيار درجات لون الأسنان.' } },
+  { id: 'medicalRisk', name: { en: 'Medical risk', ar: 'المخاطر الطبية' }, help: { en: 'Medical history risk flags.', ar: 'علامات المخاطر في التاريخ الطبي.' } },
+  { id: 'pedoRisk', name: { en: 'Children’s risk', ar: 'مخاطر الأطفال' }, help: { en: 'Caries and behaviour risk for children.', ar: 'مخاطر النخر والسلوك عند الأطفال.' } },
+  { id: 'smileDesign', name: { en: 'Smile design', ar: 'تصميم الابتسامة' }, help: { en: 'Smile analysis measurements.', ar: 'قياسات تحليل الابتسامة.' } },
+  { id: 'implantSite', name: { en: 'Implant site', ar: 'موضع الزرعة' }, help: { en: 'Bone and site assessment.', ar: 'تقييم العظم وموضع الزرعة.' } },
+  { id: 'tmdExam', name: { en: 'Jaw joint exam', ar: 'فحص المفصل الفكي' }, help: { en: 'Jaw joint and muscle examination.', ar: 'فحص المفصل الفكي والعضلات.' } },
+  { id: 'sleepScreen', name: { en: 'Sleep screening', ar: 'فحص النوم' }, help: { en: 'Sleep apnoea screening questions.', ar: 'أسئلة فحص انقطاع النفس أثناء النوم.' } },
+  { id: 'orthoAnalysis', name: { en: 'Orthodontic analysis', ar: 'تحليل التقويم' }, help: { en: 'Bite and alignment analysis.', ar: 'تحليل الإطباق والاصطفاف.' } },
+  { id: 'ceph', name: { en: 'Cephalometric tracing', ar: 'تتبّع الأشعة السيفالومترية' }, help: { en: 'Cephalometric measurements.', ar: 'القياسات السيفالومترية.' } },
+] as const satisfies readonly WidgetCatalogueEntry[];
+
+export type KnownWidgetId = (typeof WIDGET_CATALOGUE)[number]['id'];
+
+/** Every tool id of the catalogue. */
+export const KNOWN_WIDGET_IDS: readonly KnownWidgetId[] = WIDGET_CATALOGUE.map((w) => w.id);
 
 /** The kinds of export design a plan can be given access to (keys of `exportAccess`). */
 export const EXPORT_ACCESS_KINDS = ['themes', 'designs', 'webStyles', 'fonts', 'motions', 'arranges', 'backgrounds', 'exportStyles'] as const;
@@ -110,7 +126,8 @@ export const CONTENT_LIMITS = {
   planRows: { min: 0, max: 15 },
   photoCats: { min: 1, max: 12 },
   shots: { max: 40 },
-  widgets: { max: 12 },
+  /** Tools one specialty may list. The catalogue holds well under this; the limit only stops a runaway document. */
+  widgets: { max: 60 },
   planCodes: { max: 50 },
 } as const;
 

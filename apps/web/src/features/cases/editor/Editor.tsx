@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'motion/react';
@@ -23,7 +23,8 @@ import { ColumnsStep } from './ColumnsStep';
 import { PlanStep } from './PlanStep';
 import { JustifyStep } from './JustifyStep';
 import { NotesStep } from './NotesStep';
-import { ClinicalStep } from './ClinicalStep';
+// The Clinical step and every clinical tool's form load on demand, the first time a case with clinical tools opens that step.
+const ClinicalStep = lazy(() => import('./ClinicalStep').then((m) => ({ default: m.ClinicalStep })));
 import { ExportStep } from './ExportStep';
 import { PendingBadge, PendingPhotosNotice } from '@/features/drive/PendingPhotos';
 
@@ -116,7 +117,11 @@ export default function Editor() {
     plan: <PlanStep />,
     justify: <JustifyStep />,
     steps: <ColumnsStep kind="steps" />,
-    clinical: <ClinicalStep />,
+    clinical: (
+      <Suspense fallback={<div className="grid min-h-40 place-items-center"><div className="size-6 animate-spin rounded-full border-2 border-line border-t-accent" /></div>}>
+        <ClinicalStep />
+      </Suspense>
+    ),
     notes: <NotesStep />,
     export: <ExportStep />,
   };

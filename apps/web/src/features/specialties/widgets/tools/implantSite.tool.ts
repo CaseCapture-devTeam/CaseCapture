@@ -3,8 +3,10 @@
  * The app describes the numbers; it does not plan the case. Every margin below has a named source, and the ones that are rules of
  * thumb rather than published limits are said so in the review notes ("please confirm").
  */
-import { both, type Band, type ComputedField, type GroupNote, type L10n, type NumberField, type SelectField, type ToothPickerField } from './schema';
-import { describeSections, plan, problem, type NormRow } from './normsKit';
+import { both, type WidgetSchema, type Band, type ComputedField, type GroupNote, type L10n, type NumberField, type SelectField, type ToothPickerField } from '../schema';
+import { describeSections, plan, problem, type NormRow } from '../normsKit';
+import { schemaTool, type ClinicalTool } from '../tool';
+import { implantPages } from '../repeatPages';
 
 const MISCH_2008 = 'Misch, Contemporary Implant Dentistry, 3rd ed. 2008';
 const MISCH_JUDY = 'Misch & Judy 1987 (Int J Oral Implantol 4:7–13)';
@@ -479,3 +481,27 @@ export const IMPLANT_NORM_NOTES: Record<string, string> = {
   'implantSite.keratinized': 'There is no consensus on a minimum; 2 mm is the figure most often cited. Please confirm.',
   'implantSite.diameter': 'Narrow / standard / wide limits differ between authors (for example narrow under 3.75 mm). Please confirm 3.5 mm and 5 mm.',
 };
+
+/** A list of planned sites, one group each (its fields are declared above). */
+export const IMPLANT_SCHEMA: WidgetSchema = {
+  id: 'implantSite',
+  version: 1,
+  title: both('Implant site', 'موضع الزرعة'),
+  slideTitle: both('Implant site plan', 'خطة مواضع الزرعات'),
+  standard: both('Misch bone divisions and density, ITI timing and loading consensus, and the safety margins named in each entry', 'تصنيف Misch لحجم العظم وكثافته، وإجماع ITI للتوقيت والتحميل، وهوامش الأمان المذكورة في كل بند'),
+  sections: [
+    {
+      id: 'sites',
+      title: IMPLANT_TITLE,
+      fields: [
+        { kind: 'repeat', key: 'sites', label: IMPLANT_TITLE, itemLabel: IMPLANT_ITEM, max: 16, heading: implantHeading, review: (g) => implantReview(g), fields: IMPLANT_SITE_FIELDS },
+      ],
+    },
+  ],
+};
+
+export const tool: ClinicalTool = schemaTool({
+  schema: IMPLANT_SCHEMA,
+  pages: implantPages,
+  norms: { title: 'Implant site record (`implantSite`)', order: 40, rows: IMPLANT_NORM_ROWS, confirm: IMPLANT_CONFIRM, notes: IMPLANT_NORM_NOTES },
+});

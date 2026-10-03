@@ -1,20 +1,5 @@
 /** Writes docs/clinical-norms.md from the norm files, so the document the owner signs off is always exactly what the app uses. */
-import { CEPH_STANDARD, CLINICAL_NORMS, CONFIRM_LIST, NORM_REVIEW_NOTES, type NormRow, type NormWidget } from './norms';
-
-/** The widgets in the order of the document, with their titles. */
-export const NORM_WIDGETS: readonly { id: NormWidget; title: string }[] = [
-  { id: 'ceph', title: 'Cephalometric analysis (`ceph`)' },
-  { id: 'orthoAnalysis', title: 'Orthodontic analysis (`orthoAnalysis`)' },
-  { id: 'perioChart', title: 'Periodontal chart (`perioChart`)' },
-  { id: 'implantSite', title: 'Implant site record (`implantSite`)' },
-  { id: 'canals', title: 'Root canal record (`canals`)' },
-  { id: 'shade', title: 'Shade guide (`shade`)' },
-  { id: 'medicalRisk', title: 'Medical risk (`medicalRisk`)' },
-  { id: 'pedoRisk', title: 'Children’s risk (`pedoRisk`)' },
-  { id: 'smileDesign', title: 'Smile design (`smileDesign`)' },
-  { id: 'tmdExam', title: 'Jaw joint exam (`tmdExam`)' },
-  { id: 'sleepScreen', title: 'Sleep screening (`sleepScreen`)' },
-];
+import { CLINICAL_NORMS, CONFIRM_LIST, NORM_INTROS, NORM_REVIEW_NOTES, NORM_WIDGETS, type NormRow } from './norms';
 
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
@@ -33,7 +18,7 @@ const noteFor = (r: NormRow): string | undefined => NORM_REVIEW_NOTES[`${r.widge
 export function renderNormsMarkdown(): string {
   const out: string[] = [];
   out.push('# Clinical norms and wording: for the owner’s review', '');
-  out.push('> **Status: NOT YET SIGNED OFF.** This file lists every number and every sentence the clinical widgets use to describe a reading. It is generated from `apps/web/src/features/specialties/widgets/norms*.ts` (a test fails if the two drift apart). Please read it as a dentist, mark anything you disagree with, and the numbers will be changed in those files.', '');
+  out.push('> **Status: NOT YET SIGNED OFF.** This file lists every number and every sentence the clinical widgets use to describe a reading. It is generated from `apps/web/src/features/specialties/widgets/tools/*.tool.ts` (a test fails if the two drift apart). Please read it as a dentist, mark anything you disagree with, and the numbers will be changed in those files.', '');
   out.push('## How the app uses these values', '');
   out.push(
     '- **Normal** is either `mean ± 1 SD` or a `low to high` range. A reading outside it is shown as **High** or **Low**; more than 2 SD (or more than one extra range-width) outside is shown as **marked**.',
@@ -45,7 +30,7 @@ export function renderNormsMarkdown(): string {
     '- The app **describes** the numbers; it does not diagnose. Where a classification needs information the form does not hold (a periodontal grade, for example), it says so instead of guessing.',
     '',
   );
-  out.push(`Cephalometric standard: ${CEPH_STANDARD.en}.`, '');
+  for (const line of NORM_INTROS) out.push(line, '');
 
   if (CONFIRM_LIST.length) {
     out.push('## Please confirm these first', '');

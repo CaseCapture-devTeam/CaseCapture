@@ -12,7 +12,7 @@ import { CEPH_KEYS, type CephKey } from '@/features/photos/cephParse';
 import { Button } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { CephReadDialog, type CephRead } from './CephReadDialog';
-import type { WidgetEditorProps } from './editors';
+import type { WidgetEditorProps } from './tool';
 import { parseWidgetData } from './schema';
 import { CEPH_SCHEMA } from './schemas';
 import { schemaEditor } from './SchemaWidgetEditor';

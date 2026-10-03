@@ -2,16 +2,20 @@
 import type { DeckContext } from '@/features/export/context';
 import { tokens } from '@/features/export/looks/tokens';
 import { WIDGET_DEFS, type WidgetPage, type WidgetTable } from './defs';
+import { readContextFor } from './registry';
 import { pick } from './schema';
 
 /** The widget data of a case. Old cases were saved before `widgets` existed, so it may be missing. */
 export const caseWidgets = (ctx: Pick<DeckContext, 'c'>): Record<string, unknown> => ctx.c.widgets ?? {};
 
+/** What a tool needs to tabulate this case: the case itself and the context of its patient (sex, age) and its other tools. */
+const exportCtx = (ctx: Pick<DeckContext, 'c'>) => ({ c: ctx.c, rc: readContextFor(ctx.c) });
+
 /** The table of one widget for this case, or null when the widget is unknown or has nothing to show. */
 export function widgetTable(ctx: DeckContext, id: string): WidgetTable | null {
   const w = WIDGET_DEFS[id];
   if (!w?.toTable) return null;
-  const t = w.toTable(caseWidgets(ctx)[id], ctx);
+  const t = w.toTable(caseWidgets(ctx)[id], exportCtx(ctx));
   return t.rows.length ? t : null;
 }
 
@@ -25,7 +29,7 @@ export function widgetPages(ctx: DeckContext, id: string): WidgetPage[] {
   if (!w) return [];
   const data = caseWidgets(ctx)[id];
   let pages: WidgetPage[];
-  if (w.pages) pages = w.pages(data, ctx);
+  if (w.pages) pages = w.pages(data, exportCtx(ctx));
   else {
     const t = widgetTable(ctx, id);
     pages = t ? [{ table: t, images: w.image ? [id] : undefined }] : [];

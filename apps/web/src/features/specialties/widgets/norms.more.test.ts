@@ -3,7 +3,11 @@ import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import { interpret, parseWidgetData, suggestions, toTable, type Field, type FieldStatus, type Lang } from './schema';
 import { WIDGET_SCHEMAS } from './schemas';
-import { cariesBand, canonicalShade, medicalReview, pediatricReview, sleepReview, tmdReview, bmiOf } from './norms.more';
+import { canonicalShade } from './tools/shade.tool';
+import { medicalReview } from './tools/medicalRisk.tool';
+import { cariesBand, pediatricReview } from './tools/pedoRisk.tool';
+import { tmdReview } from './tools/tmdExam.tool';
+import { sleepReview, bmiOf } from './tools/sleepScreen.tool';
 import { CLINICAL_NORMS, CONFIRM_LIST } from './norms';
 import { placementOf } from './suggest';
 import { catalogWidgetIds } from './testWidgets';
@@ -71,7 +75,9 @@ describe('shade guide', () => {
     const d = parseWidgetData(S.shade, { system: 'x', target: 'A2A2A2A2A2A2A2', records: [{ teeth: ['11', '99'], translucency: 'glass' }] });
     expect(d.system).toBeUndefined();
     expect((d.target as string).length).toBe(12);
-    expect(d.records).toEqual([{ id: 'g1', teeth: ['11'] }]);
+    // nothing is lost: what cannot be used is kept aside as "kept but flagged"
+    expect(d.records).toEqual([{ id: 'g1', teeth: ['11'], _flagged: { teeth: ['99'], translucency: 'glass' } }]);
+    expect(d._flagged).toEqual({ system: 'x', target: 'A2A2A2A2A2A2A2' }); // the over-long text is cut for the form, the full text is kept aside
   });
 });
 

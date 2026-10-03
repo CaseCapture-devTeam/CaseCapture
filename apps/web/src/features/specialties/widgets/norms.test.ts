@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
-import { CLINICAL_NORMS, CEPH_SECTIONS, ORTHO_SECTIONS, crossbiteReading } from './norms';
+import { CLINICAL_NORMS } from './norms';
+import { CEPH_SECTIONS } from './tools/ceph.tool';
+import { ORTHO_SECTIONS, crossbiteReading } from './tools/orthoAnalysis.tool';
 import { renderNormsMarkdown } from './normsDoc';
 import { interpret, suggestions, type Field, type FieldStatus } from './schema';
 import { CEPH_SCHEMA, ORTHO_SCHEMA } from './schemas';
@@ -266,7 +268,7 @@ describe('wording is complete', () => {
 describe('docs/clinical-norms.md', () => {
   const file = join(__dirname, '../../../../../../docs/clinical-norms.md');
 
-  it('is exactly what norms.ts says (run with UPDATE_NORMS_DOC=1 to rewrite it after changing a norm)', () => {
+  it('is exactly what the tool files say (run with UPDATE_NORMS_DOC=1 to rewrite it after changing a norm)', () => {
     const expected = renderNormsMarkdown();
     if (process.env.UPDATE_NORMS_DOC === '1') writeFileSync(file, expected, 'utf8');
     expect(existsSync(file), 'docs/clinical-norms.md is missing: run the tests with UPDATE_NORMS_DOC=1').toBe(true);
