@@ -1,14 +1,24 @@
 /**
- * The CURRENT readers (the ceph-value reader and the patient-header reader as they are in the app today) run on the Node harness:
+ * The CURRENT readers (the ceph-value reader and the patient reader as they are in the app today) run on the Node harness:
  * same pass plans, same parsers, same engine; only the picture preparation uses sharp instead of a canvas. They are the baseline the
  * rewritten readers are measured against.
+ *
+ * Patient half: this is the REWRITTEN reader (`readPatient`: geometry-based key-value extraction over the shared reader core). The
+ * reader it replaced scored 18 of 28 fields correct (64%), 2 wrong, 8 missing, 1 spurious on the 8 xray-* fixtures (name 5/8,
+ * dob 5/7, gender 3/6, fileNo 2/4, age 3/3; 8.1 s and 6.0 engine passes per picture on average): that was the printed baseline.
  */
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { scanCephImage } from '../../src/features/photos/cephRead';
 import type { CephParse } from '../../src/features/photos/cephParse';
-import { scanImagesForPatient, type RegionRenderer } from '../../src/features/photos/ocr';
+import { readPatient, type PatientReadResult, type ReadPatientOptions, type ReadSource } from '../../src/features/photos/ocr';
+import type { RegionRenderer } from '../../src/features/photos/ocr';
 import { planScale, regionRect } from '../../src/features/photos/ocrImage';
-import type { PatientReading } from '../../src/features/photos/ocrParse';
 import { ocrSessionOn } from '../../src/features/photos/ocrSession';
+import { openDocument } from '../../src/features/reader/open';
+import { adaptPdfDocument, pagesFromPdfDoc } from '../../src/features/reader/pdf';
+import type { DocPage } from '../../src/features/reader/types';
 import { blobOfFile, nodeEngine } from './harness';
 import { createNodeRaster } from './nodeRaster';
 
@@ -42,10 +52,50 @@ export async function runCurrentCeph(path: string): Promise<CurrentRun<CephParse
   return { result, ms: performance.now() - t0, passes: [...engine.calls] };
 }
 
-export async function runCurrentPatient(path: string): Promise<CurrentRun<PatientReading | null>> {
+// ---- patient ----------------------------------------------------------------------------------------------------------------
+
+/** A text-layer PDF read under Node (pdf.js without a canvas: a scanned page is reported, not painted). */
+async function readPdfBytes(data: ArrayBuffer): Promise<DocPage[]> {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const worker = createRequire(import.meta.url).resolve('pdfjs-dist/legacy/build/pdf.worker.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(worker).href;
+  const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)), verbosity: 0 });
+  const doc = await task.promise;
+  return pagesFromPdfDoc(adaptPdfDocument(doc, () => task.destroy()), {
+    paint: async () => {
+      throw new Error('scanned PDF pages are not supported by the Node harness');
+    },
+  });
+}
+
+/** What the app's own `readPatient` is given in the browser (file opener, canvas raster, the shared engine), over Node. */
+export function patientNodeDeps(): NonNullable<ReadPatientOptions['deps']> {
+  return {
+    engine: nodeEngine(),
+    createRaster: async (blob) => createNodeRaster(new Uint8Array(await blob.arrayBuffer())),
+    open: (file, name) =>
+      openDocument(file, name, {
+        createRaster: async (blob) => createNodeRaster(new Uint8Array(await blob.arrayBuffer())),
+        readPdf: readPdfBytes,
+      }),
+  };
+}
+
+/** The harness's reading date: fixtures were written for this day (ages are worked out against it). */
+export const HARNESS_NOW = new Date('2026-10-03T00:00:00Z');
+
+/** One fixture or sample file as the right kind of source (a picture, a PDF, a DICOM file or text). */
+export function sourceOfPath(path: string): ReadSource {
+  const bytes = new Uint8Array(readFileSync(path));
+  const name = path.split(/[\\/]/).pop();
+  if (/\.(png|jpe?g|webp)$/i.test(path)) return { kind: 'photo', blob: new Blob([bytes]), name };
+  return { kind: 'file', file: new Blob([bytes]), name };
+}
+
+export async function runCurrentPatient(path: string, options: ReadPatientOptions = {}): Promise<CurrentRun<PatientReadResult>> {
   const engine = nodeEngine();
   engine.reset();
   const t0 = performance.now();
-  const result = await scanImagesForPatient([blobOfFile(path)], { session: ocrSessionOn(engine, 'eng'), open: nodeOpenImage }, { now: new Date('2026-01-01T00:00:00Z') });
+  const result = await readPatient([sourceOfPath(path)], { now: HARNESS_NOW, deps: patientNodeDeps(), ...options });
   return { result, ms: performance.now() - t0, passes: [...engine.calls] };
 }
