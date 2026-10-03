@@ -6,7 +6,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { stripClinicalDocsPlugin } from './vite.stripClinicalDocs';
 import { ocrAssetsPlugin } from './vite.ocrAssets';
-import { PDF_GLOB_IGNORES, isPdfRuntimeAsset } from './vite.pdfAssets';
+import { PDF_GLOB_IGNORES, pdfRuntimeMatch } from './vite.pdfAssets';
 
 const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
@@ -34,7 +34,8 @@ export default defineConfig({
         globIgnores: ['ocr/**', ...PDF_GLOB_IGNORES],
         runtimeCaching: [
           {
-            urlPattern: ({ url }: { url: URL }) => isPdfRuntimeAsset(url.pathname),
+            // the function's text is copied into the worker: it must not call anything from this file (see vite.pdfAssets.ts)
+            urlPattern: pdfRuntimeMatch,
             handler: 'CacheFirst',
             options: {
               cacheName: 'pdf-arabic',

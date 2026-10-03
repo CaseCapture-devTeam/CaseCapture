@@ -53,10 +53,15 @@ export interface PdfOptions {
   loadFont?: (file: ArabicFontFile) => Promise<Uint8Array>;
 }
 
+/** What the dentist reads when the Arabic PDF could not be made because its font did not load. */
+export const ARABIC_FONT_FAILED = 'The Arabic font for the PDF could not be loaded. Connect to the internet once and try again.';
+
 export interface PdfResult {
   bytes: Uint8Array;
   /** Things that did not come out as drawn (a character no font has, a picture that could not be embedded, a failed op). Empty when all is well. */
   warnings: string[];
+  /** The Arabic font was needed but could not be loaded (no internet the first time): the Arabic text came out as "?". */
+  arabicFontFailed?: boolean;
 }
 
 async function defaultLoadFont(file: ArabicFontFile): Promise<Uint8Array> {
@@ -109,6 +114,7 @@ export async function renderPdf(rec: Recorder, opts: PdfOptions = {}): Promise<P
   // Arabic: fetched and embedded only when some text needs it.
   let ArR: Font | null = null;
   let ArB: Font | null = null;
+  let arabicFontFailed = false;
   const need = arabicWeightsNeeded(rec);
   if (need.regular || need.bold) {
     try {
@@ -121,6 +127,7 @@ export async function renderPdf(rec: Recorder, opts: PdfOptions = {}): Promise<P
       if (!ArR) ArR = ArB;
       if (!ArB) ArB = ArR;
     } catch (e) {
+      arabicFontFailed = true;
       warn(`The Arabic font could not be loaded (${String((e as Error)?.message ?? e)}): Arabic text is shown as "?".`);
     }
   }
@@ -400,7 +407,7 @@ export async function renderPdf(rec: Recorder, opts: PdfOptions = {}): Promise<P
       }
     }
   }
-  return { bytes: await doc.save(), warnings };
+  return { bytes: await doc.save(), warnings, ...(arabicFontFailed ? { arabicFontFailed } : {}) };
 }
 
 /**
@@ -422,9 +429,14 @@ function row0Sum(colW: number[], nC: number, totalW: number): number {
   return s > 0 ? s : totalW;
 }
 
-/** The PDF bytes only (what the export step wants). Problems are reported on the console; use `renderPdf` to get them as a list. */
+/**
+ * The PDF bytes only (what the export step wants). Problems are reported on the console; use `renderPdf` to get them as a list.
+ * An Arabic PDF whose font could not be loaded is NOT handed back: a file with "?" instead of the patient's Arabic text must not be
+ * delivered as if it were fine, so this fails with a message the dentist can act on (the export step shows it and the other files still come out).
+ */
 export async function renderPdfBytes(rec: Recorder, opts: PdfOptions = {}): Promise<Uint8Array> {
-  const { bytes, warnings } = await renderPdf(rec, opts);
+  const { bytes, warnings, arabicFontFailed } = await renderPdf(rec, opts);
+  if (arabicFontFailed) throw new Error(ARABIC_FONT_FAILED);
   if (warnings.length) console.warn('[pdf export]', warnings);
   return bytes;
 }
