@@ -201,3 +201,12 @@ describe('slides and the web page', () => {
     expect(WIDGET_DEFS.caseComplexity.isFilled({})).toBe(false);
   });
 });
+
+describe('wording that follows the ABO scoring sheet exactly', () => {
+  it('a gap between the upper central incisors counts from 2 mm (the sheet reads “≥ 2.0 mm”), a midline difference from 3 mm', () => {
+    const text = JSON.stringify(COMPLEXITY_SCHEMA);
+    expect(text).toContain('a gap of 2 mm or more between the upper central incisors');
+    expect(text).not.toContain('a gap over 2 mm');
+    expect(text).toContain('midline difference of 3 mm or more');
+  });
+});

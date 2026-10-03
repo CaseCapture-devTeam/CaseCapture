@@ -149,7 +149,7 @@ const AHI: NumberField = {
     { when: { lt: Z.ahi.mildFrom }, label: both('Within the normal range (under 5)', 'ضمن المعدل الطبيعي (أقل من 5)'), tone: 'normal' },
     { when: { gte: Z.ahi.mildFrom, lt: Z.ahi.moderateFrom }, label: both('Mild obstructive sleep apnoea (5 to under 15)', 'انقطاع نفس انسدادي خفيف (5 إلى أقل من 15)'), tone: 'high', suggest: [plan('Diagnosis', 'Mild OSA')] },
     { when: { gte: Z.ahi.moderateFrom, lt: Z.ahi.severeFrom }, label: both('Moderate obstructive sleep apnoea (15 to under 30)', 'انقطاع نفس انسدادي متوسط (15 إلى أقل من 30)'), tone: 'high', suggest: [plan('Diagnosis', 'Moderate OSA')] },
-    { when: { gte: Z.ahi.severeFrom }, label: both('Severe (30 or more): CPAP is usually first-line; an oral appliance is considered when it is not tolerated', 'شديد (30 فأكثر): يكون CPAP عادةً الخيار الأول؛ ويُنظر في الجهاز الفموي إذا لم يُتحمل'), tone: 'flag', suggest: [plan('Diagnosis', 'Severe OSA (CPAP intolerant)')] },
+    { when: { gte: Z.ahi.severeFrom }, label: both('Severe (30 or more): CPAP is usually first-line; an oral appliance is considered when it is not tolerated', 'شديد (30 فأكثر): يكون CPAP عادةً الخيار الأول؛ ويُنظر في الجهاز الفموي إذا لم يُتحمل'), tone: 'flag', suggest: [plan('Diagnosis', 'Severe OSA (AHI >= 30)')] },
   ],
 };
 const ADVANCEMENT: NumberField = { kind: 'number', key: 'advancement', abbr: 'Advancement', label: both('Appliance advancement (now)', 'تقدّم الجهاز (الآن)'), unit: 'mm', min: 0, max: 15, step: 0.5, source: 'Standard record item' };

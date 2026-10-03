@@ -3,7 +3,8 @@
  * highest code with the suggested next step. A SCREEN, not a diagnosis. The codes and the guidance follow the British Society of
  * Periodontology (BSP, Basic Periodontal Examination guidelines, January 2019); the sentences are the app's own.
  */
-import { both, type ComputedField, type L10n, type SelectField, type WidgetSchema } from '../schema';
+import { both, type ComputedField, type GroupNote, type L10n, type ReadContext, type SelectField, type WidgetSchema } from '../schema';
+import { parseToothChart } from '../teeth/model';
 import { describeSections, plan, problem, type NormRow } from '../normsKit';
 import { schemaTool, type ClinicalTool } from '../tool';
 
@@ -55,7 +56,7 @@ const sextantField = (key: string, label: L10n): SelectField => ({
   abbr: key.toUpperCase(),
   label,
   source: BSP,
-  docRules: ['Record the highest code found in the sextant. A sextant needs at least 2 teeth to be recorded; leave it empty when it has fewer. Third molars are left out unless a first or second molar is missing.'],
+  docRules: ['Record the highest code found in the sextant. A sextant needs at least 2 teeth to be recorded; leave it empty when it has fewer. Third molars are left out unless a first or second molar is missing.', 'This is the adult BPE. Under 18 the BSP gives a separate, simplified method in its own document; and the BPE is not used around implants (4 or 6-point pocket charting is used there). A quiet prompt says so when the case shows it.'],
   options: BPE_CODES.map((c) => ({ value: String(c.code), label: c.meaning, tone: c.code === 0 ? ('normal' as const) : c.code >= 3 ? ('flag' as const) : undefined })),
 });
 
@@ -99,12 +100,45 @@ const HIGHEST: ComputedField = {
   ],
 };
 
+/**
+ * Quiet prompts (form only, never on a slide), both from the BSP 2019 guidance (read in the PDF):
+ *  - under 18 the BSP has a separate, simplified document for younger patients: this form is the adult BPE;
+ *  - the BPE should not be used around implants (4 or 6-point pocket charting is used there).
+ */
+export function bpeReview(_data: Record<string, unknown>, ctx?: ReadContext): readonly GroupNote[] {
+  const notes: GroupNote[] = [];
+  const age = ctx?.patient?.ageYears;
+  if (age !== undefined && age < 18) {
+    notes.push({
+      key: 'under18',
+      tone: 'info',
+      text: both(
+        'Under 18 the BSP uses a separate, simplified BPE (its own document for younger patients): this form is the adult BPE, so read the codes with that in mind',
+        'دون 18 سنة تعتمد BSP فحص BPE مبسطًا ومستقلًا (في وثيقة خاصة بالمرضى الأصغر سنًا): هذا النموذج هو BPE للبالغين، فاقرأ الرموز بناءً على ذلك',
+      ),
+    });
+  }
+  const chart = ctx?.external?.('teeth', 'chart');
+  if (chart && typeof chart === 'object' && Object.values(parseToothChart(chart).teeth).some((t) => t.status.includes('implant'))) {
+    notes.push({
+      key: 'implants',
+      tone: 'info',
+      text: both(
+        'The BSP says the BPE is not used around implants: probe an implant with a 4 or 6-point pocket chart instead, and leave it out of the sextant code',
+        'تقول BSP إن BPE لا يُستعمل حول الزرعات: افحص الزرعة بمخطط جيوب بأربع أو ست نقاط، واتركها خارج رمز السدس',
+      ),
+    });
+  }
+  return notes;
+}
+
 export const BPE_SCHEMA: WidgetSchema = {
   id: 'bpeScreen',
   version: 1,
   title: both('Gum screening (BPE)', 'فحص اللثة السريع (BPE)'),
   slideTitle: both('Periodontal screening (BPE)', 'فحص اللثة السريع (BPE)'),
-  standard: both('BSP Basic Periodontal Examination 2019, in the app’s own words', 'الفحص اللثوي الأساسي BPE من BSP 2019 بصياغة مستقلة'),
+  standard: both('BSP Basic Periodontal Examination 2019, in the app’s own words (adult BPE; a separate simplified BPE applies under 18; not used around implants)', 'الفحص اللثوي الأساسي BPE من BSP 2019 بصياغة مستقلة (BPE للبالغين؛ ويُطبَّق BPE مبسط ومستقل دون 18 سنة؛ ولا يُستعمل حول الزرعات)'),
+  review: bpeReview,
   sections: [
     { id: 'sextants', title: both('Code of each sextant', 'رمز كل سدس'), fields: SEXTANTS.map((s) => sextantField(s.key, s.label)) },
     { id: 'result', title: both('Result', 'النتيجة'), fields: [FURCATION, HIGHEST] },
@@ -126,11 +160,12 @@ export const tool: ClinicalTool = schemaTool({
         normal: '',
         rules: BPE_CODES.map((c) => rule(`code ${c.code}`, `${c.meaning.en} → ${c.next.en}`, c.code === 0 ? 'normal' : c.code >= 3 ? 'flag' : '', c.code === 1 ? ['Problem · Findings: Gingivitis'] : c.code === 2 ? ['Problem · Findings: Calculus'] : c.code >= 3 ? ['Plan · Diagnosis: Periodontal disease'] : [])),
         source: BSP,
-        notes: ['The BSP says the BPE is for screening and must not be used to diagnose or to monitor the response to treatment. The chip “Periodontal disease” for codes 3 and 4 is only a working label until the 6-point chart is done.'],
+        notes: ['The BSP says the BPE is for screening and must not be used to diagnose or to monitor the response to treatment. Two caveats from the same BSP 2019 text: the BPE is not used around implants (4 or 6-point pocket charting is), and younger patients (under 18) have a separate BSP document, so this adult form carries a quiet prompt for them. The chip “Periodontal disease” for codes 3 and 4 is only a working label until the 6-point chart is done.'],
       } satisfies NormRow,
     ],
     confirm: [
       { item: 'BPE wording and next steps', question: 'Each code (0 to 4 and *) is described in the app’s own words with the next step of the BSP 2019 guidance (record at every routine exam for 0–2; 6-point chart of the sextant for 3; of the whole mouth for 4; consider referral for 4 and *). The BSP text is copyrighted and was not copied. Agree with the wording?' },
+      { item: 'BPE under 18 and around implants', question: 'The BSP 2019 text says younger patients (under 18) follow a separate BSP document and that the BPE is not used around implants (4 or 6-point charting instead). This form is the adult BPE: it shows a quiet prompt for a patient under 18 and when the tooth chart has an implant. Should the form instead switch to a simplified under-18 version (I have not read that BSP document)?' },
       { item: 'BPE chips', question: 'Code 1 suggests “Gingivitis”, code 2 “Calculus”, codes 3–4 the plan “Periodontal disease”. The BSP says BPE is a screen, not a diagnosis: should codes 3–4 offer a chip at all?' },
     ],
   },

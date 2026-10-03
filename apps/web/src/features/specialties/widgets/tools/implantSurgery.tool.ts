@@ -58,7 +58,7 @@ const ISQ: NumberField = {
   step: 1,
   decimals: 0,
   source: ISQ_SOURCE,
-  docRules: [`Under ${N.isq.medium} = low stability, ${N.isq.medium} to ${N.isq.high} = medium, over ${N.isq.high} = high. Low stability suggests the "Delayed / conventional" loading chip.`],
+  docRules: [`Under ${N.isq.medium} = low stability, ${N.isq.medium} to ${N.isq.high} = medium, over ${N.isq.high} = high. Low stability suggests the "Delayed / conventional" loading chip. Exactly ${N.isq.high} counts as medium here; sources word the boundary differently (high “above 70” versus “70 or more”), so it is listed for the owner to confirm.`],
   bands: [
     { when: { lt: N.isq.medium }, label: both('ISQ under 60: low stability', 'ISQ أقل من 60: ثبات منخفض'), tone: 'flag', suggest: [plan('Loading protocol', 'Delayed / conventional')] },
     { when: { gte: N.isq.medium, lte: N.isq.high }, label: both('ISQ 60 to 70: medium stability', 'ISQ من 60 إلى 70: ثبات متوسط') },
@@ -127,7 +127,7 @@ export const SURGERY_NORM_ROWS: NormRow[] = describeSections('implantSurgery', [
 
 export const SURGERY_CONFIRM: { widget: 'implantSurgery'; item: string; question: string }[] = [
   { widget: 'implantSurgery', item: 'Insertion torque', question: 'Marked "low" under 35 Ncm, the figure most often used as the limit for immediate loading (protocols range from 20 to 45 Ncm). Keep 35, or use your own figure?' },
-  { widget: 'implantSurgery', item: 'ISQ bands', question: 'Under 60 low (suggests delayed loading), 60 to 70 medium, over 70 high. The bands are the commonly quoted ones; the original paper was not opened. Agree?' },
+  { widget: 'implantSurgery', item: 'ISQ bands', question: 'Under 60 low (suggests delayed loading), 60 to 70 medium, over 70 high. The bands are the commonly quoted ones (the Osstell scale, as a web search result states it: high stability above 70, medium 60 to 69, low under 60; its own page could not be opened here). That wording leaves exactly 70 unassigned: the app counts 70 as medium (“60 to 70”), a source that says “70 or more is high” would count it as high. Which do you want for exactly 70?' },
   { widget: 'implantSurgery', item: 'Bone quality scales', question: 'Misch D1 to D4 and Lekholm & Zarb quality 1 to 4 (wording ours); D4 and quality 4 suggest delayed loading. Agree?' },
 ];
 

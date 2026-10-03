@@ -131,3 +131,13 @@ describe('caries risk chips land in the restorative and general specialties', ()
     expect(cariesReview({})).toEqual([]);
   });
 });
+
+describe('the always-high factors: the text and the code agree (three, as ICCMS names them)', () => {
+  it('exactly three risk items carry the always-high weight, and the doc text says three', () => {
+    const risk = (CARIES_RISK_SCHEMA.sections.flatMap((s) => s.fields).find((f) => f.key === 'riskFactors') ?? {}) as { items?: { key: string; weight?: number }[]; docRules?: string[] };
+    const heavy = (risk.items ?? []).filter((i) => (i.weight ?? 1) > 1).map((i) => i.key);
+    expect(heavy).toEqual(['radiation', 'dryMouth', 'pufa']);
+    expect(risk.docRules!.join(' ')).toContain('The three factors marked');
+    expect(risk.docRules!.join(' ')).not.toContain('four');
+  });
+});

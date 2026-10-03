@@ -3,7 +3,7 @@ import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import { placementOf } from '../suggest';
 import { interpret, parseWidgetData, suggestions, toTable } from '../schema';
-import { BPE_CODES, BPE_SCHEMA, SEXTANTS } from './bpeScreen.tool';
+import { BPE_CODES, BPE_SCHEMA, SEXTANTS, bpeReview } from './bpeScreen.tool';
 
 const highest = (d: Record<string, unknown>) => interpret(BPE_SCHEMA, d).fields.highest;
 
@@ -80,5 +80,34 @@ describe('periodontal screening (BPE, BSP 2019)', () => {
     const ar = toTable(BPE_SCHEMA, d, 'ar');
     expect(ar.head[0]).toBe('القياس');
     expect(JSON.stringify(ar.rows)).toContain('العلوي الأمامي');
+  });
+});
+
+describe('BPE caveats from the BSP 2019 text: under 18 and implants (quiet prompts)', () => {
+  const ctxWith = (ageYears?: number, chart?: unknown) => ({ patient: { ageYears }, external: (tool: string, key: string) => (tool === 'teeth' && key === 'chart' ? chart : undefined) }) as never;
+
+  it('a patient under 18 gets the simplified-BPE note; an adult or an unknown age does not', () => {
+    expect(bpeReview({}, ctxWith(12)).map((n) => n.key)).toEqual(['under18']);
+    expect(bpeReview({}, ctxWith(17.9)).map((n) => n.key)).toEqual(['under18']);
+    expect(bpeReview({}, ctxWith(18))).toEqual([]);
+    expect(bpeReview({}, ctxWith(undefined))).toEqual([]);
+    expect(bpeReview({}, undefined)).toEqual([]);
+    const n = bpeReview({}, ctxWith(10))[0]!;
+    expect(n.tone).toBe('info');
+    expect(n.text!.en).toContain('simplified BPE');
+    expect(n.text!.ar).toMatch(/[؀-ۿ]/);
+  });
+
+  it('an implant on the tooth chart gets the “not used around implants” note', () => {
+    const chart = { teeth: { '46': { status: ['implant'] }, '16': { status: ['caries'] } } };
+    expect(bpeReview({}, ctxWith(40, chart)).map((n) => n.key)).toEqual(['implants']);
+    expect(bpeReview({}, ctxWith(40, { teeth: { '16': { status: ['caries'] } } }))).toEqual([]);
+    expect(bpeReview({}, ctxWith(15, chart)).map((n) => n.key)).toEqual(['under18', 'implants']);
+    expect(bpeReview({}, ctxWith(40, chart))[0]!.text!.en).toContain('not used around implants');
+  });
+
+  it('is wired into the schema and never reaches the slide', () => {
+    expect(BPE_SCHEMA.review).toBe(bpeReview);
+    expect(JSON.stringify(toTable(BPE_SCHEMA, { ur: '2' }, 'en').rows)).not.toContain('around implants');
   });
 });

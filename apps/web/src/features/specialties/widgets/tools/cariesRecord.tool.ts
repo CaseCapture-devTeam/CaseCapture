@@ -72,7 +72,7 @@ const DEPTH: SelectField = {
   abbr: 'Radiograph',
   label: both('Radiographic depth', 'العمق في الأشعة'),
   source: ICCMS_RADIO,
-  docRules: ['D2, D3 and “into the pulp” are flagged. D3 and “into the pulp” suggest “Deep lesion near pulp”.'],
+  docRules: ['D2, D3 and “into the pulp” are flagged. D3 and “into the pulp” suggest “Deep lesion near pulp”.', 'In the ICCMS radiographic staging E1, E2 and D1 are the INITIAL stage (RA1 to RA3: outer half of the enamel, inner half of the enamel, outer third of the dentine): managed without drilling, so they give no caries chip. D2 (RB4, moderate) and deeper (D3 = RC5, pulp = RC6, extensive) do.'],
   options: [
     { value: 'E1', label: both('E1: outer half of the enamel', 'E1: النصف الخارجي من المينا') },
     { value: 'E2', label: both('E2: inner half of the enamel', 'E2: النصف الداخلي من المينا') },
@@ -147,16 +147,19 @@ export function cariesReview(g: Record<string, unknown>): readonly GroupNote[] {
   const tooth = Array.isArray(g.tooth) && typeof g.tooth[0] === 'string';
   if (tooth && !Array.isArray(g.surfaces)) notes.push({ key: 'surfaces', tone: 'info', text: both('No surface chosen for this lesion yet', 'لم تُحدَّد أسطح لهذه الآفة بعد') });
   if (tooth && Number.isFinite(code) && code >= 1 && str(g, 'activity') === undefined) notes.push({ key: 'activity', tone: 'info', text: both('Activity (active or arrested) not recorded', 'لم يُسجَّل النشاط (نشط أو متوقف)') });
-  // chips: a lesion that needs operative care (ICDAS 3 or more, or a radiolucency into the dentine)
-  const operative = (Number.isFinite(code) && code >= 3) || depth === 'D1' || depth === 'D2' || depth === 'D3' || depth === 'pulp';
+  // chips: a lesion that needs more than watching (ICDAS 3 or more, or a radiolucency into the middle third of the dentine or deeper).
+  // D1 (outer third of the dentine) is RA3 in the ICCMS radiographic staging: still an INITIAL lesion, managed non-operatively, so it gives no chip.
+  const operative = (Number.isFinite(code) && code >= 3) || depth === 'D2' || depth === 'D3' || depth === 'pulp';
   if (operative) {
     const chips: Sug[] = [];
     const add = (text: string) => chips.push(problem('Caries / defects', text), finding(text));
     if (has(g, 'surfaces', 'O')) add('Occlusal caries');
     if (has(g, 'surfaces', 'M') || has(g, 'surfaces', 'D')) add('Proximal caries');
-    if (has(g, 'surfaces', 'B') || has(g, 'surfaces', 'L')) add('Cervical caries');
+    // A buccal or lingual surface is not necessarily a cervical lesion (it can be a smooth-surface lesion mid-crown), so no "Cervical caries" chip is guessed.
+    const smooth = has(g, 'surfaces', 'B') || has(g, 'surfaces', 'L');
     if (has(g, 'surfaces', 'root')) add('Root caries');
     if (chips.length) notes.push({ key: 'chips', tone: 'info', suggest: chips });
+    if (smooth) notes.push({ key: 'cervical', tone: 'info', text: both('A buccal or lingual lesion: the app cannot tell whether it is cervical, so it suggests no chip for it; add “Cervical caries” yourself if it is', 'آفة شدقية أو لسانية: لا يستطيع التطبيق معرفة إن كانت عنقية، لذا لا يقترح لها علامة؛ أضف «Cervical caries» بنفسك إن كانت كذلك') });
   }
   return notes;
 }
@@ -204,19 +207,19 @@ export const tool: ClinicalTool = schemaTool({
         'chips',
         'Chips from a lesion that needs more than watching',
         [
-          rule('ICDAS 3 or more, or a radiolucency into the dentine (D1, D2, D3, pulp), with an O surface', 'Occlusal caries', '', ['Problem · Caries / defects: Occlusal caries', 'Findings: Occlusal caries']),
+          rule('ICDAS 3 or more, or a radiolucency into the middle third of the dentine or deeper (D2, D3, pulp), with an O surface', 'Occlusal caries', '', ['Problem · Caries / defects: Occlusal caries', 'Findings: Occlusal caries']),
           rule('… with an M or D surface', 'Proximal caries', '', ['Problem · Caries / defects: Proximal caries', 'Findings: Proximal caries']),
-          rule('… with a B or L surface', 'Cervical caries', '', ['Problem · Caries / defects: Cervical caries', 'Findings: Cervical caries']),
+          rule('… with a B or L surface', 'No chip: a form-only prompt says the app cannot tell if the lesion is cervical, add “Cervical caries” yourself', 'info'),
           rule('… with a root surface', 'Root caries', '', ['Problem · Caries / defects: Root caries', 'Findings: Root caries']),
         ],
-        'ICCMS: initial lesions (codes 1–2) are managed without drilling, so they give no caries chip',
+        'ICCMS: initial lesions (codes 1–2, and radiographic E1, E2 and D1 = RA1 to RA3) are managed without drilling, so they give no caries chip',
         ['Offered only where the specialty has a “Caries / defects” column. Quiet prompts (no surface, no activity) appear only in the form.'],
       ),
     ],
     confirm: [
       { item: 'ICDAS wording', question: 'The seven ICDAS codes are described in short own-words sentences, each with its ICCMS stage (initial 1–2, moderate 3–4, extensive 5–6). Code 5 is “less than half of the surface” and code 6 “at least half” (ICDAS criteria manual; the ICCMS guide does not state the half-surface line). Is the wording clear for your use?' },
       { item: 'Radiographic depth names', question: 'The ICCMS guide scores radiographs RA1 to RC6; the older E1, E2, D1, D2, D3 names you asked for are used and mapped to it (E1 = RA1 … D3 = RC5, plus “into the pulp” = RC6). Agree?' },
-      { item: 'Which lesions give chips', question: 'ICDAS 3 or more, or a radiolucency into the dentine, gives the caries chips for the surfaces chosen; initial lesions (1–2) and enamel-only radiolucencies (E1, E2) do not. Agree?' },
+      { item: 'Which lesions give chips', question: 'ICDAS 3 or more, or a radiolucency into the middle third of the dentine or deeper (D2, D3, pulp), gives the caries chips for the surfaces chosen; initial lesions (1–2) and radiolucencies in the enamel or the outer third of the dentine (E1, E2, D1: the ICCMS initial stage RA1 to RA3) do not. A buccal or lingual surface gives no “Cervical caries” chip, because the app cannot tell whether the lesion is cervical: a prompt says so. Agree?' },
       { item: 'Management and material lists', question: 'The planned-management options (monitor, non-operative, sealant, resin infiltration, direct restoration, indirect restoration, pulp treatment, extraction) and the materials follow common teaching and the specialty’s own plan wording. Anything to add or remove?' },
     ],
   },

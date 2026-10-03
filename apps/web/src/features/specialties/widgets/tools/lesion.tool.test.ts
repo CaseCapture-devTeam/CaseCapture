@@ -26,6 +26,32 @@ describe('lesion / cyst record', () => {
     expect(les({ border: 'defined' }).fields.border.status).toBe('none');
   });
 
+  it('altered sensation, cortical perforation and root resorption are flagged like the ill-defined border, with a quiet prompt (not a diagnosis)', () => {
+    expect(les({ clinical: ['paraesthesia'] }).fields.clinical.status).toBe('flag');
+    expect(les({ effects: ['perforation'] }).fields.effects.status).toBe('flag');
+    expect(les({ effects: ['resorption'] }).fields.effects.status).toBe('flag');
+    expect(les({ clinical: ['swelling', 'pain'] }).fields.clinical.status).toBe('none');
+    expect(les({ effects: ['displacement', 'cortex'] }).fields.effects.status).toBe('none');
+    const notes = les({ border: 'ill', clinical: ['paraesthesia'], effects: ['perforation', 'resorption'] }).notes;
+    expect(notes.map((n) => n.key)).toEqual(['aggressive']);
+    expect(notes[0]!.tone).toBe('info');
+    expect(notes[0]!.text!.en).toContain('an ill-defined or moth-eaten border, altered sensation, cortical perforation, root resorption');
+    expect(notes[0]!.text!.en).toContain('not a diagnosis');
+    expect(notes[0]!.text!.ar).toMatch(/[؀-ۿ]/);
+    expect(lesionReview({ border: 'corticated', clinical: ['swelling'], effects: ['cortex'] })).toEqual([]);
+  });
+
+  it('is the jaw lesion record: no mucocele or fibroma suggestion and no soft-tissue site suggestion', () => {
+    const fields = (LESION_SCHEMA.sections[0].fields[0] as unknown as { fields: { key: string; suggestions?: readonly string[] }[] }).fields;
+    const dx = fields.find((f) => f.key === 'provisional')!.suggestions!;
+    expect(dx).not.toContain('Mucocele');
+    expect(dx).not.toContain('Fibroma');
+    expect(dx).toContain('Dentigerous cyst');
+    const sites = fields.find((f) => f.key === 'site')!.suggestions!;
+    for (const soft of ['Tongue', 'Floor of mouth', 'Buccal mucosa', 'Gingiva', 'Lip']) expect(sites).not.toContain(soft);
+    expect(sites).toContain('Mandible, body');
+  });
+
   it('sizes are entry checks: 1 to 150 mm; anything else is kept but flagged', () => {
     expect(les({ sizeLong: 0 }).fields.sizeLong.filled).toBe(false);
     expect(les({ sizeLong: 151 }).fields.sizeLong.filled).toBe(false);

@@ -249,7 +249,7 @@ const NEW_SPECIALTIES: Record<string, Omit<Specialty, 'id' | 'nameAr' | 'descAr'
       { label: 'Follow-up', presets: ['Efficacy sleep study', 'Check TMJ & occlusion', 'Annual review'] },
     ],
     plan: [
-      { label: 'Diagnosis', presets: ['Primary snoring', 'Mild OSA', 'Moderate OSA', 'Severe OSA (CPAP intolerant)'], why: ['Sleep study AHI', 'Physician diagnosis'] },
+      { label: 'Diagnosis', presets: ['Primary snoring', 'Mild OSA', 'Moderate OSA', 'Severe OSA (AHI >= 30)', 'Severe OSA (CPAP intolerant)'], why: ['Sleep study AHI', 'Physician diagnosis'] },
       { label: 'Appliance', presets: ['Custom MAD (titratable)', 'Monoblock', 'Tongue-retaining device'], why: ['Advance mandible', 'Maintain airway patency'] },
       { label: 'Monitoring', presets: ['Follow-up sleep study', 'Side-effect review'], why: ['Confirm efficacy', 'Detect bite changes'] },
     ],

@@ -35,7 +35,7 @@ const INJURY: SelectField = {
   abbr: 'Injury',
   label: both('Injury type', 'نوع الإصابة'),
   source: IADT_ALL,
-  docRules: ['The twelve injury types of the IADT 2020 guidelines, described in our own words. If one tooth has two injuries (a fracture with a luxation), add the tooth twice: the follow-up schedule of the luxation injury then applies, as the guidelines say.'],
+  docRules: ['The thirteen injury types listed here come from the IADT 2020 guidelines, described in our own words (the guidelines also split crown-root fractures into uncomplicated and complicated; here they are one entry, and an alveolar fracture was added because parts 1 and 3 list it). If one tooth has two injuries (a fracture with a luxation), add the tooth twice: the follow-up schedule of the luxation injury then applies, as the guidelines say.'],
   options: [
     injury('infraction', 'Enamel infraction (crack in the enamel, nothing lost)', 'تشقق مينائي (شرخ في المينا دون فقد)'),
     injury('enamel', 'Enamel fracture (enamel only, tooth structure lost)', 'كسر مينائي (مينا فقط مع فقد من بنية السن)'),
@@ -43,6 +43,7 @@ const INJURY: SelectField = {
     injury('complicated', 'Complicated crown fracture (pulp exposed)', 'كسر تاجي معقد (اللب مكشوف)'),
     injury('crownroot', 'Crown-root fracture (crown and root, below the gum line)', 'كسر تاجي جذري (التاج والجذر تحت خط اللثة)'),
     injury('root', 'Root fracture', 'كسر جذري'),
+    injury('alveolar', 'Alveolar fracture (the bone holding the teeth is broken; several teeth often move together)', 'كسر سنخي (انكسار العظم الحامل للأسنان؛ وغالبًا تتحرك عدة أسنان معًا)'),
     injury('concussion', 'Concussion (tender to touch, not loose, not displaced)', 'رضّ (مؤلم عند اللمس دون تخلخل أو إزاحة)'),
     injury('subluxation', 'Subluxation (loose, not displaced)', 'خلع جزئي (متخلخل دون إزاحة)'),
     injury('extrusion', 'Extrusion (partly out of the socket)', 'بروز (خارج السنخ جزئيًا)'),
@@ -149,6 +150,9 @@ export const FOLLOW_UP = {
   primSoft: { en: 'Primary tooth: 1 week, 6–8 weeks', ar: 'سن لبني: أسبوع، 6–8 أسابيع' },
   primYear: { en: 'Primary tooth: 1 week, 6–8 weeks, 1 year', ar: 'سن لبني: أسبوع، 6–8 أسابيع، سنة' },
   primLuxation: { en: 'Primary tooth: 1 week, 6–8 weeks, 6 months, 1 year', ar: 'سن لبني: أسبوع، 6–8 أسابيع، 6 أشهر، سنة' },
+  primIntrusion: { en: 'Primary tooth: 1 week, 6–8 weeks, 6 months, 1 year; for a severe intrusion also at 6 years of age (to watch the permanent tooth erupt)', ar: 'سن لبني: أسبوع، 6–8 أسابيع، 6 أشهر، سنة؛ وفي الانغراز الشديد أيضًا عند عمر 6 سنوات (لمتابعة بزوغ السن الدائم)' },
+  primAlveolar: { en: 'Primary tooth: 1 week, 4 weeks (splint removal), 8 weeks, 1 year, and again at 6 years of age for the permanent teeth', ar: 'سن لبني: أسبوع، 4 أسابيع (إزالة الجبيرة)، 8 أسابيع، سنة، ثم عند عمر 6 سنوات للأسنان الدائمة' },
+  permAlveolar: { en: '4 weeks (splint removal), 6–8 weeks, 4 months, 6 months, 1 year, then yearly for at least 5 years', ar: '4 أسابيع (إزالة الجبيرة)، 6–8 أسابيع، 4 أشهر، 6 أشهر، سنة، ثم سنويًا لمدة 5 سنوات على الأقل' },
   primAvulsion: { en: 'Primary tooth: 6–8 weeks, and again at 6 years of age for the permanent tooth', ar: 'سن لبني: 6–8 أسابيع، ثم عند عمر 6 سنوات للسن الدائم' },
 } as const satisfies Record<string, Sched>;
 export type FollowUpId = keyof typeof FOLLOW_UP;
@@ -173,8 +177,11 @@ export function followUpFor(injuryType: string | undefined, tooth: string | unde
       case 'root':
       case 'extrusion':
         return pick('primYear', 'Primary tooth: clinical reviews at 1 week, 6–8 weeks and 1 year (IADT 2020, part 3)', 'سن لبني: مراجعات سريرية عند أسبوع و6–8 أسابيع وسنة (IADT 2020، الجزء 3)');
-      case 'lateral':
       case 'intrusion':
+        return pick('primIntrusion', 'Primary tooth, intrusion: clinical reviews at 1 week, 6–8 weeks, 6 months and 1 year, and for a severe intrusion again at 6 years of age (IADT 2020, part 3)', 'سن لبني، انغراز: مراجعات سريرية عند أسبوع و6–8 أسابيع و6 أشهر وسنة، وفي الانغراز الشديد أيضًا عند عمر 6 سنوات (IADT 2020، الجزء 3)');
+      case 'alveolar':
+        return pick('primAlveolar', 'Primary tooth, alveolar fracture: clinical reviews at 1 week, 4 weeks (splint removal), 8 weeks and 1 year, radiographs at 4 weeks and 1 year, and again at 6 years of age (IADT 2020, part 3)', 'سن لبني، كسر سنخي: مراجعات سريرية عند أسبوع و4 أسابيع (إزالة الجبيرة) و8 أسابيع وسنة، وأشعة عند 4 أسابيع وسنة، ثم عند عمر 6 سنوات (IADT 2020، الجزء 3)');
+      case 'lateral':
         return pick('primLuxation', 'Primary tooth: clinical reviews at 1 week, 6–8 weeks, 6 months and 1 year (IADT 2020, part 3)', 'سن لبني: مراجعات سريرية عند أسبوع و6–8 أسابيع و6 أشهر وسنة (IADT 2020، الجزء 3)');
       case 'avulsion':
         return pick('primAvulsion', 'Primary tooth: review at 6–8 weeks and at 6 years of age (IADT 2020, part 3). An avulsed primary tooth is not replanted', 'سن لبني: مراجعة عند 6–8 أسابيع وعند عمر 6 سنوات (IADT 2020، الجزء 3). لا يُعاد زرع السن اللبني المقتلع');
@@ -193,6 +200,8 @@ export function followUpFor(injuryType: string | undefined, tooth: string | unde
       return pick('permCrownRoot', 'Permanent tooth, crown-root fracture: reviews at 1 week, 6–8 weeks, 3 months, 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، كسر تاجي جذري: مراجعات عند أسبوع و6–8 أسابيع و3 أشهر و6 أشهر وسنة، ثم سنويًا لمدة 5 سنوات على الأقل (IADT 2020)');
     case 'root':
       return pick('permRoot', 'Permanent tooth, root fracture: reviews at 4 weeks (splint off for a mid-root or apical fracture), 6–8 weeks, 4 months (splint off for a cervical fracture), 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، كسر جذري: مراجعات عند 4 أسابيع (إزالة الجبيرة في كسر منتصف الجذر أو الذروي) و6–8 أسابيع و4 أشهر (إزالة الجبيرة في الكسر الرقبي) و6 أشهر وسنة، ثم سنويًا لمدة 5 سنوات على الأقل (IADT 2020)');
+    case 'alveolar':
+      return pick('permAlveolar', 'Permanent tooth, alveolar fracture: clinical and radiographic reviews at 4 weeks (splint removal), 6–8 weeks, 4 months, 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، كسر سنخي: مراجعات سريرية وشعاعية عند 4 أسابيع (إزالة الجبيرة) و6–8 أسابيع و4 أشهر و6 أشهر وسنة، ثم سنويًا لمدة 5 سنوات على الأقل (IADT 2020)');
     case 'concussion':
       return pick('permConcussion', 'Permanent tooth, concussion: reviews at 4 weeks and 1 year (IADT 2020)', 'سن دائم، رضّ: مراجعات عند 4 أسابيع وسنة (IADT 2020)');
     case 'subluxation':
@@ -303,6 +312,7 @@ export const tool: ClinicalTool = schemaTool({
         rule('permanent tooth, complicated crown fracture', '6–8 weeks, 3 months, 6 months, 1 year', ''),
         rule('permanent tooth, crown-root fracture', '1 week, 6–8 weeks, 3 months, 6 months, 1 year, then yearly for at least 5 years', ''),
         rule('permanent tooth, root fracture', '4 weeks, 6–8 weeks, 4 months, 6 months, 1 year, then yearly for at least 5 years', ''),
+        rule('permanent tooth, alveolar fracture', '4 weeks (splint removal), 6–8 weeks, 4 months, 6 months, 1 year, then yearly for at least 5 years', ''),
         rule('permanent tooth, concussion', '4 weeks, 1 year', ''),
         rule('permanent tooth, subluxation', '2 weeks, 12 weeks, 6 months, 1 year', ''),
         rule('permanent tooth, extrusion, lateral luxation or intrusion', '2, 4, 8 and 12 weeks, 6 months, 1 year, then yearly for at least 5 years', ''),
@@ -313,7 +323,9 @@ export const tool: ClinicalTool = schemaTool({
         rule('primary tooth, enamel-dentin fracture', '6–8 weeks', ''),
         rule('primary tooth, concussion or subluxation', '1 week, 6–8 weeks', ''),
         rule('primary tooth, complicated crown fracture, crown-root fracture, root fracture or extrusion', '1 week, 6–8 weeks, 1 year', ''),
-        rule('primary tooth, lateral luxation or intrusion', '1 week, 6–8 weeks, 6 months, 1 year', ''),
+        rule('primary tooth, lateral luxation', '1 week, 6–8 weeks, 6 months, 1 year', ''),
+        rule('primary tooth, intrusion', '1 week, 6–8 weeks, 6 months, 1 year; for a severe intrusion also at 6 years of age', ''),
+        rule('primary tooth, alveolar fracture', '1 week, 4 weeks (splint removal), 8 weeks, 1 year, and at 6 years of age', ''),
         rule('primary tooth, avulsion', '6–8 weeks, and again at 6 years of age (not replanted)', ''),
       ], IADT_ALL, [
         'PROPOSED by the app; the dentist confirms. Taken from the follow-up columns of the IADT 2020 treatment tables (permanent teeth: the accepted-manuscript text of parts 1 and 2; primary teeth: part 3). For a primary root fracture the guideline gives a splinted option with extra reviews at 4 and 8 weeks; the app shows the unsplinted schedule.',
@@ -329,7 +341,7 @@ export const tool: ClinicalTool = schemaTool({
     confirm: [
       { item: 'Trauma follow-up schedules', question: 'The follow-up schedule the app proposes for each injury type (see the table “Follow-up schedule proposed”), taken from the IADT 2020 guidelines. The dentist confirms each one. Agree with every row? (The permanent-teeth rows were read from the accepted manuscripts of the guidelines, not the final journal print: please check against the print.)' },
       { item: 'Avulsion: dry time groups', question: 'Dry time: about 15 minutes or less (replanted at the site) most likely viable; under 60 minutes viable but compromised when a medium was used; over 60 minutes likely non-viable (IADT 2020). Agree?' },
-      { item: 'Injury names (Arabic)', question: 'Please check the Arabic names of the twelve injury types.' },
+      { item: 'Injury names (Arabic)', question: 'Please check the Arabic names of the thirteen injury types (alveolar fracture is new).' },
     ],
     notes: {
       'pedoTrauma.dryMinutes': 'IADT 2020 (Fouad et al.): 30 minutes dry and most PDL cells are non-viable; the three viability groups are used for the bands.',

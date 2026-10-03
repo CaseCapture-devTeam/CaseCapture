@@ -394,7 +394,7 @@ describe('sleep screening', () => {
     ]);
     expect(texts('sleepScreen', { ahi: 7 })).toEqual(['plan: Mild OSA']);
     expect(texts('sleepScreen', { ahi: 20 })).toEqual(['plan: Moderate OSA']);
-    expect(texts('sleepScreen', { ahi: 40 })).toEqual(['plan: Severe OSA (CPAP intolerant)']);
+    expect(texts('sleepScreen', { ahi: 40 })).toEqual(['plan: Severe OSA (AHI >= 30)']); // the chip states what was recorded (the AHI), not a CPAP intolerance nobody entered
     expect(texts('sleepScreen', { ahi: 2 })).toEqual([]);
   });
 

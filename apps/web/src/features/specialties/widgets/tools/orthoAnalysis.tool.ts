@@ -3,7 +3,7 @@
  * midlines, crossbite, Bolton, habits) with its thresholds. Every number and sentence is here, with its source.
  */
 import { both, type AnalysisSet, type Band, type L10n, type NumberField, type SelectField, type Sug, type ToothPickerField, type WidgetSchema } from '../schema';
-import { describeSections, finding, plan, problem } from '../normsKit';
+import { describeSections, finding, problem } from '../normsKit';
 import { schemaTool, type ClinicalTool } from '../tool';
 import { isPrimary, positionOf, quadrantOf } from '../teeth/numbering';
 import { LITTLE_1975, LITTLE_FIELDS, TANAKA_JOHNSTON, TJ_FIELDS } from './orthoSpace';

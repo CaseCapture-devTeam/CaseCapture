@@ -30,7 +30,7 @@ describe('prompts: where an entry does not fit the AAPD guideline (the dentist d
   it('direct pulp capping is for a non-carious pinpoint exposure: a carious exposure in a primary tooth is queried, a traumatic one is fine, a mechanical one carries the size reminder', () => {
     expect(keys({ tooth: ['74'], treatment: 'direct', exposure: 'carious' })).toEqual(['carious:info']);
     expect(keys({ tooth: ['74'], treatment: 'direct', exposure: 'mechanical' })).toEqual(['pinpoint:info']);
-    expect(pulpReview({ tooth: ['74'], treatment: 'direct', exposure: 'carious' })[0].text.en).toContain('non-carious pinpoint exposure (under 1 mm)');
+    expect(pulpReview({ tooth: ['74'], treatment: 'direct', exposure: 'carious' })[0]!.text!.en).toContain('non-carious pinpoint exposure (under 1 mm)');
     expect(keys({ tooth: ['74'], treatment: 'direct', exposure: 'traumatic' })).toEqual([]);
     expect(keys({ tooth: ['16'], treatment: 'direct', exposure: 'carious' })).toEqual([]);
   });
@@ -40,7 +40,7 @@ describe('prompts: where an entry does not fit the AAPD guideline (the dentist d
     expect(keys({ treatment: 'pulpotomy', pulpotomyAgent: 'calciumHydroxide' })).toEqual(['caOHPulpotomy:info']); // tooth not given: still asked
     expect(keys({ tooth: ['16'], treatment: 'pulpotomy', pulpotomyAgent: 'calciumHydroxide' })).toEqual([]); // a permanent tooth is outside the primary-tooth statement
     for (const a of ['calciumSilicate', 'formocresol', 'ferricSulfate', 'laser', 'naocl', 'tricalciumSilicate']) expect(keys({ tooth: ['74'], treatment: 'pulpotomy', pulpotomyAgent: a }), a).toEqual([]);
-    const field = (PULP_SCHEMA.sections[0].fields[0] as { fields: { key: string; options?: { value: string; label: { en: string } }[] }[] }).fields.find((f) => f.key === 'pulpotomyAgent')!;
+    const field = (PULP_SCHEMA.sections[0].fields[0] as unknown as { fields: { key: string; options?: { value: string; label: { en: string } }[] }[] }).fields.find((f) => f.key === 'pulpotomyAgent')!;
     expect(field.options!.map((o) => o.value)).toEqual(['calciumSilicate', 'formocresol', 'ferricSulfate', 'laser', 'naocl', 'tricalciumSilicate', 'calciumHydroxide', 'electrosurgery']);
     expect(field.options!.find((o) => o.value === 'calciumHydroxide')!.label.en).toContain('AAPD recommends against');
     const data = { teeth: [{ id: 'a', tooth: ['74'], treatment: 'pulpotomy', pulpotomyAgent: 'calciumHydroxide' }] };

@@ -16,7 +16,8 @@ const SITE: TextField = {
   abbr: 'Site',
   label: both('Site', 'الموضع'),
   maxLength: 60,
-  suggestions: ['Mandible, body', 'Mandible, angle and ramus', 'Mandible, symphysis', 'Maxilla, anterior', 'Maxilla, posterior', 'Maxillary sinus', 'Palate', 'Floor of mouth', 'Tongue', 'Buccal mucosa', 'Gingiva', 'Lip'],
+  // Jaw sites only: soft-tissue sites (tongue, floor of mouth, cheek, gingiva, lip) belong to the oral mucosal lesion record.
+  suggestions: ['Mandible, body', 'Mandible, angle and ramus', 'Mandible, symphysis', 'Maxilla, anterior', 'Maxilla, posterior', 'Maxillary sinus', 'Palate (bone)'],
 };
 
 const TEETH: ToothPickerField = { kind: 'toothPicker', key: 'teeth', many: true, abbr: 'Teeth', label: both('Teeth related to the lesion', 'الأسنان المرتبطة بالآفة'), source: 'FDI two-digit notation' };
@@ -34,7 +35,7 @@ const CLINICAL: SelectField = {
   options: [
     { value: 'swelling', label: both('Swelling', 'تورم') },
     { value: 'pain', label: both('Pain', 'ألم') },
-    { value: 'paraesthesia', label: both('Altered sensation (paraesthesia or numbness)', 'تغير في الإحساس (خدر أو تنميل)') },
+    { value: 'paraesthesia', label: both('Altered sensation (paraesthesia or numbness): can go with an aggressive lesion', 'تغير في الإحساس (خدر أو تنميل): قد يرافق آفة عدوانية'), tone: 'flag' },
     { value: 'mobility', label: both('Loose or displaced teeth', 'أسنان متحركة أو مزاحة'), suggest: [problem('Clinical / Radiographic', 'Tooth mobility')] },
     { value: 'expansion', label: both('Bony expansion', 'تمدد عظمي'), suggest: [problem('Clinical / Radiographic', 'Bony expansion')] },
     { value: 'sinus', label: both('Draining sinus or pus', 'ناسور نازّ أو صديد') },
@@ -89,16 +90,16 @@ const EFFECTS: SelectField = {
   label: both('Radiograph: effect on neighbouring structures', 'الأشعة: التأثير في البنى المجاورة'),
   source: TEXTBOOK,
   options: [
-    { value: 'resorption', label: both('Root resorption', 'امتصاص جذور') },
+    { value: 'resorption', label: both('Root resorption: can go with an aggressive lesion', 'امتصاص جذور: قد يرافق آفة عدوانية'), tone: 'flag' },
     { value: 'displacement', label: both('Displaced teeth', 'أسنان مزاحة') },
     { value: 'cortex', label: both('Thinned or expanded cortex', 'قشرة عظمية رقيقة أو ممتدة') },
-    { value: 'perforation', label: both('Cortex perforated', 'ثقب في القشرة العظمية') },
+    { value: 'perforation', label: both('Cortex perforated: can go with an aggressive lesion', 'ثقب في القشرة العظمية: قد يرافق آفة عدوانية'), tone: 'flag' },
     { value: 'crown', label: both('Surrounds the crown of an unerupted tooth', 'يحيط بتاج سن غير بازغ') },
     { value: 'canal', label: both('Displaces the nerve canal or the sinus floor', 'يزيح القناة العصبية أو قاع الجيب') },
   ],
 };
 
-const DIAGNOSIS_SUGGEST: readonly string[] = ['Radicular (periapical) cyst', 'Residual cyst', 'Dentigerous cyst', 'Odontogenic keratocyst', 'Ameloblastoma', 'Nasopalatine duct cyst', 'Central giant cell lesion', 'Fibro-osseous lesion', 'Mucocele', 'Fibroma'];
+const DIAGNOSIS_SUGGEST: readonly string[] = ['Radicular (periapical) cyst', 'Residual cyst', 'Dentigerous cyst', 'Odontogenic keratocyst', 'Ameloblastoma', 'Nasopalatine duct cyst', 'Central giant cell lesion', 'Fibro-osseous lesion'];
 
 /** Chips a typed provisional diagnosis suggests: only for names that are in the specialty's own diagnosis presets. */
 export function diagnosisChips(text: string): readonly Sug[] {
@@ -145,6 +146,14 @@ export const lesionHeading = (g: Record<string, unknown>, index: number): L10n =
 
 export function lesionReview(g: Record<string, unknown>): readonly GroupNote[] {
   const notes: GroupNote[] = [];
+  // Quiet prompt, not a diagnosis: features that can go with an aggressive lesion (textbook descriptors); the dentist decides what they mean.
+  const has = (key: string, value: string) => (Array.isArray(g[key]) ? (g[key] as unknown[]).includes(value) : g[key] === value);
+  const aggressive: L10n[] = [];
+  if (g.border === 'ill') aggressive.push(both('an ill-defined or moth-eaten border', 'حدود غير محددة أو بنمط أكل العث'));
+  if (has('clinical', 'paraesthesia')) aggressive.push(both('altered sensation', 'تغير في الإحساس'));
+  if (has('effects', 'perforation')) aggressive.push(both('cortical perforation', 'ثقب في القشرة العظمية'));
+  if (has('effects', 'resorption')) aggressive.push(both('root resorption', 'امتصاص الجذور'));
+  if (aggressive.length) notes.push({ key: 'aggressive', tone: 'info', text: both(`Features that can go with an aggressive lesion: ${aggressive.map((a) => a.en).join(', ')}. A prompt to consider it, not a diagnosis`, `موجودات قد ترافق آفة عدوانية: ${aggressive.map((a) => a.ar).join('، ')}. تنبيه للتفكير بذلك وليس تشخيصًا`) });
   const taken = g.biopsy === 'incisional' || g.biopsy === 'excisional';
   if (taken && (typeof g.histo !== 'string' || !g.histo.trim())) notes.push({ key: 'histo', tone: 'info', text: both('Biopsy taken: the histopathology result is not recorded yet', 'أُخذت خزعة: لم تُسجَّل نتيجة الفحص النسيجي بعد') });
   return notes;
@@ -161,6 +170,7 @@ export const LESION_NORM_ROWS: NormRow[] = [
     '',
     '',
     [
+      rule('ill-defined border, altered sensation, cortical perforation or root resorption ticked', 'Flag on the entry, and a form-only prompt: features that can go with an aggressive lesion (not a diagnosis)', 'flag'),
       rule('incisional or excisional biopsy and no result typed', 'Form-only reminder: the histopathology result is not recorded yet', 'info'),
       rule('provisional diagnosis contains "dentigerous" or "follicular"', 'Chip: Diagnosis · Dentigerous cyst', '', ['Problem · Diagnosis: Dentigerous cyst']),
       rule('provisional diagnosis contains "periapical" or "radicular"', 'Chip: Diagnosis · Periapical cyst', '', ['Problem · Diagnosis: Periapical cyst']),
@@ -171,13 +181,16 @@ export const LESION_NORM_ROWS: NormRow[] = [
 ];
 
 export const LESION_CONFIRM: { widget: 'lesion'; item: string; question: string }[] = [
+  { widget: 'lesion', item: 'Flags for aggressive features', question: 'Altered sensation, a perforated cortex, root resorption and an ill-defined border are now flagged, with a quiet prompt, as features that can go with an aggressive lesion. They are prompts to consider it, never a diagnosis (benign lesions also resorb roots, for example). Agree with these four, or should some be left unflagged?' },
   { widget: 'lesion', item: 'Clinical and radiographic descriptors', question: 'Locularity, border (an ill-defined or moth-eaten border is flagged), inside density, effects on neighbouring structures, and the clinical feature list are the usual teaching terms; the lists could not be matched to one named source. Please check them.' },
-  { widget: 'lesion', item: 'Provisional diagnosis suggestions', question: 'Ten typed-in suggestions (radicular, residual, dentigerous, odontogenic keratocyst, ameloblastoma, nasopalatine duct cyst, central giant cell lesion, fibro-osseous lesion, mucocele, fibroma). Anything to add or remove? The app never fills the diagnosis itself.' },
+  { widget: 'lesion', item: 'Provisional diagnosis suggestions', question: 'Eight typed-in suggestions (radicular, residual, dentigerous, odontogenic keratocyst, ameloblastoma, nasopalatine duct cyst, central giant cell lesion, fibro-osseous lesion). Mucocele and fibroma were removed, and the soft-tissue sites (tongue, floor of mouth, cheek, gingiva, lip) too: they belong to the oral mucosal lesion record, this one is for jaw lesions and cysts. Anything to add or remove? The app never fills the diagnosis itself.' },
   { widget: 'lesion', item: 'Biopsy types', question: 'No biopsy, needle aspiration, incisional, excisional. Incisional and excisional suggest the plan chips "Biopsy" and "Histopathology". Agree?' },
 ];
 
 export const LESION_NORM_NOTES: Record<string, string> = {
   'lesion.border': 'An ill-defined or moth-eaten border is drawn as a flag, as a prompt to consider an aggressive lesion; it is not a diagnosis.',
+  'lesion.clinical': 'Altered sensation is flagged like the border: a prompt, not a diagnosis.',
+  'lesion.effects': 'Root resorption and a perforated cortex are flagged like the border: prompts, not diagnoses.',
 };
 
 /** A list of lesions, one group each (its fields are declared above). */

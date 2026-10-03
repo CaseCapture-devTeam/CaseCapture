@@ -72,7 +72,12 @@ describe('the follow-up schedule the app proposes from the IADT 2020 tables', ()
     expect(sched('concussion', '74')).toBe('primSoft');
     expect(sched('subluxation', '74')).toBe('primSoft');
     for (const k of ['complicated', 'crownroot', 'root', 'extrusion']) expect(sched(k, '52'), k).toBe('primYear');
-    for (const k of ['lateral', 'intrusion']) expect(sched(k, '52'), k).toBe('primLuxation');
+    expect(sched('lateral', '52')).toBe('primLuxation');
+    expect(sched('intrusion', '52')).toBe('primIntrusion'); // IADT 2020 part 3, table 11: also at 6 years of age after a severe intrusion
+    expect(followUpFor('intrusion', '52', undefined)!.reason.en).toContain('severe intrusion again at 6 years of age');
+    expect(sched('alveolar', '52')).toBe('primAlveolar');
+    expect(sched('alveolar', '36')).toBe('permAlveolar');
+    expect(FOLLOW_UP.permAlveolar.en).toBe('4 weeks (splint removal), 6–8 weeks, 4 months, 6 months, 1 year, then yearly for at least 5 years');
     expect(sched('avulsion', '81')).toBe('primAvulsion');
     expect(followUpFor('avulsion', '81', undefined)!.reason.en).toContain('is not replanted');
     // root development is ignored for a primary tooth
@@ -139,11 +144,11 @@ describe('the record, its slides and its chips', () => {
     ],
   };
 
-  it('has all twelve IADT injury types, and every tooth is a slide of its own', () => {
+  it('has the thirteen injury types (the twelve of before plus alveolar fracture), and every tooth is a slide of its own', () => {
     const repeat = TRAUMA_SCHEMA.sections[0].fields[0];
     const injury = repeat.kind === 'repeat' ? repeat.fields.find((f) => f.key === 'injury') : undefined;
     const options = injury?.kind === 'select' ? injury.options.map((o) => o.value) : [];
-    expect(options).toEqual(['infraction', 'enamel', 'enameldentin', 'complicated', 'crownroot', 'root', 'concussion', 'subluxation', 'extrusion', 'lateral', 'intrusion', 'avulsion']);
+    expect(options).toEqual(['infraction', 'enamel', 'enameldentin', 'complicated', 'crownroot', 'root', 'alveolar', 'concussion', 'subluxation', 'extrusion', 'lateral', 'intrusion', 'avulsion']);
     const pages = pagesOf(data);
     expect(pages.map((p) => p.suffix)).toEqual(['Tooth 21: Avulsion', 'Tooth 11: Complicated crown fracture', 'Tooth 52: Intrusion']);
     const rows = JSON.stringify(pages[0].table.rows);

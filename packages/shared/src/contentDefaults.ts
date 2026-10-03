@@ -1440,7 +1440,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
     plan: [
       {
         label: 'Diagnosis',
-        presets: ['Primary snoring', 'Mild OSA', 'Moderate OSA', 'Severe OSA (CPAP intolerant)'],
+        presets: ['Primary snoring', 'Mild OSA', 'Moderate OSA', 'Severe OSA (AHI >= 30)', 'Severe OSA (CPAP intolerant)'],
         why: ['Sleep study AHI', 'Physician diagnosis'],
       },
       {

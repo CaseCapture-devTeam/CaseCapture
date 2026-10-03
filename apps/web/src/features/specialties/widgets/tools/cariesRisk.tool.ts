@@ -47,7 +47,7 @@ const RISK_FACTORS: ScoreField = {
   label: both('Risk factors', 'عوامل الخطر'),
   source: BASIS,
   docRules: [
-    `Three of the ordinary factors, with fewer protective factors than risk factors, suggest HIGH; one or two suggest MODERATE; none suggests LOW. The four factors marked “always high” count ${CARIES_RISK.alwaysHigh} each and make the suggestion HIGH on their own (ICCMS).`,
+    `Three of the ordinary factors, with fewer protective factors than risk factors, suggest HIGH; one or two suggest MODERATE; none suggests LOW. The three factors marked “always high” (radiotherapy to the head and neck, dry mouth, dental sepsis) count ${CARIES_RISK.alwaysHigh} each and make the suggestion HIGH on their own (ICCMS).`,
   ],
   items: [
     { key: 'radiation', weight: CARIES_RISK.alwaysHigh, label: both('Radiotherapy to the head and neck (always high risk)', 'علاج إشعاعي للرأس والرقبة (خطر مرتفع دائمًا)') },
@@ -255,7 +255,7 @@ export const tool: ClinicalTool = schemaTool({
     ],
     confirm: [
       { item: 'Risk band rules', question: 'Suggested HIGH: any sign of active decay, or radiotherapy / dry mouth / dental sepsis, or 3 or more ordinary risk factors with fewer protective factors. MODERATE: 1 or more ordinary risk factors. LOW: none. The three published tools (CAMBRA, ADA, ICCMS) agree on “any high item means high”, but the exact balance of ordinary factors is the app’s own reading. Agree?' },
-      { item: 'Own-wording factors', question: 'The factors are written in the app’s own words from the structure of CAMBRA, the ADA form and ICCMS (no form is copied). Are the lists complete and clear for your patients? Is “always high risk” right for the four marked factors?' },
+      { item: 'Own-wording factors', question: 'The factors are written in the app’s own words from the structure of CAMBRA, the ADA form and ICCMS (no form is copied). Are the lists complete and clear for your patients? Is “always high risk” right for the three marked factors (radiotherapy to the head and neck, dry mouth, dental sepsis)? ICCMS names these three; signs of active decay are a separate rule that also gives HIGH.' },
       { item: 'DMFT rules', question: 'DMFT counts 28 teeth (third molars left out). D = marked caries; M = every tooth marked missing (the chart cannot say if decay was the reason); F = restoration, root canal or crown with no caries mark; implants, pontics and planned extractions are not counted. Agree?' },
       { item: 'Licence check', question: 'CAMBRA, the ADA form and ICCMS are cited as the basis only. The ADA states its form may be reproduced for non-commercial use; CAMBRA and the ICCMS forms are not copied. Please confirm you are comfortable with this.' },
     ],

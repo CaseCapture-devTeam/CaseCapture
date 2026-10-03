@@ -62,10 +62,16 @@ describe('caries record: chips and prompts', () => {
   it('a lesion that needs more than watching (ICDAS 3 or more, or dentine on the radiograph) gives the caries chips of its surfaces', () => {
     expect(chips({ icdas: '3', surfaces: ['O'] })).toEqual(['problem|Caries / defects|Occlusal caries', 'findings||Occlusal caries']);
     expect(chips({ icdas: '5', surfaces: ['M', 'D'] })).toEqual(['problem|Caries / defects|Proximal caries', 'findings||Proximal caries']);
-    expect(chips({ icdas: '4', surfaces: ['B'] })).toContain('problem|Caries / defects|Cervical caries');
-    expect(chips({ icdas: '4', surfaces: ['L'] })).toContain('problem|Caries / defects|Cervical caries');
+    // a buccal or lingual surface is not necessarily cervical: no “Cervical caries” chip is guessed, a quiet prompt says so
+    expect(chips({ icdas: '4', surfaces: ['B'] })).toEqual([]);
+    expect(chips({ icdas: '4', surfaces: ['L'] })).toEqual([]);
+    expect(chips({ icdas: '4', surfaces: ['B', 'O'] })).toEqual(['problem|Caries / defects|Occlusal caries', 'findings||Occlusal caries']);
+    expect(cariesReview({ tooth: ['16'], icdas: '4', activity: 'active', surfaces: ['B'] }).map((n) => n.key)).toEqual(['cervical']);
+    expect(cariesReview({ tooth: ['16'], icdas: '2', activity: 'active', surfaces: ['B'] }).map((n) => n.key)).toEqual([]);
     expect(chips({ icdas: '6', surfaces: ['root'] })).toContain('problem|Caries / defects|Root caries');
-    expect(chips({ depth: 'D1', surfaces: ['M'] })).toContain('problem|Caries / defects|Proximal caries');
+    expect(chips({ depth: 'D2', surfaces: ['M'] })).toContain('problem|Caries / defects|Proximal caries');
+    // D1 (outer third of the dentine) is RA3, the ICCMS INITIAL stage: no operative-care chip
+    expect(chips({ depth: 'D1', surfaces: ['M'] })).toEqual([]);
     expect(chips({ depth: 'pulp', surfaces: ['O'] })).toEqual(expect.arrayContaining(['problem|Caries / defects|Occlusal caries', 'problem|Clinical findings|Deep lesion near pulp']));
     expect(chips({ depth: 'D3', surfaces: ['M'] })).toContain('problem|Clinical findings|Deep lesion near pulp');
     // initial lesions and enamel-only radiolucencies are managed without drilling: no chip
