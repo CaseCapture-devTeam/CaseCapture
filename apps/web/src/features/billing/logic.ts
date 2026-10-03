@@ -426,7 +426,7 @@ export function packLabel(p: Pick<PackDto, 'name' | 'cases'>, lang: string): str
 const asTrigger = (v: unknown): ReferralTrigger => ((REFERRAL_TRIGGERS as readonly unknown[]).includes(v) ? (v as ReferralTrigger) : 'first_export');
 
 export type NoticeView =
-  | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null; renewedEarly: boolean; monthlyCases: number | null; poolCases: number | null; startsWhenUsedUp: boolean }
+  | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null; renewedEarly: boolean; monthlyCases: number | null; poolCases: number | null; startsWhenUsedUp: boolean; startedBecause: 'cases_used_up' | null; paidAt: string | null }
   | { kind: 'pack_added'; cases: number }
   | { kind: 'topup_added'; amount: number; bonus: number; credited: number }
   | { kind: 'rejected'; name: string; note: string }
@@ -454,7 +454,7 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
     case 'payment_approved':
       if (d.kind === 'pack') return { kind: 'pack_added', cases: num(d.cases) ?? 0 };
       if (d.kind === 'topup') return { kind: 'topup_added', amount: num(d.amount) ?? 0, bonus: num(d.bonus) ?? 0, credited: num(d.credited) ?? num(d.amount) ?? 0 };
-      return { kind: 'plan_active', name: loc(d.name, lang), endsAt: str(d.endsAt), scheduled: d.scheduled === true, startsAt: str(d.startsAt), renewedEarly: d.renewedEarly === true, monthlyCases: num(d.monthlyCases), poolCases: num(d.poolCases), startsWhenUsedUp: d.startsWhenUsedUp === true };
+      return { kind: 'plan_active', name: loc(d.name, lang), endsAt: str(d.endsAt), scheduled: d.scheduled === true, startsAt: str(d.startsAt), renewedEarly: d.renewedEarly === true, monthlyCases: num(d.monthlyCases), poolCases: num(d.poolCases), startsWhenUsedUp: d.startsWhenUsedUp === true, startedBecause: d.startedBecause === 'cases_used_up' ? 'cases_used_up' : null, paidAt: str(d.paidAt) };
     case 'payment_rejected':
       return { kind: 'rejected', name: loc(d.name, lang), note: str(d.note) ?? '' };
     case 'payment_request_submitted':

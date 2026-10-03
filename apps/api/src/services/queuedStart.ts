@@ -139,6 +139,10 @@ export async function startQueuedNow(
         scheduled: false,
         renewedEarly: true,
         startedFromQueue: true,
+        // WHY it started now (not on its date) and WHEN it was paid, so the app can say "your renewal, paid on ..., started today because your cases ran out".
+        // `paidAt` is the moment the approved renewal was written (the row's own createdAt, already read: no extra query on the charge / sync path).
+        startedBecause: 'cases_used_up',
+        paidAt: iso(next.sub.createdAt.getTime()),
         monthlyCases: next.plan.casesPerMonth,
         poolCases: next.sub.poolCases,
       },

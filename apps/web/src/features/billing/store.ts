@@ -9,7 +9,7 @@ import { toast } from '@/ui/overlays';
 import { celebrate, markLevelCelebrated } from '@/features/engagement/celebrate';
 import { useReferral } from '@/features/referral/store';
 import { billingApi } from './api';
-import { createNotificationHandler, notificationText } from './notifications';
+import { announcementDuration, createNotificationHandler, notificationText } from './notifications';
 import { createPendingFlusher, dexiePendingStore, newPendingRow } from './pending';
 import type { SubmissionFields } from './logic';
 
@@ -121,7 +121,7 @@ const handleNotifications = createNotificationHandler({
       void useReferral.getState().load();
     }
     const text = notificationText(n, i18n.t.bind(i18n), i18n.language, useBilling.getState().wallet?.pricePerCase ?? useSession.getState().licence?.wallet?.pricePerCase);
-    toast(text.body ? `${text.title} — ${text.body}` : text.title, { tone: n.type === 'payment_rejected' ? 'error' : n.type === 'payment_approved' ? 'ok' : 'default' });
+    toast(text.body ? `${text.title} — ${text.body}` : text.title, { tone: n.type === 'payment_rejected' ? 'error' : n.type === 'payment_approved' ? 'ok' : 'default', duration: announcementDuration(n) });
   },
 });
 

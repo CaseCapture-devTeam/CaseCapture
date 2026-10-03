@@ -13,7 +13,7 @@ import { can, useAdmin } from '../access';
 import { useSetCrumb } from '../crumb';
 import { errorText } from '../errors';
 import { formatDay, formatEgp, formatNumber, formatStamp, initials, whatsappLink } from '../format';
-import { caseTypeLabel, clinicTypeLabel, governorateLabel, pickText, specialtyLabel } from '../labels';
+import { caseTypeLabel, clinicTypeLabel, endedReasonLabel, governorateLabel, pickText, specialtyLabel } from '../labels';
 import { sortRows, type SortState } from '../tableLogic';
 import { DataTable, type Column } from '../ui/DataTable';
 import { PropertyList } from '../ui/PropertyList';
@@ -291,7 +291,7 @@ function SubscriptionsTab({ data }: { data: AdminUserDetailResponse }) {
     { id: 'period', header: t('console.subs.colPeriod'), cell: (s) => <span className="whitespace-nowrap text-[13px] text-ink-2">{formatDay(s.startsAt, lang)} → {formatDay(s.endsAt, lang)}</span> },
     { id: 'paid', header: t('console.subs.colPaid'), cell: (s) => <span className="tnum">{s.source === 'admin' ? t('console.subs.free') : formatEgp(s.pricePaid, lang)}</span> },
     { id: 'source', header: t('console.subs.colSource'), cell: (s) => <Badge tone={s.source === 'admin' ? 'warn' : 'neutral'}>{t(`console.subs.source.${s.source}`)}</Badge> },
-    { id: 'ended', header: t('console.subs.colEnded'), cell: (s) => <span className="text-[13px] text-ink-3">{s.endedReason ?? '—'}</span> },
+    { id: 'ended', header: t('console.subs.colEnded'), cell: (s) => <span className="text-[13px] text-ink-3">{endedReasonLabel(t, s.endedReason)}</span> },
   ];
   const rows = [...(current ? [current] : []), ...scheduled, ...history];
   return (

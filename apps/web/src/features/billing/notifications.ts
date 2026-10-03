@@ -18,6 +18,20 @@ export function notificationText(
         // A renewal that waits behind a plan whose cases can run out also starts the moment they do: never promise only the date.
         return { title: t(v.startsWhenUsedUp ? 'notice.planScheduledEarly' : 'notice.planScheduled', { name: v.name, date: formatDate(v.startsAt, lang) }), body: v.endsAt ? t('notice.planUntil', { date: formatDate(v.endsAt, lang) }) : '' };
       }
+      if (v.renewedEarly && v.startedBecause === 'cases_used_up' && v.paidAt && v.startsAt && v.endsAt) {
+        // A renewal that was already paid and approved started by itself because the cases ran out: say so plainly, with the date it was paid, so it never
+        // reads as a renewal nobody paid for. (Without those facts it reads as the ordinary early renewal below.)
+        const p = { plan: v.name, paidDate: formatDate(v.paidAt, lang), startDate: formatDate(v.startsAt, lang), endDate: formatDate(v.endsAt, lang) };
+        return {
+          title: t('notice.planStartedTitle'),
+          body:
+            v.poolCases !== null
+              ? t('notice.planStartedBodyYear', { ...p, count: v.poolCases })
+              : v.monthlyCases === null
+                ? t('notice.planStartedBodyUnlimited', p)
+                : t('notice.planStartedBody', { ...p, count: v.monthlyCases }),
+        };
+      }
       if (v.renewedEarly) {
         // The cases of the old month were used up, so the new month started right away.
         // A yearly pool says "Your new year started with 180 cases"; a monthly plan "Your new month started with 15 new cases".
@@ -58,6 +72,13 @@ export function notificationText(
     default:
       return { title: t('notice.generic'), body: '' };
   }
+}
+
+/** How long the pop-up message stays, when it needs longer than the default: the "your renewal has started" notice is a full sentence about money and dates. */
+export const LONG_NOTICE_MS = 12_000;
+export function announcementDuration(n: Pick<NotificationDto, 'type' | 'data'>): number | undefined {
+  const v = describeNotification(n, 'en');
+  return v.kind === 'plan_active' && v.renewedEarly && v.startedBecause === 'cases_used_up' ? LONG_NOTICE_MS : undefined;
 }
 
 export interface NotificationHandlerDeps {

@@ -137,7 +137,9 @@ describe('a paid renewal starts when the monthly cases run out', () => {
     expect(audit!.data).toMatchObject({ userId: dentist.id, reason: 'cases_used_up', replacedSubscriptionId: subs[0]!.id, billing: 'monthly', poolCases: null });
     const [notice] = await startedNotices(ctx, dentist.id);
     expect(notice).toMatchObject({ type: 'payment_approved' });
-    expect(notice!.data).toMatchObject({ kind: 'plan', scheduled: false, renewedEarly: true, startedFromQueue: true, startsAt: iso(promotedAt), endsAt: iso(promotedAt + 30 * DAY_MS), monthlyCases: LIMIT, poolCases: null });
+    expect(notice!.data).toMatchObject({ kind: 'plan', scheduled: false, renewedEarly: true, startedFromQueue: true, startsAt: iso(promotedAt), endsAt: iso(promotedAt + 30 * DAY_MS), monthlyCases: LIMIT, poolCases: null,
+      // The notice says WHY it started now and when it was paid (the moment the approved renewal was written), so it cannot read like a renewal nobody paid for.
+      startedBecause: 'cases_used_up', paidAt: iso(subs[1]!.createdAt.getTime()) });
 
     // The renewal's own cases work, and when its last case is charged the next renewal starts the same way.
     for (let i = 0; i < LIMIT - 2; i++) expect(await json(await charge(ctx, dentist.token))).toMatchObject({ source: 'plan' });
@@ -262,7 +264,7 @@ describe('a paid renewal starts when a yearly pool runs out', () => {
     expect(licence.quota).toMatchObject({ monthlyLimit: POOL, usedThisPeriod: 1, period: 'year', periodStart: promotedAt, periodEnd: promotedAt + 365 * DAY_MS });
     expect(await walletOf(ctx, dentist.id)).toBe(5_000);
     const [notice] = await startedNotices(ctx, dentist.id);
-    expect(notice!.data).toMatchObject({ billing: 'yearly', renewedEarly: true, poolCases: POOL, startedFromQueue: true });
+    expect(notice!.data).toMatchObject({ billing: 'yearly', renewedEarly: true, poolCases: POOL, startedFromQueue: true, startedBecause: 'cases_used_up', paidAt: iso(subs[1]!.createdAt.getTime()), monthlyCases: LIMIT });
     const [audit] = await startedAudits(ctx);
     expect(audit!.data).toMatchObject({ poolCases: POOL, reason: 'cases_used_up' });
     await ctx.close();
