@@ -234,6 +234,8 @@ export function urgentReasons(x: Inputs): L10n[] {
   const colour = list(x, 'colour');
   const weeks = typeof x.durationWeeks === 'number' ? x.durationWeeks : undefined;
   if (colour.includes('red') || colour.includes('mixed')) out.push(both('a red or mixed red and white patch (NICE NG12: possible erythroplakia or erythroleukoplakia)', 'بقعة حمراء أو مختلطة حمراء وبيضاء (NICE NG12: احتمال احمرار أو ابيضاض احمراري)'));
+  // The type the dentist chose counts whatever the colour ticks say: an erythroplakia is red by definition and carries the highest malignant-transformation risk of the list.
+  if (x.opmdType === 'erythroplakia') out.push(both('the type chosen is erythroplakia (a red patch that cannot be called anything else; WHO Collaborating Centre 2021, NICE NG12)', 'النوع المختار هو الاحمرار (Erythroplakia): بقعة حمراء لا يمكن تسميتها بغير ذلك (WHO Collaborating Centre 2021، NICE NG12)'));
   if (list(x, 'surface').includes('ulcer') && weeks !== undefined && weeks > W.weeks) out.push(both('an ulcer present for more than 3 weeks (NICE NG12)', 'قرحة موجودة منذ أكثر من 3 أسابيع (NICE NG12)'));
   if (x.consistency === 'indurated') out.push(both('induration (a firm infiltration under the mucosa; Scully 2008)', 'تصلب (تسلل قاسٍ تحت المخاطية؛ Scully 2008)'));
   if (x.histology === 'severe' || x.histology === 'highGrade' || x.histology === 'carcinoma') out.push(both('histopathology reports severe or high-grade dysplasia, or carcinoma', 'الفحص النسيجي يُظهر خلل تنسج شديدًا أو عالي الدرجة أو سرطانًا'));
@@ -260,7 +262,7 @@ const REFERRAL: ProposalField = {
   source: `${NICE}; ${SCULLY}; ${OPMD_SRC}`,
   docRules: [
     'PROPOSED by the app; the dentist confirms, changes or leaves it. The app proposes nothing when no trigger is present and never proposes “no flag”.',
-    'Urgent: a red or mixed red and white patch; an ulcer present for more than 3 weeks; induration; or histopathology of severe or high-grade dysplasia or carcinoma. The first two follow NICE NG12 1.8.2–1.8.4 (a lump is also in NICE; the app has no “lump” entry, so a lump is for the dentist to flag). Induration follows Scully et al. 2008. The histology trigger is ours.',
+    'Urgent: a red or mixed red and white patch; the potentially malignant disorder type “erythroplakia” (whatever the colour ticks say); an ulcer present for more than 3 weeks; induration; or histopathology of severe or high-grade dysplasia or carcinoma. The first two follow NICE NG12 1.8.2–1.8.4 (a lump is also in NICE; the app has no “lump” entry, so a lump is for the dentist to flag). Induration follows Scully et al. 2008. The histology trigger is ours.',
     'Specialist opinion or biopsy: any lesion present for more than 3 weeks (Scully 2008), a potentially malignant disorder type chosen, or mild, moderate or low-grade dysplasia reported.',
     'These are screening prompts written in our own words; they are not a diagnosis and never replace the dentist’s judgement.',
   ],
@@ -311,6 +313,7 @@ export const tool: ClinicalTool = schemaTool({
       row('referralRules', 'Referral flag proposed: the rules (the dentist confirms)', '', '', [
         rule('colour red, or mixed red and white', 'Urgent referral proposed', 'flag', ['Plan · Management: Specialist referral']),
         rule(`surface “ulcer” and duration > ${W.weeks} weeks`, 'Urgent referral proposed', 'flag', ['Plan · Management: Specialist referral']),
+        rule('potentially malignant disorder type “erythroplakia” (any colour)', 'Urgent referral proposed', 'flag', ['Plan · Management: Specialist referral']),
         rule('feel “indurated”', 'Urgent referral proposed', 'flag', ['Plan · Management: Specialist referral']),
         rule('histopathology severe dysplasia, high-grade dysplasia or carcinoma', 'Urgent referral proposed', 'flag', ['Plan · Management: Specialist referral']),
         rule(`duration > ${W.weeks} weeks (no urgent trigger)`, 'Specialist opinion or biopsy proposed', '', ['Plan · Management: Specialist referral']),
@@ -320,6 +323,7 @@ export const tool: ClinicalTool = schemaTool({
     ],
     confirm: [
       { item: 'Referral flag rules', question: 'The app proposes an URGENT referral for a red or mixed red-white patch, an ulcer present for more than 3 weeks, induration, or histology of severe / high-grade dysplasia or carcinoma; and a SPECIALIST OPINION or biopsy for any lesion present more than 3 weeks, a potentially malignant disorder type, or mild / moderate / low-grade dysplasia. The dentist confirms. Agree with every trigger? (NICE is a UK guideline; the histology trigger and the “specialist opinion” level are ours.)' },
+      { item: 'Proliferative verrucous leukoplakia', question: 'Proliferative verrucous leukoplakia carries a very high risk of cancer, but the app proposes only a SPECIALIST OPINION for it (like any chosen type), not an urgent referral. Should it propose the URGENT referral, or stay with the specialist opinion? Erythroplakia already proposes the urgent one.' },
       { item: 'Potentially malignant disorder list', question: 'The list follows the 2021 WHO Collaborating Centre consensus (leukoplakia, proliferative verrucous leukoplakia, erythroplakia, oral lichen planus, oral lichenoid lesion, oral submucous fibrosis, actinic cheilitis, palatal lesions in reverse smokers, lupus erythematosus, dyskeratosis congenita, chronic graft-versus-host disease). I read the abstract of the report and a review that cites it, not the full report. Please check the list.' },
       { item: 'Dysplasia grading', question: 'Offer the three grades (mild / moderate / severe) AND the two-grade system (low-grade / high-grade), as now, or only one of them?' },
       { item: 'Duration limit', question: 'More than 3 weeks is the limit for “has not healed” (NICE NG12 for ulcers, Scully 2008 for any lesion). Agree?' },

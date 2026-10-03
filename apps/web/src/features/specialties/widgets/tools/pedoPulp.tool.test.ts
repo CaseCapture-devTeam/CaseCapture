@@ -21,17 +21,45 @@ describe('prompts: where an entry does not fit the AAPD guideline (the dentist d
   });
 
   it('pulpectomy is for irreversible pulpitis or necrosis, and needs a root filling material', () => {
-    expect(keys({ treatment: 'pulpectomy', pulpStatus: 'necrotic', obturation: 'zoe' })).toEqual([]);
-    expect(keys({ treatment: 'pulpectomy', pulpStatus: 'irreversible' })).toEqual(['obturation:info']);
-    expect(keys({ treatment: 'pulpectomy', pulpStatus: 'normal', obturation: 'iodoform' })).toEqual(['vitalPulpectomy:info']);
-    expect(keys({ treatment: 'pulpectomy', obturation: 'iodoform' })).toEqual([]); // no pulp status: nothing to compare
+    expect(keys({ treatment: 'pulpectomy', pulpStatus: 'necrotic', obturation: 'zoe', recall: '12m' })).toEqual([]);
+    expect(keys({ treatment: 'pulpectomy', pulpStatus: 'irreversible', recall: '6m' })).toEqual(['obturation:info']);
+    expect(keys({ treatment: 'pulpectomy', pulpStatus: 'normal', obturation: 'iodoform', recall: '6m' })).toEqual(['vitalPulpectomy:info']);
+    expect(keys({ treatment: 'pulpectomy', obturation: 'iodoform', recall: '6m' })).toEqual([]); // no pulp status: nothing to compare
   });
 
-  it('direct pulp capping of a carious exposure in a primary tooth is not recommended; a small mechanical exposure is fine', () => {
+  it('direct pulp capping is for a non-carious pinpoint exposure: a carious exposure in a primary tooth is queried, a traumatic one is fine, a mechanical one carries the size reminder', () => {
     expect(keys({ tooth: ['74'], treatment: 'direct', exposure: 'carious' })).toEqual(['carious:info']);
-    expect(keys({ tooth: ['74'], treatment: 'direct', exposure: 'mechanical' })).toEqual([]);
+    expect(keys({ tooth: ['74'], treatment: 'direct', exposure: 'mechanical' })).toEqual(['pinpoint:info']);
+    expect(pulpReview({ tooth: ['74'], treatment: 'direct', exposure: 'carious' })[0].text.en).toContain('non-carious pinpoint exposure (under 1 mm)');
     expect(keys({ tooth: ['74'], treatment: 'direct', exposure: 'traumatic' })).toEqual([]);
     expect(keys({ tooth: ['16'], treatment: 'direct', exposure: 'carious' })).toEqual([]);
+  });
+
+  it('calcium hydroxide for a primary-tooth pulpotomy is queried (the AAPD recommends against it) but stays recordable; the recommended medicaments are not queried', () => {
+    expect(keys({ tooth: ['74'], treatment: 'pulpotomy', pulpotomyAgent: 'calciumHydroxide' })).toEqual(['caOHPulpotomy:info']);
+    expect(keys({ treatment: 'pulpotomy', pulpotomyAgent: 'calciumHydroxide' })).toEqual(['caOHPulpotomy:info']); // tooth not given: still asked
+    expect(keys({ tooth: ['16'], treatment: 'pulpotomy', pulpotomyAgent: 'calciumHydroxide' })).toEqual([]); // a permanent tooth is outside the primary-tooth statement
+    for (const a of ['calciumSilicate', 'formocresol', 'ferricSulfate', 'laser', 'naocl', 'tricalciumSilicate']) expect(keys({ tooth: ['74'], treatment: 'pulpotomy', pulpotomyAgent: a }), a).toEqual([]);
+    const field = (PULP_SCHEMA.sections[0].fields[0] as { fields: { key: string; options?: { value: string; label: { en: string } }[] }[] }).fields.find((f) => f.key === 'pulpotomyAgent')!;
+    expect(field.options!.map((o) => o.value)).toEqual(['calciumSilicate', 'formocresol', 'ferricSulfate', 'laser', 'naocl', 'tricalciumSilicate', 'calciumHydroxide', 'electrosurgery']);
+    expect(field.options!.find((o) => o.value === 'calciumHydroxide')!.label.en).toContain('AAPD recommends against');
+    const data = { teeth: [{ id: 'a', tooth: ['74'], treatment: 'pulpotomy', pulpotomyAgent: 'calciumHydroxide' }] };
+    expect(parseWidgetData(PULP_SCHEMA, data).teeth).toEqual(data.teeth); // the choice is kept, never silently changed
+  });
+
+  it('LSTR is for irreversible pulpitis or necrosis of a primary tooth; non-vital treatments want a recall (at least every 12 months)', () => {
+    expect(keys({ tooth: ['85'], treatment: 'lstr', pulpStatus: 'necrotic', recall: '12m' })).toEqual([]);
+    expect(keys({ tooth: ['85'], treatment: 'lstr', pulpStatus: 'necrotic' })).toEqual(['recallNonvital:info']);
+    expect(keys({ tooth: ['85'], treatment: 'lstr', pulpStatus: 'normal', recall: '6m' })).toEqual(['vitalLstr:info']);
+    expect(keys({ tooth: ['46'], treatment: 'lstr', pulpStatus: 'necrotic', recall: '6m' })).toEqual(['lstrPrimary:info']);
+    expect(keys({ tooth: ['85'], treatment: 'pulpectomy', pulpStatus: 'necrotic', obturation: 'zoe' })).toEqual(['recallNonvital:info']);
+    const rows = toTable(PULP_SCHEMA, { teeth: [{ id: 'a', tooth: ['85'], treatment: 'lstr', pulpStatus: 'necrotic' }] }, 'en').rows;
+    expect(JSON.stringify(rows)).toContain('LSTR (lesion sterilisation and tissue repair)');
+  });
+
+  it('cites the 2025 revision', () => {
+    expect(JSON.stringify(PULP_SCHEMA)).toContain('latest revision 2025');
+    expect(JSON.stringify(PULP_SCHEMA)).not.toContain('revised 2014');
   });
 
   it('a pulpotomy without a medicament is asked about; prompts never reach the slide', () => {
@@ -60,7 +88,7 @@ describe('the record, its slides and its chips', () => {
     const pages = pagesOf(data);
     expect(pages.map((p) => p.suffix)).toEqual(['Tooth 74: Pulpotomy', 'Tooth 85: Pulpectomy', 'Tooth 75: Space maintainer only', 'Tooth 64: Indirect pulp cap']);
     const text = pages.map((p) => JSON.stringify(p.table.rows));
-    expect(text[0]).toContain('Calcium silicate cement (MTA type)');
+    expect(text[0]).toContain('MTA (mineral trioxide aggregate)');
     expect(text[0]).toContain('Stainless steel crown');
     expect(text[1]).toContain('Iodoform and calcium hydroxide paste');
     expect(text[1]).toContain('Zirconia crown');

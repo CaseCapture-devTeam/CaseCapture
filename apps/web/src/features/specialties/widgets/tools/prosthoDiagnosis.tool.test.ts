@@ -4,7 +4,7 @@ import { widgetPages, widgetTable } from '../slides';
 import { readContextFor, toolOf } from '../registry';
 import { interpret, parseWidgetData, toTable, type FieldResult } from '../schema';
 import { ARCH_ORDER } from '../teeth/numbering';
-import { PDI_BONE_HEIGHT, PDI_DISCLAIMER, PROSTHO_SCHEMA, kennedyOf, missingTeeth, pdiBoneClass, pdiWorst } from './prosthoDiagnosis.tool';
+import { PDI_BONE_HEIGHT, PDI_DISCLAIMER, PROSTHO_CONFIRM, PROSTHO_SCHEMA, kennedyOf, missingTeeth, pdiBoneClass, pdiWorst } from './prosthoDiagnosis.tool';
 import { parseToothChart } from '../teeth/model';
 
 const UPPER = ARCH_ORDER.permanent.upper;
@@ -62,9 +62,9 @@ describe('Kennedy class from the missing teeth (Applegate rules)', () => {
     expect(r.freeEnds).toBe(1);
   });
 
-  it('which teeth count as missing: marked missing; replaced teeth and planned extractions only as the dentist says', () => {
+  it('which teeth count as missing: marked missing and planned extractions (Applegate rule 1), unless the dentist says present; replaced teeth never', () => {
     const chart = parseToothChart({ teeth: { '16': { status: ['missing'] }, '26': { status: ['implant'] }, '36': { status: ['missing', 'pontic'] }, '46': { status: ['extraction'] }, '11': { status: ['caries'] } } });
-    expect([...missingTeeth(chart, undefined)]).toEqual(['16']);
+    expect([...missingTeeth(chart, undefined)].sort()).toEqual(['16', '46']); // planned extractions count as missing by default
     expect([...missingTeeth(chart, 'present')]).toEqual(['16']);
     expect([...missingTeeth(chart, 'missing')].sort()).toEqual(['16', '46']);
   });
@@ -99,15 +99,52 @@ describe('Kennedy proposals from the tooth chart', () => {
     expect(proposed(read({}, all).fields.kennedyUpper)).toBe('edentulous');
   });
 
-  it('counts a third molar only when ticked, and planned extractions only when the dentist says so', () => {
+  it('counts a third molar only when ticked, and planned extractions by default (the dentist can choose present)', () => {
     const t = { '47': ['missing'], '48': ['missing'] };
     expect(proposed(read({}, t).fields.kennedyLower)).toBe('II');
     expect(proposed(read({ thirdMolarsUsed: ['48'] }, t).fields.kennedyLower)).toBe('II');
     expect(proposed(read({}, { '37': ['missing'], '38': ['missing'] }).fields.kennedyLower)).toBe('II');
     expect(proposed(read({}, { '38': ['missing'] }).fields.kennedyLower)).toBe('dentate');
     expect(proposed(read({ thirdMolarsUsed: ['38'] }, { '38': ['missing'] }).fields.kennedyLower)).toBe('II');
-    expect(proposed(read({}, { '36': ['extraction'] }).fields.kennedyLower)).toBe('dentate');
+    expect(proposed(read({}, { '36': ['extraction'] }).fields.kennedyLower)).toBe('III'); // classified after the planned extraction
+    expect(proposed(read({ extractionsAs: 'present' }, { '36': ['extraction'] }).fields.kennedyLower)).toBe('dentate');
     expect(proposed(read({ extractionsAs: 'missing' }, { '36': ['extraction'] }).fields.kennedyLower)).toBe('III');
+  });
+
+  it('Applegate rule 4: a missing second molar that will not be replaced is not considered; a present one always counts', () => {
+    const t = { '47': ['missing'], '46': ['caries'] };
+    expect(proposed(read({}, t).fields.kennedyLower)).toBe('II'); // 47 is a free end
+    expect(proposed(read({ secondMolarsNotReplaced: ['47'] }, t).fields.kennedyLower)).toBe('dentate'); // not considered
+    // 37 is present, so ticking it changes nothing: it is still a tooth and the missing 36 is a bounded area
+    const mid = { '36': ['missing'] };
+    expect(proposed(read({ secondMolarsNotReplaced: ['37'] }, mid).fields.kennedyLower)).toBe('III');
+    expect(proposed(read({ secondMolarsNotReplaced: ['37'] }, { '36': ['missing'], '35': ['missing'] }).fields.kennedyLower)).toBe('III');
+    // each side separately: 47 is ignored, the missing 37 (not ticked) still counts
+    expect(proposed(read({ secondMolarsNotReplaced: ['47'] }, { '47': ['missing'], '37': ['missing'] }).fields.kennedyLower)).toBe('II');
+    // the reason does not list the ignored tooth
+    expect(read({ secondMolarsNotReplaced: ['47'] }, { '47': ['missing'], '37': ['missing'] }).fields.kennedyLower.proposal?.suggested?.reason.en).not.toContain('47');
+    // unit level
+    const arch = ['48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'];
+    expect(kennedyOf(arch, new Set(['47']), new Set(), new Set(['47'])).state).toBe('dentate');
+    expect(kennedyOf(arch, new Set(['47']), new Set(), new Set(['37'])).cls).toBe('II');
+    expect(kennedyOf(arch, new Set(['47', '37']), new Set(), new Set(['47', '37'])).state).toBe('dentate');
+  });
+
+  it('the muscle type B names the lower front region and the abutment classes follow the per-class pages of the ACP document', () => {
+    const fields = PROSTHO_SCHEMA.sections.flatMap((sec) => sec.fields) as { key: string; options?: { value: string; label: { en: string } }[] }[];
+    const optionText = (key: string, value: string) => fields.find((f) => f.key === key)!.options!.find((o) => o.value === value)!.label.en;
+    expect(optionText('pdiMuscle', 'B')).toContain('lower front region (canine to canine)');
+    expect(optionText('pdiMuscle', 'B')).not.toContain('premolar');
+    expect(optionText('pdiAbutments', 'III')).toContain('three sextants');
+    expect(optionText('pdiAbutments', 'III')).toContain('fair outlook');
+    expect(optionText('pdiAbutments', 'IV')).toContain('four or more sextants');
+    expect(optionText('pdiAbutments', 'IV')).toContain('guarded outlook');
+  });
+
+  it('the sign-off rows name the new defaults and the ACP inconsistency', () => {
+    const items = PROSTHO_CONFIRM.map((c) => c.item);
+    expect(items).toContain('Kennedy: second molars not replaced');
+    expect(items).toContain('PDI: abutment classes (the ACP document disagrees with itself)');
   });
 
   it('names the tooth chart when it is missing, and makes no proposal for a primary dentition', () => {

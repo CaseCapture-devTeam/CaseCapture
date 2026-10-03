@@ -78,7 +78,7 @@ const WEEKS: NumberField = {
   step: 1,
   decimals: 0,
   source: SRC_REFER,
-  docRules: [`More than ${SOFT_TISSUE.ulcerWeeks} weeks is flagged: an ulcer with no explanation that lasts longer than that is referred (NICE NG12).`],
+  docRules: [`More than ${SOFT_TISSUE.ulcerWeeks} weeks is flagged: an ulcer, a white patch or a pigmented patch with no explanation that lasts longer than that is referred (NICE NG12 for the ulcer; the white and pigmented lines are the app's own, after the ADA guideline).`],
   bands: [{ when: { gt: SOFT_TISSUE.ulcerWeeks }, label: both(`More than ${SOFT_TISSUE.ulcerWeeks} weeks: a lesion with no explanation that has lasted this long should be referred`, `أكثر من ${SOFT_TISSUE.ulcerWeeks} أسابيع: الآفة غير المفسَّرة التي استمرت هذه المدة تُحال`), tone: 'flag' }],
 };
 
@@ -118,9 +118,12 @@ export function proposeReferral(x: Inputs): { value: 'none' | 'review' | 'refer'
   if (hasOf(f, 'numb')) urgent.push(both('numbness or unexplained pain', 'خدر أو ألم غير مفسَّر'));
   if (hasOf(f, 'ulcer') && long) urgent.push(both(`an ulcer for more than ${SOFT_TISSUE.ulcerWeeks} weeks`, `تقرح لأكثر من ${SOFT_TISSUE.ulcerWeeks} أسابيع`));
   if (hasOf(f, 'white') && long) urgent.push(both(`a white patch for more than ${SOFT_TISSUE.ulcerWeeks} weeks`, `بقعة بيضاء لأكثر من ${SOFT_TISSUE.ulcerWeeks} أسابيع`));
+  // Pigmentation seldom has a cause that goes away: a patch present for more than 3 weeks, or for a time nobody recorded, is referred (a pigmented lesion that is new, changing or unexplained needs assessment).
+  if (hasOf(f, 'pigment') && (long || weeks === undefined)) urgent.push(both(long ? `a pigmented patch for more than ${SOFT_TISSUE.ulcerWeeks} weeks` : 'a pigmented patch with no duration recorded (unexplained)', long ? `بقعة مصطبغة لأكثر من ${SOFT_TISSUE.ulcerWeeks} أسابيع` : 'بقعة مصطبغة دون تسجيل مدتها (غير مفسَّرة)'));
   if (urgent.length) return { value: 'refer', reason: both(`${urgent.map((u) => u.en).join(', ')} (NICE NG12 and the ADA guideline: refer for assessment)`, `${urgent.map((u) => u.ar).join('، ')} (NICE NG12 وإرشادات ADA: تُحال للتقييم)`) };
-  const watch = ['ulcer', 'white', 'pigment'].filter((k) => hasOf(f, k));
+  const watch = ['ulcer', 'white'].filter((k) => hasOf(f, k));
   if (watch.length) return { value: 'review', reason: both('a lesion that may have a local cause: remove the cause, re-examine, and refer if it is still there', 'آفة قد يكون لها سبب موضعي: أزل السبب وأعد الفحص وأحِل إن بقيت') };
+  if (hasOf(f, 'pigment')) return { value: 'review', reason: both(`a pigmented patch present for ${SOFT_TISSUE.ulcerWeeks} weeks or less: if a recent injury, bruise or filling explains it, re-examine at ${SOFT_TISSUE.ulcerWeeks} weeks and refer if it is still there`, `بقعة مصطبغة موجودة منذ ${SOFT_TISSUE.ulcerWeeks} أسابيع أو أقل: إن فسّرتها إصابة حديثة أو كدمة أو حشوة فأعد الفحص بعد ${SOFT_TISSUE.ulcerWeeks} أسابيع وأحِل إن بقيت`) };
   if (hasOf(f, 'none')) return { value: 'none', reason: both('nothing abnormal found', 'لا شيء غير طبيعي') };
   return undefined;
 }
@@ -133,8 +136,8 @@ const REFERRAL: ProposalField = {
   source: SRC_REFER,
   docRules: [
     'Suggested only; the stored value is the dentist’s choice.',
-    `REFER NOW: a red patch, a mixed red and white patch, a lump or swelling, a hard area, an enlarged or hard neck node, numbness or unexplained pain, an ulcer or a white patch that has lasted more than ${SOFT_TISSUE.ulcerWeeks} weeks.`,
-    'RE-EXAMINE: an ulcer, a white patch (shorter than that) or a pigmented patch: remove any local cause and look again; refer if it is still there.',
+    `REFER NOW: a red patch, a mixed red and white patch, a lump or swelling, a hard area, an enlarged or hard neck node, numbness or unexplained pain, an ulcer, a white patch or a pigmented patch that has lasted more than ${SOFT_TISSUE.ulcerWeeks} weeks (a pigmented patch with no duration recorded is also referred, as unexplained).`,
+    'RE-EXAMINE: an ulcer or a white patch (shorter than that): remove any local cause and look again; refer if it is still there. A pigmented patch of 3 weeks or less is re-examined only when a recent cause explains it.',
     'NOTHING ABNORMAL: only when “nothing abnormal found” is the only answer ticked.',
   ],
   options: [
@@ -193,7 +196,7 @@ export const tool: ClinicalTool = schemaTool({
       } satisfies NormRow,
     ],
     confirm: [
-      { item: 'Referral rules', question: `Refer now: a red patch, a mixed red and white patch, a lump, a hard area, a hard neck node, numbness or unexplained pain, or an ulcer / white patch lasting more than ${SOFT_TISSUE.ulcerWeeks} weeks. Re-examine: an ulcer, white or pigmented patch that may have a local cause. These follow NICE NG12 (UK) and the ADA guideline; a clinic in your country may use other lines. Agree?` },
+      { item: 'Referral rules', question: `Refer now: a red patch, a mixed red and white patch, a lump, a hard area, a hard neck node, numbness or unexplained pain, or an ulcer / white / pigmented patch lasting more than ${SOFT_TISSUE.ulcerWeeks} weeks (a pigmented patch with no duration recorded is treated as unexplained and referred too). Re-examine: an ulcer or white patch that may have a local cause, or a pigmented patch of 3 weeks or less with a recent cause. These follow NICE NG12 (UK) and the ADA guideline; a clinic in your country may use other lines. Agree?` },
       { item: 'Own-words checklist', question: 'The ten sites, the ten findings and the five risk habits are the app’s own checklist (no form is copied). Anything to add (for example betel quid habits are included; sun exposure of the lips is not)?' },
       { item: 'Licence and wording', question: 'The ADA and NICE documents are cited, not copied. NICE’s guideline is published under its own terms; please confirm a citation is enough.' },
     ],

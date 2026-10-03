@@ -9,7 +9,7 @@ import { implantPages } from '../repeatPages';
 import { isPrimary } from '../teeth/numbering';
 import { schemaTool, type ClinicalTool } from '../tool';
 
-const AAPD = 'AAPD Guideline on Pulp Therapy for Primary and Immature Permanent Teeth (revised 2014; Reference Manual 38(6), pp. 280–288)';
+const AAPD = 'AAPD Best Practices: Pulp Therapy for Primary and Immature Permanent Teeth (latest revision 2025, limited to the primary-teeth section; Reference Manual of Pediatric Dentistry, pp. 487–496; https://www.aapd.org/globalassets/media/policies_guidelines/bp_pulptherapy.pdf)';
 const rule = (when: string, text: string, status = '', chips: string[] = []) => ({ when, text, status, chips });
 const row = (key: string, measure: string, unit: string, normal: string, rules: NormRow['rules'], source: string, notes: string[] = []): NormRow => ({ widget: 'pedoPulp', key, measure, unit, normal, rules, source, notes });
 
@@ -50,7 +50,8 @@ const TREATMENT: SelectField = {
   label: both('Treatment', 'العلاج'),
   source: AAPD,
   docRules: [
-    'Indirect pulp treatment and pulpotomy are for a normal pulp or reversible pulpitis; pulpectomy is for irreversible pulpitis or necrosis (AAPD). Direct pulp capping is for a small mechanical or traumatic exposure; the guideline does not recommend it for a carious exposure in a primary tooth. The prompts say so; the dentist decides.',
+    'Indirect pulp treatment and pulpotomy are for a normal pulp or reversible pulpitis; pulpectomy and LSTR (lesion sterilisation and tissue repair) are for irreversible pulpitis or necrosis of a primary tooth (AAPD 2025). Direct pulp capping is for a non-carious pinpoint exposure (under 1 mm) during preparation or after trauma; the guideline does not describe it for a carious exposure in a primary tooth. The prompts say so; the dentist decides.',
+    'LSTR (antibiotic paste in the pulp chamber, usually without instrumenting the canals): the AAPD names it for irreversible pulpitis or necrosis of a primary tooth, and prefers it to pulpectomy when the tooth stays less than 12 months and shows root resorption. Contraindicated with an allergy to the agents, excessive internal or external resorption, a tooth nearing exfoliation, a perforated pulpal floor, or a patient at risk of infective endocarditis. It has no chip of its own because the paediatric specialty has no preset for it.',
     'All pulp therapy is to be done with rubber dam or equally effective isolation (AAPD).',
   ],
   options: [
@@ -58,6 +59,7 @@ const TREATMENT: SelectField = {
     therapy('direct', 'Direct pulp cap', 'تغطية لب مباشرة'),
     therapy('pulpotomy', 'Pulpotomy', 'بتر اللب', 'Pulpotomy'),
     therapy('pulpectomy', 'Pulpectomy', 'استئصال اللب', 'Pulpectomy'),
+    therapy('lstr', 'LSTR (lesion sterilisation and tissue repair)', 'التعقيم وإصلاح النسيج للآفة (LSTR)'),
     therapy('crownOnly', 'Crown or restoration only (no pulp therapy)', 'تاج أو ترميم فقط (دون علاج لب)'),
     therapy('spaceMaintainer', 'Space maintainer only', 'حافظ مسافة فقط'),
   ],
@@ -96,13 +98,18 @@ const PULPOTOMY_AGENT: SelectField = {
   abbr: 'Pulpotomy agent',
   label: both('Pulpotomy: medicament on the radicular pulp', 'بتر اللب: الدواء على اللب الجذري'),
   source: AAPD,
-  docRules: ['AAPD (2014 text): formocresol or ferric sulfate are the long-term clinically successful medicaments; sodium hypochlorite had comparable results; calcium hydroxide less long-term success; MTA performed equal to or better than formocresol or ferric sulfate; electrosurgery has also shown success. Please check against the current AAPD revision.'],
+  docRules: [
+    'AAPD 2025, in the order of the list below: MTA and formocresol are the medicaments recommended for a tooth expected to be kept 24 months or more. Ferric sulfate, lasers, sodium hypochlorite and tricalcium silicate have CONDITIONAL recommendations. The AAPD recommends AGAINST calcium hydroxide for pulpotomy of a primary tooth: it stays in the list so a case can be recorded truthfully, and a prompt says so (never silently). Electrosurgery is from the older 2014 text and is not on the 2025 list.',
+    'The “MTA” entry keeps the stored value used before (calciumSilicate), so saved cases are unchanged.',
+  ],
   options: [
-    { value: 'calciumSilicate', label: both('Calcium silicate cement (MTA type)', 'إسمنت سيليكات الكالسيوم (نوع MTA)') },
+    { value: 'calciumSilicate', label: both('MTA (mineral trioxide aggregate)', 'MTA (رُكام ثلاثي أكسيد المعادن)') },
     { value: 'formocresol', label: both('Formocresol', 'الفورموكريزول') },
     { value: 'ferricSulfate', label: both('Ferric sulfate', 'كبريتات الحديديك') },
+    { value: 'laser', label: both('Laser', 'الليزر') },
     { value: 'naocl', label: both('Sodium hypochlorite', 'هيبوكلوريت الصوديوم') },
-    { value: 'calciumHydroxide', label: both('Calcium hydroxide', 'هيدروكسيد الكالسيوم') },
+    { value: 'tricalciumSilicate', label: both('Tricalcium silicate (for example Biodentine)', 'سيليكات ثلاثي الكالسيوم (مثل Biodentine)') },
+    { value: 'calciumHydroxide', label: both('Calcium hydroxide (AAPD recommends against)', 'هيدروكسيد الكالسيوم (AAPD توصي بعدم استعماله)') },
     { value: 'electrosurgery', label: both('Electrosurgery (no medicament)', 'الجراحة الكهربائية (دون دواء)') },
   ],
 };
@@ -126,7 +133,7 @@ const RESTORATION: SelectField = {
   key: 'restoration',
   abbr: 'Restoration',
   label: both('Final restoration or crown', 'الترميم النهائي أو التاج'),
-  source: 'AAPD (2014 text: a stainless steel crown is the most effective long-term restoration after a primary pulpotomy). Zirconia crowns: standard record item',
+  source: 'AAPD 2025 (for multisurface lesions a stainless steel crown is the restoration of choice after a primary pulpotomy). Zirconia crowns: standard record item',
   options: [
     restoration('ssc', 'Stainless steel crown', 'تاج من الفولاذ المقاوم للصدأ', 'Stainless steel crown'),
     restoration('zirconia', 'Zirconia crown', 'تاج زركونيا', undefined),
@@ -157,7 +164,7 @@ const RECALL: SelectField = {
   abbr: 'Recall',
   label: both('Recall', 'المراجعة'),
   source: AAPD,
-  docRules: ['AAPD: clinical assessment of a pulp-treated tooth generally every six months; radiographs of primary pulpotomies at least yearly; young permanent teeth radiographically at 6 and 12 months.'],
+  docRules: ['AAPD: clinical assessment of a pulp-treated tooth generally every six months; radiographs of primary pulpotomies at least yearly; young permanent teeth radiographically at 6 and 12 months. Non-vital treatments (pulpectomy, LSTR) are evaluated clinically and radiographically at least every 12 months (AAPD 2025); a prompt asks when no recall is recorded for them.'],
   options: [
     { value: '6m', label: both('6 months', '6 أشهر') },
     { value: '12m', label: both('12 months', '12 شهرًا') },
@@ -175,11 +182,26 @@ export function pulpReview(g: Record<string, unknown>): readonly GroupNote[] {
   if ((treatment === 'indirect' || treatment === 'pulpotomy') && diseased) {
     notes.push({ key: 'needsPulpectomy', tone: 'info', text: both('The AAPD uses indirect pulp treatment and pulpotomy for a normal pulp or reversible pulpitis; irreversible pulpitis or necrosis calls for pulpectomy (or extraction): confirm the pulp status', 'تستعمل AAPD المعالجة غير المباشرة وبتر اللب للب الطبيعي أو الالتهاب العكوس؛ أما الالتهاب اللاعكوس أو النخر فيستدعي استئصال اللب (أو الخلع): تأكد من حالة اللب') });
   }
+  if (treatment === 'lstr' && vital) {
+    notes.push({ key: 'vitalLstr', tone: 'info', text: both('The AAPD uses LSTR for irreversible pulpitis or necrosis of a primary tooth; the pulp is recorded as normal or reversible: confirm the pulp status', 'تستعمل AAPD تقنية LSTR في الالتهاب اللاعكوس أو النخر في السن اللبني؛ واللب مسجل طبيعيًا أو عكوسًا: تأكد من حالة اللب') });
+  }
+  if (treatment === 'lstr' && tooth && !isPrimary(tooth)) {
+    notes.push({ key: 'lstrPrimary', tone: 'info', text: both('The AAPD describes LSTR for primary teeth only', 'تصف AAPD تقنية LSTR للأسنان اللبنية فقط') });
+  }
+  if (treatment === 'pulpotomy' && g.pulpotomyAgent === 'calciumHydroxide' && !(tooth && !isPrimary(tooth))) {
+    notes.push({ key: 'caOHPulpotomy', tone: 'info', text: both('The AAPD recommends against calcium hydroxide for pulpotomy of a primary tooth (MTA and formocresol are recommended; ferric sulfate, lasers, sodium hypochlorite and tricalcium silicate conditionally): confirm the medicament', 'توصي AAPD بعدم استعمال هيدروكسيد الكالسيوم في بتر لب السن اللبني (الموصى به: MTA والفورموكريزول؛ وبشروط: كبريتات الحديديك والليزر وهيبوكلوريت الصوديوم وسيليكات ثلاثي الكالسيوم): تأكد من الدواء') });
+  }
+  if ((treatment === 'pulpectomy' || treatment === 'lstr') && g.recall === undefined) {
+    notes.push({ key: 'recallNonvital', tone: 'info', text: both('Recall not recorded: the AAPD reviews non-vital pulp treatments clinically and radiographically at least every 12 months', 'لم تُسجَّل المراجعة: تراجع AAPD علاجات اللب غير الحي سريريًا وشعاعيًا مرة كل 12 شهرًا على الأقل') });
+  }
   if (treatment === 'pulpectomy' && vital) {
     notes.push({ key: 'vitalPulpectomy', tone: 'info', text: both('The AAPD uses pulpectomy for irreversible pulpitis or necrosis; the pulp is recorded as normal or reversible: confirm the pulp status', 'تستعمل AAPD استئصال اللب في الالتهاب اللاعكوس أو النخر؛ واللب مسجل طبيعيًا أو عكوسًا: تأكد من حالة اللب') });
   }
   if (treatment === 'direct' && tooth && isPrimary(tooth) && g.exposure === 'carious') {
-    notes.push({ key: 'carious', tone: 'info', text: both('The AAPD does not recommend direct pulp capping of a carious exposure in a primary tooth', 'لا توصي AAPD بالتغطية المباشرة للب عند انكشاف نخري في سن لبني') });
+    notes.push({ key: 'carious', tone: 'info', text: both('The AAPD describes direct pulp capping of a primary tooth only for a non-carious pinpoint exposure (under 1 mm), not for a carious exposure', 'تصف AAPD التغطية المباشرة للب في السن اللبني فقط عند انكشاف غير نخري بحجم رأس الدبوس (أقل من 1 مم)، وليس عند انكشاف نخري') });
+  }
+  if (treatment === 'direct' && tooth && isPrimary(tooth) && g.exposure === 'mechanical') {
+    notes.push({ key: 'pinpoint', tone: 'info', text: both('Direct pulp capping is for a pinpoint exposure under 1 mm: for a larger exposure the AAPD points to pulpotomy', 'التغطية المباشرة للب لانكشاف بحجم رأس الدبوس أقل من 1 مم؛ وللانكشاف الأكبر تشير AAPD إلى بتر اللب') });
   }
   if (treatment === 'pulpectomy' && g.obturation === undefined) {
     notes.push({ key: 'obturation', tone: 'info', text: both('Root filling material not recorded for the pulpectomy', 'لم تُسجَّل مادة حشو الجذر لاستئصال اللب') });
@@ -228,17 +250,22 @@ export const tool: ClinicalTool = schemaTool({
       row('prompts', 'Prompts (quiet reminders, only in the form)', '', '', [
         rule('indirect pulp cap or pulpotomy with irreversible pulpitis or a necrotic pulp', 'The AAPD uses these for a normal pulp or reversible pulpitis: confirm the pulp status', 'info'),
         rule('pulpectomy with a normal pulp or reversible pulpitis', 'The AAPD uses pulpectomy for irreversible pulpitis or necrosis: confirm the pulp status', 'info'),
-        rule('direct pulp cap, primary tooth, carious exposure', 'The AAPD does not recommend direct capping of a carious exposure in a primary tooth', 'info'),
+        rule('direct pulp cap, primary tooth, carious exposure', 'The AAPD describes direct capping only for a non-carious pinpoint exposure (under 1 mm)', 'info'),
+        rule('direct pulp cap, primary tooth, mechanical exposure', 'Reminder: pinpoint exposure under 1 mm only; a larger one points to pulpotomy', 'info'),
+        rule('pulpotomy of a primary tooth (or tooth not given) with calcium hydroxide', 'The AAPD recommends against calcium hydroxide for pulpotomy of a primary tooth: confirm the medicament', 'info'),
+        rule('LSTR with a normal pulp or reversible pulpitis', 'The AAPD uses LSTR for irreversible pulpitis or necrosis: confirm the pulp status', 'info'),
+        rule('LSTR on a permanent tooth', 'The AAPD describes LSTR for primary teeth only', 'info'),
+        rule('pulpectomy or LSTR with no recall recorded', 'Non-vital treatments are reviewed at least every 12 months', 'info'),
         rule('pulpectomy without a root filling material, pulpotomy without a medicament', 'Material not recorded', 'info'),
       ], AAPD, ['The prompts never change what is stored or printed; the dentist decides.']),
     ],
     confirm: [
-      { item: 'Pulp therapy: guideline revision', question: 'The pulp terms, the indications and the material lists were read from the 2014 text of the AAPD pulp therapy guideline. AAPD has revised its guidance since (newer text on calcium silicate cements and other pulpotomy agents). Please check the material lists and the three prompts against the current revision, and tell me what to change.' },
+      { item: 'Pulp therapy: guideline revision', question: 'The pulp terms, indications and prompts now follow the 2025 AAPD Best Practices text (the primary-teeth section; I read the published PDF itself). Pulpotomy medicaments are listed as the AAPD ranks them: MTA and formocresol recommended; ferric sulfate, laser, sodium hypochlorite and tricalcium silicate conditional; calcium hydroxide kept so a case can be recorded, with a prompt that the AAPD recommends against it. LSTR was added as a treatment. The 2025 revision did not touch the section on immature permanent teeth, which keeps its older text. Agree with the list and the prompts?' },
       { item: 'Space maintainer and crown types', question: 'The space maintainer types (band and loop, crown and loop, distal shoe, lingual arch, Nance, transpalatal) and the crown types (stainless steel, zirconia, strip crown) are the usual vocabulary, not taken from one guideline. Please add or remove any.' },
       { item: 'Recall', question: 'Recall 6 or 12 months follows the AAPD wording (clinical review about every six months; yearly radiographs of primary pulpotomies; 6 and 12 months for young permanent teeth). Agree?' },
     ],
     notes: {
-      'pedoPulp.restoration': 'Stainless steel crown after a primary pulpotomy: AAPD 2014 text. Zirconia crowns are a standard record item with no norm.',
+      'pedoPulp.restoration': 'Stainless steel crown for a multisurface lesion after a primary pulpotomy: AAPD 2025 text. Zirconia crowns are a standard record item with no norm.',
     },
   },
 });

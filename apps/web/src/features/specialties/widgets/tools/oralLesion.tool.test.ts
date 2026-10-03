@@ -55,11 +55,22 @@ describe('the referral flag the app proposes (the dentist confirms)', () => {
     for (const h of ['mild', 'moderate', 'lowGrade']) expect(proposeReferral({ histology: h }), h).toMatchObject({ value: 'specialist' });
   });
 
+  it('an erythroplakia type is urgent whatever the colour ticks say; proliferative verrucous leukoplakia stays a specialist opinion (an owner question)', () => {
+    for (const colour of [undefined, ['white'], ['pigmented'], ['red'], ['normal']]) {
+      expect(proposeReferral({ opmdType: 'erythroplakia', colour }), String(colour)).toMatchObject({ value: 'urgent' });
+    }
+    const r = proposeReferral({ opmdType: 'erythroplakia', colour: ['white'] })!.reason;
+    expect(r.en).toContain('erythroplakia');
+    expect(r.ar).toMatch(/[؀-ۿ]/);
+    expect(proposeReferral({ opmdType: 'pvl' })).toMatchObject({ value: 'specialist' });
+    expect(tool.norms!.confirm!.some((c) => c.item === 'Proliferative verrucous leukoplakia')).toBe(true);
+  });
+
   it('urgent wins over specialist, and every reason is named in both languages', () => {
     const x = { colour: ['mixed'], surface: ['ulcer'], durationWeeks: 8, consistency: 'indurated', histology: 'severe', opmdType: 'leukoplakia' };
     expect(proposeReferral(x)).toMatchObject({ value: 'urgent' });
     const reasons = urgentReasons(x);
-    expect(reasons).toHaveLength(4);
+    expect(reasons).toHaveLength(4); // the type here is leukoplakia: only erythroplakia adds a reason of its own
     const r = proposeReferral(x)!.reason;
     expect(r.en).toContain('red or mixed red and white patch');
     expect(r.en).toContain('an ulcer present for more than 3 weeks');

@@ -38,9 +38,20 @@ describe('oral cancer screening: the suggested referral (NICE NG12, ADA)', () =>
     expect(proposeReferral({ found: ['ulcer'], weeks: 5 })?.reason.ar).toContain('تقرح لأكثر من 3 أسابيع');
   });
 
-  it('a pigmented patch alone: re-examine', () => {
-    expect(refer(['pigment'])).toBe('review');
-    expect(refer(['pigment'], 10)).toBe('review');
+  it('a pigmented patch: refer when present more than 3 weeks or with no duration recorded; re-examine only up to 3 weeks, with a wording of its own', () => {
+    expect(refer(['pigment'])).toBe('refer'); // unexplained: no duration
+    expect(refer(['pigment'], 10)).toBe('refer');
+    expect(refer(['pigment'], 4)).toBe('refer');
+    expect(refer(['pigment'], 3)).toBe('review');
+    expect(refer(['pigment'], 0)).toBe('review');
+    expect(proposeReferral({ found: ['pigment'], weeks: 10 })?.reason.en).toContain('a pigmented patch for more than 3 weeks');
+    expect(proposeReferral({ found: ['pigment'] })?.reason.en).toContain('no duration recorded');
+    const short = proposeReferral({ found: ['pigment'], weeks: 2 })!.reason;
+    expect(short.en).toContain('3 weeks or less');
+    expect(short.en).not.toContain('local cause'); // the wording and the weeks band agree
+    expect(short.ar).toMatch(/[؀-ۿ]/);
+    // the ulcer / white patch wording is unchanged
+    expect(proposeReferral({ found: ['ulcer'], weeks: 2 })?.reason.en).toContain('local cause');
   });
 
   it('works through the schema: a suggestion is not stored, the dentist’s choice is', () => {

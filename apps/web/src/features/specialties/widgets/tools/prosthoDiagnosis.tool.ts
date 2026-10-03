@@ -44,10 +44,11 @@ const MIDLINE_SIDE: Record<string, 0 | 1> = { '1': 0, '4': 0, '2': 1, '3': 1 };
  * The Kennedy class of one arch, from the teeth that are missing. `arch` lists the teeth of the arch in order from the last right
  * tooth to the last left tooth (so an edentulous area across the midline is one run). A third molar is left out of the arch unless the
  * dentist marked it as counted (replaced or used as an abutment): Applegate's rule that a third molar that is not to be replaced or
- * used is not considered.
+ * used is not considered. Rule 4 in the same spirit: a MISSING second molar the dentist says will not be replaced is not considered
+ * either (a present second molar is a tooth like any other).
  */
-export function kennedyOf(arch: readonly string[], missing: ReadonlySet<string>, countedThirdMolars: ReadonlySet<string>): KennedyReading {
-  const seq = arch.filter((t) => !isThirdMolar(t) || countedThirdMolars.has(t));
+export function kennedyOf(arch: readonly string[], missing: ReadonlySet<string>, countedThirdMolars: ReadonlySet<string>, ignoredSecondMolars: ReadonlySet<string> = new Set()): KennedyReading {
+  const seq = arch.filter((t) => (!isThirdMolar(t) || countedThirdMolars.has(t)) && !(missing.has(t) && ignoredSecondMolars.has(t)));
   const gone = seq.map((t) => missing.has(t));
   if (!gone.some(Boolean)) return { state: 'dentate', modifications: 0, areas: [], freeEnds: 0 };
   if (gone.every(Boolean)) return { state: 'edentulous', modifications: 0, areas: [seq.slice()], freeEnds: 0 };
@@ -67,12 +68,15 @@ export function kennedyOf(arch: readonly string[], missing: ReadonlySet<string>,
   return { state: 'class', cls: 'III', modifications: runs.length - 1, areas, freeEnds };
 }
 
-/** Teeth of the chart that count as missing: marked missing (and, if the dentist says so, planned for extraction); a tooth already replaced (implant, pontic) does not. */
+/**
+ * Teeth of the chart that count as missing: marked missing, and teeth planned for extraction (Applegate rule 1: classify AFTER any planned
+ * extractions) unless the dentist chose "count as present"; a tooth already replaced (implant, pontic) does not.
+ */
 export function missingTeeth(chart: ToothChartData, extractionsAs: unknown): Set<string> {
   const out = new Set<string>();
   for (const [fdi, e] of Object.entries(chart.teeth)) {
     if (e.status.includes('implant') || e.status.includes('pontic')) continue;
-    if (e.status.includes('missing') || (extractionsAs === 'missing' && e.status.includes('extraction'))) out.add(fdi);
+    if (e.status.includes('missing') || (extractionsAs !== 'present' && e.status.includes('extraction'))) out.add(fdi);
   }
   return out;
 }
@@ -85,8 +89,10 @@ function readArch(x: Readonly<Record<string, unknown>>, arch: ArchName): { readi
   const chart = parseToothChart(x.chart);
   if (chart.dentition === 'primary') return undefined;
   const counted = new Set(Array.isArray(x.third) ? (x.third as string[]) : []);
+  const secondNot = new Set(Array.isArray(x.secondNot) ? (x.secondNot as string[]) : []);
   const gone = missingTeeth(chart, x.extractions);
-  return { reading: kennedyOf(ARCHES[arch], gone, counted), missing: ARCHES[arch].filter((t) => gone.has(t)) };
+  const shown = ARCHES[arch].filter((t) => gone.has(t) && !secondNot.has(t));
+  return { reading: kennedyOf(ARCHES[arch], gone, counted, secondNot), missing: shown };
 }
 
 const list = (teeth: string[]) => teeth.join(', ');
@@ -101,6 +107,7 @@ const THIRD_INPUTS = {
   chart: { tool: 'teeth', key: 'chart', type: 'toothChart', label: both('Tooth chart', 'مخطط الأسنان') },
   third: { key: 'thirdMolarsUsed', type: 'multi', optional: true },
   extractions: { key: 'extractionsAs', type: 'choice', optional: true },
+  secondNot: { key: 'secondMolarsNotReplaced', type: 'multi', optional: true },
 } as const;
 
 const CLASS_OPTIONS = [
@@ -127,8 +134,9 @@ function classProposal(arch: ArchName): ProposalField {
     abbr: arch === 'upper' ? 'Kennedy U' : 'Kennedy L',
     source: KENNEDY,
     docRules: [
-      'Proposed from the teeth marked MISSING in the tooth chart (a tooth with no mark counts as present). Teeth marked implant or bridge pontic count as already replaced. Teeth marked "extraction planned" count as present unless the dentist says to count them as missing. Primary teeth: no proposal.',
+      'Proposed from the teeth marked MISSING in the tooth chart (a tooth with no mark counts as present). Teeth marked implant or bridge pontic count as already replaced. Teeth marked "extraction planned" count as MISSING (Applegate rule 1: classify after the planned extractions) unless the dentist chooses "count as present". Primary teeth: no proposal.',
       'Third molars (18, 28, 38, 48) are ignored unless the dentist ticks them as counted (to be replaced, or used as an abutment).',
+      'A MISSING second molar (17, 27, 37, 47) that the dentist ticks as "will not be replaced" is ignored too (Applegate rule 4); a present second molar always counts.',
       'An edentulous area with no tooth behind it is a free end: free ends on both sides = Class I; on one side = Class II. With no free end, one area across the midline = Class IV, otherwise Class III.',
       'The dentist always confirms: the stored value is the dentist\'s choice, and slides print only that choice.',
     ],
@@ -178,15 +186,27 @@ const THIRD_MOLARS: SelectField = {
   options: ['18', '28', '38', '48'].map((t) => ({ value: t, label: both(`Tooth ${t}`, `السن ${t}`) })),
 };
 
+const SECOND_MOLARS: SelectField = {
+  kind: 'select',
+  key: 'secondMolarsNotReplaced',
+  multi: true,
+  abbr: '2nd molars',
+  label: both('Missing second molars that will not be replaced', 'أضراس الـ12 سنة المفقودة التي لن تُعوَّض'),
+  source: KENNEDY,
+  docRules: ['Applegate rule 4: a missing second molar that is not to be replaced is not considered in the classification. Tick the ones that will not be replaced (one tick per tooth, so each arch and side can differ). A second molar that is present is never left out.'],
+  options: ['17', '27', '37', '47'].map((t) => ({ value: t, label: both(`Tooth ${t}`, `السن ${t}`) })),
+};
+
 const EXTRACTIONS_AS: SelectField = {
   kind: 'select',
   key: 'extractionsAs',
   abbr: 'Extractions',
   label: both('Teeth marked for extraction', 'الأسنان المحددة للخلع'),
   source: 'Convention of this app',
+  docRules: ['Left empty, the teeth marked “extraction planned” count as MISSING (Applegate rule 1: the class is read after the planned extractions). Choose “count as present” to classify the mouth as it is today.'],
   options: [
-    { value: 'present', label: both('Count as present', 'تُحسب موجودة') },
-    { value: 'missing', label: both('Count as missing (the class after the extractions)', 'تُحسب مفقودة (الصنف بعد الخلع)') },
+    { value: 'missing', label: both('Count as missing (the class after the extractions; the default)', 'تُحسب مفقودة (الصنف بعد الخلع؛ الافتراضي)') },
+    { value: 'present', label: both('Count as present (the mouth as it is today)', 'تُحسب موجودة (الفم كما هو اليوم)') },
   ],
 };
 
@@ -247,10 +267,10 @@ const MUSCLE: SelectField = {
   abbr: 'Attachments',
   label: both('Mandibular muscle attachments and attached mucosa', 'ارتباطات العضلات والمخاطية المرتبطة في الفك السفلي'),
   source: PDI_COMPLETE,
-  docRules: ['A = class I, B = class II, C = class III, D and E = class IV. In the ACP checklist A and B each sit under classes I and II; we take A as I and B as II (the careful reading): please confirm.'],
+  docRules: ['Read from the ACP complete-edentulism checklist: type B is “no buccal attached mucosa (22-27) + mentalis muscle”, tooth numbers 22 to 27 in the universal system, that is the lower front region from canine to canine (FDI 43 to 33). Type C adds the lingual side and the genioglossus.', 'A = class I, B = class II, C = class III, D and E = class IV. In the ACP checklist A and B each sit under classes I and II; we take A as I and B as II (the careful reading): please confirm.'],
   options: pdiOptions([
     ['A', 'Type A: enough attached mucosa', 'النوع A: مخاطية مرتبطة كافية'],
-    ['B', 'Type B: no attached mucosa on the cheek side in the premolar area, mentalis muscle involved', 'النوع B: لا مخاطية مرتبطة جهة الخد في منطقة الضواحك، مع تأثير عضلة الذقن'],
+    ['B', 'Type B: no attached mucosa on the cheek side in the lower front region (canine to canine), mentalis muscle involved', 'النوع B: لا مخاطية مرتبطة جهة الخد في المنطقة الأمامية السفلية (من الناب إلى الناب)، مع تأثير عضلة الذقن'],
     ['C', 'Type C: no front vestibule on cheek or tongue side, genioglossus and mentalis involved', 'النوع C: لا دهليز أمامي من جهة الخد أو اللسان، مع تأثير العضلتين الذقنية واللسانية'],
     ['D', 'Type D: attached mucosa only at the back', 'النوع D: مخاطية مرتبطة في الخلف فقط'],
     ['E', 'Type E: no attached mucosa, cheek and lip move the tongue-side tissue', 'النوع E: لا مخاطية مرتبطة، والخد والشفة يحركان النسيج'],
@@ -292,12 +312,15 @@ const ABUTMENTS: SelectField = {
   abbr: 'Abutments',
   label: both('Condition of the abutment teeth', 'حالة الأسنان الداعمة'),
   source: PDI_PARTIAL,
-  docRules: ['Sextant = one sixth of the mouth (three back-teeth segments and the front, per arch).'],
+  docRules: [
+    'Sextant = one sixth of the mouth (three back-teeth segments and the front, per arch).',
+    'The ACP document disagrees with itself: its one-page summary puts Class III at “four or more sextants”, but its per-class pages say Class III = abutments in THREE sextants with a fair prognosis and Class IV = FOUR or more sextants with a guarded prognosis. We follow the per-class pages (read in the PDF itself) and ask you to confirm.',
+  ],
   options: pdiOptions([
     ['I', 'Class I: no treatment needed before the prosthesis', 'Class I: لا حاجة لعلاج قبل التعويض'],
     ['II', 'Class II: not enough tooth to hold an inlay-type restoration, or one local treatment (gum, root canal, orthodontic) in one or two sextants', 'Class II: بنية سنية غير كافية لترميم داخل التاج، أو علاج موضعي (لثوي أو لبي أو تقويمي) في قطاع أو اثنين'],
-    ['III', 'Class III: not enough tooth to hold inlay or crown restorations, or extensive treatment, in four or more sextants', 'Class III: بنية سنية غير كافية لترميمات داخل التاج أو تيجان، أو علاج موسع، في أربعة قطاعات أو أكثر'],
-    ['IV', 'Class IV: abutments with a guarded outlook', 'Class IV: أسنان داعمة بإنذار متحفظ'],
+    ['III', 'Class III: not enough tooth to hold inlay or crown restorations, or more substantial local treatment, in three sextants; fair outlook', 'Class III: بنية سنية غير كافية لترميمات داخل التاج أو تيجان، أو علاج موضعي أوسع، في ثلاثة قطاعات؛ إنذار مقبول'],
+    ['IV', 'Class IV: not enough tooth, or extensive treatment needed, in four or more sextants; guarded outlook', 'Class IV: بنية سنية غير كافية، أو حاجة إلى علاج موسع، في أربعة قطاعات أو أكثر؛ إنذار متحفظ'],
   ]),
 };
 
@@ -425,7 +448,7 @@ export const PROSTHO_SCHEMA: WidgetSchema = {
     {
       id: 'kennedy',
       title: both('Kennedy class (from the tooth chart)', 'Kennedy class (من مخطط الأسنان)'),
-      fields: [THIRD_MOLARS, EXTRACTIONS_AS, classProposal('upper'), modsProposal('upper'), classProposal('lower'), modsProposal('lower')],
+      fields: [THIRD_MOLARS, SECOND_MOLARS, EXTRACTIONS_AS, classProposal('upper'), modsProposal('upper'), classProposal('lower'), modsProposal('lower')],
     },
     {
       id: 'complexity',
@@ -463,11 +486,13 @@ export const PROSTHO_NORM_ROWS: NormRow[] = [
 ];
 
 export const PROSTHO_CONFIRM: { widget: 'prosthoDiagnosis'; item: string; question: string }[] = [
-  { widget: 'prosthoDiagnosis', item: 'Kennedy: which teeth count as missing', question: 'Only teeth marked "missing" are edentulous areas. A tooth marked implant or bridge pontic counts as already replaced. A tooth marked "extraction planned" counts as present unless you tick "count as missing". Agree?' },
+  { widget: 'prosthoDiagnosis', item: 'Kennedy: which teeth count as missing', question: 'Only teeth marked "missing" are edentulous areas. A tooth marked implant or bridge pontic counts as already replaced. A tooth marked "extraction planned" now counts as MISSING by default (Applegate rule 1: classify after the planned extractions); choose "count as present" to classify the mouth as it is today instead. Agree with that default?' },
+  { widget: 'prosthoDiagnosis', item: 'Kennedy: second molars not replaced', question: 'A missing second molar that you tick as "will not be replaced" is left out of the class (Applegate rule 4), for example a missing 47 with no plan to replace it no longer makes a free end. A present second molar always counts. Agree?' },
   { widget: 'prosthoDiagnosis', item: 'Kennedy: third molars', question: 'A third molar is ignored (present or missing) unless you tick it as counted (to be replaced or used as an abutment). Agree?' },
   { widget: 'prosthoDiagnosis', item: 'Kennedy: rules', question: 'Class by free ends (two = I, one = II, none = III), Class IV only for one area across the midline with no other area, modifications = other areas (Applegate rules 5 to 8). Agree?' },
   { widget: 'prosthoDiagnosis', item: 'PDI: bone height', question: 'Mandibular bone height: 21 mm or more = I, 16 to 20 = II, 11 to 15 = III, 10 or less = IV (ACP complete-edentulism checklist). Where on the radiograph is it measured in your practice?' },
-  { widget: 'prosthoDiagnosis', item: 'PDI: muscle attachments and jaw relationship', question: 'The ACP checklist lists types A and B under classes I and II, and jaw Class II and III under classes III and IV. We count A as I, B as II, jaw Class I as I and jaw Class II or III as III. Agree?' },
+  { widget: 'prosthoDiagnosis', item: 'PDI: muscle attachments and jaw relationship', question: 'Type B is the lower front region (canine to canine, universal teeth 22 to 27), as the ACP checklist says. The ACP checklist lists types A and B under classes I and II, and jaw Class II and III under classes III and IV. We count A as I, B as II, jaw Class I as I and jaw Class II or III as III. Agree?' },
+  { widget: 'prosthoDiagnosis', item: 'PDI: abutment classes (the ACP document disagrees with itself)', question: 'The ACP one-page summary puts abutments in "four or more sextants" under Class III, but its per-class pages say Class III = three sextants with a fair prognosis and Class IV = four or more sextants with a guarded prognosis. The app follows the per-class pages. Agree?' },
   { widget: 'prosthoDiagnosis', item: 'PDI: other criteria', question: 'The index also scores pre-prosthetic surgery, inter-arch space, tongue and modifiers; they are not in this tool. Is that acceptable, or should they be added?' },
   { widget: 'prosthoDiagnosis', item: 'PDI: label and wording', question: 'The class is labelled "Based on the ACP PDI (not an official ACP form)" and all wording is ours. The ACP states no copying terms; do you want written permission from the ACP before release?' },
   { widget: 'prosthoDiagnosis', item: 'Ridge classes', question: 'Cawood & Howell I to VI (jaw ridge shape) and Seibert I to III (defect at a missing tooth) in our own words. Agree with the wording?' },
