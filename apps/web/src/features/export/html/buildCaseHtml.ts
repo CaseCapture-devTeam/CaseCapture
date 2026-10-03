@@ -140,6 +140,23 @@ export function buildCaseHTML(data: any): string {
     </section>`);
   }
 
+  // 5b) The planned-treatment tooth chart: right after the plan, in the same card style as the clinical pictures (omitted in the patient-friendly style upstream).
+  const planChart=(data.planChart||[]).filter(w=>w&&w.rows&&w.rows.length);
+  if(planChart.length){
+    const pcell=(c,i)=>{const o=(c&&typeof c==='object')?c:{text:c};const tag=i?'td':'th';return `<${tag}${i?'':' scope="row"'}>${esc(o.text)}</${tag}>`;};
+    sections.push(`
+    <section class="sec clinical planchart" data-name="${esc(data.planChartTitle||WL.planChart)}">
+      <h2 class="stitle reveal">${ttl('',data.planChartTitle||WL.planChart)}</h2>
+      <div class="clin-list reveal" data-d="1">
+        ${planChart.map(w=>`<article class="clin-card">
+          <h3>${esc(w.title)}</h3>
+          ${w.svg?`<div class="clin-pic">${w.svg}</div>`:''}
+          <div class="clin-scroll"><table class="clin-tbl"><thead><tr>${w.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${w.rows.map(r=>`<tr>${r.map(pcell).join('')}</tr>`).join('')}</tbody></table></div>
+        </article>`).join('')}
+      </div>
+    </section>`);
+  }
+
   const steps=(data.steps||[]).filter(p=>p.label&&p.items&&p.items.length);
   const stepsList=(data.stepsList||[]).filter(Boolean);
   if(stepsList.length){
