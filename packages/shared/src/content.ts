@@ -103,6 +103,12 @@ export const WIDGET_CATALOGUE = [
   { id: 'sleepScreen', name: { en: 'Sleep screening', ar: 'فحص النوم' }, help: { en: 'Sleep apnoea screening questions.', ar: 'أسئلة فحص انقطاع النفس أثناء النوم.' } },
   { id: 'orthoAnalysis', name: { en: 'Orthodontic analysis', ar: 'تحليل التقويم' }, help: { en: 'Bite and alignment analysis.', ar: 'تحليل الإطباق والاصطفاف.' } },
   { id: 'ceph', name: { en: 'Cephalometric tracing', ar: 'تتبّع الأشعة السيفالومترية' }, help: { en: 'Cephalometric measurements.', ar: 'القياسات السيفالومترية.' } },
+  { id: 'prosthoDiagnosis', name: { en: 'Prosthodontic diagnosis', ar: 'التشخيص التعويضي' }, help: { en: 'Kennedy class, complexity class and ridge class.', ar: 'صنف Kennedy وصنف التعقيد وصنف الحافة.' } },
+  { id: 'abutmentEval', name: { en: 'Abutment evaluation', ar: 'تقييم الأسنان الداعمة' }, help: { en: 'Crown-root ratio, mobility, ferrule and abutment grade.', ar: 'نسبة التاج إلى الجذر والحركة والطوق وتقييم السن الداعم.' } },
+  { id: 'implantRisk', name: { en: 'Implant esthetic risk', ar: 'المخاطر الجمالية للزرعة' }, help: { en: 'Twelve esthetic risk factors and the complexity class.', ar: 'اثنا عشر عامل خطورة جمالية وصنف التعقيد.' } },
+  { id: 'implantSurgery', name: { en: 'Implant surgery record', ar: 'سجل جراحة الزرعة' }, help: { en: 'Torque, ISQ, brand, lot and bone quality per implant.', ar: 'عزم الإدخال وISQ والماركة والدفعة وجودة العظم لكل زرعة.' } },
+  { id: 'thirdMolar', name: { en: 'Third molar record', ar: 'سجل ضرس العقل' }, help: { en: 'Winter, Pell & Gregory, nerve signs and difficulty.', ar: 'Winter وPell & Gregory وعلامات العصب والصعوبة.' } },
+  { id: 'lesion', name: { en: 'Lesion / cyst record', ar: 'سجل الآفة / الكيس' }, help: { en: 'Site, size, features, biopsy and histopathology.', ar: 'الموضع والحجم والموجودات والخزعة والفحص النسيجي.' } },
 ] as const satisfies readonly WidgetCatalogueEntry[];
 
 export type KnownWidgetId = (typeof WIDGET_CATALOGUE)[number]['id'];

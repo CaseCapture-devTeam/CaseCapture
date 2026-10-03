@@ -676,7 +676,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Shade tab', cat: 'shade', icon: 'tooth' },
       { label: 'Radiograph', cat: 'radiograph', icon: 'xray-pa' },
     ],
-    widgets: ['teeth', 'shade'],
+    widgets: ['teeth', 'shade', 'prosthoDiagnosis', 'abutmentEval'],
   },
   implant: {
     id: 'implant',
@@ -780,7 +780,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
       { label: 'CBCT planning', cat: 'cbct', icon: 'xray-cbct' },
     ],
-    widgets: ['teeth', 'implantSite'],
+    widgets: ['teeth', 'implantSite', 'medicalRisk', 'implantRisk', 'implantSurgery'],
   },
   surgery: {
     id: 'surgery',
@@ -890,7 +890,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
       { label: 'CBCT slice', cat: 'cbct', icon: 'xray-cbct' },
     ],
-    widgets: ['teeth', 'medicalRisk'],
+    widgets: ['teeth', 'medicalRisk', 'thirdMolar', 'lesion'],
   },
   pedo: {
     id: 'pedo',

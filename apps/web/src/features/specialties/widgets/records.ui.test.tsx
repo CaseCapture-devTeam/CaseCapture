@@ -269,7 +269,7 @@ describe('the Clinical step for the new records', () => {
   it('shows the implant and root canal records for their specialties', () => {
     startCase('implant');
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Implant site']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Implant site', 'Medical risk', 'Implant esthetic risk and complexity', 'Implant surgery record']);
     unmount();
     startCase('endo');
     mount(<ClinicalStep />);

@@ -566,7 +566,7 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
 
     const i = fixtureCase('implant');
     const idata = await caseHtmlData(buildLivePreviewContext(i.c, i.sp, i.photos, { thumbs: fakeThumbs(i.photos) }));
-    expect(idata.clinical.map((c: { title: string }) => c.title)).toEqual(['Tooth chart', 'Implant site plan — Site 1 — tooth 36', 'Implant site plan — Site 2 — tooth 25']);
+    expect(idata.clinical.map((c: { title: string }) => c.title)).toEqual(['Tooth chart', 'Implant site plan — Site 1 — tooth 36', 'Implant site plan — Site 2 — tooth 25', 'Medical risk summary']);
 
     const e = fixtureCase('endo');
     const edata = await caseHtmlData(buildLivePreviewContext(e.c, e.sp, e.photos, { thumbs: fakeThumbs(e.photos) }));
