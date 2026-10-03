@@ -198,9 +198,9 @@ describe('smile design and shade forms', () => {
 describe('the Clinical step for every specialty', () => {
   it('shows a card per widget for each of the six new records’ specialties', () => {
     for (const [sp, names] of [
-      ['prostho', ['Tooth chart', 'Shade guide']],
+      ['prostho', ['Tooth chart', 'Shade guide', 'Prosthodontic diagnosis', 'Abutment evaluation']],
       ['cosmetic', ['Shade guide', 'Smile design']],
-      ['surgery', ['Tooth chart', 'Medical risk']],
+      ['surgery', ['Tooth chart', 'Medical risk', 'Third molar record', 'Lesion / cyst record']],
       ['oralmed', ['Medical risk']],
       ['pedo', ['Tooth chart', 'Children’s risk']],
       ['tmd', ['Jaw joint exam']],
