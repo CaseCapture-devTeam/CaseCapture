@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { SCENE_COUNT, afterScene, autoShowDecision, parseLoop, parseScene, stepForKey, stepForSwipe, stepIndex } from './logic';
+import { getSpecialty } from '@/app/stores';
+import { stepsFor } from '@/features/cases/editor/steps';
+import { EDITOR_STEP_ORDER, SCENE_COUNT, SCENE_MS, SCENE_STEPS, afterScene, sceneLabel, autoShowDecision, parseLoop, parseScene, stepForKey, stepForSwipe, stepIndex } from './logic';
 
 describe('deep links', () => {
   it('?scene=N is 1-based and falls back to the first scene', () => {
     expect(parseScene('1')).toBe(0);
     expect(parseScene('3')).toBe(2);
-    expect(parseScene('5')).toBe(4);
-    for (const bad of [null, undefined, '', '0', '6', '-1', '2.5', 'x']) expect(parseScene(bad)).toBe(0);
+    expect(parseScene('9')).toBe(8);
+    for (const bad of [null, undefined, '', '0', '10', '-1', '2.5', 'x']) expect(parseScene(bad)).toBe(0);
   });
 
   it('?loop=1 switches the recording mode on, nothing else does', () => {
@@ -40,7 +42,7 @@ describe('keys and swipes follow the reading direction', () => {
 });
 
 describe('moving through the scenes', () => {
-  it('steps stop at both ends (the finale is index 5)', () => {
+  it('steps stop at both ends (the finale is index 9)', () => {
     expect(stepIndex(0, 'prev')).toBe(0);
     expect(stepIndex(2, 'next')).toBe(3);
     expect(stepIndex(SCENE_COUNT - 1, 'next')).toBe(SCENE_COUNT);
@@ -71,5 +73,51 @@ describe('when the story opens by itself', () => {
     expect(autoShowDecision({ ...base, onboarded: true })).toBe('none');
     expect(autoShowDecision({ ...base, onboarded: true, caseCount: 5 })).toBe('none');
     expect(autoShowDecision({ ...base, alreadyShownThisVisit: true })).toBe('none');
+  });
+});
+
+describe('the nine scenes follow the editor steps', () => {
+  /**
+   * The owner's order: Clinical records comes BEFORE Key findings. apps/web/src/features/cases/editor/steps.ts is being changed to
+   * match on another branch, so this is written out here and not read from the editor's array.
+   */
+  const EXPECTED = ['photos', 'patient', 'clinical', 'findings', 'problem', 'plan', 'justify', 'steps', 'export'];
+
+  it('has nine scenes, about 29 seconds in all', () => {
+    expect(SCENE_COUNT).toBe(9);
+    expect(SCENE_STEPS).toHaveLength(SCENE_COUNT);
+    expect(SCENE_COUNT * SCENE_MS).toBeLessThan(30_000);
+  });
+
+  it('shows the editor steps in the editor order (notes has no scene; plan and justification share one)', () => {
+    expect(SCENE_STEPS.flat()).toEqual(EXPECTED);
+    expect(SCENE_STEPS.map((ids) => ids.length)).toEqual([1, 1, 1, 1, 1, 2, 1, 1, 0]);
+    // The numbers the labels use are the editor's own numbers in that order.
+    expect(EDITOR_STEP_ORDER).toEqual(['photos', 'patient', 'clinical', 'findings', 'problem', 'plan', 'justify', 'steps', 'notes', 'export']);
+  });
+
+  it('covers every step the editor has today (in whatever order), except the optional notes page', () => {
+    const editor = stepsFor(getSpecialty('ortho')).map((s) => s.id).filter((id) => id !== 'notes');
+    expect([...editor].sort()).toEqual([...SCENE_STEPS.flat()].sort());
+  });
+
+  it('labels each scene "Step N · Name" from the editor step names, in English and Arabic', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const labels = (t: (k: string, o?: Record<string, unknown>) => string) => SCENE_STEPS.map((_, i) => sceneLabel(i, t));
+    await i18n.changeLanguage('en');
+    expect(labels(i18n.t.bind(i18n))).toEqual([
+      'Step 1 · Photos',
+      'Step 2 · Patient',
+      'Step 3 · Clinical records',
+      'Step 4 · Key findings',
+      'Step 5 · Problem list',
+      'Steps 6–7 · Treatment plan & Justification',
+      'Step 8 · Treatment steps',
+      'Step 10 · Review & export',
+      'After you export',
+    ]);
+    await i18n.changeLanguage('ar');
+    expect(labels(i18n.t.bind(i18n))[2]).toBe('الخطوة 3 · السجلات السريرية');
+    await i18n.changeLanguage('en');
   });
 });

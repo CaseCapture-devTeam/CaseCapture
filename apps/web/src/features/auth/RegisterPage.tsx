@@ -117,7 +117,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <AuthLayout>
+    <AuthLayout story>
       <AuthHeading title={t('auth.register.title')} subtitle={t('auth.register.subtitle')} />
       {showInvite && (
         <div role="note" className="mb-5 flex items-start gap-3 rounded-xl bg-reward-soft p-3.5 text-[14px] leading-snug text-ink">

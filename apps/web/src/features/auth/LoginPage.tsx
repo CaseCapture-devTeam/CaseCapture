@@ -79,7 +79,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthLayout>
+    <AuthLayout story>
       <AuthHeading title={t('auth.login.title')} subtitle={t('auth.login.subtitle')} />
       {notice && (
         <div className="mb-4">

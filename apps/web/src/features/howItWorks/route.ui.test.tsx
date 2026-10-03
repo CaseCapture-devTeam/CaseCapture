@@ -86,7 +86,7 @@ describe('the /how-it-works route', () => {
   it('works signed out: the story on its own, full screen, no side menu, no redirect to the login', () => {
     const h = mountApp('/how-it-works');
     expect(h.querySelector('[data-testid="how-it-works"]')!.getAttribute('data-mode')).toBe('public');
-    expect(h.querySelector('h2')!.textContent).toBe('Snap your case photos');
+    expect(h.querySelector('h2')!.textContent).toBe('Drop your photos in, they sort themselves');
     expect(h.querySelector('aside')).toBeNull();
     expect(h.querySelector('[data-testid="login"]')).toBeNull();
     expect(h.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works');

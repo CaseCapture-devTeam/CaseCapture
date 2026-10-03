@@ -12,12 +12,12 @@ import { useTheme } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
 import { useNewCase } from '@/features/cases/newCase';
 import { FinaleArt, SCENES, Stage } from './Illustrations';
-import { SCENE_COUNT, SCENE_MS, parseLoop, parseScene, stepForKey, stepForSwipe, type Dir } from './logic';
+import { SCENE_COUNT, SCENE_MS, parseLoop, parseScene, sceneLabel, stepForKey, stepForSwipe, type Dir } from './logic';
 import { markStorySeen } from './autoShow';
 import { useStoryPlayer } from './useStoryPlayer';
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
-const SCENE_KEYS = [1, 2, 3, 4, 5] as const;
+const SCENE_KEYS = Array.from({ length: SCENE_COUNT }, (_, i) => i + 1);
 
 const linkBtn = (variant: 'primary' | 'secondary' | 'ghost') =>
   cx(
@@ -29,10 +29,11 @@ const linkBtn = (variant: 'primary' | 'secondary' | 'ghost') =>
   );
 
 /**
- * "How it works": the five-scene animated story (what the dentist does and what they get), used to guide new dentists and as a
+ * "How it works": the nine-scene animated story (what the dentist does and what they get), used to guide new dentists and as a
  * marketing piece. It is one page for both uses: signed in it sits inside the app (side menu stays) and ends with "Start your first
  * case"; signed out (`standalone`) it is a clean full-screen page that ends with "Create a free account" and "Log in".
- * `?scene=N` opens at scene N; `?loop=1` is the clean recording / embed mode that plays the scenes over and over with no buttons.
+ * One scene per step of the case editor, labelled "Step N · Name". It always plays by itself, at every width: reduced motion only swaps
+ * the movement for gentle fades (the pause button stays), and a touch or a swipe never stops it. `?scene=N` opens at scene N; `?loop=1` is the clean recording / embed mode that plays the scenes over and over with no buttons.
  */
 export default function HowItWorksPage({ standalone = false }: { standalone?: boolean }) {
   const { t, i18n } = useTranslation();
@@ -51,7 +52,7 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
   // Opened by itself right after the first sign-in (see autoShow): "Skip" then goes straight on to Home.
   const welcome = (loc.state as { welcome?: boolean } | null)?.welcome === true;
 
-  const player = useStoryPlayer({ calm, loop, startAt, onFinish: markStorySeen });
+  const player = useStoryPlayer({ loop, startAt, onFinish: markStorySeen });
   const { index, finished } = player;
   const titleId = useId();
 
@@ -113,6 +114,7 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
   const body = t(`howItWorks.s${sceneNo}Body`);
   const finaleBody = t(signedIn ? 'howItWorks.finaleBodyIn' : 'howItWorks.finaleBodyOut');
   const announcement = finished ? t('howItWorks.announceFinale', { body: finaleBody }) : t('howItWorks.announce', { n: sceneNo, total: SCENE_COUNT, title, body });
+  const label = sceneLabel(sceneNo - 1, t);
   const Scene = SCENES[sceneNo - 1]!;
 
   const nextMode = mode === 'light' ? 'dark' : mode === 'dark' ? 'system' : 'light';
@@ -182,10 +184,10 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
               {finished ? (
                 <motion.div
                   key="finale"
-                  initial={calm ? false : { opacity: 0, y: 10 }}
+                  initial={calm ? { opacity: 0 } : { opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: calm ? 0 : 0.25, ease: 'easeOut' }}
+                  exit={calm ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                  transition={{ duration: calm ? 0.35 : 0.25, ease: 'easeOut' }}
                 >
                   <h2 ref={finaleRef} tabIndex={-1} className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] text-ink outline-none @min-[860px]:text-[40px]">
                     {t('howItWorks.finaleTitle')}
@@ -217,12 +219,12 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
                 <motion.div
                   key={sceneNo}
                   data-scene={sceneNo}
-                  initial={calm ? false : { opacity: 0, y: 10 }}
+                  initial={calm ? { opacity: 0 } : { opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: calm ? 0 : 0.25, ease: 'easeOut' }}
+                  exit={calm ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                  transition={{ duration: calm ? 0.35 : 0.25, ease: 'easeOut' }}
                 >
-                  <p className="mb-2 text-[13px] font-semibold text-ink-3 tnum">{t('howItWorks.sceneOf', { n: sceneNo, total: SCENE_COUNT })}</p>
+                  <p className="mb-2 text-[13px] font-semibold text-ink-3 tnum" data-testid="story-step-label">{label}</p>
                   <h2 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] text-ink @min-[860px]:text-[40px]">{title}</h2>
                   <p className="mt-2.5 max-w-[34rem] text-[15.5px] leading-relaxed text-ink-2 @min-[860px]:text-[17px]">{body}</p>
                 </motion.div>
@@ -275,11 +277,10 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
                   <RotateCcw className="size-5 rtl:-scale-x-100" aria-hidden />
                 </IconButton>
               ) : (
-                !calm && (
-                  <IconButton variant="secondary" label={player.playing ? t('howItWorks.pause') : t('howItWorks.play')} className="!size-11" onClick={player.toggle}>
-                    <PlayPauseIcon className="size-5 rtl:-scale-x-100" aria-hidden />
-                  </IconButton>
-                )
+                // Always there (also under reduced motion): moving content must be pausable.
+                <IconButton variant="secondary" label={player.playing ? t('howItWorks.pause') : t('howItWorks.play')} className="!size-11" onClick={player.toggle}>
+                  <PlayPauseIcon className="size-5 rtl:-scale-x-100" aria-hidden />
+                </IconButton>
               )}
               <IconButton variant="secondary" label={t('howItWorks.next')} className="!size-11" disabled={finished} onClick={() => player.step('next')}>
                 <ChevronRight className="size-5 rtl:rotate-180" aria-hidden />
