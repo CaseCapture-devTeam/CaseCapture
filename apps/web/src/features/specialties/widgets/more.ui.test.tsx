@@ -133,13 +133,13 @@ describe('children’s risk form', () => {
 describe('sleep screening form', () => {
   beforeEach(() => startCase('sleep'));
 
-  it('adds the STOP-BANG factors into a band, works BMI out from height and weight, and keeps the Epworth question text out', () => {
+  it('adds the risk factors into a band, works BMI out from height and weight, and keeps the Epworth question text out', () => {
     mount(<Harness def={WIDGET_SCHEMAS.sleepScreen} specialty="sleep" />);
-    const stop = group('STOP-BANG screening factors');
+    const stop = group('General OSA risk-factor count');
     for (const t of ['Snores loudly (louder than talking, or heard through a door)', 'Often tired or sleepy in the daytime']) tick(stop, t);
-    expect(stop.textContent).toContain('Low risk');
+    expect(stop.textContent).toContain('Fewer risk factors');
     tick(stop, 'Male');
-    expect(stop.textContent).toContain('Intermediate risk (3–4)');
+    expect(stop.textContent).toContain('Several risk factors (3–4)');
     expect($('[data-status]', stop)!.getAttribute('data-status')).toBe('high');
     typeInto(input(/^Height/), '175');
     typeInto(input(/^Weight/), '112');
@@ -199,12 +199,12 @@ describe('the Clinical step for every specialty', () => {
   it('shows a card per widget for each of the six new records’ specialties', () => {
     for (const [sp, names] of [
       ['prostho', ['Tooth chart', 'Shade guide']],
-      ['cosmetic', ['Shade guide', 'Smile design']],
+      ['cosmetic', ['Tooth chart', 'Shade guide', 'Smile design', 'Facial analysis']],
       ['surgery', ['Tooth chart', 'Medical risk']],
-      ['oralmed', ['Medical risk']],
-      ['pedo', ['Tooth chart', 'Children’s risk']],
+      ['oralmed', ['Medical risk', 'Oral lesions']],
+      ['pedo', ['Tooth chart', 'Children’s risk', 'Dental trauma', 'Pulp therapy and crowns']],
       ['tmd', ['Jaw joint exam']],
-      ['sleep', ['Sleep screening']],
+      ['sleep', ['Sleep screening', 'Jaw joint exam']],
     ] as const) {
       startCase(sp);
       mount(<ClinicalStep />);
@@ -219,7 +219,7 @@ describe('the Clinical step for every specialty', () => {
     startCase('sleep');
     mount(<ClinicalStep />);
     expect($('h3')!.textContent).toBe('فحص النوم');
-    expect(document.body.textContent).toContain('عوامل فحص STOP-BANG');
+    expect(document.body.textContent).toContain('عدد عوامل الخطر العامة');
     for (const inp of $$<HTMLInputElement>('input[inputmode="decimal"]')) expect(inp.getAttribute('dir')).toBe('ltr');
     document.documentElement.dir = 'ltr';
   });

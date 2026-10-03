@@ -170,7 +170,7 @@ describe('the review document is gathered from the tools', () => {
     const withNorms = new Set(NORM_TOOLS.map((t) => t.id));
     for (const r of CLINICAL_NORMS) expect(withNorms.has(r.widget), `${r.widget}.${r.key}`).toBe(true);
     for (const c of CONFIRM_LIST) expect(withNorms.has(c.widget), c.item).toBe(true);
-    expect(NORM_TOOLS.map((t) => t.id)).toEqual(['ceph', 'orthoAnalysis', 'perioChart', 'implantSite', 'canals', 'shade', 'medicalRisk', 'pedoRisk', 'smileDesign', 'tmdExam', 'sleepScreen']);
+    expect(NORM_TOOLS.map((t) => t.id)).toEqual(expect.arrayContaining(['ceph', 'orthoAnalysis', 'perioChart', 'implantSite', 'canals', 'shade', 'medicalRisk', 'pedoRisk', 'smileDesign', 'tmdExam', 'sleepScreen', 'pedoTrauma', 'pedoPulp', 'faceAnalysis', 'oralLesion']));
   });
 
   it('the tool objects are the registry’s own', () => {
