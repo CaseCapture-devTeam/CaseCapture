@@ -1,16 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Sparkles, Wand2 } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
-import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { useLearning, useSuggestions } from '@/features/learning/engine';
-import { readPatientFromImages } from '@/features/photos/ocr';
 import { listPhotos } from '@/features/cases/repo';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
-import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { useGlobalFeatures } from '@/features/appconfig/store';
-import { trackFeature } from '@/features/sync/caseEvents';
-import type { Patient } from '@/domain/types';
+import type { Patient, PhotoRecord } from '@/domain/types';
 import { Button, Card, Field, Input, SectionTitle, Segmented, Textarea, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { stableOrder } from '@/ui/scrollStable';
@@ -18,13 +14,13 @@ import { isPatientLocked } from '@/domain/charge';
 import { PatientLockNote, useDuplicateAsNew } from './ExportCharge';
 import { ccHas, ccToggle } from './complaint';
 
-const RADIOGRAPH_KINDS = new Set(['opg', 'ceph', 'rad']);
+// Reading details from a picture, a file or text: loaded only when the dentist asks for it (it brings the reader's code along).
+const PatientReadDialog = lazy(() => import('./PatientReadDialog'));
 
 export function PatientStep() {
   const { t, i18n } = useTranslation();
   const ar = i18n.language === 'ar';
   const c = useEditor((s) => s.c)!;
-  const photos = useEditor((s) => s.photos);
   const sp = getSpecialty(c.specialty);
   const recordUse = useLearning((s) => s.use);
   const ccField = `${c.specialty}|cc`;
@@ -38,8 +34,7 @@ export function PatientStep() {
 
   const locked = isPatientLocked(c);
   const duplicateAsNew = useDuplicateAsNew();
-  const [ocrStatus, setOcrStatus] = useState<string | null>(null);
-  const [ocrBusy, setOcrBusy] = useState(false);
+  const [readOpen, setReadOpen] = useState(false);
   const ocrOn = useGlobalFeatures().ocr;
 
   const patch = (fields: Partial<Patient>, coalesce?: string) =>
@@ -47,10 +42,16 @@ export function PatientStep() {
       Object.assign(d.patient, fields);
     }, coalesce);
 
-  const radiographs = useMemo(() => {
-    const kindById = new Map(photoCategoriesFor(sp).map((cat) => [cat.id, cat.kind]));
-    return photos.filter((p) => RADIOGRAPH_KINDS.has(kindById.get(p.category) ?? ''));
-  }, [photos, sp]);
+  /**
+   * The case's pictures made ready to read: pictures that are still small previews (restored from Google Drive) are completed first,
+   * so the text is read from the real image. Rejects with the reason a picture could not be completed (offline, ...).
+   */
+  const loadPhotos = async (ids: string[]): Promise<PhotoRecord[]> => {
+    await ensureFullPhotos(c.id, { photoIds: ids });
+    const complete = new Map((await listPhotos(c.id)).map((p) => [p.id, p]));
+    void useEditor.getState().refreshPhotos();
+    return ids.map((id) => complete.get(id)).filter((p): p is PhotoRecord => !!p);
+  };
 
   /** Tap a suggestion to add it to the complaint, tap again to remove it; the toast offers a one-tap undo. */
   const toggleCc = (phrase: string) => {
@@ -63,77 +64,18 @@ export function PatientStep() {
     });
   };
 
-  const runOcr = async () => {
-    const source = radiographs.length ? radiographs : photos;
-    if (!source.length) {
-      setOcrStatus(t('patient.ocrNoImages'));
-      return;
-    }
-    setOcrBusy(true);
-    setOcrStatus(t('patient.ocrLoading'));
-    try {
-      // Text is read from the full-size images: pictures that are still small previews (restored from Google Drive) are completed first.
-      try {
-        await ensureFullPhotos(c.id, { photoIds: source.map((p) => p.id) });
-      } catch (e) {
-        setOcrStatus(fullPhotosMessage(e, t));
-        return;
-      }
-      const complete = new Map((await listPhotos(c.id)).map((p) => [p.id, p]));
-      void useEditor.getState().refreshPhotos();
-      const result = await readPatientFromImages(source.map((p) => (complete.get(p.id) ?? p).blob), (msg) => {
-        if (msg === 'loading' || msg === 'arabic') setOcrStatus(t('patient.ocrLoading'));
-        else {
-          const m = /^reading:(\d+)\/(\d+)$/.exec(msg);
-          if (m) setOcrStatus(t('patient.ocrReading', { n: m[1] }));
-        }
-      });
-      if (!result) {
-        setOcrStatus(t('patient.ocrNone'));
-        return;
-      }
-      const filled: string[] = [];
-      const found = result.patient;
-      useEditor.getState().update((d) => {
-        (Object.keys(found) as (keyof typeof found)[]).forEach((k) => {
-          const v = found[k];
-          if (v && !d.patient[k]) {
-            d.patient[k] = v;
-            filled.push(t(`patient.${k}`, k));
-          }
-        });
-      });
-      if (filled.length) void trackFeature('ocr', c.specialty);
-      // A date like 03/04/1990 can be read two ways; we assumed day first, so say so when we filled it.
-      const checkDate = filled.length > 0 && result.flags.dob?.includes('ambiguous-date') && !c.patient.dob;
-      setOcrStatus(
-        filled.length ? t('patient.ocrDone', { fields: filled.join(', ') }) + (checkDate ? ` ${t('patient.ocrCheckDate')}` : '') : t('patient.ocrNone'),
-      );
-    } catch (e) {
-      console.error(e);
-      setOcrStatus(t('patient.ocrFailed'));
-    } finally {
-      setOcrBusy(false);
-    }
-  };
-
   return (
     <div className="flex flex-col gap-6">
       <SectionTitle title={t('steps.patient')} subtitle={t('patient.subtitle')} />
 
-      {ocrOn && radiographs.length > 0 && (
+      {ocrOn && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius)] border border-accent/30 bg-accent-soft px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <div className="text-[14px] font-bold text-ink">{t('patient.ocrBanner')}</div>
-            <p className="text-[12.5px] text-ink-2">{t('patient.ocrHint')}</p>
-            {ocrStatus && (
-              <p className="mt-1 text-[13px] font-medium text-ink" role="status">
-                {ocrStatus}
-              </p>
-            )}
+          <div className="min-w-0 flex-1 basis-60">
+            <div className="text-[14px] font-bold text-ink">{t('patientRead.bannerTitle')}</div>
+            <p className="text-[12.5px] text-ink-2">{t('patientRead.bannerHint')}</p>
           </div>
-          <Button variant="secondary" icon={<Wand2 className="size-4" />} loading={ocrBusy} onClick={() => void runOcr()} className="min-h-11">
-            {t('patient.ocr')}
+          <Button variant="secondary" icon={<Wand2 className="size-4" />} onClick={() => setReadOpen(true)} className="min-h-11">
+            {t('patientRead.button')}
           </Button>
         </div>
       )}
@@ -248,6 +190,11 @@ export function PatientStep() {
           </div>
         )}
       </Card>
+      {readOpen && (
+        <Suspense fallback={null}>
+          <PatientReadDialog open onClose={() => setReadOpen(false)} loadPhotos={loadPhotos} />
+        </Suspense>
+      )}
     </div>
   );
 }

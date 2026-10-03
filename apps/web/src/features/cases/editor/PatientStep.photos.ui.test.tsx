@@ -8,12 +8,16 @@ import type { PhotoRecord } from '@/domain/types';
 import { FakeDrive, makeCase, makePhoto } from '@/features/drive/fakeDrive';
 import { setFullPhotoSource } from '@/features/drive/fullPhotos';
 import { photoSignature } from '@/features/drive/serialize';
+import type { ReadSource } from '@/features/photos/ocr';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { PatientStep } from './PatientStep';
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(async (_blobs: Blob[], _on?: (m: string) => void) => null as null) }));
-vi.mock('@/features/photos/ocr', () => ({ readPatientFromImages: mocks.read }));
+const mocks = vi.hoisted(() => ({
+  read: vi.fn(async (_sources: unknown[], _opts?: unknown) => ({ fields: {}, stats: { passes: 0, ms: 0, perPicture: [], arabicUnavailable: false, timedOut: false } })),
+}));
+// the real module, with the on-device reader replaced by a scripted one
+vi.mock('@/features/photos/ocr', async (orig) => ({ ...(await orig<typeof import('@/features/photos/ocr')>()), readPatient: mocks.read }));
 vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(async () => undefined), trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
 
 let root: Root | null = null;
@@ -33,16 +37,25 @@ async function seedXray() {
   await db.photos.put(row);
   useEditor.setState({ c, photos: [row], loading: false, missing: false });
 }
+async function seedNoPhotos() {
+  const c = makeCase('c1', 5000);
+  await db.cases.put(c);
+  useEditor.setState({ c, photos: [], loading: false, missing: false });
+}
 async function render() {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => root!.render(<MemoryRouter><PatientStep /></MemoryRouter>));
 }
-const readButton = () => [...host!.querySelectorAll('button')].find((b) => b.textContent === i18n.t('patient.ocr')) as HTMLButtonElement;
+const flush = (ms = 80) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+const buttons = () => [...document.body.querySelectorAll('button')] as HTMLButtonElement[];
+const readButton = () => buttons().find((b) => b.textContent === i18n.t('patientRead.button'));
+const startReading = () => buttons().find((b) => b.textContent === i18n.t('patientRead.read'))!;
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  URL.createObjectURL = vi.fn(() => 'blob:thumb');
 });
 beforeEach(async () => {
   userId = `ocr-gate-${++n}`;
@@ -63,25 +76,47 @@ afterEach(async () => {
   await deleteUserDb(userId);
 });
 
-describe('reading patient details from an X-ray uses the full image', () => {
+describe('reading patient details from the Patient step', () => {
+  it('the button is there with no radiograph in the case, and opens the sources', async () => {
+    await seedNoPhotos();
+    await render();
+    expect(readButton()).toBeTruthy();
+    await act(async () => readButton()!.click());
+    await flush();
+    expect(document.body.textContent).toContain(i18n.t('patientRead.title'));
+    expect(document.body.textContent).toContain(i18n.t('patientRead.noPictures'));
+  });
+
+  it('the old silent auto-fill button is gone', async () => {
+    await seedXray();
+    await render();
+    expect(buttons().some((b) => b.textContent === i18n.t('patient.ocr'))).toBe(false);
+    expect(readButton()).toBeTruthy();
+  });
+
   it('a preview is completed first, and the text is read from the real image', async () => {
     await seedXray();
     await render();
-    await act(async () => readButton().click());
-    await act(async () => void (await new Promise((r) => setTimeout(r, 80))));
+    await act(async () => readButton()!.click());
+    await flush();
+    await act(async () => startReading().click());
+    await flush(120);
     expect(mocks.read).toHaveBeenCalledTimes(1);
-    const blobs = mocks.read.mock.calls[0]![0] as unknown as { size: number }[];
-    expect(blobs).toHaveLength(1);
-    expect(blobs[0]!.size).toBe(100); // the full image, not the 10-byte thumbnail
+    const sources = mocks.read.mock.calls[0]![0] as ReadSource[];
+    expect(sources).toHaveLength(1);
+    expect(sources[0]!.kind).toBe('photo');
+    expect((sources[0] as { blob: { size: number } }).blob.size).toBe(100); // the full image, not the 10-byte thumbnail
   });
 
   it('offline: nothing is read from the small preview; the dentist is told why', async () => {
     await seedXray();
     online = false;
     await render();
-    await act(async () => readButton().click());
-    await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+    await act(async () => readButton()!.click());
+    await flush();
+    await act(async () => startReading().click());
+    await flush(60);
     expect(mocks.read).not.toHaveBeenCalled();
-    expect(host!.textContent).toContain('You are offline, so the full-size photos cannot be downloaded yet.');
+    expect(document.body.textContent).toContain('You are offline, so the full-size photos cannot be downloaded yet.');
   });
 });
