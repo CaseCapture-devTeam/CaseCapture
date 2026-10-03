@@ -18,8 +18,8 @@ describe('endo: tests with a control tooth, and the suggested diagnoses', () => 
     for (const k of ['controlTooth', 'controlResponse', 'spontaneous', 'coldTest', 'heatTest', 'eptTest', 'percussion', 'palpation', 'biteTest', 'softTissue', 'probing', 'mobility', 'paiPre', 'pulpalDx', 'periapicalDx', 'paiRecall', 'recallMonths', 'recallSymptoms', 'outcome']) {
       expect(shape[k], k).toBeTruthy();
     }
-    expect(shape.pulpal.kind).toBe('select'); // the old diagnosis keys stay selects
-    expect(shape.pulpalDx).toEqual({ kind: 'proposal', options: ['aip', 'initiated', 'necrosis', 'normal', 'reversible', 'sip', 'treated'] });
+    expect(shape.pulpal.kind).toBe('select'); // the old diagnosis keys stay selects, hidden (the proposal reads them)
+    expect(shape.pulpalDx).toEqual({ kind: 'proposal', legacyKey: 'pulpal', options: ['aip', 'initiated', 'necrosis', 'normal', 'reversible', 'sip', 'treated'] });
     expect(TOOTH_FIELDS.map((f) => f.key)).toContain('controlTooth');
   });
 
