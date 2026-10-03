@@ -8,7 +8,7 @@ import { howItWorksI18n } from '@/features/howItWorks/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
-  nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', howItWorks: 'How it works', admin: 'Console', account: 'Account & settings', mode: 'Mode: {{mode}}', language: 'Language: {{lang}}', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
+  nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', howItWorks: 'How it works', myTemplates: 'My templates', admin: 'Console', account: 'Account & settings', mode: 'Mode: {{mode}}', language: 'Language: {{lang}}', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
   install: {
     title: 'Install the app', hint: 'Opens faster and works offline.', cta: 'Install', done: 'CaseCapture is installed',
     why: 'Add CaseCapture to this device and open it like any other app.',
@@ -226,6 +226,8 @@ const en = {
   },
   settings: {
     title: 'Settings', account: 'Account', profile: 'Profile & branding', defaults: 'Defaults', learning: 'What CaseCapture learned', appearance: 'Appearance', data: 'Data & privacy', templates: 'My specialty templates',
+    back: 'Back to settings',
+    sectionHint: { account: 'Your sign-in, plan and devices', profile: 'Your name, clinic, logo, language and theme', defaults: 'The formats new cases start with', templates: 'Your own columns, plans and wording for each specialty', learning: 'What CaseCapture suggests from your habits', data: 'Storage, Google Drive, backup and deleting data' },
     doctor: 'Your name', doctorHint: 'Used for “Presented by” on new cases.', clinic: 'Clinic name', clinicHint: 'Printed on every slide footer.', logo: 'Clinic logo', logoHint: 'Shown on the cover slide instead of the CaseCapture mark.', uploadLogo: 'Upload logo', removeLogo: 'Remove',
     defaultSpecialty: 'Default specialty', defaultFormats: 'Default formats', theme: 'Theme', light: 'Light', dark: 'Dark', system: 'Auto', language: 'Language',
     learningHint: 'Values you use often move to the front of suggestions. Pin, hide or forget anything here.', learnedEmpty: 'Nothing learned yet — it fills up as you work.', forget: 'Forget', resetLearning: 'Reset all learning', resetLearningConfirm: 'Forget everything CaseCapture learned about your preferences?', learningReset: 'Learning reset', uses: '{{count}} uses',

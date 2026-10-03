@@ -1,12 +1,13 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
 import { PageHeader } from '@/ui/primitives';
 import { useSession } from '@/features/auth/session';
 import { WalletChip } from '@/features/sync/WalletChip';
 import { AppShell } from './AppShell';
+import { useNavMenu } from './navMenu';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -175,5 +176,103 @@ describe('from 768px up (tablet and desktop)', () => {
     // The rail still carries both.
     expect(host!.querySelector('aside [data-sync-state], aside button[aria-label^="Sync status"]')).not.toBeNull();
     expect(host!.querySelector('aside button[aria-label="Notifications"]')).not.toBeNull();
+  });
+});
+
+/* ------------------------------ "My templates" in the menu ------------------------------ */
+
+function Here() {
+  return <p data-testid="here">{useLocation().pathname}</p>;
+}
+function mountShellAt(path: string) {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  act(() =>
+    root!.render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="*" element={<Here />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    ),
+  );
+  return host;
+}
+const link = (scope: ParentNode, label: string) => [...scope.querySelectorAll('a')].find((a) => (a.textContent ?? '').trim() === label || a.getAttribute('aria-label') === label) as HTMLAnchorElement | undefined;
+const here = () => host!.querySelector('[data-testid="here"]')!.textContent;
+const drawer = () => document.body.querySelector('[role="dialog"]')!;
+const licenceWith = (templates: boolean) => ({ features: { formats: ['pptx'], watermark: false, branding: true, driveBackup: false, templates }, wallet: null, quota: null, serverTime: Date.now() }) as never;
+
+describe('"My templates" menu item', () => {
+  beforeEach(() => {
+    localStorage.setItem('cc.rail', '0');
+    useSession.setState({ licence: licenceWith(true) });
+  });
+  afterEach(() => {
+    act(() => useNavMenu.getState().hide());
+    useSession.setState({ licence: null });
+  });
+
+  it('is in the side rail, next to How it works, and opens the templates page', () => {
+    mountShellAt('/cases');
+    const rail = host!.querySelector('aside')!;
+    const names = [...rail.querySelector('nav')!.querySelectorAll('a')].map((a) => (a.textContent ?? '').trim());
+    expect(names).toContain('My templates');
+    expect(names.indexOf('My templates')).toBe(names.indexOf('How it works') - 1);
+    const item = link(rail, 'My templates')!;
+    expect(item.getAttribute('href')).toBe('/settings/templates');
+    act(() => item.click());
+    expect(here()).toBe('/settings/templates');
+  });
+
+  it("is lit up while the templates page is open (and the account group's Settings link is not)", () => {
+    localStorage.setItem('cc.rail.account', '1');
+    mountShellAt('/settings/templates');
+    const rail = host!.querySelector('aside')!;
+    expect(link(rail, 'My templates')!.getAttribute('aria-current')).toBe('page');
+    expect(link(rail, 'Home')!.getAttribute('aria-current')).toBeNull();
+    expect(link(rail, 'Settings')!.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('other Settings sections do not light it up', () => {
+    localStorage.setItem('cc.rail.account', '1');
+    mountShellAt('/settings/profile');
+    const rail = host!.querySelector('aside')!;
+    expect(link(rail, 'My templates')!.getAttribute('aria-current')).toBeNull();
+    expect(link(rail, 'Settings')!.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('is in the phone Menu drawer too, and tapping it closes the drawer and opens the page', () => {
+    mockWidth(true);
+    mountShellAt('/cases');
+    act(() => useNavMenu.getState().show('end'));
+    const item = link(drawer(), 'My templates')!;
+    expect(item).toBeTruthy();
+    expect(item.getAttribute('href')).toBe('/settings/templates');
+    act(() => item.click());
+    expect(here()).toBe('/settings/templates');
+    expect(useNavMenu.getState().open).toBe(false);
+  });
+
+  it('is shown as active in the drawer on the templates page', () => {
+    mockWidth(true);
+    mountShellAt('/settings/templates');
+    act(() => useNavMenu.getState().show('end'));
+    expect(link(drawer(), 'My templates')!.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('is still there when templates are locked for this dentist (the page shows the lock card)', () => {
+    useSession.setState({ licence: licenceWith(false) });
+    mountShellAt('/cases');
+    expect(link(host!.querySelector('aside')!, 'My templates')!.getAttribute('href')).toBe('/settings/templates');
+  });
+
+  it('is in Arabic as قوالبي', async () => {
+    await i18n.changeLanguage('ar');
+    mountShellAt('/cases');
+    expect(link(host!.querySelector('aside')!, 'قوالبي')!.getAttribute('href')).toBe('/settings/templates');
   });
 });

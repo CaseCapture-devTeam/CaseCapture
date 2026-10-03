@@ -1,9 +1,11 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
   Brain,
+  ChevronLeft,
+  ChevronRight,
   CircleUserRound,
   Database,
   Download,
@@ -32,6 +34,7 @@ import { backupFileName, exportBackup, importBackup } from '@/storage/backup';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { downloadBlob } from '@/features/export/generate';
 import { setLang } from '@/i18n';
+import { PHONE_QUERY, useMediaQuery } from '@/lib/hooks';
 import { Button, Card, Checkbox, EmptyState, Field, IconButton, Input, PageHeader, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { AccountTab } from '@/features/auth/AccountTab';
@@ -53,14 +56,105 @@ export default function SettingsPage() {
   const { t } = useTranslation();
   const nav = useNavigate();
   const { tab: tabParam } = useParams();
-  const tab: TabId = (TAB_IDS as string[]).includes(tabParam ?? '') ? (tabParam as TabId) : 'profile';
+  const phone = useMediaQuery(PHONE_QUERY);
+  const named = (TAB_IDS as string[]).includes(tabParam ?? '') ? (tabParam as TabId) : null;
+  // Tablets and desktops always show one section (Profile unless the address names another). A phone shows the list of
+  // sections at /settings and one section at /settings/:tab, so deep links and the browser's Back button both work.
+  const tab: TabId = named ?? 'profile';
+  const section: TabId | null = phone && !named ? null : tab;
   const go = (id: TabId) => nav(`/settings/${id}`, { replace: true });
+
+  // Moving between the list and a section on a phone: focus lands on the Back control, and coming back it returns to the row that was open.
+  const backRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLElement>(null);
+  const rowRefs = useRef(new Map<TabId, HTMLAnchorElement>());
+  const seen = useRef<{ phone: boolean; section: TabId | null } | null>(null);
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { phone, section };
+    // Not on the first render (a deep link must not steal focus), and not when the screen size changed.
+    if (!before || !phone || !before.phone || before.section === section) return;
+    if (section) backRef.current?.focus();
+    else (rowRefs.current.get(before.section!) ?? listRef.current)?.focus();
+  }, [phone, section]);
+
+  const content = (
+    <div className="min-w-0 flex-1">
+      {section === 'account' && <AccountTab />}
+      {section === 'profile' && <ProfileTab />}
+      {section === 'defaults' && <DefaultsTab />}
+      {section === 'templates' && (
+        <Suspense fallback={<div role="status" aria-busy aria-label={t('common.loading')} className="h-40 animate-pulse rounded-2xl bg-surface-2 motion-reduce:animate-none" />}>
+          <TemplatesPage />
+        </Suspense>
+      )}
+      {section === 'learning' && <LearningTab />}
+      {section === 'data' && <DataTab />}
+      <SupportCard />
+    </div>
+  );
+
+  if (phone) {
+    return (
+      <div className="mx-auto w-full max-w-[1100px] px-4 py-6">
+        {section && (
+          <button
+            ref={backRef}
+            type="button"
+            onClick={() => nav('/settings')}
+            className="-ms-2 mb-2 inline-flex h-11 items-center gap-1 rounded-xl pe-3 ps-1.5 text-[14.5px] font-semibold text-accent-text transition-colors duration-150 hover:bg-surface-2"
+          >
+            <ChevronLeft className="size-5 shrink-0 rtl:-scale-x-100" aria-hidden />
+            {t('settings.back')}
+          </button>
+        )}
+        <PageHeader title={t('settings.title')} />
+        {section ? (
+          <div className="mt-5 flex">{content}</div>
+        ) : (
+          <>
+            <nav ref={listRef} tabIndex={-1} aria-label={t('settings.title')} className="mt-5 outline-none">
+              <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius)] border border-line bg-surface">
+                {TAB_IDS.map((id) => {
+                  const Icon = TAB_ICON[id];
+                  return (
+                    <li key={id}>
+                      <Link
+                        ref={(el) => {
+                          if (el) rowRefs.current.set(id, el);
+                          else rowRefs.current.delete(id);
+                        }}
+                        to={`/settings/${id}`}
+                        className="flex min-h-[64px] items-center gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-surface-2 active:bg-surface-2"
+                      >
+                        <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
+                          <Icon className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[15px] font-semibold text-ink">{t(`settings.${id}`)}</span>
+                          <span className="block text-[12.5px] leading-snug text-ink-3">{t(`settings.sectionHint.${id}`)}</span>
+                        </span>
+                        <ChevronRight className="size-5 shrink-0 text-ink-3 rtl:-scale-x-100" aria-hidden />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+            <div className="mt-5">
+              <SupportCard />
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       <PageHeader title={t('settings.title')} />
 
-      {/* Phone: horizontal pills */}
+      {/* Tablet: horizontal pills */}
       <nav className="no-scrollbar -mx-4 mt-5 flex gap-1.5 overflow-x-auto px-4 lg:hidden" aria-label={t('settings.title')}>
         {TAB_IDS.map((id) => {
           const Icon = TAB_ICON[id];
@@ -105,19 +199,7 @@ export default function SettingsPage() {
           })}
         </nav>
 
-        <div className="min-w-0 flex-1">
-          {tab === 'account' && <AccountTab />}
-          {tab === 'profile' && <ProfileTab />}
-          {tab === 'defaults' && <DefaultsTab />}
-          {tab === 'templates' && (
-            <Suspense fallback={<div role="status" aria-busy aria-label={t('common.loading')} className="h-40 animate-pulse rounded-2xl bg-surface-2 motion-reduce:animate-none" />}>
-              <TemplatesPage />
-            </Suspense>
-          )}
-          {tab === 'learning' && <LearningTab />}
-          {tab === 'data' && <DataTab />}
-          <SupportCard />
-        </div>
+        {content}
       </div>
     </div>
   );

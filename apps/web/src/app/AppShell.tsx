@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ChevronDown, CirclePlay, Crown, FolderOpen, Home, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, UserCog, X } from 'lucide-react';
+import { ChevronDown, CirclePlay, Crown, FolderOpen, Home, Languages, LayoutTemplate, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, UserCog, X } from 'lucide-react';
 import { PageHeaderSlotProvider, cx } from '@/ui/primitives';
 import { Menu } from '@/ui/overlays';
 import { BrandLogo } from '@/ui/BrandLogo';
@@ -21,6 +21,7 @@ import { SyncPausedBanner } from '@/features/auth/VerifyBanner';
 import { SupportHost, isCaseEditorPath } from '@/features/support/SupportHost';
 import { InstallRailCard } from '@/features/install/InstallRailCard';
 import { openSupport, useSupport } from '@/features/support/store';
+import { TEMPLATES_ROUTE } from '@/features/templates/links';
 import { useTheme } from './stores';
 import { useNavMenu } from './navMenu';
 import { PhoneStatus } from './PhoneStatus';
@@ -47,6 +48,8 @@ const NAV = [
   { to: '/', icon: Home, key: 'nav.home', end: true },
   { to: '/cases', icon: FolderOpen, key: 'nav.cases', end: false },
   { to: '/subscription', icon: Crown, key: 'nav.plans', end: false },
+  // Opens the page even when templates are locked for this dentist: the page itself shows the lock card (features/templates/access.ts).
+  { to: TEMPLATES_ROUTE, icon: LayoutTemplate, key: 'nav.myTemplates', end: false },
   { to: '/how-it-works', icon: CirclePlay, key: 'nav.howItWorks', end: false },
 ] as const;
 
@@ -191,6 +194,8 @@ function RailBody({
   const user = useSession((s) => s.user);
   const { mode, setMode } = useTheme();
   const navigate = useNavigate();
+  // "My templates" has its own entry above, so the account group's Settings link is not lit up on top of it.
+  const onTemplates = useLocation().pathname.startsWith(TEMPLATES_ROUTE);
   const accountId = useId();
   const nextMode = mode === 'light' ? 'dark' : mode === 'dark' ? 'system' : 'light';
   const ThemeIcon = mode === 'light' ? Sun : mode === 'dark' ? Moon : SunMoon;
@@ -306,11 +311,12 @@ function RailBody({
                 <RailButton compact={false} icon={<Languages className="size-[18px]" />} label={langLabel} onClick={switchLang} />
                 <NavLink
                   to="/settings"
+                  end={onTemplates}
                   onClick={onNavigate}
                   className={({ isActive }) =>
                     cx(
                       'flex h-11 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium transition-[background-color,color] duration-150',
-                      isActive ? 'bg-rail-active text-white' : 'text-rail-text hover:bg-rail-active/70 hover:text-white',
+                      isActive ?'bg-rail-active text-white' : 'text-rail-text hover:bg-rail-active/70 hover:text-white',
                     )
                   }
                 >
