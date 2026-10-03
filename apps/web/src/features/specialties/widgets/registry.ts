@@ -9,7 +9,7 @@ import type { CaseRecord } from '@/domain/types';
 import { patientInfoOf, type InputType, type ReadContext } from './context';
 import type { InputRef } from './inputs';
 import { interpret, type Field, type Reading, type WidgetSchema } from './schema';
-import type { ClinicalTool, WidgetDef } from './tool';
+import type { ClinicalTool, StaleProposal, WidgetDef } from './tool';
 
 // One module per tool, found by file name and loaded ON DEMAND: a case only pays for its own specialty's tools (see `ensureTools`).
 // A tool's id is its file name (a test checks this).
@@ -134,6 +134,30 @@ export function readContextFor(c: Pick<CaseRecord, 'patient'> & Partial<Pick<Cas
     },
   };
   return ctx;
+}
+
+/** A confirmed suggestion of a case that no longer matches what the app suggests, with the tool it belongs to. */
+export interface StaleConfirmation extends StaleProposal {
+  tool: string;
+}
+
+/**
+ * The accepted suggestions of this case that are out of date (the records behind them changed since the dentist accepted), across the
+ * tools of its specialty. Needs the case's tools loaded (see ensureCaseTools). Reads only; nothing is changed.
+ */
+export function staleConfirmations(c: Pick<CaseRecord, 'patient'> & Partial<Pick<CaseRecord, 'widgets'>>, specialtyWidgets: readonly string[]): StaleConfirmation[] {
+  const widgets = c.widgets ?? {};
+  const rc = readContextFor(c);
+  return specialtyWidgets.flatMap((id) => {
+    const tool = toolOf(id);
+    const data = widgets[id];
+    if (!tool?.stale || data === undefined) return [];
+    try {
+      return tool.stale(data, { c, rc } as never).map((s) => ({ ...s, tool: id }));
+    } catch {
+      return []; // a reading that cannot be made is not a warning
+    }
+  });
 }
 
 /* ---------------------------------------------------------------- what a tool offers / needs (for checks and the Settings tab) */

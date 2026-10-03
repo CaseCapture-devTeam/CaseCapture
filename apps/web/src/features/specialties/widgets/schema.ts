@@ -1237,6 +1237,39 @@ export function toTable(def: WidgetSchema, raw: unknown, lang: Lang, ctx?: ReadC
   return readingTable(allFields(def), reading, lang, reading.notes);
 }
 
+/* ---------------------------------------------------------------- stale confirmations */
+
+/** A proposal the dentist accepted that no longer matches what the app suggests (the records behind it changed since). */
+export interface StaleProposal {
+  field: L10n;
+  /** The group it sits in ("Tooth 36"), when it is inside a list. */
+  where?: L10n;
+  accepted: L10n;
+  suggested: L10n;
+}
+
+/**
+ * The proposals of this record that were ACCEPTED and whose suggestion has since moved to another value. A value the dentist chose
+ * against the suggestion (or typed without one) is never stale: only a confirmation of a suggestion that is no longer the suggestion.
+ * Nothing is changed; the exports still print the stored value, so this is what the export step warns about.
+ */
+export function staleProposals(def: WidgetSchema, raw: unknown, ctx?: ReadContext): StaleProposal[] {
+  const out: StaleProposal[] = [];
+  const walk = (fields: readonly Field[], scope: { fields: Record<string, FieldResult>; groups: Record<string, GroupReading[]> }, where?: L10n) => {
+    for (const f of fields) {
+      if (f.kind === 'repeat') {
+        for (const g of scope.groups[f.key] ?? []) walk(f.fields, g, g.heading);
+        continue;
+      }
+      const r = scope.fields[f.key];
+      const p = r?.proposal;
+      if (f.kind === 'proposal' && r && !r.hidden && r.filled && p?.differs && p.decision === 'accepted' && p.suggested) out.push({ field: f.label, where, accepted: r.display, suggested: p.suggested.label });
+    }
+  };
+  walk(allFields(def), interpret(def, raw, ctx));
+  return out;
+}
+
 /* ---------------------------------------------------------------- suggestions */
 
 export interface Suggested {

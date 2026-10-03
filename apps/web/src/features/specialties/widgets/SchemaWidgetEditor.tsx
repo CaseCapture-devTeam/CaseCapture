@@ -48,6 +48,7 @@ import {
 } from './schema';
 import { readContextFor } from './registry';
 import { applySuggestion, placementOf } from './suggest';
+import { StaleProposalNotice } from './StaleProposalNotice';
 import { ToothGrid } from './teeth/ToothGrid';
 import { compareFdi, dentitionNeeded, toothName, toothText } from './teeth/numbering';
 import { useNumberingPreference } from './ToothChart';
@@ -417,7 +418,8 @@ interface Scope {
   groups: Record<string, GroupReading[]>;
   /** The patient and the other tools of the case (norms by sex / age, typed inputs). */
   ctx?: ReadContext;
-  set: (key: string, v: unknown) => void;
+  /** Store a value (or clear the field when empty). `alsoDrop` is a key removed in the same update: the older value an emptied proposal used to read from. */
+  set: (key: string, v: unknown, alsoDrop?: string) => void;
   /** Remove one "kept but not used" value. */
   clear: (key: string) => void;
 }
@@ -425,8 +427,9 @@ interface Scope {
 const isEmptyValue = (v: unknown): boolean => v === undefined || v === '' || (Array.isArray(v) && !v.length) || (!!v && typeof v === 'object' && !Array.isArray(v) && !Object.values(v).some(Boolean));
 
 /** `obj` with one value set, or removed when the value is empty. Never changes `obj`. */
-function withValue<T extends Record<string, unknown>>(obj: T, key: string, v: unknown): T {
+function withValue<T extends Record<string, unknown>>(obj: T, key: string, v: unknown, alsoDrop?: string): T {
   const next: Record<string, unknown> = { ...obj };
+  if (alsoDrop && alsoDrop !== key) delete next[alsoDrop];
   if (isEmptyValue(v)) delete next[key];
   else next[key] = v;
   // A value kept aside for this field is replaced by what the dentist now enters (a list keeps its leftovers: they belong to other entries).
@@ -489,7 +492,7 @@ function RepeatEditor({ f, list, groups, parent, lang, ctx, onList }: { f: Repea
           results: gr?.fields ?? {},
           groups: gr?.groups ?? {},
           ctx,
-          set: (key, v) => onList(list.map((x) => (x.id === g.id ? withValue(x, key, v) : x))),
+          set: (key, v, alsoDrop) => onList(list.map((x) => (x.id === g.id ? withValue(x, key, v, alsoDrop) : x))),
           clear: (key) => onList(list.map((x) => (x.id === g.id ? withoutFlagged(x, key) : x))),
         };
         return (
@@ -546,11 +549,22 @@ function ProposalControl({ f, r, stored, fromOlder, lang, onSet }: { f: Proposal
     onSet({ value, decision, ...(suggestion && decision !== 'chosen' ? { suggested: suggestion.value } : {}) });
   };
   const sep = lang === 'ar' ? '، ' : ', ';
+  // accepted once, but the records behind the suggestion have changed since: say so plainly (the stored value is never changed by itself)
+  const stale = !!stored && stored.decision === 'accepted' && !!r.proposal?.differs;
   return (
     <div className="flex flex-col gap-1.5 sm:col-span-2 xl:col-span-3" data-proposal={f.key}>
       <span id={id} className="text-[13px] font-semibold text-ink-2">
         {pick(f.label, lang)}
       </span>
+      {stale && suggestion && (
+        <StaleProposalNotice
+          accepted={label(stored.value)}
+          suggested={pick(suggestion.label, lang)}
+          reason={pick(suggestion.reason, lang)}
+          onUse={() => choose(suggestion.value, 'accepted')}
+          onKeep={() => onSet({ value: stored.value, decision: 'overridden', suggested: suggestion.value })}
+        />
+      )}
       {suggestion && (
         <div data-proposal-suggestion className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-accent/30 bg-accent-soft/40 px-3 py-2">
           <p className="min-w-0 flex-1 text-[13px] text-ink">{t('widgets.proposal.suggested', { value: pick(suggestion.label, lang), reason: pick(suggestion.reason, lang) })}</p>
@@ -594,7 +608,6 @@ function ProposalControl({ f, r, stored, fromOlder, lang, onSet }: { f: Proposal
           {r.status !== 'none' && <StatusPill r={r} lang={lang} />}
           {stored.decision === 'accepted' && !r.proposal?.differs && <span>{t('widgets.proposal.acceptedBadge')}</span>}
           {stored.decision === 'overridden' && stored.suggested && <span>{t('widgets.proposal.overridden', { value: label(stored.value), suggested: label(stored.suggested) })}</span>}
-          {r.proposal?.differs && suggestion && stored.decision === 'accepted' && <span>{t('widgets.proposal.changed', { value: pick(suggestion.label, lang), reason: pick(suggestion.reason, lang) })}</span>}
         </div>
       )}
       <p className="text-[12px] text-ink-3">{t('widgets.proposal.hint')}</p>
@@ -686,7 +699,7 @@ function FieldView({ f, scope, lang }: { f: Field; scope: Scope; lang: Lang }) {
       return <SelectChips f={f} r={r} current={current} lang={lang} onSet={(v) => scope.set(f.key, f.multi ? v : v[0])} />;
     }
     case 'proposal':
-      return <ProposalControl f={f} r={r} lang={lang} stored={isStoredProposal(raw) ? raw : r.filled && typeof r.value === 'string' ? { value: r.value, decision: r.proposal?.decision ?? 'chosen' } : undefined} fromOlder={!isStoredProposal(raw) && r.filled} onSet={(v) => scope.set(f.key, v)} />;
+      return <ProposalControl f={f} r={r} lang={lang} stored={isStoredProposal(raw) ? raw : r.filled && typeof r.value === 'string' ? { value: r.value, decision: r.proposal?.decision ?? 'chosen' } : undefined} fromOlder={!isStoredProposal(raw) && r.filled} onSet={(v) => scope.set(f.key, v, v === undefined ? f.legacyKey : undefined)} />;
     case 'score':
       return <ScoreItems f={f} r={r} lang={lang} current={(raw as Record<string, boolean>) ?? {}} onSet={(v) => scope.set(f.key, v)} />;
     case 'toothPicker':
@@ -813,7 +826,7 @@ export function SchemaWidgetEditor({ def, value, onChange, specialty }: WidgetEd
   const reading = useMemo(() => interpret(def, data, ctx), [def, data, ctx]);
   const suggested = useMemo(() => suggestions(def, data, specialty, ctx), [def, data, specialty, ctx]);
 
-  const scope: Scope = { data, results: reading.fields, groups: reading.groups, ctx, set: (key, v) => onChange(withValue(data, key, v)), clear: (key) => onChange(withoutFlagged(data, key)) };
+  const scope: Scope = { data, results: reading.fields, groups: reading.groups, ctx, set: (key, v, alsoDrop) => onChange(withValue(data, key, v, alsoDrop)), clear: (key) => onChange(withoutFlagged(data, key)) };
 
   return (
     <div className="flex flex-col gap-5">

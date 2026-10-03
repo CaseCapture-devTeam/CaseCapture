@@ -5,6 +5,7 @@
 import { both, pick } from '../schema';
 import { PERIO_CONFIRM, PERIO_NORM_NOTES, PERIO_NORM_ROWS, PERIO_WORDS } from '../norms.perio';
 import { hasPerioData } from '../perio/model';
+import { perioStale } from '../perio/stale';
 import { archHasData, archRows, perioContext, perioImages, summaryRows, summaryTable } from '../perio/table';
 import { langOf, type ClinicalTool, type WidgetDef, type WidgetPage } from '../tool';
 
@@ -36,6 +37,7 @@ const def: WidgetDef = {
 export const tool: ClinicalTool = {
   id: 'perioChart',
   def,
+  stale: perioStale,
   editor: () => import('../PerioChart').then((m) => ({ default: m.PerioChart })),
   norms: { title: 'Periodontal chart (`perioChart`)', order: 50, rows: PERIO_NORM_ROWS, confirm: PERIO_CONFIRM, notes: PERIO_NORM_NOTES },
 };

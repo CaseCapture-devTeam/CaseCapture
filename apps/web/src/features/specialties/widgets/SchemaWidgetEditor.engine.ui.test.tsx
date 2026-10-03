@@ -173,10 +173,34 @@ describe('a proposal: the app suggests, the dentist confirms', () => {
     expect(latest!.grade).toEqual({ value: 'A', decision: 'chosen' });
   });
 
-  it('tells the dentist when the suggestion moved after they accepted (their value stays)', () => {
+  it('tells the dentist, in a visible notice, when the suggestion moved after they accepted (their value stays until they decide)', () => {
     mount(<Harness initial={{ boneLoss: 12, age: 10, grade: { value: 'B', decision: 'accepted', suggested: 'B' } }} />);
-    expect(proposal().textContent).toContain('The suggestion changed to Grade C');
-    expect(latest!.grade).toMatchObject({ value: 'B' });
+    const notice = $('[data-stale-proposal]', proposal())!;
+    expect(notice.getAttribute('role')).toBe('alert');
+    expect(notice.textContent).toContain('Out of date: you accepted Grade B');
+    expect(notice.textContent).toContain('The app now suggests Grade C');
+    expect(latest!.grade).toMatchObject({ value: 'B', decision: 'accepted' });
+    expect($('[data-decision]', proposal())!.textContent).not.toContain('Accepted'); // no reassuring "Accepted" next to a contradiction
+  });
+
+  it('"Keep mine" keeps the value and stops the notice; "Use Grade C" takes the new suggestion', () => {
+    mount(<Harness initial={{ boneLoss: 12, age: 10, grade: { value: 'B', decision: 'accepted', suggested: 'B' } }} />);
+    click(button('Keep mine', proposal()));
+    expect(latest!.grade).toEqual({ value: 'B', decision: 'overridden', suggested: 'C' });
+    expect($('[data-stale-proposal]', proposal())).toBeNull();
+    unmount();
+    mount(<Harness initial={{ boneLoss: 12, age: 10, grade: { value: 'B', decision: 'accepted', suggested: 'B' } }} />);
+    click(button('Use Grade C', proposal()));
+    expect(latest!.grade).toEqual({ value: 'C', decision: 'accepted', suggested: 'C' });
+    expect($('[data-stale-proposal]', proposal())).toBeNull();
+  });
+
+  it('no notice when the dentist chose another value on purpose, or the accepted one is still what is suggested', () => {
+    mount(<Harness initial={{ boneLoss: 12, age: 10, grade: { value: 'B', decision: 'overridden', suggested: 'C' } }} />);
+    expect($('[data-stale-proposal]', proposal())).toBeNull();
+    unmount();
+    mount(<Harness initial={{ boneLoss: 12, age: 10, grade: { value: 'C', decision: 'accepted', suggested: 'C' } }} />);
+    expect($('[data-stale-proposal]', proposal())).toBeNull();
   });
 });
 

@@ -7,7 +7,7 @@ import type { CaseRecord } from '@/domain/types';
 import type { DeckContext } from '@/features/export/context';
 import type { InputType, ReadContext } from './context';
 import type { NormRow } from './normsKit';
-import { isFilled, toTable, type L10n, type Lang, type WidgetCell, type WidgetSchema } from './schema';
+import { isFilled, staleProposals, toTable, type L10n, type StaleProposal, type Lang, type WidgetCell, type WidgetSchema } from './schema';
 import type { PrintedChart } from './teeth/printSvg';
 
 export type { WidgetCell } from './schema';
@@ -37,6 +37,8 @@ export interface WidgetPage {
   /** Not worth a slide without its picture: dropped when the pictures were made and this one is missing. */
   needsImage?: boolean;
 }
+
+export type { StaleProposal } from './schema';
 
 /** The slice of the export context a tool needs, plus the reading context (patient, other tools) when the caller has one. */
 export type WidgetExportContext = Pick<DeckContext, 'c'> & { rc?: ReadContext };
@@ -94,6 +96,8 @@ export interface ClinicalTool {
   /** Values other tools may read (custom tools only; a schema tool offers every one of its fields). */
   provides?: Readonly<Record<string, ProvidedValue>>;
   norms?: ToolNorms;
+  /** Confirmed suggestions that no longer match what the app suggests (a Kennedy class accepted before the tooth chart changed). A schema tool gets this from its proposals. */
+  stale?: (data: unknown, ctx: WidgetExportContext) => StaleProposal[];
 }
 
 /** The form of a schema tool: the generic schema editor with this tool's declaration bound in. */
@@ -121,6 +125,6 @@ export function schemaTool({ schema, norms, pages, editor }: SchemaToolOptions):
     toTable: (data, ctx) => (isFilled(schema, data) ? toTable(schema, data, langOf(ctx), ctx.rc) : { head: [], rows: [] }),
     ...(pages ? { pages: (data, ctx) => (isFilled(schema, data) ? pages(schema, data, langOf(ctx), ctx.rc) : []) } : {}),
   };
-  return { id: schema.id, def, schema, editor: editor ?? schemaEditorLoader(schema), norms };
+  return { id: schema.id, def, schema, editor: editor ?? schemaEditorLoader(schema), norms, stale: (data, ctx) => staleProposals(schema, data, ctx.rc) };
 }
 
