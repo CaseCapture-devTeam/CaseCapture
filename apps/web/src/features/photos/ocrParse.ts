@@ -685,12 +685,17 @@ const AGE_OR_DATE_AFTER = new RegExp(
   'iu',
 );
 
-/** Is the lone M/F at `index` of `text` written next to an age or a date (on the same line)? */
+/**
+ * Is the lone M/F at `index` of `text` written next to an age or a date (on the same line)? Right after a name it is more likely
+ * a middle initial (DOE^JOHN M 035Y) than the sex, unless an age or a date stands in between.
+ */
 export function bareSexIsAnchored(text: string, index: number): boolean {
   const lineStart = text.lastIndexOf('\n', index - 1) + 1;
   const nl = text.indexOf('\n', index);
   const lineEnd = nl < 0 ? text.length : nl;
-  return AGE_OR_DATE_BEFORE.test(text.slice(lineStart, index)) || AGE_OR_DATE_AFTER.test(text.slice(index + 1, lineEnd));
+  const before = text.slice(lineStart, index);
+  if (AGE_OR_DATE_BEFORE.test(before)) return true;
+  return AGE_OR_DATE_AFTER.test(text.slice(index + 1, lineEnd)) && !/\p{L}{2,}[\s,]*$/u.test(before);
 }
 
 const ID_TOKEN = /^[^A-Za-z0-9]{0,2}([A-Za-z0-9][A-Za-z0-9\-_/]{2,23})(?![A-Za-z0-9])/;
@@ -732,7 +737,9 @@ export function patientValidators(options: ParseOptions = {}): Record<PatientFie
       if (!m) return null;
       const value = cleanName(m[0], { labelled: true });
       if (!value) return null;
-      return { value, quality: /\s/.test(value) ? 1 : 0.78, length: lead + m[0].length };
+      // one word is a weak name; letters of two scripts in one name are a reading slip
+      const mixed = /\p{Script=Arabic}/u.test(value) && /[A-Za-z]/.test(value);
+      return { value, quality: (/\s/.test(value) ? 1 : 0.78) * (mixed ? 0.55 : 1), length: lead + m[0].length };
     },
     dob(text): KvValidated | null {
       const t = fixDigitsInDates(text);

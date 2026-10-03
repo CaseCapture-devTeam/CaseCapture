@@ -67,7 +67,7 @@ describe('baseline of the current readers', () => {
     expect(cephPics.length).toBeGreaterThan(0);
   });
 
-  it('PATIENT (X-ray header): current pass plan + current parser, per field', async () => {
+  it('PATIENT (X-ray header): current reader, per field', async () => {
     const byField = new Map<string, Tally>();
     const all = emptyTally();
     let ms = 0;
@@ -76,7 +76,7 @@ describe('baseline of the current readers', () => {
     for (const f of xrayPics) {
       const truth = loadTruth<XrayTruth>(f);
       const run = await runCurrentPatient(f.path);
-      const score = scorePatient(truth, run.result?.patient ?? null);
+      const score = scorePatient(truth, Object.fromEntries(Object.entries(run.result.fields).map(([k, f]) => [k, f.value])));
       addTally(all, score.tally);
       for (const [field, status] of Object.entries(score.fields)) {
         const t = byField.get(field) ?? byField.set(field, emptyTally()).get(field)!;
@@ -93,7 +93,7 @@ describe('baseline of the current readers', () => {
     console.log(
       [
         '',
-        '=== BASELINE PATIENT HEADER (current reader) ===',
+        '=== PATIENT HEADER (current reader; the one it replaced scored 18/28 = 64%) ===',
         ...lines,
         '--- by field ---',
         ...[...byField].map(([k, t]) => `${pad(k, 8)} ${fmt(t)}`),

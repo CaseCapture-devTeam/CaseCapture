@@ -55,6 +55,16 @@ const SEX_AGE = /(?<![\p{L}\p{N}])([MF])\s*[/,-]\s*(\d{1,3})\s*Y(?![\p{L}])/iu;
 const AGE_UNIT_TOKEN = /(?<![\d.\p{L}])\d{1,3}\s*(?:y|yr|yrs|years)(?![\p{L}])/iu;
 const SIMPLE_DATE = /(?<![\d])(?:\d{1,4}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{2,4}|(?:19|20)\d{6})(?![\d])/;
 
+/**
+ * Same-length repairs of what a reader makes of a burned-in stamp: the caret of DOE^JOHN comes out as ~ or "~ (a run of such marks
+ * between two capital words is a caret), and a leading zero of 035Y as @ or O.
+ */
+export function repairStamp(text: string): string {
+  return text
+    .replace(/(?<=\p{Lu}{2})[“”"~ˆ˜´`¨]{1,3}(?=\p{Lu}{2})/gu, (m) => '^'.repeat(m.length))
+    .replace(/(?<![\p{L}\p{N}])[@Oo](?=\d{2}\s?Y(?![\p{L}]))/gu, '0');
+}
+
 export function readOverlay(words: readonly Word[], options: ParseOptions = {}): OverlayHit[] {
   const now = options.now ?? new Date();
   const allRows = rowsOf(words.filter((w) => w.text.trim()));
@@ -84,7 +94,7 @@ export function readOverlay(words: readonly Word[], options: ParseOptions = {}):
   });
   const base = confTextOf(text, conf);
   // normalisation keeps the length; keep the same spans
-  let ct: ConfText = { text: fixDigitsInDates(base.text), conf: base.conf };
+  let ct: ConfText = { text: repairStamp(fixDigitsInDates(base.text)), conf: base.conf };
   const wordsOf = (start: number, end: number) => spans.filter((s) => s.start < end && s.end > start).map((s) => s.word);
   const hit = (c: PatientCandidate, start: number, end: number): OverlayHit | null => {
     const ws = wordsOf(start, end);
@@ -167,7 +177,7 @@ export function readOverlay(words: readonly Word[], options: ParseOptions = {}):
 
   // ---- a lone M / F under a line that carries a date or an age (a stacked stamp) ----
   rows.forEach((r, ri) => {
-    if (ri === 0 || r.words.length !== 1 || !/^[MF]$/.test(r.words[0].text.trim())) return;
+    if (ri === 0 || !/^[MF]$/.test(r.words[0].text.trim()) || r.words.slice(1).some((x) => x.conf >= 50 || x.text.length > 3)) return;
     const prev = rows[ri - 1];
     const prevText = prev.words.map((w) => w.text).join(' ');
     if (!SIMPLE_DATE.test(prevText) && !AGE_UNIT_TOKEN.test(prevText)) return;

@@ -94,7 +94,7 @@ export interface KvResult {
 
 // ---- reading slips ----------------------------------------------------------------------------------------------------------
 
-const AR_LETTER = /[؀-ۿ]/;
+const AR_LETTER = /\p{Script=Arabic}/u;
 export const hasArabic = (s: string) => AR_LETTER.test(s);
 
 /** Letters only, lower case, one spelling for the Arabic letters that are written several ways. */
@@ -299,9 +299,12 @@ const readerConf = (ws: Word[]) => {
 };
 
 /** Words in reading order: right-to-left for Arabic runs, left-to-right otherwise. */
-function inReadingOrder(ws: Word[]): Word[] {
+function inReadingOrder(ws: Word[], rtlLabel = false): Word[] {
   const ar = ws.filter((w) => hasArabic(w.text)).length;
-  return [...ws].sort((a, b) => (ar > ws.length / 2 ? b.x1 - a.x1 : a.x0 - b.x0));
+  // an Arabic label means an Arabic value: any Arabic word in the run makes it a right-to-left run (a stray Latin mark from a
+  // reading slip must not turn the whole name around)
+  const rtl = rtlLabel ? ar > 0 : ar > ws.length / 2;
+  return [...ws].sort((a, b) => (rtl ? b.x1 - a.x1 : a.x0 - b.x0));
 }
 
 const WEIGHT: Record<KvRelation, number> = { row: 1, column: 1, header: 0.95, below: 0.9, far: 0.4 };
@@ -323,7 +326,7 @@ export function extractKeyValues(input: readonly Word[], opts: KvOptions): KvRes
   const emit = (hit: Hit, run: Word[], relation: KvRelation, extra = 1) => {
     const validator = opts.validators[hit.field];
     if (!validator || !run.length) return false;
-    let ordered = inReadingOrder(run);
+    let ordered = inReadingOrder(run, hit.rtl);
     while (ordered.length > 1 && isMark(ordered[0].text)) ordered = ordered.slice(1);
     if (!ordered.length) return false;
     const text = ordered.map((w) => w.text).join(' ');
