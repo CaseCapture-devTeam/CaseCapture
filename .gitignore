@@ -19,3 +19,6 @@ test-results
 # Claude agent worktrees
 # Agent worktree folders (never stage)
 .claude/worktrees/
+
+# The owner's real sample reports and X-rays for tuning the readers (patient data: never commit)
+/samples/

@@ -5,6 +5,12 @@ import { driveI18n } from '@/features/drive/i18n';
 import { photoEditorI18n } from '@/features/photos/editor/i18n';
 import { templatesI18n } from '@/features/templates/i18n';
 import { howItWorksI18n } from '@/features/howItWorks/i18n';
+import { readerI18n } from '@/features/reader/i18n';
+import { cephReaderI18n } from '@/features/photos/ceph/i18n';
+import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
+import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
+import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
+import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
@@ -356,6 +362,12 @@ const en = {
   photoEditor: photoEditorI18n.en,
   specialtyTemplates: templatesI18n.en,
   howItWorks: howItWorksI18n.en,
+  reader: readerI18n.en,
+  cephReader: cephReaderI18n.en,
+  patientRead: patientReadI18n.en,
+  exportDelivery: exportDeliveryI18n.en,
+  toothPlan: toothPlanI18n.en,
+  casesTabs: casesTabsI18n.en,
   sync: {
     title: 'Sync status',
     synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline', paused: 'Paused', backupIssue: 'Backup issue',

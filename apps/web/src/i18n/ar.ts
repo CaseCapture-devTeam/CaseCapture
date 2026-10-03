@@ -7,6 +7,12 @@ import { driveI18n } from '@/features/drive/i18n';
 import { photoEditorI18n } from '@/features/photos/editor/i18n';
 import { templatesI18n } from '@/features/templates/i18n';
 import { howItWorksI18n } from '@/features/howItWorks/i18n';
+import { readerI18n } from '@/features/reader/i18n';
+import { cephReaderI18n } from '@/features/photos/ceph/i18n';
+import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
+import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
+import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
+import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
@@ -363,6 +369,12 @@ const ar = {
   photoEditor: photoEditorI18n.ar,
   specialtyTemplates: templatesI18n.ar,
   howItWorks: howItWorksI18n.ar,
+  reader: readerI18n.ar,
+  cephReader: cephReaderI18n.ar,
+  patientRead: patientReadI18n.ar,
+  exportDelivery: exportDeliveryI18n.ar,
+  toothPlan: toothPlanI18n.ar,
+  casesTabs: casesTabsI18n.ar,
   sync: {
     title: 'حالة المزامنة',
     synced: 'كل شيء متزامن', waiting: '{{count}} بانتظار الإرسال', syncing: 'جارٍ المزامنة…', offline: 'بدون إنترنت', paused: 'متوقفة', backupIssue: 'مشكلة في النسخ الاحتياطي',
