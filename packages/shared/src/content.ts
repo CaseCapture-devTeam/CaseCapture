@@ -103,6 +103,10 @@ export const WIDGET_CATALOGUE = [
   { id: 'sleepScreen', name: { en: 'Sleep screening', ar: 'فحص النوم' }, help: { en: 'Sleep apnoea screening questions.', ar: 'أسئلة فحص انقطاع النفس أثناء النوم.' } },
   { id: 'orthoAnalysis', name: { en: 'Orthodontic analysis', ar: 'تحليل التقويم' }, help: { en: 'Bite and alignment analysis.', ar: 'تحليل الإطباق والاصطفاف.' } },
   { id: 'ceph', name: { en: 'Cephalometric tracing', ar: 'تتبّع الأشعة السيفالومترية' }, help: { en: 'Cephalometric measurements.', ar: 'القياسات السيفالومترية.' } },
+  { id: 'cariesRecord', name: { en: 'Caries record', ar: 'سجل التسوس' }, help: { en: 'Decay by tooth: surfaces, ICDAS code, depth, plan.', ar: 'التسوس حسب السن: الأسطح ورمز ICDAS والعمق والخطة.' } },
+  { id: 'cariesRisk', name: { en: 'Caries risk (adults)', ar: 'خطر التسوس (البالغين)' }, help: { en: 'Signs, risk and protective factors; DMFT.', ar: 'العلامات وعوامل الخطر والعوامل الواقية؛ وDMFT.' } },
+  { id: 'bpeScreen', name: { en: 'Gum screening (BPE)', ar: 'فحص اللثة السريع (BPE)' }, help: { en: 'A code for each sextant and the next step.', ar: 'رمز لكل سدس والخطوة التالية.' } },
+  { id: 'softTissueScreen', name: { en: 'Oral cancer screening', ar: 'فحص سرطان الفم' }, help: { en: 'Sites examined, findings and referral.', ar: 'المواضع المفحوصة والموجودات والإحالة.' } },
 ] as const satisfies readonly WidgetCatalogueEntry[];
 
 export type KnownWidgetId = (typeof WIDGET_CATALOGUE)[number]['id'];

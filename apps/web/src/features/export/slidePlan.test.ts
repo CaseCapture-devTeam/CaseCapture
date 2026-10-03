@@ -133,14 +133,14 @@ describe('the default slide order', () => {
     });
     expect(defaults[0]).toBe('cover');
     expect(defaults).not.toContain('notes');
-    expect(defaults.slice(1)).toEqual(['photos:intraoral', 'photos:preop', 'photos:worklen', 'photos:postop', 'widget:teeth', 'widget:canals', 'problem', 'plan', 'justify', 'steps', 'record:during', 'record:final']);
+    expect(defaults.slice(1)).toEqual(['photos:intraoral', 'photos:preop', 'photos:worklen', 'photos:postop', 'widget:teeth', 'widget:canals', 'widget:medicalRisk', 'problem', 'plan', 'justify', 'steps', 'record:during', 'record:final']);
   });
 
   it('puts the clinical records straight after the cover (and the notes) when there are no photos', () => {
     const none = planOf('endo', (f) => {
       f.c.notes.include = false;
     }, { photoCount: 0 });
-    expect(none.defaults).toEqual(['cover', 'widget:teeth', 'widget:canals', 'problem', 'plan', 'justify', 'steps', 'record:during', 'record:final']);
+    expect(none.defaults).toEqual(['cover', 'widget:teeth', 'widget:canals', 'widget:medicalRisk', 'problem', 'plan', 'justify', 'steps', 'record:during', 'record:final']);
     const notes = planOf('endo', undefined, { photoCount: 0 });
     expect(notes.defaults.slice(0, 4)).toEqual(['cover', 'notes', 'widget:teeth', 'widget:canals']);
   });
