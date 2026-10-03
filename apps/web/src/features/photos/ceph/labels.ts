@@ -174,10 +174,10 @@ export function matchLabel(text: string): LabelMatch | null {
   const hits = labelHitsIn(norm);
   if (hits.length) {
     // the longest hit names the row; a second, different measurement in the same cell makes the cell too ambiguous to use
-    const best = hits[0];
+    const best = hits.reduce((x, y) => (y.end - y.start > x.end - x.start ? y : x));
     const distinct = new Set(hits.map((h) => h.key));
     const rest = core(norm.replace(FILLER, ' '));
-    const covered = core(norm.slice(best.start, best.end));
+    const covered = hits.map((h) => core(norm.slice(h.start, h.end))).join('');
     const share = rest.length ? Math.min(1, covered.length / rest.length) : 1;
     if (distinct.size === 1 && share >= 0.5) return { key: best.key, exact: true, score: share };
     if (distinct.size === 1) return { key: best.key, exact: false, score: share * 0.8 };

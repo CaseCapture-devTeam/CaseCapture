@@ -28,6 +28,8 @@ export interface TableColumn {
   size: number;
   /** Most of the column's numbers carry a decimal point. */
   decimal: boolean;
+  /** Positive numbers in this column are printed with a plus sign (so a number with no sign here lost its minus). */
+  signed: boolean;
   role: Role | null;
   roleFrom: 'header' | 'classifier' | null;
   /** The header text that named it. */
@@ -143,6 +145,7 @@ export function buildTable(words: Word[], options: BuildOptions = {}): Table {
     cx: (c.x0 + c.x1) / 2,
     size: c.cells.length,
     decimal: c.cells.filter((x) => x.num.hasDecimal).length >= 0.6 * c.cells.length,
+    signed: c.cells.filter((x) => x.num.sign === '+').length >= 3 && c.cells.filter((x) => x.num.sign !== '').length >= 0.5 * c.cells.length,
     role: null,
     roleFrom: null,
   }));

@@ -63,8 +63,8 @@ interface Combo {
   arith: boolean;
 }
 
-const optsOf = (cell: Cell, decimalColumn: boolean, exact: boolean): Opt[] => {
-  const cands: NumberCand[] = numberCandidates(cell.num, { decimalColumn, signRepair: !exact });
+const optsOf = (cell: Cell, decimalColumn: boolean, exact: boolean, signedColumn = false): Opt[] => {
+  const cands: NumberCand[] = numberCandidates(cell.num, { decimalColumn, signRepair: !exact, signedColumn });
   return exact ? cands.slice(0, 1).map((c) => ({ value: c.value, cost: 0 })) : cands.map((c) => ({ value: c.value, cost: c.cost }));
 };
 
@@ -144,7 +144,7 @@ export function parsePageWords(page: Pick<DocPage, 'words' | 'source' | 'width' 
     const nCol = nCell ? tr.cells.indexOf(nCell) : -1;
     const dCol = dCell ? tr.cells.indexOf(dCell) : -1;
     const nOpts = nCell && !nCell.range ? optsOf(nCell, decimalOf(nCol), exact) : [];
-    const dOpts = dCell && !dCell.range ? optsOf(dCell, decimalOf(dCol), exact) : [];
+    const dOpts = dCell && !dCell.range ? optsOf(dCell, decimalOf(dCol), exact, table.columns[dCol]?.signed ?? false) : [];
     // a "mean ± sd" norm cell carries its own spread
     const sd = sCell && !sCell.range ? sCell.num.value : nCell?.sd ? nCell.sd.value : undefined;
 
@@ -166,7 +166,7 @@ export function parsePageWords(page: Pick<DocPage, 'words' | 'source' | 'width' 
     combos.sort((a, b) => a.cost - b.cost);
     const best = combos[0];
     const fits = combos.filter((c) => c.arith);
-    const arithOk = best.arith && fits.every((c) => Math.abs(c.v.value - best.v.value) < 0.05) && (best.v.cost + (best.n?.cost ?? 0) + (best.d?.cost ?? 0)) <= 1.2;
+    const arithOk = best.arith && fits.filter((c) => c.cost <= best.cost + 0.5).every((c) => Math.abs(c.v.value - best.v.value) < 0.05) && (best.v.cost + (best.n?.cost ?? 0) + (best.d?.cost ?? 0)) <= 1.2;
     const altValues: number[] = [];
     for (const c of combos) if (Math.abs(c.v.value - best.v.value) >= 0.05 && !altValues.some((a) => Math.abs(a - c.v.value) < 0.05)) altValues.push(c.v.value);
     const alternatives = altValues.filter((a) => vOpts.some((o) => Math.abs(o.value - a) < 0.05 && o.cost < 0.7)).slice(0, 2);
@@ -222,6 +222,24 @@ export function parsePageWords(page: Pick<DocPage, 'words' | 'source' | 'width' 
   return { readings, probes, table, box: table.box };
 }
 
+/**
+ * A positive number for a measurement that can be negative. A lost minus sign is lost in every reading of the same pixels, so two
+ * agreeing readings do not prove the sign; only arithmetic that is not sign-symmetric does.
+ */
+export const signRisky = (r: Pick<CephReading, 'key' | 'value'>): boolean => SANE[r.key][0] < 0 && r.value > 0;
+
+/** The reading, not verified, with the sign question raised (the negative value offered as an alternative). */
+export function withSignDoubt(r: CephReading): CephReading {
+  const c = Math.min(r.confidence, 55);
+  return {
+    ...r,
+    flags: r.flags.includes('sign-unsure') ? r.flags : [...r.flags, 'sign-unsure'],
+    alternatives: [-r.value, ...(r.alternatives ?? [])].filter((x, k, a) => a.indexOf(x) === k).slice(0, 2),
+    confidence: c,
+    level: levelOf(c),
+  };
+}
+
 /** ANB = SNA - SNB across rows: when the three agree they verify one another; when they do not, ANB is flagged. */
 export function crossCheckAnb(readings: CephReading[]): CephReading[] {
   const get = (k: CephKey) => readings.find((r) => r.key === k);
@@ -260,6 +278,10 @@ export function reconcile(readings: CephReading[], probes: Probe[], second: (num
     if (s === null || s === undefined || !r) return;
     const digits = (x: number) => String(Math.abs(x).toFixed(3)).replace('.', '').replace(/0+$/, '').replace(/^0+/, '');
     if (near(s, r.value, 0.05)) {
+      if (r.verified === 'none' && signRisky(r)) {
+        out[p.reading] = withSignDoubt(r);
+        return;
+      }
       const keep = r.verified === 'none' ? 'two-reads' : r.verified;
       const c = Math.min(100, Math.max(r.confidence, 84) + 4);
       out[p.reading] = { ...r, verified: keep, confidence: c, level: levelOf(c) };

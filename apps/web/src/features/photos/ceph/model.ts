@@ -38,7 +38,9 @@ export type CephFlag =
   /** The measurement name was recognised by close resemblance, not exactly. */
   | 'fuzzy-label'
   /** Several units are possible for this number and the report prints none. */
-  | 'unit-unsure';
+  | 'unit-unsure'
+  /** A positive number for a measurement that can be negative: the minus sign may have been lost (two readings of the same picture lose it together). */
+  | 'sign-unsure';
 
 /** How a value was double-checked: a real PDF text layer, two independent readings that agree, or arithmetic on the row. */
 export type CephVerified = 'exact-text' | 'two-reads' | 'arith' | 'none';

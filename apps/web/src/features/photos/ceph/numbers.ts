@@ -107,6 +107,8 @@ export interface CandidateContext {
   decimalColumn?: boolean;
   /** A sign may have been lost (columns that carry negative numbers). Default true. */
   signRepair?: boolean;
+  /** The column prints a plus sign on positive numbers: an unsigned number there lost its minus. */
+  signedColumn?: boolean;
 }
 
 /** Every value a cell may really hold, as read first, then the repairs (each with a cost). */
@@ -119,15 +121,17 @@ export function numberCandidates(n: ParsedNumber, ctx: CandidateContext = {}): N
   };
   push(n.value, n.repaired ? 0.15 : 0, n.trailingO ? 'degree-o' : 'read');
   if (n.trailingO && !n.hasDecimal) push(neg * Number(n.text + '0'), 0.45, 'zero-o');
-  if (!n.hasDecimal && n.text.length >= 2 && (ctx.decimalColumn ?? true)) {
+  if (!n.hasDecimal && n.text.length >= 2) {
     const withDot = Number(n.text.slice(0, -1) + '.' + n.text.slice(-1));
-    push(neg * withDot, ctx.decimalColumn ? 0.3 : 0.5, 'decimal');
+    push(neg * withDot, ctx.decimalColumn ? 0.3 : 0.45, 'decimal');
     // "1246" for 124.6 where the reader also took the degree sign for a zero: handled by the zero-o candidate above
     if (n.trailingO) push(neg * Number(n.text + '.0'), 0.5, 'decimal');
   }
   if (ctx.signRepair !== false && n.value !== 0) {
     const base = out.slice();
-    for (const c of base) push(-c.value, c.cost + 0.6, 'sign');
+    const lost = ctx.signedColumn && n.sign === '';
+    if (lost) for (const c of base) c.cost += 1.5; // positive numbers carry a '+' here: this one is a negative that lost its minus
+    for (const c of base) push(-c.value, lost ? c.cost - 1.4 : c.cost + 0.6, 'sign');
   }
   return out;
 }
