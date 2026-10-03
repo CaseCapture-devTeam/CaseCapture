@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// building a whole deck takes seconds, more when the machine is busy
+vi.setConfig({ testTimeout: 60000 });
 import { BUILT_IN_ORDER } from '@/features/specialties/catalog';
 import { buildDeck } from '../pptx/deck';
 import { makeRecorder, placeImage, renderPdf } from '../pdf/render';
 import { deckFixture, loadFontFromDisk } from './fixtures';
 import { pdfPageTexts } from './pdfText';
 
-const arabicWords = (s: string) => s.normalize('NFKC').split(/[^؀-ۿ]+/).filter((w) => w.length > 1);
+const arabicWords = (s: string) => s.normalize('NFKC').split(/[^\u0600-\u06FF]+/).filter((w) => w.length > 1);
 const letters = (w: string) => [...w].sort().join('');
 /**
  * Is this Arabic word on the page? A PDF reader may hand back the two letters of a lam-alef ligature in either order,

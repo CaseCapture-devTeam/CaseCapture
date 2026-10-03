@@ -306,6 +306,9 @@ function renderTable(op: PreviewOp, key: string, measure: Measure): ReactElement
   const rowHArr: number[] | null = Array.isArray(o.rowH) ? o.rowH.map((v: unknown) => num(v)) : null;
   const minRow = rowHArr ? 0 : numOr(o.rowH, 0.4);
   const bordered = !!o.border?.color && o.border?.type !== 'none';
+  // a right-to-left table runs from the right: its first column is the rightmost one (the PDF and PowerPoint do the same)
+  const rtlTable = o.rtlMode === true;
+  const sumW = colW.slice(0, nC).reduce((a: number, b: number) => a + b, 0) || totalW;
 
   const cellLines = (cell: any, cw: number): number => {
     const co = cell?.options ?? {};
@@ -333,13 +336,14 @@ function renderTable(op: PreviewOp, key: string, measure: Measure): ReactElement
       const cw = colW[ci] || totalW / nC;
       const co = cell?.options ?? {};
       const k = `${key}.${ri}.${ci}`;
-      if (co.fill?.color) parts.push(<rect key={`${k}f`} data-part="cell-fill" x={fmt(cx)} y={fmt(cy)} width={fmt(cw)} height={fmt(rh)} fill={color(co.fill.color)} fillOpacity={opacityOf(co.fill.transparency)} />);
+      const left = rtlTable ? x0 + sumW - (cx - x0) - cw : cx;
+      if (co.fill?.color) parts.push(<rect key={`${k}f`} data-part="cell-fill" x={fmt(left)} y={fmt(cy)} width={fmt(cw)} height={fmt(rh)} fill={color(co.fill.color)} fillOpacity={opacityOf(co.fill.transparency)} />);
       if (bordered) {
-        parts.push(<rect key={`${k}b`} data-part="cell-border" x={fmt(cx)} y={fmt(cy)} width={fmt(cw)} height={fmt(rh)} fill="none" stroke={color(o.border.color)} strokeWidth={fmt(numOr(o.border.pt, 1) / PT)} />);
+        parts.push(<rect key={`${k}b`} data-part="cell-border" x={fmt(left)} y={fmt(cy)} width={fmt(cw)} height={fmt(rh)} fill="none" stroke={color(o.border.color)} strokeWidth={fmt(numOr(o.border.pt, 1) / PT)} />);
       }
       const t = cell?.text;
       const size = numOr(co.fontSize, 12);
-      const box: Box = { x: cx + mg, y: cy + mg, w: cw - 2 * mg, h: rh - 2 * mg };
+      const box: Box = { x: left + mg, y: cy + mg, w: cw - 2 * mg, h: rh - 2 * mg };
       const align = co.align || o.align || 'left';
       const valign = co.valign || o.valign || 'middle';
       const node = Array.isArray(t)
