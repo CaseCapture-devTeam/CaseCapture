@@ -5,10 +5,26 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n from '@/i18n';
 import { useSession } from '@/features/auth/session';
 import { UpdateBanner } from './UpdateBanner';
-import { useAppUpdate } from './appUpdate';
+import { pageActions, startAppUpdate, useAppUpdate } from './appUpdate';
 
-const h = vi.hoisted(() => ({ updateSW: null as unknown as ReturnType<typeof import('vitest').vi.fn> }));
-vi.mock('virtual:pwa-register', () => ({ registerSW: vi.fn(() => h.updateSW) }));
+const h = vi.hoisted(() => ({ opts: null as null | { onRegisteredSW?: (url: string, reg: unknown) => void } }));
+vi.mock('virtual:pwa-register', () => ({
+  registerSW: vi.fn((opts: { onRegisteredSW?: (url: string, reg: unknown) => void }) => {
+    h.opts = opts;
+    return vi.fn();
+  }),
+}));
+
+/** A browser with a service worker registration: `waiting` is the downloaded new version (or nothing). */
+function fakeBrowser(waiting: { postMessage: ReturnType<typeof vi.fn>; state: string } | null, online = true) {
+  const container = Object.assign(new EventTarget(), { controller: {} });
+  const reg = Object.assign(new EventTarget(), { waiting, installing: null, active: container.controller, update: vi.fn().mockResolvedValue(undefined) });
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: Object.assign(container, { getRegistration: async () => reg }) });
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+  const stop = startAppUpdate();
+  h.opts!.onRegisteredSW!('/sw.js', reg);
+  return { container, reg, stop };
+}
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -19,9 +35,12 @@ beforeAll(() => {
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   useAppUpdate.setState({ ready: false, dismissed: false });
-  h.updateSW = vi.fn().mockResolvedValue(undefined);
+  useAppUpdate.setState({ applying: false, problem: null });
 });
 afterEach(() => {
+  Reflect.deleteProperty(navigator, 'serviceWorker');
+  Reflect.deleteProperty(navigator, 'onLine');
+  vi.restoreAllMocks();
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
@@ -61,20 +80,50 @@ describe('UpdateBanner', () => {
     expect(close.className).toMatch(/size-11/);
   });
 
-  it('Refresh calls updateSW(true)', async () => {
-    const { registerSW } = await import('virtual:pwa-register');
-    // refreshApp uses the function startAppUpdate got back from registerSW.
-    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {} });
-    const { startAppUpdate } = await import('./appUpdate');
-    const stop = startAppUpdate();
-    expect(registerSW).toHaveBeenCalled();
+  it('Refresh with a waiting version shows "Updating…", sends SKIP_WAITING, and reloads once when the browser hands over', async () => {
+    const reload = vi.spyOn(pageActions, 'reload').mockImplementation(() => undefined);
+    const waiting = { postMessage: vi.fn(), state: 'installed' };
+    const { container, stop } = fakeBrowser(waiting);
     await mount();
-    await act(async () => useAppUpdate.setState({ ready: true }));
+    await act(async () => undefined);
+    expect(status()?.textContent).toContain('A new version');
+    const btn = () => [...status()!.querySelectorAll('button')].find((b) => /Refresh|Updating/.test(b.textContent ?? ''))!;
+    await act(async () => {
+      btn().click();
+      btn().click(); // a double tap
+    });
+    expect(waiting.postMessage).toHaveBeenCalledTimes(1);
+    expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    expect(btn().textContent).toContain('Updating…');
+    expect((btn() as HTMLButtonElement).disabled).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+    await act(async () => {
+      container.dispatchEvent(new Event('controllerchange'));
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('is not shown when nothing is waiting, even if something reports a refresh', async () => {
+    const { stop } = fakeBrowser(null);
+    await mount();
+    await act(async () => undefined);
+    expect(status()).toBeNull();
+    stop();
+  });
+
+  it('Refresh while offline with nothing downloaded says so instead of doing nothing', async () => {
+    const reload = vi.spyOn(pageActions, 'reload').mockImplementation(() => undefined);
+    const { stop } = fakeBrowser(null, false);
+    useAppUpdate.setState({ ready: true });
+    await mount();
     const btn = [...status()!.querySelectorAll('button')].find((b) => b.textContent === 'Refresh')!;
     await act(async () => btn.click());
-    expect(h.updateSW).toHaveBeenCalledWith(true);
+    expect(status()!.textContent).toContain("You're offline.");
+    expect(status()!.querySelector('[role="alert"]')).not.toBeNull();
+    expect(([...status()!.querySelectorAll('button')].find((b) => b.textContent === 'Refresh') as HTMLButtonElement).disabled).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
     stop();
-    Reflect.deleteProperty(navigator, 'serviceWorker');
   });
 
   it('close hides it, and a later need-refresh shows it again', async () => {

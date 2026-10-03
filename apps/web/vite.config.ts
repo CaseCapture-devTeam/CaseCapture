@@ -19,6 +19,12 @@ export default defineConfig({
       includeAssets: ['brand/*.png', 'brand/logo.svg', 'favicon.svg'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,ttf}'],
+        // 'prompt' mode keeps skipWaiting OFF (the new version waits for the Refresh tap) — the generated worker still listens for the
+        // { type: 'SKIP_WAITING' } message that Refresh sends. clientsClaim ON: the moment a version switches on it takes over EVERY
+        // open window, including ones opened without a worker (hard reload, first visit). Without it such a window silently keeps
+        // the old files and Refresh did nothing; with it every window gets a "controllerchange" and src/app/appUpdate.ts reloads
+        // the tapped one and offers the same Refresh in the others, so old and new files are never mixed for long.
+        clientsClaim: true,
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallbackDenylist: [/^\/api\//, /^\/v1\//, /^\/health/],
       },
