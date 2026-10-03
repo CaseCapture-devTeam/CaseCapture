@@ -4,10 +4,11 @@ import { accountExtra, appConfig, authExtra, legal, profile } from './console/mi
 import { driveI18n } from '@/features/drive/i18n';
 import { photoEditorI18n } from '@/features/photos/editor/i18n';
 import { templatesI18n } from '@/features/templates/i18n';
+import { howItWorksI18n } from '@/features/howItWorks/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
-  nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', admin: 'Console', account: 'Account & settings', mode: 'Mode: {{mode}}', language: 'Language: {{lang}}', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
+  nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', howItWorks: 'How it works', admin: 'Console', account: 'Account & settings', mode: 'Mode: {{mode}}', language: 'Language: {{lang}}', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
   install: {
     title: 'Install the app', hint: 'Opens faster and works offline.', cta: 'Install', done: 'CaseCapture is installed',
     why: 'Add CaseCapture to this device and open it like any other app.',
@@ -38,6 +39,7 @@ const en = {
     emptyTitle: 'Your first case is two minutes away',
     emptyBody: 'Drop in the photos, tick a few chips, and CaseCapture builds the PowerPoint, PDF and an interactive web page for you.',
     privacy: 'Your patients’ photos and data stay on this device (and in your own Google Drive if you connect it).',
+    seeHow: 'See how it works',
   },
   library: {
     title: 'Cases', subtitle: '{{count}} cases', searchPh: 'Search patient, complaint, tag…',
@@ -264,6 +266,7 @@ const en = {
   drive: driveI18n.en,
   photoEditor: photoEditorI18n.en,
   specialtyTemplates: templatesI18n.en,
+  howItWorks: howItWorksI18n.en,
   sync: {
     title: 'Sync status',
     synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline', paused: 'Paused', backupIssue: 'Backup issue',

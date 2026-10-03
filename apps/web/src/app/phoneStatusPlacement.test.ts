@@ -22,7 +22,7 @@ function shellRoutes(): string[] {
 
 describe('the phone status cluster: every page of the app shell has a home for it', () => {
   it('the pages under the shell are the ones this test knows about', () => {
-    expect(shellRoutes()).toEqual(['/', '/cases', '/cases/:id/:step?', '/settings/:tab?', '/subscription']);
+    expect(shellRoutes()).toEqual(['/', '/cases', '/cases/:id/:step?', '/settings/:tab?', '/subscription', '/how-it-works']);
   });
 
   it('Home puts it in the box\'s first row (the box is the page\'s first element), not in a page header', () => {
@@ -45,6 +45,12 @@ describe('the phone status cluster: every page of the app shell has a home for i
     const primitives = src('ui/primitives.tsx');
     expect(primitives).toContain('PageHeaderSlotProvider');
     expect(primitives).toContain('data-testid="page-header-slot"');
+  });
+
+  it('How it works (a story, not a page with a header) shows the cluster in its own slim top row on a phone, only inside the app', () => {
+    const page = src('features/howItWorks/HowItWorksPage.tsx');
+    expect(page).toContain('<PhoneStatus />');
+    expect(page).toMatch(/!standalone && phone/);
   });
 
   it('the shell offers the cluster to every page through the slot, except inside a case', () => {

@@ -95,6 +95,16 @@ describe('Dashboard', () => {
     expect([...host!.querySelectorAll('button')].filter((b) => /new case/i.test(b.textContent ?? '')).length).toBeGreaterThanOrEqual(1);
   });
 
+  it('with zero cases the empty state has a "See how it works" link to the story, next to "Start a new case"', async () => {
+    await render();
+    const link = host!.querySelector<HTMLAnchorElement>('a[href="/how-it-works"]')!;
+    expect(link).not.toBeNull();
+    expect(link.textContent).toBe('See how it works');
+    expect(link.parentElement!.textContent).toContain(i18n.t('dashboard.newCase'));
+    await i18n.changeLanguage('ar');
+    expect(i18n.t('dashboard.seeHow')).toBe('شاهد كيف يعمل');
+  });
+
   it('the chip opens the invite pop-up with the link and the buttons', async () => {
     await render();
     await act(async () => host!.querySelector<HTMLButtonElement>('[data-invite-chip]')!.click());

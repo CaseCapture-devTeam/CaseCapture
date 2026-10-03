@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ChevronDown, Crown, FolderOpen, Home, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, UserCog, X } from 'lucide-react';
+import { ChevronDown, CirclePlay, Crown, FolderOpen, Home, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, UserCog, X } from 'lucide-react';
 import { PageHeaderSlotProvider, cx } from '@/ui/primitives';
 import { Menu } from '@/ui/overlays';
 import { BrandLogo } from '@/ui/BrandLogo';
@@ -47,6 +47,7 @@ const NAV = [
   { to: '/', icon: Home, key: 'nav.home', end: true },
   { to: '/cases', icon: FolderOpen, key: 'nav.cases', end: false },
   { to: '/subscription', icon: Crown, key: 'nav.plans', end: false },
+  { to: '/how-it-works', icon: CirclePlay, key: 'nav.howItWorks', end: false },
 ] as const;
 
 /** Shown to every staff role (owner, manager, payments, …). The server checks the role and permissions on every call as well. */
