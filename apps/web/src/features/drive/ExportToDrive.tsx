@@ -9,6 +9,7 @@ import { Button, IconButton, cx } from '@/ui/primitives';
 import { Menu, confirmDialog, toast } from '@/ui/overlays';
 import { useDriveAvailable } from './available';
 import { DriveSaveError, discardStash, saveExportsToDrive, stashExports, useExportRecords, type DriveSaveFailure } from './exports';
+import { recordDismissal, shouldShowExportOffer, useOfferState } from './offer';
 import { isConnectedStatus, useDrive } from './store';
 
 /**
@@ -124,7 +125,11 @@ export function DriveSaveSection({ c, files, drive, onSaved, restored }: { c: Ca
   const connect = useDrive((s) => s.connect);
   const record = useExportRecords((s) => s.records[c.id] ?? null);
   const [connecting, setConnecting] = useState(false);
+  const offer = useOfferState();
   if (mode === 'hidden') return null;
+  // ONE offer covers both "back up my cases" and "save these files": a small card, as long as the shared offer rules allow it
+  // (see offer.ts). Otherwise it is just the button, so these files can still be saved to Drive.
+  const showOffer = mode === 'connect' && !!offer && shouldShowExportOffer({ available: true, ready: true, status: 'disconnected', state: offer, now: Date.now() });
 
   const existing = files.filter((f) => record?.files[f.format]).map((f) => f.format);
   const savedAll = files.length > 0 && files.every((f) => drive.files[f.format]?.status === 'saved');
@@ -168,9 +173,31 @@ export function DriveSaveSection({ c, files, drive, onSaved, restored }: { c: Ca
       )}
 
       {mode !== 'save' ? (
-        <Button variant="primary" size="lg" className="w-full" icon={<CloudUpload className="size-5" aria-hidden />} loading={connecting} onClick={() => void onConnect()}>
-          {t(mode === 'reconnect' ? 'drive.export.reconnectToSave' : 'drive.export.connectToSave')}
-        </Button>
+        showOffer ? (
+          <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2 p-3.5" data-drive-offer>
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
+                <CloudUpload className="size-5" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-[14.5px] font-bold leading-snug text-ink">{t('drive.offer.title')}</h3>
+                <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{t('drive.offer.body')}</p>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5 sm:flex-row-reverse sm:items-center">
+              <Button variant="primary" size="lg" className="w-full sm:flex-1" icon={<CloudUpload className="size-5" aria-hidden />} loading={connecting} onClick={() => void onConnect()}>
+                {t('drive.export.connectToSave')}
+              </Button>
+              <Button variant="ghost" size="lg" className="w-full sm:w-auto" disabled={connecting} onClick={() => void recordDismissal().catch(() => undefined)}>
+                {t('drive.offer.notNow')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="primary" size="lg" className="w-full" icon={<CloudUpload className="size-5" aria-hidden />} loading={connecting} onClick={() => void onConnect()}>
+            {t(mode === 'reconnect' ? 'drive.export.reconnectToSave' : 'drive.export.connectToSave')}
+          </Button>
+        )
       ) : drive.busy && drive.run ? (
         <SavingBlock run={drive.run} onCancel={drive.cancel} />
       ) : savedAll ? (
