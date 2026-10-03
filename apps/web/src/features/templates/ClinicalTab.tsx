@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, ChevronDown, Plus, RotateCcw, Stethoscope, X } from 'lucide-react';
-import { KNOWN_WIDGET_IDS } from '@casecapture/shared';
+import { KNOWN_WIDGET_IDS, isPlanStepWidget } from '@casecapture/shared';
 import { Badge, Button, Card, EmptyState, IconButton, cx } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { Callout } from '@/features/admin/ui/States';
@@ -134,6 +134,7 @@ export function ClinicalTab() {
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span className="text-[14.5px] font-bold text-ink">{toolName}</span>
                             {!stdWidgets.includes(tool.id) && <Badge tone="accent">{t('specialtyTemplates.clinical.addedByYou')}</Badge>}
+                            {isPlanStepWidget(tool.id) && <Badge>{t('toothPlan.clinicalBadge')}</Badge>}
                             {tool.edits && Object.keys(tool.edits).length > 0 && <Badge tone="warn">{t('specialtyTemplates.clinical.badgeNorms')}</Badge>}
                             {ownN > 0 && <Badge>{t('specialtyTemplates.clinical.badgeOwn', { count: ownN })}</Badge>}
                             {hiddenN > 0 && <Badge>{t('specialtyTemplates.clinical.badgeHidden', { count: hiddenN })}</Badge>}
@@ -186,6 +187,11 @@ export function ClinicalTab() {
                   <span className="block text-[14px] font-semibold text-ink">{toolName}</span>
                   <span className="block text-[12.5px] text-ink-3">{widgetHelp(id, lang)}</span>
                   {stdWidgets.includes(id) && <Badge className="mt-1">{t('specialtyTemplates.clinical.standardTool')}</Badge>}
+                  {isPlanStepWidget(id) && (
+                    <Badge className="ms-1 mt-1">
+                      {t('toothPlan.clinicalBadge')}
+                    </Badge>
+                  )}
                 </span>
                 <Button variant="secondary" size="sm" icon={<Plus className="size-4" aria-hidden />} aria-label={t('specialtyTemplates.clinical.addNamed', { name: toolName })} className="min-h-11 shrink-0" onClick={() => change((c) => setToolOn(c, id, true))}>
                   {t('specialtyTemplates.clinical.add')}

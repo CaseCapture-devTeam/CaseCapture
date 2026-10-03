@@ -216,7 +216,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
       { label: 'Lateral ceph', cat: 'ceph', icon: 'xray-ceph' },
     ],
-    widgets: ['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity'],
+    widgets: ['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity', 'teethPlan'],
   },
   aligner: {
     id: 'aligner',
@@ -290,7 +290,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Frontal (occlusion)', cat: 'intraoral', icon: 'intra-front' },
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
     ],
-    widgets: ['teeth', 'orthoAnalysis', 'alignerPlan', 'caseComplexity'],
+    widgets: ['teeth', 'orthoAnalysis', 'alignerPlan', 'caseComplexity', 'teethPlan'],
   },
   endo: {
     id: 'endo',
@@ -422,7 +422,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Working length', cat: 'worklen', icon: 'xray-pa' },
       { label: 'Post-op PA', cat: 'postop', icon: 'xray-pa' },
     ],
-    widgets: ['teeth', 'canals', 'medicalRisk'],
+    widgets: ['teeth', 'canals', 'medicalRisk', 'teethPlan'],
   },
   perio: {
     id: 'perio',
@@ -554,7 +554,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Full-mouth PA / BW', cat: 'radiograph', icon: 'xray-pa' },
       { label: 'Perio chart', cat: 'chart', icon: 'tooth' },
     ],
-    widgets: ['teeth', 'perioChart', 'medicalRisk'],
+    widgets: ['teeth', 'perioChart', 'medicalRisk', 'teethPlan'],
   },
   prostho: {
     id: 'prostho',
@@ -676,7 +676,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Shade tab', cat: 'shade', icon: 'tooth' },
       { label: 'Radiograph', cat: 'radiograph', icon: 'xray-pa' },
     ],
-    widgets: ['teeth', 'shade', 'prosthoDiagnosis', 'abutmentEval'],
+    widgets: ['teeth', 'shade', 'prosthoDiagnosis', 'abutmentEval', 'teethPlan'],
   },
   implant: {
     id: 'implant',
@@ -780,7 +780,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
       { label: 'CBCT planning', cat: 'cbct', icon: 'xray-cbct' },
     ],
-    widgets: ['teeth', 'implantSite', 'medicalRisk', 'implantRisk', 'implantSurgery'],
+    widgets: ['teeth', 'implantSite', 'medicalRisk', 'implantRisk', 'implantSurgery', 'teethPlan'],
   },
   surgery: {
     id: 'surgery',
@@ -890,7 +890,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
       { label: 'CBCT slice', cat: 'cbct', icon: 'xray-cbct' },
     ],
-    widgets: ['teeth', 'medicalRisk', 'thirdMolar', 'lesion'],
+    widgets: ['teeth', 'medicalRisk', 'thirdMolar', 'lesion', 'teethPlan'],
   },
   pedo: {
     id: 'pedo',
@@ -998,7 +998,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Lower occlusal', cat: 'intraoral', icon: 'occ-lower' },
       { label: 'Bitewings', cat: 'radiograph', icon: 'xray-pa' },
     ],
-    widgets: ['teeth', 'pedoRisk', 'pedoTrauma', 'pedoPulp'],
+    widgets: ['teeth', 'pedoRisk', 'pedoTrauma', 'pedoPulp', 'teethPlan'],
   },
   cosmetic: {
     id: 'cosmetic',
@@ -1110,7 +1110,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Retracted frontal', cat: 'intraoral', icon: 'intra-front' },
       { label: 'Shade / mock-up', cat: 'shade', icon: 'tooth' },
     ],
-    widgets: ['teeth', 'shade', 'smileDesign', 'faceAnalysis'],
+    widgets: ['teeth', 'shade', 'smileDesign', 'faceAnalysis', 'teethPlan'],
   },
   resto: {
     id: 'resto',
@@ -1201,7 +1201,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Shade', cat: 'shade', icon: 'tooth' },
       { label: 'Bitewing / PA', cat: 'radiograph', icon: 'xray-pa' },
     ],
-    widgets: ['teeth', 'shade', 'cariesRecord', 'cariesRisk'],
+    widgets: ['teeth', 'shade', 'cariesRecord', 'cariesRisk', 'teethPlan'],
   },
   oralmed: {
     id: 'oralmed',
@@ -1540,6 +1540,6 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Frontal (occlusion)', cat: 'intraoral', icon: 'intra-front' },
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
     ],
-    widgets: ['teeth', 'medicalRisk', 'bpeScreen', 'cariesRisk', 'softTissueScreen'],
+    widgets: ['teeth', 'medicalRisk', 'bpeScreen', 'cariesRisk', 'softTissueScreen', 'teethPlan'],
   },
 };

@@ -125,19 +125,19 @@ const SHOTS: Record<string, ShotSpec[]> = {
 };
 
 const WIDGETS: Record<string, string[]> = {
-  ortho: ['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity'],
-  endo: ['teeth', 'canals', 'medicalRisk'],
-  perio: ['teeth', 'perioChart', 'medicalRisk'],
-  prostho: ['teeth', 'shade', 'prosthoDiagnosis', 'abutmentEval'],
-  surgery: ['teeth', 'medicalRisk', 'thirdMolar', 'lesion'],
-  pedo: ['teeth', 'pedoRisk', 'pedoTrauma', 'pedoPulp'],
-  cosmetic: ['teeth', 'shade', 'smileDesign', 'faceAnalysis'],
-  resto: ['teeth', 'shade', 'cariesRecord', 'cariesRisk'],
-  implant: ['teeth', 'implantSite', 'medicalRisk', 'implantRisk', 'implantSurgery'],
-  general: ['teeth', 'medicalRisk', 'bpeScreen', 'cariesRisk', 'softTissueScreen'],
+  ortho: ['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity', 'teethPlan'],
+  endo: ['teeth', 'canals', 'medicalRisk', 'teethPlan'],
+  perio: ['teeth', 'perioChart', 'medicalRisk', 'teethPlan'],
+  prostho: ['teeth', 'shade', 'prosthoDiagnosis', 'abutmentEval', 'teethPlan'],
+  surgery: ['teeth', 'medicalRisk', 'thirdMolar', 'lesion', 'teethPlan'],
+  pedo: ['teeth', 'pedoRisk', 'pedoTrauma', 'pedoPulp', 'teethPlan'],
+  cosmetic: ['teeth', 'shade', 'smileDesign', 'faceAnalysis', 'teethPlan'],
+  resto: ['teeth', 'shade', 'cariesRecord', 'cariesRisk', 'teethPlan'],
+  implant: ['teeth', 'implantSite', 'medicalRisk', 'implantRisk', 'implantSurgery', 'teethPlan'],
+  general: ['teeth', 'medicalRisk', 'bpeScreen', 'cariesRisk', 'softTissueScreen', 'teethPlan'],
   oralmed: ['medicalRisk', 'oralLesion'],
   tmd: ['tmdExam'],
-  aligner: ['teeth', 'orthoAnalysis', 'alignerPlan', 'caseComplexity'],
+  aligner: ['teeth', 'orthoAnalysis', 'alignerPlan', 'caseComplexity', 'teethPlan'],
   sleep: ['sleepScreen', 'tmdExam'],
 };
 

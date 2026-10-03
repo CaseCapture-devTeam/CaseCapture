@@ -44,7 +44,7 @@ vi.mock('@/features/sync/caseEvents', () => ({
   trackClinicalWidget: vi.fn(),
 }));
 
-const ORTHO = BUILT_IN_SPECIALTIES.ortho!.widgets; // teeth, orthoAnalysis, ceph, caseComplexity
+const ORTHO = BUILT_IN_SPECIALTIES.ortho!.widgets; // teeth, orthoAnalysis, ceph, caseComplexity, teethPlan
 const cfg0 = (): ClinicalConfig => startClinical(ORTHO);
 /** The normal overjet 1 to 4 mm: the limits that are the edges of the normal range move with it (the Settings tab does this itself). */
 const OJ_EDIT = { norm: { low: 1, high: 4 }, bands: { 'gte:1|lte:3.5': { lte: 4 }, 'gt:3.5': { gt: 4 } } };
@@ -79,12 +79,12 @@ describe('editing the list of tools', () => {
     let c = cfg0();
     expect(effectiveWidgets(c)).toEqual(ORTHO);
     c = setToolOn(c, 'orthoAnalysis', false);
-    expect(effectiveWidgets(c)).toEqual(['teeth', 'ceph', 'caseComplexity']);
+    expect(effectiveWidgets(c)).toEqual(['teeth', 'ceph', 'caseComplexity', 'teethPlan']);
     expect(c.tools.find((x) => x.id === 'orthoAnalysis')).toBeUndefined(); // off and without settings: simply not listed
     c = setToolOn(c, 'shade', true); // not a standard tool of ortho
-    expect(effectiveWidgets(c)).toEqual(['teeth', 'ceph', 'caseComplexity', 'shade']);
+    expect(effectiveWidgets(c)).toEqual(['teeth', 'ceph', 'caseComplexity', 'teethPlan', 'shade']);
     c = moveTool(c, 'shade', -1);
-    expect(effectiveWidgets(c)).toEqual(['teeth', 'ceph', 'shade', 'caseComplexity']);
+    expect(effectiveWidgets(c)).toEqual(['teeth', 'ceph', 'caseComplexity', 'shade', 'teethPlan']);
     expect(moveTool(c, 'teeth', -1)).toBe(c); // already first
     expect(toolListDiffers(c, ORTHO)).toBe(true);
     c = resetToolList(c, ORTHO);
@@ -190,9 +190,9 @@ describe('own fields', () => {
 describe('the template row', () => {
   it('stores the section and the tool list it makes; the session does not save a section with a problem', async () => {
     const row = (await edit((c) => ojNorm(setToolOn(setToolOn(c, 'ceph', false), 'shade', true))))!;
-    expect(row.clinical!.tools.map((x) => [x.id, x.on])).toEqual([['teeth', true], ['orthoAnalysis', true], ['caseComplexity', true], ['shade', true]]);
+    expect(row.clinical!.tools.map((x) => [x.id, x.on])).toEqual([['teeth', true], ['orthoAnalysis', true], ['caseComplexity', true], ['teethPlan', true], ['shade', true]]);
     expect(row.clinical!.baseTools).toEqual(ORTHO);
-    expect(row.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'shade']);
+    expect(row.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'teethPlan', 'shade']);
 
     const s = createTemplateSession({ delay: 5, now: () => 4_000_000, track: () => undefined });
     await s.getState().open('ortho');
@@ -239,7 +239,7 @@ describe('merging a template with the standard (overlayStandard)', () => {
     const doc = defaultContentDoc();
     doc.specialties.items.ortho!.widgets = [...ORTHO, 'tmdExam']; // the owner added a tool afterwards
     const sp = resolveSpecialty('ortho', { ...doc, version: 2 }, [row]);
-    expect(sp.widgets).toEqual(['teeth', 'orthoAnalysis', 'shade', 'caseComplexity']);
+    expect(sp.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'shade', 'teethPlan']);
     expect(sp.clinical).toBe(row.clinical); // the same object: the effective schema is built once per revision
     // everything else still follows the standard
     expect(sp.name).toBe('Orthodontics');
@@ -270,7 +270,7 @@ describe('the owner updated the standard tool list', () => {
     expect(up.newItems).toBe(1);
     expect(up.approximate).toBe(false);
     // nothing changed for the dentist until they choose
-    expect(resolveSpecialty('ortho', doc, [row]).widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity']);
+    expect(resolveSpecialty('ortho', doc, [row]).widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
   });
 
   it('"Add the new items" appends the tool, switched on, and touches nothing else; then there is nothing left to add', async () => {
@@ -279,7 +279,7 @@ describe('the owner updated the standard tool list', () => {
     useContent.setState({ doc });
     expect(await addNewItemsToMine('ortho')).toBe(1);
     const after = (await db.templates.get('ortho'))!;
-    expect(after.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'tmdExam']);
+    expect(after.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'teethPlan', 'tmdExam']);
     expect(after.clinical!.tools.at(-1)).toEqual({ id: 'tmdExam', on: true });
     expect(after.clinical!.tools.find((x) => x.id === 'orthoAnalysis')!.edits).toEqual({ overjet: OJ_EDIT });
     expect(after.clinical!.baseTools).toEqual([...ORTHO, 'tmdExam']);
@@ -296,7 +296,7 @@ describe('the owner updated the standard tool list', () => {
     useContent.setState({ doc });
     expect(await keepMine('ortho')).toBe(true);
     const after = (await db.templates.get('ortho'))!;
-    expect(after.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity']);
+    expect(after.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
     expect(after.clinical!.baseTools).toEqual([...ORTHO, 'tmdExam']);
     expect(standardUpdateFor(after, std(doc), 2)).toBeNull();
     // the dentist can still add it themselves from the list of all tools
@@ -318,7 +318,7 @@ describe('the owner updated the standard tool list', () => {
     expect(diffClinical(row.clinical, [...ORTHO, 'tmdExam'])).toEqual([]);
     const off = (await edit((c) => setHidden(setToolOn(c, 'shade', false), 'shade', 'x', true)))!; // listed, off, with a setting
     expect(diffClinical(off.clinical, [...ORTHO, 'shade'])).toEqual([]);
-    expect(diffClinical(row.clinical, ['teeth', 'orthoAnalysis'])).toEqual([{ section: 'clinical', added: [], removed: ['ceph', 'caseComplexity'] }]);
+    expect(diffClinical(row.clinical, ['teeth', 'orthoAnalysis'])).toEqual([{ section: 'clinical', added: [], removed: ['ceph', 'caseComplexity', 'teethPlan'] }]);
     expect(addNewTools(row.clinical!, ['teeth', 'orthoAnalysis']).added).toBe(0);
     // no section: no change here (the standard list is forced instead)
     expect(diffClinical(undefined, ORTHO)).toEqual([]);
