@@ -1,3 +1,5 @@
+import { sameChip } from './chipAlias';
+
 export function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
@@ -24,7 +26,8 @@ export const uid = (n = 12) => {
   return Array.from(a, (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 };
 
-export const eqi = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Same text, ignoring case and spaces; a renamed chip's old and new wording count as the same (see lib/chipAlias). */
+export const eqi = (a: string, b: string) => sameChip(a, b);
 
 /** Split typed chip text on commas (English "," and Arabic "،"): "a, b،c" → ["a", "b", "c"]. Empty pieces are dropped. */
 export function splitChipText(raw: string): string[] {

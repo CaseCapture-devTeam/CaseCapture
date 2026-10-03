@@ -17,6 +17,12 @@ export interface InputRef {
   label?: L10n;
   /** A missing optional input does not stop the calculation (the calculation gets `undefined` for it). */
   optional?: boolean;
+  /**
+   * Only with `tool`: the key of a number or choice field of THIS tool that the dentist can type when the other tool is not in the
+   * specialty or has no value yet. The other tool's value wins when it has one. (A test checks that every input of another tool is
+   * either on every built-in specialty that lists the reader, or has a fallback.)
+   */
+  fallback?: string;
 }
 
 export type InputRefs = Readonly<Record<string, InputRef>>;
@@ -50,7 +56,8 @@ export function resolveInputs(refs: InputRefs | undefined, own: (key: string) =>
   const values: Record<string, unknown> = {};
   const missing: L10n[] = [];
   for (const [name, ref] of Object.entries(refs ?? {})) {
-    const raw = ref.tool ? ctx?.external?.(ref.tool, ref.key) : own(ref.key);
+    const other = ref.tool ? ctx?.external?.(ref.tool, ref.key) : own(ref.key);
+    const raw = ref.tool && ref.fallback && !typeMatches(ref.type, other) ? own(ref.fallback) : other;
     const ok = typeMatches(ref.type, raw);
     values[name] = ok ? raw : undefined;
     if (!ok && !ref.optional) missing.push(ref.label ?? (ref.tool ? { en: `${ref.tool}: ${ref.key}`, ar: `${ref.tool}: ${ref.key}` } : (labelOf(ref.key) ?? { en: ref.key, ar: ref.key })));

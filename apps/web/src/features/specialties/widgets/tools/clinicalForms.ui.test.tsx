@@ -82,7 +82,7 @@ describe('jaw joint form (DC/TMD)', () => {
     click(button('Accept Local myalgia', p));
     expect(latest!.dxMuscleR).toEqual({ value: 'localMyalgia', decision: 'accepted', suggested: 'localMyalgia' });
     // the chip it gives goes to the TMD problem list
-    const chips = $$('section[aria-labelledby="sugg-title"] li > button:first-child').map((b) => b.textContent!);
+    const chips = $$('section[data-suggestions] li > button:first-child').map((b) => b.textContent!);
     expect(chips.some((x) => x.includes('Local myalgia') && x.includes('Diagnosis (DC/TMD)'))).toBe(true);
   });
 
@@ -132,7 +132,7 @@ describe('facial analysis form', () => {
     expect($('[data-readonly="lowerPct"]')!.textContent).toContain('43%');
     typeInto(input(/^Incisal plane cant/), '1');
     expect(document.body.textContent).toContain('1 mm or more: dentists rated this cant less attractive');
-    const chips = $$('section[aria-labelledby="sugg-title"] li > button:first-child').map((b) => b.textContent!);
+    const chips = $$('section[data-suggestions] li > button:first-child').map((b) => b.textContent!);
     expect(chips.some((x) => x.includes('Uneven smile line'))).toBe(true);
   });
 });

@@ -269,7 +269,8 @@ const TITRATION_LOG: RepeatField = {
   heading: (g, i): L10n => {
     const d = typeof g.date === 'string' && g.date ? g.date : '';
     const a = typeof g.advance === 'number' ? ` · ${g.advance} mm` : '';
-    return both(d ? `Visit ${i + 1}: ${d}${a}` : `Visit ${i + 1}${a}`, d ? `الزيارة ${i + 1}: ${d}${a}` : `الزيارة ${i + 1}${a}`);
+    const aAr = typeof g.advance === 'number' ? ` · ${g.advance} مم` : '';
+    return both(d ? `Visit ${i + 1}: ${d}${a}` : `Visit ${i + 1}${a}`, d ? `الزيارة ${i + 1}: ${d}${aAr}` : `الزيارة ${i + 1}${aAr}`);
   },
 };
 

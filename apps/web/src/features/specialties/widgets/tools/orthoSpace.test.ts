@@ -164,14 +164,16 @@ describe('slides', () => {
   it('the mixed-dentition prediction and Little’s index each get their own slide when in use', () => {
     const data = { overjet: 4, ...INCISORS, tjAvailUR: 20, tjAvailUL: 19, tjAvailLR: 20, tjAvailLL: 20, ...{ litL1: 1, litL2: 1, litL3: 1, litL4: 1, litL5: 1 }, _sets: ['core', 'mixed', 'little'] };
     const pages = widgetPages(ctx(data), 'orthoAnalysis');
-    expect(pages.map((p) => p.suffix)).toEqual([undefined, 'Mixed-dentition space (Tanaka–Johnston)', 'Little’s irregularity index']);
-    const mixed = pages[1].table.rows.map((r) => r[0] as string);
+    // the prediction is longer than a slide, so it continues on a second slide
+    const base = (suffix?: string) => suffix?.replace(/ \(\d of \d\)$/, '');
+    expect(pages.map((p) => base(p.suffix))).toEqual([undefined, 'Mixed-dentition space (Tanaka–Johnston)', 'Mixed-dentition space (Tanaka–Johnston)', 'Little’s irregularity index']);
+    const mixed = [pages[1], pages[2]].flatMap((pg) => pg.table.rows.map((r) => r[0] as string));
     expect(mixed).toContain('Upper arch: predicted space balance (both sides)');
     expect(mixed).toContain('Lower arch: predicted space balance (both sides)');
-    const little = pages[2].table.rows.map((r) => r[0] as string);
+    const little = pages[3].table.rows.map((r) => r[0] as string);
     expect(little).toHaveLength(6); // the five displacements and their total
     expect(little[5]).toBe("Lower arch: Little's irregularity index (calculated)");
     const ar = widgetPages(ctx(data, 'ar'), 'orthoAnalysis');
-    expect(ar.map((p) => p.suffix)).toEqual([undefined, 'مسافة الأسنان المختلطة (Tanaka–Johnston)', 'مؤشر Little لعدم الانتظام']);
+    expect(ar.map((p) => p.suffix?.replace(/ \(\d من \d\)$/, ''))).toEqual([undefined, 'مسافة الأسنان المختلطة (Tanaka–Johnston)', 'مسافة الأسنان المختلطة (Tanaka–Johnston)', 'مؤشر Little لعدم الانتظام']);
   });
 });

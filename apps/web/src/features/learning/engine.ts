@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { db, type LearnedItem, type PairItem } from '@/storage/db';
 import type { CaseRecord } from '@/domain/types';
+import { chipKey, chipSpellings, currentChipText, sameChip } from '@/lib/chipAlias';
 
 /**
  * On-device preference engine.
@@ -14,6 +15,36 @@ const HALF_LIFE_MS = 30 * 86400_000;
 const idOf = (field: string, value: string) => `${field}::${value.trim().toLowerCase()}`;
 const pairId = (a: string, b: string) => (a < b ? `${a}||${b}` : `${b}||${a}`);
 const qual = (field: string, value: string) => `${field}=${value.trim().toLowerCase()}`;
+
+/**
+ * The stored row of a learned value, whichever spelling it was filed under: a chip that was renamed (lib/chipAlias) is the same chip,
+ * so its usage, pin and "dismissed" mark carry over. Rows are only read here, never moved or deleted.
+ */
+function findLearned(items: ReadonlyMap<string, LearnedItem>, field: string, value: string): LearnedItem[] {
+  const out: LearnedItem[] = [];
+  for (const spelling of chipSpellings(value)) {
+    const hit = items.get(idOf(field, spelling));
+    if (hit && !out.includes(hit)) out.push(hit);
+  }
+  return out;
+}
+
+/** How often a value was seen together with `ctx` ("field=value"), counting every spelling of either (a renamed chip keeps its pairs). */
+function pairBoost(pairs: ReadonlyMap<string, number>, field: string, value: string, ctx: string): number {
+  const cut = ctx.indexOf('=');
+  const ctxVariants = cut < 0 ? [ctx] : chipSpellings(ctx.slice(cut + 1)).map((v) => qual(ctx.slice(0, cut), v));
+  let n = 0;
+  const seen = new Set<string>();
+  for (const mine of chipSpellings(value)) {
+    for (const other of ctxVariants) {
+      const id = pairId(qual(field, mine), other);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      n += pairs.get(id) ?? 0;
+    }
+  }
+  return n;
+}
 
 export interface Suggestion {
   value: string;
@@ -52,9 +83,9 @@ export const useLearning = create<LearningState>((set, get) => ({
   use(field, value, presets = []) {
     const v = value.trim();
     if (!v) return;
-    const id = idOf(field, v);
     const items = new Map(get().items);
-    const prev = items.get(id);
+    const [prev, ...others] = findLearned(items, field, v);
+    const id = prev?.id ?? idOf(field, v);
     const item: LearnedItem = prev
       ? { ...prev, count: prev.count + 1, lastUsed: Date.now(), hidden: false }
       : {
@@ -63,40 +94,51 @@ export const useLearning = create<LearningState>((set, get) => ({
           value: v,
           count: 1,
           lastUsed: Date.now(),
-          custom: !presets.some((p) => p.toLowerCase() === v.toLowerCase()),
+          custom: !presets.some((p) => sameChip(p, v)),
           pinned: false,
           hidden: false,
         };
     items.set(id, item);
-    set({ items });
     void db.learned.put(item);
+    // The same chip filed under another spelling (a renamed chip) is no longer dismissed either.
+    for (const o of others) {
+      if (!o.hidden) continue;
+      const shown = { ...o, hidden: false };
+      items.set(o.id, shown);
+      void db.learned.put(shown);
+    }
+    set({ items });
   },
 
   setFlag(field, value, flag, on) {
-    const id = idOf(field, value);
     const items = new Map(get().items);
-    const item: LearnedItem = items.get(id) ?? {
-      id, field, value: value.trim(), count: 0, lastUsed: 0, custom: false, pinned: false, hidden: false,
-    };
-    const next = { ...item, [flag]: on };
-    items.set(id, next);
+    // Every row of this chip (under any spelling) gets the mark, so a dismissed chip stays dismissed after a rename.
+    const rows = findLearned(items, field, value);
+    const targets: LearnedItem[] = rows.length
+      ? rows
+      : [{ id: idOf(field, value), field, value: value.trim(), count: 0, lastUsed: 0, custom: false, pinned: false, hidden: false }];
+    for (const item of targets) {
+      const next = { ...item, [flag]: on };
+      items.set(next.id, next);
+      void db.learned.put(next);
+    }
     set({ items });
-    void db.learned.put(next);
   },
 
   forget(field, value) {
-    const id = idOf(field, value);
     const items = new Map(get().items);
-    const it = items.get(id);
-    if (!it) return;
-    if (it.custom) {
-      items.delete(id);
-      void db.learned.delete(id);
-    } else {
-      // Built-in preset: keep it but reset its learned weight.
-      const reset = { ...it, count: 0, lastUsed: 0, pinned: false };
-      items.set(id, reset);
-      void db.learned.put(reset);
+    const rows = findLearned(items, field, value);
+    if (!rows.length) return;
+    for (const it of rows) {
+      if (it.custom) {
+        items.delete(it.id);
+        void db.learned.delete(it.id);
+      } else {
+        // Built-in preset: keep it but reset its learned weight.
+        const reset = { ...it, count: 0, lastUsed: 0, pinned: false };
+        items.set(it.id, reset);
+        void db.learned.put(reset);
+      }
     }
     set({ items });
   },
@@ -174,15 +216,15 @@ export function rank(
   opts: RankOpts = {},
 ): Suggestion[] {
   const now = Date.now();
-  const excluded = new Set((opts.exclude ?? []).map((x) => x.trim().toLowerCase()));
+  const excluded = new Set((opts.exclude ?? []).map(chipKey));
   const byKey = new Map<string, Suggestion & { tier: number }>();
   const exactFields = new Set([field, ...(opts.alsoFields ?? [])]);
 
   presets.forEach((p, i) => {
-    byKey.set(p.toLowerCase(), { value: p, score: 1 - i * 0.001, learned: false, custom: false, pinned: false, tier: 2 });
+    byKey.set(chipKey(p), { value: p, score: 1 - i * 0.001, learned: false, custom: false, pinned: false, tier: 2 });
   });
   (opts.poolPresets ?? []).forEach((p, i) => {
-    const key = p.toLowerCase();
+    const key = chipKey(p);
     if (!byKey.has(key)) byKey.set(key, { value: p, score: 0.5 - i * 0.0001, learned: false, custom: false, pinned: false, tier: 3 });
   });
 
@@ -192,12 +234,12 @@ export function rank(
   const pooled = new Map<string, { value: string; count: number; last: number; custom: boolean }>();
 
   for (const it of state.items.values()) {
-    const key = it.value.toLowerCase();
+    const key = chipKey(it.value);
     if (exactFields.has(it.field)) {
       const base = byKey.get(key);
       const learnedNow = it.count > 0 || it.pinned;
       byKey.set(key, {
-        value: base?.value ?? it.value,
+        value: base?.value ?? currentChipText(it.value),
         score:
           (base?.score ?? 0.5) + it.count * 2 + recencyOf(it) * 4 + (it.pinned ? 1000 : 0) - (it.hidden && it.field === field ? 1e6 : 0),
         learned: it.count > 0 || !!base?.learned,
@@ -210,7 +252,7 @@ export function rank(
       if (cur) {
         cur.count += it.count;
         cur.last = Math.max(cur.last, it.lastUsed);
-      } else pooled.set(key, { value: it.value, count: it.count, last: it.lastUsed, custom: it.custom });
+      } else pooled.set(key, { value: currentChipText(it.value), count: it.count, last: it.lastUsed, custom: it.custom });
     }
   }
   for (const [key, p] of pooled) {
@@ -230,14 +272,13 @@ export function rank(
 
   if (opts.context?.length) {
     for (const s of byKey.values()) {
-      const me = qual(field, s.value);
       let boost = 0;
-      for (const ctx of opts.context) boost += state.pairs.get(pairId(me, ctx)) ?? 0;
+      for (const ctx of opts.context) boost += pairBoost(state.pairs, field, s.value, ctx);
       s.score += Math.min(boost, 12) * 1.5;
     }
   }
 
-  const list = [...byKey.values()].filter((s) => s.score > -1000 && !excluded.has(s.value.toLowerCase()));
+  const list = [...byKey.values()].filter((s) => s.score > -1000 && !excluded.has(chipKey(s.value)));
   list.sort(pool ? (a, b) => a.tier - b.tier || b.score - a.score : (a, b) => b.score - a.score);
   const out: Suggestion[] = list.map(({ tier: _tier, ...s }) => s);
   return opts.limit ? out.slice(0, opts.limit) : out;

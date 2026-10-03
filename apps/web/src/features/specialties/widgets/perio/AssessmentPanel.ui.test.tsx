@@ -67,6 +67,32 @@ describe('the grade and extent panel of the gum chart', () => {
     expect(latest!.grade).toBeUndefined();
   });
 
+  it('says so plainly when the chart changed after the grade was accepted: a notice, no "Accepted", the value stays until the dentist decides', () => {
+    mount(<Harness initial={{ ...pockets, boneLossPct: 90, grade: { value: 'B', decision: 'accepted', suggested: 'B' } }} />);
+    const notice = $('[data-stale-proposal]', box('grade'))!;
+    expect(notice.textContent).toContain('Out of date: you accepted Grade B');
+    expect(notice.textContent).toContain('The app now suggests Grade C');
+    expect(box('grade').textContent).not.toContain('Accepted');
+    expect(latest!.grade).toEqual({ value: 'B', decision: 'accepted', suggested: 'B' });
+    click(button('Keep mine', box('grade')));
+    expect(latest!.grade).toEqual({ value: 'B', decision: 'overridden', suggested: 'C' });
+    expect($('[data-stale-proposal]', box('grade'))).toBeNull();
+    unmount();
+    mount(<Harness initial={{ ...pockets, boneLossPct: 90, grade: { value: 'B', decision: 'accepted', suggested: 'B' } }} />);
+    click(button(/^Use Grade C/, box('grade')));
+    expect(latest!.grade).toEqual({ value: 'C', decision: 'accepted', suggested: 'C' });
+  });
+
+  it('"plaque was assessed for the whole mouth" is off for a chart that never said so, and turns the full-mouth score on', () => {
+    mount(<Harness initial={pockets} />);
+    const box1 = $<HTMLInputElement>('[data-plaque-whole] input[type="checkbox"]', panel())!;
+    expect(box1.checked).toBe(false);
+    click(box1);
+    expect(latest!.plaqueWholeMouth).toBe(true);
+    click($<HTMLInputElement>('[data-plaque-whole] input[type="checkbox"]', panel())!);
+    expect(latest!.plaqueWholeMouth).toBeUndefined();
+  });
+
   it('reads smoking from the Medical risk record of the case and says so', () => {
     startCase('60', { medicalRisk: { conditions: ['smoking'] } });
     mount(<Harness initial={{ ...pockets, boneLossPct: 10 }} />);

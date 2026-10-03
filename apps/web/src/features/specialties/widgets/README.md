@@ -7,7 +7,7 @@ without touching the same lines.
 ```
 widgets/
   tools/<id>.tool.ts        one file per tool: schema, norms, review rules, slide config   (you add this)
-  registry.ts               finds every tools/*.tool.ts by itself; nothing to edit
+  registry.ts               finds every tools/*.tool.ts by itself (nothing to edit) and loads a tool only when a case needs it
   tool.ts                   what a tool is (types) and `schemaTool()`
   schema.ts                 the engine: parse, interpret, tables, chips (pure, no React)
   context.ts, inputs.ts     patient sex/age, norm lookups, typed inputs (other tools, choices)
@@ -32,7 +32,9 @@ widgets/
    Copy a small existing tool (`tools/shade.tool.ts`, `tools/smileDesign.tool.ts`) as a starting point. Every label is an
    `L10n` (`both('English', 'العربية')`): **English and Arabic are required** (a test checks every label, option and set).
 2. **The registry.** Nothing to do: `registry.ts` picks up every `tools/*.tool.ts` that exports `tool`. (Keep the id equal to
-   `schema.id`.) A tool with its own form (tooth chart, periodontal chart) is a plain `ClinicalTool` with `editor: () =>
+   `schema.id` AND to the file name.) Tools load **on demand**: the editor loads a case's tools when it opens the case (`ensureCaseTools`),
+   the exports and the preview before they build. Never import a `*.tool` file from app code: use `toolOf(id)` after `ensureTools([id])`
+   (a test fails on a static import). A tool with its own form (tooth chart, periodontal chart) is a plain `ClinicalTool` with `editor: () =>
    import('../MyForm')`; see `tools/teeth.tool.ts`.
 3. **The catalogue line.** Add one line to `WIDGET_CATALOGUE` in `packages/shared/src/content.ts`: the id with its English and
    Arabic name and help (the console's specialty editor shows these). A test fails until the catalogue and the tool files agree.
@@ -41,8 +43,11 @@ widgets/
    also tick it per specialty in the console.
 5. **Wording for chips.** A chip names the specialty's own problem column or plan row (`problem('Skeletal', 'Class II skeletal')`);
    it is only offered where that column or row exists. Chips are found by label and stored by the column's slot (see `suggest.ts`).
-6. **Slides.** `schemaTool` gives a one-table slide and web card from the schema. For one slide per site / tooth, pass `pages`
-   (see `repeatPages.ts`); for a picture, a custom `WidgetDef` (see `tools/perioChart.tool.ts`).
+6. **Slides.** `schemaTool` gives a one-table slide and web card from the schema; nothing is printed until the dentist entered something
+   in the tool (computed values alone never make a slide). For one slide per site, pass `pages: implantPages`; for a long list of teeth
+   or visits use `pages: matrixPages` (a row per tooth, see `repeatPages.ts`); for a picture, a custom `WidgetDef` (see
+   `tools/perioChart.tool.ts`). **You never size a table**: `widgetPages()` estimates every row's wrapped height and cuts a page that is
+   too tall into "(2 of 3)" pages (`tablePaging.ts`); `export/preview/slideFit.test.tsx` renders every tool at its fullest to check.
 7. **Tests.** Add `tools/<id>.tool.test.ts`: each threshold on both sides, the table in English and Arabic, one chip per column.
    `registry.test.ts` already checks: catalogue ↔ tools, EN + AR labels, a slide configuration, dependencies that exist,
    keys that never move, sets over keys that exist.
@@ -65,11 +70,12 @@ widgets/
 | The app proposes, the dentist confirms | `kind: 'proposal'` with `options`, `inputs`, `propose(x) → { value, reason }`. Stored `{ value, decision: 'accepted' \| 'overridden' \| 'chosen', suggested }`; exports print the stored value only. |
 | A date or a time of day | `kind: 'date'` (stored `YYYY-MM-DD`) or `kind: 'time'` (stored `HH:MM`): the browser's own picker. Text typed before the field existed still reads when it is a real date or time; anything else is kept as "kept but not used". Never type a date as `text`. |
 | A key that a better control replaced | Give the old field `hidden: true` (it keeps parsing and round-tripping but is not drawn in the form, slides, web page, findings or the review document) and give the new proposal `legacyKey: 'oldKey'`: while the new field is empty the old value reads as the dentist's own choice. Nothing is rewritten in storage (see `tools/canals.tool.ts`). |
+| A typed fallback for a value of a tool a specialty may not have | `inputs: { anb: { tool: 'ceph', key: 'anb', type: 'number', fallback: 'anbTyped' } }` and a number field `anbTyped` in the same tool (see `tools/caseComplexity.tool.ts`). A registry test fails when a tool reads another tool that a built-in specialty does not list and there is no fallback. |
 | A calculation over the tooth chart (DMFT, Kennedy class) | input `{ tool: 'teeth', key: 'chart', type: 'toothChart' }` |
 
 ## Rules a tool must keep (they protect saved cases)
 
-- **Only add.** A schema may add keys and options, never rename or delete one: every saved case refers to them. When a tool has
+- **Only add.** A schema may add keys and options, never rename or delete one, narrow a number's `min`/`max`, drop a `legacyKey`, take a measurement out of an analysis set or change the default sets: every saved case refers to them. When a tool has
   shipped, add its new keys to `schemaKeys.baseline.json` (`schemaShape(schema)`); `registry.test.ts` fails on a rename or removal.
 - **Nothing is lost.** Unknown keys survive a load and save (top level, inside repeat groups, and groups inside groups). A value a
   field cannot use (a number outside `min`–`max`, a choice that no longer exists) is kept in `_flagged`, shown as "kept but not
@@ -77,4 +83,5 @@ widgets/
 - **Min/max is an entry check**, not a norm: never loosen a range to make a norm fit.
 - **`_normSet`** records which norms a reading was made with (`standard` unless a dentist has their own). Written by the later
   Settings tab; `interpret()` reports it as `reading.normSet`.
+- **The review text is not part of the app.** `norms`, `docRules` and `source` are read only by the review document; the production build strips them from the tool chunks (`apps/web/vite.stripClinicalDocs.ts`). Never read them in app code (a test checks).
 - **Privacy.** Everything here runs on the dentist's device. No tool may send patient data anywhere.

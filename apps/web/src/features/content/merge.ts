@@ -1,4 +1,5 @@
-import type { ContentDoc, SpecialtyContent } from '@casecapture/shared';
+import { withNewDefaultTools, type ContentDoc, type SpecialtyContent } from '@casecapture/shared';
+import { currentChipList } from '@/lib/chipAlias';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/catalog';
 
 /**
@@ -8,7 +9,24 @@ import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES, type Specialty } from '@/features
  *  - … but a case that already exists always opens: a disabled specialty still resolves from the document, and one
  *    that is missing from the document falls back to the built-in copy (then to "general").
  *  - The dentist's own templates (custom) sit on top of everything and are never touched.
+ *  - Rolling out new tools: a published document records which tools its owner had seen when it was published (a document with no
+ *    record has seen only the original twelve). A default tool of a BUILT-IN specialty that the document has never seen is added
+ *    to that specialty here, so tools the app gains later reach dentists even though the owner published earlier. A tool the owner
+ *    removed stays removed once a publish has recorded it as seen. Custom specialties are never touched.
+ *  - A suggestion chip that was renamed (lib/chipAlias) shows its current wording, once, wherever the text came from.
  */
+
+/** The published document as the app uses it: new default tools added to the built-in specialties (see above). One result per document object. */
+const rolledOut = new WeakMap<ContentDoc, ContentDoc>();
+export function effectiveDoc(doc: ContentDoc | null): ContentDoc | null {
+  if (!doc) return null;
+  const hit = rolledOut.get(doc);
+  if (hit) return hit;
+  const next = withNewDefaultTools(doc).doc;
+  rolledOut.set(doc, next);
+  return next;
+}
+
 
 const converted = new WeakMap<SpecialtyContent, Specialty>();
 
@@ -25,11 +43,11 @@ export function specialtyFromContent(item: SpecialtyContent): Specialty {
     desc: item.desc.en,
     descAr: item.desc.ar,
     titles: { ...item.titles },
-    problem: item.problem.map((c) => ({ label: c.label, presets: [...c.presets] })),
-    steps: item.steps.map((c) => ({ label: c.label, presets: [...c.presets] })),
-    plan: item.plan.map((r) => ({ label: r.label, presets: [...r.presets], why: [...r.why] })),
-    findings: [...item.findings],
-    cc: [...item.cc],
+    problem: item.problem.map((c) => ({ label: c.label, presets: currentChipList(c.presets) })),
+    steps: item.steps.map((c) => ({ label: c.label, presets: currentChipList(c.presets) })),
+    plan: item.plan.map((r) => ({ label: r.label, presets: currentChipList(r.presets), why: [...r.why] })),
+    findings: currentChipList(item.findings),
+    cc: currentChipList(item.cc),
     caseTypes: [...item.caseTypes],
     photoCats: item.photoCats.map((c) => ({ id: c.id, label: c.label, kind: c.kind })),
     shots: item.shots.map((s) => ({ label: s.label, cat: s.cat, icon: s.icon })),
@@ -40,9 +58,38 @@ export function specialtyFromContent(item: SpecialtyContent): Specialty {
   return sp;
 }
 
+/**
+ * A dentist's template with renamed chips shown in their current wording (and not twice). The stored template is never changed: only
+ * what the app reads. The same template object is returned when nothing in it was renamed.
+ */
+const rewording = new WeakMap<Specialty, Specialty>();
+export function withCurrentChips(sp: Specialty): Specialty {
+  const hit = rewording.get(sp);
+  if (hit) return hit;
+  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  let changed = false;
+  const chips = (list: string[]): string[] => {
+    const next = currentChipList(list);
+    if (same(list, next)) return list;
+    changed = true;
+    return next;
+  };
+  const result: Specialty = {
+    ...sp,
+    problem: sp.problem.map((c) => ({ ...c, presets: chips(c.presets) })),
+    steps: sp.steps.map((c) => ({ ...c, presets: chips(c.presets) })),
+    plan: sp.plan.map((r) => ({ ...r, presets: chips(r.presets) })),
+    findings: chips(sp.findings),
+    cc: chips(sp.cc),
+  };
+  const out = changed ? result : sp;
+  rewording.set(sp, out);
+  return out;
+}
+
 /** The standard version of a specialty: the owner's published content, else the built-in one (never the dentist's template). */
-export function standardSpecialty(id: string, doc: ContentDoc | null): Specialty | undefined {
-  const item = doc?.specialties.items[id];
+export function standardSpecialty(id: string, published: ContentDoc | null): Specialty | undefined {
+  const item = effectiveDoc(published)?.specialties.items[id];
   return item ? specialtyFromContent(item) : BUILT_IN_SPECIALTIES[id];
 }
 
@@ -73,12 +120,14 @@ function overlayStandard(mine: Specialty, std: Specialty): Specialty {
  * Find one specialty by id, whatever its state. The dentist's template first, then the document, then the built-ins.
  * (The template for a standard specialty is saved under the SAME id, so every case already using it picks it up.)
  */
-export function resolveSpecialty(id: string, doc: ContentDoc | null, custom: readonly Specialty[]): Specialty {
-  const mine = custom.find((c) => c.id === id);
+export function resolveSpecialty(id: string, published: ContentDoc | null, custom: readonly Specialty[]): Specialty {
+  const doc = effectiveDoc(published);
+  const own = custom.find((c) => c.id === id);
+  const mine = own && withCurrentChips(own);
   if (mine) {
     // A copy made in "My specialty templates" (it remembers the standard version it came from) keeps following the standard for what
     // a dentist cannot edit. Any other template is used exactly as it is.
-    const std = (mine as { baseVersion?: number }).baseVersion !== undefined ? standardSpecialty(id, doc) : undefined;
+    const std = (mine as { baseVersion?: number }).baseVersion !== undefined ? standardSpecialty(id, published) : undefined;
     return std ? overlayStandard(mine, std) : mine;
   }
   const item = doc?.specialties.items[id];
@@ -94,7 +143,8 @@ export function resolveSpecialty(id: string, doc: ContentDoc | null, custom: rea
  * with the dentist's version), then their own extra templates. A standard specialty the owner switched off is not offered,
  * customised or not (cases that already use it still open).
  */
-export function listSpecialties(doc: ContentDoc | null, custom: readonly Specialty[]): Specialty[] {
+export function listSpecialties(published: ContentDoc | null, custom: readonly Specialty[]): Specialty[] {
+  const doc = effectiveDoc(published);
   const base = doc
     ? doc.specialties.order
         .map((id) => doc.specialties.items[id])
@@ -102,8 +152,8 @@ export function listSpecialties(doc: ContentDoc | null, custom: readonly Special
         .map(specialtyFromContent)
     : BUILT_IN_ORDER.map((id) => BUILT_IN_SPECIALTIES[id]);
   const mine = new Map(custom.map((c) => [c.id, c]));
-  const shown = base.map((s) => (mine.has(s.id) ? resolveSpecialty(s.id, doc, custom) : s));
+  const shown = base.map((s) => (mine.has(s.id) ? resolveSpecialty(s.id, published, custom) : s));
   const standardIds = new Set<string>([...Object.keys(BUILT_IN_SPECIALTIES), ...Object.keys(doc?.specialties.items ?? {})]);
   // Only templates that are NOT a customised standard specialty are added at the end (those were handled above or are switched off).
-  return [...shown, ...custom.filter((c) => !standardIds.has(c.id))];
+  return [...shown, ...custom.filter((c) => !standardIds.has(c.id)).map(withCurrentChips)];
 }

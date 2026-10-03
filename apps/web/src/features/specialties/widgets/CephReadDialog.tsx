@@ -55,7 +55,7 @@ function ReadingRow({ r, now, on, onToggle, lang }: { r: CephReading; now: numbe
   const { t } = useTranslation();
   const f = FIELDS.get(r.key)!;
   const decimals = f.decimals ?? 1;
-  const shown = isolate(formatNumber(r.value, decimals, f.unit));
+  const shown = isolate(formatNumber(r.value, decimals, f.unit, lang));
   const unchanged = now !== undefined && same(now, r.value);
   const replace = now !== undefined && !unchanged;
   const Icon = r.level === 'high' ? Check : r.level === 'medium' ? Info : AlertTriangle;
@@ -82,9 +82,9 @@ function ReadingRow({ r, now, on, onToggle, lang }: { r: CephReading; now: numbe
               {t(`cephRead.level.${r.level}`)}
             </span>
             {unchanged ? (
-              <span>{t('cephRead.same', { value: isolate(formatNumber(now!, decimals, f.unit)) })}</span>
+              <span>{t('cephRead.same', { value: isolate(formatNumber(now!, decimals, f.unit, lang)) })}</span>
             ) : replace ? (
-              <span className="font-semibold text-warn">{t('cephRead.replace', { old: isolate(formatNumber(now!, decimals, f.unit)), new: shown })}</span>
+              <span className="font-semibold text-warn">{t('cephRead.replace', { old: isolate(formatNumber(now!, decimals, f.unit, lang)), new: shown })}</span>
             ) : (
               <span>{t('cephRead.empty')}</span>
             )}

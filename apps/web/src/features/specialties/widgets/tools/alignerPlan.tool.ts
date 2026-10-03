@@ -310,14 +310,14 @@ const REFINEMENTS: RepeatField = {
 export function alignerReview(data: Record<string, unknown>): readonly GroupNote[] {
   const t = iprTotals(Array.isArray(data.ipr) ? (data.ipr as Record<string, unknown>[]) : []);
   if (!t.contacts && !t.unplaced) return [];
-  const mm = (n: number) => `${formatNumber(n, 2)} mm`;
+  const mm = (n: number, l: Lang) => formatNumber(n, 2, 'mm', l);
   const extra = t.unplaced ? { en: ` (${t.unplaced} not counted: check the teeth)`, ar: ` (${t.unplaced} غير محسوبة: راجع الأسنان)` } : { en: '', ar: '' };
   return [
     {
       key: 'iprTotal',
       tone: 'info',
       label: both('IPR total', 'مجموع IPR'),
-      text: both(`Upper ${mm(t.upper)} · Lower ${mm(t.lower)} · ${t.contacts} contacts${extra.en}`, `العلوي ${mm(t.upper)} · السفلي ${mm(t.lower)} · ${t.contacts} نقاط تماس${extra.ar}`),
+      text: both(`Upper ${mm(t.upper, 'en')} · Lower ${mm(t.lower, 'en')} · ${t.contacts} contacts${extra.en}`, `العلوي ${mm(t.upper, 'ar')} · السفلي ${mm(t.lower, 'ar')} · ${t.contacts} نقاط تماس${extra.ar}`),
     },
   ];
 }
@@ -384,7 +384,7 @@ export function alignerPages(schema: WidgetSchema, data: unknown, lang: Lang, rc
     const parts = chunk(rows, ROWS_PER_PAGE);
     const head = [pick(TABLE.contact, lang), pick(TABLE.arch, lang), pick(TABLE.amount, lang), pick(TABLE.stage, lang)];
     const t = iprTotals(contacts.map((g) => g.values));
-    const mm = (n: number) => `${formatNumber(n, 2)} mm`;
+    const mm = (n: number) => formatNumber(n, 2, 'mm', lang);
     const note = t.contacts ? (lang === 'ar' ? `مجموع IPR — العلوي ${mm(t.upper)} · السفلي ${mm(t.lower)}` : `IPR total — upper ${mm(t.upper)} · lower ${mm(t.lower)}`) : undefined;
     parts.forEach((part, i) => {
       pages.push({

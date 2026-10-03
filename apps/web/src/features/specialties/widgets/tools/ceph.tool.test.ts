@@ -368,6 +368,19 @@ describe('slides and web cards', () => {
     expect(pages).toHaveLength(1);
     expect(pages[0].suffix).toBeUndefined();
     expect(pages[0].table.head).toEqual(['Measure', 'Value', 'Norm', 'Interpretation']);
+    // the rows themselves: every measure of today's case, in the order of the form, with its value and norm (the wording of the readings is tested elsewhere)
+    const cell = (c: unknown) => (typeof c === 'string' ? c : (c as { text: string }).text);
+    const rows = pages[0].table.rows.map((r) => [cell(r[0]).split(' — ')[0].replace(/ (calculated)$/, ''), cell(r[1]), cell(r[2])]);
+    expect(rows).toEqual([
+      ['SNA', '86°', '82 ± 2°'],
+      ['SNB', '79°', '80 ± 2°'],
+      ['ANB', '7°', '2 ± 2°'],
+      ['FMA', '31°', '25 ± 3°'],
+      ['IMPA (L1–MP)', '98°', '90 ± 5°'],
+      ['FMIA', '51°', '65 ± 5°'],
+      ['Nasolabial angle', '90°', '102 ± 8°'],
+    ]);
+    expect(pages[0].table.rows.every((r) => cell(r[3]).length > 0)).toBe(true); // each reading says what it means
   });
 
   it('every analysis in use after the main ones gets a slide of its own, titled with its name', () => {

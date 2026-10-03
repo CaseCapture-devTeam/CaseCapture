@@ -354,11 +354,31 @@ export const round = (n: number, digits: number): number => {
   return Math.round((n + Number.EPSILON) * f) / f;
 };
 
-/** Value text with its unit: "84°", "3.5 mm", "55%". */
-export function formatNumber(n: number, decimals: number, unit?: string): string {
+/** The units the tools use, in Arabic. A unit that is not here (a symbol such as ° or %) is written as it is. */
+export const UNITS_AR: Readonly<Record<string, string>> = {
+  mm: 'مم',
+  cm: 'سم',
+  kg: 'كغ',
+  'kg/m²': 'كغ/م²',
+  mmHg: 'mmHg', // kept as it is: the clinical abbreviation Arabic texts use
+  Ncm: 'Ncm', // kept as it is: the clinical abbreviation Arabic texts use
+  min: 'دقيقة',
+  h: 'ساعة',
+  days: 'يوم',
+  weeks: 'أسبوع',
+  months: 'شهر',
+  years: 'سنة',
+  pts: 'نقطة',
+};
+
+/** A unit in the language of the reading ("mm" becomes "مم" in Arabic). */
+export const localUnit = (unit: string, lang: Lang = 'en'): string => (lang === 'ar' ? UNITS_AR[unit] ?? unit : unit);
+
+/** Value text with its unit: "84°", "3.5 mm", "55%"; the unit is written in Arabic when `lang` is 'ar'. */
+export function formatNumber(n: number, decimals: number, unit?: string, lang: Lang = 'en'): string {
   const s = String(round(n, decimals));
   if (!unit) return s;
-  return unit === '°' || unit === '%' ? s + unit : `${s} ${unit}`;
+  return unit === '°' || unit === '%' ? s + unit : `${s} ${localUnit(unit, lang)}`;
 }
 
 export function condMatches(c: Cond, v: number): boolean {
@@ -711,6 +731,8 @@ export interface FieldResult {
   derived?: boolean;
   /** "82 ± 2°" or "1–3.5 mm". */
   normText?: string;
+  /** The same norm with its unit written in Arabic. */
+  normTextAr?: string;
   /** Only for a norm that depends on sex / age: `matched` = a rule fitted this patient, `general` = none did, so the general norm was used. */
   normBasis?: 'matched' | 'general';
   /** Who a matched sex / age norm is for ("male, 12–15 years"). */
@@ -802,12 +824,12 @@ export const STATUS_WORDS: Record<Exclude<FieldStatus, 'none'>, L10n> = {
   flag: both('Flag', 'مهم'),
 };
 
-export function normText(norm: NormValue, decimals: number, unit?: string): string {
+export function normText(norm: NormValue, decimals: number, unit?: string, lang: Lang = 'en'): string {
   if ('mean' in norm) {
-    const u = unit === '°' || unit === '%' ? unit : unit ? ` ${unit}` : '';
+    const u = unit === '°' || unit === '%' ? unit : unit ? ` ${localUnit(unit, lang)}` : '';
     return `${round(norm.mean, decimals)} ± ${round(norm.sd, decimals)}${u}`;
   }
-  return `${round(norm.low, decimals)}–${formatNumber(norm.high, decimals, unit)}`;
+  return `${round(norm.low, decimals)}–${formatNumber(norm.high, decimals, unit, lang)}`;
 }
 
 /** Where a number sits against its norm: below, inside or above, and how far (beyond one SD / one range-width is "marked"). */
@@ -828,10 +850,10 @@ export function compareNorm(v: number, norm: NormValue): { at: 'low' | 'normal' 
 const blank = (f: Field): FieldResult => ({ key: f.key, kind: f.kind, label: f.label, abbr: f.abbr, filled: false, display: both(''), status: 'none', suggest: [] });
 
 /** The norm of a number field for this patient, without a value: its text, and whether a sex / age rule fitted or the general norm stands in. */
-export function fieldNorm(f: Pick<NumberField, 'norm' | 'decimals' | 'unit'>, patient?: PatientInfo): { norm?: NormValue; text?: string; basis?: 'matched' | 'general'; label?: L10n } {
+export function fieldNorm(f: Pick<NumberField, 'norm' | 'decimals' | 'unit'>, patient?: PatientInfo): { norm?: NormValue; text?: string; textAr?: string; basis?: 'matched' | 'general'; label?: L10n } {
   const rn = resolveNorm(f.norm, patient);
   if (!rn.norm) return {};
-  return { norm: rn.norm, text: normText(rn.norm, f.decimals ?? 1, f.unit), basis: rn.basis === 'fixed' ? undefined : rn.basis, label: rn.label };
+  return { norm: rn.norm, text: normText(rn.norm, f.decimals ?? 1, f.unit), textAr: normText(rn.norm, f.decimals ?? 1, f.unit, 'ar'), basis: rn.basis === 'fixed' ? undefined : rn.basis, label: rn.label };
 }
 
 function readNumber(f: NumberField | ComputedField, v: number, derived: boolean, ctx: ReadContext | undefined, inp: ReturnType<typeof resolveInputs>): FieldResult {
@@ -850,13 +872,14 @@ function readNumber(f: NumberField | ComputedField, v: number, derived: boolean,
     ...blank(f),
     filled: true,
     value,
-    display: both(formatNumber(value, decimals, f.unit)),
+    display: both(formatNumber(value, decimals, f.unit), formatNumber(value, decimals, f.unit, 'ar')),
     status,
     severity,
     direction: cmp && cmp.at !== 'normal' ? cmp.at : undefined,
     interpretation: band?.label,
     derived: derived || undefined,
     normText: fn.text,
+    normTextAr: fn.textAr,
     normBasis: fn.basis,
     normLabel: fn.basis === 'matched' ? fn.label : undefined,
     missing: inp.missing.length && f.bands?.some((b) => b.given) ? inp.missing : undefined,
@@ -1185,10 +1208,14 @@ const GENERAL_NORM = both('general norm', 'معدل عام');
 /** The Norm cell: the norm text, and for a sex / age norm who it was taken for ("male, 12–15 years") or that the general norm stood in. */
 function normCell(r: FieldResult, lang: Lang): string {
   if (!r.normText) return '';
-  if (r.normBasis === 'general') return `${r.normText} (${pick(GENERAL_NORM, lang)})`;
-  if (r.normBasis === 'matched' && r.normLabel) return `${r.normText} (${pick(r.normLabel, lang)})`;
-  return r.normText;
+  const text = normTextOf(r, lang);
+  if (r.normBasis === 'general') return `${text} (${pick(GENERAL_NORM, lang)})`;
+  if (r.normBasis === 'matched' && r.normLabel) return `${text} (${pick(r.normLabel, lang)})`;
+  return text;
 }
+
+/** The norm of a reading with its unit in the language asked for. */
+export const normTextOf = (r: Pick<FieldResult, 'normText' | 'normTextAr'>, lang: Lang): string => (lang === 'ar' && r.normTextAr ? r.normTextAr : (r.normText ?? ''));
 
 function collectRows(fields: readonly Field[], scope: Scope): TableRow[] {
   const rows: TableRow[] = [];
@@ -1241,6 +1268,39 @@ export function readingTable(fields: readonly Field[], scope: Scope, lang: Lang,
 export function toTable(def: WidgetSchema, raw: unknown, lang: Lang, ctx?: ReadContext): TableOut {
   const reading = interpret(def, raw, ctx);
   return readingTable(allFields(def), reading, lang, reading.notes);
+}
+
+/* ---------------------------------------------------------------- stale confirmations */
+
+/** A proposal the dentist accepted that no longer matches what the app suggests (the records behind it changed since). */
+export interface StaleProposal {
+  field: L10n;
+  /** The group it sits in ("Tooth 36"), when it is inside a list. */
+  where?: L10n;
+  accepted: L10n;
+  suggested: L10n;
+}
+
+/**
+ * The proposals of this record that were ACCEPTED and whose suggestion has since moved to another value. A value the dentist chose
+ * against the suggestion (or typed without one) is never stale: only a confirmation of a suggestion that is no longer the suggestion.
+ * Nothing is changed; the exports still print the stored value, so this is what the export step warns about.
+ */
+export function staleProposals(def: WidgetSchema, raw: unknown, ctx?: ReadContext): StaleProposal[] {
+  const out: StaleProposal[] = [];
+  const walk = (fields: readonly Field[], scope: { fields: Record<string, FieldResult>; groups: Record<string, GroupReading[]> }, where?: L10n) => {
+    for (const f of fields) {
+      if (f.kind === 'repeat') {
+        for (const g of scope.groups[f.key] ?? []) walk(f.fields, g, g.heading);
+        continue;
+      }
+      const r = scope.fields[f.key];
+      const p = r?.proposal;
+      if (f.kind === 'proposal' && r && !r.hidden && r.filled && p?.differs && p.decision === 'accepted' && p.suggested) out.push({ field: f.label, where, accepted: r.display, suggested: p.suggested.label });
+    }
+  };
+  walk(allFields(def), interpret(def, raw, ctx));
+  return out;
 }
 
 /* ---------------------------------------------------------------- suggestions */

@@ -27,6 +27,14 @@ describe('diffSections', () => {
     expect(hasChanges(diffSections(std0(), std0()))).toBe(false);
   });
 
+  it('a renamed chip is not reported as one removed and one added', () => {
+    const sleep = BUILT_IN_SPECIALTIES.sleep!;
+    const before = sectionsOf(sleep);
+    const col = before.problem.find((c) => c.presets.includes('OSA risk factors ≥ 3'))!;
+    col.presets = col.presets.map((p) => (p === 'OSA risk factors ≥ 3' ? 'STOP-BANG ≥ 3' : p));
+    expect(hasChanges(diffSections(before, sectionsOf(sleep)))).toBe(false);
+  });
+
   it('lists the added and removed chips per section, column and row', () => {
     const current = owner((s) => {
       s.problem[0]!.presets.push('Thumb sucking');

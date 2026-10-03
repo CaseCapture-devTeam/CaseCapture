@@ -9,6 +9,7 @@ import { formatNumber } from '../format';
 import { Callout } from '../ui/States';
 import { addSpecialty, buildNewSpecialty, checkSpecialtyId, countChips, enabledCount, isLastEnabled, moveSpecialty, orderedSpecialties, removeSpecialty, slugify, updateSpecialty } from './docOps';
 import { useEditor } from './editorStore';
+import { NewToolsNotice } from './NewToolsNotice';
 import { issuesForSpecialty, specialtyRoute } from './paths';
 import { IconTile, LinkButton } from './ui';
 
@@ -56,6 +57,8 @@ export default function SpecialtiesPage() {
           {t('console.content.list.new')}
         </Button>
       </div>
+
+      <NewToolsNotice />
 
       {(orderProblem || onlyOne) && (
         <Callout tone={orderProblem ? 'danger' : 'info'} className="flex items-start gap-2">

@@ -95,6 +95,11 @@ export const useSpecialties = create<{ custom: CustomTemplate[]; load: () => Pro
 export function getSpecialty(id: string): Specialty {
   return resolveSpecialty(id, useContent.getState().doc, useSpecialties.getState().custom);
 }
+/** Load the clinical tools a case needs (the registry is a lazy chunk, so the main bundle does not carry the clinical engine). */
+export async function ensureCaseToolsOf(c: CaseRecord): Promise<void> {
+  const { ensureCaseTools } = await import('@/features/specialties/widgets/registry');
+  await ensureCaseTools(c, getSpecialty(c.specialty).widgets);
+}
 /** What a dentist can pick for a NEW case (published, enabled, in order; then their own templates). */
 export function allSpecialties(): Specialty[] {
   return listSpecialties(useContent.getState().doc, useSpecialties.getState().custom);
@@ -153,6 +158,9 @@ export const useEditor = create<EditorState>((set, get) => {
       if (!c) return set({ loading: false, missing: true });
       // Older cases get their anonymous sync id now, so the copy in memory always has the one saved in the database.
       c.syncId = await ensureSyncId(c);
+      // The clinical tools of this case load now (its specialty's, the ones it holds data for, and the ones those read), so every
+      // synchronous reader of a tool (steps, forms, slides, the preview) finds them. Other cases never pay for them.
+      await ensureCaseToolsOf(c).catch((e: unknown) => console.error('clinical tools did not load', e));
       set({ c, photos, loading: false, save: 'saved', savedAt: c.updatedAt });
     },
 

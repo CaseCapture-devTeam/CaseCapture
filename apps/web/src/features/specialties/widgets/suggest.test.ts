@@ -103,6 +103,44 @@ describe('suggestions find their problem column the way the case editor does: by
     expect(placementOf(c, sp, skeletal(chips('ortho')))).toMatchObject({ index: 0, slot: '1' });
   });
 
+  it('a template that renames a column (into Arabic, say) and moves it still gets the chip, in the column the dentist sees', () => {
+    const base = customised(ortho);
+    const arabic = { ...base, problem: base.problem.map((col) => (col.label === 'Skeletal' ? { ...col, label: 'هيكلي' } : col.label === 'Soft tissue' ? { ...col, label: 'الأنسجة الرخوة' } : col)) };
+    const c = blankCase(arabic);
+    const p = placementOf(c, arabic, skeletal(chips('ortho')))!;
+    expect(p).toMatchObject({ kind: 'problem', where: 'هيكلي', index: 2, slot: '1', field: 'ortho|problem.1' });
+    const q = placementOf(c, arabic, soft(chips('ortho')))!;
+    expect(q).toMatchObject({ where: 'الأنسجة الرخوة', index: 1 });
+    // adding it lands in the renamed column's slot
+    useEditor.setState({ c, photos: [], past: [], future: [], save: 'saved' });
+    expect(applySuggestion(p, skeletal(chips('ortho')))).toBe(true);
+    expect(useEditor.getState().c!.problem['1']).toEqual([{ text: 'Class II skeletal', hl: false }]);
+  });
+
+  it('a renamed column whose slot was removed gets no chip; a new column that carries the standard name takes it', () => {
+    const base = customised(ortho);
+    const dropped = { ...base, problem: base.problem.filter((x) => x.label !== 'Skeletal') };
+    expect(placementOf(blankCase(dropped), dropped, skeletal(chips('ortho')))).toBeNull();
+    const added = { ...dropped, problem: [...dropped.problem, { label: 'Skeletal', presets: [], slot: 9 }] };
+    expect(placementOf(blankCase(added), added, skeletal(chips('ortho')))).toMatchObject({ where: 'Skeletal', slot: '9' });
+  });
+
+  it('a renamed plan row still gets its chips: found by the name it first had, and learned under it', () => {
+    const rename = (sp: Specialty): Specialty => ({ ...sp, plan: sp.plan.map((r) => (r.label === 'Appliance' ? { ...r, label: 'الجهاز', key: 'Appliance' } : r)) });
+    const sp = rename(ortho);
+    const chip: Suggested = { id: 'x', target: 'plan', hint: ['Appliance'], text: 'Damon', flag: false, from: [] };
+    // a case made after the rename holds the new name; one made before it holds the old name
+    for (const label of ['الجهاز', 'Appliance']) {
+      const c = blankCase(sp);
+      const i = c.plan.findIndex((r) => r.label === 'Appliance' || r.label === 'الجهاز');
+      c.plan[i] = { ...c.plan[i], label };
+      expect(placementOf(c, sp, chip), label).toMatchObject({ kind: 'plan', index: i, where: label, field: 'ortho|plan.appliance' });
+    }
+    // a specialty with no such row: no chip
+    const without = { ...ortho, plan: ortho.plan.filter((r) => r.label !== 'Appliance') };
+    expect(placementOf(blankCase(without), without, chip)).toBeNull();
+  });
+
   it('plan rows and findings are unaffected', () => {
     const sp = customised(ortho);
     const c = blankCase(sp);

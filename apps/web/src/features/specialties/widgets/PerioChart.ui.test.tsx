@@ -453,7 +453,7 @@ describe('summary, suggestions and the case', () => {
 
   it('suggests chips from the readings and adds one to the right problem column of the case, once', () => {
     mount(<Harness initial={{ teeth: { '16': { pd: [3, 7, 3, 3, 3, 3], bop: [0, 1, 2, 3, 4, 5], fur: 2 } } }} />);
-    const strip = $('section[aria-labelledby="sugg-title"]')!;
+    const strip = $('section[data-suggestions]')!;
     expect(strip.textContent).toContain('Deep pockets (>5mm)');
     expect(strip.textContent).toContain('Problem list · Clinical findings');
     const chip = $$<HTMLButtonElement>('li > button:first-child', strip).find((b) => b.textContent!.includes('Deep pockets'))!;
@@ -467,7 +467,7 @@ describe('summary, suggestions and the case', () => {
     mount(<Harness initial={{ teeth: { '16': { pd: [3, 5, 3, 3, 3, 3] }, '26': { pd: [3, 5, 3, 3, 3, 3] } } }} />);
     expect($('[data-row="stage"] dd')!.textContent).toBe(PERIO_WORDS.stageNeedsData.en);
     expect($('[data-row="case"] dd')!.textContent).toContain('needs attachment-level data');
-    expect($$('li > button:first-child', $('section[aria-labelledby="sugg-title"]')!).some((b) => /Stage I/.test(b.textContent!))).toBe(false);
+    expect($$('li > button:first-child', $('section[data-suggestions]')!).some((b) => /Stage I/.test(b.textContent!))).toBe(false);
   });
 
   it('smoking and diabetes modifiers are optional selects that only toggle a stored value', () => {

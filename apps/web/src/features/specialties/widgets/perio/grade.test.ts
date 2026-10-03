@@ -6,7 +6,7 @@ import { PERIO_NORMS } from '../norms.perio';
 import { providedType, readContextFor, toolOf } from '../registry';
 import type { ReadContext } from '../schema';
 import { gradeModifiers, PERIO_INPUTS, proposeExtent, proposeGrade } from './grade';
-import { hasPerioData, parsePerioChart, setBoneLoss, setChoice, setTeethLost, type PerioChartData } from './model';
+import { hasPerioData, parsePerioChart, setBoneLoss, setChoice, setPlaqueWholeMouth, setTeethLost, type PerioChartData } from './model';
 import { assessPerio, perioSuggestions } from './staging';
 import { summarizePerio } from './summary';
 import { summaryRows, summaryTable } from './table';
@@ -233,8 +233,26 @@ describe('full-mouth scores, the rows of the slide and the chips', () => {
     expect(summarizePerio(chart(base), teeth).bopPct).toBe(8.33); // 2 of 24 sites
   });
 
+  it('an old chart (no confirmation) prints a count of marked teeth, never a full-mouth score; the score appears only once the dentist confirms the whole mouth', () => {
+    const rowsOf = (extra: Record<string, unknown>, lang: 'en' | 'ar' = 'en') => summaryTable(summaryRows(chart(base, extra), teeth, 'FDI', ctxFor('60')), lang).rows.map((r) => [r[0], typeof r[1] === 'string' ? r[1] : r[1].text]);
+    const old = rowsOf({});
+    expect(old.map((r) => r[0])).not.toContain('Full-mouth plaque score');
+    expect(old).toContainEqual(['Teeth marked with plaque', '2']);
+    expect(rowsOf({}, 'ar').map((r) => r[0])).not.toContain('نسبة اللويحة في الفم كله');
+    const confirmed = rowsOf({ plaqueWholeMouth: true });
+    expect(confirmed).toContainEqual(['Full-mouth plaque score', '50% (2 of 4 teeth)']);
+    // confirmed and nothing marked: the whole mouth was looked at and is clean, 0%
+    expect(summaryTable(summaryRows(chart({ '16': { pd: flat(2), recB: 0, recL: 0 } }, { plaqueWholeMouth: true }), ['16'], 'FDI', ctxFor('60')), 'en').rows.map((r) => [r[0], typeof r[1] === 'string' ? r[1] : r[1].text])).toContainEqual(['Full-mouth plaque score', '0% (0 of 1 teeth)']);
+  });
+
+  it('the confirmation is kept through a load and a save, and clearing it removes the key', () => {
+    expect(parsePerioChart({ formatVersion: 1, teeth: {}, plaqueWholeMouth: true }).plaqueWholeMouth).toBe(true);
+    expect(parsePerioChart({ formatVersion: 1, teeth: {}, plaqueWholeMouth: 'yes' }).plaqueWholeMouth).toBeUndefined();
+    expect('plaqueWholeMouth' in setPlaqueWholeMouth(setPlaqueWholeMouth(parsePerioChart({}), true), false)).toBe(false);
+  });
+
   it('prints the plaque score, the bone loss, the teeth lost and, once confirmed, the grade and the extent', () => {
-    const d = chart(base, { boneLossPct: 30, teethLost: 2, grade: { value: 'B', decision: 'accepted', suggested: 'B' }, extentPattern: { value: 'localized', decision: 'chosen' } });
+    const d = chart(base, { plaqueWholeMouth: true, boneLossPct: 30, teethLost: 2, grade: { value: 'B', decision: 'accepted', suggested: 'B' }, extentPattern: { value: 'localized', decision: 'chosen' } });
     const ctx = ctxFor('60');
     const rows = summaryRows(d, teeth, 'FDI', ctx);
     const by = Object.fromEntries(rows.map((r) => [r.key, r]));

@@ -5,11 +5,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check } from 'lucide-react';
-import { Button, cx } from '@/ui/primitives';
+import { Button, Checkbox, cx } from '@/ui/primitives';
 import { pick, type L10n, type Lang } from '../schema';
+import { StaleProposalNotice } from '../StaleProposalNotice';
 import { EXTENT_OPTIONS, GRADE_OPTIONS, PERIO_NORMS } from '../norms.perio';
 import type { PerioAssessment } from './staging';
-import { setBoneLoss, setChoice, setTeethLost, type PerioChartData, type StoredChoice } from './model';
+import { setBoneLoss, setChoice, setPlaqueWholeMouth, setTeethLost, type PerioChartData, type StoredChoice } from './model';
 
 interface Option {
   value: string;
@@ -72,11 +73,22 @@ function ProposalBox({ name, label, options, suggestion, missing, stored, lang, 
     onSet({ value, decision, ...(suggestion && decision !== 'chosen' ? { suggested: suggestion.value } : {}) });
   };
   const sep = lang === 'ar' ? '، ' : ', ';
+  // accepted once, but the chart changed since and the suggestion moved: a visible notice, the stored value stays until the dentist decides
+  const stale = !!stored && stored.decision === 'accepted' && !!suggestion && stored.value !== suggestion.value;
   return (
     <div className="flex flex-col gap-1.5" data-proposal={name}>
       <span id={id} className="text-[13px] font-semibold text-ink-2">
         {label}
       </span>
+      {stale && stored && suggestion && (
+        <StaleProposalNotice
+          accepted={labelOf(stored.value)}
+          suggested={labelOf(suggestion.value)}
+          reason={pick(suggestion.reason, lang)}
+          onUse={() => choose(suggestion.value, 'accepted')}
+          onKeep={() => onSet({ value: stored.value, decision: 'overridden', suggested: suggestion.value })}
+        />
+      )}
       {suggestion && (
         <div data-proposal-suggestion className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-accent/30 bg-accent-soft/40 px-3 py-2">
           <p className="min-w-0 flex-1 text-[13px] text-ink">{t('widgets.proposal.suggested', { value: labelOf(suggestion.value), reason: pick(suggestion.reason, lang) })}</p>
@@ -116,7 +128,7 @@ function ProposalBox({ name, label, options, suggestion, missing, stored, lang, 
       </div>
       {stored && (
         <p className="text-[12.5px] text-ink-3" data-decision={stored.decision}>
-          {stored.decision === 'accepted' && t('widgets.proposal.acceptedBadge')}
+          {stored.decision === 'accepted' && !stale && t('widgets.proposal.acceptedBadge')}
           {stored.decision === 'overridden' && stored.suggested && t('widgets.proposal.overridden', { value: labelOf(stored.value), suggested: labelOf(stored.suggested) })}
           {stored.decision === 'chosen' && t('widgets.proposal.yourChoice')}
         </p>
@@ -141,6 +153,12 @@ export function AssessmentPanel({ data, assessment, lang, commit }: { data: Peri
       <div className="flex flex-wrap gap-x-8 gap-y-3">
         <WholeNumber label={t('widgets.perio.assess.boneLoss')} hint={t('widgets.perio.assess.boneLossHint')} value={data.boneLossPct} max={PERIO_NORMS.maxBoneLossPct} suffix="%" onSet={(n) => commit(setBoneLoss(data, n))} />
         <WholeNumber label={t('widgets.perio.assess.teethLost')} hint={t('widgets.perio.assess.teethLostHint')} value={data.teethLost} max={PERIO_NORMS.maxTeethLost} onSet={(n) => commit(setTeethLost(data, n))} />
+      </div>
+      <div className="flex flex-col gap-1" data-plaque-whole>
+        <Checkbox checked={!!data.plaqueWholeMouth} onChange={(on) => commit(setPlaqueWholeMouth(data, on))}>
+          <span className="text-[13px]">{t('widgets.perio.assess.plaqueWhole')}</span>
+        </Checkbox>
+        <p className="text-[12.5px] text-ink-3">{t('widgets.perio.assess.plaqueWholeHint')}</p>
       </div>
       {g.modifiers.length > 0 && (
         <p className="text-[12.5px] text-ink-2" data-modifiers>

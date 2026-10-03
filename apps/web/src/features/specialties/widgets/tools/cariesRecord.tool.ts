@@ -7,7 +7,7 @@
  */
 import { both, type GroupNote, type L10n, type SelectField, type Sug, type ToothPickerField, type WidgetSchema } from '../schema';
 import { describeSections, plan, problem, finding, type NormRow } from '../normsKit';
-import { implantPages } from '../repeatPages';
+import { matrixPages } from '../repeatPages';
 import { schemaTool, type ClinicalTool } from '../tool';
 
 const rule = (when: string, text: string, status = '', chips: string[] = []) => ({ when, text, status, chips });
@@ -197,7 +197,7 @@ export const CARIES_RECORD_SCHEMA: WidgetSchema = {
 
 export const tool: ClinicalTool = schemaTool({
   schema: CARIES_RECORD_SCHEMA,
-  pages: implantPages,
+  pages: matrixPages,
   norms: {
     title: 'Caries record (`cariesRecord`)',
     order: 60,

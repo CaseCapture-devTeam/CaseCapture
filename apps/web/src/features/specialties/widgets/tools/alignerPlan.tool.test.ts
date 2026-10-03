@@ -119,7 +119,7 @@ describe('the form data', () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({ key: 'iprTotal', label: { en: 'IPR total', ar: 'مجموع IPR' } });
     expect(notes[0].text?.en).toBe('Upper 0.55 mm · Lower 0.75 mm · 4 contacts');
-    expect(notes[0].text?.ar).toBe('العلوي 0.55 mm · السفلي 0.75 mm · 4 نقاط تماس');
+    expect(notes[0].text?.ar).toBe('العلوي 0.55 مم · السفلي 0.75 مم · 4 نقاط تماس');
     expect(alignerReview({})).toEqual([]);
     expect(alignerReview({ ipr: [contact(['13', '43'], 0.3)] })[0].text?.en).toContain('1 not counted');
     const t = toTable(ALIGNER_SCHEMA, plan, 'en');
@@ -177,7 +177,7 @@ describe('slides', () => {
     expect(pages.map((p) => p.suffix)).toEqual([undefined, 'التفريز بين السنّي', 'جولات التحسين']);
     expect(pages[1].table.head).toEqual(['نقطة التماس', 'القوس', 'IPR (مم)', 'عند المصفف']);
     expect(pages[1].table.rows[0][1]).toBe('علوي');
-    expect(pages[1].note).toBe('مجموع IPR — العلوي 0.75 mm · السفلي 0 mm');
+    expect(pages[1].note).toBe('مجموع IPR — العلوي 0.75 مم · السفلي 0 مم');
     expect(pages[0].table.rows.map((r) => r[0])).toContain('القوسان المعالجان');
   });
 

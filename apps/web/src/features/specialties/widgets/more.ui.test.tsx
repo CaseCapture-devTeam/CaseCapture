@@ -84,7 +84,7 @@ describe('medical risk form', () => {
 
   it('adds a chip to the surgery “Medical considerations” column', () => {
     mount(<Harness def={WIDGET_SCHEMAS.medicalRisk} initial={{ conditions: ['anticoagulant'], inr: 4.5 }} specialty="surgery" />);
-    const chip = $$<HTMLButtonElement>('section[aria-labelledby="sugg-title"] li > button:first-child').find((b) => b.textContent!.includes('Anticoagulant therapy'))!;
+    const chip = $$<HTMLButtonElement>('section[data-suggestions] li > button:first-child').find((b) => b.textContent!.includes('Anticoagulant therapy'))!;
     click(chip);
     // surgery problem columns: Diagnosis, Clinical / Radiographic, Medical considerations
     expect(useEditor.getState().c!.problem['2']).toEqual([{ text: 'Anticoagulant therapy', hl: false }]);
@@ -121,7 +121,7 @@ describe('children’s risk form', () => {
 
   it('suggests the caries risk chip and fluoride varnish into the pedo specialty’s own column and row', () => {
     mount(<Harness def={WIDGET_SCHEMAS.pedoRisk} initial={{ findings: { cavities: true } }} specialty="pedo" />);
-    const chip = (t: string) => $$<HTMLButtonElement>('section[aria-labelledby="sugg-title"] li > button:first-child').find((b) => b.textContent!.includes(t))!;
+    const chip = (t: string) => $$<HTMLButtonElement>('section[data-suggestions] li > button:first-child').find((b) => b.textContent!.includes(t))!;
     click(chip('High risk'));
     click(chip('Fluoride varnish'));
     // pedo problem columns: Behaviour, Dental findings, Caries risk
@@ -164,7 +164,7 @@ describe('jaw joint exam form', () => {
     expect(note.textContent).toContain('Myalgia (DC/TMD)');
     expect(note.textContent).toContain('history criterion');
     // chips go to the TMD problem list and plan
-    const chips = $$('section[aria-labelledby="sugg-title"] li > button:first-child').map((b) => b.textContent!);
+    const chips = $$('section[data-suggestions] li > button:first-child').map((b) => b.textContent!);
     expect(chips.some((x) => x.includes('Myalgia') && x.includes('Diagnosis (DC/TMD)'))).toBe(true);
     expect(chips.some((x) => x.includes('Myalgia') && x.includes('Treatment plan · Diagnosis'))).toBe(true);
   });
@@ -188,7 +188,7 @@ describe('smile design and shade forms', () => {
     const target = input(/^Target shade/);
     expect($$('option', document.getElementById(target.getAttribute('list')!)!).map((o) => o.getAttribute('value'))).toEqual(expect.arrayContaining(['A2', '2M2', 'BL1']));
     typeInto(target, 'a2');
-    const chip = $$<HTMLButtonElement>('section[aria-labelledby="sugg-title"] li > button:first-child').find((b) => b.textContent!.includes('A2'))!;
+    const chip = $$<HTMLButtonElement>('section[data-suggestions] li > button:first-child').find((b) => b.textContent!.includes('A2'))!;
     expect(chip.textContent).toContain('Treatment plan · Shade');
     click(button('Add Shade'));
     expect(latest!.records).toHaveLength(1);

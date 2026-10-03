@@ -5,7 +5,7 @@
  */
 import { both, type GroupNote, type L10n, type DateField, type NumberField, type ProposalField, type RepeatField, type SelectField, type SelectOption, type ToothPickerField, type WidgetSchema } from '../schema';
 import { describeSections, finding, problem, type NormRow } from '../normsKit';
-import { implantPages } from '../repeatPages';
+import { matrixPages } from '../repeatPages';
 import { isPrimary } from '../teeth/numbering';
 import { schemaTool, type ClinicalTool } from '../tool';
 
@@ -301,7 +301,7 @@ export const TRAUMA_SCHEMA: WidgetSchema = {
 
 export const tool: ClinicalTool = schemaTool({
   schema: TRAUMA_SCHEMA,
-  pages: implantPages,
+  pages: matrixPages,
   norms: {
     title: 'Dental trauma (`pedoTrauma`)',
     order: 145,

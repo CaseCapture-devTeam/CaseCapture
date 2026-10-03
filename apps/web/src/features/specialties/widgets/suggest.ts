@@ -3,16 +3,20 @@
  * the specialty's own column / row wording); this file finds the matching problem column or plan row of THIS specialty and case.
  * A suggestion whose column or row does not exist in the specialty is simply not offered.
  *
- * A problem column is found by its LABEL (like everything else here) and then addressed by its SLOT, exactly as the case editor and the
- * exports do (`slotKey`): on a dentist's template with moved or removed columns the position and the slot differ, and the chip must
- * land in the column the dentist sees, and be learned under that column's slot.
+ * A chip names the STANDARD specialty's column or row. A dentist's template may rename it (into Arabic, say), move it or drop it, so it
+ * is found by what stays: a problem column by its SLOT (the standard column's position, which a template keeps for the column for good;
+ * the template column with that slot is the one the dentist sees), a plan row by its stable KEY (the name it first had, `matchPlanRow`).
+ * Only when the standard specialty has no such column or row (a specialty of the dentist's own) is the chip's wording matched against
+ * the labels. The chip is addressed by the slot, exactly as the case editor and the exports do (`slotKey`), and learned under it.
  */
 import type { CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { useEditor } from '@/app/stores';
 import { useLearning } from '@/features/learning/engine';
 import { planLearnKeys } from '@/features/cases/editor/planKeys';
-import { slotKey } from '@/features/templates/identity';
+import { useContent } from '@/features/content/store';
+import { standardSpecialty } from '@/features/content/merge';
+import { matchPlanRow, slotKey, slotOf } from '@/features/templates/identity';
 import { eqi } from '@/lib/text';
 import type { Suggested } from './schema';
 
@@ -34,13 +38,22 @@ export interface Placement {
 
 const lower = (s: string) => s.trim().toLowerCase();
 
-export function placementOf(c: CaseRecord, sp: Specialty, s: Suggested): Placement | null {
+/**
+ * Where a suggestion goes in this case. `standard` is the standard version of the specialty (the owner's published content, else the
+ * built-in one); it is looked up when left out.
+ */
+export function placementOf(c: CaseRecord, sp: Specialty, s: Suggested, standard?: Specialty): Placement | null {
   if (s.target === 'findings') {
     return { kind: 'findings', field: `${sp.id}|findings`, presets: sp.findings, index: 0, slot: '', where: '', present: (c.findings ?? []).some((f) => eqi(f.text, s.text)) };
   }
   const hints = s.hint.map(lower);
   if (s.target === 'problem') {
-    const index = sp.problem.findIndex((col) => col.label.trim() && hints.includes(lower(col.label)));
+    const std = standard ?? standardSpecialty(sp.id, useContent.getState().doc);
+    // the standard column the chip is meant for, and the column of this specialty that keeps its slot (renamed or moved: still the same column)
+    const stdIndex = std ? std.problem.findIndex((col) => col.label.trim() && hints.includes(lower(col.label))) : -1;
+    const stdSlot = stdIndex >= 0 && std ? slotOf(std.problem[stdIndex], stdIndex) : undefined;
+    let index = stdSlot === undefined ? -1 : sp.problem.findIndex((col, i) => slotOf(col, i) === stdSlot);
+    if (index < 0) index = sp.problem.findIndex((col) => col.label.trim() && hints.includes(lower(col.label)));
     if (index < 0) return null;
     const col = sp.problem[index];
     const slot = slotKey(col, index);
@@ -54,11 +67,21 @@ export function placementOf(c: CaseRecord, sp: Specialty, s: Suggested): Placeme
       present: ((c.problem ?? {})[slot] ?? []).some((t) => eqi(t.text, s.text)),
     };
   }
-  const index = (c.plan ?? []).findIndex((r) => hints.includes(lower(r.label)));
+  // the plan row of this specialty the chip is meant for (found by the name it first had), and the names the case may hold it under
+  const names = new Set(hints);
+  for (const h of s.hint) {
+    const mine = matchPlanRow(sp.plan, h);
+    if (mine) names.add(lower(mine.label));
+  }
+  const index = (c.plan ?? []).findIndex((r) => {
+    if (names.has(lower(r.label))) return true;
+    const mine = matchPlanRow(sp.plan, r.label);
+    return !!mine && names.has(lower(mine.key ?? mine.label));
+  });
   if (index < 0) return null;
   const row = c.plan[index];
-  const match = sp.plan.find((r) => eqi(r.label, row.label));
-  const keys = planLearnKeys(sp.id, sp.plan.map((r) => r.label), row, index);
+  const match = matchPlanRow(sp.plan, row.label);
+  const keys = planLearnKeys(sp.id, sp.plan, row, index);
   return { kind: 'plan', field: keys.field, presets: match?.presets ?? [], index, slot: '', where: row.label, present: row.values.some((v) => eqi(v, s.text)) };
 }
 

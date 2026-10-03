@@ -439,10 +439,10 @@ describe('a schema may only add keys and options', () => {
   const base = schemaShape(TOY);
 
   it('describes every key, kind, option and score item', () => {
-    expect(base.fields.sna).toEqual({ kind: 'number' });
+    expect(base.fields.sna).toMatchObject({ kind: 'number', min: 50, max: 110 });
     expect(base.fields.molar).toEqual({ kind: 'select', options: ['I', 'II'] });
     expect(base.fields.risk).toEqual({ kind: 'score', items: ['bp', 'snore', 'tired'] });
-    expect(schemaShape(TOY_REPEAT).fields.sites.children?.canals.children?.wl).toEqual({ kind: 'number' });
+    expect(schemaShape(TOY_REPEAT).fields.sites.children?.canals.children?.wl).toMatchObject({ kind: 'number' });
     expect(schemaShape(TOY_ENGINE).fields.grade).toEqual({ kind: 'proposal', options: ['A', 'B', 'C'] });
   });
 
@@ -471,5 +471,38 @@ describe('a schema may only add keys and options', () => {
     const rep = schemaShape(TOY_REPEAT);
     const noWl = { ...TOY_REPEAT, sections: [{ ...TOY_REPEAT.sections[0], fields: TOY_REPEAT.sections[0].fields.map((f) => (f.kind === 'repeat' ? { ...f, fields: f.fields.filter((x) => x.key !== 'width') } : f)) }] };
     expect(additiveViolations(rep, schemaShape(noWl))).toEqual(['sites.width: removed or renamed']);
+  });
+
+  const tweak = (key: string, change: Record<string, unknown>) => ({ ...TOY, sections: TOY.sections.map((s) => ({ ...s, fields: s.fields.map((f) => (f.key === key ? ({ ...f, ...change } as typeof f) : f)) })) });
+
+  it('flags a narrowed entry range, accepts a widened one', () => {
+    expect(additiveViolations(base, schemaShape(tweak('sna', { min: 60 })))).toEqual(['sna: minimum raised from 50 to 60 (saved values could stop fitting)']);
+    expect(additiveViolations(base, schemaShape(tweak('sna', { max: 100 })))).toEqual(['sna: maximum lowered from 110 to 100 (saved values could stop fitting)']);
+    expect(additiveViolations(base, schemaShape(tweak('sna', { min: 40, max: 130 })))).toEqual([]);
+  });
+
+  it('flags a field hidden with no proposal that took its place, and a dropped legacyKey', () => {
+    expect(additiveViolations(base, schemaShape(tweak('sna', { hidden: true })))).toEqual(['sna: hidden with no proposal that reads it (legacyKey)']);
+    const proposal = { kind: 'proposal', key: 'grade2', label: { en: 'g', ar: 'g' }, options: [{ value: 'A', label: { en: 'A', ar: 'A' } }], inputs: {}, propose: () => undefined, legacyKey: 'molar' } as const;
+    const old = { ...TOY, sections: [...TOY.sections, { id: 'p', title: { en: 'p', ar: 'p' }, fields: [proposal] }] };
+    const shipped = schemaShape(old);
+    expect(shipped.fields.grade2.legacyKey).toBe('molar');
+    // replacing molar's control by the proposal (molar hidden, the proposal reads it) is the allowed way
+    const replaced = { ...old, sections: old.sections.map((s) => ({ ...s, fields: s.fields.map((f) => (f.key === 'molar' ? ({ ...f, hidden: true } as typeof f) : f)) })) };
+    expect(additiveViolations(schemaShape(old), schemaShape(replaced))).toEqual([]);
+    expect(additiveViolations(base, schemaShape(replaced))).toEqual([]);
+    const dropped = { ...old, sections: old.sections.map((s) => ({ ...s, fields: s.fields.map((f) => (f.key === 'grade2' ? ({ ...f, legacyKey: undefined } as typeof f) : f)) })) };
+    expect(additiveViolations(shipped, schemaShape(dropped))).toEqual(['grade2: legacyKey "molar" dropped or changed (old values would stop reading)']);
+  });
+
+  it('flags a removed analysis set, a measurement dropped from a set and a changed default set', () => {
+    const sets = [{ id: 'one', label: { en: '1', ar: '1' }, fields: ['sna', 'snb'] }, { id: 'two', label: { en: '2', ar: '2' }, fields: ['snb'] }];
+    const shipped = schemaShape({ ...TOY, sets, defaultSets: ['one'] });
+    expect(shipped.sets).toEqual({ one: ['sna', 'snb'], two: ['snb'] });
+    expect(shipped.defaultSets).toEqual(['one']);
+    expect(additiveViolations(shipped, schemaShape({ ...TOY, sets: [...sets, { id: 'three', label: { en: '3', ar: '3' }, fields: ['sna'] }], defaultSets: ['one'] }))).toEqual([]);
+    expect(additiveViolations(shipped, schemaShape({ ...TOY, sets: [sets[0]], defaultSets: ['one'] }))).toEqual(['set "two": removed or renamed']);
+    expect(additiveViolations(shipped, schemaShape({ ...TOY, sets: [{ ...sets[0], fields: ['sna'] }, sets[1]], defaultSets: ['one'] }))).toEqual(['set "one": measurement "snb" removed from the set']);
+    expect(additiveViolations(shipped, schemaShape({ ...TOY, sets, defaultSets: ['one', 'two'] }))).toEqual(['default sets changed from [one] to [one, two] (old cases would show other analyses)']);
   });
 });

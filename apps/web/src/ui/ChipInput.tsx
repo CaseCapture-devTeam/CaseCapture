@@ -194,7 +194,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     for (const raw of raws) {
       const v = raw.trim();
       if (!v) continue;
-      if (!next.some((x) => x.text.toLowerCase() === v.toLowerCase())) {
+      if (!next.some((x) => eqi(x.text, v))) {
         next.push({ text: v, hl: false });
         changed = true;
       }
@@ -209,7 +209,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   const addTyped = (raw: string) => {
     const whole = raw.trim();
     if (!whole) return;
-    const known = ranked.find((s) => s.value.toLowerCase() === whole.toLowerCase());
+    const known = ranked.find((s) => eqi(s.value, whole));
     addExact(known ? [known.value] : splitChipText(whole));
   };
   const remove = (i: number) => commit(values.filter((_, j) => j !== i));
@@ -353,7 +353,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   };
 
   const onInput = (raw: string) => {
-    const known = ranked.some((s) => s.value.toLowerCase() === raw.trim().toLowerCase());
+    const known = ranked.some((s) => eqi(s.value, raw));
     if (/[,،]/.test(raw) && !known) {
       // Everything before the last comma is finished; what follows it is still being typed.
       const cut = Math.max(raw.lastIndexOf(','), raw.lastIndexOf('،'));

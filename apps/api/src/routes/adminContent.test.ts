@@ -1,6 +1,6 @@
 import { desc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { defaultContentDoc, type ContentDoc } from '@casecapture/shared';
+import { defaultContentDoc, KNOWN_WIDGET_IDS, type ContentDoc } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, licenceOf, makeUser, syncEvents, type TestUser } from '../test/adminHelpers.js';
 import { adminAuditLog, contentDrafts, contentVersions } from '../db/schema.js';
@@ -392,5 +392,87 @@ describe('the app is told about new content', () => {
     expect(res.status).toBe(200);
     expect((await json(res)).contentVersion).toBe(5);
     expect((await licenceOf(ctx, dentist.token)).contentVersion).toBe(5);
+  });
+});
+
+describe('rolling new tools out: the "seen tools" snapshot', () => {
+  const published = async () => (await json(await api(ctx, dentist.token, '/v1/content'))).doc as ContentDoc;
+  const unstamped = (doc: ContentDoc): ContentDoc => {
+    const { seenWidgets: _seen, ...rest } = doc;
+    return rest as ContentDoc;
+  };
+  const newestVersion = async () => {
+    const [last] = await ctx.db.select({ v: contentVersions.version }).from(contentVersions).orderBy(desc(contentVersions.version)).limit(1);
+    return last!.v;
+  };
+  /** An OLD-style version (no record of seen tools), as production data from before this change would be. */
+  const insertLegacyVersion = async (doc: ContentDoc) => {
+    await ctx.db.insert(contentVersions).values({ version: (await newestVersion()) + 1, doc: unstamped(doc), note: 'legacy', publishedBy: editor.id, publishedAt: new Date(), isRollbackOf: null });
+  };
+
+  it('publishing stamps the whole catalogue as seen, whatever the editor sent', async () => {
+    await saveEdited((doc) => {
+      doc.specialties.items.general!.findings.push('Stamp me');
+      doc.seenWidgets = ['teeth']; // an editor cannot decide what the catalogue was
+    });
+    const res = await publish('Stamp');
+    expect(res.status).toBe(201);
+    const doc = await published();
+    expect([...(doc.seenWidgets ?? [])].sort()).toEqual([...KNOWN_WIDGET_IDS].sort());
+    expect(doc.specialties.items.general!.findings).toContain('Stamp me');
+  });
+
+  it('a draft with a repeated or badly written seen list is refused with the path', async () => {
+    const repeated = await saveEdited((doc) => {
+      doc.seenWidgets = ['teeth', 'teeth'];
+    });
+    expect(repeated.status).toBe(422);
+    expect(JSON.stringify(await json(repeated))).toContain('seenWidgets');
+    const badFormat = await saveEdited((doc) => {
+      doc.seenWidgets = ['not a tool id!'];
+    });
+    expect(badFormat.status).toBe(422);
+  });
+
+  it('a version published before the snapshot existed still parses, and the next publish records the tools even if the content is the same', async () => {
+    await insertLegacyVersion(await published());
+    expect((await published()).seenWidgets).toBeUndefined();
+
+    // the draft equals the published content: no visible change, but the tools are not yet recorded, so it can be published
+    await putDraft(await published());
+    const res = await publish('Record tools');
+    expect(res.status).toBe(201);
+    expect((await published()).seenWidgets).toHaveLength(KNOWN_WIDGET_IDS.length);
+
+    // now it has seen everything: the same content again is "no changes"
+    await putDraft(await published());
+    expect((await publish('again')).status).toBe(409);
+    await api(ctx, editor.token, '/v1/admin/content/draft/discard', { body: {} });
+  });
+
+  it('a draft that records tools as seen is something to publish, and replaces an older draft with the same content', async () => {
+    const current = await published();
+    // The published version has seen everything: a stamped draft with the same content is not a change.
+    await putDraft({ ...current, seenWidgets: [...KNOWN_WIDGET_IDS] });
+    expect((await getDraft()).dirty).toBe(false);
+    await api(ctx, editor.token, '/v1/admin/content/draft/discard', { body: {} });
+
+    // Against a version that has NOT seen everything, it is dirty even though the content is identical.
+    await insertLegacyVersion(current);
+    await putDraft(unstamped(current)); // an older-style draft first ...
+    expect((await getDraft()).dirty).toBe(false);
+    await putDraft({ ...current, seenWidgets: [...KNOWN_WIDGET_IDS] }); // ... then the stamped one must not be skipped as "unchanged"
+    const d = await getDraft();
+    expect(d.dirty).toBe(true);
+    expect(d.doc.seenWidgets).toHaveLength(KNOWN_WIDGET_IDS.length);
+    await api(ctx, editor.token, '/v1/admin/content/draft/discard', { body: {} });
+  });
+
+  it('a rollback keeps the old version as it was (its own record of seen tools)', async () => {
+    const [first] = await ctx.db.select().from(contentVersions).where(eq(contentVersions.version, 1)).limit(1);
+    const before = (first!.doc as ContentDoc).seenWidgets;
+    const res = await api(ctx, owner.token, '/v1/admin/content/rollback', { body: { version: 1, note: 'seen check' } });
+    expect(res.status).toBe(201);
+    expect((await published()).seenWidgets).toEqual(before);
   });
 });

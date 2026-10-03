@@ -17,10 +17,13 @@
  * Norms are adult values unless said otherwise. Nothing here is a diagnosis: the app only describes the numbers.
  */
 import type { NormRow } from './normsKit';
-import { TOOLS } from './registry';
+import { TOOLS, ensureAllTools } from './registry';
 import type { ClinicalTool } from './tool';
 
 export type { NormRow, NormWidget } from './normsKit';
+
+// The review document covers every tool, so this module (never part of the app, only of the document and its tests) loads them all.
+await ensureAllTools();
 
 const DEFAULT_ORDER = 1000;
 const orderOf = (t: ClinicalTool) => t.norms?.order ?? DEFAULT_ORDER;

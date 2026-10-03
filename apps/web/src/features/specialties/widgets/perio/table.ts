@@ -53,14 +53,16 @@ export function summaryRows(data: PerioChartData, teeth: readonly string[], syst
     row('bop', both('Bleeding on probing', 'النزف عند الجس'), both(`${whole(s.bopPct)}% (${s.sitesBop} of ${s.sitesProbed} sites)`, `${whole(s.bopPct)}% (${s.sitesBop} من ${s.sitesProbed} موضعًا)`), (s.bopPct ?? 0) >= PERIO_NORMS.bop.healthyBelowPct);
     row('sites4', both('Sites 4 mm or more', 'مواضع 4 مم أو أكثر'), both(`${s.sites4} (${whole(s.pct4)}%)`), s.sites4 > 0);
     row('sites6', both('Sites 6 mm or more', 'مواضع 6 مم أو أكثر'), both(`${s.sites6} (${whole(s.pct6)}%)`), s.sites6 > 0);
-    row('mean', both('Mean probing depth', 'متوسط عمق الجس'), both(`${s.meanPd} mm`));
-    if (s.deepest) row('deepest', both('Deepest site', 'أعمق موضع'), both(deepestText(s.deepest, num)), s.deepest.pd >= PERIO_NORMS.pd.deep);
+    row('mean', both('Mean probing depth', 'متوسط عمق الجس'), both(`${s.meanPd} mm`, `${s.meanPd} مم`));
+    if (s.deepest) row('deepest', both('Deepest site', 'أعمق موضع'), both(deepestText(s.deepest, num), deepestText(s.deepest, num, 'ar')), s.deepest.pd >= PERIO_NORMS.pd.deep);
   }
   if (s.mobility.length) row('mobility', both('Tooth mobility (grade)', 'حركة الأسنان (الدرجة)'), both(s.mobility.map((m) => `${num(m.tooth)}: ${m.grade}`).join(' · ')), s.mobility.some((m) => m.grade >= 2));
   if (s.furcation.length) row('furcation', both('Furcation involvement (degree)', 'إصابة التشعب (الدرجة)'), both(s.furcation.map((f) => `${num(f.tooth)}: ${ROMAN[f.degree]}`).join(' · ')), s.furcation.some((f) => f.degree >= 2));
   if (s.recessionTeeth > 0) row('recession', both('Gingival recession', 'انحسار اللثة'), both(`${s.recessionTeeth} teeth`, `${s.recessionTeeth} أسنان`));
-  if (s.plaqueTeeth > 0) row('plaque', both('Teeth with plaque', 'أسنان عليها لويحة'), both(String(s.plaqueTeeth)));
-  if (s.plaquePct !== null) row('plaquePct', both('Full-mouth plaque score', 'نسبة اللويحة في الفم كله'), both(`${whole(s.plaquePct)}% (${s.plaqueTeeth} of ${s.teeth} teeth)`, `${whole(s.plaquePct)}% (${s.plaqueTeeth} من ${s.teeth} أسنان)`));
+  // Ticks are one mark per tooth and are often made only where plaque was seen, so they are printed as a count of marked teeth. The full-mouth
+  // score is printed only when the dentist confirms plaque was assessed for the whole mouth (a share of ALL the charted teeth).
+  if (s.plaqueTeeth > 0) row('plaque', both('Teeth marked with plaque', 'أسنان عليها علامة لويحة'), both(String(s.plaqueTeeth)));
+  if (data.plaqueWholeMouth && s.teeth > 0) row('plaquePct', both('Full-mouth plaque score', 'نسبة اللويحة في الفم كله'), both(`${whole(pct(s.plaqueTeeth, s.teeth))}% (${s.plaqueTeeth} of ${s.teeth} teeth)`, `${whole(pct(s.plaqueTeeth, s.teeth))}% (${s.plaqueTeeth} من ${s.teeth} أسنان)`));
   if (data.boneLossPct !== undefined) row('boneLoss', both('Radiographic bone loss (worst tooth)', 'فقد العظم الشعاعي (أسوأ سن)'), both(`${data.boneLossPct}% of the root length`, `${data.boneLossPct}% من طول الجذر`));
   if (data.teethLost !== undefined && data.teethLost > 0) row('teethLost', both('Teeth lost to periodontitis', 'أسنان فُقدت بسبب التهاب دواعم السن'), both(String(data.teethLost)), true);
 
@@ -112,7 +114,7 @@ export function archRows(data: PerioChartData, teeth: readonly string[], arch: '
   if (s.sitesProbed > 0) {
     rows.push({ key: 'bop', label: both(`Bleeding (${label})`, `النزف (${arch === 'upper' ? 'العلوي' : 'السفلي'})`), value: both(`${whole(s.bopPct)}%`), flag: (s.bopPct ?? 0) >= PERIO_NORMS.bop.healthyBelowPct });
     rows.push({ key: 'sites4', label: both(`Sites 4 mm or more (${label})`, `مواضع 4 مم فأكثر (${arch === 'upper' ? 'العلوي' : 'السفلي'})`), value: both(`${s.sites4} (${whole(s.pct4)}%)`), flag: s.sites4 > 0 });
-    if (s.deepest) rows.push({ key: 'deepest', label: both(`Deepest (${label})`, `الأعمق (${arch === 'upper' ? 'العلوي' : 'السفلي'})`), value: both(deepestText(s.deepest, num)), flag: s.deepest.pd >= PERIO_NORMS.pd.deep });
+    if (s.deepest) rows.push({ key: 'deepest', label: both(`Deepest (${label})`, `الأعمق (${arch === 'upper' ? 'العلوي' : 'السفلي'})`), value: both(deepestText(s.deepest, num), deepestText(s.deepest, num, 'ar')), flag: s.deepest.pd >= PERIO_NORMS.pd.deep });
   }
   return rows;
 }

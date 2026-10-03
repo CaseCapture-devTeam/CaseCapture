@@ -144,16 +144,17 @@ describe('the record, its slides and its chips', () => {
     ],
   };
 
-  it('has the thirteen injury types (the twelve of before plus alveolar fracture), and every tooth is a slide of its own', () => {
+  it('has the thirteen injury types (the twelve of before plus alveolar fracture), and the teeth are one compact table, a row per tooth', () => {
     const repeat = TRAUMA_SCHEMA.sections[0].fields[0];
     const injury = repeat.kind === 'repeat' ? repeat.fields.find((f) => f.key === 'injury') : undefined;
     const options = injury?.kind === 'select' ? injury.options.map((o) => o.value) : [];
     expect(options).toEqual(['infraction', 'enamel', 'enameldentin', 'complicated', 'crownroot', 'root', 'alveolar', 'concussion', 'subluxation', 'extrusion', 'lateral', 'intrusion', 'avulsion']);
     const pages = pagesOf(data);
-    expect(pages.map((p) => p.suffix)).toEqual(['Tooth 21: Avulsion', 'Tooth 11: Complicated crown fracture', 'Tooth 52: Intrusion']);
-    const rows = JSON.stringify(pages[0].table.rows);
+    expect(pages).toHaveLength(1);
+    expect(pages[0].table.rows.map((r) => r[0])).toEqual(['Tooth 21: Avulsion', 'Tooth 11: Complicated crown fracture', 'Tooth 52: Intrusion']);
+    const rows = JSON.stringify(pages[0].table.rows[0]);
     for (const needle of ['2026-09-30', '16:40', 'Mature: closed apex', '45', 'Milk', 'Tooth replanted, Flexible splint', '2 weeks, 4 weeks, 3 months, 6 months, 1 year']) expect(rows, needle).toContain(needle);
-    expect(pagesOf(data, 'ar').map((p) => p.suffix)[0]).toBe('السن 21: اقتلاع');
+    expect(pagesOf(data, 'ar')[0].table.rows[0][0]).toBe('السن 21: اقتلاع');
     expectBothLanguages(TRAUMA_SCHEMA, data);
   });
 
