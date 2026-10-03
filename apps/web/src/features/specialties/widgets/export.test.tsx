@@ -441,7 +441,7 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
     const sumRows = (table(sum)[1] as { text: string }[][]).map((r) => r.map((c) => c.text));
     expect(sumRows[0]).toEqual(['Measure', 'Reading']);
     expect(sumRows.map((r) => r[0])).toEqual(expect.arrayContaining(['Teeth charted', 'Sites probed', 'Bleeding on probing', 'Deepest site', 'Stage']));
-    expect(sumRows.find((r) => r[0] === 'Stage')![1]).toBe('Stage III (greatest estimated interdental attachment loss 5 mm)');
+    expect(sumRows.find((r) => r[0] === 'Stage')![1]).toBe('Stage III (greatest estimated interdental attachment loss 5 mm, from probing depth plus the margin position entered)');
     // the flagged readings are red on pink like every other widget table
     const bop = (table(sum)[1] as { text: string; options: { fill?: { color: string } } }[][]).find((r) => r[0].text === 'Bleeding on probing')!;
     expect(bop[1].options.fill?.color).toBe('FFE7E7');

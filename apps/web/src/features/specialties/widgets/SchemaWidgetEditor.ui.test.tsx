@@ -7,7 +7,7 @@ import { blankCase } from '@/features/cases/repo';
 import { deleteUserDb, kvSet, openUserDb } from '@/storage/db';
 import { ToastHost } from '@/ui/overlays';
 import { SchemaWidgetEditor } from './SchemaWidgetEditor';
-import { parseWidgetData, type WidgetData, type WidgetSchema } from './schema';
+import { both, parseWidgetData, type WidgetData, type WidgetSchema } from './schema';
 import { CEPH_SCHEMA, ORTHO_SCHEMA } from './schemas';
 import { TOY, TOY_REPEAT } from './testSchema';
 import { $, $$, blur, button, click, flush, mount, setupDom, typeInto, unmount } from './ui.testkit';
@@ -279,7 +279,15 @@ describe('suggested for this case', () => {
   });
 
   it('adds a plan chip to the matching plan row', () => {
-    mount(<Harness def={ORTHO_SCHEMA} initial={{ crowdingU: 9 }} />);
+    // No built-in ortho reading proposes an extraction any more (that is the dentist's decision), so a small schema supplies the plan chip.
+    const PLAN_SCHEMA: WidgetSchema = {
+      id: 'planToy',
+      version: 1,
+      title: both('Plan toy', 'خطة'),
+      slideTitle: both('Plan toy', 'خطة'),
+      sections: [{ id: 'a', title: both('A', 'أ'), fields: [{ kind: 'number', key: 'x', label: both('X', 'س'), min: 0, max: 20, bands: [{ when: { gte: 8 }, label: both('Big', 'كبير'), suggest: [{ target: 'plan', hint: 'Extractions', text: 'Therapeutic extraction' }] }] }] }],
+    };
+    mount(<Harness def={PLAN_SCHEMA} initial={{ x: 9 }} />);
     click(chip('Therapeutic extraction'));
     const row = useEditor.getState().c!.plan.find((r) => r.label === 'Extractions')!;
     expect(row.values).toEqual(['Therapeutic extraction']);

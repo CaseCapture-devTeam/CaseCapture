@@ -8,6 +8,7 @@
  */
 import { both, type L10n } from '../schema';
 import type { Inputs } from '../inputs';
+import { parseToothChart } from '../teeth/model';
 
 export type Response = 'normal' | 'exaggerated' | 'lingering' | 'none' | 'unreliable';
 type Proposal = { value: string; reason: L10n };
@@ -35,8 +36,20 @@ export function readableTests(x: Inputs): { key: 'cold' | 'heat' | 'ept'; r: Res
   return out;
 }
 
-/** What the pulp tests and the history point to. `undefined` when there is nothing to base it on, or the tests disagree. */
+/** Does the tooth chart mark THIS tooth as root canal treated? (The tooth is the group's own tooth; the chart is the case's typed tooth-chart input.) */
+export function rootTreated(x: Inputs): boolean {
+  const tooth = Array.isArray(x.tooth) && typeof x.tooth[0] === 'string' ? x.tooth[0] : undefined;
+  if (!tooth || !x.chart || typeof x.chart !== 'object') return false;
+  return parseToothChart(x.chart).teeth[tooth]?.status.includes('rct') ?? false;
+}
+
+/**
+ * What the pulp tests and the history point to. `undefined` when there is nothing to base it on, or the tests disagree.
+ * A tooth the tooth chart marks as root canal treated is "previously treated" (AAE): a pulp that was removed cannot be tested, so a
+ * "no response" there is never read as necrosis.
+ */
 export function proposePulpal(x: Inputs): Proposal | undefined {
+  if (rootTreated(x)) return { value: 'treated', reason: t('the tooth chart marks this tooth as root canal treated (AAE: previously treated; pulp tests do not apply)', 'مخطط الأسنان يحدد هذا السن معالجًا لبيًا (AAE: معالج سابقًا؛ ولا تنطبق اختبارات اللب)') };
   if (str(x.control) === 'none') return undefined; // the control tooth did not respond: no reading can be trusted
   const tests = readableTests(x);
   if (!tests.length) return undefined;
@@ -82,6 +95,8 @@ export function proposePeriapical(x: Inputs): Proposal | undefined {
   if (soft === 'swelling' && (tender.length || str(x.spont) === 'yes')) {
     return { value: 'aaa', reason: t('swelling with pain or tenderness (AAE: acute apical abscess shows spontaneous pain, tenderness to pressure and swelling)', 'تورم مع ألم أو إيلام (AAE: الخراج الذروي الحاد يظهر بألم تلقائي وإيلام للضغط وتورم)') };
   }
+  // Swelling with no pain or tenderness recorded is not enough for an abscess, and an "asymptomatic" periodontitis cannot sit beside a swelling: nothing is proposed.
+  if (soft === 'swelling') return undefined;
   if (tender.length) {
     return { value: 'sap', reason: t(`painful on ${tenderEn} (AAE: symptomatic apical periodontitis gives a painful response to biting, percussion or palpation)`, `ألم عند ${tenderAr} (AAE: التهاب الذروة مع أعراض يعطي ألمًا عند العض أو القرع أو الجس)`) };
   }

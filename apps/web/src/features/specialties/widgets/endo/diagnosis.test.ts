@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { proposeOutcome, proposePeriapical, proposePulpal, readableTests, testsDisagree } from './diagnosis';
+import { proposeOutcome, proposePeriapical, proposePulpal, readableTests, rootTreated, testsDisagree } from './diagnosis';
 
 const pulp = (x: Record<string, unknown>) => proposePulpal(x);
 
@@ -51,7 +51,25 @@ describe('suggested pulpal diagnosis from the pulp tests (AAE terminology)', () 
     expect(pulp({ cold: 'normal' })!.reason.en).toBe('cold responded normally');
   });
 
-  it('never suggests asymptomatic irreversible pulpitis, previously treated or previously initiated', () => {
+  it('a tooth the tooth chart marks as root canal treated is “previously treated”, never necrosis, whatever the tests say', () => {
+    const chart = { teeth: { '36': { status: ['rct'] }, '46': { status: ['caries'] } } };
+    const treated = pulp({ tooth: ['36'], chart, cold: 'none', ept: 'none', control: 'normal' })!;
+    expect(treated.value).toBe('treated');
+    expect(treated.reason.en).toContain('root canal treated');
+    expect(treated.reason.ar).toMatch(/[؀-ۿ]/);
+    expect(pulp({ tooth: ['36'], chart })!.value).toBe('treated'); // even with no test at all
+    expect(pulp({ tooth: ['36'], chart, cold: 'lingering', control: 'none' })!.value).toBe('treated');
+    // another tooth, a tooth with another status, no chart, or no tooth: as before
+    expect(pulp({ tooth: ['46'], chart, cold: 'none', control: 'normal' })!.value).toBe('necrosis');
+    expect(pulp({ tooth: ['16'], chart, cold: 'none', control: 'normal' })!.value).toBe('necrosis');
+    expect(pulp({ cold: 'none', control: 'normal' })!.value).toBe('necrosis');
+    expect(pulp({ tooth: ['36'], cold: 'none', control: 'normal' })!.value).toBe('necrosis');
+    expect(rootTreated({ tooth: ['36'], chart })).toBe(true);
+    expect(rootTreated({ tooth: ['36'], chart: 'garbage' })).toBe(false);
+    expect(rootTreated({ tooth: [], chart })).toBe(false);
+  });
+
+  it('never suggests asymptomatic irreversible pulpitis, or previously initiated, from the tests alone', () => {
     const values = new Set<string>();
     for (const cold of [undefined, 'normal', 'exaggerated', 'lingering', 'none', 'unreliable']) for (const ept of [undefined, 'normal', 'none']) for (const spont of [undefined, 'yes', 'no']) {
       const p = pulp({ cold, ept, spont, control: 'normal' });
@@ -78,6 +96,15 @@ describe('suggested periapical diagnosis from the findings', () => {
     // swelling with nothing else: not enough to say
     expect(per({ soft: 'swelling' })).toBeUndefined();
     expect(per({ soft: 'swelling', percussion: 'normal', palpation: 'normal' })).toBeUndefined();
+  });
+
+  it('swelling is never beside “asymptomatic apical periodontitis”: with no pain or tenderness nothing is proposed', () => {
+    expect(per({ soft: 'swelling', percussion: 'normal', palpation: 'normal', pai: '4' })).toBeUndefined();
+    expect(per({ soft: 'swelling', percussion: 'normal', pai: '5' })).toBeUndefined();
+    expect(per({ soft: 'swelling', pai: '4' })).toBeUndefined();
+    expect(per({ soft: 'swelling', percussion: 'tender', pai: '4' })!.value).toBe('aaa');
+    expect(per({ soft: 'sinus', percussion: 'normal', pai: '4' })!.value).toBe('caa');
+    expect(per({ soft: 'none', percussion: 'normal', pai: '4' })!.value).toBe('aap');
   });
 
   it('tender to percussion, palpation or biting → symptomatic apical periodontitis, naming what hurt', () => {

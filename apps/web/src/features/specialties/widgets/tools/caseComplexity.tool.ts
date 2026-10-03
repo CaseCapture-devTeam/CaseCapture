@@ -225,7 +225,7 @@ const OTHER_PTS = typedPoints(
   'Other',
   'Other points counted by you',
   'نقاط أخرى تحسبها أنت',
-  'The sheet’s “other” list: missing teeth (1 point each, 2 if congenital), supernumerary teeth 1, impacted teeth 2, ankylosis 2, odd tooth shape or size 2, transposition 2, midline difference of 3 mm or more 2, generalized spacing 2, a gap over 2 mm between the upper central incisors 2, skeletal asymmetry treated without surgery 3.',
+  'The sheet’s “other” list: missing teeth (1 point each, 2 if congenital), supernumerary teeth 1, impacted teeth 2, ankylosis 2, odd tooth shape or size 2, transposition 2, midline difference of 3 mm or more 2, generalized spacing 2, a gap of 2 mm or more between the upper central incisors 2 (the sheet reads “≥ 2.0 mm”), skeletal asymmetry treated without surgery 3.',
 );
 
 const COUNTED: ComputedField = {

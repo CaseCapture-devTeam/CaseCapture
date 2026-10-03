@@ -12,7 +12,6 @@ import { pagesBySet } from './setPages';
 /** Labels the specialty's problem columns / plan rows are matched by (case-insensitive). */
 const DENTAL = 'Dental';
 const PATHOLOGY = 'Pathology';
-const EXTRACTIONS = 'Extractions';
 
 /* ============================================================ orthodontic analysis (clinical / study model) */
 
@@ -120,7 +119,8 @@ const OVERBITE_PCT: NumberField = {
 /** Crowding (+) / spacing (−) per arch, in millimetres of space needed or left over. */
 const crowdingBands = (arch: 'Upper' | 'Lower'): readonly Band[] => [
   // Common clinical grading: mild 1–4 mm, moderate 4–8 mm, severe 8 mm or more. Spacing is the same scale, negative.
-  { when: { gte: 8 }, label: both('Severe crowding', 'ازدحام شديد (Severe crowding)'), tone: 'flag', suggest: [problem(DENTAL, `${arch} crowding`), finding('Crowding', true), plan(EXTRACTIONS, 'Therapeutic extraction')] },
+  // No extraction chip from the size alone: whether to extract is the dentist's decision (it also depends on growth, profile, anchorage and the Tanaka-Johnston estimate).
+  { when: { gte: 8 }, label: both('Severe crowding', 'ازدحام شديد (Severe crowding)'), tone: 'flag', suggest: [problem(DENTAL, `${arch} crowding`), finding('Crowding', true)] },
   { when: { gte: 4, lt: 8 }, label: both('Moderate crowding', 'ازدحام متوسط (Moderate crowding)'), tone: 'high', suggest: [problem(DENTAL, `${arch} crowding`), finding('Crowding')] },
   { when: { gte: 1, lt: 4 }, label: both('Mild crowding', 'ازدحام خفيف (Mild crowding)'), tone: 'high', suggest: [problem(DENTAL, `${arch} crowding`), finding('Crowding')] },
   { when: { gt: -1, lt: 1 }, label: both('Well aligned', 'اصطفاف جيد'), tone: 'normal' },
@@ -150,7 +150,7 @@ const CROWDING_L: NumberField = {
 };
 
 const midlineBands: readonly Band[] = [
-  // Common acceptability limit: a dental midline within 2 mm of the reference is accepted.
+  // The app's own acceptability limit: a dental midline within 2 mm of the reference is accepted (the ABO sheet's 3 mm is an inter-arch score threshold, not this).
   { when: { gt: 2 }, label: both('Midline shift', 'انحراف الخط الوسطي (Midline shift)'), tone: 'high', suggest: [problem(DENTAL, 'Midline shift'), finding('Midline shift')] },
   { when: { lte: 2 }, label: both('Midline acceptable (2 mm or less)', 'الخط الوسطي مقبول (حتى 2 مم)'), tone: 'normal' },
 ];
@@ -167,7 +167,7 @@ const MIDLINE_U: NumberField = {
   min: 0,
   max: 15,
   step: 0.5,
-  source: 'Common acceptability limit of 2 mm (e.g. ABO discrepancy index)',
+  source: 'The app’s own acceptability limit of 2 mm (a widely used rule of thumb). Not the ABO Discrepancy Index: that scores a dental midline discrepancy BETWEEN the arches from 3 mm or more (2 points), which is a different measure',
   bands: midlineBands,
 };
 const MIDLINE_U_SIDE: SelectField = { kind: 'select', key: 'midlineUSide', abbr: 'U side', label: both('Upper midline: shifted to', 'الخط الوسطي العلوي منحرف إلى'), options: sideOptions };
@@ -357,7 +357,7 @@ export const tool: ClinicalTool = schemaTool({
       overjet: 'Textbooks give the upper limit of normal as 2, 3, 3.5 or 4 mm; the IOTN limit (3.5 mm) is used.',
       overbite: 'Textbooks quote 2–4 mm or 1–3 mm; 1–4 mm is used so borderline readings are not flagged.',
       crowdingU: 'Grading bands (1 / 4 / 8 mm) are the common clinical ones; there is no single published standard.',
-      midlineU: 'The 2 mm limit is a widely used acceptability limit, not a diagnostic threshold.',
+      midlineU: 'The 2 mm limit is the app’s own rule of thumb (widely used), not a diagnostic threshold and not the ABO Discrepancy Index line (which scores a midline difference between the arches from 3 mm).',
       spee: 'Andrews describes a flat to slight curve; 2 mm is used as the limit of "usual".',
       boltonAnterior: 'Bolton ratios are clinically significant beyond about 2 SD; readings between 1 and 2 SD are shown as mild.',
     },

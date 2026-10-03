@@ -84,7 +84,7 @@ describe('DC/TMD joint proposals', () => {
     expect(proposeDisc({ ...base, lockClosed: 'none' }, 'R')?.value).toBe('ddr');
   });
 
-  it('a persistent lock rules out “with reduction”; the opening decides “with” or “without” limited opening, at 40 mm', () => {
+  it('a persistent lock (the DC/TMD says it “precludes” disc displacement with reduction) rules out “with reduction”; the opening decides “with” or “without” limited opening, at 40 mm', () => {
     const base = { noiseHistory: 'yes', clickMovesR: ['open', 'close'], lockClosed: 'persistent', lockSide: 'right' };
     expect(proposeDisc({ ...base, assisted: 39 }, 'R')?.value).toBe('ddwoLimited');
     expect(proposeDisc({ ...base, assisted: 39.9 }, 'R')?.value).toBe('ddwoLimited');

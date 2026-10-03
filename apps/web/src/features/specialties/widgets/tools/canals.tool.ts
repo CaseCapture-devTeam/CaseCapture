@@ -442,7 +442,8 @@ const PULPAL_DX: ProposalField = {
     'This is the one diagnosis control. A case saved before the tests were added keeps its old pulpal diagnosis (stored under `pulpal`, now hidden): it shows here as the dentist’s own choice and is printed from here.',
     'Suggested only; the stored value is the dentist’s choice. If the control tooth did not respond, or the readable tests disagree (some respond, some do not), nothing is suggested.',
     'Order of the rules: every readable test gives no response → pulp necrosis (the reason says whether the control tooth was normal); a lingering response, or pain without a stimulus → symptomatic irreversible pulpitis; an exaggerated response that stops at once → reversible pulpitis; all normal → normal pulp.',
-    'Never suggested: asymptomatic irreversible pulpitis, previously treated, previously initiated (they come from the history and the radiograph, not from the tests).',
+    'A tooth the tooth chart marks as root canal treated is proposed as “previously treated” (AAE) and never as pulp necrosis: the pulp was removed, so “no response” means nothing.',
+    'Never suggested: asymptomatic irreversible pulpitis, previously initiated (they come from the history and the radiograph, not from the tests); “previously treated” only from the tooth chart.',
   ],
   options: PULPAL.options,
   inputs: {
@@ -451,6 +452,8 @@ const PULPAL_DX: ProposalField = {
     ept: { key: 'eptTest', type: 'choice', optional: true },
     spont: { key: 'spontaneous', type: 'choice', optional: true },
     control: { key: 'controlResponse', type: 'choice', optional: true },
+    tooth: { key: 'tooth', type: 'teeth', optional: true },
+    chart: { tool: 'teeth', key: 'chart', type: 'toothChart', optional: true },
   },
   propose: (x) => proposePulpal(x),
 };
@@ -464,7 +467,7 @@ const PERIAPICAL_DX: ProposalField = {
   docRules: [
     'This is the one diagnosis control. A case saved before the tests were added keeps its old periapical diagnosis (stored under `periapical`, now hidden): it shows here as the dentist’s own choice and is printed from here.',
     'Suggested only; the stored value is the dentist’s choice.',
-    'Order of the rules: a sinus tract → chronic apical abscess; swelling with pain or tenderness → acute apical abscess; tender to percussion, palpation or biting → symptomatic apical periodontitis; PAI 3 or more with no tenderness → asymptomatic apical periodontitis; not tender, PAI 2 or less (if given), no swelling → normal apical tissues.',
+    'Order of the rules: a sinus tract → chronic apical abscess; swelling with pain or tenderness → acute apical abscess; swelling with neither → nothing proposed (never “asymptomatic apical periodontitis” beside a swelling); tender to percussion, palpation or biting → symptomatic apical periodontitis; PAI 3 or more with no tenderness → asymptomatic apical periodontitis; not tender, PAI 2 or less (if given), no swelling → normal apical tissues.',
     'Never suggested: condensing osteitis (a radiographic judgement).',
   ],
   options: PERIAPICAL.options,

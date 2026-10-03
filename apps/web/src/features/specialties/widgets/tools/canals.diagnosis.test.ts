@@ -3,6 +3,7 @@ import { interpret, parseWidgetData, suggestions, toTable } from '../schema';
 import { schemaShape } from '../schemaKeys';
 import { canalPages } from '../repeatPages';
 import { describeSections } from '../normsKit';
+import { readContextFor } from '../registry';
 import { CANALS_SCHEMA, TOOTH_FIELDS } from './canals.tool';
 
 describe('endo: one diagnosis control; the first version’s keys are hidden but kept', () => {
@@ -46,5 +47,21 @@ describe('endo: one diagnosis control; the first version’s keys are hidden but
     const labels = describeSections('canals', [{ fields: TOOTH_FIELDS }]).map((r) => r.measure);
     expect(labels.filter((m) => m === 'Pulpal diagnosis')).toHaveLength(1);
     expect(labels.filter((m) => m === 'Periapical diagnosis')).toHaveLength(1);
+  });
+});
+
+describe('endo: a tooth the tooth chart marks as root canal treated is not proposed as necrotic', () => {
+  const group = { id: 'a', tooth: ['36'], coldTest: 'none', eptTest: 'none', controlResponse: 'normal', softTissue: 'swelling', percussion: 'normal', paiPre: '4' };
+  const withChart = (status: string[]) => readContextFor({ patient: {}, widgets: { teeth: { teeth: { '36': { status } } } } } as never);
+
+  it('through the real schema and the case’s tooth chart: previously treated, and no “asymptomatic” beside a swelling', () => {
+    const treated = interpret(CANALS_SCHEMA, { teeth: [group] }, withChart(['rct'])).groups.teeth[0].fields;
+    expect(treated.pulpalDx.proposal?.suggested?.value).toBe('treated');
+    expect(treated.pulpalDx.proposal?.suggested?.reason.en).toContain('root canal treated');
+    expect(treated.periapicalDx.proposal?.suggested).toBeUndefined();
+    const untreated = interpret(CANALS_SCHEMA, { teeth: [group] }, withChart(['caries'])).groups.teeth[0].fields;
+    expect(untreated.pulpalDx.proposal?.suggested?.value).toBe('necrosis');
+    const noChart = interpret(CANALS_SCHEMA, { teeth: [group] }).groups.teeth[0].fields;
+    expect(noChart.pulpalDx.proposal?.suggested?.value).toBe('necrosis');
   });
 });

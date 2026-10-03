@@ -275,10 +275,10 @@ describe('jaw joint exam (DC/TMD)', () => {
     check('tmdExam', 'assisted', [[39, 'Under 40 mm: limited-opening criterion of the DC/TMD', 'flag'], [40, '40 mm or more', 'normal']]);
   });
 
-  it('lateral movements under 7 mm and protrusive under 6 mm are reduced', () => {
+  it('lateral and protrusive movements under 7 mm are reduced (the DC/TMD line)', () => {
     check('tmdExam', 'lateralR', [[6, 'Reduced (under 7 mm)', 'low'], [7, '7 mm or more', 'normal']]);
     check('tmdExam', 'lateralL', [[6, 'Reduced (under 7 mm)', 'low'], [7, '7 mm or more', 'normal']]);
-    check('tmdExam', 'protrusive', [[5, 'Reduced (under 6 mm)', 'low'], [6, '6 mm or more', 'normal']]);
+    check('tmdExam', 'protrusive', [[6, 'Reduced (under 7 mm)', 'low'], [7, '7 mm or more', 'normal']]);
   });
 
   it('pain score: 0 none, 1–4 mild, 5–6 moderate, 7–10 severe', () => {

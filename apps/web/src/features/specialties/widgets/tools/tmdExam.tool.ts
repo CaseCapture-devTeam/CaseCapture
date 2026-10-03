@@ -19,9 +19,9 @@ export const TMD = {
   opening: { limited: 35, borderline: 40 },
   /** Assisted opening (mm): under this is the limited-opening criterion of the DC/TMD. */
   assistedLimited: 40,
-  /** Lateral and protrusive movements (mm): under these is reduced. */
+  /** Lateral and protrusive movements (mm): under these is reduced. Both are the DC/TMD cut-off of 7 mm (Schiffman 2014, Table 2: contralateral and protrusive movements under or at least 7 mm). */
   lateralMin: 7,
-  protrusiveMin: 6,
+  protrusiveMin: 7,
   /** Numeric rating scale for pain. */
   pain: { mildTo: 4, moderateTo: 6 },
 } as const;
@@ -50,7 +50,8 @@ const excursion = (key: string, abbr: string, label: string, ar: string, min: nu
   max: 25,
   step: 1,
   decimals: 0,
-  source: 'Okeson, Management of Temporomandibular Disorders and Occlusion, 8th ed. 2019',
+  source: `${DCTMD}, Table 2 (the 7 mm contralateral / protrusive line of the disc displacement criteria; not Okeson, whose textbook value was not checked)`,
+  docRules: [`The line is the DC/TMD one: a contralateral or protrusive movement under 7 mm is part of the criteria for disc displacement without reduction, and 7 mm or more is the other side of that line (Schiffman 2014, Table 2). It is a criterion line, not a population norm: textbooks quote other averages (about 8 mm lateral is often cited; I did not verify that figure, so it is not used).`],
   bands: [
     { when: { lt: min }, label: both(`Reduced (under ${min} mm)`, `منخفضة (أقل من ${min} مم)`), tone: 'low' },
     { when: { gte: min }, label: both(`${min} mm or more`, `${min} مم فأكثر`), tone: 'normal' },
@@ -436,7 +437,7 @@ const DX_FIELDS: ProposalField[] = [
     'Needs: pain in the jaw, temple or ear that changes with jaw use (history), and familiar pain in the joint of this side on palpation of the lateral pole or on opening, lateral or protrusive movement (examination).',
   ]),
   ...bySide('dxDisc', 'Disc displacement diagnosis (DC/TMD)', 'تشخيص انزياح القرص (DC/TMD)', DISC_OPTIONS, proposeDisc, [
-    'Disc displacement with reduction: joint noise in the history and the click pattern on examination; ruled out by a history of persistent locking that interfered with chewing. Without imaging: sensitivity 0.34, specificity 0.92 (imaging is the reference).',
+    'Disc displacement with reduction: joint noise in the history and the click pattern on examination. The DC/TMD (Table 3) says a history of prior locking in the closed position coupled with interference in mastication precludes this diagnosis; the app then proposes “without reduction” instead (when the side and the assisted opening are recorded) and otherwise proposes nothing. Without imaging: sensitivity 0.34, specificity 0.92 (imaging is the reference).',
     'With intermittent locking: the same, plus brief locking that unlocks in the last 30 days. Without imaging: sensitivity 0.38, specificity 0.98.',
     `Without reduction: history of a persistent lock that interfered with eating, plus assisted opening under ${T.assistedLimited} mm (with limited opening; sensitivity 0.80, specificity 0.97) or ${T.assistedLimited} mm or more (without limited opening; sensitivity 0.54, specificity 0.79). The side comes from “Side of the closed lock”.`,
   ]),
@@ -524,7 +525,7 @@ export const tool: ClinicalTool = schemaTool({
         rule('the same, with pain felt outside the palpated muscle', 'Proposes myofascial pain with referral', '', ['Problem · Diagnosis (DC/TMD): Myofascial pain with referral', 'Plan · Diagnosis: Myofascial pain with referral']),
         rule('pain history as above; familiar pain in a masseter or temporalis on opening only (not on palpation)', 'Proposes myalgia (type not specified)', '', ['Problem · Diagnosis (DC/TMD): Myalgia', 'Plan · Diagnosis: Myalgia']),
         rule('pain history as above; familiar pain in the joint of the side on lateral pole palpation or on jaw movement', 'Proposes arthralgia', '', ['Problem · Diagnosis (DC/TMD): Arthralgia', 'Plan · Diagnosis: Arthralgia']),
-        rule('joint noise in the history; click on opening AND closing, OR on opening or closing plus lateral or protrusive movement; no history of persistent locking', 'Proposes disc displacement with reduction', '', ['Problem · Diagnosis (DC/TMD): Disc displacement with reduction', 'Plan · Diagnosis: Disc displacement with reduction']),
+        rule('joint noise in the history; click on opening AND closing, OR on opening or closing plus lateral or protrusive movement; no history of persistent locking (the DC/TMD says such a lock “precludes” this diagnosis)', 'Proposes disc displacement with reduction', '', ['Problem · Diagnosis (DC/TMD): Disc displacement with reduction', 'Plan · Diagnosis: Disc displacement with reduction']),
         rule('the same, with a history of brief locking that unlocks', 'Proposes disc displacement with reduction with intermittent locking', '', ['Problem · Diagnosis (DC/TMD): Disc displacement with reduction and intermittent locking']),
         rule(`persistent lock that interfered with eating, on the stated side, assisted opening < ${TMD.assistedLimited} mm`, 'Proposes disc displacement without reduction with limited opening', '', ['Problem · Diagnosis (DC/TMD): Disc displacement without reduction']),
         rule(`the same, assisted opening ≥ ${TMD.assistedLimited} mm`, 'Proposes disc displacement without reduction without limited opening', '', ['Problem · Diagnosis (DC/TMD): Disc displacement without reduction']),
@@ -538,7 +539,7 @@ export const tool: ClinicalTool = schemaTool({
       ]),
     ],
     confirm: [
-      { item: 'Opening and movement limits', question: 'Unassisted opening under 35 mm limited, 35–40 borderline; assisted under 40 mm (DC/TMD); lateral under 7 mm and protrusive under 6 mm reduced. Agree?' },
+      { item: 'Opening and movement limits', question: 'Unassisted opening under 35 mm limited, 35–40 borderline; assisted under 40 mm (DC/TMD); lateral and protrusive under 7 mm reduced (the DC/TMD line of Schiffman 2014, Table 2; the earlier 6 mm protrusive limit, cited to Okeson, was not verified and is gone). Agree?' },
       { item: 'Pain bands', question: 'Pain 1–4 mild, 5–6 moderate, 7–10 severe (Serlin 1995). Agree?' },
       { item: 'DC/TMD decision rules', question: 'The app proposes the Axis I diagnoses (myalgia and its types, arthralgia, headache attributed to TMD, disc displacement with and without reduction, degenerative joint disease, subluxation) from the history and examination items, following the published DC/TMD criteria (Schiffman 2014, Tables 2 and 3). The dentist always confirms. Do you agree with every rule in the table “Proposed diagnoses: the decision rules”?' },
       { item: 'DC/TMD wording and licence', question: 'The items are in our own words, not the official DC/TMD questionnaire text. INfORM says the DC/TMD may be reproduced and translated without permission if the wording is not changed, but the journal copy of the article carries a Quintessence copyright notice. Keep our own words (recommended), or use the official English and Arabic text?' },
