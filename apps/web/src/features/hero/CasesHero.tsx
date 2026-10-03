@@ -96,8 +96,8 @@ export function greetParts(greet: string, doctor: string, ar: boolean): { greet:
  * greeting itself is the h1). From 768px up the top is ONE row: logo mark, name, invite chip, New case. On a phone it is two: logo
  * mark, name and the sync and bell cluster; then, right under the name, the white New case button with the invite chip beside it.
  * The greeting ("Good morning,") is not drawn; it stays in the page for screen readers (a visually hidden prefix inside the h1). The
- * smart line (one nudge under the top) is switched off, see `SHOW_SMART_LINE`. Then ONE "Case balance" row (the number the dentist can
- * spend, a quiet line saying where it comes from, and the "+ Add cases" pill; see `BalanceRow`) and the rewards box (level, streak,
+ * smart line (one nudge under the top) is switched off, see `SHOW_SMART_LINE`. Then ONE balance row (the big number, a button that opens the "Your case balance" pop-up, and the "+ Add cases" pill; see
+ * `BalanceRow`) and the rewards box (level, streak,
  * medals, new gifts), side by side from 768px up. On the Plans page (`variant="plans"`) there is no greeting and no smart line: the top
  * is the balance row. Works from the licence card on this device (no network call of its own), so it is right offline too.
  * `onSeePlans` is where a free-trial dentist with several plans to compare lands from "Add cases" (the Plans page itself scrolls to them).
@@ -185,7 +185,7 @@ export function CasesHero({
           <div data-testid="hero-top">
             <div className="flex items-center gap-x-2">
               <span aria-hidden="true" data-testid="hero-logo" className="shrink-0">
-                <BrandLogo variant="full" tone="onDark" className="!h-6 w-auto max-w-none" />
+                <BrandLogo variant="full" tone="onDark" className="!h-8 w-auto max-w-none" />
               </span>
               <PhoneStatus tone="onDark" className="ms-auto -me-2.5" />
             </div>
@@ -203,7 +203,7 @@ export function CasesHero({
           <div data-testid="hero-top">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span aria-hidden="true" data-testid="hero-logo" className="shrink-0">
-                <BrandLogo variant="full" tone="onDark" className="!h-9 w-auto max-w-none sm:!h-10" />
+                <BrandLogo variant="full" tone="onDark" className="!h-12 w-auto max-w-none" />
               </span>
               <div className="ms-auto flex shrink-0 items-center gap-x-3">
                 <InviteChip compact={narrow} className="shrink-0" />
@@ -240,7 +240,7 @@ export function CasesHero({
             )}
             data-testid="hero-body"
           >
-            <BalanceRow model={model} compact={phone} pulse={pulse} onAdd={addCases} />
+            <BalanceRow model={model} compact={phone} pulse={pulse} onAdd={addCases} {...(onSeePlans ? { onSeePlans } : {})} />
             {rewards && <RewardsBox compact={phone} model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} onGotIt={acknowledgeGifts} />}
           </div>
         </>

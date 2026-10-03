@@ -106,7 +106,7 @@ function FullRewards({ model, gifts, glow, shineMedal, onGotIt }: RewardsProps) 
 
 /**
  * The phone form: one slim row (trophy, level name, a small flexible bar, "8/25", a tiny flame and the streak, a chevron) that
- * opens like an accordion to the next-reward line, the streak, the medals and the gifts earned. Collapsed by default and
+ * opens like an accordion to the next-reward line, the streak, the medals and the gifts earned. Open by default and
  * remembered on the device. While there is a new gift, a new medal or an almost-there level it opens and glows by itself, so
  * a gift is never hidden behind a tap.
  */

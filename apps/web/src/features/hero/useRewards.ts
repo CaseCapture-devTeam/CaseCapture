@@ -95,12 +95,12 @@ export const ALMOST_SEEN_KEY = 'hero.almostSeen';
 const ALMOST_SHOW_MS = 4_000;
 
 /**
- * The phone's rewards row is an accordion: collapsed by default and remembered. It opens by itself while something worth seeing
+ * The phone's rewards row is an accordion: open by default (the box has room now) and remembered, so a saved "closed" stays closed. It opens by itself while something worth seeing
  * is there (a new gift, a new medal, or an "almost there" level pointed out for the first time) so a gift is never hidden behind
  * a tap; after "Got it" it goes back to the dentist's own choice. `almostKey` names the next level while it is almost reached.
  */
 export function useRewardsOpen(giftsTotal: number, shineMedal: number | null, almostKey: string | null) {
-  const stored = useLiveQuery(() => kvGet<boolean>(REWARDS_OPEN_KEY, false), [], undefined);
+  const stored = useLiveQuery(() => kvGet<boolean>(REWARDS_OPEN_KEY, true), [], undefined);
   const almostSeen = useLiveQuery(() => kvGet<string | null>(ALMOST_SEEN_KEY, null), [], undefined);
   const newAlmost = almostKey !== null && almostSeen !== undefined && almostSeen !== almostKey;
   const [auto, setAuto] = useState(false);
@@ -122,7 +122,7 @@ export function useRewardsOpen(giftsTotal: number, shineMedal: number | null, al
     return () => window.clearTimeout(id);
   }, [newAlmost, almostKey]);
 
-  const open = (stored ?? false) || auto;
+  const open = (stored ?? true) || auto;
   const toggle = useCallback(() => {
     setAuto(false);
     void kvSet(REWARDS_OPEN_KEY, !open);
