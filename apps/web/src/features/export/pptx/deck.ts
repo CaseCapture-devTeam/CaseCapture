@@ -599,10 +599,11 @@ function renderEntry(ctx: DeckContext, t: Target, e: SlideEntry) {
     case 'record': return recordSlide(ctx, t, e.title, e.ref!, e.id === 'record:final' ? ctx.L.framesFinal : ctx.L.framesDuring);
     case 'widget': {
       // a widget makes one slide, or several (a slide per tooth, per site, per arch)
-      widgetPages(ctx, e.ref!).forEach((p, i) => {
+      // (worked out once for the entry, then each page is drawn)
+      widgetPages(ctx, e.ref!).forEach((p) => {
         const s = baseSlide(ctx, t);
         header(ctx, s, pageTitle(e.title, p), ctx.c.patient.name || '');
-        renderWidgetSlide(ctx, s, e.ref!, i);
+        renderWidgetSlide(ctx, s, p);
         footerBar(ctx, s);
       });
       return;

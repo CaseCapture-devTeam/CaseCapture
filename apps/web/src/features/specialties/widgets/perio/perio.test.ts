@@ -23,7 +23,7 @@ import {
   type SiteIndex,
 } from './model';
 import { summarizePerio, pct } from './summary';
-import { assessPerio, perioSuggestions } from './staging';
+import { assessPerio, hasNonAdjacent, perioSuggestions } from './staging';
 import { perioArchSvg } from './printSvg';
 import { archRows, perioContext, perioImages, summaryRows, summaryTable } from './table';
 
@@ -308,13 +308,14 @@ describe('periodontitis stage: only as far as the data honestly goes', () => {
   const teeth = ['16', '26'];
   const stageOf = (d: PerioChartData) => assessPerio(d, teeth).stage;
 
-  it('with no recession it says it needs CAL or bone-loss data and picks no stage, and offers no stage chip', () => {
+  it('with no margin positions and no bone loss it says what it needs and picks no stage, and offers no stage chip', () => {
     const d = two({});
     const a = assessPerio(d, teeth);
     expect(a.caseDefinition).toBe('needsCal');
     expect(a.stage.state).toBe('needsData');
     expect(a.stage.stage).toBeUndefined();
-    expect(a.stage.text.en).toBe('Stage: needs CAL or bone-loss data');
+    expect(a.stage.text.en).toBe(PERIO_WORDS.stageNeedsData.en);
+    expect(a.stage.text.en).toContain('probing depth alone is not enough');
     expect(a.chips.map((c) => c.text).filter((t) => /Stage/.test(t))).toEqual([]);
   });
 
@@ -334,20 +335,30 @@ describe('periodontitis stage: only as far as the data honestly goes', () => {
       expect(a.attachment.complete).toBe(true);
       expect(a.stage, `PD ${inter} + rec ${rec}`).toMatchObject({ state: 'derived', stage: n });
     }
-    expect(stageOf(two({ inter: 3, rec: 0 })).text.en).toBe('Stage II (greatest estimated interdental attachment loss 3 mm)');
+    expect(stageOf(two({ inter: 3, rec: 0 })).text.en).toBe('Stage II (greatest estimated interdental attachment loss 3 mm, from probing depth plus the margin position entered)');
+    expect(stageOf(two({ inter: 3, rec: 0 })).basis).toBe('cal');
   });
 
   it('the case definition needs 2 teeth with a buccal / oral site of 4 mm or more and CAL of 3 mm or more', () => {
     expect(assessPerio(two({ rec: 0 }), teeth).caseDefinition).toBe('met');
-    expect(assessPerio(two({ rec: 0, mid: 3 }), teeth).caseDefinition).toBe('none'); // no pockets
-    const oneOnly = chart({ '16': { pd: [3, 5, 3, 3, 3, 3], recB: 0, recL: 0 }, '26': { pd: [3, 3, 3, 3, 3, 3], recB: 0, recL: 0 } });
+    // no pocket and a margin above the CEJ: no attachment loss at all, so no case and no stage
+    expect(assessPerio(two({ rec: -3, mid: 3 }), teeth).caseDefinition).toBe('none');
+    // one tooth only: neither arm (the buccal arm needs two teeth, the interdental arm two non-adjacent teeth)
+    const oneOnly = chart({ '16': { pd: [3, 5, 3, 3, 3, 3], recB: 0, recL: 0 }, '26': { pd: [3, 3, 3, 3, 3, 3], recB: -3, recL: -3 } });
     expect(assessPerio(oneOnly, teeth).caseDefinition).toBe('none');
     const lingual = chart({ '16': { pd: [3, 3, 3, 3, 4, 3], recB: 0, recL: 0 }, '26': { pd: [3, 3, 3, 3, 4, 3], recB: 0, recL: 0 } });
     expect(assessPerio(lingual, teeth).caseDefinition).toBe('met'); // the oral site counts too
-    // pockets on 2 teeth, recession entered on all of them, but the loss is not 3 mm: not met (a pseudo-pocket)
-    const pseudo = chart({ '16': { pd: [3, 4, 3, 3, 3, 3], recB: 0, recL: 0 }, '26': { pd: [3, 4, 3, 3, 3, 3], recB: 0, recL: 0 } });
-    expect(assessPerio(pseudo, teeth).caseDefinition).toBe('met'); // 4 + 0 is 4 mm of loss
-    expect(assessPerio(pseudo, teeth).stage.state).toBe('derived');
+    // pockets on 2 teeth with the margin 2 mm above the CEJ: a pseudo-pocket, the loss is under 3 mm and interdental loss is only 1 mm at the pocket site
+    const pseudo = chart({ '16': { pd: [3, 4, 3, 3, 3, 3], recB: -2, recL: -3 }, '26': { pd: [3, 4, 3, 3, 3, 3], recB: -2, recL: -3 } });
+    expect(assessPerio(pseudo, teeth).attachment.maxCal).toBe(1);
+    expect(assessPerio(pseudo, ['16', '26']).caseDefinition).toBe('met'); // 1 mm of interdental loss at two non-adjacent teeth: the interdental arm
+    const healthy = chart({ '16': { pd: [3, 4, 3, 3, 3, 3], recB: -3, recL: -3 }, '26': { pd: [3, 4, 3, 3, 3, 3], recB: -3, recL: -3 } });
+    expect(assessPerio(healthy, teeth).caseDefinition).toBe('notMet');
+    expect(assessPerio(healthy, teeth).stage.state).toBe('notApplicable');
+    expect(assessPerio(healthy, teeth).stage.text.en).toBe(PERIO_WORDS.noCaseDefinition.en);
+    const deep = chart({ '16': { pd: [3, 4, 3, 3, 3, 3], recB: 0, recL: 0 }, '26': { pd: [3, 4, 3, 3, 3, 3], recB: 0, recL: 0 } });
+    expect(assessPerio(deep, teeth).caseDefinition).toBe('met'); // 4 + 0 is 4 mm of loss
+    expect(assessPerio(deep, teeth).stage.state).toBe('derived');
   });
 
   it('a margin that is not entered is unknown, never assumed to be 0: partial recession gives only “at least”, with no chip', () => {
@@ -584,5 +595,126 @@ describe('rows for slides and the web page', () => {
     expect(Object.keys(perioImages({ teeth: { '16': { pd: [3] } } }, 'en', c))).toEqual(['perioChart:upper']);
     expect(perioImages(undefined, 'en', c)).toEqual({});
     expect(PERIO_WORDS.title.en).toBe('Periodontal chart');
+  });
+});
+
+describe('periodontitis case definition: the interdental arm and the neighbours rule', () => {
+  const rows = (...fdis: string[]) => Object.fromEntries(fdis.map((f) => [f, { pd: [3, 2, 3, 3, 2, 3], recB: 0, recL: 0 }]));
+  const interdentalOnly = (fdis: string[]) => assessPerio(chart(rows(...fdis)), fdis);
+
+  it('interdental loss at two teeth that are NOT neighbours is a case, with no pocket deeper than 3 mm', () => {
+    const a = interdentalOnly(['16', '26']);
+    expect(a.caseDefinition).toBe('met');
+    expect(a.attachment.interdentalTeeth).toEqual(['16', '26']);
+    expect(interdentalOnly(['14', '16']).caseDefinition).toBe('met'); // a tooth between them
+  });
+
+  it('two neighbouring teeth share one interdental site: not a case on their own (11 and 21 stand next to each other across the midline)', () => {
+    expect(interdentalOnly(['14', '15']).caseDefinition).not.toBe('met');
+    expect(interdentalOnly(['11', '21']).caseDefinition).not.toBe('met');
+    expect(interdentalOnly(['14', '15']).stage.state).toBe('notApplicable');
+    // three teeth in a row: 14 and 16 are not neighbours
+    expect(interdentalOnly(['14', '15', '16']).caseDefinition).toBe('met');
+  });
+
+  it('the neighbours rule helper', () => {
+    expect(hasNonAdjacent(['14', '15'], 2)).toBe(false);
+    expect(hasNonAdjacent(['14', '15', '17'], 2)).toBe(true);
+    expect(hasNonAdjacent(['14', '24'], 2)).toBe(true); // the two upper premolars of different sides
+    expect(hasNonAdjacent(['18', '48'], 2)).toBe(true); // upper and lower rows never touch in this order
+    expect(hasNonAdjacent([], 2)).toBe(false);
+  });
+
+  it('loss under the detectable minimum does not count, and neither does a margin above the CEJ', () => {
+    const none = assessPerio(chart({ '16': { pd: [2, 2, 2, 2, 2, 2], recB: -2, recL: -2 }, '26': { pd: [2, 2, 2, 2, 2, 2], recB: -1, recL: -1 } }), ['16', '26']);
+    expect(none.attachment.maxCal).toBe(1);
+    expect(none.attachment.interdentalTeeth).toEqual(['26']);
+    expect(none.caseDefinition).toBe('none');
+  });
+
+  it('the wording names both arms (English and Arabic)', () => {
+    expect(PERIO_WORDS.caseDefinitionMet.en).toContain('2 or more non-adjacent teeth');
+    expect(PERIO_WORDS.caseDefinitionMet.en).toContain('3 mm or more');
+    expect(PERIO_WORDS.caseDefinitionMet.ar).toContain('متباعدين');
+    expect(PERIO_WORDS.noCaseDefinition.en).toContain('non-adjacent');
+    expect(PERIO_WORDS.noCaseDefinition.ar).toContain('متباعدين');
+  });
+});
+
+describe('periodontitis stage: a healthy margin is not attachment loss, and bone loss stands in for missing margins', () => {
+  const sulcus = (rec?: number, extra: Record<string, unknown> = {}) =>
+    chart(
+      {
+        '16': { pd: [3, 4, 3, 3, 3, 3], ...(rec !== undefined ? { recB: rec, recL: rec } : {}) },
+        '26': { pd: [3, 4, 3, 3, 3, 3], ...(rec !== undefined ? { recB: rec, recL: rec } : {}) },
+      },
+      extra,
+    );
+  const t2 = ['16', '26'];
+
+  it('a margin above the CEJ stops a 3 mm sulcus becoming Stage II', () => {
+    const asCej = assessPerio(sulcus(0), t2);
+    expect(asCej.stage).toMatchObject({ state: 'derived', stage: 2, basis: 'cal' }); // margin truly at the CEJ: 3 mm of loss
+    const covered = assessPerio(sulcus(-2), t2);
+    expect(covered.attachment.maxCal).toBe(1);
+    expect(covered.stage).toMatchObject({ state: 'derived', stage: 1, basis: 'cal' });
+    const fullyCovered = assessPerio(sulcus(-3), t2);
+    expect(fullyCovered.attachment.maxCal).toBe(0);
+    expect(fullyCovered.caseDefinition).toBe('notMet');
+    expect(fullyCovered.stage.state).toBe('notApplicable');
+  });
+
+  it('with no margin positions the stage comes from the radiographic bone loss: under 15 = I, 15 to 33 = II, above 33 = III', () => {
+    for (const [bone, n] of [[0, 1], [14, 1], [15, 2], [33, 2], [34, 3], [60, 3]] as const) {
+      const a = assessPerio(sulcus(undefined, { boneLossPct: bone }), t2);
+      expect(a.attachment.complete, `${bone}%`).toBe(false);
+      expect(a.stage, `${bone}%`).toMatchObject({ state: 'derived', stage: n, basis: 'rbl' });
+    }
+    const a = assessPerio(sulcus(undefined, { boneLossPct: 20 }), t2);
+    expect(a.stage.text.en).toContain('radiographic bone loss 20%');
+    expect(a.chips.map((c) => c.text)).toContain('Stage II');
+  });
+
+  it('pocket depth alone never gives a stage, and the text says what is needed', () => {
+    const a = assessPerio(sulcus(undefined), t2);
+    expect(a.stage.state).toBe('needsData');
+    expect(a.stage.stage).toBeUndefined();
+    expect(a.stage.text.en).toContain('radiographic bone loss');
+    expect(a.chips.some((c) => /Stage/.test(c.text))).toBe(false);
+    const withComplexity = assessPerio(chart({ '16': { pd: [3, 7, 3, 3, 3, 3], fur: 3 }, '26': { pd: [3, 6, 3, 3, 3, 3] } }), t2);
+    expect(withComplexity.stage.state).toBe('needsData');
+  });
+
+  it('bone loss only stands in: complete margin positions win, and a different bone-loss stage is mentioned for the dentist to check', () => {
+    const a = assessPerio(sulcus(0, { boneLossPct: 10 }), t2);
+    expect(a.stage).toMatchObject({ stage: 2, basis: 'cal' });
+    expect(a.stage.text.en).toContain('radiographic bone loss 10% points to Stage I');
+    const same = assessPerio(sulcus(0, { boneLossPct: 20 }), t2);
+    expect(same.stage.text.en).not.toContain('points to');
+  });
+
+  it('partial margins plus bone loss: the higher of the two, and complexity factors still lift to III', () => {
+    const partial = chart({ '16': { pd: [5, 4, 3, 3, 3, 3], recB: 0, recL: 0 }, '26': { pd: [3, 4, 3, 3, 3, 3] } }, { boneLossPct: 10 });
+    const a = assessPerio(partial, t2);
+    expect(a.attachment.complete).toBe(false);
+    expect(a.stage).toMatchObject({ state: 'derived', stage: 3, basis: 'rbl' }); // CAL 5 on the known tooth already says III
+    expect(a.stage.text.en).toContain('already points to Stage III');
+    const lifted = assessPerio(chart({ '16': { pd: [3, 7, 3, 3, 3, 3] }, '26': { pd: [3, 6, 3, 3, 3, 3] } }, { boneLossPct: 12 }), t2);
+    expect(lifted.stage).toMatchObject({ stage: 3, basis: 'rbl' });
+  });
+
+  it('old charts (recession 0 and above, no bone loss) are read as before', () => {
+    const old = parsePerioChart({ teeth: { '16': { pd: [3, 4, 3, 3, 3, 3], recB: 0, recL: 0 }, '26': { pd: [3, 4, 3, 3, 3, 3], recB: 1, recL: 1 } } });
+    expect(old.teeth['16'].recB).toBe(0);
+    expect(assessPerio(old, t2).stage).toMatchObject({ state: 'derived', stage: 2, basis: 'cal' });
+  });
+
+  it('negative margins are stored, kept to the range the chart accepts, and edits round and clamp', () => {
+    const d = parsePerioChart({ teeth: { '16': { pd: [3, 3, 3, 3, 3, 3], recB: -2, recL: -11 } } });
+    expect(d.teeth['16'].recB).toBe(-2);
+    expect(d.teeth['16'].recL).toBeUndefined();
+    expect(setRecession(chart({}), '16', 'buccal', -4).teeth['16'].recB).toBe(-4);
+    expect(setRecession(chart({}), '16', 'buccal', -99).teeth['16'].recB).toBe(-PERIO_NORMS.maxCoronal);
+    expect(summarizePerio(setRecession(chart({}), '16', 'buccal', -2), ['16']).recessionTeeth).toBe(0); // above the CEJ is not recession
   });
 });

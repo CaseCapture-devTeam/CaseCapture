@@ -6,6 +6,7 @@ import { getSpecialty, useEditor } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import { deleteUserDb, kvSet, openUserDb } from '@/storage/db';
 import { PerioChart } from './PerioChart';
+import { PERIO_WORDS } from './norms.perio';
 import { parsePerioChart, type PerioChartData } from './perio/model';
 import { parseToothChart } from './teeth/model';
 import { $, $$, button, click, flush, mount, setupDom, typeInto, unmount } from './ui.testkit';
@@ -274,7 +275,7 @@ describe('recession', () => {
     typeInto(rec('16', 'buccal'), '');
     expect(latest!.teeth['16']).toBeUndefined();
     expect(rec('16', 'buccal').getAttribute('dir')).toBe('ltr');
-    expect(rec('16', 'buccal').inputMode).toBe('numeric');
+    expect(rec('16', 'buccal').inputMode).toBe('text'); // a minus sign has to be typeable
   });
 
   it('the palatal and lingual tabs write the other side; letters and values over 15 are not taken', () => {
@@ -289,6 +290,22 @@ describe('recession', () => {
     expect(latest!.teeth['16'].recL).toBe(2);
     click(tab('Lower lingual'));
     expect(rec('36', 'lingual')).toBeTruthy();
+  });
+});
+
+describe('a margin above the cemento-enamel junction', () => {
+  const rec = (tooth: string, side: string) => $<HTMLInputElement>(`input[aria-label="Tooth ${tooth}, ${side} recession in millimetres"]`)!;
+
+  it('is typed with a minus sign and stored as a negative number; a lone minus waits, and -0 is 0', () => {
+    mount(<Harness />);
+    typeInto(rec('16', 'buccal'), '-');
+    expect(latest!.teeth['16']).toBeUndefined();
+    typeInto(rec('16', 'buccal'), '-2');
+    expect(latest!.teeth['16'].recB).toBe(-2);
+    typeInto(rec('16', 'buccal'), '-11');
+    expect(latest!.teeth['16'].recB).toBe(-2); // further above the CEJ than the chart accepts
+    typeInto(rec('16', 'buccal'), '-0');
+    expect(Object.is(latest!.teeth['16'].recB, 0)).toBe(true);
   });
 });
 
@@ -436,7 +453,7 @@ describe('summary, suggestions and the case', () => {
 
   it('suggests chips from the readings and adds one to the right problem column of the case, once', () => {
     mount(<Harness initial={{ teeth: { '16': { pd: [3, 7, 3, 3, 3, 3], bop: [0, 1, 2, 3, 4, 5], fur: 2 } } }} />);
-    const strip = $('section[aria-labelledby="sugg-title"]')!;
+    const strip = $('section[data-suggestions]')!;
     expect(strip.textContent).toContain('Deep pockets (>5mm)');
     expect(strip.textContent).toContain('Problem list · Clinical findings');
     const chip = $$<HTMLButtonElement>('li > button:first-child', strip).find((b) => b.textContent!.includes('Deep pockets'))!;
@@ -448,9 +465,9 @@ describe('summary, suggestions and the case', () => {
 
   it('says what it needs before it will stage: recession', () => {
     mount(<Harness initial={{ teeth: { '16': { pd: [3, 5, 3, 3, 3, 3] }, '26': { pd: [3, 5, 3, 3, 3, 3] } } }} />);
-    expect($('[data-row="stage"] dd')!.textContent).toBe('Stage: needs CAL or bone-loss data');
+    expect($('[data-row="stage"] dd')!.textContent).toBe(PERIO_WORDS.stageNeedsData.en);
     expect($('[data-row="case"] dd')!.textContent).toContain('needs attachment-level data');
-    expect($$('li > button:first-child', $('section[aria-labelledby="sugg-title"]')!).some((b) => /Stage I/.test(b.textContent!))).toBe(false);
+    expect($$('li > button:first-child', $('section[data-suggestions]')!).some((b) => /Stage I/.test(b.textContent!))).toBe(false);
   });
 
   it('smoking and diabetes modifiers are optional selects that only toggle a stored value', () => {

@@ -41,7 +41,7 @@ beforeAll(async () => {
   setupDom();
   await openUserDb('more-ui-test');
   await preloadEditors();
-});
+}, 120_000); // cold-loading every form can take a while under load
 afterAll(() => deleteUserDb('more-ui-test'));
 beforeEach(async () => {
   latest = undefined;
@@ -84,7 +84,7 @@ describe('medical risk form', () => {
 
   it('adds a chip to the surgery “Medical considerations” column', () => {
     mount(<Harness def={WIDGET_SCHEMAS.medicalRisk} initial={{ conditions: ['anticoagulant'], inr: 4.5 }} specialty="surgery" />);
-    const chip = $$<HTMLButtonElement>('section[aria-labelledby="sugg-title"] li > button:first-child').find((b) => b.textContent!.includes('Anticoagulant therapy'))!;
+    const chip = $$<HTMLButtonElement>('section[data-suggestions] li > button:first-child').find((b) => b.textContent!.includes('Anticoagulant therapy'))!;
     click(chip);
     // surgery problem columns: Diagnosis, Clinical / Radiographic, Medical considerations
     expect(useEditor.getState().c!.problem['2']).toEqual([{ text: 'Anticoagulant therapy', hl: false }]);
@@ -121,7 +121,7 @@ describe('children’s risk form', () => {
 
   it('suggests the caries risk chip and fluoride varnish into the pedo specialty’s own column and row', () => {
     mount(<Harness def={WIDGET_SCHEMAS.pedoRisk} initial={{ findings: { cavities: true } }} specialty="pedo" />);
-    const chip = (t: string) => $$<HTMLButtonElement>('section[aria-labelledby="sugg-title"] li > button:first-child').find((b) => b.textContent!.includes(t))!;
+    const chip = (t: string) => $$<HTMLButtonElement>('section[data-suggestions] li > button:first-child').find((b) => b.textContent!.includes(t))!;
     click(chip('High risk'));
     click(chip('Fluoride varnish'));
     // pedo problem columns: Behaviour, Dental findings, Caries risk
@@ -133,13 +133,13 @@ describe('children’s risk form', () => {
 describe('sleep screening form', () => {
   beforeEach(() => startCase('sleep'));
 
-  it('adds the STOP-BANG factors into a band, works BMI out from height and weight, and keeps the Epworth question text out', () => {
+  it('adds the risk factors into a band, works BMI out from height and weight, and keeps the Epworth question text out', () => {
     mount(<Harness def={WIDGET_SCHEMAS.sleepScreen} specialty="sleep" />);
-    const stop = group('STOP-BANG screening factors');
+    const stop = group('General OSA risk-factor count');
     for (const t of ['Snores loudly (louder than talking, or heard through a door)', 'Often tired or sleepy in the daytime']) tick(stop, t);
-    expect(stop.textContent).toContain('Low risk');
+    expect(stop.textContent).toContain('Fewer risk factors');
     tick(stop, 'Male');
-    expect(stop.textContent).toContain('Intermediate risk (3–4)');
+    expect(stop.textContent).toContain('Several risk factors (3–4)');
     expect($('[data-status]', stop)!.getAttribute('data-status')).toBe('high');
     typeInto(input(/^Height/), '175');
     typeInto(input(/^Weight/), '112');
@@ -164,7 +164,7 @@ describe('jaw joint exam form', () => {
     expect(note.textContent).toContain('Myalgia (DC/TMD)');
     expect(note.textContent).toContain('history criterion');
     // chips go to the TMD problem list and plan
-    const chips = $$('section[aria-labelledby="sugg-title"] li > button:first-child').map((b) => b.textContent!);
+    const chips = $$('section[data-suggestions] li > button:first-child').map((b) => b.textContent!);
     expect(chips.some((x) => x.includes('Myalgia') && x.includes('Diagnosis (DC/TMD)'))).toBe(true);
     expect(chips.some((x) => x.includes('Myalgia') && x.includes('Treatment plan · Diagnosis'))).toBe(true);
   });
@@ -188,7 +188,7 @@ describe('smile design and shade forms', () => {
     const target = input(/^Target shade/);
     expect($$('option', document.getElementById(target.getAttribute('list')!)!).map((o) => o.getAttribute('value'))).toEqual(expect.arrayContaining(['A2', '2M2', 'BL1']));
     typeInto(target, 'a2');
-    const chip = $$<HTMLButtonElement>('section[aria-labelledby="sugg-title"] li > button:first-child').find((b) => b.textContent!.includes('A2'))!;
+    const chip = $$<HTMLButtonElement>('section[data-suggestions] li > button:first-child').find((b) => b.textContent!.includes('A2'))!;
     expect(chip.textContent).toContain('Treatment plan · Shade');
     click(button('Add Shade'));
     expect(latest!.records).toHaveLength(1);
@@ -198,13 +198,13 @@ describe('smile design and shade forms', () => {
 describe('the Clinical step for every specialty', () => {
   it('shows a card per widget for each of the six new records’ specialties', () => {
     for (const [sp, names] of [
-      ['prostho', ['Tooth chart', 'Shade guide']],
-      ['cosmetic', ['Shade guide', 'Smile design']],
-      ['surgery', ['Tooth chart', 'Medical risk']],
-      ['oralmed', ['Medical risk']],
-      ['pedo', ['Tooth chart', 'Children’s risk']],
+      ['prostho', ['Tooth chart', 'Shade guide', 'Prosthodontic diagnosis', 'Abutment evaluation']],
+      ['cosmetic', ['Tooth chart', 'Shade guide', 'Smile design', 'Facial analysis']],
+      ['surgery', ['Tooth chart', 'Medical risk', 'Third molar record', 'Jaw lesion / cyst record']],
+      ['oralmed', ['Medical risk', 'Oral mucosal lesion record']],
+      ['pedo', ['Tooth chart', 'Children’s risk', 'Dental trauma', 'Pulp therapy and crowns']],
       ['tmd', ['Jaw joint exam']],
-      ['sleep', ['Sleep screening']],
+      ['sleep', ['Sleep screening', 'Jaw joint exam']],
     ] as const) {
       startCase(sp);
       mount(<ClinicalStep />);
@@ -219,7 +219,7 @@ describe('the Clinical step for every specialty', () => {
     startCase('sleep');
     mount(<ClinicalStep />);
     expect($('h3')!.textContent).toBe('فحص النوم');
-    expect(document.body.textContent).toContain('عوامل فحص STOP-BANG');
+    expect(document.body.textContent).toContain('عدد عوامل الخطر العامة');
     for (const inp of $$<HTMLInputElement>('input[inputmode="decimal"]')) expect(inp.getAttribute('dir')).toBe('ltr');
     document.documentElement.dir = 'ltr';
   });

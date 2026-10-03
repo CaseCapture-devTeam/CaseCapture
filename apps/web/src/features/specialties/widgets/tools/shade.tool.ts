@@ -117,7 +117,7 @@ export const tool: ClinicalTool = schemaTool({
   schema: SHADE_SCHEMA,
   norms: {
     title: 'Shade guide (`shade`)',
-    order: 60,
+    order: 70,
     rows: [
       ...describeSections('shade', SHADE_SCHEMA.sections),
 

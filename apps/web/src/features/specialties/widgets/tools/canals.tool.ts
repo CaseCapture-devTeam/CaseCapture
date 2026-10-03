@@ -2,7 +2,8 @@
  * The endodontic record (`canals`): one group per tooth, one nested group per canal. Terminology is the AAE consensus list; the
  * only numbers are a sanity range for the working length (a check on typing, not a norm). Every sentence the record shows is here.
  */
-import { both, type WidgetSchema, type GroupNote, type L10n, type NumberField, type QuickAdd, type SelectField, type TextField, type ToothPickerField } from '../schema';
+import { both, type WidgetSchema, type GroupNote, type L10n, type NumberField, type ProposalField, type QuickAdd, type SelectField, type TextField, type ToothPickerField } from '../schema';
+import { proposeOutcome, proposePeriapical, proposePulpal, testsDisagree } from '../endo/diagnosis';
 import { describeSections, plan, problem, type NormRow } from '../normsKit';
 import { isPrimary, isUpper, isValidFdi, positionOf, toothType } from '../teeth/numbering';
 import { schemaTool, type ClinicalTool } from '../tool';
@@ -58,6 +59,7 @@ const PULPAL: SelectField = {
   key: 'pulpal',
   abbr: 'Pulpal',
   label: both('Pulpal diagnosis', 'تشخيص اللب'),
+  hidden: true, // the first version of the form; `pulpalDx` replaced it and reads this value while it has none of its own
   source: AAE,
   options: [
     { value: 'normal', label: both('Normal pulp', 'لب طبيعي'), tone: 'normal' },
@@ -75,6 +77,7 @@ const PERIAPICAL: SelectField = {
   key: 'periapical',
   abbr: 'Periapical',
   label: both('Periapical diagnosis', 'تشخيص ما حول الذروة'),
+  hidden: true, // the first version of the form; `periapicalDx` replaced it and reads this value while it has none of its own
   source: AAE,
   options: [
     { value: 'normal', label: both('Normal apical tissues', 'أنسجة ذروية طبيعية'), tone: 'normal', suggest: [problem('Periapical diagnosis', 'Normal apical tissues')] },
@@ -245,8 +248,290 @@ const OBTURATION: SelectField = {
 
 const SEALER: TextField = { kind: 'text', key: 'sealer', label: both('Sealer', 'السيلر'), maxLength: 40, suggestions: ['AH Plus', 'Bioceramic sealer', 'Zinc oxide–eugenol', 'Epiphany'] };
 
+/* ---------------------------------------------------------------- diagnostic tests, PAI and outcome (added after the first release: keys only added) */
+
+const TESTS_SRC = 'Pulp sensibility tests compared with a control tooth: Jafarzadeh & Abbott 2010 (Int Endod J 43:738–762 and 43:945–958); responses worded for the AAE terminology (Glickman 2009)';
+
+const CONTROL_TOOTH: ToothPickerField = {
+  kind: 'toothPicker',
+  key: 'controlTooth',
+  label: both('Control tooth (a healthy tooth of the same type)', 'السن الشاهد (سن سليم من النوع نفسه)'),
+  source: TESTS_SRC,
+};
+const CONTROL_RESPONSE: SelectField = {
+  kind: 'select',
+  key: 'controlResponse',
+  abbr: 'Control',
+  label: both('Control tooth, same tests', 'السن الشاهد، الاختبارات نفسها'),
+  source: TESTS_SRC,
+  docRules: ['“Did not respond” is flagged and stops the app from suggesting a pulpal diagnosis (the pulp tests cannot be trusted when the control tooth does not respond).'],
+  options: [
+    { value: 'normal', label: both('Responded normally', 'استجاب بشكل طبيعي'), tone: 'normal' },
+    { value: 'none', label: both('Did not respond: the pulp tests cannot be relied on', 'لم يستجب: لا يمكن الاعتماد على اختبارات اللب'), tone: 'flag' },
+  ],
+};
+const SPONTANEOUS: SelectField = {
+  kind: 'select',
+  key: 'spontaneous',
+  abbr: 'Spontaneous pain',
+  label: both('Pain without a stimulus (spontaneous or waking at night)', 'ألم دون منبه (تلقائي أو يوقظ من النوم)'),
+  source: 'AAE terminology, Glickman 2009 (spontaneous pain is a descriptor of symptomatic irreversible pulpitis and of acute apical abscess)',
+  options: [
+    { value: 'no', label: both('No', 'لا'), tone: 'normal' },
+    { value: 'yes', label: both('Yes', 'نعم'), tone: 'flag' },
+  ],
+};
+const THERMAL_OPTIONS: SelectField['options'] = [
+  { value: 'normal', label: both('Normal: brief, like the control tooth', 'طبيعية: قصيرة مثل السن الشاهد'), tone: 'normal' },
+  { value: 'exaggerated', label: both('Exaggerated: stronger than the control, eases at once when the stimulus is removed', 'مبالغ فيها: أقوى من السن الشاهد وتهدأ فور إزالة المنبه'), tone: 'flag' },
+  { value: 'lingering', label: both('Lingering: the pain stays after the stimulus is removed', 'ممتدة: يبقى الألم بعد إزالة المنبه'), tone: 'flag' },
+  { value: 'none', label: both('No response', 'لا استجابة'), tone: 'flag' },
+  { value: 'unreliable', label: both('Not reliable (crown, calcified canal, anxious patient, recent trauma…)', 'غير موثوقة (تاج، قناة متكلسة، مريض قلق، رضح حديث…)') },
+];
+const thermal = (key: string, abbr: string, label: L10n, rules: string): SelectField => ({ kind: 'select', key, abbr, label, source: TESTS_SRC, docRules: [rules], options: THERMAL_OPTIONS });
+const COLD = thermal('coldTest', 'Cold', both('Cold test', 'اختبار البرودة'), 'Normal gives no flag, and “not reliable” is left out of the readings; exaggerated, lingering and no response are flagged. They feed the suggested pulpal diagnosis (below).');
+const HEAT = thermal('heatTest', 'Heat', both('Heat test (optional)', 'اختبار الحرارة (اختياري)'), 'Same answers as the cold test. Optional.');
+const EPT: SelectField = {
+  kind: 'select',
+  key: 'eptTest',
+  abbr: 'EPT',
+  label: both('Electric pulp test', 'اختبار اللب الكهربائي'),
+  source: TESTS_SRC,
+  docRules: ['An electric pulp test says only whether the nerve fibres respond, not whether the pulp is healthy.'],
+  options: [
+    { value: 'normal', label: both('Responds, like the control tooth', 'يستجيب مثل السن الشاهد'), tone: 'normal' },
+    { value: 'none', label: both('No response', 'لا استجابة'), tone: 'flag' },
+    { value: 'unreliable', label: both('Not reliable (crown, calcified canal, recent trauma…)', 'غير موثوق (تاج، قناة متكلسة، رضح حديث…)') },
+  ],
+};
+const PERCUSSION: SelectField = {
+  kind: 'select',
+  key: 'percussion',
+  abbr: 'Percussion',
+  label: both('Percussion', 'القرع'),
+  source: 'AAE terminology, Glickman 2009 (normal apical tissues are not sensitive to percussion or palpation)',
+  options: [
+    { value: 'normal', label: both('Not tender', 'غير مؤلم'), tone: 'normal' },
+    { value: 'tender', label: both('Tender', 'مؤلم'), tone: 'flag', suggest: [problem('Clinical / Radiographic', 'Tender to percussion')] },
+  ],
+};
+const PALPATION: SelectField = {
+  kind: 'select',
+  key: 'palpation',
+  abbr: 'Palpation',
+  label: both('Palpation over the root', 'الجس فوق الجذر'),
+  source: 'AAE terminology, Glickman 2009',
+  options: [
+    { value: 'normal', label: both('Not tender', 'غير مؤلم'), tone: 'normal' },
+    { value: 'tender', label: both('Tender', 'مؤلم'), tone: 'flag' },
+  ],
+};
+const BITE: SelectField = {
+  kind: 'select',
+  key: 'biteTest',
+  abbr: 'Bite',
+  label: both('Biting test', 'اختبار العض'),
+  source: 'AAE terminology, Glickman 2009 (a painful response to biting)',
+  options: [
+    { value: 'normal', label: both('No pain', 'لا ألم'), tone: 'normal' },
+    { value: 'painful', label: both('Pain on biting or on release', 'ألم عند العض أو عند تحرير العض'), tone: 'flag' },
+  ],
+};
+const SOFT_TISSUE: SelectField = {
+  kind: 'select',
+  key: 'softTissue',
+  abbr: 'Soft tissue',
+  label: both('Swelling or sinus tract', 'تورم أو مسلك ناسور'),
+  source: 'AAE terminology, Glickman 2009 (swelling: acute apical abscess; sinus tract: chronic apical abscess)',
+  options: [
+    { value: 'none', label: both('None', 'لا يوجد'), tone: 'normal' },
+    { value: 'swelling', label: both('Swelling', 'تورم'), tone: 'flag', suggest: [problem('Clinical / Radiographic', 'Swelling')] },
+    { value: 'sinus', label: both('Sinus tract', 'مسلك ناسور'), tone: 'flag', suggest: [problem('Clinical / Radiographic', 'Sinus tract')] },
+  ],
+};
+const PROBING: NumberField = {
+  kind: 'number',
+  key: 'probing',
+  abbr: 'Probing',
+  label: both('Deepest probing depth around the tooth', 'أعمق عمق جس حول السن'),
+  unit: 'mm',
+  min: 0,
+  max: 15,
+  step: 1,
+  decimals: 0,
+  norm: { low: 0, high: 3 },
+  source: 'Tonetti, Greenwell & Kornman 2018 (J Periodontol 89 Suppl 1:S159–S172): a pocket is deeper than 3 mm; endodontic–periodontal lesions: Herrera et al. 2018 (J Clin Periodontol 45 Suppl 20:S78–S94)',
+  docRules: ['Above 3 mm the reading says to probe all around the tooth. The words about a crack or root fracture remind what an isolated narrow pocket can mean; they are not a diagnosis.'],
+  bands: [{ at: 'high', label: both('Deeper than 3 mm: probe all around; one isolated narrow pocket may mean a crack, a root fracture or a combined endodontic–periodontal lesion', 'أعمق من 3 مم: افحص حول السن كله؛ جيب ضيق معزول قد يعني شرخًا أو كسر جذر أو آفة لبية لثوية مشتركة'), tone: 'flag' }],
+};
+const MOBILITY: SelectField = {
+  kind: 'select',
+  key: 'mobility',
+  abbr: 'Mobility',
+  label: both('Mobility', 'الحركة'),
+  source: 'Miller 1950; Laster, Laudenbach & Stoller 1975 (J Periodontol 46:603–607)',
+  options: [
+    { value: '0', label: both('0: none', '0: لا توجد'), tone: 'normal' },
+    { value: '1', label: both('1: just more than normal', '1: أكثر من الطبيعي بقليل') },
+    { value: '2', label: both('2: moves sideways up to about 1 mm', '2: يتحرك جانبيًا حتى نحو 1 مم'), tone: 'flag' },
+    { value: '3', label: both('3: moves more than 1 mm, or up and down', '3: يتحرك أكثر من 1 مم أو عموديًا'), tone: 'flag' },
+  ],
+};
+
+const PAI_SRC = 'Ørstavik, Kerekes & Eriksen 1986 (Endod Dent Traumatol 2:20–34), Periapical Index scores 1–5; the descriptions are in the app’s own words and the reference radiographs are not reproduced';
+const paiOptions = (flagDisease: boolean): SelectField['options'] => [
+  { value: '1', label: both('PAI 1: normal periapical bone', 'PAI 1: عظم حول الذروة طبيعي'), tone: 'normal' },
+  { value: '2', label: both('PAI 2: small changes in the bone pattern', 'PAI 2: تغيرات صغيرة في نمط العظم'), tone: 'normal' },
+  { value: '3', label: both('PAI 3: bone changes with some loss of mineral', 'PAI 3: تغيرات في العظم مع فقد بعض المعادن'), ...(flagDisease ? { tone: 'flag' as const } : {}) },
+  { value: '4', label: both('PAI 4: clear radiolucency around the apex', 'PAI 4: شفافية واضحة حول الذروة'), ...(flagDisease ? { tone: 'flag' as const } : {}) },
+  { value: '5', label: both('PAI 5: severe, with signs of an acute flare-up', 'PAI 5: شديد مع علامات تفاقم حاد'), ...(flagDisease ? { tone: 'flag' as const } : {}) },
+];
+const PAI_PRE: SelectField = {
+  kind: 'select',
+  key: 'paiPre',
+  abbr: 'PAI before',
+  label: both('Periapical index before treatment (PAI)', 'المؤشر حول الذروة قبل العلاج (PAI)'),
+  source: PAI_SRC,
+  docRules: ['PAI 1–2 count as healthy, 3–5 as disease (Ørstavik 1986). Before treatment the disease scores are not flagged: they are the reason for the treatment.'],
+  options: paiOptions(false),
+};
+const PAI_RECALL: SelectField = {
+  kind: 'select',
+  key: 'paiRecall',
+  abbr: 'PAI at review',
+  label: both('Periapical index at the review (PAI)', 'المؤشر حول الذروة عند المراجعة (PAI)'),
+  source: PAI_SRC,
+  docRules: ['At a review the disease scores (3–5) are flagged.'],
+  options: paiOptions(true),
+};
+const RECALL_MONTHS: NumberField = {
+  kind: 'number',
+  key: 'recallMonths',
+  abbr: 'Months',
+  label: both('Months since treatment at this review', 'الأشهر منذ العلاج عند هذه المراجعة'),
+  unit: 'months',
+  min: 0,
+  max: 240,
+  step: 1,
+  decimals: 0,
+  source: 'Standard record item',
+};
+const RECALL_SYMPTOMS: SelectField = {
+  kind: 'select',
+  key: 'recallSymptoms',
+  abbr: 'Symptoms',
+  label: both('Symptoms at the review', 'الأعراض عند المراجعة'),
+  source: 'Standard record item',
+  docRules: ['When symptoms are present the app does not suggest “healed”: only the dentist can call the outcome.'],
+  options: [
+    { value: 'none', label: both('None', 'لا توجد'), tone: 'normal' },
+    { value: 'present', label: both('Present', 'موجودة'), tone: 'flag' },
+  ],
+};
+
+const DX_SRC = `${AAE}; the suggestion is the app’s reading of the tests and the dentist always confirms`;
+
+const PULPAL_DX: ProposalField = {
+  kind: 'proposal',
+  key: 'pulpalDx',
+  abbr: 'Pulpal',
+  label: both('Pulpal diagnosis', 'تشخيص اللب'),
+  legacyKey: 'pulpal',
+  source: DX_SRC,
+  docRules: [
+    'This is the one diagnosis control. A case saved before the tests were added keeps its old pulpal diagnosis (stored under `pulpal`, now hidden): it shows here as the dentist’s own choice and is printed from here.',
+    'Suggested only; the stored value is the dentist’s choice. If the control tooth did not respond, or the readable tests disagree (some respond, some do not), nothing is suggested.',
+    'Order of the rules: every readable test gives no response → pulp necrosis (the reason says whether the control tooth was normal); a lingering response, or pain without a stimulus → symptomatic irreversible pulpitis; an exaggerated response that stops at once → reversible pulpitis; all normal → normal pulp.',
+    'A tooth the tooth chart marks as root canal treated is proposed as “previously treated” (AAE) and never as pulp necrosis: the pulp was removed, so “no response” means nothing.',
+    'Never suggested: asymptomatic irreversible pulpitis, previously initiated (they come from the history and the radiograph, not from the tests); “previously treated” only from the tooth chart.',
+  ],
+  options: PULPAL.options,
+  inputs: {
+    cold: { key: 'coldTest', type: 'choice', optional: true },
+    heat: { key: 'heatTest', type: 'choice', optional: true },
+    ept: { key: 'eptTest', type: 'choice', optional: true },
+    spont: { key: 'spontaneous', type: 'choice', optional: true },
+    control: { key: 'controlResponse', type: 'choice', optional: true },
+    tooth: { key: 'tooth', type: 'teeth', optional: true },
+    chart: { tool: 'teeth', key: 'chart', type: 'toothChart', optional: true },
+  },
+  propose: (x) => proposePulpal(x),
+};
+const PERIAPICAL_DX: ProposalField = {
+  kind: 'proposal',
+  key: 'periapicalDx',
+  abbr: 'Periapical',
+  label: both('Periapical diagnosis', 'تشخيص ما حول الذروة'),
+  legacyKey: 'periapical',
+  source: DX_SRC,
+  docRules: [
+    'This is the one diagnosis control. A case saved before the tests were added keeps its old periapical diagnosis (stored under `periapical`, now hidden): it shows here as the dentist’s own choice and is printed from here.',
+    'Suggested only; the stored value is the dentist’s choice.',
+    'Order of the rules: a sinus tract → chronic apical abscess; swelling with pain or tenderness → acute apical abscess; swelling with neither → nothing proposed (never “asymptomatic apical periodontitis” beside a swelling); tender to percussion, palpation or biting → symptomatic apical periodontitis; PAI 3 or more with no tenderness → asymptomatic apical periodontitis; not tender, PAI 2 or less (if given), no swelling → normal apical tissues.',
+    'Never suggested: condensing osteitis (a radiographic judgement).',
+  ],
+  options: PERIAPICAL.options,
+  inputs: {
+    percussion: { key: 'percussion', type: 'choice', optional: true },
+    palpation: { key: 'palpation', type: 'choice', optional: true },
+    bite: { key: 'biteTest', type: 'choice', optional: true },
+    soft: { key: 'softTissue', type: 'choice', optional: true },
+    spont: { key: 'spontaneous', type: 'choice', optional: true },
+    pai: { key: 'paiPre', type: 'choice', optional: true },
+  },
+  propose: (x) => proposePeriapical(x),
+};
+const OUTCOME: ProposalField = {
+  kind: 'proposal',
+  key: 'outcome',
+  abbr: 'Outcome',
+  label: both('Outcome at the review', 'النتيجة عند المراجعة'),
+  source: 'Ørstavik 1986 (PAI 1–2 healthy, 3–5 disease); healed / healing / not healed as used by Friedman & Mor 2004 (J Calif Dent Assoc 32:493–503); the rules are the app’s reading',
+  docRules: [
+    'Suggested only. PAI 2 or less at the review → healed (not suggested when symptoms are present). PAI 3 or more: lower than before treatment → healing; not lower, or no disease before treatment → not healed. With no PAI before treatment and a PAI of 3 or more, nothing is suggested.',
+  ],
+  options: [
+    { value: 'healed', label: both('Healed', 'التأم'), tone: 'normal' },
+    { value: 'healing', label: both('Healing', 'قيد الالتئام') },
+    { value: 'notHealed', label: both('Not healed', 'لم يلتئم'), tone: 'flag' },
+  ],
+  inputs: {
+    pre: { key: 'paiPre', type: 'choice', optional: true },
+    post: { key: 'paiRecall', type: 'choice', optional: true },
+    symptoms: { key: 'recallSymptoms', type: 'choice', optional: true },
+  },
+  propose: (x) => proposeOutcome(x),
+};
+
 export const CANAL_FIELDS = [NAME, REF_POINT, WORKING_LENGTH, MAF, TAPER, SYSTEM, IRRIGATION, MEDICAMENT, OBTURATION, SEALER] as const;
-export const TOOTH_FIELDS = [TOOTH, PULPAL, PERIAPICAL, RUBBER_DAM, VISITS, RESTORATION, RECALL] as const;
+export const TOOTH_FIELDS = [
+  TOOTH,
+  CONTROL_TOOTH,
+  CONTROL_RESPONSE,
+  SPONTANEOUS,
+  COLD,
+  HEAT,
+  EPT,
+  PERCUSSION,
+  PALPATION,
+  BITE,
+  SOFT_TISSUE,
+  PROBING,
+  MOBILITY,
+  PAI_PRE,
+  PULPAL_DX,
+  PERIAPICAL_DX,
+  PULPAL,
+  PERIAPICAL,
+  RUBBER_DAM,
+  VISITS,
+  RESTORATION,
+  RECALL,
+  PAI_RECALL,
+  RECALL_MONTHS,
+  RECALL_SYMPTOMS,
+  OUTCOME,
+] as const;
 
 /* ---------------------------------------------------------------- reviews of a tooth group */
 
@@ -267,6 +552,21 @@ export function canalReview(g: Record<string, unknown>): readonly GroupNote[] {
   }
   const noWl = canals.filter((c) => nameOf(c) && c.wl === undefined).map(nameOf);
   if (noWl.length) notes.push({ key: 'wl', tone: 'info', text: both(`Working length not recorded for ${noWl.join(', ')}`, `لم يُسجَّل طول العمل لـ ${noWl.join('، ')}`) });
+  // Quiet prompts about the tests (the form only; never written on a slide).
+  const pick = (k: string) => (typeof g[k] === 'string' ? (g[k] as string) : undefined);
+  const testAnswers = { cold: pick('coldTest'), heat: pick('heatTest'), ept: pick('eptTest') };
+  const anyTest = Object.values(testAnswers).some((v) => v !== undefined && v !== 'unreliable');
+  if (pick('controlResponse') === 'none') {
+    notes.push({ key: 'controlNone', tone: 'info', text: both('The control tooth did not respond: the pulp test results cannot be relied on, so no pulpal diagnosis is suggested', 'السن الشاهد لم يستجب: لا يمكن الاعتماد على نتائج اختبارات اللب، لذا لا يُقترح تشخيص للب') });
+  } else if (anyTest && pick('controlResponse') === undefined) {
+    notes.push({ key: 'noControl', tone: 'info', text: both('Pulp tests entered without a control tooth: record the control tooth’s response to the same tests', 'أُدخلت اختبارات اللب دون سن شاهد: سجّل استجابة السن الشاهد للاختبارات نفسها') });
+  }
+  if (testsDisagree({ cold: testAnswers.cold, heat: testAnswers.heat, ept: testAnswers.ept })) {
+    notes.push({ key: 'testsDisagree', tone: 'info', text: both('The pulp tests disagree (some respond, some do not): repeat them before deciding; no pulpal diagnosis is suggested', 'اختبارات اللب غير متفقة (بعضها يستجيب وبعضها لا): كرّرها قبل القرار؛ ولا يُقترح تشخيص للب') });
+  }
+  if (pick('recallSymptoms') === 'present' && (pick('paiRecall') === '1' || pick('paiRecall') === '2')) {
+    notes.push({ key: 'symptoms', tone: 'info', text: both('Symptoms at the review: the outcome is yours to call', 'أعراض عند المراجعة: النتيجة قرارك أنت') });
+  }
   // Suggestions that need the whole tooth: the irrigation pair, and the file system family.
   const irrigants = new Set(canals.flatMap((c) => (Array.isArray(c.irrigation) ? (c.irrigation as string[]) : [])));
   const systems = canals.map((c) => (typeof c.system === 'string' ? c.system : '')).join(' ');
@@ -330,6 +630,20 @@ export const CANAL_NORM_ROWS: NormRow[] = [
     ['Prompts are shown in the form only; they are never written on the slides or the web page.'],
   ),
   row(
+    'testPrompts',
+    'Prompts about the diagnostic tests (quiet reminders)',
+    '',
+    '',
+    [
+      rule('a pulp test entered, no control tooth response', 'Pulp tests entered without a control tooth: record the control tooth’s response', 'info'),
+      rule('the control tooth did not respond', 'The pulp test results cannot be relied on, so no pulpal diagnosis is suggested', 'info'),
+      rule('some pulp tests respond, some do not', 'The pulp tests disagree: repeat them; no pulpal diagnosis is suggested', 'info'),
+      rule('symptoms at the review with PAI 1–2', 'The outcome is yours to call', 'info'),
+    ],
+    'Jafarzadeh & Abbott 2010 (Int Endod J 43:738–762): sensibility tests are compared with a control tooth, and both false positives and false negatives occur',
+    ['Prompts are shown in the form only; they are never written on the slides or the web page.'],
+  ),
+  row(
     'technique',
     'Technique chips read from the file system text',
     '',
@@ -347,6 +661,11 @@ export const CANAL_NORM_ROWS: NormRow[] = [
 export const CANAL_CONFIRM: { widget: 'canals'; item: string; question: string }[] = [
   { widget: 'canals', item: 'Working length check', question: 'Usual range 8–30 mm (stored 5–35 mm); outside it the entry is marked “please re-check”. Suitable for your cases, including primary teeth?' },
   { widget: 'canals', item: 'Canal name lists', question: 'The quick-add canal names per tooth type (for example MB1, MB2, DB, P for upper molars). Agree?' },
+  { widget: 'canals', item: 'Suggested pulpal diagnosis', question: 'From the tests: no response to every readable test → pulp necrosis; lingering response or pain without a stimulus → symptomatic irreversible pulpitis; exaggerated response that stops at once → reversible pulpitis; all normal → normal pulp. Nothing is suggested when the control tooth did not respond or the tests disagree. Agree with these rules and with the wording of the five responses?' },
+  { widget: 'canals', item: 'Suggested periapical diagnosis', question: 'Sinus tract → chronic apical abscess; swelling with pain or tenderness → acute apical abscess; tender to percussion, palpation or biting → symptomatic apical periodontitis; PAI 3 or more and not tender → asymptomatic apical periodontitis; not tender and PAI 2 or less → normal. Agree?' },
+  { widget: 'canals', item: 'Probing depth around the tooth', question: 'Deeper than 3 mm is flagged with a reminder about cracks, root fractures and endodontic–periodontal lesions. Agree with the 3 mm line and the wording? (Herrera 2018 was confirmed to exist, but its text was not read for this sentence.)' },
+  { widget: 'canals', item: 'PAI wording', question: 'The five Periapical Index scores are described in the app’s own words (the original reference radiographs are not copied). Are the descriptions clear enough, and is 3 or more the right line for “disease”?' },
+  { widget: 'canals', item: 'Outcome at the review', question: 'PAI 2 or less → healed; PAI 3 or more and lower than before → healing; not lower than before, or disease with none before → not healed; no “healed” suggestion when symptoms are present. Should an early review (for example under 12 months) be treated differently?' },
 ];
 
 export const CANAL_NORM_NOTES: Record<string, string> = {
@@ -395,5 +714,5 @@ export const CANALS_SCHEMA: WidgetSchema = {
 export const tool: ClinicalTool = schemaTool({
   schema: CANALS_SCHEMA,
   pages: canalPages,
-  norms: { title: 'Root canal record (`canals`)', order: 50, rows: CANAL_NORM_ROWS, confirm: CANAL_CONFIRM, notes: CANAL_NORM_NOTES },
+  norms: { title: 'Root canal record (`canals`)', order: 40, rows: CANAL_NORM_ROWS, confirm: CANAL_CONFIRM, notes: CANAL_NORM_NOTES },
 });

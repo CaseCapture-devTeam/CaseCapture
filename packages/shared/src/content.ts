@@ -100,15 +100,51 @@ export const WIDGET_CATALOGUE = [
   { id: 'smileDesign', name: { en: 'Smile design', ar: 'تصميم الابتسامة' }, help: { en: 'Smile analysis measurements.', ar: 'قياسات تحليل الابتسامة.' } },
   { id: 'implantSite', name: { en: 'Implant site', ar: 'موضع الزرعة' }, help: { en: 'Bone and site assessment.', ar: 'تقييم العظم وموضع الزرعة.' } },
   { id: 'tmdExam', name: { en: 'Jaw joint exam', ar: 'فحص المفصل الفكي' }, help: { en: 'Jaw joint and muscle examination.', ar: 'فحص المفصل الفكي والعضلات.' } },
-  { id: 'sleepScreen', name: { en: 'Sleep screening', ar: 'فحص النوم' }, help: { en: 'Sleep apnoea screening questions.', ar: 'أسئلة فحص انقطاع النفس أثناء النوم.' } },
+  { id: 'sleepScreen', name: { en: 'Sleep screening', ar: 'فحص النوم' }, help: { en: 'Sleep apnoea risk factors, sleep study and oral appliance record.', ar: 'عوامل خطر انقطاع النفس، دراسة النوم وسجل الجهاز الفموي.' } },
+  { id: 'pedoTrauma', name: { en: 'Dental trauma', ar: 'إصابات الأسنان' }, help: { en: 'Injury type, avulsion details and follow-up for each injured tooth.', ar: 'نوع الإصابة وتفاصيل الاقتلاع والمتابعة لكل سن مصاب.' } },
+  { id: 'pedoPulp', name: { en: 'Pulp therapy and crowns', ar: 'علاج اللب والتيجان' }, help: { en: 'Pulp therapy, crown and space maintainer for each child’s tooth.', ar: 'علاج اللب والتاج وحافظ المسافة لكل سن عند الطفل.' } },
+  { id: 'faceAnalysis', name: { en: 'Facial analysis', ar: 'تحليل الوجه' }, help: { en: 'Incisal plane, facial thirds, profile, lips and smile.', ar: 'المستوى القاطع وثلاثات الوجه والجانب والشفتان والابتسامة.' } },
+  { id: 'oralLesion', name: { en: 'Oral mucosal lesion record', ar: 'سجل آفة الغشاء المخاطي للفم' }, help: { en: 'Soft-tissue (mucosal) lesion: look, type, biopsy result and a referral proposal. For jaw-bone lesions and cysts use the jaw lesion record.', ar: 'آفة في الأنسجة الرخوة (الغشاء المخاطي): الشكل والنوع ونتيجة الخزعة واقتراح الإحالة. لآفات عظم الفك والأكياس استخدم سجل آفة / كيس الفك.' } },
   { id: 'orthoAnalysis', name: { en: 'Orthodontic analysis', ar: 'تحليل التقويم' }, help: { en: 'Bite and alignment analysis.', ar: 'تحليل الإطباق والاصطفاف.' } },
   { id: 'ceph', name: { en: 'Cephalometric tracing', ar: 'تتبّع الأشعة السيفالومترية' }, help: { en: 'Cephalometric measurements.', ar: 'القياسات السيفالومترية.' } },
+  { id: 'caseComplexity', name: { en: 'Case complexity', ar: 'تعقيد الحالة' }, help: { en: 'A complexity total based on the ABO Discrepancy Index.', ar: 'مجموع تعقيد مبني على مؤشر ABO للتباين.' } },
+  { id: 'alignerPlan', name: { en: 'Aligner plan', ar: 'خطة المصففات' }, help: { en: 'Aligner count, IPR, attachments, elastics and refinements.', ar: 'عدد المصففات، التفريز، المرفقات، المطاطات وجولات التحسين.' } },
+  { id: 'cariesRecord', name: { en: 'Caries record', ar: 'سجل التسوس' }, help: { en: 'Decay by tooth: surfaces, ICDAS code, depth, plan.', ar: 'التسوس حسب السن: الأسطح ورمز ICDAS والعمق والخطة.' } },
+  { id: 'cariesRisk', name: { en: 'Caries risk (adults)', ar: 'خطر التسوس (البالغين)' }, help: { en: 'Signs, risk and protective factors; DMFT.', ar: 'العلامات وعوامل الخطر والعوامل الواقية؛ وDMFT.' } },
+  { id: 'bpeScreen', name: { en: 'Gum screening (BPE)', ar: 'فحص اللثة السريع (BPE)' }, help: { en: 'A code for each sextant and the next step.', ar: 'رمز لكل سدس والخطوة التالية.' } },
+  { id: 'softTissueScreen', name: { en: 'Oral cancer screening', ar: 'فحص سرطان الفم' }, help: { en: 'Sites examined, findings and referral.', ar: 'المواضع المفحوصة والموجودات والإحالة.' } },
+  { id: 'prosthoDiagnosis', name: { en: 'Prosthodontic diagnosis', ar: 'التشخيص التعويضي' }, help: { en: 'Kennedy class, complexity class and ridge class.', ar: 'صنف Kennedy وصنف التعقيد وصنف الحافة.' } },
+  { id: 'abutmentEval', name: { en: 'Abutment evaluation', ar: 'تقييم الأسنان الداعمة' }, help: { en: 'Crown-root ratio, mobility, ferrule and abutment grade.', ar: 'نسبة التاج إلى الجذر والحركة والطوق وتقييم السن الداعم.' } },
+  { id: 'implantRisk', name: { en: 'Implant esthetic risk', ar: 'المخاطر الجمالية للزرعة' }, help: { en: 'Twelve esthetic risk factors and the complexity class.', ar: 'اثنا عشر عامل خطورة جمالية وصنف التعقيد.' } },
+  { id: 'implantSurgery', name: { en: 'Implant surgery record', ar: 'سجل جراحة الزرعة' }, help: { en: 'Torque, ISQ, brand, lot and bone quality per implant.', ar: 'عزم الإدخال وISQ والماركة والدفعة وجودة العظم لكل زرعة.' } },
+  { id: 'thirdMolar', name: { en: 'Third molar record', ar: 'سجل ضرس العقل' }, help: { en: 'Winter, Pell & Gregory, nerve signs and difficulty.', ar: 'Winter وPell & Gregory وعلامات العصب والصعوبة.' } },
+  { id: 'lesion', name: { en: 'Jaw lesion / cyst record', ar: 'سجل آفة / كيس الفك' }, help: { en: 'Bone lesion or cyst of the jaws: site, size, radiographic features, biopsy and histopathology. For mouth-lining (mucosal) lesions use the oral mucosal lesion record.', ar: 'آفة عظمية أو كيس في الفكين: الموضع والحجم والموجودات الشعاعية والخزعة والفحص النسيجي. لآفات بطانة الفم (المخاطية) استخدم سجل آفة الغشاء المخاطي للفم.' } },
 ] as const satisfies readonly WidgetCatalogueEntry[];
 
 export type KnownWidgetId = (typeof WIDGET_CATALOGUE)[number]['id'];
 
 /** Every tool id of the catalogue. */
 export const KNOWN_WIDGET_IDS: readonly KnownWidgetId[] = WIDGET_CATALOGUE.map((w) => w.id);
+
+/**
+ * The twelve tools the app had BEFORE the clinical-records work. A published document saved before it recorded which tools the
+ * owner had seen (`seenWidgets`) is read as having seen exactly these, so every tool added since reaches dentists once (see
+ * `withNewDefaultTools`). Never edit this list: it is a historical fact, not the catalogue.
+ */
+export const ORIGINAL_WIDGET_IDS: readonly string[] = [
+  'teeth',
+  'canals',
+  'perioChart',
+  'shade',
+  'medicalRisk',
+  'pedoRisk',
+  'smileDesign',
+  'implantSite',
+  'tmdExam',
+  'sleepScreen',
+  'orthoAnalysis',
+  'ceph',
+];
 
 /** The kinds of export design a plan can be given access to (keys of `exportAccess`). */
 export const EXPORT_ACCESS_KINDS = ['themes', 'designs', 'webStyles', 'fonts', 'motions', 'arranges', 'backgrounds', 'exportStyles'] as const;
@@ -129,6 +165,8 @@ export const CONTENT_LIMITS = {
   /** Tools one specialty may list. The catalogue holds well under this; the limit only stops a runaway document. */
   widgets: { max: 60 },
   planCodes: { max: 50 },
+  /** Tool ids a document may record as seen. The catalogue holds well under this; the limit only stops a runaway document. */
+  seenWidgets: { max: 200 },
 } as const;
 
 // ---------------------------------------------------------------- building blocks
@@ -257,6 +295,14 @@ const metaShape = {
   /** ISO time the version was published; null for a draft or the built-in content. */
   publishedAt: z.string('invalid_type').nullable(),
   note: z.string('invalid_type').max(CONTENT_LIMITS.note, 'too_long'),
+  /**
+   * The tool ids the owner had been offered when this document was published (a snapshot of the catalogue, stamped by the server).
+   * Optional and additive: a document without it is read as having seen only the original twelve tools (ORIGINAL_WIDGET_IDS).
+   */
+  seenWidgets: z
+    .array(z.string('invalid_type').regex(WIDGET_ID_RE, 'invalid_format'), 'invalid_type')
+    .max(CONTENT_LIMITS.seenWidgets.max, 'too_many')
+    .optional(),
 };
 
 // ---------------------------------------------------------------- cross-checks (duplicates, references, known ids)
@@ -327,9 +373,10 @@ function checkSpecialty(sp: SpecialtyContent, path: (string | number)[], ctx: Ct
   });
 }
 
-type ContentBody = { [K in keyof typeof bodyShape]: z.infer<(typeof bodyShape)[K]> };
+type ContentBody = { [K in keyof typeof bodyShape]: z.infer<(typeof bodyShape)[K]> } & { seenWidgets?: string[] | undefined };
 
 function refineBody(doc: ContentBody, ctx: Ctx): void {
+  if (doc.seenWidgets) noDuplicates(ctx, ['seenWidgets'], doc.seenWidgets);
   // ---- specialties
   const { order, items } = doc.specialties;
   const keys = Object.keys(items);
@@ -388,6 +435,7 @@ export const contentDraftInputSchema = z
     version: metaShape.version.optional(),
     publishedAt: metaShape.publishedAt.optional(),
     note: metaShape.note.optional(),
+    seenWidgets: metaShape.seenWidgets,
   })
   .superRefine(refineBody);
 
@@ -509,6 +557,7 @@ export function parseContentDraft(input: unknown, fallbackVersion = 0): ParseCon
     specialties: d.specialties,
     exportAccess: d.exportAccess,
     exportDefaults: d.exportDefaults,
+    ...(d.seenWidgets ? { seenWidgets: d.seenWidgets } : {}),
   };
   return { ok: true, doc, issues: [] };
 }
@@ -539,6 +588,76 @@ export function contentAllows(
 export function enabledSpecialties(doc: Pick<ContentDoc, 'specialties'>): SpecialtyContent[] {
   const { order, items } = doc.specialties;
   return order.map((id) => items[id]).filter((s): s is SpecialtyContent => !!s && s.enabled);
+}
+
+// ---------------------------------------------------------------- rolling new tools out to published content
+
+/**
+ * The tools this document has "seen": the snapshot stamped when it was published, or - for a document that has none - the original
+ * twelve. A tool that is not in this set was added to the app after the owner last published.
+ */
+export function seenToolIds(doc: Pick<ContentDoc, 'seenWidgets'>): Set<string> {
+  return new Set(doc.seenWidgets ?? ORIGINAL_WIDGET_IDS);
+}
+
+/** True when the document has already seen every tool of the catalogue (nothing new can be rolled out to it). */
+export function seenWholeCatalogue(doc: Pick<ContentDoc, 'seenWidgets'>): boolean {
+  const seen = seenToolIds(doc);
+  return WIDGET_CATALOGUE.every((w) => seen.has(w.id));
+}
+
+/** Does `draft` record tools as seen that the published version has not? Then publishing it is a change even if the content looks the same. */
+export function recordsNewSeen(draft: Pick<ContentDoc, 'seenWidgets'>, published: Pick<ContentDoc, 'seenWidgets'>): boolean {
+  const before = seenToolIds(published);
+  for (const id of seenToolIds(draft)) if (!before.has(id)) return true;
+  return false;
+}
+
+/** The document with its seen snapshot set to the whole catalogue (plus anything it already listed). The server does this when it publishes. */
+export function stampSeenWidgets<T extends Pick<ContentDoc, 'seenWidgets'>>(doc: T): T {
+  const all = new Set<string>([...(doc.seenWidgets ?? ORIGINAL_WIDGET_IDS), ...KNOWN_WIDGET_IDS]);
+  return { ...doc, seenWidgets: [...all] };
+}
+
+/**
+ * The default tools of each BUILT-IN specialty that the document has never seen and that its specialty does not list: the ones the app
+ * added after the owner published. A tool the owner removed is not here as long as it was seen (every publish records the whole
+ * catalogue as seen). Custom specialties (not built in) and ones the app has no default for are never touched.
+ * Result: specialty id -> tool ids, only for specialties that gain something.
+ */
+export function newDefaultTools(doc: Pick<ContentDoc, 'specialties' | 'seenWidgets'>): Record<string, string[]> {
+  const seen = seenToolIds(doc);
+  const known = new Set<string>(KNOWN_WIDGET_IDS);
+  const out: Record<string, string[]> = {};
+  for (const [id, item] of Object.entries(doc.specialties.items)) {
+    const defaults = DEFAULT_SPECIALTY_ITEMS[id];
+    if (!item.builtIn || !defaults) continue;
+    const have = new Set(item.widgets);
+    const room = Math.max(0, CONTENT_LIMITS.widgets.max - item.widgets.length);
+    const gain = defaults.widgets.filter((w) => known.has(w) && !seen.has(w) && !have.has(w)).slice(0, room);
+    if (gain.length > 0) out[id] = gain;
+  }
+  return out;
+}
+
+export interface RolloutResult<T> {
+  doc: T;
+  /** Specialty id -> the tool ids that were added to it (empty when nothing was). */
+  added: Record<string, string[]>;
+}
+
+/**
+ * Apply `newDefaultTools`: append the new default tools to the built-in specialties of a published document and record the whole
+ * catalogue as seen (so a tool the owner then removes and publishes is not added again). When nothing is new the SAME document
+ * object is returned untouched. Pure; the input is never changed.
+ */
+export function withNewDefaultTools<T extends Pick<ContentDoc, 'specialties' | 'seenWidgets'>>(doc: T): RolloutResult<T> {
+  const added = newDefaultTools(doc);
+  const ids = Object.keys(added);
+  if (ids.length === 0) return { doc, added };
+  const items = { ...doc.specialties.items };
+  for (const id of ids) items[id] = { ...items[id]!, widgets: [...items[id]!.widgets, ...added[id]!] };
+  return { doc: stampSeenWidgets({ ...doc, specialties: { ...doc.specialties, items } }), added };
 }
 
 /** A valid, mostly empty specialty for the editor's "New specialty" button. */

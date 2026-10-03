@@ -8,6 +8,7 @@ import { formatAge, formatDoctor } from '@/lib/text';
 import { slotKey } from '@/features/templates/identity';
 import { deckLabels, type DeckLabels } from './labels';
 import { widgetImagesPng, widgetImagesSync, type WidgetImage } from '@/features/specialties/widgets/images';
+import { ensureCaseTools } from '@/features/specialties/widgets/registry';
 
 export interface DeckPhoto {
   id: string;
@@ -92,6 +93,7 @@ export async function buildContext(
   );
   const [cap, capCard] = await Promise.all([assetDataUrl('/brand/wordmark-color.png'), assetDataUrl('/brand/wordmark-color-dark.png')]);
   const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '');
+  await ensureCaseTools(c, sp.widgets); // the clinical tools of this case, before anything reads their tables or pictures
   const widgetImages = await widgetImagesPng(c, sp);
   const logo = opts.brand?.logoDataUrl ?? null;
   const palette = c.output.style === 'brand' ? (opts.brand?.palette !== undefined ? opts.brand.palette : await paletteForLogo(logo)) : null;

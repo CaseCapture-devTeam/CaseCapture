@@ -13,9 +13,9 @@ import { Button } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { CephReadDialog, type CephRead } from './CephReadDialog';
 import type { WidgetEditorProps } from './tool';
-import { parseWidgetData } from './schema';
-import { CEPH_SCHEMA } from './schemas';
+import { activeKeys, activeSetIds, parseWidgetData } from './schema';
 import { schemaEditor } from './SchemaWidgetEditor';
+import { CEPH_SCHEMA, setsToShow } from './tools/ceph.tool';
 
 const CephForm = schemaEditor(CEPH_SCHEMA);
 
@@ -31,11 +31,19 @@ export function CephEditor(props: WidgetEditorProps<unknown> & { read?: CephRead
     return out;
   }, [data]);
 
+  const shown = useMemo(() => {
+    const on = activeKeys(CEPH_SCHEMA, data);
+    return on ? CEPH_KEYS.filter((k) => on.has(k)) : CEPH_KEYS;
+  }, [data]);
+
   const apply = (values: Partial<Record<CephKey, number>>) => {
     const keys = CEPH_KEYS.filter((k) => values[k] !== undefined);
     if (!keys.length) return;
     const next: Record<string, unknown> = { ...data };
     for (const k of keys) next[k] = values[k];
+    // a value of an analysis that is switched off would be filled but hidden: switch that analysis on
+    const add = setsToShow(keys, activeSetIds(CEPH_SCHEMA, data));
+    if (add.length) next._sets = [...activeSetIds(CEPH_SCHEMA, data), ...add];
     props.onChange(next);
     toast(t('cephRead.applied', { count: keys.length }), { tone: 'ok', action: { label: t('common.undo'), run: () => useEditor.getState().undo() } });
   };
@@ -54,7 +62,7 @@ export function CephEditor(props: WidgetEditorProps<unknown> & { read?: CephRead
         </div>
       )}
       <CephForm {...editorProps} />
-      <CephReadDialog open={open} onOpenChange={setOpen} current={current} onApply={apply} specialty={props.specialty} read={read} />
+      <CephReadDialog open={open} onOpenChange={setOpen} current={current} keys={shown} onApply={apply} specialty={props.specialty} read={read} />
     </div>
   );
 }

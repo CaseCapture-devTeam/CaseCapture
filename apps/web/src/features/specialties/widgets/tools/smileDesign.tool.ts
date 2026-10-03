@@ -21,7 +21,8 @@ export const SMILE = {
   ratio: { low: 75, high: 85 },
 } as const;
 const S = SMILE;
-const SMILE_SRC_KOKICH = 'Kokich, Kiyak & Shapiro 1999 (J Esthet Dent 11:311–324)';
+const SMILE_SRC_KOKICH = 'Kokich, Kiyak & Shapiro 1999 (J Esthet Dent 11:311–324; abstract read on PubMed, PMID 10825866)';
+
 
 const SMILE_LINE: SelectField = {
   kind: 'select',
@@ -45,8 +46,8 @@ const GINGIVAL_DISPLAY: NumberField = {
   min: -8,
   max: 12,
   step: 0.5,
-  source: SMILE_SRC_KOKICH,
-  docRules: ['Negative = the lip covers part of the upper incisors.'],
+  source: `${SMILE_SRC_KOKICH} for the thresholds it reports (2 mm orthodontists, 4 mm dentists and lay people); the 3 mm line used here is the app's own`,
+  docRules: ['Negative = the lip covers part of the upper incisors.', 'The 3 mm line is the app’s own commonly used limit. Kokich 1999 measured a different thing (when a gingiva-to-lip distance becomes noticeable): 2 mm for orthodontists, 4 mm for general dentists and lay people.'],
   bands: [
     { when: { gt: S.gingivalDisplayMax }, label: both('Excess gingival display (gummy smile)', 'ظهور زائد للثة (ابتسامة لثوية)'), tone: 'flag', suggest: [problem('Gingival / soft tissue', 'Excess gingival display'), problem('Esthetic concerns', 'Gummy smile')] },
     { when: { gte: 0, lte: S.gingivalDisplayMax }, label: both('Within 3 mm', 'ضمن 3 مم'), tone: 'normal' },
@@ -62,7 +63,8 @@ const MIDLINE: NumberField = {
   min: 0,
   max: 10,
   step: 0.5,
-  source: SMILE_SRC_KOKICH,
+  source: `The app’s own 2 mm limit (a widely used rule of thumb). Kokich 1999 is NOT its source: there a 4 mm maxillary midline deviation was needed before orthodontists rated it significantly less esthetic, and general dentists and lay people did not detect even 4 mm`,
+  docRules: ['2 mm is the app’s own limit. For comparison, Kokich 1999 found that only orthodontists noticed a 4 mm deviation; dentists and lay people did not.'],
   bands: [
     { when: { gt: S.midlineMax }, label: both('Midline deviation more than 2 mm', 'انحراف الخط الوسطي أكثر من 2 مم'), tone: 'high', suggest: [plan('Smile design', 'Correct midline')] },
     { when: { lte: S.midlineMax }, label: both('Within 2 mm', 'ضمن 2 مم'), tone: 'normal' },
@@ -107,7 +109,8 @@ const ZENITH: NumberField = {
   max: 5,
   step: 0.5,
   norm: { low: 0, high: S.zenithMax },
-  source: 'Chu et al. 2009 (J Esthet Restor Dent 21:113–120)',
+  source: 'The app’s own 1 mm limit, to be confirmed by the owner. Chu et al. 2009 (J Esthet Restor Dent 21:113–120) is not cited for it: I could not verify that it gives a right-to-left limit',
+  docRules: ['The 1 mm difference between the right and left central incisor zeniths is the app’s own limit, not a published threshold; please confirm it.'],
   bands: [{ at: 'high', label: both('Gingival zenith asymmetry', 'عدم تماثل ذروة اللثة'), tone: 'flag', suggest: [problem('Gingival / soft tissue', 'Uneven gingival levels'), finding('Uneven gingival levels')] }],
 };
 const INCISOR_W: NumberField = { kind: 'number', key: 'incisorW', abbr: 'W', label: both('Central incisor width', 'عرض القاطع المركزي'), unit: 'mm', min: 5, max: 14, step: 0.1, source: 'Standard measurement' };
@@ -151,7 +154,7 @@ export const SMILE_SCHEMA: WidgetSchema = {
   version: 1,
   title: both('Smile design', 'تصميم الابتسامة'),
   slideTitle: both('Smile analysis', 'تحليل الابتسامة'),
-  standard: both('Kokich, Vig & Brundo, Sterrett and the other analyses named in each entry', 'Kokich وVig & Brundo وSterrett والتحليلات المذكورة في كل بند'),
+  standard: both('Vig & Brundo, Sterrett and the other analyses named in each entry (Kokich 1999 for the noticeability thresholds it reports)', 'Vig & Brundo وSterrett والتحليلات المذكورة في كل بند (وKokich 1999 لعتبات الملاحظة التي ذكرها)'),
   sections: [
     { id: 'lips', title: both('Lips and gingiva', 'الشفاه واللثة'), fields: [SMILE_LINE, GINGIVAL_DISPLAY, REST_DISPLAY, ZENITH] },
     { id: 'frame', title: both('Midline and corridors', 'الخط الوسطي والممرات'), fields: [MIDLINE, BUCCAL] },
@@ -163,16 +166,18 @@ export const tool: ClinicalTool = schemaTool({
   schema: SMILE_SCHEMA,
   norms: {
     title: 'Smile design (`smileDesign`)',
-    order: 90,
+    order: 160,
     rows: [
       ...describeSections('smileDesign', SMILE_SCHEMA.sections),
 
     ],
     confirm: [
-      { item: 'Smile limits', question: 'Gingival display over 3 mm, midline over 2 mm, incisor display at rest 2–4 mm, zenith difference over 1 mm, width/length ratio 75–85%. Agree?' },
+      { item: 'Smile limits', question: 'Gingival display over 3 mm, midline over 2 mm, incisor display at rest 2–4 mm, zenith difference over 1 mm, width/length ratio 75–85%. The 3 mm, 2 mm and 1 mm limits are the app’s own, not Kokich’s (Kokich 1999: gingiva-to-lip 2 mm for orthodontists and 4 mm for dentists and lay people; midline 4 mm for orthodontists only; incisal cant 1 mm for orthodontists and dentists, 3 mm for lay people). Agree with the app’s limits, or should they follow one of those groups?' },
     ],
     notes: {
-      'smileDesign.gingivalDisplay': 'The 3 mm limit is a commonly used one; Kokich found dentists notice 2 mm and lay people 4 mm. Please confirm.',
+      'smileDesign.gingivalDisplay': 'The 3 mm limit is a commonly used one, not Kokich’s. The abstract of Kokich 1999 (read) says the gingiva-to-lip distance became noticeable at 2 mm for orthodontists and at 4 mm for general dentists and lay people (the earlier note here had the 2 mm and 4 mm attached to the wrong groups). Please confirm 3 mm.',
+      'smileDesign.midline': 'The 2 mm limit is a commonly used one, not Kokich’s. The abstract of Kokich 1999 (read) says a 4 mm maxillary midline deviation was needed before orthodontists rated it significantly less esthetic, and general dentists and lay people did not detect even 4 mm, so 2 mm is stricter than that paper. Please confirm.',
+      'smileDesign.zenithDiff': 'The 1 mm limit is the app’s own; Chu 2009 is not cited for it because a right-to-left limit could not be verified there. Please confirm.',
       'smileDesign.restDisplay': 'Please confirm 2–4 mm (it depends on age and sex).',
     },
   },

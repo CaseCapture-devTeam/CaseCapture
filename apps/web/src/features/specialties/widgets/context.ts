@@ -144,6 +144,10 @@ export interface ResolvedNorm {
 export function resolveNorm(norm: Norm | undefined, patient?: PatientInfo): ResolvedNorm {
   if (!norm) return { basis: 'fixed' };
   if (!isNormTable(norm)) return { norm, basis: 'fixed' };
+  if (norm.adultFrom !== undefined) {
+    const age = patient?.ageYears;
+    if (age === undefined || age < norm.adultFrom) return { basis: 'fixed' }; // adult-only norms: a growing (or unknown-age) patient is recorded without one
+  }
   const hit = norm.rules.find((r) => ruleFits(r, patient));
   return hit ? { norm: hit.norm, basis: 'matched', label: ruleLabel(hit) } : { norm: norm.general, basis: 'general' };
 }

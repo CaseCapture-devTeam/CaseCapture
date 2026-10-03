@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { stripClinicalDocsPlugin } from './vite.stripClinicalDocs';
 
 const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
@@ -13,6 +14,8 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    // the owner's review text of the clinical tools (norms blocks, sources, rule notes) is not part of the app: see the file
+    stripClinicalDocsPlugin(),
     VitePWA({
       // 'prompt': the new version waits until the dentist taps Refresh in the app (see src/app/appUpdate.ts); it never swaps by itself.
       registerType: 'prompt',

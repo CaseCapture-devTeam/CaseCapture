@@ -25,7 +25,9 @@ const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
 /** Keeps a number reading left-to-right inside Arabic text (Unicode isolate: LRI ... PDI). */
 const isolate = (s: string) => String.fromCharCode(0x2066) + s + String.fromCharCode(0x2069);
 
-const FIELDS = new Map(CEPH_SECTIONS.flatMap((s) => s.fields.map((f) => [f.key as CephKey, f] as const)));
+const FIELDS = new Map(
+  CEPH_SECTIONS.flatMap((s) => s.fields.flatMap((f) => (f.kind === 'number' || f.kind === 'computed' ? [[f.key as CephKey, f] as const] : []))),
+);
 
 const same = (a: number, b: number) => Math.abs(a - b) < 0.05;
 
@@ -42,6 +44,8 @@ export interface CephReadDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Numbers the dentist has already typed into the widget, by measurement key. */
   current: Partial<Record<CephKey, number>>;
+  /** The measurements of the analyses in use: "found 5 of N" counts these (plus anything else the report held). Default: all of them. */
+  keys?: readonly CephKey[];
   /** Called with the ticked values; the caller writes them through the widget's normal update path. */
   onApply: (values: Partial<Record<CephKey, number>>) => void;
   specialty: string;
@@ -51,7 +55,7 @@ function ReadingRow({ r, now, on, onToggle, lang }: { r: CephReading; now: numbe
   const { t } = useTranslation();
   const f = FIELDS.get(r.key)!;
   const decimals = f.decimals ?? 1;
-  const shown = isolate(formatNumber(r.value, decimals, f.unit));
+  const shown = isolate(formatNumber(r.value, decimals, f.unit, lang));
   const unchanged = now !== undefined && same(now, r.value);
   const replace = now !== undefined && !unchanged;
   const Icon = r.level === 'high' ? Check : r.level === 'medium' ? Info : AlertTriangle;
@@ -78,9 +82,9 @@ function ReadingRow({ r, now, on, onToggle, lang }: { r: CephReading; now: numbe
               {t(`cephRead.level.${r.level}`)}
             </span>
             {unchanged ? (
-              <span>{t('cephRead.same', { value: isolate(formatNumber(now!, decimals, f.unit)) })}</span>
+              <span>{t('cephRead.same', { value: isolate(formatNumber(now!, decimals, f.unit, lang)) })}</span>
             ) : replace ? (
-              <span className="font-semibold text-warn">{t('cephRead.replace', { old: isolate(formatNumber(now!, decimals, f.unit)), new: shown })}</span>
+              <span className="font-semibold text-warn">{t('cephRead.replace', { old: isolate(formatNumber(now!, decimals, f.unit, lang)), new: shown })}</span>
             ) : (
               <span>{t('cephRead.empty')}</span>
             )}
@@ -99,7 +103,7 @@ function ReadingRow({ r, now, on, onToggle, lang }: { r: CephReading; now: numbe
   );
 }
 
-export function CephReadDialog({ open, onOpenChange, current, onApply, specialty, read = readCephFromImage }: CephReadDialogProps & { read?: CephRead }) {
+export function CephReadDialog({ open, onOpenChange, current, keys = CEPH_KEYS, onApply, specialty, read = readCephFromImage }: CephReadDialogProps & { read?: CephRead }) {
   const { t, i18n } = useTranslation();
   const lang = toLang(i18n.language);
   const c = useEditor((s) => s.c);
@@ -188,7 +192,8 @@ export function CephReadDialog({ open, onOpenChange, current, onApply, specialty
   };
 
   const review = phase.name === 'review' ? phase.parse : null;
-  const missing = review ? CEPH_KEYS.filter((k) => !review.readings.some((r) => r.key === k) && !(k === 'anb' && review.derivedAnb !== undefined)) : [];
+  const wanted = review ? [...new Set([...keys, ...review.readings.map((r) => r.key)])] : [];
+  const missing = review ? wanted.filter((k) => !review.readings.some((r) => r.key === k) && !(k === 'anb' && review.derivedAnb !== undefined)) : [];
   const count = review ? [...ticked].filter((k) => review.readings.some((r) => r.key === k)).length : 0;
 
   return (
@@ -284,7 +289,7 @@ export function CephReadDialog({ open, onOpenChange, current, onApply, specialty
       {review && (
         <div className="flex flex-col gap-3">
           <p role="status" className="text-[14px] font-bold text-ink">
-            {t('cephRead.found', { count: review.found, total: review.total })}
+            {t('cephRead.found', { count: review.found, total: wanted.length })}
           </p>
           {review.found === 0 ? (
             <p className="text-[13px] text-ink-3">{t('cephRead.none')}</p>

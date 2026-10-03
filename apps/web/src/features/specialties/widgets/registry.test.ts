@@ -9,6 +9,7 @@ import { TOOLS, TOOL_BY_ID, TOOL_IDS, crossToolInputs, providedType, toolOf } fr
 import { WIDGET_SCHEMAS } from './schemas';
 import type { Field, L10n, WidgetSchema } from './schema';
 import { additiveViolations, schemaShape, type SchemaShape } from './schemaKeys';
+import { isTranslatable } from './tools/chipsKit.testkit';
 
 const filled = (l: L10n | undefined) => !!l && l.en.trim().length > 0 && l.ar.trim().length > 0;
 
@@ -63,6 +64,12 @@ describe('the registry of clinical tools', () => {
     }
   });
 
+  it('no Arabic wording of a schema is a copy of the English (abbreviations, numbers and names may stand as they are)', () => {
+    const copies: string[] = [];
+    for (const t of TOOLS) if (t.schema) for (const [name, l] of wording(t.schema)) if (l && isTranslatable(l.en) && l.ar.trim() === l.en.trim()) copies.push(`${name}: ${l.en}`);
+    expect(copies).toEqual([]);
+  });
+
   it('every tool has English and Arabic labels, a slide configuration and a form', async () => {
     for (const t of TOOLS) {
       expect(t.def.id, t.id).toBe(t.id);
@@ -84,7 +91,7 @@ describe('the registry of clinical tools', () => {
     await preloadEditors();
     for (const id of TOOL_IDS) expect(widgetEditor(id), id).toBeTruthy();
     expect(widgetEditor('nonsense')).toBeUndefined();
-  });
+  }, 120_000); // cold-loads every editor: slow under load, so the time limit is generous (the assertions are unchanged)
 
   it('every tool a built-in specialty lists is registered', () => {
     for (const sp of Object.values(BUILT_IN_SPECIALTIES)) for (const id of sp.widgets) expect(toolOf(id), `${sp.id} lists ${id}`).toBeTruthy();
@@ -127,6 +134,35 @@ describe('typed dependencies between tools', () => {
     }
   });
 
+  it('every tool another tool reads is on every built-in specialty that lists the reader, or the reader has a typed fallback for it', () => {
+    const problems: string[] = [];
+    for (const sp of Object.values(BUILT_IN_SPECIALTIES)) {
+      for (const id of sp.widgets) {
+        const reader = toolOf(id);
+        if (!reader?.schema) continue;
+        for (const { field, ref } of crossToolInputs(reader.schema)) {
+          if (sp.widgets.includes(ref.tool)) continue;
+          if (ref.optional) continue; // the calculation runs without it
+          const own = reader.schema.sections.flatMap((s) => [...s.fields]).find((f) => f.key === ref.fallback);
+          if (!ref.fallback || own?.kind !== 'number') problems.push(`${sp.id}: ${id}.${field} reads ${ref.tool}.${ref.key}, but ${sp.id} does not list ${ref.tool} and ${id} has no typed fallback for it`);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('a typed fallback is a number field of the reader, of the type the input declares', () => {
+    for (const t of TOOLS) {
+      if (!t.schema) continue;
+      for (const { field, ref } of crossToolInputs(t.schema)) {
+        if (!ref.fallback) continue;
+        const own = t.schema.sections.flatMap((s) => [...s.fields]).find((f) => f.key === ref.fallback);
+        expect(own, `${t.id}.${field}: fallback ${ref.fallback} is not a field`).toBeTruthy();
+        expect(providedType(t, ref.fallback), `${t.id}.${field}`).toBe(ref.type);
+      }
+    }
+  });
+
   it('there is no loop: a tool never depends on itself through other tools', () => {
     const edges = new Map<string, Set<string>>();
     for (const t of TOOLS) edges.set(t.id, new Set(t.schema ? crossToolInputs(t.schema).map((x) => x.ref.tool) : []));
@@ -152,7 +188,15 @@ describe('keys of shipped tools never move', () => {
     expect(Object.keys(shipped).sort()).toEqual(['canals', 'ceph', 'implantSite', 'medicalRisk', 'orthoAnalysis', 'pedoRisk', 'shade', 'sleepScreen', 'smileDesign', 'tmdExam']);
   });
 
-  it('each shipped tool still has every key, kind, option and score item it had (it may only have more)', () => {
+  it('(run with UPDATE_SCHEMA_BASELINE=1 after shipping a tool to rewrite the baseline file)', async () => {
+    if (!process.env.UPDATE_SCHEMA_BASELINE) return;
+    const { writeFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const next = Object.fromEntries(Object.keys(shipped).map((id) => [id, schemaShape(toolOf(id)!.schema!)]));
+    writeFileSync(join(__dirname, 'schemaKeys.baseline.json'), `${JSON.stringify(next, null, 2)}\n`);
+  });
+
+  it('each shipped tool still has every key, kind, option, score item, entry range, legacyKey and analysis set it had (it may only have more)', () => {
     for (const [id, before] of Object.entries(shipped)) {
       const tool = toolOf(id);
       expect(tool?.schema, `${id} is gone`).toBeTruthy();
@@ -170,7 +214,13 @@ describe('the review document is gathered from the tools', () => {
     const withNorms = new Set(NORM_TOOLS.map((t) => t.id));
     for (const r of CLINICAL_NORMS) expect(withNorms.has(r.widget), `${r.widget}.${r.key}`).toBe(true);
     for (const c of CONFIRM_LIST) expect(withNorms.has(c.widget), c.item).toBe(true);
-    expect(NORM_TOOLS.map((t) => t.id)).toEqual(['ceph', 'orthoAnalysis', 'perioChart', 'implantSite', 'canals', 'shade', 'medicalRisk', 'pedoRisk', 'smileDesign', 'tmdExam', 'sleepScreen']);
+    expect(NORM_TOOLS.map((t) => t.id)).toEqual(
+      [
+        'ceph', 'orthoAnalysis', 'caseComplexity', 'alignerPlan', 'canals', 'perioChart', 'bpeScreen', 'cariesRecord', 'cariesRisk', 'shade',
+        'prosthoDiagnosis', 'abutmentEval', 'implantSite', 'implantRisk', 'implantSurgery', 'thirdMolar', 'lesion', 'softTissueScreen',
+        'oralLesion', 'medicalRisk', 'pedoRisk', 'pedoTrauma', 'pedoPulp', 'smileDesign', 'faceAnalysis', 'tmdExam', 'sleepScreen',
+      ],
+    );
   });
 
   it('the tool objects are the registry’s own', () => {

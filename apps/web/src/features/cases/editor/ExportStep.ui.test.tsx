@@ -56,11 +56,12 @@ async function waitFor(check: () => boolean, ms = 4000) {
   expect(check()).toBe(true);
 }
 
-async function show(opts: { lang?: 'en' | 'ar'; hidden?: string[]; wide?: boolean } = {}) {
+async function show(opts: { lang?: 'en' | 'ar'; hidden?: string[]; wide?: boolean; widgets?: Record<string, unknown> } = {}) {
   if (opts.lang) await i18n.changeLanguage(opts.lang);
   setWide(!!opts.wide);
   const f = fixtureCase('ortho', { lang: opts.lang });
   f.c.slides.hidden = opts.hidden ?? [];
+  if (opts.widgets) f.c.widgets = { ...f.c.widgets, ...opts.widgets };
   useEditor.setState({ c: f.c, photos: f.photos });
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -75,6 +76,30 @@ const button = (root: ParentNode, re: RegExp) => [...root.querySelectorAll('butt
 const click = (el: Element | undefined) => act(async () => void (el as HTMLElement | undefined)?.click());
 const position = () => document.querySelector('[data-testid="preview-position"]')?.textContent ?? '';
 const previewTitle = () => document.querySelector('[data-testid="preview-title"]')?.textContent ?? '';
+
+describe('Export step: accepted suggestions that went out of date', () => {
+  const warningRows = () => [...host!.querySelectorAll<HTMLElement>('button')].filter((b) => /Accepted but out of date/.test(b.textContent ?? ''));
+
+  it('lists a confirmed skeletal class that the corrected SNA no longer supports, linking to the Clinical step', async () => {
+    const f = await show({ widgets: { ceph: { formatVersion: 1, sna: 80, snb: 79, skeletalClass: { value: 'II', decision: 'accepted', suggested: 'II' } } } });
+    const rowsNow = warningRows();
+    expect(rowsNow).toHaveLength(1);
+    expect(rowsNow[0].textContent).toContain('Skeletal class');
+    expect(rowsNow[0].textContent).toContain('now suggests');
+    // the stored value is untouched
+    expect((useEditor.getState().c!.widgets as { ceph: { skeletalClass: { value: string } } }).ceph.skeletalClass.value).toBe('II');
+    expect(f.c.widgets.ceph).toBeTruthy();
+  });
+
+  it('says nothing when the accepted class still matches, or the dentist chose another on purpose', async () => {
+    await show({ widgets: { ceph: { formatVersion: 1, sna: 86, snb: 79, skeletalClass: { value: 'II', decision: 'accepted', suggested: 'II' } } } });
+    expect(warningRows()).toHaveLength(0);
+    act(() => root?.unmount());
+    host?.remove();
+    await show({ widgets: { ceph: { formatVersion: 1, sna: 80, snb: 79, skeletalClass: { value: 'II', decision: 'overridden', suggested: 'I' } } } });
+    expect(warningRows()).toHaveLength(0);
+  });
+});
 
 describe('Export step: live slide preview', () => {
   it('shows a thumbnail of every slide in the list, with the multi-page badge and the caption', async () => {

@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONTENT_ICONS,
+  CONTENT_LIMITS,
   contentAllows,
   defaultContentDoc,
   diffContent,
   enabledSpecialties,
+  KNOWN_WIDGET_IDS,
   newSpecialtyContent,
+  ORIGINAL_WIDGET_IDS,
   parseContent,
   parseContentDraft,
+  recordsNewSeen,
   sameContent,
+  seenToolIds,
+  seenWholeCatalogue,
+  stampSeenWidgets,
   validateContent,
+  withNewDefaultTools,
   type ContentDoc,
 } from './content.js';
 import { EXPORT_CATALOG } from './exportCatalog.js';
@@ -266,5 +274,157 @@ describe('helpers', () => {
     expect(sameContent(a, b)).toBe(true);
     b.exportDefaults.lang = 'ar';
     expect(sameContent(a, b)).toBe(false);
+  });
+});
+
+describe('rolling new tools out to published content', () => {
+  const original = new Set<string>(ORIGINAL_WIDGET_IDS);
+  /** A document published BEFORE the new tools: built-in specialties list only the original twelve, and it has no record of seen tools. */
+  const oldDoc = (): ContentDoc => {
+    const d = clone();
+    for (const sp of Object.values(d.specialties.items)) sp.widgets = sp.widgets.filter((w) => original.has(w));
+    return d;
+  };
+  /** What each built-in specialty should gain: its default tools that are not among the original twelve. */
+  const expectedGain = (): Record<string, string[]> => {
+    const out: Record<string, string[]> = {};
+    for (const [id, sp] of Object.entries(clone().specialties.items)) {
+      const gain = sp.widgets.filter((w) => !original.has(w));
+      if (gain.length) out[id] = gain;
+    }
+    return out;
+  };
+
+  it('the original twelve are real catalogue tools, listed once', () => {
+    expect(ORIGINAL_WIDGET_IDS).toHaveLength(12);
+    expect(new Set(ORIGINAL_WIDGET_IDS).size).toBe(12);
+    for (const id of ORIGINAL_WIDGET_IDS) expect(KNOWN_WIDGET_IDS).toContain(id);
+    expect(KNOWN_WIDGET_IDS.length).toBeGreaterThan(12);
+  });
+
+  it('a document without the record has seen only the original twelve', () => {
+    expect([...seenToolIds(oldDoc())].sort()).toEqual([...ORIGINAL_WIDGET_IDS].sort());
+    expect(seenWholeCatalogue(oldDoc())).toBe(false);
+  });
+
+  it('adds the default tools a document has never seen to its built-in specialties, after the owner’s own', () => {
+    const doc = oldDoc();
+    const before = JSON.stringify(doc);
+    const gain = expectedGain();
+    expect(Object.keys(gain).length).toBeGreaterThan(0);
+    const r = withNewDefaultTools(doc);
+    expect(r.added).toEqual(gain);
+    for (const [id, sp] of Object.entries(r.doc.specialties.items)) {
+      expect(sp.widgets).toEqual([...doc.specialties.items[id]!.widgets, ...(gain[id] ?? [])]);
+    }
+    expect(JSON.stringify(doc)).toBe(before); // the input is never changed
+    expect(validateContent(r.doc)).toEqual([]);
+  });
+
+  it('records the whole catalogue as seen, so the same document gets nothing more (and the very same object back)', () => {
+    const r = withNewDefaultTools(oldDoc());
+    expect(seenWholeCatalogue(r.doc)).toBe(true);
+    const again = withNewDefaultTools(r.doc);
+    expect(again.added).toEqual({});
+    expect(again.doc).toBe(r.doc);
+  });
+
+  it('a tool the owner removed stays removed once it has been seen', () => {
+    const r = withNewDefaultTools(oldDoc());
+    const [id, tools] = Object.entries(r.added)[0]!;
+    const removed = tools[0]!;
+    const doc: ContentDoc = structuredClone(r.doc);
+    doc.specialties.items[id]!.widgets = doc.specialties.items[id]!.widgets.filter((w) => w !== removed);
+    // "publish": the server records the catalogue as seen
+    const published = stampSeenWidgets(doc);
+    const next = withNewDefaultTools(published);
+    expect(next.added).toEqual({});
+    expect(next.doc.specialties.items[id]!.widgets).not.toContain(removed);
+  });
+
+  it('a tool the owner removed is NOT kept removed before it has been seen (the owner never decided)', () => {
+    // seen = the original twelve; the owner's list lacks a built-in tool that is new => it is offered
+    const doc = oldDoc();
+    const gain = expectedGain();
+    const id = Object.keys(gain)[0]!;
+    expect(withNewDefaultTools(doc).added[id]).toEqual(gain[id]);
+  });
+
+  it('never adds a tool twice when the owner already listed it', () => {
+    const doc = oldDoc();
+    const id = Object.keys(expectedGain())[0]!;
+    const tool = expectedGain()[id]![0]!;
+    doc.specialties.items[id]!.widgets.push(tool);
+    const r = withNewDefaultTools(doc);
+    expect(r.doc.specialties.items[id]!.widgets.filter((w) => w === tool)).toHaveLength(1);
+    expect(r.added[id] ?? []).not.toContain(tool);
+    expect(validateContent(r.doc)).toEqual([]);
+  });
+
+  it('leaves custom specialties and specialties the app has no default for untouched', () => {
+    const doc = oldDoc();
+    doc.specialties.items.mine = { ...newSpecialtyContent('mine'), widgets: ['teeth'] };
+    doc.specialties.order.push('mine');
+    // flagged built-in but unknown to the app: also left alone
+    doc.specialties.items.ghost = { ...newSpecialtyContent('ghost'), builtIn: true, widgets: [] };
+    doc.specialties.order.push('ghost');
+    // a built-in id that the owner turned into a non-built-in copy is the owner's own list
+    doc.specialties.items.endo!.builtIn = false;
+    const endoBefore = [...doc.specialties.items.endo!.widgets];
+    const r = withNewDefaultTools(doc);
+    expect(r.doc.specialties.items.mine!.widgets).toEqual(['teeth']);
+    expect(r.doc.specialties.items.ghost!.widgets).toEqual([]);
+    expect(r.doc.specialties.items.endo!.widgets).toEqual(endoBefore);
+    expect(Object.keys(r.added)).not.toContain('mine');
+    expect(Object.keys(r.added)).not.toContain('ghost');
+    expect(Object.keys(r.added)).not.toContain('endo');
+  });
+
+  it('keeps within the per-specialty limit', () => {
+    const doc = oldDoc();
+    const id = Object.keys(expectedGain())[0]!;
+    doc.specialties.items[id]!.widgets = Array.from({ length: CONTENT_LIMITS.widgets.max }, (_, i) => `custom${i}`);
+    const r = withNewDefaultTools(doc);
+    expect(r.doc.specialties.items[id]!.widgets).toHaveLength(CONTENT_LIMITS.widgets.max);
+  });
+
+  it('recordsNewSeen tells whether a draft records tools the published version has not', () => {
+    expect(recordsNewSeen(stampSeenWidgets(oldDoc()), oldDoc())).toBe(true);
+    expect(recordsNewSeen(oldDoc(), stampSeenWidgets(oldDoc()))).toBe(false);
+    expect(recordsNewSeen(oldDoc(), oldDoc())).toBe(false);
+  });
+});
+
+describe('the seen-tools record in the schema', () => {
+  it('old documents without it are accepted and stay without it', () => {
+    const r = parseContent(clone());
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.doc.seenWidgets).toBeUndefined();
+  });
+
+  it('accepts a document with it, as a published document and as a draft', () => {
+    const doc = { ...clone(), seenWidgets: [...KNOWN_WIDGET_IDS] };
+    const r = parseContent(doc);
+    expect(r.ok && r.doc.seenWidgets).toEqual([...KNOWN_WIDGET_IDS]);
+    const d = parseContentDraft({ specialties: doc.specialties, exportAccess: doc.exportAccess, exportDefaults: doc.exportDefaults, seenWidgets: ['teeth'] });
+    expect(d.ok && d.doc.seenWidgets).toEqual(['teeth']);
+    const plain = parseContentDraft({ specialties: doc.specialties, exportAccess: doc.exportAccess, exportDefaults: doc.exportDefaults });
+    expect(plain.ok && 'seenWidgets' in plain.doc).toBe(false);
+  });
+
+  it('rejects repeated or badly written ids, and a runaway list', () => {
+    expect(paths({ ...clone(), seenWidgets: ['teeth', 'Teeth'] })).toEqual(['seenWidgets.1:duplicate']);
+    expect(paths({ ...clone(), seenWidgets: ['not a tool!'] })).toEqual(['seenWidgets.0:invalid_format']);
+    expect(paths({ ...clone(), seenWidgets: Array.from({ length: CONTENT_LIMITS.seenWidgets.max + 1 }, (_, i) => `t${i}`) })).toEqual(['seenWidgets:too_many']);
+    expect(paths({ ...clone(), seenWidgets: 'teeth' })).toEqual(['seenWidgets:invalid_type']);
+  });
+
+  it('does not reject ids this version of the app has never heard of (a newer server may know more tools)', () => {
+    expect(paths({ ...clone(), seenWidgets: ['teeth', 'someFutureTool'] })).toEqual([]);
+  });
+
+  it('is ignored when comparing content', () => {
+    const stamped: ContentDoc = { ...clone(), seenWidgets: [...KNOWN_WIDGET_IDS] };
+    expect(sameContent(clone(), stamped)).toBe(true);
   });
 });

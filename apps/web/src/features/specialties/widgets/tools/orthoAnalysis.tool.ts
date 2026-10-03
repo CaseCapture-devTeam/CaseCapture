@@ -2,15 +2,16 @@
  * Orthodontic analysis (`orthoAnalysis`): the clinical / study-model record (molar and canine relationship, overjet, overbite, space,
  * midlines, crossbite, Bolton, habits) with its thresholds. Every number and sentence is here, with its source.
  */
-import { both, type Band, type L10n, type NumberField, type SelectField, type Sug, type ToothPickerField, type WidgetSchema } from '../schema';
-import { describeSections, finding, plan, problem } from '../normsKit';
+import { both, type AnalysisSet, type Band, type L10n, type NumberField, type SelectField, type Sug, type ToothPickerField, type WidgetSchema } from '../schema';
+import { describeSections, finding, problem } from '../normsKit';
 import { schemaTool, type ClinicalTool } from '../tool';
 import { isPrimary, positionOf, quadrantOf } from '../teeth/numbering';
+import { LITTLE_1975, LITTLE_FIELDS, TANAKA_JOHNSTON, TJ_FIELDS } from './orthoSpace';
+import { pagesBySet } from './setPages';
 
 /** Labels the specialty's problem columns / plan rows are matched by (case-insensitive). */
 const DENTAL = 'Dental';
 const PATHOLOGY = 'Pathology';
-const EXTRACTIONS = 'Extractions';
 
 /* ============================================================ orthodontic analysis (clinical / study model) */
 
@@ -118,7 +119,8 @@ const OVERBITE_PCT: NumberField = {
 /** Crowding (+) / spacing (−) per arch, in millimetres of space needed or left over. */
 const crowdingBands = (arch: 'Upper' | 'Lower'): readonly Band[] => [
   // Common clinical grading: mild 1–4 mm, moderate 4–8 mm, severe 8 mm or more. Spacing is the same scale, negative.
-  { when: { gte: 8 }, label: both('Severe crowding', 'ازدحام شديد (Severe crowding)'), tone: 'flag', suggest: [problem(DENTAL, `${arch} crowding`), finding('Crowding', true), plan(EXTRACTIONS, 'Therapeutic extraction')] },
+  // No extraction chip from the size alone: whether to extract is the dentist's decision (it also depends on growth, profile, anchorage and the Tanaka-Johnston estimate).
+  { when: { gte: 8 }, label: both('Severe crowding', 'ازدحام شديد (Severe crowding)'), tone: 'flag', suggest: [problem(DENTAL, `${arch} crowding`), finding('Crowding', true)] },
   { when: { gte: 4, lt: 8 }, label: both('Moderate crowding', 'ازدحام متوسط (Moderate crowding)'), tone: 'high', suggest: [problem(DENTAL, `${arch} crowding`), finding('Crowding')] },
   { when: { gte: 1, lt: 4 }, label: both('Mild crowding', 'ازدحام خفيف (Mild crowding)'), tone: 'high', suggest: [problem(DENTAL, `${arch} crowding`), finding('Crowding')] },
   { when: { gt: -1, lt: 1 }, label: both('Well aligned', 'اصطفاف جيد'), tone: 'normal' },
@@ -148,7 +150,7 @@ const CROWDING_L: NumberField = {
 };
 
 const midlineBands: readonly Band[] = [
-  // Common acceptability limit: a dental midline within 2 mm of the reference is accepted.
+  // The app's own acceptability limit: a dental midline within 2 mm of the reference is accepted (the ABO sheet's 3 mm is an inter-arch score threshold, not this).
   { when: { gt: 2 }, label: both('Midline shift', 'انحراف الخط الوسطي (Midline shift)'), tone: 'high', suggest: [problem(DENTAL, 'Midline shift'), finding('Midline shift')] },
   { when: { lte: 2 }, label: both('Midline acceptable (2 mm or less)', 'الخط الوسطي مقبول (حتى 2 مم)'), tone: 'normal' },
 ];
@@ -165,7 +167,7 @@ const MIDLINE_U: NumberField = {
   min: 0,
   max: 15,
   step: 0.5,
-  source: 'Common acceptability limit of 2 mm (e.g. ABO discrepancy index)',
+  source: 'The app’s own acceptability limit of 2 mm (a widely used rule of thumb). Not the ABO Discrepancy Index: that scores a dental midline discrepancy BETWEEN the arches from 3 mm or more (2 points), which is a different measure',
   bands: midlineBands,
 };
 const MIDLINE_U_SIDE: SelectField = { kind: 'select', key: 'midlineUSide', abbr: 'U side', label: both('Upper midline: shifted to', 'الخط الوسطي العلوي منحرف إلى'), options: sideOptions };
@@ -308,7 +310,21 @@ export const ORTHO_SECTIONS = [
   { id: 'incisors', title: both('Overjet, overbite and open bite', 'البروز، العضة والعضة المفتوحة'), fields: [OVERJET, OVERBITE, OVERBITE_PCT, OPEN_BITE, SPEE] },
   { id: 'space', title: both('Space and midlines', 'المسافات والخطوط الوسطية'), fields: [CROWDING_U, CROWDING_L, MIDLINE_U, MIDLINE_U_SIDE, MIDLINE_L, MIDLINE_L_SIDE] },
   { id: 'transverse', title: both('Crossbite, tooth size and habits', 'العضة المتقاطعة، حجم الأسنان والعادات'), fields: [CROSSBITE, BOLTON_ANT, BOLTON_ALL, HABITS] },
+  { id: 'mixed', title: both('Mixed-dentition space prediction (Tanaka–Johnston)', 'توقع المسافة في الأسنان المختلطة (Tanaka–Johnston)'), fields: TJ_FIELDS },
+  { id: 'little', title: both('Little’s irregularity index', 'مؤشر Little لعدم الانتظام'), fields: LITTLE_FIELDS },
 ] as const;
+
+const CORE_KEYS = [MOLAR_R, MOLAR_L, CANINE_R, CANINE_L, OVERJET, OVERBITE, OVERBITE_PCT, OPEN_BITE, SPEE, CROWDING_U, CROWDING_L, MIDLINE_U, MIDLINE_U_SIDE, MIDLINE_L, MIDLINE_L_SIDE, CROSSBITE, BOLTON_ANT, BOLTON_ALL, HABITS].map((f) => f.key);
+
+/**
+ * The record has always had the bite and alignment entries (the "core" set, on by default, so saved cases look the same). The two
+ * space analyses are sets the dentist switches on when the case needs them.
+ */
+export const ORTHO_SETS: readonly AnalysisSet[] = [
+  { id: 'core', label: both('Bite and alignment', 'الإطباق والاصطفاف'), fields: CORE_KEYS },
+  { id: 'mixed', label: both('Mixed-dentition space (Tanaka–Johnston)', 'مسافة الأسنان المختلطة (Tanaka–Johnston)'), source: TANAKA_JOHNSTON, fields: TJ_FIELDS.map((f) => f.key) },
+  { id: 'little', label: both('Little’s irregularity index', 'مؤشر Little لعدم الانتظام'), source: LITTLE_1975, fields: LITTLE_FIELDS.map((f) => f.key) },
+];
 
 export const ORTHO_SCHEMA: WidgetSchema = {
   id: 'orthoAnalysis',
@@ -316,20 +332,32 @@ export const ORTHO_SCHEMA: WidgetSchema = {
   title: both('Orthodontic analysis', 'تحليل التقويم'),
   slideTitle: both('Orthodontic analysis', 'تحليل التقويم'),
   sections: ORTHO_SECTIONS,
+  sets: ORTHO_SETS,
+  defaultSets: ['core'],
 };
 
 export const tool: ClinicalTool = schemaTool({
   schema: ORTHO_SCHEMA,
+  // the bite and alignment rows on the first slide; each space analysis in use on a slide of its own
+  pages: pagesBySet(['core']),
   norms: {
     title: 'Orthodontic analysis (`orthoAnalysis`)',
     order: 20,
     // Plain pickers without a source (the "shifted to right / left" answers) carry no clinical value to review.
     rows: describeSections('orthoAnalysis', ORTHO_SECTIONS),
+    confirm: [
+      { item: 'Tanaka–Johnston prediction', question: 'The width of canine + two premolars of one side is predicted as half the sum of the four lower incisors plus 10.5 mm (lower arch) or 11.0 mm (upper arch). The balance is the space available minus that prediction; below zero is a shortage. The formula predicts an average, with an error of a millimetre or two. Agree?' },
+      { item: 'Grading of the predicted shortage', question: 'For a whole arch the shortage is graded like the crowding entry: mild 1 to under 4 mm, moderate 4 to under 8, severe 8 or more. For one side only the sign is used. The app never suggests an extraction from this prediction. Agree?' },
+      { item: 'Little’s irregularity index bands', question: '0 perfect, 1–3 minimal, 4–6 moderate, 7–9 severe, 10 or more very severe (Little 1975, lower arch). With decimals the app reads 3.4 as minimal and 4.0 as moderate. The same scale is used for the upper arch, which Little did not describe. Agree?' },
+    ],
     notes: {
+      tjSum: 'Half of this sum + 10.5 mm (lower) or + 11.0 mm (upper) is the predicted width of canine and two premolars on one side.',
+      tjArchUpper: 'Same grading as the crowding entry; no extraction chip in the mixed dentition.',
+      littleL: 'Little 1975 described the lower arch only.',
       overjet: 'Textbooks give the upper limit of normal as 2, 3, 3.5 or 4 mm; the IOTN limit (3.5 mm) is used.',
       overbite: 'Textbooks quote 2–4 mm or 1–3 mm; 1–4 mm is used so borderline readings are not flagged.',
       crowdingU: 'Grading bands (1 / 4 / 8 mm) are the common clinical ones; there is no single published standard.',
-      midlineU: 'The 2 mm limit is a widely used acceptability limit, not a diagnostic threshold.',
+      midlineU: 'The 2 mm limit is the app’s own rule of thumb (widely used), not a diagnostic threshold and not the ABO Discrepancy Index line (which scores a midline difference between the arches from 3 mm).',
       spee: 'Andrews describes a flat to slight curve; 2 mm is used as the limit of "usual".',
       boltonAnterior: 'Bolton ratios are clinically significant beyond about 2 SD; readings between 1 and 2 SD are shown as mild.',
     },

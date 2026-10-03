@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { buildLivePreviewContext, type Branding } from '../context';
+import { caseToolIds, ensureTools, toolsLoaded } from '@/features/specialties/widgets/registry';
 import { buildPreviewDeck, hashString } from './buildPreview';
 import type { PreviewDeck } from './types';
 
@@ -133,6 +134,15 @@ export function usePreviewDeck({ c, sp, photos, brand, watermark = null, enabled
     setState((s) => (s.building ? s : { ...s, building: true }));
     const run = () => {
       if (!live) return;
+      // the clinical tools of this case are normally loaded when the case opens; when not (a changed specialty), wait for them
+      const needed = caseToolIds(c, sp.widgets);
+      if (!toolsLoaded(needed)) {
+        ensureTools(needed).then(
+          () => live && run(),
+          (e: unknown) => live && setState((s) => ({ deck: s.deck, error: asError(e), building: false })),
+        );
+        return;
+      }
       try {
         const deck = buildPreviewDeck(buildLivePreviewContext(c, sp, photos, { thumbs, brand, watermark }));
         if (!live) return;

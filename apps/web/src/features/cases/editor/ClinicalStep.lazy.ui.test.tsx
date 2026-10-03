@@ -27,7 +27,7 @@ describe('the Clinical step loads its forms on demand', () => {
   it('shows a loading state under each tool’s heading, then the form', async () => {
     mount(<ClinicalStep />);
     // the headings come from the registry at once; the forms are still on their way
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Orthodontic analysis', 'Cephalometric analysis']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Orthodontic analysis', 'Cephalometric analysis', 'Case complexity (based on the ABO Discrepancy Index)']);
     expect($$('[data-clinical-loading]').length).toBeGreaterThan(0);
     expect($('[data-clinical-loading]')!.getAttribute('role')).toBe('status');
     // …and then the forms arrive

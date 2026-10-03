@@ -36,15 +36,17 @@ describe('widget slides', () => {
     const plan = slidePlan(ctx);
     const widgets = plan.filter((e) => e.kind === 'widget');
     expect(widgets.map((e) => [e.id, e.title])).toEqual([
+      ['widget:teeth', 'Tooth chart'],
       ['widget:orthoAnalysis', 'Orthodontic analysis'],
       ['widget:ceph', 'Cephalometric analysis'],
+      ['widget:caseComplexity', 'Case complexity (based on the ABO Discrepancy Index)'],
     ]);
     // after the last photos slide and directly before the problem list (the editor's order: clinical records, findings, problem list; the findings are on the cover)
     const ids = plan.map((e) => e.id);
     const lastPhotos = Math.max(...ids.map((id, i) => (id.startsWith('photos:') ? i : -1)));
-    expect(ids.indexOf('widget:orthoAnalysis')).toBe(lastPhotos + 1);
-    expect(ids.indexOf('widget:ceph')).toBe(ids.indexOf('problem') - 1);
-    expect(ids.slice(lastPhotos + 1, ids.indexOf('problem'))).toEqual(['widget:orthoAnalysis', 'widget:ceph']);
+    expect(ids.indexOf('widget:teeth')).toBe(lastPhotos + 1);
+    expect(ids.indexOf('widget:caseComplexity')).toBe(ids.indexOf('problem') - 1);
+    expect(ids.slice(lastPhotos + 1, ids.indexOf('problem'))).toEqual(['widget:teeth', 'widget:orthoAnalysis', 'widget:ceph', 'widget:caseComplexity']);
     expect(ids.indexOf('widget:ceph')).toBeLessThan(ids.indexOf('steps'));
   });
 
@@ -262,7 +264,7 @@ describe('the web page', () => {
 
   it('has a Clinical records section with the tables, flagged cells and the tooth chart drawn inline', async () => {
     const { data, page } = await html('endo');
-    expect(data.clinical.map((c: { id: string }) => c.id)).toEqual(['teeth', 'canals']);
+    expect(data.clinical.map((c: { id: string }) => c.id)).toEqual(['teeth', 'canals', 'medicalRisk']);
     expect(page).toContain('class="sec clinical"');
     expect(page).toContain('Clinical</span> Records');
     expect(page).toContain('<article class="clin-card">');
@@ -323,7 +325,7 @@ describe('the web page', () => {
 
   it('respects hidden slides and custom titles like the other sections', async () => {
     const { page, data } = await html('prostho', 'en', (f) => {
-      f.c.slides.hidden = ['widget:teeth', 'widget:shade'];
+      f.c.slides.hidden = ['widget:teeth', 'widget:shade', 'widget:prosthoDiagnosis', 'widget:abutmentEval'];
     });
     expect(data.clinical).toEqual([]);
     expect(page).not.toContain('class="sec clinical"');
@@ -426,22 +428,23 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
   it('the gum chart makes a summary slide and one slide per arch, each arch with its picture, in the slide plan and the deck', () => {
     const ctx = ctxOf('perio');
     const entry = slidePlan(ctx).find((e) => e.id === 'widget:perioChart')!;
-    expect(entry).toMatchObject({ kind: 'widget', title: 'Periodontal chart', pages: 3 });
+    expect(entry).toMatchObject({ kind: 'widget', title: 'Periodontal chart', pages: 4 }); // the summary is longer than a slide: two parts, then one slide per arch
     const rec = makeRecorder();
     const sec = buildDeckSections(ctx, rec).find((s) => s.entry.id === 'widget:perioChart')!;
-    expect(sec.count).toBe(3);
-    const [sum, upper, lower] = [0, 1, 2].map((i) => rec.slides[sec.first + i]);
+    expect(sec.count).toBe(4);
+    const [sum, sumMore, upper, lower] = [0, 1, 2, 3].map((i) => rec.slides[sec.first + i]);
     const head = (s: { _ops: unknown[][] }) => ((s._ops.find((o) => o[0] === 'text' && String(o[1]).startsWith('Periodontal chart')) ?? [])[1] as string) ?? '';
-    expect(head(sum)).toBe('Periodontal chart');
+    expect(head(sum)).toBe('Periodontal chart (1 of 2)');
+    expect(head(sumMore)).toBe('Periodontal chart (2 of 2)');
     expect(head(upper)).toBe('Periodontal chart — Upper arch');
     expect(head(lower)).toBe('Periodontal chart — Lower arch');
     const table = (s: { _ops: unknown[][] }) => s._ops.find((o) => o[0] === 'table')!;
-    const sumRows = (table(sum)[1] as { text: string }[][]).map((r) => r.map((c) => c.text));
+    const sumRows = [...(table(sum)[1] as { text: string }[][]), ...(table(sumMore)[1] as { text: string }[][]).slice(1)].map((r) => r.map((c) => c.text));
     expect(sumRows[0]).toEqual(['Measure', 'Reading']);
     expect(sumRows.map((r) => r[0])).toEqual(expect.arrayContaining(['Teeth charted', 'Sites probed', 'Bleeding on probing', 'Deepest site', 'Stage']));
-    expect(sumRows.find((r) => r[0] === 'Stage')![1]).toBe('Stage III (greatest estimated interdental attachment loss 5 mm)');
+    expect(sumRows.find((r) => r[0] === 'Stage')![1]).toBe('Stage III (greatest estimated interdental attachment loss 5 mm, from probing depth plus the margin position entered)');
     // the flagged readings are red on pink like every other widget table
-    const bop = (table(sum)[1] as { text: string; options: { fill?: { color: string } } }[][]).find((r) => r[0].text === 'Bleeding on probing')!;
+    const bop = ([...(table(sum)[1] as never[][]), ...(table(sumMore)[1] as never[][])] as { text: string; options: { fill?: { color: string } } }[][]).find((r) => r[0].text === 'Bleeding on probing')!;
     expect(bop[1].options.fill?.color).toBe('FFE7E7');
     for (const s of [upper, lower]) {
       const img = s._ops.find((o: unknown[]) => o[0] === 'image' && String((o[1] as { data: string }).data).startsWith('data:image/svg+xml'))!;
@@ -459,8 +462,8 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
     ctx.widgetImages = {};
     const rec = makeRecorder();
     const sec = buildDeckSections(ctx, rec).find((s) => s.entry.id === 'widget:perioChart')!;
-    expect(sec.count).toBe(1);
-    expect(slidePlan(ctx).find((e) => e.id === 'widget:perioChart')!.pages).toBe(1);
+    expect(sec.count).toBe(2); // the summary only (two parts)
+    expect(slidePlan(ctx).find((e) => e.id === 'widget:perioChart')!.pages).toBe(2);
   });
 
   it('exposes one picture per arch next to the tooth chart’s', () => {
@@ -478,14 +481,15 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
   it('implant sites make a slide per site and root canals a slide per tooth, with the canal facts under the matrix', () => {
     const ctx = ctxOf('implant');
     const e = slidePlan(ctx).find((x) => x.id === 'widget:implantSite')!;
-    expect(e).toMatchObject({ title: 'Implant site plan', pages: 2 });
+    expect(e).toMatchObject({ title: 'Implant site plan', pages: 3 }); // site 1 has every field filled: two parts
     const rec = makeRecorder();
     const sec = buildDeckSections(ctx, rec).find((s) => s.entry.id === 'widget:implantSite')!;
-    expect(sec.count).toBe(2);
-    expect(textOf(rec.slides[sec.first])).toContain('Implant site plan — Site 1 — tooth 36');
-    expect(textOf(rec.slides[sec.first + 1])).toContain('Implant site plan — Site 2 — tooth 25');
+    expect(sec.count).toBe(3);
+    expect(textOf(rec.slides[sec.first])).toContain('Implant site plan — Site 1 — tooth 36 (1 of 2)');
+    expect(textOf(rec.slides[sec.first + 1])).toContain('Implant site plan — Site 1 — tooth 36 (2 of 2)');
+    expect(textOf(rec.slides[sec.first + 2])).toContain('Implant site plan — Site 2 — tooth 25');
     // the first site has an IAN canal at 1.5 mm and a thin bone margin: both are written, flagged
-    expect(textOf(rec.slides[sec.first])).toContain('Less than 2 mm from the nerve canal');
+    expect(textOf(rec.slides[sec.first]) + textOf(rec.slides[sec.first + 1])).toContain('Less than 2 mm from the nerve canal');
 
     const endo = ctxOf('endo');
     const rec2 = makeRecorder();
@@ -520,7 +524,7 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
     (b.c.widgets.perioChart as { teeth: Record<string, { pd: number[] }> }).teeth['16'].pd[0] = 9;
     const hashes = (f: typeof a) => buildPreviewDeck(buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos) })).sections.find((s) => s.entry.ref === 'perioChart')!.slides.map((s) => s.hash);
     expect(hashes(a)[0]).not.toBe(hashes(b)[0]);
-    expect(hashes(a)).toHaveLength(3);
+    expect(hashes(a)).toHaveLength(4);
   });
 
   it('gives a real PowerPoint file and a PDF with the gum chart’s pictures', async () => {
@@ -549,7 +553,7 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
     const rec = makeRecorder();
     const sec = buildDeckSections(ctx, rec).find((s) => s.entry.id === 'widget:perioChart')!;
     expect(textOf(rec.slides[sec.first])).toContain('القياس');
-    expect(textOf(rec.slides[sec.first + 1])).toContain('القوس العلوي');
+    expect(textOf(rec.slides[sec.first + 2])).toContain('القوس العلوي');
     const imp = ctxOf('implant', 'ar');
     expect(slidePlan(imp).find((x) => x.id === 'widget:implantSite')!.title).toBe('خطة مواضع الزرعات');
   });
@@ -558,7 +562,7 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
     const f = fixtureCase('perio');
     const ctx = buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos) });
     const data = await caseHtmlData(ctx);
-    expect(data.clinical.map((c: { title: string }) => c.title)).toEqual(['Tooth chart', 'Periodontal chart', 'Periodontal chart — Upper arch', 'Periodontal chart — Lower arch']);
+    expect(data.clinical.map((c: { title: string }) => c.title)).toEqual(['Tooth chart', 'Periodontal chart (1 of 2)', 'Periodontal chart (2 of 2)', 'Periodontal chart — Upper arch', 'Periodontal chart — Lower arch', 'Medical risk summary']);
     const page = buildCaseHTML(data) as string;
     expect(page.match(/<div class="clin-pic"><svg/g)).toHaveLength(3); // teeth + two arches
     expect(page).toContain('<th scope="row" class="">Bleeding on probing</th>');
@@ -566,7 +570,7 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
 
     const i = fixtureCase('implant');
     const idata = await caseHtmlData(buildLivePreviewContext(i.c, i.sp, i.photos, { thumbs: fakeThumbs(i.photos) }));
-    expect(idata.clinical.map((c: { title: string }) => c.title)).toEqual(['Tooth chart', 'Implant site plan — Site 1 — tooth 36', 'Implant site plan — Site 2 — tooth 25']);
+    expect(idata.clinical.map((c: { title: string }) => c.title)).toEqual(['Tooth chart', 'Implant site plan — Site 1 — tooth 36 (1 of 2)', 'Implant site plan — Site 1 — tooth 36 (2 of 2)', 'Implant site plan — Site 2 — tooth 25', 'Medical risk summary', 'Implant esthetic risk and complexity', 'Implant surgery record — Implant: tooth 36']);
 
     const e = fixtureCase('endo');
     const edata = await caseHtmlData(buildLivePreviewContext(e.c, e.sp, e.photos, { thumbs: fakeThumbs(e.photos) }));
@@ -580,7 +584,7 @@ describe('periodontal chart, implant sites and root canals in the exports', () =
     expect(custom.clinical.map((c: { title: string }) => c.title)).toContain('Endo record — Tooth 16');
     e.c.slides.hidden = ['widget:canals'];
     const hidden = await caseHtmlData(buildLivePreviewContext(e.c, e.sp, e.photos, { thumbs: fakeThumbs(e.photos) }));
-    expect(hidden.clinical.map((c: { id: string }) => c.id)).toEqual(['teeth']);
+    expect(hidden.clinical.map((c: { id: string }) => c.id)).toEqual(['teeth', 'medicalRisk']);
   });
 
   it('cases without data for these widgets add nothing, and old cases without `widgets` do not crash', async () => {
@@ -634,10 +638,12 @@ describe('shade, medical risk, children’s risk, smile design, TMD exam and sle
     for (const [sp, id, title] of CASES) {
       const ctx = ctxOf(sp);
       const e = slidePlan(ctx).find((x) => x.id === `widget:${id}`);
-      expect(e, `${sp}/${id}`).toMatchObject({ kind: 'widget', title, pages: 1 });
+      // the sleep record has a titration log: its own compact table, on a second slide
+      const pages = id === 'sleepScreen' ? 2 : 1;
+      expect(e, `${sp}/${id}`).toMatchObject({ kind: 'widget', title, pages });
       const rec = makeRecorder();
       const sec = buildDeckSections(ctx, rec).find((s) => s.entry.id === `widget:${id}`)!;
-      expect(sec.count, id).toBe(1);
+      expect(sec.count, id).toBe(pages);
       const table = rec.slides[sec.first]._ops.find((o: unknown[]) => o[0] === 'table')!;
       const rows = table[1] as { text: string; options: { fill?: { color: string } } }[][];
       expect(rows.length, id).toBeGreaterThan(2);

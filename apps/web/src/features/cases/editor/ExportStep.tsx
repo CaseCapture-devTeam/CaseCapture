@@ -61,6 +61,8 @@ import { useBrandPalette } from '@/features/export/looks/brandPalette';
 import { STYLE_ORDER } from '@/features/export/looks/exportStyles';
 import type { StoryFile } from '@/features/export/stories/makeStories';
 import type { StepId } from './steps';
+import { staleConfirmations } from '@/features/specialties/widgets/registry';
+import { pick } from '@/features/specialties/widgets/schema';
 
 /** The design lists per output setting (id → { name } or a plain name). */
 const designOptions: Record<DesignKey, Record<string, unknown>> = {
@@ -93,7 +95,7 @@ function LockedHint({ text }: { text: string }) {
 }
 
 export function ExportStep() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const autoFocus = useAutoFocus();
   const nav = useNavigate();
   const c = useEditor((s) => s.c)!;
@@ -190,6 +192,12 @@ export function ExportStep() {
   if (!c.patient.name.trim()) warnings.push({ key: 'name', label: t('exportPage.missingName'), step: 'patient' });
   if (!photos.length) warnings.push({ key: 'photos', label: t('exportPage.missingPhotos'), step: 'photos' });
   if (!c.plan.some((r) => r.values.length > 0)) warnings.push({ key: 'plan', label: t('exportPage.missingPlan'), step: 'plan' });
+  // A suggestion the dentist accepted, while the records behind it changed: the export prints what was accepted, so say so here.
+  const uiLang = i18n.language === 'ar' ? 'ar' : 'en';
+  staleConfirmations(c, sp.widgets).forEach((s, i) => {
+    const name = `${pick(s.field, uiLang)}${s.where ? ` (${pick(s.where, uiLang)})` : ''}`;
+    warnings.push({ key: `stale${i}`, label: t('widgets.proposal.staleWarning', { items: `${name}: ${pick(s.accepted, uiLang)} (${t('widgets.proposal.nowSuggests', { value: pick(s.suggested, uiLang) })})` }), step: 'clinical' });
+  });
 
   const optionLabel = (key: DesignKey, id: string, name: string) => (access.allows(key, id) ? name : `${name} — ${lockedLabel}`);
 
@@ -467,7 +475,7 @@ export function ExportStep() {
                     <button
                       type="button"
                       onClick={() => nav(`/cases/${c.id}/${w.step}`)}
-                      className="flex h-10 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-start text-[13.5px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface/70"
+                      className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-start text-[13.5px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface/70"
                     >
                       <span>{w.label}</span>
                       <ArrowRight className="size-4 shrink-0 rtl:rotate-180" />

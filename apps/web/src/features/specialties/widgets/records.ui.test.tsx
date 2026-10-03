@@ -45,7 +45,7 @@ beforeAll(async () => {
   setupDom();
   await openUserDb('records-ui-test');
   await preloadEditors();
-});
+}, 120_000); // cold-loading every form can take a while under load
 afterAll(() => deleteUserDb('records-ui-test'));
 beforeEach(async () => {
   latest = undefined;
@@ -107,7 +107,7 @@ describe('implant site form', () => {
 
   it('suggests chips and adds one to the implant specialty’s own column (once, one undo step)', () => {
     mount(<Harness def={IMPLANT_SCHEMA} initial={{ sites: [{ id: 'a', boneWidth: 5, grafting: 'gbr', diameter: 3.3 }] }} specialty="implant" />);
-    const strip = $('section[aria-labelledby="sugg-title"]')!;
+    const strip = $('section[data-suggestions]')!;
     expect(strip.textContent).toContain('Problem list · Bone & soft tissue');
     expect(strip.textContent).toContain('Treatment plan · Bone augmentation');
     const chip = (text: string) => $$<HTMLButtonElement>('li > button:first-child', strip).find((b) => b.textContent!.includes(text))!;
@@ -207,7 +207,7 @@ describe('root canal form', () => {
     click(button('EDTA', irrigation));
     expect((teethList()[0].canals as Record<string, unknown>[])[0].irrigation).toEqual(['naocl', 'edta']);
     click(button('Pulp necrosis', chips(tooth, 'Pulpal diagnosis')));
-    const strip = $('section[aria-labelledby="sugg-title"]')!;
+    const strip = $('section[data-suggestions]')!;
     const texts = $$('li > button:first-child', strip).map((b) => b.textContent!);
     expect(texts.some((x) => x.includes('NaOCl + EDTA'))).toBe(true);
     expect(texts.some((x) => x.includes('Rotary NiTi'))).toBe(true);
@@ -251,7 +251,7 @@ describe('the Clinical step for the new records', () => {
   it('shows the gum chart for perio, with the tooth chart, and saves typed depths into the case through the editor (undo works)', async () => {
     startCase('perio');
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Gum chart']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Gum chart', 'Medical risk']);
     const first = $<HTMLButtonElement>('[data-site="17.2"]')!;
     first.focus();
     act(() => {
@@ -269,10 +269,10 @@ describe('the Clinical step for the new records', () => {
   it('shows the implant and root canal records for their specialties', () => {
     startCase('implant');
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Implant site']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Implant site', 'Medical risk', 'Implant esthetic risk and complexity', 'Implant surgery record']);
     unmount();
     startCase('endo');
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Root canals']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Root canals', 'Medical risk']);
   });
 });

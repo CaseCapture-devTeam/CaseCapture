@@ -193,12 +193,11 @@ describe('suggestions land in the ortho problem list, plan and findings', () => 
     expect(placementOf(c, ortho, s.find((x) => x.text === 'Class II skeletal')!)).toMatchObject({ kind: 'problem', field: 'ortho|problem.1', present: false });
   });
 
-  it('puts severe crowding into the Extractions plan row, and every dental chip into the Dental column', () => {
+  it('severe crowding proposes no extraction (that is the dentist’s decision), and every dental chip goes into the Dental column', () => {
     const c = blankCase(ortho);
     const s = suggestions(ORTHO_SCHEMA, { crowdingU: 9, overjet: 7, crossbite: ['16'], habits: ['digit', 'tongue', 'mouth', 'bruxism'], midlineU: 3 }, 'ortho');
-    const plan = s.find((x) => x.target === 'plan')!;
-    expect(plan.text).toBe('Therapeutic extraction');
-    expect(placementOf(c, ortho, plan)).toMatchObject({ kind: 'plan', where: 'Extractions', present: false });
+    expect(s.find((x) => x.target === 'plan')).toBeUndefined();
+    expect(s.some((x) => /extraction/i.test(x.text))).toBe(false);
     expect(s.find((x) => x.text === 'Digit-sucking habit')).toBeTruthy();
     expect(placementOf(c, ortho, s.find((x) => x.text === 'Digit-sucking habit')!)?.where).toBe('Pathology');
     expect(placementOf(c, ortho, s.find((x) => x.text === 'Upper crowding')!)?.where).toBe('Dental');

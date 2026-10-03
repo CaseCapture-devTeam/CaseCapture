@@ -503,5 +503,5 @@ export const IMPLANT_SCHEMA: WidgetSchema = {
 export const tool: ClinicalTool = schemaTool({
   schema: IMPLANT_SCHEMA,
   pages: implantPages,
-  norms: { title: 'Implant site record (`implantSite`)', order: 40, rows: IMPLANT_NORM_ROWS, confirm: IMPLANT_CONFIRM, notes: IMPLANT_NORM_NOTES },
+  norms: { title: 'Implant site record (`implantSite`)', order: 90, rows: IMPLANT_NORM_ROWS, confirm: IMPLANT_CONFIRM, notes: IMPLANT_NORM_NOTES },
 });

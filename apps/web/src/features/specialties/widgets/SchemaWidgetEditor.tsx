@@ -18,6 +18,8 @@ import {
   addGroup,
   fieldNorm,
   formatNumber,
+  localUnit,
+  normTextOf,
   interpret,
   moveGroup,
   parseNumber,
@@ -34,6 +36,7 @@ import {
   type Lang,
   type NumberField,
   type ComputedField,
+  type DateField,
   type ProposalField,
   type ReadContext,
   type RepeatField,
@@ -47,6 +50,7 @@ import {
 } from './schema';
 import { readContextFor } from './registry';
 import { applySuggestion, placementOf } from './suggest';
+import { StaleProposalNotice } from './StaleProposalNotice';
 import { ToothGrid } from './teeth/ToothGrid';
 import { compareFdi, dentitionNeeded, toothName, toothText } from './teeth/numbering';
 import { useNumberingPreference } from './ToothChart';
@@ -140,7 +144,7 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet }: { f: NumberField | 
           onChange={(e) => change(e.target.value)}
           className={cx('pe-14 text-start tabular-nums', calc && 'placeholder:italic placeholder:text-ink-2', bad && 'border-danger focus:border-danger focus:ring-danger/20')}
         />
-        {f.unit && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] font-semibold text-ink-3">{f.unit}</span>}
+        {f.unit && <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-[13px] font-semibold text-ink-3">{localUnit(f.unit, lang)}</span>}
       </div>
       <div id={`${id}-help`} className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
         {bad ? (
@@ -363,6 +367,20 @@ function TextInput({ f, value, lang, onSet }: { f: TextField; value: string; lan
   );
 }
 
+/* ---------------------------------------------------------------- date and time (the browser's own pickers) */
+
+function DateInput({ f, value, lang, onSet }: { f: DateField; value: string; lang: Lang; onSet: (v: string | undefined) => void }) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1.5" data-date={f.key}>
+      <label htmlFor={id} className="text-[13px] font-semibold text-ink-2">
+        {pick(f.label, lang)}
+      </label>
+      <Input id={id} type={f.kind === 'time' ? 'time' : 'date'} dir="ltr" value={value} min={f.min} max={f.max} autoComplete="off" className="text-start tabular-nums" onChange={(e) => onSet(e.target.value || undefined)} />
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------------- calculated line (never typed) */
 
 function ReadOnlyValue({ f, r, lang }: { f: ComputedField; r: FieldResult; lang: Lang }) {
@@ -384,7 +402,7 @@ function ReadOnlyValue({ f, r, lang }: { f: ComputedField; r: FieldResult; lang:
         ) : (
           <span className="text-[13px] text-ink-3">{t('widgets.repeat.waiting')}</span>
         )}
-        {r.normText && r.filled && <span className="text-[12.5px] text-ink-3">{t('widgets.norm', { value: isolate(r.normText) })}</span>}
+        {r.normText && r.filled && <span className="text-[12.5px] text-ink-3">{t('widgets.norm', { value: isolate(normTextOf(r, lang)) })}</span>}
         {r.filled && <NormBasis basis={r.normBasis} label={r.normLabel} lang={lang} />}
       </div>
       {r.interpretation && <p className="text-[13px] font-semibold text-ink">{pick(r.interpretation, lang)}</p>}
@@ -402,7 +420,8 @@ interface Scope {
   groups: Record<string, GroupReading[]>;
   /** The patient and the other tools of the case (norms by sex / age, typed inputs). */
   ctx?: ReadContext;
-  set: (key: string, v: unknown) => void;
+  /** Store a value (or clear the field when empty). `alsoDrop` is a key removed in the same update: the older value an emptied proposal used to read from. */
+  set: (key: string, v: unknown, alsoDrop?: string) => void;
   /** Remove one "kept but not used" value. */
   clear: (key: string) => void;
 }
@@ -410,8 +429,9 @@ interface Scope {
 const isEmptyValue = (v: unknown): boolean => v === undefined || v === '' || (Array.isArray(v) && !v.length) || (!!v && typeof v === 'object' && !Array.isArray(v) && !Object.values(v).some(Boolean));
 
 /** `obj` with one value set, or removed when the value is empty. Never changes `obj`. */
-function withValue<T extends Record<string, unknown>>(obj: T, key: string, v: unknown): T {
+function withValue<T extends Record<string, unknown>>(obj: T, key: string, v: unknown, alsoDrop?: string): T {
   const next: Record<string, unknown> = { ...obj };
+  if (alsoDrop && alsoDrop !== key) delete next[alsoDrop];
   if (isEmptyValue(v)) delete next[key];
   else next[key] = v;
   // A value kept aside for this field is replaced by what the dentist now enters (a list keeps its leftovers: they belong to other entries).
@@ -474,7 +494,7 @@ function RepeatEditor({ f, list, groups, parent, lang, ctx, onList }: { f: Repea
           results: gr?.fields ?? {},
           groups: gr?.groups ?? {},
           ctx,
-          set: (key, v) => onList(list.map((x) => (x.id === g.id ? withValue(x, key, v) : x))),
+          set: (key, v, alsoDrop) => onList(list.map((x) => (x.id === g.id ? withValue(x, key, v, alsoDrop) : x))),
           clear: (key) => onList(list.map((x) => (x.id === g.id ? withoutFlagged(x, key) : x))),
         };
         return (
@@ -519,23 +539,34 @@ function RepeatEditor({ f, list, groups, parent, lang, ctx, onList }: { f: Repea
 
 const isStoredProposal = (v: unknown): v is StoredProposal => !!v && typeof v === 'object' && typeof (v as { value?: unknown }).value === 'string';
 
-function ProposalControl({ f, r, stored, lang, onSet }: { f: ProposalField; r: FieldResult; stored: StoredProposal | undefined; lang: Lang; onSet: (v: StoredProposal | undefined) => void }) {
+function ProposalControl({ f, r, stored, fromOlder, lang, onSet }: { f: ProposalField; r: FieldResult; stored: StoredProposal | undefined; /** The value shown is the one an older version of the form stored under another key: tapping it again keeps it as the dentist's own entry. */ fromOlder?: boolean; lang: Lang; onSet: (v: StoredProposal | undefined) => void }) {
   const { t } = useTranslation();
   const id = useId();
   const suggestion = r.proposal?.suggested;
   const label = (v: string) => pick(f.options.find((o) => o.value === v)?.label, lang);
   // The stored value is ALWAYS the dentist's choice; the suggestion is only remembered next to it.
   const choose = (value: string, how: 'accepted' | 'picked') => {
-    if (stored?.value === value && how === 'picked') return onSet(undefined);
+    if (stored?.value === value && how === 'picked' && !fromOlder) return onSet(undefined);
     const decision = !suggestion ? 'chosen' : value === suggestion.value ? 'accepted' : 'overridden';
     onSet({ value, decision, ...(suggestion && decision !== 'chosen' ? { suggested: suggestion.value } : {}) });
   };
   const sep = lang === 'ar' ? '، ' : ', ';
+  // accepted once, but the records behind the suggestion have changed since: say so plainly (the stored value is never changed by itself)
+  const stale = !!stored && stored.decision === 'accepted' && !!r.proposal?.differs;
   return (
     <div className="flex flex-col gap-1.5 sm:col-span-2 xl:col-span-3" data-proposal={f.key}>
       <span id={id} className="text-[13px] font-semibold text-ink-2">
         {pick(f.label, lang)}
       </span>
+      {stale && suggestion && (
+        <StaleProposalNotice
+          accepted={label(stored.value)}
+          suggested={pick(suggestion.label, lang)}
+          reason={pick(suggestion.reason, lang)}
+          onUse={() => choose(suggestion.value, 'accepted')}
+          onKeep={() => onSet({ value: stored.value, decision: 'overridden', suggested: suggestion.value })}
+        />
+      )}
       {suggestion && (
         <div data-proposal-suggestion className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-accent/30 bg-accent-soft/40 px-3 py-2">
           <p className="min-w-0 flex-1 text-[13px] text-ink">{t('widgets.proposal.suggested', { value: pick(suggestion.label, lang), reason: pick(suggestion.reason, lang) })}</p>
@@ -579,7 +610,6 @@ function ProposalControl({ f, r, stored, lang, onSet }: { f: ProposalField; r: F
           {r.status !== 'none' && <StatusPill r={r} lang={lang} />}
           {stored.decision === 'accepted' && !r.proposal?.differs && <span>{t('widgets.proposal.acceptedBadge')}</span>}
           {stored.decision === 'overridden' && stored.suggested && <span>{t('widgets.proposal.overridden', { value: label(stored.value), suggested: label(stored.suggested) })}</span>}
-          {r.proposal?.differs && suggestion && stored.decision === 'accepted' && <span>{t('widgets.proposal.changed', { value: pick(suggestion.label, lang), reason: pick(suggestion.reason, lang) })}</span>}
         </div>
       )}
       <p className="text-[12px] text-ink-3">{t('widgets.proposal.hint')}</p>
@@ -671,13 +701,16 @@ function FieldView({ f, scope, lang }: { f: Field; scope: Scope; lang: Lang }) {
       return <SelectChips f={f} r={r} current={current} lang={lang} onSet={(v) => scope.set(f.key, f.multi ? v : v[0])} />;
     }
     case 'proposal':
-      return <ProposalControl f={f} r={r} lang={lang} stored={isStoredProposal(raw) ? raw : undefined} onSet={(v) => scope.set(f.key, v)} />;
+      return <ProposalControl f={f} r={r} lang={lang} stored={isStoredProposal(raw) ? raw : r.filled && typeof r.value === 'string' ? { value: r.value, decision: r.proposal?.decision ?? 'chosen' } : undefined} fromOlder={!isStoredProposal(raw) && r.filled} onSet={(v) => scope.set(f.key, v, v === undefined ? f.legacyKey : undefined)} />;
     case 'score':
       return <ScoreItems f={f} r={r} lang={lang} current={(raw as Record<string, boolean>) ?? {}} onSet={(v) => scope.set(f.key, v)} />;
     case 'toothPicker':
       return <TeethField f={f} r={r} lang={lang} current={Array.isArray(raw) ? (raw as string[]) : []} onSet={(v) => scope.set(f.key, v)} />;
     case 'text':
       return <TextInput f={f} lang={lang} value={typeof raw === 'string' ? raw : ''} onSet={(v) => scope.set(f.key, v)} />;
+    case 'date':
+    case 'time':
+      return <DateInput f={f} lang={lang} value={typeof raw === 'string' ? raw : ''} onSet={(v) => scope.set(f.key, v)} />;
     case 'repeat':
       return <RepeatEditor f={f} lang={lang} list={Array.isArray(raw) ? (raw as Group[]) : []} groups={scope.groups[f.key] ?? []} parent={scope.data} ctx={scope.ctx} onList={(l) => scope.set(f.key, l)} />;
   }
@@ -699,6 +732,7 @@ export function SuggestionStrip({ suggested, dismissed: dismissedList, onDismiss
   const { t } = useTranslation();
   const c = useEditor((s) => s.c);
   const [showDismissed, setShowDismissed] = useState(false);
+  const titleId = useId(); // several tool cards can be on the page at once: an id of their own
   const sp = getSpecialty(specialty);
   const dismissed = useMemo(() => new Set(dismissedList ?? []), [dismissedList]);
 
@@ -730,9 +764,9 @@ export function SuggestionStrip({ suggested, dismissed: dismissedList, onDismiss
   const dismiss = (id: string) => onDismissed([...dismissed, id]);
 
   return (
-    <section aria-labelledby="sugg-title" className="rounded-xl border border-accent/30 bg-accent-soft/40 p-3 sm:p-4">
+    <section aria-labelledby={titleId} data-suggestions className="rounded-xl border border-accent/30 bg-accent-soft/40 p-3 sm:p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 id="sugg-title" className="text-[14px] font-bold text-ink">
+        <h4 id={titleId} className="text-[14px] font-bold text-ink">
           {t('widgets.suggested.title')}
         </h4>
         {hiddenCount > 0 && (
@@ -795,7 +829,7 @@ export function SchemaWidgetEditor({ def, value, onChange, specialty }: WidgetEd
   const reading = useMemo(() => interpret(def, data, ctx), [def, data, ctx]);
   const suggested = useMemo(() => suggestions(def, data, specialty, ctx), [def, data, specialty, ctx]);
 
-  const scope: Scope = { data, results: reading.fields, groups: reading.groups, ctx, set: (key, v) => onChange(withValue(data, key, v)), clear: (key) => onChange(withoutFlagged(data, key)) };
+  const scope: Scope = { data, results: reading.fields, groups: reading.groups, ctx, set: (key, v, alsoDrop) => onChange(withValue(data, key, v, alsoDrop)), clear: (key) => onChange(withoutFlagged(data, key)) };
 
   return (
     <div className="flex flex-col gap-5">

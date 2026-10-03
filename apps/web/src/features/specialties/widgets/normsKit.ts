@@ -58,12 +58,13 @@ export function describeField(widget: NormWidget, f: Field, prefix = ''): NormRo
   const base = { widget, key: f.key, measure: prefix + f.label.en, source: f.source ?? '' };
   switch (f.kind) {
     case 'repeat':
-      return f.fields.filter((x) => x.kind === 'repeat' || x.source).flatMap((x) => describeField(widget, x, `${f.itemLabel.en}: `));
+      return f.fields.filter((x) => !x.hidden && (x.kind === 'repeat' || x.source)).flatMap((x) => describeField(widget, x, `${f.itemLabel.en}: `));
     case 'number':
     case 'computed': {
       const norm = f.norm;
       if (norm && isNormTable(norm)) {
         const who = (r: (typeof norm.rules)[number]) => [r.sex, r.ageFrom !== undefined || r.ageTo !== undefined ? `age ${r.ageFrom ?? 0}–${r.ageTo ?? '…'}` : ''].filter(Boolean).join(' ');
+        if (norm.adultFrom !== undefined) notes.unshift(`Adult values only: not graded (no band, flag or chip) under ${norm.adultFrom} years or when the patient's age is not on the case; a quiet note says so. For an adult whose sex is not on the case the general norm stands in and is labelled “general norm”.`);
         notes.unshift(`General norm (used when the patient's sex or age is not on the case): ${valueText(norm.general)}. By patient: ${norm.rules.map((r) => `${who(r)} ${valueText(r.norm)}`).join('; ')}.`);
       }
       if (f.kind === 'computed') notes.unshift(f.readOnly ? 'Worked out from other entries; never typed.' : `Calculated from ${f.from.join(' and ')} when left empty${f.key === 'anb' ? ' (ANB = SNA − SNB)' : ''}.`);
@@ -92,10 +93,12 @@ export function describeField(widget: NormWidget, f: Field, prefix = ''): NormRo
       ];
     case 'toothPicker':
     case 'text':
+    case 'date':
+    case 'time':
       return [{ ...base, unit: '', normal: '', rules: [], notes }];
   }
 }
 
 /** Rows for a whole section list; fields without a source (plain pickers like "shifted to right / left") carry nothing to review. */
 export const describeSections = (widget: NormWidget, sections: readonly { fields: readonly Field[] }[]): NormRow[] =>
-  sections.flatMap((s) => s.fields.flatMap((f) => (f.kind === 'repeat' || f.source ? describeField(widget, f) : [])));
+  sections.flatMap((s) => s.fields.flatMap((f) => (f.hidden ? [] : f.kind === 'repeat' || f.source ? describeField(widget, f) : [])));

@@ -186,7 +186,7 @@ export const tool: ClinicalTool = schemaTool({
   schema: PEDO_SCHEMA,
   norms: {
     title: 'Children’s risk (`pedoRisk`)',
-    order: 80,
+    order: 140,
     rows: [
       ...describeSections('pedoRisk', PEDO_SCHEMA.sections),
       row('pedoRisk', 'band', 'Caries risk band (from the three lists)', '', '', [

@@ -216,7 +216,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
       { label: 'Lateral ceph', cat: 'ceph', icon: 'xray-ceph' },
     ],
-    widgets: ['orthoAnalysis', 'ceph'],
+    widgets: ['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity'],
   },
   aligner: {
     id: 'aligner',
@@ -290,7 +290,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Frontal (occlusion)', cat: 'intraoral', icon: 'intra-front' },
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
     ],
-    widgets: ['orthoAnalysis'],
+    widgets: ['teeth', 'orthoAnalysis', 'alignerPlan', 'caseComplexity'],
   },
   endo: {
     id: 'endo',
@@ -422,7 +422,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Working length', cat: 'worklen', icon: 'xray-pa' },
       { label: 'Post-op PA', cat: 'postop', icon: 'xray-pa' },
     ],
-    widgets: ['teeth', 'canals'],
+    widgets: ['teeth', 'canals', 'medicalRisk'],
   },
   perio: {
     id: 'perio',
@@ -554,7 +554,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Full-mouth PA / BW', cat: 'radiograph', icon: 'xray-pa' },
       { label: 'Perio chart', cat: 'chart', icon: 'tooth' },
     ],
-    widgets: ['teeth', 'perioChart'],
+    widgets: ['teeth', 'perioChart', 'medicalRisk'],
   },
   prostho: {
     id: 'prostho',
@@ -676,7 +676,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Shade tab', cat: 'shade', icon: 'tooth' },
       { label: 'Radiograph', cat: 'radiograph', icon: 'xray-pa' },
     ],
-    widgets: ['teeth', 'shade'],
+    widgets: ['teeth', 'shade', 'prosthoDiagnosis', 'abutmentEval'],
   },
   implant: {
     id: 'implant',
@@ -780,7 +780,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
       { label: 'CBCT planning', cat: 'cbct', icon: 'xray-cbct' },
     ],
-    widgets: ['teeth', 'implantSite'],
+    widgets: ['teeth', 'implantSite', 'medicalRisk', 'implantRisk', 'implantSurgery'],
   },
   surgery: {
     id: 'surgery',
@@ -890,7 +890,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
       { label: 'CBCT slice', cat: 'cbct', icon: 'xray-cbct' },
     ],
-    widgets: ['teeth', 'medicalRisk'],
+    widgets: ['teeth', 'medicalRisk', 'thirdMolar', 'lesion'],
   },
   pedo: {
     id: 'pedo',
@@ -998,7 +998,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Lower occlusal', cat: 'intraoral', icon: 'occ-lower' },
       { label: 'Bitewings', cat: 'radiograph', icon: 'xray-pa' },
     ],
-    widgets: ['teeth', 'pedoRisk'],
+    widgets: ['teeth', 'pedoRisk', 'pedoTrauma', 'pedoPulp'],
   },
   cosmetic: {
     id: 'cosmetic',
@@ -1110,7 +1110,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Retracted frontal', cat: 'intraoral', icon: 'intra-front' },
       { label: 'Shade / mock-up', cat: 'shade', icon: 'tooth' },
     ],
-    widgets: ['shade', 'smileDesign'],
+    widgets: ['teeth', 'shade', 'smileDesign', 'faceAnalysis'],
   },
   resto: {
     id: 'resto',
@@ -1201,7 +1201,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Shade', cat: 'shade', icon: 'tooth' },
       { label: 'Bitewing / PA', cat: 'radiograph', icon: 'xray-pa' },
     ],
-    widgets: ['teeth', 'shade'],
+    widgets: ['teeth', 'shade', 'cariesRecord', 'cariesRisk'],
   },
   oralmed: {
     id: 'oralmed',
@@ -1300,7 +1300,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Frontal (occlusion)', cat: 'intraoral', icon: 'intra-front' },
       { label: 'Imaging', cat: 'radiograph', icon: 'xray-pano' },
     ],
-    widgets: ['medicalRisk'],
+    widgets: ['medicalRisk', 'oralLesion'],
   },
   tmd: {
     id: 'tmd',
@@ -1335,10 +1335,16 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
         label: 'Diagnosis (DC/TMD)',
         presets: [
           'Myalgia',
+          'Local myalgia',
+          'Myofascial pain',
+          'Myofascial pain with referral',
           'Arthralgia',
+          'Headache attributed to TMD',
           'Disc displacement with reduction',
+          'Disc displacement with reduction and intermittent locking',
           'Disc displacement without reduction',
           'Degenerative joint disease',
+          'Subluxation',
         ],
       },
     ],
@@ -1356,7 +1362,19 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
     plan: [
       {
         label: 'Diagnosis',
-        presets: ['Myalgia', 'Arthralgia', 'Disc displacement with reduction', 'Degenerative joint disease'],
+        presets: [
+          'Myalgia',
+          'Local myalgia',
+          'Myofascial pain',
+          'Myofascial pain with referral',
+          'Arthralgia',
+          'Headache attributed to TMD',
+          'Disc displacement with reduction',
+          'Disc displacement with reduction and intermittent locking',
+          'Disc displacement without reduction',
+          'Degenerative joint disease',
+          'Subluxation',
+        ],
         why: ['DC/TMD criteria', 'Clinical examination', 'Imaging findings'],
       },
       {
@@ -1403,7 +1421,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       },
       {
         label: 'Screening',
-        presets: ['STOP-BANG ≥ 3', 'Epworth > 10', 'Mallampati III–IV', 'Large neck circumference', 'BMI > 30'],
+        presets: ['OSA risk factors ≥ 3', 'Epworth > 10', 'Mallampati III–IV', 'Large neck circumference', 'BMI > 30'],
       },
       {
         label: 'Oral findings',
@@ -1422,7 +1440,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
     plan: [
       {
         label: 'Diagnosis',
-        presets: ['Primary snoring', 'Mild OSA', 'Moderate OSA', 'Severe OSA (CPAP intolerant)'],
+        presets: ['Primary snoring', 'Mild OSA', 'Moderate OSA', 'Severe OSA (AHI >= 30)', 'Severe OSA (CPAP intolerant)'],
         why: ['Sleep study AHI', 'Physician diagnosis'],
       },
       {
@@ -1447,7 +1465,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Frontal (occlusion)', cat: 'intraoral', icon: 'intra-front' },
       { label: 'Lateral ceph', cat: 'ceph', icon: 'xray-ceph' },
     ],
-    widgets: ['sleepScreen'],
+    widgets: ['sleepScreen', 'tmdExam'],
   },
   general: {
     id: 'general',
@@ -1522,6 +1540,6 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Frontal (occlusion)', cat: 'intraoral', icon: 'intra-front' },
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
     ],
-    widgets: ['teeth'],
+    widgets: ['teeth', 'medicalRisk', 'bpeScreen', 'cariesRisk', 'softTissueScreen'],
   },
 };
