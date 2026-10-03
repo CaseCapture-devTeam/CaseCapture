@@ -64,14 +64,73 @@ export interface LicenceClaims {
 const ISSUER = 'casecapture';
 const AUDIENCE = 'casecapture-app';
 
-/** Verify a signed licence card JWT (EdDSA/Ed25519) and return its claims. */
-export async function verifyLicence(token: string, publicJwk: JWK): Promise<LicenceClaims> {
+// RFC 8032 section 7.1 test vector 2 (public key, message 0x72, signature): used once to ask "can this device do Ed25519 itself?".
+const PROBE_KEY = hex('3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c');
+const PROBE_MESSAGE = hex('72');
+const PROBE_SIGNATURE = hex('92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00');
+
+function hex(value: string): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(value.match(/../g) ?? [], (byte) => parseInt(byte, 16));
+}
+
+let nativeEd25519: Promise<boolean> | undefined;
+
+/**
+ * Does this device's WebCrypto verify Ed25519? Asked once (a known-good signature must verify), then remembered.
+ * Safari / iOS before 17, Firefox before 129 and older Chrome / Android WebViews say no.
+ */
+export function hasNativeEd25519(): Promise<boolean> {
+  nativeEd25519 ??= (async () => {
+    try {
+      const subtle = globalThis.crypto?.subtle;
+      if (!subtle) return false;
+      const key = await subtle.importKey('raw', PROBE_KEY, { name: 'Ed25519' }, false, ['verify']);
+      return (await subtle.verify({ name: 'Ed25519' }, key, PROBE_SIGNATURE, PROBE_MESSAGE)) === true;
+    } catch {
+      return false;
+    }
+  })();
+  return nativeEd25519;
+}
+
+/** For tests only: forget the remembered answer of {@link hasNativeEd25519}. */
+export function resetNativeEd25519Probe(): void {
+  nativeEd25519 = undefined;
+}
+
+/** The platform said "I cannot do this" (as opposed to "this signature is wrong"). */
+function isUnsupportedByPlatform(e: unknown): boolean {
+  const err = e as { name?: unknown; code?: unknown } | null;
+  return err?.name === 'NotSupportedError' || err?.code === 'ERR_JOSE_NOT_SUPPORTED';
+}
+
+async function verifyNative(token: string, publicJwk: JWK): Promise<LicenceClaims> {
   const key = await importJWK(publicJwk, 'EdDSA');
-  const { payload } = await jwtVerify(token, key, {
-    issuer: ISSUER,
-    audience: AUDIENCE,
-  });
+  const { payload } = await jwtVerify(token, key, { issuer: ISSUER, audience: AUDIENCE });
   return payload as unknown as LicenceClaims;
+}
+
+async function verifyPureJs(token: string, publicJwk: JWK): Promise<LicenceClaims> {
+  // Loaded only now, only on devices without native Ed25519 (a separate download).
+  const { verifyJwtWithPureJs } = await import('./licenceFallback.js');
+  return (await verifyJwtWithPureJs(token, publicJwk, { issuer: ISSUER, audience: AUDIENCE })) as unknown as LicenceClaims;
+}
+
+/**
+ * Verify a signed licence card JWT (EdDSA/Ed25519) and return its claims.
+ * The browser's own WebCrypto is used where it can do Ed25519. Where it cannot (older iPhones and iPads, older Safari / Firefox /
+ * Android WebViews) the same check runs in plain JavaScript instead. A card whose signature is wrong is rejected on both paths:
+ * only "this device cannot do Ed25519" switches path, never "the signature did not match".
+ */
+export async function verifyLicence(token: string, publicJwk: JWK): Promise<LicenceClaims> {
+  if (!(await hasNativeEd25519())) return verifyPureJs(token, publicJwk);
+  try {
+    return await verifyNative(token, publicJwk);
+  } catch (e) {
+    // Safety net: the probe said yes but this key or format is refused. The pure-JS check is complete on its own, so it is safe.
+    if (isUnsupportedByPlatform(e)) return verifyPureJs(token, publicJwk);
+    throw e;
+  }
 }
 
 export type LicenceStatus = 'ok' | 'grace_expired' | 'clock_rollback';

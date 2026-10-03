@@ -5,7 +5,6 @@ import type { Browser, TestInfo } from '@playwright/test';
 import { downloadFile, runCheck } from './check';
 import { mockApi } from './mockApi';
 import { signIn } from './test';
-import { ED25519_SHIM } from './ed25519Shim';
 
 /**
  * The web-page files the HTML specs open. Each one is made by the REAL export in this very browser engine (the export check page with a
@@ -83,7 +82,6 @@ export async function ensurePack(browser: Browser, testInfo: TestInfo, entries: 
           const options: Record<string, unknown> = { baseURL: use.baseURL, acceptDownloads: true, serviceWorkers: 'block', javaScriptEnabled: true };
           for (const k of VIEW) if (use[k] !== undefined) options[k] = use[k];
           context = await browser.newContext(options);
-          await context.addInitScript(ED25519_SHIM);
           await mockApi(context);
           page = await context.newPage();
           await signIn(page);

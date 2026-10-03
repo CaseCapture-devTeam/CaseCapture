@@ -12,8 +12,9 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
-    "zod": "^4.6.5",
-    "jose": "^6.1.0"
+    "@noble/ed25519": "^3.2.0",
+    "jose": "^6.1.0",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "typescript": "^6.0.3",

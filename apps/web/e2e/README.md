@@ -27,8 +27,9 @@ The report is `apps/web/playwright-report/` (open `index.html`); a failed test k
   with the test key), the app settings, sync. Nothing leaves the machine and no database or account is needed. Each test signs in
   through the real login page.
 - **The projects** are `chromium`, `firefox`, `webkit` (desktop) and two phone emulations: `Pixel 7` (Chromium) and `iPhone 14` (WebKit).
-- WebKit as shipped by Playwright for Windows and Linux has no Ed25519 in WebCrypto (real Safari has). `support/ed25519Shim.ts`
-  lets the test licence pass there; it only acts where the engine lacks Ed25519.
+- WebKit as shipped by Playwright for Windows and Linux has no Ed25519 in WebCrypto (like Safari / iOS before 17). Nothing special is
+  needed: the app checks the licence card in plain JavaScript there (`packages/shared/src/licenceFallback.ts`), so these projects also
+  prove that an engine without Ed25519 can sign in.
 - The export check page accepts an optional look in the address, only for these tests: `/export-check?motion=slides&istyle=ivory&ba=1`
   (`motion`, `istyle`, `arrange`, `bgfx`, `style`; `ba=1` adds a before / after pair). Unknown values are ignored.
 
