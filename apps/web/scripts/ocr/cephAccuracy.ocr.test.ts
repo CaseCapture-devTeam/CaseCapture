@@ -40,9 +40,13 @@ const line = (name: string, r: Row) =>
 /** What the run must reach (locked in from the measured results, with a small margin). */
 export const THRESHOLDS = {
   /** correct / printed, all pictures (PDFs are counted apart) */
-  picturesCorrect: 0.9,
+  picturesCorrect: 0.98, // reached 219/220 (99.5%)
   /** (correct + wrong-but-unticked) / printed: a value is either right or shown as unsure */
-  picturesHandled: 0.97,
+  picturesHandled: 0.99, // reached 100%
+  /** pre-ticked and correct / printed: how much the dentist does not have to tick (reached 197/220 = 89%) */
+  tickedShare: 0.8,
+  /** every variant on its own (tilt and blur included) */
+  variantCorrect: 0.95,
   pdfCorrect: 1,
 };
 
@@ -105,6 +109,8 @@ describe('ceph reader accuracy (real engine)', () => {
     expect(pictures.tickedWrong + pdfs.tickedWrong).toBe(0);
     expect(pictures.correct / pictures.total).toBeGreaterThanOrEqual(THRESHOLDS.picturesCorrect);
     expect((pictures.correct + pictures.flaggedWrong) / pictures.total).toBeGreaterThanOrEqual(THRESHOLDS.picturesHandled);
+    expect(pictures.tickedOk / pictures.total).toBeGreaterThanOrEqual(THRESHOLDS.tickedShare);
+    for (const [variant, r] of byVariant) expect(r.correct / r.total, variant).toBeGreaterThanOrEqual(variant === 'textpdf' ? THRESHOLDS.pdfCorrect : THRESHOLDS.variantCorrect);
     expect(pdfs.correct / pdfs.total).toBeGreaterThanOrEqual(THRESHOLDS.pdfCorrect);
   });
 });
