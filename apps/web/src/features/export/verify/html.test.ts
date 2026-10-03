@@ -5,12 +5,11 @@ import { deckFixture, type FixtureOptions } from './fixtures';
 
 vi.setConfig({ testTimeout: 60000 });
 
-async function page(o: FixtureOptions & { style?: string; motion?: string; arrange?: string; mutate?: (f: ReturnType<typeof deckFixture>) => void }) {
+async function page(o: FixtureOptions & { style?: string; motion?: string; arrange?: string }) {
   const f = deckFixture(o);
   if (o.style) f.c.output = { ...f.c.output, style: o.style } as typeof f.c.output;
   if (o.motion) f.c.output.motion = o.motion;
   if (o.arrange) f.c.output.arrange = o.arrange;
-  o.mutate?.(f);
   // the style/motion options are read when the context is built, so build it from the changed case
   const { buildPreviewContext } = await import('../context');
   const ctx = buildPreviewContext(f.c, f.sp, f.photos);
@@ -160,6 +159,11 @@ describe('web page (ar): no English word of the interface', () => {
         'Sections',
         en.web.lightbox.hint,
         'Patient',
+        'years',
+        'Problem List',
+        'Problem list',
+        'Treatment plan',
+        'Treatment steps',
         'BEFORE',
         'AFTER',
       ].map((s) => s.trim()),

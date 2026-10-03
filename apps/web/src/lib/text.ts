@@ -4,16 +4,42 @@ export function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
-export function formatDoctor(s: string): string {
+/** A doctor/professor title at the start of a name, in English or Arabic ("Dr", "Dr.", "د.", "د/", "دكتور", "الدكتورة", "أ.د"...). */
+const DOCTOR_TITLE = /^(?:dr|prof|professor|doctor|assoc|assist|mr|ms|mrs|\u062F|\u062F\u0643\u062A\u0648\u0631\u0629?|\u0627\u0644\u062F\u0643\u062A\u0648\u0631\u0629?|\u0623\.?\u062F|\u0623\u0633\u062A\u0627\u0630|\u0628\u0631\u0648\u0641\u064A\u0633\u0648\u0631)(?![\p{L}])/iu;
+
+/** "Dr. Sara" for an English deck, "د. سارة" for an Arabic one; a name that already starts with a title (either language) is kept as typed. */
+export function formatDoctor(s: string, lang: 'en' | 'ar' = 'en'): string {
   s = (s || '').trim();
   if (!s) return '';
-  if (/^(dr|prof|professor|doctor|assoc|assist|mr|ms|mrs|د\.?|دكتور|أ\.د)\b\.?/i.test(s)) return s;
-  return 'Dr. ' + s;
+  if (DOCTOR_TITLE.test(s)) return s;
+  return (lang === 'ar' ? '\u062F. ' : 'Dr. ') + s;
 }
 
-/** "12" → "12 years"; anything else is shown as typed. */
-export function formatAge(age: string): string {
+/** Arabic count words: 1 سنة, 2 سنتان, 3-10 سنوات, 11+ سنة (and the same for months). */
+function arabicCount(n: number, one: string, two: string, few: string, many: string): string {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  if (n >= 3 && n <= 10) return `${n} ${few}`;
+  return `${n} ${many}`;
+}
+const arYears = (n: number) => arabicCount(n, '\u0633\u0646\u0629', '\u0633\u0646\u062A\u0627\u0646', '\u0633\u0646\u0648\u0627\u062A', '\u0633\u0646\u0629');
+const arMonths = (n: number) => arabicCount(n, '\u0634\u0647\u0631', '\u0634\u0647\u0631\u0627\u0646', '\u0623\u0634\u0647\u0631', '\u0634\u0647\u0631\u064B\u0627');
+
+/**
+ * "12" → "12 years" ("12 سنة" in an Arabic deck); the app's "8 Y 6 M" (from a scanned card) → "8 سنوات و6 أشهر" in Arabic.
+ * Anything else is shown as typed. English output is unchanged.
+ */
+export function formatAge(age: string, lang: 'en' | 'ar' = 'en'): string {
   const a = (age || '').trim();
+  if (lang === 'ar') {
+    const ym = /^(?:(\d{1,3})\s*Y)?\s*(?:(\d{1,2})\s*M)?$/i.exec(a);
+    if (ym && (ym[1] || ym[2])) {
+      const parts = [ym[1] ? arYears(+ym[1]) : '', ym[2] ? arMonths(+ym[2]) : ''].filter(Boolean);
+      return parts.length === 2 ? `${parts[0]} \u0648${parts[1]}` : parts[0];
+    }
+    if (/^\d+(\.\d+)?$/.test(a)) return /^\d+$/.test(a) ? arYears(+a) : `${a} \u0633\u0646\u0629`;
+    return a;
+  }
   return /^\d+(\.\d+)?$/.test(a) ? `${a} years` : a;
 }
 

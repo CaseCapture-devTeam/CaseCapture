@@ -339,18 +339,31 @@ body.light .glow{opacity:.2}
 .dot.on{background:var(--a);border-color:var(--a);box-shadow:0 0 14px var(--a);transform:scale(1.25)}
 .dot:focus-visible,.lt:focus-visible,.lc:focus-visible{outline:2px solid var(--a);outline-offset:3px}
 .prog{position:fixed;top:0;inset-inline-start:0;height:3px;background:linear-gradient(90deg,var(--a),var(--gold));z-index:60;width:0;transition:width .2s}
-.brand{position:fixed;top:16px;inset-inline-start:22px;z-index:50;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
-.brand span{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut)}
-.brand img{height:24px;display:block}
-.presenter{position:fixed;top:16px;inset-inline-end:26px;z-index:50;text-align:end;max-width:40vw}
+/* the top bar: clinic on one side, presenter on the other, in one row that cannot overlap itself; it lets taps through to the page */
+.topbar{position:fixed;top:0;inset-inline:0;z-index:50;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 0 0;padding-inline:22px 26px;pointer-events:none}
+.topbar>*{pointer-events:auto}
+.brand{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.brand .gen{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut)}
+.brand .gen-logo{height:24px;width:auto;display:block}
+.presenter{flex:0 1 auto;min-width:0;text-align:end;max-width:45%}
 @supports (top:env(safe-area-inset-top)){
 .nav{inset-inline-end:calc(18px + env(safe-area-inset-right));padding-bottom:env(safe-area-inset-bottom)}
 .prog{top:env(safe-area-inset-top)}
-.brand{top:calc(16px + env(safe-area-inset-top));inset-inline-start:calc(22px + env(safe-area-inset-left))}
-.presenter{top:calc(16px + env(safe-area-inset-top));inset-inline-end:calc(26px + env(safe-area-inset-right))}
+.topbar{padding-top:calc(16px + env(safe-area-inset-top));padding-inline:calc(22px + env(safe-area-inset-left)) calc(26px + env(safe-area-inset-right))}
+html[dir=rtl] .topbar{padding-inline:calc(22px + env(safe-area-inset-right)) calc(26px + env(safe-area-inset-left))}
 }
 .presenter span{display:block;font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut)}
 .presenter b{font-size:14px;color:var(--ink);font-weight:700;line-height:1.15;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* phones and small tablets: names may take two lines instead of being cut, and the CaseCapture credit leaves the bar (it is on the closing page), so nothing covers the photo */
+@media(max-width:820px){
+.topbar{gap:10px;padding-top:12px;padding-inline:14px}
+.brand .gen,.brand .gen-logo,.brand.no-clinic{display:none}
+.presenter{max-width:44%}
+.presenter b{white-space:normal;font-size:12.5px;line-height:1.2;max-height:2.4em;overflow-wrap:break-word}
+.presenter span{font-size:8.5px;letter-spacing:.12em}
+.sec{padding-top:max(8vh,76px)}
+}
+@supports (padding:max(1px,env(safe-area-inset-top))){@media(max-width:820px){.topbar{padding-top:calc(12px + env(safe-area-inset-top));padding-inline:calc(14px + env(safe-area-inset-left)) calc(14px + env(safe-area-inset-right))}.sec{padding-top:max(8vh,calc(env(safe-area-inset-top) + 76px))}}}
 .pres{margin-top:16px;font-size:14px;letter-spacing:.04em;color:var(--mut)}
 .pres span{text-transform:uppercase;font-size:11px;letter-spacing:.2em;color:var(--a)}
 .pres b{color:var(--ink);font-weight:700}
@@ -364,7 +377,8 @@ body.light .glow{opacity:.2}
 .js .sec.in .card,.js .sec.in .colcard,.js .sec.in .planrow,.js .sec.in .tstep{opacity:1;transform:none;transition-delay:calc(var(--i,0)*.08s + .1s)}
 img[data-ref]:not([src]){visibility:hidden}
 .no-js .nav,.no-js .prog,.no-js .lb,.no-js .scrollcue,.no-js .hint,.no-js .ba-knob,.no-js .js-only{display:none}
-.no-js .brand,.no-js .presenter{position:static;max-width:none;padding:12px 18px;text-align:start}
+.no-js .topbar{position:static;padding-bottom:8px}
+.no-js .brand .gen,.no-js .brand .gen-logo{display:none}
 .no-js .card,.no-js .hs,.no-js .hero-img img{cursor:default}
 .lb{position:fixed;inset:0;background:rgba(3,6,10,.94);display:none;align-items:center;justify-content:center;z-index:100;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .lb.on{display:flex}
@@ -496,6 +510,7 @@ body.bgfx-rays{background-image:repeating-conic-gradient(from 0deg at 50% 46%,va
 /* export styles */
 .clinic{display:flex;align-items:center;gap:8px;margin-bottom:6px;max-width:44vw}
 .clinic b{font-size:13px;color:var(--ink);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand .cl-logo{height:34px}
 .cl-logo{height:34px;width:auto;max-width:120px;object-fit:contain;background:#fff;border-radius:8px;padding:3px;display:block}
 .cl-closing{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:18px}
 .cl-closing .cl-logo{height:72px;max-width:220px;padding:6px;border-radius:12px}
@@ -520,6 +535,14 @@ body.bgfx-carbon{background-image:linear-gradient(45deg,var(--line) 0 1px,transp
 html[dir=rtl] *{letter-spacing:0!important;text-transform:none!important}
 html[dir=rtl] .name{line-height:1.25}
 html[dir=rtl] .stitle{line-height:1.25}
+/* phone top bar, clinic part (after the clinic's own rules above, which it overrides): the name may take two lines instead of being cut */
+@media(max-width:820px){
+.scrollcue{display:none}
+.brand{align-items:stretch}
+.clinic{margin-bottom:0;max-width:none;gap:7px}
+.clinic b{flex:1 1 auto;min-width:0;white-space:normal;text-overflow:clip;font-size:12.5px;line-height:1.2;max-height:2.4em;overflow:hidden;overflow-wrap:break-word}
+.brand .cl-logo{flex:none;height:28px;max-width:84px;padding:2px;border-radius:7px}
+}
 /* motion off for people who ask for it: nothing slides, fades or blurs in, and the big soft glows go quiet */
 @media (prefers-reduced-motion:reduce){
 html,.scroller{scroll-behavior:auto!important}
@@ -538,7 +561,8 @@ html,body,.js,.js body{height:auto!important;overflow:visible!important;backgrou
 .sec,.js .m-slides .sec,.js .m-cinematic .sec{position:static!important;display:block!important;opacity:1!important;transform:none!important;width:auto!important;min-width:0!important;height:auto!important;min-height:0!important;overflow:visible!important;padding:8mm 0!important;pointer-events:auto!important;break-inside:auto}
 .sec::before,.sec::after{display:none!important}
 .glow,.nav,.prog,.lb,.scrollcue,.hint,.ba-knob,.ba-handle{display:none!important}
-.brand,.presenter{position:static!important;max-width:none;padding:0 0 4mm}
+.topbar{position:static!important;padding:0 0 4mm!important}
+.brand .gen,.brand .gen-logo{display:none!important}
 .js .reveal,.js .card,.js .colcard,.js .planrow,.js .tstep,.reveal,.card,.colcard,.planrow,.tstep{opacity:1!important;transform:none!important;-webkit-filter:none!important;filter:none!important;clip-path:none!important;transition:none!important}
 .name{background:none!important;color:#111!important;-webkit-text-fill-color:#111!important}
 .stitle{break-after:avoid;page-break-after:avoid;margin-bottom:5mm}
@@ -561,8 +585,8 @@ html,body,.js,.js body{height:auto!important;overflow:visible!important;backgrou
 </style></head>
 <body class="${LIGHT?'light':''} ${JOURNAL?'journal':''} ${PATIENT?'patient':''} ${FRAMES?'frames-'+FRAMES:''} m-${data.motion||'flow'} al-${ALIGN} ${PRE} ${CAPS} arr-${data.arrange||'cards'} bgfx-${data.bgfx||'plain'}">
 <div class="prog" id="prog"></div>
-<div class="brand">${clinicBlock('clinic')}<span>${esc(data.generatedBy||'Generated by')}</span><img src="${data.logo||''}" alt="CaseCapture"></div>
-${data.doctor?`<div class="presenter"><span>${esc(data.presentedBy||'Presented by')}</span><b>${esc(data.doctor)}</b></div>`:''}
+<header class="topbar"><div class="brand${(clinicName||clinicLogo)?'':' no-clinic'}">${clinicBlock('clinic')}<span class="gen">${esc(data.generatedBy||'Generated by')}</span><img class="gen-logo" src="${data.logo||''}" alt="CaseCapture"></div>
+${data.doctor?`<div class="presenter"><span>${esc(data.presentedBy||'Presented by')}</span><b dir="auto">${esc(data.doctor)}</b></div>`:''}</header>
 <nav class="nav" id="nav" aria-label="${esc(WL.sections)}">${navDots}</nav>
 <div class="scroller" id="scroller">
 ${sections.join('\n')}

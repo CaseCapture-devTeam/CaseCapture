@@ -9,6 +9,7 @@ import { beforeAfterPhotos, catPhotos, type DeckContext, type DeckPhoto } from '
 import { tokens } from '../looks/tokens';
 import { slidePlan, type SlideEntry } from '../slidePlan';
 import { planDisplayRows } from '../planRows';
+import { presetAr } from '../labels';
 import { pageTitle, renderWidgetSlide, widgetPages } from '@/features/specialties/widgets/slides';
 
 export const HLY = 'FFE873';
@@ -304,7 +305,7 @@ function coverSlide(ctx: DeckContext, t: Target) {
 
   const botY = 4.34, botH = 2.86;
   const plX = 0.4, plW = 6.5;
-  s.addText((ctx.sp.titles.problem || L.problemList).toUpperCase(), { x: plX, y: botY, w: plW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
+  s.addText(presetAr(ctx.sp.titles.problem || L.problemList, c.output.lang).toUpperCase(), { x: plX, y: botY, w: plW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
   s.addShape('rect', { x: plX + 0.02, y: botY + 0.28, w: 0.55, h: 0.03, fill: { color: C.accent } });
   const cols = ctx.problemCols.filter((col) => col.items.length);
   if (cols.length) {
@@ -322,7 +323,7 @@ function coverSlide(ctx: DeckContext, t: Target) {
     s.addText('—', { x: plX, y: botY + 0.34, w: plW, h: 0.5, color: C.muted, fontSize: 12 });
   }
   const tsX = 7.15, tsW = 5.78;
-  s.addText((ctx.sp.titles.steps || L.treatmentSteps).toUpperCase(), { x: tsX, y: botY, w: tsW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
+  s.addText(presetAr(ctx.sp.titles.steps || L.treatmentSteps, c.output.lang).toUpperCase(), { x: tsX, y: botY, w: tsW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
   s.addShape('rect', { x: tsX + 0.02, y: botY + 0.28, w: 0.55, h: 0.03, fill: { color: C.accent } });
   const phases = ctx.phases.filter((p) => p.items.length);
   if (phases.length) {

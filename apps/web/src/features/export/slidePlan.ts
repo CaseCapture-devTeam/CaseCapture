@@ -2,6 +2,7 @@ import { deckPhotoCats } from '@/features/specialties/catalog';
 import { justifyKey } from '@/domain/types';
 import type { DeckContext } from './context';
 import { catPhotos } from './context';
+import { presetAr } from './labels';
 import { widgetSlides } from '@/features/specialties/widgets/slides';
 
 export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'record' | 'widget' | 'before' | 'after' | 'references';
@@ -46,10 +47,10 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
   // Clinical records (tooth chart, cephalometric table...) come right after the case photos and before the problem list, the same
   // order as the editor steps: clinical records, findings, problem list, plan. (The key findings have no slide of their own: they sit on the cover, so nothing here moves.)
   widgetSlides(ctx).forEach((w) => out.push({ id: `widget:${w.id}`, kind: 'widget', ref: w.id, defaultTitle: w.title, pages: w.pages }));
-  out.push({ id: 'problem', kind: 'problem', defaultTitle: sp.titles.problem || 'Problem list', pages: 1 });
-  out.push({ id: 'plan', kind: 'plan', defaultTitle: sp.titles.plan || 'Treatment plan', pages: 1 });
+  out.push({ id: 'problem', kind: 'problem', defaultTitle: presetAr(sp.titles.problem || 'Problem list', c.output.lang), pages: 1 });
+  out.push({ id: 'plan', kind: 'plan', defaultTitle: presetAr(sp.titles.plan || 'Treatment plan', c.output.lang), pages: 1 });
   if (hasRationale(ctx)) out.push({ id: 'justify', kind: 'justify', defaultTitle: L.rationaleTitle, pages: 1 });
-  out.push({ id: 'steps', kind: 'steps', defaultTitle: sp.titles.steps || 'Treatment steps', pages: 1 });
+  out.push({ id: 'steps', kind: 'steps', defaultTitle: presetAr(sp.titles.steps || 'Treatment steps', c.output.lang), pages: 1 });
   const dCat = ctx.cats.find((x) => x.kind === 'during');
   const fCat = ctx.cats.find((x) => x.kind === 'final');
   if (dCat) out.push({ id: 'record:during', kind: 'record', ref: dCat.id, defaultTitle: dCat.label, pages: 1, note: catPhotos(ctx, dCat.id).length ? undefined : 'Click-to-add frames' });
