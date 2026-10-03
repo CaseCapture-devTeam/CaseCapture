@@ -49,7 +49,7 @@ export function sniff(head: Uint8Array, fileName?: string, mime?: string): DocKi
 
 /** Lay plain text out as words on a grid (10 px per character, 24 px per line), so text files go through the same layout code. */
 export function pageFromPlainText(text: string): DocPage {
-  const lines = text.replace(/^﻿/, '').slice(0, MAX_TEXT_CHARS).split(/\r\n|\r|\n/);
+  const lines = text.replace(/^\u{FEFF}/u, '').slice(0, MAX_TEXT_CHARS).split(/\r\n|\r|\n/);
   const words: Word[] = [];
   let widest = 0;
   lines.forEach((line, row) => {

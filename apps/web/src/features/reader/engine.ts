@@ -91,6 +91,8 @@ export interface EngineEnv {
   loadTesseract(): Promise<TesseractLike>;
   /** workerPath, corePath, langPath and friends for tesseract's createWorker. */
   workerOptions(): Promise<Record<string, unknown>>;
+  /** Turn the picture into what this tesseract build reads (Node reads bytes, not Blobs). Default: as it is. */
+  prepareImage?(image: EngineImage): Promise<EngineImage>;
 }
 
 /** Browser: everything from the app's own /ocr/ folder, the exact core file for this device, no blob worker, no second cache. */
@@ -320,7 +322,7 @@ export function createEngine(config: EngineConfig = {}): Engine {
       }
       const r = o.rectangle;
       const { data } = await worker.recognize(
-        image,
+        env.prepareImage ? await env.prepareImage(image) : image,
         r ? { rectangle: { left: Math.round(r.x), top: Math.round(r.y), width: Math.round(r.w), height: Math.round(r.h) } } : {},
         { blocks: true, text: true },
       );

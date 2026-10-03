@@ -15,6 +15,10 @@ import type { DocPage, Word } from './types';
 export interface ReadRasterOptions {
   /** Language data, e.g. 'eng' or 'eng+ara'. Default 'eng'. */
   langs?: string;
+  /**
+   * Default 'sparse'. Measured on the table fixtures: the engine's automatic page analysis ('auto') is fragile (the same picture reads
+   * 11/11 values at one enlargement and 0/11 at another), while 'sparse' and 'block' stay steady across enlargements.
+   */
   layout?: EngineLayout;
   /** Part of the picture to read (picture pixels). Default: all. */
   rect?: Rect;
@@ -65,7 +69,7 @@ export async function recognizeRaster(raster: RasterSource, opts: ReadRasterOpti
   const run = async (rotateDeg: number) => {
     const rendered = await raster.render({ rect, scale, rotateDeg, prep: opts.prep });
     const result = await engine.recognize(langs, rendered.image, {
-      layout: opts.layout ?? 'auto',
+      layout: opts.layout ?? 'sparse',
       whitelist: opts.whitelist,
       signal: opts.signal,
       timeoutMs: opts.timeoutMs,

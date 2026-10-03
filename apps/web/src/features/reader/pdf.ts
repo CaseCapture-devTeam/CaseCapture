@@ -193,6 +193,13 @@ export async function readPdfPages(data: ArrayBuffer | Uint8Array, options: PdfR
   const pdfjs = await loadPdfjs();
   // pdf.js hands the buffer to its worker (and empties it): give it a copy
   const bytes = data instanceof Uint8Array ? data.slice() : new Uint8Array(data.slice(0));
-  const doc = await pdfjs.getDocument({ data: bytes, verbosity: 0 }).promise;
-  return pagesFromPdfDoc(doc as unknown as PdfDocLike, options);
+  const task = pdfjs.getDocument({ data: bytes, verbosity: 0 });
+  const doc = await task.promise;
+  // the document proxy has no destroy of its own: the loading task ends the worker's copy of the file
+  return pagesFromPdfDoc(adaptPdfDocument(doc, () => task.destroy()), options);
+}
+
+/** A pdf.js document as the small interface the page reader uses. */
+export function adaptPdfDocument(doc: { numPages: number; getPage(n: number): Promise<unknown> }, destroy: () => Promise<void> | void): PdfDocLike {
+  return { numPages: doc.numPages, getPage: (n) => doc.getPage(n) as Promise<PdfPageLike>, destroy };
 }
