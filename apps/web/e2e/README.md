@@ -1,0 +1,63 @@
+# Browser tests of the exports
+
+These tests open the real, built app in real browser engines and check the files it makes: PowerPoint, PDF, the web page and the
+story picture, in English and Arabic.
+
+## Run them
+
+```
+npm run test:e2e -w @casecapture/web          # everything (builds the app first, about a minute)
+npm run test:e2e -w @casecapture/web -- --project=webkit
+npm run test:e2e -w @casecapture/web -- export-check
+npm run test:e2e:ui -w @casecapture/web       # Playwright's window, to watch and re-run
+```
+
+First time on a machine: `npx playwright install chromium firefox webkit` (about 300 MB). A browser that is not installed, or that
+cannot start (Firefox on Windows needs the Microsoft Visual C++ runtime), is left out with a note; `E2E_STRICT=1` makes that an error.
+`E2E_REUSE_BUILD=1` skips the rebuild when `dist-e2e` is already there (only safe when the app code did not change).
+
+The report is `apps/web/playwright-report/` (open `index.html`); a failed test keeps a trace in `apps/web/test-results/`
+(`npx playwright show-trace <trace.zip>`). Both folders are git-ignored. `npm test` (Vitest) does **not** run these tests.
+
+## How it works
+
+- **The app** is built by `support/serve.mjs` with a throw-away test licence key and served with `vite preview` on port 4789
+  (`E2E_PORT` changes it). The key is made once and kept in `e2e/.generated/` (git-ignored); it is not a secret of any kind.
+- **The server** is answered inside the browser (`support/mockApi.ts`, `fixtures/api.ts`): the sign-in, the licence card (signed
+  with the test key), the app settings, sync. Nothing leaves the machine and no database or account is needed. Each test signs in
+  through the real login page.
+- **The projects** are `chromium`, `firefox`, `webkit` (desktop) and two phone emulations: `Pixel 7` (Chromium) and `iPhone 14` (WebKit).
+- WebKit as shipped by Playwright for Windows and Linux has no Ed25519 in WebCrypto (real Safari has). `support/ed25519Shim.ts`
+  lets the test licence pass there; it only acts where the engine lacks Ed25519.
+- The export check page accepts an optional look in the address, only for these tests: `/export-check?motion=slides&istyle=ivory&ba=1`
+  (`motion`, `istyle`, `arrange`, `bgfx`, `style`; `ba=1` adds a before / after pair). Unknown values are ignored.
+
+## What each spec proves
+
+| Spec | Proves |
+| --- | --- |
+| `export-check.spec.ts` | On every project, English and Arabic sample: all four files are made by the real export code; the "This device" panel says what the engine really is; the main button is the one the table in `features/export/deliver.ts` promises (Save / Share / Download). |
+| `export-files.spec.ts` | The files taken out with the Download button, checked in Node: PowerPoint is a valid package (XML parses, relationships resolve, Arabic: `rtl="1"` on tables and cells, `lang="ar-SA"` runs); PDF has one page per slide, extractable text, the Arabic words, no replacement characters; the story picture is 1080 x 1920 with its photo really drawn (matters most on WebKit). |
+| `export-html.spec.ts` | The web page, opened as a `file://` file, JavaScript on, in every mode (flow, slides, cinematic, kinetic, parallax, reveal, rise, tilt) and two web styles, English and Arabic: every section becomes visible, no console or page errors, no broken pictures. |
+| `export-html.keys.spec.ts` | The keyboard moves through the sections and back (reversed in Arabic); the before / after slider follows a drag and the arrow keys (left to right in Arabic too). |
+| `export-html.nojs.spec.ts` | JavaScript switched off: all text and photos are visible and in the flow of the page. |
+| `export-html.arabic.spec.ts` | Arabic: right to left, nothing aligned to the left, no clipped text, list text on the right, slides move the right way. Print: one column, no fixed chrome, nothing hidden. |
+| `export-html.phone.spec.ts` | A 375 px phone screen: nothing sticks out sideways, the top bar stays off the hero photo; "reduce motion": nothing fades, slides or smooth-scrolls. |
+| `delivery.spec.ts` | With the user agents of the Facebook and Instagram browsers, an Android web view and a home-screen iPhone app, the check page reports the device and shows the right main button; the real export step warns about an in-app browser **before** Generate (Generate stays off until "Export anyway"). |
+| `offline.spec.ts` | Chromium only. After one online visit the service worker lets English exports work offline; the first Arabic PDF made offline fails politely (that file only, the page stays alive); after one Arabic PDF made online, Arabic works offline too. |
+| `probes.spec.ts` | The checks used by the web-page specs can say "yes": small made-up pages with hidden text, a too-wide box and a broken picture. |
+
+The phone projects repeat only the main web-page modes (the same engine's desktop project covers the rest); the whole suite takes
+roughly 8 to 10 minutes on a 12-core laptop.
+
+## What emulation can NOT prove
+
+These need a real device and the owner's eyes, using **Settings > Data > Check exports on this device**:
+
+- the real iPhone / iPad share sheet and "Save to Files" (Playwright's iPhone is desktop WebKit with a phone screen and user agent);
+- where a download lands and whether the Files / Downloads app shows it;
+- the installed (home-screen) app: only the "standalone" flag is faked here;
+- real in-app browsers (Facebook, Instagram, TikTok, WhatsApp): only their user agents are faked;
+- the Windows build of WebKit is not Safari: fonts, scrolling and gesture details can differ;
+- how PowerPoint, Keynote, Google Slides or a PDF reader draw the files (the package and the text are checked, not the pixels);
+- real mobile networks, memory limits of old phones, and Google Drive.

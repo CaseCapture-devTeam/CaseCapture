@@ -1,7 +1,9 @@
-import type { CaseRecord, PhotoRecord } from '@/domain/types';
+import type { CaseRecord, OutputSettings, PhotoRecord } from '@/domain/types';
 import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import { deckPhotoCats, type Specialty } from '@/features/specialties/catalog';
+import { ARRANGES, BGFX, ISTYLES, MOTIONS } from '@/features/export/styles';
+import { isStyleId } from '@/features/export/looks/exportStyles';
 
 /**
  * A made-up case for the export check: no patient, no database row, nothing charged. It is built in memory and handed to the same
@@ -32,6 +34,38 @@ const TEXT = {
     note: 'تجريبي',
   },
 } as const;
+
+/** The look of the sample's web page: only these settings can be picked, and only from the app's own catalogues. */
+export type SampleLook = Partial<Pick<OutputSettings, 'motion' | 'style' | 'istyle' | 'arrange' | 'bgfx'>> & {
+  /** Also pick a before picture and an after picture, so the web page gets its before / after slider. */
+  beforeAfter?: boolean;
+};
+
+/**
+ * Reads an optional look from the address (`/export-check?motion=slides&istyle=ivory`), so the automatic browser tests can build the
+ * web page in every mode and style with the real export code. Anything that is not a known name is ignored; with no query the sample
+ * is exactly what it always was.
+ */
+export function sampleLookFromQuery(search: string): SampleLook {
+  const q = new URLSearchParams(search);
+  const pick = (key: string, known: Record<string, unknown>) => {
+    const v = q.get(key);
+    return v && Object.prototype.hasOwnProperty.call(known, v) ? v : undefined;
+  };
+  const look: SampleLook = {};
+  const motion = pick('motion', MOTIONS);
+  if (motion) look.motion = motion;
+  const istyle = pick('istyle', ISTYLES);
+  if (istyle) look.istyle = istyle;
+  const arrange = pick('arrange', ARRANGES);
+  if (arrange) look.arrange = arrange;
+  const bgfx = pick('bgfx', BGFX);
+  if (bgfx) look.bgfx = bgfx;
+  const style = q.get('style');
+  if (isStyleId(style)) look.style = style;
+  if (q.get('ba') === '1') look.beforeAfter = true;
+  return look;
+}
 
 /** A tooth chart and a root-canal record: enough clinical data to make the clinical pages (and the chart picture) appear. */
 function sampleWidgets(ids: readonly string[]): Record<string, unknown> {
@@ -108,12 +142,13 @@ export async function drawSamplePicture(index: number, w: number, h: number): Pr
 }
 
 /** Build the sample case (and its pictures) in memory. */
-export async function buildSample(lang: 'en' | 'ar', draw: typeof drawSamplePicture = drawSamplePicture): Promise<SampleCase> {
+export async function buildSample(lang: 'en' | 'ar', draw: typeof drawSamplePicture = drawSamplePicture, look: SampleLook = {}): Promise<SampleCase> {
   const sp = getSpecialty('endo');
   const x = TEXT[lang];
   const c = blankCase(sp);
   c.id = 'export-check';
-  c.output = { ...c.output, lang, formats: ['pptx', 'pdf', 'html'] };
+  const { beforeAfter, ...outputLook } = look;
+  c.output = { ...c.output, ...outputLook, lang, formats: ['pptx', 'pdf', 'html'] };
   c.patient = { name: x.name, age: '30', dob: '', gender: x.gender, cc: x.cc, fileNo: 'CHECK' };
   c.doctor = x.doctor;
   c.findings = x.findings.map((text, i) => ({ text, flag: i === 1 }));
@@ -154,5 +189,9 @@ export async function buildSample(lang: 'en' | 'ar', draw: typeof drawSamplePict
     });
   }
   c.heroId = photos[0]?.id ?? null;
+  if (beforeAfter && photos.length >= 3) {
+    c.beforeIds = [photos[1]!.id];
+    c.afterIds = [photos[2]!.id];
+  }
   return { c, sp, photos };
 }

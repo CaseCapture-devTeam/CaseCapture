@@ -90,5 +90,5 @@ export default defineConfig({
   },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
   // *.ocr.test.ts run the real text engine (slow, Node): `npm run test:ocr`, see vitest.ocr.config.ts. Not part of `npm test`.
-  test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'], exclude: ['**/node_modules/**', '**/dist/**', '**/*.ocr.test.ts'] },
+  test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'], exclude: ['**/node_modules/**', '**/dist/**', '**/dist-e2e/**', '**/*.ocr.test.ts', 'e2e/**'] },
 } as any);
