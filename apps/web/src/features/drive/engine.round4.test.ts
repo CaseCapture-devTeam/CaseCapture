@@ -253,3 +253,36 @@ describe('R2: a search that is late never makes the app send a picture again', (
     expect(sends).toBeLessThanOrEqual(3);
   });
 });
+
+describe('R1: an export never hides that the CaseCapture folder was deleted', () => {
+  const exportC1 = (p: GoogleDriveProvider) =>
+    p.saveExport({ caseId: 'c1', format: 'pdf', display: { folderName: 'Ahmed Ali', specialtyId: 'ortho', specialtyName: 'Orthodontics' }, fileName: 'Ahmed Ali.pdf', blob: new Blob(['pdf']), mime: 'application/pdf' });
+
+  it('the folder is binned while the app runs: the export makes it again, and the next pass is told it is new and sends everything again', async () => {
+    await seed();
+    const p = provider();
+    const e = startEngine(p);
+    await pass(e);
+    bin(drive.live('root')[0]!);
+    await exportC1(p);
+    expect(drive.live('export')).toHaveLength(1);
+    expect(drive.live('photo')).toHaveLength(0); // the new folder holds only the export so far
+    await pass(e, 60_000);
+    expectEverythingLive();
+    expect(drive.live('export')).toHaveLength(1);
+    expect(drive.pathOf(drive.live('export')[0]!.id)).toBe('CaseCapture/Orthodontics/Ahmed Ali/Ahmed Ali.pdf');
+    await newDeviceRestores();
+  });
+
+  it('the folder was binned between sessions and an export is the first thing to happen: the backup still finds out and sends everything again', async () => {
+    await seed();
+    await pass(startEngine());
+    bin(drive.live('root')[0]!);
+    const p = provider(); // a new session: nothing is remembered
+    await exportC1(p);
+    expect(drive.live('photo')).toHaveLength(0);
+    await pass(startEngine(p), 60_000);
+    expectEverythingLive();
+    await newDeviceRestores();
+  });
+});

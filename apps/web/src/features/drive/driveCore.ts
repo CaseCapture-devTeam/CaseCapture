@@ -242,6 +242,8 @@ export interface CoreEnv {
   tidySkip: Set<string>;
   /** `ensureRoot` has confirmed the root: from now on a root that is not found is an alarm (`RootGone`), never something to make quietly. */
   rootLive: boolean;
+  /** The root was made by something other than `ensureRoot` (an export that ran before the backup did): the next `ensureRoot` reports it as new, so everything is sent again. */
+  rootMadeQuietly: boolean;
   /** While not 0, writes are spaced at least this far apart (the tidy-up goes gently: a few writes a second). */
   writeGapMs: number;
   lastWrite: number;
@@ -262,6 +264,7 @@ export function makeEnv(deps: GoogleDriveDeps): CoreEnv {
     recreated: new Set(),
     tidySkip: new Set(),
     rootLive: false,
+    rootMadeQuietly: false,
     writeGapMs: 0,
     lastWrite: 0,
     now: deps.now ?? (() => Date.now()),
@@ -587,6 +590,7 @@ export class DriveCore {
         throw new RootGone('The CaseCapture folder is gone.');
       }
       const made = await c.withParent(spec.parent, (pid) => c.createFolder(spec.name, { ...spec.props, ...spec.extra }, pid), binned);
+      if (spec.key === ROOT.key) c.env.rootMadeQuietly = true;
       const keep = await c.settleTwins(spec.props, made);
       await c.cache.set(spec.key, keep.id);
       c.env.alive.set(keep.id, c.env.now());
@@ -824,7 +828,7 @@ export class DriveCore {
         if (item.appProperties?.src === 'fallback' && !provisional) return { ...item, ...(await c.patch(item.id, { name, appProperties: { src: null } })) };
         return item;
       }
-      const made = await c.withParent(ROOT, (pid) => c.createFolder(name, { ...props, ...(provisional ? { src: 'fallback' } : {}) }, pid));
+      const made = await c.withParent(ROOT, (pid) => c.createFolder(name, { ...props, ...(provisional ? { src: 'fallback' } : {}) }, pid), binned);
       const keep = await c.settleTwins(props, made);
       await c.cache.set(key, keep.id);
       return keep;

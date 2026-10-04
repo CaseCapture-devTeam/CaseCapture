@@ -1,6 +1,7 @@
 import {
   Cancelled,
   NotFound,
+  RootGone,
   Offline,
   ServerError,
   type BackupProvider,
@@ -203,7 +204,17 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
 
   /* ---- BackupProvider ---- */
 
-  ensureRoot(): Promise<{ id: string; created: boolean; layout: string | null }> {
+  async ensureRoot(): Promise<{ id: string; created: boolean; layout: string | null }> {
+    const res = await this.ensureRootInner();
+    // A root an export made before the backup looked is new to the backup all the same.
+    if (this.env.rootMadeQuietly) {
+      this.env.rootMadeQuietly = false;
+      return { ...res, created: true };
+    }
+    return res;
+  }
+
+  private ensureRootInner(): Promise<{ id: string; created: boolean; layout: string | null }> {
     return this.core.once('ensureRoot', async () => {
       const known = await this.cache.get(ROOT.key);
       if (known) {
@@ -485,7 +496,16 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     req.onProgress?.(0, total);
 
     // The same folder the backup uses (one code path): made, renamed with the patient and moved with the specialty as needed.
-    let folder = await core.ensureCaseDir(req.caseId, req.display);
+    const home = async (): Promise<DriveItem> => {
+      try {
+        return await core.ensureCaseDir(req.caseId, req.display);
+      } catch (e) {
+        // The CaseCapture folder was deleted since the backup last looked: the export makes it again (the backup is told it is new and sends everything again).
+        if (!(e instanceof RootGone)) throw e;
+        return core.ensureCaseDir(req.caseId, req.display);
+      }
+    };
+    let folder = await home();
     let target = await this.exportTarget(core, req);
     const tag = nameTag(req.display.folderName);
     // The tag of the name last applied: a file the dentist renamed by hand keeps their name when it is replaced (until the patient is renamed).
@@ -518,6 +538,11 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
           if (attempt >= 2) throw new ServerError('Google Drive kept the file in the bin.', 502);
           file = null;
           target = null;
+          // The patient's folder (or one above it) is in the bin: it is not trusted any more, the folders are found or made again.
+          this.env.alive.delete(folder.id);
+          await this.cache.delete(`casedir:${req.caseId}`);
+          await core.forgetCaseFolders(req.caseId);
+          folder = await home();
         }
       } catch (e) {
         if (!(e instanceof NotFound) || attempt >= 2) throw e;
@@ -527,7 +552,7 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
         } else {
           // The patient's folder was deleted since it was looked up: make it again.
           await this.cache.delete(`casedir:${req.caseId}`);
-          folder = await core.ensureCaseDir(req.caseId, req.display);
+          folder = await home();
         }
       }
     }
