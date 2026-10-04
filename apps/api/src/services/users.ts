@@ -16,6 +16,10 @@ export interface UserDto extends ProfileFields {
   role: Role;
   emailVerified: boolean;
   createdAt: string;
+  /** When this dentist's Google Drive backup was last confirmed (ISO), or null. A hint for other devices, never a token. */
+  driveConnectedAt: string | null;
+  /** The Google e-mail the backup uses (a hint so a second device picks the same account), or null. */
+  driveAccountHint: string | null;
 }
 
 export function toUserDto(user: UserRow): UserDto {
@@ -27,6 +31,8 @@ export function toUserDto(user: UserRow): UserDto {
     role: user.role as Role,
     emailVerified: user.emailVerifiedAt !== null,
     createdAt: user.createdAt.toISOString(),
+    driveConnectedAt: user.driveConnectedAt ? user.driveConnectedAt.toISOString() : null,
+    driveAccountHint: user.driveAccountHint ?? null,
     governorate: user.governorate as Governorate | null,
     city: user.city,
     mainSpecialty: user.mainSpecialty,

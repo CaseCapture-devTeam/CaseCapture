@@ -65,7 +65,12 @@ export function createApp(given: AppDeps): Hono {
   const contentBodyLimit = bodyLimit({ maxSize: 2 * 1024 * 1024 });
   // A support message may carry one picture (at most 1.5 MB) plus a few small fields. Plain JSON messages keep the default limit.
   const supportImageBodyLimit = bodyLimit({ maxSize: 2 * 1024 * 1024 });
+  // Preferences are a few short values (4 KB); the clinic logo is a small PNG (256 KB at most, plus a little slack). These routes only.
+  const prefsBodyLimit = bodyLimit({ maxSize: 4 * 1024 });
+  const logoBodyLimit = bodyLimit({ maxSize: 300 * 1024 });
   app.use('*', (c, next) => {
+    if (c.req.path === '/v1/me/prefs' && c.req.method === 'PUT') return prefsBodyLimit(c, next);
+    if (c.req.path === '/v1/me/logo' && c.req.method === 'PUT') return logoBodyLimit(c, next);
     if (c.req.path === '/v1/support/messages' && c.req.method === 'POST' && (c.req.header('content-type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
       return supportImageBodyLimit(c, next);
     }
