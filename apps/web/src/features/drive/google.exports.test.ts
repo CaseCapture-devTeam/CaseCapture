@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest';
-import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type CaseDisplay, type SaveExportRequest } from './provider';
+import { AuthExpired, Cancelled, NotFound, Offline, QuotaExceeded, RateLimited, ServerError, type CaseDisplay, type SaveExportRequest } from './provider';
 import { GoogleDriveProvider, MemoryIdCache, RESUMABLE_THRESHOLD, UPLOAD_CHUNK, nameTag } from './google';
 import { HttpDrive as Http, type Call } from './driveHttpFake';
 
@@ -415,6 +415,105 @@ describe('getExportFolderLink', () => {
     expect(await make({ cache: new MemoryIdCache() }).getExportFolderLink('case-aaaa1111')).toBe(res.folderLink);
     http.items.get(res.folderId)!.trashed = true;
     expect(await provider.getExportFolderLink('case-aaaa1111')).toBeNull();
+  });
+});
+
+describe('getCaseFolder (the folder of a case, also on a device that never saved anything)', () => {
+  it('is null when there is none, and creates nothing', async () => {
+    expect(await provider.getCaseFolder('case-aaaa1111')).toBeNull();
+    expect(http.items.size).toBe(0);
+  });
+
+  it('finds the folder by its tag with an EMPTY memory (a case restored on a second device), and null again when it is in the bin', async () => {
+    const res = await provider.saveExport(req());
+    const second = make({ cache: new MemoryIdCache() });
+    expect(await second.getCaseFolder('case-aaaa1111')).toEqual({ id: res.folderId, link: res.folderLink });
+    http.items.get(res.folderId)!.trashed = true;
+    expect(await make({ cache: new MemoryIdCache() }).getCaseFolder('case-aaaa1111')).toBeNull();
+  });
+
+  it('never returns the folder of another case', async () => {
+    await provider.saveExport(req());
+    expect(await make({ cache: new MemoryIdCache() }).getCaseFolder('case-bbbb2222')).toBeNull();
+  });
+});
+
+describe('listExports (the files of a case, on any device)', () => {
+  const pptx = { format: 'pptx' as const, fileName: 'Ali Hassan.pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', blob: blobOf(2048, 'application/octet-stream') };
+
+  it('is empty for a case with nothing exported, and creates nothing', async () => {
+    expect(await provider.listExports('case-aaaa1111')).toEqual([]);
+    expect(http.items.size).toBe(0);
+  });
+
+  it('lists every exported file with its name, format, size and link; a device with an empty memory sees the same', async () => {
+    await provider.saveExport(req());
+    await provider.saveExport(req(pptx));
+    await provider.saveExport(req({ caseId: 'case-bbbb2222', display: disp({ folderName: 'Mona Said' }), fileName: 'Mona Said.pdf' }));
+    const fresh = make({ cache: new MemoryIdCache() });
+    const files = await fresh.listExports('case-aaaa1111');
+    expect(files.map((f) => [f.name, f.format, f.copy, f.size]).sort()).toEqual([
+      ['Ali Hassan.pdf', 'pdf', false, 1000],
+      ['Ali Hassan.pptx', 'pptx', false, 2048],
+    ]);
+    for (const f of files) {
+      expect(f.fileId).toBeTruthy();
+      expect(f.webViewLink).toContain(f.fileId);
+      expect(f.modifiedAt).toBeGreaterThan(0);
+    }
+    // Newest first.
+    expect(files.map((f) => f.modifiedAt)).toEqual([...files.map((f) => f.modifiedAt)].sort((a, b) => b - a));
+    expect((await fresh.listExports('case-bbbb2222')).map((f) => f.name)).toEqual(['Mona Said.pdf']);
+  });
+
+  it('shows a "keep both" copy next to the main file and marks it as a copy', async () => {
+    await provider.saveExport(req());
+    await provider.saveExport(req({ keepBoth: true, fileName: 'Ali Hassan (2026-10-02 10-00).pdf' }));
+    const files = await provider.listExports('case-aaaa1111');
+    expect(files).toHaveLength(2);
+    expect(files.filter((f) => f.copy).map((f) => f.name)).toEqual(['Ali Hassan (2026-10-02 10-00).pdf']);
+    expect(files.filter((f) => !f.copy)).toHaveLength(1);
+  });
+
+  it('follows every page of the answer and leaves out files in the bin', async () => {
+    http.pageSize = 2;
+    for (const fmt of ['pdf', 'pptx', 'html'] as const) await provider.saveExport(req({ format: fmt, fileName: `Ali Hassan.${fmt}` }));
+    await provider.saveExport(req({ keepBoth: true, fileName: 'copy1.pdf' }));
+    await provider.saveExport(req({ keepBoth: true, fileName: 'copy2.pdf' }));
+    expect(await make({ cache: new MemoryIdCache() }).listExports('case-aaaa1111')).toHaveLength(5);
+    const first = (await provider.listExports('case-aaaa1111'))[0]!;
+    http.items.get(first.fileId)!.trashed = true;
+    expect(await make({ cache: new MemoryIdCache() }).listExports('case-aaaa1111')).toHaveLength(4);
+  });
+
+  it('maps problems to the usual typed errors (offline, sign-in)', async () => {
+    await provider.saveExport(req());
+    http.offline = true;
+    await expect(provider.listExports('case-aaaa1111')).rejects.toBeInstanceOf(Offline);
+    http.offline = false;
+    http.failures.push({ when: (c) => c.url.includes('/files?'), make: () => new Response('{}', { status: 401 }), times: 99 });
+    await expect(provider.listExports('case-aaaa1111')).rejects.toBeInstanceOf(AuthExpired);
+  });
+});
+
+describe('downloadExport', () => {
+  it('returns the content of an exported file (also a "keep both" copy) from a device with an empty memory', async () => {
+    await provider.saveExport(req({ blob: blobOf(1500) }));
+    await provider.saveExport(req({ keepBoth: true, fileName: 'copy.pdf', blob: blobOf(700) }));
+    const fresh = make({ cache: new MemoryIdCache() });
+    const files = await fresh.listExports('case-aaaa1111');
+    const main = files.find((f) => !f.copy)!;
+    const copy = files.find((f) => f.copy)!;
+    expect((await fresh.downloadExport(main.fileId)).size).toBe(1500);
+    expect((await fresh.downloadExport(copy.fileId)).size).toBe(700);
+  });
+
+  it('refuses anything that is not an exported file: a case file, a folder, a missing id', async () => {
+    const res = await provider.saveExport(req());
+    await expect(provider.downloadExport(res.folderId)).rejects.toBeInstanceOf(NotFound);
+    await expect(provider.downloadExport('nope')).rejects.toBeInstanceOf(NotFound);
+    http.items.get(res.fileId)!.trashed = true;
+    await expect(provider.downloadExport(res.fileId)).rejects.toBeInstanceOf(NotFound);
   });
 });
 

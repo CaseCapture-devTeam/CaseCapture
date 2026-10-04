@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Copy, FileStack, FolderOpen, History as HistoryIcon, MoreHorizontal, Repeat, Settings2, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Copy, Files, FileStack, FolderOpen, History as HistoryIcon, MoreHorizontal, Repeat, Settings2, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { useEditor, allSpecialties, getSpecialty } from '@/app/stores';
 import { setPhotoCategory } from '@/features/photos/service';
 import type { CaseStatus, Snapshot } from '@/domain/types';
@@ -21,7 +21,9 @@ import { standardSpecialty } from '@/features/content/merge';
 import { useTemplatesAccess } from '@/features/templates/access';
 import { templatesRoute } from '@/features/templates/links';
 import { useDriveAvailable } from '@/features/drive/available';
-import { folderUrl, loadExportRecord, useExportRecords } from '@/features/drive/exports';
+import { ensureCaseFolder, folderUrl, loadExportRecord, useExportRecords } from '@/features/drive/exports';
+import { DriveFilesDialog } from '@/features/drive/DriveFiles';
+import { isConnectedStatus, useDrive } from '@/features/drive/store';
 
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
 
@@ -39,9 +41,12 @@ export function CaseMenu() {
   // A case that was backed up or saved to Google Drive before has its own folder there (CaseCapture > specialty > patient): one tap opens it.
   const driveOn = useDriveAvailable();
   const driveFolder = useExportRecords((s) => s.records[c.id]?.folderLink ?? (c.driveFolderId ? folderUrl(c.driveFolderId) : null));
+  const driveConnected = useDrive((s) => isConnectedStatus(s.status));
+  const [driveFilesOpen, setDriveFilesOpen] = useState(false);
   useEffect(() => {
-    void loadExportRecord(c.id);
-  }, [c.id]);
+    // A case restored from Drive has no folder remembered on this device: it is looked up once (never changes the case itself).
+    void loadExportRecord(c.id).then(() => ensureCaseFolder({ id: c.id, driveFolderId: null }));
+  }, [c.id, driveConnected]);
 
   // Persist pending edits first so copies/trash act on the latest version.
   const flush = () => useEditor.getState().flush();
@@ -75,7 +80,8 @@ export function CaseMenu() {
     { label: t('common.duplicate'), icon: <Copy />, onSelect: () => void run('duplicate', duplicate) },
     ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void run('template', makeTemplate) }] : []),
     ...(driveOn && driveFolder ? [{ label: t('drive.export.openFolderItem'), icon: <FolderOpen />, separatorBefore: true, onSelect: () => void window.open(driveFolder, '_blank', 'noopener') }] : []),
-    { label: t('editor.history'), icon: <HistoryIcon />, separatorBefore: !(driveOn && driveFolder), onSelect: () => setHistoryOpen(true) },
+    ...(driveOn && driveConnected ? [{ label: t('drive.files.menu'), icon: <Files />, separatorBefore: !driveFolder, onSelect: () => setDriveFilesOpen(true) }] : []),
+    { label: t('editor.history'), icon: <HistoryIcon />, separatorBefore: !(driveOn && (driveFolder || driveConnected)), onSelect: () => setHistoryOpen(true) },
     { label: t('editor.caseSettings'), icon: <Settings2 />, onSelect: () => setSettingsOpen(true) },
     { label: t('editor.changeSpecialty'), icon: <Repeat />, onSelect: () => setSpecialtyOpen(true) },
     ...(canCustomise && standardSpecialty(c.specialty, doc) ? [{ label: t('specialtyTemplates.customiseThis'), icon: <SlidersHorizontal />, onSelect: () => void run('customise', customise) }] : []),
@@ -92,6 +98,7 @@ export function CaseMenu() {
         }
         items={items}
       />
+      {driveOn && driveConnected && <DriveFilesDialog caseId={c.id} open={driveFilesOpen} onOpenChange={setDriveFilesOpen} />}
       <HistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <SpecialtyDialog open={specialtyOpen} onOpenChange={setSpecialtyOpen} />

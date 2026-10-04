@@ -1,7 +1,7 @@
 import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
-import type { CaseRecord, PhotoRecord } from '@/domain/types';
-import { Cancelled, type BackupProvider, type CaseDisplay, type ExportProvider, type PhotoDisplay, type PhotoPart, type RemoteCaseEntry, type SaveExportRequest, type SaveExportResult, type TidyDeps, type TidyResult } from './provider';
+import type { CaseRecord, OutputFormat, PhotoRecord } from '@/domain/types';
+import { Cancelled, NotFound, type BackupProvider, type DriveExportFile, type CaseDisplay, type ExportProvider, type PhotoDisplay, type PhotoPart, type RemoteCaseEntry, type SaveExportRequest, type SaveExportResult, type TidyDeps, type TidyResult } from './provider';
 import { caseBackupFile, libraryBackupFile } from './serialize';
 import type { LibraryData } from '@/storage/backup';
 
@@ -49,6 +49,8 @@ export interface FakeExportFile {
   format: string;
   revisions: number;
   copy: boolean;
+  /** When it was last written (ms). */
+  modifiedAt?: number;
 }
 export interface FakeExportFolder {
   id: string;
@@ -221,8 +223,9 @@ export class FakeDrive implements BackupProvider, ExportProvider {
       file.name = req.fileName;
       file.mime = req.mime;
       file.revisions++;
+      file.modifiedAt = Date.now();
     } else {
-      file = { id: `xfile-${this.nextExportId++}`, name: req.fileName, blob: req.blob, mime: req.mime, format: req.format, revisions: 1, copy: !!req.keepBoth };
+      file = { id: `xfile-${this.nextExportId++}`, name: req.fileName, blob: req.blob, mime: req.mime, format: req.format, revisions: 1, copy: !!req.keepBoth, modifiedAt: Date.now() };
       folder.files.push(file);
     }
     req.onProgress?.(total, total);
@@ -232,6 +235,27 @@ export class FakeDrive implements BackupProvider, ExportProvider {
     await this.enter(`getExportFolderLink:${caseId}`);
     const folder = this.exportFolders.get(caseId);
     return folder ? `https://drive.example/folders/${folder.id}` : null;
+  }
+
+  async getCaseFolder(caseId: string) {
+    await this.enter(`getCaseFolder:${caseId}`);
+    const folder = this.exportFolders.get(caseId);
+    return folder ? { id: folder.id, link: `https://drive.example/folders/${folder.id}` } : null;
+  }
+  async listExports(caseId: string): Promise<DriveExportFile[]> {
+    await this.enter(`listExports:${caseId}`);
+    const folder = this.exportFolders.get(caseId);
+    return (folder?.files ?? [])
+      .map((f) => ({ fileId: f.id, name: f.name, format: f.format as OutputFormat, copy: f.copy, modifiedAt: f.modifiedAt ?? 0, size: f.blob.size, webViewLink: `https://drive.example/files/${f.id}` }))
+      .sort((a, b) => b.modifiedAt - a.modifiedAt || a.fileId.localeCompare(b.fileId));
+  }
+  async downloadExport(fileId: string): Promise<Blob> {
+    await this.enter(`downloadExport:${fileId}`);
+    for (const folder of this.exportFolders.values()) {
+      const file = folder.files.find((f) => f.id === fileId);
+      if (file) return file.blob;
+    }
+    throw new NotFound('That file is not in Google Drive.');
   }
 
   fail(match: string | ((c: string) => boolean), error: () => Error, times = 1) {

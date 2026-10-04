@@ -185,4 +185,40 @@ describe('Save to Google Drive in the export step', () => {
     await act(async () => button('Open Drive folder')!.click());
     expect(window.open).toHaveBeenCalledWith('https://drive.example/folders/f1', '_blank', 'noopener');
   });
+
+  it('a case restored from Drive (no folder remembered here) gets "Open Drive folder" once Drive has looked it up, next to "Files in Drive"', async () => {
+    await seed();
+    setDrive('idle');
+    const drive = new FakeDrive();
+    drive.exportFolders.set('c1', { id: 'xdir-5', caseId: 'c1', name: 'Ali', files: [] });
+    setExportSource({ provider: drive, db, isOnline: () => true });
+    await render();
+    await settle();
+    await settle();
+    expect(button('Files in Drive')).toBeDefined();
+    await act(async () => button('Open Drive folder')!.click());
+    expect(window.open).toHaveBeenCalledWith('https://drive.google.com/drive/folders/xdir-5', '_blank', 'noopener');
+    expect((await db.cases.get('c1'))!.driveFolderId).toBe('xdir-5');
+  });
+
+  it('"Files in Drive" opens the list of the case files in Google Drive', async () => {
+    await seed();
+    setDrive('idle');
+    const drive = new FakeDrive();
+    setExportSource({ provider: drive, db, isOnline: () => true });
+    await render();
+    await settle();
+    await act(async () => button('Files in Drive')!.click());
+    await settle();
+    expect(document.body.textContent).toContain('No exported files yet');
+    expect(drive.count('listExports:c1')).toBe(1);
+  });
+
+  it('has no "Files in Drive" while Drive is not connected on this device', async () => {
+    await seed();
+    setDrive('disconnected');
+    await render();
+    await settle();
+    expect(button('Files in Drive')).toBeUndefined();
+  });
 });
