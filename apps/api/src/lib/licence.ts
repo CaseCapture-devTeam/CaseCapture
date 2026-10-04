@@ -3,11 +3,11 @@ import type { LicenceClaims } from '@casecapture/shared';
 import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
 import { getAppSettings } from '../services/settings.js';
-import { getGlobalFeatures } from '../services/consoleSettings.js';
+import { getEngagementSettings, getGlobalFeatures } from '../services/consoleSettings.js';
 import { getEntitlement } from '../services/entitlement.js';
 import { getCreditsSettings } from '../services/consoleSettings.js';
-import { getWalletBalance } from '../services/wallet.js';
-import { getLevelInfo } from '../services/levels.js';
+import { levelInfoOf } from '../services/levels.js';
+import { getRewardsSnapshot } from '../services/rewards.js';
 import { getUsage } from '../services/usage.js';
 import { currentContentVersion } from '../services/content.js';
 
@@ -30,8 +30,11 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
   const usage = await getUsage(db, user.id, ent);
   const globalFeatures = await getGlobalFeatures(db);
   const credits = await getCreditsSettings(db);
-  const walletBalance = await getWalletBalance(db, user.id);
-  const level = await getLevelInfo(db, user.id);
+  // The balance, the loyalty level and the rewards (streak, weekly goal, gifts) come from ONE batched read, not one call each.
+  const engagement = await getEngagementSettings(db);
+  const snapshot = await getRewardsSnapshot(db, user.id, { now, pricePerCase: credits.pricePerCase });
+  const walletBalance = snapshot.balance;
+  const level = levelInfoOf(engagement.levels, snapshot.levelCases);
   const offlineUntil = now + settings.offlineGraceDays * DAY_MS;
 
   const claims: Omit<LicenceClaims, 'sub' | 'iat' | 'exp'> = {
@@ -58,6 +61,8 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
     wallet: { balance: walletBalance, pricePerCase: credits.pricePerCase, enabled: credits.enabled },
     credits: { freeWindowDays: credits.freeWindowDays, photoChangeThresholdPct: credits.photoChangeThresholdPct },
     ...(level ? { level } : {}),
+    // Streak, weekly goal and gift history for the Rewards box (older apps ignore it; the app falls back to what it had when it is missing).
+    rewards: snapshot.rewards,
     contentVersion: await currentContentVersion(db),
     offlineUntil,
     serverTime: now,

@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import type { CreditsSettings, SyncEvent, SyncRequest } from '@casecapture/shared';
+import type { CreditsSettings, EngagementSettings, SyncEvent, SyncRequest } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { caseFingerprints, usageEvents } from '../db/schema.js';
 import { optimistic, RETRY, runAtomic, runAtomicProbe, type BatchItem } from '../db/atomic.js';
@@ -11,6 +11,7 @@ import { DAY_MS } from '../lib/billingMath.js';
 import { retryClock, type Clock, type RetryClock } from '../lib/clock.js';
 import { canStartQueuedRenewal, chargeCaseStmts, queuedStartDeferSql, windowExpiryChargeStmts, type ChargeContext } from './quota.js';
 import { startQueuedNow } from './queuedStart.js';
+import { rewardGiftStmts } from './rewards.js';
 
 /** The statement that folds one event into the anonymous per-case fingerprint (null for events that do not touch it). */
 function fingerprintStmt(db: Db, userId: string, event: SyncEvent, at: Date, now: Date): BatchItem<'sqlite'> | null {
@@ -151,7 +152,8 @@ const exhaustedProbe = (db: Db, userId: string, ent: Entitlement, now: number) =
 export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, clock: Clock): Promise<IngestResult> {
   const settings = await getAppSettings(db);
   const credits = await getCreditsSettings(db);
-  const { levels, referrals } = await getEngagementSettings(db);
+  const engagement = await getEngagementSettings(db);
+  const { levels, referrals } = engagement;
   const countOnCreate = settings.countRule === 'create';
   const touched = new Date();
   const time = retryClock(clock);
@@ -201,6 +203,8 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
         items.push(...job({ ent, credits, now, levels, startQueuedRenewal: startQueued }));
       }
     }
+    // The weekly-goal and streak gifts the charges above earned: ONCE per batch, as the final step (nothing at all while the owner keeps them at 0).
+    if (jobs.length > 0) items.push(...rewardGiftStmts(db, userId, { now, credits, engagement }));
     // A batch that charges starts with the guard that the entitlement it read is still what is in force, and (when a renewal could start) ends with the probe.
     if (jobs.length > 0) items.unshift(entitlementStillHolds(db, userId, current, now));
     let probeIndex: number | null = null;
@@ -212,7 +216,7 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
     return written.ok ? { jobs, exhausted: written.probe.length > 0, now } : RETRY;
   });
 
-  const asOf = stored.exhausted ? await chargeAfterQueuedStart(db, userId, stored.jobs, { settings, credits, levels }, time, stored.now) : stored.now;
+  const asOf = stored.exhausted ? await chargeAfterQueuedStart(db, userId, stored.jobs, { settings, credits, levels, engagement }, time, stored.now) : stored.now;
 
   return {
     accepted: req.events.map((e) => e.id),
@@ -237,18 +241,18 @@ async function chargeAfterQueuedStart(
   db: Db,
   userId: string,
   jobs: ChargeJob[],
-  parts: { settings: AppSettings; credits: CreditsSettings; levels: ChargeContext['levels'] },
+  parts: { settings: AppSettings; credits: CreditsSettings; levels: ChargeContext['levels']; engagement: EngagementSettings },
   time: RetryClock,
   stored: number,
 ): Promise<number> {
-  const { settings, credits, levels } = parts;
+  const { settings, credits, levels, engagement } = parts;
   let asOf = stored;
   for (let round = 0; round < MAX_RENEWAL_STARTS_PER_SYNC; round++) {
     const now = time.next();
     const { ent, current } = await getEntitlementDetail(db, userId, now, settings);
     asOf = Math.max(asOf, now);
     const startQueued = !!current && canStartQueuedRenewal(ent);
-    const items: BatchItem<'sqlite'>[] = [entitlementStillHolds(db, userId, current, now), ...jobs.flatMap((job) => job({ ent, credits, now, levels, startQueuedRenewal: startQueued }))];
+    const items: BatchItem<'sqlite'>[] = [entitlementStillHolds(db, userId, current, now), ...jobs.flatMap((job) => job({ ent, credits, now, levels, startQueuedRenewal: startQueued })), ...rewardGiftStmts(db, userId, { now, credits, engagement })];
     let probeIndex: number | null = null;
     if (startQueued) {
       probeIndex = items.length;
@@ -267,7 +271,7 @@ async function chargeAfterQueuedStart(
   return optimistic(async () => {
     const now = time.next();
     const { ent, current } = await getEntitlementDetail(db, userId, now, settings);
-    const done = await runAtomic(db, [entitlementStillHolds(db, userId, current, now), ...jobs.flatMap((job) => job({ ent, credits, now, levels }))]);
+    const done = await runAtomic(db, [entitlementStillHolds(db, userId, current, now), ...jobs.flatMap((job) => job({ ent, credits, now, levels })), ...rewardGiftStmts(db, userId, { now, credits, engagement })]);
     return done ? Math.max(asOf, now) : RETRY;
   });
 }

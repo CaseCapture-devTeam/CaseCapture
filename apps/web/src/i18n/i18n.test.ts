@@ -55,7 +55,7 @@ describe('translations', () => {
     };
     expect(forms(en as unknown as Record<string, unknown>, 'en')).toEqual([]);
     // Arabic must spell out all six forms for the plurals we added (counts of days, cases, devices).
-    const arNew = { invite: ar.invite, subscription: ar.subscription, plans: ar.plans, checkout: ar.checkout, requests: ar.requests, notice: ar.notice, quota: ar.quota, admin: ar.admin, hero: ar.hero };
+    const arNew = { invite: ar.invite, subscription: ar.subscription, plans: ar.plans, checkout: ar.checkout, requests: ar.requests, notice: ar.notice, quota: ar.quota, admin: ar.admin, hero: ar.hero, rewards: ar.rewards };
     const need = ['zero', 'one', 'two', 'few', 'many', 'other'];
     const missing: string[] = [];
     const walk = (o: Record<string, unknown>, prefix: string) => {

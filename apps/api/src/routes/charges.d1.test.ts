@@ -15,7 +15,7 @@ import { api, makeUser } from '../test/adminHelpers.js';
  *
  * What the ordinary cases cost (trial, plan with cases left, wallet, refused) is pinned below: the pool and the queue check add no database call to
  * them (they are pure TypeScript and SQL inside the one batch), and a pooled dentist costs exactly what a monthly dentist costs. The same goes for
- * `POST /v1/sync`, whose cost of 30 calls is pinned in `syncCampaigns.d1.test.ts` and checked here for a pooled dentist.
+ * `POST /v1/sync`, whose cost of 29 calls is pinned in `syncCampaigns.d1.test.ts` and checked here for a pooled dentist.
  */
 
 const meter: D1Meter = { calls: 0 };
@@ -66,14 +66,14 @@ describe('what POST /v1/charges costs, in Cloudflare D1 calls', () => {
     const trial = await makeUser(ctx, 'user');
     const t = await chargeCalls(ctx, trial.token);
     expect(t).toMatchObject({ status: 200, source: 'trial' });
-    expect(t.calls).toBe(32);
+    expect(t.calls).toBe(31);
 
     // A dentist on a plan with cases left (nothing used up, nothing queued).
     const planned = await makeUser(ctx, 'user');
     await givePlan(ctx, planned.id, planId);
     const m = await chargeCalls(ctx, planned.token);
     expect(m).toMatchObject({ status: 200, source: 'plan' });
-    expect(m.calls).toBe(33);
+    expect(m.calls).toBe(32);
 
     // All 15 plan cases used, nothing queued, credits in the wallet: the wallet pays. No extra read to look for a queue.
     const wallet = await makeUser(ctx, 'user');
@@ -82,7 +82,7 @@ describe('what POST /v1/charges costs, in Cloudflare D1 calls', () => {
     await credit(ctx, wallet.id, 5_000);
     const w = await chargeCalls(ctx, wallet.token);
     expect(w).toMatchObject({ status: 200, source: 'wallet' });
-    expect(w.calls).toBe(33);
+    expect(w.calls).toBe(32);
 
     // All used, nothing queued, nothing else covers it: 402 (no licence card is issued for a refused charge), again no extra read.
     const broke = await makeUser(ctx, 'user');
@@ -130,11 +130,11 @@ describe('what POST /v1/charges costs, in Cloudflare D1 calls', () => {
     await useUp(ctx, dentist.id, 15);
     const first = await chargeCalls(ctx, dentist.token);
     expect(first).toMatchObject({ status: 200, source: 'plan' }); // from the NEW subscription, not the wallet or a 402
-    expect(first.calls).toBe(39); // 33 + the queue read, the fingerprint read, the start batch, and the second charge batch with its read-back
+    expect(first.calls).toBe(38); // 32 + the queue read, the fingerprint read, the start batch, and the second charge batch with its read-back
     expect(first.calls).toBeLessThan(45); // far below the 50-call limit
     const next = await chargeCalls(ctx, dentist.token);
     expect(next).toMatchObject({ status: 200, source: 'plan' });
-    expect(next.calls).toBe(33);
+    expect(next.calls).toBe(32);
     await ctx.close();
   });
 
@@ -148,17 +148,17 @@ describe('what POST /v1/charges costs, in Cloudflare D1 calls', () => {
     const plain = await makeUser(ctx, 'user');
     await givePlan(ctx, plain.id, planId);
     await useUp(ctx, plain.id, 14);
-    expect(await chargeCalls(ctx, plain.token)).toMatchObject({ status: 200, source: 'plan', calls: 33 });
+    expect(await chargeCalls(ctx, plain.token)).toMatchObject({ status: 200, source: 'plan', calls: 32 });
 
     const last = await chargeCalls(ctx, dentist.token);
     expect(last).toMatchObject({ status: 200, source: 'plan' });
-    // 33 + the fingerprint and newest-case read (one call), the queue read and the start batch.
-    expect(last.calls).toBe(36);
+    // 32 + the fingerprint and newest-case read (one call), the queue read and the start batch.
+    expect(last.calls).toBe(35);
     expect(last.calls).toBeLessThan(45); // far below the 50-call limit
     ctx.advance(1000); // the renewal started a millisecond after the last case: the next request comes later, as it does in real life
     const next = await chargeCalls(ctx, dentist.token);
     expect(next).toMatchObject({ status: 200, source: 'plan' });
-    expect(next.calls).toBe(33);
+    expect(next.calls).toBe(32);
     await ctx.close();
   });
 

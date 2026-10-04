@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { acknowledge, FIRST_RUN_WINDOW_MS, GIFT_MAX_AGE_MS, giftsFromLedger, giftsFromNotifications, initialAck, MAX_GIFT_LINES, newMedal, pushGiftSignal, unseenGifts, useGiftSignals, type Gift, type GiftAck, type GiftInputs } from './rewardSignals';
+import { acknowledge, FIRST_RUN_WINDOW_MS, GIFT_MAX_AGE_MS, giftsFromLedger, giftsFromLicence, giftsFromNotifications, initialAck, MAX_GIFT_LINES, newMedal, pushGiftSignal, unseenGifts, useGiftSignals, type Gift, type GiftAck, type GiftInputs } from './rewardSignals';
 import { medalsFor } from './heroModel';
 
 const NOW = Date.UTC(2026, 9, 2, 12);
@@ -156,5 +156,67 @@ describe('newMedal', () => {
     expect(newMedal(medalsFor(0), 0)).toBeNull();
     expect(newMedal(null, 0)).toBeNull();
     expect(newMedal(medalsFor(100), 10)).toBe(100);
+  });
+});
+
+describe('gifts from the licence card (rewards.recent)', () => {
+  const recent = (id: string, kind: 'level' | 'streak' | 'weekly' | 'invite' | 'campaign', ago: number, cases = 1, levelId?: string) => ({ id, kind, cases, at: NOW - ago, ...(levelId ? { levelId } : {}) });
+
+  it('every kind of gift becomes one with the ledger row’s id (l:<id>), its kind as the reason and the level for a level gift', () => {
+    const g = giftsFromLicence([recent('a', 'streak', MIN), recent('b', 'weekly', MIN, 2), recent('c', 'level', MIN, 2, 'silver'), recent('d', 'invite', MIN), recent('e', 'campaign', MIN), recent('z', 'weekly', MIN, 0)]);
+    expect(g.map((x) => [x.ids[0], x.cases, x.reason, x.levelId])).toEqual([
+      ['l:a', 1, 'streak', undefined],
+      ['l:b', 2, 'weekly', undefined],
+      ['l:c', 2, 'level', 'silver'],
+      ['l:d', 1, 'invite', undefined],
+      ['l:e', 1, 'campaign', undefined],
+    ]);
+  });
+
+  it('a streak or weekly gift (no notification for it) is announced from the card alone', () => {
+    const r = unseenGifts(inputs({ licence: [recent('a', 'streak', 5 * MIN), recent('b', 'weekly', 2 * MIN, 2)] }), NONE);
+    expect(r.total).toBe(3);
+    expect(r.items.map((x) => x.reason)).toEqual(['weekly', 'streak']);
+  });
+
+  it('the same gift from the card and from the wallet ledger shows once, and keeps the card’s kind (the ledger does not know it)', () => {
+    const ledger = [bonusRow('a', 5 * MIN, 500)];
+    const r = unseenGifts(inputs({ licence: [recent('a', 'streak', 5 * MIN)], ledger, pricePerCase: 500 }), NONE);
+    expect(r.items).toHaveLength(1);
+    expect(r.total).toBe(1);
+    expect(r.items[0]).toMatchObject({ reason: 'streak' });
+    expect(r.ids).toEqual(expect.arrayContaining(['l:a']));
+  });
+
+  it('a level gift from the notification and from the card is one gift (the notification’s reason and level win)', () => {
+    const r = unseenGifts(inputs({ notifications: [level('n1', 5 * MIN)], licence: [recent('a', 'level', 5 * MIN, 2, 'silver')] }), NONE);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]).toMatchObject({ reason: 'level', levelId: 'silver', cases: 2 });
+    expect(r.items[0]!.ids.sort()).toEqual(['l:a', 'n:n1']);
+  });
+
+  it('"Got it" works once: acknowledging by any of the ids keeps the same gift from coming back from another source', () => {
+    const first = unseenGifts(inputs({ licence: [recent('a', 'weekly', 5 * MIN)] }), NONE);
+    const ack = acknowledge(NONE, first);
+    expect(unseenGifts(inputs({ licence: [recent('a', 'weekly', 5 * MIN)] }), ack).total).toBe(0);
+    // The ledger loads later and reports the same row: still nothing new.
+    expect(unseenGifts(inputs({ licence: [recent('a', 'weekly', 5 * MIN)], ledger: [bonusRow('a', 5 * MIN, 500)] }), ack).total).toBe(0);
+    // A different, newer gift is new.
+    expect(unseenGifts(inputs({ licence: [recent('a', 'weekly', 5 * MIN), recent('b', 'streak', MIN)] }), ack).items.map((x) => x.reason)).toEqual(['streak']);
+  });
+
+  it('older than 30 days, or older than the acknowledged time, is not announced; two gifts of the same size at the same moment stay two', () => {
+    expect(unseenGifts(inputs({ licence: [recent('a', 'streak', GIFT_MAX_AGE_MS + MIN)] }), { ids: [], at: 0 }).total).toBe(0);
+    const two = unseenGifts(inputs({ licence: [recent('a', 'streak', MIN), recent('b', 'weekly', MIN)] }), NONE);
+    expect(two.items).toHaveLength(2);
+    expect(two.total).toBe(2);
+    // With the ledger reporting both rows too, they still match one to one.
+    const both = unseenGifts(inputs({ licence: [recent('a', 'streak', MIN), recent('b', 'weekly', MIN)], ledger: [bonusRow('a', MIN, 500), bonusRow('b', MIN, 500)] }), NONE);
+    expect(both.items).toHaveLength(2);
+  });
+
+  it('a missing list (an older server) changes nothing', () => {
+    expect(unseenGifts(inputs({ licence: null }), NONE).total).toBe(0);
+    expect(unseenGifts(inputs({ licence: undefined, notifications: [invite('a', MIN)] }), NONE).total).toBe(2);
   });
 });

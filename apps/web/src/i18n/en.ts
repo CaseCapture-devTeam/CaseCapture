@@ -11,6 +11,7 @@ import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
 import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
 import { casesTabsI18n } from '@/features/cases/tabs.i18n';
+import { rewardsI18n } from '@/features/hero/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
@@ -347,6 +348,7 @@ const en = {
   exportDelivery: exportDeliveryI18n.en,
   toothPlan: toothPlanI18n.en,
   casesTabs: casesTabsI18n.en,
+  rewards: rewardsI18n.en,
   sync: {
     title: 'Sync status',
     synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline', paused: 'Paused', backupIssue: 'Backup issue',

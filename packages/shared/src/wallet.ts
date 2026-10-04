@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { LicenceClaims } from './licence.js';
 import type { CreditsTier, LevelId } from './settings.js';
+import type { RewardKind } from './rewards.js';
 
 /**
  * Pay-as-you-go wallet (branch 7). Money is always an integer number of piasters (100 piasters = 1 EGP); the balance can
@@ -87,6 +88,23 @@ export interface WalletResponse {
   currency: 'EGP';
   /** Newest first, at most 50. Admin ids and admin-written reasons are never included. */
   ledger: WalletLedgerEntryDto[];
+}
+
+/**
+ * One gift in the dentist's gift history (GET /v1/wallet/gifts). The raw ledger reason is NEVER sent (an admin adjustment carries staff text): only what
+ * the gift was for (`kind`), its size in whole cases (today's price per case), the level for a level gift, and when (ms since 1970, UTC).
+ */
+export interface WalletGiftDto {
+  id: string;
+  kind: RewardKind;
+  cases: number;
+  levelId?: string;
+  at: number;
+}
+
+/** Response of GET /v1/wallet/gifts: the newest 100 gifts, newest first. */
+export interface WalletGiftsResponse {
+  gifts: WalletGiftDto[];
 }
 
 export interface AdminWalletLedgerEntryDto extends WalletLedgerEntryDto {

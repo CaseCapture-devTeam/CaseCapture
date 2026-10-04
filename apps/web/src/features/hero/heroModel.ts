@@ -1,7 +1,8 @@
-import type { LevelId, LevelInfo } from '@casecapture/shared';
+import { rewardWeek, type LevelId, type LevelInfo, type LicenceRewards } from '@casecapture/shared';
 import type { Standing } from '@/features/billing/logic';
 import { levelProgress } from '@/features/engagement/levels';
 import { pick } from '@/features/billing/logic';
+import { pickNextReward, type NextReward } from './nextReward';
 
 /**
  * The model behind the "Your cases" box (no React, no network, no wording): given what the device knows, work out the ONE number
@@ -70,6 +71,31 @@ export interface Medal {
   latest: boolean;
 }
 
+/** The weekly goal, as the box shows it: this week's new cases against the owner's goal. Null when the goal is off or the server did not send the numbers. */
+export interface WeeklyModel {
+  cases: number;
+  goal: number;
+  /** Free cases for reaching it (0 = shown but pays nothing). */
+  giftCredits: number;
+  /** The gift for this week was already paid. */
+  rewarded: boolean;
+}
+
+/** What the next streak gift needs: `toGift` more weeks in a row (counting this week when it is not done yet), and whether ONE case this week is enough. */
+export interface StreakGiftModel {
+  everyWeeks: number;
+  giftCredits: number;
+  toGift: number;
+  earnsNow: boolean;
+}
+
+export interface StreakModel {
+  weeks: number;
+  doneThisWeek: boolean;
+  /** Null when the owner's streak gift is 0 or off, or the server did not send the numbers. */
+  gift: StreakGiftModel | null;
+}
+
 export interface HeroModel {
   /** Everything the dentist can spend right now (the case balance); 'unlimited' for an unlimited plan. */
   total: number | 'unlimited';
@@ -83,10 +109,14 @@ export interface HeroModel {
   level: LevelModel | null;
   /** Gift cases earned so far (from the server's wallet answer); null when not known or none. */
   giftsEarned: number | null;
-  /** Null when celebrations are off or there is nothing to show. */
-  streak: { weeks: number; doneThisWeek: boolean } | null;
-  /** Null when celebrations are off. */
+  /** Null when celebrations are off, the streak is switched off, or there is nothing to show. */
+  streak: StreakModel | null;
+  /** Null when celebrations are off, the goal is switched off, or the server did not send this week's numbers (an older server). */
+  weekly: WeeklyModel | null;
+  /** Every medal (1 to 1000 cases), reached or not. Null when celebrations are off. */
   badges: Medal[] | null;
+  /** The reward to work towards next (see `pickNextReward`); null when there is nothing left to point at. */
+  nextReward: NextReward | null;
 }
 
 export interface HeroInput {
@@ -108,8 +138,17 @@ export interface HeroInput {
   lang: string;
   /** Gift cases earned so far; null when the server has not said. */
   giftsEarned: number | null;
-  /** Consecutive weeks with an export, and whether this week already has one. */
+  /** Consecutive weeks with an export, and whether this week already has one (this device's own count; used when the licence card has no rewards). */
   streak: { weeks: number; doneThisWeek: boolean };
+  /** The licence card's rewards (the server's count of new paid cases per week). Null or missing: an older server, or the first run offline. */
+  rewards?: LicenceRewards | null;
+  /** The moment the model is for (ms); the reward week is read from it. Default: now. */
+  now?: number;
+  /** The owner's streak and weekly-goal settings (from the public config; missing on an old cached config). */
+  streakRule?: { enabled: boolean; everyWeeks: number; giftCredits: number } | null;
+  weeklyRule?: { enabled: boolean; cases: number; giftCredits: number } | null;
+  /** The invite reward on offer (free cases for the inviter), or null when invites are off, unknown or the monthly cap is reached. */
+  invite?: { credits: number } | null;
   /** Exported cases on this device (used for the badges when there is no level). */
   casesCount: number;
 }
@@ -118,7 +157,7 @@ export interface HeroInput {
 export const ALMOST_THERE = 3;
 
 /** Medals, in cases. */
-export const MEDALS = [1, 10, 25, 50, 100] as const;
+export const MEDALS = [1, 10, 25, 50, 100, 250, 500, 1000] as const;
 
 const toneOf = (left: number | null): SourceTone => (left === null ? 'normal' : left <= 0 ? 'empty' : left === 1 ? 'low' : 'normal');
 
@@ -126,6 +165,43 @@ const toneOf = (left: number | null): SourceTone => (left === null ? 'normal' : 
 export function medalsFor(count: number): Medal[] {
   const reachedMax = MEDALS.filter((n) => count >= n).pop() ?? null;
   return MEDALS.map((n) => ({ n, reached: count >= n, remaining: Math.max(0, n - count), latest: n === reachedMax }));
+}
+
+/** What the licence card says about this week and the streak, read at `now`: a week that has begun since the card was signed counts as 0 and keeps the streak alive only if last week had a case. */
+export interface WeekView {
+  /** New paid cases this week. */
+  cases: number;
+  rewarded: boolean;
+  weeks: number;
+  doneThisWeek: boolean;
+  week: number;
+  lastGiftWeek: number | null;
+}
+
+export function weekView(rewards: LicenceRewards, now: number): WeekView {
+  const week = rewardWeek(now);
+  if (week > rewards.week) {
+    const { lastWeek } = rewards.streak;
+    const alive = lastWeek !== null && lastWeek >= week - 1;
+    return { cases: 0, rewarded: false, weeks: alive ? rewards.streak.weeks : 0, doneThisWeek: false, week, lastGiftWeek: rewards.streak.lastGiftWeek };
+  }
+  return { cases: rewards.weekly.cases, rewarded: rewards.weekly.rewarded, weeks: rewards.streak.weeks, doneThisWeek: rewards.weekly.cases > 0, week, lastGiftWeek: rewards.streak.lastGiftWeek };
+}
+
+/**
+ * The streak gift's progress. A run of `weeks` weeks in a row ends this week (done) or last week (still alive); only the weeks after the last
+ * gift count towards the next one. The gift is paid in the week the Nth week gets its first case, so when this week is not done and one more week
+ * completes it, ONE case this week earns it.
+ */
+export function streakGiftProgress(view: WeekView, rule: { everyWeeks: number; giftCredits: number }): StreakGiftModel {
+  const { everyWeeks, giftCredits } = rule;
+  const runEnd = view.doneThisWeek ? view.week : view.week - 1;
+  const runStart = runEnd - view.weeks + 1;
+  const from = view.lastGiftWeek === null ? runStart : Math.max(runStart, view.lastGiftWeek + 1);
+  const counted = view.weeks > 0 ? Math.max(0, runEnd - from + 1) : 0;
+  const earnsNow = !view.doneThisWeek && counted + 1 >= everyWeeks;
+  const toGift = Math.max(1, everyWeeks - counted);
+  return { everyWeeks, giftCredits, toGift, earnsNow };
 }
 
 export function buildHeroModel(input: HeroInput): HeroModel | null {
@@ -210,6 +286,22 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
 
   // The medals count the server's tally when there is one (every charged case), else the exported cases kept on this device.
   const medalCount = input.level ? input.level.cases : input.casesCount;
+  const badges = input.celebrations ? medalsFor(medalCount) : null;
+
+  // Streak and weekly goal: the server's count of NEW paid cases when the card has it, else this device's own streak (no weekly goal then).
+  const view = input.rewards ? weekView(input.rewards, input.now ?? Date.now()) : null;
+  const streakOn = input.streakRule?.enabled ?? true;
+  const weeks = view ? view.weeks : input.streak.weeks;
+  const doneThisWeek = view ? view.doneThisWeek : input.streak.doneThisWeek;
+  const streakRule = view && input.streakRule?.enabled && input.streakRule.giftCredits > 0 ? input.streakRule : null;
+  const streak: StreakModel | null =
+    input.celebrations && streakOn && (weeks > 0 || view)
+      ? { weeks, doneThisWeek, gift: view && streakRule ? streakGiftProgress(view, streakRule) : null }
+      : null;
+  const weekly: WeeklyModel | null =
+    input.celebrations && view && input.weeklyRule?.enabled ? { cases: view.cases, goal: input.weeklyRule.cases, giftCredits: input.weeklyRule.giftCredits, rewarded: view.rewarded } : null;
+  const gifts = input.giftsEarned ?? input.rewards?.giftsEarned ?? null;
+
   return {
     total,
     totalTone: total === 'unlimited' ? 'normal' : toneOf(total),
@@ -218,8 +310,11 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
     next: next ? next.id : null,
     notices,
     level,
-    giftsEarned: input.giftsEarned !== null && input.giftsEarned > 0 ? input.giftsEarned : null,
-    streak: input.celebrations && input.streak.weeks > 0 ? { weeks: input.streak.weeks, doneThisWeek: input.streak.doneThisWeek } : null,
-    badges: input.celebrations ? medalsFor(medalCount) : null,
+    giftsEarned: gifts !== null && gifts > 0 ? gifts : null,
+    streak,
+    weekly,
+    badges,
+    // With celebrations off the box stays quiet: no invitation card (the invite chip is in the top row anyway).
+    nextReward: pickNextReward({ level, weekly, streak, medals: badges, invite: input.celebrations ? (input.invite ?? null) : null }),
   };
 }

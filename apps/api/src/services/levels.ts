@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { levelFor, type LevelInfo } from '@casecapture/shared';
+import { levelFor, type EngagementSettings, type LevelInfo } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { queryRows } from '../db/atomic.js';
 import { num } from '../db/sql.js';
@@ -13,7 +13,12 @@ export async function getLevelInfo(db: Db, userId: string): Promise<LevelInfo | 
   const { levels } = await getEngagementSettings(db);
   if (!levels.enabled) return null;
   const [row] = await queryRows<{ n: unknown }>(db, sql`select count(*) as n from quota_ledger where user_id = ${userId}`);
-  const cases = num(row?.n);
+  return levelInfoOf(levels, num(row?.n));
+}
+
+/** The level for a number of charged cases, from the owner's tiers (any number of them, 1 to 5). Null when levels are off. The licence card builds it from its batched read. */
+export function levelInfoOf(levels: EngagementSettings['levels'], cases: number): LevelInfo | null {
+  if (!levels.enabled) return null;
   const { current, next } = levelFor(cases, levels.tiers);
   if (!current) return null;
   return {

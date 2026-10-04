@@ -17,6 +17,7 @@ import { SmartLineRow } from './SmartLineRow';
 import { SHOW_SMART_LINE } from './smartLine';
 import { useCasesHero } from './useCasesHero';
 import { useRewards } from './useRewards';
+import { useLevelUp } from './LevelUpMoment';
 import { useLatchedMedal } from './useSmartLine';
 import type { HeroModel, Notice as ModelNotice } from './heroModel';
 import type { HeroWork } from './heroWork';
@@ -135,6 +136,13 @@ export function CasesHero({
   // The smart line keeps a new medal for as long as this page is open (the rewards box lets it go after a few seconds).
   const lineMedal = useLatchedMedal(shineMedal);
   const celebrations = !!model && model.badges !== null;
+  // The level-up moment (a higher level than the one last shown on this device); with celebrations off it is only noted, never shown.
+  const reachedLevel = useLevelUp(model?.level ?? null);
+  const levelUp = celebrations ? reachedLevel : null;
+  const gotIt = () => {
+    acknowledgeGifts();
+    levelUp?.dismiss();
+  };
   const pulse = usePulse(model, gifts.total > 0 && celebrations);
   const titleId = useId();
   const home = variant === 'home';
@@ -245,7 +253,7 @@ export function CasesHero({
             data-testid="hero-body"
           >
             <BalanceRow model={model} compact={phone} pulse={pulse} onAdd={addCases} {...(onSeePlans ? { onSeePlans } : {})} />
-            {rewards && <RewardsBox compact={phone} model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} onGotIt={acknowledgeGifts} />}
+            {rewards && <RewardsBox compact={phone} model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} levelUp={levelUp} onGotIt={gotIt} {...(phone || !home ? {} : { onNewCase: showNew })} />}
           </div>
         </>
       ) : state === 'error' ? (

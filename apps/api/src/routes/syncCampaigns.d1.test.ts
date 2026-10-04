@@ -58,7 +58,7 @@ describe('what live campaigns add to POST /v1/sync, in Cloudflare D1 calls', () 
     await syncCalls(dentist.token); // warm-up (also fills the cache with an EMPTY list)
     const base = (await syncCalls(dentist.token)).calls;
     expect(base).toBeGreaterThan(0);
-    expect(base).toBe(30); // what a sync already costs today (the licence alone reads a dozen settings): see the report
+    expect(base).toBe(29); // what a sync already costs today (the licence alone reads a dozen settings): see the report
 
     // ---- one live campaign (a message to everyone)
     const first = await launch('announcement');
@@ -127,7 +127,7 @@ describe('what an enabled Autopilot rule adds to POST /v1/sync, in Cloudflare D1
     const matching = await trialUsedUp();
     await syncCalls(matching.token); // warm-up: fills the cache with an empty list
     const base = (await syncCalls(matching.token)).calls;
-    expect(base).toBe(30);
+    expect(base).toBe(29);
 
     expect((await api(ctx, owner.token, '/v1/admin/autopilot/trial_finished', { method: 'PATCH', body: { enabled: true } })).status).toBe(200);
     const first = await syncCalls(matching.token);

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { creditsOf, type NotificationDto, type WalletLedgerEntryDto } from '@casecapture/shared';
+import { creditsOf, type LicenceRewards, type NotificationDto, type WalletLedgerEntryDto } from '@casecapture/shared';
 
 /**
  * "A new gift arrived": the signals behind the glow of the rewards box. Pure functions plus one tiny store; nothing here
@@ -11,6 +11,10 @@ import { creditsOf, type NotificationDto, type WalletLedgerEntryDto } from '@cas
  *     comes with a recharge). Adjustments are NOT counted: a staff correction is not a gift, and the ledger hides the reason.
  *  3. Signals pushed by other features through `pushGiftSignal` (see below), for example an announcement of a campaign gift.
  *
+ * The licence card's `rewards.recent` (the last few gifts of 30 days, with the same ids as their wallet-ledger rows) is a fourth source: it is the only one that
+ * knows a streak or weekly-goal gift (those have no notification), and it needs no extra request. Its ids are the ledger ids (`l:<id>`), so the same
+ * gift from the card and from the ledger is one gift, and "Got it" works once.
+ *
  * A rise of `giftsEarned` is not used as a fourth source: it comes from the same wallet answer as the ledger, so it could only
  * ever repeat (or double count) what source 2 already says.
  *
@@ -19,7 +23,7 @@ import { creditsOf, type NotificationDto, type WalletLedgerEntryDto } from '@cas
  * it is what "Got it" remembers. `label` replaces the default reason text. Nothing else is needed: the box picks it up.
  */
 
-export type GiftReason = 'invite' | 'invited' | 'level' | 'campaign' | 'granted' | 'gift';
+export type GiftReason = 'invite' | 'invited' | 'level' | 'campaign' | 'granted' | 'gift' | 'streak' | 'weekly';
 
 export interface Gift {
   /** Every id this one gift is known by (its notification and its ledger row are one gift). */
@@ -46,6 +50,8 @@ export interface GiftInputs {
   /** null while the wallet is not loaded. */
   ledger: Pick<WalletLedgerEntryDto, 'id' | 'kind' | 'amount' | 'paymentRequestId' | 'levelId' | 'createdAt'>[] | null;
   signals: Gift[];
+  /** The licence card's recent gifts (`rewards.recent`); null / missing on an older card or server. */
+  licence?: LicenceRewards['recent'] | null;
   /** Piasters per case, to turn ledger amounts into cases. */
   pricePerCase: number;
   now: number;
@@ -111,6 +117,12 @@ export function giftsFromLedger(ledger: NonNullable<GiftInputs['ledger']>, price
   return out;
 }
 
+/** The gifts the licence card lists. The id is the wallet-ledger row's, so it matches the ledger source exactly. */
+export function giftsFromLicence(recent: LicenceRewards['recent']): Gift[] {
+  const reasons = { level: 'level', streak: 'streak', weekly: 'weekly', invite: 'invite', campaign: 'campaign' } as const;
+  return recent.filter((g) => g.cases > 0).map((g) => ({ ids: [`l:${g.id}`], cases: g.cases, reason: reasons[g.kind], ...(g.levelId ? { levelId: g.levelId } : {}), at: g.at }));
+}
+
 /** One gift that two sources both report becomes one: the notification (it knows the reason) and the ledger row (same cases, within minutes). */
 export function mergeGifts(primary: Gift[], secondary: Gift[]): Gift[] {
   const taken = new Set<number>();
@@ -131,7 +143,9 @@ export function unseenGifts(inputs: GiftInputs, ack: GiftAck): UnseenGifts {
   const fromNotes = giftsFromNotifications(inputs.notifications);
   const fromLedger = inputs.ledger ? giftsFromLedger(inputs.ledger, inputs.pricePerCase) : [];
   // Pushed signals are matched first against what they could duplicate, then the notification and ledger sources against each other.
-  const all = mergeGifts(mergeGifts(inputs.signals, fromNotes), fromLedger);
+  const fromLicence = inputs.licence ? giftsFromLicence(inputs.licence) : [];
+  // The licence card knows the kind of every gift (streak, weekly), the ledger does not: merge the card in BEFORE the ledger so the kind survives.
+  const all = mergeGifts(mergeGifts(mergeGifts(inputs.signals, fromNotes), fromLicence), fromLedger);
   const seen = new Set(ack.ids);
   const items = all
     .filter((g) => g.cases > 0 && g.at > ack.at && inputs.now - g.at <= GIFT_MAX_AGE_MS && !g.ids.some((id) => seen.has(id)))

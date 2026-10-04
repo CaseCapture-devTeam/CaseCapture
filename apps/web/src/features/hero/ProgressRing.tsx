@@ -1,0 +1,80 @@
+import type { ReactNode } from 'react';
+import { cx } from '@/ui/primitives';
+import { useGrown } from './HeroAction';
+
+/**
+ * A progress ring (SVG) for the navy rewards box: a faint track and a white fill that starts at the top and runs clockwise (anticlockwise in right-to-left
+ * languages, the way a reader's eye travels). It fills from empty on first paint, and is drawn at its value at once when the device asks for reduced motion.
+ *
+ * Named for assistive technology as a progress bar: `label` is its name and `valueText` is what it means in words (the headline), so the numbers in the
+ * middle are not the only carrier of the meaning. With `decorative` it is hidden from them (a ring next to a text that already says it all).
+ * `max` of 0 draws an empty track with only the middle (nothing to count). `tone="amber"` is the reward amber (an "almost there" ring); the text around it
+ * always says the same thing, so colour is never the only signal.
+ */
+export function ProgressRing({
+  value,
+  max,
+  size = 64,
+  stroke = 6,
+  label = '',
+  valueText,
+  decorative = false,
+  tone = 'white',
+  className,
+  children,
+  testId = 'reward-ring',
+}: {
+  value: number;
+  max: number;
+  size?: number;
+  stroke?: number;
+  label?: string;
+  valueText?: string;
+  decorative?: boolean;
+  tone?: 'white' | 'amber';
+  className?: string;
+  /** What sits in the middle ("22" and "/25", an icon). */
+  children?: ReactNode;
+  testId?: string;
+}) {
+  const grown = useGrown();
+  const pct = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+  const r = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * r;
+  const shown = grown ? pct : 0;
+  const a11y = decorative
+    ? ({ 'aria-hidden': true } as const)
+    : ({
+        role: 'progressbar',
+        'aria-label': label,
+        'aria-valuemin': 0,
+        'aria-valuemax': max,
+        'aria-valuenow': Math.min(value, max),
+        'aria-valuetext': valueText ?? label,
+      } as const);
+  return (
+    <div data-testid={testId} data-pct={Math.round(pct * 100)} data-tone={tone} {...a11y} className={cx('relative grid shrink-0 place-items-center', className)} style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden focusable="false" className="absolute inset-0 -rotate-90 rtl:-scale-y-100">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-white/25" />
+        {max > 0 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={circumference * (1 - shown)}
+            data-testid="reward-ring-fill"
+            className={cx(tone === 'amber' ? 'stroke-reward' : 'stroke-white', 'transition-[stroke-dashoffset] duration-[600ms] ease-out motion-reduce:transition-none')}
+            style={{ visibility: shown > 0 ? 'visible' : 'hidden' }}
+          />
+        )}
+      </svg>
+      <div aria-hidden={decorative ? undefined : true} className="relative grid place-items-center text-center leading-none">
+        {children}
+      </div>
+    </div>
+  );
+}
