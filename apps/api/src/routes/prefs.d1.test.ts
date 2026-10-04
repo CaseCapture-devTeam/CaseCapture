@@ -10,7 +10,7 @@ import { api, makeUser } from '../test/adminHelpers.js';
  */
 const meter: D1Meter = { calls: 0 };
 
-async function calls(run: () => Promise<Response>): Promise<{ calls: number; status: number }> {
+async function calls(run: () => Response | Promise<Response>): Promise<{ calls: number; status: number }> {
   meter.calls = 0;
   const res = await run();
   return { calls: meter.calls, status: res.status };

@@ -70,7 +70,7 @@ export default function OAuthDrivePage() {
   };
 
   /** "Use {{hint}}": forget this connection and go to Google again, with the account of the cases pre-selected. */
-  const useHint = async (w: WrongAccount) => {
+  const chooseHint = async (w: WrongAccount) => {
     try {
       await driveAuth.disconnect();
       await useDrive.getState().connect(w.returnTo, w.intent ? { intent: w.intent } : undefined);
@@ -117,9 +117,9 @@ export default function OAuthDrivePage() {
                   {t('drive.mirror.keepEmail', { email: view.email })}
                 </span>
               </Button>
-              <Button variant="primary" size="lg" className="max-w-full" onClick={() => void useHint(view)} data-drive-use-hint>
+              <Button variant="primary" size="lg" className="max-w-full" onClick={() => void chooseHint(view)} data-drive-use-hint>
                 <span className="truncate" dir="auto">
-                  {t('drive.mirror.useHint', { hint: view.hint })}
+                  {t('drive.mirror.chooseHint', { hint: view.hint })}
                 </span>
               </Button>
             </div>

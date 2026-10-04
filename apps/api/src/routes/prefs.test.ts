@@ -19,7 +19,7 @@ function png(width: number, height: number, total = 64): Uint8Array {
 }
 
 function putBytes(ctx: TestContext, token: string, bytes: Uint8Array | string, type = 'image/png') {
-  return ctx.app.request('/v1/me/logo', { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': type }, body: bytes as BodyInit });
+  return ctx.app.request('/v1/me/logo', { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': type }, body: bytes as unknown as ArrayBuffer });
 }
 const getLogo = (ctx: TestContext, token: string) => ctx.app.request('/v1/me/logo', { headers: { Authorization: `Bearer ${token}` } });
 
