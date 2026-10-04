@@ -29,7 +29,7 @@ const en = {
     confirm: 'Confirm', reset: 'Reset', loading: 'Loading…', none: 'None', all: 'All', copy: 'Copy', copied: 'Copied', retry: 'Try again',
     somethingFailed: 'Something went wrong. Please try again.',
   },
-  appUpdate: { ready: 'A new version of CaseCapture is ready.', saved: 'Your work is saved.', updating: 'Updating…', offline: "You're offline. Connect to the internet, then tap Refresh again.", failed: "Couldn't update just now. Tap Refresh to try again, or close and reopen the app.", refresh: 'Refresh', dismiss: 'Close' },
+  appUpdate: { ready: 'A new version of CaseCapture is ready.', saved: 'Your work is saved.', updating: 'Updating…', auto: 'Updating to the latest version…', offline: "You're offline. Connect to the internet, then tap Refresh again.", failed: "Couldn't update just now. Tap Refresh to try again, or close and reopen the app.", refresh: 'Refresh', dismiss: 'Close' },
   errorScreen: {
     title: 'Something went wrong', body: 'Your cases are safe on this device. Reload the page and carry on, or go back to your cases.',
     reload: 'Reload', back: 'Back to cases', details: 'Technical details',
