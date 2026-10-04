@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -8,7 +7,6 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -19,7 +17,8 @@ import { eqi, splitChipText } from '@/lib/text';
 import { isCoarsePointer } from '@/lib/hooks';
 import { applyScrollDelta, findScrollParent, scrollDelta, stableOrder } from './scrollStable';
 import { cx, inputCls } from './primitives';
-import { LONG_PRESS_MS, autoScrollDelta, cancelsLongPress, indexFromPoint, keyboardTarget, moveItem, resolveSlot, shouldStartDrag, type Rest } from './chipReorder';
+import { moveItem } from './chipReorder';
+import { useReorderGesture } from './useReorderGesture';
 
 export interface ChipValue {
   text: string;
@@ -59,43 +58,6 @@ interface Props {
   editable?: boolean;
 }
 
-interface DragView {
-  from: number;
-  to: number;
-  x: number;
-  y: number;
-  offX: number;
-  offY: number;
-  w: number;
-}
-interface Session {
-  id: number;
-  type: string;
-  x0: number;
-  y0: number;
-  px: number;
-  py: number;
-  i: number;
-  to: number;
-  /** Where the pointer was when `to` last changed (see resolveSlot). */
-  rest: Rest | null;
-  active: boolean;
-  timer: number | undefined;
-  raf: number | undefined;
-  offX: number;
-  offY: number;
-  w: number;
-  finish: (drop: boolean) => void;
-}
-
-const isRtlAt = (el: Element | null) => {
-  if (typeof getComputedStyle === 'function' && el && getComputedStyle(el).direction === 'rtl') return true;
-  return (el?.closest('[dir]') ?? document.documentElement).getAttribute('dir') === 'rtl';
-};
-
-/** The space (px) between two chips on one row of the list: its column gap, or 0 when the browser reports none. */
-const columnGapOf = (el: Element | null) => (typeof getComputedStyle === 'function' && el ? Number.parseFloat(getComputedStyle(el).columnGap) || 0 : 0);
-
 export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipTone, reorderable, editable }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
@@ -110,10 +72,6 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   const editDone = useRef(true);
   const [editing, setEditing] = useState<{ i: number; draft: string } | null>(null);
   const [dupErr, setDupErr] = useState(false);
-  const [drag, setDrag] = useState<DragView | null>(null);
-  const [announce, setAnnounce] = useState('');
-  const session = useRef<Session | null>(null);
-  const suppressClick = useRef(false);
   const focusIndex = useRef<number | null>(null);
   const listId = useId();
   const recordUse = useLearning((s) => s.use);
@@ -166,27 +124,6 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     // Only when a chip enters edit mode, not on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing?.i]);
-  const live = useRef({ values, commit });
-  live.current = { values, commit };
-  useEffect(() => () => session.current?.finish(false), []);
-
-  // While a chip is being dragged by touch, the page must not scroll under the finger. The blocker is registered ONCE,
-  // up front, on the outer box (always mounted, unlike the <ul>, which only exists once there are chips), and not
-  // when the long press fires: iOS Safari decides at touchstart whether a touch can still be cancelled, so a
-  // touchmove listener added later (a window listener inside activate(), as this used to be) is ignored, the page
-  // scrolls, pointercancel ends the drag, and dragging straight down does nothing. It must be a native listener with
-  // { passive: false } (React's onTouchMove is passive), and it only cancels once the drag is active, so a quick swipe
-  // that starts on a chip (touch-pan-y) still scrolls the page. Do not "simplify" this back to a late listener.
-  useEffect(() => {
-    const box = boxRef.current;
-    if (!reorderable || !box) return;
-    const blockScroll = (e: TouchEvent) => {
-      if (session.current?.active && e.cancelable) e.preventDefault();
-    };
-    box.addEventListener('touchmove', blockScroll, { passive: false });
-    return () => box.removeEventListener('touchmove', blockScroll);
-  }, [reorderable]);
-
   /** Add ready-made values (suggestions): never split, so a preset that contains a comma stays whole. */
   const addExact = (raws: string[]) => {
     const next = [...values];
@@ -245,112 +182,20 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     finishEdit();
   };
 
-  /** Alt+Arrow moves the focused chip one place in reading order (mirrored in right-to-left). */
-  const onChipKey = (e: KeyboardEvent<HTMLElement>, i: number) => {
-    if (!reorderable || !e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || (e.target as HTMLElement).tagName === 'INPUT') return;
-    e.preventDefault();
-    const rtl = isRtlAt(ulRef.current);
-    const dir = (e.key === 'ArrowRight') !== rtl ? 1 : -1;
-    const to = keyboardTarget(i, dir, values.length);
-    if (to === null) return;
-    focusIndex.current = to;
-    commit(moveItem(values, i, to));
-    setAnnounce(t('chips.moved', { pos: to + 1, total: values.length }));
-  };
-
-  /** Mouse: drag after a few px. Touch: hold ~350 ms (a swipe before that still scrolls), then drag. */
-  const onChipPointerDown = (e: ReactPointerEvent<HTMLElement>, i: number) => {
-    if (!reorderable || editing || session.current || values.length < 2) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('[data-chip-action],input')) return;
-    const box = liEls.current[i]?.getBoundingClientRect();
-    if (!box) return;
-    const rtl = isRtlAt(ulRef.current);
-    const count = values.length;
-    const range = values.map((_, k) => k);
-    const s: Session = {
-      id: e.pointerId, type: e.pointerType, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY,
-      i, to: i, rest: null, active: false, timer: undefined, raf: undefined,
-      offX: e.clientX - box.left, offY: e.clientY - box.top, w: box.width, finish: () => undefined,
-    };
-    session.current = s;
-
-    const update = () => {
-      const others = moveItem(range, s.i, s.to).filter((k) => k !== s.i);
-      const rects = others.flatMap((k) => liEls.current[k]?.getBoundingClientRect() ?? []);
-      // The dragged chip's own placeholder, the list's width and the gap between chips tell indexFromPoint which rows the
-      // chip could share (two chips fit one row only with the gap between them counted).
-      const list = ulRef.current?.getBoundingClientRect();
-      const proposed = indexFromPoint(rects, s.px, s.py, rtl, liEls.current[s.i]?.getBoundingClientRect(), list?.width, columnGapOf(ulRef.current));
-      // A pointer that rests must not make the chip flip between two places as the list re-flows (see resolveSlot).
-      const settled = resolveSlot(s.to, proposed, { x: s.px - (list?.left ?? 0), y: s.py - (list?.top ?? 0) }, s.rest);
-      s.to = settled.slot;
-      s.rest = settled.rest;
-      setDrag({ from: s.i, to: s.to, x: s.px, y: s.py, offX: s.offX, offY: s.offY, w: s.w });
-    };
-    const tick = () => {
-      if (session.current !== s || !s.active) return;
-      const sc = findScrollParent(ulRef.current);
-      const doc = !sc || sc === document.scrollingElement || sc === document.documentElement;
-      const r = doc ? null : sc.getBoundingClientRect();
-      const d = autoScrollDelta(s.py, r ? r.top : 0, r ? r.bottom : window.innerHeight);
-      if (d && applyScrollDelta(sc, d)) update();
-      s.raf = requestAnimationFrame(tick);
-    };
-    const activate = () => {
-      s.active = true;
-      window.clearTimeout(s.timer);
-      if (s.type === 'touch') navigator.vibrate?.(10);
-      document.body.style.userSelect = 'none';
-      window.getSelection()?.removeAllRanges();
-      update();
-      s.raf = requestAnimationFrame(tick);
-    };
-    const onMove = (ev: PointerEvent) => {
-      if (ev.pointerId !== s.id) return;
-      s.px = ev.clientX;
-      s.py = ev.clientY;
-      if (s.active) {
-        ev.preventDefault();
-        update();
-      } else if (s.type === 'touch') {
-        if (cancelsLongPress(s.px - s.x0, s.py - s.y0)) s.finish(false); // it is a scroll
-      } else if (shouldStartDrag(s.type, s.px - s.x0, s.py - s.y0)) activate();
-    };
-    const onUp = (ev: PointerEvent) => {
-      if (ev.pointerId === s.id) s.finish(true);
-    };
-    const onCancel = (ev: PointerEvent) => {
-      if (ev.pointerId === s.id) s.finish(false);
-    };
-    const onEsc = (ev: globalThis.KeyboardEvent) => {
-      if (ev.key === 'Escape') s.finish(false);
-    };
-    s.finish = (drop) => {
-      window.clearTimeout(s.timer);
-      if (s.raf !== undefined) cancelAnimationFrame(s.raf);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      window.removeEventListener('keydown', onEsc);
-      document.body.style.userSelect = '';
-      if (session.current === s) session.current = null;
-      if (!s.active) return;
-      s.active = false;
-      suppressClick.current = true; // the click that follows the release must not toggle the highlight
-      window.setTimeout(() => (suppressClick.current = false), 60);
-      setDrag(null);
-      if (drop && s.to !== s.i) {
-        live.current.commit(moveItem(live.current.values, s.i, s.to));
-        setAnnounce(t('chips.moved', { pos: s.to + 1, total: count }));
-      }
-    };
-    window.addEventListener('pointermove', onMove, { passive: false });
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onCancel);
-    window.addEventListener('keydown', onEsc);
-    if (s.type === 'touch') s.timer = window.setTimeout(activate, LONG_PRESS_MS);
-  };
+  const { drag, order, announce, onPointerDown, onKeyDown, onClickCapture, onContextMenu } = useReorderGesture({
+    enabled: !!reorderable,
+    paused: !!editing,
+    count: values.length,
+    getItem: (i) => liEls.current[i] ?? null,
+    getContainer: () => ulRef.current,
+    // The outer box is always mounted (the <ul> only exists once there are chips), so it carries the touch scroll blocker.
+    getBox: () => boxRef.current,
+    onMove: (from, to, via) => {
+      if (via === 'key') focusIndex.current = to; // React re-inserts the moved chip, which drops focus: it is given back after the render
+      commit(moveItem(values, from, to));
+    },
+    describeMove: (pos, total) => t('chips.moved', { pos, total }),
+  });
 
   const onInput = (raw: string) => {
     const known = ranked.some((s) => eqi(s.value, raw));
@@ -421,10 +266,6 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
       return `${k}#${n}`;
     });
   }, [values]);
-  /** Indexes of the picked chips in display order: while one is dragged, the others make room where it would land. */
-  const order = values.map((_, i) => i);
-  if (drag) order.splice(0, order.length, ...moveItem(order, drag.from, drag.to));
-
   return (
     <div ref={boxRef} className="flex flex-col gap-2.5" onMouseDown={keepFocus}>
       {values.length > 0 && (
@@ -445,15 +286,10 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
             return (
               <li key={keys[i]} ref={(el) => void (liEls.current[i] = el)} className={lifted ? 'relative' : undefined}>
                 <span
-                  onPointerDown={reorderable ? (e) => onChipPointerDown(e, i) : undefined}
-                  onKeyDown={reorderable ? (e) => onChipKey(e, i) : undefined}
-                  onClickCapture={(e) => {
-                    if (suppressClick.current) {
-                      e.stopPropagation();
-                      e.preventDefault();
-                    }
-                  }}
-                  onContextMenu={reorderable ? (e) => isCoarsePointer() && e.preventDefault() : undefined}
+                  onPointerDown={reorderable ? (e) => onPointerDown(e, i) : undefined}
+                  onKeyDown={reorderable ? (e) => onKeyDown(e, i) : undefined}
+                  onClickCapture={onClickCapture}
+                  onContextMenu={reorderable ? onContextMenu : undefined}
                   className={cx(
                     chipCls(v, flag),
                     reorderable && 'touch-pan-y select-none [-webkit-touch-callout:none]',
