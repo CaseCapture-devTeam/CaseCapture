@@ -274,6 +274,8 @@ async function run(seed: number, steps: number, lag = 0) {
     for (let i = 0; i < 4; i++) await devices[0]!.tidy!(tidyDeps());
     for (const c of live()) await backup(c, devices[1]!);
     for (let i = 0; i < 3; i++) await devices[0]!.tidy!(tidyDeps());
+    // A look never deletes pictures: the device that deleted the case runs its deletion again (a picture a slow index hid the first time).
+    for (const k of cases) if (k.deleted && k.backedUp) for (const id of new Set([...k.uploaded, ...k.pendingDeletes])) await devices[0]!.deletePhoto(k.id, id);
     for (const k of cases) if (k.deleted && k.backedUp) checkDeleted(k);
   }
   // At the end, back every case up once more: everything lines up.

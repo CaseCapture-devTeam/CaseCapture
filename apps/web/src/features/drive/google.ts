@@ -133,14 +133,20 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   }
 
   /**
-   * Create-or-update one file (see the class comment): never a duplicate. An UPDATE sends details only (never a name: the name is the
-   * dentist's, or was set by a rename that respects theirs); a CREATE gives the name and `createProps` too.
+   * Create-or-update one file (see the class comment): never a duplicate. An UPDATE sends the changing details only (never a name, and
+   * never the identity tags): so a file the app kept as an older copy stays an older copy, and a write that lands on one is sent on to the
+   * real file. A CREATE gives the name and all the tags. Nothing created inside a folder in the bin is reported as stored.
    */
-  private async upsert(o: { key: string; hint?: string | null; /** What identifies the file (searched for): never changes. */ ident: Props; /** What is written on it on every write. */ props: Props; /** Written only when the file is made. */ createProps?: Props; name: string; /** The name is the app's own (case.json, library.json, a machine-named thumbnail): written on every update, so a file that was once kept as an older copy gets its name back when it is the real one again. */ fixedName?: boolean; mime: string; content: Blob | string; parent: FolderSpec }): Promise<string> {
-    const meta = { ...(o.fixedName ? { name: o.name } : {}), mimeType: o.mime, appProperties: o.props };
+  private async upsert(o: { key: string; hint?: string | null; /** What identifies the file (searched for): never changes. */ ident: Props; /** What is written on it on every write (not the identity). */ props: Props; /** Written only when the file is made. */ createProps?: Props; name: string; mime: string; content: Blob | string; parent: FolderSpec }): Promise<string> {
+    const meta = { mimeType: o.mime, appProperties: o.props };
+    /** Writes to this file; true when it is the real file (not gone, not in the bin, not kept as an older copy). */
+    const write = async (id: string): Promise<boolean> => {
+      const item = await this.core.patchContentItem(id, meta, o.content, o.mime);
+      return item !== null && item.appProperties?.cc === o.ident.cc;
+    };
     const cached = (await this.cache.get(o.key)) ?? o.hint ?? undefined;
     if (cached) {
-      if (await this.patchFile(cached, meta, o.content, o.mime)) {
+      if (await write(cached)) {
         await this.cache.set(o.key, cached);
         return cached;
       }
@@ -148,17 +154,22 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     }
     // If the file exists twice (two devices made it at once) every device writes the NEWEST one.
     const found = (await this.core.findFile(o.ident, 'id'))?.id ?? null;
-    if (found && found !== cached && (await this.patchFile(found, meta, o.content, o.mime))) {
+    if (found && found !== cached && (await write(found))) {
       await this.cache.set(o.key, found);
       return found;
     }
-    const id = await this.core.withFolder(o.parent, async (parentId) => {
-      const { body, contentType } = multipart({ ...meta, appProperties: { ...o.props, ...o.createProps }, name: o.name, parents: [parentId] }, o.content, o.mime);
-      const res = await this.core.send(`${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': contentType }, body });
-      return this.core.idOf(res);
-    });
-    await this.cache.set(o.key, id);
-    return id;
+    const id = await this.core.withFolder(
+      o.parent,
+      async (parentId) => {
+        const { body, contentType } = multipart({ ...meta, appProperties: { ...o.ident, ...o.props, ...o.createProps }, name: o.name, parents: [parentId] }, o.content, o.mime);
+        const res = await this.core.send(`${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id,trashed`, { method: 'POST', headers: { 'Content-Type': contentType }, body });
+        return (await res.json().catch(() => null)) as { id?: string; trashed?: boolean } | null;
+      },
+      (r) => r?.trashed === true,
+    );
+    if (!id?.id) throw new ServerError('Google Drive gave an answer we do not understand.', 502);
+    await this.cache.set(o.key, id.id);
+    return id.id;
   }
 
   /** The id of an existing file: remembered, else found. Null when there is none. */
@@ -193,7 +204,8 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
       if (known) {
         try {
           const item = await this.core.json<DriveItem>(`${DRIVE_API}/files/${encodeURIComponent(known)}?fields=${encodeURIComponent('id,trashed,appProperties')}`);
-          if (!item.trashed) return { id: known, created: false, layout: item.appProperties?.layout ?? null };
+          // A remembered id must still be THE root (a retired duplicate root keeps its id but not its tag).
+          if (!item.trashed && item.appProperties?.cc === 'root') return { id: known, created: false, layout: item.appProperties?.layout ?? null };
         } catch (e) {
           if (!(e instanceof NotFound)) throw e;
         }
@@ -209,7 +221,7 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
       const made = await this.core.createFolder(ROOT.name, { ...ROOT.props, ...ROOT.extra }, null);
       const keep = await this.core.settleTwins(ROOT.props, made);
       await this.cache.set(ROOT.key, keep.id);
-      this.env.alive.add(keep.id);
+      this.env.alive.set(keep.id, this.env.now());
       if (keep.id === made.id) return { id: keep.id, created: true, layout: LAYOUT };
       return { id: keep.id, created: false, layout: keep.appProperties?.layout ?? null };
     });
@@ -265,31 +277,33 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   async prepareCase(caseId: string, display: CaseDisplay, hint?: { folderId?: string | null; hadPictures?: boolean }): Promise<{ folderId: string; recreated: boolean }> {
     const r = await this.prepare(caseId, display, hint?.folderId, true);
     // The patient's folder was gone (deleted by hand, or in the bin) and is made again: what this device believes is in Drive is not there.
-    let recreated = r.fresh && (r.hadMemory || !!hint?.folderId || !!hint?.hadPictures);
+    let recreated = (r.fresh && (r.hadMemory || !!hint?.folderId || !!hint?.hadPictures)) || this.env.recreated.delete(caseId);
     // A case with pictures: the folders they go into exist before the first one is sent. One that was there before and is gone took its pictures with it.
     if (display.photoNames && Object.keys(display.photoNames).length > 0) {
       const full = await this.core.ensureFolder(this.core.partSpec(caseId, 'full'));
       const thumb = await this.core.ensureFolder(this.core.partSpec(caseId, 'thumb'));
       if (hint?.hadPictures && (full.made || thumb.made)) recreated = true;
+      if (this.env.recreated.delete(caseId)) recreated = true;
     }
     return { folderId: r.id, recreated };
   }
 
-  async putCase(caseId: string, caseJson: string, meta: { updatedAt: number }, hint?: { folderId?: string | null }, display?: CaseDisplay): Promise<PutCaseResult> {
+  async putCase(caseId: string, caseJson: string, meta: { updatedAt: number }, hint?: { folderId?: string | null; expectPhotos?: readonly string[] }, display?: CaseDisplay): Promise<PutCaseResult> {
     const folderId = (await this.prepare(caseId, display, hint?.folderId, false)).id;
     const fileId = await this.upsert({
       key: `casefile:${caseId}`,
       ident: { cc: 'case', caseId },
-      props: { cc: 'case', caseId, updatedAt: String(meta.updatedAt), deleted: '0' },
+      props: { updatedAt: String(meta.updatedAt), deleted: '0' },
       name: 'case.json',
-      fixedName: true,
       mime: 'application/json',
       content: caseJson,
       parent: this.core.backupSpec(caseId),
     });
-    if (display?.photoNames) await this.core.syncPhotoNames(caseId, display.photoNames);
+    const present = display?.photoNames ? await this.core.syncPhotoNames(caseId, display.photoNames) : null;
+    // Pictures the device believes are in Drive but whose files are gone (deleted by hand, or binned): they must be sent again.
+    const missing = present && hint?.expectPhotos ? hint.expectPhotos.filter((id) => !present.has(id)) : [];
     // The folder may have been recreated while the file was written (a stale remembered folder).
-    return { folderId: (await this.cache.get(`casedir:${caseId}`)) ?? folderId, fileId };
+    return { folderId: (await this.cache.get(`casedir:${caseId}`)) ?? folderId, fileId, recreated: this.env.recreated.delete(caseId), missing };
   }
 
   async getCase(caseId: string): Promise<unknown | null> {
@@ -299,17 +313,17 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
 
   async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob, mime: string, hint?: { fileId?: string | null }, display?: PhotoDisplay): Promise<PutPhotoResult> {
     const kind = PART[part].kind;
-    const readable = part === 'full' && display ? display.name : null;
+    const readable = part === 'full' && display?.name ? display.name : null;
     const ext = part === 'thumb' ? 'jpg' : photoExtension(mime);
     const fileId = await this.upsert({
       key: `${kind}:${photoId}`,
       hint: part === 'full' ? hint?.fileId : undefined,
       ident: { cc: kind, caseId, photoId },
-      props: { cc: kind, caseId, photoId },
+      // The content stamp (when this picture last changed): of two copies of one picture, the one with the later stamp is the real one.
+      props: display?.stamp !== undefined ? { st: String(display.stamp) } : {},
       // The readable name and the tag of it are written when the file is made; a later re-upload leaves the name to the rename that respects the dentist's own.
       createProps: readable ? { nm: nameTag(readable) } : undefined,
       name: readable ? `${readable}.${ext}` : `${photoId}.${ext}`,
-      fixedName: part !== 'full',
       mime,
       content: blob,
       parent: this.core.partSpec(caseId, part),
@@ -326,6 +340,8 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   async deletePhoto(caseId: string, photoId: string, parts: PhotoPart[] = ['full', 'thumb', 'orig']): Promise<void> {
     for (const part of parts) {
       const kind = PART[part].kind;
+      // An older copy of this picture (kept when two devices sent it) is deleted with it: it is the same patient picture.
+      for (const o of await this.core.listAll({ cc: 'superseded', caseId, photoId }, 'id,appProperties')) if (o.appProperties?.was === kind) await this.core.deleteFile(o.id);
       const key = `${kind}:${photoId}`;
       const props = { cc: kind, caseId, photoId };
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -356,7 +372,13 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     const cachedId = await this.cache.get(key);
     if (cachedId && !files.some((f) => f.id === cachedId)) {
       const item = await this.core.get(cachedId);
-      if (item) files.push(item);
+      if (item?.appProperties?.cc === 'case') files.push(item);
+    }
+    // Older copies of the case file (kept when two devices wrote it) become the note too; older copies of pictures are deleted.
+    for (const o of await this.core.listAll({ cc: 'superseded', caseId }, 'id,appProperties')) {
+      const was = o.appProperties?.was;
+      if (was === 'case') await this.core.patchContent(o.id, { mimeType: 'application/json', appProperties: { updatedAt: String(at), deleted: '1' } }, stub, 'application/json');
+      else if (was === 'photo' || was === 'thumb' || was === 'orig') await this.core.deleteFile(o.id);
     }
     let first: string | null = null;
     for (const f of files) {
@@ -384,7 +406,7 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   }
 
   async putLibrary(json: string): Promise<void> {
-    await this.upsert({ key: 'library', ident: { cc: 'library' }, props: { cc: 'library' }, name: 'library.json', fixedName: true, mime: 'application/json', content: json, parent: APPDATA });
+    await this.upsert({ key: 'library', ident: { cc: 'library' }, props: {}, name: 'library.json', mime: 'application/json', content: json, parent: APPDATA });
   }
 
   async getLibrary(): Promise<unknown | null> {

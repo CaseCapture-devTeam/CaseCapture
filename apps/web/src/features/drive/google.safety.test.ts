@@ -170,7 +170,8 @@ for (const mode of ['accept', 'notfound'] as const) {
       twinThumb.modified += 1000;
       await tidyTimes(p);
       expect(drive.live('case').map((f) => f.content.toString())).toEqual(['{"v":"new"}']);
-      expect(drive.items.get(twin.id)!).toMatchObject({ name: 'case (older copy).json', appProperties: { cc: 'superseded' } });
+      expect(drive.items.get(twin.id)!.name).toMatch(/^case \(older copy \d{4}-\d{2}-\d{2} \d{2}-\d{2}\)\.json$/);
+    expect(drive.items.get(twin.id)!.appProperties.cc).toBe('superseded');
       expect(drive.items.get(twin.id)!.content.toString()).toBe('{"v":"old"}'); // never deleted, never rewritten
       // A new device reads the newest thumbnail.
       const got = await make().getPhoto('c1', 'p1', 'thumb');

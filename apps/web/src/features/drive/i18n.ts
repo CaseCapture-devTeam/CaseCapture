@@ -9,9 +9,11 @@ const en = {
   autoSaveHint: 'Right after a file is made, a copy goes into the patient\'s folder in your Google Drive. Downloading works as usual.',
   openExports: 'Open my CaseCapture folder',
   names: {
-    duplicate: '{{name}} (duplicate - you can delete it)',
+    merging: ' (duplicate - being merged)',
+    duplicate: ' (duplicate - you can delete it)',
     oldExports: 'CaseCapture exports (old - you can delete it)',
     olderCopy: 'older copy',
+    other: 'Other',
   },
   deleteFolderOption: 'Also move this patient\'s folder in Google Drive to the bin (Google keeps it for 30 days)',
   selfCheck: {
@@ -226,9 +228,11 @@ const ar = {
   autoSaveHint: 'بعد إنشاء الملف مباشرة تُرسَل نسخة منه إلى مجلد المريض في جوجل درايف. يعمل التنزيل كالمعتاد.',
   openExports: 'فتح مجلد CaseCapture الخاص بي',
   names: {
-    duplicate: '{{name}} (نسخة مكررة - يمكنك حذفها)',
+    merging: ' (نسخة مكررة - قيد الدمج)',
+    duplicate: ' (نسخة مكررة - يمكنك حذفها)',
     oldExports: 'CaseCapture exports (قديم - يمكنك حذفه)',
     olderCopy: 'نسخة أقدم',
+    other: 'أخرى',
   },
   deleteFolderOption: 'انقل أيضًا مجلد هذا المريض في جوجل درايف إلى سلة المحذوفات (تحتفظ به جوجل لمدة 30 يومًا)',
   selfCheck: {

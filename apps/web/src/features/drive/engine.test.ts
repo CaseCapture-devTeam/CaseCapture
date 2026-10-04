@@ -75,7 +75,7 @@ class FakeProvider implements BackupProvider {
     return null;
   }
   async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob, _mime?: string, _hint?: { fileId?: string | null }, display?: PhotoDisplay) {
-    if (display) this.photoNames.set(`${photoId}/${part}`, display.name);
+    if (display?.name) this.photoNames.set(`${photoId}/${part}`, display.name);
     this.inFlight++;
     this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
     try {
@@ -903,7 +903,10 @@ describe('the tidy-up\'s pace and what it knows', () => {
     clock += 60_000;
     await engine.runPass();
     expect(looks).toBe(1);
-    clock += 5 * 60_000;
+    clock += 10 * 60_000;
+    await engine.runPass();
+    expect(looks).toBe(1); // not before the normal half-hour look
+    clock += 25 * 60_000;
     await engine.runPass();
     expect(looks).toBe(2);
   });

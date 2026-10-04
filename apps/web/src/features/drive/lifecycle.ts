@@ -125,9 +125,11 @@ function startEngine(r: Running) {
     signal: abort.signal,
     // The few names the app writes into the dentist's Drive itself, in the app's language at that moment.
     labels: () => ({
-      duplicate: (name) => i18n.t('drive.names.duplicate', { name }),
+      mergingSuffix: i18n.t('drive.names.merging'),
+      duplicateSuffix: i18n.t('drive.names.duplicate'),
       oldExports: i18n.t('drive.names.oldExports'),
       olderCopy: i18n.t('drive.names.olderCopy'),
+      other: i18n.t('drive.names.other'),
     }),
   });
   const locks = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { locks?: LockManager }).locks;

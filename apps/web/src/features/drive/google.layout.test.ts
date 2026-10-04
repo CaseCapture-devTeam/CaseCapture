@@ -36,8 +36,8 @@ describe('one of each folder', () => {
     // ONE of each was ever MADE (not merely one left after a clean-up): nothing was created twice.
     for (const cc of ONE_OF_EACH) expect(drive.byProp(cc), cc).toHaveLength(1);
     // The pictures raced ahead of the case's details, so they were sent under the stand-in specialty; the real one came with the case file.
-    expect(drive.byProp('specialtydir').map((f) => f.name).sort()).toEqual(['Orthodontics', 'Other cases']);
-    expect(drive.live('specialtydir').map((f) => f.name).sort()).toEqual(['Orthodontics', 'Other cases']);
+    expect(drive.byProp('specialtydir').map((f) => f.name).sort()).toEqual(['Orthodontics', 'Other']);
+    expect(drive.live('specialtydir').map((f) => f.name).sort()).toEqual(['Orthodontics', 'Other']);
     expect(drive.byProp('photo')).toHaveLength(6);
     expect(drive.byProp('thumb')).toHaveLength(6);
     expect(drive.byProp('orig')).toHaveLength(6);
