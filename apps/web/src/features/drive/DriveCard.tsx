@@ -8,6 +8,7 @@ import { useRelativeTime, useTick } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { useDriveAvailable } from './available';
 import { DriveDevices } from './DriveDevices';
+import { DriveSelfCheck } from './DriveSelfCheck';
 import { loadExportsRootLink, useExportRecords } from './exports';
 import { countPendingPhotos } from './fullPhotos';
 import { recordSettingsVisit } from './offer';
@@ -181,6 +182,8 @@ export function DriveCard() {
           </div>
 
           <DriveDevices />
+
+          <DriveSelfCheck disabled={!online || busyNow} />
 
           <details className="group border-t border-line pt-3" data-drive-more>
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-[13.5px] font-semibold text-ink-2 [&::-webkit-details-marker]:hidden">
