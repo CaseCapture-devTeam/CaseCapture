@@ -8,13 +8,14 @@ import { blankCase } from '@/features/cases/repo';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { flushFrame, installFrames, removeFrames } from '@/test/frames';
 import { moveItem } from '@/ui/chipReorder';
+import { PHONE_QUERY } from '@/lib/hooks';
 import { PhotoGrid } from './PhotoGrid';
 
 /**
  * What it costs to drag a photo. Every render of a tile draws a card (a `Card` from the shared primitives), so counting the
  * cards counts the tiles drawn. A grid that redraws all of its tiles on every pointer move is what made dragging jerky on a phone.
  */
-const seen = vi.hoisted(() => ({ cards: {} as Record<string, number> }));
+const seen = vi.hoisted(() => ({ cards: {} as Record<string, number>, urls: {} as Record<string, number> }));
 vi.mock('@/ui/primitives', async (orig) => {
   const m = await orig<typeof import('@/ui/primitives')>();
   return {
@@ -26,7 +27,14 @@ vi.mock('@/ui/primitives', async (orig) => {
     },
   };
 });
-vi.mock('@/lib/hooks', async (orig) => ({ ...(await orig<typeof import('@/lib/hooks')>()), objectUrl: (b?: { size: number }) => (b ? `blob:${b.size}` : undefined) }));
+// (A compact tile has no Card: it draws its picture through objectUrl, so counting those calls per photo counts its renders.)
+vi.mock('@/lib/hooks', async (orig) => ({
+  ...(await orig<typeof import('@/lib/hooks')>()),
+  objectUrl: (b?: { size: number }) => {
+    if (b) seen.urls[`blob:${b.size}`] = (seen.urls[`blob:${b.size}`] ?? 0) + 1;
+    return b ? `blob:${b.size}` : undefined;
+  },
+}));
 
 const pic = (size: number) => ({ size, type: 'image/jpeg' }) as unknown as Blob;
 const cats = photoCategoriesFor(getSpecialty('endo'));
@@ -86,6 +94,7 @@ beforeAll(() => {
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   seen.cards = {};
+  seen.urls = {};
   reorders = [];
   gridReads = 0;
   layoutGrid();
@@ -198,5 +207,52 @@ describe('dragging a photo is cheap', () => {
     expect(floating()).toBeNull();
     ptr(window, 'pointerup', 560, 60);
     expect(reorders).toEqual([]);
+  });
+});
+
+describe('dragging a compact photo tile (phone) is just as cheap', () => {
+  const realMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = ((q: string) => ({ matches: q === PHONE_QUERY, media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
+    act(() => root!.unmount());
+    root = createRoot(host!);
+    act(() => root!.render(<Harness />));
+  });
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+  const tileBtn = (n: number) => document.body.querySelector<HTMLElement>(`#photo-p${n} [data-reorder-main]`)!;
+  /** Times the picture of photo `n` was asked for (its thumbnail is `10 + n` bytes in this test). */
+  const pictureCalls = (n: number) => seen.urls[`blob:${10 + n}`] ?? 0;
+
+  it('renders the compact tiles', () => {
+    expect(document.body.querySelector('#photo-p0 select')).toBeNull();
+    expect(tileBtn(0).className).toContain('aspect-square');
+  });
+
+  it('moving inside one slot redraws nothing; a change of slot redraws no other tile', () => {
+    ptr(tileBtn(0), 'pointerdown', 50, 50);
+    ptr(window, 'pointermove', 60, 50);
+    expect(floating()).not.toBeNull();
+    seen.urls = {};
+    for (const [x, y] of [[70, 55], [80, 60], [100, 70]] as const) ptr(window, 'pointermove', x, y);
+    expect(seen.urls).toEqual({});
+    expect(floating()!.style.transform).toBe('translate3d(50px, 20px, 0)');
+    ptr(window, 'pointermove', 560, 60); // the slot changes
+    expect(shown().slice(0, 3)).toEqual(['p1', 'p2', 'p0']);
+    for (const n of [1, 2, 3, 4]) expect(pictureCalls(n)).toBe(0);
+    seen.urls = {};
+    ptr(window, 'pointermove', 565, 65);
+    expect(seen.urls).toEqual({});
+    ptr(window, 'pointerup', 565, 65);
+    expect(reorders).toEqual([[0, 2]]);
+  });
+
+  it('picking a tile up redraws only that tile', () => {
+    ptr(tileBtn(1), 'pointerdown', 260, 50);
+    seen.urls = {};
+    ptr(window, 'pointermove', 270, 50);
+    for (const n of [0, 2, 3, 4]) expect(pictureCalls(n)).toBe(0);
+    ptr(window, 'pointerup', 270, 50);
   });
 });

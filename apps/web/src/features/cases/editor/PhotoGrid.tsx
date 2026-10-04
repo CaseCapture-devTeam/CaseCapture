@@ -1,17 +1,22 @@
-import { useLayoutEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { PhotoCategory } from '@/features/specialties/catalog';
-import { objectUrl } from '@/lib/hooks';
+import { PHONE_QUERY, objectUrl, useMediaQuery } from '@/lib/hooks';
 import { cx } from '@/ui/primitives';
 import { useReorderGesture } from '@/ui/useReorderGesture';
+import { PhotoActionsSheet } from './PhotoActionsSheet';
 import { PhotoCard } from './PhotoCard';
+import { PhotoTile } from './PhotoTile';
 
 /**
  * The tiles of one category. Hold a tile and drag (touch: after a short hold, so a swipe still scrolls the page; mouse: drag at once)
  * to change its place among the photos of this category; Alt+Arrow does the same from the keyboard. The tile floats under the
  * pointer, a dashed slot shows where it would land and the others make room.
+ *
+ * On a phone (below 768px) the tiles are small squares, three or more to a row, with the marks of the photo on them and nothing else:
+ * a tap opens the photo's actions panel (`PhotoActionsSheet`). From 768px up the wide tile with its own buttons is used.
  */
 export function PhotoGrid({
   list,
@@ -42,7 +47,15 @@ export function PhotoGrid({
   const gridRef = useRef<HTMLDivElement>(null);
   const els = useRef<(HTMLDivElement | null)[]>([]);
   const refocus = useRef<string | null>(null);
-
+  const phone = useMediaQuery(PHONE_QUERY);
+  /** The photo whose actions panel is open (phones only). */
+  const [openId, setOpenId] = useState<string | null>(null);
+  const select = useCallback((p: PhotoRecord) => setOpenId(p.id), []);
+  const closeSheet = useCallback(() => setOpenId(null), []);
+  // A photo that is gone (deleted, or moved to another category) takes its panel with it, and must not bring it back if it returns (Undo).
+  useEffect(() => {
+    if (openId && !list.some((p) => p.id === openId)) setOpenId(null);
+  }, [list, openId]);
   const g = useReorderGesture({
     enabled: true,
     count: list.length,
@@ -80,26 +93,38 @@ export function PhotoGrid({
   const lifted = g.drag ? list[g.drag.from] : undefined;
   return (
     <>
-      <div ref={gridRef} className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-3">
+      <div
+        ref={gridRef}
+        className={cx('grid', phone ? 'grid-cols-3 gap-2 min-[480px]:grid-cols-4 min-[640px]:grid-cols-5' : 'grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-3')}
+      >
         {g.order.map((i) => {
           const p = list[i]!;
           const isLifted = g.drag?.from === i;
           return (
             <div key={p.id} ref={places[i]!.ref} className="relative">
-              <PhotoCard
-                p={p}
-                c={c}
-                cats={cats}
-                flash={flashId === p.id}
-                lifted={isLifted}
-                handle={places[i]!.handle}
-                canPair={canPair}
-                onOpen={onOpen}
-                onEdit={onEdit}
-                onEditPicture={onEditPicture}
-                onBeforeAfter={onBeforeAfter}
-              />
-              {isLifted && <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[var(--radius)] border-2 border-dashed border-accent/60 bg-accent-soft/30" />}
+              {phone ? (
+                <PhotoTile p={p} c={c} flash={flashId === p.id} lifted={isLifted} handle={places[i]!.handle} onSelect={select} />
+              ) : (
+                <PhotoCard
+                  p={p}
+                  c={c}
+                  cats={cats}
+                  flash={flashId === p.id}
+                  lifted={isLifted}
+                  handle={places[i]!.handle}
+                  canPair={canPair}
+                  onOpen={onOpen}
+                  onEdit={onEdit}
+                  onEditPicture={onEditPicture}
+                  onBeforeAfter={onBeforeAfter}
+                />
+              )}
+              {isLifted && (
+                <span
+                  aria-hidden
+                  className={cx('pointer-events-none absolute inset-0 border-2 border-dashed border-accent/60 bg-accent-soft/30', phone ? 'rounded-lg' : 'rounded-[var(--radius)]')}
+                />
+              )}
             </div>
           );
         })}
@@ -112,16 +137,36 @@ export function PhotoGrid({
             // The outer box is moved by the hook (a transform written straight to it, never through React state); the lift scale sits on
             // the inner box so it grows around the tile's own centre instead of around the corner of the screen.
             <div aria-hidden ref={g.floatRef} className="pointer-events-none fixed left-0 top-0 z-[var(--z-toast)] will-change-transform" style={{ width: g.drag.w }}>
-              <div className="scale-[1.03] cursor-grabbing overflow-hidden rounded-[var(--radius)] border border-line bg-surface p-2 shadow-lg motion-reduce:scale-100">
-                <div className="aspect-[4/3] overflow-hidden rounded-lg bg-surface-2">
+              {phone ? (
+                // The compact tile: just the square thumbnail at the tile's size.
+                <div className="aspect-square scale-[1.05] cursor-grabbing overflow-hidden rounded-lg bg-surface-2 shadow-lg motion-reduce:scale-100">
                   <img data-patient-photo src={objectUrl(lifted.thumb)} alt="" draggable={false} className={cx('size-full', lifted.composite ? 'object-contain' : 'object-cover')} />
                 </div>
-                <p className="mt-2 truncate px-0.5 text-[12.5px] font-medium text-ink-2">{lifted.name}</p>
-              </div>
+              ) : (
+                <div className="scale-[1.03] cursor-grabbing overflow-hidden rounded-[var(--radius)] border border-line bg-surface p-2 shadow-lg motion-reduce:scale-100">
+                  <div className="aspect-[4/3] overflow-hidden rounded-lg bg-surface-2">
+                    <img data-patient-photo src={objectUrl(lifted.thumb)} alt="" draggable={false} className={cx('size-full', lifted.composite ? 'object-contain' : 'object-cover')} />
+                  </div>
+                  <p className="mt-2 truncate px-0.5 text-[12.5px] font-medium text-ink-2">{lifted.name}</p>
+                </div>
+              )}
             </div>,
             document.body,
           )
         : null}
+      {phone && (
+        <PhotoActionsSheet
+          photo={openId ? list.find((p) => p.id === openId) : undefined}
+          c={c}
+          cats={cats}
+          canPair={canPair}
+          onClose={closeSheet}
+          onOpen={onOpen}
+          onEdit={onEdit}
+          onEditPicture={onEditPicture}
+          onBeforeAfter={onBeforeAfter}
+        />
+      )}
     </>
   );
 }

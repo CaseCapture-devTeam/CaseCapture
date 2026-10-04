@@ -1,33 +1,13 @@
 import { memo, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Columns2, Ellipsis, History, Pencil, Sparkles, Trash2 } from 'lucide-react';
-import { useEditor } from '@/app/stores';
 import type { PhotoCategory } from '@/features/specialties/catalog';
-import { deletePhoto, recategorize, restorePhoto } from '@/features/photos/service';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { Card, cx, inputCls } from '@/ui/primitives';
-import { Menu, toast, type MenuItem } from '@/ui/overlays';
+import { Menu, type MenuItem } from '@/ui/overlays';
 import { objectUrl } from '@/lib/hooks';
 import { PendingBadge } from '@/features/drive/PendingPhotos';
-
-/** Where a photo stood in the case's "beside the name", "before" and "after" lists, so a deletion can be undone completely. */
-export interface PhotoRoles {
-  hero: boolean;
-  /** Position in `beforeIds` / `afterIds`, or -1. */
-  before: number;
-  after: number;
-}
-
-export function rolesOf(c: CaseRecord | null, id: string): PhotoRoles {
-  return { hero: c?.heroId === id, before: c?.beforeIds.indexOf(id) ?? -1, after: c?.afterIds.indexOf(id) ?? -1 };
-}
-
-/** Put a photo back into the roles it had (only where nothing else has taken the place since). */
-export function restoreRoles(d: CaseRecord, id: string, r: PhotoRoles) {
-  if (r.hero && d.heroId === null) d.heroId = id;
-  if (r.before >= 0 && !d.beforeIds.includes(id)) d.beforeIds.splice(Math.min(r.before, d.beforeIds.length), 0, id);
-  if (r.after >= 0 && !d.afterIds.includes(id)) d.afterIds.splice(Math.min(r.after, d.afterIds.length), 0, id);
-}
+import { usePhotoActions } from './usePhotoActions';
 
 /**
  * A round toggle on top of a photo. Icon only on a narrow tile (hover shows its name as a tooltip, a long press does on touch);
@@ -130,53 +110,7 @@ export const PhotoCard = memo(function PhotoCard({
 }) {
   const { t } = useTranslation();
 
-  const isCover = p.cover;
-  const isHero = c.heroId === p.id;
-  const isBefore = c.beforeIds.includes(p.id);
-  const isAfter = c.afterIds.includes(p.id);
-
-  const toggleBefore = () => {
-    useEditor.getState().update((d) => {
-      d.beforeIds = d.beforeIds.includes(p.id) ? d.beforeIds.filter((x) => x !== p.id) : [...d.beforeIds, p.id];
-    });
-  };
-  const toggleAfter = () => {
-    useEditor.getState().update((d) => {
-      d.afterIds = d.afterIds.includes(p.id) ? d.afterIds.filter((x) => x !== p.id) : [...d.afterIds, p.id];
-    });
-  };
-  const onCategoryChange = async (to: string) => {
-    if (to === p.category) return;
-    const from = p.autoCategory;
-    await recategorize(p, to, c.specialty);
-    await useEditor.getState().refreshPhotos();
-    if (from && from !== to) {
-      const label = cats.find((x) => x.id === to)?.label ?? to;
-      toast(t('photos.learned', { cat: label }));
-    }
-  };
-  /** Removes the photo at once (and from the cover / "beside the name" / before / after choices); the toast's Undo brings it all back. */
-  const handleDelete = async () => {
-    const roles = rolesOf(useEditor.getState().c, p.id);
-    await deletePhoto(p.id);
-    useEditor.getState().update((d) => {
-      if (d.heroId === p.id) d.heroId = null;
-      d.beforeIds = d.beforeIds.filter((x) => x !== p.id);
-      d.afterIds = d.afterIds.filter((x) => x !== p.id);
-    });
-    await useEditor.getState().refreshPhotos();
-    toast(t('photos.deleted'), {
-      action: {
-        label: t('common.undo'),
-        run: async () => {
-          await restorePhoto(p);
-          // Only while the same case is still open: the roles live in the case, which may have been closed since.
-          if (useEditor.getState().c?.id === p.caseId) useEditor.getState().update((d) => restoreRoles(d, p.id, roles));
-          await useEditor.getState().refreshPhotos();
-        },
-      },
-    });
-  };
+  const { isCover, isHero, isBefore, isAfter, toggleBefore, toggleAfter, changeCategory, remove } = usePhotoActions(p, c, cats);
 
   const badges = [
     isCover && t('photos.roleCover'),
@@ -238,7 +172,7 @@ export const PhotoCard = memo(function PhotoCard({
           <button
             type="button"
             data-chip-action
-            onClick={() => void handleDelete()}
+            onClick={() => void remove()}
             aria-label={`${t('photos.deletePhoto')}: ${p.name}`}
             title={t('photos.deletePhoto')}
             className={cx(cornerBtn, 'hover:bg-danger hover:text-on-danger focus-visible:bg-danger focus-visible:text-on-danger')}
@@ -279,7 +213,7 @@ export const PhotoCard = memo(function PhotoCard({
       </div>
       <select
         value={p.category}
-        onChange={(e) => void onCategoryChange(e.target.value)}
+        onChange={(e) => void changeCategory(e.target.value)}
         aria-label={t('photos.moveTo')}
         className={cx(inputCls, 'h-9 px-2 pe-6 text-[12.5px] pointer-coarse:h-11')}
       >
