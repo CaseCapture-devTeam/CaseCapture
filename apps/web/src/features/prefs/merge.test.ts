@@ -202,3 +202,43 @@ describe('planLogo', () => {
     expect(planLogo(false, dirty, srv)).toBe('delete-remote');
   });
 });
+
+describe('driveExportFormats (which export kinds are saved to Google Drive)', () => {
+  const ALL = ['pptx', 'pdf', 'html'];
+
+  it('a fresh device holds all three, and "all three" is never uploaded as if it were a choice', () => {
+    expect(freshDevice.driveExportFormats).toEqual(ALL);
+    expect(planPull(freshDevice, emptyMeta(), server({}), NOW).push).toEqual([]);
+  });
+
+  it('the account\'s choice is adopted by a fresh device, without sending anything back', () => {
+    const plan = planPull(freshDevice, emptyMeta(), server({ driveExportFormats: { value: ['pdf'], at: 500 } }), NOW);
+    expect(plan.adopt).toEqual({ driveExportFormats: ['pdf'] });
+    expect(plan.push).toEqual([]);
+  });
+
+  it('a choice made here is seeded into an account that lacks it', () => {
+    const plan = planPull({ ...freshDevice, driveExportFormats: ['pdf', 'html'] }, emptyMeta(), server({}), NOW);
+    expect(plan.push).toEqual(['driveExportFormats']);
+  });
+
+  it('a device that never had the key (settings from an older app) holds the default and so does not wipe the account\'s choice', () => {
+    // An older settings object has no such field; the store fills in the default, which the account's value then replaces.
+    const plan = planPull({ ...freshDevice }, emptyMeta(), server({ driveExportFormats: { value: ['html'], at: 900 } }), NOW);
+    expect(plan.push).toEqual([]);
+    expect(plan.adopt.driveExportFormats).toEqual(['html']);
+  });
+
+  it('what is sent is cleaned: once each, in the app order, and never empty', () => {
+    const meta = markDirty(emptyMeta(), 'driveExportFormats', NOW);
+    expect(changesToPush(meta, { ...freshDevice, driveExportFormats: ['html', 'pptx', 'html'] }, NOW)).toEqual([{ key: 'driveExportFormats', value: ['pptx', 'html'], agoMs: 0 }]);
+    expect(changesToPush(meta, { ...freshDevice, driveExportFormats: [] }, NOW)).toEqual([]);
+    expect(cleanPref('driveExportFormats', ['pdf', 'pptx'])).toEqual(['pptx', 'pdf']);
+    expect(cleanPref('driveExportFormats', ['docx'])).toBeUndefined();
+  });
+
+  it('adopting the account\'s choice replaces a choice made here only when it differs, and then a copy is kept', () => {
+    expect(adoptChangesSomething({ ...freshDevice, driveExportFormats: ['pdf'] }, { driveExportFormats: ['html'] })).toBe(true);
+    expect(adoptChangesSomething(freshDevice, { driveExportFormats: ['html'] })).toBe(false);
+  });
+});

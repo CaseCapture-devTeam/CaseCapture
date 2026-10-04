@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { ChevronDown, CloudCheck, CloudOff, CloudUpload, FolderOpen, Info, LoaderCircle, TriangleAlert, X } from 'lucide-react';
 import type { CaseRecord, OutputFormat } from '@/domain/types';
 import type { GeneratedFile } from '@/features/export/generate';
@@ -41,6 +43,8 @@ export function useDriveExport() {
   const [failure, setFailure] = useState<{ reason: DriveSaveFailure; format: OutputFormat | null } | null>(null);
   const [folderLink, setFolderLink] = useState<string | null>(null);
   const [folderPath, setFolderPath] = useState<string[] | null>(null);
+  /** Kinds the automatic save left out of this round because the dentist did not tick them (Settings > Data). */
+  const [skipped, setSkipped] = useState<OutputFormat[]>([]);
   const abort = useRef<AbortController | null>(null);
   const running = useRef(false);
 
@@ -51,7 +55,11 @@ export function useDriveExport() {
     setFailure(null);
     setFolderLink(null);
     setFolderPath(null);
+    setSkipped([]);
   }, []);
+
+  /** Remembers which kinds the automatic save left out (empty when it left none out), so the screen can say so. */
+  const noteSkipped = useCallback((kinds: readonly OutputFormat[]) => setSkipped([...kinds]), []);
 
   /** Saves `list` (in order). Files already saved in this round are skipped, so "Try again" only does what is left. */
   const save = useCallback(
@@ -107,7 +115,7 @@ export function useDriveExport() {
   );
 
   const cancel = useCallback(() => abort.current?.abort(), []);
-  return { files, run, failure, folderLink, folderPath, save, cancel, reset, busy: run !== null };
+  return { files, run, failure, folderLink, folderPath, skipped, noteSkipped, save, cancel, reset, busy: run !== null };
 }
 export type DriveExport = ReturnType<typeof useDriveExport>;
 
@@ -140,6 +148,9 @@ export function DriveSaveSection({ c, files, drive, onSaved, restored }: { c: Ca
   const link = drive.folderLink ?? record?.folderLink ?? null;
   const path = drive.folderPath ?? record?.folderPath ?? null;
   const hasHtml = files.some((f) => f.format === 'html');
+  // Kinds left out of the automatic save by the dentist's choice (one saved by hand since is no longer "left out"), and the kinds that did get saved.
+  const leftOut = drive.skipped.filter((fmt) => files.some((f) => f.format === fmt) && drive.files[fmt]?.status !== 'saved');
+  const savedKinds = files.filter((f) => drive.files[f.format]?.status === 'saved').map((f) => f.format);
 
   const onConnect = async () => {
     setConnecting(true);
@@ -209,6 +220,7 @@ export function DriveSaveSection({ c, files, drive, onSaved, restored }: { c: Ca
         <SavedBlock link={link} path={path} />
       ) : (
         <>
+          {leftOut.length > 0 && savedKinds.length > 0 && !drive.failure && <SavedBlock link={link} path={path} kinds={savedKinds} />}
           {drive.failure && drive.failure.reason !== 'cancelled' && <FailureBlock reason={drive.failure.reason} />}
           {drive.failure?.reason === 'cancelled' && <p className="text-[12.5px] text-ink-3">{t('drive.export.cancelled')}</p>}
           <div className="flex gap-2">
@@ -245,6 +257,8 @@ export function DriveSaveSection({ c, files, drive, onSaved, restored }: { c: Ca
         </>
       )}
 
+      {mode === 'save' && leftOut.length > 0 && !drive.busy && <LeftOutLine kinds={leftOut} />}
+
       {hasHtml && mode === 'save' && <p className="text-[12px] leading-snug text-ink-3">{t('drive.export.htmlNote')}</p>}
     </div>
   );
@@ -273,13 +287,30 @@ function SavingBlock({ run, onCancel }: { run: DriveSaveRun; onCancel: () => voi
 /** "CaseCapture › Orthodontics › Ahmed Mohamed Ali": where the files are, from the top (an isolated run, so a mixed-direction name reads in order). */
 export const pathLabel = (path: readonly string[]): string => path.join(' › ');
 
-function SavedBlock({ link, path }: { link: string | null; path: readonly string[] | null }) {
-  const { t } = useTranslation();
+/** The names of the export kinds, as one phrase in the app's language ("PowerPoint and PDF"). */
+function kindsPhrase(kinds: readonly OutputFormat[], t: TFunction, lang: string): string {
+  const names = kinds.map((k) => t(`exportPage.${k}`));
+  try {
+    return new Intl.ListFormat(lang, { style: 'long', type: 'conjunction' }).format(names);
+  } catch {
+    return names.join(', ');
+  }
+}
+
+function SavedBlock({ link, path, kinds }: { link: string | null; path: readonly string[] | null; kinds?: readonly OutputFormat[] }) {
+  const { t, i18n } = useTranslation();
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-xl bg-ok-soft p-3 text-ok" role="status">
       <CloudCheck className="size-5 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className="block text-[14px] font-bold">{t('drive.export.savedTitle')}</span>
+        <span className="block text-[14px] font-bold">
+          {t('drive.export.savedTitle')}
+          {kinds && kinds.length > 0 && (
+            <>
+              : <bdi>{kindsPhrase(kinds, t, i18n.language)}</bdi>
+            </>
+          )}
+        </span>
         {path && path.length > 0 && (
           <span className="mt-0.5 block break-words text-[12.5px] font-normal leading-snug" data-drive-path>
             {t('drive.export.savedIn')} <bdi>{pathLabel(path)}</bdi>
@@ -292,6 +323,22 @@ function SavedBlock({ link, path }: { link: string | null; path: readonly string
         </Button>
       )}
     </div>
+  );
+}
+
+/** One quiet line: these kinds were not sent to Google Drive because of the dentist's own choice in Settings, with a link to that choice. */
+function LeftOutLine({ kinds }: { kinds: readonly OutputFormat[] }) {
+  const { t, i18n } = useTranslation();
+  const inRouter = useInRouterContext();
+  return (
+    <p className="flex flex-wrap items-center gap-x-1.5 text-[12px] leading-snug text-ink-3" data-drive-left-out>
+      <span>{t('drive.export.skipped', { kinds: kindsPhrase(kinds, t, i18n.language), interpolation: { escapeValue: false } })}</span>
+      {inRouter && (
+        <Link to="/settings/data" className="inline-flex min-h-11 items-center font-semibold text-accent-text underline underline-offset-2">
+          {t('drive.export.skippedLink')}
+        </Link>
+      )}
+    </p>
   );
 }
 

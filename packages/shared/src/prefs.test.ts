@@ -23,14 +23,18 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
   recentSpecialties: { good: [[], ['ortho'], ['a1', 'b1', 'c1', 'd1', 'e1', 'f1']], bad: [['a1', 'b1', 'c1', 'd1', 'e1', 'f1', 'g1'], ['Ortho'], [''], 'ortho', null, [5]] },
   onboarded: { good: [true, false], bad: ['true', 1, null, undefined] },
   driveSaveExports: { good: [true, false], bad: ['false', 0, null, undefined] },
+  driveExportFormats: {
+    good: [['pptx'], ['pdf'], ['html'], ['pdf', 'html'], ['html', 'pptx', 'pdf']],
+    bad: [[], ['pptx', 'pptx'], ['docx'], ['image'], ['pptx', 'pdf', 'html', 'pptx'], 'pptx', true, null, [null], undefined],
+  },
   driveSyncMode: { good: ['standard', 'faster'], bad: ['fast', 'Standard', '', true, null] },
   lang: { good: ['en', 'ar'], bad: ['fr', 'EN', '', null, 1] },
   toothNumbering: { good: ['FDI', 'Universal', 'Palmer'], bad: ['fdi', 'ISO', '', null, 11] },
 };
 
 describe('the preference allow-list', () => {
-  it('lists exactly the ten keys', () => {
-    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveSaveExports', 'driveSyncMode', 'lang', 'onboarded', 'recentSpecialties', 'toothNumbering']);
+  it('lists exactly the eleven keys', () => {
+    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'onboarded', 'recentSpecialties', 'toothNumbering']);
     expect(Object.keys(CASES).sort()).toEqual([...PREF_KEYS].sort());
     for (const key of PREF_KEYS) expect(isPrefKey(key)).toBe(true);
     for (const key of ['logoDataUrl', 'password', '__proto__', 'constructor', 'toString', '']) expect(isPrefKey(key), key).toBe(false);
@@ -60,6 +64,9 @@ describe('PrefsChange / PutPrefsBody', () => {
     expect(prefsChangeSchema.safeParse({ key: 'lang', value: 'ar' }).success).toBe(true);
     expect(prefsChangeSchema.safeParse({ key: 'lang', value: 'ar', agoMs: 1500 }).success).toBe(true);
     expect(prefsChangeSchema.safeParse({ key: 'defaultFormats', value: ['pdf'] }).success).toBe(true);
+    expect(prefsChangeSchema.safeParse({ key: 'driveExportFormats', value: ['pdf', 'html'] }).success).toBe(true);
+    expect(prefsChangeSchema.safeParse({ key: 'driveExportFormats', value: [] }).success).toBe(false);
+    expect(prefsChangeSchema.safeParse({ key: 'driveExportFormats', value: ['pdf', 'pdf'] }).success).toBe(false);
     expect(prefsChangeSchema.safeParse({ key: 'lang', value: 'klingon' }).success).toBe(false);
     expect(prefsChangeSchema.safeParse({ key: 'onboarded', value: 'yes' }).success).toBe(false);
     expect(prefsChangeSchema.safeParse({ key: 'doctor', value: 'x'.repeat(81) }).success).toBe(false);
@@ -104,6 +111,11 @@ describe('PrefsAnswer', () => {
     expect(
       prefsAnswerSchema.safeParse({ prefs: { lang: { value: 'ar', at: 5 }, defaultSpecialty: { value: null, at: 6 } }, logo: { sha256: sha, size: 1200, at: 7 }, serverTime: 8 }).success,
     ).toBe(true);
+  });
+
+  it('carries driveExportFormats like any other key', () => {
+    expect(prefsAnswerSchema.safeParse({ prefs: { driveExportFormats: { value: ['pdf'], at: 5 } }, logo: null, serverTime: 1 }).success).toBe(true);
+    expect(prefsAnswerSchema.safeParse({ prefs: { driveExportFormats: { value: ['docx'], at: 5 } }, logo: null, serverTime: 1 }).success).toBe(false);
   });
 
   it('refuses unknown keys, wrong value shapes and a malformed logo fingerprint', () => {

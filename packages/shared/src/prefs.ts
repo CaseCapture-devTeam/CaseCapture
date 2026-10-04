@@ -46,6 +46,8 @@ export const PREF_SCHEMAS = {
   recentSpecialties: z.array(specialtyId, 'pref_invalid').max(PREF_RECENT_SPECIALTIES_MAX, 'pref_invalid'),
   onboarded: z.boolean('pref_invalid'),
   driveSaveExports: z.boolean('pref_invalid'),
+  /** Which export file kinds the automatic save to Google Drive sends (1 to 3 different ones). A device that never heard of the key means all three. */
+  driveExportFormats: formats,
   driveSyncMode: z.enum(PREF_DRIVE_SYNC_MODES, 'pref_invalid'),
   lang: z.enum(PREF_LANGUAGES, 'pref_invalid'),
   toothNumbering: z.enum(PREF_TOOTH_NUMBERING, 'pref_invalid'),

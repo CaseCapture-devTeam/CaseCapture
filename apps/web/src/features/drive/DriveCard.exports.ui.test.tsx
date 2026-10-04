@@ -110,3 +110,105 @@ describe('DriveCard: saving exported files', () => {
     expect(text()).toContain('CaseCapture › التخصص › المريض');
   });
 });
+
+describe('DriveCard: which files are saved automatically', () => {
+  const group = () => host!.querySelector<HTMLFieldSetElement>('fieldset[data-drive-export-kinds]');
+  const boxes = () => [...host!.querySelectorAll<HTMLInputElement>('fieldset[data-drive-export-kinds] input[type="checkbox"]')];
+  const box = (v: string) => boxes().find((b) => b.value === v)!;
+  const wait = () => act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+
+  it('sits right under the switch, as a labelled group of three ticked boxes named like the export screen', async () => {
+    setDrive('idle');
+    await render();
+    const g = group()!;
+    expect(g).not.toBeNull();
+    expect(g.querySelector('legend')!.textContent).toBe('Which files to save');
+    expect(boxes().map((b) => b.value)).toEqual(['pptx', 'pdf', 'html']);
+    expect(boxes().every((b) => b.checked)).toBe(true);
+    expect([...g.querySelectorAll('label')].map((l) => l.textContent)).toEqual(['PowerPoint', 'PDF', 'Interactive web page']);
+    // Directly after the switch's row, before the explaining hint.
+    const switchRow = toggle().closest('label')!;
+    expect(switchRow.nextElementSibling).toBe(g);
+    // The group is described by its hint (what is not affected).
+    const hint = host!.querySelector('#' + g.getAttribute('aria-describedby'))!;
+    expect(hint.textContent).toContain('Your cases and photos are backed up as usual');
+  });
+
+  it('each box is a real checkbox with its own 44 px row, reachable from the keyboard', async () => {
+    setDrive('idle');
+    await render();
+    for (const b of boxes()) {
+      expect(b.tabIndex).toBeGreaterThanOrEqual(0);
+      expect(b.disabled).toBe(false);
+      expect(b.closest('label')!.className).toContain('min-h-11');
+    }
+    // A real checkbox toggles with Space/click and is labelled by its row.
+    box('pdf').focus();
+    expect(document.activeElement).toBe(box('pdf'));
+  });
+
+  it('is shown only while the switch is on, and only where the switch is shown', async () => {
+    setDrive('idle');
+    await render();
+    await act(async () => toggle().click());
+    expect(group()).toBeNull();
+    await act(async () => toggle().click());
+    expect(group()).not.toBeNull();
+    await act(async () => root!.unmount());
+    host!.remove();
+    setDrive('disconnected');
+    await render();
+    expect(toggle()).toBeNull();
+    expect(group()).toBeNull();
+  });
+
+  it('unticking one kind keeps the switch on, is saved on the device and does not touch the other kinds', async () => {
+    setDrive('idle');
+    await render();
+    await act(async () => box('pdf').click());
+    expect(useSettings.getState().driveExportFormats).toEqual(['pptx', 'html']);
+    expect(useSettings.getState().driveSaveExports).toBe(true);
+    expect(boxes().map((b) => b.checked)).toEqual([true, false, true]);
+    await wait();
+    expect(((await db.kv.get('settings'))?.value as { driveExportFormats?: string[] }).driveExportFormats).toEqual(['pptx', 'html']);
+    await act(async () => box('pdf').click());
+    expect(useSettings.getState().driveExportFormats).toEqual(['pptx', 'pdf', 'html']);
+  });
+
+  it('unticking the last kind turns the switch off, hides the group and ticks all three again for next time', async () => {
+    setDrive('idle');
+    useSettings.setState({ driveExportFormats: ['html'] });
+    await render();
+    expect(boxes().map((b) => b.checked)).toEqual([false, false, true]);
+    await act(async () => box('html').click());
+    expect(useSettings.getState().driveSaveExports).toBe(false);
+    expect(useSettings.getState().driveExportFormats).toEqual(['pptx', 'pdf', 'html']);
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(group()).toBeNull();
+    await wait();
+    expect(((await db.kv.get('settings'))?.value as { driveSaveExports?: boolean; driveExportFormats?: string[] })).toMatchObject({ driveSaveExports: false, driveExportFormats: ['pptx', 'pdf', 'html'] });
+    // Switching it on again never gives "on, but nothing".
+    await act(async () => toggle().click());
+    expect(useSettings.getState().driveSaveExports).toBe(true);
+    expect(boxes().map((b) => b.checked)).toEqual([true, true, true]);
+  });
+
+  it('a settings object with no choice stored (older app) shows all three ticked', async () => {
+    setDrive('idle');
+    useSettings.setState({ driveExportFormats: undefined as never });
+    await render();
+    expect(boxes().map((b) => b.checked)).toEqual([true, true, true]);
+  });
+
+  it('is translated in Arabic and uses only logical (start/end) spacing', async () => {
+    await i18n.changeLanguage('ar');
+    setDrive('idle');
+    await render();
+    const g = group()!;
+    expect(g.querySelector('legend')!.textContent).toBe('الملفات التي تُحفظ');
+    expect([...g.querySelectorAll('label')].map((l) => l.textContent)).toEqual(['باوربوينت', 'PDF', 'صفحة ويب تفاعلية']);
+    expect(text()).toContain('إلغاء تحديد الأنواع الثلاثة يوقف الحفظ التلقائي');
+    // Logical spacing only: no left/right classes in the group.
+    expect(g.outerHTML).not.toMatch(/\b(?:ml|mr|pl|pr|left|right|text-left|text-right)-/);
+  });
+});

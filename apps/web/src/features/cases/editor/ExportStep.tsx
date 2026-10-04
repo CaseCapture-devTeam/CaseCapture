@@ -36,6 +36,7 @@ import { QuotaChip } from '@/features/sync/QuotaChip';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { useDriveExport } from '@/features/drive/ExportToDrive';
+import { pickForAutoSave } from '@/features/drive/exportFormats';
 import { ensureCaseFolder, exportsReadyNow, folderUrl, loadExportRecord, useExportRecords } from '@/features/drive/exports';
 import { DriveFilesDialog } from '@/features/drive/DriveFiles';
 import { isConnectedStatus, useDrive } from '@/features/drive/store';
@@ -450,7 +451,13 @@ export function ExportStep() {
           console.error(snapshotError);
         }
         // "Save every export to Google Drive automatically": starts now, without holding up the download buttons.
-        if (settings.driveSaveExports && exportsReadyNow()) void driveExport.save(saved, files, { onSaved: markShared });
+        // Only the kinds ticked in Settings > Data are sent; the others stay on this device (download / share work as usual). When none of
+        // the new files is of a ticked kind nothing is uploaded and the screen shows no Drive saving at all, just the quiet note.
+        if (settings.driveSaveExports && exportsReadyNow()) {
+          const { send, skipped } = pickForAutoSave(files, settings.driveExportFormats);
+          driveExport.noteSkipped(skipped);
+          if (send.length > 0) void driveExport.save(saved, send, { onSaved: markShared });
+        }
       }
     } catch (e) {
       // Anything that went wrong on the way (reading the photos, the credit check, building the files): say so plainly, with a Retry.

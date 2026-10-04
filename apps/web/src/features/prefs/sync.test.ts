@@ -348,3 +348,57 @@ describe('the clinic logo', () => {
     expect(useSettings.getState().logoDataUrl).toBeNull();
   });
 });
+
+describe('driveExportFormats travels like the other Drive switch', () => {
+  it('a choice made here is sent to the account (debounced), as a list in the app order', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await startPrefs(userId);
+    patch({ driveExportFormats: ['pdf', 'html'] });
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS + 50);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(api.put.mock.calls[0]![0]).toEqual([expect.objectContaining({ key: 'driveExportFormats', value: ['pdf', 'html'] })]);
+  });
+
+  it('unticking the last kind (switch off and all three back) is sent as two changes in one call', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await startPrefs(userId);
+    patch({ driveExportFormats: ['pdf'] });
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS + 50);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    patch({ driveSaveExports: false, driveExportFormats: ['pptx', 'pdf', 'html'] });
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS + 50);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
+    expect(api.put.mock.calls[1]![0].map((c: { key: string }) => c.key).sort()).toEqual(['driveExportFormats', 'driveSaveExports']);
+  });
+
+  it('a fresh device takes the account choice and sends nothing back', async () => {
+    api.get.mockResolvedValue(answer({ driveExportFormats: { value: ['html'], at: 500 } }));
+    await startPrefs(userId);
+    expect(useSettings.getState().driveExportFormats).toEqual(['html']);
+    await tick();
+    expect(api.put).not.toHaveBeenCalled();
+    expect(((await db.kv.get('settings'))?.value as { driveExportFormats: string[] }).driveExportFormats).toEqual(['html']);
+  });
+
+  it('a device with the default choice and an account that never heard of the key: nothing is sent, all three stay', async () => {
+    await startPrefs(userId);
+    await tick();
+    expect(api.put).not.toHaveBeenCalled();
+    expect(useSettings.getState().driveExportFormats).toEqual(['pptx', 'pdf', 'html']);
+  });
+
+  it('a later choice on another device is adopted on the next look', async () => {
+    api.get.mockResolvedValue(answer({ driveExportFormats: { value: ['pdf'], at: 500 } }));
+    await startPrefs(userId);
+    stopPrefs();
+    api.get.mockResolvedValue(answer({ driveExportFormats: { value: ['pptx', 'html'], at: 900 } }));
+    await startPrefs(userId);
+    expect(useSettings.getState().driveExportFormats).toEqual(['pptx', 'html']);
+  });
+
+  it('a value from the network that is not a valid list is ignored', async () => {
+    api.get.mockResolvedValue(answer({ driveExportFormats: { value: ['docx'], at: 500 } }));
+    await startPrefs(userId);
+    expect(useSettings.getState().driveExportFormats).toEqual(['pptx', 'pdf', 'html']);
+  });
+});

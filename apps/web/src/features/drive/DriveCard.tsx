@@ -10,6 +10,8 @@ import { useDriveAvailable } from './available';
 import { useAccountUsesDrive } from './account';
 import { DriveDevices } from './DriveDevices';
 import { DriveSelfCheck } from './DriveSelfCheck';
+import type { OutputFormat } from '@/domain/types';
+import { DRIVE_EXPORT_FORMATS, afterToggle, normalizeDriveFormats } from './exportFormats';
 import { loadExportsRootLink, useExportRecords } from './exports';
 import { countPendingPhotos } from './fullPhotos';
 import { recordSettingsVisit } from './offer';
@@ -36,6 +38,7 @@ export function DriveCard() {
   const accountUsesDrive = useAccountUsesDrive();
   const [busy, setBusy] = useState<'connect' | 'disconnect' | 'backup' | 'restore' | null>(null);
   const saveExports = useSettings((s) => s.driveSaveExports);
+  const exportFormats = useSettings((s) => s.driveExportFormats);
   const exportsLink = useExportRecords((s) => s.rootLink);
   // The folder is learned by the first backup pass of a session: look again when a pass has finished.
   useEffect(() => {
@@ -175,6 +178,7 @@ export function DriveCard() {
               onChange={(v) => useSettings.getState().patch({ driveSaveExports: v })}
               label={t('drive.autoSave')}
             />
+            {saveExports && <ExportKinds picked={normalizeDriveFormats(exportFormats)} />}
             <p className="text-[12.5px] leading-snug text-ink-3">{t('drive.autoSaveHint')}</p>
             {exportsLink && (
               <div>
@@ -233,6 +237,37 @@ export function DriveCard() {
         </p>
       )}
     </Card>
+  );
+}
+
+/**
+ * Under the switch: which kinds of export file the automatic save sends. A labelled group of three checkboxes; unticking the last one turns the
+ * switch off and ticks all three again (see afterToggle). Photos and the case backup are not part of this choice.
+ */
+function ExportKinds({ picked }: { picked: OutputFormat[] }) {
+  const { t } = useTranslation();
+  return (
+    <fieldset className="m-0 min-w-0 border-0 p-0" aria-describedby="drive-export-kinds-hint" data-drive-export-kinds>
+      <legend className="mb-0.5 p-0 text-[13.5px] font-semibold text-ink-2">{t('drive.formatsTitle')}</legend>
+      <div className="flex flex-col">
+        {DRIVE_EXPORT_FORMATS.map((f) => (
+          <label key={f} className="flex min-h-11 cursor-pointer select-none items-center gap-3 text-[14px] font-medium text-ink">
+            <input
+              type="checkbox"
+              name="drive-export-kind"
+              value={f}
+              checked={picked.includes(f)}
+              onChange={(e) => useSettings.getState().patch(afterToggle(picked, f, e.target.checked))}
+              className="size-[18px] shrink-0 rounded accent-[var(--accent)]"
+            />
+            {t(`exportPage.${f}`)}
+          </label>
+        ))}
+      </div>
+      <p id="drive-export-kinds-hint" className="mt-0.5 text-[12.5px] leading-snug text-ink-3">
+        {t('drive.formatsHint')}
+      </p>
+    </fieldset>
   );
 }
 

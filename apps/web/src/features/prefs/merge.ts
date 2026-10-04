@@ -2,6 +2,7 @@ import {
   PREF_CHANGE_AGE_MAX_MS,
   PREF_CLINIC_MAX,
   PREF_DOCTOR_MAX,
+  PREF_FORMATS,
   PREF_KEYS,
   PREF_RECENT_SPECIALTIES_MAX,
   prefValueSchema,
@@ -52,6 +53,7 @@ export const PREF_DEFAULTS: LocalPrefs = {
   recentSpecialties: [],
   onboarded: false,
   driveSaveExports: true,
+  driveExportFormats: ['pptx', 'pdf', 'html'],
   driveSyncMode: 'standard',
 };
 
@@ -67,6 +69,8 @@ export function cleanPref<K extends PrefKey>(key: K, value: unknown): Prefs[K] |
   else if (key === 'clinic' && typeof v === 'string') v = v.trim().slice(0, PREF_CLINIC_MAX).trim();
   else if (key === 'recentSpecialties' && Array.isArray(v)) v = v.slice(0, PREF_RECENT_SPECIALTIES_MAX);
   else if (key === 'defaultFormats' && Array.isArray(v)) v = [...new Set(v)];
+  // Same list in the same order everywhere, so "all three" is always the very same value (the default is never mistaken for a choice).
+  else if (key === 'driveExportFormats' && Array.isArray(v)) { const list: unknown[] = v; v = PREF_FORMATS.filter((f) => list.includes(f)); }
   const parsed = prefValueSchema(key).safeParse(v);
   return parsed.success ? (parsed.data as Prefs[K]) : undefined;
 }
