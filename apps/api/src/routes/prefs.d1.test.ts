@@ -40,6 +40,7 @@ describe('what the account-mirror endpoints cost, in Cloudflare D1 calls', () =>
       { key: 'recentSpecialties', value: [] },
       { key: 'onboarded', value: true },
       { key: 'driveSaveExports', value: true },
+      { key: 'driveExportFormats', value: ['pdf', 'html'] },
       { key: 'driveSyncMode', value: 'faster' },
       { key: 'lang', value: 'ar' },
       { key: 'toothNumbering', value: 'FDI' },

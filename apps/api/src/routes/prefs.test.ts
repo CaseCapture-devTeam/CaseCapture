@@ -65,6 +65,24 @@ describe('GET and PUT /v1/me/prefs', () => {
     expect(await ctx.db.select().from(userPrefs)).toHaveLength(0);
   });
 
+  it('driveExportFormats: stores one to three different kinds, refuses everything else (422) and a bad write stores nothing', async () => {
+    const ctx = await createTestContext();
+    const u = await makeUser(ctx);
+    for (const bad of [[], ['pptx', 'pptx'], ['docx'], ['image'], ['pptx', 'pdf', 'html', 'pdf'], 'pdf', null, true]) {
+      expect((await put(ctx, u.token, [{ key: 'driveExportFormats', value: bad }])).status, JSON.stringify(bad)).toBe(422);
+    }
+    expect(await ctx.db.select().from(userPrefs)).toHaveLength(0);
+    const res = await put(ctx, u.token, [{ key: 'driveExportFormats', value: ['html', 'pptx'] }]);
+    expect(res.status).toBe(200);
+    expect((await json(res)).prefs.driveExportFormats.value).toEqual(['html', 'pptx']);
+    expect((await json(await api(ctx, u.token, '/v1/me/prefs'))).prefs.driveExportFormats.value).toEqual(['html', 'pptx']);
+    expect(await ctx.db.select().from(userPrefs)).toHaveLength(1); // one row for the key: no migration, no new table
+    for (const good of [['pdf'], ['pptx', 'pdf', 'html']]) {
+      const other = await makeUser(ctx);
+      expect((await json(await put(ctx, other.token, [{ key: 'driveExportFormats', value: good }]))).prefs.driveExportFormats.value).toEqual(good);
+    }
+  });
+
   it('refuses a body over 4 KB (413) without storing anything', async () => {
     const ctx = await createTestContext();
     const u = await makeUser(ctx);
