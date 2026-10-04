@@ -119,7 +119,7 @@ export default function OAuthDrivePage() {
               </Button>
               <Button variant="primary" size="lg" className="max-w-full" onClick={() => void chooseHint(view)} data-drive-use-hint>
                 <span className="truncate" dir="auto">
-                  {t('drive.mirror.chooseHint', { hint: view.hint })}
+                  {t('drive.mirror.useHint', { hint: view.hint })}
                 </span>
               </Button>
             </div>
