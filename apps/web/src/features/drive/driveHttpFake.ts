@@ -137,6 +137,7 @@ export class HttpDrive {
       modifiedTime: new Date(Date.UTC(2026, 0, 1) + f.modified * 1000).toISOString(),
       trashed: this.trashedNow(f),
       parents: f.parents,
+      ...(f.mimeType === FOLDER_MIME ? {} : { size: String(f.content.length) }),
       appProperties: f.appProperties,
       webViewLink: f.mimeType === FOLDER_MIME ? `https://drive.google.com/drive/folders/${f.id}` : `https://drive.google.com/file/d/${f.id}/view`,
     };

@@ -4,7 +4,7 @@ import { photoStamp } from '@/storage/merge';
 import type { PhotoRecord } from '@/domain/types';
 import { KV, resetDriveBookkeeping } from './bookkeeping';
 import { folderLink } from './driveCore';
-import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type RemoteCaseEntry } from './provider';
+import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, RootGone, ServerError, type BackupProvider, type RemoteCaseEntry } from './provider';
 import { RESTORE_EVERY_MS, runRestore, neutralPlaceholder, type RestoreLabels, type RestoreOutcome } from './restore';
 import { caseBackupFile, libraryBackupFile, origSizeOfSignature, photoSignature, sha256Hex } from './serialize';
 import { isPermanent, mapLimit } from './pool';
@@ -140,6 +140,9 @@ const BACKOFF_BASE_MS = 5_000;
 const BACKOFF_MAX_MS = 15 * 60 * 1000;
 /** After a pass that tidied some cases but not all, the next pass follows soon. After a hiccup the tidy-up waits 30 s, 1 min, 2 min… (at most 30 min). */
 const TIDY_AGAIN_MS = 10_000;
+/** At most this many re-sends of one case's pictures per hour; each follows after at least a few minutes once the first has been tried. */
+const MAX_RESENDS_PER_HOUR = 3;
+const RESEND_BACKOFF_MS = 5 * 60 * 1000;
 const TIDY_BACKOFF_BASE_MS = 30_000;
 const TIDY_BACKOFF_MAX_MS = 30 * 60 * 1000;
 /** A look that could do nothing (every case waiting or refused) is repeated on the normal half-hour look, without the progress banner. */
@@ -166,6 +169,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let sticky: 'error_auth' | 'error_full' | null = null;
   let failures = 0;
   let rootChecked = false;
+  let rootSeen = false;
   // The tidy-up of an older Drive folder: whether it still has cases to do, when Drive was last looked at, and when to try again after a hiccup.
   let layoutPending = false;
   let lastTidyAt: number | null = null;
@@ -266,6 +270,19 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (rows.length) await db.kv.put({ key: KV.lastTombstoneAt, value: Math.max(...rows.map((r) => r.at)) });
   }
 
+  /** Re-sends of a case's pictures (a folder was found gone, or pictures were missing) in the last hour: at most a few, as a safety net. */
+  const resends = new Map<string, number[]>();
+  function allowResend(caseId: string): boolean {
+    const now = deps.now();
+    const recent = (resends.get(caseId) ?? []).filter((t) => now - t < 60 * 60 * 1000);
+    if (recent.length >= MAX_RESENDS_PER_HOUR) {
+      resends.set(caseId, recent);
+      return false;
+    }
+    resends.set(caseId, [...recent, now]);
+    return true;
+  }
+
   async function backUpCase(caseId: string): Promise<void> {
     const row = await db.cases.get(caseId);
     if (!row) return;
@@ -294,6 +311,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     }
 
     // 1. Pictures next. Never the full image of a photo that is only a placeholder (`pending`).
+    const sentNow = new Set<string>();
     await mapLimit(
       photos.filter((p) => !p.pending),
       concurrency,
@@ -315,6 +333,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           // The edit was undone: the original is just the picture again, and Drive keeps no second copy of it.
           await provider.deletePhoto(caseId, p.id, ['orig']);
         }
+        sentNow.add(p.id);
         await db.photos
           .where('id')
           .equals(p.id)
@@ -329,11 +348,13 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     // 2. The case file LAST: once it is there, a restore finds a complete case.
     check();
     const json = JSON.stringify(caseBackupFile(row, photos, deps.now()));
-    // The pictures this device believes are in Drive (the provider says which of them are not).
-    const believed = (await db.photos.where('caseId').equals(caseId).toArray()).filter((p) => !p.pending && !!p.driveFileId).map((p) => p.id);
+    // The pictures this device believes an EARLIER pass stored (never one sent just now: a search can lag behind a fresh upload).
+    const believed = (await db.photos.where('caseId').equals(caseId).toArray()).filter((p) => !p.pending && !!p.driveFileId && !sentNow.has(p.id)).map((p) => ({ id: p.id, fileId: p.driveFileId ?? null }));
     const res = await provider.putCase(caseId, json, { updatedAt: readAt }, { folderId: row.driveFolderId, expectPhotos: believed }, display);
     const { folderId } = res;
-    if (res.recreated || (res.missing && res.missing.length > 0)) {
+    // A newer copy of the case in Drive (another device) that this device has not brought in yet decides what the pictures are: no re-send then.
+    const remoteNewer = (remoteIndex?.get(caseId)?.updatedAt ?? 0) > readAt;
+    if ((res.recreated || (res.missing && res.missing.length > 0)) && !remoteNewer && allowResend(caseId)) {
       // A folder was found gone or in the bin while writing (everything sent into it is not stored), or some pictures are missing from
       // Drive: those pictures go up again and the case is NOT marked as backed up, so the next pass finishes the job.
       const ids = res.recreated ? photos.map((p) => p.id) : res.missing!;
@@ -346,7 +367,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           p.driveSyncedAt = null;
         });
       await db.cases.where('id').equals(caseId).modify((c) => void (c.driveFolderId = folderId));
-      schedule(AFTER_ACTIVITY_MS);
+      // Soon the first time; after that only gently (a loop of re-sends must never become an upload storm).
+      schedule(resends.get(caseId)!.length > 1 ? RESEND_BACKOFF_MS : AFTER_ACTIVITY_MS);
       return;
     }
 
@@ -373,7 +395,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   async function ensureRootOnce() {
     if (rootChecked) return;
     const { id, created, layout } = await provider.ensureRoot();
-    layoutPending = layout !== '2';
+    // The layout is judged once per session (and again for a new folder): later passes only confirm the folder is still there.
+    if (!rootSeen || created) layoutPending = layout !== '2';
+    rootSeen = true;
     if (created) {
       // The backup folder is new (first time, or the dentist deleted it): nothing counts as backed up any more.
       await resetDriveBookkeeping(db, deps.now());
@@ -485,6 +509,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       lastTidyAt = now;
       tidyFailures = 0;
       layoutPending = !result.finished;
+      await checkStillThere(result);
       await db.kv.put({ key: KV.tidy, value: { done: result.done, total: result.total, finished: result.finished, at: now } });
       emit({ tidy: null });
       if (!result.finished) {
@@ -501,6 +526,39 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       tidyPausedUntil = now + Math.max(wait, e instanceof RateLimited ? (e.retryAfterMs ?? 0) : 0);
       layoutPending = true;
     }
+  }
+
+  /** Cases the last look did not find in Drive although this device believes them backed up, confirmed twice or by reading the remembered file. */
+  let unsureBefore = new Set<string>();
+  async function checkStillThere(result: { liveCaseIds?: string[]; appDataPresent?: boolean }): Promise<void> {
+    // "App data" (the library and the deletion notes) was binned: both are sent again.
+    if (result.appDataPresent === false && (await db.kv.get(KV.libraryHash)) !== undefined) {
+      await db.kv.delete(KV.libraryHash);
+      await db.kv.put({ key: KV.lastTombstoneAt, value: 0 });
+    }
+    if (!result.liveCaseIds || !provider.confirmCaseFiles) return;
+    const live = new Set(result.liveCaseIds);
+    const suspects = (await db.cases.toArray()).filter((c) => !!c.driveSyncedAt && !live.has(c.id)).map((c) => c.id);
+    if (suspects.length === 0) {
+      unsureBefore = new Set();
+      return;
+    }
+    const { gone, unsure } = await provider.confirmCaseFiles(suspects);
+    const sure = [...gone, ...unsure.filter((id) => unsureBefore.has(id))];
+    unsureBefore = new Set(unsure.filter((id) => !sure.includes(id)));
+    if (sure.length === 0) return;
+    // Like a new backup folder, for these cases only: nothing about them counts as backed up any more.
+    await db.transaction('rw', db.cases, db.photos, async () => {
+      await db.cases.where('id').anyOf(sure).modify((c) => {
+        c.driveFolderId = null;
+        c.driveSyncedAt = null;
+      });
+      await db.photos.where('caseId').anyOf(sure).modify((p: PhotoRecord) => {
+        p.driveFileId = null;
+        p.driveSyncedAt = null;
+        p.driveSig = null;
+      });
+    });
   }
 
   async function work(quiet: boolean): Promise<{ failed: number }> {
@@ -590,6 +648,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         // Waiting for the lock can take a while (another tab's pass): the engine may have been stopped meanwhile.
         check();
         for (let attempt = 0; ; attempt++) {
+          // The CaseCapture folder is looked at at the start of EVERY pass (one request): a folder binned while the app is open must never be replaced quietly.
+          rootChecked = false;
           try {
             // First what is new in Drive, then what is new here.
             await ensureRootOnce();
@@ -604,6 +664,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
               await deps.refreshAuth();
               continue;
             }
+            // The root went missing while working: ask again; the answer is "created" and everything starts over.
+            if (e instanceof RootGone && attempt < 2) continue;
             throw e;
           }
         }

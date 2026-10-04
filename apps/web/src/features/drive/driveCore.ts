@@ -3,6 +3,7 @@ import {
   Cancelled,
   DriveError,
   NotFound,
+  RootGone,
   Offline,
   QuotaExceeded,
   RateLimited,
@@ -101,6 +102,8 @@ export interface DriveItem {
   appProperties?: Props;
   createdTime?: string;
   modifiedTime?: string;
+  /** The size of a file in bytes, as a number in text (Drive gives it for files). */
+  size?: string;
 }
 export const ITEM_FIELDS = 'id,name,mimeType,trashed,webViewLink,parents,appProperties,createdTime,modifiedTime';
 const binned = (i: { trashed?: boolean }) => i.trashed === true;
@@ -237,6 +240,8 @@ export interface CoreEnv {
   recreated: Set<string>;
   /** Cases the Drive refused to tidy for good (this session): not tried again every pass. */
   tidySkip: Set<string>;
+  /** `ensureRoot` has confirmed the root: from now on a root that is not found is an alarm (`RootGone`), never something to make quietly. */
+  rootLive: boolean;
   /** While not 0, writes are spaced at least this far apart (the tidy-up goes gently: a few writes a second). */
   writeGapMs: number;
   lastWrite: number;
@@ -256,6 +261,7 @@ export function makeEnv(deps: GoogleDriveDeps): CoreEnv {
     alive: new Map(),
     recreated: new Set(),
     tidySkip: new Set(),
+    rootLive: false,
     writeGapMs: 0,
     lastWrite: 0,
     now: deps.now ?? (() => Date.now()),
@@ -304,6 +310,14 @@ export function raceAbort<T>(p: Promise<T>, signal: AbortSignal | undefined): Pr
 export const fallbackDisplay = (caseId: string, other = 'Other'): CaseDisplay => ({ folderName: `Unnamed case ${caseId.slice(0, 6)}`, specialtyId: 'unsorted', specialtyName: other });
 
 /* ------------------------------ ordering ------------------------------ */
+
+/**
+ * The real copy first: of two copies of one file, the one with the later content stamp (a picture) or `updatedAt` (a case file); with no
+ * stamp to compare, the one changed last. The same rule everywhere a copy is chosen.
+ */
+export function bestFirst<T extends DriveItem>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => (a === b ? 0 : isNewer(a, b) ? -1 : isNewer(b, a) ? 1 : 0));
+}
 
 /** Oldest first by the time Drive says it was created (a tie goes to the smaller id): every device picks the same keeper. */
 export function oldestFirst<T extends { id: string; createdTime?: string }>(items: readonly T[]): T[] {
@@ -452,7 +466,7 @@ export class DriveCore {
   }
   /** The newest live FILE with these properties (a file may exist twice: every device then reads and writes the same, newest, one). */
   async findFile(props: Props, fields = 'id,parents,appProperties'): Promise<DriveItem | null> {
-    return newestFirst(await this.listAll(props, withTimes(fields), { size: 10 }))[0] ?? null;
+    return bestFirst(await this.listAll(props, withTimes(fields), { size: 10 }))[0] ?? null;
   }
 
   /** The items inside a folder (only what the app can see: with the `drive.file` permission that is what the app made). */
@@ -565,6 +579,12 @@ export class DriveCore {
         await c.cache.set(spec.key, found.id);
         c.env.alive.set(found.id, c.env.now());
         return { id: found.id, made: false };
+      }
+      // The root is never made here once it has been confirmed: a new one would hide that everything in the old one is gone.
+      if (spec.key === ROOT.key && c.env.rootLive) {
+        c.env.rootLive = false;
+        c.env.alive.clear();
+        throw new RootGone('The CaseCapture folder is gone.');
       }
       const made = await c.withParent(spec.parent, (pid) => c.createFolder(spec.name, { ...spec.props, ...spec.extra }, pid), binned);
       const keep = await c.settleTwins(spec.props, made);
@@ -685,6 +705,7 @@ export class DriveCore {
   }
 
   /** Keeps a file as an older copy: retagged (so it is no longer the file searched for) and renamed. */
+  private olderNames = new Map<string, number>();
   async supersede(file: DriveItem, folderId: string): Promise<void> {
     const name = file.name ?? 'file';
     const dot = name.lastIndexOf('.');
@@ -695,7 +716,11 @@ export class DriveCore {
     }
     // The time is in the name so two older copies of one file can be told apart.
     const stamp = new Date(this.env.now()).toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
-    const tag = `(${label} ${stamp})`;
+    // Two copies set aside in the same minute still get different names (a number after the time).
+    const key = `${folderId}/${name}/${stamp}`;
+    const n = (this.olderNames.get(key) ?? 0) + 1;
+    this.olderNames.set(key, n);
+    const tag = `(${label} ${stamp}${n > 1 ? ` ${n}` : ''})`;
     const renamed = dot > 0 ? `${name.slice(0, dot)} ${tag}${name.slice(dot)}` : `${name} ${tag}`;
     await this.moveTo(file, folderId, { name: renamed, appProperties: { cc: 'superseded', was: file.appProperties?.cc ?? '' } });
   }
@@ -948,9 +973,9 @@ export class DriveCore {
    * only gets our tag). One an older app version put its machine name back over is named again. Two files for one picture (made by
    * two devices at once): the newer stays the real one, the older is kept as a copy.
    */
-  async syncPhotoNames(caseId: string, names: Record<string, string>): Promise<Set<string>> {
+  async syncPhotoNames(caseId: string, names: Record<string, string>, facts?: Record<string, { full: number; thumb: number; stamp: number }>): Promise<Set<string>> {
     if (Object.keys(names).length === 0) return new Set();
-    const files = await this.listAll({ cc: 'photo', caseId }, `id,name,parents,${withTimes('appProperties')}`);
+    const files = await this.listAll({ cc: 'photo', caseId }, `id,name,size,parents,${withTimes('appProperties')}`);
     const byPhoto = new Map<string, DriveItem[]>();
     for (const f of files) {
       const id = f.appProperties?.photoId;
@@ -958,21 +983,35 @@ export class DriveCore {
     }
     const present = new Set<string>();
     for (const [photoId, copies] of byPhoto) {
-      const [real, ...older] = [...copies].sort((a, b) => (isNewer(a, b) ? -1 : 1));
+      const fact = facts?.[photoId];
+      // Which copy is real: by the content stamp. Copies sent by an older app version have none: the one whose size is the size of the
+      // picture the device holds wins; with nothing to go by, the one changed last.
+      const fits = (f: DriveItem) => fact !== undefined && Number(f.size) === fact.full;
+      const [real, ...older] = [...copies].sort((x, y) => {
+        const both = Number.isFinite(Number(x.appProperties?.st)) && Number.isFinite(Number(y.appProperties?.st));
+        if (!both && fits(x) !== fits(y)) return fits(x) ? -1 : 1;
+        return isNewer(x, y) ? -1 : isNewer(y, x) ? 1 : 0;
+      });
       for (const o of older) await this.supersede(o, o.parents?.[0] ?? '');
       if (real) present.add(photoId);
+      if (!real) continue;
+      const props: Record<string, string> = {};
+      // A picture sent by an older app version gets its stamp on first contact (one small metadata change), when it is the picture the device holds.
+      if (real.appProperties?.st === undefined && fact !== undefined && fits(real)) props.st = String(fact.stamp);
       const want = names[photoId];
-      if (!want || !real) continue;
-      const tag = nameTag(want);
-      const have = real.appProperties?.nm;
-      const machine = looksMachineNamed(real.name ?? '', photoId);
-      const next = `${want}.${extensionOf(real.name ?? '', 'jpg')}`;
-      if (have === tag && !machine) continue; // applied already
-      if (have === undefined && !machine) {
-        await this.patch(real.id, { appProperties: { nm: tag } }); // the dentist's own name: kept, remembered as what we last saw
-        continue;
+      let name: string | undefined;
+      if (want) {
+        const tag = nameTag(want);
+        const have = real.appProperties?.nm;
+        const machine = looksMachineNamed(real.name ?? '', photoId);
+        const next = `${want}.${extensionOf(real.name ?? '', 'jpg')}`;
+        if (have !== tag || machine) {
+          props.nm = tag;
+          // The dentist's own name (no tag of ours, not the machine name) is kept and only remembered as what we last saw.
+          if (!(have === undefined && !machine) && real.name !== next) name = next;
+        }
       }
-      await this.patch(real.id, { ...(real.name !== next ? { name: next } : {}), appProperties: { nm: tag } });
+      if (Object.keys(props).length > 0) await this.patch(real.id, { ...(name ? { name } : {}), appProperties: props });
     }
     return present;
   }

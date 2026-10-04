@@ -193,6 +193,10 @@ export interface LayoutScan {
   twins: DriveItem[][];
   /** Library files that exist twice. */
   libraries: DriveItem[];
+  /** Cases that have a live (not deleted) case file. */
+  liveCases: string[];
+  /** The provider's "App data" folder exists. */
+  appDataPresent: boolean;
 }
 
 const byCase = <T extends DriveItem>(items: readonly T[]): Map<string, T[]> => {
@@ -247,7 +251,10 @@ export async function scanLayout(core: DriveCore): Promise<LayoutScan> {
       const list = items.get(caseId) ?? [];
       return list.length <= 1 && (cc === 'photosdir' || list.every((x) => (x.parents ?? []).every((p) => backupIds.has(p))));
     });
+    // A case filed under the fallback "Other" folder is looked at again: it moves out when its specialty is known.
+    const unsorted = dirs.some((h) => h.appProperties?.sp === 'unsorted');
     const clean =
+      !unsorted &&
       dirs.length === 1 &&
       dirs[0]!.appProperties?.lay === LAYOUT &&
       backupIds.size === 1 &&
@@ -273,18 +280,20 @@ export async function scanLayout(core: DriveCore): Promise<LayoutScan> {
     if (items.length > 1) twins.push(oldestFirst(items));
   };
   group(await core.listAll(ROOT.props, F));
-  group(await core.listAll(APPDATA.props, F));
+  const appData = await core.listAll(APPDATA.props, F);
+  group(appData);
   group(deletedDirs);
   const specialties = new Map<string, DriveItem[]>();
   for (const s of await core.listAll({ cc: 'specialtydir' }, F)) specialties.set(s.appProperties?.specialty ?? '', [...(specialties.get(s.appProperties?.specialty ?? '') ?? []), s]);
   for (const g of specialties.values()) group(g);
   const libraries = await core.listAll({ cc: 'library' }, F);
-  return { total: newest.size + orphans, pending, twins, libraries: libraries.length > 1 ? libraries : [] };
+  const liveCases = [...newest].filter(([, f]) => f.appProperties?.deleted !== '1').map(([id]) => id);
+  return { total: newest.size + orphans, pending, twins, libraries: libraries.length > 1 ? libraries : [], liveCases, appDataPresent: appData.length > 0 };
 }
 
 /* ------------------------------ one case ------------------------------ */
 
-async function tidyCase(core: DriveCore, deps: TidyDeps, caseId: string): Promise<'done' | 'deferred'> {
+async function tidyCase(core: DriveCore, deps: TidyDeps, caseId: string): Promise<'done' | 'deferred' | 'skip'> {
   const files = await core.listAll({ cc: 'case', caseId }, ITEM_FIELDS);
   let newest: DriveItem | undefined;
   for (const f of files) if (!newest || (Number(f.appProperties?.updatedAt) || 0) > (Number(newest.appProperties?.updatedAt) || 0)) newest = f;
@@ -321,6 +330,8 @@ async function tidyCase(core: DriveCore, deps: TidyDeps, caseId: string): Promis
     if (!deps.libraryRestored) return 'deferred';
     display = { ...display, specialtyId: 'unsorted', specialtyName: core.env.labels().other, provisional: false };
   }
+  // Still unknown after all: it stays under "Other" and is not counted as work (it moves when its specialty becomes known).
+  if (display.specialtyId === 'unsorted' && dir?.appProperties?.sp === 'unsorted' && dir.appProperties.lay === LAYOUT) return 'skip';
   // The case folder: made, renamed or moved as needed (the same code the backup uses), then everything in it put in place.
   const home = await core.ensureCaseDir(caseId, display);
   await normaliseCase(core, caseId, home, display);
@@ -376,12 +387,18 @@ export async function tidyDrive(core: DriveCore, deps: TidyDeps, retireMs: numbe
   let handled = 0;
   let skippedNow = 0;
   let deferred = 0;
+  let ignored = 0;
   for (const caseId of todo) {
     if (handled >= deps.limit) break;
     deps.check();
     try {
-      if ((await tidyCase(core, deps, caseId)) === 'deferred') {
+      const outcome = await tidyCase(core, deps, caseId);
+      if (outcome === 'deferred') {
         deferred++;
+        continue;
+      }
+      if (outcome === 'skip') {
+        ignored++;
         continue;
       }
     } catch (e) {
@@ -399,8 +416,8 @@ export async function tidyDrive(core: DriveCore, deps: TidyDeps, retireMs: numbe
   deps.check();
   await core.sweepRetired(retireMs);
   // Everything that can be done is done, and nothing was left out: only then is the root marked.
-  const finished = todo.length - handled - skippedNow - deferred === 0 && deferred === 0 && skippedNow === 0 && core.env.tidySkip.size === 0;
+  const finished = todo.length - handled - skippedNow - deferred - ignored === 0 && deferred === 0 && skippedNow === 0 && core.env.tidySkip.size === 0;
   const root = await core.findItem(ROOT.props, 'id,appProperties');
   if (todo.length > 0 || root?.appProperties?.layout !== LAYOUT) await finish(core, finished);
-  return { total: scan.total, done, finished, handled };
+  return { total: scan.total, done, finished, handled, liveCaseIds: scan.liveCases, appDataPresent: scan.appDataPresent };
 }

@@ -29,7 +29,7 @@ import {
   backoffMs,
   folderLink,
   makeEnv,
-  newestFirst,
+  bestFirst,
   withTimes,
   mapHttpError,
   mergeSignals,
@@ -142,9 +142,14 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     /** Writes to this file; true when it is the real file (not gone, not in the bin, not kept as an older copy). */
     const write = async (id: string): Promise<boolean> => {
       const item = await this.core.patchContentItem(id, meta, o.content, o.mime);
-      return item !== null && item.appProperties?.cc === o.ident.cc;
+      return item !== null && Object.entries(o.ident).every(([k, v]) => item.appProperties?.[k] === v);
     };
-    const cached = (await this.cache.get(o.key)) ?? o.hint ?? undefined;
+    let cached = await this.cache.get(o.key);
+    // An id the DEVICE remembers (a hint) is checked to be this very file before anything is written through it: a wrong one must never overwrite another picture's file.
+    if (!cached && o.hint) {
+      const item = await this.core.get(o.hint);
+      if (item && Object.entries(o.ident).every(([k, v]) => item.appProperties?.[k] === v)) cached = o.hint;
+    }
     if (cached) {
       if (await write(cached)) {
         await this.cache.set(o.key, cached);
@@ -205,23 +210,31 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
         try {
           const item = await this.core.json<DriveItem>(`${DRIVE_API}/files/${encodeURIComponent(known)}?fields=${encodeURIComponent('id,trashed,appProperties')}`);
           // A remembered id must still be THE root (a retired duplicate root keeps its id but not its tag).
-          if (!item.trashed && item.appProperties?.cc === 'root') return { id: known, created: false, layout: item.appProperties?.layout ?? null };
+          if (!item.trashed && item.appProperties?.cc === 'root') {
+            this.env.rootLive = true;
+            return { id: known, created: false, layout: item.appProperties?.layout ?? null };
+          }
         } catch (e) {
           if (!(e instanceof NotFound)) throw e;
         }
         // Everything remembered below the folder is gone with it.
         await this.cache.clear();
+        this.env.alive.clear();
+        this.env.recreated.clear();
+        this.env.rootLive = false;
       }
       // The root is found by its tag, so renaming or moving it never makes a "new" one (which would send everything again).
       const found = await this.core.findItem(ROOT.props, 'id,appProperties');
       if (found) {
         await this.cache.set(ROOT.key, found.id);
+        this.env.rootLive = true;
         return { id: found.id, created: false, layout: found.appProperties?.layout ?? null };
       }
       const made = await this.core.createFolder(ROOT.name, { ...ROOT.props, ...ROOT.extra }, null);
       const keep = await this.core.settleTwins(ROOT.props, made);
       await this.cache.set(ROOT.key, keep.id);
       this.env.alive.set(keep.id, this.env.now());
+      this.env.rootLive = true;
       if (keep.id === made.id) return { id: keep.id, created: true, layout: LAYOUT };
       return { id: keep.id, created: false, layout: keep.appProperties?.layout ?? null };
     });
@@ -251,7 +264,7 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   async listPhotoFiles(caseId: string, part: PhotoPart): Promise<Map<string, string>> {
     const kind = PART[part].kind;
     const found = new Map<string, string>();
-    const files = newestFirst(await this.core.listAll({ cc: kind, caseId }, withTimes('id,appProperties')));
+    const files = bestFirst(await this.core.listAll({ cc: kind, caseId }, withTimes('id,appProperties')));
     for (const f of files) {
       const photoId = f.appProperties?.photoId;
       // If a picture exists twice, the NEWEST file is the real one.
@@ -288,7 +301,7 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     return { folderId: r.id, recreated };
   }
 
-  async putCase(caseId: string, caseJson: string, meta: { updatedAt: number }, hint?: { folderId?: string | null; expectPhotos?: readonly string[] }, display?: CaseDisplay): Promise<PutCaseResult> {
+  async putCase(caseId: string, caseJson: string, meta: { updatedAt: number }, hint?: { folderId?: string | null; expectPhotos?: readonly { id: string; fileId: string | null }[] }, display?: CaseDisplay): Promise<PutCaseResult> {
     const folderId = (await this.prepare(caseId, display, hint?.folderId, false)).id;
     const fileId = await this.upsert({
       key: `casefile:${caseId}`,
@@ -299,11 +312,47 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
       content: caseJson,
       parent: this.core.backupSpec(caseId),
     });
-    const present = display?.photoNames ? await this.core.syncPhotoNames(caseId, display.photoNames) : null;
-    // Pictures the device believes are in Drive but whose files are gone (deleted by hand, or binned): they must be sent again.
-    const missing = present && hint?.expectPhotos ? hint.expectPhotos.filter((id) => !present.has(id)) : [];
+    const present = display?.photoNames ? await this.core.syncPhotoNames(caseId, display.photoNames, display.photoFacts) : null;
+    // Pictures the device believes were stored earlier but whose files are gone (deleted by hand, or binned): they must be sent again.
+    const missing = present && hint?.expectPhotos?.length ? await this.confirmMissing(caseId, hint.expectPhotos, present) : [];
     // The folder may have been recreated while the file was written (a stale remembered folder).
     return { folderId: (await this.cache.get(`casedir:${caseId}`)) ?? folderId, fileId, recreated: this.env.recreated.delete(caseId), missing };
+  }
+
+  /**
+   * Which of the pictures the device believes are stored are really gone. A search is not proof (it lags behind a fresh upload): a picture
+   * the listing does not show is confirmed by reading its remembered file id, which is strongly consistent: gone or in the bin = missing,
+   * anything else = there. A thumbnail with no remembered id cannot be confirmed and counts as there.
+   */
+  private async confirmMissing(caseId: string, expected: readonly { id: string; fileId: string | null }[], fullListed: Set<string>): Promise<string[]> {
+    const thumbs = new Set((await this.core.listAll({ cc: 'thumb', caseId }, 'id,appProperties')).map((f) => f.appProperties?.photoId ?? ''));
+    const missing: string[] = [];
+    const is = async (id: string | null | undefined, cc: string, photoId: string) => {
+      const item = id ? await this.core.get(id) : null;
+      return !!item && item.appProperties?.cc === cc && item.appProperties.caseId === caseId && item.appProperties.photoId === photoId;
+    };
+    for (const e of expected) {
+      const fullOk = fullListed.has(e.id) || (e.fileId ? await is(e.fileId, 'photo', e.id) : true);
+      const thumbId = thumbs.has(e.id) ? null : await this.cache.get(`thumb:${e.id}`);
+      const thumbOk = thumbs.has(e.id) || !thumbId || (await is(thumbId, 'thumb', e.id));
+      if (!fullOk || !thumbOk) missing.push(e.id);
+    }
+    return missing;
+  }
+
+  async confirmCaseFiles(caseIds: string[]): Promise<{ gone: string[]; unsure: string[] }> {
+    const gone: string[] = [];
+    const unsure: string[] = [];
+    for (const id of caseIds) {
+      const known = await this.cache.get(`casefile:${id}`);
+      if (!known) {
+        unsure.push(id); // nothing remembered to read: a search that did not show it may only be late
+        continue;
+      }
+      const item = await this.core.get(known);
+      if (!item || item.appProperties?.cc !== 'case' || item.appProperties.caseId !== id) gone.push(id);
+    }
+    return { gone, unsure };
   }
 
   async getCase(caseId: string): Promise<unknown | null> {
@@ -340,22 +389,10 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   async deletePhoto(caseId: string, photoId: string, parts: PhotoPart[] = ['full', 'thumb', 'orig']): Promise<void> {
     for (const part of parts) {
       const kind = PART[part].kind;
-      // An older copy of this picture (kept when two devices sent it) is deleted with it: it is the same patient picture.
+      // EVERY file of this picture: the real one, a twin a second device made, and the older copies kept aside (it is one patient picture).
+      for (const f of await this.core.listAll({ cc: kind, caseId, photoId }, 'id')) await this.core.deleteFile(f.id);
       for (const o of await this.core.listAll({ cc: 'superseded', caseId, photoId }, 'id,appProperties')) if (o.appProperties?.was === kind) await this.core.deleteFile(o.id);
-      const key = `${kind}:${photoId}`;
-      const props = { cc: kind, caseId, photoId };
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const id = await this.locate(key, props);
-        if (!id) break;
-        try {
-          await this.core.send(`${DRIVE_API}/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
-          await this.cache.delete(key);
-          break;
-        } catch (e) {
-          if (!(e instanceof NotFound)) throw e;
-          await this.cache.delete(key);
-        }
-      }
+      await this.cache.delete(`${kind}:${photoId}`);
     }
   }
 

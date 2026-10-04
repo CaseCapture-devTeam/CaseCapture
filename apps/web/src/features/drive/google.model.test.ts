@@ -33,6 +33,8 @@ interface MCase {
   uploaded: Set<string>;
   /** Deletions of uploaded pictures the engine has not pushed yet. */
   pendingDeletes: Set<string>;
+  /** Every picture ever deleted on its own (to run those deletions again once a slow index has caught up). */
+  everDeleted: Set<string>;
   backedUp: boolean;
   deleted: boolean;
   exports: Set<string>;
@@ -192,7 +194,7 @@ async function run(seed: number, steps: number, lag = 0) {
     if (rand() < 0.04) devices = [device(), devices[1]!]; // the app restarted on one device: nothing remembered
     if (!c || roll < 0.08) {
       const k = nextId++;
-      const nc: MCase = { id: `case${k}`, patient: `Patient ${k}`, specialty: pick(['ortho', 'endo', 'perio']), photos: [], uploaded: new Set(), pendingDeletes: new Set(), backedUp: false, deleted: false, exports: new Set(), json: '', seq: 0, rev: 0 };
+      const nc: MCase = { id: `case${k}`, patient: `Patient ${k}`, specialty: pick(['ortho', 'endo', 'perio']), photos: [], uploaded: new Set(), pendingDeletes: new Set(), everDeleted: new Set(), backedUp: false, deleted: false, exports: new Set(), json: '', seq: 0, rev: 0 };
       for (let i = 0; i < Math.floor(rand() * 4); i++) nc.photos.push(newPhoto(nc));
       cases.push(nc);
       log.push(`new ${nc.id}`);
@@ -212,7 +214,10 @@ async function run(seed: number, steps: number, lag = 0) {
     } else if (roll < 0.66 && c.photos.length) {
       const gone = pick(c.photos);
       c.photos = c.photos.filter((p) => p !== gone);
-      if (c.uploaded.delete(gone.id)) c.pendingDeletes.add(gone.id);
+      if (c.uploaded.delete(gone.id)) {
+        c.pendingDeletes.add(gone.id);
+        c.everDeleted.add(gone.id);
+      }
       log.push(`delete picture ${gone.id}`);
     } else if (roll < 0.72 && c.photos.length > 1) {
       const [a, b] = [pick(c.photos), pick(c.photos)];
@@ -274,7 +279,7 @@ async function run(seed: number, steps: number, lag = 0) {
     for (const c of live()) await backup(c, devices[1]!);
     for (let i = 0; i < 3; i++) await devices[0]!.tidy!(tidyDeps());
     // A look never deletes pictures: the device that deleted the case runs its deletion again (a picture a slow index hid the first time).
-    for (const k of cases) if (k.deleted && k.backedUp) for (const id of new Set([...k.uploaded, ...k.pendingDeletes])) await devices[0]!.deletePhoto(k.id, id);
+    for (const k of cases) if (k.deleted && k.backedUp) for (const id of new Set([...k.uploaded, ...k.pendingDeletes, ...k.everDeleted])) await devices[0]!.deletePhoto(k.id, id);
     for (const k of cases) if (k.deleted && k.backedUp) checkDeleted(k);
   }
   // At the end, back every case up once more: everything lines up.

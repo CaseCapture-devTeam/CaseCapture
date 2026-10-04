@@ -41,7 +41,7 @@ async function sendAll(p: GoogleDriveProvider, d = display(), stamp = 100, hadPi
     await p.putPhoto('c1', id, 'thumb', blob(`t-${id}`), 'image/jpeg', undefined, { stamp });
     await p.putPhoto('c1', id, 'full', blob(`f-${id}`), 'image/jpeg', undefined, { stamp, name: NAMES[id as 'p1'] });
   }
-  const res = await p.putCase('c1', '{"v":1}', { updatedAt: stamp }, { expectPhotos: ['p1', 'p2'] }, d);
+  const res = await p.putCase('c1', '{"v":1}', { updatedAt: stamp }, { expectPhotos: ['p1', 'p2'].map((id) => ({ id, fileId: drive.live('photo').find((f) => f.appProperties.photoId === id)?.id ?? null })) }, d);
   return { flagged: prep.recreated || res.recreated === true, missing: res.missing ?? [] };
 }
 const expectAllLive = () => {
@@ -334,10 +334,11 @@ describe('N9: smaller things', () => {
   it('a picture whose file was deleted by hand is reported missing, so the engine sends it again; one still there is not', async () => {
     const p = make();
     await sendAll(p);
-    drive.items.delete(drive.live('photo').find((f) => f.appProperties.photoId === 'p2')!.id);
-    const res = await make(new MemoryIdCache()).putCase('c1', '{"v":2}', { updatedAt: 2 }, { expectPhotos: ['p1', 'p2'] }, display());
+    const ids = Object.fromEntries(drive.live('photo').map((f) => [f.appProperties.photoId!, f.id]));
+    drive.items.delete(ids.p2!);
+    const res = await make(new MemoryIdCache()).putCase('c1', '{"v":2}', { updatedAt: 2 }, { expectPhotos: [{ id: 'p1', fileId: ids.p1! }, { id: 'p2', fileId: ids.p2! }] }, display());
     expect(res.missing).toEqual(['p2']);
-    const none = await make(new MemoryIdCache()).putCase('c1', '{"v":3}', { updatedAt: 3 }, { expectPhotos: ['p1'] }, display());
+    const none = await make(new MemoryIdCache()).putCase('c1', '{"v":3}', { updatedAt: 3 }, { expectPhotos: [{ id: 'p1', fileId: ids.p1! }] }, display());
     expect(none.missing).toEqual([]);
   });
 
