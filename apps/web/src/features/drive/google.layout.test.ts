@@ -389,3 +389,27 @@ describe('the cost of a normal backup, in Drive requests', () => {
     expect(drive.log.length).toBeLessThan(60);
   });
 });
+
+describe('the cost of the first backup of a case in a NEW session (remembered ids are checked once)', () => {
+  it('a case already in Drive, backed up by a fresh session that remembers its ids: the folders are each checked once (about 2 reads more), then it is as cheap as before', async () => {
+    const names = { p1: '01 A', p2: '02 B' };
+    const cache = new MemoryIdCache();
+    const first = new GoogleDriveProvider({ getToken: async () => 'tok', cache, fetch: drive.fetch as typeof fetch, sleep: async () => undefined });
+    await first.prepareCase('c1', disp({ photoNames: names }));
+    for (const p of ['p1', 'p2']) await first.putPhoto('c1', p, 'full', blob(2), 'image/jpeg', undefined, { name: names[p as 'p1']! });
+    await first.putCase('c1', '{}', { updatedAt: 1 }, undefined, disp({ photoNames: names }));
+    // A new session (the app was reopened): same remembered ids, nothing verified yet.
+    const next = new GoogleDriveProvider({ getToken: async () => 'tok', cache, fetch: drive.fetch as typeof fetch, sleep: async () => undefined });
+    drive.log.length = 0;
+    await next.prepareCase('c1', disp({ photoNames: names }), { hadPictures: true });
+    await next.putCase('c1', '{"v":2}', { updatedAt: 2 }, undefined, disp({ photoNames: names }));
+    console.info(`a changed case, first backup of the session: ${drive.log.length} requests (${drive.log.filter((c) => c.method !== 'GET').length} writes)`);
+    expect(drive.log.length).toBeLessThanOrEqual(6);
+    expect(drive.log.filter((c) => c.method !== 'GET')).toHaveLength(1);
+    // The same case again in this session: back to the cheap path.
+    drive.log.length = 0;
+    await next.prepareCase('c1', disp({ photoNames: names }), { hadPictures: true });
+    await next.putCase('c1', '{"v":3}', { updatedAt: 3 }, undefined, disp({ photoNames: names }));
+    expect(drive.log.length).toBeLessThanOrEqual(4);
+  });
+});
