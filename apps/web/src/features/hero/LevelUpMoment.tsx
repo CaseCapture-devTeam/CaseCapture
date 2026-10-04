@@ -1,11 +1,16 @@
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { LEVEL_IDS } from '@casecapture/shared';
 import { kvGet, kvSet } from '@/storage/db';
 import { useAppConfig } from '@/features/appconfig/store';
 import { celebrate, markLevelCelebrated } from '@/features/engagement/celebrate';
 import { haptic } from '@/features/engagement/haptics';
+import { InviteDialogHost } from '@/features/referral/InviteDialogHost';
+import { openInviteDialog } from '@/features/referral/inviteDialogStore';
+import { useInviteOffer } from '@/features/referral/useInviteOffer';
 import { GiftRow } from './GiftRow';
+import { HeroAction } from './HeroAction';
 import type { LevelModel } from './heroModel';
 import type { UnseenGifts } from './rewardSignals';
 
@@ -62,7 +67,26 @@ export function useLevelUp(level: LevelModel | null): LevelUp | null {
   return { id: level.id, name: level.name, dismiss: () => void kvSet(LEVEL_SEEN_KEY, level.id).catch(() => undefined) };
 }
 
-/** The level-up panel inside the rewards box ("You reached Silver", the gift, Got it); see `GiftRow`. */
+/**
+ * The level-up panel inside the rewards box ("You reached Silver", the gift, Got it); see `GiftRow`. When invites are on, an Invite button sits beside
+ * Got it (which stays the primary action): a level-up is a happy moment to tell a colleague. It opens the shared invite pop-up; it is just "Invite +2"
+ * (the owner's number, like the chip on a phone), because the pop-up is where it says WHEN the inviter's cases arrive.
+ */
 export function LevelUpMoment({ levelUp, gifts, onGotIt }: { levelUp: LevelUp; gifts: UnseenGifts; onGotIt: () => void }) {
-  return <GiftRow gifts={gifts} onGotIt={onGotIt} levelUp={{ id: levelUp.id, name: levelUp.name }} />;
+  return <GiftRow gifts={gifts} onGotIt={onGotIt} levelUp={{ id: levelUp.id, name: levelUp.name }} secondary={<LevelUpInvite />} />;
+}
+
+function LevelUpInvite() {
+  const { t } = useTranslation();
+  const offer = useInviteOffer();
+  if (!offer) return null;
+  const name = offer.credits > 0 ? t('invite.headline', { count: offer.credits }) : t('invite.title');
+  return (
+    <>
+      <HeroAction tone="onGold" testId="level-up-invite" ariaLabel={name} haspopup onClick={openInviteDialog}>
+        {offer.credits > 0 ? t('invite.chipMini', { count: offer.credits }) : t('invite.chipMiniPlain')}
+      </HeroAction>
+      <InviteDialogHost data={offer.data} />
+    </>
+  );
 }

@@ -1,9 +1,12 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Plus, Ticket, TriangleAlert } from 'lucide-react';
+import { ChevronRight, Gift, Plus, Ticket, TriangleAlert } from 'lucide-react';
 import { cx } from '@/ui/primitives';
+import { InviteDialogHost } from '@/features/referral/InviteDialogHost';
+import { openInviteDialog } from '@/features/referral/inviteDialogStore';
+import type { InviteOffer } from '@/features/referral/useInviteOffer';
 import { BalanceDetailsDialog } from './BalanceDetailsDialog';
-import type { DetailPart, HeroModel } from './heroModel';
+import { isLowBalance, type DetailPart, type HeroModel } from './heroModel';
 
 export const shortDate = (iso: string, lang: string): string => {
   const d = new Date(iso);
@@ -43,8 +46,31 @@ export function useBalanceValue(model: HeroModel): string {
  * from ("Plan 0 of 5 · ends 30 Oct · Credits 12") is not drawn: it stays for screen readers (the button's description). No bar. Exactly one case, or none, turns the number amber (a filled amber chip with the dark on-reward text,
  * which keeps its contrast on both ends of the gradient). `compact` = phones. `onSeePlans` is the Plans page's own scroll (the pop-up's
  * "See plans" goes to the Plans page from anywhere else).
+ *
+ * With `card` (768px and wider) it is the BALANCE CARD of the action column instead of a row: the same frosted look as the loyalty card, the small
+ * name, the bigger number (still the button that opens the pop-up) and, under it, the two ways to get more cases. Normally a caption ("Get more
+ * cases") over two equal buttons side by side: Add cases (white) and Invite with its prize under it (reward gold). When the balance is low
+ * (`isLowBalance`) Invite moves ABOVE Add cases, takes the full width, glows softly and says "Invite a colleague, +2 free"; Add cases sits under it,
+ * also full width. Without an `offer` (invites off, or the data is not there) Add cases takes the whole width and nothing talks about inviting. The prize
+ * is always the owner's own number (`offer.credits`). The card draws the invite pop-up (an `InviteDialogHost`) so its button always has one to open.
  */
-export function BalanceRow({ model, compact, pulse, onAdd, onSeePlans }: { model: HeroModel; compact: boolean; pulse: boolean; onAdd: () => void; onSeePlans?: () => void }) {
+export function BalanceRow({
+  model,
+  compact,
+  pulse,
+  onAdd,
+  onSeePlans,
+  card = false,
+  offer = null,
+}: {
+  model: HeroModel;
+  compact: boolean;
+  pulse: boolean;
+  onAdd: () => void;
+  onSeePlans?: () => void;
+  card?: boolean;
+  offer?: InviteOffer | null;
+}) {
   const { t } = useTranslation();
   const nameId = useId();
   const nextId = useId();
@@ -57,55 +83,80 @@ export function BalanceRow({ model, compact, pulse, onAdd, onSeePlans }: { model
   const empty = model.totalTone === 'empty';
   const next = t(`hero.nextUses.${model.next ?? 'none'}`);
 
-  return (
-    <div data-testid="hero-balance" data-tone={model.totalTone} role="group" aria-labelledby={nameId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
-      <div className="min-w-0">
-        {/* The name of the row, drawn small above the number (icon + words). It names the group; the button's own name already says it, so it is not read a second time. */}
-        <p id={nameId} aria-hidden="true" data-testid="hero-label" className="flex items-center gap-1.5 text-[13px] font-semibold leading-tight sm:text-[13.5px]">
-          <Ticket className="size-3.5 shrink-0" aria-hidden />
-          {t('hero.balance.label')}
-        </p>
-        {/* Not drawn, but read: where the number comes from, and which source the next case uses. */}
-        <p id={detailId} className="sr-only" data-testid="hero-detail" dir="auto">
-          {detail}
-        </p>
-        <p id={nextId} className="sr-only" data-testid="hero-next-uses">
-          {next}
-        </p>
-        <button
-          type="button"
-          data-testid="balance-details"
-          aria-haspopup="dialog"
-          aria-label={t('hero.details.open', { value })}
-          aria-describedby={`${detailId} ${nextId}`}
-          onClick={() => setOpen(true)}
+  const numberBlock = (
+    <div className="min-w-0">
+      {/* The name of the row, drawn small above the number (icon + words). It names the group; the button's own name already says it, so it is not read a second time. */}
+      <p id={nameId} aria-hidden="true" data-testid="hero-label" className="flex items-center gap-1.5 text-[13px] font-semibold leading-tight sm:text-[13.5px]">
+        <Ticket className="size-3.5 shrink-0" aria-hidden />
+        {t('hero.balance.label')}
+      </p>
+      {/* Not drawn, but read: where the number comes from, and which source the next case uses. */}
+      <p id={detailId} className="sr-only" data-testid="hero-detail" dir="auto">
+        {detail}
+      </p>
+      <p id={nextId} className="sr-only" data-testid="hero-next-uses">
+        {next}
+      </p>
+      <button
+        type="button"
+        data-testid="balance-details"
+        aria-haspopup="dialog"
+        aria-label={t('hero.details.open', { value })}
+        aria-describedby={`${detailId} ${nextId}`}
+        onClick={() => setOpen(true)}
+        className={cx(
+          'relative -ms-1.5 inline-flex min-h-11 max-w-full items-center gap-1 rounded-xl ps-1.5 pe-1 text-start',
+          'transition-[background-color,transform] duration-150 hover:bg-white/10 active:translate-y-px',
+        )}
+      >
+        <span
+          dir="auto"
+          data-testid="hero-total"
+          data-pulse={pulse ? '' : undefined}
           className={cx(
-            'relative -ms-1.5 inline-flex min-h-11 max-w-full items-center gap-1 rounded-xl ps-1.5 pe-1 text-start',
-            'transition-[background-color,transform] duration-150 hover:bg-white/10 active:translate-y-px',
+            'tnum inline-flex max-w-full items-center gap-1.5 font-bold leading-tight tracking-[-0.02em]',
+            compact ? 'text-[24px]' : card ? 'text-[32px]' : 'text-[28px]',
+            // Amber is a filled chip with the dark on-reward text: it keeps its contrast on both ends of the gradient (amber text would not).
+            amber && cx('rounded-lg bg-reward px-2 py-px text-on-reward', compact ? '!text-[20px]' : card ? '!text-[28px]' : '!text-[24px]'),
+            pulse && 'hero-pulse',
           )}
         >
-          <span
-            dir="auto"
-            data-testid="hero-total"
-            data-pulse={pulse ? '' : undefined}
-            className={cx(
-              'tnum inline-flex max-w-full items-center gap-1.5 font-bold leading-tight tracking-[-0.02em]',
-              compact ? 'text-[24px]' : 'text-[28px]',
-              // Amber is a filled chip with the dark on-reward text: it keeps its contrast on both ends of the gradient (amber text would not).
-              amber && cx('rounded-lg bg-reward px-2 py-px text-on-reward', compact ? '!text-[20px]' : '!text-[24px]'),
-              pulse && 'hero-pulse',
-            )}
-          >
-            {empty && <TriangleAlert className="size-[18px] shrink-0" aria-hidden />}
-            <span className="min-w-0 break-words">{value}</span>
-          </span>
-          <ChevronRight className="size-[18px] shrink-0 opacity-80 rtl:-scale-x-100" aria-hidden />
-        </button>
-        {/* The balance changing (an export used a case, a recharge added some) is announced politely; the button's own name does not speak up by itself. */}
-        <span className="sr-only" aria-live="polite" aria-atomic="true" data-testid="hero-total-live">
-          {value}
+          {empty && <TriangleAlert className="size-[18px] shrink-0" aria-hidden />}
+          <span className="min-w-0 break-words">{value}</span>
         </span>
+        <ChevronRight className="size-[18px] shrink-0 opacity-80 rtl:-scale-x-100" aria-hidden />
+      </button>
+      {/* The balance changing (an export used a case, a recharge added some) is announced politely; the button's own name does not speak up by itself. */}
+      <span className="sr-only" aria-live="polite" aria-atomic="true" data-testid="hero-total-live">
+        {value}
+      </span>
+    </div>
+  );
+  const dialog = <BalanceDetailsDialog open={open} onOpenChange={setOpen} model={model} onAdd={onAdd} {...(onSeePlans ? { onSeePlans } : {})} />;
+
+  if (card) {
+    const low = isLowBalance(model);
+    return (
+      <div
+        data-testid="hero-balance"
+        data-layout="card"
+        data-tone={model.totalTone}
+        data-low={low ? '' : undefined}
+        role="group"
+        aria-labelledby={nameId}
+        className="flex min-h-[10.5rem] min-w-0 flex-1 flex-col justify-center gap-3.5 rounded-xl bg-rail/45 p-4 ring-1 ring-white/20"
+      >
+        {numberBlock}
+        <CardActions unlimited={unlimited} low={low} offer={offer} onAdd={onAdd} />
+        {dialog}
+        {offer && <InviteDialogHost data={offer.data} />}
       </div>
+    );
+  }
+
+  return (
+    <div data-testid="hero-balance" data-tone={model.totalTone} role="group" aria-labelledby={nameId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+      {numberBlock}
       {!unlimited && (
         <button
           type="button"
@@ -120,7 +171,81 @@ export function BalanceRow({ model, compact, pulse, onAdd, onSeePlans }: { model
           {t('addCases.cta')}
         </button>
       )}
-      <BalanceDetailsDialog open={open} onOpenChange={setOpen} model={model} onAdd={onAdd} {...(onSeePlans ? { onSeePlans } : {})} />
+      {dialog}
+    </div>
+  );
+}
+
+const CARD_BUTTON = 'transition-[background-color,transform,filter] duration-150 active:translate-y-px';
+
+/** The two ways to get more cases in the balance card; see `BalanceRow`. */
+function CardActions({ unlimited, low, offer, onAdd }: { unlimited: boolean; low: boolean; offer: InviteOffer | null; onAdd: () => void }) {
+  const { t } = useTranslation();
+  const add = (
+    <button
+      type="button"
+      data-testid="balance-add"
+      onClick={onAdd}
+      className={cx('inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-[14px] font-semibold text-rail shadow-sm hover:bg-white/90', CARD_BUTTON)}
+    >
+      <Plus className="size-4 shrink-0" aria-hidden />
+      <span className="min-w-0">{t('addCases.cta')}</span>
+    </button>
+  );
+  if (!offer) return unlimited ? null : add;
+
+  const prize = offer.credits > 0 ? t('rewards.row.free', { count: offer.credits }) : null;
+  // The same names the chip uses: the owner's number, never "get 0 free cases".
+  const name = offer.credits > 0 ? t('invite.headline', { count: offer.credits }) : t('invite.title');
+  const invite = (variant: 'low' | 'side') =>
+    variant === 'low' ? (
+      <button
+        type="button"
+        data-testid="balance-invite"
+        data-low=""
+        aria-haspopup="dialog"
+        onClick={openInviteDialog}
+        className={cx('invite-chip inline-flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-xl bg-grad-reward px-3 py-2 text-center text-[14px] font-bold leading-snug text-on-reward shadow-sm hover:brightness-105 active:brightness-95', CARD_BUTTON)}
+      >
+        <span className="invite-chip-shine" aria-hidden />
+        <Gift className="relative size-4 shrink-0" aria-hidden />
+        <span className="relative min-w-0">{offer.credits > 0 ? t('rewards.card.inviteLow', { count: offer.credits }) : t('rewards.card.inviteLowPlain')}</span>
+      </button>
+    ) : (
+      <button
+        type="button"
+        data-testid="balance-invite"
+        aria-haspopup="dialog"
+        aria-label={name}
+        onClick={openInviteDialog}
+        className={cx('inline-flex min-h-11 w-full select-none flex-col items-center justify-center rounded-xl bg-grad-reward px-3 py-1.5 text-center leading-tight text-on-reward shadow-sm hover:brightness-105 active:brightness-95', CARD_BUTTON)}
+      >
+        <span className="text-[14px] font-bold">{t('rewards.card.invite')}</span>
+        {prize && (
+          <span data-testid="balance-invite-prize" className="text-[12px] font-semibold">
+            {prize}
+          </span>
+        )}
+      </button>
+    );
+
+  // An unlimited plan has nothing to add; inviting is still the one thing to offer.
+  if (unlimited) return invite('side');
+  if (low) return (
+    <div data-testid="balance-actions" data-order="invite-first" className="flex flex-col gap-2">
+      {invite('low')}
+      {add}
+    </div>
+  );
+  return (
+    <div data-testid="balance-actions" className="flex flex-col gap-2">
+      <p data-testid="balance-caption" className="text-[12.5px] font-medium leading-tight opacity-90">
+        {t('rewards.card.caption')}
+      </p>
+      <div className="grid grid-cols-2 items-stretch gap-2 [&>button]:h-full">
+        {add}
+        {invite('side')}
+      </div>
     </div>
   );
 }

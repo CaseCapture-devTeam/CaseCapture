@@ -17,6 +17,7 @@ import {
 import { saveAllToFolder, type GeneratedFile } from '@/features/export/generate';
 import { Button, Card, IconButton, SectionTitle, cx } from '@/ui/primitives';
 import { Menu, type MenuItem } from '@/ui/overlays';
+import { ExportInviteLine } from './ExportInvite';
 import { HtmlViewer } from './HtmlViewer';
 
 const FORMAT_ICON: Record<OutputFormat | 'image', typeof Presentation> = { pptx: Presentation, pdf: FileText, html: Globe, image: ImageIcon };
@@ -50,13 +51,15 @@ export interface ExportResultsProps {
   rowExtra?: (file: ResultFile) => ReactNode;
   /** The browser, replaced in tests. */
   env?: DeliverEnv;
+  /** Offer the calm "Invite a colleague" line under the files (a real export; left out on the check page). It draws nothing when invites are off or it was closed in the last 7 days. */
+  inviteOffer?: boolean;
 }
 
 /**
  * The finished files: per file one clear row with ONE main button chosen for this device (see `STRATEGIES` in deliver.ts), a "More"
  * menu with the other ways, and a line under it that says what happened. Nothing is counted as shared before it really was.
  */
-export function ExportResults({ files, c, drive, onDelivered, restored, stale, memoryOnly, title, rowExtra, env }: ExportResultsProps) {
+export function ExportResults({ files, c, drive, onDelivered, restored, stale, memoryOnly, title, rowExtra, env, inviteOffer = false }: ExportResultsProps) {
   const { t } = useTranslation();
   const platform = useMemo(() => detectPlatform(env), [env]);
   const [status, setStatus] = useState<Record<string, DeliverResult>>({});
@@ -192,6 +195,7 @@ export function ExportResults({ files, c, drive, onDelivered, restored, stale, m
           </p>
         </>
       )}
+      {inviteOffer && <ExportInviteLine />}
       <HtmlViewer file={viewing} onClose={() => setViewing(null)} />
     </Card>
   );

@@ -35,7 +35,8 @@ describe('the phone status cluster: every page of the app shell has a home for i
     expect(hero).toContain('<BrandLogo variant="full" tone="onDark"');
     expect(hero).not.toContain('<BrandLogo variant="mark"');
     expect(hero.indexOf('<PhoneStatus')).toBeGreaterThan(hero.indexOf('<BrandLogo variant="full"'));
-    expect(hero.indexOf('data-testid="hero-name"')).toBeGreaterThan(hero.indexOf('<PhoneStatus'));
+    // On a phone (the last of the two layouts in the file) the name comes under the first row.
+    expect(hero.lastIndexOf('data-testid="hero-name"')).toBeGreaterThan(hero.indexOf('<PhoneStatus'));
   });
 
   it('Cases, Settings, Plans and the export check use the page header, which carries the cluster at the end of its title row', () => {

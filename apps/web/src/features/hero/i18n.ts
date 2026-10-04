@@ -110,6 +110,24 @@ const en = {
     cases_other: '+{{count}} cases',
   },
   levelUp: { title: 'You reached {{name}}' },
+  // The wide balance card: a caption over the two ways to get more cases, and the Invite button's wording when the balance is low.
+  card: {
+    caption: 'Get more cases',
+    invite: 'Invite',
+    inviteLow: 'Invite a colleague, +{{count}} free',
+    inviteLowPlain: 'Invite a colleague',
+  },
+  // The invite offered at three calm moments. The inviter's cases arrive when the colleague registers, exports a first case or pays
+  // (the owner's choice), so each line names that moment: `when` is "they register" / "they export their first case" / "they make their first payment".
+  inviteMoment: {
+    afterExport_one: 'Happy with it? Invite a colleague. You get {{count}} free case when {{when}}.',
+    afterExport_other: 'Happy with it? Invite a colleague. You get {{count}} free cases when {{when}}.',
+    afterExportPlain: 'Happy with it? Invite a colleague to CaseCapture.',
+    hide: 'Hide this suggestion for 7 days',
+    quotaTitle: 'Or get free cases',
+    quota_one: 'Invite a colleague. You get {{count}} free case when {{when}}.',
+    quota_other: 'Invite a colleague. You get {{count}} free cases when {{when}}.',
+  },
   reason: {
     streak: 'For keeping your streak going',
     weekly: 'You reached this week’s goal',
@@ -279,6 +297,31 @@ const ar = {
     cases_other: '+{{count}} حالة',
   },
   levelUp: { title: 'وصلت إلى {{name}}' },
+  // بطاقة الرصيد في الشاشات الواسعة: عنوان فوق طريقتي الحصول على حالات أكثر، وصياغة زر الدعوة عندما يكون الرصيد منخفضًا.
+  card: {
+    caption: 'احصل على المزيد من الحالات',
+    invite: 'ادعُ',
+    inviteLow: 'ادعُ زميلًا، +{{count}} مجانًا',
+    inviteLowPlain: 'ادعُ زميلًا',
+  },
+  // الدعوة في ثلاث لحظات هادئة. تصلك حالاتك عندما يسجّل زميلك أو يصدّر أول حالة أو يدفع (حسب اختيار المالك)، فكل سطر يذكر تلك اللحظة.
+  inviteMoment: {
+    afterExport_zero: 'سعيد بالنتيجة؟ ادعُ زميلًا. تحصل على {{count}} حالة مجانية عندما {{when}}.',
+    afterExport_one: 'سعيد بالنتيجة؟ ادعُ زميلًا. تحصل على حالة مجانية واحدة عندما {{when}}.',
+    afterExport_two: 'سعيد بالنتيجة؟ ادعُ زميلًا. تحصل على حالتين مجانيتين عندما {{when}}.',
+    afterExport_few: 'سعيد بالنتيجة؟ ادعُ زميلًا. تحصل على {{count}} حالات مجانية عندما {{when}}.',
+    afterExport_many: 'سعيد بالنتيجة؟ ادعُ زميلًا. تحصل على {{count}} حالة مجانية عندما {{when}}.',
+    afterExport_other: 'سعيد بالنتيجة؟ ادعُ زميلًا. تحصل على {{count}} حالة مجانية عندما {{when}}.',
+    afterExportPlain: 'سعيد بالنتيجة؟ ادعُ زميلًا إلى كيس كابتشر.',
+    hide: 'إخفاء هذا الاقتراح لمدة 7 أيام',
+    quotaTitle: 'أو احصل على حالات مجانية',
+    quota_zero: 'ادعُ زميلًا. تحصل على {{count}} حالة مجانية عندما {{when}}.',
+    quota_one: 'ادعُ زميلًا. تحصل على حالة مجانية واحدة عندما {{when}}.',
+    quota_two: 'ادعُ زميلًا. تحصل على حالتين مجانيتين عندما {{when}}.',
+    quota_few: 'ادعُ زميلًا. تحصل على {{count}} حالات مجانية عندما {{when}}.',
+    quota_many: 'ادعُ زميلًا. تحصل على {{count}} حالة مجانية عندما {{when}}.',
+    quota_other: 'ادعُ زميلًا. تحصل على {{count}} حالة مجانية عندما {{when}}.',
+  },
   reason: {
     streak: 'لأنك واصلت سلسلتك',
     weekly: 'بلغت هدف هذا الأسبوع',

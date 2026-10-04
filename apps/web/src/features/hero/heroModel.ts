@@ -318,3 +318,10 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
     nextReward: pickNextReward({ level, weekly, streak, medals: badges, invite: input.celebrations ? (input.invite ?? null) : null }),
   };
 }
+
+/**
+ * Is the balance low enough that the box should nudge the dentist to get more cases (the wide balance card moves its Invite button up)?
+ * It is the box's own "running out" signal: the number's amber tone (exactly one case left, or none) or nothing covering the next case.
+ * An unlimited plan is never low.
+ */
+export const isLowBalance = (model: HeroModel): boolean => model.total !== 'unlimited' && (model.totalTone !== 'normal' || model.next === null);

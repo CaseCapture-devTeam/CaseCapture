@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Gift, Trophy } from 'lucide-react';
 import { levelNameOf } from '@/features/engagement/levels';
@@ -25,22 +26,26 @@ export function useReasonText() {
  *
  * With `levelUp` it is the level-up moment: the same panel with a title ("You reached Silver") above the gifts; the level's own gift line is not repeated
  * (the title says it), the total still counts it. A level reached without a gift is just the title and Got it.
+ * `secondary` is a second button beside Got it (the level-up's Invite); Got it stays the primary action, last in the row.
  */
-export function GiftRow({ gifts, onGotIt, levelUp }: { gifts: UnseenGifts; onGotIt: () => void; levelUp?: { id: string; name: string } }) {
+export function GiftRow({ gifts, onGotIt, levelUp, secondary }: { gifts: UnseenGifts; onGotIt: () => void; levelUp?: { id: string; name: string }; secondary?: ReactNode }) {
   const { t } = useTranslation();
   const reason = useReasonText();
   const lines = levelUp ? gifts.lines.filter((g) => !(g.reason === 'level' && g.levelId === levelUp.id)) : gifts.lines;
   const hasGifts = gifts.total > 0;
   return (
     <div role="status" data-testid={levelUp ? 'level-up' : 'gift-row'} className="relative mb-3 rounded-lg bg-grad-reward p-2.5 text-on-reward">
-      <div className="flex items-center justify-between gap-2">
-        <p className="flex min-w-0 items-center gap-2 text-[14px] font-bold">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+        <p className="flex min-w-0 flex-1 basis-32 items-center gap-2 text-[14px] font-bold">
           {levelUp ? <Trophy className="size-4 shrink-0" aria-hidden /> : <Gift className="size-4 shrink-0" aria-hidden />}
           {levelUp ? <span data-testid="level-up-title">{t('rewards.levelUp.title', { name: levelUp.name })}</span> : <span data-testid="gift-total">{t('hero.giftTotal', { count: gifts.total })}</span>}
         </p>
-        <HeroAction tone="solid" testId="gift-got-it" onClick={onGotIt}>
-          {t('hero.gotIt')}
-        </HeroAction>
+        <div className="flex shrink-0 items-center gap-2">
+          {secondary}
+          <HeroAction tone="solid" testId="gift-got-it" onClick={onGotIt}>
+            {t('hero.gotIt')}
+          </HeroAction>
+        </div>
       </div>
       {levelUp && hasGifts && (
         <p className="mt-1 flex items-center gap-2 text-[13.5px] font-bold">

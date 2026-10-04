@@ -10,6 +10,7 @@ import { useAppConfig } from '@/features/appconfig/store';
 import { useBilling } from '@/features/billing/store';
 import { billingApi } from '@/features/billing/api';
 import { useReferral } from '@/features/referral/store';
+import { useInviteDialog } from '@/features/referral/inviteDialogStore';
 import { useNewCase } from '@/features/cases/newCase';
 import { useSettings } from '@/app/stores';
 import { weekKey, WEEKS_KEY } from '@/features/engagement/weekStreak';
@@ -622,6 +623,85 @@ describe('the gift history pop-up', () => {
     expect(rows[0]).toContain('+حالتان');
     expect(rows[1]).toContain('+5 حالات');
     expect(rows[2]).toContain('+11 حالة');
+    await i18n.changeLanguage('en');
+  });
+});
+
+describe('the level-up moment: Invite beside Got it', () => {
+  const reach = async () => {
+    await kvSet(LEVEL_SEEN_KEY, 'bronze');
+    setup({ level: level('silver', 26, { ...GOLD_NEXT }) });
+    useBilling.setState({ notifications: [{ id: 'lv', type: 'level_reached', data: { level: 'silver', giftCredits: 2 }, readAt: null, createdAt: new Date(Date.now() - 60_000).toISOString() }] as never });
+    await render();
+  };
+
+  it('has an Invite button next to Got it; Got it stays the primary (navy, last) action', async () => {
+    await reach();
+    const invite = $('[data-testid="level-up-invite"]') as HTMLButtonElement;
+    const gotIt = $('[data-testid="gift-got-it"]') as HTMLButtonElement;
+    expect(invite).not.toBeNull();
+    expect(invite.textContent).toBe('Invite +2'); // the owner's number, the same wording as the chip on a phone
+    expect(invite.getAttribute('aria-label')).toBe('Invite a colleague, get 2 free cases');
+    expect(invite.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(invite.parentElement).toBe(gotIt.parentElement);
+    expect(invite.compareDocumentPosition(gotIt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // Got it is last
+    expect(gotIt.getAttribute('data-pill')).toBe('solid'); // the strong one
+    expect(invite.getAttribute('data-pill')).toBe('onGold'); // the quiet one
+    expect(invite.className).toContain('after:-inset-y-2'); // the 28px pill keeps a 44px touch area
+  });
+
+  it('opens the one invite pop-up without taking the moment away, and Got it still dismisses it', async () => {
+    await reach();
+    await click($('[data-testid="level-up-invite"]'));
+    await settle(200);
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
+    expect($('[data-testid="level-up"]')).not.toBeNull();
+    useInviteDialog.getState().set(false);
+    await settle(200);
+    await click($('[data-testid="gift-got-it"]'));
+    await settle();
+    expect($('[data-testid="level-up"]')).toBeNull();
+  });
+
+  it('is not there when invites are off, or the data has not loaded', async () => {
+    for (const patch of [{ data: { ...READY, enabled: false }, state: 'ready' as const }, { data: null, state: 'loading' as const }]) {
+      useReferral.setState(patch);
+      await reach();
+      expect($('[data-testid="level-up"]')).not.toBeNull();
+      expect($('[data-testid="level-up-invite"]')).toBeNull();
+      expect($('[data-testid="gift-got-it"]')).not.toBeNull();
+      await act(async () => root?.unmount());
+      host!.remove();
+      root = host = null;
+    }
+  });
+
+  it('is just "Invite" when there is nothing in it for the inviter, and not shown on a plain gift row', async () => {
+    useReferral.setState({ data: { ...READY, inviterCredits: 0 } });
+    await reach();
+    expect($('[data-testid="level-up-invite"]')!.textContent).toBe('Invite');
+    expect($('[data-testid="level-up-invite"]')!.getAttribute('aria-label')).toBe('Invite a colleague');
+    await act(async () => root?.unmount());
+    host!.remove();
+    root = host = null;
+    useReferral.setState({ data: READY });
+    await kvSet(LEVEL_SEEN_KEY, 'silver');
+    setup({ level: level('silver', 26, { ...GOLD_NEXT }) });
+    useBilling.setState({ notifications: [{ id: 'g1', type: 'referral_reward', data: { role: 'inviter', credits: 2, amount: 1000, trigger: 'first_export' }, readAt: null, createdAt: new Date(Date.now() - 60_000).toISOString() }] as never });
+    await render();
+    expect($('[data-testid="gift-row"]')).not.toBeNull();
+    expect($('[data-testid="level-up-invite"]')).toBeNull();
+  });
+
+  it('works in Arabic, on a phone too (open row: the moment is in the card)', async () => {
+    await i18n.changeLanguage('ar');
+    mockMedia({ phone: true });
+    await reach();
+    const invite = $('[data-testid="level-up-invite"]')!;
+    expect(invite.textContent).toBe('ادعُ +2');
+    expect(invite.getAttribute('aria-label')).toBe(i18n.t('invite.headline', { count: 2 }));
+    expect($('[data-testid="level-up"]')!.contains(invite)).toBe(true);
     await i18n.changeLanguage('en');
   });
 });
