@@ -35,7 +35,7 @@ import { QuotaChip } from '@/features/sync/QuotaChip';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { useDriveExport } from '@/features/drive/ExportToDrive';
-import { exportsReadyNow, loadExportRecord, useExportRecords } from '@/features/drive/exports';
+import { exportsReadyNow, folderUrl, loadExportRecord, useExportRecords } from '@/features/drive/exports';
 import { useDriveAvailable } from '@/features/drive/available';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { resolveOutput, useDesignAccess, watermarkFor, type DesignKey } from '@/features/content/access';
@@ -111,6 +111,8 @@ export function ExportStep() {
   const driveExport = useDriveExport();
   const driveAvailable = useDriveAvailable();
   const driveRecord = useExportRecords((s) => s.records[c.id] ?? null);
+  // The case's folder in Drive: where its files were saved, or (without a save yet) where its backup is.
+  const driveFolderLink = driveRecord?.folderLink ?? (c.driveFolderId ? folderUrl(c.driveFolderId) : null);
   // The files were kept while the dentist went to Google to connect Drive, and are back.
   const [restoredFiles, setRestoredFiles] = useState(false);
   // What the case looked like when the files on screen were made (to say "made before your last changes"), and whether the device could keep them.
@@ -892,8 +894,8 @@ export function ExportStep() {
             <InviteChip />
           </div>
           {/* This case already has a folder in Google Drive from an earlier save. */}
-          {driveAvailable && driveRecord && !results && (
-            <Button variant="ghost" className="self-center" icon={<FolderOpen className="size-4" aria-hidden />} onClick={() => openDriveFolder(driveRecord.folderLink)}>
+          {driveAvailable && driveFolderLink && !results && (
+            <Button variant="ghost" className="self-center" icon={<FolderOpen className="size-4" aria-hidden />} onClick={() => openDriveFolder(driveFolderLink)}>
               {t('drive.export.openFolderItem')}
             </Button>
           )}

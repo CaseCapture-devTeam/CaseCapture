@@ -60,24 +60,25 @@ describe('DriveCard: saving exported files', () => {
     for (const status of ['disconnected', 'idle'] as const) {
       setDrive(status);
       await render();
-      expect(text()).toContain('it backs up your cases automatically, and it saves exported files to a folder per patient when you choose');
+      expect(text()).toContain('it backs up your cases automatically, and it keeps the files you export for each patient in that patient');
+      expect(text()).toContain('CaseCapture › specialty › patient');
       await act(async () => root!.unmount());
       host!.remove();
     }
   });
 
-  it('connected: "Save every export to Google Drive automatically" is OFF by default, and the choice is kept', async () => {
+  it('connected: "Save every export to Google Drive automatically" is ON by default, and a switch-off is kept', async () => {
     setDrive('idle');
     await render();
     expect(text()).toContain('Save every export to Google Drive automatically');
-    expect(toggle().getAttribute('aria-checked')).toBe('false');
-    await act(async () => toggle().click());
     expect(toggle().getAttribute('aria-checked')).toBe('true');
-    expect(useSettings.getState().driveSaveExports).toBe(true);
-    await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
-    expect(((await db.kv.get('settings'))?.value as { driveSaveExports?: boolean }).driveSaveExports).toBe(true);
     await act(async () => toggle().click());
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
     expect(useSettings.getState().driveSaveExports).toBe(false);
+    await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    expect(((await db.kv.get('settings'))?.value as { driveSaveExports?: boolean; driveExportsDefaultApplied?: boolean })).toMatchObject({ driveSaveExports: false, driveExportsDefaultApplied: true });
+    await act(async () => toggle().click());
+    expect(useSettings.getState().driveSaveExports).toBe(true);
   });
 
   it('not connected: no switch (there is nothing to save to yet)', async () => {
@@ -86,15 +87,15 @@ describe('DriveCard: saving exported files', () => {
     expect(toggle()).toBeNull();
   });
 
-  it('"Open my exports folder" appears only once something was saved, and opens it in a new tab', async () => {
+  it('"Open my CaseCapture folder" appears once the folder is known, and opens it in a new tab', async () => {
     setDrive('idle');
     await render();
-    expect(button('Open my exports folder')).toBeUndefined();
+    expect(button('Open my CaseCapture folder')).toBeUndefined();
     await act(async () => root!.unmount());
     host!.remove();
     await db.kv.put({ key: KV.exportsRoot, value: { id: 'r1', link: 'https://drive.google.com/drive/folders/r1' } });
     await render();
-    await act(async () => button('Open my exports folder')!.click());
+    await act(async () => button('Open my CaseCapture folder')!.click());
     expect(window.open).toHaveBeenCalledWith('https://drive.google.com/drive/folders/r1', '_blank', 'noopener');
   });
 
@@ -104,7 +105,8 @@ describe('DriveCard: saving exported files', () => {
     await db.kv.put({ key: KV.exportsRoot, value: { id: 'r1', link: 'https://drive.google.com/drive/folders/r1' } });
     await render();
     expect(text()).toContain('احفظ كل ملف مصدَّر في جوجل درايف تلقائيًا');
-    expect(text()).toContain('فتح مجلد ملفاتي المصدَّرة');
+    expect(text()).toContain('فتح مجلد CaseCapture الخاص بي');
     expect(text()).toContain('يقدّم جوجل درايف أمرين');
+    expect(text()).toContain('CaseCapture › التخصص › المريض');
   });
 });

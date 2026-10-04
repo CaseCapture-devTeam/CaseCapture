@@ -5,8 +5,8 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { KV } from './bookkeeping';
 import { AFTER_ACTIVITY_MS, createDriveEngine, type DriveEngine, type EngineDeps, type EngineStatus } from './engine';
-import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type PhotoPart } from './provider';
-import type { CaseBackupFile } from './serialize';
+import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type CaseDisplay, type PhotoDisplay, type PhotoPart, type TidyDeps, type TidyResult } from './provider';
+import { caseBackupFile, type CaseBackupFile } from './serialize';
 
 /** The test database cannot keep real Blobs, so a picture is a small object with the two fields the engine reads. */
 const pic = (size: number, type = 'image/jpeg') => ({ size, type }) as unknown as Blob;
@@ -23,6 +23,10 @@ class FakeProvider implements BackupProvider {
   photos = new Map<string, { size: number }>();
   library: string | null = null;
   rootCreated = false;
+  /** The layout version the root reports. */
+  layout: string | null = '2';
+  /** A property, so a test can give the provider a tidy-up. */
+  tidy: ((deps: TidyDeps) => Promise<TidyResult>) | undefined = undefined;
   /** Throws this on the call that `when` matches (consumed `times` times). */
   failures: { when: (call: string) => boolean; error: () => Error; times: number }[] = [];
   /** Runs before a call completes, e.g. to edit the case while it is being uploaded. */
@@ -44,20 +48,34 @@ class FakeProvider implements BackupProvider {
     await this.enter('root');
     const created = this.rootCreated;
     this.rootCreated = false;
-    return { id: 'root-1', created };
+    return { id: 'root-1', created, layout: this.layout };
   }
   async *listCases() {
     for (const [caseId, c] of this.cases) yield { caseId, updatedAt: c.updatedAt, deleted: c.deleted, fileId: `f-${caseId}` };
   }
-  async putCase(caseId: string, json: string, meta: { updatedAt: number }) {
+  /** What the engine told the provider about each case and each picture. */
+  displays = new Map<string, CaseDisplay>();
+  photoNames = new Map<string, string>();
+  /** Cases whose folder the next `prepareCase` reports as made again (deleted by hand in Drive). */
+  recreate = new Set<string>();
+  prepareHints: unknown[] = [];
+  async prepareCase(caseId: string, display: CaseDisplay, hint?: unknown) {
+    await this.enter(`prepareCase:${caseId}`);
+    this.displays.set(caseId, display);
+    this.prepareHints.push(hint);
+    return { folderId: `dir-${caseId}`, recreated: this.recreate.delete(caseId) };
+  }
+  async putCase(caseId: string, json: string, meta: { updatedAt: number }, _hint?: { folderId?: string | null }, display?: CaseDisplay) {
     await this.enter(`putCase:${caseId}`);
+    if (display) this.displays.set(`put:${caseId}`, display);
     this.cases.set(caseId, { json, updatedAt: meta.updatedAt, deleted: false });
     return { folderId: `dir-${caseId}`, fileId: `f-${caseId}` };
   }
   async getCase() {
     return null;
   }
-  async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob) {
+  async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob, _mime?: string, _hint?: { fileId?: string | null }, display?: PhotoDisplay) {
+    if (display) this.photoNames.set(`${photoId}/${part}`, display.name);
     this.inFlight++;
     this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
     try {
@@ -77,7 +95,9 @@ class FakeProvider implements BackupProvider {
     this.photos.delete(`${caseId}/${photoId}/full`);
     this.photos.delete(`${caseId}/${photoId}/thumb`);
   }
-  async markDeleted(caseId: string, at: number) {
+  deleteOptions: unknown[] = [];
+  async markDeleted(caseId: string, at: number, opts?: unknown) {
+    this.deleteOptions.push(opts);
     await this.enter(`markDeleted:${caseId}@${at}`);
     this.cases.set(caseId, { json: '{}', updatedAt: at, deleted: true });
   }
@@ -254,6 +274,65 @@ describe('a pass', () => {
     await db.cases.put(mkCase('c1', 5000, { deletedAt: 4000 }));
     await engine.runPass();
     expect(JSON.parse(provider.cases.get('c1')!.json).case.deletedAt).toBe(4000);
+  });
+});
+
+describe('folders and names', () => {
+  it('the case folders are prepared BEFORE its first picture goes up (two pictures at once never both make a folder), and again for every case', async () => {
+    await db.cases.put(mkCase('c1'));
+    await db.photos.bulkPut([0, 1, 2, 3, 4, 5].map((i) => photo('c1', i)));
+    provider.photoDelay = 5;
+    await engine.runPass();
+    const firstPicture = provider.calls.findIndex((c) => c.startsWith('putPhoto:c1/'));
+    expect(provider.calls.indexOf('prepareCase:c1')).toBeGreaterThan(-1);
+    expect(provider.calls.indexOf('prepareCase:c1')).toBeLessThan(firstPicture);
+    expect(provider.count('prepareCase:c1')).toBe(1);
+  });
+
+  it('tells the provider the patient name, the specialty (id and the name in the app language) and a readable name for each picture', async () => {
+    await db.cases.put(mkCase('c1', 5000, { patient: { ...mkCase('x').patient, name: ' Ahmed / Mohamed Ali ' } }));
+    await db.photos.bulkPut([photo('c1', 1, { category: 'intraoral', name: 'IMG_0042.JPG' }), photo('c1', 0, { category: 'preop', name: 'IMG_0041.JPG' })]);
+    await engine.runPass();
+    const display = provider.displays.get('c1')!;
+    expect(display).toMatchObject({ folderName: 'Ahmed Mohamed Ali', specialtyId: 'endo', specialtyName: getSpecialty('endo').name });
+    expect(display.photoNames).toEqual({ 'c1-p0': '01 Pre-op periapical', 'c1-p1': '02 Clinical intraoral photo' });
+    expect(provider.displays.get('put:c1')).toEqual(display);
+    expect(provider.photoNames.get('c1-p0/full')).toBe('01 Pre-op periapical');
+    expect(provider.photoNames.get('c1-p1/full')).toBe('02 Clinical intraoral photo');
+    // Thumbnails keep machine names: no readable name is passed for them.
+    expect(provider.photoNames.has('c1-p0/thumb')).toBe(false);
+  });
+
+  it('a case without a patient name is "Unnamed case <first 6 of its id>"', async () => {
+    await db.cases.put(mkCase('abcdef123456', 5000));
+    await engine.runPass();
+    expect(provider.displays.get('abcdef123456')!.folderName).toBe('Unnamed case abcdef');
+  });
+
+  it('a patient renamed on the device reaches the provider on the next backup of that case', async () => {
+    await db.cases.put(mkCase('c1', 5000, { patient: { ...mkCase('x').patient, name: 'Ali' } }));
+    await engine.runPass();
+    await db.cases.update('c1', { patient: { ...mkCase('x').patient, name: 'Ali Hassan' }, updatedAt: 9000 });
+    await engine.runPass();
+    expect(provider.displays.get('c1')!.folderName).toBe('Ali Hassan');
+    expect(provider.count('prepareCase:c1')).toBe(2);
+  });
+
+  it('a case deleted for good: its pictures are deleted first, then its note', async () => {
+    await db.tombstones.bulkPut([
+      { id: 'case:c1', kind: 'case', refId: 'c1', caseId: 'c1', at: 20_000_000 },
+      { id: 'photo:p1', kind: 'photo', refId: 'p1', caseId: 'c1', at: 20_000_000 },
+      { id: 'photo:p2', kind: 'photo', refId: 'p2', caseId: 'c1', at: 20_000_000 },
+    ]);
+    await engine.runPass();
+    const del = provider.calls.filter((c) => c.startsWith('deletePhoto:') || c.startsWith('markDeleted:'));
+    expect(del.at(-1)).toMatch(/^markDeleted:c1@/);
+    expect(del.slice(0, 2).sort()).toEqual(['deletePhoto:c1/p1', 'deletePhoto:c1/p2']);
+  });
+
+  it('the CaseCapture folder is remembered for Settings (and a renamed root is not a new root)', async () => {
+    await engine.runPass();
+    expect((await db.kv.get(KV.exportsRoot))?.value).toEqual({ id: 'root-1', link: 'https://drive.google.com/drive/folders/root-1' });
   });
 });
 
@@ -606,5 +685,296 @@ describe('the backup folder', () => {
     expect(provider.cases.size).toBe(2);
     expect(provider.photos.size).toBe(6);
     expect(provider.count('markDeleted')).toBe(0);
+  });
+});
+
+describe('the tidy-up of an older Drive folder', () => {
+  const done = (d: Partial<TidyResult> = {}): TidyResult => ({ total: 2, done: 2, finished: true, handled: d.finished === false ? 1 : 0, ...d });
+  const calls = () => provider.calls;
+
+  it('runs after the root is checked and BEFORE anything is uploaded, in the same pass (under the same lock)', async () => {
+    await seed();
+    provider.layout = null;
+    provider.tidy = async () => {
+      provider.calls.push('tidy');
+      return done();
+    };
+    await engine.runPass();
+    expect(calls().indexOf('root')).toBeLessThan(calls().indexOf('tidy'));
+    expect(calls().indexOf('tidy')).toBeLessThan(calls().indexOf('prepareCase:c1'));
+    expect(provider.count('tidy')).toBe(1);
+    expect(last()).toMatchObject({ phase: 'idle', tidy: null, lastError: null });
+  });
+
+  it('shows "12 of 40" while it works, remembers where it stands in the device-only kv, and clears the progress at the end', async () => {
+    provider.layout = null;
+    provider.tidy = async (deps) => {
+      deps.onProgress({ done: 12, total: 40 });
+      deps.onProgress({ done: 13, total: 40 });
+      return done({ total: 40, done: 40 });
+    };
+    await engine.runPass();
+    expect(statuses.filter((x) => x.tidy).map((x) => x.tidy)).toEqual([{ done: 12, total: 40 }, { done: 13, total: 40 }]);
+    expect(statuses.filter((x) => x.tidy).every((x) => x.phase === 'backing_up')).toBe(true);
+    expect(last().tidy).toBeNull();
+    expect((await db.kv.get(KV.tidy))?.value).toMatchObject({ done: 40, total: 40, finished: true });
+    expect(KV.tidy.startsWith('drive.')).toBe(true);
+  });
+
+  it('a few cases per pass: not finished means another pass soon (it carries on where it stopped)', async () => {
+    provider.layout = null;
+    let looks = 0;
+    provider.tidy = async (deps) => {
+      looks++;
+      expect(deps.limit).toBeGreaterThan(0);
+      return done({ total: 40, done: looks === 1 ? 15 : 40, finished: looks > 1 });
+    };
+    await engine.runPass();
+    expect(timers.some((t) => t.ms === 10_000)).toBe(true);
+    clock += 1_000;
+    await engine.runPass();
+    expect(looks).toBe(2);
+    clock += 1_000;
+    await engine.runPass();
+    expect(looks).toBe(2); // finished: no more
+  });
+
+  it('a Drive already in the new layout is only looked at (a few listings) when the app starts and then every half hour', async () => {
+    let looks = 0;
+    provider.tidy = async () => {
+      looks++;
+      return done();
+    };
+    await engine.runPass();
+    await engine.runPass();
+    expect(looks).toBe(1);
+    clock += 31 * 60 * 1000;
+    await engine.runPass();
+    expect(looks).toBe(2);
+  });
+
+  it('a hiccup (offline, Google busy, a 500) is waited out quietly: no error is shown, the backup carries on, and the tidy-up resumes later', async () => {
+    await seed();
+    provider.layout = null;
+    let looks = 0;
+    provider.tidy = async () => {
+      looks++;
+      if (looks === 1) throw new RateLimited('slow', 4000);
+      if (looks === 2) throw new Offline('x');
+      return done();
+    };
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'idle', lastError: null, tidy: null });
+    expect(provider.count('putCase')).toBe(2);
+    expect(statuses.some((x) => x.phase === 'error' || x.phase === 'paused_offline')).toBe(false);
+    // Paused for a while: the next pass does not hit the Drive again at once...
+    await engine.runPass();
+    expect(looks).toBe(1);
+    // ... and tries again after the pause (which grows with each hiccup).
+    clock += 60_000;
+    await engine.runPass();
+    expect(looks).toBe(2);
+    clock += 10 * 60_000;
+    await engine.runPass();
+    expect(looks).toBe(3);
+    expect(last()).toMatchObject({ phase: 'idle', lastError: null });
+  });
+
+  it('an expired sign-in during the tidy-up is renewed once (like any step), then the pass goes on', async () => {
+    provider.layout = null;
+    let looks = 0;
+    provider.tidy = async () => {
+      if (looks++ === 0) throw new AuthExpired('x');
+      return done();
+    };
+    await engine.runPass();
+    expect(refreshAuth).toHaveBeenCalledTimes(1);
+    expect(looks).toBe(2);
+    expect(last()).toMatchObject({ phase: 'idle' });
+  });
+
+  it('stopping the engine cancels a tidy-up in progress without an error', async () => {
+    provider.layout = null;
+    provider.tidy = async (deps) => {
+      engine.stop();
+      deps.check();
+      return done();
+    };
+    await engine.runPass();
+    expect(statuses.some((x) => x.phase === 'error')).toBe(false);
+  });
+
+  it('names a case it is asked about from the device (patient, specialty, pictures) and one that is not here from its case file', async () => {
+    await db.cases.put(mkCase('c1', 5000, { patient: { ...mkCase('x').patient, name: 'On This Device' } }));
+    await db.photos.put(photo('c1', 0, { category: 'preop' }));
+    let seen: TidyDeps | null = null;
+    provider.layout = null;
+    provider.tidy = async (deps) => {
+      seen = deps;
+      return done();
+    };
+    await engine.runPass();
+    const deps = seen!;
+    expect(await deps.local('c1')).toMatchObject({ folderName: 'On This Device', specialtyId: 'endo', photoNames: { 'c1-p0': '01 Pre-op periapical' } });
+    expect(await deps.local('not-here')).toBeNull();
+    const elsewhere = mkCase('c2', 7000, { patient: { ...mkCase('x').patient, name: 'Only In Drive' }, specialty: 'endo' });
+    const file = JSON.parse(JSON.stringify(caseBackupFile(elsewhere, [photo('c2', 0, { category: 'postop' })], 1)));
+    expect(deps.fromBackup(file)).toMatchObject({ folderName: 'Only In Drive', specialtyId: 'endo', photoNames: { 'c2-p0': '01 Post-op obturation film' } });
+    expect(deps.fromBackup({ nonsense: true })).toBeNull();
+    expect(deps.fromBackup(null)).toBeNull();
+  });
+
+  it('a new backup folder (made in the new layout) is looked at once, not again before the next half hour', async () => {
+    let looks = 0;
+    provider.rootCreated = true;
+    provider.tidy = async () => {
+      looks++;
+      return done({ total: 0, done: 0 });
+    };
+    await engine.runPass();
+    await engine.runPass();
+    expect(looks).toBe(1);
+  });
+});
+
+describe('a folder deleted by hand in Drive', () => {
+  it('when the provider says the case\'s folder was made again, every picture of the case is sent again (the old ones are in the bin) and the stamps are rewritten', async () => {
+    await seed();
+    await engine.runPass();
+    expect(provider.count('putPhoto:c1/')).toBe(4); // 2 pictures x (thumbnail + full image)
+    provider.recreate.add('c1');
+    await db.cases.update('c1', { updatedAt: 9000 });
+    provider.calls.length = 0;
+    await engine.runPass();
+    expect(provider.count('putPhoto:c1/')).toBe(4); // sent again
+    expect(provider.count('putPhoto:c2/')).toBe(0); // other cases untouched
+    const hint = provider.prepareHints.at(-1) as { hadPictures?: boolean } | undefined;
+    expect(hint?.hadPictures).toBe(true);
+    expect(await db.photos.get('c1-p0')).toMatchObject({ driveFileId: 'file-c1-p0-full', driveSyncedAt: 1000, driveSig: '100:10:4x3:image/jpeg' });
+    // The next ordinary change does not resend them.
+    await db.cases.update('c1', { updatedAt: 9500 });
+    provider.calls.length = 0;
+    await engine.runPass();
+    expect(provider.count('putPhoto')).toBe(0);
+  });
+});
+
+describe('the tidy-up\'s pace and what it knows', () => {
+  const done = (d: Partial<TidyResult> = {}): TidyResult => ({ total: 2, done: 2, finished: true, handled: 0, ...d });
+
+  it('after a hiccup the pause is 30 s the first time, doubles, and is never shorter than the Retry-After Google gave', async () => {
+    provider.layout = null;
+    let looks = 0;
+    provider.tidy = async () => {
+      looks++;
+      throw looks === 3 ? new RateLimited('slow', 20 * 60_000) : new Offline('x');
+    };
+    const gap = (ms: number) => {
+      clock += ms;
+    };
+    await engine.runPass();
+    expect(looks).toBe(1);
+    gap(29_000);
+    await engine.runPass();
+    expect(looks).toBe(1); // still paused: the first pause is 30 s, not 60
+    gap(2_000);
+    await engine.runPass();
+    expect(looks).toBe(2);
+    gap(61_000);
+    await engine.runPass();
+    expect(looks).toBe(3); // the second pause was 60 s
+    gap(10 * 60_000);
+    await engine.runPass();
+    expect(looks).toBe(3); // Google said 20 minutes
+    gap(11 * 60_000);
+    await engine.runPass();
+    expect(looks).toBe(4);
+  });
+
+  it('a look that could do nothing (cases waiting for their specialty) is repeated after a few minutes, not every ten seconds', async () => {
+    provider.layout = null;
+    let looks = 0;
+    provider.tidy = async () => {
+      looks++;
+      return done({ finished: false, handled: 0, done: 0 });
+    };
+    await engine.runPass();
+    expect(timers.some((t) => t.ms === 10_000)).toBe(false);
+    clock += 60_000;
+    await engine.runPass();
+    expect(looks).toBe(1);
+    clock += 5 * 60_000;
+    await engine.runPass();
+    expect(looks).toBe(2);
+  });
+
+  it('a tidy-up that finished a moment ago (remembered on this device) is not looked at again at once after a reload', async () => {
+    await db.kv.put({ key: KV.tidy, value: { done: 3, total: 3, finished: true, at: clock } });
+    engine.stop();
+    make();
+    engine.start();
+    await new Promise((r) => setTimeout(r, 20));
+    let looks = 0;
+    provider.tidy = async () => {
+      looks++;
+      return done();
+    };
+    await engine.runPass();
+    expect(looks).toBe(0);
+    clock += 31 * 60_000;
+    await engine.runPass();
+    expect(looks).toBe(1);
+  });
+
+  it('the library is brought in (the restore step) before the tidy-up names anything', async () => {
+    const order: string[] = [];
+    engine.stop();
+    make({
+      restore: {
+        everyMs: 1,
+        onDone: () => void order.push('restore-done'),
+      },
+    });
+    engine.start();
+    provider.layout = null;
+    provider.tidy = async () => {
+      order.push('tidy');
+      return done();
+    };
+    await engine.runPass();
+    expect(order).toEqual(['restore-done', 'tidy']);
+  });
+
+  it('a case on this device is named from the device only when its copy is not older than the case file in Drive; the specialty is "provisional" while the device does not know it', async () => {
+    await db.cases.put(mkCase('c1', 5000, { specialty: 'unknown-custom-specialty-id' }));
+    let seen: TidyDeps | null = null;
+    provider.layout = null;
+    provider.tidy = async (deps) => {
+      seen = deps;
+      return done();
+    };
+    await engine.runPass();
+    const local = await seen!.local('c1');
+    expect(local).toMatchObject({ provisional: true, updatedAt: 5000 });
+    const known = mkCase('c2', 7000, { specialty: 'endo' });
+    await db.cases.put(known);
+    expect(await seen!.local('c2')).toMatchObject({ updatedAt: 7000 });
+    expect((await seen!.local('c2'))!.provisional).toBeUndefined();
+    const fromFile = seen!.fromBackup(JSON.parse(JSON.stringify(caseBackupFile(mkCase('c3', 9000, { specialty: 'endo' }), [], 1))));
+    expect(fromFile).toMatchObject({ updatedAt: 9000 });
+  });
+});
+
+describe('delete for good with the dentist\'s choice about the Drive folder', () => {
+  it('every case of a bulk delete that carries the choice asks the provider to bin its folder; the others do not', async () => {
+    await db.tombstones.bulkPut([
+      { id: 'case:a', kind: 'case', refId: 'a', caseId: 'a', at: 20_000_000, trashDriveFolder: true },
+      { id: 'case:b', kind: 'case', refId: 'b', caseId: 'b', at: 20_000_000, trashDriveFolder: true },
+      { id: 'case:c', kind: 'case', refId: 'c', caseId: 'c', at: 20_000_000 },
+    ]);
+    await engine.runPass();
+    expect(provider.count('markDeleted')).toBe(3);
+    expect(provider.deleteOptions.filter((o) => (o as { trashFolder?: boolean } | undefined)?.trashFolder === true)).toHaveLength(2);
+    expect(provider.deleteOptions.filter((o) => o === undefined)).toHaveLength(1);
   });
 });

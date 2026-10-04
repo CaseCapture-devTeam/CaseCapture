@@ -40,6 +40,7 @@ export function useDriveExport() {
   const [run, setRun] = useState<DriveSaveRun | null>(null);
   const [failure, setFailure] = useState<{ reason: DriveSaveFailure; format: OutputFormat | null } | null>(null);
   const [folderLink, setFolderLink] = useState<string | null>(null);
+  const [folderPath, setFolderPath] = useState<string[] | null>(null);
   const abort = useRef<AbortController | null>(null);
   const running = useRef(false);
 
@@ -49,6 +50,7 @@ export function useDriveExport() {
     setRun(null);
     setFailure(null);
     setFolderLink(null);
+    setFolderPath(null);
   }, []);
 
   /** Saves `list` (in order). Files already saved in this round are skipped, so "Try again" only does what is left. */
@@ -60,6 +62,7 @@ export function useDriveExport() {
       abort.current = controller;
       setFailure(null);
       setFolderLink(null);
+      setFolderPath(null);
       setFiles((prev) => {
         const next = { ...prev };
         for (const f of list) next[f.format] = { status: 'waiting' };
@@ -77,6 +80,7 @@ export function useDriveExport() {
           onFileSaved: (format, saved) => setFiles((prev) => ({ ...prev, [format]: { status: 'saved', savedAt: saved.savedAt } })),
         });
         setFolderLink(result.folderLink);
+        setFolderPath(result.folderPath);
         opts.onSaved?.();
         return true;
       } catch (e) {
@@ -103,7 +107,7 @@ export function useDriveExport() {
   );
 
   const cancel = useCallback(() => abort.current?.abort(), []);
-  return { files, run, failure, folderLink, save, cancel, reset, busy: run !== null };
+  return { files, run, failure, folderLink, folderPath, save, cancel, reset, busy: run !== null };
 }
 export type DriveExport = ReturnType<typeof useDriveExport>;
 
@@ -134,6 +138,7 @@ export function DriveSaveSection({ c, files, drive, onSaved, restored }: { c: Ca
   const existing = files.filter((f) => record?.files[f.format]).map((f) => f.format);
   const savedAll = files.length > 0 && files.every((f) => drive.files[f.format]?.status === 'saved');
   const link = drive.folderLink ?? record?.folderLink ?? null;
+  const path = drive.folderPath ?? record?.folderPath ?? null;
   const hasHtml = files.some((f) => f.format === 'html');
 
   const onConnect = async () => {
@@ -201,7 +206,7 @@ export function DriveSaveSection({ c, files, drive, onSaved, restored }: { c: Ca
       ) : drive.busy && drive.run ? (
         <SavingBlock run={drive.run} onCancel={drive.cancel} />
       ) : savedAll ? (
-        <SavedBlock link={link} />
+        <SavedBlock link={link} path={path} />
       ) : (
         <>
           {drive.failure && drive.failure.reason !== 'cancelled' && <FailureBlock reason={drive.failure.reason} />}
@@ -265,12 +270,22 @@ function SavingBlock({ run, onCancel }: { run: DriveSaveRun; onCancel: () => voi
   );
 }
 
-function SavedBlock({ link }: { link: string | null }) {
+/** "CaseCapture › Orthodontics › Ahmed Mohamed Ali": where the files are, from the top (an isolated run, so a mixed-direction name reads in order). */
+export const pathLabel = (path: readonly string[]): string => path.join(' › ');
+
+function SavedBlock({ link, path }: { link: string | null; path: readonly string[] | null }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-xl bg-ok-soft p-3 text-ok" role="status">
       <CloudCheck className="size-5 shrink-0" aria-hidden />
-      <span className="min-w-0 flex-1 text-[14px] font-bold">{t('drive.export.savedTitle')}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-bold">{t('drive.export.savedTitle')}</span>
+        {path && path.length > 0 && (
+          <span className="mt-0.5 block break-words text-[12.5px] font-normal leading-snug" data-drive-path>
+            {t('drive.export.savedIn')} <bdi>{pathLabel(path)}</bdi>
+          </span>
+        )}
+      </span>
       {link && (
         <Button size="sm" variant="secondary" icon={<FolderOpen className="size-4" aria-hidden />} onClick={() => window.open(link, '_blank', 'noopener')}>
           {t('drive.export.openFolder')}

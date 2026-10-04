@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { CaseRecord } from '@/domain/types';
-import { confirmDialog, toast } from '@/ui/overlays';
+import { confirmDialogWithOption, toast } from '@/ui/overlays';
+import { driveDeleteOption } from '@/features/drive/deleteOption';
 import { duplicateGated } from '@/features/sync/gate';
 import { deleteCaseForever, restoreCase, trashCase } from './repo';
 import type { CaseActions } from './CaseCard';
@@ -38,8 +39,9 @@ export function useCaseActions(): CaseActions {
       }),
     destroy: (c: CaseRecord) =>
       void run(`destroy:${c.id}`, async () => {
-        if (await confirmDialog({ title: t('library.deleteForever'), body: t('library.confirmDeleteForever'), danger: true, confirmLabel: t('common.delete') })) {
-          await deleteCaseForever(c.id);
+        const answer = await confirmDialogWithOption({ title: t('library.deleteForever'), body: t('library.confirmDeleteForever'), danger: true, confirmLabel: t('common.delete'), option: driveDeleteOption() });
+        if (answer.ok) {
+          await deleteCaseForever(c.id, { trashDriveFolder: answer.checked });
           toast(t('library.deletedForever'));
         }
       }),

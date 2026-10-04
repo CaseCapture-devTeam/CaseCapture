@@ -94,22 +94,24 @@ afterEach(async () => {
 });
 
 describe('Save to Google Drive in the export step', () => {
-  it('after Generate, one tap saves the files; the charge code is not touched again and no export is counted', async () => {
+  it('with automatic saving switched off, one tap after Generate saves the files; the charge code is not touched again and no export is counted', async () => {
     await seed();
     setDrive('idle');
+    useSettings.setState({ driveSaveExports: false });
     await render();
     await generateNow();
     expect(mocks.generateFiles).toHaveBeenCalledTimes(1);
     expect(text()).toContain('Your files are ready');
     const chargeCallsAfterGenerate = mocks.authorise.mock.calls.length;
     expect(button('Save to Google Drive')).toBeDefined();
-    expect(drive.count('saveExport')).toBe(0); // off by default: nothing is saved by itself
+    expect(drive.count('saveExport')).toBe(0); // switched off: nothing is saved by itself
 
     await act(async () => button('Save to Google Drive')!.click());
     await settle();
     expect(text()).toContain('Saved to Google Drive');
     expect(drive.exportFolders.get('c1')!.name).toBe('Ali');
-    expect(drive.exportFolders.get('c1')!.files.map((f) => f.name).sort()).toEqual(['Ali_CaseCapture.pdf', 'Ali_CaseCapture.pptx']);
+    expect(drive.exportFolders.get('c1')!.files.map((f) => f.name).sort()).toEqual(['Ali.pdf', 'Ali.pptx']); // "<Patient name>.<ext>"
+    expect(text()).toContain('Saved in Google Drive: CaseCapture › Endodontics › Ali');
     expect(mocks.authorise.mock.calls.length).toBe(chargeCallsAfterGenerate);
     expect(mocks.generateFiles).toHaveBeenCalledTimes(1); // saving never builds anything again
     // The usage event for the save carries the feature word and the specialty.
@@ -120,10 +122,10 @@ describe('Save to Google Drive in the export step', () => {
     expect(useEditor.getState().c?.sharedAt).toBeTruthy();
   });
 
-  it('"Save every export automatically" on: saving starts right after Generate, and the download buttons are there at once', async () => {
+  it('automatic saving is ON by default: saving starts right after Generate, and the download buttons are there at once', async () => {
     await seed();
     setDrive('idle');
-    useSettings.setState({ driveSaveExports: true });
+    expect(useSettings.getState().driveSaveExports).toBe(true);
     await render();
     await generateNow();
     expect(drive.exportFolders.get('c1')!.files).toHaveLength(2);

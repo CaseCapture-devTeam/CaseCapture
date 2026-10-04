@@ -5,11 +5,14 @@ import { trackFeature } from '@/features/sync/caseEvents';
 import { db, type CaseCaptureDB } from '@/storage/db';
 import { dropKept, keepExports, KEPT_MAX_AGE_MS, loadKept } from '@/features/export/kept';
 import { KV, exportKey } from './bookkeeping';
+import { caseDisplayOf } from './caseNames';
+import { caseFolderBase, exportFileName, extensionOf } from './names';
 import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, type ExportProvider } from './provider';
 
 /**
- * Saving exported files (PowerPoint, PDF, web page) to the dentist's own Google Drive. Nothing here charges anything: it runs
- * AFTER a file was made, and saving again never counts as an export.
+ * Saving exported files (PowerPoint, PDF, web page) to the dentist's own Google Drive: into the patient's folder
+ * (CaseCapture > Orthodontics > Ahmed Mohamed Ali), the same folder that holds the case's backup. Nothing here charges anything: it
+ * runs AFTER a file was made, and saving again never counts as an export.
  *
  * What this device remembers about a case's files in Drive lives in the per-user `kv` table under `drive.export.<caseId>` (a
  * device-only key: never in a backup or the Drive library). It holds the patient folder's link and, per format, the id of the
@@ -47,6 +50,8 @@ export interface ExportRecord {
   folderId: string;
   /** Opens the patient's folder in Google Drive. */
   folderLink: string;
+  /** Where the patient's folder is, from the top: ["CaseCapture", "Orthodontics", "Ahmed Mohamed Ali"] (as it was when last saved). */
+  folderPath?: string[];
   files: Partial<Record<OutputFormat, SavedExportFile>>;
 }
 
@@ -54,7 +59,7 @@ export const folderUrl = (id: string): string => `https://drive.google.com/drive
 
 interface RecordsState {
   records: Record<string, ExportRecord | null>;
-  /** The "CaseCapture exports" folder's link, once a file was saved. */
+  /** The dentist's "CaseCapture" folder's link. */
   rootLink: string | null;
 }
 export const useExportRecords = create<RecordsState>(() => ({ records: {}, rootLink: null }));
@@ -90,27 +95,12 @@ export async function loadExportsRootLink(): Promise<string | null> {
 
 /* ------------------------------ names ------------------------------ */
 
-/** Characters Drive folder names are better without, and control characters: each becomes a space. */
-const UNSAFE = '\\/:*?"<>|';
-const tidy = (s: string, max: number) =>
-  [...s]
-    .map((ch) => (ch.charCodeAt(0) < 32 || UNSAFE.includes(ch) ? ' ' : ch))
-    .join('')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, max)
-    .trim();
-
 /**
- * The patient's folder name: "Ali Hassan - 1234" (name, then the file number when there is one); "Case a1b2c3" when the case has
- * no patient name yet. The name is the dentist's own text, in the dentist's own Drive: it is never sent to our server.
+ * The patient's folder name, and the base name of the exported files: the patient's name, tidied ("Ahmed Mohamed Ali"); "Unnamed case
+ * a1b2c3" when the case has no patient name yet. The name is the dentist's own text, in the dentist's own Drive: it is never sent to
+ * our server.
  */
-export function patientFolderName(c: Pick<CaseRecord, 'id' | 'patient'>): string {
-  const name = tidy(c.patient.name ?? '', 80);
-  if (!name) return `Case ${c.id.slice(0, 6)}`;
-  const fileNo = tidy(c.patient.fileNo ?? '', 30);
-  return fileNo ? `${name} - ${fileNo}` : name;
-}
+export const patientFolderName = (c: Pick<CaseRecord, 'id' | 'patient'>): string => caseFolderBase(c);
 
 const two = (n: number) => String(n).padStart(2, '0');
 /** "Ali_CaseCapture.pptx" -> "Ali_CaseCapture (2026-10-02 14-30).pptx" (the "keep both" copy). */
@@ -165,6 +155,8 @@ export interface SaveExportsOptions {
 export interface SaveExportsResult {
   saved: OutputFormat[];
   folderLink: string;
+  /** Where the patient's folder is, from the top: ["CaseCapture", "Orthodontics", "Ahmed Mohamed Ali"]. */
+  folderPath: string[];
 }
 
 async function writeRecord(database: CaseCaptureDB, caseId: string, rec: ExportRecord): Promise<void> {
@@ -184,9 +176,14 @@ export async function saveExportsToDrive(c: CaseRecord, files: readonly Generate
   if (files.length === 0) throw new DriveSaveError('failed');
 
   let rec: ExportRecord | null = await loadExportRecord(c.id);
-  const folderName = patientFolderName(c);
+  // The same names the backup uses, so a patient renamed since the last time renames the folder and the files on whichever comes first.
+  const display = caseDisplayOf(c, []);
+  const baseName = display.folderName;
+  /** The file's name in Drive: "<Patient name>.<ext>". */
+  const driveName = (f: GeneratedFile) => exportFileName(baseName, extensionOf(f.name, f.format));
   const saved: OutputFormat[] = [];
   let folderLink = rec?.folderLink ?? '';
+  let folderPath = rec?.folderPath ?? [];
   const withAuthRetry = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
       return await work();
@@ -206,8 +203,8 @@ export async function saveExportsToDrive(c: CaseRecord, files: readonly Generate
         src.provider.saveExport({
           caseId: c.id,
           format: f.format,
-          patientFolderName: folderName,
-          fileName: keepBoth ? keepBothName(f.name, new Date()) : f.name,
+          display,
+          fileName: keepBoth ? keepBothName(driveName(f), new Date()) : driveName(f),
           blob: f.data,
           mime: f.mime,
           replaceFileId: keepBoth ? null : (previous?.fileId ?? null),
@@ -217,11 +214,12 @@ export async function saveExportsToDrive(c: CaseRecord, files: readonly Generate
         }),
       );
       const now = Date.now();
-      const entry: SavedExportFile = { fileId: result.fileId, name: f.name, savedAt: now, link: result.webViewLink };
+      const entry: SavedExportFile = { fileId: result.fileId, name: driveName(f), savedAt: now, link: result.webViewLink };
       // A "keep both" copy is a new file, but the file replaced next time stays the first one.
       const kept = keepBoth && previous ? { ...previous, savedAt: now } : entry;
       folderLink = result.folderLink;
-      rec = { folderId: result.folderId, folderLink: result.folderLink, files: { ...(rec?.files ?? {}), [f.format]: kept } };
+      folderPath = result.folderPath;
+      rec = { folderId: result.folderId, folderLink: result.folderLink, folderPath: result.folderPath, files: { ...(rec?.files ?? {}), [f.format]: kept } };
       await writeRecord(src.db, c.id, rec);
       if (result.rootFolderId) {
         const root = { id: result.rootFolderId, link: folderUrl(result.rootFolderId) };
@@ -240,7 +238,7 @@ export async function saveExportsToDrive(c: CaseRecord, files: readonly Generate
   }
   // One anonymous usage event per save action: the feature word and the specialty, never a name.
   void trackFeature('drive_export_save', c.specialty);
-  return { saved, folderLink };
+  return { saved, folderLink, folderPath };
 }
 
 /* ------------------------------ keeping files while Google connects ------------------------------ */

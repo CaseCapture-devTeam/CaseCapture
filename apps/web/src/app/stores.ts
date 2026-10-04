@@ -18,8 +18,13 @@ export interface AppSettings {
   defaultFormats: OutputFormat[];
   recentSpecialties: string[];
   onboarded: boolean;
-  /** Save every export to Google Drive right after it is made (off until the dentist turns it on). */
+  /** Save every export to Google Drive right after it is made (on by default; the Settings switch turns it off). Only does anything while Drive is connected. */
   driveSaveExports: boolean;
+  /**
+   * Set once "save exports to Drive" was made ON by default (it used to be off, and an earlier "off" cannot be told from the old
+   * default). From then on the switch is the dentist's own choice and is never changed again.
+   */
+  driveExportsDefaultApplied: boolean;
   /** How often this device looks at Google Drive for cases from the dentist's other device ("Keep my devices in step"). */
   driveSyncMode: DriveSyncMode;
 }
@@ -31,7 +36,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultFormats: ['pptx'],
   recentSpecialties: [],
   onboarded: false,
-  driveSaveExports: false,
+  driveSaveExports: true,
+  driveExportsDefaultApplied: true,
   driveSyncMode: 'standard',
 };
 
@@ -41,7 +47,13 @@ export const useSettings = create<AppSettings & { loaded: boolean; load: () => P
     loaded: false,
     async load() {
       const s = await kvGet<Partial<AppSettings>>('settings', {});
-      set({ ...DEFAULT_SETTINGS, ...s, loaded: true });
+      let applied = { ...DEFAULT_SETTINGS, ...s };
+      // Once: settings saved before the default changed (no flag yet) get "save exports to Drive" ON; a later switch-off is respected.
+      if (s.driveExportsDefaultApplied !== true) {
+        applied = { ...applied, driveSaveExports: true, driveExportsDefaultApplied: true };
+        await kvSet('settings', { ...s, driveSaveExports: true, driveExportsDefaultApplied: true }).catch(() => undefined);
+      }
+      set({ ...applied, loaded: true });
     },
     patch(p) {
       set(p);
