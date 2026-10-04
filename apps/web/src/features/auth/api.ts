@@ -35,6 +35,10 @@ export interface UserDto {
   mainSpecialty?: string | null;
   clinicType?: ClinicType | null;
   marketingOptIn?: boolean;
+  /** When the account's Google Drive backup was last confirmed (ISO), or null. Missing on a copy remembered before it existed. A hint only, never a token. */
+  driveConnectedAt?: string | null;
+  /** The Google e-mail the account's backup uses, so another device can pick the same one. */
+  driveAccountHint?: string | null;
 }
 
 export interface AuthPayload {
@@ -127,6 +131,8 @@ interface SendInit {
   body?: unknown;
   /** A multipart body (file upload). The browser sets the Content-Type with its boundary itself. */
   form?: FormData;
+  /** A raw file as the whole body (for example the clinic logo, `image/png`). */
+  raw?: { body: Blob; type: string };
   bearer?: string | null;
   accept?: string;
 }
@@ -134,13 +140,14 @@ interface SendInit {
 async function send(path: string, init: SendInit): Promise<Response> {
   const headers: Record<string, string> = { Accept: init.accept ?? 'application/json' };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (init.raw) headers['Content-Type'] = init.raw.type;
   if (init.bearer) headers.Authorization = `Bearer ${init.bearer}`;
   try {
     return await fetch(`/v1${path}`, {
       method: init.method,
       headers,
       credentials: 'include',
-      body: init.form ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
+      body: init.raw?.body ?? init.form ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
     });
   } catch {
     // fetch only rejects when the request could not be made at all: no internet, server down, blocked.
@@ -208,7 +215,7 @@ export function refreshSession(): Promise<AuthPayload> {
 }
 
 /** A call that needs the access pass: on a 401 it refreshes once (shared) and retries once. */
-async function authedRaw(method: string, path: string, opts: { body?: unknown; form?: FormData; accept?: string } = {}): Promise<Response> {
+async function authedRaw(method: string, path: string, opts: { body?: unknown; form?: FormData; raw?: { body: Blob; type: string }; accept?: string } = {}): Promise<Response> {
   if (!accessToken) await refreshSession();
   const used = accessToken;
   let res = await send(path, { method, ...opts, bearer: used });
@@ -233,6 +240,10 @@ export const authedCall = authed;
 /** Multipart upload with the access pass. */
 export async function authedForm<T>(method: string, path: string, form: FormData): Promise<T> {
   return parse<T>(await authedRaw(method, path, { form }));
+}
+/** Upload one raw file (the whole body) with the access pass; the answer is JSON. */
+export async function authedFile<T>(method: string, path: string, body: Blob, type: string): Promise<T> {
+  return parse<T>(await authedRaw(method, path, { raw: { body, type } }));
 }
 /** Download a protected file (needs the Bearer header, so it cannot be an <img src>). */
 export async function authedBlob(path: string): Promise<Blob> {

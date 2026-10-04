@@ -4,6 +4,7 @@ import { purgeTrash } from '@/features/cases/repo';
 import { startSync, stopSync } from '@/features/sync/engine';
 import { startBilling, stopBilling } from '@/features/billing/lifecycle';
 import { startDrive, stopDrive } from '@/features/drive/lifecycle';
+import { startPrefs, stopPrefs } from '@/features/prefs/sync';
 import { useSession } from '@/features/auth/session';
 import { resetOverlayStores } from './signOutReset';
 import { startContentRefresh, stopContentRefresh } from '@/features/content/store';
@@ -17,9 +18,13 @@ import { doctorToSeed } from '@/lib/text';
  */
 export function loadUserState() {
   const ignore = (e: unknown) => console.warn('Could not load saved data', e);
+  // Order matters: the settings load, then the account's preferences arrive (at most a few seconds), then the first-time name seeding,
+  // so a dentist who already named themselves on another device keeps that name.
+  const accountId = useSession.getState().user?.id;
   void useSettings
     .getState()
     .load()
+    .then(() => (accountId ? startPrefs(accountId) : undefined))
     .then(seedDoctorName)
     .catch(ignore);
   void useSpecialties.getState().load().catch(ignore);
@@ -56,6 +61,7 @@ export function resetUserState() {
   stopSync();
   stopDrive();
   stopBilling();
+  stopPrefs();
   stopContentRefresh();
   useEditor.setState({ c: null, photos: [], loading: false, missing: false, save: 'idle', savedAt: 0, past: [], future: [] });
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: false });

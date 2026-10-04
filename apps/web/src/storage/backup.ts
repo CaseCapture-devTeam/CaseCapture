@@ -36,7 +36,7 @@ type PhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig'>;
  * device that made them under "hero." (the credits bar scale and the week-streak rebuild marker). The weekly streak itself
  * ("engage.weeks") is plain data and DOES travel with the dentist.
  */
-export const isDeviceOnlyKey = (key: string): boolean => key.startsWith('drive.') || key.startsWith('hero.');
+export const isDeviceOnlyKey = (key: string): boolean => key.startsWith('drive.') || key.startsWith('hero.') || key.startsWith('mirror.');
 
 /** What the Drive library file and the .ccbackup file share: everything that is not a case, a photo or a deletion note. */
 export interface LibraryData {

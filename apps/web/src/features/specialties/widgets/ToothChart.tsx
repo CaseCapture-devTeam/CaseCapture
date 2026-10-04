@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import * as Popover from '@radix-ui/react-popover';
 import { ListChecks, Trash2, X } from 'lucide-react';
 import { kvGet, kvSet } from '@/storage/db';
+import { notePrefChange } from '@/features/prefs/sync';
 import { Button, Input, Segmented, cx } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import type { WidgetEditorProps } from './editors';
@@ -49,7 +50,9 @@ export function useNumberingPreference(): [NumberingSystem, (s: NumberingSystem)
   }, []);
   const save = useCallback((s: NumberingSystem) => {
     setPref(s);
-    void kvSet(PREF_KEY, s).catch(() => undefined);
+    void kvSet(PREF_KEY, s)
+      .then(() => notePrefChange('toothNumbering'))
+      .catch(() => undefined);
   }, []);
   return [pref, save];
 }

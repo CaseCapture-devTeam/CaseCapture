@@ -130,9 +130,11 @@ const accountUser = (a: DeviceAccount): UserDto => ({
   mainSpecialty: a.mainSpecialty,
   clinicType: a.clinicType,
   marketingOptIn: a.marketingOptIn,
+  driveConnectedAt: a.driveConnectedAt,
+  driveAccountHint: a.driveAccountHint,
 });
 
-const profileOf = (u: UserDto) => ({ governorate: u.governorate, city: u.city, mainSpecialty: u.mainSpecialty, clinicType: u.clinicType, marketingOptIn: u.marketingOptIn });
+const profileOf = (u: UserDto) => ({ governorate: u.governorate, city: u.city, mainSpecialty: u.mainSpecialty, clinicType: u.clinicType, marketingOptIn: u.marketingOptIn, driveConnectedAt: u.driveConnectedAt, driveAccountHint: u.driveAccountHint });
 
 /** The server ended this sign-in (password changed elsewhere, key reuse, 30 days passed). */
 const SESSION_ENDED = new Set(['invalid_refresh', 'refresh_expired', 'refresh_reused']);
