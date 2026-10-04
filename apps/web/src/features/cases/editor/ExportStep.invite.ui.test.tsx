@@ -241,6 +241,8 @@ describe('the invite line after a successful export', () => {
     await kvSet(EXPORT_INVITE_HIDDEN_KEY, Date.now() - DAY);
     await render();
     await generateNow();
+    // The line waits for the saved value to be read: on a busy machine that can take longer than one settle.
+    for (let i = 0; i < 40 && !line(); i++) await settle(50);
     expect(line()).not.toBeNull();
   });
 
