@@ -9,6 +9,8 @@ import { RESTORE_EVERY_MS, runRestore, neutralPlaceholder, type RestoreLabels, t
 import { caseBackupFile, libraryBackupFile, origSizeOfSignature, photoSignature, sha256Hex } from './serialize';
 import { isPermanent, mapLimit } from './pool';
 import { caseDisplayOf } from './caseNames';
+import { TIDY_CASES_PER_PASS } from './layout';
+import { parseCaseBackup } from './serialize';
 
 /**
  * Automatic backup to the provider (Google Drive). No queue: what is waiting is worked out from the data itself.
@@ -39,6 +41,8 @@ export interface EngineStatus {
   nextRetryAt: number | null;
   /** While cases are being brought in from Drive: how many of how many. */
   restore: { done: number; total: number } | null;
+  /** While an older Drive folder is being tidied into the readable layout: how many cases of how many. */
+  tidy: { done: number; total: number } | null;
   lastRestoreAt: number | null;
   /** An empty device and Drive has this many cases: waiting for the dentist's yes. */
   restoreOffer: number | null;
@@ -134,6 +138,10 @@ export const FAST_EVERY_MS = 60 * 1000;
 const START_DELAY_MS = 1_500;
 const BACKOFF_BASE_MS = 5_000;
 const BACKOFF_MAX_MS = 15 * 60 * 1000;
+/** After a pass that tidied some cases but not all, the next pass follows soon. After a hiccup the tidy-up waits 30 s, 1 min, 2 min… (at most 30 min). */
+const TIDY_AGAIN_MS = 10_000;
+const TIDY_BACKOFF_BASE_MS = 30_000;
+const TIDY_BACKOFF_MAX_MS = 30 * 60 * 1000;
 
 /**
  * Our own bookkeeping writes are not changes to the data: stamps and ids, and a photo's full image arriving from Drive
@@ -156,6 +164,11 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let sticky: 'error_auth' | 'error_full' | null = null;
   let failures = 0;
   let rootChecked = false;
+  // The tidy-up of an older Drive folder: whether it still has cases to do, when Drive was last looked at, and when to try again after a hiccup.
+  let layoutPending = false;
+  let lastTidyAt: number | null = null;
+  let tidyPausedUntil = 0;
+  let tidyFailures = 0;
   // Restore: when Drive was last looked at (this session), what was asked for, the answers given, and what waits for the editor.
   let lastRestoreCheck: number | null = null;
   let restoreRequested = false;
@@ -178,6 +191,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     lastError: null,
     nextRetryAt: null,
     restore: null,
+    tidy: null,
     lastRestoreAt: null,
     restoreOffer: null,
     restoreHeld: 0,
@@ -321,7 +335,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
 
   async function ensureRootOnce() {
     if (rootChecked) return;
-    const { id, created } = await provider.ensureRoot();
+    const { id, created, layout } = await provider.ensureRoot();
+    layoutPending = layout !== '2';
     if (created) {
       // The backup folder is new (first time, or the dentist deleted it): nothing counts as backed up any more.
       await resetDriveBookkeeping(db, deps.now());
@@ -394,6 +409,54 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     } catch (e) {
       // A screen that fails to say "N cases arrived" must not turn a good restore into a backup problem.
       console.warn('Restore notice failed', e);
+    }
+  }
+
+  /* ------------------------------ the tidy-up of an older Drive ------------------------------ */
+
+  /**
+   * An older Drive folder is brought into the readable layout a few cases per pass, BEFORE anything is restored or uploaded (under the
+   * pass lock, so nothing else touches the folders meanwhile). Once the layout is done it only looks (a few listings) every half hour
+   * for what an older app version on another device may have written since. A hiccup (offline, Google busy) is waited out quietly: the
+   * backup carries on, and the tidy-up simply resumes later where it stopped. Only a dead sign-in or a stop surfaces.
+   */
+  async function tidyStep(): Promise<void> {
+    if (!provider.tidy || stopped) return;
+    const now = deps.now();
+    if (now < tidyPausedUntil) return;
+    const every = deps.restore?.everyMs ?? RESTORE_EVERY_MS;
+    if (!layoutPending && lastTidyAt !== null && now - lastTidyAt < every) return;
+    try {
+      const result = await provider.tidy({
+        limit: TIDY_CASES_PER_PASS,
+        check,
+        // How the device names a case it has (the same names the backup uses).
+        local: async (caseId) => {
+          const row = await db.cases.get(caseId);
+          return row ? caseDisplayOf(row, await db.photos.where('caseId').equals(caseId).toArray()) : null;
+        },
+        // How a case that is not on this device is named: from the case file read in Drive.
+        fromBackup: (raw) => {
+          const parsed = parseCaseBackup(raw);
+          return parsed.ok ? caseDisplayOf(parsed.file.case, parsed.file.photos) : null;
+        },
+        onProgress: (p) => {
+          emit({ phase: 'backing_up', tidy: p });
+        },
+      });
+      lastTidyAt = now;
+      tidyFailures = 0;
+      layoutPending = !result.finished;
+      await db.kv.put({ key: KV.tidy, value: { done: result.done, total: result.total, finished: result.finished, at: now } });
+      emit({ tidy: null });
+      // More cases to do: carry on soon, without waiting for the next ordinary pass.
+      if (!result.finished) schedule(TIDY_AGAIN_MS);
+    } catch (e) {
+      emit({ tidy: null });
+      if (stopped || e instanceof Cancelled || e instanceof AuthExpired) throw e;
+      tidyFailures++;
+      tidyPausedUntil = now + Math.min(TIDY_BACKOFF_MAX_MS, TIDY_BACKOFF_BASE_MS * 2 ** Math.min(tidyFailures, 8));
+      layoutPending = true;
     }
   }
 
@@ -486,10 +549,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         for (let attempt = 0; ; attempt++) {
           try {
             // First what is new in Drive, then what is new here.
-            if (manual || restoreDue()) {
-              await ensureRootOnce();
-              await restoreStep(manual);
-            }
+            await ensureRootOnce();
+            await tidyStep();
+            if (manual || restoreDue()) await restoreStep(manual);
             outcome = await work(quiet);
             return true;
           } catch (e) {

@@ -26,7 +26,7 @@ export function DriveCard() {
   useTick(30_000);
   const available = useDriveAvailable();
   const online = useSession((s) => s.online);
-  const { status, ready, lastBackupAt, pendingCount, progress, email, lastError, restore, lastRestoreAt, restoreUnreadable, restoreHeld } = useDrive();
+  const { status, ready, lastBackupAt, pendingCount, progress, email, lastError, restore, tidy, lastRestoreAt, restoreUnreadable, restoreHeld } = useDrive();
   const connect = useDrive((s) => s.connect);
   const disconnect = useDrive((s) => s.disconnect);
   const backupNow = useDrive((s) => s.backupNow);
@@ -83,7 +83,8 @@ export function DriveCard() {
   const backingUp = status === 'backing_up';
   const restoring = status === 'restoring';
   const busyNow = backingUp || restoring;
-  const shown = restoring ? restore : progress;
+  const tidying = backingUp && tidy !== null;
+  const shown = restoring ? restore : tidying ? tidy : progress;
 
   return (
     <Card as="section" className="p-4 sm:p-5" aria-labelledby="drive-title" data-drive-card data-drive-status={status}>
@@ -124,13 +125,15 @@ export function DriveCard() {
                   ? restore
                     ? t('drive.restoringProgress', { done: restore.done, total: restore.total })
                     : t('drive.restoreChecking')
-                  : backingUp
-                    ? progress
-                      ? t('drive.backingUpProgress', { done: progress.done, total: progress.total })
-                      : t('drive.backingUp')
-                    : lastBackupAt
-                      ? t('drive.lastBackup', { when: rel(lastBackupAt) })
-                      : t('drive.neverBackedUp')}
+                  : tidying
+                    ? t('drive.tidyingProgress', { done: tidy.done, total: tidy.total })
+                    : backingUp
+                      ? progress
+                        ? t('drive.backingUpProgress', { done: progress.done, total: progress.total })
+                        : t('drive.backingUp')
+                      : lastBackupAt
+                        ? t('drive.lastBackup', { when: rel(lastBackupAt) })
+                        : t('drive.neverBackedUp')}
                 {!busyNow && pendingCount > 0 && <span> · {t('drive.waiting', { count: pendingCount })}</span>}
               </div>
               {!busyNow && lastRestoreAt && <div className="text-[12.5px] text-ink-3">{t('drive.restore.lastChecked', { when: rel(lastRestoreAt) })}</div>}
@@ -140,7 +143,7 @@ export function DriveCard() {
           {busyNow && (
             <div
               role="progressbar"
-              aria-label={restoring ? t('drive.restoring') : t('drive.progressLabel')}
+              aria-label={restoring ? t('drive.restoring') : tidying ? t('drive.tidyingLabel') : t('drive.progressLabel')}
               aria-valuemin={0}
               aria-valuemax={shown?.total ?? undefined}
               aria-valuenow={shown ? shown.done : undefined}

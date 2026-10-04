@@ -5,8 +5,8 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { KV } from './bookkeeping';
 import { AFTER_ACTIVITY_MS, createDriveEngine, type DriveEngine, type EngineDeps, type EngineStatus } from './engine';
-import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type CaseDisplay, type PhotoDisplay, type PhotoPart } from './provider';
-import type { CaseBackupFile } from './serialize';
+import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type CaseDisplay, type PhotoDisplay, type PhotoPart, type TidyDeps, type TidyResult } from './provider';
+import { caseBackupFile, type CaseBackupFile } from './serialize';
 
 /** The test database cannot keep real Blobs, so a picture is a small object with the two fields the engine reads. */
 const pic = (size: number, type = 'image/jpeg') => ({ size, type }) as unknown as Blob;
@@ -23,6 +23,10 @@ class FakeProvider implements BackupProvider {
   photos = new Map<string, { size: number }>();
   library: string | null = null;
   rootCreated = false;
+  /** The layout version the root reports. */
+  layout: string | null = '2';
+  /** A property, so a test can give the provider a tidy-up. */
+  tidy: ((deps: TidyDeps) => Promise<TidyResult>) | undefined = undefined;
   /** Throws this on the call that `when` matches (consumed `times` times). */
   failures: { when: (call: string) => boolean; error: () => Error; times: number }[] = [];
   /** Runs before a call completes, e.g. to edit the case while it is being uploaded. */
@@ -44,7 +48,7 @@ class FakeProvider implements BackupProvider {
     await this.enter('root');
     const created = this.rootCreated;
     this.rootCreated = false;
-    return { id: 'root-1', created, layout: '2' as string | null };
+    return { id: 'root-1', created, layout: this.layout };
   }
   async *listCases() {
     for (const [caseId, c] of this.cases) yield { caseId, updatedAt: c.updatedAt, deleted: c.deleted, fileId: `f-${caseId}` };
@@ -675,5 +679,154 @@ describe('the backup folder', () => {
     expect(provider.cases.size).toBe(2);
     expect(provider.photos.size).toBe(6);
     expect(provider.count('markDeleted')).toBe(0);
+  });
+});
+
+describe('the tidy-up of an older Drive folder', () => {
+  const done = (d: Partial<TidyResult> = {}): TidyResult => ({ total: 2, done: 2, finished: true, ...d });
+  const calls = () => provider.calls;
+
+  it('runs after the root is checked and BEFORE anything is uploaded, in the same pass (under the same lock)', async () => {
+    await seed();
+    provider.layout = null;
+    provider.tidy = async () => {
+      provider.calls.push('tidy');
+      return done();
+    };
+    await engine.runPass();
+    expect(calls().indexOf('root')).toBeLessThan(calls().indexOf('tidy'));
+    expect(calls().indexOf('tidy')).toBeLessThan(calls().indexOf('prepareCase:c1'));
+    expect(provider.count('tidy')).toBe(1);
+    expect(last()).toMatchObject({ phase: 'idle', tidy: null, lastError: null });
+  });
+
+  it('shows "12 of 40" while it works, remembers where it stands in the device-only kv, and clears the progress at the end', async () => {
+    provider.layout = null;
+    provider.tidy = async (deps) => {
+      deps.onProgress({ done: 12, total: 40 });
+      deps.onProgress({ done: 13, total: 40 });
+      return done({ total: 40, done: 40 });
+    };
+    await engine.runPass();
+    expect(statuses.filter((x) => x.tidy).map((x) => x.tidy)).toEqual([{ done: 12, total: 40 }, { done: 13, total: 40 }]);
+    expect(statuses.filter((x) => x.tidy).every((x) => x.phase === 'backing_up')).toBe(true);
+    expect(last().tidy).toBeNull();
+    expect((await db.kv.get(KV.tidy))?.value).toMatchObject({ done: 40, total: 40, finished: true });
+    expect(KV.tidy.startsWith('drive.')).toBe(true);
+  });
+
+  it('a few cases per pass: not finished means another pass soon (it carries on where it stopped)', async () => {
+    provider.layout = null;
+    let looks = 0;
+    provider.tidy = async (deps) => {
+      looks++;
+      expect(deps.limit).toBeGreaterThan(0);
+      return done({ total: 40, done: looks === 1 ? 15 : 40, finished: looks > 1 });
+    };
+    await engine.runPass();
+    expect(timers.some((t) => t.ms === 10_000)).toBe(true);
+    clock += 1_000;
+    await engine.runPass();
+    expect(looks).toBe(2);
+    clock += 1_000;
+    await engine.runPass();
+    expect(looks).toBe(2); // finished: no more
+  });
+
+  it('a Drive already in the new layout is only looked at (a few listings) when the app starts and then every half hour', async () => {
+    let looks = 0;
+    provider.tidy = async () => {
+      looks++;
+      return done();
+    };
+    await engine.runPass();
+    await engine.runPass();
+    expect(looks).toBe(1);
+    clock += 31 * 60 * 1000;
+    await engine.runPass();
+    expect(looks).toBe(2);
+  });
+
+  it('a hiccup (offline, Google busy, a 500) is waited out quietly: no error is shown, the backup carries on, and the tidy-up resumes later', async () => {
+    await seed();
+    provider.layout = null;
+    let looks = 0;
+    provider.tidy = async () => {
+      looks++;
+      if (looks === 1) throw new RateLimited('slow', 4000);
+      if (looks === 2) throw new Offline('x');
+      return done();
+    };
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'idle', lastError: null, tidy: null });
+    expect(provider.count('putCase')).toBe(2);
+    expect(statuses.some((x) => x.phase === 'error' || x.phase === 'paused_offline')).toBe(false);
+    // Paused for a while: the next pass does not hit the Drive again at once...
+    await engine.runPass();
+    expect(looks).toBe(1);
+    // ... and tries again after the pause (which grows with each hiccup).
+    clock += 60_000;
+    await engine.runPass();
+    expect(looks).toBe(2);
+    clock += 10 * 60_000;
+    await engine.runPass();
+    expect(looks).toBe(3);
+    expect(last()).toMatchObject({ phase: 'idle', lastError: null });
+  });
+
+  it('an expired sign-in during the tidy-up is renewed once (like any step), then the pass goes on', async () => {
+    provider.layout = null;
+    let looks = 0;
+    provider.tidy = async () => {
+      if (looks++ === 0) throw new AuthExpired('x');
+      return done();
+    };
+    await engine.runPass();
+    expect(refreshAuth).toHaveBeenCalledTimes(1);
+    expect(looks).toBe(2);
+    expect(last()).toMatchObject({ phase: 'idle' });
+  });
+
+  it('stopping the engine cancels a tidy-up in progress without an error', async () => {
+    provider.layout = null;
+    provider.tidy = async (deps) => {
+      engine.stop();
+      deps.check();
+      return done();
+    };
+    await engine.runPass();
+    expect(statuses.some((x) => x.phase === 'error')).toBe(false);
+  });
+
+  it('names a case it is asked about from the device (patient, specialty, pictures) and one that is not here from its case file', async () => {
+    await db.cases.put(mkCase('c1', 5000, { patient: { ...mkCase('x').patient, name: 'On This Device' } }));
+    await db.photos.put(photo('c1', 0, { category: 'preop' }));
+    let seen: TidyDeps | null = null;
+    provider.layout = null;
+    provider.tidy = async (deps) => {
+      seen = deps;
+      return done();
+    };
+    await engine.runPass();
+    const deps = seen!;
+    expect(await deps.local('c1')).toMatchObject({ folderName: 'On This Device', specialtyId: 'endo', photoNames: { 'c1-p0': '01 Pre-op periapical' } });
+    expect(await deps.local('not-here')).toBeNull();
+    const elsewhere = mkCase('c2', 7000, { patient: { ...mkCase('x').patient, name: 'Only In Drive' }, specialty: 'endo' });
+    const file = JSON.parse(JSON.stringify(caseBackupFile(elsewhere, [photo('c2', 0, { category: 'postop' })], 1)));
+    expect(deps.fromBackup(file)).toMatchObject({ folderName: 'Only In Drive', specialtyId: 'endo', photoNames: { 'c2-p0': '01 Post-op obturation film' } });
+    expect(deps.fromBackup({ nonsense: true })).toBeNull();
+    expect(deps.fromBackup(null)).toBeNull();
+  });
+
+  it('a new backup folder (made in the new layout) is looked at once, not again before the next half hour', async () => {
+    let looks = 0;
+    provider.rootCreated = true;
+    provider.tidy = async () => {
+      looks++;
+      return done({ total: 0, done: 0 });
+    };
+    await engine.runPass();
+    await engine.runPass();
+    expect(looks).toBe(1);
   });
 });

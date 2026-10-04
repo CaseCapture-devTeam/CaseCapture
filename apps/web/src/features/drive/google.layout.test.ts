@@ -298,3 +298,47 @@ describe('a case deleted for good', () => {
     expect(drive.layout()).toEqual(before);
   });
 });
+
+describe('the cost of a normal backup, in Drive requests', () => {
+  const six = Object.fromEntries(ids(6).map((p, i) => [p, `0${i + 1} Photo`]));
+  const info = (m: string) => {
+    console.info(m);
+  };
+
+  it('a case already in Drive whose details changed (nothing re-sent): about 4 requests; a changed picture adds 2 per picture; names that are right add no writes', async () => {
+    await provider.prepareCase('c1', disp({ photoNames: six }));
+    for (const p of ids(6)) {
+      await provider.putPhoto('c1', p, 'thumb', blob(1), 'image/jpeg');
+      await provider.putPhoto('c1', p, 'full', blob(2), 'image/jpeg', undefined, { name: six[p]! });
+    }
+    await provider.putCase('c1', '{}', { updatedAt: 1 }, undefined, disp({ photoNames: six }));
+    // A later backup of the same case, as the engine does it: prepare, (no pictures), case file.
+    drive.log.length = 0;
+    await provider.prepareCase('c1', disp({ photoNames: six }));
+    await provider.putCase('c1', '{"v":2}', { updatedAt: 2 }, undefined, disp({ photoNames: six }));
+    info(`a backup of a changed case, no picture sent: ${drive.log.length} requests (${drive.log.filter((c) => c.method !== 'GET').length} writes)`);
+    expect(drive.log.length).toBeLessThanOrEqual(4);
+    expect(drive.log.filter((c) => c.method !== 'GET')).toHaveLength(1); // only the case file is written
+    // One edited picture: thumbnail + full image = 2 uploads.
+    drive.log.length = 0;
+    await provider.prepareCase('c1', disp({ photoNames: six }));
+    await provider.putPhoto('c1', 'p3', 'thumb', blob(5), 'image/jpeg');
+    await provider.putPhoto('c1', 'p3', 'full', blob(6), 'image/jpeg', undefined, { name: six.p3! });
+    await provider.putCase('c1', '{"v":3}', { updatedAt: 3 }, undefined, disp({ photoNames: six }));
+    info(`a backup with one changed picture: ${drive.log.length} requests`);
+    expect(drive.log.length).toBeLessThanOrEqual(6);
+  });
+
+  it('the first backup of a brand-new case with 6 pictures (the folders and everything)', async () => {
+    await provider.ensureRoot();
+    drive.log.length = 0;
+    await provider.prepareCase('c1', disp({ photoNames: six }));
+    for (const p of ids(6)) {
+      await provider.putPhoto('c1', p, 'thumb', blob(1), 'image/jpeg');
+      await provider.putPhoto('c1', p, 'full', blob(2), 'image/jpeg', undefined, { name: six[p]! });
+    }
+    await provider.putCase('c1', '{}', { updatedAt: 1 }, undefined, disp({ photoNames: six }));
+    info(`first backup of a new case with 6 pictures: ${drive.log.length} requests`);
+    expect(drive.log.length).toBeLessThan(60);
+  });
+});

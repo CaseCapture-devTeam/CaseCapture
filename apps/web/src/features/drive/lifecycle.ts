@@ -48,6 +48,7 @@ function fromEngine(s: EngineStatus) {
     progress: s.progress,
     lastError: s.lastError,
     restore: s.restore,
+    tidy: s.tidy,
     lastRestoreAt: s.lastRestoreAt,
     restoreOffer: s.restoreOffer,
     restoreHeld: s.restoreHeld,

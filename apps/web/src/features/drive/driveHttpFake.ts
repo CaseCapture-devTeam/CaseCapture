@@ -306,3 +306,86 @@ export function parseMultipart(body: Buffer, contentType: string) {
     mediaHead: parts[1]!.slice(0, parts[1]!.indexOf('\r\n\r\n')),
   };
 }
+
+/* ------------------------------ a Drive as the first app versions left it ------------------------------ */
+
+const FOLDER = 'application/vnd.google-apps.folder';
+
+export interface OldCase {
+  id: string;
+  patient?: string;
+  specialty?: string;
+  photos?: number;
+  /** Photo ids that also have an original (an edited photo). */
+  originals?: number[];
+  deleted?: boolean;
+  /** Files in the old "CaseCapture exports" folder for this case. */
+  exports?: ('pptx' | 'pdf' | 'html')[];
+  /** The old race: a second folder of each of these kinds, with some of the pictures in it. */
+  twins?: ('casedir' | 'photosdir' | 'thumbsdir')[];
+  updatedAt?: number;
+}
+
+export interface OldDrive {
+  root: Item;
+  cases: Item;
+  library: Item;
+  exportsRoot: Item | null;
+  byCase: Record<string, { dir: Item; caseFile: Item; photosDir?: Item; thumbsDir?: Item; photoFiles: Item[]; thumbFiles: Item[]; exportDir?: Item; exportFiles: Item[] }>;
+}
+
+/** The case file the old app wrote (enough of it for the tests: name, specialty and the pictures' order and category). */
+export const oldCaseJson = (c: OldCase): string =>
+  JSON.stringify({
+    formatVersion: 1,
+    kind: 'case',
+    savedAt: 1,
+    case: { id: c.id, specialty: c.specialty ?? 'ortho', patient: { name: c.patient ?? '' }, updatedAt: c.updatedAt ?? 100 },
+    photos: Array.from({ length: c.photos ?? 0 }, (_, i) => ({ id: `${c.id}-p${i + 1}`, name: `IMG_${i}.jpg`, category: i % 2 ? 'intraoral' : 'extraoral', order: i, createdAt: i })),
+  });
+
+/** What the app made in the first versions: "CaseCapture backup" > cases > <caseId> > case.json, photos/, thumbs/, originals/; and "CaseCapture exports". */
+export function seedOldDrive(d: HttpDrive, cases: OldCase[]): OldDrive {
+  const folder = (name: string, parent: Item | null, props: Record<string, string>) => d.add({ name, mimeType: FOLDER, parents: parent ? [parent.id] : [], appProperties: props }, Buffer.alloc(0));
+  const file = (name: string, parent: Item, props: Record<string, string>, content: string, mimeType?: string) => d.add({ name, mimeType, parents: [parent.id], appProperties: props }, Buffer.from(content));
+  const root = folder('CaseCapture backup', null, { cc: 'root' });
+  const library = file('library.json', root, { cc: 'library' }, '{"formatVersion":1,"kind":"library"}');
+  const casesDir = folder('cases', root, { cc: 'casesdir' });
+  const exportsRoot = cases.some((c) => c.exports?.length) ? folder('CaseCapture exports', null, { cc: 'exportsroot' }) : null;
+  const out: OldDrive = { root, cases: casesDir, library, exportsRoot, byCase: {} };
+  for (const c of cases) {
+    const dir = folder(c.id, casesDir, { cc: 'casedir', caseId: c.id });
+    const entry: OldDrive['byCase'][string] = { dir, caseFile: null as unknown as Item, photoFiles: [], thumbFiles: [], exportFiles: [] };
+    out.byCase[c.id] = entry;
+    entry.caseFile = file('case.json', dir, { cc: 'case', caseId: c.id, updatedAt: String(c.updatedAt ?? 100), deleted: c.deleted ? '1' : '0' }, c.deleted ? JSON.stringify({ formatVersion: 1, kind: 'deleted', caseId: c.id, deletedAt: c.updatedAt ?? 100 }) : oldCaseJson(c), 'application/json');
+    const n = c.photos ?? 0;
+    if (n > 0 && !c.deleted) {
+      entry.photosDir = folder('photos', dir, { cc: 'photosdir', caseId: c.id });
+      entry.thumbsDir = folder('thumbs', dir, { cc: 'thumbsdir', caseId: c.id });
+      const twinPhotos = c.twins?.includes('photosdir') ? folder('photos', dir, { cc: 'photosdir', caseId: c.id }) : null;
+      const twinThumbs = c.twins?.includes('thumbsdir') ? folder('thumbs', dir, { cc: 'thumbsdir', caseId: c.id }) : null;
+      for (let i = 1; i <= n; i++) {
+        const pid = `${c.id}-p${i}`;
+        const intoTwin = i % 2 === 0;
+        entry.photoFiles.push(file(`${pid}.jpg`, intoTwin && twinPhotos ? twinPhotos : entry.photosDir, { cc: 'photo', caseId: c.id, photoId: pid }, `full-${pid}`, 'image/jpeg'));
+        entry.thumbFiles.push(file(`${pid}.jpg`, intoTwin && twinThumbs ? twinThumbs : entry.thumbsDir, { cc: 'thumb', caseId: c.id, photoId: pid }, `thumb-${pid}`, 'image/jpeg'));
+      }
+      if (c.originals?.length) {
+        const od = folder('originals', dir, { cc: 'originalsdir', caseId: c.id });
+        for (const i of c.originals) file(`${c.id}-p${i}.jpg`, od, { cc: 'orig', caseId: c.id, photoId: `${c.id}-p${i}` }, `orig-${c.id}-p${i}`, 'image/jpeg');
+      }
+    }
+    if (c.twins?.includes('casedir') && !c.deleted) {
+      // The other folder the race made: it holds some of the pictures too.
+      const twin = folder(c.id, casesDir, { cc: 'casedir', caseId: c.id });
+      const tp = folder('photos', twin, { cc: 'photosdir', caseId: c.id });
+      file(`${c.id}-extra.jpg`, tp, { cc: 'photo', caseId: c.id, photoId: `${c.id}-extra` }, `full-${c.id}-extra`, 'image/jpeg');
+    }
+    if (c.exports?.length && exportsRoot) {
+      const ed = folder(`${c.patient ?? c.id} - 12`, exportsRoot, { cc: 'exportdir', caseId: c.id, nm: 'abcdef12' });
+      entry.exportDir = ed;
+      for (const f of c.exports) entry.exportFiles.push(file(`${(c.patient ?? c.id).replace(/ /g, '_')}_CaseCapture.${f}`, ed, { cc: 'export', caseId: c.id, format: f }, `export-${c.id}-${f}`));
+    }
+  }
+  return out;
+}

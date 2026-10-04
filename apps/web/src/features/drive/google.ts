@@ -41,8 +41,8 @@ import {
   type IdCache,
   type Props,
 } from './driveCore';
-import { extensionOf, looksMachineNamed, nameTag, specialtyTag } from './names';
-import { tidyDrive } from './layout';
+import { nameTag, specialtyTag } from './names';
+import { normaliseCase, tidyDrive } from './layout';
 
 /**
  * The backup provider for the dentist's own Google Drive, using plain `fetch` (no Google script is loaded). The only permission
@@ -254,7 +254,9 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     const recent = this.env.recent.get(caseId);
     const cached = await this.cache.get(`casedir:${caseId}`);
     if (!force && display && recent && recent.tag === tag && Date.now() - recent.at < RECENT_MS && cached) return cached;
-    const item = await this.core.ensureCaseDir(caseId, display, hint);
+    let item = await this.core.ensureCaseDir(caseId, display, hint);
+    // A folder an older app version made (or an older app version wrote into) is brought into the new layout, one case at a time.
+    if (display && item.appProperties?.lay !== LAYOUT) item = await normaliseCase(this.core, caseId, item, display);
     if (display) this.env.recent.set(caseId, { at: Date.now(), tag });
     return item.id;
   }
@@ -274,25 +276,9 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
       content: caseJson,
       parent: this.core.backupSpec(caseId),
     });
-    if (display?.photoNames) await this.syncPhotoNames(caseId, display.photoNames);
+    if (display?.photoNames) await this.core.syncPhotoNames(caseId, display.photoNames);
     // The folder may have been recreated while the file was written (a stale remembered folder).
     return { folderId: (await this.cache.get(`casedir:${caseId}`)) ?? folderId, fileId };
-  }
-
-  /** The pictures' names follow the case: a picture whose position or kind changed is renamed (a rename only, never a new upload); one the dentist renamed by hand is left alone. */
-  private async syncPhotoNames(caseId: string, names: Record<string, string>): Promise<void> {
-    if (Object.keys(names).length === 0) return;
-    const files = await this.core.listAll({ cc: 'photo', caseId }, 'id,name,appProperties');
-    for (const f of files) {
-      const photoId = f.appProperties?.photoId;
-      const want = photoId ? names[photoId] : undefined;
-      if (!photoId || !want) continue;
-      const tag = nameTag(want);
-      const next = `${want}.${extensionOf(f.name ?? '', 'jpg')}`;
-      // Applied already (and not overwritten by an older app version putting its machine name back): nothing to do.
-      if (f.appProperties?.nm === tag && !looksMachineNamed(f.name ?? '', photoId)) continue;
-      await this.core.patch(f.id, { ...(f.name !== next ? { name: next } : {}), appProperties: { nm: tag } });
-    }
   }
 
   async getCase(caseId: string): Promise<unknown | null> {

@@ -24,6 +24,8 @@ export const KV = {
   restoreRetry: 'drive.restoreRetry',
   /** The "CaseCapture exports" folder (its id and link), once a file was saved there. */
   exportsRoot: 'drive.exportsRoot',
+  /** Where the tidy-up of an older Drive folder stands on this device: { done, total, finished, at }. */
+  tidy: 'drive.tidy',
 } as const;
 export const ID_PREFIX = 'drive.id.';
 /** What this device remembers about the files it saved to Drive for one case: `drive.export.<caseId>` (see `exports.ts`). */
@@ -52,6 +54,7 @@ export async function resetDriveBookkeeping(db: CaseCaptureDB, now: number): Pro
     // The files saved for exports belong to the old Drive account too (the ids and links mean nothing in a new one).
     await db.kv.where('key').startsWith(EXPORT_PREFIX).delete();
     await db.kv.delete(KV.exportsRoot);
+    await db.kv.delete(KV.tidy);
     await db.kv.delete(KV.libraryHash);
     await db.kv.put({ key: KV.lastTombstoneAt, value: now });
     await db.cases.toCollection().modify((c) => {

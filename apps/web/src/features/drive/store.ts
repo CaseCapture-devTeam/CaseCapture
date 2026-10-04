@@ -41,6 +41,8 @@ export interface DriveState {
   lastError: string | null;
   /** While cases are being brought in from Drive: how many of how many. */
   restore: { done: number; total: number } | null;
+  /** While an older Drive folder is being tidied into the readable layout: how many cases of how many. */
+  tidy: { done: number; total: number } | null;
   /** When Drive was last checked for cases from other devices (and what was new brought in). */
   lastRestoreAt: number | null;
   /** An empty device and Drive has this many cases: the dialog "We found N cases" is waiting for the dentist. */
@@ -72,6 +74,7 @@ export const DRIVE_IDLE = {
   email: null,
   lastError: null,
   restore: null,
+  tidy: null,
   lastRestoreAt: null,
   restoreOffer: null,
   restoreHeld: 0,

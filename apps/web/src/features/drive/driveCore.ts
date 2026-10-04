@@ -9,7 +9,7 @@ import {
   ServerError,
   type CaseDisplay,
 } from './provider';
-import { nameTag, specialtyTag, suffixed, extensionOf, exportFileName } from './names';
+import { nameTag, specialtyTag, suffixed, extensionOf, exportFileName, looksMachineNamed } from './names';
 
 /**
  * The low level of the Google Drive provider: plain `fetch` with typed errors, searches on `appProperties`, and the folders the
@@ -195,10 +195,12 @@ export interface CoreEnv {
   displays: Map<string, CaseDisplay>;
   /** When (ms) each case's folder was last made right, and for which name and specialty, so one backup does not check it twice. */
   recent: Map<string, { at: number; tag: string }>;
+  /** Cases the Drive refused to tidy for good (this session): not tried again every pass. */
+  tidySkip: Set<string>;
 }
 
 export function makeEnv(deps: GoogleDriveDeps): CoreEnv {
-  return { deps, cache: deps.cache, doFetch: deps.fetch ?? ((...a) => fetch(...a)), flights: new Map(), displays: new Map(), recent: new Map() };
+  return { deps, cache: deps.cache, doFetch: deps.fetch ?? ((...a) => fetch(...a)), flights: new Map(), displays: new Map(), recent: new Map(), tidySkip: new Set() };
 }
 
 /** Waits (rejects with `Cancelled` when the signal fires). */
@@ -548,23 +550,68 @@ export class DriveCore {
     const have = item.appProperties ?? {};
     const wantNm = nameTag(want.folderName);
     const wantSp = specialtyTag(want.specialtyId);
-    const rename = have.nm !== wantNm;
-    const move = have.sp !== wantSp;
-    if (!rename && !move) return item;
     const oldParent = item.parents?.[0] ?? null;
+    // A folder made by an older app version has no tags of ours. If its name is still the old machine name (the case id) and it still
+    // sits where that version put it ("cases"), it is ours to rename and move. A name or place the dentist chose is theirs: kept, and
+    // only the tags are written (so a LATER patient or specialty change moves it).
+    const legacyName = have.nm === undefined && (item.name === caseId || item.name === undefined);
+    const legacyPlace = have.sp === undefined && (oldParent === null || (await this.get(oldParent))?.appProperties?.cc === 'casesdir');
+    const rename = have.nm !== wantNm && (have.nm !== undefined || legacyName);
+    const move = have.sp !== wantSp && (have.sp !== undefined || legacyPlace);
+    if (!rename && !move) {
+      const adopt: Props = { ...(have.nm === undefined ? { nm: wantNm } : {}), ...(have.sp === undefined ? { sp: wantSp } : {}) };
+      if (Object.keys(adopt).length === 0) return item;
+      return { ...item, ...(await this.patch(item.id, { appProperties: adopt })) };
+    }
     let parent = oldParent;
     if (move) parent = (await this.ensureSpecialtyDir(want.specialtyId, want.specialtyName)).id;
     const moving = move && parent !== null && parent !== oldParent;
     let name: string | undefined;
     if (rename) name = parent ? await this.freeCaseName(parent, want.folderName, item.id, caseId) : want.folderName;
     else if (moving && item.name && (await this.nameTaken(parent!, item.name, item.id))) name = await this.freeCaseName(parent!, want.folderName, item.id, caseId);
-    const body = { ...(name ? { name } : {}), appProperties: { nm: wantNm, sp: wantSp } };
+    const body = { ...(name ? { name } : {}), appProperties: { ...(rename || have.nm === undefined ? { nm: wantNm } : {}), ...(move || have.sp === undefined ? { sp: wantSp } : {}) } };
     const updated = await this.patch(item.id, body, moving ? { add: parent!, remove: item.parents ?? [] } : undefined);
     const next = { ...item, ...updated };
     await this.cache.set(`casedir:${caseId}`, item.id);
     if (rename && name) await this.renameExports(item.id, caseId, want.folderName);
     if (moving && oldParent) await this.removeEmptySpecialty(oldParent);
     return next;
+  }
+
+  /**
+   * The pictures' names follow the case: a picture whose position or kind changed is renamed (a rename only, never a new upload).
+   * One the dentist renamed by hand is left alone (a picture made by an older app version, with a name that is not the machine name,
+   * only gets our tag). One an older app version put its machine name back over is named again.
+   */
+  async syncPhotoNames(caseId: string, names: Record<string, string>): Promise<void> {
+    if (Object.keys(names).length === 0) return;
+    const files = await this.listAll({ cc: 'photo', caseId }, 'id,name,appProperties');
+    for (const f of files) {
+      const photoId = f.appProperties?.photoId;
+      const want = photoId ? names[photoId] : undefined;
+      if (!photoId || !want) continue;
+      const tag = nameTag(want);
+      const have = f.appProperties?.nm;
+      const machine = looksMachineNamed(f.name ?? '', photoId);
+      const next = `${want}.${extensionOf(f.name ?? '', 'jpg')}`;
+      if (have === tag && !machine) continue; // applied already
+      if (have === undefined && !machine) {
+        await this.patch(f.id, { appProperties: { nm: tag } }); // the dentist's own name: kept, remembered as what we last saw
+        continue;
+      }
+      await this.patch(f.id, { ...(f.name !== next ? { name: next } : {}), appProperties: { nm: tag } });
+    }
+  }
+
+  /** The content of a JSON file (null when it is gone or not JSON). */
+  async readJson(id: string): Promise<unknown | null> {
+    try {
+      const res = await this.send(`${DRIVE_API}/files/${encodeURIComponent(id)}?alt=media`);
+      return (await res.json().catch(() => null)) as unknown;
+    } catch (e) {
+      if (e instanceof NotFound) return null;
+      throw e;
+    }
   }
 
   /** The exported files of a case follow a renamed patient ("<Patient>.<ext>"); a "keep both" copy keeps the name it was saved under. */
