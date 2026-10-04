@@ -98,6 +98,11 @@ async function render(variant: 'home' | 'plans' = 'home', props: { onSeePlans?: 
 
 const $ = (sel: string) => host!.querySelector<HTMLElement>(sel);
 const text = () => host!.textContent ?? '';
+/** The grid row a part of the wide box sits on, as [first row, rows it spans] (the box places every part on an explicit row). */
+const gridRow = (el: HTMLElement): [number, number] => {
+  const m = /grid-row:\s*(\d+) \/ span (\d+)/.exec(el.getAttribute('style') ?? '');
+  return m ? [Number(m[1]), Number(m[2])] : [0, 0];
+};
 /** Opens the "Your case balance" pop-up (it is drawn outside the box, in the page's overlay layer) and says what it shows. */
 const dialogText = async (): Promise<string> => {
   await act(async () => $('[data-testid="balance-details"]')!.click());
@@ -283,7 +288,7 @@ describe('CasesHero on Home', () => {
     expect(await dialogText()).toContain('Next: Pro Plus starts');
   });
 
-  it('the Add cases button: the one white button of the balance card, 44px high, opens the chooser right here and never changes the page', async () => {
+  it('the Add cases button: the one white button of the "get more cases" group, 44px high, opens the chooser right here and never changes the page', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     expect(host!.querySelectorAll('[data-testid="balance-add"]')).toHaveLength(1);
@@ -292,8 +297,9 @@ describe('CasesHero on Home', () => {
     expect(add.textContent).toBe('Add cases');
     expect(add.className).toContain('bg-white');
     expect(add.className).toContain('min-h-11');
-    // It is inside the balance card, after the number.
-    expect($('[data-testid="hero-balance"]')!.contains(add)).toBe(true);
+    // It is in the action column, after the number (the balance group and the get-more group are siblings there, no card around either).
+    expect($('[data-testid="hero-side"]')!.contains(add)).toBe(true);
+    expect($('[data-testid="hero-balance"]')!.contains(add)).toBe(false);
     expect($('[data-testid="hero-total"]')!.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(useAddCases.getState().open).toBe(false);
     await act(async () => add.click());
@@ -450,6 +456,8 @@ describe('CasesHero on Home', () => {
     expect(button(/new case/i)).toBeDefined();
     expect($('[role="status"][aria-label="Loading your cases"]')).not.toBeNull();
     expect(host!.querySelector('section')!.getAttribute('aria-busy')).toBe('true');
+    // New case needs no licence: it is the real button while the two groups under it are placeholders.
+    expect($('[data-testid="hero-side"]')!.firstElementChild).toBe(button(/new case/i));
   });
 
   it('works in Arabic: the name, the number with its Arabic plural, the quiet line and the pill', async () => {
@@ -541,16 +549,29 @@ describe('CasesHero on the Plans page', () => {
 });
 
 describe('CasesHero, two columns: loading, error, Arabic', () => {
-  it('the loading skeleton has the same two columns (the left one named for screen readers, the right one a card as tall as the real one) and no layout is invented', async () => {
+  it('the loading skeleton has the same shape as the real box: two columns, the hairline, the three groups spread (no card on the right), and no layout is invented', async () => {
     useSettings.setState({ doctor: 'Yousef' });
     await render();
-    expect($('[data-testid="hero-wide"]')!.className).toContain('md:grid-cols-[minmax(0,1fr)_17.5rem]');
-    expect($('[data-testid="hero-main"] [role="status"][aria-label="Loading your cases"]')).not.toBeNull();
+    const wide = $('[data-testid="hero-wide"]')!;
+    expect(wide.className).toContain('md:grid-cols-[minmax(0,1fr)_17.5rem]');
+    const status = $('[data-testid="hero-main"] [role="status"][aria-label="Loading your cases"]')!;
+    expect(status).not.toBeNull();
     const side = $('[data-testid="hero-side"]')!;
-    expect(side.children).toHaveLength(2);
-    expect(side.children[1]!.getAttribute('aria-hidden')).toBe('true');
-    expect(side.children[1]!.className).toContain('min-h-[10.5rem]'); // the same height as the balance card, so nothing jumps when the licence arrives
-    expect(side.children[1]!.className).toContain('motion-reduce:animate-none');
+    // The same column as the real one: the hairline on the inline-start side, the groups spread, no card (no background, ring or rounded box).
+    expect(side.getAttribute('data-mode')).toBe('spread');
+    for (const c of ['border-s', 'border-white/20', 'ps-4', 'justify-between', 'col-start-2']) expect(side.className, c).toContain(c);
+    for (const c of ['bg-rail', 'ring-1', 'rounded-xl']) expect(side.className, c).not.toContain(c);
+    // New case is the real button; the balance and "get more" groups are two placeholders (hidden from screen readers, calm under reduced motion).
+    expect(side.children).toHaveLength(3);
+    expect(side.children[0]).toBe(button(/new case/i));
+    for (const i of [1, 2]) {
+      const ph = side.children[i] as HTMLElement;
+      expect(ph.getAttribute('data-testid')).toBe('hero-skeleton');
+      expect(ph.getAttribute('aria-hidden')).toBe('true');
+      expect(ph.className).toContain('motion-reduce:animate-none');
+    }
+    // It stands in the same grid row as the left skeleton (where the loyalty card will be), so nothing jumps when the licence arrives.
+    expect(gridRow(side)).toEqual(gridRow(status));
     expect(host!.querySelectorAll('h1')).toHaveLength(1);
   });
 
@@ -559,6 +580,7 @@ describe('CasesHero, two columns: loading, error, Arabic', () => {
     await render();
     expect($('[data-testid="hero-main"] [role="alert"]')!.textContent).toContain('We could not load your plan');
     expect($('[data-testid="hero-side"]')!.querySelectorAll('button')).toHaveLength(1);
+    expect($('[data-testid="hero-side"]')!.getAttribute('data-mode')).toBe('compact'); // no loyalty card to line up with
     expect($('[data-testid="hero-balance"]')).toBeNull();
   });
 
@@ -648,11 +670,12 @@ describe('CasesHero compact layout', () => {
     expect($('[data-testid="hero-body"]')).toBeNull();
   });
 
-  it('the right column, top to bottom: New case (white, full width, 48px), then the balance card with the number, the caption and Add cases beside Invite', async () => {
+  it('the right column, top to bottom: New case (white, full width, 48px), then the balance (label, number), then "Get more cases" with Add cases beside Invite; no card', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
     await render();
     const side = $('[data-testid="hero-side"]')!;
-    expect(side.children).toHaveLength(2);
+    // Three groups, each one element of the column: New case, the balance, the get-more group.
+    expect(side.children).toHaveLength(3);
     const newCase = side.children[0] as HTMLElement;
     expect(newCase.tagName).toBe('BUTTON');
     expect(newCase.textContent).toBe('New case');
@@ -662,15 +685,22 @@ describe('CasesHero compact layout', () => {
     expect($('[data-testid="reward-new-case"]')).toBeNull();
     await act(async () => newCase.click());
     expect(showNew).toHaveBeenCalledTimes(1);
-    // The balance card: the frosted look of the loyalty card, the small name, the number (the pop-up button), the caption and the two buttons.
-    const card = side.children[1] as HTMLElement;
-    expect(card).toBe($('[data-testid="hero-balance"]'));
-    expect(card.getAttribute('data-layout')).toBe('card');
-    for (const c of ['rounded-xl', 'bg-rail/45', 'ring-1', 'ring-white/20', 'flex-1']) expect(card.className, c).toContain(c);
+    // The balance group: the small name and the number (the pop-up button). NO card: no background, ring or rounded box on it or on the column.
+    const balance = side.children[1] as HTMLElement;
+    expect(balance).toBe($('[data-testid="hero-balance"]'));
+    expect(balance.getAttribute('data-layout')).toBe('wide');
+    expect(balance.getAttribute('role')).toBe('group');
+    for (const el of [side, balance, side.children[2] as HTMLElement]) for (const c of ['bg-rail', 'bg-white/', 'ring-1', 'ring-white', 'rounded-xl', 'shadow']) expect(el.className, c).not.toContain(c);
+    expect(host!.querySelector('[data-layout="card"]')).toBeNull();
+    expect(balance.contains($('[data-testid="hero-label"]'))).toBe(true);
+    expect(balance.contains($('[data-testid="balance-details"]'))).toBe(true);
+    // The get-more group: the caption over the two buttons.
+    const more = side.children[2] as HTMLElement;
+    expect(more).toBe($('[data-testid="balance-actions"]'));
     const order = [$('[data-testid="hero-label"]'), $('[data-testid="balance-details"]'), $('[data-testid="balance-caption"]'), $('[data-testid="balance-add"]'), $('[data-testid="balance-invite"]')];
     expect(order.every(Boolean)).toBe(true);
     for (let i = 0; i < order.length - 1; i++) expect(order[i]!.compareDocumentPosition(order[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
-    expect(card.contains(order[order.length - 1]!)).toBe(true);
+    expect(more.contains(order[order.length - 1]!)).toBe(true);
     expect($('[data-testid="balance-caption"]')!.textContent).toBe('Get more cases');
     // Two equal buttons side by side.
     const pair = $('[data-testid="balance-add"]')!.parentElement!;
@@ -681,12 +711,67 @@ describe('CasesHero compact layout', () => {
     expect(await dialogText()).toContain('Your case balance');
   });
 
-  it('the Invite button is inside the balance card, shows the owner\'s prize under it, and opens the one invite pop-up', async () => {
+  it('the column has only a hairline on its inline-start side (with padding so nothing touches it), and it mirrors in Arabic', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    const side = $('[data-testid="hero-side"]')!;
+    for (const c of ['border-s', 'border-white/20', 'ps-4']) expect(side.className, c).toContain(c);
+    // Logical properties only: nothing pinned to the left or the right (the line follows the writing direction).
+    expect(side.className).not.toMatch(/\b(?:border-[lr]|pl-|pr-|ml-|mr-)/);
+    expect(side.className).not.toMatch(/\bborder(?:-[a-z]+)?-(?:\d|\[)/); // a one-pixel line, not a thick one
+  });
+
+  it('the right column is level with the loyalty card: top edge to bottom edge (same grid row), the logo and the name are above it on the left only', async () => {
+    useSettings.setState({ doctor: 'Yousef' });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    const side = $('[data-testid="hero-side"]')!;
+    const rewards = $('[data-testid="rewards"]')!;
+    const top = $('[data-testid="hero-top"]')!;
+    expect(side.getAttribute('data-mode')).toBe('spread');
+    // The box is a grid; the logo + name is row 1, the loyalty card row 2, the right column is in row 2 too (not in row 1).
+    expect(gridRow(top)).toEqual([1, 1]);
+    expect(gridRow(rewards)).toEqual([2, 1]);
+    expect(gridRow(side)).toEqual([2, 1]);
+    // Columns: the left parts in the first, the right column in the second.
+    expect(top.className).toContain('col-start-1');
+    expect(rewards.className).toContain('col-start-1');
+    expect(side.className).toContain('col-start-2');
+    // The three groups spread evenly from top to bottom of that row; the grid stretches both to the row's height.
+    expect(side.className).toContain('justify-between');
+    expect(side.className).toContain('flex-col');
+    expect(rewards.className).toContain('flex-1');
+    // The groups all have the width of the column (so their edges line up).
+    expect((side.children[0] as HTMLElement).className).toContain('w-full');
+    expect($('[data-testid="balance-actions"]')!.className).not.toMatch(/\bw-(?!full)/);
+  });
+
+  it('a notice (or the smart line) sits between the name and the loyalty card on the left, and the right column still lines up with the card, not with the notice', async () => {
+    useSettings.setState({ doctor: 'Yousef' });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    useBilling.setState({
+      wallet: { balance: -300, negative: true, pricePerCase: 500, casesLeft: 0, giftsEarned: 0, enabled: true, minTopup: 5000, topupAmounts: [], tiers: [], level: SILVER, currency: 'EGP', ledger: [] } as WalletResponse,
+    });
+    await render();
+    const notices = $('[data-testid="hero-notices"]')!;
+    expect(notices).not.toBeNull();
+    const rewards = $('[data-testid="rewards"]')!;
+    const side = $('[data-testid="hero-side"]')!;
+    const between = $('[data-testid="hero-between"]')!;
+    expect(between.contains(notices)).toBe(true);
+    expect(gridRow($('[data-testid="hero-top"]')!)).toEqual([1, 1]);
+    expect(gridRow(between)).toEqual([2, 1]);
+    expect(gridRow(rewards)).toEqual([3, 1]);
+    expect(gridRow(side)).toEqual([3, 1]); // the card's row, not the notice's
+    expect(side.getAttribute('data-mode')).toBe('spread');
+  });
+
+  it('the Invite button is in the "get more cases" group, shows the owner\'s prize under it, and opens the one invite pop-up', async () => {
     useReferral.setState({ data: { ...READY, inviterCredits: 3 } });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     const invite = $('[data-testid="balance-invite"]') as HTMLButtonElement;
-    expect($('[data-testid="hero-balance"]')!.contains(invite)).toBe(true);
+    expect($('[data-testid="balance-actions"]')!.contains(invite)).toBe(true);
     expect($('[data-testid="balance-invite-prize"]')!.textContent).toBe('+3 free'); // from the data, not hard-coded
     expect(invite.getAttribute('aria-haspopup')).toBe('dialog');
     expect(invite.getAttribute('aria-label')).toBe('Invite a colleague, get 3 free cases');
@@ -706,7 +791,7 @@ describe('CasesHero compact layout', () => {
     expect($('[data-invite-chip]')).toBeNull();
     const add = $('[data-testid="balance-add"]')!;
     expect(add.className).toContain('w-full');
-    expect(add.parentElement).toBe($('[data-testid="hero-balance"]'));
+    expect(add.parentElement).toBe($('[data-testid="hero-side"]')); // one group of its own, the third of the column
     expect(text()).not.toMatch(/invite/i);
   });
 
@@ -777,17 +862,43 @@ describe('CasesHero compact layout', () => {
     expect($('[data-testid="balance-add"]')!.className).toContain('w-full');
   });
 
-  it('every part of the action column has the same width (all full width of the column) and the card takes the remaining height', async () => {
+  it('every group of the action column has the same width (all full width of the column) and the groups spread from top to bottom', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     const side = $('[data-testid="hero-side"]')!;
     expect(side.className).toContain('flex-col');
-    expect(side.children[0]!.className).toContain('w-full');
-    expect(side.children[1]!.className).toContain('flex-1'); // stretches to the left column's height
-    expect(side.children[1]!.className).toContain('justify-center'); // content vertically centred
+    expect(side.className).toContain('justify-between'); // spread evenly, level with the loyalty card's top and bottom
+    expect(side.className).toContain('min-w-0');
+    expect(side.children[0]!.className).toContain('w-full'); // New case
+    expect(side.children[1]!.className).toContain('min-w-0'); // the balance
+    expect(side.children[2]!.className).not.toMatch(/\bw-(?!full)/); // the get-more group: no width of its own, the column's
+    expect(side.children[2]!.className).not.toContain('flex-1'); // nothing stretches: the spacing is the column's
   });
 
-  it('without anything to reward (no level, celebrations off) the left column is just the logo and the name; the right column is unchanged', async () => {
+  it('LOW balance without a card: Invite (glowing, full width) above Add cases (full width), both groups of the column, nothing boxed', async () => {
+    setup({ plan: { limit: 5, used: 4 } });
+    await render();
+    const side = $('[data-testid="hero-side"]')!;
+    expect(side.children).toHaveLength(3);
+    const actions = $('[data-testid="balance-actions"]')!;
+    expect(side.children[2]).toBe(actions);
+    expect(actions.getAttribute('data-order')).toBe('invite-first');
+    expect(actions.className).not.toMatch(/rounded|ring|bg-/);
+    expect($('[data-testid="balance-invite"]')!.className).toContain('invite-chip');
+  });
+
+  it('an unlimited plan with invites off: only New case and the balance (no Add cases, no Invite), still without a card', async () => {
+    useReferral.setState({ data: { ...READY, enabled: false } });
+    setup({ plan: { limit: null, used: 0 } });
+    await render();
+    const side = $('[data-testid="hero-side"]')!;
+    expect([...side.children]).toEqual([button(/new case/i), $('[data-testid="hero-balance"]')]);
+    expect($('[data-testid="balance-add"]')).toBeNull();
+    expect($('[data-testid="balance-invite"]')).toBeNull();
+    expect(side.className).toContain('justify-between');
+  });
+
+  it('without anything to reward (no level, celebrations off) the left column is just the logo and the name; the right column sits beside them, compact and top-aligned, still without a card', async () => {
     useSettings.setState({ doctor: 'Yousef' });
     setup({ plan: { limit: 5, used: 1 } }, { celebrations: false });
     await render();
@@ -795,7 +906,28 @@ describe('CasesHero compact layout', () => {
     const main = $('[data-testid="hero-main"]')!;
     expect([...main.children]).toEqual([$('[data-testid="hero-top"]')]);
     expect($('[data-testid="hero-wide"]')!.className).toContain('md:grid-cols-[minmax(0,1fr)_17.5rem]');
-    expect($('[data-testid="hero-side"]')!.children).toHaveLength(2);
+    const side = $('[data-testid="hero-side"]')!;
+    expect(side.children).toHaveLength(3);
+    expect(side.getAttribute('data-mode')).toBe('compact');
+    expect(gridRow(side)).toEqual([1, 1]); // level with the logo
+    expect(side.className).toContain('justify-start'); // together at the top, not stretched
+    expect(side.className).not.toContain('justify-between');
+    for (const c of ['border-s', 'border-white/20', 'ps-4']) expect(side.className, c).toContain(c);
+    for (const c of ['bg-rail', 'ring-1', 'rounded-xl']) expect(side.className, c).not.toContain(c);
+  });
+
+  it('with a notice but no loyalty card the compact column spans the whole left column (the hairline runs its full height), from the logo down', async () => {
+    useSettings.setState({ doctor: 'Yousef' });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 }, { celebrations: false });
+    useBilling.setState({
+      wallet: { balance: -300, negative: true, pricePerCase: 500, casesLeft: 0, giftsEarned: 0, enabled: true, minTopup: 5000, topupAmounts: [], tiers: [], level: null, currency: 'EGP', ledger: [] } as WalletResponse,
+    });
+    await render();
+    expect($('[data-testid="rewards"]')).toBeNull();
+    expect($('[data-testid="hero-notices"]')).not.toBeNull();
+    const side = $('[data-testid="hero-side"]')!;
+    expect(side.getAttribute('data-mode')).toBe('compact');
+    expect(gridRow(side)).toEqual([1, 2]); // rows 1 and 2: the logo + name and the notice
   });
 
   it('on a phone the balance row is tight: the number button on the left and the pill at the end of the same row; the detail line is not drawn', async () => {
@@ -821,7 +953,7 @@ describe('CasesHero compact layout', () => {
     }
   });
 
-  it('the Plans page: the loyalty card on the left, the balance card on the right (no greeting, no New case button)', async () => {
+  it('the Plans page: the loyalty card on the left, the balance and "Get more cases" on the right, no card, a hairline, centred against the loyalty card (no greeting, no New case button)', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
     await render('plans');
     expect($('[data-testid="hero-top"]')).toBeNull();
@@ -830,20 +962,31 @@ describe('CasesHero compact layout', () => {
     expect(wide.className).toContain('md:grid-cols-[minmax(0,1fr)_17.5rem]');
     expect(wide.children[0]).toBe($('[data-testid="hero-main"]'));
     expect($('[data-testid="hero-main"]')!.firstElementChild).toBe($('[data-testid="rewards"]'));
-    expect($('[data-testid="hero-side"]')!.firstElementChild).toBe($('[data-testid="hero-balance"]'));
+    const side = $('[data-testid="hero-side"]')!;
+    expect(side.firstElementChild).toBe($('[data-testid="hero-balance"]'));
+    expect(side.children).toHaveLength(2); // the balance and the get-more group
+    expect(side.getAttribute('data-mode')).toBe('centre');
+    expect(side.className).toContain('justify-center');
+    for (const c of ['border-s', 'border-white/20', 'ps-4']) expect(side.className, c).toContain(c);
+    for (const c of ['bg-rail', 'ring-1', 'rounded-xl']) expect(side.className, c).not.toContain(c);
+    // Level with the loyalty card (the same grid row).
+    expect(gridRow(side)).toEqual(gridRow($('[data-testid="rewards"]')!));
     expect([...host!.querySelectorAll('button')].some((b) => /new case/i.test(b.textContent ?? ''))).toBe(false);
-    // The balance card is the same one: number, Add cases, Invite.
+    // The same group: number, Add cases, Invite.
     for (const id of ['balance-details', 'balance-add', 'balance-invite']) expect($(`[data-testid="${id}"]`), id).not.toBeNull();
     expect(host!.querySelector('section')!.getAttribute('aria-label')).toBe('Your cases');
   });
 
-  it('the Plans page with nothing to reward: the balance card alone, in the width of the action column', async () => {
+  it('the Plans page with nothing to reward: the balance and "get more cases" alone, in the width of the action column, no card and no hairline (nothing to part from)', async () => {
     setup({ plan: { limit: 5, used: 1 } }, { celebrations: false });
     await render('plans');
     expect($('[data-testid="rewards"]')).toBeNull();
     expect($('[data-testid="hero-main"]')).toBeNull();
     expect($('[data-testid="hero-wide"]')!.className).toContain('md:max-w-[19rem]');
     expect($('[data-testid="hero-balance"]')).not.toBeNull();
+    const side = $('[data-testid="hero-side"]')!;
+    expect(side.className).not.toContain('border-s');
+    for (const c of ['bg-rail', 'ring-1', 'rounded-xl']) expect(side.className, c).not.toContain(c);
   });
 });
 
