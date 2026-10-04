@@ -403,3 +403,46 @@ describe('S1: a device that connected before the floor was kept', () => {
     expect((await db.kv.get(KV.lastTombstoneAt))?.value).toBe(12_345_678);
   });
 });
+
+describe('S2 / S3: the "an export made the root" flag', () => {
+  const exportC1 = (p: GoogleDriveProvider) =>
+    p.saveExport({ caseId: 'c1', format: 'pdf', display: { folderName: 'Ahmed Ali', specialtyId: 'ortho', specialtyName: 'Orthodontics' }, fileName: 'Ahmed Ali.pdf', blob: new Blob(['pdf']), mime: 'application/pdf' });
+  const withCache = (cache: MemoryIdCache) => new GoogleDriveProvider({ getToken: async () => 'tok', cache, fetch: drive.fetch as typeof fetch, sleep: async () => undefined, now: () => clock });
+
+  it('S2: the flag survives a reload (it lives in the id cache, which the app keeps on the device) and is cleared once the reset has run', async () => {
+    await seed();
+    const cache = new MemoryIdCache();
+    const p = withCache(cache);
+    await pass(startEngine(p));
+    bin(drive.live('root')[0]!);
+    await exportC1(p);
+    expect(await cache.get('rootmade')).toBe('1');
+    // The app is closed and opened again before any pass ran: a new provider on the same remembered ids.
+    const reloaded = withCache(cache);
+    expect((await reloaded.ensureRoot()).created).toBe(true);
+    await pass(startEngine(reloaded), 60_000);
+    expectEverythingLive();
+    expect(await cache.get('rootmade')).toBeUndefined(); // cleared when the reset had run
+    expect((await withCache(cache).ensureRoot()).created).toBe(false);
+  });
+
+  it('S3: when the root an export made loses to one that already exists, nothing is new: no flag', async () => {
+    await seed();
+    const cache = new MemoryIdCache();
+    const p = withCache(cache);
+    let raced = false;
+    // Another device makes the root between this device's search (nothing found) and its create: the older one stays.
+    drive.hook = (_n, call) => {
+      if (!raced && call.method === 'POST' && /"cc":"root"/.test(call.body?.toString('utf8') ?? '')) {
+        raced = true;
+        drive.add({ name: 'CaseCapture', mimeType: 'application/vnd.google-apps.folder', parents: [], appProperties: { cc: 'root', layout: '2' } }, Buffer.alloc(0));
+      }
+    };
+    await exportC1(p);
+    drive.hook = null;
+    expect(raced).toBe(true);
+    expect(drive.live('root')).toHaveLength(1); // the twin was merged away
+    expect(await cache.get('rootmade')).toBeUndefined();
+    expect((await p.ensureRoot()).created).toBe(false);
+  });
+});
