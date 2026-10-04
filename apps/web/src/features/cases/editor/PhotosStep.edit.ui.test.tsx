@@ -177,11 +177,17 @@ describe('the photo menu', () => {
     return q('[role=menuitem]').map((i) => i.textContent);
   };
 
-  it('has Edit and "Before/after with this photo" for a plain photo', async () => {
+  it('a plain photo keeps only "Before/after with this photo": Edit, Delete and moving are not in the menu any more', async () => {
     await show([photo(0), photo(1)]);
     const items = await openMenu('photo0.jpg');
-    expect(items).toEqual(expect.arrayContaining(['Edit photo', 'Before/after with this photo', 'Move earlier', 'Move later', 'Delete']));
-    expect(items).not.toContain('Edit as a picture');
+    expect(items).toEqual(['Before/after with this photo']);
+  });
+
+  it('with nothing left to offer there is no menu button at all', async () => {
+    await show([photo(0)]); // one real photo: no pair can be made
+    expect(q('button').some((b) => b.getAttribute('aria-label') === 'Photo options')).toBe(false);
+    expect(button('Edit photo: photo0.jpg')).toBeTruthy();
+    expect(button('Delete photo: photo0.jpg')).toBeTruthy();
   });
 
   it('a made picture can be edited as a pair or as a plain picture, and cannot start another pair', async () => {
