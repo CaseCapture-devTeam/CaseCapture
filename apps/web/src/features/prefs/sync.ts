@@ -39,7 +39,7 @@ export const FIRST_PULL_CAP_MS = 4000;
 export const FOREGROUND_MIN_MS = 2 * 60 * 1000;
 
 /** The settings-store fields that travel as a plain preference. */
-const SETTINGS_PREF_KEYS = ['doctor', 'clinic', 'defaultSpecialty', 'defaultFormats', 'recentSpecialties', 'onboarded', 'driveSaveExports', 'driveSyncMode'] as const satisfies readonly (keyof AppSettings & PrefKey)[];
+const SETTINGS_PREF_KEYS = ['doctor', 'clinic', 'defaultSpecialty', 'defaultFormats', 'recentSpecialties', 'onboarded', 'driveSaveExports', 'driveExportFormats', 'driveSyncMode'] as const satisfies readonly (keyof AppSettings & PrefKey)[];
 type SettingsPrefKey = (typeof SETTINGS_PREF_KEYS)[number];
 const isSettingsPrefKey = (k: string): k is SettingsPrefKey => (SETTINGS_PREF_KEYS as readonly string[]).includes(k);
 
@@ -87,6 +87,7 @@ async function readLocal(): Promise<{ local: LocalPrefs; localAt: Partial<Record
     recentSpecialties: s.recentSpecialties,
     onboarded: s.onboarded,
     driveSaveExports: s.driveSaveExports,
+    driveExportFormats: s.driveExportFormats,
     driveSyncMode: s.driveSyncMode,
   };
   const localAt: Partial<Record<PrefKey, number>> = {};

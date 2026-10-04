@@ -65,3 +65,42 @@ describe('the "save exports to Drive" default', () => {
     expect(await stored()).toMatchObject({ clinic: 'New Clinic', driveExportsDefaultApplied: true, driveSaveExports: true });
   });
 });
+
+describe('which export kinds the automatic save sends (driveExportFormats)', () => {
+  const ALL = ['pptx', 'pdf', 'html'];
+  beforeEach(() => {
+    useSettings.setState({ ...DEFAULT_SETTINGS, loaded: false });
+  });
+
+  it('is all three by default', () => {
+    expect(DEFAULT_SETTINGS.driveExportFormats).toEqual(ALL);
+    expect(useSettings.getState().driveExportFormats).toEqual(ALL);
+  });
+
+  it('settings stored before the choice existed (no such key) load as all three, and nothing else changes', async () => {
+    await kvSet('settings', { doctor: 'Dr Sara', driveSaveExports: true, driveExportsDefaultApplied: true, defaultFormats: ['pdf'] });
+    await useSettings.getState().load();
+    expect(useSettings.getState()).toMatchObject({ driveExportFormats: ALL, doctor: 'Dr Sara', defaultFormats: ['pdf'], driveSaveExports: true });
+  });
+
+  it('a stored choice is kept; a damaged one loads as all three', async () => {
+    await kvSet('settings', { driveSaveExports: true, driveExportsDefaultApplied: true, driveExportFormats: ['html', 'pptx'] });
+    await useSettings.getState().load();
+    expect(useSettings.getState().driveExportFormats).toEqual(['pptx', 'html']);
+    await kvSet('settings', { driveSaveExports: true, driveExportsDefaultApplied: true, driveExportFormats: [] });
+    await useSettings.getState().load();
+    expect(useSettings.getState().driveExportFormats).toEqual(ALL);
+    await kvSet('settings', { driveSaveExports: true, driveExportsDefaultApplied: true, driveExportFormats: 'pdf' });
+    await useSettings.getState().load();
+    expect(useSettings.getState().driveExportFormats).toEqual(ALL);
+  });
+
+  it('a change is saved on the device and survives a reload', async () => {
+    await useSettings.getState().load();
+    useSettings.getState().patch({ driveExportFormats: ['pdf'] });
+    await new Promise((r) => setTimeout(r, 30));
+    useSettings.setState({ ...DEFAULT_SETTINGS, loaded: false });
+    await useSettings.getState().load();
+    expect(useSettings.getState().driveExportFormats).toEqual(['pdf']);
+  });
+});
