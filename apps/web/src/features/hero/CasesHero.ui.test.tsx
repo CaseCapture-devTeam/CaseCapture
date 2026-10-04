@@ -1120,6 +1120,48 @@ describe('CasesHero on a phone', () => {
     expect($('[data-testid="rewards"]')!.hasAttribute('data-glow')).toBe(false);
   });
 
+  it('the level-up moment (a gift and a new medal together): tapping closes it on the same frame and it stays closed when the medal stops shining 4 seconds later', async () => {
+    await kvSet(MEDAL_SEEN_KEY, 10);
+    await seen();
+    withGifts([referral('a')]);
+    setup({ plan: { limit: 5, used: 1 }, level: { ...SILVER, cases: 26 } });
+    await render();
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('true');
+    expect(host!.querySelector('[data-new]')!.getAttribute('data-medal')).toBe('25');
+    act(() => $('[data-testid="rewards-toggle"]')!.click());
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('false'); // no waiting: the same frame
+    expect($('[data-testid="rewards-body"]')).toBeNull();
+    await act(async () => new Promise((r) => setTimeout(r, 4_600)));
+    expect(await kvGet(MEDAL_SEEN_KEY, 0)).toBe(25); // the medal timer has fired
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('false');
+    expect($('[data-testid="rewards-body"]')).toBeNull();
+  }, 15_000);
+
+  it('a saved "closed" is never drawn open on the way in, and a tap is immediate', async () => {
+    await kvSet(REWARDS_OPEN_KEY, false);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const opened: boolean[] = [];
+    const watch = new MutationObserver(() => opened.push($('[data-testid="rewards-body"]') !== null));
+    watch.observe(host, { childList: true, subtree: true });
+    await act(async () =>
+      root!.render(
+        <MemoryRouter>
+          <CasesHero variant="home" />
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    watch.disconnect();
+    expect(opened.some(Boolean)).toBe(false);
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('false');
+    act(() => $('[data-testid="rewards-toggle"]')!.click());
+    expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('true');
+    expect($('[data-testid="rewards-body"]')).not.toBeNull();
+  });
+
   it('it also opens when a level is almost reached (the first time), and for a medal reached since the last visit', async () => {
     await kvSet(REWARDS_OPEN_KEY, false);
     setup({ plan: { limit: 5, used: 1 }, level: { ...SILVER, cases: 23 } });
