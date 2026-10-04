@@ -37,7 +37,7 @@ describe('one of each folder', () => {
     for (const cc of ONE_OF_EACH) expect(drive.byProp(cc), cc).toHaveLength(1);
     // The pictures raced ahead of the case's details, so they were sent under the stand-in specialty; the real one came with the case file.
     expect(drive.byProp('specialtydir').map((f) => f.name).sort()).toEqual(['Orthodontics', 'Other cases']);
-    expect(drive.live('specialtydir').map((f) => f.name)).toEqual(['Orthodontics']);
+    expect(drive.live('specialtydir').map((f) => f.name).sort()).toEqual(['Orthodontics', 'Other cases']);
     expect(drive.byProp('photo')).toHaveLength(6);
     expect(drive.byProp('thumb')).toHaveLength(6);
     expect(drive.byProp('orig')).toHaveLength(6);
@@ -251,19 +251,25 @@ describe('a case deleted for good', () => {
     await provider.markDeleted('c1', 900);
   };
 
-  it('with exported files: the exports stay, the pictures and backup are gone, the note moves to App data > deleted, only the patient folder holds the exports', async () => {
+  const SHELL = [
+    'CaseCapture/ [root]',
+    'CaseCapture/App data (do not edit)/ [appdatadir]',
+    'CaseCapture/App data (do not edit)/deleted/ [deleteddir]',
+    'CaseCapture/App data (do not edit)/deleted/case.json [case]',
+    'CaseCapture/Orthodontics/ [specialtydir]',
+    'CaseCapture/Orthodontics/Ahmed Mohamed Ali/ [casedir]',
+    'CaseCapture/Orthodontics/Ahmed Mohamed Ali/Photos/ [photosdir]',
+    // The app's own backup folder is retired (it goes to the bin on a later look); nothing else is touched.
+    'CaseCapture/Orthodontics/Ahmed Mohamed Ali/App backup (do not edit)/ [retired]',
+    'CaseCapture/Orthodontics/Ahmed Mohamed Ali/App backup (do not edit)/originals/ [originalsdir]',
+    'CaseCapture/Orthodontics/Ahmed Mohamed Ali/App backup (do not edit)/thumbs/ [thumbsdir]',
+  ];
+
+  it('with exported files: the exports stay, the pictures are gone, the note moves to App data > deleted, the patient folder and Photos are left alone, the app backup folder is retired', async () => {
     await build(true);
     const exportContent = drive.live('export')[0]!.content.toString('latin1');
     await deleteForGood();
-    expect(drive.layout()).toEqual([
-      'CaseCapture/ [root]',
-      'CaseCapture/App data (do not edit)/ [appdatadir]',
-      'CaseCapture/App data (do not edit)/deleted/ [deleteddir]',
-      'CaseCapture/App data (do not edit)/deleted/case.json [case]',
-      'CaseCapture/Orthodontics/ [specialtydir]',
-      'CaseCapture/Orthodontics/Ahmed Mohamed Ali/ [casedir]',
-      'CaseCapture/Orthodontics/Ahmed Mohamed Ali/Ahmed Mohamed Ali.pdf [export]',
-    ]);
+    expect(drive.layout()).toEqual([...SHELL, 'CaseCapture/Orthodontics/Ahmed Mohamed Ali/Ahmed Mohamed Ali.pdf [export]'].sort());
     expect(drive.live('export')[0]!.content.toString('latin1')).toBe(exportContent);
     const stub = drive.live('case')[0]!;
     expect(stub.appProperties).toEqual({ cc: 'case', caseId: 'c1', updatedAt: '900', deleted: '1' });
@@ -274,18 +280,41 @@ describe('a case deleted for good', () => {
     expect(entries).toMatchObject([{ caseId: 'c1', deleted: true, updatedAt: 900 }]);
   });
 
-  it('with no exported files: the patient folder, its empty sub-folders and the empty specialty folder are all removed (to the trash)', async () => {
+  it('with no exported files the patient folder is STILL left (the app cannot see what the dentist keeps in it); only the app backup folder is retired', async () => {
     await build(false);
     await deleteForGood();
-    expect(drive.layout()).toEqual([
-      'CaseCapture/ [root]',
-      'CaseCapture/App data (do not edit)/ [appdatadir]',
-      'CaseCapture/App data (do not edit)/deleted/ [deleteddir]',
-      'CaseCapture/App data (do not edit)/deleted/case.json [case]',
-    ]);
-    expect(count('casedir')).toBe(0);
-    // They went to the trash, not into thin air.
+    expect(drive.layout()).toEqual([...SHELL].sort());
+    expect(drive.byProp('casedir')[0]!.trashed).toBe(false);
+    expect(drive.byProp('retired')).toHaveLength(3 - 2); // the backup folder (its empty thumbs/ and originals/ ride along)
+  });
+
+  it('with the dentist\'s explicit choice, the patient\'s folder goes to the bin (kept by Google for 30 days) and nothing else changes', async () => {
+    await build(true);
+    for (const p of ['p1', 'p2']) await provider.deletePhoto('c1', p);
+    await provider.markDeleted('c1', 900, { trashFolder: true });
+    expect(drive.live('casedir')).toHaveLength(0);
     expect(drive.byProp('casedir')[0]!.trashed).toBe(true);
+    expect(drive.live('case')).toHaveLength(1); // the note is in App data
+    expect(drive.live('specialtydir')).toHaveLength(1); // the specialty folder is never removed
+  });
+
+  it('the retired app backup folder goes to the bin on a LATER look (after the waiting time), only when nothing but empty internal folders is inside', async () => {
+    let clock = 1_000_000;
+    const timed = make({ now: () => clock, retireMs: 60_000 });
+    await timed.putCase('c1', '{}', { updatedAt: 1 }, undefined, disp({ photoNames: { p1: '01 A' } }));
+    await timed.putPhoto('c1', 'p1', 'thumb', blob(1), 'image/jpeg');
+    await timed.deletePhoto('c1', 'p1');
+    await timed.markDeleted('c1', 900);
+    const deps = { limit: 10, check: () => undefined, onProgress: () => undefined, local: async () => null, fromBackup: () => null };
+    await timed.tidy!(deps);
+    expect(drive.byProp('retired').every((f) => !f.trashed)).toBe(true); // not in the same look
+    clock += 59_000;
+    await timed.tidy!(deps);
+    expect(drive.byProp('retired').every((f) => !f.trashed)).toBe(true);
+    clock += 2_000;
+    await timed.tidy!(deps);
+    expect(drive.byProp('retired').filter((f) => f.appProperties.was === 'backupdir').every((f) => f.trashed)).toBe(true);
+    expect(drive.byProp('casedir')[0]!.trashed).toBe(false);
   });
 
   it('a case whose pictures were not all deleted keeps its folders (nothing with content is ever removed)', async () => {

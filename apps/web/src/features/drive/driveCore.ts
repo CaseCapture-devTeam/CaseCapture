@@ -78,6 +78,12 @@ export interface GoogleDriveDeps {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   resumableThreshold?: number;
   chunkSize?: number;
+  /** How long a retired twin folder waits before it may go to the bin (ms). */
+  retireMs?: number;
+  /** The clock (ms) used to date a retired twin. */
+  now?: () => number;
+  /** The words written into Drive for a duplicate folder and the old exports folder (the app language at that moment). */
+  labels?: () => DriveLabels;
 }
 
 export type Props = Record<string, string>;
@@ -91,8 +97,10 @@ export interface DriveItem {
   webViewLink?: string;
   parents?: string[];
   appProperties?: Props;
+  createdTime?: string;
+  modifiedTime?: string;
 }
-export const ITEM_FIELDS = 'id,name,mimeType,trashed,webViewLink,parents,appProperties';
+export const ITEM_FIELDS = 'id,name,mimeType,trashed,webViewLink,parents,appProperties,createdTime,modifiedTime';
 export const folderLink = (id: string) => `https://drive.google.com/drive/folders/${id}`;
 export const isFolder = (i: DriveItem) => i.mimeType === FOLDER_MIME;
 
@@ -185,6 +193,21 @@ export function mergeSignals(a: AbortSignal | undefined, b: AbortSignal | undefi
 
 /* ------------------------------ shared state of one provider ------------------------------ */
 
+/** Words the app writes into the dentist's Drive (in the app's language at that moment). */
+export interface DriveLabels {
+  /** A twin folder that was merged into the real one and left in place: "Ali (duplicate - you can delete it)". */
+  duplicate: (name: string) => string;
+  /** The old "CaseCapture exports" folder once the app's files are out of it. */
+  oldExports: string;
+  /** Appended to the name of the older of two copies of one file: "case (older copy).json". */
+  olderCopy: string;
+}
+export const ENGLISH_LABELS: DriveLabels = {
+  duplicate: (name) => `${name} (duplicate - you can delete it)`,
+  oldExports: 'CaseCapture exports (old - you can delete it)',
+  olderCopy: 'older copy',
+};
+
 /** What every view of one provider shares: the id cache, the work in flight, and what it was last told about each case. */
 export interface CoreEnv {
   deps: GoogleDriveDeps;
@@ -192,15 +215,38 @@ export interface CoreEnv {
   doFetch: typeof fetch;
   /** Work in flight by key: a second caller for the same folder shares the first one's find-or-create instead of racing it. */
   flights: Map<string, Promise<unknown>>;
+  /** The view that runs shared work: the provider's own signal and ONE retry policy, whoever asked first. */
+  shared: DriveCore | null;
   displays: Map<string, CaseDisplay>;
   /** When (ms) each case's folder was last made right, and for which name and specialty, so one backup does not check it twice. */
   recent: Map<string, { at: number; tag: string }>;
+  /** Folder ids confirmed alive (not in the bin, not retagged) in this session: a remembered id is checked once before anything is made inside it. */
+  alive: Set<string>;
   /** Cases the Drive refused to tidy for good (this session): not tried again every pass. */
   tidySkip: Set<string>;
+  /** While not 0, writes are spaced at least this far apart (the tidy-up goes gently: a few writes a second). */
+  writeGapMs: number;
+  lastWrite: number;
+  now: () => number;
+  labels: () => DriveLabels;
 }
 
 export function makeEnv(deps: GoogleDriveDeps): CoreEnv {
-  return { deps, cache: deps.cache, doFetch: deps.fetch ?? ((...a) => fetch(...a)), flights: new Map(), displays: new Map(), recent: new Map(), tidySkip: new Set() };
+  return {
+    deps,
+    cache: deps.cache,
+    doFetch: deps.fetch ?? ((...a) => fetch(...a)),
+    flights: new Map(),
+    shared: null,
+    displays: new Map(),
+    recent: new Map(),
+    alive: new Set(),
+    tidySkip: new Set(),
+    writeGapMs: 0,
+    lastWrite: 0,
+    now: deps.now ?? (() => Date.now()),
+    labels: deps.labels ?? (() => ENGLISH_LABELS),
+  };
 }
 
 /** Waits (rejects with `Cancelled` when the signal fires). */
@@ -220,8 +266,66 @@ export function waitFor(env: CoreEnv, ms: number, signal?: AbortSignal): Promise
   });
 }
 
+/** `p`, but rejecting with `Cancelled` as soon as `signal` fires (the work itself carries on for whoever else shares it). */
+export function raceAbort<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return p;
+  if (signal.aborted) return Promise.reject(new Cancelled('Cancelled.'));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new Cancelled('Cancelled.'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(
+      (v) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(v);
+      },
+      (e) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(e);
+      },
+    );
+  });
+}
+
 /** The folder a case lives in when nothing better is known (its pictures were sent before its details). Put right by the next real `prepareCase`. */
 export const fallbackDisplay = (caseId: string): CaseDisplay => ({ folderName: `Unnamed case ${caseId.slice(0, 6)}`, specialtyId: 'unsorted', specialtyName: 'Other cases' });
+
+/* ------------------------------ ordering ------------------------------ */
+
+/** Oldest first by the time Drive says it was created (a tie goes to the smaller id): every device picks the same keeper. */
+export function oldestFirst<T extends { id: string; createdTime?: string }>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => (a.createdTime ?? '').localeCompare(b.createdTime ?? '') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+/** Newest first by the time of the last change (then creation, then id). */
+export function newestFirst<T extends { id: string; createdTime?: string; modifiedTime?: string }>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => (b.modifiedTime ?? '').localeCompare(a.modifiedTime ?? '') || (b.createdTime ?? '').localeCompare(a.createdTime ?? '') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** Folder kinds nobody browses: the only ones the app ever sends to the bin (never a patient, specialty or Photos folder). */
+const INTERNAL_KINDS = ['backupdir', 'thumbsdir', 'originalsdir', 'appdatadir', 'deleteddir'];
+/** A folder the app made for itself: by kind, or the machine-named folders the first versions made ("cases/<id>", "photos"). */
+export function isInternalFolder(item: DriveItem): boolean {
+  const p = item.appProperties ?? {};
+  if (INTERNAL_KINDS.includes(p.cc ?? '')) return true;
+  if (p.cc === 'casedir') return p.nm === undefined && item.name === p.caseId;
+  if (p.cc === 'photosdir') return p.nm === undefined && item.name === 'photos';
+  return false;
+}
+
+/** Files that stand for ONE thing in a folder (two of them are copies of each other). */
+const IDENTIFIED_FILES = ['case', 'photo', 'thumb', 'orig', 'library', 'export'];
+const identityOf = (i: DriveItem): string | null => {
+  const p = i.appProperties ?? {};
+  return p.cc && IDENTIFIED_FILES.includes(p.cc) && !isFolder(i) ? [p.cc, p.caseId, p.photoId, p.format].join('|') : null;
+};
+
+/** Which of two copies of one file is the newer: the case file by its `updatedAt` tag, any other by the time of its last change. */
+function isNewer(a: DriveItem, b: DriveItem): boolean {
+  const ua = Number(a.appProperties?.updatedAt);
+  const ub = Number(b.appProperties?.updatedAt);
+  if (a.appProperties?.cc === 'case' && Number.isFinite(ua) && Number.isFinite(ub) && ua !== ub) return ua > ub;
+  const [first] = newestFirst([a, b]);
+  return first === a;
+}
 
 /* ------------------------------ the core ------------------------------ */
 
@@ -230,6 +334,7 @@ export interface Retry {
 }
 
 export class DriveCore {
+
   constructor(
     readonly env: CoreEnv,
     /** With it, a rate-limit answer or a Google hiccup (5xx) is waited out and tried again (up to four more times). Without it, the first failure is thrown (the backup engine has its own backoff). */
@@ -240,10 +345,21 @@ export class DriveCore {
     return this.env.cache;
   }
 
+  /** The signal this view's own caller can cancel with. */
+  private get ownSignal(): AbortSignal | undefined {
+    return this.retry ? this.retry.signal : this.env.deps.signal;
+  }
+
   /* ---- requests ---- */
 
   private async sendOnce(url: string, init: RequestInit): Promise<Response> {
-    const signal = this.retry ? this.retry.signal : this.env.deps.signal;
+    const signal = this.ownSignal;
+    const gap = this.env.writeGapMs;
+    if (gap && (init.method ?? 'GET').toUpperCase() !== 'GET') {
+      const wait = this.env.lastWrite + gap - Date.now();
+      if (wait > 0) await waitFor(this.env, wait, signal);
+      this.env.lastWrite = Date.now();
+    }
     const token = await this.env.deps.getToken();
     let res: Response;
     try {
@@ -293,32 +409,39 @@ export class DriveCore {
     return { files: body.files ?? [], next: body.nextPageToken };
   }
 
-  /** Every page of a search (or only the first when `size` is given). */
+  /**
+   * Every page of a search. With `size` only a page of that size is wanted (the answer is expected to be small): the next page is
+   * still followed while a page comes back EMPTY with a token (Drive may do that), but never otherwise.
+   */
   async listAll(q: string | Props, fields: string, o: { order?: string; size?: number } = {}): Promise<DriveItem[]> {
     const out: DriveItem[] = [];
     let token: string | undefined;
     do {
       const p = await this.page(q, fields, { token, size: o.size, order: o.order });
       out.push(...p.files);
-      token = o.size ? undefined : p.next;
+      token = o.size && p.files.length > 0 ? undefined : p.next;
     } while (token);
     return out;
   }
 
   /** The oldest live item with these properties, or null. */
   async findItem(props: Props, fields = ITEM_FIELDS): Promise<DriveItem | null> {
-    return (await this.listAll(props, fields, { size: 10 }))[0] ?? null;
+    return oldestFirst(await this.listAll(props, withTimes(fields), { size: 10 }))[0] ?? null;
   }
   async findId(props: Props): Promise<string | null> {
     return (await this.findItem(props, 'id'))?.id ?? null;
   }
+  /** The newest live FILE with these properties (a file may exist twice: every device then reads and writes the same, newest, one). */
+  async findFile(props: Props, fields = 'id,parents,appProperties'): Promise<DriveItem | null> {
+    return newestFirst(await this.listAll(props, withTimes(fields), { size: 10 }))[0] ?? null;
+  }
 
-  /** The items inside a folder. */
+  /** The items inside a folder (only what the app can see: with the `drive.file` permission that is what the app made). */
   async children(parentId: string, fields = ITEM_FIELDS): Promise<DriveItem[]> {
     return this.listAll(`${quote(parentId)} in parents and trashed = false`, fields);
   }
 
-  /** An item by id: null when it does not exist or is in the trash (a folder in the trash puts what is inside there too). */
+  /** An item by id: null when it does not exist, cannot be seen, or is in the trash (a folder in the trash puts what is inside there too). */
   async get(id: string): Promise<DriveItem | null> {
     try {
       const item = await this.json<DriveItem>(`${DRIVE_API}/files/${encodeURIComponent(id)}?fields=${encodeURIComponent(ITEM_FIELDS)}`);
@@ -336,8 +459,8 @@ export class DriveCore {
     return this.json<DriveItem>(`${DRIVE_API}/files?fields=${encodeURIComponent(ITEM_FIELDS)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(meta) });
   }
 
-  /** Changes a name and/or tags (never touches the content), and optionally the folder it is in. Properties not mentioned are kept. */
-  async patch(id: string, body: { name?: string; appProperties?: Props; trashed?: boolean }, move?: { add: string; remove: readonly string[] }): Promise<DriveItem> {
+  /** Changes a name and/or tags (never touches the content), and optionally the folder it is in. Properties not mentioned are kept; a null value deletes one. */
+  async patch(id: string, body: { name?: string; appProperties?: Record<string, string | null>; trashed?: boolean }, move?: { add: string; remove: readonly string[] }): Promise<DriveItem> {
     const params = new URLSearchParams({ fields: ITEM_FIELDS });
     if (move) {
       params.set('addParents', move.add);
@@ -347,7 +470,7 @@ export class DriveCore {
   }
 
   /** Moves an item into a folder (nothing to do when it is already the only place it is in). */
-  async moveTo(item: DriveItem, parentId: string, body: { name?: string; appProperties?: Props } = {}): Promise<DriveItem> {
+  async moveTo(item: DriveItem, parentId: string, body: { name?: string; appProperties?: Record<string, string | null> } = {}): Promise<DriveItem> {
     const parents = item.parents ?? [];
     if (parents.length === 1 && parents[0] === parentId) {
       return Object.keys(body).length ? this.patch(item.id, body) : item;
@@ -355,44 +478,78 @@ export class DriveCore {
     return this.patch(item.id, body, { add: parentId, remove: parents.filter((p) => p !== parentId) });
   }
 
-  /** Puts a folder in the trash (kept by Google for 30 days). Only called for a folder that a fresh listing showed to be empty. */
+  /**
+   * Puts a folder in the bin (kept by Google for 30 days). The app does this ONLY to folders nobody browses (see `isInternalFolder`),
+   * and only after a retirement period. Whatever is inside goes with it, including what the dentist added by hand and the app cannot see:
+   * never call it on a patient, specialty or Photos folder.
+   */
   async trash(id: string): Promise<void> {
     try {
       await this.patch(id, { trashed: true });
     } catch (e) {
       if (!(e instanceof NotFound)) throw e;
     }
+    this.env.alive.delete(id);
   }
 
   /* ---- one at a time ---- */
 
-  /** Shares ONE run of `fn` between every caller that asks for the same `key` while it is running (and forgets it afterwards, failure included). */
-  once<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const running = this.env.flights.get(key) as Promise<T> | undefined;
-    if (running) return running;
-    const p = fn().finally(() => {
-      if (this.env.flights.get(key) === p) this.env.flights.delete(key);
-    });
-    this.env.flights.set(key, p);
-    return p;
+  /**
+   * Shares ONE run of `fn` between every caller that asks for the same `key` while it is running (and forgets it afterwards, failure
+   * included). The work runs on the provider's shared view (its own signal and ONE retry policy, whoever asked first); each caller
+   * waits for it against ITS OWN signal, so one caller cancelling never fails another, and one caller's retry rules never decide another's.
+   */
+  once<T>(key: string, fn: (shared: DriveCore) => Promise<T>): Promise<T> {
+    let running = this.env.flights.get(key) as Promise<T> | undefined;
+    if (!running) {
+      const run = fn(this.env.shared ?? this).finally(() => {
+        if (this.env.flights.get(key) === run) this.env.flights.delete(key);
+      });
+      run.catch(() => undefined);
+      this.env.flights.set(key, run);
+      running = run;
+    }
+    const mine = this.ownSignal;
+    return mine === (this.env.shared ?? this).ownSignal ? running : raceAbort(running, mine);
   }
 
   /* ---- folders found by their tags ---- */
 
-  /** The id of a folder the app keeps: remembered, else found by its tags, else made (with its parents). One find-or-create per folder at a time. */
+  /** Is this remembered folder still there (not in the bin, not retagged)? Asked once per folder per session. */
+  private async alive(id: string, props: Props): Promise<boolean> {
+    if (this.env.alive.has(id)) return true;
+    const item = await this.get(id);
+    if (item && Object.entries(props).every(([k, v]) => item.appProperties?.[k] === v)) {
+      this.env.alive.add(id);
+      return true;
+    }
+    return false;
+  }
+
+  /** The folder a spec stands for: remembered (and still alive), else found by its tags, else made (with its parents). One find-or-create per folder at a time. */
   folderId(spec: FolderSpec): Promise<string> {
-    return this.once(`folder:${spec.key}`, async () => {
-      const known = await this.cache.get(spec.key);
-      if (known) return known;
-      const found = await this.findId(spec.props);
-      if (found) {
-        await this.cache.set(spec.key, found);
-        return found;
+    return this.ensureFolder(spec).then((r) => r.id);
+  }
+
+  /** Like `folderId`, and says whether the folder had to be MADE (it was missing, in the bin, or never there). */
+  ensureFolder(spec: FolderSpec): Promise<{ id: string; made: boolean }> {
+    return this.once(`folder:${spec.key}`, async (c) => {
+      const known = await c.cache.get(spec.key);
+      if (known) {
+        if (await c.alive(known, spec.props)) return { id: known, made: false };
+        await c.cache.delete(spec.key);
       }
-      const made = await this.withParent(spec.parent, (pid) => this.createFolder(spec.name, { ...spec.props, ...spec.extra }, pid));
-      const id = await this.settleTwins(spec.props, made.id);
-      await this.cache.set(spec.key, id);
-      return id;
+      const found = await c.findItem(spec.props);
+      if (found) {
+        await c.cache.set(spec.key, found.id);
+        c.env.alive.add(found.id);
+        return { id: found.id, made: false };
+      }
+      const made = await c.withParent(spec.parent, (pid) => c.createFolder(spec.name, { ...spec.props, ...spec.extra }, pid));
+      const keep = await c.settleTwins(spec.props, made);
+      await c.cache.set(spec.key, keep.id);
+      c.env.alive.add(keep.id);
+      return { id: keep.id, made: keep.id === made.id };
     });
   }
 
@@ -400,7 +557,7 @@ export class DriveCore {
     return spec.resolve ? spec.resolve() : this.folderId(spec);
   }
 
-  /** Runs `fn` with a parent folder's id; when the remembered parent turns out to be gone, forgets it, finds or makes it again and retries once. */
+  /** Runs `fn` with a parent folder's id; when the parent turns out to be gone, forgets it, finds or makes it again and retries once. */
   private async withParent<T>(parent: FolderSpec | null, fn: (parentId: string | null) => Promise<T>): Promise<T> {
     if (!parent) return fn(null);
     const id = await this.parentId(parent);
@@ -409,6 +566,7 @@ export class DriveCore {
     } catch (e) {
       if (!(e instanceof NotFound)) throw e;
       await this.cache.delete(parent.key);
+      this.env.alive.delete(id);
       return fn(await this.parentId(parent));
     }
   }
@@ -419,35 +577,113 @@ export class DriveCore {
   }
 
   /**
-   * Right after a folder was made: look once more by its tags. Another tab or device may have made the same folder at the same
-   * moment (a search does not see a folder made a second ago). The OLDEST one is kept; the newer one's contents are moved into it and
-   * the empty twin goes to the trash. Returns the id to use.
+   * Right after a folder was made: look once more by its tags. Another tab or device may have made the same folder at the same moment
+   * (a search may not see a folder made a second ago, so the answer of the create itself counts too). The OLDEST by Drive's own creation
+   * time is kept (a tie goes to the smaller id, so every device agrees). Returns the keeper.
    */
-  async settleTwins(props: Props, madeId: string): Promise<string> {
-    const found = await this.listAll(props, 'id', { size: 10 });
-    const keep = found[0]?.id ?? madeId;
-    for (const f of found) if (f.id !== keep) await this.mergeInto(keep, f.id);
-    if (!found.some((f) => f.id === madeId) && keep !== madeId) await this.mergeInto(keep, madeId);
-    return keep;
+  async settleTwins(props: Props, made: DriveItem): Promise<DriveItem> {
+    const found = await this.listAll(props, ITEM_FIELDS);
+    const all = found.some((f) => f.id === made.id) ? found : [...found, made];
+    const [keep, ...twins] = oldestFirst(all);
+    for (const twin of twins) await this.absorbTwin(keep!, twin);
+    return keep!;
   }
 
+  /* ---- twins: merged, never deleted ---- */
+
   /**
-   * Moves everything inside `twinId` into `keepId` and puts the twin in the trash once a fresh listing shows it empty. A folder of the
-   * app that exists on both sides (two "Photos") is merged the same way, one level down. Nothing is ever deleted.
+   * A second folder of something that must exist once. What the app can see inside it moves into the keeper (a folder of the same kind
+   * on both sides is merged one level down; two copies of one FILE: the newer stays the real one and the older is kept as a copy). The
+   * twin itself is then RETIRED: retagged so nobody picks it again, and renamed "(duplicate - you can delete it)" unless it is a folder
+   * nobody browses. It is never trashed here, because the dentist may have added files to it that the app cannot see.
    */
-  async mergeInto(keepId: string, twinId: string): Promise<void> {
-    if (keepId === twinId) return;
+  async absorbTwin(keep: DriveItem, twin: DriveItem): Promise<void> {
+    if (keep.id === twin.id) return;
+    await this.mergeAppFiles(keep.id, twin.id);
+    await this.retire(twin, keep);
+  }
+
+  /** Moves what the app can see inside `twinId` into `keepId`. */
+  async mergeAppFiles(keepId: string, twinId: string): Promise<void> {
     const [keepKids, twinKids] = await Promise.all([this.children(keepId), this.children(twinId)]);
     for (const kid of twinKids) {
-      const mate = isFolder(kid) && kid.appProperties?.cc ? keepKids.find((k) => isFolder(k) && sameIdentity(k, kid)) : undefined;
       try {
-        if (mate) await this.mergeInto(mate.id, kid.id);
+        if (isFolder(kid)) {
+          if (kid.appProperties?.cc === 'retired') continue; // already retired: it stays where it is
+          const mate = kid.appProperties?.cc ? keepKids.find((k) => isFolder(k) && sameFolder(k, kid)) : undefined;
+          if (mate) await this.absorbTwin(mate, kid);
+          else await this.moveTo(kid, keepId);
+          continue;
+        }
+        const id = identityOf(kid);
+        const mate = id ? keepKids.find((k) => identityOf(k) === id) : undefined;
+        if (mate) await this.reconcileFiles(keepId, mate, kid);
         else await this.moveTo(kid, keepId);
       } catch (e) {
         if (!(e instanceof NotFound)) throw e; // another device moved it first
       }
     }
-    if ((await this.children(twinId, 'id')).length === 0) await this.trash(twinId);
+  }
+
+  /** Two copies of one file land in one folder: the newer stays the real one, the older is renamed "(older copy)" and retagged so no search finds it. Nothing is deleted. */
+  async reconcileFiles(keepId: string, inKeeper: DriveItem, incoming: DriveItem): Promise<void> {
+    const loser = isNewer(incoming, inKeeper) ? inKeeper : incoming;
+    const winner = loser === inKeeper ? incoming : inKeeper;
+    if (winner === incoming) await this.moveTo(incoming, keepId);
+    await this.supersede(loser, keepId);
+  }
+
+  /** Keeps a file as an older copy: retagged (so it is no longer the file searched for) and renamed. */
+  async supersede(file: DriveItem, folderId: string): Promise<void> {
+    const name = file.name ?? 'file';
+    const dot = name.lastIndexOf('.');
+    const label = this.env.labels().olderCopy;
+    const renamed = dot > 0 ? `${name.slice(0, dot)} (${label})${name.slice(dot)}` : `${name} (${label})`;
+    await this.moveTo(file, folderId, { name: renamed, appProperties: { cc: 'superseded', was: file.appProperties?.cc ?? '' } });
+  }
+
+  /** Marks a folder as a retired twin: found by `cc: 'retired'` only, never again as what it was. */
+  async retire(item: DriveItem, keeper: DriveItem | null): Promise<void> {
+    const p = item.appProperties ?? {};
+    if (p.cc === 'retired') return;
+    const internal = isInternalFolder(item);
+    const body = {
+      ...(!internal && item.name ? { name: this.env.labels().duplicate(item.name) } : {}),
+      appProperties: { cc: 'retired', was: p.cc ?? '', rt: String(this.env.now()), ...(keeper ? { keep: keeper.id } : {}), ...(internal ? { int: '1' } : {}) },
+    };
+    await this.patch(item.id, body);
+    this.env.alive.delete(item.id);
+  }
+
+  /**
+   * The second step of removing a folder nobody browses: after the retirement period, a retired internal folder with nothing but empty
+   * internal folders inside goes to the bin. Whatever was created inside a retired folder meanwhile (a device that had not heard) moves
+   * to the keeper first. A folder that is not internal is never trashed, only left renamed.
+   */
+  async sweepRetired(minAgeMs: number): Promise<number> {
+    let trashed = 0;
+    for (const r of await this.listAll({ cc: 'retired' }, ITEM_FIELDS)) {
+      const p = r.appProperties ?? {};
+      if (p.keep) {
+        const keeper = await this.get(p.keep);
+        if (keeper) await this.mergeAppFiles(keeper.id, r.id);
+      }
+      if (p.int !== '1' || this.env.now() - (Number(p.rt) || 0) < minAgeMs) continue;
+      if (await this.onlyEmptyInternal(r.id)) {
+        await this.trash(r.id);
+        trashed++;
+      }
+    }
+    return trashed;
+  }
+
+  /** Nothing the app can see is inside, apart from empty folders of its own. */
+  private async onlyEmptyInternal(id: string): Promise<boolean> {
+    for (const k of await this.children(id, 'id,mimeType,name,appProperties')) {
+      if (!isFolder(k) || !(isInternalFolder(k) || (k.appProperties?.cc === 'retired' && k.appProperties.int === '1'))) return false;
+      if (!(await this.onlyEmptyInternal(k.id))) return false;
+    }
+    return true;
   }
 
   /** The folder if it is still there and carries these tags: remembered id (or `hint`) first, then a search. Null when there is none. */
@@ -455,9 +691,10 @@ export class DriveCore {
     const known = (await this.cache.get(key)) ?? hint ?? undefined;
     if (known) {
       const item = await this.get(known);
-      // A remembered id must still be THIS folder (not one that was recycled, or a wrong hint).
+      // A remembered id must still be THIS folder (not one that was recycled, retired, or a wrong hint).
       if (item && Object.entries(props).every(([k, v]) => item.appProperties?.[k] === v)) return item;
       await this.cache.delete(key);
+      this.env.alive.delete(known);
     }
     const found = await this.findItem(props);
     if (found) await this.cache.set(key, found.id);
@@ -466,23 +703,28 @@ export class DriveCore {
 
   /* ---- the specialty folder and the patient's folder ---- */
 
-  /** The specialty's folder: found by its tag, else made with the name given (the app's language at that moment). Never renamed afterwards. */
-  ensureSpecialtyDir(specialtyId: string, name: string): Promise<DriveItem> {
+  /**
+   * The specialty's folder: found by its tag, else made with the name given (the app's language at that moment). Never renamed
+   * afterwards, except once: a folder made from a stand-in name (the specialty was not known yet) takes the real name.
+   */
+  ensureSpecialtyDir(specialtyId: string, name: string, provisional = false): Promise<DriveItem> {
     const tag = specialtyTag(specialtyId);
     const props = { cc: 'specialtydir', specialty: tag };
     const key = `specdir:${tag}`;
-    return this.once(`sp:${tag}`, async () => {
-      const item = await this.liveItem(key, props);
-      if (item) return item;
-      const made = await this.withParent(ROOT, (pid) => this.createFolder(name, props, pid));
-      const keep = await this.settleTwins(props, made.id);
-      const kept = keep === made.id ? made : ((await this.get(keep)) ?? made);
-      await this.cache.set(key, kept.id);
-      return kept;
+    return this.once(`sp:${tag}`, async (c) => {
+      const item = await c.liveItem(key, props);
+      if (item) {
+        if (item.appProperties?.src === 'fallback' && !provisional) return { ...item, ...(await c.patch(item.id, { name, appProperties: { src: null } })) };
+        return item;
+      }
+      const made = await c.withParent(ROOT, (pid) => c.createFolder(name, { ...props, ...(provisional ? { src: 'fallback' } : {}) }, pid));
+      const keep = await c.settleTwins(props, made);
+      await c.cache.set(key, keep.id);
+      return keep;
     });
   }
 
-  /** Is a name taken by something in this folder (other than `exceptId`)? */
+  /** Is a name taken by something in this folder (other than `exceptId`)? (A file the dentist added by hand is not seen: the app cannot know.) */
   private async nameTaken(parentId: string, name: string, exceptId: string | null): Promise<boolean> {
     const found = await this.listAll(`${quote(parentId)} in parents and name = ${quote(name)} and trashed = false`, 'id', { size: 10 });
     return found.some((f) => f.id !== exceptId);
@@ -501,38 +743,38 @@ export class DriveCore {
    * The patient's folder (the case's home: its backup, its pictures and its exported files are all inside it). One find-or-create per
    * case at a time. With `display`: made in the right specialty folder with the patient's name; an existing one is renamed when the
    * patient was renamed since the name it last applied, and moved when the specialty changed (a name or place the dentist changed by
-   * hand is left alone otherwise).
+   * hand is left alone otherwise). `fresh` says it was made now; `hadMemory` that this device (or the case's record) remembered one.
    */
-  ensureCaseDir(caseId: string, display?: CaseDisplay, hint?: string | null): Promise<DriveItem> {
-    return this.once(`case:${caseId}`, async () => {
-      if (display) this.env.displays.set(caseId, display);
-      const d = display ?? this.env.displays.get(caseId);
+  ensureCaseDir(caseId: string, display?: CaseDisplay, hint?: string | null): Promise<DriveItem & { fresh?: boolean; hadMemory?: boolean }> {
+    return this.once(`case:${caseId}`, async (c) => {
+      if (display) c.env.displays.set(caseId, display);
+      const d = display ?? c.env.displays.get(caseId);
       const key = `casedir:${caseId}`;
       const props = { cc: 'casedir', caseId };
-      const item = await this.liveItem(key, props, hint);
+      const hadMemory = !!((await c.cache.get(key)) ?? hint);
+      const item = await c.liveItem(key, props, hint);
       if (!item) {
         const want = d ?? fallbackDisplay(caseId);
-        const made = await this.createCaseDir(caseId, want);
-        const keep = await this.settleTwins(props, made.id);
-        await this.cache.set(key, keep);
-        if (keep === made.id) return made;
+        const made = await c.createCaseDir(caseId, want);
+        const keep = await c.settleTwins(props, made);
+        await c.cache.set(key, keep.id);
+        if (keep.id === made.id) return { ...made, fresh: true, hadMemory };
         // A twin made elsewhere at the same moment is the older one: it stays; make it right below.
-        const older = (await this.get(keep)) ?? made;
-        return d ? this.alignCaseDir(older, caseId, d) : older;
+        return { ...(d ? await c.alignCaseDir(keep, caseId, d) : keep), hadMemory };
       }
-      return d ? this.alignCaseDir(item, caseId, d) : item;
+      return { ...(d ? await c.alignCaseDir(item, caseId, d) : item), hadMemory };
     });
   }
 
   private async createCaseDir(caseId: string, want: CaseDisplay): Promise<DriveItem> {
-    const sp = await this.ensureSpecialtyDir(want.specialtyId, want.specialtyName);
+    const sp = await this.ensureSpecialtyDir(want.specialtyId, want.specialtyName, want.provisional);
     const name = await this.freeCaseName(sp.id, want.folderName, null, caseId);
     const tags = { cc: 'casedir', caseId, nm: nameTag(want.folderName), sp: specialtyTag(want.specialtyId), lay: LAYOUT };
     const make = (parentId: string) => this.createFolder(name, tags, parentId);
     const again = async (): Promise<DriveItem> => {
-      // The specialty folder was removed meanwhile (another device emptied it): make it again.
+      // The specialty folder was retired or removed meanwhile: find or make it again.
       await this.cache.delete(`specdir:${specialtyTag(want.specialtyId)}`);
-      return make((await this.ensureSpecialtyDir(want.specialtyId, want.specialtyName)).id);
+      return make((await this.ensureSpecialtyDir(want.specialtyId, want.specialtyName, want.provisional)).id);
     };
     let made: DriveItem;
     try {
@@ -541,7 +783,7 @@ export class DriveCore {
       if (!(e instanceof NotFound)) throw e;
       return again();
     }
-    // A folder made inside a folder that went to the trash a moment ago is in the trash too: check once.
+    // A folder made inside a folder that went to the bin a moment ago is in the bin too: check once.
     return (await this.get(made.id)) ? made : again();
   }
 
@@ -564,7 +806,7 @@ export class DriveCore {
       return { ...item, ...(await this.patch(item.id, { appProperties: adopt })) };
     }
     let parent = oldParent;
-    if (move) parent = (await this.ensureSpecialtyDir(want.specialtyId, want.specialtyName)).id;
+    if (move) parent = (await this.ensureSpecialtyDir(want.specialtyId, want.specialtyName, want.provisional)).id;
     const moving = move && parent !== null && parent !== oldParent;
     let name: string | undefined;
     if (rename) name = parent ? await this.freeCaseName(parent, want.folderName, item.id, caseId) : want.folderName;
@@ -574,32 +816,80 @@ export class DriveCore {
     const next = { ...item, ...updated };
     await this.cache.set(`casedir:${caseId}`, item.id);
     if (rename && name) await this.renameExports(item.id, caseId, want.folderName);
-    if (moving && oldParent) await this.removeEmptySpecialty(oldParent);
+    // The folder a case left (a specialty folder) is NOT removed, even when it looks empty: the app cannot see what the dentist keeps there.
     return next;
+  }
+
+  /**
+   * The exported files of a case follow a renamed patient ("<Patient>.<ext>"). Each carries the tag of the name last applied: a file
+   * the dentist renamed by hand is left alone (only an export made by an older app version, still called "<Name>_CaseCapture.<ext>", is renamed).
+   */
+  async renameExports(folderId: string, caseId: string, base: string): Promise<void> {
+    const tag = nameTag(base);
+    for (const f of await this.listAll({ cc: 'export', caseId }, 'id,name,parents,appProperties')) {
+      if (f.parents && !f.parents.includes(folderId)) continue;
+      const nm = f.appProperties?.nm;
+      if (nm === tag) continue;
+      const machine = /_CaseCapture\.[A-Za-z0-9]+$/.test(f.name ?? '');
+      if (nm === undefined && !machine) {
+        await this.patch(f.id, { appProperties: { nm: tag } });
+        continue;
+      }
+      await this.patch(f.id, { name: exportFileName(base, extensionOf(f.name ?? '', 'pdf')), appProperties: { nm: tag } });
+    }
   }
 
   /**
    * The pictures' names follow the case: a picture whose position or kind changed is renamed (a rename only, never a new upload).
    * One the dentist renamed by hand is left alone (a picture made by an older app version, with a name that is not the machine name,
-   * only gets our tag). One an older app version put its machine name back over is named again.
+   * only gets our tag). One an older app version put its machine name back over is named again. Two files for one picture (made by
+   * two devices at once): the newer stays the real one, the older is kept as a copy.
    */
   async syncPhotoNames(caseId: string, names: Record<string, string>): Promise<void> {
     if (Object.keys(names).length === 0) return;
-    const files = await this.listAll({ cc: 'photo', caseId }, 'id,name,appProperties');
+    const files = await this.listAll({ cc: 'photo', caseId }, `id,name,parents,${withTimes('appProperties')}`);
+    const byPhoto = new Map<string, DriveItem[]>();
     for (const f of files) {
-      const photoId = f.appProperties?.photoId;
-      const want = photoId ? names[photoId] : undefined;
-      if (!photoId || !want) continue;
+      const id = f.appProperties?.photoId;
+      if (id) byPhoto.set(id, [...(byPhoto.get(id) ?? []), f]);
+    }
+    for (const [photoId, copies] of byPhoto) {
+      const [real, ...older] = newestFirst(copies);
+      for (const o of older) await this.supersede(o, o.parents?.[0] ?? '');
+      const want = names[photoId];
+      if (!want || !real) continue;
       const tag = nameTag(want);
-      const have = f.appProperties?.nm;
-      const machine = looksMachineNamed(f.name ?? '', photoId);
-      const next = `${want}.${extensionOf(f.name ?? '', 'jpg')}`;
+      const have = real.appProperties?.nm;
+      const machine = looksMachineNamed(real.name ?? '', photoId);
+      const next = `${want}.${extensionOf(real.name ?? '', 'jpg')}`;
       if (have === tag && !machine) continue; // applied already
       if (have === undefined && !machine) {
-        await this.patch(f.id, { appProperties: { nm: tag } }); // the dentist's own name: kept, remembered as what we last saw
+        await this.patch(real.id, { appProperties: { nm: tag } }); // the dentist's own name: kept, remembered as what we last saw
         continue;
       }
-      await this.patch(f.id, { ...(f.name !== next ? { name: next } : {}), appProperties: { nm: tag } });
+      await this.patch(real.id, { ...(real.name !== next ? { name: next } : {}), appProperties: { nm: tag } });
+    }
+  }
+
+  /** Deletes a file for good (nothing to delete is fine). Used only for the pictures of a case the dentist deleted for good. */
+  async deleteFile(id: string): Promise<void> {
+    try {
+      await this.send(`${DRIVE_API}/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    } catch (e) {
+      if (!(e instanceof NotFound)) throw e;
+    }
+  }
+
+  /** Writes a file's content and details in place (and optionally moves it). False when the file does not exist (or is in the bin). */
+  async patchContent(id: string, meta: unknown, media: Blob | string, mime: string, move?: { add: string; remove: readonly string[] }): Promise<boolean> {
+    const { body, contentType } = multipart(meta, media, mime);
+    const moveQuery = move ? `&addParents=${encodeURIComponent(move.add)}${move.remove.length ? `&removeParents=${encodeURIComponent(move.remove.join(','))}` : ''}` : '';
+    try {
+      const res = await this.send(`${DRIVE_UPLOAD}/files/${encodeURIComponent(id)}?uploadType=multipart&fields=id,trashed${moveQuery}`, { method: 'PATCH', headers: { 'Content-Type': contentType }, body });
+      return !((await res.json()) as { trashed?: boolean }).trashed;
+    } catch (e) {
+      if (e instanceof NotFound) return false;
+      throw e;
     }
   }
 
@@ -614,45 +904,15 @@ export class DriveCore {
     }
   }
 
-  /** The exported files of a case follow a renamed patient ("<Patient>.<ext>"); a "keep both" copy keeps the name it was saved under. */
-  private async renameExports(folderId: string, caseId: string, base: string): Promise<void> {
-    const files = await this.listAll({ cc: 'export', caseId }, 'id,name,parents');
-    for (const f of files) {
-      if (f.parents && !f.parents.includes(folderId)) continue;
-      const want = exportFileName(base, extensionOf(f.name ?? '', 'pdf'));
-      if (f.name !== want) await this.patch(f.id, { name: want });
-    }
-  }
-
-  /** An app-made specialty folder with nothing left in it goes to the trash (a fresh listing decides; a folder with anything inside stays). */
-  async removeEmptySpecialty(folderId: string): Promise<void> {
-    const item = await this.get(folderId);
-    if (!item || item.appProperties?.cc !== 'specialtydir') return;
-    if ((await this.children(folderId, 'id')).length === 0) await this.trash(folderId);
-  }
-
   /**
-   * A case deleted for good: removes the case folder's app folders (Photos, App backup and what is inside) that are EMPTY, and the case
-   * folder itself when nothing is left in it. Exported files (anything that is not one of the app's own empty folders) are never touched.
-   * Returns true when the case folder was removed.
+   * A case deleted for good: the app folder that held its backup is retired (to go to the bin after the retirement period, once only
+   * empty internal folders are left in it). The patient's folder and Photos are NOT touched: the dentist's exported files and anything
+   * they added by hand live there, and the app cannot see them. Returns the patient's folder (null when there is none).
    */
-  async pruneCaseFolder(caseDirId: string): Promise<boolean> {
-    const prune = async (id: string): Promise<boolean> => {
-      const kids = await this.children(id, 'id,mimeType,appProperties');
-      let left = kids.length;
-      for (const k of kids) {
-        if (isFolder(k) && (CASE_SUBDIRS as readonly string[]).includes(k.appProperties?.cc ?? '') && (await prune(k.id))) left--;
-      }
-      if (left > 0) return false;
-      await this.trash(id);
-      return true;
-    };
-    const root = await this.get(caseDirId);
-    if (!root) return true;
-    const parent = root.parents?.[0] ?? null;
-    const gone = await prune(caseDirId);
-    if (gone && parent) await this.removeEmptySpecialty(parent);
-    return gone;
+  async retireBackupFolders(caseId: string): Promise<DriveItem | null> {
+    for (const b of await this.listAll({ cc: 'backupdir', caseId }, ITEM_FIELDS, { size: 10 })) await this.retire(b, null);
+    for (const k of ['backupdir', 'thumbsdir', 'originalsdir']) await this.cache.delete(`${k}:${caseId}`);
+    return this.findItem({ cc: 'casedir', caseId });
   }
 
   /** The spec of the patient's folder, as the parent of what is inside it. */
@@ -669,8 +929,11 @@ export class DriveCore {
   }
 }
 
+/** Fields plus the two times Drive gives (to order twins and copies). */
+export const withTimes = (fields: string): string => (fields.includes('createdTime') ? fields : `${fields},createdTime,modifiedTime`);
+
 /** Do two folders stand for the same thing (the same tags apart from the ones that record a name, a place or a version)? */
-function sameIdentity(a: DriveItem, b: DriveItem): boolean {
+function sameFolder(a: DriveItem, b: DriveItem): boolean {
   const pa = a.appProperties ?? {};
   const pb = b.appProperties ?? {};
   return pa.cc === pb.cc && pa.caseId === pb.caseId && pa.specialty === pb.specialty;

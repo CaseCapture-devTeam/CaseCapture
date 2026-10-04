@@ -20,8 +20,9 @@ describe('names in Drive', () => {
     expect([1, 2, 3].map((n) => suffixed('Ali', n))).toEqual(['Ali', 'Ali (2)', 'Ali (3)']);
   });
 
-  it('a name tag is short, stable, ignores case and outer spaces, and fits an appProperty', () => {
-    expect(nameTag(' Ali ')).toBe(nameTag('ali'));
+  it('a name tag is short, stable, ignores outer spaces but NOT letter case (ali -> Ali is a rename), and fits an appProperty', () => {
+    expect(nameTag(' Ali ')).toBe(nameTag('Ali'));
+    expect(nameTag('ali')).not.toBe(nameTag('Ali'));
     expect(nameTag('Ali')).not.toBe(nameTag('Ali H'));
     expect(nameTag('علي حسن')).toMatch(/^[0-9a-f]{8}$/);
     expect(specialtyTag('ortho')).toBe('ortho');

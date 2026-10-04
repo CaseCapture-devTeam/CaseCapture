@@ -178,7 +178,8 @@ describe('putCase', () => {
     expect(drive.pathOf(res.folderId)).toBe('CaseCapture/Other cases/Unnamed case c1');
     await provider.prepareCase('c1', disp());
     expect(drive.pathOf(res.folderId)).toBe('CaseCapture/Orthodontics/Ahmed Mohamed Ali');
-    expect(drive.live('specialtydir').map((f) => f.name)).toEqual(['Orthodontics']); // the empty "Other cases" folder is removed
+    // The stand-in "Other cases" folder is NOT removed (the app cannot see what a dentist keeps in a folder): it is left as it is.
+    expect(drive.live('specialtydir').map((f) => f.name).sort()).toEqual(['Orthodontics', 'Other cases']);
   });
 });
 
@@ -295,7 +296,7 @@ describe('listCases / getCase / library / markDeleted', () => {
     drive.pageSize = 2;
     for (let i = 1; i <= 5; i++) await provider.putCase(`c${i}`, `{"i":${i}}`, { updatedAt: i * 10 });
     // a stray duplicate with an older stamp must not win
-    drive.items.set('dup', { id: 'dup', name: 'case.json', parents: [], trashed: false, created: 99, visibleAt: 0, revisions: 1, content: Buffer.from('{}'), appProperties: { cc: 'case', caseId: 'c3', updatedAt: '5', deleted: '0' } });
+    drive.items.set('dup', { id: 'dup', name: 'case.json', parents: [], trashed: false, created: 99, visibleAt: 0, revisions: 1, modified: 99, content: Buffer.from('{}'), appProperties: { cc: 'case', caseId: 'c3', updatedAt: '5', deleted: '0' } });
     await provider.markDeleted('c2', 500);
     drive.log.length = 0;
     const out = [];

@@ -8,6 +8,11 @@ import { DRIVE_API, DRIVE_UPLOAD, FOLDER_MIME } from './driveCore';
  *  - create (JSON), multipart and resumable upload, update of details (merging `appProperties` like Drive does) with
  *    `addParents` / `removeParents`, trash, delete, download;
  *  - a folder in the trash puts what is inside there too;
+ *  - the `drive.file` view: an item flagged `hand` (added by the dentist inside an app folder) is NOT in any listing and 404s on
+ *    get / update / delete, but it is trashed with its parent and stays when a parent is renamed or moved;
+ *  - what Drive does when something is created inside a folder that is in the trash (`createUnderTrashed`): 'accept' (the new file is
+ *    in the bin, most likely what the real API does) or 'notfound'. The default can be switched for a whole run with the environment
+ *    variable CC_FAKE_TRASH=notfound, so the same suite runs against both;
  *  - requests that really overlap (`latency`), a request counter, and a hook that can cut the run at any request.
  */
 
@@ -23,6 +28,10 @@ export interface Item {
   visibleAt: number;
   content: Buffer;
   revisions: number;
+  /** Changes on every update (a counter, shown as `modifiedTime`). */
+  modified: number;
+  /** Added by the dentist by hand (see the `drive.file` view above). */
+  hand?: boolean;
 }
 export interface Call {
   method: string;
@@ -61,6 +70,12 @@ export class HttpDrive {
   searchLag = 0;
   /** Milliseconds each request waits before Drive handles it, so requests from concurrent callers really overlap. */
   latency = 0;
+  /** What the app can see: 'drive.file' hides what the dentist added by hand ('all' shows everything, as a full-Drive scope would). */
+  visibility: 'drive.file' | 'all' = 'drive.file';
+  /** What happens when something is created inside a folder in the trash. */
+  createUnderTrashed: 'accept' | 'notfound' = process.env.CC_FAKE_TRASH === 'notfound' ? 'notfound' : 'accept';
+  /** How many creations share one `createdTime` (1 = every item has its own; 2 or more makes ties). */
+  timeResolution = 1;
   /** Smaller pages for the searches (to test paging). */
   pageSize: number | null = null;
   /** Runs before request number `n` (1-based) is handled: throw to cut the run there (the request is lost). */
@@ -110,11 +125,16 @@ export class HttpDrive {
       return !!parent && this.trashedNow(parent, depth + 1);
     });
   }
+  private seen(f: Item | undefined): f is Item {
+    return !!f && !(this.visibility === 'drive.file' && f.hand);
+  }
   private view(f: Item) {
     return {
       id: f.id,
       name: f.name,
       mimeType: f.mimeType,
+      createdTime: new Date(Date.UTC(2026, 0, 1) + Math.floor(f.created / this.timeResolution) * 1000).toISOString(),
+      modifiedTime: new Date(Date.UTC(2026, 0, 1) + f.modified * 1000).toISOString(),
       trashed: this.trashedNow(f),
       parents: f.parents,
       appProperties: f.appProperties,
@@ -123,15 +143,23 @@ export class HttpDrive {
   }
   add(meta: Session['meta'], content: Buffer): Item {
     const id = `id${this.nextId++}`;
-    const item: Item = { id, name: meta.name ?? 'Untitled', mimeType: meta.mimeType, parents: meta.parents ?? [], appProperties: meta.appProperties ?? {}, trashed: false, created: this.clock++, visibleAt: this.requests + this.searchLag, content, revisions: 1 };
+    const created = this.clock++;
+    const item: Item = { id, name: meta.name ?? 'Untitled', mimeType: meta.mimeType, parents: meta.parents ?? [], appProperties: meta.appProperties ?? {}, trashed: false, created, visibleAt: this.requests + this.searchLag, content, revisions: 1, modified: created };
     this.items.set(id, item);
     return item;
   }
+  /** Can something be created inside these parents? */
   private parentsOk(meta: { parents?: string[] }): boolean {
     return (meta.parents ?? []).every((p) => {
       const parent = this.items.get(p);
-      return !!parent && !this.trashedNow(parent);
+      return this.seen(parent) && (this.createUnderTrashed === 'accept' || !this.trashedNow(parent));
     });
+  }
+  /** An item the dentist added by hand (the app cannot see it). */
+  addHand(meta: Session['meta'], content: Buffer = Buffer.alloc(0)): Item {
+    const item = this.add(meta, content);
+    item.hand = true;
+    return item;
   }
 
   /* ---- searches ---- */
@@ -144,7 +172,7 @@ export class HttpDrive {
     const named = /(?:^| and )name = '((?:[^'\\]|\\.)*)'/.exec(q);
     const desc = (u.searchParams.get('orderBy') ?? '').endsWith('desc');
     const all = [...this.items.values()]
-      .filter((f) => !this.trashedNow(f) && f.visibleAt <= this.requests)
+      .filter((f) => this.seen(f) && !this.trashedNow(f) && f.visibleAt <= this.requests)
       .filter((f) => props.every(([k, v]) => f.appProperties[k] === v))
       .filter((f) => !inParent || f.parents.includes(unq(inParent[1]!)))
       .filter((f) => !named || f.name.toLowerCase() === unq(named[1]!).toLowerCase())
@@ -155,6 +183,16 @@ export class HttpDrive {
   }
 
   /* ---- requests ---- */
+
+  /** Drive merges properties on update; a null value deletes that property. */
+  private mergeProps(f: Item, props: Record<string, string | null>) {
+    const next = { ...f.appProperties };
+    for (const [k, v] of Object.entries(props)) {
+      if (v === null) delete next[k];
+      else next[k] = v;
+    }
+    f.appProperties = next;
+  }
 
   private changeParents(f: Item, u: URL) {
     const add = u.searchParams.get('addParents');
@@ -181,13 +219,14 @@ export class HttpDrive {
     if (m) {
       const id = decodeURIComponent(m[1]!);
       const f = this.items.get(id);
-      if (!f) return this.notFound();
+      if (!this.seen(f)) return this.notFound();
       if (where.startsWith(DRIVE_UPLOAD) && method === 'PATCH') return this.upload(call, u, f);
       if (method === 'PATCH') {
         const meta = JSON.parse(body!.toString('utf8'));
         if (meta.name) f.name = meta.name;
-        if (meta.appProperties) f.appProperties = { ...f.appProperties, ...meta.appProperties };
+        if (meta.appProperties) this.mergeProps(f, meta.appProperties);
         if (typeof meta.trashed === 'boolean') f.trashed = meta.trashed;
+        f.modified = this.clock++;
         this.changeParents(f, u);
         return this.json(this.view(f));
       }
@@ -237,7 +276,8 @@ export class HttpDrive {
   private finish(target: Item, meta: Session['meta'], content: Buffer, u?: URL) {
     if (meta.name) target.name = meta.name;
     if (meta.mimeType) target.mimeType = meta.mimeType;
-    if (meta.appProperties) target.appProperties = { ...target.appProperties, ...meta.appProperties };
+    if (meta.appProperties) this.mergeProps(target, meta.appProperties);
+    target.modified = this.clock++;
     target.content = content;
     target.revisions++;
     if (u) this.changeParents(target, u);

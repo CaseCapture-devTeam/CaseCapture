@@ -189,6 +189,8 @@ export interface Tombstone {
   caseId: string;
   /** When it was deleted (ms epoch). */
   at: number;
+  /** A case deleted for good: the dentist also chose to move the patient's folder in Google Drive to the bin. Carried with the deletion so the backup does it on its next pass. */
+  trashDriveFolder?: boolean;
 }
 
 export const tombstoneId = (kind: Tombstone['kind'], refId: string) => `${kind}:${refId}`;

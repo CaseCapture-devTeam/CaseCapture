@@ -142,6 +142,8 @@ const BACKOFF_MAX_MS = 15 * 60 * 1000;
 const TIDY_AGAIN_MS = 10_000;
 const TIDY_BACKOFF_BASE_MS = 30_000;
 const TIDY_BACKOFF_MAX_MS = 30 * 60 * 1000;
+/** A look that could do nothing (every case waiting or refused) is repeated after this long. */
+const TIDY_STALL_MS = 5 * 60 * 1000;
 
 /**
  * Our own bookkeeping writes are not changes to the data: stamps and ids, and a photo's full image arriving from Drive
@@ -255,8 +257,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       if (t.kind === 'case') {
         // Drive already says this case was deleted (we just learned it from there): nothing to tell it.
         const there = remoteIndex?.get(t.refId);
-        if (there?.deleted && there.updatedAt >= t.at) continue;
-        await provider.markDeleted(t.caseId, t.at);
+        if (there?.deleted && there.updatedAt >= t.at && !t.trashDriveFolder) continue;
+        await provider.markDeleted(t.caseId, t.at, t.trashDriveFolder ? { trashFolder: true } : undefined);
       } else await provider.deletePhoto(t.caseId, t.refId);
     }
     if (rows.length) await db.kv.put({ key: KV.lastTombstoneAt, value: Math.max(...rows.map((r) => r.at)) });
@@ -266,7 +268,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     const row = await db.cases.get(caseId);
     if (!row) return;
     const readAt = row.updatedAt;
-    const photos = await db.photos.where('caseId').equals(caseId).toArray();
+    let photos = await db.photos.where('caseId').equals(caseId).toArray();
     const stamps = new Map(photos.map((p) => [p.id, photoStamp(p)]));
     // How the case is named in Drive: the patient's folder, its specialty folder and each picture's file name.
     const display = caseDisplayOf(row, photos);
@@ -274,7 +276,20 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     // 0. The folders, BEFORE any picture: with two pictures going up at once, neither may make a folder the other is making.
     //    (A patient renamed, or a specialty changed, is put right here too.)
     check();
-    await provider.prepareCase(caseId, display, { folderId: row.driveFolderId });
+    const prepared = await provider.prepareCase(caseId, display, { folderId: row.driveFolderId, hadPictures: photos.some((p) => !p.pending && !!p.driveFileId) });
+    if (prepared.recreated) {
+      // The folder (or the pictures' folder) had been deleted in Drive and was made again: what this device believed was sent is gone, so
+      // every picture of the case goes up again (like a new backup folder does for everything).
+      await db.photos
+        .where('caseId')
+        .equals(caseId)
+        .modify((p: PhotoRecord) => {
+          p.driveFileId = null;
+          p.driveSig = null;
+          p.driveSyncedAt = null;
+        });
+      photos = await db.photos.where('caseId').equals(caseId).toArray();
+    }
 
     // 1. Pictures next. Never the full image of a photo that is only a placeholder (`pending`).
     await mapLimit(
@@ -449,13 +464,18 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       layoutPending = !result.finished;
       await db.kv.put({ key: KV.tidy, value: { done: result.done, total: result.total, finished: result.finished, at: now } });
       emit({ tidy: null });
-      // More cases to do: carry on soon, without waiting for the next ordinary pass.
-      if (!result.finished) schedule(TIDY_AGAIN_MS);
+      if (!result.finished) {
+        // More cases to do: carry on soon. Nothing could be done this time (cases waiting for their specialty, or refused): wait longer.
+        if (result.handled > 0) schedule(TIDY_AGAIN_MS);
+        else tidyPausedUntil = now + TIDY_STALL_MS;
+      }
     } catch (e) {
       emit({ tidy: null });
       if (stopped || e instanceof Cancelled || e instanceof AuthExpired) throw e;
+      const wait = Math.min(TIDY_BACKOFF_MAX_MS, TIDY_BACKOFF_BASE_MS * 2 ** Math.min(tidyFailures, 8));
       tidyFailures++;
-      tidyPausedUntil = now + Math.min(TIDY_BACKOFF_MAX_MS, TIDY_BACKOFF_BASE_MS * 2 ** Math.min(tidyFailures, 8));
+      // Never sooner than Google asked.
+      tidyPausedUntil = now + Math.max(wait, e instanceof RateLimited ? (e.retryAfterMs ?? 0) : 0);
       layoutPending = true;
     }
   }
@@ -550,8 +570,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           try {
             // First what is new in Drive, then what is new here.
             await ensureRootOnce();
-            await tidyStep();
+            // What is new in Drive (the library with the dentist's own specialties first) comes in BEFORE the tidy-up names anything.
             if (manual || restoreDue()) await restoreStep(manual);
+            await tidyStep();
             outcome = await work(quiet);
             return true;
           } catch (e) {
@@ -678,6 +699,11 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       stopped = false;
       void db.kv.get(KV.lastBackupAt).then((r) => {
         if (!stopped && typeof r?.value === 'number') emit({ lastBackupAt: r.value });
+      });
+      // A tidy-up that finished a moment ago on this device is not looked at again at once (the half-hour rhythm carries on across a reload).
+      void db.kv.get(KV.tidy).then((r) => {
+        const v = r?.value as { finished?: boolean; at?: number } | undefined;
+        if (!stopped && v?.finished === true && typeof v.at === 'number' && lastTidyAt === null) lastTidyAt = Math.min(v.at, deps.now());
       });
       void db.kv.get(KV.lastRestoreAt).then((r) => {
         if (!stopped && typeof r?.value === 'number') emit({ lastRestoreAt: r.value });

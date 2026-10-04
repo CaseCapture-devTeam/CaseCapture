@@ -25,9 +25,9 @@ const CATS = { extraoral: 'Extraoral (face)', intraoral: 'Intraoral' };
 
 /** How the app names a case, from the case file (what the engine's `fromBackup` does with the real catalogue). */
 const displayFrom = (raw: unknown): CaseDisplay | null => {
-  const r = raw as { case?: { id: string; specialty: string; patient: { name: string } }; photos?: { id: string; name: string; category: string; order: number; createdAt: number }[] };
+  const r = raw as { case?: { id: string; specialty: string; patient: { name: string }; updatedAt?: number }; photos?: { id: string; name: string; category: string; order: number; createdAt: number }[] };
   if (!r?.case) return null;
-  return { folderName: caseFolderBase(r.case), specialtyId: r.case.specialty, specialtyName: SPECIALTIES[r.case.specialty] ?? r.case.specialty, photoNames: Object.fromEntries(photoFileNames(r.photos ?? [], CATS)) };
+  return { folderName: caseFolderBase(r.case), specialtyId: r.case.specialty, specialtyName: SPECIALTIES[r.case.specialty] ?? r.case.specialty, photoNames: Object.fromEntries(photoFileNames(r.photos ?? [], CATS)), updatedAt: r.case.updatedAt };
 };
 
 const depsFor = (over: Partial<TidyDeps> & { onDevice?: OldCase[] } = {}): TidyDeps & { progress: { done: number; total: number }[] } => {
@@ -97,14 +97,19 @@ describe('from today\'s tree to the readable one', () => {
         `${base}/App backup (do not edit)/thumbs/ [thumbsdir]`,
         `${base}/App backup (do not edit)/thumbs/c1-p1.jpg [thumb]`,
         `${base}/App backup (do not edit)/thumbs/c1-p2.jpg [thumb]`,
+        // Left in place on purpose (the app cannot see what the dentist keeps there; an older app version may still use them):
+        'CaseCapture exports (old - you can delete it)/ [exportsroot]',
+        'CaseCapture exports (old - you can delete it)/Ahmed Mohamed Ali - 12/ [oldexportdir]',
+        'CaseCapture/cases/ [casesdir]',
+        'CaseCapture/cases/c4/ [retired]', // an old machine-named folder nobody browses: retired, binned on a later look
       ].sort(),
     );
     expectNoLoss(before);
-    // The root is renamed and marked LAST; the emptied old folders went to the trash (not into thin air).
+    // The root is renamed and marked LAST.
     expect(drive.live('root')[0]).toMatchObject({ name: 'CaseCapture', appProperties: { cc: 'root', layout: '2' } });
-    expect(drive.byProp('casesdir').every((f) => f.trashed)).toBe(true);
-    expect(drive.byProp('exportsroot').every((f) => f.trashed)).toBe(true);
-    expect(drive.byProp('exportdir').every((f) => f.trashed)).toBe(true);
+    // NOTHING the dentist could browse was sent to the bin.
+    for (const cc of ['casesdir', 'exportsroot', 'oldexportdir', 'casedir', 'photosdir', 'specialtydir']) expect(drive.byProp(cc).every((f) => !f.trashed), cc).toBe(true);
+    expect(drive.byProp('exportdir')).toHaveLength(0); // retagged once its files were moved out
     // The patient folder carries what the backup needs to leave it alone from now on.
     expect(drive.live('casedir')[0]!.appProperties).toMatchObject({ cc: 'casedir', caseId: 'c1', sp: 'ortho', lay: '2' });
   });
@@ -141,7 +146,7 @@ describe('from today\'s tree to the readable one', () => {
     expect(drive.live('export').every((f) => f.parents[0] === home)).toBe(true);
     expect([...drive.items.values()].find((f) => f.name === 'consent form.jpg')!.parents).toEqual([home]);
     expect(drive.live('exportdir')).toHaveLength(0);
-    expect(drive.live('exportsroot')).toHaveLength(1); // "my notes.txt" is in it: not empty, not removed
+    expect(drive.live('exportsroot')).toHaveLength(1); // never removed: "my notes.txt" is in it (and the dentist may keep more the app cannot see)
     expectNoLoss(before);
   });
 
@@ -272,7 +277,7 @@ describe('a few cases at a time', () => {
     const third = await p.tidy!(d);
     expect(third).toMatchObject({ total: 5, done: 5, finished: true });
     expect(drive.live('root')[0]).toMatchObject({ name: 'CaseCapture', appProperties: { layout: '2' } });
-    expect(drive.live('casesdir')).toHaveLength(0);
+    expect(drive.live('casesdir')).toHaveLength(1); // left in place
     expect(drive.live('library')[0]!.parents).toEqual([drive.live('appdatadir')[0]!.id]);
   });
 
@@ -288,12 +293,14 @@ describe('a few cases at a time', () => {
     const badFile = old.byCase['case-1']!.caseFile.id;
     drive.failures.push({ when: (c) => c.url.includes(`/files/${badFile}`) && c.method === 'GET' && c.url.includes('alt=media'), make: () => new Response('{}', { status: 400 }), times: 99 });
     const p = make();
-    const r = await tidyAll(p, depsFor());
-    expect(r.finished).toBe(true);
+    const r = await p.tidy!(depsFor());
+    // The other two are done; the refused one is left, and the root is NOT marked as finished while a case was left out.
+    expect(r).toMatchObject({ done: 2, finished: false, handled: 2 });
     expect(drive.live('casedir').map((f) => f.name).sort()).toEqual(['Patient 0', 'Patient 2', 'case-1']);
+    expect(drive.live('root')[0]!.appProperties.layout).toBeUndefined();
     const reads = drive.log.filter((c) => c.url.includes(`/files/${badFile}`)).length;
-    await p.tidy!(depsFor());
-    expect(drive.log.filter((c) => c.url.includes(`/files/${badFile}`)).length).toBe(reads);
+    expect(await p.tidy!(depsFor())).toMatchObject({ finished: false, handled: 0 });
+    expect(drive.log.filter((c) => c.url.includes(`/files/${badFile}`)).length).toBe(reads); // not tried again in this session
   });
 
   it('a Drive that is already tidy costs a few listings and writes nothing', async () => {
@@ -304,17 +311,35 @@ describe('a few cases at a time', () => {
     const r = await p.tidy!(depsFor());
     expect(r).toMatchObject({ total: 3, done: 3, finished: true });
     expect(writes()).toHaveLength(0);
-    expect(drive.log.length).toBeLessThanOrEqual(10);
+    expect(drive.log.length).toBeLessThanOrEqual(16); // the listings that say nothing is left (and the retired folders to look at)
   });
 
-  it('rate limits and Google hiccups surface as typed errors for the engine to wait out; nothing is half-applied that the next call cannot finish', async () => {
+  it('the tidy-up goes gently: its writes are spaced out (about 3 a second), and a 429 is waited out with the Retry-After Google gave', async () => {
     seedOldDrive(drive, many(2));
     drive.failures.push({ when: (c) => c.method === 'PATCH', make: () => new Response('{}', { status: 429, headers: { 'Retry-After': '3' } }), times: 1 });
-    const p = make();
-    await expect(p.tidy!(depsFor())).rejects.toMatchObject({ name: 'RateLimited', retryAfterMs: 3000 });
-    const r = await tidyAll(make(), depsFor());
+    const waits: number[] = [];
+    const p = make({ sleep: async (ms) => void waits.push(ms) });
+    const r = await tidyAll(p, depsFor());
     expect(r.finished).toBe(true);
+    expect(waits).toContain(3000); // exactly what Google asked for
     expect(drive.live('casedir')).toHaveLength(2);
+    // Writes are spaced: the pauses the throttle asked for are at most the gap, and there are many of them.
+    expect(waits.filter((w) => w > 0 && w <= 350).length).toBeGreaterThan(5);
+  });
+
+  it('a rate limit that does not go away surfaces as RateLimited (with its Retry-After) after five tries; 403 userRateLimitExceeded counts the same; the next call finishes the job', async () => {
+    seedOldDrive(drive, many(2));
+    const limited = (status: number, reason?: string) => () => new Response(JSON.stringify(reason ? { error: { errors: [{ reason }] } } : {}), { status, headers: { 'Retry-After': '9' } });
+    for (const make429 of [limited(429), limited(403, 'userRateLimitExceeded')]) {
+      drive = new HttpDrive();
+      seedOldDrive(drive, many(2));
+      drive.failures.push({ when: (c) => c.method === 'PATCH', make: make429, times: 99 });
+      const err = await make().tidy!(depsFor()).catch((e: unknown) => e);
+      expect(err).toMatchObject({ name: 'RateLimited', retryAfterMs: 9000 });
+      drive.failures.length = 0;
+      expect((await tidyAll(make(), depsFor())).finished).toBe(true);
+      expect(drive.live('casedir')).toHaveLength(2);
+    }
   });
 });
 
@@ -385,11 +410,11 @@ describe('cut at every single request', () => {
 });
 
 describe('what an older app version does afterwards', () => {
-  it('a NEW case it makes (cases/<id>/ with a case file and pictures) is found by the next look and tidied again; its old folders go once empty', async () => {
+  it('a NEW case it makes (cases/<id>/ with a case file and pictures) is found by the next look and tidied again; its old folders are left (never binned)', async () => {
     seedOldDrive(drive, [{ id: 'c1', patient: 'Ahmed', photos: 1 }]);
     const p = make();
     await tidyAll(p, depsFor());
-    expect(drive.live('casesdir')).toHaveLength(0);
+    expect(drive.live("casesdir")).toHaveLength(1); // never removed (the dentist may keep things there that the app cannot see)
     expect((await scanLayout(p['core' as keyof GoogleDriveProvider] as never)).pending).toEqual([]);
 
     // What the old app does for a case it has not seen: find the root by its tag, make "cases", the case folder, the files.
@@ -407,7 +432,7 @@ describe('what an older app version does afterwards', () => {
     expect(drive.pathOf(dir.id)).toBe('CaseCapture/Orthodontics/Nada');
     expect(drive.live('case').find((f) => f.appProperties.caseId === 'c9')!.parents).toEqual([drive.live('backupdir').find((b) => b.appProperties.caseId === 'c9')!.id]);
     expect(drive.live('photo').find((f) => f.appProperties.photoId === 'c9-p1')!.name).toBe('01 Extraoral (face).jpg');
-    expect(drive.live('casesdir')).toHaveLength(0);
+    expect(drive.live("casesdir")).toHaveLength(2);
     expectNoLoss(before);
   });
 

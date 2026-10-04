@@ -29,6 +29,8 @@ import {
   backoffMs,
   folderLink,
   makeEnv,
+  newestFirst,
+  withTimes,
   mapHttpError,
   mergeSignals,
   multipart,
@@ -80,6 +82,10 @@ export const UPLOAD_CHUNK = 16 * 256 * 1024;
 const MAX_ATTEMPTS = 5;
 /** A case's folder was made right this recently (and for this name): one backup does not check it again. */
 const RECENT_MS = 30_000;
+/** The tidy-up writes at most about three times a second. */
+export const TIDY_WRITE_GAP_MS = 350;
+/** A retired twin folder waits this long (at least one look interval) before it may go to the bin. */
+export const RETIRE_MS = 30 * 60 * 1000;
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/bmp': 'bmp', 'image/avif': 'avif', 'image/heic': 'heic', 'image/heif': 'heif' };
 export const photoExtension = (mime: string): string => EXT[mime.toLowerCase()] ?? 'jpg';
@@ -106,6 +112,8 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   constructor(private readonly deps: GoogleDriveDeps) {
     this.env = makeEnv(deps);
     this.core = new DriveCore(this.env);
+    // Shared work (one find-or-create per folder) runs on the provider's own signal with one retry policy, whoever asked first.
+    this.env.shared = new DriveCore(this.env, { signal: deps.signal });
   }
 
   private get cache(): IdCache {
@@ -120,24 +128,16 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   /* ---- files ---- */
 
   /** Writes a file's content and details in place. False when the file does not exist (or is in the trash). */
-  private async patchFile(id: string, meta: unknown, media: Blob | string, mime: string, move?: { add: string; remove: readonly string[] }): Promise<boolean> {
-    const { body, contentType } = multipart(meta, media, mime);
-    const moveQuery = move ? `&addParents=${encodeURIComponent(move.add)}${move.remove.length ? `&removeParents=${encodeURIComponent(move.remove.join(','))}` : ''}` : '';
-    try {
-      const res = await this.core.send(`${DRIVE_UPLOAD}/files/${encodeURIComponent(id)}?uploadType=multipart&fields=id,trashed${moveQuery}`, { method: 'PATCH', headers: { 'Content-Type': contentType }, body });
-      return !((await res.json()) as { trashed?: boolean }).trashed;
-    } catch (e) {
-      if (e instanceof NotFound) return false;
-      throw e;
-    }
+  private patchFile(id: string, meta: unknown, media: Blob | string, mime: string, move?: { add: string; remove: readonly string[] }): Promise<boolean> {
+    return this.core.patchContent(id, meta, media, mime, move);
   }
 
   /**
-   * Create-or-update one file (see the class comment): never a duplicate. An update sends a name only when `applyName` is set (the
-   * readable name of a picture): the machine name a file was made with is never put back over a readable one.
+   * Create-or-update one file (see the class comment): never a duplicate. An UPDATE sends details only (never a name: the name is the
+   * dentist's, or was set by a rename that respects theirs); a CREATE gives the name and `createProps` too.
    */
-  private async upsert(o: { key: string; hint?: string | null; /** What identifies the file (searched for): never changes. */ ident: Props; /** What is written on it: may change on every write. */ props: Props; name: string; applyName?: boolean; mime: string; content: Blob | string; parent: FolderSpec }): Promise<string> {
-    const meta = { ...(o.applyName ? { name: o.name } : {}), mimeType: o.mime, appProperties: o.props };
+  private async upsert(o: { key: string; hint?: string | null; /** What identifies the file (searched for): never changes. */ ident: Props; /** What is written on it on every write. */ props: Props; /** Written only when the file is made. */ createProps?: Props; name: string; mime: string; content: Blob | string; parent: FolderSpec }): Promise<string> {
+    const meta = { mimeType: o.mime, appProperties: o.props };
     const cached = (await this.cache.get(o.key)) ?? o.hint ?? undefined;
     if (cached) {
       if (await this.patchFile(cached, meta, o.content, o.mime)) {
@@ -146,13 +146,14 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
       }
       await this.cache.delete(o.key);
     }
-    const found = await this.core.findId(o.ident);
+    // If the file exists twice (two devices made it at once) every device writes the NEWEST one.
+    const found = (await this.core.findFile(o.ident, 'id'))?.id ?? null;
     if (found && found !== cached && (await this.patchFile(found, meta, o.content, o.mime))) {
       await this.cache.set(o.key, found);
       return found;
     }
     const id = await this.core.withFolder(o.parent, async (parentId) => {
-      const { body, contentType } = multipart({ ...meta, name: o.name, parents: [parentId] }, o.content, o.mime);
+      const { body, contentType } = multipart({ ...meta, appProperties: { ...o.props, ...o.createProps }, name: o.name, parents: [parentId] }, o.content, o.mime);
       const res = await this.core.send(`${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': contentType }, body });
       return this.core.idOf(res);
     });
@@ -164,7 +165,7 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   private async locate(key: string, props: Props): Promise<string | null> {
     const known = await this.cache.get(key);
     if (known) return known;
-    const found = await this.core.findId(props);
+    const found = (await this.core.findFile(props, 'id'))?.id ?? null;
     if (found) await this.cache.set(key, found);
     return found;
   }
@@ -206,11 +207,11 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
         return { id: found.id, created: false, layout: found.appProperties?.layout ?? null };
       }
       const made = await this.core.createFolder(ROOT.name, { ...ROOT.props, ...ROOT.extra }, null);
-      const keep = await this.core.settleTwins(ROOT.props, made.id);
-      await this.cache.set(ROOT.key, keep);
-      if (keep === made.id) return { id: keep, created: true, layout: LAYOUT };
-      const older = await this.core.get(keep);
-      return { id: keep, created: false, layout: older?.appProperties?.layout ?? null };
+      const keep = await this.core.settleTwins(ROOT.props, made);
+      await this.cache.set(ROOT.key, keep.id);
+      this.env.alive.add(keep.id);
+      if (keep.id === made.id) return { id: keep.id, created: true, layout: LAYOUT };
+      return { id: keep.id, created: false, layout: keep.appProperties?.layout ?? null };
     });
   }
 
@@ -238,10 +239,10 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   async listPhotoFiles(caseId: string, part: PhotoPart): Promise<Map<string, string>> {
     const kind = PART[part].kind;
     const found = new Map<string, string>();
-    const files = await this.core.listAll({ cc: kind, caseId }, 'id,appProperties');
+    const files = newestFirst(await this.core.listAll({ cc: kind, caseId }, withTimes('id,appProperties')));
     for (const f of files) {
       const photoId = f.appProperties?.photoId;
-      // The oldest file wins, like a single lookup would (`findOne`).
+      // If a picture exists twice, the NEWEST file is the real one.
       if (photoId && !found.has(photoId)) found.set(photoId, f.id);
     }
     for (const [photoId, id] of found) await this.cache.set(`${kind}:${photoId}`, id);
@@ -249,30 +250,33 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   }
 
   /** The case's folder made right (see `BackupProvider.prepareCase`). */
-  private async prepare(caseId: string, display: CaseDisplay | undefined, hint: string | null | undefined, force: boolean): Promise<string> {
+  private async prepare(caseId: string, display: CaseDisplay | undefined, hint: string | null | undefined, force: boolean): Promise<{ id: string; fresh: boolean; hadMemory: boolean }> {
     const tag = display ? `${nameTag(display.folderName)}:${specialtyTag(display.specialtyId)}` : '';
     const recent = this.env.recent.get(caseId);
     const cached = await this.cache.get(`casedir:${caseId}`);
-    if (!force && display && recent && recent.tag === tag && Date.now() - recent.at < RECENT_MS && cached) return cached;
+    if (!force && display && recent && recent.tag === tag && this.env.now() - recent.at < RECENT_MS && cached) return { id: cached, fresh: false, hadMemory: true };
     let item = await this.core.ensureCaseDir(caseId, display, hint);
     // A folder an older app version made (or an older app version wrote into) is brought into the new layout, one case at a time.
-    if (display && item.appProperties?.lay !== LAYOUT) item = await normaliseCase(this.core, caseId, item, display);
-    if (display) this.env.recent.set(caseId, { at: Date.now(), tag });
-    return item.id;
+    if (display && item.appProperties?.lay !== LAYOUT) item = { ...item, ...(await normaliseCase(this.core, caseId, item, display)) };
+    if (display) this.env.recent.set(caseId, { at: this.env.now(), tag });
+    return { id: item.id, fresh: !!item.fresh, hadMemory: !!item.hadMemory };
   }
 
-  async prepareCase(caseId: string, display: CaseDisplay, hint?: { folderId?: string | null }): Promise<{ folderId: string }> {
-    const folderId = await this.prepare(caseId, display, hint?.folderId, true);
-    // A case with pictures: the folders they go into exist before the first one is sent (a remembered folder costs no request).
+  async prepareCase(caseId: string, display: CaseDisplay, hint?: { folderId?: string | null; hadPictures?: boolean }): Promise<{ folderId: string; recreated: boolean }> {
+    const r = await this.prepare(caseId, display, hint?.folderId, true);
+    // The patient's folder was gone (deleted by hand, or in the bin) and is made again: what this device believes is in Drive is not there.
+    let recreated = r.fresh && (r.hadMemory || !!hint?.folderId || !!hint?.hadPictures);
+    // A case with pictures: the folders they go into exist before the first one is sent. One that was there before and is gone took its pictures with it.
     if (display.photoNames && Object.keys(display.photoNames).length > 0) {
-      await this.core.folderId(this.core.partSpec(caseId, 'full'));
-      await this.core.folderId(this.core.partSpec(caseId, 'thumb'));
+      const full = await this.core.ensureFolder(this.core.partSpec(caseId, 'full'));
+      const thumb = await this.core.ensureFolder(this.core.partSpec(caseId, 'thumb'));
+      if (hint?.hadPictures && (full.made || thumb.made)) recreated = true;
     }
-    return { folderId };
+    return { folderId: r.id, recreated };
   }
 
   async putCase(caseId: string, caseJson: string, meta: { updatedAt: number }, hint?: { folderId?: string | null }, display?: CaseDisplay): Promise<PutCaseResult> {
-    const folderId = await this.prepare(caseId, display, hint?.folderId, false);
+    const folderId = (await this.prepare(caseId, display, hint?.folderId, false)).id;
     const fileId = await this.upsert({
       key: `casefile:${caseId}`,
       ident: { cc: 'case', caseId },
@@ -300,9 +304,10 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
       key: `${kind}:${photoId}`,
       hint: part === 'full' ? hint?.fileId : undefined,
       ident: { cc: kind, caseId, photoId },
-      props: { cc: kind, caseId, photoId, ...(readable ? { nm: nameTag(readable) } : {}) },
+      props: { cc: kind, caseId, photoId },
+      // The readable name and the tag of it are written when the file is made; a later re-upload leaves the name to the rename that respects the dentist's own.
+      createProps: readable ? { nm: nameTag(readable) } : undefined,
       name: readable ? `${readable}.${ext}` : `${photoId}.${ext}`,
-      applyName: !!readable,
       mime,
       content: blob,
       parent: this.core.partSpec(caseId, part),
@@ -336,35 +341,39 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     }
   }
 
-  async markDeleted(caseId: string, at: number): Promise<void> {
-    // The patient data is replaced by a small note: a case deleted for good must not linger in the backup. The note lives in
-    // "App data > deleted" (found by its tags like everything else), so the patient's folder holds only what the dentist exported.
+  async markDeleted(caseId: string, at: number, opts: { trashFolder?: boolean } = {}): Promise<void> {
+    // The patient data is replaced by a small note, in EVERY copy of the case file: a case deleted for good must not linger in the
+    // backup. The note lives in "App data > deleted" (found by its tags like everything else).
     const stub = JSON.stringify({ formatVersion: 1, kind: 'deleted', caseId, deletedAt: at });
     const props = { cc: 'case', caseId, updatedAt: String(at), deleted: '1' };
     const meta = { name: 'case.json', mimeType: 'application/json', appProperties: props };
     const dirId = await this.core.folderId(DELETED);
     const key = `casefile:${caseId}`;
+    const files = await this.core.listAll({ cc: 'case', caseId }, 'id,parents');
+    // The remembered file counts even when a lagging search does not list it yet.
     const cachedId = await this.cache.get(key);
-    let item = cachedId ? await this.core.get(cachedId) : null;
-    item ??= await this.core.findItem({ cc: 'case', caseId });
-    let written = false;
-    if (item) {
-      const here = item.parents ?? [];
-      const move = here.length === 1 && here[0] === dirId ? undefined : { add: dirId, remove: here };
-      written = await this.patchFile(item.id, meta, stub, 'application/json', move);
-      if (written) await this.cache.set(key, item.id);
+    if (cachedId && !files.some((f) => f.id === cachedId)) {
+      const item = await this.core.get(cachedId);
+      if (item) files.push(item);
     }
-    if (!written) {
-      await this.cache.delete(key);
+    let first: string | null = null;
+    for (const f of files) {
+      const here = f.parents ?? [];
+      const move = here.length === 1 && here[0] === dirId ? undefined : { add: dirId, remove: here };
+      if (await this.patchFile(f.id, meta, stub, 'application/json', move)) first ??= f.id;
+    }
+    if (first === null) {
       const { body, contentType } = multipart({ ...meta, parents: [dirId] }, stub, 'application/json');
       const res = await this.core.send(`${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': contentType }, body });
-      await this.cache.set(key, await this.core.idOf(res));
+      first = await this.core.idOf(res);
     }
-    // The patient's folder: its pictures were deleted one by one before this note; what is EMPTY goes, exported files stay.
-    const dir = await this.core.liveItem(`casedir:${caseId}`, { cc: 'casedir', caseId });
-    if (dir && (await this.core.pruneCaseFolder(dir.id))) {
-      for (const k of ['casedir', 'photosdir', 'backupdir', 'thumbsdir', 'originalsdir']) await this.cache.delete(`${k}:${caseId}`);
-    }
+    await this.cache.set(key, first);
+    // The app's own backup folder is retired (it goes to the bin later, once only empty internal folders are left). The patient's folder
+    // and Photos stay: exported files and anything the dentist added by hand live there. Only when the dentist chose it is the patient's folder binned.
+    const dir = await this.core.retireBackupFolders(caseId);
+    if (opts.trashFolder && dir) await this.core.trash(dir.id);
+    for (const k of ['backupdir', 'thumbsdir', 'originalsdir']) await this.cache.delete(`${k}:${caseId}`);
+    if (opts.trashFolder) for (const k of ['casedir', 'photosdir']) await this.cache.delete(`${k}:${caseId}`);
     this.env.recent.delete(caseId);
   }
 
@@ -378,24 +387,28 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   }
 
   tidy(deps: TidyDeps): Promise<TidyResult> {
-    return tidyDrive(this.core, deps);
+    // Gently: the tidy-up is many small writes, so they are spaced out, and a rate limit is waited out (its Retry-After honoured) instead of ending the call.
+    const core = new DriveCore(this.env, { signal: this.deps.signal });
+    this.env.writeGapMs = TIDY_WRITE_GAP_MS;
+    return tidyDrive(core, deps, this.deps.retireMs ?? RETIRE_MS).finally(() => {
+      this.env.writeGapMs = 0;
+    });
   }
 
   /* ---- ExportProvider: the dentist's exported files ---- */
 
-  /** The file to replace: remembered ids first, then a search on its tags. Null when there is none (or the dentist chose to keep both). */
-  private async exportTarget(core: DriveCore, req: SaveExportRequest): Promise<string | null> {
+  /** The file to replace: remembered ids first, then a search on its tags (the newest of them). Null when there is none (or the dentist chose to keep both). */
+  private async exportTarget(core: DriveCore, req: SaveExportRequest): Promise<DriveItem | null> {
     if (req.keepBoth) return null;
     const key = `export:${req.caseId}:${req.format}`;
     const remembered = [req.replaceFileId, await this.cache.get(key)].filter((x, i, all): x is string => !!x && all.indexOf(x) === i);
     for (const id of remembered) {
       const item = await core.get(id);
       // Only a file of this very export can be replaced, whatever id was remembered.
-      if (item && item.appProperties?.cc === 'export' && item.appProperties.caseId === req.caseId) return id;
+      if (item && item.appProperties?.cc === 'export' && item.appProperties.caseId === req.caseId) return item;
     }
     await this.cache.delete(key);
-    const [found] = await core.listAll({ cc: 'export', caseId: req.caseId, format: req.format }, 'id', { order: 'createdTime desc', size: 10 });
-    return found?.id ?? null;
+    return core.findFile({ cc: 'export', caseId: req.caseId, format: req.format }, 'id,name,parents,appProperties');
   }
 
   async saveExport(req: SaveExportRequest): Promise<SaveExportResult> {
@@ -409,20 +422,38 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     // The same folder the backup uses (one code path): made, renamed with the patient and moved with the specialty as needed.
     let folder = await core.ensureCaseDir(req.caseId, req.display);
     let target = await this.exportTarget(core, req);
-    const meta = { name: req.fileName, mimeType: req.mime, appProperties: { cc: req.keepBoth ? 'exportcopy' : 'export', caseId: req.caseId, format: req.format } };
-    const fields = encodeURIComponent('id,webViewLink,parents');
+    const tag = nameTag(req.display.folderName);
+    // The tag of the name last applied: a file the dentist renamed by hand keeps their name when it is replaced (until the patient is renamed).
+    const applyName = !target || target.appProperties?.nm !== tag;
+    const meta = {
+      ...(req.keepBoth || applyName ? { name: req.fileName } : {}),
+      mimeType: req.mime,
+      appProperties: { cc: req.keepBoth ? 'exportcopy' : 'export', caseId: req.caseId, format: req.format, ...(req.keepBoth ? {} : { nm: tag }) },
+    };
+    // An export an older app version left in the old exports folder comes into the patient's folder when it is replaced.
+    let moveQuery = '';
+    if (target?.parents?.[0] && !target.parents.includes(folder.id) && (await core.get(target.parents[0]))?.appProperties?.cc === 'exportdir') {
+      moveQuery = `&addParents=${encodeURIComponent(folder.id)}&removeParents=${encodeURIComponent(target.parents.join(','))}`;
+    }
+    const fields = encodeURIComponent('id,webViewLink,parents,trashed');
     const resumable = total > (this.deps.resumableThreshold ?? RESUMABLE_THRESHOLD);
 
     let file: DriveItem | null = null;
     for (let attempt = 0; !file; attempt++) {
       const update = target !== null;
-      const base = update ? `${DRIVE_UPLOAD}/files/${encodeURIComponent(target!)}` : `${DRIVE_UPLOAD}/files`;
+      const base = update ? `${DRIVE_UPLOAD}/files/${encodeURIComponent(target!.id)}` : `${DRIVE_UPLOAD}/files`;
       const method = update ? 'PATCH' : 'POST';
       const body = update ? meta : { ...meta, parents: [folder.id] };
       try {
         file = resumable
-          ? await this.resumableUpload(core, `${base}?uploadType=resumable&fields=${fields}`, method, body, blob, req.mime, req.onProgress, signal)
-          : await this.multipartUpload(core, `${base}?uploadType=multipart&fields=${fields}`, method, body, blob, req.mime);
+          ? await this.resumableUpload(core, `${base}?uploadType=resumable&fields=${fields}${update ? moveQuery : ''}`, method, body, blob, req.mime, req.onProgress, signal)
+          : await this.multipartUpload(core, `${base}?uploadType=multipart&fields=${fields}${update ? moveQuery : ''}`, method, body, blob, req.mime);
+        // The file sat in a folder that went to the bin (a retired twin): it is in the bin too, so a new one is made in the right folder.
+        if (file.trashed) {
+          if (attempt >= 2) throw new ServerError('Google Drive kept the file in the bin.', 502);
+          file = null;
+          target = null;
+        }
       } catch (e) {
         if (!(e instanceof NotFound) || attempt >= 2) throw e;
         if (update) {

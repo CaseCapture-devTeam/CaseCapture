@@ -9,7 +9,7 @@ import type { CaseDisplay } from './provider';
  * language at the moment it is first made) and the pictures. Only names, never patient data beyond the name the dentist typed.
  */
 export function caseDisplayOf(
-  c: Pick<CaseRecord, 'id' | 'specialty' | 'patient'>,
+  c: Pick<CaseRecord, 'id' | 'specialty' | 'patient'> & { updatedAt?: number },
   photos: readonly PhotoNameSource[],
   lang: string = i18n.language ?? 'en',
 ): CaseDisplay {
@@ -21,5 +21,8 @@ export function caseDisplayOf(
     specialtyId: c.specialty,
     specialtyName: (arabic && sp.nameAr ? sp.nameAr : sp.name) || c.specialty,
     photoNames: photoNamesRecord(photoFileNames(photos, cats)),
+    // A specialty this device does not know yet (a custom one not restored) falls back to "General": that must not name a folder for good.
+    ...(sp.id !== c.specialty ? { provisional: true } : {}),
+    ...(typeof c.updatedAt === 'number' ? { updatedAt: c.updatedAt } : {}),
   };
 }

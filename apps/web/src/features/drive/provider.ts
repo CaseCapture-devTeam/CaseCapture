@@ -43,6 +43,10 @@ export interface CaseDisplay {
   specialtyName: string;
   /** Photo id -> file name without the extension ("01 Frontal smile"). */
   photoNames?: Record<string, string>;
+  /** The specialty is not known to this device yet (a custom one that has not been restored), so its name is a stand-in: the folder is not named from it for good. */
+  provisional?: boolean;
+  /** When the case last changed (the device's copy, or the case file read from Drive): the newer of two copies names the case. */
+  updatedAt?: number;
 }
 
 /** The readable name of one picture's full-size file. */
@@ -75,7 +79,7 @@ export interface BackupProvider {
    * once whatever the pictures' concurrency. Safe to repeat (cheap when nothing changed). `hint.folderId` is the folder id this
    * device remembers for the case (it is verified, and found again when it no longer exists).
    */
-  prepareCase(caseId: string, display: CaseDisplay, hint?: { folderId?: string | null }): Promise<{ folderId: string }>;
+  prepareCase(caseId: string, display: CaseDisplay, hint?: { folderId?: string | null; /** Some of this case's pictures are believed to be in the provider. */ hadPictures?: boolean }): Promise<{ folderId: string; /** The case's folder (or its pictures' folder) was missing and had to be made again: nothing this device believes is stored there can be trusted. */ recreated: boolean }>;
   /**
    * Writes (or replaces) a case file. Safe to repeat: it never makes a second copy. With `display` the folders are prepared first
    * (see `prepareCase`) and the pictures' names are brought in line with it.
@@ -99,7 +103,7 @@ export interface BackupProvider {
   /** Deletes the images of a photo (all of them, or only the listed `parts`). Nothing to delete is fine. */
   deletePhoto(caseId: string, photoId: string, parts?: PhotoPart[]): Promise<void>;
   /** A case was deleted for good at `at`: flags it so other devices honour it, and removes the patient data from its case file. */
-  markDeleted(caseId: string, at: number): Promise<void>;
+  markDeleted(caseId: string, at: number, opts?: { /** The dentist also chose to move the patient's folder to the bin (the provider keeps it for a while). */ trashFolder?: boolean }): Promise<void>;
   putLibrary(json: string): Promise<void>;
   getLibrary(): Promise<unknown | null>;
   /**
@@ -130,6 +134,8 @@ export interface TidyResult {
   done: number;
   /** Everything is tidy (the root is marked as such). */
   finished: boolean;
+  /** Cases tidied by this call. */
+  handled: number;
 }
 
 /* ------------------------------ saving exported files ------------------------------ */

@@ -133,10 +133,12 @@ export class FakeDrive implements BackupProvider, ExportProvider {
     }
     for (const [caseId, c] of this.cases) yield { caseId, updatedAt: c.updatedAt, deleted: c.deleted, fileId: `f-${caseId}` };
   }
+  /** Cases whose folder the next `prepareCase` reports as made again (deleted by hand in Drive). */
+  recreate = new Set<string>();
   async prepareCase(caseId: string, display: CaseDisplay) {
     await this.enter(`prepareCase:${caseId}`);
     this.displays.set(caseId, display);
-    return { folderId: `dir-${caseId}` };
+    return { folderId: `dir-${caseId}`, recreated: this.recreate.delete(caseId) };
   }
   async putCase(caseId: string, json: string, meta: { updatedAt: number }, _hint?: { folderId?: string | null }, display?: CaseDisplay) {
     await this.enter(`putCase:${caseId}`);
@@ -179,7 +181,7 @@ export class FakeDrive implements BackupProvider, ExportProvider {
     await this.enter(parts ? `deletePhoto:${caseId}/${photoId}:${parts.join('+')}` : `deletePhoto:${caseId}/${photoId}`);
     for (const part of parts ?? (['full', 'thumb', 'orig'] as const)) this.store(part).delete(`${caseId}/${photoId}`);
   }
-  async markDeleted(caseId: string, at: number) {
+  async markDeleted(caseId: string, at: number, _opts?: { trashFolder?: boolean }) {
     await this.enter(`markDeleted:${caseId}@${at}`);
     this.seedDeleted(caseId, at);
   }

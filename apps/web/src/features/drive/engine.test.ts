@@ -56,10 +56,14 @@ class FakeProvider implements BackupProvider {
   /** What the engine told the provider about each case and each picture. */
   displays = new Map<string, CaseDisplay>();
   photoNames = new Map<string, string>();
-  async prepareCase(caseId: string, display: CaseDisplay) {
+  /** Cases whose folder the next `prepareCase` reports as made again (deleted by hand in Drive). */
+  recreate = new Set<string>();
+  prepareHints: unknown[] = [];
+  async prepareCase(caseId: string, display: CaseDisplay, hint?: unknown) {
     await this.enter(`prepareCase:${caseId}`);
     this.displays.set(caseId, display);
-    return { folderId: `dir-${caseId}` };
+    this.prepareHints.push(hint);
+    return { folderId: `dir-${caseId}`, recreated: this.recreate.delete(caseId) };
   }
   async putCase(caseId: string, json: string, meta: { updatedAt: number }, _hint?: { folderId?: string | null }, display?: CaseDisplay) {
     await this.enter(`putCase:${caseId}`);
@@ -683,7 +687,7 @@ describe('the backup folder', () => {
 });
 
 describe('the tidy-up of an older Drive folder', () => {
-  const done = (d: Partial<TidyResult> = {}): TidyResult => ({ total: 2, done: 2, finished: true, ...d });
+  const done = (d: Partial<TidyResult> = {}): TidyResult => ({ total: 2, done: 2, finished: true, handled: d.finished === false ? 1 : 0, ...d });
   const calls = () => provider.calls;
 
   it('runs after the root is checked and BEFORE anything is uploaded, in the same pass (under the same lock)', async () => {

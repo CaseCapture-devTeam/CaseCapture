@@ -218,17 +218,16 @@ describe('renaming and moving', () => {
     expect(new Set(folders().map((f) => f.name.toLowerCase())).size).toBe(2);
   });
 
-  it('a specialty changed moves the folder (with everything in it) to the other specialty folder; the old one is removed only when empty', async () => {
+  it('a specialty changed moves the folder (with everything in it) to the other specialty folder; the old specialty folder is NEVER removed (the app cannot see what a dentist keeps in it)', async () => {
     const first = await provider.saveExport(req());
     await provider.saveExport(req({ caseId: 'case-bbbb2222', display: disp({ folderName: 'Mona' }) }));
     await provider.prepareCase('case-aaaa1111', disp({ specialtyId: 'endo', specialtyName: 'Endodontics' }));
     expect(http.pathOf(first.folderId)).toBe('CaseCapture/Endodontics/Ali Hassan');
     expect(http.pathOf(first.fileId)).toBe('CaseCapture/Endodontics/Ali Hassan/Ali Hassan.pdf');
-    // Orthodontics still holds Mona: it stays.
     expect(http.live('specialtydir').map((f) => f.name).sort()).toEqual(['Endodontics', 'Orthodontics']);
-    // Mona moves too: now Orthodontics is empty and goes away.
+    // Mona moves too: Orthodontics is now empty as far as the app can tell, and still stays.
     await provider.prepareCase('case-bbbb2222', disp({ folderName: 'Mona', specialtyId: 'endo', specialtyName: 'Endodontics' }));
-    expect(http.live('specialtydir').map((f) => f.name)).toEqual(['Endodontics']);
+    expect(http.live('specialtydir').map((f) => f.name).sort()).toEqual(['Endodontics', 'Orthodontics']);
     expect(http.live('casedir')).toHaveLength(2);
   });
 
@@ -263,7 +262,7 @@ describe('small and big files', () => {
     const uploads = http.log.filter((c) => c.url.includes('/upload/'));
     expect(uploads).toHaveLength(1);
     expect(uploads[0]!.url).toContain('uploadType=multipart');
-    expect(uploads[0]!.url).toContain('fields=id%2CwebViewLink%2Cparents');
+    expect(uploads[0]!.url).toContain('fields=id%2CwebViewLink%2Cparents%2Ctrashed');
     expect(http.chunks()).toHaveLength(0);
   });
 
@@ -273,7 +272,7 @@ describe('small and big files', () => {
     const res = await provider.saveExport(req({ blob: blobOf(size), onProgress: (s, t) => progress.push([s, t]) }));
     const start = http.log.find((c) => c.url.includes('uploadType=resumable'))!;
     expect(start.method).toBe('POST');
-    expect(start.url).toContain('fields=id%2CwebViewLink%2Cparents');
+    expect(start.url).toContain('fields=id%2CwebViewLink%2Cparents%2Ctrashed');
     expect(start.headers['X-Upload-Content-Type']).toBe('application/pdf');
     expect(start.headers['X-Upload-Content-Length']).toBe(String(size));
     expect(start.headers.Authorization).toBe('Bearer tok-1');
@@ -420,8 +419,9 @@ describe('getExportFolderLink', () => {
 });
 
 describe('nameTag', () => {
-  it('is stable, ignores case and outer spaces, and differs for a different name', () => {
-    expect(nameTag(' Ali ')).toBe(nameTag('ali'));
+  it('is stable, ignores outer spaces but not letter case, and differs for a different name', () => {
+    expect(nameTag(' Ali ')).toBe(nameTag('Ali'));
+    expect(nameTag('ali')).not.toBe(nameTag('Ali'));
     expect(nameTag('Ali')).not.toBe(nameTag('Ali H'));
     expect(nameTag('علي حسن')).toMatch(/^[0-9a-f]{8}$/);
   });

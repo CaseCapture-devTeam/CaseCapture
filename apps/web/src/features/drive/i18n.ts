@@ -8,6 +8,11 @@ const en = {
   autoSave: 'Save every export to Google Drive automatically',
   autoSaveHint: 'Right after a file is made, a copy goes into the patient\'s folder in your Google Drive. Downloading works as usual.',
   openExports: 'Open my CaseCapture folder',
+  names: {
+    duplicate: '{{name}} (duplicate - you can delete it)',
+    oldExports: 'CaseCapture exports (old - you can delete it)',
+    olderCopy: 'older copy',
+  },
   tidying: 'Tidying your Drive folder…',
   tidyingProgress: 'Tidying your Drive folder… {{done}} of {{total}}',
   tidyingLabel: 'Tidying your Drive folder',
@@ -193,6 +198,11 @@ const ar = {
   autoSave: 'احفظ كل ملف مصدَّر في جوجل درايف تلقائيًا',
   autoSaveHint: 'بعد إنشاء الملف مباشرة تُرسَل نسخة منه إلى مجلد المريض في جوجل درايف. يعمل التنزيل كالمعتاد.',
   openExports: 'فتح مجلد CaseCapture الخاص بي',
+  names: {
+    duplicate: '{{name}} (نسخة مكررة - يمكنك حذفها)',
+    oldExports: 'CaseCapture exports (قديم - يمكنك حذفه)',
+    olderCopy: 'نسخة أقدم',
+  },
   tidying: 'جارٍ ترتيب مجلدك في درايف…',
   tidyingProgress: 'جارٍ ترتيب مجلدك في درايف… {{done}} من {{total}}',
   tidyingLabel: 'ترتيب مجلدك في درايف',

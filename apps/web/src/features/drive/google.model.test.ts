@@ -134,14 +134,11 @@ async function run(seed: number, steps: number) {
     for (const f of drive.items.values()) {
       if (f.mimeType !== FOLDER_MIME && drive.trashedNow(f)) fail(`a file went to the trash: ${f.name}`);
     }
-    // No twin folders anywhere; no empty specialty folder.
+    // No twin folders anywhere (a specialty folder is never removed, even when it looks empty).
     for (const cc of ['root', 'specialtydir', 'appdatadir', 'deleteddir']) {
       const live = drive.live(cc);
       const keys = new Set(live.map((f) => `${f.appProperties.specialty ?? ''}`));
       if (live.length !== keys.size) fail(`twin folders of kind ${cc}`);
-    }
-    for (const sp of drive.live('specialtydir')) {
-      if (![...drive.items.values()].some((x) => x.parents.includes(sp.id) && !drive.trashedNow(x))) fail(`empty specialty folder ${sp.name}`);
     }
     for (const c of cases) {
       if (c.deleted) continue;
@@ -158,12 +155,9 @@ async function run(seed: number, steps: number) {
     same(notes[0]!.appProperties.deleted, '1', 'note flag');
     same(drive.pathOf(notes[0]!.id), 'CaseCapture/App data (do not edit)/deleted/case.json', 'note place');
     const dirs = dirsOf(c);
-    if (c.exports.size === 0) same(dirs.length, 0, `folder of the deleted case ${c.id} (no exports)`);
-    else {
-      same(dirs.length, 1, `folder of the deleted case ${c.id} (it has exports)`);
-      const inside = [...drive.items.values()].filter((x) => x.parents.includes(dirs[0]!.id) && !drive.trashedNow(x));
-      same(inside.every((x) => x.appProperties.cc === 'export'), true, 'only exports remain in the folder of a deleted case');
-    }
+    // The patient's folder (with its exported files and whatever the dentist added) is LEFT, deleted case or not.
+    same(dirs.length, 1, `folder of the deleted case ${c.id}`);
+    for (const x of drive.live('export').filter((f) => f.appProperties.caseId === c.id)) same(x.parents[0], dirs[0]!.id, 'exports stay in the patient folder');
   };
 
   const tidyDeps = (): TidyDeps => ({ limit: 50, check: () => undefined, onProgress: () => undefined, local: async () => null, fromBackup: () => null });

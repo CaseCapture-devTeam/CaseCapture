@@ -119,7 +119,17 @@ function stopEngine(r: Running) {
 function startEngine(r: Running) {
   if (r.engine) return;
   const abort = new AbortController();
-  const provider = new GoogleDriveProvider({ getToken: () => driveAuth.getAccessToken(), cache: createKvIdCache(r.database), signal: abort.signal });
+  const provider = new GoogleDriveProvider({
+    getToken: () => driveAuth.getAccessToken(),
+    cache: createKvIdCache(r.database),
+    signal: abort.signal,
+    // The few names the app writes into the dentist's Drive itself, in the app's language at that moment.
+    labels: () => ({
+      duplicate: (name) => i18n.t('drive.names.duplicate', { name }),
+      oldExports: i18n.t('drive.names.oldExports'),
+      olderCopy: i18n.t('drive.names.olderCopy'),
+    }),
+  });
   const locks = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { locks?: LockManager }).locks;
   const isOnline = () => navigator.onLine !== false && useSession.getState().online;
   const refreshAuth = () => driveAuth.getAccessToken({ force: true });

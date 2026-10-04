@@ -11,27 +11,31 @@ import type { CaseDisplay } from './provider';
 
 /** Characters Drive names are better without, and control characters: each becomes a space. */
 const UNSAFE = '\\/:*?"<>|';
-export const tidyName = (s: string, max: number): string =>
-  [...s]
-    .map((ch) => (ch.charCodeAt(0) < 32 || UNSAFE.includes(ch) ? ' ' : ch))
+export const tidyName = (s: string, max: number): string => {
+  const cleaned = [...s]
+    .map((ch) => (ch.codePointAt(0)! < 32 || UNSAFE.includes(ch) ? ' ' : ch))
     .join('')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, max)
     .trim();
+  // Counted in characters (code points), never in UTF-16 units: an emoji or a rare letter is not cut in half.
+  return [...cleaned].slice(0, max).join('').trim();
+};
 
-/** A short tag of a name (FNV-1a), small enough for an `appProperties` value (limited to about 124 bytes per key and value). */
+/** A short tag of a name (FNV-1a), small enough for an `appProperties` value (limited to 124 BYTES per key and value). Exact: "ali" and "Ali" differ, so a change of letter case is a rename. */
 export function nameTag(name: string): string {
   let h = 0x811c9dc5;
-  for (const ch of name.trim().toLowerCase()) {
+  for (const ch of name.trim()) {
     h ^= ch.codePointAt(0)!;
     h = Math.imul(h, 0x01000193) >>> 0;
   }
   return h.toString(16).padStart(8, '0');
 }
 
-/** A specialty id as written on its folder (a long custom id is shortened to a tag so the property stays small). */
-export const specialtyTag = (id: string): string => (id.length <= 60 ? id : `h${nameTag(id)}${id.length}`);
+/** A specialty id as written on its folder (a long custom id is shortened to a tag so the property stays small: the limit is in BYTES). */
+export const specialtyTag = (id: string): string => {
+  const bytes = new TextEncoder().encode(id).length;
+  return bytes <= 60 ? id : `h${nameTag(id)}${bytes}`;
+};
 
 /** The case folder's name (and the exported files' base name): the patient's name, tidied; "Unnamed case a1b2c3" when there is none yet. */
 export function caseFolderBase(c: { id: string; patient: { name?: string | null } }): string {
