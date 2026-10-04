@@ -40,11 +40,11 @@ export interface Session {
 export type Failure = { when: (c: Call) => boolean; make: () => Response | 'throw' | 'throw-after'; times: number };
 
 /** A request body as bytes (a Blob made in another realm, as in the jsdom tests, is read through its own methods). */
-async function bytesOf(body: BodyInit): Promise<ArrayBuffer | Uint8Array> {
+async function bytesOf(body: BodyInit): Promise<Uint8Array> {
   if (typeof body === 'string') return new TextEncoder().encode(body);
   if (body instanceof Uint8Array) return body;
-  if (typeof (body as Blob).arrayBuffer === 'function') return (body as Blob).arrayBuffer();
-  return new Response(body).arrayBuffer();
+  if (typeof (body as Blob).arrayBuffer === 'function') return new Uint8Array(await (body as Blob).arrayBuffer());
+  return new Uint8Array(await new Response(body).arrayBuffer());
 }
 
 export class HttpDrive {
