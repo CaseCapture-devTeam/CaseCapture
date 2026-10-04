@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { useSession } from '@/features/auth/session';
 import { InviteChip } from './InviteChip';
+import { InviteDialogHost } from './InviteDialogHost';
 import { openInviteDialog, useInviteDialog } from './inviteDialogStore';
 import { referralApi, useReferral } from './store';
 
@@ -423,5 +424,24 @@ describe('InviteChip motion', () => {
     expect(block).toMatch(/\.invite-chip-shine\s*{[^}]*display:\s*none/);
     // Calm by design: the halo repeats a few times, not forever.
     expect(css).toMatch(/animation:\s*invite-halo\s+2\.4s\s+ease-in-out\s+4;/);
+  });
+});
+
+describe('InviteDialogHost', () => {
+  it('draws the pop-up once even when several parts of the page offer an invite, and closes it when the last one goes', async () => {
+    useReferral.setState({ load: vi.fn(async () => undefined), data: BASE, state: 'ready' });
+    await mount(
+      <>
+        <InviteChip />
+        <InviteDialogHost data={BASE} />
+        <InviteDialogHost data={BASE} />
+      </>,
+    );
+    await openDialog();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    act(() => root?.unmount());
+    host?.remove();
+    root = host = null;
+    expect(useInviteDialog.getState().open).toBe(false);
   });
 });

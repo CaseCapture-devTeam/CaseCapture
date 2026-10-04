@@ -3,7 +3,7 @@ import { creditsOf, nextChargeSource, rewardWeek, type LevelInfo, type LicenceCl
 import { standingFromLicence } from '@/features/billing/logic';
 import { effectiveWalletBalance } from '@/features/sync/wallet';
 import { EXPORT_MILESTONES } from '@/features/engagement/celebrate';
-import { buildHeroModel, medalsFor, MEDALS, streakGiftProgress, weekView, type HeroInput, type SourceId } from './heroModel';
+import { buildHeroModel, isLowBalance, medalsFor, MEDALS, streakGiftProgress, weekView, type HeroInput, type SourceId } from './heroModel';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 9, 2, 12);
@@ -551,5 +551,24 @@ describe('the weekly goal and the streak from the licence card', () => {
     expect(run({ plan, level: null, invite: { credits: 2 }, celebrations: false }).model.nextReward).toBeNull();
     expect(run({ plan, level: null, invite: { credits: 2 }, casesCount: 1200 }).model.nextReward).toEqual({ kind: 'invite', prize: 2 });
     expect(run({ plan, level: null, invite: { credits: 2 }, casesCount: 5 }).model.nextReward).toMatchObject({ kind: 'medal', medal: 10 });
+  });
+});
+
+describe('isLowBalance (the wide balance card moves Invite up)', () => {
+  it('is true for exactly one case left and for none (the number\'s amber states), also with the free trial', () => {
+    expect(isLowBalance(run({ plan: { limit: 5, used: 4 }, creditsEnabled: false }).model)).toBe(true);
+    expect(isLowBalance(run({ plan: { limit: 5, used: 5 }, creditsEnabled: false }).model)).toBe(true);
+    expect(isLowBalance(run({ trial: { limit: 3, used: 2 }, creditsEnabled: false }).model)).toBe(true);
+    expect(isLowBalance(run({ trial: { limit: 3, used: 3 }, creditsEnabled: false }).model)).toBe(true);
+  });
+
+  it('is false with two or more cases, counting the credits and the extra cases in the total', () => {
+    expect(isLowBalance(run({ plan: { limit: 5, used: 3 }, creditsEnabled: false }).model)).toBe(false);
+    expect(isLowBalance(run({ plan: { limit: 5, used: 5 }, balance: 1000 }).model)).toBe(false); // 2 credits
+    expect(isLowBalance(run({ plan: { limit: 5, used: 5, bonus: 5 } }).model)).toBe(false);
+  });
+
+  it('is never true for an unlimited plan', () => {
+    expect(isLowBalance(run({ plan: { limit: null, used: 0 } }).model)).toBe(false);
   });
 });

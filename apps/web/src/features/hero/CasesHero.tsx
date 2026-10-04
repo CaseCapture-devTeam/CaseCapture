@@ -10,6 +10,7 @@ import { useBilling } from '@/features/billing/store';
 import { openAddCases } from '@/features/billing/checkoutStore';
 import { useNewCase } from '@/features/cases/newCase';
 import { InviteChip } from '@/features/referral/InviteChip';
+import { useInviteOffer } from '@/features/referral/useInviteOffer';
 import { BalanceRow } from './BalanceRow';
 import { HeroAction } from './HeroAction';
 import { RewardsBox, hasRewards } from './RewardsBox';
@@ -96,13 +97,15 @@ export function greetParts(greet: string, doctor: string, ar: boolean): { greet:
 /**
  * "Your cases": the one welcoming navy box that says how many cases the dentist can still make.
  * On Home (`variant="home"`) the dentist's name is the page's h1 (bold, it wraps and is never cut off; with no name set the
- * greeting itself is the h1). From 768px up the top is ONE row: logo mark, name, invite chip, New case. On a phone it is two: logo
+ * greeting itself is the h1). From 768px up the box is TWO columns: on the left the logo, the name, the notices and the loyalty card
+ * (it fills the column); on the right ONE action column of equal-width parts, top-aligned with the logo and as tall as the left one:
+ * the white New case button, then the balance card (the number, Add cases and Invite; see `BalanceRow`). On the Plans page the same two
+ * columns without the greeting and without New case. On a phone it is the compact form: logo
  * mark, name and the sync and bell cluster; then, right under the name, the white New case button with the invite chip beside it.
  * The greeting ("Good morning,") is not drawn; it stays in the page for screen readers (a visually hidden prefix inside the h1). The
- * smart line (one nudge under the top) is switched off, see `SHOW_SMART_LINE`. Then ONE balance row (the big number, a button that opens the "Your case balance" pop-up, and the "+ Add cases" pill; see
- * `BalanceRow`) and the rewards box (level, streak,
- * medals, new gifts), side by side from 768px up. On the Plans page (`variant="plans"`) there is no greeting and no smart line: the top
- * is the balance row. Works from the licence card on this device (no network call of its own), so it is right offline too.
+ * smart line (one nudge under the top) is switched off, see `SHOW_SMART_LINE`. On a phone, then ONE balance row (the big number, a button that opens the "Your case balance" pop-up, and the "+ Add cases" pill; see
+ * `BalanceRow`) and the rewards box (level, streak, medals, new gifts) as a slim accordion. On the Plans page (`variant="plans"`) there is no greeting and no smart line: the top
+ * is the balance. Works from the licence card on this device (no network call of its own), so it is right offline too.
  * `onSeePlans` is where a free-trial dentist with several plans to compare lands from "Add cases" (the Plans page itself scrolls to them).
  * `work` is the page's own list of cases (see `workFromCases`): `null` while it loads, `undefined` when the page does not tell.
  * It only feeds the smart line, so while that is hidden nothing reads it.
@@ -128,10 +131,11 @@ export function CasesHero({
   // Phones (below the md breakpoint, where the bottom bar with its own New case button is shown and the rail is not) get the
   // radically compact form. The same query as the shell's, so the sync and bell cluster is always where the rail is not.
   const phone = useMediaQuery(PHONE_QUERY);
-  const narrow = useMediaQuery('(max-width: 1023px)');
   // Phones narrower than this have no room for the short invite wording beside the New case button.
   const tight = useMediaQuery('(max-width: 399px)');
   const { state, model } = useCasesHero();
+  // The invite on offer (null while it loads and when the owner has invites off): the wide balance card carries the Invite button.
+  const offer = useInviteOffer();
   const { gifts, acknowledgeGifts, shineMedal, loaded: notesLoaded } = useRewards(model?.badges ?? null);
   // The smart line keeps a new medal for as long as this page is open (the rewards box lets it go after a few seconds).
   const lineMedal = useLatchedMedal(shineMedal);
@@ -178,99 +182,138 @@ export function CasesHero({
     </h1>
   );
 
-  return (
-    <section
-      aria-labelledby={home ? titleId : undefined}
-      aria-label={home ? undefined : t('hero.label')}
-      aria-busy={state === 'loading' || undefined}
-      data-variant={variant}
-      data-compact={phone ? '' : undefined}
-      className={cx('cases-hero relative overflow-hidden rounded-[var(--radius)] bg-grad-hero text-white shadow-sm', phone ? 'px-3 py-2.5' : 'p-4 sm:p-5')}
-    >
-      {home &&
-        // Phone: row 1 is [full logo] ......... (sync) (bell); row 2 is the dentist's name under the logo (it wraps); row 3 is the
-        // white New case button (the rest of the width) with the invite chip beside it at the end (the button takes the whole row when
-        // invites are off). Tablet and desktop: row 1 is [full logo] ......... [invite chip] [New case] (the rail already carries sync
-        // and the bell); row 2 is the name under the logo. The name always wraps rather than being cut off. The logo is decoration here
-        // (the shell already says the product's name), so it is hidden from screen readers: no second brand announcement.
-        (phone ? (
-          <div data-testid="hero-top">
-            <div className="flex items-center gap-x-2">
-              <span aria-hidden="true" data-testid="hero-logo" className="shrink-0">
-                <BrandLogo variant="full" tone="onDark" className="!h-8 w-auto max-w-none" />
-              </span>
-              <PhoneStatus tone="onDark" className="ms-auto -me-2.5" />
-            </div>
-            {/* 12px under row 1: the 44px touch boxes of the sync icon and the bell reach about 10px below it. */}
-            <div data-testid="hero-name" className="mt-3 min-w-0">
-              {title}
-            </div>
-            <div data-testid="hero-actions" className="mt-2.5 flex items-center gap-2">
-              <NewCaseButton onClick={showNew} label={t('nav.newCase')} className="min-w-0 flex-1 px-3 font-semibold" />
-              {/* Beside the button, 44px high so the two read as one row; on the narrowest phones the shortest wording ("Invite +2"). */}
-              <InviteChip compact={!tight} mini={tight} className="!min-h-11 shrink-0 after:!hidden" />
-            </div>
-          </div>
-        ) : (
-          <div data-testid="hero-top">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span aria-hidden="true" data-testid="hero-logo" className="shrink-0">
-                <BrandLogo variant="full" tone="onDark" className="!h-12 w-auto max-w-none" />
-              </span>
-              <div className="ms-auto flex shrink-0 items-center gap-x-3">
-                <InviteChip compact={narrow} className="shrink-0" />
-                <NewCaseButton onClick={showNew} label={t('nav.newCase')} className="shrink-0 px-3 font-bold sm:px-5 sm:text-[15px]" />
-              </div>
-            </div>
-            <div data-testid="hero-name" className="mt-2 min-w-0">
-              {title}
-            </div>
-          </div>
-        ))}
+  const ready = state === 'ready' && !!model;
+  const sectionProps = {
+    'aria-labelledby': home ? titleId : undefined,
+    'aria-label': home ? undefined : t('hero.label'),
+    'aria-busy': state === 'loading' || undefined,
+    'data-variant': variant,
+    'data-compact': phone ? '' : undefined,
+  } as const;
+  const boxClass = 'cases-hero relative overflow-hidden rounded-[var(--radius)] bg-grad-hero text-white shadow-sm';
 
-      {state === 'ready' && model ? (
+  const smartLineRow = ready && home && smartLine && model ? <SmartLineRow compact={phone} model={model} work={work} newMedal={lineMedal} notesLoaded={notesLoaded} /> : null;
+  const noticeList =
+    ready && notices.length > 0 ? (
+      <div className="flex flex-col gap-2" data-testid="hero-notices">
+        {notices.map((n) => (
+          <Notice key={n.kind} compact={phone} notice={n} onAdd={addCases} />
+        ))}
+      </div>
+    ) : null;
+  const errorBox = (
+    <div role="alert" className="flex flex-col items-start gap-3">
+      <p className="text-[14px] font-medium">{t('hero.loadFailed')}</p>
+      <HeroAction onClick={() => void useBilling.getState().loadSubscription()}>
+        <RefreshCw className="me-1.5 size-3.5" aria-hidden />
+        {t('common.retry')}
+      </HeroAction>
+    </div>
+  );
+
+  // ------------------------------------------------------------------ 768px and wider: two columns
+  if (!phone) {
+    const rewardsBox = ready && model && rewards ? <RewardsBox compact={false} model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} levelUp={levelUp} onGotIt={gotIt} /> : null;
+    // Something on the left? A greeting (Home), a notice, the loyalty card, the loading skeleton or the error. Nothing on the left of the
+    // Plans page (no notice, no rewards): the balance card is alone and keeps the width of the action column.
+    const hasMain = home || state !== 'ready' || !!smartLineRow || !!noticeList || !!rewardsBox;
+    const hasSide = home || state !== 'error';
+    return (
+      <section {...sectionProps} className={cx(boxClass, 'p-4 sm:p-5')}>
+        <div data-testid="hero-wide" className={cx('grid gap-4', hasMain && hasSide ? 'md:grid-cols-[minmax(0,1fr)_17.5rem] xl:grid-cols-[minmax(0,1fr)_19rem]' : 'md:max-w-[19rem]')}>
+          {hasMain && (
+            <div data-testid="hero-main" className="flex min-w-0 flex-col gap-3">
+              {home && (
+                // The logo is decoration here (the shell already says the product's name), so it is hidden from screen readers: no second
+                // brand announcement. The name is the page's h1 under it and always wraps rather than being cut off.
+                <div data-testid="hero-top">
+                  <span aria-hidden="true" data-testid="hero-logo" className="inline-flex shrink-0">
+                    <BrandLogo variant="full" tone="onDark" className="!h-12 w-auto max-w-none" />
+                  </span>
+                  <div data-testid="hero-name" className="mt-2 min-w-0">
+                    {title}
+                  </div>
+                </div>
+              )}
+              {smartLineRow}
+              {noticeList}
+              {rewardsBox}
+              {state === 'error' && errorBox}
+              {state === 'loading' && (
+                <div role="status" aria-label={t('hero.loading')} className="flex flex-1 animate-pulse flex-col gap-2 motion-reduce:animate-none">
+                  <div className="h-4 w-28 rounded bg-white/15" />
+                  <div className="min-h-24 flex-1 rounded-xl bg-white/10" />
+                </div>
+              )}
+            </div>
+          )}
+          {hasSide && (
+            // ONE action column: every part the same width, top-aligned with the logo, as tall as the left column.
+            <div data-testid="hero-side" className="flex min-w-0 flex-col gap-3">
+              {home && <NewCaseButton onClick={showNew} label={t('nav.newCase')} className="min-h-12 w-full px-4 text-[15px] font-bold" />}
+              {ready && model ? (
+                <BalanceRow model={model} compact={false} card pulse={pulse} offer={offer} onAdd={addCases} {...(onSeePlans ? { onSeePlans } : {})} />
+              ) : state === 'loading' ? (
+                <div aria-hidden="true" className="min-h-[10.5rem] flex-1 animate-pulse rounded-xl bg-white/10 motion-reduce:animate-none" />
+              ) : null}
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  // ------------------------------------------------------------------ a phone: the compact form
+  return (
+    <section {...sectionProps} className={cx(boxClass, 'px-3 py-2.5')}>
+      {home && (
+        // Row 1 is [full logo] ......... (sync) (bell); row 2 is the dentist's name under the logo (it wraps); row 3 is the
+        // white New case button (the rest of the width) with the invite chip beside it at the end (the button takes the whole row when
+        // invites are off). The name always wraps rather than being cut off. The logo is decoration here
+        // (the shell already says the product's name), so it is hidden from screen readers: no second brand announcement.
+        <div data-testid="hero-top">
+          <div className="flex items-center gap-x-2">
+            <span aria-hidden="true" data-testid="hero-logo" className="shrink-0">
+              <BrandLogo variant="full" tone="onDark" className="!h-8 w-auto max-w-none" />
+            </span>
+            <PhoneStatus tone="onDark" className="ms-auto -me-2.5" />
+          </div>
+          {/* 12px under row 1: the 44px touch boxes of the sync icon and the bell reach about 10px below it. */}
+          <div data-testid="hero-name" className="mt-3 min-w-0">
+            {title}
+          </div>
+          <div data-testid="hero-actions" className="mt-2.5 flex items-center gap-2">
+            <NewCaseButton onClick={showNew} label={t('nav.newCase')} className="min-h-11 min-w-0 flex-1 px-3 font-semibold" />
+            {/* Beside the button, 44px high so the two read as one row; on the narrowest phones the shortest wording ("Invite +2"). */}
+            <InviteChip compact={!tight} mini={tight} className="!min-h-11 shrink-0 after:!hidden" />
+          </div>
+        </div>
+      )}
+
+      {ready && model ? (
         <>
-          {home && smartLine && (
-            <div className={phone ? 'mt-1.5' : 'mt-3'}>
-              <SmartLineRow compact={phone} model={model} work={work} newMedal={lineMedal} notesLoaded={notesLoaded} />
-            </div>
-          )}
-          {notices.length > 0 && (
-            <div className={cx('flex flex-col gap-2', home && 'mt-3')}>
-              {notices.map((n) => (
-                <Notice key={n.kind} compact={phone} notice={n} onAdd={addCases} />
-              ))}
-            </div>
-          )}
+          {smartLineRow && <div className="mt-1.5">{smartLineRow}</div>}
+          {noticeList && <div className={cx(home && 'mt-3')}>{noticeList}</div>}
           <div
             className={cx(
-              'grid',
-              phone ? 'gap-3' : 'gap-4',
+              'grid gap-3',
               // Under something (the name, the smart line, a notice) the body has a gap; alone at the top (the Plans page) it has none.
-              (home || notices.length > 0) && (phone ? (home && !smartLine && notices.length === 0 ? 'mt-3' : 'mt-2') : 'mt-3'),
-              rewards && 'md:grid-cols-[1.2fr_1fr] md:items-center',
+              (home || notices.length > 0) && (home && !smartLine && notices.length === 0 ? 'mt-3' : 'mt-2'),
             )}
             data-testid="hero-body"
           >
-            <BalanceRow model={model} compact={phone} pulse={pulse} onAdd={addCases} {...(onSeePlans ? { onSeePlans } : {})} />
-            {rewards && <RewardsBox compact={phone} model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} levelUp={levelUp} onGotIt={gotIt} {...(phone || !home ? {} : { onNewCase: showNew })} />}
+            <BalanceRow model={model} compact pulse={pulse} onAdd={addCases} {...(onSeePlans ? { onSeePlans } : {})} />
+            {rewards && <RewardsBox compact model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} levelUp={levelUp} onGotIt={gotIt} />}
           </div>
         </>
       ) : state === 'error' ? (
-        <div role="alert" className="mt-3 flex flex-col items-start gap-3">
-          <p className="text-[14px] font-medium">{t('hero.loadFailed')}</p>
-          <HeroAction onClick={() => void useBilling.getState().loadSubscription()}>
-            <RefreshCw className="me-1.5 size-3.5" aria-hidden />
-            {t('common.retry')}
-          </HeroAction>
-        </div>
+        <div className="mt-3">{errorBox}</div>
       ) : (
-        <div className={cx('grid animate-pulse gap-3 motion-reduce:animate-none md:grid-cols-[1.2fr_1fr]', home && 'mt-4')} role="status" aria-label={t('hero.loading')}>
+        <div className={cx('grid animate-pulse gap-3 motion-reduce:animate-none', home && 'mt-4')} role="status" aria-label={t('hero.loading')}>
           <div className="grid gap-2">
             <div className="h-4 w-28 rounded bg-white/15" />
             <div className="h-8 w-44 rounded-lg bg-white/15" />
           </div>
-          <div className="hidden h-24 rounded-xl bg-white/10 md:block" />
         </div>
       )}
     </section>
@@ -284,7 +327,7 @@ function NewCaseButton({ onClick, label, className }: { onClick: () => void; lab
       type="button"
       onClick={onClick}
       className={cx(
-        'inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white text-[14.5px] text-rail shadow-sm',
+        'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white text-[14.5px] text-rail shadow-sm',
         'transition-[background-color,transform] duration-150 hover:bg-white/90 active:translate-y-px',
         className,
       )}

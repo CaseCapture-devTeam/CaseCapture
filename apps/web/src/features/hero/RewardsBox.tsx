@@ -25,8 +25,6 @@ interface RewardsProps {
   onGotIt: () => void;
   /** The level-up moment, while there is one. */
   levelUp?: LevelUp | null;
-  /** The card's own New case button (wide screens only: the phone has two already). */
-  onNewCase?: () => void;
 }
 
 /** The highlight at the top of the box: the level-up moment, or the gifts waiting. */
@@ -40,7 +38,8 @@ export function RewardsBox({ compact = false, ...props }: RewardsProps & { compa
   return compact ? <CompactRewards {...props} /> : <FullRewards {...props} />;
 }
 
-function FullRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null, onNewCase }: RewardsProps) {
+/** The wide form: the loyalty card fills the left column (and, when the column is taller than its content, keeps the content centred). */
+function FullRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null }: RewardsProps) {
   const { t } = useTranslation();
   const glowing = (gifts.total > 0 || !!levelUp) && glow;
   return (
@@ -48,11 +47,13 @@ function FullRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null, 
       aria-label={t('hero.rewards')}
       data-testid="rewards"
       data-glow={glowing ? '' : undefined}
-      className={cx('relative min-w-0 rounded-xl bg-rail/45 p-3 ring-1 ring-white/20 sm:p-3.5', glowing && 'hero-glow')}
+      className={cx('relative flex min-w-0 flex-1 flex-col rounded-xl bg-rail/45 p-3 ring-1 ring-white/20 sm:p-3.5', glowing && 'hero-glow')}
     >
       {glowing && <span className="hero-glow-shine" aria-hidden />}
       <Highlight gifts={gifts} levelUp={levelUp} onGotIt={onGotIt} />
-      <NextRewardCard model={model} shineMedal={shineMedal} glow={glow} showNewCase={!!onNewCase} onNewCase={onNewCase ?? (() => undefined)} />
+      <div className="my-auto">
+        <NextRewardCard model={model} shineMedal={shineMedal} glow={glow} />
+      </div>
     </section>
   );
 }
@@ -118,7 +119,7 @@ function CompactRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = nul
       {open && (
         <div id={bodyId} data-testid="rewards-body" className="space-y-2.5 px-3 pb-3 pt-1">
           <Highlight gifts={gifts} levelUp={levelUp} onGotIt={onGotIt} />
-          <NextRewardCard model={model} shineMedal={shineMedal} glow={glow} showNewCase={false} onNewCase={() => undefined} />
+          <NextRewardCard model={model} shineMedal={shineMedal} glow={glow} />
         </div>
       )}
     </section>

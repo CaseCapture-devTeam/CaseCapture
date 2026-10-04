@@ -1,11 +1,10 @@
-import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Gift } from 'lucide-react';
 import type { ReferralDto } from '@casecapture/shared';
 import { cx } from '@/ui/primitives';
-import { InviteDialog } from './InviteDialog';
+import { InviteDialogHost } from './InviteDialogHost';
 import { useInviteCopy } from './InviteDetails';
-import { openInviteDialog, useInviteDialog } from './inviteDialogStore';
+import { openInviteDialog } from './inviteDialogStore';
 import { useInviteData } from './useInviteData';
 
 /**
@@ -14,8 +13,8 @@ import { useInviteData } from './useInviteData';
  * the one-time shine are plain CSS (`.invite-chip` in index.css) and stand still when the person prefers less motion.
  * Amber fill with the dark `--on-reward` text: 8.0:1 on the amber end and 6.2:1 on the orange end of the gradient.
  * `compact` is the shorter wording for tight headers; the full sentence stays as its accessible name.
- * The pop-up's open state is shared (`useInviteDialog`), so another entry point (the smart line's Invite button) opens this same
- * pop-up; a page shows one chip, and the chip draws the pop-up.
+ * The pop-up's open state is shared (`useInviteDialog`), so another entry point (the smart line's Invite button, the Home box's
+ * Invite button) opens this same pop-up; the chip carries an `InviteDialogHost`, which draws it unless another host already does.
  */
 export function InviteChip({ compact = false, mini = false, className }: { compact?: boolean; /** The smallest form (phones, where space is tight): icon and "Invite +2", with a 44px touch area. */ mini?: boolean; className?: string }) {
   const { data, visible } = useInviteData();
@@ -26,10 +25,6 @@ export function InviteChip({ compact = false, mini = false, className }: { compa
 function ChipButton({ data, compact, mini, className }: { data: ReferralDto; compact: boolean; mini: boolean; className?: string }) {
   const { t } = useTranslation();
   const { headline } = useInviteCopy(data);
-  const open = useInviteDialog((s) => s.open);
-  const setOpen = useInviteDialog((s) => s.set);
-  // The pop-up belongs to the chip: leaving the page (or the chip going away) closes it.
-  useEffect(() => () => setOpen(false), [setOpen]);
   // Nothing in it for the inviter (the owner set 0): the plain title, never "get 0 free cases".
   const reward = data.inviterCredits > 0;
   const label = !reward ? (mini ? t('invite.chipMiniPlain') : t('invite.title')) : mini ? t('invite.chipMini', { count: data.inviterCredits }) : compact ? t('invite.chipShort', { count: data.inviterCredits }) : t('invite.chip', { count: data.inviterCredits });
@@ -53,7 +48,7 @@ function ChipButton({ data, compact, mini, className }: { data: ReferralDto; com
         <span className="relative min-w-0">{label}</span>
         {!mini && <ChevronRight className="relative size-4 shrink-0 opacity-80 rtl:rotate-180" aria-hidden />}
       </button>
-      <InviteDialog open={open} onOpenChange={setOpen} data={data} />
+      <InviteDialogHost data={data} />
     </>
   );
 }

@@ -64,12 +64,18 @@ async function render() {
 }
 
 describe('Dashboard', () => {
-  it('has one welcoming hero: the greeting (the only h1), New case and the invite chip together, and the invite is a chip, not a card', async () => {
+  it('has one welcoming hero: the greeting (the only h1), New case and the Invite button (in the balance card) together, and the invite is a button, not a card', async () => {
+    // The Invite button is part of the balance card, which needs the licence (the plan).
+    useSession.setState({ licence: licence(), online: true });
+    useAppConfig.setState({ config: { globalFeatures: { ...DEFAULT_GLOBAL_FEATURES }, engagement: { ...DEFAULT_ENGAGEMENT_SETTINGS } } as never });
     await render();
-    const chips = host!.querySelectorAll<HTMLButtonElement>('[data-invite-chip]');
+    // From 768px up the invite is the Invite button of the balance card (the chip is the phone's).
+    const chips = host!.querySelectorAll<HTMLButtonElement>('[data-testid="balance-invite"]');
     expect(chips).toHaveLength(1);
+    expect(host!.querySelector('[data-invite-chip]')).toBeNull();
     const chip = chips[0]!;
-    expect(chip.textContent).toBe('Invite & get 2 free cases');
+    expect(chip.textContent).toContain('Invite');
+    expect(chip.textContent).toContain('+2 free');
     expect(host!.querySelector('[aria-labelledby="invite-title"]')).toBeNull();
     expect(host!.querySelector('input[readonly]')).toBeNull();
 
@@ -105,9 +111,12 @@ describe('Dashboard', () => {
     expect(i18n.t('dashboard.seeHow')).toBe('شاهد كيف يعمل');
   });
 
-  it('the chip opens the invite pop-up with the link and the buttons', async () => {
+  it('the Invite button opens the invite pop-up with the link and the buttons', async () => {
+    // The Invite button is part of the balance card, which needs the licence (the plan).
+    useSession.setState({ licence: licence(), online: true });
+    useAppConfig.setState({ config: { globalFeatures: { ...DEFAULT_GLOBAL_FEATURES }, engagement: { ...DEFAULT_ENGAGEMENT_SETTINGS } } as never });
     await render();
-    await act(async () => host!.querySelector<HTMLButtonElement>('[data-invite-chip]')!.click());
+    await act(async () => host!.querySelector<HTMLButtonElement>('[data-testid="balance-invite"]')!.click());
     const dlg = document.querySelector('[role="dialog"]')!;
     expect(dlg.querySelector('h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
     expect((dlg.querySelector('input[readonly]') as HTMLInputElement).value).toMatch(/\/register\?ref=ACDEF34$/);
@@ -279,6 +288,6 @@ describe('Dashboard, box v3', () => {
     await act(async () => line()!.querySelector<HTMLButtonElement>('[data-testid="smart-action"]')!.click());
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
     expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
-    expect(host!.querySelectorAll('[data-invite-chip]')).toHaveLength(1);
+    expect(host!.querySelectorAll('[data-testid="balance-invite"]')).toHaveLength(1);
   });
 });

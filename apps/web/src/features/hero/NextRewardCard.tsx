@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Gift, Plus, Trophy, UserPlus } from 'lucide-react';
+import { ChevronRight, Gift, Trophy, UserPlus } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { GiftHistoryDialog } from './GiftHistoryDialog';
 import { HeroAction } from './HeroAction';
@@ -34,43 +34,20 @@ function RewardRing({ model, texts }: { model: HeroModel; texts: RewardTexts }) 
   );
 }
 
-/** The white New case button of the card (wide screens only: a phone already has two). */
-function NewCaseButton({ onClick }: { onClick: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      data-testid="reward-new-case"
-      onClick={onClick}
-      className={cx(
-        'mt-2 inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-4 text-[14px] font-semibold text-rail shadow-sm',
-        'transition-[background-color,transform] duration-150 hover:bg-white/90 active:translate-y-px',
-      )}
-    >
-      <Plus className="size-[18px]" aria-hidden />
-      {t('nav.newCase')}
-    </button>
-  );
-}
-
 /**
  * The "Next reward" card, the heart of the rewards box: a progress ring with the nearest reward ("3 more cases to Silver"), the prize ("Prize: +2 free cases"),
- * a New case button (wide screens only), then the streak and the weekly goal, the medals (the last one reached and the next two, with "See all"), and the
+ * then the streak and the weekly goal, the medals (the last one reached and the next two, with "See all"), and the
  * gifts earned so far (opens the gift history). What it points at is decided by `pickNextReward`; every part is hidden when it has nothing to say (no
- * streak, no medals with celebrations off, no gifts yet). `showNewCase` is false on phones.
+ * streak, no medals with celebrations off, no gifts yet).
  */
 export function NextRewardCard({
   model,
   shineMedal,
   glow,
-  showNewCase,
-  onNewCase,
 }: {
   model: HeroModel;
   shineMedal: number | null;
   glow: boolean;
-  showNewCase: boolean;
-  onNewCase: () => void;
 }) {
   const { t } = useTranslation();
   const texts = useRewardTexts(model.nextReward);
@@ -105,11 +82,9 @@ export function NextRewardCard({
                 {texts.note}
               </p>
             )}
-            {showNewCase && <NewCaseButton onClick={onNewCase} />}
           </div>
         </div>
       )}
-      {!texts && showNewCase && <NewCaseButton onClick={onNewCase} />}
 
       {(model.streak || model.weekly) && (
         <div data-testid="streak-row" className={cx('flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5', texts && 'border-t border-white/20 pt-3')}>
