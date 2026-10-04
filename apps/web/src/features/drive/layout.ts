@@ -6,7 +6,6 @@ import {
   LEGACY_ROOT_NAME,
   EXPORTS_FOLDER_NAME,
   ITEM_FIELDS,
-  PART,
   PHOTOS_FOLDER_NAME,
   ROOT,
   ROOT_FOLDER_NAME,
@@ -146,14 +145,18 @@ async function reconcileExports(core: DriveCore, caseId: string): Promise<void> 
 }
 
 /**
- * A case deleted for good, found in the old layout (or half cleaned): every copy of its case file becomes the deletion note and moves
-
- * to App data > deleted, leftover pictures go, and the app's own backup folders are retired. The patient's folder always stays.
+ * A case deleted for good, found in the old layout (or half cleaned): every older copy of its case file becomes the deletion note and
+ * moves to App data > deleted, and the app's own backup folders are retired. NOTHING is deleted here, least of all pictures: a device
+ * that kept the case after the deletion may be sending its pictures at this very moment (pictures first, the case file last). The
+ * pictures of a deleted case are deleted by the device that deleted it (its deletion path), never by a look. The newest case file is read
+ * again right before anything is changed: a case whose newest copy is no longer a deletion note is left alone.
  */
 async function normaliseDeleted(core: DriveCore, caseId: string): Promise<void> {
   const deletedId = await core.folderId(DELETED);
   const files = await core.listAll({ cc: 'case', caseId }, 'id,parents,appProperties');
-  const at = Math.max(0, ...files.map((f) => Number(f.appProperties?.updatedAt) || 0));
+  const newest = [...files].sort((x, y) => (Number(y.appProperties?.updatedAt) || 0) - (Number(x.appProperties?.updatedAt) || 0))[0];
+  if (!newest || newest.appProperties?.deleted !== '1') return; // the case came back to life: not ours to touch
+  const at = Number(newest.appProperties?.updatedAt) || 0;
   const stub = JSON.stringify({ formatVersion: 1, kind: 'deleted', caseId, deletedAt: at });
   const meta = { name: 'case.json', mimeType: 'application/json', appProperties: { cc: 'case', caseId, updatedAt: String(at), deleted: '1' } };
   for (const [i, f] of newestFirst(files).entries()) {
@@ -165,10 +168,9 @@ async function normaliseDeleted(core: DriveCore, caseId: string): Promise<void> 
     // Two copies of the note: the newest stays the real one, the other is kept as an older copy.
     if (i > 0) await core.supersede({ ...f, name: 'case.json' }, deletedId);
   }
-  for (const part of ['full', 'thumb', 'orig'] as const) {
-    for (const p of await core.listAll({ cc: PART[part].kind, caseId }, 'id')) {
-      await core.deleteFile(p.id);
-    }
+  // Older copies of the case file that were kept aside hold the patient's data too.
+  for (const o of await core.listAll({ cc: 'superseded', caseId }, 'id,appProperties')) {
+    if (o.appProperties?.was === 'case') await core.patchContent(o.id, { mimeType: 'application/json', appProperties: { updatedAt: String(at), deleted: '1' } }, stub, 'application/json');
   }
   await core.retireBackupFolders(caseId);
   const dirs = oldestFirst(await core.listAll({ cc: 'casedir', caseId }, ITEM_FIELDS, { size: 10 }));
@@ -312,8 +314,13 @@ async function tidyCase(core: DriveCore, deps: TidyDeps, caseId: string): Promis
     if (dir) await normaliseCase(core, caseId, dir, null);
     return 'done';
   }
-  // The specialty is not known to this device yet (a custom one that has not been restored): wait rather than name a folder from a stand-in.
-  if (display.provisional) return 'deferred';
+  // The specialty is not known to this device yet (a custom one that has not been restored): wait for the library to arrive. If it did
+  // and the specialty is still unknown (a template that was deleted), the case is filed under "Other" so it never holds anything up;
+  // it moves by itself (its specialty tag differs) when its specialty is known.
+  if (display.provisional) {
+    if (!deps.libraryRestored) return 'deferred';
+    display = { ...display, specialtyId: 'unsorted', specialtyName: core.env.labels().other, provisional: false };
+  }
   // The case folder: made, renamed or moved as needed (the same code the backup uses), then everything in it put in place.
   const home = await core.ensureCaseDir(caseId, display);
   await normaliseCase(core, caseId, home, display);
@@ -322,8 +329,11 @@ async function tidyCase(core: DriveCore, deps: TidyDeps, caseId: string): Promis
 
 /* ------------------------------ the whole Drive ------------------------------ */
 
-/** The last step, once every case is in place: the library file, the old exports folder's name, the root's name and mark. */
-async function finish(core: DriveCore): Promise<void> {
+/**
+ * The Drive-wide steps, done whether or not a straggler case is waiting: the library file, the old exports folder's name, the root's
+ * name. The root is MARKED as finished (`layout`) only when every case is in place.
+ */
+async function finish(core: DriveCore, mark: boolean): Promise<void> {
   // library.json moves into "App data (do not edit)".
   const libs = await core.listAll({ cc: 'library' }, 'id,parents');
   if (libs.length > 0) {
@@ -338,8 +348,8 @@ async function finish(core: DriveCore): Promise<void> {
   // The root: renamed (unless the dentist named it themselves) and marked, LAST.
   const root = await core.findItem(ROOT.props, 'id,name,appProperties');
   if (root) {
-    const body = { ...(root.name === LEGACY_ROOT_NAME ? { name: ROOT_FOLDER_NAME } : {}), appProperties: { layout: LAYOUT } };
-    if (root.appProperties?.layout !== LAYOUT || body.name) await core.patch(root.id, body);
+    const body = { ...(root.name === LEGACY_ROOT_NAME ? { name: ROOT_FOLDER_NAME } : {}), ...(mark ? { appProperties: { layout: LAYOUT } } : {}) };
+    if ((mark && root.appProperties?.layout !== LAYOUT) || body.name) await core.patch(root.id, body);
   }
 }
 
@@ -366,7 +376,6 @@ export async function tidyDrive(core: DriveCore, deps: TidyDeps, retireMs: numbe
   let handled = 0;
   let skippedNow = 0;
   let deferred = 0;
-  if (todo.length > 0) deps.onProgress({ done, total: scan.total });
   for (const caseId of todo) {
     if (handled >= deps.limit) break;
     deps.check();
@@ -391,9 +400,7 @@ export async function tidyDrive(core: DriveCore, deps: TidyDeps, retireMs: numbe
   await core.sweepRetired(retireMs);
   // Everything that can be done is done, and nothing was left out: only then is the root marked.
   const finished = todo.length - handled - skippedNow - deferred === 0 && deferred === 0 && skippedNow === 0 && core.env.tidySkip.size === 0;
-  if (finished) {
-    const root = await core.findItem(ROOT.props, 'id,appProperties');
-    if (todo.length > 0 || root?.appProperties?.layout !== LAYOUT) await finish(core);
-  }
+  const root = await core.findItem(ROOT.props, 'id,appProperties');
+  if (todo.length > 0 || root?.appProperties?.layout !== LAYOUT) await finish(core, finished);
   return { total: scan.total, done, finished, handled };
 }

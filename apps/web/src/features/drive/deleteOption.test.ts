@@ -17,14 +17,20 @@ afterEach(async () => {
 });
 
 describe('the Drive choice on "delete forever"', () => {
-  it('is offered only while Drive is connected (and available to this dentist), in plain words, in English and Arabic', async () => {
+  it('is offered only while Drive is connected (and available to this dentist), in plain words: singular for one patient, plural with the count for several; English and Arabic', async () => {
     for (const status of ['idle', 'backing_up', 'paused_offline', 'error'] as const) {
       setup(status);
-      expect(driveDeleteOption()?.label).toBe('Also move this patient\'s folder in Google Drive to the bin (Google keeps it for 30 days)');
+      expect(driveDeleteOption()?.label).toBe("Also move this patient's folder in Google Drive to the bin (Google keeps it for 30 days)");
     }
+    setup('idle');
+    expect(driveDeleteOption(12)?.label).toBe("Also move these 12 patients' folders in Google Drive to the bin (Google keeps them for 30 days)");
+    expect(driveDeleteOption(2)?.label).toContain('2 patients');
     await i18n.changeLanguage('ar');
-    expect(driveDeleteOption()?.label).toContain('30');
-    expect(driveDeleteOption()?.label).toContain('درايف');
+    expect(driveDeleteOption(1)?.label).toContain('هذا المريض');
+    expect(driveDeleteOption(2)?.label).toContain('مجلدَي');
+    expect(driveDeleteOption(7)?.label).toContain('7');
+    expect(driveDeleteOption(12)?.label).toContain('12');
+    expect(driveDeleteOption(100)?.label).toContain('100');
   });
 
   it('is not offered when Drive is disconnected, needs reconnecting, or is not available at all', () => {

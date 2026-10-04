@@ -51,14 +51,20 @@ export interface CaseDisplay {
 
 /** The readable name of one picture's full-size file. */
 export interface PhotoDisplay {
-  /** Without the extension. */
-  name: string;
+  /** The readable file name, without the extension. */
+  name?: string;
+  /** When this picture last changed (its stamp): written on the file, so of two copies of one picture the later one is the real one. */
+  stamp?: number;
 }
 
 export interface PutCaseResult {
   /** The provider's id of this case's folder. */
   folderId: string;
   fileId: string;
+  /** A folder of this case was found gone or in the bin while writing and was made again: what the device believes is stored for the case cannot be trusted, so it must not be marked as backed up. */
+  recreated?: boolean;
+  /** Pictures the device believed were in the provider (`hint.expectPhotos`) whose files are not there (deleted by hand): they must be sent again. */
+  missing?: string[];
 }
 
 export interface PutPhotoResult {
@@ -84,7 +90,7 @@ export interface BackupProvider {
    * Writes (or replaces) a case file. Safe to repeat: it never makes a second copy. With `display` the folders are prepared first
    * (see `prepareCase`) and the pictures' names are brought in line with it.
    */
-  putCase(caseId: string, caseJson: string, meta: { updatedAt: number }, hint?: { folderId?: string | null }, display?: CaseDisplay): Promise<PutCaseResult>;
+  putCase(caseId: string, caseJson: string, meta: { updatedAt: number }, hint?: { folderId?: string | null; /** Photo ids the device believes are in the provider. */ expectPhotos?: readonly string[] }, display?: CaseDisplay): Promise<PutCaseResult>;
   /** The parsed case file, or null when the provider has none. */
   getCase(caseId: string): Promise<unknown | null>;
   /**
@@ -121,6 +127,8 @@ export interface TidyDeps {
   fromBackup(raw: unknown): CaseDisplay | null;
   /** At most this many cases are tidied in this call. */
   limit: number;
+  /** The library (the dentist's own specialties) has been brought in from the provider at least once: a case whose specialty is still unknown after that is filed under "Other". */
+  libraryRestored?: boolean;
   /** Throws `Cancelled` when the work was stopped. */
   check(): void;
   /** Called as cases are done: `done` of `total` cases. */

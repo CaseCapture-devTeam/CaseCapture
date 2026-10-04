@@ -21,7 +21,7 @@ for (const mode of ['accept', 'notfound'] as const) {
       expect(r.stopped).toBeNull();
       expect(r.lines.map((l) => l.id).sort()).toEqual(Object.keys(ASSUMPTIONS).sort());
       for (const l of r.lines) expect(l.what).toBe(ASSUMPTIONS[l.id as AssumptionId]);
-      expect(r.lines.find((l) => l.id === 'createUnderTrashed')!.detail).toContain(mode === 'accept' ? 'succeeded' : 'refused');
+      expect(r.lines.find((l) => l.id === 'createUnderTrashed')!.detail).toContain(mode === 'accept' ? 'accepted' : 'refused');
       for (const id of ['trashedDescendants', 'moveWithUpload', 'nameQuery', 'propsMerge', 'orderByCreated', 'searchDelay'] as const) expect(r.lines.find((l) => l.id === id)!.ok, id).toBe(true);
       // The temporary folder and everything the check made are gone for good.
       expect(r.cleanedUp).toBe(true);
@@ -103,3 +103,40 @@ for (const mode of ['accept', 'notfound'] as const) {
     });
   });
 }
+
+describe('self-check: clean-up that does not trust one answer', () => {
+  beforeEach(() => {
+    drive = new HttpDrive();
+  });
+
+  it('the answer of the very first create is lost, yet the folder was made: it is found by search and deleted, and the report says so honestly', async () => {
+    drive.loseAnswerAt.add(2); // request 1 is the sweep's search; 2 is the create
+    const r = await run();
+    expect(r.cleanedUp).toBe(true);
+    expect(drive.items.size).toBe(0);
+    expect(r.stopped).not.toBeNull(); // the check could not run, but nothing is left behind
+  });
+
+  it('a temporary folder an earlier run left behind is deleted at the start of the next run (our tag and our exact name only)', async () => {
+    const old = drive.add({ name: SELF_CHECK_FOLDER, mimeType: 'application/vnd.google-apps.folder', appProperties: { cc: 'selfcheck' } }, Buffer.alloc(0));
+    const stranger = drive.add({ name: SELF_CHECK_FOLDER, mimeType: 'application/vnd.google-apps.folder', appProperties: { cc: 'other' } }, Buffer.alloc(0));
+    const named = drive.add({ name: 'My own folder', mimeType: 'application/vnd.google-apps.folder', appProperties: { cc: 'selfcheck' } }, Buffer.alloc(0));
+    const r = await run();
+    expect(r.cleanedUp).toBe(true);
+    expect(drive.items.has(old.id)).toBe(false);
+    expect(drive.items.has(stranger.id)).toBe(true);
+    expect(drive.items.has(named.id)).toBe(true);
+  });
+
+  it('a clean-up that is not confirmed by a second search is reported as not cleaned (a lagging search hides nothing it should delete)', async () => {
+    drive.failures.push({ when: (c) => c.method === 'DELETE', make: () => new Response('{}', { status: 500 }), times: 99 });
+    const r = await run();
+    expect(r.cleanedUp).toBe(false);
+    expect(r.leftover).not.toBeNull();
+  });
+
+  it('says whether a rename bumps the modified time', async () => {
+    const r = await run();
+    expect(r.lines.find((l) => l.id === 'renameBumpsModified')!.detail).toMatch(/yes|no/);
+  });
+});

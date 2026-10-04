@@ -267,7 +267,9 @@ describe('a few cases at a time', () => {
     const first = await p.tidy!(d);
     expect(first).toMatchObject({ total: 5, done: 2, finished: false });
     expect(d.progress.at(-1)).toEqual({ done: 2, total: 5 });
-    expect(drive.live('root')[0]!.name).toBe('CaseCapture backup'); // not renamed yet
+    // The Drive-wide steps are done at once (library, root name); only the finished mark waits for the last case.
+    expect(drive.live('root')[0]!.name).toBe('CaseCapture');
+    expect(drive.live('root')[0]!.appProperties.layout).toBeUndefined();
     expect(drive.live('casesdir')).toHaveLength(1);
     // Backup still works in between: a case already tidied is found where it is.
     await p.putCase('case-0', '{"v":2}', { updatedAt: 200 }, undefined, displayFrom(JSON.parse(oldCaseJson({ id: 'case-0', patient: 'Patient 0', photos: 1 }))) as CaseDisplay);

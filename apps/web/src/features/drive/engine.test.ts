@@ -65,17 +65,23 @@ class FakeProvider implements BackupProvider {
     this.prepareHints.push(hint);
     return { folderId: `dir-${caseId}`, recreated: this.recreate.delete(caseId) };
   }
-  async putCase(caseId: string, json: string, meta: { updatedAt: number }, _hint?: { folderId?: string | null }, display?: CaseDisplay) {
+  /** What the next `putCase` calls add to their answer (`recreated`, `missing`), and the hints they were given. */
+  putCaseExtra: { recreated?: boolean; missing?: string[] }[] = [];
+  putCaseHints: unknown[] = [];
+  photoStamps = new Map<string, number | undefined>();
+  async putCase(caseId: string, json: string, meta: { updatedAt: number }, hint?: { folderId?: string | null; expectPhotos?: readonly string[] }, display?: CaseDisplay) {
+    this.putCaseHints.push(hint);
     await this.enter(`putCase:${caseId}`);
     if (display) this.displays.set(`put:${caseId}`, display);
     this.cases.set(caseId, { json, updatedAt: meta.updatedAt, deleted: false });
-    return { folderId: `dir-${caseId}`, fileId: `f-${caseId}` };
+    return { folderId: `dir-${caseId}`, fileId: `f-${caseId}`, ...(this.putCaseExtra.shift() ?? {}) };
   }
   async getCase() {
     return null;
   }
   async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob, _mime?: string, _hint?: { fileId?: string | null }, display?: PhotoDisplay) {
-    if (display) this.photoNames.set(`${photoId}/${part}`, display.name);
+    if (display?.name) this.photoNames.set(`${photoId}/${part}`, display.name);
+    this.photoStamps.set(`${photoId}/${part}`, display?.stamp);
     this.inFlight++;
     this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
     try {
@@ -903,7 +909,10 @@ describe('the tidy-up\'s pace and what it knows', () => {
     clock += 60_000;
     await engine.runPass();
     expect(looks).toBe(1);
-    clock += 5 * 60_000;
+    clock += 10 * 60_000;
+    await engine.runPass();
+    expect(looks).toBe(1); // not before the normal half-hour look
+    clock += 25 * 60_000;
     await engine.runPass();
     expect(looks).toBe(2);
   });
@@ -976,5 +985,61 @@ describe('delete for good with the dentist\'s choice about the Drive folder', ()
     expect(provider.count('markDeleted')).toBe(3);
     expect(provider.deleteOptions.filter((o) => (o as { trashFolder?: boolean } | undefined)?.trashFolder === true)).toHaveLength(2);
     expect(provider.deleteOptions.filter((o) => o === undefined)).toHaveLength(1);
+  });
+});
+
+describe('the folder choice after it was carried out', () => {
+  it('is cleared from the deletion note (it is never kept, shared or applied twice)', async () => {
+    await db.tombstones.put({ id: 'case:a', kind: 'case', refId: 'a', caseId: 'a', at: 20_000_000, trashDriveFolder: true });
+    await engine.runPass();
+    expect(provider.deleteOptions).toEqual([{ trashFolder: true }]);
+    expect((await db.tombstones.get('case:a'))!.trashDriveFolder).toBeUndefined();
+    await db.kv.put({ key: KV.lastTombstoneAt, value: 0 });
+    await engine.runPass();
+    expect(provider.deleteOptions.filter((o) => o !== undefined)).toHaveLength(1); // not asked again
+  });
+});
+
+describe('a folder deleted in Drive while the pass runs, or a picture deleted by hand', () => {
+  it('when the provider says a folder was found binned while writing, the pictures go up again and the case is NOT marked as backed up until they have', async () => {
+    await seed();
+    provider.putCaseExtra.push({ recreated: true });
+    await engine.runPass();
+    const c1 = (await db.cases.get('c1'))!;
+    expect(c1.driveSyncedAt ?? 0).toBeLessThan(5000); // not stamped
+    expect((await db.photos.get('c1-p0'))!.driveFileId).toBeNull();
+    expect(last().pending).toBeGreaterThan(0);
+    provider.calls.length = 0;
+    await engine.runPass();
+    expect(provider.count('putPhoto:c1/')).toBe(4); // sent again
+    expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(5000);
+    expect((await db.photos.get('c1-p0'))!.driveFileId).toBe('file-c1-p0-full');
+  });
+
+  it('pictures the provider says are missing from Drive are sent again, and only those', async () => {
+    await seed();
+    await engine.runPass();
+    await db.cases.update('c1', { updatedAt: 9000 });
+    provider.putCaseExtra.push({ missing: ['c1-p1'] });
+    provider.calls.length = 0;
+    await engine.runPass();
+    expect((provider.putCaseHints.at(-1) as { expectPhotos: string[] }).expectPhotos.sort()).toEqual(['c1-p0', 'c1-p1']); // what the device believes is in Drive
+    expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(5000); // not stamped for 9000
+    expect((await db.photos.get('c1-p1'))!.driveFileId).toBeNull();
+    expect((await db.photos.get('c1-p0'))!.driveFileId).toBe('file-c1-p0-full');
+    provider.calls.length = 0;
+    await engine.runPass();
+    expect(provider.count('putPhoto:c1/c1-p1')).toBe(2);
+    expect(provider.count('putPhoto:c1/c1-p0')).toBe(0);
+    expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(9000);
+  });
+
+  it('every picture goes up with its content stamp (thumbnail, full image and original), so of two copies the later one is the real one', async () => {
+    await db.cases.put(mkCase('c1', 5000));
+    await db.photos.put(photo('c1', 0, { updatedAt: 4242, orig: pic(7) }));
+    await engine.runPass();
+    expect(provider.photoStamps.get('c1-p0/thumb')).toBe(4242);
+    expect(provider.photoStamps.get('c1-p0/full')).toBe(4242);
+    expect(provider.photoStamps.get('c1-p0/orig')).toBe(4242);
   });
 });

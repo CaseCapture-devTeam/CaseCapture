@@ -39,7 +39,7 @@ export function useCaseActions(): CaseActions {
       }),
     destroy: (c: CaseRecord) =>
       void run(`destroy:${c.id}`, async () => {
-        const answer = await confirmDialogWithOption({ title: t('library.deleteForever'), body: t('library.confirmDeleteForever'), danger: true, confirmLabel: t('common.delete'), option: driveDeleteOption() });
+        const answer = await confirmDialogWithOption({ title: t('library.deleteForever'), body: t('library.confirmDeleteForever'), danger: true, confirmLabel: t('common.delete'), option: driveDeleteOption(1) });
         if (answer.ok) {
           await deleteCaseForever(c.id, { trashDriveFolder: answer.checked });
           toast(t('library.deletedForever'));

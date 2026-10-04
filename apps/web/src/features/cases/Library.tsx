@@ -124,7 +124,7 @@ export default function Library() {
     });
   const bulkDestroy = () =>
     bulk('bulk-destroy', async (ids) => {
-      const answer = await confirmDialogWithOption({ title: t('library.deleteForever'), body: t('library.confirmDeleteMany', { count: ids.length }), danger: true, confirmLabel: t('common.delete'), option: driveDeleteOption() });
+      const answer = await confirmDialogWithOption({ title: t('library.deleteForever'), body: t('library.confirmDeleteMany', { count: ids.length }), danger: true, confirmLabel: t('common.delete'), option: driveDeleteOption(ids.length) });
       if (!answer.ok) return;
       const n = await deleteCasesForever(ids, { trashDriveFolder: answer.checked });
       toast(t('library.deletedMany', { count: n }));
@@ -134,7 +134,7 @@ export default function Library() {
     setBusy(true);
     try {
       await run('empty-trash', async () => {
-        const answer = await confirmDialogWithOption({ title: t('library.emptyTrash'), body: t('library.confirmEmptyTrash', { count: list.length }), danger: true, confirmLabel: t('library.emptyTrash'), option: driveDeleteOption() });
+        const answer = await confirmDialogWithOption({ title: t('library.emptyTrash'), body: t('library.confirmEmptyTrash', { count: list.length }), danger: true, confirmLabel: t('library.emptyTrash'), option: driveDeleteOption(list.length) });
         if (!answer.ok) return;
         // "Everything in the trash", not only what the search box currently shows.
         const n = await emptyTrash({ trashDriveFolder: answer.checked });

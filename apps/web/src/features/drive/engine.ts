@@ -142,8 +142,8 @@ const BACKOFF_MAX_MS = 15 * 60 * 1000;
 const TIDY_AGAIN_MS = 10_000;
 const TIDY_BACKOFF_BASE_MS = 30_000;
 const TIDY_BACKOFF_MAX_MS = 30 * 60 * 1000;
-/** A look that could do nothing (every case waiting or refused) is repeated after this long. */
-const TIDY_STALL_MS = 5 * 60 * 1000;
+/** A look that could do nothing (every case waiting or refused) is repeated on the normal half-hour look, without the progress banner. */
+const TIDY_STALL_MS = RESTORE_EVERY_MS;
 
 /**
  * Our own bookkeeping writes are not changes to the data: stamps and ids, and a photo's full image arriving from Drive
@@ -259,6 +259,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         const there = remoteIndex?.get(t.refId);
         if (there?.deleted && there.updatedAt >= t.at && !t.trashDriveFolder) continue;
         await provider.markDeleted(t.caseId, t.at, t.trashDriveFolder ? { trashFolder: true } : undefined);
+        // The choice has been carried out: it is not kept (it is never exported, shared or applied a second time).
+        if (t.trashDriveFolder) await db.tombstones.update(t.id, { trashDriveFolder: undefined });
       } else await provider.deletePhoto(t.caseId, t.refId);
     }
     if (rows.length) await db.kv.put({ key: KV.lastTombstoneAt, value: Math.max(...rows.map((r) => r.at)) });
@@ -300,14 +302,15 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         const sig = photoSignature(p);
         if (p.driveFileId && p.driveSig === sig) return;
         // A stand-in thumbnail (the real one was missing in Drive when restored) is never sent: it would replace the real one.
-        if (!p.thumbPlaceholder) await provider.putPhoto(caseId, p.id, 'thumb', p.thumb, p.thumb.type || 'image/jpeg');
+        const stamp = photoStamp(p);
+        if (!p.thumbPlaceholder) await provider.putPhoto(caseId, p.id, 'thumb', p.thumb, p.thumb.type || 'image/jpeg', undefined, { stamp });
         check();
-        const res = await provider.putPhoto(caseId, p.id, 'full', p.blob, p.mime, { fileId: p.driveFileId }, display.photoNames?.[p.id] ? { name: display.photoNames[p.id]! } : undefined);
+        const res = await provider.putPhoto(caseId, p.id, 'full', p.blob, p.mime, { fileId: p.driveFileId }, { stamp, ...(display.photoNames?.[p.id] ? { name: display.photoNames[p.id]! } : {}) });
         // An edited photo also keeps its untouched original in Drive, uploaded once (an edit that leaves the original alone does not send it again).
         const sentOrig = origSizeOfSignature(p.driveSig);
         if (p.orig && sentOrig !== p.orig.size) {
           check();
-          await provider.putPhoto(caseId, p.id, 'orig', p.orig, p.orig.type || p.mime);
+          await provider.putPhoto(caseId, p.id, 'orig', p.orig, p.orig.type || p.mime, undefined, { stamp });
         } else if (!p.orig && sentOrig !== undefined) {
           // The edit was undone: the original is just the picture again, and Drive keeps no second copy of it.
           await provider.deletePhoto(caseId, p.id, ['orig']);
@@ -326,7 +329,26 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     // 2. The case file LAST: once it is there, a restore finds a complete case.
     check();
     const json = JSON.stringify(caseBackupFile(row, photos, deps.now()));
-    const { folderId } = await provider.putCase(caseId, json, { updatedAt: readAt }, { folderId: row.driveFolderId }, display);
+    // The pictures this device believes are in Drive (the provider says which of them are not).
+    const believed = (await db.photos.where('caseId').equals(caseId).toArray()).filter((p) => !p.pending && !!p.driveFileId).map((p) => p.id);
+    const res = await provider.putCase(caseId, json, { updatedAt: readAt }, { folderId: row.driveFolderId, expectPhotos: believed }, display);
+    const { folderId } = res;
+    if (res.recreated || (res.missing && res.missing.length > 0)) {
+      // A folder was found gone or in the bin while writing (everything sent into it is not stored), or some pictures are missing from
+      // Drive: those pictures go up again and the case is NOT marked as backed up, so the next pass finishes the job.
+      const ids = res.recreated ? photos.map((p) => p.id) : res.missing!;
+      await db.photos
+        .where('id')
+        .anyOf(ids)
+        .modify((p: PhotoRecord) => {
+          p.driveFileId = null;
+          p.driveSig = null;
+          p.driveSyncedAt = null;
+        });
+      await db.cases.where('id').equals(caseId).modify((c) => void (c.driveFolderId = folderId));
+      schedule(AFTER_ACTIVITY_MS);
+      return;
+    }
 
     // 3. Stamp it, but only what did not change while we worked.
     await db.transaction('rw', db.cases, db.photos, async () => {
@@ -444,6 +466,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     try {
       const result = await provider.tidy({
         limit: TIDY_CASES_PER_PASS,
+        libraryRestored: !deps.restore || lastRestoreCheck !== null,
         check,
         // How the device names a case it has (the same names the backup uses).
         local: async (caseId) => {

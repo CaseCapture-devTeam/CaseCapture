@@ -157,7 +157,7 @@ describe('putCase', () => {
   it('sends one multipart/related request: JSON details first, then the content', async () => {
     await provider.putCase('c1', '{"x":"é"}', { updatedAt: 7 }, undefined, disp());
     const upload = drive.log.find((c) => c.method === 'POST' && c.url.startsWith(DRIVE_UPLOAD))!;
-    expect(upload.url).toBe(`${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id`);
+    expect(upload.url).toBe(`${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id,trashed`);
     expect(upload.headers['Content-Type']).toMatch(/^multipart\/related; boundary=cc[0-9a-f]+$/);
     const { meta, mediaHead, media } = parseMultipart(upload.body!, upload.headers['Content-Type']!);
     expect(meta).toMatchObject({ name: 'case.json', mimeType: 'application/json', appProperties: { cc: 'case', caseId: 'c1', updatedAt: '7', deleted: '0' } });
@@ -167,19 +167,20 @@ describe('putCase', () => {
     // Updates do not move the file: no parents in the details (the app's own file name case.json is written again so a file once kept as an older copy gets it back).
     await provider.putCase('c1', '{}', { updatedAt: 8 }, undefined, disp());
     const patch = drive.log.filter((c) => c.method === 'PATCH').at(-1)!;
-    expect(patch.url).toMatch(/^https:\/\/www\.googleapis\.com\/upload\/drive\/v3\/files\/id\d+\?uploadType=multipart&fields=id,trashed$/);
+    expect(patch.url).toMatch(/^https:\/\/www\.googleapis\.com\/upload\/drive\/v3\/files\/id\d+\?uploadType=multipart&fields=id,trashed,appProperties$/);
     const sent = parseMultipart(patch.body!, patch.headers['Content-Type']!).meta;
     expect(sent.parents).toBeUndefined();
-    expect(sent.name).toBe('case.json');
+    expect(sent.name).toBeUndefined(); // no name and no identity tags on an update: a file kept as an older copy stays one
+    expect(sent.appProperties).toEqual({ updatedAt: '8', deleted: '0' });
   });
 
   it('without display information the case still lands somewhere safe, and a later real prepareCase puts it right', async () => {
     const res = await provider.putCase('c1', '{}', { updatedAt: 1 });
-    expect(drive.pathOf(res.folderId)).toBe('CaseCapture/Other cases/Unnamed case c1');
+    expect(drive.pathOf(res.folderId)).toBe('CaseCapture/Other/Unnamed case c1');
     await provider.prepareCase('c1', disp());
     expect(drive.pathOf(res.folderId)).toBe('CaseCapture/Orthodontics/Ahmed Mohamed Ali');
     // The stand-in "Other cases" folder is NOT removed (the app cannot see what a dentist keeps in a folder): it is left as it is.
-    expect(drive.live('specialtydir').map((f) => f.name).sort()).toEqual(['Orthodontics', 'Other cases']);
+    expect(drive.live('specialtydir').map((f) => f.name).sort()).toEqual(['Orthodontics', 'Other']);
   });
 });
 

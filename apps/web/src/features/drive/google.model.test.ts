@@ -65,8 +65,7 @@ const display = (c: MCase): CaseDisplay => ({
  */
 async function run(seed: number, steps: number, lag = 0) {
   let strict = lag === 0;
-  // With a slow index two devices can both make a patient folder at once; the one that is kept may carry a " (2)" it took while its twin existed.
-  const pathOf = (id: string) => (lag ? drive.pathOf(id).replace(/ \(\d+\)(?=\/|$)/g, '') : drive.pathOf(id));
+  const pathOf = (id: string) => drive.pathOf(id);
   const rand = rng(seed);
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
   const drive = new HttpDrive();
@@ -274,6 +273,8 @@ async function run(seed: number, steps: number, lag = 0) {
     for (let i = 0; i < 4; i++) await devices[0]!.tidy!(tidyDeps());
     for (const c of live()) await backup(c, devices[1]!);
     for (let i = 0; i < 3; i++) await devices[0]!.tidy!(tidyDeps());
+    // A look never deletes pictures: the device that deleted the case runs its deletion again (a picture a slow index hid the first time).
+    for (const k of cases) if (k.deleted && k.backedUp) for (const id of new Set([...k.uploaded, ...k.pendingDeletes])) await devices[0]!.deletePhoto(k.id, id);
     for (const k of cases) if (k.deleted && k.backedUp) checkDeleted(k);
   }
   // At the end, back every case up once more: everything lines up.
