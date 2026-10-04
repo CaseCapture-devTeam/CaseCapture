@@ -23,7 +23,7 @@ export function caseDisplayOf(
     specialtyName: sp.id !== c.specialty ? i18n.t('drive.names.other') : (arabic && sp.nameAr ? sp.nameAr : sp.name) || c.specialty,
     photoNames: photoNamesRecord(photoFileNames(photos, cats)),
     photoFacts: photoFactsOf(photos),
-    // A specialty this device does not know yet (a custom one not restored) falls back to "General": that must not name a folder for good.
+    // A specialty this device does not know yet (a custom one not restored) is filed under "Other" for now: a guess must not name a folder for good.
     ...(sp.id !== c.specialty ? { provisional: true } : {}),
     ...(typeof c.updatedAt === 'number' ? { updatedAt: c.updatedAt } : {}),
   };
