@@ -103,7 +103,7 @@ const shown = (category: string) =>
   q('[id^=photo-]')
     .map((e) => e.id.slice(6))
     .filter((id) => useEditor.getState().photos.find((p) => p.id === id)?.category === category);
-const HINT = 'Hold a photo and drag to change its order';
+const HINT = 'Hold a photo and drag to change its order, or drop it on another category to move it';
 
 describe('reorder by hold and drag', () => {
   it('mouse: dragging a photo to the end of its category saves the new global order and leaves the other category alone', async () => {
@@ -215,12 +215,23 @@ describe('reorder by hold and drag', () => {
     expect(svc.reorderPhotos).toHaveBeenCalledTimes(2);
   });
 
-  it('shows the "hold and drag" hint once, and only when some category has more than one photo', async () => {
+  it('shows the "hold and drag" hint once, whenever there is something to drag, and not when there is nothing', async () => {
     await show(mixed());
     expect(q('p').filter((p) => p.textContent === HINT)).toHaveLength(1);
     await act(async () => root!.unmount());
     host!.remove();
+    // two photos in two categories: each can be dragged to the other category
     await show([photo(0, catA, 0), photo(1, catB, 1)]);
+    expect(q('p').filter((p) => p.textContent === HINT)).toHaveLength(1);
+    await act(async () => root!.unmount());
+    host!.remove();
+    // a single photo can still go to another category
+    await show([photo(0, catA, 0)]);
+    expect(q('p').filter((p) => p.textContent === HINT)).toHaveLength(1);
+    await act(async () => root!.unmount());
+    host!.remove();
+    // no photos: nothing to drag
+    await show([]);
     expect(q('p').some((p) => p.textContent === HINT)).toBe(false);
   });
 
@@ -228,7 +239,7 @@ describe('reorder by hold and drag', () => {
     await i18n.changeLanguage('ar');
     document.documentElement.setAttribute('dir', 'rtl');
     await show(mixed());
-    expect(q('p').some((p) => p.textContent === 'اضغط مطولًا على الصورة واسحبها لتغيير ترتيبها')).toBe(true);
+    expect(q('p').some((p) => p.textContent === 'اضغط مطولًا على الصورة واسحبها لتغيير ترتيبها، أو أفلتها على تصنيف آخر لنقلها')).toBe(true);
     // In right-to-left the first tile is at the right: dragging it to the far left puts it last.
     ptr(handle(0), 'pointerdown', 590, 50);
     ptr(window, 'pointermove', 60, 60);

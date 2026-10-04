@@ -312,6 +312,16 @@ export function useReorderGesture<A = never>(options: ReorderOptions<A>) {
       const hit = drop ? s.hit : null;
       opts.current.away?.end?.();
       if (hit !== null) {
+        // The item lands somewhere else, in an element that did not exist when the press began (or in this list, drawn again): no click
+        // that follows the release, wherever the browser aims it, may count as a tap on it (it would open the photo's panel).
+        const swallow = (e: Event) => {
+          e.stopPropagation();
+          e.preventDefault();
+          off();
+        };
+        const off = () => window.removeEventListener('click', swallow, true);
+        window.addEventListener('click', swallow, true);
+        window.setTimeout(off, 60);
         opts.current.away!.drop(s.i, hit);
       } else if (drop && s.to !== s.i) {
         opts.current.onMove(s.i, s.to, 'drag');

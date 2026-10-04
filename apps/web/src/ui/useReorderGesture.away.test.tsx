@@ -38,7 +38,7 @@ beforeEach(() => {
   };
   HTMLUListElement.prototype.getBoundingClientRect = () => ({ left: 0, right: 300, top: 0, bottom: 30, width: 300, height: 30, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
 });
-afterEach(() => {
+afterEach(async () => {
   removeFrames();
   HTMLLIElement.prototype.getBoundingClientRect = origLi;
   HTMLUListElement.prototype.getBoundingClientRect = origUl;
@@ -46,6 +46,7 @@ afterEach(() => {
   host?.remove();
   root = host = null;
   vi.useRealTimers();
+  await new Promise((r) => setTimeout(r, 70)); // a drop on an outside target swallows clicks for 60 ms (on the window): let that pass before the next test
 });
 
 function Harness({ initial, withAway = true }: { initial: string[]; withAway?: boolean }) {
@@ -182,6 +183,23 @@ describe('useReorderGesture: dropping outside the list', () => {
     expect(moves).toEqual([{ from: 0, to: 2 }]);
     expect(calls).toEqual(['begin 0 50x30', 'end']);
     expect(host!.querySelector('[data-live]')!.textContent).toBe('Moved to 3 of 3');
+  });
+
+  it('the click that follows a drop on an outside target is swallowed wherever it lands, for a moment only', () => {
+    vi.useFakeTimers();
+    mount(<Harness initial={['A', 'B', 'C']} />);
+    const clicks: string[] = [];
+    document.body.addEventListener('click', (e) => clicks.push((e.target as HTMLElement).tagName));
+    ptr(handleOf('A'), 'pointerdown', 10, 10);
+    ptr(window, 'pointermove', 30, 10);
+    route = () => away('Z');
+    ptr(window, 'pointermove', 200, 400);
+    ptr(window, 'pointerup', 200, 400);
+    act(() => handleOf('B').click()); // some other element: the browser may aim the click at it
+    expect(clicks).toEqual([]);
+    act(() => void vi.advanceTimersByTime(100));
+    act(() => handleOf('B').click());
+    expect(clicks).toEqual(['SPAN']);
   });
 
   it('Escape over an outside target cancels: nothing is dropped, and the owner is told it is over', () => {
