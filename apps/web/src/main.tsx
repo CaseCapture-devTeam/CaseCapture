@@ -36,6 +36,7 @@ import { startAppConfig } from './features/appconfig/store';
 import { startInstall } from './features/install/store';
 import { startContent } from './features/content/store';
 import { ProfileDialog } from './features/profile/ProfileDialog';
+import { MirrorOffer } from './features/drive/MirrorOffer';
 import { AdminGate } from './features/admin/AdminGate';
 import { AdminLayout } from './features/admin/AdminLayout';
 import { AdminHome } from './features/admin/AdminHome';
@@ -91,6 +92,7 @@ function Root() {
     <>
       <Outlet />
       <ProfileDialog />
+      <MirrorOffer />
       <NewCaseDialog />
       <QuotaDialog />
       <AddCasesHost />

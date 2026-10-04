@@ -11,10 +11,10 @@ import { DRIVE_IDLE, useDrive, type DriveState, type DriveStatus } from './store
 
 const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
-  confirmDialog: vi.fn(async (_o: { title: string; body?: string }) => true),
+  confirmDialog: vi.fn(async (_o: { title: string; body?: string }) => ({ ok: true, checked: false })),
   previews: { count: 0 },
 }));
-vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: mocks.confirmDialog }));
+vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialogWithOption: mocks.confirmDialog }));
 vi.mock('./fullPhotos', () => ({ countPendingPhotos: async () => mocks.previews.count }));
 
 let root: Root | null = null;

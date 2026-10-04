@@ -12,6 +12,10 @@ import type { DriveStatus } from './store';
  *  - "Not now" (or the X) hides every offer for 14 days;
  *  - after 3 of those in total the offers stop for good, unless the dentist opens Settings > Data themselves;
  *  - never when Drive is connected, never when it is not available for this dentist.
+ * A dentist whose ACCOUNT already backs up to Google Drive (connected on another device) is asked once, on a device where Drive is not
+ * connected yet, with the "Your cases are in your Google Drive" dialog (`MirrorOffer`). That one is not a repeating offer: it is shown once per
+ * device (`mirrorAt`), counts as the welcome offer too, and its "Not now" is an ordinary dismissal (the shared snooze). The Home card then
+ * reminds such a dentist without waiting for 3 cases.
  * The record lives in this dentist's own on-device database under `drive.offer` (the `drive.` keys never go into a backup file).
  */
 
@@ -28,9 +32,11 @@ export interface OfferState {
   lastDismissedAt: number | null;
   /** When the one-time welcome offer was shown (answered or not). */
   welcomeAt: number | null;
+  /** When this device was asked "Your cases are in your Google Drive" (once), or told never to ask (the dentist disconnected here by hand). */
+  mirrorAt: number | null;
 }
 
-export const EMPTY_OFFER: OfferState = { dismissals: 0, lastDismissedAt: null, welcomeAt: null };
+export const EMPTY_OFFER: OfferState = { dismissals: 0, lastDismissedAt: null, welcomeAt: null, mirrorAt: null };
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
@@ -38,7 +44,7 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 export function normaliseOffer(raw: unknown): OfferState {
   if (!raw || typeof raw !== 'object') return { ...EMPTY_OFFER };
   const r = raw as Record<string, unknown>;
-  return { dismissals: Math.max(0, Math.floor(num(r.dismissals) ?? 0)), lastDismissedAt: num(r.lastDismissedAt), welcomeAt: num(r.welcomeAt) };
+  return { dismissals: Math.max(0, Math.floor(num(r.dismissals) ?? 0)), lastDismissedAt: num(r.lastDismissedAt), welcomeAt: num(r.welcomeAt), mirrorAt: num(r.mirrorAt) };
 }
 
 export interface OfferContext {
@@ -67,10 +73,22 @@ export function canOffer(i: OfferContext): boolean {
 /** The export-results card: the shared rules, nothing more (the dentist has just exported). */
 export const shouldShowExportOffer = canOffer;
 
-/** The Home card: the shared rules, and the dentist has something worth protecting (3 cases, or an exported one). */
-export function shouldShowHomeOffer(i: OfferContext & { caseCount: number; exportedCount: number }): boolean {
+/**
+ * The Home card: the shared rules, and the dentist has something worth protecting (3 cases, or an exported one). An account that already backs up
+ * to Google Drive (`accountUsesDrive`) needs no such proof: its cases are in Drive, this device only has to connect.
+ */
+export function shouldShowHomeOffer(i: OfferContext & { caseCount: number; exportedCount: number; accountUsesDrive?: boolean }): boolean {
   if (!canOffer(i)) return false;
-  return i.caseCount >= HOME_OFFER_MIN_CASES || i.exportedCount >= 1;
+  return i.accountUsesDrive === true || i.caseCount >= HOME_OFFER_MIN_CASES || i.exportedCount >= 1;
+}
+
+/**
+ * "Your cases are in your Google Drive": this account backs up to Drive (another device connected it), Drive is available here and not connected,
+ * and this device was never asked. No case-count rule. It follows the shared pause (a recent "Not now" elsewhere, or three of them).
+ */
+export function shouldShowMirrorOffer(i: OfferContext & { accountUsesDrive: boolean }): boolean {
+  if (!i.accountUsesDrive || i.state.mirrorAt !== null) return false;
+  return canOffer(i);
 }
 
 /** The one-time welcome offer: Drive available and not connected, and never shown to this dentist before. */
@@ -84,6 +102,16 @@ export const afterDismissal = (s: OfferState, now: number): OfferState => ({ ...
 
 /** The welcome offer was shown. `dismissed`: the dentist chose "Not now" (that counts like any other "Not now"). */
 export const afterWelcome = (s: OfferState, now: number, dismissed: boolean): OfferState => ({ ...(dismissed ? afterDismissal(s, now) : s), welcomeAt: now });
+
+/**
+ * The mirror dialog was shown (or this device was told never to ask). It also counts as the welcome offer, so the dentist is never asked twice.
+ * `dismissed`: the dentist chose "Not now" (an ordinary dismissal).
+ */
+export const afterMirror = (s: OfferState, now: number, dismissed: boolean): OfferState => ({
+  ...(dismissed ? afterDismissal(s, now) : s),
+  mirrorAt: s.mirrorAt ?? now,
+  welcomeAt: s.welcomeAt ?? now,
+});
 
 /** The dentist opened Settings > Data themselves: offers that had stopped for good may come back (after the 14 days). */
 export const afterSettingsVisit = (s: OfferState): OfferState => (s.dismissals >= OFFER_MAX_DISMISSALS ? { ...s, dismissals: 0 } : s);
@@ -108,6 +136,7 @@ async function update(fn: (s: OfferState) => OfferState): Promise<void> {
 
 export const recordDismissal = (now = Date.now()): Promise<void> => update((s) => afterDismissal(s, now));
 export const recordWelcome = (dismissed: boolean, now = Date.now()): Promise<void> => update((s) => afterWelcome(s, now, dismissed));
+export const recordMirror = (dismissed: boolean, now = Date.now()): Promise<void> => update((s) => afterMirror(s, now, dismissed));
 export const recordSettingsVisit = (): Promise<void> => update(afterSettingsVisit);
 
 /** The record for the screens: undefined while it is being read, null when it cannot be read (then no offer shows). */

@@ -6,12 +6,16 @@ import i18n from '@/i18n';
 import type { ConnectOutcome } from './auth';
 
 const completeConnect = vi.fn<(search: string) => Promise<ConnectOutcome>>();
-const afterDriveConnected = vi.fn(async (_email: string | null) => undefined);
-vi.mock('./auth', () => ({ driveAuth: { completeConnect: (s: string) => completeConnect(s) } }));
-vi.mock('./lifecycle', () => ({ afterDriveConnected: (e: string | null) => afterDriveConnected(e) }));
+const disconnectAuth = vi.fn(async () => undefined);
+const connectAgain = vi.fn(async (..._a: unknown[]) => undefined);
+const afterDriveConnected = vi.fn(async (_email: string | null, _opts?: { restore?: boolean }) => undefined);
+vi.mock('./auth', () => ({ driveAuth: { completeConnect: (s: string) => completeConnect(s), disconnect: () => disconnectAuth() } }));
+vi.mock('./lifecycle', () => ({ afterDriveConnected: (e: string | null, o?: { restore?: boolean }) => afterDriveConnected(e, o) }));
 const toast = vi.hoisted(() => vi.fn());
 vi.mock('@/ui/overlays', () => ({ toast }));
 
+import { useSession } from '@/features/auth/session';
+import { useDrive } from './store';
 import OAuthDrivePage from './OAuthDrivePage';
 
 let root: Root | null = null;
@@ -45,6 +49,10 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   completeConnect.mockReset();
   afterDriveConnected.mockClear();
+  disconnectAuth.mockClear();
+  connectAgain.mockClear();
+  useDrive.setState({ connect: connectAgain as never });
+  useSession.setState({ user: { id: 'u1', driveConnectedAt: null, driveAccountHint: null } as never });
   toast.mockClear();
   window.history.replaceState(null, '', '/oauth/drive?code=SECRET-CODE&state=abc');
 });
@@ -63,7 +71,7 @@ describe('/oauth/drive', () => {
     expect(completeConnect).toHaveBeenCalledWith('?code=SECRET-CODE&state=abc');
     expect(window.location.search).toBe('');
     expect(window.location.href).not.toContain('SECRET-CODE');
-    expect(afterDriveConnected).toHaveBeenCalledWith('dr@example.com');
+    expect(afterDriveConnected).toHaveBeenCalledWith('dr@example.com', { restore: false });
     expect(host!.querySelector('[data-where]')!.textContent).toBe('/cases/abc/photos');
   });
 
@@ -116,5 +124,85 @@ describe('/oauth/drive', () => {
     completeConnect.mockReturnValue(new Promise(() => undefined));
     await render();
     expect(host!.querySelector('h1')!.textContent).toBe('Connecting to Google Drive…');
+  });
+});
+
+describe('/oauth/drive: the Google account of the cases', () => {
+  const text = () => host!.textContent ?? '';
+  const button = (label: string) => [...host!.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes(label))!;
+  const accountWithHint = (hint = 'cases@example.com') => useSession.setState({ user: { id: 'u1', driveConnectedAt: '2026-10-01T00:00:00.000Z', driveAccountHint: hint } as never });
+
+  it('connecting from "Your cases are in your Google Drive" brings the cases in WITHOUT asking (a confirmed restore)', async () => {
+    accountWithHint();
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/', email: 'cases@example.com', intent: 'mirror' });
+    await render();
+    expect(afterDriveConnected).toHaveBeenCalledWith('cases@example.com', { restore: true });
+    expect(host!.querySelector('[data-where]')!.textContent).toBe('/');
+  });
+
+  it('an ordinary connect keeps the usual behaviour (no confirmed restore)', async () => {
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/settings/data', email: 'dr@example.com', intent: null });
+    await render();
+    expect(afterDriveConnected).toHaveBeenCalledWith('dr@example.com', { restore: false });
+  });
+
+  it('the same Google account (any letter case) goes straight through', async () => {
+    accountWithHint('Cases@Example.com');
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/', email: 'cases@example.COM', intent: 'mirror' });
+    await render();
+    expect(afterDriveConnected).toHaveBeenCalledTimes(1);
+    expect(text()).not.toContain('different Google account');
+  });
+
+  it('a DIFFERENT Google account asks first, and nothing is connected or backed up until the dentist chooses', async () => {
+    accountWithHint();
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/cases', email: 'other@gmail.com', intent: 'mirror' });
+    await render();
+    expect(host!.querySelector('h1')!.textContent).toBe('Different Google account');
+    expect(text()).toContain('This is a different Google account from the one your cases are in.');
+    expect(button('Use cases@example.com')).toBeDefined();
+    expect(button('Keep other@gmail.com')).toBeDefined();
+    expect(afterDriveConnected).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('"Use {{hint}}" forgets this connection and goes to Google again with the same purpose', async () => {
+    accountWithHint();
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/cases', email: 'other@gmail.com', intent: 'mirror' });
+    await render();
+    await act(async () => button('Use cases@example.com').click());
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(disconnectAuth).toHaveBeenCalledTimes(1);
+    expect(connectAgain).toHaveBeenCalledWith('/cases', { intent: 'mirror' });
+    expect(afterDriveConnected).not.toHaveBeenCalled();
+  });
+
+  it('"Keep {{email}}" connects that account (a plain connect: the usual question about cases found), and goes back', async () => {
+    accountWithHint();
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/cases', email: 'other@gmail.com', intent: 'mirror' });
+    await render();
+    await act(async () => button('Keep other@gmail.com').click());
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(afterDriveConnected).toHaveBeenCalledWith('other@gmail.com', { restore: false });
+    expect(disconnectAuth).not.toHaveBeenCalled();
+    expect(host!.querySelector('[data-where]')!.textContent).toBe('/cases');
+  });
+
+  it('asks in Arabic too', async () => {
+    await i18n.changeLanguage('ar');
+    accountWithHint();
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/', email: 'other@gmail.com', intent: null });
+    await render();
+    expect(host!.querySelector('h1')!.textContent).toBe('حساب جوجل مختلف');
+    expect(text()).toContain('هذا حساب جوجل مختلف عن الحساب الذي توجد فيه حالاتك.');
+    expect(button('استخدم')).toBeDefined();
+    expect(button('أبقِ')).toBeDefined();
+  });
+
+  it('with no e-mail from Google there is nothing to compare: it connects', async () => {
+    accountWithHint();
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/', email: null, intent: null });
+    await render();
+    expect(afterDriveConnected).toHaveBeenCalledTimes(1);
   });
 });

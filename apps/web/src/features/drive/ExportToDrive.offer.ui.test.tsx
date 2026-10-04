@@ -121,20 +121,20 @@ describe('the offer in the export results', () => {
 
   it('stays away for 14 days after a "Not now", then comes back', async () => {
     setUp('disconnected');
-    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 1, lastDismissedAt: Date.now() - 13 * DAY, welcomeAt: null } satisfies OfferState });
+    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 1, lastDismissedAt: Date.now() - 13 * DAY, welcomeAt: null, mirrorAt: null } satisfies OfferState });
     await render();
     expect(card()).toBeNull();
     expect(button('Connect Google Drive to save')).toBeDefined();
     await act(async () => root!.unmount());
     host!.remove();
-    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 1, lastDismissedAt: Date.now() - 15 * DAY, welcomeAt: null } satisfies OfferState });
+    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 1, lastDismissedAt: Date.now() - 15 * DAY, welcomeAt: null, mirrorAt: null } satisfies OfferState });
     await render();
     expect(card()).not.toBeNull();
   });
 
   it('never again after the third "Not now"', async () => {
     setUp('disconnected');
-    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 3, lastDismissedAt: Date.now() - 200 * DAY, welcomeAt: null } satisfies OfferState });
+    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 3, lastDismissedAt: Date.now() - 200 * DAY, welcomeAt: null, mirrorAt: null } satisfies OfferState });
     await render();
     expect(card()).toBeNull();
     expect(button('Connect Google Drive to save')).toBeDefined();

@@ -290,6 +290,9 @@ export const api = {
   unsubscribe: (token: string) => call<{ ok: true }>('POST', `/public/unsubscribe?token=${encodeURIComponent(token)}`),
   resendVerification: () => authed<{ ok: true }>('POST', '/auth/resend-verification'),
   me: () => authed<{ user: UserDto }>('GET', '/me'),
+  /** "This account backs up to Google Drive" with the Google e-mail as a hint (never a token). `null` clears it. */
+  setDriveHint: (email: string | null) => authed<{ ok: true }>('PUT', '/me/drive', { email }),
+  clearDriveHint: () => authed<{ ok: true }>('DELETE', '/me/drive'),
   licence: () => authed<{ licence: string }>('GET', '/licence'),
   /** Send a batch of anonymous usage events; the answer carries a fresh licence card. */
   sync: (body: SyncRequest) => authed<SyncResponse>('POST', '/sync', body),

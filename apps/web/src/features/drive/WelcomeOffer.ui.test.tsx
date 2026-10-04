@@ -224,7 +224,7 @@ describe('where and when it may open', () => {
 
   it('once shown (answered or not), it is never shown again to this dentist on this device', async () => {
     setUp();
-    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 0, lastDismissedAt: null, welcomeAt: Date.now() } satisfies OfferState });
+    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 0, lastDismissedAt: null, welcomeAt: Date.now(), mirrorAt: null } satisfies OfferState });
     await mount(<DriveWelcomeOffer onDone={done} />);
     await until(() => done.mock.calls.length > 0);
     expect(done).toHaveBeenCalledTimes(1);

@@ -231,7 +231,7 @@ describe('Settings > Data: "Keep my devices in step"', () => {
   });
 
   it('opening the card (Settings > Data) brings back offers that had stopped for good', async () => {
-    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 3, lastDismissedAt: 1, welcomeAt: 1 } satisfies OfferState });
+    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 3, lastDismissedAt: 1, welcomeAt: 1, mirrorAt: null } satisfies OfferState });
     setDrive('disconnected');
     await render();
     await vi.waitFor(async () => expect(((await db.kv.get(OFFER_KEY))!.value as OfferState).dismissals).toBe(0));

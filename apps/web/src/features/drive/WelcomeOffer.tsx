@@ -14,10 +14,10 @@ export const isEditorPath = (path: string): boolean => /^\/cases\/(?!templates(?
 export const isQuietPath = (path: string): boolean => path.startsWith('/how-it-works') || path.startsWith('/oauth/') || isEditorPath(path);
 
 /** Is another dialog open right now (the welcome questions closing, a confirm question, a payment…)? */
-const anotherDialogOpen = (): boolean => typeof document !== 'undefined' && document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
+export const anotherDialogOpen = (): boolean => typeof document !== 'undefined' && document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
 
-const CHECK_EVERY_MS = 500;
-const CLOSE_ANIMATION_MS = 300;
+export const CHECK_EVERY_MS = 500;
+export const CLOSE_ANIMATION_MS = 300;
 
 /**
  * The one-time offer to connect Google Drive, the second step of the welcome moment: it opens right after the "tell us about your
