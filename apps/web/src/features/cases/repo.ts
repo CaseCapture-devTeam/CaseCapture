@@ -160,7 +160,7 @@ export async function restoreCases(ids: string[]): Promise<number> {
  * leaves a tombstone (a note that it is gone, so a restore or sync from another copy cannot bring it back). Returns how many
  * cases were deleted.
  */
-export async function deleteCasesForever(ids: string[]): Promise<number> {
+export async function deleteCasesForever(ids: string[], opts: { trashDriveFolder?: boolean } = {}): Promise<number> {
   if (ids.length === 0) return 0;
   let rows: CaseRecord[] = [];
   await db.transaction('rw', db.cases, db.photos, db.snapshots, db.tombstones, async () => {
@@ -168,7 +168,8 @@ export async function deleteCasesForever(ids: string[]): Promise<number> {
     const now = Date.now();
     // The note must be newer than the case's last change, even when that was a moment ago (or the clock is a little behind).
     const at = new Map(rows.map((r) => [r.id, Math.max(now, r.updatedAt + 1)]));
-    const notes: Tombstone[] = rows.map((r) => ({ id: tombstoneId('case', r.id), kind: 'case', refId: r.id, caseId: r.id, at: at.get(r.id)! }));
+    // `trashDriveFolder`: the dentist also chose to move the patient's folder in Google Drive to the bin; it travels with the deletion.
+    const notes: Tombstone[] = rows.map((r) => ({ id: tombstoneId('case', r.id), kind: 'case', refId: r.id, caseId: r.id, at: at.get(r.id)!, ...(opts.trashDriveFolder ? { trashDriveFolder: true } : {}) }));
     // Only the photos' keys are read here (never the pictures).
     for (const caseId of ids) {
       for (const photoId of (await db.photos.where('caseId').equals(caseId).primaryKeys()) as string[]) {
@@ -188,13 +189,13 @@ export async function deleteCasesForever(ids: string[]): Promise<number> {
   for (const row of rows) void trackCaseDeleted(row);
   return rows.length;
 }
-export async function deleteCaseForever(id: string) {
-  await deleteCasesForever([id]);
+export async function deleteCaseForever(id: string, opts: { trashDriveFolder?: boolean } = {}) {
+  await deleteCasesForever([id], opts);
 }
 /** Delete everything that is in the trash. Returns how many cases were deleted. */
-export async function emptyTrash(): Promise<number> {
+export async function emptyTrash(opts: { trashDriveFolder?: boolean } = {}): Promise<number> {
   const ids = (await db.cases.filter((c) => !!c.deletedAt).primaryKeys()) as string[];
-  return deleteCasesForever(ids);
+  return deleteCasesForever(ids, opts);
 }
 /** Trash is kept for 30 days. */
 export async function purgeTrash() {

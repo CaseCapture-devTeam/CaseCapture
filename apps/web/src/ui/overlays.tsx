@@ -3,9 +3,9 @@ import * as RMenu from '@radix-ui/react-dropdown-menu';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { create } from 'zustand';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, IconButton, cx } from './primitives';
+import { Button, Checkbox, IconButton, cx } from './primitives';
 
 /* ---------------- Dialog / bottom sheet ---------------- */
 export function Dialog({
@@ -110,7 +110,9 @@ interface ConfirmReq {
   /** Words for the dismiss button (default "Cancel"): use something clearer when the action itself is a cancellation. */
   cancelLabel?: string;
   danger?: boolean;
-  resolve: (ok: boolean) => void;
+  /** An extra choice shown as a checkbox (off at first); its state is given back with the answer. */
+  option?: { label: string };
+  resolve: (ok: boolean, checked?: boolean) => void;
 }
 /** Requests wait in a line: a second question never replaces (and silently drops) the first. */
 const useConfirmStore = create<{ queue: ConfirmReq[]; push: (r: ConfirmReq) => void; shift: () => void }>((set) => ({
@@ -126,16 +128,24 @@ export function dismissAllConfirms(): void {
   for (const r of queue) r.resolve(false);
 }
 
-export function confirmDialog(opts: Omit<ConfirmReq, 'resolve'>): Promise<boolean> {
-  return new Promise((resolve) => useConfirmStore.getState().push({ ...opts, resolve }));
+export function confirmDialog(opts: Omit<ConfirmReq, 'resolve' | 'option'>): Promise<boolean> {
+  return new Promise((resolve) => useConfirmStore.getState().push({ ...opts, resolve: (ok) => resolve(ok) }));
+}
+
+/** Like `confirmDialog`, with one extra choice (a checkbox, off at first): resolves with the answer and the box. */
+export function confirmDialogWithOption(opts: Omit<ConfirmReq, 'resolve'>): Promise<{ ok: boolean; checked: boolean }> {
+  return new Promise((resolve) => useConfirmStore.getState().push({ ...opts, resolve: (ok, checked) => resolve({ ok, checked: ok && checked === true }) }));
 }
 
 export function ConfirmHost() {
   const { t } = useTranslation();
   const req = useConfirmStore((s) => s.queue[0]) ?? null;
   const shift = useConfirmStore((s) => s.shift);
+  const [checked, setChecked] = useState(false);
+  // Every question starts with the box off.
+  useEffect(() => setChecked(false), [req]);
   const close = (ok: boolean) => {
-    req?.resolve(ok);
+    req?.resolve(ok, checked);
     shift();
   };
   return (
@@ -145,6 +155,15 @@ export function ConfirmHost() {
       title={req?.title ?? ''}
       description={req?.body}
       size="sm"
+      children={
+        req?.option ? (
+          <div className="pt-1">
+            <Checkbox checked={checked} onChange={setChecked}>
+              {req.option.label}
+            </Checkbox>
+          </div>
+        ) : undefined
+      }
       footer={
         <>
           <Button onClick={() => close(false)}>{req?.cancelLabel ?? t('common.cancel')}</Button>

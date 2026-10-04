@@ -5,7 +5,8 @@ import { FolderOpen, LayoutGrid, List, Plus, RotateCcw, Search, Trash2, X } from
 import { db } from '@/storage/db';
 import type { CaseRecord, CaseStatus } from '@/domain/types';
 import { Button, EmptyState, IconButton, PageHeader, Segmented, cx, inputCls } from '@/ui/primitives';
-import { Dialog, confirmDialog, toast } from '@/ui/overlays';
+import { Dialog, confirmDialogWithOption, toast } from '@/ui/overlays';
+import { driveDeleteOption } from '@/features/drive/deleteOption';
 import { allSpecialties, useSpecialties } from '@/app/stores';
 import { useNewCase } from './newCase';
 import { CaseCard, CaseRow } from './CaseCard';
@@ -123,8 +124,9 @@ export default function Library() {
     });
   const bulkDestroy = () =>
     bulk('bulk-destroy', async (ids) => {
-      if (!(await confirmDialog({ title: t('library.deleteForever'), body: t('library.confirmDeleteMany', { count: ids.length }), danger: true, confirmLabel: t('common.delete') }))) return;
-      const n = await deleteCasesForever(ids);
+      const answer = await confirmDialogWithOption({ title: t('library.deleteForever'), body: t('library.confirmDeleteMany', { count: ids.length }), danger: true, confirmLabel: t('common.delete'), option: driveDeleteOption() });
+      if (!answer.ok) return;
+      const n = await deleteCasesForever(ids, { trashDriveFolder: answer.checked });
       toast(t('library.deletedMany', { count: n }));
     });
   const doEmptyTrash = async () => {
@@ -132,9 +134,10 @@ export default function Library() {
     setBusy(true);
     try {
       await run('empty-trash', async () => {
-        if (!(await confirmDialog({ title: t('library.emptyTrash'), body: t('library.confirmEmptyTrash', { count: list.length }), danger: true, confirmLabel: t('library.emptyTrash') }))) return;
+        const answer = await confirmDialogWithOption({ title: t('library.emptyTrash'), body: t('library.confirmEmptyTrash', { count: list.length }), danger: true, confirmLabel: t('library.emptyTrash'), option: driveDeleteOption() });
+        if (!answer.ok) return;
         // "Everything in the trash", not only what the search box currently shows.
-        const n = await emptyTrash();
+        const n = await emptyTrash({ trashDriveFolder: answer.checked });
         setSel(new Set());
         toast(t('library.deletedMany', { count: n }));
       });

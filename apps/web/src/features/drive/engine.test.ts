@@ -95,7 +95,9 @@ class FakeProvider implements BackupProvider {
     this.photos.delete(`${caseId}/${photoId}/full`);
     this.photos.delete(`${caseId}/${photoId}/thumb`);
   }
-  async markDeleted(caseId: string, at: number) {
+  deleteOptions: unknown[] = [];
+  async markDeleted(caseId: string, at: number, opts?: unknown) {
+    this.deleteOptions.push(opts);
     await this.enter(`markDeleted:${caseId}@${at}`);
     this.cases.set(caseId, { json: '{}', updatedAt: at, deleted: true });
   }
@@ -960,5 +962,19 @@ describe('the tidy-up\'s pace and what it knows', () => {
     expect((await seen!.local('c2'))!.provisional).toBeUndefined();
     const fromFile = seen!.fromBackup(JSON.parse(JSON.stringify(caseBackupFile(mkCase('c3', 9000, { specialty: 'endo' }), [], 1))));
     expect(fromFile).toMatchObject({ updatedAt: 9000 });
+  });
+});
+
+describe('delete for good with the dentist\'s choice about the Drive folder', () => {
+  it('every case of a bulk delete that carries the choice asks the provider to bin its folder; the others do not', async () => {
+    await db.tombstones.bulkPut([
+      { id: 'case:a', kind: 'case', refId: 'a', caseId: 'a', at: 20_000_000, trashDriveFolder: true },
+      { id: 'case:b', kind: 'case', refId: 'b', caseId: 'b', at: 20_000_000, trashDriveFolder: true },
+      { id: 'case:c', kind: 'case', refId: 'c', caseId: 'c', at: 20_000_000 },
+    ]);
+    await engine.runPass();
+    expect(provider.count('markDeleted')).toBe(3);
+    expect(provider.deleteOptions.filter((o) => (o as { trashFolder?: boolean } | undefined)?.trashFolder === true)).toHaveLength(2);
+    expect(provider.deleteOptions.filter((o) => o === undefined)).toHaveLength(1);
   });
 });
