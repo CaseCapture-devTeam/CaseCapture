@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { kvGet, kvSet } from '@/storage/db';
+import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
+import { celebrate } from '@/features/engagement/celebrate';
+import { haptic } from '@/features/engagement/haptics';
 import { useCreditPrice } from '@/features/billing/useCreditPrice';
 import type { Medal } from './heroModel';
 import { acknowledge, initialAck, newMedal, unseenGifts, useGiftSignals, type GiftAck, type UnseenGifts } from './rewardSignals';
@@ -9,6 +12,8 @@ import { acknowledge, initialAck, newMedal, unseenGifts, useGiftSignals, type Gi
 /** Device-only (the `hero.` prefix never travels): which gifts were acknowledged, and the highest medal already looked at. */
 export const GIFTS_SEEN_KEY = 'hero.giftsSeen';
 export const MEDAL_SEEN_KEY = 'hero.medalSeen';
+/** Device-only: the day each medal was first seen reached ({ "50": ms }); only medals that were reached while the app was in use have one. */
+export const MEDAL_DATES_KEY = 'hero.medalDates';
 /** How long the rewards box must have been on screen before leaving the page counts as "seen". */
 export const GLOW_SEEN_AFTER_MS = 10_000;
 /** How long a new medal shines before it counts as seen. */
@@ -38,6 +43,8 @@ export function useRewards(medals: Medal[] | null): Rewards {
   const notifications = useBilling((s) => s.notifications);
   const ledger = useBilling((s) => s.wallet?.ledger ?? null);
   const signals = useGiftSignals((s) => s.signals);
+  // The licence card's recent gifts: the only place a streak or weekly-goal gift shows up (they have no notification).
+  const recent = useSession((s) => s.licence?.rewards?.recent) ?? null;
   const price = useCreditPrice();
   const stored = useLiveQuery(() => kvGet<GiftAck | null>(GIFTS_SEEN_KEY, null), [], undefined);
   const medalStored = useLiveQuery(() => kvGet<number | null>(MEDAL_SEEN_KEY, null), [], undefined);
@@ -49,13 +56,27 @@ export function useRewards(medals: Medal[] | null): Rewards {
   }, [stored, first]);
   const ack = stored === undefined ? null : (stored ?? first);
 
-  const gifts = useMemo(() => (ack ? unseenGifts({ notifications, ledger, signals, pricePerCase: price, now: Date.now() }, ack) : EMPTY), [ack, notifications, ledger, signals, price]);
+  const gifts = useMemo(() => (ack ? unseenGifts({ notifications, ledger, signals, licence: recent, pricePerCase: price, now: Date.now() }, ack) : EMPTY), [ack, notifications, ledger, signals, recent, price]);
   const latest = useRef({ ack, gifts });
   latest.current = { ack, gifts };
   const acknowledgeGifts = useCallback(() => {
     const { ack: a, gifts: g } = latest.current;
     if (a && g.total > 0) void kvSet(GIFTS_SEEN_KEY, acknowledge(a, g));
   }, []);
+
+  // A streak or weekly-goal gift that arrives while the app is open (a card with a gift this device had not seen before) gets the happy moment too:
+  // confetti (not under reduced motion) and one tick. The first card seen only notes where things stand.
+  const knownGifts = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!recent) return;
+    const known = knownGifts.current;
+    knownGifts.current = new Set(recent.map((g) => g.id));
+    if (!known) return;
+    if (recent.some((g) => !known.has(g.id) && (g.kind === 'streak' || g.kind === 'weekly'))) {
+      void celebrate('credits');
+      haptic('success');
+    }
+  }, [recent]);
 
   // Leaving the page after the gift had been on screen for a while counts as seen.
   const shownAt = useRef<number | null>(null);
@@ -72,6 +93,7 @@ export function useRewards(medals: Medal[] | null): Rewards {
 
   // Medals: the first look just notes where the dentist stands; a medal reached later shines once, then counts as seen.
   const latestMedal = medals?.find((m) => m.latest)?.n ?? 0;
+  const dated = useRef<number | null>(null);
   const shineMedal = newMedal(medals, medalStored === undefined ? null : medalStored);
   useEffect(() => {
     if (!medals || medalStored === undefined) return;
@@ -80,12 +102,28 @@ export function useRewards(medals: Medal[] | null): Rewards {
       return;
     }
     if (latestMedal > medalStored) {
+      if (dated.current !== latestMedal) {
+        dated.current = latestMedal;
+        void noteMedalDates(medals, medalStored, Date.now());
+      }
       const id = window.setTimeout(() => void kvSet(MEDAL_SEEN_KEY, latestMedal), MEDAL_SHINE_MS);
       return () => window.clearTimeout(id);
     }
   }, [medals, medalStored, latestMedal]);
 
   return { gifts, acknowledgeGifts, shineMedal, loaded: stored !== undefined && medalStored !== undefined };
+}
+
+/** Remember the day medals above `seen` were first seen reached (never overwrites a date already kept). Never throws. */
+export async function noteMedalDates(medals: Medal[], seen: number, now: number): Promise<void> {
+  try {
+    const dates = await kvGet<Record<string, number>>(MEDAL_DATES_KEY, {});
+    const next = { ...dates };
+    for (const m of medals) if (m.reached && m.n > seen && next[m.n] === undefined) next[m.n] = now;
+    if (Object.keys(next).length !== Object.keys(dates).length) await kvSet(MEDAL_DATES_KEY, next);
+  } catch {
+    /* the date is a nicety */
+  }
 }
 
 /** Device-only: the dentist's own choice for the phone's rewards row (open or closed), and the "almost there" level already pointed out. */

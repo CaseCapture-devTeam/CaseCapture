@@ -211,12 +211,17 @@ describe('CasesHero on Home', () => {
     expect(host!.querySelectorAll('[data-testid^="bar-"]')).toHaveLength(0);
     expect(host!.querySelectorAll('[data-testid^="action-"]')).toHaveLength(0);
     for (const old of ['Renew', 'Recharge', 'See plans', 'Monthly plan', 'Credits wallet', 'Never expire', 'Used up, now using your credits']) expect(text(), old).not.toContain(old);
-    // Level strip: 8 of 25, the next level and its gift. It is the only progress bar left in the box.
-    const level = $('[data-testid="level-bar"]')!;
-    expect(level.textContent).toContain('Bronze level');
-    expect(level.textContent).toContain('8 of 25 cases');
-    expect(level.textContent).toContain('17 more cases to Silver: +2 free cases');
-    expect(level.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('8');
+    // The Next reward card: the level, the ring at 8 of 25, the nearest reward and its prize. The ring is the only progress bar left in the box.
+    expect($('[data-testid="reward-kicker"]')!.textContent).toBe('Bronze level');
+    expect($('[data-testid="reward-headline"]')!.textContent).toBe('17 more cases to Silver');
+    expect($('[data-testid="reward-prize"]')!.textContent).toBe('Prize: +2 free cases');
+    const ring = $('[data-testid="reward-ring"]')!;
+    expect(ring.getAttribute('role')).toBe('progressbar');
+    expect(ring.getAttribute('aria-valuenow')).toBe('8');
+    expect(ring.getAttribute('aria-valuemax')).toBe('25');
+    expect(ring.getAttribute('aria-valuetext')).toBe('17 more cases to Silver. Prize: +2 free cases');
+    expect(ring.textContent).toContain('8');
+    expect(ring.textContent).toContain('/25');
     expect(host!.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
   });
 
@@ -400,14 +405,15 @@ describe('CasesHero on Home', () => {
     await act(async () => new Promise((r) => setTimeout(r, 60)));
     const streak = $('[data-testid="streak"]')!;
     expect(streak.textContent).toContain('2 weeks in a row');
-    expect(streak.textContent).toContain('Export a case this week to keep it going');
-    const medals = [...host!.querySelectorAll<HTMLElement>('[data-medal]')];
-    expect(medals.map((m) => m.dataset.medal)).toEqual(['1', '10', '25', '50', '100']);
-    expect(medals.map((m) => m.hasAttribute('data-reached'))).toEqual([true, true, true, false, false]);
+    expect(streak.textContent).toContain('Add a case this week to keep it going');
+    // The medals: the last one reached and the next two (all of them are behind "See all").
+    const medals = [...host!.querySelectorAll<HTMLElement>('[data-testid="medals"] [data-medal]')];
+    expect(medals.map((m) => m.dataset.medal)).toEqual(['25', '50', '100']);
+    expect(medals.map((m) => m.hasAttribute('data-reached'))).toEqual([true, false, false]);
     expect(medals.find((m) => m.hasAttribute('data-latest'))!.dataset.medal).toBe('25');
-    expect(medals[2]!.getAttribute('aria-label')).toBe('25 cases: reached');
-    expect(medals[3]!.getAttribute('aria-label')).toBe('50 cases: 24 to go');
-    expect(medals[0]!.getAttribute('aria-label')).toBe('1 case: reached');
+    expect(medals[0]!.getAttribute('aria-label')).toBe('Growing skill, 25 cases: reached');
+    expect(medals[1]!.getAttribute('aria-label')).toBe('Trusted name, 50 cases: 24 to go');
+    expect($('[data-testid="medals-see-all"]')!.textContent).toBe('See all');
   });
 
   it('this week done: the streak says so', async () => {
@@ -426,13 +432,16 @@ describe('CasesHero on Home', () => {
     await act(async () => new Promise((r) => setTimeout(r, 60)));
     expect($('[data-testid="streak"]')).toBeNull();
     expect($('[data-testid="medals"]')).toBeNull();
-    expect($('[data-testid="level-bar"]')).not.toBeNull();
+    // The level still shows (it is its own switch): the card points at the next level.
+    expect($('[data-testid="reward-headline"]')!.textContent).toBe('17 more cases to Silver');
   });
 
-  it('levels off hide the level bar', async () => {
+  it('levels off hide the level: the card points at the next medal instead', async () => {
     setup({ plan: { limit: 5, used: 1 }, level: SILVER }, { levels: { ...DEFAULT_ENGAGEMENT_SETTINGS.levels, enabled: false } });
     await render();
-    expect($('[data-testid="level-bar"]')).toBeNull();
+    expect($('[data-testid="reward-kicker"]')!.textContent).toBe('Next reward');
+    expect($('[data-testid="reward-headline"]')!.textContent).toBe('2 more cases to the Steady hand medal');
+    expect(text()).not.toContain('Silver');
   });
 
   it('shows the greeting and the New case button while the licence is not there yet, with a loading placeholder for the numbers', async () => {
@@ -478,7 +487,9 @@ describe('CasesHero on the Plans page', () => {
     expect($('[data-testid="hero-detail"]')!.textContent).toContain('Plan 0 of 5');
     expect(host!.querySelectorAll('[data-testid^="bar-"]')).toHaveLength(0);
     expect(host!.querySelectorAll('[data-testid^="action-"]')).toHaveLength(0);
-    expect(host!.querySelectorAll('[role="progressbar"]')).toHaveLength(0);
+    // No bar per source: the only progress bar is the reward ring, and the card has no New case button here.
+    expect(host!.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
+    expect($('[data-testid="reward-new-case"]')).toBeNull();
     expect(text()).not.toContain('Monthly plan');
     expect(text()).not.toContain('Credits wallet');
   });
@@ -511,7 +522,7 @@ describe('CasesHero on the Plans page', () => {
     expect(text()).toContain('Your credits are below zero');
     // The queued plan is a renewal behind this one, so the line says renews; the negative balance reads as zero credits.
     expect($('[data-testid="hero-detail"]')!.textContent).toMatch(/^Plan 0 of 5 · renews .+ · Credits 0$/);
-    expect($('[data-testid="gifts-earned"]')!.textContent).toBe('4 gift cases earned so far');
+    expect($('[data-testid="gifts-earned"]')!.textContent).toBe('4 free cases earned so far');
     expect(host!.querySelector('[role="alert"]')).not.toBeNull();
   });
 
@@ -732,19 +743,20 @@ describe('CasesHero rewards box', () => {
     expect($('[data-testid="hero-total"]')!.className).not.toContain('hero-pulse');
   });
 
-  it('almost there: 3 or fewer cases to the next level reads encouraging and the bar gets a spark; further away it does not', async () => {
+  it('almost there: 3 or fewer cases to the next level turns the ring amber (the words say the same); further away it stays white', async () => {
     setup({ plan: { limit: 5, used: 1 }, level: { ...SILVER, cases: 23 } });
     await render();
-    const level = $('[data-testid="level-bar"]')!;
-    expect(level.textContent).toContain('Only 2 more cases to Silver: +2 free cases');
-    expect(level.hasAttribute('data-almost')).toBe(true);
-    expect($('[data-testid="level-spark"]')).not.toBeNull();
+    expect($('[data-testid="reward-headline"]')!.textContent).toBe('2 more cases to Silver');
+    expect($('[data-testid="reward-prize"]')!.textContent).toBe('Prize: +2 free cases');
+    expect($('[data-testid="reward-headline"]')!.hasAttribute('data-almost')).toBe(true);
+    expect($('[data-testid="reward-ring"]')!.getAttribute('data-tone')).toBe('amber');
     act(() => root?.unmount());
     host!.remove();
     setup({ plan: { limit: 5, used: 1 }, level: { ...SILVER, cases: 20 } });
     await render();
-    expect($('[data-testid="level-bar"]')!.textContent).toContain('5 more cases to Silver');
-    expect($('[data-testid="level-spark"]')).toBeNull();
+    expect($('[data-testid="reward-headline"]')!.textContent).toBe('5 more cases to Silver');
+    expect($('[data-testid="reward-headline"]')!.hasAttribute('data-almost')).toBe(false);
+    expect($('[data-testid="reward-ring"]')!.getAttribute('data-tone')).toBe('white');
   });
 
   it('a medal reached since the last visit shines once; the first visit ever does not, and notes where the dentist stands', async () => {
@@ -774,7 +786,8 @@ describe('CasesHero rewards box', () => {
     expect($('[data-testid="gift-total"]')!.textContent).toBe('+4 حالات مجانية');
     expect($('[data-testid="gift-row"]')!.textContent).toContain('وصلت إلى فضي');
     expect($('[data-testid="gift-row"]')!.textContent).toContain('لأنك دعوت زميلًا');
-    expect($('[data-testid="level-bar"]')!.textContent).toContain('بقيت حالتان فقط للوصول إلى فضي');
+    expect($('[data-testid="reward-headline"]')!.textContent).toBe('بقيت حالتان للوصول إلى فضي');
+    expect($('[data-testid="reward-prize"]')!.textContent).toBe('الجائزة: +حالتان مجانيتان');
     expect(button(i18n.t('hero.gotIt'))).toBeDefined();
     await i18n.changeLanguage('en');
   });
@@ -783,7 +796,7 @@ describe('CasesHero rewards box', () => {
 /* ------------------------------ reduced motion ------------------------------ */
 
 describe('reduced motion', () => {
-  it('the level bar is drawn at its width at once (no first-paint grow); with motion allowed it starts empty', async () => {
+  it('the ring is drawn at its value at once (no first-paint grow); with motion allowed it starts empty', async () => {
     const { renderToString } = await import('react-dom/server');
     const { useGrown } = await import('./HeroAction');
     function Probe() {
@@ -982,7 +995,15 @@ describe('CasesHero on a phone', () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     mockPhone(false);
     await render();
-    expect([...host!.querySelectorAll('button')].filter((b) => /new case/i.test(b.textContent ?? ''))).toHaveLength(1);
+    // The one in the top row, and the card's own (wide screens only: a phone has two already, see the phone tests).
+    const buttons = [...host!.querySelectorAll('button')].filter((b) => /new case/i.test(b.textContent ?? ''));
+    expect(buttons).toHaveLength(2);
+    expect($('[data-testid="hero-top"]')!.contains(buttons[0]!)).toBe(true);
+    expect($('[data-testid="rewards"]')!.contains(buttons[1]!)).toBe(true);
+    expect(buttons[1]!.getAttribute('data-testid')).toBe('reward-new-case');
+    expect(buttons[1]!.className).toContain('min-h-11');
+    await act(async () => buttons[1]!.click());
+    expect(showNew).toHaveBeenCalledTimes(1);
     expect($('[data-testid="hero-actions"]')).toBeNull();
     expect(host!.querySelector('section')!.hasAttribute('data-compact')).toBe(false);
     // The number is a little bigger off the phone.
@@ -1048,20 +1069,27 @@ describe('CasesHero on a phone', () => {
     expect(host!.querySelectorAll('[disabled]')).toHaveLength(0);
   });
 
-  it('the rewards box is one slim row that is OPEN by default: level name, a small bar, 8/25, the streak and a chevron, with the next-reward line, medals and gifts under it', async () => {
+  it('the rewards box is one slim row that is OPEN by default: a small ring, ONE line with the goal and the prize, the streak and a chevron, with the full card under it and no second New case button', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
     await render();
     const toggle = $('[data-testid="rewards-toggle"]')!;
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect($('[data-testid="rewards"]')!.hasAttribute('data-open')).toBe(true);
-    expect($('[data-testid="rewards-body"]')!.textContent).toContain('17 more cases to Silver: +2 free cases');
-    expect($('[data-testid="rewards-body"]')!.querySelectorAll('[data-medal]')).toHaveLength(5);
-    expect(toggle.textContent).toContain('Bronze');
-    expect(toggle.textContent).toContain('8/25');
+    expect($('[data-testid="rewards-body"]')!.textContent).toContain('17 more cases to Silver');
+    expect($('[data-testid="rewards-body"]')!.textContent).toContain('Prize: +2 free cases');
+    expect($('[data-testid="rewards-body"]')!.querySelectorAll('[data-medal]')).toHaveLength(3);
+    expect($('[data-testid="reward-new-case"]')).toBeNull(); // a phone already has two New case buttons
+    // The collapsed row: ONE line with the goal and the prize.
+    expect($('[data-testid="reward-row"]')!.textContent).toBe('17 to Silver · +2 free');
+    expect(toggle.textContent).toContain('17 to Silver · +2 free');
     expect($('[data-testid="streak-mini"]')).toBeNull(); // no streak recorded yet
-    expect(toggle.getAttribute('aria-label')).toContain('Bronze level: 8 of 25 cases');
-    // The mini bar is decoration inside the button: the button's own name carries the numbers.
+    expect(toggle.getAttribute('aria-label')).toContain('17 more cases to Silver. Prize: +2 free cases');
+    // Still a slim row with a 44px touch area (the invisible ::after reaches 6px above and below its 32px).
+    expect(toggle.className).toContain('min-h-8');
+    expect(toggle.className).toContain('after:-inset-y-1.5');
+    // The small ring is decoration inside the button: the button's own name carries the meaning.
     expect(toggle.querySelector('[role="progressbar"]')).toBeNull();
+    expect(toggle.querySelector('[data-testid="reward-ring-mini"]')).not.toBeNull();
   });
 
   it('a saved "closed" stays closed (the dentist\'s own choice), and tapping opens it', async () => {
@@ -1087,10 +1115,10 @@ describe('CasesHero on a phone', () => {
     expect($('[data-testid="streak-mini"]')!.textContent).toBe('1');
     expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('true');
     const body = $('[data-testid="rewards-body"]')!;
-    expect(body.textContent).toContain('17 more cases to Silver: +2 free cases');
+    expect(body.textContent).toContain('17 more cases to Silver');
     expect(body.querySelector('[data-testid="streak"]')).not.toBeNull();
-    expect(body.querySelectorAll('[data-medal]')).toHaveLength(5);
-    expect(body.textContent).toContain('4 gift cases earned so far');
+    expect(body.querySelectorAll('[data-medal]')).toHaveLength(3);
+    expect(body.textContent).toContain('4 free cases earned so far');
     // Nothing was saved yet: the default is open. Tapping closes it, and a fresh visit stays closed.
     expect(await kvGet(REWARDS_OPEN_KEY, 'unset')).toBe('unset');
     await act(async () => $('[data-testid="rewards-toggle"]')!.click());
@@ -1168,14 +1196,14 @@ describe('CasesHero on a phone', () => {
     await render();
     await act(async () => new Promise((r) => setTimeout(r, 60)));
     expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('true');
-    expect($('[data-testid="rewards-body"]')!.textContent).toContain('Only 2 more cases to Silver: +2 free cases');
-    expect($('[data-testid="level-spark"]')).not.toBeNull();
+    expect($('[data-testid="rewards-body"]')!.textContent).toContain('2 more cases to Silver');
+    expect($('[data-testid="reward-ring-mini"]')!.getAttribute('data-tone')).toBe('amber');
     // Already pointed out before: it stays closed.
     await kvSet(ALMOST_SEEN_KEY, 'Silver');
     await remount();
     await act(async () => new Promise((r) => setTimeout(r, 60)));
     expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('false');
-    expect($('[data-testid="level-spark"]')).not.toBeNull(); // the spark on the mini bar stays
+    expect($('[data-testid="reward-ring-mini"]')!.getAttribute('data-tone')).toBe('amber'); // the amber ring stays
     // A new medal (25 reached, 10 was the last one seen).
     await kvSet(ALMOST_SEEN_KEY, null);
     await kvSet(MEDAL_SEEN_KEY, 10);
@@ -1193,7 +1221,7 @@ describe('CasesHero on a phone', () => {
     setup({ plan: { limit: 5, used: 1 }, level: SILVER }, { celebrations: false });
     await render();
     await act(async () => new Promise((r) => setTimeout(r, 60)));
-    expect($('[data-testid="rewards-toggle"]')!.textContent).toContain('Bronze');
+    expect($('[data-testid="rewards-toggle"]')!.textContent).toContain('17 to Silver');
     expect($('[data-testid="streak-mini"]')).toBeNull();
     expect($('[data-testid="rewards-body"]')).not.toBeNull();
     expect($('[data-testid="medals"]')).toBeNull();
@@ -1223,7 +1251,7 @@ describe('CasesHero on a phone', () => {
     expect($('[data-testid="balance-details"]')!.getAttribute('aria-label')).toBe('رصيد الحالات: 12 حالة. عرض التفاصيل');
     expect($('[data-testid="hero-detail"]')!.textContent).toMatch(/^الباقة 0 من 5 · تنتهي .+ · الرصيد 12$/);
     expect($('[data-testid="balance-add"]')!.textContent).toBe('إضافة حالات');
-    expect($('[data-testid="rewards-toggle"]')!.textContent).toContain('برونزي');
+    expect($('[data-testid="rewards-toggle"]')!.textContent).toContain('17 للوصول إلى فضي · +2 مجانًا');
     // The top: the Arabic comma ends the screen-reader-only greeting, the Arabic name is the headline.
     expect(host!.querySelector('h1 .sr-only')!.textContent).toMatch(/،\s$/);
     expect(host!.querySelector('h1')!.textContent).toMatch(/، د\. يوسف$/);

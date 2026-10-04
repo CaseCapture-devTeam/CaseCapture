@@ -5,6 +5,7 @@ import type {
   PaymentRequestDto,
   PlansResponse,
   SubscriptionResponse,
+  WalletGiftsResponse,
   WalletResponse,
 } from '@casecapture/shared';
 import { authedBlob, authedCall, authedForm, publicCall } from '@/features/auth/api';
@@ -20,6 +21,8 @@ export const billingApi = {
   subscription: () => authedCall<SubscriptionResponse>('GET', '/subscription'),
   /** Pay-as-you-go wallet: balance, cases left, bonus tiers, minimum top-up and the last 50 ledger rows. */
   wallet: () => authedCall<WalletResponse>('GET', '/wallet'),
+  /** The gift history (levels, streaks, weekly goals, invites, campaigns): the newest 100, loaded only when the dialog opens. */
+  gifts: () => authedCall<WalletGiftsResponse>('GET', '/wallet/gifts'),
   preview: async (input: PaymentPreviewInput): Promise<PaymentPreview> => (await authedCall<{ preview: PaymentPreview }>('POST', '/payment-requests/preview', input)).preview,
   submit: async (fields: SubmissionFields, receipt: Blob, fileName: string): Promise<PaymentRequestDto> =>
     (await authedForm<{ request: PaymentRequestDto }>('POST', '/payment-requests', toFormData(fields, receipt, fileName))).request,

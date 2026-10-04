@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { creditsOf, nextChargeSource, type LevelInfo, type LicenceClaims } from '@casecapture/shared';
+import { creditsOf, nextChargeSource, rewardWeek, type LevelInfo, type LicenceClaims, type LicenceRewards } from '@casecapture/shared';
 import { standingFromLicence } from '@/features/billing/logic';
 import { effectiveWalletBalance } from '@/features/sync/wallet';
 import { EXPORT_MILESTONES } from '@/features/engagement/celebrate';
-import { buildHeroModel, medalsFor, MEDALS, type HeroInput, type SourceId } from './heroModel';
+import { buildHeroModel, medalsFor, MEDALS, streakGiftProgress, weekView, type HeroInput, type SourceId } from './heroModel';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 9, 2, 12);
@@ -24,6 +24,11 @@ interface Scenario {
   streak?: { weeks: number; doneThisWeek: boolean };
   casesCount?: number;
   negative?: boolean;
+  rewards?: LicenceRewards | null;
+  streakRule?: HeroInput['streakRule'];
+  weeklyRule?: HeroInput['weeklyRule'];
+  invite?: HeroInput['invite'];
+  now?: number;
 }
 
 function claimsFor(s: Scenario): LicenceClaims {
@@ -69,6 +74,11 @@ function run(s: Scenario) {
     giftsEarned: s.giftsEarned ?? null,
     streak: s.streak ?? { weeks: 0, doneThisWeek: false },
     casesCount: s.casesCount ?? 0,
+    now: s.now ?? NOW,
+    rewards: s.rewards ?? null,
+    streakRule: s.streakRule ?? null,
+    weeklyRule: s.weeklyRule ?? null,
+    invite: s.invite ?? null,
   };
   return { model: buildHeroModel(input)!, claims, pending, input };
 }
@@ -341,17 +351,24 @@ describe('level, gifts, streak and medals', () => {
     const noLevel = run({ plan: { limit: 5, used: 1 }, level: null, casesCount: 60 }).model;
     expect(noLevel.badges!.filter((m) => m.reached).map((m) => m.n)).toEqual([1, 10, 25, 50]);
     // The server tally counts even when the owner hid the level bar.
-    expect(run({ plan: { limit: 5, used: 1 }, level: gold, levelsOn: false }).model.badges!.every((m) => m.reached)).toBe(true);
+    expect(run({ plan: { limit: 5, used: 1 }, level: gold, levelsOn: false }).model.badges!.filter((m) => m.reached).map((m) => m.n)).toEqual([1, 10, 25, 50, 100]);
   });
 
   it('medalsFor marks the latest reached medal and how far the rest are', () => {
-    expect(medalsFor(0).map((m) => m.reached)).toEqual([false, false, false, false, false]);
+    expect(MEDALS).toEqual([1, 10, 25, 50, 100, 250, 500, 1000]);
+    expect(medalsFor(0).map((m) => m.reached)).toEqual(Array(8).fill(false));
     expect(medalsFor(0).some((m) => m.latest)).toBe(false);
     const m = medalsFor(8);
     expect(m.find((x) => x.latest)!.n).toBe(1);
     expect(m.find((x) => x.n === 10)).toMatchObject({ reached: false, remaining: 2 });
     expect(medalsFor(25).find((x) => x.latest)!.n).toBe(25);
-    expect(medalsFor(250).map((x) => x.latest)).toEqual([false, false, false, false, true]);
+    expect(medalsFor(250).map((x) => x.latest)).toEqual([false, false, false, false, false, true, false, false]);
+    // The medals go up to 1000 cases.
+    expect(medalsFor(999).find((x) => x.latest)!.n).toBe(500);
+    expect(medalsFor(1000).every((x) => x.reached)).toBe(true);
+    expect(medalsFor(1000).find((x) => x.latest)!.n).toBe(1000);
+    expect(medalsFor(2500).filter((x) => x.latest)).toHaveLength(1);
+    expect(medalsFor(300).find((x) => x.n === 500)).toMatchObject({ reached: false, remaining: 200 });
   });
 
   it('the medals agree with the export celebrations', () => {
@@ -364,7 +381,7 @@ describe('level, gifts, streak and medals', () => {
     expect(off.badges).toBeNull();
     expect(off.level).not.toBeNull();
     const on = run({ plan: { limit: 5, used: 1 }, streak: { weeks: 3, doneThisWeek: false } }).model;
-    expect(on.streak).toEqual({ weeks: 3, doneThisWeek: false });
+    expect(on.streak).toEqual({ weeks: 3, doneThisWeek: false, gift: null });
     expect(run({ plan: { limit: 5, used: 1 }, streak: { weeks: 0, doneThisWeek: false } }).model.streak).toBeNull();
   });
 
@@ -416,5 +433,123 @@ describe('what the "Your case balance" pop-up reads from the plan source', () =>
     const { input } = run({ plan: { limit: 180, used: 100 } });
     const named = buildHeroModel({ ...input, lang: 'ar', standing: { ...input.standing!, period: 'year', planName: { en: 'Yearly', ar: 'سنوية' } } })!;
     expect(source(named, 'plan')).toMatchObject({ planName: 'سنوية', period: 'year', left: 80, max: 180 });
+  });
+});
+
+/** A licence card's rewards block, signed in the reward week of NOW unless said otherwise. */
+const WEEK = rewardWeek(NOW);
+interface RewardsOver {
+  weekly?: Partial<LicenceRewards['weekly']>;
+  streak?: Partial<LicenceRewards['streak']>;
+  giftsEarned?: number;
+  recent?: LicenceRewards['recent'];
+}
+const rewardsOf = (over: RewardsOver = {}): LicenceRewards => ({
+  week: WEEK,
+  giftsEarned: over.giftsEarned ?? 0,
+  recent: over.recent ?? [],
+  weekly: { cases: 0, rewarded: false, ...over.weekly },
+  streak: { weeks: 0, lastWeek: null, lastGiftWeek: null, ...over.streak },
+});
+
+describe('the weekly goal and the streak from the licence card', () => {
+  const plan = { limit: 5, used: 1 } as const;
+  const weeklyRule = { enabled: true, cases: 3, giftCredits: 1 };
+  const streakRule = { enabled: true, everyWeeks: 4, giftCredits: 1 };
+
+  it('uses the server count when the card has it, and this device\'s own streak when it does not', () => {
+    const device = { weeks: 5, doneThisWeek: true };
+    // No rewards on the card (an older server, or the first run offline): the device streak, no weekly goal, no gift.
+    const old = run({ plan, streak: device, streakRule, weeklyRule }).model;
+    expect(old.streak).toEqual({ weeks: 5, doneThisWeek: true, gift: null });
+    expect(old.weekly).toBeNull();
+    // With rewards: the server's count wins (it counts new paid cases only), and the device streak is ignored.
+    const server = run({ plan, streak: device, streakRule, weeklyRule, rewards: rewardsOf({ weekly: { cases: 2 }, streak: { weeks: 2, lastWeek: WEEK } }) }).model;
+    expect(server.streak).toMatchObject({ weeks: 2, doneThisWeek: true });
+    expect(server.weekly).toEqual({ cases: 2, goal: 3, giftCredits: 1, rewarded: false });
+  });
+
+  it('shows a streak row for a dentist at 0 weeks once the server count is there (to start one), but not from the device count', () => {
+    expect(run({ plan, rewards: rewardsOf() }).model.streak).toEqual({ weeks: 0, doneThisWeek: false, gift: null });
+    expect(run({ plan, streak: { weeks: 0, doneThisWeek: false } }).model.streak).toBeNull();
+  });
+
+  it('streak and weekly goal switched off by the owner, or celebrations off, are hidden; an old cached config (no rules) keeps the streak and shows no goal', () => {
+    const rewards = rewardsOf({ weekly: { cases: 1 }, streak: { weeks: 1, lastWeek: WEEK } });
+    expect(run({ plan, rewards, streakRule: { ...streakRule, enabled: false }, weeklyRule: { ...weeklyRule, enabled: false } }).model).toMatchObject({ streak: null, weekly: null });
+    expect(run({ plan, rewards, streakRule, weeklyRule, celebrations: false }).model).toMatchObject({ streak: null, weekly: null });
+    const cached = run({ plan, rewards }).model;
+    expect(cached.streak).toMatchObject({ weeks: 1, gift: null });
+    expect(cached.weekly).toBeNull();
+  });
+
+  describe('a week that began after the card was signed (offline rollover)', () => {
+    const NEXT_WEEK = NOW + 7 * DAY;
+    it('shows this week as 0 cases and not done', () => {
+      const rewards = rewardsOf({ weekly: { cases: 3, rewarded: true }, streak: { weeks: 2, lastWeek: WEEK } });
+      const m = run({ plan, rewards, weeklyRule, streakRule, now: NEXT_WEEK }).model;
+      expect(m.weekly).toEqual({ cases: 0, goal: 3, giftCredits: 1, rewarded: false });
+      expect(m.streak).toMatchObject({ doneThisWeek: false });
+    });
+
+    it('keeps the streak alive only when the last counted week is the week before this one', () => {
+      const alive = rewardsOf({ streak: { weeks: 2, lastWeek: WEEK } });
+      expect(run({ plan, rewards: alive, now: NEXT_WEEK }).model.streak).toMatchObject({ weeks: 2, doneThisWeek: false });
+      const dead = rewardsOf({ streak: { weeks: 2, lastWeek: WEEK - 1 } });
+      expect(run({ plan, rewards: dead, now: NEXT_WEEK }).model.streak).toMatchObject({ weeks: 0 });
+      // Two weeks later nothing is alive any more.
+      expect(run({ plan, rewards: alive, now: NOW + 14 * DAY }).model.streak).toMatchObject({ weeks: 0 });
+      // The same week as the card: untouched.
+      expect(run({ plan, rewards: alive }).model.streak).toMatchObject({ weeks: 2 });
+    });
+
+    it('weekView reads the week from the clock, edge to edge (Friday 22:00 UTC starts the new week)', () => {
+      const r = rewardsOf({ weekly: { cases: 2 }, streak: { weeks: 1, lastWeek: WEEK } });
+      const start = (WEEK + 1) * 604_800_000 - 439_200_000;
+      expect(weekView(r, start - 1)).toMatchObject({ cases: 2, doneThisWeek: true });
+      expect(weekView(r, start)).toMatchObject({ cases: 0, doneThisWeek: false, weeks: 1 });
+    });
+  });
+
+  describe('the streak gift', () => {
+    const view = (over: RewardsOver) => weekView(rewardsOf(over), NOW);
+    it('counts only the weeks after the last gift, and says when ONE case this week earns it', () => {
+      // 3 weeks in a row ending last week, this week not done: one case completes 4.
+      const waiting = streakGiftProgress(view({ streak: { weeks: 3, lastWeek: WEEK - 1 } }), { everyWeeks: 4, giftCredits: 1 });
+      expect(waiting).toEqual({ everyWeeks: 4, giftCredits: 1, toGift: 1, earnsNow: true });
+      // 3 weeks counted with this one already done: one more WEEK completes 4 (so a case this week is not the answer).
+      const done = streakGiftProgress(view({ weekly: { cases: 1 }, streak: { weeks: 3, lastWeek: WEEK } }), { everyWeeks: 4, giftCredits: 1 });
+      expect(done).toMatchObject({ toGift: 1, earnsNow: false });
+      // A gift was paid two weeks ago: only the weeks after it count.
+      const after = streakGiftProgress(view({ weekly: { cases: 1 }, streak: { weeks: 6, lastWeek: WEEK, lastGiftWeek: WEEK - 2 } }), { everyWeeks: 4, giftCredits: 1 });
+      expect(after).toMatchObject({ toGift: 2, earnsNow: false });
+      // A fresh streak: 4 weeks to go, 3 once this week is done.
+      expect(streakGiftProgress(view({}), { everyWeeks: 4, giftCredits: 1 })).toMatchObject({ toGift: 4, earnsNow: false });
+      expect(streakGiftProgress(view({ weekly: { cases: 1 }, streak: { weeks: 1, lastWeek: WEEK } }), { everyWeeks: 4, giftCredits: 1 })).toMatchObject({ toGift: 3, earnsNow: false });
+    });
+
+    it('is in the model only while the gift is above 0 and on', () => {
+      const rewards = rewardsOf({ streak: { weeks: 3, lastWeek: WEEK - 1 } });
+      expect(run({ plan, rewards, streakRule }).model.streak!.gift).toMatchObject({ earnsNow: true, giftCredits: 1 });
+      expect(run({ plan, rewards, streakRule: { ...streakRule, giftCredits: 0 } }).model.streak!.gift).toBeNull();
+      expect(run({ plan, rewards, streakRule: { ...streakRule, enabled: false } }).model.streak).toBeNull();
+    });
+  });
+
+  it('gifts earned fall back to the card\'s count when the wallet has not been loaded', () => {
+    const rewards = rewardsOf({ giftsEarned: 9 });
+    expect(run({ plan, rewards }).model.giftsEarned).toBe(9);
+    expect(run({ plan, rewards, giftsEarned: 4 }).model.giftsEarned).toBe(4); // the live wallet answer wins
+    expect(run({ plan, rewards: rewardsOf({ giftsEarned: 0 }) }).model.giftsEarned).toBeNull();
+  });
+
+  it('puts the picker\'s answer in the model', () => {
+    const silver: LevelInfo = { id: 'bronze', name: { en: 'Bronze', ar: 'برونزي' }, cases: 22, next: { id: 'silver', name: { en: 'Silver', ar: 'فضي' }, minCases: 25, giftCredits: 2 } };
+    expect(run({ plan, level: silver }).model.nextReward).toEqual({ kind: 'level', name: 'Silver', cases: 22, goal: 25, remaining: 3, prize: 2 });
+    expect(run({ plan, level: null, celebrations: false }).model.nextReward).toBeNull();
+    // The invitation is the last thing the card points at, and only while celebrations are on (off = a quiet box; the chip is in the top row anyway).
+    expect(run({ plan, level: null, invite: { credits: 2 }, celebrations: false }).model.nextReward).toBeNull();
+    expect(run({ plan, level: null, invite: { credits: 2 }, casesCount: 1200 }).model.nextReward).toEqual({ kind: 'invite', prize: 2 });
+    expect(run({ plan, level: null, invite: { credits: 2 }, casesCount: 5 }).model.nextReward).toMatchObject({ kind: 'medal', medal: 10 });
   });
 });

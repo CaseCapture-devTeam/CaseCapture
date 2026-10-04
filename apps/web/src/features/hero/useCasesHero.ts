@@ -7,6 +7,8 @@ import { useBilling } from '@/features/billing/store';
 import { useCreditsBalance } from '@/features/billing/useCreditsBalance';
 import { standingFromLicence, standingFromSubscription, type Standing } from '@/features/billing/logic';
 import { useAppConfig } from '@/features/appconfig/store';
+import { useReferral } from '@/features/referral/store';
+import { inviteVisible } from '@/features/referral/logic';
 import { seedExportWeeks, weekStreak, WEEKS_KEY } from '@/features/engagement/weekStreak';
 import { buildHeroModel, type HeroModel } from './heroModel';
 import { useQueuedPlan } from './queuedPlan';
@@ -30,6 +32,8 @@ export function useCasesHero(): CasesHero {
   const wallet = useBilling((s) => s.wallet);
   const { credits, negative } = useCreditsBalance();
   const engagement = useAppConfig((s) => s.config?.engagement);
+  // The invite reward is only read here (the chip owns the request): it is the last thing the Next reward card points at.
+  const referral = useReferral((s) => s.data);
   // The renewal already queued behind the plan: from the subscription, a delivered notice or the last-known stamp (no network call).
   const queued = useQueuedPlan();
 
@@ -58,6 +62,12 @@ export function useCasesHero(): CasesHero {
     lang,
     giftsEarned: wallet?.giftsEarned ?? null,
     streak: weekStreak(weeks ?? [], now),
+    now,
+    // The server's count of new paid cases (missing on an older server: the device's own streak is shown then). An old cached config has no streak / weekly goal.
+    rewards: claims?.rewards ?? null,
+    streakRule: engagement?.streak ?? null,
+    weeklyRule: engagement?.weeklyGoal ?? null,
+    invite: referral && inviteVisible(referral) && referral.inviterCredits > 0 && (referral.monthlyCap === 0 || referral.rewardedThisMonth < referral.monthlyCap) ? { credits: referral.inviterCredits } : null,
     casesCount: exportedCount ?? 0,
   });
   return { state: 'ready', model, standing };
