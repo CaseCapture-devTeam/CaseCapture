@@ -14,19 +14,20 @@ export function useGrown(): boolean {
   return grown;
 }
 
-export type HeroTone = 'glass' | 'primary' | 'solid';
+export type HeroTone = 'glass' | 'primary' | 'solid' | 'onGold';
 
 /** Each tone owns ALL of its colours (text, fill, ring, hover), so `clsx` never emits two classes that fight. */
 const TONES: Record<HeroTone, string> = {
   glass: 'bg-rail/45 text-white ring-1 ring-white/50 hover:bg-rail/70',
   primary: 'bg-white text-rail hover:bg-white/90',
   solid: 'bg-rail text-white hover:bg-rail-active',
+  onGold: 'bg-white/35 text-on-reward ring-1 ring-on-reward/40 hover:bg-white/55',
 };
 
 /**
  * The look of a small pill button inside the box. It looks 28px tall, but the invisible ::after makes the touch target 44px.
  * `glass` (the default): dark glass with a white ring, readable on both ends of the gradient. `primary`: filled white. `solid`: dark navy
- * fill, for the "Got it" on the amber gift row.
+ * fill, for the "Got it" on the amber gift row. `onGold`: a quiet outlined pill with the dark on-reward text, the second button next to it.
  */
 export const heroPill = (tone: HeroTone = 'glass', className?: string): string =>
   cx(
@@ -45,6 +46,7 @@ export function HeroAction({
   ariaLabel,
   testId,
   tone = 'glass',
+  haspopup = false,
 }: {
   children: React.ReactNode;
   onClick: () => void;
@@ -53,9 +55,11 @@ export function HeroAction({
   ariaLabel?: string;
   testId?: string;
   tone?: HeroTone;
+  /** The button opens a pop-up. */
+  haspopup?: boolean;
 }) {
   return (
-    <button type="button" data-testid={testId} data-pill={tone} onClick={onClick} disabled={disabled} title={title} aria-label={ariaLabel} className={heroPill(tone)}>
+    <button type="button" data-testid={testId} data-pill={tone} onClick={onClick} disabled={disabled} title={title} aria-label={ariaLabel} aria-haspopup={haspopup ? 'dialog' : undefined} className={heroPill(tone)}>
       {children}
     </button>
   );

@@ -7,6 +7,7 @@ import { useEditor } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
 import { openAddCases } from '@/features/billing/checkoutStore';
 import { formatDate } from '@/features/billing/logic';
+import { OutOfCasesInvite } from '@/features/referral/OutOfCasesInvite';
 import { duplicateGated } from '@/features/sync/gate';
 import type { ExportPlan } from '@/features/sync/charge';
 
@@ -83,6 +84,8 @@ export function ExportChargeLine({ plan, checking = false }: { plan: ExportPlan;
           {t('addCases.cta')}
         </Button>
       </div>
+      {/* The free way, next to paying (paying works exactly as before). */}
+      <OutOfCasesInvite className="border-t border-warn/25 pt-3" />
     </Card>
   );
 }

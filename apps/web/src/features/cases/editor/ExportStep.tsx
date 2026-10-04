@@ -945,6 +945,7 @@ export function ExportStep() {
               restored={restoredFiles}
               stale={resultsStale}
               memoryOnly={keptInMemoryOnly}
+              inviteOffer
             />
           )}
           {stories.length > 0 && <StoryResults stories={stories} onShared={markShared} />}

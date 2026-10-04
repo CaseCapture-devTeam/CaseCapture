@@ -7,6 +7,7 @@ import { Button } from '@/ui/primitives';
 import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
 import { openAddCases, openFirstPackCheckout } from '@/features/billing/checkoutStore';
+import { OutOfCasesInvite } from '@/features/referral/OutOfCasesInvite';
 import { useQuotaDialog } from './gate';
 
 /** The friendly "you're out of cases" stop. Cases and photos are never touched — only a new count is refused. */
@@ -82,6 +83,8 @@ export function QuotaDialog() {
         </span>
         <p className="text-[14.5px] leading-relaxed text-ink-2">{intro}</p>
         <p className="text-[14px] leading-relaxed text-ink-3">{onCreate ? t('quota.safeCreate') : t('quota.safeExport')}</p>
+        {/* The free way, next to paying (the buttons below work as always). It stays on top of this pop-up: the invite pop-up opens over it. */}
+        <OutOfCasesInvite className="rounded-xl border border-line bg-surface-2 p-3.5" />
       </div>
     </Dialog>
   );

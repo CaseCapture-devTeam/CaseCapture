@@ -285,3 +285,17 @@ describe('story pictures', () => {
     expect(onShared).not.toHaveBeenCalled();
   });
 });
+
+describe('the invite line is only for a real export', () => {
+  it('is not drawn unless asked for (the export check page uses these results too), even with invites on', async () => {
+    const { useReferral } = await import('@/features/referral/store');
+    useReferral.setState({ load: vi.fn(async () => undefined), state: 'ready', data: { enabled: true, code: 'ACDEF34', link: 'http://x', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export', rewardedThisMonth: 0, invited: 0, joined: 0 } });
+    try {
+      await show(<ExportResults files={[gen('pptx')]} env={fake({ ua: UA.desktopFirefox })} />);
+      expect(host!.querySelector('[data-testid="export-invite"]')).toBeNull();
+      expect(host!.textContent).not.toContain('Happy with it');
+    } finally {
+      useReferral.getState().reset();
+    }
+  });
+});
