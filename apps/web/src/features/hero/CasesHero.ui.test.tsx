@@ -628,11 +628,14 @@ describe('CasesHero compact layout', () => {
     for (let i = 0; i < parts.length - 1; i++) expect(parts[i]!.compareDocumentPosition(parts[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
     expect(main.contains($('[data-testid="rewards"]'))).toBe(true);
     expect(main.contains($('[data-testid="hero-balance"]'))).toBe(false);
-    // The top is the logo and the name under it (no buttons: they are in the right column).
-    expect(top.children).toHaveLength(2);
+    // The top is ONE row: the logo, the divider and the name (no buttons: they are in the right column).
+    expect(top.children).toHaveLength(1);
+    const row = top.firstElementChild!;
+    expect(row.getAttribute('data-testid')).toBe('hero-top-row');
+    expect([...row.children].map((c) => c.getAttribute('data-testid'))).toEqual(['hero-logo', 'hero-divider', 'hero-name']);
     expect(top.querySelector('button')).toBeNull();
-    expect(top.firstElementChild).toBe($('[data-testid="hero-logo"]'));
-    expect(top.children[1]!.contains(top.querySelector('h1'))).toBe(true);
+    expect(row.firstElementChild).toBe($('[data-testid="hero-logo"]'));
+    expect(row.children[2]!.contains(top.querySelector('h1'))).toBe(true);
     // The balance (the live number) is in the action column.
     expect($('[data-testid="hero-side"]')!.contains($('[data-testid="hero-total"]'))).toBe(true);
   });
@@ -1687,6 +1690,272 @@ describe('CasesHero on a tablet or desktop', () => {
     expect($('[data-testid="hero-total"]')!.className).toContain('font-bold');
     expect($('[data-testid="smart-line"]')).toBeNull();
     expect($('[data-testid="smart-line-space"]')).toBeNull();
+  });
+});
+
+/* ------------------------------ wide screens: the name beside the logo, the balance centred ------------------------------ */
+
+describe('CasesHero wide: the name beside the logo', () => {
+  const INLINE = '@[34rem]:';
+
+  it('hero-top is a container; its one row is [logo, divider, name], the name centred on the logo from 34rem and under the logo below it', async () => {
+    useSettings.setState({ doctor: 'Yousef Samy' });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    const top = $('[data-testid="hero-top"]')!;
+    expect(top.className).toContain('@container'); // it measures its own column, not the screen (no JavaScript)
+    expect(top.className).toContain('min-w-0');
+    const row = $('[data-testid="hero-top-row"]')!;
+    expect(row.parentElement).toBe(top);
+    expect([...row.children].map((c) => c.getAttribute('data-testid'))).toEqual(['hero-logo', 'hero-divider', 'hero-name']);
+    // Narrow column: stacked, logo then name, as before. From 34rem: one row, vertically centred.
+    for (const c of ['flex', 'flex-col', 'items-start', `${INLINE}flex-row`, `${INLINE}items-center`]) expect(row.className, c).toContain(c);
+    const name = $('[data-testid="hero-name"]')!;
+    for (const c of ['min-w-0', 'mt-2', `${INLINE}mt-0`, `${INLINE}flex-1`]) expect(name.className, c).toContain(c); // 8px under the logo when stacked, none beside it
+    expect(name.contains(top.querySelector('h1'))).toBe(true);
+    // The whole container query is in the classes: nothing measures the screen.
+    expect(row.className).not.toMatch(/\bmd:|\blg:|\bxl:/);
+  });
+
+  it('the divider is a thin white line (1px, about 30%, about the height of the name, 16px each side), hidden from screen readers, and not drawn below 34rem', async () => {
+    useSettings.setState({ doctor: 'Yousef Samy' });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    const divider = $('[data-testid="hero-divider"]')!;
+    expect(divider.getAttribute('aria-hidden')).toBe('true');
+    expect(divider.children).toHaveLength(0);
+    expect(divider.textContent).toBe('');
+    for (const c of ['w-px', 'h-7', 'bg-white/30', 'mx-4', 'shrink-0', 'hidden', `${INLINE}block`]) expect(divider.className, c).toContain(c);
+    expect(divider.className).not.toMatch(/\b(?:ml|mr|left|right)-/);
+  });
+
+  it('the name is still the one h1 with the same rules: hidden greeting, Dr. handling, auto direction, same size and weight; no name makes the greeting the h1', async () => {
+    useSettings.setState({ doctor: 'Dr. Mona' });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    const h1 = $('[data-testid="hero-name"] h1')!;
+    expect(host!.querySelectorAll('h1')).toHaveLength(1);
+    expect(h1.textContent).toMatch(/^Good (morning|afternoon|evening), Dr\. Mona$/); // not "Dr. Dr."
+    expect(h1.querySelector('.sr-only')!.textContent).toMatch(/^Good (morning|afternoon|evening), $/);
+    expect(h1.getAttribute('dir')).toBe('auto');
+    for (const c of ['text-[22px]', 'sm:text-[24px]', 'font-bold', 'break-words', 'min-w-0']) expect(h1.className, c).toContain(c);
+    expect(host!.querySelector('section')!.getAttribute('aria-labelledby')).toBe(h1.id);
+    act(() => root?.unmount());
+    host!.remove();
+    useSettings.setState({ doctor: '' });
+    await render();
+    const bare = $('[data-testid="hero-name"] h1')!;
+    expect(bare.textContent).toMatch(/^Good (morning|afternoon|evening)$/);
+    expect(bare.querySelector('.sr-only')).toBeNull();
+    expect(host!.querySelectorAll('h1')).toHaveLength(1);
+    // With no name the divider is still part of the row (it is the layout, not the name); the logo stays decoration.
+    expect($('[data-testid="hero-logo"]')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('a very long name wraps inside its own area (never cut off, never overflowing the logo or the divider)', async () => {
+    useSettings.setState({ doctor: 'Mohamed Abdelrahman El-Sayed Ibrahim Hassan Al-Sharif Al-Masri' });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    const name = $('[data-testid="hero-name"]')!;
+    const h1 = name.querySelector('h1')!;
+    expect(h1.textContent).toContain('Mohamed Abdelrahman El-Sayed Ibrahim Hassan Al-Sharif Al-Masri');
+    expect(h1.className).not.toContain('truncate');
+    expect(h1.className).not.toContain('whitespace-nowrap');
+    expect(h1.className).toContain('break-words');
+    expect(name.className).toContain('min-w-0'); // may shrink below its text, so it wraps instead of pushing the row wider
+    expect(name.className).toContain(`${INLINE}flex-1`);
+    expect($('[data-testid="hero-logo"]')!.className).toContain('shrink-0'); // the logo and divider keep their size
+    expect($('[data-testid="hero-divider"]')!.className).toContain('shrink-0');
+    expect(name.className).not.toMatch(/overflow-hidden|truncate/);
+  });
+
+  it('in Arabic the same order is in the page (the row mirrors by itself: logo on the right, then the divider, then the name); logical CSS only', async () => {
+    await i18n.changeLanguage('ar');
+    try {
+      useSettings.setState({ doctor: 'محمد عبد الرحمن' });
+      setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+      await render();
+      const row = $('[data-testid="hero-top-row"]')!;
+      expect([...row.children].map((c) => c.getAttribute('data-testid'))).toEqual(['hero-logo', 'hero-divider', 'hero-name']);
+      expect(row.querySelector('h1')!.textContent).toContain('محمد عبد الرحمن');
+      expect(row.querySelector('h1')!.getAttribute('dir')).toBe('auto');
+      expect(row.outerHTML).not.toMatch(/\b(?:ml|mr|pl|pr|left|right)-(?:\d|\[)/);
+      expect(row.className).not.toMatch(/\brtl:/);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
+  it('the Plans page has no logo, no name and no divider; the loading and error boxes keep the logo row with the name', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render('plans');
+    for (const id of ['hero-top', 'hero-top-row', 'hero-logo', 'hero-name', 'hero-divider']) expect($(`[data-testid="${id}"]`), id).toBeNull();
+    act(() => root?.unmount());
+    host!.remove();
+    useSession.setState({ licence: null });
+    useSettings.setState({ doctor: 'Yousef' });
+    await render(); // loading
+    expect($('[data-testid="hero-top-row"]')!.children).toHaveLength(3);
+    expect($('[data-testid="hero-name"] h1')).not.toBeNull();
+    act(() => root?.unmount());
+    host!.remove();
+    useBilling.setState({ subState: { status: 'error', error: 'network' } });
+    await render(); // error
+    expect($('[data-testid="hero-top-row"]')!.children).toHaveLength(3);
+  });
+
+  it('a phone is untouched: no container, no divider, the name under the logo row exactly as before', async () => {
+    mockPhone(true);
+    try {
+      useSettings.setState({ doctor: 'Yousef' });
+      setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+      await render();
+      const top = $('[data-testid="hero-top"]')!;
+      expect(top.className).not.toContain('@container');
+      expect($('[data-testid="hero-top-row"]')).toBeNull();
+      expect($('[data-testid="hero-divider"]')).toBeNull();
+      expect(top.innerHTML).not.toContain('@[');
+      expect($('[data-testid="hero-name"]')!.className).toBe('mt-3 min-w-0');
+    } finally {
+      window.matchMedia = realMatchMedia;
+    }
+  });
+});
+
+describe('CasesHero wide: the balance is centred in the action column', () => {
+  const centred = () => {
+    const balance = $('[data-testid="hero-balance"]')!;
+    const label = $('[data-testid="hero-label"]')!;
+    const open = $('[data-testid="balance-details"]')!;
+    return { balance, label, open, block: label.parentElement! };
+  };
+
+  it('the label and the number (with its chevron) share one centre line; the caption is centred too; nothing is pinned to the start', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    const { balance, label, open, block } = centred();
+    expect(balance.className).toContain('text-center');
+    for (const c of ['flex', 'flex-col', 'items-center', 'text-center']) expect(block.className, c).toContain(c);
+    expect(label.className).toContain('justify-center');
+    for (const c of ['justify-center', 'text-center']) expect(open.className, c).toContain(c);
+    expect($('[data-testid="hero-total"]')!.querySelector('span')!.className).toContain('text-center');
+    expect($('[data-testid="balance-caption"]')!.className).toContain('text-center');
+    // The negative start margin that left-aligned the button is gone, and so is any start-only padding.
+    expect(open.className).not.toMatch(/-ms-|-ml-|-mr-|-me-/);
+    expect(open.className).not.toContain('text-start');
+    expect(balance.outerHTML).not.toMatch(/class="[^"]*\b-m[sel]-/);
+    // Still the same button: the pop-up opener, with its name, description, chevron and live region.
+    expect(open.tagName).toBe('BUTTON');
+    expect(open.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(open.getAttribute('aria-label')).toBe('Case balance: 12 cases. Show details');
+    expect(open.className).toContain('min-h-11');
+    expect(open.querySelector('svg')).not.toBeNull();
+    expect(label.getAttribute('aria-hidden')).toBe('true');
+    expect(balance.getAttribute('role')).toBe('group');
+    expect(balance.getAttribute('aria-labelledby')).toBe(label.id);
+    expect($('[data-testid="hero-total-live"]')!.getAttribute('aria-live')).toBe('polite');
+    expect($('[data-testid="hero-total"]')!.className).toContain('text-[32px]');
+    expect(await dialogText()).toContain('Your case balance');
+  });
+
+  it('the pulse is unchanged: the number pulses when the balance changes', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    sessionStorage.setItem('hero.seenTotal', JSON.stringify(99));
+    await render();
+    expect($('[data-testid="hero-total"]')!.className).toContain('hero-pulse');
+  });
+
+  it('low and empty: the gold chip keeps its style and sits centred; Invite stays above Add cases, full width', async () => {
+    setup({ plan: { limit: 5, used: 5 } });
+    await render();
+    const { balance, open, block } = centred();
+    const total = $('[data-testid="hero-total"]')!;
+    expect(balance.getAttribute('data-tone')).toBe('empty');
+    for (const c of ['bg-reward', 'text-on-reward', 'rounded-lg', '!text-[28px]']) expect(total.className, c).toContain(c);
+    expect(total.querySelector('svg')).not.toBeNull(); // the warning icon
+    for (const c of ['items-center', 'text-center']) expect(block.className, c).toContain(c);
+    expect(open.className).toContain('justify-center');
+    expect(open.className).not.toMatch(/-ms-/);
+    const actions = $('[data-testid="balance-actions"]')!;
+    expect(actions.getAttribute('data-order')).toBe('invite-first');
+    expect(actions.firstElementChild).toBe($('[data-testid="balance-invite"]'));
+    expect($('[data-testid="balance-invite"]')!.className).toContain('w-full');
+    act(() => root?.unmount());
+    host!.remove();
+    setup({ plan: { limit: 5, used: 4 } }, {});
+    await render();
+    expect($('[data-testid="hero-balance"]')!.getAttribute('data-tone')).toBe('low');
+    expect($('[data-testid="hero-total"]')!.className).toContain('bg-reward');
+  });
+
+  it('unlimited and invites off are centred the same way', async () => {
+    useReferral.setState({ data: { ...READY, enabled: false } });
+    setup({ plan: { limit: null, used: 0 } });
+    await render();
+    const { balance, open, block } = centred();
+    expect(balance.className).toContain('text-center');
+    expect(block.className).toContain('items-center');
+    expect(open.className).toContain('justify-center');
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('Unlimited');
+    expect($('[data-testid="balance-add"]')).toBeNull();
+    expect($('[data-testid="balance-invite"]')).toBeNull();
+  });
+
+  it('the Plans page is centred the same way (a loyalty card beside it, and alone)', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render('plans');
+    let c = centred();
+    expect(c.block.className).toContain('items-center');
+    expect(c.label.className).toContain('justify-center');
+    expect(c.open.className).toContain('justify-center');
+    expect(c.open.className).not.toMatch(/-ms-/);
+    expect($('[data-testid="balance-caption"]')!.className).toContain('text-center');
+    act(() => root?.unmount());
+    host!.remove();
+    setup({ plan: { limit: 5, used: 1 } }, { celebrations: false }); // no loyalty card: the compact column
+    await render('plans');
+    c = centred();
+    expect($('[data-testid="hero-side"]')!.getAttribute('data-mode')).toBe('compact');
+    expect(c.block.className).toContain('items-center');
+    expect(c.open.className).toContain('justify-center');
+    expect($('[data-testid="balance-caption"]')!.className).toContain('text-center');
+  });
+
+  it('Home without a loyalty card (compact column) is centred too', async () => {
+    useSettings.setState({ doctor: 'Yousef' });
+    setup({ plan: { limit: 5, used: 1 } }, { celebrations: false });
+    await render();
+    expect($('[data-testid="hero-side"]')!.getAttribute('data-mode')).toBe('compact');
+    const { block, open } = centred();
+    expect(block.className).toContain('items-center');
+    expect(open.className).toContain('justify-center');
+  });
+
+  it('the loading skeleton has the same shape: the number placeholder is centred in the column, the other fills it, and the column keeps its three children', async () => {
+    useSettings.setState({ doctor: 'Yousef' });
+    await render();
+    const side = $('[data-testid="hero-side"]')!;
+    expect(side.children).toHaveLength(3);
+    const [number, more] = [side.children[1] as HTMLElement, side.children[2] as HTMLElement];
+    for (const c of ['self-center', 'h-16', 'w-36', 'max-w-full']) expect(number.className, c).toContain(c);
+    expect(more.className).toContain('w-full');
+    expect(more.className).not.toContain('self-center');
+    expect(number.getAttribute('data-testid')).toBe('hero-skeleton');
+    expect(more.getAttribute('data-testid')).toBe('hero-skeleton');
+  });
+
+  it('a phone balance is unchanged: it is not given the wide centring classes', async () => {
+    mockPhone(true);
+    try {
+      setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+      await render();
+      const row = $('[data-testid="hero-balance"]')!;
+      expect(row.getAttribute('data-layout')).toBeNull();
+      expect(row.className).toBe('flex min-h-[46px] min-w-0 items-center justify-center');
+      expect($('[data-testid="balance-details"]')!.className).toContain("after:content-['']");
+    } finally {
+      window.matchMedia = realMatchMedia;
+    }
   });
 });
 

@@ -49,7 +49,7 @@ export function useBalanceValue(model: HeroModel): string {
  * "See plans" goes to the Plans page from anywhere else).
  *
  * With `wide` (768px and wider) it is NOT a row and has NO box of its own: it hands the action column TWO groups (a fragment; the column is a
- * plain flex column that spreads its groups from top to bottom, see `CasesHero`): first the balance (the small name and the bigger number, still
+ * plain flex column that spreads its groups from top to bottom, see `CasesHero`): first the balance (the small name and the bigger number, centred in the column, still
  * the button that opens the pop-up; this one is the `hero-balance` group), then the way to get more cases. Normally a caption ("Get more
  * cases") over two equal buttons side by side: Add cases (white) and Invite with its prize under it (reward gold). When the balance is low
  * (`isLowBalance`) Invite moves ABOVE Add cases, takes the full width, glows softly and says "Invite a colleague, +2 free"; Add cases sits under it,
@@ -86,9 +86,9 @@ export function BalanceRow({
   const next = t(`hero.nextUses.${model.next ?? 'none'}`);
 
   const numberBlock = (
-    <div className={cx('min-w-0', compact && 'flex max-w-full flex-col items-center text-center')}>
+    <div className={cx('min-w-0', (compact || wide) && 'flex max-w-full flex-col items-center text-center')}>
       {/* The name of the row, drawn small above the number (icon + words). It names the group; the button's own name already says it, so it is not read a second time. */}
-      <p id={nameId} aria-hidden="true" data-testid="hero-label" className={cx('flex items-center gap-1.5 text-[13px] font-semibold leading-tight sm:text-[13.5px]', compact && 'justify-center')}>
+      <p id={nameId} aria-hidden="true" data-testid="hero-label" className={cx('flex items-center gap-1.5 text-[13px] font-semibold leading-tight sm:text-[13.5px]', (compact || wide) && 'justify-center')}>
         <Ticket className="size-3.5 shrink-0" aria-hidden />
         {t('hero.balance.label')}
       </p>
@@ -111,7 +111,10 @@ export function BalanceRow({
           compact
             ? // Plain text on a phone: no box, no background. The 44px touch area is the invisible ::after (it also reaches up over the small label).
               "justify-center gap-1 px-1 text-center after:absolute after:-inset-x-1 after:-inset-y-[9px] after:content-[''] transition-transform duration-150 active:translate-y-px"
-            : '-ms-1.5 min-h-11 gap-1 rounded-xl ps-1.5 pe-1 text-start transition-[background-color,transform] duration-150 hover:bg-white/10 active:translate-y-px',
+            : wide
+              ? // Centred in the action column, level with New case above and the buttons below: no negative start margin.
+                'min-h-11 justify-center gap-1 rounded-xl px-1.5 text-center transition-[background-color,transform] duration-150 hover:bg-white/10 active:translate-y-px'
+              : '-ms-1.5 min-h-11 gap-1 rounded-xl ps-1.5 pe-1 text-start transition-[background-color,transform] duration-150 hover:bg-white/10 active:translate-y-px',
         )}
       >
         <span
@@ -127,7 +130,7 @@ export function BalanceRow({
           )}
         >
           {empty && <TriangleAlert className="size-[18px] shrink-0" aria-hidden />}
-          <span className={cx('min-w-0 break-words', compact && 'text-center')}>{value}</span>
+          <span className={cx('min-w-0 break-words', (compact || wide) && 'text-center')}>{value}</span>
         </span>
         <ChevronRight className="size-[18px] shrink-0 opacity-80 rtl:-scale-x-100" aria-hidden />
       </button>
@@ -150,7 +153,7 @@ export function BalanceRow({
           data-low={low ? '' : undefined}
           role="group"
           aria-labelledby={nameId}
-          className="min-w-0"
+          className="min-w-0 text-center"
         >
           {numberBlock}
         </div>
@@ -257,7 +260,7 @@ function CardActions({ unlimited, low, offer, onAdd }: { unlimited: boolean; low
   );
   return (
     <div data-testid="balance-actions" className="flex flex-col gap-2">
-      <p data-testid="balance-caption" className="text-[12.5px] font-medium leading-tight opacity-90">
+      <p data-testid="balance-caption" className="text-center text-[12.5px] font-medium leading-tight opacity-90">
         {t('rewards.card.caption')}
       </p>
       <div className="grid grid-cols-2 items-stretch gap-2 [&>button]:h-full">
