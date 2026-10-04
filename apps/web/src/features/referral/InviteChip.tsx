@@ -16,13 +16,25 @@ import { useInviteData } from './useInviteData';
  * The pop-up's open state is shared (`useInviteDialog`), so another entry point (the smart line's Invite button, the Home box's
  * Invite button) opens this same pop-up; the chip carries an `InviteDialogHost`, which draws it unless another host already does.
  */
-export function InviteChip({ compact = false, mini = false, className }: { compact?: boolean; /** The smallest form (phones, where space is tight): icon and "Invite +2", with a 44px touch area. */ mini?: boolean; className?: string }) {
+export function InviteChip({
+  compact = false,
+  mini = false,
+  block = false,
+  className,
+}: {
+  compact?: boolean;
+  /** The smallest form (phones, where space is tight): icon and "Invite +2", with a 44px touch area. */
+  mini?: boolean;
+  /** A grid cell (the phone's Home box): the same rounded-rectangle shape and 46px height as the New case button beside it, the whole cell wide, text centred, no chevron. */
+  block?: boolean;
+  className?: string;
+}) {
   const { data, visible } = useInviteData();
   if (!visible || !data) return null;
-  return <ChipButton data={data} compact={compact} mini={mini} className={className} />;
+  return <ChipButton data={data} compact={compact} mini={mini} block={block} className={className} />;
 }
 
-function ChipButton({ data, compact, mini, className }: { data: ReferralDto; compact: boolean; mini: boolean; className?: string }) {
+function ChipButton({ data, compact, mini, block, className }: { data: ReferralDto; compact: boolean; mini: boolean; block: boolean; className?: string }) {
   const { t } = useTranslation();
   const { headline } = useInviteCopy(data);
   // Nothing in it for the inviter (the owner set 0): the plain title, never "get 0 free cases".
@@ -37,16 +49,22 @@ function ChipButton({ data, compact, mini, className }: { data: ReferralDto; com
         aria-label={compact || mini ? headline : undefined}
         onClick={openInviteDialog}
         className={cx(
-          'invite-chip inline-flex max-w-full shrink-0 select-none items-center rounded-full bg-grad-reward text-start font-bold leading-snug text-on-reward shadow-sm',
-          mini ? "min-h-6 gap-1.5 px-2.5 text-[12.5px] after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-['']" : 'min-h-9 gap-2 px-3.5 py-1.5 text-[13.5px] pointer-coarse:min-h-11',
+          'invite-chip inline-flex max-w-full select-none items-center bg-grad-reward font-bold leading-snug text-on-reward shadow-sm',
+          // A grid cell: the global focus rule's pill radius is overridden so the ring follows the rounded rectangle.
+          block
+            ? 'min-h-[46px] w-full min-w-0 justify-center gap-1.5 rounded-xl px-2 py-1.5 text-center text-[14px] focus-visible:!rounded-xl'
+            : cx(
+                'shrink-0 rounded-full text-start',
+                mini ? "min-h-6 gap-1.5 px-2.5 text-[12.5px] after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-['']" : 'min-h-9 gap-2 px-3.5 py-1.5 text-[13.5px] pointer-coarse:min-h-11',
+              ),
           'transition-[transform,filter] duration-150 ease-out hover:brightness-105 active:translate-y-px active:brightness-95',
           className,
         )}
       >
         <span className="invite-chip-shine" aria-hidden />
-        <Gift className={cx("relative shrink-0", mini ? "size-3.5" : "size-4")} aria-hidden />
+        <Gift className={cx("relative shrink-0", mini && !block ? "size-3.5" : "size-4")} aria-hidden />
         <span className="relative min-w-0">{label}</span>
-        {!mini && <ChevronRight className="relative size-4 shrink-0 opacity-80 rtl:rotate-180" aria-hidden />}
+        {!mini && !block && <ChevronRight className="relative size-4 shrink-0 opacity-80 rtl:rotate-180" aria-hidden />}
       </button>
       <InviteDialogHost data={data} />
     </>
