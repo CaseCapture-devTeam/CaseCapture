@@ -14,6 +14,7 @@ import {
   type AppConfigResponse,
   type CreditsSettings,
   type EngagementSettings,
+  type EngagementSettingsPut,
   type GlobalFeatures,
   type LegalInput,
   type LegalSettings,
@@ -229,9 +230,14 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
     case 'credits':
       set('credits', input);
       return { value: input, statements };
-    case 'engagement':
-      set('engagement', input);
-      return { value: input, statements };
+    case 'engagement': {
+      // A body without `streak` / `weeklyGoal` (an older console tab that does not know them) must not wipe what the owner chose: keep the stored values.
+      const v = input as EngagementSettingsPut;
+      const stored = v.streak === undefined || v.weeklyGoal === undefined ? await getEngagementSettings(db) : null;
+      const next: EngagementSettings = { ...v, streak: v.streak ?? stored!.streak, weeklyGoal: v.weeklyGoal ?? stored!.weeklyGoal };
+      set('engagement', next);
+      return { value: next, statements };
+    }
     case 'legal': {
       const v = input as LegalInput;
       const current = await getLegalSettings(db);

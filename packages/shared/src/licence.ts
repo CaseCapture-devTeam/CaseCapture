@@ -1,5 +1,6 @@
 import { importJWK, jwtVerify, type JWK } from 'jose';
 import type { QuotaPeriod } from './billing.js';
+import type { LicenceRewards } from './rewards.js';
 import type { GlobalFeatures } from './settings.js';
 import type { LevelInfo } from './wallet.js';
 
@@ -49,6 +50,8 @@ export interface LicenceClaims {
   wallet?: { balance: number; pricePerCase: number; enabled: boolean };
   /** Loyalty level at signing time (missing when levels are off or on older cards). */
   level?: LevelInfo;
+  /** Weekly goal, streak and recent gifts at signing time (missing on older cards and while the server does not send it; old apps ignore it). */
+  rewards?: LicenceRewards;
   /** Reuse-guard settings the device applies (missing on older cards). */
   credits?: { freeWindowDays: number; photoChangeThresholdPct: number };
   /** Latest published content version at signing time (missing on older cards). */

@@ -544,7 +544,7 @@ const ar = {
     loading: 'جارٍ تحميل باقتك', loadFailed: 'تعذّر تحميل الباقات. تحقق من اتصالك وحاول مرة أخرى.',
   },
   engage: {
-    level: { bronze: 'برونزي', silver: 'فضي', gold: 'ذهبي' }, levelLabel: 'المستوى {{name}}', top: 'أنت في أعلى مستوى. شكرًا لك!',
+    level: { bronze: 'برونزي', silver: 'فضي', gold: 'ذهبي', platinum: 'بلاتيني', diamond: 'ماسي' }, levelLabel: 'المستوى {{name}}', top: 'أنت في أعلى مستوى. شكرًا لك!',
     toNext_zero: '{{count}} حالة أخرى للوصول إلى {{name}}', toNext_one: 'حالة واحدة أخرى للوصول إلى {{name}}', toNext_two: 'حالتان أخريان للوصول إلى {{name}}',
     toNext_few: '{{count}} حالات أخرى للوصول إلى {{name}}', toNext_many: '{{count}} حالة أخرى للوصول إلى {{name}}', toNext_other: '{{count}} حالة أخرى للوصول إلى {{name}}',
     giftHint: 'صِل إلى {{name}} واحصل على {{credits}} مجانًا.',

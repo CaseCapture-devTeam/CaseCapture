@@ -9,6 +9,8 @@ export * from './billing.js';
 export * from './wallet.js';
 export * from './referral.js';
 export * from './profile.js';
+export * from './prefs.js';
+export * from './rewards.js';
 export * from './settings.js';
 export * from './admin.js';
 export * from './content.js';

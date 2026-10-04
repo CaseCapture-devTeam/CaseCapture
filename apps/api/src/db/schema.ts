@@ -65,6 +65,10 @@ export const users = sqliteTable(
     referralBlocked: integer('referral_blocked', { mode: 'boolean' }).notNull().default(false),
     /** Staff set: never list this dentist on a WhatsApp outreach list (they asked not to be contacted there). */
     noWhatsapp: integer('no_whatsapp', { mode: 'boolean' }).notNull().default(false),
+    /** When this dentist's Google Drive backup was last confirmed connected (ms, null = never / not connected). Account level only, no Drive content. */
+    driveConnectedAt: tsOptional('drive_connected_at'),
+    /** A masked hint of the connected Google account (for example `d***@gmail.com`), so a second device can say which account to use. Null = none. */
+    driveAccountHint: text('drive_account_hint'),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
@@ -82,6 +86,24 @@ export const users = sqliteTable(
     check('users_city_check', sql`${table.city} IS NULL OR length(${table.city}) BETWEEN 1 AND 60`),
     index('users_created_idx').on(table.createdAt),
   ],
+);
+
+/**
+ * Per-dentist preferences mirrored from the device (doctor name, default specialty, language ...). One row per (dentist, key); the
+ * allowed keys and the shape of each value are checked in code (packages/shared/src/prefs.ts), NOT by a table check, so a new preference
+ * never needs a migration. `value` is JSON text. Account-level choices only, never patient data.
+ */
+export const userPrefs = sqliteTable(
+  'user_prefs',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    value: text('value').notNull(),
+    updatedAt: tsRequired('updated_at'),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.key] })],
 );
 
 export const sessions = sqliteTable(
@@ -443,6 +465,14 @@ export const walletLedger = sqliteTable(
     uniqueIndex('wallet_ledger_campaign_gift_unique')
       .on(table.userId, table.reason)
       .where(sql`${table.kind} = 'bonus' AND ${table.reason} LIKE 'campaign:%'`),
+    // A streak gift ('bonus' row, reason 'streak:<iso date of the week>') is paid once per dentist and week.
+    uniqueIndex('wallet_ledger_streak_gift_unique')
+      .on(table.userId, table.reason)
+      .where(sql`${table.kind} = 'bonus' AND ${table.reason} LIKE 'streak:%'`),
+    // A weekly-goal gift ('bonus' row, reason 'weekly:<iso date of the week>') is paid once per dentist and week.
+    uniqueIndex('wallet_ledger_weekly_gift_unique')
+      .on(table.userId, table.reason)
+      .where(sql`${table.kind} = 'bonus' AND ${table.reason} LIKE 'weekly:%'`),
     check('wallet_ledger_kind_check', sql`${table.kind} IN (${sqlList(LEDGER_KINDS)})`),
     check('wallet_ledger_amount_check', sql`${table.amount} <> 0`),
     check('wallet_ledger_sign_check', sql`(${table.kind} IN ('topup', 'bonus', 'refund') AND ${table.amount} > 0) OR (${table.kind} = 'charge' AND ${table.amount} < 0) OR ${table.kind} = 'adjustment'`),

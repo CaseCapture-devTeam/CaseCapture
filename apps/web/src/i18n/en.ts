@@ -534,7 +534,7 @@ const en = {
     loading: 'Loading your plan', loadFailed: 'We could not load your plans. Check your connection and try again.',
   },
   engage: {
-    level: { bronze: 'Bronze', silver: 'Silver', gold: 'Gold' }, levelLabel: '{{name}} level', top: 'You are at the top level. Thank you!',
+    level: { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', platinum: 'Platinum', diamond: 'Diamond' }, levelLabel: '{{name}} level', top: 'You are at the top level. Thank you!',
     toNext_one: '{{count}} more case to {{name}}', toNext_other: '{{count}} more cases to {{name}}', giftHint: 'Reach {{name}} and get {{credits}} free.',
     reached: 'You reached {{name}}!', gift: 'A gift of {{credits}} is in your credits.',
     firstExport: 'Your first case is exported. Well done!', milestone: '{{count}} cases exported. Great work!',

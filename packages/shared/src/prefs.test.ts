@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PREF_CHANGE_AGE_MAX_MS,
+  PREF_KEYS,
+  driveHintBodySchema,
+  isPrefKey,
+  prefValueSchema,
+  prefsAnswerSchema,
+  prefsChangeSchema,
+  putPrefsBodySchema,
+  type PrefKey,
+} from './prefs.js';
+
+/** [valid values, invalid values] of each preference. */
+const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
+  doctor: { good: ['', 'Dr Sara', 'x'.repeat(80), '  trimmed  '], bad: ['x'.repeat(81), 5, null, ['a'], undefined] },
+  clinic: { good: ['', 'Smile Clinic', 'x'.repeat(120)], bad: ['x'.repeat(121), 5, null, {}, undefined] },
+  defaultSpecialty: { good: [null, 'ortho', 'endo', 'my_special-1'], bad: ['', 'Ortho', '1ortho', 'a', 'x'.repeat(42), 5, undefined] },
+  defaultFormats: {
+    good: [['pptx'], ['pdf', 'html'], ['pptx', 'pdf', 'html']],
+    bad: [[], ['pptx', 'pptx'], ['docx'], ['pptx', 'pdf', 'html', 'pptx'], 'pptx', null, [null]],
+  },
+  recentSpecialties: { good: [[], ['ortho'], ['a1', 'b1', 'c1', 'd1', 'e1', 'f1']], bad: [['a1', 'b1', 'c1', 'd1', 'e1', 'f1', 'g1'], ['Ortho'], [''], 'ortho', null, [5]] },
+  onboarded: { good: [true, false], bad: ['true', 1, null, undefined] },
+  driveSaveExports: { good: [true, false], bad: ['false', 0, null, undefined] },
+  driveSyncMode: { good: ['standard', 'faster'], bad: ['fast', 'Standard', '', true, null] },
+  lang: { good: ['en', 'ar'], bad: ['fr', 'EN', '', null, 1] },
+  toothNumbering: { good: ['FDI', 'Universal', 'Palmer'], bad: ['fdi', 'ISO', '', null, 11] },
+};
+
+describe('the preference allow-list', () => {
+  it('lists exactly the ten keys', () => {
+    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveSaveExports', 'driveSyncMode', 'lang', 'onboarded', 'recentSpecialties', 'toothNumbering']);
+    expect(Object.keys(CASES).sort()).toEqual([...PREF_KEYS].sort());
+    for (const key of PREF_KEYS) expect(isPrefKey(key)).toBe(true);
+    for (const key of ['logoDataUrl', 'password', '__proto__', 'constructor', 'toString', '']) expect(isPrefKey(key), key).toBe(false);
+    expect(() => prefValueSchema('logoDataUrl' as PrefKey)).toThrow();
+  });
+
+  for (const key of PREF_KEYS) {
+    it(`${key}: accepts valid values and refuses invalid ones`, () => {
+      const schema = prefValueSchema(key);
+      for (const value of CASES[key].good) expect(schema.safeParse(value).success, JSON.stringify(value)).toBe(true);
+      for (const value of CASES[key].bad) expect(schema.safeParse(value).success, JSON.stringify(value)).toBe(false);
+    });
+  }
+
+  it('free text is trimmed and can never exceed its cap (doctor 80, clinic 120), counted after trimming', () => {
+    expect(prefValueSchema('doctor').parse('  Dr Sara  ')).toBe('Dr Sara');
+    expect(prefValueSchema('doctor').safeParse(` ${'x'.repeat(80)} `).success).toBe(true);
+    expect(prefValueSchema('doctor').safeParse('x'.repeat(81)).success).toBe(false);
+    expect(prefValueSchema('clinic').safeParse('x'.repeat(120)).success).toBe(true);
+    expect(prefValueSchema('clinic').safeParse('x'.repeat(121)).success).toBe(false);
+    expect(prefValueSchema('clinic').safeParse('x'.repeat(100_000)).success).toBe(false);
+  });
+});
+
+describe('PrefsChange / PutPrefsBody', () => {
+  it('a change takes the value shape of its own key', () => {
+    expect(prefsChangeSchema.safeParse({ key: 'lang', value: 'ar' }).success).toBe(true);
+    expect(prefsChangeSchema.safeParse({ key: 'lang', value: 'ar', agoMs: 1500 }).success).toBe(true);
+    expect(prefsChangeSchema.safeParse({ key: 'defaultFormats', value: ['pdf'] }).success).toBe(true);
+    expect(prefsChangeSchema.safeParse({ key: 'lang', value: 'klingon' }).success).toBe(false);
+    expect(prefsChangeSchema.safeParse({ key: 'onboarded', value: 'yes' }).success).toBe(false);
+    expect(prefsChangeSchema.safeParse({ key: 'doctor', value: 'x'.repeat(81) }).success).toBe(false);
+  });
+
+  it('an unknown key, a missing value and extra fields fail', () => {
+    expect(prefsChangeSchema.safeParse({ key: 'logoDataUrl', value: 'data:image/png;base64,AAAA' }).success).toBe(false);
+    expect(prefsChangeSchema.safeParse({ key: 'role', value: 'owner' }).success).toBe(false);
+    expect(prefsChangeSchema.safeParse({ key: '__proto__', value: 1 }).success).toBe(false);
+    expect(prefsChangeSchema.safeParse({ key: 'lang' }).success).toBe(false);
+    expect(prefsChangeSchema.safeParse({ value: 'en' }).success).toBe(false);
+    expect(prefsChangeSchema.safeParse({ key: 'lang', value: 'en', extra: 1 }).success).toBe(false);
+  });
+
+  it('agoMs is a whole number from 0 to 30 days', () => {
+    const at = (agoMs: unknown) => prefsChangeSchema.safeParse({ key: 'lang', value: 'en', agoMs }).success;
+    expect(at(0)).toBe(true);
+    expect(at(PREF_CHANGE_AGE_MAX_MS)).toBe(true);
+    expect(PREF_CHANGE_AGE_MAX_MS).toBe(30 * 24 * 60 * 60 * 1000);
+    expect(at(PREF_CHANGE_AGE_MAX_MS + 1)).toBe(false);
+    expect(at(-1)).toBe(false);
+    expect(at(1.5)).toBe(false);
+    expect(at('5')).toBe(false);
+  });
+
+  it('a PUT carries 1 to 20 changes', () => {
+    const change = { key: 'lang', value: 'en' };
+    expect(putPrefsBodySchema.safeParse({ changes: [change] }).success).toBe(true);
+    expect(putPrefsBodySchema.safeParse({ changes: Array.from({ length: 20 }, () => change) }).success).toBe(true);
+    expect(putPrefsBodySchema.safeParse({ changes: [] }).success).toBe(false);
+    expect(putPrefsBodySchema.safeParse({ changes: Array.from({ length: 21 }, () => change) }).success).toBe(false);
+    expect(putPrefsBodySchema.safeParse({}).success).toBe(false);
+    expect(putPrefsBodySchema.safeParse({ changes: [change], extra: 1 }).success).toBe(false);
+    expect(putPrefsBodySchema.safeParse({ changes: [change, { key: 'nope', value: 1 }] }).success).toBe(false);
+  });
+});
+
+describe('PrefsAnswer', () => {
+  const sha = 'a'.repeat(64);
+  it('holds only the keys the server has, an optional logo fingerprint and the server time', () => {
+    expect(prefsAnswerSchema.safeParse({ prefs: {}, logo: null, serverTime: 1_790_000_000_000 }).success).toBe(true);
+    expect(
+      prefsAnswerSchema.safeParse({ prefs: { lang: { value: 'ar', at: 5 }, defaultSpecialty: { value: null, at: 6 } }, logo: { sha256: sha, size: 1200, at: 7 }, serverTime: 8 }).success,
+    ).toBe(true);
+  });
+
+  it('refuses unknown keys, wrong value shapes and a malformed logo fingerprint', () => {
+    expect(prefsAnswerSchema.safeParse({ prefs: { nope: { value: 1, at: 1 } }, logo: null, serverTime: 1 }).success).toBe(false);
+    expect(prefsAnswerSchema.safeParse({ prefs: { lang: { value: 'xx', at: 1 } }, logo: null, serverTime: 1 }).success).toBe(false);
+    expect(prefsAnswerSchema.safeParse({ prefs: {}, logo: { sha256: 'nothex', size: 1, at: 1 }, serverTime: 1 }).success).toBe(false);
+    expect(prefsAnswerSchema.safeParse({ prefs: {}, logo: { sha256: sha, size: 0, at: 1 }, serverTime: 1 }).success).toBe(false);
+    expect(prefsAnswerSchema.safeParse({ prefs: {}, serverTime: 1 }).success).toBe(false);
+  });
+});
+
+describe('DriveHintBody', () => {
+  it('takes an email of at most 254 characters, or null to clear it', () => {
+    expect(driveHintBodySchema.safeParse({ email: 'dr@example.com' }).success).toBe(true);
+    expect(driveHintBodySchema.safeParse({ email: null }).success).toBe(true);
+    expect(driveHintBodySchema.safeParse({ email: `${'a'.repeat(242)}@example.com` }).success).toBe(true);
+    expect(driveHintBodySchema.safeParse({ email: `${'a'.repeat(243)}@example.com` }).success).toBe(false);
+    expect(driveHintBodySchema.safeParse({ email: 'not-an-email' }).success).toBe(false);
+    expect(driveHintBodySchema.safeParse({ email: '' }).success).toBe(false);
+    expect(driveHintBodySchema.safeParse({}).success).toBe(false);
+    expect(driveHintBodySchema.safeParse({ email: 'dr@example.com', extra: 1 }).success).toBe(false);
+  });
+});
