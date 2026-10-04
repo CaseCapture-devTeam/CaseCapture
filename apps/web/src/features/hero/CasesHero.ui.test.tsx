@@ -736,8 +736,8 @@ describe('CasesHero compact layout', () => {
     expect(gridRow(top)).toEqual([1, 1]);
     expect(gridRow(rewards)).toEqual([2, 1]);
     expect(gridRow(side)).toEqual([2, 1]);
-    // Columns: the left parts in the first, the right column in the second.
-    expect(top.className).toContain('col-start-1');
+    // Columns: the logo row runs across the whole box (nothing is beside it), the loyalty card is in the first, the right column in the second.
+    expect(top.className).toContain('col-span-full');
     expect(rewards.className).toContain('col-start-1');
     expect(side.className).toContain('col-start-2');
     // The three groups spread evenly from top to bottom of that row; the grid stretches both to the row's height.
@@ -1715,6 +1715,24 @@ describe('CasesHero wide: the name beside the logo', () => {
     expect(name.contains(top.querySelector('h1'))).toBe(true);
     // The whole container query is in the classes: nothing measures the screen.
     expect(row.className).not.toMatch(/\bmd:|\blg:|\bxl:/);
+  });
+
+  it('the logo row takes the whole width of the box when the right column starts lower, so the name fits beside the logo on an upright tablet', async () => {
+    useSettings.setState({ doctor: 'Yousef Samy' });
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    expect($('[data-testid="hero-side"]')!.getAttribute('data-mode')).toBe('spread');
+    expect($('[data-testid="hero-top"]')!.className).toContain('col-span-full');
+    expect($('[data-testid="hero-top"]')!.className).not.toContain('col-start-1');
+  });
+
+  it('with no loyalty card the right column starts at the top beside the logo, so the logo row keeps to the left column', async () => {
+    useSettings.setState({ doctor: 'Yousef Samy' });
+    setup({ plan: { limit: 5, used: 1 } }, { celebrations: false });
+    await render();
+    expect($('[data-testid="hero-side"]')!.getAttribute('data-mode')).toBe('compact');
+    expect($('[data-testid="hero-top"]')!.className).toContain('col-start-1');
+    expect($('[data-testid="hero-top"]')!.className).not.toContain('col-span-full');
   });
 
   it('the divider is a thin white line (1px, about 30%, about the height of the name, 16px each side), hidden from screen readers, and not drawn below 34rem', async () => {

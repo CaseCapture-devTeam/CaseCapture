@@ -263,7 +263,10 @@ export function CasesHero({
                 // any column too tight) the name drops UNDER the logo and the divider is not drawn, so the name is never cut off. 34rem =
                 // the logo (about 173px at 48px high) + the divider and its two 16px gaps (33px) + about 340px for the name, roughly 25
                 // characters at 24px bold: a typical "Dr. First Last" fits on one line. A longer name wraps inside its own area.
-                <div data-testid="hero-top" className={cx(left, '@container min-w-0')} style={place(topRow)}>
+                // Beside the logo's row the right column is empty (it starts lower, level with the loyalty card), so the row takes the WHOLE
+                // width of the box: the name then fits beside the logo on a tablet held upright too. Only in `compact` mode, where the right
+                // column starts at the top, does it keep to the left column.
+                <div data-testid="hero-top" className={cx(twoCols && mode !== 'compact' ? 'col-span-full' : left, '@container min-w-0')} style={place(topRow)}>
                   <div data-testid="hero-top-row" className="flex flex-col items-start @[34rem]:flex-row @[34rem]:items-center">
                     <span aria-hidden="true" data-testid="hero-logo" className="inline-flex shrink-0">
                       <BrandLogo variant="full" tone="onDark" className="!h-12 w-auto max-w-none" />
