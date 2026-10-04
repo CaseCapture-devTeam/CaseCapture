@@ -108,19 +108,15 @@ function SheetBody({
 
   return (
     <div className={cx('flex flex-col gap-4 pb-1', !live && 'pointer-events-none')} aria-hidden={!live || undefined}>
-      <div>
-        <button
-          type="button"
-          onClick={() => then(() => onOpen(p))}
-          aria-label={`${t('photos.view')}: ${p.name}`}
-          className="block w-full overflow-hidden rounded-xl bg-surface-2"
-        >
-          <img data-patient-photo src={objectUrl(p.blob)} alt="" draggable={false} className="mx-auto max-h-[36dvh] w-full object-contain" />
-        </button>
-        <p className="mt-2 truncate px-0.5 text-[13.5px] font-medium text-ink-2" title={p.name}>
-          {p.name}
-        </p>
-      </div>
+      {/* The file name is the panel's title: it is not repeated under the picture. */}
+      <button
+        type="button"
+        onClick={() => then(() => onOpen(p))}
+        aria-label={`${t('photos.view')}: ${p.name}`}
+        className="block w-full overflow-hidden rounded-xl bg-surface-2"
+      >
+        <img data-patient-photo src={objectUrl(p.blob)} alt="" draggable={false} className="mx-auto max-h-[36dvh] w-full object-contain" />
+      </button>
 
       <div className="grid grid-cols-2 gap-2">
         {toggle(a.isBefore, t('photos.before'), <History />, a.toggleBefore)}
