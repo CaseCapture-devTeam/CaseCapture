@@ -23,6 +23,12 @@ import { LONG_PRESS_MS, autoScrollDelta, cancelsLongPress, indexFromPoint, keybo
  *    auto-scroll and, only if the pointer moved or something scrolled since the last frame, works out the target slot.
  *  - React state (`drag`) changes only on pick-up, when the target slot changes, and on drop or cancel.
  *  - The handlers are stable across renders (they only use refs and state setters), so memoised items are not redrawn for them.
+ *
+ * Dropping somewhere else (optional, `away`). A list can let its items be dropped OUTSIDE it, on other lists or on plain targets
+ * (photo tiles dragged to another category). The hook stays ignorant of what those places are: once per frame it asks the list's
+ * `away.route` where the pointer is, and gets "over this list" (the slot maths above), "over nothing" (a release cancels) or "over
+ * an outside target" (an opaque value handed back to `away.drop` on release). The outside lists draw their own placeholders; this
+ * list only learns whether to close the gap the item leaves (`ReorderDragView.away`). Without `away` nothing here changes.
  */
 
 /**
@@ -33,6 +39,8 @@ import { LONG_PRESS_MS, autoScrollDelta, cancelsLongPress, indexFromPoint, keybo
 export interface ReorderDragView {
   from: number;
   to: number;
+  /** The item is over an outside target that takes it out of this list: the list closes the gap it leaves (but must keep the item's element mounted, see `PhotoGrid`). */
+  away: boolean;
   x: number;
   y: number;
   offX: number;
@@ -41,7 +49,37 @@ export interface ReorderDragView {
   h: number;
 }
 
-export interface ReorderOptions {
+/** Where a drop at the pointer would go, as far as the owner of the list can tell (see `AwayOptions`). */
+export type AwayRoute<A> =
+  /** Over this list (or what counts as it): the list's own slot maths decides. */
+  | { kind: 'here' }
+  /** Over nothing that takes a drop: a release cancels, and the item shows at its own place. */
+  | { kind: 'nowhere' }
+  /** Over an outside target; `vacate`: the item leaves this list as soon as it is over it (the list closes the gap), else the list keeps its slot. */
+  | { kind: 'away'; hit: A; vacate: boolean };
+
+const HERE: AwayRoute<never> = { kind: 'here' };
+
+/** Drop targets outside the list. `A` describes one of them. */
+export interface AwayOptions<A> {
+  /** An item was picked up (`from` is its index in this list, `size` its size in px). */
+  begin?: (from: number, size: { w: number; h: number }) => void;
+  /** Where would a drop at (x, y) go? Called at most once per animation frame, and only if the pointer moved or something scrolled. */
+  route: (x: number, y: number, rtl: boolean) => AwayRoute<A>;
+  /**
+   * Called every frame with the pointer. Returns true when the pointer is over something that keeps the page's edge auto-scroll
+   * from firing (a bar pinned to the screen's edge); it may scroll that thing itself.
+   */
+  hover?: (x: number, y: number) => boolean;
+  /** How many px at the bottom of the scrolled area something covers (the bar): the page's bottom edge zone starts above it. */
+  cover?: () => number;
+  /** The item at `from` was dropped on the outside target `hit`. */
+  drop: (from: number, hit: A) => void;
+  /** The drag is over (dropped or cancelled); called before `drop`. */
+  end?: () => void;
+}
+
+export interface ReorderOptions<A = never> {
   /** Reordering is on at all (this also registers the touch scroll blocker, once). */
   enabled: boolean;
   /** Reordering is on but nothing can be picked up right now (an item is being edited). */
@@ -62,9 +100,11 @@ export interface ReorderOptions {
   skip?: string;
   /** Which Alt+Arrow keys move an item: the left/right pair (default) or the up/down pair too. */
   keys?: 'horizontal' | 'both';
+  /** Places outside this list an item can be dropped. A list with these can be dragged from even with a single item. */
+  away?: AwayOptions<A>;
 }
 
-interface Session {
+interface Session<A> {
   id: number;
   type: string;
   x0: number;
@@ -73,6 +113,9 @@ interface Session {
   py: number;
   i: number;
   to: number;
+  /** The outside target the pointer is over, and whether the item has left this list because of it. */
+  hit: A | null;
+  vacated: boolean;
   /** Where the pointer was when `to` last changed (see resolveSlot). */
   rest: Rest | null;
   active: boolean;
@@ -97,17 +140,17 @@ export const isRtlAt = (el: Element | null) => {
 };
 
 /** The space (px) between two items on one row of the list: its column gap, or 0 when the browser reports none. */
-const columnGapOf = (el: Element | null) => (typeof getComputedStyle === 'function' && el ? Number.parseFloat(getComputedStyle(el).columnGap) || 0 : 0);
+export const columnGapOf = (el: Element | null) => (typeof getComputedStyle === 'function' && el ? Number.parseFloat(getComputedStyle(el).columnGap) || 0 : 0);
 
 /** Put the floating copy under the pointer: a transform only, so the browser composites it without touching layout. */
-const placeFloat = (el: HTMLElement | null, s: Pick<Session, 'px' | 'py' | 'offX' | 'offY'>) => {
+const placeFloat = (el: HTMLElement | null, s: Pick<Session<unknown>, 'px' | 'py' | 'offX' | 'offY'>) => {
   if (el) el.style.transform = `translate3d(${s.px - s.offX}px, ${s.py - s.offY}px, 0)`;
 };
 
-export function useReorderGesture(options: ReorderOptions) {
+export function useReorderGesture<A = never>(options: ReorderOptions<A>) {
   const [drag, setDrag] = useState<ReorderDragView | null>(null);
   const [announce, setAnnounce] = useState('');
-  const session = useRef<Session | null>(null);
+  const session = useRef<Session<A> | null>(null);
   const floatEl = useRef<HTMLElement | null>(null);
   const suppressClick = useRef(false);
   const opts = useRef(options);
@@ -142,7 +185,7 @@ export function useReorderGesture(options: ReorderOptions) {
   /** Mouse: drag after a few px. Touch: hold ~350 ms (a swipe before that still scrolls), then drag. */
   const onPointerDown = useCallback((e: ReactPointerEvent<HTMLElement>, i: number) => {
     const o = opts.current;
-    if (!o.enabled || o.paused || session.current || o.count < 2) return;
+    if (!o.enabled || o.paused || session.current || o.count < (o.away ? 1 : 2)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if ((e.target as HTMLElement).closest(o.skip ?? REORDER_SKIP)) return;
     const box = o.getItem(i)?.getBoundingClientRect();
@@ -150,32 +193,45 @@ export function useReorderGesture(options: ReorderOptions) {
     const rtl = isRtlAt(o.getContainer());
     const count = o.count;
     const range = Array.from({ length: count }, (_, k) => k);
-    const s: Session = {
+    const s: Session<A> = {
       id: e.pointerId, type: e.pointerType, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY,
-      i, to: i, rest: null, active: false, moved: false, stale: false, timer: undefined, raf: undefined,
+      i, to: i, hit: null, vacated: false, rest: null, active: false, moved: false, stale: false, timer: undefined, raf: undefined,
       offX: e.clientX - box.left, offY: e.clientY - box.top, w: box.width, h: box.height, finish: () => undefined,
     };
     session.current = s;
     let scroller: HTMLElement | null = null;
 
-    /** Work out where the item would land now. Returns whether the target slot changed (the list must then be redrawn). */
+    /** Work out where the item would land now. Returns whether what the list must draw changed (the target slot, or the item leaving or coming back). */
     const settle = () => {
       s.stale = false;
-      const others = moveItem(range, s.i, s.to).filter((k) => k !== s.i);
+      const route: AwayRoute<A> = opts.current.away?.route(s.px, s.py, rtl) ?? HERE;
+      const wasVacated = s.vacated;
+      s.hit = route.kind === 'away' ? route.hit : null;
+      s.vacated = route.kind === 'away' && route.vacate;
+      if (route.kind !== 'here') {
+        // Not over this list: a release does nothing to its order, so the item keeps (or goes back to) its own slot.
+        const moved = s.to !== s.i || s.vacated !== wasVacated;
+        s.to = s.i;
+        s.rest = null;
+        return moved;
+      }
+      const others = range.filter((k) => k !== s.i);
       const rects = others.flatMap((k) => opts.current.getItem(k)?.getBoundingClientRect() ?? []);
       // The dragged item's own placeholder, the list's width and the gap between items tell indexFromPoint which rows the
-      // item could share (two items fit one row only with the gap between them counted).
+      // item could share (two items fit one row only with the gap between them counted). An item that has left the list has
+      // no placeholder in it (it is closed up), so there is nothing to pass.
       const container = opts.current.getContainer();
       const list = container?.getBoundingClientRect();
-      const proposed = indexFromPoint(rects, s.px, s.py, rtl, opts.current.getItem(s.i)?.getBoundingClientRect(), list?.width, columnGapOf(container));
+      const self = wasVacated ? undefined : opts.current.getItem(s.i)?.getBoundingClientRect();
+      const proposed = indexFromPoint(rects, s.px, s.py, rtl, self, list?.width, columnGapOf(container));
       // A pointer that rests must not make the item flip between two places as the list re-flows (see resolveSlot).
       const settled = resolveSlot(s.to, proposed, { x: s.px - (list?.left ?? 0), y: s.py - (list?.top ?? 0) }, s.rest);
       s.rest = settled.rest;
-      const changed = settled.slot !== s.to;
+      const changed = settled.slot !== s.to || wasVacated;
       s.to = settled.slot;
       return changed;
     };
-    const publish = () => setDrag({ from: s.i, to: s.to, x: s.px, y: s.py, offX: s.offX, offY: s.offY, w: s.w, h: s.h });
+    const publish = () => setDrag({ from: s.i, to: s.to, away: s.vacated, x: s.px, y: s.py, offX: s.offX, offY: s.offY, w: s.w, h: s.h });
     /** One step per animation frame: the copy follows the pointer, the edge scrolls the list, the slot is only re-read when needed. */
     const tick = () => {
       if (session.current !== s || !s.active) return;
@@ -185,8 +241,11 @@ export function useReorderGesture(options: ReorderOptions) {
       }
       const doc = !scroller || scroller === document.scrollingElement || scroller === document.documentElement;
       const r = doc ? null : scroller!.getBoundingClientRect();
-      const d = autoScrollDelta(s.py, r ? r.top : 0, r ? r.bottom : window.innerHeight);
-      if (d && scroller) {
+      const cover = opts.current.away?.cover?.() ?? 0;
+      const d = autoScrollDelta(s.py, r ? r.top : 0, (r ? r.bottom : window.innerHeight) - cover);
+      // A bar pinned to the edge of the screen takes the pointer's edge zone: the page does not scroll under it (it may scroll itself).
+      const held = opts.current.away?.hover?.(s.px, s.py) ?? false;
+      if (d && scroller && !held) {
         // Only a list that really moved needs its slot read again: a pointer held in the edge zone of a list that is already at its end scrolls nothing.
         const was = scroller.scrollTop;
         applyScrollDelta(scroller, d);
@@ -206,6 +265,7 @@ export function useReorderGesture(options: ReorderOptions) {
       document.body.style.userSelect = 'none';
       window.getSelection()?.removeAllRanges();
       scroller = findScrollParent(opts.current.getContainer());
+      opts.current.away?.begin?.(s.i, { w: s.w, h: s.h });
       settle();
       publish();
       window.addEventListener('scroll', onScroll, { capture: true, passive: true });
@@ -249,7 +309,11 @@ export function useReorderGesture(options: ReorderOptions) {
       suppressClick.current = true; // the click that follows the release must not count as a tap on the item
       window.setTimeout(() => (suppressClick.current = false), 60);
       setDrag(null);
-      if (drop && s.to !== s.i) {
+      const hit = drop ? s.hit : null;
+      opts.current.away?.end?.();
+      if (hit !== null) {
+        opts.current.away!.drop(s.i, hit);
+      } else if (drop && s.to !== s.i) {
         opts.current.onMove(s.i, s.to, 'drag');
         setAnnounce(opts.current.describeMove(s.to + 1, count));
       }
@@ -291,6 +355,7 @@ export function useReorderGesture(options: ReorderOptions) {
   const { count } = options;
   const from = drag?.from;
   const to = drag?.to;
+  // (An item that is away from the list keeps its place in this order: its element stays mounted, the list only hides it.)
   const order = useMemo(() => {
     const list = Array.from({ length: count }, (_, i) => i);
     return from === undefined || to === undefined ? list : moveItem(list, from, to);
