@@ -5,20 +5,26 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { PhotoCategory } from '@/features/specialties/catalog';
 import { PHONE_QUERY, objectUrl, useMediaQuery } from '@/lib/hooks';
 import { cx } from '@/ui/primitives';
-import { useReorderGesture } from '@/ui/useReorderGesture';
+import { useReorderGesture, type AwayOptions } from '@/ui/useReorderGesture';
 import { PhotoActionsSheet } from './PhotoActionsSheet';
 import { PhotoCard } from './PhotoCard';
 import { PhotoTile } from './PhotoTile';
+import { useDropValue, useDropZones, type DropHit } from './photoDrop';
 
 /**
  * The tiles of one category. Hold a tile and drag (touch: after a short hold, so a swipe still scrolls the page; mouse: drag at once)
  * to change its place among the photos of this category; Alt+Arrow does the same from the keyboard. The tile floats under the
  * pointer, a dashed slot shows where it would land and the others make room.
  *
+ * Inside a photos page (`DropZones` in context) a tile can also be dropped on ANOTHER category (see `photoDrop.ts`). Then this grid plays
+ * both parts: as the origin it closes the gap the tile leaves, as a target it draws a dashed slot of its own at the place the photo
+ * would take, and the tiles make room around it. Used on its own (no zones) it behaves exactly as before.
+ *
  * On a phone (below 768px) the tiles are small squares, three or more to a row, with the marks of the photo on them and nothing else:
  * a tap opens the photo's actions panel (`PhotoActionsSheet`). From 768px up the wide tile with its own buttons is used.
  */
 export function PhotoGrid({
+  category = '',
   list,
   c,
   cats,
@@ -30,6 +36,8 @@ export function PhotoGrid({
   onBeforeAfter,
   onReorder,
 }: {
+  /** The category these photos are in (the other grids of a photos page are told apart by it; a grid used on its own needs none). */
+  category?: string;
   list: PhotoRecord[];
   c: CaseRecord;
   cats: PhotoCategory[];
@@ -48,6 +56,30 @@ export function PhotoGrid({
   const els = useRef<(HTMLDivElement | null)[]>([]);
   const refocus = useRef<string | null>(null);
   const phone = useMediaQuery(PHONE_QUERY);
+  const zones = useDropZones();
+  const listRef = useRef(list);
+  listRef.current = list;
+  const slotRef = useRef<HTMLDivElement>(null);
+  // As a target: the slot a photo dragged from another category would take here (-1: none), and its height. Both are primitives, so
+  // this grid is redrawn only when ITS slot changes; the memoised tiles are not redrawn at all.
+  const slot = useDropValue(zones, (s) => (s.over?.via === 'grid' && s.over.category === category ? s.over.slot : -1), -1);
+  const slotH = useDropValue(zones, (s) => (s.over?.via === 'grid' && s.over.category === category ? (s.drag?.h ?? 0) : 0), 0);
+  useEffect(() => {
+    if (!zones) return;
+    zones.setGrid(category, { grid: () => gridRef.current, item: (i) => els.current[i] ?? null, placeholder: () => slotRef.current, count: () => listRef.current.length });
+    return () => zones.setGrid(category, null);
+  }, [zones, category]);
+  const away = useMemo<AwayOptions<DropHit> | undefined>(
+    () =>
+      zones
+        ? {
+            ...zones.away,
+            begin: (from, size) => zones.begin(listRef.current[from]?.id ?? '', category, size),
+            drop: (from, hit) => zones.drop(listRef.current[from]?.id ?? '', hit),
+          }
+        : undefined,
+    [zones, category],
+  );
   /** The photo whose actions panel is open (phones only). */
   const [openId, setOpenId] = useState<string | null>(null);
   const select = useCallback((p: PhotoRecord) => setOpenId(p.id), []);
@@ -56,8 +88,9 @@ export function PhotoGrid({
   useEffect(() => {
     if (openId && !list.some((p) => p.id === openId)) setOpenId(null);
   }, [list, openId]);
-  const g = useReorderGesture({
+  const g = useReorderGesture<DropHit>({
     enabled: true,
+    away,
     count: list.length,
     getItem: (i) => els.current[i] ?? null,
     getContainer: () => gridRef.current,
@@ -91,43 +124,62 @@ export function PhotoGrid({
   }, [order]);
 
   const lifted = g.drag ? list[g.drag.from] : undefined;
+  // The tile that is dragged leaves the grid's flow when it is over another category (the gap closes), but its element stays: a touch
+  // drag keeps sending its events to the element it started on, and an element removed from the page would stop them.
+  const gone = g.drag?.away === true;
+  const tiles = g.order.map((i) => {
+    const p = list[i]!;
+    const isLifted = g.drag?.from === i;
+    return (
+      <div key={p.id} ref={places[i]!.ref} className={isLifted && gone ? 'absolute size-0 overflow-hidden' : 'relative'}>
+        {phone ? (
+          <PhotoTile p={p} c={c} flash={flashId === p.id} lifted={isLifted} handle={places[i]!.handle} onSelect={select} />
+        ) : (
+          <PhotoCard
+            p={p}
+            c={c}
+            cats={cats}
+            flash={flashId === p.id}
+            lifted={isLifted}
+            handle={places[i]!.handle}
+            canPair={canPair}
+            onOpen={onOpen}
+            onEdit={onEdit}
+            onEditPicture={onEditPicture}
+            onBeforeAfter={onBeforeAfter}
+          />
+        )}
+        {isLifted && !gone && (
+          <span
+            aria-hidden
+            className={cx('pointer-events-none absolute inset-0 border-2 border-dashed border-accent/60 bg-accent-soft/30', phone ? 'rounded-lg' : 'rounded-[var(--radius)]')}
+          />
+        )}
+      </div>
+    );
+  });
+  // A photo from another category is over this grid: its dashed slot, where it would land (the tiles make room around it).
+  if (slot >= 0) {
+    tiles.splice(
+      Math.min(slot, tiles.length),
+      0,
+      <div
+        key="drop-slot"
+        ref={slotRef}
+        aria-hidden
+        data-drop-slot
+        style={phone ? undefined : { height: slotH || undefined }}
+        className={cx('border-2 border-dashed border-accent/60 bg-accent-soft/30', phone ? 'aspect-square rounded-lg' : 'min-h-24 rounded-[var(--radius)]')}
+      />,
+    );
+  }
   return (
     <>
       <div
         ref={gridRef}
         className={cx('grid', phone ? 'grid-cols-3 gap-2 min-[480px]:grid-cols-4 min-[640px]:grid-cols-5' : 'grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-3')}
       >
-        {g.order.map((i) => {
-          const p = list[i]!;
-          const isLifted = g.drag?.from === i;
-          return (
-            <div key={p.id} ref={places[i]!.ref} className="relative">
-              {phone ? (
-                <PhotoTile p={p} c={c} flash={flashId === p.id} lifted={isLifted} handle={places[i]!.handle} onSelect={select} />
-              ) : (
-                <PhotoCard
-                  p={p}
-                  c={c}
-                  cats={cats}
-                  flash={flashId === p.id}
-                  lifted={isLifted}
-                  handle={places[i]!.handle}
-                  canPair={canPair}
-                  onOpen={onOpen}
-                  onEdit={onEdit}
-                  onEditPicture={onEditPicture}
-                  onBeforeAfter={onBeforeAfter}
-                />
-              )}
-              {isLifted && (
-                <span
-                  aria-hidden
-                  className={cx('pointer-events-none absolute inset-0 border-2 border-dashed border-accent/60 bg-accent-soft/30', phone ? 'rounded-lg' : 'rounded-[var(--radius)]')}
-                />
-              )}
-            </div>
-          );
-        })}
+        {tiles}
       </div>
       <div className="sr-only" aria-live="polite">
         {g.announce}

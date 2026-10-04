@@ -4,20 +4,32 @@ import { Camera, Check, ChevronDown, Columns2, ImagePlus, Sparkles, Upload } fro
 import { useEditor, getSpecialty } from '@/app/stores';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { addPhotos, recategorize, reorderPhotos } from '@/features/photos/service';
-import { reorderWithinCategory } from '@/features/photos/reorder';
+import { moveToCategory, reorderWithinCategory } from '@/features/photos/reorder';
 import type { PhotoRecord } from '@/domain/types';
-import { Badge, Button, Card, EmptyState, SectionTitle, cx, inputCls } from '@/ui/primitives';
+import { Button, Card, EmptyState, SectionTitle, cx } from '@/ui/primitives';
 import { useLightbox } from '@/ui/Lightbox';
 import { objectUrl, useMediaQuery } from '@/lib/hooks';
 import { CoverStrip } from './CoverStripCard';
 import { toast } from '@/ui/overlays';
-import { PhotoGrid } from './PhotoGrid';
+import { PhotoDropBar } from './PhotoDropBar';
+import { PhotoSection } from './PhotoSection';
+import { DropZones, DropZonesContext, type DropHit } from './photoDrop';
 
 // The editors are heavy (canvas drawing, handles, gestures) and only needed on request: they load as their own chunks.
 const EditorDialog = lazy(() => import('@/features/photos/editor/EditorDialog'));
 const BeforeAfterDialog = lazy(() => import('@/features/photos/editor/BeforeAfterDialog'));
 
 export function PhotosStep() {
+  // Where photos can be dropped while one is dragged (the other categories' grids, headers and the chip bar); one per page.
+  const [zones] = useState(() => new DropZones());
+  return (
+    <DropZonesContext.Provider value={zones}>
+      <PhotosStepBody zones={zones} />
+    </DropZonesContext.Provider>
+  );
+}
+
+function PhotosStepBody({ zones }: { zones: DropZones }) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const storedPhotos = useEditor((s) => s.photos);
@@ -35,6 +47,8 @@ export function PhotosStep() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [flashId, setFlashId] = useState<string | null>(null);
+  /** What a screen reader hears after a photo was dropped on another category. */
+  const [moveNote, setMoveNote] = useState('');
   const [editing, setEditing] = useState<PhotoRecord | null>(null);
   const [maker, setMaker] = useState<{ editing: PhotoRecord | null; leftId: string | null; rightId: string | null } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -110,14 +124,46 @@ export function PhotosStep() {
     }
   };
 
+  /**
+   * A photo was dropped on another category (`hit.slot`: its place among that category's photos). It goes the way a change of category
+   * always goes (`recategorize`, so the auto-sorter learns, with the same "learned" note), then the order is saved so it sits where it was
+   * dropped. The page shows the move at once; a failure says so and the page is read from the database again.
+   */
+  const moveAway = async (id: string, hit: DropHit) => {
+    const shown = photos.find((p) => p.id === id);
+    if (!shown || shown.category === hit.category) return;
+    const stored = storedPhotos.find((p) => p.id === id) ?? shown;
+    const ids = moveToCategory(photos, id, hit.category, hit.slot);
+    const place = new Map(ids.map((x, i) => [x, i]));
+    const members = ids.filter((x) => (x === id ? hit.category : photos.find((p) => p.id === x)?.category) === hit.category);
+    const label = cats.find((x) => x.id === hit.category)?.label ?? hit.category;
+    useEditor.setState((s) => ({ photos: s.photos.map((p) => ({ ...p, category: p.id === id ? hit.category : p.category, order: place.get(p.id) ?? p.order })).sort((a, b) => a.order - b.order) }));
+    try {
+      await recategorize(stored, hit.category, c.specialty);
+      await reorderPhotos(ids);
+      if (stored.autoCategory && stored.autoCategory !== hit.category) toast(t('photos.learned', { cat: label }));
+      setMoveNote(t('photos.movedTo', { cat: label, pos: members.indexOf(id) + 1, total: members.length }));
+    } catch (e) {
+      console.error('Could not move the photo to another category', e);
+      toast(t('common.somethingFailed'), { tone: 'error' });
+    } finally {
+      await useEditor.getState().refreshPhotos();
+    }
+  };
+  const moveAwayRef = useRef(moveAway);
+  useEffect(() => {
+    moveAwayRef.current = moveAway;
+    zones.mover = (id, hit) => void moveAwayRef.current(id, hit);
+  });
+
   const moveAll = async (list: PhotoRecord[], to: string) => {
     for (const p of list) await recategorize(p, to, c.specialty);
     await useEditor.getState().refreshPhotos();
   };
 
   const nonEmptyCats = cats.filter((cat) => photos.some((p) => p.category === cat.id));
-  /** The "hold and drag" hint is shown once, under the first category that has something to reorder. */
-  const hintCat = nonEmptyCats.find((cat) => photos.filter((p) => p.category === cat.id).length >= 2)?.id;
+  /** The "hold and drag" hint is shown once, under the first category, whenever there is something to drag: two photos, or a photo and somewhere else to put it. */
+  const hintCat = photos.length >= 2 || (photos.length >= 1 && cats.length > 1) ? nonEmptyCats[0]?.id : undefined;
 
   /** Scroll a photo's card into view and flash it, so the cover strip doubles as a table of contents. */
   const jumpTo = (id: string) => {
@@ -222,50 +268,24 @@ export function PhotosStep() {
             <EmptyState icon={<ImagePlus className="size-6" />} title={t('photos.empty')} body={t('photos.tips')} />
           ) : (
             <div className="flex flex-col gap-6">
-              {nonEmptyCats.map((cat) => {
-                const list = photos.filter((p) => p.category === cat.id).sort((a, b) => a.order - b.order);
-                return (
-                  <div key={cat.id}>
-                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-[14.5px] font-bold text-ink">{cat.label}</h3>
-                        <Badge>{list.length}</Badge>
-                      </div>
-                      <select
-                        value=""
-                        onChange={(e) => {
-                          if (e.target.value) void moveAll(list, e.target.value);
-                          e.target.value = '';
-                        }}
-                        aria-label={t('photos.moveAll')}
-                        className={cx(inputCls, 'h-8 !w-auto pe-7 text-[12.5px] pointer-coarse:h-11')}
-                      >
-                        <option value="">{t('photos.moveAll')}</option>
-                        {cats
-                          .filter((x) => x.id !== cat.id)
-                          .map((x) => (
-                            <option key={x.id} value={x.id}>
-                              {x.label}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-                    {cat.id === hintCat && <p className="-mt-1 mb-2.5 text-[12px] text-ink-3">{t('photos.reorderHint')}</p>}
-                    <PhotoGrid
-                      list={list}
-                      c={c}
-                      cats={cats}
-                      flashId={flashId}
-                      canPair={plain.length >= 2}
-                      onOpen={openPhoto}
-                      onEdit={startEdit}
-                      onEditPicture={setEditing}
-                      onBeforeAfter={startMaker}
-                      onReorder={(from, to) => void reorderIn(cat.id, from, to)}
-                    />
-                  </div>
-                );
-              })}
+              {nonEmptyCats.map((cat) => (
+                <PhotoSection
+                  key={cat.id}
+                  cat={cat}
+                  list={photos.filter((p) => p.category === cat.id).sort((a, b) => a.order - b.order)}
+                  c={c}
+                  cats={cats}
+                  flashId={flashId}
+                  canPair={plain.length >= 2}
+                  showHint={cat.id === hintCat}
+                  onOpen={openPhoto}
+                  onEdit={startEdit}
+                  onEditPicture={setEditing}
+                  onBeforeAfter={startMaker}
+                  onReorder={(category, from, to) => void reorderIn(category, from, to)}
+                  onMoveAll={(list, to) => void moveAll(list, to)}
+                />
+              ))}
             </div>
           )}
         </div>
@@ -325,6 +345,11 @@ export function PhotosStep() {
           />
         )}
       </Suspense>
+      {/* After the grids' own live regions: a drop on another category is announced here (the grid it came from may be gone by then). */}
+      <div className="sr-only" aria-live="polite">
+        {moveNote}
+      </div>
+      <PhotoDropBar cats={cats} />
     </div>
   );
 }
