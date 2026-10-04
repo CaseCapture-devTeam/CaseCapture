@@ -1067,3 +1067,26 @@ describe('R7: a newer case in Drive decides what the pictures are', () => {
     expect(provider.calls.filter((c) => c.startsWith('putPhoto:c1/'))).toEqual([]);
   });
 });
+
+describe('S5: a re-send that is not allowed leaves the case waiting and says so', () => {
+  it('after the hourly cap the case is NOT marked as backed up, the picture is not sent again, and the dentist is told some cases could not be backed up', async () => {
+    await seed();
+    await engine.runPass();
+    for (let i = 0; i < 3; i++) {
+      await db.cases.update('c1', { updatedAt: 9000 + i });
+      provider.putCaseExtra.push({ missing: ['c1-p1'] });
+      await engine.runPass(); // reported missing: allowed (1st to 3rd time this hour)
+      await engine.runPass(); // the picture goes up again and the case is stamped
+      expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(9000 + i);
+    }
+    await db.cases.update('c1', { updatedAt: 9100 });
+    provider.putCaseExtra.push({ missing: ['c1-p1'] });
+    provider.calls.length = 0;
+    await engine.runPass(); // the fourth time within the hour: not allowed
+    expect(provider.calls.filter((c) => c.startsWith('putPhoto:c1/'))).toEqual([]);
+    expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(9002); // NOT stamped for 9100
+    expect((await db.photos.get('c1-p1'))!.driveFileId).toBe('file-c1-p1-full'); // untouched
+    expect(last().lastError).toBe('some_cases_failed');
+    expect(last().pending).toBeGreaterThan(0);
+  });
+});
