@@ -40,7 +40,7 @@ export interface DriveAuthRecord {
 
 /** What the page that Google sends the dentist back to ends up with. */
 export type ConnectOutcome =
-  | { kind: 'ok'; returnTo: string; email: string | null }
+  | { kind: 'ok'; returnTo: string; email: string | null; intent?: ConnectIntent | null }
   | { kind: 'denied' }
   | { kind: 'state_mismatch' }
   | { kind: 'no_refresh' }
@@ -48,12 +48,16 @@ export type ConnectOutcome =
   | { kind: 'offline' }
   | { kind: 'error'; code: string };
 
+/** Why the dentist is connecting: `mirror` = from the "Your cases are in your Google Drive" dialog (the cases are brought here without a further question). */
+export type ConnectIntent = 'mirror';
+
 interface PendingConnect {
   state: string;
   verifier: string;
   returnTo: string;
   userId: string | null;
   at: number;
+  intent?: ConnectIntent;
 }
 
 export interface AuthDeps {
@@ -70,6 +74,8 @@ export interface AuthDeps {
   userId: () => string | null;
   random: (n: number) => Uint8Array;
   email: (accessToken: string) => Promise<string | null>;
+  /** The Google e-mail this dentist's account already backs up to (the hint from the server), so Google can pick that account. */
+  loginHint?: () => string | null;
 }
 
 /* ------------------------------ PKCE helpers ------------------------------ */
@@ -86,7 +92,7 @@ export async function pkceChallenge(verifier: string): Promise<string> {
   return base64url(new Uint8Array(digest));
 }
 
-export function buildAuthUrl(o: { clientId: string; redirectUri: string; state: string; challenge: string }): string {
+export function buildAuthUrl(o: { clientId: string; redirectUri: string; state: string; challenge: string; loginHint?: string | null }): string {
   const p = new URLSearchParams({
     client_id: o.clientId,
     redirect_uri: o.redirectUri,
@@ -99,6 +105,8 @@ export function buildAuthUrl(o: { clientId: string; redirectUri: string; state: 
     code_challenge: o.challenge,
     code_challenge_method: 'S256',
   });
+  // Tells Google which account to pre-select (the one the dentist's cases are in). A hint only: the dentist can still pick another one.
+  if (o.loginHint) p.set('login_hint', o.loginHint);
   return `${GOOGLE_AUTH_URL}?${p}`;
 }
 
@@ -121,12 +129,13 @@ export function createDriveAuth(deps: AuthDeps) {
     readRecord,
 
     /** Leaves for Google. Resolves only if the navigation did not happen (tests); in a browser the page is replaced. */
-    async startConnect(clientId: string, returnTo?: string): Promise<string> {
+    async startConnect(clientId: string, returnTo?: string, opts: { intent?: ConnectIntent; loginHint?: string | null } = {}): Promise<string> {
       const verifier = base64url(deps.random(32));
       const state = base64url(deps.random(16));
-      const pending: PendingConnect = { state, verifier, returnTo: safeReturnTo(returnTo ?? deps.here()), userId: deps.userId(), at: deps.now() };
+      const pending: PendingConnect = { state, verifier, returnTo: safeReturnTo(returnTo ?? deps.here()), userId: deps.userId(), at: deps.now(), ...(opts.intent ? { intent: opts.intent } : {}) };
       deps.session.setItem(OAUTH_SESSION_KEY, JSON.stringify(pending));
-      const url = buildAuthUrl({ clientId, redirectUri: `${deps.origin()}${DRIVE_REDIRECT_PATH}`, state, challenge: await pkceChallenge(verifier) });
+      const loginHint = opts.loginHint === undefined ? (deps.loginHint?.() ?? null) : opts.loginHint;
+      const url = buildAuthUrl({ clientId, redirectUri: `${deps.origin()}${DRIVE_REDIRECT_PATH}`, state, challenge: await pkceChallenge(verifier), loginHint });
       deps.navigate(url);
       return url;
     },
@@ -169,7 +178,7 @@ export function createDriveAuth(deps: AuthDeps) {
         connectedAt: deps.now(),
       };
       await deps.kv.set(AUTH_KEY, record);
-      return { kind: 'ok', returnTo: pending.returnTo, email };
+      return { kind: 'ok', returnTo: pending.returnTo, email, intent: pending.intent === 'mirror' ? 'mirror' : null };
     },
 
     /**
@@ -243,4 +252,5 @@ export const driveAuth: DriveAuth = createDriveAuth({
   userId: () => useSession.getState().user?.id ?? null,
   random: (n) => crypto.getRandomValues(new Uint8Array(n)),
   email: (token) => fetchDriveAccountEmail(token),
+  loginHint: () => useSession.getState().user?.driveAccountHint?.trim() || null,
 });

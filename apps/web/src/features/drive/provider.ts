@@ -1,3 +1,5 @@
+import type { OutputFormat } from '@/domain/types';
+
 /**
  * The backup "provider": where a copy of the dentist's data goes. Today that is the dentist's own Google Drive
  * (`google.ts`); the engine only knows this interface, so another place (OneDrive, a folder on disk) could be added later.
@@ -210,6 +212,27 @@ export interface ExportProvider {
   saveExport(req: SaveExportRequest): Promise<SaveExportResult>;
   /** The link to the case's folder in Drive, or null when there is none (never saved, or the dentist deleted it). Creates nothing. */
   getExportFolderLink(caseId: string): Promise<string | null>;
+  /** The case's folder (found by its tag, so it works for a case restored from Drive too), or null when there is none. Creates nothing. */
+  getCaseFolder(caseId: string): Promise<{ id: string; link: string } | null>;
+  /** The files exported for this case that are in Drive (the main files and the "keep both" copies), newest first. Empty when there are none. */
+  listExports(caseId: string): Promise<DriveExportFile[]>;
+  /** The content of one exported file (only a file made by an export of this app; anything else is `NotFound`). */
+  downloadExport(fileId: string): Promise<Blob>;
+}
+
+/** One exported file as it is in the dentist's Drive. */
+export interface DriveExportFile {
+  fileId: string;
+  name: string;
+  format: OutputFormat;
+  /** A "keep both" copy next to the main file (an older copy). */
+  copy: boolean;
+  /** When Drive says it last changed (ms). */
+  modifiedAt: number;
+  /** Bytes, when Drive says. */
+  size: number | null;
+  /** Opens the file in Google Drive. */
+  webViewLink: string | null;
 }
 
 /* ------------------------------ typed errors ------------------------------ */

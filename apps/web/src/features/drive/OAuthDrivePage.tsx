@@ -4,13 +4,23 @@ import { useTranslation } from 'react-i18next';
 import { CloudAlert, LoaderCircle } from 'lucide-react';
 import { Button, Card } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
-import { driveAuth, type ConnectOutcome } from './auth';
+import { useSession } from '@/features/auth/session';
+import { driveAuth, type ConnectIntent, type ConnectOutcome } from './auth';
+import { driveHint, sameEmail } from './account';
 import { afterDriveConnected } from './lifecycle';
 import { useDrive } from './store';
 
-type View = { kind: 'working' } | Exclude<ConnectOutcome, { kind: 'ok' }>;
+/** The dentist connected a Google account that is not the one their cases are in: they choose which one counts. */
+interface WrongAccount {
+  kind: 'wrong_account';
+  email: string;
+  hint: string;
+  returnTo: string;
+  intent: ConnectIntent | null;
+}
+type View = { kind: 'working' } | WrongAccount | Exclude<ConnectOutcome, { kind: 'ok' }>;
 
-const TEXT: Record<Exclude<View['kind'], 'working'>, [title: string, body: string, retry: boolean]> = {
+const TEXT: Record<Exclude<View['kind'], 'working' | 'wrong_account'>, [title: string, body: string, retry: boolean]> = {
   denied: ['drive.oauth.deniedTitle', 'drive.oauth.deniedBody', true],
   state_mismatch: ['drive.oauth.expiredTitle', 'drive.oauth.expiredBody', true],
   no_refresh: ['drive.oauth.noRefreshTitle', 'drive.oauth.noRefreshBody', true],
@@ -41,11 +51,42 @@ export default function OAuthDrivePage() {
         setView(outcome);
         return;
       }
-      await afterDriveConnected(outcome.email);
-      toast(t('drive.oauth.done'), { tone: 'ok' });
-      nav(outcome.returnTo, { replace: true });
+      // The account already says which Google account its cases are in: a different one is the dentist's call, and nothing starts before they make it.
+      const hint = driveHint(useSession.getState().user);
+      if (hint && outcome.email && !sameEmail(hint, outcome.email)) {
+        setView({ kind: 'wrong_account', email: outcome.email, hint, returnTo: outcome.returnTo, intent: outcome.intent ?? null });
+        return;
+      }
+      await finish(outcome.email, outcome.returnTo, outcome.intent === 'mirror');
     })().catch(() => setView({ kind: 'error', code: 'unknown' }));
-  }, [nav, t]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once (see `started`)
+  }, []);
+
+  /** Start the backup. `restore`: the dentist asked for their cases in "Your cases are in your Google Drive", so they come in without another question. */
+  const finish = async (email: string | null, returnTo: string, restore: boolean) => {
+    await afterDriveConnected(email, { restore });
+    toast(t('drive.oauth.done'), { tone: 'ok' });
+    nav(returnTo, { replace: true });
+  };
+
+  /** "Use {{hint}}": forget this connection and go to Google again, with the account of the cases pre-selected. */
+  const chooseHint = async (w: WrongAccount) => {
+    try {
+      await driveAuth.disconnect();
+      await useDrive.getState().connect(w.returnTo, w.intent ? { intent: w.intent } : undefined);
+    } catch {
+      setView({ kind: 'error', code: 'unknown' });
+    }
+  };
+
+  /** "Keep {{email}}": this account counts from now on (the connection tells the account the new e-mail). */
+  const keepEmail = async (w: WrongAccount) => {
+    try {
+      await finish(w.email, w.returnTo, false);
+    } catch {
+      setView({ kind: 'error', code: 'unknown' });
+    }
+  };
 
   const retry = async () => {
     try {
@@ -62,6 +103,26 @@ export default function OAuthDrivePage() {
           <>
             <LoaderCircle className="mx-auto size-8 animate-spin text-accent-text motion-reduce:animate-none" aria-hidden />
             <h1 className="mt-4 text-[17px] font-semibold text-ink">{t('drive.oauth.working')}</h1>
+          </>
+        ) : view.kind === 'wrong_account' ? (
+          <>
+            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-warn-soft text-warn">
+              <CloudAlert className="size-6" aria-hidden />
+            </span>
+            <h1 className="mt-4 text-[18px] font-bold text-ink">{t('drive.mirror.wrongTitle')}</h1>
+            <p className="mx-auto mt-1.5 max-w-sm text-[14px] leading-relaxed text-ink-3">{t('drive.mirror.wrongBody')}</p>
+            <div className="mt-5 flex flex-col justify-center gap-2 sm:flex-row" data-drive-wrong-account>
+              <Button variant="secondary" size="lg" className="max-w-full" onClick={() => void keepEmail(view)} data-drive-keep>
+                <span className="truncate" dir="auto">
+                  {t('drive.mirror.keepEmail', { email: view.email })}
+                </span>
+              </Button>
+              <Button variant="primary" size="lg" className="max-w-full" onClick={() => void chooseHint(view)} data-drive-use-hint>
+                <span className="truncate" dir="auto">
+                  {t('drive.mirror.useHint', { hint: view.hint })}
+                </span>
+              </Button>
+            </div>
           </>
         ) : (
           <>

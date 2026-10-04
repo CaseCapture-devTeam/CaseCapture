@@ -117,6 +117,41 @@ describe('startConnect', () => {
   it('builds the address from plain parts', () => {
     const u = buildAuthUrl({ clientId: 'c', redirectUri: 'https://x/oauth/drive', state: 's', challenge: 'ch' });
     expect(u.startsWith(`${GOOGLE_AUTH_URL}?`)).toBe(true);
+    expect(new URL(u).searchParams.has('login_hint')).toBe(false);
+  });
+
+  it('tells Google which account to pick (login_hint) when it is given, and not otherwise', () => {
+    const base = { clientId: 'c', redirectUri: 'https://x/oauth/drive', state: 's', challenge: 'ch' };
+    expect(new URL(buildAuthUrl({ ...base, loginHint: 'dr@example.com' })).searchParams.get('login_hint')).toBe('dr@example.com');
+    expect(new URL(buildAuthUrl({ ...base, loginHint: null })).searchParams.has('login_hint')).toBe(false);
+  });
+
+  it("every connect uses the account's Google e-mail (the hint from the server) as the login hint", async () => {
+    const { auth, navigated } = setup({ loginHint: () => 'cases@example.com' });
+    await auth.startConnect('client-123');
+    expect(new URL(navigated[0]!).searchParams.get('login_hint')).toBe('cases@example.com');
+    // An account with no hint sends none; an explicit hint (or none) wins over the default.
+    const none = setup({ loginHint: () => null });
+    await none.auth.startConnect('client-123');
+    expect(new URL(none.navigated[0]!).searchParams.has('login_hint')).toBe(false);
+    await auth.startConnect('client-123', undefined, { loginHint: 'other@example.com' });
+    expect(new URL(navigated[1]!).searchParams.get('login_hint')).toBe('other@example.com');
+    await auth.startConnect('client-123', undefined, { loginHint: null });
+    expect(new URL(navigated[2]!).searchParams.has('login_hint')).toBe(false);
+  });
+
+  it('remembers why the dentist is connecting through the redirect (intent mirror), and returns it with the outcome', async () => {
+    const ctx = setup();
+    await ctx.auth.startConnect('client-123', '/', { intent: 'mirror' });
+    expect(JSON.parse(ctx.session.getItem(OAUTH_SESSION_KEY)!).intent).toBe('mirror');
+    const s = stored(ctx.session);
+    const out = await ctx.auth.completeConnect(`?code=c&state=${s.state}`);
+    expect(out).toMatchObject({ kind: 'ok', intent: 'mirror', email: 'dr@example.com' });
+    // A plain connect carries no intent.
+    const plain = setup();
+    await plain.auth.startConnect('client-123');
+    expect(JSON.parse(plain.session.getItem(OAUTH_SESSION_KEY)!).intent).toBeUndefined();
+    expect(await plain.auth.completeConnect(`?code=c&state=${stored(plain.session).state}`)).toMatchObject({ kind: 'ok', intent: null });
   });
 });
 
@@ -138,7 +173,7 @@ describe('completeConnect', () => {
   it('swaps the code through our server, saves the tokens ONLY in the per-user kv, and returns where the dentist was', async () => {
     const { auth, session, tokenCalls, state, verifier } = await started();
     const out = await auth.completeConnect(`?code=4%2F0abc&state=${state}`);
-    expect(out).toEqual({ kind: 'ok', returnTo: '/cases/abc/photos?x=1#top', email: 'dr@example.com' });
+    expect(out).toEqual({ kind: 'ok', returnTo: '/cases/abc/photos?x=1#top', email: 'dr@example.com', intent: null });
     expect(tokenCalls).toEqual([{ grant: 'code', code: '4/0abc', codeVerifier: verifier, redirectUri: 'https://app.test/oauth/drive' }]);
 
     const rec = (await db.kv.get(AUTH_KEY))!.value as DriveAuthRecord;

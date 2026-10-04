@@ -25,6 +25,7 @@ import { celebrate } from '@/features/engagement/celebrate';
 import { ProtectCard } from '@/features/drive/ProtectCard';
 import { useDriveAvailable } from '@/features/drive/available';
 import { recordDismissal, shouldShowHomeOffer, useOfferState } from '@/features/drive/offer';
+import { useAccountUsesDrive } from '@/features/drive/account';
 import { isConnectedStatus, useDrive } from '@/features/drive/store';
 import { useFirstRunStory } from '@/features/howItWorks/autoShow';
 
@@ -48,6 +49,7 @@ export function Dashboard() {
   const driveReady = useDrive((s) => s.ready);
   const driveConnected = isConnectedStatus(driveStatus);
   const offer = useOfferState();
+  const accountUsesDrive = useAccountUsesDrive();
 
   const data = useLiveQuery(async () => {
     const cases = (await db.cases.orderBy('updatedAt').reverse().toArray()).filter((c) => !c.deletedAt);
@@ -107,7 +109,7 @@ export function Dashboard() {
   // "Protect your cases": a gentle offer to connect Google Drive, after the third case or the first export. The shared rules in
   // drive/offer.ts keep it away for 14 days after "Not now" and stop it after the third one.
   const showProtect =
-    !!offer && !!data && shouldShowHomeOffer({ available: driveOn, ready: driveReady, status: driveStatus, state: offer, now: Date.now(), caseCount: cases.length, exportedCount: data.exported });
+    !!offer && !!data && shouldShowHomeOffer({ available: driveOn, ready: driveReady, status: driveStatus, state: offer, now: Date.now(), caseCount: cases.length, exportedCount: data.exported, accountUsesDrive });
   const dismissProtect = () => void recordDismissal();
   const openStep = (step: ChecklistStep) => {
     const path = stepPath(step);

@@ -8,6 +8,7 @@ import { metaStore } from '@/storage/metaDb';
 import { api, isApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
 import { DriveWelcomeOffer } from '@/features/drive/WelcomeOffer';
+import { accountUsesDrive } from '@/features/drive/account';
 import { ProfileFields } from './ProfileForm';
 import { buildProfileInput, profilePromptKey, profileToForm, shouldAskProfile, validateProfile, type ProfileForm } from './profileLogic';
 
@@ -51,9 +52,10 @@ export function ProfileDialog() {
 
   const remember = useCallback(async () => {
     setDone(true);
-    setOfferNext(true);
+    // An account that already backs up to Google Drive is asked by "Your cases are in your Google Drive" instead (never twice).
+    setOfferNext(!accountUsesDrive(user));
     if (userId) await metaStore.kvSet(profilePromptKey(userId), true).catch(() => undefined);
-  }, [userId]);
+  }, [userId, user]);
 
   const skip = () => void remember();
 

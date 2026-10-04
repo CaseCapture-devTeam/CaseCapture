@@ -9,6 +9,7 @@ import {
   EyeOff,
   Eye,
   FileDown,
+  Files,
   FileText,
   FolderOpen,
   Globe,
@@ -35,7 +36,9 @@ import { QuotaChip } from '@/features/sync/QuotaChip';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { useDriveExport } from '@/features/drive/ExportToDrive';
-import { exportsReadyNow, folderUrl, loadExportRecord, useExportRecords } from '@/features/drive/exports';
+import { ensureCaseFolder, exportsReadyNow, folderUrl, loadExportRecord, useExportRecords } from '@/features/drive/exports';
+import { DriveFilesDialog } from '@/features/drive/DriveFiles';
+import { isConnectedStatus, useDrive } from '@/features/drive/store';
 import { useDriveAvailable } from '@/features/drive/available';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { resolveOutput, useDesignAccess, watermarkFor, type DesignKey } from '@/features/content/access';
@@ -113,6 +116,9 @@ export function ExportStep() {
   const driveRecord = useExportRecords((s) => s.records[c.id] ?? null);
   // The case's folder in Drive: where its files were saved, or (without a save yet) where its backup is.
   const driveFolderLink = driveRecord?.folderLink ?? (c.driveFolderId ? folderUrl(c.driveFolderId) : null);
+  // "Files in Google Drive": the files exported for this case that are in Drive, whichever device made them.
+  const driveConnected = useDrive((s) => isConnectedStatus(s.status));
+  const [driveFilesOpen, setDriveFilesOpen] = useState(false);
   // The files were kept while the dentist went to Google to connect Drive, and are back.
   const [restoredFiles, setRestoredFiles] = useState(false);
   // What the case looked like when the files on screen were made (to say "made before your last changes"), and whether the device could keep them.
@@ -486,6 +492,11 @@ export function ExportStep() {
       live = false;
     };
   }, [c.id]);
+
+  // A case restored from Drive has no folder remembered here: look it up once Drive is connected (Open Drive folder then works on this device too).
+  useEffect(() => {
+    if (driveConnected) void loadExportRecord(c.id).then(() => ensureCaseFolder({ id: c.id, driveFolderId: null }));
+  }, [c.id, driveConnected]);
 
   // The files on screen were made before the case's latest changes (a photo, the plan, the style...).
   // (worked out only while files are on screen: it reads the whole case)
@@ -894,11 +905,21 @@ export function ExportStep() {
             <InviteChip />
           </div>
           {/* This case already has a folder in Google Drive from an earlier save. */}
-          {driveAvailable && driveFolderLink && !results && (
-            <Button variant="ghost" className="self-center" icon={<FolderOpen className="size-4" aria-hidden />} onClick={() => openDriveFolder(driveFolderLink)}>
-              {t('drive.export.openFolderItem')}
-            </Button>
+          {driveAvailable && (driveFolderLink || driveConnected) && !results && (
+            <div className="flex flex-wrap items-center justify-center gap-1 self-center">
+              {driveFolderLink && (
+                <Button variant="ghost" icon={<FolderOpen className="size-4" aria-hidden />} onClick={() => openDriveFolder(driveFolderLink)}>
+                  {t('drive.export.openFolderItem')}
+                </Button>
+              )}
+              {driveConnected && (
+                <Button variant="ghost" icon={<Files className="size-4" aria-hidden />} onClick={() => setDriveFilesOpen(true)} data-drive-files-open>
+                  {t('drive.files.button')}
+                </Button>
+              )}
+            </div>
           )}
+          {driveAvailable && driveConnected && <DriveFilesDialog caseId={c.id} open={driveFilesOpen} onOpenChange={setDriveFilesOpen} />}
 
           {makeError && (
             <Card className="border-warn/30 bg-warn-soft p-4" role="alert" data-testid="make-error">

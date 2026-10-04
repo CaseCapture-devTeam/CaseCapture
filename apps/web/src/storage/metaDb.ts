@@ -18,6 +18,9 @@ export interface DeviceAccount {
   mainSpecialty?: string | null;
   clinicType?: ClinicType | null;
   marketingOptIn?: boolean;
+  /** The account backs up to Google Drive (hint from the server): when it was last confirmed (ISO) and which Google e-mail. */
+  driveConnectedAt?: string | null;
+  driveAccountHint?: string | null;
   /** Signed licence card (JWT). `null` after a "keep my data" log-out: the data stays, the licence goes. */
   licenceToken: string | null;
   /** Newest server clock this device has seen (ms epoch) — used to catch a clock set backwards. */

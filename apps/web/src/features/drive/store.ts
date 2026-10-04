@@ -53,10 +53,10 @@ export interface DriveState {
   restoreUnreadable: number;
   /** How the last "Sync now" ended (null until the dentist presses it, and again after a disconnect). */
   lastSync: DriveSyncResult | null;
-  /** Go to Google to connect (leaves the page; the dentist comes back to where they were). */
-  connect: (returnTo?: string) => Promise<void>;
-  /** Stop backing up. Files already in Drive stay there. */
-  disconnect: () => Promise<void>;
+  /** Go to Google to connect (leaves the page; the dentist comes back to where they were). `intent: 'mirror'`: the cases are brought here as soon as it is connected. */
+  connect: (returnTo?: string, opts?: { intent?: 'mirror' }) => Promise<void>;
+  /** Stop backing up. Files already in Drive stay there. `forgetAccount`: the account also stops telling the dentist's other devices to connect. */
+  disconnect: (opts?: { forgetAccount?: boolean }) => Promise<void>;
   /** Run a backup pass now. */
   backupNow: () => Promise<void>;
   /** "Restore from Google Drive": bring in every case that is new or newer. Resolves with what happened (undefined when not connected). */
@@ -85,8 +85,8 @@ export const DRIVE_IDLE = {
 // The actions live in the lifecycle module (it owns the engine); it is loaded on demand so this file stays free of cycles.
 export const useDrive = create<DriveState>(() => ({
   ...DRIVE_IDLE,
-  connect: async (returnTo) => (await import('./lifecycle')).connectDrive(returnTo),
-  disconnect: async () => (await import('./lifecycle')).disconnectDrive(),
+  connect: async (returnTo, opts) => (await import('./lifecycle')).connectDrive(returnTo, opts),
+  disconnect: async (opts) => (await import('./lifecycle')).disconnectDrive(opts),
   backupNow: async () => (await import('./lifecycle')).backupNowDrive(),
   restoreNow: async () => (await import('./lifecycle')).restoreNowDrive(),
   syncNow: async () => (await import('./lifecycle')).syncNowDrive(),

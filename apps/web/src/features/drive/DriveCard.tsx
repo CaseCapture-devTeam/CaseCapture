@@ -3,10 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { ChevronRight, CloudCheck, CloudDownload, CloudOff, CloudUpload, FolderOpen, Info, LoaderCircle, RefreshCw, ShieldCheck, TriangleAlert, Unplug } from 'lucide-react';
 import { useSettings } from '@/app/stores';
 import { Button, Card, SectionTitle, Switch, cx } from '@/ui/primitives';
-import { confirmDialog, toast } from '@/ui/overlays';
+import { confirmDialogWithOption, toast } from '@/ui/overlays';
 import { useRelativeTime, useTick } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { useDriveAvailable } from './available';
+import { useAccountUsesDrive } from './account';
 import { DriveDevices } from './DriveDevices';
 import { DriveSelfCheck } from './DriveSelfCheck';
 import { loadExportsRootLink, useExportRecords } from './exports';
@@ -32,6 +33,7 @@ export function DriveCard() {
   const disconnect = useDrive((s) => s.disconnect);
   const backupNow = useDrive((s) => s.backupNow);
   const restoreNow = useDrive((s) => s.restoreNow);
+  const accountUsesDrive = useAccountUsesDrive();
   const [busy, setBusy] = useState<'connect' | 'disconnect' | 'backup' | 'restore' | null>(null);
   const saveExports = useSettings((s) => s.driveSaveExports);
   const exportsLink = useExportRecords((s) => s.rootLink);
@@ -68,15 +70,17 @@ export function DriveCard() {
   const onDisconnect = async () => {
     // Photos that are still small previews can only be completed from Drive: say so before the connection is removed.
     const previews = await countPendingPhotos();
-    const ok = await confirmDialog({
+    // The account keeps saying "backs up to Google Drive" (so the dentist's other devices keep offering to connect) unless this box is ticked.
+    const { ok, checked } = await confirmDialogWithOption({
       title: t('drive.disconnectTitle'),
       body: previews > 0 ? `${t('drive.disconnectBody')} ${t('drive.restore.disconnectPhotos', { count: previews })}` : t('drive.disconnectBody'),
       confirmLabel: t('drive.disconnect'),
       danger: true,
+      option: accountUsesDrive ? { label: t('drive.mirror.forgetOption') } : undefined,
     });
     if (!ok) return;
     await run('disconnect', async () => {
-      await disconnect();
+      await disconnect({ forgetAccount: checked });
       toast(t('drive.disconnectDone'), { tone: 'ok' });
     });
   };

@@ -1,0 +1,204 @@
+import { describe, expect, it } from 'vitest';
+import type { PrefsChange } from '@casecapture/shared';
+import {
+  PREF_DEFAULTS,
+  adoptChangesSomething,
+  changesToPush,
+  cleanPref,
+  dirtyTimes,
+  emptyMeta,
+  markDirty,
+  markLogoDirty,
+  planLogo,
+  planPull,
+  settle,
+  type LocalPrefs,
+  type MirrorMeta,
+  type ServerPrefs,
+} from './merge';
+
+const NOW = 1_000_000_000;
+const freshDevice: LocalPrefs = { ...PREF_DEFAULTS };
+const server = (rows: Record<string, { value: unknown; at: number }>): ServerPrefs => rows as ServerPrefs;
+
+describe('planPull: a fresh device', () => {
+  it('never uploads defaults over the account: nothing is pushed, the account\'s values are adopted', () => {
+    const plan = planPull(freshDevice, emptyMeta(), server({ doctor: { value: 'Dr Mona', at: 500 }, clinic: { value: 'Smile', at: 600 }, onboarded: { value: true, at: 700 } }), NOW);
+    expect(plan.push).toEqual([]);
+    expect(plan.adopt).toEqual({ doctor: 'Dr Mona', clinic: 'Smile', onboarded: true });
+    expect(plan.meta.keys.doctor).toEqual({ at: 500 });
+  });
+
+  it('with an EMPTY account, defaults are not seeded either', () => {
+    const plan = planPull(freshDevice, emptyMeta(), server({}), NOW);
+    expect(plan.push).toEqual([]);
+    expect(plan.adopt).toEqual({});
+  });
+
+  it('a key with the same value on both sides is only noted, not adopted', () => {
+    const plan = planPull({ ...freshDevice, doctor: 'Dr Mona' }, emptyMeta(), server({ doctor: { value: 'Dr Mona', at: 500 } }), NOW);
+    expect(plan.adopt).toEqual({});
+    expect(plan.meta.keys.doctor).toEqual({ at: 500 });
+  });
+});
+
+describe('planPull: seeding', () => {
+  it('seeds the account with a value the dentist actually chose here (not the default)', () => {
+    const local: LocalPrefs = { ...freshDevice, doctor: 'Dr Old', defaultFormats: ['pdf', 'pptx'], driveSyncMode: 'faster' };
+    const plan = planPull(local, emptyMeta(), server({}), NOW);
+    expect(plan.push).toEqual(['doctor', 'defaultFormats', 'driveSyncMode']);
+    expect(plan.meta.keys.doctor?.dirtySince).toBe(NOW);
+    expect(plan.adopt).toEqual({});
+  });
+
+  it('a language or tooth numbering that exists locally is seeded (they have no default), one that is missing is not', () => {
+    const withBoth = planPull({ ...freshDevice, lang: 'ar', toothNumbering: 'FDI' }, emptyMeta(), server({}), NOW);
+    expect(withBoth.push).toEqual(['lang', 'toothNumbering']);
+    const without = planPull(freshDevice, emptyMeta(), server({}), NOW);
+    expect(without.push).toEqual([]);
+  });
+
+  it('a language chosen on the login screen competes by time: it is pushed with its own age instead of losing', () => {
+    const plan = planPull({ ...freshDevice, lang: 'ar' }, emptyMeta(), server({ lang: { value: 'en', at: 5 } }), NOW, { lang: NOW - 60_000 });
+    expect(plan.push).toEqual(['lang']);
+    expect(plan.adopt).toEqual({});
+    expect(plan.meta.keys.lang?.dirtySince).toBe(NOW - 60_000);
+    const [change] = changesToPush(plan.meta, { ...freshDevice, lang: 'ar' }, NOW);
+    expect(change).toEqual({ key: 'lang', value: 'ar', agoMs: 60_000 });
+  });
+
+  it('a language WITHOUT a choice time loses to the account (it only came from the browser)', () => {
+    const plan = planPull({ ...freshDevice }, emptyMeta(), server({ lang: { value: 'ar', at: 5 } }), NOW);
+    expect(plan.adopt).toEqual({ lang: 'ar' });
+  });
+});
+
+describe('planPull: a device that already agreed once', () => {
+  const agreed: MirrorMeta = { keys: { doctor: { at: 100 }, clinic: { at: 100 } }, logoSha: null };
+
+  it('adopts a clean key whose server time is newer, ignores an older or equal one', () => {
+    const plan = planPull({ ...freshDevice, doctor: 'Dr A', clinic: 'C' }, agreed, server({ doctor: { value: 'Dr B', at: 200 }, clinic: { value: 'Other', at: 100 } }), NOW);
+    expect(plan.adopt).toEqual({ doctor: 'Dr B' });
+    expect(plan.meta.keys.doctor).toEqual({ at: 200 });
+    expect(plan.meta.keys.clinic).toEqual({ at: 100 });
+  });
+
+  it('a dirty key is pushed, never adopted, even when the server row is newer (the server decides when it receives it)', () => {
+    const dirty = markDirty(agreed, 'doctor', NOW - 5000);
+    const plan = planPull({ ...freshDevice, doctor: 'Dr local' }, dirty, server({ doctor: { value: 'Dr B', at: 999 } }), NOW);
+    expect(plan.adopt).toEqual({});
+    expect(plan.push).toEqual(['doctor']);
+    expect(plan.meta.keys.doctor?.dirtySince).toBe(NOW - 5000);
+  });
+});
+
+describe('changesToPush', () => {
+  it('sends every dirty key with its age, cleaned (trimmed, cut to length)', () => {
+    let meta = emptyMeta();
+    meta = markDirty(meta, 'doctor', NOW - 1500);
+    meta = markDirty(meta, 'clinic', NOW - 10);
+    const local: LocalPrefs = { ...freshDevice, doctor: '  Dr Mona  ', clinic: 'x'.repeat(200) };
+    const changes = changesToPush(meta, local, NOW);
+    expect(changes).toEqual([
+      { key: 'doctor', value: 'Dr Mona', agoMs: 1500 },
+      { key: 'clinic', value: 'x'.repeat(120), agoMs: 10 },
+    ]);
+  });
+
+  it('skips a key that cannot be valid and a key with no local value', () => {
+    let meta = markDirty(emptyMeta(), 'defaultSpecialty', NOW);
+    meta = markDirty(meta, 'toothNumbering', NOW);
+    const changes = changesToPush(meta, { ...freshDevice, defaultSpecialty: 'Not An Id!' }, NOW);
+    expect(changes).toEqual([]);
+  });
+
+  it('never claims a negative age, and caps the age at 30 days', () => {
+    let meta = markDirty(emptyMeta(), 'onboarded', NOW + 5000);
+    meta = markDirty(meta, 'driveSaveExports', NOW - 90 * 24 * 3600 * 1000);
+    const changes = changesToPush(meta, { ...freshDevice, onboarded: true, driveSaveExports: false }, NOW);
+    expect(changes.map((c) => c.agoMs)).toEqual([0, 30 * 24 * 3600 * 1000]);
+  });
+
+  it('cleanPref cuts and trims text and keeps 6 recent specialties', () => {
+    expect(cleanPref('doctor', ' ' + 'a'.repeat(100))).toBe('a'.repeat(80));
+    expect(cleanPref('recentSpecialties', ['orthodontics', 'endodontics', 'perio', 'resto', 'pedo', 'implant', 'tmd'])).toHaveLength(6);
+    expect(cleanPref('defaultFormats', ['pdf', 'pdf'])).toEqual(['pdf']);
+    expect(cleanPref('lang', 'fr')).toBeUndefined();
+  });
+});
+
+describe('settle: the server answered a push', () => {
+  const sent = (): PrefsChange[] => [
+    { key: 'doctor', value: 'Dr Mona', agoMs: 0 },
+    { key: 'clinic', value: 'Smile', agoMs: 0 },
+  ];
+
+  it('a win clears the dirty mark and records the server time', () => {
+    let meta = markDirty(emptyMeta(), 'doctor', NOW);
+    meta = markDirty(meta, 'clinic', NOW);
+    const times = dirtyTimes(meta, sent());
+    const result = settle(meta, sent(), times, server({ doctor: { value: 'Dr Mona', at: 900 }, clinic: { value: 'Smile', at: 900 } }));
+    expect(result.adopt).toEqual({});
+    expect(result.meta.keys.doctor).toEqual({ at: 900 });
+    expect(result.meta.keys.clinic).toEqual({ at: 900 });
+  });
+
+  it('a loss (another device was newer) adopts the winner', () => {
+    const meta = markDirty(emptyMeta(), 'doctor', NOW);
+    const times = dirtyTimes(meta, sent().slice(0, 1));
+    const result = settle(meta, sent().slice(0, 1), times, server({ doctor: { value: 'Dr Newer', at: 999 } }));
+    expect(result.adopt).toEqual({ doctor: 'Dr Newer' });
+    expect(result.meta.keys.doctor).toEqual({ at: 999 });
+  });
+
+  it('a key the dentist changed again while the push was in flight stays dirty and is not adopted over', () => {
+    const before = markDirty(emptyMeta(), 'doctor', NOW);
+    const times = dirtyTimes(before, sent().slice(0, 1));
+    const edited = markDirty(before, 'doctor', NOW + 700);
+    const result = settle(edited, sent().slice(0, 1), times, server({ doctor: { value: 'Dr Mona', at: 900 } }));
+    expect(result.adopt).toEqual({});
+    expect(result.meta.keys.doctor).toEqual({ at: 900, dirtySince: NOW + 700 });
+  });
+
+  it('a key the server did not answer stays dirty', () => {
+    const meta = markDirty(emptyMeta(), 'doctor', NOW);
+    const result = settle(meta, sent().slice(0, 1), dirtyTimes(meta, sent()), server({}));
+    expect(result.meta.keys.doctor?.dirtySince).toBe(NOW);
+  });
+});
+
+describe('adoptChangesSomething (when the old settings are copied to mirror.before)', () => {
+  it('is false for a fresh device (only defaults would be replaced) and true when a chosen value is replaced', () => {
+    expect(adoptChangesSomething(freshDevice, { doctor: 'Dr X' })).toBe(false);
+    expect(adoptChangesSomething({ ...freshDevice, doctor: 'Dr Old' }, { doctor: 'Dr X' })).toBe(true);
+    expect(adoptChangesSomething({ ...freshDevice, doctor: 'Dr X' }, { doctor: 'Dr X' })).toBe(false);
+  });
+});
+
+describe('planLogo', () => {
+  const sha = 'a'.repeat(64);
+  const srv = { sha256: sha, size: 10, at: 1 };
+  it('takes the account\'s logo on a device that never heard of one (the account wins), even if it holds a different one', () => {
+    expect(planLogo(false, emptyMeta(), srv)).toBe('download');
+    expect(planLogo(true, emptyMeta(), srv)).toBe('download');
+  });
+  it('does nothing when the fingerprints match', () => {
+    expect(planLogo(true, { keys: {}, logoSha: sha }, srv)).toBe('none');
+  });
+  it('takes a newer logo from another device', () => {
+    expect(planLogo(true, { keys: {}, logoSha: 'b'.repeat(64) }, srv)).toBe('download');
+  });
+  it('seeds the account with a logo it lacks, but never when the dentist has none', () => {
+    expect(planLogo(true, emptyMeta(), null)).toBe('upload');
+    expect(planLogo(false, emptyMeta(), null)).toBe('none');
+  });
+  it('a logo removed elsewhere is removed here; one that was never known is kept', () => {
+    expect(planLogo(true, { keys: {}, logoSha: sha }, null)).toBe('clear-local');
+    expect(planLogo(false, { keys: {}, logoSha: sha }, null)).toBe('forget');
+  });
+  it('a change made here goes first: upload, or the removal', () => {
+    const dirty = markLogoDirty(emptyMeta(), 5);
+    expect(planLogo(true, dirty, srv)).toBe('upload');
+    expect(planLogo(false, dirty, srv)).toBe('delete-remote');
+  });
+});

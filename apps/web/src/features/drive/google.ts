@@ -6,6 +6,7 @@ import {
   ServerError,
   type BackupProvider,
   type CaseDisplay,
+  type DriveExportFile,
   type ExportProvider,
   type PhotoDisplay,
   type PhotoPart,
@@ -603,6 +604,46 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   async getExportFolderLink(caseId: string): Promise<string | null> {
     const folder = await this.retrying(this.deps.signal).liveItem(`casedir:${caseId}`, { cc: 'casedir', caseId });
     return folder ? (folder.webViewLink ?? folderLink(folder.id)) : null;
+  }
+
+  async getCaseFolder(caseId: string): Promise<{ id: string; link: string } | null> {
+    const folder = await this.retrying(this.deps.signal).liveItem(`casedir:${caseId}`, { cc: 'casedir', caseId });
+    return folder ? { id: folder.id, link: folder.webViewLink ?? folderLink(folder.id) } : null;
+  }
+
+  async listExports(caseId: string): Promise<DriveExportFile[]> {
+    const core = this.retrying(this.deps.signal);
+    const fields = 'id,name,size,webViewLink,appProperties,createdTime,modifiedTime';
+    const out: DriveExportFile[] = [];
+    // The main files carry `cc: export`, the "keep both" copies `cc: exportcopy` (both tagged with the case).
+    for (const cc of ['export', 'exportcopy'] as const) {
+      for (const f of await core.listAll({ cc, caseId }, fields)) {
+        const format = f.appProperties?.format;
+        if (format !== 'pptx' && format !== 'pdf' && format !== 'html') continue;
+        const time = Date.parse(f.modifiedTime ?? f.createdTime ?? '');
+        const size = Number(f.size);
+        out.push({
+          fileId: f.id,
+          name: f.name ?? '',
+          format,
+          copy: cc === 'exportcopy',
+          modifiedAt: Number.isFinite(time) ? time : 0,
+          size: f.size !== undefined && Number.isFinite(size) ? size : null,
+          webViewLink: f.webViewLink ?? null,
+        });
+      }
+    }
+    return out.sort((a, b) => b.modifiedAt - a.modifiedAt || a.fileId.localeCompare(b.fileId));
+  }
+
+  async downloadExport(fileId: string): Promise<Blob> {
+    const core = this.retrying(this.deps.signal);
+    // Only a file an export of this app made can be downloaded through here, whatever id was asked for.
+    const item = await core.get(fileId);
+    const cc = item?.appProperties?.cc;
+    if (!item || (cc !== 'export' && cc !== 'exportcopy')) throw new NotFound('That file is not in Google Drive.');
+    const res = await core.send(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media`);
+    return res.blob();
   }
 
   /** Small files: the details and the content in one request. */

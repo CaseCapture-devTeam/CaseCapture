@@ -35,8 +35,10 @@ type PhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig'>;
  * refresh token inside it would be a leaked key. The "Your cases" box also keeps two small notes that only make sense on the
  * device that made them under "hero." (the credits bar scale and the week-streak rebuild marker). The weekly streak itself
  * ("engage.weeks") is plain data and DOES travel with the dentist.
+ * The account-preferences mirror keeps its own notes under "mirror." (when each value was last agreed with the server, and the copy of the old settings a device keeps once): they only
+ * make sense on the device that made them.
  */
-export const isDeviceOnlyKey = (key: string): boolean => key.startsWith('drive.') || key.startsWith('hero.');
+export const isDeviceOnlyKey = (key: string): boolean => key.startsWith('drive.') || key.startsWith('hero.') || key.startsWith('mirror.');
 
 /** What the Drive library file and the .ccbackup file share: everything that is not a case, a photo or a deletion note. */
 export interface LibraryData {

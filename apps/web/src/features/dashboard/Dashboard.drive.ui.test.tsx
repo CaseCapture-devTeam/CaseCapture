@@ -128,14 +128,14 @@ describe('Home: "Protect your cases"', () => {
     // 15 days later: back.
     await act(async () => root!.unmount());
     host!.remove();
-    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 1, lastDismissedAt: Date.now() - 15 * 86_400_000, welcomeAt: null } satisfies OfferState });
+    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 1, lastDismissedAt: Date.now() - 15 * 86_400_000, welcomeAt: null, mirrorAt: null } satisfies OfferState });
     await render();
     expect(protect()).not.toBeNull();
   });
 
   it('stops for good after the third "Hide for now"', async () => {
     await threeCases();
-    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 3, lastDismissedAt: Date.now() - 100 * 86_400_000, welcomeAt: null } satisfies OfferState });
+    await db.kv.put({ key: OFFER_KEY, value: { dismissals: 3, lastDismissedAt: Date.now() - 100 * 86_400_000, welcomeAt: null, mirrorAt: null } satisfies OfferState });
     setup();
     await render();
     expect(protect()).toBeNull();

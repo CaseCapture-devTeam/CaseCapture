@@ -29,9 +29,22 @@ void i18n.use(initReactI18next).init({
 });
 applyDir(i18n.language as Lang);
 
-export function setLang(lang: Lang) {
+/** When (ms) the dentist last chose a language on this device. Missing = never chose (the language came from the browser). */
+export const LANG_AT_KEY = 'cc.langAt';
+export function langChosenAt(): number | null {
+  try {
+    const n = Number(localStorage.getItem(LANG_AT_KEY));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `fromAccount`: the language came from the dentist's account on the server, not from a choice made here (no change time is stamped). */
+export function setLang(lang: Lang, opts: { fromAccount?: boolean } = {}) {
   try {
     localStorage.setItem('cc.lang', lang);
+    if (!opts.fromAccount) localStorage.setItem(LANG_AT_KEY, String(Date.now()));
   } catch {
     /* ignore */
   }

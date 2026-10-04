@@ -6,7 +6,9 @@ import { useLearning } from '@/features/learning/engine';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { db, type CaseCaptureDB } from '@/storage/db';
 import { confirmDialog, toast } from '@/ui/overlays';
-import { driveAuth } from './auth';
+import { driveAuth, type ConnectIntent } from './auth';
+import { clearDriveHint, reportDriveHint, reportDriveHintOnce } from './account';
+import { recordMirror } from './offer';
 import { KV, createKvIdCache, prepareAccount } from './bookkeeping';
 import { driveAvailableNow } from './available';
 import { createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSummary } from './engine';
@@ -63,6 +65,11 @@ let askingToRestore = false;
 /** A "Sync now" is running: it says "N cases arrived" itself, so the toast of the restore step stays away. */
 let syncingByHand = false;
 let backgroundStarted = false;
+/**
+ * The dentist just connected from "Your cases are in your Google Drive": bring the cases in WITHOUT asking "We found N cases... Restore them?" (they just
+ * asked for exactly that). The return page can finish before the engine exists, so the wish waits here until an engine starts (see `startEngine`).
+ */
+let pendingConfirmedRestore = false;
 
 /** The Drive library brought in settings, templates or learned values: show them (the screens read these stores at start). */
 function reloadLibraryStores() {
@@ -164,6 +171,10 @@ function startEngine(r: Running) {
   });
   set({ status: 'idle' });
   r.engine.start();
+  if (pendingConfirmedRestore) {
+    pendingConfirmedRestore = false;
+    void r.engine.restoreNow();
+  }
 }
 
 /** Look at the licence, the owner's switches and the saved connection, and bring the engine and the screens in line. */
@@ -194,6 +205,8 @@ export async function reconcileDrive(): Promise<void> {
   } else {
     startEngine(r);
     set({ ready: true, email: rec.email });
+    // A device connected before the account kept a hint: tell the account once (the e-mail must be known; offline tries again at the next start).
+    void reportDriveHintOnce(rec.email, r.database);
   }
 }
 
@@ -230,6 +243,7 @@ export function stopDrive(): void {
   if (!r) return;
   current = null;
   backgroundStarted = false;
+  pendingConfirmedRestore = false;
   r.stopWatching();
   stopEngine(r);
   set({ ...DRIVE_IDLE });
@@ -237,16 +251,19 @@ export function stopDrive(): void {
 
 /* ------------------------------ actions of the store ------------------------------ */
 
-export async function connectDrive(returnTo?: string): Promise<void> {
+export async function connectDrive(returnTo?: string, opts: { intent?: ConnectIntent } = {}): Promise<void> {
   const clientId = useAppConfig.getState().config?.driveClientId;
   if (!clientId) throw new Error('Google Drive is not set up on this server.');
   // The page is about to be replaced by Google's: save whatever is open in the editor first.
   await useEditor.getState().flush();
-  await driveAuth.startConnect(clientId, returnTo);
+  await driveAuth.startConnect(clientId, returnTo, opts);
 }
 
-/** The return page calls this once the connection was saved. */
-export async function afterDriveConnected(email: string | null): Promise<void> {
+/**
+ * The return page calls this once the connection was saved. `restore: true` (from "Your cases are in your Google Drive"): the cases come in at once,
+ * without the "Restore them?" question. The account is told which Google e-mail the backup uses, for the dentist's other devices.
+ */
+export async function afterDriveConnected(email: string | null, opts: { restore?: boolean } = {}): Promise<void> {
   // The return page can finish before the app has started the backup for this dentist: use the open database either way.
   const database = current?.database ?? db;
   await prepareAccount(database, email, Date.now());
@@ -254,17 +271,32 @@ export async function afterDriveConnected(email: string | null): Promise<void> {
     await database.kv.put({ key: KV.tracked, value: Date.now() });
     void trackFeature('drive_backup');
   }
+  void reportDriveHint(email, database);
+  if (opts.restore) pendingConfirmedRestore = true;
   await reconcileDrive();
   // A reconnect after an error: clear the sticky state and look at what is waiting right away. The first pass of a new
   // connection also looks at what is already in Drive (a new device gets its cases back).
-  void current?.engine?.runNow();
+  const engine = current?.engine;
+  if (!engine) return; // the engine of a later start takes the wish (see `startEngine`)
+  if (pendingConfirmedRestore) {
+    pendingConfirmedRestore = false;
+    void engine.restoreNow();
+  } else if (!opts.restore) void engine.runNow();
+  // (`opts.restore` with the wish already taken: the engine that just started did the confirmed restore itself.)
 }
 
-export async function disconnectDrive(): Promise<void> {
+/**
+ * Stop backing up on this device. The account keeps saying it uses Google Drive (the dentist's other devices stay connected), and this device is
+ * marked as asked so it never pops up "Your cases are in your Google Drive" after a manual disconnect. `forgetAccount`: also clear the account's
+ * note, so none of the dentist's other devices is asked any more.
+ */
+export async function disconnectDrive(opts: { forgetAccount?: boolean } = {}): Promise<void> {
   const r = current;
   if (r) stopEngine(r);
   await driveAuth.disconnect();
   await reconcileDrive();
+  await recordMirror(false).catch(() => undefined);
+  if (opts.forgetAccount) await clearDriveHint();
 }
 
 export async function backupNowDrive(): Promise<void> {

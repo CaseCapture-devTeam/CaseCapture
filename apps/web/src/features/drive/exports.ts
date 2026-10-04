@@ -7,7 +7,7 @@ import { dropKept, keepExports, KEPT_MAX_AGE_MS, loadKept } from '@/features/exp
 import { KV, exportKey } from './bookkeeping';
 import { caseDisplayOf } from './caseNames';
 import { caseFolderBase, exportFileName, extensionOf } from './names';
-import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, type ExportProvider } from './provider';
+import { AuthExpired, Cancelled, NotFound, Offline, QuotaExceeded, RateLimited, type DriveExportFile, type ExportProvider } from './provider';
 
 /**
  * Saving exported files (PowerPoint, PDF, web page) to the dentist's own Google Drive: into the patient's folder
@@ -31,6 +31,7 @@ let source: ExportSource | null = null;
 /** The lifecycle registers the provider while Drive is connected, and removes it on disconnect. */
 export function setExportSource(next: ExportSource | null): void {
   source = next;
+  looked.clear();
 }
 export const hasExportSource = (): boolean => source !== null;
 /** Connected and online right now: an automatic save can start. */
@@ -239,6 +240,83 @@ export async function saveExportsToDrive(c: CaseRecord, files: readonly Generate
   // One anonymous usage event per save action: the feature word and the specialty, never a name.
   void trackFeature('drive_export_save', c.specialty);
   return { saved, folderLink, folderPath };
+}
+
+/* ------------------------------ the files in Drive (any device) ------------------------------ */
+
+/** Cases whose folder was already looked for in this session (a case with no folder is not searched again on every screen). */
+const looked = new Set<string>();
+
+/**
+ * A case restored from Drive on this device has no folder remembered. Looks it up by its tag in Drive (creates nothing) and remembers it: the
+ * case's `driveFolderId` (a `drive*`-only change, so the case is NOT marked as waiting for backup) and the same note an export leaves, so every
+ * screen that opens "the Drive folder" works. Does nothing when Drive is not connected or offline, when the folder is already known, or after a
+ * look that found nothing (until the next session). Never throws.
+ */
+export async function ensureCaseFolder(c: Pick<CaseRecord, 'id' | 'driveFolderId'>): Promise<void> {
+  const src = source;
+  if (!src || !src.isOnline() || looked.has(c.id)) return;
+  looked.add(c.id);
+  try {
+    if (isRecord((await src.db.kv.get(exportKey(c.id)))?.value)) return;
+    const row = await src.db.cases.get(c.id);
+    let id = row?.driveFolderId ?? c.driveFolderId ?? null;
+    if (!id) {
+      const found = await src.provider.getCaseFolder(c.id);
+      if (!found) return;
+      id = found.id;
+      // Only the Drive bookkeeping field changes: the engine's own check treats it as "not a change to the case".
+      await src.db.cases.update(c.id, { driveFolderId: found.id });
+    }
+    await writeRecord(src.db, c.id, { folderId: id, folderLink: folderUrl(id), files: {} });
+  } catch {
+    // The folder shows up on a later screen; nothing is lost.
+    looked.delete(c.id);
+  }
+}
+
+export type DriveFilesFailure = 'not_connected' | 'offline' | 'auth' | 'busy' | 'missing' | 'failed';
+
+export class DriveFilesError extends Error {
+  constructor(readonly reason: DriveFilesFailure) {
+    super(`Could not read Google Drive (${reason}).`);
+    this.name = 'DriveFilesError';
+  }
+}
+
+function filesFailureOf(e: unknown): DriveFilesFailure {
+  if (e instanceof Offline) return 'offline';
+  if (e instanceof AuthExpired) return 'auth';
+  if (e instanceof RateLimited) return 'busy';
+  if (e instanceof NotFound) return 'missing';
+  return 'failed';
+}
+
+async function withDrive<T>(work: (src: ExportSource) => Promise<T>): Promise<T> {
+  const src = source;
+  if (!src) throw new DriveFilesError('not_connected');
+  if (!src.isOnline()) throw new DriveFilesError('offline');
+  try {
+    try {
+      return await work(src);
+    } catch (e) {
+      if (!(e instanceof AuthExpired) || !src.refreshAuth) throw e;
+      await src.refreshAuth();
+      return await work(src);
+    }
+  } catch (e) {
+    throw new DriveFilesError(filesFailureOf(e));
+  }
+}
+
+/** The files exported for a case that are in Google Drive, newest first. Throws `DriveFilesError`. */
+export function listDriveExports(caseId: string): Promise<DriveExportFile[]> {
+  return withDrive((src) => src.provider.listExports(caseId));
+}
+
+/** The content of one exported file in Google Drive. Throws `DriveFilesError`. */
+export function downloadDriveExport(fileId: string): Promise<Blob> {
+  return withDrive((src) => src.provider.downloadExport(fileId));
 }
 
 /* ------------------------------ keeping files while Google connects ------------------------------ */

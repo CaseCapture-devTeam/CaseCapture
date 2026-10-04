@@ -129,12 +129,19 @@ export interface DriveEngine {
   declineOffer(): void;
   /** Cases a newer copy is waiting for (they are open in the editor). */
   heldCases(): string[];
+  /**
+   * The app came back to the front: take the same quiet look at Drive as a "Faster" tick, unless that would be a bad moment (stopped, a dead
+   * sign-in, a pass running, a backoff after a problem, offline) or Drive was looked at less than 2 minutes ago. Returns whether a look started.
+   */
+  lookOnForeground(): boolean;
 }
 
 export const AFTER_ACTIVITY_MS = 5_000;
 export const EVERY_MS = 5 * 60 * 1000;
 /** The "Faster" setting looks at Drive this often (when allowed). */
 export const FAST_EVERY_MS = 60 * 1000;
+/** Coming back to the front looks at Drive again only when the last look is at least this old. */
+export const FOREGROUND_LOOK_MIN_MS = 2 * 60 * 1000;
 const START_DELAY_MS = 1_500;
 const BACKOFF_BASE_MS = 5_000;
 const BACKOFF_MAX_MS = 15 * 60 * 1000;
@@ -753,6 +760,18 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       quietNext = false;
     });
   }
+  /** The app came back to the front (tab shown again, page restored from the back-forward cache): look at Drive, quietly, unless it was just looked at. */
+  function lookOnForeground(): boolean {
+    if (stopped || !started || sticky || running || failures > 0) return false;
+    if (!deps.isOnline()) return false;
+    if (lastRestoreCheck !== null && deps.now() - lastRestoreCheck < FOREGROUND_LOOK_MIN_MS) return false;
+    quietNext = true;
+    restoreRequested = true;
+    void runPass().finally(() => {
+      quietNext = false;
+    });
+    return true;
+  }
   function armFast() {
     if (!deps.fast || stopped) return;
     fastTimer = setTimer(() => {
@@ -828,10 +847,20 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         };
         const onVisibility = () => {
           if (document.visibilityState === 'hidden' && !sticky) void runPass();
+          else if (document.visibilityState === 'visible') lookOnForeground();
+        };
+        // A page brought back from the back-forward cache (a phone browser, a tab restored) fires no visibilitychange.
+        const onPageShow = (e: PageTransitionEvent) => {
+          if (e.persisted) lookOnForeground();
         };
         window.addEventListener('online', onOnline);
+        window.addEventListener('pageshow', onPageShow);
         document.addEventListener('visibilitychange', onVisibility);
-        unsubs.push(() => window.removeEventListener('online', onOnline), () => document.removeEventListener('visibilitychange', onVisibility));
+        unsubs.push(
+          () => window.removeEventListener('online', onOnline),
+          () => window.removeEventListener('pageshow', onPageShow),
+          () => document.removeEventListener('visibilitychange', onVisibility),
+        );
       }
       void refreshPending();
       schedule(START_DELAY_MS);
@@ -882,6 +911,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     },
 
     heldCases: () => [...held],
+    lookOnForeground,
     schedule,
     runPass,
     status: () => st,
