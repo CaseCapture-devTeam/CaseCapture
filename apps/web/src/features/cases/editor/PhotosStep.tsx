@@ -145,8 +145,6 @@ export function PhotosStep() {
 
       <div className="grid gap-6 xl:grid-cols-[1fr_260px]">
         <div className="order-2 flex min-w-0 flex-col gap-6 xl:order-1">
-          {photos.length > 0 && <CoverStrip photos={photos} cats={cats} onJump={jumpTo} />}
-
           {/* Drop zone: the whole dashed area opens the file picker (an invisible button covers it). */}
           <div
             onDragOver={(e) => {
@@ -216,6 +214,9 @@ export function PhotosStep() {
               }}
             />
           </div>
+
+          {/* The cover strip comes after the drop box: first the photos go in, then the dentist picks which ones lead the cover. */}
+          {photos.length > 0 && <CoverStrip photos={photos} cats={cats} onJump={jumpTo} />}
 
           {photos.length === 0 ? (
             <EmptyState icon={<ImagePlus className="size-6" />} title={t('photos.empty')} body={t('photos.tips')} />
