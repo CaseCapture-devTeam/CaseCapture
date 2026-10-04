@@ -180,7 +180,10 @@ describe('the photo menu', () => {
   it('has Edit and "Before/after with this photo" for a plain photo', async () => {
     await show([photo(0), photo(1)]);
     const items = await openMenu('photo0.jpg');
-    expect(items).toEqual(expect.arrayContaining(['Edit photo', 'Before/after with this photo', 'Move earlier', 'Move later', 'Delete']));
+    expect(items).toEqual(expect.arrayContaining(['Edit photo', 'Before/after with this photo', 'Delete']));
+    // Moving is done by holding a photo and dragging it, not from the menu.
+    expect(items).not.toContain('Move earlier');
+    expect(items).not.toContain('Move later');
     expect(items).not.toContain('Edit as a picture');
   });
 

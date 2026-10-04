@@ -88,6 +88,7 @@ const en = {
     rotate: 'Rotate', view: 'View',
     pick: 'Choose photos to upload', roleCover: 'Cover', options: 'Photo options',
     tipCover: 'Show on the cover strip', tipHero: 'Show beside the patient’s name', tipBefore: 'Use as a “before” photo', tipAfter: 'Use as an “after” photo',
+    moved: 'Moved to position {{pos}} of {{total}}', reorderHint: 'Hold a photo and drag to change its order',
     coverAuto: 'Nothing picked yet — this is what we’ll use. Tap a star to choose your own.', coverTapStar: 'Tap the star on a photo to add or remove it.',
     coverOver: 'Only the first 5 fit on the cover slide.', coverNone: 'No photos yet.', jumpTo: 'Go to {{name}}',
   },
