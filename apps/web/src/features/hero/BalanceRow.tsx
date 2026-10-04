@@ -47,12 +47,13 @@ export function useBalanceValue(model: HeroModel): string {
  * which keeps its contrast on both ends of the gradient). `compact` = phones. `onSeePlans` is the Plans page's own scroll (the pop-up's
  * "See plans" goes to the Plans page from anywhere else).
  *
- * With `card` (768px and wider) it is the BALANCE CARD of the action column instead of a row: the same frosted look as the loyalty card, the small
- * name, the bigger number (still the button that opens the pop-up) and, under it, the two ways to get more cases. Normally a caption ("Get more
+ * With `wide` (768px and wider) it is NOT a row and has NO box of its own: it hands the action column TWO groups (a fragment; the column is a
+ * plain flex column that spreads its groups from top to bottom, see `CasesHero`): first the balance (the small name and the bigger number, still
+ * the button that opens the pop-up; this one is the `hero-balance` group), then the way to get more cases. Normally a caption ("Get more
  * cases") over two equal buttons side by side: Add cases (white) and Invite with its prize under it (reward gold). When the balance is low
  * (`isLowBalance`) Invite moves ABOVE Add cases, takes the full width, glows softly and says "Invite a colleague, +2 free"; Add cases sits under it,
  * also full width. Without an `offer` (invites off, or the data is not there) Add cases takes the whole width and nothing talks about inviting. The prize
- * is always the owner's own number (`offer.credits`). The card draws the invite pop-up (an `InviteDialogHost`) so its button always has one to open.
+ * is always the owner's own number (`offer.credits`). It draws the invite pop-up (an `InviteDialogHost`) so its button always has one to open.
  */
 export function BalanceRow({
   model,
@@ -60,7 +61,7 @@ export function BalanceRow({
   pulse,
   onAdd,
   onSeePlans,
-  card = false,
+  wide = false,
   offer = null,
 }: {
   model: HeroModel;
@@ -68,7 +69,7 @@ export function BalanceRow({
   pulse: boolean;
   onAdd: () => void;
   onSeePlans?: () => void;
-  card?: boolean;
+  wide?: boolean;
   offer?: InviteOffer | null;
 }) {
   const { t } = useTranslation();
@@ -115,9 +116,9 @@ export function BalanceRow({
           data-pulse={pulse ? '' : undefined}
           className={cx(
             'tnum inline-flex max-w-full items-center gap-1.5 font-bold leading-tight tracking-[-0.02em]',
-            compact ? 'text-[24px]' : card ? 'text-[32px]' : 'text-[28px]',
+            compact ? 'text-[24px]' : wide ? 'text-[32px]' : 'text-[28px]',
             // Amber is a filled chip with the dark on-reward text: it keeps its contrast on both ends of the gradient (amber text would not).
-            amber && cx('rounded-lg bg-reward px-2 py-px text-on-reward', compact ? '!text-[20px]' : card ? '!text-[28px]' : '!text-[24px]'),
+            amber && cx('rounded-lg bg-reward px-2 py-px text-on-reward', compact ? '!text-[20px]' : wide ? '!text-[28px]' : '!text-[24px]'),
             pulse && 'hero-pulse',
           )}
         >
@@ -134,23 +135,25 @@ export function BalanceRow({
   );
   const dialog = <BalanceDetailsDialog open={open} onOpenChange={setOpen} model={model} onAdd={onAdd} {...(onSeePlans ? { onSeePlans } : {})} />;
 
-  if (card) {
+  if (wide) {
     const low = isLowBalance(model);
     return (
-      <div
-        data-testid="hero-balance"
-        data-layout="card"
-        data-tone={model.totalTone}
-        data-low={low ? '' : undefined}
-        role="group"
-        aria-labelledby={nameId}
-        className="flex min-h-[10.5rem] min-w-0 flex-1 flex-col justify-center gap-3.5 rounded-xl bg-rail/45 p-4 ring-1 ring-white/20"
-      >
-        {numberBlock}
+      <>
+        <div
+          data-testid="hero-balance"
+          data-layout="wide"
+          data-tone={model.totalTone}
+          data-low={low ? '' : undefined}
+          role="group"
+          aria-labelledby={nameId}
+          className="min-w-0"
+        >
+          {numberBlock}
+        </div>
         <CardActions unlimited={unlimited} low={low} offer={offer} onAdd={onAdd} />
         {dialog}
         {offer && <InviteDialogHost data={offer.data} />}
-      </div>
+      </>
     );
   }
 
@@ -178,7 +181,7 @@ export function BalanceRow({
 
 const CARD_BUTTON = 'transition-[background-color,transform,filter] duration-150 active:translate-y-px';
 
-/** The two ways to get more cases in the balance card; see `BalanceRow`. */
+/** The two ways to get more cases in the wide action column (ONE element, so the column can place it as one group); see `BalanceRow`. */
 function CardActions({ unlimited, low, offer, onAdd }: { unlimited: boolean; low: boolean; offer: InviteOffer | null; onAdd: () => void }) {
   const { t } = useTranslation();
   const add = (

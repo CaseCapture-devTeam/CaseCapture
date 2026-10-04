@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Flame, Gift, Trophy } from 'lucide-react';
 import { cx } from '@/ui/primitives';
@@ -25,6 +25,9 @@ interface RewardsProps {
   onGotIt: () => void;
   /** The level-up moment, while there is one. */
   levelUp?: LevelUp | null;
+  /** Where the wide form sits in the box's grid (the box places it on a row so the action column can line up with it). */
+  className?: string;
+  style?: CSSProperties;
 }
 
 /** The highlight at the top of the box: the level-up moment, or the gifts waiting. */
@@ -39,7 +42,7 @@ export function RewardsBox({ compact = false, ...props }: RewardsProps & { compa
 }
 
 /** The wide form: the loyalty card fills the left column (and, when the column is taller than its content, keeps the content centred). */
-function FullRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null }: RewardsProps) {
+function FullRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null, className, style }: RewardsProps) {
   const { t } = useTranslation();
   const glowing = (gifts.total > 0 || !!levelUp) && glow;
   return (
@@ -47,7 +50,8 @@ function FullRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null }
       aria-label={t('hero.rewards')}
       data-testid="rewards"
       data-glow={glowing ? '' : undefined}
-      className={cx('relative flex min-w-0 flex-1 flex-col rounded-xl bg-rail/45 p-3 ring-1 ring-white/20 sm:p-3.5', glowing && 'hero-glow')}
+      className={cx('relative flex min-w-0 flex-1 flex-col rounded-xl bg-rail/45 p-3 ring-1 ring-white/20 sm:p-3.5', glowing && 'hero-glow', className)}
+      {...(style ? { style } : {})}
     >
       {glowing && <span className="hero-glow-shine" aria-hidden />}
       <Highlight gifts={gifts} levelUp={levelUp} onGotIt={onGotIt} />

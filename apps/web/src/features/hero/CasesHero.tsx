@@ -97,10 +97,13 @@ export function greetParts(greet: string, doctor: string, ar: boolean): { greet:
 /**
  * "Your cases": the one welcoming navy box that says how many cases the dentist can still make.
  * On Home (`variant="home"`) the dentist's name is the page's h1 (bold, it wraps and is never cut off; with no name set the
- * greeting itself is the h1). From 768px up the box is TWO columns: on the left the logo, the name, the notices and the loyalty card
- * (it fills the column); on the right ONE action column of equal-width parts, top-aligned with the logo and as tall as the left one:
- * the white New case button, then the balance card (the number, Add cases and Invite; see `BalanceRow`). On the Plans page the same two
- * columns without the greeting and without New case. On a phone it is the compact form: logo
+ * greeting itself is the h1). From 768px up the box is TWO columns: on the left the logo, the name, the notices and the loyalty card;
+ * on the right ONE action column with no box of its own (a thin line on its inline-start side parts it from the left): three groups of the
+ * same width, spread from the top edge of the loyalty card to its bottom edge: the white New case button, the balance (label and number)
+ * and the way to get more cases (Add cases and Invite; see `BalanceRow`). The right column lines up with the loyalty CARD (the box's grid has
+ * one row per part of the left column, and the column sits in the card's row); the logo and the name above it have nothing beside them.
+ * With no loyalty card the groups sit together at the top, level with the logo. On the Plans page the same two
+ * columns without the greeting and without New case (the two groups sit in the middle of the card's height). On a phone it is the compact form: logo
  * mark, name and the sync and bell cluster; then, right under the name, the white New case button with the invite chip beside it.
  * The greeting ("Good morning,") is not drawn; it stays in the page for screen readers (a visually hidden prefix inside the h1). The
  * smart line (one nudge under the top) is switched off, see `SHOW_SMART_LINE`. On a phone, then ONE balance row (the big number, a button that opens the "Your case balance" pop-up, and the "+ Add cases" pill; see
@@ -134,7 +137,7 @@ export function CasesHero({
   // Phones narrower than this have no room for the short invite wording beside the New case button.
   const tight = useMediaQuery('(max-width: 399px)');
   const { state, model } = useCasesHero();
-  // The invite on offer (null while it loads and when the owner has invites off): the wide balance card carries the Invite button.
+  // The invite on offer (null while it loads and when the owner has invites off): the wide action column carries the Invite button.
   const offer = useInviteOffer();
   const { gifts, acknowledgeGifts, shineMedal, loaded: notesLoaded } = useRewards(model?.badges ?? null);
   // The smart line keeps a new medal for as long as this page is open (the rewards box lets it go after a few seconds).
@@ -213,20 +216,50 @@ export function CasesHero({
 
   // ------------------------------------------------------------------ 768px and wider: two columns
   if (!phone) {
-    const rewardsBox = ready && model && rewards ? <RewardsBox compact={false} model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} levelUp={levelUp} onGotIt={gotIt} /> : null;
+    const rewardsBox = ready && model && rewards;
+    const between =
+      smartLineRow || noticeList ? (
+        <>
+          {smartLineRow}
+          {noticeList}
+        </>
+      ) : null;
+    const loading = state === 'loading';
+    // The left column, one grid row per part, top to bottom: [logo + name] (Home), [smart line + notices], and the part the right column
+    // lines up with: the loyalty card, or the loading skeleton (which stands where the card will be), or the error message.
+    // Every part is placed on an explicit row, so nothing below depends on how the browser auto-places items.
+    const liner = !!rewardsBox || loading || state === 'error';
+    let rows = 0;
+    const topRow = home ? ++rows : 0;
+    const betweenRow = between ? ++rows : 0;
+    const linerRow = liner ? ++rows : 0;
     // Something on the left? A greeting (Home), a notice, the loyalty card, the loading skeleton or the error. Nothing on the left of the
-    // Plans page (no notice, no rewards): the balance card is alone and keeps the width of the action column.
-    const hasMain = home || state !== 'ready' || !!smartLineRow || !!noticeList || !!rewardsBox;
+    // Plans page (no notice, no rewards): the action column is alone and keeps the width of its column, without the hairline.
+    const hasMain = rows > 0;
     const hasSide = home || state !== 'error';
+    const twoCols = hasMain && hasSide;
+    // The action column's three ways to stand:
+    //  spread  - the loyalty card (or its skeleton) is there on Home: starts level with the card's top, ends level with its bottom, the three
+    //            groups (New case, balance, get more cases) spread evenly between;
+    //  centre  - the same on the Plans page (no New case): the two groups sit in the middle of the card's height;
+    //  compact - no loyalty card to line up with: the groups sit together at the top, level with the logo, over the whole height of the left column.
+    const mode = rewardsBox || loading ? (home ? 'spread' : 'centre') : 'compact';
+    const sideRows = mode === 'compact' ? { start: 1, span: Math.max(rows, 1) } : { start: linerRow, span: 1 };
+    const place = (start: number, span = 1) => ({ gridRow: `${start} / span ${span}` });
+    const left = twoCols ? 'col-start-1' : '';
     return (
       <section {...sectionProps} className={cx(boxClass, 'p-4 sm:p-5')}>
-        <div data-testid="hero-wide" className={cx('grid gap-4', hasMain && hasSide ? 'md:grid-cols-[minmax(0,1fr)_17.5rem] xl:grid-cols-[minmax(0,1fr)_19rem]' : 'md:max-w-[19rem]')}>
+        <div
+          data-testid="hero-wide"
+          className={cx('grid gap-x-4 gap-y-3', twoCols ? 'md:grid-cols-[minmax(0,1fr)_17.5rem] xl:grid-cols-[minmax(0,1fr)_19rem]' : 'md:max-w-[19rem]')}
+        >
           {hasMain && (
-            <div data-testid="hero-main" className="flex min-w-0 flex-col gap-3">
+            // `contents`: the parts below are rows of the box's own grid, so the right column can line up with the card.
+            <div data-testid="hero-main" className="contents">
               {home && (
                 // The logo is decoration here (the shell already says the product's name), so it is hidden from screen readers: no second
                 // brand announcement. The name is the page's h1 under it and always wraps rather than being cut off.
-                <div data-testid="hero-top">
+                <div data-testid="hero-top" className={cx(left, 'min-w-0')} style={place(topRow)}>
                   <span aria-hidden="true" data-testid="hero-logo" className="inline-flex shrink-0">
                     <BrandLogo variant="full" tone="onDark" className="!h-12 w-auto max-w-none" />
                   </span>
@@ -235,12 +268,31 @@ export function CasesHero({
                   </div>
                 </div>
               )}
-              {smartLineRow}
-              {noticeList}
-              {rewardsBox}
-              {state === 'error' && errorBox}
-              {state === 'loading' && (
-                <div role="status" aria-label={t('hero.loading')} className="flex flex-1 animate-pulse flex-col gap-2 motion-reduce:animate-none">
+              {between && (
+                <div data-testid="hero-between" className={cx(left, 'flex min-w-0 flex-col gap-3')} style={place(betweenRow)}>
+                  {between}
+                </div>
+              )}
+              {rewardsBox && (
+                <RewardsBox
+                  compact={false}
+                  model={model}
+                  gifts={gifts}
+                  glow={celebrations}
+                  shineMedal={shineMedal}
+                  levelUp={levelUp}
+                  onGotIt={gotIt}
+                  className={left}
+                  style={place(linerRow)}
+                />
+              )}
+              {state === 'error' && (
+                <div className={cx(left, 'min-w-0')} style={place(linerRow)}>
+                  {errorBox}
+                </div>
+              )}
+              {loading && (
+                <div role="status" aria-label={t('hero.loading')} className={cx(left, 'flex min-w-0 animate-pulse flex-col gap-2 motion-reduce:animate-none')} style={place(linerRow)}>
                   <div className="h-4 w-28 rounded bg-white/15" />
                   <div className="min-h-24 flex-1 rounded-xl bg-white/10" />
                 </div>
@@ -248,14 +300,30 @@ export function CasesHero({
             </div>
           )}
           {hasSide && (
-            // ONE action column: every part the same width, top-aligned with the logo, as tall as the left column.
-            <div data-testid="hero-side" className="flex min-w-0 flex-col gap-3">
+            // ONE action column, NO box around it: only a thin line on its inline-start side parts it from the left column. Every group has the
+            // same width (the column's), so their edges line up. See `mode` above for how it stands against the loyalty card.
+            <div
+              data-testid="hero-side"
+              data-mode={mode}
+              className={cx(
+                'flex min-w-0 flex-col gap-4',
+                twoCols && 'col-start-2 border-s border-white/20 ps-4',
+                mode === 'spread' && 'justify-between',
+                mode === 'centre' && 'justify-center',
+                mode === 'compact' && 'justify-start',
+              )}
+              style={twoCols ? place(sideRows.start, sideRows.span) : undefined}
+            >
+              {/* New case needs no licence, so it is real even while the numbers load; the two groups under it are skeletons of the same size. */}
               {home && <NewCaseButton onClick={showNew} label={t('nav.newCase')} className="min-h-12 w-full px-4 text-[15px] font-bold" />}
-              {ready && model ? (
-                <BalanceRow model={model} compact={false} card pulse={pulse} offer={offer} onAdd={addCases} {...(onSeePlans ? { onSeePlans } : {})} />
-              ) : state === 'loading' ? (
-                <div aria-hidden="true" className="min-h-[10.5rem] flex-1 animate-pulse rounded-xl bg-white/10 motion-reduce:animate-none" />
-              ) : null}
+              {loading ? (
+                <>
+                  <div data-testid="hero-skeleton" aria-hidden="true" className="h-16 w-36 max-w-full animate-pulse rounded-xl bg-white/10 motion-reduce:animate-none" />
+                  <div data-testid="hero-skeleton" aria-hidden="true" className="h-[4.75rem] w-full animate-pulse rounded-xl bg-white/10 motion-reduce:animate-none" />
+                </>
+              ) : (
+                ready && model && <BalanceRow model={model} compact={false} wide pulse={pulse} offer={offer} onAdd={addCases} {...(onSeePlans ? { onSeePlans } : {})} />
+              )}
             </div>
           )}
         </div>
