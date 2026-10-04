@@ -78,6 +78,30 @@ for (const mode of ['accept', 'notfound'] as const) {
       });
     });
 
+    describe('S4: the only copy of a legacy picture is the wrong size', () => {
+      it('with no stamp and a size that is not the picture the device holds, the picture counts as missing (it is sent again, which stamps it); the right size is fine', async () => {
+        const p = make();
+        const d = display('Ali', 'ortho', { p1: '01 A' }, { photoFacts: { p1: { full: 4, thumb: 1, stamp: 500 } } });
+        await p.prepareCase('c1', d);
+        const photos = photosDirOf().id;
+        const thumbs = thumbsDirOf().id;
+        file('p1.jpg', [thumbs], { cc: 'thumb', caseId: 'c1', photoId: 'p1' }, 't');
+        const legacy = file('01 A.jpg', [photos], { cc: 'photo', caseId: 'c1', photoId: 'p1', nm: 'x' }, 'abcdefgh'); // 8 bytes, the device holds 4
+        const expectIt = { expectPhotos: [{ id: 'p1', fileId: legacy.id }] };
+        expect((await make().putCase('c1', '{}', { updatedAt: 1 }, expectIt, d)).missing).toEqual(['p1']);
+        // The device sends it again: the file is written and stamped, and the doubt is gone.
+        await make().putPhoto('c1', 'p1', 'full', blob('abcd'), 'image/jpeg', { fileId: legacy.id }, { stamp: 500, name: '01 A' });
+        expect(drive.items.get(legacy.id)!.appProperties.st).toBe('500');
+        expect((await make().putCase('c1', '{}', { updatedAt: 2 }, expectIt, d)).missing).toEqual([]);
+        // A legacy copy that IS the size of the device's picture is not missing (and gets its stamp).
+        const other = file('02 B.jpg', [photos], { cc: 'photo', caseId: 'c1', photoId: 'p2' }, 'wxyz');
+        file('p2.jpg', [thumbs], { cc: 'thumb', caseId: 'c1', photoId: 'p2' }, 't');
+        const d2 = display('Ali', 'ortho', NAMES, { photoFacts: { p1: { full: 4, thumb: 1, stamp: 500 }, p2: { full: 4, thumb: 1, stamp: 600 } } });
+        expect((await make().putCase('c1', '{}', { updatedAt: 3 }, { expectPhotos: [{ id: 'p2', fileId: other.id }] }, d2)).missing).toEqual([]);
+        expect(drive.items.get(other.id)!.appProperties.st).toBe('600');
+      });
+    });
+
     describe('R4: delete for good removes EVERY file of the picture', () => {
       it('several copies of the thumbnail, the original and the full image (and an older copy set aside), more than one page of them; the other picture is untouched', async () => {
         const p = make();
