@@ -195,8 +195,6 @@ export interface LayoutScan {
   libraries: DriveItem[];
   /** Cases that have a live (not deleted) case file. */
   liveCases: string[];
-  /** The provider's "App data" folder exists. */
-  appDataPresent: boolean;
 }
 
 const byCase = <T extends DriveItem>(items: readonly T[]): Map<string, T[]> => {
@@ -280,15 +278,14 @@ export async function scanLayout(core: DriveCore): Promise<LayoutScan> {
     if (items.length > 1) twins.push(oldestFirst(items));
   };
   group(await core.listAll(ROOT.props, F));
-  const appData = await core.listAll(APPDATA.props, F);
-  group(appData);
+  group(await core.listAll(APPDATA.props, F));
   group(deletedDirs);
   const specialties = new Map<string, DriveItem[]>();
   for (const s of await core.listAll({ cc: 'specialtydir' }, F)) specialties.set(s.appProperties?.specialty ?? '', [...(specialties.get(s.appProperties?.specialty ?? '') ?? []), s]);
   for (const g of specialties.values()) group(g);
   const libraries = await core.listAll({ cc: 'library' }, F);
   const liveCases = [...newest].filter(([, f]) => f.appProperties?.deleted !== '1').map(([id]) => id);
-  return { total: newest.size + orphans, pending, twins, libraries: libraries.length > 1 ? libraries : [], liveCases, appDataPresent: appData.length > 0 };
+  return { total: newest.size + orphans, pending, twins, libraries: libraries.length > 1 ? libraries : [], liveCases };
 }
 
 /* ------------------------------ one case ------------------------------ */
@@ -419,5 +416,5 @@ export async function tidyDrive(core: DriveCore, deps: TidyDeps, retireMs: numbe
   const finished = todo.length - handled - skippedNow - deferred - ignored === 0 && deferred === 0 && skippedNow === 0 && core.env.tidySkip.size === 0;
   const root = await core.findItem(ROOT.props, 'id,appProperties');
   if (todo.length > 0 || root?.appProperties?.layout !== LAYOUT) await finish(core, finished);
-  return { total: scan.total, done, finished, handled, liveCaseIds: scan.liveCases, appDataPresent: scan.appDataPresent };
+  return { total: scan.total, done, finished, handled, liveCaseIds: scan.liveCases };
 }

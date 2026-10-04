@@ -99,6 +99,14 @@ export interface BackupProvider {
    * search may not show a file yet).
    */
   confirmCaseFiles?(caseIds: string[]): Promise<{ gone: string[]; unsure: string[] }>;
+  /**
+   * Optional: is the "App data" folder (library, deletion notes) this device remembers really gone? True only when a READ of the folder it
+   * remembers says it is missing or in the bin and no other App data folder is found. False when it cannot be known: nothing remembered,
+   * or a search that came back empty (a search is late right after a folder was made, and it is never proof).
+   */
+  appDataGone?(): Promise<boolean>;
+  /** Optional: the backup has dealt with `ensureRoot` reporting a new folder (everything was reset): the provider stops reporting it. */
+  ackNewRoot?(): Promise<void>;
   /** The parsed case file, or null when the provider has none. */
   getCase(caseId: string): Promise<unknown | null>;
   /**
@@ -154,8 +162,6 @@ export interface TidyResult {
   handled: number;
   /** Cases that have a live (not deleted) case file in the provider, when the look listed them. The device compares them with what it believes is backed up. */
   liveCaseIds?: string[];
-  /** The provider's "App data" folder (library, deletion notes) exists. */
-  appDataPresent?: boolean;
 }
 
 /* ------------------------------ saving exported files ------------------------------ */
