@@ -69,7 +69,7 @@ class FakeProvider implements BackupProvider {
   putCaseExtra: { recreated?: boolean; missing?: string[] }[] = [];
   putCaseHints: unknown[] = [];
   photoStamps = new Map<string, number | undefined>();
-  async putCase(caseId: string, json: string, meta: { updatedAt: number }, hint?: { folderId?: string | null; expectPhotos?: readonly string[] }, display?: CaseDisplay) {
+  async putCase(caseId: string, json: string, meta: { updatedAt: number }, hint?: { folderId?: string | null; expectPhotos?: readonly { id: string; fileId: string | null }[] }, display?: CaseDisplay) {
     this.putCaseHints.push(hint);
     await this.enter(`putCase:${caseId}`);
     if (display) this.displays.set(`put:${caseId}`, display);
@@ -206,7 +206,8 @@ describe('a pass', () => {
 
     const before = provider.calls.length;
     await engine.runPass();
-    expect(provider.calls.length).toBe(before);
+    // Nothing is sent; the only request is the one look at the CaseCapture folder that starts every pass.
+    expect(provider.calls.slice(before)).toEqual(['root']);
     expect(last().pending).toBe(0);
   });
 
@@ -1023,7 +1024,7 @@ describe('a folder deleted in Drive while the pass runs, or a picture deleted by
     provider.putCaseExtra.push({ missing: ['c1-p1'] });
     provider.calls.length = 0;
     await engine.runPass();
-    expect((provider.putCaseHints.at(-1) as { expectPhotos: string[] }).expectPhotos.sort()).toEqual(['c1-p0', 'c1-p1']); // what the device believes is in Drive
+    expect((provider.putCaseHints.at(-1) as { expectPhotos: { id: string; fileId: string }[] }).expectPhotos.map((e) => e.id).sort()).toEqual(['c1-p0', 'c1-p1']); // what an earlier pass stored (with the file id the device remembers)
     expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(5000); // not stamped for 9000
     expect((await db.photos.get('c1-p1'))!.driveFileId).toBeNull();
     expect((await db.photos.get('c1-p0'))!.driveFileId).toBe('file-c1-p0-full');
@@ -1041,5 +1042,28 @@ describe('a folder deleted in Drive while the pass runs, or a picture deleted by
     expect(provider.photoStamps.get('c1-p0/thumb')).toBe(4242);
     expect(provider.photoStamps.get('c1-p0/full')).toBe(4242);
     expect(provider.photoStamps.get('c1-p0/orig')).toBe(4242);
+  });
+});
+
+describe('R7: a newer case in Drive decides what the pictures are', () => {
+  it('pictures reported missing are NOT sent again while Drive holds a newer copy of the case (another device changed it): they come in with that copy', async () => {
+    await seed();
+    await engine.runPass();
+    engine.stop();
+    make({ restore: { everyMs: 1 } });
+    engine.start();
+    // Another device saved a newer copy of c1 meanwhile; this device still has a waiting edit of its own.
+    provider.cases.set('c1', { json: provider.cases.get('c1')!.json, updatedAt: 99_999, deleted: false });
+    await db.cases.update('c1', { updatedAt: 6000 });
+    provider.putCaseExtra.push({ missing: ['c1-p1'], recreated: false });
+    provider.calls.length = 0;
+    await engine.runPass();
+    expect(provider.calls).toContain('putCase:c1'); // the pass did reach the case file, which reported the picture missing
+    // No re-send: the picture keeps its file id and the case counts as backed up. A re-send would have emptied the id and held the stamp back.
+    expect((await db.photos.get('c1-p1'))!.driveFileId).toBe('file-c1-p1-full');
+    expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(6000);
+    provider.calls.length = 0;
+    await engine.runPass();
+    expect(provider.calls.filter((c) => c.startsWith('putPhoto:c1/'))).toEqual([]);
   });
 });

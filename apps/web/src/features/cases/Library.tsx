@@ -134,7 +134,10 @@ export default function Library() {
     setBusy(true);
     try {
       await run('empty-trash', async () => {
-        const answer = await confirmDialogWithOption({ title: t('library.emptyTrash'), body: t('library.confirmEmptyTrash', { count: list.length }), danger: true, confirmLabel: t('library.emptyTrash'), option: driveDeleteOption(list.length) });
+        // The real number to be deleted: EVERYTHING in the trash, not what the search box or a filter currently shows.
+        const total = await db.cases.filter((c) => !!c.deletedAt).count();
+        if (total === 0) return;
+        const answer = await confirmDialogWithOption({ title: t('library.emptyTrash'), body: t('library.confirmEmptyTrash', { count: total }), danger: true, confirmLabel: t('library.emptyTrash'), option: driveDeleteOption(total) });
         if (!answer.ok) return;
         // "Everything in the trash", not only what the search box currently shows.
         const n = await emptyTrash({ trashDriveFolder: answer.checked });

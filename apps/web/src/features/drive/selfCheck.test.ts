@@ -135,8 +135,40 @@ describe('self-check: clean-up that does not trust one answer', () => {
     expect(r.leftover).not.toBeNull();
   });
 
-  it('says whether a rename bumps the modified time', async () => {
+  it('says whether a rename and a change of a tag bump the modified time', async () => {
     const r = await run();
-    expect(r.lines.find((l) => l.id === 'renameBumpsModified')!.detail).toMatch(/yes|no/);
+    expect(r.lines.find((l) => l.id === 'renameBumpsModified')!.detail).toMatch(/a rename (changes|leaves alone) the modified time; a change of a tag (changes|leaves alone) it/);
+  });
+
+  it('checks that the children of a folder just put in the bin are trashed in a READ and gone from a SEARCH, and says what it saw', async () => {
+    const r = await run();
+    const line = r.lines.find((l) => l.id === 'trashedDescendants')!;
+    expect(line.ok).toBe(true);
+    expect(line.detail).toBe('a read says trashed at once; a search that leaves out the bin no longer shows it');
+    // A Drive whose search still lists the children of a binned folder is reported as different.
+    const real = drive.fetch;
+    drive.fetch = async (u, i) => {
+      const res = await real(u, i);
+      const url = decodeURIComponent(String(u).replaceAll('+', ' '));
+      if ((i?.method ?? 'GET') === 'GET' && /in parents and trashed = false/.test(url) && !/name = /.test(url)) {
+        const body = (await res.clone().json()) as { files?: { id: string; name?: string }[] };
+        const parentId = /'([^']+)' in parents/.exec(url)![1]!;
+        const parent = drive.items.get(parentId);
+        if (parent?.trashed && body.files) {
+          const child = [...drive.items.values()].find((x) => x.parents.includes(parentId));
+          if (child) return new Response(JSON.stringify({ files: [{ id: child.id }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+      }
+      return res;
+    };
+    const odd = await run();
+    const oddLine = odd.lines.find((l) => l.id === 'trashedDescendants')!;
+    expect(oddLine.ok).toBe(false);
+    expect(oddLine.detail).toContain('a search that leaves out the bin still shows it');
+  });
+
+  it('reports the search delay in milliseconds', async () => {
+    const r = await run();
+    expect(r.lines.find((l) => l.id === 'searchDelay')!.detail).toMatch(/\(\d+ ms\)/);
   });
 });

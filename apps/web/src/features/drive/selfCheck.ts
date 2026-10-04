@@ -17,14 +17,14 @@ export const SELF_CHECK_FOLDER = 'CaseCapture self-check (temporary)';
 /** What the provider relies on, by the name the report uses. */
 export const ASSUMPTIONS = {
   createUnderTrashed: 'What Google does when a file is created inside a folder that is in the bin (the provider copes with both answers)',
-  trashedDescendants: 'Files inside a folder that was just put in the bin report trashed = true at once (the provider treats trashed or missing as "not there")',
+  trashedDescendants: 'Files inside a folder that was just put in the bin report trashed = true at once, and a search that leaves out the bin no longer lists them (the provider treats trashed or missing as "not there")',
   moveWithUpload: 'addParents / removeParents on the upload (multipart) update move a file (used when a case file or picture is moved)',
   removeNonParent: 'removeParents naming a folder that is no longer a parent is ignored (not an error), so a move that two devices race over does not fail',
   nameQuery: "name = '…' matches exactly or ignoring letter case (the provider checks a name is free before using it); quotes, backslashes and Arabic work",
   propsMerge: 'Updating appProperties keeps the keys it does not mention, and null removes one (a tag written later never wipes the others)',
   propsLimit: 'A tag (key + value) of up to 124 bytes is accepted (every tag the app writes is shorter)',
   searchDelay: 'How long a new folder takes to show up in a search by tag and in a folder listing (twins are merged when the delay made two)',
-  renameBumpsModified: 'Whether renaming a file (or changing a tag) bumps its modified time (the app picks the real copy of a picture by a stamp it writes, so either answer is fine)',
+  renameBumpsModified: 'Whether renaming a file, and changing one of its tags, bump its modified time (the app picks the real copy of a picture by a stamp it writes, so either answer is fine)',
   orderByCreated: 'A search with orderBy=createdTime returns the oldest first, and createdTime is given (the oldest twin is the one kept)',
 } as const;
 export type AssumptionId = keyof typeof ASSUMPTIONS;
@@ -127,7 +127,10 @@ async function runChecks(core: DriveCore, sleep: (ms: number) => Promise<void>, 
     const child = await file('child', parent.id);
     await core.patch(parent.id, { trashed: true });
     const after = await raw(child.id);
-    add('trashedDescendants', after.trashed === true, after.trashed === true ? 'yes, at once' : 'no: a file inside a binned folder still says it is not trashed (the app then also checks the folder)');
+    // And in a SEARCH: a listing of the binned folder's children that excludes the bin must not show the child either.
+    const stillListed = (await core.listAll(`${quote(parent.id)} in parents and trashed = false`, 'id', { size: 10 })).some((f) => f.id === child.id);
+    const both = after.trashed === true && !stillListed;
+    add('trashedDescendants', both, `${after.trashed === true ? 'a read says trashed at once' : 'a read still says NOT trashed'}; ${stillListed ? 'a search that leaves out the bin still shows it' : 'a search that leaves out the bin no longer shows it'}${both ? '' : ' (the app then also checks the folder)'}`);
   } catch (e) {
     add('createUnderTrashed', null, `could not try (${status(e)})`);
     add('trashedDescendants', null, `could not try (${status(e)})`);
@@ -173,8 +176,12 @@ async function runChecks(core: DriveCore, sleep: (ms: number) => Promise<void>, 
     const before = (await raw(f.id)).modifiedTime;
     await sleep(1100);
     await core.patch(f.id, { name: 'renamed' });
-    const after = (await raw(f.id)).modifiedTime;
-    add('renameBumpsModified', true, before && after && after !== before ? 'yes, a rename changes the modified time (so the app never uses it to tell a newer picture)' : 'no, a rename leaves the modified time alone');
+    const afterRename = (await raw(f.id)).modifiedTime;
+    await sleep(1100);
+    await core.patch(f.id, { appProperties: { retag: '1' } });
+    const afterTag = (await raw(f.id)).modifiedTime;
+    const yes = (a: string | undefined, b: string | undefined) => !!a && !!b && a !== b;
+    add('renameBumpsModified', true, `a rename ${yes(before, afterRename) ? 'changes' : 'leaves alone'} the modified time; a change of a tag ${yes(afterRename, afterTag) ? 'changes' : 'leaves alone'} it (the app never uses it to tell a newer picture: it uses a stamp it writes itself)`);
   } catch (e) {
     add('renameBumpsModified', null, `could not try (${status(e)})`);
   }
@@ -219,7 +226,7 @@ async function runChecks(core: DriveCore, sleep: (ms: number) => Promise<void>, 
       if (seen.parent < 0 && (await core.children(tempId, 'id')).some((f) => f.id === probe.id)) seen.parent = Date.now() - t0;
       if (seen.tag < 0 || seen.parent < 0) await sleep(400);
     }
-    const word = (ms: number) => (ms < 0 ? 'not within 10 s' : ms < 300 ? 'at once' : `after about ${Math.round(ms / 100) / 10} s`);
+    const word = (ms: number) => (ms < 0 ? 'not within 10 s (10000 ms)' : ms < 300 ? `at once (${ms} ms)` : `after about ${Math.round(ms / 100) / 10} s (${ms} ms)`);
     add('searchDelay', seen.tag >= 0 && seen.parent >= 0, `a search by tag sees it ${word(seen.tag)}; a folder listing ${word(seen.parent)}`);
   } catch (e) {
     add('searchDelay', null, `could not try (${status(e)})`);

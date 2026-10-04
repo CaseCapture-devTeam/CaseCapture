@@ -43,6 +43,8 @@ export interface CaseDisplay {
   specialtyName: string;
   /** Photo id -> file name without the extension ("01 Frontal smile"). */
   photoNames?: Record<string, string>;
+  /** What the device holds of each picture it has the real image of: the sizes of the full image and the thumbnail, and its stamp (used to tell the real copy of a picture from an older one, and to stamp pictures sent by an older app version). */
+  photoFacts?: Record<string, { full: number; thumb: number; stamp: number }>;
   /** The specialty is not known to this device yet (a custom one that has not been restored), so its name is a stand-in: the folder is not named from it for good. */
   provisional?: boolean;
   /** When the case last changed (the device's copy, or the case file read from Drive): the newer of two copies names the case. */
@@ -90,7 +92,13 @@ export interface BackupProvider {
    * Writes (or replaces) a case file. Safe to repeat: it never makes a second copy. With `display` the folders are prepared first
    * (see `prepareCase`) and the pictures' names are brought in line with it.
    */
-  putCase(caseId: string, caseJson: string, meta: { updatedAt: number }, hint?: { folderId?: string | null; /** Photo ids the device believes are in the provider. */ expectPhotos?: readonly string[] }, display?: CaseDisplay): Promise<PutCaseResult>;
+  putCase(caseId: string, caseJson: string, meta: { updatedAt: number }, hint?: { folderId?: string | null; /** Pictures the device believes were stored by an EARLIER pass (never one sent in this pass), with the file id it remembers. */ expectPhotos?: readonly { id: string; fileId: string | null }[] }, display?: CaseDisplay): Promise<PutCaseResult>;
+  /**
+   * Optional: of these cases (which the device believes are backed up but which the last listing did not show), which ones are really
+   * gone: `gone` is certain (the remembered file is missing or in the bin), `unsure` is not (nothing remembered to check, and a lagging
+   * search may not show a file yet).
+   */
+  confirmCaseFiles?(caseIds: string[]): Promise<{ gone: string[]; unsure: string[] }>;
   /** The parsed case file, or null when the provider has none. */
   getCase(caseId: string): Promise<unknown | null>;
   /**
@@ -144,6 +152,10 @@ export interface TidyResult {
   finished: boolean;
   /** Cases tidied by this call. */
   handled: number;
+  /** Cases that have a live (not deleted) case file in the provider, when the look listed them. The device compares them with what it believes is backed up. */
+  liveCaseIds?: string[];
+  /** The provider's "App data" folder (library, deletion notes) exists. */
+  appDataPresent?: boolean;
 }
 
 /* ------------------------------ saving exported files ------------------------------ */
@@ -210,6 +222,12 @@ export class AuthExpired extends DriveError {}
 export class QuotaExceeded extends DriveError {}
 /** The thing asked for does not exist (any more). */
 export class NotFound extends DriveError {}
+/**
+ * The dentist's "CaseCapture" folder is gone (deleted or in the bin) while the app runs. The folder code never makes a new one silently
+ * (that would hide that everything that was in it is gone): the backup engine asks `ensureRoot` again, which reports `created: true`,
+ * and starts over with everything.
+ */
+export class RootGone extends DriveError {}
 /** The internet (or Google) could not be reached. */
 export class Offline extends DriveError {}
 /** Google asked us to slow down. `retryAfterMs` is its hint, when it gave one. */
