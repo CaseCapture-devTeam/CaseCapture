@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CREDITS_SETTINGS, DEFAULT_ENGAGEMENT_SETTINGS, creditsSettingsSchema, engagementSettingsSchema, levelFor, settingsGroupSchemas } from './settings.js';
+import type { LevelTier } from './settings.js';
+import { DEFAULT_CREDITS_SETTINGS, DEFAULT_ENGAGEMENT_SETTINGS, LEVEL_IDS, creditsSettingsSchema, engagementSettingsPutSchema, engagementSettingsSchema, levelFor, settingsGroupSchemas } from './settings.js';
 import { paymentPreviewSchema, paymentRequestFieldsSchema } from './billing.js';
 import { syncEventSchema } from './events.js';
 import { casesLeft, creditsBreakdown, creditsOf, ledgerBalance, nextChargeSource, topupBonus, topupCredit, walletAdjustSchema } from './wallet.js';
@@ -96,10 +97,48 @@ describe('engagement settings and levels', () => {
     expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[1]!] } })).toBe(false);
     expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, tiers[2]!, tiers[1]!] } })).toBe(false);
     expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, { ...tiers[1]!, id: 'bronze' }] } })).toBe(false);
-    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, { ...tiers[1]!, id: 'platinum' }] } })).toBe(false);
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, { ...tiers[1]!, id: 'emerald' }] } })).toBe(false);
     expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: false, tiers: [tiers[0]!] } })).toBe(true);
     expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, { ...tiers[1]!, giftCredits: -1 }] } })).toBe(false);
     expect(settingsGroupSchemas.engagement).toBe(engagementSettingsSchema);
+  });
+
+  it('knows five level ids; the shipped tiers stay the three first ones, and a sixth tier or a repeated id is refused', () => {
+    expect(LEVEL_IDS).toEqual(['bronze', 'silver', 'gold', 'platinum', 'diamond']);
+    expect(tiers.map((t) => t.id)).toEqual(['bronze', 'silver', 'gold']);
+    const five: LevelTier[] = [...tiers, { id: 'platinum', name: { en: 'Platinum', ar: 'بلاتيني' }, minCases: 250, giftCredits: 8 }, { id: 'diamond', name: { en: 'Diamond', ar: 'ماسي' }, minCases: 500, giftCredits: 12 }];
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: five } })).toBe(true);
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [...five, { ...tiers[1]!, minCases: 900 }] } })).toBe(false);
+    expect(levelFor(250, five)).toMatchObject({ current: { id: 'platinum' }, next: { id: 'diamond' } });
+    expect(levelFor(500, five)).toMatchObject({ current: { id: 'diamond' }, next: null });
+    expect(levelFor(100, tiers)).toMatchObject({ current: { id: 'gold' }, next: null });
+  });
+
+  it('streak and weekly goal: defaults pay nothing, bounds are enforced, a gift must be smaller than the goal, and older stored settings still parse', () => {
+    const d = DEFAULT_ENGAGEMENT_SETTINGS;
+    expect(d.streak).toEqual({ enabled: true, everyWeeks: 4, giftCredits: 0 });
+    expect(d.weeklyGoal).toEqual({ enabled: true, cases: 3, giftCredits: 0 });
+    for (const everyWeeks of [2, 12]) expect(ok({ ...d, streak: { ...d.streak, everyWeeks } }), String(everyWeeks)).toBe(true);
+    for (const everyWeeks of [1, 13, 2.5, '4']) expect(ok({ ...d, streak: { ...d.streak, everyWeeks } }), String(everyWeeks)).toBe(false);
+    for (const giftCredits of [0, 100]) expect(ok({ ...d, streak: { ...d.streak, giftCredits } }), String(giftCredits)).toBe(true);
+    for (const giftCredits of [-1, 101, 1.5]) expect(ok({ ...d, streak: { ...d.streak, giftCredits } }), String(giftCredits)).toBe(false);
+    expect(ok({ ...d, streak: { ...d.streak, enabled: 'yes' } })).toBe(false);
+    expect(ok({ ...d, streak: { ...d.streak, extra: 1 } })).toBe(false);
+    for (const cases of [1, 50]) expect(ok({ ...d, weeklyGoal: { enabled: true, cases, giftCredits: 0 } }), String(cases)).toBe(true);
+    for (const cases of [0, 51, 1.5]) expect(ok({ ...d, weeklyGoal: { enabled: true, cases, giftCredits: 0 } }), String(cases)).toBe(false);
+    expect(ok({ ...d, weeklyGoal: { enabled: true, cases: 3, giftCredits: 2 } })).toBe(true);
+    expect(ok({ ...d, weeklyGoal: { enabled: true, cases: 3, giftCredits: 3 } })).toBe(false);
+    expect(ok({ ...d, weeklyGoal: { enabled: true, cases: 50, giftCredits: 49 } })).toBe(true);
+    // Older stored settings and an older console's save have neither key: both fall back to the defaults.
+    const { streak: _s, weeklyGoal: _w, ...old } = d;
+    const parsed = engagementSettingsSchema.safeParse(old);
+    expect(parsed.success && parsed.data).toEqual(d);
+    // The console's PUT body schema leaves a missing key missing (the server then keeps the stored one).
+    const put = engagementSettingsPutSchema.safeParse(old);
+    expect(put.success && 'streak' in put.data).toBe(false);
+    expect(put.success && 'weeklyGoal' in put.data).toBe(false);
+    expect(engagementSettingsPutSchema.safeParse({ ...old, weeklyGoal: { enabled: true, cases: 3, giftCredits: 3 } }).success).toBe(false);
+    expect(engagementSettingsPutSchema.safeParse({ ...d }).success).toBe(true);
   });
 
   it('referral, checklist and monthly-summary switches have defaults and are validated', () => {

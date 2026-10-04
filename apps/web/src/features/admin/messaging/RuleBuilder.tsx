@@ -2,7 +2,8 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { FolderPlus, Plus, Trash2, X } from 'lucide-react';
-import { SEGMENT_FIELDS, type SegmentCondition, type SegmentFieldId, type SegmentOp, type SegmentScalar } from '@casecapture/shared';
+import { DEFAULT_ENGAGEMENT_SETTINGS, SEGMENT_FIELDS, type SegmentCondition, type SegmentFieldId, type SegmentOp, type SegmentScalar } from '@casecapture/shared';
+import { useAppConfig } from '@/features/appconfig/store';
 import { Button, IconButton, Segmented, cx, inputCls } from '@/ui/primitives';
 import { clinicTypeLabel, governorateLabel, specialtyLabel } from '../labels';
 import {
@@ -40,11 +41,17 @@ export function optionLabel(t: TFunction, lang: string, field: SegmentFieldId, v
   }
 }
 
-/** The options a field offers (a fixed list, the owner's specialties, or yes/no). */
-function optionsOf(field: SegmentFieldId): SegmentScalar[] {
+/**
+ * The options a field offers (a fixed list, the owner's specialties, or yes/no). The loyalty level offers only the levels the owner has set up
+ * (`tierIds`; the three shipped ones until the public config is known), plus a level the rule already names, so an existing rule still shows.
+ */
+function optionsOf(field: SegmentFieldId, tierIds?: readonly string[], current: readonly SegmentScalar[] = []): SegmentScalar[] {
   const def = SEGMENT_FIELDS[field];
   if (def.kind === 'bool') return [true, false];
-  return [...(def.values ?? def.suggestions ?? [])];
+  const all = [...(def.values ?? def.suggestions ?? [])];
+  if (field !== 'level') return all;
+  const offered = tierIds ?? DEFAULT_ENGAGEMENT_SETTINGS.levels.tiers.map((t) => t.id);
+  return all.filter((id) => offered.includes(String(id)) || current.includes(id));
 }
 
 const selectCls = cx(inputCls, 'h-11 appearance-auto py-0 pe-2');
@@ -74,6 +81,7 @@ function NumberBox({ value, max, label, onChange }: { value: number; max: number
 
 function ValueControl({ cond, lang, onChange, label }: { cond: SegmentCondition; lang: string; onChange: (c: SegmentCondition) => void; label: string }) {
   const { t } = useTranslation();
+  const tierIds = useAppConfig((s) => s.config?.engagement?.levels.tiers)?.map((tier) => tier.id);
   const def = SEGMENT_FIELDS[cond.field];
   const set = (value: SegmentCondition['value']) => onChange({ ...cond, value } as SegmentCondition);
 
@@ -99,9 +107,9 @@ function ValueControl({ cond, lang, onChange, label }: { cond: SegmentCondition;
     );
   }
 
-  const options = optionsOf(cond.field);
+  const chosen = valuesOf(cond);
+  const options = optionsOf(cond.field, tierIds, chosen);
   if (cond.op === 'in') {
-    const chosen = valuesOf(cond);
     return (
       <fieldset className="min-w-0 rounded-[10px] border border-line p-2">
         <legend className="sr-only">{label}</legend>

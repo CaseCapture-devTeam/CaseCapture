@@ -1,7 +1,8 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ruleIssues } from '@casecapture/shared';
+import { DEFAULT_ENGAGEMENT_SETTINGS, ruleIssues, type AppConfigResponse } from '@casecapture/shared';
+import { useAppConfig } from '@/features/appconfig/store';
 import i18n from '@/i18n';
 import { MAX_CONDITIONS, countRows, initialBuilder, newCondition, toRule, type BuilderState } from '../messagingLogic';
 import { RuleBuilder } from './RuleBuilder';
@@ -53,6 +54,23 @@ async function type(el: HTMLInputElement, value: string) {
 }
 
 describe('rule builder', () => {
+  it('the loyalty level offers the levels the owner has set up: the three shipped ones, or five once platinum and diamond are added', async () => {
+    const tiers = (ids: string[]) => ids.map((id, i) => ({ id, name: { en: id, ar: id }, minCases: i * 10, giftCredits: 0 }));
+    const configWith = (ids: string[]) => ({ engagement: { ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: tiers(ids) } } }) as unknown as AppConfigResponse;
+    const levelOptions = async () => {
+      await mount();
+      await choose(select(rows()[0]!, 0), 'level');
+      return [...rows()[0]!.querySelectorAll('select')[2]!.options].map((o) => o.value);
+    };
+    useAppConfig.setState({ config: configWith(['bronze', 'silver', 'gold', 'platinum', 'diamond']) });
+    expect(await levelOptions()).toEqual(['bronze', 'silver', 'gold', 'platinum', 'diamond']);
+    act(() => root?.unmount());
+    host?.remove();
+    useAppConfig.setState({ config: configWith(['bronze', 'silver', 'gold']) });
+    expect(await levelOptions()).toEqual(['bronze', 'silver', 'gold']);
+    useAppConfig.setState({ config: null });
+  });
+
   it('starts with one row: field, operator and value, and says what each is', async () => {
     await mount();
     expect(rows()).toHaveLength(1);

@@ -1,0 +1,116 @@
+import { z } from 'zod';
+import { isEmail } from './phone.js';
+import { SPECIALTY_ID_RE } from './profile.js';
+
+/**
+ * Per-dentist preferences, mirrored to the server so a second device starts with the same choices (doctor name, default specialty, language ...).
+ * An ALLOW-LIST: every key has its own strict value schema, an unknown key is refused, and free text has a hard length cap. Account-level choices
+ * only: never patient data, never a photo (the clinic logo travels as its own file, only its fingerprint is listed in {@link PrefsAnswer}).
+ * The server stores one row per (dentist, key) in `user_prefs` with the value as JSON text; the table itself has no list of keys, so a new
+ * preference is added here and needs no migration.
+ */
+
+export const PREF_DOCTOR_MAX = 80;
+export const PREF_CLINIC_MAX = 120;
+export const PREF_RECENT_SPECIALTIES_MAX = 6;
+/** Most changes in one PUT /v1/me/prefs. */
+export const PREFS_CHANGES_MAX = 20;
+/** A change can be backdated by at most this long (the device says "I changed this N ms ago"). */
+export const PREF_CHANGE_AGE_MAX_MS = 30 * 24 * 60 * 60 * 1000;
+
+export const PREF_FORMATS = ['pptx', 'pdf', 'html'] as const;
+export type PrefFormat = (typeof PREF_FORMATS)[number];
+export const PREF_DRIVE_SYNC_MODES = ['standard', 'faster'] as const;
+export const PREF_LANGUAGES = ['en', 'ar'] as const;
+/** Same values as the web app's tooth numbering systems (`NumberingSystem`); kept as a copy so this package never imports from the web app. */
+export const PREF_TOOTH_NUMBERING = ['FDI', 'Universal', 'Palmer'] as const;
+
+/** Free text: trimmed, at most `max` characters (an empty string is allowed: "no name set"). */
+const freeText = (max: number) => z.string('pref_invalid').trim().max(max, 'pref_invalid');
+
+const specialtyId = z.string('pref_invalid').regex(SPECIALTY_ID_RE, 'pref_invalid');
+
+/** 1 to 3 different formats. */
+const formats = z
+  .array(z.enum(PREF_FORMATS, 'pref_invalid'), 'pref_invalid')
+  .min(1, 'pref_invalid')
+  .max(PREF_FORMATS.length, 'pref_invalid')
+  .refine((list) => new Set(list).size === list.length, 'pref_invalid');
+
+/** Every preference the server accepts, with the exact shape of its value. */
+export const PREF_SCHEMAS = {
+  doctor: freeText(PREF_DOCTOR_MAX),
+  clinic: freeText(PREF_CLINIC_MAX),
+  defaultSpecialty: specialtyId.nullable(),
+  defaultFormats: formats,
+  recentSpecialties: z.array(specialtyId, 'pref_invalid').max(PREF_RECENT_SPECIALTIES_MAX, 'pref_invalid'),
+  onboarded: z.boolean('pref_invalid'),
+  driveSaveExports: z.boolean('pref_invalid'),
+  driveSyncMode: z.enum(PREF_DRIVE_SYNC_MODES, 'pref_invalid'),
+  lang: z.enum(PREF_LANGUAGES, 'pref_invalid'),
+  toothNumbering: z.enum(PREF_TOOTH_NUMBERING, 'pref_invalid'),
+} as const;
+
+export type PrefKey = keyof typeof PREF_SCHEMAS;
+/** Every key on the allow-list, in a fixed order (derived from {@link PREF_SCHEMAS}, so a key can never be missing from one of them). */
+export const PREF_KEYS: readonly PrefKey[] = Object.keys(PREF_SCHEMAS) as PrefKey[];
+/** The value type of one preference. */
+export type PrefValue<K extends PrefKey = PrefKey> = z.infer<(typeof PREF_SCHEMAS)[K]>;
+/** Every preference with its value (what a device holds locally). */
+export type Prefs = { [K in PrefKey]: PrefValue<K> };
+
+export const isPrefKey = (key: string): key is PrefKey => Object.prototype.hasOwnProperty.call(PREF_SCHEMAS, key);
+
+/** The value schema of one key. Throws for a key that is not on the allow-list (check with {@link isPrefKey} first). */
+export function prefValueSchema<K extends PrefKey>(key: K): (typeof PREF_SCHEMAS)[K] {
+  if (!isPrefKey(key)) throw new Error(`Unknown preference key: ${String(key)}`);
+  return PREF_SCHEMAS[key];
+}
+
+/** One change: one key, its new value, and how long ago it was made on the device (so the server can order two devices' edits). */
+export type PrefsChange = { [K in PrefKey]: { key: K; value: PrefValue<K>; agoMs?: number } }[PrefKey];
+
+const agoMs = z.number('pref_invalid').int('pref_invalid').min(0, 'pref_invalid').max(PREF_CHANGE_AGE_MAX_MS, 'pref_invalid').optional();
+
+/** One change; `value` is checked against the schema of its own key, and a key that is not on the allow-list fails. */
+export const prefsChangeSchema = z.discriminatedUnion(
+  'key',
+  PREF_KEYS.map((key) => z.strictObject({ key: z.literal(key), value: PREF_SCHEMAS[key], agoMs })) as unknown as [z.ZodObject, ...z.ZodObject[]],
+) as unknown as z.ZodType<PrefsChange>;
+
+/** Body of PUT /v1/me/prefs. */
+export const putPrefsBodySchema = z.strictObject({
+  changes: z.array(prefsChangeSchema, 'pref_invalid').min(1, 'pref_invalid').max(PREFS_CHANGES_MAX, 'pref_invalid'),
+});
+export type PutPrefsBody = { changes: PrefsChange[] };
+
+/** One stored preference as the server answers it: the value and when it was last changed (ms). */
+export type PrefEntry<K extends PrefKey = PrefKey> = { value: PrefValue<K>; at: number };
+
+/** The clinic logo is a file of its own; the answer only carries its fingerprint so a device knows whether it already has it. */
+export interface PrefsLogo {
+  sha256: string;
+  size: number;
+  at: number;
+}
+
+/** Answer of GET / PUT /v1/me/prefs. `prefs` holds only the keys the server has a value for. */
+export interface PrefsAnswer {
+  prefs: Partial<{ [K in PrefKey]: PrefEntry<K> }>;
+  logo: PrefsLogo | null;
+  serverTime: number;
+}
+
+export const prefsAnswerSchema = z.strictObject({
+  prefs: z.strictObject(
+    Object.fromEntries(PREF_KEYS.map((key) => [key, z.strictObject({ value: PREF_SCHEMAS[key], at: z.number().int().min(0) }).optional()])),
+  ),
+  logo: z.strictObject({ sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().int().min(1), at: z.number().int().min(0) }).nullable(),
+  serverTime: z.number().int().min(0),
+}) as unknown as z.ZodType<PrefsAnswer>;
+
+/** Body of PUT /v1/me/drive-hint: a device that connected (or disconnected) Google Drive tells the server which account, so another device can say which one to use. */
+export const driveHintBodySchema = z.strictObject({
+  email: z.string('email_invalid').trim().max(254, 'email_invalid').refine(isEmail, 'email_invalid').nullable(),
+});
+export type DriveHintBody = z.infer<typeof driveHintBodySchema>;

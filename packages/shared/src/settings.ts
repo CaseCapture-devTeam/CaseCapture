@@ -233,7 +233,8 @@ export const DEFAULT_CREDITS_SETTINGS: CreditsSettings = {
 
 // ---------------------------------------------------------------- engagement (celebrations + loyalty levels)
 
-export const LEVEL_IDS = ['bronze', 'silver', 'gold'] as const;
+/** The loyalty levels the owner can use, in their natural order. The default tiers use the first three; platinum and diamond are for the owner to switch on. */
+export const LEVEL_IDS = ['bronze', 'silver', 'gold', 'platinum', 'diamond'] as const;
 export type LevelId = (typeof LEVEL_IDS)[number];
 
 export const levelTierSchema = z.strictObject({
@@ -250,8 +251,31 @@ export type LevelTier = z.infer<typeof levelTierSchema>;
 export const REFERRAL_TRIGGERS = ['register', 'first_export', 'first_payment'] as const;
 export type ReferralTrigger = (typeof REFERRAL_TRIGGERS)[number];
 
-/** Tiers: 1-3, ids unique, ordered by `minCases` strictly ascending, the first one starts at 0 cases. */
-export const engagementSettingsSchema = z.strictObject({
+/**
+ * "Keep it going": a streak gift every `everyWeeks` weeks in a row with at least one case (a reward week is defined in rewards.ts).
+ * `giftCredits` = cases given (0 = the streak is shown but pays nothing).
+ */
+export const streakSettingsSchema = z.strictObject({
+  enabled: z.boolean('flag_invalid'),
+  everyWeeks: z.number('streak_invalid').int('streak_invalid').min(2, 'streak_invalid').max(12, 'streak_invalid'),
+  giftCredits: z.number('streak_invalid').int('streak_invalid').min(0, 'streak_invalid').max(100, 'streak_invalid'),
+});
+export type StreakSettings = z.infer<typeof streakSettingsSchema>;
+export const DEFAULT_STREAK_SETTINGS: StreakSettings = { enabled: true, everyWeeks: 4, giftCredits: 0 };
+
+/** "Weekly goal": reach `cases` charged cases in one reward week and get `giftCredits` free cases (0 = the goal is shown but pays nothing). The gift must be smaller than the goal. */
+export const weeklyGoalSettingsSchema = z
+  .strictObject({
+    enabled: z.boolean('flag_invalid'),
+    cases: z.number('weekly_goal_invalid').int('weekly_goal_invalid').min(1, 'weekly_goal_invalid').max(50, 'weekly_goal_invalid'),
+    giftCredits: z.number('weekly_goal_invalid').int('weekly_goal_invalid').min(0, 'weekly_goal_invalid').max(100, 'weekly_goal_invalid'),
+  })
+  .refine((v) => v.giftCredits < v.cases, { message: 'weekly_goal_invalid', path: ['giftCredits'] });
+export type WeeklyGoalSettings = z.infer<typeof weeklyGoalSettingsSchema>;
+export const DEFAULT_WEEKLY_GOAL_SETTINGS: WeeklyGoalSettings = { enabled: true, cases: 3, giftCredits: 0 };
+
+/** Tiers: 1-5 (one per level id), ids unique, ordered by `minCases` strictly ascending, the first one starts at 0 cases. */
+const engagementShape = {
   celebrations: z.boolean('flag_invalid'),
   /**
    * "Invite a colleague": both dentists get free cases when `trigger` happens to the invited dentist (they register, export their
@@ -283,8 +307,24 @@ export const engagementSettingsSchema = z.strictObject({
         'level_invalid',
       ),
   }),
-});
+  /** Streak and weekly goal: settings saved before they existed get the defaults (so an older stored value, or an older console's save, still parses). */
+  streak: streakSettingsSchema.default(DEFAULT_STREAK_SETTINGS),
+  weeklyGoal: weeklyGoalSettingsSchema.default(DEFAULT_WEEKLY_GOAL_SETTINGS),
+};
+export const engagementSettingsSchema = z.strictObject(engagementShape);
 export type EngagementSettings = z.infer<typeof engagementSettingsSchema>;
+
+/**
+ * The body the console may send for PUT /v1/admin/settings/engagement: the same as {@link engagementSettingsSchema}, except that `streak` and
+ * `weeklyGoal` may be MISSING (an older console tab does not know them). Missing means "keep what is stored"; the server fills them in before
+ * saving (it must not turn a missing key into the defaults, which would wipe the owner's streak and weekly-goal choices).
+ */
+export const engagementSettingsPutSchema = z.strictObject({
+  ...engagementShape,
+  streak: streakSettingsSchema.optional(),
+  weeklyGoal: weeklyGoalSettingsSchema.optional(),
+});
+export type EngagementSettingsPut = z.infer<typeof engagementSettingsPutSchema>;
 
 export const DEFAULT_ENGAGEMENT_SETTINGS: EngagementSettings = {
   celebrations: true,
@@ -299,6 +339,8 @@ export const DEFAULT_ENGAGEMENT_SETTINGS: EngagementSettings = {
       { id: 'gold', name: { en: 'Gold', ar: 'ذهبي' }, minCases: 100, giftCredits: 5 },
     ],
   },
+  streak: DEFAULT_STREAK_SETTINGS,
+  weeklyGoal: DEFAULT_WEEKLY_GOAL_SETTINGS,
 };
 
 /** What the dentist's level is for `cases` charged cases: the highest tier reached, and the next one (null at the top). */

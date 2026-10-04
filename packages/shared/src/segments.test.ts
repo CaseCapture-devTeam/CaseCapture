@@ -69,7 +69,8 @@ describe('segment rule validation', () => {
     expect(issues({ all: [{ field: 'governorate', op: 'in', value: ['cairo', 'cairo'] }] })).toEqual(['value_invalid']);
     expect(issues({ all: [{ field: 'governorate', op: 'in', value: 'cairo' }] })).toEqual(['value_invalid']);
     expect(issues({ all: [{ field: 'specialty', op: 'eq', value: 'Ortho; drop table users' }] })).toEqual(['value_invalid']);
-    expect(issues({ all: [{ field: 'level', op: 'eq', value: 'platinum' }] })).toEqual(['value_invalid']);
+    expect(issues({ all: [{ field: 'level', op: 'eq', value: 'emerald' }] })).toEqual(['value_invalid']);
+    expect(issues({ all: [{ field: 'level', op: 'eq', value: 'platinum' }] })).toEqual([]);
     expect(issues({ all: [{ field: 'planState', op: 'eq', value: 'plan', extra: true }] })).toEqual(['condition_invalid']);
     expect(issues({ all: [{ field: 'planState', op: 'eq' }] })).toEqual(['condition_invalid']);
   });
