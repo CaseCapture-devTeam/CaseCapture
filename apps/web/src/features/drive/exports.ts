@@ -155,6 +155,8 @@ export interface SaveExportsOptions {
 export interface SaveExportsResult {
   saved: OutputFormat[];
   folderLink: string;
+  /** Where the patient's folder is, from the top: ["CaseCapture", "Orthodontics", "Ahmed Mohamed Ali"]. */
+  folderPath: string[];
 }
 
 async function writeRecord(database: CaseCaptureDB, caseId: string, rec: ExportRecord): Promise<void> {
@@ -181,6 +183,7 @@ export async function saveExportsToDrive(c: CaseRecord, files: readonly Generate
   const driveName = (f: GeneratedFile) => exportFileName(baseName, extensionOf(f.name, f.format));
   const saved: OutputFormat[] = [];
   let folderLink = rec?.folderLink ?? '';
+  let folderPath = rec?.folderPath ?? [];
   const withAuthRetry = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
       return await work();
@@ -215,6 +218,7 @@ export async function saveExportsToDrive(c: CaseRecord, files: readonly Generate
       // A "keep both" copy is a new file, but the file replaced next time stays the first one.
       const kept = keepBoth && previous ? { ...previous, savedAt: now } : entry;
       folderLink = result.folderLink;
+      folderPath = result.folderPath;
       rec = { folderId: result.folderId, folderLink: result.folderLink, folderPath: result.folderPath, files: { ...(rec?.files ?? {}), [f.format]: kept } };
       await writeRecord(src.db, c.id, rec);
       if (result.rootFolderId) {
@@ -234,7 +238,7 @@ export async function saveExportsToDrive(c: CaseRecord, files: readonly Generate
   }
   // One anonymous usage event per save action: the feature word and the specialty, never a name.
   void trackFeature('drive_export_save', c.specialty);
-  return { saved, folderLink };
+  return { saved, folderLink, folderPath };
 }
 
 /* ------------------------------ keeping files while Google connects ------------------------------ */

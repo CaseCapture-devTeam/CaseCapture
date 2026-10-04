@@ -21,7 +21,7 @@ import { standardSpecialty } from '@/features/content/merge';
 import { useTemplatesAccess } from '@/features/templates/access';
 import { templatesRoute } from '@/features/templates/links';
 import { useDriveAvailable } from '@/features/drive/available';
-import { loadExportRecord, useExportRecords } from '@/features/drive/exports';
+import { folderUrl, loadExportRecord, useExportRecords } from '@/features/drive/exports';
 
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
 
@@ -36,9 +36,9 @@ export function CaseMenu() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [specialtyOpen, setSpecialtyOpen] = useState(false);
   const run = useSafeRunner();
-  // A case that was saved to Google Drive before has a folder there: one tap opens it.
+  // A case that was backed up or saved to Google Drive before has its own folder there (CaseCapture > specialty > patient): one tap opens it.
   const driveOn = useDriveAvailable();
-  const driveFolder = useExportRecords((s) => s.records[c.id]?.folderLink ?? null);
+  const driveFolder = useExportRecords((s) => s.records[c.id]?.folderLink ?? (c.driveFolderId ? folderUrl(c.driveFolderId) : null));
   useEffect(() => {
     void loadExportRecord(c.id);
   }, [c.id]);
