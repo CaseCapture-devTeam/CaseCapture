@@ -1,12 +1,16 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Sparkles, Wand2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Check, ImagePlus, Pencil, Sparkles, UserRound, Wand2 } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { useLearning, useSuggestions } from '@/features/learning/engine';
 import { listPhotos } from '@/features/cases/repo';
+import { PhotoPickerDialog } from '@/features/photos/PhotoPickerDialog';
+import { photoCategoriesFor } from '@/features/specialties/catalog';
+import { objectUrl } from '@/lib/hooks';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { useGlobalFeatures } from '@/features/appconfig/store';
-import type { Patient, PhotoRecord } from '@/domain/types';
+import type { CaseRecord, Patient, PhotoRecord } from '@/domain/types';
 import { Button, Card, Field, Input, SectionTitle, Segmented, Textarea, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { stableOrder } from '@/ui/scrollStable';
@@ -21,6 +25,7 @@ export function PatientStep() {
   const { t, i18n } = useTranslation();
   const ar = i18n.language === 'ar';
   const c = useEditor((s) => s.c)!;
+  const photos = useEditor((s) => s.photos);
   const sp = getSpecialty(c.specialty);
   const recordUse = useLearning((s) => s.use);
   const ccField = `${c.specialty}|cc`;
@@ -84,18 +89,21 @@ export function PatientStep() {
 
       <Card className="p-4 sm:p-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('patient.name')} htmlFor="p-name">
-            <Input
-              id="p-name"
-              data-patient-field
-              value={c.patient.name}
-              placeholder={t('patient.namePh')}
-              readOnly={locked}
-              aria-readonly={locked || undefined}
-              className={cx(locked && 'cursor-not-allowed bg-surface-2 text-ink-2')}
-              onChange={(e) => patch({ name: e.target.value }, 'patient.name')}
-            />
-          </Field>
+          <div className="flex items-start gap-3">
+            <HeroBox c={c} photos={photos} />
+            <Field label={t('patient.name')} htmlFor="p-name" className="min-w-0 flex-1">
+              <Input
+                id="p-name"
+                data-patient-field
+                value={c.patient.name}
+                placeholder={t('patient.namePh')}
+                readOnly={locked}
+                aria-readonly={locked || undefined}
+                className={cx(locked && 'cursor-not-allowed bg-surface-2 text-ink-2')}
+                onChange={(e) => patch({ name: e.target.value }, 'patient.name')}
+              />
+            </Field>
+          </div>
           <Field label={t('patient.fileNo')} htmlFor="p-file">
             <Input
               id="p-file"
@@ -195,6 +203,91 @@ export function PatientStep() {
           <PatientReadDialog open onClose={() => setReadOpen(false)} loadPhotos={loadPhotos} />
         </Suspense>
       )}
+    </div>
+  );
+}
+
+/**
+ * The picture shown beside the patient's name on the cover. Tap it to choose one of the case's photos (or none). It is not part of
+ * who the patient is, so it stays changeable when the name and file number are locked. Without photos it sends the dentist to the
+ * Photos step.
+ */
+function HeroBox({ c, photos }: { c: CaseRecord; photos: PhotoRecord[] }) {
+  const { t } = useTranslation();
+  const nav = useNavigate();
+  const [open, setOpen] = useState(false);
+  const sp = getSpecialty(c.specialty);
+  const cats = useMemo(() => photoCategoriesFor(sp), [sp]);
+  const hero = c.heroId ? photos.find((p) => p.id === c.heroId) : undefined;
+  const none = photos.length === 0;
+
+  const choose = (ids: string[]) =>
+    useEditor.getState().update((d) => {
+      d.heroId = ids[0] ?? null;
+    });
+
+  const boxCls = 'relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl text-center';
+  let box;
+  if (none) {
+    box = (
+      <button
+        type="button"
+        onClick={() => nav(`/cases/${c.id}/photos`)}
+        aria-label={t('patient.heroNoPhotosAria')}
+        className={cx(boxCls, 'border-2 border-dashed border-line-strong bg-surface-2 px-1.5 text-ink-3 transition-colors duration-150 hover:border-accent hover:text-accent-text')}
+      >
+        <span className="flex flex-col items-center gap-1 text-[11px] font-semibold leading-tight">
+          <ImagePlus className="size-5" aria-hidden />
+          {t('patient.heroNoPhotos')}
+        </span>
+      </button>
+    );
+  } else if (hero) {
+    box = (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={t('patient.heroChangeAria', { name: hero.name })}
+        className={cx(boxCls, 'border border-line bg-surface-2 transition-shadow duration-150 hover:ring-2 hover:ring-accent/40')}
+      >
+        <img data-patient-photo src={objectUrl(hero.thumb)} alt="" draggable={false} className="size-full object-cover" />
+        <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-rail/80 py-0.5 text-[11px] font-semibold text-white" aria-hidden>
+          <Pencil className="size-3" />
+          {t('patient.heroChange')}
+        </span>
+      </button>
+    );
+  } else {
+    box = (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={t('patient.heroAddAria')}
+        className={cx(boxCls, 'border-2 border-dashed border-line-strong bg-surface-2 px-1.5 text-ink-3 transition-colors duration-150 hover:border-accent hover:bg-accent-soft/40 hover:text-accent-text')}
+      >
+        <span className="flex flex-col items-center gap-1 text-[11px] font-semibold leading-tight">
+          <UserRound className="size-5" aria-hidden />
+          {t('patient.heroAdd')}
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex w-20 shrink-0 flex-col items-center gap-1">
+      {box}
+      <span className="text-center text-[11.5px] leading-tight text-ink-3">{t('patient.hero')}</span>
+      <PhotoPickerDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        photos={photos}
+        cats={cats}
+        mode="single"
+        selected={hero ? [hero.id] : []}
+        onApply={choose}
+        title={t('photoPicker.heroTitle')}
+        hint={t('photoPicker.heroHint')}
+      />
     </div>
   );
 }

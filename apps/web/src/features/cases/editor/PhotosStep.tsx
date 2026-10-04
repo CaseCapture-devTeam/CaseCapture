@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Camera, Check, ChevronDown, Columns2, ImagePlus, Sparkles, Star, Upload } from 'lucide-react';
+import { Camera, Check, ChevronDown, Columns2, ImagePlus, Sparkles, Upload } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { addPhotos, recategorize, reorderPhotos } from '@/features/photos/service';
@@ -9,8 +9,7 @@ import type { PhotoRecord } from '@/domain/types';
 import { Badge, Button, Card, EmptyState, SectionTitle, cx, inputCls } from '@/ui/primitives';
 import { useLightbox } from '@/ui/Lightbox';
 import { objectUrl, useMediaQuery } from '@/lib/hooks';
-import { COVER_MAX, coverPreview } from './coverStrip';
-import { PendingBadge } from '@/features/drive/PendingPhotos';
+import { CoverStrip } from './CoverStripCard';
 import { toast } from '@/ui/overlays';
 import { PhotoGrid } from './PhotoGrid';
 
@@ -119,7 +118,6 @@ export function PhotosStep() {
   const nonEmptyCats = cats.filter((cat) => photos.some((p) => p.category === cat.id));
   /** The "hold and drag" hint is shown once, under the first category that has something to reorder. */
   const hintCat = nonEmptyCats.find((cat) => photos.filter((p) => p.category === cat.id).length >= 2)?.id;
-  const cover = useMemo(() => coverPreview(photos, cats), [photos, cats]);
 
   /** Scroll a photo's card into view and flash it, so the cover strip doubles as a table of contents. */
   const jumpTo = (id: string) => {
@@ -147,7 +145,7 @@ export function PhotosStep() {
 
       <div className="grid gap-6 xl:grid-cols-[1fr_260px]">
         <div className="order-2 flex min-w-0 flex-col gap-6 xl:order-1">
-          {photos.length > 0 && <CoverStrip cover={cover} onJump={jumpTo} />}
+          {photos.length > 0 && <CoverStrip photos={photos} cats={cats} onJump={jumpTo} />}
 
           {/* Drop zone: the whole dashed area opens the file picker (an invisible button covers it). */}
           <div
@@ -327,54 +325,5 @@ export function PhotosStep() {
         )}
       </Suspense>
     </div>
-  );
-}
-
-/** The row of photos that will appear on the cover slide (or a faded guess when none are picked). */
-function CoverStrip({ cover, onJump }: { cover: ReturnType<typeof coverPreview<PhotoRecord>>; onJump: (id: string) => void }) {
-  const { t } = useTranslation();
-  const auto = cover.chosen.length === 0;
-  const list = auto ? cover.auto : cover.chosen;
-  return (
-    <section aria-labelledby="cover-strip-title" className="rounded-[var(--radius)] border border-line bg-surface p-3 sm:p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <h3 id="cover-strip-title" className="flex items-center gap-1.5 text-[14px] font-bold text-ink">
-          <Star className="size-4 text-accent-text" aria-hidden />
-          {t('photos.cover')}
-          <span className="tnum text-[12.5px] font-semibold text-ink-3">
-            {list.length}/{COVER_MAX}
-          </span>
-        </h3>
-        <p className="text-[12.5px] text-ink-3">
-          {auto ? t('photos.coverAuto') : cover.over > 0 ? t('photos.coverOver') : t('photos.coverTapStar')}
-        </p>
-      </div>
-      {list.length > 0 ? (
-        <ul className="no-scrollbar mt-2.5 flex gap-2 overflow-x-auto pb-0.5">
-          {list.map((p, i) => (
-            <li key={p.id} className="shrink-0">
-              <button
-                type="button"
-                onClick={() => onJump(p.id)}
-                aria-label={t('photos.jumpTo', { name: p.name })}
-                title={p.name}
-                className={cx(
-                  'relative block size-16 overflow-hidden rounded-lg bg-surface-2 transition-transform duration-150 hover:-translate-y-0.5 pointer-coarse:size-20',
-                  auto ? 'border-2 border-dashed border-line-strong opacity-70' : 'border border-line',
-                )}
-              >
-                <img data-patient-photo src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
-                {p.pending && <PendingBadge />}
-                <span className="absolute start-1 top-1 grid size-5 place-items-center rounded-full bg-rail/80 text-xs font-bold text-white tnum">
-                  {i + 1}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-2 text-[13px] text-ink-3">{t('photos.coverNone')}</p>
-      )}
-    </section>
   );
 }
