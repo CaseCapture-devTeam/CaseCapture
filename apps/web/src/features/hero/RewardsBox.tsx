@@ -1,11 +1,11 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Flame, Gift } from 'lucide-react';
+import { ChevronDown, Flame, Gift, Trophy } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { GiftRow } from './GiftRow';
 import { LevelUpMoment, type LevelUp } from './LevelUpMoment';
 import { NextRewardCard } from './NextRewardCard';
-import { ProgressRing } from './ProgressRing';
+import { ProgressBar } from './ProgressBar';
 import { useRewardTexts } from './rewardText';
 import { useRewardsOpen } from './useRewards';
 import type { HeroModel } from './heroModel';
@@ -59,9 +59,11 @@ function FullRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null }
 }
 
 /**
- * The phone form: one slim row (a small ring, ONE line with the goal and the prize such as "3 to Silver · +2 free", a tiny flame and the streak, a chevron)
- * that opens like an accordion to the full card. Open by default and remembered on the device. While there is a new gift, the level-up moment, a new medal
- * or an almost-there level it opens and glows by itself, so a gift is never hidden behind a tap. The row keeps its 32px height and its 44px touch area.
+ * The phone form: one slim row that opens like an accordion to the full card. CLOSED it is two lines: a trophy (a gift when there is nothing to count),
+ * ONE line with the goal and the prize such as "3 to Silver · +2 free", a tiny flame and the streak and a chevron; under it a slim progress bar with its
+ * count ("12/25") at the end. OPEN the bar is gone (the big ring in the card says it) and the row is the one line. With nothing to count there is no bar.
+ * Open by default and remembered on the device. While there is a new gift, the level-up moment, a new medal or an almost-there level it opens and glows by
+ * itself, so a gift is never hidden behind a tap. The whole row is ONE touch target of 44px or more.
  */
 function CompactRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null }: RewardsProps) {
   const { t } = useTranslation();
@@ -72,6 +74,9 @@ function CompactRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = nul
   const { open, toggle } = useRewardsOpen(gifts.total + (levelUp ? 1 : 0), glow ? shineMedal : null, almostKey);
   const texts = useRewardTexts(model.nextReward);
   const summary = texts ? `${texts.headline}${texts.prize ? `. ${texts.prize}` : ''}` : t('hero.rewards');
+  // The slim bar shows only while the row is closed, and only when there is something to count.
+  const ring = texts?.ring ?? null;
+  const bar = !open && ring ? <ProgressBar value={ring.value} max={ring.max} tone={texts?.almost ? 'amber' : 'white'} testId="reward-bar" /> : null;
   return (
     <section
       aria-label={t('hero.rewards')}
@@ -89,32 +94,35 @@ function CompactRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = nul
         aria-controls={bodyId}
         aria-label={t('hero.rewardsToggle', { summary })}
         onClick={toggle}
-        className="relative flex min-h-8 w-full items-center gap-2 rounded-xl px-2.5 text-start after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']"
+        className={cx(
+          'relative flex w-full flex-col justify-center rounded-xl px-2.5 text-start',
+          // Closed with a bar: two lines, 44px or more in all. Otherwise the slim 32px row with an invisible frame that makes it 44px to touch.
+          bar ? 'min-h-11 gap-1.5 py-1.5' : "min-h-8 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
+        )}
       >
-        {texts ? (
-          <>
-            {texts.ring ? (
-              <ProgressRing value={texts.ring.value} max={texts.ring.max} size={22} stroke={3} decorative tone={texts.almost ? 'amber' : 'white'} testId="reward-ring-mini" />
-            ) : (
-              <Gift className="size-3.5 shrink-0" aria-hidden />
-            )}
-            <span data-testid="reward-row" className="min-w-0 flex-1 truncate text-[13px] font-semibold" dir="auto">
-              {texts.row}
+        <span className="flex w-full items-center gap-2">
+          {texts ? (
+            <>
+              {ring ? <Trophy className="size-3.5 shrink-0" aria-hidden data-testid="reward-icon" /> : <Gift className="size-3.5 shrink-0" aria-hidden data-testid="reward-icon" />}
+              <span data-testid="reward-row" className="min-w-0 flex-1 truncate text-[13px] font-semibold" dir="auto">
+                {texts.row}
+              </span>
+            </>
+          ) : (
+            <>
+              <Gift className="size-3.5 shrink-0" aria-hidden data-testid="reward-icon" />
+              <span className="flex-1 text-[13px] font-semibold">{t('hero.rewards')}</span>
+            </>
+          )}
+          {model.streak && model.streak.weeks > 0 && (
+            <span data-testid="streak-mini" className="flex shrink-0 items-center gap-0.5 text-[13px] font-bold tnum">
+              <Flame className="size-3.5 text-reward" aria-hidden />
+              {model.streak.weeks}
             </span>
-          </>
-        ) : (
-          <>
-            <Gift className="size-3.5 shrink-0" aria-hidden />
-            <span className="flex-1 text-[13px] font-semibold">{t('hero.rewards')}</span>
-          </>
-        )}
-        {model.streak && model.streak.weeks > 0 && (
-          <span data-testid="streak-mini" className="flex shrink-0 items-center gap-0.5 text-[13px] font-bold tnum">
-            <Flame className="size-3.5 text-reward" aria-hidden />
-            {model.streak.weeks}
-          </span>
-        )}
-        <ChevronDown className={cx('size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
+          )}
+          <ChevronDown className={cx('size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
+        </span>
+        {bar}
       </button>
       {open && (
         <div id={bodyId} data-testid="rewards-body" className="space-y-2.5 px-3 pb-3 pt-1">

@@ -1284,7 +1284,7 @@ describe('CasesHero on a phone', () => {
     expect(host!.querySelectorAll('[disabled]')).toHaveLength(0);
   });
 
-  it('the rewards box is one slim row that is OPEN by default: a small ring, ONE line with the goal and the prize, the streak and a chevron, with the full card under it and no second New case button', async () => {
+  it('the rewards box is one slim row that is OPEN by default: a trophy, ONE line with the goal and the prize, the streak and a chevron (no bar while open), with the full card under it and no second New case button', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
     await render();
     const toggle = $('[data-testid="rewards-toggle"]')!;
@@ -1302,9 +1302,12 @@ describe('CasesHero on a phone', () => {
     // Still a slim row with a 44px touch area (the invisible ::after reaches 6px above and below its 32px).
     expect(toggle.className).toContain('min-h-8');
     expect(toggle.className).toContain('after:-inset-y-1.5');
-    // The small ring is decoration inside the button: the button's own name carries the meaning.
+    // The trophy is decoration inside the button: the button's own name carries the meaning. No mini ring any more, and no bar while the card is open (its big ring says it).
     expect(toggle.querySelector('[role="progressbar"]')).toBeNull();
-    expect(toggle.querySelector('[data-testid="reward-ring-mini"]')).not.toBeNull();
+    expect(toggle.querySelector('[data-testid="reward-ring-mini"]')).toBeNull();
+    expect(toggle.querySelector('[data-testid="reward-icon"]')!.getAttribute('class')).toContain('lucide-trophy');
+    expect(toggle.querySelector('[data-testid="reward-bar"]')).toBeNull();
+    expect($('[data-testid="rewards-body"] [data-testid="reward-ring"]')).not.toBeNull();
   });
 
   it('a saved "closed" stays closed (the dentist\'s own choice), and tapping opens it', async () => {
@@ -1412,13 +1415,14 @@ describe('CasesHero on a phone', () => {
     await act(async () => new Promise((r) => setTimeout(r, 60)));
     expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('true');
     expect($('[data-testid="rewards-body"]')!.textContent).toContain('2 more cases to Silver');
-    expect($('[data-testid="reward-ring-mini"]')!.getAttribute('data-tone')).toBe('amber');
+    expect($('[data-testid="rewards-body"] [data-testid="reward-ring"]')!.getAttribute('data-tone')).toBe('amber');
+    expect($('[data-testid="reward-bar"]')).toBeNull(); // open: the big ring says it, no bar
     // Already pointed out before: it stays closed.
     await kvSet(ALMOST_SEEN_KEY, 'Silver');
     await remount();
     await act(async () => new Promise((r) => setTimeout(r, 60)));
     expect($('[data-testid="rewards-toggle"]')!.getAttribute('aria-expanded')).toBe('false');
-    expect($('[data-testid="reward-ring-mini"]')!.getAttribute('data-tone')).toBe('amber'); // the amber ring stays
+    expect($('[data-testid="reward-bar"]')!.getAttribute('data-tone')).toBe('amber'); // the amber tone stays, now on the bar of the closed row
     // A new medal (25 reached, 10 was the last one seen).
     await kvSet(ALMOST_SEEN_KEY, null);
     await kvSet(MEDAL_SEEN_KEY, 10);
