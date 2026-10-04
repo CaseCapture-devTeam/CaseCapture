@@ -12,6 +12,7 @@ import { getCreditsSettings, getEngagementSettings } from './consoleSettings.js'
 import { canStartQueuedRenewal, chargeCaseStmts, queuedStartDeferSql } from './quota.js';
 import { startQueuedNow, startRenewalAfterLastCase } from './queuedStart.js';
 import { referralRewardOnChargeStmts } from './referrals.js';
+import { rewardGiftStmts } from './rewards.js';
 
 export type OnlineChargeResult =
   | {
@@ -123,6 +124,8 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
       entitlementStillHolds(db, userId, current, now),
       ...chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels, startQueuedRenewal: startQueued }),
       ...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)),
+      // The weekly-goal and streak gifts this charge earned (nothing at all while the owner keeps them at 0).
+      ...rewardGiftStmts(db, userId, { now, credits, engagement }),
     ];
     // The probe, LAST: "the plan's cases are all used AND a paid renewal waits", as the batch left it (after our own charge).
     let probeIndex: number | null = null;

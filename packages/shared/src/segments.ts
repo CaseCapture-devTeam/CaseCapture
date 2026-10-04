@@ -172,7 +172,10 @@ export const SEGMENT_FIELDS: Record<SegmentFieldId, SegmentFieldDef> = {
     kind: 'enum',
     values: LEVEL_IDS,
     label: { en: 'Loyalty level', ar: 'مستوى الولاء' },
-    help: { en: 'Bronze, silver or gold. Dentists never match while levels are switched off.', ar: 'برونزي أو فضي أو ذهبي. لا يطابق أحد عند إيقاف المستويات.' },
+    help: {
+      en: 'One of your loyalty levels (up to five: bronze, silver, gold, platinum, diamond). Dentists never match while levels are switched off.',
+      ar: 'أحد مستويات الولاء لديك (حتى خمسة: برونزي، فضي، ذهبي، بلاتيني، ماسي). لا يطابق أحد عند إيقاف المستويات.',
+    },
   },
   marketingOptIn: {
     kind: 'bool',

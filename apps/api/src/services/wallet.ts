@@ -10,6 +10,7 @@ import {
   type ReuseFlagDto,
   type WalletAdjustInput,
   type WalletAdjustResponse,
+  type WalletGiftsResponse,
   type WalletLedgerEntryDto,
   type WalletResponse,
 } from '@casecapture/shared';
@@ -23,6 +24,7 @@ import { auditStmt, type AuditCtx } from './audit.js';
 import { getCreditsSettings } from './consoleSettings.js';
 import { syncBalanceStmt } from './quota.js';
 import { getLevelInfo } from './levels.js';
+import { GIFT_REASON_SQL, giftEntryOf } from './rewards.js';
 
 type LedgerRow = typeof walletLedger.$inferSelect;
 
@@ -52,7 +54,7 @@ export async function giftPiasters(db: Db, userId: string): Promise<number> {
     db,
     sql`select coalesce(sum(amount), 0) as n from wallet_ledger
       where user_id = ${userId} and kind = 'bonus' and payment_request_id is null
-        and (reason like 'level:%' or reason like 'referral:%' or reason like 'campaign:%')`,
+        and ${GIFT_REASON_SQL}`,
   );
   return num(row?.n);
 }
@@ -62,6 +64,27 @@ export async function giftPiasters(db: Db, userId: string): Promise<number> {
  * case, rounded down: honest enough for "4 gift cases earned so far". 0 when the price is not above zero.
  */
 export const giftCases = (piasters: number, pricePerCase: number): number => (pricePerCase > 0 && piasters > 0 ? Math.floor(piasters / pricePerCase) : 0);
+
+/**
+ * GET /v1/wallet/gifts: the newest 100 gifts (bonus rows that are not part of a recharge and have a KNOWN gift reason), each as what it was for, its size in
+ * cases and when. At most two database calls (the price per case, then one select). The raw reason text is never returned: an admin adjustment's note can
+ * never reach this list (adjustments are not 'bonus' rows, and a row whose reason is not a known gift kind is left out).
+ */
+export async function getWalletGifts(db: Db, userId: string): Promise<WalletGiftsResponse> {
+  const { pricePerCase } = await getCreditsSettings(db);
+  const rows = await queryRows<{ id: unknown; amount: unknown; reason: unknown; created_at: unknown }>(
+    db,
+    sql`select id, amount, reason, created_at from wallet_ledger
+      where user_id = ${userId} and kind = 'bonus' and payment_request_id is null and ${GIFT_REASON_SQL}
+      order by created_at desc, id desc limit 100`,
+  );
+  return {
+    gifts: rows.flatMap((r) => {
+      const gift = giftEntryOf(r, pricePerCase);
+      return gift ? [gift] : [];
+    }),
+  };
+}
 
 /** What GET /v1/wallet returns: the balance, what it buys, the bonus tiers and the newest ledger rows (no admin ids or admin-written text). */
 export async function getWallet(db: Db, userId: string): Promise<WalletResponse> {

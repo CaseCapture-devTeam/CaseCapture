@@ -17,7 +17,7 @@ import { getPlansResponse } from '../services/catalog.js';
 import { checkReceipt } from '../services/files.js';
 import { listRecentNotifications, markNotificationsRead } from '../services/notifications.js';
 import { getSubscriptionOverview } from '../services/subscriptionOverview.js';
-import { getWallet } from '../services/wallet.js';
+import { getWallet, getWalletGifts } from '../services/wallet.js';
 import { getReferral } from '../services/referrals.js';
 import { findUserById } from '../services/users.js';
 
@@ -44,6 +44,7 @@ export function createBillingRoutes(deps: AppDeps): Hono {
   const auth = requireAuth(config);
   const submitLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: PAYMENT_REQUESTS_PER_HOUR });
   const previewLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 60 });
+  const giftsLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 30 });
 
   // ---- public pricing
   app.get('/plans', async (c) => {
@@ -61,6 +62,13 @@ export function createBillingRoutes(deps: AppDeps): Hono {
   app.get('/wallet', auth, async (c) => {
     const { userId } = getAuth(c);
     return c.json(await getWallet(db, userId));
+  });
+
+  // ---- gift history (levels, streaks, weekly goals, invites, campaigns): what each was for, its size in cases, when. Never the raw ledger reason.
+  app.get('/wallet/gifts', auth, rateLimitMiddleware(giftsLimiter, now, (c) => `wallet-gifts:${getAuth(c).userId}`), async (c) => {
+    const { userId } = getAuth(c);
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await getWalletGifts(db, userId));
   });
 
   // ---- invite a colleague: the dentist's code, link, reward sizes and counters
