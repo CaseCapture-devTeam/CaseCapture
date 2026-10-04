@@ -108,6 +108,8 @@ export const FIELD_ERROR_CODES = [
   'tiers_invalid',
   'amounts_invalid',
   'level_invalid',
+  'streak_invalid',
+  'weekly_goal_invalid',
   'referral_invalid',
   'min_topup_invalid',
   'window_invalid',

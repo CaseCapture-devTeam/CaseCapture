@@ -13,6 +13,7 @@ import { MoneyInput } from '../../ui/MoneyInput';
 import { Section } from '../../ui/Section';
 import { Callout } from '../../ui/States';
 import { SaveBar, useGroupForm } from './useGroupForm';
+import { engagementProblems, nextLevel } from './engagementLogic';
 
 interface GroupProps {
   settings: SettingsResponse;
@@ -624,6 +625,13 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
   const whole = (v: string) => (v.trim() === '' ? Number.NaN : Number(v));
   const referralError = Object.keys(errors).find((k) => k.startsWith('referrals'));
   const levelError = Object.keys(errors).find((k) => k.startsWith('levels'));
+  const setStreak = (patch: Partial<EngagementSettings['streak']>) => setDraft((d) => ({ ...d, streak: { ...d.streak, ...patch } }));
+  const setWeekly = (patch: Partial<EngagementSettings['weeklyGoal']>) => setDraft((d) => ({ ...d, weeklyGoal: { ...d.weeklyGoal, ...patch } }));
+  // Wrong numbers are named while typing (the server checks again). Saving waits until they are fixed.
+  const problems = engagementProblems(draft);
+  const firstProblem = problems.levels ?? problems.streak ?? problems.weeklyGoal;
+  const guarded = { ...form, formError: form.formError ?? (firstProblem && form.dirty ? fieldErrorText(t, firstProblem) : null), submit: async () => (firstProblem ? undefined : form.submit()) };
+  const added = nextLevel(draft.levels.tiers);
 
   return (
     <div className="flex flex-col gap-5">
@@ -682,6 +690,13 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
               <div className="mb-2.5 flex items-center gap-2 text-[13px] font-semibold text-ink-3">
                 <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-ink-2">{tier.id}</span>
                 {i === 0 && <span>{t('console.settings.levelDefaultTag')}</span>}
+                {canEdit && i > 0 && (
+                  <span className="ms-auto">
+                    <IconButton label={t('console.settings.levelRemove', { name: tier.name.en || tier.id })} onClick={() => setLevels({ tiers: draft.levels.tiers.filter((_, k) => k !== i) })}>
+                      <Trash2 className="size-4" aria-hidden />
+                    </IconButton>
+                  </span>
+                )}
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Field label={t('console.settings.levelName', { lang: 'EN' })} htmlFor={`lv-en-${tier.id}`}>
@@ -700,9 +715,55 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
             </li>
           ))}
         </ul>
-        <ErrorLine code={levelError ? 'level_invalid' : undefined} />
+        {canEdit && (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button variant="secondary" disabled={!added} icon={<Plus className="size-4" aria-hidden />} onClick={() => added && setLevels({ tiers: [...draft.levels.tiers, added] })}>
+              {t('console.settings.levelAdd')}
+            </Button>
+            <span className="text-[13px] text-ink-3">{added ? t('console.settings.levelAddHint', { count: draft.levels.tiers.length, max: 5 }) : t('console.settings.levelMax', { max: 5 })}</span>
+          </div>
+        )}
+        <ErrorLine code={levelError ? 'level_invalid' : problems.levels} />
       </Section>
-      <SaveBar form={form} disabled={!canEdit} />
+
+      <Section title={t('console.settings.streakTitle')} description={t('console.settings.streakHint')}>
+        <div className="divide-y divide-line">
+          <SwitchRow id="eng-streak" label={t('console.settings.streakEnabled')} description={t('console.settings.streakEnabledHelp')} checked={draft.streak.enabled} onChange={(v) => setStreak({ enabled: v })} disabled={!canEdit} />
+        </div>
+        <div className={cx('mt-4 grid gap-3 sm:grid-cols-2', !draft.streak.enabled && 'opacity-70')}>
+          <Field label={t('console.settings.streakEvery')} htmlFor="streak-weeks" hint={t('console.settings.streakEveryHelp')}>
+            <Input id="streak-weeks" type="number" min={2} max={12} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.streak.everyWeeks) ? '' : draft.streak.everyWeeks} onChange={(e) => setStreak({ everyWeeks: whole(e.target.value) })} />
+          </Field>
+          <Field label={t('console.settings.streakGift')} htmlFor="streak-gift" hint={t('console.settings.giftCasesHelp')}>
+            <Input id="streak-gift" type="number" min={0} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.streak.giftCredits) ? '' : draft.streak.giftCredits} onChange={(e) => setStreak({ giftCredits: whole(e.target.value) })} />
+          </Field>
+        </div>
+        <p className="mt-3 text-[13.5px] font-medium text-ink-2" id="streak-cost">
+          {draft.streak.giftCredits > 0 && !problems.streak ? t('console.settings.streakCost', { count: draft.streak.giftCredits, weeks: draft.streak.everyWeeks }) : t('console.settings.streakCostNone')}
+        </p>
+        <p className="mt-1 text-[13px] text-ink-3">{t('console.settings.rewardsCountNote')}</p>
+        <ErrorLine code={Object.keys(errors).some((k) => k.startsWith('streak')) ? 'streak_invalid' : problems.streak} />
+      </Section>
+
+      <Section title={t('console.settings.weeklyTitle')} description={t('console.settings.weeklyHint')}>
+        <div className="divide-y divide-line">
+          <SwitchRow id="eng-weekly" label={t('console.settings.weeklyEnabled')} description={t('console.settings.weeklyEnabledHelp')} checked={draft.weeklyGoal.enabled} onChange={(v) => setWeekly({ enabled: v })} disabled={!canEdit} />
+        </div>
+        <div className={cx('mt-4 grid gap-3 sm:grid-cols-2', !draft.weeklyGoal.enabled && 'opacity-70')}>
+          <Field label={t('console.settings.weeklyCases')} htmlFor="weekly-cases" hint={t('console.settings.weeklyCasesHelp')}>
+            <Input id="weekly-cases" type="number" min={1} max={50} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.weeklyGoal.cases) ? '' : draft.weeklyGoal.cases} onChange={(e) => setWeekly({ cases: whole(e.target.value) })} />
+          </Field>
+          <Field label={t('console.settings.weeklyGift')} htmlFor="weekly-gift" hint={t('console.settings.weeklyGiftHelp')}>
+            <Input id="weekly-gift" type="number" min={0} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.weeklyGoal.giftCredits) ? '' : draft.weeklyGoal.giftCredits} onChange={(e) => setWeekly({ giftCredits: whole(e.target.value) })} />
+          </Field>
+        </div>
+        <p className="mt-3 text-[13.5px] font-medium text-ink-2" id="weekly-cost">
+          {draft.weeklyGoal.giftCredits > 0 && !problems.weeklyGoal ? t('console.settings.weeklyCost', { count: draft.weeklyGoal.giftCredits, cases: draft.weeklyGoal.cases }) : t('console.settings.weeklyCostNone')}
+        </p>
+        <p className="mt-1 text-[13px] text-ink-3">{t('console.settings.rewardsCountNote')}</p>
+        <ErrorLine code={Object.keys(errors).some((k) => k.startsWith('weeklyGoal')) ? 'weekly_goal_invalid' : problems.weeklyGoal} />
+      </Section>
+      <SaveBar form={guarded} disabled={!canEdit} />
     </div>
   );
 }
