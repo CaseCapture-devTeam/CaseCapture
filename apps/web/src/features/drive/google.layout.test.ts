@@ -53,6 +53,24 @@ describe('one of each folder', () => {
     for (const cc of ['root', 'specialtydir', 'casedir', 'photosdir']) expect(drive.byProp(cc), cc).toHaveLength(1);
   });
 
+  it('prepareCase makes the folders the pictures go into (Photos, App backup, thumbs) before any picture is sent; for a case without pictures it makes none of them', async () => {
+    await provider.prepareCase('c1', disp({ photoNames: { p1: '01 A' } }));
+    expect(drive.layout()).toEqual([
+      'CaseCapture/ [root]',
+      'CaseCapture/Orthodontics/ [specialtydir]',
+      'CaseCapture/Orthodontics/Ahmed Mohamed Ali/ [casedir]',
+      'CaseCapture/Orthodontics/Ahmed Mohamed Ali/App backup (do not edit)/ [backupdir]',
+      'CaseCapture/Orthodontics/Ahmed Mohamed Ali/App backup (do not edit)/thumbs/ [thumbsdir]',
+      'CaseCapture/Orthodontics/Ahmed Mohamed Ali/Photos/ [photosdir]',
+    ]);
+    await provider.prepareCase('c2', disp({ folderName: 'Mona', photoNames: {} }));
+    expect(drive.live('photosdir')).toHaveLength(1);
+    // Asked again, it costs the one request that checks the case folder.
+    drive.log.length = 0;
+    await provider.prepareCase('c1', disp({ photoNames: { p1: '01 A' } }));
+    expect(drive.log).toHaveLength(1);
+  });
+
   it('a first-ever backup racing the export path and a restore-style read on the same provider still makes one case folder', async () => {
     drive.latency = 2;
     const exportReq = { caseId: 'c1', format: 'pdf', display: disp(), fileName: 'Ahmed Mohamed Ali.pdf', blob: blob(10), mime: 'application/pdf' };

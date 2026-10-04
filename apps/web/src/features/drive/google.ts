@@ -262,7 +262,13 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   }
 
   async prepareCase(caseId: string, display: CaseDisplay, hint?: { folderId?: string | null }): Promise<{ folderId: string }> {
-    return { folderId: await this.prepare(caseId, display, hint?.folderId, true) };
+    const folderId = await this.prepare(caseId, display, hint?.folderId, true);
+    // A case with pictures: the folders they go into exist before the first one is sent (a remembered folder costs no request).
+    if (display.photoNames && Object.keys(display.photoNames).length > 0) {
+      await this.core.folderId(this.core.partSpec(caseId, 'full'));
+      await this.core.folderId(this.core.partSpec(caseId, 'thumb'));
+    }
+    return { folderId };
   }
 
   async putCase(caseId: string, caseJson: string, meta: { updatedAt: number }, hint?: { folderId?: string | null }, display?: CaseDisplay): Promise<PutCaseResult> {
