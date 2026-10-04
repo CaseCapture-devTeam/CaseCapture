@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Columns2, Ellipsis, History, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useEditor } from '@/app/stores';
@@ -94,13 +94,19 @@ export function RoleToggle({ on, label, text, icon, onClick }: { on: boolean; la
 const cornerBtn =
   'grid size-8 place-items-center rounded-full bg-rail/70 text-white shadow-sm backdrop-blur-sm transition-colors duration-150 pointer-coarse:size-11';
 
-export function PhotoCard({
+/**
+ * One tile. It is memoised: while a tile is dragged the grid redraws on every slot change, and the tiles must not follow (a grid of
+ * photos redrawn on each change is what made dragging jerky). So every prop has to stay the same across such a redraw: the callbacks
+ * are the grid's own (the tile calls them with its photo) and `handle` is one per place in the list, made once.
+ */
+export const PhotoCard = memo(function PhotoCard({
   p,
   c,
   cats,
   flash,
   lifted,
   handle,
+  canPair,
   onOpen,
   onEdit,
   onEditPicture,
@@ -114,11 +120,13 @@ export function PhotoCard({
   lifted?: boolean;
   /** The hold-and-drag gesture handlers (see useReorderGesture); the image area is the drag handle. */
   handle?: Pick<HTMLAttributes<HTMLElement>, 'onPointerDown' | 'onKeyDown' | 'onClickCapture' | 'onContextMenu'>;
-  onOpen: () => void;
-  onEdit: () => void;
+  /** There are at least two real photos, so a before/after picture can be made from this one (unless it is itself a pair). */
+  canPair: boolean;
+  onOpen: (p: PhotoRecord) => void;
+  onEdit: (p: PhotoRecord) => void;
   /** For a before/after picture: edit it as a plain picture instead of in the maker. */
-  onEditPicture: () => void;
-  onBeforeAfter?: () => void;
+  onEditPicture: (p: PhotoRecord) => void;
+  onBeforeAfter: (p: PhotoRecord) => void;
 }) {
   const { t } = useTranslation();
 
@@ -184,11 +192,11 @@ export function PhotoCard({
   const menu: MenuItem[] = [
     ...(p.composite
       ? [
-          { label: editLabel, icon: <Pencil />, onSelect: onEdit },
-          { label: t('photoEditor.editPicture'), icon: <Pencil />, onSelect: onEditPicture },
+          { label: editLabel, icon: <Pencil />, onSelect: () => onEdit(p) },
+          { label: t('photoEditor.editPicture'), icon: <Pencil />, onSelect: () => onEditPicture(p) },
         ]
       : []),
-    ...(onBeforeAfter ? [{ label: t('photoEditor.beforeAfterWithThis'), icon: <Columns2 />, onSelect: onBeforeAfter }] : []),
+    ...(canPair && !p.composite ? [{ label: t('photoEditor.beforeAfterWithThis'), icon: <Columns2 />, onSelect: () => onBeforeAfter(p) }] : []),
   ];
 
   return (
@@ -203,7 +211,7 @@ export function PhotoCard({
         <button
           type="button"
           data-reorder-main
-          onClick={onOpen}
+          onClick={() => onOpen(p)}
           aria-label={`${t('photos.view')}: ${p.name}`}
           aria-keyshortcuts={handle ? 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown' : undefined}
           className="block aspect-[4/3] w-full"
@@ -220,7 +228,7 @@ export function PhotoCard({
           <button
             type="button"
             data-chip-action
-            onClick={onEdit}
+            onClick={() => onEdit(p)}
             aria-label={`${editLabel}: ${p.name}`}
             title={editLabel}
             className={cx(cornerBtn, 'hover:bg-rail')}
@@ -283,4 +291,4 @@ export function PhotoCard({
       </select>
     </Card>
   );
-}
+});

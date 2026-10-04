@@ -182,7 +182,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     finishEdit();
   };
 
-  const { drag, order, announce, onPointerDown, onKeyDown, onClickCapture, onContextMenu } = useReorderGesture({
+  const { drag, order, announce, floatRef, onPointerDown, onKeyDown, onClickCapture, onContextMenu } = useReorderGesture({
     enabled: !!reorderable,
     paused: !!editing,
     count: values.length,
@@ -388,14 +388,13 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
       </div>
       {drag && values[drag.from] && typeof document !== 'undefined'
         ? createPortal(
-            <span
-              aria-hidden
-              className={cx(chipCls(values[drag.from]!, chipTone?.(values[drag.from]!) === 'flag'), 'pointer-events-none fixed z-[var(--z-toast)] scale-105 cursor-grabbing shadow-lg')}
-              style={{ left: drag.x - drag.offX, top: drag.y - drag.offY, width: drag.w }}
-            >
-              <span className="inline-flex items-center gap-1 px-3 py-1">
-                {renderChipExtra?.(values[drag.from]!, drag.from)}
-                {values[drag.from]!.text}
+            // The outer box is moved by the hook (a transform written to it, never React state); the lift scale is on the inner chip.
+            <span aria-hidden ref={floatRef} className="pointer-events-none fixed left-0 top-0 z-[var(--z-toast)] flex will-change-transform" style={{ width: drag.w }}>
+              <span className={cx(chipCls(values[drag.from]!, chipTone?.(values[drag.from]!) === 'flag'), 'w-full scale-105 cursor-grabbing shadow-lg motion-reduce:scale-100')}>
+                <span className="inline-flex items-center gap-1 px-3 py-1">
+                  {renderChipExtra?.(values[drag.from]!, drag.from)}
+                  {values[drag.from]!.text}
+                </span>
               </span>
             </span>,
             document.body,

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
@@ -57,6 +57,19 @@ export function PhotoGrid({
     describeMove: (pos, total) => t('photos.moved', { pos, total }),
   });
 
+  // One handle and one ref callback per PLACE in the list, made once per list length. A fresh closure per render would make every
+  // memoised tile redraw on every slot change while dragging. The drag handlers themselves are stable (see useReorderGesture).
+  const { onPointerDown, onKeyDown, onClickCapture, onContextMenu } = g;
+  const count = list.length;
+  const places = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => ({
+        ref: (el: HTMLDivElement | null) => void (els.current[i] = el),
+        handle: { onPointerDown: (e: ReactPointerEvent<HTMLElement>) => onPointerDown(e, i), onKeyDown: (e: KeyboardEvent<HTMLElement>) => onKeyDown(e, i), onClickCapture, onContextMenu },
+      })),
+    [count, onPointerDown, onKeyDown, onClickCapture, onContextMenu],
+  );
+
   const order = list.map((p) => p.id).join();
   useLayoutEffect(() => {
     const id = refocus.current;
@@ -72,18 +85,19 @@ export function PhotoGrid({
           const p = list[i]!;
           const isLifted = g.drag?.from === i;
           return (
-            <div key={p.id} ref={(el) => void (els.current[i] = el)} className="relative">
+            <div key={p.id} ref={places[i]!.ref} className="relative">
               <PhotoCard
                 p={p}
                 c={c}
                 cats={cats}
                 flash={flashId === p.id}
                 lifted={isLifted}
-                handle={{ onPointerDown: (e) => g.onPointerDown(e, i), onKeyDown: (e) => g.onKeyDown(e, i), onClickCapture: g.onClickCapture, onContextMenu: g.onContextMenu }}
-                onOpen={() => onOpen(p)}
-                onEdit={() => onEdit(p)}
-                onEditPicture={() => onEditPicture(p)}
-                onBeforeAfter={canPair && !p.composite ? () => onBeforeAfter(p) : undefined}
+                handle={places[i]!.handle}
+                canPair={canPair}
+                onOpen={onOpen}
+                onEdit={onEdit}
+                onEditPicture={onEditPicture}
+                onBeforeAfter={onBeforeAfter}
               />
               {isLifted && <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[var(--radius)] border-2 border-dashed border-accent/60 bg-accent-soft/30" />}
             </div>
@@ -95,18 +109,15 @@ export function PhotoGrid({
       </div>
       {g.drag && lifted && typeof document !== 'undefined'
         ? createPortal(
-            <div
-              aria-hidden
-              className={cx(
-                'pointer-events-none fixed z-[var(--z-toast)] cursor-grabbing overflow-hidden rounded-[var(--radius)] border border-line bg-surface p-2 shadow-lg',
-                'scale-[1.03] motion-reduce:scale-100',
-              )}
-              style={{ left: g.drag.x - g.drag.offX, top: g.drag.y - g.drag.offY, width: g.drag.w }}
-            >
-              <div className="aspect-[4/3] overflow-hidden rounded-lg bg-surface-2">
-                <img data-patient-photo src={objectUrl(lifted.thumb)} alt="" draggable={false} className={cx('size-full', lifted.composite ? 'object-contain' : 'object-cover')} />
+            // The outer box is moved by the hook (a transform written straight to it, never through React state); the lift scale sits on
+            // the inner box so it grows around the tile's own centre instead of around the corner of the screen.
+            <div aria-hidden ref={g.floatRef} className="pointer-events-none fixed left-0 top-0 z-[var(--z-toast)] will-change-transform" style={{ width: g.drag.w }}>
+              <div className="scale-[1.03] cursor-grabbing overflow-hidden rounded-[var(--radius)] border border-line bg-surface p-2 shadow-lg motion-reduce:scale-100">
+                <div className="aspect-[4/3] overflow-hidden rounded-lg bg-surface-2">
+                  <img data-patient-photo src={objectUrl(lifted.thumb)} alt="" draggable={false} className={cx('size-full', lifted.composite ? 'object-contain' : 'object-cover')} />
+                </div>
+                <p className="mt-2 truncate px-0.5 text-[12.5px] font-medium text-ink-2">{lifted.name}</p>
               </div>
-              <p className="mt-2 truncate px-0.5 text-[12.5px] font-medium text-ink-2">{lifted.name}</p>
             </div>,
             document.body,
           )

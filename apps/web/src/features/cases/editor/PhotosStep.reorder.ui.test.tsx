@@ -6,6 +6,7 @@ import { getSpecialty, useEditor } from '@/app/stores';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { blankCase } from '@/features/cases/repo';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
+import { flushFrame, installFrames, removeFrames } from '@/test/frames';
 import { LightboxHost, useLightbox } from '@/ui/Lightbox';
 import { PhotosStep } from './PhotosStep';
 
@@ -56,9 +57,11 @@ beforeEach(async () => {
   svc.reorderPhotos.mockClear();
   refresh.mockClear();
   layoutGrid();
+  installFrames();
 });
 afterEach(async () => {
   vi.useRealTimers();
+  removeFrames();
   HTMLDivElement.prototype.getBoundingClientRect = origDiv;
   document.documentElement.removeAttribute('dir');
   act(() => useLightbox.getState().close());
@@ -87,6 +90,7 @@ const ptr = (target: EventTarget, type: string, x: number, y: number, pointerTyp
     const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
     Object.defineProperties(e, { pointerId: { value: 1 }, pointerType: { value: pointerType } });
     target.dispatchEvent(e);
+    if (type === 'pointermove') flushFrame(); // the gesture reads the pointer once per frame
   });
 const key = (target: EventTarget, k: string, opts: KeyboardEventInit = {}) =>
   act(async () => {
