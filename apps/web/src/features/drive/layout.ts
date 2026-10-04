@@ -11,7 +11,6 @@ import {
   ROOT,
   ROOT_FOLDER_NAME,
   isFolder,
-  isInternalFolder,
   newestFirst,
   oldestFirst,
   type DriveCore,
@@ -59,6 +58,7 @@ export function normaliseCase(core: DriveCore, caseId: string, dir: DriveItem, d
     const homes = oldestFirst(await c.listAll({ cc: 'casedir', caseId }, ITEM_FIELDS, { size: 10 }));
     if (homes[0] && homes[0].id !== home.id) home = homes[0];
     for (const twin of homes) if (twin.id !== home.id) await c.absorbTwin(home, twin);
+    if (homes.length > 1) home = await c.dropSuffix(home);
 
     // 2. Twins of the sub-folders: merged into the oldest of each kind.
     const found: Record<string, DriveItem | undefined> = {};
@@ -98,8 +98,10 @@ export function normaliseCase(core: DriveCore, caseId: string, dir: DriveItem, d
     // 7. The pictures get their readable names.
     if (display?.photoNames) await c.syncPhotoNames(caseId, display.photoNames);
 
-    // 8. What the old "CaseCapture exports" folder holds for this case comes into the patient's folder.
+    // 8. What the old "CaseCapture exports" folder holds for this case comes into the patient's folder; two main exports of one kind
+    //    (two devices exported at once) keep the newest as the real one and the other as a copy.
     await absorbOldExports(c, caseId, home, display);
+    await reconcileExports(c, caseId);
 
     // 9. Done: only now is the folder marked as being in the new layout.
     const marked = await c.patch(home.id, { appProperties: { lay: LAYOUT } });
@@ -134,10 +136,19 @@ async function absorbOldExports(core: DriveCore, caseId: string, home: DriveItem
   }
 }
 
+/** Two main exports of one kind for a case: the newest stays the real one (replaced by tag later), the other becomes a kept copy (never deleted). */
+async function reconcileExports(core: DriveCore, caseId: string): Promise<void> {
+  const byFormat = new Map<string, DriveItem[]>();
+  for (const f of await core.listAll({ cc: 'export', caseId }, ITEM_FIELDS)) byFormat.set(f.appProperties?.format ?? '', [...(byFormat.get(f.appProperties?.format ?? '') ?? []), f]);
+  for (const list of byFormat.values()) {
+    for (const older of newestFirst(list).slice(1)) await core.patch(older.id, { appProperties: { cc: 'exportcopy' } });
+  }
+}
+
 /**
  * A case deleted for good, found in the old layout (or half cleaned): every copy of its case file becomes the deletion note and moves
- * to App data > deleted, leftover pictures go, and the app's own backup folders are retired. The patient's folder stays, unless it is
- * one of the old machine-named folders nobody browses (then it is retired too).
+
+ * to App data > deleted, leftover pictures go, and the app's own backup folders are retired. The patient's folder always stays.
  */
 async function normaliseDeleted(core: DriveCore, caseId: string): Promise<void> {
   const deletedId = await core.folderId(DELETED);
@@ -145,11 +156,14 @@ async function normaliseDeleted(core: DriveCore, caseId: string): Promise<void> 
   const at = Math.max(0, ...files.map((f) => Number(f.appProperties?.updatedAt) || 0));
   const stub = JSON.stringify({ formatVersion: 1, kind: 'deleted', caseId, deletedAt: at });
   const meta = { name: 'case.json', mimeType: 'application/json', appProperties: { cc: 'case', caseId, updatedAt: String(at), deleted: '1' } };
-  for (const f of files) {
+  for (const [i, f] of newestFirst(files).entries()) {
     const here = f.parents ?? [];
-    if (f.appProperties?.deleted === '1' && onlyOne(deletedId, here)) continue;
-    // Even a second copy that still holds the patient's data becomes the note.
-    await core.patchContent(f.id, meta, stub, 'application/json', onlyOne(deletedId, here) ? undefined : { add: deletedId, remove: here });
+    if (!(f.appProperties?.deleted === '1' && onlyOne(deletedId, here))) {
+      // Even a second copy that still holds the patient's data becomes the note.
+      await core.patchContent(f.id, meta, stub, 'application/json', onlyOne(deletedId, here) ? undefined : { add: deletedId, remove: here });
+    }
+    // Two copies of the note: the newest stays the real one, the other is kept as an older copy.
+    if (i > 0) await core.supersede({ ...f, name: 'case.json' }, deletedId);
   }
   for (const part of ['full', 'thumb', 'orig'] as const) {
     for (const p of await core.listAll({ cc: PART[part].kind, caseId }, 'id')) {
@@ -157,9 +171,11 @@ async function normaliseDeleted(core: DriveCore, caseId: string): Promise<void> 
     }
   }
   await core.retireBackupFolders(caseId);
-  for (const d of await core.listAll({ cc: 'casedir', caseId }, ITEM_FIELDS, { size: 10 })) {
-    if (isInternalFolder(d)) await core.retire(d, null);
-    else if (d.appProperties?.lay !== LAYOUT) await core.patch(d.id, { appProperties: { lay: LAYOUT } });
+  const dirs = oldestFirst(await core.listAll({ cc: 'casedir', caseId }, ITEM_FIELDS, { size: 10 }));
+  // Two patient folders for one case (made at the same moment): merged into the oldest, the other left renamed.
+  for (const twin of dirs.slice(1)) await core.absorbTwin(dirs[0]!, twin);
+  for (const d of dirs.slice(0, 1)) {
+    if (d.appProperties?.lay !== LAYOUT) await core.patch(d.id, { appProperties: { lay: LAYOUT } });
   }
   for (const k of ['casedir', 'photosdir', 'backupdir', 'thumbsdir', 'originalsdir']) await core.cache.delete(`${k}:${caseId}`);
 }
@@ -197,6 +213,11 @@ export async function scanLayout(core: DriveCore): Promise<LayoutScan> {
   const homes = byCase(await core.listAll({ cc: 'casedir' }, F));
   const backups = byCase(await core.listAll({ cc: 'backupdir' }, F));
   const oldExports = byCase(await core.listAll({ cc: 'exportdir' }, F));
+  const mains = byCase(await core.listAll({ cc: 'export' }, F));
+  const twinExports = (caseId: string) => {
+    const seen = new Set<string>();
+    return (mains.get(caseId) ?? []).some((e) => seen.size === seen.add(e.appProperties?.format ?? '').size);
+  };
   const subs = await Promise.all((['photosdir', 'thumbsdir', 'originalsdir'] as const).map(async (cc) => ({ cc, items: byCase(await core.listAll({ cc }, F)) })));
   const deletedDirs = await core.listAll(DELETED.props, F);
   const deletedId = oldestFirst(deletedDirs)[0]?.id ?? null;
@@ -216,7 +237,7 @@ export async function scanLayout(core: DriveCore): Promise<LayoutScan> {
     if (f.appProperties?.deleted === '1') {
       // Done when every copy is the note in App data > deleted, the app's backup folders are retired and no old patient folder is left over for it.
       const stale = (copies.get(caseId) ?? []).some((x) => x.appProperties?.deleted !== '1' || !deletedId || !onlyOne(deletedId, x.parents));
-      if (stale || backups.has(caseId) || dirs.some((h) => h.appProperties?.lay !== LAYOUT)) pending.push(caseId);
+      if (stale || (copies.get(caseId) ?? []).length > 1 || dirs.length > 1 || backups.has(caseId) || dirs.some((h) => h.appProperties?.lay !== LAYOUT)) pending.push(caseId);
       continue;
     }
     const backupIds = new Set((backups.get(caseId) ?? []).map((b) => b.id));
@@ -231,6 +252,7 @@ export async function scanLayout(core: DriveCore): Promise<LayoutScan> {
       (copies.get(caseId) ?? []).length === 1 &&
       !!f.parents?.every((p) => backupIds.has(p)) &&
       !oldExports.has(caseId) &&
+      !twinExports(caseId) &&
       subsOk;
     if (!clean) pending.push(caseId);
   }
@@ -239,7 +261,8 @@ export async function scanLayout(core: DriveCore): Promise<LayoutScan> {
   for (const [caseId, dirs] of homes) {
     if (newest.has(caseId)) continue;
     orphans++;
-    if (dirs.length !== 1 || dirs[0]!.appProperties?.lay !== LAYOUT) pending.push(caseId);
+    const twinSubs = subs.some(({ items }) => (items.get(caseId)?.length ?? 0) > 1);
+    if (dirs.length !== 1 || dirs[0]!.appProperties?.lay !== LAYOUT || twinSubs) pending.push(caseId);
   }
 
   // Folders that must exist once.

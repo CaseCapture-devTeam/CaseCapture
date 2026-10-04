@@ -834,3 +834,131 @@ describe('the tidy-up of an older Drive folder', () => {
     expect(looks).toBe(1);
   });
 });
+
+describe('a folder deleted by hand in Drive', () => {
+  it('when the provider says the case\'s folder was made again, every picture of the case is sent again (the old ones are in the bin) and the stamps are rewritten', async () => {
+    await seed();
+    await engine.runPass();
+    expect(provider.count('putPhoto:c1/')).toBe(4); // 2 pictures x (thumbnail + full image)
+    provider.recreate.add('c1');
+    await db.cases.update('c1', { updatedAt: 9000 });
+    provider.calls.length = 0;
+    await engine.runPass();
+    expect(provider.count('putPhoto:c1/')).toBe(4); // sent again
+    expect(provider.count('putPhoto:c2/')).toBe(0); // other cases untouched
+    const hint = provider.prepareHints.at(-1) as { hadPictures?: boolean } | undefined;
+    expect(hint?.hadPictures).toBe(true);
+    expect(await db.photos.get('c1-p0')).toMatchObject({ driveFileId: 'file-c1-p0-full', driveSyncedAt: 1000, driveSig: '100:10:4x3:image/jpeg' });
+    // The next ordinary change does not resend them.
+    await db.cases.update('c1', { updatedAt: 9500 });
+    provider.calls.length = 0;
+    await engine.runPass();
+    expect(provider.count('putPhoto')).toBe(0);
+  });
+});
+
+describe('the tidy-up\'s pace and what it knows', () => {
+  const done = (d: Partial<TidyResult> = {}): TidyResult => ({ total: 2, done: 2, finished: true, handled: 0, ...d });
+
+  it('after a hiccup the pause is 30 s the first time, doubles, and is never shorter than the Retry-After Google gave', async () => {
+    provider.layout = null;
+    let looks = 0;
+    provider.tidy = async () => {
+      looks++;
+      throw looks === 3 ? new RateLimited('slow', 20 * 60_000) : new Offline('x');
+    };
+    const gap = (ms: number) => {
+      clock += ms;
+    };
+    await engine.runPass();
+    expect(looks).toBe(1);
+    gap(29_000);
+    await engine.runPass();
+    expect(looks).toBe(1); // still paused: the first pause is 30 s, not 60
+    gap(2_000);
+    await engine.runPass();
+    expect(looks).toBe(2);
+    gap(61_000);
+    await engine.runPass();
+    expect(looks).toBe(3); // the second pause was 60 s
+    gap(10 * 60_000);
+    await engine.runPass();
+    expect(looks).toBe(3); // Google said 20 minutes
+    gap(11 * 60_000);
+    await engine.runPass();
+    expect(looks).toBe(4);
+  });
+
+  it('a look that could do nothing (cases waiting for their specialty) is repeated after a few minutes, not every ten seconds', async () => {
+    provider.layout = null;
+    let looks = 0;
+    provider.tidy = async () => {
+      looks++;
+      return done({ finished: false, handled: 0, done: 0 });
+    };
+    await engine.runPass();
+    expect(timers.some((t) => t.ms === 10_000)).toBe(false);
+    clock += 60_000;
+    await engine.runPass();
+    expect(looks).toBe(1);
+    clock += 5 * 60_000;
+    await engine.runPass();
+    expect(looks).toBe(2);
+  });
+
+  it('a tidy-up that finished a moment ago (remembered on this device) is not looked at again at once after a reload', async () => {
+    await db.kv.put({ key: KV.tidy, value: { done: 3, total: 3, finished: true, at: clock } });
+    engine.stop();
+    make();
+    engine.start();
+    await new Promise((r) => setTimeout(r, 20));
+    let looks = 0;
+    provider.tidy = async () => {
+      looks++;
+      return done();
+    };
+    await engine.runPass();
+    expect(looks).toBe(0);
+    clock += 31 * 60_000;
+    await engine.runPass();
+    expect(looks).toBe(1);
+  });
+
+  it('the library is brought in (the restore step) before the tidy-up names anything', async () => {
+    const order: string[] = [];
+    engine.stop();
+    make({
+      restore: {
+        everyMs: 1,
+        onDone: () => void order.push('restore-done'),
+      },
+    });
+    engine.start();
+    provider.layout = null;
+    provider.tidy = async () => {
+      order.push('tidy');
+      return done();
+    };
+    await engine.runPass();
+    expect(order).toEqual(['restore-done', 'tidy']);
+  });
+
+  it('a case on this device is named from the device only when its copy is not older than the case file in Drive; the specialty is "provisional" while the device does not know it', async () => {
+    await db.cases.put(mkCase('c1', 5000, { specialty: 'unknown-custom-specialty-id' }));
+    let seen: TidyDeps | null = null;
+    provider.layout = null;
+    provider.tidy = async (deps) => {
+      seen = deps;
+      return done();
+    };
+    await engine.runPass();
+    const local = await seen!.local('c1');
+    expect(local).toMatchObject({ provisional: true, updatedAt: 5000 });
+    const known = mkCase('c2', 7000, { specialty: 'endo' });
+    await db.cases.put(known);
+    expect(await seen!.local('c2')).toMatchObject({ updatedAt: 7000 });
+    expect((await seen!.local('c2'))!.provisional).toBeUndefined();
+    const fromFile = seen!.fromBackup(JSON.parse(JSON.stringify(caseBackupFile(mkCase('c3', 9000, { specialty: 'endo' }), [], 1))));
+    expect(fromFile).toMatchObject({ updatedAt: 9000 });
+  });
+});

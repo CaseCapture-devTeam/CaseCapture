@@ -136,8 +136,8 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
    * Create-or-update one file (see the class comment): never a duplicate. An UPDATE sends details only (never a name: the name is the
    * dentist's, or was set by a rename that respects theirs); a CREATE gives the name and `createProps` too.
    */
-  private async upsert(o: { key: string; hint?: string | null; /** What identifies the file (searched for): never changes. */ ident: Props; /** What is written on it on every write. */ props: Props; /** Written only when the file is made. */ createProps?: Props; name: string; mime: string; content: Blob | string; parent: FolderSpec }): Promise<string> {
-    const meta = { mimeType: o.mime, appProperties: o.props };
+  private async upsert(o: { key: string; hint?: string | null; /** What identifies the file (searched for): never changes. */ ident: Props; /** What is written on it on every write. */ props: Props; /** Written only when the file is made. */ createProps?: Props; name: string; /** The name is the app's own (case.json, library.json, a machine-named thumbnail): written on every update, so a file that was once kept as an older copy gets its name back when it is the real one again. */ fixedName?: boolean; mime: string; content: Blob | string; parent: FolderSpec }): Promise<string> {
+    const meta = { ...(o.fixedName ? { name: o.name } : {}), mimeType: o.mime, appProperties: o.props };
     const cached = (await this.cache.get(o.key)) ?? o.hint ?? undefined;
     if (cached) {
       if (await this.patchFile(cached, meta, o.content, o.mime)) {
@@ -282,6 +282,7 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
       ident: { cc: 'case', caseId },
       props: { cc: 'case', caseId, updatedAt: String(meta.updatedAt), deleted: '0' },
       name: 'case.json',
+      fixedName: true,
       mime: 'application/json',
       content: caseJson,
       parent: this.core.backupSpec(caseId),
@@ -308,6 +309,7 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
       // The readable name and the tag of it are written when the file is made; a later re-upload leaves the name to the rename that respects the dentist's own.
       createProps: readable ? { nm: nameTag(readable) } : undefined,
       name: readable ? `${readable}.${ext}` : `${photoId}.${ext}`,
+      fixedName: part !== 'full',
       mime,
       content: blob,
       parent: this.core.partSpec(caseId, part),
@@ -360,7 +362,11 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     for (const f of files) {
       const here = f.parents ?? [];
       const move = here.length === 1 && here[0] === dirId ? undefined : { add: dirId, remove: here };
-      if (await this.patchFile(f.id, meta, stub, 'application/json', move)) first ??= f.id;
+      if (await this.patchFile(f.id, meta, stub, 'application/json', move)) {
+        if (first === null) first = f.id;
+        // A second copy of the case file (two devices made one each) is the note too, and is kept as an older copy.
+        else await this.core.supersede({ ...f, name: 'case.json' }, dirId);
+      }
     }
     if (first === null) {
       const { body, contentType } = multipart({ ...meta, parents: [dirId] }, stub, 'application/json');
@@ -378,7 +384,7 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   }
 
   async putLibrary(json: string): Promise<void> {
-    await this.upsert({ key: 'library', ident: { cc: 'library' }, props: { cc: 'library' }, name: 'library.json', mime: 'application/json', content: json, parent: APPDATA });
+    await this.upsert({ key: 'library', ident: { cc: 'library' }, props: { cc: 'library' }, name: 'library.json', fixedName: true, mime: 'application/json', content: json, parent: APPDATA });
   }
 
   async getLibrary(): Promise<unknown | null> {

@@ -302,12 +302,13 @@ export function newestFirst<T extends { id: string; createdTime?: string; modifi
 
 /** Folder kinds nobody browses: the only ones the app ever sends to the bin (never a patient, specialty or Photos folder). */
 const INTERNAL_KINDS = ['backupdir', 'thumbsdir', 'originalsdir', 'appdatadir', 'deleteddir'];
-/** A folder the app made for itself: by kind, or the machine-named folders the first versions made ("cases/<id>", "photos"). */
+/**
+ * A folder the app made for itself and nobody browses, by kind. The machine-named folders of the first versions ("cases/<id>", "photos")
+ * are NOT in it: a dentist may have put something there, so they are only ever merged, renamed or left.
+ */
 export function isInternalFolder(item: DriveItem): boolean {
   const p = item.appProperties ?? {};
   if (INTERNAL_KINDS.includes(p.cc ?? '')) return true;
-  if (p.cc === 'casedir') return p.nm === undefined && item.name === p.caseId;
-  if (p.cc === 'photosdir') return p.nm === undefined && item.name === 'photos';
   return false;
 }
 
@@ -638,6 +639,10 @@ export class DriveCore {
     const name = file.name ?? 'file';
     const dot = name.lastIndexOf('.');
     const label = this.env.labels().olderCopy;
+    if (name.includes(`(${label})`)) {
+      await this.moveTo(file, folderId, { appProperties: { cc: 'superseded', was: file.appProperties?.cc ?? '' } });
+      return;
+    }
     const renamed = dot > 0 ? `${name.slice(0, dot)} (${label})${name.slice(dot)}` : `${name} (${label})`;
     await this.moveTo(file, folderId, { name: renamed, appProperties: { cc: 'superseded', was: file.appProperties?.cc ?? '' } });
   }
@@ -724,6 +729,18 @@ export class DriveCore {
     });
   }
 
+  /**
+   * After a twin of a case folder was merged away: a keeper that took "Ali (2)" only because its own twin was called "Ali" gets "Ali"
+   * back, when the name is ours (its tag says so) and nothing else uses it. Only called after a merge, so a suffix stays stable otherwise.
+   */
+  async dropSuffix(item: DriveItem): Promise<DriveItem> {
+    const m = /^(.*) ((d+))$/.exec(item.name ?? '');
+    const parent = item.parents?.[0];
+    if (!m || !parent || nameTag(m[1]!) !== item.appProperties?.nm) return item;
+    if (await this.nameTaken(parent, m[1]!, item.id)) return item;
+    return { ...item, ...(await this.patch(item.id, { name: m[1]! })) };
+  }
+
   /** Is a name taken by something in this folder (other than `exceptId`)? (A file the dentist added by hand is not seen: the app cannot know.) */
   private async nameTaken(parentId: string, name: string, exceptId: string | null): Promise<boolean> {
     const found = await this.listAll(`${quote(parentId)} in parents and name = ${quote(name)} and trashed = false`, 'id', { size: 10 });
@@ -756,9 +773,11 @@ export class DriveCore {
       if (!item) {
         const want = d ?? fallbackDisplay(caseId);
         const made = await c.createCaseDir(caseId, want);
-        const keep = await c.settleTwins(props, made);
+        const settled = await c.settleTwins(props, made);
+        // A name that only took "(2)" because of a twin that is now merged away is given back.
+        const keep = await c.dropSuffix(settled);
         await c.cache.set(key, keep.id);
-        if (keep.id === made.id) return { ...made, fresh: true, hadMemory };
+        if (keep.id === made.id) return { ...made, ...keep, fresh: true, hadMemory };
         // A twin made elsewhere at the same moment is the older one: it stays; make it right below.
         return { ...(d ? await c.alignCaseDir(keep, caseId, d) : keep), hadMemory };
       }

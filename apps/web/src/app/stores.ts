@@ -51,7 +51,7 @@ export const useSettings = create<AppSettings & { loaded: boolean; load: () => P
       // Once: settings saved before the default changed (no flag yet) get "save exports to Drive" ON; a later switch-off is respected.
       if (s.driveExportsDefaultApplied !== true) {
         applied = { ...applied, driveSaveExports: true, driveExportsDefaultApplied: true };
-        void kvSet('settings', { ...s, driveSaveExports: true, driveExportsDefaultApplied: true });
+        await kvSet('settings', { ...s, driveSaveExports: true, driveExportsDefaultApplied: true }).catch(() => undefined);
       }
       set({ ...applied, loaded: true });
     },

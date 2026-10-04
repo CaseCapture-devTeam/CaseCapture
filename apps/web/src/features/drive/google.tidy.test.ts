@@ -101,7 +101,7 @@ describe('from today\'s tree to the readable one', () => {
         'CaseCapture exports (old - you can delete it)/ [exportsroot]',
         'CaseCapture exports (old - you can delete it)/Ahmed Mohamed Ali - 12/ [oldexportdir]',
         'CaseCapture/cases/ [casesdir]',
-        'CaseCapture/cases/c4/ [retired]', // an old machine-named folder nobody browses: retired, binned on a later look
+        'CaseCapture/cases/c4/ [casedir]', // an old machine-named folder: left in place (never binned)
       ].sort(),
     );
     expectNoLoss(before);

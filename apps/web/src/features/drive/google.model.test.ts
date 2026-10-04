@@ -59,10 +59,19 @@ const display = (c: MCase): CaseDisplay => ({
   photoNames: Object.fromEntries(photoFileNames(c.photos, CATS)),
 });
 
-async function run(seed: number, steps: number) {
+/**
+ * `lag` > 0: the search index is slow, so two devices keep making twins of folders and files. The rules are then only required to hold
+ * once the index has caught up and the periodic look (plus a backup of each case) has run: the twins are merged, nothing is lost.
+ */
+async function run(seed: number, steps: number, lag = 0) {
+  let strict = lag === 0;
+  // With a slow index two devices can both make a patient folder at once; the one that is kept may carry a " (2)" it took while its twin existed.
+  const pathOf = (id: string) => (lag ? drive.pathOf(id).replace(/ \(\d+\)(?=\/|$)/g, '') : drive.pathOf(id));
   const rand = rng(seed);
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
   const drive = new HttpDrive();
+  drive.searchLag = lag;
+  if (lag) drive.timeResolution = 3;
   const device = () => new GoogleDriveProvider({ getToken: async () => 'tok', cache: new MemoryIdCache(), fetch: drive.fetch as typeof fetch, sleep: async () => undefined });
   let devices = [device(), device()];
   const cases: MCase[] = [];
@@ -98,11 +107,13 @@ async function run(seed: number, steps: number) {
   /* ---- what must be true ---- */
   const dirsOf = (c: MCase) => drive.live('casedir').filter((f) => f.appProperties.caseId === c.id);
   const checkFolder = (c: MCase) => {
+    if (!strict) return;
     const dirs = dirsOf(c);
     if (dirs.length !== 1) fail(`case ${c.id} has ${dirs.length} patient folders`);
-    same(drive.pathOf(dirs[0]!.id), `CaseCapture/${SPECIALTY_NAME[c.specialty]}/${c.patient}`, `folder of ${c.id}`);
+    same(pathOf(dirs[0]!.id), `CaseCapture/${SPECIALTY_NAME[c.specialty]}/${c.patient}`, `folder of ${c.id}`);
   };
   const checkBackedUp = (c: MCase) => {
+    if (!strict) return;
     checkFolder(c);
     const home = dirsOf(c)[0]!.id;
     const names = photoFileNames(c.photos, CATS);
@@ -110,27 +121,29 @@ async function run(seed: number, steps: number) {
     same(photos.map((f) => f.appProperties.photoId).sort(), c.photos.filter((p) => c.uploaded.has(p.id)).map((p) => p.id).sort(), `pictures of ${c.id}`);
     for (const f of photos) {
       same(f.name, `${names.get(f.appProperties.photoId!)}.jpg`, `name of ${f.appProperties.photoId}`);
-      same(drive.pathOf(f.id), `CaseCapture/${SPECIALTY_NAME[c.specialty]}/${c.patient}/Photos/${f.name}`, `place of ${f.name}`);
+      same(pathOf(f.id), `CaseCapture/${SPECIALTY_NAME[c.specialty]}/${c.patient}/Photos/${f.name}`, `place of ${f.name}`);
       same(f.content.toString(), `full-${f.appProperties.photoId}`, 'picture content');
     }
     const thumbs = drive.live('thumb').filter((f) => f.appProperties.caseId === c.id);
     same(thumbs.map((f) => f.appProperties.photoId).sort(), photos.map((f) => f.appProperties.photoId).sort(), `thumbnails of ${c.id}`);
-    for (const f of thumbs) same(drive.pathOf(f.id), `CaseCapture/${SPECIALTY_NAME[c.specialty]}/${c.patient}/App backup (do not edit)/thumbs/${f.appProperties.photoId}.jpg`, 'thumb place');
+    for (const f of thumbs) same(pathOf(f.id), `CaseCapture/${SPECIALTY_NAME[c.specialty]}/${c.patient}/App backup (do not edit)/thumbs/${f.appProperties.photoId}.jpg`, 'thumb place');
     const files = drive.live('case').filter((f) => f.appProperties.caseId === c.id);
     same(files.length, 1, `case files of ${c.id}`);
-    same(drive.pathOf(files[0]!.id), `CaseCapture/${SPECIALTY_NAME[c.specialty]}/${c.patient}/App backup (do not edit)/case.json`, 'case file place');
+    same(pathOf(files[0]!.id), `CaseCapture/${SPECIALTY_NAME[c.specialty]}/${c.patient}/App backup (do not edit)/case.json`, 'case file place');
     same(files[0]!.content.toString(), c.json, 'case file content');
     if (home !== files[0]!.parents.map((p) => drive.items.get(p)!.parents[0])[0]) fail('case file is not inside the patient folder');
   };
   const checkExports = (c: MCase) => {
+    if (!strict) return;
     const files = drive.live('export').filter((f) => f.appProperties.caseId === c.id);
     same(files.map((f) => f.appProperties.format).sort(), [...c.exports].sort(), `exports of ${c.id}`);
     for (const f of files) {
       same(f.name, `${c.patient}.${f.appProperties.format}`, 'export name');
-      same(drive.pathOf(f.id), `CaseCapture/${SPECIALTY_NAME[c.specialty]}/${c.patient}/${f.name}`, 'export place');
+      same(pathOf(f.id), `CaseCapture/${SPECIALTY_NAME[c.specialty]}/${c.patient}/${f.name}`, 'export place');
     }
   };
   const checkGlobal = () => {
+    if (!strict) return;
     for (const f of drive.items.values()) {
       if (f.mimeType !== FOLDER_MIME && drive.trashedNow(f)) fail(`a file went to the trash: ${f.name}`);
     }
@@ -147,13 +160,14 @@ async function run(seed: number, steps: number) {
     }
   };
   const checkDeleted = (c: MCase) => {
+    if (!strict) return;
     for (const cc of ['photo', 'thumb', 'orig']) {
       if (drive.live(cc).some((f) => f.appProperties.caseId === c.id)) fail(`pictures of the deleted case ${c.id} are still there`);
     }
     const notes = drive.live('case').filter((f) => f.appProperties.caseId === c.id);
     same(notes.length, 1, `note of ${c.id}`);
     same(notes[0]!.appProperties.deleted, '1', 'note flag');
-    same(drive.pathOf(notes[0]!.id), 'CaseCapture/App data (do not edit)/deleted/case.json', 'note place');
+    same(pathOf(notes[0]!.id), 'CaseCapture/App data (do not edit)/deleted/case.json', 'note place');
     const dirs = dirsOf(c);
     // The patient's folder (with its exported files and whatever the dentist added) is LEFT, deleted case or not.
     same(dirs.length, 1, `folder of the deleted case ${c.id}`);
@@ -252,11 +266,31 @@ async function run(seed: number, steps: number) {
     checkGlobal();
     for (const k of cases) if (k.deleted && k.backedUp) checkDeleted(k);
   }
+  if (lag) {
+    // The index catches up; the periodic look merges the twins; a backup of each case puts its names right.
+    drive.searchLag = 0;
+    drive.requests += 100_000;
+    strict = true;
+    for (let i = 0; i < 4; i++) await devices[0]!.tidy!(tidyDeps());
+    for (const c of live()) await backup(c, devices[1]!);
+    for (let i = 0; i < 3; i++) await devices[0]!.tidy!(tidyDeps());
+    for (const k of cases) if (k.deleted && k.backedUp) checkDeleted(k);
+  }
   // At the end, back every case up once more: everything lines up.
   for (const c of live()) {
     await backup(c, devices[0]!);
-    checkBackedUp(c);
-    if (c.exports.size) checkExports(c);
+    // With a slow index a device's remembered file can be a superseded copy: the periodic look settles that before anything is checked.
+    if (!lag) {
+      checkBackedUp(c);
+      if (c.exports.size) checkExports(c);
+    }
+  }
+  if (lag) {
+    for (let i = 0; i < 3; i++) await devices[0]!.tidy!(tidyDeps());
+    for (const c of live()) {
+      checkBackedUp(c);
+      if (c.exports.size) checkExports(c);
+    }
   }
   checkGlobal();
   return log.length;
@@ -265,5 +299,11 @@ async function run(seed: number, steps: number) {
 describe('random dentist, two devices: the Drive always matches the rules', () => {
   it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])('seed %i', async (seed) => {
     expect(await run(seed, 160)).toBeGreaterThan(100);
+  }, 60_000);
+});
+
+describe('the same dentist with a SLOW search index (twins of folders and files are made, then merged)', () => {
+  it.each(Array.from({ length: 12 }, (_, i) => i + 1))("seed %i", async (seed) => {
+    expect(await run(seed, 120, 7)).toBeGreaterThan(80);
   }, 60_000);
 });

@@ -164,13 +164,13 @@ describe('putCase', () => {
     expect(meta.parents).toHaveLength(1);
     expect(mediaHead).toContain('Content-Type: application/json');
     expect(media.toString('utf8')).toBe('{"x":"é"}');
-    // Updates do not move the file and do not re-send its name: no parents, no name in the details.
+    // Updates do not move the file: no parents in the details (the app's own file name case.json is written again so a file once kept as an older copy gets it back).
     await provider.putCase('c1', '{}', { updatedAt: 8 }, undefined, disp());
     const patch = drive.log.filter((c) => c.method === 'PATCH').at(-1)!;
     expect(patch.url).toMatch(/^https:\/\/www\.googleapis\.com\/upload\/drive\/v3\/files\/id\d+\?uploadType=multipart&fields=id,trashed$/);
     const sent = parseMultipart(patch.body!, patch.headers['Content-Type']!).meta;
     expect(sent.parents).toBeUndefined();
-    expect(sent.name).toBeUndefined();
+    expect(sent.name).toBe('case.json');
   });
 
   it('without display information the case still lands somewhere safe, and a later real prepareCase puts it right', async () => {
