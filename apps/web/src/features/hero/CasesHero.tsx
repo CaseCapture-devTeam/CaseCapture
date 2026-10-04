@@ -96,7 +96,7 @@ export function greetParts(greet: string, doctor: string, ar: boolean): { greet:
 
 /**
  * "Your cases": the one welcoming navy box that says how many cases the dentist can still make.
- * On Home (`variant="home"`) the dentist's name is the page's h1 (bold, it wraps and is never cut off; with no name set the
+ * On Home (`variant="home"`) the dentist's name is the page's h1 (bold, it wraps and is never cut off; on a wide screen it sits beside the logo behind a thin divider when its column is at least 34rem wide, under the logo otherwise; with no name set the
  * greeting itself is the h1). From 768px up the box is TWO columns: on the left the logo, the name, the notices and the loyalty card;
  * on the right ONE action column with no box of its own (a thin line on its inline-start side parts it from the left): three groups of the
  * same width, spread from the top edge of the loyalty card to its bottom edge: the white New case button, the balance (label and number)
@@ -258,13 +258,20 @@ export function CasesHero({
             <div data-testid="hero-main" className="contents">
               {home && (
                 // The logo is decoration here (the shell already says the product's name), so it is hidden from screen readers: no second
-                // brand announcement. The name is the page's h1 under it and always wraps rather than being cut off.
-                <div data-testid="hero-top" className={cx(left, 'min-w-0')} style={place(topRow)}>
-                  <span aria-hidden="true" data-testid="hero-logo" className="inline-flex shrink-0">
-                    <BrandLogo variant="full" tone="onDark" className="!h-12 w-auto max-w-none" />
-                  </span>
-                  <div data-testid="hero-name" className="mt-2 min-w-0">
-                    {title}
+                // brand announcement. The name is the page's h1. `hero-top` is a CONTAINER (it measures its own column, not the screen): from
+                // 34rem (544px) the row is [logo | thin divider | name], the name centred on the logo; narrower (a tablet's slim column, or
+                // any column too tight) the name drops UNDER the logo and the divider is not drawn, so the name is never cut off. 34rem =
+                // the logo (about 173px at 48px high) + the divider and its two 16px gaps (33px) + about 340px for the name, roughly 25
+                // characters at 24px bold: a typical "Dr. First Last" fits on one line. A longer name wraps inside its own area.
+                <div data-testid="hero-top" className={cx(left, '@container min-w-0')} style={place(topRow)}>
+                  <div data-testid="hero-top-row" className="flex flex-col items-start @[34rem]:flex-row @[34rem]:items-center">
+                    <span aria-hidden="true" data-testid="hero-logo" className="inline-flex shrink-0">
+                      <BrandLogo variant="full" tone="onDark" className="!h-12 w-auto max-w-none" />
+                    </span>
+                    <span aria-hidden="true" data-testid="hero-divider" className="mx-4 hidden h-7 w-px shrink-0 bg-white/30 @[34rem]:block" />
+                    <div data-testid="hero-name" className="mt-2 min-w-0 @[34rem]:mt-0 @[34rem]:flex-1">
+                      {title}
+                    </div>
                   </div>
                 </div>
               )}
@@ -318,7 +325,7 @@ export function CasesHero({
               {home && <NewCaseButton onClick={showNew} label={t('nav.newCase')} className="min-h-12 w-full px-4 text-[15px] font-bold" />}
               {loading ? (
                 <>
-                  <div data-testid="hero-skeleton" aria-hidden="true" className="h-16 w-36 max-w-full animate-pulse rounded-xl bg-white/10 motion-reduce:animate-none" />
+                  <div data-testid="hero-skeleton" aria-hidden="true" className="h-16 w-36 max-w-full animate-pulse self-center rounded-xl bg-white/10 motion-reduce:animate-none" />
                   <div data-testid="hero-skeleton" aria-hidden="true" className="h-[4.75rem] w-full animate-pulse rounded-xl bg-white/10 motion-reduce:animate-none" />
                 </>
               ) : (
