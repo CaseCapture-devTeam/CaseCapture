@@ -1,17 +1,39 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Columns2, Crown, Ellipsis, History, Pencil, Sparkles, Star, Trash2 } from 'lucide-react';
+import { Columns2, Ellipsis, History, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useEditor } from '@/app/stores';
 import type { PhotoCategory } from '@/features/specialties/catalog';
-import { deletePhoto, recategorize, restorePhoto, setPhotoCover } from '@/features/photos/service';
+import { deletePhoto, recategorize, restorePhoto } from '@/features/photos/service';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { Card, cx, inputCls } from '@/ui/primitives';
-import { Menu, toast } from '@/ui/overlays';
+import { Menu, toast, type MenuItem } from '@/ui/overlays';
 import { objectUrl } from '@/lib/hooks';
 import { PendingBadge } from '@/features/drive/PendingPhotos';
 
-/** A round icon toggle on top of a photo. Hover shows its name (title); a long press on touch shows it too. */
-export function RoleToggle({ on, label, icon, onClick }: { on: boolean; label: string; icon: ReactNode; onClick: () => void }) {
+/** Where a photo stood in the case's "beside the name", "before" and "after" lists, so a deletion can be undone completely. */
+export interface PhotoRoles {
+  hero: boolean;
+  /** Position in `beforeIds` / `afterIds`, or -1. */
+  before: number;
+  after: number;
+}
+
+export function rolesOf(c: CaseRecord | null, id: string): PhotoRoles {
+  return { hero: c?.heroId === id, before: c?.beforeIds.indexOf(id) ?? -1, after: c?.afterIds.indexOf(id) ?? -1 };
+}
+
+/** Put a photo back into the roles it had (only where nothing else has taken the place since). */
+export function restoreRoles(d: CaseRecord, id: string, r: PhotoRoles) {
+  if (r.hero && d.heroId === null) d.heroId = id;
+  if (r.before >= 0 && !d.beforeIds.includes(id)) d.beforeIds.splice(Math.min(r.before, d.beforeIds.length), 0, id);
+  if (r.after >= 0 && !d.afterIds.includes(id)) d.afterIds.splice(Math.min(r.after, d.afterIds.length), 0, id);
+}
+
+/**
+ * A round toggle on top of a photo. Icon only on a narrow tile (hover shows its name as a tooltip, a long press does on touch);
+ * on a wide tile (a phone showing one tile per row) its short name is written beside the icon.
+ */
+export function RoleToggle({ on, label, text, icon, onClick }: { on: boolean; label: string; text: string; icon: ReactNode; onClick: () => void }) {
   const [tip, setTip] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const suppress = useRef(false);
@@ -46,12 +68,15 @@ export function RoleToggle({ on, label, icon, onClick }: { on: boolean; label: s
         onPointerLeave={clear}
         onContextMenu={(e) => e.preventDefault()}
         className={cx(
-          'grid size-8 place-items-center rounded-full shadow-sm backdrop-blur-sm pointer-coarse:size-11',
+          'inline-flex h-8 min-w-8 items-center justify-center rounded-full shadow-sm backdrop-blur-sm pointer-coarse:h-11 pointer-coarse:min-w-11 @[18rem]:gap-1.5 @[18rem]:px-3',
           'transition-[background-color,color,transform] duration-150 active:scale-95',
           on ? 'bg-accent text-on-accent' : 'bg-rail/70 text-white hover:bg-rail',
         )}
       >
         <span className={cx('grid place-items-center [&>svg]:size-4', on && '[&>svg]:fill-current')}>{icon}</span>
+        <span className="hidden text-[12.5px] font-semibold @[18rem]:inline" aria-hidden>
+          {text}
+        </span>
       </button>
       {tip && (
         <span
@@ -64,6 +89,10 @@ export function RoleToggle({ on, label, icon, onClick }: { on: boolean; label: s
     </span>
   );
 }
+
+/** A round button on the photo, at its top-end corner. */
+const cornerBtn =
+  'grid size-8 place-items-center rounded-full bg-rail/70 text-white shadow-sm backdrop-blur-sm transition-colors duration-150 pointer-coarse:size-11';
 
 export function PhotoCard({
   p,
@@ -98,15 +127,6 @@ export function PhotoCard({
   const isBefore = c.beforeIds.includes(p.id);
   const isAfter = c.afterIds.includes(p.id);
 
-  const toggleCover = async () => {
-    await setPhotoCover(p.id, !p.cover);
-    await useEditor.getState().refreshPhotos();
-  };
-  const toggleHero = () => {
-    useEditor.getState().update((d) => {
-      d.heroId = d.heroId === p.id ? null : p.id;
-    });
-  };
   const toggleBefore = () => {
     useEditor.getState().update((d) => {
       d.beforeIds = d.beforeIds.includes(p.id) ? d.beforeIds.filter((x) => x !== p.id) : [...d.beforeIds, p.id];
@@ -127,7 +147,9 @@ export function PhotoCard({
       toast(t('photos.learned', { cat: label }));
     }
   };
+  /** Removes the photo at once (and from the cover / "beside the name" / before / after choices); the toast's Undo brings it all back. */
   const handleDelete = async () => {
+    const roles = rolesOf(useEditor.getState().c, p.id);
     await deletePhoto(p.id);
     useEditor.getState().update((d) => {
       if (d.heroId === p.id) d.heroId = null;
@@ -140,6 +162,8 @@ export function PhotoCard({
         label: t('common.undo'),
         run: async () => {
           await restorePhoto(p);
+          // Only while the same case is still open: the roles live in the case, which may have been closed since.
+          if (useEditor.getState().c?.id === p.caseId) useEditor.getState().update((d) => restoreRoles(d, p.id, roles));
           await useEditor.getState().refreshPhotos();
         },
       },
@@ -155,6 +179,18 @@ export function PhotoCard({
     p.edit && t('photoEditor.edited'),
   ].filter(Boolean) as string[];
 
+  const editLabel = t(p.composite ? 'photoEditor.editPair' : 'photoEditor.edit');
+  // What is left in the menu once Edit and Delete are on the photo itself. With nothing left there is no menu.
+  const menu: MenuItem[] = [
+    ...(p.composite
+      ? [
+          { label: editLabel, icon: <Pencil />, onSelect: onEdit },
+          { label: t('photoEditor.editPicture'), icon: <Pencil />, onSelect: onEditPicture },
+        ]
+      : []),
+    ...(onBeforeAfter ? [{ label: t('photoEditor.beforeAfterWithThis'), icon: <Columns2 />, onSelect: onBeforeAfter }] : []),
+  ];
+
   return (
     <Card
       id={`photo-${p.id}`}
@@ -162,7 +198,7 @@ export function PhotoCard({
     >
       <div
         {...handle}
-        className={cx('relative overflow-hidden rounded-lg bg-surface-2', handle && 'touch-pan-y select-none [-webkit-touch-callout:none]')}
+        className={cx('@container relative overflow-hidden rounded-lg bg-surface-2', handle && 'touch-pan-y select-none [-webkit-touch-callout:none]')}
       >
         <button
           type="button"
@@ -176,46 +212,32 @@ export function PhotoCard({
           <img data-patient-photo src={objectUrl(p.thumb)} alt="" draggable={false} className={cx('size-full', p.composite ? 'object-contain' : 'object-cover')} loading="lazy" />
         </button>
         {p.pending && <PendingBadge label />}
-        <div className="absolute start-1.5 top-1.5 grid grid-cols-4 gap-1 pointer-coarse:grid-cols-2 pointer-coarse:gap-1.5">
-          <RoleToggle on={isCover} label={t('photos.tipCover')} icon={<Star />} onClick={() => void toggleCover()} />
-          <RoleToggle on={isHero} label={t('photos.tipHero')} icon={<Crown />} onClick={toggleHero} />
-          <RoleToggle on={isBefore} label={t('photos.tipBefore')} icon={<History />} onClick={toggleBefore} />
-          <RoleToggle on={isAfter} label={t('photos.tipAfter')} icon={<Sparkles />} onClick={toggleAfter} />
+        <div className="absolute start-1.5 top-1.5 flex gap-1 pointer-coarse:gap-1.5">
+          <RoleToggle on={isBefore} label={t('photos.tipBefore')} text={t('photos.before')} icon={<History />} onClick={toggleBefore} />
+          <RoleToggle on={isAfter} label={t('photos.tipAfter')} text={t('photos.after')} icon={<Sparkles />} onClick={toggleAfter} />
         </div>
-        <div className="absolute end-1.5 top-1.5">
-          <Menu
-            trigger={
-              <button
-                type="button"
-                data-chip-action
-                aria-label={t('photos.options')}
-                title={t('photos.options')}
-                className="grid size-8 place-items-center rounded-full bg-rail/70 text-white shadow-sm backdrop-blur-sm transition-colors duration-150 hover:bg-rail pointer-coarse:size-11"
-              >
-                <Ellipsis className="size-4" />
-              </button>
-            }
-            items={[
-              { label: t(p.composite ? 'photoEditor.editPair' : 'photoEditor.edit'), icon: <Pencil />, onSelect: onEdit },
-              ...(p.composite ? [{ label: t('photoEditor.editPicture'), icon: <Pencil />, onSelect: onEditPicture }] : []),
-              ...(onBeforeAfter ? [{ label: t('photoEditor.beforeAfterWithThis'), icon: <Columns2 />, onSelect: onBeforeAfter }] : []),
-              { label: t('common.delete'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => void handleDelete() },
-            ]}
-          />
+        <div className="absolute end-1.5 top-1.5 flex gap-1 pointer-coarse:gap-1.5">
+          <button
+            type="button"
+            data-chip-action
+            onClick={onEdit}
+            aria-label={`${editLabel}: ${p.name}`}
+            title={editLabel}
+            className={cx(cornerBtn, 'hover:bg-rail')}
+          >
+            <Pencil className="size-4" aria-hidden />
+          </button>
+          <button
+            type="button"
+            data-chip-action
+            onClick={() => void handleDelete()}
+            aria-label={`${t('photos.deletePhoto')}: ${p.name}`}
+            title={t('photos.deletePhoto')}
+            className={cx(cornerBtn, 'hover:bg-danger hover:text-on-danger focus-visible:bg-danger focus-visible:text-on-danger')}
+          >
+            <Trash2 className="size-4" aria-hidden />
+          </button>
         </div>
-        <button
-          type="button"
-          data-chip-action
-          onClick={onEdit}
-          aria-label={`${t(p.composite ? 'photoEditor.editPair' : 'photoEditor.edit')}: ${p.name}`}
-          title={t(p.composite ? 'photoEditor.editPair' : 'photoEditor.edit')}
-          className={cx(
-            'absolute end-1.5 top-10 grid size-8 place-items-center rounded-full bg-rail/70 text-white shadow-sm backdrop-blur-sm transition-[opacity,background-color] duration-150 hover:bg-rail',
-            'opacity-0 focus-visible:opacity-100 group-hover/card:opacity-100 pointer-coarse:top-14 pointer-coarse:size-11 pointer-coarse:opacity-100',
-          )}
-        >
-          <Pencil className="size-4" aria-hidden />
-        </button>
         {badges.length > 0 && (
           <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex flex-wrap gap-1" aria-hidden>
             {badges.map((b) => (
@@ -226,10 +248,27 @@ export function PhotoCard({
           </div>
         )}
       </div>
-      <p className="truncate px-0.5 text-[12.5px] font-medium text-ink-2" title={p.name}>
-        {p.name}
-        {p.edit && <span className="sr-only"> ({t('photoEditor.edited')})</span>}
-      </p>
+      <div className="flex min-h-5 items-center gap-1">
+        <p className="min-w-0 flex-1 truncate px-0.5 text-[12.5px] font-medium text-ink-2" title={p.name}>
+          {p.name}
+          {p.edit && <span className="sr-only"> ({t('photoEditor.edited')})</span>}
+        </p>
+        {menu.length > 0 && (
+          <Menu
+            trigger={
+              <button
+                type="button"
+                aria-label={t('photos.options')}
+                title={t('photos.options')}
+                className="-my-1.5 grid size-8 shrink-0 place-items-center rounded-full text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink pointer-coarse:size-11"
+              >
+                <Ellipsis className="size-4" aria-hidden />
+              </button>
+            }
+            items={menu}
+          />
+        )}
+      </div>
       <select
         value={p.category}
         onChange={(e) => void onCategoryChange(e.target.value)}
