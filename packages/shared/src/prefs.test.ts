@@ -118,8 +118,13 @@ describe('PrefsAnswer', () => {
     expect(prefsAnswerSchema.safeParse({ prefs: { driveExportFormats: { value: ['docx'], at: 5 } }, logo: null, serverTime: 1 }).success).toBe(false);
   });
 
-  it('refuses unknown keys, wrong value shapes and a malformed logo fingerprint', () => {
-    expect(prefsAnswerSchema.safeParse({ prefs: { nope: { value: 1, at: 1 } }, logo: null, serverTime: 1 }).success).toBe(false);
+  it('ignores a key this version does not know (a newer app on another device saved it), keeping the ones it does', () => {
+    const parsed = prefsAnswerSchema.safeParse({ prefs: { addedLater: { value: ['x'], at: 1 }, lang: { value: 'ar', at: 5 } }, logo: null, serverTime: 1 });
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.prefs).toEqual({ lang: { value: 'ar', at: 5 } });
+  });
+
+  it('refuses wrong value shapes and a malformed logo fingerprint', () => {
     expect(prefsAnswerSchema.safeParse({ prefs: { lang: { value: 'xx', at: 1 } }, logo: null, serverTime: 1 }).success).toBe(false);
     expect(prefsAnswerSchema.safeParse({ prefs: {}, logo: { sha256: 'nothex', size: 1, at: 1 }, serverTime: 1 }).success).toBe(false);
     expect(prefsAnswerSchema.safeParse({ prefs: {}, logo: { sha256: sha, size: 0, at: 1 }, serverTime: 1 }).success).toBe(false);

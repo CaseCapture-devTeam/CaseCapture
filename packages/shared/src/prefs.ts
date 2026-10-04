@@ -103,8 +103,14 @@ export interface PrefsAnswer {
   serverTime: number;
 }
 
+/**
+ * How a device reads the server's answer. A key this version of the app does not know is IGNORED (dropped), not refused: a newer
+ * version on another device may already have saved a preference that was added later, and an older app that is still open must keep
+ * syncing the preferences it does know. A known key with a value of the wrong shape still refuses the whole answer (the device keeps
+ * what it has). What a device may SEND stays strict (`prefsChangeSchema`): the server only stores keys from the list.
+ */
 export const prefsAnswerSchema = z.strictObject({
-  prefs: z.strictObject(
+  prefs: z.object(
     Object.fromEntries(PREF_KEYS.map((key) => [key, z.strictObject({ value: PREF_SCHEMAS[key], at: z.number().int().min(0) }).optional()])),
   ),
   logo: z.strictObject({ sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().int().min(1), at: z.number().int().min(0) }).nullable(),
