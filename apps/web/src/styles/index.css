@@ -58,6 +58,8 @@
   /* Invite chip: the amber halo (follows --reward, so it is the lighter amber in dark mode) and the one-time white sheen. */
   --reward-glow: color-mix(in srgb, var(--reward) 55%, transparent);
   --reward-shine: rgb(255 255 255 / 0.5);
+  /* Gold fill (the progress ring and bar on the navy box): the reward amber with a soft glow, a brighter tip at the leading end and one sweep of light. */
+  --reward-tip: color-mix(in srgb, var(--reward) 40%, white);
   /* Toast: a dark pill in light mode, a light pill in dark mode. */
   --toast-bg: #0a2e5e;
   --toast-text: #eef4fb;
@@ -528,6 +530,131 @@ body {
   50% {
     transform: scale(1.7);
     opacity: 0.75;
+  }
+}
+/*
+  Gold fill: the filled part of the progress ring and of the slim bar in the "Your cases" box. The reward amber (--reward, the lighter amber in
+  dark mode) with a soft glow (--reward-glow), a brighter small tip at the leading end (--reward-tip) and ONE sweep of light across the fill when it
+  first appears and each time the value goes up (the sweep is re-created by the component, so it plays once per rise). "Almost there" also breathes a
+  few times (the words say it too, so colour and motion are never the only signal). The bar fills from the inline START: the sweep runs the other way
+  in right-to-left pages. Under prefers-reduced-motion: no sweep, no breathing, no growing; the fill is static and keeps its glow.
+*/
+.gold-fill {
+  background: var(--reward);
+  box-shadow: 0 0 6px 1px var(--reward-glow);
+}
+.gold-fill-breathe {
+  animation: gold-breathe 2.4s ease-in-out 4;
+}
+.gold-tip {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  inset-inline-end: 0;
+  width: 6px;
+  border-radius: 9999px;
+  background: var(--reward-tip);
+  box-shadow: 0 0 6px 2px var(--reward-glow);
+  pointer-events: none;
+}
+.gold-sweep {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.gold-sweep::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: 45%;
+  background: linear-gradient(100deg, transparent 0%, var(--reward-shine) 50%, transparent 100%);
+  transform: translateX(-130%) skewX(-20deg);
+  animation: gold-sweep 0.9s ease-out 0.55s 1 both;
+}
+[dir='rtl'] .gold-sweep::after {
+  transform: translateX(130%) skewX(20deg);
+  animation-name: gold-sweep-rtl;
+}
+.gold-ring {
+  filter: drop-shadow(0 0 3px var(--reward-glow));
+}
+.gold-ring-breathe {
+  animation: gold-ring-breathe 2.4s ease-in-out 4;
+}
+.gold-ring-tip {
+  fill: var(--reward-tip);
+  filter: drop-shadow(0 0 3px var(--reward-glow));
+  transition: transform 600ms var(--ease-out);
+}
+.gold-ring-sweep {
+  stroke: var(--reward-shine);
+  opacity: 0;
+  animation: gold-ring-sweep 0.9s ease-out 0.55s 1 both;
+}
+@keyframes gold-sweep {
+  from {
+    transform: translateX(-130%) skewX(-20deg);
+  }
+  to {
+    transform: translateX(320%) skewX(-20deg);
+  }
+}
+@keyframes gold-sweep-rtl {
+  from {
+    transform: translateX(130%) skewX(20deg);
+  }
+  to {
+    transform: translateX(-320%) skewX(20deg);
+  }
+}
+@keyframes gold-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 6px 1px var(--reward-glow);
+  }
+  50% {
+    box-shadow: 0 0 11px 3px var(--reward-glow);
+  }
+}
+@keyframes gold-ring-breathe {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px var(--reward-glow));
+  }
+  50% {
+    filter: drop-shadow(0 0 7px var(--reward-glow));
+  }
+}
+/* The ring's sweep is a short bright dash that runs along the filled arc: the component sets where it starts and stops. */
+@keyframes gold-ring-sweep {
+  0% {
+    stroke-dashoffset: var(--sweep-from);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: var(--sweep-to);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gold-fill-breathe,
+  .gold-ring-breathe {
+    animation: none;
+  }
+  .gold-sweep,
+  .gold-ring-sweep {
+    display: none;
+  }
+  .gold-ring-tip {
+    transition: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
