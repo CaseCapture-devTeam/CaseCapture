@@ -24,6 +24,7 @@ export const ASSUMPTIONS = {
   propsMerge: 'Updating appProperties keeps the keys it does not mention, and null removes one (a tag written later never wipes the others)',
   propsLimit: 'A tag (key + value) of up to 124 bytes is accepted (every tag the app writes is shorter)',
   searchDelay: 'How long a new folder takes to show up in a search by tag and in a folder listing (twins are merged when the delay made two)',
+  renameBumpsModified: 'Whether renaming a file (or changing a tag) bumps its modified time (the app picks the real copy of a picture by a stamp it writes, so either answer is fine)',
   orderByCreated: 'A search with orderBy=createdTime returns the oldest first, and createdTime is given (the oldest twin is the one kept)',
 } as const;
 export type AssumptionId = keyof typeof ASSUMPTIONS;
@@ -69,23 +70,35 @@ export async function runDriveSelfCheck(deps: SelfCheckDeps): Promise<SelfCheckR
     report.lines.push(line);
     deps.onLine?.(line);
   };
+  /** Our own temporary folders (the tag AND the exact name, nothing else): found by search, deleted for good. Returns the ones that are still there. */
+  const sweep = async (): Promise<DriveItem[]> => {
+    let left: DriveItem[] = [];
+    for (let round = 0; round < 2; round++) {
+      left = (await core.listAll({ cc: 'selfcheck' }, 'id,name,appProperties')).filter((f) => f.name === SELF_CHECK_FOLDER && f.appProperties?.cc === 'selfcheck');
+      if (left.length === 0) break;
+      for (const f of left) await core.deleteFile(f.id);
+    }
+    return left;
+  };
   let temp: DriveItem | null = null;
   try {
+    // One a former run left behind (its clean-up was cut short) goes first.
+    await sweep().catch(() => undefined);
     temp = await core.createFolder(SELF_CHECK_FOLDER, { cc: 'selfcheck' }, null);
     await runChecks(core, env.deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))), temp.id, add);
   } catch (e) {
     report.stopped = e instanceof DriveError ? `${e.name}: ${e.message}` : 'The check could not finish.';
   }
-  // Clean up: only the folder this run made (checked by its tag), deleted for good with what is inside.
-  if (temp) {
-    try {
-      const mine = await core.get(temp.id);
-      if (!mine || (mine.appProperties?.cc === 'selfcheck' && mine.name === SELF_CHECK_FOLDER)) await core.deleteFile(temp.id);
-      report.cleanedUp = true;
-    } catch {
-      report.leftover = `https://drive.google.com/drive/folders/${temp.id}`;
-    }
-  } else report.cleanedUp = true; // nothing was made
+  // Clean up: only folders with our tag AND our exact name, found by a search (so even a folder whose creation answer was lost is found),
+  // deleted for good with what is inside; the clean-up counts as done only when a second search finds nothing.
+  try {
+    const left = await sweep();
+    if (left.length === 0) report.cleanedUp = true;
+    else report.leftover = `https://drive.google.com/drive/folders/${left[0]!.id}`;
+  } catch {
+    report.leftover = temp ? `https://drive.google.com/drive/folders/${temp.id}` : null;
+    if (!temp) report.cleanedUp = false;
+  }
   return report;
 }
 
@@ -104,7 +117,9 @@ async function runChecks(core: DriveCore, sleep: (ms: number) => Promise<void>, 
     try {
       const made = await file('made in the bin', bin.id);
       const seen = await raw(made.id);
-      add('createUnderTrashed', true, `succeeded; the new file reports trashed = ${seen.trashed === true}`);
+      // Accepted: the file is in the bin too (the app then notices and makes it again in the right folder). A file that is accepted AND
+      // reports itself as live inside a binned folder would be the one answer the app cannot see through.
+      add('createUnderTrashed', seen.trashed === true, `accepted; the new file reports trashed = ${seen.trashed === true}${seen.trashed === true ? ' (the app notices and makes it again in the right folder)' : ' (unexpected)'}`);
     } catch (e) {
       add('createUnderTrashed', true, `refused (${status(e)}); the app then makes the folder again`);
     }
@@ -150,6 +165,18 @@ async function runChecks(core: DriveCore, sleep: (ms: number) => Promise<void>, 
     add('nameQuery', allFound, `${allFound ? 'quotes, backslashes and Arabic all match' : 'some names did not match: ' + exact.join(',')}; letter case is ${lower > 0 ? 'ignored' : 'respected'}`);
   } catch (e) {
     add('nameQuery', null, `could not try (${status(e)})`);
+  }
+
+  // 5b: does a rename bump the modified time?
+  try {
+    const f = await file('rename me', tempId);
+    const before = (await raw(f.id)).modifiedTime;
+    await sleep(1100);
+    await core.patch(f.id, { name: 'renamed' });
+    const after = (await raw(f.id)).modifiedTime;
+    add('renameBumpsModified', true, before && after && after !== before ? 'yes, a rename changes the modified time (so the app never uses it to tell a newer picture)' : 'no, a rename leaves the modified time alone');
+  } catch (e) {
+    add('renameBumpsModified', null, `could not try (${status(e)})`);
   }
 
   // 6: tags.

@@ -92,7 +92,8 @@ export async function exportBackup(opts: { onProgress?: (done: number, total: nu
   zip.file('kv.json', JSON.stringify(kv));
   zip.file('templates.json', JSON.stringify(templates));
   zip.file('snapshots.json', JSON.stringify(snapshots));
-  zip.file('tombstones.json', JSON.stringify(tombstones));
+  // The dentist's "also bin the Drive folder" choice belongs to this device and this moment: never written to a backup file.
+  zip.file('tombstones.json', JSON.stringify(tombstones.map(({ trashDriveFolder: _choice, ...note }) => note)));
 
   const photoMeta: PhotoMeta[] = photos.map(({ blob: _blob, thumb: _thumb, orig: _orig, ...meta }) => withoutDriveBookkeeping(meta));
   zip.file('photos.json', JSON.stringify(photoMeta));
@@ -196,9 +197,10 @@ export async function importBackup(file: Blob): Promise<{ cases: number }> {
   // Sign-in keys and Drive bookkeeping of the device the file came from (older files kept them) are never taken over.
   const kv = kvIn.filter((row) => !isDeviceOnlyKey(row.key));
   // Files from before deletions were recorded have no tombstones.json; ignore any row that is not a well-formed note.
-  const tombstones = tombstoneRows.filter(
-    (t) => t && (t.kind === 'case' || t.kind === 'photo') && typeof t.id === 'string' && typeof t.refId === 'string' && typeof t.at === 'number' && t.id === tombstoneId(t.kind, t.refId),
-  );
+  const tombstones = tombstoneRows
+    .filter((t) => t && (t.kind === 'case' || t.kind === 'photo') && typeof t.id === 'string' && typeof t.refId === 'string' && typeof t.at === 'number' && t.id === tombstoneId(t.kind, t.refId))
+    // A file can never ask this device to bin a folder in Drive: that choice is only ever made by the dentist, on this device.
+    .map(({ trashDriveFolder: _choice, ...note }) => note);
 
   const photos: PhotoRecord[] = [];
   for (const meta of photoMeta) {

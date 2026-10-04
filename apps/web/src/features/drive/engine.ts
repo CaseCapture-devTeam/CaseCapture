@@ -259,6 +259,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         const there = remoteIndex?.get(t.refId);
         if (there?.deleted && there.updatedAt >= t.at && !t.trashDriveFolder) continue;
         await provider.markDeleted(t.caseId, t.at, t.trashDriveFolder ? { trashFolder: true } : undefined);
+        // The choice has been carried out: it is not kept (it is never exported, shared or applied a second time).
+        if (t.trashDriveFolder) await db.tombstones.update(t.id, { trashDriveFolder: undefined });
       } else await provider.deletePhoto(t.caseId, t.refId);
     }
     if (rows.length) await db.kv.put({ key: KV.lastTombstoneAt, value: Math.max(...rows.map((r) => r.at)) });

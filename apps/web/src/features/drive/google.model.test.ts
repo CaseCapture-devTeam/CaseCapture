@@ -65,8 +65,7 @@ const display = (c: MCase): CaseDisplay => ({
  */
 async function run(seed: number, steps: number, lag = 0) {
   let strict = lag === 0;
-  // With a slow index two devices can both make a patient folder at once; the one that is kept may carry a " (2)" it took while its twin existed.
-  const pathOf = (id: string) => (lag ? drive.pathOf(id).replace(/ \(\d+\)(?=\/|$)/g, '') : drive.pathOf(id));
+  const pathOf = (id: string) => drive.pathOf(id);
   const rand = rng(seed);
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
   const drive = new HttpDrive();

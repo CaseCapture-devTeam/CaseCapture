@@ -331,3 +331,21 @@ describe('exporting photos that are still small previews (restored from Google D
     expect(drive.calls).toEqual([]);
   });
 });
+
+describe('the dentist\'s "also bin the Drive folder" choice stays on the device', () => {
+  it('is never written to a .ccbackup file, and a file can never carry it in', async () => {
+    await seed();
+    await db.tombstones.put({ id: 'case:gone', kind: 'case', refId: 'gone', caseId: 'gone', at: 99, trashDriveFolder: true });
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(await exportBackup());
+    expect(await zip.file('tombstones.json')!.async('text')).not.toContain('trashDriveFolder');
+    expect(JSON.parse(await zip.file('tombstones.json')!.async('text')).map((t: { id: string }) => t.id)).toContain('case:gone');
+
+    // A (hand-made or older) file that asks for it is ignored: the note comes in, the choice does not.
+    await db.tombstones.clear();
+    await importBackup(await makeFile({ cases: [], tombstones: [{ id: 'case:other', kind: 'case', refId: 'other', caseId: 'other', at: 5, trashDriveFolder: true }] }));
+    const note = await db.tombstones.get('case:other');
+    expect(note).toBeDefined();
+    expect(note!.trashDriveFolder).toBeUndefined();
+  });
+});
