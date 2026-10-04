@@ -39,6 +39,14 @@ export interface Session {
 }
 export type Failure = { when: (c: Call) => boolean; make: () => Response | 'throw' | 'throw-after'; times: number };
 
+/** A request body as bytes (a Blob made in another realm, as in the jsdom tests, is read through its own methods). */
+async function bytesOf(body: BodyInit): Promise<ArrayBuffer | Uint8Array> {
+  if (typeof body === 'string') return new TextEncoder().encode(body);
+  if (body instanceof Uint8Array) return body;
+  if (typeof (body as Blob).arrayBuffer === 'function') return (body as Blob).arrayBuffer();
+  return new Response(body).arrayBuffer();
+}
+
 export class HttpDrive {
   items = new Map<string, Item>();
   log: Call[] = [];
@@ -64,7 +72,7 @@ export class HttpDrive {
     if (this.offline) throw new TypeError('network down');
     const url = String(input);
     const method = (init.method ?? 'GET').toUpperCase();
-    const body = init.body ? Buffer.from(await new Response(init.body as BodyInit).arrayBuffer()) : null;
+    const body = init.body ? Buffer.from(await bytesOf(init.body)) : null;
     const call: Call = { method, url, headers: Object.fromEntries(Object.entries((init.headers as Record<string, string>) ?? {})), body };
     const n = ++this.requests;
     this.log.push(call);
@@ -324,6 +332,8 @@ export interface OldCase {
   /** The old race: a second folder of each of these kinds, with some of the pictures in it. */
   twins?: ('casedir' | 'photosdir' | 'thumbsdir')[];
   updatedAt?: number;
+  /** The case file's content when it must be a REAL one (a restore reads it). */
+  json?: string;
 }
 
 export interface OldDrive {
@@ -357,7 +367,7 @@ export function seedOldDrive(d: HttpDrive, cases: OldCase[]): OldDrive {
     const dir = folder(c.id, casesDir, { cc: 'casedir', caseId: c.id });
     const entry: OldDrive['byCase'][string] = { dir, caseFile: null as unknown as Item, photoFiles: [], thumbFiles: [], exportFiles: [] };
     out.byCase[c.id] = entry;
-    entry.caseFile = file('case.json', dir, { cc: 'case', caseId: c.id, updatedAt: String(c.updatedAt ?? 100), deleted: c.deleted ? '1' : '0' }, c.deleted ? JSON.stringify({ formatVersion: 1, kind: 'deleted', caseId: c.id, deletedAt: c.updatedAt ?? 100 }) : oldCaseJson(c), 'application/json');
+    entry.caseFile = file('case.json', dir, { cc: 'case', caseId: c.id, updatedAt: String(c.updatedAt ?? 100), deleted: c.deleted ? '1' : '0' }, c.deleted ? JSON.stringify({ formatVersion: 1, kind: 'deleted', caseId: c.id, deletedAt: c.updatedAt ?? 100 }) : (c.json ?? oldCaseJson(c)), 'application/json');
     const n = c.photos ?? 0;
     if (n > 0 && !c.deleted) {
       entry.photosDir = folder('photos', dir, { cc: 'photosdir', caseId: c.id });

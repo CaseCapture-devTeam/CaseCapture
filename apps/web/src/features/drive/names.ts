@@ -81,6 +81,12 @@ export function meaningfulOwnName(fileName: string): string | null {
   return base;
 }
 
+/** A category id the specialty no longer lists, made readable ("weird_cat" -> "Weird cat"). */
+const prettyId = (id: string): string => {
+  const t = tidyName(id.replace(/[_-]+/g, ' '), 40);
+  return t ? t[0]!.toUpperCase() + t.slice(1) : '';
+};
+
 /**
  * "01 Frontal smile": a 2-digit position, then a readable label (the photo's own name when it means something, else its category's
  * label; a before/after picture says so). A second picture with the same label gets " 2", a third " 3"… Returns photo id -> name
@@ -92,7 +98,7 @@ export function photoFileNames(photos: readonly PhotoNameSource[], categoryLabel
   const seen = new Map<string, number>();
   const out = new Map<string, string>();
   sorted.forEach((p, i) => {
-    const raw = p.composite ? 'Before and after' : (meaningfulOwnName(p.name) ?? tidyName(labelOf(p.category) ?? '', 60)) || tidyName(p.category, 40) || 'Photo';
+    const raw = p.composite ? 'Before and after' : (meaningfulOwnName(p.name) ?? tidyName(labelOf(p.category) ?? '', 60)) || prettyId(p.category) || 'Photo';
     const label = tidyName(raw, 60) || 'Photo';
     const key = label.toLowerCase();
     const n = (seen.get(key) ?? 0) + 1;

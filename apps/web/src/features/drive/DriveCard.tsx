@@ -34,9 +34,10 @@ export function DriveCard() {
   const [busy, setBusy] = useState<'connect' | 'disconnect' | 'backup' | 'restore' | null>(null);
   const saveExports = useSettings((s) => s.driveSaveExports);
   const exportsLink = useExportRecords((s) => s.rootLink);
+  // The folder is learned by the first backup pass of a session: look again when a pass has finished.
   useEffect(() => {
     void loadExportsRootLink();
-  }, []);
+  }, [lastBackupAt]);
   // The dentist opened Settings > Data themselves: offers that had stopped for good may come back (see offer.ts).
   useEffect(() => {
     if (available) void recordSettingsVisit().catch(() => undefined);

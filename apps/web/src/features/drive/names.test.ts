@@ -65,7 +65,7 @@ describe('picture names', () => {
     const names = photoFileNames([p('a', 0, 'extraoral', 'Frontal smile.jpg'), p('b', 1, 'extraoral', 'IMG_2.jpg', { composite: { leftId: 'a', rightId: 'c' } }), p('c', 2, 'weird_cat'), p('d', 3, '')], cats);
     expect(names.get('a')).toBe('01 Frontal smile');
     expect(names.get('b')).toBe('02 Before and after');
-    expect(names.get('c')).toBe('03 weird_cat');
+    expect(names.get('c')).toBe('03 Weird cat');
     expect(names.get('d')).toBe('04 Photo');
   });
 
