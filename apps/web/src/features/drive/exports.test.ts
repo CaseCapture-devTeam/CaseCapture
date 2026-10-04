@@ -47,12 +47,12 @@ afterEach(async () => {
 });
 
 describe('names', () => {
-  it('folder: name and file number; a fallback when there is no name; no characters Drive dislikes', () => {
-    expect(patientFolderName({ id: 'abc', patient: patient('Ali Hassan', '12') })).toBe('Ali Hassan - 12');
+  it('folder: the patient name only (no file number); "Unnamed case" when there is no name; no characters Drive dislikes', () => {
+    expect(patientFolderName({ id: 'abc', patient: patient('Ali Hassan', '12') })).toBe('Ali Hassan');
     expect(patientFolderName({ id: 'abc', patient: patient('Ali Hassan') })).toBe('Ali Hassan');
-    expect(patientFolderName({ id: 'abcdefghijkl', patient: patient('  ') })).toBe('Case abcdef');
+    expect(patientFolderName({ id: 'abcdefghijkl', patient: patient('  ') })).toBe('Unnamed case abcdef');
     expect(patientFolderName({ id: 'abc', patient: patient('Ali/Hassan:  "H"\n') })).toBe('Ali Hassan H');
-    expect(patientFolderName({ id: 'abc', patient: patient('علي حسن', '٧') })).toBe('علي حسن - ٧');
+    expect(patientFolderName({ id: 'abc', patient: patient('علي حسن', '٧') })).toBe('علي حسن');
     expect(patientFolderName({ id: 'abc', patient: patient('x'.repeat(200)) }).length).toBe(80);
   });
 
@@ -68,7 +68,8 @@ describe('saveExportsToDrive', () => {
     const res = await saveExportsToDrive(theCase(), all(), { onProgress: (p) => seen.push(`${p.index}/${p.total}:${p.format}`) });
     expect(res.saved).toEqual(['pptx', 'pdf', 'html']);
     const folder = drive.exportFolders.get('case-1')!;
-    expect(folder.name).toBe('Ali Hassan - 12');
+    expect(folder.name).toBe('Ali Hassan');
+    expect(folder.files.map((f) => f.name)).toEqual(['Ali Hassan.pptx', 'Ali Hassan.pdf', 'Ali Hassan.html']);
     expect(folder.files.map((f) => f.format)).toEqual(['pptx', 'pdf', 'html']);
     expect(folder.files.find((f) => f.format === 'html')!.mime).toBe('text/html');
     expect(new Set(seen)).toEqual(new Set(['1/3:pptx', '2/3:pdf', '3/3:html']));
@@ -98,7 +99,7 @@ describe('saveExportsToDrive', () => {
     const folder = drive.exportFolders.get('case-1')!;
     expect(folder.files).toHaveLength(2);
     expect(folder.files[1]).toMatchObject({ copy: true });
-    expect(folder.files[1]!.name).toMatch(/^Ali_CaseCapture \(\d{4}-\d{2}-\d{2} \d{2}-\d{2}\)\.pdf$/);
+    expect(folder.files[1]!.name).toMatch(/^Ali Hassan \(\d{4}-\d{2}-\d{2} \d{2}-\d{2}\)\.pdf$/);
     expect((await loadExportRecord('case-1'))!.files.pdf!.fileId).toBe(first.fileId);
     await saveExportsToDrive(theCase(), [file('pdf')]);
     expect(folder.files).toHaveLength(2);
@@ -109,7 +110,8 @@ describe('saveExportsToDrive', () => {
     await saveExportsToDrive(theCase(), [file('pdf')]);
     await saveExportsToDrive(theCase({ patient: patient('Ali Hassan Mahmoud', '12') }), [file('pdf')]);
     expect(drive.exportFolders.size).toBe(1);
-    expect(drive.exportFolders.get('case-1')!.name).toBe('Ali Hassan Mahmoud - 12');
+    expect(drive.exportFolders.get('case-1')!.name).toBe('Ali Hassan Mahmoud');
+    expect(drive.exportFolders.get('case-1')!.files[0]!.name).toBe('Ali Hassan Mahmoud.pdf');
   });
 
   it('a Google sign-in that is refused is renewed ONCE, then the save goes through', async () => {

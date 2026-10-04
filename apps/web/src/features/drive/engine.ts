@@ -3,10 +3,12 @@ import { readLibraryData } from '@/storage/backup';
 import { photoStamp } from '@/storage/merge';
 import type { PhotoRecord } from '@/domain/types';
 import { KV, resetDriveBookkeeping } from './bookkeeping';
+import { folderLink } from './driveCore';
 import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type RemoteCaseEntry } from './provider';
 import { RESTORE_EVERY_MS, runRestore, neutralPlaceholder, type RestoreLabels, type RestoreOutcome } from './restore';
 import { caseBackupFile, libraryBackupFile, origSizeOfSignature, photoSignature, sha256Hex } from './serialize';
 import { isPermanent, mapLimit } from './pool';
+import { caseDisplayOf } from './caseNames';
 
 /**
  * Automatic backup to the provider (Google Drive). No queue: what is waiting is worked out from the data itself.
@@ -232,7 +234,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   /* ------------------------------ the work ------------------------------ */
 
   async function pushTombstones(rows: Awaited<ReturnType<typeof waiting>>['tombstones']) {
-    for (const t of rows) {
+    // A case's pictures go first, then its deletion note: the note is what lets the provider tidy the (by then empty) patient folder away.
+    const ordered = [...rows].sort((a, b) => a.at - b.at || (a.kind === b.kind ? 0 : a.kind === 'photo' ? -1 : 1));
+    for (const t of ordered) {
       check();
       if (t.kind === 'case') {
         // Drive already says this case was deleted (we just learned it from there): nothing to tell it.
@@ -250,8 +254,15 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     const readAt = row.updatedAt;
     const photos = await db.photos.where('caseId').equals(caseId).toArray();
     const stamps = new Map(photos.map((p) => [p.id, photoStamp(p)]));
+    // How the case is named in Drive: the patient's folder, its specialty folder and each picture's file name.
+    const display = caseDisplayOf(row, photos);
 
-    // 1. Pictures first. Never the full image of a photo that is only a placeholder (`pending`).
+    // 0. The folders, BEFORE any picture: with two pictures going up at once, neither may make a folder the other is making.
+    //    (A patient renamed, or a specialty changed, is put right here too.)
+    check();
+    await provider.prepareCase(caseId, display, { folderId: row.driveFolderId });
+
+    // 1. Pictures next. Never the full image of a photo that is only a placeholder (`pending`).
     await mapLimit(
       photos.filter((p) => !p.pending),
       concurrency,
@@ -262,7 +273,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         // A stand-in thumbnail (the real one was missing in Drive when restored) is never sent: it would replace the real one.
         if (!p.thumbPlaceholder) await provider.putPhoto(caseId, p.id, 'thumb', p.thumb, p.thumb.type || 'image/jpeg');
         check();
-        const res = await provider.putPhoto(caseId, p.id, 'full', p.blob, p.mime, { fileId: p.driveFileId });
+        const res = await provider.putPhoto(caseId, p.id, 'full', p.blob, p.mime, { fileId: p.driveFileId }, display.photoNames?.[p.id] ? { name: display.photoNames[p.id]! } : undefined);
         // An edited photo also keeps its untouched original in Drive, uploaded once (an edit that leaves the original alone does not send it again).
         const sentOrig = origSizeOfSignature(p.driveSig);
         if (p.orig && sentOrig !== p.orig.size) {
@@ -286,7 +297,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     // 2. The case file LAST: once it is there, a restore finds a complete case.
     check();
     const json = JSON.stringify(caseBackupFile(row, photos, deps.now()));
-    const { folderId } = await provider.putCase(caseId, json, { updatedAt: readAt }, { folderId: row.driveFolderId });
+    const { folderId } = await provider.putCase(caseId, json, { updatedAt: readAt }, { folderId: row.driveFolderId }, display);
 
     // 3. Stamp it, but only what did not change while we worked.
     await db.transaction('rw', db.cases, db.photos, async () => {
@@ -310,11 +321,13 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
 
   async function ensureRootOnce() {
     if (rootChecked) return;
-    const { created } = await provider.ensureRoot();
+    const { id, created } = await provider.ensureRoot();
     if (created) {
       // The backup folder is new (first time, or the dentist deleted it): nothing counts as backed up any more.
       await resetDriveBookkeeping(db, deps.now());
     }
+    // The dentist's "CaseCapture" folder: Settings opens it. (Found by its tag, so a rename never makes this look like a new folder.)
+    await db.kv.put({ key: KV.exportsRoot, value: { id, link: folderLink(id) } });
     rootChecked = true;
   }
 

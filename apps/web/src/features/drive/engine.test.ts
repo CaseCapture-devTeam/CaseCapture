@@ -5,7 +5,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { KV } from './bookkeeping';
 import { AFTER_ACTIVITY_MS, createDriveEngine, type DriveEngine, type EngineDeps, type EngineStatus } from './engine';
-import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type PhotoPart } from './provider';
+import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type CaseDisplay, type PhotoDisplay, type PhotoPart } from './provider';
 import type { CaseBackupFile } from './serialize';
 
 /** The test database cannot keep real Blobs, so a picture is a small object with the two fields the engine reads. */
@@ -44,20 +44,30 @@ class FakeProvider implements BackupProvider {
     await this.enter('root');
     const created = this.rootCreated;
     this.rootCreated = false;
-    return { id: 'root-1', created };
+    return { id: 'root-1', created, layout: '2' as string | null };
   }
   async *listCases() {
     for (const [caseId, c] of this.cases) yield { caseId, updatedAt: c.updatedAt, deleted: c.deleted, fileId: `f-${caseId}` };
   }
-  async putCase(caseId: string, json: string, meta: { updatedAt: number }) {
+  /** What the engine told the provider about each case and each picture. */
+  displays = new Map<string, CaseDisplay>();
+  photoNames = new Map<string, string>();
+  async prepareCase(caseId: string, display: CaseDisplay) {
+    await this.enter(`prepareCase:${caseId}`);
+    this.displays.set(caseId, display);
+    return { folderId: `dir-${caseId}` };
+  }
+  async putCase(caseId: string, json: string, meta: { updatedAt: number }, _hint?: { folderId?: string | null }, display?: CaseDisplay) {
     await this.enter(`putCase:${caseId}`);
+    if (display) this.displays.set(`put:${caseId}`, display);
     this.cases.set(caseId, { json, updatedAt: meta.updatedAt, deleted: false });
     return { folderId: `dir-${caseId}`, fileId: `f-${caseId}` };
   }
   async getCase() {
     return null;
   }
-  async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob) {
+  async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob, _mime?: string, _hint?: { fileId?: string | null }, display?: PhotoDisplay) {
+    if (display) this.photoNames.set(`${photoId}/${part}`, display.name);
     this.inFlight++;
     this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
     try {
@@ -254,6 +264,65 @@ describe('a pass', () => {
     await db.cases.put(mkCase('c1', 5000, { deletedAt: 4000 }));
     await engine.runPass();
     expect(JSON.parse(provider.cases.get('c1')!.json).case.deletedAt).toBe(4000);
+  });
+});
+
+describe('folders and names', () => {
+  it('the case folders are prepared BEFORE its first picture goes up (two pictures at once never both make a folder), and again for every case', async () => {
+    await db.cases.put(mkCase('c1'));
+    await db.photos.bulkPut([0, 1, 2, 3, 4, 5].map((i) => photo('c1', i)));
+    provider.photoDelay = 5;
+    await engine.runPass();
+    const firstPicture = provider.calls.findIndex((c) => c.startsWith('putPhoto:c1/'));
+    expect(provider.calls.indexOf('prepareCase:c1')).toBeGreaterThan(-1);
+    expect(provider.calls.indexOf('prepareCase:c1')).toBeLessThan(firstPicture);
+    expect(provider.count('prepareCase:c1')).toBe(1);
+  });
+
+  it('tells the provider the patient name, the specialty (id and the name in the app language) and a readable name for each picture', async () => {
+    await db.cases.put(mkCase('c1', 5000, { patient: { ...mkCase('x').patient, name: ' Ahmed / Mohamed Ali ' } }));
+    await db.photos.bulkPut([photo('c1', 1, { category: 'intraoral', name: 'IMG_0042.JPG' }), photo('c1', 0, { category: 'preop', name: 'IMG_0041.JPG' })]);
+    await engine.runPass();
+    const display = provider.displays.get('c1')!;
+    expect(display).toMatchObject({ folderName: 'Ahmed Mohamed Ali', specialtyId: 'endo', specialtyName: getSpecialty('endo').name });
+    expect(display.photoNames).toEqual({ 'c1-p0': '01 Pre-op periapical', 'c1-p1': '02 Clinical intraoral photo' });
+    expect(provider.displays.get('put:c1')).toEqual(display);
+    expect(provider.photoNames.get('c1-p0/full')).toBe('01 Pre-op periapical');
+    expect(provider.photoNames.get('c1-p1/full')).toBe('02 Clinical intraoral photo');
+    // Thumbnails keep machine names: no readable name is passed for them.
+    expect(provider.photoNames.has('c1-p0/thumb')).toBe(false);
+  });
+
+  it('a case without a patient name is "Unnamed case <first 6 of its id>"', async () => {
+    await db.cases.put(mkCase('abcdef123456', 5000));
+    await engine.runPass();
+    expect(provider.displays.get('abcdef123456')!.folderName).toBe('Unnamed case abcdef');
+  });
+
+  it('a patient renamed on the device reaches the provider on the next backup of that case', async () => {
+    await db.cases.put(mkCase('c1', 5000, { patient: { ...mkCase('x').patient, name: 'Ali' } }));
+    await engine.runPass();
+    await db.cases.update('c1', { patient: { ...mkCase('x').patient, name: 'Ali Hassan' }, updatedAt: 9000 });
+    await engine.runPass();
+    expect(provider.displays.get('c1')!.folderName).toBe('Ali Hassan');
+    expect(provider.count('prepareCase:c1')).toBe(2);
+  });
+
+  it('a case deleted for good: its pictures are deleted first, then its note', async () => {
+    await db.tombstones.bulkPut([
+      { id: 'case:c1', kind: 'case', refId: 'c1', caseId: 'c1', at: 20_000_000 },
+      { id: 'photo:p1', kind: 'photo', refId: 'p1', caseId: 'c1', at: 20_000_000 },
+      { id: 'photo:p2', kind: 'photo', refId: 'p2', caseId: 'c1', at: 20_000_000 },
+    ]);
+    await engine.runPass();
+    const del = provider.calls.filter((c) => c.startsWith('deletePhoto:') || c.startsWith('markDeleted:'));
+    expect(del.at(-1)).toMatch(/^markDeleted:c1@/);
+    expect(del.slice(0, 2).sort()).toEqual(['deletePhoto:c1/p1', 'deletePhoto:c1/p2']);
+  });
+
+  it('the CaseCapture folder is remembered for Settings (and a renamed root is not a new root)', async () => {
+    await engine.runPass();
+    expect((await db.kv.get(KV.exportsRoot))?.value).toEqual({ id: 'root-1', link: 'https://drive.google.com/drive/folders/root-1' });
   });
 });
 

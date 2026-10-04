@@ -1,7 +1,7 @@
 import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
-import { Cancelled, type BackupProvider, type ExportProvider, type PhotoPart, type RemoteCaseEntry, type SaveExportRequest, type SaveExportResult } from './provider';
+import { Cancelled, type BackupProvider, type CaseDisplay, type ExportProvider, type PhotoDisplay, type PhotoPart, type RemoteCaseEntry, type SaveExportRequest, type SaveExportResult, type TidyDeps, type TidyResult } from './provider';
 import { caseBackupFile, libraryBackupFile } from './serialize';
 import type { LibraryData } from '@/storage/backup';
 
@@ -64,8 +64,15 @@ export class FakeDrive implements BackupProvider, ExportProvider {
   fulls = new Map<string, Blob>();
   origs = new Map<string, Blob>();
   library: string | null = null;
-  /** The "CaseCapture exports" folder: one folder per case (`saveExport`). */
+  /** The patient's folders: one per case (`saveExport`). */
   exportFolders = new Map<string, FakeExportFolder>();
+  /** What the engine last told this provider about each case (`prepareCase` / `putCase`) and each full-size photo (`putPhoto`). */
+  displays = new Map<string, CaseDisplay>();
+  photoDisplays = new Map<string, PhotoDisplay>();
+  /** The layout version the root reports. */
+  layout: string | null = '2';
+  /** A property, so a test can give the fake a tidy-up (`drive.tidy = async (deps) => …`). */
+  tidy: ((deps: TidyDeps) => Promise<TidyResult>) | undefined = undefined;
   private nextExportId = 1;
   /** Throws this on the call that `when` matches (consumed `times` times). */
   failures: { when: (call: string) => boolean; error: () => Error; times: number }[] = [];
@@ -114,7 +121,7 @@ export class FakeDrive implements BackupProvider, ExportProvider {
 
   async ensureRoot() {
     await this.enter('root');
-    return { id: 'root-1', created: false };
+    return { id: 'root-1', created: false, layout: this.layout };
   }
   async *listCases(): AsyncGenerator<RemoteCaseEntry> {
     this.calls.push('listCases');
@@ -126,8 +133,14 @@ export class FakeDrive implements BackupProvider, ExportProvider {
     }
     for (const [caseId, c] of this.cases) yield { caseId, updatedAt: c.updatedAt, deleted: c.deleted, fileId: `f-${caseId}` };
   }
-  async putCase(caseId: string, json: string, meta: { updatedAt: number }) {
+  async prepareCase(caseId: string, display: CaseDisplay) {
+    await this.enter(`prepareCase:${caseId}`);
+    this.displays.set(caseId, display);
+    return { folderId: `dir-${caseId}` };
+  }
+  async putCase(caseId: string, json: string, meta: { updatedAt: number }, _hint?: { folderId?: string | null }, display?: CaseDisplay) {
     await this.enter(`putCase:${caseId}`);
+    if (display) this.displays.set(caseId, display);
     this.cases.set(caseId, { json, updatedAt: meta.updatedAt, deleted: false });
     return { folderId: `dir-${caseId}`, fileId: `f-${caseId}` };
   }
@@ -136,9 +149,10 @@ export class FakeDrive implements BackupProvider, ExportProvider {
     const c = this.cases.get(caseId);
     return c ? (JSON.parse(c.json) as unknown) : null;
   }
-  async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob) {
+  async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob, _mime?: string, _hint?: { fileId?: string | null }, display?: PhotoDisplay) {
     await this.enter(`putPhoto:${caseId}/${photoId}/${part}`);
     this.store(part).set(`${caseId}/${photoId}`, blob);
+    if (display) this.photoDisplays.set(`${caseId}/${photoId}`, display);
     return { fileId: `file-${photoId}-${part}` };
   }
   async getPhoto(caseId: string, photoId: string, part: PhotoPart) {
@@ -183,7 +197,9 @@ export class FakeDrive implements BackupProvider, ExportProvider {
     await this.enter(`saveExport:${req.caseId}/${req.format}`);
     let folder = this.exportFolders.get(req.caseId);
     const others = [...this.exportFolders.values()].filter((f) => f.caseId !== req.caseId).map((f) => f.name.toLowerCase());
-    const name = others.includes(req.patientFolderName.toLowerCase()) ? `${req.patientFolderName} (${req.caseId.slice(0, 4)})` : req.patientFolderName;
+    let name = req.display.folderName;
+    for (let n = 2; others.includes(name.toLowerCase()); n++) name = `${req.display.folderName} (${n})`;
+    this.displays.set(req.caseId, req.display);
     if (!folder) {
       folder = { id: `xdir-${this.nextExportId++}`, caseId: req.caseId, name, files: [] };
       this.exportFolders.set(req.caseId, folder);
@@ -208,7 +224,7 @@ export class FakeDrive implements BackupProvider, ExportProvider {
       folder.files.push(file);
     }
     req.onProgress?.(total, total);
-    return { fileId: file.id, folderId: folder.id, folderLink: `https://drive.example/folders/${folder.id}`, webViewLink: `https://drive.example/files/${file.id}`, rootFolderId: 'xroot-1' };
+    return { fileId: file.id, folderId: folder.id, folderLink: `https://drive.example/folders/${folder.id}`, webViewLink: `https://drive.example/files/${file.id}`, rootFolderId: 'xroot-1', folderPath: ['CaseCapture', req.display.specialtyName, name] };
   }
   async getExportFolderLink(caseId: string) {
     await this.enter(`getExportFolderLink:${caseId}`);
