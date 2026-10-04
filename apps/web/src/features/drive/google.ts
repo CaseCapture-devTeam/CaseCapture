@@ -220,7 +220,7 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   async appDataGone(): Promise<boolean> {
     const known = await this.cache.get(APPDATA.key);
     if (!known) return false;
-    let missing = false;
+    let missing: boolean;
     try {
       const item = await this.core.json<DriveItem>(`${DRIVE_API}/files/${encodeURIComponent(known)}?fields=${encodeURIComponent('id,trashed,appProperties')}`);
       missing = item.trashed === true;
