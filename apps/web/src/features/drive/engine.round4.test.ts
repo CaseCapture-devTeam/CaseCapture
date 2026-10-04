@@ -5,6 +5,9 @@ import { HttpDrive, type Item } from './driveHttpFake';
 import { makeCase, makePhoto } from './fakeDrive';
 import { createDriveEngine, type DriveEngine } from './engine';
 import { runRestore } from './restore';
+import { KV, prepareAccount } from './bookkeeping';
+import { tombstoneId } from '@/domain/types';
+import { seedOldDrive } from './driveHttpFake';
 
 vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(async () => undefined), trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
 
@@ -284,5 +287,119 @@ describe('R1: an export never hides that the CaseCapture folder was deleted', ()
     await pass(startEngine(p), 60_000);
     expectEverythingLive();
     await newDeviceRestores();
+  });
+});
+
+describe('S1: "App data is gone" is decided only by reading the folder this device remembers', () => {
+  const caseFiles = (id: string) => drive.live('case').filter((f) => f.appProperties.caseId === id);
+  /** Another device's case, kept in this Drive (a new-layout Drive, written by a second provider). */
+  async function otherDeviceCase() {
+    const p2 = provider();
+    const d = { folderName: 'Other Device', specialtyId: 'perio', specialtyName: 'Periodontics', photoNames: { 'old-p1': '01 A' } };
+    await p2.ensureRoot();
+    await p2.prepareCase('old', d);
+    await p2.putPhoto('old', 'old-p1', 'thumb', new Blob(['t']), 'image/jpeg', undefined, { stamp: 1 });
+    await p2.putPhoto('old', 'old-p1', 'full', new Blob(['f']), 'image/jpeg', undefined, { stamp: 1, name: '01 A' });
+    await p2.putCase('old', '{"v":1}', { updatedAt: 50 }, undefined, d);
+  }
+  const connect = async () => {
+    const at = clock;
+    await prepareAccount(db, 'dr@example.com', at);
+    return at;
+  };
+  const stubbed = () => drive.live('case').filter((f) => f.appProperties.deleted === '1').map((f) => f.appProperties.caseId);
+
+  it('the first look of an old-layout Drive (which makes App data): no reset, no deletion note is pushed again, the other device\'s case and pictures stay', async () => {
+    seedOldDrive(drive, [
+      { id: 'old', patient: 'Other Device', specialty: 'perio', photos: 2, updatedAt: 50 },
+      { id: 'c9', patient: 'Nine', specialty: 'ortho', photos: 1, updatedAt: 60 },
+    ]);
+    await seed();
+    const at = await connect();
+    // This device deleted "old" before it connected (it was imported from a file, say); another device still keeps it in Drive.
+    await db.tombstones.put({ id: tombstoneId('case', 'old'), kind: 'case', refId: 'old', caseId: 'old', at: at - 5000 });
+    await db.kv.put({ key: KV.libraryHash, value: 'something-uploaded-before' });
+    const e = startEngine();
+    await pass(e, 60_000);
+    await pass(e);
+    expect(drive.live('appdatadir')).toHaveLength(1);
+    expect((await db.kv.get(KV.lastTombstoneAt))?.value).toBe(at);
+    expect(stubbed()).toEqual([]);
+    expect(caseFiles('old')).toHaveLength(1);
+    expect(drive.live('photo').filter((f) => f.appProperties.caseId === 'old')).toHaveLength(2);
+    expect(drive.live('thumb').filter((f) => f.appProperties.caseId === 'old')).toHaveLength(2);
+  });
+
+  it('a search that is late right after App data was first made: no reset', async () => {
+    drive.searchLag = 1_000_000;
+    await seed();
+    const at = await connect();
+    await db.tombstones.put({ id: tombstoneId('case', 'ghost'), kind: 'case', refId: 'ghost', caseId: 'ghost', at: at - 5000 });
+    const e = startEngine();
+    await pass(e, 60_000); // a brand-new Drive: the backup starts from here
+    const marker = (await db.kv.get(KV.lastTombstoneAt))?.value;
+    expect(marker).toBeGreaterThanOrEqual(at);
+    await pass(e);
+    await pass(e);
+    expect((await db.kv.get(KV.lastTombstoneAt))?.value).toBe(marker);
+    expect((await db.kv.get(KV.libraryHash))?.value).toBeDefined();
+    for (const f of drive.byProp('library')) expect(f.revisions).toBe(1); // the library was not sent twice
+    expect(stubbed()).toEqual([]);
+  });
+
+  it('App data really binned: the library is sent again and only the notes since this device connected are pushed again; a case from before stays with the other device', async () => {
+    await otherDeviceCase();
+    await seed();
+    await db.cases.put(makeCase('post', 7000, { specialty: 'endo', patient: { ...makeCase('x').patient, name: 'Post Connect' } }));
+    const at = await connect();
+    await db.tombstones.put({ id: tombstoneId('case', 'old'), kind: 'case', refId: 'old', caseId: 'old', at: at - 5000 });
+    const e = startEngine();
+    await pass(e, 60_000);
+    expect(drive.live('library')).toHaveLength(1);
+    // After connecting, "post" is deleted here: its note goes up.
+    await db.cases.delete('post');
+    await db.tombstones.put({ id: tombstoneId('case', 'post'), kind: 'case', refId: 'post', caseId: 'post', at: at + 10_000 });
+    await pass(e, 60_000);
+    expect(stubbed()).toEqual(['post']);
+    // The dentist deletes the App data folder.
+    bin(drive.live('appdatadir')[0]!);
+    expect(drive.live('library')).toHaveLength(0);
+    expect(stubbed()).toEqual([]);
+    for (let i = 0; i < 2 && drive.live('library').length === 0; i++) await pass(e);
+    await pass(e, 60_000);
+    expect(drive.live('library')).toHaveLength(1);
+    expect(drive.pathOf(drive.live('library')[0]!.id)).toBe('CaseCapture/App data (do not edit)/library.json');
+    expect(stubbed()).toEqual(['post']); // only the note since connecting; "old" was NOT stubbed
+    expect(caseFiles('old').map((f) => f.appProperties.deleted)).toEqual(['0']);
+    expect(drive.live('photo').filter((f) => f.appProperties.caseId === 'old')).toHaveLength(1);
+    expect((await db.kv.get(KV.lastTombstoneAt))?.value).toBe(at + 10_000);
+  });
+
+  it('many deletion notes are pushed a few at a time and resume where they stopped: the marker moves with every confirmed note', async () => {
+    await seed();
+    const at = await connect();
+    for (let i = 0; i < 60; i++) await db.tombstones.put({ id: tombstoneId('case', `gone${i}`), kind: 'case', refId: `gone${i}`, caseId: `gone${i}`, at: at + 500_000 + i });
+    const e = startEngine();
+    await pass(e, 60_000);
+    const marker = (await db.kv.get(KV.lastTombstoneAt))?.value as number;
+    expect(marker).toBeGreaterThan(at + 500_000);
+    expect(marker).toBeLessThan(at + 500_000 + 59); // not all 60 in one pass
+    await pass(e, 60_000);
+    await pass(e, 60_000);
+    expect((await db.kv.get(KV.lastTombstoneAt))?.value).toBe(at + 500_000 + 59);
+  });
+});
+
+describe('S1: a device that connected before the floor was kept', () => {
+  it('App data really binned: the library is sent again, the deletion-note marker is NOT rewound (there is no floor to rewind to)', async () => {
+    await seed();
+    const e = startEngine();
+    await pass(e, 60_000);
+    await db.kv.delete(KV.tombstoneFloor); // an older app version never wrote it
+    await db.kv.put({ key: KV.lastTombstoneAt, value: 12_345_678 });
+    bin(drive.live('appdatadir')[0]!);
+    for (let i = 0; i < 2 && drive.live('library').length === 0; i++) await pass(e);
+    expect(drive.live('library')).toHaveLength(1);
+    expect((await db.kv.get(KV.lastTombstoneAt))?.value).toBe(12_345_678);
   });
 });

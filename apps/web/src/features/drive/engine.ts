@@ -253,21 +253,28 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
 
   /* ------------------------------ the work ------------------------------ */
 
-  async function pushTombstones(rows: Awaited<ReturnType<typeof waiting>>['tombstones']) {
+  /** At most this many deletion notes per pass (each costs several requests); the rest follow on the next passes, each pass resuming where the last stopped. */
+  const TOMBSTONES_PER_PASS = 25;
+  async function pushTombstones(rows: Awaited<ReturnType<typeof waiting>>['tombstones']): Promise<boolean> {
     // A case's pictures go first, then its deletion note: the note is what lets the provider tidy the (by then empty) patient folder away.
-    const ordered = [...rows].sort((a, b) => a.at - b.at || (a.kind === b.kind ? 0 : a.kind === 'photo' ? -1 : 1));
-    for (const t of ordered) {
+    const all = [...rows].sort((a, b) => a.at - b.at || (a.kind === b.kind ? 0 : a.kind === 'photo' ? -1 : 1));
+    const ordered = all.slice(0, TOMBSTONES_PER_PASS);
+    for (const [i, t] of ordered.entries()) {
       check();
       if (t.kind === 'case') {
         // Drive already says this case was deleted (we just learned it from there): nothing to tell it.
         const there = remoteIndex?.get(t.refId);
-        if (there?.deleted && there.updatedAt >= t.at && !t.trashDriveFolder) continue;
-        await provider.markDeleted(t.caseId, t.at, t.trashDriveFolder ? { trashFolder: true } : undefined);
-        // The choice has been carried out: it is not kept (it is never exported, shared or applied a second time).
-        if (t.trashDriveFolder) await db.tombstones.update(t.id, { trashDriveFolder: undefined });
+        if (!(there?.deleted && there.updatedAt >= t.at && !t.trashDriveFolder)) {
+          await provider.markDeleted(t.caseId, t.at, t.trashDriveFolder ? { trashFolder: true } : undefined);
+          // The choice has been carried out: it is not kept (it is never exported, shared or applied a second time).
+          if (t.trashDriveFolder) await db.tombstones.update(t.id, { trashDriveFolder: undefined });
+        }
       } else await provider.deletePhoto(t.caseId, t.refId);
+      // Confirmed: the marker moves on at once (a pass that fails later does not start from the beginning). Notes with the same time are one group.
+      if (all[i + 1]?.at !== t.at) await db.kv.put({ key: KV.lastTombstoneAt, value: t.at });
     }
-    if (rows.length) await db.kv.put({ key: KV.lastTombstoneAt, value: Math.max(...rows.map((r) => r.at)) });
+    // Not all of them fit in this pass: the caller asks for another one soon.
+    return all.length > ordered.length;
   }
 
   /** Re-sends of a case's pictures (a folder was found gone, or pictures were missing) in the last hour: at most a few, as a safety net. */
@@ -283,9 +290,10 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     return true;
   }
 
-  async function backUpCase(caseId: string): Promise<void> {
+  /** 'unsent': pictures are still missing in Drive and may not be sent again for now: the case is NOT marked as backed up. */
+  async function backUpCase(caseId: string): Promise<'ok' | 'unsent'> {
     const row = await db.cases.get(caseId);
-    if (!row) return;
+    if (!row) return 'ok';
     const readAt = row.updatedAt;
     let photos = await db.photos.where('caseId').equals(caseId).toArray();
     const stamps = new Map(photos.map((p) => [p.id, photoStamp(p)]));
@@ -354,7 +362,14 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     const { folderId } = res;
     // A newer copy of the case in Drive (another device) that this device has not brought in yet decides what the pictures are: no re-send then.
     const remoteNewer = (remoteIndex?.get(caseId)?.updatedAt ?? 0) > readAt;
-    if ((res.recreated || (res.missing && res.missing.length > 0)) && !remoteNewer && allowResend(caseId)) {
+    const needsResend = !!res.recreated || (!!res.missing && res.missing.length > 0);
+    if (needsResend && !remoteNewer && !allowResend(caseId)) {
+      // Too many re-sends of this case in the last hour (a loop is the safer thing to stop): it stays WAITING, is not marked as backed up, and
+      // is reported as a case that could not be backed up, so the dentist is never told "backed up" while a picture is missing in Drive.
+      schedule(RESEND_BACKOFF_MS);
+      return 'unsent';
+    }
+    if (needsResend && !remoteNewer) {
       // A folder was found gone or in the bin while writing (everything sent into it is not stored), or some pictures are missing from
       // Drive: those pictures go up again and the case is NOT marked as backed up, so the next pass finishes the job.
       const ids = res.recreated ? photos.map((p) => p.id) : res.missing!;
@@ -369,7 +384,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       await db.cases.where('id').equals(caseId).modify((c) => void (c.driveFolderId = folderId));
       // Soon the first time; after that only gently (a loop of re-sends must never become an upload storm).
       schedule(resends.get(caseId)!.length > 1 ? RESEND_BACKOFF_MS : AFTER_ACTIVITY_MS);
-      return;
+      return 'ok';
     }
 
     // 3. Stamp it, but only what did not change while we worked.
@@ -390,6 +405,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           });
       }
     });
+    return 'ok';
   }
 
   async function ensureRootOnce() {
@@ -401,6 +417,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (created) {
       // The backup folder is new (first time, or the dentist deleted it): nothing counts as backed up any more.
       await resetDriveBookkeeping(db, deps.now());
+      await provider.ackNewRoot?.();
     }
     // The dentist's "CaseCapture" folder: Settings opens it. (Found by its tag, so a rename never makes this look like a new folder.)
     await db.kv.put({ key: KV.exportsRoot, value: { id, link: folderLink(id) } });
@@ -530,11 +547,15 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
 
   /** Cases the last look did not find in Drive although this device believes them backed up, confirmed twice or by reading the remembered file. */
   let unsureBefore = new Set<string>();
-  async function checkStillThere(result: { liveCaseIds?: string[]; appDataPresent?: boolean }): Promise<void> {
-    // "App data" (the library and the deletion notes) was binned: both are sent again.
-    if (result.appDataPresent === false && (await db.kv.get(KV.libraryHash)) !== undefined) {
+  async function checkStillThere(result: { liveCaseIds?: string[] }): Promise<void> {
+    // "App data" (the library and the deletion notes) was binned: the library is sent again, and so are the deletion notes since this device
+    // connected (never older ones: those belong to a time before this device could speak for the Drive). Decided only by reading the folder
+    // the device remembers; a search that finds nothing proves nothing, and a folder made in this very look is never judged.
+    if (provider.appDataGone && (await provider.appDataGone())) {
       await db.kv.delete(KV.libraryHash);
-      await db.kv.put({ key: KV.lastTombstoneAt, value: 0 });
+      const floor = (await db.kv.get(KV.tombstoneFloor))?.value as number | undefined;
+      const marker = ((await db.kv.get(KV.lastTombstoneAt))?.value as number | undefined) ?? 0;
+      if (floor !== undefined && marker > floor) await db.kv.put({ key: KV.lastTombstoneAt, value: floor });
     }
     if (!result.liveCaseIds || !provider.confirmCaseFiles) return;
     const live = new Set(result.liveCaseIds);
@@ -574,11 +595,11 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (quiet) emit({ phase: 'backing_up', restore: null });
     emit({ pending: total + w.tombstones.length + (w.library.changed ? 1 : 0), progress: total > 0 ? { done, total } : null });
 
-    await pushTombstones(w.tombstones);
+    if (await pushTombstones(w.tombstones)) schedule(AFTER_ACTIVITY_MS);
     for (const caseId of w.caseIds) {
       check();
       try {
-        await backUpCase(caseId);
+        if ((await backUpCase(caseId)) === 'unsent') failed++;
       } catch (e) {
         // One case the provider refuses for good must not hold up the others (it is retried on later passes).
         if (!isPermanent(e)) throw e;

@@ -11,6 +11,8 @@ export const KV = {
   account: 'drive.account',
   /** Deletion notes at or before this time have been pushed to Drive. */
   lastTombstoneAt: 'drive.lastTombstoneAt',
+  /** The deletion-note marker as it was when this device connected (or the Drive was reset): it is never rewound below this. */
+  tombstoneFloor: 'drive.tombstoneFloor',
   /** Hash of the library as last uploaded. */
   libraryHash: 'drive.libraryHash',
   lastBackupAt: 'drive.lastBackupAt',
@@ -57,6 +59,7 @@ export async function resetDriveBookkeeping(db: CaseCaptureDB, now: number): Pro
     await db.kv.delete(KV.tidy);
     await db.kv.delete(KV.libraryHash);
     await db.kv.put({ key: KV.lastTombstoneAt, value: now });
+    await db.kv.put({ key: KV.tombstoneFloor, value: now });
     await db.cases.toCollection().modify((c) => {
       c.driveFolderId = null;
       c.driveSyncedAt = null;
@@ -81,6 +84,9 @@ export async function prepareAccount(db: CaseCaptureDB, email: string | null, no
     reset = true;
   }
   if (email) await db.kv.put({ key: KV.account, value: email });
-  if ((await db.kv.get(KV.lastTombstoneAt)) === undefined) await db.kv.put({ key: KV.lastTombstoneAt, value: now });
+  if ((await db.kv.get(KV.lastTombstoneAt)) === undefined) {
+    await db.kv.put({ key: KV.lastTombstoneAt, value: now });
+    await db.kv.put({ key: KV.tombstoneFloor, value: now });
+  }
   return { reset };
 }

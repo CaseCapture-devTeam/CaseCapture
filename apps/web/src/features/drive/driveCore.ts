@@ -124,6 +124,8 @@ export interface FolderSpec {
 }
 
 export const ROOT: FolderSpec = { key: 'root', name: ROOT_FOLDER_NAME, props: { cc: 'root' }, extra: { layout: LAYOUT }, parent: null };
+/** The id-cache key that says "the root was made by an export, the backup has not been told yet" (device-only, like the ids). */
+export const ROOT_MADE_KEY = 'rootmade';
 export const APPDATA: FolderSpec = { key: 'appdatadir', name: APPDATA_FOLDER_NAME, props: { cc: 'appdatadir' }, parent: ROOT };
 export const DELETED: FolderSpec = { key: 'deleteddir', name: 'deleted', props: { cc: 'deleteddir' }, parent: APPDATA };
 
@@ -590,8 +592,12 @@ export class DriveCore {
         throw new RootGone('The CaseCapture folder is gone.');
       }
       const made = await c.withParent(spec.parent, (pid) => c.createFolder(spec.name, { ...spec.props, ...spec.extra }, pid), binned);
-      if (spec.key === ROOT.key) c.env.rootMadeQuietly = true;
       const keep = await c.settleTwins(spec.props, made);
+      // Only when the folder just made is the one that stays (if it lost to an existing root, nothing is new): remembered on the device, so a reload does not forget it.
+      if (spec.key === ROOT.key && keep.id === made.id) {
+        c.env.rootMadeQuietly = true;
+        await c.cache.set(ROOT_MADE_KEY, '1');
+      }
       await c.cache.set(spec.key, keep.id);
       c.env.alive.set(keep.id, c.env.now());
       return { id: keep.id, made: keep.id === made.id };
@@ -977,7 +983,7 @@ export class DriveCore {
    * only gets our tag). One an older app version put its machine name back over is named again. Two files for one picture (made by
    * two devices at once): the newer stays the real one, the older is kept as a copy.
    */
-  async syncPhotoNames(caseId: string, names: Record<string, string>, facts?: Record<string, { full: number; thumb: number; stamp: number }>): Promise<Set<string>> {
+  async syncPhotoNames(caseId: string, names: Record<string, string>, facts?: Record<string, { full: number; thumb: number; stamp: number }>, stale?: Set<string>): Promise<Set<string>> {
     if (Object.keys(names).length === 0) return new Set();
     const files = await this.listAll({ cc: 'photo', caseId }, `id,name,size,parents,${withTimes('appProperties')}`);
     const byPhoto = new Map<string, DriveItem[]>();
@@ -999,6 +1005,8 @@ export class DriveCore {
       for (const o of older) await this.supersede(o, o.parents?.[0] ?? '');
       if (real) present.add(photoId);
       if (!real) continue;
+      // The only copy was sent by an older app version (no stamp) and is not the size of the picture the device holds: it must be sent again, which stamps it.
+      if (stale && real.appProperties?.st === undefined && fact !== undefined && real.size !== undefined && !fits(real)) stale.add(photoId);
       const props: Record<string, string> = {};
       // A picture sent by an older app version gets its stamp on first contact (one small metadata change), when it is the picture the device holds.
       if (real.appProperties?.st === undefined && fact !== undefined && fits(real)) props.st = String(fact.stamp);

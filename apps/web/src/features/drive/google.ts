@@ -19,6 +19,7 @@ import {
 } from './provider';
 import {
   APPDATA,
+  ROOT_MADE_KEY,
   DELETED,
   DRIVE_API,
   DRIVE_UPLOAD,
@@ -207,11 +208,34 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   async ensureRoot(): Promise<{ id: string; created: boolean; layout: string | null }> {
     const res = await this.ensureRootInner();
     // A root an export made before the backup looked is new to the backup all the same.
-    if (this.env.rootMadeQuietly) {
-      this.env.rootMadeQuietly = false;
-      return { ...res, created: true };
-    }
+    if (this.env.rootMadeQuietly || (await this.cache.get(ROOT_MADE_KEY))) return { ...res, created: true };
     return res;
+  }
+
+  async ackNewRoot(): Promise<void> {
+    this.env.rootMadeQuietly = false;
+    await this.cache.delete(ROOT_MADE_KEY);
+  }
+
+  async appDataGone(): Promise<boolean> {
+    const known = await this.cache.get(APPDATA.key);
+    if (!known) return false;
+    let missing = false;
+    try {
+      const item = await this.core.json<DriveItem>(`${DRIVE_API}/files/${encodeURIComponent(known)}?fields=${encodeURIComponent('id,trashed,appProperties')}`);
+      missing = item.trashed === true;
+    } catch (e) {
+      if (!(e instanceof NotFound)) throw e;
+      missing = true;
+    }
+    if (!missing) return false;
+    // Another live App data folder (the remembered one was a twin that was merged away) means nothing is gone.
+    const other = await this.core.findItem(APPDATA.props, 'id');
+    if (other) {
+      await this.cache.set(APPDATA.key, other.id);
+      return false;
+    }
+    return true;
   }
 
   private ensureRootInner(): Promise<{ id: string; created: boolean; layout: string | null }> {
@@ -323,9 +347,10 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
       content: caseJson,
       parent: this.core.backupSpec(caseId),
     });
-    const present = display?.photoNames ? await this.core.syncPhotoNames(caseId, display.photoNames, display.photoFacts) : null;
+    const stale = new Set<string>();
+    const present = display?.photoNames ? await this.core.syncPhotoNames(caseId, display.photoNames, display.photoFacts, stale) : null;
     // Pictures the device believes were stored earlier but whose files are gone (deleted by hand, or binned): they must be sent again.
-    const missing = present && hint?.expectPhotos?.length ? await this.confirmMissing(caseId, hint.expectPhotos, present) : [];
+    const missing = present && hint?.expectPhotos?.length ? await this.confirmMissing(caseId, hint.expectPhotos, present, stale) : [];
     // The folder may have been recreated while the file was written (a stale remembered folder).
     return { folderId: (await this.cache.get(`casedir:${caseId}`)) ?? folderId, fileId, recreated: this.env.recreated.delete(caseId), missing };
   }
@@ -335,7 +360,7 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
    * the listing does not show is confirmed by reading its remembered file id, which is strongly consistent: gone or in the bin = missing,
    * anything else = there. A thumbnail with no remembered id cannot be confirmed and counts as there.
    */
-  private async confirmMissing(caseId: string, expected: readonly { id: string; fileId: string | null }[], fullListed: Set<string>): Promise<string[]> {
+  private async confirmMissing(caseId: string, expected: readonly { id: string; fileId: string | null }[], fullListed: Set<string>, stale: Set<string> = new Set()): Promise<string[]> {
     const thumbs = new Set((await this.core.listAll({ cc: 'thumb', caseId }, 'id,appProperties')).map((f) => f.appProperties?.photoId ?? ''));
     const missing: string[] = [];
     const is = async (id: string | null | undefined, cc: string, photoId: string) => {
@@ -343,6 +368,10 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
       return !!item && item.appProperties?.cc === cc && item.appProperties.caseId === caseId && item.appProperties.photoId === photoId;
     };
     for (const e of expected) {
+      if (stale.has(e.id)) {
+        missing.push(e.id);
+        continue;
+      }
       const fullOk = fullListed.has(e.id) || (e.fileId ? await is(e.fileId, 'photo', e.id) : true);
       const thumbId = thumbs.has(e.id) ? null : await this.cache.get(`thumb:${e.id}`);
       const thumbOk = thumbs.has(e.id) || !thumbId || (await is(thumbId, 'thumb', e.id));
