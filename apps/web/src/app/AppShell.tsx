@@ -144,7 +144,14 @@ export function AppShell() {
       {/* Phones in the installed app: the page starts below the notch / status bar, and what scrolls under it is covered. Outside a
           case only: the case editor's own top bar carries the safe-area padding itself, so the inset is never counted twice. */}
       {!inEditor && <div aria-hidden data-testid="safe-top-cover" className="fixed inset-x-0 top-0 z-[var(--z-sticky)] h-[env(safe-area-inset-top)] bg-bg/90 backdrop-blur md:hidden" />}
-      <main className={cx('min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0', !inEditor && 'pt-[env(safe-area-inset-top)] md:pt-0')}>
+      <main
+        className={cx(
+          'min-w-0 flex-1',
+          // The room for the phone tab bar is only reserved where that bar is shown. The case editor is a full-height box with its own
+          // bottom bar, so the extra 72px made the whole page taller than the screen (the page slid up, with an empty band underneath).
+          !inEditor && 'pb-[calc(72px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] md:pb-0 md:pt-0',
+        )}
+      >
         <MaintenanceBanner />
         <SyncPausedBanner />
         {/* The owner's banners and pop-ups (never inside the case editor). */}

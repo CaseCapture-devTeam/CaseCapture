@@ -165,6 +165,18 @@ describe('the case editor follows the step order', () => {
     });
   });
 
+  it('the scrolling area of a step is its own positioned box, so nothing inside it can make the whole page scroll', async () => {
+    // jsdom cannot measure layout, so the class is pinned. Without `relative`, an absolutely positioned child of the step (the
+    // screen-reader-only live regions, which the photo grids and chip lists render) is placed against the PAGE, escapes this
+    // scroller and made the document thousands of px tall on a phone (the page slid up, with an empty band under the bottom bar).
+    // `overscroll-y-contain` stops a finger that reaches the end of the step from dragging the page along.
+    await show('patient', { wide: false });
+    const scroller = host!.querySelector('h1.sr-only')!.parentElement!;
+    expect(scroller.className).toContain('overflow-y-auto');
+    expect(scroller.className).toMatch(/(^|\s)relative(\s|$)/);
+    expect(scroller.className).toContain('overscroll-y-contain');
+  });
+
   it('keeps a link to /cases/<id>/problem on the problem list (steps are found by id, not by position)', async () => {
     await show('problem', { wide: true });
     expect(host!.querySelector('nav[aria-label="Steps"] [aria-current="step"]')?.textContent).toContain('Problem list');

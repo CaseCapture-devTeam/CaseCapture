@@ -8,6 +8,7 @@ import { howItWorksI18n } from '@/features/howItWorks/i18n';
 import { readerI18n } from '@/features/reader/i18n';
 import { cephReaderI18n } from '@/features/photos/ceph/i18n';
 import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
+import { photoTileI18n } from '@/features/cases/editor/photoTile.i18n';
 import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
 import { casesTabsI18n } from '@/features/cases/tabs.i18n';
@@ -345,6 +346,7 @@ const en = {
   reader: readerI18n.en,
   cephReader: cephReaderI18n.en,
   patientRead: patientReadI18n.en,
+  photoTile: photoTileI18n.en,
   exportDelivery: exportDeliveryI18n.en,
   toothPlan: toothPlanI18n.en,
   casesTabs: casesTabsI18n.en,

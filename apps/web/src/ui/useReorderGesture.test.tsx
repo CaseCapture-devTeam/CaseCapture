@@ -1,6 +1,7 @@
 import { act, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushFrame, installFrames, removeFrames } from '@/test/frames';
 import { moveItem } from './chipReorder';
 import { useReorderGesture } from './useReorderGesture';
 
@@ -8,11 +9,14 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 let latest: string[] = [];
 let moves: { from: number; to: number; via: string }[] = [];
+let renders = 0;
+let handlers: unknown[][] = [];
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 afterEach(() => {
+  removeFrames();
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
@@ -20,12 +24,16 @@ afterEach(() => {
 });
 beforeEach(() => {
   moves = [];
+  renders = 0;
+  handlers = [];
+  installFrames();
 });
 
 /** A bare list: each item is an <li> with a drag handle <span> and an optional button that opts out. */
 function Harness({ initial, rtl, keys, paused }: { initial: string[]; rtl?: boolean; keys?: 'horizontal' | 'both'; paused?: boolean }) {
   const [items, setItems] = useState(initial);
   latest = items;
+  renders++;
   const els = useRef<(HTMLLIElement | null)[]>([]);
   const ul = useRef<HTMLUListElement>(null);
   const g = useReorderGesture({
@@ -41,6 +49,7 @@ function Harness({ initial, rtl, keys, paused }: { initial: string[]; rtl?: bool
     },
     describeMove: (pos, total) => `Moved to ${pos} of ${total}`,
   });
+  handlers.push([g.onPointerDown, g.onKeyDown, g.onClickCapture, g.onContextMenu, g.floatRef]);
   return (
     <div dir={rtl ? 'rtl' : 'ltr'}>
       <ul ref={ul}>
@@ -66,6 +75,7 @@ function Harness({ initial, rtl, keys, paused }: { initial: string[]; rtl?: bool
       <div aria-live="polite" data-live>
         {g.announce}
       </div>
+      {g.drag && <div data-float ref={g.floatRef} />}
       <i data-drag={g.drag ? `${g.drag.from}>${g.drag.to}` : ''} />
     </div>
   );
@@ -86,6 +96,7 @@ const ptr = (target: EventTarget, type: string, x: number, y: number, pointerTyp
     const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
     Object.defineProperties(e, { pointerId: { value: 1 }, pointerType: { value: pointerType } });
     target.dispatchEvent(e);
+    if (type === 'pointermove') flushFrame(); // the gesture reads the pointer once per frame
   });
 const key = (target: EventTarget, k: string, opts: KeyboardEventInit = {}) =>
   act(() => {
@@ -331,6 +342,114 @@ describe('useReorderGesture', () => {
     ptr(window, 'pointermove', 290, 10);
     ptr(window, 'pointerup', 290, 10);
     expect(latest).toEqual(['C', 'A', 'B']);
+  });
+
+  describe('one cheap step per frame', () => {
+    const floatOf = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-float]')!;
+    /** A pointer move that does not let a frame pass. */
+    const moveNoFrame = (x: number, y: number) =>
+      act(() => {
+        const e = new MouseEvent('pointermove', { bubbles: true, cancelable: true, clientX: x, clientY: y });
+        Object.defineProperties(e, { pointerId: { value: 1 }, pointerType: { value: 'mouse' } });
+        window.dispatchEvent(e);
+      });
+
+    it('the floating copy is placed as soon as it exists (before the first paint), and moved by a transform without redrawing the list', () => {
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      ptr(handleOf(el, 'A'), 'pointerdown', 10, 70); // grabbed 10px in from the left corner of A (70px down: clear of the top edge, where the page would scroll)
+      ptr(window, 'pointermove', 20, 72);
+      expect(floatOf(el).style.transform).toBe('translate3d(10px, 2px, 0)');
+      const before = renders;
+      for (const [x, y] of [[22, 74], [25, 80], [30, 84]] as const) ptr(window, 'pointermove', x, y); // still over its own slot
+      expect(floatOf(el).style.transform).toBe('translate3d(20px, 14px, 0)');
+      expect(renders).toBe(before); // nothing was redrawn: only the element was written to
+      expect(dragState(el)).toBe('0>0');
+    });
+
+    it('the floating copy waits for the frame; several moves inside one frame work out the slot once', () => {
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      const listReads = vi.fn(HTMLUListElement.prototype.getBoundingClientRect);
+      HTMLUListElement.prototype.getBoundingClientRect = listReads; // the list box is read each time the slot is worked out
+      ptr(handleOf(el, 'A'), 'pointerdown', 10, 70);
+      ptr(window, 'pointermove', 20, 72);
+      listReads.mockClear();
+      for (const x of [40, 80, 120, 160, 200]) moveNoFrame(x, 70);
+      expect(listReads).not.toHaveBeenCalled();
+      expect(dragState(el)).toBe('0>0');
+      act(() => flushFrame());
+      expect(listReads).toHaveBeenCalledTimes(1);
+      expect(dragState(el)).toBe('0>2');
+      expect(floatOf(el).style.transform).toBe('translate3d(190px, 0px, 0)');
+      act(() => flushFrame()); // nothing moved since: no more work
+      expect(listReads).toHaveBeenCalledTimes(1);
+    });
+
+    it('the state changes when the slot does, not when the pointer moves; the live order follows the slot', () => {
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      ptr(handleOf(el, 'A'), 'pointerdown', 10, 70);
+      ptr(window, 'pointermove', 20, 70);
+      const before = renders;
+      ptr(window, 'pointermove', 100, 70); // past the middle of B: A would take its place
+      expect(dragState(el)).toBe('0>1');
+      expect(renders).toBe(before + 1);
+      ptr(window, 'pointermove', 105, 70);
+      ptr(window, 'pointermove', 110, 70);
+      expect(renders).toBe(before + 1);
+      expect([...el.querySelectorAll('li')].map((li) => li.textContent!.replace('x', ''))).toEqual(['B', 'A', 'C']);
+    });
+
+    it('releasing before the frame that would have read the last position still drops where the pointer is', () => {
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      ptr(handleOf(el, 'A'), 'pointerdown', 10, 70);
+      ptr(window, 'pointermove', 20, 70);
+      moveNoFrame(200, 70);
+      expect(dragState(el)).toBe('0>0');
+      ptr(window, 'pointerup', 200, 70);
+      expect(moves).toEqual([{ from: 0, to: 2, via: 'drag' }]);
+      expect(latest).toEqual(['B', 'C', 'A']);
+    });
+
+    it('a cancel puts the list back and removes the floating copy; no frame work is left running', () => {
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      ptr(handleOf(el, 'A'), 'pointerdown', 10, 70);
+      ptr(window, 'pointermove', 200, 70);
+      expect(floatOf(el)).not.toBeNull();
+      key(window, 'Escape');
+      expect(el.querySelector('[data-float]')).toBeNull();
+      expect([...el.querySelectorAll('li')].map((li) => li.textContent!.replace('x', ''))).toEqual(['A', 'B', 'C']);
+      const before = renders;
+      moveNoFrame(10, 70);
+      act(() => flushFrame());
+      expect(renders).toBe(before);
+      expect(moves).toEqual([]);
+    });
+
+    it('a scroll while the pointer rests makes the slot be read again', () => {
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      const listReads = vi.fn(HTMLUListElement.prototype.getBoundingClientRect);
+      HTMLUListElement.prototype.getBoundingClientRect = listReads;
+      ptr(handleOf(el, 'A'), 'pointerdown', 10, 70);
+      ptr(window, 'pointermove', 20, 70);
+      act(() => flushFrame());
+      listReads.mockClear();
+      act(() => flushFrame());
+      expect(listReads).not.toHaveBeenCalled(); // resting: nothing to do
+      act(() => void document.dispatchEvent(new Event('scroll'))); // a scroll event on any element reaches the capture listener on window
+      act(() => flushFrame());
+      expect(listReads).toHaveBeenCalledTimes(1);
+    });
+
+    it('the handlers keep their identity across renders (memoised items are not redrawn for them)', () => {
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      ptr(handleOf(el, 'A'), 'pointerdown', 10, 70);
+      ptr(window, 'pointermove', 20, 70);
+      ptr(window, 'pointermove', 100, 70); // renders: pick-up, then a slot change
+      ptr(window, 'pointerup', 100, 70);
+      expect(handlers.length).toBeGreaterThan(3);
+      const [first, ...rest] = handlers;
+      for (const h of rest) expect(h.slice(0, 4)).toEqual(first!.slice(0, 4));
+      expect(new Set(handlers.map((h) => h[4])).size).toBe(1);
+    });
   });
 
   it('removes its window listeners when the list goes away mid-drag', () => {

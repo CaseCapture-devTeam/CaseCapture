@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import '@/i18n';
 import { useLearning } from '@/features/learning/engine';
 import { wrapLayout } from '@/test/chipLayout';
+import { flushFrame, installFrames, removeFrames } from '@/test/frames';
 import { ChipInput, type ChipValue } from './ChipInput';
 
 let root: Root | null = null;
@@ -13,8 +14,12 @@ let latest: ChipValue[] = [];
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-beforeEach(() => useLearning.setState({ items: new Map(), pairs: new Map() }));
+beforeEach(() => {
+  installFrames();
+  useLearning.setState({ items: new Map(), pairs: new Map() });
+});
 afterEach(() => {
+  removeFrames();
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
@@ -316,6 +321,7 @@ describe('ChipInput edit and reorder', () => {
         const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
         Object.defineProperties(e, { pointerId: { value: 1 }, pointerType: { value: pointerType } });
         target.dispatchEvent(e);
+        if (type === 'pointermove') flushFrame(); // the gesture reads the pointer once per frame
       });
 
     it('mouse: dragging the first chip past the last one reorders once and does not toggle highlight', () => {
@@ -325,6 +331,10 @@ describe('ChipInput edit and reorder', () => {
       expect(document.body.querySelector('.fixed')).toBeNull();
       ptr(window, 'pointermove', 200, 10);
       expect(document.body.querySelector('.fixed')).not.toBeNull(); // lifted chip follows the pointer
+      // ...by a transform written to the element (grabbed 10px in from the corner of the first chip), not by left/top
+      const floating = document.body.querySelector<HTMLElement>('body > .fixed')!;
+      expect(floating.style.transform).toBe('translate3d(190px, 0px, 0)');
+      expect(floating.style.left).toBe('');
       ptr(window, 'pointerup', 200, 10);
       expect(texts()).toEqual(['B', 'C', 'A']);
       act(() => mainOf(el, 'A').click()); // the click that follows the drop

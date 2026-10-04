@@ -159,6 +159,18 @@ describe('on a phone', () => {
     expect(main.querySelector('[data-testid="phone-status"]')).toBeNull();
   });
 
+  it('inside a case the page has no bottom padding (there is no tab bar there), and everywhere else it keeps the room for the tab bar', () => {
+    // The editor is exactly one screen tall with its own bottom bar: 72px of padding under it made the whole page scroll.
+    const inCase = mountAt('/cases/abc123/photos').main;
+    expect(inCase.className).not.toMatch(/\bpb-/);
+    expect(inCase.className).not.toContain('72px');
+    act(() => root!.unmount());
+    host!.remove();
+    const list = mountAt('/cases').main;
+    expect(list.className).toContain('pb-[calc(72px+env(safe-area-inset-bottom))]');
+    expect(list.className).toContain('md:pb-0');
+  });
+
   it('the rail and the bottom bar are still the shell\'s own: the bell and sync live in the rail from 768px up (unchanged)', () => {
     const { shell } = mountAt('/cases');
     expect(shell.querySelector('aside')).not.toBeNull();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { isCoarsePointer } from '@/lib/hooks';
 import { applyScrollDelta, findScrollParent } from './scrollStable';
 import { LONG_PRESS_MS, autoScrollDelta, cancelsLongPress, indexFromPoint, keyboardTarget, moveItem, resolveSlot, shouldStartDrag, type Rest } from './chipReorder';
@@ -6,16 +6,30 @@ import { LONG_PRESS_MS, autoScrollDelta, cancelsLongPress, indexFromPoint, keybo
 /**
  * The hold-and-drag gesture for putting the items of a list (picked chips, photo tiles) in a new order. It renders nothing:
  * the list gives it its item elements and container, and gets back the handlers to put on each item, the live order to
- * draw (the other items make room where the dragged one would land) and the picked-up item's position, so the list can draw
+ * draw (the other items make room where the dragged one would land) and the picked-up item's size, so the list can draw
  * the floating copy and the placeholder itself. The maths (rows, slots, resting pointer, edge scroll) is `chipReorder.ts`.
  *
  *  - Mouse: dragging starts after a few px (a plain click stays a click).
  *  - Touch: hold ~350 ms, then drag; moving earlier means the finger is scrolling the page, so the gesture is dropped.
  *  - Escape cancels; a release over the item's own slot changes nothing.
  *  - Alt+Arrow moves the focused item one place (mirrored for the horizontal arrows in right-to-left), with a spoken line.
+ *
+ * Speed. A drag must cost one cheap step per screen frame and nothing more, or it is jerky on a phone:
+ *  - The floating copy is never moved through React. The list puts `floatRef` on it (styled `position: fixed; left: 0; top: 0;
+ *    will-change: transform`) and the hook writes `transform: translate3d(x, y, 0)` to it. The ref callback places it before the
+ *    first paint, so it never flashes at 0,0. Any lift scale belongs on an inner wrapper: a scale on the same box is applied
+ *    around its centre, which would shift the copy away from the pointer by a few percent of its distance from the corner.
+ *  - `pointermove` only records where the pointer is. Once per animation frame the loop moves the copy, applies the edge
+ *    auto-scroll and, only if the pointer moved or something scrolled since the last frame, works out the target slot.
+ *  - React state (`drag`) changes only on pick-up, when the target slot changes, and on drop or cancel.
+ *  - The handlers are stable across renders (they only use refs and state setters), so memoised items are not redrawn for them.
  */
 
-/** What the list needs to draw the picked-up item: where it floats and its size, in viewport px. */
+/**
+ * What the list needs to draw the picked-up item: its size and where the pointer was grabbing it, in viewport px.
+ * `x` and `y` are the pointer at the LAST STATE CHANGE (pick-up or slot change), not the live pointer: the live position of the
+ * floating copy is written straight to its element (see `floatRef`), so nothing may depend on these updating while the pointer moves.
+ */
 export interface ReorderDragView {
   from: number;
   to: number;
@@ -62,6 +76,10 @@ interface Session {
   /** Where the pointer was when `to` last changed (see resolveSlot). */
   rest: Rest | null;
   active: boolean;
+  /** The pointer moved since the floating copy was last placed. */
+  moved: boolean;
+  /** The pointer moved or a scroller scrolled since the target slot was last worked out. */
+  stale: boolean;
   timer: number | undefined;
   raf: number | undefined;
   offX: number;
@@ -81,10 +99,16 @@ export const isRtlAt = (el: Element | null) => {
 /** The space (px) between two items on one row of the list: its column gap, or 0 when the browser reports none. */
 const columnGapOf = (el: Element | null) => (typeof getComputedStyle === 'function' && el ? Number.parseFloat(getComputedStyle(el).columnGap) || 0 : 0);
 
+/** Put the floating copy under the pointer: a transform only, so the browser composites it without touching layout. */
+const placeFloat = (el: HTMLElement | null, s: Pick<Session, 'px' | 'py' | 'offX' | 'offY'>) => {
+  if (el) el.style.transform = `translate3d(${s.px - s.offX}px, ${s.py - s.offY}px, 0)`;
+};
+
 export function useReorderGesture(options: ReorderOptions) {
   const [drag, setDrag] = useState<ReorderDragView | null>(null);
   const [announce, setAnnounce] = useState('');
   const session = useRef<Session | null>(null);
+  const floatEl = useRef<HTMLElement | null>(null);
   const suppressClick = useRef(false);
   const opts = useRef(options);
   opts.current = options;
@@ -108,8 +132,15 @@ export function useReorderGesture(options: ReorderOptions) {
     return () => box.removeEventListener('touchmove', blockScroll);
   }, [enabled]);
 
+  /** Put on the floating copy (`position: fixed; left: 0; top: 0; will-change: transform`): the hook moves it, React never does. */
+  const floatRef = useCallback((el: HTMLElement | null) => {
+    floatEl.current = el;
+    // Runs while React commits the copy, before the browser paints it: the first position is right, never 0,0.
+    if (el && session.current?.active) placeFloat(el, session.current);
+  }, []);
+
   /** Mouse: drag after a few px. Touch: hold ~350 ms (a swipe before that still scrolls), then drag. */
-  const onPointerDown = (e: ReactPointerEvent<HTMLElement>, i: number) => {
+  const onPointerDown = useCallback((e: ReactPointerEvent<HTMLElement>, i: number) => {
     const o = opts.current;
     if (!o.enabled || o.paused || session.current || o.count < 2) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -121,12 +152,15 @@ export function useReorderGesture(options: ReorderOptions) {
     const range = Array.from({ length: count }, (_, k) => k);
     const s: Session = {
       id: e.pointerId, type: e.pointerType, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY,
-      i, to: i, rest: null, active: false, timer: undefined, raf: undefined,
+      i, to: i, rest: null, active: false, moved: false, stale: false, timer: undefined, raf: undefined,
       offX: e.clientX - box.left, offY: e.clientY - box.top, w: box.width, h: box.height, finish: () => undefined,
     };
     session.current = s;
+    let scroller: HTMLElement | null = null;
 
-    const update = () => {
+    /** Work out where the item would land now. Returns whether the target slot changed (the list must then be redrawn). */
+    const settle = () => {
+      s.stale = false;
       const others = moveItem(range, s.i, s.to).filter((k) => k !== s.i);
       const rects = others.flatMap((k) => opts.current.getItem(k)?.getBoundingClientRect() ?? []);
       // The dragged item's own placeholder, the list's width and the gap between items tell indexFromPoint which rows the
@@ -136,18 +170,34 @@ export function useReorderGesture(options: ReorderOptions) {
       const proposed = indexFromPoint(rects, s.px, s.py, rtl, opts.current.getItem(s.i)?.getBoundingClientRect(), list?.width, columnGapOf(container));
       // A pointer that rests must not make the item flip between two places as the list re-flows (see resolveSlot).
       const settled = resolveSlot(s.to, proposed, { x: s.px - (list?.left ?? 0), y: s.py - (list?.top ?? 0) }, s.rest);
-      s.to = settled.slot;
       s.rest = settled.rest;
-      setDrag({ from: s.i, to: s.to, x: s.px, y: s.py, offX: s.offX, offY: s.offY, w: s.w, h: s.h });
+      const changed = settled.slot !== s.to;
+      s.to = settled.slot;
+      return changed;
     };
+    const publish = () => setDrag({ from: s.i, to: s.to, x: s.px, y: s.py, offX: s.offX, offY: s.offY, w: s.w, h: s.h });
+    /** One step per animation frame: the copy follows the pointer, the edge scrolls the list, the slot is only re-read when needed. */
     const tick = () => {
       if (session.current !== s || !s.active) return;
-      const sc = findScrollParent(opts.current.getContainer());
-      const doc = !sc || sc === document.scrollingElement || sc === document.documentElement;
-      const r = doc ? null : sc.getBoundingClientRect();
+      if (s.moved) {
+        s.moved = false;
+        placeFloat(floatEl.current, s);
+      }
+      const doc = !scroller || scroller === document.scrollingElement || scroller === document.documentElement;
+      const r = doc ? null : scroller!.getBoundingClientRect();
       const d = autoScrollDelta(s.py, r ? r.top : 0, r ? r.bottom : window.innerHeight);
-      if (d && applyScrollDelta(sc, d)) update();
+      if (d && scroller) {
+        // Only a list that really moved needs its slot read again: a pointer held in the edge zone of a list that is already at its end scrolls nothing.
+        const was = scroller.scrollTop;
+        applyScrollDelta(scroller, d);
+        if (scroller.scrollTop !== was) s.stale = true;
+      }
+      if (s.stale && settle()) publish();
       s.raf = requestAnimationFrame(tick);
+    };
+    /** Something scrolled (the wheel, a trackpad, the edge scroll): the items moved under a resting pointer. */
+    const onScroll = () => {
+      s.stale = true;
     };
     const activate = () => {
       s.active = true;
@@ -155,7 +205,10 @@ export function useReorderGesture(options: ReorderOptions) {
       if (s.type === 'touch') navigator.vibrate?.(10);
       document.body.style.userSelect = 'none';
       window.getSelection()?.removeAllRanges();
-      update();
+      scroller = findScrollParent(opts.current.getContainer());
+      settle();
+      publish();
+      window.addEventListener('scroll', onScroll, { capture: true, passive: true });
       s.raf = requestAnimationFrame(tick);
     };
     const onMove = (ev: PointerEvent) => {
@@ -163,8 +216,10 @@ export function useReorderGesture(options: ReorderOptions) {
       s.px = ev.clientX;
       s.py = ev.clientY;
       if (s.active) {
+        // Only note where the pointer is: the frame loop does the work, once per frame.
         ev.preventDefault();
-        update();
+        s.moved = true;
+        s.stale = true;
       } else if (s.type === 'touch') {
         if (cancelsLongPress(s.px - s.x0, s.py - s.y0)) s.finish(false); // it is a scroll
       } else if (shouldStartDrag(s.type, s.px - s.x0, s.py - s.y0)) activate();
@@ -185,9 +240,11 @@ export function useReorderGesture(options: ReorderOptions) {
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('keydown', onEsc);
+      window.removeEventListener('scroll', onScroll, { capture: true });
       document.body.style.userSelect = '';
       if (session.current === s) session.current = null;
       if (!s.active) return;
+      if (drop && s.stale) settle(); // the release can come before the frame that would have read the last pointer position
       s.active = false;
       suppressClick.current = true; // the click that follows the release must not count as a tap on the item
       window.setTimeout(() => (suppressClick.current = false), 60);
@@ -202,10 +259,10 @@ export function useReorderGesture(options: ReorderOptions) {
     window.addEventListener('pointercancel', onCancel);
     window.addEventListener('keydown', onEsc);
     if (s.type === 'touch') s.timer = window.setTimeout(activate, LONG_PRESS_MS);
-  };
+  }, []);
 
   /** Alt+Arrow moves the focused item one place in reading order (the left/right pair is mirrored in right-to-left). */
-  const onKeyDown = (e: KeyboardEvent<HTMLElement>, i: number) => {
+  const onKeyDown = useCallback((e: KeyboardEvent<HTMLElement>, i: number) => {
     const o = opts.current;
     const horizontal = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
     const vertical = o.keys === 'both' && (e.key === 'ArrowUp' || e.key === 'ArrowDown');
@@ -216,23 +273,28 @@ export function useReorderGesture(options: ReorderOptions) {
     if (to === null) return;
     o.onMove(i, to, 'key');
     setAnnounce(o.describeMove(to + 1, o.count));
-  };
+  }, []);
 
   /** Put on each item: swallows the click that follows a drop, so a drop never counts as a tap. */
-  const onClickCapture = (e: MouseEvent<HTMLElement>) => {
+  const onClickCapture = useCallback((e: MouseEvent<HTMLElement>) => {
     if (suppressClick.current) {
       e.stopPropagation();
       e.preventDefault();
     }
-  };
+  }, []);
   /** Put on each item: a long press on a touch screen must not open the browser's context menu. */
-  const onContextMenu = (e: MouseEvent<HTMLElement>) => {
+  const onContextMenu = useCallback((e: MouseEvent<HTMLElement>) => {
     if (isCoarsePointer()) e.preventDefault();
-  };
+  }, []);
 
   /** Indexes of the items in display order: while one is dragged, the others make room where it would land. */
-  const order = Array.from({ length: options.count }, (_, i) => i);
-  if (drag) order.splice(0, order.length, ...moveItem(order, drag.from, drag.to));
+  const { count } = options;
+  const from = drag?.from;
+  const to = drag?.to;
+  const order = useMemo(() => {
+    const list = Array.from({ length: count }, (_, i) => i);
+    return from === undefined || to === undefined ? list : moveItem(list, from, to);
+  }, [count, from, to]);
 
-  return { drag, order, announce, onPointerDown, onKeyDown, onClickCapture, onContextMenu };
+  return { drag, order, announce, floatRef, onPointerDown, onKeyDown, onClickCapture, onContextMenu };
 }

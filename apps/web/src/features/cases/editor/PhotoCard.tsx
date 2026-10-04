@@ -1,33 +1,13 @@
-import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Columns2, Ellipsis, History, Pencil, Sparkles, Trash2 } from 'lucide-react';
-import { useEditor } from '@/app/stores';
 import type { PhotoCategory } from '@/features/specialties/catalog';
-import { deletePhoto, recategorize, restorePhoto } from '@/features/photos/service';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { Card, cx, inputCls } from '@/ui/primitives';
-import { Menu, toast, type MenuItem } from '@/ui/overlays';
+import { Menu, type MenuItem } from '@/ui/overlays';
 import { objectUrl } from '@/lib/hooks';
 import { PendingBadge } from '@/features/drive/PendingPhotos';
-
-/** Where a photo stood in the case's "beside the name", "before" and "after" lists, so a deletion can be undone completely. */
-export interface PhotoRoles {
-  hero: boolean;
-  /** Position in `beforeIds` / `afterIds`, or -1. */
-  before: number;
-  after: number;
-}
-
-export function rolesOf(c: CaseRecord | null, id: string): PhotoRoles {
-  return { hero: c?.heroId === id, before: c?.beforeIds.indexOf(id) ?? -1, after: c?.afterIds.indexOf(id) ?? -1 };
-}
-
-/** Put a photo back into the roles it had (only where nothing else has taken the place since). */
-export function restoreRoles(d: CaseRecord, id: string, r: PhotoRoles) {
-  if (r.hero && d.heroId === null) d.heroId = id;
-  if (r.before >= 0 && !d.beforeIds.includes(id)) d.beforeIds.splice(Math.min(r.before, d.beforeIds.length), 0, id);
-  if (r.after >= 0 && !d.afterIds.includes(id)) d.afterIds.splice(Math.min(r.after, d.afterIds.length), 0, id);
-}
+import { usePhotoActions } from './usePhotoActions';
 
 /**
  * A round toggle on top of a photo. Icon only on a narrow tile (hover shows its name as a tooltip, a long press does on touch);
@@ -94,13 +74,19 @@ export function RoleToggle({ on, label, text, icon, onClick }: { on: boolean; la
 const cornerBtn =
   'grid size-8 place-items-center rounded-full bg-rail/70 text-white shadow-sm backdrop-blur-sm transition-colors duration-150 pointer-coarse:size-11';
 
-export function PhotoCard({
+/**
+ * One tile. It is memoised: while a tile is dragged the grid redraws on every slot change, and the tiles must not follow (a grid of
+ * photos redrawn on each change is what made dragging jerky). So every prop has to stay the same across such a redraw: the callbacks
+ * are the grid's own (the tile calls them with its photo) and `handle` is one per place in the list, made once.
+ */
+export const PhotoCard = memo(function PhotoCard({
   p,
   c,
   cats,
   flash,
   lifted,
   handle,
+  canPair,
   onOpen,
   onEdit,
   onEditPicture,
@@ -114,61 +100,17 @@ export function PhotoCard({
   lifted?: boolean;
   /** The hold-and-drag gesture handlers (see useReorderGesture); the image area is the drag handle. */
   handle?: Pick<HTMLAttributes<HTMLElement>, 'onPointerDown' | 'onKeyDown' | 'onClickCapture' | 'onContextMenu'>;
-  onOpen: () => void;
-  onEdit: () => void;
+  /** There are at least two real photos, so a before/after picture can be made from this one (unless it is itself a pair). */
+  canPair: boolean;
+  onOpen: (p: PhotoRecord) => void;
+  onEdit: (p: PhotoRecord) => void;
   /** For a before/after picture: edit it as a plain picture instead of in the maker. */
-  onEditPicture: () => void;
-  onBeforeAfter?: () => void;
+  onEditPicture: (p: PhotoRecord) => void;
+  onBeforeAfter: (p: PhotoRecord) => void;
 }) {
   const { t } = useTranslation();
 
-  const isCover = p.cover;
-  const isHero = c.heroId === p.id;
-  const isBefore = c.beforeIds.includes(p.id);
-  const isAfter = c.afterIds.includes(p.id);
-
-  const toggleBefore = () => {
-    useEditor.getState().update((d) => {
-      d.beforeIds = d.beforeIds.includes(p.id) ? d.beforeIds.filter((x) => x !== p.id) : [...d.beforeIds, p.id];
-    });
-  };
-  const toggleAfter = () => {
-    useEditor.getState().update((d) => {
-      d.afterIds = d.afterIds.includes(p.id) ? d.afterIds.filter((x) => x !== p.id) : [...d.afterIds, p.id];
-    });
-  };
-  const onCategoryChange = async (to: string) => {
-    if (to === p.category) return;
-    const from = p.autoCategory;
-    await recategorize(p, to, c.specialty);
-    await useEditor.getState().refreshPhotos();
-    if (from && from !== to) {
-      const label = cats.find((x) => x.id === to)?.label ?? to;
-      toast(t('photos.learned', { cat: label }));
-    }
-  };
-  /** Removes the photo at once (and from the cover / "beside the name" / before / after choices); the toast's Undo brings it all back. */
-  const handleDelete = async () => {
-    const roles = rolesOf(useEditor.getState().c, p.id);
-    await deletePhoto(p.id);
-    useEditor.getState().update((d) => {
-      if (d.heroId === p.id) d.heroId = null;
-      d.beforeIds = d.beforeIds.filter((x) => x !== p.id);
-      d.afterIds = d.afterIds.filter((x) => x !== p.id);
-    });
-    await useEditor.getState().refreshPhotos();
-    toast(t('photos.deleted'), {
-      action: {
-        label: t('common.undo'),
-        run: async () => {
-          await restorePhoto(p);
-          // Only while the same case is still open: the roles live in the case, which may have been closed since.
-          if (useEditor.getState().c?.id === p.caseId) useEditor.getState().update((d) => restoreRoles(d, p.id, roles));
-          await useEditor.getState().refreshPhotos();
-        },
-      },
-    });
-  };
+  const { isCover, isHero, isBefore, isAfter, toggleBefore, toggleAfter, changeCategory, remove } = usePhotoActions(p, c, cats);
 
   const badges = [
     isCover && t('photos.roleCover'),
@@ -184,11 +126,11 @@ export function PhotoCard({
   const menu: MenuItem[] = [
     ...(p.composite
       ? [
-          { label: editLabel, icon: <Pencil />, onSelect: onEdit },
-          { label: t('photoEditor.editPicture'), icon: <Pencil />, onSelect: onEditPicture },
+          { label: editLabel, icon: <Pencil />, onSelect: () => onEdit(p) },
+          { label: t('photoEditor.editPicture'), icon: <Pencil />, onSelect: () => onEditPicture(p) },
         ]
       : []),
-    ...(onBeforeAfter ? [{ label: t('photoEditor.beforeAfterWithThis'), icon: <Columns2 />, onSelect: onBeforeAfter }] : []),
+    ...(canPair && !p.composite ? [{ label: t('photoEditor.beforeAfterWithThis'), icon: <Columns2 />, onSelect: () => onBeforeAfter(p) }] : []),
   ];
 
   return (
@@ -203,7 +145,7 @@ export function PhotoCard({
         <button
           type="button"
           data-reorder-main
-          onClick={onOpen}
+          onClick={() => onOpen(p)}
           aria-label={`${t('photos.view')}: ${p.name}`}
           aria-keyshortcuts={handle ? 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown' : undefined}
           className="block aspect-[4/3] w-full"
@@ -220,7 +162,7 @@ export function PhotoCard({
           <button
             type="button"
             data-chip-action
-            onClick={onEdit}
+            onClick={() => onEdit(p)}
             aria-label={`${editLabel}: ${p.name}`}
             title={editLabel}
             className={cx(cornerBtn, 'hover:bg-rail')}
@@ -230,7 +172,7 @@ export function PhotoCard({
           <button
             type="button"
             data-chip-action
-            onClick={() => void handleDelete()}
+            onClick={() => void remove()}
             aria-label={`${t('photos.deletePhoto')}: ${p.name}`}
             title={t('photos.deletePhoto')}
             className={cx(cornerBtn, 'hover:bg-danger hover:text-on-danger focus-visible:bg-danger focus-visible:text-on-danger')}
@@ -271,7 +213,7 @@ export function PhotoCard({
       </div>
       <select
         value={p.category}
-        onChange={(e) => void onCategoryChange(e.target.value)}
+        onChange={(e) => void changeCategory(e.target.value)}
         aria-label={t('photos.moveTo')}
         className={cx(inputCls, 'h-9 px-2 pe-6 text-[12.5px] pointer-coarse:h-11')}
       >
@@ -283,4 +225,4 @@ export function PhotoCard({
       </select>
     </Card>
   );
-}
+});
