@@ -255,7 +255,7 @@ export default function Editor() {
           )}
 
           <div className="flex min-h-0 flex-1">
-            <div ref={scroller} className="scroll-thin min-w-0 flex-1 overflow-y-auto [overflow-anchor:auto]">
+            <div ref={scroller} className="scroll-thin relative min-w-0 flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:auto]">
               <h1 className="sr-only">
                 {c.patient.name || t('editor.untitled')} — {t(`steps.${current}`)}
               </h1>
