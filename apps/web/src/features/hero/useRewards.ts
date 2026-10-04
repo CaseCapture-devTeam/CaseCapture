@@ -94,38 +94,53 @@ export const ALMOST_SEEN_KEY = 'hero.almostSeen';
 /** How long an "almost there" level is on screen before it counts as pointed out. */
 const ALMOST_SHOW_MS = 4_000;
 
+/** The box is open until the dentist says otherwise (the phone box has room now). */
+const REWARDS_OPEN_DEFAULT = true;
+
 /**
- * The phone's rewards row is an accordion: open by default (the box has room now) and remembered, so a saved "closed" stays closed. It opens by itself while something worth seeing
- * is there (a new gift, a new medal, or an "almost there" level pointed out for the first time) so a gift is never hidden behind
- * a tap; after "Got it" it goes back to the dentist's own choice. `almostKey` names the next level while it is almost reached.
+ * The phone's rewards row is an accordion: open by default and remembered, so a saved "closed" stays closed. It opens by itself while
+ * something worth seeing is there (a new gift, a new medal, or an "almost there" level pointed out for the first time) so a gift is
+ * never hidden behind a tap; after "Got it" (or when the medal / pointer has been shown) it goes back to the dentist's own choice.
+ * `almostKey` names the next level while it is almost reached.
+ *
+ * The tap lives in React state and answers on the same frame; the saved value is only where the NEXT visit starts. An automatic open
+ * happens only when a reason ARRIVES (a gift total that goes up, a different medal, a different almost-there level), never because
+ * a reason that was already there expired, so closing the box while a gift is waiting is not undone four seconds later.
+ * Until the saved choice has been read `open` is false (the row stays, the body is held back), so a saved "closed" never flashes
+ * open and the row does not jump; a tap in that moment still works and wins.
  */
 export function useRewardsOpen(giftsTotal: number, shineMedal: number | null, almostKey: string | null) {
-  const stored = useLiveQuery(() => kvGet<boolean>(REWARDS_OPEN_KEY, true), [], undefined);
+  const stored = useLiveQuery(() => kvGet<boolean>(REWARDS_OPEN_KEY, REWARDS_OPEN_DEFAULT), [], undefined);
   const almostSeen = useLiveQuery(() => kvGet<string | null>(ALMOST_SEEN_KEY, null), [], undefined);
   const newAlmost = almostKey !== null && almostSeen !== undefined && almostSeen !== almostKey;
+  const almost = newAlmost ? almostKey : null;
+
+  /** The dentist's tap in this visit (null: not tapped yet). */
+  const [choice, setChoice] = useState<boolean | null>(null);
+  /** A reason to be open that arrived and has not been answered by a tap. */
   const [auto, setAuto] = useState(false);
-  const hadGifts = useRef(false);
+  const [last, setLast] = useState<{ gifts: number; medal: number | null; almost: string | null }>({ gifts: 0, medal: null, almost: null });
+
+  // Compared while rendering (not in an effect) so there is no frame where a new reason is there but the box has not opened yet.
+  if (last.gifts !== giftsTotal || last.medal !== shineMedal || last.almost !== almost) {
+    const arrived = giftsTotal > last.gifts || (shineMedal !== null && shineMedal !== last.medal) || (almost !== null && almost !== last.almost);
+    setLast({ gifts: giftsTotal, medal: shineMedal, almost });
+    if (arrived) setAuto(true);
+    else if (giftsTotal === 0 && shineMedal === null && almost === null) setAuto(false); // every reason is over: back to the saved choice
+  }
 
   useEffect(() => {
-    if (giftsTotal > 0 || shineMedal !== null || newAlmost) setAuto(true);
-  }, [giftsTotal, shineMedal, newAlmost]);
-  useEffect(() => {
-    if (giftsTotal > 0) hadGifts.current = true;
-    else if (hadGifts.current) {
-      hadGifts.current = false;
-      setAuto(false);
-    }
-  }, [giftsTotal]);
-  useEffect(() => {
     if (!newAlmost || almostKey === null) return;
-    const id = window.setTimeout(() => void kvSet(ALMOST_SEEN_KEY, almostKey), ALMOST_SHOW_MS);
+    const id = window.setTimeout(() => void kvSet(ALMOST_SEEN_KEY, almostKey).catch(() => undefined), ALMOST_SHOW_MS);
     return () => window.clearTimeout(id);
   }, [newAlmost, almostKey]);
 
-  const open = (stored ?? true) || auto;
+  const open = auto || (choice ?? stored ?? false);
   const toggle = useCallback(() => {
+    const next = !open;
+    setChoice(next);
     setAuto(false);
-    void kvSet(REWARDS_OPEN_KEY, !open);
+    void kvSet(REWARDS_OPEN_KEY, next).catch(() => undefined); // a failed save only means the next visit starts from the old value
   }, [open]);
   return { open, toggle };
 }
