@@ -183,7 +183,8 @@ function MembersTab() {
       id: 'actions',
       header: <span className="sr-only">{t('console.table.actions')}</span>,
       align: 'end',
-      card: 'hide',
+      // On a phone or tablet the row is a card: the menu sits in its corner, so Remove and Reset are reachable there too.
+      card: 'actions',
       cell: (m) =>
         m.id === myId ? null : (
           <Menu
