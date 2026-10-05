@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAutoFocus } from '@/lib/hooks';
 import {
@@ -61,6 +61,7 @@ import { ErrorLine, SlidePreviewDialog, SlideThumb } from './SlidePreview';
 import { StylePicker } from './StylePicker';
 import { StoryResults } from './StoryResults';
 import { ExportResults } from './ExportResults';
+import { ShareDialog } from '@/features/share/ShareDialog';
 import { InAppGuard } from './InAppGuard';
 import { useBrandPalette } from '@/features/export/looks/brandPalette';
 import { STYLE_ORDER } from '@/features/export/looks/exportStyles';
@@ -99,6 +100,7 @@ export function ExportStep() {
   const { t, i18n } = useTranslation();
   const autoFocus = useAutoFocus();
   const nav = useNavigate();
+  const location = useLocation();
   const c = useEditor((s) => s.c)!;
   const photos = useEditor((s) => s.photos);
   useSpecialties((s) => s.custom);
@@ -150,6 +152,19 @@ export function ExportStep() {
   // What the plan on the licence card allows. A card without these details (an old one) allows everything.
   const licence = useSession((s) => s.licence);
   const globalFeatures = useGlobalFeatures();
+  // "Share a link" is offered for a case that was exported once, while the owner keeps the web-page export on.
+  const shareOffered = !!c.exportedAt && globalFeatures.htmlExport;
+  const [shareOpen, setShareOpen] = useState(false);
+  // `?share=1` (from the library's menu) opens the dialog once on arrival; the address is then cleaned so a refresh does not open it again.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('share') !== '1') return;
+    if (shareOffered) setShareOpen(true);
+    params.delete('share');
+    const search = params.toString();
+    nav({ pathname: location.pathname, search: search ? `?${search}` : '', hash: location.hash }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
   // The owner can switch the web-page export off for everybody, whatever the plan says.
   const allowed = allowedFormats(licence).filter((f) => f !== 'html' || globalFeatures.htmlExport);
   const selectedFormats = c.output.formats.filter((f) => allowed.includes(f));
@@ -956,11 +971,13 @@ export function ExportStep() {
               stale={resultsStale}
               memoryOnly={keptInMemoryOnly}
               inviteOffer
+              onShareLink={shareOffered ? () => setShareOpen(true) : undefined}
             />
           )}
           {stories.length > 0 && <StoryResults stories={stories} onShared={markShared} />}
         </div>
       </div>
+      {shareOffered && <ShareDialog open={shareOpen} onOpenChange={setShareOpen} c={c} sp={sp} photos={photos} />}
     </div>
   );
 }

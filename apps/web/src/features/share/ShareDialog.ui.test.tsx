@@ -1,0 +1,518 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ShareDto } from '@casecapture/shared';
+import i18n from '@/i18n';
+import { getSpecialty } from '@/app/stores';
+import { useSession } from '@/features/auth/session';
+import { makeCase } from '@/features/drive/fakeDrive';
+import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
+import type { CaseRecord } from '@/domain/types';
+
+const mocks = vi.hoisted(() => ({
+  build: vi.fn(),
+  createShare: vi.fn(),
+  listShares: vi.fn(),
+  revokeShare: vi.fn(),
+  hasWebCrypto: vi.fn(() => true),
+  generateKey: vi.fn(),
+  encryptHtml: vi.fn(),
+  ensureFullPhotos: vi.fn(async () => undefined),
+  track: vi.fn(async () => undefined),
+  toast: vi.fn(),
+  confirm: vi.fn(async () => true),
+  copy: vi.fn(async () => true),
+  remember: vi.fn(),
+}));
+vi.mock('./build', () => ({ buildShareHtml: mocks.build }));
+vi.mock('./crypto', () => ({ hasWebCrypto: mocks.hasWebCrypto, generateKey: mocks.generateKey, encryptHtml: mocks.encryptHtml }));
+vi.mock('./api', async (orig) => ({
+  ...(await orig<typeof import('./api')>()),
+  createShare: mocks.createShare,
+  listShares: mocks.listShares,
+  revokeShare: mocks.revokeShare,
+}));
+vi.mock('./store', async (orig) => {
+  const real = await orig<typeof import('./store')>();
+  return {
+    ...real,
+    rememberShare: (...a: Parameters<typeof real.rememberShare>) => {
+      mocks.remember(...a);
+      return real.rememberShare(...a);
+    },
+  };
+});
+vi.mock('@/features/drive/fullPhotos', async (orig) => ({ ...(await orig<typeof import('@/features/drive/fullPhotos')>()), ensureFullPhotos: mocks.ensureFullPhotos }));
+vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: mocks.track }));
+vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: mocks.confirm }));
+vi.mock('@/features/export/deliver', async (orig) => ({ ...(await orig<typeof import('@/features/export/deliver')>()), copyText: mocks.copy }));
+
+import { ShareDialog } from './ShareDialog';
+import { ShareCreateError } from './api';
+import { loadShares, rememberShare, type ShareLocal } from './store';
+
+vi.setConfig({ testTimeout: 20000 });
+
+const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+const NEW_ID = 'NEWIDNEWIDNEWID1';
+const OLD_ID = 'OLDIDOLDIDOLDID1';
+const DAY = 86_400_000;
+
+const dto = (id: string, over: Partial<ShareDto> = {}): ShareDto => ({ id, createdAt: Date.now() - 1000, firstOpenedAt: null, diesAt: Date.now() + 7 * DAY, size: 1000, openCount: 0, lastOpenedAt: null, ...over });
+const local = (shareId: string, caseId: string, over: Partial<ShareLocal> = {}): ShareLocal => ({ shareId, caseId, key: KEY, hidePatient: true, scope: 'highlights', createdAt: Date.now() - 1000, diesAt: Date.now() + 7 * DAY, ...over });
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+let userId = '';
+let n = 0;
+let c: CaseRecord;
+const onOpenChange = vi.fn();
+
+async function render(open = true) {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<ShareDialog open={open} onOpenChange={onOpenChange} c={c} sp={getSpecialty(c.specialty)} photos={[]} />));
+  await settle();
+}
+const settle = (ms = 30) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+const body = () => document.body.textContent ?? '';
+const q = (sel: string) => document.body.querySelector<HTMLElement>(sel);
+const all = (sel: string) => [...document.body.querySelectorAll<HTMLElement>(sel)];
+const btn = (label: string | RegExp) => all('button, a').find((b) => (typeof label === 'string' ? (b.textContent ?? '').trim() === label : label.test(b.textContent ?? ''))) as HTMLButtonElement | undefined;
+const click = (el: Element | null | undefined) => act(async () => void (el as HTMLElement).click());
+const create = () => q('[data-testid="share-create"]') as HTMLButtonElement;
+const urlValue = () => (q('[data-testid="share-url"]') as HTMLInputElement | null)?.value;
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+beforeEach(async () => {
+  userId = `share-dialog-${++n}`;
+  await openUserDb(userId);
+  await i18n.changeLanguage('en');
+  c = makeCase('case-1', 5000, { exportedAt: 4000 });
+  Object.values(mocks).forEach((m) => 'mockClear' in m && m.mockClear());
+  onOpenChange.mockClear();
+  mocks.build.mockReset();
+  mocks.build.mockImplementation(async (_c, _sp, _photos, o: { scope: string }) => ({ html: '<html>' + o.scope + '</html>', bytes: o.scope === 'full' ? 3_000_000 : 600_000, hasFacePhotos: false }));
+  mocks.createShare.mockReset();
+  mocks.createShare.mockImplementation(async () => dto(NEW_ID));
+  mocks.listShares.mockReset();
+  mocks.listShares.mockImplementation(async () => ({ shares: [], active: 0, max: 5 }));
+  mocks.revokeShare.mockReset();
+  mocks.revokeShare.mockImplementation(async () => true);
+  mocks.hasWebCrypto.mockReturnValue(true);
+  mocks.generateKey.mockReset();
+  mocks.generateKey.mockImplementation(async () => ({ key: {} as CryptoKey, keyB64: KEY }));
+  mocks.encryptHtml.mockReset();
+  mocks.encryptHtml.mockImplementation(async () => new Uint8Array([1, 2, 3]));
+  mocks.ensureFullPhotos.mockReset();
+  mocks.ensureFullPhotos.mockImplementation(async () => undefined);
+  mocks.confirm.mockReset();
+  mocks.confirm.mockImplementation(async () => true);
+  mocks.copy.mockReset();
+  mocks.copy.mockImplementation(async () => true);
+  useSession.setState({ online: true, licence: null });
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(async () => {
+  if (root) await act(async () => root!.unmount());
+  host?.remove();
+  root = host = null;
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+  await i18n.changeLanguage('en');
+  closeUserDb();
+  await deleteUserDb(userId);
+});
+
+describe('Share a link: the choices', () => {
+  it('opens with the words, Highlights chosen, the patient hidden, and the highlights measured', async () => {
+    await render();
+    expect(body()).toContain('Share a link');
+    expect(body()).toContain('Anyone with the link can open this case in a browser. It is stored encrypted on our server; we cannot read it.');
+    expect(body()).toContain('Works for 24 hours after it is first opened, 7 days if nobody opens it.');
+    expect((q('[data-testid="share-scope-highlights"]') as HTMLInputElement).checked).toBe(true);
+    expect((q('[data-testid="share-scope-full"]') as HTMLInputElement).checked).toBe(false);
+    const sw = q('[role="switch"]')!;
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    expect(body()).toContain("Show the patient's name and details");
+    expect(body()).toContain('Name, date of birth, age and file number stay hidden.');
+    expect(q('[data-testid="share-size-highlights"]')!.textContent).toBe('about 0.6 MB');
+    // The full page is only measured when it is chosen.
+    expect(q('[data-testid="share-size-full"]')!.textContent).toBe('');
+    expect(mocks.build).toHaveBeenCalledTimes(1);
+    expect(mocks.build.mock.calls[0]![3]).toMatchObject({ scope: 'highlights', hidePatient: true });
+  });
+
+  it('measures the full case the moment it is chosen', async () => {
+    await render();
+    await click(q('[data-testid="share-scope-full"]'));
+    await settle();
+    expect(mocks.build).toHaveBeenCalledTimes(2);
+    expect(mocks.build.mock.calls[1]![3]).toMatchObject({ scope: 'full' });
+    expect(q('[data-testid="share-size-full"]')!.textContent).toBe('about 2.9 MB');
+  });
+
+  it('shows a spinner while measuring and never blocks the dialog', async () => {
+    let release!: (v: unknown) => void;
+    mocks.build.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    await render();
+    expect(q('[data-testid="share-size-highlights"]')!.textContent).toContain('Measuring…');
+    expect(create().disabled).toBe(false);
+    await act(async () => release({ html: '', bytes: 50_000, hasFacePhotos: false }));
+    await settle();
+    expect(q('[data-testid="share-size-highlights"]')!.textContent).toBe('about 49 KB');
+  });
+
+  it('with a face on the page, Create waits for the consent tick', async () => {
+    mocks.build.mockImplementation(async () => ({ html: '<html></html>', bytes: 600_000, hasFacePhotos: true }));
+    await render();
+    expect(q('[data-testid="share-consent"]')).not.toBeNull();
+    expect(body()).toContain('Make sure your patient agreed before sharing their photos.');
+    expect(create().disabled).toBe(true);
+    await click(q('[data-testid="share-consent-check"]'));
+    expect(create().disabled).toBe(false);
+  });
+
+  it('no consent box when no face is on the page', async () => {
+    await render();
+    expect(q('[data-testid="share-consent"]')).toBeNull();
+  });
+
+  it('offline: Create is disabled and says why', async () => {
+    useSession.setState({ online: false });
+    await render();
+    expect(create().disabled).toBe(true);
+    expect(q('[data-testid="share-offline"]')!.textContent).toBe('Sharing a link needs the internet.');
+    expect(mocks.listShares).not.toHaveBeenCalled();
+  });
+});
+
+describe('Share a link: making the link', () => {
+  it('builds, encrypts, uploads, remembers the key on this device, counts the use, and shows the link with the key after the #', async () => {
+    await render();
+    await click(create());
+    await settle();
+    expect(mocks.ensureFullPhotos).toHaveBeenCalledWith('case-1', expect.anything());
+    expect(mocks.build).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), expect.objectContaining({ hidePatient: true, scope: 'highlights' }));
+    expect(mocks.encryptHtml).toHaveBeenCalledWith('<html>highlights</html>', expect.anything());
+    expect(mocks.createShare).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]));
+    expect(mocks.remember).toHaveBeenCalledWith(expect.objectContaining({ shareId: NEW_ID, caseId: 'case-1', key: KEY, hidePatient: true, scope: 'highlights' }));
+    expect(mocks.track).toHaveBeenCalledWith('share_link', 'endo');
+    expect(urlValue()).toBe(`${window.location.origin}/s/${NEW_ID}#${KEY}`);
+    expect(urlValue()).toContain('#');
+    expect(q('[data-testid="share-url"]')!.getAttribute('dir')).toBe('ltr');
+    expect((q('[data-testid="share-url"]') as HTMLInputElement).readOnly).toBe(true);
+    expect(body()).toContain('Your link is ready');
+    expect(body()).toContain('Not opened yet · stops');
+    // On this device, and only here.
+    expect((await loadShares('case-1')).map((s) => s.shareId)).toEqual([NEW_ID]);
+  });
+
+  it('the switch decides what is hidden; "Full case" decides what is built', async () => {
+    await render();
+    await click(q('[role="switch"]'));
+    await click(q('[data-testid="share-scope-full"]'));
+    await click(create());
+    await settle();
+    expect(mocks.build).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), expect.objectContaining({ hidePatient: false, scope: 'full' }));
+    expect(mocks.remember).toHaveBeenCalledWith(expect.objectContaining({ hidePatient: false, scope: 'full' }));
+  });
+
+  it('the WhatsApp button opens a chat with a short line and the link', async () => {
+    await render();
+    await click(create());
+    await settle();
+    const wa = q('[data-testid="share-whatsapp"]') as HTMLAnchorElement;
+    expect(wa.getAttribute('target')).toBe('_blank');
+    expect(wa.getAttribute('rel')).toContain('noopener');
+    expect(wa.href.startsWith('https://wa.me/?text=')).toBe(true);
+    const text = decodeURIComponent(wa.href.split('?text=')[1]!);
+    expect(text).toContain('A case shared with you via CaseCapture');
+    expect(text).toContain(urlValue()!);
+  });
+
+  it('Share only appears where the browser can share', async () => {
+    await render();
+    await click(create());
+    await settle();
+    expect(btn('Share')).toBeUndefined();
+    await act(async () => root!.unmount());
+    host!.remove();
+    document.body.innerHTML = '';
+    Object.defineProperty(navigator, 'share', { value: vi.fn(async () => undefined), configurable: true });
+    try {
+      await render();
+      await click(create());
+      await settle();
+      await click(btn('Share'));
+      expect((navigator.share as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ url: urlValue() });
+    } finally {
+      delete (navigator as { share?: unknown }).share;
+    }
+  });
+
+  it('Copy puts the whole link on the clipboard and says so', async () => {
+    await render();
+    await click(create());
+    await settle();
+    await click(btn('Copy'));
+    expect(mocks.copy).toHaveBeenCalledWith(urlValue());
+    expect(mocks.toast).toHaveBeenCalledWith('Link copied', { tone: 'ok' });
+  });
+
+  it('Open opens the link in a new tab without giving it this page', async () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    await render();
+    await click(create());
+    await settle();
+    await click(btn('Open'));
+    expect(open).toHaveBeenCalledWith(urlValue(), '_blank', 'noopener');
+  });
+
+  it('Remove asks, stops the link on the server, forgets the key, and says so', async () => {
+    await render();
+    await click(create());
+    await settle();
+    await click(btn('Remove'));
+    await settle();
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Remove this link?', danger: true }));
+    expect(mocks.revokeShare).toHaveBeenCalledWith(NEW_ID);
+    expect(await loadShares('case-1')).toEqual([]);
+    expect(mocks.toast).toHaveBeenCalledWith('Link removed', { tone: 'ok' });
+    // Back to the choices.
+    expect(q('[data-testid="share-create"]')).not.toBeNull();
+  });
+
+  it('Remove changes nothing when the dentist says no', async () => {
+    mocks.confirm.mockImplementation(async () => false);
+    await render();
+    await click(create());
+    await settle();
+    await click(btn('Remove'));
+    await settle();
+    expect(mocks.revokeShare).not.toHaveBeenCalled();
+    expect((await loadShares('case-1')).length).toBe(1);
+  });
+
+  it('closing while the page is being made stops it before anything is uploaded', async () => {
+    let release!: (v: unknown) => void;
+    const page = { html: '<html></html>', bytes: 600_000, hasFacePhotos: false };
+    // the first build is the measuring on open; the second is the real one, which waits
+    mocks.build.mockImplementationOnce(async () => page).mockImplementationOnce(() => new Promise((r) => (release = r)));
+    await render();
+    await click(create());
+    await settle();
+    expect(q('[data-testid="share-progress"]')!.textContent).toContain('Building the page…');
+    await click(btn('Cancel'));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    await act(async () => release(page));
+    await settle();
+    expect(mocks.createShare).not.toHaveBeenCalled();
+    expect(mocks.remember).not.toHaveBeenCalled();
+  });
+});
+
+describe('Share a link: the case already has a link', () => {
+  async function seedOld() {
+    await rememberShare(local(OLD_ID, 'case-1', { createdAt: Date.now() - 5000 }));
+    mocks.listShares.mockImplementation(async () => ({ shares: [dto(OLD_ID, { firstOpenedAt: Date.now() - 3_600_000, openCount: 3, diesAt: Date.now() + 23 * 3_600_000 })], active: 1, max: 5 }));
+  }
+
+  it('shows it at the top with how often it was opened and when it stops, and warns that a new one replaces it', async () => {
+    await seedOld();
+    await render();
+    const card = q('[data-testid="share-existing"] [data-testid="share-link-card"]')!;
+    expect(card.querySelector<HTMLInputElement>('input')!.value).toBe(`${window.location.origin}/s/${OLD_ID}#${KEY}`);
+    const line = card.querySelector('[data-testid="share-status"]')!.textContent!;
+    expect(line).toMatch(/^Opened 3 times · first opened .+ · stops .+$/);
+    expect(body()).toContain('Making a new link replaces this one.');
+    expect(body()).toContain('Keep the old link too');
+  });
+
+  it('a link nobody opened says so', async () => {
+    await rememberShare(local(OLD_ID, 'case-1'));
+    mocks.listShares.mockImplementation(async () => ({ shares: [dto(OLD_ID)], active: 1, max: 5 }));
+    await render();
+    expect(q('[data-testid="share-existing"] [data-testid="share-status"]')!.textContent).toMatch(/^Not opened yet · stops /);
+  });
+
+  it('a link the server no longer knows (it expired) is not shown and its key is dropped', async () => {
+    await rememberShare(local(OLD_ID, 'case-1'));
+    await render();
+    expect(q('[data-testid="share-existing"]')).toBeNull();
+    await settle();
+    expect(await loadShares('case-1')).toEqual([]);
+  });
+
+  it('a new link stops the old one and forgets its key', async () => {
+    await seedOld();
+    await render();
+    await click(create());
+    await settle();
+    expect(mocks.revokeShare).toHaveBeenCalledWith(OLD_ID);
+    expect((await loadShares('case-1')).map((s) => s.shareId)).toEqual([NEW_ID]);
+  });
+
+  it('with "Keep the old link too" ticked, the old link stays', async () => {
+    await seedOld();
+    await render();
+    await click(q('[data-testid="share-keep"]'));
+    await click(create());
+    await settle();
+    expect(mocks.revokeShare).not.toHaveBeenCalled();
+    expect((await loadShares('case-1')).map((s) => s.shareId).sort()).toEqual([NEW_ID, OLD_ID].sort());
+  });
+
+  it('offline it still shows the link from this device, with the latest it can stop', async () => {
+    useSession.setState({ online: false });
+    await rememberShare(local(OLD_ID, 'case-1'));
+    await render();
+    expect(q('[data-testid="share-existing"] [data-testid="share-status"]')!.textContent).toMatch(/^Stops by /);
+  });
+});
+
+describe('Share a link: when it cannot be made', () => {
+  const problem = () => q('[data-testid="share-problem"]');
+
+  it('a page over 10 MB says its size and offers Highlights', async () => {
+    mocks.build.mockImplementation(async (_c, _sp, _p, o: { scope: string }) => ({ html: '<html></html>', bytes: o.scope === 'full' ? 11 * 1024 * 1024 : 500_000, hasFacePhotos: false }));
+    await render();
+    await click(q('[data-testid="share-scope-full"]'));
+    await settle();
+    await click(create());
+    await settle();
+    expect(problem()!.textContent).toContain('too big to send as a link (11.0 MB; the most is 10.0 MB)');
+    expect(problem()!.textContent).toContain('hide some photo groups in the slides step');
+    expect(mocks.createShare).not.toHaveBeenCalled();
+    await click(btn('Try Highlights'));
+    expect((q('[data-testid="share-scope-highlights"]') as HTMLInputElement).checked).toBe(true);
+    expect(problem()).toBeNull();
+  });
+
+  it('the server saying "too large" shows the same advice', async () => {
+    mocks.createShare.mockRejectedValue(new ShareCreateError('too_large'));
+    await render();
+    await click(create());
+    await settle();
+    expect(problem()!.getAttribute('data-problem')).toBe('too_large');
+    expect(problem()!.textContent).toContain('This case is too big to send as a link.');
+  });
+
+  it('the daily limit says to try tomorrow', async () => {
+    mocks.createShare.mockRejectedValue(new ShareCreateError('limit_daily'));
+    await render();
+    await click(create());
+    await settle();
+    expect(problem()!.textContent).toContain("You have reached today's limit for new links. Try again tomorrow.");
+  });
+
+  it('5 live links: says so and lists them, each with Remove, and frees the way once one is removed', async () => {
+    const five = Array.from({ length: 5 }, (_, i) => dto(`LIVELIVELIVELIV${i}`, { createdAt: Date.now() - (i + 1) * 1000 }));
+    let live = [...five];
+    mocks.listShares.mockImplementation(async () => ({ shares: [...live], active: live.length, max: 5 }));
+    mocks.revokeShare.mockImplementation(async (id: string) => {
+      live = live.filter((d) => d.id !== id);
+      return true;
+    });
+    mocks.createShare.mockRejectedValueOnce(new ShareCreateError('limit_active'));
+    await render();
+    await click(create());
+    await settle();
+    expect(problem()!.textContent).toContain('You have 5 live links. Remove one first.');
+    const rows = all('[data-testid="share-limit-list"] li[data-share-id]');
+    expect(rows).toHaveLength(5);
+    expect(rows.filter((r) => r.textContent!.includes('Made on another device'))).toHaveLength(5);
+    await click(rows[1]!.querySelector('button'));
+    await settle();
+    expect(mocks.revokeShare).toHaveBeenCalledWith('LIVELIVELIVELIV1');
+    expect(problem()).toBeNull();
+    // The way is free again.
+    await click(create());
+    await settle();
+    expect(urlValue()).toContain(NEW_ID);
+  });
+
+  it('a browser without Web Crypto is told what to do, and nothing is built', async () => {
+    mocks.hasWebCrypto.mockReturnValue(false);
+    await render();
+    mocks.build.mockClear();
+    await click(create());
+    await settle();
+    expect(problem()!.getAttribute('data-problem')).toBe('crypto');
+    expect(problem()!.textContent).toContain('secure (https) page');
+    expect(mocks.build).not.toHaveBeenCalled();
+  });
+
+  it('any other failure says to check the connection and offers Try again, which works', async () => {
+    mocks.createShare.mockRejectedValueOnce(new Error('boom'));
+    await render();
+    await click(create());
+    await settle();
+    expect(problem()!.textContent).toContain('The link could not be made. Check your connection and try again.');
+    await click(btn('Try again'));
+    await settle();
+    expect(urlValue()).toContain(NEW_ID);
+  });
+
+  it('photos that cannot be completed stop the share with the reason', async () => {
+    const { FullPhotosError } = await import('@/features/drive/fullPhotos');
+    mocks.ensureFullPhotos.mockRejectedValueOnce(new FullPhotosError('offline', 2));
+    await render();
+    await click(create());
+    await settle();
+    expect(problem()!.getAttribute('data-problem')).toBe('photos');
+    expect(mocks.createShare).not.toHaveBeenCalled();
+  });
+
+  it('a face found only when the real page is built asks for the consent first', async () => {
+    let calls = 0;
+    mocks.build.mockImplementation(async () => ({ html: '<html></html>', bytes: 500_000, hasFacePhotos: ++calls > 1 }));
+    await render();
+    expect(q('[data-testid="share-consent"]')).toBeNull();
+    await click(create());
+    await settle();
+    expect(problem()!.getAttribute('data-problem')).toBe('consent');
+    expect(q('[data-testid="share-consent"]')).not.toBeNull();
+    expect(mocks.createShare).not.toHaveBeenCalled();
+    expect(create().disabled).toBe(true);
+  });
+});
+
+describe('Share a link in Arabic', () => {
+  it('is Arabic, and the link stays left to right', async () => {
+    await i18n.changeLanguage('ar');
+    await render();
+    expect(body()).toContain('مشاركة رابط');
+    expect(body()).toContain('يعمل الرابط 24 ساعة بعد أول فتح له، أو 7 أيام إن لم يفتحه أحد.');
+    expect(create().textContent).toBe('إنشاء الرابط');
+    expect(q('[data-testid="share-size-highlights"]')!.textContent).toBe('حوالي 0.6 ميغابايت');
+    await click(create());
+    await settle();
+    expect(body()).toContain('رابطك جاهز');
+    expect(q('[data-testid="share-url"]')!.getAttribute('dir')).toBe('ltr');
+    expect(btn('نسخ')).toBeDefined();
+  });
+
+  it('counts the opens with the right plural form', async () => {
+    await i18n.changeLanguage('ar');
+    const states: [number, string][] = [
+      [1, 'فُتح مرة واحدة'],
+      [2, 'فُتح مرتين'],
+      [3, 'فُتح 3 مرات'],
+      [11, 'فُتح 11 مرة'],
+    ];
+    for (const [count, text] of states) {
+      await rememberShare(local(OLD_ID, 'case-1'));
+      mocks.listShares.mockImplementation(async () => ({ shares: [dto(OLD_ID, { firstOpenedAt: Date.now() - 1000, openCount: count })], active: 1, max: 5 }));
+      await render();
+      expect(q('[data-testid="share-existing"] [data-testid="share-status"]')!.textContent, String(count)).toContain(text);
+      await act(async () => root!.unmount());
+      host!.remove();
+      document.body.innerHTML = '';
+      root = host = null;
+    }
+  });
+});

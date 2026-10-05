@@ -27,6 +27,8 @@ export function useCaseActions(): CaseActions {
           nav(`/cases/${id}/photos`);
         }
       }),
+    // The dialog lives on the export page of the case (it needs the case and its photos there); `?share=1` opens it on arrival.
+    share: (c: CaseRecord) => nav(`/cases/${c.id}/export?share=1`),
     trash: (c: CaseRecord) =>
       void run(`trash:${c.id}`, async () => {
         await trashCase(c.id);

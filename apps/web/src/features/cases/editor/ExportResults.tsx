@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, Ellipsis, ExternalLink, FileText, FolderDown, Globe, HardDriveDownload, Image as ImageIcon, Info, Presentation, Share2 } from 'lucide-react';
+import { Download, Ellipsis, ExternalLink, FileText, FolderDown, Globe, HardDriveDownload, Image as ImageIcon, Info, Link2, Presentation, Share2 } from 'lucide-react';
 import type { CaseRecord, OutputFormat } from '@/domain/types';
 import { DriveFileButton, DriveFileStatus, DriveSaveSection, type DriveExport } from '@/features/drive/ExportToDrive';
 import {
@@ -53,13 +53,15 @@ export interface ExportResultsProps {
   env?: DeliverEnv;
   /** Offer the calm "Invite a colleague" line under the files (a real export; left out on the check page). It draws nothing when invites are off or it was closed in the last 7 days. */
   inviteOffer?: boolean;
+  /** Show the "Share a link" button under the files; it opens the share dialog (left out where sharing a link is not offered). */
+  onShareLink?: () => void;
 }
 
 /**
  * The finished files: per file one clear row with ONE main button chosen for this device (see `STRATEGIES` in deliver.ts), a "More"
  * menu with the other ways, and a line under it that says what happened. Nothing is counted as shared before it really was.
  */
-export function ExportResults({ files, c, drive, onDelivered, restored, stale, memoryOnly, title, rowExtra, env, inviteOffer = false }: ExportResultsProps) {
+export function ExportResults({ files, c, drive, onDelivered, restored, stale, memoryOnly, title, rowExtra, env, inviteOffer = false, onShareLink }: ExportResultsProps) {
   const { t } = useTranslation();
   const platform = useMemo(() => detectPlatform(env), [env]);
   const [status, setStatus] = useState<Record<string, DeliverResult>>({});
@@ -183,6 +185,11 @@ export function ExportResults({ files, c, drive, onDelivered, restored, stale, m
           );
         })}
       </ul>
+      {onShareLink && (
+        <Button className="mt-3 w-full sm:w-auto" variant="secondary" icon={<Link2 className="size-4" aria-hidden />} onClick={onShareLink} data-testid="share-link-button">
+          {t('share.menu')}
+        </Button>
+      )}
       {memoryOnly && <p className="mt-3 text-[12.5px] leading-snug text-ink-3">{t('exportDelivery.memoryOnly')}</p>}
       {c && drive && <DriveSaveSection c={c} files={exportFiles} drive={drive} onSaved={() => onDelivered?.()} restored={restored} />}
       {files.length > 1 && platform.canPickFolder && (
