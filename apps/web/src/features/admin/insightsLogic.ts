@@ -132,16 +132,21 @@ export const continueShare = (steps: Array<{ count: number }>, i: number): numbe
 /** Dentists lost between a step and the one before it (never negative). */
 export const lostAt = (steps: Array<{ count: number }>, i: number): number => (i > 0 ? Math.max(0, (steps[i - 1]?.count ?? 0) - (steps[i]?.count ?? 0)) : 0);
 
+/** Losing fewer dentists than this between two steps is chance, not a leak worth a red mark. */
+export const MIN_LEAK_LOST = 2;
+/** A share of fewer people than this gets no Good / Watch / Needs action pill: one dentist would swing it from 0% to 50%. */
+export const MIN_SAMPLE = 5;
+
 /**
- * The step (1..3) that kept the smallest share of the step before it. Only steps whose step before had dentists and where at least one
- * dentist was lost count; the first of equal steps wins. `null` when nobody registered or nobody was lost anywhere.
+ * The step (1..3) that kept the smallest share of the step before it. Only steps whose step before had dentists and where at least
+ * MIN_LEAK_LOST dentists were lost count; the first of equal steps wins. `null` when nobody registered or too few were lost anywhere.
  */
 export function biggestLeak(steps: Array<{ count: number }>): number | null {
   let at: number | null = null;
   let worst = Infinity;
   for (let i = 1; i < steps.length; i++) {
     const keep = continueShare(steps, i);
-    if (keep === null || lostAt(steps, i) <= 0) continue;
+    if (keep === null || lostAt(steps, i) < MIN_LEAK_LOST) continue;
     if (keep < worst) {
       worst = keep;
       at = i;
@@ -232,9 +237,10 @@ export const SCORE_THRESHOLDS = {
 export type ScoreKind = keyof typeof SCORE_THRESHOLDS;
 export type ScoreStatus = 'good' | 'watch' | 'act';
 
-/** The status pill of a scoreboard tile; null (no pill) when there is nothing to judge. A share is "watch" from its watch line up; money only above its line. */
-export function scoreStatus(kind: ScoreKind, value: number | null): ScoreStatus | null {
+/** The status pill of a scoreboard tile; null (no pill) when there is nothing to judge or `sample` (the people the share is of) is under MIN_SAMPLE. A share is "watch" from its watch line up; money only above its line. */
+export function scoreStatus(kind: ScoreKind, value: number | null, sample?: number): ScoreStatus | null {
   if (value === null || !Number.isFinite(value)) return null;
+  if (sample !== undefined && sample < MIN_SAMPLE) return null; // too few people to judge
   const line = SCORE_THRESHOLDS[kind];
   if (value >= line.good) return 'good';
   if (kind === 'money' ? value > line.watch : value >= line.watch) return 'watch';

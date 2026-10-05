@@ -34,9 +34,12 @@ export function JourneySteps({ steps, lang }: { steps: JourneyStep[]; lang: stri
                   <ArrowRight className="size-4 shrink-0 rotate-90 lg:rotate-0 lg:rtl:rotate-180" aria-hidden />
                   {t('console.insights.journey.continue', { percent: pct(continueShare(steps, i)) })}
                 </span>
-                <span className={cx('rounded-full px-2 py-0.5 text-[11.5px] font-bold tnum', isLeak ? 'bg-danger-soft text-danger' : 'bg-surface-2 text-ink-3')}>
-                  {t('console.insights.journey.lost', { n: formatNumber(lostAt(steps, i), lang) })}
-                </span>
+                {/* nothing to say when everybody went on */}
+                {lostAt(steps, i) > 0 && (
+                  <span className={cx('rounded-full px-2 py-0.5 text-[11.5px] font-bold tnum', isLeak ? 'bg-danger-soft text-danger' : 'bg-surface-2 text-ink-3')}>
+                    {t('console.insights.journey.lost', { n: formatNumber(lostAt(steps, i), lang) })}
+                  </span>
+                )}
                 {isLeak && <span className="text-[11.5px] font-bold text-danger">{t('console.insights.journey.leak')}</span>}
               </div>
             )}

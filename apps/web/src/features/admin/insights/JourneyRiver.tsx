@@ -41,7 +41,7 @@ export function JourneyRiver({ steps, lang, rtl }: { steps: JourneyStep[]; lang:
     <div data-journey="river" aria-hidden="true" className="overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${H}`} className="block w-full min-w-[640px]" focusable="false">
         {steps.map((step, i) => {
-          if (i === 0) return null;
+          if (i === 0 || lostAt(steps, i) === 0) return null; // nobody lost: no drain under the band
           const xm = (xs[i - 1]! + xs[i]!) / 2;
           const lost = lostAt(steps, i);
           const w = top > 0 ? Math.max(10, (lost / top) * MAX_BAND) : 10;
