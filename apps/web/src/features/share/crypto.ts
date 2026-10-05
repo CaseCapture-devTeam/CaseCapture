@@ -69,7 +69,7 @@ export function toBase64Url(bytes: Uint8Array): string {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** Throws a `ShareKeyError`-free plain `Error('base64url_invalid')` on a character outside the alphabet or an impossible length. */
+/** Throws a plain Error('base64url_invalid') on a character outside the alphabet or an impossible length. */
 export function fromBase64Url(text: string): Uint8Array {
   if (!B64URL.test(text) || text.length % 4 === 1) throw new Error('base64url_invalid');
   const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (text.length % 4)) % 4));
