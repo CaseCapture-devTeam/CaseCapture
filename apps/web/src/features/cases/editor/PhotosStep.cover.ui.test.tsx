@@ -19,7 +19,8 @@ vi.mock('@/features/photos/service', async (orig) => ({ ...(await orig<typeof im
 vi.mock('@/features/photos/editor/EditorDialog', () => ({ default: () => null }));
 vi.mock('@/features/photos/editor/BeforeAfterDialog', () => ({ default: () => null }));
 vi.mock('@/lib/hooks', async (orig) => ({ ...(await orig<typeof import('@/lib/hooks')>()), objectUrl: (b?: { size: number }) => (b ? `blob:${b.size}` : undefined) }));
-vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(), trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
+const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
+vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: track, trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
 
 const pic = (size: number) => ({ size, type: 'image/jpeg' }) as unknown as Blob;
 const cats = photoCategoriesFor(getSpecialty('endo'));
@@ -47,6 +48,7 @@ beforeAll(() => {
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   svc.setPhotoCover.mockClear();
+  track.mockClear();
   made.length = 0;
   revoked.length = 0;
 });
@@ -162,6 +164,8 @@ describe('the cover strip', () => {
     await click(tile(2)); // on
     await click(button('Done', dialog()!));
     expect(svc.setPhotoCover.mock.calls.map((c) => [...c]).sort()).toEqual([['p0', false], ['p2', true], ['p4', true]]);
+    // one anonymous count for the whole save (not one per photo), with the specialty only
+    expect(track.mock.calls.filter((a) => (a as unknown[])[0] === 'photo_cover_pick')).toEqual([['photo_cover_pick', 'endo']]);
     await gone();
     expect(dialog()).toBeNull();
     expect(stripPhotos()).toEqual(['photo1.jpg', 'photo2.jpg', 'photo4.jpg']);
@@ -174,6 +178,7 @@ describe('the cover strip', () => {
     await click(tile(3));
     await click(button('Cancel', dialog()!));
     expect(svc.setPhotoCover).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
     await gone();
     expect(dialog()).toBeNull();
     expect(stripPhotos()).toEqual(['photo0.jpg']);
@@ -192,6 +197,7 @@ describe('the cover strip', () => {
     await show(seven([1, 3]));
     await click(button('Remove photo1.jpg from the cover strip', strip()));
     expect(svc.setPhotoCover).toHaveBeenCalledWith('p1', false);
+    expect(track).not.toHaveBeenCalled(); // the picker was not used
     expect(stripPhotos()).toEqual(['photo3.jpg']);
   });
 

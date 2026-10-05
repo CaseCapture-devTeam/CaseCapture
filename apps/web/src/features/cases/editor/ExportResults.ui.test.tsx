@@ -5,6 +5,10 @@ import i18n from '@/i18n';
 import { liveUrlCount, releaseAll, type DeliverEnv } from '@/features/export/deliver';
 import type { GeneratedFile } from '@/features/export/generate';
 import type { StoryFile } from '@/features/export/stories/makeStories';
+const track = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: track }));
+
+import { makeCase } from '@/features/drive/fakeDrive';
 import { ExportResults } from './ExportResults';
 import { StoryResults } from './StoryResults';
 
@@ -56,6 +60,7 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(async () => {
+  track.mockClear();
   await i18n.changeLanguage('en');
   clicked = [];
   n = 0;
@@ -299,3 +304,40 @@ describe('the invite line is only for a real export', () => {
     }
   });
 });
+
+describe('anonymous count: the phone share sheet took an export', () => {
+  const c = makeCase('case-1', 5000, { exportedAt: 4000 });
+
+  it('counts export_share_sheet once (with the specialty) when the sheet took the file', async () => {
+    const share = vi.fn(async () => undefined);
+    await show(<ExportResults files={[gen('pdf')]} c={c} env={fake({ ua: UA.iosSafari, touch: 5, accepts: () => true, share })} />);
+    await click(primary('pdf'));
+    expect(track.mock.calls.filter((a) => (a as unknown[])[0] === 'export_share_sheet')).toEqual([['export_share_sheet', c.specialty]]);
+  });
+
+  it('counts nothing when the sheet was closed, when the file was downloaded instead, or on a plain download', async () => {
+    const share = vi.fn(async () => {
+      throw Object.assign(new Error('closed'), { name: 'AbortError' });
+    });
+    await show(<ExportResults files={[gen('pdf')]} c={c} env={fake({ ua: UA.iosSafari, touch: 5, accepts: () => true, share })} />);
+    await click(primary('pdf'));
+    await act(async () => root!.unmount());
+    host!.remove();
+    await show(<ExportResults files={[gen('pdf')]} c={c} env={fake({ ua: UA.desktopFirefox })} />);
+    await click(primary('pdf'));
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it('counts nothing on the export check page (no case)', async () => {
+    await show(<ExportResults files={[gen('pdf')]} env={fake({ ua: UA.iosSafari, touch: 5, accepts: () => true, share: async () => undefined })} />);
+    await click(primary('pdf'));
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it('counts the story pictures shared in one sheet, once', async () => {
+    await show(<StoryResults stories={[story('whatWeDid', false), story('clinic', false)]} onShared={vi.fn()} env={fake({ ua: UA.iosSafari, touch: 5, accepts: () => true, share: async () => undefined })} />);
+    await click([...host!.querySelectorAll('button')].find((b) => b.textContent === 'Share all'));
+    expect(track.mock.calls.filter((a) => (a as unknown[])[0] === 'export_share_sheet')).toHaveLength(1);
+  });
+});
+

@@ -9,6 +9,7 @@ import { useSettings } from '@/app/stores';
 import { useBilling } from '@/features/billing/store';
 import { openAddCases } from '@/features/billing/checkoutStore';
 import { useNewCase } from '@/features/cases/newCase';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { InviteChip } from '@/features/referral/InviteChip';
 import { useInviteOffer } from '@/features/referral/useInviteOffer';
 import { BalanceRow, RechargeIcon } from './BalanceRow';
@@ -158,7 +159,11 @@ export function CasesHero({
   const g = greetParts(greet, doctor, ar);
 
   // "Recharge": the chooser (Plan or Wallet) right here; it never leaves the page by itself.
-  const addCases = () => openAddCases(onSeePlans ? { goToPlans: onSeePlans } : {});
+  // Every Recharge button of the box and the "nothing next" notice share this one handler, so each tap is counted once, here (anonymously).
+  const addCases = () => {
+    void trackFeature('recharge_tap');
+    openAddCases(onSeePlans ? { goToPlans: onSeePlans } : {});
+  };
   // A low balance: the Recharge button glows, so the Invite chip beside it stays gold but calm (never two glowing buttons).
   const rechargeGlows = !!model && isLowBalance(model);
   const rewards = !!model && hasRewards(model, gifts);

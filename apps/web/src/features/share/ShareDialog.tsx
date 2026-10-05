@@ -142,6 +142,19 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     return list;
   }, [c.id]);
 
+  // One anonymous "dialog opened" count per opening (the ref also keeps development's double effect from counting twice).
+  const countedOpen = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      countedOpen.current = false;
+      return;
+    }
+    if (countedOpen.current) return;
+    countedOpen.current = true;
+    void trackFeature('share_link_open', c.specialty);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
   // Every time the dialog opens: start fresh, look for the case's links, and measure the highlights.
   useEffect(() => {
     if (!open) return;
@@ -426,7 +439,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
             {t('share.link.notSaved')}
           </p>
         )}
-        <ShareLinkCard share={phase.share} dto={phase.dto} lang={lang} removing={removing === phase.share.shareId} onRemove={() => void removeOfThisCase({ local: phase.share, dto: phase.dto })} />
+        <ShareLinkCard share={phase.share} dto={phase.dto} lang={lang} specialty={c.specialty} removing={removing === phase.share.shareId} onRemove={() => void removeOfThisCase({ local: phase.share, dto: phase.dto })} />
         <p className="flex items-start gap-2 text-[12.5px] leading-snug text-ink-3">
           <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           {t('share.lifetime')}
@@ -448,7 +461,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
           links.length > 0 && (
             <section className="flex flex-col gap-2.5" aria-label={t('share.existingTitle')} data-testid="share-existing">
               {links.map((l) => (
-                <ShareLinkCard key={l.local.shareId} share={l.local} dto={l.dto} lang={lang} title={t('share.existingTitle')} removing={removing === l.local.shareId} onRemove={() => void removeOfThisCase(l)} />
+                <ShareLinkCard key={l.local.shareId} share={l.local} dto={l.dto} lang={lang} specialty={c.specialty} title={t('share.existingTitle')} removing={removing === l.local.shareId} onRemove={() => void removeOfThisCase(l)} />
               ))}
               <p className="text-[12.5px] leading-snug text-ink-3">{t('share.replaceNote')}</p>
               <CheckRow checked={keepOld} onChange={setKeepOld} testId="share-keep">

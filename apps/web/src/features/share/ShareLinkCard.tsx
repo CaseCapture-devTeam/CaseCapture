@@ -5,6 +5,7 @@ import { Button, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { copyText } from '@/features/export/deliver';
 import { canWebShare, whatsappShareUrl } from '@/features/referral/logic';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { shareUrl, type ShareLocal } from './store';
 
 const dateTime = (lang: string, ms: number): string => new Date(ms).toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -37,6 +38,7 @@ export function ShareLinkCard({
   share,
   dto,
   lang,
+  specialty,
   title,
   onRemove,
   removing,
@@ -45,6 +47,8 @@ export function ShareLinkCard({
   dto: ShareDto | null;
   /** The language the shared page is written in (it decides the language of the WhatsApp line). */
   lang: 'en' | 'ar';
+  /** The case's specialty, for the anonymous "link copied / sent" counts (nothing else about the case is ever counted). */
+  specialty?: string;
   title?: string;
   onRemove: () => void;
   removing?: boolean;
@@ -54,12 +58,14 @@ export function ShareLinkCard({
   const url = shareUrl(window.location.origin, share.shareId, share.key);
 
   const copy = async () => {
+    void trackFeature('share_link_copy', specialty);
     if (await copyText(url)) toast(t('share.link.copied'), { tone: 'ok' });
     else toast(t('share.link.copyFailed'), { tone: 'error' });
   };
   const nativeShare = async () => {
     try {
       await navigator.share({ url, title: t('share.link.shareTitle') });
+      void trackFeature('export_share_sheet', specialty);
     } catch {
       /* the dentist closed the share sheet */
     }
@@ -93,6 +99,7 @@ export function ShareLinkCard({
           target="_blank"
           rel="noopener noreferrer"
           data-testid="share-whatsapp"
+          onClick={() => void trackFeature('share_link_whatsapp', specialty)}
         >
           <MessageCircle className="size-4" aria-hidden />
           {t('share.link.whatsapp')}

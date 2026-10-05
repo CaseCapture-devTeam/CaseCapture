@@ -6,6 +6,7 @@ import { Button, Card, SectionTitle, Switch, cx } from '@/ui/primitives';
 import { confirmDialogWithOption, toast } from '@/ui/overlays';
 import { useRelativeTime, useTick } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { useDriveAvailable } from './available';
 import { useAccountUsesDrive } from './account';
 import { DriveDevices } from './DriveDevices';
@@ -257,7 +258,10 @@ function ExportKinds({ picked }: { picked: OutputFormat[] }) {
               name="drive-export-kind"
               value={f}
               checked={picked.includes(f)}
-              onChange={(e) => useSettings.getState().patch(afterToggle(picked, f, e.target.checked))}
+              onChange={(e) => {
+                useSettings.getState().patch(afterToggle(picked, f, e.target.checked));
+                void trackFeature('drive_export_formats');
+              }}
               className="size-[18px] shrink-0 rounded accent-[var(--accent)]"
             />
             {t(`exportPage.${f}`)}

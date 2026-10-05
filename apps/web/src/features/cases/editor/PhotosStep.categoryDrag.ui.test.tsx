@@ -53,7 +53,9 @@ vi.mock('@/lib/hooks', async (orig) => ({
     return b ? `blob:${b.size}` : undefined;
   },
 }));
-vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(), trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
+const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
+vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: track, trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
+const categoryDrops = () => track.mock.calls.filter((a) => (a as unknown[])[0] === 'photo_drag_category');
 
 const pic = (size: number) => ({ size, type: 'image/jpeg' }) as unknown as Blob;
 const cats = photoCategoriesFor(getSpecialty('endo'));
@@ -86,6 +88,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   svc.recategorize.mockClear();
   svc.reorderPhotos.mockClear();
+  track.mockClear();
   refresh.mockClear();
   toasts.mockClear();
   store.failReorder = false;
@@ -339,6 +342,7 @@ describe.each([
       expect(svc.recategorize.mock.calls[0]![1]).toBe(catB);
       expect(svc.recategorize.mock.calls[0]![2]).toBe('endo');
       expect(svc.reorderPhotos).toHaveBeenCalledWith(['p1', 'p2', 'p3', 'p0', 'p4']);
+      expect(categoryDrops()).toEqual([['photo_drag_category', 'endo']]); // counted once, specialty only
       expect(refresh).toHaveBeenCalled();
       expect(idsIn(catA)).toEqual(['p1', 'p2']);
       expect(idsIn(catB)).toEqual(['p3', 'p0', 'p4']);
@@ -437,6 +441,7 @@ describe.each([
       await settle();
       expect(orderIn(catB)).toEqual(['p3', 'p4', 'p0']);
       expect(svc.reorderPhotos).toHaveBeenCalledWith(['p1', 'p2', 'p3', 'p4', 'p0']);
+      expect(categoryDrops()).toEqual([['photo_drag_category', 'endo']]); // a chip counts too
     });
 
     it('on "Don\'t use"', async () => {
@@ -474,6 +479,7 @@ describe.each([
       await settle();
       expect(svc.recategorize).not.toHaveBeenCalled();
       expect(svc.reorderPhotos).not.toHaveBeenCalled();
+      expect(categoryDrops()).toHaveLength(0); // a release over nothing is not a use
       expect(stored()).toEqual(five().map((p) => `${p.id}:${p.category}`));
       expect(bar()).toBeNull();
     });

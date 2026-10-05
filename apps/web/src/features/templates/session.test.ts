@@ -141,6 +141,28 @@ describe('the editing session (Dexie-backed autosave)', () => {
     expect(track).toHaveBeenCalledTimes(2); // a new session counts again
   });
 
+  it('counts a saved change (template_edit) at most once a minute, so autosave after every pause does not flood the counts', async () => {
+    const trackEdit = vi.fn();
+    let at = 5_000_000;
+    const s = createTemplateSession({ delay: 10, now: () => at, track, trackEdit });
+    opened.push(s);
+    await s.getState().open('endo');
+    expect(trackEdit).not.toHaveBeenCalled(); // opening and looking is not an edit
+    s.getState().edit((d) => ({ ...d, cc: [...d.cc, 'One'] }));
+    await vi.waitFor(() => expect(s.getState().save).toBe('saved'));
+    expect(trackEdit.mock.calls).toEqual([['endo']]);
+    at += 20_000;
+    s.getState().edit((d) => ({ ...d, cc: [...d.cc, 'Two'] }));
+    await s.getState().flush();
+    expect(trackEdit).toHaveBeenCalledTimes(1); // 20 s later: the same burst of editing
+    at += 61_000;
+    s.getState().edit((d) => ({ ...d, cc: [...d.cc, 'Three'] }));
+    await s.getState().flush();
+    expect(trackEdit).toHaveBeenCalledTimes(2);
+    // a change that could not be saved (nothing written) is not counted
+    expect(JSON.stringify(trackEdit.mock.calls)).not.toContain('One');
+  });
+
   it('an id with no standard version is "missing"', async () => {
     const s = newSession();
     await s.getState().open('no-such-specialty');

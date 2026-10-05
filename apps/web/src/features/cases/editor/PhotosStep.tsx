@@ -11,6 +11,7 @@ import { useLightbox } from '@/ui/Lightbox';
 import { objectUrl, useMediaQuery } from '@/lib/hooks';
 import { CoverStrip } from './CoverStripCard';
 import { toast } from '@/ui/overlays';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { PhotoDropBar } from './PhotoDropBar';
 import { PhotoSection } from './PhotoSection';
 import { DropZones, DropZonesContext, type DropHit } from './photoDrop';
@@ -133,6 +134,7 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
     const shown = photos.find((p) => p.id === id);
     if (!shown || shown.category === hit.category) return;
     const stored = storedPhotos.find((p) => p.id === id) ?? shown;
+    void trackFeature('photo_drag_category', c.specialty); // a drop on another category's grid, header or chip
     const ids = moveToCategory(photos, id, hit.category, hit.slot);
     const place = new Map(ids.map((x, i) => [x, i]));
     const members = ids.filter((x) => (x === id ? hit.category : photos.find((p) => p.id === x)?.category) === hit.category);

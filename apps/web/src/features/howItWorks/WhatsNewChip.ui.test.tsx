@@ -1,11 +1,14 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { closeUserDb, kvGet, kvSet, openUserDb } from '@/storage/db';
 import { DEFAULT_SETTINGS, useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
+const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
+vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: track }));
+
 import { WhatsNewChip } from './WhatsNewChip';
 import { SEEN_STORY_VERSION_KEY, STORY_VERSION } from './logic';
 import { markStoryWatched, markWhatsNewSeen, resetAutoShowForTests, useFirstRunStory } from './autoShow';
@@ -17,6 +20,7 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(async () => {
+  track.mockClear();
   await i18n.changeLanguage('en');
   document.documentElement.dir = 'ltr';
   await openUserDb('whats-new-test');
@@ -121,6 +125,21 @@ describe('the "See what\'s new" chip on Home', () => {
     expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?scene=10');
     expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(STORY_VERSION);
     expect(chip()).toBeNull();
+  });
+
+  it('counts how_it_works_whats_new once when the chip is tapped, not when it is shown or closed', async () => {
+    await mount(2);
+    expect(track).not.toHaveBeenCalled();
+    await act(async () => chip()!.querySelector<HTMLAnchorElement>('a')!.click());
+    await settle();
+    expect(track.mock.calls).toEqual([['how_it_works_whats_new']]);
+  });
+
+  it('the close button counts nothing', async () => {
+    await mount(2);
+    await act(async () => chip()!.querySelector<HTMLButtonElement>('button')!.click());
+    await settle();
+    expect(track).not.toHaveBeenCalled();
   });
 
   it('the small close button marks it seen too, and the dentist stays on Home', async () => {

@@ -89,4 +89,6 @@ export const trackClinicalWidget = (c: Pick<CaseRecord, 'id' | 'specialty'>, wid
     if (seen.includes(key)) return;
     await kvSet(WIDGETS_SEEN_KEY, [...seen, key].slice(-2000));
     await trackFeature('clinical_widget', c.specialty);
+    // The planning tooth chart is also counted on its own: its first item in a case, once per case (the same gate as above).
+    if (widgetId === 'teethPlan') await trackFeature('plan_chart', c.specialty);
   });

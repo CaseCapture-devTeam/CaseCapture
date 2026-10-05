@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CloudAlert, CloudOff, Download, ExternalLink, FileText, FolderOpen, Globe, LoaderCircle, Presentation } from 'lucide-react';
 import { Button } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
 import { useSession } from '@/features/auth/session';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { detectPlatform, resolveStrategy, runAction } from '@/features/export/deliver';
 import type { OutputFormat } from '@/domain/types';
 import { DriveFilesError, downloadDriveExport, ensureCaseFolder, listDriveExports, useExportRecords, type DriveFilesFailure } from './exports';
@@ -46,6 +47,18 @@ export function DriveFilesDialog({ caseId, open, onOpenChange }: { caseId: strin
       setView({ kind: 'error', reason: e instanceof DriveFilesError ? e.reason : 'failed' });
     }
   }, [caseId]);
+
+  // One anonymous count per opening of the dialog.
+  const counted = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      counted.current = false;
+      return;
+    }
+    if (counted.current) return;
+    counted.current = true;
+    void trackFeature('drive_files_open');
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

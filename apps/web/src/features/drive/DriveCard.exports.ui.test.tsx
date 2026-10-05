@@ -12,6 +12,9 @@ import { KV } from './bookkeeping';
 import { useExportRecords } from './exports';
 import { DRIVE_IDLE, useDrive, type DriveStatus } from './store';
 
+const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
+vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: track }));
+
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let userId: string;
@@ -37,6 +40,7 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(async () => {
+  track.mockClear();
   userId = `drive-card-exports-${++n}`;
   await openUserDb(userId);
   await i18n.changeLanguage('en');
@@ -212,3 +216,19 @@ describe('DriveCard: which files are saved automatically', () => {
     expect(g.outerHTML).not.toMatch(/\b(?:ml|mr|pl|pr|left|right|text-left|text-right)-/);
   });
 });
+
+describe('DriveCard: anonymous count of a changed file type', () => {
+  it('counts drive_export_formats once for each tick that changes, and not for the switch or a plain render', async () => {
+    setDrive('idle');
+    await render();
+    expect(track).not.toHaveBeenCalled();
+    const pdf = host!.querySelector<HTMLInputElement>('fieldset[data-drive-export-kinds] input[value="pdf"]')!;
+    await act(async () => pdf.click());
+    expect(track.mock.calls).toEqual([['drive_export_formats']]);
+    await act(async () => pdf.click());
+    expect(track).toHaveBeenCalledTimes(2);
+    await act(async () => host!.querySelector<HTMLButtonElement>('button[role="switch"]')!.click());
+    expect(track).toHaveBeenCalledTimes(2);
+  });
+});
+

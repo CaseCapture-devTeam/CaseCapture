@@ -39,7 +39,8 @@ vi.mock('@/features/photos/editor/BeforeAfterDialog', () => ({
   ),
 }));
 vi.mock('@/lib/hooks', async (orig) => ({ ...(await orig<typeof import('@/lib/hooks')>()), objectUrl: (b?: { size: number }) => (b ? `blob:${b.size}` : undefined) }));
-vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(), trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
+const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
+vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: track, trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
 
 const pic = (size: number) => ({ size, type: 'image/jpeg' }) as unknown as Blob;
 const cats = photoCategoriesFor(getSpecialty('endo'));
@@ -88,6 +89,7 @@ beforeAll(() => {
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   Object.values(svc).forEach((f) => f.mockClear());
+  track.mockClear();
   setPhone(true);
   layoutGrid();
   installFrames();
@@ -249,6 +251,19 @@ describe('the actions panel', () => {
     const select = q('select', d)[0] as HTMLSelectElement;
     expect(select.value).toBe(catA);
     expect(q('label', d).some((l) => l.textContent?.includes('Category'))).toBe(true);
+  });
+
+  it('counts photo_panel once each time the panel opens (specialty only), and nothing for drawing the grid or closing it', async () => {
+    const panels = () => track.mock.calls.filter((a) => (a as unknown[])[0] === 'photo_panel');
+    await show(five());
+    expect(panels()).toHaveLength(0);
+    await open(1);
+    expect(panels()).toEqual([['photo_panel', 'endo']]);
+    await click(inDialog('Close'), SLIDE_AWAY);
+    await settle(SLIDE_AWAY);
+    expect(panels()).toHaveLength(1);
+    await open(2);
+    expect(panels()).toHaveLength(2);
   });
 
   it('Before and After toggle the roles, and the button and the badge on the tile follow', async () => {

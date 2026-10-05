@@ -271,7 +271,10 @@ function MadeWithSwitch() {
   const locked = madeWithEnabled(licence, false);
   return (
     <div className="flex flex-col gap-1.5">
-      <Switch id="profile-made-with" checked={locked || show} disabled={locked} onChange={(v) => useSettings.getState().patch({ showMadeWith: v })} label={t('settings.madeWith')} />
+      <Switch id="profile-made-with" checked={locked || show} disabled={locked} onChange={(v) => {
+          useSettings.getState().patch({ showMadeWith: v });
+          if (!v && show) void trackFeature('made_with_off');
+        }} label={t('settings.madeWith')} />
       <p className="text-[12.5px] leading-snug text-ink-3">{locked ? t('settings.madeWithTrialHint') : t('settings.madeWithHint')}</p>
     </div>
   );

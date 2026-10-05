@@ -2,6 +2,7 @@ import { useId, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Flame, Gift, Trophy } from 'lucide-react';
 import { cx } from '@/ui/primitives';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { GiftRow } from './GiftRow';
 import { LevelUpMoment, type LevelUp } from './LevelUpMoment';
 import { NextRewardCard } from './NextRewardCard';
@@ -97,7 +98,10 @@ function CompactRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = nul
         aria-expanded={open}
         aria-controls={bodyId}
         aria-label={t('hero.rewardsToggle', { summary })}
-        onClick={toggle}
+        onClick={() => {
+          if (!open) void trackFeature('rewards_open'); // a tap that opens the accordion (an automatic opening is not a tap)
+          toggle();
+        }}
         className={cx(
           'relative flex w-full flex-col justify-center rounded-xl px-2.5 text-start',
           // Closed with a bar: two lines, 44px or more in all. Otherwise the slim 32px row with an invisible frame that makes it 44px to touch.
