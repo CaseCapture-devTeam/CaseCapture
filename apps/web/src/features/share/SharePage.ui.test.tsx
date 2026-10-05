@@ -1,0 +1,253 @@
+import { StrictMode } from 'react';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '@/i18n';
+import { useSession } from '@/features/auth/session';
+
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), hasWebCrypto: vi.fn(() => true), importKey: vi.fn(), decrypt: vi.fn() }));
+vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), fetchPublicShare: mocks.fetch }));
+vi.mock('./crypto', async (orig) => ({ ...(await orig<typeof import('./crypto')>()), hasWebCrypto: mocks.hasWebCrypto, importKey: mocks.importKey, decryptHtml: mocks.decrypt }));
+
+import SharePage, { SHARE_VIEW_KEEP_MS, shareViewKey } from './SharePage';
+import { ShareDecryptError, ShareKeyError } from './crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+vi.setConfig({ testTimeout: 20000 });
+
+const ID = 'AbCdEfGhIjKlMnOp';
+const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+const PAGE = '<!doctype html><html><body><h1>Ali Hassan</h1></body></html>';
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+async function render(path = `/s/${ID}#${KEY}`, strict = false) {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  const tree = (
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/s/:id" element={<SharePage />} />
+      </Routes>
+    </MemoryRouter>
+  );
+  await act(async () => root!.render(strict ? <StrictMode>{tree}</StrictMode> : tree));
+  await settle();
+}
+async function unmount() {
+  await act(async () => root!.unmount());
+  host!.remove();
+  root = host = null;
+}
+const settle = (ms = 20) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+const text = () => host!.textContent ?? '';
+const view = () => host!.querySelector('[data-share-view]')!.getAttribute('data-share-view');
+const frame = () => host!.querySelector('iframe');
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+beforeEach(async () => {
+  await i18n.changeLanguage('en');
+  sessionStorage.clear();
+  mocks.fetch.mockReset();
+  mocks.fetch.mockImplementation(async () => new Uint8Array([1, 2, 3]));
+  mocks.hasWebCrypto.mockReturnValue(true);
+  mocks.importKey.mockReset();
+  mocks.importKey.mockImplementation(async () => ({}) as CryptoKey);
+  mocks.decrypt.mockReset();
+  mocks.decrypt.mockImplementation(async () => PAGE);
+  useSession.setState({ status: 'signedOut', licence: null });
+  document.title = 'before';
+});
+afterEach(async () => {
+  if (root) await unmount();
+  document.head.querySelectorAll('meta[name="robots"]').forEach((m) => m.remove());
+  sessionStorage.clear();
+  await i18n.changeLanguage('en');
+});
+
+describe('the page a share link opens', () => {
+  it('opens for a visitor with no session: the case in a sandboxed frame, under a slim bar', async () => {
+    await render();
+    expect(view()).toBe('ready');
+    const f = frame()!;
+    expect(f.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(f.getAttribute('srcdoc')).toBe(PAGE);
+    expect(f.getAttribute('title')).toBe('Shared case');
+    expect(text()).toContain('A case shared with you via CaseCapture');
+    // The key from the address is what opens it, and only the encrypted bytes were downloaded.
+    expect(mocks.importKey).toHaveBeenCalledWith(KEY);
+    expect(mocks.fetch).toHaveBeenCalledWith(ID);
+    expect(mocks.decrypt).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]), expect.anything());
+  });
+
+  it('invites to sign up with ?src=share (no invite code) and to log in', async () => {
+    await render();
+    const cta = [...host!.querySelectorAll('a')].find((a) => a.textContent === 'Create your free account')!;
+    expect(cta.getAttribute('href')).toBe('/register?src=share');
+    const login = [...host!.querySelectorAll('a')].find((a) => a.textContent === 'Log in')!;
+    expect(login.getAttribute('href')).toBe('/login');
+    expect(host!.querySelector('a[href*="ref="]')).toBeNull();
+    expect(host!.querySelector('svg[aria-label="CaseCapture"]')).not.toBeNull();
+  });
+
+  it('the tab never carries the patient, and goes back to what it was', async () => {
+    await render();
+    expect(document.title).toBe('Shared case — CaseCapture');
+    expect(document.title).not.toContain('Ali');
+    expect(document.head.querySelector('meta[name="robots"]')!.getAttribute('content')).toContain('noindex');
+    await unmount();
+    expect(document.title).toBe('before');
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+  });
+
+  it('a bad id is "no longer shared" without asking the server', async () => {
+    await render(`/s/short#${KEY}`);
+    expect(view()).toBe('gone');
+    expect(text()).toContain('This case is no longer shared.');
+    expect(text()).toContain('Links stop working 24 hours after they are first opened.');
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('a link without its key says it is incomplete, without asking the server', async () => {
+    await render(`/s/${ID}`);
+    expect(view()).toBe('noKey');
+    expect(text()).toContain('This link is incomplete');
+    expect(text()).toContain('Ask for the whole link, or copy it again from the app it was sent in.');
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('a key that is not a key counts as incomplete, and does not use up the first open', async () => {
+    mocks.importKey.mockRejectedValue(new ShareKeyError());
+    await render();
+    expect(view()).toBe('noKey');
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('a browser without Web Crypto is asked to update, and does not use up the first open', async () => {
+    mocks.hasWebCrypto.mockReturnValue(false);
+    await render();
+    expect(view()).toBe('noCrypto');
+    expect(text()).toContain('Your browser cannot open this link');
+    expect(text()).toContain('Please update it or open the link in Chrome or Safari.');
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('a link the server says is gone shows "no longer shared"', async () => {
+    mocks.fetch.mockResolvedValue('gone');
+    await render();
+    expect(view()).toBe('gone');
+    expect(text()).toContain('This case is no longer shared.');
+    expect(frame()).toBeNull();
+  });
+
+  it('a key that does not open the page says the link could not be opened', async () => {
+    mocks.decrypt.mockRejectedValue(new ShareDecryptError());
+    await render();
+    expect(view()).toBe('badKey');
+    expect(text()).toContain('This link could not be opened');
+    expect(frame()).toBeNull();
+  });
+
+  it('offline: says so and Try again works', async () => {
+    mocks.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await render();
+    expect(view()).toBe('offline');
+    expect(text()).toContain('Check your internet connection and try again.');
+    const retry = [...host!.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!;
+    await act(async () => retry.click());
+    await settle();
+    expect(view()).toBe('ready');
+  });
+
+  it('shows "Opening the case…" while it downloads', async () => {
+    let release!: (v: Uint8Array) => void;
+    mocks.fetch.mockImplementation(() => new Promise((r) => (release = r)));
+    await render();
+    expect(view()).toBe('loading');
+    expect(text()).toContain('Opening the case…');
+    await act(async () => release(new Uint8Array([1])));
+    await settle();
+    expect(view()).toBe('ready');
+  });
+
+  it('asks the server once even when React runs the effect twice', async () => {
+    await render(`/s/${ID}#${KEY}`, true);
+    expect(view()).toBe('ready');
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('is Arabic when the browser is', async () => {
+    await i18n.changeLanguage('ar');
+    await render();
+    expect(text()).toContain('حالة تمت مشاركتها معك عبر CaseCapture');
+    expect(text()).toContain('أنشئ حسابك المجاني');
+    expect(document.title).toBe('حالة مشاركة — CaseCapture');
+  });
+});
+
+describe('a page that was opened stays readable on this device', () => {
+  it('keeps the opened page in sessionStorage for the tab, with the time', async () => {
+    const before = Date.now();
+    await render();
+    const kept = JSON.parse(sessionStorage.getItem(shareViewKey(ID))!);
+    expect(kept.html).toBe(PAGE);
+    expect(kept.t).toBeGreaterThanOrEqual(before);
+    expect(shareViewKey(ID)).toBe(`share.view.${ID}`);
+  });
+
+  it('a refresh shows it again without asking the server, even after the link died', async () => {
+    await render();
+    await unmount();
+    mocks.fetch.mockReset();
+    mocks.fetch.mockResolvedValue('gone');
+    await render(`/s/${ID}`); // even a return without the key in the address
+    expect(view()).toBe('ready');
+    expect(frame()!.getAttribute('srcdoc')).toBe(PAGE);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('after 24 hours it is asked for again', async () => {
+    sessionStorage.setItem(shareViewKey(ID), JSON.stringify({ t: Date.now() - SHARE_VIEW_KEEP_MS - 1000, html: 'old' }));
+    mocks.fetch.mockResolvedValue('gone');
+    await render();
+    expect(mocks.fetch).toHaveBeenCalled();
+    expect(view()).toBe('gone');
+  });
+
+  it('a damaged or blocked store is ignored', async () => {
+    sessionStorage.setItem(shareViewKey(ID), '{not json');
+    await render();
+    expect(view()).toBe('ready');
+    await unmount();
+    const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    await render();
+    expect(view()).toBe('ready');
+    spy.mockRestore();
+    set.mockRestore();
+  });
+});
+
+describe('the route', () => {
+  const main = readFileSync(join(__dirname, '..', '..', 'main.tsx'), 'utf8').replace(/\r\n/g, '\n');
+
+  it('/s/:id is a top-level public route: before the signed-in app, lazy-loaded, never under the sign-in gate or the app shell', () => {
+    const at = main.indexOf("path: '/s/:id'");
+    expect(at).toBeGreaterThan(-1);
+    expect(main.slice(at, at + 120)).toContain('<SharePage />');
+    expect(at).toBeGreaterThan(main.indexOf("path: '/legal/:doc'"));
+    expect(at).toBeLessThan(main.indexOf('<AuthGate>'));
+    expect(at).toBeLessThan(main.indexOf('<AppShell />'));
+    expect(main).toContain("const SharePage = lazy(() => import('./features/share/SharePage'));");
+  });
+});
