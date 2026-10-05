@@ -1192,6 +1192,12 @@ const TPL_COLS = [
 ] as const;
 const TPL_RENAME_COL = 1;
 const TPL_RENAME_PLAN = 1;
+/** The plan rows of scene 12: the middle one is wider, because its new name is longer. */
+const TPL_PLAN = [
+  { key: 'planBraces', x: 18, w: 88 },
+  { key: 'planAligners', x: 114, w: 118 },
+  { key: 'planExpander', x: 240, w: 92 },
+] as const;
 
 function MyTemplates({ calm }: { calm: boolean }) {
   const { t } = useTranslation();
@@ -1274,7 +1280,7 @@ function MyTemplates({ calm }: { calm: boolean }) {
       {/* the treatment plan: one row gets a new name */}
       <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 178, width: 340, height: 92 }} {...enter(calm, { y: 10 }, 0.3, 0.4)}>
         <CardHead icon={ClipboardList} title={t('steps.plan')} className="px-3.5 pt-3" />
-        {PLAN_OPTS.map((o, i) => (
+        {TPL_PLAN.map((o, i) => (
           <div key={o.key} className="absolute" style={{ left: o.x, top: 50, width: o.w, height: 30 }}>
             <span className={cx(pillBase, 'absolute inset-0 justify-center border border-line-strong bg-surface text-ink-2')}>
               {i === TPL_RENAME_PLAN ? (
@@ -1416,9 +1422,9 @@ function Rewards({ calm }: { calm: boolean }) {
         </div>
       </motion.div>
       {[
-        { x: 334, y: 142, size: 14, at: 2.2 },
-        { x: 176, y: 160, size: 10, at: 2.3 },
-        { x: 336, y: 232, size: 12, at: 2.4 },
+        { x: 332, y: 140, size: 17, at: 2.2 },
+        { x: 174, y: 158, size: 12, at: 2.3 },
+        { x: 334, y: 230, size: 15, at: 2.4 },
       ].map((s, i) => (
         <motion.span
           key={i}
