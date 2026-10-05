@@ -37,6 +37,8 @@ export const registerSchema = z.object({
   password: passwordSchema,
   /** Invite code of a colleague (from a shared link). Optional; an unknown code is ignored, never an error. */
   ref: z.string().trim().max(32).optional(),
+  /** Where the dentist first met us: 'share' = opened a shared case link, 'file' = received an exported file. Anything else is refused. */
+  src: z.enum(['share', 'file']).optional(),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 

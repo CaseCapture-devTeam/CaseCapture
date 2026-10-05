@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import type { LegalDocResponse } from '@casecapture/shared';
+import { SHARE_ID_RE, type LegalDocResponse } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { sendError } from '../lib/errors.js';
@@ -8,6 +8,7 @@ import { verifyUnsubscribeToken } from '../lib/unsubscribe.js';
 import { unsubscribeUser } from '../services/marketingEmail.js';
 import { getLegalSettings, getPublicConfig } from '../services/consoleSettings.js';
 import { getPublicQr } from '../services/qr.js';
+import { OpenThrottle, openShare } from '../services/share.js';
 
 /**
  * Things anyone can read without a login. Mounted BEFORE the routes that require a login, on purpose:
@@ -69,6 +70,30 @@ export function createPublicRoutes(deps: AppDeps): Hono {
         'Cache-Control': 'public, max-age=86400, immutable',
         'Content-Disposition': 'inline',
         'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  });
+
+  // ---- A shared case: anyone with the link fetches the ENCRYPTED page (the key is in the link's #fragment and never reaches us) and opens it in
+  // their browser. One answer for unknown, expired and revoked links, so nobody can tell them apart. Never cached by anyone.
+  const shareLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 120 });
+  const shareOpenThrottle = new OpenThrottle();
+  app.get('/public/share/:id', rateLimitMiddleware(shareLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const id = c.req.param('id');
+    const gone = () => sendError(c, 404, 'share_gone', 'This link is no longer available.');
+    if (!SHARE_ID_RE.test(id)) return gone();
+    const count = shareOpenThrottle.shouldCount(id, clientIp(c), deps.now());
+    const found = await openShare({ db, storage: deps.storage }, id, deps.now(), { count });
+    if (!found) return gone();
+    return new Response(found.bytes.slice().buffer as ArrayBuffer, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(found.bytes.byteLength),
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Cross-Origin-Resource-Policy': 'same-origin',
       },
     });
   });

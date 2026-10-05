@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
+import { SHARE_MAX_BYTES } from '@casecapture/shared';
 import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import type { Mailer } from './services/mailer.js';
@@ -16,6 +17,7 @@ import { createMeRoutes } from './routes/me.js';
 import { createSyncRoutes } from './routes/sync.js';
 import { createChargesRoutes } from './routes/charges.js';
 import { createDriveRoutes } from './routes/drive.js';
+import { createShareRoutes } from './routes/share.js';
 import { createPublicRoutes } from './routes/public.js';
 import { createContentRoutes } from './routes/content.js';
 import { createSupportRoutes } from './routes/support.js';
@@ -68,12 +70,15 @@ export function createApp(given: AppDeps): Hono {
   // Preferences are a few short values (4 KB); the clinic logo is a small PNG (256 KB at most, plus a little slack). These routes only.
   const prefsBodyLimit = bodyLimit({ maxSize: 4 * 1024 });
   const logoBodyLimit = bodyLimit({ maxSize: 300 * 1024 });
+  // A share link is one encrypted web page, at most 10 MB (a little slack for the encryption wrapper). This route only.
+  const shareBodyLimit = bodyLimit({ maxSize: SHARE_MAX_BYTES + 1024 });
   app.use('*', (c, next) => {
     if (c.req.path === '/v1/me/prefs' && c.req.method === 'PUT') return prefsBodyLimit(c, next);
     if (c.req.path === '/v1/me/logo' && c.req.method === 'PUT') return logoBodyLimit(c, next);
     if (c.req.path === '/v1/support/messages' && c.req.method === 'POST' && (c.req.header('content-type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
       return supportImageBodyLimit(c, next);
     }
+    if (c.req.path === '/v1/share' && c.req.method === 'POST') return shareBodyLimit(c, next);
     if (c.req.path === '/v1/sync') return syncBodyLimit(c, next);
     if (c.req.path === '/v1/payment-requests' && c.req.method === 'POST') return paymentBodyLimit(c, next);
     if (c.req.path === '/v1/admin/settings/payments/qr' && c.req.method === 'POST') return qrBodyLimit(c, next);
@@ -112,6 +117,8 @@ export function createApp(given: AppDeps): Hono {
   app.route('/v1', createSupportRoutes(deps));
   // Before the Me routes: they put a login check on everything below them, and this route wants its own no-store header on every answer.
   app.route('/v1', createDriveRoutes(deps));
+  // Same reason: its own login check and no-store header on every answer, scoped to /share only.
+  app.route('/v1', createShareRoutes(deps));
   app.route('/v1', createMeRoutes(deps));
   app.route('/v1', createSyncRoutes(deps));
   app.route('/v1', createAnnouncementRoutes(deps));

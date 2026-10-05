@@ -68,6 +68,8 @@ export interface CreateUserInput {
   role: Role;
   /** The dentist who invited this one (already checked by the caller); null when nobody did. */
   referredBy?: string | null;
+  /** Where the dentist first met us ('share' = a shared case link, 'file' = an exported file); null when unknown. */
+  signupSource?: 'share' | 'file' | null;
 }
 
 /**
@@ -90,6 +92,7 @@ export async function createUser(db: Db, input: CreateUserInput, now: number = D
       // Dentists get their invite code right away (older accounts get one on first use).
       referralCode: input.role === 'user' ? await newUniqueCode(db) : null,
       referredBy: inviterId,
+      signupSource: input.signupSource ?? null,
       // Marketing email is opt-in: a new account starts UNTICKED, with no recorded choice. (The column's own default is still true, so this
       // must be explicit; eligibility also needs a recorded choice time, so an account made any other way is never emailed.)
       marketingOptIn: false,

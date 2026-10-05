@@ -818,7 +818,7 @@ describe('overview', () => {
     expect(o.users).toEqual({ total: 6, new7: 3, new30: 4, active7: 3, active30: 4, paying: 1 });
     expect(o.revenue).toEqual({ thisMonth: 30_000, lastMonth: 60_000 });
     // Registered in the last 30 days: fresh1..3 and d20 (4). Paid (approved plan request): fresh1 and d20 (2).
-    expect(o.conversion).toEqual({ registered30: 4, converted30: 2, trialToPaid30d: 0.5 });
+    expect(o.conversion).toEqual({ registered30: 4, converted30: 2, trialToPaid30d: 0.5, sources30: { share: 0, file: 0 }, sourcesTotal: { share: 0, file: 0 } });
     expect(o.pending).toEqual({ requests: 2 });
     expect(o.expiring7).toEqual({ count: 1 });
     expect(o.sync.events24h).toBe(3);
@@ -839,7 +839,7 @@ describe('overview', () => {
     const o = await json(await api(ctx, owner.token, '/v1/admin/overview'));
     expect(o.users).toEqual({ total: 0, new7: 0, new30: 0, active7: 0, active30: 0, paying: 0 });
     expect(o.revenue).toEqual({ thisMonth: 0, lastMonth: 0 });
-    expect(o.conversion).toEqual({ registered30: 0, converted30: 0, trialToPaid30d: null });
+    expect(o.conversion).toEqual({ registered30: 0, converted30: 0, trialToPaid30d: null, sources30: { share: 0, file: 0 }, sourcesTotal: { share: 0, file: 0 } });
     expect(o.trend.every((t: any) => t.signups === 0 && t.exports === 0)).toBe(true);
     await ctx.close();
   });

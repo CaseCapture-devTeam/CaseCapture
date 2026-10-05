@@ -25,3 +25,4 @@ export * from './campaigns.js';
 export * from './autopilot.js';
 export * from './emailTemplate.js';
 export * from './emailCampaigns.js';
+export * from './share.js';

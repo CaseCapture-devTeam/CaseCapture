@@ -135,6 +135,7 @@ const en = {
     clinical_widget: 'Clinical tool filled in',
     specialty_template: 'Specialty template customised',
     drive_export_save: 'Export saved to Google Drive',
+    share_link: 'Share link created',
   },
   hours: {
     title: 'Busiest hours and days',
@@ -304,6 +305,7 @@ const ar = {
     clinical_widget: 'تعبئة أداة سريرية',
     specialty_template: 'تخصيص قالب تخصص',
     drive_export_save: 'حفظ ملف مُصدَّر على Google Drive',
+    share_link: 'إنشاء رابط مشاركة',
   },
   hours: {
     title: 'أكثر الساعات والأيام ازدحامًا',
