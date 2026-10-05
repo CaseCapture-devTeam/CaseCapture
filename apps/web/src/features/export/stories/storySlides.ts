@@ -2,6 +2,7 @@
 import { beforeAfterPhotos, type DeckContext, type DeckPhoto } from '../context';
 import { makeRecorder } from '../pdf/render';
 import { fitImage, patientSteps } from '../pptx/deck';
+import { madeWithHost } from '../madeWith';
 import { tokens } from '../looks/tokens';
 import type { PreviewOp } from '../preview/types';
 
@@ -137,6 +138,10 @@ export function buildStorySlides(ctx: DeckContext): StorySlide[] {
       s.addText(L.generatedBy, { x: M, y: BOTTOM - 1.2, w: CW, h: 0.4, align: 'center', valign: 'middle', fontSize: 14, italic: true, color: C.headLo });
       const lh = 0.5, lw = lh * (1216 / 338);
       s.addImage({ data: ctx.assets.capCard, x: (STORY_W_IN - lw) / 2, y: BOTTOM - 0.75, w: lw, h: lh });
+    }
+    // The sign-up line under the wordmark: small and muted. A picture cannot be tapped, so the address is printed too (the hyperlink only matters if the page is ever turned into a document).
+    if (ctx.madeWith) {
+      s.addText(`${ctx.madeWith.line} · ${madeWithHost(ctx.madeWith.url)}`, { x: M, y: BOTTOM - 0.2, w: CW, h: 0.4, align: 'center', valign: 'middle', fontSize: 12, color: C.headLo, hyperlink: { url: ctx.madeWith.url, tooltip: ctx.madeWith.cta }, ...rtl(ctx) });
     }
   });
 

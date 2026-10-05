@@ -3,6 +3,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { safeFileName } from '@/lib/text';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
 import { buildContext, type Branding } from './context';
+import type { MadeWith } from './madeWith';
 import { buildDeck } from './pptx/deck';
 import { postprocessPptx } from './pptx/postprocess';
 import { makeRecorder, renderPdfBytes } from './pdf/render';
@@ -20,6 +21,8 @@ export interface GenerateOptions {
   formats: OutputFormat[];
   brand?: Partial<Branding>;
   watermark?: string | null;
+  /** The small "Made with CaseCapture" sign-up line at the end of every file. null / missing = none. */
+  madeWith?: MadeWith | null;
   /** Also make the vertical story pictures (the social-stories style). Part of the same export: no extra credit, no server call. */
   stories?: boolean;
   onStep?: (step: OutputFormat | 'stories' | 'prepare') => void;
@@ -49,7 +52,7 @@ export async function generateFiles(c: CaseRecord, sp: Specialty, photos: PhotoR
   const incomplete = photos.filter((p) => p.pending).length;
   if (incomplete > 0) throw new FullPhotosError('failed', incomplete);
   opts.onStep?.('prepare');
-  const ctx = await buildContext(c, sp, photos, { brand: opts.brand, watermark: opts.watermark });
+  const ctx = await buildContext(c, sp, photos, { brand: opts.brand, watermark: opts.watermark, madeWith: opts.madeWith });
   const base = baseFileName(c);
   const files: GeneratedFile[] = [];
   const errors: { format: OutputFormat | 'stories'; message: string }[] = [];

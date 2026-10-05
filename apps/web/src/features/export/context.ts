@@ -9,6 +9,7 @@ import { slotKey } from '@/features/templates/identity';
 import { deckLabels, presetAr, type DeckLabels } from './labels';
 import { widgetImagesPng, widgetImagesSync, type WidgetImage } from '@/features/specialties/widgets/images';
 import { ensureCaseTools } from '@/features/specialties/widgets/registry';
+import type { MadeWith } from './madeWith';
 
 export interface DeckPhoto {
   id: string;
@@ -46,6 +47,8 @@ export interface DeckContext {
   /** Two-tone CaseCapture wordmark PNGs (data URLs): `cap` for light backgrounds, `capCard` for dark ones. */
   assets: { cap: string; capCard: string };
   watermark: string | null;
+  /** The small "Made with CaseCapture" sign-up line every file carries unless a paid plan switched it off. null in the on-screen previews. */
+  madeWith: MadeWith | null;
   problemCols: { name: string; items: Tag[] }[];
   phases: { label: string; items: Tag[] }[];
   /**
@@ -73,7 +76,7 @@ export async function buildContext(
   c: CaseRecord,
   sp: Specialty,
   photos: PhotoRecord[],
-  opts: { brand?: Partial<Branding>; watermark?: string | null } = {},
+  opts: { brand?: Partial<Branding>; watermark?: string | null; madeWith?: MadeWith | null } = {},
 ): Promise<DeckContext> {
   const cats = photoCategoriesFor(sp).map((x) => ({ ...x, label: presetAr(x.label, c.output.lang) }));
   const valid = new Set(cats.map((x) => x.id));
@@ -110,6 +113,7 @@ export async function buildContext(
     assets: { cap, capCard },
     widgetImages,
     watermark: opts.watermark ?? null,
+    madeWith: opts.madeWith ?? null,
     problemCols: sp.problem
       .map((col, i) => ({ name: col.label, items: c.problem[slotKey(col, i)] ?? [] }))
       .filter((x) => x.name),
@@ -146,6 +150,7 @@ export function buildLivePreviewContext(
     assets: { cap: WORDMARK_URL, capCard: WORDMARK_DARK_URL },
     widgetImages: widgetImagesSync(c, sp),
     watermark: opts.watermark ?? null,
+    madeWith: null,
   };
 }
 
@@ -186,6 +191,7 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
     brand: { doctor, clinic: '', logoDataUrl: null, palette: opts.palette ?? null },
     assets: { cap: '', capCard: '' },
     watermark: null,
+    madeWith: null,
     problemCols: sp.problem
       .map((col, i) => ({ name: col.label, items: c.problem[slotKey(col, i)] ?? [] }))
       .filter((x) => x.name),
