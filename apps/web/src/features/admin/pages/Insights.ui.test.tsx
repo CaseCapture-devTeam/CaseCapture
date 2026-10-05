@@ -353,12 +353,13 @@ describe('Insights page: the dentist’s journey', () => {
     expect(connectors[1]).toContain('−7 lost');
   });
 
-  it('steps: marks the biggest leak in words, on the connector and on the card after it', async () => {
+  it('steps: marks the biggest leak in words on the connector, and frames the card after it', async () => {
     insights.mockResolvedValue(makeInsights());
     await show();
     const leakCard = host!.querySelector('[data-leak="true"]')!;
     expect(leakCard.getAttribute('data-step')).toBe('paid');
-    expect(leakCard.textContent).toContain('biggest leak');
+    expect(leakCard.textContent).not.toContain('biggest leak'); // the words are on the connector; the card carries the red frame and the mark
+    expect(leakCard.querySelector('svg.text-danger')).not.toBeNull();
     expect(leakCard.className).toContain('border-danger');
     const connector = host!.querySelector('[data-connector="leak"]')!;
     expect(connector.textContent).toContain('29.2% continue');
@@ -540,8 +541,8 @@ describe('Insights page: what the numbers say', () => {
     insights.mockResolvedValue(makeInsights());
     await show();
     const items = [...host!.querySelectorAll('[data-conclusion]')];
-    expect(items.map((i) => i.getAttribute('data-conclusion'))).toEqual(['leak_pay', 'quiet', 'planEnds', 'sharingWorks', 'moneyUp', 'week4Good', 'wordOfMouth']);
-    expect(items.map((i) => i.getAttribute('data-tone'))).toEqual(['fix', 'fix', 'fix', 'keep', 'keep', 'keep', 'keep']);
+    expect(items.map((i) => i.getAttribute('data-conclusion'))).toEqual(['leak_pay', 'quiet', 'planEnds', 'sharingWorks', 'moneyUp', 'bestSpecialty', 'geography']);
+    expect(items.map((i) => i.getAttribute('data-tone'))).toEqual(['fix', 'fix', 'fix', 'keep', 'keep', 'grow', 'grow']);
     expect(conclusion('leak_pay').textContent).toContain('Fix this');
     expect(conclusion('leak_pay').textContent).toContain('17 of 24 dentists who exported a case never paid');
     expect(conclusion('leak_pay').textContent).toContain('Only 29% of the dentists who exported a case went on to pay');
@@ -556,8 +557,11 @@ describe('Insights page: what the numbers say', () => {
     expect(conclusion('moneyUp').textContent).toContain('Money is up 10% on last month');
     expect(flat(conclusion('moneyUp'))).toContain('EGP 9,500');
     expect(conclusion('moneyUp').textContent).toContain('Plans are the biggest part: 82% of it.');
-    expect(conclusion('week4Good').textContent).toContain('47% are still using it after 4 weeks');
-    expect(conclusion('wordOfMouth').textContent).toContain('56% of new dentists came through other people');
+    // the good news beyond its two places gives way to the ideas to grow
+    expect(host!.querySelector('[data-conclusion="week4Good"]')).toBeNull();
+    expect(conclusion('bestSpecialty').textContent).toContain('Idea to grow');
+    expect(conclusion('bestSpecialty').textContent).toContain('is your most active specialty');
+    expect(conclusion('geography').textContent).toMatch(/\d+% of dentists are in /);
     expect(host!.textContent).not.toMatch(/console\.insights/);
   });
 

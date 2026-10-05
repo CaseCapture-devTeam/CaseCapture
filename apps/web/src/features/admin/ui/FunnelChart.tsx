@@ -75,6 +75,8 @@ export function FunnelChart({
           </li>
         ))}
       </ol>
+      {/* A table never shrinks below its content, so on its own a hidden one widens the page: the wrapper clips it. */}
+      <div className="sr-only">
       <table className="sr-only">
         <caption>{title}</caption>
         <thead>
@@ -96,6 +98,7 @@ export function FunnelChart({
           ))}
         </tbody>
       </table>
+      </div>
     </figure>
   );
 }

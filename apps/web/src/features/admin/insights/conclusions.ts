@@ -46,6 +46,8 @@ export const CONCLUSION_IDS = [
 
 /** The most sentences shown. */
 export const MAX_CONCLUSIONS = 7;
+/** Places each kind keeps when there are more sentences than fit (they add up to MAX_CONCLUSIONS). */
+export const TONE_PLACES: Record<Tone, number> = { fix: 3, keep: 2, grow: 2 };
 
 /** A lost count below this is noise, not a leak. */
 const MIN_LOST = 2;
@@ -151,10 +153,22 @@ export function conclude(data: AdminInsightsResponse): Conclusion[] {
   const busy = busiest(data.activity.grid);
   if (busy.weekday !== null && busy.hour !== null && data.activity.total >= 10) out.push({ id: 'bestTime', tone: 'grow', params: { weekday: busy.weekday, hour: busy.hour } });
 
-  const order: Record<Tone, number> = { fix: 0, keep: 1, grow: 2 };
-  return out
-    .map((c, i) => ({ c, i }))
-    .sort((a, b) => order[a.c.tone] - order[b.c.tone] || a.i - b.i)
-    .map((x) => x.c)
-    .slice(0, MAX_CONCLUSIONS);
+  return pick(out);
+}
+
+/**
+ * Which sentences are shown when more than MAX_CONCLUSIONS apply. Every kind keeps a few places (TONE_PLACES), so a busy month of problems never
+ * hides the good news or the ideas to grow; places a kind does not need go to the others, in the order fix, keep, grow.
+ */
+function pick(all: Conclusion[]): Conclusion[] {
+  const tones: Tone[] = ['fix', 'keep', 'grow'];
+  const byTone = (tone: Tone) => all.filter((c) => c.tone === tone);
+  const taken = new Map<Tone, number>(tones.map((tone) => [tone, Math.min(TONE_PLACES[tone], byTone(tone).length)]));
+  let spare = MAX_CONCLUSIONS - tones.reduce((sum, tone) => sum + taken.get(tone)!, 0);
+  for (const tone of tones) {
+    const extra = Math.min(spare, byTone(tone).length - taken.get(tone)!);
+    taken.set(tone, taken.get(tone)! + extra);
+    spare -= extra;
+  }
+  return tones.flatMap((tone) => byTone(tone).slice(0, taken.get(tone)!));
 }

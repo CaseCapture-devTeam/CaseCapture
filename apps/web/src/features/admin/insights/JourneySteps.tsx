@@ -15,7 +15,7 @@ export const STEP_ICONS: Record<JourneyStepId, ReactNode> = {
 
 /**
  * The journey as numbered cards, side by side from 1024 px and stacked below it. Between two cards sits how many went on and how many were
- * lost; the worst connector and the card after it are marked in red AND say "biggest leak" (colour is never the only signal).
+ * lost; the worst connector is marked in red AND says "biggest leak" (colour is never the only signal); the card after it gets a red frame and a warning mark.
  */
 export function JourneySteps({ steps, lang }: { steps: JourneyStep[]; lang: string }) {
   const { t } = useTranslation();
@@ -44,12 +44,8 @@ export function JourneySteps({ steps, lang }: { steps: JourneyStep[]; lang: stri
               <div className="flex items-center gap-2">
                 <span className="grid size-7 place-items-center rounded-full bg-accent text-[12.5px] font-bold text-on-accent">{formatNumber(i + 1, lang)}</span>
                 <span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-accent-text [&>svg]:size-4">{STEP_ICONS[step.id]}</span>
-                {isLeak && (
-                  <span className="ms-auto inline-flex items-center gap-1 text-[11.5px] font-bold text-danger">
-                    <TriangleAlert className="size-3.5" aria-hidden />
-                    {t('console.insights.journey.leak')}
-                  </span>
-                )}
+                {/* The words "biggest leak" sit on the connector just before this card; here the mark alone is enough (and fits a narrow card). */}
+                {isLeak && <TriangleAlert className="ms-auto size-4 text-danger" aria-hidden />}
               </div>
               <div className="mt-3 text-[13.5px] font-semibold text-ink-2">{t(`console.insights.funnel.${step.id}`)}</div>
               <div className="mt-1 text-[30px] font-bold leading-none text-ink tnum">{formatNumber(step.count, lang)}</div>
