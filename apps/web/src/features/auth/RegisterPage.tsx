@@ -11,6 +11,7 @@ import { useSession } from './session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { whatsappLink } from '@/features/admin/format';
 import { captureReferralCode, clearStoredReferralCode } from '@/features/referral/refCode';
+import { captureSignupSource, clearStoredSignupSource } from './signupSource';
 
 /** Live password rules — the same two rules the server enforces (8+ characters, not only digits). */
 function PasswordRules({ password }: { password: string }) {
@@ -49,6 +50,8 @@ export default function RegisterPage() {
   const loc = useLocation();
   // An invite link (/register?ref=CODE) is remembered for this tab until the account is created.
   const ref = useMemo(() => captureReferralCode(loc.search), [loc.search]);
+  // A sign-up that started from the line at the end of a shared page or an exported file (/register?src=share|file) is remembered the same way.
+  const src = useMemo(() => captureSignupSource(loc.search), [loc.search]);
   const referrals = config?.engagement?.referrals;
   const showInvite = !!ref && referrals?.enabled !== false && (referrals?.inviteeCredits ?? 0) > 0;
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -70,8 +73,9 @@ export default function RegisterPage() {
     setFormError(null);
     setBusy(true);
     try {
-      await register(ref ? { ...parsed.data, ref } : parsed.data);
+      await register({ ...parsed.data, ...(ref ? { ref } : {}), ...(src ? { src } : {}) });
       clearStoredReferralCode();
+      clearStoredSignupSource();
     } catch (e2) {
       const fields = fieldErrorsFor(e2);
       setErrors(fields);

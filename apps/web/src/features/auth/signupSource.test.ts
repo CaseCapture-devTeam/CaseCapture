@@ -1,0 +1,36 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { captureSignupSource, clearStoredSignupSource, readStoredSignupSource } from './signupSource';
+
+beforeEach(() => clearStoredSignupSource());
+
+describe('sign-up source (?src=)', () => {
+  it('remembers share and file in the tab', () => {
+    expect(captureSignupSource('?src=share')).toBe('share');
+    expect(sessionStorage.getItem('cc.src')).toBe('share');
+    expect(readStoredSignupSource()).toBe('share');
+    expect(captureSignupSource('')).toBe('share'); // later page of the same tab (login, back to sign-up)
+    expect(captureSignupSource('?src=file')).toBe('file');
+  });
+
+  it('accepts nothing else', () => {
+    for (const bad of ['?src=SHARE', '?src=other', '?src=', '?src=share%20', '?src[]=share', '?x=1']) {
+      expect(captureSignupSource(bad), bad).toBeNull();
+    }
+    expect(sessionStorage.getItem('cc.src')).toBeNull();
+  });
+
+  it('a bad value does not replace a good one already remembered', () => {
+    captureSignupSource('?src=file');
+    expect(captureSignupSource('?src=hacker')).toBe('file');
+  });
+
+  it('works together with an invite code in the same query', () => {
+    expect(captureSignupSource('?ref=ACDEF34&src=share')).toBe('share');
+  });
+
+  it('clear forgets it', () => {
+    captureSignupSource('?src=share');
+    clearStoredSignupSource();
+    expect(readStoredSignupSource()).toBeNull();
+  });
+});
