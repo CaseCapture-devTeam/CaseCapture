@@ -113,6 +113,8 @@ export async function caseHtmlData(ctx: DeckContext) {
     caseWord: ctx.L.caseLabel,
     presentedBy: ctx.L.presentedBy,
     generatedBy: ctx.L.generatedBy,
+    /** The sign-up line at the end of the page (null: none). */
+    madeWith: ctx.madeWith ?? null,
     name: c.patient.name,
     casetype: c.casetype,
     age: ctx.ageStr,
@@ -170,11 +172,23 @@ export async function caseHtmlData(ctx: DeckContext) {
 
 export async function buildInteractiveHtml(ctx: DeckContext): Promise<string> {
   let html = buildCaseHTML(await caseHtmlData(ctx));
-  // the watermark sits at the bottom centre; `inset-inline:0` + centred text needs no left/right, so it is the same in both directions
-  if (ctx.watermark)
-    html = html.replace(
-      '</body>',
-      `<div style="position:fixed;bottom:10px;inset-inline:0;text-align:center;pointer-events:none;font:12px system-ui;opacity:.6;z-index:70">${esc(ctx.watermark)}</div></body>`,
-    );
+  const footer = footerLine(ctx);
+  if (footer) html = html.replace('</body>', () => `${footer}</body>`);
   return html;
+}
+
+/**
+ * The fixed line at the bottom centre of the page: the trial watermark and/or the "Made with CaseCapture" sign-up link. `inset-inline:0` + centred
+ * text needs no left/right, so it is the same in both directions. The line itself ignores the pointer (it never blocks a tap on the page
+ * under it); only the link takes it. Both are plain HTML, so they show without JavaScript. Printing drops the link (the closing page carries
+ * it) but not the watermark. With neither, nothing is added.
+ */
+export function footerLine(ctx: DeckContext): string {
+  const mw = ctx.madeWith
+    ? `<a class="ccmw" href="${esc(ctx.madeWith.url)}" target="_blank" rel="noopener" style="display:inline-block;pointer-events:auto;color:inherit;font-size:11px;padding:4px 8px;text-decoration:underline">${esc(ctx.madeWith.line)} · ${esc(ctx.madeWith.cta)}</a>`
+    : '';
+  // the watermark alone is exactly the line it always was; beside the link it takes a row of its own
+  const wm = ctx.watermark ? (mw ? `<span style="display:block">${esc(ctx.watermark)}</span>` : esc(ctx.watermark)) : '';
+  if (!wm && !mw) return '';
+  return `<div style="position:fixed;bottom:10px;inset-inline:0;text-align:center;pointer-events:none;font:12px system-ui;opacity:.6;z-index:70">${wm}${mw}</div>`;
 }

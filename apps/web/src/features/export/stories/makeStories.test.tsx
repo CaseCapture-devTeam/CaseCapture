@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildLivePreviewContext, type DeckContext } from '../context';
 import { approxMeasure } from '../preview/measure';
 import { fakeThumbs, fixtureCase } from '../preview/fixtures';
+import { madeWith } from '../madeWith';
 import { makeStoryImages, type Rasterize } from './makeStories';
 import { STORY_H_IN, STORY_PX, STORY_W_IN, buildStorySlides } from './storySlides';
 
@@ -157,5 +158,52 @@ describe('story pictures', () => {
     const ctx = buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos) });
     expect(ctx.look.stories).toBe(false);
     expect(ctxFor().look.stories).toBe(true);
+  });
+});
+
+describe('story pictures: the sign-up line', () => {
+  const HOST = 'casecapture.pages.dev/register?src=file';
+  const withLine = (lang: 'en' | 'ar') => {
+    const ctx = ctxFor({ lang });
+    ctx.madeWith = madeWith(lang, 'https://casecapture.pages.dev');
+    return ctx;
+  };
+  const texts = (ops: readonly (readonly unknown[])[]) => ops.filter((o) => o[0] === 'text') as unknown as ['text', string, Record<string, unknown>][];
+
+  it.each(['en', 'ar'] as const)('only the clinic card carries it (%s), under the wordmark, small, muted and linked', (lang) => {
+    const ctx = withLine(lang);
+    const slides = buildStorySlides(ctx);
+    const words = madeWith(lang, 'https://casecapture.pages.dev');
+    for (const s of slides) {
+      const hit = texts(s.ops).filter((o) => String(o[1]).includes('register?src=file'));
+      if (s.id !== 'clinic') expect(hit, s.id).toHaveLength(0);
+      else {
+        expect(hit).toHaveLength(1);
+        expect(hit[0]![1]).toBe(`${words.line} · ${HOST}`);
+        expect(hit[0]![2]).toMatchObject({ fontSize: 12, color: ctx.C.headLo, hyperlink: { url: words.url, tooltip: words.cta } });
+        expect(hit[0]![2].rtlMode === true).toBe(lang === 'ar');
+        // under the wordmark picture, above the reply bar
+        const logo = s.ops.find((o) => o[0] === 'image' && o[1].data === ctx.assets.capCard)![1] as { y: number; h: number };
+        expect((hit[0]![2] as { y: number }).y).toBeGreaterThanOrEqual(logo.y + logo.h - 0.01);
+      }
+    }
+  });
+
+  it('keeps inside the page and does not cover the wordmark text above it', () => {
+    const s = buildStorySlides(withLine('en')).at(-1)!;
+    const line = texts(s.ops).find((o) => String(o[1]).includes(HOST))![2] as { x: number; y: number; w: number; h: number };
+    expect(line.x).toBeGreaterThanOrEqual(0);
+    expect(line.x + line.w).toBeLessThanOrEqual(STORY_W_IN);
+    expect(line.y + line.h).toBeLessThanOrEqual(STORY_H_IN - 1);
+    const gen = texts(s.ops).find((o) => o[1] === ctxFor().L.generatedBy)![2] as { y: number; h: number };
+    expect(gen.y + gen.h).toBeLessThanOrEqual(line.y);
+  });
+
+  it('reaches the finished picture, and nothing is added without it', async () => {
+    const on = await run(withLine('en'));
+    expect(on.calls.at(-1)!.svg).toContain(HOST);
+    expect(on.calls.slice(0, -1).map((c) => c.svg).join('')).not.toContain('register');
+    const off = await run(ctxFor());
+    expect(off.calls.map((c) => c.svg).join('')).not.toContain('register');
   });
 });

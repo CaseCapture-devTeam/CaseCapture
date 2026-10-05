@@ -25,6 +25,7 @@ import type { OutputFormat, OutputSettings } from '@/domain/types';
 import { buildPreviewContext } from '@/features/export/context';
 import { generateFiles, type GeneratedFile } from '@/features/export/generate';
 import { detectPlatform } from '@/features/export/deliver';
+import { madeWith, madeWithEnabled } from '@/features/export/madeWith';
 import { fingerprintOf, isStale, keepExports, loadKept } from '@/features/export/kept';
 import { slidePlan, type SlideEntry } from '@/features/export/slidePlan';
 import { useInView, usePreviewDeck } from '@/features/export/preview/hooks';
@@ -402,6 +403,8 @@ export function ExportStep() {
         formats: selectedFormats,
         brand: planFeatures?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
         watermark: planFeatures?.watermark ? watermarkFor(access.doc, caseToExport.output.lang) : null,
+        // The small sign-up line at the end of every file: always on the free trial, a paid plan's own switch otherwise (Settings > Profile & branding).
+        madeWith: madeWithEnabled(useSession.getState().licence, settings.showMadeWith) ? madeWith(caseToExport.output.lang) : null,
         // The story pictures (social-stories style) come with the same export: no second credit check, no server call.
         stories: caseToExport.output.style === 'social',
         onStep: (step) =>
