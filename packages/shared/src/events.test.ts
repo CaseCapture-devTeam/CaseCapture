@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { syncEventSchema, syncRequestSchema } from './events.js';
+import { FEATURES, syncEventSchema, syncRequestSchema } from './events.js';
 
 const ID = '3f2b8c1e-5d4a-4b6f-9a7e-1c2d3e4f5a6b';
 const CASE = '7a1e2d3c-4b5a-4c6d-8e9f-0a1b2c3d4e5f';
@@ -64,5 +64,29 @@ describe('syncRequestSchema', () => {
     const many = Array.from({ length: 201 }, () => ev('app_opened', {}));
     expect(syncRequestSchema.safeParse({ deviceId: CASE, events: many }).success).toBe(false);
     expect(syncRequestSchema.safeParse({ deviceId: CASE, events: [], extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('FEATURES (the words a device may count)', () => {
+  const NEW = [
+    'share_link_open', 'share_link_copy', 'share_link_whatsapp', 'drive_connect', 'drive_mirror_join', 'drive_files_open', 'drive_export_formats',
+    'rewards_open', 'rewards_gifts_open', 'recharge_tap', 'invite_open', 'patient_read', 'ceph_read', 'plan_chart', 'template_edit',
+    'photo_drag_order', 'photo_drag_category', 'photo_panel', 'photo_cover_pick', 'made_with_off', 'how_it_works_whats_new', 'export_share_sheet',
+  ];
+  const OLD = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup', 'photo_edit', 'before_after', 'clinical_widget', 'specialty_template', 'drive_export_save', 'share_link'];
+
+  it('keeps every existing word and adds exactly the 22 new ones, each once', () => {
+    expect([...FEATURES]).toEqual([...OLD, ...NEW]);
+    expect(new Set(FEATURES).size).toBe(FEATURES.length);
+    expect(FEATURES).toHaveLength(36);
+  });
+
+  it('accepts each new word as a strict feature_used event (with or without a specialty) and still refuses extra keys', () => {
+    for (const feature of NEW) {
+      expect(syncEventSchema.safeParse(ev('feature_used', { feature })).success, feature).toBe(true);
+      expect(syncEventSchema.safeParse(ev('feature_used', { feature, specialty: 'ortho' })).success, feature).toBe(true);
+      expect(syncEventSchema.safeParse(ev('feature_used', { feature, patientName: 'Ali' })).success, feature).toBe(false);
+    }
+    expect(syncEventSchema.safeParse(ev('feature_used', { feature: 'share_link_sent' })).success).toBe(false);
   });
 });

@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /**
  * Share links: a dentist shares one case as an encrypted web page. The DEVICE builds the page and encrypts it (AES-GCM; the key lives only in the
  * link's `#fragment`, which browsers never send to a server) and uploads only the ciphertext. The server therefore knows nothing about the case:
@@ -16,6 +18,15 @@ export const SHARE_MAX_ACTIVE = 5;
 export const SHARE_DAILY_CREATE_LIMIT = 10;
 /** A share id: 16 URL-safe characters (12 random bytes, base64url). */
 export const SHARE_ID_RE = /^[A-Za-z0-9_-]{16}$/;
+/**
+ * The anonymous visit id an OUTSIDER's browser makes up (16-32 URL-safe random characters) when it opens a share link. It identifies nothing
+ * about the person: it is not derived from anything, it is stored only in that browser, and it is the only thing the visit funnel keys on.
+ */
+export const SHARE_VISITOR_RE = /^[A-Za-z0-9_-]{16,32}$/;
+/** Visit rows are deleted after this many days (lazily, when the owner opens Insights). */
+export const SHARE_VISIT_RETENTION_DAYS = 180;
+/** The longest time on the page a beacon may report (24 hours, in seconds). */
+export const SHARE_VISIT_MAX_SECONDS = 86_400;
 /** The file store forgets the bytes by itself after this long (a backstop: the longest possible life is 7 days). */
 export const SHARE_TTL_SECONDS = 8 * 86400;
 
@@ -51,4 +62,31 @@ export interface ListSharesResponse {
   active: number;
   /** The most alive links allowed at once. */
   max: number;
+}
+
+// ---------------------------------------------------------------- anonymous visit funnel (what an outsider's browser reports)
+
+/** `POST /v1/public/share/:id/visit` body: the browser's random visit id. */
+export const shareVisitBodySchema = z.strictObject({ visitor: z.string().regex(SHARE_VISITOR_RE) });
+export type ShareVisitBody = z.infer<typeof shareVisitBodySchema>;
+
+/** What the page's "Create your free account" / "Log in" buttons are called in the funnel. */
+export const SHARE_CTAS = ['signup', 'login'] as const;
+export type ShareCta = (typeof SHARE_CTAS)[number];
+
+/**
+ * `POST /v1/public/share/:id/beacon` body (sent with `navigator.sendBeacon`, so usually `text/plain` holding this JSON). `seconds` is the time on
+ * the page so far, `scroll` the furthest point reached (percent of the page), `cta` the button tapped, if any.
+ */
+export const shareBeaconBodySchema = z.strictObject({
+  visitor: z.string().regex(SHARE_VISITOR_RE),
+  seconds: z.number().int().min(0).max(SHARE_VISIT_MAX_SECONDS),
+  scroll: z.number().int().min(0).max(100),
+  cta: z.enum(SHARE_CTAS).optional(),
+});
+export type ShareBeaconBody = z.infer<typeof shareBeaconBodySchema>;
+
+/** Answer of the visit route. Nothing else is ever echoed. */
+export interface ShareVisitResponse {
+  ok: true;
 }

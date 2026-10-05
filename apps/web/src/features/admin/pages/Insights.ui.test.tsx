@@ -88,6 +88,11 @@ function makeData(over: Partial<AdminInsightsResponse> = {}): AdminInsightsRespo
     specialties: { items: [{ specialty: 'ortho', dentists: 3, cases: 2, exports: 1 }, { specialty: 'endo', dentists: 2, cases: 0, exports: 0 }], dentistsWithoutSpecialty: 14 },
     formats: EXPORT_FORMATS.map((format, i) => ({ format, exports: 10 - i * 3 })),
     features: FEATURES.map((feature, i) => ({ feature, uses: i === 0 ? 3 : 0, dentists: i === 0 ? 2 : 0 })),
+    featureAdoption: { items: FEATURES.map((feature, i) => ({ feature, uses: i === 0 ? 3 : 0, dentists: i === 0 ? 2 : 0, prevUses: 0, prevDentists: 0 })) },
+    shareFunnel: {
+      linksCreated: 0, linksOpened: 0, visits: 0, uniqueVisitors: 0, medianSeconds: 0, scrollBuckets: { under25: 0, under50: 0, under75: 0, over75: 0 }, ctaSignup: 0, ctaLogin: 0, signedUp: 0, firstCase: 0, paid: 0,
+      prev: { linksCreated: 0, linksOpened: 0, visits: 0, uniqueVisitors: 0, medianSeconds: 0, scrollBuckets: { under25: 0, under50: 0, under75: 0, over75: 0 }, ctaSignup: 0, ctaLogin: 0, signedUp: 0, firstCase: 0, paid: 0 },
+    },
     activity: { timezone: 'Africa/Cairo', total: 21, grid: grid() },
     geography: { governorates: [{ code: 'cairo', dentists: 3 }, { code: 'giza', dentists: 1 }], governoratesUnknown: 15, clinicTypes: [{ code: 'private', dentists: 3 }], clinicTypesUnknown: 15 },
     devices: { dentists: 6, items: DEVICE_TYPES.slice(0, 2).map((type, i) => ({ type, dentists: 2 - i })) },

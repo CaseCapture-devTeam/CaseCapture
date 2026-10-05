@@ -42,7 +42,13 @@ const chargeReason = z.enum(CHARGE_REASONS);
 const cycleAndReasonAgree = (d: { cycle?: number; reason?: ChargeReason }) =>
   (d.cycle ?? 1) === 1 ? d.reason === undefined || d.reason === 'first' : d.reason !== undefined && d.reason !== 'first';
 
-export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup', 'photo_edit', 'before_after', 'clinical_widget', 'specialty_template', 'drive_export_save', 'share_link'] as const;
+export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup', 'photo_edit', 'before_after', 'clinical_widget', 'specialty_template', 'drive_export_save', 'share_link',
+  // Added with the share-visit funnel / feature-adoption insights
+  'share_link_open', 'share_link_copy', 'share_link_whatsapp', 'drive_connect', 'drive_mirror_join', 'drive_files_open', 'drive_export_formats',
+  'rewards_open', 'rewards_gifts_open', 'recharge_tap', 'invite_open', 'patient_read', 'ceph_read', 'plan_chart', 'template_edit',
+  'photo_drag_order', 'photo_drag_category', 'photo_panel', 'photo_cover_pick', 'made_with_off', 'how_it_works_whats_new', 'export_share_sheet',
+] as const;
+export type Feature = (typeof FEATURES)[number];
 
 export const caseStatusSchema = caseStatus;
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { normalizePhone, isEmail } from './phone.js';
+import { SHARE_VISITOR_RE } from './share.js';
 
 const ONLY_DIGITS_RE = /^\d+$/;
 
@@ -39,6 +40,8 @@ export const registerSchema = z.object({
   ref: z.string().trim().max(32).optional(),
   /** Where the dentist first met us: 'share' = opened a shared case link, 'file' = received an exported file. Anything else is refused. */
   src: z.enum(['share', 'file']).optional(),
+  /** The anonymous visit id the browser carried from a shared-case page (see SHARE_VISITOR_RE). Lets the owner see how many visitors became sign-ups; it names nobody. */
+  visitor: z.string().regex(SHARE_VISITOR_RE).optional(),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 

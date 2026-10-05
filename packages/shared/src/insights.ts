@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FEATURES } from './events.js';
+import { FEATURES, type Feature } from './events.js';
 
 /**
  * Owner Console "Insights" (GET /v1/admin/insights): the shapes of the answer, the range switch, the opportunity ids and
@@ -69,6 +69,35 @@ const share = z.number().min(0).nullable();
 export const FUNNEL_STEP_IDS = ['registered', 'created_case', 'exported', 'paid'] as const;
 export const EXPORT_FORMATS = ['pptx', 'pdf', 'html'] as const;
 
+/**
+ * The share-link funnel for one period. Visits are counted by the time the page was first opened (`share_visits.opened_at`); a visitor counts as
+ * signed up / made a first case / paid when the account they created from that browser did it (at any later time). Nothing here identifies a person.
+ */
+export const shareFunnelSchema = z.object({
+  /** Share links dentists created in the period. */
+  linksCreated: count,
+  /** Different links somebody opened (a visit was recorded). */
+  linksOpened: count,
+  /** Visits: one per (link, browser). */
+  visits: count,
+  /** Different browsers (a browser that opened two links counts once). */
+  uniqueVisitors: count,
+  /** Median seconds on the page over all visits (a visit that never reported counts as 0). */
+  medianSeconds: count,
+  /** Furthest scroll reached per visit: under 25 %, 25-49 %, 50-74 %, 75 % or more. The four add up to `visits`. */
+  scrollBuckets: z.object({ under25: count, under50: count, under75: count, over75: count }),
+  /** Visits that tapped "Create your free account" / "Log in" on the shared page. */
+  ctaSignup: count,
+  ctaLogin: count,
+  /** Visits whose browser went on to create an account. */
+  signedUp: count,
+  /** ...of those, the account created a case. */
+  firstCase: count,
+  /** ...of those, the account paid (an approved payment). */
+  paid: count,
+});
+export type ShareFunnel = z.infer<typeof shareFunnelSchema>;
+
 export const adminInsightsResponseSchema = z.object({
   range: z.union([z.literal(30), z.literal(90), z.literal(365)]),
   /** ISO time the numbers were computed (the page says "Updated N min ago" from this). */
@@ -111,7 +140,19 @@ export const adminInsightsResponseSchema = z.object({
 
   /** Exports by format and feature use inside the range. */
   formats: z.array(z.object({ format: z.enum(EXPORT_FORMATS), exports: count })),
+  /** Legacy shape (kept so existing pages keep working): the range only, every feature listed, most used first. `featureAdoption` carries the previous range too. */
   features: z.array(z.object({ feature: z.enum(FEATURES), uses: count, dentists: count })),
+
+  /**
+   * Adoption of every feature: distinct dentists and uses inside the range and inside the previous range of the same length
+   * (the `range` days before it). Every feature in FEATURES is listed (zeros included), most used first.
+   */
+  featureAdoption: z.object({
+    items: z.array(z.object({ feature: z.enum(FEATURES), dentists: count, uses: count, prevDentists: count, prevUses: count })),
+  }),
+
+  /** The anonymous funnel of OUTSIDERS who opened a share link, for the range and for the previous range of the same length. */
+  shareFunnel: shareFunnelSchema.extend({ prev: shareFunnelSchema }),
 
   /** Cases created + exported inside the range, by weekday (0 = Monday) and hour (0-23) in `timezone`. */
   activity: z.object({
@@ -140,3 +181,21 @@ export const adminInsightsResponseSchema = z.object({
 export type AdminInsightsResponse = z.infer<typeof adminInsightsResponseSchema>;
 export type InsightsFunnelStep = AdminInsightsResponse['funnel']['steps'][number];
 export type InsightsOpportunity = AdminInsightsResponse['opportunities'][number];
+export type InsightsFeatureAdoption = AdminInsightsResponse['featureAdoption']['items'][number];
+
+// ---------------------------------------------------------------- one dentist's features (GET /v1/admin/users/:id/features)
+
+/** The features one dentist used (all time), most used first, with the last time, plus how their share links did. Needs `users.view`. */
+export interface AdminUserFeaturesResponse {
+  items: Array<{ feature: Feature; uses: number; lastAt: number }>;
+  shareStats: {
+    /** Share links created (the larger of their device's events and the links still on the server). */
+    links: number;
+    /** Different links somebody opened. */
+    opens: number;
+    /** Visits to their links (one per link and browser). */
+    visits: number;
+    /** Visits whose browser went on to create an account. */
+    signups: number;
+  };
+}
