@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => ({
   ensure: vi.fn(async () => undefined),
   run: vi.fn(async (_a: string, _f: { name: string; mime: string; data: Blob }): Promise<{ how: string; hint?: string }> => ({ how: 'downloaded' })),
   toast: vi.fn(),
+  track: vi.fn(async (..._a: unknown[]) => undefined),
 }));
+vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: mocks.track }));
 vi.mock('./exports', async (orig) => ({ ...(await orig<typeof import('./exports')>()), listDriveExports: mocks.list, downloadDriveExport: mocks.download, ensureCaseFolder: mocks.ensure }));
 vi.mock('@/features/export/deliver', async (orig) => ({ ...(await orig<typeof import('@/features/export/deliver')>()), runAction: mocks.run }));
 vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast }));
@@ -192,3 +194,20 @@ describe('Files in Google Drive', () => {
     expect(mocks.list).not.toHaveBeenCalled();
   });
 });
+
+describe('anonymous count: "Files in Google Drive" opened', () => {
+  const draw = (open: boolean) => act(async () => root!.render(<DriveFilesDialog caseId="case-1" open={open} onOpenChange={() => undefined} />));
+
+  it('counts drive_files_open once per opening, and nothing while it is closed', async () => {
+    await render(false);
+    expect(mocks.track).not.toHaveBeenCalled();
+    await draw(true);
+    expect(mocks.track.mock.calls).toEqual([['drive_files_open']]);
+    await draw(true); // a redraw is not another opening
+    expect(mocks.track).toHaveBeenCalledTimes(1);
+    await draw(false);
+    await draw(true);
+    expect(mocks.track).toHaveBeenCalledTimes(2);
+  });
+});
+

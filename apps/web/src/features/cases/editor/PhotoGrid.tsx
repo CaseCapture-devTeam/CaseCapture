@@ -5,6 +5,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { PhotoCategory } from '@/features/specialties/catalog';
 import { PHONE_QUERY, objectUrl, useMediaQuery } from '@/lib/hooks';
 import { cx } from '@/ui/primitives';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { useReorderGesture, type AwayOptions } from '@/ui/useReorderGesture';
 import { PhotoActionsSheet } from './PhotoActionsSheet';
 import { PhotoCard } from './PhotoCard';
@@ -82,7 +83,14 @@ export function PhotoGrid({
   );
   /** The photo whose actions panel is open (phones only). */
   const [openId, setOpenId] = useState<string | null>(null);
-  const select = useCallback((p: PhotoRecord) => setOpenId(p.id), []);
+  const specialty = c.specialty;
+  const select = useCallback(
+    (p: PhotoRecord) => {
+      setOpenId(p.id);
+      void trackFeature('photo_panel', specialty); // anonymous: only that the phone panel was opened
+    },
+    [specialty],
+  );
   const closeSheet = useCallback(() => setOpenId(null), []);
   // A photo that is gone (deleted, or moved to another category) takes its panel with it, and must not bring it back if it returns (Undo).
   useEffect(() => {
@@ -98,6 +106,7 @@ export function PhotoGrid({
     onMove: (from, to, via) => {
       // React re-inserts the moved tile, which drops keyboard focus: it is given back once the new order is drawn.
       if (via === 'key') refocus.current = list[from]?.id ?? null;
+      else if (from !== to) void trackFeature('photo_drag_order', specialty); // a drop that moved the photo; the keyboard is not a drag
       onReorder(from, to);
     },
     describeMove: (pos, total) => t('photos.moved', { pos, total }),

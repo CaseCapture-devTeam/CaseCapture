@@ -5,6 +5,7 @@ import { CloudAlert, LoaderCircle } from 'lucide-react';
 import { Button, Card } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { useSession } from '@/features/auth/session';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { driveAuth, type ConnectIntent, type ConnectOutcome } from './auth';
 import { driveHint, sameEmail } from './account';
 import { afterDriveConnected } from './lifecycle';
@@ -63,8 +64,11 @@ export default function OAuthDrivePage() {
   }, []);
 
   /** Start the backup. `restore`: the dentist asked for their cases in "Your cases are in your Google Drive", so they come in without another question. */
-  const finish = async (email: string | null, returnTo: string, restore: boolean) => {
+  const finish = async (email: string | null, returnTo: string, restore: boolean, mirror = restore) => {
     await afterDriveConnected(email, { restore });
+    // Anonymous counts: a connection finished; and, when it came from "Your cases are in your Google Drive", that this was a second device joining.
+    void trackFeature('drive_connect');
+    if (mirror) void trackFeature('drive_mirror_join');
     toast(t('drive.oauth.done'), { tone: 'ok' });
     nav(returnTo, { replace: true });
   };
@@ -82,7 +86,7 @@ export default function OAuthDrivePage() {
   /** "Keep {{email}}": this account counts from now on (the connection tells the account the new e-mail). */
   const keepEmail = async (w: WrongAccount) => {
     try {
-      await finish(w.email, w.returnTo, false);
+      await finish(w.email, w.returnTo, false, w.intent === 'mirror');
     } catch {
       setView({ kind: 'error', code: 'unknown' });
     }

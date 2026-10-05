@@ -18,6 +18,7 @@ import { saveAllToFolder } from '@/features/export/generate';
 import type { StoryFile } from '@/features/export/stories/makeStories';
 import { Button, Card, SectionTitle } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
+import { trackFeature } from '@/features/sync/caseEvents';
 
 /** "Jane_story_cover.png" -> "Jane_stories.zip" */
 export function storiesZipName(stories: readonly StoryFile[]): string {
@@ -91,7 +92,12 @@ export function StoryResults({ stories, onShared, env }: { stories: StoryFile[];
     }
   };
 
-  const share = () => run(() => shareFiles(stories, env));
+  const share = () =>
+    run(async () => {
+      const r = await shareFiles(stories, env);
+      if (r.how === 'shared') void trackFeature('export_share_sheet');
+      return r;
+    });
   const downloadAll = () =>
     run(async () => {
       const file = zip ?? (await zipFiles(stories, storiesZipName(stories)));

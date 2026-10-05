@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { useReferral } from './store';
 
 /**
@@ -14,6 +15,7 @@ export const useInviteDialog = create<{ open: boolean; set: (open: boolean) => v
 /** Open the pop-up and fetch fresh numbers (invited, joined, rewards this month). */
 export function openInviteDialog(): void {
   useInviteDialog.getState().set(true);
+  void trackFeature('invite_open'); // anonymous: only that the pop-up was opened
   void useReferral.getState().load();
 }
 

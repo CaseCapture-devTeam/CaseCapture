@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Gift, Trophy, UserPlus } from 'lucide-react';
 import { cx } from '@/ui/primitives';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { GiftHistoryDialog } from './GiftHistoryDialog';
 import { HeroAction } from './HeroAction';
 import { MedalsDialog } from './MedalsDialog';
@@ -96,7 +97,10 @@ export function NextRewardCard({
       {model.badges && (
         <div className={cx('flex items-center justify-between gap-3', (texts || model.streak || model.weekly) && 'border-t border-white/20 pt-3')}>
           <MedalRow medals={model.badges} shine={glow ? shineMedal : null} />
-          <HeroAction testId="medals-see-all" onClick={() => setMedalsOpen(true)} ariaLabel={`${t('rewards.medals.seeAll')}: ${t('rewards.medals.title')}`}>
+          <HeroAction testId="medals-see-all" onClick={() => {
+              void trackFeature('rewards_open');
+              setMedalsOpen(true);
+            }} ariaLabel={`${t('rewards.medals.seeAll')}: ${t('rewards.medals.title')}`}>
             {t('rewards.medals.seeAll')}
           </HeroAction>
         </div>
@@ -107,7 +111,10 @@ export function NextRewardCard({
           type="button"
           data-testid="gifts-earned"
           aria-haspopup="dialog"
-          onClick={() => setGiftsOpen(true)}
+          onClick={() => {
+            void trackFeature('rewards_gifts_open');
+            setGiftsOpen(true);
+          }}
           className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-1 text-start text-[13px] font-medium leading-snug hover:bg-white/10"
         >
           <span className="flex min-w-0 items-center gap-1.5">

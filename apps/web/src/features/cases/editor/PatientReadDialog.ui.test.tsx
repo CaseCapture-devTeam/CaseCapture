@@ -286,6 +286,9 @@ describe('the review', () => {
     expect(patient()).toMatchObject({ name: 'John A Smith', dob: '12-03-1990', gender: 'Male' });
     expect(onClose).toHaveBeenCalled();
     expect(mocks.track).toHaveBeenCalledWith('ocr', 'endo');
+    // counted once each, as its own feature, with the specialty only
+    expect(mocks.track.mock.calls.filter((a) => (a as unknown[])[0] === 'patient_read')).toEqual([['patient_read', 'endo']]);
+    expect(mocks.track.mock.calls.filter((a) => (a as unknown[])[0] === 'ocr')).toHaveLength(1);
     const toastText = document.body.textContent ?? '';
     expect(toastText).toContain(`Filled: ${tx('patient.name')}, ${tx('patient.dob')}, ${tx('patient.gender')}`);
     // one change in the editor's history

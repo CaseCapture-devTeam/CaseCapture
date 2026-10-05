@@ -17,6 +17,7 @@ import {
 import { saveAllToFolder, type GeneratedFile } from '@/features/export/generate';
 import { Button, Card, IconButton, SectionTitle, cx } from '@/ui/primitives';
 import { Menu, type MenuItem } from '@/ui/overlays';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { ExportInviteLine } from './ExportInvite';
 import { HtmlViewer } from './HtmlViewer';
 
@@ -99,6 +100,8 @@ export function ExportResults({ files, c, drive, onDelivered, restored, stale, m
     }
     setBusy(f.format);
     const r = await runAction(action, f, env);
+    // The phone's share sheet really took the file (a cancel or a download fallback is not counted); the check page has no case.
+    if (action === 'share' && r.how === 'shared' && c) void trackFeature('export_share_sheet', c.specialty);
     if (alive.current) setBusy(null);
     say(f.format, r);
   };

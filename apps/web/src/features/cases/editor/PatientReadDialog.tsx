@@ -243,6 +243,7 @@ export default function PatientReadDialog({ open, onClose, reader = readPatient,
       Object.assign(d.patient, patch);
     });
     void trackFeature('ocr', now.specialty);
+    void trackFeature('patient_read', now.specialty);
     toast(t('patientRead.filled', { fields: ticked.map((f) => t(LABEL[f])).join(', ') }), {
       action: {
         label: t('common.undo'),

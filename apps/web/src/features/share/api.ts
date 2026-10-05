@@ -1,4 +1,4 @@
-import { SHARE_ID_RE, type CreateShareResponse, type ListSharesResponse, type ShareDto } from '@casecapture/shared';
+import { SHARE_ID_RE, type CreateShareResponse, type ListSharesResponse, type ShareBeaconBody, type ShareDto } from '@casecapture/shared';
 import { authedCall, authedFile, isApiError, toApiError } from '@/features/auth/api';
 
 /**
@@ -61,4 +61,45 @@ export async function fetchPublicShare(id: string): Promise<Uint8Array | 'gone'>
   if (res.status === 404) return 'gone';
   if (!res.ok) throw await toApiError(res);
   return new Uint8Array(await res.arrayBuffer());
+}
+
+/**
+ * "Somebody opened this link": the anonymous visit id of this browser (see visit.ts), once per page view. Nothing else is sent: no key, no page. Any
+ * failure is ignored (a visit that could not be counted must never get in the reader's way).
+ */
+export async function postShareVisit(id: string, visitor: string): Promise<void> {
+  if (!SHARE_ID_RE.test(id)) return;
+  try {
+    await fetch(`/v1/public/share/${id}/visit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visitor }),
+      cache: 'no-store',
+      credentials: 'omit',
+      keepalive: true,
+    });
+  } catch {
+    /* offline or blocked: the visit is simply not counted */
+  }
+}
+
+/**
+ * The progress of a visit (seconds on the page, furthest scroll, a tapped button). `navigator.sendBeacon` survives a closing tab; where it is missing
+ * or refuses, a `keepalive` request does the same job. The body is plain text holding the JSON, which the server accepts for exactly this reason.
+ * Fire and forget: never throws, never waits.
+ */
+export function sendShareBeacon(id: string, body: ShareBeaconBody): void {
+  if (!SHARE_ID_RE.test(id)) return;
+  const url = `/v1/public/share/${id}/beacon`;
+  const json = JSON.stringify(body);
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function' && navigator.sendBeacon(url, json)) return;
+  } catch {
+    /* fall through to fetch */
+  }
+  try {
+    void fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: json, cache: 'no-store', credentials: 'omit', keepalive: true }).catch(() => undefined);
+  } catch {
+    /* nothing more to try */
+  }
 }

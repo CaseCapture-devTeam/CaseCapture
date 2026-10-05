@@ -7,6 +7,7 @@ import { kvGet } from '@/storage/db';
 import { useSettings } from '@/app/stores';
 import { SEEN_STORY_VERSION_KEY, WHATS_NEW_SCENE, whatsNewDecision } from './logic';
 import { markWhatsNewSeen } from './autoShow';
+import { trackFeature } from '@/features/sync/caseEvents';
 
 /**
  * The one-time "See what's new" chip under the Home box: a quiet pill that opens the story at the scenes added since the dentist last watched it
@@ -33,7 +34,10 @@ export function WhatsNewChip({ caseCount }: { caseCount: number | null }) {
     <div data-testid="whats-new" className="mt-3 flex h-11 w-fit max-w-full items-center rounded-full border border-line bg-surface text-ink-2 shadow-sm">
       <Link
         to={`/how-it-works?scene=${WHATS_NEW_SCENE}`}
-        onClick={dismiss}
+        onClick={() => {
+          void trackFeature('how_it_works_whats_new');
+          dismiss();
+        }}
         className="inline-flex h-full min-w-0 items-center gap-2 rounded-full ps-4 pe-2 text-[14px] font-semibold text-ink transition-colors duration-150 hover:bg-surface-2"
       >
         <Sparkles className="size-4 shrink-0 text-accent-text" aria-hidden />

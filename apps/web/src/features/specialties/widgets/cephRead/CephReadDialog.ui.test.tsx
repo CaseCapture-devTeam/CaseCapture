@@ -14,6 +14,8 @@ import { CephReadDialog, type CephReadDialogProps } from './CephReadDialog';
 import { $, $$, button, click, flush, mount, setupDom, typeInto, unmount } from '../ui.testkit';
 import { ROW_BOX, fakeDoc, fakeRaster, fakeReader, parseOf, reading, type FakeReader } from './testkit';
 
+const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
+vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: track }));
 const loadFullPhotoBlob = vi.hoisted(() => vi.fn(async (_id: string, p: { blob: Blob }) => p.blob));
 vi.mock('../cephPhotos', () => ({ loadFullPhotoBlob }));
 
@@ -723,6 +725,17 @@ describe('Apply, closing and language', () => {
     await flush(10);
     expect(applied).toEqual([{ sna: 84.5, snb: 79.2, impa: 95 }]);
     expect($('[role="dialog"][data-state="open"]')).toBeNull();
+  });
+
+  it('counts ceph_read once when Fill is pressed (feature and specialty only), and nothing before that', async () => {
+    track.mockClear();
+    const fake = fakeReader({ docs: [fakeDoc('pdf')], parses: [RULE_PARSE()] });
+    mount(<Host fake={fake} current={{ fma: 28 }} />);
+    await pickFile();
+    expect(track).not.toHaveBeenCalled();
+    click(button(/^Fill /)!);
+    await flush(10);
+    expect(track.mock.calls).toEqual([['ceph_read', 'ortho']]);
   });
 
   it('closing the dialog frees every opened document and its strips; reopening starts from the picker', async () => {

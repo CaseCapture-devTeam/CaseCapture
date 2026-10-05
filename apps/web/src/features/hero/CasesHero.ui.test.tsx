@@ -18,6 +18,9 @@ import { useNewCase } from '@/features/cases/newCase';
 import { useSettings } from '@/app/stores';
 import { FULL_VIEWBOX, ICON_PATHS } from '@/ui/brandPaths';
 import { weekKey, WEEKS_KEY } from '@/features/engagement/weekStreak';
+const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
+vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: track }));
+
 import { CasesHero } from './CasesHero';
 import { QUEUED_PLAN_KEY } from './queuedPlan';
 import { dayKey, INVITE_NUDGE_KEY, SHOW_SMART_LINE } from './smartLine';
@@ -127,6 +130,7 @@ beforeEach(async () => {
   await openUserDb(userId);
   sessionStorage.clear();
   showNew.mockClear();
+  track.mockClear();
   where = '';
   useNewCase.setState({ show: showNew });
   useSettings.setState({ doctor: '' });
@@ -3300,3 +3304,61 @@ describe('Recharge: reduced motion (index.css)', () => {
     expect(indexCss).toMatch(/\.recharge-glow::before\s*\{[^}]*box-shadow:\s*0 0 14px 1px var\(--reward-glow\)/);
   });
 });
+
+describe('CasesHero: anonymous counts (the feature name only)', () => {
+  const counted = (feature: string) => track.mock.calls.filter((a) => (a as unknown[])[0] === feature).length;
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+
+  it('recharge_tap: the wide Recharge button counts once per tap, and so does the "nothing next" notice', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 0 });
+    await render();
+    await act(async () => $('[data-testid="balance-add"]')!.click());
+    expect(counted('recharge_tap')).toBe(1);
+    await act(async () => $('[data-testid="notice-add"]')!.click());
+    expect(counted('recharge_tap')).toBe(2);
+    expect(track.mock.calls.every((a) => (a as unknown[]).length === 1)).toBe(true); // no specialty, nothing else
+  });
+
+  it('recharge_tap: the phone Recharge button counts too; drawing the box counts nothing', async () => {
+    mockPhone(true);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    expect(counted('recharge_tap')).toBe(0);
+    await act(async () => $('[data-testid="balance-add"]')!.click());
+    expect(counted('recharge_tap')).toBe(1);
+  });
+
+  it('rewards_open: tapping the phone accordion open counts; closing it does not; reopening counts again', async () => {
+    mockPhone(true);
+    await kvSet(REWARDS_OPEN_KEY, false);
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
+    await render();
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect(counted('rewards_open')).toBe(0);
+    await act(async () => $('[data-testid="rewards-toggle"]')!.click());
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect(counted('rewards_open')).toBe(1);
+    await act(async () => $('[data-testid="rewards-toggle"]')!.click());
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect(counted('rewards_open')).toBe(1);
+    await act(async () => $('[data-testid="rewards-toggle"]')!.click());
+    expect(counted('rewards_open')).toBe(2);
+  });
+
+  it('rewards_open: "See all" medals counts; rewards_gifts_open: the gifts line counts', async () => {
+    setup({ plan: { limit: 5, used: 1 }, level: { ...SILVER, cases: 26, id: 'silver' } });
+    const wallet = { balance: 6000, negative: false, pricePerCase: 500, casesLeft: 12, giftsEarned: 4, enabled: true, minTopup: 5000, topupAmounts: [], tiers: [], level: SILVER, currency: 'EGP', ledger: [] } as WalletResponse;
+    useBilling.setState({ wallet });
+    await render();
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect(counted('rewards_open') + counted('rewards_gifts_open')).toBe(0);
+    await act(async () => $('[data-testid="medals-see-all"]')!.click());
+    expect(counted('rewards_open')).toBe(1);
+    expect(counted('rewards_gifts_open')).toBe(0);
+    await act(async () => $('[data-testid="gifts-earned"]')!.click());
+    expect(counted('rewards_gifts_open')).toBe(1);
+  });
+});
+

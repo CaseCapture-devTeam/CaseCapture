@@ -1,12 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Link2Off, LoaderCircle, Lock, ShieldAlert, WifiOff } from 'lucide-react';
-import { SHARE_ID_RE } from '@casecapture/shared';
+import { SHARE_ID_RE, type ShareCta } from '@casecapture/shared';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, cx } from '@/ui/primitives';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, decryptHtml, hasWebCrypto, importKey } from './crypto';
-import { fetchPublicShare } from './api';
+import { fetchPublicShare, postShareVisit, sendShareBeacon } from './api';
+import { BEACON_EVERY_MS, beaconBody, getVisitorId, injectScrollProbe, scrollFromMessage } from './visit';
 
 /** A page that was opened stays readable for this long after, even when the link has died in the meantime (a refresh, a return from another app). */
 export const SHARE_VIEW_KEEP_MS = 24 * 60 * 60 * 1000;
@@ -70,6 +71,83 @@ function open(id: string, keyB64: string): Promise<View> {
   return p;
 }
 
+/**
+ * Counts the visit of a person who opened a link and shows what they did, anonymously (see visit.ts): ONE "opened" call when the page is shown, then
+ * a progress beacon every 15 seconds while the tab is on screen and again whenever it is hidden or left. A beacon holds only the browser's random
+ * visit id, the seconds the tab was visible (the clock stops while it is hidden), the furthest scroll the frame reported and, when a button was
+ * tapped, which one. Never the key, never the page. `tapped` sends the beacon NOW (before the browser moves on), for the two sign-up buttons.
+ */
+function useVisitMeter(id: string, ready: boolean, frame: RefObject<HTMLIFrameElement | null>): { tapped: (cta: ShareCta) => void } {
+  const m = useRef({ visitor: '', visibleMs: 0, since: null as number | null, scroll: 0, last: '' });
+  /** The link whose visit was already announced (a ref, so React's second run of the effect in development does not announce it twice). */
+  const announced = useRef<string | null>(null);
+  const send = useRef<(cta?: ShareCta) => void>(() => undefined);
+
+  useEffect(() => {
+    if (!ready) return;
+    const s = m.current;
+    s.visitor = getVisitorId();
+    s.visibleMs = 0;
+    s.scroll = 0;
+    s.last = '';
+    s.since = document.hidden ? null : Date.now();
+    if (announced.current !== id) {
+      announced.current = id;
+      void postShareVisit(id, s.visitor);
+    }
+    const seconds = () => Math.floor((s.visibleMs + (s.since !== null ? Date.now() - s.since : 0)) / 1000);
+    const flush = (cta?: ShareCta) => {
+      const body = beaconBody(s.visitor, seconds(), s.scroll, cta);
+      const key = JSON.stringify(body);
+      if (!cta && key === s.last) return; // nothing new since the last one (hidden and pagehide often arrive together)
+      s.last = key;
+      sendShareBeacon(id, body);
+    };
+    send.current = flush;
+    const pause = () => {
+      if (s.since !== null) {
+        s.visibleMs += Date.now() - s.since;
+        s.since = null;
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        pause();
+        flush();
+      } else if (s.since === null) s.since = Date.now();
+    };
+    const onPageHide = () => {
+      pause();
+      flush();
+    };
+    const onPageShow = () => {
+      if (!document.hidden && s.since === null) s.since = Date.now();
+    };
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow) return; // only our own frame
+      const pct = scrollFromMessage(e.data);
+      if (pct !== null && pct > s.scroll) s.scroll = pct;
+    };
+    const timer = window.setInterval(() => {
+      if (!document.hidden) flush();
+    }, BEACON_EVERY_MS);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('message', onMessage);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('message', onMessage);
+      send.current = () => undefined;
+    };
+  }, [id, ready, frame]);
+
+  return { tapped: (cta) => send.current(cta) };
+}
+
 const linkBtn = (variant: 'primary' | 'quiet') =>
   cx(
     'inline-flex h-11 shrink-0 select-none items-center justify-center whitespace-nowrap rounded-[10px] px-4 text-sm font-semibold',
@@ -102,6 +180,9 @@ export default function SharePage() {
   const key = hash.replace(/^#/, '');
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const meter = useVisitMeter(id, view.kind === 'ready', frame);
+  const probed = useMemo(() => (view.kind === 'ready' ? injectScrollProbe(view.html) : ''), [view]);
 
   // The tab says what this is, never who the patient is; search engines are asked to keep the page out.
   useEffect(() => {
@@ -140,10 +221,10 @@ export default function SharePage() {
         <div className="mx-auto flex min-h-14 w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
           <BrandLogo variant="full" className="h-7 w-auto" />
           <div className="ms-auto flex items-center gap-1.5 sm:order-last">
-            <Link to="/login" className={linkBtn('quiet')}>
+            <Link to="/login" className={linkBtn('quiet')} onClick={() => meter.tapped('login')}>
               {t('share.page.login')}
             </Link>
-            <Link to="/register?src=share" className={linkBtn('primary')}>
+            <Link to="/register?src=share" className={linkBtn('primary')} onClick={() => meter.tapped('signup')}>
               {t('share.page.cta')}
             </Link>
           </div>
@@ -172,7 +253,7 @@ export default function SharePage() {
       {view.kind === 'gone' && <StateScreen icon={<Link2Off className="size-7" aria-hidden />} title={t('share.page.goneTitle')} body={t('share.page.goneBody')} />}
       {view.kind === 'badKey' && <StateScreen icon={<Lock className="size-7" aria-hidden />} title={t('share.page.badKeyTitle')} body={t('share.page.badKeyBody')} />}
       {/* allow-popups: the "Made with CaseCapture" link inside the page opens a new tab; the page still cannot reach this app or its origin. */}
-      {view.kind === 'ready' && <iframe title={t('share.page.frame')} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={view.html} className="min-h-0 w-full flex-1 border-0 bg-white" />}
+      {view.kind === 'ready' && <iframe ref={frame} title={t('share.page.frame')} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={probed} className="min-h-0 w-full flex-1 border-0 bg-white" />}
     </div>
   );
 }

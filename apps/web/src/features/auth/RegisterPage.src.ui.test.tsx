@@ -88,3 +88,39 @@ describe('Register page: where the sign-up started (?src=)', () => {
     expect(sessionStorage.getItem('cc.src')).toBe('share');
   });
 });
+
+describe('Register page: the anonymous visit id from a shared page', () => {
+  const VISITOR = 'AbCdEfGhIjKlMnOpQrStUv';
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('sends the visit id this browser kept (share.visitor) next to src, and nowhere else in the body', async () => {
+    localStorage.setItem('share.visitor', VISITOR);
+    await open('?src=share');
+    await fillAndSubmit();
+    const body = reg.register.mock.calls[0]![0] as Record<string, unknown>;
+    expect(body).toMatchObject({ email: 'sara@example.com', src: 'share', visitor: VISITOR });
+    expect(Object.keys(body).sort()).toEqual(['email', 'name', 'password', 'phone', 'src', 'visitor']);
+  });
+
+  it('sends it even without ?src= (the browser may have come back later), together with an invite code', async () => {
+    localStorage.setItem('share.visitor', VISITOR);
+    await open('?ref=ACDEF34');
+    await fillAndSubmit();
+    expect(reg.register.mock.calls[0]![0]).toMatchObject({ ref: 'ACDEF34', visitor: VISITOR });
+  });
+
+  it('sends nothing when there is none, or when what is stored is not a visit id', async () => {
+    await open('');
+    await fillAndSubmit();
+    expect(reg.register.mock.calls[0]![0]).not.toHaveProperty('visitor');
+    act(() => root?.unmount());
+    host?.remove();
+    reg.register.mockClear();
+    localStorage.setItem('share.visitor', 'not a valid id!');
+    await open('');
+    await fillAndSubmit();
+    expect(reg.register.mock.calls[0]![0]).not.toHaveProperty('visitor');
+  });
+});
+

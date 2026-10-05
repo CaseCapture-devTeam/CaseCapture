@@ -60,7 +60,11 @@ export interface SessionDeps {
   delay: number;
   now: () => number;
   track: (specialty: string) => void;
+  /** A saved change, counted at most once per `EDIT_COUNT_EVERY_MS` (autosave writes after every pause in typing, which must not flood the counts). */
+  trackEdit?: (specialty: string) => void;
 }
+
+export const EDIT_COUNT_EVERY_MS = 60_000;
 
 /** What counts as "the same kind of edit": the length of every list. Typing inside an item keeps it; adding or removing does not. */
 function shapeOf(d: DraftSpecialty): string {
@@ -114,6 +118,7 @@ export function createTemplateSession(deps: SessionDeps) {
   let inflight: Promise<boolean> | null = null;
   let last = { shape: '', at: 0 };
   let tracked = false;
+  let lastEditCountedAt = Number.NEGATIVE_INFINITY;
   let openSeq = 0;
 
   const clearTimer = () => {
@@ -240,6 +245,11 @@ export function createTemplateSession(deps: SessionDeps) {
               tracked = true;
               deps.track(id);
             }
+            const at = deps.now();
+            if (deps.trackEdit && at - lastEditCountedAt >= EDIT_COUNT_EVERY_MS) {
+              lastEditCountedAt = at;
+              deps.trackEdit(id);
+            }
             return true;
           } catch (e) {
             console.error(e);
@@ -260,6 +270,7 @@ export const useTemplateSession = createTemplateSession({
   now: () => Date.now(),
   // Anonymous: only that the feature was used, with the specialty id. Once per editing session.
   track: (specialty) => void trackFeature('specialty_template', specialty),
+  trackEdit: (specialty) => void trackFeature('template_edit', specialty),
 });
 
 if (typeof window !== 'undefined') {

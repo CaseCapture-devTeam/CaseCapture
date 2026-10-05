@@ -15,7 +15,8 @@ vi.mock('@/features/photos/service', async (orig) => ({ ...(await orig<typeof im
 vi.mock('@/features/photos/editor/EditorDialog', () => ({ default: () => null }));
 vi.mock('@/features/photos/editor/BeforeAfterDialog', () => ({ default: () => null }));
 vi.mock('@/lib/hooks', async (orig) => ({ ...(await orig<typeof import('@/lib/hooks')>()), objectUrl: (b?: { size: number }) => (b ? `blob:${b.size}` : undefined) }));
-vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(), trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
+const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
+vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: track, trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
 
 const pic = (size: number) => ({ size, type: 'image/jpeg' }) as unknown as Blob;
 const cats = photoCategoriesFor(getSpecialty('endo'));
@@ -53,6 +54,7 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(async () => {
+  track.mockClear();
   await i18n.changeLanguage('en');
   svc.reorderPhotos.mockClear();
   refresh.mockClear();
@@ -254,3 +256,33 @@ describe('reorder by hold and drag', () => {
     expect(document.body.querySelector('[aria-live="polite"]')!.textContent).toBe('تم النقل إلى الموضع 2 من 3');
   });
 });
+
+describe('anonymous count: photo_drag_order', () => {
+  const dragged = () => track.mock.calls.filter((a) => (a as unknown[])[0] === 'photo_drag_order');
+
+  it('a drop that reorders counts once, with the specialty; the pick-up and the move before the drop count nothing', async () => {
+    await show(mixed());
+    ptr(handle(0), 'pointerdown', 50, 50);
+    ptr(window, 'pointermove', 560, 60);
+    expect(dragged()).toHaveLength(0);
+    ptr(window, 'pointerup', 560, 60);
+    await settle();
+    expect(dragged()).toEqual([['photo_drag_order', 'endo']]);
+  });
+
+  it('Escape, a plain tap and the keyboard (Alt+Arrow) count nothing', async () => {
+    await show(mixed());
+    ptr(handle(0), 'pointerdown', 50, 50);
+    ptr(window, 'pointermove', 560, 60);
+    await key(window, 'Escape');
+    ptr(window, 'pointerup', 560, 60);
+    ptr(handle(1), 'pointerdown', 50, 50);
+    ptr(window, 'pointerup', 50, 50);
+    main(0).focus();
+    await key(main(0), 'ArrowRight', { altKey: true });
+    await settle();
+    expect(svc.reorderPhotos).toHaveBeenCalled(); // the keyboard move really happened
+    expect(dragged()).toHaveLength(0);
+  });
+});
+

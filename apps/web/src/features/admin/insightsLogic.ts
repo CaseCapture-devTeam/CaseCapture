@@ -1,4 +1,4 @@
-import { INSIGHT_RANGES, isWhatsappOnlyBuiltin, type InsightRange, type OpportunityId, type Permission } from '@casecapture/shared';
+import { INSIGHT_RANGES, isWhatsappOnlyBuiltin, type InsightRange, type InsightsFeatureAdoption, type OpportunityId, type Permission, type ShareFunnel } from '@casecapture/shared';
 
 /** Small pure helpers for the Insights page (no React), so they are easy to test. */
 
@@ -83,3 +83,34 @@ export const piastersToPounds = (piasters: number): number => Math.round(piaster
 
 /** The most a ranked list shows before the rest is left out (governorates are 28 values; the top ones are what matter). */
 export const TOP_N = 10;
+
+/* ------------------------------ share links and feature adoption ------------------------------ */
+
+export const SHARE_STEP_IDS = ['linksCreated', 'linksOpened', 'visits', 'ctaSignup', 'signedUp', 'firstCase', 'paid'] as const;
+export type ShareStepId = (typeof SHARE_STEP_IDS)[number];
+
+/** The seven steps of the share-link funnel, in order, with the number each one has. */
+export function shareSteps(f: ShareFunnel): Array<{ id: ShareStepId; count: number }> {
+  return SHARE_STEP_IDS.map((id) => ({ id, count: id === 'ctaSignup' ? f.ctaSignup : f[id] }));
+}
+
+/** Nothing happened with share links in either period: no links made and nobody visited. */
+export const shareIsEmpty = (f: ShareFunnel & { prev: ShareFunnel }): boolean => f.linksCreated === 0 && f.visits === 0 && f.prev.linksCreated === 0 && f.prev.visits === 0;
+
+/** Share of the step before, 0..1 (null for the first step or when the step before is 0). May pass 1: one link has many visits. */
+export const stepShare = (count: number, before: number | undefined): number | null => (before === undefined || before <= 0 ? null : count / before);
+
+/** Total visits of a funnel as a share of 0..100 for each scroll bucket (the four buckets add up to the visits). */
+export const scrollShare = (count: number, visits: number): number => (visits > 0 ? Math.round((count / visits) * 100) : 0);
+
+/** A feature that nobody used in either period (hidden until "Show unused"). */
+export const isUnusedFeature = (f: Pick<InsightsFeatureAdoption, 'uses' | 'prevUses' | 'dentists' | 'prevDentists'>): boolean => f.uses === 0 && f.prevUses === 0 && f.dentists === 0 && f.prevDentists === 0;
+
+/** "1 min 20 s" pieces for a number of seconds. */
+export function splitSeconds(total: number): { m: number; s: number } {
+  const t = Math.max(0, Math.round(total));
+  return { m: Math.floor(t / 60), s: t % 60 };
+}
+
+/** How many features the bar chart shows. */
+export const TOP_FEATURES = 8;

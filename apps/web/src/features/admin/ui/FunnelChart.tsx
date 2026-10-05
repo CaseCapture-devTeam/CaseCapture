@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cx } from '@/ui/primitives';
 import { formatNumber, formatPercent } from '../format';
@@ -12,13 +12,30 @@ export interface FunnelStep {
   ofPrevious: number | null;
   /** Share of everyone at the top of the funnel, 0..1. */
   ofStart: number | null;
+  /** Extra content on the step's last line (the share funnel puts its change against the previous period here). */
+  note?: ReactNode;
 }
 
 /**
  * A funnel drawn with plain SVG: one centred bar per step, narrower as people drop out. Every step writes its count and its
  * percentages next to the bar (colour and width are never the only signal); a hidden table repeats the numbers.
  */
-export function FunnelChart({ steps, title, description, lang, className }: { steps: FunnelStep[]; title: string; description?: string; lang: string; className?: string }) {
+export function FunnelChart({
+  steps,
+  title,
+  description,
+  lang,
+  className,
+  showStart = true,
+}: {
+  steps: FunnelStep[];
+  title: string;
+  description?: string;
+  lang: string;
+  className?: string;
+  /** Write each step as a share of the top step too (a funnel whose steps count different things leaves this out). */
+  showStart?: boolean;
+}) {
   const { t } = useTranslation();
   const uid = useId();
   const top = steps[0]?.count ?? 0;
@@ -51,8 +68,9 @@ export function FunnelChart({ steps, title, description, lang, className }: { st
               <rect x={(100 - barPercent(step.count, top)) / 2} y="0" width={barPercent(step.count, top)} height="14" fill="var(--chart-1)" />
             </svg>
             <div className="mt-1 flex flex-wrap gap-x-3 text-[12.5px] text-ink-3 tnum">
-              <span>{t('console.insights.chart.ofStart', { percent: pct(step.ofStart) })}</span>
+              {showStart && <span>{t('console.insights.chart.ofStart', { percent: pct(step.ofStart) })}</span>}
               {i > 0 && <span>{t('console.insights.chart.ofPrevious', { percent: pct(step.ofPrevious) })}</span>}
+              {step.note}
             </div>
           </li>
         ))}
@@ -63,7 +81,7 @@ export function FunnelChart({ steps, title, description, lang, className }: { st
           <tr>
             <th scope="col">{t('console.insights.chart.stepColumn')}</th>
             <th scope="col">{t('console.insights.chart.valueColumn')}</th>
-            <th scope="col">{t('console.insights.chart.ofStartColumn')}</th>
+            {showStart && <th scope="col">{t('console.insights.chart.ofStartColumn')}</th>}
             <th scope="col">{t('console.insights.chart.ofPreviousColumn')}</th>
           </tr>
         </thead>
@@ -72,7 +90,7 @@ export function FunnelChart({ steps, title, description, lang, className }: { st
             <tr key={step.key}>
               <th scope="row">{step.label}</th>
               <td>{formatNumber(step.count, lang)}</td>
-              <td>{pct(step.ofStart)}</td>
+              {showStart && <td>{pct(step.ofStart)}</td>}
               <td>{i === 0 ? '—' : pct(step.ofPrevious)}</td>
             </tr>
           ))}

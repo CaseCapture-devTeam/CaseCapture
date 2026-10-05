@@ -516,3 +516,50 @@ describe('Share a link in Arabic', () => {
     }
   });
 });
+
+describe('Share a link: anonymous counts (feature, specialty only)', () => {
+  const calls = (feature: string) => mocks.track.mock.calls.filter((a) => (a as unknown[])[0] === feature);
+
+  it('counts "share dialog opened" once per opening, with the specialty', async () => {
+    await render();
+    expect(calls('share_link_open')).toEqual([['share_link_open', 'endo']]);
+    await settle();
+    expect(calls('share_link_open')).toHaveLength(1);
+  });
+
+  it('counts nothing while the dialog is closed', async () => {
+    await render(false);
+    expect(calls('share_link_open')).toHaveLength(0);
+  });
+
+  it('counts each tap on Copy once, and each tap on WhatsApp once', async () => {
+    await render();
+    await click(create());
+    await settle();
+    await click(btn('Copy'));
+    expect(calls('share_link_copy')).toEqual([['share_link_copy', 'endo']]);
+    await click(btn('Copy'));
+    expect(calls('share_link_copy')).toHaveLength(2);
+    expect(calls('share_link_whatsapp')).toHaveLength(0);
+    await click(q('[data-testid="share-whatsapp"]'));
+    expect(calls('share_link_whatsapp')).toEqual([['share_link_whatsapp', 'endo']]);
+  });
+
+  it('counts the phone share sheet once when it took the link, not when it was closed', async () => {
+    const share = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    try {
+      await render();
+      await click(create());
+      await settle();
+      await click(btn('Share'));
+      expect(calls('export_share_sheet')).toEqual([['export_share_sheet', 'endo']]);
+      share.mockRejectedValueOnce(new DOMException('closed', 'AbortError'));
+      await click(btn('Share'));
+      expect(calls('export_share_sheet')).toHaveLength(1);
+    } finally {
+      delete (navigator as { share?: unknown }).share;
+    }
+  });
+});
+

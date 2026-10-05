@@ -23,6 +23,7 @@ import type { CephReader, CephStep, CephSurvey } from '@/features/photos/ceph/ty
 import type { ReadDoc } from '@/features/reader/types';
 import { Button } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { loadFullPhotoBlob } from '../cephPhotos';
 import { formatNumber, type Lang } from '../schema';
 import { CropStep } from './CropStep';
@@ -367,6 +368,7 @@ export function CephReadDialog({ open, onOpenChange, current, keys = CEPH_KEYS, 
   const apply = () => {
     if (phase.name !== 'review' || count === 0) return;
     onApply(applicable);
+    void trackFeature('ceph_read', specialty);
     onOpenChange(false);
   };
 

@@ -13,6 +13,8 @@ vi.mock('./auth', () => ({ driveAuth: { completeConnect: (s: string) => complete
 vi.mock('./lifecycle', () => ({ afterDriveConnected: (e: string | null, o?: { restore?: boolean }) => afterDriveConnected(e, o) }));
 const toast = vi.hoisted(() => vi.fn());
 vi.mock('@/ui/overlays', () => ({ toast }));
+const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
+vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: track }));
 
 import { useSession } from '@/features/auth/session';
 import { useDrive } from './store';
@@ -54,6 +56,7 @@ beforeEach(async () => {
   useDrive.setState({ connect: connectAgain as never });
   useSession.setState({ user: { id: 'u1', driveConnectedAt: null, driveAccountHint: null } as never });
   toast.mockClear();
+  track.mockClear();
   window.history.replaceState(null, '', '/oauth/drive?code=SECRET-CODE&state=abc');
 });
 afterEach(async () => {
@@ -204,5 +207,33 @@ describe('/oauth/drive: the Google account of the cases', () => {
     completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/', email: null, intent: null });
     await render();
     expect(afterDriveConnected).toHaveBeenCalledTimes(1);
+  });
+  it('counts drive_connect once when an ordinary connection finishes (and not drive_mirror_join)', async () => {
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/settings/data', email: 'dr@example.com', intent: null });
+    await render();
+    expect(track.mock.calls).toEqual([['drive_connect']]);
+  });
+
+  it('counts drive_connect AND drive_mirror_join once each when the connection came from "Your cases are in your Google Drive"', async () => {
+    accountWithHint();
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/', email: 'cases@example.com', intent: 'mirror' });
+    await render();
+    expect(track.mock.calls).toEqual([['drive_connect'], ['drive_mirror_join']]);
+  });
+
+  it('counts nothing for a connection that did not finish, or while the different-account question is open', async () => {
+    completeConnect.mockResolvedValue({ kind: 'denied' });
+    await render();
+    expect(track).not.toHaveBeenCalled();
+    await act(async () => root!.unmount());
+    host!.remove();
+    accountWithHint();
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/cases', email: 'other@gmail.com', intent: 'mirror' });
+    window.history.replaceState(null, '', '/oauth/drive?code=SECRET-CODE&state=abc');
+    await render();
+    expect(track).not.toHaveBeenCalled();
+    await act(async () => button('Keep other@gmail.com').click());
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(track.mock.calls).toEqual([['drive_connect'], ['drive_mirror_join']]);
   });
 });

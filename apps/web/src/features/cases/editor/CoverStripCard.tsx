@@ -9,6 +9,7 @@ import { PhotoPickerDialog } from '@/features/photos/PhotoPickerDialog';
 import { PendingBadge } from '@/features/drive/PendingPhotos';
 import { Button, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
+import { trackFeature } from '@/features/sync/caseEvents';
 import { objectUrl } from '@/lib/hooks';
 import { COVER_MAX, coverPreview } from './coverStrip';
 
@@ -27,11 +28,16 @@ export function CoverStrip({ photos, cats, onJump }: { photos: PhotoRecord[]; ca
   /** Make exactly these photos the cover photos (only the ones that change are written). */
   const apply = async (ids: string[]) => {
     const want = new Set(ids);
+    let changed = false;
     try {
       for (const p of photos) {
         if (p.category === 'unused') continue;
-        if (p.cover !== want.has(p.id)) await setPhotoCover(p.id, want.has(p.id));
+        if (p.cover !== want.has(p.id)) {
+          await setPhotoCover(p.id, want.has(p.id));
+          changed = true;
+        }
       }
+      if (changed) void trackFeature('photo_cover_pick', useEditor.getState().c?.specialty);
     } catch (e) {
       console.error('Could not save the cover photos', e);
       toast(t('common.somethingFailed'), { tone: 'error' });

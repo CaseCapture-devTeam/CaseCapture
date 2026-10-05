@@ -12,6 +12,8 @@ import SettingsPage from './SettingsPage';
 vi.mock('@/features/auth/AccountTab', () => ({ AccountTab: () => <p>account section</p> }));
 vi.mock('@/features/support/SupportCard', () => ({ SupportCard: () => <p>support</p> }));
 vi.mock('@/features/drive/DriveCard', () => ({ DriveCard: () => <p>drive</p> }));
+const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
+vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: track }));
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -24,6 +26,7 @@ beforeAll(() => {
 });
 const realMatchMedia = window.matchMedia;
 beforeEach(async () => {
+  track.mockClear();
   userId = `settings-made-with-${++n}`;
   await openUserDb(userId);
   await i18n.changeLanguage('en');
@@ -94,6 +97,25 @@ describe('Settings > Profile & branding: "Made with CaseCapture" in my files', (
     await click(sw());
     expect(useSettings.getState().showMadeWith).toBe(true);
     expect(sw().getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('counts made_with_off once when it is switched OFF, and nothing when it is switched back on', async () => {
+    useSession.setState({ licence: licenceOf('pro-monthly') });
+    await mountProfile();
+    expect(track).not.toHaveBeenCalled();
+    await click(sw()); // off
+    expect(track.mock.calls).toEqual([['made_with_off']]);
+    await click(sw()); // on again
+    expect(track).toHaveBeenCalledTimes(1);
+    await click(sw()); // off again: a new action
+    expect(track).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts nothing on the free trial, where the switch cannot be changed', async () => {
+    useSession.setState({ licence: licenceOf('trial') });
+    await mountProfile();
+    await click(sw());
+    expect(track).not.toHaveBeenCalled();
   });
 
   it('a paid plan that switched it off keeps it off when the page opens again', async () => {
