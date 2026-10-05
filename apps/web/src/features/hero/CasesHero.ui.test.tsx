@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -214,10 +216,10 @@ describe('CasesHero on Home', () => {
     expect(open.querySelector('svg')).not.toBeNull();
     expect(open.getAttribute('aria-describedby')!.split(' ')).toContain(detail.id);
     expect($('[data-testid="hero-total-live"]')!.getAttribute('aria-live')).toBe('polite');
-    // Nothing of the old rows is left: no row per source, no bars, no Renew / Recharge / See plans pills.
+    // Nothing of the old rows is left: no row per source, no bars, no Renew / See plans pills.
     expect(host!.querySelectorAll('[data-testid^="bar-"]')).toHaveLength(0);
     expect(host!.querySelectorAll('[data-testid^="action-"]')).toHaveLength(0);
-    for (const old of ['Renew', 'Recharge', 'See plans', 'Monthly plan', 'Credits wallet', 'Never expire', 'Used up, now using your credits']) expect(text(), old).not.toContain(old);
+    for (const old of ['Renew', 'See plans', 'Monthly plan', 'Credits wallet', 'Never expire', 'Used up, now using your credits']) expect(text(), old).not.toContain(old);
     // The Next reward card: the level, the ring at 8 of 25, the nearest reward and its prize. The ring is the only progress bar left in the box.
     expect($('[data-testid="reward-kicker"]')!.textContent).toBe('Bronze level');
     expect($('[data-testid="reward-headline"]')!.textContent).toBe('17 more cases to Silver');
@@ -288,13 +290,13 @@ describe('CasesHero on Home', () => {
     expect(await dialogText()).toContain('Next: Pro Plus starts');
   });
 
-  it('the Add cases button: the one white button of the "get more cases" group, 44px high, opens the chooser right here and never changes the page', async () => {
+  it('the Recharge button: the one white button of the "get more cases" group, 44px high, opens the chooser right here and never changes the page', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     expect(host!.querySelectorAll('[data-testid="balance-add"]')).toHaveLength(1);
     const add = $('[data-testid="balance-add"]')!;
     expect(add.tagName).toBe('BUTTON');
-    expect(add.textContent).toBe('Add cases');
+    expect(add.textContent).toBe('Recharge');
     expect(add.className).toContain('bg-white');
     expect(add.className).toContain('min-h-11');
     // It is in the action column, after the number (the balance group and the get-more group are siblings there, no card around either).
@@ -319,7 +321,7 @@ describe('CasesHero on Home', () => {
     await render();
     expect($('[data-testid="hero-total"]')!.textContent).toBe('Unlimited');
     expect($('[data-testid="balance-add"]')).toBeNull();
-    expect(button('Add cases')).toBeUndefined();
+    expect(button('Recharge')).toBeUndefined();
   });
 
   it('the number turns amber at exactly one case and at none, and nowhere else', async () => {
@@ -354,7 +356,7 @@ describe('CasesHero on Home', () => {
     expect(where).toBe('/');
   });
 
-  it('on the Plans page the plans are right there: the page\'s own scroll is where Add cases sends a trial dentist with several plans', async () => {
+  it('on the Plans page the plans are right there: the page\'s own scroll is where Recharge sends a trial dentist with several plans', async () => {
     setup({ trial: { limit: 3, used: 3 }, balance: 0 });
     const scroll = vi.fn();
     await render('plans', { onSeePlans: scroll });
@@ -369,16 +371,15 @@ describe('CasesHero on Home', () => {
     expect(useAddCases.getState().goToPlans).toBeNull();
   });
 
-  it('nothing left: says so in amber, with ONE Add cases button in the notice instead of Renew / Recharge / See plans', async () => {
+  it('nothing left: says so in amber, with ONE Recharge button in the notice instead of Renew / See plans', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 0 });
     await render();
     expect(text()).toContain('Nothing covers your next case');
     expect(text()).toContain('Add cases to keep exporting.');
     const notice = $('[data-testid="notice-add"]')!;
-    expect(notice.textContent).toBe('Add cases');
+    expect(notice.textContent).toBe('Recharge');
     for (const old of ['notice-recharge', 'notice-plans']) expect($(`[data-testid="${old}"]`)).toBeNull();
     expect(button('Renew plan')).toBeUndefined();
-    expect(button('Recharge')).toBeUndefined();
     expect(button('See plans')).toBeUndefined();
     await act(async () => notice.click());
     expect(useAddCases.getState().open).toBe(true);
@@ -470,7 +471,7 @@ describe('CasesHero on Home', () => {
     expect($('[data-testid="hero-total"]')!.textContent).toBe(i18n.t('hero.balance.cases', { count: 12 }));
     expect($('[data-testid="hero-total"]')!.textContent).toBe('12 حالة');
     expect($('[data-testid="hero-detail"]')!.textContent).toMatch(/^الباقة 0 من 5 · تنتهي .+ · الرصيد 12$/);
-    expect($('[data-testid="balance-add"]')!.textContent).toBe('إضافة حالات');
+    expect($('[data-testid="balance-add"]')!.textContent).toBe('اشحن الرصيد');
     expect($('[data-testid="hero-next-uses"]')!.textContent).toBe('الحالة القادمة تُخصم من رصيدك.');
     // The Arabic forms of the number: none, one, two, a few, many.
     expect([0, 1, 2, 5, 12].map((count) => i18n.t('hero.balance.cases', { count }))).toEqual(['0 حالة', 'حالة واحدة', 'حالتان', '5 حالات', '12 حالة']);
@@ -502,7 +503,7 @@ describe('CasesHero on the Plans page', () => {
     expect(text()).not.toContain('Credits wallet');
   });
 
-  it('Add cases opens the chooser, and passes the page\'s own scroll on for a trial dentist with several plans', async () => {
+  it('Recharge opens the chooser, and passes the page\'s own scroll on for a trial dentist with several plans', async () => {
     setup({ trial: { limit: 3, used: 3 }, balance: 0 });
     const scroll = vi.fn();
     await render('plans', { onSeePlans: scroll });
@@ -595,7 +596,7 @@ describe('CasesHero, two columns: loading, error, Arabic', () => {
       expect(h1.className).not.toContain('truncate');
       expect(h1.className).toContain('break-words');
       expect($('[data-testid="balance-caption"]')!.textContent).toBe('احصل على المزيد من الحالات');
-      expect($('[data-testid="balance-add"]')!.textContent).toBe('إضافة حالات');
+      expect($('[data-testid="balance-add"]')!.textContent).toBe('اشحن الرصيد');
       expect($('[data-testid="balance-invite"]')!.textContent).toBe('ادعُ+2 مجانًا');
       expect($('[data-testid="balance-invite"]')!.getAttribute('aria-label')).toBe(i18n.t('invite.headline', { count: 2 }));
       expect($('[data-testid="hero-total"]')!.textContent).toBe('12 حالة');
@@ -673,7 +674,7 @@ describe('CasesHero compact layout', () => {
     expect($('[data-testid="hero-body"]')).toBeNull();
   });
 
-  it('the right column, top to bottom: New case (white, full width, 48px), then the balance (label, number), then "Get more cases" with Add cases beside Invite; no card', async () => {
+  it('the right column, top to bottom: New case (white, full width, 48px), then the balance (label, number), then "Get more cases" with Recharge beside Invite; no card', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000, level: SILVER });
     await render();
     const side = $('[data-testid="hero-side"]')!;
@@ -785,7 +786,7 @@ describe('CasesHero compact layout', () => {
     expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Invite a colleague, get 3 free cases');
   });
 
-  it('with invites switched off Add cases takes the whole width and nothing talks about inviting', async () => {
+  it('with invites switched off Recharge takes the whole width and nothing talks about inviting', async () => {
     useReferral.setState({ data: { ...READY, enabled: false } });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
@@ -816,7 +817,7 @@ describe('CasesHero compact layout', () => {
     expect($('[data-testid="balance-invite-prize"]')).toBeNull();
   });
 
-  it('LOW balance (one case left, or none): Invite moves above Add cases, full width, soft gold glow, "Invite a colleague, +2 free"; Add cases sits under it, full width', async () => {
+  it('LOW balance (one case left, or none): Invite moves above Recharge, full width, soft gold glow, "Invite a colleague, +2 free"; Recharge sits under it, full width', async () => {
     setup({ plan: { limit: 5, used: 4 } }, {});
     await render();
     const card = $('[data-testid="hero-balance"]')!;
@@ -826,7 +827,9 @@ describe('CasesHero compact layout', () => {
     expect(invite.textContent).toBe('Invite a colleague, +2 free');
     expect(invite.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const el of [invite, add]) expect(el.className).toContain('w-full');
-    expect(invite.className).toContain('invite-chip'); // the soft gold glow (index.css)
+    expect(invite.className).toContain('invite-chip');
+    expect(invite.className).toContain('invite-chip-calm'); // gold but not glowing: Recharge is the glowing button
+    expect(add.className).toContain('recharge-glow'); // the soft gold glow (index.css)
     expect(invite.className).toContain('bg-grad-reward');
     expect(invite.parentElement).toBe(add.parentElement);
     expect($('[data-testid="balance-actions"]')!.getAttribute('data-order')).toBe('invite-first');
@@ -856,7 +859,7 @@ describe('CasesHero compact layout', () => {
     expect($('[data-testid="balance-actions"]')!.hasAttribute('data-order')).toBe(false);
   });
 
-  it('low and invites off: Add cases alone, full width', async () => {
+  it('low and invites off: Recharge alone, full width', async () => {
     useReferral.setState({ data: { ...READY, enabled: false } });
     setup({ plan: { limit: 5, used: 5 } });
     await render();
@@ -878,7 +881,7 @@ describe('CasesHero compact layout', () => {
     expect(side.children[2]!.className).not.toContain('flex-1'); // nothing stretches: the spacing is the column's
   });
 
-  it('LOW balance without a card: Invite (glowing, full width) above Add cases (full width), both groups of the column, nothing boxed', async () => {
+  it('LOW balance without a card: Invite (glowing, full width) above Recharge (full width), both groups of the column, nothing boxed', async () => {
     setup({ plan: { limit: 5, used: 4 } });
     await render();
     const side = $('[data-testid="hero-side"]')!;
@@ -890,7 +893,7 @@ describe('CasesHero compact layout', () => {
     expect($('[data-testid="balance-invite"]')!.className).toContain('invite-chip');
   });
 
-  it('an unlimited plan with invites off: only New case and the balance (no Add cases, no Invite), still without a card', async () => {
+  it('an unlimited plan with invites off: only New case and the balance (no Recharge, no Invite), still without a card', async () => {
     useReferral.setState({ data: { ...READY, enabled: false } });
     setup({ plan: { limit: null, used: 0 } });
     await render();
@@ -933,7 +936,7 @@ describe('CasesHero compact layout', () => {
     expect(gridRow(side)).toEqual([1, 2]); // rows 1 and 2: the logo + name and the notice
   });
 
-  it('on a phone the balance is a cell of the box\'s grid: plain centred text with the number button in it, and Add cases is the next cell; the detail line is not drawn', async () => {
+  it('on a phone the balance is a cell of the box\'s grid: plain centred text with the number button in it, and Recharge is the next cell; the detail line is not drawn', async () => {
     mockPhone(true);
     try {
       setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
@@ -941,7 +944,7 @@ describe('CasesHero compact layout', () => {
       const row = $('[data-testid="hero-balance"]')!;
       const add = $('[data-testid="balance-add"]')!;
       const detail = $('[data-testid="hero-detail"]')!;
-      // The balance group holds the label and the number button only; Add cases is its sibling cell in the grid, not inside it.
+      // The balance group holds the label and the number button only; Recharge is its sibling cell in the grid, not inside it.
       expect(row.parentElement).toBe($('[data-testid="hero-actions"]'));
       expect(add.parentElement).toBe(row.parentElement);
       expect(row.contains(add)).toBe(false);
@@ -974,7 +977,7 @@ describe('CasesHero compact layout', () => {
     // Level with the loyalty card (the same grid row).
     expect(gridRow(side)).toEqual(gridRow($('[data-testid="rewards"]')!));
     expect([...host!.querySelectorAll('button')].some((b) => /new case/i.test(b.textContent ?? ''))).toBe(false);
-    // The same group: number, Add cases, Invite.
+    // The same group: number, Recharge, Invite.
     for (const id of ['balance-details', 'balance-add', 'balance-invite']) expect($(`[data-testid="${id}"]`), id).not.toBeNull();
     expect(host!.querySelector('section')!.getAttribute('aria-label')).toBe('Your cases');
   });
@@ -1187,7 +1190,7 @@ describe('CasesHero on a phone', () => {
     window.matchMedia = realMatchMedia;
   });
 
-  it('the top: [full logo, the sync + bell cluster] and the name as the headline under the logo; then the 2 x 2 grid (New case, invite chip, balance, Add cases); no small greeting, no smart line', async () => {
+  it('the top: [full logo, the sync + bell cluster] and the name as the headline under the logo; then the 2 x 2 grid (New case, invite chip, balance, Recharge); no small greeting, no smart line', async () => {
     useSettings.setState({ doctor: 'Yousef' });
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
@@ -1293,7 +1296,7 @@ describe('CasesHero on a phone', () => {
     const newCase = button(/new case/i)!;
     expect(actions.firstElementChild).toBe(newCase);
     expect(newCase.className).toContain('col-span-2');
-    // The second row is unchanged: the balance, then Add cases.
+    // The second row is unchanged: the balance, then Recharge.
     expect([...actions.children].map((c) => c.getAttribute('data-testid'))).toEqual([null, 'hero-balance', 'balance-add']);
   });
   it('the name is the one h1: bold, wrapping (never cut off), auto direction, with the greeting for screen readers', async () => {
@@ -1376,7 +1379,7 @@ describe('CasesHero on a phone', () => {
     expect($('[data-testid="hero-total"]')!.className).toContain('text-[32px]');
   });
 
-  it('the balance is plain centred text in its cell on a phone: the number button (about 20px bold), the Add cases outline button beside it; the name is drawn small above the number and the quiet line is only for screen readers; no row per source', async () => {
+  it('the balance is plain centred text in its cell on a phone: the number button (about 20px bold), the Recharge outline button beside it; the name is drawn small above the number and the quiet line is only for screen readers; no row per source', async () => {
     setup({ plan: { limit: 5, used: 5, endsInDays: 28 }, balance: 6000 });
     await render();
     const row = $('[data-testid="hero-balance"]')!;
@@ -1391,7 +1394,7 @@ describe('CasesHero on a phone', () => {
     expect($('[data-testid="hero-detail"]')!.className).toContain('sr-only');
     // The number button has a 44px touch area from its invisible ::after (it reaches up over the small label).
     expect($('[data-testid="balance-details"]')!.className).toContain('after:-inset-y-[9px]');
-    // Add cases: one, the outline style (transparent, white text, a white ring), at least 44px high.
+    // Recharge: one, the outline style (transparent, white text, a white ring), at least 44px high.
     const add = $('[data-testid="balance-add"]')!;
     expect(row.contains(add)).toBe(false);
     expect(add.className).toContain('min-h-[46px]');
@@ -1409,10 +1412,10 @@ describe('CasesHero on a phone', () => {
     expect($('[data-testid="hero-detail"]')!.textContent).toBe('Free cases 0 of 3 · Credits 12');
   });
 
-  it('nothing covers the next case: the box has the white pill in the row and one quiet Add cases in the notice, both opening the same chooser', async () => {
+  it('nothing covers the next case: the box has the white pill in the row and one quiet Recharge in the notice, both opening the same chooser', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 0 });
     await render();
-    expect($('[data-testid="balance-add"]')!.className).toContain('bg-transparent');
+    expect($('[data-testid="balance-add"]')!.className).toContain('ring-reward/85');
     expect($('[data-testid="notice-add"]')!.dataset.pill).toBe('glass');
     expect($('[data-testid="notice-add"]')!.className).toContain('ring-white/50');
     expect($('[data-testid="notice-add"]')!.className).toContain('after:-inset-y-2'); // 44px touch area
@@ -1427,7 +1430,7 @@ describe('CasesHero on a phone', () => {
     expect(useCheckout.getState().target).toBeNull();
   });
 
-  it('offline: Add cases is still there (the chooser explains what needs the connection)', async () => {
+  it('offline: Recharge is still there (the chooser explains what needs the connection)', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     useSession.setState({ online: false });
     await render();
@@ -1607,7 +1610,7 @@ describe('CasesHero on a phone', () => {
     expect($('[data-testid="hero-total"]')!.className).toContain('text-[20px]');
     expect($('[data-testid="rewards"]')!.hasAttribute('data-compact')).toBe(true);
     expect(host!.querySelector('section')!.firstElementChild).toBe($('[data-testid="hero-body"]'));
-    // One row of the same grid: the balance (centred text), then Add cases (outline); no New case, no invite.
+    // One row of the same grid: the balance (centred text), then Recharge (outline); no New case, no invite.
     expect([...$('[data-testid="hero-actions"]')!.children].map((c) => c.getAttribute('data-testid'))).toEqual(['hero-balance', 'balance-add']);
   });
 
@@ -1622,7 +1625,7 @@ describe('CasesHero on a phone', () => {
     expect($('[data-testid="hero-total"]')!.textContent).toBe('12 حالة');
     expect($('[data-testid="balance-details"]')!.getAttribute('aria-label')).toBe('رصيد الحالات: 12 حالة. عرض التفاصيل');
     expect($('[data-testid="hero-detail"]')!.textContent).toMatch(/^الباقة 0 من 5 · تنتهي .+ · الرصيد 12$/);
-    expect($('[data-testid="balance-add"]')!.textContent).toBe('إضافة حالات');
+    expect($('[data-testid="balance-add"]')!.textContent).toBe('اشحن الرصيد');
     expect($('[data-testid="rewards-toggle"]')!.textContent).toContain('17 للوصول إلى فضي · +2 مجانًا');
     // The top: the Arabic comma ends the screen-reader-only greeting, the Arabic name is the headline.
     expect(host!.querySelector('h1 .sr-only')!.textContent).toMatch(/،\s$/);
@@ -1883,7 +1886,7 @@ describe('CasesHero wide: the balance is centred in the action column', () => {
     expect($('[data-testid="hero-total"]')!.className).toContain('hero-pulse');
   });
 
-  it('low and empty: the gold chip keeps its style and sits centred; Invite stays above Add cases, full width', async () => {
+  it('low and empty: the gold chip keeps its style and sits centred; Invite stays above Recharge, full width', async () => {
     setup({ plan: { limit: 5, used: 5 } });
     await render();
     const { balance, open, block } = centred();
@@ -2003,7 +2006,7 @@ describe('CasesHero on a phone: the 2 x 2 grid', () => {
   /** Classes that would make something a box: a fill, a ring, a border, a shadow or rounded corners. */
   const BOX = /(^|\s)(bg-(?!transparent)\S+|ring(-\S+)?|border(-\S+)?|shadow(-\S+)?|rounded(-\S+)?)(?=\s|$)/;
 
-  it('four cells in one grid of two equal columns, in the order New case, Invite, balance, Add cases', async () => {
+  it('four cells in one grid of two equal columns, in the order New case, Invite, balance, Recharge', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     const grid = $('[data-testid="hero-actions"]')!;
@@ -2023,7 +2026,7 @@ describe('CasesHero on a phone: the 2 x 2 grid', () => {
       expect(c.className).not.toMatch(/(^|\s)col-span-2/);
     }
     expect(balance!.className).toContain('min-h-[46px]');
-    // Only New case is solid white; Invite is the gold one; Add cases is the outline one.
+    // Only New case is solid white; Invite is the gold one; Recharge is the outline one.
     expect(newCase!.className).toContain('bg-white');
     expect(invite!.className).toContain('bg-grad-reward');
     expect(invite!.className).not.toContain('rounded-full');
@@ -2082,7 +2085,7 @@ describe('CasesHero on a phone: the 2 x 2 grid', () => {
     expect(await dialogText()).toContain('Your case balance');
   });
 
-  it('Add cases is the outline button: transparent, white text, a 1.5px white ring at about 75%, rounded, the whole cell wide; it opens the chooser', async () => {
+  it('Recharge is the outline button: transparent, white text, a 1.5px white ring at about 75%, rounded, the whole cell wide; it opens the chooser', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     const add = $('[data-testid="balance-add"]')!;
@@ -2090,7 +2093,7 @@ describe('CasesHero on a phone: the 2 x 2 grid', () => {
     expect(add.className).not.toContain('text-rail');
     expect(add.className).not.toMatch(/(^|\s)bg-white(\s|$)/);
     expect(add.className).not.toContain('shadow');
-    expect(add.textContent).toBe('Add cases');
+    expect(add.textContent).toBe('Recharge');
     await act(async () => add.click());
     expect(useAddCases.getState().open).toBe(true);
   });
@@ -2108,7 +2111,7 @@ describe('CasesHero on a phone: the 2 x 2 grid', () => {
     expect(add).toBe($('[data-testid="balance-add"]'));
   });
 
-  it('an unlimited plan: there is no Add cases, so the balance spans both columns of row 2 and stays centred', async () => {
+  it('an unlimited plan: there is no Recharge, so the balance spans both columns of row 2 and stays centred', async () => {
     setup({ plan: { limit: null, used: 0 } });
     await render();
     expect($('[data-testid="balance-add"]')).toBeNull();
@@ -2144,7 +2147,7 @@ describe('CasesHero on a phone: the 2 x 2 grid', () => {
     setup({ plan: { limit: 5, used: 5 } });
     await render();
     const total = $('[data-testid="hero-total"]')!;
-    expect(total.textContent).toBe('No cases left');
+    expect(total.textContent).toBe('None left');
     expect($('[data-testid="hero-balance"]')!.getAttribute('data-tone')).toBe('empty');
     expect(total.querySelector('svg.lucide-triangle-alert')).not.toBeNull();
     expect(total.className).toContain('bg-reward');
@@ -2158,7 +2161,7 @@ describe('CasesHero on a phone: the 2 x 2 grid', () => {
     expect(cells()[3]).toBe($('[data-testid="balance-add"]'));
   });
 
-  it('the Plans page is one row of the same grid: the centred balance, then the Add cases outline button', async () => {
+  it('the Plans page is one row of the same grid: the centred balance, then the Recharge outline button', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render('plans');
     const grid = $('[data-testid="hero-actions"]')!;
@@ -2216,7 +2219,7 @@ describe('CasesHero on a phone: the 2 x 2 grid', () => {
       expect(chip.className, cut).not.toContain(cut);
       expect($('[data-testid="balance-add"]')!.className, cut).not.toContain(cut);
     }
-    // Add cases drops its plus under 360px, to leave room for the words.
+    // Recharge drops its plus under 360px, to leave room for the words.
     expect($('[data-testid="balance-add"]')!.querySelector('svg')!.getAttribute('class')).toContain('max-[359px]:hidden');
   });
 
@@ -2230,7 +2233,7 @@ describe('CasesHero on a phone: the 2 x 2 grid', () => {
     expect(cells()[1]!.textContent).toBe('ادعُ +2');
     expect(cells()[2]!.textContent).toContain('رصيد الحالات');
     expect(cells()[2]!.textContent).toContain('12 حالة');
-    expect(cells()[3]!.textContent).toBe('إضافة حالات');
+    expect(cells()[3]!.textContent).toBe('اشحن الرصيد');
     expect($('[data-testid="balance-details"] svg.lucide-chevron-right')!.getAttribute('class')).toContain('rtl:-scale-x-100');
     await i18n.changeLanguage('en');
   });
@@ -2736,7 +2739,7 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     await render();
     expect(await queued()).toBe(false);
     expect(planDate()).toBe('ends');
-    // The Add cases pill is the only way in; there is no separate Renew pill any more.
+    // The Recharge pill is the only way in; there is no separate Renew pill any more.
     expect($('[data-testid="action-plan-renew"]')).toBeNull();
     expect(host!.querySelectorAll('[data-testid="balance-add"]')).toHaveLength(1);
   });
@@ -2840,7 +2843,7 @@ describe('the queued plan on Home (the Plans page was never opened)', () => {
     expect(await kvGet(QUEUED_PLAN_KEY, null)).toMatchObject({ name: { en: 'Max', ar: 'ماكس' } });
   });
 
-  it('used up with a plan queued: the notice and the same single balance row, with the Add cases pill', async () => {
+  it('used up with a plan queued: the notice and the same single balance row, with the Recharge pill', async () => {
     setup({ plan: { limit: 5, used: 5, endsInDays: 5 }, balance: 6000 });
     useBilling.setState({ subscription: null, notifications: [queuedNotice()] as never });
     await render();
@@ -3011,7 +3014,7 @@ describe('BalanceDetailsDialog (the pop-up behind the big number)', () => {
     expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax'), bar.getAttribute('data-pct')]).toEqual(['80', '180', '44']);
   });
 
-  it('an unlimited plan says so, has no bar and no Add cases button, but keeps See plans', async () => {
+  it('an unlimited plan says so, has no bar and no Recharge button, but keeps See plans', async () => {
     setup({ plan: { limit: null, used: 30, endsInDays: 20 }, balance: 0 });
     await render();
     expect($('[data-testid="balance-add"]')).toBeNull();
@@ -3060,7 +3063,7 @@ describe('BalanceDetailsDialog (the pop-up behind the big number)', () => {
     expect(card('credits').textContent).toContain('0 credits');
   });
 
-  it('"Add cases" closes the pop-up and then opens the Add cases chooser', async () => {
+  it('"Recharge" closes the pop-up and then opens the Recharge chooser', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     await render();
     await openDetails();
@@ -3072,7 +3075,7 @@ describe('BalanceDetailsDialog (the pop-up behind the big number)', () => {
     expect(where).toBe('/');
   });
 
-  it('"Add cases" on the Plans page hands the page\'s own scroll to the chooser; "See plans" there closes and scrolls', async () => {
+  it('"Recharge" on the Plans page hands the page\'s own scroll to the chooser; "See plans" there closes and scrolls', async () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
     const scroll = vi.fn();
     await render('plans', { onSeePlans: scroll });
@@ -3120,7 +3123,7 @@ describe('BalanceDetailsDialog (the pop-up behind the big number)', () => {
     expect(card('credits').textContent).toContain(i18n.t('wallet.credits', { count: 12 }));
     expect(card('pack').querySelector('[data-testid="balance-next-tag"]')!.textContent).toBe('حالتك القادمة تُخصم من هنا');
     expect(document.body.querySelector('[data-testid="balance-order"]')!.textContent).toBe('تُستخدم الحالات بهذا الترتيب: الباقة أولًا، ثم الحالات الإضافية، ثم الرصيد.');
-    expect(document.body.querySelector('[data-testid="balance-details-add"]')!.textContent).toBe('إضافة حالات');
+    expect(document.body.querySelector('[data-testid="balance-details-add"]')!.textContent).toBe('اشحن الرصيد');
     expect(document.body.querySelector('[data-testid="balance-see-plans"]')!.textContent).toBe('عرض الباقات');
     await i18n.changeLanguage('en');
   });
@@ -3136,5 +3139,164 @@ describe('BalanceDetailsDialog (the pop-up behind the big number)', () => {
     } finally {
       window.matchMedia = realMatchMedia;
     }
+  });
+});
+
+/* ------------------------------ Recharge (was "Add cases"): bolt, gold frame and glow when low ------------------------------ */
+
+const indexCss = readFileSync(join(__dirname, '../../styles/index.css'), 'utf8').replace(/\r\n/g, '\n');
+/** Glowing = the Recharge halo, or the invite chip's own halo (the `calm` form has none). */
+const glowing = (el: Element | null) => !!el && (el.className.includes('recharge-glow') || (el.className.includes('invite-chip') && !el.className.includes('invite-chip-calm')));
+const bolt = (el: Element) => el.querySelector('svg.lucide-zap');
+
+describe('Recharge: the wording, the gold bolt and the low-balance frame (phone)', () => {
+  beforeEach(() => mockPhone(true));
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+
+  it('normal: "Recharge" with a gold bolt, the outline style exactly as before (white ring), no gold frame, no glow; the invite chip keeps its own glow', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    const add = $('[data-testid="balance-add"]')!;
+    expect(add.textContent).toBe('Recharge');
+    expect(add.hasAttribute('data-low')).toBe(false);
+    for (const c of ['bg-transparent', 'text-white', 'ring-[1.5px]', 'ring-inset', 'ring-white/75', 'rounded-xl', 'min-h-[46px]']) expect(add.className, c).toContain(c);
+    for (const c of ['recharge-glow', 'ring-reward', 'bg-white/[0.14]']) expect(add.className, c).not.toContain(c);
+    const icon = bolt(add)!;
+    expect(icon).not.toBeNull();
+    expect(icon.getAttribute('class')).toContain('text-reward');
+    expect(icon.getAttribute('class')).toContain('max-[359px]:hidden');
+    expect(icon.getAttribute('aria-hidden')).toBe('true');
+    expect(add.querySelector('svg.lucide-plus')).toBeNull();
+    expect(glowing(add)).toBe(false);
+    expect(glowing($('[data-invite-chip]'))).toBe(true);
+  });
+
+  it('low: the same button gets the gold frame (1.5px, 85%), a light fill (14%) and the glow; the invite chip keeps its gold but stops glowing (only one glowing button)', async () => {
+    setup({ plan: { limit: 5, used: 4 } }, {});
+    await render();
+    const add = $('[data-testid="balance-add"]')!;
+    expect(add.textContent).toBe('Recharge');
+    expect(add.getAttribute('data-low')).toBe('');
+    for (const c of ['recharge-glow', 'ring-[1.5px]', 'ring-inset', 'ring-reward/85', 'bg-white/[0.14]', 'text-white', 'rounded-xl']) expect(add.className, c).toContain(c);
+    for (const c of ['ring-white/75', 'bg-transparent']) expect(add.className, c).not.toContain(c);
+    expect(bolt(add)!.getAttribute('class')).toContain('text-reward');
+    const chip = $('[data-invite-chip]')!;
+    expect(chip.className).toContain('bg-grad-reward'); // still gold
+    expect(chip.className).toContain('invite-chip-calm');
+    expect([add, chip].filter(glowing)).toEqual([add]);
+  });
+
+  it('no cases left: "None left" in the half-width cell (warning icon and gold chip kept); the full sentence stays for screen readers, the live region and the notice', async () => {
+    setup({ plan: { limit: 5, used: 5 } });
+    await render();
+    const total = $('[data-testid="hero-total"]')!;
+    expect(total.textContent).toBe('None left');
+    expect(total.querySelector('svg.lucide-triangle-alert')).not.toBeNull();
+    expect(total.className).toContain('bg-reward');
+    expect(total.className).toContain('text-on-reward');
+    const open = $('[data-testid="balance-details"]')!;
+    expect(open.getAttribute('aria-label')).toBe('Case balance: No cases left. Show details');
+    expect(open.getAttribute('aria-describedby')).toBe(`${$('[data-testid="hero-detail"]')!.id} ${$('[data-testid="hero-next-uses"]')!.id}`);
+    expect($('[data-testid="hero-detail"]')!.textContent).toContain('Plan 0 of 5');
+    expect($('[data-testid="hero-next-uses"]')!.textContent).toBe('Nothing covers your next case.');
+    expect($('[data-testid="hero-total-live"]')!.textContent).toBe('No cases left');
+    // Out of cases is low: Recharge glows, the invite chip is calm.
+    expect($('[data-testid="balance-add"]')!.className).toContain('recharge-glow');
+    expect($('[data-invite-chip]')!.className).toContain('invite-chip-calm');
+  });
+
+  it('the notice button says Recharge with the gold bolt and opens the chooser', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 0 });
+    await render();
+    const notice = $('[data-testid="notice-add"]')!;
+    expect(notice.textContent).toBe('Recharge');
+    expect(bolt(notice)!.getAttribute('class')).toContain('text-reward');
+    await act(async () => notice.click());
+    expect(useAddCases.getState().open).toBe(true);
+  });
+
+  it('Arabic: the wallet\'s own word for recharging with the bolt, the short empty wording, and the full Arabic sentence kept for the button\'s name', async () => {
+    await i18n.changeLanguage('ar');
+    setup({ plan: { limit: 5, used: 5 } });
+    await render();
+    const add = $('[data-testid="balance-add"]')!;
+    expect(add.textContent).toBe('اشحن الرصيد');
+    expect(bolt(add)).not.toBeNull();
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('لا شيء متبقٍ');
+    expect($('[data-testid="balance-details"]')!.getAttribute('aria-label')).toContain('لا حالات متبقية');
+    expect($('[data-testid="hero-total-live"]')!.textContent).toBe('لا حالات متبقية');
+    expect($('[data-testid="notice-add"]')!.textContent).toBe('اشحن الرصيد');
+    await i18n.changeLanguage('en');
+  });
+});
+
+describe('Recharge: the wording, the gold bolt and the low-balance frame (tablet and desktop)', () => {
+  it('normal: the outline button (no longer white-filled) with the gold bolt, no gold frame, no glow; the side-by-side Invite has no glow class', async () => {
+    setup({ plan: { limit: 5, used: 5 }, balance: 6000 });
+    await render();
+    const add = $('[data-testid="balance-add"]')!;
+    expect(add.textContent).toBe('Recharge');
+    expect(add.getAttribute('data-style')).toBe('outline');
+    expect(add.hasAttribute('data-low')).toBe(false);
+    for (const c of ['bg-transparent', 'text-white', 'ring-[1.5px]', 'ring-white/75', 'rounded-xl', 'min-h-11', 'w-full']) expect(add.className, c).toContain(c);
+    for (const c of ['recharge-glow', 'ring-reward', 'bg-white/[0.14]', 'text-rail']) expect(add.className, c).not.toContain(c);
+    expect(add.className).not.toMatch(/(^|\s)bg-white(\s|$)/);
+    expect(bolt(add)!.getAttribute('class')).toContain('text-reward');
+    expect(add.querySelector('svg.lucide-plus')).toBeNull();
+    expect(glowing(add)).toBe(false);
+    expect(glowing($('[data-testid="balance-invite"]'))).toBe(false);
+  });
+
+  it('low: gold frame + light fill + glow on Recharge; Invite stays above it in gold but does not glow, so exactly one button glows', async () => {
+    setup({ plan: { limit: 5, used: 4 } }, {});
+    await render();
+    const add = $('[data-testid="balance-add"]')!;
+    const invite = $('[data-testid="balance-invite"]')!;
+    expect(add.getAttribute('data-low')).toBe('');
+    for (const c of ['recharge-glow', 'ring-[1.5px]', 'ring-inset', 'ring-reward/85', 'bg-white/[0.14]', 'text-white']) expect(add.className, c).toContain(c);
+    for (const c of ['ring-white/75', 'bg-transparent']) expect(add.className, c).not.toContain(c);
+    expect(bolt(add)!.getAttribute('class')).toContain('text-reward');
+    expect(invite.className).toContain('bg-grad-reward');
+    expect(invite.className).toContain('invite-chip-calm');
+    expect(invite.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...host!.querySelectorAll('button')].filter(glowing)).toEqual([add]);
+  });
+
+  it('low with invites off: Recharge alone, glowing, full width', async () => {
+    useReferral.setState({ data: { ...READY, enabled: false } });
+    setup({ plan: { limit: 5, used: 5 } });
+    await render();
+    const add = $('[data-testid="balance-add"]')!;
+    expect(add.className).toContain('recharge-glow');
+    expect(add.className).toContain('w-full');
+    expect([...host!.querySelectorAll('button')].filter(glowing)).toEqual([add]);
+  });
+
+  it('Arabic: the bolt and the Arabic word; the wide column keeps the full "no cases left" sentence', async () => {
+    await i18n.changeLanguage('ar');
+    setup({ plan: { limit: 5, used: 5 } });
+    await render();
+    expect($('[data-testid="balance-add"]')!.textContent).toBe('اشحن الرصيد');
+    expect(bolt($('[data-testid="balance-add"]')!)).not.toBeNull();
+    expect($('[data-testid="hero-total"]')!.textContent).toBe('لا حالات متبقية');
+    await i18n.changeLanguage('en');
+  });
+});
+
+describe('Recharge: reduced motion (index.css)', () => {
+  it('the glow is a halo that breathes a few times; under prefers-reduced-motion it is static (no animation, fixed opacity)', () => {
+    expect(indexCss).toMatch(/\.recharge-glow::before\s*\{[^}]*animation:\s*invite-halo 2\.4s ease-in-out 4;/);
+    expect(indexCss).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.recharge-glow::before\s*\{\s*animation:\s*none;\s*opacity:\s*0\.7;\s*\}\s*\}/);
+  });
+
+  it('the calm invite chip has no halo and no sheen, but is not hidden', () => {
+    expect(indexCss).toMatch(/\.invite-chip-calm::before,\s*\.invite-chip-calm:hover::before\s*\{\s*animation:\s*none;\s*box-shadow:\s*none;\s*\}/);
+    expect(indexCss).toMatch(/\.invite-chip-calm \.invite-chip-shine\s*\{\s*display:\s*none;\s*\}/);
+  });
+
+  it('the glow colour is the reward token (--reward-glow follows --reward)', () => {
+    expect(indexCss).toMatch(/\.recharge-glow::before\s*\{[^}]*box-shadow:\s*0 0 14px 1px var\(--reward-glow\)/);
   });
 });

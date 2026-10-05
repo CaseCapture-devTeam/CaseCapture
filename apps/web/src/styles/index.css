@@ -440,6 +440,48 @@ body {
 }
 
 /*
+  Calm invite chip: the gold colour and the position stay, only the glow and the sheen go. Used while the Recharge button is the glowing
+  one (a low balance), so there is never more than one glowing button in the box.
+*/
+.invite-chip-calm::before,
+.invite-chip-calm:hover::before {
+  animation: none;
+  box-shadow: none;
+}
+.invite-chip-calm .invite-chip-shine {
+  display: none;
+}
+
+/*
+  Recharge button, low balance: the same soft gold halo the invite chip uses (--reward-glow), breathing a few times and then resting as a
+  steady glow. Outside the button's box only (nothing shifts). Under prefers-reduced-motion the halo is static (no breathing).
+*/
+.recharge-glow {
+  position: relative;
+  isolation: isolate;
+}
+.recharge-glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 14px 1px var(--reward-glow);
+  opacity: 0.7;
+  animation: invite-halo 2.4s ease-in-out 4;
+}
+.recharge-glow:hover::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .recharge-glow::before {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+/*
   "Your cases" box (features/hero): always navy, so focus rings are white (the cyan ring would not show on it). The case balance
   number pulses once when it changed after an export, and the newest milestone medal gets one sheen. Transform/opacity only; both stand still
   under prefers-reduced-motion.
