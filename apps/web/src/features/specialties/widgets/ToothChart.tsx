@@ -10,8 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Popover from '@radix-ui/react-popover';
 import { ListChecks, Trash2, X } from 'lucide-react';
-import { kvGet, kvSet } from '@/storage/db';
-import { notePrefChange } from '@/features/prefs/sync';
+import { useAccountPref } from '@/features/prefs/accountPref';
 import { Button, Input, Segmented, cx } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import type { WidgetEditorProps } from './editors';
@@ -34,27 +33,10 @@ import {
 } from './teeth/model';
 import { NUMBERING_SYSTEMS, isPrimary, toothName, toothText, type Dentition, type NumberingSystem } from './teeth/numbering';
 
-const PREF_KEY = 'pref.toothNumbering';
-
-/** The dentist's preferred numbering system, saved on this device (settings store) and read when a new chart starts. */
+/** The dentist's preferred numbering system: an account preference (kept on this device, the same on their other devices), read when a new chart starts. */
 export function useNumberingPreference(): [NumberingSystem, (s: NumberingSystem) => void] {
-  const [pref, setPref] = useState<NumberingSystem>('FDI');
-  useEffect(() => {
-    let live = true;
-    kvGet<string>(PREF_KEY, 'FDI')
-      .then((v) => live && NUMBERING_SYSTEMS.includes(v as NumberingSystem) && setPref(v as NumberingSystem))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  const save = useCallback((s: NumberingSystem) => {
-    setPref(s);
-    void kvSet(PREF_KEY, s)
-      .then(() => notePrefChange('toothNumbering'))
-      .catch(() => undefined);
-  }, []);
-  return [pref, save];
+  const [pref, setPref] = useAccountPref('toothNumbering');
+  return [pref && NUMBERING_SYSTEMS.includes(pref) ? pref : 'FDI', setPref];
 }
 
 /** True on phone-sized screens (the picker becomes a bottom sheet there). */

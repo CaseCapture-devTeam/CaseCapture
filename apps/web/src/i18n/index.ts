@@ -2,6 +2,7 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import en from './en';
 import ar from './ar';
+import { postAccount } from '@/app/crossTab';
 
 export type Lang = 'en' | 'ar';
 
@@ -50,6 +51,24 @@ export function setLang(lang: Lang, opts: { fromAccount?: boolean } = {}) {
   }
   void i18n.changeLanguage(lang);
   applyDir(lang);
+  // The other tabs of this dentist follow (they read the saved language themselves).
+  postAccount('lang');
+}
+
+/**
+ * Another tab changed the language: read it again from the shared place and switch, WITHOUT stamping a change time (this tab did not choose it,
+ * so nothing is sent to the account from here). Resolves once the switch is done.
+ */
+export async function followStoredLang(): Promise<void> {
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem('cc.lang');
+  } catch {
+    /* storage blocked */
+  }
+  if ((saved !== 'ar' && saved !== 'en') || saved === i18n.language) return;
+  await i18n.changeLanguage(saved);
+  applyDir(saved);
 }
 
 export default i18n;

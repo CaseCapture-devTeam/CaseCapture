@@ -9,6 +9,8 @@ import { getCase, listPhotos, saveCase, snapshot } from '@/features/cases/repo';
 import { ensureSyncId } from '@/features/sync/syncId';
 import type { DriveSyncMode } from '@/features/drive/fastCheck';
 import { DRIVE_EXPORT_FORMATS, normalizeDriveFormats } from '@/features/drive/exportFormats';
+import { postAccount } from './crossTab';
+import { emitPrefChange } from '@/features/prefs/changes';
 
 /* ---------------- App settings (profile, branding, defaults) ---------------- */
 export interface AppSettings {
@@ -48,6 +50,31 @@ export const DEFAULT_SETTINGS: AppSettings = {
   driveSyncMode: 'standard',
 };
 
+/**
+ * Settings are saved one patch at a time, in the order they were made, each as "read what is saved, change only the patched keys, write" inside ONE
+ * database transaction: a second tab (or an older copy in this tab's memory) can never wipe a key another tab saved a moment ago, two quick patches
+ * cannot interleave their read and write, and the browser itself keeps another tab's transaction from running in between.
+ */
+const settingsQueue: Array<() => Promise<void>> = [];
+let settingsDraining: Promise<void> | null = null;
+function queueSettingsWrite(job: () => Promise<void>) {
+  settingsQueue.push(job);
+  // The first job starts right now (not a tick later), so a sign-out straight after a change still finds its database open.
+  settingsDraining ??= (async () => {
+    while (settingsQueue.length > 0) {
+      try {
+        await settingsQueue.shift()!();
+      } catch (e) {
+        console.warn('Could not save the settings', e instanceof Error ? e.message : e);
+      }
+    }
+    settingsDraining = null;
+  })();
+}
+
+/** Resolves once every settings patch made so far has reached the on-device database (tests, and anything that must read the saved copy). */
+export const settingsSaved = (): Promise<void> => settingsDraining ?? Promise.resolve();
+
 export const useSettings = create<AppSettings & { loaded: boolean; load: () => Promise<void>; patch: (p: Partial<AppSettings>) => void }>(
   (set, get) => ({
     ...DEFAULT_SETTINGS,
@@ -65,8 +92,18 @@ export const useSettings = create<AppSettings & { loaded: boolean; load: () => P
     },
     patch(p) {
       set(p);
-      const { loaded: _l, load: _a, patch: _b, ...rest } = { ...get(), ...p };
-      void kvSet('settings', rest);
+      // The "default applied" flag goes in with the first patch of a device that never saved settings, so a later load() cannot take it for an old copy.
+      const flag = get().driveExportsDefaultApplied;
+      // The database of the dentist who made the change: a sign-out or account switch before the write runs must not move it into another account.
+      const target = db;
+      queueSettingsWrite(async () => {
+        await target.transaction('rw', target.kv, async () => {
+          const stored = ((await target.kv.get('settings'))?.value ?? {}) as Partial<AppSettings>;
+          await target.kv.put({ key: 'settings', value: { ...(stored.driveExportsDefaultApplied === undefined ? { driveExportsDefaultApplied: flag } : {}), ...stored, ...p } });
+        });
+        // The other tabs of this dentist read the saved copy (and do not send it to the account again).
+        postAccount('settings');
+      });
     },
   }),
 );
@@ -78,30 +115,59 @@ export function noteSpecialtyUsed(id: string) {
 
 /* ---------------- Theme ---------------- */
 export type ThemeMode = 'light' | 'dark' | 'system';
+/** When (ms) the dentist last chose a theme on this device. Missing = never chose here (the theme is "system"): such a device takes the account's. */
+export const THEME_AT_KEY = 'cc.themeAt';
+export function themeChosenAt(): number | null {
+  try {
+    const n = Number(localStorage.getItem(THEME_AT_KEY));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+const isThemeMode = (v: unknown): v is ThemeMode => v === 'light' || v === 'dark' || v === 'system';
 function applyTheme(mode: ThemeMode) {
   const dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.classList.toggle('dark', dark);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0c1016' : '#f5f6f8');
 }
-export const useTheme = create<{ mode: ThemeMode; setMode: (m: ThemeMode) => void }>((set) => {
-  let mode: ThemeMode = 'system';
+function storedTheme(): ThemeMode {
   try {
-    mode = (localStorage.getItem('cc.theme') as ThemeMode) || 'system';
+    const v = localStorage.getItem('cc.theme');
+    return isThemeMode(v) ? v : 'system';
   } catch {
-    /* ignore */
+    return 'system';
   }
+}
+export const useTheme = create<{
+  mode: ThemeMode;
+  /** `fromAccount`: the theme came from the dentist's account, not from a choice made here: no change time is stamped and nothing is sent back. */
+  setMode: (m: ThemeMode, opts?: { fromAccount?: boolean }) => void;
+  /** Another tab changed the theme: read it again from the shared place. Sends nothing. */
+  readStored: () => void;
+}>((set, get) => {
+  const mode: ThemeMode = storedTheme();
   if (typeof window !== 'undefined') {
     applyTheme(mode);
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(useTheme.getState().mode));
   }
   return {
     mode,
-    setMode(m) {
+    setMode(m, opts = {}) {
       try {
         localStorage.setItem('cc.theme', m);
+        if (!opts.fromAccount) localStorage.setItem(THEME_AT_KEY, String(Date.now()));
       } catch {
         /* ignore */
       }
+      applyTheme(m);
+      set({ mode: m });
+      postAccount('theme');
+      if (!opts.fromAccount) emitPrefChange('theme');
+    },
+    readStored() {
+      const m = storedTheme();
+      if (m === get().mode) return;
       applyTheme(m);
       set({ mode: m });
     },

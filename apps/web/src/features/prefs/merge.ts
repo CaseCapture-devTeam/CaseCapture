@@ -18,18 +18,19 @@ import {
  *
  * Words used here:
  *  - local: what THIS device holds right now for each preference. A key that is missing means "the dentist never chose it here"
- *    (language and tooth numbering work like this; the other keys always have a value, the app's default until changed).
+ *    (language, theme, tooth numbering and profilePromptAt work like this; the other keys always have a value, the app's default until changed).
  *  - meta: this device's notes (`mirror.meta`): per key, the server's change time it last agreed with (`at`) and, while a local change has not
  *    reached the server yet, when it was made (`dirtySince`, this device's clock; only ever used as a DURATION so a wrong clock cannot win).
  *  - server: the rows the server answered.
  */
 
 /**
- * The preferences this device reads and writes. A key that is on the shared allow-list but not handled here yet (a newer app version's key:
- * `theme`, `profilePromptAt`) is IGNORED when the server's answer is read and never pushed, so adding it to the list in packages/shared cannot
- * change what an older device does. To wire a key: remove it from `UNWIRED_PREF_KEYS`, then read it in `readLocal` and apply it in `applyAdopt`.
+ * The keys that are on the shared allow-list but that this version of the app does not handle yet: such a key is IGNORED when the server's
+ * answer is read and never pushed, so adding a key to the list in packages/shared cannot change what an older device does. Today the app
+ * handles every key on the list (`theme` through the theme store, `profilePromptAt` through the account-preferences API in `accountPref.ts`).
+ * To add a key: put it here first, then read it in `readLocal`, apply it in `applyAdopt` (both in sync.ts) and take it out of this list.
  */
-export const UNWIRED_PREF_KEYS: readonly PrefKey[] = ['theme', 'profilePromptAt'];
+export const UNWIRED_PREF_KEYS: readonly PrefKey[] = [];
 export const HANDLED_PREF_KEYS: readonly PrefKey[] = PREF_KEYS.filter((k) => !UNWIRED_PREF_KEYS.includes(k));
 
 export type LocalPrefs = Partial<Prefs>;
