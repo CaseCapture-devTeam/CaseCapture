@@ -18,7 +18,11 @@ export interface Column<T> {
   /** Extra classes for the cell in the table. */
   className?: string;
   /** In the phone card layout: `title` = the card's heading, `hide` = left out. Everything else is a "label: value" line. */
-  card?: 'title' | 'hide';
+  /**
+   * On a phone the table becomes one card per row. `title` is the card's heading, `hide` leaves the column out of the card, and
+   * `actions` puts the column (a menu button) at the top-end corner of the card, so row actions are never lost on small screens.
+   */
+  card?: 'title' | 'hide' | 'actions';
 }
 
 export interface Selection {
@@ -189,7 +193,8 @@ export function DataTable<T>({
 
   // Phone: one card per row.
   const title = columns.find((c) => c.card === 'title') ?? columns[0];
-  const rest = columns.filter((c) => c !== title && c.card !== 'hide');
+  const actions = columns.find((c) => c.card === 'actions');
+  const rest = columns.filter((c) => c !== title && c !== actions && c.card !== 'hide');
   return (
     <div className={className} aria-busy={loading || undefined}>
       <span className="sr-only">{caption}</span>
@@ -226,6 +231,12 @@ export function DataTable<T>({
                       />
                     )}
                     <div className="min-w-0 flex-1">{title.cell(row)}</div>
+                    {actions && (
+                      // A tap on the menu must not count as a tap on the card.
+                      <div data-testid="card-actions" className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                        {actions.cell(row)}
+                      </div>
+                    )}
                   </div>
                   {expanded?.(row) && <div className="mt-3 border-t border-line pt-3">{expanded(row)}</div>}
                   <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13.5px]">

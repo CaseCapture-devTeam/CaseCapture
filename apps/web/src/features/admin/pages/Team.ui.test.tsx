@@ -352,3 +352,36 @@ describe('Team → Invite someone (Arabic)', () => {
     expect(dialog()!.innerHTML).not.toMatch(/\b(?:ml|mr|pl|pr|left|right)-\d/);
   });
 });
+
+describe('Team on a phone or tablet (cards): the row actions are still there', () => {
+  it('shows the actions menu in the corner of every other member\'s card, with Remove inside it', async () => {
+    // Below 768px the list is one card per member; the actions must not be lost there (the owner could not remove anyone from a tablet).
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    const second: TeamMemberDto = { ...OWNER, id: '00000000-0000-4000-8000-0000000000a2', name: 'Dr Second', email: 'second@example.com', role: 'support', mfaEnabled: false };
+    teamGet.mockResolvedValue({ members: [OWNER, second], invites: [] });
+    await show();
+    const corners = [...document.querySelectorAll<HTMLElement>('[data-testid="card-actions"]')];
+    const others = [second];
+    const menus = corners.flatMap((c) => buttons(c)).filter((b) => /^Actions for /.test(b.getAttribute('aria-label') ?? ''));
+    expect(menus.map((b) => b.getAttribute('aria-label'))).toEqual(others.map((m) => `Actions for ${m.name}`));
+    // Never for yourself.
+    expect(document.querySelector(`[aria-label="Actions for ${OWNER.name}"]`)).toBeNull();
+    // The menu opens from the keyboard the way the other console tests open it (a pointer tap needs real pointer events).
+    await act(async () => {
+      menus[0]!.focus();
+      menus[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    const remove = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((m) => /Remove/i.test(norm(m.textContent)));
+    expect(remove).toBeTruthy();
+  });
+});
