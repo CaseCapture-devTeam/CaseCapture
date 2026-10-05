@@ -1,3 +1,4 @@
+import { beginBusy } from '@/app/busy';
 import { db, type CaseCaptureDB, type CustomTemplate, type KV, type LearnedItem, type PairItem, type PhotoCorrection } from './db';
 import { tombstoneId, type CaseRecord, type PhotoRecord, type Snapshot, type Tombstone } from '@/domain/types';
 import {
@@ -67,6 +68,15 @@ function withoutDriveBookkeeping<T extends { driveFolderId?: unknown; driveFileI
  * except through this file, which the dentist stores wherever they like (e.g. their own Google Drive).
  */
 export async function exportBackup(opts: { onProgress?: (done: number, total: number) => void } = {}): Promise<Blob> {
+  const endBusy = beginBusy('backup');
+  try {
+    return await buildBackup(opts);
+  } finally {
+    endBusy();
+  }
+}
+
+async function buildBackup(opts: { onProgress?: (done: number, total: number) => void }): Promise<Blob> {
   // Photos restored from Google Drive may still be small previews (`pending`): the file must hold the real images, so they are
   // downloaded first (with progress), or the export stops with a clear message. Nothing is ever written with a stand-in picture.
   const { ensureAllFullPhotos, FullPhotosError } = await import('@/features/drive/fullPhotos');
@@ -175,6 +185,15 @@ async function readJson<T>(zip: ZipReader, name: string, fallback: T): Promise<T
 
 /** Restore a `.ccbackup` file. Cases already on the device are kept unless the backup has a newer copy. */
 export async function importBackup(file: Blob): Promise<{ cases: number }> {
+  const endBusy = beginBusy('backup');
+  try {
+    return await readBackup(file);
+  } finally {
+    endBusy();
+  }
+}
+
+async function readBackup(file: Blob): Promise<{ cases: number }> {
   const { default: JSZip } = await import('jszip');
   const zip = await JSZip.loadAsync(file);
 

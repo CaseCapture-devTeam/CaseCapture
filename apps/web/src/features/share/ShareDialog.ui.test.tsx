@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { ShareDto } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { getSpecialty } from '@/app/stores';
+import { isBusy } from '@/app/busy';
 import { useSession } from '@/features/auth/session';
 import { makeCase } from '@/features/drive/fakeDrive';
 import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
@@ -191,6 +192,20 @@ describe('Share a link: the choices', () => {
 });
 
 describe('Share a link: making the link', () => {
+  it('counts as a long job from building until the key is kept (the app does not update itself meanwhile)', async () => {
+    const seen: boolean[] = [];
+    mocks.createShare.mockImplementationOnce(async () => {
+      seen.push(isBusy());
+      return dto(NEW_ID);
+    });
+    await render();
+    expect(isBusy()).toBe(false);
+    await click(create());
+    await settle();
+    expect(seen).toEqual([true]);
+    expect(isBusy()).toBe(false);
+  });
+
   it('builds, encrypts, uploads, remembers the key on this device, counts the use, and shows the link with the key after the #', async () => {
     await render();
     await click(create());

@@ -34,7 +34,7 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   await i18n.changeLanguage('en');
-  useAppUpdate.setState({ ready: false, dismissed: false });
+  useAppUpdate.setState({ ready: false, snoozedUntil: 0, behind: false, serverBuild: null, snoozedBehindFor: null });
   useAppUpdate.setState({ applying: false, problem: null });
 });
 afterEach(() => {
@@ -68,7 +68,7 @@ describe('UpdateBanner', () => {
     expect(status()).toBeNull();
   });
 
-  it('shows the message as a polite live region, with Refresh and a 44px close', async () => {
+  it('shows the message as a polite live region, with Refresh and Later (both 44px high)', async () => {
     await mount();
     await act(async () => useAppUpdate.setState({ ready: true }));
     const el = status()!;
@@ -76,14 +76,18 @@ describe('UpdateBanner', () => {
     expect(el.textContent).toContain('A new version of CaseCapture is ready.');
     expect(el.textContent).toContain('Refresh');
     expect(el.textContent).not.toContain('Your work is saved.');
-    const close = el.querySelector('button[aria-label="Close"]')!;
-    expect(close.className).toMatch(/size-11/);
+    expect(el.textContent).not.toContain('out of date');
+    const buttons = [...el.querySelectorAll('button')];
+    expect(buttons.map((b) => b.textContent)).toEqual(['Refresh', 'Later']);
+    for (const b of buttons) expect(b.className).toMatch(/min-h-11/);
+    expect(el.querySelector('button[aria-label="Close"]')).toBeNull();
   });
 
   it('Refresh with a waiting version shows "Updating…", sends SKIP_WAITING, and reloads once when the browser hands over', async () => {
     const reload = vi.spyOn(pageActions, 'reload').mockImplementation(() => undefined);
     const waiting = { postMessage: vi.fn(), state: 'installed' };
     const { container, stop } = fakeBrowser(waiting);
+    document.dispatchEvent(new Event('keydown')); // someone is typing: the app does not update itself, the Refresh button is the way
     await mount();
     await act(async () => undefined);
     expect(status()?.textContent).toContain('A new version');
@@ -126,13 +130,14 @@ describe('UpdateBanner', () => {
     stop();
   });
 
-  it('close hides it, and a later need-refresh shows it again', async () => {
+  it('Later hides it (the store holds the time), and it shows again when that time is over', async () => {
     await mount();
     await act(async () => useAppUpdate.setState({ ready: true }));
-    await act(async () => (status()!.querySelector('button[aria-label="Close"]') as HTMLButtonElement).click());
+    const later = [...status()!.querySelectorAll('button')].find((b) => b.textContent === 'Later') as HTMLButtonElement;
+    await act(async () => later.click());
     // The exit animation may keep the node for a moment; the store is what decides.
-    expect(useAppUpdate.getState().dismissed).toBe(true);
-    await act(async () => useAppUpdate.setState({ ready: true, dismissed: false }));
+    expect(useAppUpdate.getState().snoozedUntil).toBeGreaterThan(Date.now());
+    await act(async () => useAppUpdate.setState({ snoozedUntil: 0 }));
     expect(status()?.textContent).toContain('A new version');
   });
 
@@ -174,7 +179,7 @@ describe('UpdateBanner', () => {
     expect(el.textContent).toContain('يتوفر إصدار جديد من CaseCapture.');
     expect(el.textContent).toContain('عملك محفوظ.');
     expect(el.textContent).toContain('تحديث');
-    expect(el.querySelector('button[aria-label="إغلاق"]')).not.toBeNull();
+    expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['تحديث', 'لاحقًا']);
     await i18n.changeLanguage('en');
   });
 

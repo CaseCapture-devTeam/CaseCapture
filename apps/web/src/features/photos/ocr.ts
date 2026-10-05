@@ -37,6 +37,7 @@ import {
   type PatientField,
 } from './ocrParse';
 import { readOverlay } from './overlay';
+import { beginBusy } from '@/app/busy';
 
 export type { PatientField } from './ocrParse';
 
@@ -399,7 +400,17 @@ function renderScale(rect: Rect, textHeight: number): number {
   return Math.min(3, Math.max(1, 2400 / Math.max(1, rect.w)));
 }
 
+/** Read a patient's details from pictures and papers (can take up to 40 seconds): counted as a long job, see app/busy. */
 export async function readPatient(sources: readonly ReadSource[], options: ReadPatientOptions = {}): Promise<PatientReadResult> {
+  const endBusy = beginBusy('reader');
+  try {
+    return await readPatientNow(sources, options);
+  } finally {
+    endBusy();
+  }
+}
+
+async function readPatientNow(sources: readonly ReadSource[], options: ReadPatientOptions): Promise<PatientReadResult> {
   const t0 = Date.now();
   const now = options.now ?? new Date();
   const limits = { perPicture: options.maxPassesPerPicture ?? LIMITS.perPicture, overall: options.maxPasses ?? LIMITS.overall, timeoutMs: options.timeoutMs ?? LIMITS.timeoutMs };

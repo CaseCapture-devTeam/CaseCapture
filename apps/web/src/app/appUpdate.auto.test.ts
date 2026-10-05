@@ -14,18 +14,23 @@ vi.mock('virtual:pwa-register', () => ({
 }));
 
 import {
+  AUTO_NOTICE_ELSEWHERE_MS,
   AUTO_NOTICE_MS,
   AUTO_RECHECK_MS,
   AUTO_RELOAD_GAP_MS,
   AUTO_RELOAD_KEY,
   CHECK_THROTTLE_MS,
-  HOME_CHECK_THROTTLE_MS,
+  POINTER_STALE_MS,
+  SNOOZE_MS,
+  TYPING_QUIET_MS,
   pageActions,
-  setHomeActive,
+  setCurrentPath,
   startAppUpdate,
   useAppUpdate,
 } from './appUpdate';
 import { useDrive } from '@/features/drive/store';
+import { beginBusy, resetBusy } from './busy';
+import { useEditor } from './stores';
 
 class FakeWorker extends EventTarget {
   postMessage = vi.fn();
@@ -90,8 +95,10 @@ beforeEach(() => {
   reload = vi.fn();
   vi.spyOn(pageActions, 'reload').mockImplementation(reload as () => void);
   window.sessionStorage.clear();
-  useAppUpdate.setState({ ready: false, dismissed: false, applying: false, autoUpdating: false, problem: null });
+  useAppUpdate.setState({ ready: false, snoozedUntil: 0, behind: false, serverBuild: null, snoozedBehindFor: null, applying: false, autoUpdating: false, problem: null });
   useDrive.setState({ status: 'idle' });
+  useEditor.setState({ c: null, save: 'idle' });
+  resetBusy();
 });
 afterEach(() => {
   stop?.();
@@ -105,11 +112,11 @@ afterEach(() => {
   window.sessionStorage.clear();
 });
 
-describe('automatic update on Home', () => {
+describe('automatic update', () => {
   it('ready + on Home + safe: shows the notice first, then switches the version on once and reloads once', async () => {
     const w = newVersionWaiting();
     await boot();
-    setHomeActive(true);
+    setCurrentPath('/');
     // The notice comes first; nothing is switched yet.
     expect(state().autoUpdating).toBe(true);
     expect(w.postMessage).not.toHaveBeenCalled();
@@ -128,7 +135,7 @@ describe('automatic update on Home', () => {
   it('a page without a controlling worker still ends in one reload (same fallback as the Refresh button)', async () => {
     const w = newVersionWaiting();
     await boot(false);
-    setHomeActive(true);
+    setCurrentPath('/');
     await runNotice();
     expect(w.postMessage).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(10_000); // the browser never hands the page over: the timeout reloads anyway
@@ -137,7 +144,7 @@ describe('automatic update on Home', () => {
 
   it('a version that becomes ready while the dentist is already on Home is taken', async () => {
     await boot();
-    setHomeActive(true);
+    setCurrentPath('/');
     expect(state().autoUpdating).toBe(false);
     const w = newVersionWaiting();
     h.opts!.onNeedRefresh!();
@@ -146,29 +153,265 @@ describe('automatic update on Home', () => {
     expect(w.postMessage).toHaveBeenCalledTimes(1);
   });
 
-  it('leaving Home during the notice cancels it, and the normal banner stays', async () => {
+  it('leaving the page during the notice (the banner goes away) cancels it, and the normal banner stays', async () => {
     const w = newVersionWaiting();
     await boot();
-    setHomeActive(true);
+    setCurrentPath('/');
     expect(state().autoUpdating).toBe(true);
-    setHomeActive(false);
+    setCurrentPath(null);
     expect(state().autoUpdating).toBe(false);
     await runNotice();
     expect(w.postMessage).not.toHaveBeenCalled();
     expect(state().ready).toBe(true);
   });
 
-  it('on any other page nothing happens by itself; arriving on Home applies it', async () => {
+  it('no page known yet (the banner has not told us where the dentist is): nothing happens by itself', async () => {
     const w = newVersionWaiting();
     await boot();
-    setHomeActive(false);
-    await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 5 + AUTO_NOTICE_MS);
+    await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 5 + AUTO_NOTICE_ELSEWHERE_MS);
     expect(state()).toMatchObject({ ready: true, autoUpdating: false, applying: false });
     expect(w.postMessage).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
-    setHomeActive(true);
-    await runNotice();
-    expect(w.postMessage).toHaveBeenCalledTimes(1);
+  });
+
+  describe('on any other page', () => {
+    it.each(['/cases', '/settings', '/cases/abc123def456/photos', '/login'])('%s: a three-second notice first, then it switches on once', async (path) => {
+      const w = newVersionWaiting();
+      await boot();
+      setCurrentPath(path);
+      expect(state().autoUpdating).toBe(true);
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS - 1);
+      expect(w.postMessage).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+      expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+      container.dispatchEvent(new Event('controllerchange'));
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('the notice is longer than on Home, and Home keeps its one second', () => {
+      expect(AUTO_NOTICE_MS).toBe(1000);
+      expect(AUTO_NOTICE_ELSEWHERE_MS).toBe(3000);
+    });
+
+    it('moving to another page starts the notice again, with the new page\'s time', async () => {
+      const w = newVersionWaiting();
+      await boot();
+      setCurrentPath('/cases');
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS - 500);
+      setCurrentPath(null);
+      setCurrentPath('/');
+      expect(state().autoUpdating).toBe(true);
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_MS - 1);
+      expect(w.postMessage).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('a version that becomes ready while the dentist is on such a page is taken', async () => {
+      await boot();
+      setCurrentPath('/cases');
+      const w = newVersionWaiting();
+      h.opts!.onNeedRefresh!();
+      expect(state().autoUpdating).toBe(true);
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS + 10);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('"Later"', () => {
+    it('while it runs nothing is switched on by itself; when it is over the update goes ahead', async () => {
+      const w = newVersionWaiting();
+      await boot();
+      const dlg = add(document.createElement('div'));
+      dlg.setAttribute('role', 'dialog');
+      setCurrentPath('/cases');
+      expect(state().snooze()).toBe(true);
+      dlg.remove();
+      await vi.advanceTimersByTimeAsync(SNOOZE_MS - 1000);
+      expect(state().autoUpdating).toBe(false);
+      expect(w.postMessage).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000 + AUTO_RECHECK_MS);
+      expect(state().autoUpdating).toBe(true);
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS + 10);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('"Later" during the notice stops it', async () => {
+      const w = newVersionWaiting();
+      await boot();
+      setCurrentPath('/cases');
+      expect(state().autoUpdating).toBe(true);
+      state().snooze();
+      expect(state().autoUpdating).toBe(false);
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS + 10);
+      expect(w.postMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('waits while the dentist is busy, and applies once they are not', () => {
+    it('something was typed less than 5 seconds ago (any key, any page)', async () => {
+      const w = newVersionWaiting();
+      await boot();
+      document.dispatchEvent(new Event('keydown'));
+      setCurrentPath('/cases');
+      expect(state().autoUpdating).toBe(false);
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 2);
+      expect(state().autoUpdating).toBe(false);
+      expect(w.postMessage).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS); // 6 s after the key
+      expect(state().autoUpdating).toBe(true);
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS + 10);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('a paste (the "input" event) counts as typing too, and starts the wait again', async () => {
+      const w = newVersionWaiting();
+      await boot();
+      setCurrentPath('/cases');
+      expect(state().autoUpdating).toBe(true);
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS - 100);
+      document.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(200); // the notice ends: not safe any more, so it stops quietly
+      expect(w.postMessage).not.toHaveBeenCalled();
+      expect(state().autoUpdating).toBe(false);
+      await vi.advanceTimersByTimeAsync(TYPING_QUIET_MS + AUTO_RECHECK_MS + AUTO_NOTICE_ELSEWHERE_MS + 10);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('typing is watched at document level with passive listeners (they never slow typing down)', async () => {
+      const add = vi.spyOn(document, 'addEventListener');
+      await boot();
+      for (const type of ['keydown', 'input', 'pointerdown', 'pointerup']) {
+        const call = add.mock.calls.find((c) => c[0] === type);
+        expect(call, type).toBeTruthy();
+        expect(call![2]).toMatchObject({ passive: true });
+      }
+    });
+
+    it('a pointer is down (a drag in progress) blocks it until it is released', async () => {
+      const w = newVersionWaiting();
+      await boot();
+      document.dispatchEvent(new Event('pointerdown'));
+      setCurrentPath('/cases');
+      await vi.advanceTimersByTimeAsync(TYPING_QUIET_MS * 3);
+      expect(state().autoUpdating).toBe(false);
+      expect(w.postMessage).not.toHaveBeenCalled();
+      document.dispatchEvent(new Event('pointerup'));
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS);
+      expect(state().autoUpdating).toBe(true);
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS + 10);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('a cancelled pointer (the system took the touch) releases it too', async () => {
+      newVersionWaiting();
+      await boot();
+      document.dispatchEvent(new Event('pointerdown'));
+      setCurrentPath('/cases');
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS);
+      expect(state().autoUpdating).toBe(false);
+      document.dispatchEvent(new Event('pointercancel'));
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS);
+      expect(state().autoUpdating).toBe(true);
+    });
+
+    it('a pointer whose release was never seen stops blocking after a minute', async () => {
+      newVersionWaiting();
+      await boot();
+      document.dispatchEvent(new Event('pointerdown'));
+      setCurrentPath('/cases');
+      await vi.advanceTimersByTimeAsync(POINTER_STALE_MS - 1000);
+      expect(state().autoUpdating).toBe(false);
+      await vi.advanceTimersByTimeAsync(1000 + AUTO_RECHECK_MS);
+      expect(state().autoUpdating).toBe(true);
+    });
+
+    it('a long job is running (the busy list), for as long as it runs', async () => {
+      const w = newVersionWaiting();
+      await boot();
+      const end = beginBusy('export');
+      setCurrentPath('/cases/abc123def456/export');
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 5);
+      expect(state().autoUpdating).toBe(false);
+      expect(w.postMessage).not.toHaveBeenCalled();
+      end();
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS);
+      expect(state().autoUpdating).toBe(true);
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS + 10);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('a job that starts during the notice stops the update', async () => {
+      const w = newVersionWaiting();
+      await boot();
+      setCurrentPath('/cases');
+      expect(state().autoUpdating).toBe(true);
+      const end = beginBusy('photos');
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS + 10);
+      expect(w.postMessage).not.toHaveBeenCalled();
+      expect(state().autoUpdating).toBe(false);
+      end();
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS + AUTO_NOTICE_ELSEWHERE_MS + 10);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('the open case has a change waiting to be saved (the editor is "saving")', async () => {
+      const w = newVersionWaiting();
+      await boot();
+      useEditor.setState({ c: { id: 'c1' } as never, save: 'saving' });
+      setCurrentPath('/cases/c1/photos');
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 5);
+      expect(state().autoUpdating).toBe(false);
+      expect(w.postMessage).not.toHaveBeenCalled();
+      useEditor.setState({ save: 'saved' });
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS);
+      expect(state().autoUpdating).toBe(true);
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS + 10);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('a failed save is still unsaved work: it blocks too', async () => {
+      newVersionWaiting();
+      await boot();
+      useEditor.setState({ c: { id: 'c1' } as never, save: 'error' });
+      setCurrentPath('/cases/c1/photos');
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 5);
+      expect(state().autoUpdating).toBe(false);
+    });
+
+    it('no case open: an old "saving" flag does not hold it back', async () => {
+      newVersionWaiting();
+      await boot();
+      useEditor.setState({ c: null, save: 'saving' });
+      setCurrentPath('/cases');
+      expect(state().autoUpdating).toBe(true);
+    });
+
+    it('an open dialog blocks it on any page, not only on Home', async () => {
+      const w = newVersionWaiting();
+      await boot();
+      const dlg = add(document.createElement('div'));
+      dlg.setAttribute('role', 'dialog');
+      setCurrentPath('/settings');
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 4);
+      expect(state().autoUpdating).toBe(false);
+      dlg.remove();
+      await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS);
+      expect(state().autoUpdating).toBe(true);
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS + 10);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('the 60-second gap and a reload that did not help still apply off Home', async () => {
+      window.sessionStorage.setItem(AUTO_RELOAD_KEY, JSON.stringify({ at: Date.now() - AUTO_RELOAD_GAP_MS - 5_000, pending: true }));
+      const w = newVersionWaiting();
+      await boot();
+      setCurrentPath('/cases');
+      await vi.advanceTimersByTimeAsync(AUTO_NOTICE_ELSEWHERE_MS + AUTO_RECHECK_MS * 3);
+      expect(state()).toMatchObject({ ready: true, autoUpdating: false });
+      expect(w.postMessage).not.toHaveBeenCalled();
+    });
   });
 
   describe('waits while it is not safe, and applies once it is', () => {
@@ -177,7 +420,7 @@ describe('automatic update on Home', () => {
       await boot();
       const dlg = add(document.createElement('div'));
       dlg.setAttribute('role', 'dialog');
-      setHomeActive(true);
+      setCurrentPath('/');
       await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 3);
       expect(state().autoUpdating).toBe(false);
       expect(w.postMessage).not.toHaveBeenCalled();
@@ -193,7 +436,7 @@ describe('automatic update on Home', () => {
       await boot();
       const menu = add(document.createElement('div'));
       menu.setAttribute('role', 'menu');
-      setHomeActive(true);
+      setCurrentPath('/');
       await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 2 + AUTO_NOTICE_MS);
       expect(w.postMessage).not.toHaveBeenCalled();
     });
@@ -201,7 +444,7 @@ describe('automatic update on Home', () => {
     it('a dialog that opens during the notice stops the update, which resumes when it closes', async () => {
       const w = newVersionWaiting();
       await boot();
-      setHomeActive(true);
+      setCurrentPath('/');
       expect(state().autoUpdating).toBe(true);
       const dlg = add(document.createElement('div'));
       dlg.setAttribute('role', 'alertdialog');
@@ -220,7 +463,7 @@ describe('automatic update on Home', () => {
       input.value = 'Dr. Ahmed';
       input.focus();
       expect(document.activeElement).toBe(input);
-      setHomeActive(true);
+      setCurrentPath('/');
       await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 3);
       expect(w.postMessage).not.toHaveBeenCalled();
       input.value = '';
@@ -232,7 +475,7 @@ describe('automatic update on Home', () => {
       const w = newVersionWaiting();
       await boot();
       add(document.createElement('textarea')).focus();
-      setHomeActive(true);
+      setCurrentPath('/');
       await runNotice();
       expect(w.postMessage).toHaveBeenCalledTimes(1);
     });
@@ -241,7 +484,7 @@ describe('automatic update on Home', () => {
       const w = newVersionWaiting();
       await boot();
       setVisibility('hidden');
-      setHomeActive(true);
+      setCurrentPath('/');
       await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 3);
       expect(w.postMessage).not.toHaveBeenCalled();
       setVisibility('visible');
@@ -254,7 +497,7 @@ describe('automatic update on Home', () => {
       const w = newVersionWaiting();
       await boot();
       online = false;
-      setHomeActive(true);
+      setCurrentPath('/');
       await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 3);
       expect(w.postMessage).not.toHaveBeenCalled();
       online = true;
@@ -267,7 +510,7 @@ describe('automatic update on Home', () => {
       const w = newVersionWaiting();
       await boot();
       useDrive.setState({ status: 'backing_up' });
-      setHomeActive(true);
+      setCurrentPath('/');
       await vi.advanceTimersByTimeAsync(AUTO_RECHECK_MS * 3);
       expect(w.postMessage).not.toHaveBeenCalled();
       useDrive.setState({ status: 'restoring' });
@@ -284,7 +527,7 @@ describe('automatic update on Home', () => {
       window.sessionStorage.setItem(AUTO_RELOAD_KEY, JSON.stringify({ at: Date.now() - 10_000, pending: false }));
       const w = newVersionWaiting();
       await boot();
-      setHomeActive(true);
+      setCurrentPath('/');
       await vi.advanceTimersByTimeAsync(AUTO_NOTICE_MS + AUTO_RECHECK_MS);
       expect(state()).toMatchObject({ ready: true, autoUpdating: false });
       expect(w.postMessage).not.toHaveBeenCalled();
@@ -295,7 +538,7 @@ describe('automatic update on Home', () => {
       window.sessionStorage.setItem(AUTO_RELOAD_KEY, JSON.stringify({ at: Date.now() - AUTO_RELOAD_GAP_MS - 5_000, pending: true }));
       const w = newVersionWaiting();
       await boot();
-      setHomeActive(true);
+      setCurrentPath('/');
       await vi.advanceTimersByTimeAsync(AUTO_NOTICE_MS + AUTO_RECHECK_MS * 3);
       expect(state()).toMatchObject({ ready: true, autoUpdating: false });
       expect(w.postMessage).not.toHaveBeenCalled();
@@ -305,7 +548,7 @@ describe('automatic update on Home', () => {
       window.sessionStorage.setItem(AUTO_RELOAD_KEY, JSON.stringify({ at: Date.now() - 10_000, pending: true }));
       await boot(); // nothing waiting right after load: it worked
       expect(JSON.parse(window.sessionStorage.getItem(AUTO_RELOAD_KEY)!).pending).toBe(false);
-      setHomeActive(true);
+      setCurrentPath('/');
       const w = newVersionWaiting();
       h.opts!.onNeedRefresh!();
       await vi.advanceTimersByTimeAsync(AUTO_NOTICE_MS + AUTO_RECHECK_MS);
@@ -317,7 +560,7 @@ describe('automatic update on Home', () => {
     it('records the reload in sessionStorage before switching, and never tries the same waiting version twice', async () => {
       const w = newVersionWaiting();
       await boot();
-      setHomeActive(true);
+      setCurrentPath('/');
       await runNotice();
       const rec = JSON.parse(window.sessionStorage.getItem(AUTO_RELOAD_KEY)!);
       expect(rec).toMatchObject({ pending: true });
@@ -331,7 +574,7 @@ describe('automatic update on Home', () => {
       await boot();
       reg.update.mockRejectedValue(new Error('boom'));
       useAppUpdate.setState({ ready: true }); // ready, but nothing is actually waiting to switch on
-      setHomeActive(true);
+      setCurrentPath('/');
       await runNotice();
       expect(state()).toMatchObject({ problem: 'failed', autoUpdating: false, applying: false });
       const calls = reg.update.mock.calls.length;
@@ -349,7 +592,7 @@ describe('automatic update on Home', () => {
       });
       const w = newVersionWaiting();
       await boot();
-      setHomeActive(true);
+      setCurrentPath('/');
       await runNotice();
       expect(w.postMessage).toHaveBeenCalledTimes(1);
     });
@@ -357,49 +600,39 @@ describe('automatic update on Home', () => {
 
   it('is inert until the updater has started (nothing registered, e.g. plain dev)', async () => {
     useAppUpdate.setState({ ready: true });
-    setHomeActive(true);
+    setCurrentPath('/');
     await vi.advanceTimersByTimeAsync(AUTO_NOTICE_MS * 3);
     expect(state().autoUpdating).toBe(false);
-    setHomeActive(false);
+    setCurrentPath(null);
   });
 });
 
 describe('looking for a new version sooner', () => {
-  it('arriving on Home checks the server, at most once a minute', async () => {
+  it('arriving on any page checks the server, at most once every 30 seconds', async () => {
     await boot();
     reg.update.mockClear();
-    await vi.advanceTimersByTimeAsync(HOME_CHECK_THROTTLE_MS + 1);
-    setHomeActive(true);
+    await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS + 1);
+    setCurrentPath('/');
     await settle();
     expect(reg.update).toHaveBeenCalledTimes(1);
-    setHomeActive(false);
-    await vi.advanceTimersByTimeAsync(HOME_CHECK_THROTTLE_MS - 5_000);
-    setHomeActive(true);
+    setCurrentPath(null);
+    await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS - 5_000);
+    setCurrentPath('/cases');
     await settle();
     expect(reg.update).toHaveBeenCalledTimes(1); // too soon
-    setHomeActive(false);
+    setCurrentPath(null);
     await vi.advanceTimersByTimeAsync(6_000);
-    setHomeActive(true);
+    setCurrentPath('/settings');
     await settle();
     expect(reg.update).toHaveBeenCalledTimes(2);
   });
 
-  it('a Home arrival right after the check on start does not ask again', async () => {
+  it('an arrival right after the check on start does not ask again', async () => {
     await boot();
     expect(reg.update).toHaveBeenCalledTimes(1);
-    setHomeActive(true);
+    setCurrentPath('/');
     await settle();
     expect(reg.update).toHaveBeenCalledTimes(1);
-  });
-
-  it('the Home arrival limit is shorter than the general throttle, which still applies to focus', async () => {
-    expect(HOME_CHECK_THROTTLE_MS).toBeLessThan(CHECK_THROTTLE_MS);
-    await boot();
-    reg.update.mockClear();
-    await vi.advanceTimersByTimeAsync(HOME_CHECK_THROTTLE_MS + 1);
-    window.dispatchEvent(new Event('focus'));
-    await settle();
-    expect(reg.update).not.toHaveBeenCalled();
   });
 
   it('a page restored from the phone cache (pageshow persisted) checks; a normal pageshow does not', async () => {

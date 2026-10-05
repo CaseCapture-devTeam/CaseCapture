@@ -5,6 +5,7 @@ import { photoCategoriesFor } from '@/features/specialties/catalog';
 import type { PhotoRecord } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { hashBlob } from './dhash';
+import { isBusy } from '@/app/busy';
 import { addPhotos, deletePhoto, recategorize, reorderPhotos, replacePhotoImage, restorePhoto, setPhotoCategory, setPhotoCover } from './service';
 
 vi.mock('@/features/sync/caseEvents', () => ({
@@ -68,6 +69,24 @@ describe('adding photos', () => {
     expect(hashBlob).toHaveBeenCalledWith(stored.thumb);
     expect(await caseStamp(c.id)).toBe(stored.updatedAt);
     expect(await caseStamp(c.id)).toBeGreaterThan(500);
+  });
+
+  it('counts as a long job while photos come in, and not after (even when one fails)', async () => {
+    const seen: boolean[] = [];
+    vi.mocked(hashBlob).mockImplementation(async () => {
+      seen.push(isBusy());
+      return 'abcdefabcdefabcd';
+    });
+    const c = await caseWithPhotos(0);
+    const cats = photoCategoriesFor(getSpecialty(c.specialty));
+    const pending = addPhotos(c.id, c.specialty, cats, files);
+    expect(isBusy()).toBe(true);
+    await pending;
+    expect(seen).toEqual([true]);
+    expect(isBusy()).toBe(false);
+    vi.mocked(hashBlob).mockRejectedValue(new Error('boom'));
+    await addPhotos(c.id, c.specialty, cats, files);
+    expect(isBusy()).toBe(false);
   });
 
   it('stores no fingerprint when this browser cannot read the picture', async () => {

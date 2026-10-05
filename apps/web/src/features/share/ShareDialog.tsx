@@ -17,6 +17,7 @@ import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { buildShareHtml, type ShareBuildOptions, type ShareScope } from './build';
 import { encryptHtml, generateKey, hasWebCrypto } from './crypto';
+import { beginBusy } from '@/app/busy';
 import { ShareCreateError, createShare, listShares, revokeShare } from './api';
 import { allLocalShares, forgetShare, loadShares, rememberShare, type ShareLocal } from './store';
 import { ShareLinkCard, useShareStatus } from './ShareLinkCard';
@@ -231,6 +232,8 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       setProblem(p);
       setPhase({ kind: 'form' });
     };
+    // Building, encrypting and uploading the page, and keeping its key: a reload in the middle would lose the key of a link that exists.
+    const endBusy = beginBusy('share');
     try {
       if (!hasWebCrypto()) return back({ kind: 'crypto' });
       setPhase({ kind: 'busy', step: 'photos' });
@@ -299,6 +302,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       }
       back((e as Error)?.message === 'web_crypto_missing' ? { kind: 'crypto' } : { kind: 'failed' });
     } finally {
+      endBusy();
       if (run.current === mine) run.current = null;
     }
   };

@@ -1,3 +1,4 @@
+import { beginBusy } from '@/app/busy';
 import { db } from '@/storage/db';
 import type { CompositeInfo, EditRecipe } from '@casecapture/shared';
 import { tombstoneId, type PhotoRecord } from '@/domain/types';
@@ -36,7 +37,23 @@ async function loadCorrections(specialty: string) {
   return rows;
 }
 
+/** Bring photos into a case (the cut-down copies, the sorting and the saving take a while): counted as a long job, see app/busy. */
 export async function addPhotos(
+  caseId: string,
+  specialty: string,
+  cats: PhotoCategory[],
+  files: File[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<PhotoRecord[]> {
+  const endBusy = beginBusy('photos');
+  try {
+    return await importPhotos(caseId, specialty, cats, files, onProgress);
+  } finally {
+    endBusy();
+  }
+}
+
+async function importPhotos(
   caseId: string,
   specialty: string,
   cats: PhotoCategory[],
