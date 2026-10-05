@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { OPPORTUNITY_IDS } from '@casecapture/shared';
 import { OPPORTUNITY_LIST_LINKS, OPPORTUNITY_MESSAGING_ENABLED, busiest, hourRange, messagingLink, minutesAgo, monthLabel, parseRange, piastersToPounds, retentionShare, weekLabel, weekdayNames } from './insightsLogic';
+import { isUnusedFeature, scrollShare, shareIsEmpty, shareSteps, splitSeconds, stepShare } from './insightsLogic';
 import { barPercent } from './ui/BarChart';
 import { heatLevel, nextCell } from './ui/HeatGrid';
 
@@ -111,3 +112,43 @@ describe('chart scales', () => {
     expect(nextCell('ArrowRight', null, 0, 0)).toBeNull();
   });
 });
+
+const zero = { linksCreated: 0, linksOpened: 0, visits: 0, uniqueVisitors: 0, medianSeconds: 0, scrollBuckets: { under25: 0, under50: 0, under75: 0, over75: 0 }, ctaSignup: 0, ctaLogin: 0, signedUp: 0, firstCase: 0, paid: 0 };
+
+describe('share-link funnel', () => {
+  it('lists the seven steps in order with their counts', () => {
+    const steps = shareSteps({ ...zero, linksCreated: 10, linksOpened: 8, visits: 20, ctaSignup: 4, signedUp: 3, firstCase: 2, paid: 1 });
+    expect(steps.map((s) => s.id)).toEqual(['linksCreated', 'linksOpened', 'visits', 'ctaSignup', 'signedUp', 'firstCase', 'paid']);
+    expect(steps.map((s) => s.count)).toEqual([10, 8, 20, 4, 3, 2, 1]);
+  });
+
+  it('is empty only when there were no links and no visits in either period', () => {
+    expect(shareIsEmpty({ ...zero, prev: zero })).toBe(true);
+    expect(shareIsEmpty({ ...zero, visits: 1, prev: zero })).toBe(false);
+    expect(shareIsEmpty({ ...zero, prev: { ...zero, linksCreated: 2 } })).toBe(false);
+  });
+
+  it('shares: of the step before (may pass 100%), none without a step before; scroll buckets as whole percents', () => {
+    expect(stepShare(8, 10)).toBe(0.8);
+    expect(stepShare(20, 8)).toBe(2.5);
+    expect(stepShare(3, 0)).toBeNull();
+    expect(stepShare(3, undefined)).toBeNull();
+    expect(scrollShare(6, 20)).toBe(30);
+    expect(scrollShare(1, 0)).toBe(0);
+  });
+
+  it('splits seconds into minutes and seconds', () => {
+    expect(splitSeconds(80)).toEqual({ m: 1, s: 20 });
+    expect(splitSeconds(59.6)).toEqual({ m: 1, s: 0 });
+    expect(splitSeconds(-3)).toEqual({ m: 0, s: 0 });
+  });
+});
+
+describe('feature adoption', () => {
+  it('a feature is unused only when it is 0 in both ranges (dentists and uses)', () => {
+    expect(isUnusedFeature({ dentists: 0, uses: 0, prevDentists: 0, prevUses: 0 })).toBe(true);
+    expect(isUnusedFeature({ dentists: 0, uses: 0, prevDentists: 1, prevUses: 2 })).toBe(false);
+    expect(isUnusedFeature({ dentists: 1, uses: 1, prevDentists: 0, prevUses: 0 })).toBe(false);
+  });
+});
+

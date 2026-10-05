@@ -43,6 +43,7 @@ import type {
   AdminSubscriptionRowDto,
   AdminSubscriptionsResponse,
   AdminUserDetailResponse,
+  AdminUserFeaturesResponse,
   AdminReferralsResponse,
   AdminUsersResponse,
   AdminWalletResponse,
@@ -175,6 +176,7 @@ export const adminApi = {
   users: {
     list: (f: UsersFilter) => get<AdminUsersResponse>(`/admin/users${toQuery(f)}`),
     csv: (f: UsersFilter) => authedBlob(`/admin/users${toQuery({ ...f, cursor: undefined, limit: undefined, format: 'csv' })}`),
+    features: (id: string) => get<AdminUserFeaturesResponse>(`/admin/users/${id}/features`),
     detail: (id: string, timelineCursor?: string | null) => get<AdminUserDetailResponse>(`/admin/users/${id}${toQuery({ timelineCursor })}`),
     timeline: async (id: string, cursor: string): Promise<{ items: TimelineItemDto[]; nextCursor: string | null }> =>
       (await get<AdminUserDetailResponse>(`/admin/users/${id}${toQuery({ timelineCursor: cursor })}`)).timeline,

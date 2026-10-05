@@ -2,20 +2,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { BarChart3, RefreshCw } from 'lucide-react';
+import { BarChart3, Link2, RefreshCw } from 'lucide-react';
 import { OPPORTUNITY_IDS, type AdminInsightsResponse, type InsightRange, type OpportunityId } from '@casecapture/shared';
-import { Badge, Button, Card, EmptyState, PageHeader, Segmented, cx } from '@/ui/primitives';
+import { Badge, Button, Card, EmptyState, PageHeader, Segmented, Switch, cx } from '@/ui/primitives';
 import { adminApi } from '../api';
 import { useAdmin } from '../access';
 import { errorText } from '../errors';
-import { formatEgp, formatNumber, formatPercent } from '../format';
+import { formatEgp, formatNumber, formatPercent, percentChange } from '../format';
 import { clinicTypeLabel, governorateLabel, specialtyLabel } from '../labels';
 import {
   OPPORTUNITY_LIST_LINKS,
   OPPORTUNITY_MESSAGING_ENABLED,
+  TOP_FEATURES,
   TOP_N,
   busiest,
   hourRange,
+  isUnusedFeature,
   isWhatsappOnlyOpportunity,
   messagingLink,
   minutesAgo,
@@ -23,12 +25,19 @@ import {
   parseRange,
   piastersToPounds,
   retentionShare,
+  scrollShare,
+  shareIsEmpty,
+  shareSteps,
+  splitSeconds,
+  stepShare,
   weekLabel,
   weekdayNames,
 } from '../insightsLogic';
+import { sortRows, type SortState } from '../tableLogic';
+import { ChangeBadge } from '../ui/ChangeBadge';
 import { BarChart, type BarItem } from '../ui/BarChart';
 import { DataTable, type Column } from '../ui/DataTable';
-import { FunnelChart } from '../ui/FunnelChart';
+import { FunnelChart, type FunnelStep } from '../ui/FunnelChart';
 import { HeatGrid } from '../ui/HeatGrid';
 import { KpiCard } from '../ui/KpiCard';
 import { Section } from '../ui/Section';
@@ -120,13 +129,12 @@ export default function InsightsPage() {
         ) : null}
         <Opportunities data={data} permissions={permissions} lang={lang} />
         <FunnelSection data={data} lang={lang} rangeText={rangeText} />
+        <ShareSection data={data} lang={lang} rangeText={rangeText} />
         <RevenueSection data={data} lang={lang} />
         <RetentionSection data={data} lang={lang} />
         <SpecialtiesSection data={data} lang={lang} rangeText={rangeText} />
-        <div className="grid gap-6 lg:grid-cols-2">
-          <FormatsSection data={data} lang={lang} rangeText={rangeText} />
-          <FeaturesSection data={data} lang={lang} rangeText={rangeText} />
-        </div>
+        <FormatsSection data={data} lang={lang} rangeText={rangeText} />
+        <AdoptionSection data={data} lang={lang} rangeText={rangeText} />
         <HoursSection data={data} lang={lang} rangeText={rangeText} />
         <GeographySection data={data} lang={lang} />
         <DevicesSection data={data} lang={lang} rangeText={rangeText} />
@@ -210,6 +218,86 @@ function FunnelSection({ data, lang, rangeText }: RangeSec) {
   return (
     <Section title={t('console.insights.funnel.title')} description={t('console.insights.funnel.subtitle')} actions={scopeRange(t, rangeText, data.range)}>
       <FunnelChart steps={steps} lang={lang} title={t('console.insights.funnel.title')} description={t('console.insights.funnel.desc')} className="max-w-2xl" />
+    </Section>
+  );
+}
+
+/* ------------------------------ share links ------------------------------ */
+
+function ShareSection({ data, lang, rangeText }: RangeSec) {
+  const { t } = useTranslation();
+  const f = data.shareFunnel;
+  const prev = f.prev;
+  const n = (v: number) => formatNumber(v, lang);
+  const actions = scopeRange(t, rangeText, data.range);
+
+  if (shareIsEmpty(f)) {
+    return (
+      <Section title={t('console.insights.share.title')} description={t('console.insights.share.subtitle')} actions={actions}>
+        <EmptyState icon={<Link2 className="size-6" aria-hidden />} title={t('console.insights.share.empty.title')} body={t('console.insights.share.empty.body')} />
+      </Section>
+    );
+  }
+
+  // The steps count different things (links, then visits, then browsers that went on to sign up), so each is written as a share of the step before only.
+  const now = shareSteps(f);
+  const before = shareSteps(prev);
+  let started = false;
+  const steps: FunnelStep[] = [];
+  now.forEach((s, i) => {
+    if (!started && s.count === 0) return; // a funnel cannot start at zero: steps before the first number are left out
+    started = true;
+    steps.push({
+      key: s.id,
+      label: t(`console.insights.share.step.${s.id}`),
+      count: s.count,
+      ofPrevious: steps.length === 0 ? null : stepShare(s.count, now[i - 1]?.count),
+      ofStart: null,
+      note: <ChangeBadge current={s.count} previous={before[i]?.count ?? 0} lang={lang} />,
+    });
+  });
+
+  const duration = (sec: number) => {
+    const { m, s } = splitSeconds(sec);
+    return sec <= 0 ? '—' : m > 0 ? t('console.insights.share.duration.minSec', { m: n(m), s: n(s) }) : t('console.insights.share.duration.sec', { s: n(s) });
+  };
+  const vsPrev = t('console.insights.share.vsPrev', { range: rangeText(data.range) });
+  const kpi = (label: string, cur: number, was: number, text: (v: number) => string) => (
+    <KpiCard
+      label={label}
+      value={text(cur)}
+      delta={percentChange(cur, was)}
+      deltaLabel={(d) => (d === null ? (cur > 0 ? t('console.insights.change.new') : '—') : d === 0 ? '0%' : formatPercent(d, lang, true))}
+      hint={vsPrev}
+    />
+  );
+
+  const b = f.scrollBuckets;
+  const buckets: BarItem[] = (['under25', 'under50', 'under75', 'over75'] as const).map((k) => ({
+    key: k,
+    label: t(`console.insights.share.scroll.${k}`),
+    value: b[k],
+    hint: f.visits > 0 ? formatPercent(scrollShare(b[k], f.visits), lang) : undefined,
+  }));
+
+  return (
+    <Section title={t('console.insights.share.title')} description={t('console.insights.share.subtitle')} actions={actions}>
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {kpi(t('console.insights.share.kpi.visitors'), f.uniqueVisitors, prev.uniqueVisitors, n)}
+        {kpi(t('console.insights.share.kpi.median'), f.medianSeconds, prev.medianSeconds, duration)}
+        {kpi(t('console.insights.share.kpi.login'), f.ctaLogin, prev.ctaLogin, n)}
+      </div>
+      <div className="grid gap-8 lg:grid-cols-2">
+        <div>
+          <h3 className="mb-3 text-[13px] font-semibold text-ink-3">{t('console.insights.share.funnelTitle')}</h3>
+          <FunnelChart steps={steps} lang={lang} showStart={false} title={t('console.insights.share.funnelTitle')} description={t('console.insights.share.desc')} />
+        </div>
+        <div>
+          <h3 className="mb-3 text-[13px] font-semibold text-ink-3">{t('console.insights.share.scrollTitle')}</h3>
+          <BarChart items={buckets} lang={lang} color="var(--chart-2)" title={t('console.insights.share.scrollTitle')} description={t('console.insights.share.scrollDesc')} />
+          <p className="mt-3 text-[12.5px] text-ink-3">{t('console.insights.share.scrollNote')}</p>
+        </div>
+      </div>
     </Section>
   );
 }
@@ -335,17 +423,73 @@ function FormatsSection({ data, lang, rangeText }: RangeSec) {
   );
 }
 
-function FeaturesSection({ data, lang, rangeText }: RangeSec) {
+interface AdoptionRow {
+  feature: string;
+  label: string;
+  dentists: number;
+  uses: number;
+  prevDentists: number;
+  prevUses: number;
+}
+
+function AdoptionSection({ data, lang, rangeText }: RangeSec) {
   const { t } = useTranslation();
-  const items: BarItem[] = data.features.map((f) => ({
-    key: f.feature,
-    label: t(`console.insights.features.${f.feature}`),
-    value: f.uses,
-    hint: f.uses > 0 ? t('console.insights.unit.dentists', { count: f.dentists, n: formatNumber(f.dentists, lang) }) : undefined,
-  }));
+  const [showUnused, setShowUnused] = useState(false);
+  const [sort, setSort] = useState<SortState | null>({ id: 'dentists', dir: 'desc' });
+  const n = (v: number) => formatNumber(v, lang);
+  const all: AdoptionRow[] = data.featureAdoption.items.map((f) => ({ ...f, label: t(`console.insights.features.${f.feature}`) }));
+  const unused = data.featureAdoption.items.filter(isUnusedFeature).length;
+  const visible = showUnused ? all : all.filter((r) => !isUnusedFeature(r));
+  const rows = sortRows(visible, sort, (r, id) => (id === 'feature' ? r.label : id === 'uses' ? r.uses : r.dentists), lang);
+  const top: BarItem[] = [...all]
+    .filter((r) => r.uses > 0)
+    .sort((a, b) => b.uses - a.uses || b.dentists - a.dentists)
+    .slice(0, TOP_FEATURES)
+    .map((r) => ({ key: r.feature, label: r.label, value: r.uses, hint: t('console.insights.unit.dentists', { count: r.dentists, n: n(r.dentists) }) }));
+
+  const cell = (value: number, was: number) => (
+    <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+      <span className="tnum">{n(value)}</span>
+      <ChangeBadge current={value} previous={was} lang={lang} />
+    </span>
+  );
+  const columns: Column<AdoptionRow>[] = [
+    { id: 'feature', header: t('console.insights.adoption.feature'), card: 'title', sortable: true, cell: (r) => <span className="font-semibold text-ink">{r.label}</span> },
+    { id: 'dentists', header: t('console.insights.adoption.dentists'), align: 'end', sortable: true, firstSort: 'desc', cell: (r) => cell(r.dentists, r.prevDentists) },
+    { id: 'uses', header: t('console.insights.adoption.uses'), align: 'end', sortable: true, firstSort: 'desc', cell: (r) => cell(r.uses, r.prevUses) },
+  ];
+
   return (
-    <Section title={t('console.insights.features.title')} description={t('console.insights.features.subtitle')} actions={scopeRange(t, rangeText, data.range)}>
-      <BarChart items={items} lang={lang} color="var(--chart-2)" title={t('console.insights.features.title')} description={t('console.insights.features.desc')} />
+    <Section
+      title={t('console.insights.adoption.title')}
+      description={t('console.insights.adoption.subtitle')}
+      actions={
+        <>
+          {scopeRange(t, rangeText, data.range)}
+          {unused > 0 && (
+            <span className="inline-flex min-h-11 items-center">
+              <Switch id="insights-show-unused" checked={showUnused} onChange={setShowUnused} label={t('console.insights.adoption.showUnused', { count: unused, n: n(unused) })} />
+            </span>
+          )}
+        </>
+      }
+      bodyClassName="p-0 sm:p-0"
+    >
+      <div className="border-b border-line p-4 sm:p-5">
+        <h3 className="mb-2 text-[13px] font-semibold text-ink-3">{t('console.insights.adoption.topTitle', { count: TOP_FEATURES, n: n(TOP_FEATURES) })}</h3>
+        <BarChart items={top} lang={lang} color="var(--chart-2)" title={t('console.insights.adoption.topTitle', { count: TOP_FEATURES, n: n(TOP_FEATURES) })} description={t('console.insights.adoption.desc')} />
+      </div>
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.feature}
+        caption={t('console.insights.adoption.caption')}
+        sort={sort}
+        onSort={setSort}
+        empty={<p className="px-4 py-8 text-center text-[13.5px] text-ink-3">{t('console.insights.adoption.empty')}</p>}
+        className="rounded-none border-0"
+      />
+      <p className="border-t border-line px-4 py-3 text-[12.5px] text-ink-3 sm:px-5">{t('console.insights.adoption.note', { range: rangeText(data.range) })}</p>
     </Section>
   );
 }

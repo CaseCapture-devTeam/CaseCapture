@@ -27,6 +27,7 @@ import { Timeline } from './user/Timeline';
 import { WalletTab } from './user/WalletTab';
 import { UserActionDialogs, type UserAction } from './user/UserActions';
 import { ReferralSwitch } from './user/ReferralSwitch';
+import { UserFeatures } from './user/UserFeatures';
 import { WhatsappSwitch } from './user/WhatsappSwitch';
 
 const TABS = ['overview', 'activity', 'subscriptions', 'payments', 'wallet', 'cases', 'devices', 'notes'] as const;
@@ -226,6 +227,7 @@ function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
   const { profile, quota } = data;
   const onTrial = !data.subscriptions.current;
   return (
+    <div className="flex flex-col gap-5">
     <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <Section title={t('console.userDetail.profile')}>
         <PropertyList
@@ -275,6 +277,8 @@ function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
           </div>
         </div>
       </Section>
+    </div>
+      <UserFeatures userId={profile.id} />
     </div>
   );
 }
