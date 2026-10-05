@@ -114,36 +114,36 @@ describe('openRenewCheckout', () => {
   });
 });
 
-/** Press Add cases in `scope`, then pick a card in the chooser (it closes first, then the next pop-up opens from where the dentist was). */
+/** Press Recharge in `scope`, then pick a card in the chooser (it closes first, then the next pop-up opens from where the dentist was). */
 const pickCard = async (card: 'plan' | 'wallet') => {
   await act(async () => void document.querySelector<HTMLElement>(`[data-testid="add-cases-${card}"]`)!.click());
   await act(async () => new Promise((r) => setTimeout(r, 20)));
 };
 
 describe('the out-of-cases card on the export step', () => {
-  it('offers ONE button, Add cases, instead of Renew plan / Upgrade plan / Top up; it opens the chooser right here and the page does not change', async () => {
+  it('offers ONE button, Recharge, instead of Renew plan / Upgrade plan / Top up; it opens the chooser right here and the page does not change', async () => {
     await mount(<ExportChargeLine plan={blocked} />);
     for (const old of ['Renew plan', 'Upgrade plan', 'Recharge credits', 'Top up wallet']) expect(buttonIn(host!, old), old).toBeUndefined();
     expect(host!.querySelectorAll('button')).toHaveLength(1);
     expect(useAddCases.getState().open).toBe(false);
-    await click(buttonIn(host!, 'Add cases'));
+    await click(buttonIn(host!, 'Recharge'));
     expect(useAddCases.getState().open).toBe(true);
     expect(where).toBe('/cases/c1');
     expect(useCheckout.getState().target).toBeNull();
   });
 
-  it('a dentist on a plan: Add cases, then Plan, opens the renew pop-up right here and the page does not change', async () => {
+  it('a dentist on a plan: Recharge, then Plan, opens the renew pop-up right here and the page does not change', async () => {
     await mount(<ExportChargeLine plan={blocked} />);
-    await click(buttonIn(host!, 'Add cases'));
+    await click(buttonIn(host!, 'Recharge'));
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     await pickCard('plan');
     expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: null });
     expect(where).toBe('/cases/c1');
   });
 
-  it('a dentist on a plan: Add cases, then Wallet, opens the recharge pop-up', async () => {
+  it('a dentist on a plan: Recharge, then Wallet, opens the recharge pop-up', async () => {
     await mount(<ExportChargeLine plan={blocked} />);
-    await click(buttonIn(host!, 'Add cases'));
+    await click(buttonIn(host!, 'Recharge'));
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     await pickCard('wallet');
     expect(useCheckout.getState().target).toEqual({ kind: 'topup', topupAmount: 0 });
@@ -153,7 +153,7 @@ describe('the out-of-cases card on the export step', () => {
   it('a free-trial dentist with exactly one paid plan: Plan opens the pop-up titled "Choose your plan", on that plan', async () => {
     useSession.setState({ licence: trialLicence() });
     await mount(<ExportChargeLine plan={{ ...blocked, reason: 'trial_exhausted' }} />);
-    await click(buttonIn(host!, 'Add cases'));
+    await click(buttonIn(host!, 'Recharge'));
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     await pickCard('plan');
     expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: 'monthly', heading: 'choose' });
@@ -164,7 +164,7 @@ describe('the out-of-cases card on the export step', () => {
     vi.spyOn(billingApi, 'plans').mockResolvedValue(response([plan('monthly'), plan('pro')]));
     useSession.setState({ licence: trialLicence() });
     await mount(<ExportChargeLine plan={{ ...blocked, reason: 'trial_exhausted' }} />);
-    await click(buttonIn(host!, 'Add cases'));
+    await click(buttonIn(host!, 'Recharge'));
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     await pickCard('plan');
     expect(useCheckout.getState().target).toBeNull();
@@ -173,21 +173,21 @@ describe('the out-of-cases card on the export step', () => {
 });
 
 describe('the out-of-cases dialog', () => {
-  it('has ONE Add cases button instead of Renew plan / Upgrade plan / Top up wallet: it closes the dialog and opens the chooser; the page does not change', async () => {
+  it('has ONE Recharge button instead of Renew plan / Upgrade plan / Top up wallet: it closes the dialog and opens the chooser; the page does not change', async () => {
     await mount(<QuotaDialog />);
     await act(async () => useQuotaDialog.getState().show('limit_reached'));
     for (const old of ['Renew plan', 'Upgrade plan', 'Top up wallet']) expect(buttonIn(dialogEl(), old), old).toBeUndefined();
-    await click(buttonIn(dialogEl(), 'Add cases'));
+    await click(buttonIn(dialogEl(), 'Recharge'));
     expect(useQuotaDialog.getState().reason).toBeNull();
     expect(useAddCases.getState().open).toBe(true);
     expect(useCheckout.getState().target).toBeNull();
     expect(where).toBe('/cases/c1');
   });
 
-  it('Add cases, then Plan, leads to the renew pop-up on the dentist\'s own plan', async () => {
+  it('Recharge, then Plan, leads to the renew pop-up on the dentist\'s own plan', async () => {
     await mount(<QuotaDialog />);
     await act(async () => useQuotaDialog.getState().show('limit_reached'));
-    await click(buttonIn(dialogEl(), 'Add cases'));
+    await click(buttonIn(dialogEl(), 'Recharge'));
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     await pickCard('plan');
     expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: null });
@@ -211,7 +211,7 @@ describe('the out-of-cases dialog', () => {
     useSession.setState({ licence: trialLicence() });
     await mount(<QuotaDialog />);
     await act(async () => useQuotaDialog.getState().show('trial_exhausted'));
-    await click(buttonIn(dialogEl(), 'Add cases'));
+    await click(buttonIn(dialogEl(), 'Recharge'));
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     await pickCard('plan');
     expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: 'monthly', heading: 'choose' });
@@ -220,7 +220,7 @@ describe('the out-of-cases dialog', () => {
     useCheckout.setState({ target: null });
     useBilling.setState({ plans: response([plan('monthly'), plan('pro')]) });
     await act(async () => useQuotaDialog.getState().show('trial_exhausted'));
-    await click(buttonIn(dialogEl(), 'Add cases'));
+    await click(buttonIn(dialogEl(), 'Recharge'));
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     await pickCard('plan');
     expect(useCheckout.getState().target).toBeNull();

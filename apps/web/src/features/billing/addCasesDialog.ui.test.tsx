@@ -15,7 +15,7 @@ import { openAddCases, useAddCases, useCheckout } from './checkoutStore';
 import { useBilling } from './store';
 
 /**
- * The "Add cases" pop-up: Plan or Wallet. These tests drive it the way the app does (openAddCases), with the licence card and the
+ * The "Recharge" pop-up: Plan or Wallet. These tests drive it the way the app does (openAddCases), with the licence card and the
  * price list the stores would hold, and read what opens next from the checkout store.
  */
 
@@ -85,7 +85,7 @@ async function mount(extra?: React.ReactNode) {
       <MemoryRouter initialEntries={['/']}>
         <Where />
         <button type="button" data-testid="opener" onClick={() => openAddCases()}>
-          Add cases here
+          Recharge here
         </button>
         {extra}
         <AddCasesHost />
@@ -131,7 +131,7 @@ describe('the chooser', () => {
     await mount();
     await open();
     const d = dialog()!;
-    expect(d.textContent).toContain('Add cases');
+    expect(d.textContent).toContain('Recharge');
     expect(d.textContent).toContain('Choose how you want to get more cases.');
     const cards = q('[data-testid="add-cases-cards"]')!;
     expect(cards.children).toHaveLength(2);
@@ -410,7 +410,7 @@ describe('in Arabic', () => {
     await mount();
     await open();
     const d = dialog()!;
-    expect(d.textContent).toContain('إضافة حالات');
+    expect(d.textContent).toContain('اشحن الرصيد');
     expect(d.textContent).toContain('اختر الطريقة التي تفضّلها للحصول على حالات أكثر.');
     expect(q('[data-testid="add-cases-badge"]')!.textContent).toBe('الأوفر');
     const plan1 = q('[data-testid="add-cases-plan"]')!;

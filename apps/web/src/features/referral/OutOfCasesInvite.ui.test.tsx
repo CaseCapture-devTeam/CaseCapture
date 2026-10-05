@@ -83,11 +83,11 @@ describe('the out-of-cases pop-up', () => {
     expect(block.textContent).toContain('Or get free cases');
     expect(document.querySelector('[data-testid="out-of-cases-invite-text"]')!.textContent).toBe('Invite a colleague. You get 2 free cases when they export their first case.');
     expect(buttonIn(block, 'Invite a colleague')).toBeDefined();
-    // Paying works as always: Not now and Add cases are still in the footer, Add cases is still the one primary action.
-    expect(buttonIn(dlg, 'Add cases')).toBeDefined();
+    // Paying works as always: Not now and Recharge are still in the footer, Recharge is still the one primary action.
+    expect(buttonIn(dlg, 'Recharge')).toBeDefined();
     expect(buttonIn(dlg, 'Not now')).toBeDefined();
-    expect(buttonIn(dlg, 'Add cases')!.className).toContain('bg-accent');
-    await act(async () => buttonIn(dlg, 'Add cases')!.click());
+    expect(buttonIn(dlg, 'Recharge')!.className).toContain('bg-accent');
+    await act(async () => buttonIn(dlg, 'Recharge')!.click());
     expect(useQuotaDialog.getState().reason).toBeNull();
     expect(useAddCases.getState().open).toBe(true);
   });
@@ -121,7 +121,7 @@ describe('the out-of-cases pop-up', () => {
       await showQuota();
       expect(dialogs()).toHaveLength(1);
       expect(inviteBlock(), JSON.stringify(data) + state).toBeNull();
-      expect(buttonIn(dialogs()[0]!, 'Add cases')).toBeDefined();
+      expect(buttonIn(dialogs()[0]!, 'Recharge')).toBeDefined();
       expect(dialogs()[0]!.textContent).not.toContain('free cases when');
       await act(async () => root!.unmount());
       host!.remove();
@@ -142,10 +142,10 @@ describe('the out-of-cases pop-up', () => {
 });
 
 describe('the blocked export card', () => {
-  it('has the same free way under the Add cases button, which stays the primary action', async () => {
+  it('has the same free way under the Recharge button, which stays the primary action', async () => {
     await mount(<ExportChargeLine plan={blocked} />);
     const card = host!.querySelector<HTMLElement>('[role="alert"]')!;
-    const add = buttonIn(card, 'Add cases')!;
+    const add = buttonIn(card, 'Recharge')!;
     expect(add.className).toContain('bg-accent');
     const block = inviteBlock()!;
     expect(card.contains(block)).toBe(true);
@@ -161,7 +161,7 @@ describe('the blocked export card', () => {
     referral({ enabled: false });
     await mount(<ExportChargeLine plan={blocked} />);
     expect(inviteBlock()).toBeNull();
-    expect(buttonIn(host!, 'Add cases')).toBeDefined();
+    expect(buttonIn(host!, 'Recharge')).toBeDefined();
     await act(async () => root!.unmount());
     host!.remove();
     root = host = null;
