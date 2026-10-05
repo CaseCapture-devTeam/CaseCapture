@@ -70,6 +70,8 @@ export interface CreateUserInput {
   referredBy?: string | null;
   /** Where the dentist first met us ('share' = a shared case link, 'file' = an exported file); null when unknown. */
   signupSource?: 'share' | 'file' | null;
+  /** The anonymous visit id the browser carried from a shared-case page (already checked against SHARE_VISITOR_RE); null when none. */
+  visitor?: string | null;
 }
 
 /**
@@ -93,6 +95,7 @@ export async function createUser(db: Db, input: CreateUserInput, now: number = D
       referralCode: input.role === 'user' ? await newUniqueCode(db) : null,
       referredBy: inviterId,
       signupSource: input.signupSource ?? null,
+      signupVisitor: input.role === 'user' ? (input.visitor ?? null) : null,
       // Marketing email is opt-in: a new account starts UNTICKED, with no recorded choice. (The column's own default is still true, so this
       // must be explicit; eligibility also needs a recorded choice time, so an account made any other way is never emailed.)
       marketingOptIn: false,
@@ -100,11 +103,16 @@ export async function createUser(db: Db, input: CreateUserInput, now: number = D
     };
     try {
       const reward = inviterId && rewardTries < 5 ? await referralRewardOnRegisterStmts(db, values.id, inviterId, now) : [];
-      if (reward.length === 0) {
+      // A browser that came from a shared page: its visit row(s) get this account in the SAME batch (only rows not linked yet, so an
+      // earlier link is never overwritten). No visitor = no extra statement and the plain single insert below.
+      const linkVisit: BatchItem<'sqlite'>[] = values.signupVisitor
+        ? [db.run(sql`update share_visits set signup_user_id = ${values.id} where visitor = ${values.signupVisitor} and signup_user_id is null`)]
+        : [];
+      if (reward.length === 0 && linkVisit.length === 0) {
         const [row] = await db.insert(users).values(values).returning();
         return row!;
       }
-      const items: BatchItem<'sqlite'>[] = [db.insert(users).values(values), ...reward];
+      const items: BatchItem<'sqlite'>[] = [db.insert(users).values(values), ...linkVisit, ...reward];
       await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
       // Read the row back: a batch on Cloudflare D1 returns raw results, not mapped rows.
       const [row] = await db.select().from(users).where(eq(users.id, values.id)).limit(1);

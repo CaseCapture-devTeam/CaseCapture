@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEVICE_TYPES, INSIGHT_RANGES, OPPORTUNITY_IDS, adminInsightsResponseSchema, classifyDevice, insightsQuerySchema, isOpportunityId } from './index.js';
+import { DEVICE_TYPES, FEATURES, INSIGHT_RANGES, OPPORTUNITY_IDS, adminInsightsResponseSchema, shareFunnelSchema, classifyDevice, insightsQuerySchema, isOpportunityId } from './index.js';
 
 const UA = {
   iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
@@ -47,5 +47,13 @@ describe('insights request and ids', () => {
 
   it('the response schema is exported', () => {
     expect(adminInsightsResponseSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('describes the share funnel and the feature adoption (with the previous range)', () => {
+    const funnel = { linksCreated: 2, linksOpened: 2, visits: 3, uniqueVisitors: 3, medianSeconds: 40, scrollBuckets: { under25: 1, under50: 0, under75: 1, over75: 1 }, ctaSignup: 1, ctaLogin: 0, signedUp: 1, firstCase: 1, paid: 1 };
+    expect(shareFunnelSchema.safeParse(funnel).success).toBe(true);
+    expect(shareFunnelSchema.safeParse({ ...funnel, visits: -1 }).success).toBe(false);
+    expect(shareFunnelSchema.safeParse({ ...funnel, medianSeconds: undefined }).success).toBe(false);
+    expect(FEATURES).toContain('share_link_open');
   });
 });

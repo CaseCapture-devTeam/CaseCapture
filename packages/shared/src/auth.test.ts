@@ -24,6 +24,17 @@ describe('registerSchema', () => {
     for (const src of ['x', '', 'SHARE', 7, null]) expect(registerSchema.safeParse({ ...valid, src }).success, String(src)).toBe(false);
   });
 
+  it('accepts the anonymous visit id a browser carried from a shared page (16-32 URL-safe characters), and nothing else', () => {
+    const ok = ['abcdefghijklmnop', 'A_b-C_d-E_f-G_h-I_j-K_l-M_n-O_p', 'x'.repeat(32), '0123456789ABCDEF'];
+    for (const visitor of ok) expect(registerSchema.safeParse({ ...valid, visitor }).success, visitor).toBe(true);
+    expect(registerSchema.safeParse(valid).success).toBe(true);
+    for (const visitor of ['short', 'x'.repeat(15), 'x'.repeat(33), 'has space 1234567890', 'dr.ali@example.com1', 'ünïcödé-1234567890', '', 7, null]) {
+      expect(registerSchema.safeParse({ ...valid, visitor }).success, String(visitor)).toBe(false);
+    }
+    const parsed = registerSchema.safeParse({ ...valid, visitor: 'abcdefghijklmnop' });
+    expect(parsed.success && parsed.data.visitor).toBe('abcdefghijklmnop');
+  });
+
   it('rejects a too-short password', () => {
     const result = registerSchema.safeParse({ ...valid, password: 'short1' });
     expect(result.success).toBe(false);

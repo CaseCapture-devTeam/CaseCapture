@@ -1,14 +1,16 @@
 import { Hono, type Context } from 'hono';
-import { SHARE_ID_RE, type LegalDocResponse } from '@casecapture/shared';
+import { SHARE_ID_RE, shareBeaconBodySchema, shareVisitBodySchema, type LegalDocResponse, type ShareVisitResponse } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { UUID_RE } from '../lib/cursor.js';
-import { sendError } from '../lib/errors.js';
+import { ApiError, sendError } from '../lib/errors.js';
 import { clientIp, createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { verifyUnsubscribeToken } from '../lib/unsubscribe.js';
 import { unsubscribeUser } from '../services/marketingEmail.js';
 import { getLegalSettings, getPublicConfig } from '../services/consoleSettings.js';
 import { getPublicQr } from '../services/qr.js';
 import { OpenThrottle, openShare } from '../services/share.js';
+import { recordBeacon, recordVisit } from '../services/shareVisits.js';
+import { parseJsonBody } from '../lib/validate.js';
 
 /**
  * Things anyone can read without a login. Mounted BEFORE the routes that require a login, on purpose:
@@ -96,6 +98,40 @@ export function createPublicRoutes(deps: AppDeps): Hono {
         'Cross-Origin-Resource-Policy': 'same-origin',
       },
     });
+  });
+
+  // ---- The anonymous visit funnel of the shared page (see services/shareVisits.ts). The page's own browser reports: opened, then (repeatedly) how long
+  // it stayed, how far it scrolled and which button it tapped. Nothing identifies the person (a random id the browser made up) and the answers never echo
+  // anything that was sent. An unknown, expired and revoked link all answer the same 404.
+  const visitLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 120 });
+  // Beacons repeat while the page is open, so they get a much higher limit.
+  const beaconLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 600 });
+  const noStore = (c: Context) => c.header('Cache-Control', 'no-store');
+
+  app.post('/public/share/:id/visit', rateLimitMiddleware(visitLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    noStore(c);
+    const id = c.req.param('id');
+    if (!SHARE_ID_RE.test(id)) return sendError(c, 404, 'share_gone', 'This link is no longer available.');
+    const body = await parseJsonBody(c, shareVisitBodySchema);
+    if (!(await recordVisit(db, id, body.visitor, deps.now()))) return sendError(c, 404, 'share_gone', 'This link is no longer available.');
+    return c.json({ ok: true } satisfies ShareVisitResponse);
+  });
+
+  // `navigator.sendBeacon` sends text/plain (and cannot set headers), so the body is read as text and parsed as JSON whatever the content type says.
+  app.post('/public/share/:id/beacon', rateLimitMiddleware(beaconLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    noStore(c);
+    const id = c.req.param('id');
+    if (!SHARE_ID_RE.test(id)) return sendError(c, 404, 'share_gone', 'This link is no longer available.');
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await c.req.text());
+    } catch {
+      throw new ApiError(422, 'invalid_json', 'The request body must be valid JSON.');
+    }
+    const parsed = shareBeaconBodySchema.safeParse(raw);
+    if (!parsed.success) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.');
+    await recordBeacon(db, id, parsed.data, deps.now());
+    return c.body(null, 204);
   });
 
   return app;

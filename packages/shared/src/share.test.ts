@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SHARE_DAILY_CREATE_LIMIT, SHARE_ID_RE, SHARE_MAX_ACTIVE, SHARE_MAX_BYTES, SHARE_OPEN_WINDOW_HOURS, SHARE_TTL_SECONDS, SHARE_UNOPENED_DAYS, shareDiesAt } from './share.js';
+import {
+  SHARE_VISITOR_RE,
+  SHARE_VISIT_MAX_SECONDS,
+  SHARE_VISIT_RETENTION_DAYS,
+  shareBeaconBodySchema,
+  shareVisitBodySchema,
+  SHARE_DAILY_CREATE_LIMIT, SHARE_ID_RE, SHARE_MAX_ACTIVE, SHARE_MAX_BYTES, SHARE_OPEN_WINDOW_HOURS, SHARE_TTL_SECONDS, SHARE_UNOPENED_DAYS, shareDiesAt } from './share.js';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -39,5 +45,36 @@ describe('SHARE_ID_RE', () => {
     for (const id of ['', 'abcdefghijklmno', 'abcdefghijklmnopq', 'abcdefghijklmno+', 'abcdefghijklmno/', 'abcdefghijklmno=', 'abcdefghijklmno ', 'abcdefghijklmnop\n', '../etc/passwd....', 'abcdefghijklmnoé']) {
       expect(SHARE_ID_RE.test(id), JSON.stringify(id)).toBe(false);
     }
+  });
+});
+
+describe('the anonymous visit schemas', () => {
+  const visitor = 'AbCdEfGhIjKlMnOp';
+
+  it('the visit id is 16-32 URL-safe characters', () => {
+    expect(SHARE_VISITOR_RE.test(visitor)).toBe(true);
+    expect(SHARE_VISITOR_RE.test('x'.repeat(32))).toBe(true);
+    expect(SHARE_VISITOR_RE.test('x'.repeat(15))).toBe(false);
+    expect(SHARE_VISITOR_RE.test('x'.repeat(33))).toBe(false);
+    expect(SHARE_VISITOR_RE.test('a b' + 'x'.repeat(14))).toBe(false);
+    expect(SHARE_VISIT_RETENTION_DAYS).toBe(180);
+    expect(SHARE_VISIT_MAX_SECONDS).toBe(86_400);
+  });
+
+  it('the visit body is exactly { visitor } and refuses any other key', () => {
+    expect(shareVisitBodySchema.safeParse({ visitor }).success).toBe(true);
+    expect(shareVisitBodySchema.safeParse({}).success).toBe(false);
+    expect(shareVisitBodySchema.safeParse({ visitor, ip: '1.2.3.4' }).success).toBe(false);
+    expect(shareVisitBodySchema.safeParse({ visitor: 'short' }).success).toBe(false);
+  });
+
+  it('the beacon body bounds seconds (0..86400), scroll (0..100, whole numbers) and cta (signup | login | absent)', () => {
+    expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 0, scroll: 0 }).success).toBe(true);
+    expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 86_400, scroll: 100, cta: 'signup' }).success).toBe(true);
+    expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 5, scroll: 40, cta: 'login' }).success).toBe(true);
+    for (const bad of [{ seconds: -1 }, { seconds: 86_401 }, { seconds: 1.5 }, { scroll: -1 }, { scroll: 101 }, { scroll: 10.5 }, { cta: 'buy' }, { cta: null }, { email: 'a@b.c' }]) {
+      expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 5, scroll: 5, ...bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+    expect(shareBeaconBodySchema.safeParse({ seconds: 5, scroll: 5 }).success).toBe(false);
   });
 });

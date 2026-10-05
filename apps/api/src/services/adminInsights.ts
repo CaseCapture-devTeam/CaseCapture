@@ -21,6 +21,8 @@ import { DAY_MS, utcMonthStart } from '../lib/billingMath.js';
 import { DEFAULT_TIMEZONE, WEEK_MS, WEEK_ORIGIN_MS, buildActivityGrid, weekIndex, weekStartDate } from '../lib/insightsTime.js';
 import { DEFAULT_TRIAL_CASES } from './settings.js';
 import { hasCreatedCaseSql, hasExportedSql, opportunityCountsSql, type OpportunityContext } from './insightOpportunities.js';
+import { shareFunnelSql, toShareFunnel } from './shareFunnel.js';
+import { purgeOldVisitsSql } from './shareVisits.js';
 
 /** Insights are computed for this many signup weeks and this many weeks since signup. */
 export const RETENTION_WEEKS = 12;
@@ -64,13 +66,15 @@ const monthKey = (ms: number): string => new Date(ms).toISOString().slice(0, 7);
 
 /**
  * Everything the Insights page shows, from accounts, payments and anonymous usage events only.
- * Two database calls: the settings, then ONE batch with all the aggregate selects (see `selectBatch`).
+ * Two database calls: the settings, then ONE batch with all the aggregate selects and the visit-retention delete (see `selectBatch`).
  * "Dentists" = role 'user'. All times are UTC except the busiest-hours grid, which is read on Egypt's clock.
  */
 export async function getInsights(db: Db, now: number, range: InsightRange): Promise<InsightsBody> {
   const settings = await readInsightSettings(db);
   const ctx: OpportunityContext = { now, ...settings };
   const since = now - range * DAY_MS;
+  /** The previous period of the same length (feature adoption and the share funnel compare against it). */
+  const prevSince = since - range * DAY_MS;
 
   // Retention: the last RETENTION_WEEKS signup weeks (ISO weeks, UTC).
   const currentWeek = weekIndex(now);
@@ -82,7 +86,7 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
   const revenueStart = utcMonthStart(now, -(REVENUE_MONTHS - 1));
 
   const dentist = sql`u.role = 'user'`;
-  const [totals, funnel, cohortSizes, cohortActivity, revenue, specDentists, specCases, formats, features, hours, governorates, clinicTypes, devices, opportunities] = await selectBatch(db, [
+  const [totals, funnel, cohortSizes, cohortActivity, revenue, specDentists, specCases, formats, features, hours, governorates, clinicTypes, devices, opportunities, shareNow, sharePrev] = await selectBatch(db, [
     // 0 total dentists
     sql`select count(*) as n from users u where ${dentist}`,
     // 1 funnel: registered inside the range -> created a case -> exported -> paid (each step also did the ones before it)
@@ -121,10 +125,14 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
     sql`select j.value as format, count(*) as n
         from usage_events e join users u on u.id = e.user_id, json_each(e.data, '$.formats') j
         where ${dentist} and e.type = 'case_exported' and e.occurred_at >= ${since} and e.occurred_at <= ${now} group by 1`,
-    // 8 feature use
-    sql`select json_extract(e.data, '$.feature') as feature, count(*) as uses, count(distinct e.user_id) as dentists
+    // 8 feature use: the range and the previous range of the same length in one pass (distinct dentists and uses of each)
+    sql`select json_extract(e.data, '$.feature') as feature,
+          count(case when e.occurred_at >= ${since} then 1 end) as uses,
+          count(distinct case when e.occurred_at >= ${since} then e.user_id end) as dentists,
+          count(case when e.occurred_at < ${since} then 1 end) as prev_uses,
+          count(distinct case when e.occurred_at < ${since} then e.user_id end) as prev_dentists
         from usage_events e join users u on u.id = e.user_id
-        where ${dentist} and e.type = 'feature_used' and e.occurred_at >= ${since} and e.occurred_at <= ${now} group by 1`,
+        where ${dentist} and e.type = 'feature_used' and e.occurred_at >= ${prevSince} and e.occurred_at <= ${now} group by 1`,
     // 9 busiest hours: cases created + exported per UTC hour (turned into Egypt's clock in JavaScript)
     sql`select e.occurred_at / 3600000 as h, count(*) as n
         from usage_events e join users u on u.id = e.user_id
@@ -136,6 +144,12 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
     sql`select distinct s.user_id as uid, s.user_agent as ua from sessions s join users u on u.id = s.user_id where ${dentist} and s.last_used_at >= ${since} and s.last_used_at <= ${now}`,
     // 13 opportunities
     opportunityCountsSql(ctx),
+    // 14 share-link funnel of outsiders: the range, 15 the previous range of the same length
+    shareFunnelSql(since, now),
+    shareFunnelSql(prevSince, since - 1),
+  ], [
+    // Retention: anonymous visit rows are kept 180 days (a write in the same call, after the reads)
+    purgeOldVisitsSql(now),
   ]);
 
   // ---- funnel
@@ -236,6 +250,13 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
     specialties: { items: specialtyItems, dentistsWithoutSpecialty: Math.max(0, num(totals?.[0]?.n) - withSpecialty) },
     formats: EXPORT_FORMATS.map((format) => ({ format, exports: formatCounts.get(format) ?? 0 })),
     features: FEATURES.map((feature) => ({ feature, uses: num(featureRows.get(feature)?.uses), dentists: num(featureRows.get(feature)?.dentists) })).sort((a, b) => b.uses - a.uses || a.feature.localeCompare(b.feature)),
+    featureAdoption: {
+      items: FEATURES.map((feature) => {
+        const row = featureRows.get(feature);
+        return { feature, dentists: num(row?.dentists), uses: num(row?.uses), prevDentists: num(row?.prev_dentists), prevUses: num(row?.prev_uses) };
+      }).sort((a, b) => b.uses - a.uses || b.dentists - a.dentists || b.prevUses - a.prevUses || a.feature.localeCompare(b.feature)),
+    },
+    shareFunnel: { ...toShareFunnel(shareNow?.[0]), prev: toShareFunnel(sharePrev?.[0]) },
     activity: { timezone: DEFAULT_TIMEZONE, total: grid.flat().reduce((a, b) => a + b, 0), grid },
     geography: { governorates: gov.items, governoratesUnknown: gov.unknown, clinicTypes: clinic.items, clinicTypesUnknown: clinic.unknown },
     devices: {
