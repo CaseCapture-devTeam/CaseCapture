@@ -12,6 +12,7 @@ import { useAppConfig } from '@/features/appconfig/store';
 import { whatsappLink } from '@/features/admin/format';
 import { captureReferralCode, clearStoredReferralCode } from '@/features/referral/refCode';
 import { captureSignupSource, clearStoredSignupSource } from './signupSource';
+import { readVisitorId } from '@/features/share/visit';
 
 /** Live password rules — the same two rules the server enforces (8+ characters, not only digits). */
 function PasswordRules({ password }: { password: string }) {
@@ -73,7 +74,9 @@ export default function RegisterPage() {
     setFormError(null);
     setBusy(true);
     try {
-      await register({ ...parsed.data, ...(ref ? { ref } : {}), ...(src ? { src } : {}) });
+      // The anonymous visit id a shared-case page left in this browser (if any) lets the owner count sign-ups that began on a shared page. Sent here and nowhere else.
+      const visitor = readVisitorId();
+      await register({ ...parsed.data, ...(ref ? { ref } : {}), ...(src ? { src } : {}), ...(visitor ? { visitor } : {}) });
       clearStoredReferralCode();
       clearStoredSignupSource();
     } catch (e2) {

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/features/auth/api';
-import { ShareCreateError, createShare, fetchPublicShare, listShares, revokeShare } from './api';
+import { ShareCreateError, createShare, fetchPublicShare, listShares, postShareVisit, revokeShare, sendShareBeacon } from './api';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const err = (status: number, code: string) => json(status, { error: { code, message: code } });
@@ -128,5 +128,60 @@ describe('fetchPublicShare', () => {
   it('a server error throws an ApiError rather than looking like a dead link', async () => {
     stub(() => new Response('<html>oops</html>', { status: 502 }));
     await expect(fetchPublicShare(ID)).rejects.toMatchObject({ name: 'ApiError', status: 502 });
+  });
+});
+
+describe('what the public share page tells the server', () => {
+  const visitor = 'AbCdEfGhIjKlMnOpQrStUv';
+
+  it('"opened": one POST with the visit id only, no cookies, and a failure is ignored', async () => {
+    stub(() => json(200, { ok: true }));
+    await postShareVisit(ID, visitor);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.url).toBe(`/v1/public/share/${ID}/visit`);
+    expect(seen[0]!.init.method).toBe('POST');
+    expect(seen[0]!.init.credentials).toBe('omit');
+    expect(JSON.parse(String(seen[0]!.init.body))).toEqual({ visitor });
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('offline'))));
+    await expect(postShareVisit(ID, visitor)).resolves.toBeUndefined();
+    await postShareVisit('short', visitor);
+  });
+
+  it('a beacon goes out with navigator.sendBeacon as a JSON string', () => {
+    const sendBeacon = vi.fn(() => true);
+    vi.stubGlobal('navigator', { sendBeacon });
+    const fetchSpy = vi.fn(async () => json(204, {}));
+    vi.stubGlobal('fetch', fetchSpy);
+    sendShareBeacon(ID, { visitor, seconds: 15, scroll: 40 });
+    expect(sendBeacon).toHaveBeenCalledTimes(1);
+    const [url, body] = sendBeacon.mock.calls[0] as unknown as [string, string];
+    expect(url).toBe(`/v1/public/share/${ID}/beacon`);
+    expect(typeof body).toBe('string');
+    expect(JSON.parse(body)).toEqual({ visitor, seconds: 15, scroll: 40 });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('without sendBeacon (or when it refuses) a keepalive request does the same', () => {
+    const fetchSpy = vi.fn(async () => json(204, {}));
+    vi.stubGlobal('fetch', fetchSpy);
+    vi.stubGlobal('navigator', {});
+    sendShareBeacon(ID, { visitor, seconds: 1, scroll: 0, cta: 'login' });
+    vi.stubGlobal('navigator', { sendBeacon: () => false });
+    sendShareBeacon(ID, { visitor, seconds: 2, scroll: 0 });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const init = (fetchSpy.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(init.keepalive).toBe(true);
+    expect(init.credentials).toBe('omit');
+    expect(JSON.parse(String(init.body))).toEqual({ visitor, seconds: 1, scroll: 0, cta: 'login' });
+  });
+
+  it('never throws, and a link id that is not one sends nothing', () => {
+    vi.stubGlobal('navigator', { sendBeacon: () => { throw new Error('boom'); } });
+    vi.stubGlobal('fetch', vi.fn(() => { throw new Error('boom'); }));
+    expect(() => sendShareBeacon(ID, { visitor, seconds: 1, scroll: 0 })).not.toThrow();
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    sendShareBeacon('bad', { visitor, seconds: 1, scroll: 0 });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

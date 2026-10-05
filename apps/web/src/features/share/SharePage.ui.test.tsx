@@ -12,6 +12,7 @@ vi.mock('./crypto', async (orig) => ({ ...(await orig<typeof import('./crypto')>
 
 import SharePage, { SHARE_VIEW_KEEP_MS, shareViewKey } from './SharePage';
 import { ShareDecryptError, ShareKeyError } from './crypto';
+import { injectScrollProbe } from './visit';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -80,7 +81,7 @@ describe('the page a share link opens', () => {
     const sandbox = (f.getAttribute('sandbox') ?? '').split(' ');
     expect(sandbox).toEqual(expect.arrayContaining(['allow-scripts', 'allow-popups', 'allow-popups-to-escape-sandbox']));
     expect(sandbox).not.toContain('allow-same-origin');
-    expect(f.getAttribute('srcdoc')).toBe(PAGE);
+    expect(f.getAttribute('srcdoc')).toBe(injectScrollProbe(PAGE)); // the page itself plus the tiny scroll counter, nothing else
     expect(f.getAttribute('title')).toBe('Shared case');
     expect(text()).toContain('A case shared with you via CaseCapture');
     // The key from the address is what opens it, and only the encrypted bytes were downloaded.
@@ -211,7 +212,7 @@ describe('a page that was opened stays readable on this device', () => {
     mocks.fetch.mockResolvedValue('gone');
     await render(`/s/${ID}`); // even a return without the key in the address
     expect(view()).toBe('ready');
-    expect(frame()!.getAttribute('srcdoc')).toBe(PAGE);
+    expect(frame()!.getAttribute('srcdoc')).toBe(injectScrollProbe(PAGE));
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
