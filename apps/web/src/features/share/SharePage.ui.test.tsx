@@ -76,7 +76,10 @@ describe('the page a share link opens', () => {
     await render();
     expect(view()).toBe('ready');
     const f = frame()!;
-    expect(f.getAttribute('sandbox')).toBe('allow-scripts');
+    // Scripts run (the slideshow), links may open a new tab (the "Made with" line), but the page never gets this app's origin.
+    const sandbox = (f.getAttribute('sandbox') ?? '').split(' ');
+    expect(sandbox).toEqual(expect.arrayContaining(['allow-scripts', 'allow-popups', 'allow-popups-to-escape-sandbox']));
+    expect(sandbox).not.toContain('allow-same-origin');
     expect(f.getAttribute('srcdoc')).toBe(PAGE);
     expect(f.getAttribute('title')).toBe('Shared case');
     expect(text()).toContain('A case shared with you via CaseCapture');
