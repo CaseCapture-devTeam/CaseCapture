@@ -37,9 +37,11 @@ import { downloadBlob } from '@/features/export/generate';
 import { ExportCheckLink } from '@/features/export/check/ExportCheckLink';
 import { setLang } from '@/i18n';
 import { PHONE_QUERY, useMediaQuery } from '@/lib/hooks';
-import { Button, Card, Checkbox, EmptyState, Field, IconButton, Input, PageHeader, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
+import { Button, Card, Checkbox, EmptyState, Field, IconButton, Input, PageHeader, Segmented, SectionTitle, Switch, cx, inputCls } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { AccountTab } from '@/features/auth/AccountTab';
+import { useSession } from '@/features/auth/session';
+import { madeWithEnabled } from '@/features/export/madeWith';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { slotOf } from '@/features/templates/identity';
 import { TEMPLATES_ROUTE } from '@/features/templates/links';
@@ -258,6 +260,23 @@ async function resizeLogoToDataUrl(file: File, max = 512): Promise<string> {
   }
 }
 
+/**
+ * "Show 'Made with CaseCapture' in my files": the small sign-up line at the end of every exported file. The free trial always has it (the
+ * switch shows ON and cannot be changed); a paid plan can turn it off.
+ */
+function MadeWithSwitch() {
+  const { t } = useTranslation();
+  const licence = useSession((s) => s.licence);
+  const show = useSettings((s) => s.showMadeWith);
+  const locked = madeWithEnabled(licence, false);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Switch id="profile-made-with" checked={locked || show} disabled={locked} onChange={(v) => useSettings.getState().patch({ showMadeWith: v })} label={t('settings.madeWith')} />
+      <p className="text-[12.5px] leading-snug text-ink-3">{locked ? t('settings.madeWithTrialHint') : t('settings.madeWithHint')}</p>
+    </div>
+  );
+}
+
 function ProfileTab() {
   const { t, i18n } = useTranslation();
   const settings = useSettings();
@@ -310,6 +329,7 @@ function ProfileTab() {
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => void onLogoChange(e)} />
             </div>
           </Field>
+          <MadeWithSwitch />
         </div>
       </Card>
 
