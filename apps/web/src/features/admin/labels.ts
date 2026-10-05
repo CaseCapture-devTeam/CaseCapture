@@ -90,6 +90,7 @@ export const AUDIT_ACTIONS: readonly string[] = [
   'content.imported',
   'team.invite',
   'team.invite_revoked',
+  'team.promoted',
   'team.change_role',
   'team.remove',
   'team.reset_mfa',

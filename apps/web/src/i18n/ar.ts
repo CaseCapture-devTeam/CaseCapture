@@ -504,6 +504,7 @@ const ar = {
     packAdded_zero: 'تمت إضافة {{count}} حالة إلى حسابك', packAdded_one: 'تمت إضافة حالة واحدة إلى حسابك', packAdded_two: 'تمت إضافة حالتين إلى حسابك', packAdded_few: 'تمت إضافة {{count}} حالات إلى حسابك', packAdded_many: 'تمت إضافة {{count}} حالة إلى حسابك', packAdded_other: 'تمت إضافة {{count}} حالة إلى حسابك',
     rejected: 'لم تتم الموافقة على دفعتك لـ {{name}}', submitted: 'طلب دفع جديد: {{name}}',
     expiring: 'تنتهي باقتك في {{date}}', expiringSoon: 'باقتك على وشك الانتهاء', generic: 'لديك إشعار جديد',
+    teamPromoted: 'تمت إضافتك إلى لوحة تحكم CaseCapture بدور {{role}}', teamPromotedPlain: 'تمت إضافتك إلى لوحة تحكم CaseCapture', teamPromotedBody: 'اضغط لفتح لوحة التحكم. سيُطلب منك إعداد التحقق بخطوتين.',
     topupAdded: 'وصل رصيدك: {{credits}}', topupBonus: 'يشمل {{bonus}} مجانًا.',
   },
   wallet: {

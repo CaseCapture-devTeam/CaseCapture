@@ -493,6 +493,7 @@ const en = {
     packAdded_one: '+{{count}} case added to your account', packAdded_other: '+{{count}} cases added to your account',
     rejected: 'Your payment for {{name}} wasn’t approved', submitted: 'New payment request: {{name}}',
     expiring: 'Your plan ends on {{date}}', expiringSoon: 'Your plan is ending soon', generic: 'You have a new notification',
+    teamPromoted: 'You were added to the CaseCapture console as {{role}}', teamPromotedPlain: 'You were added to the CaseCapture console', teamPromotedBody: 'Tap to open the console. You will be asked to set up two-step login.',
     topupAdded: 'Credits arrived: {{credits}}', topupBonus: 'Includes {{bonus}} free.',
   },
   wallet: {

@@ -110,6 +110,20 @@ describe('notificationText()', () => {
   });
 });
 
+describe('the "you were added to the console" notice', () => {
+  it('names the role in English and Arabic, and falls back to a plain sentence for an unknown role', async () => {
+    const { default: i18n } = await import('@/i18n');
+    const notice = (role: string) => ({ type: 'team_promoted' as const, data: { role } });
+    await i18n.changeLanguage('en');
+    expect(notificationText(notice('support'), i18n.t.bind(i18n) as never, 'en').title).toBe('You were added to the CaseCapture console as Support');
+    expect(notificationText(notice('support'), i18n.t.bind(i18n) as never, 'en').body).toContain('two-step login');
+    expect(notificationText(notice('nonsense'), i18n.t.bind(i18n) as never, 'en').title).toBe('You were added to the CaseCapture console');
+    await i18n.changeLanguage('ar');
+    expect(notificationText(notice('support'), i18n.t.bind(i18n) as never, 'ar').title).toBe('تمت إضافتك إلى لوحة تحكم CaseCapture بدور الدعم');
+    await i18n.changeLanguage('en');
+  });
+});
+
 describe('the invite reward notice follows the trigger', () => {
   const inviter = (trigger?: string) => ({ type: 'referral_reward' as const, data: { role: 'inviter', credits: 2, amount: 2000, ...(trigger ? { trigger } : {}) } });
   const t = ((key: string, opts?: Record<string, unknown>) => `${key}|${opts?.cases ?? ''}`) as never;

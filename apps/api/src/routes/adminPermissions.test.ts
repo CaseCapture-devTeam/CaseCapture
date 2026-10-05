@@ -50,6 +50,7 @@ const ENDPOINTS: Endpoint[] = [
   { name: 'email.send', method: 'POST', path: `/v1/admin/campaigns/${rid}/send-batch`, body: {} },
   { name: 'email.test', method: 'POST', path: `/v1/admin/campaigns/${rid}/test-send`, body: {} },
   { name: 'team', method: 'GET', path: '/v1/admin/team' },
+  { name: 'team.promote', method: 'POST', path: '/v1/admin/team/promote', body: { userId: rid, role: 'viewer' } },
   { name: 'roles', method: 'GET', path: '/v1/admin/roles' },
   { name: 'content.draft', method: 'GET', path: '/v1/admin/content/draft' },
   { name: 'content.versions', method: 'GET', path: '/v1/admin/content/versions' },
@@ -59,7 +60,7 @@ const ALL = ENDPOINTS.map((e) => e.name);
 /** The truth table written out by hand (NOT derived from the defaults), so a wrong default fails this test. */
 const ALLOWED: Record<Role, string[]> = {
   owner: ALL,
-  manager: ALL.filter((n) => !['users.delete', 'team', 'roles'].includes(n)),
+  manager: ALL.filter((n) => !['users.delete', 'team', 'team.promote', 'roles'].includes(n)),
   payments: ['overview', 'users.list', 'users.grant', 'wallet.view', 'wallet.adjust', 'requests.list', 'requests.bulk', 'subs.list'],
   support: ['overview', 'users.list', 'users.note', 'wallet.view', 'requests.list', 'users.whatsapp_block'],
   content: ['overview', 'content.draft', 'content.versions'],
