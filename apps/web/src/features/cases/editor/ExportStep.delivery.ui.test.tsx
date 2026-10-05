@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n from '@/i18n';
 import { DEFAULT_SETTINGS, useEditor, useSettings } from '@/app/stores';
 import type { GeneratedFile } from '@/features/export/generate';
+import { isBusy } from '@/app/busy';
 import { loadKept, dropAllKept, KEPT_PREFIX } from '@/features/export/kept';
 import { releaseAll } from '@/features/export/deliver';
 import * as fullPhotos from '@/features/drive/fullPhotos';
@@ -101,6 +102,28 @@ afterEach(async () => {
   vi.restoreAllMocks();
   closeUserDb();
   await deleteUserDb(userId);
+});
+
+describe('the app does not update itself during an export', () => {
+  it('the export counts as a long job from the tap until the files are ready (and after a failure)', async () => {
+    const seen: boolean[] = [];
+    mocks.generateFiles.mockImplementationOnce(async () => {
+      seen.push(isBusy());
+      return { files: [gen('pptx')], errors: [] };
+    });
+    await seed();
+    await render();
+    await generateNow();
+    expect(seen).toEqual([true]);
+    expect(isBusy()).toBe(false);
+    mocks.generateFiles.mockImplementationOnce(async () => {
+      seen.push(isBusy());
+      throw new Error('boom');
+    });
+    await generateNow();
+    expect(seen).toEqual([true, true]);
+    expect(isBusy()).toBe(false);
+  });
 });
 
 describe('the browser inside another app', () => {

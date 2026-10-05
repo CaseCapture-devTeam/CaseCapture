@@ -24,6 +24,7 @@ import { getSpecialty, useEditor, useSettings, useSpecialties } from '@/app/stor
 import type { OutputFormat, OutputSettings } from '@/domain/types';
 import { buildPreviewContext } from '@/features/export/context';
 import { generateFiles, type GeneratedFile } from '@/features/export/generate';
+import { beginBusy } from '@/app/busy';
 import { detectPlatform } from '@/features/export/deliver';
 import { madeWith, madeWithEnabled } from '@/features/export/madeWith';
 import { fingerprintOf, isStale, keepExports, loadKept } from '@/features/export/kept';
@@ -337,6 +338,8 @@ export function ExportStep() {
     let alreadyCounted = false;
     setStepLabel(t('exportPage.preparing'));
     const settings = useSettings.getState();
+    // The whole export (photos, credit, building the files, bookkeeping) counts as a long job: the app does not update itself meanwhile.
+    const endBusy = beginBusy('export');
     try {
       // Photos that came back from Google Drive as small previews must be complete BEFORE anything is charged or built: wait for
       // the downloads (with progress), or stop with a clear message (offline, Drive disconnected) without having spent anything.
@@ -482,6 +485,7 @@ export function ExportStep() {
       console.error(e);
       setMakeError({ charged: alreadyCounted });
     } finally {
+      endBusy();
       running.current = false;
       setCheckingCredit(false);
       setBusy(false);

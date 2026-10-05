@@ -1,3 +1,4 @@
+import { isBusy } from '@/app/busy';
 import { describe, expect, it, vi } from 'vitest';
 import { EngineError, type Engine, type EngineResult, type RecognizeOptions } from '../reader/engine';
 import { clampRect, planRender, type RasterSource } from '../reader/raster';
@@ -110,6 +111,20 @@ const values = (r: PatientReadResult) => Object.fromEntries(Object.entries(r.fie
 
 const dicomDoc = (tags: DicomPatientTags): ReadDoc => ({ kind: 'dicom', pages: [], tags });
 const pdfDoc = (words: Word[]): ReadDoc => ({ kind: 'pdf', pages: [{ width: 1200, height: 1600, words, source: 'pdf-text' } satisfies DocPage] });
+
+describe('readPatient: counts as a long job', () => {
+  it('busy while reading, free afterwards, and free after a Cancel too', async () => {
+    const s = setup(() => []);
+    const pending = run(pics(1), s.deps);
+    expect(isBusy()).toBe(true);
+    await pending;
+    expect(isBusy()).toBe(false);
+    const ctl = new AbortController();
+    ctl.abort();
+    await expect(run(pics(1), s.deps, { signal: ctl.signal })).rejects.toBeInstanceOf(PatientReadError);
+    expect(isBusy()).toBe(false);
+  });
+});
 
 describe('readPatient: sources in order of trust', () => {
   it('a DICOM file answers from its tags and the engine is never started', async () => {

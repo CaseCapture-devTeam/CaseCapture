@@ -3,6 +3,7 @@ import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from './db';
+import { isBusy } from '@/app/busy';
 import { exportBackup, importBackup, isDeviceOnlyKey, readLibraryData } from './backup';
 import { FakeDrive } from '@/features/drive/fakeDrive';
 import { FullPhotosError, setFullPhotoSource } from '@/features/drive/fullPhotos';
@@ -169,6 +170,23 @@ describe('.ccbackup round trip', () => {
     const zip = new JSZip();
     zip.file('manifest.json', JSON.stringify({ app: 'other' }));
     await expect(importBackup(await zip.generateAsync({ type: 'blob' }))).rejects.toThrow(/not a CaseCapture backup/);
+  });
+
+  it('export and import count as a long job while they run, and not after (even when the file is refused)', async () => {
+    await seed();
+    const out = exportBackup();
+    expect(isBusy()).toBe(true);
+    const file = await out;
+    expect(isBusy()).toBe(false);
+    const back = importBackup(file);
+    expect(isBusy()).toBe(true);
+    await back;
+    expect(isBusy()).toBe(false);
+    const { default: JSZip } = await import('jszip');
+    const zip = new JSZip();
+    zip.file('manifest.json', JSON.stringify({ app: 'other' }));
+    await expect(importBackup(await zip.generateAsync({ type: 'blob' }))).rejects.toThrow();
+    expect(isBusy()).toBe(false);
   });
 });
 
