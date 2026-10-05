@@ -28,6 +28,7 @@ import { recordDismissal, shouldShowHomeOffer, useOfferState } from '@/features/
 import { useAccountUsesDrive } from '@/features/drive/account';
 import { isConnectedStatus, useDrive } from '@/features/drive/store';
 import { useFirstRunStory } from '@/features/howItWorks/autoShow';
+import { WhatsNewChip } from '@/features/howItWorks/WhatsNewChip';
 
 const CHECKLIST_DISMISSED_KEY = 'engage.checklist.dismissed';
 const SUMMARY_SEEN_KEY = 'engage.summary.seen';
@@ -146,6 +147,9 @@ export function Dashboard() {
           </Button>
         )}
       </div>
+
+      {/* One-time, after a story update: a quiet pill that opens the new scenes. */}
+      <WhatsNewChip caseCount={data ? cases.length : null} />
 
       {cases.length > 0 && (showChecklist || showProtect || (summaryOpen && canShowSummary && summary)) && (
         <div className="mt-6 grid gap-4">
