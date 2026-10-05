@@ -375,7 +375,7 @@ describe('CasesHero on Home', () => {
     setup({ plan: { limit: 5, used: 5 }, balance: 0 });
     await render();
     expect(text()).toContain('Nothing covers your next case');
-    expect(text()).toContain('Add cases to keep exporting.');
+    expect(text()).toContain('Recharge to keep exporting.');
     const notice = $('[data-testid="notice-add"]')!;
     expect(notice.textContent).toBe('Recharge');
     for (const old of ['notice-recharge', 'notice-plans']) expect($(`[data-testid="${old}"]`)).toBeNull();

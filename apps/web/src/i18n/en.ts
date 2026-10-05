@@ -601,7 +601,7 @@ const en = {
     nextUses: { trial: 'The next case uses your free cases.', plan: 'The next case uses your plan.', pack: 'The next case uses your extra cases.', credits: 'The next case uses your credits.', none: 'Nothing covers your next case.' },
     gifts_one: '{{count}} gift case earned so far', gifts_other: '{{count}} gift cases earned so far',
     seePlans: 'See plans',
-    nothingNext: 'Nothing covers your next case', nothingNextHint: 'Add cases to keep exporting.',
+    nothingNext: 'Nothing covers your next case', nothingNextHint: 'Recharge to keep exporting.',
     nextPlan: 'Next: {{name}} starts {{date}}', negative: 'Your credits are below zero. Recharge to keep exporting.',
     levelCases: '{{cases}} of {{max}} cases', levelTop: 'You are at the top level. Thank you!',
     levelGift_one: '+{{count}} free case', levelGift_other: '+{{count}} free cases',
@@ -684,7 +684,7 @@ const en = {
     needsConnection: 'You are offline. Connect to the internet for a moment to use it.',
     offlineBlock: 'Connect to the internet for a moment to use a credit. Editing and re-exporting stay available offline.',
     errorBlock: 'We couldn’t confirm your credit just now. Please try again in a moment.', retry: 'Retry',
-    blockedTrial: 'You have used all your free trial cases. Add cases to keep exporting.', blockedLimit: 'You have no cases left. Add cases to keep exporting.',
+    blockedTrial: 'You have used all your free trial cases. Recharge to keep exporting.', blockedLimit: 'You have no cases left. Recharge to keep exporting.',
   },
   reuse: {
     title: 'This looks like a new case', body: 'Most photos are different from your last export. {{cost}}.',
