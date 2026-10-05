@@ -3,6 +3,7 @@ import { esc } from '@/lib/text';
 import { presetAr } from '../labels';
 import { deckPhotoCats } from '@/features/specialties/catalog';
 import { blobToDataUrl } from '@/features/photos/service';
+import { shrinkDataUrl } from '@/features/photos/shrink';
 import { beforeAfterPhotos, catPhotos, type DeckContext } from '../context';
 import { patientSteps, referenceLines } from '../pptx/deck';
 import { ISTYLES, WEB_FONTS } from '../styles';
@@ -60,8 +61,21 @@ async function fontDataUrl(file: string): Promise<string> {
   return url;
 }
 
+/** How the page is made when it is not a file for the dentist's own use (the shared link). Every switch off = today's page. */
+export interface HtmlOptions {
+  /** Leave out the patient's name, age and date of birth (the page says "Patient"). Gender, complaint, doctor and clinic stay. */
+  hidePatient?: boolean;
+  /** A light page: no embedded title font (the system font is used) and the clinic logo at most 256 px. */
+  compact?: boolean;
+  /** Only the cover strip, before / after, the plan summary and a short "What we did" list; no findings, gallery, records or tables. */
+  highlights?: boolean;
+}
+
+/** The longest side of the clinic logo in a compact page. */
+export const COMPACT_LOGO_MAX = 256;
+
 /** Map a case to the interactive-page data model (ported from v1's caseHtmlData). */
-export async function caseHtmlData(ctx: DeckContext) {
+export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
   const { c, cats } = ctx;
   const dCat = cats.find((x) => x.kind === 'during');
   const fCat = cats.find((x) => x.kind === 'final');
@@ -86,12 +100,18 @@ export async function caseHtmlData(ctx: DeckContext) {
   // The chosen export style decides the page look (ctx.web); a context without one (old callers) falls back to the web style picked.
   const st = ctx.web ?? ISTYLES[c.output.istyle] ?? ISTYLES.aurora;
   const look = ctx.look;
+  const hidePatient = !!opts.hidePatient;
+  const compact = !!opts.compact;
+  const highlights = !!opts.highlights;
   const patient = !!look?.patient;
+  // Both the patient-friendly look and the shared "highlights" drop the clinical sections and tables (the same switches).
+  const brief = patient || highlights;
   const journal = !!look?.journal;
   // The style's own `name` must not overwrite the patient's name.
   const { name: _styleName, ...styleVars } = st;
   const fontId = c.output.ifont && c.output.ifont !== 'auto' ? c.output.ifont : st.titleFont;
-  const wf = WEB_FONTS[fontId];
+  // A compact page does not embed the title font (about 100 KB of text); it uses the system font.
+  const wf = compact ? undefined : WEB_FONTS[fontId];
   let titleFontData = '';
   if (wf) {
     try {
@@ -102,6 +122,7 @@ export async function caseHtmlData(ctx: DeckContext) {
   }
   const lang = c.output?.lang === 'ar' ? 'ar' : 'en';
   const W = ctx.L.web;
+  const clinicLogo = ctx.brand?.logoDataUrl ?? '';
   return {
     lang,
     rtl: lang === 'ar',
@@ -115,31 +136,32 @@ export async function caseHtmlData(ctx: DeckContext) {
     generatedBy: ctx.L.generatedBy,
     /** The sign-up line at the end of the page (null: none). */
     madeWith: ctx.madeWith ?? null,
-    name: c.patient.name,
+    name: hidePatient ? '' : c.patient.name,
     casetype: c.casetype,
-    age: ctx.ageStr,
-    dob: c.patient.dob,
+    age: hidePatient ? '' : ctx.ageStr,
+    dob: hidePatient ? '' : c.patient.dob,
     gender: c.patient.gender,
     cc: c.patient.cc,
     doctor: ctx.doctor,
-    findings: patient ? [] : c.findings.filter((f) => f.text).map((f) => ({ text: f.text, hl: f.flag })),
+    findings: brief ? [] : c.findings.filter((f) => f.text).map((f) => ({ text: f.text, hl: f.flag })),
     hero: { img: hero?.dataUrl ?? null, strip: ctx.photos.filter((p) => p.cover).map((p) => p.dataUrl) },
     before: beforeArr.map((p) => ({ src: p!.dataUrl })),
     after: afterArr.map((p) => ({ src: p!.dataUrl })),
-    gallery: patient ? [] : gallery,
+    gallery: brief ? [] : gallery,
     galleryTitle: W.caseDocumentation,
-    during: { label: dCat?.label ?? W.duringTreatment, photos: dCat && !patient && !hidden.has('record:during') ? catPhotos(ctx, dCat.id).map((p) => ({ src: p.dataUrl, label: dCat.label })) : [] },
-    final: { label: fCat?.label ?? W.finalResult, photos: fCat && !hidden.has('record:final') ? catPhotos(ctx, fCat.id).map((p) => ({ src: p.dataUrl, label: fCat.label })) : [] },
+    during: { label: dCat?.label ?? W.duringTreatment, photos: dCat && !brief && !hidden.has('record:during') ? catPhotos(ctx, dCat.id).map((p) => ({ src: p.dataUrl, label: dCat.label })) : [] },
+    final: { label: fCat?.label ?? W.finalResult, photos: fCat && !highlights && !hidden.has('record:final') ? catPhotos(ctx, fCat.id).map((p) => ({ src: p.dataUrl, label: fCat.label })) : [] },
     problemTitle: c.slides.titles.problem || presetAr(ctx.sp.titles.problem, lang),
-    problem: patient || hidden.has('problem') ? [] : ctx.problemCols.filter((x) => x.items.length),
+    problem: brief || hidden.has('problem') ? [] : ctx.problemCols.filter((x) => x.items.length),
     planTitle: c.slides.titles.plan || presetAr(ctx.sp.titles.plan, lang),
-    plan: patient || hidden.has('plan') ? [] : plan,
-    stepsTitle: c.slides.titles.steps || (patient ? ctx.L.whatWeDid : presetAr(ctx.sp.titles.steps, lang)),
+    // the plan summary is one of the highlights, even under the patient-friendly look
+    plan: (patient && !highlights) || hidden.has('plan') ? [] : plan,
+    stepsTitle: c.slides.titles.steps || (brief ? ctx.L.whatWeDid : presetAr(ctx.sp.titles.steps, lang)),
     // Patient-friendly: the steps become a short bulleted "What we did" list; the clinical tables are left out.
-    steps: patient || hidden.has('steps') ? [] : ctx.phases.filter((p) => p.items.length),
-    stepsList: patient && !hidden.has('steps') ? patientSteps(ctx) : [],
-    clinical: patient ? [] : clinicalSections(ctx),
-    planChart: patient ? [] : planChartSections(ctx),
+    steps: brief || hidden.has('steps') ? [] : ctx.phases.filter((p) => p.items.length),
+    stepsList: brief && !hidden.has('steps') ? patientSteps(ctx) : [],
+    clinical: brief ? [] : clinicalSections(ctx),
+    planChart: brief ? [] : planChartSections(ctx),
     planChartTitle: W.planChart,
     clinicalPre: lang === 'ar' ? 'السجلات' : 'Clinical',
     clinicalHeading: lang === 'ar' ? 'السريرية' : 'Records',
@@ -157,7 +179,7 @@ export async function caseHtmlData(ctx: DeckContext) {
     frames: look?.dark ? 'thin' : '',
     // The clinic's own mark (plan branding is already applied: the export passes no brand when the plan has none).
     clinicName: ctx.brand?.clinic ?? '',
-    clinicLogo: ctx.brand?.logoDataUrl ?? '',
+    clinicLogo: compact ? await shrinkDataUrl(clinicLogo, COMPACT_LOGO_MAX) : clinicLogo,
     motion: c.output.motion,
     arrange: c.output.arrange,
     bgfx: c.output.bgfx,
@@ -170,8 +192,8 @@ export async function caseHtmlData(ctx: DeckContext) {
   };
 }
 
-export async function buildInteractiveHtml(ctx: DeckContext): Promise<string> {
-  let html = buildCaseHTML(await caseHtmlData(ctx));
+export async function buildInteractiveHtml(ctx: DeckContext, opts: HtmlOptions = {}): Promise<string> {
+  let html = buildCaseHTML(await caseHtmlData(ctx, opts));
   const footer = footerLine(ctx);
   if (footer) html = html.replace('</body>', () => `${footer}</body>`);
   return html;

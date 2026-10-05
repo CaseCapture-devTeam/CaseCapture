@@ -4,6 +4,7 @@ import type { DeckDesign, DeckTheme, WebStyle } from './styles';
 import { resolveLook, type Look } from './looks/exportStyles';
 import { paletteForLogo, type BrandPalette } from './looks/brandPalette';
 import { blobToDataUrl } from '@/features/photos/service';
+import { shrinkImage } from '@/features/photos/shrink';
 import { formatAge, formatDoctor } from '@/lib/text';
 import { slotKey } from '@/features/templates/identity';
 import { deckLabels, presetAr, type DeckLabels } from './labels';
@@ -76,7 +77,15 @@ export async function buildContext(
   c: CaseRecord,
   sp: Specialty,
   photos: PhotoRecord[],
-  opts: { brand?: Partial<Branding>; watermark?: string | null; madeWith?: MadeWith | null } = {},
+  opts: {
+    brand?: Partial<Branding>;
+    watermark?: string | null;
+    madeWith?: MadeWith | null;
+    /** Make every picture at most this many pixels on its longest side before it is turned into text (the shared web page: 1024). Default: pictures are used as they are. */
+    photoMax?: number;
+    /** JPEG quality (0..1) of the pictures made smaller by `photoMax`. Default 0.72. */
+    photoQuality?: number;
+  } = {},
 ): Promise<DeckContext> {
   const cats = photoCategoriesFor(sp).map((x) => ({ ...x, label: presetAr(x.label, c.output.lang) }));
   const valid = new Set(cats.map((x) => x.id));
@@ -88,7 +97,8 @@ export async function buildContext(
   for (const p of photos.slice().sort((a, b) => a.order - b.order)) {
     const category = valid.has(p.category) ? p.category : 'unused';
     if (category === 'unused' && !p.cover && !named.has(p.id)) continue;
-    deckPhotos.push({ id: p.id, name: p.name, category, cover: p.cover, w: p.w, h: p.h, dataUrl: await blobToDataUrl(p.blob) });
+    const small = opts.photoMax ? await shrinkImage(p.blob, opts.photoMax, opts.photoQuality ?? 0.72) : null;
+    deckPhotos.push({ id: p.id, name: p.name, category, cover: p.cover, w: small?.w ?? p.w, h: small?.h ?? p.h, dataUrl: await blobToDataUrl(small?.blob ?? p.blob) });
   }
   const [cap, capCard] = await Promise.all([assetDataUrl('/brand/wordmark-color.png'), assetDataUrl('/brand/wordmark-color-dark.png')]);
   const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '', c.output.lang);

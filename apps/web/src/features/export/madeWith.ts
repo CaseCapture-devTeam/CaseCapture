@@ -32,9 +32,9 @@ export function madeWithHost(url: string): string {
  * The line for a file in the given language. The sign-up link points at the web app the file was made in (its own origin), so a test
  * site links to the test site and the real app links to the real one.
  */
-export function madeWith(lang: 'en' | 'ar', origin: string = window.location.origin): MadeWith {
+export function madeWith(lang: 'en' | 'ar', origin: string = window.location.origin, src: MadeWithSource = 'file'): MadeWith {
   const L = deckLabels(lang);
-  return { line: L.madeWith, cta: L.madeWithCta, url: madeWithUrl(origin, 'file') };
+  return { line: L.madeWith, cta: L.madeWithCta, url: madeWithUrl(origin, src) };
 }
 
 /**
