@@ -9,7 +9,7 @@ import { parseQuery } from './adminHelpers.js';
 /** How long a computed Insights answer is reused. The page has a Refresh button (`?refresh=1`) for "now". */
 export const INSIGHTS_CACHE_SECONDS = 600;
 /** Bump when the shape of the answer changes, so an old cached copy is never served to a newer page. */
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 
 /**
  * Owner Console "Insights": one heavy read (a dozen aggregates over accounts, payments and anonymous usage events),

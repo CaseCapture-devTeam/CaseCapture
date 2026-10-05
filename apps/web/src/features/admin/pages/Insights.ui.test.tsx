@@ -65,10 +65,10 @@ function makeData(over: Partial<AdminInsightsResponse> = {}): AdminInsightsRespo
     totals: { dentists: 20 },
     funnel: {
       steps: [
-        { id: 'registered', count: 6, ofPrevious: null, ofRegistered: 1 },
-        { id: 'created_case', count: 3, ofPrevious: 0.5, ofRegistered: 0.5 },
-        { id: 'exported', count: 2, ofPrevious: 0.6667, ofRegistered: 0.3333 },
-        { id: 'paid', count: 1, ofPrevious: 0.5, ofRegistered: 0.1667 },
+        { id: 'registered', count: 6, prevCount: 0, ofPrevious: null, ofRegistered: 1 },
+        { id: 'created_case', count: 3, prevCount: 0, ofPrevious: 0.5, ofRegistered: 0.5 },
+        { id: 'exported', count: 2, prevCount: 0, ofPrevious: 0.6667, ofRegistered: 0.3333 },
+        { id: 'paid', count: 1, prevCount: 0, ofPrevious: 0.5, ofRegistered: 0.1667 },
       ],
     },
     retention: {
@@ -93,7 +93,9 @@ function makeData(over: Partial<AdminInsightsResponse> = {}): AdminInsightsRespo
       linksCreated: 0, linksOpened: 0, visits: 0, uniqueVisitors: 0, medianSeconds: 0, scrollBuckets: { under25: 0, under50: 0, under75: 0, over75: 0 }, ctaSignup: 0, ctaLogin: 0, signedUp: 0, firstCase: 0, paid: 0,
       prev: { linksCreated: 0, linksOpened: 0, visits: 0, uniqueVisitors: 0, medianSeconds: 0, scrollBuckets: { under25: 0, under50: 0, under75: 0, over75: 0 }, ctaSignup: 0, ctaLogin: 0, signedUp: 0, firstCase: 0, paid: 0 },
     },
-    activity: { timezone: 'Africa/Cairo', total: 21, grid: grid() },
+    activity: { timezone: 'Africa/Cairo', total: 21, grid: grid(), activeDentists: 10, prevActiveDentists: 0 },
+    exports: { count: 23, prevCount: 0 },
+    signupSources: { share: 2, file: 1, invite: 1, direct: 2, prev: { share: 0, file: 0, invite: 0, direct: 0 } },
     geography: { governorates: [{ code: 'cairo', dentists: 3 }, { code: 'giza', dentists: 1 }], governoratesUnknown: 15, clinicTypes: [{ code: 'private', dentists: 3 }], clinicTypesUnknown: 15 },
     devices: { dentists: 6, items: DEVICE_TYPES.slice(0, 2).map((type, i) => ({ type, dentists: 2 - i })) },
     opportunities: OPPORTUNITY_IDS.map((id) => ({ id, count: counts[id]! })),
