@@ -2,6 +2,7 @@ import {
   RECEIPT_MAX_BYTES,
   RECEIPT_MIME_TYPES,
   REFERRAL_TRIGGERS,
+  isStaffRole,
   normalizePhone,
   yearlyPoolCases,
   type BillingCycle,
@@ -14,6 +15,7 @@ import {
   type PlanDto,
   type QuotaPeriod,
   type ReferralTrigger,
+  type StaffRole,
   type SubscriptionResponse,
 } from '@casecapture/shared';
 
@@ -434,6 +436,7 @@ export type NoticeView =
   | { kind: 'expiring'; endsAt: string | null }
   | { kind: 'level_reached'; level: string; giftCredits: number }
   | { kind: 'referral_reward'; role: 'inviter' | 'invitee'; credits: number; amount: number; trigger: ReferralTrigger }
+  | { kind: 'team_promoted'; role: StaffRole | null }
   | { kind: 'unknown' };
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
@@ -466,6 +469,8 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
     case 'referral_reward':
       // Notices saved before the owner could choose the trigger have none: they were paid on the first export.
       return { kind: 'referral_reward', role: d.role === 'inviter' ? 'inviter' : 'invitee', credits: num(d.credits) ?? 0, amount: num(d.amount) ?? 0, trigger: asTrigger(d.trigger) };
+    case 'team_promoted':
+      return { kind: 'team_promoted', role: isStaffRole(String(d.role)) ? (d.role as StaffRole) : null };
     default:
       return { kind: 'unknown' };
   }

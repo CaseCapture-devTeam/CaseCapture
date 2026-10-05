@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as RMenu from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
-import { Bell, BellRing, CircleCheck, CircleX, Clock, Layers, Receipt, Gift, Trophy, type LucideIcon } from 'lucide-react';
+import { Bell, BellRing, CircleCheck, CircleX, Clock, Layers, Receipt, Gift, ShieldCheck, Trophy, type LucideIcon } from 'lucide-react';
 import type { NotificationDto } from '@casecapture/shared';
 import { cx } from '@/ui/primitives';
 import { useRelativeTime } from '@/lib/hooks';
@@ -11,7 +11,7 @@ import { useCreditPrice } from './useCreditPrice';
 import { describeNotification } from './logic';
 import { notificationText } from './notifications';
 
-const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, unknown: Bell };
+const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, team_promoted: ShieldCheck, unknown: Bell };
 const TONE: Record<string, string> = {
   plan_active: 'bg-ok-soft text-ok',
   pack_added: 'bg-ok-soft text-ok',
@@ -20,6 +20,7 @@ const TONE: Record<string, string> = {
   expiring: 'bg-warn-soft text-warn',
   level_reached: 'bg-reward-soft text-reward-text',
   referral_reward: 'bg-reward-soft text-reward-text',
+  team_promoted: 'bg-accent-soft text-accent-text',
   unknown: 'bg-surface-2 text-ink-2',
 };
 
@@ -160,7 +161,7 @@ function Row({ n, isNew, rel, lang }: { n: NotificationDto; isNew: boolean; rel:
   return (
     <RMenu.Item asChild>
       <Link
-        to={kind === 'submitted' ? '/admin/requests' : '/subscription'}
+        to={kind === 'submitted' ? '/admin/requests' : kind === 'team_promoted' ? '/admin' : '/subscription'}
         className={cx('flex cursor-pointer items-start gap-3 px-4 py-3 outline-none data-[highlighted]:bg-surface-2', isNew && 'bg-accent-soft/40')}
       >
         <span className={cx('mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl', TONE[kind] ?? TONE.unknown)}>

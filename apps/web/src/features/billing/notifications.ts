@@ -67,6 +67,8 @@ export function notificationText(
       const cases = t('invite.cases', { count: v.credits });
       return { title: v.role === 'inviter' ? t(`invite.rewardInviter_${v.trigger}`, { cases }) : t('invite.rewardInvitee', { cases }), body: '' };
     }
+    case 'team_promoted':
+      return { title: v.role ? t('notice.teamPromoted', { role: t(`console.roles.${v.role}`) }) : t('notice.teamPromotedPlain'), body: t('notice.teamPromotedBody') };
     case 'expiring':
       return { title: v.endsAt ? t('notice.expiring', { date: formatDate(v.endsAt, lang) }) : t('notice.expiringSoon'), body: '' };
     default:
