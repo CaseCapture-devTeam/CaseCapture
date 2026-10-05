@@ -281,6 +281,40 @@ describe('Dashboard, box v3', () => {
     }
   });
 
+  it('after a story update, a quiet "See what’s new" chip sits under the box (below the slogan) for a dentist with cases who is past the first run, and goes once tapped', async () => {
+    const wasLoaded = useSettings.getState().loaded;
+    const wasOnboarded = useSettings.getState().onboarded;
+    useSettings.setState({ loaded: true, onboarded: true });
+    try {
+      await addCase({ id: 'one', exportedAt: Date.now() });
+      await renderWithLicence();
+      for (let i = 0; i < 40 && !host!.querySelector('[data-testid="whats-new"]'); i++) await act(async () => new Promise((r) => setTimeout(r, 50)));
+      const chip = host!.querySelector<HTMLElement>('[data-testid="whats-new"]')!;
+      expect(chip).not.toBeNull();
+      const hero = host!.querySelector('h1')!.closest('section')!;
+      // The slogan stays the line right under the box; the chip comes after it.
+      expect(hero.nextElementSibling!.textContent).toContain(i18n.t('dashboard.subtitle'));
+      expect(hero.nextElementSibling!.nextElementSibling).toBe(chip);
+      expect(chip.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=10');
+      await act(async () => chip.querySelector<HTMLButtonElement>('button')!.click());
+      expect(host!.querySelector('[data-testid="whats-new"]')).toBeNull();
+    } finally {
+      useSettings.setState({ loaded: wasLoaded, onboarded: wasOnboarded });
+    }
+  });
+
+  it('the chip is not on the empty first-run Home (no case), whatever the settings say', async () => {
+    const wasOnboarded = useSettings.getState().onboarded;
+    useSettings.setState({ loaded: true, onboarded: true });
+    try {
+      await renderWithLicence();
+      await act(async () => new Promise((r) => setTimeout(r, 300)));
+      expect(host!.querySelector('[data-testid="whats-new"]')).toBeNull();
+    } finally {
+      useSettings.setState({ onboarded: wasOnboarded });
+    }
+  });
+
   it('the smart line\'s Invite button opens the very same pop-up as the chip: one dialog', async () => {
     await addCase({ id: 'done', exportedAt: Date.now() });
     await renderWithLicence();

@@ -83,7 +83,7 @@ describe('the story on the sign-in screens', () => {
     expect(before(q('form')!, strip)).toBe(true);
     expect(q('[data-testid="story-strip-slot"]')!.className).toContain('order-first');
     // Auto-playing loop: tiny progress segments and a pause button, no other controls; it links to the full story.
-    expect(strip.querySelectorAll('[data-testid="story-embed-progress"] > span')).toHaveLength(9);
+    expect(strip.querySelectorAll('[data-testid="story-embed-progress"] > span')).toHaveLength(13);
     expect(q('[data-testid="story-embed-pause"]')!.getAttribute('aria-label')).toBe('Pause');
     expect(q('[data-testid="story-embed-title"]')!.textContent).toBe('Drop your photos in, they sort themselves');
     const link = q('[data-testid="story-embed-textlink"]') as HTMLAnchorElement;

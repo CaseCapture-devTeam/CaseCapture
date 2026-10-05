@@ -98,6 +98,13 @@ describe('the /how-it-works route', () => {
     expect(h.querySelector('[aria-current="step"]')!.getAttribute('data-segment')).toBe('4');
   });
 
+  it('works signed out with the deep link to the first added scene (?scene=10)', () => {
+    const h = mountApp('/how-it-works?scene=10');
+    expect(h.querySelector('[aria-current="step"]')!.getAttribute('data-segment')).toBe('10');
+    expect(h.querySelector('h2')!.textContent).toBe('Share a link, not a file');
+    expect(h.querySelectorAll('[data-segment]')).toHaveLength(13);
+  });
+
   it('other pages still need a sign-in', () => {
     const h = mountApp('/cases');
     expect(h.querySelector('[data-testid="how-it-works"]')).toBeNull();

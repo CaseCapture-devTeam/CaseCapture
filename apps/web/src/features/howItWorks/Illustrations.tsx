@@ -1,15 +1,16 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { motion } from 'motion/react';
+import { animate, motion } from 'motion/react';
 import {
-  ArrowRight, Check, ClipboardList, FileText, Flag, Globe, GripVertical, ImagePlus, Link2, ListChecks, Mail, MessageCircle, MessageSquareQuote, MousePointer2, Presentation, Ruler, Sparkles, Stethoscope, UserRound,
+  ArrowRight, Check, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, MousePointer2, Plus, Presentation, Ruler,
+  Smile, Sparkles, Stethoscope, UserRound,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { cx } from '@/ui/primitives';
 
 /**
- * The nine drawn scenes of the story (one per step of the case editor), built only from the app's own look: tokens, the logo,
+ * The thirteen drawn scenes of the story (1 to 8 one per step of the case editor, 9 the end of a case, 10 to 13 the app around the editor), built only from the app's own look: tokens, the logo,
  * Lucide icons and simplified mock UI made of divs and SVG. Everything moves with transform and opacity (plus a couple of tiny
  * clip and stroke reveals). With `calm` (reduced motion) nothing travels: each piece simply fades in, in order, at its final place,
  * and the things that only exist while moving (pointer, flash, ripple, drawing line) are left out.
@@ -872,6 +873,574 @@ function Present({ calm }: { calm: boolean }) {
   );
 }
 
+/* ------------------------------------ shared by scenes 10 to 13 ------------------------------------ */
+
+/** A phone drawn the way scene 9 draws it: a dark bezel around a white screen. `children` are the screen's content; `outside` sits on the bezel (a badge). */
+function PhoneShell({
+  calm,
+  left,
+  top,
+  width,
+  height,
+  delay,
+  outside,
+  children,
+}: {
+  calm: boolean;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  delay: number;
+  outside?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <motion.div className="absolute rounded-[20px] bg-stage p-1.5 shadow-lg" style={{ left, top, width, height }} {...enter(calm, { y: 14 }, delay, 0.45)}>
+      <div className="relative size-full overflow-hidden rounded-[15px] bg-surface p-2">{children}</div>
+      {outside}
+    </motion.div>
+  );
+}
+
+/** A case card in small: a photo and a line of text. The same card shows on every device. */
+function MiniCase({ kind, className }: { kind: PhotoKind; className?: string }) {
+  return (
+    <div className={cx('rounded-md border border-line bg-surface-2 p-[3px]', className)}>
+      <Thumb kind={kind} className="h-[16px] w-full" />
+      <Line w="70%" className="mt-1" />
+    </div>
+  );
+}
+
+/** A thin accent ring that appears around something being edited and goes again (not drawn in calm mode). */
+function EditRing({ calm, at, until, className }: { calm: boolean; at: number; until: number; className?: string }) {
+  if (calm) return null;
+  return (
+    <motion.span
+      className={cx('pointer-events-none absolute rounded-md border-2 border-accent', className)}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: [0, 1, 1, 0] }}
+      transition={{ delay: at, duration: until - at, times: [0, 0.15, 0.8, 1], ease: 'easeOut' }}
+    />
+  );
+}
+
+/* ------------------------------------ scene 10: share a link ------------------------------------ */
+
+/** The link card leaves the dentist's phone along an arc to the colleague's phone: five points on it (x and y from where it starts). */
+const SEND_X = [0, 34, 68, 102, 136];
+const SEND_Y = [0, -26, -35, -26, 0];
+const SEND_AT = 0.95;
+const SEND_DUR = 0.9;
+
+/** "7 days", "3 days", "1 day": each number takes over from the last while the ring drains (calm mode shows only the last). */
+function Countdown({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const steps = [
+    { key: 'expiry7', at: 1.25, until: 1.95 },
+    { key: 'expiry3', at: 1.95, until: 2.55 },
+  ] as const;
+  return (
+    <>
+      {!calm &&
+        steps.map((s) => (
+          <motion.span
+            key={s.key}
+            dir="auto"
+            className="absolute left-0 top-0 whitespace-nowrap text-[13.5px] font-bold text-ink tnum"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 1, 1, 0] }}
+            transition={{ delay: s.at, duration: s.until - s.at + 0.15, times: [0, 0.2, 0.8, 1], ease: 'easeOut' }}
+          >
+            {t(`howItWorks.${s.key}`)}
+          </motion.span>
+        ))}
+      <motion.span dir="auto" className="absolute left-0 top-0 whitespace-nowrap text-[13.5px] font-bold text-ink tnum" {...fadeIn(calm, 2.5, 0.3)}>
+        {t('howItWorks.expiry1')}
+      </motion.span>
+    </>
+  );
+}
+
+function ShareLink({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const D = 2.9;
+  const path = [
+    { x: 330, y: 276, t: 0.05 },
+    { x: 56, y: 164, t: 0.5 },
+    { x: 56, y: 164, t: 0.9 },
+    { x: 340, y: 280, t: 2.0 },
+  ];
+  return (
+    <>
+      {/* the dentist's phone: the case, and the Link button that gets tapped */}
+      <PhoneShell calm={calm} left={12} top={34} width={100} height={196} delay={0}>
+        <div dir="auto" className="text-[11px] font-bold text-ink">
+          {t('howItWorks.share')}
+        </div>
+        <div className="mt-2 rounded-lg border border-line bg-surface-2 p-1">
+          <Thumb kind="front" className="h-[52px] w-full" />
+          <div className="mt-1.5 space-y-1.5 pb-1">
+            <Line w="90%" />
+            <Line w="60%" />
+          </div>
+        </div>
+        <div className="mt-3">
+          <motion.span
+            className={cx(pillBase, 'flex w-full justify-center bg-accent text-on-accent')}
+            animate={calm ? undefined : { scale: [1, 1, 0.92, 1] }}
+            transition={{ delay: 0.5, duration: 0.7, times: [0, 0.3, 0.5, 1], ease: 'easeOut' }}
+          >
+            <Link2 className="size-3.5" aria-hidden />
+            <span dir="auto">{t('howItWorks.linkWord')}</span>
+          </motion.span>
+        </div>
+      </PhoneShell>
+
+      {/* the colleague's phone: the case arrives, with a slim bar to sign up */}
+      <PhoneShell calm={calm} left={248} top={34} width={100} height={196} delay={0.1}>
+        <Line w={34} />
+        <motion.div className="mt-2.5 rounded-lg border border-line bg-surface-2 p-1" {...enter(calm, { y: 8, scale: 0.92 }, 1.85, 0.4)}>
+          <Thumb kind="front" className="h-[52px] w-full" />
+          <div className="mt-1.5 space-y-1.5 pb-1">
+            <Line w="90%" />
+            <Line w="60%" />
+          </div>
+        </motion.div>
+        <motion.div
+          className="absolute inset-x-0 bottom-0 grid h-[32px] place-items-center bg-accent px-2 text-center text-[10.5px] font-bold leading-tight text-on-accent"
+          {...enter(calm, { y: 32 }, 2.15, 0.4)}
+        >
+          <span dir="auto">{t('howItWorks.signupBar')}</span>
+        </motion.div>
+      </PhoneShell>
+
+      {/* the way the link takes, with a lock halfway: encrypted on the way */}
+      <svg viewBox="0 0 360 280" className="pointer-events-none absolute inset-0 size-full" focusable="false">
+        <motion.path
+          d="M112 110 Q180 40 248 110"
+          fill="none"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          className="stroke-white/40"
+          initial={calm ? { opacity: 0 } : { pathLength: 0 }}
+          animate={calm ? { opacity: 1 } : { pathLength: 1 }}
+          transition={calm ? { delay: 0.5, duration: 0.5 } : { delay: 0.55, duration: 0.75, ease: 'easeInOut' }}
+        />
+      </svg>
+      {!calm && (
+        <motion.div
+          className="absolute rounded-xl border border-line bg-surface p-[3px] shadow-lg"
+          style={{ left: 84, top: 89, width: 56, height: 42 }}
+          initial={{ opacity: 0, x: 0, y: 0, scale: 0.9 }}
+          animate={{ opacity: [0, 1, 1, 1, 0], x: SEND_X, y: SEND_Y, scale: [0.9, 1, 1, 1, 0.9] }}
+          transition={{ delay: SEND_AT, duration: SEND_DUR, times: [0, 0.25, 0.5, 0.75, 1], ease: 'easeInOut' }}
+        >
+          <Thumb kind="front" className="size-full" />
+          <span className="absolute -end-2 -top-2 grid size-5 place-items-center rounded-full bg-accent text-on-accent shadow-sm">
+            <Link2 className="size-3" aria-hidden />
+          </span>
+        </motion.div>
+      )}
+      <motion.span className="absolute grid size-[26px] place-items-center rounded-full bg-surface text-accent-text shadow-md" style={{ left: 167, top: 62 }} {...enter(calm, { scale: 0.3 }, 1.0, 0.35)}>
+        <Lock className="size-[14px]" aria-hidden />
+      </motion.span>
+
+      {/* the timer: the link stops working by itself */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 124, top: 150, width: 112, height: 64 }} {...enter(calm, { y: 10 }, 1.15, 0.4)}>
+        <svg viewBox="0 0 34 34" className="absolute -rotate-90" style={{ left: 12, top: 15, width: 34, height: 34 }} focusable="false">
+          <circle cx="17" cy="17" r="14" fill="none" strokeWidth="4" className="stroke-surface-3" />
+          <motion.circle
+            cx="17"
+            cy="17"
+            r="14"
+            fill="none"
+            strokeWidth="4"
+            strokeLinecap="round"
+            className="stroke-accent"
+            initial={calm ? { opacity: 0, pathLength: 0.15 } : { pathLength: 1 }}
+            animate={calm ? { opacity: 1 } : { pathLength: 0.12 }}
+            transition={calm ? { delay: 1.2, duration: 0.45 } : { delay: 1.45, duration: 1.3, ease: 'easeInOut' }}
+          />
+        </svg>
+        <Clock className="absolute size-[14px] text-ink-3" style={{ left: 22, top: 25 }} aria-hidden />
+        <div className="absolute" style={{ left: 56, top: 14, width: 50, height: 20 }}>
+          <Countdown calm={calm} />
+        </div>
+        <div className="absolute" style={{ left: 56, top: 38 }}>
+          <Line w={38} />
+        </div>
+      </motion.div>
+      <Pointer calm={calm} path={path} total={D} />
+    </>
+  );
+}
+
+/* ------------------------------------ scene 11: your cases, everywhere ------------------------------------ */
+
+const DRIVE_TOP = 44;
+const DRIVE_ROW = 28;
+
+function Everywhere({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  // The folder tree builds itself row by row; each row hangs from its parent by a small elbow.
+  const rows: { level: number; parent: number; Icon: LucideIcon; text: string; folder: boolean; brand?: boolean }[] = [
+    { level: 0, parent: -1, Icon: FolderOpen, text: 'CaseCapture', folder: true, brand: true },
+    { level: 1, parent: 0, Icon: Folder, text: t('howItWorks.specialtyOrtho'), folder: true },
+    { level: 2, parent: 1, Icon: Folder, text: t('howItWorks.samplePatient2'), folder: true },
+    { level: 3, parent: 2, Icon: FileText, text: t('howItWorks.filePdf'), folder: false },
+    { level: 3, parent: 2, Icon: Presentation, text: t('howItWorks.filePptx'), folder: false },
+    { level: 3, parent: 2, Icon: Globe, text: t('howItWorks.fileWeb'), folder: false },
+    { level: 3, parent: 2, Icon: Images, text: t('steps.photos'), folder: false },
+  ];
+  const at = (i: number) => 0.55 + i * 0.26;
+  return (
+    <>
+      {/* the laptop, with the dentist's cases */}
+      <motion.div className="absolute" style={{ left: 10, top: 14, width: 148, height: 112 }} {...enter(calm, { y: 10 }, 0, 0.4)}>
+        <div className="absolute inset-x-0 top-0 h-[104px] rounded-t-xl bg-stage p-[5px] shadow-lg">
+          <div className="grid size-full grid-cols-2 content-start gap-1.5 overflow-hidden rounded-md bg-surface p-2">
+            {(['front', 'right', 'occlusal', 'front'] as const).map((k, i) => (
+              <motion.div key={i} {...fadeIn(calm, 0.3 + i * 0.1, 0.3)}>
+                <MiniCase kind={k} />
+              </motion.div>
+            ))}
+          </div>
+        </div>
+        <div className="absolute -inset-x-1.5 top-[104px] h-[7px] rounded-b-xl bg-stage" />
+        <CheckBadge calm={calm} delay={2.35} className="!absolute -end-2 -top-2" />
+      </motion.div>
+
+      {/* the phone: the same cards, a moment later */}
+      <PhoneShell calm={calm} left={47} top={140} width={74} height={124} delay={0.15} outside={<CheckBadge calm={calm} delay={2.5} className="!absolute -end-2 -top-2" />}>
+        <Line w={30} />
+        <div className="mt-1.5 space-y-1.5">
+          {(['front', 'right'] as const).map((k, i) => (
+            <motion.div key={k} {...fadeIn(calm, 1.0 + i * 0.15, 0.3)}>
+              <MiniCase kind={k} />
+            </motion.div>
+          ))}
+        </div>
+      </PhoneShell>
+
+      {/* the person's own Google Drive, and the tidy folders that build themselves */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 172, top: 14, width: 178, height: 252 }} {...enter(calm, { y: 10 }, 0.1, 0.4)}>
+        <CardHead icon={Cloud} title={t('howItWorks.googleDrive')} className="px-3 pt-3" />
+        {rows.map((r, i) => {
+          const left = 12 + r.level * 14;
+          const top = DRIVE_TOP + i * DRIVE_ROW;
+          const parentBottom = DRIVE_TOP + r.parent * DRIVE_ROW + 20;
+          return (
+            <div key={i}>
+              {r.parent >= 0 && (
+                <motion.span
+                  className="absolute rounded-bl-[4px] border-b-[1.5px] border-l-[1.5px] border-line-strong"
+                  style={{ left: 12 + (r.level - 1) * 14 + 8, top: parentBottom, width: 6, height: top + 13 - parentBottom }}
+                  {...fadeIn(calm, at(i), 0.3)}
+                />
+              )}
+              <motion.div className="absolute flex items-center gap-1.5" style={{ left, top, height: 26, width: 178 - left - 8 }} {...enter(calm, { x: -8 }, at(i), 0.3)}>
+                <r.Icon className={cx('size-4 shrink-0', r.folder ? 'text-accent-text' : 'text-ink-3')} aria-hidden />
+                <span dir={r.brand ? 'ltr' : 'auto'} className={cx('truncate text-[12.5px]', r.folder ? 'font-bold text-ink' : 'font-semibold text-ink-2')}>
+                  {r.text}
+                </span>
+              </motion.div>
+            </div>
+          );
+        })}
+      </motion.div>
+    </>
+  );
+}
+
+/* ------------------------------------ scene 12: make it yours (my templates) ------------------------------------ */
+
+/** A word that is renamed: the old one fades out and the new one is written in from the start of the line (calm mode just shows the new one). */
+function Renamed({ calm, from, to, at, className }: { calm: boolean; from: string; to: string; at: number; className?: string }) {
+  const { i18n } = useTranslation();
+  const rtl = i18n.dir() === 'rtl';
+  if (calm) {
+    return (
+      <span dir="auto" className={className}>
+        {to}
+      </span>
+    );
+  }
+  return (
+    <span className="relative inline-block">
+      <motion.span dir="auto" className={cx('inline-block', className)} animate={{ opacity: [1, 1, 0] }} transition={{ delay: at - 0.1, duration: 0.3, times: [0, 0.01, 1] }}>
+        {from}
+      </motion.span>
+      <motion.span
+        dir="auto"
+        className={cx('absolute left-0 top-0 whitespace-nowrap', className)}
+        initial={{ clipPath: rtl ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' }}
+        animate={{ clipPath: 'inset(0 0% 0 0%)' }}
+        transition={{ delay: at, duration: 0.5, ease: 'easeOut' }}
+      >
+        {to}
+      </motion.span>
+    </span>
+  );
+}
+
+const TPL_COLS = [
+  { key: 'colSkeletal', chip: 'chipClass2' },
+  { key: 'colDental', chip: 'chipCrowding' },
+  { key: 'colSoft', chip: null },
+] as const;
+const TPL_RENAME_COL = 1;
+const TPL_RENAME_PLAN = 1;
+/** The plan rows of scene 12: the middle one is wider, because its new name is longer. */
+const TPL_PLAN = [
+  { key: 'planBraces', x: 18, w: 88 },
+  { key: 'planAligners', x: 114, w: 118 },
+  { key: 'planExpander', x: 240, w: 92 },
+] as const;
+
+function MyTemplates({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const D = 2.9;
+  const path = [
+    { x: 330, y: 276, t: 0.05 },
+    { x: 150, y: 32, t: 0.45 },
+    { x: 150, y: 78, t: 0.95 },
+    { x: 170, y: 240, t: 1.6 },
+    { x: 270, y: 144, t: 2.15 },
+    { x: 340, y: 280, t: 2.8 },
+  ];
+  return (
+    <>
+      {/* the Cases page's tabs: "My templates" gets picked, with the specialty beside it */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 6, width: 340, height: 40 }} {...enter(calm, { y: 8 }, 0, 0.35)}>
+        {!calm && (
+          <motion.span
+            className="absolute rounded-lg bg-accent-soft"
+            style={{ left: 8, top: 6, width: 70, height: 28 }}
+            initial={{ opacity: 1 }}
+            animate={{ opacity: [1, 1, 0] }}
+            transition={{ delay: 0.45, duration: 0.3, times: [0, 0.01, 1] }}
+          />
+        )}
+        <motion.span className="absolute rounded-lg bg-accent-soft" style={{ left: 82, top: 6, width: 118, height: 28 }} {...fadeIn(calm, calm ? 0.2 : 0.5, 0.3)} />
+        <span dir="auto" className="absolute grid place-items-center text-[12.5px] font-bold text-ink-3" style={{ left: 8, top: 6, width: 70, height: 28 }}>
+          {t('nav.cases')}
+        </span>
+        <span dir="auto" className="absolute grid place-items-center text-[12.5px] font-bold text-accent-text" style={{ left: 82, top: 6, width: 118, height: 28 }}>
+          {t('nav.myTemplates')}
+        </span>
+        <div className="absolute flex items-center gap-1.5" style={{ left: 214, top: 6, width: 124, height: 28 }}>
+          <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-[hsl(174_75%_94%)] text-[hsl(174_62%_30%)] dark:bg-[hsl(174_35%_17%)] dark:text-[hsl(174_70%_72%)]">
+            <Smile className="size-3.5" aria-hidden />
+          </span>
+          <span dir="auto" className="truncate text-[12px] font-bold text-ink">
+            {t('howItWorks.specialtyOrtho')}
+          </span>
+        </div>
+      </motion.div>
+
+      {/* the problem-list columns: one is renamed, one gets a chip */}
+      {TPL_COLS.map((c, i) => (
+        <motion.div key={c.key} className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: COL_X[i], top: 56, width: COL_W, height: 112 }} {...enter(calm, { y: 10 }, 0.1 + i * 0.07, 0.35)}>
+          <div className="relative px-3 pt-2.5 text-[12.5px] font-bold text-ink">
+            {i === TPL_RENAME_COL ? (
+              <span className="relative inline-block">
+                <Renamed calm={calm} from={t('howItWorks.colDental')} to={t('howItWorks.colTeeth')} at={1.1} />
+                <EditRing calm={calm} at={1.0} until={1.8} className="-inset-x-1.5 -inset-y-0.5" />
+              </span>
+            ) : (
+              <span dir="auto">{t(`howItWorks.${c.key}`)}</span>
+            )}
+          </div>
+          {c.chip && (
+            <span className={cx(pillBase, 'absolute justify-center bg-accent-soft text-accent-text')} style={{ left: 8, top: 38, width: 92 }}>
+              <span className="truncate">{t(`howItWorks.${c.chip}`)}</span>
+            </span>
+          )}
+          <motion.span
+            className={cx(pillBase, 'absolute justify-center border border-dashed border-line-strong text-ink-3')}
+            style={{ left: 8, top: 74, width: 92 }}
+            animate={calm || i !== 2 ? undefined : { scale: [1, 0.92, 1] }}
+            transition={{ delay: 2.0, duration: 0.3, ease: 'easeOut' }}
+          >
+            <Plus className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate" dir="auto">
+              {t('howItWorks.addChip')}
+            </span>
+          </motion.span>
+          {i === 2 && (
+            <motion.span className={cx(pillBase, 'absolute justify-center bg-accent text-on-accent')} style={{ left: 8, top: 38, width: 92 }} {...enter(calm, { y: 36, scale: 0.8 }, 2.2, 0.4)}>
+              <span className="truncate">{t('howItWorks.chipLips')}</span>
+            </motion.span>
+          )}
+        </motion.div>
+      ))}
+
+      {/* the treatment plan: one row gets a new name */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 178, width: 340, height: 92 }} {...enter(calm, { y: 10 }, 0.3, 0.4)}>
+        <CardHead icon={ClipboardList} title={t('steps.plan')} className="px-3.5 pt-3" />
+        {TPL_PLAN.map((o, i) => (
+          <div key={o.key} className="absolute" style={{ left: o.x, top: 50, width: o.w, height: 30 }}>
+            <span className={cx(pillBase, 'absolute inset-0 justify-center border border-line-strong bg-surface text-ink-2')}>
+              {i === TPL_RENAME_PLAN ? (
+                calm ? (
+                  <span className="truncate">{t('howItWorks.planClear')}</span>
+                ) : (
+                  <>
+                    <motion.span className="truncate" animate={{ opacity: [1, 1, 0] }} transition={{ delay: 1.6, duration: 0.3, times: [0, 0.01, 1] }}>
+                      {t('howItWorks.planAligners')}
+                    </motion.span>
+                    <motion.span className="absolute inset-x-2 grid place-items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.7, duration: 0.35, ease: 'easeOut' }}>
+                      <span className="max-w-full truncate">{t('howItWorks.planClear')}</span>
+                    </motion.span>
+                  </>
+                )
+              ) : (
+                <span className="truncate">{t(`howItWorks.${o.key}`)}</span>
+              )}
+            </span>
+            {i === TPL_RENAME_PLAN && <EditRing calm={calm} at={1.5} until={2.2} className="-inset-1 !rounded-full" />}
+          </div>
+        ))}
+      </motion.div>
+      <Pointer calm={calm} path={path} total={D} />
+    </>
+  );
+}
+
+/* ------------------------------------ scene 13: rewards as you go ------------------------------------ */
+
+/** A number that counts up to `to` (written straight into the page, so nothing re-renders). Calm mode shows the final number. */
+function Counter({ calm, to, delay, duration }: { calm: boolean; to: number; delay: number; duration: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || calm) return;
+    el.textContent = '0';
+    const run = animate(0, to, {
+      delay,
+      duration,
+      ease: 'easeOut',
+      onUpdate: (v) => {
+        el.textContent = String(Math.round(v));
+      },
+    });
+    return () => run.stop();
+  }, [calm, to, delay, duration]);
+  return (
+    <span ref={ref} className="tnum">
+      {calm ? to : 0}
+    </span>
+  );
+}
+
+const RING = 136;
+const RING_STROKE = 12;
+const RING_R = (RING - RING_STROKE) / 2;
+const RING_SHARE = 12 / 25;
+
+function Rewards({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {/* the level ring filling to 12 of 25 */}
+      <motion.div className="absolute" style={{ left: 22, top: 62, width: RING, height: RING }} {...fadeIn(calm, 0, 0.4)}>
+        <svg viewBox={`0 0 ${RING} ${RING}`} className="absolute inset-0 -rotate-90" focusable="false">
+          <circle cx={RING / 2} cy={RING / 2} r={RING_R} fill="none" strokeWidth={RING_STROKE} className="stroke-white/25" />
+          <motion.circle
+            cx={RING / 2}
+            cy={RING / 2}
+            r={RING_R}
+            fill="none"
+            strokeWidth={RING_STROKE}
+            strokeLinecap="round"
+            className="stroke-reward"
+            style={{ filter: 'drop-shadow(0 0 6px var(--reward-glow))' }}
+            initial={calm ? { opacity: 0, pathLength: RING_SHARE } : { opacity: 0, pathLength: 0 }}
+            animate={calm ? { opacity: 1 } : { opacity: 1, pathLength: RING_SHARE }}
+            transition={calm ? { delay: 0.4, duration: 0.5 } : { delay: 0.3, duration: 1.3, ease: 'easeOut', opacity: { delay: 0.3, duration: 0.1 } }}
+          />
+        </svg>
+        <div className="absolute inset-0 grid place-content-center text-center text-white">
+          <div className="text-[40px] font-bold leading-none tnum">
+            <Counter calm={calm} to={12} delay={0.3} duration={1.3} />
+          </div>
+          <div className="mt-1 text-[14px] font-semibold text-white/80 tnum">/25</div>
+        </div>
+      </motion.div>
+      <motion.div className="absolute flex justify-center" style={{ left: 4, top: 208, width: 172 }} {...enter(calm, { y: 8 }, 1.1, 0.4)}>
+        <span className={cx(pillBase, 'bg-surface text-ink shadow-md')}>
+          <Medal className="size-3.5 shrink-0 text-reward-text" aria-hidden />
+          <span dir="auto" className="whitespace-nowrap">
+            {t('howItWorks.toSilver')}
+          </span>
+        </span>
+      </motion.div>
+
+      {/* the streak: the flame lights and the weeks fill */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 188, top: 52, width: 162, height: 88 }} {...enter(calm, { y: 10 }, 0.1, 0.4)}>
+        <div className="flex items-center gap-2.5 px-3 pt-3">
+          <motion.span
+            className="grid size-10 shrink-0 place-items-center rounded-xl bg-reward-soft"
+            initial={calm ? { opacity: 0 } : { opacity: 0, scale: 0.3 }}
+            animate={calm ? { opacity: 1 } : { opacity: 1, scale: [0.3, 1.18, 1], rotate: [0, -6, 4, 0] }}
+            transition={calm ? { delay: 0.9, duration: 0.45 } : { delay: 1.2, duration: 0.6, times: [0, 0.5, 1], ease: EASE }}
+          >
+            <Flame className="size-5 fill-reward text-reward-text" aria-hidden />
+          </motion.span>
+          <span dir="auto" className="text-[13.5px] font-bold leading-tight text-ink">
+            {t('howItWorks.streakWeeks')}
+          </span>
+        </div>
+        <div className="flex gap-1.5 px-3 pt-3">
+          {[0, 1, 2, 3].map((n) => (
+            <span key={n} className="relative block h-[8px] flex-1 overflow-hidden rounded-full bg-surface-3">
+              {n < 2 && <motion.span className="absolute inset-0 rounded-full bg-reward" {...fadeIn(calm, 1.4 + n * 0.2, 0.3)} />}
+            </span>
+          ))}
+        </div>
+      </motion.div>
+
+      {/* the gift: free cases earned */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 188, top: 152, width: 162, height: 86 }} {...enter(calm, { y: 10 }, 1.7, 0.45)}>
+        <div className="flex items-center gap-2.5 px-3 pt-3">
+          <motion.span
+            className="grid size-10 shrink-0 place-items-center rounded-xl bg-reward-soft"
+            animate={calm ? undefined : { rotate: [0, -12, 10, -6, 0] }}
+            transition={{ delay: 1.95, duration: 0.6, ease: 'easeInOut' }}
+          >
+            <Gift className="size-5 text-reward-text" aria-hidden />
+          </motion.span>
+          <span dir="auto" className="text-[16px] font-bold leading-tight text-reward-text">
+            {t('howItWorks.giftCases')}
+          </span>
+        </div>
+        <div className="mt-3 space-y-1.5 px-3">
+          <Line w="86%" />
+          <Line w="52%" />
+        </div>
+      </motion.div>
+      {[
+        { x: 332, y: 140, size: 17, at: 2.2 },
+        { x: 174, y: 158, size: 12, at: 2.3 },
+        { x: 334, y: 230, size: 15, at: 2.4 },
+      ].map((s, i) => (
+        <motion.span
+          key={i}
+          className="absolute text-reward"
+          style={{ left: s.x, top: s.y }}
+          initial={calm ? { opacity: 0 } : { opacity: 0, scale: 0 }}
+          animate={calm ? { opacity: 1 } : { opacity: [0, 1, 1], scale: [0, 1.25, 1] }}
+          transition={calm ? { delay: Math.min(s.at, 2.4) * 0.8, duration: 0.45 } : { delay: s.at, duration: 0.45, times: [0, 0.6, 1], ease: EASE }}
+        >
+          <Sparkles style={{ width: s.size, height: s.size }} aria-hidden />
+        </motion.span>
+      ))}
+    </>
+  );
+}
+
 /* ------------------------------------ the finale ------------------------------------ */
 
 export function FinaleArt({ calm }: { calm: boolean }) {
@@ -890,5 +1459,5 @@ export function FinaleArt({ calm }: { calm: boolean }) {
   );
 }
 
-/** The nine scenes in the order of the case editor's steps (see `SCENE_STEPS` in logic.ts). */
-export const SCENES = [Photos, Patient, Clinical, Findings, Problems, PlanJustify, StepsScene, Export, Present] as const;
+/** The thirteen scenes: 1 to 8 in the order of the case editor's steps (see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
+export const SCENES = [Photos, Patient, Clinical, Findings, Problems, PlanJustify, StepsScene, Export, Present, ShareLink, Everywhere, MyTemplates, Rewards] as const;

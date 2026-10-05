@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { getSpecialty } from '@/app/stores';
 import { stepsFor } from '@/features/cases/editor/steps';
-import { EDITOR_STEP_ORDER, SCENE_COUNT, SCENE_MS, SCENE_STEPS, afterScene, sceneLabel, autoShowDecision, parseLoop, parseScene, stepForKey, stepForSwipe, stepIndex } from './logic';
+import {
+  EDITOR_STEP_ORDER, SCENE_COUNT, SCENE_MS, SCENE_STEPS, SEEN_STORY_VERSION_KEY, STORY_VERSION, WHATS_NEW_SCENE, afterScene, sceneLabel, autoShowDecision, parseLoop, parseScene, stepForKey, stepForSwipe, stepIndex, whatsNewDecision,
+} from './logic';
 
 describe('deep links', () => {
   it('?scene=N is 1-based and falls back to the first scene', () => {
     expect(parseScene('1')).toBe(0);
     expect(parseScene('3')).toBe(2);
     expect(parseScene('9')).toBe(8);
-    for (const bad of [null, undefined, '', '0', '10', '-1', '2.5', 'x']) expect(parseScene(bad)).toBe(0);
+    expect(parseScene('10')).toBe(9);
+    expect(parseScene('13')).toBe(12);
+    for (const bad of [null, undefined, '', '0', '14', '99', '-1', '2.5', 'x']) expect(parseScene(bad)).toBe(0);
   });
 
   it('?loop=1 switches the recording mode on, nothing else does', () => {
@@ -42,7 +46,7 @@ describe('keys and swipes follow the reading direction', () => {
 });
 
 describe('moving through the scenes', () => {
-  it('steps stop at both ends (the finale is index 9)', () => {
+  it('steps stop at both ends (the finale is index 13)', () => {
     expect(stepIndex(0, 'prev')).toBe(0);
     expect(stepIndex(2, 'next')).toBe(3);
     expect(stepIndex(SCENE_COUNT - 1, 'next')).toBe(SCENE_COUNT);
@@ -76,22 +80,22 @@ describe('when the story opens by itself', () => {
   });
 });
 
-describe('the nine scenes follow the editor steps', () => {
+describe('the thirteen scenes follow the editor steps, then the app around the editor', () => {
   /**
    * The owner's order: Clinical records comes BEFORE Key findings. apps/web/src/features/cases/editor/steps.ts is being changed to
    * match on another branch, so this is written out here and not read from the editor's array.
    */
   const EXPECTED = ['photos', 'patient', 'clinical', 'findings', 'problem', 'plan', 'justify', 'steps', 'export'];
 
-  it('has nine scenes, about 29 seconds in all', () => {
-    expect(SCENE_COUNT).toBe(9);
+  it('has thirteen scenes, about 42 seconds in all', () => {
+    expect(SCENE_COUNT).toBe(13);
     expect(SCENE_STEPS).toHaveLength(SCENE_COUNT);
-    expect(SCENE_COUNT * SCENE_MS).toBeLessThan(30_000);
+    expect(SCENE_COUNT * SCENE_MS).toBeLessThan(42_000);
   });
 
-  it('shows the editor steps in the editor order (notes has no scene; plan and justification share one)', () => {
+  it('shows the editor steps in the editor order (notes has no scene; plan and justification share one; scenes 9 to 13 have no editor step)', () => {
     expect(SCENE_STEPS.flat()).toEqual(EXPECTED);
-    expect(SCENE_STEPS.map((ids) => ids.length)).toEqual([1, 1, 1, 1, 1, 2, 1, 1, 0]);
+    expect(SCENE_STEPS.map((ids) => ids.length)).toEqual([1, 1, 1, 1, 1, 2, 1, 1, 0, 0, 0, 0, 0]);
     // The numbers the labels use are the editor's own numbers in that order.
     expect(EDITOR_STEP_ORDER).toEqual(['photos', 'patient', 'clinical', 'findings', 'problem', 'plan', 'justify', 'steps', 'notes', 'export']);
   });
@@ -115,9 +119,46 @@ describe('the nine scenes follow the editor steps', () => {
       'Step 8 · Treatment steps',
       'Step 10 · Review & export',
       'After you export',
+      'Sharing',
+      'On every device',
+      'Your templates',
+      'Rewards',
     ]);
     await i18n.changeLanguage('ar');
     expect(labels(i18n.t.bind(i18n))[2]).toBe('الخطوة 3 · السجلات السريرية');
+    expect(labels(i18n.t.bind(i18n)).slice(8)).toEqual(['بعد التصدير', 'المشاركة', 'على كل جهاز', 'قوالبك', 'المكافآت']);
     await i18n.changeLanguage('en');
+  });
+});
+
+describe('the one-time "See what’s new" chip', () => {
+  const base = { settingsLoaded: true, onboarded: true, caseCount: 3, seenVersion: 1 };
+
+  it('this is story version 2, which starts at scene 10, remembered under one device-only key', () => {
+    expect(STORY_VERSION).toBe(2);
+    expect(WHATS_NEW_SCENE).toBe(10);
+    expect(SEEN_STORY_VERSION_KEY).toBe('howItWorks.seenStoryVersion');
+  });
+  it('shows for a dentist past the first run, with a case, who has not seen this version', () => {
+    expect(whatsNewDecision(base)).toBe(true);
+    expect(whatsNewDecision({ ...base, seenVersion: 0 })).toBe(true);
+  });
+  it('is hidden once this version (or a newer one) has been seen', () => {
+    expect(whatsNewDecision({ ...base, seenVersion: STORY_VERSION })).toBe(false);
+    expect(whatsNewDecision({ ...base, seenVersion: STORY_VERSION + 1 })).toBe(false);
+    // The rule moves on by itself with the next story version.
+    expect(whatsNewDecision({ ...base, seenVersion: STORY_VERSION }, STORY_VERSION + 1)).toBe(true);
+  });
+  it('is hidden in the first-run flow (not onboarded yet), whatever else is true', () => {
+    expect(whatsNewDecision({ ...base, onboarded: false })).toBe(false);
+    expect(whatsNewDecision({ ...base, onboarded: false, seenVersion: 0 })).toBe(false);
+  });
+  it('is hidden without a case, and waits while the case list is loading', () => {
+    expect(whatsNewDecision({ ...base, caseCount: 0 })).toBe(false);
+    expect(whatsNewDecision({ ...base, caseCount: null })).toBe(false);
+  });
+  it('waits for the settings and for the note of the seen version to load (never flashes)', () => {
+    expect(whatsNewDecision({ ...base, settingsLoaded: false })).toBe(false);
+    expect(whatsNewDecision({ ...base, seenVersion: null })).toBe(false);
   });
 });

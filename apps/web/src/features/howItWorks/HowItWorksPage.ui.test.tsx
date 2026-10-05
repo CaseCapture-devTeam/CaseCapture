@@ -95,13 +95,13 @@ async function headline(text: string) {
 }
 
 describe('How it works: the story', () => {
-  it('opens on scene 1 with a step label, a headline, one supporting line, nine progress segments and a page title', () => {
+  it('opens on scene 1 with a step label, a headline, one supporting line, thirteen progress segments and a page title', () => {
     mount();
     expect(host!.querySelector('h1')!.textContent).toBe('How it works');
     expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('Step 1 · Photos');
     expect(host!.querySelector('h2')!.textContent).toBe('Drop your photos in, they sort themselves');
-    expect(host!.textContent).toContain('Snap them or drop them in. Each photo lands in its own labelled slot.');
-    expect(host!.querySelectorAll('[data-segment]')).toHaveLength(9);
+    expect(host!.textContent).toContain('Three photos a row on your phone. Drag any photo to any category.');
+    expect(host!.querySelectorAll('[data-segment]')).toHaveLength(13);
     expect(current()).toBe('1');
     expect(document.title).toBe('How it works · CaseCapture');
     // The picture is decorative; each scene is announced politely instead.
@@ -109,18 +109,18 @@ describe('How it works: the story', () => {
     const status = host!.querySelector('[data-testid="story-live"]')!;
     expect(status.getAttribute('role')).toBe('status');
     expect(status.getAttribute('aria-live')).toBe('polite');
-    expect(live()).toBe('Scene 1 of 9: Drop your photos in, they sort themselves. Snap them or drop them in. Each photo lands in its own labelled slot.');
+    expect(live()).toBe('Scene 1 of 13: Drop your photos in, they sort themselves. Three photos a row on your phone. Drag any photo to any category.');
   });
 
-  it('plays by itself, about 3 s per scene (under 30 s in all), and ends on the call to action after the ninth', async () => {
+  it('plays by itself, about 3 s per scene (under 42 s in all), and ends on the call to action after the thirteenth', async () => {
     mount();
     await tick(3100);
     expect(current()).toBe('1');
     await tick(200);
     expect(current()).toBe('2');
-    expect(live()).toContain('Scene 2 of 9: Details fill themselves from the X-ray.');
-    await scenes(7);
-    expect(current()).toBe('9');
+    expect(live()).toContain('Scene 2 of 13: Details fill themselves from the X-ray.');
+    await scenes(11);
+    expect(current()).toBe('13');
     await tick(3200);
     expect(current()).toBeNull();
     expect(live()).toContain('Ready when you are');
@@ -274,12 +274,137 @@ describe('How it works: the story', () => {
     expect(btn('Next scene')).toBeUndefined();
     expect(btn('Pause')).toBeUndefined();
     expect(host!.querySelector('h1')!.className).toContain('sr-only');
-    expect(host!.querySelectorAll('[data-segment]')).toHaveLength(9);
-    await scenes(7);
+    expect(host!.querySelectorAll('[data-segment]')).toHaveLength(13);
+    await scenes(11);
     expect(current()).toBe('1');
     await scenes(5);
     expect(current()).not.toBeNull();
     expect(host!.querySelector('a[href="/register"]')).toBeNull();
+  });
+});
+
+describe('How it works: scenes 10 to 13 (the app around the editor)', () => {
+  const NEW = [
+    { n: 10, title: 'Share a link, not a file', body: 'Send a link instead of a file. It is encrypted, and it stops working by itself.', label: 'Sharing', art: 'Create your free account' },
+    { n: 11, title: 'Your cases, everywhere', body: 'Sign in on any device and your cases are there, in your own Google Drive, in tidy folders per patient.', label: 'On every device', art: 'Google Drive' },
+    { n: 12, title: 'Make it yours', body: 'Your own columns, plans and wording for each specialty. The app suggests, you decide.', label: 'Your templates', art: 'My templates' },
+    { n: 13, title: 'Rewards as you go', body: 'Levels, streaks and weekly goals turn your work into free cases.', label: 'Rewards', art: '13 more cases to Silver' },
+  ];
+  const stage = () => host!.querySelector('[data-testid="story-stage"]')!;
+
+  it('plays all thirteen scenes in order with their own headline (steps 1 to 8, the end of a case, then 10 to 13)', async () => {
+    mount();
+    click(btn('Pause'));
+    const titles: string[] = [];
+    for (let i = 0; i < 13; i++) {
+      await headline(t(`howItWorks.s${i + 1}Title`));
+      titles.push(host!.querySelector('h2')!.textContent!);
+      expect(current()).toBe(String(i + 1));
+      expect(stage().children.length).toBeGreaterThan(0);
+      if (i < 12) click(btn('Next scene'));
+    }
+    expect(titles.slice(8)).toEqual(['Present it and share it', 'Share a link, not a file', 'Your cases, everywhere', 'Make it yours', 'Rewards as you go']);
+    expect(new Set(titles).size).toBe(13);
+  });
+
+  it.each(NEW)('?scene=$n opens the scene with its label, headline, line and drawing; the drawing is decorative', ({ n, title, body, label, art }) => {
+    mount(`/how-it-works?scene=${n}`);
+    expect(current()).toBe(String(n));
+    expect(host!.querySelector('h2')!.textContent).toBe(title);
+    expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe(label);
+    expect(host!.textContent).toContain(body);
+    expect(live()).toBe(`Scene ${n} of 13: ${title}. ${body}`);
+    expect(stage().getAttribute('aria-hidden')).toBe('true');
+    expect(stage().textContent).toContain(art);
+  });
+
+  it('the ?scene=10 deep link plays on to 11, 12, 13 and then the call to action', async () => {
+    mount('/how-it-works?scene=10');
+    for (const n of [11, 12, 13]) {
+      await tick(3300);
+      expect(current()).toBe(String(n));
+    }
+    await tick(3200);
+    expect(current()).toBeNull();
+    expect(live()).toContain('Ready when you are');
+  });
+
+  it('a looping link wraps from the thirteenth scene back to the first', async () => {
+    mount('/how-it-works?scene=13&loop=1');
+    expect(current()).toBe('13');
+    await tick(3300);
+    expect(current()).toBe('1');
+    expect(host!.querySelector('a[href="/register"]')).toBeNull();
+  });
+
+  it('keyboard and swipe reach the new scenes like any other', () => {
+    mount('/how-it-works?scene=9');
+    click(btn('Pause'));
+    key('ArrowRight');
+    expect(current()).toBe('10');
+    const section = host!.querySelector('section')!;
+    act(() => void section.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 100 })));
+    act(() => void section.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 100, clientY: 100 })));
+    expect(current()).toBe('11');
+    click(btn(/^Go to scene 13:/));
+    expect(current()).toBe('13');
+    expect(btn('Next scene')!.hasAttribute('disabled')).toBe(false);
+    key('ArrowRight');
+    expect(current()).toBeNull();
+  });
+
+  describe('with reduced motion', () => {
+    beforeEach(() => {
+      reduced = true;
+    });
+
+    it('each new scene shows its final frame (fades only) and the story still advances by itself', async () => {
+      mount('/how-it-works?scene=10');
+      // Scene 10: only the last countdown number is drawn, never the first ones; the sign-up bar is there.
+      expect(stage().textContent).toContain('1 day');
+      expect(stage().textContent).not.toContain('7 days');
+      expect(stage().textContent).toContain('Create your free account');
+      expect(host!.querySelector('.story-fill')).toBeNull();
+      expect(btn('Pause')).toBeDefined();
+      for (const n of [11, 12, 13]) {
+        await tick(3300);
+        expect(current()).toBe(String(n));
+      }
+      // Scene 12 shows the renamed words straight away; scene 13 shows the finished counter.
+      act(() => root!.unmount());
+      host!.remove();
+      mount('/how-it-works?scene=12');
+      expect(stage().textContent).toContain('Teeth');
+      expect(stage().textContent).toContain('Clear aligners');
+      expect(stage().textContent).toContain('Lip strain');
+      act(() => root!.unmount());
+      host!.remove();
+      mount('/how-it-works?scene=13');
+      expect(stage().textContent).toContain('12');
+      expect(stage().textContent).toContain('/25');
+      expect(stage().textContent).toContain('2 weeks in a row');
+      expect(stage().textContent).toContain('+2 free cases');
+    });
+  });
+
+  it('is in natural Arabic, right to left, for each new scene', async () => {
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    const AR = [
+      { n: 10, title: 'شارك رابطًا بدل الملف', label: 'المشاركة', art: 'أنشئ حسابك المجاني' },
+      { n: 11, title: 'حالاتك في كل مكان', label: 'على كل جهاز', art: 'جوجل درايف' },
+      { n: 12, title: 'اجعلها على مقاسك', label: 'قوالبك', art: 'قوالبي' },
+      { n: 13, title: 'مكافآت أثناء عملك', label: 'المكافآت', art: '13 حالة أخرى للوصول إلى الفضي' },
+    ];
+    for (const a of AR) {
+      mount(`/how-it-works?scene=${a.n}`);
+      expect(host!.querySelector('h2')!.textContent).toBe(a.title);
+      expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe(a.label);
+      expect(stage().textContent).toContain(a.art);
+      expect(live()).toContain(`المشهد ${a.n} من 13`);
+      act(() => root!.unmount());
+      host!.remove();
+    }
   });
 });
 
@@ -326,7 +451,7 @@ describe('How it works: remembering that it was seen', () => {
   it('finishing the story sets the onboarded flag', async () => {
     mount('/how-it-works', false);
     expect(useSettings.getState().onboarded).toBe(false);
-    await scenes(9);
+    await scenes(13);
     expect(useSettings.getState().onboarded).toBe(true);
   });
 
@@ -359,7 +484,7 @@ describe('How it works: remembering that it was seen', () => {
   it('nothing is saved for a visitor who is not signed in', async () => {
     useSession.setState({ status: 'signedOut', user: null });
     mount();
-    await scenes(9);
+    await scenes(13);
     expect(useSettings.getState().onboarded).toBe(false);
   });
 });
@@ -399,7 +524,7 @@ describe('How it works: reduced motion', () => {
     act(() => root!.unmount());
     host!.remove();
     mount('/how-it-works?loop=1');
-    await scenes(9);
+    await scenes(13);
     expect(current()).toBe('1');
   });
 
@@ -418,11 +543,11 @@ describe('How it works: the steps behind the scenes', () => {
     mount();
     click(btn('Pause'));
     const labels: string[] = [];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 13; i++) {
       // The old text fades out first (real time), then the next scene's label is on screen.
       await headline(t(`howItWorks.s${i + 1}Title`));
       labels.push(host!.querySelector('[data-testid="story-step-label"]')!.textContent!);
-      if (i < 8) click(btn('Next scene'));
+      if (i < 12) click(btn('Next scene'));
     }
     expect(labels).toEqual([
       'Step 1 · Photos',
@@ -434,12 +559,16 @@ describe('How it works: the steps behind the scenes', () => {
       'Step 8 · Treatment steps',
       'Step 10 · Review & export',
       'After you export',
+      'Sharing',
+      'On every device',
+      'Your templates',
+      'Rewards',
     ]);
   });
 });
 
 describe('How it works: Arabic and no network', () => {
-  it('shows natural Arabic copy for the nine scenes and the ending, right to left', async () => {
+  it('shows natural Arabic copy for the thirteen scenes and the ending, right to left', async () => {
     await i18n.changeLanguage('ar');
     document.documentElement.dir = 'rtl';
     mount();
@@ -447,7 +576,7 @@ describe('How it works: Arabic and no network', () => {
     expect(host!.querySelector('h2')!.textContent).toBe('أسقط صورك وسترتّب نفسها');
     expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('الخطوة 1 · الصور');
     expect(document.title).toBe('كيف يعمل · كيس كابتشر');
-    expect(live()).toBe('المشهد 1 من 9: أسقط صورك وسترتّب نفسها. التقطها أو أسقطها هنا، وكل صورة تجد خانتها المسمّاة.');
+    expect(live()).toBe('المشهد 1 من 13: أسقط صورك وسترتّب نفسها. ثلاث صور في كل صف على هاتفك. واسحب أي صورة إلى أي فئة.');
     const en = i18n.getResourceBundle('en', 'translation').howItWorks as Record<string, string>;
     const ar = i18n.getResourceBundle('ar', 'translation').howItWorks as Record<string, string>;
     expect(Object.keys(ar).sort()).toEqual(Object.keys(en).sort());
@@ -464,7 +593,7 @@ describe('How it works: Arabic and no network', () => {
     globalThis.fetch = fetchSpy as never;
     const xhr = vi.spyOn(XMLHttpRequest.prototype, 'open');
     mount();
-    await scenes(10);
+    await scenes(14);
     click(btn('Watch again'));
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(xhr).not.toHaveBeenCalled();
