@@ -17,6 +17,7 @@ import { hashPassword, verifyPassword } from '../lib/password.js';
 import { generateOpaqueToken, hashToken } from '../lib/tokens.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { linkEmail } from './mailer.js';
+import { notificationStmt } from './notifications.js';
 import { findUserByEmail, findUserByPhone } from './users.js';
 import { resetTotpStmts } from './staffMfa.js';
 import { revokeAllStmt } from './sessions.js';
@@ -208,6 +209,79 @@ export async function acceptStaffInvite(
     throw err;
   }
   return { ok: true as const, user: { id: userId, name: userName, email: existing ? existing.email : invite.email, role } };
+}
+
+// ---------------------------------------------------------------- promoting an existing account
+
+const ROLE_NAMES: Record<StaffRole, { en: string; ar: string }> = {
+  owner: { en: 'Owner', ar: 'المالك' },
+  manager: { en: 'Manager', ar: 'مدير' },
+  payments: { en: 'Payments', ar: 'المدفوعات' },
+  support: { en: 'Support', ar: 'الدعم' },
+  content: { en: 'Content', ar: 'المحتوى' },
+  marketing: { en: 'Marketing', ar: 'التسويق' },
+  viewer: { en: 'Viewer', ar: 'مشاهد' },
+};
+
+/** The e-mail a dentist gets when an owner adds them to the console (English and Arabic side by side, like every account e-mail). */
+export function promotedEmail(appUrl: string, role: StaffRole) {
+  const names = ROLE_NAMES[role];
+  return linkEmail({
+    subject: 'You were added to the CaseCapture console / تمت إضافتك إلى لوحة تحكم CaseCapture',
+    introEn: `You were added to the CaseCapture console as ${names.en}. Your dentist account and data stay as they are. The next time you sign in to the console you will be asked to set up two-step login with an authenticator app.`,
+    introAr: `تمت إضافتك إلى لوحة تحكم CaseCapture بدور ${names.ar}. يبقى حسابك وبياناتك كطبيب كما هي. عند دخولك التالي إلى لوحة التحكم سيُطلب منك إعداد التحقق بخطوتين بتطبيق المصادقة.`,
+    url: `${appUrl}/admin`,
+    ctaEn: 'Open the console',
+    ctaAr: 'فتح لوحة التحكم',
+  });
+}
+
+/**
+ * Give an existing, active dentist account a console role at once (instead of an invitation). Rules: only an owner can give `owner`;
+ * nobody promotes themselves; the account must be an active plain `user` (a suspended account is treated as not found, an account that already
+ * has a staff role answers 409 already_staff). One guarded batch: the role, a clean two-step-login slate (so the first console sign-in always
+ * asks them to set it up), the audit row and an in-app notice for that person. The e-mail goes out after the write and never undoes it.
+ */
+export async function promoteToStaff(
+  deps: Pick<AppDeps, 'db' | 'mailer' | 'config'>,
+  ctx: AuditCtx,
+  actor: Actor,
+  input: { userId: string; role: StaffRole },
+): Promise<TeamMemberDto> {
+  const { db, mailer, config } = deps;
+  requireOwnerFor(actor, input.role);
+  if (input.userId === actor.id) throw new ApiError(409, 'cannot_modify_self', 'You cannot change your own role.');
+
+  const target = await optimistic(async () => {
+    const [row] = await db.select().from(users).where(eq(users.id, input.userId)).limit(1);
+    if (!row) throw new ApiError(404, 'not_found', 'Account not found.');
+    if (isStaff(row.role)) throw new ApiError(409, 'already_staff', 'This person is already on the team.');
+    if (row.role !== 'user' || row.status !== 'active') throw new ApiError(404, 'not_found', 'Account not found.');
+    const done = await runAtomic(db, [
+      guardExists(db, sql`select 1 from ${users} where ${users.id} = ${row.id} and ${users.role} = 'user' and ${users.status} = 'active'`),
+      db.update(users).set({ role: input.role, updatedAt: new Date(ctx.now) }).where(eq(users.id, row.id)),
+      ...resetTotpStmts(db, row.id),
+      auditStmt(db, ctx, 'team.promoted', { type: 'user', id: row.id }, { role: 'user' }, { role: input.role }, { email: row.email }),
+      notificationStmt(db, row.id, 'team_promoted', { role: input.role }, ctx.now),
+    ]);
+    return done ? row : RETRY;
+  });
+
+  await mailer
+    .send({ to: target.email, ...promotedEmail(config.APP_URL, input.role) })
+    .catch((err) => console.error('Could not email the new team member', err));
+
+  return {
+    id: target.id,
+    name: target.name,
+    email: target.email,
+    phone: target.phone,
+    role: input.role,
+    status: 'active',
+    mfaEnabled: false,
+    lastLoginAt: target.lastLoginAt ? target.lastLoginAt.toISOString() : null,
+    createdAt: target.createdAt.toISOString(),
+  };
 }
 
 // ---------------------------------------------------------------- role changes

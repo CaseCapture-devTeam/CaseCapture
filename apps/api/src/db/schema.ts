@@ -542,7 +542,7 @@ export const notifications = sqliteTable(
     index('notifications_user_read_idx').on(table.userId, table.readAt),
     check(
       'notifications_type_check',
-      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward')`,
+      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted')`,
     ),
   ],
 );

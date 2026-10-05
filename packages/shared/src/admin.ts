@@ -191,6 +191,9 @@ export const inviteSchema = z.strictObject({
   name: z.string('name_invalid').trim().min(2, 'name_invalid').max(80, 'name_invalid'),
 });
 export const roleChangeSchema = z.strictObject({ role: staffRole });
+/** Give an existing dentist account a console role at once (no invitation). */
+export const promoteSchema = z.strictObject({ userId: z.uuid('id_invalid'), role: staffRole });
+export type PromoteInput = z.infer<typeof promoteSchema>;
 export const rolesPutSchema = z.strictObject({
   roles: z
     .strictObject({
