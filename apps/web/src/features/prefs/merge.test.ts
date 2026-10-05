@@ -242,3 +242,34 @@ describe('driveExportFormats (which export kinds are saved to Google Drive)', ()
     expect(adoptChangesSomething(freshDevice, { driveExportFormats: ['html'] })).toBe(false);
   });
 });
+
+describe('showMadeWith (the "Made with CaseCapture" line in exported files)', () => {
+  it('a fresh device holds true, and the default is never uploaded as if it were a choice', () => {
+    expect(freshDevice.showMadeWith).toBe(true);
+    expect(planPull(freshDevice, emptyMeta(), server({}), NOW).push).toEqual([]);
+  });
+
+  it('the account\'s choice is adopted by a fresh device, without sending anything back', () => {
+    const plan = planPull(freshDevice, emptyMeta(), server({ showMadeWith: { value: false, at: 500 } }), NOW);
+    expect(plan.adopt).toEqual({ showMadeWith: false });
+    expect(plan.push).toEqual([]);
+  });
+
+  it('a choice made here is seeded into an account that lacks it', () => {
+    const plan = planPull({ ...freshDevice, showMadeWith: false }, emptyMeta(), server({}), NOW);
+    expect(plan.push).toEqual(['showMadeWith']);
+  });
+
+  it('what is sent is a plain true / false, and anything else is refused', () => {
+    const meta = markDirty(emptyMeta(), 'showMadeWith', NOW);
+    expect(changesToPush(meta, { ...freshDevice, showMadeWith: false }, NOW)).toEqual([{ key: 'showMadeWith', value: false, agoMs: 0 }]);
+    expect(cleanPref('showMadeWith', true)).toBe(true);
+    expect(cleanPref('showMadeWith', 'false')).toBeUndefined();
+    expect(cleanPref('showMadeWith', 0)).toBeUndefined();
+  });
+
+  it('adopting the account\'s choice replaces a different one made here only', () => {
+    expect(adoptChangesSomething({ ...freshDevice, showMadeWith: false }, { showMadeWith: true })).toBe(true);
+    expect(adoptChangesSomething(freshDevice, { showMadeWith: true })).toBe(false);
+  });
+});

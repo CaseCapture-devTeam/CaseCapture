@@ -27,14 +27,15 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
     good: [['pptx'], ['pdf'], ['html'], ['pdf', 'html'], ['html', 'pptx', 'pdf']],
     bad: [[], ['pptx', 'pptx'], ['docx'], ['image'], ['pptx', 'pdf', 'html', 'pptx'], 'pptx', true, null, [null], undefined],
   },
+  showMadeWith: { good: [true, false], bad: ['true', 'false', 0, 1, null, undefined] },
   driveSyncMode: { good: ['standard', 'faster'], bad: ['fast', 'Standard', '', true, null] },
   lang: { good: ['en', 'ar'], bad: ['fr', 'EN', '', null, 1] },
   toothNumbering: { good: ['FDI', 'Universal', 'Palmer'], bad: ['fdi', 'ISO', '', null, 11] },
 };
 
 describe('the preference allow-list', () => {
-  it('lists exactly the eleven keys', () => {
-    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'onboarded', 'recentSpecialties', 'toothNumbering']);
+  it('lists exactly the twelve keys', () => {
+    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'onboarded', 'recentSpecialties', 'showMadeWith', 'toothNumbering']);
     expect(Object.keys(CASES).sort()).toEqual([...PREF_KEYS].sort());
     for (const key of PREF_KEYS) expect(isPrefKey(key)).toBe(true);
     for (const key of ['logoDataUrl', 'password', '__proto__', 'constructor', 'toString', '']) expect(isPrefKey(key), key).toBe(false);
@@ -111,6 +112,13 @@ describe('PrefsAnswer', () => {
     expect(
       prefsAnswerSchema.safeParse({ prefs: { lang: { value: 'ar', at: 5 }, defaultSpecialty: { value: null, at: 6 } }, logo: { sha256: sha, size: 1200, at: 7 }, serverTime: 8 }).success,
     ).toBe(true);
+  });
+
+  it('carries showMadeWith like any other key', () => {
+    expect(prefsAnswerSchema.safeParse({ prefs: { showMadeWith: { value: false, at: 5 } }, logo: null, serverTime: 1 }).success).toBe(true);
+    expect(prefsAnswerSchema.safeParse({ prefs: { showMadeWith: { value: 'no', at: 5 } }, logo: null, serverTime: 1 }).success).toBe(false);
+    expect(prefsChangeSchema.safeParse({ key: 'showMadeWith', value: false }).success).toBe(true);
+    expect(prefsChangeSchema.safeParse({ key: 'showMadeWith', value: 'false' }).success).toBe(false);
   });
 
   it('carries driveExportFormats like any other key', () => {

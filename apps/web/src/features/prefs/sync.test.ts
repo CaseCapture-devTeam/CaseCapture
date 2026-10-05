@@ -402,3 +402,36 @@ describe('driveExportFormats travels like the other Drive switch', () => {
     expect(useSettings.getState().driveExportFormats).toEqual(['pptx', 'pdf', 'html']);
   });
 });
+
+describe('showMadeWith travels like the other switches', () => {
+  it('a choice made here is sent to the account (debounced)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await startPrefs(userId);
+    patch({ showMadeWith: false });
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS + 50);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(api.put.mock.calls[0]![0]).toEqual([expect.objectContaining({ key: 'showMadeWith', value: false })]);
+  });
+
+  it('a fresh device takes the account choice and sends nothing back', async () => {
+    api.get.mockResolvedValue(answer({ showMadeWith: { value: false, at: 500 } }));
+    await startPrefs(userId);
+    expect(useSettings.getState().showMadeWith).toBe(false);
+    await tick();
+    expect(api.put).not.toHaveBeenCalled();
+    expect(((await db.kv.get('settings'))?.value as { showMadeWith: boolean }).showMadeWith).toBe(false);
+  });
+
+  it('a device with the default and an account that never heard of the key: nothing is sent, the line stays on', async () => {
+    await startPrefs(userId);
+    await tick();
+    expect(api.put).not.toHaveBeenCalled();
+    expect(useSettings.getState().showMadeWith).toBe(true);
+  });
+
+  it('a value from the network that is not true / false is ignored', async () => {
+    api.get.mockResolvedValue(answer({ showMadeWith: { value: 'no', at: 500 } }));
+    await startPrefs(userId);
+    expect(useSettings.getState().showMadeWith).toBe(true);
+  });
+});

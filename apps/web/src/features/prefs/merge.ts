@@ -54,6 +54,7 @@ export const PREF_DEFAULTS: LocalPrefs = {
   onboarded: false,
   driveSaveExports: true,
   driveExportFormats: ['pptx', 'pdf', 'html'],
+  showMadeWith: true,
   driveSyncMode: 'standard',
 };
 
