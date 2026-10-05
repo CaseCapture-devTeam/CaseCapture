@@ -89,7 +89,11 @@ export const defaultSessionDeps: SessionDeps = {
   claimLegacy: (userId) => claimLegacyData(userId, db, metaStore),
   closeUserDb,
   setAccessToken,
-  clearKept: async () => (await import('@/features/export/kept')).dropAllKept(),
+  clearKept: async () => {
+    await (await import('@/features/export/kept')).dropAllKept();
+    // the keys of the shared links (device only) go with the finished files
+    await (await import('@/features/share/store')).dropAllShares();
+  },
   flushPending: async () => {
     await useEditor.getState().flush();
     // Best effort: send waiting usage events before the database is closed (max 4 s, never blocks logout).

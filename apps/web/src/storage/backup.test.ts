@@ -3,7 +3,7 @@ import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from './db';
-import { exportBackup, importBackup } from './backup';
+import { exportBackup, importBackup, isDeviceOnlyKey, readLibraryData } from './backup';
 import { FakeDrive } from '@/features/drive/fakeDrive';
 import { FullPhotosError, setFullPhotoSource } from '@/features/drive/fullPhotos';
 
@@ -237,6 +237,36 @@ describe('restoring with deletions', () => {
     const p = (await db.photos.get('x-p0'))!;
     expect(p).toMatchObject({ category: 'intraoral', cover: true, order: 4, updatedAt: 300 });
     expect((p.blob as unknown as Uint8Array).length).toBe(4); // the device's own image
+  });
+});
+
+describe('the keys of shared links never travel in a backup', () => {
+  const KEY = 'SHAREKEY-do-not-leak-0123456789abcdefghijk';
+  const row = { key: 'share.links.case-a', value: { shares: [{ shareId: 'AAAAAAAAAAAAAAAA', caseId: 'case-a', key: KEY, hidePatient: true, scope: 'full', createdAt: 1, diesAt: 2 }] } };
+
+  it('treats every "share." row as device-only', () => {
+    expect(isDeviceOnlyKey('share.links.case-a')).toBe(true);
+    expect(isDeviceOnlyKey('share.anything')).toBe(true);
+    expect(isDeviceOnlyKey('settings')).toBe(false);
+  });
+
+  it('a .ccbackup file has no share key, and the Drive library data has none either', async () => {
+    await seed();
+    await db.kv.put(row);
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(await exportBackup());
+    const all = (await Promise.all(Object.keys(zip.files).filter((name) => name.endsWith('.json')).map((name) => zip.file(name)!.async('text')))).join(' ');
+    for (const secret of [KEY, 'share.links', 'AAAAAAAAAAAAAAAA']) expect(all, secret).not.toContain(secret);
+    expect(JSON.stringify(await readLibraryData())).not.toContain(KEY);
+  });
+
+  it('importing a file that carries a share row (from an older or hand-made file) does not create it', async () => {
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(await makeFile({ cases: [newCase({ id: 'case-s', updatedAt: 9000 })], photos: [] }));
+    zip.file('kv.json', JSON.stringify([row, { key: 'settings', value: { doctor: 'Dr Z' } }]));
+    await importBackup(await zip.generateAsync({ type: 'blob' }));
+    expect(await db.kv.get('share.links.case-a')).toBeUndefined();
+    expect(await db.kv.get('settings')).toBeDefined();
   });
 });
 

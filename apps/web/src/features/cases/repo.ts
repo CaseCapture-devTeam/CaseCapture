@@ -155,6 +155,37 @@ export async function restoreCases(ids: string[]): Promise<number> {
   if (ids.length === 0) return 0;
   return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify({ deletedAt: null, updatedAt: Date.now() }));
 }
+/** How long a deletion waits for the server to switch a shared link off before it moves on (an offline phone must not hold the dentist up). */
+const REVOKE_WAIT_MS = 4000;
+
+/**
+ * Switch off the shared links of a case (best effort), then forget them on this device. Any failure (offline, signed out, server error) is ignored:
+ * the deletion never waits long for it, and a link that could not be revoked dies by itself within 7 days.
+ */
+async function revokeSharesOf(caseId: string): Promise<void> {
+  try {
+    const { loadShares, forgetShare } = await import('@/features/share/store');
+    const shares = await loadShares(caseId);
+    if (!shares.length) return;
+    const { revokeShare } = await import('@/features/share/api');
+    await Promise.all(
+      shares.map(async (s) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([revokeShare(s.shareId), new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error('timeout')), REVOKE_WAIT_MS)))]);
+        } catch {
+          /* could not reach the server: the link dies by itself */
+        } finally {
+          clearTimeout(timer);
+          await forgetShare(caseId, s.shareId).catch(() => undefined);
+        }
+      }),
+    );
+  } catch {
+    /* never blocks a deletion */
+  }
+}
+
 /**
  * Delete cases, their photos and their saved versions for good, in ONE transaction. Each deleted case and each of its photos
  * leaves a tombstone (a note that it is gone, so a restore or sync from another copy cannot bring it back). Returns how many
@@ -185,6 +216,8 @@ export async function deleteCasesForever(ids: string[], opts: { trashDriveFolder
   await db.kv.bulkDelete(ids.map(exportKey)).catch(() => undefined);
   // So do the finished files kept on this device for these cases (patient data must not outlive the case).
   await Promise.all(ids.map((id) => dropKept(id)));
+  // The shared links of these cases are switched off on the server (best effort: offline or any failure never blocks the deletion), then forgotten here.
+  await Promise.all(ids.map((id) => revokeSharesOf(id)));
   // Only a real deletion is reported (moving to the trash is not).
   for (const row of rows) void trackCaseDeleted(row);
   return rows.length;

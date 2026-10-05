@@ -1,0 +1,65 @@
+import type { CaseRecord, PhotoRecord } from '@/domain/types';
+import type { Specialty } from '@/features/specialties/catalog';
+import { beforeAfterPhotos, buildContext, type Branding } from '@/features/export/context';
+import { buildInteractiveHtml } from '@/features/export/html';
+import { madeWith } from '@/features/export/madeWith';
+
+/** What the shared page is made of. `highlights`: the cover strip, before / after, the plan and a short "What we did" list. `full`: the whole web page. */
+export type ShareScope = 'highlights' | 'full';
+
+/** The longest side of a picture on the shared page, and its JPEG quality (a phone screen needs no more; it keeps the page small and quick to open). */
+export const SHARE_PHOTO_MAX = 1024;
+export const SHARE_PHOTO_QUALITY = 0.72;
+
+export interface ShareBuildOptions {
+  /** Leave out the patient's name, age and date of birth. */
+  hidePatient: boolean;
+  scope: ShareScope;
+  /** The clinic's own mark and the doctor's name (the same the export passes; none when the plan has no branding). */
+  brand?: Partial<Branding>;
+  /** The app's own address for the sign-up link at the bottom of the page. Default: the address this app runs on. */
+  origin?: string;
+  /** The free-trial line some exports carry. Default: none. */
+  watermark?: string | null;
+}
+
+export interface ShareBuild {
+  /** The finished page, one self-contained text (pictures inside). */
+  html: string;
+  /** Its size in bytes as text (UTF-8). The encrypted upload is 32 bytes larger (4 + 12 + 16). */
+  bytes: number;
+  /** A face photo is part of the page: the dentist must be told before sharing (a face can identify the patient even without a name). */
+  hasFacePhotos: boolean;
+}
+
+/**
+ * The case's web page, made light enough to send as a link: pictures at 1024 px / JPEG 72 %, the system font instead of the embedded title font,
+ * a small clinic logo, and (the dentist's choice) no patient name, age or date of birth. The page carries the "Made with CaseCapture" sign-up line
+ * whose link says `src=share`. Nothing here talks to the server.
+ *
+ * `photos` must already be complete (call `ensureFullPhotos` first, like the export does).
+ */
+export async function buildShareHtml(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: ShareBuildOptions): Promise<ShareBuild> {
+  const origin = opts.origin ?? window.location.origin;
+  const lang = c.output?.lang === 'ar' ? 'ar' : 'en';
+  const highlights = opts.scope === 'highlights';
+  const ctx = await buildContext(c, sp, photos, {
+    brand: opts.brand,
+    watermark: opts.watermark ?? null,
+    madeWith: madeWith(lang, origin, 'share'),
+    photoMax: SHARE_PHOTO_MAX,
+    photoQuality: SHARE_PHOTO_QUALITY,
+  });
+  const html = await buildInteractiveHtml(ctx, { hidePatient: opts.hidePatient, compact: true, highlights });
+
+  // Which pictures are on the page: all of them in the full page; only the cover strip, the hero and the before / after pair in the highlights.
+  const faceCategories = new Set(ctx.cats.filter((x) => x.kind === 'face').map((x) => x.id));
+  const onPage = highlights
+    ? (() => {
+        const ba = beforeAfterPhotos(ctx);
+        const ids = new Set<string>([...ctx.photos.filter((p) => p.cover).map((p) => p.id), ...(c.heroId ? [c.heroId] : []), ...ba.before.map((p) => p.id), ...ba.after.map((p) => p.id)]);
+        return ctx.photos.filter((p) => ids.has(p.id));
+      })()
+    : ctx.photos;
+  return { html, bytes: new TextEncoder().encode(html).length, hasFacePhotos: onPage.some((p) => faceCategories.has(p.category)) };
+}

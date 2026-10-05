@@ -1,0 +1,90 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '@/i18n';
+
+const reg = vi.hoisted(() => ({ register: vi.fn() }));
+vi.mock('./session', () => ({
+  useSession: (sel: (s: unknown) => unknown) => sel({ register: reg.register, notice: null, clearNotice: () => undefined }),
+}));
+
+import RegisterPage from './RegisterPage';
+import { clearStoredReferralCode } from '@/features/referral/refCode';
+import { clearStoredSignupSource } from './signupSource';
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+beforeEach(async () => {
+  await i18n.changeLanguage('en');
+  reg.register.mockReset().mockResolvedValue(undefined);
+  clearStoredReferralCode();
+  clearStoredSignupSource();
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  host?.remove();
+  root = host = null;
+  clearStoredReferralCode();
+  clearStoredSignupSource();
+});
+
+async function open(search: string) {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<MemoryRouter initialEntries={[`/register${search}`]}><RegisterPage /></MemoryRouter>));
+}
+
+/** Type into a React input the way a person does (a plain `.value =` would be ignored by React). */
+async function type(name: string, value: string) {
+  const input = host!.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function fillAndSubmit() {
+  await type('name', 'Dr Sara Hassan');
+  await type('phone', '01012345678');
+  await type('email', 'sara@example.com');
+  await type('password', 'a-long-password-1');
+  await act(async () => host!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => host!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+}
+
+describe('Register page: where the sign-up started (?src=)', () => {
+  it('sends src=share with the account details, and forgets it afterwards', async () => {
+    await open('?src=share');
+    expect(sessionStorage.getItem('cc.src')).toBe('share');
+    await fillAndSubmit();
+    expect(reg.register).toHaveBeenCalledTimes(1);
+    expect(reg.register.mock.calls[0]![0]).toMatchObject({ email: 'sara@example.com', src: 'share' });
+    expect(reg.register.mock.calls[0]![0]).not.toHaveProperty('ref');
+    expect(sessionStorage.getItem('cc.src')).toBeNull();
+  });
+
+  it('sends src=file, and an invite code next to it', async () => {
+    await open('?ref=ACDEF34&src=file');
+    await fillAndSubmit();
+    expect(reg.register.mock.calls[0]![0]).toMatchObject({ src: 'file', ref: 'ACDEF34' });
+  });
+
+  it('sends no src when there is none or it is not share / file', async () => {
+    await open('?src=newsletter');
+    await fillAndSubmit();
+    expect(reg.register.mock.calls[0]![0]).not.toHaveProperty('src');
+  });
+
+  it('keeps the source when the sign-up fails, so the next try still counts', async () => {
+    reg.register.mockRejectedValue(new Error('nope'));
+    await open('?src=share');
+    await fillAndSubmit();
+    expect(sessionStorage.getItem('cc.src')).toBe('share');
+  });
+});
