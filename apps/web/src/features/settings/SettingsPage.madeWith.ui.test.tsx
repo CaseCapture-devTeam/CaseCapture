@@ -6,6 +6,7 @@ import type { LicenceClaims } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { DEFAULT_SETTINGS, useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
+import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
 import SettingsPage from './SettingsPage';
 
 vi.mock('@/features/auth/AccountTab', () => ({ AccountTab: () => <p>account section</p> }));
@@ -14,25 +15,34 @@ vi.mock('@/features/drive/DriveCard', () => ({ DriveCard: () => <p>drive</p> }))
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
+// Flipping the switch saves the setting to the signed-in dentist's database, so each test works in its own (an unopened database makes that save reject).
+let userId = '';
+let n = 0;
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 const realMatchMedia = window.matchMedia;
 beforeEach(async () => {
+  userId = `settings-made-with-${++n}`;
+  await openUserDb(userId);
   await i18n.changeLanguage('en');
   localStorage.clear();
   // a tablet / desktop: the Profile & branding section is shown straight away
   window.matchMedia = ((q: string) => ({ matches: q.includes('min-width'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: true });
 });
-afterEach(() => {
+afterEach(async () => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
   window.matchMedia = realMatchMedia;
   document.documentElement.dir = 'ltr';
   useSession.setState({ licence: null });
+  // let the last save (started without waiting) finish before its database goes away
+  await new Promise((r) => setTimeout(r, 20));
+  closeUserDb();
+  await deleteUserDb(userId);
 });
 
 const licenceOf = (planId: string | null) => ({ plan: planId === null ? undefined : { id: planId, name: planId, billing: null }, features: { formats: ['pptx'], watermark: false, branding: true, driveBackup: false, templates: true } }) as unknown as LicenceClaims;

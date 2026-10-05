@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Dexie from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, Copy, FileStack, Image as ImageIcon, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, Copy, FileStack, Image as ImageIcon, Link2, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react';
 import type { CaseRecord } from '@/domain/types';
 import { db } from '@/storage/db';
 import { objectUrl, useRelativeTime } from '@/lib/hooks';
@@ -60,6 +60,8 @@ function CaseTap({ c, actions, className, children }: { c: CaseRecord; actions: 
 export interface CaseActions {
   duplicate: (c: CaseRecord) => void;
   template: (c: CaseRecord) => void;
+  /** Open the "Share a link" dialog of an exported case (left out where sharing a link is not offered). */
+  share?: (c: CaseRecord) => void;
   trash: (c: CaseRecord) => void;
   restore?: (c: CaseRecord) => void;
   destroy?: (c: CaseRecord) => void;
@@ -67,7 +69,7 @@ export interface CaseActions {
   inspectTrashed?: (c: CaseRecord) => void;
 }
 
-function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, templatesOn: boolean): MenuItem[] {
+function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, templatesOn: boolean, shareOn: boolean): MenuItem[] {
   if (c.deletedAt)
     return [
       { label: t('common.restore'), icon: <RotateCcw />, onSelect: () => a.restore?.(c) },
@@ -76,6 +78,7 @@ function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, temp
   return [
     { label: t('common.duplicate'), icon: <Copy />, onSelect: () => a.duplicate(c) },
     ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => a.template(c) }] : []),
+    ...(shareOn && c.exportedAt && a.share ? [{ label: t('share.menu'), icon: <Link2 />, onSelect: () => a.share?.(c) }] : []),
     { label: t('library.moveToTrash'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => a.trash(c) },
   ];
 }
@@ -86,7 +89,9 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
   const cover = useCover(c);
   const sp = getSpecialty(c.specialty);
   const url = objectUrl(cover?.thumb);
-  const templatesOn = useGlobalFeatures().templates;
+  const features = useGlobalFeatures();
+  const templatesOn = features.templates;
+  const shareOn = features.htmlExport;
   const [menuOpen, setMenuOpen] = useState(false);
   return (
     <article
@@ -162,7 +167,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
               <MoreHorizontal className="size-4" />
             </IconButton>
           }
-          items={menuItems(c, actions, t, templatesOn)}
+          items={menuItems(c, actions, t, templatesOn, shareOn)}
           open={menuOpen}
           onOpenChange={setMenuOpen}
         />
@@ -177,7 +182,9 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
   const cover = useCover(c);
   const sp = getSpecialty(c.specialty);
   const url = objectUrl(cover?.thumb);
-  const templatesOn = useGlobalFeatures().templates;
+  const features = useGlobalFeatures();
+  const templatesOn = features.templates;
+  const shareOn = features.htmlExport;
   const [menuOpen, setMenuOpen] = useState(false);
   return (
     <div
@@ -212,7 +219,7 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
             <MoreHorizontal className="size-4" />
           </IconButton>
         }
-        items={menuItems(c, actions, t, templatesOn)}
+        items={menuItems(c, actions, t, templatesOn, shareOn)}
         open={menuOpen}
         onOpenChange={setMenuOpen}
       />

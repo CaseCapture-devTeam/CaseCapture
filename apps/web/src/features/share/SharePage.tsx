@@ -1,0 +1,177 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Link2Off, LoaderCircle, Lock, ShieldAlert, WifiOff } from 'lucide-react';
+import { SHARE_ID_RE } from '@casecapture/shared';
+import { BrandLogo } from '@/ui/BrandLogo';
+import { Button, cx } from '@/ui/primitives';
+import { ShareDecryptError, ShareFormatError, ShareKeyError, decryptHtml, hasWebCrypto, importKey } from './crypto';
+import { fetchPublicShare } from './api';
+
+/** A page that was opened stays readable for this long after, even when the link has died in the meantime (a refresh, a return from another app). */
+export const SHARE_VIEW_KEEP_MS = 24 * 60 * 60 * 1000;
+export const shareViewKey = (id: string): string => `share.view.${id}`;
+
+type View = { kind: 'loading' } | { kind: 'noKey' } | { kind: 'noCrypto' } | { kind: 'offline' } | { kind: 'gone' } | { kind: 'badKey' } | { kind: 'ready'; html: string };
+
+function readKept(id: string): string | null {
+  try {
+    const raw = sessionStorage.getItem(shareViewKey(id));
+    if (!raw) return null;
+    const v = JSON.parse(raw) as { t?: unknown; html?: unknown };
+    if (typeof v.t !== 'number' || typeof v.html !== 'string') return null;
+    return Date.now() - v.t < SHARE_VIEW_KEEP_MS ? v.html : null;
+  } catch {
+    return null;
+  }
+}
+function keep(id: string, html: string): void {
+  try {
+    sessionStorage.setItem(shareViewKey(id), JSON.stringify({ t: Date.now(), html }));
+  } catch {
+    /* storage blocked or full: the page simply is not kept */
+  }
+}
+
+/**
+ * One download per link while the page is open (React may run the effect twice in development, and the first open of a link starts its 24 hours:
+ * a second request would only inflate the open count).
+ */
+const inflight = new Map<string, Promise<View>>();
+function open(id: string, keyB64: string): Promise<View> {
+  const k = `${id}#${keyB64}`;
+  let p = inflight.get(k);
+  if (!p) {
+    p = (async (): Promise<View> => {
+      // Everything that can be checked on this device comes BEFORE the download: a link that cannot be opened must not use up its first open.
+      let key: CryptoKey;
+      try {
+        key = await importKey(keyB64);
+      } catch (e) {
+        return e instanceof ShareKeyError ? { kind: 'noKey' } : { kind: 'noCrypto' };
+      }
+      let bytes: Uint8Array | 'gone';
+      try {
+        bytes = await fetchPublicShare(id);
+      } catch {
+        return { kind: 'offline' };
+      }
+      if (bytes === 'gone') return { kind: 'gone' };
+      try {
+        const html = await decryptHtml(bytes, key);
+        keep(id, html);
+        return { kind: 'ready', html };
+      } catch (e) {
+        return e instanceof ShareDecryptError || e instanceof ShareFormatError ? { kind: 'badKey' } : { kind: 'offline' };
+      }
+    })().finally(() => inflight.delete(k));
+    inflight.set(k, p);
+  }
+  return p;
+}
+
+const linkBtn = (variant: 'primary' | 'quiet') =>
+  cx(
+    'inline-flex h-11 shrink-0 select-none items-center justify-center whitespace-nowrap rounded-[10px] px-4 text-sm font-semibold',
+    'transition-[background-color,border-color,color] duration-150 ease-out',
+    variant === 'primary' ? 'bg-accent text-on-accent shadow-sm hover:bg-accent-hover' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+  );
+
+function StateScreen({ icon, title, body, action }: { icon: ReactNode; title: string; body?: string; action?: ReactNode }) {
+  return (
+    <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-6 py-10">
+      <div className="flex max-w-sm flex-col items-center text-center">
+        <span className="mb-4 grid size-14 place-items-center rounded-2xl bg-accent-soft text-accent-text">{icon}</span>
+        <h1 className="text-[19px] font-bold leading-snug text-ink">{title}</h1>
+        {body && <p className="mt-2 text-[14.5px] leading-relaxed text-ink-3">{body}</p>}
+        {action && <div className="mt-5">{action}</div>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The page a share link opens (`/s/<id>#<key>`). Public: no sign-in, no app around it. The encrypted page is downloaded, opened here with the
+ * key from the address after the `#` (which no request ever carries), and shown in a sandboxed frame like the in-app web-page viewer: its own
+ * scripts work, but it can never reach this app or anything else on the device. Under a slim bar that invites the viewer to create an account.
+ */
+export default function SharePage() {
+  const { id = '' } = useParams();
+  const { hash } = useLocation();
+  const { t } = useTranslation();
+  const key = hash.replace(/^#/, '');
+  const [view, setView] = useState<View>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  // The tab says what this is, never who the patient is; search engines are asked to keep the page out.
+  useEffect(() => {
+    const prev = document.title;
+    document.title = t('share.page.docTitle');
+    const meta = document.createElement('meta');
+    meta.name = 'robots';
+    meta.content = 'noindex, nofollow';
+    document.head.appendChild(meta);
+    return () => {
+      document.title = prev;
+      meta.remove();
+    };
+  }, [t]);
+
+  useEffect(() => {
+    let live = true;
+    const done = (v: View) => live && setView(v);
+    setView({ kind: 'loading' });
+    if (!SHARE_ID_RE.test(id)) done({ kind: 'gone' });
+    else {
+      const kept = readKept(id);
+      if (kept !== null) done({ kind: 'ready', html: kept });
+      else if (!key) done({ kind: 'noKey' });
+      else if (!hasWebCrypto()) done({ kind: 'noCrypto' });
+      else void open(id, key).then(done);
+    }
+    return () => {
+      live = false;
+    };
+  }, [id, key, attempt]);
+
+  return (
+    <div className="flex h-dvh flex-col bg-bg" data-share-view={view.kind}>
+      <header className="safe-top shrink-0 border-b border-line bg-surface">
+        <div className="mx-auto flex min-h-14 w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
+          <BrandLogo variant="full" className="h-7 w-auto" />
+          <div className="ms-auto flex items-center gap-1.5 sm:order-last">
+            <Link to="/login" className={linkBtn('quiet')}>
+              {t('share.page.login')}
+            </Link>
+            <Link to="/register?src=share" className={linkBtn('primary')}>
+              {t('share.page.cta')}
+            </Link>
+          </div>
+          <p className="basis-full pb-1 text-[12.5px] leading-snug text-ink-3 sm:min-w-0 sm:flex-1 sm:basis-0 sm:pb-0 sm:text-[13px]">{t('share.page.banner')}</p>
+        </div>
+      </header>
+
+      {view.kind === 'loading' && (
+        <div className="grid min-h-0 flex-1 place-items-center px-6" role="status" aria-live="polite">
+          <p className="flex items-center gap-2.5 text-[14.5px] text-ink-2">
+            <LoaderCircle className="size-5 animate-spin text-accent motion-reduce:animate-none" aria-hidden />
+            {t('share.page.loading')}
+          </p>
+        </div>
+      )}
+      {view.kind === 'noKey' && <StateScreen icon={<Link2Off className="size-7" aria-hidden />} title={t('share.page.noKeyTitle')} body={t('share.page.noKeyBody')} />}
+      {view.kind === 'noCrypto' && <StateScreen icon={<ShieldAlert className="size-7" aria-hidden />} title={t('share.page.noCryptoTitle')} body={t('share.page.noCryptoBody')} />}
+      {view.kind === 'offline' && (
+        <StateScreen
+          icon={<WifiOff className="size-7" aria-hidden />}
+          title={t('share.page.offlineTitle')}
+          body={t('share.page.offlineBody')}
+          action={<Button variant="primary" onClick={() => setAttempt((n) => n + 1)}>{t('share.page.retry')}</Button>}
+        />
+      )}
+      {view.kind === 'gone' && <StateScreen icon={<Link2Off className="size-7" aria-hidden />} title={t('share.page.goneTitle')} body={t('share.page.goneBody')} />}
+      {view.kind === 'badKey' && <StateScreen icon={<Lock className="size-7" aria-hidden />} title={t('share.page.badKeyTitle')} body={t('share.page.badKeyBody')} />}
+      {view.kind === 'ready' && <iframe title={t('share.page.frame')} sandbox="allow-scripts" srcDoc={view.html} className="min-h-0 w-full flex-1 border-0 bg-white" />}
+    </div>
+  );
+}

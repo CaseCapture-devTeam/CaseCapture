@@ -15,6 +15,7 @@ import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
 import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
+import { shareI18n } from '@/features/share/i18n';
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
@@ -358,6 +359,7 @@ const ar = {
   toothPlan: toothPlanI18n.ar,
   casesTabs: casesTabsI18n.ar,
   rewards: rewardsI18n.ar,
+  share: shareI18n.ar,
   sync: {
     title: 'حالة المزامنة',
     synced: 'كل شيء متزامن', waiting: '{{count}} بانتظار الإرسال', syncing: 'جارٍ المزامنة…', offline: 'بدون إنترنت', paused: 'متوقفة', backupIssue: 'مشكلة في النسخ الاحتياطي',
