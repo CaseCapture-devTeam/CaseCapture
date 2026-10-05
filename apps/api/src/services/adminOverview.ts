@@ -23,7 +23,12 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
         coalesce(sum(case when u.created_at >= ${ts(d7)} then 1 else 0 end), 0) as new7,
         coalesce(sum(case when u.created_at >= ${ts(d30)} then 1 else 0 end), 0) as new30,
         coalesce(sum(case when u.last_login_at >= ${ts(d7)} or exists (select 1 from usage_events e where e.user_id = u.id and e.occurred_at >= ${ts(d7)}) then 1 else 0 end), 0) as active7,
-        coalesce(sum(case when u.last_login_at >= ${ts(d30)} or exists (select 1 from usage_events e where e.user_id = u.id and e.occurred_at >= ${ts(d30)}) then 1 else 0 end), 0) as active30
+        coalesce(sum(case when u.last_login_at >= ${ts(d30)} or exists (select 1 from usage_events e where e.user_id = u.id and e.occurred_at >= ${ts(d30)}) then 1 else 0 end), 0) as active30,
+        -- where dentists first met us (sign-up source), all time and last 30 days; part of this same read, so no extra database call
+        coalesce(sum(case when u.signup_source = 'share' then 1 else 0 end), 0) as src_share_total,
+        coalesce(sum(case when u.signup_source = 'file' then 1 else 0 end), 0) as src_file_total,
+        coalesce(sum(case when u.signup_source = 'share' and u.created_at >= ${ts(d30)} then 1 else 0 end), 0) as src_share30,
+        coalesce(sum(case when u.signup_source = 'file' and u.created_at >= ${ts(d30)} then 1 else 0 end), 0) as src_file30
       from users u
       where u.role = 'user'`,
   );
@@ -128,7 +133,13 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
       paying: num(paying?.n),
     },
     revenue: { thisMonth: num(revenue?.this_month), lastMonth: num(revenue?.last_month) },
-    conversion: { registered30, converted30, trialToPaid30d: registered30 > 0 ? converted30 / registered30 : null },
+    conversion: {
+      registered30,
+      converted30,
+      trialToPaid30d: registered30 > 0 ? converted30 / registered30 : null,
+      sources30: { share: num(userStats?.src_share30), file: num(userStats?.src_file30) },
+      sourcesTotal: { share: num(userStats?.src_share_total), file: num(userStats?.src_file_total) },
+    },
     pending: { requests: num(pending?.n) },
     expiring7: { count: num(expiring?.n) },
     sync: { events24h: num(events?.n) },
