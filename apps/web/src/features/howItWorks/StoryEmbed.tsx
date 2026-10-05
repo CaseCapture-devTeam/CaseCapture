@@ -46,7 +46,7 @@ export default function StoryEmbed({ variant }: { variant: 'panel' | 'strip' }) 
   );
 
   const progress = (
-    <div aria-hidden="true" className="flex min-w-0 flex-1 gap-1" data-testid="story-embed-progress">
+    <div aria-hidden="true" className="flex min-w-0 flex-1 gap-[3px]" data-testid="story-embed-progress">
       {SEGMENTS.map((i) => {
         const current = i === player.index;
         const done = i < player.index;
