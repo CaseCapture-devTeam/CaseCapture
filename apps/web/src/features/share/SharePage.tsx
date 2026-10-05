@@ -171,7 +171,8 @@ export default function SharePage() {
       )}
       {view.kind === 'gone' && <StateScreen icon={<Link2Off className="size-7" aria-hidden />} title={t('share.page.goneTitle')} body={t('share.page.goneBody')} />}
       {view.kind === 'badKey' && <StateScreen icon={<Lock className="size-7" aria-hidden />} title={t('share.page.badKeyTitle')} body={t('share.page.badKeyBody')} />}
-      {view.kind === 'ready' && <iframe title={t('share.page.frame')} sandbox="allow-scripts" srcDoc={view.html} className="min-h-0 w-full flex-1 border-0 bg-white" />}
+      {/* allow-popups: the "Made with CaseCapture" link inside the page opens a new tab; the page still cannot reach this app or its origin. */}
+      {view.kind === 'ready' && <iframe title={t('share.page.frame')} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={view.html} className="min-h-0 w-full flex-1 border-0 bg-white" />}
     </div>
   );
 }
