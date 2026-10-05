@@ -5,6 +5,8 @@ import { OPPORTUNITY_LIST_LINKS, OPPORTUNITY_MESSAGING_ENABLED, busiest, hourRan
 import { isUnusedFeature, scrollShare, shareIsEmpty, splitSeconds } from './insightsLogic';
 import {
   SCORE_THRESHOLDS,
+  MIN_LEAK_LOST,
+  MIN_SAMPLE,
   biggestLeak,
   continueShare,
   journeySteps,
@@ -362,5 +364,27 @@ describe('summaries of the folds', () => {
     const { items, total } = knownGovernorates({ governorates: [{ code: 'giza', dentists: 3 }, { code: 'cairo', dentists: 5 }, { code: 'aswan', dentists: 0 }] });
     expect(items.map((g) => g.code)).toEqual(['cairo', 'giza']);
     expect(total).toBe(8);
+  });
+});
+
+describe('tiny numbers stay quiet', () => {
+  const steps = (...counts: number[]) => counts.map((count) => ({ count }));
+  it('one dentist lost is not a leak; two are', () => {
+    expect(MIN_LEAK_LOST).toBe(2);
+    expect(biggestLeak(steps(2, 1, 1, 0))).toBeNull(); // 1 lost, then 0, then 1
+    expect(biggestLeak(steps(4, 2, 2, 2))).toBe(1);
+    // the worst share among the steps that lost enough: step 3 keeps 0% but lost only 1, step 1 lost 5
+    expect(biggestLeak(steps(10, 5, 1, 0))).toBe(2);
+    expect(biggestLeak(steps(10, 5, 5, 4))).toBe(1);
+  });
+  it('a share of fewer than five people gets no pill, whatever it is', () => {
+    expect(MIN_SAMPLE).toBe(5);
+    expect(scoreStatus('paid', 0, 4)).toBeNull();
+    expect(scoreStatus('firstCase', 1, 4)).toBeNull();
+    expect(scoreStatus('paid', 0, 5)).toBe('act');
+    expect(scoreStatus('week4', 0.5, 5)).toBe('good');
+    expect(scoreStatus('sharing', 0.05, 40)).toBe('watch');
+    // without a sample the rule is not applied (money has none)
+    expect(scoreStatus('paid', 0)).toBe('act');
   });
 });

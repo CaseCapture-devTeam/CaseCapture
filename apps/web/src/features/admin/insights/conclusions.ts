@@ -49,8 +49,6 @@ export const MAX_CONCLUSIONS = 7;
 /** Places each kind keeps when there are more sentences than fit (they add up to MAX_CONCLUSIONS). */
 export const TONE_PLACES: Record<Tone, number> = { fix: 3, keep: 2, grow: 2 };
 
-/** A lost count below this is noise, not a leak. */
-const MIN_LOST = 2;
 
 const pct = (share: number): number => Math.round(share * 100);
 
@@ -69,7 +67,7 @@ export function conclude(data: AdminInsightsResponse): Conclusion[] {
   // 1. the biggest leak of the journey
   let leakAction: OpportunityId | null = null;
   const leak = biggestLeak(steps);
-  if (leak !== null && lostAt(steps, leak) >= MIN_LOST) {
+  if (leak !== null) {
     const share = continueShare(steps, leak) ?? 0;
     const id = leak === 1 ? 'leak_case' : leak === 2 ? 'leak_export' : 'leak_pay';
     const action: OpportunityId | null = leak === 1 ? 'never_created_case' : leak === 3 && oppCount('trial_used_up_unpaid') > 0 ? 'trial_used_up_unpaid' : null;

@@ -90,7 +90,7 @@ export function Scoreboard({ data, lang, rangeText }: RangeSec) {
       value: pct(ratio(madeCase!.count, reg)),
       sub: ofNew(madeCase!.count),
       change: { current: madeCase!.count, previous: madeCase!.prevCount },
-      status: scoreStatus('firstCase', ratio(madeCase!.count, reg)),
+      status: scoreStatus('firstCase', ratio(madeCase!.count, reg), reg),
       meaning: m('firstCase.meaning'),
     },
     {
@@ -100,7 +100,7 @@ export function Scoreboard({ data, lang, rangeText }: RangeSec) {
       value: pct(ratio(paid!.count, reg)),
       sub: ofNew(paid!.count),
       change: { current: paid!.count, previous: paid!.prevCount },
-      status: scoreStatus('paid', ratio(paid!.count, reg)),
+      status: scoreStatus('paid', ratio(paid!.count, reg), reg),
       meaning: m('paid.meaning'),
     },
     { id: 'exports', icon: <FileOutput />, label: m('exports.label'), value: n(data.exports.count), sub: m('exports.sub', { range }), change: { current: data.exports.count, previous: data.exports.prevCount }, status: null, meaning: m('exports.meaning') },
@@ -120,7 +120,7 @@ export function Scoreboard({ data, lang, rangeText }: RangeSec) {
       label: m('week4.label'),
       value: pct(w4.share),
       sub: w4.share === null ? m('week4.subNone') : m('week4.sub', { active: n(w4.active), size: n(w4.size) }),
-      status: scoreStatus('week4', w4.share),
+      status: scoreStatus('week4', w4.share, w4.size),
       meaning: m('week4.meaning'),
     },
     {
@@ -130,7 +130,7 @@ export function Scoreboard({ data, lang, rangeText }: RangeSec) {
       value: n(data.shareFunnel.signedUp),
       sub: viaShare === null ? undefined : m('sharing.sub', { percent: pct(viaShare) }),
       change: { current: data.shareFunnel.signedUp, previous: data.shareFunnel.prev.signedUp },
-      status: scoreStatus('sharing', viaShare),
+      status: scoreStatus('sharing', viaShare, reg),
       meaning: m('sharing.meaning'),
     },
   ];
