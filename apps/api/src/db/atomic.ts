@@ -151,11 +151,14 @@ export async function queryRows<T>(db: Db, query: SQL): Promise<T[]> {
  *
  * The two drivers answer a batch differently: libsql hands back the rows of every statement already (arrays of plain
  * objects), while our D1 `batch` returns D1's own result objects (`{ results: [...rows] }`). Both are turned into plain rows.
+ * Optional `trailingWrites` run in the same call after the selects (their results are not returned).
  */
-export async function selectBatch(db: Db, queries: readonly SQL[]): Promise<Record<string, unknown>[][]> {
+export async function selectBatch(db: Db, queries: readonly SQL[], trailingWrites: readonly SQL[] = []): Promise<Record<string, unknown>[][]> {
   if (queries.length === 0) return [];
-  const raw = (await db.batch(queries.map((q) => db.all(q)) as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
-  return raw.map(rowsOfBatchEntry);
+  // `trailingWrites` (housekeeping such as a retention delete) ride in the SAME call, after every select; their results are dropped.
+  const items = [...queries.map((q) => db.all(q)), ...trailingWrites.map((w) => db.run(w))];
+  const raw = (await db.batch(items as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+  return raw.slice(0, queries.length).map(rowsOfBatchEntry);
 }
 
 /** The rows of one entry of a `db.batch` result, on either driver (libsql: an array of rows; D1: `{ results: [...rows] }`). */

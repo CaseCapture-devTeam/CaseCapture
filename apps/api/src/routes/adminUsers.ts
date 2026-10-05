@@ -25,6 +25,7 @@ import { parseQuery, uuidParam } from './adminHelpers.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { audit, auditCtx } from '../services/audit.js';
 import { getUserDetail, listUsers } from '../services/adminUsers.js';
+import { getUserFeatures } from '../services/adminUserFeatures.js';
 import { listAdminReferrals } from '../services/referrals.js';
 import {
   addBonusCases,
@@ -117,6 +118,14 @@ export function createAdminUserRoutes(deps: AppDeps): Hono {
     const detail = await getUserDetail(db, id, now(), { cursor: timelineCursor, limit: timelineLimit });
     if (!detail) throw new ApiError(404, 'not_found', 'User not found.');
     return c.json(detail);
+  });
+
+  // The features this dentist used (all time) and how their share links did. One database call. Reading it is not recorded (it is a tab of the same page).
+  app.get('/admin/users/:id/features', perm('users.view'), async (c) => {
+    const id = uuidParam(c, 'id', 'User');
+    const features = await getUserFeatures(db, id);
+    if (!features) throw new ApiError(404, 'not_found', 'User not found.');
+    return c.json(features);
   });
 
   app.post('/admin/users/:id/notes', perm('users.edit'), async (c) => {
