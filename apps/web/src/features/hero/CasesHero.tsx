@@ -11,7 +11,7 @@ import { openAddCases } from '@/features/billing/checkoutStore';
 import { useNewCase } from '@/features/cases/newCase';
 import { InviteChip } from '@/features/referral/InviteChip';
 import { useInviteOffer } from '@/features/referral/useInviteOffer';
-import { BalanceRow } from './BalanceRow';
+import { BalanceRow, RechargeIcon } from './BalanceRow';
 import { HeroAction } from './HeroAction';
 import { RewardsBox, hasRewards } from './RewardsBox';
 import { SmartLineRow } from './SmartLineRow';
@@ -20,7 +20,7 @@ import { useCasesHero } from './useCasesHero';
 import { useRewards } from './useRewards';
 import { useLevelUp } from './LevelUpMoment';
 import { useLatchedMedal } from './useSmartLine';
-import type { HeroModel, Notice as ModelNotice } from './heroModel';
+import { isLowBalance, type HeroModel, type Notice as ModelNotice } from './heroModel';
 import type { HeroWork } from './heroWork';
 
 export type CasesHeroVariant = 'home' | 'plans';
@@ -100,16 +100,16 @@ export function greetParts(greet: string, doctor: string, ar: boolean): { greet:
  * greeting itself is the h1). From 768px up the box is TWO columns: on the left the logo, the name, the notices and the loyalty card;
  * on the right ONE action column with no box of its own (a thin line on its inline-start side parts it from the left): three groups of the
  * same width, spread from the top edge of the loyalty card to its bottom edge: the white New case button, the balance (label and number)
- * and the way to get more cases (Add cases and Invite; see `BalanceRow`). The right column lines up with the loyalty CARD (the box's grid has
+ * and the way to get more cases (Recharge and Invite; see `BalanceRow`). The right column lines up with the loyalty CARD (the box's grid has
  * one row per part of the left column, and the column sits in the card's row); the logo and the name above it have nothing beside them.
  * With no loyalty card the groups sit together at the top, level with the logo. On the Plans page the same two
  * columns without the greeting and without New case (the two groups sit in the middle of the card's height). On a phone it is the compact form: logo
- * mark, name and the sync and bell cluster; then, right under the name, ONE 2 x 2 grid of equal cells: [New case (white)] [Invite (gold)] over [the balance as plain centred text] [Add cases (outline)].
+ * mark, name and the sync and bell cluster; then, right under the name, ONE 2 x 2 grid of equal cells: [New case (white)] [Invite (gold)] over [the balance as plain centred text] [Recharge (outline)].
  * The greeting ("Good morning,") is not drawn; it stays in the page for screen readers (a visually hidden prefix inside the h1). The
- * smart line (one nudge under the top) is switched off, see `SHOW_SMART_LINE`. On a phone the second grid row is the balance (the number, a button that opens the "Your case balance" pop-up) and the "+ Add cases" outline button (see
+ * smart line (one nudge under the top) is switched off, see `SHOW_SMART_LINE`. On a phone the second grid row is the balance (the number, a button that opens the "Your case balance" pop-up) and the "Recharge" outline button (see
  * `BalanceRow`), then the rewards box (level, streak, medals, new gifts) as a slim accordion. On the Plans page (`variant="plans"`) there is no greeting and no smart line: the top
  * is the balance. Works from the licence card on this device (no network call of its own), so it is right offline too.
- * `onSeePlans` is where a free-trial dentist with several plans to compare lands from "Add cases" (the Plans page itself scrolls to them).
+ * `onSeePlans` is where a free-trial dentist with several plans to compare lands from "Recharge" (the Plans page itself scrolls to them).
  * `work` is the page's own list of cases (see `workFromCases`): `null` while it loads, `undefined` when the page does not tell.
  * It only feeds the smart line, so while that is hidden nothing reads it.
  */
@@ -120,7 +120,7 @@ export function CasesHero({
   smartLine = SHOW_SMART_LINE,
 }: {
   variant: CasesHeroVariant;
-  /** Where "Add cases" sends a free-trial dentist who has several plans to compare; defaults to the Plans page. */
+  /** Where "Recharge" sends a free-trial dentist who has several plans to compare; defaults to the Plans page. */
   onSeePlans?: () => void;
   /** The dentist's own cases on this device, for the smart line (Home only). */
   work?: HeroWork | null;
@@ -157,8 +157,10 @@ export function CasesHero({
   const greet = t(hour < 12 ? 'dashboard.greeting_morning' : hour < 18 ? 'dashboard.greeting_afternoon' : 'dashboard.greeting_evening');
   const g = greetParts(greet, doctor, ar);
 
-  // "Add cases": the chooser (Plan or Wallet) right here; it never leaves the page by itself.
+  // "Recharge": the chooser (Plan or Wallet) right here; it never leaves the page by itself.
   const addCases = () => openAddCases(onSeePlans ? { goToPlans: onSeePlans } : {});
+  // A low balance: the Recharge button glows, so the Invite chip beside it stays gold but calm (never two glowing buttons).
+  const rechargeGlows = !!model && isLowBalance(model);
   const rewards = !!model && hasRewards(model, gifts);
   // The queued next plan ("Next: Monthly starts 30 October") is not a line of the box: the "Your case balance" pop-up says it.
   const notices = model ? model.notices.filter((n): n is BoxNotice => n.kind !== 'nextPlan') : [];
@@ -364,13 +366,13 @@ export function CasesHero({
 
       <div data-testid="hero-body" className={cx('grid gap-3', home && 'mt-2.5')}>
         {/* ONE grid of two EQUAL columns, every cell 46px high (it grows only when a long word wraps), its left and right edges level with the
-            name above and the loyalty row below. Home: [New case (white)] [Invite (gold)] over [the balance, plain centred text] [Add cases (outline)].
+            name above and the loyalty row below. Home: [New case (white)] [Invite (gold)] over [the balance, plain centred text] [Recharge (outline)].
             Logical placement only, so Arabic mirrors (column 1 is on the right). New case takes both columns when invites are off; the balance
             takes both when there is nothing to add (an unlimited plan). The Plans page has only the second row. Loading and error keep the shape. */}
         <div data-testid="hero-actions" className="grid grid-cols-2 items-stretch gap-2">
           {home && <NewCaseButton onClick={showNew} label={t('nav.newCase')} className={cx('min-h-[46px] w-full min-w-0 px-3 font-semibold', !offer && 'col-span-2')} />}
           {/* The same shape and size as New case; on the narrowest phones the shortest wording ("Invite +2"). Draws nothing when invites are off. */}
-          {home && <InviteChip block compact={!tight} mini={tight} />}
+          {home && <InviteChip block compact={!tight} mini={tight} calm={rechargeGlows} />}
           {ready && model ? (
             <BalanceRow model={model} compact pulse={pulse} onAdd={addCases} {...(onSeePlans ? { onSeePlans } : {})} />
           ) : state === 'error' ? (
@@ -436,6 +438,7 @@ function Notice({ notice, compact, onAdd }: { notice: BoxNotice; compact: boolea
       </span>
       {/* One quiet button: the chooser (Plan or Wallet) decides what happens next. */}
       <HeroAction testId="notice-add" onClick={onAdd}>
+        <RechargeIcon className="me-1" />
         {t('addCases.cta')}
       </HeroAction>
     </div>

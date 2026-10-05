@@ -20,6 +20,7 @@ export function InviteChip({
   compact = false,
   mini = false,
   block = false,
+  calm = false,
   className,
 }: {
   compact?: boolean;
@@ -27,14 +28,16 @@ export function InviteChip({
   mini?: boolean;
   /** A grid cell (the phone's Home box): the same rounded-rectangle shape and 46px height as the New case button beside it, the whole cell wide, text centred, no chevron. */
   block?: boolean;
+  /** No glow and no sheen (it keeps its gold): used while another button in the box is the glowing one. */
+  calm?: boolean;
   className?: string;
 }) {
   const { data, visible } = useInviteData();
   if (!visible || !data) return null;
-  return <ChipButton data={data} compact={compact} mini={mini} block={block} className={className} />;
+  return <ChipButton data={data} compact={compact} mini={mini} block={block} calm={calm} className={className} />;
 }
 
-function ChipButton({ data, compact, mini, block, className }: { data: ReferralDto; compact: boolean; mini: boolean; block: boolean; className?: string }) {
+function ChipButton({ data, compact, mini, block, calm, className }: { data: ReferralDto; compact: boolean; mini: boolean; block: boolean; calm: boolean; className?: string }) {
   const { t } = useTranslation();
   const { headline } = useInviteCopy(data);
   // Nothing in it for the inviter (the owner set 0): the plain title, never "get 0 free cases".
@@ -50,6 +53,7 @@ function ChipButton({ data, compact, mini, block, className }: { data: ReferralD
         onClick={openInviteDialog}
         className={cx(
           'invite-chip inline-flex max-w-full select-none items-center bg-grad-reward font-bold leading-snug text-on-reward shadow-sm',
+          calm && 'invite-chip-calm',
           // A grid cell: the global focus rule's pill radius is overridden so the ring follows the rounded rectangle.
           block
             ? 'min-h-[46px] w-full min-w-0 justify-center gap-1.5 rounded-xl px-2 py-1.5 text-center text-[14px] focus-visible:!rounded-xl'

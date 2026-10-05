@@ -561,9 +561,9 @@ const en = {
     reached: 'You reached {{name}}!', gift: 'A gift of {{credits}} is in your credits.',
     firstExport: 'Your first case is exported. Well done!', milestone: '{{count}} cases exported. Great work!',
   },
-  // The "Add cases" pop-up: Plan or Wallet. Plural forms follow the monthly case count.
+  // The "Recharge" pop-up (key addCases): Plan or Wallet. Plural forms follow the monthly case count.
   addCases: {
-    cta: 'Add cases', title: 'Add cases', subtitle: 'Choose how you want to get more cases.',
+    cta: 'Recharge', title: 'Recharge', subtitle: 'Choose how you want to get more cases.',
     badgeBest: 'Best value', badgeRecommended: 'Recommended',
     plan: {
       title: 'Plan',
@@ -579,7 +579,7 @@ const en = {
   hero: {
     label: 'Your cases', loading: 'Loading your cases', loadFailed: 'We could not load your plan. Check your connection and try again.',
     // The one balance row: the name, the big number, and a quiet line saying where it comes from (only the parts that apply, in the order they are used).
-    balance: { label: 'Case balance', cases_one: '{{count}} case', cases_other: '{{count}} cases', unlimited: 'Unlimited', none: 'No cases left' },
+    balance: { label: 'Case balance', cases_one: '{{count}} case', cases_other: '{{count}} cases', unlimited: 'Unlimited', none: 'No cases left', noneShort: 'None left' },
     detail: {
       trial: 'Free cases {{left}} of {{max}}', plan: 'Plan {{left}} of {{max}}', unlimited: 'Unlimited plan', pack: 'Extra cases {{count}}', credits: 'Credits {{count}}',
       ends: 'ends {{date}}', renews: 'renews {{date}}',

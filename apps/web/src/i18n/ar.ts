@@ -573,9 +573,9 @@ const ar = {
     reached: 'وصلت إلى {{name}}!', gift: 'هدية {{credits}} أُضيفت إلى رصيدك.',
     firstExport: 'تم تصدير أول حالة لك. أحسنت!', milestone: 'تم تصدير {{count}} حالة. عمل رائع!',
   },
-  // نافذة «إضافة حالات»: الباقة أو المحفظة. صيغ الجمع تتبع عدد الحالات الشهري.
+  // نافذة «اشحن الرصيد»: الباقة أو المحفظة. صيغ الجمع تتبع عدد الحالات الشهري.
   addCases: {
-    cta: 'إضافة حالات', title: 'إضافة حالات', subtitle: 'اختر الطريقة التي تفضّلها للحصول على حالات أكثر.',
+    cta: 'اشحن الرصيد', title: 'اشحن الرصيد', subtitle: 'اختر الطريقة التي تفضّلها للحصول على حالات أكثر.',
     badgeBest: 'الأوفر', badgeRecommended: 'موصى بها',
     plan: {
       title: 'الباقة',
@@ -595,7 +595,7 @@ const ar = {
     // The one balance row: the name, the big number, and a quiet line saying where it comes from (only the parts that apply, in the order they are used).
     balance: {
       label: 'رصيد الحالات', cases_zero: '{{count}} حالة', cases_one: 'حالة واحدة', cases_two: 'حالتان', cases_few: '{{count}} حالات', cases_many: '{{count}} حالة', cases_other: '{{count}} حالة',
-      unlimited: 'غير محدودة', none: 'لا حالات متبقية',
+      unlimited: 'غير محدودة', none: 'لا حالات متبقية', noneShort: 'لا شيء متبقٍ',
     },
     detail: {
       trial: 'حالات مجانية {{left}} من {{max}}', plan: 'الباقة {{left}} من {{max}}', unlimited: 'باقة غير محدودة', pack: 'حالات إضافية {{count}}', credits: 'الرصيد {{count}}',

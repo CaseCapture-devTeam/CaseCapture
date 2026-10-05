@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Gift, Plus, Ticket, TriangleAlert } from 'lucide-react';
+import { ChevronRight, Gift, Ticket, TriangleAlert, Zap } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { InviteDialogHost } from '@/features/referral/InviteDialogHost';
 import { openInviteDialog } from '@/features/referral/inviteDialogStore';
@@ -31,6 +31,26 @@ export function useDetailText(): (parts: DetailPart[]) => string {
   };
 }
 
+/**
+ * The gold lightning bolt of the Recharge buttons (the reward gold, `text-reward`, filled so it reads as a bolt at 16px). Decorative: the
+ * words next to it name the button. `className` adds sizing/visibility classes (a phone under 360px hides it to leave room for the words).
+ */
+export function RechargeIcon({ className }: { className?: string }) {
+  return <Zap data-testid="recharge-icon" className={cx('size-4 shrink-0 fill-current text-reward', className)} aria-hidden />;
+}
+
+/**
+ * The Recharge button's outline look (shared by the phone cell and the wide column): transparent, white text, a 1.5px white ring at 75%.
+ * When the balance is low (`low`) it gets a faint gold frame (1.5px gold at 85%), a light fill (white at 14%) and the soft gold glow
+ * (`recharge-glow` in index.css: a halo that breathes a few times, then rests; static under prefers-reduced-motion).
+ */
+export const rechargeClass = (low: boolean): string =>
+  cx(
+    'inline-flex w-full items-center justify-center rounded-xl text-center font-semibold leading-snug text-white ring-[1.5px] ring-inset',
+    'transition-[background-color,transform] duration-150 active:translate-y-px',
+    low ? 'recharge-glow bg-white/[0.14] ring-reward/85 hover:bg-white/20' : 'bg-transparent ring-white/75 hover:bg-white/10',
+  );
+
 /** The number's words: "12 cases", "Unlimited", "No cases left". */
 export function useBalanceValue(model: HeroModel): string {
   const { t } = useTranslation();
@@ -40,7 +60,7 @@ export function useBalanceValue(model: HeroModel): string {
 
 /**
  * On a phone (`compact`) it hands the parent's 2 x 2 grid TWO cells (a fragment, see `CasesHero`): the balance as plain text with no box, label and
- * number centred in the cell, and the "+ Add cases" OUTLINE button (hidden for an unlimited plan: nothing to add; the balance then spans both
+ * number centred in the cell, and the "Recharge" OUTLINE button (a gold bolt; gold frame and glow when low) (hidden for an unlimited plan: nothing to add; the balance then spans both
  * columns). Otherwise (outside the wide form) it is the big number the dentist can spend. The number is a button (with a small chevron, so it reads as tappable, and a 44px touch area) that opens the "Your case
  * balance" pop-up, which says where the cases come from (see `BalanceDetailsDialog`). The name "Case balance" is drawn small above the
  * number (icon + words; hidden from screen readers because the button's name already says it). The line that says where the number comes
@@ -51,9 +71,9 @@ export function useBalanceValue(model: HeroModel): string {
  * With `wide` (768px and wider) it is NOT a row and has NO box of its own: it hands the action column TWO groups (a fragment; the column is a
  * plain flex column that spreads its groups from top to bottom, see `CasesHero`): first the balance (the small name and the bigger number, centred in the column, still
  * the button that opens the pop-up; this one is the `hero-balance` group), then the way to get more cases. Normally a caption ("Get more
- * cases") over two equal buttons side by side: Add cases (white) and Invite with its prize under it (reward gold). When the balance is low
- * (`isLowBalance`) Invite moves ABOVE Add cases, takes the full width, glows softly and says "Invite a colleague, +2 free"; Add cases sits under it,
- * also full width. Without an `offer` (invites off, or the data is not there) Add cases takes the whole width and nothing talks about inviting. The prize
+ * cases") over two equal buttons side by side: Recharge (outline, gold bolt) and Invite with its prize under it (reward gold). When the balance is low
+ * (`isLowBalance`) Invite moves ABOVE Recharge, takes the full width, stays gold but does NOT glow (Recharge, with a gold frame, is the one glowing button) and says "Invite a colleague, +2 free"; Recharge sits under it,
+ * also full width. Without an `offer` (invites off, or the data is not there) Recharge takes the whole width and nothing talks about inviting. The prize
  * is always the owner's own number (`offer.credits`). It draws the invite pop-up (an `InviteDialogHost`) so its button always has one to open.
  */
 export function BalanceRow({
@@ -81,6 +101,8 @@ export function BalanceRow({
   const detail = useDetailText()(model.detail);
   const unlimited = model.total === 'unlimited';
   const value = useBalanceValue(model);
+  // The phone's half-width cell draws the short "None left" (the full sentence stays in the button's name, the live region, the pop-up and the notice).
+  const shown = compact && model.total !== 'unlimited' && model.total <= 0 ? t('hero.balance.noneShort') : value;
   const amber = model.totalTone !== 'normal';
   const empty = model.totalTone === 'empty';
   const next = t(`hero.nextUses.${model.next ?? 'none'}`);
@@ -130,7 +152,7 @@ export function BalanceRow({
           )}
         >
           {empty && <TriangleAlert className="size-[18px] shrink-0" aria-hidden />}
-          <span className={cx('min-w-0 break-words', (compact || wide) && 'text-center')}>{value}</span>
+          <span className={cx('min-w-0 break-words', (compact || wide) && 'text-center')}>{shown}</span>
         </span>
         <ChevronRight className="size-[18px] shrink-0 opacity-80 rtl:-scale-x-100" aria-hidden />
       </button>
@@ -164,7 +186,7 @@ export function BalanceRow({
     );
   }
 
-  // A phone: two cells of the box's 2 x 2 grid (the grid is the parent's, see `CasesHero`): the balance as plain centred text, and the Add cases
+  // A phone: two cells of the box's 2 x 2 grid (the grid is the parent's, see `CasesHero`): the balance as plain centred text, and the Recharge
   // outline button. An unlimited plan has nothing to add: the balance then spans both columns, still centred.
   return (
     <>
@@ -182,13 +204,11 @@ export function BalanceRow({
           type="button"
           data-testid="balance-add"
           data-style="outline"
+          data-low={isLowBalance(model) ? '' : undefined}
           onClick={onAdd}
-          className={cx(
-            'inline-flex min-h-[46px] w-full min-w-0 items-center justify-center gap-1 rounded-xl bg-transparent px-2 text-center text-[14px] font-semibold leading-snug text-white ring-[1.5px] ring-inset ring-white/75',
-            'transition-[background-color,transform] duration-150 hover:bg-white/10 active:translate-y-px',
-          )}
+          className={cx(rechargeClass(isLowBalance(model)), 'min-h-[46px] min-w-0 gap-1 px-2 text-[14px]')}
         >
-          <Plus className="size-4 shrink-0 max-[359px]:hidden" aria-hidden />
+          <RechargeIcon className="max-[359px]:hidden" />
           <span className="min-w-0">{t('addCases.cta')}</span>
         </button>
       )}
@@ -206,10 +226,12 @@ function CardActions({ unlimited, low, offer, onAdd }: { unlimited: boolean; low
     <button
       type="button"
       data-testid="balance-add"
+      data-style="outline"
+      data-low={low ? '' : undefined}
       onClick={onAdd}
-      className={cx('inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-[14px] font-semibold text-rail shadow-sm hover:bg-white/90', CARD_BUTTON)}
+      className={cx(rechargeClass(low), 'min-h-11 gap-1.5 px-3 text-[14px]')}
     >
-      <Plus className="size-4 shrink-0" aria-hidden />
+      <RechargeIcon />
       <span className="min-w-0">{t('addCases.cta')}</span>
     </button>
   );
@@ -226,7 +248,7 @@ function CardActions({ unlimited, low, offer, onAdd }: { unlimited: boolean; low
         data-low=""
         aria-haspopup="dialog"
         onClick={openInviteDialog}
-        className={cx('invite-chip inline-flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-xl bg-grad-reward px-3 py-2 text-center text-[14px] font-bold leading-snug text-on-reward shadow-sm hover:brightness-105 active:brightness-95', CARD_BUTTON)}
+        className={cx('invite-chip invite-chip-calm inline-flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-xl bg-grad-reward px-3 py-2 text-center text-[14px] font-bold leading-snug text-on-reward shadow-sm hover:brightness-105 active:brightness-95', CARD_BUTTON)}
       >
         <span className="invite-chip-shine" aria-hidden />
         <Gift className="relative size-4 shrink-0" aria-hidden />
