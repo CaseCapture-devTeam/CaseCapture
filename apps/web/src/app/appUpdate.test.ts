@@ -16,12 +16,18 @@ vi.mock('virtual:pwa-register', () => ({
 }));
 
 import {
+  BEHIND_CHECK_GAP_MS,
   CHECK_EVERY_MS,
+  CHECK_GUARD_MS,
   CHECK_THROTTLE_MS,
   DOWNLOAD_TIMEOUT_MS,
+  SNOOZE_MS,
   SWITCH_TIMEOUT_MS,
+  canSnooze,
+  noteServerBuild,
   pageActions,
   refreshApp,
+  setCurrentPath,
   startAppUpdate,
   useAppUpdate,
 } from './appUpdate';
@@ -88,12 +94,13 @@ beforeEach(() => {
   h.opts = null;
   reload = vi.fn();
   vi.spyOn(pageActions, 'reload').mockImplementation(reload as () => void);
-  useAppUpdate.setState({ ready: false, dismissed: false, applying: false, problem: null });
+  useAppUpdate.setState({ ready: false, snoozedUntil: 0, behind: false, serverBuild: null, snoozedBehindFor: null, applying: false, problem: null });
 });
 afterEach(() => {
   stop?.();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   Reflect.deleteProperty(navigator, 'serviceWorker');
   Reflect.deleteProperty(document, 'visibilityState');
 });
@@ -103,7 +110,7 @@ describe('app update: when the message shows', () => {
     await boot();
     expect(h.opts?.immediate).toBe(true);
     expect(typeof h.opts?.onNeedReload).toBe('function');
-    expect(state()).toMatchObject({ ready: false, dismissed: false, applying: false, problem: null });
+    expect(state()).toMatchObject({ ready: false, snoozedUntil: 0, applying: false, problem: null });
   });
 
   it('shows it when a version is really waiting', async () => {
@@ -132,7 +139,7 @@ describe('app update: when the message shows', () => {
     expect(state().ready).toBe(true);
     reg.waiting = null;
     h.opts!.onNeedRefresh!();
-    expect(state()).toMatchObject({ ready: false, dismissed: false });
+    expect(state()).toMatchObject({ ready: false, snoozedUntil: 0 });
   });
 
   it('shows it when an update finishes downloading (updatefound -> installed)', async () => {
@@ -146,25 +153,49 @@ describe('app update: when the message shows', () => {
     expect(state().ready).toBe(true);
   });
 
-  it('dismiss hides it, and the next report of a waiting version shows it again', async () => {
+  it('"Later" hides it for 10 minutes: a report of a waiting version inside that time does not bring it back', async () => {
     await boot();
     newVersionWaiting();
     h.opts!.onNeedRefresh!();
-    state().dismiss();
-    expect(state()).toMatchObject({ ready: true, dismissed: true });
+    expect(state().snooze()).toBe(true);
+    expect(state().snoozedUntil).toBe(Date.now() + SNOOZE_MS);
     h.opts!.onNeedRefresh!();
-    expect(state()).toMatchObject({ ready: true, dismissed: false });
+    expect(state().snoozedUntil).not.toBe(0);
+    expect(state().ready).toBe(true);
   });
 
-  it('after dismiss, a later check that finds a waiting version shows it again', async () => {
+  it('after "Later" runs out, the message returns by itself (the timer)', async () => {
     await boot();
     newVersionWaiting();
     h.opts!.onNeedRefresh!();
-    state().dismiss();
+    state().snooze();
+    await vi.advanceTimersByTimeAsync(SNOOZE_MS - 1);
+    expect(state().snoozedUntil).not.toBe(0);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(state().snoozedUntil).toBe(0);
+  });
+
+  it('after "Later" runs out, a check that finds a waiting version shows it again too (a paused timer)', async () => {
+    await boot();
+    newVersionWaiting();
+    h.opts!.onNeedRefresh!();
+    state().snooze();
+    // A phone that paused its timers: put the end time in the past by hand, then let the next check notice.
+    useAppUpdate.setState({ snoozedUntil: Date.now() - 1 });
     await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
     window.dispatchEvent(new Event('focus'));
     await settle();
-    expect(state().dismissed).toBe(false);
+    expect(state().snoozedUntil).toBe(0);
+  });
+
+  it('when the waiting version goes away, an old "Later" does not hold back the next one', async () => {
+    await boot();
+    reg.waiting = new FakeWorker('installed');
+    h.opts!.onNeedRefresh!();
+    state().snooze();
+    reg.waiting = null;
+    h.opts!.onNeedRefresh!();
+    expect(state()).toMatchObject({ ready: false, snoozedUntil: 0 });
   });
 
   it('a check that finds nothing new does not show the message', async () => {
@@ -357,12 +388,12 @@ describe('app update: when it checks', () => {
     expect(reg.update).toHaveBeenCalledTimes(1);
   });
 
-  it('two focus events within 5 minutes make one check; after 5 minutes another', async () => {
+  it('two focus events within 30 seconds make one check; after 30 seconds another', async () => {
     await boot();
     reg.update.mockClear();
     await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
     window.dispatchEvent(new Event('focus'));
-    await vi.advanceTimersByTimeAsync(60 * 1000);
+    await vi.advanceTimersByTimeAsync(10 * 1000);
     window.dispatchEvent(new Event('focus'));
     await settle();
     expect(reg.update).toHaveBeenCalledTimes(1);
@@ -400,7 +431,7 @@ describe('app update: when it checks', () => {
     expect(reg.update).toHaveBeenCalledTimes(1);
   });
 
-  it('checks every 30 minutes while the app stays open', async () => {
+  it('checks every 5 minutes while the app stays open', async () => {
     await boot();
     reg.update.mockClear();
     await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
@@ -434,5 +465,191 @@ describe('app update: when it checks', () => {
     const s = startAppUpdate();
     expect(h.opts).toBeNull();
     s();
+  });
+});
+
+describe('app update: looking sooner and more often', () => {
+  it('the numbers: 30 seconds between checks, every 5 minutes, a short burst guard, 10 minutes of Later', () => {
+    expect(CHECK_THROTTLE_MS).toBe(30 * 1000);
+    expect(CHECK_EVERY_MS).toBe(5 * 60 * 1000);
+    expect(CHECK_GUARD_MS).toBe(5 * 1000);
+    expect(BEHIND_CHECK_GAP_MS).toBe(20 * 1000);
+    expect(SNOOZE_MS).toBe(10 * 60 * 1000);
+  });
+
+  it('a check that FAILED does not use up the throttle: the next event (after the short guard) checks again', async () => {
+    await boot();
+    reg.update.mockClear();
+    await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
+    reg.update.mockRejectedValueOnce(new Error('offline'));
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    // Inside the 5-second guard: still one (a burst of events does not fire parallel checks).
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    // After it: the failed check cost nothing, so this one goes out although 30 seconds have not passed.
+    await vi.advanceTimersByTimeAsync(CHECK_GUARD_MS);
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(reg.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('a check that worked does use the throttle', async () => {
+    await boot();
+    reg.update.mockClear();
+    await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    await vi.advanceTimersByTimeAsync(CHECK_GUARD_MS + 1000);
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(reg.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('a burst of focus + visible + online makes one check', async () => {
+    await boot();
+    reg.update.mockClear();
+    await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    expect(reg.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('every route change checks (not only Home), at most once per 30 seconds', async () => {
+    await boot();
+    reg.update.mockClear();
+    await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
+    setCurrentPath('/cases');
+    await settle();
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    setCurrentPath(null);
+    await vi.advanceTimersByTimeAsync(10 * 1000);
+    setCurrentPath('/settings');
+    await settle();
+    expect(reg.update).toHaveBeenCalledTimes(1); // too soon
+    setCurrentPath(null);
+    await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
+    setCurrentPath('/cases/abc123def456/photos');
+    await settle();
+    expect(reg.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaving every page (null) does not check', async () => {
+    await boot();
+    setCurrentPath('/cases');
+    reg.update.mockClear();
+    await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
+    setCurrentPath(null);
+    await settle();
+    expect(reg.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('app update: the server says we are behind (noteServerBuild)', () => {
+  it('in development (no build id, or "dev") it does nothing at all', async () => {
+    await boot();
+    reg.update.mockClear();
+    noteServerBuild('b2');
+    vi.stubEnv('VITE_BUILD_ID', 'dev');
+    noteServerBuild('b2');
+    await settle();
+    expect(state().behind).toBe(false);
+    expect(reg.update).not.toHaveBeenCalled();
+  });
+
+  it('an empty, missing or "dev" answer from the server is ignored', async () => {
+    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    await boot();
+    reg.update.mockClear();
+    for (const v of [undefined, null, '', 'dev']) noteServerBuild(v);
+    await settle();
+    expect(state()).toMatchObject({ behind: false, serverBuild: null });
+    expect(reg.update).not.toHaveBeenCalled();
+  });
+
+  it('the same build clears "behind"', async () => {
+    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    await boot();
+    noteServerBuild('b2');
+    expect(state().behind).toBe(true);
+    noteServerBuild('b1');
+    expect(state()).toMatchObject({ behind: false, serverBuild: null });
+  });
+
+  it('a different build sets "behind" and checks at once, ignoring the 30-second throttle', async () => {
+    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    await boot();
+    expect(reg.update).toHaveBeenCalledTimes(1); // the check on start, a moment ago
+    newVersionWaiting();
+    reg.update.mockClear();
+    noteServerBuild('b2');
+    await settle();
+    expect(state()).toMatchObject({ behind: true, serverBuild: 'b2' });
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    expect(state().ready).toBe(true);
+  });
+
+  it('about the same build it checks once, then again only after 20 seconds (the poll calls every 20 s)', async () => {
+    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    await boot();
+    reg.update.mockClear();
+    noteServerBuild('b2');
+    noteServerBuild('b2');
+    await settle();
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS - 1000);
+    noteServerBuild('b2');
+    await settle();
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    noteServerBuild('b2');
+    await settle();
+    expect(reg.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('a build newer still is a new reason to check at once', async () => {
+    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    await boot();
+    reg.update.mockClear();
+    noteServerBuild('b2');
+    await settle();
+    noteServerBuild('b3');
+    await settle();
+    expect(state().serverBuild).toBe('b3');
+    expect(reg.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('when the updater has not started it only remembers (no check, no error)', () => {
+    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    expect(() => noteServerBuild('b2')).not.toThrow();
+    expect(state().behind).toBe(true);
+  });
+
+  it('while behind, "Later" works once per build; the next build gets one again', async () => {
+    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    await boot();
+    reg.waiting = new FakeWorker('installed');
+    h.opts!.onNeedRefresh!();
+    noteServerBuild('b2');
+    expect(canSnooze(state())).toBe(true);
+    expect(state().snooze()).toBe(true);
+    await vi.advanceTimersByTimeAsync(SNOOZE_MS + 1);
+    expect(state().snoozedUntil).toBe(0);
+    expect(canSnooze(state())).toBe(false);
+    expect(state().snooze()).toBe(false);
+    expect(state().snoozedUntil).toBe(0);
+    noteServerBuild('b3');
+    expect(canSnooze(state())).toBe(true);
+  });
+
+  it('when not behind, "Later" can be used again and again', async () => {
+    await boot();
+    expect(state().snooze()).toBe(true);
+    await vi.advanceTimersByTimeAsync(SNOOZE_MS + 1);
+    expect(state().snooze()).toBe(true);
   });
 });
