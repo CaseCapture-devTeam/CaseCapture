@@ -29,6 +29,7 @@ export function BarChart({
   lang,
   format,
   color = 'var(--chart-1)',
+  max: fixedMax,
   className,
 }: {
   items: BarItem[];
@@ -39,13 +40,16 @@ export function BarChart({
   format?: (value: number) => string;
   /** A CSS colour token. */
   color?: string;
+  /** What a full-length bar means (default: the biggest value). A percent chart passes 100 so 40 % is shown as 40 % of the width. */
+  max?: number;
   className?: string;
 }) {
   const { t } = useTranslation();
   const uid = useId();
   const fmt = format ?? ((n: number) => formatNumber(n, lang));
-  const max = Math.max(0, ...items.map((i) => i.value));
-  const empty = items.length === 0 || max === 0;
+  const biggest = Math.max(0, ...items.map((i) => i.value));
+  const max = fixedMax ?? biggest;
+  const empty = items.length === 0 || biggest === 0;
 
   if (empty) {
     return (
