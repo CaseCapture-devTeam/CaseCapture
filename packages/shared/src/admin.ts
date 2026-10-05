@@ -291,11 +291,24 @@ export interface TeamResponse {
   invites: StaffInviteDto[];
 }
 
+export interface SignupSourceCounts {
+  share: number;
+  file: number;
+}
+
 export interface AdminOverviewResponse {
   users: { total: number; new7: number; new30: number; active7: number; active30: number; paying: number };
   /** Piasters, approved payment requests grouped by the month they were approved (UTC). */
   revenue: { thisMonth: number; lastMonth: number };
-  conversion: { registered30: number; converted30: number; trialToPaid30d: number | null };
+  conversion: {
+    registered30: number;
+    converted30: number;
+    trialToPaid30d: number | null;
+    /** Dentists (role user) who registered in the last 30 days, by where they first met us ('share' = a shared case link, 'file' = an exported file). */
+    sources30: SignupSourceCounts;
+    /** The same, all time. */
+    sourcesTotal: SignupSourceCounts;
+  };
   pending: { requests: number };
   expiring7: { count: number };
   sync: { events24h: number };
