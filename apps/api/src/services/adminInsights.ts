@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import {
   DEFAULT_CREDITS_SETTINGS,
   DEFAULT_ENGAGEMENT_SETTINGS,
@@ -6,6 +6,7 @@ import {
   EXPORT_FORMATS,
   FEATURES,
   FUNNEL_STEP_IDS,
+  SIGNUP_SOURCE_IDS,
   OPPORTUNITY_IDS,
   classifyDevice,
   creditsSettingsSchema,
@@ -13,6 +14,8 @@ import {
   type AdminInsightsResponse,
   type DeviceType,
   type InsightRange,
+  type InsightsSignupSourceCounts,
+  type SignupSourceId,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { queryRows, selectBatch } from '../db/atomic.js';
@@ -65,6 +68,32 @@ const share = (part: number, whole: number): number | null => (whole > 0 ? Math.
 const monthKey = (ms: number): string => new Date(ms).toISOString().slice(0, 7);
 
 /**
+ * The funnel of the dentists who registered between `lo` and `hi` (both included): registered -> created a case -> exported -> paid
+ * (each step also did the ones before it). "Created / exported / paid" is read as of now, for the current and the previous period alike.
+ */
+const funnelSql = (lo: number, hi: number, dentist: SQL): SQL =>
+  sql`select
+        count(*) as registered,
+        coalesce(sum(case when f.has_case = 1 or f.has_export = 1 then 1 else 0 end), 0) as created_case,
+        coalesce(sum(case when f.has_export = 1 then 1 else 0 end), 0) as exported,
+        coalesce(sum(case when f.has_export = 1 and f.paid = 1 then 1 else 0 end), 0) as paid
+      from (
+        select ${hasCreatedCaseSql('u')} as has_case, ${hasExportedSql('u')} as has_export,
+          exists (select 1 from payment_requests r where r.user_id = u.id and r.status = 'approved') as paid
+        from users u where ${dentist} and u.created_at >= ${lo} and u.created_at <= ${hi}
+      ) f`;
+
+/** The funnel row as the four step counts, in the order of FUNNEL_STEP_IDS. */
+const funnelCounts = (row: Row | undefined): number[] => [num(row?.registered), num(row?.created_case), num(row?.exported), num(row?.paid)];
+
+type SourcePeriod = 'cur' | 'prev';
+const SOURCE_PERIODS: readonly SourcePeriod[] = ['cur', 'prev'];
+/** The sign-up sources select has one column per period and source (`cur_share` ... `prev_direct`). */
+const sourceColumn = (period: SourcePeriod, source: SignupSourceId) => `${period}_${source}`;
+const toSignupSources = (row: Row | undefined, period: SourcePeriod): InsightsSignupSourceCounts =>
+  Object.fromEntries(SIGNUP_SOURCE_IDS.map((id) => [id, num(row?.[sourceColumn(period, id)])])) as InsightsSignupSourceCounts;
+
+/**
  * Everything the Insights page shows, from accounts, payments and anonymous usage events only.
  * Two database calls: the settings, then ONE batch with all the aggregate selects and the visit-retention delete (see `selectBatch`).
  * "Dentists" = role 'user'. All times are UTC except the busiest-hours grid, which is read on Egypt's clock.
@@ -73,7 +102,7 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
   const settings = await readInsightSettings(db);
   const ctx: OpportunityContext = { now, ...settings };
   const since = now - range * DAY_MS;
-  /** The previous period of the same length (feature adoption and the share funnel compare against it). */
+  /** The previous period of the same length (feature adoption, the share funnel and the other period comparisons use it). */
   const prevSince = since - range * DAY_MS;
 
   // Retention: the last RETENTION_WEEKS signup weeks (ISO weeks, UTC).
@@ -86,20 +115,11 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
   const revenueStart = utcMonthStart(now, -(REVENUE_MONTHS - 1));
 
   const dentist = sql`u.role = 'user'`;
-  const [totals, funnel, cohortSizes, cohortActivity, revenue, specDentists, specCases, formats, features, hours, governorates, clinicTypes, devices, opportunities, shareNow, sharePrev] = await selectBatch(db, [
+  const [totals, funnel, cohortSizes, cohortActivity, revenue, specDentists, specCases, formats, features, hours, governorates, clinicTypes, devices, opportunities, shareNow, sharePrev, funnelPrev, activeRows, exportRows, sourceRows] = await selectBatch(db, [
     // 0 total dentists
     sql`select count(*) as n from users u where ${dentist}`,
     // 1 funnel: registered inside the range -> created a case -> exported -> paid (each step also did the ones before it)
-    sql`select
-        count(*) as registered,
-        coalesce(sum(case when f.has_case = 1 or f.has_export = 1 then 1 else 0 end), 0) as created_case,
-        coalesce(sum(case when f.has_export = 1 then 1 else 0 end), 0) as exported,
-        coalesce(sum(case when f.has_export = 1 and f.paid = 1 then 1 else 0 end), 0) as paid
-      from (
-        select ${hasCreatedCaseSql('u')} as has_case, ${hasExportedSql('u')} as has_export,
-          exists (select 1 from payment_requests r where r.user_id = u.id and r.status = 'approved') as paid
-        from users u where ${dentist} and u.created_at >= ${since} and u.created_at <= ${now}
-      ) f`,
+    funnelSql(since, now, dentist),
     // 2 retention: how many dentists signed up in each week
     sql`select ${week('u.created_at')} as cw, count(*) as n from users u where ${dentist} and u.created_at >= ${cohortStart} and u.created_at <= ${now} group by 1`,
     // 3 retention: dentists active (an event or their last sign-in) in each week after signing up
@@ -147,17 +167,44 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
     // 14 share-link funnel of outsiders: the range, 15 the previous range of the same length
     shareFunnelSql(since, now),
     shareFunnelSql(prevSince, since - 1),
+    // 16 the same funnel for the dentists who registered in the previous range of the same length
+    funnelSql(prevSince, since - 1, dentist),
+    // 17 active dentists in the range and in the previous range: their last sign-in or any usage event falls inside the period
+    sql`select
+          coalesce(sum(case when (u.last_login_at >= ${since} and u.last_login_at <= ${now})
+            or exists (select 1 from usage_events e where e.user_id = u.id and e.occurred_at >= ${since} and e.occurred_at <= ${now}) then 1 else 0 end), 0) as active,
+          coalesce(sum(case when (u.last_login_at >= ${prevSince} and u.last_login_at <= ${since - 1})
+            or exists (select 1 from usage_events e where e.user_id = u.id and e.occurred_at >= ${prevSince} and e.occurred_at <= ${since - 1}) then 1 else 0 end), 0) as prev_active
+        from users u where ${dentist}`,
+    // 18 cases exported (export events): the range and the previous range in one pass
+    sql`select
+          count(case when e.occurred_at >= ${since} then 1 end) as n,
+          count(case when e.occurred_at < ${since} then 1 end) as prev_n
+        from usage_events e join users u on u.id = e.user_id
+        where ${dentist} and e.type = 'case_exported' and e.occurred_at >= ${prevSince} and e.occurred_at <= ${now}`,
+    // 19 where the dentists who registered in the range / the previous range came from: a shared link, a received file, an invite, or none of these.
+    // One label per dentist (the first rule that fits), so the four always add up to the number registered.
+    sql`select ${sql.join(
+      SOURCE_PERIODS.flatMap((period) => SIGNUP_SOURCE_IDS.map((id) => sql.raw(`coalesce(sum(case when t.period = '${period}' and t.src = '${id}' then 1 else 0 end), 0) as ${sourceColumn(period, id)}`))),
+      sql`, `,
+    )}
+        from (
+          select case when u.created_at >= ${since} then 'cur' else 'prev' end as period,
+            case when u.signup_source = 'share' then 'share' when u.signup_source = 'file' then 'file' when u.referred_by is not null then 'invite' else 'direct' end as src
+          from users u where ${dentist} and u.created_at >= ${prevSince} and u.created_at <= ${now}
+        ) t`,
   ], [
     // Retention: anonymous visit rows are kept 180 days (a write in the same call, after the reads)
     purgeOldVisitsSql(now),
   ]);
 
   // ---- funnel
-  const f = funnel?.[0] ?? {};
-  const counts = [num(f.registered), num(f.created_case), num(f.exported), num(f.paid)];
+  const counts = funnelCounts(funnel?.[0]);
+  const prevCounts = funnelCounts(funnelPrev?.[0]);
   const funnelSteps = FUNNEL_STEP_IDS.map((id, i) => ({
     id,
     count: counts[i]!,
+    prevCount: prevCounts[i]!,
     ofPrevious: i === 0 ? null : share(counts[i]!, counts[i - 1]!),
     ofRegistered: share(counts[i]!, counts[0]!),
   }));
@@ -257,7 +304,9 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
       }).sort((a, b) => b.uses - a.uses || b.dentists - a.dentists || b.prevUses - a.prevUses || a.feature.localeCompare(b.feature)),
     },
     shareFunnel: { ...toShareFunnel(shareNow?.[0]), prev: toShareFunnel(sharePrev?.[0]) },
-    activity: { timezone: DEFAULT_TIMEZONE, total: grid.flat().reduce((a, b) => a + b, 0), grid },
+    activity: { timezone: DEFAULT_TIMEZONE, total: grid.flat().reduce((a, b) => a + b, 0), grid, activeDentists: num(activeRows?.[0]?.active), prevActiveDentists: num(activeRows?.[0]?.prev_active) },
+    exports: { count: num(exportRows?.[0]?.n), prevCount: num(exportRows?.[0]?.prev_n) },
+    signupSources: { ...toSignupSources(sourceRows?.[0], 'cur'), prev: toSignupSources(sourceRows?.[0], 'prev') },
     geography: { governorates: gov.items, governoratesUnknown: gov.unknown, clinicTypes: clinic.items, clinicTypesUnknown: clinic.unknown },
     devices: {
       dentists: everyone.size,

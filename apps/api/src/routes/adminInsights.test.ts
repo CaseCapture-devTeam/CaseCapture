@@ -51,10 +51,10 @@ describe('GET /v1/admin/insights', () => {
     it('range 30: 6 registered -> 3 created a case -> 2 exported -> 1 paid', async () => {
       const { funnel } = await fresh(30);
       expect(funnel.steps).toEqual([
-        { id: 'registered', count: 6, ofPrevious: null, ofRegistered: 1 },
-        { id: 'created_case', count: 3, ofPrevious: 0.5, ofRegistered: 0.5 },
-        { id: 'exported', count: 2, ofPrevious: 0.6667, ofRegistered: 0.3333 },
-        { id: 'paid', count: 1, ofPrevious: 0.5, ofRegistered: 0.1667 },
+        { id: 'registered', count: 6, prevCount: 0, ofPrevious: null, ofRegistered: 1 },
+        { id: 'created_case', count: 3, prevCount: 0, ofPrevious: 0.5, ofRegistered: 0.5 },
+        { id: 'exported', count: 2, prevCount: 0, ofPrevious: 0.6667, ofRegistered: 0.3333 },
+        { id: 'paid', count: 1, prevCount: 0, ofPrevious: 0.5, ofRegistered: 0.1667 },
       ]);
     });
 
@@ -64,6 +64,85 @@ describe('GET /v1/admin/insights', () => {
       expect(funnel.steps.map((s) => s.count)).toEqual([20, 17, 8, 2]);
       expect(funnel.steps.map((s) => s.ofPrevious)).toEqual([null, 0.85, 0.4706, 0.25]);
       expect(funnel.steps.map((s) => s.ofRegistered)).toEqual([1, 0.85, 0.4, 0.1]);
+    });
+  });
+
+  describe('funnel of the previous period', () => {
+    it('range 30 and 365: nobody registered in the period before (the oldest dentist signed up in May)', async () => {
+      for (const range of [30, 365]) {
+        const { funnel } = await fresh(range);
+        expect(funnel.steps.map((s) => s.prevCount), String(range)).toEqual([0, 0, 0, 0]);
+      }
+    });
+
+    it('range 90: the 14 dentists who registered 5 Apr - 4 Jul, as of now', async () => {
+      const { funnel } = await fresh(90);
+      // registered F G G2 G3 H H2 I J K L M P Q R = 14 (A..E and T are this period, staff S signed up before 5 Apr); all of them have a case
+      // (L through its counted case); exported = F L M P Q R = 6; of those only P paid (G, G2 and J paid without exporting)
+      expect(funnel.steps.map((s) => s.prevCount)).toEqual([14, 14, 6, 1]);
+      expect(funnel.steps.map((s) => s.count)).toEqual([6, 3, 2, 1]); // the current period is unchanged
+    });
+  });
+
+  describe('active dentists', () => {
+    it('range 30: signed in or sent an event in the last 30 days; nobody in the 30 before', async () => {
+      const { activity } = await fresh(30);
+      // A B C D (the new ones, minus E and T) + H H2 J (events) + P Q R (signed in 28 Sep) = 10; F (1 Aug) and L (2 Jul) are older; staff S does not count
+      expect(activity.activeDentists).toBe(10);
+      expect(activity.prevActiveDentists).toBe(0); // F signed in 1 Aug, two days before the previous period starts
+    });
+
+    it('range 90: F (signed in 1 Aug) joins; L (2 Jul) and H2 (an export on 5 Jun) were active in the 90 before', async () => {
+      const { activity } = await fresh(90);
+      expect(activity.activeDentists).toBe(11);
+      expect(activity.prevActiveDentists).toBe(2); // L by sign-in, H2 by an event only
+    });
+
+    it('range 365: L joins; F\'s events of March are in the period too; nobody in the year before', async () => {
+      const { activity } = await fresh(365);
+      expect(activity.activeDentists).toBe(12);
+      expect(activity.prevActiveDentists).toBe(0);
+    });
+  });
+
+  describe('cases exported', () => {
+    it('counts export events of dentists (staff excluded) in the period and in the period before', async () => {
+      // A 1 + H 11 + H2 10 + J 1 = 23 in the last 30 days; H2's 5 Jun export is the only one in the previous 90 days' window; F's March export only fits the year
+      expect((await fresh(30)).exports).toEqual({ count: 23, prevCount: 0 });
+      expect((await fresh(90)).exports).toEqual({ count: 23, prevCount: 1 });
+      expect((await fresh(365)).exports).toEqual({ count: 25, prevCount: 0 }); // + F in March + H2 on 5 Jun
+    });
+  });
+
+  describe('where new dentists came from', () => {
+    it('range 30 and 90: A and C came from a shared link (C also has an inviter, but the link wins), B from a file, D from an invite, E and T on their own', async () => {
+      for (const range of [30, 90]) {
+        const { signupSources } = await fresh(range);
+        expect(signupSources, String(range)).toMatchObject({ share: 2, file: 1, invite: 1, direct: 2 });
+      }
+    });
+
+    it('range 90 looks back at the 14 who registered before: F share, G file, G2 and H invited, the other ten direct', async () => {
+      expect((await fresh(90)).signupSources.prev).toEqual({ share: 1, file: 1, invite: 2, direct: 10 });
+    });
+
+    it('range 30 and 365 have nobody in the previous period', async () => {
+      expect((await fresh(30)).signupSources.prev).toEqual({ share: 0, file: 0, invite: 0, direct: 0 });
+      expect((await fresh(365)).signupSources.prev).toEqual({ share: 0, file: 0, invite: 0, direct: 0 });
+    });
+
+    it('range 365: all 20 dentists - share A C F, file B G, invite D G2 H, the other twelve direct (staff S is not counted)', async () => {
+      const { signupSources } = await fresh(365);
+      expect(signupSources).toMatchObject({ share: 3, file: 2, invite: 3, direct: 12 });
+    });
+
+    it('the four always add up to the number registered, in both periods, at every range', async () => {
+      for (const range of [30, 90, 365]) {
+        const { signupSources: s, funnel } = await fresh(range);
+        const total = (c: { share: number; file: number; invite: number; direct: number }) => c.share + c.file + c.invite + c.direct;
+        expect(total(s), `range ${range}`).toBe(funnel.steps[0]!.count);
+        expect(total(s.prev), `range ${range} before`).toBe(funnel.steps[0]!.prevCount);
+      }
     });
   });
 
@@ -142,7 +221,7 @@ describe('GET /v1/admin/insights', () => {
       ]);
       expect((await fresh(365)).formats).toEqual([
         { format: 'pptx', exports: 13 },
-        { format: 'pdf', exports: 12 }, // + F in March
+        { format: 'pdf', exports: 13 }, // + F in March + H2 on 5 Jun
         { format: 'html', exports: 1 },
       ]);
     });
@@ -178,7 +257,8 @@ describe('GET /v1/admin/insights', () => {
 
     it('range 365: March events use Egypt\'s winter clock (UTC+2), so 22:30 UTC Sunday is 00:30 Monday', async () => {
       const body = await fresh(365);
-      expect(body.activity.total).toBe(26);
+      expect(body.activity.total).toBe(27); // 26 + H2's export of Friday 5 Jun 10:00 UTC
+      expect(cell(body, 4, 13)).toBe(1); // ...which is Friday 13:00 in Cairo
       expect(cell(body, 0, 0)).toBe(2);
       expect(cell(body, 6, 0)).toBe(0);
     });
@@ -297,8 +377,8 @@ describe('GET /v1/admin/insights', () => {
 
   describe('cache', () => {
     it('serves the same answer for 10 minutes, then computes again; ranges are cached separately', async () => {
-      await ctx.cache.delete('insights:v1:30');
-      await ctx.cache.delete('insights:v1:90');
+      await ctx.cache.delete('insights:v2:30');
+      await ctx.cache.delete('insights:v2:90');
       const first = await read('/v1/admin/insights?range=30');
       expect(first.fromCache).toBe(false);
 
@@ -321,7 +401,7 @@ describe('GET /v1/admin/insights', () => {
 
     it('?refresh=1 skips the cache and replaces what is stored', async () => {
       ctx.setNow(NOW);
-      await ctx.cache.delete('insights:v1:30');
+      await ctx.cache.delete('insights:v2:30');
       const before = await read('/v1/admin/insights?range=30');
       expect(before.totals.dentists).toBe(20);
 
@@ -341,10 +421,10 @@ describe('GET /v1/admin/insights', () => {
     });
 
     it('a damaged cached copy is simply recomputed', async () => {
-      await ctx.cache.put('insights:v1:30', '{not json', 600);
+      await ctx.cache.put('insights:v2:30', '{not json', 600);
       const res = await read('/v1/admin/insights?range=30');
       expect(res.fromCache).toBe(false);
-      await ctx.cache.put('insights:v1:30', JSON.stringify({ range: 30 }), 600);
+      await ctx.cache.put('insights:v2:30', JSON.stringify({ range: 30 }), 600);
       expect((await read('/v1/admin/insights?range=30')).fromCache).toBe(false);
     });
   });

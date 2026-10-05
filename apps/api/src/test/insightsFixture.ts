@@ -95,6 +95,17 @@ export async function seedInsightsFixture(db: Db): Promise<FixtureIds> {
   await person('P', { createdAt: at(6, 16), lastLoginAt: at(9, 28, 8), walletBalance: 5000 });
   await person('Q', { createdAt: at(6, 17), lastLoginAt: at(9, 28, 8), trialLimitOverride: 5 });
   await person('R', { createdAt: at(6, 18), lastLoginAt: at(9, 28, 8), trialLimitOverride: 1 });
+  // Where people first met us (the "signup sources" of Insights). Set on people who already exist, so no other count changes.
+  // K is the inviter of the three "invite" dentists; nobody else is invited by anybody. Source beats invite: C came from a shared link AND has an inviter.
+  const source = (key: FixtureKey, values: { signupSource?: 'share' | 'file'; referredBy?: string }) => db.update(users).set(values).where(eq(users.id, ids[key]));
+  await source('A', { signupSource: 'share' });
+  await source('B', { signupSource: 'file' });
+  await source('C', { signupSource: 'share', referredBy: ids.K });
+  await source('D', { referredBy: ids.K });
+  await source('F', { signupSource: 'share' });
+  await source('G', { signupSource: 'file' });
+  await source('G2', { referredBy: ids.K });
+  await source('H', { referredBy: ids.K });
   // A staff member: nothing of theirs may ever appear in any number
   await person('S', { createdAt: at(4, 1), role: 'viewer', mainSpecialty: 'ortho', governorate: 'cairo', clinicType: 'private' });
 
@@ -122,6 +133,9 @@ export async function seedInsightsFixture(db: Db): Promise<FixtureIds> {
   created('F', at(3, 1, 22, 30), 'endo'); // Sunday 22:30 UTC -> Monday 00:30
   exported('F', at(3, 1, 22, 45), ['pdf'], 'endo');
   feature('F', at(3, 1, 22, 50), 'ocr');
+  // H2 exported once in the PREVIOUS 90-day period (5 Jun is between 5 Apr and 4 Jul): the only export and the only event-only activity there.
+  // Only the 365-day range also sees it as a normal event (one more pdf and one more cell: Friday 13:00 in Cairo).
+  exported('H2', at(6, 5, 10), ['pdf']);
   // Staff: excluded everywhere
   created('S', at(9, 21, 10));
   exported('S', at(9, 21, 10, 30), ['html']);

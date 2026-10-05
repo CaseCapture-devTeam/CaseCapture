@@ -29,6 +29,13 @@ describe('Insights on the Cloudflare D1 path', () => {
     expect(viaD1).toEqual(viaLibsql);
     expect(viaD1.totals.dentists).toBe(20);
     expect(viaD1.opportunities.map((o) => o.count)).toEqual([2, 1, 1, 2, 2, 2]);
+    // The new period comparisons ride in the same batch (range 90: 6 registered now, 14 in the 90 days before)
+    expect(viaD1).toMatchObject({
+      funnel: { steps: [{ id: 'registered', count: 6, prevCount: 14 }, { prevCount: 14 }, { prevCount: 6 }, { prevCount: 1 }] },
+      activity: { activeDentists: 11, prevActiveDentists: 2 },
+      exports: { count: 23, prevCount: 1 },
+      signupSources: { share: 2, file: 1, invite: 1, direct: 2, prev: { share: 1, file: 1, invite: 2, direct: 10 } },
+    });
     // Cloudflare's free plan allows about 50 D1 calls per request (a whole batch is one call)
     expect(meter.calls).toBe(2);
     client.close();

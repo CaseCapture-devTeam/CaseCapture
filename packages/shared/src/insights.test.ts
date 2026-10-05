@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEVICE_TYPES, FEATURES, INSIGHT_RANGES, OPPORTUNITY_IDS, adminInsightsResponseSchema, shareFunnelSchema, classifyDevice, insightsQuerySchema, isOpportunityId } from './index.js';
+import { EXPORT_FORMATS, FUNNEL_STEP_IDS, DEVICE_TYPES, FEATURES, INSIGHT_RANGES, OPPORTUNITY_IDS, adminInsightsResponseSchema, shareFunnelSchema, classifyDevice, insightsQuerySchema, isOpportunityId } from './index.js';
 
 const UA = {
   iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
@@ -47,6 +47,42 @@ describe('insights request and ids', () => {
 
   it('the response schema is exported', () => {
     expect(adminInsightsResponseSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('parses a full answer and refuses one without the previous funnel, the exports or the sign-up sources', () => {
+    const scroll = { under25: 0, under50: 0, under75: 0, over75: 0 };
+    const funnel = { linksCreated: 0, linksOpened: 0, visits: 0, uniqueVisitors: 0, medianSeconds: 0, scrollBuckets: scroll, ctaSignup: 0, ctaLogin: 0, signedUp: 0, firstCase: 0, paid: 0 };
+    const sources = { share: 2, file: 1, invite: 1, direct: 2 };
+    const full = {
+      range: 30,
+      computedAt: '2026-10-02T12:00:00.000Z',
+      fromCache: false,
+      totals: { dentists: 20 },
+      funnel: { steps: FUNNEL_STEP_IDS.map((id, i) => ({ id, count: 6 - i, prevCount: 5 - i, ofPrevious: i === 0 ? null : 0.5, ofRegistered: 0.5 })) },
+      retention: { weeks: 12, cohorts: [] },
+      revenue: { months: [], totals: { plan: 0, topup: 0, pack: 0, total: 0 } },
+      specialties: { items: [], dentistsWithoutSpecialty: 0 },
+      formats: EXPORT_FORMATS.map((format) => ({ format, exports: 1 })),
+      features: [],
+      featureAdoption: { items: [] },
+      shareFunnel: { ...funnel, prev: funnel },
+      activity: { timezone: 'Africa/Cairo', total: 0, grid: [], activeDentists: 10, prevActiveDentists: 0 },
+      exports: { count: 23, prevCount: 0 },
+      signupSources: { ...sources, prev: { share: 0, file: 0, invite: 0, direct: 0 } },
+      geography: { governorates: [], governoratesUnknown: 0, clinicTypes: [], clinicTypesUnknown: 0 },
+      devices: { dentists: 0, items: [] },
+      opportunities: [],
+    };
+    expect(adminInsightsResponseSchema.safeParse(full).success).toBe(true);
+
+    const withoutPrevCount = { ...full, funnel: { steps: full.funnel.steps.map(({ prevCount: _drop, ...rest }) => rest) } };
+    expect(adminInsightsResponseSchema.safeParse(withoutPrevCount).success).toBe(false);
+    const { exports: _exports, ...withoutExports } = full;
+    expect(adminInsightsResponseSchema.safeParse(withoutExports).success).toBe(false);
+    const { signupSources: _sources, ...withoutSources } = full;
+    expect(adminInsightsResponseSchema.safeParse(withoutSources).success).toBe(false);
+    expect(adminInsightsResponseSchema.safeParse({ ...full, signupSources: sources }).success).toBe(false); // the previous period is required too
+    expect(adminInsightsResponseSchema.safeParse({ ...full, activity: { timezone: 'Africa/Cairo', total: 0, grid: [] } }).success).toBe(false);
   });
 
   it('describes the share funnel and the feature adoption (with the previous range)', () => {

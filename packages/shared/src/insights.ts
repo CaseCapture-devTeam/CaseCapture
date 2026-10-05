@@ -67,6 +67,9 @@ const piasters = z.number().int().nonnegative();
 const share = z.number().min(0).nullable();
 
 export const FUNNEL_STEP_IDS = ['registered', 'created_case', 'exported', 'paid'] as const;
+/** Where a new dentist first met us, in the order the page lists them. Each dentist has exactly one (the first rule that fits). */
+export const SIGNUP_SOURCE_IDS = ['share', 'file', 'invite', 'direct'] as const;
+export type SignupSourceId = (typeof SIGNUP_SOURCE_IDS)[number];
 export const EXPORT_FORMATS = ['pptx', 'pdf', 'html'] as const;
 
 /**
@@ -98,6 +101,13 @@ export const shareFunnelSchema = z.object({
 });
 export type ShareFunnel = z.infer<typeof shareFunnelSchema>;
 
+/**
+ * Dentists who registered in one period, by where they came from: `share` = opened a shared case link, `file` = received an exported file,
+ * `invite` = joined with another dentist's invite code (and neither of the two above), `direct` = none of these. The four add up to the number registered.
+ */
+export const signupSourceCountsSchema = z.object({ share: count, file: count, invite: count, direct: count });
+export type InsightsSignupSourceCounts = z.infer<typeof signupSourceCountsSchema>;
+
 export const adminInsightsResponseSchema = z.object({
   range: z.union([z.literal(30), z.literal(90), z.literal(365)]),
   /** ISO time the numbers were computed (the page says "Updated N min ago" from this). */
@@ -112,6 +122,8 @@ export const adminInsightsResponseSchema = z.object({
       z.object({
         id: z.enum(FUNNEL_STEP_IDS),
         count,
+        /** The same step for the dentists who registered in the previous period of the same length (the `range` days before this one), as of now. */
+        prevCount: count,
         /** Share of the step before (null for the first step or when that step is 0). 0..1 */
         ofPrevious: share,
         /** Share of everyone who registered (null when nobody registered). 0..1 */
@@ -159,7 +171,19 @@ export const adminInsightsResponseSchema = z.object({
     timezone: z.string(),
     total: count,
     grid: z.array(z.array(count)),
+    /**
+     * Dentists active inside the range (their last sign-in or any usage event falls in it) and inside the previous range of the same length.
+     * Only the LAST sign-in is kept, so the previous number under-counts dentists who signed in again later; that is accepted.
+     */
+    activeDentists: count,
+    prevActiveDentists: count,
   }),
+
+  /** Cases exported (export events) inside the range and inside the previous range of the same length. */
+  exports: z.object({ count, prevCount: count }),
+
+  /** Where the dentists who registered inside the range came from; `prev` is the same for the previous range. Each set adds up to that period's registered dentists (funnel step 1). */
+  signupSources: signupSourceCountsSchema.extend({ prev: signupSourceCountsSchema }),
 
   /** All dentists by where they practise; `unknown` = did not say. */
   geography: z.object({
