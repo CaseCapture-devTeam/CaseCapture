@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SignJWT, importJWK, type JWK } from 'jose';
 import type { AppConfigResponse, LicenceClaims } from '@casecapture/shared';
-import { DEFAULT_ENGAGEMENT_SETTINGS, DEFAULT_GLOBAL_FEATURES, DEFAULT_SUPPORT_CHAT } from '@casecapture/shared';
+import { DEFAULT_ENGAGEMENT_SETTINGS, DEFAULT_GLOBAL_FEATURES, DEFAULT_SUPPORT_CHAT, PULSE_DEFAULT_MS } from '@casecapture/shared';
 
 /**
  * What the app needs from the server to count as "signed in", built from the shared types. The licence card is signed with the
@@ -71,6 +71,7 @@ export function appConfig(): AppConfigResponse {
     legalVersion: 1,
     globalFeatures: DEFAULT_GLOBAL_FEATURES,
     engagement: DEFAULT_ENGAGEMENT_SETTINGS,
+    pulseEveryMs: PULSE_DEFAULT_MS,
     driveClientId: null,
   };
 }

@@ -1,4 +1,4 @@
-import { PREF_KEYS, prefValueSchema, type PrefKey, type Prefs, type PrefsLogo } from '@casecapture/shared';
+import { prefValueSchema, type PrefKey, type Prefs, type PrefsLogo } from '@casecapture/shared';
 import i18n, { langChosenAt, setLang, type Lang } from '@/i18n';
 import { kvGet, kvSet } from '@/storage/db';
 import { useSettings, type AppSettings } from '@/app/stores';
@@ -10,6 +10,7 @@ import {
   changesToPush,
   dirtyTimes,
   emptyMeta,
+  HANDLED_PREF_KEYS,
   hasDirty,
   markDirty,
   markLogoDirty,
@@ -277,7 +278,7 @@ function noteChange(r: Running, key: PrefKey) {
 /** The dentist changed a preference that is not kept in the settings store (tooth numbering). Safe to call at any time. */
 export function notePrefChange(key: PrefKey): void {
   if (!running || applying) return;
-  if (!(PREF_KEYS as readonly string[]).includes(key)) return;
+  if (!(HANDLED_PREF_KEYS as readonly string[]).includes(key)) return;
   noteChange(running, key);
 }
 
