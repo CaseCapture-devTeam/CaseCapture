@@ -31,11 +31,13 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
   driveSyncMode: { good: ['standard', 'faster'], bad: ['fast', 'Standard', '', true, null] },
   lang: { good: ['en', 'ar'], bad: ['fr', 'EN', '', null, 1] },
   toothNumbering: { good: ['FDI', 'Universal', 'Palmer'], bad: ['fdi', 'ISO', '', null, 11] },
+  theme: { good: ['light', 'dark', 'system'], bad: ['Dark', 'auto', '', null, true, 1] },
+  profilePromptAt: { good: [0, 1_700_000_000_000], bad: [-1, 1.5, '0', null, true, undefined] },
 };
 
 describe('the preference allow-list', () => {
-  it('lists exactly the twelve keys', () => {
-    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'onboarded', 'recentSpecialties', 'showMadeWith', 'toothNumbering']);
+  it('lists exactly the fourteen keys', () => {
+    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'theme', 'toothNumbering']);
     expect(Object.keys(CASES).sort()).toEqual([...PREF_KEYS].sort());
     for (const key of PREF_KEYS) expect(isPrefKey(key)).toBe(true);
     for (const key of ['logoDataUrl', 'password', '__proto__', 'constructor', 'toString', '']) expect(isPrefKey(key), key).toBe(false);
@@ -130,6 +132,21 @@ describe('PrefsAnswer', () => {
     const parsed = prefsAnswerSchema.safeParse({ prefs: { addedLater: { value: ['x'], at: 1 }, lang: { value: 'ar', at: 5 } }, logo: null, serverTime: 1 });
     expect(parsed.success).toBe(true);
     expect(parsed.success && parsed.data.prefs).toEqual({ lang: { value: 'ar', at: 5 } });
+  });
+
+  it('carries the library fingerprint like the logo, and reads a server that does not send it as "none"', () => {
+    const withLibrary = prefsAnswerSchema.safeParse({ prefs: {}, logo: null, library: { sha256: sha, size: 900, at: 3 }, serverTime: 1 });
+    expect(withLibrary.success && withLibrary.data.library).toEqual({ sha256: sha, size: 900, at: 3 });
+    const without = prefsAnswerSchema.safeParse({ prefs: {}, logo: null, serverTime: 1 });
+    expect(without.success && without.data.library).toBeNull();
+    expect(prefsAnswerSchema.safeParse({ prefs: {}, logo: null, library: { sha256: 'nothex', size: 1, at: 1 }, serverTime: 1 }).success).toBe(false);
+  });
+
+  it('carries theme and profilePromptAt like any other key', () => {
+    expect(prefsAnswerSchema.safeParse({ prefs: { theme: { value: 'dark', at: 5 }, profilePromptAt: { value: 1_790_000_000_000, at: 6 } }, logo: null, serverTime: 1 }).success).toBe(true);
+    expect(prefsAnswerSchema.safeParse({ prefs: { theme: { value: 'blue', at: 5 } }, logo: null, serverTime: 1 }).success).toBe(false);
+    expect(prefsChangeSchema.safeParse({ key: 'profilePromptAt', value: 5 }).success).toBe(true);
+    expect(prefsChangeSchema.safeParse({ key: 'profilePromptAt', value: -5 }).success).toBe(false);
   });
 
   it('refuses wrong value shapes and a malformed logo fingerprint', () => {
