@@ -28,12 +28,12 @@ const en = {
   s8Title: 'Pick a style, one tap to export',
   s8Body: 'PowerPoint, PDF and a web page, with your name and your logo.',
   s9Title: 'Present it and share it',
-  s9Body: 'Show it on the big screen or share it in a tap. Your patients’ photos stay on your device.',
+  s9Body: 'Show it on the big screen or share it in a tap. Your patients’ photos stay on your device, unless you share a link to a case: then an encrypted copy that we cannot read is kept until the link dies or you remove it.',
 
   // The call to action after the last scene.
   finaleTitle: 'Ready when you are',
   finaleBodyIn: 'Start a new case. Your first one takes about two minutes.',
-  finaleBodyOut: 'Free to start. Your patients’ photos stay on your device.',
+  finaleBodyOut: 'Free to start. Your patients’ photos stay on your device (a shared link keeps only an encrypted copy that we cannot read).',
   startCase: 'Start your first case',
   register: 'Create a free account',
   login: 'Log in',
@@ -121,11 +121,11 @@ const ar: typeof en = {
   s8Title: 'اختر تصميمًا ثم صدّر بنقرة',
   s8Body: 'باوربوينت وPDF وصفحة ويب، باسمك وشعارك.',
   s9Title: 'اعرضها وشاركها',
-  s9Body: 'اعرضها على الشاشة الكبيرة أو شاركها بلمسة. وتبقى صور مرضاك على جهازك.',
+  s9Body: 'اعرضها على الشاشة الكبيرة أو شاركها بلمسة. وتبقى صور مرضاك على جهازك، إلا إذا شاركت رابطًا لحالة: حينها تُحفظ نسخة مشفّرة لا يمكننا قراءتها حتى ينتهي الرابط أو تحذفه.',
 
   finaleTitle: 'جاهز متى شئت',
   finaleBodyIn: 'ابدأ حالة جديدة. أول حالة تستغرق نحو دقيقتين.',
-  finaleBodyOut: 'ابدأ مجانًا. وتبقى صور مرضاك على جهازك.',
+  finaleBodyOut: 'ابدأ مجانًا. وتبقى صور مرضاك على جهازك (والرابط المُشارَك يحفظ نسخة مشفّرة فقط لا يمكننا قراءتها).',
   startCase: 'ابدأ حالتك الأولى',
   register: 'أنشئ حسابًا مجانيًا',
   login: 'تسجيل الدخول',

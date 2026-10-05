@@ -20,9 +20,10 @@ background**. Master plan: see `docs/PLAN.md`.
 5. **Ask with pop-up choices.** Whenever the owner's answer is needed, use the AskUserQuestion pop-up with clear
    options (recommended first) — never open-ended questions in plain text.
 6. **Usage limit.** Check usage regularly and stop at a clean point before 80% of the 5-hour limit.
-7. **Privacy principle.** Patient data (names, photos, clinical notes) never goes to our server — only to the
+7. **Privacy principle.** Patient data (names, photos, clinical notes) never goes to our server in readable form — only to the
    dentist's device and their own backup provider (Google Drive). The server stores accounts, subscriptions,
-   payments and anonymous usage stats only.
+   payments and anonymous usage stats only. The one exception is "Share a link": it keeps an **encrypted** copy of the shared
+   case page that we cannot read (the key is only in the link) until the link dies or the dentist removes it.
 
 ## Stack
 

@@ -23,7 +23,7 @@ CaseCapture turns a dentist's case photos and clinical notes into a polished Pow
 
 **Key principle you confirmed:**
 
-- Patient data (names, photos, clinical notes) stays on the dentist's device, plus their own Google Drive if they connect it.
+- Patient data (names, photos, clinical notes) stays on the dentist's device, plus their own Google Drive if they connect it. The one exception is a link the dentist chooses to share: it keeps an encrypted copy of that case page on our server, which we cannot read (the key is only in the link), until the link dies or the dentist removes it.
 - Our server only holds dentist accounts, subscriptions, payments and anonymous usage stats: which specialties, how many cases, which formats.
 - That is enough to run the business and the marketing without holding medical data.
 
@@ -47,8 +47,8 @@ I'll also write these rules into `CLAUDE.md` in the repo, so every future sessio
 
 | Topic                                  | Decision                                                                                                                                                                                                                                                      | Why                                                                                                                 |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Where patient data lives               | Dentist's device (browser database). Optional backup to their Google Drive. More providers later (OneDrive, Dropbox) through one "backup provider" plug.                                                                                                      | Privacy and trust. No medical data on our server, so less legal risk and lower storage cost.                        |
-| What our server stores                 | Dentist accounts, plans, subscriptions, payment requests and receipts, notifications, anonymous usage events and case "fingerprints": specialty, dates, exported yes/no, formats, photo count.                                                                | Enough for billing, admin control and marketing insights.                                                           |
+| Where patient data lives               | Dentist's device (browser database). Optional backup to their Google Drive. More providers later (OneDrive, Dropbox) through one "backup provider" plug.                                                                                                      | Privacy and trust. No readable medical data on our server (only an encrypted copy of a case the dentist shares by link), so less legal risk and lower storage cost.                        |
+| What our server stores                 | Dentist accounts, plans, subscriptions, payment requests and receipts, notifications, anonymous usage events and case "fingerprints": specialty, dates, exported yes/no, formats, photo count, plus encrypted copies of case pages shared by link (we cannot read them; they are deleted 24 hours after first open, 7 days if never opened, or when the dentist removes them).                                                                | Enough for billing, admin control and marketing insights.                                                           |
 | Frontend                               | React + TypeScript installable web app (PWA) that works offline. This is the one already in progress.                                                                                                                                                         | Fast, one codebase for desktop, tablet and phone, and easy to turn into a mobile app.                               |
 | Backend                                | **Node.js + TypeScript API** using the Hono framework, **PostgreSQL** database, Drizzle for database migrations, Zod for input validation. The validation rules are shared with the frontend.                                                                 | Industry-standard and portable: the same code runs on your PC today, a free cloud tier tomorrow, and Contabo later. |
 | Hosting now                            | You haven't bought a server, so we build and test **fully on your PC**. No Docker needed: the database runs embedded (PGlite) in development.                                                                                                                 | No cost until you're ready.                                                                                         |
@@ -107,7 +107,7 @@ The product is a specialist case-presentation tool:
   - Nightly backups with restore tested.
 - **Reliability:** health checks, error tracking (Sentry, free tier), uptime monitor and structured logs.
 - **Quality:** unit, API and end-to-end tests; CI on every branch; preview builds.
-- **Legal and trust:** Terms and Privacy pages in Arabic and English, and a clear statement that patient data stays on the device.
+- **Legal and trust:** Terms and Privacy pages in Arabic and English, and a clear statement that patient data stays on the device, except for the encrypted copy of a case the dentist shares by link (we cannot read it; it is deleted when the link dies or is removed).
 - **Operations:** one-command deploy to Contabo, environment secrets kept out of git, and a written runbook for you.
 
 ---
@@ -123,7 +123,7 @@ The product is a specialist case-presentation tool:
 │  • Backup providers: Google Drive (+ more later)           │        │  • usage events & stats   usage_events, ...    │
 │  • Licence card = signed plan/limits for offline checks    │        │  • admin API + audit      Receipts → R2        │
 └───────────────────────────────────────────────────────────┘        └───────────────────────────────────────────────┘
-        Patient data NEVER leaves the device (except to the dentist's own Drive or exported files)
+        Patient data never leaves the device readable (except to the dentist's own Drive, exported files, or an encrypted shared link we cannot read)
 ```
 
 **Repo layout:**
