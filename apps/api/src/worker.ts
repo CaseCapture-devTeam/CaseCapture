@@ -19,6 +19,8 @@ export interface Env {
   /** Google Drive backup: the public OAuth client id (a var) and its secret (`wrangler secret put GOOGLE_CLIENT_SECRET`). Both optional. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** The id of this deployment ("<git sha>-<time>"), put there by scripts/deploy.mjs (`wrangler deploy --var BUILD_ID:...`). The pulse tells every open app. */
+  BUILD_ID?: string;
   [setting: string]: unknown;
 }
 

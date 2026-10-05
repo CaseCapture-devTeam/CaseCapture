@@ -273,3 +273,20 @@ describe('showMadeWith (the "Made with CaseCapture" line in exported files)', ()
     expect(adoptChangesSomething(freshDevice, { showMadeWith: true })).toBe(false);
   });
 });
+
+describe('a preference this device does not handle yet (theme, profilePromptAt)', () => {
+  it('is ignored when the account has it: nothing is adopted and no note is kept', () => {
+    const plan = planPull(freshDevice, emptyMeta(), server({ theme: { value: 'dark', at: 500 }, profilePromptAt: { value: 5, at: 600 }, doctor: { value: 'Dr Mona', at: 700 } }), NOW);
+    expect(plan.adopt).toEqual({ doctor: 'Dr Mona' });
+    expect(Object.keys(plan.meta.keys)).toEqual(['doctor']);
+    expect(plan.push).toEqual([]);
+  });
+
+  it('is never pushed, even if a value sits on this device or the key was marked as changed', () => {
+    const local = { ...freshDevice, theme: 'dark', profilePromptAt: 5 } as LocalPrefs;
+    expect(planPull(local, emptyMeta(), server({}), NOW).push).toEqual([]);
+    const meta = markDirty(markDirty(emptyMeta(), 'theme', NOW), 'profilePromptAt', NOW);
+    expect(changesToPush(meta, local, NOW)).toEqual([]);
+    expect(planPull(local, meta, server({}), NOW).push).toEqual([]);
+  });
+});

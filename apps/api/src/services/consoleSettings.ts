@@ -3,6 +3,7 @@ import {
   DEFAULT_CREDITS_SETTINGS,
   DEFAULT_ENGAGEMENT_SETTINGS,
   DEFAULT_GLOBAL_FEATURES,
+  DEFAULT_PULSE_EVERY_MS,
   DEFAULT_SUPPORT_CHAT,
   SETTINGS_GROUPS,
   creditsSettingsSchema,
@@ -10,6 +11,7 @@ import {
   globalFeaturesSchema,
   maintenanceSettingsSchema,
   registrationSettingsSchema,
+  rulesSettingsSchema,
   supportSettingsSchema,
   type AppConfigResponse,
   type CreditsSettings,
@@ -22,6 +24,7 @@ import {
   type PaymentsSettings,
   type RegistrationSettings,
   type RulesSettings,
+  type RulesSettingsPut,
   type SettingsGroup,
   type SettingsResponse,
   type SupportSettings,
@@ -53,9 +56,24 @@ async function readMerged<T extends object>(conn: Conn, key: string, defaults: T
   return parsed.success ? (parsed.data as T) : defaults;
 }
 
+/**
+ * How often an open app asks the pulse (ms). Its own app_settings row, read on its own on purpose: adding it to `getAppSettings` would add a
+ * database call to every licence, charge and sync. A missing or out-of-range stored value means the default.
+ */
+export async function getPulseEveryMs(conn: Conn): Promise<number> {
+  const raw = await getSetting(conn, 'pulse_every_ms');
+  return rulesSettingsSchema.shape.pulseEveryMs.safeParse(raw).success ? (raw as number) : DEFAULT_PULSE_EVERY_MS;
+}
+
 export const getGlobalFeatures = (conn: Conn) => readMerged<GlobalFeatures>(conn, 'global_features', DEFAULT_GLOBAL_FEATURES, globalFeaturesSchema);
 export const getRegistrationSettings = (conn: Conn) => readMerged<RegistrationSettings>(conn, 'registration', DEFAULT_REGISTRATION, registrationSettingsSchema);
-export const getSupportSettings = (conn: Conn) => readMerged<SupportSettings>(conn, 'support', DEFAULT_SUPPORT, supportSettingsSchema);
+/** The stored support settings value (already read from app_settings) merged over the defaults; anything malformed falls back to the defaults. Pure, so a caller that read the row in a batch can use it. */
+export function parseSupportSettings(raw: unknown): SupportSettings {
+  const merged = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? { ...DEFAULT_SUPPORT, ...(raw as object) } : DEFAULT_SUPPORT;
+  const parsed = supportSettingsSchema.safeParse(merged);
+  return parsed.success ? parsed.data : DEFAULT_SUPPORT;
+}
+export const getSupportSettings = async (conn: Conn): Promise<SupportSettings> => parseSupportSettings(await getSetting(conn, 'support'));
 /** Pay-as-you-go wallet settings (price per case, bonus tiers, free window...). Falls back to the defaults. */
 export const getCreditsSettings = (conn: Conn) => readMerged<CreditsSettings>(conn, 'credits', DEFAULT_CREDITS_SETTINGS, creditsSettingsSchema);
 /** Celebrations switch and loyalty levels. Falls back to the defaults. */
@@ -97,8 +115,8 @@ async function readGroup(conn: Conn, group: SettingsGroup): Promise<unknown> {
       return { cases: s.trialCases, features: s.trialFeatures } satisfies TrialSettings;
     }
     case 'rules': {
-      const s = await getAppSettings(conn as Db);
-      return { countRule: s.countRule, offlineGraceDays: s.offlineGraceDays } satisfies RulesSettings;
+      const [s, pulseEveryMs] = await Promise.all([getAppSettings(conn as Db), getPulseEveryMs(conn)]);
+      return { countRule: s.countRule, offlineGraceDays: s.offlineGraceDays, pulseEveryMs } satisfies RulesSettings;
     }
     case 'features':
       return getGlobalFeatures(conn);
@@ -144,7 +162,7 @@ export async function getSettingsResponse(conn: Conn): Promise<SettingsResponse>
 const GROUP_KEYS: Record<SettingsGroup, string[]> = {
   payments: ['payment_instructions'],
   trial: ['trial_cases', 'trial_features'],
-  rules: ['count_rule', 'offline_grace_days'],
+  rules: ['count_rule', 'offline_grace_days', 'pulse_every_ms'],
   features: ['global_features'],
   registration: ['registration'],
   support: ['support'],
@@ -210,10 +228,14 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
       return { value: v, statements };
     }
     case 'rules': {
-      const v = input as RulesSettings;
-      set('count_rule', v.countRule);
-      set('offline_grace_days', v.offlineGraceDays);
-      return { value: v, statements };
+      // A body without `pulseEveryMs` (an older console tab that does not know it) keeps the stored value.
+      const v = input as RulesSettingsPut;
+      const pulseEveryMs = v.pulseEveryMs ?? (await getPulseEveryMs(db));
+      const next: RulesSettings = { countRule: v.countRule, offlineGraceDays: v.offlineGraceDays, pulseEveryMs };
+      set('count_rule', next.countRule);
+      set('offline_grace_days', next.offlineGraceDays);
+      if (v.pulseEveryMs !== undefined) set('pulse_every_ms', next.pulseEveryMs);
+      return { value: next, statements };
     }
     case 'features':
       set('global_features', input);
@@ -251,13 +273,14 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
 
 /** Public config for the app (no login): switches the owner controls plus support and legal info. */
 export async function getPublicConfig(conn: Conn, extra: { driveClientId?: string | null } = {}): Promise<AppConfigResponse> {
-  const [registration, maintenance, support, legal, globalFeatures, engagement] = await Promise.all([
+  const [registration, maintenance, support, legal, globalFeatures, engagement, pulseEveryMs] = await Promise.all([
     getRegistrationSettings(conn),
     getMaintenanceSettings(conn),
     getSupportSettings(conn),
     getLegalSettings(conn),
     getGlobalFeatures(conn),
     getEngagementSettings(conn),
+    getPulseEveryMs(conn),
   ]);
   return {
     registrationOpen: registration.open,
@@ -267,6 +290,7 @@ export async function getPublicConfig(conn: Conn, extra: { driveClientId?: strin
     legalVersion: legal.version,
     globalFeatures,
     engagement,
+    pulseEveryMs,
     driveClientId: extra.driveClientId ?? null,
   };
 }

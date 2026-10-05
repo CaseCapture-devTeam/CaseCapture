@@ -3,7 +3,7 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
-import { SHARE_MAX_BYTES } from '@casecapture/shared';
+import { LIBRARY_MAX_BYTES, SHARE_MAX_BYTES } from '@casecapture/shared';
 import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import type { Mailer } from './services/mailer.js';
@@ -54,7 +54,9 @@ export function createApp(given: AppDeps): Hono {
     cors({
       origin: deps.config.WEB_ORIGIN,
       credentials: true,
-      allowHeaders: ['Content-Type', 'Authorization'],
+      // If-Match / If-None-Match: the library file's save-check and "not changed" answer. ETag must be readable from another origin (the dev server).
+      allowHeaders: ['Content-Type', 'Authorization', 'If-Match', 'If-None-Match'],
+      exposeHeaders: ['ETag'],
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   );
@@ -73,6 +75,8 @@ export function createApp(given: AppDeps): Hono {
   // Preferences are a few short values (4 KB); the clinic logo is a small PNG (256 KB at most, plus a little slack). These routes only.
   const prefsBodyLimit = bodyLimit({ maxSize: 4 * 1024 });
   const logoBodyLimit = bodyLimit({ maxSize: 300 * 1024 });
+  // The library (templates + learned vocabulary) is one JSON file of at most 512 KB. This route only.
+  const libraryBodyLimit = bodyLimit({ maxSize: LIBRARY_MAX_BYTES });
   // A share link is one encrypted web page, at most 10 MB (a little slack for the encryption wrapper). This route only.
   const shareBodyLimit = bodyLimit({ maxSize: SHARE_MAX_BYTES + 1024 });
   // The visit and beacon of a shared page are a few bytes of JSON.
@@ -81,6 +85,7 @@ export function createApp(given: AppDeps): Hono {
     if (c.req.method === 'POST' && SHARE_VISIT_PATH_RE.test(c.req.path)) return shareVisitBodyLimit(c, next);
     if (c.req.path === '/v1/me/prefs' && c.req.method === 'PUT') return prefsBodyLimit(c, next);
     if (c.req.path === '/v1/me/logo' && c.req.method === 'PUT') return logoBodyLimit(c, next);
+    if (c.req.path === '/v1/me/library' && c.req.method === 'PUT') return libraryBodyLimit(c, next);
     if (c.req.path === '/v1/support/messages' && c.req.method === 'POST' && (c.req.header('content-type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
       return supportImageBodyLimit(c, next);
     }

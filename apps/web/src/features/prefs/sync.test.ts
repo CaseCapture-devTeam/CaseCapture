@@ -16,7 +16,7 @@ vi.mock('./api', () => ({ prefsApi: api }));
 
 import { BEFORE_KEY, FIRST_PULL_CAP_MS, FOREGROUND_MIN_MS, META_KEY, PUSH_DEBOUNCE_MS, notePrefChange, prefsRunningFor, startPrefs, stopPrefs } from './sync';
 
-const answer = (prefs: Record<string, { value: unknown; at: number }> = {}, logo: PrefsAnswer['logo'] = null): PrefsAnswer => ({ prefs: prefs as PrefsAnswer['prefs'], logo, serverTime: Date.now() });
+const answer = (prefs: Record<string, { value: unknown; at: number }> = {}, logo: PrefsAnswer['logo'] = null): PrefsAnswer => ({ prefs: prefs as PrefsAnswer['prefs'], logo, library: null, serverTime: Date.now() });
 
 let userId: string;
 let n = 0;

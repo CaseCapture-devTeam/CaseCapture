@@ -22,6 +22,7 @@ export const PREF_FORMATS = ['pptx', 'pdf', 'html'] as const;
 export type PrefFormat = (typeof PREF_FORMATS)[number];
 export const PREF_DRIVE_SYNC_MODES = ['standard', 'faster'] as const;
 export const PREF_LANGUAGES = ['en', 'ar'] as const;
+export const PREF_THEMES = ['light', 'dark', 'system'] as const;
 /** Same values as the web app's tooth numbering systems (`NumberingSystem`); kept as a copy so this package never imports from the web app. */
 export const PREF_TOOTH_NUMBERING = ['FDI', 'Universal', 'Palmer'] as const;
 
@@ -53,6 +54,10 @@ export const PREF_SCHEMAS = {
   driveSyncMode: z.enum(PREF_DRIVE_SYNC_MODES, 'pref_invalid'),
   lang: z.enum(PREF_LANGUAGES, 'pref_invalid'),
   toothNumbering: z.enum(PREF_TOOTH_NUMBERING, 'pref_invalid'),
+  /** Light, dark or follow the device. */
+  theme: z.enum(PREF_THEMES, 'pref_invalid'),
+  /** When (ms) the dentist answered or skipped the "about your practice" questions, so they are asked once per account and not once per device. */
+  profilePromptAt: z.number('pref_invalid').int('pref_invalid').nonnegative('pref_invalid'),
 } as const;
 
 export type PrefKey = keyof typeof PREF_SCHEMAS;
@@ -98,12 +103,20 @@ export interface PrefsLogo {
   at: number;
 }
 
+/** The templates and learned vocabulary are one file of their own (see library.ts); the answer carries its fingerprint, like the logo's. */
+export type PrefsLibrary = PrefsLogo;
+
 /** Answer of GET / PUT /v1/me/prefs. `prefs` holds only the keys the server has a value for. */
 export interface PrefsAnswer {
   prefs: Partial<{ [K in PrefKey]: PrefEntry<K> }>;
   logo: PrefsLogo | null;
+  /** The synced library file (templates + learned vocabulary), or null when none was saved yet. */
+  library: PrefsLibrary | null;
   serverTime: number;
 }
+
+/** The fingerprint of a file the server keeps for the account (the logo, the library). */
+const fileFingerprint = z.strictObject({ sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().int().min(1), at: z.number().int().min(0) });
 
 /**
  * How a device reads the server's answer. A key this version of the app does not know is IGNORED (dropped), not refused: a newer
@@ -115,7 +128,9 @@ export const prefsAnswerSchema = z.strictObject({
   prefs: z.object(
     Object.fromEntries(PREF_KEYS.map((key) => [key, z.strictObject({ value: PREF_SCHEMAS[key], at: z.number().int().min(0) }).optional()])),
   ),
-  logo: z.strictObject({ sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().int().min(1), at: z.number().int().min(0) }).nullable(),
+  logo: fileFingerprint.nullable(),
+  // A server from before the library existed does not send it: that means "none".
+  library: fileFingerprint.nullable().default(null),
   serverTime: z.number().int().min(0),
 }) as unknown as z.ZodType<PrefsAnswer>;
 

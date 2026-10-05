@@ -40,14 +40,14 @@ import {
   type SupportSummaryResponse,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { guard, guardExists, optimistic, queryRows, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
+import { guard, guardExists, optimistic, queryRows, RETRY, runAtomic, selectBatch, type BatchItem } from '../db/atomic.js';
 import { likeCi, likePattern, num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
 import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { newStorageKey, type FileStorage } from './files.js';
 import { listOwnRequests } from './billing.js';
-import { getCreditsSettings, getSupportSettings } from './consoleSettings.js';
+import { getCreditsSettings, getSupportSettings, parseSupportSettings } from './consoleSettings.js';
 import { getEntitlement } from './entitlement.js';
 import { getAppSettings } from './settings.js';
 import { getCurrentSubscription } from './subscriptions.js';
@@ -235,9 +235,31 @@ async function maybeFollowUp(db: Db, threadId: string, user: SupportUser, lang: 
     where not exists (select 1 from support_messages a where a.thread_id = ${threadId} and a.id > ${last.id} and ${ANSWER('a')})`);
 }
 
+/**
+ * The two selects behind a dentist's support summary (the owner's support settings, and the dentist's unread count), so the summary and the pulse
+ * (which asks for the same three facts inside its own single batch) can never drift apart. Answer them with {@link supportSummaryFrom}.
+ */
+export const supportSummaryQueries = (userId: string): [SQL, SQL] => [
+  sql`select value from app_settings where key = 'support'`,
+  sql`select unread_user from support_threads where user_id = ${userId} limit 1`,
+];
+
+/** The summary, from the rows of {@link supportSummaryQueries} (the settings value is JSON text; no row = the defaults). */
+export function supportSummaryFrom(settingsRows: readonly Record<string, unknown>[], threadRows: readonly Record<string, unknown>[]): SupportSummaryResponse {
+  const text = settingsRows[0]?.value;
+  let stored: unknown;
+  try {
+    stored = typeof text === 'string' ? JSON.parse(text) : text;
+  } catch {
+    stored = undefined;
+  }
+  const s = parseSupportSettings(stored);
+  return { unread: num(threadRows[0]?.unread_user), enabled: s.chat.enabled, whatsapp: s.whatsapp || null };
+}
+
 export async function supportSummary(db: Db, userId: string): Promise<SupportSummaryResponse> {
-  const [{ chat, whatsapp }, [row]] = await Promise.all([chatOf(db), queryRows<{ unread_user: number }>(db, sql`select unread_user from support_threads where user_id = ${userId} limit 1`)]);
-  return { unread: num(row?.unread_user), enabled: chat.enabled, whatsapp };
+  const [settingsRows, threadRows] = await selectBatch(db, supportSummaryQueries(userId));
+  return supportSummaryFrom(settingsRows!, threadRows!);
 }
 
 // ---------------------------------------------------------------- dentist: send

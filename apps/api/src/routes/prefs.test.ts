@@ -36,7 +36,7 @@ describe('GET and PUT /v1/me/prefs', () => {
     const ctx = await createTestContext();
     const u = await makeUser(ctx);
     const empty = await json(await api(ctx, u.token, '/v1/me/prefs'));
-    expect(empty).toEqual({ prefs: {}, logo: null, serverTime: ctx.now() });
+    expect(empty).toEqual({ prefs: {}, logo: null, library: null, serverTime: ctx.now() });
 
     const res = await put(ctx, u.token, [
       { key: 'doctor', value: 'Dr Mona' },

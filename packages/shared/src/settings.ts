@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isEmail, normalizePhone } from './phone.js';
+import { PULSE_DEFAULT_MS, PULSE_MAX_MS, PULSE_MIN_MS } from './pulse.js';
 
 /**
  * Owner-editable app settings, grouped as they appear in the console. One strict schema per group; the API
@@ -86,11 +87,22 @@ export const trialSettingsSchema = z.strictObject({
 });
 export type TrialSettings = z.infer<typeof trialSettingsSchema>;
 
-export const rulesSettingsSchema = z.strictObject({
+const rulesShape = {
   countRule: z.enum(['export', 'create'], 'count_rule_invalid'),
   offlineGraceDays: z.number('grace_invalid').int('grace_invalid').min(1, 'grace_invalid').max(60, 'grace_invalid'),
-});
+  /** How often an open app asks the server "did anything change?" (the pulse, see pulse.ts), in milliseconds. */
+  pulseEveryMs: z.number('pulse_invalid').int('pulse_invalid').min(PULSE_MIN_MS, 'pulse_invalid').max(PULSE_MAX_MS, 'pulse_invalid'),
+};
+export const rulesSettingsSchema = z.strictObject(rulesShape);
 export type RulesSettings = z.infer<typeof rulesSettingsSchema>;
+export const DEFAULT_PULSE_EVERY_MS = PULSE_DEFAULT_MS;
+
+/**
+ * The body the console may send for PUT /v1/admin/settings/rules: the same as {@link rulesSettingsSchema}, except that `pulseEveryMs` may be
+ * MISSING (an older console tab does not know it). Missing means "keep what is stored".
+ */
+export const rulesSettingsPutSchema = z.strictObject({ ...rulesShape, pulseEveryMs: rulesShape.pulseEveryMs.optional() });
+export type RulesSettingsPut = z.infer<typeof rulesSettingsPutSchema>;
 
 /** Global kill switches: turning one off disables the feature for every dentist, whatever their plan. */
 export const globalFeaturesSchema = z.strictObject({
@@ -393,6 +405,8 @@ export interface AppConfigResponse {
   globalFeatures: GlobalFeatures;
   /** Celebrations switch and loyalty levels (the app shows the badge and progress only when `levels.enabled`). */
   engagement: EngagementSettings;
+  /** How often an open app asks "did anything change?" (ms, already inside the allowed range). An answer remembered from before it existed lacks it: the app then uses PULSE_DEFAULT_MS (see pulseIntervalMs). */
+  pulseEveryMs: number;
   /** Public Google OAuth client id for the Drive backup (a public value, safe to expose); null = Drive backup is not set up on this server. */
   driveClientId: string | null;
 }

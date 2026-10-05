@@ -24,6 +24,14 @@ import {
  *  - server: the rows the server answered.
  */
 
+/**
+ * The preferences this device reads and writes. A key that is on the shared allow-list but not handled here yet (a newer app version's key:
+ * `theme`, `profilePromptAt`) is IGNORED when the server's answer is read and never pushed, so adding it to the list in packages/shared cannot
+ * change what an older device does. To wire a key: remove it from `UNWIRED_PREF_KEYS`, then read it in `readLocal` and apply it in `applyAdopt`.
+ */
+export const UNWIRED_PREF_KEYS: readonly PrefKey[] = ['theme', 'profilePromptAt'];
+export const HANDLED_PREF_KEYS: readonly PrefKey[] = PREF_KEYS.filter((k) => !UNWIRED_PREF_KEYS.includes(k));
+
 export type LocalPrefs = Partial<Prefs>;
 export type ServerPrefs = PrefsAnswer['prefs'];
 
@@ -85,7 +93,7 @@ export function markLogoDirty(meta: MirrorMeta, now: number): MirrorMeta {
 }
 
 export const isDirty = (meta: MirrorMeta, key: PrefKey): boolean => meta.keys[key]?.dirtySince !== undefined;
-export const hasDirty = (meta: MirrorMeta): boolean => PREF_KEYS.some((k) => isDirty(meta, k));
+export const hasDirty = (meta: MirrorMeta): boolean => HANDLED_PREF_KEYS.some((k) => isDirty(meta, k));
 
 export interface PullPlan {
   /** Values to take over from the server (only those that differ from what the device holds). */
@@ -108,7 +116,7 @@ export interface PullPlan {
 export function planPull(local: LocalPrefs, meta: MirrorMeta, server: ServerPrefs, now: number, localAt: Partial<Record<PrefKey, number>> = {}): PullPlan {
   const adopt: Record<string, unknown> = {};
   const keys: MirrorMeta['keys'] = { ...meta.keys };
-  for (const key of PREF_KEYS) {
+  for (const key of HANDLED_PREF_KEYS) {
     const m = meta.keys[key];
     if (m?.dirtySince !== undefined) continue;
     const l = local[key];
@@ -127,13 +135,13 @@ export function planPull(local: LocalPrefs, meta: MirrorMeta, server: ServerPref
     }
   }
   const next: MirrorMeta = { ...meta, keys };
-  return { adopt: adopt as Partial<Prefs>, push: PREF_KEYS.filter((k) => isDirty(next, k)), meta: next };
+  return { adopt: adopt as Partial<Prefs>, push: HANDLED_PREF_KEYS.filter((k) => isDirty(next, k)), meta: next };
 }
 
 /** The changes to send: every dirty key with its (cleaned) value and how long ago it was changed. A key that cannot be valid is skipped. */
 export function changesToPush(meta: MirrorMeta, local: LocalPrefs, now: number): PrefsChange[] {
   const out: PrefsChange[] = [];
-  for (const key of PREF_KEYS) {
+  for (const key of HANDLED_PREF_KEYS) {
     const since = meta.keys[key]?.dirtySince;
     if (since === undefined) continue;
     const value = cleanPref(key, local[key]);

@@ -66,6 +66,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
     RESEND_API_KEY: undefined,
     UPLOAD_DIR: './.data/uploads-test',
     MAIL_FROM: 'CaseCapture <no-reply@casecapture.test>',
+    BUILD_ID: 'test-build',
     DEV_SKIP_STAFF_MFA: options.skipStaffMfa ?? true,
     ...options.config,
   };

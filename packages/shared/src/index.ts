@@ -26,3 +26,5 @@ export * from './autopilot.js';
 export * from './emailTemplate.js';
 export * from './emailCampaigns.js';
 export * from './share.js';
+export * from './pulse.js';
+export * from './library.js';

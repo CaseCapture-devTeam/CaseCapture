@@ -8,6 +8,7 @@ import {
   packPatchSchema,
   planCreateSchema,
   planPatchSchema,
+  rulesSettingsPutSchema,
   settingsGroupSchemas,
   type SettingsGroup,
 } from '@casecapture/shared';
@@ -60,8 +61,8 @@ export function createAdminSettingsRoutes(deps: AppDeps): Hono {
   app.put('/admin/settings/:group', perm('settings.edit'), async (c) => {
     const group = c.req.param('group');
     if (!isGroup(group)) throw new ApiError(404, 'not_found', 'Settings group not found.');
-    // The engagement group also accepts a body without `streak` / `weeklyGoal` (an older console tab): the stored values are kept (see prepareSettingsWrite).
-    const input = await parseJsonBody(c, (group === 'engagement' ? engagementSettingsPutSchema : settingsGroupSchemas[group]) as ZodType<unknown>);
+    // The engagement group also accepts a body without `streak` / `weeklyGoal`, and the rules group one without `pulseEveryMs` (an older console tab): the stored values are kept (see prepareSettingsWrite).
+    const input = await parseJsonBody(c, (group === 'engagement' ? engagementSettingsPutSchema : group === 'rules' ? rulesSettingsPutSchema : settingsGroupSchemas[group]) as ZodType<unknown>);
     await updateSettingsGroup(deps, ctxOf(c), group, input);
     return c.json(await getSettingsResponse(db));
   });
