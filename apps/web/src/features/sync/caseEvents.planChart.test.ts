@@ -3,7 +3,12 @@ import { syncEventSchema } from '@casecapture/shared';
 import { db, deleteUserDb, openUserDb } from '@/storage/db';
 import { trackClinicalWidget } from './caseEvents';
 
-const used = async () => (await db.outbox.toArray()).filter((e) => e.type === 'feature_used').map((e) => (e.data as { feature: string; specialty?: string }));
+// Sorted by feature name: the outbox keeps its rows by their random ids, so two events written together come back in either order.
+const used = async () =>
+  (await db.outbox.toArray())
+    .filter((e) => e.type === 'feature_used')
+    .map((e) => e.data as { feature: string; specialty?: string })
+    .sort((a, b) => a.feature.localeCompare(b.feature));
 
 beforeAll(async () => {
   await openUserDb('case-events-plan-chart-test');
