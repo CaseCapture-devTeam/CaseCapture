@@ -202,6 +202,8 @@ export function TrendChart({
         </span>
       </div>
 
+      {/* A table never shrinks below its content, so on its own a hidden one widens the page: the wrapper clips it. */}
+      <div className="sr-only">
       <table className="sr-only">
         <caption>{title}</caption>
         <thead>
@@ -225,6 +227,7 @@ export function TrendChart({
           ))}
         </tbody>
       </table>
+      </div>
     </figure>
   );
 }

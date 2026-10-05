@@ -88,6 +88,8 @@ export function Journey({ data, lang, rangeText, rtl }: RangeSec & { rtl: boolea
             {views.includes('hundred') && <JourneyHundred steps={steps} lang={lang} />}
             {views.includes('river') && <JourneyRiver steps={steps} lang={lang} rtl={rtl} />}
           </div>
+          {/* A table never shrinks below its content, so on its own a hidden one widens the page: the wrapper clips it. */}
+          <div className="sr-only">
           <table className="sr-only">
             <caption>{t('console.insights.journey.table.caption')}</caption>
             <thead>
@@ -111,6 +113,7 @@ export function Journey({ data, lang, rangeText, rtl }: RangeSec & { rtl: boolea
               ))}
             </tbody>
           </table>
+          </div>
           <SourcesStrip data={data} lang={lang} />
         </>
       )}

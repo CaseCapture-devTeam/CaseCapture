@@ -198,10 +198,19 @@ describe('the whole list', () => {
       expect(tones).toEqual([...tones].sort((a, b) => a - b));
     }
   });
-  it('shows at most seven, dropping from the end (the ideas go first)', () => {
+  it('shows at most seven, and every kind keeps its places: three to fix, two to keep, two ideas', () => {
     const all = conclude(makeInsights());
     expect(all).toHaveLength(MAX_CONCLUSIONS);
-    expect(all.map((c) => c.id)).toEqual(['leak_pay', 'quiet', 'planEnds', 'sharingWorks', 'moneyUp', 'week4Good', 'wordOfMouth']);
+    expect(all.map((c) => c.tone)).toEqual(['fix', 'fix', 'fix', 'keep', 'keep', 'grow', 'grow']);
+    expect(all.map((c) => c.id).slice(0, 5)).toEqual(['leak_pay', 'quiet', 'planEnds', 'sharingWorks', 'moneyUp']);
+  });
+  it('gives the places a kind does not need to the others (fix first)', () => {
+    // nothing to fix: the four good-news sentences and three ideas fill the seven places
+    const noFix = { ...makeInsights(), opportunities: OPPORTUNITY_IDS.map((id) => ({ id, count: 0 })), ...withSteps([48, 48, 48, 48]) };
+    const tones = conclude(noFix).map((c) => c.tone);
+    expect(tones.filter((t) => t === 'fix')).toHaveLength(0);
+    expect(tones.length).toBeLessThanOrEqual(MAX_CONCLUSIONS);
+    expect(tones.filter((t) => t === 'grow').length).toBeGreaterThanOrEqual(2);
   });
   it('shows the ideas when there is room for them', () => {
     const calm = emptyInsights({ ...makeInsights(), opportunities: OPPORTUNITY_IDS.map((id) => ({ id, count: 0 })), signupSources: { share: 0, file: 0, invite: 0, direct: 48, prev: { share: 0, file: 0, invite: 0, direct: 0 } }, shareFunnel: { ...makeInsights().shareFunnel, signedUp: 0 } });
