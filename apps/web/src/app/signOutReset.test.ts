@@ -1,4 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// The real "virtual:pwa-register" only exists in a built app (the pulse reaches the update checker through the user state).
+vi.mock('virtual:pwa-register', () => ({ registerSW: () => () => undefined }));
+
 import { useSession } from '@/features/auth/session';
 import { useNavMenu } from './navMenu';
 import { useNewCase } from '@/features/cases/newCase';

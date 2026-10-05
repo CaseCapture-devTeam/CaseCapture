@@ -1,15 +1,21 @@
 import { DEFAULT_SETTINGS, useEditor, useSettings, useSpecialties } from './stores';
+import { followOtherTabs } from './followTabs';
 import { useLearning } from '@/features/learning/engine';
 import { purgeTrash } from '@/features/cases/repo';
 import { startSync, stopSync } from '@/features/sync/engine';
 import { startBilling, stopBilling } from '@/features/billing/lifecycle';
 import { startDrive, stopDrive } from '@/features/drive/lifecycle';
 import { startPrefs, stopPrefs } from '@/features/prefs/sync';
+import { startPulse, stopPulse } from '@/features/pulse/start';
+import { startLibrarySync, stopLibrarySync } from '@/features/library/sync';
 import { useSession } from '@/features/auth/session';
 import { resetOverlayStores } from './signOutReset';
 import { startContentRefresh, stopContentRefresh } from '@/features/content/store';
 import { kvGet, kvSet } from '@/storage/db';
 import { doctorToSeed } from '@/lib/text';
+
+/** Stops following the other tabs of this browser (see followTabs.ts). */
+let stopCrossTab: (() => void) | null = null;
 
 /**
  * The in-memory stores mirror ONE dentist's on-device database. Call this right after that database is open
@@ -34,6 +40,11 @@ export function loadUserState() {
   const userId = useSession.getState().user?.id;
   if (userId) {
     startSync(userId);
+    stopCrossTab?.();
+    stopCrossTab = followOtherTabs(userId);
+    // The live account: ask the server every ~20 seconds (while visible) whether anything changed, and keep the library file in step.
+    startPulse(userId);
+    startLibrarySync(userId);
     // Automatic backup to the dentist's own Google Drive (only runs when it is available and connected).
     startDrive(userId);
     // Plan features: send payment requests saved offline, and fetch approval / rejection notices.
@@ -59,6 +70,10 @@ export function resetUserState() {
   // Whatever pop-up or menu was open belongs to the screen that is going away (never "open" at the next sign-in).
   resetOverlayStores();
   stopSync();
+  stopPulse();
+  stopLibrarySync();
+  stopCrossTab?.();
+  stopCrossTab = null;
   stopDrive();
   stopBilling();
   stopPrefs();

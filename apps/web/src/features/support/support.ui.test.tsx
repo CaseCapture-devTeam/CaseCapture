@@ -8,7 +8,6 @@ import i18n from '@/i18n';
 
 const api = vi.hoisted(() => ({
   poll: vi.fn(),
-  summary: vi.fn(),
   send: vi.fn(),
   quick: vi.fn(),
 }));
@@ -36,7 +35,6 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   resetSupport();
   vi.clearAllMocks();
-  api.summary.mockResolvedValue({ unread: 0, enabled: true, whatsapp: null });
 });
 afterEach(() => {
   act(() => root?.unmount());
