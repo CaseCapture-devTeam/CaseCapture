@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { verifyLicence } from '@casecapture/shared';
+import { sql } from 'drizzle-orm';
 import { createTestContext, extractRefreshCookie, ADMIN_EMAIL } from '../test/helpers.js';
+import { api, json, makeUser } from '../test/adminHelpers.js';
 
 function jsonHeaders(cookie?: string): Record<string, string> {
   return { 'Content-Type': 'application/json', ...(cookie ? { Cookie: `cc_refresh=${cookie}` } : {}) };
@@ -34,6 +36,44 @@ describe('POST /v1/auth/register', () => {
     const mail = ctx.mailer.lastTo('mona@example.com');
     expect(mail).toBeDefined();
     expect(mail!.text).toContain('verify-email?token=');
+  });
+
+  it('remembers where the dentist first met us (a shared case or an exported file) and the owner overview counts it', async () => {
+    const ctx = await createTestContext();
+    const register = (n: number, extra: object) =>
+      ctx.app.request('/v1/auth/register', {
+        method: 'POST',
+        headers: jsonHeaders(),
+        body: JSON.stringify({ ...VALID_REGISTER, email: `src${n}@example.com`, phone: `0101234560${n}`, ...extra }),
+      });
+    expect((await register(1, { src: 'share' })).status).toBe(201);
+    expect((await register(2, { src: 'share' })).status).toBe(201);
+    expect((await register(3, { src: 'file' })).status).toBe(201);
+    expect((await register(4, {})).status).toBe(201);
+    const sources = await ctx.db.all<{ email: string; signup_source: string | null }>(sql`select email, signup_source from users order by email`);
+    expect(sources).toEqual([
+      { email: 'src1@example.com', signup_source: 'share' },
+      { email: 'src2@example.com', signup_source: 'share' },
+      { email: 'src3@example.com', signup_source: 'file' },
+      { email: 'src4@example.com', signup_source: null },
+    ]);
+
+    const owner = await makeUser(ctx, 'owner');
+    const overview = await json(await api(ctx, owner.token, '/v1/admin/overview'));
+    expect(overview.conversion.sources30).toEqual({ share: 2, file: 1 });
+    expect(overview.conversion.sourcesTotal).toEqual({ share: 2, file: 1 });
+    // The source of an account is not part of what the account itself is shown.
+    const me = await json(await api(ctx, (await json(await register(5, { src: 'share' }))).accessToken, '/v1/me'));
+    expect(JSON.stringify(me)).not.toMatch(/signup|source|share/i);
+  });
+
+  it('refuses an unknown sign-up source with 422 and creates no account', async () => {
+    const ctx = await createTestContext();
+    for (const src of ['x', 'SHARE', '', 5]) {
+      const res = await ctx.app.request('/v1/auth/register', { method: 'POST', headers: jsonHeaders(), body: JSON.stringify({ ...VALID_REGISTER, src }) });
+      expect(res.status, String(src)).toBe(422);
+    }
+    expect(await ctx.db.all(sql`select id from users`)).toEqual([]);
   });
 
   it('registers the ADMIN_EMAIL address as the owner', async () => {

@@ -3,7 +3,8 @@ import { RECEIPT_MAX_BYTES, SUPPORT_IMAGE_MAX_BYTES, type ReceiptMime, type Supp
 
 /** Where uploaded bytes live: a local folder on Node (`filesNode.ts`), Cloudflare KV on Workers (same interface). */
 export interface FileStorage {
-  put(key: string, bytes: Uint8Array, mime: string): Promise<void>;
+  /** `opts.ttlSeconds`: the store forgets the file by itself after that long (Cloudflare KV; the local-folder store ignores it). */
+  put(key: string, bytes: Uint8Array, mime: string, opts?: { ttlSeconds?: number }): Promise<void>;
   /** The stored bytes, or null when the key is unknown. */
   get(key: string): Promise<Uint8Array | null>;
   /** Idempotent: deleting an unknown key is not an error. */
@@ -23,11 +24,12 @@ export function newStorageKey(): string {
 
 /** Keeps files in memory. For tests. */
 export class MemoryFileStorage implements FileStorage {
-  readonly files = new Map<string, { bytes: Uint8Array; mime: string }>();
+  /** `ttlSeconds` is what the caller asked for (memory never expires anything by itself; tests assert it). */
+  readonly files = new Map<string, { bytes: Uint8Array; mime: string; ttlSeconds?: number }>();
 
-  async put(key: string, bytes: Uint8Array, mime: string): Promise<void> {
+  async put(key: string, bytes: Uint8Array, mime: string, opts?: { ttlSeconds?: number }): Promise<void> {
     assertSafeKey(key);
-    this.files.set(key, { bytes, mime });
+    this.files.set(key, { bytes, mime, ...(opts?.ttlSeconds !== undefined ? { ttlSeconds: opts.ttlSeconds } : {}) });
   }
 
   async get(key: string): Promise<Uint8Array | null> {
@@ -41,7 +43,7 @@ export class MemoryFileStorage implements FileStorage {
 
 /** The small part of a Cloudflare KV namespace that we use (so this file needs no Workers types). */
 export interface KvNamespaceLike {
-  put(key: string, value: ArrayBuffer, options?: { metadata?: unknown }): Promise<void>;
+  put(key: string, value: ArrayBuffer, options?: { metadata?: unknown; expirationTtl?: number }): Promise<void>;
   get(key: string, type: 'arrayBuffer'): Promise<ArrayBuffer | null>;
   delete(key: string): Promise<void>;
 }
@@ -53,9 +55,11 @@ export interface KvNamespaceLike {
 export class KvFileStorage implements FileStorage {
   constructor(private readonly kv: KvNamespaceLike) {}
 
-  async put(key: string, bytes: Uint8Array, mime: string): Promise<void> {
+  async put(key: string, bytes: Uint8Array, mime: string, opts?: { ttlSeconds?: number }): Promise<void> {
     assertSafeKey(key);
-    await this.kv.put(key, bytes.slice().buffer as ArrayBuffer, { metadata: { mime } });
+    // KV refuses an expiry shorter than 60 seconds.
+    const expirationTtl = opts?.ttlSeconds !== undefined ? Math.max(60, Math.floor(opts.ttlSeconds)) : undefined;
+    await this.kv.put(key, bytes.slice().buffer as ArrayBuffer, { metadata: { mime }, ...(expirationTtl !== undefined ? { expirationTtl } : {}) });
   }
 
   async get(key: string): Promise<Uint8Array | null> {

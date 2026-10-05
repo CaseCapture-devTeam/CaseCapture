@@ -69,6 +69,8 @@ export const users = sqliteTable(
     driveConnectedAt: tsOptional('drive_connected_at'),
     /** A masked hint of the connected Google account (for example `d***@gmail.com`), so a second device can say which account to use. Null = none. */
     driveAccountHint: text('drive_account_hint'),
+    /** Where the dentist first met us: 'share' = opened a shared case link, 'file' = received an exported file. Null = neither / unknown. Allowed values are checked in code (a column added later cannot get a CHECK in SQLite). */
+    signupSource: text('signup_source'),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
@@ -977,5 +979,35 @@ export const automationRules = sqliteTable(
     check('automation_rules_kind_check', sql`${table.kind} IN ('announcement', 'gift')`),
     check('automation_rules_gift_check', sql`${table.giftCredits} >= 0`),
     check('automation_rules_cooldown_check', sql`${table.cooldownDays} >= 0`),
+  ],
+);
+
+/**
+ * A share link for one case. The device builds the case's web page, encrypts it (AES-GCM) and uploads ONLY the ciphertext; the key lives in the
+ * link's fragment and never reaches us. So this row knows nothing about the case: no case id, no name, no specialty, no text. It is the user,
+ * a random share id, a random key of the stored bytes, a size, times and an open count. Alive = not revoked AND (unopened and younger than 7 days
+ * OR first opened less than 24 hours ago); dead rows and their bytes are purged lazily.
+ */
+export const shareLinks = sqliteTable(
+  'share_links',
+  {
+    /** 16 URL-safe random characters (12 random bytes, base64url). */
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Random key of the ciphertext in the file store. */
+    storageKey: text('storage_key').notNull(),
+    size: integer('size').notNull(),
+    createdAt: tsRequired('created_at'),
+    firstOpenedAt: tsOptional('first_opened_at'),
+    revokedAt: tsOptional('revoked_at'),
+    openCount: integer('open_count').notNull().default(0),
+    lastOpenedAt: tsOptional('last_opened_at'),
+  },
+  (table) => [
+    uniqueIndex('share_links_storage_key_unique').on(table.storageKey),
+    index('share_links_user_created_idx').on(table.userId, table.createdAt),
+    check('share_links_size_check', sql`${table.size} > 0`),
   ],
 );
