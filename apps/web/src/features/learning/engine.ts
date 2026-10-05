@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { db, type LearnedItem, type PairItem } from '@/storage/db';
 import type { CaseRecord } from '@/domain/types';
 import { chipKey, chipSpellings, currentChipText, sameChip } from '@/lib/chipAlias';
+import { noteLibraryChange } from '@/features/library/changes';
 
 /**
  * On-device preference engine.
@@ -108,6 +109,7 @@ export const useLearning = create<LearningState>((set, get) => ({
       void db.learned.put(shown);
     }
     set({ items });
+    noteLibraryChange('learning');
   },
 
   setFlag(field, value, flag, on) {
@@ -123,6 +125,7 @@ export const useLearning = create<LearningState>((set, get) => ({
       void db.learned.put(next);
     }
     set({ items });
+    noteLibraryChange('learning');
   },
 
   forget(field, value) {
@@ -141,6 +144,7 @@ export const useLearning = create<LearningState>((set, get) => ({
       }
     }
     set({ items });
+    noteLibraryChange('learning');
   },
 
   /** Learn which values appear together in a finished case. */
@@ -160,11 +164,13 @@ export const useLearning = create<LearningState>((set, get) => ({
       }
     set({ pairs });
     void db.pairs.bulkPut(rows);
+    noteLibraryChange('learning');
   },
 
   async resetAll() {
     await Promise.all([db.learned.clear(), db.pairs.clear(), db.corrections.clear()]);
     set({ items: new Map(), pairs: new Map() });
+    noteLibraryChange('learning');
   },
 }));
 

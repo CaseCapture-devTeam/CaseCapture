@@ -1,5 +1,6 @@
 import { beginBusy } from '@/app/busy';
 import { db } from '@/storage/db';
+import { noteLibraryChange } from '@/features/library/changes';
 import type { CompositeInfo, EditRecipe } from '@casecapture/shared';
 import { tombstoneId, type PhotoRecord } from '@/domain/types';
 import { uid } from '@/lib/text';
@@ -128,6 +129,7 @@ export async function recategorize(photo: PhotoRecord, to: string, specialty: st
     // Keep the correction set small and recent.
     const all = await db.corrections.where('specialty').equals(specialty).primaryKeys();
     if (all.length > 300) await db.corrections.bulkDelete(all.slice(0, all.length - 300));
+    noteLibraryChange('learning');
   }
 }
 
