@@ -96,6 +96,7 @@ export const FIELD_ERROR_CODES = [
   'formats_invalid',
   'count_rule_invalid',
   'grace_invalid',
+  'pulse_invalid',
   'help_invalid',
   'legal_invalid',
   'message_invalid',
