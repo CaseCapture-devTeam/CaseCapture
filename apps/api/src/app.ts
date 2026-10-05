@@ -37,6 +37,9 @@ export interface AppDeps {
   fetch?: typeof fetch;
 }
 
+/** `/v1/public/share/<id>/visit` and `/v1/public/share/<id>/beacon`. */
+const SHARE_VISIT_PATH_RE = /^\/v1\/public\/share\/[^/]+\/(visit|beacon)$/;
+
 export function createApp(given: AppDeps): Hono {
   // One cache for the whole app (the live-campaign list written by the console and read by sync must be the same object).
   const deps: AppDeps = { ...given, cache: given.cache ?? new MemoryCache(given.now) };
@@ -72,7 +75,10 @@ export function createApp(given: AppDeps): Hono {
   const logoBodyLimit = bodyLimit({ maxSize: 300 * 1024 });
   // A share link is one encrypted web page, at most 10 MB (a little slack for the encryption wrapper). This route only.
   const shareBodyLimit = bodyLimit({ maxSize: SHARE_MAX_BYTES + 1024 });
+  // The visit and beacon of a shared page are a few bytes of JSON.
+  const shareVisitBodyLimit = bodyLimit({ maxSize: 1024 });
   app.use('*', (c, next) => {
+    if (c.req.method === 'POST' && SHARE_VISIT_PATH_RE.test(c.req.path)) return shareVisitBodyLimit(c, next);
     if (c.req.path === '/v1/me/prefs' && c.req.method === 'PUT') return prefsBodyLimit(c, next);
     if (c.req.path === '/v1/me/logo' && c.req.method === 'PUT') return logoBodyLimit(c, next);
     if (c.req.path === '/v1/support/messages' && c.req.method === 'POST' && (c.req.header('content-type') ?? '').toLowerCase().startsWith('multipart/form-data')) {

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, LEDGER_KINDS, PAYMENT_KINDS, ROLES, SYNC_EVENT_TYPES } from '@casecapture/shared';
+import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, LEDGER_KINDS, PAYMENT_KINDS, ROLES, SHARE_CTAS, SYNC_EVENT_TYPES } from '@casecapture/shared';
 
 /**
  * SQLite schema (runs on D1 in the cloud, and on a plain SQLite file on a VPS or a developer's PC).
@@ -71,6 +71,8 @@ export const users = sqliteTable(
     driveAccountHint: text('drive_account_hint'),
     /** Where the dentist first met us: 'share' = opened a shared case link, 'file' = received an exported file. Null = neither / unknown. Allowed values are checked in code (a column added later cannot get a CHECK in SQLite). */
     signupSource: text('signup_source'),
+    /** The anonymous visit id (made in the browser of someone who opened a share link) that this account was created from. Names nobody; links the account to its `share_visits` row. Null = none. */
+    signupVisitor: text('signup_visitor'),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
@@ -1009,5 +1011,40 @@ export const shareLinks = sqliteTable(
     uniqueIndex('share_links_storage_key_unique').on(table.storageKey),
     index('share_links_user_created_idx').on(table.userId, table.createdAt),
     check('share_links_size_check', sql`${table.size} > 0`),
+  ],
+);
+
+/**
+ * One anonymous visit to a share link: a browser (random `visitor` id it made itself, no IP, no account) opened a link. The row says how long it
+ * stayed, how far it scrolled, which button it tapped, and which account it went on to create. It holds NOTHING about the case (the server never
+ * knows it) and nothing about the person. `owner_user_id` is the dentist who made the link (a dentist id, not case data), copied at the first visit
+ * so the funnel survives the link being purged; `share_id` may outlive its share_links row. Rows older than 180 days are deleted lazily.
+ */
+export const shareVisits = sqliteTable(
+  'share_visits',
+  {
+    id: idColumn(),
+    shareId: text('share_id').notNull(),
+    /** The random id the visitor's browser made (16-32 URL-safe characters). */
+    visitor: text('visitor').notNull(),
+    /** The dentist who made the link. Null when the dentist's account was deleted. */
+    ownerUserId: text('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
+    openedAt: tsRequired('opened_at'),
+    lastSeenAt: tsRequired('last_seen_at'),
+    seconds: integer('seconds').notNull().default(0),
+    scrollPct: integer('scroll_pct').notNull().default(0),
+    cta: text('cta'),
+    /** The account this browser created afterwards (set at registration; kept only while the account exists). */
+    signupUserId: text('signup_user_id').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (table) => [
+    uniqueIndex('share_visits_share_visitor_unique').on(table.shareId, table.visitor),
+    index('share_visits_opened_idx').on(table.openedAt),
+    index('share_visits_signup_user_idx').on(table.signupUserId),
+    index('share_visits_visitor_idx').on(table.visitor),
+    index('share_visits_owner_idx').on(table.ownerUserId),
+    check('share_visits_scroll_check', sql`${table.scrollPct} BETWEEN 0 AND 100`),
+    check('share_visits_seconds_check', sql`${table.seconds} >= 0`),
+    check('share_visits_cta_check', sql`${table.cta} IS NULL OR ${table.cta} IN (${sqlList(SHARE_CTAS)})`),
   ],
 );
