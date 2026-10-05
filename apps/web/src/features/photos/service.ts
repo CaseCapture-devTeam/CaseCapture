@@ -3,7 +3,7 @@ import type { CompositeInfo, EditRecipe } from '@casecapture/shared';
 import { tombstoneId, type PhotoRecord } from '@/domain/types';
 import { uid } from '@/lib/text';
 import { resolveKind, type PhotoCategory } from '@/features/specialties/catalog';
-import { classify, correctedCategory, nameHint } from './classifier';
+import { classify, correctedCategory, isGenericHint, nameHint } from './classifier';
 import { hashBlob } from './dhash';
 import { processInBackground } from './pipeline';
 
@@ -21,6 +21,21 @@ async function touchCase(caseId: string, at: number) {
 }
 
 /** Process, auto-sort and store images for a case. Returns the new photo records. */
+/**
+ * The dentist's corrections for a specialty. Corrections saved by older versions may carry a generic name hint ("img wa" for every
+ * WhatsApp photo); those hints are blanked here, once, so they stop capturing every later photo with the same boilerplate name. The
+ * picture features of such corrections are kept: they still teach by what the photo looks like.
+ */
+async function loadCorrections(specialty: string) {
+  const rows = await db.corrections.where('specialty').equals(specialty).toArray();
+  const stale = rows.filter((c) => c.nameHint && isGenericHint(c.nameHint));
+  if (stale.length) {
+    await Promise.all(stale.map((c) => db.corrections.update(c.id!, { nameHint: '' })));
+    for (const c of stale) c.nameHint = '';
+  }
+  return rows;
+}
+
 export async function addPhotos(
   caseId: string,
   specialty: string,
@@ -30,7 +45,7 @@ export async function addPhotos(
 ): Promise<PhotoRecord[]> {
   const images = files.filter((f) => IMAGE_TYPES.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
   if (!images.length) return [];
-  const corrections = await db.corrections.where('specialty').equals(specialty).toArray();
+  const corrections = await loadCorrections(specialty);
   const validIds = new Set(cats.map((c) => c.id));
   const start = (await db.photos.where('caseId').equals(caseId).count()) + 0;
   let done = 0;
@@ -87,7 +102,8 @@ export async function recategorize(photo: PhotoRecord, to: string, specialty: st
     await db.corrections.add({
       specialty,
       features: photo.features ?? [],
-      nameHint: nameHint(photo.name),
+      // A camera / chat-app name ("IMG-…-WA0027") teaches nothing: only the picture's own features are kept for it.
+      nameHint: isGenericHint(nameHint(photo.name)) ? '' : nameHint(photo.name),
       from: photo.autoCategory,
       to,
       at: Date.now(),

@@ -91,7 +91,24 @@ export interface Correction {
   to: string;
 }
 
-const GENERIC_NAMES = /^(img|image|photo|pic|dsc|dscn|pxl|screenshot|whatsapp image|scan|file)$/;
+/**
+ * Words that cameras, phones and chat apps put in EVERY file name ("IMG_2031", "IMG-20260928-WA0027", "Screenshot_2026…", "PXL_…").
+ * A name made only of these says nothing about the photo, so it must never teach the sorter: one correction of a WhatsApp photo
+ * would otherwise send every later WhatsApp photo to the same category, whatever it shows.
+ */
+const GENERIC_WORDS = new Set([
+  'img', 'image', 'photo', 'pic', 'picture', 'dsc', 'dscn', 'dcim', 'pxl', 'screenshot', 'screen', 'shot', 'whatsapp', 'wa', 'scan', 'file',
+  'jpg', 'jpeg', 'png', 'heic', 'heif', 'webp', 'cam', 'camera', 'mvimg', 'received', 'download', 'downloads', 'copy', 'edited', 'new', 'untitled',
+  'snapshot', 'capture', 'export', 'p', 'e',
+  // filler words in chat-app names ("WhatsApp Image 2026-09-28 at 10.12.03")
+  'at', 'am', 'pm', 'on', 'in', 'of', 'the', 'a', 'and',
+]);
+
+/** Does this name hint carry no real word (only camera / chat-app boilerplate, or too short to mean anything)? */
+export function isGenericHint(hint: string): boolean {
+  if (hint.length < 3) return true;
+  return hint.split(' ').every((w) => GENERIC_WORDS.has(w));
+}
 
 /** Filename stem without numbers/extension — "IMG_2031.jpg" → "img", "front smile 2.png" → "front smile". */
 export function nameHint(name: string): string {
@@ -109,7 +126,7 @@ export function nameHint(name: string): string {
  */
 export function correctedCategory(features: number[] | null, name: string, corrections: Correction[]): string | null {
   const hint = nameHint(name);
-  if (hint.length >= 3 && !GENERIC_NAMES.test(hint)) {
+  if (!isGenericHint(hint)) {
     const same = corrections.filter((c) => c.nameHint === hint);
     if (same.length) return same[same.length - 1].to;
   }
