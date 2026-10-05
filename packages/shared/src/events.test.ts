@@ -24,6 +24,8 @@ describe('syncEventSchema', () => {
       ev('feature_used', { feature: 'clinical_widget', specialty: 'ortho' }),
       ev('feature_used', { feature: 'specialty_template', specialty: 'ortho' }),
       ev('feature_used', { feature: 'drive_export_save', specialty: 'ortho' }),
+      ev('feature_used', { feature: 'share_link', specialty: 'ortho' }),
+      ev('feature_used', { feature: 'share_link' }),
     ];
     for (const e of good) expect(syncEventSchema.safeParse(e).success, JSON.stringify(e)).toBe(true);
   });

@@ -11,7 +11,8 @@ export class LocalFileStorage implements FileStorage {
     return path.join(this.dir, key);
   }
 
-  async put(key: string, bytes: Uint8Array, _mime?: string): Promise<void> {
+  // `opts.ttlSeconds` is ignored here: a local folder does not expire files by itself. The share service deletes dead links' files explicitly.
+  async put(key: string, bytes: Uint8Array, _mime?: string, _opts?: { ttlSeconds?: number }): Promise<void> {
     const target = this.pathFor(key);
     await mkdir(this.dir, { recursive: true });
     // 'wx': never overwrite an existing file.

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock, ClipboardList, CreditCard, Gift, PiggyBank, RefreshCw, TrendingUp, TriangleAlert, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
+import { CalendarClock, ClipboardList, CreditCard, FileDown, Gift, PiggyBank, RefreshCw, Share2, TrendingUp, TriangleAlert, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
 import { Button, PageHeader } from '@/ui/primitives';
 import { adminApi } from '../api';
 import { useAdmin } from '../access';
@@ -81,6 +81,21 @@ export default function Overview() {
           value={conv?.trialToPaid30d == null ? '—' : formatPercent(conv.trialToPaid30d * 100, lang)}
           hint={conv ? t('console.overview.conversionHint', { converted: n(conv.converted30), registered: n(conv.registered30) }) : undefined}
           to={link(canSubs, '/admin/subscriptions')}
+        />
+        <KpiCard
+          loading={loading && !data}
+          icon={<Share2 />}
+          tone="accent"
+          label={t('console.overview.fromShares')}
+          value={n(conv?.sources30.share)}
+          hint={conv ? t('console.overview.fromSharesHint', { total: n(conv.sourcesTotal.share) }) : undefined}
+        />
+        <KpiCard
+          loading={loading && !data}
+          icon={<FileDown />}
+          label={t('console.overview.fromFiles')}
+          value={n(conv?.sources30.file)}
+          hint={conv ? t('console.overview.fromFilesHint', { total: n(conv.sourcesTotal.file) }) : undefined}
         />
         <KpiCard
           loading={loading && !data}

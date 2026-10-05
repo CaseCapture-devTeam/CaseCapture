@@ -17,6 +17,13 @@ describe('registerSchema', () => {
     }
   });
 
+  it('accepts where the dentist first met us (share or file), and nothing else', () => {
+    expect(registerSchema.safeParse({ ...valid, src: 'share' }).success).toBe(true);
+    expect(registerSchema.safeParse({ ...valid, src: 'file' }).success).toBe(true);
+    expect(registerSchema.safeParse(valid).success).toBe(true);
+    for (const src of ['x', '', 'SHARE', 7, null]) expect(registerSchema.safeParse({ ...valid, src }).success, String(src)).toBe(false);
+  });
+
   it('rejects a too-short password', () => {
     const result = registerSchema.safeParse({ ...valid, password: 'short1' });
     expect(result.success).toBe(false);
