@@ -8,6 +8,9 @@ import { AUDIT_ACTIONS, ENDED_REASONS, actionKey } from './labels';
 import { NAV_ITEMS, NAV_GROUPS } from './access';
 import { permKey } from './rolesLogic';
 import { CANNED_REPLIES, INBOX_FILTERS } from './supportLogic';
+import { CONCLUSION_IDS } from './insights/conclusions';
+import { JOURNEY_VIEWS } from './insights/storage';
+import { LANE_STEP_IDS } from './insightsLogic';
 
 /** Screens build some translation keys at run time (a role name, an audit action…). Every such key must exist in both languages. */
 
@@ -66,6 +69,18 @@ describe('run-time translation keys', () => {
     expectKeys(EXPORT_FORMATS.map((f) => `console.insights.formats.${f}`));
     expectKeys(FEATURES.map((f) => `console.insights.features.${f}`));
     expectKeys(DEVICE_TYPES.map((d) => `console.insights.devices.${d}`));
+  });
+  it('Insights page: scoreboard tiles, journey views, sources, the shared-link lane, every sentence it can write and the fold summaries', () => {
+    expectKeys(['newDentists', 'activeDentists', 'firstCase', 'paid', 'exports', 'money', 'week4', 'sharing'].flatMap((id) => [`console.insights.score.tile.${id}.label`, `console.insights.score.tile.${id}.meaning`]));
+    expectKeys(['good', 'watch', 'act'].map((k) => `console.insights.score.status.${k}`));
+    expectKeys(JOURNEY_VIEWS.map((v) => `console.insights.journey.view.${v}`));
+    expectKeys(['share', 'file', 'invite', 'direct'].map((k) => `console.insights.sources.${k}`));
+    expectKeys(LANE_STEP_IDS.map((k) => `console.insights.lane.step.${k}`));
+    expectKeys(CONCLUSION_IDS.flatMap((id) => [`console.insights.say.${id}.title`, `console.insights.say.${id}.body`]));
+    expectKeys(['fix', 'keep', 'grow'].map((k) => `console.insights.say.tone.${k}`));
+    expectKeys(['money', 'back', 'use', 'places', 'when', 'groups'].map((k) => `console.insights.fold.${k}.title`));
+    expectKeys(OPPORTUNITY_IDS.map((id) => `console.insights.fold.groups.short.${id}`));
+    expectKeys(['plan', 'topup', 'pack'].map((k) => `console.insights.revenue.${k}`)); // the "biggest part" of the money sentences
   });
   it('Messaging: operators, account stages, units, campaign kinds and statuses, buttons and actions, and the dentist-side button words', () => {
     expectKeys(SEGMENT_OPS.map((o) => `console.messaging.ops.${o}`));
