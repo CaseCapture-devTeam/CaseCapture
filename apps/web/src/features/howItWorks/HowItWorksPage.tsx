@@ -13,7 +13,7 @@ import { useSession } from '@/features/auth/session';
 import { useNewCase } from '@/features/cases/newCase';
 import { FinaleArt, SCENES, Stage } from './Illustrations';
 import { SCENE_COUNT, SCENE_MS, parseLoop, parseScene, sceneLabel, stepForKey, stepForSwipe, type Dir } from './logic';
-import { markStorySeen } from './autoShow';
+import { markStoryWatched } from './autoShow';
 import { useStoryPlayer } from './useStoryPlayer';
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
@@ -29,7 +29,7 @@ const linkBtn = (variant: 'primary' | 'secondary' | 'ghost') =>
   );
 
 /**
- * "How it works": the nine-scene animated story (what the dentist does and what they get), used to guide new dentists and as a
+ * "How it works": the thirteen-scene animated story (what the dentist does and what they get), used to guide new dentists and as a
  * marketing piece. It is one page for both uses: signed in it sits inside the app (side menu stays) and ends with "Start your first
  * case"; signed out (`standalone`) it is a clean full-screen page that ends with "Create a free account" and "Log in".
  * One scene per step of the case editor, labelled "Step N · Name". It always plays by itself, at every width: reduced motion only swaps
@@ -52,12 +52,12 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
   // Opened by itself right after the first sign-in (see autoShow): "Skip" then goes straight on to Home.
   const welcome = (loc.state as { welcome?: boolean } | null)?.welcome === true;
 
-  const player = useStoryPlayer({ loop, startAt, onFinish: markStorySeen });
+  const player = useStoryPlayer({ loop, startAt, onFinish: markStoryWatched });
   const { index, finished } = player;
   const titleId = useId();
 
   const skip = () => {
-    markStorySeen();
+    markStoryWatched();
     if (welcome) nav('/', { replace: true });
     else player.goTo(SCENE_COUNT);
   };

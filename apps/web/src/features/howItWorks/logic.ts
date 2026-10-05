@@ -1,7 +1,7 @@
 /** Pure rules of the "How it works" story: which scene a link opens, what a key or a swipe does, and when it is shown by itself. */
 
-export const SCENE_COUNT = 9;
-/** How long each scene stays on screen while playing (nine scenes make the whole story about 29 seconds). */
+export const SCENE_COUNT = 13;
+/** How long each scene stays on screen while playing (thirteen scenes make the whole story about 42 seconds). */
 export const SCENE_MS = 3200;
 
 /**
@@ -12,8 +12,19 @@ export const EDITOR_STEP_ORDER = ['photos', 'patient', 'clinical', 'findings', '
 export type EditorStepId = (typeof EDITOR_STEP_ORDER)[number];
 
 /**
- * Which real editor step(s) each scene shows, in story order. "Notes page" is optional and has no scene of its own; the last scene
- * (present and share) happens after the export, so it maps to no step.
+ * The story grows by appending: bump this when scenes are added, so the one-time "See what's new" chip on Home shows once to every dentist who
+ * has not seen this version of the story (the scenes added in version 2 start at scene 10, which is where the chip opens it).
+ */
+export const STORY_VERSION = 2;
+/** The scene (1-based, as in `?scene=N`) where the chip "See what's new" opens the story: the first scene added in `STORY_VERSION`. */
+export const WHATS_NEW_SCENE = 10;
+/** The device-only note (in the dentist's own database) of the newest story version they have seen. */
+export const SEEN_STORY_VERSION_KEY = 'howItWorks.seenStoryVersion';
+
+/**
+ * Which real editor step(s) each scene shows, in story order. "Notes page" is optional and has no scene of its own; scene 9
+ * (present and share) happens after the export, and scenes 10 to 13 (share a link, every device, your templates, rewards) are about
+ * the app around the editor, so all of those map to no step.
  */
 export const SCENE_STEPS: readonly (readonly EditorStepId[])[] = [
   ['photos'],
@@ -25,12 +36,25 @@ export const SCENE_STEPS: readonly (readonly EditorStepId[])[] = [
   ['steps'],
   ['export'],
   [],
+  [],
+  [],
+  [],
+  [],
 ];
+
+/** The small label above a scene that has no editor step: scene 9 follows the export, scenes 10 to 13 are about the app around the editor. */
+const EXTRA_LABELS: Record<number, string> = {
+  8: 'howItWorks.afterExport',
+  9: 'howItWorks.label10',
+  10: 'howItWorks.label11',
+  11: 'howItWorks.label12',
+  12: 'howItWorks.label13',
+};
 
 /** The small label above a scene's headline, the way the editor numbers its steps: "Step 4 · Key findings", "Steps 6–7 · Treatment plan & Justification". */
 export function sceneLabel(index: number, t: (key: string, opts?: Record<string, unknown>) => string): string {
   const ids = SCENE_STEPS[Math.max(0, Math.min(index, SCENE_STEPS.length - 1))] ?? [];
-  if (ids.length === 0) return t('howItWorks.afterExport');
+  if (ids.length === 0) return t(EXTRA_LABELS[Math.max(0, Math.min(index, SCENE_STEPS.length - 1))] ?? 'howItWorks.afterExport');
   const nums = ids.map((id) => EDITOR_STEP_ORDER.indexOf(id) + 1);
   const names = ids.map((id) => t(`steps.${id}`)).join(' & ');
   return ids.length === 1
@@ -41,7 +65,7 @@ export function sceneLabel(index: number, t: (key: string, opts?: Record<string,
 export type Step = 'next' | 'prev';
 export type Dir = 'ltr' | 'rtl';
 
-/** `?scene=3` (1 to 9) is the third scene; anything else starts at the first. Returns the 0-based index. */
+/** `?scene=3` (1 to 13) is the third scene; anything else starts at the first. Returns the 0-based index. */
 export function parseScene(raw: string | null | undefined): number {
   const n = Number(raw);
   return Number.isInteger(n) && n >= 1 && n <= SCENE_COUNT ? n - 1 : 0;
@@ -67,7 +91,7 @@ export function stepForSwipe(dx: number, dy: number, dir: Dir): Step | null {
   return towardStart ? 'next' : 'prev';
 }
 
-/** Where the player goes after a step: scenes 0 to 8, then the finale (index 9, the call to action). Never past either end. */
+/** Where the player goes after a step: scenes 0 to 12, then the finale (index 13, the call to action). Never past either end. */
 export function stepIndex(index: number, step: Step, count = SCENE_COUNT): number {
   return step === 'next' ? Math.min(index + 1, count) : Math.max(index - 1, 0);
 }
@@ -90,4 +114,14 @@ export function autoShowDecision(s: { settingsLoaded: boolean; onboarded: boolea
   if (s.onboarded) return 'none';
   if (s.caseCount > 0) return 'markSeen';
   return s.alreadyShownThisVisit ? 'none' : 'show';
+}
+
+/**
+ * Should the one-time "See what's new" chip show on Home? Only for a dentist who is already past the first-run story (`onboarded`), has
+ * worked with at least one case, and has not yet seen this version of the story. Nothing shows until the dentist's settings and the
+ * device note of the seen version have loaded (`seenVersion` is null while loading). A brand-new dentist never sees it.
+ */
+export function whatsNewDecision(s: { settingsLoaded: boolean; onboarded: boolean; caseCount: number | null; seenVersion: number | null }, current = STORY_VERSION): boolean {
+  if (!s.settingsLoaded || s.caseCount === null || s.seenVersion === null) return false;
+  return s.onboarded && s.caseCount > 0 && s.seenVersion < current;
 }
