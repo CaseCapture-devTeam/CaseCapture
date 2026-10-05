@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { PREF_CHANGE_AGE_MAX_MS, isPrefKey, type PrefsAnswer, type PrefsChange, type PrefEntry, type PrefKey } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { rowsOfBatchEntry, sqlValues, type BatchItem } from '../db/atomic.js';
+import { guard, isGuardFailure, rowsOfBatchEntry, sqlValues, type BatchItem } from '../db/atomic.js';
 import { ApiError } from '../lib/errors.js';
 import { newStorageKey, type FileStorage } from './files.js';
 
@@ -15,6 +15,8 @@ import { newStorageKey, type FileStorage } from './files.js';
 
 /** The server-internal key that holds the clinic logo's metadata. It is NOT on the client-writable allow-list. */
 export const LOGO_KEY = 'logo';
+/** Same for the synced library file (templates + learned vocabulary): server-internal, written only by PUT /v1/me/library. */
+export const LIBRARY_KEY = 'library';
 
 export const clampAgo = (agoMs: number | undefined): number => Math.min(Math.max(agoMs ?? 0, 0), PREF_CHANGE_AGE_MAX_MS);
 
@@ -24,7 +26,8 @@ interface PrefRow {
   updated_at: number;
 }
 
-interface LogoMeta {
+/** What a file-backed row (the logo, the library) holds: where the bytes are, and their fingerprint. */
+interface FileMeta {
   storageKey: string;
   sha256: string;
   size: number;
@@ -38,9 +41,9 @@ function parseJson(text: string): unknown {
   }
 }
 
-function parseLogoMeta(text: string | undefined): LogoMeta | null {
+function parseFileMeta(text: string | undefined): FileMeta | null {
   if (text === undefined) return null;
-  const v = parseJson(text) as Partial<LogoMeta> | undefined;
+  const v = parseJson(text) as Partial<FileMeta> | undefined;
   if (!v || typeof v.storageKey !== 'string' || typeof v.sha256 !== 'string' || typeof v.size !== 'number') return null;
   return { storageKey: v.storageKey, sha256: v.sha256, size: v.size };
 }
@@ -54,10 +57,13 @@ const upsert = (db: Db, userId: string, key: string, value: string, at: number):
 function answerFrom(rows: PrefRow[], now: number): PrefsAnswer {
   const prefs: Record<string, PrefEntry> = {};
   let logo: PrefsAnswer['logo'] = null;
+  let library: PrefsAnswer['library'] = null;
   for (const row of rows) {
-    if (row.key === LOGO_KEY) {
-      const meta = parseLogoMeta(row.value);
-      if (meta) logo = { sha256: meta.sha256, size: meta.size, at: row.updated_at };
+    // The file-backed rows are server-internal: only their fingerprint is shown, never the storage key, and never as a normal preference.
+    if (row.key === LOGO_KEY || row.key === LIBRARY_KEY) {
+      const meta = parseFileMeta(row.value);
+      if (meta && row.key === LOGO_KEY) logo = { sha256: meta.sha256, size: meta.size, at: row.updated_at };
+      else if (meta) library = { sha256: meta.sha256, size: meta.size, at: row.updated_at };
       continue;
     }
     if (!isPrefKey(row.key)) continue;
@@ -65,7 +71,7 @@ function answerFrom(rows: PrefRow[], now: number): PrefsAnswer {
     if (value === undefined) continue;
     prefs[row.key] = { value: value as never, at: row.updated_at };
   }
-  return { prefs: prefs as PrefsAnswer['prefs'], logo, serverTime: now };
+  return { prefs: prefs as PrefsAnswer['prefs'], logo, library, serverTime: now };
 }
 
 /** GET: every preference of this dentist. One database call. */
@@ -87,7 +93,8 @@ export async function writePrefs(db: Db, userId: string, changes: PrefsChange[],
   for (const change of changes) last.set(change.key, change);
   const items: BatchItem<'sqlite'>[] = [];
   for (const change of last.values()) items.push(upsert(db, userId, change.key, JSON.stringify(change.value), now - clampAgo(change.agoMs)));
-  const keys = [...last.keys()];
+  // The two file-backed rows ride along, so the answer's logo / library fingerprints are the real ones (not a misleading "none").
+  const keys = [...last.keys(), LOGO_KEY, LIBRARY_KEY];
   items.push(db.all(sql`select key, value, updated_at from user_prefs where user_id = ${userId} and key in (${sqlValues(keys)})`) as unknown as BatchItem<'sqlite'>);
   const raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
   const rows = rowsOfBatchEntry(raw[raw.length - 1]) as unknown as PrefRow[];
@@ -119,31 +126,45 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 }
 
 /**
- * Store the logo. The bytes go to the file store under a fresh random key first, then ONE batch reads the old row, writes the new one (only when
- * newer) and reads it back. If another device's logo won, ours is deleted; otherwise the old object is deleted. Returns the winning fingerprint.
+ * Store a file-backed row (the logo, the library). The bytes go to the file store under a fresh random key first, then ONE batch reads the old row,
+ * writes the new one (only when newer) and reads it back. If another device's file won, ours is deleted; otherwise the old object is deleted.
+ * Returns the winning fingerprint. With `expectSha256` the batch starts with a guard "the stored file is still that one": when it is not, nothing is
+ * written, our bytes are deleted and the call throws a 412 `library_changed` (the device reads the newer file, merges and tries again).
  */
-export async function putLogo(db: Db, storage: FileStorage, userId: string, bytes: Uint8Array, now: number): Promise<NonNullable<PrefsAnswer['logo']>> {
+async function putFileRow(
+  db: Db,
+  storage: FileStorage,
+  userId: string,
+  rowKey: string,
+  bytes: Uint8Array,
+  mime: string,
+  now: number,
+  expectSha256?: string,
+): Promise<{ sha256: string; size: number; at: number }> {
   const sha256 = await sha256Hex(bytes);
   const storageKey = newStorageKey();
-  await storage.put(storageKey, bytes, 'image/png');
-  const meta: LogoMeta = { storageKey, sha256, size: bytes.length };
+  await storage.put(storageKey, bytes, mime);
+  const meta: FileMeta = { storageKey, sha256, size: bytes.length };
+  const read = () => db.all(sql`select value, updated_at from user_prefs where user_id = ${userId} and key = ${rowKey}`) as unknown as BatchItem<'sqlite'>;
+  // The fingerprint is 64 hex characters (checked by the caller), so it cannot hold a LIKE wildcard.
+  const unchanged = (): BatchItem<'sqlite'>[] =>
+    expectSha256 === undefined
+      ? []
+      : [guard(db, sql`exists (select 1 from user_prefs where user_id = ${userId} and key = ${rowKey} and value like ${`%"sha256":"${expectSha256}"%`})`)];
   let raw: unknown[];
   try {
-    raw = (await db.batch([
-      db.all(sql`select value, updated_at from user_prefs where user_id = ${userId} and key = ${LOGO_KEY}`) as unknown as BatchItem<'sqlite'>,
-      upsert(db, userId, LOGO_KEY, JSON.stringify(meta), now),
-      db.all(sql`select value, updated_at from user_prefs where user_id = ${userId} and key = ${LOGO_KEY}`) as unknown as BatchItem<'sqlite'>,
-    ])) as unknown as unknown[];
+    raw = (await db.batch([read(), ...unchanged(), upsert(db, userId, rowKey, JSON.stringify(meta), now), read()] as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
   } catch (err) {
     await storage.delete(storageKey).catch(() => undefined);
+    if (isGuardFailure(err)) throw new ApiError(412, 'library_changed', 'The saved file was changed by another device. Please read it again.');
     throw err;
   }
   const before = rowsOfBatchEntry(raw[0])[0] as { value: string } | undefined;
-  const after = rowsOfBatchEntry(raw[2])[0] as { value: string; updated_at: number } | undefined;
-  const winner = parseLogoMeta(after?.value);
-  const oldKey = parseLogoMeta(before?.value)?.storageKey;
+  const after = rowsOfBatchEntry(raw[raw.length - 1])[0] as { value: string; updated_at: number } | undefined;
+  const winner = parseFileMeta(after?.value);
+  const oldKey = parseFileMeta(before?.value)?.storageKey;
   if (!winner || winner.storageKey !== storageKey) {
-    // Another device's newer logo is the one that counts: ours was never referenced.
+    // Another device's newer file is the one that counts: ours was never referenced.
     await storage.delete(storageKey).catch(() => undefined);
     if (!winner) throw new ApiError(500, 'internal_error', 'Something went wrong.');
     return { sha256: winner.sha256, size: winner.size, at: after!.updated_at };
@@ -152,10 +173,20 @@ export async function putLogo(db: Db, storage: FileStorage, userId: string, byte
   return { sha256, size: bytes.length, at: after!.updated_at };
 }
 
+/** The metadata of a file-backed row, or null when there is none. One database call. */
+async function readFileRow(db: Db, userId: string, rowKey: string): Promise<(FileMeta & { at: number }) | null> {
+  const rows = (await db.all(sql`select value, updated_at from user_prefs where user_id = ${userId} and key = ${rowKey}`)) as unknown as { value: string; updated_at: number }[];
+  const meta = parseFileMeta(rows[0]?.value);
+  return meta ? { ...meta, at: rows[0]!.updated_at } : null;
+}
+
+/** Store the logo (see {@link putFileRow}). */
+export const putLogo = (db: Db, storage: FileStorage, userId: string, bytes: Uint8Array, now: number): Promise<NonNullable<PrefsAnswer['logo']>> =>
+  putFileRow(db, storage, userId, LOGO_KEY, bytes, 'image/png', now);
+
 /** The logo bytes, or null when this dentist has none. One database call, then the file store. */
 export async function readLogo(db: Db, storage: FileStorage, userId: string): Promise<Uint8Array | null> {
-  const rows = (await db.all(sql`select value from user_prefs where user_id = ${userId} and key = ${LOGO_KEY}`)) as unknown as { value: string }[];
-  const meta = parseLogoMeta(rows[0]?.value);
+  const meta = await readFileRow(db, userId, LOGO_KEY);
   return meta ? storage.get(meta.storageKey) : null;
 }
 
@@ -165,8 +196,29 @@ export async function deleteLogo(db: Db, storage: FileStorage, userId: string): 
     db.all(sql`select value from user_prefs where user_id = ${userId} and key = ${LOGO_KEY}`) as unknown as BatchItem<'sqlite'>,
     db.run(sql`delete from user_prefs where user_id = ${userId} and key = ${LOGO_KEY}`),
   ])) as unknown as unknown[];
-  const old = parseLogoMeta((rowsOfBatchEntry(raw[0])[0] as { value: string } | undefined)?.value);
+  const old = parseFileMeta((rowsOfBatchEntry(raw[0])[0] as { value: string } | undefined)?.value);
   if (old) await storage.delete(old.storageKey).catch(() => undefined);
+}
+
+// ---------------------------------------------------------------- synced library (templates + learned vocabulary)
+
+const SHA256_RE = /^[0-9a-f]{64}$/;
+
+/**
+ * Store the library file: the already validated and serialised JSON (see packages/shared/src/library.ts). Like the logo, but the file is JSON and
+ * a device can say which stored file it merged into (`expectSha256`, the ETag it read): when another device saved in between, nothing is written
+ * and the call throws a 412 so the device merges the newer file first and nobody's additions are lost.
+ */
+export async function putLibrary(db: Db, storage: FileStorage, userId: string, bytes: Uint8Array, now: number, expectSha256?: string): Promise<NonNullable<PrefsAnswer['library']>> {
+  if (expectSha256 !== undefined && !SHA256_RE.test(expectSha256)) throw new ApiError(412, 'library_changed', 'The saved file was changed by another device. Please read it again.');
+  return putFileRow(db, storage, userId, LIBRARY_KEY, bytes, 'application/json', now, expectSha256);
+}
+
+/** The library file and its fingerprint, or null when none was saved (or its bytes are gone). One database call, then the file store. */
+export async function readLibrary(db: Db, storage: FileStorage, userId: string): Promise<{ bytes: Uint8Array; sha256: string } | null> {
+  const meta = await readFileRow(db, userId, LIBRARY_KEY);
+  const bytes = meta ? await storage.get(meta.storageKey) : null;
+  return meta && bytes ? { bytes, sha256: meta.sha256 } : null;
 }
 
 // ---------------------------------------------------------------- Google Drive hint

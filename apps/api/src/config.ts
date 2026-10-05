@@ -37,6 +37,9 @@ const envSchema = z
     // Where receipt uploads are stored while we use the local-folder FileStorage (deployment branch swaps in R2).
     UPLOAD_DIR: z.string().default('./.data/uploads'),
     MAIL_FROM: z.string().default('CaseCapture <no-reply@casecapture.app>'),
+    // The id of this deployment ("<git sha>-<time>"), set by scripts/deploy.mjs through `wrangler deploy --var BUILD_ID:...`. The pulse hands it to every
+    // open app, so an app built from another deployment knows a newer version is out. 'dev' on a developer machine.
+    BUILD_ID: z.string().trim().min(1).max(80).default('dev'),
     // Development/test only: lets staff log in without two-step login. Always ignored (false) in production.
     DEV_SKIP_STAFF_MFA: z
       .string()

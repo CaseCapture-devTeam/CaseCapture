@@ -1,6 +1,6 @@
 import { DEFAULT_ENGAGEMENT_SETTINGS, DEFAULT_SUPPORT_CHAT } from '@casecapture/shared';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { JPEG_BYTES, PDF_BYTES, PNG_BYTES, api, json, licenceOf, makeUser, submitPlanRequest, syncEvents } from '../test/adminHelpers.js';
@@ -31,7 +31,7 @@ describe('GET /v1/admin/settings', () => {
       note_ar: expect.any(String),
     });
     expect(s.trial).toEqual({ cases: 3, features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true } });
-    expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14 });
+    expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000 });
     expect(s.features).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true });
     expect(s.registration).toEqual({ open: true, emailVerificationRequired: false });
     expect(s.support).toEqual({ whatsapp: '', email: '', helpEn: '', helpAr: '', chat: DEFAULT_SUPPORT_CHAT });
@@ -50,7 +50,7 @@ describe('PUT /v1/admin/settings/:group', () => {
     const bodies: Record<string, unknown> = {
       payments: { instapay: { ipa: 'clinic@instapay', link: 'https://ipn.eg/S/clinic', holder: 'Dr Owner', qrFileId: null }, vodafone_cash: { number: '01012345678', holder: 'Dr Owner' }, note_en: 'Send the exact amount', note_ar: 'ارسل المبلغ' },
       trial: { cases: 5, features: { formats: ['pptx'], watermark: true, branding: true, driveBackup: false, templates: false } },
-      rules: { countRule: 'create', offlineGraceDays: 30 },
+      rules: { countRule: 'create', offlineGraceDays: 30, pulseEveryMs: 45_000 },
       features: { ocr: false, htmlExport: true, templates: true, backup: false, driveBackup: false },
       registration: { open: true, emailVerificationRequired: true },
       support: { whatsapp: '01099887766', email: 'help@casecapture.app', helpEn: '# Help', helpAr: '# مساعدة', chat: { ...DEFAULT_SUPPORT_CHAT, replyMinutes: 30 } },
@@ -76,7 +76,7 @@ describe('PUT /v1/admin/settings/:group', () => {
     const rows = await ctx.db.select().from(adminAuditLog).where(eq(adminAuditLog.action, 'settings.update'));
     expect(rows.map((r) => r.targetId).sort()).toEqual(Object.keys(bodies).sort());
     const rules = rows.find((r) => r.targetId === 'rules')!;
-    expect(rules).toMatchObject({ actorId: owner.id, targetType: 'settings', before: { countRule: 'export', offlineGraceDays: 14 }, after: { countRule: 'create', offlineGraceDays: 30 } });
+    expect(rules).toMatchObject({ actorId: owner.id, targetType: 'settings', before: { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000 }, after: { countRule: 'create', offlineGraceDays: 30, pulseEveryMs: 45_000 } });
     await ctx.close();
   });
 
@@ -93,6 +93,10 @@ describe('PUT /v1/admin/settings/:group', () => {
       ['rules', { countRule: 'export', offlineGraceDays: 61 }, 'offlineGraceDays'],
       ['rules', { countRule: 'export', offlineGraceDays: 1.5 }, 'offlineGraceDays'],
       ['rules', { countRule: 'export', offlineGraceDays: 14, extra: 1 }, ''],
+      ['rules', { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 4_999 }, 'pulseEveryMs'],
+      ['rules', { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 600_001 }, 'pulseEveryMs'],
+      ['rules', { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000.5 }, 'pulseEveryMs'],
+      ['rules', { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: '20000' }, 'pulseEveryMs'],
       ['trial', { ...ok.trial, cases: -1 }, 'cases'],
       ['trial', { ...ok.trial, cases: 1001 }, 'cases'],
       ['trial', { ...ok.trial, features: { ...ok.trial.features, formats: [] } }, 'features.formats'],
@@ -130,9 +134,26 @@ describe('PUT /v1/admin/settings/:group', () => {
     expect((await api(ctx, owner.token, '/v1/admin/settings/rules', { method: 'PUT' })).status).toBe(422);
     // Nothing above changed anything.
     const s = await json(await api(ctx, owner.token, '/v1/admin/settings'));
-    expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14 });
+    expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000 });
     expect(s.legal.version).toBe(1);
     expect(await ctx.db.select().from(adminAuditLog)).toHaveLength(0);
+    await ctx.close();
+  });
+
+  it('rules.pulseEveryMs reaches the public app config, and a save from an older console tab (no pulseEveryMs) keeps the stored value', async () => {
+    const ctx = await createTestContext();
+    const owner = await makeUser(ctx, 'owner');
+    expect((await json(await ctx.app.request('/v1/app-config'))).pulseEveryMs).toBe(20_000);
+    expect((await put(ctx, owner.token, 'rules', { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 5_000 })).status).toBe(200);
+    expect((await json(await ctx.app.request('/v1/app-config'))).pulseEveryMs).toBe(5_000);
+    // an older console tab: the body has no pulseEveryMs
+    const older = await put(ctx, owner.token, 'rules', { countRule: 'create', offlineGraceDays: 9 });
+    expect(older.status).toBe(200);
+    expect((await json(older)).rules).toEqual({ countRule: 'create', offlineGraceDays: 9, pulseEveryMs: 5_000 });
+    expect((await json(await ctx.app.request('/v1/app-config'))).pulseEveryMs).toBe(5_000);
+    // a stored value that is out of range (edited by hand in the database) falls back to the default
+    await ctx.db.run(sql`update app_settings set value = '1' where key = 'pulse_every_ms'`);
+    expect((await json(await ctx.app.request('/v1/app-config'))).pulseEveryMs).toBe(20_000);
     await ctx.close();
   });
 
@@ -266,6 +287,7 @@ describe('public endpoints', () => {
       legalVersion: 1,
       globalFeatures: { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true },
       engagement: DEFAULT_ENGAGEMENT_SETTINGS,
+      pulseEveryMs: 20_000,
       // No Google client id is configured in the test setup: Drive backup is not set up on this server.
       driveClientId: null,
     });
