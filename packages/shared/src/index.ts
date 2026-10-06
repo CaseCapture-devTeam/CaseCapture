@@ -28,3 +28,4 @@ export * from './emailCampaigns.js';
 export * from './share.js';
 export * from './pulse.js';
 export * from './library.js';
+export * from './patientWording/index.js';
