@@ -141,6 +141,13 @@
       "when": 1791212024311,
       "tag": "0019_share_visits",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1791265713438,
+      "tag": "0020_patient_pages",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { SHARE_ID_RE, shareBeaconBodySchema, shareVisitBodySchema, type LegalDocResponse, type ShareVisitResponse } from '@casecapture/shared';
+import { PATIENT_PAGE_ID_RE, SHARE_ID_RE, shareBeaconBodySchema, shareVisitBodySchema, type LegalDocResponse, type ShareVisitResponse } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { ApiError, sendError } from '../lib/errors.js';
@@ -8,6 +8,7 @@ import { verifyUnsubscribeToken } from '../lib/unsubscribe.js';
 import { unsubscribeUser } from '../services/marketingEmail.js';
 import { getLegalSettings, getPublicConfig } from '../services/consoleSettings.js';
 import { getPublicQr } from '../services/qr.js';
+import { openPatientPage } from '../services/patientPages.js';
 import { OpenThrottle, openShare } from '../services/share.js';
 import { recordBeacon, recordVisit } from '../services/shareVisits.js';
 import { parseJsonBody } from '../lib/validate.js';
@@ -87,6 +88,30 @@ export function createPublicRoutes(deps: AppDeps): Hono {
     if (!SHARE_ID_RE.test(id)) return gone();
     const count = shareOpenThrottle.shouldCount(id, clientIp(c), deps.now());
     const found = await openShare({ db, storage: deps.storage }, id, deps.now(), { count });
+    if (!found) return gone();
+    return new Response(found.bytes.slice().buffer as ArrayBuffer, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(found.bytes.byteLength),
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Cross-Origin-Resource-Policy': 'same-origin',
+      },
+    });
+  });
+
+  // ---- A patient page: the same idea as a shared case (an ENCRYPTED page, the key stays in the link's #fragment) but a living link the dentist's device keeps
+  // updating. One answer for unknown, expired and stopped pages. Opening it never extends its life (only the dentist's update does). Never cached by anyone.
+  const patientPageLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 120 });
+  const patientPageOpenThrottle = new OpenThrottle();
+  app.get('/public/patient-page/:id', rateLimitMiddleware(patientPageLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const id = c.req.param('id');
+    const gone = () => sendError(c, 404, 'page_gone', 'This page is no longer available.');
+    if (!PATIENT_PAGE_ID_RE.test(id)) return gone();
+    const count = patientPageOpenThrottle.shouldCount(id, clientIp(c), deps.now());
+    const found = await openPatientPage({ db, storage: deps.storage }, id, deps.now(), { count });
     if (!found) return gone();
     return new Response(found.bytes.slice().buffer as ArrayBuffer, {
       status: 200,
