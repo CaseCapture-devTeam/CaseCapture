@@ -36,7 +36,8 @@ export function JourneyTimeline({ stages }: { stages: StageView[] }) {
                 <Dot state={s.state} />
                 <span className={cx('h-0.5 flex-1', i === stages.length - 1 ? 'bg-transparent' : s.state === 'done' ? 'bg-ok-fill' : 'bg-line')} />
               </div>
-              <span className={cx('max-w-[88px] truncate px-1 text-[12px] leading-tight', s.state === 'current' ? 'font-bold text-ink' : 'text-ink-3')} title={s.title}>
+              {/* Up to two lines and as wide as its share of the strip: a long stage name is cut only when it really does not fit. */}
+              <span className={cx('line-clamp-2 w-full break-words px-1 text-center text-[12px] leading-tight', s.state === 'current' ? 'font-bold text-ink' : 'text-ink-3')} title={s.title}>
                 {s.title}
               </span>
             </li>
