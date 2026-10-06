@@ -411,6 +411,18 @@ describe('per tooth', () => {
     expect(w.teeth['16'].status).toEqual(['missing']);
   });
 
+  it('a tooth the chart holds as a KIND of missing (extracted, say) is missing too, and Present takes that kind off', () => {
+    startCase({ teeth: { formatVersion: 1, teeth: { '16': { status: ['missing.extracted'] }, '26': { status: ['caries'] } } } });
+    mount(<Harness />);
+    click(tab('Per tooth'));
+    expect(row('16').textContent).toContain('Missing');
+    expect($$('[data-site^="16."]')).toHaveLength(0);
+    click(button('Mark tooth 16 present', row('16'))!);
+    const chart = parseToothChart(useEditor.getState().c!.widgets.teeth);
+    expect(chart.teeth['16']).toBeUndefined();
+    expect(chart.teeth['26'].status).toEqual(['caries']);
+  });
+
   it('a tooth the chart shows as an implant or a pontic is “not charted” without a switch', () => {
     startCase({ teeth: { teeth: { '36': { status: ['implant'] } } } });
     mount(<Harness />);

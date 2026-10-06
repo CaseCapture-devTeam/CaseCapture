@@ -142,7 +142,7 @@ To rebuild this file after the tree changes: `node --import tsx scripts/toothOpt
 - `crown` · Crown · <span dir="rtl">تاج</span> · mark: crown
   - `crown.zirconia` · Zirconia · <span dir="rtl">زركون</span> · mark: like its main option
   - `crown.pfm` · PFM (porcelain on metal) · <span dir="rtl">خزف على معدن</span> · mark: like its main option · in a path: PFM / <span dir="rtl">خزف على معدن</span>
-  - `crown.emax` · E.max (glass ceramic) · <span dir="rtl">إي ماكس (خزف زجاجي)</span> · mark: like its main option · in a path: e.max / <span dir="rtl">إي ماكس</span>
+  - `crown.emax` · IPS e.max (glass ceramic) · <span dir="rtl">إي ماكس (خزف زجاجي)</span> · mark: like its main option · in a path: IPS e.max / <span dir="rtl">إي ماكس</span>
   - `crown.fullMetal` · Full metal · <span dir="rtl">معدن كامل</span> · mark: like its main option
   - `crown.temporary` · Temporary · <span dir="rtl">مؤقت</span> · mark: like its main option
   - `crown.implantSupported` · On an implant · <span dir="rtl">على زرعة</span> · mark: like its main option

@@ -190,7 +190,7 @@ const PLAN_BRANCHES: Readonly<Record<string, readonly Branch[]>> = {
   crown: [
     ['zirconia', 'Zirconia', 'زركون'],
     ['pfm', '=PFM (porcelain on metal)', 'خزف على معدن'],
-    ['emax', '=e.max (glass ceramic)', 'إي ماكس (خزف زجاجي)'],
+    ['emax', '=IPS e.max (glass ceramic)', 'إي ماكس (خزف زجاجي)'],
     ['fullMetal', 'Full metal', 'معدن كامل'],
     ['temporary', 'Temporary', 'مؤقت'],
     ['implantSupported', 'On an implant', 'على زرعة'],

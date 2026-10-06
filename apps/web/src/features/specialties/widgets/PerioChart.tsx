@@ -17,7 +17,7 @@ import { pick, type Lang } from './schema';
 import { PERIO_MODIFIERS, PERIO_NORMS } from './norms.perio';
 import { SuggestionStrip } from './SchemaWidgetEditor';
 import { useNumberingPreference } from './ToothChart';
-import { applyStatus, parseToothChart, storedSystem } from './teeth/model';
+import { applyStatus, hasRoot, parseToothChart, storedSystem } from './teeth/model';
 import { ARCH_ORDER, toothName, toothText } from './teeth/numbering';
 import {
   SURFACES,
@@ -281,7 +281,9 @@ export function PerioChart({ value, onChange, specialty }: WidgetEditorProps<unk
   const setMissing = (fdi: string, on: boolean) => {
     useEditor.getState().update((d) => {
       const raw = (d.widgets ?? {}).teeth;
-      const next = applyStatus(parseToothChart(raw), [fdi], 'missing', on);
+      const cur = parseToothChart(raw);
+      // "missing" may be a branch ("missing.extracted"): present again takes off whichever kind the tooth holds
+      const next = on ? applyStatus(cur, [fdi], 'missing', true) : (cur.teeth[fdi]?.status ?? []).filter((s) => hasRoot([s], 'missing')).reduce((acc, id) => applyStatus(acc, [fdi], id, false), cur);
       const base = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
       d.widgets = { ...(d.widgets ?? {}), teeth: { ...base, formatVersion: 1, dentition: next.dentition, teeth: next.teeth } };
     }, 'widget.teeth');
@@ -385,7 +387,7 @@ export function PerioChart({ value, onChange, specialty }: WidgetEditorProps<unk
           const e = data.teeth[fdi];
           const gone = absent.has(fdi);
           const fromChart = chartEntries[fdi]?.status ?? [];
-          const isMissing = fromChart.includes('missing');
+          const isMissing = hasRoot(fromChart, 'missing');
           return (
             <li key={fdi} data-tooth={fdi} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
               <span className="w-14 text-[14px] font-bold tabular-nums text-ink" title={toothName(fdi, lang)}>
