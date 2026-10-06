@@ -29,3 +29,4 @@ export * from './share.js';
 export * from './patientPage.js';
 export * from './pulse.js';
 export * from './library.js';
+export * from './insightsSay/index.js';

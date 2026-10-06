@@ -1,9 +1,8 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CreditCard, FileCheck2, FileOutput, Info, Repeat, Share2, UserPlus, Users, Wallet } from 'lucide-react';
+import { scoreTiles, type ScoreStatus, type ScoreTile as ScoreTileData, type ScoreTileId } from '@casecapture/shared';
 import { cx } from '@/ui/primitives';
-import { formatEgp, formatNumber, formatPercent } from '../format';
-import { journeySteps, moneyStatus, monthMoney, ratio, scoreStatus, week4, type ScoreStatus } from '../insightsLogic';
 import { ChangeBadge } from '../ui/ChangeBadge';
 import type { RangeSec } from './common';
 
@@ -15,16 +14,9 @@ function StatusPill({ status }: { status: ScoreStatus }) {
   return <span className={cx('inline-flex items-center rounded-full px-2 py-0.5 text-[11.5px] font-bold', PILL[status])}>{t(`console.insights.score.status.${status}`)}</span>;
 }
 
-interface Tile {
-  id: string;
+/** What the page adds to a shared score tile: its icon. */
+interface Tile extends ScoreTileData {
   icon: ReactNode;
-  label: string;
-  value: string;
-  sub?: string;
-  /** The change against the previous period; no badge when this is missing. */
-  change?: { current: number; previous: number };
-  status: ScoreStatus | null;
-  meaning: string;
 }
 
 function ScoreTile({ tile, lang }: { tile: Tile; lang: string }) {
@@ -65,75 +57,24 @@ function ScoreTile({ tile, lang }: { tile: Tile; lang: string }) {
   );
 }
 
-/** The eight numbers an owner looks at first. Each one says what it is, how it changed, and (where there is a rule of thumb) whether it is good. */
-export function Scoreboard({ data, lang, rangeText }: RangeSec) {
+const ICONS: Record<ScoreTileId, ReactNode> = {
+  newDentists: <UserPlus />,
+  activeDentists: <Users />,
+  firstCase: <FileCheck2 />,
+  paid: <CreditCard />,
+  exports: <FileOutput />,
+  money: <Wallet />,
+  week4: <Repeat />,
+  sharing: <Share2 />,
+};
+
+/**
+ * The eight numbers an owner looks at first. Each one says what it is, how it changed, and (where there is a rule of thumb) whether it is good.
+ * The numbers, rules and words come from the shared package (scoreTiles): the weekly e-mail prints the same eight tiles.
+ */
+export function Scoreboard({ data, lang }: RangeSec) {
   const { t } = useTranslation();
-  const n = (v: number) => formatNumber(v, lang);
-  const pct = (share: number | null) => (share === null ? '—' : formatPercent(share * 100, lang));
-  const range = rangeText(data.range);
-
-  const [registered, madeCase, , paid] = journeySteps(data);
-  const reg = registered!.count;
-  const money = monthMoney(data.revenue);
-  const w4 = week4(data.retention.cohorts);
-  const viaShare = ratio(data.signupSources.share, reg);
-  const ofNew = (part: number) => t('console.insights.score.ofNew', { count: reg, n: n(part), total: n(reg) });
-  const m = (key: string, options?: Record<string, unknown>) => t(`console.insights.score.tile.${key}`, options);
-
-  const tiles: Tile[] = [
-    { id: 'newDentists', icon: <UserPlus />, label: m('newDentists.label'), value: n(reg), sub: m('newDentists.sub', { range }), change: { current: reg, previous: registered!.prevCount }, status: null, meaning: m('newDentists.meaning') },
-    { id: 'activeDentists', icon: <Users />, label: m('activeDentists.label'), value: n(data.activity.activeDentists), sub: m('activeDentists.sub', { range }), change: { current: data.activity.activeDentists, previous: data.activity.prevActiveDentists }, status: null, meaning: m('activeDentists.meaning') },
-    {
-      id: 'firstCase',
-      icon: <FileCheck2 />,
-      label: m('firstCase.label'),
-      value: pct(ratio(madeCase!.count, reg)),
-      sub: ofNew(madeCase!.count),
-      change: { current: madeCase!.count, previous: madeCase!.prevCount },
-      status: scoreStatus('firstCase', ratio(madeCase!.count, reg), reg),
-      meaning: m('firstCase.meaning'),
-    },
-    {
-      id: 'paid',
-      icon: <CreditCard />,
-      label: m('paid.label'),
-      value: pct(ratio(paid!.count, reg)),
-      sub: ofNew(paid!.count),
-      change: { current: paid!.count, previous: paid!.prevCount },
-      status: scoreStatus('paid', ratio(paid!.count, reg), reg),
-      meaning: m('paid.meaning'),
-    },
-    { id: 'exports', icon: <FileOutput />, label: m('exports.label'), value: n(data.exports.count), sub: m('exports.sub', { range }), change: { current: data.exports.count, previous: data.exports.prevCount }, status: null, meaning: m('exports.meaning') },
-    {
-      id: 'money',
-      icon: <Wallet />,
-      label: m('money.label'),
-      value: formatEgp(money.thisMonth, lang),
-      sub: m('money.sub'),
-      change: { current: money.thisMonth, previous: money.lastMonth },
-      status: moneyStatus(money.thisMonth, money.lastMonth),
-      meaning: m('money.meaning'),
-    },
-    {
-      id: 'week4',
-      icon: <Repeat />,
-      label: m('week4.label'),
-      value: pct(w4.share),
-      sub: w4.share === null ? m('week4.subNone') : m('week4.sub', { active: n(w4.active), size: n(w4.size) }),
-      status: scoreStatus('week4', w4.share, w4.size),
-      meaning: m('week4.meaning'),
-    },
-    {
-      id: 'sharing',
-      icon: <Share2 />,
-      label: m('sharing.label'),
-      value: n(data.shareFunnel.signedUp),
-      sub: viaShare === null ? undefined : m('sharing.sub', { percent: pct(viaShare) }),
-      change: { current: data.shareFunnel.signedUp, previous: data.shareFunnel.prev.signedUp },
-      status: scoreStatus('sharing', viaShare, reg),
-      meaning: m('sharing.meaning'),
-    },
-  ];
+  const tiles: Tile[] = scoreTiles(data, lang).map((tile) => ({ ...tile, icon: ICONS[tile.id] }));
 
   return (
     <section aria-label={t('console.insights.score.title')}>

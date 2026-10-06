@@ -2,6 +2,9 @@
 
 /* ------------------------------ money ------------------------------ */
 
+// Money, number and percent text (and the change between two periods) are written by the shared package, so the weekly e-mail prints the same text.
+export { formatEgp, formatNumber, formatPercent, percentChange } from '@casecapture/shared';
+
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 
 /** Turn what someone typed ("250", "٢٥٠", "250.5", "1,250") into a plain "1250.5" (or '' when there is nothing usable). */
@@ -26,35 +29,6 @@ export function piastersToEgp(piasters: number): string {
   const whole = Math.trunc(piasters / 100);
   const frac = Math.abs(piasters % 100);
   return frac === 0 ? String(whole) : `${whole}.${String(frac).padStart(2, '0')}`;
-}
-
-/** "EGP 250" / "٢٥٠ ج.م.‏"; shows piasters only when there are some. */
-export function formatEgp(piasters: number, lang: string): string {
-  const whole = piasters % 100 === 0;
-  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', {
-    style: 'currency',
-    currency: 'EGP',
-    minimumFractionDigits: whole ? 0 : 2,
-    maximumFractionDigits: whole ? 0 : 2,
-  }).format(piasters / 100);
-}
-
-export const formatNumber = (n: number, lang: string): string => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US').format(n);
-
-/* ------------------------------ percentages ------------------------------ */
-
-/** How much bigger `current` is than `previous`, in percent. `null` when there is nothing to compare with (previous is 0). */
-export function percentChange(current: number, previous: number): number | null {
-  if (previous === 0) return current === 0 ? 0 : null;
-  return Math.round(((current - previous) / previous) * 1000) / 10;
-}
-
-export function formatPercent(value: number, lang: string, signed = false): string {
-  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', {
-    style: 'percent',
-    maximumFractionDigits: 1,
-    signDisplay: signed ? 'exceptZero' : 'auto',
-  }).format(value / 100);
 }
 
 /* ------------------------------ dates ------------------------------ */
