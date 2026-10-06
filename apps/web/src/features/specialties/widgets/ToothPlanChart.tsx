@@ -43,7 +43,7 @@ import {
   teethWithFinding,
   type ToothPlanData,
 } from './teeth/planModel';
-import { applyPlanChip, commitPlanChart, placePlanChip, planSuggestions } from './teeth/planSuggest';
+import { applyPlanChip, commitPlanChart, placePlanChip, planSuggestions, removePlanChip } from './teeth/planSuggest';
 import { SuggestionStrip } from './SuggestionStrip';
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
@@ -419,6 +419,7 @@ export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps
           specialty={specialty}
           place={placePlanChip}
           apply={apply}
+          remove={removePlanChip}
         />
       )}
 

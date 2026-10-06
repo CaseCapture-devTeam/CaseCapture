@@ -275,6 +275,28 @@ describe('showMadeWith (the "Made with CaseCapture" line in exported files)', ()
   });
 });
 
+describe('findable ("Colleagues can find me by name")', () => {
+  it('a fresh device holds true (findable), and the default is never uploaded as if it were a choice', () => {
+    expect(freshDevice.findable).toBe(true);
+    expect(planPull(freshDevice, emptyMeta(), server({}), NOW).push).toEqual([]);
+  });
+
+  it('the account choice to hide is adopted by a fresh device, without sending anything back', () => {
+    const plan = planPull(freshDevice, emptyMeta(), server({ findable: { value: false, at: 500 } }), NOW);
+    expect(plan.adopt).toEqual({ findable: false });
+    expect(plan.push).toEqual([]);
+  });
+
+  it('hiding made here is seeded into an account that lacks it, and sent as a plain true / false', () => {
+    expect(planPull({ ...freshDevice, findable: false }, emptyMeta(), server({}), NOW).push).toEqual(['findable']);
+    const meta = markDirty(emptyMeta(), 'findable', NOW);
+    expect(changesToPush(meta, { ...freshDevice, findable: false }, NOW)).toEqual([{ key: 'findable', value: false, agoMs: 0 }]);
+    expect(cleanPref('findable', false)).toBe(false);
+    expect(cleanPref('findable', 'false')).toBeUndefined();
+    expect(cleanPref('findable', 0)).toBeUndefined();
+  });
+});
+
 describe('theme and profilePromptAt are handled like language and tooth numbering', () => {
   it('a fresh device adopts the account theme and profile-prompt time, and sends nothing', () => {
     const plan = planPull(freshDevice, emptyMeta(), server({ theme: { value: 'dark', at: 500 }, profilePromptAt: { value: 5, at: 600 }, doctor: { value: 'Dr Mona', at: 700 } }), NOW);

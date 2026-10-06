@@ -15,6 +15,7 @@ import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { getSpecialty } from '@/app/stores';
 import { JourneyProgress } from './JourneyProgress';
 import { useJourneyView } from './useJourneyView';
+import { dotted } from '@/lib/text';
 
 export const STATUS_TONE = { draft: 'neutral', active: 'accent', completed: 'ok', archived: 'neutral' } as const;
 
@@ -141,7 +142,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
             <div className="min-w-0 flex-1">
               <h3 data-patient-field className="truncate text-[15px] font-bold text-ink">{c.patient.name || t('editor.untitled')}</h3>
               <p className="truncate text-[12.5px] text-ink-3">
-                {i18n.language === 'ar' ? sp.nameAr : sp.name} · {c.casetype}
+                {dotted(i18n.language === 'ar' ? sp.nameAr : sp.name, c.casetype)}
               </p>
             </div>
           </div>
@@ -216,7 +217,7 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
         <div className="min-w-0 flex-1">
           <div data-patient-field className="truncate text-[14.5px] font-semibold text-ink">{c.patient.name || t('editor.untitled')}</div>
           <div className="truncate text-[12.5px] text-ink-3">
-            {i18n.language === 'ar' ? sp.nameAr : sp.name} · {c.casetype}
+            {dotted(i18n.language === 'ar' ? sp.nameAr : sp.name, c.casetype)}
             {c.patient.cc ? ` · “${c.patient.cc}”` : ''}
           </div>
         </div>

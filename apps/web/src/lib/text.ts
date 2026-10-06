@@ -52,6 +52,9 @@ export const uid = (n = 12) => {
   return Array.from(a, (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 };
 
+/** Join the parts that have something in them with " · " (a case without a case type shows "Ortho", not "Ortho · "). */
+export const dotted = (...parts: (string | null | undefined)[]): string => parts.map((p) => (p ?? '').trim()).filter(Boolean).join(' · ');
+
 /** Same text, ignoring case and spaces; a renamed chip's old and new wording count as the same (see lib/chipAlias). */
 export const eqi = (a: string, b: string) => sameChip(a, b);
 

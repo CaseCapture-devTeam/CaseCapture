@@ -75,7 +75,14 @@ describe('Register page: where the sign-up started (?src=)', () => {
     expect(reg.register.mock.calls[0]![0]).toMatchObject({ src: 'file', ref: 'ACDEF34' });
   });
 
-  it('sends no src when there is none or it is not share / file', async () => {
+  it('sends src=invite_step from a stage-specialist WhatsApp invite', async () => {
+    await open('?src=invite_step');
+    await fillAndSubmit();
+    expect(reg.register.mock.calls[0]![0]).toMatchObject({ src: 'invite_step' });
+    expect(sessionStorage.getItem('cc.src')).toBeNull();
+  });
+
+  it('sends no src when there is none or it is not share / file / invite_step', async () => {
     await open('?src=newsletter');
     await fillAndSubmit();
     expect(reg.register.mock.calls[0]![0]).not.toHaveProperty('src');

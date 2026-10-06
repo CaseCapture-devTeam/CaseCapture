@@ -306,10 +306,13 @@ function coverSlide(ctx: DeckContext, t: Target) {
     nameX = 2.28;
     nameW = 4.65;
   }
-  const chipTxt = (c.casetype || L.caseLabel).toUpperCase();
-  const chipW = Math.min(5.2, Math.max(1.7, chipTxt.length * 0.108 + 0.5));
-  s.addShape('roundRect', { x: nameX, y: 0.2, w: chipW, h: 0.34, rectRadius: 0.17, fill: { color: C.accent } });
-  s.addText(chipTxt, { x: nameX, y: 0.2, w: chipW, h: 0.34, align: 'center', valign: 'middle', fontSize: 11, bold: true, color: C.chipText, charSpacing: 1 });
+  // The case-type chip only when a case type was chosen; none is invented for a case without one.
+  const chipTxt = (c.casetype || '').trim().toUpperCase();
+  if (chipTxt) {
+    const chipW = Math.min(5.2, Math.max(1.7, chipTxt.length * 0.108 + 0.5));
+    s.addShape('roundRect', { x: nameX, y: 0.2, w: chipW, h: 0.34, rectRadius: 0.17, fill: { color: C.accent } });
+    s.addText(chipTxt, { x: nameX, y: 0.2, w: chipW, h: 0.34, align: 'center', valign: 'middle', fontSize: 11, bold: true, color: C.chipText, charSpacing: 1 });
+  }
   const nm = c.patient.name || L.patientLabel;
   const nameFS = Math.min(32, Math.max(15, (nameW * 72) / (Math.max(nm.length, 1) * 0.6)));
   s.addText(nm, { x: nameX, y: 0.66, w: nameW, h: 0.56, fontSize: nameFS, bold: true, color: C.white, valign: 'middle', ...rtl(ctx) });

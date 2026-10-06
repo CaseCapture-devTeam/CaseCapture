@@ -80,6 +80,17 @@ describe('case menu: the journey and "Change specialty"', () => {
     expect(c.journey!.nextVisit).toBe('2026-12-01');
   });
 
+  it('the new specialty starts with no case type, never its first one', async () => {
+    useEditor.setState({ c: { ...store(), casetype: 'Extraction Case' } });
+    await openItem('Change specialty');
+    const endo = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => /Endodontics/.test(b.textContent ?? ''))!;
+    await act(async () => endo.click());
+    await wait(200);
+    expect(store().specialty).toBe('endo');
+    expect(getSpecialty('endo').caseTypes[0]).toBeTruthy();
+    expect(store().casetype).toBe('');
+  });
+
   it('a case with only phase status ends up with no journey at all', async () => {
     const c = { ...store(), journey: cycleMark(undefined, 'p:0', 'Extractions', 1) };
     useEditor.setState({ c });

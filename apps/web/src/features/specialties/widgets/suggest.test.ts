@@ -7,7 +7,7 @@ import { slotKey } from '@/features/templates/identity';
 import { deleteUserDb, openUserDb } from '@/storage/db';
 import { suggestions, type Suggested } from './schema';
 import { CEPH_SCHEMA } from './schemas';
-import { applySuggestion, placementOf } from './suggest';
+import { applySuggestion, placementOf, removeSuggestion } from './suggest';
 
 /** "Class II skeletal" is suggested for the column called Skeletal; "Acute nasolabial angle" for Soft tissue. */
 const chips = (sp: string) => suggestions(CEPH_SCHEMA, { sna: 86, snb: 79, nla: 90 }, sp);
@@ -146,5 +146,77 @@ describe('suggestions find their problem column the way the case editor does: by
     const c = blankCase(sp);
     const s = suggestions(CEPH_SCHEMA, { sna: 86, snb: 79 }, 'ortho').find((x) => x.target === 'findings')!;
     expect(placementOf(c, sp, s)).toMatchObject({ kind: 'findings', slot: '', field: 'ortho|findings' });
+  });
+});
+
+describe('removeSuggestion: the inverse of applySuggestion, in one undoable update', () => {
+  const ortho = getSpecialty('ortho');
+  const start = (mutate?: (c: ReturnType<typeof blankCase>) => void) => {
+    const c = blankCase(ortho);
+    mutate?.(c);
+    useEditor.setState({ c, photos: [], past: [], future: [], save: 'saved' });
+  };
+  const planChip: Suggested = { id: 'x', target: 'plan', hint: ['Extractions'], text: 'Therapeutic extraction', flag: false, from: [] };
+  const finding = () => suggestions(CEPH_SCHEMA, { sna: 86, snb: 79 }, 'ortho').find((x) => x.target === 'findings')!;
+
+  it('takes a problem chip out of its column and leaves the others, whatever its case', () => {
+    start();
+    const s = skeletal(chips('ortho'));
+    expect(applySuggestion(placementOf(useEditor.getState().c!, ortho, s)!, s)).toBe(true);
+    useEditor.getState().update((d) => void d.problem['1'].push({ text: 'Mine', hl: true }, { text: 'class II SKELETAL ', hl: false }));
+    const p = placementOf(useEditor.getState().c!, ortho, s)!;
+    expect(p.present).toBe(true);
+    expect(removeSuggestion(p, s)).toBe(true);
+    expect(useEditor.getState().c!.problem['1']).toEqual([{ text: 'Mine', hl: true }]);
+    expect(placementOf(useEditor.getState().c!, ortho, s)!.present).toBe(false);
+  });
+
+  it('takes a key finding out of the findings', () => {
+    start();
+    const s = finding();
+    applySuggestion(placementOf(useEditor.getState().c!, ortho, s)!, s);
+    useEditor.getState().update((d) => void d.findings.push({ text: 'Other finding', flag: false }));
+    expect(removeSuggestion(placementOf(useEditor.getState().c!, ortho, s)!, s)).toBe(true);
+    expect(useEditor.getState().c!.findings).toEqual([{ text: 'Other finding', flag: false }]);
+  });
+
+  it('takes a plan chip out of its row and leaves the other values of the row', () => {
+    start((c) => void (c.plan.find((r) => r.label === 'Extractions')!.values = ['Therapeutic extraction', 'Serial extraction']));
+    const p = placementOf(useEditor.getState().c!, ortho, planChip)!;
+    expect(p).toMatchObject({ kind: 'plan', present: true });
+    expect(removeSuggestion(p, planChip)).toBe(true);
+    expect(useEditor.getState().c!.plan.find((r) => r.label === 'Extractions')!.values).toEqual(['Serial extraction']);
+  });
+
+  it('is ONE undo step, and the undo puts the chip back where it was', () => {
+    start();
+    const s = skeletal(chips('ortho'));
+    applySuggestion(placementOf(useEditor.getState().c!, ortho, s)!, s);
+    const past = useEditor.getState().past.length;
+    removeSuggestion(placementOf(useEditor.getState().c!, ortho, s)!, s);
+    expect(useEditor.getState().past.length).toBe(past + 1);
+    expect(useEditor.getState().c!.problem['1']).toEqual([]);
+    useEditor.getState().undo();
+    expect(useEditor.getState().c!.problem['1']).toEqual([{ text: 'Class II skeletal', hl: false }]);
+  });
+
+  it('says false and changes nothing when the chip is not there', () => {
+    start();
+    const s = skeletal(chips('ortho'));
+    const p = placementOf(useEditor.getState().c!, ortho, s)!;
+    expect(removeSuggestion(p, s)).toBe(false);
+    expect(removeSuggestion({ ...placementOf(useEditor.getState().c!, ortho, planChip)!, index: 99 }, planChip)).toBe(false);
+    expect(useEditor.getState().c!.problem['1']).toBeUndefined();
+  });
+
+  it('reads the template’s column by its slot, as applySuggestion does', () => {
+    const sp = customised(ortho);
+    const c = blankCase(sp);
+    useEditor.setState({ c, photos: [], past: [], future: [], save: 'saved' });
+    const s = skeletal(chips('ortho'));
+    applySuggestion(placementOf(c, sp, s)!, s);
+    expect(useEditor.getState().c!.problem['1']).toHaveLength(1);
+    expect(removeSuggestion(placementOf(useEditor.getState().c!, sp, s)!, s)).toBe(true);
+    expect(useEditor.getState().c!.problem['1']).toEqual([]);
   });
 });
