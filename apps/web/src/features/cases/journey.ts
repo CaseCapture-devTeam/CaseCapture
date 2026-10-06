@@ -18,6 +18,14 @@ import { uid } from '@/lib/text';
 
 export type StepStatus = 'planned' | 'done' | 'skipped';
 
+/** What a step photo shows: the situation before the step, while it was done, or after it. */
+export type StepPhotoRole = 'before' | 'during' | 'after';
+/** A photo linked to a step. */
+export interface StepPhotoRef {
+  id: string;
+  role: StepPhotoRole;
+}
+
 export interface StepView {
   /** `chipKey(text)`: how the step is identified in `marks` (case-insensitive, a renamed chip's old wording counts as the new one). */
   key: string;
@@ -26,6 +34,8 @@ export interface StepView {
   status: StepStatus;
   /** When it was done (ms), for a done step that has a date; otherwise null. */
   doneAt: number | null;
+  /** The photos linked to this step (only photos that still exist, when the caller said which do), in the order they were added. */
+  photos: StepPhotoRef[];
 }
 
 export type StageState = 'done' | 'current' | 'todo' | 'empty';
@@ -47,6 +57,8 @@ export interface StageView {
   total: number;
   /** Of the settled steps, how many were skipped. */
   skipped: number;
+  /** Photos linked to the steps of this stage. */
+  photoCount: number;
   /**
    * `done`: it has steps and none is planned. `current`: the first stage that is not done and has steps. `todo`: any later one with steps.
    * `empty`: no steps (nothing to do yet).
@@ -75,10 +87,16 @@ export interface JourneyView {
 }
 
 export const OWNER_MAX = 60;
+/** The most photos one step holds, and the longest id a photo link may carry (a photo id is 12 characters). */
+export const STEP_PHOTOS_MAX = 40;
+const PHOTO_ID_MAX = 12;
 export const NOTE_MAX = 140;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const ROLE_OF: Record<'b' | 'd' | 'a', StepPhotoRole> = { b: 'before', d: 'during', a: 'after' };
+const CODE_OF: Record<StepPhotoRole, 'b' | 'd' | 'a'> = { before: 'b', during: 'd', after: 'a' };
 
 /** Where a step's status is kept. */
 export const markKey = (stageId: string, text: string): string => `${stageId}|${chipKey(text)}`;
@@ -122,6 +140,22 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
     }
     if (Object.keys(marks).length) out.marks = marks;
   }
+  if (isObj(raw.photos)) {
+    const photos: NonNullable<CaseJourney['photos']> = {};
+    const claimed = new Set<string>(); // a photo belongs to one step: the first link wins
+    for (const [k, v] of Object.entries(raw.photos)) {
+      if (!Array.isArray(v)) continue;
+      const list: Array<{ id: string; r: 'b' | 'd' | 'a' }> = [];
+      for (const x of v) {
+        if (list.length >= STEP_PHOTOS_MAX) break;
+        if (!isObj(x) || typeof x.id !== 'string' || !x.id || x.id.length > PHOTO_ID_MAX || claimed.has(x.id)) continue;
+        claimed.add(x.id);
+        list.push({ id: x.id, r: x.r === 'b' || x.r === 'a' ? x.r : 'd' });
+      }
+      if (list.length) photos[k] = list;
+    }
+    if (Object.keys(photos).length) out.photos = photos;
+  }
   if (Array.isArray(raw.added)) {
     const seen = new Set<string>();
     const added: NonNullable<CaseJourney['added']> = [];
@@ -139,7 +173,7 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
 /** Nothing in it that a dentist typed or tapped (so the case keeps NO `journey`, and older exports do not go stale). */
 export function isEmptyJourney(j: CaseJourney | undefined | null): boolean {
   if (!j) return true;
-  return !(j.order?.length || (j.stages && Object.keys(j.stages).length) || (j.marks && Object.keys(j.marks).length) || j.added?.length || j.nextVisit);
+  return !(j.order?.length || (j.stages && Object.keys(j.stages).length) || (j.marks && Object.keys(j.marks).length) || (j.photos && Object.keys(j.photos).length) || j.added?.length || j.nextVisit);
 }
 
 /** Set the journey on a case draft, or remove the field when it holds nothing. */
@@ -182,6 +216,11 @@ function naturalStages(c: Pick<CaseRecord, 'steps' | 'specialty'>, sp: Pick<Spec
 }
 
 export interface DeriveOptions {
+  /**
+   * The photos that exist and may be shown (ids). When given, a link to any other photo is skipped (the photo was deleted, or is in "Don't use").
+   * Without it every link is kept as stored.
+   */
+  photoIds?: ReadonlySet<string>;
   /** The title of a stage that has none (a phase the template lost, a nameless column): `n` is its position. Default `#n`. */
   untitled?: (n: number) => string;
 }
@@ -216,7 +255,8 @@ export function deriveJourney(c: CaseRecord, sp: Pick<Specialty, 'steps'>, opts:
       const mark = j?.marks?.[`${s.id}|${key}`];
       const status: StepStatus = mark?.s ?? 'planned';
       if (status !== 'planned') started = true;
-      return { key, text: tag.text, hl: tag.hl, status, doneAt: status === 'done' && typeof mark?.at === 'number' ? mark.at : null };
+      const photos = (j?.photos?.[`${s.id}|${key}`] ?? []).filter((x) => !opts.photoIds || opts.photoIds.has(x.id)).map((x) => ({ id: x.id, role: ROLE_OF[x.r] }));
+      return { key, text: tag.text, hl: tag.hl, status, doneAt: status === 'done' && typeof mark?.at === 'number' ? mark.at : null, photos };
     });
     const skipped = steps.filter((x) => x.status === 'skipped').length;
     const done = steps.filter((x) => x.status !== 'planned').length;
@@ -232,7 +272,8 @@ export function deriveJourney(c: CaseRecord, sp: Pick<Specialty, 'steps'>, opts:
         next = { stageId: s.id, stageTitle: s.title, owner, text: first.text };
       } else state = 'todo';
     }
-    return { id: s.id, kind: s.kind, title: s.title, specialty: s.specialty, owner, note: settings?.note?.trim() ?? '', steps, done, total: steps.length, skipped, state };
+    const photoCount = steps.reduce((n, x) => n + x.photos.length, 0);
+    return { id: s.id, kind: s.kind, title: s.title, specialty: s.specialty, owner, note: settings?.note?.trim() ?? '', steps, done, total: steps.length, skipped, photoCount, state };
   });
 
   const withSteps = stages.filter((s) => s.total > 0);
@@ -286,11 +327,21 @@ export function carryRename(j: CaseJourney | undefined, stageId: string, oldText
   const d = draft(j);
   const from = markKey(stageId, oldText);
   const to = markKey(stageId, newText);
-  if (from === to || !d.marks?.[from]) return d;
-  const marks = { ...d.marks };
-  if (!marks[to]) marks[to] = marks[from]!;
-  delete marks[from];
-  d.marks = marks;
+  if (from === to) return d;
+  if (d.marks?.[from]) {
+    const marks = { ...d.marks };
+    if (!marks[to]) marks[to] = marks[from]!;
+    delete marks[from];
+    d.marks = marks;
+  }
+  // The photos of the step go with it; if the new wording already has photos, the old step's are added after them.
+  if (d.photos?.[from]) {
+    const photos = { ...d.photos };
+    const merged = [...(photos[to] ?? []), ...photos[from]!].slice(0, STEP_PHOTOS_MAX);
+    delete photos[from];
+    photos[to] = merged;
+    d.photos = photos;
+  }
   return d;
 }
 
@@ -325,6 +376,15 @@ export function pruneMarks(c: Pick<CaseRecord, 'steps' | 'journey' | 'specialty'
     }
     if (Object.keys(marks).length) j.marks = marks;
     else delete j.marks;
+  }
+  if (j.photos) {
+    const photos: NonNullable<CaseJourney['photos']> = {};
+    for (const [k, v] of Object.entries(j.photos)) {
+      const cut = k.indexOf('|');
+      if (cut > 0 && live.get(k.slice(0, cut))?.has(k.slice(cut + 1))) photos[k] = v;
+    }
+    if (Object.keys(photos).length) j.photos = photos;
+    else delete j.photos;
   }
   return isEmptyJourney(j) ? undefined : j;
 }
@@ -369,6 +429,11 @@ export function removeStage(j: CaseJourney | undefined, stageId: string): CaseJo
     const marks = Object.fromEntries(Object.entries(d.marks).filter(([k]) => !k.startsWith(`${stageId}|`)));
     if (Object.keys(marks).length) d.marks = marks;
     else delete d.marks;
+  }
+  if (d.photos) {
+    const photos = Object.fromEntries(Object.entries(d.photos).filter(([k]) => !k.startsWith(`${stageId}|`)));
+    if (Object.keys(photos).length) d.photos = photos;
+    else delete d.photos;
   }
   return d;
 }
@@ -417,6 +482,72 @@ export function setAddedSteps(j: CaseJourney | undefined, stageId: string, steps
   return d;
 }
 
+/* ------------------------------ step photos ------------------------------ */
+
+/** The photos linked to a step, as stored (`key` is `markKey(stageId, text)`). */
+export const stepPhotosOf = (j: CaseJourney | undefined, key: string): StepPhotoRef[] => (parseJourney(j)?.photos?.[key] ?? []).map((x) => ({ id: x.id, role: ROLE_OF[x.r] }));
+
+/** Replace the photos of one step. A photo belongs to one step: it leaves any other step it was linked to. At most 40 per step; no duplicates. */
+export function setStepPhotos(j: CaseJourney | undefined, stageId: string, text: string, list: readonly StepPhotoRef[]): CaseJourney {
+  const d = draft(j);
+  const key = markKey(stageId, text);
+  const seen = new Set<string>();
+  const next: Array<{ id: string; r: 'b' | 'd' | 'a' }> = [];
+  for (const x of list) {
+    if (next.length >= STEP_PHOTOS_MAX) break;
+    if (!x.id || x.id.length > PHOTO_ID_MAX || seen.has(x.id)) continue;
+    seen.add(x.id);
+    next.push({ id: x.id, r: CODE_OF[x.role] ?? 'd' });
+  }
+  const photos: NonNullable<CaseJourney['photos']> = {};
+  for (const [k, v] of Object.entries(d.photos ?? {})) {
+    if (k === key) continue;
+    const kept = v.filter((x) => !seen.has(x.id));
+    if (kept.length) photos[k] = kept;
+  }
+  if (next.length) photos[key] = next;
+  if (Object.keys(photos).length) d.photos = photos;
+  else delete d.photos;
+  return d;
+}
+
+/** Link a photo to a step (it moves there if it was linked to another step; a photo already in the step only changes its role). */
+export function addStepPhoto(j: CaseJourney | undefined, stageId: string, text: string, id: string, role: StepPhotoRole = 'during'): CaseJourney {
+  const cur = stepPhotosOf(j, markKey(stageId, text));
+  return setStepPhotos(j, stageId, text, [...cur.filter((x) => x.id !== id), { id, role }]);
+}
+
+/** Take a photo out of a step (the photo itself stays in the case). */
+export function removeStepPhoto(j: CaseJourney | undefined, stageId: string, text: string, id: string): CaseJourney {
+  return setStepPhotos(j, stageId, text, stepPhotosOf(j, markKey(stageId, text)).filter((x) => x.id !== id));
+}
+
+/** Change what a linked photo shows (before, during or after). Nothing happens when the photo is not in the step. */
+export function setStepPhotoRole(j: CaseJourney | undefined, stageId: string, text: string, id: string, role: StepPhotoRole): CaseJourney {
+  return setStepPhotos(j, stageId, text, stepPhotosOf(j, markKey(stageId, text)).map((x) => (x.id === id ? { id, role } : x)));
+}
+
+/** Where a photo is linked now (the step's mark key and its role), or null. */
+export function stepOfPhoto(j: CaseJourney | undefined, id: string): { key: string; role: StepPhotoRole } | null {
+  for (const [key, list] of Object.entries(parseJourney(j)?.photos ?? {})) {
+    const hit = list.find((x) => x.id === id);
+    if (hit) return { key, role: ROLE_OF[hit.r] };
+  }
+  return null;
+}
+
+/**
+ * The photos of the "Treatment-step photos" category that no step has claimed: what is left over in the case-wide bucket. `photos` is
+ * every photo of the case (id and category).
+ */
+export function unlinkedBucketPhotos<T extends { id: string; category: string }>(c: Pick<CaseRecord, 'journey'>, photos: readonly T[]): T[] {
+  const claimed = new Set(Object.values(parseJourney(c.journey)?.photos ?? {}).flatMap((v) => v.map((x) => x.id)));
+  return photos.filter((p) => p.category === 'steps' && !claimed.has(p.id));
+}
+
+/** Does any step of the journey carry a photo? */
+export const hasStepPhotos = (view: Pick<JourneyView, 'stages'>): boolean => view.stages.some((s) => s.photoCount > 0);
+
 /* ------------------------------ the other doors ------------------------------ */
 
 /**
@@ -434,6 +565,8 @@ export function journeyForNewSpecialty(j: CaseJourney | undefined): CaseJourney 
   if (d.stages && !Object.keys(d.stages).length) delete d.stages;
   if (d.marks) d.marks = Object.fromEntries(Object.entries(d.marks).filter(([k]) => keep(k)));
   if (d.marks && !Object.keys(d.marks).length) delete d.marks;
+  if (d.photos) d.photos = Object.fromEntries(Object.entries(d.photos).filter(([k]) => keep(k)));
+  if (d.photos && !Object.keys(d.photos).length) delete d.photos;
   return isEmptyJourney(d) ? undefined : d;
 }
 
@@ -447,6 +580,26 @@ export function journeyForCopy(j: CaseJourney | undefined): CaseJourney | undefi
   if (!d) return undefined;
   delete d.marks;
   delete d.nextVisit;
+  // The photo ids belong to the original case: a copy that copies the photos links its own ones again (`remapStepPhotos`); a template has none.
+  delete d.photos;
+  return isEmptyJourney(d) ? undefined : d;
+}
+
+/**
+ * The step photo links of `src`, pointing at the copies of the photos (`idMap`: old id to new id), added to `j`. A link to a photo that was
+ * not copied is dropped. Used by "Duplicate", which copies the photos with new ids; "Use as template" copies none and keeps no links.
+ */
+export function remapStepPhotos(j: CaseJourney | undefined, src: CaseJourney | undefined, idMap: ReadonlyMap<string, string>): CaseJourney | undefined {
+  const photos = parseJourney(src)?.photos;
+  if (!photos) return parseJourney(j);
+  const d = draft(j);
+  const out: NonNullable<CaseJourney['photos']> = {};
+  for (const [k, v] of Object.entries(photos)) {
+    const list = v.flatMap((x) => (idMap.has(x.id) ? [{ id: idMap.get(x.id)!, r: x.r }] : []));
+    if (list.length) out[k] = list;
+  }
+  if (Object.keys(out).length) d.photos = out;
+  else delete d.photos;
   return isEmptyJourney(d) ? undefined : d;
 }
 

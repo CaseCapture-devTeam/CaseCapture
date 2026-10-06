@@ -84,7 +84,7 @@ export function journeyStages(ctx: Pick<DeckContext, 'journey' | 'phases'>): Pha
 export const hasJourneySlide = (ctx: Pick<DeckContext, 'journey' | 'phases'>): boolean => journeyStages(ctx).length > 0;
 
 /** The words said about one step in the exports: "Bonding – 12 Oct", "Etching – Done", "Retainer – Skipped", or just the step while it is still to do. */
-export function chipFor(step: PhaseView['steps'][number], L: Pick<DeckLabels, 'done' | 'skipped'>, lang: 'en' | 'ar'): JourneyChip {
+export function chipFor(step: Pick<PhaseView['steps'][number], 'key' | 'text' | 'hl' | 'status' | 'doneAt'>, L: Pick<DeckLabels, 'done' | 'skipped'>, lang: 'en' | 'ar'): JourneyChip {
   const date = step.status === 'done' && step.doneAt !== null ? formatShortDate(step.doneAt, lang) : '';
   const suffix = step.status === 'done' ? date || L.done : step.status === 'skipped' ? L.skipped : '';
   return { text: step.text, suffix, status: step.status, hl: step.hl };

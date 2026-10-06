@@ -22,8 +22,8 @@ describe('deriveJourney: an old case (no journey) is every step planned', () => 
   });
   it('plans every step, keeps the highlight, and starts at the first stage', () => {
     expect(v.stages[0]!.steps).toEqual([
-      { key: 'extractions', text: 'Extractions', hl: false, status: 'planned', doneAt: null },
-      { key: 'bond upper', text: 'Bond upper', hl: false, status: 'planned', doneAt: null },
+      { key: 'extractions', text: 'Extractions', hl: false, status: 'planned', doneAt: null, photos: [] },
+      { key: 'bond upper', text: 'Bond upper', hl: false, status: 'planned', doneAt: null, photos: [] },
     ]);
     expect(v.stages[2]!.steps[1]!.hl).toBe(true);
     expect(v.stages.map((s) => s.state)).toEqual(['current', 'todo', 'todo']);
