@@ -13,7 +13,7 @@ import { trackCaseCreated } from '@/features/sync/caseEvents';
 import { useContent } from '@/features/content/store';
 import { newCaseOutput, planCodeOf } from '@/features/content/access';
 import { useSession } from '@/features/auth/session';
-import { pickDoctorName } from '@/lib/text';
+import { dotted, pickDoctorName } from '@/lib/text';
 import { blankCase, DEFAULT_OUTPUT, saveCase } from './repo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { standardSpecialty } from '@/features/content/merge';
@@ -148,7 +148,7 @@ export function NewCaseDialog() {
             <span className="flex-1">
               <span className="block font-semibold text-ink">{t('specialtyPicker.similar')}</span>
               <span className="block text-[13px] text-ink-3">
-                {similar.c.patient.name || '—'} · {similar.c.casetype}
+                {dotted(similar.c.patient.name || '—', similar.c.casetype)}
               </span>
             </span>
             <ArrowRight className="size-4 text-accent-text rtl:rotate-180" />

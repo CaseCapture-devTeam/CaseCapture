@@ -191,9 +191,48 @@ describe('plan chips', () => {
     click(chip('Extraction: 18, 28'));
     expect(row('Extractions').values).toEqual(['Extraction: 18, 28']);
     expect(plan()._applied).toEqual({ extraction: 'Extraction: 18, 28' });
-    expect(chip('Extraction: 18, 28').disabled).toBe(true);
-    click(chip('Extraction: 18, 28'));
+    expect(chip('Extraction: 18, 28').getAttribute('aria-pressed')).toBe('true');
     expect(row('Extractions').values).toHaveLength(1);
+  });
+
+  it('takes its chip out when tapped again: out of the row, forgotten by the chart, still on offer (un-added), and Undo restores all of it', () => {
+    start('ortho');
+    mount(<Host specialty="ortho" />);
+    plant('28', 'extraction');
+    plant('18', 'extraction');
+    click(chip('Extraction: 18, 28'));
+    expect(row('Extractions').values).toEqual(['Extraction: 18, 28']);
+    const past = useEditor.getState().past.length;
+    click(chip('Extraction: 18, 28')); // a second tap removes it
+    expect(row('Extractions').values).toEqual([]);
+    expect(useEditor.getState().past.length).toBe(past + 1); // ONE undo step
+    expect(plan()._applied).toBeUndefined();
+    expect(plan()._dismissed ?? []).toEqual([]); // un-added, not dismissed
+    expect(Object.keys(plan().teeth).sort()).toEqual(['18', '28']); // the chart itself is untouched
+    expect(document.body.textContent).toContain('Removed “Extraction: 18, 28” from Treatment plan · Extractions');
+    // it is still on offer, un-added; a change of ANOTHER item does not put it back into the plan by itself
+    expect($('section[data-suggestions]')!.textContent).not.toContain('dismissed');
+    expect(chip('Extraction: 18, 28').getAttribute('aria-pressed')).toBe('false');
+    plant('26', 'crown');
+    expect(row('Extractions').values).toEqual([]);
+    expect(chip('Extraction: 18, 28').getAttribute('aria-pressed')).toBe('false');
+    // Undo twice (the crown planted after it, then the removal) brings back the chip and the chart's memory of it
+    useEditor.getState().undo();
+    useEditor.getState().undo();
+    expect(row('Extractions').values).toEqual(['Extraction: 18, 28']);
+    expect(plan()._applied).toEqual({ extraction: 'Extraction: 18, 28' });
+  });
+
+  it('a removed chip can be added again with the next tap', () => {
+    start('ortho');
+    mount(<Host specialty="ortho" />);
+    plant('18', 'extraction');
+    click(chip('Extraction: 18'));
+    click(chip('Extraction: 18')); // removed
+    expect(row('Extractions').values).toEqual([]);
+    click(chip('Extraction: 18')); // added again
+    expect(row('Extractions').values).toEqual(['Extraction: 18']);
+    expect(plan()._applied).toEqual({ extraction: 'Extraction: 18' });
   });
 
   it('puts a chip with no matching row into a new row named after the treatment, and reuses that row afterwards', () => {
@@ -256,7 +295,7 @@ describe('plan chips', () => {
     plant('28', 'extraction');
     expect(row('Extractions').values).toEqual(['Extraction: 18 (after the antibiotic course)']);
     expect(plan()._applied).toBeUndefined();
-    expect(chip('Extraction: 18, 28').disabled).toBe(false);
+    expect(chip('Extraction: 18, 28').getAttribute('aria-pressed')).toBe('false');
   });
 
   it('does not offer a dismissed chip again until the teeth change', () => {

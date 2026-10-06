@@ -113,3 +113,38 @@ export function applySuggestion(p: Placement, s: Suggested): boolean {
   if (added) useLearning.getState().use(p.field, s.text, p.presets);
   return added;
 }
+
+/**
+ * Take the chip out of the case where it sits, on the editor's draft `d` (no editor update of its own, so a caller can add more to
+ * the same update). The inverse of `applySuggestion`, matched the same way (case-insensitive). Returns whether anything was removed.
+ */
+export function removeFromDraft(d: CaseRecord, p: Placement, s: Pick<Suggested, 'text'>): boolean {
+  if (p.kind === 'findings') {
+    const next = (d.findings ?? []).filter((f) => !eqi(f.text, s.text));
+    if (next.length === (d.findings ?? []).length) return false;
+    d.findings = next;
+    return true;
+  }
+  if (p.kind === 'problem') {
+    const list = d.problem[p.slot] ?? [];
+    const next = list.filter((t) => !eqi(t.text, s.text));
+    if (next.length === list.length) return false;
+    d.problem[p.slot] = next;
+    return true;
+  }
+  const row = d.plan[p.index];
+  if (!row) return false;
+  const next = row.values.filter((v) => !eqi(v, s.text));
+  if (next.length === row.values.length) return false;
+  row.values = next;
+  return true;
+}
+
+/** Remove the chip from the case in ONE editor update (one undo step, saved with the usual autosave). Returns false if it was not there. */
+export function removeSuggestion(p: Placement, s: Pick<Suggested, 'text'>): boolean {
+  let removed = false;
+  useEditor.getState().update((d) => {
+    removed = removeFromDraft(d, p, s);
+  });
+  return removed;
+}

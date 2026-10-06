@@ -123,7 +123,7 @@ const ar = {
   findings: { title: 'أهم النتائج', subtitle: 'أبرز النقاط لشريحة الغلاف. ضع علامة على أي نقطة مهمة سريريًا.', add: 'إضافة نتيجة', flag: 'تنبيه', flagged: 'مُنبَّه', quickAdd: 'اقتراحات', placeholder: 'اكتب نتيجة واضغط Enter', flagHint: 'اضغط على النتيجة لتمييزها كمهمة', empty: 'لا توجد نتائج بعد — اختر اقتراحًا أو اكتب واحدة.' },
   chips: { add: 'إضافة', selected: 'العناصر المضافة', typeEnter: 'اكتب واضغط Enter…', suggestions: 'اقتراحات', learnedHint: 'تعلّمها من حالاتك', pin: 'تثبيت في الأعلى', unpin: 'إلغاء التثبيت', hide: 'إخفاء الاقتراح', highlight: 'اضغط للتمييز في الملف', showMore: 'عرض {{count}} أخرى', showLess: 'عرض أقل', pickedTap: 'مُختار — اضغط للإزالة', edit: 'تعديل', duplicate: 'هذا العنصر موجود بالفعل في القائمة', moved: 'تم النقل إلى الموضع {{pos}} من {{total}}', reorderHint: 'اضغط مطولًا على العنصر واسحبه لإعادة الترتيب' },
   problem: { subtitle: 'أضف النقاط في كل عمود. اضغط على نقطة لتمييزها (بالأصفر) في الملف النهائي. الأعمدة الفارغة تُخفى.' },
-  plan: { subtitle: 'اختر نوع الحالة، ثم أضف قيمة أو أكثر لكل صف.', addRow: 'إضافة صف', rowLabel: 'عنوان الصف', removeRow: 'حذف الصف', valuePh: 'أضف قيمة واضغط Enter…' },
+  plan: { subtitle: 'اختر نوع الحالة إن أردت، ثم أضف قيمة أو أكثر لكل صف.', caseTypeUnset: 'غير محدد', caseTypeHintExtraction: 'مخطط الأسنان يخطط للخلع في {{teeth}}.', caseTypeHintNone: 'مخطط الأسنان يخطط للعلاج دون خلع.', caseTypeUse: 'استخدم {{type}}', addRow: 'إضافة صف', rowLabel: 'عنوان الصف', removeRow: 'حذف الصف', valuePh: 'أضف قيمة واضغط Enter…' },
   justify: { subtitle: 'لماذا اخترت كل جزء من الخطة؟ تظهر أسبابك المعتادة أولًا.', empty: 'املأ خطة العلاج أولًا — ستظهر اختياراتك هنا لتبريرها.', placeholder: 'لماذا هذا الاختيار؟', autofill: 'املأ بأسبابي المعتادة', filled: 'تمت تعبئة {{count}} مبررات' },
   stepsPage: { subtitle: 'أضف كل خطوة في كل مرحلة.' },
   // رحلة العلاج: خطوة «خطوات العلاج» في محرر الحالة وقد أصبحت مراحل مرتبة، لكل خطوة فيها حالة.
@@ -219,8 +219,8 @@ const ar = {
     suggested: {
       title: 'مقترحات لهذه الحالة', hint: 'لا يُضاف شيء حتى تضغط على الاقتراح. ويمكنك التراجع.',
       findings: 'أهم الموجودات', problem: 'قائمة المشكلات · {{column}}', plan: 'خطة العلاج · {{row}}',
-      added: 'تمت الإضافة', restore: 'اضغط لإعادته', dismiss: 'تجاهل الاقتراح «{{text}}»',
-      addAria: 'إضافة «{{text}}» إلى {{where}}', addedAria: '«{{text}}» موجود بالفعل في {{where}}', addedToast: 'تمت إضافة «{{text}}» إلى {{where}}', undo: 'تراجع',
+      added: 'تمت الإضافة', addedHint: 'تمت الإضافة · اضغط للإزالة', restore: 'اضغط لإعادته', dismiss: 'تجاهل الاقتراح «{{text}}»',
+      addAria: 'إضافة «{{text}}» إلى {{where}}', removeAria: 'إزالة «{{text}}» من {{where}}', removedToast: 'تمت إزالة «{{text}}» من {{where}}', addedToast: 'تمت إضافة «{{text}}» إلى {{where}}', undo: 'تراجع',
       showDismissed_zero: 'لا مقترحات متجاهلة', showDismissed_one: 'إظهار اقتراح متجاهل واحد', showDismissed_two: 'إظهار اقتراحين متجاهلين', showDismissed_few: 'إظهار {{count}} اقتراحات متجاهلة', showDismissed_many: 'إظهار {{count}} اقتراحًا متجاهلًا', showDismissed_other: 'إظهار {{count}} اقتراح متجاهل',
       hideDismissed: 'إخفاء المتجاهل',
     },

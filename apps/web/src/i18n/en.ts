@@ -121,7 +121,7 @@ const en = {
   findings: { title: 'Key findings', subtitle: 'Highlights for the cover slide. Flag anything clinically important.', add: 'Add finding', flag: 'Flag', flagged: 'Flagged', quickAdd: 'Suggestions', placeholder: 'Type a finding & press Enter', flagHint: 'Tap a finding to flag it as important', empty: 'No findings yet — tap a suggestion or type one.' },
   chips: { add: 'Add', selected: 'Added items', typeEnter: 'Type & press Enter…', suggestions: 'Suggestions', learnedHint: 'Learned from your cases', pin: 'Pin to top', unpin: 'Unpin', hide: 'Hide suggestion', highlight: 'Click to highlight in the file', showMore: 'Show {{count}} more', showLess: 'Show less', pickedTap: 'Picked — tap to remove', edit: 'Edit', duplicate: 'That one is already in the list', moved: 'Moved to position {{pos}} of {{total}}', reorderHint: 'Hold a chip and drag to reorder' },
   problem: { subtitle: 'Add points per column. Click a point to highlight it (yellow) in the final file. Empty columns are hidden.' },
-  plan: { subtitle: 'Choose the case type, then add one or more values per row.', addRow: 'Add row', rowLabel: 'Row label', removeRow: 'Remove row', valuePh: 'Add a value & press Enter…' },
+  plan: { subtitle: 'Choose the case type if you want one, then add one or more values per row.', caseTypeUnset: 'Not set', caseTypeHintExtraction: 'The tooth chart plans extractions on {{teeth}}.', caseTypeHintNone: 'The tooth chart plans treatment with no extractions.', caseTypeUse: 'Use {{type}}', addRow: 'Add row', rowLabel: 'Row label', removeRow: 'Remove row', valuePh: 'Add a value & press Enter…' },
   justify: { subtitle: 'Why did you choose each part of the plan? Your usual reasons are suggested first.', empty: 'Fill in the treatment plan first — your choices appear here to justify.', placeholder: 'Why this choice?', autofill: 'Fill with my usual reasons', filled: 'Filled {{count}} rationales' },
   stepsPage: { subtitle: 'Add each step per phase.' },
   // The treatment journey: the case editor's "Treatment steps" step grown into ordered stages with a status on each step.
@@ -208,8 +208,8 @@ const en = {
     suggested: {
       title: 'Suggested for this case', hint: 'Nothing is added until you tap a chip. You can undo it.',
       findings: 'Key findings', problem: 'Problem list · {{column}}', plan: 'Treatment plan · {{row}}',
-      added: 'Added', restore: 'Tap to bring back', dismiss: 'Dismiss suggestion “{{text}}”',
-      addAria: 'Add “{{text}}” to {{where}}', addedAria: '“{{text}}” is already in {{where}}', addedToast: 'Added “{{text}}” to {{where}}', undo: 'Undo',
+      added: 'Added', addedHint: 'Added · tap to remove', restore: 'Tap to bring back', dismiss: 'Dismiss suggestion “{{text}}”',
+      addAria: 'Add “{{text}}” to {{where}}', removeAria: 'Remove “{{text}}” from {{where}}', removedToast: 'Removed “{{text}}” from {{where}}', addedToast: 'Added “{{text}}” to {{where}}', undo: 'Undo',
       showDismissed_one: 'Show {{count}} dismissed', showDismissed_other: 'Show {{count}} dismissed', hideDismissed: 'Hide dismissed',
     },
     repeat: {

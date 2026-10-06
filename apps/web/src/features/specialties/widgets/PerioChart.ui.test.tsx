@@ -460,7 +460,10 @@ describe('summary, suggestions and the case', () => {
     click(chip);
     // perio problem columns: Diagnosis, Risk factors, Clinical findings
     expect(useEditor.getState().c!.problem['2']).toEqual([{ text: 'Deep pockets (>5mm)', hl: false }]);
-    expect(chip.disabled).toBe(true);
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    click(chip); // the chip is a toggle: a second tap takes it out of the case again
+    expect(useEditor.getState().c!.problem['2']).toEqual([]);
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('says what it needs before it will stage: recession', () => {

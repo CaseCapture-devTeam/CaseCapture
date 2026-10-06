@@ -257,7 +257,7 @@ function SpecialtyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
 
       const next = structuredClone(cur);
       next.specialty = id;
-      next.casetype = sp.caseTypes[0] ?? '';
+      next.casetype = ''; // the new specialty's types are the dentist's choice, never a silent first one
       next.problem = {};
       next.steps = {};
       // The phases are new, so the status and settings of the old ones go; the stages added from other specialties stay (see journeyForNewSpecialty).
