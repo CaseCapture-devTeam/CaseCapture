@@ -34,3 +34,28 @@ export const dentistSearchResponseSchema = z.strictObject({
   dentists: z.array(dentistMatchSchema).max(DENTIST_SEARCH_LIMIT),
 });
 export type DentistSearchResponse = z.infer<typeof dentistSearchResponseSchema>;
+
+/**
+ * "Notify" for a picked specialist (`POST /v1/dentists/:id/stage-notice`): a bell notice for the colleague, "Dr X named you specialist for the Y stage of a case".
+ *
+ * Privacy: the request carries ONE field, the stage TITLE (clinical vocabulary such as "Orthodontics", never typed by the patient). It is a strict
+ * object, so a patient name, a case id, a note or anything else is refused with 422, and the notice the colleague receives holds only
+ * `{ fromName, stageTitle }`. "Who sent it" is kept on the server only to dedupe and cap (never shown to the colleague).
+ */
+
+/** The longest stage title a notice carries. */
+export const STAGE_NOTICE_TITLE_MAX = 80;
+/** The most notices one dentist can send in a rolling day. */
+export const STAGE_NOTICE_DAILY_MAX = 20;
+/** The most notices one dentist can send in a minute (the rate limiter in front of the daily cap). */
+export const STAGE_NOTICE_PER_MINUTE_MAX = 10;
+
+/** Body of `POST /v1/dentists/:id/stage-notice`. The title is trimmed first, so spaces are not characters. */
+export const stageNoticeBodySchema = z.strictObject({
+  stageTitle: z.string('stage_title_invalid').trim().min(1, 'stage_title_invalid').max(STAGE_NOTICE_TITLE_MAX, 'stage_title_invalid'),
+});
+export type StageNoticeBody = z.infer<typeof stageNoticeBodySchema>;
+
+/** Answer of the same call: `sent: false` means that colleague was already notified by this dentist today (UTC), so nothing was written. */
+export const stageNoticeResponseSchema = z.strictObject({ sent: z.boolean() });
+export type StageNoticeResponse = z.infer<typeof stageNoticeResponseSchema>;
