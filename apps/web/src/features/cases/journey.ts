@@ -1,4 +1,4 @@
-import type { CaseJourney, CaseRecord, Tag } from '@/domain/types';
+import type { CaseJourney, CaseRecord, StageSettings, StageSpecialist, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { slotKey } from '@/features/templates/identity';
 import { chipKey } from '@/lib/chipAlias';
@@ -76,6 +76,9 @@ export interface JourneyView {
 
 export const OWNER_MAX = 60;
 export const NOTE_MAX = 140;
+/** The longest id / specialty code kept for a picked specialist (a server id is 36 characters). */
+const SPECIALIST_ID_MAX = 64;
+const SPECIALIST_SPECIALTY_MAX = 60;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -93,6 +96,16 @@ function parseTags(raw: unknown): Tag[] {
   return out;
 }
 
+/** A picked specialist read tolerantly: an id and a name are required, a specialty code is optional; anything else is dropped. */
+function parseSpecialist(raw: unknown): StageSpecialist | undefined {
+  if (!isObj(raw) || typeof raw.userId !== 'string' || typeof raw.name !== 'string') return undefined;
+  const userId = raw.userId.trim();
+  const name = raw.name.trim().slice(0, OWNER_MAX);
+  if (!userId || userId.length > SPECIALIST_ID_MAX || !name) return undefined;
+  const specialty = typeof raw.specialty === 'string' ? raw.specialty.trim() : '';
+  return { userId, name, ...(specialty && specialty.length <= SPECIALIST_SPECIALTY_MAX ? { specialty } : {}) };
+}
+
 /**
  * A journey read from anywhere (the editor, a backup file, Google Drive): what is usable is kept, anything damaged is dropped, and what
  * comes out is always a fresh, well-formed object. Not an object or a different version = no journey (undefined).
@@ -108,9 +121,12 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
     const stages: NonNullable<CaseJourney['stages']> = {};
     for (const [id, v] of Object.entries(raw.stages)) {
       if (!isObj(v)) continue;
-      const owner = typeof v.owner === 'string' ? v.owner.slice(0, OWNER_MAX) : '';
+      const specialist = parseSpecialist(v.specialist);
+      // The printed name is always there for a picked specialist, even in a hand-edited file that lost it.
+      const typed = typeof v.owner === 'string' ? v.owner.slice(0, OWNER_MAX) : '';
+      const owner = typed.trim() ? typed : (specialist?.name ?? '');
       const note = typeof v.note === 'string' ? v.note.slice(0, NOTE_MAX) : '';
-      if (owner.trim() || note.trim()) stages[id] = { ...(owner.trim() ? { owner } : {}), ...(note.trim() ? { note } : {}) };
+      if (owner.trim() || note.trim()) stages[id] = { ...(owner.trim() ? { owner } : {}), ...(owner.trim() && specialist ? { specialist } : {}), ...(note.trim() ? { note } : {}) };
     }
     if (Object.keys(stages).length) out.stages = stages;
   }
@@ -149,7 +165,11 @@ export function writeJourney(d: Pick<CaseRecord, 'journey'>, j: CaseJourney | un
 }
 
 /** What is typed for a stage, raw (the owner box needs the text exactly as typed, including a trailing space). */
-export const stageSettings = (j: CaseJourney | undefined, id: string): { owner: string; note: string } => ({ owner: j?.stages?.[id]?.owner ?? '', note: j?.stages?.[id]?.note ?? '' });
+export const stageSettings = (j: CaseJourney | undefined, id: string): { owner: string; note: string; specialist: StageSpecialist | null } => ({
+  owner: j?.stages?.[id]?.owner ?? '',
+  note: j?.stages?.[id]?.note ?? '',
+  specialist: j?.stages?.[id]?.specialist ?? null,
+});
 
 interface RawStage {
   id: string;
@@ -385,10 +405,18 @@ export function moveStage(j: CaseJourney | undefined, ids: readonly string[], st
   return d;
 }
 
-function setStage(j: CaseJourney | undefined, stageId: string, patch: { owner?: string; note?: string }): CaseJourney {
+function setStage(j: CaseJourney | undefined, stageId: string, patch: { owner?: string; note?: string; specialist?: StageSpecialist | null }): CaseJourney {
   const d = draft(j);
-  const cur = { ...(d.stages?.[stageId] ?? {}), ...patch };
-  const clean = { ...(cur.owner?.trim() ? { owner: cur.owner } : {}), ...(cur.note?.trim() ? { note: cur.note } : {}) };
+  const { specialist: patched, ...rest } = patch;
+  const cur: StageSettings = { ...(d.stages?.[stageId] ?? {}), ...rest };
+  if (patched === null) delete cur.specialist;
+  else if (patched) cur.specialist = patched;
+  const clean: StageSettings = {
+    ...(cur.owner?.trim() ? { owner: cur.owner } : {}),
+    // A picked specialist only counts together with the name that is printed.
+    ...(cur.owner?.trim() && cur.specialist ? { specialist: cur.specialist } : {}),
+    ...(cur.note?.trim() ? { note: cur.note } : {}),
+  };
   const stages = { ...(d.stages ?? {}) };
   if (Object.keys(clean).length) stages[stageId] = clean;
   else delete stages[stageId];
@@ -397,8 +425,22 @@ function setStage(j: CaseJourney | undefined, stageId: string, patch: { owner?: 
   return d;
 }
 
-/** Who is responsible for a stage (any text; empty = me). Kept as typed, at most 60 characters. */
-export const setOwner = (j: CaseJourney | undefined, stageId: string, owner: string): CaseJourney => setStage(j, stageId, { owner: owner.slice(0, OWNER_MAX) });
+/**
+ * Who does a stage, as typed text (empty = me). Kept as typed, at most 60 characters. Typing free text always ends a pick: the colleague chosen
+ * from the platform (`specialist`) is removed, only the typed name stays.
+ */
+export const setOwner = (j: CaseJourney | undefined, stageId: string, owner: string): CaseJourney => setStage(j, stageId, { owner: owner.slice(0, OWNER_MAX), specialist: null });
+
+/**
+ * Pick a colleague on CaseCapture as the specialist of a stage: their name becomes the printed `owner` and the colleague is remembered next to it.
+ * `null` clears the pick AND the printed name (the stage is the dentist's own again).
+ */
+export function setSpecialist(j: CaseJourney | undefined, stageId: string, picked: StageSpecialist | null): CaseJourney {
+  if (!picked) return setStage(j, stageId, { owner: '', specialist: null });
+  const specialist = parseSpecialist(picked);
+  if (!specialist) return draft(j);
+  return setStage(j, stageId, { owner: specialist.name, specialist });
+}
 /** A one-line note on a stage, at most 140 characters. */
 export const setNote = (j: CaseJourney | undefined, stageId: string, note: string): CaseJourney => setStage(j, stageId, { note: note.replace(/[\r\n]+/g, ' ').slice(0, NOTE_MAX) });
 

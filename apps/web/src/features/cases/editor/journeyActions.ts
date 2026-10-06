@@ -3,7 +3,8 @@ import { getSpecialty, useEditor } from '@/app/stores';
 import type { CaseRecord, Tag } from '@/domain/types';
 import { confirmDialog } from '@/ui/overlays';
 import { usePagePrompt } from '@/features/patientPage/store';
-import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneyStageAdd } from '@/features/sync/caseEvents';
+import type { DentistMatch } from '@casecapture/shared';
+import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd } from '@/features/sync/caseEvents';
 import {
   addStage,
   carryRename,
@@ -20,6 +21,7 @@ import {
   setNextVisit,
   setNote,
   setOwner,
+  setSpecialist,
   writeJourney,
 } from '../journey';
 import { setCaseStatus } from '../status';
@@ -95,6 +97,24 @@ export function changeOwner(stageId: string, value: string): void {
   const c = current();
   editor().update((d) => writeJourney(d, setOwner(d.journey, stageId, value)), `journey-owner|${stageId}`);
   if (value.trim()) void trackJourneyOwner(c);
+}
+
+/** A colleague on CaseCapture was picked from the list: their name is printed for the stage and the colleague is remembered next to it. */
+export function pickSpecialist(stageId: string, match: DentistMatch): void {
+  const c = current();
+  editor().update((d) => writeJourney(d, setSpecialist(d.journey, stageId, { userId: match.id, name: match.name, ...(match.specialty ? { specialty: match.specialty } : {}) })), `journey-specialist|${stageId}`);
+  void trackJourneyOwner(c);
+  void trackJourneySpecialistPick(c);
+}
+
+/** The chip's clear button: no specialist and no printed name (the stage is the dentist's own again). */
+export function clearSpecialist(stageId: string): void {
+  editor().update((d) => writeJourney(d, setSpecialist(d.journey, stageId, null)), `journey-specialist|${stageId}`);
+}
+
+/** The WhatsApp invite for a typed specialist name was opened (counted once per tap; the event holds no name). */
+export function inviteSpecialist(): void {
+  void trackJourneySpecialistInvite(current());
 }
 
 export function changeNote(stageId: string, value: string): void {
