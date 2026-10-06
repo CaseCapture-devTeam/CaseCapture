@@ -9,7 +9,7 @@ import { JourneyTimeline } from '@/features/cases/editor/JourneyTimeline';
 import type { StageView, StepStatus } from '@/features/cases/journey';
 import { slotKey } from '@/features/templates/identity';
 import type { Specialty } from '@/features/specialties/catalog';
-import { Button, Card, EmptyState, cx } from '@/ui/primitives';
+import { Button, Card, EmptyState, PageHeader, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { CommentsSheet } from './CommentsSheet';
 import { ProposalCard } from './ProposalCard';
@@ -212,11 +212,10 @@ export default function SharedCaseView() {
   return frame(
     <div className="mt-2 flex flex-col gap-6">
       <header className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="min-w-0 break-words text-[24px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[28px]">{title}</h1>
-          {c.sample && <SampleBadge />}
-        </div>
+        {/* The page header also carries the sync and bell icons on a phone (every page of the app shell has them). */}
+        <PageHeader title={title} />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13.5px] text-ink-3">
+          {c.sample && <SampleBadge />}
           <span>{view.viewerRole === 'lead' ? t('team.card.ledByYou') : t('team.card.ledBy', { name: c.lead.name })}</span>
           {view.viewerRole && <RoleChip role={view.viewerRole} you />}
           <MemberStack members={view.members} />

@@ -44,6 +44,8 @@ const result = (lines: Line[], data?: StepResult['data'], note?: StepResult['not
   ...(data ? { data } : {}),
   ...(note ? { note } : {}),
 });
+/** The calls all answered, but what came back is not what the test needs: a failure with a reason of its own. */
+const failed = (lines: Line[], note: NonNullable<StepResult['note']>): StepResult => ({ outcome: 'fail', lines, note });
 const skipped = (note: NonNullable<StepResult['note']>): StepResult => ({ outcome: 'skipped', lines: [], note });
 const enc = encodeURIComponent;
 const children = (id: string, extra = '') => `${DRIVE_API}/files?q=${enc(`'${id}' in parents and trashed = false${extra}`)}&fields=${enc('files(id,name,mimeType)')}`;
@@ -88,7 +90,7 @@ export async function readAsOtherAccount(c: DriveCaller, folderId: string): Prom
   if (!list.ok) return result(lines);
   const files = (list.json as { files?: { id?: unknown; name?: unknown }[] } | null)?.files ?? [];
   const caseFile = files.find((f) => f.name === 'case.json' && typeof f.id === 'string');
-  if (!caseFile) return result(lines, undefined, 'noCaseFile');
+  if (!caseFile) return failed(lines, 'noCaseFile');
   const down = await c.call({ method: 'GET', url: `${DRIVE_API}/files/${enc(caseFile.id as string)}?alt=media` });
   // The file must come back as what was written: a pass needs the content, not just a 200.
   const intact = (down.json as { test?: unknown } | null)?.test === true;
@@ -120,7 +122,7 @@ export async function writeAsOtherAccount(c: DriveCaller, folderId: string, user
   lines.push(line('findJournal', find));
   if (!find.ok) return result(lines);
   const journal = (find.json as { files?: { id?: unknown }[] } | null)?.files?.find((f) => typeof f.id === 'string');
-  if (!journal) return result(lines, undefined, 'noJournalFolder');
+  if (!journal) return failed(lines, 'noJournalFolder');
   const safe = userId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) || 'user';
   const up = multipart({ name: `${safe}.jsonl`, parents: [journal.id as string] }, '{"test":true}\n', 'application/x-ndjson');
   lines.push(line('write', await c.call({ method: 'POST', url: `${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id`, upload: up })));

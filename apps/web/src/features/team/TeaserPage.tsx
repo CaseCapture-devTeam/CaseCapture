@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Link2Off, LoaderCircle, Lock, ShieldCheck } from 'lucide-react';
 import { getSpecialty } from '@/app/stores';
-import { useAppConfig, useGlobalFeatures } from '@/features/appconfig/store';
+import { useAppConfig } from '@/features/appconfig/store';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { cx } from '@/ui/primitives';
@@ -62,7 +62,8 @@ export default function TeaserPage() {
   const { inviteId = '' } = useParams();
   const { t, i18n } = useTranslation();
   const store = useTeamStore();
-  const teams = useGlobalFeatures().teams;
+  // A visitor has no licence card, so only the owner's PUBLIC settings can speak here; a missing answer counts as off.
+  const teams = useAppConfig((s) => s.config?.globalFeatures?.teams === true);
   const known = useAppConfig((s) => s.loaded || !!s.config);
   const [view, setView] = useState<View>({ kind: 'loading' });
 
@@ -82,8 +83,14 @@ export default function TeaserPage() {
 
   useEffect(() => {
     let live = true;
-    if (!known) return setView({ kind: 'loading' });
-    if (!teams) return setView({ kind: 'gone' });
+    if (!known) {
+      setView({ kind: 'loading' });
+      return;
+    }
+    if (!teams) {
+      setView({ kind: 'gone' });
+      return;
+    }
     setView({ kind: 'loading' });
     store.previewInvite(inviteId).then(
       (preview) => live && setView(preview ? { kind: 'ready', preview } : { kind: 'gone' }),
