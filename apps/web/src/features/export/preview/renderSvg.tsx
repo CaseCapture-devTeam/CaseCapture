@@ -183,6 +183,8 @@ interface RunsSpec {
   opacity?: number;
   transform?: string;
   family?: string;
+  /** A right-to-left paragraph: the pieces of a line run from the right (the first piece is the rightmost), like the PDF prints them. */
+  rtl?: boolean;
 }
 
 function runsText(s: RunsSpec, measure: Measure, key: string): ReactElement | null {
@@ -197,19 +199,21 @@ function runsText(s: RunsSpec, measure: Measure, key: string): ReactElement | nu
     let lx = s.box.x;
     if (s.align === 'center') lx = s.box.x + (s.box.w - lw) / 2;
     else if (s.align === 'right') lx = s.box.x + s.box.w - lw;
+    // Right to left: the first piece of the line sits at its right end. (Each piece keeps its own letters in reading order.)
+    const pieceX = (pi: number) => (s.rtl ? lx + lw - widths.slice(0, pi + 1).reduce((a, b) => a + b, 0) : lx + widths.slice(0, pi).reduce((a, b) => a + b, 0));
     line.forEach((p, pi) => {
       const r = p.run;
+      const px = pieceX(pi);
       if (r.highlight) {
         rects.push(
-          <rect key={`h${li}-${pi}`} data-part="highlight" x={fmt(lx - 1 / PT)} y={fmt(ys[li] - (0.8 * r.size) / PT)} width={fmt(widths[pi] + 2 / PT)} height={fmt((1.02 * r.size) / PT)} fill={r.highlight} />,
+          <rect key={`h${li}-${pi}`} data-part="highlight" x={fmt(px - 1 / PT)} y={fmt(ys[li] - (0.8 * r.size) / PT)} width={fmt(widths[pi] + 2 / PT)} height={fmt((1.02 * r.size) / PT)} fill={r.highlight} />,
         );
       }
       spans.push(
-        <tspan key={`t${li}-${pi}`} x={fmt(lx)} y={fmt(ys[li])} fontSize={fmt(r.size / PT)} fontWeight={r.bold ? 700 : 400} fontStyle={r.italic ? 'italic' : 'normal'} fill={r.color} letterSpacing={r.cs ? fmt(r.cs / PT) : undefined}>
+        <tspan key={`t${li}-${pi}`} x={fmt(px)} y={fmt(ys[li])} fontSize={fmt(r.size / PT)} fontWeight={r.bold ? 700 : 400} fontStyle={r.italic ? 'italic' : 'normal'} fill={r.color} letterSpacing={r.cs ? fmt(r.cs / PT) : undefined}>
           {p.text}
         </tspan>,
       );
-      lx += widths[pi];
     });
   });
   return (
@@ -232,7 +236,7 @@ function renderText(op: PreviewOp, key: string, measure: Measure): ReactElement 
   const opacity = opacityOf(o.transparency);
   const transform = rotation(o, box);
   if (Array.isArray(raw)) {
-    return runsText({ runs: normaliseRuns(raw, size, o.color), box, size, align: o.align, valign: o.valign, ls: numOr(o.lineSpacingMultiple, 1.2), opacity, transform, family: familyOf(o.fontFace) }, measure, key);
+    return runsText({ runs: normaliseRuns(raw, size, o.color), box, size, align: o.align, valign: o.valign, ls: numOr(o.lineSpacingMultiple, 1.2), opacity, transform, family: familyOf(o.fontFace), rtl: o.rtlMode === true }, measure, key);
   }
   return plainText(
     { text: raw == null ? '' : String(raw), box, size, bold: !!o.bold, italic: !!o.italic, color: color(o.color), align: o.align, valign: o.valign, ls: numOr(o.lineSpacingMultiple, 1.15), rtl: o.rtlMode === true, cs: num(o.charSpacing), opacity, transform, family: familyOf(o.fontFace) },
@@ -350,7 +354,7 @@ function renderTable(op: PreviewOp, key: string, measure: Measure): ReactElement
       const align = co.align || o.align || 'left';
       const valign = co.valign || o.valign || 'middle';
       const node = Array.isArray(t)
-        ? runsText({ runs: normaliseRuns(t, size, co.color || '334155'), box, size, align, valign, ls: 1.12, family: familyOf(co.fontFace ?? o.fontFace) }, measure, `${k}t`)
+        ? runsText({ runs: normaliseRuns(t, size, co.color || '334155'), box, size, align, valign, ls: 1.12, family: familyOf(co.fontFace ?? o.fontFace), rtl: co.rtlMode === true }, measure, `${k}t`)
         : plainText(
             { text: t != null ? String(t) : '', box, size, bold: !!co.bold, italic: !!co.italic, color: color(co.color || '334155'), align, valign, ls: 1.12, rtl: co.rtlMode === true, cs: num(co.charSpacing), family: familyOf(co.fontFace ?? o.fontFace) },
             measure,
@@ -416,8 +420,8 @@ export function renderSlideSvg(
       data-slide-svg=""
       style={
         opts.pixels
-          ? { fontFamily: PREVIEW_FONT_STACK, textRendering: 'geometricPrecision' }
-          : { display: 'block', width: '100%', height: 'auto', fontFamily: PREVIEW_FONT_STACK, textRendering: 'geometricPrecision' }
+          ? { fontFamily: PREVIEW_FONT_STACK, textRendering: 'geometricPrecision', direction: 'ltr' }
+          : { display: 'block', width: '100%', height: 'auto', fontFamily: PREVIEW_FONT_STACK, textRendering: 'geometricPrecision', direction: 'ltr' }
       }
     >
       <rect data-part="background" x={0} y={0} width={w} height={h} fill={color(slide.background, 'FFFFFF')} />

@@ -83,14 +83,16 @@ export function journeyStages(ctx: Pick<DeckContext, 'journey' | 'phases'>): Pha
 /** Does the case get a journey slide by default? */
 export const hasJourneySlide = (ctx: Pick<DeckContext, 'journey' | 'phases'>): boolean => journeyStages(ctx).length > 0;
 
-/** The words said about one step in the exports: "Bonding (12 Oct)", "Etching (Done)", "Retainer (Skipped)", or just the step while it is still to do. */
+/** The words said about one step in the exports: "Bonding – 12 Oct", "Etching – Done", "Retainer – Skipped", or just the step while it is still to do. */
 export function chipFor(step: PhaseView['steps'][number], L: Pick<DeckLabels, 'done' | 'skipped'>, lang: 'en' | 'ar'): JourneyChip {
   const date = step.status === 'done' && step.doneAt !== null ? formatShortDate(step.doneAt, lang) : '';
   const suffix = step.status === 'done' ? date || L.done : step.status === 'skipped' ? L.skipped : '';
   return { text: step.text, suffix, status: step.status, hl: step.hl };
 }
 
-const chipText = (c: JourneyChip) => (c.suffix ? `${c.text} (${c.suffix})` : c.text);
+/** The words after a step: an en dash, never brackets (a bracket mirrors in a right-to-left line and ends up facing outwards from mixed text). */
+export const CHIP_DASH = ' – ';
+export const chipText = (c: JourneyChip) => (c.suffix ? c.text + CHIP_DASH + c.suffix : c.text);
 export const CHIP_SEP = '  •  ';
 
 /** How many lines the chips take in a box `w` inches wide at `fs` points (a wide estimate, wrapped exactly like the printers wrap). */

@@ -10,7 +10,7 @@ import { markColors, tokens } from '../looks/tokens';
 import { slidePlan, type SlideEntry } from '../slidePlan';
 import { planDisplayRows } from '../planRows';
 import { fillLabel, presetAr } from '../labels';
-import { CHIP_SEP, JOURNEY_COLS, JOURNEY_FS, JOURNEY_TOP, STEPS_TABLE, planJourney, planSteps, type JourneyRow, type MarkKind } from '../journeyPlan';
+import { CHIP_DASH, CHIP_SEP, JOURNEY_COLS, JOURNEY_FS, JOURNEY_TOP, STEPS_TABLE, planJourney, planSteps, type JourneyRow, type MarkKind } from '../journeyPlan';
 import { madeWithHost } from '../madeWith';
 import { pageTitle, renderWidgetSlide, widgetPages } from '@/features/specialties/widgets/slides';
 
@@ -714,14 +714,14 @@ function journeyMark(ctx: DeckContext, s: Slide, kind: MarkKind, cx: number, top
   }
 }
 
-/** The runs of one row's steps: the step, then its date or its word in muted type, steps apart by a bullet. */
+/** The runs of one row's steps: the step, then " – " and its date or its word in muted type, steps apart by a bullet. */
 function journeyStepRuns(ctx: DeckContext, row: JourneyRow, body: string) {
   const muted = ctx.C.muted;
   const out: any[] = [];
   row.chips.forEach((c, k) => {
     if (k) out.push({ text: CHIP_SEP, options: { color: muted } });
     out.push({ text: c.text, options: { color: c.status === 'skipped' ? muted : c.hl ? HLTX : body, ...(c.hl && c.status !== 'skipped' ? { highlight: HLY } : {}) } });
-    if (c.suffix) out.push({ text: ` (${c.suffix})`, options: { color: muted } });
+    if (c.suffix) out.push({ text: CHIP_DASH + c.suffix, options: { color: muted } });
   });
   if (row.more) out.push({ text: (row.chips.length ? CHIP_SEP : '') + row.more, options: { color: muted, italic: true } });
   return out.map((r) => ({ ...r, options: { ...r.options, fontSize: row.fs } }));

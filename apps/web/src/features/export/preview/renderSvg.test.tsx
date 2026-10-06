@@ -276,3 +276,38 @@ describe('renderSlideSvg', () => {
     expect(kinds).toEqual(['background', 'shape', 'text', 'shape']);
   });
 });
+
+describe('rich text in a right-to-left paragraph', () => {
+  const runs = [
+    { text: 'AAAA', options: { fontSize: 10 } }, // 4 chars × 5 pt = 20 pt
+    { text: ' – BB', options: { fontSize: 10, highlight: 'FFFF00' } }, // 5 chars = 25 pt
+    { text: 'CC', options: { fontSize: 10 } }, // 10 pt
+  ];
+  const box = { x: 1, y: 1, w: 4, h: 1, fontSize: 10, valign: 'top', align: 'right' };
+
+  it('puts the first piece at the right end of the line and the highlight under its own piece', () => {
+    const host = draw([['text', runs, { ...box, rtlMode: true }]]);
+    const xs = q(host, 'tspan').map((t) => Number(attr(t, 'x')));
+    // the line is 55 pt wide and right-aligned in a box that ends at 5 in: it spans 5 - 55/72 .. 5
+    const left = 5 - 55 / 72;
+    near(String(xs[0]), left + 35 / 72); // AAAA: the rightmost piece
+    near(String(xs[1]), left + 10 / 72); // – BB
+    near(String(xs[2]), left); // CC: the leftmost piece
+    const hl = q(host, '[data-part="highlight"]')[0]!;
+    near(attr(hl, 'x'), left + 10 / 72 - 1 / 72);
+    near(attr(hl, 'width'), 25 / 72 + 2 / 72);
+  });
+
+  it('keeps left-to-right paragraphs as they were (first piece at the left)', () => {
+    const host = draw([['text', runs, { ...box, align: 'left' }]]);
+    const xs = q(host, 'tspan').map((t) => Number(attr(t, 'x')));
+    near(String(xs[0]), 1);
+    near(String(xs[1]), 1 + 20 / 72);
+    near(String(xs[2]), 1 + 45 / 72);
+  });
+
+  it('is drawn left to right whatever the direction of the page around it (the layout is already physical), so a right-to-left app cannot flip the anchors', () => {
+    const host = draw([['text', 'Hello', { x: 1, y: 1, w: 4, h: 1, fontSize: 10 }]]);
+    expect(host.querySelector('svg')!.getAttribute('style')).toContain('direction:ltr');
+  });
+});
