@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { OPPORTUNITY_IDS, type AdminInsightsResponse, type OpportunityId } from '@casecapture/shared';
-import { MAX_CONCLUSIONS, conclude, type Conclusion } from './conclusions';
-import { emptyInsights, makeInsights } from './fixture';
+import { OPPORTUNITY_IDS, type AdminInsightsResponse, type OpportunityId } from '../insights.js';
+import { MAX_CONCLUSIONS, conclude, type Conclusion } from './engine.js';
+import { emptyInsights, makeInsights } from './fixture.js';
 
 const ids = (data: AdminInsightsResponse) => conclude(data).map((c) => c.id);
 const find = (data: AdminInsightsResponse, id: string): Conclusion | undefined => conclude(data).find((c) => c.id === id);

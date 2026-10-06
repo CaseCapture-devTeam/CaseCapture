@@ -89,6 +89,33 @@ const buttonHtml = (text: string, url: string, dir: 'ltr' | 'rtl') =>
   `<p style="margin:6px 0 18px;direction:${dir};text-align:${dir === 'rtl' ? 'right' : 'left'};"><a href="${escapeHtml(url)}" class="btn" style="display:inline-block;padding:12px 22px;background:#0B3C7D;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;border-radius:8px;">${escapeHtml(text)}</a></p>`;
 
 /**
+ * The page around an email: doctype, a narrow centred card (560 px at most) and colours that stay readable when a mail app darkens it.
+ * `inner` is the HTML inside the card (already escaped); `extraCss` adds rules to the head (and may carry its own dark-mode block).
+ * Shared by the marketing email and the weekly Insights digest.
+ */
+export function emailFrame(inner: string, opts: { extraCss?: string } = {}): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
+<style>
+@media (prefers-color-scheme: dark) {
+  .page { background:#0b1220 !important; }
+  .card { background:#111827 !important; border-color:#374151 !important; }
+  .txt { color:#e5e7eb !important; }
+  .muted { color:#9ca3af !important; }
+  .btn { background:#35c3ea !important; color:#04222e !important; }
+  a.small { color:#9ca3af !important; }
+}
+${opts.extraCss ? `${opts.extraCss}\n` : ''}</style></head>
+<body class="page" style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;" class="page"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="card" style="max-width:560px;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;"><tr><td style="padding:24px;">
+${inner}
+</td></tr></table>
+</td></tr></table>
+</body></html>`;
+}
+
+/**
  * The marketing email for one recipient: a subject, a plain-text version and an HTML version (inline CSS, a narrow centred card, colours
  * that stay readable when a mail app darkens it, an RTL block for Arabic) and the footer every marketing email must have: why they get it,
  * the unsubscribe link in both languages and the sender's identity line.
@@ -116,32 +143,14 @@ export function renderMarketingEmail(content: EmailContent, opts: MarketingEmail
   ].join('\n');
 
   const small = 'font-size:12px;line-height:1.5;color:#6b7280;';
-  const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
-<style>
-@media (prefers-color-scheme: dark) {
-  .page { background:#0b1220 !important; }
-  .card { background:#111827 !important; border-color:#374151 !important; }
-  .txt { color:#e5e7eb !important; }
-  .muted { color:#9ca3af !important; }
-  .btn { background:#35c3ea !important; color:#04222e !important; }
-  a.small { color:#9ca3af !important; }
-}
-</style></head>
-<body class="page" style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;" class="page"><tr><td align="center" style="padding:24px 12px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="card" style="max-width:560px;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;"><tr><td style="padding:24px;">
-${testNote ? `<p class="muted" style="margin:0 0 16px;padding:8px 12px;background:#fef3c7;color:#92400e;border-radius:8px;font-size:13px;">${escapeHtml(testNote)}</p>` : ''}
+  const html = emailFrame(`${testNote ? `<p class="muted" style="margin:0 0 16px;padding:8px 12px;background:#fef3c7;color:#92400e;border-radius:8px;font-size:13px;">${escapeHtml(testNote)}</p>` : ''}
 <div dir="ltr" lang="en">${en.map((p) => paragraphHtml(p, 'ltr')).join('')}${button ? buttonHtml(button.labelEn, button.url, 'ltr') : ''}</div>
 <hr style="border:none;border-top:1px solid #e5e7eb;margin:20px 0;">
 <div dir="rtl" lang="ar">${ar.map((p) => paragraphHtml(p, 'rtl')).join('')}${button ? buttonHtml(button.labelAr, button.url, 'rtl') : ''}</div>
 <hr style="border:none;border-top:1px solid #e5e7eb;margin:20px 0;">
 <p class="muted" style="margin:0 0 6px;${small}direction:ltr;text-align:left;">${escapeHtml(FOOTER.en.why)} <a class="small" href="${escapeHtml(opts.unsubscribeUrl)}" style="color:#6b7280;text-decoration:underline;">${FOOTER.en.link}</a></p>
 <p class="muted" style="margin:0 0 6px;${small}direction:rtl;text-align:right;">${escapeHtml(FOOTER.ar.why)} <a class="small" href="${escapeHtml(opts.unsubscribeUrl)}" style="color:#6b7280;text-decoration:underline;">${FOOTER.ar.link}</a></p>
-${identity ? `<p class="muted" style="margin:10px 0 0;${small}direction:ltr;text-align:left;">${escapeHtml(identity).replace(/\n/g, '<br>')}</p>` : ''}
-</td></tr></table>
-</td></tr></table>
-</body></html>`;
+${identity ? `<p class="muted" style="margin:10px 0 0;${small}direction:ltr;text-align:left;">${escapeHtml(identity).replace(/\n/g, '<br>')}</p>` : ''}`);
 
   return { subject: subjectLine(content, opts.test), text, html };
 }

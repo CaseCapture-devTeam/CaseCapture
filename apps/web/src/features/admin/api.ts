@@ -34,6 +34,8 @@ import type {
   SupportMessageDto,
   SupportStatus,
   AdminInsightsResponse,
+  InsightsDigestSendResponse,
+  InsightsDigestStatus,
   AdminOverviewResponse,
   InsightRange,
   AdminPackDto,
@@ -170,6 +172,12 @@ export const adminApi = {
   me: () => get<AdminMeResponse>('/admin/me'),
   overview: () => get<AdminOverviewResponse>('/admin/overview'),
   /** The Insights page. `refresh` skips the server's 10-minute cache. */
+  /** The weekly Insights e-mail: its switch and status (anyone who may see Insights reads; only the owner changes), and "Send me this now" (to the caller's own address). */
+  insightsDigest: {
+    status: () => get<InsightsDigestStatus>('/admin/insights/digest'),
+    setEnabled: (enabled: boolean) => authedCall<InsightsDigestStatus>('PUT', '/admin/insights/digest', { enabled }),
+    send: () => post<InsightsDigestSendResponse>('/admin/insights/digest/send'),
+  },
   insights: (range: InsightRange, refresh = false) => get<AdminInsightsResponse>(`/admin/insights${toQuery({ range, refresh: refresh ? 1 : undefined })}`),
 
   // ---- users

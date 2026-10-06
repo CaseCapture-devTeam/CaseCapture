@@ -304,6 +304,9 @@ const en = {
     whatsapp_template: 'Changed a WhatsApp list message',
     whatsapp_contacted: 'Marked a dentist as contacted on WhatsApp',
     user_whatsapp_block: 'Stopped or allowed WhatsApp outreach to a dentist',
+    insights_digest_sent: 'Weekly Insights e-mail sent to the owners',
+    insights_digest_test: 'Sent the Insights e-mail to themselves',
+    insights_digest_setting: 'Switched the weekly Insights e-mail on or off',
   },
   timeline: {
     byStaff: '{{label}} (by {{name}})',
@@ -624,6 +627,9 @@ const ar = {
     whatsapp_template: 'عدّل رسالة قائمة واتساب',
     whatsapp_contacted: 'علّم طبيبًا بأنه تم التواصل معه على واتساب',
     user_whatsapp_block: 'أوقف أو سمح بالتواصل مع طبيب عبر واتساب',
+    insights_digest_sent: 'أُرسل بريد التحليلات الأسبوعي إلى المالكين',
+    insights_digest_test: 'أرسل بريد التحليلات إلى نفسه',
+    insights_digest_setting: 'شغّل أو أوقف بريد التحليلات الأسبوعي',
   },
   timeline: {
     byStaff: '{{label}} (بواسطة {{name}})',

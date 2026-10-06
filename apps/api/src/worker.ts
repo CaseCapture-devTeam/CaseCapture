@@ -8,6 +8,7 @@ import { createD1Db, type D1Meter } from './db/d1.js';
 import { ConsoleMailer, ResendMailer } from './services/mailer.js';
 import { KvFileStorage, type KvNamespaceLike } from './services/files.js';
 import { KvJsonCache, type KvTextNamespaceLike } from './services/cache.js';
+import { handleScheduled } from './scheduled.js';
 
 setWASMModules({ argon2WASM, blake2bWASM });
 
@@ -27,16 +28,33 @@ export interface Env {
 /** Only these paths go to the API; everything else is the web app (served by the static assets binding). */
 const isApiPath = (path: string) => path === '/health' || path.startsWith('/v1/');
 
+/** What one Worker isolate builds once from its bindings: the settings, the database, the mailer and the cache. Both `fetch` and `scheduled` use it. */
+interface Deps {
+  config: ReturnType<typeof parseConfig>;
+  db: ReturnType<typeof createD1Db>;
+  mailer: ConsoleMailer | ResendMailer;
+  cache: KvJsonCache;
+}
+
+let cachedDeps: Deps | undefined;
 let cachedApp: ReturnType<typeof createApp> | undefined;
 const meter: D1Meter = { calls: 0 };
 
-function getApp(env: Env): ReturnType<typeof createApp> {
-  if (!cachedApp) {
+function getDeps(env: Env): Deps {
+  if (!cachedDeps) {
     const config = parseConfig(env);
     const db = createD1Db(env.DB as Parameters<typeof createD1Db>[0], meter);
     const mailer = config.RESEND_API_KEY ? new ResendMailer(config.RESEND_API_KEY, config.MAIL_FROM) : new ConsoleMailer();
     // The same KV namespace also holds short-lived cached answers (Insights), under keys that start with "cache:".
     const cache = new KvJsonCache(env.FILES as unknown as KvTextNamespaceLike);
+    cachedDeps = { config, db, mailer, cache };
+  }
+  return cachedDeps;
+}
+
+function getApp(env: Env): ReturnType<typeof createApp> {
+  if (!cachedApp) {
+    const { config, db, mailer, cache } = getDeps(env);
     cachedApp = createApp({ db, mailer, config, storage: new KvFileStorage(env.FILES), cache, now: () => Date.now() });
   }
   return cachedApp;
@@ -53,5 +71,9 @@ export default {
       return response;
     }
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
+  },
+  async scheduled(_event: unknown, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<void> {
+    meter.calls = 0;
+    handleScheduled(() => getDeps(env), ctx, Date.now(), () => meter.calls);
   },
 };

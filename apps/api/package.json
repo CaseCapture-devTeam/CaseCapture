@@ -10,6 +10,7 @@
     "typecheck": "tsc -b --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/scripts/migrate.ts",
+    "digest:print": "tsx src/scripts/digest.ts",
     "keys:generate": "tsx src/scripts/keysGenerate.ts",
     "deploy:preview": "npm run build -w @casecapture/web -- --mode preview && wrangler deploy --env preview",
     "deploy:prod": "npm run build -w @casecapture/web -- --mode production && wrangler deploy",
