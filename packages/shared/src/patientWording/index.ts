@@ -9,7 +9,7 @@ export { wordingKey } from './key.js';
  * in English and Arabic, shown on the patient's "Your treatment journey" page. Written to be reviewed by the owner: the same words
  * are listed per specialty in docs/patient-wording-review.md.
  *
- * Only THIS light file (types, key, loader, `plainWords`) is exported from the package. The 14 data files are never imported
+ * Only THIS light file (types, key, loader, `plainWords`) is exported from the package. The 15 data files are never imported
  * statically: `loadPatientWording` fetches one specialty with a dynamic `import()`, so an app only downloads the specialty it needs
  * and the API / every other bundle never carries the text.
  *
@@ -41,6 +41,7 @@ const LOADERS: Readonly<Record<string, Loader>> = {
   endo: () => import('./endo.js'),
   perio: () => import('./perio.js'),
   prostho: () => import('./prostho.js'),
+  fullrehab: () => import('./fullrehab.js'),
   implant: () => import('./implant.js'),
   surgery: () => import('./surgery.js'),
   pedo: () => import('./pedo.js'),
@@ -54,7 +55,7 @@ const LOADERS: Readonly<Record<string, Loader>> = {
 
 /**
  * The specialty ids that have patient wording. A plain literal (not `Object.keys(LOADERS)`) on purpose: a call at the top level counts as a
- * side effect, so a bundler would keep the loaders, and with them all 14 data files, in every bundle that imports this package. The tests check
+ * side effect, so a bundler would keep the loaders, and with them all 15 data files, in every bundle that imports this package. The tests check
  * that this list and the loaders agree.
  */
 export const PATIENT_WORDING_SPECIALTIES: readonly string[] = [
@@ -63,6 +64,7 @@ export const PATIENT_WORDING_SPECIALTIES: readonly string[] = [
   'endo',
   'perio',
   'prostho',
+  'fullrehab',
   'implant',
   'surgery',
   'pedo',

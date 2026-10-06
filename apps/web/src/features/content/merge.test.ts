@@ -8,6 +8,7 @@ const doc = (edit: (d: ContentDoc) => void = () => undefined): ContentDoc => {
   edit(d);
   return { ...d, version: 1 };
 };
+const fullrehabItem = () => structuredClone(defaultContentDoc().specialties.items.fullrehab!);
 const template = (id: string): Specialty => ({ ...BUILT_IN_SPECIALTIES.ortho!, id, name: 'My ortho', builtIn: false });
 
 describe('with no published content (first run, offline)', () => {
@@ -30,7 +31,7 @@ describe('with published content', () => {
     const ids = listSpecialties(d, []).map((s) => s.id);
     expect(ids[0]).toBe('general');
     expect(ids).not.toContain('endo');
-    expect(ids).toHaveLength(13);
+    expect(ids).toHaveLength(BUILT_IN_ORDER.length - 1);
   });
 
   it("uses the owner's edited content (names, chips, case types, photo categories, shots)", () => {
@@ -62,13 +63,34 @@ describe('with published content', () => {
     expect(sp.name).toBe('TMD / Occlusion');
   });
 
-  it('a specialty the owner removed from the document still opens from the built-in copy', () => {
+  it('a built-in specialty the document does not hold (the app gained it after the owner published) is offered from the built-in content, in its own place', () => {
     const d = doc((x) => {
-      delete x.specialties.items.sleep;
-      x.specialties.order = x.specialties.order.filter((i) => i !== 'sleep');
+      delete x.specialties.items.fullrehab;
+      x.specialties.order = x.specialties.order.filter((i) => i !== 'fullrehab');
     });
-    expect(listSpecialties(d, []).map((s) => s.id)).not.toContain('sleep');
-    expect(resolveSpecialty('sleep', d, [])).toBe(BUILT_IN_SPECIALTIES.sleep);
+    const ids = listSpecialties(d, []).map((s) => s.id);
+    expect(ids).toEqual(BUILT_IN_ORDER);
+    expect(ids.indexOf('fullrehab')).toBe(ids.indexOf('prostho') + 1);
+    const sp = resolveSpecialty('fullrehab', d, []);
+    expect(sp).toMatchObject({ id: 'fullrehab', name: BUILT_IN_SPECIALTIES.fullrehab!.name, nameAr: 'إعادة تأهيل الفم الكامل', builtIn: true });
+    expect(sp.steps.map((c) => c.label)).toEqual(BUILT_IN_SPECIALTIES.fullrehab!.steps.map((c) => c.label));
+    expect(standardSpecialty('fullrehab', d)!.plan.map((r) => r.label)).toEqual(BUILT_IN_SPECIALTIES.fullrehab!.plan.map((r) => r.label));
+  });
+
+  it('a document published before Full-mouth rehabilitation shows it for a new case and keeps the order and the switches of the owner', () => {
+    const d = doc((x) => {
+      delete x.specialties.items.fullrehab;
+      x.specialties.order = ['general', ...x.specialties.order.filter((i) => i !== 'fullrehab' && i !== 'general')];
+      x.specialties.items.endo!.enabled = false;
+    });
+    const ids = listSpecialties(d, []).map((s) => s.id);
+    expect(ids[0]).toBe('general');
+    expect(ids).toContain('fullrehab');
+    expect(ids.indexOf('fullrehab')).toBe(ids.indexOf('prostho') + 1);
+    expect(ids).not.toContain('endo');
+    // switched off by the owner after it was rolled out: it is gone again
+    const off = { ...d, specialties: { ...d.specialties, items: { ...d.specialties.items, fullrehab: { ...fullrehabItem(), enabled: false } }, order: [...d.specialties.order, 'fullrehab'] } };
+    expect(listSpecialties(off, []).map((s) => s.id)).not.toContain('fullrehab');
   });
 
   it('a brand new specialty shows up once enabled, and its case can be opened', () => {

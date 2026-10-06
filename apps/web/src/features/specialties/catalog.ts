@@ -80,6 +80,7 @@ const AR: Record<string, [string, string]> = {
   tmd: ['المفصل الفكي والإطباق', 'اضطرابات المفصل والألم الفموي الوجهي'],
   aligner: ['المصففات الشفافة', 'التخطيط الرقمي والمصففات'],
   sleep: ['طب أسنان النوم', 'الشخير وانقطاع النفس الانسدادي'],
+  fullrehab: ['إعادة تأهيل الفم الكامل', 'إعادة تأهيل الفم بالكامل وإعادة بناء الإطباق'],
 };
 
 const STD = {
@@ -126,6 +127,7 @@ const SHOTS: Record<string, ShotSpec[]> = {
   // These two have no panoramic category, so they get shots that point at categories they really have.
   oralmed: [STD.faceFront, STD.intraFront, { label: 'Imaging', cat: 'radiograph', icon: 'xray-pano' }],
   sleep: [STD.faceProfile, STD.intraFront, STD.ceph],
+  fullrehab: [STD.faceSmile, STD.faceFront, STD.faceProfile, STD.intraFront, STD.intraRight, STD.intraLeft, STD.occU, STD.occL, { label: 'Shade tab', cat: 'shade', icon: 'tooth' }, STD.opg, { label: 'Full-mouth radiographs', cat: 'radiograph', icon: 'xray-pa' }],
 };
 
 const WIDGETS: Record<string, string[]> = {
@@ -143,6 +145,7 @@ const WIDGETS: Record<string, string[]> = {
   tmd: ['tmdExam'],
   aligner: ['teeth', 'orthoAnalysis', 'alignerPlan', 'caseComplexity', 'teethPlan'],
   sleep: ['sleepScreen', 'tmdExam'],
+  fullrehab: ['teeth', 'shade', 'prosthoDiagnosis', 'abutmentEval', 'teethPlan'],
 };
 
 /* ---------- Specialties that did not exist in v1 (data only) ---------- */
@@ -272,6 +275,44 @@ const NEW_SPECIALTIES: Record<string, Omit<Specialty, 'id' | 'nameAr' | 'descAr'
       { id: 'final', label: 'Review', kind: 'final' },
     ],
   },
+  fullrehab: {
+    name: 'Full-mouth Rehabilitation', icon: '🦷', desc: 'Complete oral rehabilitation & bite reconstruction',
+    titles: { problem: 'Diagnosis & findings', steps: 'Treatment phases', plan: 'Rehabilitation plan' },
+    problem: [
+      { label: 'Teeth & restorations', presets: ['Multiple failing restorations', 'Multiple missing teeth', 'Extensive caries', 'Non-restorable teeth', 'Fractured teeth', 'Retained roots', 'Endodontically treated teeth', 'Short clinical crowns'] },
+      { label: 'Occlusion & TMJ', presets: ['Loss of vertical dimension', 'Generalised tooth wear', 'Missing posterior support', 'Collapsed bite', 'Bruxism / parafunction', 'Occlusal interferences', 'Tooth drifting or tilting', 'TMJ pain or clicking', 'Muscle tenderness'] },
+      { label: 'Periodontium', presets: ['Generalised periodontitis', 'Gingival recession', 'Mobile teeth', 'Furcation involvement', 'Poor oral hygiene', 'Insufficient keratinised tissue', 'Inadequate ridge bone volume', 'Gingivitis'] },
+      { label: 'Aesthetics & function', presets: ['Unesthetic smile', 'Short or worn front teeth', 'Discolored teeth', 'Uneven gum line', 'Difficulty chewing', 'Speech difficulty', 'Loose or ill-fitting denture', 'Reduced lower face height'] },
+    ],
+    steps: [
+      { label: 'Stabilisation & disease control', presets: ['Emergency pain relief', 'Caries control', 'Extraction of hopeless teeth', 'Oral hygiene instruction', 'Scaling and root planing', 'Full-mouth records and photos', 'Diagnostic wax-up', 'Occlusal splint', 'Diagnostic mock-up'] },
+      { label: 'Endodontic & periodontal treatment', presets: ['Root canal treatment', 'Root canal retreatment', 'Post and core build-up', 'Non-surgical periodontal therapy', 'Periodontal re-evaluation', 'Periodontal surgery', 'Crown lengthening', 'Gum grafting'] },
+      { label: 'Surgery & implants', presets: ['Implant placement', 'Immediate implant', 'Bone grafting', 'Sinus lift', 'Ridge augmentation', 'Healing and osseointegration', 'Implant uncovering', 'Soft tissue contouring'] },
+      { label: 'Provisional restorations', presets: ['Tooth preparation', 'Full-arch provisional restorations', 'Increase vertical dimension on provisionals', 'Aesthetic and phonetic check', 'Bite registration', 'Provisional adjustment', 'Adaptation period', 'Provisional review'] },
+      { label: 'Definitive prosthetics', presets: ['Final impressions or scans', 'Facebow and bite registration', 'Framework try-in', 'Bisque try-in', 'Definitive crowns and bridges', 'Implant-supported prostheses', 'Overdenture delivery', 'Removable denture delivery', 'Final cementation or delivery'] },
+      { label: 'Occlusion check & maintenance', presets: ['Occlusal adjustment', 'Night guard delivery', 'Post-insertion review', 'Radiographic review', 'Hygiene and maintenance visit', 'Implant check and cleaning', 'Six-month review', 'Annual review'] },
+    ],
+    plan: [
+      { label: 'Diagnosis', presets: ['Worn dentition with loss of vertical dimension', 'Failing dentition', 'Collapsed bite', 'Periodontally compromised dentition', 'Partially edentulous arches', 'Combination of the above'], why: ['Clinical examination', 'Mounted casts and wax-up', 'Radiographic findings', 'Patient expectations'] },
+      { label: 'Vertical dimension', presets: ['Maintain current vertical dimension', 'Increase by 2 mm', 'Increase by 3 mm', 'Increase by 4 mm', 'Increase by 5 mm'], why: ['Space for restorative material', 'Restore lost facial height', 'Test first with provisionals', 'Occlusal splint trial successful'] },
+      { label: 'Occlusal scheme', presets: ['Mutually protected occlusion', 'Canine guidance', 'Group function', 'Anterior guidance', 'Bilateral balanced occlusion', 'Reconstruct in centric relation', 'Maintain maximum intercuspation'], why: ['Protect restorations', 'Reduce lateral forces', 'Stable jaw position', 'Patient comfort'] },
+      { label: 'Prosthesis type', presets: ['Full-coverage crowns', 'Fixed bridges', 'Implant-supported fixed prosthesis', 'Implant-retained overdenture', 'Removable partial denture', 'Complete denture', 'Combined fixed and removable', 'Onlays and partial coverage'], why: ['Restore function & aesthetics', 'Distribute occlusal load', 'Limited number of implants', 'Patient preference', 'Conserve tooth structure'] },
+      { label: 'Sequence & provisionals', presets: ['Treat one arch at a time', 'Treat quadrant by quadrant', 'Full-arch provisionals first', 'Upper and lower together', 'Immediate provisional on implants', 'Staged: control, then rebuild'], why: ['Keep a stable bite during treatment', 'Test aesthetics and function', 'Allow healing between stages', 'Patient schedule'] },
+      { label: 'Maintenance', presets: ['Night guard', 'Cleaning visits every 3 months', 'Review in 6 months', 'Annual radiographs', 'Implant maintenance', 'Occlusal check at each visit'], why: ['Protect restorations', 'Prevent relapse', 'Monitor implants', 'Detect early wear'] },
+    ],
+    findings: ['Generalised tooth wear', 'Loss of vertical dimension', 'Multiple missing teeth', 'Failing restorations', 'Collapsed bite', 'Generalised periodontitis', 'Mobile teeth', 'Bruxism facets'],
+    cc: ['I want to fix all my teeth', "I can't chew properly", 'My teeth are worn down', 'My teeth keep breaking', 'I want a complete new smile', 'My bite feels lower than before', 'I want fixed teeth instead of dentures', 'My dentures are loose'],
+    caseTypes: ['Worn dentition', 'Failing dentition', 'Implant-supported rehabilitation', 'Combined fixed–removable'],
+    photoCats: [
+      { id: 'extraoral', label: 'Extraoral / smile', kind: 'face' },
+      { id: 'intraoral', label: 'Intraoral', kind: 'intra' },
+      { id: 'shade', label: 'Shade selection', kind: 'intra' },
+      { id: 'opg', label: 'Panoramic (OPG)', kind: 'opg' },
+      { id: 'radiograph', label: 'Full-mouth radiographs', kind: 'rad' },
+      { id: 'during', label: 'Provisional / try-in', kind: 'during' },
+      { id: 'final', label: 'Final result', kind: 'final' },
+    ],
+  },
 };
 
 export const CAT_PROFILE: PhotoCategory = { id: 'profile', label: 'Cover / profile photo', kind: 'profile' };
@@ -300,7 +341,7 @@ function build(id: string): Specialty {
   };
 }
 
-export const BUILT_IN_ORDER = ['ortho', 'aligner', 'endo', 'perio', 'prostho', 'implant', 'surgery', 'pedo', 'cosmetic', 'resto', 'oralmed', 'tmd', 'sleep', 'general'];
+export const BUILT_IN_ORDER = ['ortho', 'aligner', 'endo', 'perio', 'prostho', 'fullrehab', 'implant', 'surgery', 'pedo', 'cosmetic', 'resto', 'oralmed', 'tmd', 'sleep', 'general'];
 
 export const BUILT_IN_SPECIALTIES: Record<string, Specialty> = Object.fromEntries(
   BUILT_IN_ORDER.map((id) => [id, build(id)]),

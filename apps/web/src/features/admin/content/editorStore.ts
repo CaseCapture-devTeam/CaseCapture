@@ -98,7 +98,7 @@ export function createEditorStore(deps: EditorDeps) {
       // Tools the app gained since the last publish are switched on in the working copy (and the whole catalogue is recorded as seen), so
       // the owner can remove the ones they do not want. It counts as an edit: it is saved as the draft like any other change.
       const rolled = withNewDefaultTools(res.doc);
-      const added = Object.keys(rolled.added).length > 0;
+      const added = Object.keys(rolled.added).length > 0 || rolled.specialtiesAdded.length > 0;
       set({
         doc: rolled.doc,
         newTools: rolled.added,

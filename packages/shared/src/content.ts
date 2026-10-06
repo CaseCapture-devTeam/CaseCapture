@@ -656,20 +656,61 @@ export interface RolloutResult<T> {
   doc: T;
   /** Specialty id -> the tool ids that were added to it (empty when nothing was). */
   added: Record<string, string[]>;
+  /** Built-in specialties the document did not have at all and that were added whole (see `withNewBuiltInSpecialties`). */
+  specialtiesAdded: string[];
+}
+
+/**
+ * The built-in specialties of the app that a published document does not hold at all: the app gained them after the owner last published (the
+ * 15th, Full-mouth rehabilitation, is the first). A built-in specialty can be switched off in the console but never deleted, so one that is
+ * missing from both `items` and `order` was never seen by the owner. Ids in the app's own order.
+ */
+export function newBuiltInSpecialties(doc: Pick<ContentDoc, 'specialties'>): string[] {
+  const { items, order } = doc.specialties;
+  return DEFAULT_SPECIALTY_ORDER.filter((id) => !Object.hasOwn(items, id) && !order.includes(id) && Object.hasOwn(DEFAULT_SPECIALTY_ITEMS, id));
+}
+
+/**
+ * Add the built-in specialties the document lacks, enabled and complete, each right after the specialty that comes before it in the app's own
+ * order (at the start when none of those is in the document). The owner's order of the others is kept. When nothing is missing the SAME document
+ * is returned. Pure; the input is never changed.
+ */
+export function withNewBuiltInSpecialties<T extends Pick<ContentDoc, 'specialties'>>(doc: T): { doc: T; added: string[] } {
+  const added = newBuiltInSpecialties(doc);
+  if (added.length === 0) return { doc, added };
+  const items = { ...doc.specialties.items };
+  const order = [...doc.specialties.order];
+  for (const id of added) {
+    items[id] = structuredClone(DEFAULT_SPECIALTY_ITEMS[id]!);
+    let at = 0;
+    for (let i = DEFAULT_SPECIALTY_ORDER.indexOf(id) - 1; i >= 0; i--) {
+      const before = order.indexOf(DEFAULT_SPECIALTY_ORDER[i]!);
+      if (before >= 0) {
+        at = before + 1;
+        break;
+      }
+    }
+    order.splice(at, 0, id);
+  }
+  return { doc: { ...doc, specialties: { ...doc.specialties, order, items } }, added };
 }
 
 /**
  * Apply `newDefaultTools`: append the new default tools to the built-in specialties of a published document and record the whole
- * catalogue as seen (so a tool the owner then removes and publishes is not added again). When nothing is new the SAME document
- * object is returned untouched. Pure; the input is never changed.
+ * catalogue as seen (so a tool the owner then removes and publishes is not added again). Built-in specialties the document does not hold at
+ * all are added first (`withNewBuiltInSpecialties`). When nothing is new the SAME document object is returned untouched. Pure; the input is
+ * never changed.
  */
-export function withNewDefaultTools<T extends Pick<ContentDoc, 'specialties' | 'seenWidgets'>>(doc: T): RolloutResult<T> {
+export function withNewDefaultTools<T extends Pick<ContentDoc, 'specialties' | 'seenWidgets'>>(source: T): RolloutResult<T> {
+  // A built-in specialty the document lacks comes first, whole, with its default tools (so none of them is "added" a second time below).
+  const whole = withNewBuiltInSpecialties(source);
+  const doc = whole.doc;
   const added = newDefaultTools(doc);
   const ids = Object.keys(added);
-  if (ids.length === 0) return { doc, added };
+  if (ids.length === 0) return { doc, added, specialtiesAdded: whole.added };
   const items = { ...doc.specialties.items };
   for (const id of ids) items[id] = { ...items[id]!, widgets: [...items[id]!.widgets, ...added[id]!] };
-  return { doc: stampSeenWidgets({ ...doc, specialties: { ...doc.specialties, items } }), added };
+  return { doc: stampSeenWidgets({ ...doc, specialties: { ...doc.specialties, items } }), added, specialtiesAdded: whole.added };
 }
 
 /** A valid, mostly empty specialty for the editor's "New specialty" button. */
