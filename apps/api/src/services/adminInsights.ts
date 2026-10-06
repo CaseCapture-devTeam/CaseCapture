@@ -182,7 +182,7 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
           count(case when e.occurred_at < ${since} then 1 end) as prev_n
         from usage_events e join users u on u.id = e.user_id
         where ${dentist} and e.type = 'case_exported' and e.occurred_at >= ${prevSince} and e.occurred_at <= ${now}`,
-    // 19 where the dentists who registered in the range / the previous range came from: a shared link, a received file, an invite, or none of these.
+    // 19 where the dentists who registered in the range / the previous range came from: a shared link, a received file, an invite (a code, or a stage-specialist WhatsApp invite), or none of these.
     // One label per dentist (the first rule that fits), so the four always add up to the number registered.
     sql`select ${sql.join(
       SOURCE_PERIODS.flatMap((period) => SIGNUP_SOURCE_IDS.map((id) => sql.raw(`coalesce(sum(case when t.period = '${period}' and t.src = '${id}' then 1 else 0 end), 0) as ${sourceColumn(period, id)}`))),
@@ -190,7 +190,7 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
     )}
         from (
           select case when u.created_at >= ${since} then 'cur' else 'prev' end as period,
-            case when u.signup_source = 'share' then 'share' when u.signup_source = 'file' then 'file' when u.referred_by is not null then 'invite' else 'direct' end as src
+            case when u.signup_source = 'share' then 'share' when u.signup_source = 'file' then 'file' when u.signup_source = 'invite_step' or u.referred_by is not null then 'invite' else 'direct' end as src
           from users u where ${dentist} and u.created_at >= ${prevSince} and u.created_at <= ${now}
         ) t`,
   ], [

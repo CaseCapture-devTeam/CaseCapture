@@ -114,6 +114,10 @@ const trackJourneyOnce = (c: Pick<CaseRecord, 'id' | 'specialty'>, kind: 'mark' 
 
 export const trackJourneyMark = (c: Pick<CaseRecord, 'id' | 'specialty'>): Promise<void> => trackJourneyOnce(c, 'mark');
 export const trackJourneyOwner = (c: Pick<CaseRecord, 'id' | 'specialty'>): Promise<void> => trackJourneyOnce(c, 'owner');
+/** A colleague on CaseCapture was picked as a stage's specialist (every pick; the event carries only the specialty id, never a name). */
+export const trackJourneySpecialistPick = (c: Pick<CaseRecord, 'specialty'>): Promise<void> => trackFeature('journey_specialist_pick', c.specialty);
+/** The WhatsApp invite line for a typed specialist name was opened. */
+export const trackJourneySpecialistInvite = (c: Pick<CaseRecord, 'specialty'>): Promise<void> => trackFeature('journey_specialist_invite', c.specialty);
 /** A stage was added from another specialty: one event per added stage (the specialty id is the case's own). */
 export const trackJourneyStageAdd = (c: Pick<CaseRecord, 'specialty'>): Promise<void> => trackFeature('journey_stage_add', c.specialty);
 /** The dentist answered Yes to "Mark case completed?" at the end of the journey. */

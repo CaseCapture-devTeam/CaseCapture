@@ -1,14 +1,14 @@
 /**
  * Where a new dentist first met CaseCapture: `/register?src=share` (the line at the end of a shared case page) or `/register?src=file`
  * (the line at the end of an exported file). It is kept in sessionStorage, like the invite code, so it survives the move between the sign-up and login
- * pages in the same tab, and is forgotten after the account is created. Anything other than these two words is ignored.
+ * pages in the same tab, and is forgotten after the account is created. (or `src=invite_step`, the WhatsApp line a dentist sends to a colleague named as a stage specialist). Anything other than these words is ignored.
  */
 
-export type SignupSource = 'share' | 'file';
+export type SignupSource = 'share' | 'file' | 'invite_step';
 
 const KEY = 'cc.src';
 
-const asSource = (v: string | null | undefined): SignupSource | null => (v === 'share' || v === 'file' ? v : null);
+const asSource = (v: string | null | undefined): SignupSource | null => (v === 'share' || v === 'file' || v === 'invite_step' ? v : null);
 
 export function readStoredSignupSource(): SignupSource | null {
   try {

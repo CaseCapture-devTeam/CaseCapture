@@ -55,6 +55,8 @@ export const PREF_SCHEMAS = {
   driveExportFormats: formats,
   /** Print the small "Made with CaseCapture" sign-up line at the end of the dentist's files. The free trial always prints it; a paid plan can turn it off. */
   showMadeWith: z.boolean('pref_invalid'),
+  /** Colleagues can find me by name when they pick a specialist for a treatment stage. On when missing; only the name, specialty and governorate are ever shown. */
+  findable: z.boolean('pref_invalid'),
   driveSyncMode: z.enum(PREF_DRIVE_SYNC_MODES, 'pref_invalid'),
   lang: z.enum(PREF_LANGUAGES, 'pref_invalid'),
   toothNumbering: z.enum(PREF_TOOTH_NUMBERING, 'pref_invalid'),

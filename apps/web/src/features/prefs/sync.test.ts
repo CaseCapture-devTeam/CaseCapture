@@ -403,6 +403,33 @@ describe('driveExportFormats travels like the other Drive switch', () => {
   });
 });
 
+describe('findable travels like the other switches', () => {
+  it('hiding from the colleague search is sent to the account (debounced)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await startPrefs(userId);
+    patch({ findable: false });
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS + 50);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(api.put.mock.calls[0]![0]).toEqual([expect.objectContaining({ key: 'findable', value: false })]);
+  });
+
+  it('a fresh device takes the account choice and sends nothing back', async () => {
+    api.get.mockResolvedValue(answer({ findable: { value: false, at: 500 } }));
+    await startPrefs(userId);
+    expect(useSettings.getState().findable).toBe(false);
+    await tick();
+    expect(api.put).not.toHaveBeenCalled();
+    expect(((await db.kv.get('settings'))?.value as { findable: boolean }).findable).toBe(false);
+  });
+
+  it('a device with the default and an account that never heard of the key: nothing is sent, the dentist stays findable', async () => {
+    await startPrefs(userId);
+    await tick();
+    expect(api.put).not.toHaveBeenCalled();
+    expect(useSettings.getState().findable).toBe(true);
+  });
+});
+
 describe('showMadeWith travels like the other switches', () => {
   it('a choice made here is sent to the account (debounced)', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

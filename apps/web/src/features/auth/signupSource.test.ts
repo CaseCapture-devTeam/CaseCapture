@@ -12,8 +12,13 @@ describe('sign-up source (?src=)', () => {
     expect(captureSignupSource('?src=file')).toBe('file');
   });
 
+  it('remembers invite_step (the WhatsApp line a colleague sends when naming a stage specialist)', () => {
+    expect(captureSignupSource('?src=invite_step')).toBe('invite_step');
+    expect(readStoredSignupSource()).toBe('invite_step');
+  });
+
   it('accepts nothing else', () => {
-    for (const bad of ['?src=SHARE', '?src=other', '?src=', '?src=share%20', '?src[]=share', '?x=1']) {
+    for (const bad of ['?src=SHARE', '?src=other', '?src=', '?src=share%20', '?src=INVITE_STEP', '?src=invite', '?src[]=share', '?x=1']) {
       expect(captureSignupSource(bad), bad).toBeNull();
     }
     expect(sessionStorage.getItem('cc.src')).toBeNull();

@@ -67,6 +67,30 @@ describe('POST /v1/auth/register', () => {
     expect(JSON.stringify(me)).not.toMatch(/signup|source|share/i);
   });
 
+  it('remembers a stage-specialist WhatsApp invite as its own source (invite_step), keeps it out of the account answer, and Insights counts it as an invite', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const register = (n: number, extra: object) =>
+      ctx.app.request('/v1/auth/register', {
+        method: 'POST',
+        headers: jsonHeaders(),
+        body: JSON.stringify({ ...VALID_REGISTER, email: `step${n}@example.com`, phone: `0101234570${n}`, ...extra }),
+      });
+    const first = await register(1, { src: 'invite_step' });
+    expect(first.status).toBe(201);
+    expect((await register(2, {})).status).toBe(201);
+    expect((await register(3, { src: 'file' })).status).toBe(201);
+    const sources = await ctx.db.all<{ email: string; signup_source: string | null }>(sql`select email, signup_source from users order by email`);
+    expect(sources.map((s) => s.signup_source)).toEqual(['invite_step', null, 'file']);
+    const me = await json(await api(ctx, (await json(first)).accessToken, '/v1/me'));
+    expect(JSON.stringify(me)).not.toMatch(/invite_step/);
+
+    const owner = await makeUser(ctx, 'owner');
+    // The accounts were stamped with the real clock a moment after the test clock was read.
+    ctx.advance(60_000);
+    const insights = await json(await api(ctx, owner.token, '/v1/admin/insights?range=30&refresh=1'));
+    expect(insights.signupSources).toMatchObject({ share: 0, file: 1, invite: 1, direct: 1 });
+  });
+
   it('refuses an unknown sign-up source with 422 and creates no account', async () => {
     const ctx = await createTestContext();
     for (const src of ['x', 'SHARE', '', 5]) {
