@@ -288,6 +288,10 @@ export function TrialGroup({ settings, onSaved, canEdit }: GroupProps) {
             <Input id="pulse-seconds" type="number" min={5} max={600} step={1} inputMode="numeric" dir="ltr" disabled={!canEdit} value={pulseSecondsOf(draft.rules.pulseEveryMs)} onChange={(e) => setDraft((d) => ({ ...d, rules: { ...d.rules, pulseEveryMs: pulseMsOf(e.target.value) } }))} className={cx(errors.pulseEveryMs && '!border-danger')} />
             <ErrorLine code={errors.pulseEveryMs} />
           </Field>
+          <Field label={t('console.settings.patientPagesMax')} htmlFor="patient-pages-max" hint={t('console.settings.patientPagesMaxHint')} className="max-w-56">
+            <Input id="patient-pages-max" type="number" min={1} max={500} step={1} inputMode="numeric" dir="ltr" disabled={!canEdit} value={typeof draft.rules.patientPagesMax === 'number' && Number.isFinite(draft.rules.patientPagesMax) ? draft.rules.patientPagesMax : ''} onChange={(e) => setDraft((d) => ({ ...d, rules: { ...d.rules, patientPagesMax: num(e.target.value) } }))} className={cx(errors.patientPagesMax && '!border-danger')} />
+            <ErrorLine code={errors.patientPagesMax} />
+          </Field>
         </div>
       </Section>
       <SaveBar form={form} disabled={!canEdit} />
