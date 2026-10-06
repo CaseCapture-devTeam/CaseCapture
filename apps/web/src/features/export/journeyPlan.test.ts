@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildPreviewContext, phasesFor, type DeckContext } from './context';
-import { CHIP_SEP, JOURNEY_BOTTOM, JOURNEY_COLS, JOURNEY_FS, JOURNEY_MAX_ROWS, JOURNEY_TOP, chipFor, hasJourneySlide, journeyOutline, planJourney, planSteps, stepsPageCount } from './journeyPlan';
+import { CHIP_DASH, CHIP_SEP, JOURNEY_BOTTOM, JOURNEY_COLS, JOURNEY_FS, JOURNEY_MAX_ROWS, JOURNEY_TOP, chipFor, chipText, hasJourneySlide, journeyOutline, planJourney, planSteps, stepsPageCount } from './journeyPlan';
 import { deckLabels, fillLabel, formatShortDate } from './labels';
 import { fixtureCase, journeyCase, journeyDay } from './preview/fixtures';
 import { slotKey } from '@/features/templates/identity';
@@ -164,6 +164,15 @@ describe('the journey slide plan', () => {
     expect(rows.map((r) => r.word)).toEqual(['تم', 'الآن', 'التالي', 'التالي']);
     expect(rows[1]!.owner).toBe('مع د. منى');
     expect(rows[1]!.progress).toBe('2 من 3');
+  });
+
+  it('writes the date or the word after an en dash and never in brackets (a bracket would face outwards in a right-to-left line)', () => {
+    for (const lang of ['en', 'ar'] as const) {
+      const rows = planJourney(ctxOf({ stages: 4, lang }))[0]!.rows;
+      expect(rows.flatMap((r) => r.chips).filter((c) => c.suffix).length).toBeGreaterThan(3);
+      expect(JSON.stringify(rows.map((r) => r.chips))).not.toMatch(/[()]/);
+    }
+    expect(chipText(chipFor({ key: 'k', text: 'Bonding', hl: false, status: 'done', doneAt: journeyDay(12) }, deckLabels('en'), 'en'))).toBe('Bonding' + CHIP_DASH + '12 Oct');
   });
 
   it('lists each step with its date, the word Skipped, or nothing while it is still to do', () => {

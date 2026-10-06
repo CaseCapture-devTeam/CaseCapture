@@ -190,10 +190,15 @@ describe.each(['en', 'ar'] as const)('PDF export: the treatment journey (%s)', (
     expect(page).not.toBe('');
     const text = page.normalize('NFKC');
     if (lang === 'en') {
-      for (const w of [words.done, words.now, words.next, 'with Dr. Mona', 'with Dr. Sara', '12 Oct', 'Skipped', '2/3']) expect(text, w).toContain(w);
+      for (const w of [words.done, words.now, words.next, 'with Dr. Mona', 'with Dr. Sara', '2/3']) expect(text, w).toContain(w);
+      expect(text).toMatch(/[–-] +12 Oct/);
+      expect(text).toMatch(/[–-] +Skipped/);
+      expect(text).not.toMatch(/[()]/);
     } else {
       for (const w of [...arabicWords(words.done + ' ' + words.now + ' ' + words.next + ' ' + words.skipped + ' مع د. منى مع د. سارة')]) expect(hasWord(text, w), w).toBe(true);
-      expect(text).toMatch(/12\)/);
+      expect(text).toMatch(/12/);
+      // no brackets around a date or the word Skipped: they would face outwards in a mixed right-to-left line
+      expect(text).not.toMatch(/[()]/);
       expect(hasWord(text, 'أكتوبر')).toBe(true);
       expect(text).not.toMatch(/Dr\.|Done|Next|Skipped/);
     }
