@@ -185,7 +185,7 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
   if (parentId) {
     const parent = index.get(parentId);
     const kids = parent ? visibleKids(parent) : [];
-    const crumbs = path.map((id) => ({ id, text: name(id) }));
+    const crumbs = path.map((id) => ({ id, text: labelOf(id) }));
     return (
       <div ref={box} className="flex flex-col gap-3" onKeyDown={onBackspace}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

@@ -296,3 +296,154 @@ describe('plan chips', () => {
     await flush();
   });
 });
+
+describe('planning chart: branches of an item', () => {
+  const opt = (id: string, within: ParentNode) => $<HTMLButtonElement>(`[data-plan-item="${id}"]`, within)!;
+  const phone = () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 639px'), media: q, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as typeof window.matchMedia;
+  };
+
+  it('opens the kinds in the same popover, plans one kind, and names it with its path on the tooth, in the legend and in the summary', () => {
+    start();
+    mount(<Host specialty="ortho" />);
+    click(tooth('18'));
+    const pop = popover()!;
+    click(opt('extraction', pop));
+    expect($('nav', pop)!.textContent).toBe('Extraction');
+    expect(button('Just Extraction', pop)).toBeTruthy();
+    click(opt('extraction.surgical', pop));
+    expect($$('nav li', pop).map((li) => li.textContent)).toEqual(['Extraction', 'Surgical']);
+    click(opt('extraction.surgical.cyst', pop));
+    expect(plan().teeth['18'].plan).toEqual(['extraction.surgical.cyst']);
+    expect($('nav', pop)).toBeNull(); // back at the list
+    expect(opt('extraction', pop).textContent).toContain('surgical · with cyst removal');
+    expect(tooth('18').getAttribute('aria-label')).toBe('Tooth 18: planned extraction · surgical · with cyst removal');
+    expect($('[data-plan-summary]')!.textContent).toContain('Extraction · surgical · with cyst removal:');
+    expect($('[data-plan-legend]')!.textContent).toContain('Extraction · surgical · with cyst removal');
+  });
+
+  it('a kind replaces the item it belongs to on that tooth, and "Just <item>" replaces the kind', () => {
+    start();
+    mount(<Host specialty="ortho" />);
+    plant('16', 'crown');
+    click(tooth('16'));
+    const pop = popover()!;
+    click(opt('crown', pop));
+    click(opt('crown.zirconia', pop));
+    expect(plan().teeth['16'].plan).toEqual(['crown.zirconia']);
+    click(opt('crown', pop));
+    click(button('Just Crown', pop));
+    expect(plan().teeth['16'].plan).toEqual(['crown']);
+  });
+
+  it('offers a chip named by the path, in the plan row of the ROOT item, and keys what it added by the full option id', () => {
+    start('ortho');
+    mount(<Host specialty="ortho" />);
+    click(tooth('28'));
+    click(opt('extraction', popover()!));
+    click(opt('extraction.surgical', popover()!));
+    click(button('Just Surgical', popover()!));
+    click(tooth('28'));
+    const strip = $('section[data-suggestions]')!;
+    expect(strip.textContent).toContain('Extraction · surgical: 28');
+    expect(strip.textContent).toContain('Treatment plan · Extractions');
+    click(chip('Extraction · surgical: 28'));
+    expect(row('Extractions').values).toEqual(['Extraction · surgical: 28']);
+    expect(plan()._applied).toEqual({ 'extraction.surgical': 'Extraction · surgical: 28' });
+    // another tooth gets the same kind: the chip is replaced in place
+    plant('18', 'extraction');
+    click(tooth('18'));
+    click(opt('extraction', popover()!));
+    click(opt('extraction.surgical', popover()!));
+    click(button('Just Surgical', popover()!));
+    click(tooth('18'));
+    expect(row('Extractions').values).toEqual(['Extraction · surgical: 18, 28']);
+    expect(plan()._applied).toEqual({ 'extraction.surgical': 'Extraction · surgical: 18, 28' });
+  });
+
+  it('changing a tooth from one kind to another takes the old chip out and offers the new one', () => {
+    start('ortho');
+    mount(<Host specialty="ortho" />);
+    click(tooth('18'));
+    click(opt('extraction', popover()!));
+    click(opt('extraction.simple', popover()!));
+    click(tooth('18'));
+    click(chip('Extraction · simple: 18'));
+    expect(row('Extractions').values).toEqual(['Extraction · simple: 18']);
+    click(tooth('18'));
+    click(opt('extraction', popover()!));
+    click(opt('extraction.rootTip', popover()!));
+    click(tooth('18'));
+    expect(row('Extractions').values).toEqual([]); // the chip of the kind nobody has any more is gone
+    expect(plan()._applied).toBeUndefined();
+    expect(chip('Extraction · root tip: 18').disabled).toBe(false);
+  });
+
+  it('applies a kind to several teeth at once from the "apply to the selected teeth" panel', () => {
+    start();
+    mount(<Host specialty="ortho" />);
+    click(button('Select several teeth'));
+    click(tooth('18'));
+    click(tooth('28'));
+    const region = $('[role="region"]')!;
+    click($('[data-apply-item="extraction"]', region));
+    click($('[data-apply-item="extraction.surgical"]', region));
+    click($('[data-apply-item="extraction.surgical.bone"]', region));
+    expect(plan().teeth['18'].plan).toEqual(['extraction.surgical.bone']);
+    expect(plan().teeth['28'].plan).toEqual(['extraction.surgical.bone']);
+    expect($('[data-apply-item="extraction"]', region)!.getAttribute('aria-pressed')).toBe('true');
+    click($('[data-apply-item="extraction"]', region)); // all hold a kind: the chip opens its level, where "Just" asks for the root
+    click($('[data-apply-item="extraction"]', region));
+    expect(plan().teeth['18'].plan).toEqual(['extraction']);
+  });
+
+  it('on a phone the kinds open in the bottom sheet and Back returns to the list', () => {
+    phone();
+    start('implant');
+    mount(<Host specialty="implant" />);
+    click(tooth('36'));
+    const sheet = popover()!;
+    click(opt('implant', sheet));
+    click(opt('implant.sinusLift', sheet));
+    expect($$('nav li', sheet).map((li) => li.textContent)).toEqual(['Implant', 'With sinus lift']);
+    click(button('Back to the list', sheet));
+    click(button('Back to the list', sheet));
+    expect($('nav', sheet)).toBeNull();
+    expect(opt('implant', sheet)).toBeTruthy();
+    expect(Object.keys(plan().teeth)).toEqual([]);
+  });
+
+  it('copies the kind of "Extraction planned" when the plan has the same kind, else the item', () => {
+    start('ortho', (c) => {
+      c.widgets.teeth = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { 18: { status: ['extraction.surgical.cyst'] }, 28: { status: ['extraction.retainedRoot'] }, 38: { status: ['extraction'] } } };
+    });
+    mount(<Host specialty="ortho" />);
+    click($('[data-copy-extraction]'));
+    expect(plan().teeth['18'].plan).toEqual(['extraction.surgical.cyst']);
+    expect(plan().teeth['28'].plan).toEqual(['extraction']);
+    expect(plan().teeth['38'].plan).toEqual(['extraction']);
+    expect($('[data-copy-extraction]')).toBeNull();
+  });
+
+  it('shows the finding’s path faded under the plan on the tooth’s name', () => {
+    start('ortho', (c) => {
+      c.widgets.teeth = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { 36: { status: ['caries.deep'] } } };
+    });
+    mount(<Host specialty="ortho" />);
+    expect(tooth('36').getAttribute('aria-label')).toBe('Tooth 36, today: caries · deep');
+  });
+
+  it('keeps an option of the chart’s own (only a snapshot) readable and removable', () => {
+    start('ortho', (c) => {
+      c.widgets.teethPlan = { formatVersion: 1, teeth: { 16: { plan: ['u_plan0001'] } }, labels: { u_plan0001: { en: 'Splint', ar: 'جبيرة', mark: { badge: 'SP' } } } };
+    });
+    mount(<Host specialty="ortho" />);
+    expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: planned splint');
+    expect($('[data-plan-summary]')!.textContent).toContain('Splint:');
+    expect($('[data-tooth-chart] svg text')!.textContent).toBe('SP');
+    click(tooth('16'));
+    click(opt('u_plan0001', popover()!));
+    expect(Object.keys(plan().teeth)).toEqual([]);
+    expect(plan().labels).toBeUndefined();
+  });
+});
