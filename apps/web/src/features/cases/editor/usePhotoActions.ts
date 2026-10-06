@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useEditor } from '@/app/stores';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
@@ -22,6 +23,29 @@ export function restoreRoles(d: CaseRecord, id: string, r: PhotoRoles) {
   if (r.hero && d.heroId === null) d.heroId = id;
   if (r.before >= 0 && !d.beforeIds.includes(id)) d.beforeIds.splice(Math.min(r.before, d.beforeIds.length), 0, id);
   if (r.after >= 0 && !d.afterIds.includes(id)) d.afterIds.splice(Math.min(r.after, d.afterIds.length), 0, id);
+}
+
+/** Removes the photo at once (and from the cover / "beside the name" / before / after choices); the toast's Undo brings it all back. */
+export async function removePhoto(p: PhotoRecord, t: TFunction): Promise<void> {
+  const roles = rolesOf(useEditor.getState().c, p.id);
+  await deletePhoto(p.id);
+  useEditor.getState().update((d) => {
+    if (d.heroId === p.id) d.heroId = null;
+    d.beforeIds = d.beforeIds.filter((x) => x !== p.id);
+    d.afterIds = d.afterIds.filter((x) => x !== p.id);
+  });
+  await useEditor.getState().refreshPhotos();
+  toast(t('photos.deleted'), {
+    action: {
+      label: t('common.undo'),
+      run: async () => {
+        await restorePhoto(p);
+        // Only while the same case is still open: the roles live in the case, which may have been closed since.
+        if (useEditor.getState().c?.id === p.caseId) useEditor.getState().update((d) => restoreRoles(d, p.id, roles));
+        await useEditor.getState().refreshPhotos();
+      },
+    },
+  });
 }
 
 /**
@@ -57,28 +81,7 @@ export function usePhotoActions(p: PhotoRecord, c: CaseRecord, cats: PhotoCatego
       toast(t('photos.learned', { cat: label }));
     }
   };
-  /** Removes the photo at once (and from the cover / "beside the name" / before / after choices); the toast's Undo brings it all back. */
-  const remove = async () => {
-    const roles = rolesOf(useEditor.getState().c, p.id);
-    await deletePhoto(p.id);
-    useEditor.getState().update((d) => {
-      if (d.heroId === p.id) d.heroId = null;
-      d.beforeIds = d.beforeIds.filter((x) => x !== p.id);
-      d.afterIds = d.afterIds.filter((x) => x !== p.id);
-    });
-    await useEditor.getState().refreshPhotos();
-    toast(t('photos.deleted'), {
-      action: {
-        label: t('common.undo'),
-        run: async () => {
-          await restorePhoto(p);
-          // Only while the same case is still open: the roles live in the case, which may have been closed since.
-          if (useEditor.getState().c?.id === p.caseId) useEditor.getState().update((d) => restoreRoles(d, p.id, roles));
-          await useEditor.getState().refreshPhotos();
-        },
-      },
-    });
-  };
+  const remove = () => removePhoto(p, t);
 
   return { isCover, isHero, isBefore, isAfter, toggleBefore, toggleAfter, changeCategory, remove };
 }

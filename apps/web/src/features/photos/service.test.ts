@@ -97,6 +97,18 @@ describe('adding photos', () => {
     expect('hash' in stored).toBe(false);
     expect(stored.updatedAt).toBeGreaterThan(0);
   });
+
+  it('puts the photos in the category it is told to, with no sorter guess, and ignores a category the specialty does not have', async () => {
+    vi.mocked(hashBlob).mockResolvedValue(null);
+    const c = await caseWithPhotos(0);
+    const cats = photoCategoriesFor(getSpecialty(c.specialty));
+    const [forced] = await addPhotos(c.id, c.specialty, cats, files, undefined, { category: 'steps' });
+    expect(forced!.category).toBe('steps');
+    expect((await db.photos.get(forced!.id))!.autoCategory).toBeUndefined();
+    const [free] = await addPhotos(c.id, c.specialty, cats, files, undefined, { category: 'no-such-category' });
+    expect(free!.category).not.toBe('no-such-category');
+    expect(free!.autoCategory).toBe(free!.category);
+  });
 });
 
 describe('changing photos leaves a mark on the photo and on its case', () => {

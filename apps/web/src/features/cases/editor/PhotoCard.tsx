@@ -8,6 +8,7 @@ import { Menu, type MenuItem } from '@/ui/overlays';
 import { objectUrl } from '@/lib/hooks';
 import { PendingBadge } from '@/features/drive/PendingPhotos';
 import { usePhotoActions } from './usePhotoActions';
+import { StepLinkMenu } from './StepLinkMenu';
 
 /**
  * A round toggle on top of a photo. Icon only on a narrow tile (hover shows its name as a tooltip, a long press does on touch);
@@ -223,6 +224,8 @@ export const PhotoCard = memo(function PhotoCard({
           </option>
         ))}
       </select>
+      {/* A treatment-step photo says which step of the journey it belongs to. */}
+      {p.category === 'steps' && <StepLinkMenu photoId={p.id} />}
     </Card>
   );
 });

@@ -527,6 +527,19 @@ export function setStepPhotoRole(j: CaseJourney | undefined, stageId: string, te
   return setStepPhotos(j, stageId, text, stepPhotosOf(j, markKey(stageId, text)).map((x) => (x.id === id ? { id, role } : x)));
 }
 
+/** Take a photo off whatever step it is on (the step is not needed: a photo belongs to one step). */
+export function unlinkPhoto(j: CaseJourney | undefined, id: string): CaseJourney {
+  const d = draft(j);
+  const photos: NonNullable<CaseJourney['photos']> = {};
+  for (const [k, v] of Object.entries(d.photos ?? {})) {
+    const kept = v.filter((x) => x.id !== id);
+    if (kept.length) photos[k] = kept;
+  }
+  if (Object.keys(photos).length) d.photos = photos;
+  else delete d.photos;
+  return d;
+}
+
 /** Where a photo is linked now (the step's mark key and its role), or null. */
 export function stepOfPhoto(j: CaseJourney | undefined, id: string): { key: string; role: StepPhotoRole } | null {
   for (const [key, list] of Object.entries(parseJourney(j)?.photos ?? {})) {
