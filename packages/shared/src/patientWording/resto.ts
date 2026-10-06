@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** Restorative dentistry (fillings, inlays, onlays). Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -71,3 +71,18 @@ export default wordingMap([
   ['Contact & floss check', 'Making sure dental floss passes smoothly between the teeth', 'التأكد من مرور خيط الأسنان بسلاسة بين الأسنان'],
   ['Recall', 'A check-up visit to see how everything is doing', 'زيارة متابعة للاطمئنان على الحالة'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Diagnosis', 'Finding the problem', 'تحديد المشكلة'],
+    ['Restoration', 'Repairing the tooth', 'إصلاح السن'],
+    ['Finishing & review', 'Finishing and a check-up', 'اللمسات النهائية والفحص'],
+  ],
+  planRows: [
+    ['Restoration type', 'Type of filling or repair', 'نوع الحشو أو الإصلاح'],
+    ['Material', 'The material used', 'المادة المستخدمة'],
+    ['Liner / base', 'Protective layer under the filling', 'طبقة واقية تحت الحشو'],
+    ['Isolation', 'Keeping the tooth dry', 'إبقاء السن جافًا'],
+  ],
+});

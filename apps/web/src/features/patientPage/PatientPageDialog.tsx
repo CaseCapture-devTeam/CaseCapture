@@ -52,7 +52,7 @@ function LineRow({
 }: {
   line: PageLine;
   lang: PageLang;
-  /** A line without a plain-language twin is flagged "Your own words" (a stage or plan title is a name, not a chip, so it never is). */
+  /** A line without a plain-language twin is flagged "Your own words". */
   flagTyped: boolean;
   strong?: boolean;
   note?: string;
@@ -79,7 +79,7 @@ function LineRow({
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p lang={lang} dir={dirOf(lang)} className={cx('break-words text-[14.5px] leading-snug text-ink', strong && 'font-bold')} data-testid="pp-line-text">
-            {line.text}
+            {line.text || <span className="italic text-ink-3">{t('patientPage.read.noTitle')}</span>}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {note && <span className="text-[12px] font-semibold text-ink-3">{note}</span>}
@@ -165,7 +165,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const online = useSession((s) => s.online);
   const brand = usePageBrand();
   const page = c.patientPage;
-  const word = useWording(c.specialty, open);
+  const word = useWording(c, open);
 
   const [lang, setLang] = useState<PageLang>('ar');
   const [showName, setShowName] = useState(false);
@@ -433,7 +433,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
                 {groupTitle('plan')}
                 {content.plan.map((g) => (
                   <ul key={g.key} className="mb-1">
-                    <LineRow {...rowProps(g.title)} flagTyped={false} strong />
+                    <LineRow {...rowProps(g.title)} flagTyped strong />
                     {g.lines.map((l) => (
                       <li key={l.key} className="ms-4 list-none">
                         <ul>
@@ -450,7 +450,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
                 {groupTitle('journey')}
                 {content.stages.map((s) => (
                   <ul key={s.id} className="mb-1">
-                    <LineRow {...rowProps(s.title)} flagTyped={false} strong note={s.owner ?? undefined} />
+                    <LineRow {...rowProps(s.title)} flagTyped strong note={s.owner ?? undefined} />
                     {s.steps.map((l) => (
                       <li key={l.key} className="ms-4 list-none">
                         <ul>

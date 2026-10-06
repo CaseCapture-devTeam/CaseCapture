@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** Endodontics (root canal treatment). Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -77,3 +77,18 @@ export default wordingMap([
   ['Cuspal coverage / crown', 'Covering the tooth with a cap (crown) or similar piece to protect it', 'تغطية السن بتلبيسة (تاج) أو ما يشبهها لحمايته'],
   ['Post-op radiograph', 'An X-ray to check the finished root filling', 'أشعة للتأكد من حشو الجذور بعد الانتهاء'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Access & disinfection', 'Opening and disinfecting the tooth', 'فتح السن وتطهيره'],
+    ['Cleaning & shaping', 'Cleaning and shaping the canals', 'تنظيف قنوات الجذر وتشكيلها'],
+    ['Obturation & restore', 'Sealing the canals and rebuilding the tooth', 'سد القنوات وإعادة بناء السن'],
+  ],
+  planRows: [
+    ['Diagnosis', 'Our diagnosis', 'التشخيص'],
+    ['Technique', 'How the treatment is done', 'طريقة العلاج'],
+    ['Irrigation protocol', 'How the canals are rinsed', 'طريقة غسل القنوات'],
+    ['Final restoration', 'The final filling or crown', 'الحشو أو التلبيسة النهائية'],
+  ],
+});

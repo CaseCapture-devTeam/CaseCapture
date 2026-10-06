@@ -7,7 +7,7 @@ import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { ShareKeyError, encryptHtml, generateKey, hasWebCrypto, importKey } from '@/features/share/crypto';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { PatientPageError, createPatientPage, stopPatientPage, updatePatientPage } from './api';
-import { buildPatientPage, contentFor, wordingFor, type PageChoices } from './build';
+import { buildPatientPage, contentFor, loadPageWording, type PageChoices } from './build';
 import { cleanSay, hashOfContent } from './content';
 import { pageBrand } from './settings';
 
@@ -177,7 +177,7 @@ export async function needsUpdate(c: CaseRecord, photos: readonly Pick<PhotoReco
   const page = c.patientPage;
   if (!page) return false;
   try {
-    const wording = await wordingFor(c.specialty);
+    const wording = await loadPageWording(c);
     return hashOfContent(contentFor(c, getSpecialty(c.specialty), wording, page, photos, pageBrand())) !== page.hash;
   } catch {
     return false;

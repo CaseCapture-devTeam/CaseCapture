@@ -5,7 +5,7 @@ import type { PhotoRecord } from '@/domain/types';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { cycleMark, writeJourney } from '@/features/cases/journey';
 import { fixtureCase, type Fixture } from '@/features/export/preview/fixtures';
-import { ENCRYPTION_OVERHEAD, PatientPageTooLargeError, buildPatientPage, type PatientPageBuildOptions } from './build';
+import { ENCRYPTION_OVERHEAD, PatientPageTooLargeError, buildPatientPage, loadPageWording, specialtiesOf, type PatientPageBuildOptions } from './build';
 import { defaultPhotoIds } from './photos';
 
 vi.setConfig({ testTimeout: 120000, hookTimeout: 120000 });
@@ -147,5 +147,27 @@ describe('buildPatientPage', () => {
     const f = caseWith(2);
     expect((await buildPatientPage(f.c, f.sp, opts(f))).html).not.toContain('Mona');
     expect((await buildPatientPage(f.c, f.sp, opts(f, { showName: true }))).html).toContain('Mona');
+  });
+});
+
+describe('the wording a page is made from', () => {
+  it("draws on the case's own specialty and one for every stage added from another, each once", () => {
+    expect(specialtiesOf({ specialty: 'perio', journey: undefined })).toEqual(['perio']);
+    const journey = { v: 1 as const, added: [{ id: 'x:1', specialty: 'endo', title: '', steps: [] }, { id: 'x:2', specialty: 'endo', title: '', steps: [] }, { id: 'x:3', specialty: 'perio', title: '', steps: [] }, { id: 'x:4', specialty: 'implant', title: '', steps: [] }] };
+    expect(specialtiesOf({ specialty: 'perio', journey })).toEqual(['perio', 'endo', 'implant']);
+  });
+
+  it("loads the chips and the labels of each of them, and says which one is the case's own", async () => {
+    const journey = { v: 1 as const, added: [{ id: 'x:1', specialty: 'endo', title: '', steps: [] }] };
+    const w = await loadPageWording({ specialty: 'perio', journey });
+    expect(w.own).toBe('perio');
+    expect(Object.keys(w.by).sort()).toEqual(['endo', 'perio']);
+    expect(w.by.endo!.chips!['local anesthesia']).toBeDefined();
+    expect(w.by.perio!.labels!.planRow.prognosis).toBeDefined();
+  });
+
+  it('a custom specialty has no wording, and that is not an error', async () => {
+    const w = await loadPageWording({ specialty: 'my-own', journey: undefined });
+    expect(w.by['my-own']).toEqual({ chips: null, labels: null });
   });
 });

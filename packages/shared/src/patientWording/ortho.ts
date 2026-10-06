@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** Orthodontics. Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -116,3 +116,20 @@ export default wordingMap([
   ['Deliver retainers', 'Giving you retainers to keep your teeth in place', 'تسليم المثبّتات للحفاظ على موضع الأسنان'],
   ['Composite build-ups', 'Adding tooth-coloured material to reshape small or worn teeth', 'إضافة مادة بلون السن لتحسين شكل الأسنان الصغيرة أو المتآكلة'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Initial', 'First stage: getting started', 'المرحلة الأولى: البداية'],
+    ['In progress', 'Middle stage: moving your teeth', 'المرحلة الوسطى: تحريك الأسنان'],
+    ['Finishing', 'Final stage: finishing touches', 'المرحلة الأخيرة: اللمسات النهائية'],
+  ],
+  planRows: [
+    ['Appliance', 'Your braces or appliance', 'التقويم أو الجهاز المستخدم'],
+    ['Extractions', 'Removing any teeth', 'خلع الأسنان إن لزم'],
+    ['Anchorage', 'Holding other teeth steady', 'تثبيت بقية الأسنان في مكانها'],
+    ['Special procedure', 'Any extra procedure', 'أي إجراء إضافي'],
+    ['Additional dental TTT', 'Other dental care', 'رعاية أسنان أخرى'],
+    ['Retention', 'Keeping your results', 'الحفاظ على النتيجة'],
+  ],
+});

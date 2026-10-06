@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /**
  * Paediatric dentistry. The patient is a child, so the wording speaks to the parent about "your child" ("طفلك").
@@ -77,3 +77,19 @@ export default wordingMap([
   ['Recall in 6 months', 'A check-up visit in 6 months', 'زيارة متابعة بعد 6 أشهر'],
   ['Behaviour reinforcement', 'Encouraging and praising your child to build confidence at the dentist', 'تشجيع الطفل ومدحه لبناء ثقته بعيادة الأسنان'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Preventive', 'Protecting your child\'s teeth', 'حماية أسنان طفلك'],
+    ['Restorative / pulp', 'Repairing teeth and treating the nerve', 'إصلاح الأسنان وعلاج العصب'],
+    ['Follow-up', 'Check-up visits', 'زيارات المتابعة'],
+  ],
+  planRows: [
+    ['Behaviour management', 'Helping your child feel at ease', 'مساعدة طفلك على الشعور بالراحة'],
+    ['Preventive', 'Protection for the teeth', 'حماية الأسنان'],
+    ['Restorative', 'Repairing teeth', 'إصلاح الأسنان'],
+    ['Pulp therapy', 'Treating the nerve of the tooth', 'علاج عصب السن'],
+    ['Space management', 'Keeping room for the adult teeth', 'الحفاظ على مساحة للأسنان الدائمة'],
+  ],
+});

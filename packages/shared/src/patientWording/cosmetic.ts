@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** Cosmetic / Smile. Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -81,3 +81,19 @@ export default wordingMap([
   ['Finishing & polishing', 'Smoothing and polishing for a natural shine', 'تنعيم وتلميع لمظهر لامع طبيعي'],
   ['Final photos', 'Photos of your finished smile', 'صور لابتسامتك بعد الانتهاء'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Design & mock-up', 'Designing your smile and a preview', 'تصميم الابتسامة ونموذج تجريبي'],
+    ['Preparation', 'Preparing the teeth', 'تجهيز الأسنان'],
+    ['Delivery & polish', 'Fitting and final polish', 'التركيب واللمسة النهائية'],
+  ],
+  planRows: [
+    ['Treatment', 'Your treatment', 'علاجك'],
+    ['Material', 'The material used', 'المادة المستخدمة'],
+    ['Shade', 'Tooth colour', 'لون الأسنان'],
+    ['Smile design', 'Your smile design', 'تصميم ابتسامتك'],
+    ['Gingival management', 'Looking after the gums', 'العناية باللثة'],
+  ],
+});

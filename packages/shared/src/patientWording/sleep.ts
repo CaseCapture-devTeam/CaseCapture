@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** Sleep Dentistry (snoring and sleep apnoea). Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -56,3 +56,17 @@ export default wordingMap([
   ['Check TMJ & occlusion', 'Checking your jaw joint and bite for any changes', 'فحص مفصل الفك والعضة للتأكد من عدم حدوث تغيّر'],
   ['Annual review', 'A yearly check-up', 'فحص سنوي'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Diagnosis', 'Finding out what is happening', 'معرفة سبب المشكلة'],
+    ['Appliance', 'Fitting your sleep appliance', 'تركيب جهاز النوم'],
+    ['Follow-up', 'Check-up visits', 'زيارات المتابعة'],
+  ],
+  planRows: [
+    ['Diagnosis', 'Our diagnosis', 'التشخيص'],
+    ['Appliance', 'Your sleep appliance', 'جهاز النوم الخاص بك'],
+    ['Monitoring', 'Keeping track of your progress', 'متابعة تحسّنك'],
+  ],
+});

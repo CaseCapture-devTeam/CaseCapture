@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** Oral Surgery. Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -78,3 +78,19 @@ export default wordingMap([
   ['Analgesics / antibiotics', 'Medicines for pain relief and, if needed, to prevent infection', 'أدوية لتخفيف الألم، ومضاد حيوي عند الحاجة'],
   ['Review & suture removal', 'A check-up visit, and taking out the stitches', 'زيارة متابعة وإزالة الغرز'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Assessment', 'Checking before the procedure', 'الفحص قبل الإجراء'],
+    ['Procedure', 'The procedure', 'الإجراء الجراحي'],
+    ['Post-op & follow-up', 'Healing and check-ups afterwards', 'التعافي وزيارات المتابعة بعد الجراحة'],
+  ],
+  planRows: [
+    ['Procedure', 'The procedure', 'الإجراء'],
+    ['Anesthesia', 'Numbing or sedation', 'تخدير المنطقة أو المهدّئ'],
+    ['Bone management', 'Looking after the bone', 'التعامل مع العظم'],
+    ['Closure', 'Closing the area', 'إغلاق المنطقة'],
+    ['Follow-up', 'Check-up visits', 'زيارات المتابعة'],
+  ],
+});

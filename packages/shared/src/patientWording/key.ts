@@ -1,4 +1,4 @@
-import type { PlainWords, WordingMap } from './types.js';
+import type { LabelWording, PlainWords, WordingMap } from './types.js';
 
 /**
  * The key a chip's plain-words twin is filed under: the chip's text, trimmed and lower-cased.
@@ -27,4 +27,9 @@ export function wordingMap(rows: readonly WordingRow[]): WordingMap {
     map[key] = words;
   }
   return map;
+}
+
+/** The labels of one specialty: every steps column label (stage names) and every plan row label, each with its plain English and Arabic. */
+export function labelWording(parts: { stages: readonly WordingRow[]; planRows: readonly WordingRow[] }): LabelWording {
+  return { stage: wordingMap(parts.stages), planRow: wordingMap(parts.planRows) };
 }

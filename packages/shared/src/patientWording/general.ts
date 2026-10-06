@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** General / Other dentistry. Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -64,3 +64,18 @@ export default wordingMap([
   ['Review', 'A check-up visit to see how everything is doing', 'زيارة متابعة للاطمئنان على الحالة'],
   ['Maintenance recall', 'Regular check-ups to keep your teeth and gums healthy', 'زيارات متابعة منتظمة للحفاظ على صحة الأسنان واللثة'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Phase 1', 'First stage', 'المرحلة الأولى'],
+    ['Phase 2', 'Second stage', 'المرحلة الثانية'],
+    ['Phase 3', 'Third stage', 'المرحلة الثالثة'],
+  ],
+  planRows: [
+    ['Diagnosis', 'Our diagnosis', 'التشخيص'],
+    ['Treatment', 'Your treatment', 'علاجك'],
+    ['Materials', 'Materials used', 'المواد المستخدمة'],
+    ['Follow-up', 'Check-up visits', 'زيارات المتابعة'],
+  ],
+});

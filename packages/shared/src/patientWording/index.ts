@@ -1,7 +1,7 @@
 import { wordingKey } from './key.js';
-import type { WordingMap } from './types.js';
+import type { LabelKind, LabelWording, WordingMap } from './types.js';
 
-export type { PlainWords, WordingMap } from './types.js';
+export type { LabelKind, LabelWording, PlainWords, WordingMap } from './types.js';
 export { wordingKey } from './key.js';
 
 /**
@@ -32,7 +32,7 @@ export { wordingKey } from './key.js';
  * no Latin letters. English: British spelling, sentence case, no full stop, at most 90 characters per language.
  */
 
-type Loader = () => Promise<{ default: WordingMap }>;
+type Loader = () => Promise<{ default: WordingMap; labels: LabelWording }>;
 
 /** One lazy loader per specialty id (the ids of DEFAULT_SPECIALTY_ITEMS). Adding a specialty = add its file and one line here. */
 const LOADERS: Readonly<Record<string, Loader>> = {
@@ -79,6 +79,28 @@ export async function loadPatientWording(specialtyId: string): Promise<WordingMa
   if (!Object.hasOwn(LOADERS, specialtyId)) return null;
   const mod = await LOADERS[specialtyId]!();
   return mod.default;
+}
+
+/**
+ * The plain-words twins of one specialty's LABELS: the names of its treatment stages (the steps columns) and the titles of its plan rows. They sit in
+ * the same lazily loaded file as the chips, so loading both costs one download. A specialty with no wording (a custom one) gives null.
+ */
+export async function loadPatientLabels(specialtyId: string): Promise<LabelWording | null> {
+  if (!Object.hasOwn(LOADERS, specialtyId)) return null;
+  const mod = await LOADERS[specialtyId]!();
+  return mod.labels;
+}
+
+/**
+ * The plain words for the label of a stage or a plan row, or null when it has none (a label the dentist typed in their own template): the caller then
+ * shows the label as it is, or a neutral stand-in.
+ */
+export function plainLabel(map: LabelWording | null, kind: LabelKind, label: string, lang: 'en' | 'ar'): string | null {
+  if (!map) return null;
+  const table = map[kind];
+  const key = wordingKey(label);
+  if (!Object.hasOwn(table, key)) return null;
+  return table[key]![lang] || null;
 }
 
 /**

@@ -7,13 +7,14 @@ Every ready-made phrase (chip) a dentist can pick in the problem list, the treat
 1. Read the two right-hand columns of each table. The left column is the chip exactly as the dentist sees it (in italics underneath: the column or plan row it sits in, because a chip like "Minimum" only makes sense there).
 2. Ask yourself: would a patient understand this without asking me? Is it true to the chip, and kind? It must not promise results, mention prices, blame the patient, or hide that a tooth will be removed or that something is an operation.
 3. Write your change next to the line (or tell me the chip and the new words). Small wording changes are easy: each specialty is one short file in `packages/shared/src/patientWording/`, and this list is rebuilt from those files.
-4. Where a chip has no twin (a phrase a dentist types freely), the patient simply sees the dentist's own words.
+4. The two tables "Stage names" and "Plan rows" of each specialty are the headings: the names of the treatment stages and the titles of the plan rows.
+5. Where a chip has no twin (a phrase a dentist types freely), the patient simply sees the dentist's own words.
 
 How the words are written: second person ("your teeth"), warm and neutral; at most 90 characters per language; no unexplained jargon. For children (Pedodontics) the words speak to the parent ("your child"). Arabic is simple Modern Standard Arabic, avoids gendered verbs, and uses 0-9 digits for tooth numbers. The same idea has the same words in every specialty (for example a crown is always "a cap (crown) that covers the tooth").
 
 ## Counts
 
-741 plain-words twins in total (one per distinct chip of each specialty, each in English and Arabic):
+741 plain-words twins in total (one per distinct chip of each specialty, each in English and Arabic), plus 103 names of stages and plan rows (the headings the patient reads above the chips):
 
 | Specialty | Chips |
 | --- | ---: |
@@ -140,6 +141,25 @@ To rebuild this file after the wording changes: `node --import tsx scripts/patie
 | Deliver retainers<br>_Finishing_ | Giving you retainers to keep your teeth in place | تسليم المثبّتات للحفاظ على موضع الأسنان |
 | Composite build-ups<br>_Finishing_ | Adding tooth-coloured material to reshape small or worn teeth | إضافة مادة بلون السن لتحسين شكل الأسنان الصغيرة أو المتآكلة |
 
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Initial | First stage: getting started | المرحلة الأولى: البداية |
+| In progress | Middle stage: moving your teeth | المرحلة الوسطى: تحريك الأسنان |
+| Finishing | Final stage: finishing touches | المرحلة الأخيرة: اللمسات النهائية |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Appliance | Your braces or appliance | التقويم أو الجهاز المستخدم |
+| Extractions | Removing any teeth | خلع الأسنان إن لزم |
+| Anchorage | Holding other teeth steady | تثبيت بقية الأسنان في مكانها |
+| Special procedure | Any extra procedure | أي إجراء إضافي |
+| Additional dental TTT | Other dental care | رعاية أسنان أخرى |
+| Retention | Keeping your results | الحفاظ على النتيجة |
+
 _Also used again, with the same words as above: None (Plan)._
 
 ## Clear Aligners / المصففات الشفافة
@@ -203,6 +223,23 @@ _Also used again, with the same words as above: None (Plan)._
 | Additional aligners<br>_Refinement & retention_ | A few more aligners to fine-tune the final position of your teeth | بضع مصففات إضافية لضبط الوضع النهائي للأسنان |
 | Remove attachments<br>_Refinement & retention_ | Removing the small bumps and polishing your teeth smooth | إزالة النتوءات الصغيرة وتلميع الأسنان |
 | Retainers delivered<br>_Refinement & retention_ | Giving you retainers to keep your teeth in place | تسليم المثبّتات للحفاظ على موضع الأسنان |
+
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Records & planning | Getting ready: records and planning | التحضير: الفحوص والتخطيط |
+| Active treatment | Wearing your aligners | مرحلة ارتداء المصففات الشفافة |
+| Refinement & retention | Fine-tuning and keeping your smile | الضبط الدقيق والحفاظ على الابتسامة |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| System | Type of aligners | نوع المصففات |
+| Number of aligners | How many aligners | عدد المصففات |
+| Auxiliaries | Small extras that help | إضافات صغيرة مساعدة |
+| Retention | Keeping your results | الحفاظ على النتيجة |
 
 _Also used again, with the same words as above: IPR (Steps)._
 
@@ -276,6 +313,23 @@ _Also used again, with the same words as above: IPR (Steps)._
 | Core build-up<br>_Obturation & restore_ | Rebuilding the missing part of the tooth | إعادة بناء الجزء المفقود من السن |
 | Cuspal coverage / crown<br>_Obturation & restore_ | Covering the tooth with a cap (crown) or similar piece to protect it | تغطية السن بتلبيسة (تاج) أو ما يشبهها لحمايته |
 | Post-op radiograph<br>_Obturation & restore_ | An X-ray to check the finished root filling | أشعة للتأكد من حشو الجذور بعد الانتهاء |
+
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Access & disinfection | Opening and disinfecting the tooth | فتح السن وتطهيره |
+| Cleaning & shaping | Cleaning and shaping the canals | تنظيف قنوات الجذر وتشكيلها |
+| Obturation & restore | Sealing the canals and rebuilding the tooth | سد القنوات وإعادة بناء السن |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Diagnosis | Our diagnosis | التشخيص |
+| Technique | How the treatment is done | طريقة العلاج |
+| Irrigation protocol | How the canals are rinsed | طريقة غسل القنوات |
+| Final restoration | The final filling or crown | الحشو أو التلبيسة النهائية |
 
 _Also used again, with the same words as above: Acute apical abscess (Plan), Ultrasonic activation (Steps)._
 
@@ -351,6 +405,24 @@ _Also used again, with the same words as above: Acute apical abscess (Plan), Ult
 | Soft-tissue graft<br>_Phase II – Surgical / Maintenance_ | Adding a small piece of gum tissue to cover exposed roots | إضافة قطعة صغيرة من نسيج اللثة لتغطية الجذور المكشوفة |
 | Crown lengthening<br>_Phase II – Surgical / Maintenance_ | Reshaping the gum so more of the tooth shows, to hold a filling or crown | إعادة تشكيل اللثة ليظهر جزء أكبر من السن لتثبيت حشو أو تلبيسة |
 | Supportive maintenance recall<br>_Phase II – Surgical / Maintenance_ | Regular check-up and cleaning visits to keep your gums healthy | زيارات فحص وتنظيف منتظمة للحفاظ على صحة اللثة |
+
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Phase I – Non-surgical | First stage: treatment without surgery | المرحلة الأولى: علاج بدون جراحة |
+| Re-evaluation | Check-up: how your gums are doing | فحص للاطمئنان على حالة اللثة |
+| Phase II – Surgical / Maintenance | Next stage: surgery if needed, then upkeep | المرحلة الثانية: جراحة عند الحاجة ثم المتابعة |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Diagnosis | Our diagnosis | التشخيص |
+| Prognosis | What to expect | المتوقع من العلاج |
+| Non-surgical therapy | Treatment without surgery | العلاج بدون جراحة |
+| Surgical therapy | Surgical treatment | العلاج الجراحي |
+| Maintenance | Keeping your gums healthy | الحفاظ على صحة اللثة |
 
 _Also used again, with the same words as above: Peri-implantitis (Plan)._
 
@@ -428,6 +500,24 @@ _Also used again, with the same words as above: Peri-implantitis (Plan)._
 | Final cementation<br>_Try-in & cementation_ | Fixing your new teeth firmly in place | تثبيت الأسنان الجديدة بإحكام في مكانها |
 | Polish & review<br>_Try-in & cementation_ | A final polish, then a check that everything feels comfortable | تلميع أخير ثم التأكد من أن كل شيء مريح |
 
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Assessment & prep | Checking and preparing your teeth | فحص الأسنان وتجهيزها |
+| Impression & provisional | A mould or scan, and a temporary version | طبعة أو مسح رقمي ونسخة مؤقتة |
+| Try-in & cementation | Trying it in and fixing it in place | تجربة التركيبة وتثبيتها في مكانها |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Prosthesis type | Type of replacement | نوع التركيبة |
+| Abutments | Teeth or implants that hold it | الأسنان أو الزرعات الحاملة للتركيبة |
+| Material | The material used | المادة المستخدمة |
+| Shade | Tooth colour | لون الأسنان |
+| Provisional | Temporary version | النسخة المؤقتة |
+
 ## Implantology / زراعة الأسنان
 
 ### Problem list
@@ -497,6 +587,24 @@ _Also used again, with the same words as above: Peri-implantitis (Plan)._
 | Deliver crown / bridge<br>_Prosthetic & review_ | Fitting your new tooth or bridge onto the implant | تركيب السن الجديد أو الجسر على الزرعة |
 | Occlusal check<br>_Prosthetic & review_ | Checking that your teeth meet comfortably when you bite | التأكد من أن الأسنان تلتقي بارتياح عند العض |
 | Maintenance recall<br>_Prosthetic & review_ | Regular check-ups to keep your implant and gums healthy | زيارات متابعة منتظمة للحفاظ على صحة الزرعة واللثة |
+
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Planning | Planning your treatment | تخطيط العلاج |
+| Surgical placement | Placing the implant | وضع الزرعة |
+| Prosthetic & review | Fitting the new tooth and a check-up | تركيب السن الجديد وفحص المتابعة |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Implant system | Type of implant | نوع الزرعة |
+| Bone augmentation | Building up the bone | تعويض العظم |
+| Loading protocol | When the new tooth is fitted | موعد تركيب السن الجديد |
+| Prosthesis | The new tooth or teeth | السن أو الأسنان الجديدة |
+| Follow-up | Check-up visits | زيارات المتابعة |
 
 _Also used again, with the same words as above: Sinus lift (Steps)._
 
@@ -570,6 +678,24 @@ _Also used again, with the same words as above: Sinus lift (Steps)._
 | Analgesics / antibiotics<br>_Post-op & follow-up_ | Medicines for pain relief and, if needed, to prevent infection | أدوية لتخفيف الألم، ومضاد حيوي عند الحاجة |
 | Review & suture removal<br>_Post-op & follow-up_ | A check-up visit, and taking out the stitches | زيارة متابعة وإزالة الغرز |
 
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Assessment | Checking before the procedure | الفحص قبل الإجراء |
+| Procedure | The procedure | الإجراء الجراحي |
+| Post-op & follow-up | Healing and check-ups afterwards | التعافي وزيارات المتابعة بعد الجراحة |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Procedure | The procedure | الإجراء |
+| Anesthesia | Numbing or sedation | تخدير المنطقة أو المهدّئ |
+| Bone management | Looking after the bone | التعامل مع العظم |
+| Closure | Closing the area | إغلاق المنطقة |
+| Follow-up | Check-up visits | زيارات المتابعة |
+
 _Also used again, with the same words as above: Bone removal (Steps)._
 
 ## Pedodontics / طب أسنان الأطفال
@@ -637,6 +763,24 @@ _Also used again, with the same words as above: Bone removal (Steps)._
 | Recall in 3 months<br>_Follow-up_ | A check-up visit in 3 months | زيارة متابعة بعد 3 أشهر |
 | Recall in 6 months<br>_Follow-up_ | A check-up visit in 6 months | زيارة متابعة بعد 6 أشهر |
 | Behaviour reinforcement<br>_Follow-up_ | Encouraging and praising your child to build confidence at the dentist | تشجيع الطفل ومدحه لبناء ثقته بعيادة الأسنان |
+
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Preventive | Protecting your child's teeth | حماية أسنان طفلك |
+| Restorative / pulp | Repairing teeth and treating the nerve | إصلاح الأسنان وعلاج العصب |
+| Follow-up | Check-up visits | زيارات المتابعة |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Behaviour management | Helping your child feel at ease | مساعدة طفلك على الشعور بالراحة |
+| Preventive | Protection for the teeth | حماية الأسنان |
+| Restorative | Repairing teeth | إصلاح الأسنان |
+| Pulp therapy | Treating the nerve of the tooth | علاج عصب السن |
+| Space management | Keeping room for the adult teeth | الحفاظ على مساحة للأسنان الدائمة |
 
 _Also used again, with the same words as above: Stainless steel crown (Steps), Indirect pulp cap (Steps), Pulpotomy (Steps), Pulpectomy (Steps), Extraction (Steps)._
 
@@ -713,6 +857,24 @@ _Also used again, with the same words as above: Stainless steel crown (Steps), I
 | Finishing & polishing<br>_Delivery & polish_ | Smoothing and polishing for a natural shine | تنعيم وتلميع لمظهر لامع طبيعي |
 | Final photos<br>_Delivery & polish_ | Photos of your finished smile | صور لابتسامتك بعد الانتهاء |
 
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Design & mock-up | Designing your smile and a preview | تصميم الابتسامة ونموذج تجريبي |
+| Preparation | Preparing the teeth | تجهيز الأسنان |
+| Delivery & polish | Fitting and final polish | التركيب واللمسة النهائية |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Treatment | Your treatment | علاجك |
+| Material | The material used | المادة المستخدمة |
+| Shade | Tooth colour | لون الأسنان |
+| Smile design | Your smile design | تصميم ابتسامتك |
+| Gingival management | Looking after the gums | العناية باللثة |
+
 _Also used again, with the same words as above: Gingival contouring (Steps)._
 
 ## Restorative / العلاج التحفظي
@@ -779,6 +941,23 @@ _Also used again, with the same words as above: Gingival contouring (Steps)._
 | Finishing & polishing<br>_Finishing & review_ | Smoothing and polishing the filling | تنعيم الحشو وتلميعه |
 | Contact & floss check<br>_Finishing & review_ | Making sure dental floss passes smoothly between the teeth | التأكد من مرور خيط الأسنان بسلاسة بين الأسنان |
 | Recall<br>_Finishing & review_ | A check-up visit to see how everything is doing | زيارة متابعة للاطمئنان على الحالة |
+
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Diagnosis | Finding the problem | تحديد المشكلة |
+| Restoration | Repairing the tooth | إصلاح السن |
+| Finishing & review | Finishing and a check-up | اللمسات النهائية والفحص |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Restoration type | Type of filling or repair | نوع الحشو أو الإصلاح |
+| Material | The material used | المادة المستخدمة |
+| Liner / base | Protective layer under the filling | طبقة واقية تحت الحشو |
+| Isolation | Keeping the tooth dry | إبقاء السن جافًا |
 
 _Also used again, with the same words as above: None (Plan), Rubber dam (Steps)._
 
@@ -853,6 +1032,22 @@ _Also used again, with the same words as above: None (Plan), Rubber dam (Steps).
 | Histopathology review<br>_Follow-up_ | Going through the laboratory result together | مراجعة نتيجة المختبر معك |
 | Long-term surveillance<br>_Follow-up_ | Regular long-term check-ups to keep an eye on the area | فحوصات متابعة منتظمة على المدى الطويل لمراقبة المنطقة |
 
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Investigation | Tests and checks | الفحوص والتحاليل |
+| Treatment | Treatment | العلاج |
+| Follow-up | Check-up visits | زيارات المتابعة |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Working diagnosis | What we think it is | التشخيص المبدئي |
+| Investigation | Tests and checks | الفحوص والتحاليل |
+| Management | Your care plan | خطة رعايتك |
+
 _Also used again, with the same words as above: Leukoplakia (Plan), Incisional biopsy (Steps), Excisional biopsy (Steps), Blood tests (Steps)._
 
 ## TMD / Occlusion / المفصل الفكي والإطباق
@@ -922,6 +1117,22 @@ _Also used again, with the same words as above: Leukoplakia (Plan), Incisional b
 | Maxillofacial referral<br>_Review / referral_ | A visit to a jaw and face specialist | تحويل إلى أخصائي جراحة الوجه والفكين |
 | Imaging (MRI/CBCT)<br>_Review / referral_ | A scan (MRI or 3D X-ray) to see the jaw joint in detail | مسح (رنين مغناطيسي أو أشعة مقطعية) لرؤية مفصل الفك بالتفصيل |
 
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Conservative | Gentle care without surgery | رعاية لطيفة بدون جراحة |
+| Appliance | Wearing a guard | ارتداء واقٍ للأسنان |
+| Review / referral | Review, or referral to a specialist | المراجعة أو التحويل إلى أخصائي |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Diagnosis | Our diagnosis | التشخيص |
+| Splint therapy | Treatment with a guard | العلاج بالواقي |
+| Adjuncts | Extra treatments that help | علاجات إضافية مساعدة |
+
 _Also used again, with the same words as above: Myalgia (Plan), Local myalgia (Plan), Myofascial pain (Plan), Myofascial pain with referral (Plan), Arthralgia (Plan), Headache attributed to TMD (Plan), Disc displacement with reduction (Plan), Disc displacement with reduction and intermittent locking (Plan), Disc displacement without reduction (Plan), Degenerative joint disease (Plan), Subluxation (Plan)._
 
 ## Sleep Dentistry / طب أسنان النوم
@@ -976,6 +1187,22 @@ _Also used again, with the same words as above: Myalgia (Plan), Local myalgia (P
 | Efficacy sleep study<br>_Follow-up_ | A sleep test to check how well the device works | اختبار نوم للتأكد من فعالية الجهاز |
 | Check TMJ & occlusion<br>_Follow-up_ | Checking your jaw joint and bite for any changes | فحص مفصل الفك والعضة للتأكد من عدم حدوث تغيّر |
 | Annual review<br>_Follow-up_ | A yearly check-up | فحص سنوي |
+
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Diagnosis | Finding out what is happening | معرفة سبب المشكلة |
+| Appliance | Fitting your sleep appliance | تركيب جهاز النوم |
+| Follow-up | Check-up visits | زيارات المتابعة |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Diagnosis | Our diagnosis | التشخيص |
+| Appliance | Your sleep appliance | جهاز النوم الخاص بك |
+| Monitoring | Keeping track of your progress | متابعة تحسّنك |
 
 ## General / Other / عام / أخرى
 
@@ -1035,5 +1262,22 @@ _Also used again, with the same words as above: Myalgia (Plan), Local myalgia (P
 | Prosthetic rehabilitation<br>_Phase 3_ | Replacing missing teeth so chewing and smiling feel comfortable again | تعويض الأسنان المفقودة لتعود راحة المضغ والابتسام |
 | Review<br>_Phase 3_ | A check-up visit to see how everything is doing | زيارة متابعة للاطمئنان على الحالة |
 | Maintenance recall<br>_Phase 3_ | Regular check-ups to keep your teeth and gums healthy | زيارات متابعة منتظمة للحفاظ على صحة الأسنان واللثة |
+
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Phase 1 | First stage | المرحلة الأولى |
+| Phase 2 | Second stage | المرحلة الثانية |
+| Phase 3 | Third stage | المرحلة الثالثة |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Diagnosis | Our diagnosis | التشخيص |
+| Treatment | Your treatment | علاجك |
+| Materials | Materials used | المواد المستخدمة |
+| Follow-up | Check-up visits | زيارات المتابعة |
 
 _Also used again, with the same words as above: Dental caries (Plan)._

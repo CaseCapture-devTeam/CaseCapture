@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** Periodontics (gums). Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -80,3 +80,19 @@ export default wordingMap([
   ['Crown lengthening', 'Reshaping the gum so more of the tooth shows, to hold a filling or crown', 'إعادة تشكيل اللثة ليظهر جزء أكبر من السن لتثبيت حشو أو تلبيسة'],
   ['Supportive maintenance recall', 'Regular check-up and cleaning visits to keep your gums healthy', 'زيارات فحص وتنظيف منتظمة للحفاظ على صحة اللثة'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Phase I – Non-surgical', 'First stage: treatment without surgery', 'المرحلة الأولى: علاج بدون جراحة'],
+    ['Re-evaluation', 'Check-up: how your gums are doing', 'فحص للاطمئنان على حالة اللثة'],
+    ['Phase II – Surgical / Maintenance', 'Next stage: surgery if needed, then upkeep', 'المرحلة الثانية: جراحة عند الحاجة ثم المتابعة'],
+  ],
+  planRows: [
+    ['Diagnosis', 'Our diagnosis', 'التشخيص'],
+    ['Prognosis', 'What to expect', 'المتوقع من العلاج'],
+    ['Non-surgical therapy', 'Treatment without surgery', 'العلاج بدون جراحة'],
+    ['Surgical therapy', 'Surgical treatment', 'العلاج الجراحي'],
+    ['Maintenance', 'Keeping your gums healthy', 'الحفاظ على صحة اللثة'],
+  ],
+});

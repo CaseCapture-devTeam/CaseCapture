@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** Oral Medicine (mouth lining and soft-tissue conditions). Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -76,3 +76,17 @@ export default wordingMap([
   ['Histopathology review', 'Going through the laboratory result together', 'مراجعة نتيجة المختبر معك'],
   ['Long-term surveillance', 'Regular long-term check-ups to keep an eye on the area', 'فحوصات متابعة منتظمة على المدى الطويل لمراقبة المنطقة'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Investigation', 'Tests and checks', 'الفحوص والتحاليل'],
+    ['Treatment', 'Treatment', 'العلاج'],
+    ['Follow-up', 'Check-up visits', 'زيارات المتابعة'],
+  ],
+  planRows: [
+    ['Working diagnosis', 'What we think it is', 'التشخيص المبدئي'],
+    ['Investigation', 'Tests and checks', 'الفحوص والتحاليل'],
+    ['Management', 'Your care plan', 'خطة رعايتك'],
+  ],
+});
