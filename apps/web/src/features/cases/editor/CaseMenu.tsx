@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Copy, Files, FileStack, FolderOpen, History as HistoryIcon, Link2, MoreHorizontal, Repeat, Send, Settings2, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Copy, Files, FileStack, FolderOpen, History as HistoryIcon, Link2, MoreHorizontal, Repeat, Send, Settings2, SlidersHorizontal, Trash2, UserPlus, X } from 'lucide-react';
 import { useEditor, allSpecialties, getSpecialty } from '@/app/stores';
 import { setPhotoCategory } from '@/features/photos/service';
 import type { CaseStatus, Snapshot } from '@/domain/types';
@@ -29,6 +29,9 @@ import { ShareDialog } from '@/features/share/ShareDialog';
 import { usePatientPageUi } from '@/features/patientPage/store';
 import { usePatientPageStale } from '@/features/patientPage/hooks';
 
+// "Invite a colleague" (team switch on): its own chunk, fetched only when the dialog is first opened.
+const InviteDialog = lazy(() => import('@/features/team/InviteDialog').then((m) => ({ default: m.InviteDialog })));
+
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
 
 export function CaseMenu() {
@@ -44,6 +47,8 @@ export function CaseMenu() {
   const shareOffered = !!c.exportedAt && features.htmlExport;
   const photos = useEditor((s) => s.photos);
   const [shareOpen, setShareOpen] = useState(false);
+  const teamsOn = features.teams;
+  const [inviteOpen, setInviteOpen] = useState(false);
   const canCustomise = useTemplatesAccess().allowed;
   const doc = useContent((s) => s.doc);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -93,6 +98,7 @@ export function CaseMenu() {
     ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void run('template', makeTemplate) }] : []),
     ...(pageOn ? [{ label: pageStale ? t('patientPage.menuStale') : t('patientPage.menu'), icon: <Send />, separatorBefore: true, onSelect: () => usePatientPageUi.getState().setOpen(true) }] : []),
     ...(shareOffered ? [{ label: t('share.menu'), icon: <Link2 />, separatorBefore: true, onSelect: () => setShareOpen(true) }] : []),
+    ...(teamsOn ? [{ label: t('team.invite.menu'), icon: <UserPlus />, separatorBefore: !pageOn, onSelect: () => setInviteOpen(true) }] : []),
     ...(driveOn && driveFolder ? [{ label: t('drive.export.openFolderItem'), icon: <FolderOpen />, separatorBefore: !shareOffered, onSelect: () => void window.open(driveFolder, '_blank', 'noopener') }] : []),
     ...(driveOn && driveConnected ? [{ label: t('drive.files.menu'), icon: <Files />, separatorBefore: !driveFolder && !shareOffered, onSelect: () => setDriveFilesOpen(true) }] : []),
     { label: t('editor.history'), icon: <HistoryIcon />, separatorBefore: !shareOffered && !(driveOn && (driveFolder || driveConnected)), onSelect: () => setHistoryOpen(true) },
@@ -114,6 +120,11 @@ export function CaseMenu() {
       />
       {driveOn && driveConnected && <DriveFilesDialog caseId={c.id} open={driveFilesOpen} onOpenChange={setDriveFilesOpen} />}
       {shareOffered && <ShareDialog open={shareOpen} onOpenChange={setShareOpen} c={c} sp={getSpecialty(c.specialty)} photos={photos} />}
+      {teamsOn && inviteOpen && (
+        <Suspense fallback={null}>
+          <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} c={c} />
+        </Suspense>
+      )}
       <HistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <SpecialtyDialog open={specialtyOpen} onOpenChange={setSpecialtyOpen} />

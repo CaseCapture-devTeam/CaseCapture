@@ -1,0 +1,107 @@
+import { act, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { DEFAULT_GLOBAL_FEATURES } from '@casecapture/shared';
+import i18n from '@/i18n';
+import { useSession } from '@/features/auth/session';
+import { useAppConfig } from '@/features/appconfig/store';
+import { SampleTeamStore, type KvLike, type SharedCase, type TeamStore } from './store';
+import type { TeamRole } from './journal';
+import { setTeamStore } from './useTeam';
+
+/** Shared helpers of the team screen tests (not part of the app: nothing imports this file but tests). */
+
+export const NOW = Date.now();
+export const ME = { userId: 'viewer-1', name: 'Dr. Viewer' };
+
+/** The owner's team switch, as the app reads it: BOTH the licence card and the public config must say yes. */
+export function setTeams(on: boolean, config = true): void {
+  const g = { ...DEFAULT_GLOBAL_FEATURES, teams: on };
+  useAppConfig.setState({ config: config ? ({ globalFeatures: g } as never) : null, loaded: config });
+  useSession.setState({ licence: { globalFeatures: g, features: { driveBackup: true } } as never, user: { id: ME.userId, name: ME.name } as never, online: true });
+}
+
+export const memoryKv = (): KvLike & { rows: Map<string, unknown> } => {
+  const rows = new Map<string, unknown>();
+  return { rows, get: async (k) => rows.get(k), set: async (k, v) => void rows.set(k, structuredClone(v)) };
+}
+
+/** A store that behaves like `base` except where `over` says otherwise (a class instance cannot be spread, so every method is handed on by name). */
+export function wrapStore(base: TeamStore, over: Partial<TeamStore> = {}): TeamStore {
+  return {
+    listShared: () => base.listShared(),
+    open: (id) => base.open(id),
+    append: (id, e) => base.append(id, e),
+    saveBody: (id, b) => base.saveBody(id, b),
+    invite: (id, o) => base.invite(id, o),
+    listMembers: (id) => base.listMembers(id),
+    revoke: (id, u) => base.revoke(id, u),
+    previewInvite: (id) => base.previewInvite(id),
+    ...over,
+  };
+}
+
+/** A sample store that keeps its rows in memory, plugged in as THE team store. `over` changes what `open` hands out (for example the viewer's role). */
+export function plugSampleStore(over?: (c: SharedCase) => SharedCase, kv = memoryKv()): { store: TeamStore; kv: ReturnType<typeof memoryKv> } {
+  const base = new SampleTeamStore(ME, { now: () => NOW, kv });
+  const store = over ? wrapStore(base, { open: async (id) => over(await base.open(id)) }) : wrapStore(base);
+  setTeamStore(store);
+  return { store, kv };
+}
+
+/** Make the viewer a given role in every case they are on (to see the screens the way a colleague would). */
+export const asRole = (role: TeamRole) => (c: SharedCase): SharedCase => ({
+  ...c,
+  members: c.members.map((m) => (m.userId === ME.userId ? { ...m, role, ...(role === 'contributor' ? {} : { stageIds: undefined }) } : m)),
+});
+
+export const flush = (ms = 20) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+
+export function harness() {
+  let root: Root | null = null;
+  let host: HTMLElement | null = null;
+  return {
+    async mount(ui: ReactElement, path = '/') {
+      host = document.createElement('div');
+      document.body.appendChild(host);
+      root = createRoot(host);
+      await act(async () => root!.render(<MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>));
+      await flush();
+    },
+    async unmount() {
+      if (root) await act(async () => root!.unmount());
+      host?.remove();
+      root = host = null;
+      document.body.innerHTML = '';
+    },
+    body: () => document.body.textContent ?? '',
+    q: (sel: string) => document.body.querySelector<HTMLElement>(sel),
+    all: (sel: string) => [...document.body.querySelectorAll<HTMLElement>(sel)],
+    btn(label: string | RegExp) {
+      return [...document.body.querySelectorAll<HTMLElement>('button, a')].find((b) => {
+        const text = (b.getAttribute('aria-label') ?? b.textContent ?? '').trim();
+        return typeof label === 'string' ? text === label : label.test(text);
+      }) as HTMLButtonElement | undefined;
+    },
+    click: (el: Element | null | undefined) => act(async () => void (el as HTMLElement).click()),
+    async type(el: HTMLElement | null | undefined, value: string) {
+      const input = el as HTMLInputElement | HTMLTextAreaElement;
+      const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    },
+  };
+}
+
+export async function setLanguage(lang: 'en' | 'ar'): Promise<void> {
+  await i18n.changeLanguage(lang);
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  document.documentElement.lang = lang;
+}
+
+export function resetTeamTest(): void {
+  setTeamStore(null);
+  setTeams(false);
+}

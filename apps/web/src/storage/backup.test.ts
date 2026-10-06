@@ -288,6 +288,30 @@ describe('the keys of shared links never travel in a backup', () => {
   });
 });
 
+describe('what the team preview kept never travels in a backup', () => {
+  const row = { key: 'team.sample.sample-1', value: { v: 1, entries: [{ id: 'abcdefghijkl', note: 'TEAM-SAMPLE-ENTRY' }] } };
+
+  it('treats every "team." row as device-only', () => {
+    expect(isDeviceOnlyKey('team.sample.sample-1')).toBe(true);
+    expect(isDeviceOnlyKey('team.sample.own.case-a')).toBe(true);
+    expect(isDeviceOnlyKey('teams')).toBe(false);
+  });
+
+  it('a .ccbackup file and the Drive library data carry none of it, and an import does not create it', async () => {
+    await seed();
+    await db.kv.put(row);
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(await exportBackup());
+    const all = (await Promise.all(Object.keys(zip.files).filter((name) => name.endsWith('.json')).map((name) => zip.file(name)!.async('text')))).join(' ');
+    expect(all).not.toContain('TEAM-SAMPLE-ENTRY');
+    expect(JSON.stringify(await readLibraryData())).not.toContain('TEAM-SAMPLE-ENTRY');
+    await db.kv.delete(row.key);
+    zip.file('kv.json', JSON.stringify([row, { key: 'settings', value: { doctor: 'Dr Z' } }]));
+    await importBackup(await zip.generateAsync({ type: 'blob' }));
+    expect(await db.kv.get(row.key)).toBeUndefined();
+  });
+});
+
 describe('the Google Drive bookkeeping never travels in a backup', () => {
   it('a .ccbackup file has no sign-in tokens, no Drive ids and no "already copied" stamps', async () => {
     await seed();
