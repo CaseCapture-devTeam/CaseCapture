@@ -114,4 +114,7 @@ export const AUDIT_ACTIONS: readonly string[] = [
   'whatsapp.template',
   'whatsapp.contacted',
   'user.whatsapp_block',
+  'insights.digest_sent',
+  'insights.digest_test',
+  'insights.digest_setting',
 ];

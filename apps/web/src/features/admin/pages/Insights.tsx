@@ -9,6 +9,7 @@ import { errorText } from '../errors';
 import { formatNumber } from '../format';
 import { minutesAgo, parseRange } from '../insightsLogic';
 import { Conclusions } from '../insights/ConclusionList';
+import { DigestControls } from '../insights/DigestControls';
 import { Details } from '../insights/Details';
 import { Journey } from '../insights/Journey';
 import { Scoreboard } from '../insights/Scoreboard';
@@ -113,6 +114,7 @@ export default function InsightsPage() {
   return (
     <div className="flex flex-col gap-6">
       {header}
+      <DigestControls lang={lang} />
       {body}
     </div>
   );

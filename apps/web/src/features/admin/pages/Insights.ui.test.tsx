@@ -6,7 +6,10 @@ import { FEATURES, OPPORTUNITY_IDS, type AdminInsightsResponse, type AdminMeResp
 import i18n from '@/i18n';
 
 const insights = vi.fn();
-vi.mock('../api', () => ({ adminApi: { insights: (...args: unknown[]) => insights(...args), me: vi.fn() } }));
+const digestStatus = vi.fn();
+vi.mock('../api', () => ({
+  adminApi: { insights: (...args: unknown[]) => insights(...args), me: vi.fn(), insightsDigest: { status: () => digestStatus(), setEnabled: vi.fn(), send: vi.fn() } },
+}));
 
 import { useAdmin } from '../access';
 import { ConclusionItem } from '../insights/ConclusionList';
@@ -23,6 +26,8 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   insights.mockReset();
+  digestStatus.mockReset();
+  digestStatus.mockResolvedValue({ enabled: true, lastSentAt: null, mailReady: true, owners: 1 });
   window.localStorage.clear();
   await i18n.changeLanguage('en');
   setWide(true);
@@ -118,6 +123,19 @@ describe('Insights page: loading, errors and the header', () => {
     expect(host!.textContent).toContain('The dentist’s journey');
   });
 
+  it('puts the weekly e-mail row under the header, also while the numbers are still loading, and a failure there does not hide the numbers', async () => {
+    insights.mockReturnValue(new Promise(() => undefined));
+    await show();
+    expect(host!.querySelector('[role="switch"]')).not.toBeNull();
+    expect(host!.textContent).toContain('Weekly e-mail, Sundays 8:00');
+    act(() => root?.unmount());
+    host?.remove();
+    digestStatus.mockRejectedValue(new Error('boom'));
+    insights.mockResolvedValue(makeInsights());
+    await show();
+    expect(host!.textContent).toContain('The dentist’s journey');
+  });
+
   it('keeps the numbers on screen when a refresh fails, and offers Try again above them', async () => {
     insights.mockResolvedValueOnce(makeInsights()).mockRejectedValueOnce(new Error('boom'));
     await show();
@@ -144,7 +162,7 @@ describe('Insights page: loading, errors and the header', () => {
     insights.mockResolvedValue(makeInsights({ range: 90 }));
     await click([...host!.querySelectorAll('[role="radio"]')].find((b) => b.textContent === '90 days'));
     await tick();
-    expect(host!.querySelector('.opacity-60')).toBeNull();
+    expect(host!.querySelector('.opacity-60[aria-busy="true"]')).toBeNull();
     expect(host!.textContent).toContain('Last 90 days');
     expect(tile('newDentists').textContent).toContain('signed up in the last 90 days');
   });
