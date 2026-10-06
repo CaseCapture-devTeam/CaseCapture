@@ -69,7 +69,8 @@ export default function OAuthDrivePage() {
     // Anonymous counts: a connection finished; and, when it came from "Your cases are in your Google Drive", that this was a second device joining.
     void trackFeature('drive_connect');
     if (mirror) void trackFeature('drive_mirror_join');
-    toast(t('drive.oauth.done'), { tone: 'ok' });
+    // Coming from "Your cases are in your Google Drive" the cases are on their way in: say that, not "backed up" (nothing is being backed up yet).
+    toast(restore ? t('drive.oauth.doneBringing') : t('drive.oauth.done'), { tone: 'ok' });
     nav(returnTo, { replace: true });
   };
 

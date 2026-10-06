@@ -104,15 +104,39 @@ export function afterScene(index: number, loop: boolean, count = SCENE_COUNT): n
 
 export type AutoShow = 'wait' | 'show' | 'markSeen' | 'none';
 
+/** How long the story waits for the server's first count of the account's cases ("cases on your other devices") before it decides without it. */
+export const STORY_ANSWER_GRACE_MS = 3000;
+
+export interface AutoShowInput {
+  settingsLoaded: boolean;
+  onboarded: boolean;
+  caseCount: number | null;
+  alreadyShownThisVisit: boolean;
+  /** The account's preferences have arrived after sign-in (or the wait ran out). `onboarded` is one of them. */
+  prefsSettled: boolean;
+  /** How many cases the ACCOUNT has counted on the server across all devices; null until the first answer (and offline). */
+  casesElsewhere: number | null;
+  /** The account backs up to Google Drive (another device connected it): an existing dentist. */
+  accountUsesDrive: boolean;
+  online: boolean;
+  /** The ~3 seconds of waiting for `casesElsewhere` are over. */
+  graceOver: boolean;
+}
+
 /**
  * Should the story open by itself? Only for a dentist who has not seen it (`onboarded` is false) and has no cases yet.
  * A dentist who already has cases never gets it (we just remember that, so it stays that way if they delete them all).
- * Nothing happens until the dentist's settings and the case list have loaded, and never twice in one visit.
+ * Nor does a dentist who is new to THIS device but not to the account: their cases are on another device (`casesElsewhere` above 0)
+ * or in Google Drive (`accountUsesDrive`); they are marked as past it, which also keeps it away on their next device.
+ * Nothing happens until the dentist's settings, the case list and the account's preferences have loaded, and never twice in one visit.
+ * Online and still without the server's count, it waits a few seconds for it; offline it decides at once, as before.
  */
-export function autoShowDecision(s: { settingsLoaded: boolean; onboarded: boolean; caseCount: number | null; alreadyShownThisVisit: boolean }): AutoShow {
-  if (!s.settingsLoaded || s.caseCount === null) return 'wait';
+export function autoShowDecision(s: AutoShowInput): AutoShow {
+  if (!s.settingsLoaded || s.caseCount === null || !s.prefsSettled) return 'wait';
   if (s.onboarded) return 'none';
   if (s.caseCount > 0) return 'markSeen';
+  if (s.accountUsesDrive || (s.casesElsewhere ?? 0) > 0) return 'markSeen';
+  if (s.online && s.casesElsewhere === null && !s.graceOver) return 'wait';
   return s.alreadyShownThisVisit ? 'none' : 'show';
 }
 

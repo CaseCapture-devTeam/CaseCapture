@@ -119,7 +119,10 @@ export function SyncIndicator({
   const driveRunning = driveConnected && driveSync.running;
 
   // Quiet form: "Syncing…" shows only once syncing has lasted a while; a short one shows whatever comes next.
-  const syncingNow = syncing || busy;
+  // Cases coming in from Google Drive count as syncing, with their own words ("Bringing your cases 3/12"); a hand-pressed "Sync now" keeps "Syncing…".
+  const driveRestoring = driveConnected && (drive.status === 'restoring' || drive.restore !== null);
+  const bringing = driveOn && (drive.restoreWanted || (driveRestoring && (drive.restore !== null || !busy)));
+  const syncingNow = syncing || busy || driveRestoring || (driveOn && drive.restoreWanted);
   const [syncedLong, setSyncedLong] = useState(false);
   useEffect(() => {
     if (!quiet || !syncingNow) {
@@ -153,7 +156,11 @@ export function SyncIndicator({
   const Icon = ICON[state];
   const label =
     state === 'syncing'
-      ? t('sync.syncing')
+      ? bringing
+        ? drive.restore && drive.restore.total > 0
+          ? t('sync.bringing', { done: drive.restore.done, total: drive.restore.total })
+          : t('sync.bringingNoTotal')
+        : t('sync.syncing')
       : state === 'offline'
         ? t('sync.offline')
         : state === 'paused'

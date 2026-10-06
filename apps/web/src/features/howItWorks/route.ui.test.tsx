@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
+import { usePrefsSettled } from '@/features/prefs/sync';
+import { usePulse } from '@/features/pulse/store';
 import { AppShell } from '@/app/AppShell';
 import { DEFAULT_SETTINGS, useSettings } from '@/app/stores';
 import { AuthGate } from '@/features/auth/AuthGate';
@@ -32,6 +34,9 @@ const mockWidth = (phone: boolean) => {
 };
 beforeEach(async () => {
   await i18n.changeLanguage('en');
+  // The account's preferences have arrived and the server counted no cases anywhere else: a dentist who really is new.
+  usePrefsSettled.setState({ settled: true });
+  usePulse.setState({ casesElsewhere: 0 });
   localStorage.clear();
   mockWidth(false);
   resetAutoShowForTests();

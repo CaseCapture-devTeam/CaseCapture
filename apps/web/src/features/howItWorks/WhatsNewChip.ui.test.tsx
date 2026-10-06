@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
+import { usePrefsSettled } from '@/features/prefs/sync';
+import { usePulse } from '@/features/pulse/store';
 import { closeUserDb, kvGet, kvSet, openUserDb } from '@/storage/db';
 import { DEFAULT_SETTINGS, useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
@@ -21,6 +23,9 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   track.mockClear();
+  // The account's preferences have arrived and the server counted no cases anywhere else: a dentist who really is new.
+  usePrefsSettled.setState({ settled: true });
+  usePulse.setState({ casesElsewhere: 0 });
   await i18n.changeLanguage('en');
   document.documentElement.dir = 'ltr';
   await openUserDb('whats-new-test');

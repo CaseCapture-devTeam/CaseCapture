@@ -20,7 +20,10 @@ export function useAccountUsesDrive(): boolean {
 /** The Google e-mail the account's cases are in (or null). */
 export const driveHint = (user: { driveAccountHint?: string | null } | null | undefined): string | null => user?.driveAccountHint?.trim() || null;
 
-export const sameEmail = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Keeps an e-mail address together inside a right-to-left sentence (Unicode "isolate" marks around it). */
+export const isolateText = (text: string): string => `⁨${text}⁩`;
+
+export const sameEmail =(a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 async function updateSessionUser(patch: { driveConnectedAt: string | null; driveAccountHint: string | null }) {
   const { user, setUser } = useSession.getState();

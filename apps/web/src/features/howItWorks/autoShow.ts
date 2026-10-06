@@ -3,7 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
 import { kvGet, kvSet } from '@/storage/db';
-import { SEEN_STORY_VERSION_KEY, STORY_VERSION, autoShowDecision } from './logic';
+import { useAccountUsesDrive } from '@/features/drive/account';
+import { usePrefsSettled } from '@/features/prefs/sync';
+import { usePulse } from '@/features/pulse/store';
+import { useAnswerGrace } from '@/features/pulse/useAnswerGrace';
+import { SEEN_STORY_VERSION_KEY, STORY_ANSWER_GRACE_MS, STORY_VERSION, autoShowDecision } from './logic';
 
 /** The story opened by itself once in this visit (a page load). Stops "Back" from bouncing the dentist into it again. */
 let shownThisVisit = false;
@@ -41,15 +45,21 @@ export function markStoryWatched() {
 
 /**
  * Home calls this with the number of cases on the device (null while still loading). A new dentist with no cases is taken to the
- * story once; a dentist who already has cases never is (and we note that they are past it). "Back" from the story returns to Home
- * without opening it again.
+ * story once; a dentist who already has cases never is (and we note that they are past it). So is a dentist who signs in on a NEW device
+ * with an account that already has cases elsewhere: it waits for the account's preferences and the server's count first, so it cannot
+ * guess wrong in the first second. "Back" from the story returns to Home without opening it again.
  */
 export function useFirstRunStory(caseCount: number | null) {
   const nav = useNavigate();
   const loaded = useSettings((s) => s.loaded);
   const onboarded = useSettings((s) => s.onboarded);
+  const prefsSettled = usePrefsSettled((s) => s.settled);
+  const casesElsewhere = usePulse((s) => s.casesElsewhere);
+  const accountUsesDrive = useAccountUsesDrive();
+  const online = useSession((s) => s.online);
+  const graceOver = useAnswerGrace(STORY_ANSWER_GRACE_MS, casesElsewhere !== null || !online);
   useEffect(() => {
-    const what = autoShowDecision({ settingsLoaded: loaded, onboarded, caseCount, alreadyShownThisVisit: shownThisVisit });
+    const what = autoShowDecision({ settingsLoaded: loaded, onboarded, caseCount, alreadyShownThisVisit: shownThisVisit, prefsSettled, casesElsewhere, accountUsesDrive, online, graceOver });
     if (what === 'markSeen') markStorySeen();
     else if (what === 'show') {
       shownThisVisit = true;
@@ -57,5 +67,5 @@ export function useFirstRunStory(caseCount: number | null) {
       void markWhatsNewSeen();
       nav('/how-it-works', { replace: true, state: { welcome: true } });
     }
-  }, [loaded, onboarded, caseCount, nav]);
+  }, [loaded, onboarded, caseCount, prefsSettled, casesElsewhere, accountUsesDrive, online, graceOver, nav]);
 }

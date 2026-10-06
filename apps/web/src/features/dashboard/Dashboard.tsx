@@ -9,6 +9,7 @@ import { BrandLogo } from '@/ui/BrandLogo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { useNewCase, createCase } from '@/features/cases/newCase';
 import { CaseCard } from '@/features/cases/CaseCard';
+import { CaseCardSkeleton } from '@/features/cases/CaseCardSkeleton';
 import { useCaseActions } from '@/features/cases/useCaseActions';
 import { getSpecialty, useSettings } from '@/app/stores';
 import { useRelativeTime } from '@/lib/hooks';
@@ -29,6 +30,9 @@ import { useAccountUsesDrive } from '@/features/drive/account';
 import { isConnectedStatus, useDrive } from '@/features/drive/store';
 import { useFirstRunStory } from '@/features/howItWorks/autoShow';
 import { WhatsNewChip } from '@/features/howItWorks/WhatsNewChip';
+import { WelcomeBackCard, WelcomeBackSkeleton } from './WelcomeBackCard';
+import { placeholderCount, welcomeBackCollapsed } from './welcomeBack';
+import { useWelcomeBack } from './useWelcomeBack';
 
 const CHECKLIST_DISMISSED_KEY = 'engage.checklist.dismissed';
 const SUMMARY_SEEN_KEY = 'engage.summary.seen';
@@ -84,6 +88,9 @@ export function Dashboard() {
   const cases = useMemo(() => data?.cases ?? [], [data]);
   // A brand-new dentist (no cases, never seen it) is taken to the "How it works" story once.
   useFirstRunStory(data ? data.cases.length : null);
+  // What to say on a device with no cases, or while cases are coming in from Google Drive. A dentist who has cases elsewhere never gets the first-case card.
+  const welcome = useWelcomeBack(data ? data.cases.length : null);
+  const restore = useDrive((s) => s.restore);
   const last = cases[0];
   // What the Home box's smart line needs to know about the dentist's own work, from the list above (no second database query);
   // null while that list is still loading, so the line waits instead of flashing the wrong sentence.
@@ -110,7 +117,7 @@ export function Dashboard() {
   // "Protect your cases": a gentle offer to connect Google Drive, after the third case or the first export. The shared rules in
   // drive/offer.ts keep it away for 14 days after "Not now" and stop it after the third one.
   const showProtect =
-    !!offer && !!data && shouldShowHomeOffer({ available: driveOn, ready: driveReady, status: driveStatus, state: offer, now: Date.now(), caseCount: cases.length, exportedCount: data.exported, accountUsesDrive });
+    !!offer && !!data && welcome.state === 'none' && shouldShowHomeOffer({ available: driveOn, ready: driveReady, status: driveStatus, state: offer, now: Date.now(), caseCount: cases.length, exportedCount: data.exported, accountUsesDrive });
   const dismissProtect = () => void recordDismissal();
   const openStep = (step: ChecklistStep) => {
     const path = stepPath(step);
@@ -151,7 +158,7 @@ export function Dashboard() {
       {/* One-time, after a story update: a quiet pill that opens the new scenes. */}
       <WhatsNewChip caseCount={data ? cases.length : null} />
 
-      {cases.length > 0 && (showChecklist || showProtect || (summaryOpen && canShowSummary && summary)) && (
+      {cases.length > 0 && welcome.state !== 'bringing' && (showChecklist || showProtect || (summaryOpen && canShowSummary && summary)) && (
         <div className="mt-6 grid gap-4">
           {summaryOpen && canShowSummary && summary && <MonthSummaryCard summary={summary} onClose={() => setSummaryOpen(false)} />}
           {showProtect && <ProtectCard onDismiss={dismissProtect} />}
@@ -159,58 +166,28 @@ export function Dashboard() {
         </div>
       )}
 
-      {data && cases.length === 0 ? (
-        <Card className="mt-8 overflow-hidden">
-          <div className="grid items-center gap-0 md:grid-cols-[1.1fr_1fr]">
-            <div>
-              <div className="flex justify-center pt-8 md:justify-start md:px-10 md:pt-10">
-                <BrandLogo variant="full" className="h-8 w-auto" />
-              </div>
-              <EmptyState
-                className="md:items-start md:px-10 md:pt-3 md:text-start"
-                icon={<Sparkles className="size-6" />}
-                title={t('dashboard.emptyTitle')}
-                body={t('dashboard.emptyBody')}
-                action={
-                  <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:justify-start">
-                    <Button variant="primary" size="lg" icon={<Plus className="size-5" />} onClick={showNew}>
-                      {t('dashboard.newCase')}
-                    </Button>
-                    <Link
-                      to="/how-it-works"
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-[14.5px] font-semibold text-accent-text transition-colors duration-150 hover:bg-accent-soft"
-                    >
-                      <CirclePlay className="size-[18px]" aria-hidden />
-                      {t('dashboard.seeHow')}
-                    </Link>
-                  </div>
-                }
-              />
-            </div>
-            <div className="hidden h-full border-s border-line bg-surface-2 p-8 md:block">
-              <ol className="space-y-5">
-                {[
-                  [Camera, t('steps.photos'), t('photos.tips')],
-                  [Sparkles, t('steps.problem'), t('chips.learnedHint')],
-                  [FileDown, t('steps.export'), `${t('exportPage.pptx')} · ${t('exportPage.pdf')} · ${t('exportPage.html')}`],
-                ].map(([Icon, title, body], i) => {
-                  const I = Icon as typeof Camera;
-                  return (
-                    <li key={i} className="flex gap-3.5">
-                      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface text-accent-text shadow-sm">
-                        <I className="size-[18px]" />
-                      </span>
-                      <div>
-                        <div className="text-[14.5px] font-semibold text-ink">{title as string}</div>
-                        <div className="text-[13px] leading-snug text-ink-3">{body as string}</div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
+      {/* Until Home can tell (cases loading, or the server's count on its way), a quiet block of the card's height: no flash of "Your first case..." for an existing dentist. */}
+      {welcome.waiting ? (
+        <WelcomeBackSkeleton />
+      ) : welcome.state === 'bringing' ? (
+        <>
+          <WelcomeBackCard state="bringing" casesElsewhere={welcome.input.casesElsewhere} onNewCase={showNew} />
+          {/* The cases that have arrived, then a grey card for each one still to come (what is left, at most 8): the page fills in without moving. */}
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-bringing-grid>
+            {cases.slice(0, 8).map((c) => (
+              <CaseCard key={c.id} c={c} actions={actions} />
+            ))}
+            {Array.from({ length: placeholderCount(restore) }, (_, k) => (
+              <CaseCardSkeleton key={`ph-${k}`} />
+            ))}
           </div>
-        </Card>
+        </>
+      ) : data && cases.length === 0 ? (
+        <>
+          {welcome.state !== 'none' && <WelcomeBackCard state={welcome.state} casesElsewhere={welcome.input.casesElsewhere} onNewCase={showNew} />}
+          {/* A truly new dentist keeps the first-case card; so does one who chose "Not now" on the connect card (the quiet line sits above it). */}
+          {(welcome.state === 'none' || (welcome.state === 'connect' && welcomeBackCollapsed(offer))) && <FirstCaseCard onNewCase={showNew} />}
+        </>
       ) : (
         <>
           {/* Hero row: continue + stats */}
@@ -303,5 +280,63 @@ function Stat({ label, value }: { label: string; value: number }) {
       <div className="text-[28px] font-bold leading-none tracking-[-0.02em] text-ink tnum">{value}</div>
       <div className="mt-1.5 text-[12.5px] font-medium text-ink-3">{label}</div>
     </div>
+  );
+}
+
+/** "Your first case is two minutes away": for a dentist who really is new (no cases here, none anywhere else). */
+function FirstCaseCard({ onNewCase }: { onNewCase: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Card className="mt-8 overflow-hidden">
+      <div className="grid items-center gap-0 md:grid-cols-[1.1fr_1fr]">
+        <div>
+          <div className="flex justify-center pt-8 md:justify-start md:px-10 md:pt-10">
+            <BrandLogo variant="full" className="h-8 w-auto" />
+          </div>
+          <EmptyState
+            className="md:items-start md:px-10 md:pt-3 md:text-start"
+            icon={<Sparkles className="size-6" />}
+            title={t('dashboard.emptyTitle')}
+            body={t('dashboard.emptyBody')}
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:justify-start">
+                <Button variant="primary" size="lg" icon={<Plus className="size-5" />} onClick={onNewCase}>
+                  {t('dashboard.newCase')}
+                </Button>
+                <Link
+                  to="/how-it-works"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-[14.5px] font-semibold text-accent-text transition-colors duration-150 hover:bg-accent-soft"
+                >
+                  <CirclePlay className="size-[18px]" aria-hidden />
+                  {t('dashboard.seeHow')}
+                </Link>
+              </div>
+            }
+          />
+        </div>
+        <div className="hidden h-full border-s border-line bg-surface-2 p-8 md:block">
+          <ol className="space-y-5">
+            {[
+              [Camera, t('steps.photos'), t('photos.tips')],
+              [Sparkles, t('steps.problem'), t('chips.learnedHint')],
+              [FileDown, t('steps.export'), `${t('exportPage.pptx')} · ${t('exportPage.pdf')} · ${t('exportPage.html')}`],
+            ].map(([Icon, title, body], i) => {
+              const I = Icon as typeof Camera;
+              return (
+                <li key={i} className="flex gap-3.5">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface text-accent-text shadow-sm">
+                    <I className="size-[18px]" />
+                  </span>
+                  <div>
+                    <div className="text-[14.5px] font-semibold text-ink">{title as string}</div>
+                    <div className="text-[13px] leading-snug text-ink-3">{body as string}</div>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      </div>
+    </Card>
   );
 }

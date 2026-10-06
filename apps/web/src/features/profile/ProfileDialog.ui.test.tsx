@@ -3,12 +3,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
+import { usePrefsSettled } from '@/features/prefs/sync';
 import { useSession } from '@/features/auth/session';
+import { closeUserDb, deleteUserDb, kvGet, openUserDb } from '@/storage/db';
+import { getAccountPref } from '@/features/prefs/accountPref';
+import { writeKvPref } from '@/features/prefs/kvPref';
 import { ProfileDialog } from './ProfileDialog';
 
-vi.mock('@/storage/metaDb', () => ({
-  metaStore: { kvGet: vi.fn(async () => undefined), kvSet: vi.fn(async () => undefined) },
-}));
+const meta = vi.hoisted(() => ({ kvGet: vi.fn(async (..._a: unknown[]): Promise<unknown> => undefined), kvSet: vi.fn(async (..._a: unknown[]) => undefined) }));
+vi.mock('@/storage/metaDb', () => ({ metaStore: meta }));
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -16,17 +19,28 @@ let host: HTMLElement | null = null;
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
+let dbId = '';
+let dbN = 0;
 beforeEach(async () => {
+  meta.kvGet.mockReset();
+  meta.kvGet.mockResolvedValue(undefined);
+  meta.kvSet.mockClear();
+  dbId = `profile-dialog-${++dbN}`;
+  await openUserDb(dbId);
   await i18n.changeLanguage('en');
+  // The account's preferences have arrived and the server counted no cases anywhere else: a dentist who really is new.
+  usePrefsSettled.setState({ settled: true });
   useSession.setState({
     status: 'signedIn',
     user: { id: 'u1', governorate: null, city: null, mainSpecialty: null, clinicType: null } as never,
   });
 });
-afterEach(() => {
+afterEach(async () => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
+  closeUserDb();
+  await deleteUserDb(dbId);
 });
 
 async function mountAt(path: string) {
@@ -55,6 +69,66 @@ describe('the "Tell us about your practice" questions', () => {
 
   it('never open on top of the "How it works" story', async () => {
     await mountAt('/how-it-works');
+    expect(dialogOpen()).toBe(false);
+  });
+});
+
+describe('the questions are asked once per account, not once per device', () => {
+  const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
+  // A dialog that closes fades out first.
+  const closed = () => act(async () => new Promise((r) => setTimeout(r, 500)));
+
+  it('wait until the account preferences have arrived, so a second device does not ask in the first second', async () => {
+    usePrefsSettled.setState({ settled: false });
+    await mountAt('/');
+    expect(dialogOpen()).toBe(false);
+    await act(async () => usePrefsSettled.setState({ settled: true }));
+    await settle();
+    expect(dialogOpen()).toBe(true);
+  });
+
+  it('stay closed on a new device when the account says they were answered or skipped on another one', async () => {
+    await writeKvPref('profilePromptAt', 1_700_000_000_000);
+    await mountAt('/');
+    await settle();
+    expect(dialogOpen()).toBe(false);
+  });
+
+  it('close by themselves if the account answer arrives late, after the wait ran out', async () => {
+    await mountAt('/');
+    await settle();
+    expect(dialogOpen()).toBe(true);
+    await act(async () => writeKvPref('profilePromptAt', 1_700_000_000_000));
+    await closed();
+    expect(dialogOpen()).toBe(false);
+  });
+
+  it('a device that already has the local flag but no account value writes the account value once (so the next device is not asked)', async () => {
+    meta.kvGet.mockResolvedValue(true);
+    expect(await getAccountPref('profilePromptAt')).toBeUndefined();
+    await mountAt('/');
+    await settle();
+    expect(dialogOpen()).toBe(false);
+    const stored = await getAccountPref('profilePromptAt');
+    expect(typeof stored).toBe('number');
+    // Not rewritten on the next visit.
+    const first = await kvGet<number>('pref.profilePromptAt', 0);
+    await act(async () => root!.unmount());
+    host!.remove();
+    await mountAt('/');
+    await settle();
+    expect(await kvGet<number>('pref.profilePromptAt', 0)).toBe(first);
+  });
+
+  it('"Not now" sets both the device flag and the account value', async () => {
+    await mountAt('/');
+    await settle();
+    const notNow = [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'Not now')!;
+    await act(async () => notNow.click());
+    await settle();
+    expect(meta.kvSet).toHaveBeenCalledWith('profilePrompt:u1', true);
+    expect(typeof (await getAccountPref('profilePromptAt'))).toBe('number');
+    await closed();
     expect(dialogOpen()).toBe(false);
   });
 });
