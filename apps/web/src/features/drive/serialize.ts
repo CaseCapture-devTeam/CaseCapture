@@ -1,6 +1,7 @@
 import { parseCompositeInfo, parseEditRecipe } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { LibraryData } from '@/storage/backup';
+import { parseJourney } from '@/features/cases/journey';
 
 /**
  * What is written to the backup, as plain JSON. The case file holds the whole case AND the details (never the pictures) of its
@@ -83,6 +84,12 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
   if (!isObj(c.patient) || !isObj(c.problem) || !isObj(c.steps) || !isObj(c.output) || !isObj(c.slides) || !isObj(c.notes)) return { ok: false, reason: 'corrupt' };
   if (!Array.isArray(c.findings) || !Array.isArray(c.plan) || !Array.isArray(c.beforeIds) || !Array.isArray(c.afterIds) || !Array.isArray(c.tags)) return { ok: false, reason: 'corrupt' };
   if (!Array.isArray(raw.photos)) return { ok: false, reason: 'corrupt' };
+  // The treatment journey is optional and only decorates the case: a damaged one is repaired or dropped, it never makes the case unreadable.
+  if ('journey' in c) {
+    const journey = parseJourney(c.journey);
+    if (journey) c.journey = journey;
+    else delete c.journey;
+  }
   const ids = new Set<string>();
   for (const p of raw.photos) {
     if (!isObj(p) || !isStr(p.id) || !p.id || ids.has(p.id) || !isNum(p.order) || !isNum(p.w) || !isNum(p.h) || !isStr(p.mime) || !isNum(p.createdAt)) return { ok: false, reason: 'corrupt' };

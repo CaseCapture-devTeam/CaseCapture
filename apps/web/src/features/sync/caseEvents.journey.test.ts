@@ -1,0 +1,63 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { syncEventSchema } from '@casecapture/shared';
+import { db, deleteUserDb, openUserDb } from '@/storage/db';
+import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneyStageAdd } from './caseEvents';
+
+const used = async () =>
+  (await db.outbox.toArray())
+    .filter((e) => e.type === 'feature_used')
+    .map((e) => e.data as { feature: string; specialty?: string })
+    .sort((a, b) => a.feature.localeCompare(b.feature));
+
+beforeAll(async () => {
+  await openUserDb('case-events-journey-test');
+});
+afterAll(() => deleteUserDb('case-events-journey-test'));
+beforeEach(async () => {
+  await db.outbox.clear();
+  await db.kv.clear();
+});
+
+describe('treatment journey usage events', () => {
+  it('journey_mark counts the first mark of a case once, however many steps are marked after', async () => {
+    await trackJourneyMark({ id: 'case-j-1', specialty: 'perio' });
+    await trackJourneyMark({ id: 'case-j-1', specialty: 'perio' });
+    await trackJourneyMark({ id: 'case-j-1', specialty: 'perio' });
+    expect(await used()).toEqual([{ feature: 'journey_mark', specialty: 'perio' }]);
+    await trackJourneyMark({ id: 'case-j-2', specialty: 'perio' });
+    expect(await used()).toHaveLength(2);
+  });
+
+  it('journey_owner is its own once-per-case count, separate from the mark', async () => {
+    await trackJourneyOwner({ id: 'case-j-3', specialty: 'endo' });
+    await trackJourneyOwner({ id: 'case-j-3', specialty: 'endo' });
+    await trackJourneyMark({ id: 'case-j-3', specialty: 'endo' });
+    expect((await used()).map((e) => e.feature)).toEqual(['journey_mark', 'journey_owner']);
+  });
+
+  it('the memory survives a restart of the page (it is kept on the device)', async () => {
+    await trackJourneyMark({ id: 'case-j-4', specialty: 'ortho' });
+    expect((await db.kv.get('tracked.journey'))?.value).toEqual(['case-j-4|mark']);
+  });
+
+  it('stage_add counts every added stage, and completed counts every Yes', async () => {
+    await trackJourneyStageAdd({ specialty: 'ortho' });
+    await trackJourneyStageAdd({ specialty: 'ortho' });
+    await trackJourneyCompleted({ specialty: 'ortho' });
+    expect((await used()).map((e) => e.feature)).toEqual(['journey_completed', 'journey_stage_add', 'journey_stage_add']);
+  });
+
+  it('every event is the feature name and the specialty id only: no text, no case id, and it passes the shared schema', async () => {
+    await trackJourneyMark({ id: 'case-j-5', specialty: 'implant' });
+    await trackJourneyOwner({ id: 'case-j-5', specialty: 'implant' });
+    await trackJourneyStageAdd({ specialty: 'implant' });
+    await trackJourneyCompleted({ specialty: 'implant' });
+    const rows = await db.outbox.toArray();
+    expect(rows).toHaveLength(4);
+    for (const e of rows) {
+      expect(syncEventSchema.safeParse({ id: e.id, type: e.type, at: e.at, data: e.data }).success).toBe(true);
+      expect(Object.keys(e.data as object).sort()).toEqual(['feature', 'specialty']);
+      expect(JSON.stringify(e.data)).not.toContain('case-j-5');
+    }
+  });
+});

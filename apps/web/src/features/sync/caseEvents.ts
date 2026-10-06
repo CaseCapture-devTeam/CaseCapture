@@ -92,3 +92,29 @@ export const trackClinicalWidget = (c: Pick<CaseRecord, 'id' | 'specialty'>, wid
     // The planning tooth chart is also counted on its own: its first item in a case, once per case (the same gate as above).
     if (widgetId === 'teethPlan') await trackFeature('plan_chart', c.specialty);
   });
+
+const JOURNEY_SEEN_KEY = 'tracked.journey';
+const journeySeenNow = new Set<string>();
+
+/**
+ * Counted ONCE per case: the first time a step of its journey is marked, and the first time a stage owner is typed. The device remembers which
+ * (case, kind) pairs it has counted (that memory never leaves the device, same gate as `trackClinicalWidget`); the event carries only the
+ * feature name and the specialty id, never a step, an owner name or a note.
+ */
+const trackJourneyOnce = (c: Pick<CaseRecord, 'id' | 'specialty'>, kind: 'mark' | 'owner'): Promise<void> =>
+  safe(async () => {
+    const key = `${c.id}|${kind}`;
+    if (journeySeenNow.has(key)) return;
+    journeySeenNow.add(key);
+    const seen = await kvGet<string[]>(JOURNEY_SEEN_KEY, []);
+    if (seen.includes(key)) return;
+    await kvSet(JOURNEY_SEEN_KEY, [...seen, key].slice(-2000));
+    await trackFeature(kind === 'mark' ? 'journey_mark' : 'journey_owner', c.specialty);
+  });
+
+export const trackJourneyMark = (c: Pick<CaseRecord, 'id' | 'specialty'>): Promise<void> => trackJourneyOnce(c, 'mark');
+export const trackJourneyOwner = (c: Pick<CaseRecord, 'id' | 'specialty'>): Promise<void> => trackJourneyOnce(c, 'owner');
+/** A stage was added from another specialty: one event per added stage (the specialty id is the case's own). */
+export const trackJourneyStageAdd = (c: Pick<CaseRecord, 'specialty'>): Promise<void> => trackFeature('journey_stage_add', c.specialty);
+/** The dentist answered Yes to "Mark case completed?" at the end of the journey. */
+export const trackJourneyCompleted = (c: Pick<CaseRecord, 'specialty'>): Promise<void> => trackFeature('journey_completed', c.specialty);

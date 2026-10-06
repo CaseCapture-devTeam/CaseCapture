@@ -1,0 +1,468 @@
+import type { CaseJourney, CaseRecord, Tag } from '@/domain/types';
+import type { Specialty } from '@/features/specialties/catalog';
+import { slotKey } from '@/features/templates/identity';
+import { chipKey } from '@/lib/chipAlias';
+import { uid } from '@/lib/text';
+
+/**
+ * The treatment journey, as pure functions: no React, no storage, no clock of its own (the mutators that stamp a date take `now`).
+ *
+ * The data lives in two places on purpose. The chips of the case's OWN phases stay in `c.steps` (an older app version on a second
+ * device keeps working, and a whole-record merge never loses them); `c.journey` only adds stage settings, step status and the stages the
+ * dentist added from another specialty. A case without `journey` is "every step planned".
+ *
+ * Cases reach the app through six doors with no upgrade hook (editor open, snapshot restore, Drive restore, Drive conflict snapshot,
+ * backup import, duplicate), so EVERYTHING reads through `deriveJourney`, which also tolerates a damaged or hand-edited journey.
+ * The slide, PDF and web-page exports read the same function: they need nothing else.
+ */
+
+export type StepStatus = 'planned' | 'done' | 'skipped';
+
+export interface StepView {
+  /** `chipKey(text)`: how the step is identified in `marks` (case-insensitive, a renamed chip's old wording counts as the new one). */
+  key: string;
+  text: string;
+  hl: boolean;
+  status: StepStatus;
+  /** When it was done (ms), for a done step that has a date; otherwise null. */
+  doneAt: number | null;
+}
+
+export type StageState = 'done' | 'current' | 'todo' | 'empty';
+
+export interface StageView {
+  /** `p:<slot>` for a phase of the case's specialty, `x:<id>` for a stage added from another specialty. */
+  id: string;
+  kind: 'phase' | 'added';
+  title: string;
+  /** The specialty the stage belongs to (the case's own for a phase). */
+  specialty: string;
+  /** The person responsible, as typed; null = the dentist themself ("me"). */
+  owner: string | null;
+  /** A one-line note ('' = none). */
+  note: string;
+  steps: StepView[];
+  /** Steps settled in this stage: done OR skipped (so `done === total` is exactly "the stage is done"). */
+  done: number;
+  total: number;
+  /** Of the settled steps, how many were skipped. */
+  skipped: number;
+  /**
+   * `done`: it has steps and none is planned. `current`: the first stage that is not done and has steps. `todo`: any later one with steps.
+   * `empty`: no steps (nothing to do yet).
+   */
+  state: StageState;
+}
+
+export interface JourneyView {
+  /** In display order. Every phase of the specialty is here (even an empty one), then the added stages, unless `order` says otherwise. */
+  stages: StageView[];
+  /** The first planned step of the first unfinished stage, or null when nothing is left (or there is nothing yet). */
+  next: { stageId: string; stageTitle: string; owner: string | null; text: string } | null;
+  /** Stages done, and stages that have at least one step (an empty stage is nothing to finish, so it is not counted). */
+  done: number;
+  total: number;
+  /** Steps settled (done or skipped), skipped ones on their own, and all steps. */
+  stepsDone: number;
+  stepsSkipped: number;
+  stepsTotal: number;
+  /** There is at least one step and none is planned. */
+  complete: boolean;
+  /** Any step has a status, or a stage was added. Library cards only show progress for a started journey. */
+  started: boolean;
+  /** Next visit, YYYY-MM-DD, or null. */
+  nextVisit: string | null;
+}
+
+export const OWNER_MAX = 60;
+export const NOTE_MAX = 140;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Where a step's status is kept. */
+export const markKey = (stageId: string, text: string): string => `${stageId}|${chipKey(text)}`;
+export const phaseId = (slot: string): string => `p:${slot}`;
+
+/* ------------------------------ reading ------------------------------ */
+
+function parseTags(raw: unknown): Tag[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Tag[] = [];
+  for (const t of raw) if (isObj(t) && typeof t.text === 'string' && t.text.trim()) out.push({ text: t.text, hl: t.hl === true });
+  return out;
+}
+
+/**
+ * A journey read from anywhere (the editor, a backup file, Google Drive): what is usable is kept, anything damaged is dropped, and what
+ * comes out is always a fresh, well-formed object. Not an object or a different version = no journey (undefined).
+ */
+export function parseJourney(raw: unknown): CaseJourney | undefined {
+  if (!isObj(raw) || raw.v !== 1) return undefined;
+  const out: CaseJourney = { v: 1 };
+  if (Array.isArray(raw.order)) {
+    const order = [...new Set(raw.order.filter((x): x is string => typeof x === 'string' && x !== ''))];
+    if (order.length) out.order = order;
+  }
+  if (isObj(raw.stages)) {
+    const stages: NonNullable<CaseJourney['stages']> = {};
+    for (const [id, v] of Object.entries(raw.stages)) {
+      if (!isObj(v)) continue;
+      const owner = typeof v.owner === 'string' ? v.owner.slice(0, OWNER_MAX) : '';
+      const note = typeof v.note === 'string' ? v.note.slice(0, NOTE_MAX) : '';
+      if (owner.trim() || note.trim()) stages[id] = { ...(owner.trim() ? { owner } : {}), ...(note.trim() ? { note } : {}) };
+    }
+    if (Object.keys(stages).length) out.stages = stages;
+  }
+  if (isObj(raw.marks)) {
+    const marks: NonNullable<CaseJourney['marks']> = {};
+    for (const [k, v] of Object.entries(raw.marks)) {
+      if (!isObj(v) || (v.s !== 'done' && v.s !== 'skipped')) continue;
+      marks[k] = v.s === 'done' && typeof v.at === 'number' && Number.isFinite(v.at) ? { s: 'done', at: v.at } : { s: v.s };
+    }
+    if (Object.keys(marks).length) out.marks = marks;
+  }
+  if (Array.isArray(raw.added)) {
+    const seen = new Set<string>();
+    const added: NonNullable<CaseJourney['added']> = [];
+    for (const a of raw.added) {
+      if (!isObj(a) || typeof a.id !== 'string' || !a.id.startsWith('x:') || seen.has(a.id) || typeof a.specialty !== 'string' || !a.specialty) continue;
+      seen.add(a.id);
+      added.push({ id: a.id, specialty: a.specialty, title: typeof a.title === 'string' ? a.title : '', steps: parseTags(a.steps) });
+    }
+    if (added.length) out.added = added;
+  }
+  if (typeof raw.nextVisit === 'string' && DATE_RE.test(raw.nextVisit)) out.nextVisit = raw.nextVisit;
+  return out;
+}
+
+/** Nothing in it that a dentist typed or tapped (so the case keeps NO `journey`, and older exports do not go stale). */
+export function isEmptyJourney(j: CaseJourney | undefined | null): boolean {
+  if (!j) return true;
+  return !(j.order?.length || (j.stages && Object.keys(j.stages).length) || (j.marks && Object.keys(j.marks).length) || j.added?.length || j.nextVisit);
+}
+
+/** Set the journey on a case draft, or remove the field when it holds nothing. */
+export function writeJourney(d: Pick<CaseRecord, 'journey'>, j: CaseJourney | undefined): void {
+  if (isEmptyJourney(j)) delete d.journey;
+  else d.journey = j;
+}
+
+/** What is typed for a stage, raw (the owner box needs the text exactly as typed, including a trailing space). */
+export const stageSettings = (j: CaseJourney | undefined, id: string): { owner: string; note: string } => ({ owner: j?.stages?.[id]?.owner ?? '', note: j?.stages?.[id]?.note ?? '' });
+
+interface RawStage {
+  id: string;
+  kind: 'phase' | 'added';
+  title: string;
+  specialty: string;
+  tags: Tag[];
+}
+
+/** The stages in their natural order: the specialty's phases, then phases the template lost but the case still has chips in, then added stages. */
+function naturalStages(c: Pick<CaseRecord, 'steps' | 'specialty'>, sp: Pick<Specialty, 'steps'>, j: CaseJourney | undefined, untitled: (n: number) => string): RawStage[] {
+  const out: RawStage[] = [];
+  const known = new Set<string>();
+  sp.steps.forEach((col, i) => {
+    const slot = slotKey(col, i);
+    if (known.has(slot)) return;
+    known.add(slot);
+    const tags = parseTags(c.steps?.[slot]);
+    // A column without a name is not shown in the editor; it only counts when it holds chips.
+    if (!col.label.trim() && !tags.length) return;
+    out.push({ id: phaseId(slot), kind: 'phase', title: col.label.trim() || untitled(out.length + 1), specialty: c.specialty, tags });
+  });
+  // A phase the template no longer has but whose slot still holds chips: nothing the dentist wrote may disappear.
+  const lost = Object.keys(c.steps ?? {})
+    .filter((slot) => !known.has(slot) && parseTags(c.steps[slot]).length)
+    .sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
+  for (const slot of lost) out.push({ id: phaseId(slot), kind: 'phase', title: untitled(out.length + 1), specialty: c.specialty, tags: parseTags(c.steps[slot]) });
+  for (const a of j?.added ?? []) out.push({ id: a.id, kind: 'added', title: a.title.trim() || untitled(out.length + 1), specialty: a.specialty, tags: a.steps });
+  return out;
+}
+
+export interface DeriveOptions {
+  /** The title of a stage that has none (a phase the template lost, a nameless column): `n` is its position. Default `#n`. */
+  untitled?: (n: number) => string;
+}
+
+/**
+ * Everything the screens and the exports need to know about a case's journey, from the case and its resolved specialty. Pure: the same
+ * input always gives the same answer, a case without `journey` gives "every step planned", and a damaged journey is read as far as it
+ * makes sense.
+ */
+export function deriveJourney(c: CaseRecord, sp: Pick<Specialty, 'steps'>, opts: DeriveOptions = {}): JourneyView {
+  const j = parseJourney(c.journey);
+  const untitled = opts.untitled ?? ((n: number) => `#${n}`);
+  const raw = naturalStages(c, sp, j, untitled);
+  const rank = new Map((j?.order ?? []).map((id, i) => [id, i]));
+  // Stages named in `order` come first, in that order; the rest follow in their natural order (a stable sort keeps it).
+  const natural = new Map(raw.map((s, i) => [s.id, i]));
+  const sorted = [...raw].sort((a, b) => {
+    const ra = rank.get(a.id);
+    const rb = rank.get(b.id);
+    if (ra !== undefined && rb !== undefined) return ra - rb;
+    if (ra !== undefined) return -1;
+    if (rb !== undefined) return 1;
+    return natural.get(a.id)! - natural.get(b.id)!;
+  });
+
+  let currentSeen = false;
+  let started = !!j?.added?.length;
+  let next: JourneyView['next'] = null;
+  const stages: StageView[] = sorted.map((s) => {
+    const steps: StepView[] = s.tags.map((tag) => {
+      const key = chipKey(tag.text);
+      const mark = j?.marks?.[`${s.id}|${key}`];
+      const status: StepStatus = mark?.s ?? 'planned';
+      if (status !== 'planned') started = true;
+      return { key, text: tag.text, hl: tag.hl, status, doneAt: status === 'done' && typeof mark?.at === 'number' ? mark.at : null };
+    });
+    const skipped = steps.filter((x) => x.status === 'skipped').length;
+    const done = steps.filter((x) => x.status !== 'planned').length;
+    const settings = j?.stages?.[s.id];
+    const owner = settings?.owner?.trim() || null;
+    let state: StageState = 'empty';
+    if (steps.length) {
+      if (done === steps.length) state = 'done';
+      else if (!currentSeen) {
+        state = 'current';
+        currentSeen = true;
+        const first = steps.find((x) => x.status === 'planned')!;
+        next = { stageId: s.id, stageTitle: s.title, owner, text: first.text };
+      } else state = 'todo';
+    }
+    return { id: s.id, kind: s.kind, title: s.title, specialty: s.specialty, owner, note: settings?.note?.trim() ?? '', steps, done, total: steps.length, skipped, state };
+  });
+
+  const withSteps = stages.filter((s) => s.total > 0);
+  const stepsTotal = withSteps.reduce((n, s) => n + s.total, 0);
+  const stepsDone = withSteps.reduce((n, s) => n + s.done, 0);
+  return {
+    stages,
+    next,
+    done: withSteps.filter((s) => s.state === 'done').length,
+    total: withSteps.length,
+    stepsDone,
+    stepsSkipped: withSteps.reduce((n, s) => n + s.skipped, 0),
+    stepsTotal,
+    complete: stepsTotal > 0 && stepsDone === stepsTotal,
+    started,
+    nextVisit: j?.nextVisit ?? null,
+  };
+}
+
+/* ------------------------------ writing: every function returns a NEW journey ------------------------------ */
+
+/** A copy that is safe to change (and always a well-formed v1 journey). */
+function draft(j: CaseJourney | undefined): CaseJourney {
+  return parseJourney(j) ?? { v: 1 };
+}
+
+/** planned -> done (dated `now`) -> skipped -> planned. */
+export function cycleMark(j: CaseJourney | undefined, stageId: string, text: string, now: number = Date.now()): CaseJourney {
+  const d = draft(j);
+  const key = markKey(stageId, text);
+  const marks = { ...(d.marks ?? {}) };
+  const cur = marks[key]?.s;
+  if (cur === undefined) marks[key] = { s: 'done', at: now };
+  else if (cur === 'done') marks[key] = { s: 'skipped' };
+  else delete marks[key];
+  if (Object.keys(marks).length) d.marks = marks;
+  else delete d.marks;
+  return d;
+}
+
+/** Change the date a step was done (only a done step has one). */
+export function setDoneDate(j: CaseJourney | undefined, stageId: string, text: string, at: number): CaseJourney {
+  const d = draft(j);
+  const key = markKey(stageId, text);
+  if (d.marks?.[key]?.s === 'done' && Number.isFinite(at)) d.marks = { ...d.marks, [key]: { s: 'done', at } };
+  return d;
+}
+
+/** A step was renamed: its status (and date) now belongs to the new wording. If the new wording already has a status, that one stays. */
+export function carryRename(j: CaseJourney | undefined, stageId: string, oldText: string, newText: string): CaseJourney {
+  const d = draft(j);
+  const from = markKey(stageId, oldText);
+  const to = markKey(stageId, newText);
+  if (from === to || !d.marks?.[from]) return d;
+  const marks = { ...d.marks };
+  if (!marks[to]) marks[to] = marks[from]!;
+  delete marks[from];
+  d.marks = marks;
+  return d;
+}
+
+/**
+ * When a stage's chips changed from `prev` to `next` and exactly one chip was replaced by another, that is a rename (the new chip
+ * takes over the old one's status). Anything else (a chip added, removed, or the order changed) is not.
+ */
+export function renamedChip(prev: readonly string[], next: readonly string[]): { from: string; to: string } | null {
+  if (prev.length !== next.length) return null;
+  const before = new Set(prev.map(chipKey));
+  const after = new Set(next.map(chipKey));
+  const gone = prev.filter((t) => !after.has(chipKey(t)));
+  const fresh = next.filter((t) => !before.has(chipKey(t)));
+  return gone.length === 1 && fresh.length === 1 ? { from: gone[0]!, to: fresh[0]! } : null;
+}
+
+/** The chip keys each stage holds right now, read the same way `deriveJourney` reads the stages (so a mark is kept exactly when its step shows). */
+function liveSteps(c: Pick<CaseRecord, 'steps' | 'specialty'>, sp: Pick<Specialty, 'steps'>, j: CaseJourney | undefined): Map<string, Set<string>> {
+  return new Map(naturalStages(c, sp, j, (n) => `#${n}`).map((s) => [s.id, new Set(s.tags.map((t) => chipKey(t.text)))]));
+}
+
+/** Drop the status of steps that are not there any more (a removed chip, a removed stage). Returns undefined when nothing is left. */
+export function pruneMarks(c: Pick<CaseRecord, 'steps' | 'journey' | 'specialty'>, sp: Pick<Specialty, 'steps'>): CaseJourney | undefined {
+  const j = parseJourney(c.journey);
+  if (!j) return undefined;
+  const live = liveSteps(c, sp, j);
+  if (j.marks) {
+    const marks: NonNullable<CaseJourney['marks']> = {};
+    for (const [k, v] of Object.entries(j.marks)) {
+      const cut = k.indexOf('|');
+      if (cut > 0 && live.get(k.slice(0, cut))?.has(k.slice(cut + 1))) marks[k] = v;
+    }
+    if (Object.keys(marks).length) j.marks = marks;
+    else delete j.marks;
+  }
+  return isEmptyJourney(j) ? undefined : j;
+}
+
+export interface AddStageOptions {
+  /** The stage title (default: the specialty's English name). The screen passes the name in the language the dentist uses. */
+  title?: string;
+  /** Used for the new id (tests). */
+  newId?: () => string;
+}
+
+/**
+ * Add a stage taken from another specialty, at the end. It starts with NO steps: that specialty's phase presets are only suggestions
+ * the dentist taps in. `x:` + a random 12-character id can never equal a phase id (`p:<slot>`).
+ */
+export function addStage(j: CaseJourney | undefined, specialty: Pick<Specialty, 'id' | 'name'>, opts: AddStageOptions = {}): CaseJourney {
+  const d = draft(j);
+  const id = `x:${(opts.newId ?? (() => uid(12)))()}`;
+  d.added = [...(d.added ?? []), { id, specialty: specialty.id, title: (opts.title ?? specialty.name).slice(0, 80), steps: [] }];
+  return d;
+}
+
+/** The id of the stage added last (what the screen scrolls to after "Add stage"). */
+export const lastAddedId = (j: CaseJourney | undefined): string | null => j?.added?.[j.added.length - 1]?.id ?? null;
+
+/** Remove a stage the dentist added, with its status and settings. A phase of the specialty cannot be removed (it belongs to the template). */
+export function removeStage(j: CaseJourney | undefined, stageId: string): CaseJourney {
+  const d = draft(j);
+  if (!d.added?.some((a) => a.id === stageId)) return d;
+  d.added = d.added.filter((a) => a.id !== stageId);
+  if (!d.added.length) delete d.added;
+  if (d.order) {
+    d.order = d.order.filter((x) => x !== stageId);
+    if (!d.order.length) delete d.order;
+  }
+  if (d.stages?.[stageId]) {
+    const { [stageId]: _gone, ...rest } = d.stages;
+    if (Object.keys(rest).length) d.stages = rest;
+    else delete d.stages;
+  }
+  if (d.marks) {
+    const marks = Object.fromEntries(Object.entries(d.marks).filter(([k]) => !k.startsWith(`${stageId}|`)));
+    if (Object.keys(marks).length) d.marks = marks;
+    else delete d.marks;
+  }
+  return d;
+}
+
+/** Move a stage one place earlier (-1) or later (1). `ids` is the order on screen now (`view.stages.map((s) => s.id)`); the result is the full `order`. */
+export function moveStage(j: CaseJourney | undefined, ids: readonly string[], stageId: string, by: -1 | 1): CaseJourney {
+  const d = draft(j);
+  const at = ids.indexOf(stageId);
+  const to = at + by;
+  if (at < 0 || to < 0 || to >= ids.length) return d;
+  const next = [...ids];
+  next.splice(to, 0, next.splice(at, 1)[0]!);
+  d.order = next;
+  return d;
+}
+
+function setStage(j: CaseJourney | undefined, stageId: string, patch: { owner?: string; note?: string }): CaseJourney {
+  const d = draft(j);
+  const cur = { ...(d.stages?.[stageId] ?? {}), ...patch };
+  const clean = { ...(cur.owner?.trim() ? { owner: cur.owner } : {}), ...(cur.note?.trim() ? { note: cur.note } : {}) };
+  const stages = { ...(d.stages ?? {}) };
+  if (Object.keys(clean).length) stages[stageId] = clean;
+  else delete stages[stageId];
+  if (Object.keys(stages).length) d.stages = stages;
+  else delete d.stages;
+  return d;
+}
+
+/** Who is responsible for a stage (any text; empty = me). Kept as typed, at most 60 characters. */
+export const setOwner = (j: CaseJourney | undefined, stageId: string, owner: string): CaseJourney => setStage(j, stageId, { owner: owner.slice(0, OWNER_MAX) });
+/** A one-line note on a stage, at most 140 characters. */
+export const setNote = (j: CaseJourney | undefined, stageId: string, note: string): CaseJourney => setStage(j, stageId, { note: note.replace(/[\r\n]+/g, ' ').slice(0, NOTE_MAX) });
+
+/** The next visit (YYYY-MM-DD); null, an empty text or anything that is not a date clears it. */
+export function setNextVisit(j: CaseJourney | undefined, date: string | null): CaseJourney {
+  const d = draft(j);
+  if (date && DATE_RE.test(date)) d.nextVisit = date;
+  else delete d.nextVisit;
+  return d;
+}
+
+/** Replace the steps of an added stage. */
+export function setAddedSteps(j: CaseJourney | undefined, stageId: string, steps: Tag[]): CaseJourney {
+  const d = draft(j);
+  d.added = d.added?.map((a) => (a.id === stageId ? { ...a, steps: steps.map((s) => ({ text: s.text, hl: !!s.hl })) } : a));
+  return d;
+}
+
+/* ------------------------------ the other doors ------------------------------ */
+
+/**
+ * "Change specialty": the case's own phases go (their chips are cleared by the caller), so the phase status and phase settings go too
+ * (`p:` entries, and the display order). The stages the dentist ADDED belong to other specialties, not to the old one: they stay,
+ * with their steps, status and owners, and so does the next visit.
+ */
+export function journeyForNewSpecialty(j: CaseJourney | undefined): CaseJourney | undefined {
+  const d = parseJourney(j);
+  if (!d) return undefined;
+  const keep = (id: string) => !id.startsWith('p:');
+  // The new specialty brings its own phases, which come first; the added stages keep their relative order (they are listed in `added`).
+  delete d.order;
+  if (d.stages) d.stages = Object.fromEntries(Object.entries(d.stages).filter(([id]) => keep(id)));
+  if (d.stages && !Object.keys(d.stages).length) delete d.stages;
+  if (d.marks) d.marks = Object.fromEntries(Object.entries(d.marks).filter(([k]) => keep(k)));
+  if (d.marks && !Object.keys(d.marks).length) delete d.marks;
+  return isEmptyJourney(d) ? undefined : d;
+}
+
+/**
+ * A copy of a case (a plain duplicate or "use as template") is a NEW case: nothing has happened in it yet. It keeps the plan (the added
+ * stages with their steps, the order, owners and notes), and loses what describes the real patient's progress: every status and date,
+ * and the next visit. One rule for both doors, because the journey holds no patient identity (names and photos are handled by the copy).
+ */
+export function journeyForCopy(j: CaseJourney | undefined): CaseJourney | undefined {
+  const d = parseJourney(j);
+  if (!d) return undefined;
+  delete d.marks;
+  delete d.nextVisit;
+  return isEmptyJourney(d) ? undefined : d;
+}
+
+/* ------------------------------ dates ------------------------------ */
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** A moment as the YYYY-MM-DD an `<input type="date">` uses, in the device's own calendar day. */
+export const toDateInput = (ms: number): string => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+/** A YYYY-MM-DD as a moment (noon that day, so no time zone can move it to another day); null when it is not a real date. */
+export function fromDateInput(s: string): number | null {
+  const m = DATE_RE.test(s) ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(s) : null;
+  if (!m) return null;
+  const [y, mo, da] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(y, mo - 1, da, 12);
+  return d.getFullYear() === y && d.getMonth() === mo - 1 && d.getDate() === da ? d.getTime() : null;
+}

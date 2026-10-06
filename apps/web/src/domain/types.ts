@@ -80,6 +80,25 @@ export interface CaseCharge {
   photoHashes: string[];
 }
 
+/**
+ * The treatment journey of a case: ordered STAGES with a status on each step. It only ADDS to what the case already holds: the chips of the
+ * case's own phases stay in `CaseRecord.steps` (so an older app version keeps working and a merge never loses them). A case without this
+ * field is simply "every step planned". Everything reads it through `deriveJourney` (features/cases/journey.ts).
+ */
+export interface CaseJourney {
+  v: 1;
+  /** Stage ids in display order; a stage missing from it is appended in its natural order. */
+  order?: string[];
+  /** Per stage (id `p:<slot>` for a phase of the case's specialty, `x:<id>` for an added stage). */
+  stages?: Record<string, { owner?: string; note?: string }>;
+  /** Step status, keyed `<stageId>|<chipKey(text)>`. A step with no entry is "planned". */
+  marks?: Record<string, { s: 'done' | 'skipped'; /** ms, for done */ at?: number }>;
+  /** Stages added from another specialty: their steps live here (the case's own phases stay in `steps`). */
+  added?: Array<{ id: string; specialty: string; title: string; steps: Tag[] }>;
+  /** Next visit, YYYY-MM-DD (typed by the dentist; shown later on the patient page). */
+  nextVisit?: string;
+}
+
 export interface CaseRecord {
   id: string;
   specialty: SpecialtyId;
@@ -92,6 +111,8 @@ export interface CaseRecord {
   problem: Record<string, Tag[]>;
   /** Treatment phases, keyed by phase index ("0".."2"). */
   steps: Record<string, Tag[]>;
+  /** The treatment journey on top of `steps` (stage owners, step status, added stages). Missing = nothing marked yet. */
+  journey?: CaseJourney;
   plan: PlanRow[];
   /** Rationale per plan value, keyed by justifyKey(label, value). */
   justify: Record<string, string>;

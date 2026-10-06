@@ -1,0 +1,390 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import type { CaseJourney, CaseRecord } from '@/domain/types';
+import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
+import { CHIP_ALIASES } from '@/lib/chipAlias';
+import {
+  addStage, carryRename, cycleMark, deriveJourney, fromDateInput, isEmptyJourney, journeyForCopy, journeyForNewSpecialty, lastAddedId, markKey, moveStage, parseJourney,
+  pruneMarks, removeStage, renamedChip, setAddedSteps, setDoneDate, setNextVisit, setNote, setOwner, stageSettings, toDateInput, writeJourney,
+} from './journey';
+
+const sp = BUILT_IN_SPECIALTIES.ortho!;
+const tag = (text: string, hl = false) => ({ text, hl });
+const caseWith = (steps: CaseRecord['steps'], journey?: CaseJourney): CaseRecord => ({ specialty: 'ortho', steps, ...(journey ? { journey } : {}) }) as CaseRecord;
+const base = caseWith({ '0': [tag('Extractions'), tag('Bond upper')], '1': [tag('Space closure')], '2': [tag('Debond'), tag('Deliver retainers', true)] });
+
+describe('deriveJourney: an old case (no journey) is every step planned', () => {
+  const v = deriveJourney(base, sp);
+  it('has the three phases of the specialty as the first stages, in order', () => {
+    expect(v.stages.map((s) => s.id)).toEqual(['p:0', 'p:1', 'p:2']);
+    expect(v.stages.map((s) => s.title)).toEqual(['Initial', 'In progress', 'Finishing']);
+    expect(v.stages.every((s) => s.kind === 'phase' && s.specialty === 'ortho' && s.owner === null && s.note === '')).toBe(true);
+  });
+  it('plans every step, keeps the highlight, and starts at the first stage', () => {
+    expect(v.stages[0]!.steps).toEqual([
+      { key: 'extractions', text: 'Extractions', hl: false, status: 'planned', doneAt: null },
+      { key: 'bond upper', text: 'Bond upper', hl: false, status: 'planned', doneAt: null },
+    ]);
+    expect(v.stages[2]!.steps[1]!.hl).toBe(true);
+    expect(v.stages.map((s) => s.state)).toEqual(['current', 'todo', 'todo']);
+    expect(v).toMatchObject({ done: 0, total: 3, stepsDone: 0, stepsSkipped: 0, stepsTotal: 5, complete: false, started: false, nextVisit: null });
+    expect(v.next).toEqual({ stageId: 'p:0', stageTitle: 'Initial', owner: null, text: 'Extractions' });
+  });
+  it('a case with no chips at all has empty stages, nothing next, and is not complete', () => {
+    const e = deriveJourney(caseWith({}), sp);
+    expect(e.stages.map((s) => s.state)).toEqual(['empty', 'empty', 'empty']);
+    expect(e).toMatchObject({ next: null, done: 0, total: 0, stepsTotal: 0, complete: false, started: false });
+  });
+  it('does not change the case it reads', () => {
+    const before = JSON.stringify(base);
+    deriveJourney(base, sp);
+    expect(JSON.stringify(base)).toBe(before);
+  });
+});
+
+describe('marks, cycling and dates', () => {
+  it('a tap cycles planned -> done (dated) -> skipped -> planned', () => {
+    let j: CaseJourney | undefined;
+    j = cycleMark(j, 'p:0', 'Extractions', 1000);
+    expect(j.marks).toEqual({ 'p:0|extractions': { s: 'done', at: 1000 } });
+    j = cycleMark(j, 'p:0', 'Extractions', 2000);
+    expect(j.marks).toEqual({ 'p:0|extractions': { s: 'skipped' } });
+    j = cycleMark(j, 'p:0', 'Extractions', 3000);
+    expect(j.marks).toBeUndefined();
+    expect(isEmptyJourney(j)).toBe(true);
+  });
+  it('never changes the journey it was given', () => {
+    const j: CaseJourney = { v: 1, marks: { 'p:0|extractions': { s: 'done', at: 5 } } };
+    const copy = JSON.stringify(j);
+    cycleMark(j, 'p:0', 'Extractions');
+    setDoneDate(j, 'p:0', 'Extractions', 9);
+    setOwner(j, 'p:0', 'Dr Sara');
+    expect(JSON.stringify(j)).toBe(copy);
+  });
+  it('shows the status and the date of a step, and counts a skipped step as settled', () => {
+    let j = cycleMark(undefined, 'p:0', 'Extractions', 111);
+    j = cycleMark(cycleMark(j, 'p:0', 'Bond upper', 5), 'p:0', 'Bond upper', 6); // done then skipped
+    const v = deriveJourney(caseWith(base.steps, j), sp);
+    expect(v.stages[0]!.steps.map((s) => [s.status, s.doneAt])).toEqual([['done', 111], ['skipped', null]]);
+    expect(v.stages[0]).toMatchObject({ done: 2, total: 2, skipped: 1, state: 'done' });
+    expect(v.stages.map((s) => s.state)).toEqual(['done', 'current', 'todo']);
+    expect(v).toMatchObject({ done: 1, total: 3, stepsDone: 2, stepsSkipped: 1, stepsTotal: 5, started: true, complete: false });
+    expect(v.next).toEqual({ stageId: 'p:1', stageTitle: 'In progress', owner: null, text: 'Space closure' });
+  });
+  it('the date of a done step can be changed, and only a done step has one', () => {
+    let j = cycleMark(undefined, 'p:0', 'Extractions', 100);
+    j = setDoneDate(j, 'p:0', 'Extractions', 777);
+    expect(j.marks!['p:0|extractions']).toEqual({ s: 'done', at: 777 });
+    const planned = setDoneDate(undefined, 'p:0', 'Extractions', 777);
+    expect(planned.marks).toBeUndefined();
+    const skipped = setDoneDate(cycleMark(cycleMark(undefined, 'p:0', 'Debond', 1), 'p:0', 'Debond', 2), 'p:0', 'Debond', 777);
+    expect(skipped.marks!['p:0|debond']).toEqual({ s: 'skipped' });
+  });
+  it('identifies a step by its chip key: case does not matter', () => {
+    const j = cycleMark(undefined, 'p:0', '  EXTRACTIONS ', 5);
+    expect(deriveJourney(caseWith(base.steps, j), sp).stages[0]!.steps[0]!.status).toBe('done');
+    expect(markKey('p:0', 'Extractions')).toBe('p:0|extractions');
+  });
+  it('the same step text in two stages has two statuses', () => {
+    const c = caseWith({ '0': [tag('Review')], '1': [tag('Review')] }, cycleMark(undefined, 'p:1', 'Review', 5));
+    expect(deriveJourney(c, sp).stages.map((s) => s.steps[0]?.status)).toEqual(['planned', 'done', undefined]);
+  });
+  it('reads a renamed chip (the alias table) as the same step', () => {
+    const [old, now] = Object.entries(CHIP_ALIASES)[0]!;
+    const j = cycleMark(undefined, 'p:0', now, 5);
+    const v = deriveJourney(caseWith({ '0': [tag(old)] }, j), sp);
+    expect(v.stages[0]!.steps[0]!.status).toBe('done');
+  });
+});
+
+describe('rename carries the status, a removed chip loses it', () => {
+  it('the mark and its date move to the new wording', () => {
+    const j = carryRename(cycleMark(undefined, 'p:0', 'Extractions', 42), 'p:0', 'Extractions', 'Extract 14 and 24');
+    expect(j.marks).toEqual({ 'p:0|extract 14 and 24': { s: 'done', at: 42 } });
+  });
+  it('a rename that only changes the case, or of a step with no mark, changes nothing', () => {
+    const j = cycleMark(undefined, 'p:0', 'Extractions', 42);
+    expect(carryRename(j, 'p:0', 'Extractions', 'EXTRACTIONS')).toEqual(j);
+    expect(carryRename(j, 'p:0', 'Debond', 'Debond all')).toEqual(j);
+  });
+  it('a rename onto a wording that already has a status keeps that status', () => {
+    let j = cycleMark(undefined, 'p:0', 'A', 1);
+    j = cycleMark(cycleMark(j, 'p:0', 'B', 2), 'p:0', 'B', 3); // B skipped
+    expect(carryRename(j, 'p:0', 'A', 'B').marks).toEqual({ 'p:0|b': { s: 'skipped' } });
+  });
+  it('spots exactly one chip replaced by another as a rename, and nothing else', () => {
+    expect(renamedChip(['a', 'b'], ['a', 'c'])).toEqual({ from: 'b', to: 'c' });
+    expect(renamedChip(['a', 'b'], ['b', 'a'])).toBeNull(); // reorder
+    expect(renamedChip(['a', 'b'], ['a'])).toBeNull(); // removed
+    expect(renamedChip(['a'], ['a', 'b'])).toBeNull(); // added
+    expect(renamedChip(['a', 'b'], ['A', 'b'])).toBeNull(); // only the case
+    expect(renamedChip(['a', 'b'], ['c', 'd'])).toBeNull(); // two at once
+  });
+  it('pruneMarks drops the status of a chip that was removed, and only that', () => {
+    let j = cycleMark(cycleMark(undefined, 'p:0', 'Extractions', 1), 'p:0', 'Bond upper', 2);
+    j = setOwner(j, 'p:0', 'Dr Sara');
+    const c = caseWith({ '0': [tag('Bond upper')] }, j);
+    const pruned = pruneMarks(c, sp)!;
+    expect(Object.keys(pruned.marks!)).toEqual(['p:0|bond upper']);
+    expect(pruned.stages).toEqual({ 'p:0': { owner: 'Dr Sara' } });
+  });
+  it('pruneMarks returns undefined when nothing is left, and for a case with no journey', () => {
+    const c = caseWith({ '0': [] }, cycleMark(undefined, 'p:0', 'Gone', 1));
+    expect(pruneMarks(c, sp)).toBeUndefined();
+    expect(pruneMarks(base, sp)).toBeUndefined();
+  });
+  it('pruneMarks keeps the status of a chip in a phase the template lost, and in an added stage', () => {
+    let j = addStage(undefined, BUILT_IN_SPECIALTIES.implant!, { newId: () => 'abc' });
+    j = setAddedSteps(j, 'x:abc', [tag('Place implant')]);
+    j = cycleMark(cycleMark(j, 'x:abc', 'Place implant', 1), 'p:7', 'Old step', 2);
+    const c = caseWith({ '7': [tag('Old step')] }, j);
+    expect(Object.keys(pruneMarks(c, sp)!.marks!).sort()).toEqual(['p:7|old step', 'x:abc|place implant']);
+  });
+});
+
+describe('a template that lost a column', () => {
+  const lost = caseWith({ '0': [tag('A')], '5': [tag('Kept chip')], '9': [] });
+  it('still shows the chips of a slot the template no longer has, after the known phases', () => {
+    const v = deriveJourney(lost, sp, { untitled: (n) => `Stage ${n}` });
+    expect(v.stages.map((s) => s.id)).toEqual(['p:0', 'p:1', 'p:2', 'p:5']);
+    expect(v.stages[3]).toMatchObject({ title: 'Stage 4', kind: 'phase', state: 'todo' });
+    expect(v.stages[3]!.steps[0]!.text).toBe('Kept chip');
+  });
+  it('a lost phase with no chips is not shown', () => {
+    expect(deriveJourney(lost, sp).stages.some((s) => s.id === 'p:9')).toBe(false);
+  });
+  it('uses the slot of a template column, not its position', () => {
+    const custom = { steps: [{ label: 'Second', presets: [], slot: 7 }, { label: 'First', presets: [], slot: 3 }] };
+    const v = deriveJourney(caseWith({ '7': [tag('x')], '3': [tag('y')] }), custom);
+    expect(v.stages.map((s) => [s.id, s.title])).toEqual([['p:7', 'Second'], ['p:3', 'First']]);
+  });
+});
+
+describe('added stages', () => {
+  const implant = BUILT_IN_SPECIALTIES.implant!;
+  it('starts empty, with the specialty name as title, an x: id that cannot be a slot, and the journey it was given untouched', () => {
+    const j = addStage(undefined, implant);
+    const added = j.added![0]!;
+    expect(added).toMatchObject({ specialty: 'implant', title: implant.name, steps: [] });
+    expect(added.id).toMatch(/^x:[a-z0-9]{12}$/);
+    expect(lastAddedId(j)).toBe(added.id);
+    expect(addStage(undefined, implant).added![0]!.id).not.toBe(added.id);
+    expect(addStage(j, implant).added).toHaveLength(2);
+    expect(j.added).toHaveLength(1);
+  });
+  it('can take a title in the language of the dentist', () => {
+    expect(addStage(undefined, implant, { title: 'زراعة الأسنان' }).added![0]!.title).toBe('زراعة الأسنان');
+  });
+  it('appears after the phases, has its own steps and counts as started', () => {
+    let j = addStage(undefined, implant, { newId: () => 'q1' });
+    j = setAddedSteps(j, 'x:q1', [tag('Place implant'), tag('Healing', true)]);
+    const v = deriveJourney(caseWith(base.steps, j), sp);
+    expect(v.stages.map((s) => s.id)).toEqual(['p:0', 'p:1', 'p:2', 'x:q1']);
+    expect(v.stages[3]).toMatchObject({ kind: 'added', specialty: 'implant', state: 'todo', total: 2 });
+    expect(v).toMatchObject({ total: 4, stepsTotal: 7, started: true });
+  });
+  it('an added stage with no steps yet is "empty" and not counted in the totals', () => {
+    const v = deriveJourney(caseWith(base.steps, addStage(undefined, implant)), sp);
+    expect(v.stages[3]!.state).toBe('empty');
+    expect(v.total).toBe(3);
+    expect(v.started).toBe(true);
+  });
+  it('a case whose phases are all empty can still run on the added stage', () => {
+    let j = addStage(undefined, implant, { newId: () => 'z' });
+    j = setAddedSteps(j, 'x:z', [tag('Place implant')]);
+    const v = deriveJourney(caseWith({}, j), sp);
+    expect(v.stages.map((s) => s.state)).toEqual(['empty', 'empty', 'empty', 'current']);
+    expect(v.next).toMatchObject({ stageId: 'x:z', text: 'Place implant' });
+  });
+  it('can be removed with its status, settings and place in the order; a phase cannot', () => {
+    let j = addStage(undefined, implant, { newId: () => 'k' });
+    j = setAddedSteps(j, 'x:k', [tag('Place implant')]);
+    j = setOwner(setNote(cycleMark(j, 'x:k', 'Place implant', 1), 'x:k', 'n'), 'x:k', 'Dr Omar');
+    j = moveStage(j, ['p:0', 'p:1', 'p:2', 'x:k'], 'x:k', -1);
+    const removed = removeStage(j, 'x:k');
+    expect(removed.added).toBeUndefined();
+    expect(removed.marks).toBeUndefined();
+    expect(removed.stages).toBeUndefined();
+    expect(removed.order).toEqual(['p:0', 'p:1', 'p:2']);
+    const phase = setOwner(undefined, 'p:0', 'Dr Sara');
+    expect(removeStage(phase, 'p:0')).toEqual(phase);
+  });
+});
+
+describe('order and moving', () => {
+  const ids = ['p:0', 'p:1', 'p:2'];
+  it('moves a stage up or down and writes the whole order', () => {
+    const j = moveStage(undefined, ids, 'p:2', -1);
+    expect(j.order).toEqual(['p:0', 'p:2', 'p:1']);
+    expect(deriveJourney(caseWith(base.steps, j), sp).stages.map((s) => s.id)).toEqual(['p:0', 'p:2', 'p:1']);
+    expect(moveStage(j, ['p:0', 'p:2', 'p:1'], 'p:0', 1).order).toEqual(['p:2', 'p:0', 'p:1']);
+  });
+  it('does nothing at the ends or for an unknown stage', () => {
+    expect(moveStage(undefined, ids, 'p:0', -1).order).toBeUndefined();
+    expect(moveStage(undefined, ids, 'p:2', 1).order).toBeUndefined();
+    expect(moveStage(undefined, ids, 'p:9', 1).order).toBeUndefined();
+  });
+  it('a stage missing from the order is appended in its natural order, and a stale id is ignored', () => {
+    const j: CaseJourney = { v: 1, order: ['p:2', 'gone', 'p:0'] };
+    expect(deriveJourney(caseWith(base.steps, j), sp).stages.map((s) => s.id)).toEqual(['p:2', 'p:0', 'p:1']);
+  });
+  it('the current stage and the next step follow the displayed order', () => {
+    const v = deriveJourney(caseWith(base.steps, { v: 1, order: ['p:2', 'p:0', 'p:1'] }), sp);
+    expect(v.stages.map((s) => s.state)).toEqual(['current', 'todo', 'todo']);
+    expect(v.next).toMatchObject({ stageId: 'p:2', text: 'Debond' });
+  });
+});
+
+describe('states, next and complete', () => {
+  const done = (j: CaseJourney | undefined, stage: string, text: string) => cycleMark(j, stage, text, 1);
+  it('an empty stage in the middle is skipped over: the next stage with steps is current', () => {
+    const c = caseWith({ '0': [tag('A')], '2': [tag('C')] });
+    expect(deriveJourney(c, sp).stages.map((s) => s.state)).toEqual(['current', 'empty', 'todo']);
+    expect(deriveJourney(caseWith(c.steps, done(undefined, 'p:0', 'A')), sp).stages.map((s) => s.state)).toEqual(['done', 'empty', 'current']);
+  });
+  it('is complete only when every step is settled, and then has nothing next', () => {
+    let j: CaseJourney | undefined;
+    for (const [stage, texts] of [['p:0', ['Extractions', 'Bond upper']], ['p:1', ['Space closure']], ['p:2', ['Debond']]] as const) for (const t of texts) j = done(j, stage, t);
+    const almost = deriveJourney(caseWith(base.steps, j), sp);
+    expect(almost.complete).toBe(false);
+    expect(almost.next).toMatchObject({ text: 'Deliver retainers' });
+    const all = deriveJourney(caseWith(base.steps, done(j, 'p:2', 'Deliver retainers')), sp);
+    expect(all).toMatchObject({ complete: true, next: null, done: 3, total: 3, stepsDone: 5 });
+    expect(all.stages.map((s) => s.state)).toEqual(['done', 'done', 'done']);
+  });
+  it('adding a chip to a finished journey makes it unfinished again', () => {
+    let j: CaseJourney | undefined;
+    for (const t of ['Extractions', 'Bond upper']) j = done(j, 'p:0', t);
+    const c = caseWith({ '0': [tag('Extractions'), tag('Bond upper')] }, j);
+    expect(deriveJourney(c, sp).complete).toBe(true);
+    const more = caseWith({ '0': [tag('Extractions'), tag('Bond upper'), tag('New')] }, j);
+    expect(deriveJourney(more, sp)).toMatchObject({ complete: false, next: { text: 'New' } });
+  });
+  it('takes the owner of the current stage as the owner of the next step', () => {
+    const j = setOwner(undefined, 'p:0', '  Dr Sara ');
+    const v = deriveJourney(caseWith(base.steps, j), sp);
+    expect(v.stages[0]!.owner).toBe('Dr Sara');
+    expect(v.next!.owner).toBe('Dr Sara');
+  });
+});
+
+describe('owner, note and next visit', () => {
+  it('keeps the owner as typed (a trailing space is kept while typing), at most 60 characters, and clearing it removes it', () => {
+    expect(stageSettings(setOwner(undefined, 'p:0', 'Dr '), 'p:0').owner).toBe('Dr ');
+    expect(setOwner(undefined, 'p:0', 'x'.repeat(100)).stages!['p:0']!.owner).toHaveLength(60);
+    expect(isEmptyJourney(setOwner(setOwner(undefined, 'p:0', 'Dr'), 'p:0', ''))).toBe(true);
+    expect(isEmptyJourney(setOwner(undefined, 'p:0', '   '))).toBe(true);
+  });
+  it('keeps a one-line note of at most 140 characters', () => {
+    expect(setNote(undefined, 'p:1', 'a\nb').stages!['p:1']!.note).toBe('a b');
+    expect(setNote(undefined, 'p:1', 'x'.repeat(200)).stages!['p:1']!.note).toHaveLength(140);
+    const v = deriveJourney(caseWith(base.steps, setNote(undefined, 'p:1', ' after 6 weeks ')), sp);
+    expect(v.stages[1]!.note).toBe('after 6 weeks');
+  });
+  it('owner and note live side by side', () => {
+    const j = setNote(setOwner(undefined, 'p:0', 'Dr A'), 'p:0', 'n');
+    expect(j.stages).toEqual({ 'p:0': { owner: 'Dr A', note: 'n' } });
+    expect(setOwner(j, 'p:0', '').stages).toEqual({ 'p:0': { note: 'n' } });
+  });
+  it('takes a next visit as YYYY-MM-DD only, and null clears it', () => {
+    const j = setNextVisit(undefined, '2026-11-02');
+    expect(deriveJourney(caseWith(base.steps, j), sp).nextVisit).toBe('2026-11-02');
+    expect(setNextVisit(j, 'tomorrow').nextVisit).toBeUndefined();
+    expect(setNextVisit(j, null).nextVisit).toBeUndefined();
+    expect(setNextVisit(j, '').nextVisit).toBeUndefined();
+  });
+});
+
+describe('an untouched case keeps no journey', () => {
+  it('is empty for undefined, a bare v1 and a journey whose parts are all empty', () => {
+    expect(isEmptyJourney(undefined)).toBe(true);
+    expect(isEmptyJourney({ v: 1 })).toBe(true);
+    expect(isEmptyJourney({ v: 1, order: [], marks: {}, stages: {}, added: [] })).toBe(true);
+    expect(isEmptyJourney({ v: 1, nextVisit: '2026-01-01' })).toBe(false);
+  });
+  it('writeJourney sets the field, and removes it again when the journey becomes empty', () => {
+    const d = {} as Pick<CaseRecord, 'journey'>;
+    writeJourney(d, cycleMark(undefined, 'p:0', 'A', 1));
+    expect(d.journey).toBeDefined();
+    let j = cycleMark(d.journey, 'p:0', 'A', 2); // skipped
+    j = cycleMark(j, 'p:0', 'A', 3); // planned again
+    writeJourney(d, j);
+    expect('journey' in d).toBe(false);
+  });
+});
+
+describe('reading a damaged journey', () => {
+  it('ignores anything that is not a v1 journey object', () => {
+    for (const bad of [null, 'x', 5, [], { v: 2 }, {}, { v: '1' }]) {
+      expect(parseJourney(bad)).toBeUndefined();
+      expect(deriveJourney(caseWith(base.steps, bad as never), sp).started).toBe(false);
+    }
+  });
+  it('keeps the usable parts and drops the rest', () => {
+    const raw = {
+      v: 1,
+      order: ['p:1', 3, 'p:1', ''],
+      stages: { 'p:0': { owner: 'Dr A', note: 5 }, 'p:1': 'nope', 'p:2': { owner: '   ' } },
+      marks: { 'p:0|a': { s: 'done', at: 'soon' }, 'p:0|b': { s: 'maybe' }, 'p:0|c': { s: 'skipped' } },
+      added: [{ id: 'x:1', specialty: 'implant', title: 'Implant', steps: [{ text: 'A', hl: 1 }, { text: '' }, 'x'] }, { id: 'p:1', specialty: 'x' }, { id: 'x:1', specialty: 'dup' }, null],
+      nextVisit: '31/12/2026',
+    };
+    expect(parseJourney(raw)).toEqual({
+      v: 1,
+      order: ['p:1'],
+      stages: { 'p:0': { owner: 'Dr A' } },
+      marks: { 'p:0|a': { s: 'done' }, 'p:0|c': { s: 'skipped' } },
+      added: [{ id: 'x:1', specialty: 'implant', title: 'Implant', steps: [{ text: 'A', hl: false }] }],
+    });
+  });
+  it('a damaged journey cannot make deriveJourney throw', () => {
+    const c = caseWith(base.steps, { v: 1, marks: 7, added: 'x', stages: [] } as never);
+    expect(() => deriveJourney(c, sp)).not.toThrow();
+    expect(deriveJourney({ ...c, steps: { '0': 'oops' } } as never, sp).stages[0]!.total).toBe(0);
+  });
+});
+
+describe('the other doors', () => {
+  const implant = BUILT_IN_SPECIALTIES.implant!;
+  const rich = (() => {
+    let j = addStage(undefined, implant, { newId: () => 'a1' });
+    j = setAddedSteps(j, 'x:a1', [tag('Place implant')]);
+    j = cycleMark(cycleMark(j, 'x:a1', 'Place implant', 5), 'p:0', 'Extractions', 6);
+    j = setNextVisit(setNote(setOwner(setOwner(j, 'p:0', 'Dr Sara'), 'x:a1', 'Dr Omar'), 'p:0', 'note'), '2026-12-01');
+    return moveStage(j, ['p:0', 'p:1', 'p:2', 'x:a1'], 'x:a1', -1);
+  })();
+
+  it('change specialty drops the phase status and settings, and keeps the added stages with theirs, and the next visit', () => {
+    const j = journeyForNewSpecialty(rich)!;
+    expect(j.marks).toEqual({ 'x:a1|place implant': { s: 'done', at: 5 } });
+    expect(j.stages).toEqual({ 'x:a1': { owner: 'Dr Omar' } });
+    expect(j.order).toBeUndefined();
+    expect(j.added).toHaveLength(1);
+    expect(j.nextVisit).toBe('2026-12-01');
+  });
+  it('change specialty of a case with only phase marks leaves no journey', () => {
+    expect(journeyForNewSpecialty(cycleMark(undefined, 'p:0', 'A', 1))).toBeUndefined();
+    expect(journeyForNewSpecialty(undefined)).toBeUndefined();
+  });
+  it('a copy keeps the plan (added stages, order, owners, notes) but no status, no dates and no next visit', () => {
+    const j = journeyForCopy(rich)!;
+    expect(j.marks).toBeUndefined();
+    expect(j.nextVisit).toBeUndefined();
+    expect(j.added![0]!.steps).toEqual([{ text: 'Place implant', hl: false }]);
+    expect(j.stages).toEqual(rich.stages);
+    expect(j.order).toEqual(rich.order);
+    expect(journeyForCopy(cycleMark(setNextVisit(undefined, '2026-12-01'), 'p:0', 'A', 1))).toBeUndefined();
+    expect(journeyForCopy(undefined)).toBeUndefined();
+  });
+});
+
+describe('dates for the date input', () => {
+  it('round-trips a day in the device calendar, and refuses what is not a date', () => {
+    const ms = fromDateInput('2026-03-09')!;
+    expect(toDateInput(ms)).toBe('2026-03-09');
+    expect(new Date(ms).getHours()).toBe(12);
+    expect(fromDateInput('2026-02-31')).toBeNull();
+    expect(fromDateInput('09/03/2026')).toBeNull();
+    expect(fromDateInput('')).toBeNull();
+  });
+});

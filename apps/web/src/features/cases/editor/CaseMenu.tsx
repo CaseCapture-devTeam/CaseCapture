@@ -9,7 +9,8 @@ import { photoCategoriesFor, resolveKind } from '@/features/specialties/catalog'
 import { uid } from '@/lib/text';
 import { useRelativeTime } from '@/lib/hooks';
 import { duplicateGated } from '@/features/sync/gate';
-import { trackStatusChanged } from '@/features/sync/caseEvents';
+import { setCaseStatus } from '../status';
+import { journeyForNewSpecialty, writeJourney } from '../journey';
 import { listSnapshots, restoreCase, trashCase } from '../repo';
 import { Button, IconButton, Input, Segmented, cx } from '@/ui/primitives';
 import { Dialog, Menu, toast, type MenuItem } from '@/ui/overlays';
@@ -158,13 +159,6 @@ function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
   const c = useEditor((s) => s.c)!;
   const [tag, setTag] = useState('');
 
-  const setStatus = (status: CaseStatus) => {
-    if (status === c.status) return;
-    useEditor.getState().update((d) => {
-      d.status = status;
-    });
-    void trackStatusChanged(c, status);
-  };
   const addTag = () => {
     const v = tag.trim();
     if (!v) return;
@@ -183,7 +177,7 @@ function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
       <div className="flex flex-col gap-5 py-1">
         <div>
           <div className="mb-2 text-[13px] font-semibold text-ink-2">{t('editor.status')}</div>
-          <Segmented value={c.status} onChange={setStatus} options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} className="flex-wrap" />
+          <Segmented value={c.status} onChange={setCaseStatus} options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} className="flex-wrap" />
         </div>
         <div>
           <div className="mb-2 text-[13px] font-semibold text-ink-2">{t('editor.tags')}</div>
@@ -249,6 +243,8 @@ function SpecialtyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
       next.casetype = sp.caseTypes[0] ?? '';
       next.problem = {};
       next.steps = {};
+      // The phases are new, so the status and settings of the old ones go; the stages added from other specialties stay (see journeyForNewSpecialty).
+      writeJourney(next, journeyForNewSpecialty(cur.journey));
       next.findings = [];
       next.justify = {};
       next.widgets = {};

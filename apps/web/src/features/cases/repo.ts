@@ -6,6 +6,7 @@ import { newerCharge } from '@/domain/charge';
 import { trackCaseCreated, trackCaseDeleted, trackFeature } from '@/features/sync/caseEvents';
 import { exportKey } from '@/features/drive/bookkeeping';
 import { dropKept } from '@/features/export/kept';
+import { journeyForCopy, writeJourney } from './journey';
 
 export const DEFAULT_OUTPUT: OutputSettings = {
   formats: ['pptx'],
@@ -104,6 +105,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
     countedAt: null,
     charge: null,
   };
+  // A copy is a new case, so nothing is done in it yet: the journey keeps its plan (added stages, owners, notes) but no status, dates or next visit. Same rule for a plain duplicate and for "use as template".
+  writeJourney(copy, journeyForCopy(src.journey));
   if (asTemplate) {
     copy.patient = { name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' };
     copy.heroId = null;
