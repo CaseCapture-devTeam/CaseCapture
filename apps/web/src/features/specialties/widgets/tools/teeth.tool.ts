@@ -4,6 +4,7 @@
  */
 import { both, pick } from '../schema';
 import { hasToothData, parseToothChart, summarize, teethText } from '../teeth/model';
+import { treeFor } from '../teeth/options.store';
 import { toothChartSvg } from '../teeth/printSvg';
 import { langOf, type ClinicalTool, type WidgetDef } from '../tool';
 
@@ -16,14 +17,19 @@ const def: WidgetDef = {
   isFilled: hasToothData,
   toTable: (data, ctx) => {
     const lang = langOf(ctx);
-    const chart = parseToothChart(data);
+    const tree = treeFor(ctx.c);
+    const chart = parseToothChart(data, tree);
     return {
       head: [pick(TOOTH_HEAD.status, lang), pick(TOOTH_HEAD.teeth, lang)],
-      rows: summarize(chart).map((s) => [pick(s.short, lang), teethText(chart, s)]),
+      rows: summarize(chart, tree).map((s) => [pick(s.short, lang), teethText(chart, s)]),
       colW: [2.2, 3.8],
     };
   },
-  image: (data, lang) => (hasToothData(data) ? toothChartSvg(parseToothChart(data), lang) : null),
+  image: (data, lang, c) => {
+    if (!hasToothData(data)) return null;
+    const tree = treeFor(c);
+    return toothChartSvg(parseToothChart(data, tree), lang, tree);
+  },
 };
 
 export const tool: ClinicalTool = {

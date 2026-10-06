@@ -11,26 +11,29 @@ import { useTranslation } from 'react-i18next';
 import * as Popover from '@radix-ui/react-popover';
 import { ListChecks, Trash2, X } from 'lucide-react';
 import { useAccountPref } from '@/features/prefs/accountPref';
-import { Button, Input, Segmented, cx } from '@/ui/primitives';
+import { Button, Input, Segmented } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
+import type { ToothOptionTree } from '@casecapture/shared';
 import type { WidgetEditorProps } from './editors';
 import { pick, type Lang } from './schema';
+import { OptionPicker } from './teeth/OptionPicker';
 import { StatusSwatch, ToothGrid } from './teeth/ToothGrid';
 import {
   NOTE_MAX,
-  TOOTH_STATUSES,
   applyStatus,
   clearTooth,
+  findingsFor,
+  labelOf,
   parseToothChart,
+  pathOf,
   recordedTeeth,
   setNote,
-  statusDef,
   storedSystem,
   summarize,
   teethText,
   type ToothChartData,
-  type ToothStatusId,
 } from './teeth/model';
+import { useToothTree } from './teeth/options.store';
 import { NUMBERING_SYSTEMS, isPrimary, toothName, toothText, type Dentition, type NumberingSystem } from './teeth/numbering';
 
 /** The dentist's preferred numbering system: an account preference (kept on this device, the same on their other devices), read when a new chart starts. */
@@ -56,10 +59,12 @@ function useIsPhone(): boolean {
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
 
-/** The finding list for one tooth: toggle buttons, a short note for "other", a clear button. */
+/** The finding list for one tooth: the shared option picker (levels), a short note for "other", a clear button. */
 function StatusPicker({
   fdi,
   data,
+  tree,
+  specialty,
   lang,
   onToggle,
   onNote,
@@ -67,35 +72,29 @@ function StatusPicker({
 }: {
   fdi: string;
   data: ToothChartData;
+  tree: ToothOptionTree;
+  specialty: string;
   lang: Lang;
-  onToggle: (s: ToothStatusId) => void;
+  onToggle: (id: string) => void;
   onNote: (text: string) => void;
   onClear: () => void;
 }) {
   const { t } = useTranslation();
   const entry = data.teeth[fdi];
-  const has = (s: ToothStatusId) => !!entry?.status.includes(s);
+  const { main, more } = useMemo(() => findingsFor(specialty, tree), [specialty, tree]);
+  const marks = useMemo(() => ({ tree, labels: data.labels }), [tree, data.labels]);
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-1.5">
-        {TOOTH_STATUSES.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            aria-pressed={has(s.id)}
-            onClick={() => onToggle(s.id)}
-            className={cx(
-              'flex min-h-11 items-center gap-2 rounded-lg border px-2 py-1.5 text-start text-[13px] font-semibold outline-none transition-colors',
-              'focus-visible:ring-[3px] focus-visible:ring-accent/50',
-              has(s.id) ? 'border-accent bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink hover:bg-surface-2',
-            )}
-          >
-            <StatusSwatch status={s.id} className="h-8 w-5 shrink-0" />
-            <span className="min-w-0 leading-tight">{pick(s.label, lang)}</span>
-          </button>
-        ))}
-      </div>
-      {has('other') && (
+      <OptionPicker
+        nodes={tree.findings}
+        labels={data.labels}
+        lang={lang}
+        main={[...main, ...more]}
+        held={entry?.status ?? []}
+        onToggle={onToggle}
+        swatch={(id) => <StatusSwatch status={id} marks={marks} className="h-8 w-5 shrink-0" />}
+      />
+      {entry?.status.includes('other') && (
         <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink-2">
           {t('widgets.teeth.note')}
           <Input value={entry?.note ?? ''} maxLength={NOTE_MAX} placeholder={t('widgets.teeth.notePh')} onChange={(e) => onNote(e.target.value)} />
@@ -110,14 +109,15 @@ function StatusPicker({
   );
 }
 
-export function ToothChart({ value, onChange }: WidgetEditorProps<unknown>) {
+export function ToothChart({ value, onChange, specialty }: WidgetEditorProps<unknown>) {
   const { t, i18n } = useTranslation();
   const lang = toLang(i18n.language);
   const [pref, savePref] = useNumberingPreference();
   const phone = useIsPhone();
 
   const stored = storedSystem(value);
-  const parsed = useMemo(() => parseToothChart(value), [value]);
+  const tree = useToothTree(specialty);
+  const parsed = useMemo(() => parseToothChart(value, tree), [value, tree]);
   // A new chart has no system of its own yet: it shows the dentist's saved preference.
   const data: ToothChartData = useMemo(() => ({ ...parsed, system: stored ?? pref }), [parsed, stored, pref]);
 
@@ -132,10 +132,10 @@ export function ToothChart({ value, onChange }: WidgetEditorProps<unknown>) {
   const toothLabel = useCallback(
     (fdi: string) => {
       const n = data.system === 'FDI' ? fdi : `${toothText(fdi, data.system)} (FDI ${fdi})`;
-      const list = (data.teeth[fdi]?.status ?? []).map((s) => pick(statusDef(s).short, lang).toLocaleLowerCase(lang)).join(lang === 'ar' ? '، ' : ', ');
+      const list = (data.teeth[fdi]?.status ?? []).map((s) => pick(pathOf(tree, data.labels, s), lang).toLocaleLowerCase(lang)).join(lang === 'ar' ? '، ' : ', ');
       return list ? t('widgets.teeth.toothAriaWith', { n, list }) : t('widgets.teeth.toothAria', { n });
     },
-    [data, lang, t],
+    [data, tree, lang, t],
   );
 
   const onPick = (fdi: string, el: HTMLButtonElement) => {
@@ -167,15 +167,28 @@ export function ToothChart({ value, onChange }: WidgetEditorProps<unknown>) {
     commit({ ...data, dentition: d });
   };
 
-  const toggleOne = (fdi: string, s: ToothStatusId) => commit(applyStatus(data, [fdi], s, !data.teeth[fdi]?.status.includes(s)));
-  const applyToSelected = (s: ToothStatusId) => {
+  const toggleOne = (fdi: string, s: string) => commit(applyStatus(data, [fdi], s, !data.teeth[fdi]?.status.includes(s), tree));
+  const applyToSelected = (s: string) => {
     const teeth = [...selected];
     if (!teeth.length) return;
     const everyHas = teeth.every((f) => data.teeth[f]?.status.includes(s));
-    commit(applyStatus(data, teeth, s, !everyHas));
+    commit(applyStatus(data, teeth, s, !everyHas, tree));
   };
+  /** The options EVERY selected tooth holds (what the "apply to the selected teeth" panel shows as pressed). */
+  const heldByAll = useMemo(() => {
+    const list = [...selected];
+    if (!list.length) return [];
+    return (data.teeth[list[0]]?.status ?? []).filter((id) => list.every((f) => data.teeth[f]?.status.includes(id)));
+  }, [selected, data]);
 
-  const summary = useMemo(() => summarize(data), [data]);
+  const marks = useMemo(() => ({ tree, labels: data.labels }), [tree, data.labels]);
+  const summary = useMemo(() => summarize(data, tree), [data, tree]);
+  const { main: mainRoots, more: moreRoots } = useMemo(() => findingsFor(specialty, tree), [specialty, tree]);
+  /** The key of the legend: every offered root (a retired one only while the chart uses it), then the branches the chart uses. */
+  const legendIds = useMemo(() => {
+    const roots = [...mainRoots, ...moreRoots].filter((id) => !tree.findings.find((n) => n.id === id)?.retired || summary.some((s) => s.root === id));
+    return [...roots, ...summary.filter((s) => s.status !== s.root).map((s) => s.status)];
+  }, [summary, tree, mainRoots, moreRoots]);
   const anyData = recordedTeeth(data).length > 0;
 
   const clearAll = async () => {
@@ -191,6 +204,8 @@ export function ToothChart({ value, onChange }: WidgetEditorProps<unknown>) {
     <StatusPicker
       fdi={active}
       data={data}
+      tree={tree}
+      specialty={specialty}
       lang={lang}
       onToggle={(s) => toggleOne(active, s)}
       onNote={(text) => commit(setNote(data, active, text))}
@@ -244,6 +259,7 @@ export function ToothChart({ value, onChange }: WidgetEditorProps<unknown>) {
             dentition={data.dentition}
             system={data.system}
             statusOf={(f) => data.teeth[f]?.status ?? []}
+            marks={marks}
             selected={multi ? selected : active ? new Set([active]) : undefined}
             pressable={multi}
             label={toothLabel}
@@ -277,27 +293,18 @@ export function ToothChart({ value, onChange }: WidgetEditorProps<unknown>) {
               </Button>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4" role="group" aria-label={t('widgets.teeth.applyTo')}>
-            {TOOTH_STATUSES.map((s) => {
-              const all = selected.size > 0 && [...selected].every((f) => data.teeth[f]?.status.includes(s.id));
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  disabled={!selected.size}
-                  aria-pressed={all}
-                  onClick={() => applyToSelected(s.id)}
-                  className={cx(
-                    'flex min-h-11 items-center gap-2 rounded-lg border px-2 py-1.5 text-start text-[13px] font-semibold outline-none transition-colors disabled:opacity-45',
-                    'focus-visible:ring-[3px] focus-visible:ring-accent/50',
-                    all ? 'border-accent bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink hover:bg-surface-2',
-                  )}
-                >
-                  <StatusSwatch status={s.id} className="h-8 w-5 shrink-0" />
-                  <span className="min-w-0 leading-tight">{pick(s.label, lang)}</span>
-                </button>
-              );
-            })}
+          <div role="group" aria-label={t('widgets.teeth.applyTo')}>
+            <OptionPicker
+              nodes={tree.findings}
+              labels={data.labels}
+              lang={lang}
+              main={[...mainRoots, ...moreRoots]}
+              held={heldByAll}
+              disabled={!selected.size}
+              onToggle={applyToSelected}
+              columns="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
+              swatch={(id) => <StatusSwatch status={id} marks={marks} className="h-8 w-5 shrink-0" />}
+            />
           </div>
         </div>
       )}
@@ -307,10 +314,10 @@ export function ToothChart({ value, onChange }: WidgetEditorProps<unknown>) {
         <div>
           <h4 className="mb-2 text-[13px] font-bold text-ink-2">{t('widgets.teeth.legend')}</h4>
           <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3">
-            {TOOTH_STATUSES.map((s) => (
-              <li key={s.id} className="flex items-center gap-2 text-[12.5px] text-ink-2">
-                <StatusSwatch status={s.id} className="h-9 w-[22px] shrink-0" />
-                <span className="leading-tight">{pick(s.label, lang)}</span>
+            {legendIds.map((id) => (
+              <li key={id} className="flex items-center gap-2 text-[12.5px] text-ink-2">
+                <StatusSwatch status={id} marks={marks} className="h-9 w-[22px] shrink-0" />
+                <span className="leading-tight">{pick(id.includes('.') ? pathOf(tree, data.labels, id) : labelOf(tree, data.labels, id), lang)}</span>
               </li>
             ))}
           </ul>
@@ -327,7 +334,7 @@ export function ToothChart({ value, onChange }: WidgetEditorProps<unknown>) {
           {summary.length ? (
             <ul className="flex flex-col gap-1 text-[13.5px] text-ink" aria-live="polite">
               {summary.map((s) => (
-                <li key={s.status} className="flex gap-2">
+                <li key={s.status} className="flex gap-2" data-status={s.status}>
                   <span className="shrink-0 font-semibold">{pick(s.short, lang)}:</span>
                   <span dir="ltr" className="min-w-0 text-ink-2">
                     {teethText(data, s)}

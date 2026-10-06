@@ -1,73 +1,34 @@
-/** Tooth chart data: the fixed status list, the stored shape (always by FDI number) and tolerant reading of it. */
-import { both, pick, type L10n, type Lang } from '../schema';
-import {
-  DENTITIONS,
-  NUMBERING_SYSTEMS,
-  compareFdi,
-  dentitionNeeded,
-  isValidFdi,
-  toothText,
-  type Dentition,
-  type NumberingSystem,
-} from './numbering';
-
-export const TOOTH_STATUS_IDS = [
-  'missing',
-  'caries',
-  'restoration',
-  'rct',
-  'crown',
-  'abutment',
-  'pontic',
-  'implant',
-  'impacted',
-  'extraction',
-  'mobile',
-  'fractured',
-  'other',
-] as const;
-export type ToothStatusId = (typeof TOOTH_STATUS_IDS)[number];
-
-export interface ToothStatusDef {
-  id: ToothStatusId;
-  /** Full name (legend, popover, accessible label). */
-  label: L10n;
-  /** Short name for the summary table on the slide. */
-  short: L10n;
-  /** Print-safe colour (the exported picture never uses theme tokens). */
-  print: string;
-  /** Theme token the on-screen chart uses (light and dark follow the token). */
-  token: string;
-}
-
 /**
- * The fixed list. Colour is never the only cue: every status also has its own mark shape (see `art.ts`) and a name.
- * `print` values are the light-mode values of the matching tokens, kept literal so the picture looks the same everywhere.
+ * Tooth chart data: the option tree of findings (the 13 built-in roots and their branches), the stored shape (always by FDI number)
+ * and tolerant reading of it. A tooth stores the LEAF id of what it holds ("caries.deep"), one option per branch; the chart carries a
+ * `labels` snapshot for options outside the built-in tree, so a file read elsewhere still names them.
  */
-export const TOOTH_STATUSES: readonly ToothStatusDef[] = [
-  { id: 'missing', label: both('Missing', 'مفقود'), short: both('Missing', 'مفقود'), print: '64748B', token: '--text-3' },
-  { id: 'caries', label: both('Caries', 'تسوس'), short: both('Caries', 'تسوس'), print: 'B91C1C', token: '--danger' },
-  { id: 'restoration', label: both('Restoration / filling', 'حشوة / ترميم'), short: both('Restoration', 'حشوة'), print: '0780A6', token: '--accent' },
-  { id: 'rct', label: both('Root canal treated', 'معالج لبياً (علاج جذور)'), short: both('Root canal', 'علاج جذور'), print: '6D5BD0', token: '--chart-2' },
-  { id: 'crown', label: both('Crown', 'تاج'), short: both('Crown', 'تاج'), print: 'B7791F', token: '--warn' },
-  { id: 'abutment', label: both('Bridge abutment', 'دعامة جسر'), short: both('Bridge abutment', 'دعامة جسر'), print: 'B7791F', token: '--warn' },
-  { id: 'pontic', label: both('Bridge pontic', 'وسيط جسر'), short: both('Bridge pontic', 'وسيط جسر'), print: 'B7791F', token: '--warn' },
-  { id: 'implant', label: both('Implant', 'زرعة'), short: both('Implant', 'زرعة'), print: '475569', token: '--text-2' },
-  { id: 'impacted', label: both('Impacted', 'مطمور'), short: both('Impacted', 'مطمور'), print: '047857', token: '--ok' },
-  { id: 'extraction', label: both('Extraction planned', 'خلع مخطط'), short: both('Extraction', 'خلع'), print: 'D4372C', token: '--danger' },
-  { id: 'mobile', label: both('Mobile', 'متحرك'), short: both('Mobile', 'متحرك'), print: '0896C0', token: '--brand-cyan' },
-  { id: 'fractured', label: both('Fractured', 'مكسور'), short: both('Fractured', 'مكسور'), print: '16191F', token: '--text' },
-  { id: 'other', label: both('Other (note)', 'أخرى (ملاحظة)'), short: both('Other', 'أخرى'), print: '5C6879', token: '--text-3' },
-];
+import { TOOTH_OPTION_ID_RE, rootOf, walkOrder, type ToothOptionLabels, type ToothOptionTree } from '@casecapture/shared';
+import { pick, type L10n, type Lang } from '../schema';
+import { BUILTIN_TREE } from './builtinTree';
+import { FIRST_FINDINGS_BY_SPECIALTY, TOOTH_STATUSES, TOOTH_STATUS_IDS, type ToothStatusDef, type ToothStatusId } from './builtinRoots';
+import { addLabels, groupByOption, namesOf, pruneLabels, readIds, readLabels, snapshotFor, withId } from './optionIds';
+import { DENTITIONS, NUMBERING_SYSTEMS, compareFdi, dentitionNeeded, isValidFdi, toothText, type Dentition, type NumberingSystem } from './numbering';
+
+// The 13 roots keep living under their old names (they are stored in saved cases and read all over the app).
+export { TOOTH_STATUSES, TOOTH_STATUS_IDS };
+export type { ToothStatusDef, ToothStatusId };
+
 const STATUS_BY_ID = new Map(TOOTH_STATUSES.map((s) => [s.id, s]));
+/** The definition of a BUILT-IN finding (name, colour). An option outside the built-in tree has none: ask the tree (`labelOf`, `markOf`). */
 export const statusDef = (id: ToothStatusId): ToothStatusDef => STATUS_BY_ID.get(id)!;
-const isStatusId = (x: unknown): x is ToothStatusId => typeof x === 'string' && STATUS_BY_ID.has(x as ToothStatusId);
-const STATUS_RANK = new Map(TOOTH_STATUS_IDS.map((s, i) => [s, i]));
+
+/** Does a tooth's list of options hold this root, or any branch under it? (A rule such as the DMFT count asks about the root: "caries" and "caries.deep" are both caries.) */
+export const hasRoot = (ids: readonly string[], root: string): boolean => ids.some((i) => rootOf(i) === root);
+
+/** An option id of the findings tree: a built-in id, a branch ("caries.deep") or an option of the dentist's own. */
+export type ToothOptionId = string;
 
 export const NOTE_MAX = 60;
 
 export interface ToothEntry {
-  status: ToothStatusId[];
+  /** The option ids the tooth holds (leaf ids, one per branch), in tree order. */
+  status: ToothOptionId[];
   note?: string;
 }
 
@@ -77,6 +38,8 @@ export interface ToothChartData {
   system: NumberingSystem;
   dentition: Dentition;
   teeth: Record<string, ToothEntry>;
+  /** Names of the options held here that are not in the built-in tree (a dentist's own, or one the owner added). */
+  labels?: ToothOptionLabels;
 }
 
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -86,16 +49,19 @@ export function storedSystem(raw: unknown): NumberingSystem | undefined {
   return isRecord(raw) && NUMBERING_SYSTEMS.includes(raw.system as NumberingSystem) ? (raw.system as NumberingSystem) : undefined;
 }
 
-/** Whatever is stored (nothing, an old shape, garbage) → a clean chart. Keeps unknown top-level keys. Never throws. */
-export function parseToothChart(raw: unknown): ToothChartData {
+/**
+ * Whatever is stored (nothing, an old shape, garbage) → a clean chart. Keeps unknown top-level keys. Never throws.
+ * An option id the tree does not know stays when it is well formed (it may belong to another device's own options); an old chart that
+ * holds only the 13 root ids reads exactly as it always did.
+ */
+export function parseToothChart(raw: unknown, tree: ToothOptionTree = BUILTIN_TREE): ToothChartData {
   const rec = isRecord(raw) ? raw : {};
   const teeth: Record<string, ToothEntry> = {};
   const src = isRecord(rec.teeth) ? rec.teeth : {};
   for (const fdi of Object.keys(src).filter(isValidFdi).sort(compareFdi)) {
     const e = src[fdi];
     if (!isRecord(e)) continue;
-    const list = Array.isArray(e.status) ? e.status : typeof e.status === 'string' ? [e.status] : [];
-    const status = [...new Set(list.filter(isStatusId))].sort((a, b) => STATUS_RANK.get(a)! - STATUS_RANK.get(b)!);
+    const status = readIds(e.status, tree.findings);
     const note = typeof e.note === 'string' ? e.note.trim().slice(0, NOTE_MAX) : '';
     if (!status.length) continue;
     teeth[fdi] = { status, ...(note && status.includes('other') ? { note } : {}) };
@@ -104,8 +70,9 @@ export function parseToothChart(raw: unknown): ToothChartData {
   let dentition: Dentition = DENTITIONS.includes(rec.dentition as Dentition) ? (rec.dentition as Dentition) : needed;
   // The chart must never hide a tooth that has a status.
   if (Object.keys(teeth).length && dentition !== needed && dentition !== 'mixed') dentition = 'mixed';
-  const { system: _s, dentition: _d, teeth: _t, formatVersion: _f, ...unknown } = rec;
-  return { ...unknown, formatVersion: 1, system: storedSystem(rec) ?? 'FDI', dentition, teeth };
+  const { system: _s, dentition: _d, teeth: _t, formatVersion: _f, labels: rawLabels, ...unknown } = rec;
+  const labels = readLabels('findings', rawLabels, Object.values(teeth).flatMap((t) => t.status));
+  return { ...unknown, formatVersion: 1, system: storedSystem(rec) ?? 'FDI', dentition, teeth, ...(labels ? { labels } : {}) };
 }
 
 export const hasToothData = (raw: unknown): boolean => Object.keys(parseToothChart(raw).teeth).length > 0;
@@ -114,24 +81,41 @@ export const hasToothData = (raw: unknown): boolean => Object.keys(parseToothCha
 export const recordedTeeth = (data: ToothChartData): string[] => Object.keys(data.teeth).sort(compareFdi);
 
 export interface StatusSummary {
-  status: ToothStatusId;
+  /** The option id (a root such as "caries" or a branch such as "caries.deep"). */
+  status: ToothOptionId;
+  /** Its root ("caries"). */
+  root: string;
+  /** Full name for a root, the path ("Caries · deep") for a branch: what the legend prints. */
   label: L10n;
+  /** The path with the short names ("Caries · deep"): the summary table and the chips. */
   short: L10n;
+  /** Same as `short`. */
+  path: L10n;
   /** FDI numbers in chart order. */
   teeth: string[];
 }
 
-/** Teeth per status, in the fixed status order; statuses nobody has are left out. */
-export function summarize(data: ToothChartData): StatusSummary[] {
-  return TOOTH_STATUSES.map((def) => ({
-    status: def.id,
-    label: def.label,
-    short: def.short,
-    teeth: recordedTeeth(data).filter((t) => data.teeth[t].status.includes(def.id)),
-  })).filter((s) => s.teeth.length > 0);
+/** Teeth per option, in tree order (a branch right after its root); options nobody has are left out. */
+export function summarize(data: ToothChartData, tree: ToothOptionTree = BUILTIN_TREE): StatusSummary[] {
+  return groupByOption(tree.findings, recordedTeeth(data), (t) => data.teeth[t].status).map(({ id, teeth }) => ({
+    status: id,
+    root: rootOf(id),
+    ...namesOf(tree.findings, data.labels, id),
+    teeth,
+  }));
 }
 
-/** The teeth of one status as text, numbered the way the chart shows them; a note on an "other" tooth follows in brackets. */
+/** The full name of an option in both languages: the tree, else the chart's snapshot, else the root's name plus the raw word. Never empty. */
+export function labelOf(tree: ToothOptionTree, labels: ToothOptionLabels | undefined, id: ToothOptionId): L10n {
+  return namesOf(tree.findings, labels, id).label;
+}
+
+/** The path of an option ("Caries · deep"), in both languages. */
+export function pathOf(tree: ToothOptionTree, labels: ToothOptionLabels | undefined, id: ToothOptionId): L10n {
+  return namesOf(tree.findings, labels, id).path;
+}
+
+/** The teeth of one option as text, numbered the way the chart shows them; a note on an "other" tooth follows in brackets. */
 export function teethText(data: ToothChartData, s: StatusSummary): string {
   return s.teeth
     .map((t) => {
@@ -141,26 +125,45 @@ export function teethText(data: ToothChartData, s: StatusSummary): string {
     .join(', ');
 }
 
-/** "Missing: 18, 28 · Caries: 16, 36", numbered the way the chart shows them. */
-export function summaryLine(data: ToothChartData, lang: Lang): string {
-  return summarize(data)
+/** "Missing: 18, 28 · Caries · deep: 16, 36", numbered the way the chart shows them. */
+export function summaryLine(data: ToothChartData, lang: Lang, tree: ToothOptionTree = BUILTIN_TREE): string {
+  return summarize(data, tree)
     .map((s) => `${pick(s.short, lang)}: ${teethText(data, s)}`)
     .join(' · ');
 }
 
-/** Set (or clear) one status on several teeth at once. Returns a new chart; the input is not changed. */
-export function applyStatus(data: ToothChartData, teeth: readonly string[], status: ToothStatusId, on: boolean): ToothChartData {
+/** The root ids a specialty's findings picker lists: its own first (in its own order), the rest in the tree's order, "other" last. */
+export function findingsFor(specialtyId: string, tree: ToothOptionTree = BUILTIN_TREE): { main: string[]; more: string[] } {
+  const roots = tree.findings.map((n) => n.id);
+  const own = tree.firstBySpecialty[specialtyId]?.findings ?? (FIRST_FINDINGS_BY_SPECIALTY[specialtyId] as readonly string[] | undefined) ?? [];
+  const main = [...new Set(own.filter((i) => i !== 'other' && roots.includes(i)))];
+  const more = roots.filter((i) => !main.includes(i) && i !== 'other');
+  return { main, more: [...more, ...(roots.includes('other') ? ['other'] : [])] };
+}
+
+/**
+ * Set (or clear) one option on several teeth at once. Returns a new chart; the input is not changed. Setting an option replaces whatever
+ * else the tooth holds in the same branch (one option per branch: choosing "caries.deep" takes "caries" off); clearing removes only it.
+ */
+export function applyStatus(data: ToothChartData, teeth: readonly string[], status: ToothOptionId, on: boolean, tree: ToothOptionTree = BUILTIN_TREE): ToothChartData {
+  if (!TOOTH_OPTION_ID_RE.test(status)) return data;
   const next: Record<string, ToothEntry> = { ...data.teeth };
+  let changed = false;
   for (const t of teeth) {
     if (!isValidFdi(t)) continue;
     const cur = next[t] ?? { status: [] };
     const has = cur.status.includes(status);
     if (on === has) continue;
-    const list = (on ? [...cur.status, status] : cur.status.filter((s) => s !== status)).sort((a, b) => STATUS_RANK.get(a)! - STATUS_RANK.get(b)!);
+    const list = on ? withId(tree.findings, cur.status, status) : cur.status.filter((s) => s !== status);
+    changed = true;
     if (!list.length) delete next[t];
     else next[t] = { status: list, ...(list.includes('other') && cur.note ? { note: cur.note } : {}) };
   }
-  return { ...data, teeth: next };
+  if (!changed) return data;
+  const inUse = Object.values(next).flatMap((e) => e.status);
+  const labels = pruneLabels('findings', on ? addLabels(data.labels, snapshotFor('findings', tree.findings, status)) : data.labels, inUse);
+  const { labels: _drop, ...rest } = data;
+  return { ...rest, teeth: next, ...(labels ? { labels } : {}) };
 }
 
 export function setNote(data: ToothChartData, tooth: string, note: string): ToothChartData {
@@ -173,5 +176,10 @@ export function setNote(data: ToothChartData, tooth: string, note: string): Toot
 export const clearTooth = (data: ToothChartData, tooth: string): ToothChartData => {
   const next = { ...data.teeth };
   delete next[tooth];
-  return { ...data, teeth: next };
+  const { labels: _drop, ...rest } = data;
+  const labels = pruneLabels('findings', data.labels, Object.values(next).flatMap((e) => e.status));
+  return { ...rest, teeth: next, ...(labels ? { labels } : {}) };
 };
+
+/** Every option id of the tree in rank order (the review document and the tests use it). */
+export const allFindingIds = (tree: ToothOptionTree = BUILTIN_TREE): string[] => walkOrder(tree.findings);

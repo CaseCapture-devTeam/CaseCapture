@@ -1,110 +1,52 @@
 /**
- * Planned-treatment tooth chart data (`teethPlan`): the fixed list of planned items, the stored shape (always by FDI number),
- * tolerant reading of it, and the small pure helpers the editor, the exports and the plan chips share.
+ * Planned-treatment tooth chart data (`teethPlan`): the option tree of planned items (the 21 built-in roots and their branches), the
+ * stored shape (always by FDI number), tolerant reading of it, and the small pure helpers the editor, the exports and the plan chips share.
  *
  * It is the sibling of the findings chart (`model.ts`): the findings say what IS in the mouth today, this says what the dentist
  * PLANS to do to each tooth. Numbering system and dentition are NOT stored here: they follow the findings chart of the same case
  * (or the dentist's saved preference when there is none), so the two charts always speak the same way.
+ * A tooth stores the LEAF id of an item ("extraction.surgical"), one option per branch.
  */
-import { both, pick, type L10n, type Lang } from '../schema';
+import { TOOTH_OPTION_ID_RE, rootOf, walkOrder, type ToothOptionLabels, type ToothOptionTree } from '@casecapture/shared';
+import { pick, type L10n, type Lang } from '../schema';
+import { BUILTIN_TREE } from './builtinTree';
+import { DEFAULT_FIRST_PLAN, FIRST_PLAN_BY_SPECIALTY, PLAN_ITEMS, PLAN_ITEM_IDS, type PlanItemDef, type PlanItemId } from './builtinRoots';
+import { addLabels, groupByOption, namesOf, pruneLabels, readIds, readLabels, snapshotFor, withId } from './optionIds';
 import { compareFdi, isValidFdi, toothText, type NumberingSystem } from './numbering';
-import type { ToothChartData, ToothStatusId } from './model';
+import type { ToothChartData, ToothOptionId } from './model';
 
-export const PLAN_ITEM_IDS = [
-  'extraction',
-  'restoration',
-  'rct',
-  'retreatment',
-  'postCore',
-  'crown',
-  'onlay',
-  'veneer',
-  'bridgeAbutment',
-  'bridgePontic',
-  'implant',
-  'scaling',
-  'perioSurgery',
-  'orthoMove',
-  'whitening',
-  'sealant',
-  'pulpotomy',
-  'ssc',
-  'spaceMaintainer',
-  'observe',
-  'other',
-] as const;
-/** Fixed ids: they are stored in saved cases, so they are never renamed. */
-export type PlanItemId = (typeof PLAN_ITEM_IDS)[number];
+// The 21 roots keep living under their old names (they are stored in saved cases and read all over the app).
+export { PLAN_ITEMS, PLAN_ITEM_IDS };
+export type { PlanItemDef, PlanItemId };
 
-export interface PlanItemDef {
-  id: PlanItemId;
-  /** Full name (legend, picker, accessible label). */
-  label: L10n;
-  /** Short name for the summary table, the picture's legend and the plan chip ("Extraction: 18, 28"). */
-  short: L10n;
-}
-
-/** The fixed list, in the order everything is shown (legend, summary, slide table, chips). Arabic follows the findings chart's words. */
-export const PLAN_ITEMS: readonly PlanItemDef[] = [
-  { id: 'extraction', label: both('Extraction', 'خلع'), short: both('Extraction', 'خلع') },
-  { id: 'restoration', label: both('Filling / restoration', 'حشوة / ترميم'), short: both('Restoration', 'حشوة') },
-  { id: 'rct', label: both('Root canal treatment', 'علاج جذور'), short: both('Root canal', 'علاج جذور') },
-  { id: 'retreatment', label: both('Root canal retreatment', 'إعادة علاج الجذور'), short: both('Retreatment', 'إعادة علاج') },
-  { id: 'postCore', label: both('Post and core', 'وتد وبناء'), short: both('Post & core', 'وتد وبناء') },
-  { id: 'crown', label: both('Crown', 'تاج'), short: both('Crown', 'تاج') },
-  { id: 'onlay', label: both('Onlay / inlay', 'أونلاي / إنلاي'), short: both('Onlay', 'أونلاي') },
-  { id: 'veneer', label: both('Veneer', 'قشرة (فينير)'), short: both('Veneer', 'فينير') },
-  { id: 'bridgeAbutment', label: both('Bridge abutment', 'دعامة جسر'), short: both('Bridge abutment', 'دعامة جسر') },
-  { id: 'bridgePontic', label: both('Bridge pontic', 'وسيط جسر'), short: both('Bridge pontic', 'وسيط جسر') },
-  { id: 'implant', label: both('Implant', 'زرعة'), short: both('Implant', 'زرعة') },
-  { id: 'scaling', label: both('Scaling and root planing', 'تنظيف وتسوية الجذور'), short: both('Scaling', 'تنظيف') },
-  { id: 'perioSurgery', label: both('Gum surgery', 'جراحة لثة'), short: both('Gum surgery', 'جراحة لثة') },
-  { id: 'orthoMove', label: both('Orthodontic movement', 'حركة تقويمية'), short: both('Tooth movement', 'حركة تقويمية') },
-  { id: 'whitening', label: both('Whitening', 'تبييض'), short: both('Whitening', 'تبييض') },
-  { id: 'sealant', label: both('Fissure sealant', 'سادّ شقوق'), short: both('Sealant', 'سادّ شقوق') },
-  { id: 'pulpotomy', label: both('Pulpotomy', 'بتر لب'), short: both('Pulpotomy', 'بتر لب') },
-  { id: 'ssc', label: both('Stainless-steel crown', 'تاج فولاذي'), short: both('SS crown', 'تاج فولاذي') },
-  { id: 'spaceMaintainer', label: both('Space maintainer', 'حافظ مسافة'), short: both('Space maintainer', 'حافظ مسافة') },
-  { id: 'observe', label: both('Observe / monitor', 'مراقبة / متابعة'), short: both('Monitor', 'متابعة') },
-  { id: 'other', label: both('Other (note)', 'أخرى (ملاحظة)'), short: both('Other', 'أخرى') },
-];
 const ITEM_BY_ID = new Map(PLAN_ITEMS.map((i) => [i.id, i]));
+/** The definition of a BUILT-IN planned item (name). An option outside the built-in tree has none: ask the tree (`planLabelOf`, `markOf`). */
 export const planItemDef = (id: PlanItemId): PlanItemDef => ITEM_BY_ID.get(id)!;
-const isItemId = (x: unknown): x is PlanItemId => typeof x === 'string' && ITEM_BY_ID.has(x as PlanItemId);
-const ITEM_RANK = new Map(PLAN_ITEM_IDS.map((s, i) => [s, i]));
-const byRank = (a: PlanItemId, b: PlanItemId) => ITEM_RANK.get(a)! - ITEM_RANK.get(b)!;
 
-/** The planned items a specialty's picker shows first (the most relevant ones); the rest sit behind "More". */
-const FIRST_BY_SPECIALTY: Readonly<Record<string, readonly PlanItemId[]>> = {
-  ortho: ['extraction', 'orthoMove', 'restoration', 'observe'],
-  aligner: ['orthoMove', 'extraction', 'restoration', 'whitening'],
-  endo: ['rct', 'retreatment', 'postCore', 'crown', 'onlay', 'restoration', 'extraction'],
-  perio: ['scaling', 'perioSurgery', 'extraction', 'implant', 'observe'],
-  prostho: ['crown', 'bridgeAbutment', 'bridgePontic', 'implant', 'onlay', 'veneer', 'postCore', 'extraction'],
-  implant: ['implant', 'extraction', 'bridgePontic', 'bridgeAbutment', 'crown'],
-  surgery: ['extraction', 'implant', 'observe', 'restoration'],
-  pedo: ['pulpotomy', 'ssc', 'spaceMaintainer', 'sealant', 'restoration', 'extraction'],
-  cosmetic: ['veneer', 'whitening', 'crown', 'onlay', 'restoration'],
-  resto: ['restoration', 'onlay', 'crown', 'rct', 'postCore', 'extraction'],
-  general: ['restoration', 'crown', 'rct', 'extraction', 'scaling', 'implant'],
-};
-const DEFAULT_FIRST: readonly PlanItemId[] = ['extraction', 'restoration', 'crown', 'rct', 'implant', 'observe'];
+/** Specialties the table covers (a test keeps it equal to the built-in list). */
+export const PLAN_ITEMS_BY_SPECIALTY = FIRST_PLAN_BY_SPECIALTY;
 
-/** Specialties the table above covers (a test keeps it equal to the built-in list). */
-export const PLAN_ITEMS_BY_SPECIALTY = FIRST_BY_SPECIALTY;
+/** An option id of the plan tree: a built-in id, a branch ("extraction.surgical") or an option of the dentist's own. */
+export type PlanOptionId = string;
 
-/** The picker's two groups for a specialty: the relevant items first (in the specialty's own order), the rest in the fixed order. "Other" is always last. */
-export function planItemsFor(specialtyId: string): { main: PlanItemId[]; more: PlanItemId[] } {
-  const first = (FIRST_BY_SPECIALTY[specialtyId] ?? DEFAULT_FIRST).filter((i) => i !== 'other');
-  const main: PlanItemId[] = [...new Set<PlanItemId>(first)];
-  const more = PLAN_ITEM_IDS.filter((i) => !main.includes(i) && i !== 'other');
-  return { main, more: [...more, 'other'] };
+/**
+ * The picker's two groups for a specialty: the relevant root items first (in the specialty's own order, from the tree's table, else the
+ * built-in one), the rest in the tree's order. "Other" is always last. Retired items are still listed (the picker hides the ones a tooth
+ * does not hold).
+ */
+export function planItemsFor(specialtyId: string, tree: ToothOptionTree = BUILTIN_TREE): { main: string[]; more: string[] } {
+  const roots = tree.plan.map((n) => n.id);
+  const own = tree.firstBySpecialty[specialtyId]?.plan ?? (FIRST_PLAN_BY_SPECIALTY[specialtyId] as readonly string[] | undefined) ?? DEFAULT_FIRST_PLAN;
+  const main = [...new Set(own.filter((i) => i !== 'other' && roots.includes(i)))];
+  const more = roots.filter((i) => !main.includes(i) && i !== 'other');
+  return { main, more: [...more, ...(roots.includes('other') ? ['other'] : [])] };
 }
 
 export const PLAN_NOTE_MAX = 60;
 
 export interface PlanToothEntry {
-  plan: PlanItemId[];
+  /** The option ids planned for the tooth (leaf ids, one per branch), in tree order. */
+  plan: PlanOptionId[];
   /** Only for the "other" item. */
   note?: string;
 }
@@ -113,7 +55,9 @@ export interface PlanToothEntry {
 export interface ToothPlanData {
   formatVersion: 1;
   teeth: Record<string, PlanToothEntry>;
-  /** Per item: the exact plan-chip text this chart last put in the treatment plan (so it can replace it when the teeth change). */
+  /** Names of the options held here that are not in the built-in tree (a dentist's own, or one the owner added). */
+  labels?: ToothOptionLabels;
+  /** Per option (its full id): the exact plan-chip text this chart last put in the treatment plan (so it can replace it when the teeth change). */
   _applied?: Record<string, string>;
   /** Plan chips the dentist dismissed (suggestion ids): not offered again until the teeth of that item change. */
   _dismissed?: string[];
@@ -122,28 +66,32 @@ export interface ToothPlanData {
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const DISMISSED_MAX = 100;
 
-/** Whatever is stored (nothing, an old shape, garbage) → a clean plan. Keeps unknown top-level keys. Never throws. */
-export function parseToothPlan(raw: unknown): ToothPlanData {
+/**
+ * Whatever is stored (nothing, an old shape, garbage) → a clean plan. Keeps unknown top-level keys. Never throws.
+ * A well-formed option id the tree does not know stays (it may be another device's own option); an old plan of root ids reads as it did.
+ */
+export function parseToothPlan(raw: unknown, tree: ToothOptionTree = BUILTIN_TREE): ToothPlanData {
   const rec = isRecord(raw) ? raw : {};
   const teeth: Record<string, PlanToothEntry> = {};
   const src = isRecord(rec.teeth) ? rec.teeth : {};
   for (const fdi of Object.keys(src).filter(isValidFdi).sort(compareFdi)) {
     const e = src[fdi];
     if (!isRecord(e)) continue;
-    const list = Array.isArray(e.plan) ? e.plan : typeof e.plan === 'string' ? [e.plan] : [];
-    const plan = [...new Set(list.filter(isItemId))].sort(byRank);
+    const plan = readIds(e.plan, tree.plan);
     const note = typeof e.note === 'string' ? e.note.trim().slice(0, PLAN_NOTE_MAX) : '';
     if (!plan.length) continue;
     teeth[fdi] = { plan, ...(note && plan.includes('other') ? { note } : {}) };
   }
-  const { teeth: _t, formatVersion: _f, _applied: rawApplied, _dismissed: rawDismissed, ...unknown } = rec;
+  const { teeth: _t, formatVersion: _f, labels: rawLabels, _applied: rawApplied, _dismissed: rawDismissed, ...unknown } = rec;
   const applied: Record<string, string> = {};
-  if (isRecord(rawApplied)) for (const [k, v] of Object.entries(rawApplied)) if (isItemId(k) && typeof v === 'string' && v.trim()) applied[k] = v;
+  if (isRecord(rawApplied)) for (const [k, v] of Object.entries(rawApplied)) if (TOOTH_OPTION_ID_RE.test(k) && typeof v === 'string' && v.trim()) applied[k] = v;
   const dismissed = Array.isArray(rawDismissed) ? [...new Set(rawDismissed.filter((x): x is string => typeof x === 'string'))].slice(-DISMISSED_MAX) : [];
+  const labels = readLabels('plan', rawLabels, Object.values(teeth).flatMap((t) => t.plan));
   return {
     ...unknown,
     formatVersion: 1,
     teeth,
+    ...(labels ? { labels } : {}),
     ...(Object.keys(applied).length ? { _applied: applied } : {}),
     ...(dismissed.length ? { _dismissed: dismissed } : {}),
   };
@@ -155,19 +103,42 @@ export const hasPlanData = (raw: unknown): boolean => Object.keys(parseToothPlan
 export const plannedTeeth = (data: ToothPlanData): string[] => Object.keys(data.teeth).sort(compareFdi);
 
 export interface PlanSummary {
-  item: PlanItemId;
+  /** The option id (a root such as "extraction" or a branch such as "extraction.surgical"). */
+  item: PlanOptionId;
+  /** Its root ("extraction"). */
+  root: string;
+  /** Full name for a root, the path ("Extraction · surgical") for a branch: what the legend prints. */
+  label: L10n;
+  /** The path with the short names ("Extraction · surgical"): the summary table and the chips. */
+  short: L10n;
+  /** Same as `short`. */
+  path: L10n;
   /** FDI numbers in chart order. */
   teeth: string[];
 }
 
-/** Teeth per planned item, in the fixed item order; items nobody has are left out. */
-export function summarizePlan(data: ToothPlanData): PlanSummary[] {
-  const teeth = plannedTeeth(data);
-  return PLAN_ITEM_IDS.map((item) => ({ item, teeth: teeth.filter((t) => data.teeth[t].plan.includes(item)) })).filter((s) => s.teeth.length > 0);
+/** Teeth per planned option, in tree order (a branch right after its root); options nobody has are left out. */
+export function summarizePlan(data: ToothPlanData, tree: ToothOptionTree = BUILTIN_TREE): PlanSummary[] {
+  return groupByOption(tree.plan, plannedTeeth(data), (t) => data.teeth[t].plan).map(({ id, teeth }) => ({
+    item: id,
+    root: rootOf(id),
+    ...namesOf(tree.plan, data.labels, id),
+    teeth,
+  }));
+}
+
+/** The full name of a planned option in both languages: the tree, else the chart's snapshot, else the root's name plus the raw word. Never empty. */
+export function planLabelOf(tree: ToothOptionTree, labels: ToothOptionLabels | undefined, id: PlanOptionId): L10n {
+  return namesOf(tree.plan, labels, id).label;
+}
+
+/** The path of a planned option ("Extraction · surgical"), in both languages. */
+export function planPathOf(tree: ToothOptionTree, labels: ToothOptionLabels | undefined, id: PlanOptionId): L10n {
+  return namesOf(tree.plan, labels, id).path;
 }
 
 /** The teeth of one item as text, numbered the way the chart shows them; a note on an "other" tooth follows in brackets. */
-export function planTeethText(data: ToothPlanData, s: PlanSummary, system: NumberingSystem): string {
+export function planTeethText(data: ToothPlanData, s: Pick<PlanSummary, 'item' | 'teeth'>, system: NumberingSystem): string {
   return s.teeth
     .map((t) => {
       const note = s.item === 'other' ? data.teeth[t]?.note : undefined;
@@ -176,26 +147,36 @@ export function planTeethText(data: ToothPlanData, s: PlanSummary, system: Numbe
     .join(', ');
 }
 
-/** "Extraction: 18, 28 · Crown: 16": the plan as one line. */
-export function planSummaryLine(data: ToothPlanData, lang: Lang, system: NumberingSystem): string {
-  return summarizePlan(data)
-    .map((s) => `${pick(planItemDef(s.item).short, lang)}: ${planTeethText(data, s, system)}`)
+/** "Extraction · surgical: 18, 28 · Crown: 16": the plan as one line. */
+export function planSummaryLine(data: ToothPlanData, lang: Lang, system: NumberingSystem, tree: ToothOptionTree = BUILTIN_TREE): string {
+  return summarizePlan(data, tree)
+    .map((s) => `${pick(s.short, lang)}: ${planTeethText(data, s, system)}`)
     .join(' · ');
 }
 
-/** Set (or clear) one planned item on several teeth at once. Returns a new plan; the input is not changed. */
-export function applyPlanItem(data: ToothPlanData, teeth: readonly string[], item: PlanItemId, on: boolean): ToothPlanData {
+/**
+ * Set (or clear) one planned option on several teeth at once. Returns a new plan; the input is not changed. Setting an option replaces
+ * whatever else the tooth holds in the same branch (one option per branch); clearing removes only it.
+ */
+export function applyPlanItem(data: ToothPlanData, teeth: readonly string[], item: PlanOptionId, on: boolean, tree: ToothOptionTree = BUILTIN_TREE): ToothPlanData {
+  if (!TOOTH_OPTION_ID_RE.test(item)) return data;
   const next: Record<string, PlanToothEntry> = { ...data.teeth };
+  let changed = false;
   for (const t of teeth) {
     if (!isValidFdi(t)) continue;
     const cur = next[t] ?? { plan: [] };
     const has = cur.plan.includes(item);
     if (on === has) continue;
-    const list = (on ? [...cur.plan, item] : cur.plan.filter((s) => s !== item)).sort(byRank);
+    const list = on ? withId(tree.plan, cur.plan, item) : cur.plan.filter((s) => s !== item);
+    changed = true;
     if (!list.length) delete next[t];
     else next[t] = { plan: list, ...(list.includes('other') && cur.note ? { note: cur.note } : {}) };
   }
-  return { ...data, teeth: next };
+  if (!changed) return data;
+  const inUse = Object.values(next).flatMap((e) => e.plan);
+  const labels = pruneLabels('plan', on ? addLabels(data.labels, snapshotFor('plan', tree.plan, item)) : data.labels, inUse);
+  const { labels: _drop, ...rest } = data;
+  return { ...rest, teeth: next, ...(labels ? { labels } : {}) };
 }
 
 export function setPlanNote(data: ToothPlanData, tooth: string, note: string): ToothPlanData {
@@ -208,12 +189,25 @@ export function setPlanNote(data: ToothPlanData, tooth: string, note: string): T
 export const clearPlanTooth = (data: ToothPlanData, tooth: string): ToothPlanData => {
   const next = { ...data.teeth };
   delete next[tooth];
-  return { ...data, teeth: next };
+  const { labels: _drop, ...rest } = data;
+  const labels = pruneLabels('plan', data.labels, Object.values(next).flatMap((e) => e.plan));
+  return { ...rest, teeth: next, ...(labels ? { labels } : {}) };
 };
 
-/** Teeth of the findings chart that carry this finding (the "Extraction planned" teeth, for instance), in chart order. */
-export const teethWithFinding = (findings: ToothChartData | undefined, status: ToothStatusId): string[] =>
-  findings ? Object.keys(findings.teeth).filter((t) => findings.teeth[t].status.includes(status)).sort(compareFdi) : [];
+/** Teeth of the findings chart that hold this finding or one of its branches (the "Extraction planned" teeth, for instance), in chart order. */
+export const teethWithFinding = (findings: ToothChartData | undefined, status: ToothOptionId): string[] =>
+  findings ? Object.keys(findings.teeth).filter((t) => findings.teeth[t].status.some((s) => rootOf(s) === rootOf(status))).sort(compareFdi) : [];
 
-/** The plan items a finding can be copied into (today: the teeth marked "Extraction planned" become planned extractions). */
-export const FINDING_TO_PLAN: Partial<Record<ToothStatusId, PlanItemId>> = { extraction: 'extraction' };
+/** The plan items a finding can be copied into, by root (today: the teeth marked "Extraction planned" become planned extractions). */
+export const FINDING_TO_PLAN: Partial<Record<ToothOptionId, PlanOptionId>> = { extraction: 'extraction' };
+
+/**
+ * The plan option a finding copies into: the same branch when the plan tree has it ("extraction.surgical" in both), else the root's item.
+ * Undefined when the finding's root has no plan item.
+ */
+export function planIdForFinding(findingId: ToothOptionId, tree: ToothOptionTree = BUILTIN_TREE): PlanOptionId | undefined {
+  const root = FINDING_TO_PLAN[rootOf(findingId)];
+  if (!root) return undefined;
+  return walkOrder(tree.plan).includes(findingId) ? findingId : root;
+}
+

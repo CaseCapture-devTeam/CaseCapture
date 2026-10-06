@@ -10,7 +10,7 @@
 import { both, type ComputedField, type GroupNote, type L10n, type ProposalField, type ScoreField, type Sug, type WidgetSchema } from '../schema';
 import { describeSections, problem, type NormRow } from '../normsKit';
 import { isPrimary, positionOf } from '../teeth/numbering';
-import type { ToothChartData } from '../teeth/model';
+import { hasRoot, type ToothChartData } from '../teeth/model';
 import { schemaTool, type ClinicalTool } from '../tool';
 
 const rule = (when: string, text: string, status = '', chips: string[] = []) => ({ when, text, status, chips });
@@ -110,9 +110,9 @@ export function dmftOf(chart: ToothChartData): Dmft {
     if (isPrimary(fdi) || positionOf(fdi) === 8) continue;
     out.recorded++;
     const s = entry.status;
-    if (s.includes('missing')) out.m++;
-    else if (s.includes('caries')) out.d++;
-    else if (s.includes('restoration') || s.includes('rct') || s.includes('crown')) out.f++;
+    if (hasRoot(s, 'missing')) out.m++;
+    else if (hasRoot(s, 'caries')) out.d++;
+    else if (hasRoot(s, 'restoration') || hasRoot(s, 'rct') || hasRoot(s, 'crown')) out.f++;
   }
   return out;
 }

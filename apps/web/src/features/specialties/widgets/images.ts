@@ -27,7 +27,7 @@ export function widgetCharts(c: CaseRecord, sp: Specialty): Record<string, Print
   for (const id of toolIdsForExport(sp, c.widgets)) {
     const def = effectiveTool(sp, id)?.def ?? WIDGET_DEFS[id];
     const data = (c.widgets ?? {})[id];
-    const chart = def?.image?.(data, lang);
+    const chart = def?.image?.(data, lang, c);
     if (chart) out[id] = chart;
     // a widget with several pictures (the periodontal chart: one per arch) names them `id:part`
     if (def?.images) Object.assign(out, def.images(data, lang, c));

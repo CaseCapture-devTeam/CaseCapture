@@ -31,10 +31,15 @@ const tooth = (fdi: string) => $<HTMLButtonElement>(`[data-fdi="${fdi}"]`)!;
 const popover = () => $('[role="dialog"]');
 const chips = () => $$<HTMLButtonElement>('section[data-suggestions] li > button:first-child');
 const chip = (text: string) => chips().find((b) => b.textContent!.includes(text))!;
+/** Choose an option in a picker. A root with sub-options opens its level first; the chip "Just <name>" (same id) then sets the root itself. */
+const chooseIn = (attr: 'data-plan-item' | 'data-apply-item', within: ParentNode, item: string) => {
+  click($(`[${attr}="${item}"]`, within));
+  if ($('nav', within)) click($(`[${attr}="${item}"]`, within));
+};
 const plant = (fdi: string, item: string) => {
   click(tooth(fdi));
   if (!$(`[data-plan-item="${item}"]`, popover()!)) click(button('More treatments', popover()!)); // not one of the specialty's first treatments
-  click($(`[data-plan-item="${item}"]`, popover()!));
+  chooseIn('data-plan-item', popover()!, item);
   click(tooth(fdi)); // close the picker again
 };
 
@@ -79,12 +84,12 @@ describe('planning tooth chart', () => {
     expect(shown).not.toContain('whitening'); // behind "More"
     click(button('More treatments', pop));
     expect($('[data-plan-item="whitening"]', popover()!)).toBeTruthy();
-    click(button('Root canal treatment', pop));
-    click(button('Crown', pop));
+    chooseIn('data-plan-item', pop, 'rct');
+    chooseIn('data-plan-item', pop, 'crown');
     expect(plan().teeth['16'].plan).toEqual(['rct', 'crown']);
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: planned root canal, crown');
     expect(button('Crown', pop)!.getAttribute('aria-pressed')).toBe('true');
-    click(button('Crown', pop)); // toggles off
+    chooseIn('data-plan-item', pop, 'crown'); // toggles off
     expect(plan().teeth['16'].plan).toEqual(['rct']);
   });
 
@@ -96,11 +101,11 @@ describe('planning tooth chart', () => {
     click(tooth('28'));
     click(tooth('38'));
     expect(document.body.textContent).toContain('3 teeth selected');
-    click($('[data-apply-item="extraction"]'));
+    chooseIn('data-apply-item', document, 'extraction');
     expect(Object.keys(plan().teeth).sort()).toEqual(['18', '28', '38']);
     expect(plan().teeth['28'].plan).toEqual(['extraction']);
     expect($('[data-plan-summary]')!.textContent).toContain('Extraction:');
-    click($('[data-apply-item="extraction"]')); // all have it: removes it from all
+    chooseIn('data-apply-item', document, 'extraction'); // all have it: removes it from all
     expect(Object.keys(plan().teeth)).toEqual([]);
   });
 
@@ -149,7 +154,7 @@ describe('planning tooth chart', () => {
     expect(tooth('36').querySelector('g[opacity="0.35"]')).toBeTruthy(); // today's finding is drawn faded
     const before = tooth('36').querySelectorAll('path').length;
     click(tooth('36'));
-    click($('[data-plan-item="implant"]', popover()!));
+    chooseIn('data-plan-item', popover()!, 'implant');
     expect(plan().teeth['36'].plan).toEqual(['implant']);
     expect(tooth('36').getAttribute('aria-label')).toBe('Tooth 36, today: missing; planned implant');
     expect(tooth('36').querySelector('g[opacity="0.35"]')).toBeTruthy(); // the finding stays, faded
@@ -282,7 +287,7 @@ describe('plan chips', () => {
     });
     mount(<Host specialty="ortho" />);
     click(tooth('18'));
-    click($('[data-plan-item="extraction"]', popover()!));
+    chooseIn('data-plan-item', popover()!, 'extraction');
     expect($('[data-plan-item="extraction"]', popover()!)!.textContent).toContain('خلع');
     expect(chips().map((b) => b.textContent).join(' ')).toContain('خلع: 18');
     expect($('[data-tooth-chart]')!.getAttribute('dir')).toBe('ltr');

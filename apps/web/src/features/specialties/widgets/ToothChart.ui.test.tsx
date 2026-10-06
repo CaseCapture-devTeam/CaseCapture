@@ -17,6 +17,12 @@ function Harness({ initial }: { initial?: unknown }) {
 const tooth = (fdi: string) => $<HTMLButtonElement>(`[data-fdi="${fdi}"]`)!;
 const teeth = () => $$<HTMLButtonElement>('[data-fdi]');
 const popover = () => $('[role="dialog"]');
+/** Choose an option by name. A root with sub-options opens its level first; the chip "Just <name>" then sets the root itself. */
+const choose = (name: string, within: ParentNode) => {
+  click(button(name, within));
+  const just = button(`Just ${name}`, within);
+  if (just) click(just);
+};
 
 beforeAll(async () => {
   setupDom();
@@ -55,13 +61,13 @@ describe('tooth chart', () => {
     const pop = popover()!;
     expect(pop).toBeTruthy();
     expect(pop.textContent).toContain('Upper right first molar');
-    click(button('Caries', pop));
-    click(button('Crown', pop));
+    choose('Caries', pop);
+    choose('Crown', pop);
     expect(latest?.teeth['16'].status).toEqual(['caries', 'crown']);
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: caries, crown');
     expect(button('Caries', pop)!.getAttribute('aria-pressed')).toBe('true');
     // toggling removes
-    click(button('Caries', pop));
+    choose('Caries', pop);
     expect(latest?.teeth['16'].status).toEqual(['crown']);
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: crown');
   });
@@ -94,13 +100,13 @@ describe('tooth chart', () => {
     // no picker opens in this mode
     expect(popover()).toBeNull();
     const region = $('[role="region"]')!;
-    click(button('Missing', region));
+    choose('Missing', region);
     expect(Object.keys(latest!.teeth).sort()).toEqual(['16', '26', '36']);
     expect(Object.values(latest!.teeth).every((t) => t.status.join() === 'missing')).toBe(true);
-    click(button('Caries', region));
+    choose('Caries', region);
     expect(latest!.teeth['26'].status).toEqual(['missing', 'caries']);
     // every selected tooth already has it: pressing again removes it from all
-    click(button('Missing', region));
+    choose('Missing', region);
     expect(latest!.teeth['26'].status).toEqual(['caries']);
     click(button('Done'));
     expect($('[role="region"]')).toBeNull();
@@ -178,7 +184,7 @@ describe('tooth chart', () => {
     expect(tooth('55')).toBeTruthy();
     // a primary tooth with a finding: going back to permanent only is refused
     click(tooth('55'));
-    click(button('Caries', popover()!));
+    choose('Caries', popover()!);
     click(button('Permanent'));
     expect(latest!.dentition).toBe('mixed');
     expect(teeth()).toHaveLength(52);
@@ -222,7 +228,7 @@ describe('tooth chart', () => {
     click(tooth('36'));
     const sheet = popover()!;
     expect(sheet.className).toContain('bottom-0'); // the shared Dialog is a bottom sheet below the sm breakpoint
-    click(button('Implant', sheet));
+    choose('Implant', sheet);
     expect(latest!.teeth['36'].status).toEqual(['implant']);
   });
 

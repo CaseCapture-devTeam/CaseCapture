@@ -8,7 +8,7 @@
  */
 import { both, type L10n } from '../schema';
 import type { Inputs } from '../inputs';
-import { parseToothChart } from '../teeth/model';
+import { hasRoot, parseToothChart } from '../teeth/model';
 
 export type Response = 'normal' | 'exaggerated' | 'lingering' | 'none' | 'unreliable';
 type Proposal = { value: string; reason: L10n };
@@ -40,7 +40,8 @@ export function readableTests(x: Inputs): { key: 'cold' | 'heat' | 'ept'; r: Res
 export function rootTreated(x: Inputs): boolean {
   const tooth = Array.isArray(x.tooth) && typeof x.tooth[0] === 'string' ? x.tooth[0] : undefined;
   if (!tooth || !x.chart || typeof x.chart !== 'object') return false;
-  return parseToothChart(x.chart).teeth[tooth]?.status.includes('rct') ?? false;
+  const held = parseToothChart(x.chart).teeth[tooth]?.status;
+  return held ? hasRoot(held, 'rct') : false;
 }
 
 /**

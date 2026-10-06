@@ -4,7 +4,7 @@
  * Periodontology (BSP, Basic Periodontal Examination guidelines, January 2019); the sentences are the app's own.
  */
 import { both, type ComputedField, type GroupNote, type L10n, type ReadContext, type SelectField, type WidgetSchema } from '../schema';
-import { parseToothChart } from '../teeth/model';
+import { hasRoot, parseToothChart } from '../teeth/model';
 import { describeSections, plan, problem, type NormRow } from '../normsKit';
 import { schemaTool, type ClinicalTool } from '../tool';
 
@@ -119,7 +119,7 @@ export function bpeReview(_data: Record<string, unknown>, ctx?: ReadContext): re
     });
   }
   const chart = ctx?.external?.('teeth', 'chart');
-  if (chart && typeof chart === 'object' && Object.values(parseToothChart(chart).teeth).some((t) => t.status.includes('implant'))) {
+  if (chart && typeof chart === 'object' && Object.values(parseToothChart(chart).teeth).some((t) => hasRoot(t.status, 'implant'))) {
     notes.push({
       key: 'implants',
       tone: 'info',

@@ -6,7 +6,7 @@
  * "Mesial" always means toward the midline, so the same site number means the same place on every tooth.
  */
 import { EXTENT_OPTIONS, GRADE_OPTIONS, PERIO_NORMS } from '../norms.perio';
-import { parseToothChart } from '../teeth/model';
+import { hasRoot, parseToothChart } from '../teeth/model';
 import { ARCH_ORDER, NUMBERING_SYSTEMS, compareFdi, isPrimary, isValidFdi, isUpper, positionOf, quadrantOf, toothType, type NumberingSystem } from '../teeth/numbering';
 
 export const SITE_COUNT = 6;
@@ -160,7 +160,7 @@ export const hasPerioData = (raw: unknown): boolean => {
 /** Teeth the tooth chart says are not there for probing: missing, a bridge pontic, or an implant. */
 export function absentTeeth(toothChartRaw: unknown): Set<string> {
   const out = new Set<string>();
-  for (const [fdi, e] of Object.entries(parseToothChart(toothChartRaw).teeth)) if (e.status.some((s) => s === 'missing' || s === 'pontic' || s === 'implant')) out.add(fdi);
+  for (const [fdi, e] of Object.entries(parseToothChart(toothChartRaw).teeth)) if (hasRoot(e.status, 'missing') || hasRoot(e.status, 'pontic') || hasRoot(e.status, 'implant')) out.add(fdi);
   return out;
 }
 

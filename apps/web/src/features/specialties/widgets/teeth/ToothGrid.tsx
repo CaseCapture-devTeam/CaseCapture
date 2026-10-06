@@ -8,12 +8,22 @@
  */
 import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { cx } from '@/ui/primitives';
-import { SCREEN_PALETTE, TOOTH_H, TOOTH_W, legendPrims, toothPrims, type Prim } from './art';
+import { BADGE_FONT, BADGE_H, BADGE_W, SCREEN_PALETTE, TOOTH_H, TOOTH_W, legendPrims, toothPrims, type Prim } from './art';
+import type { MarkContext } from './marks';
 import { ARCH_ORDER, isUpper, quadrantOf, toothGlyph, type Dentition, type NumberingSystem, type Quadrant } from './numbering';
-import type { ToothStatusId } from './model';
 import { FADED_OPACITY, FADED_SCREEN } from './planArt';
 
 function drawPrim(p: Prim, i: number): ReactElement {
+  if (p.t === 'badge') {
+    return (
+      <g key={i} transform={`translate(${p.cx} ${p.cy})${p.flip ? ' scale(1 -1)' : ''}`}>
+        <rect x={-BADGE_W / 2} y={-BADGE_H / 2} width={BADGE_W} height={BADGE_H} rx={BADGE_H / 2} style={{ fill: p.fill }} />
+        <text x={0} y={2.7} textAnchor="middle" fontFamily={BADGE_FONT} fontSize={7.5} fontWeight={700} style={{ fill: p.ink }}>
+          {p.text}
+        </text>
+      </g>
+    );
+  }
   const style = {
     fill: p.fill ?? 'none',
     stroke: p.stroke,
@@ -32,16 +42,29 @@ function drawPrim(p: Prim, i: number): ReactElement {
 export interface ToothOverlay {
   ids: readonly string[];
   /** Must be a stable function (a module-level one), so a tooth only redraws when its own marks change. */
-  prims: (fdi: string, ids: readonly string[]) => Prim[];
+  prims: (fdi: string, ids: readonly string[], marks?: MarkContext) => Prim[];
+  /** The option tree and label snapshot the marks are read from (default: the built-in tree). */
+  marks?: MarkContext;
 }
+
+/** A cheap signature of a mark context, so a tooth only redraws when the tree or the snapshot it reads really changed. */
+const marksKey = (m?: MarkContext): string => (m?.labels ? JSON.stringify(m.labels) : '');
+const sameMarks = (a?: MarkContext, b?: MarkContext): boolean => a?.tree === b?.tree && marksKey(a) === marksKey(b);
 
 /**
  * One tooth drawn with its statuses. Colours follow the theme tokens, so light and dark both work. With `faded` the statuses are
  * drawn in neutral grey at a third of their strength (today's findings under a plan); an `overlay` is drawn on top at full strength.
  */
-type ToothSvgProps = { fdi: string; statuses: readonly ToothStatusId[]; className?: string; faded?: boolean; overlay?: ToothOverlay };
+type ToothSvgProps = { fdi: string; statuses: readonly string[]; className?: string; faded?: boolean; overlay?: ToothOverlay; marks?: MarkContext };
 const sameTooth = (a: ToothSvgProps, b: ToothSvgProps) =>
-  a.fdi === b.fdi && a.className === b.className && !!a.faded === !!b.faded && a.statuses.join(',') === b.statuses.join(',') && (a.overlay?.ids.join(',') ?? '') === (b.overlay?.ids.join(',') ?? '') && a.overlay?.prims === b.overlay?.prims;
+  a.fdi === b.fdi &&
+  a.className === b.className &&
+  !!a.faded === !!b.faded &&
+  a.statuses.join(',') === b.statuses.join(',') &&
+  (a.overlay?.ids.join(',') ?? '') === (b.overlay?.ids.join(',') ?? '') &&
+  a.overlay?.prims === b.overlay?.prims &&
+  sameMarks(a.marks, b.marks) &&
+  sameMarks(a.overlay?.marks, b.overlay?.marks);
 
 export const ToothSvg = memo(function ToothSvg({
   fdi,
@@ -49,17 +72,14 @@ export const ToothSvg = memo(function ToothSvg({
   className,
   faded,
   overlay,
-}: {
-  fdi: string;
-  statuses: readonly ToothStatusId[];
-  className?: string;
-  faded?: boolean;
-  overlay?: ToothOverlay;
-}) {
+  marks,
+}: ToothSvgProps) {
   const key = statuses.join(',');
   const overlayKey = overlay?.ids.join(',') ?? '';
-  const base = useMemo(() => toothPrims(fdi, statuses, faded ? FADED_SCREEN : SCREEN_PALETTE), [fdi, key, faded]); // eslint-disable-line react-hooks/exhaustive-deps -- `key` stands for the statuses list
-  const over = useMemo(() => (overlay && overlay.ids.length ? overlay.prims(fdi, overlay.ids) : []), [fdi, overlayKey, overlay?.prims]); // eslint-disable-line react-hooks/exhaustive-deps -- `overlayKey` stands for the ids
+  const baseKey = marksKey(marks);
+  const overKey = marksKey(overlay?.marks);
+  const base = useMemo(() => toothPrims(fdi, statuses, faded ? FADED_SCREEN : SCREEN_PALETTE, marks), [fdi, key, faded, marks?.tree, baseKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `key` stands for the statuses list, `baseKey` for the label snapshot
+  const over = useMemo(() => (overlay && overlay.ids.length ? overlay.prims(fdi, overlay.ids, overlay.marks) : []), [fdi, overlayKey, overlay?.prims, overlay?.marks?.tree, overKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `overlayKey` stands for the ids
   return (
     <svg viewBox={`0 0 ${TOOTH_W} ${TOOTH_H}`} className={className} aria-hidden focusable="false">
       <g transform={isUpper(fdi) ? undefined : `translate(0 ${TOOTH_H}) scale(1 -1)`}>
@@ -71,8 +91,9 @@ export const ToothSvg = memo(function ToothSvg({
 }, sameTooth);
 
 /** The mark of one status on a plain tooth, for legends and pickers. */
-export function StatusSwatch({ status, className }: { status: ToothStatusId; className?: string }) {
-  const prims = useMemo(() => legendPrims(status, SCREEN_PALETTE), [status]);
+export function StatusSwatch({ status, className, marks }: { status: string; className?: string; marks?: MarkContext }) {
+  const baseKey = marksKey(marks);
+  const prims = useMemo(() => legendPrims(status, SCREEN_PALETTE, marks), [status, marks?.tree, baseKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `baseKey` stands for the label snapshot
   return (
     <svg viewBox={`0 0 ${TOOTH_W} ${TOOTH_H}`} className={className} aria-hidden focusable="false">
       {prims.map(drawPrim)}
@@ -109,7 +130,9 @@ export interface ToothGridProps {
   dentition: Dentition;
   system: NumberingSystem;
   /** Statuses to draw on a tooth (the picker draws none). */
-  statusOf?: (fdi: string) => readonly ToothStatusId[];
+  statusOf?: (fdi: string) => readonly string[];
+  /** The option tree and label snapshot the statuses are drawn from (default: the built-in tree). */
+  marks?: MarkContext;
   /** Draw the statuses faded (grey, a third of their strength): a second layer sits on top. */
   faded?: boolean;
   /** A second layer on top of the statuses (the planned marks), by tooth. */
@@ -125,7 +148,7 @@ export interface ToothGridProps {
   className?: string;
 }
 
-export function ToothGrid({ dentition, system, statusOf, faded, overlayOf, selected, pressable, label, onPick, groupLabels, className }: ToothGridProps) {
+export function ToothGrid({ dentition, system, statusOf, marks, faded, overlayOf, selected, pressable, label, onPick, groupLabels, className }: ToothGridProps) {
   const rows = useMemo(() => chartRows(dentition), [dentition]);
   const refs = useRef(new Map<string, HTMLButtonElement>());
   const [focusFdi, setFocusFdi] = useState<string>(() => rows[0][0]);
@@ -223,7 +246,7 @@ export function ToothGrid({ dentition, system, statusOf, faded, overlayOf, selec
                         )}
                       >
                         {glyph}
-                        <ToothSvg fdi={fdi} statuses={statuses} faded={faded} overlay={overlay} className="w-full max-w-[46px]" />
+                        <ToothSvg fdi={fdi} statuses={statuses} marks={marks} faded={faded} overlay={overlay} className="w-full max-w-[46px]" />
                       </button>
                     );
                   })}
