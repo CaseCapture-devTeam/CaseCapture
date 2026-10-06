@@ -8,6 +8,7 @@ import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useContent } from '@/features/content/store';
 import { useSpecialties } from '@/app/stores';
+import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { NewCaseDialog, useNewCase } from '@/features/cases/newCase';
 import { useAdminDraftAdapter } from '@/features/admin/content/adminAdapter';
 import { useEditor as useAdminEditor } from '@/features/admin/content/editorStore';
@@ -77,7 +78,7 @@ describe('"Customise this specialty" in the new-case dialog', () => {
   it('every standard specialty has a link to its editor (and picking the specialty itself still starts a case)', async () => {
     allow(true);
     await mount(<NewCaseDialog />);
-    expect(links()).toHaveLength(14);
+    expect(links()).toHaveLength(BUILT_IN_ORDER.length);
     const ortho = links().find((b) => b.getAttribute('aria-label') === 'Customise Orthodontics')!;
     expect(ortho.title).toBe('Customise this specialty');
     await act(async () => ortho.click());
@@ -92,6 +93,18 @@ describe('"Customise this specialty" in the new-case dialog', () => {
     expect(links()).toHaveLength(0);
   });
 
+  it('the dentist\'s own template is in the list, after the standard ones, and its link opens its own editor', async () => {
+    allow(true);
+    const own = { ...BUILT_IN_SPECIALTIES.general!, id: 't_abcdefghijkl', baseId: 't_abcdefghijkl', name: 'Smile lab', nameAr: 'Smile lab', builtIn: false, updatedAt: 1 };
+    useSpecialties.setState({ custom: [own as never] });
+    await mount(<NewCaseDialog />);
+    const names = [...document.querySelectorAll('[role="dialog"] button span.font-bold')].map((s) => s.textContent);
+    expect(names.at(-1)).toBe('Smile lab');
+    const link = links().find((b) => b.getAttribute('aria-label') === 'Customise Smile lab')!;
+    await act(async () => link.click());
+    expect(where).toBe(`${TEMPLATES_ROUTE}?specialty=t_abcdefghijkl`);
+  });
+
   it('a specialty the owner added gets the link too; the dentist\'s old-style extra templates do not', async () => {
     allow(true);
     const doc = defaultContentDoc();
@@ -99,7 +112,7 @@ describe('"Customise this specialty" in the new-case dialog', () => {
     useSpecialties.setState({ custom: [{ ...doc.specialties.items.ortho!, id: 'ortho~mine', name: 'My old template', nameAr: 'x', desc: '', descAr: '', builtIn: false, baseId: 'ortho', updatedAt: 1, titles: { problem: 'a', steps: 'b', plan: 'c' }, problem: [], steps: [], plan: [], findings: [], cc: [], caseTypes: [], photoCats: [], shots: [], widgets: [], icon: 'x' } as never] });
     await mount(<NewCaseDialog />);
     expect(links().map((b) => b.getAttribute('aria-label'))).not.toContain('Customise My old template');
-    expect(links()).toHaveLength(14);
+    expect(links()).toHaveLength(BUILT_IN_ORDER.length);
   });
 });
 

@@ -51,6 +51,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'journey_mark', 'journey_stage_add', 'journey_owner', 'journey_completed', 'patient_page_create', 'patient_page_update', 'patient_page_stop', 'patient_page_send',
   // Added with the Specialist field of a journey stage (a colleague picked from the platform, or invited by WhatsApp)
   'journey_specialist_pick', 'journey_specialist_invite',
+  // Added with the dentist's own templates (a template made from scratch, not a customised standard one)
+  'template_own_create',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 

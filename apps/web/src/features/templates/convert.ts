@@ -82,8 +82,11 @@ export function normalizeDraft(draft: DraftSpecialty, next: NextSlots): { draft:
 
 const tidy = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
-/** Draft → the specialty the app uses (`base` supplies everything a dentist cannot edit). Labels are trimmed; plan rows get their key. */
-export function fromDraft(draft: DraftSpecialty, base: Specialty): Specialty {
+/**
+ * Draft → the specialty the app uses (`base` supplies everything a dentist cannot edit). Labels are trimmed; plan rows get their key.
+ * `identity` is for the dentist's OWN template: its name, Arabic name (the same as the name when none was given) and icon are the dentist's too.
+ */
+export function fromDraft(draft: DraftSpecialty, base: Specialty, opts: { identity?: boolean } = {}): Specialty {
   const col = (c: DraftColumn): Column => ({ label: tidy(c.label), presets: [...c.presets], ...(c.slot !== undefined ? { slot: c.slot } : {}) });
   const row = (r: DraftPlanRow): PlanRowSpec => {
     const label = tidy(r.label);
@@ -94,8 +97,12 @@ export function fromDraft(draft: DraftSpecialty, base: Specialty): Specialty {
   const shots: ShotSpec[] = draft.shots.map((s) => ({ label: tidy(s.label), cat: s.cat, icon: s.icon }));
   // A clinical section that is just the standard tools, unchanged, is not kept: the template then follows the standard list again.
   const clinical = draft.clinical && !isStandardClinical(draft.clinical, base.widgets) ? tidyClinical(draft.clinical) : undefined;
+  const identity: Partial<Specialty> = opts.identity
+    ? { name: tidy(draft.name.en), nameAr: tidy(draft.name.ar) || tidy(draft.name.en), icon: draft.icon, desc: tidy(draft.desc.en), descAr: tidy(draft.desc.ar) || tidy(draft.desc.en) }
+    : {};
   return {
     ...base,
+    ...identity,
     problem: draft.problem.map(col),
     steps: draft.steps.map(col),
     plan: draft.plan.map(row),
@@ -152,4 +159,24 @@ export function validateDraft(draft: DraftSpecialty): ContentIssue[] {
   const doc: ContentDoc = { ...skeleton, specialties: { order: [id], items: { [id]: item } } };
   const prefix = `specialties.items.${id}.`;
   return validateContent(doc).filter((i) => i.path.startsWith(prefix) && (SECTION_KEYS as readonly string[]).includes(i.path.slice(prefix.length).split('.')[0] ?? ''));
+}
+
+/* ------------------------------ a dentist's own template: its name ------------------------------ */
+
+/** The longest name of an own template (it is printed on slides, cards and in the pickers). */
+export const OWN_NAME_MAX = 40;
+
+/**
+ * Problems with the name of an own template: the English name is required and at most OWN_NAME_MAX characters; the Arabic one is optional (the
+ * English is then shown in both languages) and has the same limit. The paths are the ones the shared checker would use, so the screen finds them.
+ */
+export function validateOwnName(draft: Pick<DraftSpecialty, 'id' | 'name'>): ContentIssue[] {
+  const base = `specialties.items.${draft.id}.name`;
+  const out: ContentIssue[] = [];
+  const en = tidy(draft.name.en);
+  const ar = tidy(draft.name.ar);
+  if (!en) out.push({ path: `${base}.en`, code: 'required', message: 'This cannot be empty.' });
+  else if ([...en].length > OWN_NAME_MAX) out.push({ path: `${base}.en`, code: 'too_long', message: 'This is too long.' });
+  if ([...ar].length > OWN_NAME_MAX) out.push({ path: `${base}.ar`, code: 'too_long', message: 'This is too long.' });
+  return out;
 }

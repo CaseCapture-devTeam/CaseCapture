@@ -183,6 +183,10 @@ const templateSchema = obj({
   baseSnapshot: obj(sectionsShape).optional(),
   nextSlot: obj({ problem: num(0, 100_000), steps: num(0, 100_000) }).optional(),
   clinicalAt: num(0, TIME_MAX).optional(),
+  /** An own template (one made from scratch, id `t_…`) taken off the New case list; it still opens the cases that use it. */
+  hidden: z.boolean(E.invalid).optional(),
+  /** An own template that was deleted: the row stays (a tombstone, same `id`) so the deletion reaches the other devices and the template is not brought back by a device that still has it. */
+  deletedAt: num(0, TIME_MAX).optional(),
 });
 
 // ---------------------------------------------------------------- the file

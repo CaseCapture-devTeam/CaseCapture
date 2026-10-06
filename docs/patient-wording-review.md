@@ -14,7 +14,7 @@ How the words are written: second person ("your teeth"), warm and neutral; at mo
 
 ## Counts
 
-741 plain-words twins in total (one per distinct chip of each specialty, each in English and Arabic), plus 103 names of stages and plan rows (the headings the patient reads above the chips):
+861 plain-words twins in total (one per distinct chip of each specialty, each in English and Arabic), plus 115 names of stages and plan rows (the headings the patient reads above the chips):
 
 | Specialty | Chips |
 | --- | ---: |
@@ -23,6 +23,7 @@ How the words are written: second person ("your teeth"), warm and neutral; at mo
 | Endodontics | 54 |
 | Periodontics | 56 |
 | Prosthodontics | 57 |
+| Full-mouth Rehabilitation | 120 |
 | Implantology | 53 |
 | Oral Surgery | 53 |
 | Pedodontics | 49 |
@@ -32,7 +33,7 @@ How the words are written: second person ("your teeth"), warm and neutral; at mo
 | TMD / Occlusion | 50 |
 | Sleep Dentistry | 36 |
 | General / Other | 42 |
-| **Total** | **741** |
+| **Total** | **861** |
 
 To rebuild this file after the wording changes: `node --import tsx scripts/patientWordingDoc.mjs` (from the repo root).
 
@@ -517,6 +518,167 @@ _Also used again, with the same words as above: Peri-implantitis (Plan)._
 | Material | The material used | المادة المستخدمة |
 | Shade | Tooth colour | لون الأسنان |
 | Provisional | Temporary version | النسخة المؤقتة |
+
+## Full-mouth Rehabilitation / إعادة تأهيل الفم الكامل
+
+### Problem list
+
+| Chip | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Multiple failing restorations<br>_Teeth & restorations_ | Several fillings, crowns or bridges are worn or no longer working well | عدة حشوات أو تلبيسات أو جسور متآكلة أو لم تعد تؤدي وظيفتها جيدًا |
+| Multiple missing teeth<br>_Teeth & restorations_ | Several teeth are missing | عدة أسنان مفقودة |
+| Extensive caries<br>_Teeth & restorations_ | Decay has affected many of your teeth | التسوس أصاب عددًا كبيرًا من الأسنان |
+| Non-restorable teeth<br>_Teeth & restorations_ | Some teeth are too damaged to repair, so they will probably need to be removed | بعض الأسنان متضررة جدًا لا يمكن إصلاحها، وغالبًا سيلزم خلعها |
+| Fractured teeth<br>_Teeth & restorations_ | Some teeth are broken or cracked | بعض الأسنان مكسورة أو متشققة |
+| Retained roots<br>_Teeth & restorations_ | Only the roots of some teeth remain in the gum | بقيت جذور بعض الأسنان فقط داخل اللثة |
+| Endodontically treated teeth<br>_Teeth & restorations_ | Some of your teeth have had root canal treatment | سبق علاج العصب لبعض الأسنان |
+| Short clinical crowns<br>_Teeth & restorations_ | The visible part of some teeth is short | الجزء الظاهر من بعض الأسنان قصير |
+| Loss of vertical dimension<br>_Occlusion & TMJ_ | Your bite has become lower because teeth are worn down or missing | انخفضت العضة بسبب تآكل الأسنان أو فقدانها |
+| Generalised tooth wear<br>_Occlusion & TMJ_ | Most of your teeth are worn down | معظم الأسنان متآكلة |
+| Missing posterior support<br>_Occlusion & TMJ_ | The back teeth that share the chewing load are missing | الأسنان الخلفية التي تتشارك حمل المضغ مفقودة |
+| Collapsed bite<br>_Occlusion & TMJ_ | Your bite has closed down and your teeth no longer meet as they should | انطبقت العضة ولم تعد الأسنان تلتقي كما ينبغي |
+| Bruxism / parafunction<br>_Occlusion & TMJ_ | Grinding or clenching your teeth, often during sleep | صرير الأسنان أو الضغط عليها، غالبًا أثناء النوم |
+| Occlusal interferences<br>_Occlusion & TMJ_ | Some teeth touch too early or in the wrong way when you bite | بعض الأسنان تتلامس مبكرًا أو بطريقة غير مناسبة عند العض |
+| Tooth drifting or tilting<br>_Occlusion & TMJ_ | Some teeth have moved or tilted out of their usual position | تحركت بعض الأسنان أو مالت عن موضعها المعتاد |
+| TMJ pain or clicking<br>_Occlusion & TMJ_ | Pain or clicking in the jaw joint, just in front of your ear | ألم أو طقطقة في مفصل الفك أمام الأذن مباشرة |
+| Muscle tenderness<br>_Occlusion & TMJ_ | Tender or tired chewing muscles | ألم أو إرهاق في عضلات المضغ |
+| Generalised periodontitis<br>_Periodontium_ | The gums and bone around most of your teeth are affected | اللثة والعظم حول معظم الأسنان متأثران |
+| Gingival recession<br>_Periodontium_ | The gums have pulled back from some teeth | انحسرت اللثة عن بعض الأسنان |
+| Mobile teeth<br>_Periodontium_ | Some teeth are loose | بعض الأسنان متحركة |
+| Furcation involvement<br>_Periodontium_ | Gum disease has reached the area between the roots of some back teeth | وصل التهاب اللثة إلى المنطقة بين جذور بعض الأسنان الخلفية |
+| Poor oral hygiene<br>_Periodontium_ | Plaque and tartar are building up on your teeth | يتراكم البلاك والجير على الأسنان |
+| Insufficient keratinised tissue<br>_Periodontium_ | There is little firm gum tissue around some teeth | نسيج اللثة المتين حول بعض الأسنان قليل |
+| Inadequate ridge bone volume<br>_Periodontium_ | There is not enough jawbone in some areas to hold implants | عظم الفك في بعض المناطق غير كافٍ لتثبيت الزرعات |
+| Gingivitis<br>_Periodontium_ | Your gums are red, swollen or bleed easily | اللثة محمرّة أو متورمة أو تنزف بسهولة |
+| Unesthetic smile<br>_Aesthetics & function_ | You would like your smile to look better | الرغبة في تحسين مظهر الابتسامة |
+| Short or worn front teeth<br>_Aesthetics & function_ | Your front teeth look short or worn | تبدو الأسنان الأمامية قصيرة أو متآكلة |
+| Discolored teeth<br>_Aesthetics & function_ | Some teeth have changed colour | تغيّر لون بعض الأسنان |
+| Uneven gum line<br>_Aesthetics & function_ | The edge of your gums is uneven | حافة اللثة غير متساوية |
+| Difficulty chewing<br>_Aesthetics & function_ | It is hard to chew your food comfortably | صعوبة في مضغ الطعام بارتياح |
+| Speech difficulty<br>_Aesthetics & function_ | Some sounds are hard to say clearly | صعوبة في نطق بعض الأصوات بوضوح |
+| Loose or ill-fitting denture<br>_Aesthetics & function_ | Your denture is loose or does not fit well | الطقم متحرك أو غير مناسب |
+| Reduced lower face height<br>_Aesthetics & function_ | The lower part of your face looks shorter than before | يبدو الجزء السفلي من الوجه أقصر من السابق |
+
+### Plan
+
+| Chip | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Worn dentition with loss of vertical dimension<br>_Diagnosis_ | Teeth worn down, which has lowered your bite | تآكل في الأسنان أدى إلى انخفاض العضة |
+| Failing dentition<br>_Diagnosis_ | Many teeth and old repairs are no longer working well | عدة أسنان وترميمات قديمة لم تعد تؤدي وظيفتها جيدًا |
+| Periodontally compromised dentition<br>_Diagnosis_ | The health of the gums and bone is affecting several teeth | صحة اللثة والعظم تؤثر على عدة أسنان |
+| Partially edentulous arches<br>_Diagnosis_ | Some teeth are missing in the upper or lower jaw | أسنان مفقودة في الفك العلوي أو السفلي |
+| Combination of the above<br>_Diagnosis_ | More than one of these problems together | أكثر من مشكلة من هذه المشكلات معًا |
+| Maintain current vertical dimension<br>_Vertical dimension_ | Your bite height will stay as it is now | ستبقى العضة بارتفاعها الحالي |
+| Increase by 2 mm<br>_Vertical dimension_ | Raising your bite by about 2 mm to make room for the new teeth | رفع العضة بنحو 2 مم لإفساح مكان للأسنان الجديدة |
+| Increase by 3 mm<br>_Vertical dimension_ | Raising your bite by about 3 mm to make room for the new teeth | رفع العضة بنحو 3 مم لإفساح مكان للأسنان الجديدة |
+| Increase by 4 mm<br>_Vertical dimension_ | Raising your bite by about 4 mm to make room for the new teeth | رفع العضة بنحو 4 مم لإفساح مكان للأسنان الجديدة |
+| Increase by 5 mm<br>_Vertical dimension_ | Raising your bite by about 5 mm to make room for the new teeth | رفع العضة بنحو 5 مم لإفساح مكان للأسنان الجديدة |
+| Mutually protected occlusion<br>_Occlusal scheme_ | A bite where the back teeth take the chewing and the front teeth guide the jaw | عضة تتحمل فيها الأسنان الخلفية المضغ وتوجّه الأسنان الأمامية حركة الفك |
+| Canine guidance<br>_Occlusal scheme_ | Your pointed side teeth guide your jaw when it moves sideways | الأنياب توجّه الفك عند حركته إلى الجانب |
+| Group function<br>_Occlusal scheme_ | Several side teeth share the load when your jaw moves sideways | عدة أسنان جانبية تتشارك الحمل عند حركة الفك إلى الجانب |
+| Anterior guidance<br>_Occlusal scheme_ | Your front teeth guide the way your jaw moves | الأسنان الأمامية توجّه حركة الفك |
+| Bilateral balanced occlusion<br>_Occlusal scheme_ | Teeth meet evenly on both sides, which helps keep dentures steady | تلتقي الأسنان بالتساوي من الجانبين، مما يساعد على ثبات الطقم |
+| Reconstruct in centric relation<br>_Occlusal scheme_ | Rebuilding your bite from a relaxed, comfortable jaw position | إعادة بناء العضة انطلاقًا من وضع مريح ومسترخٍ للفك |
+| Maintain maximum intercuspation<br>_Occlusal scheme_ | Keeping the way your teeth fit together now | الحفاظ على طريقة التقاء الأسنان الحالية |
+| Full-coverage crowns<br>_Prosthesis type_ | Caps (crowns) that cover and protect each tooth | تلبيسات (تيجان) تغطي كل سن وتحميه |
+| Fixed bridges<br>_Prosthesis type_ | Fixed bridges that replace missing teeth | جسور ثابتة تعوّض الأسنان المفقودة |
+| Implant-supported fixed prosthesis<br>_Prosthesis type_ | Fixed teeth held in place by dental implants | أسنان ثابتة تحملها زرعات الأسنان |
+| Implant-retained overdenture<br>_Prosthesis type_ | A removable denture that clips onto dental implants | طقم متحرك يثبت على زرعات الأسنان |
+| Removable partial denture<br>_Prosthesis type_ | A removable set of replacement teeth that fills the gaps | طقم جزئي متحرك يعوّض الأسنان المفقودة ويمكن إخراجه |
+| Complete denture<br>_Prosthesis type_ | A removable full set of replacement teeth | طقم أسنان كامل متحرك |
+| Combined fixed and removable<br>_Prosthesis type_ | A mix of fixed teeth and a removable denture | مزيج من أسنان ثابتة وطقم متحرك |
+| Onlays and partial coverage<br>_Prosthesis type_ | Strong custom-made fillings that cover part of a tooth | حشوات قوية مصنوعة خصيصًا تغطي جزءًا من السن |
+| Treat one arch at a time<br>_Sequence & provisionals_ | Treating the upper or lower jaw first, then the other | علاج أحد الفكين أولًا ثم الفك الآخر |
+| Treat quadrant by quadrant<br>_Sequence & provisionals_ | Treating one quarter of the mouth at a time | علاج ربع الفم في كل مرة |
+| Full-arch provisionals first<br>_Sequence & provisionals_ | Temporary teeth for the whole jaw first, to try the new bite | أسنان مؤقتة للفك كله أولًا لتجربة العضة الجديدة |
+| Upper and lower together<br>_Sequence & provisionals_ | Treating both jaws at the same time | علاج الفكين في الوقت نفسه |
+| Immediate provisional on implants<br>_Sequence & provisionals_ | Temporary teeth placed on your implants during the same visit | أسنان مؤقتة تُركَّب على الزرعات خلال الزيارة نفسها |
+| Staged: control, then rebuild<br>_Sequence & provisionals_ | First calming down problems, then rebuilding step by step | تهدئة المشكلات أولًا ثم إعادة البناء خطوة بخطوة |
+| Night guard<br>_Maintenance_ | A guard worn at night to protect your teeth | واقٍ يُلبس ليلًا لحماية الأسنان |
+| Cleaning visits every 3 months<br>_Maintenance_ | Cleaning and check-up visits every 3 months | زيارات تنظيف وفحص كل 3 أشهر |
+| Review in 6 months<br>_Maintenance_ | A check-up visit in 6 months | زيارة متابعة بعد 6 أشهر |
+| Annual radiographs<br>_Maintenance_ | A yearly X-ray to check your teeth, gums and bone | أشعة سنوية لمتابعة الأسنان واللثة والعظم |
+| Implant maintenance<br>_Maintenance_ | Regular care visits to keep your implants healthy | زيارات عناية منتظمة للحفاظ على صحة الزرعات |
+| Occlusal check at each visit<br>_Maintenance_ | Checking how your teeth meet at every visit | فحص التقاء الأسنان في كل زيارة |
+
+### Steps
+
+| Chip | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Emergency pain relief<br>_Stabilisation & disease control_ | Treating any pain or infection first | علاج أي ألم أو التهاب أولًا |
+| Caries control<br>_Stabilisation & disease control_ | Stopping decay from spreading with simple fillings | منع انتشار التسوس بحشوات بسيطة |
+| Extraction of hopeless teeth<br>_Stabilisation & disease control_ | Removing teeth that cannot be saved | خلع الأسنان التي لا يمكن إنقاذها |
+| Oral hygiene instruction<br>_Stabilisation & disease control_ | Showing you the best way to clean your teeth and gums | تعليمك أفضل طريقة لتنظيف الأسنان واللثة |
+| Scaling and root planing<br>_Stabilisation & disease control_ | A deep clean below the gum line to calm the gums | تنظيف عميق تحت اللثة لتهدئتها |
+| Full-mouth records and photos<br>_Stabilisation & disease control_ | Photos, X-rays and moulds of your whole mouth to plan your treatment | صور وأشعة وطبعات للفم كاملًا لتخطيط العلاج |
+| Diagnostic wax-up<br>_Stabilisation & disease control_ | A wax model that shows how your new teeth will look | نموذج شمعي يوضح شكل الأسنان الجديدة |
+| Occlusal splint<br>_Stabilisation & disease control_ | A guard you wear to relax your jaw and protect your teeth | واقٍ يُلبس لإراحة الفك وحماية الأسنان |
+| Diagnostic mock-up<br>_Stabilisation & disease control_ | Trying the new tooth shapes in your mouth before any treatment | تجربة أشكال الأسنان الجديدة في الفم قبل بدء العلاج |
+| Root canal treatment<br>_Endodontic & periodontal treatment_ | Treating the nerve of the tooth to save it | علاج عصب السن للحفاظ عليه |
+| Root canal retreatment<br>_Endodontic & periodontal treatment_ | Treating the nerve of a tooth again to clear a lasting infection | إعادة علاج عصب السن للتخلص من التهاب مستمر |
+| Post and core build-up<br>_Endodontic & periodontal treatment_ | Rebuilding the inside of a weak tooth so it can hold a crown | إعادة بناء داخل السن الضعيف ليحمل التلبيسة |
+| Non-surgical periodontal therapy<br>_Endodontic & periodontal treatment_ | Careful cleaning of the gums and roots to help your gums heal | تنظيف دقيق للثة والجذور لمساعدة اللثة على الالتئام |
+| Periodontal re-evaluation<br>_Endodontic & periodontal treatment_ | Check-up: how your gums are doing after treatment | فحص للاطمئنان على حالة اللثة بعد العلاج |
+| Periodontal surgery<br>_Endodontic & periodontal treatment_ | A gum operation to treat deeper gum problems | عملية في اللثة لعلاج مشكلات اللثة الأعمق |
+| Crown lengthening<br>_Endodontic & periodontal treatment_ | Reshaping the gum so more of the tooth shows, to hold a filling or crown | إعادة تشكيل اللثة ليظهر جزء أكبر من السن لتثبيت حشو أو تلبيسة |
+| Gum grafting<br>_Endodontic & periodontal treatment_ | Adding a small piece of gum tissue to cover exposed roots | إضافة قطعة صغيرة من نسيج اللثة لتغطية الجذور المكشوفة |
+| Implant placement<br>_Surgery & implants_ | Placing the implants in the jawbone | وضع الزرعات في عظم الفك |
+| Immediate implant<br>_Surgery & implants_ | Placing an implant right after a tooth is removed | وضع زرعة مباشرة بعد خلع السن |
+| Bone grafting<br>_Surgery & implants_ | Adding bone material where the jawbone needs building up | إضافة مادة عظمية حيث يحتاج العظم إلى تدعيم |
+| Sinus lift<br>_Surgery & implants_ | Raising the floor of the sinus to make room for more bone | رفع قاع الجيب الأنفي لإتاحة مساحة لمزيد من العظم |
+| Ridge augmentation<br>_Surgery & implants_ | Building up the jaw ridge so it can hold implants | تدعيم حافة الفك لتحمل الزرعات |
+| Healing and osseointegration<br>_Surgery & implants_ | Waiting while the implants bond with your bone | فترة انتظار تلتحم خلالها الزرعات بالعظم |
+| Implant uncovering<br>_Surgery & implants_ | A small step to uncover the implants so teeth can be attached | خطوة صغيرة لكشف الزرعات تمهيدًا لتركيب الأسنان |
+| Soft tissue contouring<br>_Surgery & implants_ | Shaping the gum around the implants for a natural look | تشكيل اللثة حول الزرعات لمظهر طبيعي |
+| Tooth preparation<br>_Provisional restorations_ | Gently reshaping the tooth so the new work fits over it | تهيئة السن وتشكيله برفق ليناسب التركيبة الجديدة |
+| Full-arch provisional restorations<br>_Provisional restorations_ | Temporary teeth for the whole upper or lower jaw | أسنان مؤقتة للفك العلوي أو السفلي كاملًا |
+| Increase vertical dimension on provisionals<br>_Provisional restorations_ | Setting the new bite height on your temporary teeth | ضبط ارتفاع العضة الجديد على الأسنان المؤقتة |
+| Aesthetic and phonetic check<br>_Provisional restorations_ | Checking how the new teeth look and how you speak with them | التأكد من مظهر الأسنان الجديدة ووضوح النطق بها |
+| Bite registration<br>_Provisional restorations_ | Recording how your upper and lower teeth meet | تسجيل كيفية التقاء الأسنان العلوية بالسفلية |
+| Provisional adjustment<br>_Provisional restorations_ | Small changes to the temporary teeth until they feel comfortable | تعديلات صغيرة على الأسنان المؤقتة حتى تصبح مريحة |
+| Adaptation period<br>_Provisional restorations_ | A period of getting used to your new bite | فترة للتعوّد على العضة الجديدة |
+| Provisional review<br>_Provisional restorations_ | A check-up visit to see how the temporary teeth are working | زيارة متابعة لمعرفة أداء الأسنان المؤقتة |
+| Final impressions or scans<br>_Definitive prosthetics_ | A mould or digital scan of your teeth, sent to the lab | طبعة أو مسح رقمي للأسنان يُرسل إلى المختبر |
+| Facebow and bite registration<br>_Definitive prosthetics_ | Recording the position of your jaw and how your teeth meet | تسجيل وضع الفك وكيفية التقاء الأسنان |
+| Framework try-in<br>_Definitive prosthetics_ | Trying in the metal frame of your new teeth to check the fit | تجربة الهيكل المعدني للأسنان الجديدة للتأكد من ملاءمته |
+| Bisque try-in<br>_Definitive prosthetics_ | Trying in the new teeth before they are finished, to check fit and look | تجربة الأسنان الجديدة قبل إتمامها للتأكد من الملاءمة والمظهر |
+| Definitive crowns and bridges<br>_Definitive prosthetics_ | Fitting your final crowns and bridges | تركيب التلبيسات والجسور النهائية |
+| Implant-supported prostheses<br>_Definitive prosthetics_ | Attaching your new teeth to the implants | تثبيت الأسنان الجديدة على الزرعات |
+| Overdenture delivery<br>_Definitive prosthetics_ | Fitting your denture that clips onto implants | تركيب الطقم الذي يثبت على الزرعات |
+| Removable denture delivery<br>_Definitive prosthetics_ | Fitting your removable denture | تركيب الطقم المتحرك |
+| Final cementation or delivery<br>_Definitive prosthetics_ | Fixing your new teeth firmly in place | تثبيت الأسنان الجديدة بإحكام في مكانها |
+| Occlusal adjustment<br>_Occlusion check & maintenance_ | Small adjustments so your upper and lower teeth meet comfortably | تعديلات صغيرة لتلتقي الأسنان العلوية والسفلية بارتياح |
+| Night guard delivery<br>_Occlusion check & maintenance_ | Giving you a guard to wear at night to protect your new teeth | تسليمك واقيًا يُلبس ليلًا لحماية الأسنان الجديدة |
+| Post-insertion review<br>_Occlusion check & maintenance_ | A check-up visit after your new teeth are fitted | زيارة متابعة بعد تركيب الأسنان الجديدة |
+| Radiographic review<br>_Occlusion check & maintenance_ | X-rays to check your teeth, implants and bone | أشعة لفحص الأسنان والزرعات والعظم |
+| Hygiene and maintenance visit<br>_Occlusion check & maintenance_ | A cleaning visit to keep everything healthy | زيارة تنظيف للحفاظ على صحة كل شيء |
+| Implant check and cleaning<br>_Occlusion check & maintenance_ | Checking and cleaning around your implants | فحص وتنظيف المنطقة حول الزرعات |
+| Six-month review<br>_Occlusion check & maintenance_ | A check-up visit six months later | زيارة متابعة بعد ستة أشهر |
+| Annual review<br>_Occlusion check & maintenance_ | A yearly check-up visit | زيارة متابعة سنوية |
+
+### Stage names
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Stabilisation & disease control | Calming down problems and protecting your teeth | تهدئة المشكلات وحماية الأسنان |
+| Endodontic & periodontal treatment | Treating the nerves of teeth and your gums | علاج أعصاب الأسنان واللثة |
+| Surgery & implants | Preparing the jaw and placing implants | تهيئة الفك ووضع الزرعات |
+| Provisional restorations | Temporary teeth to try your new bite | أسنان مؤقتة لتجربة العضة الجديدة |
+| Definitive prosthetics | Your final new teeth | أسنانك الجديدة النهائية |
+| Occlusion check & maintenance | Checking your bite and keeping everything healthy | فحص العضة والحفاظ على صحة كل شيء |
+
+### Plan rows
+
+| Name | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Diagnosis | What we found | ما وجدناه |
+| Vertical dimension | Height of your bite | ارتفاع العضة |
+| Occlusal scheme | How your teeth will meet | طريقة التقاء الأسنان |
+| Prosthesis type | Type of replacement | نوع التركيبة |
+| Sequence & provisionals | Order of treatment and temporary teeth | ترتيب العلاج والأسنان المؤقتة |
+| Maintenance | Looking after the result | الحفاظ على النتيجة |
+
+_Also used again, with the same words as above: Collapsed bite (Plan)._
 
 ## Implantology / زراعة الأسنان
 

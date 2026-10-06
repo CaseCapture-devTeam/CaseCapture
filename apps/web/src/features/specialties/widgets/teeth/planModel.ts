@@ -81,6 +81,7 @@ const FIRST_BY_SPECIALTY: Readonly<Record<string, readonly PlanItemId[]>> = {
   endo: ['rct', 'retreatment', 'postCore', 'crown', 'onlay', 'restoration', 'extraction'],
   perio: ['scaling', 'perioSurgery', 'extraction', 'implant', 'observe'],
   prostho: ['crown', 'bridgeAbutment', 'bridgePontic', 'implant', 'onlay', 'veneer', 'postCore', 'extraction'],
+  fullrehab: ['crown', 'bridgeAbutment', 'bridgePontic', 'implant', 'extraction', 'onlay', 'veneer', 'postCore', 'rct', 'scaling', 'perioSurgery'],
   implant: ['implant', 'extraction', 'bridgePontic', 'bridgeAbutment', 'crown'],
   surgery: ['extraction', 'implant', 'observe', 'restoration'],
   pedo: ['pulpotomy', 'ssc', 'spaceMaintainer', 'sealant', 'restoration', 'extraction'],

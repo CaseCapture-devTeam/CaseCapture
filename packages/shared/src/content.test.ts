@@ -10,6 +10,7 @@ import {
   PLAN_STEP_WIDGET_IDS,
   WIDGET_CATALOGUE,
   isPlanStepWidget,
+  newBuiltInSpecialties,
   newSpecialtyContent,
   ORIGINAL_WIDGET_IDS,
   parseContent,
@@ -20,6 +21,7 @@ import {
   seenWholeCatalogue,
   stampSeenWidgets,
   validateContent,
+  withNewBuiltInSpecialties,
   withNewDefaultTools,
   type ContentDoc,
 } from './content.js';
@@ -33,7 +35,7 @@ describe('the built-in content', () => {
     const doc = clone();
     expect(validateContent(doc)).toEqual([]);
     expect(doc.version).toBe(0);
-    expect(doc.specialties.order).toHaveLength(14);
+    expect(doc.specialties.order).toHaveLength(15);
     expect(Object.keys(doc.specialties.items).sort()).toEqual([...doc.specialties.order].sort());
     doc.specialties.items.ortho!.name.en = 'Changed';
     expect(clone().specialties.items.ortho!.name.en).toBe('Orthodontics');
@@ -395,6 +397,109 @@ describe('rolling new tools out to published content', () => {
     expect(recordsNewSeen(stampSeenWidgets(oldDoc()), oldDoc())).toBe(true);
     expect(recordsNewSeen(oldDoc(), stampSeenWidgets(oldDoc()))).toBe(false);
     expect(recordsNewSeen(oldDoc(), oldDoc())).toBe(false);
+  });
+});
+
+describe('rolling a new built-in specialty out to published content (Full-mouth rehabilitation)', () => {
+  /** A document published BEFORE Full-mouth rehabilitation existed: the same content without it, every tool already seen. */
+  const withoutFullrehab = (): ContentDoc => {
+    const d = clone();
+    delete d.specialties.items.fullrehab;
+    d.specialties.order = d.specialties.order.filter((id) => id !== 'fullrehab');
+    d.version = 4;
+    return stampSeenWidgets(d);
+  };
+
+  it('is the 15th built-in specialty, right after Prosthodontics, with wording, valid and complete', () => {
+    const doc = clone();
+    expect(doc.specialties.order.indexOf('fullrehab')).toBe(doc.specialties.order.indexOf('prostho') + 1);
+    const sp = doc.specialties.items.fullrehab!;
+    expect(sp).toMatchObject({ enabled: true, builtIn: true, icon: 'shield-check' });
+    expect(sp.name.ar).toBe('إعادة تأهيل الفم الكامل');
+    expect(sp.steps.map((c) => c.label)).toEqual([
+      'Stabilisation & disease control',
+      'Endodontic & periodontal treatment',
+      'Surgery & implants',
+      'Provisional restorations',
+      'Definitive prosthetics',
+      'Occlusion check & maintenance',
+    ]);
+    expect(sp.steps).toHaveLength(CONTENT_LIMITS.stepColumns.max);
+    for (const c of sp.steps) expect(c.presets.length, c.label).toBeGreaterThanOrEqual(6);
+    for (const c of sp.steps) expect(c.presets.length, c.label).toBeLessThanOrEqual(10);
+    expect(sp.problem.map((c) => c.label)).toEqual(['Teeth & restorations', 'Occlusion & TMJ', 'Periodontium', 'Aesthetics & function']);
+    expect(sp.plan.map((r) => r.label)).toEqual(['Diagnosis', 'Vertical dimension', 'Occlusal scheme', 'Prosthesis type', 'Sequence & provisionals', 'Maintenance']);
+    for (const r of sp.plan) expect(r.why.length, r.label).toBeGreaterThan(0);
+    expect(sp.widgets).toEqual(['teeth', 'shade', 'prosthoDiagnosis', 'abutmentEval', 'teethPlan']);
+    expect(validateContent(doc)).toEqual([]);
+  });
+
+  it('a published document without it is missing exactly that one, and not once it has it', () => {
+    expect(newBuiltInSpecialties(withoutFullrehab())).toEqual(['fullrehab']);
+    expect(newBuiltInSpecialties(clone())).toEqual([]);
+  });
+
+  it('is added whole and enabled, in its place after Prosthodontics, without touching the owner\'s content or order', () => {
+    const doc = withoutFullrehab();
+    doc.specialties.items.ortho!.findings = ['Owner finding'];
+    doc.specialties.items.endo!.enabled = false; // a specialty the owner switched off stays off
+    doc.specialties.order = ['general', ...doc.specialties.order.filter((id) => id !== 'general')]; // the owner moved one
+    const before = JSON.stringify(doc);
+    const r = withNewBuiltInSpecialties(doc);
+    expect(JSON.stringify(doc)).toBe(before); // the input is never changed
+    expect(r.added).toEqual(['fullrehab']);
+    const order = r.doc.specialties.order;
+    expect(order.indexOf('fullrehab')).toBe(order.indexOf('prostho') + 1);
+    expect(order.filter((id) => id !== 'fullrehab')).toEqual(doc.specialties.order);
+    expect(r.doc.specialties.items.fullrehab).toEqual(clone().specialties.items.fullrehab);
+    expect(r.doc.specialties.items.ortho!.findings).toEqual(['Owner finding']);
+    expect(r.doc.specialties.items.endo!.enabled).toBe(false);
+    expect(validateContent(r.doc)).toEqual([]);
+    // once: the same object comes back the next time
+    const again = withNewBuiltInSpecialties(r.doc);
+    expect(again.added).toEqual([]);
+    expect(again.doc).toBe(r.doc);
+  });
+
+  it('goes to the start when none of the specialties before it is in the document, and next to the nearest one that is', () => {
+    const doc = withoutFullrehab();
+    for (const id of ['prostho', 'perio', 'endo', 'aligner', 'ortho']) {
+      delete doc.specialties.items[id];
+      doc.specialties.order = doc.specialties.order.filter((x) => x !== id);
+    }
+    // all of its predecessors are in the (default) order of the app, so it is also those that are missing now: 6 added, in the app's order
+    const r = withNewBuiltInSpecialties(doc);
+    expect(r.added).toEqual(['ortho', 'aligner', 'endo', 'perio', 'prostho', 'fullrehab']);
+    expect(r.doc.specialties.order.slice(0, 6)).toEqual(['ortho', 'aligner', 'endo', 'perio', 'prostho', 'fullrehab']);
+    expect(validateContent(r.doc)).toEqual([]);
+  });
+
+  it('withNewDefaultTools adds it too, reports it, and gives it its tools once (never twice)', () => {
+    const r = withNewDefaultTools(withoutFullrehab());
+    expect(r.specialtiesAdded).toEqual(['fullrehab']);
+    expect(r.doc.specialties.items.fullrehab!.widgets).toEqual(clone().specialties.items.fullrehab!.widgets);
+    expect(r.added.fullrehab).toBeUndefined();
+    expect(validateContent(r.doc)).toEqual([]);
+    const again = withNewDefaultTools(r.doc);
+    expect(again.specialtiesAdded).toEqual([]);
+    expect(again.doc).toBe(r.doc);
+  });
+
+  it('a document that already has it, even switched off or reordered, is left exactly as it is', () => {
+    const doc = clone();
+    doc.specialties.items.fullrehab!.enabled = false;
+    doc.specialties.order = ['fullrehab', ...doc.specialties.order.filter((id) => id !== 'fullrehab')];
+    const r = withNewDefaultTools(stampSeenWidgets(doc));
+    expect(r.specialtiesAdded).toEqual([]);
+    expect(r.doc.specialties.items.fullrehab!.enabled).toBe(false);
+    expect(r.doc.specialties.order[0]).toBe('fullrehab');
+  });
+
+  it('never adds a custom specialty, or one the app does not know', () => {
+    const doc = withoutFullrehab();
+    doc.specialties.items.mine = newSpecialtyContent('mine');
+    doc.specialties.order.push('mine');
+    expect(newBuiltInSpecialties(doc)).toEqual(['fullrehab']);
   });
 });
 

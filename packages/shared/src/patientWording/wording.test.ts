@@ -164,10 +164,10 @@ describe.each(DEFAULT_SPECIALTY_ORDER)('patient wording: %s', (id) => {
 });
 
 describe('the wording as a whole', () => {
-  it('has one twin per distinct chip: 741 over the 14 built-in specialties', async () => {
+  it('has one twin per distinct chip: 861 over the 15 built-in specialties', async () => {
     let total = 0;
     for (const id of DEFAULT_SPECIALTY_ORDER) total += Object.keys(await mapOf(id)).length;
-    expect(total).toBe(741);
+    expect(total).toBe(861);
   });
 });
 
@@ -235,7 +235,7 @@ describe.each(DEFAULT_SPECIALTY_ORDER)('patient label wording: %s', (id) => {
 });
 
 describe('the label wording as a whole', () => {
-  it('has a twin for every stage name and plan row of the 14 built-in specialties', async () => {
+  it('has a twin for every stage name and plan row of the 15 built-in specialties', async () => {
     let stages = 0;
     let rows = 0;
     for (const id of DEFAULT_SPECIALTY_ORDER) {
@@ -243,6 +243,6 @@ describe('the label wording as a whole', () => {
       stages += Object.keys(labels.stage).length;
       rows += Object.keys(labels.planRow).length;
     }
-    expect({ stages, rows }).toEqual({ stages: 42, rows: 61 });
+    expect({ stages, rows }).toEqual({ stages: 48, rows: 67 });
   });
 });

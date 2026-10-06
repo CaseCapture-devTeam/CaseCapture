@@ -33,7 +33,7 @@ export default function Library() {
   const showNew = useNewCase((s) => s.show);
   const baseActions = useCaseActions();
   const run = useSafeRunner();
-  useSpecialties((s) => s.custom);
+  const customRows = useSpecialties((s) => s.custom);
   const [q, setQ] = useState('');
   const [sp, setSp] = useState('all');
   const [status, setStatus] = useState<'all' | CaseStatus>('all');
@@ -78,7 +78,9 @@ export default function Library() {
   };
 
   const usedSpecialties = useMemo(() => new Set((all ?? []).map((c) => c.specialty)), [all]);
-  const specialtyOptions = allSpecialties().filter((s) => usedSpecialties.has(s.id));
+  // An own template that is hidden from the New case list (or was deleted on another device) is still a filter for the cases that use it.
+  const listed = allSpecialties();
+  const specialtyOptions = [...listed, ...customRows.filter((c) => (c.hidden || c.deletedAt) && !listed.some((s) => s.id === c.id))].filter((s) => usedSpecialties.has(s.id));
   const filtered = q || sp !== 'all' || status !== 'all';
   const setPref = (k: string, v: string) => {
     try {
