@@ -195,7 +195,7 @@ describe('plan chips', () => {
     expect(row('Extractions').values).toHaveLength(1);
   });
 
-  it('takes its chip out when tapped again: out of the row, forgotten by the chart, dismissed (not offered straight back), and Undo restores all of it', () => {
+  it('takes its chip out when tapped again: out of the row, forgotten by the chart, still on offer (un-added), and Undo restores all of it', () => {
     start('ortho');
     mount(<Host specialty="ortho" />);
     plant('28', 'extraction');
@@ -207,32 +207,30 @@ describe('plan chips', () => {
     expect(row('Extractions').values).toEqual([]);
     expect(useEditor.getState().past.length).toBe(past + 1); // ONE undo step
     expect(plan()._applied).toBeUndefined();
-    expect(plan()._dismissed).toHaveLength(1);
+    expect(plan()._dismissed ?? []).toEqual([]); // un-added, not dismissed
     expect(Object.keys(plan().teeth).sort()).toEqual(['18', '28']); // the chart itself is untouched
     expect(document.body.textContent).toContain('Removed “Extraction: 18, 28” from Treatment plan · Extractions');
-    // it is dismissed: not on offer, and a change of ANOTHER item does not put it back
-    expect($('section[data-suggestions]')!.textContent).toContain('Show 1 dismissed');
+    // it is still on offer, un-added; a change of ANOTHER item does not put it back into the plan by itself
+    expect($('section[data-suggestions]')!.textContent).not.toContain('dismissed');
+    expect(chip('Extraction: 18, 28').getAttribute('aria-pressed')).toBe('false');
     plant('26', 'crown');
     expect(row('Extractions').values).toEqual([]);
-    expect(chips().some((b) => b.textContent!.includes('Extraction: 18, 28') && !b.closest('li')!.className.includes('opacity-60'))).toBe(false);
-    // Undo (the toast's button) brings back the chip, the memory and the offer
-    click(button('Undo'));
-    useEditor.getState().undo(); // …and the crown planted after it
+    expect(chip('Extraction: 18, 28').getAttribute('aria-pressed')).toBe('false');
+    // Undo twice (the crown planted after it, then the removal) brings back the chip and the chart's memory of it
+    useEditor.getState().undo();
+    useEditor.getState().undo();
     expect(row('Extractions').values).toEqual(['Extraction: 18, 28']);
     expect(plan()._applied).toEqual({ extraction: 'Extraction: 18, 28' });
-    expect(plan()._dismissed ?? []).toEqual([]);
   });
 
-  it('a removed chip that is brought back from the dismissed list can be added again', () => {
+  it('a removed chip can be added again with the next tap', () => {
     start('ortho');
     mount(<Host specialty="ortho" />);
     plant('18', 'extraction');
     click(chip('Extraction: 18'));
-    click(chip('Extraction: 18')); // removed (and dismissed)
-    click(button('Show 1 dismissed'));
-    click(chip('Extraction: 18')); // tapping a dismissed chip restores it…
+    click(chip('Extraction: 18')); // removed
     expect(row('Extractions').values).toEqual([]);
-    click(chip('Extraction: 18')); // …and the next tap adds it
+    click(chip('Extraction: 18')); // added again
     expect(row('Extractions').values).toEqual(['Extraction: 18']);
     expect(plan()._applied).toEqual({ extraction: 'Extraction: 18' });
   });
