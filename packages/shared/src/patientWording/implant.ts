@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** Implantology (dental implants). Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -78,3 +78,19 @@ export default wordingMap([
   ['Occlusal check', 'Checking that your teeth meet comfortably when you bite', 'التأكد من أن الأسنان تلتقي بارتياح عند العض'],
   ['Maintenance recall', 'Regular check-ups to keep your implant and gums healthy', 'زيارات متابعة منتظمة للحفاظ على صحة الزرعة واللثة'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Planning', 'Planning your treatment', 'تخطيط العلاج'],
+    ['Surgical placement', 'Placing the implant', 'وضع الزرعة'],
+    ['Prosthetic & review', 'Fitting the new tooth and a check-up', 'تركيب السن الجديد وفحص المتابعة'],
+  ],
+  planRows: [
+    ['Implant system', 'Type of implant', 'نوع الزرعة'],
+    ['Bone augmentation', 'Building up the bone', 'تعويض العظم'],
+    ['Loading protocol', 'When the new tooth is fitted', 'موعد تركيب السن الجديد'],
+    ['Prosthesis', 'The new tooth or teeth', 'السن أو الأسنان الجديدة'],
+    ['Follow-up', 'Check-up visits', 'زيارات المتابعة'],
+  ],
+});

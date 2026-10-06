@@ -146,7 +146,7 @@ export function renderPatientPage(content: PageContent, images: Readonly<Record<
     : '';
   const plan = content.plan.length
     ? `<section aria-labelledby="h-plan"><h2 id="h-plan">${esc(w.plan)}</h2>${content.plan
-        .map((g) => `<div class="group"><h3>${esc(g.title.text)}</h3><ul class="lines">${g.lines.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul></div>`)
+        .map((g) => `<div class="group">${g.title.text ? `<h3>${esc(g.title.text)}</h3>` : ''}<ul class="lines">${g.lines.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul></div>`)
         .join('')}</section>`
     : '';
 

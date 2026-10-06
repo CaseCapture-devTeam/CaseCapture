@@ -1,12 +1,14 @@
-import { PATIENT_PAGE_MAX_BYTES, loadPatientWording, type WordingMap } from '@casecapture/shared';
+import { PATIENT_PAGE_MAX_BYTES, loadPatientLabels, loadPatientWording } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
+import { getSpecialty } from '@/app/stores';
 import { blobToDataUrl } from '@/features/photos/service';
 import { shrinkDataUrl, shrinkImage } from '@/features/photos/shrink';
 import { hashOfContent, patientPageContent, type PageContent, type PageLang } from './content';
 import { hasFacePhoto } from './photos';
 import { pageBrand, type PageBrand } from './settings';
 import { renderPatientPage } from './template';
+import type { PageWording, SpecialtyWords } from './wording';
 
 /** The clinic logo is shrunk to this many pixels (the same as the shared web page). */
 const LOGO_MAX = 256;
@@ -31,8 +33,8 @@ export interface PatientPageBuildOptions extends PageChoices {
   origin?: string;
   /** Today as YYYY-MM-DD (tests). */
   today?: string;
-  /** Already loaded plain-words map (the wording of the case's specialty), to avoid loading it twice. */
-  wording?: WordingMap | null;
+  /** Already loaded wording (see `loadPageWording`), to avoid loading it twice. */
+  wording?: PageWording | null;
 }
 
 export interface PatientPageBuild {
@@ -65,17 +67,40 @@ const LEVELS: readonly { max: number; quality: number }[] = [
   { max: 640, quality: 0.5 },
 ];
 
-const wordingCache = new Map<string, Promise<WordingMap | null>>();
-/** The plain-words map of a specialty (one small file, loaded once). A failed load is NOT remembered, and it throws: a page must never be made from the unexplained chips by accident. */
-export function wordingFor(specialtyId: string): Promise<WordingMap | null> {
+const wordingCache = new Map<string, Promise<SpecialtyWords>>();
+/**
+ * The plain words of ONE specialty: its chips and its labels (stage names, plan row titles), from one small file, loaded once. A failed load is NOT
+ * remembered, and it throws: a page must never be made from unexplained chips because a download hiccuped.
+ */
+export function wordingFor(specialtyId: string): Promise<SpecialtyWords> {
   let p = wordingCache.get(specialtyId);
   if (!p) {
-    p = loadPatientWording(specialtyId);
+    p = Promise.all([loadPatientWording(specialtyId), loadPatientLabels(specialtyId)]).then(([chips, labels]) => ({ chips, labels }));
     wordingCache.set(specialtyId, p);
     p.catch(() => wordingCache.delete(specialtyId));
   }
   return p;
 }
+
+/** Every specialty a case's page draws on: its own, and one for each stage the dentist added from another specialty. */
+export function specialtiesOf(c: Pick<CaseRecord, 'specialty' | 'journey'>): string[] {
+  const added = (c.journey?.added ?? []).map((a) => a.specialty).filter((id): id is string => typeof id === 'string' && id !== '');
+  return [...new Set([c.specialty, ...added])];
+}
+
+/** The wording of every specialty involved in the case (each stage is looked up in its own specialty's file). */
+export async function loadWordingOf(own: string, ids: readonly string[]): Promise<PageWording> {
+  const loaded = await Promise.all(ids.map((id) => wordingFor(id)));
+  return { own, by: Object.fromEntries(ids.map((id, i) => [id, loaded[i]!])) };
+}
+
+export const loadPageWording = (c: Pick<CaseRecord, 'specialty' | 'journey'>): Promise<PageWording> => loadWordingOf(c.specialty, specialtiesOf(c));
+
+/** A specialty's name in both languages, for the title of a stage added from it. */
+const nameOfSpecialty = (id: string): { en: string; ar: string } => {
+  const sp = getSpecialty(id);
+  return { en: sp.name, ar: sp.nameAr || sp.name };
+};
 
 const meta = (photos: readonly PhotoRecord[]) => photos.map((p) => ({ id: p.id, category: p.category, cover: p.cover, order: p.order }));
 
@@ -83,8 +108,8 @@ const meta = (photos: readonly PhotoRecord[]) => photos.map((p) => ({ id: p.id, 
  * The content of the page for a case with these choices, without any picture work (cheap): what the dialog lists as "What the patient will read",
  * and what `needsUpdate` compares. `photos` may be the records without their pictures' worth of work, only their ids, categories and order are read.
  */
-export function contentFor(c: CaseRecord, sp: Specialty, wording: WordingMap | null, choices: PageChoices, photos: readonly Pick<PhotoRecord, 'id' | 'category' | 'cover' | 'order'>[], brand: PageBrand = pageBrand(), today?: string): PageContent {
-  return patientPageContent(c, sp, wording, { ...choices, photos, ...brand, today });
+export function contentFor(c: CaseRecord, sp: Specialty, wording: PageWording | null, choices: PageChoices, photos: readonly Pick<PhotoRecord, 'id' | 'category' | 'cover' | 'order'>[], brand: PageBrand = pageBrand(), today?: string): PageContent {
+  return patientPageContent(c, sp, wording, { ...choices, photos, ...brand, today, specialtyName: nameOfSpecialty });
 }
 
 /**
@@ -93,7 +118,7 @@ export function contentFor(c: CaseRecord, sp: Specialty, wording: WordingMap | n
  */
 export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: PatientPageBuildOptions): Promise<PatientPageBuild> {
   const brand = opts.brand ?? pageBrand();
-  const wording = opts.wording !== undefined ? opts.wording : await wordingFor(c.specialty);
+  const wording = opts.wording !== undefined ? opts.wording : await loadPageWording(c);
   const origin = opts.origin ?? window.location.origin;
   const choices: PageChoices = { lang: opts.lang, photoIds: opts.photoIds, showName: opts.showName, say: opts.say };
   // The pages of the same case must give the same fingerprint wherever they are built, so it comes from the content that was ASKED for.

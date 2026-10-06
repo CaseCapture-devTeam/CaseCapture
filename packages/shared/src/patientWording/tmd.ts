@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** TMD / Occlusion (jaw joint and bite). Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -70,3 +70,17 @@ export default wordingMap([
   ['Maxillofacial referral', 'A visit to a jaw and face specialist', 'تحويل إلى أخصائي جراحة الوجه والفكين'],
   ['Imaging (MRI/CBCT)', 'A scan (MRI or 3D X-ray) to see the jaw joint in detail', 'مسح (رنين مغناطيسي أو أشعة مقطعية) لرؤية مفصل الفك بالتفصيل'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Conservative', 'Gentle care without surgery', 'رعاية لطيفة بدون جراحة'],
+    ['Appliance', 'Wearing a guard', 'ارتداء واقٍ للأسنان'],
+    ['Review / referral', 'Review, or referral to a specialist', 'المراجعة أو التحويل إلى أخصائي'],
+  ],
+  planRows: [
+    ['Diagnosis', 'Our diagnosis', 'التشخيص'],
+    ['Splint therapy', 'Treatment with a guard', 'العلاج بالواقي'],
+    ['Adjuncts', 'Extra treatments that help', 'علاجات إضافية مساعدة'],
+  ],
+});

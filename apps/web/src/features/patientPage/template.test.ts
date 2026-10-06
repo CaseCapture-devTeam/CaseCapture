@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { loadPatientWording, type WordingMap } from '@casecapture/shared';
+import { loadWordingOf } from './build';
+import type { PageWording } from './wording';
 import { getSpecialty } from '@/app/stores';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { cycleMark, setNextVisit, setOwner, writeJourney } from '@/features/cases/journey';
@@ -8,9 +9,9 @@ import { patientPageContent, type ContentOptions, type PageContent } from './con
 import { renderPatientPage, whatsappHref } from './template';
 import { pageWords } from './pageWords';
 
-let wording: WordingMap | null = null;
+let wording: PageWording | null = null;
 beforeAll(async () => {
-  wording = await loadPatientWording('ortho');
+  wording = await loadWordingOf('ortho', ['ortho']);
 });
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -115,6 +116,28 @@ describe('the sections, in order', () => {
     const html = page(c, { whatsapp: null, madeWith: false, logo: null, clinic: '', doctor: '', photoIds: [] });
     for (const s of ['h-situation', 'h-found', 'h-plan', 'h-progress', 'h-visit', 'I have a question', 'Made with CaseCapture', 'class="clinic"']) expect(html).not.toContain(s);
     expect(html).toContain('This page is private: only people with this link can open it.');
+  });
+
+  it('prints a plan group whose title is empty without a heading, its lines alone', () => {
+    const ct = content(ortho());
+    ct.plan[0]!.title.text = '';
+    const html = renderPatientPage(ct, IMAGES, {});
+    expect(html).toContain('<div class="group"><ul class="lines">');
+    expect(html).not.toMatch(/<div class="group"><h3>/);
+  });
+
+  it('an Arabic page has no English word on it but the names the dentist typed, and "CaseCapture"', () => {
+    const c = ortho();
+    c.doctor = '';
+    writeJourney(c, setOwner(c.journey, 'p:1', 'د. سارة'));
+    writeJourney(c, setNextVisit(c.journey, '2026-10-14'));
+    const html = page(c, { lang: 'ar', clinic: '', doctor: '', logo: null });
+    const text = html
+      .replace(/<style>[\s\S]*?<\/style>/, '')
+      .replace(/<title>[\s\S]*?<\/title>/, '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/CaseCapture/g, '');
+    expect(text.match(/[A-Za-z]+/g) ?? []).toEqual([]);
   });
 
   it('shows the next visit only when one is set', () => {

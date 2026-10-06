@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { WordingMap } from '@casecapture/shared';
 import { getSpecialty, useEditor, useSettings } from '@/app/stores';
+import type { CaseRecord } from '@/domain/types';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { useSession } from '@/features/auth/session';
 import { cleanWhatsAppNumber } from '@casecapture/shared';
 import { madeWithEnabled } from '@/features/export/madeWith';
-import { contentFor, wordingFor } from './build';
+import { contentFor, loadWordingOf, specialtiesOf } from './build';
+import type { PageWording } from './wording';
 import { hashOfContent } from './content';
 import type { PageBrand } from './settings';
 import { isLive } from './model';
@@ -30,27 +31,29 @@ export function usePageBrand(): PageBrand {
   }, [clinic, doctor, logo, number, showMadeWith, licence]);
 }
 
-export type WordingState = { status: 'idle' | 'loading' | 'error'; wording: null } | { status: 'ready'; wording: WordingMap | null };
+export type WordingState = { status: 'idle' | 'loading' | 'error'; wording: null } | { status: 'ready'; wording: PageWording };
 
 /**
- * The plain-words file of a specialty (one small download, then remembered). `enabled` false = do nothing. A failed load is `error`, never an empty
+ * The plain wording of every specialty the case draws on (its own and those of its added stages: small downloads, then remembered). `enabled` false = do nothing. A failed load is `error`, never an empty
  * map: the page must not be made from unexplained chips because a download hiccuped. `retry` tries again.
  */
-export function useWording(specialtyId: string | undefined, enabled: boolean): WordingState & { retry: () => void } {
+export function useWording(c: Pick<CaseRecord, 'specialty' | 'journey'> | null | undefined, enabled: boolean): WordingState & { retry: () => void } {
   const [state, setState] = useState<WordingState>({ status: 'idle', wording: null });
   const [attempt, setAttempt] = useState(0);
+  // One text for "which specialties", so the words are loaded again only when that changes (a stage added from another specialty).
+  const specialties = c ? specialtiesOf(c).join('|') : '';
   useEffect(() => {
-    if (!enabled || !specialtyId) return;
+    if (!enabled || !specialties) return;
     let live = true;
-    setState((s) => (s.status === 'ready' ? s : { status: 'loading', wording: null }));
-    wordingFor(specialtyId).then(
+    setState({ status: 'loading', wording: null });
+    loadWordingOf(specialties.split('|')[0]!, specialties.split('|')).then(
       (wording) => live && setState({ status: 'ready', wording }),
       () => live && setState({ status: 'error', wording: null }),
     );
     return () => {
       live = false;
     };
-  }, [specialtyId, enabled, attempt]);
+  }, [specialties, enabled, attempt]);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { ...state, retry };
 }
@@ -65,7 +68,7 @@ export function usePatientPageStale(): boolean {
   const on = useGlobalFeatures().patientPage;
   const page = c?.patientPage;
   const brand = usePageBrand();
-  const w = useWording(c?.specialty, on && !!page);
+  const w = useWording(c, on && !!page);
   return useMemo(() => {
     if (!on || !c || !page || !isLive(page) || w.status !== 'ready') return false;
     return hashOfContent(contentFor(c, getSpecialty(c.specialty), w.wording, page, photos, brand)) !== page.hash;

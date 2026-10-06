@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** Clear Aligners. Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -68,3 +68,18 @@ export default wordingMap([
   ['Remove attachments', 'Removing the small bumps and polishing your teeth smooth', 'إزالة النتوءات الصغيرة وتلميع الأسنان'],
   ['Retainers delivered', 'Giving you retainers to keep your teeth in place', 'تسليم المثبّتات للحفاظ على موضع الأسنان'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Records & planning', 'Getting ready: records and planning', 'التحضير: الفحوص والتخطيط'],
+    ['Active treatment', 'Wearing your aligners', 'مرحلة ارتداء المصففات الشفافة'],
+    ['Refinement & retention', 'Fine-tuning and keeping your smile', 'الضبط الدقيق والحفاظ على الابتسامة'],
+  ],
+  planRows: [
+    ['System', 'Type of aligners', 'نوع المصففات'],
+    ['Number of aligners', 'How many aligners', 'عدد المصففات'],
+    ['Auxiliaries', 'Small extras that help', 'إضافات صغيرة مساعدة'],
+    ['Retention', 'Keeping your results', 'الحفاظ على النتيجة'],
+  ],
+});

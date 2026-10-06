@@ -27,7 +27,7 @@ try {
   process.exit(2);
 }
 const { DEFAULT_SPECIALTY_ITEMS, DEFAULT_SPECIALTY_ORDER } = defaults;
-const { loadPatientWording, wordingKey } = wording;
+const { loadPatientLabels, loadPatientWording, wordingKey } = wording;
 
 /** A table cell: no line breaks, and a pipe is escaped so it cannot split the cell. */
 const cell = (s) => String(s).replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
@@ -45,6 +45,7 @@ function listsOf(sp) {
 const sections = [];
 const counts = [];
 let total = 0;
+let labelTotal = 0;
 for (const id of DEFAULT_SPECIALTY_ORDER) {
   const sp = DEFAULT_SPECIALTY_ITEMS[id];
   const map = await loadPatientWording(id);
@@ -70,6 +71,25 @@ for (const id of DEFAULT_SPECIALTY_ORDER) {
     if (rows.length === 0) continue;
     lines.push(`### ${list.title}`, '', '| Chip | English for the patient | Arabic for the patient |', '| --- | --- | --- |', ...rows, '');
   }
+  // The names of the stages (steps columns) and of the plan rows: the patient reads these as the headings of the plan and of the journey.
+  const labels = await loadPatientLabels(id);
+  if (!labels) throw new Error(`No patient label wording for the specialty "${id}"`);
+  const labelTable = (title, kind, list) => {
+    const seenLabels = new Set();
+    const rows = [];
+    for (const label of list.map((x) => x.label).filter((l) => l.trim() !== '')) {
+      const key = wordingKey(label);
+      if (seenLabels.has(key)) continue;
+      seenLabels.add(key);
+      const words = labels[kind][key];
+      if (!words) throw new Error(`Missing label wording: ${id} / ${label}`);
+      rows.push(`| ${cell(label)} | ${cell(words.en)} | ${cell(words.ar)} |`);
+    }
+    labelTotal += rows.length;
+    if (rows.length) lines.push(`### ${title}`, '', '| Name | English for the patient | Arabic for the patient |', '| --- | --- | --- |', ...rows, '');
+  };
+  labelTable('Stage names', 'stage', sp.steps);
+  labelTable('Plan rows', 'planRow', sp.plan);
   if (repeats.length) lines.push(`_Also used again, with the same words as above: ${repeats.join(', ')}._`, '');
   sections.push(lines.join('\n'));
   counts.push({ name: sp.name.en, n });
@@ -85,13 +105,14 @@ Every ready-made phrase (chip) a dentist can pick in the problem list, the treat
 1. Read the two right-hand columns of each table. The left column is the chip exactly as the dentist sees it (in italics underneath: the column or plan row it sits in, because a chip like "Minimum" only makes sense there).
 2. Ask yourself: would a patient understand this without asking me? Is it true to the chip, and kind? It must not promise results, mention prices, blame the patient, or hide that a tooth will be removed or that something is an operation.
 3. Write your change next to the line (or tell me the chip and the new words). Small wording changes are easy: each specialty is one short file in \`packages/shared/src/patientWording/\`, and this list is rebuilt from those files.
-4. Where a chip has no twin (a phrase a dentist types freely), the patient simply sees the dentist's own words.
+4. The two tables "Stage names" and "Plan rows" of each specialty are the headings: the names of the treatment stages and the titles of the plan rows.
+5. Where a chip has no twin (a phrase a dentist types freely), the patient simply sees the dentist's own words.
 
 How the words are written: second person ("your teeth"), warm and neutral; at most 90 characters per language; no unexplained jargon. For children (Pedodontics) the words speak to the parent ("your child"). Arabic is simple Modern Standard Arabic, avoids gendered verbs, and uses 0-9 digits for tooth numbers. The same idea has the same words in every specialty (for example a crown is always "a cap (crown) that covers the tooth").
 
 ## Counts
 
-${total} plain-words twins in total (one per distinct chip of each specialty, each in English and Arabic):
+${total} plain-words twins in total (one per distinct chip of each specialty, each in English and Arabic), plus ${labelTotal} names of stages and plan rows (the headings the patient reads above the chips):
 
 | Specialty | Chips |
 | --- | ---: |

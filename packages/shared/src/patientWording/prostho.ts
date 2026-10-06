@@ -1,4 +1,4 @@
-import { wordingMap } from './key.js';
+import { labelWording, wordingMap } from './key.js';
 
 /** Prosthodontics (crowns, bridges, dentures). Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
@@ -81,3 +81,19 @@ export default wordingMap([
   ['Final cementation', 'Fixing your new teeth firmly in place', 'تثبيت الأسنان الجديدة بإحكام في مكانها'],
   ['Polish & review', 'A final polish, then a check that everything feels comfortable', 'تلميع أخير ثم التأكد من أن كل شيء مريح'],
 ]);
+
+/** The names of this specialty's treatment stages and plan rows, in plain words (a stage or a plan row is a label, not a chip). */
+export const labels = labelWording({
+  stages: [
+    ['Assessment & prep', 'Checking and preparing your teeth', 'فحص الأسنان وتجهيزها'],
+    ['Impression & provisional', 'A mould or scan, and a temporary version', 'طبعة أو مسح رقمي ونسخة مؤقتة'],
+    ['Try-in & cementation', 'Trying it in and fixing it in place', 'تجربة التركيبة وتثبيتها في مكانها'],
+  ],
+  planRows: [
+    ['Prosthesis type', 'Type of replacement', 'نوع التركيبة'],
+    ['Abutments', 'Teeth or implants that hold it', 'الأسنان أو الزرعات الحاملة للتركيبة'],
+    ['Material', 'The material used', 'المادة المستخدمة'],
+    ['Shade', 'Tooth colour', 'لون الأسنان'],
+    ['Provisional', 'Temporary version', 'النسخة المؤقتة'],
+  ],
+});

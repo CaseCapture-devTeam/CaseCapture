@@ -1,14 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { loadPatientWording, type WordingMap } from '@casecapture/shared';
+import { loadWordingOf } from './build';
+import type { PageWording } from './wording';
 import { getSpecialty } from '@/app/stores';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { cycleMark, setNextVisit, setOwner, writeJourney } from '@/features/cases/journey';
 import type { CaseRecord } from '@/domain/types';
 import { firstNameOf, formatVisit, hashOfContent, milestoneOf, patientPageContent, previewLines, type ContentOptions } from './content';
 
-let wording: WordingMap | null = null;
+let wording: PageWording | null = null;
 beforeAll(async () => {
-  wording = await loadPatientWording('ortho');
+  wording = await loadWordingOf('ortho', ['ortho']);
 });
 
 const TODAY = '2026-10-06';
@@ -69,7 +70,7 @@ describe('the words of a line: the dentist, then the plain twin, then the chip a
   });
 
   it('a chip saved under an OLD wording finds the twin of its new wording', async () => {
-    const sleep = await loadPatientWording('sleep');
+    const sleep = await loadWordingOf('sleep', ['sleep']);
     const { c, sp: s } = fixtureCase('sleep');
     c.problem = { '0': [{ text: 'STOP-BANG ≥ 3', hl: false }] };
     const content = patientPageContent(c, s, sleep, opts());
@@ -81,7 +82,7 @@ describe('the words of a line: the dentist, then the plain twin, then the chip a
   it('groups the plan values under their row label, and leaves out a row with no value', () => {
     const plan = make(ortho()).plan;
     expect(plan).toHaveLength(1);
-    expect(plan[0]!.title).toMatchObject({ key: 'pg:appliance', text: 'Appliance' });
+    expect(plan[0]!.title).toMatchObject({ key: 'pg:appliance', text: 'Your braces or appliance', source: 'plain' });
     expect(plan[0]!.lines[0]).toMatchObject({ key: 'p:appliance|roth', source: 'plain' });
   });
 

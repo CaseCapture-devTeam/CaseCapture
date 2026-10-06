@@ -1,13 +1,14 @@
-import { plainWords, wordingKey, type WordingMap } from '@casecapture/shared';
+import { wordingKey } from '@casecapture/shared';
 import type { CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { deriveJourney, fromDateInput, toDateInput } from '@/features/cases/journey';
+import { deriveJourney, fromDateInput, toDateInput, type StageView } from '@/features/cases/journey';
 import { slotKey } from '@/features/templates/identity';
 import { presetAr } from '@/features/export/labels';
 import { currentChipText } from '@/lib/chipAlias';
 import { formatDoctor } from '@/lib/text';
 import { pairOf, type PhotoMeta } from './photos';
 import { sha256Hex } from './sha256';
+import { chipTwin, labelTwin, type PageWording } from './wording';
 
 /**
  * What the patient page SAYS, as plain data: no HTML, no picture bytes, no clock of its own. `patientPageContent` works it out from the case;
@@ -98,6 +99,8 @@ export interface ContentOptions {
   logo: string | null;
   whatsapp: string | null;
   madeWith: boolean;
+  /** The name of a specialty in both languages (the title of a stage added from another specialty is its name). Default: none known. */
+  specialtyName?: (specialtyId: string) => { en: string; ar: string } | null;
   /** Today as YYYY-MM-DD: a next visit before today is not shown. Default: today on this device. */
   today?: string;
 }
@@ -120,19 +123,34 @@ export function cleanSay(text: string | undefined): string {
   return (text ?? '').replace(/\s+/g, ' ').trim().slice(0, SAY_MAX);
 }
 
-/** One line: the override, else the plain twin, else the typed text. */
-function lineOf(key: string, typed: string, lang: PageLang, wording: WordingMap | null, say: Readonly<Record<string, string>>): PageLine {
-  const twin = plainWords(wording, currentChipText(typed), lang);
+/** The dentist's own words for a line, or '' when there are none. */
+const ownOf = (key: string, say: Readonly<Record<string, string>>): string => (Object.hasOwn(say, key) ? cleanSay(say[key]) : '');
+
+/** One line: the override, else the plain twin, else the typed text. `specialtyId` is the specialty the chip belongs to (an added stage's steps belong to ITS specialty). */
+function lineOf(key: string, typed: string, specialtyId: string, lang: PageLang, wording: PageWording | null, say: Readonly<Record<string, string>>): PageLine {
+  const twin = chipTwin(wording, specialtyId, currentChipText(typed), lang);
   const auto = twin ?? typed;
-  const own = Object.hasOwn(say, key) ? cleanSay(say[key]) : '';
+  const own = ownOf(key, say);
   if (own) return { key, text: own, source: 'edited', auto };
   return { key, text: auto, source: twin ? 'plain' : 'typed', auto };
 }
 
-/** A title that is not a chip (a plan row's label, a stage name): shown as it is, in Arabic when the page is Arabic and the app knows the name. */
-function titleOf(key: string, typed: string, lang: PageLang, say: Readonly<Record<string, string>>): PageLine {
-  const auto = presetAr(typed, lang);
-  const own = Object.hasOwn(say, key) ? cleanSay(say[key]) : '';
+const ARABIC_LETTER = /\p{Script=Arabic}/u;
+const LATIN_LETTER = /[A-Za-z]/;
+/** Text that an Arabic reader cannot read: it has Latin letters and no Arabic ones. */
+const foreignToArabic = (text: string): boolean => LATIN_LETTER.test(text) && !ARABIC_LETTER.test(text);
+
+/**
+ * A title that is not a chip (a plan row's label, a stage name): the dentist's own words, else the plain twin of the label, else the label as typed
+ * (in Arabic when the app knows the name). `standIn` is what an ARABIC page shows when the label has no twin and is still in English letters (a label
+ * of the dentist's own template): a neutral stand-in, null for "no title at all", or false to keep it as typed (words the dentist wrote for this very page). An English page, and a label typed in Arabic, show it as typed.
+ */
+function titleOf(key: string, typed: string, kind: 'stage' | 'planRow', specialtyId: string, lang: PageLang, wording: PageWording | null, say: Readonly<Record<string, string>>, standIn: string | null | false): PageLine {
+  const twin = labelTwin(wording, kind, typed, lang, specialtyId);
+  const own = ownOf(key, say);
+  if (twin) return own ? { key, text: own, source: 'edited', auto: twin } : { key, text: twin, source: 'plain', auto: twin };
+  const asTyped = presetAr(typed, lang);
+  const auto = lang === 'ar' && standIn !== false && foreignToArabic(asTyped) ? (standIn ?? '') : asTyped;
   return own ? { key, text: own, source: 'edited', auto } : { key, text: auto, source: 'typed', auto };
 }
 
@@ -158,7 +176,29 @@ export function firstNameOf(name: string): string | null {
   return first ? first.slice(0, 40) : null;
 }
 
-export function patientPageContent(c: CaseRecord, sp: Specialty, wording: WordingMap | null, opts: ContentOptions): PageContent {
+/**
+ * The title of a stage. A stage of the case's own phases: the plain twin of its name, else as typed, else (on an Arabic page, when it is still in English
+ * letters) "المرحلة n". A stage ADDED from another specialty is named after that specialty ("Endodontics"), which is shown in the page language, unless the
+ * dentist gave it a name of their own: then it is theirs, as typed.
+ */
+function stageTitle(c: CaseRecord, s: StageView, n: number, lang: PageLang, wording: PageWording | null, say: Readonly<Record<string, string>>, nameOf: ContentOptions['specialtyName']): PageLine {
+  const key = `t:${s.id}`;
+  if (s.kind === 'added') {
+    const typed = c.journey?.added?.find((a) => a.id === s.id)?.title ?? s.title;
+    const name = nameOf?.(s.specialty) ?? null;
+    const isName = !!name && (!typed.trim() || norm(typed) === norm(name.en) || norm(typed) === norm(name.ar));
+    if (name && isName) {
+      const own = ownOf(key, say);
+      const auto = name[lang] || name.en;
+      return own ? { key, text: own, source: 'edited', auto } : { key, text: auto, source: 'plain', auto };
+    }
+  }
+  // A stage the dentist renamed after adding it is their own wording: kept as typed.
+  const standIn = s.kind === 'added' ? false : lang === 'ar' ? `المرحلة ${n}` : `Stage ${n}`;
+  return titleOf(key, s.title, 'stage', s.specialty, lang, wording, say, standIn);
+}
+
+export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWording | null, opts: ContentOptions): PageContent {
   const { lang, say } = opts;
   const view = deriveJourney(c, sp, { untitled: (n) => (lang === 'ar' ? `المرحلة ${n}` : `Stage ${n}`) });
 
@@ -170,7 +210,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: Wordin
       const key = `f:${chipOf(text)}`;
       if (seenFound.has(key)) continue;
       seenFound.add(key);
-      found.push(lineOf(key, text, lang, wording, say));
+      found.push(lineOf(key, text, c.specialty, lang, wording, say));
     }
   });
 
@@ -189,9 +229,10 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: Wordin
       const key = `p:${norm(row.label)}|${chipOf(v)}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      lines.push(lineOf(key, v.trim(), lang, wording, say));
+      lines.push(lineOf(key, v.trim(), c.specialty, lang, wording, say));
     }
-    plan.push({ key: gkey, title: titleOf(gkey, row.label.trim(), lang, say), lines });
+    // A title that an Arabic reader cannot read and that has no twin is left out: the lines stand alone.
+    plan.push({ key: gkey, title: titleOf(gkey, row.label.trim(), 'planRow', c.specialty, lang, wording, say, null), lines });
   }
 
   // The journey: what is done, what is now (the first planned step of the current stage) and what is next. A skipped step is simply not shown,
@@ -208,10 +249,11 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: Wordin
         status = s.state === 'current' && !nowGiven ? 'now' : 'next';
         if (status === 'now') nowGiven = true;
       }
-      steps.push({ ...lineOf(`s:${s.id}|${st.key}`, st.text, lang, wording, say), status });
+      // A step is looked up in the wording of the specialty of ITS stage (an endodontic stage added to a periodontal case).
+      steps.push({ ...lineOf(`s:${s.id}|${st.key}`, st.text, s.specialty, lang, wording, say), status });
     }
     if (!steps.length) continue;
-    stages.push({ id: s.id, title: titleOf(`t:${s.id}`, s.title, lang, say), owner: s.owner, state: s.state, steps });
+    stages.push({ id: s.id, title: stageTitle(c, s, stages.length + 1, lang, wording, say, opts.specialtyName), owner: s.owner, state: s.state, steps });
   }
 
   const all = stages.flatMap((s) => s.steps);

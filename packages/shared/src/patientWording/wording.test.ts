@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SPECIALTY_ITEMS, DEFAULT_SPECIALTY_ORDER } from '../contentDefaults.js';
-import { loadPatientWording, PATIENT_WORDING_SPECIALTIES, plainWords } from './index.js';
+import { loadPatientLabels, loadPatientWording, PATIENT_WORDING_SPECIALTIES, plainLabel, plainWords } from './index.js';
 import { wordingKey, wordingMap } from './key.js';
-import type { WordingMap } from './types.js';
+import type { LabelWording, WordingMap } from './types.js';
 
 const MAX_CHARS = 90;
 const ARABIC_LETTER = /(?=\p{L})\p{Script=Arabic}/u;
@@ -168,5 +168,81 @@ describe('the wording as a whole', () => {
     let total = 0;
     for (const id of DEFAULT_SPECIALTY_ORDER) total += Object.keys(await mapOf(id)).length;
     expect(total).toBe(741);
+  });
+});
+
+const LABEL_MAX_CHARS = 60;
+
+async function labelsOf(id: string): Promise<LabelWording> {
+  const labels = await loadPatientLabels(id);
+  if (!labels) throw new Error(`No patient label wording for ${id}`);
+  return labels;
+}
+
+/** The names of the stages (steps column labels) and the titles of the plan rows of a specialty: the labels with a name (an unnamed column is not shown). */
+const stageLabels = (id: string): string[] => DEFAULT_SPECIALTY_ITEMS[id]!.steps.map((c) => c.label).filter((l) => l.trim() !== '');
+const planRowLabels = (id: string): string[] => DEFAULT_SPECIALTY_ITEMS[id]!.plan.map((r) => r.label).filter((l) => l.trim() !== '');
+
+describe('plainLabel', () => {
+  const labels: LabelWording = { stage: { initial: { en: 'First stage', ar: 'المرحلة الأولى' } }, planRow: { prognosis: { en: 'What to expect', ar: 'المتوقع من العلاج' } } };
+  it('finds the twin of a stage or a plan row, whatever the case or spacing', () => {
+    expect(plainLabel(labels, 'stage', ' INITIAL ', 'en')).toBe('First stage');
+    expect(plainLabel(labels, 'planRow', 'Prognosis', 'ar')).toBe('المتوقع من العلاج');
+  });
+  it('keeps the two kinds apart, and gives null when there is no twin', () => {
+    expect(plainLabel(labels, 'planRow', 'Initial', 'en')).toBeNull();
+    expect(plainLabel(labels, 'stage', 'Prognosis', 'en')).toBeNull();
+    expect(plainLabel(labels, 'stage', 'My own stage', 'ar')).toBeNull();
+    expect(plainLabel(labels, 'stage', 'constructor', 'en')).toBeNull();
+    expect(plainLabel(null, 'stage', 'Initial', 'en')).toBeNull();
+  });
+  it('gives null for a specialty with no wording', async () => {
+    expect(await loadPatientLabels('nope')).toBeNull();
+    expect(await loadPatientLabels('constructor')).toBeNull();
+  });
+});
+
+describe.each(DEFAULT_SPECIALTY_ORDER)('patient label wording: %s', (id) => {
+  it('has a twin for every stage name and every plan row label, and no dead entries', async () => {
+    const labels = await labelsOf(id);
+    for (const [kind, list] of [['stage', stageLabels(id)], ['planRow', planRowLabels(id)]] as const) {
+      const keys = new Set(list.map(wordingKey));
+      expect(list.filter((l) => !Object.hasOwn(labels[kind], wordingKey(l))), `${kind} missing`).toEqual([]);
+      expect(Object.keys(labels[kind]).filter((k) => !keys.has(k)), `${kind} dead`).toEqual([]);
+    }
+  });
+
+  it('has English and Arabic of at most 60 characters, no stray spaces, languages kept apart, no Eastern digits, no emoji', async () => {
+    const labels = await labelsOf(id);
+    const bad: string[] = [];
+    for (const kind of ['stage', 'planRow'] as const) {
+      for (const [k, v] of Object.entries(labels[kind])) {
+        expect(k).toBe(wordingKey(k));
+        for (const lang of ['en', 'ar'] as const) {
+          const s = v[lang];
+          if (typeof s !== 'string' || s.trim() === '' || s !== s.trim() || [...s].length > LABEL_MAX_CHARS) bad.push(`${kind}/${k} [${lang}]`);
+        }
+        if (!ARABIC_LETTER.test(v.ar)) bad.push(`${kind}/${k}: no Arabic letters in the Arabic`);
+        if (/[A-Za-z]/.test(v.ar)) bad.push(`${kind}/${k}: Latin letters in the Arabic`);
+        if (ANY_ARABIC.test(v.en)) bad.push(`${kind}/${k}: Arabic letters in the English`);
+        if (/\p{Extended_Pictographic}/u.test(v.en + v.ar)) bad.push(`${kind}/${k}: emoji`);
+        if (/[^\P{Nd}0-9]/u.test(v.ar)) bad.push(`${kind}/${k}: Eastern digits`);
+        if (/\b(perfect|guarantee|guaranteed|permanent|forever|cured|free|discount|cheap|price|cost)\b/i.test(v.en) || /(مضمون|ضمان|للأبد|مجاني|سعر|تكلفة|ممتاز|مثالي)/.test(v.ar)) bad.push(`${kind}/${k}: a word the brief rules out`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('the label wording as a whole', () => {
+  it('has a twin for every stage name and plan row of the 14 built-in specialties', async () => {
+    let stages = 0;
+    let rows = 0;
+    for (const id of DEFAULT_SPECIALTY_ORDER) {
+      const labels = await labelsOf(id);
+      stages += Object.keys(labels.stage).length;
+      rows += Object.keys(labels.planRow).length;
+    }
+    expect({ stages, rows }).toEqual({ stages: 42, rows: 61 });
   });
 });

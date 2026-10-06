@@ -9,7 +9,7 @@ import { useSession } from '@/features/auth/session';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { cycleMark, writeJourney } from '@/features/cases/journey';
+import { addStage, cycleMark, setAddedSteps, writeJourney } from '@/features/cases/journey';
 import { saveCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
@@ -267,6 +267,61 @@ describe('Patient page: the choices for a new page', () => {
     await type(q('#pp-whatsapp') as HTMLInputElement, '0100 123 4567');
     await click(btn('Save number'));
     expect(useSettings.getState().clinicWhatsApp).toBe('+201001234567');
+  });
+});
+
+describe('Patient page: stages from other specialties and labels with no plain twin', () => {
+  const withEndoStage = () => {
+    const withStage = structuredClone(c);
+    let j = addStage(undefined, getSpecialty('endo'), { newId: () => 'e1', title: 'Endodontics' });
+    j = setAddedSteps(j, 'x:e1', [{ text: 'Local anesthesia', hl: false }, { text: 'Access cavity', hl: false }]);
+    withStage.journey = j;
+    c = withStage;
+  };
+  const row = (key: string) => all('[data-line]').find((li) => li.dataset.line === key)!;
+
+  it('lists the steps of an added stage in plain Arabic, and names the stage after its specialty', async () => {
+    withEndoStage();
+    await render();
+    expect(row('t:x:e1').querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('علاج الجذور');
+    expect(row('s:x:e1|local anesthesia').querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('تخدير المنطقة ليكون العلاج مريحًا');
+    expect(row('s:x:e1|local anesthesia').querySelector('[data-testid="pp-own-flag"]')).toBeNull();
+    expect(row('s:x:e1|access cavity').dataset.source).toBe('plain');
+    // the plan rows and the stages of the case itself are twinned as well, so only the dentist's typed chip is flagged
+    expect(row('pg:appliance').querySelector('[data-testid="pp-line-text"]')!.textContent).not.toBe('Appliance');
+    expect(all('[data-testid="pp-own-flag"]')).toHaveLength(1);
+    // and in English
+    await click(btn('English'));
+    expect(row('t:x:e1').querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('Endodontics');
+    expect(row('s:x:e1|local anesthesia').querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('Numbing the area so the treatment is comfortable');
+  });
+
+  it('a plan row of the dentist\'s own template shows "No heading" on an Arabic page, is flagged, and can be given a heading', async () => {
+    c = structuredClone(c);
+    c.plan = [{ id: 'z', label: 'My own row', values: ['Roth'] }];
+    await render();
+    const r = () => row('pg:my own row');
+    expect(r().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('No heading');
+    expect(r().querySelector('[data-testid="pp-own-flag"]')!.textContent).toBe('Your own words');
+    await click(r().querySelector('[data-testid="pp-line-edit"]'));
+    await type(r().querySelector<HTMLTextAreaElement>('[data-testid="pp-line-input"]')!, 'العلاج');
+    await click(r().querySelector('[data-testid="pp-line-save"]'));
+    expect(r().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('العلاج');
+    expect(r().dataset.source).toBe('edited');
+    // the dentist's own words belong to the line, whichever language the page is in
+    await click(btn('English'));
+    expect(r().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('العلاج');
+  });
+
+  it('the preview of an Arabic page has no heading above lines whose title has no twin', async () => {
+    c = structuredClone(c);
+    c.plan = [{ id: 'z', label: 'My own row', values: ['Roth'] }];
+    await render();
+    await click(q('[data-testid="pp-preview-toggle"]'));
+    await settle(60);
+    const doc = (q('[data-testid="pp-preview-frame"]') as HTMLIFrameElement).getAttribute('srcdoc')!;
+    expect(doc).toContain('<div class="group"><ul class="lines">');
+    expect(doc).not.toContain('My own row');
   });
 });
 
