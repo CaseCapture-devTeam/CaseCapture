@@ -3,7 +3,7 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
-import { LIBRARY_MAX_BYTES, SHARE_MAX_BYTES } from '@casecapture/shared';
+import { LIBRARY_MAX_BYTES, PATIENT_PAGE_MAX_BYTES, SHARE_MAX_BYTES } from '@casecapture/shared';
 import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import type { Mailer } from './services/mailer.js';
@@ -18,6 +18,7 @@ import { createSyncRoutes } from './routes/sync.js';
 import { createChargesRoutes } from './routes/charges.js';
 import { createDriveRoutes } from './routes/drive.js';
 import { createShareRoutes } from './routes/share.js';
+import { createPatientPageRoutes } from './routes/patientPages.js';
 import { createPublicRoutes } from './routes/public.js';
 import { createContentRoutes } from './routes/content.js';
 import { createSupportRoutes } from './routes/support.js';
@@ -36,6 +37,9 @@ export interface AppDeps {
   /** Outgoing HTTP calls to other services (Google's token endpoint). Defaults to the global fetch; tests replace it. */
   fetch?: typeof fetch;
 }
+
+/** `PUT /v1/patient-pages/<id>`. */
+const PATIENT_PAGE_PATH_RE = /^\/v1\/patient-pages\/[^/]+$/;
 
 /** `/v1/public/share/<id>/visit` and `/v1/public/share/<id>/beacon`. */
 const SHARE_VISIT_PATH_RE = /^\/v1\/public\/share\/[^/]+\/(visit|beacon)$/;
@@ -79,6 +83,8 @@ export function createApp(given: AppDeps): Hono {
   const libraryBodyLimit = bodyLimit({ maxSize: LIBRARY_MAX_BYTES });
   // A share link is one encrypted web page, at most 10 MB (a little slack for the encryption wrapper). This route only.
   const shareBodyLimit = bodyLimit({ maxSize: SHARE_MAX_BYTES + 1024 });
+  // A patient page is one encrypted web page, at most 2 MB (a little slack for the encryption wrapper). POST and PUT only.
+  const patientPageBodyLimit = bodyLimit({ maxSize: PATIENT_PAGE_MAX_BYTES + 1024 });
   // The visit and beacon of a shared page are a few bytes of JSON.
   const shareVisitBodyLimit = bodyLimit({ maxSize: 1024 });
   app.use('*', (c, next) => {
@@ -90,6 +96,7 @@ export function createApp(given: AppDeps): Hono {
       return supportImageBodyLimit(c, next);
     }
     if (c.req.path === '/v1/share' && c.req.method === 'POST') return shareBodyLimit(c, next);
+    if ((c.req.path === '/v1/patient-pages' && c.req.method === 'POST') || (c.req.method === 'PUT' && PATIENT_PAGE_PATH_RE.test(c.req.path))) return patientPageBodyLimit(c, next);
     if (c.req.path === '/v1/sync') return syncBodyLimit(c, next);
     if (c.req.path === '/v1/payment-requests' && c.req.method === 'POST') return paymentBodyLimit(c, next);
     if (c.req.path === '/v1/admin/settings/payments/qr' && c.req.method === 'POST') return qrBodyLimit(c, next);
@@ -130,6 +137,8 @@ export function createApp(given: AppDeps): Hono {
   app.route('/v1', createDriveRoutes(deps));
   // Same reason: its own login check and no-store header on every answer, scoped to /share only.
   app.route('/v1', createShareRoutes(deps));
+  // Same reason, scoped to /patient-pages only.
+  app.route('/v1', createPatientPageRoutes(deps));
   app.route('/v1', createMeRoutes(deps));
   app.route('/v1', createSyncRoutes(deps));
   app.route('/v1', createAnnouncementRoutes(deps));

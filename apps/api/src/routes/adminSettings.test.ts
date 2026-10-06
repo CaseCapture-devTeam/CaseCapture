@@ -31,7 +31,7 @@ describe('GET /v1/admin/settings', () => {
       note_ar: expect.any(String),
     });
     expect(s.trial).toEqual({ cases: 3, features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true } });
-    expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000 });
+    expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50 });
     expect(s.features).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true });
     expect(s.registration).toEqual({ open: true, emailVerificationRequired: false });
     expect(s.support).toEqual({ whatsapp: '', email: '', helpEn: '', helpAr: '', chat: DEFAULT_SUPPORT_CHAT });
@@ -50,7 +50,7 @@ describe('PUT /v1/admin/settings/:group', () => {
     const bodies: Record<string, unknown> = {
       payments: { instapay: { ipa: 'clinic@instapay', link: 'https://ipn.eg/S/clinic', holder: 'Dr Owner', qrFileId: null }, vodafone_cash: { number: '01012345678', holder: 'Dr Owner' }, note_en: 'Send the exact amount', note_ar: 'ارسل المبلغ' },
       trial: { cases: 5, features: { formats: ['pptx'], watermark: true, branding: true, driveBackup: false, templates: false } },
-      rules: { countRule: 'create', offlineGraceDays: 30, pulseEveryMs: 45_000 },
+      rules: { countRule: 'create', offlineGraceDays: 30, pulseEveryMs: 45_000, patientPagesMax: 120 },
       features: { ocr: false, htmlExport: true, templates: true, backup: false, driveBackup: false },
       registration: { open: true, emailVerificationRequired: true },
       support: { whatsapp: '01099887766', email: 'help@casecapture.app', helpEn: '# Help', helpAr: '# مساعدة', chat: { ...DEFAULT_SUPPORT_CHAT, replyMinutes: 30 } },
@@ -76,7 +76,7 @@ describe('PUT /v1/admin/settings/:group', () => {
     const rows = await ctx.db.select().from(adminAuditLog).where(eq(adminAuditLog.action, 'settings.update'));
     expect(rows.map((r) => r.targetId).sort()).toEqual(Object.keys(bodies).sort());
     const rules = rows.find((r) => r.targetId === 'rules')!;
-    expect(rules).toMatchObject({ actorId: owner.id, targetType: 'settings', before: { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000 }, after: { countRule: 'create', offlineGraceDays: 30, pulseEveryMs: 45_000 } });
+    expect(rules).toMatchObject({ actorId: owner.id, targetType: 'settings', before: { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50 }, after: { countRule: 'create', offlineGraceDays: 30, pulseEveryMs: 45_000, patientPagesMax: 120 } });
     await ctx.close();
   });
 
@@ -97,6 +97,11 @@ describe('PUT /v1/admin/settings/:group', () => {
       ['rules', { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 600_001 }, 'pulseEveryMs'],
       ['rules', { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000.5 }, 'pulseEveryMs'],
       ['rules', { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: '20000' }, 'pulseEveryMs'],
+      ['rules', { countRule: 'export', offlineGraceDays: 14, patientPagesMax: 0 }, 'patientPagesMax'],
+      ['rules', { countRule: 'export', offlineGraceDays: 14, patientPagesMax: 501 }, 'patientPagesMax'],
+      ['rules', { countRule: 'export', offlineGraceDays: 14, patientPagesMax: 2.5 }, 'patientPagesMax'],
+      ['rules', { countRule: 'export', offlineGraceDays: 14, patientPagesMax: '50' }, 'patientPagesMax'],
+      ['rules', { countRule: 'export', offlineGraceDays: 14, patientPagesMax: null }, 'patientPagesMax'],
       ['trial', { ...ok.trial, cases: -1 }, 'cases'],
       ['trial', { ...ok.trial, cases: 1001 }, 'cases'],
       ['trial', { ...ok.trial, features: { ...ok.trial.features, formats: [] } }, 'features.formats'],
@@ -134,7 +139,7 @@ describe('PUT /v1/admin/settings/:group', () => {
     expect((await api(ctx, owner.token, '/v1/admin/settings/rules', { method: 'PUT' })).status).toBe(422);
     // Nothing above changed anything.
     const s = await json(await api(ctx, owner.token, '/v1/admin/settings'));
-    expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000 });
+    expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50 });
     expect(s.legal.version).toBe(1);
     expect(await ctx.db.select().from(adminAuditLog)).toHaveLength(0);
     await ctx.close();
@@ -149,11 +154,41 @@ describe('PUT /v1/admin/settings/:group', () => {
     // an older console tab: the body has no pulseEveryMs
     const older = await put(ctx, owner.token, 'rules', { countRule: 'create', offlineGraceDays: 9 });
     expect(older.status).toBe(200);
-    expect((await json(older)).rules).toEqual({ countRule: 'create', offlineGraceDays: 9, pulseEveryMs: 5_000 });
+    expect((await json(older)).rules).toEqual({ countRule: 'create', offlineGraceDays: 9, pulseEveryMs: 5_000, patientPagesMax: 50 });
     expect((await json(await ctx.app.request('/v1/app-config'))).pulseEveryMs).toBe(5_000);
     // a stored value that is out of range (edited by hand in the database) falls back to the default
     await ctx.db.run(sql`update app_settings set value = '1' where key = 'pulse_every_ms'`);
     expect((await json(await ctx.app.request('/v1/app-config'))).pulseEveryMs).toBe(20_000);
+    await ctx.close();
+  });
+
+  it('rules.patientPagesMax: default 50, 1 to 500, kept in its own settings row, and a save from an older console tab (no patientPagesMax) keeps the stored value', async () => {
+    const ctx = await createTestContext();
+    const owner = await makeUser(ctx, 'owner');
+    const row = async () => (await ctx.db.all<{ value: string }>(sql`select value from app_settings where key = 'patient_pages_max'`))[0]?.value;
+    expect(await row()).toBeUndefined();
+    expect((await json(await api(ctx, owner.token, '/v1/admin/settings'))).rules.patientPagesMax).toBe(50);
+    for (const ok of [1, 500, 75]) {
+      const res = await put(ctx, owner.token, 'rules', { countRule: 'export', offlineGraceDays: 14, patientPagesMax: ok });
+      expect([ok, res.status]).toEqual([ok, 200]);
+      expect((await json(res)).rules.patientPagesMax).toBe(ok);
+      expect(await row()).toBe(String(ok));
+    }
+    // an older console tab: the body has no patientPagesMax (nor pulseEveryMs); both stored values stay
+    const older = await put(ctx, owner.token, 'rules', { countRule: 'create', offlineGraceDays: 9 });
+    expect(older.status).toBe(200);
+    expect((await json(older)).rules).toEqual({ countRule: 'create', offlineGraceDays: 9, pulseEveryMs: 20_000, patientPagesMax: 75 });
+    expect(await row()).toBe('75');
+    // a save that includes it does not touch the other rules rows, and a save without it does not touch this one
+    await put(ctx, owner.token, 'rules', { countRule: 'create', offlineGraceDays: 9, pulseEveryMs: 8_000 });
+    expect(await row()).toBe('75');
+    // it is not part of the public config (the app reads the cap from the list answer)
+    expect(await json(await ctx.app.request('/v1/app-config'))).not.toHaveProperty('patientPagesMax');
+    // a stored value that is out of range or not a number (edited by hand in the database) falls back to the default
+    for (const bad of ['0', '501', '"x"', '2.5']) {
+      await ctx.db.run(sql`update app_settings set value = ${bad} where key = 'patient_pages_max'`);
+      expect([bad, (await json(await api(ctx, owner.token, '/v1/admin/settings'))).rules.patientPagesMax]).toEqual([bad, 50]);
+    }
     await ctx.close();
   });
 

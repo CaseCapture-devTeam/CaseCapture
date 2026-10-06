@@ -1015,6 +1015,37 @@ export const shareLinks = sqliteTable(
 );
 
 /**
+ * A patient page: ONE living, encrypted web page per patient. Like a share link, the device encrypts it (key only in the link's #fragment) and the
+ * server keeps ciphertext only, so this table has no column that could hold anything about the patient or the case: the owner, a random page
+ * id, a random key of the stored bytes, a size, times and an open count. The device replaces the bytes after each visit (the row keeps its id,
+ * and `storage_key` moves to the new bytes). Alive = not revoked AND updated less than 90 days ago; opening the page never changes `updated_at`.
+ */
+export const patientPages = sqliteTable(
+  'patient_pages',
+  {
+    /** 16 URL-safe random characters (12 random bytes, base64url). */
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Random key of the CURRENT ciphertext in the file store (an update writes new bytes under a new key and swaps it in). */
+    storageKey: text('storage_key').notNull(),
+    size: integer('size').notNull(),
+    createdAt: tsRequired('created_at'),
+    /** The last time the device uploaded new bytes; the 90 days count from here. */
+    updatedAt: tsRequired('updated_at'),
+    revokedAt: tsOptional('revoked_at'),
+    openCount: integer('open_count').notNull().default(0),
+    lastOpenedAt: tsOptional('last_opened_at'),
+  },
+  (table) => [
+    uniqueIndex('patient_pages_storage_key_unique').on(table.storageKey),
+    index('patient_pages_user_updated_idx').on(table.userId, table.updatedAt),
+    check('patient_pages_size_check', sql`${table.size} > 0`),
+  ],
+);
+
+/**
  * One anonymous visit to a share link: a browser (random `visitor` id it made itself, no IP, no account) opened a link. The row says how long it
  * stayed, how far it scrolled, which button it tapped, and which account it went on to create. It holds NOTHING about the case (the server never
  * knows it) and nothing about the person. `owner_user_id` is the dentist who made the link (a dentist id, not case data), copied at the first visit

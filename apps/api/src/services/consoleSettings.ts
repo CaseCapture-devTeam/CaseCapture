@@ -3,6 +3,7 @@ import {
   DEFAULT_CREDITS_SETTINGS,
   DEFAULT_ENGAGEMENT_SETTINGS,
   DEFAULT_GLOBAL_FEATURES,
+  DEFAULT_PATIENT_PAGES_MAX,
   DEFAULT_PULSE_EVERY_MS,
   DEFAULT_SUPPORT_CHAT,
   SETTINGS_GROUPS,
@@ -65,6 +66,22 @@ export async function getPulseEveryMs(conn: Conn): Promise<number> {
   return rulesSettingsSchema.shape.pulseEveryMs.safeParse(raw).success ? (raw as number) : DEFAULT_PULSE_EVERY_MS;
 }
 
+/** The app_settings key of the owner's rules.patientPagesMax: how many live patient pages one dentist may have at once. */
+export const PATIENT_PAGES_MAX_KEY = 'patient_pages_max';
+
+/** The stored value (already read from app_settings, possibly undefined) as a usable cap: a missing or out-of-range value means the default. Pure, so a caller that read the row inside a batch can use it. */
+export function parsePatientPagesMax(raw: unknown): number {
+  return rulesSettingsSchema.shape.patientPagesMax.safeParse(raw).success ? (raw as number) : DEFAULT_PATIENT_PAGES_MAX;
+}
+
+/**
+ * How many live patient pages one dentist may have. Its own app_settings row, like the pulse, so it adds no database call anywhere else.
+ * (The patient-page routes do not call this: they read the row inside their own single batch, see services/patientPages.ts.)
+ */
+export async function getPatientPagesMax(conn: Conn): Promise<number> {
+  return parsePatientPagesMax(await getSetting(conn, PATIENT_PAGES_MAX_KEY));
+}
+
 export const getGlobalFeatures = (conn: Conn) => readMerged<GlobalFeatures>(conn, 'global_features', DEFAULT_GLOBAL_FEATURES, globalFeaturesSchema);
 export const getRegistrationSettings = (conn: Conn) => readMerged<RegistrationSettings>(conn, 'registration', DEFAULT_REGISTRATION, registrationSettingsSchema);
 /** The stored support settings value (already read from app_settings) merged over the defaults; anything malformed falls back to the defaults. Pure, so a caller that read the row in a batch can use it. */
@@ -115,8 +132,8 @@ async function readGroup(conn: Conn, group: SettingsGroup): Promise<unknown> {
       return { cases: s.trialCases, features: s.trialFeatures } satisfies TrialSettings;
     }
     case 'rules': {
-      const [s, pulseEveryMs] = await Promise.all([getAppSettings(conn as Db), getPulseEveryMs(conn)]);
-      return { countRule: s.countRule, offlineGraceDays: s.offlineGraceDays, pulseEveryMs } satisfies RulesSettings;
+      const [s, pulseEveryMs, patientPagesMax] = await Promise.all([getAppSettings(conn as Db), getPulseEveryMs(conn), getPatientPagesMax(conn)]);
+      return { countRule: s.countRule, offlineGraceDays: s.offlineGraceDays, pulseEveryMs, patientPagesMax } satisfies RulesSettings;
     }
     case 'features':
       return getGlobalFeatures(conn);
@@ -162,7 +179,7 @@ export async function getSettingsResponse(conn: Conn): Promise<SettingsResponse>
 const GROUP_KEYS: Record<SettingsGroup, string[]> = {
   payments: ['payment_instructions'],
   trial: ['trial_cases', 'trial_features'],
-  rules: ['count_rule', 'offline_grace_days', 'pulse_every_ms'],
+  rules: ['count_rule', 'offline_grace_days', 'pulse_every_ms', PATIENT_PAGES_MAX_KEY],
   features: ['global_features'],
   registration: ['registration'],
   support: ['support'],
@@ -228,13 +245,15 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
       return { value: v, statements };
     }
     case 'rules': {
-      // A body without `pulseEveryMs` (an older console tab that does not know it) keeps the stored value.
+      // A body without `pulseEveryMs` or `patientPagesMax` (an older console tab that does not know them) keeps the stored values.
       const v = input as RulesSettingsPut;
       const pulseEveryMs = v.pulseEveryMs ?? (await getPulseEveryMs(db));
-      const next: RulesSettings = { countRule: v.countRule, offlineGraceDays: v.offlineGraceDays, pulseEveryMs };
+      const patientPagesMax = v.patientPagesMax ?? (await getPatientPagesMax(db));
+      const next: RulesSettings = { countRule: v.countRule, offlineGraceDays: v.offlineGraceDays, pulseEveryMs, patientPagesMax };
       set('count_rule', next.countRule);
       set('offline_grace_days', next.offlineGraceDays);
       if (v.pulseEveryMs !== undefined) set('pulse_every_ms', next.pulseEveryMs);
+      if (v.patientPagesMax !== undefined) set(PATIENT_PAGES_MAX_KEY, next.patientPagesMax);
       return { value: next, statements };
     }
     case 'features':
