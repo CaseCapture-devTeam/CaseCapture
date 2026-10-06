@@ -55,3 +55,39 @@ export function buildActivityGrid(buckets: readonly { hour: number; n: number }[
   }
   return grid;
 }
+
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Whole days since 1970-01-01 of the calendar DATE that the instant `ms` shows on a wall clock in `timeZone` (the date itself, not the instant). */
+export function localDayNumber(ms: number, timeZone: string = DEFAULT_TIMEZONE): number {
+  let f = dayFormatters.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' });
+    dayFormatters.set(timeZone, f);
+  }
+  let year = 1970;
+  let month = 1;
+  let day = 1;
+  for (const part of f.formatToParts(new Date(ms))) {
+    if (part.type === 'year') year = Number(part.value);
+    else if (part.type === 'month') month = Number(part.value);
+    else if (part.type === 'day') day = Number(part.value);
+  }
+  return Math.round(Date.UTC(year, month - 1, day) / (24 * HOUR_MS));
+}
+
+/**
+ * The week of the weekly e-mail: the local date (as days since 1970) of the Sunday that began it. Weeks start on Sunday here because the
+ * e-mail goes out on Sunday morning, so "this week" is the Sunday at or before `ms` on the Cairo calendar. NOT the Monday-based `weekIndex`
+ * above: that one counts the chart's ISO weeks, and a Sunday-morning send would belong to the wrong one.
+ */
+export function sundayWeek(ms: number, timeZone: string = DEFAULT_TIMEZONE): number {
+  // weekday 0 = Monday ... 6 = Sunday, so Monday is 1 day after the Sunday, Saturday 6 days, Sunday 0.
+  return localDayNumber(ms, timeZone) - ((localSlot(ms, timeZone).weekday + 1) % 7);
+}
+
+/** True on Sunday between 08:00 and 08:59 on the Cairo clock. */
+export function isSunday8(ms: number, timeZone: string = DEFAULT_TIMEZONE): boolean {
+  const slot = localSlot(ms, timeZone);
+  return slot.weekday === 6 && slot.hour === 8;
+}

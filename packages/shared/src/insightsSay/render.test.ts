@@ -10,14 +10,15 @@ import { SAY_WORDS, SCORE_WORDS } from './words.js';
 import { SCORE_TILE_IDS, calmLine, changeText, interpolate, rangeText, renderConclusions, renderScoreboard, sayText, scoreTiles, toneWord } from './render.js';
 
 /** Arabic numbers carry invisible direction marks; the readable assertions below strip them, the exact ones spell them out. */
-const plain = (s: string) => s.replace(/[‎‏؜]/g, '').replace(/ /g, ' ');
+const MARKS = new RegExp('[' + String.fromCharCode(0x200e, 0x200f, 0x61c) + ']', 'g');
+const plain = (s: string) => s.replace(MARKS, '').replace(new RegExp(String.fromCharCode(0xa0), 'g'), ' ');
 const norm = <T,>(x: T): T => JSON.parse(plain(JSON.stringify(x))) as T;
 
 describe('formatters: exactly what the console printed before they moved', () => {
   it('English', () => {
-    expect(formatEgp(250000, 'en')).toBe('EGP 2,500');
-    expect(formatEgp(12345, 'en')).toBe('EGP 123.45');
-    expect(formatEgp(0, 'en')).toBe('EGP 0');
+    expect(formatEgp(250000, 'en')).toBe('EGP\u00a02,500');
+    expect(formatEgp(12345, 'en')).toBe('EGP\u00a0123.45');
+    expect(formatEgp(0, 'en')).toBe('EGP\u00a00');
     expect(formatNumber(1234567, 'en')).toBe('1,234,567');
     expect(formatPercent(33.3, 'en')).toBe('33.3%');
     expect(formatPercent(33.333, 'en', true)).toBe('+33.3%');
@@ -31,11 +32,11 @@ describe('formatters: exactly what the console printed before they moved', () =>
   });
 
   it('Arabic (Eastern digits, Arabic separators, direction marks kept)', () => {
-    expect(formatEgp(250000, 'ar')).toBe('‏٢٬٥٠٠ ج.م.‏');
-    expect(formatEgp(250050, 'ar')).toBe('‏٢٬٥٠٠٫٥٠ ج.م.‏');
+    expect(formatEgp(250000, 'ar')).toBe('\u200f٢٬٥٠٠\u00a0ج.م.\u200f');
+    expect(formatEgp(250050, 'ar')).toBe('\u200f٢٬٥٠٠٫٥٠\u00a0ج.م.\u200f');
     expect(formatNumber(1234567, 'ar')).toBe('١٬٢٣٤٬٥٦٧');
-    expect(formatPercent(33.3, 'ar')).toBe('٣٣٫٣٪؜');
-    expect(formatPercent(33.333, 'ar', true)).toBe('؜+٣٣٫٣٪؜');
+    expect(formatPercent(33.3, 'ar')).toBe('٣٣٫٣٪\u061c');
+    expect(formatPercent(33.333, 'ar', true)).toBe('\u061c+٣٣٫٣٪\u061c');
     expect(formatDecimal(3.2, 'ar')).toBe('٣٫٢');
     expect(hourRange(21, 'ar')).toBe('٢١:٠٠-٢٢:٠٠');
     expect(weekdayNames('ar', 'long')[6]).toBe('الأحد');

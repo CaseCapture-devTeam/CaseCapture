@@ -223,3 +223,28 @@ export interface AdminUserFeaturesResponse {
     signups: number;
   };
 }
+
+// ---------------------------------------------------------------- the weekly e-mail (GET/PUT/POST /v1/admin/insights/digest)
+
+/** `GET /v1/admin/insights/digest` (needs `insights.view`) and the answer of the PUT. Numbers about the owner's own switch only, nothing about dentists. */
+export interface InsightsDigestStatus {
+  /** The owner's switch "Weekly e-mail, Sundays 8:00". On unless an owner turned it off. */
+  enabled: boolean;
+  /** ISO time the last weekly e-mail was sent (null: never). */
+  lastSentAt: string | null;
+  /** True when a mail service key is set up on the server. False: the server only writes the e-mail to its log. */
+  mailReady: boolean;
+  /** How many active owner accounts the e-mail goes to. */
+  owners: number;
+}
+
+/** `PUT /v1/admin/insights/digest`. Only an owner may send it. */
+export const insightsDigestSettingSchema = z.strictObject({ enabled: z.boolean() });
+export type InsightsDigestSetting = z.infer<typeof insightsDigestSettingSchema>;
+
+/** `POST /v1/admin/insights/digest/send`: the digest was sent to the caller's own address. `delivered` false = only written to the server log (no mail key). */
+export interface InsightsDigestSendResponse {
+  delivered: boolean;
+  /** The e-mail address of the person who asked (never anybody else's). */
+  to: string;
+}
