@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useTranslation } from 'react-i18next';
 import { animate, motion } from 'motion/react';
 import {
-  ArrowRight, Check, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, MousePointer2, Plus, Presentation, Ruler,
+  ArrowRight, CalendarDays, Check, Circle, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Plus, Presentation, RefreshCw, Ruler,
   Smile, Sparkles, Stethoscope, UserRound,
   type LucideIcon,
 } from 'lucide-react';
@@ -10,7 +10,7 @@ import { BrandLogo } from '@/ui/BrandLogo';
 import { cx } from '@/ui/primitives';
 
 /**
- * The thirteen drawn scenes of the story (1 to 8 one per step of the case editor, 9 the end of a case, 10 to 13 the app around the editor), built only from the app's own look: tokens, the logo,
+ * The seventeen drawn scenes of the story (1 to 8 one per step of the case editor, 9 the end of a case, 10 to 17 the app around the editor), built only from the app's own look: tokens, the logo,
  * Lucide icons and simplified mock UI made of divs and SVG. Everything moves with transform and opacity (plus a couple of tiny
  * clip and stroke reveals). With `calm` (reduced motion) nothing travels: each piece simply fades in, in order, at its final place,
  * and the things that only exist while moving (pointer, flash, ripple, drawing line) are left out.
@@ -1441,6 +1441,518 @@ function Rewards({ calm }: { calm: boolean }) {
   );
 }
 
+/* ------------------------------------ shared by scenes 14 to 17 ------------------------------------ */
+
+const CYCLE_FADE = 0.25;
+
+/**
+ * Things that take each other's place: `items[i]` appears at `at[i]` seconds and gives way to the next one (a cross-fade; `at[0]` should be 0).
+ * All of them sit in the same place, so the box is as big as the biggest. Calm mode draws only the last one (the final state).
+ */
+function Cycle({ calm, items, at, className }: { calm: boolean; items: ReactNode[]; at: number[]; className?: string }) {
+  const last = items.length - 1;
+  if (calm) return <span className={cx('grid', className)}>{items[last]}</span>;
+  return (
+    <span className={cx('grid', className)}>
+      {items.map((node, i) => {
+        const pts: [number, number][] = [];
+        if (i > 0) pts.push([at[i]!, 0], [at[i]! + CYCLE_FADE, 1]);
+        else pts.push([0, 1]);
+        if (i < last) pts.push([at[i + 1]!, 1], [at[i + 1]! + CYCLE_FADE, 0]);
+        const start = pts[0]![0];
+        const total = pts[pts.length - 1]![0] - start;
+        return (
+          <motion.span
+            key={i}
+            className="[grid-area:1/1]"
+            initial={{ opacity: pts[0]![1] }}
+            animate={total > 0 ? { opacity: pts.map((p) => p[1]) } : undefined}
+            transition={{ delay: start, duration: total, times: pts.map((p) => (p[0] - start) / total), ease: 'linear' }}
+          >
+            {node}
+          </motion.span>
+        );
+      })}
+    </span>
+  );
+}
+
+/** A bar that fills as a thin strip from the start of the line: `pts` are (seconds, share filled). Calm mode shows the final share. */
+function FillBar({ calm, pts, className, fill }: { calm: boolean; pts: [number, number][]; className?: string; fill: string }) {
+  const last = pts[pts.length - 1]!;
+  const total = last[0];
+  return (
+    <div className={cx('overflow-hidden rounded-full bg-surface-3', className)}>
+      <motion.span
+        className={cx('block size-full origin-left rounded-full', fill)}
+        initial={calm ? { opacity: 0, scaleX: last[1] } : { scaleX: pts[0]![1] }}
+        animate={calm ? { opacity: 1 } : { scaleX: pts.map((p) => p[1]) }}
+        transition={calm ? { delay: 0.5, duration: 0.45, ease: 'easeOut' } : { duration: total, times: pts.map((p) => p[0] / total), ease: 'easeOut' }}
+      />
+    </div>
+  );
+}
+
+/** A small round tick, drawn in place (no entrance of its own: put it inside something that fades in). */
+function TickDot({ className }: { className?: string }) {
+  return (
+    <span className={cx('grid size-4 place-items-center rounded-full bg-ok-fill text-white', className)}>
+      <Check className="size-[11px]" strokeWidth={3} aria-hidden />
+    </span>
+  );
+}
+
+/** A small switch that turns on at `at` seconds: the knob travels (transform) and the accent colour fades in (opacity). Calm mode shows it on. */
+function MiniSwitch({ calm, at, width, height }: { calm: boolean; at: number; width: number; height: number }) {
+  const dx = width - height;
+  return (
+    <span className="relative block shrink-0 rounded-full bg-surface-3" style={{ width, height }}>
+      <motion.span className="absolute inset-0 rounded-full bg-accent" {...fadeIn(calm, calm ? 0.5 : at, 0.2)} />
+      <motion.span
+        className="absolute rounded-full bg-white shadow-sm"
+        style={{ left: 2, top: 2, width: height - 4, height: height - 4, ...(calm ? { x: dx } : {}) }}
+        animate={calm ? undefined : { x: [0, dx] }}
+        transition={{ delay: at, duration: 0.25, ease: EASE }}
+      />
+    </span>
+  );
+}
+
+/* ------------------------------------ scene 14: the treatment journey ------------------------------------ */
+
+const JOURNEY_STAGES = [
+  { key: 'stagePhase1', state: 'done' },
+  { key: 'stageReeval', state: 'done' },
+  { key: 'stageSurgery', state: 'current' },
+  { key: 'stageEndo', state: 'todo' },
+] as const;
+/** The five steps of the stage in progress (the stage card). */
+const JOURNEY_STEPS = ['jStepXray', 'jStepExtraction', 'jStepGraft', 'jStepImplant', 'jStepSutures'] as const;
+/** When the first three steps are ticked (seconds); the third is the one the pointer taps. */
+const TICK_AT = [0.85, 1.1, 1.85] as const;
+const J_CHIP_W = 104;
+const jChipPos = (i: number) => ({ x: 8 + (i % 3) * (J_CHIP_W + 6), y: 58 + Math.floor(i / 3) * 36 });
+/** The progress bar: (seconds, share filled): 1/5, 2/5, then 3/5 when the tapped step is done. */
+const JOURNEY_BAR: [number, number][] = [[0, 0], [0.85, 0], [1.05, 0.2], [1.1, 0.2], [1.3, 0.4], [1.85, 0.4], [2.1, 0.6]];
+
+/** A step chip: a ring that turns into a tick (the green chip fades in over the plain one). Calm mode shows it in its final state. */
+function JourneyChip({ calm, index, label }: { calm: boolean; index: number; label: string }) {
+  const tickAt = TICK_AT[index];
+  const { x, y } = jChipPos(index);
+  return (
+    <motion.div className="absolute" style={{ left: x, top: y, width: J_CHIP_W, height: 30 }} {...enter(calm, { y: 8 }, 0.4 + index * 0.07, 0.35)}>
+      <span className={cx(pillBase, 'absolute inset-0 w-full !px-2 border border-line-strong bg-surface text-ink-2')}>
+        <Circle className="size-4 shrink-0 text-ink-3" aria-hidden />
+        <span dir="auto" className="truncate">
+          {label}
+        </span>
+      </span>
+      {tickAt !== undefined && (
+        <motion.span
+          className={cx(pillBase, 'absolute inset-0 w-full !px-2 border border-transparent bg-ok-soft text-ok')}
+          initial={calm ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
+          animate={calm ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+          transition={{ delay: calm ? Math.min(tickAt, 2.4) * 0.8 : tickAt, duration: calm ? 0.45 : 0.25, ease: EASE }}
+        >
+          <TickDot />
+          <span dir="auto" className="truncate">
+            {label}
+          </span>
+        </motion.span>
+      )}
+    </motion.div>
+  );
+}
+
+function Journey({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const D = 2.9;
+  const stepName = (i: number) => t(`howItWorks.${JOURNEY_STEPS[i]!}`);
+  // "0/5" to "3/5" and "Next: X-ray" to "Next: Implant" change together with each tick.
+  const changeAt = [0, TICK_AT[0] + 0.05, TICK_AT[1] + 0.05, TICK_AT[2] + 0.05];
+  const tap = jChipPos(2);
+  const path = [
+    { x: 330, y: 276, t: 0.05 },
+    { x: 10 + tap.x + 60, y: 114 + tap.y + 10, t: 1.45 },
+    { x: 10 + tap.x + 60, y: 114 + tap.y + 10, t: 1.8 },
+    { x: 340, y: 280, t: 2.8 },
+  ];
+  return (
+    <>
+      {/* the timeline: two stages done, one in progress, one to come with its owner */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 8, width: 340, height: 98 }} {...enter(calm, { y: 8 }, 0, 0.35)}>
+        {JOURNEY_STAGES.map((s, i) => {
+          const left = 10 + i * 80;
+          const at = 0.15 + i * 0.12;
+          return (
+            <div key={s.key}>
+              {i < 3 && (
+                <span className="absolute overflow-hidden rounded-full bg-surface-3" style={{ left: left + 54, top: 21, width: 52, height: 3 }}>
+                  {i < 2 && (
+                    <motion.span
+                      className="absolute inset-0 origin-left rounded-full bg-ok-fill"
+                      initial={calm ? { opacity: 0 } : { scaleX: 0 }}
+                      animate={calm ? { opacity: 1 } : { scaleX: 1 }}
+                      transition={{ delay: calm ? 0.4 + i * 0.2 : 0.35 + i * 0.25, duration: calm ? 0.45 : 0.3, ease: 'easeOut' }}
+                    />
+                  )}
+                </span>
+              )}
+              {s.state === 'done' ? (
+                <div className="absolute" style={{ left: left + 29, top: 11 }}>
+                  <CheckBadge calm={calm} delay={at + 0.1} className="!size-[22px]" />
+                </div>
+              ) : (
+                <motion.span
+                  className={cx('absolute grid size-[22px] place-items-center rounded-full border-2 bg-surface', s.state === 'current' ? 'border-accent' : 'border-line-strong')}
+                  style={{ left: left + 29, top: 11 }}
+                  {...enter(calm, { scale: 0.3 }, at + 0.1, 0.3)}
+                >
+                  {s.state === 'current' && <span className="size-2.5 rounded-full bg-accent" />}
+                </motion.span>
+              )}
+              <motion.span
+                dir="auto"
+                className={cx('absolute px-1 text-center text-[11.5px] leading-tight', s.state === 'current' ? 'font-bold text-ink' : 'font-semibold text-ink-2')}
+                style={{ left, top: 40, width: 80 }}
+                {...fadeIn(calm, at + 0.2, 0.3)}
+              >
+                {t(`howItWorks.${s.key}`)}
+              </motion.span>
+              {i === 3 && (
+                <motion.div className="absolute flex justify-center" style={{ left, top: 70, width: 80 }} {...enter(calm, { y: 6 }, 0.95, 0.3)}>
+                  <span className="inline-flex h-5 items-center gap-1 rounded-full bg-accent-soft px-2 text-[10.5px] font-bold text-accent-text">
+                    <UserRound className="size-[11px] shrink-0" aria-hidden />
+                    <span dir="auto" className="whitespace-nowrap">
+                      {t('howItWorks.ownerSara')}
+                    </span>
+                  </span>
+                </motion.div>
+              )}
+            </div>
+          );
+        })}
+      </motion.div>
+
+      {/* the stage in progress: its steps get ticked one by one, the bar fills, the next step is named */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 114, width: 340, height: 156 }} {...enter(calm, { y: 10 }, 0.3, 0.4)}>
+        <CardHead icon={ListChecks} title={t('howItWorks.stageSurgery')} className="px-3 pt-2.5" />
+        <Cycle
+          calm={calm}
+          at={changeAt}
+          items={[0, 1, 2, 3].map((n) => (
+            <span key={n} className="text-[13px] font-bold text-ink tnum">
+              {t('journey.progress', { done: n, total: 5 })}
+            </span>
+          ))}
+          className="absolute right-3 top-3"
+        />
+        <FillBar calm={calm} pts={JOURNEY_BAR} fill="bg-accent" className="absolute left-3 top-[44px] h-[6px] w-[316px]" />
+        {JOURNEY_STEPS.map((k, i) => (
+          <JourneyChip key={k} calm={calm} index={i} label={stepName(i)} />
+        ))}
+        <div className="absolute flex items-center gap-1.5" style={{ left: 12, top: 132, right: 12, height: 18 }}>
+          <span className="size-1.5 shrink-0 rounded-full bg-accent" />
+          <Cycle
+            calm={calm}
+            at={changeAt}
+            items={[0, 1, 2, 3].map((n) => (
+              <span key={n} dir="auto" className="whitespace-nowrap text-[12.5px] font-semibold text-ink-2">
+                {t('journey.next', { step: stepName(n) })}
+              </span>
+            ))}
+          />
+        </div>
+      </motion.div>
+      <Pointer calm={calm} path={path} total={D} />
+    </>
+  );
+}
+
+/* ------------------------------------ scene 15: the patient's page ------------------------------------ */
+
+/** The page updates (a step flips to a tick, the bar grows) at this second. */
+const PAGE_UPDATE_AT = 1.6;
+const PAGE_BAR: [number, number][] = [[0, 0], [0.5, 0], [0.9, 0.33], [1.55, 0.33], [2.05, 0.66]];
+
+function StatePill({ tone, children }: { tone: 'now' | 'next'; children: ReactNode }) {
+  return (
+    <span className={cx('inline-flex h-[18px] items-center rounded-full px-2 text-[10px] font-bold', tone === 'now' ? 'bg-accent text-on-accent' : 'bg-surface-3 text-ink-3')}>
+      <span dir="auto" className="whitespace-nowrap">
+        {children}
+      </span>
+    </span>
+  );
+}
+
+function PatientPage({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const now = <StatePill tone="now">{t('howItWorks.patientNow')}</StatePill>;
+  const next = <StatePill tone="next">{t('howItWorks.patientNext')}</StatePill>;
+  const rows: { key: string; badge: ReactNode }[] = [
+    { key: 'stagePhase1', badge: <TickDot /> },
+    { key: 'stageReeval', badge: <Cycle calm={calm} at={[0, PAGE_UPDATE_AT]} items={[now, <TickDot key="t" />]} /> },
+    { key: 'stageSurgery', badge: <Cycle calm={calm} at={[0, PAGE_UPDATE_AT + 0.2]} items={[next, now]} /> },
+  ];
+  return (
+    <>
+      {/* the patient's phone: the page they open from the link */}
+      <PhoneShell calm={calm} left={22} top={6} width={176} height={268} delay={0}>
+        <motion.div className="flex items-center gap-1.5" {...fadeIn(calm, 0.25, 0.3)}>
+          <span className="grid size-[18px] shrink-0 place-items-center rounded-md bg-accent-soft text-accent-text">
+            <Smile className="size-[11px]" aria-hidden />
+          </span>
+          <span dir="auto" className="min-w-0 truncate text-[11px] font-bold text-ink">
+            {t('howItWorks.patientClinic')}
+          </span>
+        </motion.div>
+        <motion.div dir="auto" className="mt-2 text-[12px] font-bold leading-tight text-ink" {...fadeIn(calm, 0.35, 0.3)}>
+          {t('howItWorks.patientTitle')}
+        </motion.div>
+        <FillBar calm={calm} pts={PAGE_BAR} fill="bg-ok-fill" className="mt-2 h-[6px]" />
+        <div className="mt-2 space-y-1">
+          {rows.map((r, i) => (
+            <motion.div key={r.key} className="flex h-[28px] items-center gap-2 rounded-lg border border-line bg-surface-2 px-2" {...enter(calm, { y: 6 }, 0.4 + i * 0.12, 0.3)}>
+              <span dir="auto" className="min-w-0 flex-1 truncate text-[11.5px] font-semibold text-ink">
+                {t(`howItWorks.${r.key}`)}
+              </span>
+              {r.badge}
+            </motion.div>
+          ))}
+        </div>
+        <motion.div className="mt-2 flex h-[18px] items-center gap-1.5" {...fadeIn(calm, 0.85, 0.3)}>
+          <CalendarDays className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+          <span dir="auto" className="whitespace-nowrap text-[11px] font-semibold text-ink-2">
+            {t('journey.nextVisit')}
+          </span>
+          <Line w={30} className="ms-auto" />
+        </motion.div>
+        <motion.span className="mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-full bg-ok-fill px-2 text-[11px] font-bold text-white" {...enter(calm, { y: 8 }, 1.0, 0.35)}>
+          <MessageCircle className="size-[13px] shrink-0" aria-hidden />
+          <span dir="auto" className="truncate">
+            {t('howItWorks.patientAsk')}
+          </span>
+        </motion.span>
+      </PhoneShell>
+
+      {/* only people who have the link can open it, and it is the same link after each update */}
+      <motion.div className="absolute flex items-center gap-2 rounded-2xl border border-line bg-surface p-3 shadow-md" style={{ left: 212, top: 66, width: 138 }} {...enter(calm, { x: 12 }, 0.5, 0.4)}>
+        <span className="grid size-[26px] shrink-0 place-items-center rounded-full bg-accent-soft text-accent-text">
+          <Lock className="size-[14px]" aria-hidden />
+        </span>
+        <span dir="auto" className="min-w-0 text-[12px] font-bold leading-tight text-ink">
+          {t('howItWorks.onlyLink')}
+        </span>
+      </motion.div>
+      <motion.div className="absolute flex justify-center" style={{ left: 212, top: 150, width: 138 }} {...enter(calm, { scale: 0.8, y: 6 }, PAGE_UPDATE_AT + 0.4, 0.4)}>
+        <span className={cx(pillBase, 'bg-surface text-ink shadow-md')}>
+          <Link2 className="size-3.5 shrink-0 text-accent-text" aria-hidden />
+          <span dir="auto" className="whitespace-nowrap">
+            {t('howItWorks.sameLink')}
+          </span>
+        </span>
+      </motion.div>
+    </>
+  );
+}
+
+/* ------------------------------------ scene 16: your account on every device ------------------------------------ */
+
+const ARC_T = [0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1];
+/** The pulse leaves the laptop's edge (184,100) for the phone's (258,100) along a curve that peaks 30 above: x and y from where it starts. */
+const ARC_X = ARC_T.map((p) => 74 * p);
+const ARC_Y = ARC_T.map((p) => -60 * 2 * p * (1 - p));
+const PULSE_AT = 0.95;
+const PULSE_DUR = 0.6;
+/** The phone's switch turns on as the pulse arrives. */
+const PHONE_FLIP_AT = PULSE_AT + PULSE_DUR;
+const TILE_AT = 1.65;
+const TILE_DUR = 0.7;
+const TILE_LANDS = TILE_AT + TILE_DUR;
+const TILE_T = [0, 0.25, 0.5, 0.75, 1];
+/** The template card from the laptop's list to the phone's empty slot: from (140,139) to (305,120), over the cloud. */
+const TILE_X = TILE_T.map((p) => 165 * p);
+const TILE_Y = TILE_T.map((p) => -19 * p - 58 * 4 * p * (1 - p));
+
+/** A small template card (an icon and a line of text or a bar). */
+function TemplateTile({ label, className }: { label?: string; className?: string }) {
+  return (
+    <div className={cx('flex items-center gap-1 rounded-md border border-line bg-surface-2 px-1.5', className)}>
+      <span className="grid size-5 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-text">
+        <ClipboardList className="size-3" aria-hidden />
+      </span>
+      {label ? (
+        <span dir="auto" className="min-w-0 truncate text-[10.5px] font-bold text-ink">
+          {label}
+        </span>
+      ) : (
+        <Line w={18} />
+      )}
+    </div>
+  );
+}
+
+function Account({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {/* the laptop: a setting is switched here */}
+      <motion.div className="absolute" style={{ left: 10, top: 72, width: 170, height: 128 }} {...enter(calm, { y: 10 }, 0, 0.4)}>
+        <div className="absolute inset-x-0 top-0 h-[116px] rounded-t-xl bg-stage p-[5px] shadow-lg">
+          <div className="size-full overflow-hidden rounded-md bg-surface p-2">
+            <div className="relative flex h-[28px] items-center gap-1.5 rounded-md border border-line bg-surface-2 px-1.5">
+              <Moon className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+              <span dir="auto" className="min-w-0 flex-1 truncate text-[11px] font-bold text-ink">
+                {t('settings.dark')}
+              </span>
+              <MiniSwitch calm={calm} at={0.8} width={28} height={16} />
+              <EditRing calm={calm} at={0.65} until={1.45} className="-inset-0.5" />
+            </div>
+            <TemplateTile label={t('nav.myTemplates')} className="mt-2 h-[36px]" />
+          </div>
+        </div>
+        <div className="absolute -inset-x-1.5 top-[116px] h-[7px] rounded-b-xl bg-stage" />
+        <CheckBadge calm={calm} delay={2.45} className="!absolute -end-2 -top-2" />
+      </motion.div>
+
+      {/* the phone: it follows a moment later */}
+      <PhoneShell calm={calm} left={262} top={52} width={86} height={156} delay={0.1} outside={<CheckBadge calm={calm} delay={2.6} className="!absolute -end-2 -top-2" />}>
+        <div className="flex h-[28px] items-center justify-between gap-1">
+          <Moon className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+          <MiniSwitch calm={calm} at={PHONE_FLIP_AT} width={26} height={16} />
+        </div>
+        <div className="relative mt-2 h-[36px] rounded-md border border-dashed border-line-strong">
+          <motion.div className="absolute -inset-px" {...fadeIn(calm, calm ? 1.0 : TILE_LANDS, 0.3)}>
+            <TemplateTile className="size-full" />
+          </motion.div>
+        </div>
+        <div className="mt-2.5 space-y-1.5">
+          <Line w="100%" />
+          <Line w="60%" />
+        </div>
+      </PhoneShell>
+
+      {/* the way between them: a dotted arc, with the account (a cloud) at its top */}
+      <svg viewBox="0 0 360 280" className="pointer-events-none absolute inset-0 size-full" focusable="false">
+        <motion.path
+          d="M184 100 Q221 40 258 100"
+          fill="none"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray="0.5 7"
+          className="stroke-white/60"
+          {...fadeIn(calm, 0.35, 0.4)}
+        />
+      </svg>
+      <motion.span className="absolute grid size-[26px] place-items-center rounded-full bg-surface text-accent-text shadow-md" style={{ left: 208, top: 57 }} {...enter(calm, { scale: 0.3 }, 0.45, 0.35)}>
+        <Cloud className="size-[14px]" aria-hidden />
+      </motion.span>
+      {!calm && (
+        <>
+          <motion.span
+            className="absolute size-3 rounded-full bg-white shadow-md ring-4 ring-white/25"
+            style={{ left: 178, top: 94 }}
+            initial={{ opacity: 0, x: 0, y: 0 }}
+            animate={{ opacity: [0, 1, 1, 1, 1, 1, 0], x: ARC_X, y: ARC_Y }}
+            transition={{ delay: PULSE_AT, duration: PULSE_DUR, times: ARC_T, ease: 'easeInOut' }}
+          />
+          <motion.div
+            className="absolute"
+            style={{ left: 110, top: 123, width: 60, height: 32 }}
+            initial={{ opacity: 0, x: 0, y: 0, scale: 0.9 }}
+            animate={{ opacity: [0, 1, 1, 1, 0], x: TILE_X, y: TILE_Y, scale: [0.9, 1, 1, 1, 0.9] }}
+            transition={{ delay: TILE_AT, duration: TILE_DUR, times: TILE_T, ease: 'easeInOut' }}
+          >
+            <TemplateTile className="size-full shadow-lg" />
+          </motion.div>
+        </>
+      )}
+    </>
+  );
+}
+
+/* ------------------------------------ scene 17: always the latest version ------------------------------------ */
+
+const UPDATE_BAR: [number, number][] = [[0, 0], [0.9, 0], [2.0, 1]];
+const UPDATE_DONE_AT = 2.05;
+
+function Updates({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {/* the app, open on a page of cases */}
+      <motion.div className="absolute overflow-hidden rounded-2xl border border-line bg-surface shadow-lg" style={{ left: 14, top: 12, width: 332, height: 250 }} {...enter(calm, { y: 12 }, 0, 0.45)}>
+        <div className="flex h-7 items-center gap-2 border-b border-line bg-surface-2 px-3">
+          <BrandLogo variant="mark" className="h-4 w-auto" />
+          <Line w={64} />
+        </div>
+        {/* the page blinks once when the new version takes over (calm mode keeps it as it is) */}
+        <motion.div
+          className="grid grid-cols-3 gap-2 p-3"
+          animate={calm ? undefined : { opacity: [1, 0.35, 1] }}
+          transition={{ delay: UPDATE_DONE_AT, duration: 0.5, times: [0, 0.4, 1], ease: 'easeInOut' }}
+        >
+          {(['front', 'right', 'occlusal', 'opg', 'front', 'right'] as const).map((k, i) => (
+            <motion.div key={i} className="rounded-lg border border-line bg-surface-2 p-1" {...fadeIn(calm, 0.2 + i * 0.07, 0.3)}>
+              <Thumb kind={k} className="h-[42px] w-full" />
+              <Line w="70%" className="mt-1.5" />
+            </motion.div>
+          ))}
+        </motion.div>
+      </motion.div>
+
+      {/* the bar that takes the new version by itself, with "Later" as a way out */}
+      <motion.div className="absolute flex items-start gap-3 rounded-2xl border border-line-strong bg-surface p-3 shadow-lg" style={{ left: 22, top: 176, width: 316 }} {...enter(calm, { y: 24 }, 0.55, 0.45)}>
+        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-text">
+          <Cycle
+            calm={calm}
+            at={[0, UPDATE_DONE_AT]}
+            items={[
+              <motion.span
+                key="spin"
+                className="grid"
+                animate={calm ? undefined : { rotate: [0, 720] }}
+                transition={{ delay: 0.7, duration: 1.4, ease: 'easeInOut' }}
+              >
+                <RefreshCw className="size-4" aria-hidden />
+              </motion.span>,
+              <TickDot key="done" className="!size-6" />,
+            ]}
+          />
+        </span>
+        <div className="min-w-0 flex-1">
+          <Cycle
+            calm={calm}
+            at={[0, UPDATE_DONE_AT]}
+            items={[
+              <span key="auto" dir="auto" className="block truncate text-[13px] font-semibold leading-snug text-ink">
+                {t('appUpdate.auto')}
+              </span>,
+              <span key="done" dir="auto" className="block truncate text-[13px] font-semibold leading-snug text-ink">
+                {t('howItWorks.upToDate')}
+              </span>,
+            ]}
+          />
+          <div className="mt-2 flex items-center gap-2.5">
+            <FillBar calm={calm} pts={UPDATE_BAR} fill="bg-accent" className="h-[5px] flex-1" />
+            {!calm && (
+              <motion.span
+                dir="auto"
+                className="inline-flex h-6 shrink-0 items-center rounded-full border border-line px-2.5 text-[11.5px] font-semibold text-ink-3"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: [0, 1, 1, 0] }}
+                transition={{ delay: 0.9, duration: UPDATE_DONE_AT - 0.9 + 0.2, times: [0, 0.2, 0.85, 1], ease: 'easeOut' }}
+              >
+                {t('appUpdate.later')}
+              </motion.span>
+            )}
+          </div>
+        </div>
+      </motion.div>
+    </>
+  );
+}
+
 /* ------------------------------------ the finale ------------------------------------ */
 
 export function FinaleArt({ calm }: { calm: boolean }) {
@@ -1459,5 +1971,9 @@ export function FinaleArt({ calm }: { calm: boolean }) {
   );
 }
 
-/** The thirteen scenes: 1 to 8 in the order of the case editor's steps (see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
-export const SCENES = [Photos, Patient, Clinical, Findings, Problems, PlanJustify, StepsScene, Export, Present, ShareLink, Everywhere, MyTemplates, Rewards] as const;
+/** The seventeen scenes: 1 to 8 in the order of the case editor's steps (see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
+export const SCENES = [
+  Photos, Patient, Clinical, Findings, Problems, PlanJustify, StepsScene, Export, Present,
+  ShareLink, Everywhere, MyTemplates, Rewards,
+  Journey, PatientPage, Account, Updates,
+] as const;

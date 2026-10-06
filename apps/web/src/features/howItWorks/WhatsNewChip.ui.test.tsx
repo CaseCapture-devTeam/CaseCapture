@@ -12,7 +12,7 @@ const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: track }));
 
 import { WhatsNewChip } from './WhatsNewChip';
-import { SEEN_STORY_VERSION_KEY, STORY_VERSION } from './logic';
+import { SEEN_STORY_VERSION_KEY, STORY_VERSION, WHATS_NEW_SCENE } from './logic';
 import { markStoryWatched, markWhatsNewSeen, resetAutoShowForTests, useFirstRunStory } from './autoShow';
 
 let root: Root | null = null;
@@ -76,11 +76,14 @@ async function mount(caseCount: number | null) {
 
 describe('the "See what\'s new" chip on Home', () => {
   it('shows for a dentist who is past the first run, has a case, and has not seen this version', async () => {
+    // The dentist saw version 2 of the story (scenes 1 to 13): the chip opens at the first new scene, 14.
+    await kvSet(SEEN_STORY_VERSION_KEY, 2);
     await mount(2);
     expect(chip()).not.toBeNull();
     const link = chip()!.querySelector<HTMLAnchorElement>('a')!;
     expect(link.textContent).toBe('See what’s new');
-    expect(link.getAttribute('href')).toBe('/how-it-works?scene=10');
+    expect(link.getAttribute('href')).toBe(`/how-it-works?scene=${WHATS_NEW_SCENE}`);
+    expect(link.getAttribute('href')).toBe('/how-it-works?scene=14');
     // 44px tall, with an icon that is decoration, and a close button that is named.
     expect(chip()!.className).toContain('h-11');
     expect(link.className).toContain('h-full');
@@ -90,10 +93,16 @@ describe('the "See what\'s new" chip on Home', () => {
     expect(close.className).toContain('size-11');
   });
 
-  it('also shows when an older version (1) was seen', async () => {
+  it('also shows when an older version (1) was seen, and opens at scene 10: the first scene they have not seen', async () => {
     await kvSet(SEEN_STORY_VERSION_KEY, 1);
     await mount(1);
     expect(chip()).not.toBeNull();
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=10');
+  });
+
+  it('with no note at all (past the first run before the note existed) it opens at scene 10 too', async () => {
+    await mount(1);
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=10');
   });
 
   it('is hidden while the settings have not loaded', async () => {
@@ -117,17 +126,31 @@ describe('the "See what\'s new" chip on Home', () => {
     expect(chip()).toBeNull();
   });
 
+  it('is hidden once this version (3) has been seen, and shown for seen versions 0, 1 and 2', async () => {
+    for (const seen of [0, 1, 2]) {
+      await kvSet(SEEN_STORY_VERSION_KEY, seen);
+      await mount(2);
+      expect(chip(), `seen ${seen}`).not.toBeNull();
+      act(() => root!.unmount());
+      host!.remove();
+    }
+    await kvSet(SEEN_STORY_VERSION_KEY, 3);
+    await mount(2);
+    expect(chip()).toBeNull();
+  });
+
   it('is hidden once this version has been seen', async () => {
     await kvSet(SEEN_STORY_VERSION_KEY, STORY_VERSION);
     await mount(2);
     expect(chip()).toBeNull();
   });
 
-  it('tapping it opens the story at scene 10 and marks this version seen', async () => {
+  it('tapping it opens the story at scene 14 and marks this version seen', async () => {
+    await kvSet(SEEN_STORY_VERSION_KEY, 2);
     await mount(2);
     await act(async () => chip()!.querySelector<HTMLAnchorElement>('a')!.click());
     await settle();
-    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?scene=10');
+    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?scene=14');
     expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(STORY_VERSION);
     expect(chip()).toBeNull();
   });

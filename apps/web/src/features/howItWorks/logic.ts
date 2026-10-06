@@ -1,7 +1,7 @@
 /** Pure rules of the "How it works" story: which scene a link opens, what a key or a swipe does, and when it is shown by itself. */
 
-export const SCENE_COUNT = 13;
-/** How long each scene stays on screen while playing (thirteen scenes make the whole story about 42 seconds). */
+export const SCENE_COUNT = 17;
+/** How long each scene stays on screen while playing (seventeen scenes make the whole story about 54 seconds). */
 export const SCENE_MS = 3200;
 
 /**
@@ -13,18 +13,35 @@ export type EditorStepId = (typeof EDITOR_STEP_ORDER)[number];
 
 /**
  * The story grows by appending: bump this when scenes are added, so the one-time "See what's new" chip on Home shows once to every dentist who
- * has not seen this version of the story (the scenes added in version 2 start at scene 10, which is where the chip opens it).
+ * has not seen this version of the story. Version 1 was the first nine scenes, version 2 added scenes 10 to 13 (share a link, every device,
+ * your templates, rewards), version 3 added scenes 14 to 17 (the treatment journey, the patient's page, your account on every device, updates).
  */
-export const STORY_VERSION = 2;
-/** The scene (1-based, as in `?scene=N`) where the chip "See what's new" opens the story: the first scene added in `STORY_VERSION`. */
-export const WHATS_NEW_SCENE = 10;
+export const STORY_VERSION = 3;
+/** The first scene (1-based, as in `?scene=N`) that each story version added. */
+export const STORY_VERSION_FIRST_SCENE: Readonly<Record<number, number>> = { 2: 10, 3: 14 };
+/** The scene where the chip "See what's new" opens the story for a dentist who saw the previous version: the first scene added in `STORY_VERSION`. */
+export const WHATS_NEW_SCENE = 14;
 /** The device-only note (in the dentist's own database) of the newest story version they have seen. */
 export const SEEN_STORY_VERSION_KEY = 'howItWorks.seenStoryVersion';
 
 /**
+ * Where "See what's new" opens the story for a dentist whose newest seen version is `seenVersion`: the first scene of the oldest version they
+ * have not seen, so nobody skips scenes they never watched. Seen 2 lands on scene 14, seen 1 on scene 10. A missing or zero note (a dentist who
+ * was past the first-run story before the note existed, so they saw the first nine scenes) counts as version 1.
+ */
+export function whatsNewSceneFor(seenVersion: number | null | undefined, current = STORY_VERSION): number {
+  const seen = typeof seenVersion === 'number' && seenVersion >= 1 ? Math.floor(seenVersion) : 1;
+  for (let v = seen + 1; v <= current; v++) {
+    const scene = STORY_VERSION_FIRST_SCENE[v];
+    if (scene !== undefined) return scene;
+  }
+  return WHATS_NEW_SCENE;
+}
+
+/**
  * Which real editor step(s) each scene shows, in story order. "Notes page" is optional and has no scene of its own; scene 9
- * (present and share) happens after the export, and scenes 10 to 13 (share a link, every device, your templates, rewards) are about
- * the app around the editor, so all of those map to no step.
+ * (present and share) happens after the export, and scenes 10 to 17 (share a link, every device, your templates, rewards, the treatment
+ * journey, the patient's page, your account on every device, updates) are about the app around the editor, so all of those map to no step.
  */
 export const SCENE_STEPS: readonly (readonly EditorStepId[])[] = [
   ['photos'],
@@ -40,15 +57,23 @@ export const SCENE_STEPS: readonly (readonly EditorStepId[])[] = [
   [],
   [],
   [],
+  [],
+  [],
+  [],
+  [],
 ];
 
-/** The small label above a scene that has no editor step: scene 9 follows the export, scenes 10 to 13 are about the app around the editor. */
+/** The small label above a scene that has no editor step: scene 9 follows the export, scenes 10 to 17 are about the app around the editor. */
 const EXTRA_LABELS: Record<number, string> = {
   8: 'howItWorks.afterExport',
   9: 'howItWorks.label10',
   10: 'howItWorks.label11',
   11: 'howItWorks.label12',
   12: 'howItWorks.label13',
+  13: 'howItWorks.label14',
+  14: 'howItWorks.label15',
+  15: 'howItWorks.label16',
+  16: 'howItWorks.label17',
 };
 
 /** The small label above a scene's headline, the way the editor numbers its steps: "Step 4 · Key findings", "Steps 6–7 · Treatment plan & Justification". */
@@ -65,7 +90,7 @@ export function sceneLabel(index: number, t: (key: string, opts?: Record<string,
 export type Step = 'next' | 'prev';
 export type Dir = 'ltr' | 'rtl';
 
-/** `?scene=3` (1 to 13) is the third scene; anything else starts at the first. Returns the 0-based index. */
+/** `?scene=3` (1 to 17) is the third scene; anything else starts at the first. Returns the 0-based index. */
 export function parseScene(raw: string | null | undefined): number {
   const n = Number(raw);
   return Number.isInteger(n) && n >= 1 && n <= SCENE_COUNT ? n - 1 : 0;
@@ -91,7 +116,7 @@ export function stepForSwipe(dx: number, dy: number, dir: Dir): Step | null {
   return towardStart ? 'next' : 'prev';
 }
 
-/** Where the player goes after a step: scenes 0 to 12, then the finale (index 13, the call to action). Never past either end. */
+/** Where the player goes after a step: scenes 0 to 16, then the finale (index 17, the call to action). Never past either end. */
 export function stepIndex(index: number, step: Step, count = SCENE_COUNT): number {
   return step === 'next' ? Math.min(index + 1, count) : Math.max(index - 1, 0);
 }

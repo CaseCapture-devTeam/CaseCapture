@@ -107,7 +107,7 @@ describe('the /how-it-works route', () => {
     const h = mountApp('/how-it-works?scene=10');
     expect(h.querySelector('[aria-current="step"]')!.getAttribute('data-segment')).toBe('10');
     expect(h.querySelector('h2')!.textContent).toBe('Share a link, not a file');
-    expect(h.querySelectorAll('[data-segment]')).toHaveLength(13);
+    expect(h.querySelectorAll('[data-segment]')).toHaveLength(17);
   });
 
   it('other pages still need a sign-in', () => {
