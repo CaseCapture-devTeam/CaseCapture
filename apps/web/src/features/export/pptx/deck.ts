@@ -11,6 +11,7 @@ import { slidePlan, type SlideEntry } from '../slidePlan';
 import { planDisplayRows } from '../planRows';
 import { fillLabel, presetAr } from '../labels';
 import { CHIP_DASH, CHIP_SEP, JOURNEY_COLS, JOURNEY_FS, JOURNEY_TOP, STEPS_TABLE, planJourney, planSteps, type JourneyRow, type MarkKind } from '../journeyPlan';
+import { JP_BOX, JP_COLS, planJourneyPhotos, planStepGallery } from '../journeyPhotoPlan';
 import { madeWithHost } from '../madeWith';
 import { pageTitle, renderWidgetSlide, widgetPages } from '@/features/specialties/widgets/slides';
 
@@ -574,7 +575,6 @@ function justifySlide(ctx: DeckContext, t: Target, title: string) {
 
 function stepsSlide(ctx: DeckContext, t: Target, title: string) {
   const pages = planSteps(ctx);
-  const stepPics = catPhotos(ctx, 'steps');
   // A case whose phases all fit is one slide drawn exactly as it always was; more than fits is drawn smaller, then split over slides.
   (pages.length ? pages : [null]).forEach((page, n, all) => {
     const s = baseSlide(ctx, t);
@@ -583,19 +583,9 @@ function stepsSlide(ctx: DeckContext, t: Target, title: string) {
       { text: p.label, options: { bold: true, color: tk(ctx).onPhase, fill: { color: phaseColor(ctx, i) }, fontSize: page!.labelFs, align: 'center', valign: 'middle' } },
       { text: runs(p.items, tk(ctx).body, page!.fs === STEPS_TABLE.fs ? undefined : page!.fs), options: { fontSize: page!.fs, valign: 'middle', fill: { color: tk(ctx).page } } },
     ]);
-    const hasPics = stepPics.length > 0;
-    const tableW = hasPics ? STEPS_TABLE.narrow : STEPS_TABLE.wide;
+    const tableW = STEPS_TABLE.wide;
     const y = STEPS_TABLE.y, h = H - y - 0.72;
     if (rows.length) s.addTable(rows, { x: 0.6, y, w: tableW, colW: [STEPS_TABLE.labelW, tableW - STEPS_TABLE.labelW], border: tblBorder(ctx), rowH: page!.rowH ?? h / rows.length, valign: 'middle', align: 'left', margin: STEPS_TABLE.margin });
-    if (hasPics && n === 0) {
-      const px = 9.3, pw = W - px - 0.4;
-      const per = Math.min(stepPics.length, 3);
-      const ph = (h - 0.16 * (per - 1)) / per;
-      stepPics.slice(0, 3).forEach((p, i) => {
-        const yy = y + i * (ph + 0.16);
-        framedPhoto(ctx, s, p, px, yy, pw, ph, { inset: 0.06 });
-      });
-    }
     footerBar(ctx, s);
   });
 }
@@ -767,6 +757,39 @@ function journeySlides(ctx: DeckContext, t: Target, title: string) {
   }
 }
 
+/* ---------- photos on the steps ---------- */
+
+/**
+ * The pictures the dentist put on treatment steps, step by step: up to six a slide, a before / after pair always side by side, each with its
+ * caption ("Before · Bonding – 12 Oct"). Which picture goes where is decided in `journeyPhotoPlan.ts` (the slide plan asks the same function how
+ * many slides there are). A right-to-left deck mirrors the rows: the first picture is on the right.
+ */
+function journeyPhotoSlides(ctx: DeckContext, t: Target, title: string) {
+  const T = tk(ctx);
+  const cellW = (JP_BOX.w - JP_BOX.gap * (JP_COLS - 1)) / JP_COLS;
+  for (const page of planJourneyPhotos(ctx)) {
+    const s = baseSlide(ctx, t);
+    header(ctx, s, title + (page.count > 1 ? ` (${page.index}/${page.count})` : ''), page.stages);
+    page.rows.forEach((row, r) => {
+      const top = JP_BOX.y + r * (page.rowH + JP_BOX.gap);
+      const rowW = row.cells.length * cellW + (row.cells.length - 1) * JP_BOX.gap;
+      const x0 = JP_BOX.x + (JP_BOX.w - rowW) / 2;
+      row.cells.forEach((cell, k) => {
+        const x = mx(ctx, x0 + k * (cellW + JP_BOX.gap), cellW);
+        framedPhoto(ctx, s, cell.photo, x, top, cellW, page.rowH - JP_BOX.capH, { inset: 0.07 });
+        s.addText(cell.caption, { x, y: top + page.rowH - JP_BOX.capH + 0.03, w: cellW, h: JP_BOX.capH - 0.03, fontSize: JP_BOX.capFs, color: T.body, align: 'center', valign: 'top', ...rtl(ctx) });
+      });
+    });
+    footerBar(ctx, s);
+  }
+}
+
+/** The step photos no step holds: ALL of them, up to six a slide (`planStepGallery`), drawn like any photo slide. */
+function stepGallerySlides(ctx: DeckContext, t: Target, title: string) {
+  const pages = planStepGallery(ctx.stepBucket);
+  pages.forEach((items, n) => photoGridSlide(ctx, t, items, title + (pages.length > 1 ? ` (${n + 1}/${pages.length})` : '')));
+}
+
 /* ---------- journal: references ---------- */
 
 /** The reference lines of the case, one per line (the dentist's own, or the placeholder lines to overwrite). */
@@ -788,12 +811,13 @@ function renderEntry(ctx: DeckContext, t: Target, e: SlideEntry) {
   switch (e.kind) {
     case 'cover': return coverSlide(ctx, t);
     case 'notes': return notesSlides(ctx, t, e.title);
-    case 'photos': return photoGridSlide(ctx, t, catPhotos(ctx, e.ref!), e.title);
+    case 'photos': return e.ref === 'steps' ? stepGallerySlides(ctx, t, e.title) : photoGridSlide(ctx, t, catPhotos(ctx, e.ref!), e.title);
     case 'problem': return problemSlide(ctx, t, e.title);
     case 'plan': return planSlide(ctx, t, e.title);
     case 'justify': return justifySlide(ctx, t, e.title);
     case 'steps': return ctx.look?.patient ? patientStepsSlide(ctx, t, e.title) : stepsSlide(ctx, t, e.title);
     case 'journey': return journeySlides(ctx, t, e.title);
+    case 'journeyPhotos': return journeyPhotoSlides(ctx, t, e.title);
     case 'before': return beforeAfterSlide(ctx, t, e.title, beforeAfterPhotos(ctx).before);
     case 'after': return beforeAfterSlide(ctx, t, e.title, beforeAfterPhotos(ctx).after);
     case 'references': return referencesSlide(ctx, t, e.title);

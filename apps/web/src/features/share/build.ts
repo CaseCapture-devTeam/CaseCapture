@@ -2,9 +2,10 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { beforeAfterPhotos, buildContext, type Branding } from '@/features/export/context';
 import { buildInteractiveHtml } from '@/features/export/html';
+import { stepPairPhotoIds } from '@/features/export/journeyPhotoPlan';
 import { madeWith } from '@/features/export/madeWith';
 
-/** What the shared page is made of. `highlights`: the cover strip, before / after, the plan and a short "What we did" list. `full`: the whole web page. */
+/** What the shared page is made of. `highlights`: the cover strip, before / after (and the before / after pairs of the steps), the plan and a short "What we did" list. `full`: the whole web page. */
 export type ShareScope = 'highlights' | 'full';
 
 /** The longest side of a picture on the shared page, and its JPEG quality (a phone screen needs no more; it keeps the page small and quick to open). */
@@ -55,12 +56,12 @@ export async function buildShareHtml(c: CaseRecord, sp: Specialty, photos: Photo
   });
   const html = await buildInteractiveHtml(ctx, { hidePatient: opts.hidePatient, compact: true, highlights });
 
-  // Which pictures are on the page: all of them in the full page; only the cover strip, the hero and the before / after pair in the highlights.
+  // Which pictures are on the page: all of them in the full page; only the cover strip, the hero, the before / after pair and the before / after pairs of the steps in the highlights.
   const faceCategories = new Set(ctx.cats.filter((x) => x.kind === 'face').map((x) => x.id));
   const onPage = highlights
     ? (() => {
         const ba = beforeAfterPhotos(ctx);
-        const ids = new Set<string>([...ctx.photos.filter((p) => p.cover).map((p) => p.id), ...(c.heroId ? [c.heroId] : []), ...ba.before.map((p) => p.id), ...ba.after.map((p) => p.id)]);
+        const ids = new Set<string>([...ctx.photos.filter((p) => p.cover).map((p) => p.id), ...(c.heroId ? [c.heroId] : []), ...ba.before.map((p) => p.id), ...ba.after.map((p) => p.id), ...(c.slides.hidden.includes('journeyPhotos') ? [] : stepPairPhotoIds(ctx))]);
         return ctx.photos.filter((p) => ids.has(p.id));
       })()
     : ctx.photos;

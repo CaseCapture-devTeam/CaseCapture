@@ -2,7 +2,7 @@
 import { justifyKey, type CaseRecord, type PhotoRecord } from '@/domain/types';
 import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
-import { addStage, cycleMark, setAddedSteps, setOwner } from '@/features/cases/journey';
+import { addStage, addStepPhoto, cycleMark, setAddedSteps, setOwner } from '@/features/cases/journey';
 import { deckPhotoCats, type Specialty } from '@/features/specialties/catalog';
 import { WIDGET_SCHEMAS } from '@/features/specialties/widgets/registry';
 import type { Field } from '@/features/specialties/widgets/schema';
@@ -281,5 +281,74 @@ export function journeyCase(specialtyId: string, o: JourneyFixtureOptions = {}):
     marks(id, steps.map((t) => t.text), ['done'], 20 + a);
   }
   f.c.journey = j;
+  return f;
+}
+
+/* ---------------------------------------------------------------- a case with photos put on its steps */
+
+export interface StepPhotoFixtureOptions extends JourneyFixtureOptions {
+  /**
+   * What goes on the steps, per step, in order, over the steps of the first stages: 'ba' = a before / after pair, 'b' / 'd' / 'a' = one picture.
+   * Default: a pair on the first step and a during picture on the second.
+   */
+  plan?: ('ba' | 'b' | 'd' | 'a')[];
+  /** Extra "Treatment-step photos" that no step holds (the bucket's leftovers). */
+  loose?: number;
+}
+
+/**
+ * A journey case (see {@link journeyCase}) whose steps carry pictures: each entry of `plan` puts pictures on the next step (the first stage's
+ * steps first). The pictures are in the "Treatment-step photos" category, with their own ids (`sp0`, `sp1`...), plus `loose` unclaimed ones.
+ */
+export function stepPhotoCase(specialtyId: string, o: StepPhotoFixtureOptions = {}): Fixture {
+  const f = journeyCase(specialtyId, o);
+  const plan = o.plan ?? ['ba', 'd'];
+  const steps = Object.keys(f.c.steps)
+    .sort((a, b) => Number(a) - Number(b))
+    .flatMap((slot) => (f.c.steps[slot] ?? []).map((t) => ({ stage: `p:${slot}`, text: t.text })));
+  let n = 0;
+  const add = (stage: string, text: string, role: 'before' | 'during' | 'after') => {
+    const id = `sp${n}`;
+    f.photos.push({
+      id,
+      caseId: f.c.id,
+      name: `step-${n}.jpg`,
+      category: 'steps',
+      order: f.photos.length,
+      cover: false,
+      w: n % 2 ? 1200 : 1600,
+      h: n % 2 ? 1600 : 1200,
+      blob: new Blob(['full'], { type: 'image/jpeg' }),
+      thumb: new Blob(['thumb' + id], { type: 'image/jpeg' }),
+      mime: 'image/jpeg',
+      createdAt: 1,
+    });
+    n++;
+    f.c.journey = addStepPhoto(f.c.journey, stage, text, id, role);
+  };
+  plan.forEach((kind, i) => {
+    const at = steps[i];
+    if (!at) return;
+    if (kind === 'ba') {
+      add(at.stage, at.text, 'before');
+      add(at.stage, at.text, 'after');
+    } else add(at.stage, at.text, kind === 'b' ? 'before' : kind === 'a' ? 'after' : 'during');
+  });
+  for (let i = 0; i < (o.loose ?? 0); i++) {
+    f.photos.push({
+      id: `loose${i}`,
+      caseId: f.c.id,
+      name: `loose-${i}.jpg`,
+      category: 'steps',
+      order: f.photos.length,
+      cover: false,
+      w: 1600,
+      h: 1200,
+      blob: new Blob(['full'], { type: 'image/jpeg' }),
+      thumb: new Blob(['thumb' + i], { type: 'image/jpeg' }),
+      mime: 'image/jpeg',
+      createdAt: 1,
+    });
+  }
   return f;
 }

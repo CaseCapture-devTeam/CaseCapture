@@ -137,6 +137,8 @@ function stageWords(L: DeckLabels, p: PhaseView) {
 
 /** One stage of the journey for the web page: the words beside the mark and every step (the page has room, so nothing is cut). */
 export interface JourneyOutline {
+  /** The stage's id (`p:<slot>` / `x:<id>`), to hang the step photos of the stage on it. */
+  id: string;
   title: string;
   mark: MarkKind;
   word: string;
@@ -149,6 +151,7 @@ export function journeyOutline(ctx: DeckContext): JourneyOutline[] {
   const lang = ctx.c.output.lang === 'ar' ? 'ar' : 'en';
   const patient = !!ctx.look?.patient;
   return journeyStages(ctx).map((p) => ({
+    id: p.id,
     title: p.label,
     ...stageWords(ctx.L, p),
     chips: (patient ? p.steps.filter((s) => s.status !== 'skipped') : p.steps).map((s) => chipFor(s, ctx.L, lang)),
@@ -205,7 +208,7 @@ export function planJourney(ctx: DeckContext): JourneyPage[] {
 /* ------------------------------------------------------------------ the plain treatment-steps slide */
 
 /** The treatment-steps table: its area (inches) and the two sizes it has always used. */
-export const STEPS_TABLE = { y: 1.3, bottom: 7.5 - 0.72, labelW: 2.4, wide: 11.75, narrow: 8.4, margin: 8, fs: 14.5, labelFs: 16 } as const;
+export const STEPS_TABLE = { y: 1.3, bottom: 7.5 - 0.72, labelW: 2.4, wide: 11.75, margin: 8, fs: 14.5, labelFs: 16 } as const;
 
 export interface StepsPage {
   /** The phases of this page (`index` is the position among all printed phases, for the colour). */
@@ -225,8 +228,7 @@ export function planSteps(ctx: DeckContext): StepsPage[] {
   const all = ctx.phases.filter((p) => p.items.length).map((phase, index) => ({ phase, index }));
   if (!all.length) return [];
   const T = STEPS_TABLE;
-  const tableW = catPhotosOf(ctx, 'steps') ? T.narrow : T.wide;
-  const textWidth = tableW - T.labelW - 0.3;
+  const textWidth = T.wide - T.labelW - 0.3;
   const H = (T.bottom - T.y) * 72;
   const need = (p: PhaseView, fs: number, labelFs: number) => {
     const lines = p.items.reduce((n, it) => n + Math.max(1, Math.ceil(textW('• ' + it.text, fs) / textWidth)), 0);
@@ -265,4 +267,3 @@ export function planSteps(ctx: DeckContext): StepsPage[] {
 /** How many slides the treatment-steps entry makes (at least one, even with nothing to show). */
 export const stepsPageCount = (ctx: DeckContext): number => Math.max(1, planSteps(ctx).length);
 
-const catPhotosOf = (ctx: DeckContext, catId: string): boolean => ctx.photos.some((p) => p.category === catId);

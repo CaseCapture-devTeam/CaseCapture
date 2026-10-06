@@ -7,6 +7,7 @@ import { shrinkDataUrl } from '@/features/photos/shrink';
 import { beforeAfterPhotos, catPhotos, type DeckContext } from '../context';
 import { patientSteps, referenceLines } from '../pptx/deck';
 import { journeyOutline } from '../journeyPlan';
+import { stepPhotoGroups } from '../journeyPhotoPlan';
 import { ISTYLES, WEB_FONTS } from '../styles';
 import { buildCaseHTML } from './buildCaseHtml';
 import { planDisplayRows } from '../planRows';
@@ -60,6 +61,20 @@ async function fontDataUrl(file: string): Promise<string> {
   const url = await blobToDataUrl(await (await fetch(`/fonts/${file}`)).blob());
   fontCache.set(file, url);
   return url;
+}
+
+/** One stage's step photos for the page: a step's before / after pairs, then its other pictures, each with its caption. */
+function webStepPhotos(g: ReturnType<typeof stepPhotoGroups>[number]) {
+  const pic = (c: { photo: { dataUrl: string }; caption: string; role: string }) => ({ src: c.photo.dataUrl, caption: c.caption, role: c.role });
+  return {
+    stageId: g.stageId,
+    stage: g.stage,
+    steps: g.steps.map((x) => ({
+      step: x.step,
+      pairs: x.units.filter((u) => u.length === 2).map((u) => ({ before: pic(u[0]!), after: pic(u[1]!) })),
+      rest: x.units.filter((u) => u.length === 1).map((u) => pic(u[0]!)),
+    })),
+  };
 }
 
 /** How the page is made when it is not a file for the dentist's own use (the shared link). Every switch off = today's page. */
@@ -127,6 +142,13 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
   // "highlights" page keeps its short "What we did" list. Owners are the dentist's colleagues, not the patient, so hiding the patient changes nothing.
   const journey = ctx.journey?.started && !highlights && !hidden.has('journey') ? journeyOutline(ctx) : [];
   const clinicLogo = ctx.brand?.logoDataUrl ?? '';
+  // The photos put on steps: in the journey timeline under their stage; when the journey section is not shown (not started, or the shared highlights page) in
+  // a section of their own. The highlights page keeps only the before / after pairs. Hidden like any slide.
+  const stepPhotos = hidden.has('journeyPhotos') ? [] : stepPhotoGroups(ctx, highlights).map(webStepPhotos);
+  const photosOf = (id: string) => stepPhotos.find((g) => g.stageId === id)?.steps ?? [];
+  const journeyRows = journey.map((r) => ({ ...r, photos: photosOf(r.id) }));
+  const inJourney = new Set(journeyRows.filter((r) => r.chips.length).map((r) => r.id));
+  const stepGallery = brief || hidden.has('photos:steps') ? [] : ctx.stepBucket.map((p) => ({ src: p.dataUrl, label: ctx.L.stepPhotosTitle }));
   return {
     lang,
     rtl: lang === 'ar',
@@ -166,7 +188,12 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     stepsList: brief && !hidden.has('steps') && !journey.length ? patientSteps(ctx) : [],
     /** The journey (empty = not started, hidden, or the shared highlights page): its title and one row per stage. */
     journeyTitle: c.slides.titles.journey?.trim() || (patient ? ctx.L.yourJourney : ctx.L.journeyTitle),
-    journey,
+    journey: journeyRows,
+    /** The step photos of stages that are not in the journey section (empty when every stage is there, or there are none). */
+    stepPhotos: stepPhotos.filter((g) => !inJourney.has(g.stageId)),
+    stepPhotosTitle: c.slides.titles.journeyPhotos?.trim() || (patient ? ctx.L.yourJourneyPhotos : ctx.L.journeyPhotosTitle),
+    stepGallery,
+    stepGalleryTitle: c.slides.titles['photos:steps']?.trim() || ctx.L.stepPhotosTitle,
     clinical: brief ? [] : clinicalSections(ctx),
     planChart: brief ? [] : planChartSections(ctx),
     planChartTitle: W.planChart,

@@ -47,6 +47,17 @@ describe('the sample case of the export check', () => {
     }
   });
 
+  it('puts pictures on two steps only when asked: a before / after pair and a during picture, in the step-photo category', async () => {
+    expect((await buildSample('en', draw)).photos.some((p) => p.category === 'steps')).toBe(false);
+    expect(sampleLookFromQuery('?stepphotos=1')).toEqual({ stepPhotos: true });
+    for (const lang of ['en', 'ar'] as const) {
+      const s = await buildSample(lang, draw, { stepPhotos: true });
+      expect(s.photos.filter((p) => p.category === 'steps')).toHaveLength(3);
+      const photos = deriveJourney(s.c, s.sp).stages.flatMap((st) => st.steps.flatMap((x) => x.photos));
+      expect(photos.map((x) => x.role).sort()).toEqual(['after', 'before', 'during']);
+    }
+  });
+
   it('falls back to a tiny picture when the browser cannot draw', async () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const blob = await drawSamplePicture(0, 100, 100);
