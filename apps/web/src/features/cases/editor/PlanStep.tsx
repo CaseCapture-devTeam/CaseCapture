@@ -8,7 +8,12 @@ import { isDiagnosisRow } from '@/features/export/planRows';
 import { uid } from '@/lib/text';
 import { matchPlanRow } from '@/features/templates/identity';
 import type { PlanRow } from '@/domain/types';
-import { Button, Card, Field, IconButton, Input, SectionTitle, Segmented } from '@/ui/primitives';
+import { Button, Card, Field, IconButton, Input, SectionTitle, cx } from '@/ui/primitives';
+import { useAccountPref } from '@/features/prefs/accountPref';
+import { NUMBERING_SYSTEMS } from '@/features/specialties/widgets/teeth/numbering';
+import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
+import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
+import { caseTypeHint } from './caseTypeHint';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 import { PlanChartCard, showsPlanChart } from './PlanChartCard';
 
@@ -17,6 +22,8 @@ export function PlanStep() {
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const ctx = caseValues(c);
+  const [numbering] = useAccountPref('toothNumbering');
+  const hint = caseTypeHint(sp, c, planChartContext(c.widgets, parseToothPlan(c.widgets?.teethPlan), numbering && NUMBERING_SYSTEMS.includes(numbering) ? numbering : 'FDI').system);
   // The preset each row matched, remembered while the dentist renames it, so its learned chips stay put.
   const presetOfRow = useRef(new Map<string, string>());
   useEffect(() => {
@@ -51,19 +58,54 @@ export function PlanStep() {
 
   // Case type sits right after the diagnosis row (as on the treatment-plan slide), or first when there is none.
   const diagIdx = c.plan.findIndex((r) => isDiagnosisRow(r.label));
+  const setCaseType = (v: string) =>
+    useEditor.getState().update((d) => {
+      d.casetype = v;
+    });
   const caseTypeCard = (
     <Card key="casetype" className="p-4 sm:p-5">
       <Field label={t('patient.casetype')}>
-        <Segmented
-          value={c.casetype}
-          onChange={(v) =>
-            useEditor.getState().update((d) => {
-              d.casetype = v;
-            })
-          }
-          options={sp.caseTypes.map((x) => ({ value: x, label: x }))}
-          className="flex-wrap"
-        />
+        <div className="flex flex-col gap-2">
+          {/* A toggle group, not a choice that is always made: tapping the chosen type again clears it (a case has no type until the dentist picks one). */}
+          <div role="group" aria-label={t('patient.casetype')} className="flex flex-wrap gap-2">
+            {sp.caseTypes.map((x) => {
+              const on = c.casetype === x;
+              return (
+                <button
+                  key={x}
+                  type="button"
+                  aria-pressed={on}
+                  data-case-type={x}
+                  onClick={() => setCaseType(on ? '' : x)}
+                  className={cx(
+                    'min-h-11 rounded-xl border px-3.5 text-[13.5px] font-semibold outline-none transition-colors',
+                    'focus-visible:ring-[3px] focus-visible:ring-accent/50',
+                    on ? 'border-accent bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink',
+                  )}
+                >
+                  {x}
+                </button>
+              );
+            })}
+          </div>
+          {!c.casetype.trim() && (
+            <p data-case-type-unset className="text-[12.5px] text-ink-3">
+              {t('plan.caseTypeUnset')}
+            </p>
+          )}
+          {hint && (
+            <p data-case-type-hint className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-ink-3">
+              <span>{hint.kind === 'extraction' ? t('plan.caseTypeHintExtraction', { teeth: `⁦${hint.teeth.join(', ')}⁩` }) : t('plan.caseTypeHintNone')}</span>
+              <button
+                type="button"
+                onClick={() => setCaseType(hint.type)}
+                className="min-h-6 rounded font-semibold text-accent-text underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-accent/50 pointer-coarse:min-h-11"
+              >
+                {t('plan.caseTypeUse', { type: hint.type })}
+              </button>
+            </p>
+          )}
+        </div>
       </Field>
     </Card>
   );

@@ -8,6 +8,7 @@ import { ConfirmHost, dismissAllConfirms } from '@/ui/overlays';
 import type { CaseRecord } from '@/domain/types';
 import { blankCase } from '../repo';
 import { deriveJourney } from '../journey';
+import { useSession } from '@/features/auth/session';
 import { JourneyStep } from './JourneyStep';
 
 const events = vi.hoisted(() => ({
@@ -16,8 +17,12 @@ const events = vi.hoisted(() => ({
   trackJourneyOwner: vi.fn(),
   trackJourneyStageAdd: vi.fn(),
   trackJourneyCompleted: vi.fn(),
+  trackJourneySpecialistPick: vi.fn(),
+  trackJourneySpecialistInvite: vi.fn(),
 }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<object>()), ...events }));
+const colleagues = vi.hoisted(() => ({ searchDentists: vi.fn(), sendStageNotice: vi.fn() }));
+vi.mock('@/features/specialist/api', () => colleagues);
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -88,7 +93,7 @@ function type(input: HTMLInputElement, value: string) {
 }
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"][data-state="open"]');
 const dialogButton = (re: RegExp) => [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => re.test(b.textContent ?? ''));
-const owner = (id: string) => stageEl(id).querySelector<HTMLInputElement>('input[placeholder="Me"]')!;
+const owner = (id: string) => stageEl(id).querySelector<HTMLInputElement>('input[placeholder="You (leave empty)"]')!;
 
 describe('the journey screen', () => {
   it('shows one card per phase of the specialty, with the chips, the progress and the title', async () => {
@@ -229,7 +234,7 @@ describe('what happens to the status when the chips change', () => {
     const c = newCase();
     c.journey = { v: 1, marks: { 'p:0|extractions': { s: 'done', at: 5 } } };
     await show(c);
-    const input = stageEl('p:0').querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const input = stageEl('p:0').querySelector<HTMLInputElement>('input[role="combobox"][aria-label="Initial"]')!;
     type(input, 'Fit bands');
     await act(async () => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(store().steps['0']!.map((t) => t.text)).toEqual(['Extractions', 'Bond upper', 'Fit bands']);
@@ -238,7 +243,7 @@ describe('what happens to the status when the chips change', () => {
 });
 
 describe('owner, note, next visit', () => {
-  it('has an owner box that says "Me", limits the text to 60 characters, and does not flood the undo history', async () => {
+  it('has a specialist box that says "You (leave empty)", limits the text to 60 characters, and does not flood the undo history', async () => {
     await show();
     const box = owner('p:0');
     expect(box.maxLength).toBe(60);
@@ -276,6 +281,127 @@ describe('owner, note, next visit', () => {
     await tap(host!.querySelector('button[aria-label="Clear the next visit"]')!);
     expect(store().journey).toBeUndefined();
     expect(input.value).toBe('');
+  });
+});
+
+describe('the specialist of a stage (a colleague on CaseCapture)', () => {
+  const SARA = { id: 'u-sara', name: 'Dr Sara Hassan', specialty: 'endo', governorate: 'cairo' };
+  const box = () => stageEl('p:0').querySelector<HTMLInputElement>('input[placeholder="You (leave empty)"]')!;
+  const chip = () => stageEl('p:0').querySelector<HTMLElement>('[data-specialist-chip]');
+  const pickSara = async () => {
+    await show();
+    type(box(), 'Sa');
+    await settle(450);
+    const option = [...stageEl('p:0').querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.includes('Dr Sara Hassan'))!;
+    await act(async () => void option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
+  };
+  beforeEach(() => {
+    colleagues.searchDentists.mockReset();
+    colleagues.searchDentists.mockResolvedValue([SARA]);
+    colleagues.sendStageNotice.mockReset();
+    colleagues.sendStageNotice.mockResolvedValue(true);
+    useSession.setState({ status: 'signedIn', online: true });
+  });
+  afterEach(() => useSession.setState({ status: 'signedOut', online: true }));
+
+  it('is labelled Specialist, with the help line, and says nothing of a case or a patient to the search', async () => {
+    await show();
+    expect(stageEl('p:0').textContent).toContain('Specialist');
+    expect(stageEl('p:0').textContent).toContain('Nothing is sent unless you tap Invite.');
+    type(box(), 'Sa');
+    await settle(450);
+    // the search is given only the typed letters
+    expect(colleagues.searchDentists.mock.calls).toEqual([['Sa']]);
+  });
+
+  it('picking a colleague prints their name as the stage owner, remembers who they are, shows a chip, and counts the pick', async () => {
+    await pickSara();
+    expect(store().journey!.stages).toEqual({ 'p:0': { owner: 'Dr Sara Hassan', specialist: { userId: 'u-sara', name: 'Dr Sara Hassan', specialty: 'endo' } } });
+    expect(chip()!.textContent).toContain('Dr Sara Hassan');
+    expect(box()).toBeNull();
+    expect(events.trackJourneySpecialistPick).toHaveBeenCalledTimes(1);
+    expect(events.trackJourneyOwner).toHaveBeenCalled();
+    // the same name is what the Next line, the exports and the patient page print
+    expect(deriveJourney(store(), sp).stages[0]!.owner).toBe('Dr Sara Hassan');
+    expect(host!.textContent).toContain('Next: Extractions · Dr Sara Hassan');
+  });
+
+  it('the clear button empties the stage again (journey back to nothing) and the plain box returns', async () => {
+    await pickSara();
+    await tap(chip()!.querySelector('button')!);
+    await settle(60);
+    expect(store().journey).toBeUndefined();
+    expect(chip()).toBeNull();
+    expect(box().value).toBe('');
+  });
+
+  it('a name typed by hand has no colleague behind it, and Invite opens WhatsApp for it and is counted', async () => {
+    await show();
+    type(box(), 'Dr Karim');
+    expect(store().journey!.stages).toEqual({ 'p:0': { owner: 'Dr Karim' } });
+    const invite = stageEl('p:0').querySelector<HTMLAnchorElement>('a[data-invite]')!;
+    expect(invite.href).toContain('https://wa.me/?text=');
+    expect(decodeURIComponent(invite.href)).toContain('named you specialist for the Initial stage');
+    invite.addEventListener('click', (e) => e.preventDefault());
+    await tap(invite);
+    expect(events.trackJourneySpecialistInvite).toHaveBeenCalledTimes(1);
+    expect(events.trackJourneySpecialistPick).not.toHaveBeenCalled();
+  });
+
+  it('a case saved with a picked specialist shows the chip when it is opened again', async () => {
+    const c = newCase();
+    c.journey = { v: 1, stages: { 'p:0': { owner: 'Dr Sara Hassan', specialist: { userId: 'u-sara', name: 'Dr Sara Hassan', specialty: 'endo' } } } };
+    await show(c);
+    expect(chip()!.textContent).toContain('Dr Sara Hassan');
+    expect(chip()!.textContent).toContain('Endodontics');
+    expect(colleagues.searchDentists).not.toHaveBeenCalled();
+  });
+
+  it('Notify sends only the stage title, then the stage remembers the moment (so it reads Notified), counts it once, and keeps it when the case is opened again', async () => {
+    await pickSara();
+    const notify = () => stageEl('p:0').querySelector<HTMLButtonElement>('[data-notify]');
+    expect(notify()!.textContent).toBe('Notify');
+    await tap(notify()!);
+    await settle(60);
+    expect(colleagues.sendStageNotice.mock.calls).toEqual([['u-sara', 'Initial']]);
+    const saved = store().journey!.stages!['p:0']!.specialist!;
+    expect(saved).toMatchObject({ userId: 'u-sara', name: 'Dr Sara Hassan', specialty: 'endo' });
+    expect(saved.notifiedAt).toBeGreaterThan(0);
+    expect(events.trackJourneySpecialistInvite).toHaveBeenCalledTimes(1);
+    expect(notify()).toBeNull();
+    expect(stageEl('p:0').querySelector('[data-notified]')!.textContent).toBe('Notified');
+    // the same case opened again still says Notified
+    await act(async () => root!.unmount());
+    host!.remove();
+    await show(store());
+    expect(stageEl('p:0').querySelector('[data-notified]')).not.toBeNull();
+  });
+
+  it('a colleague who was already told today reads Notified but is not counted again; clearing and picking again starts over with Notify', async () => {
+    colleagues.sendStageNotice.mockResolvedValue(false);
+    await pickSara();
+    await tap(stageEl('p:0').querySelector('[data-notify]') ?? undefined);
+    await settle(60);
+    expect(stageEl('p:0').querySelector('[data-notified]')).not.toBeNull();
+    expect(events.trackJourneySpecialistInvite).not.toHaveBeenCalled();
+    await tap(chip()!.querySelector('button')!);
+    await settle(60);
+    expect(store().journey).toBeUndefined();
+    type(box(), 'Sa');
+    await settle(450);
+    const option = [...stageEl('p:0').querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.includes('Dr Sara Hassan'))!;
+    await act(async () => void option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
+    expect(stageEl('p:0').querySelector('[data-notify]')).not.toBeNull();
+    expect(store().journey!.stages!['p:0']!.specialist!.notifiedAt).toBeUndefined();
+  });
+
+  it('offline: the colleagues are not looked up and the typed name is simply saved', async () => {
+    useSession.setState({ online: false });
+    await show();
+    type(box(), 'Dr Karim');
+    await settle(450);
+    expect(colleagues.searchDentists).not.toHaveBeenCalled();
+    expect(store().journey!.stages).toEqual({ 'p:0': { owner: 'Dr Karim' } });
   });
 });
 
@@ -445,7 +571,7 @@ describe('Arabic and right-to-left', () => {
     expect(words[0]).toBe('المرحلة 1: Initial، جارية');
     expect(host!.querySelector('nav ol[aria-hidden="true"] svg.rtl\\:rotate-180')).not.toBeNull();
     expect(statusBtns('p:0')[0]!.getAttribute('aria-label')).toBe('مخططة. اضغط لتعليمها منجزة · Extractions');
-    expect(stageEl('p:0').querySelector<HTMLInputElement>('input[placeholder="أنا"]')).not.toBeNull();
+    expect(stageEl('p:0').querySelector<HTMLInputElement>('input[placeholder="أنت (اتركه فارغاً)"]')).not.toBeNull();
     await tap(statusBtns('p:0')[0]);
     expect(stageEl('p:0').querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toBe('1 من خطوتين منجزتين');
     expect(host!.textContent).toContain('1/2');

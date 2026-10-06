@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { syncEventSchema } from '@casecapture/shared';
 import { db, deleteUserDb, openUserDb } from '@/storage/db';
-import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneyStageAdd, trackJourneyStepPhoto } from './caseEvents';
+import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd, trackJourneyStepPhoto } from './caseEvents';
 
 const used = async () =>
   (await db.outbox.toArray())
@@ -40,6 +40,18 @@ describe('treatment journey usage events', () => {
     await trackJourneyStepPhoto({ id: 'case-j-7', specialty: 'ortho' });
     await trackJourneyMark({ id: 'case-j-7', specialty: 'ortho' });
     expect(await used()).toEqual([{ feature: 'journey_mark', specialty: 'ortho' }, { feature: 'journey_step_photo', specialty: 'ortho' }]);
+  });
+
+  it('specialist pick and invite count every time (no once-per-case memory), with the specialty id and nothing else', async () => {
+    await trackJourneySpecialistPick({ specialty: 'endo' });
+    await trackJourneySpecialistPick({ specialty: 'endo' });
+    await trackJourneySpecialistInvite({ specialty: 'endo' });
+    const rows = await db.outbox.toArray();
+    expect((await used()).map((e) => e.feature)).toEqual(['journey_specialist_invite', 'journey_specialist_pick', 'journey_specialist_pick']);
+    for (const e of rows) {
+      expect(syncEventSchema.safeParse({ id: e.id, type: e.type, at: e.at, data: e.data }).success).toBe(true);
+      expect(Object.keys(e.data as object).sort()).toEqual(['feature', 'specialty']);
+    }
   });
 
   it('the memory survives a restart of the page (it is kept on the device)', async () => {

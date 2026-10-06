@@ -4,8 +4,8 @@ import type { CaseJourney, CaseRecord } from '@/domain/types';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { CHIP_ALIASES } from '@/lib/chipAlias';
 import {
-  addStage, carryRename, cycleMark, deriveJourney, fromDateInput, isEmptyJourney, journeyForCopy, journeyForNewSpecialty, lastAddedId, markKey, moveStage, parseJourney,
-  pruneMarks, removeStage, renamedChip, setAddedSteps, setDoneDate, setNextVisit, setNote, setOwner, stageSettings, toDateInput, writeJourney,
+  addStage, carryRename, cycleMark, deriveJourney, fromDateInput, isEmptyJourney, journeyForCopy, journeyForNewSpecialty, lastAddedId, markKey, markSpecialistNotified, moveStage, parseJourney,
+  pruneMarks, removeStage, renamedChip, setAddedSteps, setDoneDate, setNextVisit, setNote, setOwner, setSpecialist, stageSettings, toDateInput, writeJourney,
 } from './journey';
 
 const sp = BUILT_IN_SPECIALTIES.ortho!;
@@ -386,5 +386,132 @@ describe('dates for the date input', () => {
     expect(fromDateInput('2026-02-31')).toBeNull();
     expect(fromDateInput('09/03/2026')).toBeNull();
     expect(fromDateInput('')).toBeNull();
+  });
+});
+
+describe('the specialist of a stage (a colleague picked from CaseCapture)', () => {
+  const sara = { userId: 'u-sara', name: 'Dr Sara Hassan', specialty: 'endo' };
+
+  it('setSpecialist prints the colleague\'s name as the owner and remembers who they are', () => {
+    const j = setSpecialist(undefined, 'p:0', sara);
+    expect(j.stages).toEqual({ 'p:0': { owner: 'Dr Sara Hassan', specialist: sara } });
+    expect(stageSettings(j, 'p:0')).toEqual({ owner: 'Dr Sara Hassan', note: '', specialist: sara });
+    // what every export and the patient page read: the printed name
+    expect(deriveJourney(caseWith(base.steps, j), sp).stages[0]!.owner).toBe('Dr Sara Hassan');
+  });
+
+  it('a specialty is optional, and an empty id or name is refused (nothing changes)', () => {
+    expect(setSpecialist(undefined, 'p:0', { userId: 'u1', name: 'Dr Omar' }).stages).toEqual({ 'p:0': { owner: 'Dr Omar', specialist: { userId: 'u1', name: 'Dr Omar' } } });
+    expect(isEmptyJourney(setSpecialist(undefined, 'p:0', { userId: '', name: 'Dr Omar' }))).toBe(true);
+    expect(isEmptyJourney(setSpecialist(undefined, 'p:0', { userId: 'u1', name: '   ' }))).toBe(true);
+  });
+
+  it('the printed name is cut to 60 characters like a typed one', () => {
+    const j = setSpecialist(undefined, 'p:0', { userId: 'u1', name: 'x'.repeat(90) });
+    expect(j.stages!['p:0']!.owner).toHaveLength(60);
+    expect(j.stages!['p:0']!.specialist!.name).toHaveLength(60);
+  });
+
+  it('typing free text ends the pick: only the typed name stays', () => {
+    const picked = setNote(setSpecialist(undefined, 'p:0', sara), 'p:0', 'n');
+    const typed = setOwner(picked, 'p:0', 'Dr Sara Hassa');
+    expect(typed.stages).toEqual({ 'p:0': { owner: 'Dr Sara Hassa', note: 'n' } });
+    expect(stageSettings(typed, 'p:0').specialist).toBeNull();
+  });
+
+  it('clearing (null) removes the pick AND the printed name, keeps the note, and an unused stage leaves nothing behind', () => {
+    const picked = setNote(setSpecialist(undefined, 'p:0', sara), 'p:0', 'n');
+    expect(setSpecialist(picked, 'p:0', null).stages).toEqual({ 'p:0': { note: 'n' } });
+    expect(isEmptyJourney(setSpecialist(setSpecialist(undefined, 'p:0', sara), 'p:0', null))).toBe(true);
+  });
+
+  it('a note typed afterwards keeps the pick; another stage is untouched', () => {
+    const j = setNote(setSpecialist(setOwner(undefined, 'p:1', 'Dr Omar'), 'p:0', sara), 'p:0', 'later');
+    expect(j.stages).toEqual({ 'p:0': { owner: 'Dr Sara Hassan', specialist: sara, note: 'later' }, 'p:1': { owner: 'Dr Omar' } });
+  });
+
+  it('parseJourney reads it, tolerantly: a good pick is kept, a damaged one is dropped but the printed name stays', () => {
+    const good = parseJourney({ v: 1, stages: { 'p:0': { owner: 'Dr Sara Hassan', specialist: { ...sara, phone: '+2010', email: 'a@b.co' } } } })!;
+    // only the three known fields are read: nothing else is carried
+    expect(good.stages).toEqual({ 'p:0': { owner: 'Dr Sara Hassan', specialist: sara } });
+    for (const bad of [null, 'x', 5, [], {}, { userId: 5, name: 'A' }, { userId: 'u', name: '' }, { userId: '', name: 'A' }, { userId: 'x'.repeat(65), name: 'A' }]) {
+      expect(parseJourney({ v: 1, stages: { 'p:0': { owner: 'Dr Sara', specialist: bad } } })!.stages).toEqual({ 'p:0': { owner: 'Dr Sara' } });
+    }
+    // a specialty that is not text, or far too long, is dropped from the pick
+    expect(parseJourney({ v: 1, stages: { 'p:0': { owner: 'A', specialist: { userId: 'u', name: 'A', specialty: 5 } } } })!.stages!['p:0']!.specialist).toEqual({ userId: 'u', name: 'A' });
+    expect(parseJourney({ v: 1, stages: { 'p:0': { owner: 'A', specialist: { userId: 'u', name: 'A', specialty: 'x'.repeat(61) } } } })!.stages!['p:0']!.specialist).toEqual({ userId: 'u', name: 'A' });
+  });
+
+  it('a hand-edited file that lost the printed name gets it back from the pick; one with no pick and no text is dropped', () => {
+    expect(parseJourney({ v: 1, stages: { 'p:0': { specialist: sara } } })!.stages).toEqual({ 'p:0': { owner: 'Dr Sara Hassan', specialist: sara } });
+    expect(parseJourney({ v: 1, stages: { 'p:0': { owner: '  ', specialist: 'x' } } })!.stages).toBeUndefined();
+  });
+
+  it('a case from before this field (owner only) reads exactly as it did', () => {
+    const j = parseJourney({ v: 1, stages: { 'p:0': { owner: 'Dr Sara', note: 'n' } } })!;
+    expect(j.stages).toEqual({ 'p:0': { owner: 'Dr Sara', note: 'n' } });
+    expect(stageSettings(j, 'p:0').specialist).toBeNull();
+  });
+
+  it('a copy and a change of specialty treat it like the owner: it stays with the stage', () => {
+    const j = setSpecialist(addStage(undefined, BUILT_IN_SPECIALTIES.implant!, { newId: () => 'a1' }), 'x:a1', sara);
+    expect(journeyForCopy(j)!.stages).toEqual({ 'x:a1': { owner: 'Dr Sara Hassan', specialist: sara } });
+    expect(journeyForNewSpecialty(j)!.stages).toEqual({ 'x:a1': { owner: 'Dr Sara Hassan', specialist: sara } });
+    // a phase stage's pick goes with the phase when the specialty changes, like its owner
+    const phase = setSpecialist(addStage(undefined, BUILT_IN_SPECIALTIES.implant!, { newId: () => 'a1' }), 'p:0', sara);
+    expect(journeyForNewSpecialty(phase)!.stages).toBeUndefined();
+    expect(journeyForCopy(phase)!.stages).toEqual({ 'p:0': { owner: 'Dr Sara Hassan', specialist: sara } });
+  });
+
+  it('markSpecialistNotified remembers WHEN the colleague was told, only for the colleague who is the stage\'s specialist', () => {
+    const picked = setSpecialist(undefined, 'p:0', sara);
+    const j = markSpecialistNotified(picked, 'p:0', 'u-sara', 1_700_000_000_000.9);
+    expect(j.stages).toEqual({ 'p:0': { owner: 'Dr Sara Hassan', specialist: { ...sara, notifiedAt: 1_700_000_000_000 } } });
+    expect(stageSettings(j, 'p:0').specialist).toEqual({ ...sara, notifiedAt: 1_700_000_000_000 });
+    // somebody else, a stage with nobody picked, a typed name, or a bad time: nothing changes
+    expect(markSpecialistNotified(picked, 'p:0', 'u-omar', 5).stages).toEqual(picked.stages);
+    expect(markSpecialistNotified(picked, 'p:1', 'u-sara', 5).stages).toEqual(picked.stages);
+    expect(markSpecialistNotified(setOwner(undefined, 'p:0', 'Dr Karim'), 'p:0', 'u-sara', 5).stages).toEqual({ 'p:0': { owner: 'Dr Karim' } });
+    expect(markSpecialistNotified(picked, 'p:0', 'u-sara', 0).stages).toEqual(picked.stages);
+    expect(markSpecialistNotified(picked, 'p:0', 'u-sara', Number.NaN).stages).toEqual(picked.stages);
+  });
+
+  it('"notified" belongs to one colleague: picking the same one again keeps it, picking anybody else, clearing or typing drops it; what a caller passes is not trusted', () => {
+    const omar = { userId: 'u-omar', name: 'Dr Omar Saad' };
+    const notified = markSpecialistNotified(setSpecialist(undefined, 'p:0', sara), 'p:0', 'u-sara', 1000);
+    expect(setSpecialist(notified, 'p:0', sara).stages!['p:0']!.specialist!.notifiedAt).toBe(1000);
+    expect(setSpecialist(notified, 'p:0', { ...sara, specialty: 'ortho' }).stages!['p:0']!.specialist).toEqual({ ...sara, specialty: 'ortho', notifiedAt: 1000 });
+    expect(setSpecialist(notified, 'p:0', omar).stages!['p:0']!.specialist).toEqual(omar);
+    expect(setSpecialist(notified, 'p:0', { ...omar, notifiedAt: 5000 }).stages!['p:0']!.specialist).toEqual(omar);
+    expect(setSpecialist(setSpecialist(notified, 'p:0', omar), 'p:0', sara).stages!['p:0']!.specialist).toEqual(sara);
+    expect(setSpecialist(notified, 'p:0', null).stages).toBeUndefined();
+    expect(setSpecialist(setSpecialist(notified, 'p:0', null), 'p:0', sara).stages!['p:0']!.specialist).toEqual(sara);
+    expect(setOwner(notified, 'p:0', 'Dr Karim').stages).toEqual({ 'p:0': { owner: 'Dr Karim' } });
+    // a different stage's notice is not touched
+    const two = markSpecialistNotified(setSpecialist(notified, 'p:1', sara), 'p:1', 'u-sara', 2000);
+    expect(setSpecialist(two, 'p:1', omar).stages!['p:0']!.specialist!.notifiedAt).toBe(1000);
+  });
+
+  it('notifiedAt is read tolerantly: a positive number is kept (whole milliseconds), anything else is dropped without losing the specialist', () => {
+    const read = (notifiedAt: unknown) => parseJourney({ v: 1, stages: { 'p:0': { owner: 'Dr Sara Hassan', specialist: { ...sara, notifiedAt } } } })!.stages!['p:0']!.specialist;
+    expect(read(1_700_000_000_000)).toEqual({ ...sara, notifiedAt: 1_700_000_000_000 });
+    expect(read(1_700_000_000_000.7)).toEqual({ ...sara, notifiedAt: 1_700_000_000_000 });
+    for (const bad of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, '1700000000000', null, true, {}, []]) expect(read(bad)).toEqual(sara);
+    // survives a round trip through the case file
+    const j = markSpecialistNotified(setSpecialist(undefined, 'p:0', sara), 'p:0', 'u-sara', 1234);
+    expect(parseJourney(JSON.parse(JSON.stringify(j)))).toEqual(j);
+  });
+
+  it('a copy of the case is a new case: the colleague stays on the stage but has not been told about it; a change of specialty keeps what was sent', () => {
+    const j = markSpecialistNotified(setSpecialist(addStage(undefined, BUILT_IN_SPECIALTIES.implant!, { newId: () => 'a1' }), 'x:a1', sara), 'x:a1', 'u-sara', 777);
+    expect(journeyForCopy(j)!.stages).toEqual({ 'x:a1': { owner: 'Dr Sara Hassan', specialist: sara } });
+    expect(journeyForNewSpecialty(j)!.stages).toEqual({ 'x:a1': { owner: 'Dr Sara Hassan', specialist: { ...sara, notifiedAt: 777 } } });
+    // the original is untouched by making the copy
+    expect(j.stages!['x:a1']!.specialist!.notifiedAt).toBe(777);
+  });
+
+  it('removing an added stage takes its specialist with it', () => {
+    const j = removeStage(setSpecialist(addStage(undefined, BUILT_IN_SPECIALTIES.implant!, { newId: () => 'a1' }), 'x:a1', sara), 'x:a1');
+    expect(j.stages).toBeUndefined();
   });
 });

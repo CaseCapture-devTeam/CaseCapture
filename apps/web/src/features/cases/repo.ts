@@ -29,7 +29,8 @@ export function blankCase(sp: Specialty, defaults?: Partial<Pick<CaseRecord, 'do
     status: 'draft',
     patient: { name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' },
     doctor: defaults?.doctor ?? '',
-    casetype: sp.caseTypes[0] ?? '',
+    // Never picked for the dentist: a silent first choice would print on the cover and the plan. The plan step offers a hint instead.
+    casetype: '',
     findings: [],
     problem: {},
     steps: {},

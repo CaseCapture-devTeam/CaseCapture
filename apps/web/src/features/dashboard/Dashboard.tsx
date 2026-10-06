@@ -34,6 +34,7 @@ import { WhatsNewChip } from '@/features/howItWorks/WhatsNewChip';
 import { WelcomeBackCard, WelcomeBackSkeleton } from './WelcomeBackCard';
 import { placeholderCount, welcomeBackCollapsed } from './welcomeBack';
 import { useWelcomeBack } from './useWelcomeBack';
+import { dotted } from '@/lib/text';
 
 const CHECKLIST_DISMISSED_KEY = 'engage.checklist.dismissed';
 const SUMMARY_SEEN_KEY = 'engage.summary.seen';
@@ -206,7 +207,7 @@ export function Dashboard() {
                     <p className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-white">{t('dashboard.continue')}</p>
                     <h2 data-patient-field className="mt-1 truncate text-[24px] font-bold tracking-[-0.02em]">{last.patient.name || t('editor.untitled')}</h2>
                     <p className="text-[13.5px] text-white">
-                      {ar ? getSpecialty(last.specialty).nameAr : getSpecialty(last.specialty).name} · {last.casetype} · {rel(last.updatedAt)}
+                      {dotted(ar ? getSpecialty(last.specialty).nameAr : getSpecialty(last.specialty).name, last.casetype, rel(last.updatedAt))}
                     </p>
                     {lastNext && <p data-journey-next className="mt-1 truncate text-[13.5px] font-semibold text-white">{t('journey.next', { step: lastNext.text })}</p>}
                   </div>

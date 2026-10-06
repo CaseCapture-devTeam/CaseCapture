@@ -161,6 +161,8 @@ const en = {
     patient_page_update: 'Patient page updated',
     patient_page_stop: 'Patient page switched off',
     patient_page_send: 'Patient page link sent',
+    journey_specialist_pick: 'Colleague picked as a stage specialist',
+    journey_specialist_invite: 'Colleague invited as a stage specialist',
   },
   change: {
     new: CHANGE_NEW_WORD.en,
@@ -505,6 +507,8 @@ const ar = {
     patient_page_update: 'تحديث صفحة المريض',
     patient_page_stop: 'إيقاف صفحة المريض',
     patient_page_send: 'إرسال رابط صفحة المريض',
+    journey_specialist_pick: 'اختيار زميل كأخصائي لمرحلة',
+    journey_specialist_invite: 'دعوة زميل كأخصائي لمرحلة',
   },
   change: {
     new: CHANGE_NEW_WORD.ar,

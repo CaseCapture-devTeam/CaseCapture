@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { NotificationDto } from '@casecapture/shared';
+import { changesEntitlement } from './logic';
 import { createNotificationHandler, notificationText } from './notifications';
 
 const n = (id: string, type: NotificationDto['type'], over: Partial<NotificationDto> = {}): NotificationDto => ({
@@ -121,6 +122,50 @@ describe('the "you were added to the console" notice', () => {
     await i18n.changeLanguage('ar');
     expect(notificationText(notice('support'), i18n.t.bind(i18n) as never, 'ar').title).toBe('تمت إضافتك إلى لوحة تحكم CaseCapture بدور الدعم');
     await i18n.changeLanguage('en');
+  });
+});
+
+describe('the "a colleague named you specialist" notice', () => {
+  const notice = (data: Record<string, unknown>) => ({ type: 'stage_specialist' as const, data });
+  const say = async (lang: 'en' | 'ar', data: Record<string, unknown>) => {
+    const { default: i18n } = await import('@/i18n');
+    await i18n.changeLanguage(lang);
+    const out = notificationText(notice(data), i18n.t.bind(i18n) as never, lang);
+    await i18n.changeLanguage('en');
+    return out;
+  };
+
+  it('English: "Dr {{name}} named you specialist for the {{stage}} stage of a case. Case sharing is coming soon."', async () => {
+    expect(await say('en', { fromName: 'Mona Adel', stageTitle: 'Orthodontics' })).toEqual({
+      title: 'Dr Mona Adel named you specialist for the Orthodontics stage of a case. Case sharing is coming soon.',
+      body: '',
+    });
+  });
+
+  it('never doubles the title: a name that already starts with Dr or د. is printed once', async () => {
+    expect((await say('en', { fromName: 'Dr Mona Adel', stageTitle: 'Endodontics' })).title).toBe('Dr Mona Adel named you specialist for the Endodontics stage of a case. Case sharing is coming soon.');
+    expect((await say('en', { fromName: 'Dr. Mona Adel', stageTitle: 'Endodontics' })).title).toMatch(/^Dr Mona Adel named you/);
+    expect((await say('ar', { fromName: 'د. منى عادل', stageTitle: 'تقويم' })).title).toBe('د. منى عادل اختارك أخصائيًا لمرحلة تقويم في إحدى الحالات. مشاركة الحالات قادمة قريبًا.');
+    expect((await say('ar', { fromName: 'Dr Mona Adel', stageTitle: 'Endodontics' })).title).toMatch(/^د\. Mona Adel اختارك/);
+  });
+
+  it('Arabic: natural wording with the name and the stage', async () => {
+    expect(await say('ar', { fromName: 'منى عادل', stageTitle: 'تقويم الأسنان' })).toEqual({
+      title: 'د. منى عادل اختارك أخصائيًا لمرحلة تقويم الأسنان في إحدى الحالات. مشاركة الحالات قادمة قريبًا.',
+      body: '',
+    });
+  });
+
+  it('a notice with no name or no stage still reads well; nothing else in the data is ever shown', async () => {
+    expect((await say('en', { stageTitle: 'Surgery' })).title).toBe('A colleague named you specialist for the Surgery stage of a case. Case sharing is coming soon.');
+    expect((await say('en', { fromName: 'Mona' })).title).toBe('Dr Mona named you specialist for the treatment stage of a case. Case sharing is coming soon.');
+    expect((await say('ar', { fromName: 'منى' })).title).toContain('لمرحلة العلاج');
+    const leaky = await say('en', { fromName: 'Mona', stageTitle: 'Surgery', actorId: 'secret-id', patient: 'Ahmed Ali' });
+    expect(JSON.stringify(leaky)).not.toMatch(/secret-id|Ahmed/);
+  });
+
+  it('is a plain notice: it does not touch the licence', () => {
+    expect(changesEntitlement({ type: 'stage_specialist' })).toBe(false);
   });
 });
 

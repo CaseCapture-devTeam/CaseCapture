@@ -19,6 +19,7 @@ import { createChargesRoutes } from './routes/charges.js';
 import { createDriveRoutes } from './routes/drive.js';
 import { createShareRoutes } from './routes/share.js';
 import { createPatientPageRoutes } from './routes/patientPages.js';
+import { createDentistRoutes } from './routes/dentists.js';
 import { createPublicRoutes } from './routes/public.js';
 import { createContentRoutes } from './routes/content.js';
 import { createSupportRoutes } from './routes/support.js';
@@ -139,6 +140,8 @@ export function createApp(given: AppDeps): Hono {
   app.route('/v1', createShareRoutes(deps));
   // Same reason, scoped to /patient-pages only.
   app.route('/v1', createPatientPageRoutes(deps));
+  // Same reason, scoped to /dentists only (the colleague search of the Specialist field).
+  app.route('/v1', createDentistRoutes(deps));
   app.route('/v1', createMeRoutes(deps));
   app.route('/v1', createSyncRoutes(deps));
   app.route('/v1', createAnnouncementRoutes(deps));

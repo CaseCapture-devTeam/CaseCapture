@@ -4,17 +4,20 @@ import { Check, CheckCircle2, MoreHorizontal, Plus, X } from 'lucide-react';
 import { useEditor, getSpecialty, allSpecialties } from '@/app/stores';
 import { caseValues } from '@/features/learning/engine';
 import { Button, Card, IconButton, Input, SectionTitle, cx } from '@/ui/primitives';
+import { useSettings } from '@/app/stores';
+import { useSession } from '@/features/auth/session';
+import { SpecialistField } from './SpecialistField';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 import { Dialog, Menu, confirmDialog, type MenuItem } from '@/ui/overlays';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { chipKey } from '@/lib/chipAlias';
 import { slotKey } from '@/features/templates/identity';
 import type { Specialty } from '@/features/specialties/catalog';
-import { deriveJourney, stageSettings, toDateInput, NOTE_MAX, OWNER_MAX, type StageView, type StepStatus } from '../journey';
+import { deriveJourney, stageSettings, toDateInput, NOTE_MAX, type StageView, type StepStatus } from '../journey';
 import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { JourneyTimeline } from './JourneyTimeline';
 import { StepPhotosRow, usablePhotoIds } from './StepPhotos';
-import { addStageFrom, changeDoneDate, changeNextVisit, changeNote, changeOwner, dropStage, setStageChips, shiftStage, tapStep } from './journeyActions';
+import { addStageFrom, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 
 /** The element id a stage card can be scrolled to by (a stage id has a colon in it). */
 const cardId = (stageId: string) => `journey-stage-${stageId.replace(':', '-')}`;
@@ -136,6 +139,8 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const settings = stageSettings(useEditor((s) => s.c)?.journey, stage.id);
+  const doctor = useSettings((s) => s.doctor);
+  const accountName = useSession((s) => s.user?.name ?? '');
   const isAdded = stage.kind === 'added';
   const specialty = isAdded ? getSpecialty(stage.specialty) : sp;
   const specialtyName = lang === 'ar' && specialty.nameAr ? specialty.nameAr : specialty.name;
@@ -212,10 +217,18 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
         </div>
       )}
 
-      <label className="mb-3 flex flex-col gap-1">
-        <span className="text-[12px] font-semibold text-ink-3">{t('journey.owner')}</span>
-        <Input value={settings.owner} maxLength={OWNER_MAX} placeholder={t('journey.ownerPh')} onChange={(e) => changeOwner(stage.id, e.target.value)} autoComplete="off" />
-      </label>
+      <SpecialistField
+        owner={settings.owner}
+        specialist={settings.specialist}
+        stageTitle={stage.title}
+        onType={(text) => changeOwner(stage.id, text)}
+        onPick={(match) => pickSpecialist(stage.id, match)}
+        onClear={() => clearSpecialist(stage.id)}
+        onInvite={inviteSpecialist}
+        onNotified={({ userId, at, sent }) => specialistNotified(stage.id, userId, at, sent)}
+        me={doctor || accountName}
+        lang={lang}
+      />
 
       <ChipInput
         field={field}

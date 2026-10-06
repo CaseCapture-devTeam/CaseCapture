@@ -52,6 +52,9 @@ export const uid = (n = 12) => {
   return Array.from(a, (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 };
 
+/** Join the parts that have something in them with " · " (a case without a case type shows "Ortho", not "Ortho · "). */
+export const dotted = (...parts: (string | null | undefined)[]): string => parts.map((p) => (p ?? '').trim()).filter(Boolean).join(' · ');
+
 /** Same text, ignoring case and spaces; a renamed chip's old and new wording count as the same (see lib/chipAlias). */
 export const eqi = (a: string, b: string) => sameChip(a, b);
 
@@ -75,4 +78,13 @@ export function pickDoctorName(saved: string | undefined, accountName: string | 
 export function doctorToSeed(saved: string | undefined, alreadySeeded: boolean, accountName: string | undefined): string | null {
   if (alreadySeeded || (saved ?? '').trim()) return null;
   return (accountName ?? '').trim() || null;
+}
+
+const TITLE_RE = /^(dr|doctor|prof|د|دكتور|دكتورة|الدكتور|الدكتورة|أ\.د)\.?\s+/i;
+
+/** A name without its leading title ("Dr Sara" and "د. سارة" both give the plain name), so "Dr {{name}}" never reads "Dr Dr Sara". */
+export function plainName(name: string): string {
+  let out = name.trim();
+  for (let i = 0; i < 2 && TITLE_RE.test(out); i += 1) out = out.replace(TITLE_RE, '');
+  return out || name.trim();
 }

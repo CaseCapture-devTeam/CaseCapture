@@ -29,6 +29,8 @@ export interface AppSettings {
   driveExportFormats: OutputFormat[];
   /** Print the small "Made with CaseCapture · Create your free account" line at the end of every exported file. On by default; a paid plan can turn it off (the free trial always has it). */
   showMadeWith: boolean;
+  /** Colleagues can find me by name when they pick a specialist for a treatment stage (only the name, specialty and governorate are shown). On by default. */
+  findable: boolean;
   /**
    * Set once "save exports to Drive" was made ON by default (it used to be off, and an earlier "off" cannot be told from the old
    * default). From then on the switch is the dentist's own choice and is never changed again.
@@ -49,6 +51,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   driveSaveExports: true,
   driveExportFormats: [...DRIVE_EXPORT_FORMATS],
   showMadeWith: true,
+  findable: true,
   driveExportsDefaultApplied: true,
   driveSyncMode: 'standard',
 };
@@ -85,7 +88,7 @@ export const useSettings = create<AppSettings & { loaded: boolean; load: () => P
     async load() {
       const s = await kvGet<Partial<AppSettings>>('settings', {});
       // Settings saved before this choice existed (or a damaged value) mean "all three kinds".
-      let applied = { ...DEFAULT_SETTINGS, ...s, driveExportFormats: normalizeDriveFormats(s.driveExportFormats), showMadeWith: s.showMadeWith !== false };
+      let applied = { ...DEFAULT_SETTINGS, ...s, driveExportFormats: normalizeDriveFormats(s.driveExportFormats), showMadeWith: s.showMadeWith !== false, findable: s.findable !== false };
       // Once: settings saved before the default changed (no flag yet) get "save exports to Drive" ON; a later switch-off is respected.
       if (s.driveExportsDefaultApplied !== true) {
         applied = { ...applied, driveSaveExports: true, driveExportsDefaultApplied: true };

@@ -282,10 +282,39 @@ describe('suggested for this case', () => {
     const c = useEditor.getState().c!;
     // ortho problem columns: Pathology, Skeletal, Dental, Soft tissue → "Skeletal" is column 1
     expect(c.problem['1']).toEqual([{ text: 'Class II skeletal', hl: false }]);
-    expect(chip('Class II skeletal').disabled).toBe(true);
+    expect(chip('Class II skeletal').getAttribute('aria-pressed')).toBe('true');
+    expect(chip('Class II skeletal').disabled).toBe(false);
     expect(chip('Class II skeletal').textContent).toContain('Added');
-    click(chip('Class II skeletal'));
     expect(useEditor.getState().c!.problem['1']).toHaveLength(1);
+  });
+
+  it('takes an added chip out again when it is tapped, with a "Removed · Undo" toast that brings it back', () => {
+    mount(
+      <>
+        <Harness def={CEPH_SCHEMA} initial={ceph} />
+        <ToastHost />
+      </>,
+    );
+    click(chip('Class II skeletal'));
+    expect(chip('Class II skeletal').getAttribute('aria-label')).toBe('Remove “Class II skeletal” from Problem list · Skeletal');
+    const past = useEditor.getState().past.length;
+    click(chip('Class II skeletal'));
+    expect(useEditor.getState().c!.problem['1']).toEqual([]);
+    expect(useEditor.getState().past.length).toBe(past + 1); // one undo step
+    expect(chip('Class II skeletal').getAttribute('aria-pressed')).toBe('false');
+    expect(chip('Class II skeletal').getAttribute('aria-label')).toContain('Add “Class II skeletal”');
+    expect(document.body.textContent).toContain('Removed “Class II skeletal” from Problem list · Skeletal');
+    click(button('Undo'));
+    expect(useEditor.getState().c!.problem['1']).toEqual([{ text: 'Class II skeletal', hl: false }]);
+    expect(chip('Class II skeletal').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('removes a key finding the same way, and a chip typed by hand too (the match ignores case)', () => {
+    mount(<Harness def={ORTHO_SCHEMA} initial={{ overjet: 7 }} />);
+    click(chip('Increased OJ'));
+    expect(useEditor.getState().c!.findings).toHaveLength(1);
+    click(chip('Increased OJ'));
+    expect(useEditor.getState().c!.findings).toEqual([]);
   });
 
   it('adds a finding, flagged when the rule says so', () => {
@@ -324,8 +353,10 @@ describe('suggested for this case', () => {
     c.problem['1'] = [{ text: 'class ii skeletal', hl: true }];
     useEditor.setState({ c: structuredClone(c) });
     mount(<Harness def={CEPH_SCHEMA} initial={ceph} />);
-    expect(chip('Class II skeletal').disabled).toBe(true);
+    expect(chip('Class II skeletal').getAttribute('aria-pressed')).toBe('true');
     expect(chip('Class II skeletal').textContent).toContain('Added');
+    click(chip('Class II skeletal')); // a chip typed by hand is taken out as well
+    expect(useEditor.getState().c!.problem['1']).toEqual([]);
   });
 
   it('can be dismissed, kept with the widget data, and brought back', () => {

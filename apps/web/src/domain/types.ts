@@ -81,6 +81,27 @@ export interface CaseCharge {
 }
 
 /**
+ * A colleague on CaseCapture picked as the specialist of a stage. A snapshot: `name` is what was printed when picked (the stage's `owner` is
+ * always the printed text), `userId` is the colleague's account id (never a phone or e-mail), `specialty` their specialty code if they have one.
+ */
+export interface StageSpecialist {
+  userId: string;
+  name: string;
+  specialty?: string;
+  /** When (ms) the dentist tapped "Notify" and the colleague was told (bell notice). Only ever set for THIS colleague: picking someone else, or clearing, drops it. */
+  notifiedAt?: number;
+}
+
+/** What is typed or picked for one stage of a journey. */
+export interface StageSettings {
+  /** The printed display name of whoever does the stage ("with Dr ..."); empty = the dentist themself. Typed text, or the name of the picked specialist. */
+  owner?: string;
+  /** Set when `owner` was picked from the colleagues on CaseCapture; typing text instead removes it. */
+  specialist?: StageSpecialist;
+  note?: string;
+}
+
+/**
  * The treatment journey of a case: ordered STAGES with a status on each step. It only ADDS to what the case already holds: the chips of the
  * case's own phases stay in `CaseRecord.steps` (so an older app version keeps working and a merge never loses them). A case without this
  * field is simply "every step planned". Everything reads it through `deriveJourney` (features/cases/journey.ts).
@@ -90,7 +111,7 @@ export interface CaseJourney {
   /** Stage ids in display order; a stage missing from it is appended in its natural order. */
   order?: string[];
   /** Per stage (id `p:<slot>` for a phase of the case's specialty, `x:<id>` for an added stage). */
-  stages?: Record<string, { owner?: string; note?: string }>;
+  stages?: Record<string, StageSettings>;
   /** Step status, keyed `<stageId>|<chipKey(text)>`. A step with no entry is "planned". */
   marks?: Record<string, { s: 'done' | 'skipped'; /** ms, for done */ at?: number }>;
   /** Stages added from another specialty: their steps live here (the case's own phases stay in `steps`). */

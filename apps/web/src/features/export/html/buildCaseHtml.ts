@@ -77,7 +77,7 @@ export function buildCaseHTML(data: any): string {
     <div class="glow g1"></div><div class="glow g2"></div>
     <div class="hero-grid">
       <div class="hero-txt">
-        <div class="chip reveal">${esc(data.casetype||data.caseWord||'Case')}</div>
+        ${(data.casetype||'').trim()?`<div class="chip reveal">${esc(data.casetype)}</div>`:''}
         <h1 class="name reveal" data-d="1" dir="auto">${esc(data.name||data.patientWord||'Patient')}</h1>
         <div class="meta reveal" data-d="2">
           ${data.age?`<span>${esc(ageW)} <b>${esc(data.age)}</b></span>`:''}

@@ -73,14 +73,15 @@ describe('FEATURES (the words a device may count)', () => {
     'rewards_open', 'rewards_gifts_open', 'recharge_tap', 'invite_open', 'patient_read', 'ceph_read', 'plan_chart', 'template_edit',
     'photo_drag_order', 'photo_drag_category', 'photo_panel', 'photo_cover_pick', 'made_with_off', 'how_it_works_whats_new', 'export_share_sheet',
     'journey_mark', 'journey_stage_add', 'journey_owner', 'journey_completed', 'patient_page_create', 'patient_page_update', 'patient_page_stop', 'patient_page_send',
+    'journey_specialist_pick', 'journey_specialist_invite',
     'journey_step_photo',
   ];
   const OLD = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup', 'photo_edit', 'before_after', 'clinical_widget', 'specialty_template', 'drive_export_save', 'share_link'];
 
-  it('keeps every existing word and adds exactly the 31 new ones, each once', () => {
+  it('keeps every existing word and adds exactly the 33 new ones, each once', () => {
     expect([...FEATURES]).toEqual([...OLD, ...NEW]);
     expect(new Set(FEATURES).size).toBe(FEATURES.length);
-    expect(FEATURES).toHaveLength(45);
+    expect(FEATURES).toHaveLength(47);
   });
 
   it('accepts each new word as a strict feature_used event (with or without a specialty) and still refuses extra keys', () => {
