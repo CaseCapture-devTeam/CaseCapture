@@ -9,13 +9,18 @@ const en = {
   stepLabel: 'Step {{n}} · {{name}}',
   stepsLabel: 'Steps {{from}}–{{to}} · {{names}}',
   afterExport: 'After you export',
-  // The small labels above scenes 10 to 13 (they have no editor step).
+  // The small labels above scenes 10 to 13 (they have no editor step); 14 to 17 follow below.
   label10: 'Sharing',
   label11: 'On every device',
   label12: 'Your templates',
   label13: 'Rewards',
+  // The small labels above scenes 14 to 17.
+  label14: 'Treatment journey',
+  label15: 'Patient page',
+  label16: 'Your account',
+  label17: 'Updates',
 
-  // The scenes: 1 to 8 follow the case editor's steps, 9 is the end of a case, 10 to 13 are the app around the editor. One short headline and one supporting line each.
+  // The scenes: 1 to 8 follow the case editor's steps, 9 is the end of a case, 10 to 17 are the app around the editor. One short headline and one supporting line each.
   s1Title: 'Drop your photos in, they sort themselves',
   s1Body: 'Three photos a row on your phone. Drag any photo to any category.',
   s2Title: 'Details fill themselves from the X-ray',
@@ -42,6 +47,14 @@ const en = {
   s12Body: 'Your own columns, plans and wording for each specialty. The app suggests, you decide.',
   s13Title: 'Rewards as you go',
   s13Body: 'Levels, streaks and weekly goals turn your work into free cases.',
+  s14Title: 'Plan the whole treatment, tick it off as you go',
+  s14Body: 'Turn the treatment steps into stages, add a stage from another specialty, say who does it, and mark each step done. Your library and your exports show the progress.',
+  s15Title: 'Your patient sees the plan and the progress',
+  s15Body: 'One private link, written in plain words in Arabic or English. Update it after each visit; the link stays the same. Patients ask questions on WhatsApp.',
+  s16Title: 'Change it once. It is everywhere.',
+  s16Body: 'Your name, theme, language and your own templates follow you to every device within seconds. On a new device, your cases come back from your own Google Drive with a clear progress bar.',
+  s17Title: 'Updates arrive by themselves',
+  s17Body: 'The app checks for a new version as you move around and updates when nothing is being typed. Nothing you wrote is ever lost.',
 
   // The call to action after the last scene.
   finaleTitle: 'Ready when you are',
@@ -127,6 +140,27 @@ const en = {
   toSilver: '13 more cases to Silver',
   streakWeeks: '2 weeks in a row',
   giftCases: '+2 free cases',
+  // Scene 14: the treatment journey (the step names are the ones of a surgery stage)
+  stagePhase1: 'Phase I',
+  stageReeval: 'Re-evaluation',
+  stageSurgery: 'Surgery',
+  stageEndo: 'Endodontics',
+  ownerSara: 'Dr. Sara',
+  jStepXray: 'X-ray',
+  jStepExtraction: 'Extraction',
+  jStepGraft: 'Graft',
+  jStepImplant: 'Implant',
+  jStepSutures: 'Sutures',
+  // Scene 15: the patient's page
+  patientClinic: 'Smile Clinic',
+  patientTitle: 'Your treatment journey',
+  patientNow: 'Now',
+  patientNext: 'Next',
+  patientAsk: 'I have a question',
+  onlyLink: 'Only people with the link',
+  sameLink: 'Same link',
+  // Scene 17: updates
+  upToDate: 'Up to date',
 };
 
 const ar: typeof en = {
@@ -141,6 +175,10 @@ const ar: typeof en = {
   label11: 'على كل جهاز',
   label12: 'قوالبك',
   label13: 'المكافآت',
+  label14: 'رحلة العلاج',
+  label15: 'صفحة المريض',
+  label16: 'حسابك',
+  label17: 'التحديثات',
 
   s1Title: 'أسقط صورك وسترتّب نفسها',
   s1Body: 'ثلاث صور في كل صف على هاتفك. واسحب أي صورة إلى أي فئة.',
@@ -168,6 +206,14 @@ const ar: typeof en = {
   s12Body: 'أعمدتك وخططك وصياغتك لكل تخصص. التطبيق يقترح وأنت تقرر.',
   s13Title: 'مكافآت أثناء عملك',
   s13Body: 'المستويات والسلاسل المتتالية والأهداف الأسبوعية تحوّل عملك إلى حالات مجانية.',
+  s14Title: 'خطّط للعلاج كله، وعلّم ما أنجزته أولًا بأول',
+  s14Body: 'حوّل خطوات العلاج إلى مراحل، وأضف مرحلة من تخصص آخر، وحدّد من يتولاها، وعلّم كل خطوة تنتهي منها. وتعرض مكتبتك وملفاتك المُصدَّرة التقدّم.',
+  s15Title: 'يرى مريضك الخطة وما أُنجز منها',
+  s15Body: 'رابط خاص واحد، بكلمات بسيطة بالعربية أو الإنجليزية. حدّثه بعد كل زيارة ويبقى الرابط نفسه. ويسألك المرضى عبر واتساب.',
+  s16Title: 'غيّرها مرة واحدة، وتظهر في كل مكان',
+  s16Body: 'اسمك ومظهرك ولغتك وقوالبك الخاصة تتبعك إلى كل جهاز خلال ثوانٍ. وعلى الجهاز الجديد تعود حالاتك من جوجل درايف الخاص بك مع شريط تقدّم واضح.',
+  s17Title: 'التحديثات تصلك من تلقاء نفسها',
+  s17Body: 'يبحث التطبيق عن إصدار جديد أثناء تنقّلك، ويتحدّث حين لا تكتب شيئًا. ولا يضيع شيء مما كتبته.',
 
   finaleTitle: 'جاهز متى شئت',
   finaleBodyIn: 'ابدأ حالة جديدة. أول حالة تستغرق نحو دقيقتين.',
@@ -244,6 +290,24 @@ const ar: typeof en = {
   toSilver: '13 حالة أخرى للوصول إلى الفضي',
   streakWeeks: 'أسبوعان متتاليان',
   giftCases: '+2 حالتان مجانيتان',
+  stagePhase1: 'المرحلة الأولى',
+  stageReeval: 'إعادة التقييم',
+  stageSurgery: 'الجراحة',
+  stageEndo: 'علاج العصب',
+  ownerSara: 'د. سارة',
+  jStepXray: 'أشعة',
+  jStepExtraction: 'خلع',
+  jStepGraft: 'ترقيع عظمي',
+  jStepImplant: 'زرعة',
+  jStepSutures: 'خياطة',
+  patientClinic: 'عيادة الابتسامة',
+  patientTitle: 'رحلتك العلاجية',
+  patientNow: 'الآن',
+  patientNext: 'التالي',
+  patientAsk: 'عندي سؤال',
+  onlyLink: 'فقط من لديهم الرابط',
+  sameLink: 'الرابط نفسه',
+  upToDate: 'محدَّث',
 };
 
 export const howItWorksI18n = { en, ar };

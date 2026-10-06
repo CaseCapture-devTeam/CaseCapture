@@ -5,13 +5,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Sparkles, X } from 'lucide-react';
 import { kvGet } from '@/storage/db';
 import { useSettings } from '@/app/stores';
-import { SEEN_STORY_VERSION_KEY, WHATS_NEW_SCENE, whatsNewDecision } from './logic';
+import { SEEN_STORY_VERSION_KEY, whatsNewDecision, whatsNewSceneFor } from './logic';
 import { markWhatsNewSeen } from './autoShow';
 import { trackFeature } from '@/features/sync/caseEvents';
 
 /**
  * The one-time "See what's new" chip under the Home box: a quiet pill that opens the story at the scenes added since the dentist last watched it
- * (`?scene=10`). It shows once per story version, only to a dentist who is past the first-run story and has worked with a case (see
+ * (see `whatsNewSceneFor`: scene 14 after version 2, scene 10 after version 1). It shows once per story version, only to a dentist who is past the first-run story and has worked with a case (see
  * `whatsNewDecision`). Tapping it, or its small close button, marks this version as seen on this device, and it is gone for good.
  * `caseCount` is the number of cases on the device (null while the list is still loading).
  */
@@ -33,7 +33,7 @@ export function WhatsNewChip({ caseCount }: { caseCount: number | null }) {
   return (
     <div data-testid="whats-new" className="mt-3 flex h-11 w-fit max-w-full items-center rounded-full border border-line bg-surface text-ink-2 shadow-sm">
       <Link
-        to={`/how-it-works?scene=${WHATS_NEW_SCENE}`}
+        to={`/how-it-works?scene=${whatsNewSceneFor(seenVersion)}`}
         onClick={() => {
           void trackFeature('how_it_works_whats_new');
           dismiss();
