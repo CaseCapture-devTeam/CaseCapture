@@ -264,7 +264,10 @@ function renderShape(op: PreviewOp, key: string): ReactElement | null {
     transform: rotation(o, b),
   };
   if (type === 'line') {
-    return <line key={key} {...common} fill={undefined} x1={fmt(b.x)} y1={fmt(b.y)} x2={fmt(b.x + b.w)} y2={fmt(b.y + b.h)} stroke={color(lineColor || fillColor)} strokeWidth={fmt(lw || 1 / PT)} />;
+    // `flipV` / `flipH` mirror the stroke inside its box (the PDF does the same)
+    const [x1, x2] = o.flipH ? [b.x + b.w, b.x] : [b.x, b.x + b.w];
+    const [y1, y2] = o.flipV ? [b.y + b.h, b.y] : [b.y, b.y + b.h];
+    return <line key={key} {...common} fill={undefined} x1={fmt(x1)} y1={fmt(y1)} x2={fmt(x2)} y2={fmt(y2)} stroke={color(lineColor || fillColor)} strokeWidth={fmt(lw || 1 / PT)} />;
   }
   if (type === 'ellipse') {
     return <ellipse key={key} {...common} cx={fmt(b.x + b.w / 2)} cy={fmt(b.y + b.h / 2)} rx={fmt(b.w / 2)} ry={fmt(b.h / 2)} />;

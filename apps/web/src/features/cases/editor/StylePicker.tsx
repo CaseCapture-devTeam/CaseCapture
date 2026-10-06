@@ -5,6 +5,7 @@ import { useEditor } from '@/app/stores';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import type { Branding } from '@/features/export/context';
+import { useGlobalFeatures } from '@/features/appconfig/store';
 import { useDesignAccess } from '@/features/content/access';
 import { useInView } from '@/features/export/preview/hooks';
 import { CUSTOM_STYLE, useStyleCovers, type StyleCover } from '@/features/export/preview/styleCovers';
@@ -76,7 +77,8 @@ export function StylePicker({
   const ref = useRef<HTMLDivElement>(null);
   const visible = useInView(ref, { rootMargin: '300px' });
   const ids = useMemo(() => [CUSTOM_STYLE, ...STYLE_ORDER], []);
-  const { covers, loading } = useStyleCovers({ c, sp, photos, brand, ids, enabled: visible });
+  const journey = useGlobalFeatures().journey;
+  const { covers, loading } = useStyleCovers({ c, sp, photos, brand, ids, enabled: visible, journey });
   const current = isStyleId(c.output.style) ? c.output.style : CUSTOM_STYLE;
 
   const choose = (id: string) =>

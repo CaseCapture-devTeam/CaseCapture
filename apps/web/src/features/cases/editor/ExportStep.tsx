@@ -146,13 +146,14 @@ export function ExportStep() {
   const [reuse, setReuse] = useState<{ plan: Extract<typeof exportPlan, { kind: 'charge' }>; resolve: (v: ReuseChoice) => void } | null>(null);
   const askReuse = (plan: Extract<typeof exportPlan, { kind: 'charge' }>) => new Promise<ReuseChoice>((resolve) => setReuse({ plan, resolve }));
 
-  const ctx = useMemo(() => buildPreviewContext(c, sp, photos), [c, sp, photos]);
+  // The owner can switch the treatment journey off for everybody: the slide list and the files then carry no journey.
+  const globalFeatures = useGlobalFeatures();
+  const ctx = useMemo(() => buildPreviewContext(c, sp, photos, { journey: globalFeatures.journey }), [c, sp, photos, globalFeatures.journey]);
   const plan = useMemo(() => slidePlan(ctx), [ctx]);
   const totalPages = plan.filter((s) => !s.hidden).reduce((n, s) => n + s.pages, 0);
 
   // What the plan on the licence card allows. A card without these details (an old one) allows everything.
   const licence = useSession((s) => s.licence);
-  const globalFeatures = useGlobalFeatures();
   // "Share a link" is offered for a case that was exported once, while the owner keeps the web-page export on.
   const shareOffered = !!c.exportedAt && globalFeatures.htmlExport;
   const [shareOpen, setShareOpen] = useState(false);
@@ -209,6 +210,7 @@ export function ExportStep() {
     photos,
     brand: previewBrand,
     watermark: previewWatermark,
+    journey: globalFeatures.journey,
     enabled: slidesVisible || previewOpen,
   });
   const sectionById = useMemo(() => new Map((preview.deck?.sections ?? []).map((sec) => [sec.entry.id, sec])), [preview.deck]);
@@ -419,6 +421,7 @@ export function ExportStep() {
       const fingerprint = fingerprintOf(builtFix.changed.length ? { ...builtFrom, output: builtFix.output } : builtFrom, useEditor.getState().photos);
       const { files, errors, stories: madeStories } = await generateFiles(caseToExport, sp, exportPhotos, {
         formats: selectedFormats,
+        journey: globalFeatures.journey,
         brand: planFeatures?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
         watermark: planFeatures?.watermark ? watermarkFor(access.doc, caseToExport.output.lang) : null,
         // The small sign-up line at the end of every file: always on the free trial, a paid plan's own switch otherwise (Settings > Profile & branding).

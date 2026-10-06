@@ -82,6 +82,8 @@ export interface UsePreviewDeckInput {
   /** Exactly what the real export would put on the slides (undefined when the plan has no branding). */
   brand?: Partial<Branding>;
   watermark?: string | null;
+  /** The owner's switch for the treatment journey (default on). */
+  journey?: boolean;
   /** Build only while the preview can be seen. When it turns false, a pending build is dropped. */
   enabled?: boolean;
   debounceMs?: number;
@@ -104,7 +106,7 @@ const asError = (e: unknown) => (e instanceof Error ? e : new Error(String(e)));
  * browser is idle, stale runs cancelled, and only while `enabled`. Rebuilds whenever anything that changes the
  * output changes (case content, theme/design, language, slide order/hidden/titles, photos, branding, watermark).
  */
-export function usePreviewDeck({ c, sp, photos, brand, watermark = null, enabled = true, debounceMs = 400 }: UsePreviewDeckInput): UsePreviewDeck {
+export function usePreviewDeck({ c, sp, photos, brand, watermark = null, journey = true, enabled = true, debounceMs = 400 }: UsePreviewDeckInput): UsePreviewDeck {
   const items = useMemo(() => photos.map((p) => ({ id: p.id, blob: p.thumb })), [photos]);
   const thumbs = useBlobUrls(items);
 
@@ -118,7 +120,7 @@ export function usePreviewDeck({ c, sp, photos, brand, watermark = null, enabled
     [photos, thumbs],
   );
   const paletteKey = brand?.palette ? `${brand.palette.primary}${brand.palette.accent}` : '';
-  const key = `${caseKey}.${spKey}.${photoKey}.${brand?.clinic ?? ''}.${brand?.doctor ?? ''}.${logoKey}.${paletteKey}.${watermark ?? ''}`;
+  const key = `${caseKey}.${spKey}.${photoKey}.${brand?.clinic ?? ''}.${brand?.doctor ?? ''}.${logoKey}.${paletteKey}.${watermark ?? ''}.${journey ? 1 : 0}`;
 
   const [state, setState] = useState<{ deck: PreviewDeck | null; error: Error | null; building: boolean }>({ deck: null, error: null, building: false });
   const [nonce, setNonce] = useState(0);
@@ -144,7 +146,7 @@ export function usePreviewDeck({ c, sp, photos, brand, watermark = null, enabled
         return;
       }
       try {
-        const deck = buildPreviewDeck(buildLivePreviewContext(c, sp, photos, { thumbs, brand, watermark }));
+        const deck = buildPreviewDeck(buildLivePreviewContext(c, sp, photos, { thumbs, brand, watermark, journey }));
         if (!live) return;
         haveDeck.current = true;
         setState({ deck, error: null, building: false });

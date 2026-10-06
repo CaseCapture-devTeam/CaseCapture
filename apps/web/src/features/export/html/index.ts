@@ -6,6 +6,7 @@ import { blobToDataUrl } from '@/features/photos/service';
 import { shrinkDataUrl } from '@/features/photos/shrink';
 import { beforeAfterPhotos, catPhotos, type DeckContext } from '../context';
 import { patientSteps, referenceLines } from '../pptx/deck';
+import { journeyOutline } from '../journeyPlan';
 import { ISTYLES, WEB_FONTS } from '../styles';
 import { buildCaseHTML } from './buildCaseHtml';
 import { planDisplayRows } from '../planRows';
@@ -122,6 +123,9 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
   }
   const lang = c.output?.lang === 'ar' ? 'ar' : 'en';
   const W = ctx.L.web;
+  // The treatment journey takes the place of the steps section once it has started: stages with their marks, owners, dates and steps. The shared
+  // "highlights" page keeps its short "What we did" list. Owners are the dentist's colleagues, not the patient, so hiding the patient changes nothing.
+  const journey = ctx.journey?.started && !highlights && !hidden.has('journey') ? journeyOutline(ctx) : [];
   const clinicLogo = ctx.brand?.logoDataUrl ?? '';
   return {
     lang,
@@ -158,8 +162,11 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     plan: (patient && !highlights) || hidden.has('plan') ? [] : plan,
     stepsTitle: c.slides.titles.steps || (brief ? ctx.L.whatWeDid : presetAr(ctx.sp.titles.steps, lang)),
     // Patient-friendly: the steps become a short bulleted "What we did" list; the clinical tables are left out.
-    steps: brief || hidden.has('steps') ? [] : ctx.phases.filter((p) => p.items.length),
-    stepsList: brief && !hidden.has('steps') ? patientSteps(ctx) : [],
+    steps: brief || hidden.has('steps') || journey.length ? [] : ctx.phases.filter((p) => p.items.length),
+    stepsList: brief && !hidden.has('steps') && !journey.length ? patientSteps(ctx) : [],
+    /** The journey (empty = not started, hidden, or the shared highlights page): its title and one row per stage. */
+    journeyTitle: c.slides.titles.journey?.trim() || (patient ? ctx.L.yourJourney : ctx.L.journeyTitle),
+    journey,
     clinical: brief ? [] : clinicalSections(ctx),
     planChart: brief ? [] : planChartSections(ctx),
     planChartTitle: W.planChart,

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { fixtureCase } from './preview/fixtures';
-import { buildContext } from './context';
+import { fixtureCase, journeyCase } from './preview/fixtures';
+import { buildContext, buildPreviewContext } from './context';
 
 const probe = vi.hoisted(() => ({ active: 0, maxActive: 0, order: [] as string[] }));
 vi.mock('@/features/photos/service', async (orig) => ({
@@ -84,5 +84,26 @@ describe('building the export context uses little memory', () => {
       ['ph1', real[0]!.id],
       ['ph3', real[1]!.id],
     ]);
+  });
+});
+
+describe('the treatment journey in the export context', () => {
+  it('is derived with the resolved specialty, and the phases follow it (the real context and the preview one agree)', async () => {
+    const f = journeyCase('ortho', { stages: 4 });
+    f.photos = [];
+    const real = await buildContext(f.c, f.sp, f.photos);
+    expect(real.journey.started).toBe(true);
+    expect(real.phases.map((p) => p.kind)).toEqual(['phase', 'phase', 'phase', 'added']);
+    expect(real.phases).toEqual(buildPreviewContext(f.c, f.sp, f.photos).phases);
+    expect(real.journey).toEqual(buildPreviewContext(f.c, f.sp, f.photos).journey);
+  });
+
+  it('reads as not started when the owner switched the journey off, and the phases are the old ones', async () => {
+    const f = journeyCase('ortho', { stages: 4 });
+    f.photos = [];
+    const off = await buildContext(f.c, f.sp, f.photos, { journey: false });
+    expect(off.journey.started).toBe(false);
+    expect(off.journey.stages.every((s) => s.kind === 'phase')).toBe(true);
+    expect(off.phases.every((p) => p.kind === 'phase' && p.steps.every((s) => s.status === 'planned'))).toBe(true);
   });
 });

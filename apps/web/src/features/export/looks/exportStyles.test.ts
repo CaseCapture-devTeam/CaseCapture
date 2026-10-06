@@ -4,7 +4,7 @@ import { EXPORT_CATALOG } from '@casecapture/shared';
 import { DEFAULT_OUTPUT } from '@/features/cases/repo';
 import type { OutputSettings } from '@/domain/types';
 import { DESIGNS, ISTYLES, THEMES, type DeckDesign, type DeckTheme, type WebStyle } from '../styles';
-import { LARGE_TEXT_CONTRAST, TEXT_CONTRAST, contrastRatio, hslToHex } from './color';
+import { LARGE_TEXT_CONTRAST, TEXT_CONTRAST, bestOn, contrastRatio, hslToHex } from './color';
 import {
   BRAND_DESIGN,
   DARK_DESIGN,
@@ -24,7 +24,7 @@ import {
   resolveLook,
   styleSwatch,
 } from './exportStyles';
-import { tokens } from './tokens';
+import { markColors, tokens } from './tokens';
 import type { BrandPalette } from './brandPalette';
 
 const out = (patch: Partial<OutputSettings> = {}): OutputSettings => ({ ...DEFAULT_OUTPUT, ...patch });
@@ -216,5 +216,59 @@ describe('the classic themes do not change', () => {
     expect(T).toMatchObject({ body: '334155', page: 'FFFFFF', pill: 'E7FBF8', pillLine: '87E6DE', pillText: '0E7A72', dash: '9FB3C8', dashText: '475569', onPhase: 'FFFFFF' });
     expect(T.phase).toEqual([THEMES.teal.accentD, THEMES.teal.accent, THEMES.teal.accent2]);
     expect(T.th).toBe(THEMES.teal.accentD);
+  });
+});
+
+/* ------------------------------------------------------------------ the treatment journey's marks */
+
+/** Shapes need 3:1 against what they sit on (WCAG 1.4.11); the tick on its disc is a symbol of the status, so it needs the text ratio like the phase labels. */
+const UI_CONTRAST = 3;
+function markPairs(C: DeckTheme, D: DeckDesign): Pair[] {
+  const col = (v: string) => ((C as unknown as Record<string, string>)[v] ?? v) as string;
+  const bg = col(D.bg);
+  return [
+    ...[0, 1, 2, 3, 4, 5].flatMap((k) => {
+      const m = markColors(C, bg, k);
+      return [
+        [`done disc ${k + 1} on the slide`, m.fill, bg, UI_CONTRAST],
+        [`done disc ${k + 1} on the highlighted row`, m.fill, C.soft, UI_CONTRAST],
+        [`tick on done disc ${k + 1}`, m.tick, m.fill, UI_CONTRAST],
+      ] as Pair[];
+    }),
+    ['empty ring on the slide', C.muted, bg, UI_CONTRAST],
+    ['empty ring on the highlighted row', C.muted, C.soft, UI_CONTRAST],
+    ['skipped dash on its muted disc', bg, C.muted, UI_CONTRAST],
+    ['status word on the highlighted row', tokens(C).body, C.soft, TEXT_CONTRAST],
+    ['owner on the highlighted row', C.muted, C.soft, TEXT_CONTRAST],
+  ];
+}
+
+describe('the journey marks are readable on every look', () => {
+  it.each([
+    ['dark studio', DARK_THEME, DARK_DESIGN],
+    ['journal', JOURNAL_THEME, JOURNAL_DESIGN],
+    ['patient-friendly', PATIENT_THEME, PATIENT_DESIGN],
+  ] as const)('%s deck', (_n, C, D) => {
+    expect(fails(markPairs(C, D))).toEqual([]);
+  });
+
+  it.each(Object.entries(LOGOS))('clinic brand from a %s logo', (_name, palette) => {
+    expect(fails(markPairs(brandTheme(palette), BRAND_DESIGN))).toEqual([]);
+  });
+
+  it('the web page marks (disc, ring, tick, dash) read on every page style', () => {
+    for (const W of [DARK_WEB, JOURNAL_WEB, PATIENT_WEB, ...Object.values(ISTYLES)] as WebStyle[]) {
+      const on = bestOn(W.a, [W.ona ?? 'FFFFFF', W.bg, 'FFFFFF', '000000']);      expect(contrastRatio(W.a, W.bg), `${W.name ?? ''} ring/disc`).toBeGreaterThanOrEqual(UI_CONTRAST);
+      expect(contrastRatio(on, W.a), `${W.name ?? ''} tick`).toBeGreaterThanOrEqual(UI_CONTRAST);
+      expect(contrastRatio(W.mut, W.bg), `${W.name ?? ''} quiet ring`).toBeGreaterThanOrEqual(UI_CONTRAST);
+    }
+  });
+
+  it('the phase colours cycle: a fourth stage reuses the first colour, a tenth the second', () => {
+    for (const C of [DARK_THEME, JOURNAL_THEME, PATIENT_THEME, THEMES.teal]) {
+      const T = tokens(C);
+      for (let i = 0; i < 12; i++) expect(T.phase[i % 3]).toBe(T.phase[[0, 1, 2][i % 3]!]);
+      expect(T.phase[3 % 3]).toBe(T.phase[0]);
+    }
   });
 });

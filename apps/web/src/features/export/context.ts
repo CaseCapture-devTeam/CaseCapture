@@ -7,6 +7,7 @@ import { blobToDataUrl } from '@/features/photos/service';
 import { shrinkImage } from '@/features/photos/shrink';
 import { formatAge, formatDoctor } from '@/lib/text';
 import { slotKey } from '@/features/templates/identity';
+import { deriveJourney, type JourneyView, type StageState, type StepView } from '@/features/cases/journey';
 import { deckLabels, presetAr, type DeckLabels } from './labels';
 import { widgetImagesPng, widgetImagesSync, type WidgetImage } from '@/features/specialties/widgets/images';
 import { ensureCaseTools } from '@/features/specialties/widgets/registry';
@@ -30,6 +31,27 @@ export interface Branding {
   palette?: BrandPalette | null;
 }
 
+/**
+ * One treatment phase as the exports print it. `label` and `items` are what every consumer has always read; the rest is the treatment journey
+ * (see `features/cases/journey.ts`): where the stage stands, who is responsible, and the status and date of each step (`steps` runs parallel to
+ * `items`). For a case whose journey has not started every step is "planned" and the rest is neutral.
+ */
+export interface PhaseView {
+  label: string;
+  items: Tag[];
+  /** `p:<slot>` for a phase of the specialty, `x:<id>` for a stage added from another specialty. */
+  id: string;
+  kind: 'phase' | 'added';
+  state: StageState;
+  /** The person responsible, as typed; null = the dentist themself. */
+  owner: string | null;
+  /** Steps settled (done or skipped) and all steps. */
+  done: number;
+  total: number;
+  skipped: number;
+  steps: StepView[];
+}
+
 /** Everything the export engines need, resolved once — no globals, no DOM. */
 export interface DeckContext {
   c: CaseRecord;
@@ -51,7 +73,17 @@ export interface DeckContext {
   /** The small "Made with CaseCapture" sign-up line every file carries unless a paid plan switched it off. null in the on-screen previews. */
   madeWith: MadeWith | null;
   problemCols: { name: string; items: Tag[] }[];
-  phases: { label: string; items: Tag[] }[];
+  /**
+   * The treatment phases in print order. A case whose journey has not started (or when the owner switched the journey off) gets exactly the
+   * specialty's named phases, as it always did; a started journey brings its own order, the stages added from other specialties and the
+   * phases the template has since lost.
+   */
+  phases: PhaseView[];
+  /**
+   * The treatment journey, derived with the resolved specialty. With the journey switched off for everybody it is the "nothing marked yet"
+   * journey (`started` is false), so no exporter shows it.
+   */
+  journey: JourneyView;
   /**
    * Pictures of clinical widgets (the tooth chart), by widget id, made ahead of time so the deck builders stay synchronous:
    * PNG data URLs in the real export, SVG data URLs in the live preview. Missing = the widget's slide is table-only.
@@ -81,6 +113,8 @@ export async function buildContext(
     brand?: Partial<Branding>;
     watermark?: string | null;
     madeWith?: MadeWith | null;
+    /** Is the treatment journey switched on (the owner's global switch)? Default true. */
+    journey?: boolean;
     /** Make every picture at most this many pixels on its longest side before it is turned into text (the shared web page: 1024). Default: pictures are used as they are. */
     photoMax?: number;
     /** JPEG quality (0..1) of the pictures made smaller by `photoMax`. Default 0.72. */
@@ -107,6 +141,8 @@ export async function buildContext(
   const logo = opts.brand?.logoDataUrl ?? null;
   const palette = c.output.style === 'brand' ? (opts.brand?.palette !== undefined ? opts.brand.palette : await paletteForLogo(logo)) : null;
   const rl = resolveLook(c.output, { palette });
+  const L = deckLabels(c.output.lang);
+  const journey = journeyFor(c, sp, L, opts.journey !== false);
   return {
     c,
     sp,
@@ -116,7 +152,7 @@ export async function buildContext(
     D: rl.D,
     look: rl.look,
     web: rl.web,
-    L: deckLabels(c.output.lang),
+    L,
     doctor,
     ageStr: formatAge(c.patient.age, c.output.lang),
     brand: { doctor, clinic: opts.brand?.clinic ?? '', logoDataUrl: logo, palette },
@@ -127,8 +163,51 @@ export async function buildContext(
     problemCols: sp.problem
       .map((col, i) => ({ name: col.label, items: c.problem[slotKey(col, i)] ?? [] }))
       .filter((x) => x.name),
-    phases: sp.steps.map((col, i) => ({ label: col.label, items: c.steps[slotKey(col, i)] ?? [] })).filter((x) => x.label),
+    phases: phasesFor(c, sp, journey),
+    journey,
   };
+}
+
+/**
+ * The journey of a case for the exports. Switched off, it is derived from the case WITHOUT its journey: nothing marked, no added stage, so
+ * `started` is false and every exporter behaves as it did before the journey existed.
+ */
+export function journeyFor(c: CaseRecord, sp: Specialty, L: Pick<DeckLabels, 'stage'>, on: boolean): JourneyView {
+  return deriveJourney(on || !c.journey ? c : { ...c, journey: undefined }, sp, { untitled: (n) => `${L.stage} ${n}` });
+}
+
+/**
+ * The phases the exports print, from the one journey view. Not started: exactly the specialty's named phases with the chips of each slot,
+ * as before (the stage figures are read from the matching stage). Started: the journey's stages in their order, so stages added from other
+ * specialties and phases the template lost are included. One helper for the real and the preview context.
+ */
+export function phasesFor(c: CaseRecord, sp: Specialty, journey: JourneyView): PhaseView[] {
+  const view = (s: JourneyView['stages'][number]): PhaseView => ({
+    label: s.title,
+    items: s.steps.map((x) => ({ text: x.text, hl: x.hl })),
+    id: s.id,
+    kind: s.kind,
+    state: s.state,
+    owner: s.owner,
+    done: s.done,
+    total: s.total,
+    skipped: s.skipped,
+    steps: s.steps,
+  });
+  if (journey.started) return journey.stages.filter((s) => s.title).map(view);
+  const byId = new Map(journey.stages.map((s) => [s.id, s]));
+  return sp.steps
+    .map((col, i) => {
+      const slot = slotKey(col, i);
+      const items = c.steps[slot] ?? [];
+      const stage = byId.get(`p:${slot}`);
+      const base: PhaseView = stage
+        ? view(stage)
+        : { label: col.label, items, id: `p:${slot}`, kind: 'phase', state: 'todo', owner: null, done: 0, total: items.length, skipped: 0, steps: [] };
+      // the label and the chips stay exactly what the specialty and the case hold
+      return { ...base, label: col.label, items };
+    })
+    .filter((x) => x.label);
 }
 
 export const catPhotos = (ctx: DeckContext, catId: string) => ctx.photos.filter((p) => p.category === catId);
@@ -147,10 +226,10 @@ export function buildLivePreviewContext(
   c: CaseRecord,
   sp: Specialty,
   photos: PhotoRecord[],
-  opts: { thumbs: ReadonlyMap<string, string>; brand?: Partial<Branding>; watermark?: string | null },
+  opts: { thumbs: ReadonlyMap<string, string>; brand?: Partial<Branding>; watermark?: string | null; journey?: boolean },
 ): DeckContext {
   const palette = c.output.style === 'brand' ? (opts.brand?.palette ?? null) : null;
-  const base = buildPreviewContext(c, sp, photos, { palette });
+  const base = buildPreviewContext(c, sp, photos, { palette, journey: opts.journey });
   const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '', c.output.lang);
   return {
     ...base,
@@ -169,7 +248,7 @@ export function buildLivePreviewContext(
  * data URLs are left empty (no blob→base64 conversion) so the slide list can be rebuilt instantly while
  * the dentist reorders/toggles slides. Never pass this context to the actual export engines.
  */
-export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: { palette?: BrandPalette | null } = {}): DeckContext {
+export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: { palette?: BrandPalette | null; journey?: boolean } = {}): DeckContext {
   const cats = photoCategoriesFor(sp).map((x) => ({ ...x, label: presetAr(x.label, c.output.lang) }));
   const valid = new Set(cats.map((x) => x.id));
   const deckPhotos: DeckPhoto[] = photos
@@ -186,6 +265,8 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
     }));
   const doctor = formatDoctor(c.doctor, c.output.lang);
   const rl = resolveLook(c.output, { palette: opts.palette });
+  const L = deckLabels(c.output.lang);
+  const journey = journeyFor(c, sp, L, opts.journey !== false);
   return {
     c,
     sp,
@@ -195,7 +276,7 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
     D: rl.D,
     look: rl.look,
     web: rl.web,
-    L: deckLabels(c.output.lang),
+    L,
     doctor,
     ageStr: formatAge(c.patient.age, c.output.lang),
     brand: { doctor, clinic: '', logoDataUrl: null, palette: opts.palette ?? null },
@@ -205,7 +286,8 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
     problemCols: sp.problem
       .map((col, i) => ({ name: col.label, items: c.problem[slotKey(col, i)] ?? [] }))
       .filter((x) => x.name),
-    phases: sp.steps.map((col, i) => ({ label: col.label, items: c.steps[slotKey(col, i)] ?? [] })).filter((x) => x.label),
+    phases: phasesFor(c, sp, journey),
+    journey,
   };
 }
 

@@ -278,3 +278,78 @@ describe('web page: the script, run in a document', () => {
     expect(document.querySelector('.sec')!.classList.contains('in')).toBe(true);
   });
 });
+
+describe.each(['en', 'ar'] as const)('web page with a started treatment journey (%s)', (lang) => {
+  const words = deckLabels(lang);
+  const withJourney = (o: Partial<Parameters<typeof page>[0]> = {}) => page({ lang, journey: { stages: 4, steps: 3 }, ...o });
+
+  it('shows the stages with a mark, the status in words, the progress, the owner, and the steps with their dates', async () => {
+    const { html } = await withJourney();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const sec = doc.querySelector('section.journey')!;
+    expect(sec).toBeTruthy();
+    expect(sec.querySelector('h2')!.textContent).toBe(words.journeyTitle);
+    const stages = [...sec.querySelectorAll('.tstep.jr')];
+    expect(stages.map((s) => [...s.classList].find((c) => /^jr-(done|now|next|skipped)$/.test(c)))).toEqual(['jr-done', 'jr-now', 'jr-next', 'jr-next']);
+    // every stage has a picture mark (hidden from screen readers) AND the status word
+    for (const s of stages) expect(s.querySelector('svg.jr-mark')!.getAttribute('aria-hidden')).toBe('true');
+    expect(stages.map((s) => s.querySelector('.jr-meta b')!.textContent)).toEqual([words.done, words.now, words.next, words.next]);
+    expect(stages[1]!.querySelector('.jr-meta')!.textContent).toContain(lang === 'ar' ? 'مع د. منى' : 'with Dr. Mona');
+    expect(stages[1]!.querySelector('.jr-meta')!.textContent).toContain(lang === 'ar' ? '2 من 3' : '2/3');
+    const chips = [...stages[1]!.querySelectorAll('.tchips span')].map((c) => [c.className, c.querySelector('em')?.textContent ?? '']);
+    expect(chips[0]![0]).toContain('st-done');
+    expect(chips[0]![1]).toMatch(/^12 /);
+    expect(chips[1]).toEqual(['st-skipped', words.skipped]);
+    expect(chips[2]).toEqual(['st-planned', '']);
+    expect(stages[1]!.querySelector('s')).toBeTruthy();
+    // the added stage from another specialty is there, with its owner
+    expect(stages[3]!.textContent).toContain(lang === 'ar' ? 'مرحلة جذور 1' : 'Root canal stage 1');
+    expect(stages[3]!.textContent).toContain(lang === 'ar' ? 'مع د. سارة' : 'with Dr. Sara');
+    // it replaces the plain steps timeline
+    expect(doc.querySelectorAll('section.steps').length).toBe(1);
+  });
+
+  it('is a page without a journey exactly as before when nothing is started (no journey markup or rules)', async () => {
+    const { html } = await page({ lang });
+    expect(html).not.toMatch(/class="[^"]*\bjr-|\bjr-mark|treatment journey/i);
+    expect(html).toContain('<div class="tnum">1</div>');
+  });
+
+  it('keeps the compact list on the shared highlights page, and the journey in the full shared page, hidden patient or not', async () => {
+    const { ctx } = await withJourney();
+    const hl = await buildInteractiveHtml(ctx, { compact: true, highlights: true });
+    expect(hl).not.toContain('jr-mark');
+    expect(hl).toContain('simple-list');
+    for (const hidePatient of [true, false]) {
+      const full = await buildInteractiveHtml(ctx, { compact: true, hidePatient });
+      expect(full).toContain('class="tstep jr jr-now"');
+      expect(full).toContain(lang === 'ar' ? 'مع د. منى' : 'with Dr. Mona');
+    }
+  });
+
+  it('follows the tick of the journey slide: hidden, it is the steps timeline again; renamed, it takes the new title', async () => {
+    const hidden = await withJourney({ mutate: (f) => (f.c.slides.hidden = ['journey']) });
+    expect(hidden.html).not.toContain('jr-mark');
+    expect(hidden.html).toContain('<div class="tnum">1</div>');
+    const renamed = await withJourney({ mutate: (f) => (f.c.slides.titles = { journey: 'My journey' }) });
+    expect(renamed.html).toContain('<h2 class="stitle reveal">My journey</h2>');
+    const noSteps = await withJourney({ mutate: (f) => (f.c.slides.hidden = ['steps']) });
+    expect(noSteps.html).toContain('jr-mark');
+  });
+
+  it('uses logical CSS only, in every arrangement', async () => {
+    for (const arrange of ['cards', 'editorial', 'panel', 'minimal', 'compact', 'spotlight', 'stack', 'wide']) {
+      const { html } = await withJourney({ arrange });
+      const css = allCss(html);
+      expect(css).toContain('.jr-mark');
+      const bad = [/(^|[;{\s,])(left|right)\s*:/g, /margin-(left|right)\s*:/g, /padding-(left|right)\s*:/g, /border-(left|right)(-[a-z]+)?\s*:/g, /text-align\s*:\s*(left|right)/g].flatMap((re) => [...css.matchAll(re)].map((m) => m[0].trim()));
+      expect(bad, arrange).toEqual([]);
+    }
+  });
+
+  it('draws the marks the same in both directions (an inline picture, nothing mirrored by CSS)', async () => {
+    const { html } = await withJourney();
+    expect(html).toContain('<path class="jr-tick" d="M19 33l9 9 17-19"/>');
+    expect(styleBlock(html)).not.toMatch(/\.jr-[a-z-]*\{[^}]*(scaleX|rotate)/);
+  });
+});

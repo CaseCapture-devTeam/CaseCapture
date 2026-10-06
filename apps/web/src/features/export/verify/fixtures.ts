@@ -3,7 +3,7 @@ import { deflateSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildPreviewContext, type DeckContext } from '../context';
-import { fixtureCase, fullestCase, type Fixture } from '../preview/fixtures';
+import { fixtureCase, fullestCase, journeyCase, type Fixture, type JourneyFixtureOptions } from '../preview/fixtures';
 import type { ArabicFontFile } from '../pdf/render';
 
 const crcTable = (() => {
@@ -59,6 +59,8 @@ export interface FixtureOptions {
   arabicNames?: boolean;
   /** Fill every clinical tool of the specialty as far as it goes (the widest values), not just the believable ones. */
   fullest?: boolean;
+  /** Start the treatment journey of the case (see `journeyCase`): its own phases, some steps done with dates, a skipped one, a stage from another specialty. */
+  journey?: Omit<JourneyFixtureOptions, 'lang'>;
   /** Change the case before the context is built (doctor, age...). */
   mutate?: (f: Fixture) => void;
   /** Change the finished context (brand, watermark...). */
@@ -74,6 +76,12 @@ export function deckFixture(o: FixtureOptions): DeckFixture {
   if (o.arabicNames) {
     f.c.patient = { ...f.c.patient, name: 'أحمد محمد علي', cc: 'My front teeth stick out' };
     f.c.doctor = 'د. سارة';
+  }
+  if (o.journey) {
+    const j = journeyCase(sp, { ...o.journey, lang: o.lang });
+    f.sp = j.sp;
+    f.c.steps = j.c.steps;
+    f.c.journey = j.c.journey;
   }
   o.mutate?.(f);
   // the web page shows a before/after slider when the case has a pair

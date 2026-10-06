@@ -2,6 +2,7 @@
 import { justifyKey, type CaseRecord, type PhotoRecord } from '@/domain/types';
 import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
+import { addStage, cycleMark, setAddedSteps, setOwner } from '@/features/cases/journey';
 import { deckPhotoCats, type Specialty } from '@/features/specialties/catalog';
 import { WIDGET_SCHEMAS } from '@/features/specialties/widgets/registry';
 import type { Field } from '@/features/specialties/widgets/schema';
@@ -222,5 +223,63 @@ export function fullestCase(specialtyId: string, ids: readonly string[], lang: '
   const f = fixtureCase(specialtyId, { lang });
   f.sp = { ...f.sp, widgets: [...ids] };
   f.c.widgets = fullestWidgets(ids);
+  return f;
+}
+
+/* ---------------------------------------------------------------- a case with a started treatment journey */
+
+export interface JourneyFixtureOptions {
+  lang?: 'en' | 'ar';
+  /** How many stages in all (default 4): the specialty's own phases first, then stages added from other specialties (at least one is added when there are 3 or more). */
+  stages?: number;
+  /** Steps in every stage (default 3). */
+  steps?: number;
+}
+
+/** "12 Oct 2026", at noon so that every time zone reads the same day. */
+export const journeyDay = (day: number, month = 9): number => new Date(2026, month, day, 12).getTime();
+
+/**
+ * A case whose treatment journey is under way: the first stage is done (with dates), the second has one step done, one skipped and the rest
+ * still to do (and a colleague as its owner), the added stage from another specialty belongs to a colleague too and has its first step done.
+ * The ortho fixture of `fixtureCase` is left as it is: this builds a new one.
+ */
+export function journeyCase(specialtyId: string, o: JourneyFixtureOptions = {}): Fixture {
+  const ar = o.lang === 'ar';
+  const n = Math.max(1, o.stages ?? 4);
+  const per = Math.max(1, o.steps ?? 3);
+  const addedCount = n >= 3 ? Math.min(n - 1, Math.max(1, Math.floor(n / 4))) : 0;
+  const phaseCount = n - addedCount;
+  const f = fixtureCase(specialtyId, { lang: o.lang });
+  const word = ar ? ['فحص', 'تحضير', 'تثبيت', 'متابعة'] : ['Check', 'Prepare', 'Place', 'Review'];
+  const stepName = (s: number, k: number) => `${word[k % word.length]} ${s + 1}.${k + 1}`;
+  // the specialty gets exactly `phaseCount` phases of its own, named in the deck's language
+  f.sp = { ...f.sp, steps: Array.from({ length: phaseCount }, (_, i) => ({ label: `${ar ? 'مرحلة' : 'Phase'} ${i + 1}`, presets: [] })) };
+  f.c.steps = {};
+  f.sp.steps.forEach((_, i) => {
+    f.c.steps[String(i)] = Array.from({ length: per }, (_u, k) => ({ text: stepName(i, k), hl: i === 0 && k === 0 }));
+  });
+  let j = undefined as ReturnType<typeof setOwner> | undefined;
+  const marks = (stageId: string, texts: string[], pattern: ('done' | 'skip' | 'plan')[], day0: number) => {
+    texts.forEach((text, k) => {
+      const p = pattern[k] ?? 'plan';
+      if (p === 'done') j = cycleMark(j, stageId, text, journeyDay(day0 + k));
+      if (p === 'skip') j = cycleMark(cycleMark(j, stageId, text, journeyDay(day0 + k)), stageId, text);
+    });
+  };
+  marks('p:0', f.c.steps['0']!.map((t) => t.text), f.c.steps['0']!.map(() => 'done'), 5);
+  if (phaseCount > 1) {
+    marks('p:1', f.c.steps['1']!.map((t) => t.text), ['done', 'skip'], 12);
+    j = setOwner(j, 'p:1', ar ? 'د. منى' : 'Dr. Mona');
+  }
+  for (let a = 0; a < addedCount; a++) {
+    const id = `x:added${a}`;
+    j = addStage(j, { id: 'endo', name: 'Endodontics' }, { title: ar ? `مرحلة جذور ${a + 1}` : `Root canal stage ${a + 1}`, newId: () => `added${a}` });
+    const steps = Array.from({ length: per }, (_u, k) => ({ text: `${ar ? 'قناة' : 'Canal'} ${a + 1}.${k + 1}`, hl: false }));
+    j = setAddedSteps(j, id, steps);
+    j = setOwner(j, id, ar ? 'د. سارة' : 'Dr. Sara');
+    marks(id, steps.map((t) => t.text), ['done'], 20 + a);
+  }
+  f.c.journey = j;
   return f;
 }
