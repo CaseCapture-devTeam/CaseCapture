@@ -16,7 +16,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { deriveJourney, stageSettings, toDateInput, NOTE_MAX, type StageView, type StepStatus } from '../journey';
 import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { JourneyTimeline } from './JourneyTimeline';
-import { addStageFrom, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, setStageChips, shiftStage, tapStep } from './journeyActions';
+import { addStageFrom, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 
 /** The element id a stage card can be scrolled to by (a stage id has a colon in it). */
 const cardId = (stageId: string) => `journey-stage-${stageId.replace(':', '-')}`;
@@ -221,6 +221,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
         onPick={(match) => pickSpecialist(stage.id, match)}
         onClear={() => clearSpecialist(stage.id)}
         onInvite={inviteSpecialist}
+        onNotified={({ userId, at, sent }) => specialistNotified(stage.id, userId, at, sent)}
         me={doctor || accountName}
         lang={lang}
       />

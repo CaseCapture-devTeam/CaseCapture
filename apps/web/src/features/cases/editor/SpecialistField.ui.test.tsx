@@ -4,20 +4,23 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { DentistMatch } from '@casecapture/shared';
 import i18n from '@/i18n';
 import type { StageSpecialist } from '@/domain/types';
+import { ApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
 import { SpecialistField } from './SpecialistField';
 
-const api = vi.hoisted(() => ({ searchDentists: vi.fn() }));
+const api = vi.hoisted(() => ({ searchDentists: vi.fn(), sendStageNotice: vi.fn() }));
 vi.mock('@/features/specialist/api', () => api);
+const toasts = vi.hoisted(() => ({ toast: vi.fn() }));
+vi.mock('@/ui/overlays', async (original) => ({ ...(await original<typeof import('@/ui/overlays')>()), toast: toasts.toast }));
 
 const SARA: DentistMatch = { id: 'u-sara', name: 'Dr Sara Hassan', specialty: 'endo', governorate: 'cairo' };
 const OMAR: DentistMatch = { id: 'u-omar', name: 'Omar Saad', specialty: null, governorate: null };
 
-const calls = { type: vi.fn(), pick: vi.fn(), clear: vi.fn(), invite: vi.fn() };
+const calls = { type: vi.fn(), pick: vi.fn(), clear: vi.fn(), invite: vi.fn(), notified: vi.fn() };
 
-function Harness({ lang = 'en', start = '' }: { lang?: 'en' | 'ar'; start?: string }) {
-  const [owner, setOwner] = useState(start);
-  const [specialist, setSpecialist] = useState<StageSpecialist | null>(null);
+function Harness({ lang = 'en', start = '', picked = null }: { lang?: 'en' | 'ar'; start?: string; picked?: StageSpecialist | null }) {
+  const [owner, setOwner] = useState(picked ? picked.name : start);
+  const [specialist, setSpecialist] = useState<StageSpecialist | null>(picked);
   return (
     <SpecialistField
       owner={owner}
@@ -41,6 +44,10 @@ function Harness({ lang = 'en', start = '' }: { lang?: 'en' | 'ar'; start?: stri
         setSpecialist(null);
       }}
       onInvite={calls.invite}
+      onNotified={(info) => {
+        calls.notified(info);
+        setSpecialist((s) => (s && s.userId === info.userId ? { ...s, notifiedAt: info.at } : s));
+      }}
     />
   );
 }
@@ -55,6 +62,9 @@ beforeEach(async () => {
   vi.useFakeTimers();
   api.searchDentists.mockReset();
   api.searchDentists.mockResolvedValue([SARA, OMAR]);
+  api.sendStageNotice.mockReset();
+  api.sendStageNotice.mockResolvedValue(true);
+  toasts.toast.mockReset();
   Object.values(calls).forEach((f) => f.mockReset());
   useSession.setState({ status: 'signedIn', online: true });
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
@@ -70,7 +80,7 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function show(props: { lang?: 'en' | 'ar'; start?: string } = {}) {
+async function show(props: { lang?: 'en' | 'ar'; start?: string; picked?: StageSpecialist | null } = {}) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -328,6 +338,124 @@ describe('the Specialist combobox', () => {
     const text = decodeURIComponent(invite()!.href.split('?text=')[1]!);
     expect(text).toBe(`د. Mona اختارك أخصائياً لمرحلة Endodontics في حالة على CaseCapture. أنشئ حسابك المجاني: ${window.location.origin}/register?src=invite_step`);
     // logical positions only: nothing in the field is placed with left/right
+    expect(host!.innerHTML).not.toMatch(/\b(?:ml|mr|pl|pr|left|right)-\d/);
+    expect(host!.innerHTML).not.toMatch(/text-(?:left|right)/);
+  });
+});
+
+describe('Notify (a colleague picked from CaseCapture)', () => {
+  const PICKED: StageSpecialist = { userId: 'u-sara', name: 'Dr Sara Hassan', specialty: 'endo' };
+  const notifyBtn = () => host!.querySelector<HTMLButtonElement>('button[data-notify]');
+  const notified = () => host!.querySelector<HTMLElement>('[data-notified]');
+  const tap = () => act(async () => void notifyBtn()!.click());
+
+  it('shows a Notify button with a bell beside the chip, 44 px high, named for the colleague; a typed name has no Notify', async () => {
+    await show({ picked: PICKED });
+    const b = notifyBtn()!;
+    expect(b.textContent).toBe('Notify');
+    expect(b.getAttribute('aria-label')).toBe('Notify Dr Sara Hassan on CaseCapture');
+    expect(b.className).toContain('h-11');
+    expect(b.querySelector('svg')).not.toBeNull();
+    expect(b.disabled).toBe(false);
+    expect(host!.querySelector('[data-specialist-chip] [data-notify]')).toBeNull(); // beside the chip, not inside it
+    expect(host!.textContent).toContain('Notify sends Dr Sara Hassan a notice in the app with your name and this stage’s name');
+    await act(async () => void host!.querySelector<HTMLButtonElement>('[data-specialist-chip] button')!.click());
+    await type('Dr Kamal');
+    expect(notifyBtn()).toBeNull();
+  });
+
+  it('tapping it sends ONLY the colleague id and the stage title, then the button becomes a quiet "Notified" and tells the editor when', async () => {
+    await show({ picked: PICKED });
+    await tap();
+    expect(api.sendStageNotice).toHaveBeenCalledTimes(1);
+    expect(api.sendStageNotice).toHaveBeenCalledWith('u-sara', 'Endodontics');
+    expect(calls.notified).toHaveBeenCalledWith({ userId: 'u-sara', at: expect.any(Number), sent: true });
+    expect(notifyBtn()).toBeNull();
+    expect(notified()!.textContent).toBe('Notified');
+    expect(status()).toBe('Dr Sara Hassan was notified');
+    expect(toasts.toast).not.toHaveBeenCalled();
+  });
+
+  it('an already-notified-today answer (nothing new sent) reads "Notified" too', async () => {
+    api.sendStageNotice.mockResolvedValue(false);
+    await show({ picked: PICKED });
+    await tap();
+    expect(calls.notified).toHaveBeenCalledWith({ userId: 'u-sara', at: expect.any(Number), sent: false });
+    expect(notified()).not.toBeNull();
+  });
+
+  it('a stage that was notified before starts as "Notified" (no button to tap again)', async () => {
+    await show({ picked: { ...PICKED, notifiedAt: 1_700_000_000_000 } });
+    expect(notifyBtn()).toBeNull();
+    expect(notified()!.textContent).toBe('Notified');
+  });
+
+  it('while the notice is on its way the button is disabled and busy, so a second tap sends nothing', async () => {
+    let finish: (sent: boolean) => void = () => {};
+    api.sendStageNotice.mockReturnValue(new Promise<boolean>((resolve) => (finish = resolve)));
+    await show({ picked: PICKED });
+    await tap();
+    expect(notifyBtn()!.disabled).toBe(true);
+    expect(notifyBtn()!.getAttribute('aria-busy')).toBe('true');
+    await act(async () => void notifyBtn()!.click());
+    expect(api.sendStageNotice).toHaveBeenCalledTimes(1);
+    await act(async () => finish(true));
+    expect(notified()).not.toBeNull();
+  });
+
+  it('offline: the button is disabled, a hint says why, and nothing is sent', async () => {
+    useSession.setState({ status: 'signedIn', online: false });
+    await show({ picked: PICKED });
+    expect(notifyBtn()!.disabled).toBe(true);
+    const hint = host!.querySelector('#' + CSS.escape(notifyBtn()!.getAttribute('aria-describedby')!))!;
+    expect(hint.textContent).toBe('Connect to the internet to notify Dr Sara Hassan.');
+    await act(async () => void notifyBtn()!.click());
+    expect(api.sendStageNotice).not.toHaveBeenCalled();
+  });
+
+  it('the device being offline (navigator.onLine) disables it as well', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    await show({ picked: PICKED });
+    expect(notifyBtn()!.disabled).toBe(true);
+  });
+
+  it.each([
+    ['dentist_not_found', 404, 'Dr Sara Hassan can no longer be found on CaseCapture. The name stays on the stage.'],
+    ['stage_notice_limit', 429, 'You have notified the most colleagues allowed for today. Please try again tomorrow.'],
+    ['rate_limited', 429, 'Too many taps in a row. Please wait a minute and try again.'],
+    ['offline', 0, 'Could not notify Dr Sara Hassan right now. Check your connection and try again.'],
+    ['unknown', 500, 'Could not notify Dr Sara Hassan right now. Check your connection and try again.'],
+  ])('a %s answer shows a plain toast, keeps the button so it can be tried again, and records nothing', async (code, httpStatus, sentence) => {
+    api.sendStageNotice.mockRejectedValue(new ApiError(httpStatus, code));
+    await show({ picked: PICKED });
+    await tap();
+    expect(toasts.toast).toHaveBeenCalledTimes(1);
+    expect(toasts.toast).toHaveBeenCalledWith(sentence, { tone: 'error' });
+    expect(calls.notified).not.toHaveBeenCalled();
+    expect(notifyBtn()!.disabled).toBe(false);
+    expect(notified()).toBeNull();
+  });
+
+  it('a failure that is not an API error (a thrown string) is the same calm sentence', async () => {
+    api.sendStageNotice.mockRejectedValue('boom');
+    await show({ picked: PICKED });
+    await tap();
+    expect(toasts.toast).toHaveBeenCalledWith('Could not notify Dr Sara Hassan right now. Check your connection and try again.', { tone: 'error' });
+  });
+
+  it('Arabic: the words, the label and the toast are Arabic, and nothing is placed with left/right', async () => {
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    await show({ lang: 'ar', picked: PICKED });
+    expect(notifyBtn()!.textContent).toBe('إشعار');
+    expect(notifyBtn()!.getAttribute('aria-label')).toBe('إرسال إشعار إلى Dr Sara Hassan على CaseCapture');
+    expect(host!.textContent).toContain('لا شيء عن المريض أو الحالة');
+    api.sendStageNotice.mockRejectedValue(new ApiError(404, 'dentist_not_found'));
+    await tap();
+    expect(toasts.toast).toHaveBeenCalledWith('لم يعد Dr Sara Hassan موجودًا على CaseCapture. يبقى الاسم على المرحلة.', { tone: 'error' });
+    api.sendStageNotice.mockResolvedValue(true);
+    await tap();
+    expect(notified()!.textContent).toBe('تم الإشعار');
     expect(host!.innerHTML).not.toMatch(/\b(?:ml|mr|pl|pr|left|right)-\d/);
     expect(host!.innerHTML).not.toMatch(/text-(?:left|right)/);
   });

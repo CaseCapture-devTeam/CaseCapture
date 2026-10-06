@@ -88,6 +88,8 @@ export interface StageSpecialist {
   userId: string;
   name: string;
   specialty?: string;
+  /** When (ms) the dentist tapped "Notify" and the colleague was told (bell notice). Only ever set for THIS colleague: picking someone else, or clearing, drops it. */
+  notifiedAt?: number;
 }
 
 /** What is typed or picked for one stage of a journey. */

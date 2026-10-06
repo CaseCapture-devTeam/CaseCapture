@@ -103,7 +103,9 @@ function parseSpecialist(raw: unknown): StageSpecialist | undefined {
   const name = raw.name.trim().slice(0, OWNER_MAX);
   if (!userId || userId.length > SPECIALIST_ID_MAX || !name) return undefined;
   const specialty = typeof raw.specialty === 'string' ? raw.specialty.trim() : '';
-  return { userId, name, ...(specialty && specialty.length <= SPECIALIST_SPECIALTY_MAX ? { specialty } : {}) };
+  // "Notified": a real moment only (a positive finite number); anything else is dropped, the button then simply reads "Notify".
+  const notifiedAt = typeof raw.notifiedAt === 'number' && Number.isFinite(raw.notifiedAt) && raw.notifiedAt > 0 ? Math.floor(raw.notifiedAt) : 0;
+  return { userId, name, ...(specialty && specialty.length <= SPECIALIST_SPECIALTY_MAX ? { specialty } : {}), ...(notifiedAt ? { notifiedAt } : {}) };
 }
 
 /**
@@ -439,7 +441,19 @@ export function setSpecialist(j: CaseJourney | undefined, stageId: string, picke
   if (!picked) return setStage(j, stageId, { owner: '', specialist: null });
   const specialist = parseSpecialist(picked);
   if (!specialist) return draft(j);
+  // "Notified" belongs to ONE colleague: picking the same colleague again keeps it, picking anybody else starts without it.
+  // What the caller passes is never trusted for it: only what the stage already holds for the same colleague.
+  const before = j?.stages?.[stageId]?.specialist;
+  delete specialist.notifiedAt;
+  if (before?.userId === specialist.userId && before.notifiedAt) specialist.notifiedAt = before.notifiedAt;
   return setStage(j, stageId, { owner: specialist.name, specialist });
+}
+
+/** The colleague picked for a stage was told (bell notice) at `at`. Only counts while that very colleague is still the stage's specialist; otherwise nothing changes. */
+export function markSpecialistNotified(j: CaseJourney | undefined, stageId: string, userId: string, at: number): CaseJourney {
+  const current = j?.stages?.[stageId]?.specialist;
+  if (!current || current.userId !== userId || !Number.isFinite(at) || at <= 0) return draft(j);
+  return setStage(j, stageId, { specialist: { ...current, notifiedAt: Math.floor(at) } });
 }
 /** A one-line note on a stage, at most 140 characters. */
 export const setNote = (j: CaseJourney | undefined, stageId: string, note: string): CaseJourney => setStage(j, stageId, { note: note.replace(/[\r\n]+/g, ' ').slice(0, NOTE_MAX) });
@@ -489,6 +503,8 @@ export function journeyForCopy(j: CaseJourney | undefined): CaseJourney | undefi
   if (!d) return undefined;
   delete d.marks;
   delete d.nextVisit;
+  // The colleague was told about the OLD case: in the copy the stage names the same colleague, who has not been told about this one.
+  if (d.stages) for (const s of Object.values(d.stages)) if (s.specialist) delete s.specialist.notifiedAt;
   return isEmptyJourney(d) ? undefined : d;
 }
 

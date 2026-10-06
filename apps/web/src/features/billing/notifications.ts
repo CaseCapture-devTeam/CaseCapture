@@ -1,6 +1,7 @@
 import { DEFAULT_CREDITS_SETTINGS, creditsOf, type NotificationDto } from '@casecapture/shared';
 import type { TFunction } from 'i18next';
 import { levelNameOf } from '@/features/engagement/levels';
+import { plainName } from '@/lib/text';
 import { changesEntitlement, describeNotification, formatDate } from './logic';
 
 /** The words for one notification, in the reader's language. Used by the bell list and the pop-up message. */
@@ -69,6 +70,11 @@ export function notificationText(
     }
     case 'team_promoted':
       return { title: v.role ? t('notice.teamPromoted', { role: t(`console.roles.${v.role}`) }) : t('notice.teamPromotedPlain'), body: t('notice.teamPromotedBody') };
+    case 'stage_specialist': {
+      // "Dr {{name}}": the name loses a title it already has, so it never reads "Dr Dr Sara". A notice with no name or no stage title still reads well.
+      const stage = v.stageTitle || t('journey.specialist.stageFallback');
+      return { title: v.fromName ? t('notice.stageSpecialist', { name: plainName(v.fromName), stage }) : t('notice.stageSpecialistAnon', { stage }), body: '' };
+    }
     case 'expiring':
       return { title: v.endsAt ? t('notice.expiring', { date: formatDate(v.endsAt, lang) }) : t('notice.expiringSoon'), body: '' };
     default:

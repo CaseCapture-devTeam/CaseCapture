@@ -437,6 +437,7 @@ export type NoticeView =
   | { kind: 'level_reached'; level: string; giftCredits: number }
   | { kind: 'referral_reward'; role: 'inviter' | 'invitee'; credits: number; amount: number; trigger: ReferralTrigger }
   | { kind: 'team_promoted'; role: StaffRole | null }
+  | { kind: 'stage_specialist'; fromName: string; stageTitle: string }
   | { kind: 'unknown' };
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
@@ -471,6 +472,9 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
       return { kind: 'referral_reward', role: d.role === 'inviter' ? 'inviter' : 'invitee', credits: num(d.credits) ?? 0, amount: num(d.amount) ?? 0, trigger: asTrigger(d.trigger) };
     case 'team_promoted':
       return { kind: 'team_promoted', role: isStaffRole(String(d.role)) ? (d.role as StaffRole) : null };
+    case 'stage_specialist':
+      // A colleague named you specialist for a stage: only their name and the stage's title travel (never a patient or a case). Capped again here, whatever arrives.
+      return { kind: 'stage_specialist', fromName: (str(d.fromName) ?? '').slice(0, 120), stageTitle: (str(d.stageTitle) ?? '').slice(0, 80) };
     default:
       return { kind: 'unknown' };
   }

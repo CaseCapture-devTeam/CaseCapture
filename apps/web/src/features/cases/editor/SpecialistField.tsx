@@ -1,10 +1,14 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, MessageCircle, X } from 'lucide-react';
+import { Bell, Check, Loader2, MessageCircle, X } from 'lucide-react';
 import type { DentistMatch } from '@casecapture/shared';
 import type { StageSpecialist } from '@/domain/types';
 import { Badge, cx, inputCls } from '@/ui/primitives';
+import { toast } from '@/ui/overlays';
+import { isApiError } from '@/features/auth/api';
+import { useSession } from '@/features/auth/session';
 import { whatsappShareUrl } from '@/features/referral/logic';
+import { sendStageNotice } from '@/features/specialist/api';
 import { useDentistSearch } from '@/features/specialist/useDentistSearch';
 import { colleagueGovernorateName, colleagueSpecialtyName, initialsOf, plainName } from '@/features/specialist/names';
 import { OWNER_MAX } from '../journey';
@@ -15,8 +19,9 @@ import { OWNER_MAX } from '../journey';
  * offered below (an ARIA combobox: arrow keys, Enter, Escape); picking one shows their name as a chip with a clear button. Offline, signed out,
  * an error or nobody found all leave it as plain text, quietly.
  *
- * Nothing is sent to the colleague from here: the few letters typed are looked up, and "Invite" only opens the dentist's own WhatsApp with a
- * ready line (no patient data in it).
+ * Nothing is sent to anybody until a button is tapped: the few letters typed are looked up; "Invite" (a typed name) only opens the dentist's own
+ * WhatsApp with a ready line; "Notify" (a picked colleague) sends one in-app notice carrying only the dentist's name and the stage's TITLE (never a
+ * patient, a case id or a note). Once sent, the button reads "Notified" (kept on the stage as `specialist.notifiedAt`).
  */
 
 export interface SpecialistFieldProps {
@@ -34,6 +39,8 @@ export interface SpecialistFieldProps {
   onClear: () => void;
   /** The invite line was opened on WhatsApp for this typed name. */
   onInvite?: () => void;
+  /** "Notify" worked for this picked colleague: `sent` is false when they had already been notified today (nothing new was sent). */
+  onNotified?: (info: { userId: string; at: number; sent: boolean }) => void;
   /** The dentist's name for the invite line ("Dr {{me}} named you ..."). */
   me: string;
   lang: 'en' | 'ar';
@@ -41,16 +48,21 @@ export interface SpecialistFieldProps {
 
 const pill = 'inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[13px] font-bold text-accent-text';
 
-export function SpecialistField({ owner, specialist, stageTitle, onType, onPick, onClear, onInvite, me, lang }: SpecialistFieldProps) {
+export function SpecialistField({ owner, specialist, stageTitle, onType, onPick, onClear, onInvite, onNotified, me, lang }: SpecialistFieldProps) {
   const { t } = useTranslation();
   const id = useId();
   const inputId = `${id}-input`;
   const listId = `${id}-list`;
   const labelId = `${id}-label`;
   const helpId = `${id}-help`;
+  const notifyHintId = `${id}-notify-hint`;
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [notifying, setNotifying] = useState(false);
+  const signedIn = useSession((s) => s.status === 'signedIn');
+  const sessionOnline = useSession((s) => s.online);
+  const online = signedIn && sessionOnline && (typeof navigator === 'undefined' || navigator.onLine !== false);
 
   const typed = owner.trim();
   const search = useDentistSearch(specialist ? '' : owner);
@@ -63,7 +75,8 @@ export function SpecialistField({ owner, specialist, stageTitle, onType, onPick,
   const optionId = (i: number) => `${listId}-opt-${i}`;
 
   const status = ((): string => {
-    if (specialist || typed.length < 2) return '';
+    if (specialist) return specialist.notifiedAt ? t('journey.specialist.notifiedLabel', { name: specialist.name }) : '';
+    if (typed.length < 2) return '';
     if (search.status === 'offline') return t('journey.specialist.offline');
     if (search.status === 'error') return t('journey.specialist.failed');
     if (search.status === 'loading') return t('journey.specialist.searching');
@@ -119,6 +132,31 @@ export function SpecialistField({ owner, specialist, stageTitle, onType, onPick,
   const specialtyLine = (s: { specialty?: string | null; governorate?: string | null }) =>
     [colleagueSpecialtyName(s.specialty, lang), colleagueGovernorateName(s.governorate)].filter(Boolean).join(' · ');
 
+  const notify = async () => {
+    if (!specialist || notifying || !online) return;
+    const target = specialist;
+    setNotifying(true);
+    try {
+      const sent = await sendStageNotice(target.userId, stageTitle.trim() || t('journey.specialist.stageFallback'));
+      onNotified?.({ userId: target.userId, at: Date.now(), sent });
+    } catch (e) {
+      const name = target.name;
+      const code = isApiError(e) ? e.code : '';
+      toast(
+        code === 'dentist_not_found'
+          ? t('journey.specialist.notifyNotFound', { name })
+          : code === 'stage_notice_limit'
+            ? t('journey.specialist.notifyLimit')
+            : code === 'rate_limited'
+              ? t('journey.specialist.notifyBusy')
+              : t('journey.specialist.notifyFailed', { name }),
+        { tone: 'error' },
+      );
+    } finally {
+      setNotifying(false);
+    }
+  };
+
   const inviteHref = whatsappShareUrl(
     t('journey.specialist.inviteMessage', {
       me: plainName(me),
@@ -136,27 +174,54 @@ export function SpecialistField({ owner, specialist, stageTitle, onType, onPick,
           <span id={labelId} className="text-[12px] font-semibold text-ink-3">
             {t('journey.owner')}
           </span>
-          <div role="group" aria-labelledby={labelId} aria-describedby={helpId} data-specialist-chip className="flex min-h-11 items-center gap-2.5 rounded-[10px] border border-accent/40 bg-accent-soft/40 ps-1.5 pe-1">
-            <span aria-hidden className={pill}>
-              {initialsOf(specialist.name)}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col leading-tight">
-              <span className="truncate text-[14px] font-semibold text-ink">{specialist.name}</span>
-              <span className="truncate text-[12px] text-ink-3">{[specialtyLine(specialist), t('journey.specialist.onPlatform')].filter(Boolean).join(' · ')}</span>
-            </span>
-            <button
-              type="button"
-              aria-label={t('journey.specialist.clear', { name: specialist.name })}
-              onClick={() => {
-                onClear();
-                // The plain box comes back; the dentist can type straight away.
-                requestAnimationFrame(() => inputRef.current?.focus());
-              }}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30"
-            >
-              <X className="size-4" aria-hidden />
-            </button>
+          <div className="flex flex-wrap items-start gap-2">
+            <div role="group" aria-labelledby={labelId} aria-describedby={helpId} data-specialist-chip className="flex min-h-11 min-w-[12rem] flex-1 items-center gap-2.5 rounded-[10px] border border-accent/40 bg-accent-soft/40 ps-1.5 pe-1">
+              <span aria-hidden className={pill}>
+                {initialsOf(specialist.name)}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                <span className="truncate text-[14px] font-semibold text-ink">{specialist.name}</span>
+                <span className="truncate text-[12px] text-ink-3">{[specialtyLine(specialist), t('journey.specialist.onPlatform')].filter(Boolean).join(' · ')}</span>
+              </span>
+              <button
+                type="button"
+                aria-label={t('journey.specialist.clear', { name: specialist.name })}
+                onClick={() => {
+                  onClear();
+                  // The plain box comes back; the dentist can type straight away.
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }}
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            </div>
+            {specialist.notifiedAt ? (
+              <span data-notified className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-2 text-[13px] font-semibold text-ink-3">
+                <Check className="size-4 text-ok" aria-hidden />
+                {t('journey.specialist.notified')}
+              </span>
+            ) : (
+              <button
+                type="button"
+                data-notify
+                disabled={!online || notifying}
+                aria-busy={notifying}
+                aria-label={t('journey.specialist.notifyLabel', { name: specialist.name })}
+                aria-describedby={online ? undefined : notifyHintId}
+                onClick={notify}
+                className="inline-flex h-11 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-line bg-surface px-4 text-sm font-semibold text-ink transition-[background-color,border-color,color] duration-150 ease-out hover:border-line-strong hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-line disabled:hover:bg-surface"
+              >
+                {notifying ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <Bell className="size-4" aria-hidden />}
+                {t('journey.specialist.notify')}
+              </button>
+            )}
           </div>
+          {!online && !specialist.notifiedAt && (
+            <p id={notifyHintId} className="text-[12.5px] leading-snug text-ink-3">
+              {t('journey.specialist.notifyOffline', { name: specialist.name })}
+            </p>
+          )}
         </>
       ) : (
         <>
@@ -263,7 +328,7 @@ export function SpecialistField({ owner, specialist, stageTitle, onType, onPick,
         </>
       )}
       <p id={helpId} className="text-[12.5px] leading-snug text-ink-3">
-        {t('journey.ownerHelp')}
+        {specialist ? t('journey.specialist.pickedHelp', { name: specialist.name }) : t('journey.ownerHelp')}
       </p>
       <div className="sr-only" role="status" aria-live="polite">
         {status}

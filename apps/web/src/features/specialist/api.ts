@@ -1,4 +1,4 @@
-import { DENTIST_SEARCH_LIMIT, DENTIST_SEARCH_MIN, dentistMatchSchema, type DentistMatch } from '@casecapture/shared';
+import { DENTIST_SEARCH_LIMIT, DENTIST_SEARCH_MIN, STAGE_NOTICE_TITLE_MAX, dentistMatchSchema, stageNoticeResponseSchema, type DentistMatch } from '@casecapture/shared';
 import { authedCall } from '@/features/auth/api';
 
 /**
@@ -17,4 +17,16 @@ export async function searchDentists(text: string): Promise<DentistMatch[]> {
     if (parsed.success) out.push(parsed.data);
   }
   return out.slice(0, DENTIST_SEARCH_LIMIT);
+}
+
+/**
+ * "Notify" for a picked colleague (`POST /v1/dentists/:id/stage-notice`). The ONLY thing sent is the stage's title (clinical vocabulary): no patient,
+ * no case id, no note. Resolves `true` when the colleague was just notified and `false` when they already had been today (nothing new was sent);
+ * either way the button may read "Notified". Throws the API's error otherwise (404 colleague not found, 429 limit, network trouble).
+ */
+export async function sendStageNotice(userId: string, stageTitle: string): Promise<boolean> {
+  const title = stageTitle.trim().slice(0, STAGE_NOTICE_TITLE_MAX);
+  const raw = await authedCall<unknown>('POST', `/dentists/${encodeURIComponent(userId)}/stage-notice`, { stageTitle: title });
+  const parsed = stageNoticeResponseSchema.safeParse(raw);
+  return parsed.success ? parsed.data.sent : true;
 }

@@ -21,7 +21,7 @@ const events = vi.hoisted(() => ({
   trackJourneySpecialistInvite: vi.fn(),
 }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<object>()), ...events }));
-const colleagues = vi.hoisted(() => ({ searchDentists: vi.fn() }));
+const colleagues = vi.hoisted(() => ({ searchDentists: vi.fn(), sendStageNotice: vi.fn() }));
 vi.mock('@/features/specialist/api', () => colleagues);
 
 let root: Root | null = null;
@@ -298,6 +298,8 @@ describe('the specialist of a stage (a colleague on CaseCapture)', () => {
   beforeEach(() => {
     colleagues.searchDentists.mockReset();
     colleagues.searchDentists.mockResolvedValue([SARA]);
+    colleagues.sendStageNotice.mockReset();
+    colleagues.sendStageNotice.mockResolvedValue(true);
     useSession.setState({ status: 'signedIn', online: true });
   });
   afterEach(() => useSession.setState({ status: 'signedOut', online: true }));
@@ -353,6 +355,44 @@ describe('the specialist of a stage (a colleague on CaseCapture)', () => {
     expect(chip()!.textContent).toContain('Dr Sara Hassan');
     expect(chip()!.textContent).toContain('Endodontics');
     expect(colleagues.searchDentists).not.toHaveBeenCalled();
+  });
+
+  it('Notify sends only the stage title, then the stage remembers the moment (so it reads Notified), counts it once, and keeps it when the case is opened again', async () => {
+    await pickSara();
+    const notify = () => stageEl('p:0').querySelector<HTMLButtonElement>('[data-notify]');
+    expect(notify()!.textContent).toBe('Notify');
+    await tap(notify()!);
+    await settle(60);
+    expect(colleagues.sendStageNotice.mock.calls).toEqual([['u-sara', 'Initial']]);
+    const saved = store().journey!.stages!['p:0']!.specialist!;
+    expect(saved).toMatchObject({ userId: 'u-sara', name: 'Dr Sara Hassan', specialty: 'endo' });
+    expect(saved.notifiedAt).toBeGreaterThan(0);
+    expect(events.trackJourneySpecialistInvite).toHaveBeenCalledTimes(1);
+    expect(notify()).toBeNull();
+    expect(stageEl('p:0').querySelector('[data-notified]')!.textContent).toBe('Notified');
+    // the same case opened again still says Notified
+    await act(async () => root!.unmount());
+    host!.remove();
+    await show(store());
+    expect(stageEl('p:0').querySelector('[data-notified]')).not.toBeNull();
+  });
+
+  it('a colleague who was already told today reads Notified but is not counted again; clearing and picking again starts over with Notify', async () => {
+    colleagues.sendStageNotice.mockResolvedValue(false);
+    await pickSara();
+    await tap(stageEl('p:0').querySelector('[data-notify]') ?? undefined);
+    await settle(60);
+    expect(stageEl('p:0').querySelector('[data-notified]')).not.toBeNull();
+    expect(events.trackJourneySpecialistInvite).not.toHaveBeenCalled();
+    await tap(chip()!.querySelector('button')!);
+    await settle(60);
+    expect(store().journey).toBeUndefined();
+    type(box(), 'Sa');
+    await settle(450);
+    const option = [...stageEl('p:0').querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.includes('Dr Sara Hassan'))!;
+    await act(async () => void option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
+    expect(stageEl('p:0').querySelector('[data-notify]')).not.toBeNull();
+    expect(store().journey!.stages!['p:0']!.specialist!.notifiedAt).toBeUndefined();
   });
 
   it('offline: the colleagues are not looked up and the typed name is simply saved', async () => {
