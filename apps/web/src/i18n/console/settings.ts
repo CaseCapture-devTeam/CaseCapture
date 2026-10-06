@@ -103,6 +103,8 @@ const en = {
   countCreateHelp: 'A case uses up the allowance as soon as it is created, even if it is never exported. Stricter, and easier to explain.',
   graceDays: 'Offline days allowed',
   graceHint: 'How many days the app keeps working without reaching the internet before it asks to connect once (1 to 60).',
+  pulseSeconds: 'Live refresh every … seconds',
+  pulseHint: 'How often an open app asks the server if anything changed. Lower = faster, more server requests.',
 
   featuresTitle: 'Features for everyone',
   featuresHint: 'Turning a switch off disables that feature for every dentist, whatever their plan. Use it if something breaks.',
@@ -277,6 +279,8 @@ const ar = {
   countCreateHelp: 'تستهلك الحالة من الحصة فور إنشائها حتى لو لم تُصدَّر أبدًا. أكثر صرامة وأسهل في الشرح.',
   graceDays: 'أيام العمل دون إنترنت',
   graceHint: 'عدد الأيام التي يواصل فيها التطبيق العمل دون اتصال قبل أن يطلب الاتصال مرة واحدة (من 1 إلى 60).',
+  pulseSeconds: 'التحديث المباشر كل … ثانية',
+  pulseHint: 'كم مرة يسأل التطبيق المفتوح الخادم إن كان شيء قد تغيّر. أقل = أسرع، وطلبات أكثر على الخادم.',
 
   featuresTitle: 'المزايا لدى الجميع',
   featuresHint: 'إيقاف أي مفتاح يعطّل الميزة لدى كل الأطباء مهما كانت باقتهم. استخدمه إذا تعطّل شيء ما.',

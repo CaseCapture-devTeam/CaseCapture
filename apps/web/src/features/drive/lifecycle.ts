@@ -1,8 +1,8 @@
 import i18n from '@/i18n';
-import { useEditor, useSettings, useSpecialties } from '@/app/stores';
+import { useEditor, useSettings } from '@/app/stores';
+import { reloadLibraryStores } from '@/app/libraryReload';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useSession } from '@/features/auth/session';
-import { useLearning } from '@/features/learning/engine';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { db, type CaseCaptureDB } from '@/storage/db';
 import { confirmDialog, toast } from '@/ui/overlays';
@@ -70,13 +70,6 @@ let backgroundStarted = false;
  * asked for exactly that). The return page can finish before the engine exists, so the wish waits here until an engine starts (see `startEngine`).
  */
 let pendingConfirmedRestore = false;
-
-/** The Drive library brought in settings, templates or learned values: show them (the screens read these stores at start). */
-function reloadLibraryStores() {
-  void useSettings.getState().load();
-  void useSpecialties.getState().load();
-  void useLearning.getState().load();
-}
 
 /** An empty device and Drive has cases: ask once, in plain words. "Not now" is remembered until the app is closed. */
 async function askToRestore(count: number): Promise<void> {

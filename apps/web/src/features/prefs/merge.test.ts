@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PrefsChange } from '@casecapture/shared';
 import {
   PREF_DEFAULTS,
+  UNWIRED_PREF_KEYS,
   adoptChangesSomething,
   changesToPush,
   cleanPref,
@@ -274,19 +275,33 @@ describe('showMadeWith (the "Made with CaseCapture" line in exported files)', ()
   });
 });
 
-describe('a preference this device does not handle yet (theme, profilePromptAt)', () => {
-  it('is ignored when the account has it: nothing is adopted and no note is kept', () => {
+describe('theme and profilePromptAt are handled like language and tooth numbering', () => {
+  it('a fresh device adopts the account theme and profile-prompt time, and sends nothing', () => {
     const plan = planPull(freshDevice, emptyMeta(), server({ theme: { value: 'dark', at: 500 }, profilePromptAt: { value: 5, at: 600 }, doctor: { value: 'Dr Mona', at: 700 } }), NOW);
-    expect(plan.adopt).toEqual({ doctor: 'Dr Mona' });
-    expect(Object.keys(plan.meta.keys)).toEqual(['doctor']);
+    expect(plan.adopt).toEqual({ theme: 'dark', profilePromptAt: 5, doctor: 'Dr Mona' });
     expect(plan.push).toEqual([]);
+    expect(UNWIRED_PREF_KEYS).toEqual([]);
   });
 
-  it('is never pushed, even if a value sits on this device or the key was marked as changed', () => {
+  it('a theme the dentist chose here competes by its choice time (pushed with its age); one never chosen here is neither pushed nor kept', () => {
+    const chosen = planPull({ ...freshDevice, theme: 'light' }, emptyMeta(), server({ theme: { value: 'dark', at: 5 } }), NOW, { theme: NOW - 30_000 });
+    expect(chosen.push).toEqual(['theme']);
+    expect(chosen.adopt).toEqual({});
+    expect(changesToPush(chosen.meta, { ...freshDevice, theme: 'light' }, NOW)).toEqual([{ key: 'theme', value: 'light', agoMs: 30_000 }]);
+    const never = planPull(freshDevice, emptyMeta(), server({}), NOW);
+    expect(never.push).toEqual([]);
+  });
+
+  it('a value that exists here and that the account lacks is seeded; a marked change is pushed', () => {
     const local = { ...freshDevice, theme: 'dark', profilePromptAt: 5 } as LocalPrefs;
-    expect(planPull(local, emptyMeta(), server({}), NOW).push).toEqual([]);
+    expect(planPull(local, emptyMeta(), server({}), NOW).push).toEqual(['theme', 'profilePromptAt']);
     const meta = markDirty(markDirty(emptyMeta(), 'theme', NOW), 'profilePromptAt', NOW);
-    expect(changesToPush(meta, local, NOW)).toEqual([]);
-    expect(planPull(local, meta, server({}), NOW).push).toEqual([]);
+    expect(changesToPush(meta, local, NOW).map((c) => c.key)).toEqual(['theme', 'profilePromptAt']);
+  });
+
+  it('a value that does not fit its key is not pushed', () => {
+    expect(cleanPref('theme', 'purple')).toBeUndefined();
+    expect(cleanPref('profilePromptAt', -1)).toBeUndefined();
+    expect(cleanPref('theme', 'system')).toBe('system');
   });
 });

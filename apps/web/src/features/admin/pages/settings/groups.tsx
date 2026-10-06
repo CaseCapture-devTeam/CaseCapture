@@ -207,6 +207,10 @@ export function PaymentsGroup({ settings, onSaved, canEdit }: GroupProps) {
 
 const FORMATS: LicenceFormat[] = ['pptx', 'pdf', 'html'];
 
+/** The owner types seconds; the server keeps milliseconds. An empty box is NaN (the server answers pulse_invalid); a half-typed or missing value shows as empty. */
+const pulseSecondsOf = (ms: unknown): number | string => (typeof ms === 'number' && Number.isFinite(ms) ? ms / 1000 : '');
+const pulseMsOf = (v: string): number => (v.trim() === '' ? Number.NaN : Math.round(Number(v) * 1000));
+
 export function TrialGroup({ settings, onSaved, canEdit }: GroupProps) {
   const { t } = useTranslation();
   const source = { trial: settings.trial, rules: settings.rules };
@@ -279,6 +283,10 @@ export function TrialGroup({ settings, onSaved, canEdit }: GroupProps) {
           <Field label={t('console.settings.graceDays')} htmlFor="grace" hint={t('console.settings.graceHint')} className="max-w-56">
             <Input id="grace" type="number" min={1} max={60} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.rules.offlineGraceDays) ? '' : draft.rules.offlineGraceDays} onChange={(e) => setDraft((d) => ({ ...d, rules: { ...d.rules, offlineGraceDays: num(e.target.value) } }))} className={cx(errors.offlineGraceDays && '!border-danger')} />
             <ErrorLine code={errors.offlineGraceDays} />
+          </Field>
+          <Field label={t('console.settings.pulseSeconds')} htmlFor="pulse-seconds" hint={t('console.settings.pulseHint')} className="max-w-56">
+            <Input id="pulse-seconds" type="number" min={5} max={600} step={1} inputMode="numeric" dir="ltr" disabled={!canEdit} value={pulseSecondsOf(draft.rules.pulseEveryMs)} onChange={(e) => setDraft((d) => ({ ...d, rules: { ...d.rules, pulseEveryMs: pulseMsOf(e.target.value) } }))} className={cx(errors.pulseEveryMs && '!border-danger')} />
+            <ErrorLine code={errors.pulseEveryMs} />
           </Field>
         </div>
       </Section>

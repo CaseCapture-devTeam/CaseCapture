@@ -1,9 +1,13 @@
-import { prefValueSchema, type PrefKey, type Prefs, type PrefsLogo } from '@casecapture/shared';
+import { create } from 'zustand';
+import { prefValueSchema, type PrefKey, type Prefs, type PrefsAnswer, type PrefsLogo } from '@casecapture/shared';
 import i18n, { langChosenAt, setLang, type Lang } from '@/i18n';
 import { kvGet, kvSet } from '@/storage/db';
-import { useSettings, type AppSettings } from '@/app/stores';
+import { themeChosenAt, useSettings, useTheme, type AppSettings } from '@/app/stores';
+import { postAccount } from '@/app/crossTab';
 import { isApiError } from '@/features/auth/api';
 import { prefsApi } from './api';
+import { setPrefChangeHandler } from './changes';
+import { KV_PREF_KEYS, readKvPref, writeKvPref } from './kvPref';
 import { blobSha256, blobToDataUrl, logoForUpload } from './logo';
 import {
   adoptChangesSomething,
@@ -24,20 +28,27 @@ import {
 
 /**
  * Keeps the dentist's preferences the same on every device they sign in on (see `merge.ts` for the rules and `apps/api/src/services/prefs.ts`
- * for the server side). Only account-level choices travel (name, clinic, logo, default specialty and formats, language, tooth numbering ...),
+ * for the server side). Only account-level choices travel (name, clinic, logo, default specialty and formats, language, theme, tooth numbering ...),
  * never a case, a photo or a patient note.
  *
  * One engine per signed-in dentist: `startPrefs` at sign-in (after the settings are loaded), `stopPrefs` when leaving. It looks at the server
- * at start, when the internet comes back and when the app returns to the front (at most every 2 minutes), sends a change about 1.5 s after
- * the dentist stops typing, and keeps a change that could not be sent until the next chance. It never throws.
+ * at start, when the internet comes back, when the app returns to the front or gets the focus (at most every 15 seconds) and when the pulse says
+ * the account's preferences changed (`pullNow`), sends a change about 1.5 s after the dentist stops typing, and keeps a change that could not be
+ * sent until the next chance. It never throws.
  */
 
 export const META_KEY = 'mirror.meta';
 export const BEFORE_KEY = 'mirror.before';
-const TOOTH_KEY = 'pref.toothNumbering';
 export const PUSH_DEBOUNCE_MS = 1500;
 export const FIRST_PULL_CAP_MS = 4000;
-export const FOREGROUND_MIN_MS = 2 * 60 * 1000;
+/** Coming back to the app (shown, focused, restored) looks at the server at most this often. Short, because a change made on another device should be there when you glance back. */
+export const FOREGROUND_MIN_MS = 15 * 1000;
+
+/**
+ * True once the first look at the server after sign-in is over (it worked, it failed, or the ~4-second wait ran out). A screen that must not
+ * decide something from a value the account may still be about to bring (a first-run question, for example) waits for this.
+ */
+export const usePrefsSettled = create<{ settled: boolean }>(() => ({ settled: false }));
 
 /** The settings-store fields that travel as a plain preference. */
 const SETTINGS_PREF_KEYS = ['doctor', 'clinic', 'defaultSpecialty', 'defaultFormats', 'recentSpecialties', 'onboarded', 'driveSaveExports', 'driveExportFormats', 'showMadeWith', 'driveSyncMode'] as const satisfies readonly (keyof AppSettings & PrefKey)[];
@@ -62,8 +73,38 @@ interface Running {
 
 let gen = 0;
 let running: Running | null = null;
-/** True while a value from the server is being put into the app: whatever that changes is not a change by the dentist (no echo back). */
-let applying = false;
+/** More than 0 while a value from the server (or from another tab) is being put into the app: whatever that changes is not a change by the dentist (no echo back). */
+let applyingDepth = 0;
+const isApplying = () => applyingDepth > 0;
+
+/** Run `fn` as "not a change by the dentist". */
+function quietly<T>(fn: () => T): T {
+  applyingDepth++;
+  try {
+    return fn();
+  } finally {
+    applyingDepth = Math.max(0, applyingDepth - 1);
+  }
+}
+async function quietlyAsync<T>(fn: () => T | Promise<T>): Promise<T> {
+  applyingDepth++;
+  try {
+    return await fn();
+  } finally {
+    applyingDepth = Math.max(0, applyingDepth - 1);
+  }
+}
+
+/** For the code that follows another tab's change (a language switch, the settings read again): whatever it changes is not sent to the account from here. */
+export const withoutEcho = quietlyAsync;
+
+type AnswerListener = (answer: PrefsAnswer) => void;
+const answerListeners = new Set<AnswerListener>();
+/** Be told about every answer of the server to a look at the preferences (the library sync reads the library's fingerprint from it). */
+export function onPrefsAnswer(fn: AnswerListener): () => void {
+  answerListeners.add(fn);
+  return () => answerListeners.delete(fn);
+}
 
 const now = () => Date.now();
 const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
@@ -77,7 +118,7 @@ function setMeta(r: Running, meta: MirrorMeta) {
   persist(r);
 }
 
-/** What this device holds for every preference. A language or tooth numbering the dentist never chose here is left out. */
+/** What this device holds for every preference. A language, theme, tooth numbering or profile-prompt time the dentist never chose here is left out. */
 async function readLocal(): Promise<{ local: LocalPrefs; localAt: Partial<Record<PrefKey, number>> }> {
   const s = useSettings.getState();
   const local: LocalPrefs = {
@@ -98,8 +139,15 @@ async function readLocal(): Promise<{ local: LocalPrefs; localAt: Partial<Record
     local.lang = i18n.language === 'ar' ? 'ar' : 'en';
     localAt.lang = chosenAt;
   }
-  const tooth = await kvGet<unknown>(TOOTH_KEY, null).catch(() => null);
-  if (prefValueSchema('toothNumbering').safeParse(tooth).success) local.toothNumbering = tooth as Prefs['toothNumbering'];
+  const themeAt = themeChosenAt();
+  if (themeAt !== null) {
+    local.theme = useTheme.getState().mode;
+    localAt.theme = themeAt;
+  }
+  for (const key of KV_PREF_KEYS) {
+    const value = await readKvPref(key);
+    if (value !== undefined) (local as Record<string, unknown>)[key] = value;
+  }
   return { local, localAt };
 }
 
@@ -111,7 +159,7 @@ async function saveBeforeOnce(local: LocalPrefs) {
   const settings = Object.fromEntries(
     Object.entries(s).filter(([k, v]) => typeof v !== 'function' && k !== 'loaded'),
   ) as Partial<AppSettings>;
-  await kvSet(BEFORE_KEY, { savedAt: now(), settings, lang: local.lang ?? null, toothNumbering: local.toothNumbering ?? null }).catch(() => undefined);
+  await kvSet(BEFORE_KEY, { savedAt: now(), settings, lang: local.lang ?? null, theme: local.theme ?? null, toothNumbering: local.toothNumbering ?? null, profilePromptAt: local.profilePromptAt ?? null }).catch(() => undefined);
 }
 
 /** Put values from the server into the app. Never marks anything as changed by the dentist. */
@@ -120,8 +168,7 @@ async function applyAdopt(r: Running, local: LocalPrefs, adopt: Partial<Prefs>):
   if (keys.length === 0) return;
   if (adoptChangesSomething(local, adopt)) await saveBeforeOnce(local);
   if (running !== r) return;
-  applying = true;
-  try {
+  await quietlyAsync(async () => {
     const patch: Record<string, unknown> = {};
     for (const k of keys) {
       // Never trust the network blindly: a value that does not fit its key is ignored.
@@ -130,10 +177,12 @@ async function applyAdopt(r: Running, local: LocalPrefs, adopt: Partial<Prefs>):
     }
     if (Object.keys(patch).length > 0) r.originalPatch(patch as Partial<AppSettings>);
     if (adopt.lang && prefValueSchema('lang').safeParse(adopt.lang).success && adopt.lang !== i18n.language) setLang(adopt.lang as Lang, { fromAccount: true });
-    if (adopt.toothNumbering && prefValueSchema('toothNumbering').safeParse(adopt.toothNumbering).success) await kvSet(TOOTH_KEY, adopt.toothNumbering);
-  } finally {
-    applying = false;
-  }
+    if (adopt.theme && prefValueSchema('theme').safeParse(adopt.theme).success && adopt.theme !== useTheme.getState().mode) useTheme.getState().setMode(adopt.theme, { fromAccount: true });
+    for (const k of KV_PREF_KEYS) {
+      const value = adopt[k];
+      if (value !== undefined && prefValueSchema(k).safeParse(value).success) await writeKvPref(k, value as never);
+    }
+  });
 }
 
 /** Send every changed key. The server's answer says which values count; a key another device changed later is taken over. */
@@ -160,12 +209,7 @@ async function syncLogo(r: Running, server: PrefsLogo | null): Promise<void> {
     return;
   }
   if (plan === 'clear-local') {
-    applying = true;
-    try {
-      r.originalPatch({ logoDataUrl: null });
-    } finally {
-      applying = false;
-    }
+    quietly(() => r.originalPatch({ logoDataUrl: null }));
     setMeta(r, { ...r.meta, logoSha: null });
     return;
   }
@@ -181,12 +225,7 @@ async function syncLogo(r: Running, server: PrefsLogo | null): Promise<void> {
     const dataUrl = await blobToDataUrl(blob);
     if (running !== r) return;
     if (logo()) await saveBeforeOnce((await readLocal()).local);
-    applying = true;
-    try {
-      r.originalPatch({ logoDataUrl: dataUrl });
-    } finally {
-      applying = false;
-    }
+    quietly(() => r.originalPatch({ logoDataUrl: dataUrl }));
     setMeta(r, { ...r.meta, logoSha: server!.sha256, logoDirty: undefined });
     return;
   }
@@ -229,6 +268,13 @@ async function pull(r: Running): Promise<void> {
   const answer = await prefsApi.get();
   if (running !== r) return;
   r.lastPullAt = now();
+  for (const fn of [...answerListeners]) {
+    try {
+      fn(answer);
+    } catch {
+      /* a listener must never stop the preferences */
+    }
+  }
   const { local, localAt } = await readLocal();
   const plan = planPull(local, r.meta, answer.prefs, now(), localAt);
   setMeta(r, plan.meta);
@@ -251,8 +297,11 @@ async function flush(r: Running): Promise<void> {
 function enqueue(r: Running, step: (r: Running) => Promise<void>): Promise<void> {
   const next = r.chain.then(async () => {
     if (running !== r) return;
+    const before = JSON.stringify(r.meta);
     try {
       await step(r);
+      // The notes about what was agreed with the account changed: the other tabs of this browser must not keep (and later save) the old ones.
+      if (running === r && JSON.stringify(r.meta) !== before) postAccount('settings');
     } catch (e) {
       // Offline, server asleep, signed out: the dirty marks stay, the next chance tries again.
       if (!isApiError(e) || e.code !== 'offline') console.warn('Could not sync the preferences', e instanceof Error ? e.message : e);
@@ -277,7 +326,7 @@ function noteChange(r: Running, key: PrefKey) {
 
 /** The dentist changed a preference that is not kept in the settings store (tooth numbering). Safe to call at any time. */
 export function notePrefChange(key: PrefKey): void {
-  if (!running || applying) return;
+  if (!running || isApplying()) return;
   if (!(HANDLED_PREF_KEYS as readonly string[]).includes(key)) return;
   noteChange(running, key);
 }
@@ -290,7 +339,7 @@ function wrapPatch(r: Running): () => void {
   const wrapped: Wrapped = (p) => {
     const before = useSettings.getState();
     original(p);
-    if (applying || running !== r || !before.loaded) return;
+    if (isApplying() || running !== r || !before.loaded) return;
     for (const key of Object.keys(p) as (keyof AppSettings)[]) {
       if (key === 'logoDataUrl') {
         if (before.logoDataUrl !== p.logoDataUrl) {
@@ -309,7 +358,7 @@ function wrapPatch(r: Running): () => void {
   };
 }
 
-/** Pull (at most every 2 minutes) when the app comes back to the front; a change that is still waiting is sent either way. */
+/** Pull (at most every 15 seconds) when the app comes back to the front or gets the focus; a change that is still waiting is sent either way. */
 function onForeground(r: Running) {
   if (now() - r.lastPullAt >= FOREGROUND_MIN_MS) void enqueue(r, pull);
   else if (hasDirty(r.meta) || r.meta.logoDirty) void enqueue(r, flush);
@@ -322,6 +371,7 @@ function onForeground(r: Running) {
 export async function startPrefs(userId: string): Promise<void> {
   stopPrefs();
   const g = ++gen;
+  usePrefsSettled.setState({ settled: false });
   try {
     const stored = await kvGet<MirrorMeta | null>(META_KEY, null).catch(() => null);
     if (g !== gen) return;
@@ -334,13 +384,15 @@ export async function startPrefs(userId: string): Promise<void> {
       if (document.visibilityState === 'visible') onForeground(r);
     };
     const onPageShow = () => onForeground(r);
+    const onFocus = () => onForeground(r);
     const onOnline = () => void enqueue(r, pull);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('focus', onFocus);
     window.addEventListener('online', onOnline);
     // The language: a switch made here is a change (the stamp is written by `setLang`); a switch that came from the account is not.
     const onLang = () => {
-      if (applying || running !== r) return;
+      if (isApplying() || running !== r) return;
       // `setLang` stamped the choice an instant ago; a language set by the account carries no new stamp.
       const at = langChosenAt();
       if (at === null || now() - at > 3000) return;
@@ -351,6 +403,7 @@ export async function startPrefs(userId: string): Promise<void> {
       unwrap();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('focus', onFocus);
       window.removeEventListener('online', onOnline);
       i18n.off('languageChanged', onLang);
       if (r.timer) clearTimeout(r.timer);
@@ -363,6 +416,7 @@ export async function startPrefs(userId: string): Promise<void> {
   } catch (e) {
     console.warn('Preferences did not start', e);
   }
+  if (g === gen) usePrefsSettled.setState({ settled: true });
 }
 
 /** Stop (sign-out, account switch). Anything still waiting stays marked in the device's notes for the next sign-in. */
@@ -370,9 +424,34 @@ export function stopPrefs(): void {
   gen++;
   const r = running;
   running = null;
-  applying = false;
+  applyingDepth = 0;
+  usePrefsSettled.setState({ settled: false });
   r?.cleanup();
 }
+
+/** Look at the server now (the pulse saw the account's preferences change). Resolves when that look is done; does nothing when the engine is not running. Never rejects. */
+export function pullNow(): Promise<void> {
+  return running ? enqueue(running, pull) : Promise.resolve();
+}
+
+/**
+ * Another tab of this browser agreed something with the account: read this device's notes about it again, so this tab neither works from
+ * (nor later saves over) an older copy. Runs in line with the other steps; does nothing when the engine is not running.
+ */
+export function reloadMirrorMeta(): Promise<void> {
+  const r = running;
+  if (!r) return Promise.resolve();
+  const next = r.chain.then(async () => {
+    if (running !== r) return;
+    const stored = await kvGet<MirrorMeta | null>(META_KEY, null).catch(() => null);
+    if (running !== r || !stored || typeof stored !== 'object' || !stored.keys) return;
+    r.meta = { ...emptyMeta(), ...stored };
+  });
+  r.chain = next.catch(() => undefined);
+  return r.chain as Promise<void>;
+}
+
+setPrefChangeHandler((key) => notePrefChange(key));
 
 /** For tests: is the engine running, and for whom. */
 export function prefsRunningFor(): string | null {

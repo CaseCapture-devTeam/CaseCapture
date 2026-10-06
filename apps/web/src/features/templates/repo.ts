@@ -2,6 +2,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { db, type CustomTemplate } from '@/storage/db';
 import { useSpecialties } from '@/app/stores';
 import { useContent } from '@/features/content/store';
+import { noteLibraryChange } from '@/features/library/changes';
 import { standardSpecialty } from '@/features/content/merge';
 import { addNewItems, addNewTools, addedCount, diffClinical, diffSections, effectiveBase, hasChanges, rebase, rebaseClinical, type ListChange } from './diff';
 import { fromDraft, initialNextSlots, normalizeDraft, toDraft, type DraftSpecialty } from './convert';
@@ -77,6 +78,7 @@ export async function startDraft(id: string): Promise<{ draft: DraftSpecialty; s
 export async function writeTemplate(row: CustomTemplate): Promise<void> {
   await db.templates.put(row);
   await refreshSpecialties();
+  noteLibraryChange('template');
 }
 
 /** "Reset to standard": delete the dentist's copy. Resolves with the deleted row so the toast can offer Undo. */
@@ -85,6 +87,7 @@ export async function resetTemplate(id: string): Promise<CustomTemplate | undefi
   if (!row) return undefined;
   await db.templates.delete(id);
   await refreshSpecialties();
+  noteLibraryChange('template');
   return row;
 }
 

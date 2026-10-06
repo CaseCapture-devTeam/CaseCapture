@@ -137,10 +137,12 @@ interface SendInit {
   raw?: { body: Blob; type: string };
   bearer?: string | null;
   accept?: string;
+  /** Extra request headers (for example `If-Match`). */
+  headers?: Record<string, string>;
 }
 
 async function send(path: string, init: SendInit): Promise<Response> {
-  const headers: Record<string, string> = { Accept: init.accept ?? 'application/json' };
+  const headers: Record<string, string> = { Accept: init.accept ?? 'application/json', ...init.headers };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   if (init.raw) headers['Content-Type'] = init.raw.type;
   if (init.bearer) headers.Authorization = `Bearer ${init.bearer}`;
@@ -217,7 +219,7 @@ export function refreshSession(): Promise<AuthPayload> {
 }
 
 /** A call that needs the access pass: on a 401 it refreshes once (shared) and retries once. */
-async function authedRaw(method: string, path: string, opts: { body?: unknown; form?: FormData; raw?: { body: Blob; type: string }; accept?: string } = {}): Promise<Response> {
+async function authedRaw(method: string, path: string, opts: { body?: unknown; form?: FormData; raw?: { body: Blob; type: string }; accept?: string; headers?: Record<string, string> } = {}): Promise<Response> {
   if (!accessToken) await refreshSession();
   const used = accessToken;
   let res = await send(path, { method, ...opts, bearer: used });
@@ -247,6 +249,8 @@ export async function authedForm<T>(method: string, path: string, form: FormData
 export async function authedFile<T>(method: string, path: string, body: Blob, type: string): Promise<T> {
   return parse<T>(await authedRaw(method, path, { raw: { body, type } }));
 }
+/** The whole response of a call with the access pass (same silent refresh + one retry on a 401), for a caller that reads headers or a status itself (ETag, 304). Network trouble still throws `offline`; a non-2xx answer is returned as it is. */
+export const authedResponse = authedRaw;
 /** Download a protected file (needs the Bearer header, so it cannot be an <img src>). */
 export async function authedBlob(path: string): Promise<Blob> {
   const res = await authedRaw('GET', path, { accept: '*/*' });
