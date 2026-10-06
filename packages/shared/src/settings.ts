@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isEmail, normalizePhone } from './phone.js';
+import { PATIENT_PAGES_MAX_DEFAULT, PATIENT_PAGES_MAX_MAX, PATIENT_PAGES_MAX_MIN } from './patientPage.js';
 import { PULSE_DEFAULT_MS, PULSE_MAX_MS, PULSE_MIN_MS } from './pulse.js';
 
 /**
@@ -92,16 +93,27 @@ const rulesShape = {
   offlineGraceDays: z.number('grace_invalid').int('grace_invalid').min(1, 'grace_invalid').max(60, 'grace_invalid'),
   /** How often an open app asks the server "did anything change?" (the pulse, see pulse.ts), in milliseconds. */
   pulseEveryMs: z.number('pulse_invalid').int('pulse_invalid').min(PULSE_MIN_MS, 'pulse_invalid').max(PULSE_MAX_MS, 'pulse_invalid'),
+  /** How many live patient pages (see patientPage.ts) one dentist may have at once. */
+  patientPagesMax: z
+    .number('patient_pages_max_invalid')
+    .int('patient_pages_max_invalid')
+    .min(PATIENT_PAGES_MAX_MIN, 'patient_pages_max_invalid')
+    .max(PATIENT_PAGES_MAX_MAX, 'patient_pages_max_invalid'),
 };
 export const rulesSettingsSchema = z.strictObject(rulesShape);
 export type RulesSettings = z.infer<typeof rulesSettingsSchema>;
 export const DEFAULT_PULSE_EVERY_MS = PULSE_DEFAULT_MS;
+export const DEFAULT_PATIENT_PAGES_MAX = PATIENT_PAGES_MAX_DEFAULT;
 
 /**
- * The body the console may send for PUT /v1/admin/settings/rules: the same as {@link rulesSettingsSchema}, except that `pulseEveryMs` may be
- * MISSING (an older console tab does not know it). Missing means "keep what is stored".
+ * The body the console may send for PUT /v1/admin/settings/rules: the same as {@link rulesSettingsSchema}, except that `pulseEveryMs` and
+ * `patientPagesMax` may be MISSING (an older console tab does not know them). Missing means "keep what is stored".
  */
-export const rulesSettingsPutSchema = z.strictObject({ ...rulesShape, pulseEveryMs: rulesShape.pulseEveryMs.optional() });
+export const rulesSettingsPutSchema = z.strictObject({
+  ...rulesShape,
+  pulseEveryMs: rulesShape.pulseEveryMs.optional(),
+  patientPagesMax: rulesShape.patientPagesMax.optional(),
+});
 export type RulesSettingsPut = z.infer<typeof rulesSettingsPutSchema>;
 
 /** Global kill switches: turning one off disables the feature for every dentist, whatever their plan. */
