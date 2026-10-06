@@ -71,12 +71,15 @@ progress::-moz-progress-bar{background:var(--ok);border-radius:999px}
 .is-current>div>.meta .tag{background:var(--now-soft);color:var(--accent)}
 .owner{font-size:16px;color:var(--ink2)}
 .steps{margin-block-start:8px}
-.step{position:relative;display:flex;align-items:flex-start;gap:10px;padding-block:5px}
+.step{position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;padding-block:5px}
+.sp{flex:0 0 100%;padding-inline-start:30px;margin-block:6px 8px}
+.sp figcaption{font-size:15px}
 .sm{flex:none;position:relative;width:20px;height:20px;margin-block-start:5px;border-radius:50%;border:2px solid var(--line);background:var(--card)}
 .step.is-done .sm{background:var(--ok);border-color:var(--ok)}
 .step.is-done .sm::after{content:"";position:absolute;inset:4px 3px;background:var(--card);clip-path:polygon(14% 52%,0 68%,38% 100%,100% 22%,86% 8%,38% 72%)}
 .step.is-now .sm{border-color:var(--accent-fill);background:var(--accent-fill)}
 .step.is-now .sm::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--card)}
+.step .txt{flex:1 1 0;min-width:0}
 .step.is-done .txt{color:var(--ink2)}
 .step.is-now .txt{font-weight:700}
 .now-tag{display:inline-block;margin-inline-start:8px;padding:0 9px;border-radius:999px;background:var(--accent-fill);color:var(--on-accent);font-size:14px;font-weight:700;vertical-align:middle}
@@ -92,35 +95,38 @@ progress::-moz-progress-bar{background:var(--ok);border-radius:999px}
 
 const mark = (cls: string): string => `<span class="${cls}" aria-hidden="true"></span>`;
 
-function figure(p: PagePhoto, src: string, w: PageWords): string {
-  const cap = p.role === 'before' ? w.before : p.role === 'after' ? w.after : '';
+/** A picture and its word. A photo of the first block says nothing when it is neither the before nor the after; a photo under a step says "during treatment". */
+function figure(p: PagePhoto, src: string, w: PageWords, onStep = false): string {
+  const cap = p.role === 'before' ? w.before : p.role === 'after' ? w.after : onStep ? w.during : '';
   return `<figure><img src="${esc(src)}" alt="" loading="lazy">${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>`;
 }
 
-function photosHtml(content: PageContent, images: Readonly<Record<string, string>>, w: PageWords): string {
-  const shown = content.photos.map((p) => ({ p, src: images[p.id] })).filter((x): x is { p: PagePhoto; src: string } => isImage(x.src));
+/** Pictures in the page's own way: the before and the after side by side, then the others in a grid. `onStep`: they hang under a step of the journey. */
+function photosHtml(photos: readonly PagePhoto[], images: Readonly<Record<string, string>>, w: PageWords, onStep = false): string {
+  const shown = photos.map((p) => ({ p, src: images[p.id] })).filter((x): x is { p: PagePhoto; src: string } => isImage(x.src));
   if (!shown.length) return '';
   const before = shown.find((x) => x.p.role === 'before');
   const after = shown.find((x) => x.p.role === 'after');
   const rest = shown.filter((x) => !(before && after && (x === before || x === after)));
-  const pair = before && after ? `<div class="pair">${figure(before.p, before.src, w)}${figure(after.p, after.src, w)}</div>` : '';
-  const grid = rest.length ? `<div class="grid${rest.length === 1 ? ' one' : ''}">${rest.map((x) => figure(x.p, x.src, w)).join('')}</div>` : '';
+  const pair = before && after ? `<div class="pair">${figure(before.p, before.src, w, onStep)}${figure(after.p, after.src, w, onStep)}</div>` : '';
+  const grid = rest.length ? `<div class="grid${rest.length === 1 ? ' one' : ''}">${rest.map((x) => figure(x.p, x.src, w, onStep)).join('')}</div>` : '';
   return pair + grid;
 }
 
-function stepHtml(s: PageStep, w: PageWords): string {
+function stepHtml(s: PageStep, images: Readonly<Record<string, string>>, w: PageWords): string {
   const word = s.status === 'done' ? w.step.done : w.step.next;
   const tail = s.status === 'now' ? `<span class="now-tag">${esc(w.step.now)}</span>` : `<span class="sr"> (${esc(word)})</span>`;
-  return `<li class="step is-${s.status}">${mark('sm')}<span class="txt">${esc(s.text)}${tail}</span></li>`;
+  const pics = photosHtml(s.photos ?? [], images, w, true);
+  return `<li class="step is-${s.status}">${mark('sm')}<span class="txt">${esc(s.text)}${tail}</span>${pics ? `<div class="sp">${pics}</div>` : ''}</li>`;
 }
 
-function stageHtml(s: PageStage, w: PageWords): string {
+function stageHtml(s: PageStage, images: Readonly<Record<string, string>>, w: PageWords): string {
   const word = s.state === 'done' ? w.stage.done : s.state === 'current' ? w.stage.current : w.stage.todo;
   return (
     `<li class="stage is-${s.state}">${mark('mark')}<div>` +
     `<h3>${esc(s.title.text)}</h3>` +
     `<p class="meta"><span class="tag">${esc(word)}</span>${s.owner ? `<span class="owner"><bdi>${esc(w.with(s.owner))}</bdi></span>` : ''}</p>` +
-    `<ul class="steps">${s.steps.map((x) => stepHtml(x, w)).join('')}</ul></div></li>`
+    `<ul class="steps">${s.steps.map((x) => stepHtml(x, images, w)).join('')}</ul></div></li>`
   );
 }
 
@@ -139,7 +145,7 @@ export function renderPatientPage(content: PageContent, images: Readonly<Record<
       ? `<header class="clinic">${logo}<div>${clinic.name ? `<strong><bdi>${esc(clinic.name)}</bdi></strong>` : ''}${clinic.doctor ? `<span><bdi>${esc(clinic.doctor)}</bdi></span>` : ''}</div></header>`
       : '';
 
-  const photos = photosHtml(content, images, w);
+  const photos = photosHtml(content.photos, images, w);
   const situation = photos ? `<section aria-labelledby="h-situation"><h2 id="h-situation">${esc(w.situation)}</h2>${photos}</section>` : '';
   const found = content.found.length
     ? `<section aria-labelledby="h-found"><h2 id="h-found">${esc(w.found)}</h2><ul class="lines">${content.found.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul></section>`
@@ -157,7 +163,7 @@ export function renderPatientPage(content: PageContent, images: Readonly<Record<
         (content.milestone ? `<p class="milestone">${esc(w.milestone[content.milestone])}</p>` : '') +
         `<progress value="${progress.percent}" max="100" aria-label="${esc(countText)}">${progress.percent}%</progress>` +
         `<p class="count">${esc(countText)}</p>` +
-        `<ol class="stages">${content.stages.map((s) => stageHtml(s, w)).join('')}</ol></section>`
+        `<ol class="stages">${content.stages.map((s) => stageHtml(s, images, w)).join('')}</ol></section>`
       : '';
 
   const visit = content.nextVisit ? `<section aria-labelledby="h-visit"><h2 id="h-visit">${esc(w.nextVisit)}</h2><p class="visit">${esc(content.nextVisit)}</p></section>` : '';

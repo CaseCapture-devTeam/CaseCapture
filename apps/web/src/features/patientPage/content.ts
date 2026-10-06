@@ -43,10 +43,17 @@ export interface PagePlanGroup {
   lines: PageLine[];
 }
 
+export interface PagePhoto {
+  id: string;
+  role: 'before' | 'after' | 'other';
+}
+
 export type PageStepStatus = 'done' | 'now' | 'next';
 
 export interface PageStep extends PageLine {
   status: PageStepStatus;
+  /** The photos the dentist put on this step AND ticked for the page (before, after, or 'other' for one taken during the step). Absent when there are none. */
+  photos?: PagePhoto[];
 }
 
 export interface PageStage {
@@ -61,17 +68,13 @@ export interface PageStage {
 
 export type Milestone = 'ready' | 'started' | 'half' | 'almost' | 'complete';
 
-export interface PagePhoto {
-  id: string;
-  role: 'before' | 'after' | 'other';
-}
-
 export interface PageContent {
   v: 1;
   lang: PageLang;
   clinic: { name: string; doctor: string; logo: string | null };
   /** The patient's first name, only when the dentist switched it on. */
   firstName: string | null;
+  /** The photos of the page's first block ("Your situation"): the ticked ones that no step of the page holds. */
   photos: PagePhoto[];
   found: PageLine[];
   plan: PagePlanGroup[];
@@ -200,7 +203,10 @@ function stageTitle(c: CaseRecord, s: StageView, n: number, lang: PageLang, word
 
 export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWording | null, opts: ContentOptions): PageContent {
   const { lang, say } = opts;
-  const view = deriveJourney(c, sp, { untitled: (n) => (lang === 'ar' ? `المرحلة ${n}` : `Stage ${n}`) });
+  const known = new Set(opts.photos.map((p) => p.id));
+  const chosen = new Set(opts.photoIds.filter((id) => known.has(id)));
+  // A link to a photo that is gone is skipped; the pictures put on steps are printed under their step, only when ticked.
+  const view = deriveJourney(c, sp, { untitled: (n) => (lang === 'ar' ? `المرحلة ${n}` : `Stage ${n}`), photoIds: known });
 
   // What we found: the chips of the problem list, in the order of the columns, each once.
   const found: PageLine[] = [];
@@ -238,6 +244,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
   // The journey: what is done, what is now (the first planned step of the current stage) and what is next. A skipped step is simply not shown,
   // and no date of any past step is carried (the content has no field for one).
   const stages: PageStage[] = [];
+  const onSteps = new Set<string>();
   for (const s of view.stages) {
     if (s.state === 'empty') continue;
     let nowGiven = false;
@@ -250,7 +257,9 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
         if (status === 'now') nowGiven = true;
       }
       // A step is looked up in the wording of the specialty of ITS stage (an endodontic stage added to a periodontal case).
-      steps.push({ ...lineOf(`s:${s.id}|${st.key}`, st.text, s.specialty, lang, wording, say), status });
+      const shown: PagePhoto[] = st.photos.filter((x) => chosen.has(x.id)).map((x) => ({ id: x.id, role: x.role === 'during' ? ('other' as const) : x.role }));
+      shown.forEach((x) => onSteps.add(x.id));
+      steps.push({ ...lineOf(`s:${s.id}|${st.key}`, st.text, s.specialty, lang, wording, say), status, ...(shown.length ? { photos: shown } : {}) });
     }
     if (!steps.length) continue;
     stages.push({ id: s.id, title: stageTitle(c, s, stages.length + 1, lang, wording, say, opts.specialtyName), owner: s.owner, state: s.state, steps });
@@ -263,9 +272,8 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
   const visit = view.nextVisit && view.nextVisit >= today ? formatVisit(view.nextVisit, lang) : null;
 
   const pair = pairOf(c, sp, opts.photos);
-  const known = new Set(opts.photos.map((p) => p.id));
   const photos: PagePhoto[] = [...new Set(opts.photoIds)]
-    .filter((id) => known.has(id))
+    .filter((id) => known.has(id) && !onSteps.has(id))
     .map((id) => ({ id, role: id === pair.before ? ('before' as const) : id === pair.after ? ('after' as const) : ('other' as const) }));
 
   const doctor = formatDoctor(c.doctor || opts.doctor || '', lang);
@@ -309,4 +317,27 @@ export function previewLines(content: PageContent): PreviewGroup[] {
     { id: 'journey', lines: journey },
   ];
   return groups.filter((g) => g.lines.length > 0);
+}
+
+/** Every photo the page shows, the first block's and the ones under steps, each once, in reading order. */
+export function pagePhotoIds(content: PageContent): string[] {
+  return [...new Set([...content.photos.map((p) => p.id), ...content.stages.flatMap((s) => s.steps.flatMap((x) => (x.photos ?? []).map((p) => p.id)))])];
+}
+
+/** The same content with only the photos in `keep` (the others are left out of the first block and of every step). */
+export function withPhotos(content: PageContent, keep: ReadonlySet<string>): PageContent {
+  return {
+    ...content,
+    photos: content.photos.filter((p) => keep.has(p.id)),
+    stages: content.stages.map((s) => ({
+      ...s,
+      steps: s.steps.map((x) => {
+        if (!x.photos) return x;
+        const left = x.photos.filter((p) => keep.has(p.id));
+        const { photos: _drop, ...rest } = x;
+        void _drop;
+        return left.length ? { ...rest, photos: left } : rest;
+      }),
+    })),
+  };
 }

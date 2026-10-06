@@ -4,7 +4,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { getSpecialty } from '@/app/stores';
 import { blobToDataUrl } from '@/features/photos/service';
 import { shrinkDataUrl, shrinkImage } from '@/features/photos/shrink';
-import { hashOfContent, patientPageContent, type PageContent, type PageLang } from './content';
+import { hashOfContent, pagePhotoIds, patientPageContent, withPhotos, type PageContent, type PageLang } from './content';
 import { hasFacePhoto } from './photos';
 import { pageBrand, type PageBrand } from './settings';
 import { renderPatientPage } from './template';
@@ -129,7 +129,7 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
   const logo = asked.clinic.logo ? await shrinkDataUrl(asked.clinic.logo, LOGO_MAX) : null;
   const base = { ...asked, clinic: { ...asked.clinic, logo } };
   const hasFacePhotos = hasFacePhoto(
-    asked.photos.map((p) => p.id),
+    pagePhotoIds(asked),
     sp,
     meta(opts.photos),
   );
@@ -155,11 +155,14 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
 
   const size = (html: string) => new TextEncoder().encode(html).length + ENCRYPTION_OVERHEAD;
   const render = (content: PageContent, images: Record<string, string>) => renderPatientPage(content, images, { origin });
-  // Drop order when even the smallest pictures do not fit: the extra pictures first (last ticked first), the "after" and then the "before" last.
-  const rank = (role: 'before' | 'after' | 'other') => (role === 'other' ? 0 : role === 'after' ? 1 : 2);
-  const dropOrder = base.photos.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p.role) - rank(b.p.role) || b.i - a.i);
+  // Drop order when even the smallest pictures do not fit: the extra pictures first (last ticked first), then the "after" and the "before" of the first block,
+  // and the before / after pairs of the steps last.
+  const stepPics = base.stages.flatMap((s) => s.steps.flatMap((x) => x.photos ?? []));
+  const ranked = [...base.photos.map((p) => ({ ...p, onStep: false })), ...stepPics.map((p) => ({ ...p, onStep: true }))];
+  const rank = (p: { role: 'before' | 'after' | 'other'; onStep: boolean }) => (p.role === 'other' ? 0 : (p.onStep ? 3 : 1) + (p.role === 'before' ? 1 : 0));
+  const dropOrder = ranked.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || b.i - a.i);
 
-  let ids = base.photos.map((p) => p.id);
+  let ids = pagePhotoIds(base);
   for (let level = 0; level < LEVELS.length; level++) {
     const images = await imagesAt(level, ids);
     const html = render(base, images);
@@ -170,7 +173,7 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
   for (const { p } of dropOrder) {
     ids = ids.filter((id) => id !== p.id);
     dropped++;
-    const content = { ...base, photos: base.photos.filter((x) => ids.includes(x.id)) };
+    const content = withPhotos(base, new Set(ids));
     const html = render(content, await imagesAt(last, ids));
     if (size(html) <= PATIENT_PAGE_MAX_BYTES) return { html, bytes: new TextEncoder().encode(html).length, hash, hasFacePhotos: hasFacePhoto(ids, sp, meta(opts.photos)), content, droppedPhotos: dropped };
   }
