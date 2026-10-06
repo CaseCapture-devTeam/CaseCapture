@@ -1,0 +1,102 @@
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Info, RotateCw, TriangleAlert, Users } from 'lucide-react';
+import { getSpecialty } from '@/app/stores';
+import { CasesTabs } from '@/features/cases/CasesTabs';
+import { Button, Card, EmptyState, PageHeader, cx } from '@/ui/primitives';
+import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
+import { RoleChip, SampleBadge, StepsBar, useWhen } from './parts';
+import type { SharedCaseSummary } from './store';
+import { useSharedList } from './useTeam';
+
+/** "2 comments · 1 proposal waiting", or the words for "nothing". */
+export function waitingLine(t: (k: string, o?: Record<string, unknown>) => string, s: Pick<SharedCaseSummary, 'commentCount' | 'openProposals'>): string {
+  const parts: string[] = [];
+  if (s.commentCount > 0) parts.push(t('team.card.comments', { count: s.commentCount }));
+  if (s.openProposals > 0) parts.push(t('team.card.proposals', { count: s.openProposals }));
+  return parts.length ? parts.join(' · ') : t('team.card.quiet');
+}
+
+function SharedCard({ s }: { s: SharedCaseSummary }) {
+  const { t, i18n } = useTranslation();
+  const when = useWhen();
+  const ar = i18n.language === 'ar';
+  const sp = getSpecialty(s.specialtyId);
+  const title = ar && s.titleAr ? s.titleAr : s.title;
+  return (
+    <li>
+      <Card
+        as="article"
+        data-shared-case={s.id}
+        className="group relative flex h-full flex-col gap-3 p-4 transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-md sm:p-5"
+      >
+        <div className="flex items-start gap-3">
+          <SpecialtyIcon id={s.specialtyId} />
+          <div className="min-w-0 flex-1">
+            {/* The whole card is the link: the title stretches its tap area over it. */}
+            <h2 className="text-[15px] font-bold leading-snug text-ink">
+              <Link to={`/cases/shared/${s.id}`} className="break-words after:absolute after:inset-0 after:content-['']">
+                {title}
+              </Link>
+            </h2>
+            <p className="mt-0.5 truncate text-[13px] text-ink-3">{s.role === 'lead' ? t('team.card.ledByYou') : t('team.card.ledBy', { name: s.lead.name })}</p>
+          </div>
+          {s.sample && <SampleBadge />}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <RoleChip role={s.role} you />
+          <span className="text-[12.5px] font-semibold text-ink-2">{ar && sp.nameAr ? sp.nameAr : sp.name}</span>
+        </div>
+        <StepsBar done={s.stepsDone} total={s.stepsTotal} />
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-3 text-[12.5px] text-ink-3">
+          <span className={cx((s.commentCount > 0 || s.openProposals > 0) && 'font-semibold text-ink-2')}>{waitingLine(t, s)}</span>
+          <span>{t('team.card.activity', { when: when(s.lastActivity) })}</span>
+        </div>
+      </Card>
+    </li>
+  );
+}
+
+/** Cases > Shared with me: the cases colleagues invited the dentist to follow (and the ones the dentist leads with a team). Sample data for now. */
+export default function SharedWithMe() {
+  const { t } = useTranslation();
+  const { state, reload } = useSharedList();
+  return (
+    <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+      <PageHeader title={t('library.title')} subtitle={t('team.subtitle')} />
+      <CasesTabs className="mt-5" />
+      <p className="mt-4 flex items-start gap-2 rounded-xl bg-surface-2 px-3.5 py-2.5 text-[13.5px] leading-snug text-ink-2" data-team-preview>
+        <Info className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
+        {t('team.previewNote')}
+      </p>
+      <div className="mt-5">
+        {state.kind === 'loading' && (
+          <div role="status" aria-busy aria-label={t('common.loading')} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1].map((i) => (
+              <div key={i} className="h-44 animate-pulse rounded-[var(--radius)] bg-surface-2 motion-reduce:animate-none" />
+            ))}
+          </div>
+        )}
+        {state.kind === 'error' && (
+          <EmptyState
+            icon={<TriangleAlert className="size-7" aria-hidden />}
+            title={t('team.error.load')}
+            action={
+              <Button variant="primary" icon={<RotateCw className="size-4" />} onClick={reload}>
+                {t('common.retry')}
+              </Button>
+            }
+          />
+        )}
+        {state.kind === 'ready' && state.data.length === 0 && <EmptyState icon={<Users className="size-7" aria-hidden />} title={t('team.empty.title')} body={t('team.empty.body')} />}
+        {state.kind === 'ready' && state.data.length > 0 && (
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {state.data.map((s) => (
+              <SharedCard key={s.id} s={s} />
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

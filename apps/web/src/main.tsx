@@ -40,6 +40,7 @@ import { AdminGate } from './features/admin/AdminGate';
 import { AdminLayout } from './features/admin/AdminLayout';
 import { AdminHome } from './features/admin/AdminHome';
 import { LegacyTemplatesRedirect } from './features/templates/LegacyTemplatesRedirect';
+import { TeamRoute } from './features/team/TeamRoute';
 
 const Library = lazy(() => import('./features/cases/Library'));
 const TemplatesTabPage = lazy(() => import('./features/cases/TemplatesTabPage'));
@@ -51,6 +52,12 @@ const HowItWorksPage = lazy(() => import('./features/howItWorks/HowItWorksPage')
 const SharePage = lazy(() => import('./features/share/SharePage'));
 // The page a patient's link opens (`/p/<id>#<key>`): public, outside the signed-in app, with nothing around it; its own chunk.
 const PatientViewPage = lazy(() => import('./features/patientPage/PatientViewPage'));
+// Team cases (hidden behind the owner's `teams` switch, off by default): their own chunks, fetched only when one of these screens is opened.
+const SharedWithMe = lazy(() => import('./features/team/SharedWithMe'));
+const SharedCaseView = lazy(() => import('./features/team/SharedCaseView'));
+const GoogleShareTest = lazy(() => import('./features/team/GoogleShareTest'));
+// What a colleague without an account sees first (`/j/<invite>`): public, outside the signed-in app.
+const TeaserPage = lazy(() => import('./features/team/TeaserPage'));
 const SubscriptionPage = lazy(() => import('./features/subscription/SubscriptionPage'));
 // "Check exports on this device" (Settings > Data): builds a made-up case in every format and tries the real save / share buttons.
 const ExportCheckPage = lazy(() => import('./features/export/check/ExportCheckPage'));
@@ -147,6 +154,8 @@ function routes(): RouteObject[] {
   { path: '/s/:id', element: page(<SharePage />) },
   // A patient's own page (a living, encrypted link): opens for anyone who has the full link, with no sign-in and no app around it.
   { path: '/p/:id', element: page(<PatientViewPage />) },
+  // A team invitation seen by someone with no account: a blurred preview and the sign-up buttons. Says "not available" while the team switch is off.
+  { path: '/j/:inviteId', element: page(<TeaserPage />) },
   {
     // "/how-it-works" is public too, like the pages above. It is one page that lives inside the signed-in app (side menu stays for a
     // dentist who is signed in, no remount of the app); a visitor who is signed out gets the same page full-screen instead of the login.
@@ -169,9 +178,14 @@ function routes(): RouteObject[] {
           { path: '/cases', element: page(<Library />) },
           // "My templates" is the second tab of the Cases page (features/templates/links.ts: TEMPLATES_ROUTE); `templates` is never a case id.
           { path: '/cases/templates', element: page(<TemplatesTabPage />) },
+          // Team cases (before `/cases/:id/:step?`, so `shared` is never taken for a case id). With the team switch off these go back to the case list.
+          { path: '/cases/shared', element: <TeamRoute>{page(<SharedWithMe />)}</TeamRoute> },
+          { path: '/cases/shared/:id', element: <TeamRoute>{page(<SharedCaseView />)}</TeamRoute> },
           { path: '/cases/:id/:step?', element: page(<Editor />) },
           // The old address (LEGACY_TEMPLATES_ROUTE) keeps working, query string included. It is more specific than `/settings/:tab?`, so it wins.
           { path: '/settings/templates', element: <LegacyTemplatesRedirect /> },
+          // The Google sharing test (Settings > Data, team switch on): more specific than `/settings/:tab?`, so it wins.
+          { path: '/settings/team-test', element: <TeamRoute>{page(<GoogleShareTest />)}</TeamRoute> },
           { path: '/settings/:tab?', element: page(<SettingsPage />) },
           { path: '/export-check', element: page(<ExportCheckPage />) },
           { path: '/subscription', element: page(<SubscriptionPage />) },

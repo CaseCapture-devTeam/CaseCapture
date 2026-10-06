@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { isDeviceOnlyKey, readLibraryData } from '@/storage/backup';
+import { getSpecialty } from '@/app/stores';
+import { deriveJourney } from '@/features/cases/journey';
+import { applyDecision, makeEntry, mergeJournals, teamView, type Author, type JournalEntry } from './journal';
+import { SampleTeamStore, TEAM_KV_PREFIX, TeamNotFound, summarize, type KvLike } from './store';
+
+let userId = '';
+let n = 0;
+beforeEach(async () => {
+  userId = `team-store-${++n}`;
+  await openUserDb(userId);
+});
+afterEach(async () => {
+  closeUserDb();
+  await deleteUserDb(userId);
+});
+
+const NOW = 1_800_000_000_000;
+const viewer = (): Author => ({ userId, name: 'Dr. Viewer' });
+const store = (kv?: KvLike) => new SampleTeamStore(viewer(), { now: () => NOW, ...(kv ? { kv } : {}) });
+const comment = (text: string, stageId = 'p:2') => makeEntry(viewer(), { type: 'comment', stageId, text }, NOW + 1000);
+
+describe('the sample store: two made-up shared cases', () => {
+  it('lists two cases, named as samples, with the viewer as contributor in one and lead in the other', async () => {
+    const list = await store().listShared();
+    expect(list.map((s) => s.id)).toEqual(['sample-1', 'sample-2']);
+    expect(list.every((s) => s.sample && s.title.startsWith('Sample case (demo)') && !!s.titleAr?.startsWith('حالة تجريبية'))).toBe(true);
+    expect(list.map((s) => s.role)).toEqual(['contributor', 'lead']);
+    expect(list[0]!.lead.name).toBe('Dr. Sara Adel');
+    expect(list[1]!.lead).toEqual(viewer());
+  });
+  it('each has three members, including Dr. Sara Adel (endo) and Dr. Omar Nabil (perio)', async () => {
+    for (const id of ['sample-1', 'sample-2']) {
+      const c = await store().open(id);
+      expect(c.members).toHaveLength(3);
+      expect(c.members.find((m) => m.name === 'Dr. Sara Adel')).toMatchObject({ specialty: 'endo' });
+      expect(c.members.find((m) => m.name === 'Dr. Omar Nabil')).toMatchObject({ specialty: 'perio' });
+      expect(c.members.some((m) => m.userId === userId)).toBe(true);
+    }
+  });
+  it('has no patient identity and no photos', async () => {
+    for (const id of ['sample-1', 'sample-2']) {
+      const c = await store().open(id);
+      expect(c.body.patient).toEqual({ name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' });
+      expect(c.body.beforeIds).toEqual([]);
+      expect(c.body.heroId).toBeNull();
+    }
+  });
+  it('renders as a real journey: the stages exist and the seeded journal lands on them', async () => {
+    const c = await store().open('sample-1');
+    const v = teamView(c.body, getSpecialty('endo'), c.members, mergeJournals(c.journals), userId);
+    expect(v.journey.stages.map((s) => s.id)).toEqual(['p:0', 'p:1', 'p:2', 'x:sample-perio']);
+    expect(v.journey.stages[0]!.steps.map((s) => s.status)).toEqual(['done', 'done', 'done', 'done']);
+    expect(v.journey.stages[3]!.steps.map((s) => s.status)).toEqual(['done', 'planned']);
+    expect(v.commentCount).toBe(3);
+    expect(v.openProposals).toBe(1);
+    expect(v.proposals.map((p) => p.state)).toEqual(['accepted', 'open']);
+    expect(v.rejected).toEqual([]);
+    expect(v.canEdit('p:2') && !v.canEdit('p:0')).toBe(true);
+    const v2 = teamView((await store().open('sample-2')).body, getSpecialty('perio'), (await store().open('sample-2')).members, mergeJournals((await store().open('sample-2')).journals), userId);
+    expect(v2.viewerRole).toBe('lead');
+    expect(v2.openProposals).toBe(2);
+    expect(v2.rejected).toEqual([]);
+  });
+  it('the accepted seeded suggestion is already in the case body (the lead applied it)', async () => {
+    const c = await store().open('sample-1');
+    expect(c.body.steps['2']!.map((t) => t.text)).toContain('Core build-up');
+    const again = applyDecision(c.body, getSpecialty('endo'), { proposalId: 'smpprop0001', target: { kind: 'stage_steps', stageId: 'p:2' }, change: { add: ['Core build-up'] }, state: 'accepted' });
+    expect(again).toEqual(c.body);
+  });
+  it('summarises a case for the list', async () => {
+    const c = await store().open('sample-1');
+    const s = summarize(c, userId);
+    expect(s).toMatchObject({ id: 'sample-1', specialtyId: 'endo', role: 'contributor', commentCount: 3, openProposals: 1, stepsDone: 5, stepsTotal: 12 });
+    expect(s.lastActivity).toBeLessThanOrEqual(NOW);
+    expect(deriveJourney(c.body, getSpecialty('endo')).stepsTotal).toBe(s.stepsTotal);
+  });
+  it('an unknown case is not found', async () => {
+    await expect(store().open('nope')).rejects.toBeInstanceOf(TeamNotFound);
+    await expect(store().append('nope', comment('x'))).rejects.toBeInstanceOf(TeamNotFound);
+  });
+});
+
+describe('the viewer\'s own entries', () => {
+  it('are kept in memory and in the per-user kv under team.sample.<id>, and come back in a new store', async () => {
+    const a = store();
+    const entry = comment('From me');
+    await a.append('sample-1', entry);
+    expect((await a.open('sample-1')).journals.flat()).toContainEqual(entry);
+    expect((await db.kv.get(`${TEAM_KV_PREFIX}sample-1`))?.value).toMatchObject({ v: 1, entries: [entry] });
+    const b = store();
+    expect((await b.open('sample-1')).journals.flat()).toContainEqual(entry);
+    expect((await b.listShared())[0]!.commentCount).toBe(4);
+  });
+  it('are kept per user: another dentist does not see them', async () => {
+    await store().append('sample-1', comment('Mine'));
+    const other = new SampleTeamStore({ userId: 'someone-else', name: 'Dr. Else' }, { now: () => NOW });
+    expect((await other.open('sample-1')).journals.flat().some((e) => e.by.userId === userId)).toBe(false);
+    // ...and their own database does not hold the row either
+    closeUserDb();
+    await openUserDb(`${userId}-other`);
+    expect(await db.kv.get(`${TEAM_KV_PREFIX}sample-1`)).toBeUndefined();
+    closeUserDb();
+    await deleteUserDb(`${userId}-other`);
+    await openUserDb(userId);
+  });
+  it('never go into a backup or the Drive library', async () => {
+    await store().append('sample-1', comment('Mine'));
+    expect(isDeviceOnlyKey(`${TEAM_KV_PREFIX}sample-1`)).toBe(true);
+    expect(isDeviceOnlyKey(`${TEAM_KV_PREFIX}own.case-1`)).toBe(true);
+    expect((await readLibraryData()).kv.map((r) => r.key)).not.toContain(`${TEAM_KV_PREFIX}sample-1`);
+  });
+  it('a member writes only their own journal', async () => {
+    const other = makeEntry({ userId: 'sample-sara', name: 'Dr. Sara Adel' }, { type: 'comment', stageId: 'p:0', text: 'forged' }, NOW);
+    await expect(store().append('sample-1', other)).rejects.toThrow();
+  });
+  it('a failed save is reported and leaves nothing behind', async () => {
+    const kv: KvLike = { get: async () => undefined, set: async () => Promise.reject(new Error('disk full')) };
+    const s = store(kv);
+    await expect(s.append('sample-1', comment('lost'))).rejects.toThrow('disk full');
+    expect((await s.open('sample-1')).journals.flat().some((e) => e.type === 'comment' && e.text === 'lost')).toBe(false);
+  });
+  it('a damaged or foreign row is read as "nothing yet"', async () => {
+    const forged: JournalEntry = makeEntry({ userId: 'sample-sara', name: 'Dr. Sara Adel' }, { type: 'comment', stageId: 'p:0', text: 'forged' }, NOW);
+    await db.kv.put({ key: `${TEAM_KV_PREFIX}sample-1`, value: { v: 1, entries: [forged, { type: 'from-the-future' }, null], body: 'not a body' } });
+    const c = await store().open('sample-1');
+    expect(c.journals.flat().some((e) => e.type === 'comment' && e.text === 'forged')).toBe(false);
+    expect(typeof c.body).toBe('object');
+    await db.kv.put({ key: `${TEAM_KV_PREFIX}sample-2`, value: 'garbage' });
+    expect(await store().listShared()).toHaveLength(2);
+  });
+});
+
+describe('the lead\'s own device', () => {
+  it('saves the case after accepting a suggestion, and keeps it', async () => {
+    const s = store();
+    const c = await s.open('sample-2');
+    const next = applyDecision(c.body, getSpecialty('perio'), { proposalId: 'smpprop0004', target: { kind: 'new_stage', specialty: 'prostho', title: 'Prosthodontics' }, change: { add: ['Crown 16'] }, state: 'accepted' });
+    await s.saveBody('sample-2', next);
+    expect((await store().open('sample-2')).body.journey?.added?.map((a) => a.title)).toEqual(['Endodontics', 'Prosthodontics']);
+  });
+  it('only the lead may change the case', async () => {
+    const s = store();
+    await expect(s.saveBody('sample-1', (await s.open('sample-1')).body)).rejects.toThrow();
+  });
+});
+
+describe('invitations and colleagues (preview)', () => {
+  it('the invite is a link that is not ready, and the teaser knows only the sample', async () => {
+    const s = store();
+    const invite = await s.invite('any', { role: 'viewer', stageIds: [] });
+    expect(invite).toMatchObject({ inviteId: 'sample', ready: false });
+    expect(invite.url.endsWith('/j/sample')).toBe(true);
+    expect(await s.previewInvite('sample')).toMatchObject({ leadName: 'Dr. Yousef', photoCount: 6 });
+    expect(await s.previewInvite('anything-else')).toBeNull();
+  });
+  it('lists a made-up team for one of the dentist\'s own cases, and Remove is remembered on this device', async () => {
+    const s = store();
+    expect((await s.listMembers('own-case')).map((m) => m.name)).toEqual(['Dr. Sara Adel', 'Dr. Omar Nabil']);
+    await s.revoke('own-case', 'sample-omar');
+    expect((await store().listMembers('own-case')).map((m) => m.name)).toEqual(['Dr. Sara Adel']);
+    expect((await db.kv.get(`${TEAM_KV_PREFIX}own.own-case`))?.value).toEqual({ v: 1, removed: ['sample-omar'] });
+  });
+  it('the lead of a shared case removes a colleague through the journal; others cannot', async () => {
+    const s = store();
+    expect((await s.listMembers('sample-2')).map((m) => m.name)).toEqual(['Dr. Sara Adel', 'Dr. Omar Nabil']);
+    await s.revoke('sample-2', 'sample-omar');
+    expect((await store().listMembers('sample-2')).map((m) => m.name)).toEqual(['Dr. Sara Adel']);
+    await expect(s.revoke('sample-1', 'sample-omar')).rejects.toThrow();
+  });
+});
