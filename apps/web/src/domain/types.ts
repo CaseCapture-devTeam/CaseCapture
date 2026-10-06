@@ -99,6 +99,30 @@ export interface CaseJourney {
   nextVisit?: string;
 }
 
+/**
+ * The patient's living page for a case ("Your treatment journey"). It lives INSIDE the case on purpose: the case exists only on the dentist's
+ * devices and in their own backup, so any of their devices can update the same link, and nothing new reaches our server. The `key` opens the
+ * encrypted page and is the only copy of it: whoever holds the case holds the link. A copy of the case (duplicate, template) never carries it.
+ */
+export interface CasePatientPage {
+  /** The server's id of the page (16 url-safe characters). */
+  id: string;
+  /** The AES key, 43 characters of base64url; it travels only in the link after the `#`. */
+  key: string;
+  /** The language the page was written in. */
+  lang: 'ar' | 'en';
+  /** The photos on the page (ids of this case's photos). */
+  photoIds: string[];
+  /** The patient's first name is on the page. */
+  showName: boolean;
+  /** The dentist's own wording for a line of the page, by line key (see features/patientPage/content.ts). */
+  say: Record<string, string>;
+  createdAt: number;
+  updatedAt: number;
+  /** Fingerprint of the content that was last uploaded (without times), to tell whether anything changed since. */
+  hash: string;
+}
+
 export interface CaseRecord {
   id: string;
   specialty: SpecialtyId;
@@ -145,6 +169,8 @@ export interface CaseRecord {
   countedAt?: number | null;
   /** The latest paid export (see `CaseCharge`). Missing on cases counted before the wallet existed. */
   charge?: CaseCharge | null;
+  /** The patient's living page, once made (see `CasePatientPage`). */
+  patientPage?: CasePatientPage;
   /** Reference lines for the final slide of the journal export style (one per line, edited on the export page). Missing = the placeholder lines. */
   references?: string[];
 }

@@ -12,6 +12,8 @@ import { SPECIALTY_ID_RE } from './profile.js';
 
 export const PREF_DOCTOR_MAX = 80;
 export const PREF_CLINIC_MAX = 120;
+/** The clinic's WhatsApp number: digits with an optional leading +, at most this long. */
+export const PREF_WHATSAPP_MAX = 20;
 export const PREF_RECENT_SPECIALTIES_MAX = 6;
 /** Most changes in one PUT /v1/me/prefs. */
 export const PREFS_CHANGES_MAX = 20;
@@ -42,6 +44,8 @@ const formats = z
 export const PREF_SCHEMAS = {
   doctor: freeText(PREF_DOCTOR_MAX),
   clinic: freeText(PREF_CLINIC_MAX),
+  /** The clinic's WhatsApp number for the patient page's "I have a question" button: digits with an optional leading +, empty = none. */
+  clinicWhatsApp: z.string('pref_invalid').trim().max(PREF_WHATSAPP_MAX, 'pref_invalid').regex(/^(\+?\d+)?$/, 'pref_invalid'),
   defaultSpecialty: specialtyId.nullable(),
   defaultFormats: formats,
   recentSpecialties: z.array(specialtyId, 'pref_invalid').max(PREF_RECENT_SPECIALTIES_MAX, 'pref_invalid'),

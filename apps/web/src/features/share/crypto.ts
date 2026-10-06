@@ -102,7 +102,7 @@ export async function importKey(keyB64: string, c: Partial<ShareCrypto> | undefi
 
 /**
  * Encrypt the page. `iv` is for the pinned test vector only: in real use it is left out and 12 fresh random bytes are made
- * (a key is used for exactly one page, and the iv is new every time anyway).
+ * (the iv is new for every encryption: a share link uses its key once, a patient page keeps one key for all its updates, which is safe because no iv repeats).
  */
 export async function encryptHtml(html: string, key: CryptoKey, c: Partial<ShareCrypto> | undefined = globalThis.crypto, iv?: Uint8Array): Promise<Uint8Array> {
   const crypto = need(c);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isEmail, normalizePhone } from './phone.js';
+import { cleanWhatsAppNumber, isEmail, normalizePhone } from './phone.js';
 
 describe('normalizePhone', () => {
   it('formats Egyptian local numbers to E.164', () => {
@@ -43,5 +43,27 @@ describe('isEmail', () => {
     expect(isEmail('+201012345678')).toBe(false);
     expect(isEmail('01012345678')).toBe(false);
     expect(isEmail('not-an-email')).toBe(false);
+  });
+});
+
+describe('cleanWhatsAppNumber', () => {
+  it('turns an Egyptian mobile number into its international form', () => {
+    expect(cleanWhatsAppNumber('0100 123 4567')).toBe('+201001234567');
+    expect(cleanWhatsAppNumber('٠١٠٠١٢٣٤٥٦٧')).toBe('+201001234567');
+    expect(cleanWhatsAppNumber('+20 100-123-4567')).toBe('+201001234567');
+  });
+
+  it('keeps a number from another country as typed, digits only', () => {
+    expect(cleanWhatsAppNumber('+966 55 123 4567')).toBe('+966551234567');
+    expect(cleanWhatsAppNumber('00966551234567')).toBe('+966551234567');
+    expect(cleanWhatsAppNumber('020 7946 0958')).toBe('02079460958');
+  });
+
+  it('gives nothing for text without a digit, and never more than 20 characters', () => {
+    expect(cleanWhatsAppNumber('')).toBe('');
+    expect(cleanWhatsAppNumber('call me')).toBe('');
+    expect(cleanWhatsAppNumber('+')).toBe('');
+    expect(cleanWhatsAppNumber('+' + '9'.repeat(30))).toHaveLength(20);
+    expect(cleanWhatsAppNumber('9'.repeat(30))).toHaveLength(20);
   });
 });

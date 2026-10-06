@@ -1,0 +1,259 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadPatientWording, type WordingMap } from '@casecapture/shared';
+import { getSpecialty } from '@/app/stores';
+import { fixtureCase } from '@/features/export/preview/fixtures';
+import { cycleMark, setNextVisit, setOwner, writeJourney } from '@/features/cases/journey';
+import type { CaseRecord } from '@/domain/types';
+import { firstNameOf, formatVisit, hashOfContent, milestoneOf, patientPageContent, previewLines, type ContentOptions } from './content';
+
+let wording: WordingMap | null = null;
+beforeAll(async () => {
+  wording = await loadPatientWording('ortho');
+});
+
+const TODAY = '2026-10-06';
+const opts = (over: Partial<ContentOptions> = {}): ContentOptions => ({
+  lang: 'en',
+  photoIds: [],
+  showName: false,
+  say: {},
+  photos: [],
+  clinic: 'Smile Clinic',
+  doctor: 'Hassan',
+  logo: null,
+  whatsapp: null,
+  madeWith: true,
+  today: TODAY,
+  ...over,
+});
+
+/** An orthodontic case with three problems, a plan and the journey: stage 0 has two steps, stage 1 one, stage 2 one. */
+function ortho(): CaseRecord {
+  const { c } = fixtureCase('ortho');
+  c.problem = { '0': [{ text: 'Mouth breather', hl: false }], '1': [{ text: 'Class II skeletal', hl: false }], '2': [{ text: 'Crowding typed by the dentist', hl: false }] };
+  c.plan = [
+    { id: 'a', label: 'Appliance', values: ['Roth'] },
+    { id: 'b', label: 'Extractions', values: [] },
+  ];
+  c.steps = { '0': [{ text: 'Extractions', hl: false }, { text: 'Bond upper', hl: false }], '1': [{ text: 'Space closure', hl: false }], '2': [{ text: 'Debond', hl: false }] };
+  c.patient.name = 'Mona Hassan Ali';
+  return c;
+}
+const sp = () => getSpecialty('ortho');
+const make = (c: CaseRecord, over: Partial<ContentOptions> = {}) => patientPageContent(c, sp(), wording, opts(over));
+const mark = (c: CaseRecord, stage: string, text: string) => writeJourney(c, cycleMark(c.journey, stage, text, 123456789));
+
+describe('the words of a line: the dentist, then the plain twin, then the chip as typed', () => {
+  it('uses the plain twin when there is one, in the page language', () => {
+    const c = ortho();
+    const en = make(c);
+    expect(en.found[0]).toMatchObject({ key: 'f:mouth breather', source: 'plain' });
+    expect(en.found[0]!.text).toMatch(/breathe through your mouth/);
+    const ar = make(c, { lang: 'ar' });
+    expect(ar.found[0]!.text).toBe('التنفس يكون غالبًا من الفم بدل الأنف');
+  });
+
+  it('shows a chip without a twin exactly as typed, and says so', () => {
+    const line = make(ortho()).found.find((l) => l.text === 'Crowding typed by the dentist');
+    expect(line).toMatchObject({ source: 'typed', auto: 'Crowding typed by the dentist' });
+  });
+
+  it("the dentist's own wording wins over the twin, and keeps the automatic words for Reset", () => {
+    const content = make(ortho(), { say: { 'f:mouth breather': '  You   breathe\nthrough your mouth ' } });
+    expect(content.found[0]).toMatchObject({ text: 'You breathe through your mouth', source: 'edited' });
+    expect(content.found[0]!.auto).toMatch(/breathe through your mouth instead of your nose/);
+  });
+
+  it('an empty edit is no edit', () => {
+    expect(make(ortho(), { say: { 'f:mouth breather': '   ' } }).found[0]!.source).toBe('plain');
+  });
+
+  it('a chip saved under an OLD wording finds the twin of its new wording', async () => {
+    const sleep = await loadPatientWording('sleep');
+    const { c, sp: s } = fixtureCase('sleep');
+    c.problem = { '0': [{ text: 'STOP-BANG ≥ 3', hl: false }] };
+    const content = patientPageContent(c, s, sleep, opts());
+    const line = content.found[0]!;
+    expect(line.key).toBe('f:osa risk factors ≥ 3');
+    expect(line.source).toBe('plain');
+  });
+
+  it('groups the plan values under their row label, and leaves out a row with no value', () => {
+    const plan = make(ortho()).plan;
+    expect(plan).toHaveLength(1);
+    expect(plan[0]!.title).toMatchObject({ key: 'pg:appliance', text: 'Appliance' });
+    expect(plan[0]!.lines[0]).toMatchObject({ key: 'p:appliance|roth', source: 'plain' });
+  });
+
+  it('lets the dentist reword a group title', () => {
+    expect(make(ortho(), { say: { 'pg:appliance': 'The braces' } }).plan[0]!.title).toMatchObject({ text: 'The braces', source: 'edited' });
+  });
+});
+
+describe('the journey on the page', () => {
+  it('the first planned step of the current stage is "now", the rest are "next"', () => {
+    const c = ortho();
+    const stages = make(c).stages;
+    expect(stages.map((s) => s.state)).toEqual(['current', 'todo', 'todo']);
+    expect(stages[0]!.steps.map((s) => s.status)).toEqual(['now', 'next']);
+    expect(stages[1]!.steps.map((s) => s.status)).toEqual(['next']);
+  });
+
+  it('a done step is done, and the next planned one becomes "now"', () => {
+    const c = ortho();
+    mark(c, 'p:0', 'Extractions');
+    const first = make(c).stages[0]!;
+    expect(first.steps.map((s) => s.status)).toEqual(['done', 'now']);
+  });
+
+  it('a finished stage shows all its steps done; the next stage is current', () => {
+    const c = ortho();
+    mark(c, 'p:0', 'Extractions');
+    mark(c, 'p:0', 'Bond upper');
+    const stages = make(c).stages;
+    expect(stages.map((s) => s.state)).toEqual(['done', 'current', 'todo']);
+    expect(stages[0]!.steps.every((s) => s.status === 'done')).toBe(true);
+    expect(stages[1]!.steps[0]!.status).toBe('now');
+  });
+
+  it('a skipped step is not shown and is not counted', () => {
+    const c = ortho();
+    mark(c, 'p:0', 'Extractions');
+    mark(c, 'p:0', 'Extractions'); // done -> skipped
+    const content = make(c);
+    expect(content.stages[0]!.steps).toHaveLength(1);
+    expect(content.progress).toEqual({ done: 0, total: 3, percent: 0 });
+  });
+
+  it('a stage with nothing left to show, and a stage with no steps, are left out', () => {
+    const c = ortho();
+    c.steps['2'] = [];
+    mark(c, 'p:1', 'Space closure');
+    mark(c, 'p:1', 'Space closure');
+    expect(make(c).stages.map((s) => s.id)).toEqual(['p:0']);
+  });
+
+  it('counts progress over the steps the patient sees', () => {
+    const c = ortho();
+    mark(c, 'p:0', 'Extractions');
+    expect(make(c).progress).toEqual({ done: 1, total: 4, percent: 25 });
+  });
+
+  it('names who is responsible for a stage', () => {
+    const c = ortho();
+    writeJourney(c, setOwner(c.journey, 'p:1', 'Dr. Sara'));
+    const stages = make(c).stages;
+    expect(stages[1]!.owner).toBe('Dr. Sara');
+    expect(stages[0]!.owner).toBeNull();
+  });
+
+  it('lets the dentist reword a stage title and a step', () => {
+    const content = make(ortho(), { say: { 't:p:0': 'Getting started', 's:p:0|extractions': 'We remove two teeth' } });
+    expect(content.stages[0]!.title).toMatchObject({ text: 'Getting started', source: 'edited' });
+    expect(content.stages[0]!.steps[0]).toMatchObject({ text: 'We remove two teeth', source: 'edited' });
+  });
+
+  it('carries NO date of a past step anywhere', () => {
+    const c = ortho();
+    mark(c, 'p:0', 'Extractions');
+    const text = JSON.stringify(make(c));
+    expect(text).not.toContain('123456789');
+    expect(text).not.toMatch(/doneAt|"at"/);
+  });
+});
+
+describe('progress milestones', () => {
+  it('is one calm line by progress', () => {
+    expect(milestoneOf(0, 0)).toBeNull();
+    expect(milestoneOf(0, 10)).toBe('ready');
+    expect(milestoneOf(3, 10)).toBe('started');
+    expect(milestoneOf(5, 10)).toBe('half');
+    expect(milestoneOf(79, 100)).toBe('half');
+    expect(milestoneOf(8, 10)).toBe('almost');
+    expect(milestoneOf(10, 10)).toBe('complete');
+  });
+});
+
+describe('the rest of the page', () => {
+  it('writes the next visit in the page language, and only when it is not in the past', () => {
+    const c = ortho();
+    writeJourney(c, setNextVisit(c.journey, '2026-10-14'));
+    expect(make(c).nextVisit).toMatch(/^Wednesday,? 14 October 2026$/);
+    expect(make(c, { lang: 'ar' }).nextVisit).toMatch(/14/);
+    expect(make(c, { lang: 'ar' }).nextVisit).not.toMatch(/[٠-٩]/);
+    expect(make(c, { today: '2026-10-15' }).nextVisit).toBeNull();
+    expect(make(c, { today: '2026-10-14' }).nextVisit).toMatch(/14 October 2026/);
+    expect(formatVisit('not a date', 'en')).toBeNull();
+  });
+
+  it('has no patient name unless the dentist switched it on, and then only the first name', () => {
+    const c = ortho();
+    expect(make(c).firstName).toBeNull();
+    expect(JSON.stringify(make(c))).not.toContain('Mona');
+    expect(make(c, { showName: true }).firstName).toBe('Mona');
+    expect(JSON.stringify(make(c, { showName: true }))).not.toContain('Hassan Ali');
+    expect(firstNameOf('   ')).toBeNull();
+  });
+
+  it('uses the case doctor, else the saved one, titled for the page language', () => {
+    const c = ortho();
+    c.doctor = '';
+    expect(make(c).clinic.doctor).toBe('Dr. Hassan');
+    expect(make(c, { lang: 'ar' }).clinic.doctor).toBe('د. Hassan');
+    c.doctor = 'Sara';
+    expect(make(c).clinic.doctor).toBe('Dr. Sara');
+  });
+
+  it('keeps only the chosen photos that exist, with their roles', () => {
+    const c = ortho();
+    c.beforeIds = ['b'];
+    c.afterIds = ['a'];
+    const photos = [
+      { id: 'b', category: 'extraoral', order: 0, cover: false },
+      { id: 'a', category: 'final', order: 1, cover: false },
+      { id: 'o', category: 'intraoral', order: 2, cover: true },
+    ];
+    const content = make(c, { photos, photoIds: ['o', 'b', 'a', 'missing', 'o'] });
+    expect(content.photos).toEqual([
+      { id: 'o', role: 'other' },
+      { id: 'b', role: 'before' },
+      { id: 'a', role: 'after' },
+    ]);
+  });
+
+  it('needs a real number for the question button', () => {
+    expect(make(ortho(), { whatsapp: '+201001234567' }).whatsapp).toBe('+201001234567');
+    expect(make(ortho(), { whatsapp: '+' }).whatsapp).toBeNull();
+    expect(make(ortho(), { whatsapp: null }).whatsapp).toBeNull();
+  });
+
+  it('lists every rewordable line in reading order', () => {
+    const groups = previewLines(make(ortho()));
+    expect(groups.map((g) => g.id)).toEqual(['found', 'plan', 'journey']);
+    expect(groups[2]!.lines[0]!.key).toBe('t:p:0');
+  });
+});
+
+describe('the fingerprint', () => {
+  it('is the same for the same case, and changes with a tapped step, a reworded line or a new date', () => {
+    const c = ortho();
+    const h0 = hashOfContent(make(c));
+    expect(hashOfContent(make(c))).toBe(h0);
+    expect(hashOfContent(make(structuredClone(c)))).toBe(h0);
+    const done = ortho();
+    mark(done, 'p:0', 'Extractions');
+    expect(hashOfContent(make(done))).not.toBe(h0);
+    expect(hashOfContent(make(c, { say: { 'f:mouth breather': 'Mouth breathing' } }))).not.toBe(h0);
+    const dated = ortho();
+    writeJourney(dated, setNextVisit(dated.journey, '2026-11-01'));
+    expect(hashOfContent(make(dated))).not.toBe(h0);
+  });
+
+  it('does not change with the time a step was done (that date is in the case, never in the content)', () => {
+    const a = ortho();
+    const b = ortho();
+    writeJourney(a, cycleMark(a.journey, 'p:0', 'Extractions', 1));
+    writeJourney(b, cycleMark(b.journey, 'p:0', 'Extractions', 99999));
+    expect(hashOfContent(make(a))).toBe(hashOfContent(make(b)));
+  });
+});

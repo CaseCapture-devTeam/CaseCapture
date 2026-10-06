@@ -63,3 +63,20 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function isEmail(value: string): boolean {
   return EMAIL_RE.test(value.trim());
 }
+
+/**
+ * A clinic's WhatsApp number as typed, cleaned for storage: Arabic-Indic digits become ASCII, spaces and dashes go, an Egyptian local mobile number
+ * becomes its +20 form and a leading 00 becomes +. A foreign number is NOT rejected: whatever digits were typed are kept (with a leading + when typed).
+ * Text without a digit gives an empty text ("no number").
+ */
+export function cleanWhatsAppNumber(input: string, max = 20): string {
+  const known = normalizePhone(input ?? '');
+  if (known) return known.slice(0, max);
+  const cleaned = cleanDigits(input ?? '');
+  const digits = cleaned.replace(/\D/g, '');
+  if (!digits) return '';
+  const international = cleaned.startsWith('+') || cleaned.startsWith('00');
+  const body = cleaned.startsWith('00') ? digits.slice(2) : digits;
+  if (!body) return '';
+  return international ? `+${body.slice(0, max - 1)}` : body.slice(0, max);
+}

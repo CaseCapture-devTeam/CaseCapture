@@ -1,0 +1,151 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import sharp from 'sharp';
+import { PATIENT_PAGE_MAX_BYTES } from '@casecapture/shared';
+import type { PhotoRecord } from '@/domain/types';
+import { photoCategoriesFor } from '@/features/specialties/catalog';
+import { cycleMark, writeJourney } from '@/features/cases/journey';
+import { fixtureCase, type Fixture } from '@/features/export/preview/fixtures';
+import { ENCRYPTION_OVERHEAD, PatientPageTooLargeError, buildPatientPage, type PatientPageBuildOptions } from './build';
+import { defaultPhotoIds } from './photos';
+
+vi.setConfig({ testTimeout: 120000, hookTimeout: 120000 });
+
+/** The test environment has no canvas, so the picture shrinker is replaced by sharp, which does the same job. A test can also force a size. */
+const pixels = vi.hoisted(() => ({ bytes: new WeakMap<Blob, Uint8Array>(), calls: [] as { max: number; quality: number }[], fixed: null as number | null }));
+vi.mock('@/features/photos/shrink', async (orig) => {
+  const real = await orig<typeof import('@/features/photos/shrink')>();
+  return {
+    ...real,
+    shrinkImage: async (blob: Blob, max: number, quality: number) => {
+      pixels.calls.push({ max, quality });
+      if (pixels.fixed !== null) return { blob: new Blob([new Uint8Array(pixels.fixed).fill(7)], { type: 'image/jpeg' }), w: 10, h: 10 };
+      const src = pixels.bytes.get(blob);
+      if (!src) return null;
+      const { data, info } = await sharp(src).resize({ width: max, height: max, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: Math.round(quality * 100) }).toBuffer({ resolveWithObject: true });
+      return { blob: new Blob([data], { type: 'image/jpeg' }), w: info.width, h: info.height };
+    },
+  };
+});
+
+async function aPhoto(): Promise<Uint8Array<ArrayBuffer>> {
+  return new Uint8Array(await sharp({ create: { width: 1600, height: 1200, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 45 } } }).blur(1.2).jpeg({ quality: 86 }).toBuffer());
+}
+
+let sources: Uint8Array<ArrayBuffer>[] = [];
+beforeAll(async () => {
+  sources = [];
+  for (let i = 0; i < 15; i++) sources.push(await aPhoto());
+});
+beforeEach(() => {
+  pixels.calls.length = 0;
+  pixels.fixed = null;
+});
+
+const BRAND = { clinic: 'Smile Clinic', doctor: 'Hassan', logo: null, whatsapp: '+201001234567', madeWith: true };
+
+function caseWith(n: number): Fixture {
+  const f = fixtureCase('ortho', { photoCount: n });
+  const cats = photoCategoriesFor(f.sp).filter((x) => !['unused', 'profile', 'steps'].includes(x.id));
+  f.photos.forEach((p: PhotoRecord, i) => {
+    p.category = cats[i % cats.length]!.id;
+    p.cover = i === 1;
+    const blob = new Blob([sources[i % sources.length]!], { type: 'image/jpeg' });
+    pixels.bytes.set(blob, sources[i % sources.length]!);
+    p.blob = blob;
+  });
+  f.c.heroId = f.photos[0]!.id;
+  f.c.patient.name = 'Mona Hassan Ali';
+  return f;
+}
+
+const opts = (f: Fixture, over: Partial<PatientPageBuildOptions> = {}): PatientPageBuildOptions => ({
+  lang: 'ar',
+  photoIds: defaultPhotoIds(f.c, f.sp, f.photos),
+  showName: false,
+  say: {},
+  photos: f.photos,
+  brand: BRAND,
+  origin: 'https://app.test',
+  today: '2026-10-06',
+  ...over,
+});
+
+describe('buildPatientPage', () => {
+  it('stays far under 2 MB for a 15-photo case with the default selection', async () => {
+    const f = caseWith(15);
+    const ids = defaultPhotoIds(f.c, f.sp, f.photos);
+    expect(ids.length).toBeLessThanOrEqual(3);
+    const built = await buildPatientPage(f.c, f.sp, opts(f));
+    expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThan(PATIENT_PAGE_MAX_BYTES);
+    expect(built.droppedPhotos).toBe(0);
+    expect(built.html).toContain('<html lang="ar" dir="rtl">');
+    // only the chosen photos were worked on, at 1024 px and 72 %
+    expect(pixels.calls.length).toBe(ids.length);
+    expect(pixels.calls.every((x) => x.max === 1024 && x.quality === 0.72)).toBe(true);
+    expect(built.html.match(/<img src="data:image\/jpeg/g)?.length).toBe(ids.length);
+  });
+
+  it('even with every one of the 15 photos ticked it fits, or drops to fewer and smaller pictures', async () => {
+    const f = caseWith(15);
+    const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: f.photos.map((p) => p.id) }));
+    expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThanOrEqual(PATIENT_PAGE_MAX_BYTES);
+  });
+
+  it('makes the same fingerprint every time, and a different one after a step is marked', async () => {
+    const f = caseWith(4);
+    const a = await buildPatientPage(f.c, f.sp, opts(f));
+    const b = await buildPatientPage(structuredClone(f.c), f.sp, opts(f));
+    expect(b.hash).toBe(a.hash);
+    expect(a.hash).toMatch(/^[0-9a-f]{64}$/);
+    const marked = structuredClone(f.c);
+    const stage = `p:0`;
+    writeJourney(marked, cycleMark(marked.journey, stage, marked.steps['0']![0]!.text, Date.now()));
+    const c = await buildPatientPage(marked, f.sp, opts(f));
+    expect(c.hash).not.toBe(a.hash);
+  });
+
+  it('does not change the fingerprint when the pictures are shrunk or dropped', async () => {
+    const f = caseWith(4);
+    const all = f.photos.map((p) => p.id);
+    const normal = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: all }));
+    pixels.fixed = 900 * 1024;
+    const tight = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: all }));
+    expect(tight.droppedPhotos).toBeGreaterThan(0);
+    expect(tight.hash).toBe(normal.hash);
+  });
+
+  it('when even the smallest pictures do not fit, leaves out the extra pictures first and keeps the before / after longest', async () => {
+    const f = caseWith(6);
+    f.c.beforeIds = [f.photos[2]!.id];
+    f.c.afterIds = [f.photos[3]!.id];
+    const ids = [f.photos[1]!.id, f.photos[2]!.id, f.photos[3]!.id];
+    pixels.fixed = 900 * 1024; // each picture alone is ~1.2 MB as text
+    const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(built.droppedPhotos).toBe(2);
+    expect(built.content.photos).toHaveLength(1);
+    expect(built.content.photos[0]!.role).toBe('before');
+    expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThanOrEqual(PATIENT_PAGE_MAX_BYTES);
+  });
+
+  it('tells the dentist when nothing can make it small enough', async () => {
+    const f = caseWith(2);
+    f.c.plan = [{ id: 'x', label: 'Appliance', values: ['x'.repeat(350)] }];
+    f.c.problem = { '0': Array.from({ length: 2500 }, (_, i) => ({ text: `typed finding ${i} ${'y'.repeat(900)}`, hl: false })) };
+    await expect(buildPatientPage(f.c, f.sp, opts(f, { photoIds: [] }))).rejects.toBeInstanceOf(PatientPageTooLargeError);
+  });
+
+  it('knows when a face photo is on the page', async () => {
+    const f = caseWith(6);
+    const faceCat = photoCategoriesFor(f.sp).find((x) => x.kind === 'face')!;
+    f.photos[4]!.category = faceCat.id;
+    expect((await buildPatientPage(f.c, f.sp, opts(f, { photoIds: [f.photos[4]!.id] }))).hasFacePhotos).toBe(true);
+    const mouth = f.photos.find((p) => p.category !== faceCat.id)!;
+    expect((await buildPatientPage(f.c, f.sp, opts(f, { photoIds: [mouth.id] }))).hasFacePhotos).toBe(false);
+  });
+
+  it('puts no patient name on the page unless it is switched on', async () => {
+    const f = caseWith(2);
+    expect((await buildPatientPage(f.c, f.sp, opts(f))).html).not.toContain('Mona');
+    expect((await buildPatientPage(f.c, f.sp, opts(f, { showName: true }))).html).toContain('Mona');
+  });
+});

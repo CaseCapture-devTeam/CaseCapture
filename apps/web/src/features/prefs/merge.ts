@@ -6,6 +6,7 @@ import {
   PREF_KEYS,
   PREF_RECENT_SPECIALTIES_MAX,
   prefValueSchema,
+  cleanWhatsAppNumber,
   type PrefKey,
   type PrefsAnswer,
   type PrefsChange,
@@ -57,6 +58,7 @@ export const emptyMeta = (): MirrorMeta => ({ keys: {}, logoSha: null });
 export const PREF_DEFAULTS: LocalPrefs = {
   doctor: '',
   clinic: '',
+  clinicWhatsApp: '',
   defaultSpecialty: null,
   defaultFormats: ['pptx'],
   recentSpecialties: [],
@@ -77,6 +79,7 @@ export function cleanPref<K extends PrefKey>(key: K, value: unknown): Prefs[K] |
   let v = value;
   if (key === 'doctor' && typeof v === 'string') v = v.trim().slice(0, PREF_DOCTOR_MAX).trim();
   else if (key === 'clinic' && typeof v === 'string') v = v.trim().slice(0, PREF_CLINIC_MAX).trim();
+  else if (key === 'clinicWhatsApp' && typeof v === 'string') v = cleanWhatsAppNumber(v);
   else if (key === 'recentSpecialties' && Array.isArray(v)) v = v.slice(0, PREF_RECENT_SPECIALTIES_MAX);
   else if (key === 'defaultFormats' && Array.isArray(v)) v = [...new Set(v)];
   // Same list in the same order everywhere, so "all three" is always the very same value (the default is never mistaken for a choice).

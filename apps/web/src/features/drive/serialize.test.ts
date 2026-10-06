@@ -95,6 +95,37 @@ describe('parseCaseBackup and the treatment journey', () => {
   });
 });
 
+describe('parseCaseBackup and the patient page', () => {
+  const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+  const good = () => roundTrip(caseBackupFile(makeCase('c1'), [makePhoto('c1', 0)], 1)) as { case: Record<string, unknown> };
+  const page = { id: 'AAAAAAAAAAAAAAAA', key: KEY, lang: 'ar', photoIds: ['p'], showName: false, say: { 'f:x': 'Mine' }, createdAt: 1, updatedAt: 2, hash: 'h' };
+  const withPage = (value: unknown) => {
+    const f = good();
+    f.case.patientPage = value;
+    return f;
+  };
+
+  it('a case without a page is read as before, and one with a good page keeps it', () => {
+    const none = parseCaseBackup(good());
+    expect(none.ok && 'patientPage' in none.file.case).toBe(false);
+    const parsed = parseCaseBackup(withPage(page));
+    expect(parsed.ok && parsed.file.case.patientPage).toEqual(page);
+  });
+
+  it('a damaged page is dropped (never half read), the case still opens', () => {
+    for (const bad of ['x', 5, [], null, { ...page, id: 'nope' }, { ...page, key: 'short' }]) {
+      const parsed = parseCaseBackup(withPage(bad));
+      expect(parsed.ok).toBe(true);
+      expect(parsed.ok && 'patientPage' in parsed.file.case).toBe(false);
+    }
+  });
+
+  it('repairs the small things around a good id and key', () => {
+    const parsed = parseCaseBackup(withPage({ ...page, lang: 'xx', say: { 'f:a': 5, 'f:b': ' ok ' }, photoIds: 'no' }));
+    expect(parsed.ok && parsed.file.case.patientPage).toMatchObject({ lang: 'ar', say: { 'f:b': 'ok' }, photoIds: [] });
+  });
+});
+
 describe('parseLibraryBackup', () => {
   it('reads the library file; missing parts become empty; rows that are not objects are dropped', () => {
     const lib = parseLibraryBackup(roundTrip(libraryBackupFile({ learned: [], pairs: [], corrections: [], templates: [], kv: [{ key: 'a', value: 1 }] }, 1)));
