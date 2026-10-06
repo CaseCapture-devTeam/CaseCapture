@@ -4,7 +4,7 @@ import type { CaseJourney, CaseRecord } from '@/domain/types';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import {
   addStage, addStepPhoto, carryRename, cycleMark, deriveJourney, hasStepPhotos, isEmptyJourney, journeyForCopy, journeyForNewSpecialty, markKey, parseJourney,
-  pruneMarks, remapStepPhotos, removeStage, removeStepPhoto, setAddedSteps, setStepPhotoRole, setStepPhotos, stepOfPhoto, stepPhotosOf, unlinkedBucketPhotos, writeJourney,
+  pruneMarks, remapStepPhotos, removeStage, removeStepPhoto, setAddedSteps, setStepPhotoRole, setStepPhotos, stepOfPhoto, stepPhotosOf, unlinkedBucketPhotos, unlinkPhoto, writeJourney,
 } from './journey';
 
 const sp = BUILT_IN_SPECIALTIES.ortho!;
