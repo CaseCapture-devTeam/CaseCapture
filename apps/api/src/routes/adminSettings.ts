@@ -3,6 +3,7 @@ import type { ZodType } from 'zod';
 import {
   SETTINGS_GROUPS,
   engagementSettingsPutSchema,
+  globalFeaturesPutSchema,
   orderSchema,
   packCreateSchema,
   packPatchSchema,
@@ -61,8 +62,10 @@ export function createAdminSettingsRoutes(deps: AppDeps): Hono {
   app.put('/admin/settings/:group', perm('settings.edit'), async (c) => {
     const group = c.req.param('group');
     if (!isGroup(group)) throw new ApiError(404, 'not_found', 'Settings group not found.');
-    // The engagement group also accepts a body without `streak` / `weeklyGoal`, and the rules group one without `pulseEveryMs` or `patientPagesMax` (an older console tab): the stored values are kept (see prepareSettingsWrite).
-    const input = await parseJsonBody(c, (group === 'engagement' ? engagementSettingsPutSchema : group === 'rules' ? rulesSettingsPutSchema : settingsGroupSchemas[group]) as ZodType<unknown>);
+    // Some groups also accept a body without the keys added later (an older console tab does not know them): the stored values are kept (see prepareSettingsWrite).
+    // engagement: `streak` / `weeklyGoal`; rules: `pulseEveryMs` / `patientPagesMax`; features: `journey` / `patientPage` / `teams`.
+    const putSchema = group === 'engagement' ? engagementSettingsPutSchema : group === 'rules' ? rulesSettingsPutSchema : group === 'features' ? globalFeaturesPutSchema : settingsGroupSchemas[group];
+    const input = await parseJsonBody(c, putSchema as ZodType<unknown>);
     await updateSettingsGroup(deps, ctxOf(c), group, input);
     return c.json(await getSettingsResponse(db));
   });

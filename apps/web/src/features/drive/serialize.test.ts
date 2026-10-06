@@ -59,6 +59,42 @@ describe('parseCaseBackup', () => {
   });
 });
 
+describe('parseCaseBackup and the treatment journey', () => {
+  const good = () => roundTrip(caseBackupFile(makeCase('c1'), [makePhoto('c1', 0)], 1)) as { case: Record<string, unknown> };
+  const withJourney = (journey: unknown) => {
+    const f = good();
+    f.case.journey = journey;
+    return f;
+  };
+
+  it('a case without a journey is read as before, and one with a good journey keeps it', () => {
+    const none = parseCaseBackup(good());
+    expect(none.ok && 'journey' in none.file.case).toBe(false);
+    const j = { v: 1, marks: { 'p:0|a': { s: 'done', at: 5 } }, nextVisit: '2026-12-01' };
+    const parsed = parseCaseBackup(withJourney(j));
+    expect(parsed.ok && parsed.file.case.journey).toEqual(j);
+  });
+
+  it('a malformed journey is dropped, the case still opens', () => {
+    for (const bad of ['x', 5, [], null, { v: 2, marks: {} }, { marks: {} }]) {
+      const parsed = parseCaseBackup(withJourney(bad));
+      expect(parsed.ok).toBe(true);
+      expect(parsed.ok && 'journey' in parsed.file.case).toBe(false);
+    }
+  });
+
+  it('a journey with some damaged parts keeps the good parts', () => {
+    const parsed = parseCaseBackup(withJourney({ v: 1, marks: { 'p:0|a': { s: 'maybe' }, 'p:0|b': { s: 'skipped' } }, added: 'nope', nextVisit: 'soon' }));
+    expect(parsed.ok && parsed.file.case.journey).toEqual({ v: 1, marks: { 'p:0|b': { s: 'skipped' } } });
+  });
+
+  it('a case file writes the journey out and reads it back the same', () => {
+    const c = { ...makeCase('c1'), journey: { v: 1 as const, stages: { 'p:0': { owner: 'Dr Sara' } } } };
+    const back = parseCaseBackup(roundTrip(caseBackupFile(c, [], 1)));
+    expect(back.ok && back.file.case.journey).toEqual({ v: 1, stages: { 'p:0': { owner: 'Dr Sara' } } });
+  });
+});
+
 describe('parseLibraryBackup', () => {
   it('reads the library file; missing parts become empty; rows that are not objects are dropped', () => {
     const lib = parseLibraryBackup(roundTrip(libraryBackupFile({ learned: [], pairs: [], corrections: [], templates: [], kv: [{ key: 'a', value: 1 }] }, 1)));

@@ -95,3 +95,18 @@ describe('the planning tooth chart does not belong to the clinical step', () => 
     expect(plan.done(c, [])).toBe(true);
   });
 });
+
+describe('the treatment steps step counts as filled in', () => {
+  const stepsStep = () => stepsFor(getSpecialty('ortho')).find((s) => s.id === 'steps')!;
+  it('with chips in a phase, or with steps only in a stage the dentist added', () => {
+    const c = blankCase(getSpecialty('ortho'));
+    expect(stepsStep().done(c, [])).toBe(false);
+    c.journey = { v: 1, added: [{ id: 'x:a', specialty: 'implant', title: 'Implant', steps: [] }] };
+    expect(stepsStep().done(c, [])).toBe(false);
+    c.journey = { v: 1, added: [{ id: 'x:a', specialty: 'implant', title: 'Implant', steps: [{ text: 'Place implant', hl: false }] }] };
+    expect(stepsStep().done(c, [])).toBe(true);
+    c.journey = undefined;
+    c.steps = { '0': [{ text: 'Debond', hl: false }] };
+    expect(stepsStep().done(c, [])).toBe(true);
+  });
+});

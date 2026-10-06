@@ -1,6 +1,7 @@
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { STASH_PREFIX } from '@/features/drive/bookkeeping';
 import { db } from '@/storage/db';
+import { isEmptyJourney } from '@/features/cases/journey';
 import type { GeneratedFile } from './generate';
 import type { StoryFile } from './stories/makeStories';
 
@@ -119,6 +120,8 @@ export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = []
     slides: c.slides,
     references: c.references,
     specialty: c.specialty,
+    // Only when the case has one: a case without a journey gets exactly the fingerprint it always had (its old files are not 'old' because of a new field).
+    ...(c.journey && !isEmptyJourney(c.journey) ? { journey: c.journey } : {}),
   };
   const pics = photos
     // Not the picture's size or its "pending" flag: finishing the download of a Google Drive photo changes those without being an edit.

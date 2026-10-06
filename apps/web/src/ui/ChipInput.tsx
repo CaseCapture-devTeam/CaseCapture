@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Check, Plus, X, Pin, EyeOff, Sparkles, Pencil } from 'lucide-react';
+import { Check, Circle, CircleSlash, Plus, X, Pin, EyeOff, Sparkles, Pencil } from 'lucide-react';
 import { useLearning, useSuggestions, type RankOpts } from '@/features/learning/engine';
 import { eqi, splitChipText } from '@/lib/text';
 import { isCoarsePointer } from '@/lib/hooks';
@@ -24,6 +24,9 @@ export interface ChipValue {
   text: string;
   hl?: boolean;
 }
+
+/** The state of a chip that is a step of a treatment journey. */
+export type ChipStatus = 'planned' | 'done' | 'skipped';
 
 interface Props {
   /** Learning field key, e.g. "ortho|problem.0". */
@@ -56,9 +59,16 @@ interface Props {
   reorderable?: boolean;
   /** Each picked chip gets a pencil button that turns it into a text field. */
   editable?: boolean;
+  /**
+   * Treatment-journey steps: the status of a chip. With BOTH `statusOf` and `onStatus` every picked chip gets a leading status button (a ring for planned,
+   * a check for done, a slashed circle for skipped; a tap calls `onStatus` with the chip's text, the caller decides what comes next). Without them
+   * the component is exactly what it always was.
+   */
+  statusOf?: (text: string) => ChipStatus;
+  onStatus?: (text: string) => void;
 }
 
-export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipTone, reorderable, editable }: Props) {
+export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipTone, reorderable, editable, statusOf, onStatus }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -277,10 +287,13 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
             const label = toggleLabel ?? t('chips.highlight');
             const isEditing = editing?.i === i;
             const lifted = drag?.from === i;
+            const status = statusOf && onStatus ? statusOf(v.text) : undefined;
             const body = (
               <>
                 {renderChipExtra?.(v, i)}
-                <span className="py-1 text-start">{v.text}</span>
+                <span className={cx('py-1 text-start', status === 'skipped' && 'line-through')}>{v.text}</span>
+                {/* A strike-through is only visual: say it in words too. */}
+                {status === 'skipped' && <span className="sr-only">{t('journey.chipSkippedWord')}</span>}
               </>
             );
             return (
@@ -291,7 +304,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                   onClickCapture={onClickCapture}
                   onContextMenu={reorderable ? onContextMenu : undefined}
                   className={cx(
-                    chipCls(v, flag),
+                    chipCls(v, flag, status),
                     reorderable && 'touch-pan-y select-none [-webkit-touch-callout:none]',
                     isEditing && (dupErr ? 'ring-2 ring-danger' : 'ring-2 ring-ink/40'),
                     lifted && 'opacity-0',
@@ -325,6 +338,20 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                     />
                   ) : (
                     <>
+                      {status && onStatus && (
+                        <button
+                          type="button"
+                          data-chip-action
+                          data-chip-status={status}
+                          aria-pressed={status === 'done' ? true : status === 'skipped' ? 'mixed' : false}
+                          aria-label={`${t(`journey.chip.${status}`)} · ${v.text}`}
+                          title={t(`journey.chip.${status}`)}
+                          onClick={() => onStatus(v.text)}
+                          className="ms-0.5 grid size-7 shrink-0 place-items-center rounded-full hover:bg-black/10 pointer-coarse:size-11"
+                        >
+                          {status === 'done' ? <Check className="size-4 text-ok" aria-hidden /> : status === 'skipped' ? <CircleSlash className="size-4" aria-hidden /> : <Circle className="size-4" aria-hidden />}
+                        </button>
+                      )}
                       {toggle ? (
                         <button
                           type="button"
@@ -333,7 +360,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                           aria-keyshortcuts={reorderable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
                           title={label}
                           onClick={() => toggle(i)}
-                          className="inline-flex min-h-[inherit] cursor-pointer items-center gap-1 rounded-s-full ps-3 pe-1"
+                          className={cx('inline-flex min-h-[inherit] cursor-pointer items-center gap-1 pe-1', status ? 'ps-1' : 'rounded-s-full ps-3')}
                         >
                           {body}
                         </button>
@@ -342,7 +369,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                           data-chip-main
                           tabIndex={reorderable ? 0 : undefined}
                           aria-keyshortcuts={reorderable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
-                          className="inline-flex items-center gap-1 ps-3 pe-1"
+                          className={cx('inline-flex items-center gap-1 pe-1', status ? 'ps-1' : 'ps-3')}
                         >
                           {body}
                         </span>
@@ -526,11 +553,18 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   );
 }
 
-function chipCls(v: ChipValue, flag: boolean) {
+function chipCls(v: ChipValue, flag: boolean, status?: ChipStatus) {
   return cx(
     'group inline-flex min-h-9 items-center rounded-full border text-[13.5px] font-semibold pointer-coarse:min-h-11',
     'transition-[background-color,border-color,color] duration-150',
-    v.hl ? 'border-transparent bg-hl text-hl-text' : flag ? 'border-danger/30 bg-danger-soft text-danger' : 'border-transparent bg-accent text-on-accent',
+    // A settled step (done or skipped) looks quiet: muted text on a plain surface, the highlight kept as a soft tint. The check, the strike-through and the words keep it readable without colour.
+    status === 'done' || status === 'skipped'
+      ? cx('border-line text-ink-2', v.hl ? 'bg-hl/40' : 'bg-surface-2')
+      : v.hl
+        ? 'border-transparent bg-hl text-hl-text'
+        : flag
+          ? 'border-danger/30 bg-danger-soft text-danger'
+          : 'border-transparent bg-accent text-on-accent',
   );
 }
 

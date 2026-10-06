@@ -9,6 +9,7 @@ import { BrandLogo } from '@/ui/BrandLogo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { useNewCase, createCase } from '@/features/cases/newCase';
 import { CaseCard } from '@/features/cases/CaseCard';
+import { useJourneyView } from '@/features/cases/useJourneyView';
 import { CaseCardSkeleton } from '@/features/cases/CaseCardSkeleton';
 import { useCaseActions } from '@/features/cases/useCaseActions';
 import { getSpecialty, useSettings } from '@/app/stores';
@@ -92,6 +93,8 @@ export function Dashboard() {
   const welcome = useWelcomeBack(data ? data.cases.length : null);
   const restore = useDrive((s) => s.restore);
   const last = cases[0];
+  // The case to continue says what its next step is (only when its journey is on and has a step left).
+  const lastNext = useJourneyView(last)?.next ?? null;
   // What the Home box's smart line needs to know about the dentist's own work, from the list above (no second database query);
   // null while that list is still loading, so the line waits instead of flashing the wrong sentence.
   const work = useMemo(() => (data ? workFromCases(cases) : null), [data, cases]);
@@ -205,6 +208,7 @@ export function Dashboard() {
                     <p className="text-[13.5px] text-white">
                       {ar ? getSpecialty(last.specialty).nameAr : getSpecialty(last.specialty).name} · {last.casetype} · {rel(last.updatedAt)}
                     </p>
+                    {lastNext && <p data-journey-next className="mt-1 truncate text-[13.5px] font-semibold text-white">{t('journey.next', { step: lastNext.text })}</p>}
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-2 self-start rounded-full bg-white/10 px-4 py-2 text-[14px] font-semibold transition-colors group-hover:bg-white/15">

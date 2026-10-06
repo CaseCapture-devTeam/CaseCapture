@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, ChevronDown, ImageUp, Info, Plus, Trash2, X } from 'lucide-react';
-import { TOPUP_AMOUNTS_MAX, type CreditsTier, type EngagementSettings, type GlobalFeatures, type LegalInput, type LicenceFormat, type SettingsResponse } from '@casecapture/shared';
+import { DEFAULT_GLOBAL_FEATURES, TOPUP_AMOUNTS_MAX, type CreditsTier, type EngagementSettings, type GlobalFeatures, type LegalInput, type LicenceFormat, type SettingsResponse } from '@casecapture/shared';
 import { Button, Card, Checkbox, Field, IconButton, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { Markdown } from '@/features/legal/markdown';
@@ -301,7 +301,7 @@ export function TrialGroup({ settings, onSaved, canEdit }: GroupProps) {
 
 /* ------------------------------ Features ------------------------------ */
 
-const FEATURE_KEYS: (keyof GlobalFeatures)[] = ['ocr', 'htmlExport', 'templates', 'backup', 'driveBackup'];
+const FEATURE_KEYS: (keyof GlobalFeatures)[] = ['ocr', 'htmlExport', 'templates', 'backup', 'driveBackup', 'journey', 'patientPage', 'teams'];
 
 export function FeaturesGroup({ settings, onSaved, canEdit }: GroupProps) {
   const { t } = useTranslation();
@@ -311,7 +311,8 @@ export function FeaturesGroup({ settings, onSaved, canEdit }: GroupProps) {
     return res.features;
   }, t('console.settings.saved'));
   const { draft, setDraft } = form;
-  const off = FEATURE_KEYS.filter((k) => !draft[k]);
+  // Only a switch that is on by default and was turned off is worth a warning (team cases start off and stay off until they are ready).
+  const off = FEATURE_KEYS.filter((k) => DEFAULT_GLOBAL_FEATURES[k] && !draft[k]);
   return (
     <div className="flex flex-col gap-5">
       <ViewOnly show={!canEdit} />

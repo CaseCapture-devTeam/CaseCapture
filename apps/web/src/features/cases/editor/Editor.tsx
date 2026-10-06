@@ -20,6 +20,8 @@ import { PhotosStep } from './PhotosStep';
 import { PatientStep } from './PatientStep';
 import { FindingsStep } from './FindingsStep';
 import { ColumnsStep } from './ColumnsStep';
+import { JourneyStep } from './JourneyStep';
+import { useGlobalFeatures } from '@/features/appconfig/store';
 import { PlanStep } from './PlanStep';
 import { JustifyStep } from './JustifyStep';
 import { NotesStep } from './NotesStep';
@@ -39,6 +41,9 @@ export default function Editor() {
   // From 640px up everything fits in one row; on a phone the secondary controls move to a second compact row.
   const roomy = useMediaQuery('(min-width: 640px)');
   const keyboardOpen = useKeyboardOpen();
+  // The owner can switch the treatment journey off for everyone: the step is then today's plain list of phases, under its old name.
+  const journeyOn = useGlobalFeatures().journey;
+  const stepName = (sid: StepId) => (sid === 'steps' && journeyOn ? t('journey.stepName') : t(`steps.${sid}`));
 
   useEffect(() => {
     void open(id);
@@ -120,7 +125,7 @@ export default function Editor() {
     problem: <ColumnsStep kind="problem" />,
     plan: <PlanStep />,
     justify: <JustifyStep />,
-    steps: <ColumnsStep kind="steps" />,
+    steps: journeyOn ? <JourneyStep /> : <ColumnsStep kind="steps" />,
     clinical: (
       <Suspense fallback={<div className="grid min-h-40 place-items-center"><div className="size-6 animate-spin rounded-full border-2 border-line border-t-accent" /></div>}>
         <ClinicalStep />
@@ -216,7 +221,7 @@ export default function Editor() {
                       >
                         {done ? <Check className="size-4" /> : i + 1}
                       </span>
-                      <span className="flex-1 truncate">{t(`steps.${s.id}`)}</span>
+                      <span className="flex-1 truncate">{stepName(s.id)}</span>
                       <s.icon className={cx('size-4 shrink-0', on ? 'text-accent-text' : 'text-ink-3')} />
                     </button>
                   </li>
@@ -247,7 +252,7 @@ export default function Editor() {
                     )}
                   >
                     {done && !on ? <Check className="size-3.5" /> : <s.icon className="size-3.5" />}
-                    {t(`steps.${s.id}`)}
+                    {stepName(s.id)}
                   </button>
                 );
               })}
@@ -257,7 +262,7 @@ export default function Editor() {
           <div className="flex min-h-0 flex-1">
             <div ref={scroller} className="scroll-thin relative min-w-0 flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:auto]">
               <h1 className="sr-only">
-                {c.patient.name || t('editor.untitled')} — {t(`steps.${current}`)}
+                {c.patient.name || t('editor.untitled')} — {stepName(current)}
               </h1>
               <PendingPhotosNotice />
               {current !== 'photos' && current !== 'export' && <PhotoStrip />}
@@ -274,11 +279,11 @@ export default function Editor() {
                   {/* Desktop footer navigation */}
                   <div className="mt-10 hidden items-center justify-between border-t border-line pt-5 lg:flex">
                     <Button variant="ghost" icon={<ChevronLeft className="size-4 rtl:rotate-180" />} disabled={idx <= 0} onClick={() => move(-1)}>
-                      {idx > 0 ? t(`steps.${steps[idx - 1].id}`) : t('common.back')}
+                      {idx > 0 ? stepName(steps[idx - 1].id) : t('common.back')}
                     </Button>
                     {idx < steps.length - 1 && (
                       <Button variant="primary" onClick={() => move(1)}>
-                        {t(`steps.${steps[idx + 1].id}`)}
+                        {stepName(steps[idx + 1].id)}
                         <ChevronRight className="size-4 rtl:rotate-180" />
                       </Button>
                     )}

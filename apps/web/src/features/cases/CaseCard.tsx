@@ -13,6 +13,8 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 import { Menu, type MenuItem } from '@/ui/overlays';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { getSpecialty } from '@/app/stores';
+import { JourneyProgress } from './JourneyProgress';
+import { useJourneyView } from './useJourneyView';
 
 export const STATUS_TONE = { draft: 'neutral', active: 'accent', completed: 'ok', archived: 'neutral' } as const;
 
@@ -93,6 +95,8 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
   const templatesOn = features.templates;
   const shareOn = features.htmlExport;
   const [menuOpen, setMenuOpen] = useState(false);
+  const journey = useJourneyView(c, true);
+  const progress = !!journey?.started && journey.total > 0;
   return (
     <article
       // Long-press (touch) or right-click opens OUR menu instead of the browser's link/image menu.
@@ -138,7 +142,9 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
             </div>
           </div>
           {c.patient.cc && <p className="line-clamp-2 text-[13px] italic leading-snug text-ink-2">“{c.patient.cc}”</p>}
-          <div className="mt-auto flex items-center justify-between pt-1 text-[12px] text-ink-3">
+          {/* A case that uses the treatment journey shows how far it is, just above the footer; every other card is unchanged. */}
+          {progress && <JourneyProgress view={journey} className="mt-auto pt-1" />}
+          <div className={cx('flex items-center justify-between text-[12px] text-ink-3', progress ? 'pt-0.5' : 'mt-auto pt-1')}>
             <span className="tnum">{rel(c.updatedAt)}</span>
             <span className="inline-flex items-center gap-1 tnum">
               <ImageIcon className="size-3.5" />
@@ -186,6 +192,7 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
   const templatesOn = features.templates;
   const shareOn = features.htmlExport;
   const [menuOpen, setMenuOpen] = useState(false);
+  const journey = useJourneyView(c, true);
   return (
     <div
       onContextMenu={(e) => {
@@ -208,6 +215,7 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
             {c.patient.cc ? ` · “${c.patient.cc}”` : ''}
           </div>
         </div>
+        <JourneyProgress view={journey} wide={false} className="hidden shrink-0 sm:flex" />
         <Badge tone={STATUS_TONE[c.status]} className="hidden sm:inline-flex">
           {t(`status.${c.status}`)}
         </Badge>

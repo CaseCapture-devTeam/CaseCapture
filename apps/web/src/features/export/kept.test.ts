@@ -218,6 +218,26 @@ describe('"made before your last changes"', () => {
     expect(fingerprintOf(c, photos.map((p, i) => (i === 0 ? { ...p, category: 'unused' } : p)))).not.toBe(before);
   });
 
+  it('a case without a journey keeps exactly the fingerprint it had, and a journey that holds nothing changes nothing', () => {
+    const { c, photos } = fixtureCase('endo');
+    const before = fingerprintOf(c, photos);
+    const { journey: _none, ...plain } = c as typeof c & { journey?: unknown };
+    expect(fingerprintOf(plain as typeof c, photos)).toBe(before);
+    expect(fingerprintOf({ ...c, journey: undefined }, photos)).toBe(before);
+    expect(fingerprintOf({ ...c, journey: { v: 1 } }, photos)).toBe(before);
+    expect(fingerprintOf({ ...c, journey: { v: 1, marks: {}, added: [] } }, photos)).toBe(before);
+  });
+
+  it('changes when a step is marked, an owner is typed or a stage is added', () => {
+    const { c, photos } = fixtureCase('endo');
+    const before = fingerprintOf(c, photos);
+    const marked = { ...c, journey: { v: 1 as const, marks: { 'p:0|x': { s: 'done' as const, at: 5 } } } };
+    expect(fingerprintOf(marked, photos)).not.toBe(before);
+    expect(fingerprintOf({ ...c, journey: { v: 1 as const, stages: { 'p:0': { owner: 'Dr Sara' } } } }, photos)).not.toBe(before);
+    expect(fingerprintOf({ ...c, journey: { v: 1 as const, added: [{ id: 'x:1', specialty: 'implant', title: 'Implant', steps: [] }] } }, photos)).not.toBe(before);
+    expect(fingerprintOf({ ...marked, journey: { v: 1 as const, marks: { 'p:0|x': { s: 'skipped' as const } } } }, photos)).not.toBe(fingerprintOf(marked, photos));
+  });
+
   it('does not change when a Google Drive photo only finishes downloading (bigger picture, no longer pending)', () => {
     const { c, photos } = fixtureCase('endo');
     const placeholder = photos.map((p) => ({ ...p, pending: true, blob: new Blob(['t']) }));

@@ -57,6 +57,17 @@ describe('mergeCase', () => {
     expect(mergeCase(device, caseRec({ updatedAt: 9, charge: charge(3, 100) }))!.charge).toEqual(charge(3, 100));
     expect(mergeCase(device, caseRec({ updatedAt: 9, charge: null }))!.charge).toEqual(charge(2, 500));
   });
+  it('the treatment journey travels with the winning copy (whole record, newest wins), and an older copy without one does not erase it', () => {
+    const journey = { v: 1 as const, marks: { 'p:0|a': { s: 'done' as const, at: 5 } }, stages: { 'p:0': { owner: 'Dr Sara' } }, added: [{ id: 'x:1', specialty: 'implant', title: 'Implant', steps: [] }] };
+    const device = caseRec({ updatedAt: 100 });
+    expect(mergeCase(device, caseRec({ updatedAt: 200, journey }))!.journey).toEqual(journey);
+    expect(mergeCase(caseRec({ updatedAt: 100, journey }), caseRec({ updatedAt: 50 }))).toBeNull();
+    // the newer copy has none (the dentist cleared everything): that is the newer truth
+    expect(mergeCase(caseRec({ updatedAt: 100, journey }), caseRec({ updatedAt: 200 }))!.journey).toBeUndefined();
+    // a field this version does not know about survives as well
+    const future = { ...caseRec({ updatedAt: 300 }), somethingNew: 1 } as unknown as CaseRecord;
+    expect((mergeCase(device, future) as unknown as { somethingNew: number }).somethingNew).toBe(1);
+  });
   it('does not change the object it was given', () => {
     const inc = caseRec();
     delete (inc as Partial<CaseRecord>).syncId;
