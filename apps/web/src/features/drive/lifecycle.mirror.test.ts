@@ -8,17 +8,22 @@ import { AUTH_KEY, type DriveAuthRecord } from './auth';
 import { REPORTED_KEY } from './account';
 import { afterDriveConnected, disconnectDrive, startDrive, stopDrive } from './lifecycle';
 import { readOffer } from './offer';
+import { useDrive } from './store';
 
 /** The account-mirror parts of the Drive lifecycle: a confirmed restore after "Your cases are in your Google Drive", and what the account is told. */
 
-const engines = vi.hoisted(() => ({ made: [] as { start: () => void; stop: () => void; runNow: ReturnType<typeof vi.fn>; restoreNow: ReturnType<typeof vi.fn> }[] }));
+const engines = vi.hoisted(() => ({
+  made: [] as { start: () => void; stop: () => void; runNow: ReturnType<typeof vi.fn>; restoreNow: ReturnType<typeof vi.fn> }[],
+  /** What a restore does when the engine is asked for one (a test can hold it open, or make it fail). */
+  restore: async (): Promise<void> => undefined,
+}));
 vi.mock('./engine', () => ({
   createDriveEngine: () => {
     const e = {
       start: vi.fn(),
       stop: vi.fn(),
       runNow: vi.fn(async () => undefined),
-      restoreNow: vi.fn(async () => undefined),
+      restoreNow: vi.fn(() => engines.restore()),
       runPass: vi.fn(async () => undefined),
       checkRestore: vi.fn(async () => undefined),
       declineOffer: vi.fn(),
@@ -46,6 +51,7 @@ beforeEach(async () => {
   userId = `drive-mirror-life-${++n}`;
   await openUserDb(userId);
   engines.made.length = 0;
+  engines.restore = async () => undefined;
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
   useSession.setState({ licence, online: true, user: { id: userId, driveConnectedAt: null, driveAccountHint: null } as never, status: 'signedIn' });
   useAppConfig.setState({ config: { driveClientId: 'client-1', globalFeatures: { ...DEFAULT_GLOBAL_FEATURES, driveBackup: true } } as never });
@@ -107,6 +113,73 @@ describe('connecting from "Your cases are in your Google Drive"', () => {
     startDrive(userId);
     await settle();
     expect(engines.made.at(-1)!.restoreNow).not.toHaveBeenCalled();
+  });
+});
+
+describe('"a confirmed restore is pending" (what Home reads to say "Bringing your cases")', () => {
+  const held = () => {
+    let release: () => void = () => undefined;
+    engines.restore = () => new Promise<void>((r) => (release = r));
+    return () => release();
+  };
+
+  it('is true from the moment the dentist is back from Google until the restore has ended, then false', async () => {
+    const release = held();
+    startDrive(userId);
+    await settle();
+    expect(useDrive.getState().restoreWanted).toBe(false);
+    await db.kv.put({ key: AUTH_KEY, value: record() });
+    await afterDriveConnected('cases@example.com', { restore: true });
+    expect(useDrive.getState().restoreWanted).toBe(true);
+    await settle();
+    expect(useDrive.getState().restoreWanted).toBe(true); // the restore is still running
+    release();
+    await settle();
+    expect(useDrive.getState().restoreWanted).toBe(false);
+  });
+
+  it('is false again even when the restore fails (offline, Google trouble), so Home never waits for ever', async () => {
+    engines.restore = async () => {
+      throw new Error('offline');
+    };
+    startDrive(userId);
+    await settle();
+    await db.kv.put({ key: AUTH_KEY, value: record() });
+    await afterDriveConnected('cases@example.com', { restore: true });
+    await settle();
+    expect(useDrive.getState().restoreWanted).toBe(false);
+  });
+
+  it('is never set by an ordinary connect', async () => {
+    startDrive(userId);
+    await settle();
+    await db.kv.put({ key: AUTH_KEY, value: record() });
+    await afterDriveConnected('cases@example.com');
+    expect(useDrive.getState().restoreWanted).toBe(false);
+  });
+
+  it('survives the start of the backup when the return page finished first, and ends with the restore', async () => {
+    const release = held();
+    await db.kv.put({ key: AUTH_KEY, value: record() });
+    await afterDriveConnected('cases@example.com', { restore: true });
+    expect(useDrive.getState().restoreWanted).toBe(true);
+    startDrive(userId);
+    expect(useDrive.getState().restoreWanted).toBe(true); // the start resets the store, but not this wish
+    await settle();
+    expect(useDrive.getState().restoreWanted).toBe(true);
+    release();
+    await settle();
+    expect(useDrive.getState().restoreWanted).toBe(false);
+  });
+
+  it('is forgotten when the dentist leaves, or when there turns out to be no connection', async () => {
+    held();
+    await afterDriveConnected('cases@example.com', { restore: true });
+    startDrive(userId); // no saved connection: nothing can be restored
+    await settle();
+    expect(useDrive.getState().restoreWanted).toBe(false);
+    stopDrive();
+    expect(useDrive.getState().restoreWanted).toBe(false);
   });
 });
 

@@ -208,6 +208,32 @@ describe('/oauth/drive: the Google account of the cases', () => {
     await render();
     expect(afterDriveConnected).toHaveBeenCalledTimes(1);
   });
+  it('coming back from "Connect Google Drive" on a new device says the cases are on their way, not that they are being backed up', async () => {
+    accountWithHint();
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/', email: 'cases@example.com', intent: 'mirror' });
+    await render();
+    expect(afterDriveConnected).toHaveBeenCalledWith('cases@example.com', { restore: true });
+    expect(toast).toHaveBeenCalledWith('Google Drive is connected. Bringing your cases…', { tone: 'ok' });
+    expect(toast).not.toHaveBeenCalledWith('Google Drive is connected. Your cases are being backed up.', expect.anything());
+  });
+
+  it('says that in Arabic too', async () => {
+    await i18n.changeLanguage('ar');
+    accountWithHint();
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/', email: 'cases@example.com', intent: 'mirror' });
+    await render();
+    expect(toast).toHaveBeenCalledWith('تم ربط جوجل درايف. جارٍ جلب حالاتك…', { tone: 'ok' });
+  });
+
+  it('keeping a different Google account (nothing is restored) keeps the ordinary wording', async () => {
+    accountWithHint();
+    completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/', email: 'other@gmail.com', intent: 'mirror' });
+    await render();
+    await act(async () => button('Keep other@gmail.com').click());
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(toast).toHaveBeenCalledWith('Google Drive is connected. Your cases are being backed up.', { tone: 'ok' });
+  });
+
   it('counts drive_connect once when an ordinary connection finishes (and not drive_mirror_join)', async () => {
     completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/settings/data', email: 'dr@example.com', intent: null });
     await render();

@@ -121,3 +121,45 @@ describe('SyncIndicator and Google Drive', () => {
     expect(i18n.t('drive.indicatorFull')).toMatch(/[؀-ۿ]/);
   });
 });
+
+describe('SyncIndicator while cases are brought in from Google Drive', () => {
+  const pill = () => host!.querySelector('button')!;
+  const label = () => pill().querySelector('span')!.textContent;
+
+  it('counts as syncing, with its own words and the progress', async () => {
+    setup('restoring', { restore: { done: 3, total: 12 } });
+    await render();
+    expect(label()).toBe('Bringing your cases 3/12');
+    expect(pill().getAttribute('aria-label')).toContain('Bringing your cases 3/12');
+    // The popover line that already existed stays.
+    expect((await openPopover())?.textContent).toBe('Google Drive: restoring 3 of 12');
+  });
+
+  it('says "Bringing your cases…" before the total is known, and right after coming back from Google (before the engine reports)', async () => {
+    setup('restoring', { restore: null });
+    await render();
+    expect(label()).toBe('Bringing your cases…');
+    await act(async () => useDrive.setState({ status: 'idle', restore: null, restoreWanted: true }));
+    expect(label()).toBe('Bringing your cases…');
+    await act(async () => useDrive.setState({ restoreWanted: false }));
+    expect(label()).toBe('All synced');
+  });
+
+  it('says it in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    setup('restoring', { restore: { done: 3, total: 12 } });
+    await render();
+    expect(label()).toBe('جارٍ جلب حالاتك 3/12');
+  });
+
+  it('is not shown where Drive is not available, and a plain backup pass is still "Syncing"-free', async () => {
+    setup('restoring', { restore: { done: 3, total: 12 }, restoreWanted: true }, false);
+    await render();
+    expect(label()).toBe('All synced');
+    await act(async () => root!.unmount());
+    host!.remove();
+    setup('backing_up', { progress: { done: 1, total: 4 } });
+    await render();
+    expect(label()).toBe('All synced');
+  });
+});
