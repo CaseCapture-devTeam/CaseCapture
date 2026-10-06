@@ -21,7 +21,10 @@ const popover = () => $('[role="dialog"]');
 const choose = (name: string, within: ParentNode) => {
   click(button(name, within));
   const just = button(`Just ${name}`, within);
-  if (just) click(just);
+  if (just) {
+    click(just);
+    click(button('Back to the list', within)); // the picker stays on the level after a tap
+  }
 };
 
 beforeAll(async () => {
@@ -254,9 +257,13 @@ describe('tooth chart: branches of an option', () => {
     click(opt('caries', pop));
     expect($('nav', pop)!.textContent).toBe('Caries');
     expect(button('Just Caries', pop)).toBeTruthy();
-    click(opt('caries.deep', pop));
+    const deepChip = opt('caries.deep', pop);
+    click(deepChip);
     expect(latest!.teeth['16'].status).toEqual(['caries.deep']);
-    expect($('nav', pop)).toBeNull(); // back at the list
+    expect($('nav', pop)).toBeTruthy(); // the picker stays on the level
+    expect(opt('caries.deep', pop).getAttribute('aria-pressed')).toBe('true');
+    expect(opt('caries.deep', pop)).toBe(deepChip); // the very same chip: it was not rebuilt, so it keeps the keyboard focus
+    click(button('Back to the list', pop));
     expect(opt('caries', pop).textContent).toContain('deep');
     expect(opt('caries', pop).getAttribute('aria-pressed')).toBe('true');
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: caries · deep');
@@ -265,7 +272,34 @@ describe('tooth chart: branches of an option', () => {
     expect($$('li').some((li) => li.textContent === 'Caries · deep')).toBe(true);
   });
 
-  it('goes two levels down, and a kind replaces the root on that tooth (never both)', () => {
+  it('keeps the picker on its level so several kinds can be ticked, shows them all on the root chip, and an option never sits with its own ancestor', () => {
+    mount(<Harness />);
+    click(tooth('16'));
+    const pop = popover()!;
+    click(opt('caries', pop));
+    click(opt('caries.surface', pop));
+    click(opt('caries.surface.mesial', pop));
+    click(opt('caries.surface.distal', pop));
+    expect(latest!.teeth['16'].status).toEqual(['caries.surface.mesial', 'caries.surface.distal']);
+    expect($$('nav li', pop).map((li) => li.textContent)).toEqual(['Caries', 'By surface']); // still on the same level
+    expect(opt('caries.surface.mesial', pop).getAttribute('aria-pressed')).toBe('true');
+    expect(opt('caries.surface.distal', pop).getAttribute('aria-pressed')).toBe('true');
+    click(button('Back to the list', pop));
+    expect(opt('caries.surface', pop).textContent).toContain('mesial, distal');
+    click(button('Back to the list', pop));
+    expect(opt('caries', pop).textContent).toContain('by surface · mesial, by surface · distal');
+    expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: caries · by surface · mesial, caries · by surface · distal');
+    // the summary and the legend name both
+    expect($$('[data-status]').map((li) => li.dataset.status)).toEqual(['caries.surface.mesial', 'caries.surface.distal']);
+    // "Just caries" takes both kinds off; a kind takes the bare root off
+    click(opt('caries', pop));
+    click(button('Just Caries', pop));
+    expect(latest!.teeth['16'].status).toEqual(['caries']);
+    click(opt('caries.deep', pop));
+    expect(latest!.teeth['16'].status).toEqual(['caries.deep']);
+  });
+
+  it('goes two levels down, and a kind replaces the bare root on that tooth (never both)', () => {
     mount(<Harness initial={{ teeth: { 16: { status: ['caries', 'crown'] } } }} />);
     click(tooth('16'));
     const pop = popover()!;
@@ -313,6 +347,8 @@ describe('tooth chart: branches of an option', () => {
     click(opt('extraction', region));
     click(opt('extraction.surgical', region));
     click(opt('extraction.surgical.cyst', region));
+    click(button('Back to the list', region));
+    click(button('Back to the list', region));
     expect(Object.values(latest!.teeth).map((t) => t.status.join())).toEqual(['extraction.surgical.cyst', 'extraction.surgical.cyst', 'extraction.surgical.cyst']);
     expect(opt('extraction', region).getAttribute('aria-pressed')).toBe('true');
     expect(opt('extraction', region).textContent).toContain('surgical · with cyst');

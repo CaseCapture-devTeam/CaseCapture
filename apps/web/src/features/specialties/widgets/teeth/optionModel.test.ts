@@ -61,29 +61,58 @@ describe('branches', () => {
     expect(teethText(d, s[0])).toBe('17, 16');
   });
 
-  it('keeps one option per branch: choosing a child replaces its root, and the other way round', () => {
+  it('never holds an option together with its own ancestor or descendant: choosing a child replaces the bare root, and the other way round', () => {
     let d = applyStatus(empty(), ['16'], 'caries', true);
     d = applyStatus(d, ['16'], 'caries.deep', true);
     expect(d.teeth['16'].status).toEqual(['caries.deep']);
     d = applyStatus(d, ['16'], 'caries', true);
     expect(d.teeth['16'].status).toEqual(['caries']);
     d = applyStatus(d, ['16'], 'caries.surface.mesial', true);
-    d = applyStatus(d, ['16'], 'caries.dentine', true); // another branch of the same root replaces too
-    expect(d.teeth['16'].status).toEqual(['caries.dentine']);
+    expect(d.teeth['16'].status).toEqual(['caries.surface.mesial']);
+    // a level up replaces what is below it, a level down replaces what is above it
+    d = applyStatus(d, ['16'], 'caries.surface', true);
+    expect(d.teeth['16'].status).toEqual(['caries.surface']);
+    d = applyStatus(d, ['16'], 'caries.surface.distal', true);
+    expect(d.teeth['16'].status).toEqual(['caries.surface.distal']);
     // different roots live together, in tree order
     d = applyStatus(d, ['16'], 'crown.zirconia', true);
-    expect(d.teeth['16'].status).toEqual(['caries.dentine', 'crown.zirconia']);
+    expect(d.teeth['16'].status).toEqual(['caries.surface.distal', 'crown.zirconia']);
     // clearing removes only what is asked
-    expect(applyStatus(d, ['16'], 'caries.dentine', false).teeth['16'].status).toEqual(['crown.zirconia']);
+    expect(applyStatus(d, ['16'], 'caries.surface.distal', false).teeth['16'].status).toEqual(['crown.zirconia']);
     expect(applyStatus(d, ['16'], 'caries', false)).toBe(d); // the root is not held: nothing changes
   });
 
-  it('applies a branch to several teeth at once, replacing what each one held in that branch', () => {
+  it('lets siblings coexist on one tooth: mesial AND distal caries, composite AND class II', () => {
+    let d = applyStatus(empty(), ['16'], 'caries.surface.mesial', true);
+    d = applyStatus(d, ['16'], 'caries.surface.distal', true);
+    d = applyStatus(d, ['16'], 'caries.deep', true);
+    expect(d.teeth['16'].status).toEqual(['caries.deep', 'caries.surface.mesial', 'caries.surface.distal']);
+    let p = applyPlanItem(emptyPlan(), ['16'], 'restoration.composite', true);
+    p = applyPlanItem(p, ['16'], 'restoration.class.ii', true);
+    p = applyPlanItem(p, ['16'], 'implant.boneGraft', true);
+    p = applyPlanItem(p, ['16'], 'implant.sinusLift', true);
+    expect(p.teeth['16'].plan).toEqual(['restoration.composite', 'restoration.class.ii', 'implant.boneGraft', 'implant.sinusLift']);
+    // the root clears every kind below it, a kind clears the bare root
+    p = applyPlanItem(p, ['16'], 'implant', true);
+    expect(p.teeth['16'].plan).toEqual(['restoration.composite', 'restoration.class.ii', 'implant']);
+    p = applyPlanItem(p, ['16'], 'restoration.class', true); // a level up takes its kinds off, not the sibling "composite"
+    expect(p.teeth['16'].plan).toEqual(['restoration.composite', 'restoration.class', 'implant']);
+    p = applyPlanItem(p, ['16'], 'restoration.class.v', true);
+    expect(p.teeth['16'].plan).toEqual(['restoration.composite', 'restoration.class.v', 'implant']);
+    // one of two siblings can be taken off alone
+    expect(applyStatus(d, ['16'], 'caries.surface.mesial', false).teeth['16'].status).toEqual(['caries.deep', 'caries.surface.distal']);
+  });
+
+  it('applies a kind to several teeth at once: each tooth swaps only the options related to it and keeps its siblings', () => {
     let d = applyStatus(empty(), ['16'], 'extraction.simple', true);
+    d = applyStatus(d, ['26'], 'extraction.retainedRoot', true);
     d = applyStatus(d, ['16', '26', '99'], 'extraction.surgical.cyst', true);
-    expect(d.teeth['16'].status).toEqual(['extraction.surgical.cyst']);
-    expect(d.teeth['26'].status).toEqual(['extraction.surgical.cyst']);
+    expect(d.teeth['16'].status).toEqual(['extraction.simple', 'extraction.surgical.cyst']);
+    expect(d.teeth['26'].status).toEqual(['extraction.surgical.cyst', 'extraction.retainedRoot']);
     expect(d.teeth['99']).toBeUndefined();
+    d = applyStatus(d, ['16', '26'], 'extraction', true); // the root takes every kind off both
+    expect(d.teeth['16'].status).toEqual(['extraction']);
+    expect(d.teeth['26'].status).toEqual(['extraction']);
   });
 
   it('repairs a stored tooth that holds a root with its own branch (the deeper one stays)', () => {
@@ -215,6 +244,24 @@ describe('plan chips', () => {
     expect(s[0].hint).toEqual(['Extractions']); // ortho's row for extraction, though the chip is for a branch
     expect(s[0].from).toEqual(['extraction.surgical']);
     expect(s[1].hint).toEqual(['Additional dental TTT']);
+  });
+});
+
+describe('siblings on one tooth', () => {
+  it('give one plan chip per stored id, and each chip is remembered under its own full id', () => {
+    let p = applyPlanItem(emptyPlan(), ['18'], 'extraction.simple', true);
+    p = applyPlanItem(p, ['18', '28'], 'extraction.rootTip', true);
+    expect(p.teeth['18'].plan).toEqual(['extraction.simple', 'extraction.rootTip']);
+    const s = planSuggestions(p, 'FDI', 'en', 'ortho');
+    expect(s.map((x) => x.text)).toEqual(['Extraction · simple: 18', 'Extraction · root tip: 18, 28']);
+    expect(s.map((x) => x.from)).toEqual([['extraction.simple'], ['extraction.rootTip']]);
+    expect(s.every((x) => x.hint[0] === 'Extractions')).toBe(true);
+  });
+  it('are told by toothStory in tree order, and summarised once per id', () => {
+    const widgets = { teeth: { formatVersion: 1, teeth: { 16: { status: ['caries.surface.distal', 'caries.surface.mesial'] } } } };
+    const story = toothStory({ widgets });
+    expect(story.teeth[0].findings.map((f) => f.path.en)).toEqual(['Caries · by surface · mesial', 'Caries · by surface · distal']);
+    expect(summarize(parseToothChart(widgets.teeth)).map((s) => s.status)).toEqual(['caries.surface.mesial', 'caries.surface.distal']);
   });
 });
 

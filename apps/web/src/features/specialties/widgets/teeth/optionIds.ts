@@ -1,12 +1,13 @@
 /**
  * What the two chart models (findings and plan) share about option ids: reading a list of ids tolerantly, ranking by the tree, keeping
- * one option per branch, the label snapshot a chart carries for options outside the built-in tree, and the "which teeth hold what"
+ * no option together with its own ancestor or descendant, the label snapshot a chart carries for options outside the built-in tree, and the "which teeth hold what"
  * grouping. Pure; no React. The built-in tree is the default everywhere a tree is optional, so a call without one reads like it always did.
  */
 import {
   TOOTH_OPTION_ID_RE,
   TOOTH_OPTION_LIMITS,
   ancestorsOf,
+  isRelated,
   cleanMark,
   flattenTree,
   optionLabel,
@@ -82,9 +83,12 @@ export function readIds(raw: unknown, nodes: readonly ToothOption[]): string[] {
   return sortIds(nodes, kept);
 }
 
-/** Add one id to a tooth's list: a tooth holds one option per branch, so every other option of the same root is replaced. */
+/**
+ * Add one id to a tooth's list. A tooth never holds an option together with its own ancestor or descendant (that would count the same
+ * thing twice), so those go; siblings stay (mesial AND distal caries, "with bone graft" AND "with sinus lift").
+ */
 export function withId(nodes: readonly ToothOption[], current: readonly string[], id: string): string[] {
-  return sortIds(nodes, [...current.filter((x) => rootOf(x) !== rootOf(id)), id]);
+  return sortIds(nodes, [...current.filter((x) => !isRelated(x, id)), id]);
 }
 
 /** Is `id` held, or one of its descendants? (A root "holds" its whole branch.) */

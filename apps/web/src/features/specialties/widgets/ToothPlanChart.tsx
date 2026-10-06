@@ -294,7 +294,7 @@ export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps
               commit(
                 toCopy.reduce((acc, f) => {
                   const ids = (findings?.teeth[f]?.status ?? []).filter((x) => rootOf(x) === rootOf(FINDING_TO_PLAN.extraction!));
-                  return applyPlanItem(acc, [f], planIdForFinding(ids[0], tree) ?? FINDING_TO_PLAN.extraction!, true, tree);
+                  return ids.reduce((a, id) => applyPlanItem(a, [f], planIdForFinding(id, tree) ?? FINDING_TO_PLAN.extraction!, true, tree), acc);
                 }, plan),
               );
             }}

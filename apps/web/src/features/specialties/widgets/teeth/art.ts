@@ -153,7 +153,9 @@ export function toothPrims(fdi: string, statuses: readonly string[], pal: Palett
   for (const id of statuses) {
     const m = markOf('findings', id, ctx);
     const c = (m.color && pal.mark[m.color]) || pal.status.other;
-    if ('badge' in m) badges.push({ text: m.badge, c });
+    if ('badge' in m) {
+      if (!badges.some((b) => b.text === m.badge && b.c === c)) badges.push({ text: m.badge, c }); // two options that inherit one badge draw it once
+    }
     else if (FINDING_SET.has(m.shape)) {
       if (!built.has(m.shape)) built.set(m.shape, c);
     } else {

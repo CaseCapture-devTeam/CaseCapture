@@ -5,7 +5,7 @@
  * It is the sibling of the findings chart (`model.ts`): the findings say what IS in the mouth today, this says what the dentist
  * PLANS to do to each tooth. Numbering system and dentition are NOT stored here: they follow the findings chart of the same case
  * (or the dentist's saved preference when there is none), so the two charts always speak the same way.
- * A tooth stores the LEAF id of an item ("extraction.surgical"), one option per branch.
+ * A tooth stores the LEAF id of an item ("extraction.surgical"), never together with its own ancestor or descendant.
  */
 import { TOOTH_OPTION_ID_RE, rootOf, walkOrder, type ToothOptionLabels, type ToothOptionTree } from '@casecapture/shared';
 import { pick, type L10n, type Lang } from '../schema';
@@ -45,7 +45,7 @@ export function planItemsFor(specialtyId: string, tree: ToothOptionTree = BUILTI
 export const PLAN_NOTE_MAX = 60;
 
 export interface PlanToothEntry {
-  /** The option ids planned for the tooth (leaf ids, one per branch), in tree order. */
+  /** The option ids planned for the tooth (leaf ids; siblings may coexist, an ancestor and its descendant never), in tree order. */
   plan: PlanOptionId[];
   /** Only for the "other" item. */
   note?: string;
@@ -155,8 +155,8 @@ export function planSummaryLine(data: ToothPlanData, lang: Lang, system: Numberi
 }
 
 /**
- * Set (or clear) one planned option on several teeth at once. Returns a new plan; the input is not changed. Setting an option replaces
- * whatever else the tooth holds in the same branch (one option per branch); clearing removes only it.
+ * Set (or clear) one planned option on several teeth at once. Returns a new plan; the input is not changed. Setting an option takes off its
+ * own ancestors and descendants only (siblings stay); clearing removes only it.
  */
 export function applyPlanItem(data: ToothPlanData, teeth: readonly string[], item: PlanOptionId, on: boolean, tree: ToothOptionTree = BUILTIN_TREE): ToothPlanData {
   if (!TOOTH_OPTION_ID_RE.test(item)) return data;

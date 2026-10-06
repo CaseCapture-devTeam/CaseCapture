@@ -136,13 +136,13 @@ export function planPrims(fdi: string, items: readonly string[], pal: PlanPalett
   for (const id of items) {
     const m = markOf('plan', id, ctx);
     const c = (m.color && pal.mark[m.color]) || pal.plan;
+    const key = 'badge' in m ? `badge:${m.badge}|${c}` : `${m.shape}|${c}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     if ('badge' in m) {
       out.push(badgePrim(m.badge, badges++, c, pal, isUpper(fdi)));
       continue;
     }
-    const key = `${m.shape}|${c}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
     if (PLAN_SHAPE_SET.has(m.shape)) out.push(...marks(fdi, m.shape as PlanShape, { plan: c, paper: pal.paper }));
     else out.push(...genericPrims((GENERIC_SET.has(m.shape) ? m.shape : 'dot') as GenericShape, c, pal.paper));
   }

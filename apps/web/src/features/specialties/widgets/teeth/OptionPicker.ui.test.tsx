@@ -93,29 +93,40 @@ describe('option picker', () => {
     expect(document.activeElement).toBe(opt('extraction')); // focus returns to the chip that opened the level
   });
 
-  it('choosing a sub-option sets that ONE id and goes back to the roots, where the root names what it holds', () => {
+  it('a tap on a sub-option ticks it and the picker STAYS on the level, the chip keeps its place and the root names everything ticked', () => {
     mount(<Harness />);
     click(opt('extraction'));
-    click(button('Socket') ?? button('With socket preservation'));
+    const socket = opt('extraction.socket')!;
+    click(socket);
     expect(held()).toBe('extraction.socket');
-    expect($('nav')).toBeNull();
-    expect(opt('extraction')!.getAttribute('aria-pressed')).toBe('true');
-    expect(opt('extraction')!.textContent).toContain('with socket preservation');
-    // choosing another kind replaces it
-    click(opt('extraction'));
-    expect(opt('extraction.socket')!.getAttribute('aria-pressed')).toBe('true');
-    click(opt('extraction.rootTip'));
+    expect($('nav')).toBeTruthy();
+    expect(opt('extraction.socket')).toBe(socket); // not rebuilt: the keyboard focus stays on it
+    expect(socket.getAttribute('aria-pressed')).toBe('true');
+    click(opt('extraction.rootTip')); // a second kind, without re-opening the branch
+    expect(held()).toBe('extraction.socket,extraction.rootTip');
+    click(socket); // and a tap again unticks only that one
     expect(held()).toBe('extraction.rootTip');
+    click(button('Back to the list'));
+    expect(opt('extraction')!.getAttribute('aria-pressed')).toBe('true');
+    click(opt('extraction'));
+    click(opt('extraction.socket'));
+    click(button('Back to the list'));
+    expect(opt('extraction')!.textContent).toContain('with socket preservation, root tip'); // every ticked kind, joined
+    expect(opt('extraction')!.querySelector('.line-clamp-2')).toBeTruthy(); // clipped to two lines
   });
 
-  it('"Just <root>" sets the root itself and replaces a branch; tapping it again clears it', () => {
+  it('"Just <root>" ticks the root itself and clears every kind below it; ticking a kind clears the bare root', () => {
     mount(<Harness held={['extraction.surgical']} />);
     click(opt('extraction'));
     expect(opt('extraction.surgical')!.getAttribute('aria-pressed')).toBe('true'); // it holds a branch, so the branch chip opens its own level
     click(button('Just Extraction'));
     expect(held()).toBe('extraction');
-    click(opt('extraction'));
+    expect($('nav')).toBeTruthy(); // still on the level
     expect(button('Just Extraction')!.getAttribute('aria-pressed')).toBe('true');
+    click(opt('extraction.rootTip'));
+    expect(held()).toBe('extraction.rootTip');
+    expect(button('Just Extraction')!.getAttribute('aria-pressed')).toBe('false');
+    click(button('Just Extraction'));
     click(button('Just Extraction'));
     expect(held()).toBe('');
   });
@@ -132,6 +143,9 @@ describe('option picker', () => {
     click(opt('extraction.surgical'));
     click(opt('extraction.surgical.cyst'));
     expect(held()).toBe('extraction.surgical.cyst');
+    expect($$('nav li').map((li) => li.textContent)).toEqual(['Extraction', 'Surgical']); // still on the third level
+    click(button('Back to the list'));
+    click(button('Back to the list'));
     expect($('nav')).toBeNull();
     expect(opt('extraction')!.textContent).toContain('surgical · with cyst removal');
   });

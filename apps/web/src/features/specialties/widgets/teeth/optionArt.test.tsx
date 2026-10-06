@@ -186,6 +186,32 @@ describe('the plan drawing', () => {
   });
 });
 
+describe('two options that resolve to the same mark', () => {
+  const pair = mergeTrees(BUILTIN_TREE, {
+    findings: [{ id: 'u_root0001', label: { en: 'Wear', ar: 'تآكل' }, mark: { badge: 'WR', color: 'violet' }, children: [{ id: 'u_root0001.u_a0000001', label: { en: 'Light', ar: 'خفيف' } }, { id: 'u_root0001.u_b0000001', label: { en: 'Heavy', ar: 'شديد' } }] }],
+    plan: [{ id: 'u_proot001', label: { en: 'Splint', ar: 'جبيرة' }, mark: { badge: 'SP' }, children: [{ id: 'u_proot001.u_a0000001', label: { en: 'Soft', ar: 'لين' } }, { id: 'u_proot001.u_b0000001', label: { en: 'Hard', ar: 'صلب' } }] }],
+  });
+  it('are drawn ONCE on the tooth (a built-in shape, a badge, in the findings and in the plan)', () => {
+    expect(toothPrims('16', ['caries.surface.mesial', 'caries.surface.distal'], PRINT_PALETTE)).toEqual(toothPrims('16', ['caries'], PRINT_PALETTE));
+    expect(toothPrims('16', ['crown.pfm', 'crown.zirconia', 'rct.post'], PRINT_PALETTE)).toEqual(toothPrims('16', ['crown', 'rct'], PRINT_PALETTE));
+    const badges = (ids: string[]) => toothPrims('16', ids, PRINT_PALETTE, { tree: pair }).filter((p) => p.t === 'badge');
+    expect(badges(['u_root0001.u_a0000001', 'u_root0001.u_b0000001'])).toHaveLength(1);
+    expect(planPrims('16', ['extraction.simple', 'extraction.rootTip'], PLAN_PRINT)).toEqual(planPrims('16', ['extraction'], PLAN_PRINT));
+    expect(planPrims('16', ['u_proot001.u_a0000001', 'u_proot001.u_b0000001'], PLAN_PRINT, { tree: pair }).filter((p) => p.t === 'badge')).toHaveLength(1);
+  });
+  it('still get their own line in the legend, and the printed teeth carry the mark once', () => {
+    let d: ToothChartData = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: {} };
+    d = applyStatus(d, ['16'], 'caries.surface.mesial', true);
+    d = applyStatus(d, ['16'], 'caries.surface.distal', true);
+    const svg = toothChartSvg(d, 'en').svg;
+    expect(svg).toContain('Caries · by surface · mesial');
+    expect(svg).toContain('Caries · by surface · distal');
+    const one = toothChartSvg(applyStatus({ formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: {} }, ['16'], 'caries', true), 'en').svg;
+    const arches = (s: string) => s.slice(s.indexOf('<line'), s.indexOf('scale(0.5)'));
+    expect(arches(svg)).toBe(arches(one));
+  });
+});
+
 describe('on screen', () => {
   beforeAll(() => setupDom());
   afterEach(() => unmount());

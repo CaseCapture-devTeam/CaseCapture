@@ -1,6 +1,6 @@
 /**
  * Tooth chart data: the option tree of findings (the 13 built-in roots and their branches), the stored shape (always by FDI number)
- * and tolerant reading of it. A tooth stores the LEAF id of what it holds ("caries.deep"), one option per branch; the chart carries a
+ * and tolerant reading of it. A tooth stores the LEAF id of what it holds ("caries.deep"), never together with its own ancestor or descendant; the chart carries a
  * `labels` snapshot for options outside the built-in tree, so a file read elsewhere still names them.
  */
 import { TOOTH_OPTION_ID_RE, rootOf, walkOrder, type ToothOptionLabels, type ToothOptionTree } from '@casecapture/shared';
@@ -27,7 +27,7 @@ export type ToothOptionId = string;
 export const NOTE_MAX = 60;
 
 export interface ToothEntry {
-  /** The option ids the tooth holds (leaf ids, one per branch), in tree order. */
+  /** The option ids the tooth holds (leaf ids; siblings may coexist, an ancestor and its descendant never), in tree order. */
   status: ToothOptionId[];
   note?: string;
 }
@@ -142,8 +142,8 @@ export function findingsFor(specialtyId: string, tree: ToothOptionTree = BUILTIN
 }
 
 /**
- * Set (or clear) one option on several teeth at once. Returns a new chart; the input is not changed. Setting an option replaces whatever
- * else the tooth holds in the same branch (one option per branch: choosing "caries.deep" takes "caries" off); clearing removes only it.
+ * Set (or clear) one option on several teeth at once. Returns a new chart; the input is not changed. Setting an option takes off its own ancestors
+ * and descendants only (choosing "caries.deep" takes "caries" off; siblings such as another surface stay); clearing removes only it.
  */
 export function applyStatus(data: ToothChartData, teeth: readonly string[], status: ToothOptionId, on: boolean, tree: ToothOptionTree = BUILTIN_TREE): ToothChartData {
   if (!TOOTH_OPTION_ID_RE.test(status)) return data;

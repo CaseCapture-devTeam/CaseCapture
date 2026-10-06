@@ -34,7 +34,10 @@ const chip = (text: string) => chips().find((b) => b.textContent!.includes(text)
 /** Choose an option in a picker. A root with sub-options opens its level first; the chip "Just <name>" (same id) then sets the root itself. */
 const chooseIn = (attr: 'data-plan-item' | 'data-apply-item', within: ParentNode, item: string) => {
   click($(`[${attr}="${item}"]`, within));
-  if ($('nav', within)) click($(`[${attr}="${item}"]`, within));
+  if ($('nav', within)) {
+    click($(`[${attr}="${item}"]`, within));
+    click($('[data-level-first]', within)); // Back: the picker stays on the level after a tap
+  }
 };
 const plant = (fdi: string, item: string) => {
   click(tooth(fdi));
@@ -354,7 +357,11 @@ describe('planning chart: branches of an item', () => {
     expect($$('nav li', pop).map((li) => li.textContent)).toEqual(['Extraction', 'Surgical']);
     click(opt('extraction.surgical.cyst', pop));
     expect(plan().teeth['18'].plan).toEqual(['extraction.surgical.cyst']);
-    expect($('nav', pop)).toBeNull(); // back at the list
+    expect($('nav', pop)).toBeTruthy(); // the picker stays on the level
+    expect(opt('extraction.surgical.cyst', pop).getAttribute('aria-pressed')).toBe('true');
+    click($('[data-level-first]', pop));
+    click($('[data-level-first]', pop));
+    expect($('nav', pop)).toBeNull();
     expect(opt('extraction', pop).textContent).toContain('surgical · with cyst removal');
     expect(tooth('18').getAttribute('aria-label')).toBe('Tooth 18: planned extraction · surgical · with cyst removal');
     expect($('[data-plan-summary]')!.textContent).toContain('Extraction · surgical · with cyst removal:');
@@ -370,8 +377,7 @@ describe('planning chart: branches of an item', () => {
     click(opt('crown', pop));
     click(opt('crown.zirconia', pop));
     expect(plan().teeth['16'].plan).toEqual(['crown.zirconia']);
-    click(opt('crown', pop));
-    click(button('Just Crown', pop));
+    click(button('Just Crown', pop)); // the root replaces the kind it already holds
     expect(plan().teeth['16'].plan).toEqual(['crown']);
   });
 
@@ -400,7 +406,39 @@ describe('planning chart: branches of an item', () => {
     expect(plan()._applied).toEqual({ 'extraction.surgical': 'Extraction · surgical: 18, 28' });
   });
 
-  it('changing a tooth from one kind to another takes the old chip out and offers the new one', () => {
+  it('a chip of a kind is taken out by a second tap (full option id), forgotten by the chart, not dismissed', () => {
+    start('ortho');
+    mount(<Host specialty="ortho" />);
+    click(tooth('28'));
+    click(opt('extraction', popover()!));
+    click(opt('extraction.surgical', popover()!));
+    click(button('Just Surgical', popover()!));
+    click(tooth('28'));
+    click(chip('Extraction · surgical: 28'));
+    expect(plan()._applied).toEqual({ 'extraction.surgical': 'Extraction · surgical: 28' });
+    click(chip('Extraction · surgical: 28')); // second tap
+    expect(row('Extractions').values).toEqual([]);
+    expect(plan()._applied).toBeUndefined();
+    expect(plan()._dismissed ?? []).toEqual([]);
+    expect(chip('Extraction · surgical: 28').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('two kinds ticked on one tooth give two chips, each its own row entry', () => {
+    start('ortho');
+    mount(<Host specialty="ortho" />);
+    click(tooth('18'));
+    click(opt('extraction', popover()!));
+    click(opt('extraction.simple', popover()!));
+    click(opt('extraction.rootTip', popover()!));
+    click(tooth('18'));
+    expect(plan().teeth['18'].plan).toEqual(['extraction.simple', 'extraction.rootTip']);
+    click(chip('Extraction · simple: 18'));
+    click(chip('Extraction · root tip: 18'));
+    expect(row('Extractions').values).toEqual(['Extraction · simple: 18', 'Extraction · root tip: 18']);
+    expect(Object.keys(plan()._applied!).sort()).toEqual(['extraction.rootTip', 'extraction.simple']);
+  });
+
+  it('unticking one kind and ticking another takes the old chip out and offers the new one', () => {
     start('ortho');
     mount(<Host specialty="ortho" />);
     click(tooth('18'));
@@ -411,7 +449,8 @@ describe('planning chart: branches of an item', () => {
     expect(row('Extractions').values).toEqual(['Extraction · simple: 18']);
     click(tooth('18'));
     click(opt('extraction', popover()!));
-    click(opt('extraction.rootTip', popover()!));
+    click(opt('extraction.simple', popover()!)); // untick "simple"
+    click(opt('extraction.rootTip', popover()!)); // tick "root tip", without leaving the level
     click(tooth('18'));
     expect(row('Extractions').values).toEqual([]); // the chip of the kind nobody has any more is gone
     expect(plan()._applied).toBeUndefined();
@@ -428,6 +467,8 @@ describe('planning chart: branches of an item', () => {
     click($('[data-apply-item="extraction"]', region));
     click($('[data-apply-item="extraction.surgical"]', region));
     click($('[data-apply-item="extraction.surgical.bone"]', region));
+    click($('[data-level-first]', region));
+    click($('[data-level-first]', region));
     expect(plan().teeth['18'].plan).toEqual(['extraction.surgical.bone']);
     expect(plan().teeth['28'].plan).toEqual(['extraction.surgical.bone']);
     expect($('[data-apply-item="extraction"]', region)!.getAttribute('aria-pressed')).toBe('true');

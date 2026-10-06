@@ -4,8 +4,10 @@
  * Level 0 is the grid the charts always had: the specialty's main options, the rest behind "More", "Other" last. A root that has
  * sub-options shows a chevron and, when the tooth holds one of them, its short name; tapping it opens level 1 in the same place (a popover
  * on desktop, the bottom sheet on phones): a Back button, the breadcrumb, a first chip "Just <root>", then the sub-options. A sub-option
- * that has sub-options opens level 2. Choosing writes that ONE id and goes back to level 0. Escape and Backspace go back one level
- * (Escape only closes the popover from level 0). Options the owner or the dentist retired are hidden unless the tooth holds them.
+ * that has sub-options opens level 2. A tap on a sub-option (or on "Just <root>") only ticks or unticks that chip: the picker STAYS on
+ * the level, so several sub-options can be ticked in a row (a tooth may hold siblings, never an option with its own ancestor or
+ * descendant; the chart's model takes care of that). Back, Escape and Backspace go back one level (Escape closes the popover or sheet
+ * only from level 0; its X closes it from any level). Options the owner or the dentist retired are hidden unless the tooth holds them.
  *
  * The picker holds no data: `held` is what EVERY target tooth holds (one tooth, or the teeth of the "select several" panel), and
  * `onToggle(id)` tells the chart which id was tapped (the chart decides between "set" and "clear" for its teeth).
@@ -71,8 +73,8 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
   const labelOf = (id: string) => index.get(id)?.label[lang] || index.get(id)?.label.en || name(id);
   const holds = (id: string) => held.includes(id);
   const branchHeld = (id: string) => held.some((h) => h === id || h.startsWith(`${id}.`));
-  /** The id held somewhere under this option (not the option itself), for the chip's second line. */
-  const chosenUnder = (id: string) => held.find((h) => h.startsWith(`${id}.`));
+  /** Every id held somewhere under this option (not the option itself), for the chip's second line. */
+  const chosenUnder = (id: string) => held.filter((h) => h.startsWith(`${id}.`));
   const visibleKids = (n: ToothOption) => (n.children ?? []).filter((k) => !k.retired || branchHeld(k.id));
   const visibleRoot = (id: string) => {
     const n = index.get(id);
@@ -90,11 +92,8 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
     go(cur.slice(0, -1));
     return true;
   };
-  const choose = (id: string) => {
-    onToggle(id);
-    refocus.current = path[0];
-    go([]);
-  };
+  /** Tick or untick a chip; the picker stays where it is and the chip keeps the keyboard focus. */
+  const choose = (id: string) => onToggle(id);
 
   // Escape goes back one level before the popover or sheet sees it (Radix listens on the document in the capture phase, as this does,
   // and this listener was added first because the picker is inside the layer); from level 0 Escape closes as it always did.
@@ -144,8 +143,10 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
 
   /** A root or sub-option with sub-options: a chip that opens the next level. */
   const branch = (n: ToothOption, trail: string[], first?: boolean) => {
-    const under = chosenUnder(n.id);
-    const sub = under ? ancestorsOf(under).slice(ancestorsOf(n.id).length).map(name).join(' · ') : '';
+    const depth = ancestorsOf(n.id).length;
+    const sub = chosenUnder(n.id)
+      .map((u) => ancestorsOf(u).slice(depth).map(name).join(' · '))
+      .join(', ');
     return (
       <button
         key={n.id}
@@ -161,7 +162,7 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
         {swatch(n.id)}
         <span className="min-w-0 flex-1 leading-tight">
           {labelOf(n.id)}
-          {sub && <span className="block text-[11.5px] font-medium text-ink-3">{sub}</span>}
+          {sub && <span className="line-clamp-2 block text-[11.5px] font-medium text-ink-3">{sub}</span>}
         </span>
         <ChevronRight className="size-4 shrink-0 text-ink-3 rtl:rotate-180" aria-hidden />
       </button>
