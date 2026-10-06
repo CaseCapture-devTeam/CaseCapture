@@ -1,12 +1,16 @@
+import { CONTENT_ICONS, newSpecialtyContent } from '@casecapture/shared';
 import type { Specialty } from '@/features/specialties/catalog';
 import { db, type CustomTemplate } from '@/storage/db';
-import { useSpecialties } from '@/app/stores';
+import { useSpecialties, getSpecialty } from '@/app/stores';
+import { uid } from '@/lib/text';
 import { useContent } from '@/features/content/store';
 import { noteLibraryChange } from '@/features/library/changes';
-import { standardSpecialty } from '@/features/content/merge';
+import { specialtyFromContent, standardSpecialty } from '@/features/content/merge';
+import { TEMPLATE_TOMBSTONE_MS } from '@/features/library/payload';
 import { addNewItems, addNewTools, addedCount, diffClinical, diffSections, effectiveBase, hasChanges, rebase, rebaseClinical, type ListChange } from './diff';
-import { fromDraft, initialNextSlots, normalizeDraft, toDraft, type DraftSpecialty } from './convert';
+import { OWN_NAME_MAX, fromDraft, initialNextSlots, normalizeDraft, toDraft, type DraftSpecialty } from './convert';
 import { effectiveWidgets, parseClinical, sanitizeClinicalRow } from '@/features/specialties/widgets/clinicalConfig';
+import { isOwnTemplateId, OWN_ID_RE } from './links';
 import { sectionsOf, type NextSlots, type Sections } from './types';
 
 /**
@@ -39,9 +43,11 @@ export function buildTemplateRow(args: {
   nextSlot: NextSlots;
   version: number;
   now: number;
+  /** The dentist's OWN template (no standard behind it): its name and icon are saved too, and it remembers no standard version. */
+  own?: boolean;
 }): CustomTemplate {
-  const { id, draft, std, existing, nextSlot, version, now } = args;
-  const fresh = fromDraft(draft, std);
+  const { id, draft, std, existing, nextSlot, version, now, own } = args;
+  const fresh = fromDraft(draft, std, { identity: own });
   // Whatever the row held that this editor does not know about (a section a newer version of the app added) is carried over, never dropped.
   const carried: Record<string, unknown> = { ...(existing ?? {}) };
   // The clinical section is its own thing: it is replaced only when it really changed, and its change is stamped, so a merge with another
@@ -51,7 +57,7 @@ export function buildTemplateRow(args: {
     delete carried.clinical;
     carried.clinicalAt = now;
   }
-  return {
+  const row: CustomTemplate = {
     ...(carried as Partial<CustomTemplate>),
     ...fresh,
     ...(!changed && existing && 'clinical' in existing ? { clinical: existing.clinical } : {}),
@@ -63,16 +69,162 @@ export function buildTemplateRow(args: {
     baseSnapshot: existing ? existing.baseSnapshot : sectionsOf(std),
     nextSlot,
   };
+  if (own) {
+    // An own template follows no standard: it carries no version and no snapshot (resolveSpecialty then uses the row exactly as it is).
+    delete row.baseVersion;
+    delete row.baseSnapshot;
+    row.builtIn = false;
+  }
+  return row;
 }
 
-/** Where editing starts for a specialty: the dentist's copy if there is one, else the standard. */
-export async function startDraft(id: string): Promise<{ draft: DraftSpecialty; std: Specialty; existing: CustomTemplate | undefined; nextSlot: NextSlots } | null> {
-  const std = currentStandard(id);
-  if (!std) return null;
+/* ------------------------------ the dentist's OWN templates (made from scratch) ------------------------------ */
+
+export { OWN_ID_RE, isOwnTemplateId };
+/** How many own templates a dentist can keep (the library file holds at most 200 templates of every kind). */
+export const OWN_TEMPLATE_MAX = 40;
+
+/** An own template that is still there (not deleted). */
+export const isLiveOwn = (row: Pick<CustomTemplate, 'id' | 'deletedAt'> | undefined): boolean => !!row && isOwnTemplateId(row.id) && !row.deletedAt;
+
+/** The fields of a specialty and nothing else (a template row also carries bookkeeping: base version, snapshot, slots ...). */
+function plainSpecialty(sp: Specialty): Specialty {
+  return {
+    id: sp.id,
+    name: sp.name,
+    nameAr: sp.nameAr,
+    icon: sp.icon,
+    desc: sp.desc,
+    descAr: sp.descAr,
+    titles: { ...sp.titles },
+    problem: sp.problem.map((c) => ({ ...c, presets: [...c.presets] })),
+    steps: sp.steps.map((c) => ({ ...c, presets: [...c.presets] })),
+    plan: sp.plan.map((r) => ({ ...r, presets: [...r.presets], why: [...(r.why ?? [])] })),
+    findings: [...sp.findings],
+    cc: [...sp.cc],
+    caseTypes: [...sp.caseTypes],
+    photoCats: sp.photoCats.map((c) => ({ ...c })),
+    shots: sp.shots.map((s) => ({ ...s })),
+    widgets: [...sp.widgets],
+    builtIn: false,
+    ...(sp.clinical ? { clinical: structuredClone(sp.clinical) } : {}),
+  };
+}
+
+/** What "Start from" can begin with: nothing (a blank template) or any specialty the dentist can use, in the dentist's own version of it. */
+export const BLANK_START = 'blank';
+
+export type OwnTemplateInput = { name: string; nameAr?: string; icon: string; startFrom: string };
+export class OwnTemplateError extends Error {
+  constructor(readonly code: 'name_required' | 'name_too_long' | 'limit') {
+    super(code);
+  }
+}
+
+const tidy = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/** The live own templates on this device. */
+export async function liveOwnTemplates(): Promise<CustomTemplate[]> {
+  return (await db.templates.toArray()).filter(isLiveOwn);
+}
+
+/**
+ * Make a new template from scratch: a name, an icon and a starting point whose editable sections (problem list, steps, plan, findings,
+ * complaints, case types, photo categories, shots) and clinical tools are copied. The row has its own id, no standard version behind it, and
+ * is used exactly as it is. Throws OwnTemplateError for an empty or too long name or when the dentist already has OWN_TEMPLATE_MAX.
+ */
+export async function createOwnTemplate(input: OwnTemplateInput, now: number = Date.now()): Promise<CustomTemplate> {
+  const name = tidy(input.name);
+  const nameAr = tidy(input.nameAr ?? '');
+  if (!name) throw new OwnTemplateError('name_required');
+  if ([...name].length > OWN_NAME_MAX || [...nameAr].length > OWN_NAME_MAX) throw new OwnTemplateError('name_too_long');
+  if ((await liveOwnTemplates()).length >= OWN_TEMPLATE_MAX) throw new OwnTemplateError('limit');
+
+  const source = plainSpecialty(input.startFrom === BLANK_START ? specialtyFromContent(newSpecialtyContent('blank')) : getSpecialty(input.startFrom));
+  const id = `t_${uid(12)}`;
+  const icon = (CONTENT_ICONS as readonly string[]).includes(input.icon) ? input.icon : 'stethoscope';
+  const start = normalizeDraft(toDraft(source), initialNextSlots(source));
+  const draft: DraftSpecialty = { ...start.draft, id, name: { en: name, ar: nameAr }, desc: { en: '', ar: '' }, icon: icon as DraftSpecialty['icon'] };
+  const own = fromDraft(draft, { ...source, id }, { identity: true });
+  // A copied clinical section is kept as it is (fromDraft drops one that equals the standard tools, which here are the source's own).
+  const row: CustomTemplate = {
+    ...own,
+    ...(source.clinical ? { clinical: source.clinical, widgets: effectiveWidgets(source.clinical), clinicalAt: now } : {}),
+    id,
+    baseId: id,
+    builtIn: false,
+    updatedAt: now,
+    nextSlot: start.next,
+  };
+  await db.templates.put(row);
+  await dropOldTombstones(now);
+  await refreshSpecialties();
+  noteLibraryChange('template');
+  return row;
+}
+
+/** The row of an own template deleted long ago has told every device: forget it. */
+async function dropOldTombstones(now: number): Promise<void> {
+  const old = (await db.templates.toArray()).filter((t) => typeof t.deletedAt === 'number' && now - t.deletedAt > TEMPLATE_TOMBSTONE_MS).map((t) => t.id);
+  if (old.length) await db.templates.bulkDelete(old);
+}
+
+/** How many cases on this device use a specialty (trashed ones too: restoring one must still find its template). */
+export async function casesUsing(specialtyId: string): Promise<number> {
+  return db.cases.where('specialty').equals(specialtyId).count();
+}
+
+/**
+ * Delete an own template. Allowed only when no case on this device uses it (otherwise: false, and the dentist is offered "Hide"). The row is
+ * not removed but kept as a tombstone (`deletedAt`, a newer `updatedAt`) so the deletion reaches the dentist's other devices through the library
+ * file and a device that still has the template cannot bring it back. Resolves with the row as it was, for Undo.
+ */
+export async function deleteOwnTemplate(id: string, now: number = Date.now()): Promise<{ ok: true; row: CustomTemplate } | { ok: false; reason: 'in_use' | 'missing'; cases?: number }> {
+  const row = await db.templates.get(id);
+  if (!row || !isLiveOwn(row)) return { ok: false, reason: 'missing' };
+  const cases = await casesUsing(id);
+  if (cases > 0) return { ok: false, reason: 'in_use', cases };
+  await db.templates.put({ ...row, deletedAt: now, updatedAt: Math.max(now, row.updatedAt + 1) });
+  await refreshSpecialties();
+  noteLibraryChange('template');
+  return { ok: true, row };
+}
+
+/** Undo of a delete: the template comes back (with a newer change time, so the other devices take it back too). */
+export async function undeleteOwnTemplate(row: CustomTemplate, now: number = Date.now()): Promise<void> {
+  const { deletedAt: _gone, ...rest } = row;
+  await writeTemplate({ ...rest, updatedAt: Math.max(now, ((await db.templates.get(row.id))?.updatedAt ?? 0) + 1) });
+}
+
+/** Take an own template off the New case list (or put it back). It keeps opening the cases that use it. */
+export async function setTemplateHidden(id: string, hidden: boolean, now: number = Date.now()): Promise<boolean> {
+  const row = await db.templates.get(id);
+  if (!row || !isLiveOwn(row)) return false;
+  const { hidden: _h, ...rest } = row;
+  await writeTemplate({ ...rest, ...(hidden ? { hidden: true } : {}), updatedAt: Math.max(now, row.updatedAt + 1) });
+  return true;
+}
+
+/**
+ * Where editing starts for a specialty: the dentist's copy if there is one, else the standard. For a dentist's OWN template (own) there is no
+ * standard: its saved row is the starting point, and std is that row without its bookkeeping (it supplies what the dentist cannot edit).
+ * A deleted own template, or an id that is neither, gives null.
+ */
+export async function startDraft(id: string): Promise<{ draft: DraftSpecialty; std: Specialty; existing: CustomTemplate | undefined; nextSlot: NextSlots; own: boolean } | null> {
   const existing = await db.templates.get(id); // as stored: a section this version cannot read is carried over, not lost
-  const source: Specialty = existing ? sanitizeClinicalRow(existing) : std;
+  const standard = currentStandard(id);
+  if (!standard) {
+    if (!existing || !isLiveOwn(existing)) return null;
+    const row = sanitizeClinicalRow(existing);
+    const { clinical: _c, ...std } = plainSpecialty(row);
+    const { draft, next } = normalizeDraft(toDraft(row), existing.nextSlot ?? initialNextSlots(row));
+    // No Arabic name was given when it is the same as the name: the field is then left empty (and the name is shown in both languages).
+    const ownDraft: DraftSpecialty = { ...draft, name: { en: row.name, ar: row.nameAr === row.name ? '' : row.nameAr }, desc: { en: row.desc, ar: row.descAr === row.desc ? '' : row.descAr } };
+    return { draft: ownDraft, std, existing, nextSlot: next, own: true };
+  }
+  const source: Specialty = existing ? sanitizeClinicalRow(existing) : standard;
   const { draft, next } = normalizeDraft(toDraft(source), existing?.nextSlot ?? initialNextSlots(source));
-  return { draft, std, existing, nextSlot: next };
+  return { draft, std: standard, existing, nextSlot: next, own: false };
 }
 
 export async function writeTemplate(row: CustomTemplate): Promise<void> {

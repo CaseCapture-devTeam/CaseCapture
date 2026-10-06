@@ -77,6 +77,20 @@ describe('the library file', () => {
     expect(ok(file({ templates: [t] }))).toBe(true);
   });
 
+  it("accepts a dentist's own template: a `t_…` id, their own name and icon, no standard behind it, and the hidden / deleted marks", () => {
+    const own = template({ id: 't_k3j9x0a1b2c4', baseId: 't_k3j9x0a1b2c4', name: 'Full mouth', nameAr: 'Full mouth', icon: 'crown', desc: '', descAr: '' });
+    expect(ok(file({ templates: [own] }))).toBe(true);
+    expect(ok(file({ templates: [{ ...own, hidden: true }] }))).toBe(true);
+    // the row of a deleted template stays (same id) with the time it was deleted, so every device hears about it
+    expect(ok(file({ templates: [{ ...own, deletedAt: 1_790_000_000_500, updatedAt: 1_790_000_000_500 }] }))).toBe(true);
+    // the two marks keep their types
+    expect(ok(file({ templates: [{ ...own, hidden: 'yes' }] }))).toBe(false);
+    expect(ok(file({ templates: [{ ...own, deletedAt: -1 }] }))).toBe(false);
+    expect(ok(file({ templates: [{ ...own, deletedAt: 'now' }] }))).toBe(false);
+    // the usual caps still hold for a name of its own
+    expect(ok(file({ templates: [{ ...own, name: 'x'.repeat(201) }] }))).toBe(false);
+  });
+
   it('refuses a missing or wrong version, an unknown key anywhere, and wrong types', () => {
     expect(ok(file({ v: 2 }))).toBe(false);
     expect(ok({ templates: [], learned: [], pairs: [], corrections: [] })).toBe(false);

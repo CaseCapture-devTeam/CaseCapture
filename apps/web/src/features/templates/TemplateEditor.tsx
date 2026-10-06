@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, ArrowLeft, Camera, Check, FileText, ListChecks, ListTree, Redo2, Stethoscope, Tags, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeft, Camera, Check, Eye, EyeOff, FileText, ListChecks, ListTree, Redo2, Stethoscope, Tags, Trash2, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, IconButton, cx } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
@@ -11,6 +11,7 @@ import { CaseTypesTab, FindingsTab, PlanTab, ProblemTab, StepsTab } from '@/feat
 import { PhotosTab } from '@/features/admin/content/PhotosTab';
 import { issuesByTab } from '@/features/admin/content/paths';
 import { hasNativeUndo } from '@/features/cases/editor/keys';
+import { OwnIdentity } from './OwnIdentity';
 import { RemovedNotice } from './RemovedNotice';
 import { UpdateBanner } from './UpdateBanner';
 import { addNewItemsToMine, keepMine, standardUpdateFor } from './repo';
@@ -30,10 +31,27 @@ const TAB_ICONS: Record<TemplateTab, LucideIcon> = { problem: ListChecks, steps:
  * The editor of ONE specialty template. The tabs are the very same components the Owner Console uses (problem list, steps,
  * plan, findings, case types, photos); they talk to this screen only through the draft adapter.
  */
-export default function TemplateEditor({ id, tab, onTab, onDone, onReset }: { id: string; tab: TemplateTab; onTab: (t: TemplateTab) => void; onDone: () => void; onReset: (id: string) => Promise<void> }) {
+export default function TemplateEditor({
+  id,
+  tab,
+  onTab,
+  onDone,
+  onReset,
+  onDelete,
+  onHide,
+}: {
+  id: string;
+  tab: TemplateTab;
+  onTab: (t: TemplateTab) => void;
+  onDone: () => void;
+  onReset: (id: string) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+  onHide: (id: string, hidden: boolean) => Promise<void>;
+}) {
   const { t, i18n } = useTranslation();
   const status = useTemplateSession((s) => s.status);
   const std = useTemplateSession((s) => s.std);
+  const own = useTemplateSession((s) => s.own);
   const draft = useTemplateSession((s) => s.draft);
   const issues = useTemplateSession((s) => s.issues);
   const clinicalIssues = useTemplateSession((s) => s.clinicalIssues);
@@ -76,7 +94,8 @@ export default function TemplateEditor({ id, tab, onTab, onDone, onReset }: { id
   const mine = custom.find((c) => c.id === id);
   const update = standardUpdateFor(mine, std ?? undefined, doc?.version ?? 0);
   const ar = i18n.language === 'ar';
-  const name = std ? (ar ? std.nameAr : std.name) : '';
+  // An own template shows the name being typed; a customised standard one keeps the owner's name.
+  const name = own && draft ? (ar ? draft.name.ar || draft.name.en : draft.name.en) || t('specialtyTemplates.unnamed') : std ? (ar ? std.nameAr : std.name) : '';
 
   const removed = useMemo(() => {
     if (!draft || !usage) return null;
@@ -147,7 +166,13 @@ export default function TemplateEditor({ id, tab, onTab, onDone, onReset }: { id
           <div className="min-w-0 flex-1 basis-40">
             <h2 className="truncate text-[22px] font-bold leading-tight tracking-[-0.015em] text-ink">{name}</h2>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <Badge tone={mine ? 'accent' : 'neutral'}>{mine ? t('specialtyTemplates.customisedShort') : t('specialtyTemplates.standard')}</Badge>
+              <Badge tone={mine ? 'accent' : 'neutral'}>{own ? t('specialtyTemplates.ownBadge') : mine ? t('specialtyTemplates.customisedShort') : t('specialtyTemplates.standard')}</Badge>
+              {own && mine?.hidden && (
+                <Badge tone="warn">
+                  <EyeOff className="size-3" aria-hidden />
+                  {t('specialtyTemplates.hiddenBadge')}
+                </Badge>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-1.5">
@@ -174,7 +199,9 @@ export default function TemplateEditor({ id, tab, onTab, onDone, onReset }: { id
         </div>
       </div>
 
-      {mine && update && (
+      {own && <OwnIdentity />}
+
+      {mine && !own && update && (
         <UpdateBanner
           std={std}
           update={update}
@@ -249,6 +276,25 @@ export default function TemplateEditor({ id, tab, onTab, onDone, onReset }: { id
           )}
         </div>
       </fieldset>
+
+      {own && (
+        <Card as="section" className="flex flex-col gap-3 p-4 sm:p-5">
+          <div>
+            <h3 className="text-[15px] font-bold text-ink">{t('specialtyTemplates.manage.title')}</h3>
+            <p className="mt-1 text-[13px] leading-relaxed text-ink-3">
+              {usage === null ? t('specialtyTemplates.manage.checking') : usage.cases > 0 ? t('specialtyTemplates.manage.inUse', { count: usage.cases }) : t('specialtyTemplates.manage.unused')}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" icon={mine?.hidden ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />} onClick={() => void onHide(id, !mine?.hidden)}>
+              {mine?.hidden ? t('specialtyTemplates.show') : t('specialtyTemplates.hide')}
+            </Button>
+            <Button variant="ghost" className="text-danger" icon={<Trash2 className="size-4" aria-hidden />} onClick={() => void onDelete(id)}>
+              {t('specialtyTemplates.deleteTemplate')}
+            </Button>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

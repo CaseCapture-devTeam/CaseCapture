@@ -3,8 +3,8 @@ import type { ContentIssue } from '@casecapture/shared';
 import type { Specialty } from '@/features/specialties/catalog';
 import type { CustomTemplate } from '@/storage/db';
 import { trackFeature } from '@/features/sync/caseEvents';
-import { normalizeDraft, validateDraft, type DraftSpecialty } from './convert';
-import { buildTemplateRow, currentStandardVersion, startDraft, writeTemplate } from './repo';
+import { normalizeDraft, validateDraft, validateOwnName, type DraftSpecialty } from './convert';
+import { buildTemplateRow, currentStandardVersion, isOwnTemplateId, startDraft, writeTemplate } from './repo';
 import { toolOf } from '@/features/specialties/widgets/registry';
 import { validateClinical, type ClinicalIssue } from './clinicalOps';
 import type { NextSlots } from './types';
@@ -30,8 +30,10 @@ export interface SessionState {
   status: 'idle' | 'loading' | 'ready' | 'missing';
   id: string | null;
   draft: DraftSpecialty | null;
-  /** The standard this session started from (it supplies everything a dentist cannot edit). */
+  /** The standard this session started from (it supplies everything a dentist cannot edit). For an own template: its saved row without the bookkeeping. */
   std: Specialty | null;
+  /** The dentist's OWN template (made from scratch): it also saves its name and icon, and has no standard. */
+  own: boolean;
   /** The saved copy when the session started or last saved. */
   existing: CustomTemplate | undefined;
   nextSlot: NextSlots;
@@ -77,6 +79,7 @@ function shapeOf(d: DraftSpecialty): string {
     d.plan.map((r) => [r.presets.length, r.why.length]),
     d.photoCats.map((c) => c.id),
     d.shots.length,
+    d.icon,
     // the clinical settings: the list of tools (which, on or off, in which order) and how many things each holds
     d.clinical?.tools.map((t) => [t.id, t.on, t.export === false, t.sets?.length ?? 0, t.hide?.length ?? 0, Object.keys(t.edits ?? {}).length, (t.own ?? []).map((o) => [o.id, o.kind, o.options?.length ?? 0])]),
   ]);
@@ -87,6 +90,7 @@ const initial = {
   id: null,
   draft: null,
   std: null,
+  own: false,
   existing: undefined,
   nextSlot: { problem: 0, steps: 0 },
   issues: [] as ContentIssue[],
@@ -98,6 +102,9 @@ const initial = {
   future: [] as DraftSpecialty[],
   names: {} as Record<string, string>,
 };
+
+/** All problems of a draft: the sections (with the owner's rules) and, for an own template, its name. */
+const issuesOf = (d: DraftSpecialty, own: boolean): ContentIssue[] => (own ? [...validateOwnName(d), ...validateDraft(d)] : validateDraft(d));
 
 const nameKey = (kind: 'problem' | 'steps', slot: number) => `${kind}.${slot}`;
 
@@ -138,7 +145,7 @@ export function createTemplateSession(deps: SessionDeps) {
     const apply = (draft: DraftSpecialty, extra: Partial<SessionState> = {}) => {
       const s = get();
       const { draft: norm, next } = normalizeDraft(draft, s.nextSlot);
-      set({ draft: norm, nextSlot: next, issues: validateDraft(norm), clinicalIssues: validateClinical(norm.clinical, schemaOf), dirty: true, names: rememberNames(s.names, norm), ...extra });
+      set({ draft: norm, nextSlot: next, issues: issuesOf(norm, s.own), clinicalIssues: validateClinical(norm.clinical, schemaOf), dirty: true, names: rememberNames(s.names, norm), ...extra });
       schedule();
     };
 
@@ -154,9 +161,10 @@ export function createTemplateSession(deps: SessionDeps) {
         id,
         draft: start.draft,
         std: start.std,
+        own: start.own,
         existing: start.existing,
         nextSlot: start.nextSlot,
-        issues: validateDraft(start.draft),
+        issues: issuesOf(start.draft, start.own),
         clinicalIssues: validateClinical(start.draft.clinical, schemaOf),
         dirty: false,
         past: [],
@@ -231,11 +239,11 @@ export function createTemplateSession(deps: SessionDeps) {
           set({ save: 'invalid' });
           return false;
         }
-        const { id, draft, std, existing, nextSlot } = s;
+        const { id, draft, std, existing, nextSlot, own } = s;
         set({ save: 'saving' });
         inflight = (async () => {
           try {
-            const row = buildTemplateRow({ id, draft, std, existing, nextSlot, version: currentStandardVersion(), now: deps.now() });
+            const row = buildTemplateRow({ id, draft, std, existing, nextSlot, version: currentStandardVersion(), now: deps.now(), own });
             await writeTemplate(row);
             // Only mark clean if nothing changed while it was being written (otherwise the next autosave handles it).
             const unchanged = get().draft === draft;
@@ -269,8 +277,9 @@ export const useTemplateSession = createTemplateSession({
   delay: TEMPLATE_AUTOSAVE_MS,
   now: () => Date.now(),
   // Anonymous: only that the feature was used, with the specialty id. Once per editing session.
-  track: (specialty) => void trackFeature('specialty_template', specialty),
-  trackEdit: (specialty) => void trackFeature('template_edit', specialty),
+  // An own template has a random id: only the feature is counted for it, never the id.
+  track: (specialty) => void trackFeature('specialty_template', isOwnTemplateId(specialty) ? undefined : specialty),
+  trackEdit: (specialty) => void trackFeature('template_edit', isOwnTemplateId(specialty) ? undefined : specialty),
 });
 
 if (typeof window !== 'undefined') {

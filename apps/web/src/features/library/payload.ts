@@ -28,6 +28,9 @@ import { correctionKey } from '@/storage/merge';
  * A row that would break a limit of the shared file format (too long, malformed) is left out on its own instead of failing the whole file.
  */
 
+/** How long the row of a deleted own template is kept (and sent) so every device hears about the deletion; a device that was off for longer than this may bring the template back. */
+export const TEMPLATE_TOMBSTONE_MS = 180 * 24 * 60 * 60 * 1000;
+
 /** The pairs sent at most (the most used first). */
 export const LIBRARY_PAIRS_SENT_MAX = 3000;
 
@@ -64,6 +67,8 @@ const TEMPLATE_KEYS = [
   'baseSnapshot',
   'nextSlot',
   'clinicalAt',
+  'hidden',
+  'deletedAt',
 ] as const;
 
 /** Only the known fields, as plain JSON (an `undefined` is dropped). */
@@ -119,10 +124,15 @@ const jsonBytes = (x: unknown): number => new TextEncoder().encode(JSON.stringif
  * The file to send for these rows, in a fixed order (so two devices with the same rows build the very same file and the same fingerprint),
  * or null when it cannot be made to fit (nothing is sent then). Never throws.
  */
-export function buildLibraryPayload(rows: LibraryRows): Library | null {
+export function buildLibraryPayload(rows: LibraryRows, now: number = Date.now()): Library | null {
   try {
     const templates = new Map<string, unknown>();
-    for (const t of rows.templates) if (t && typeof t.id === 'string') templates.set(t.id, templateForSend(t));
+    for (const t of rows.templates) {
+      if (!t || typeof t.id !== 'string') continue;
+      // The row of an own template deleted long ago has told every device by now.
+      if (typeof t.deletedAt === 'number' && now - t.deletedAt > TEMPLATE_TOMBSTONE_MS) continue;
+      templates.set(t.id, templateForSend(t));
+    }
     const templateList = [...templates.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => v).slice(0, LIBRARY_MAX_TEMPLATES);
 
     // Only words the dentist did not type, in clinical fields. The most used survive the cap.

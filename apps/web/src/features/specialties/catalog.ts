@@ -59,6 +59,10 @@ export interface Specialty {
   clinical?: ClinicalConfig;
   /** Built-in (true) or user-cloned template. */
   builtIn: boolean;
+  /** Only on a dentist's OWN template (made from scratch, id `t_…`): taken off the New case list. Cases that use it still open (see content/merge.ts). */
+  hidden?: boolean;
+  /** Only on a dentist's own template: when it was deleted. The row stays as a tombstone so the deletion syncs; it is listed nowhere and still opens the cases that use it. */
+  deletedAt?: number;
 }
 
 const AR: Record<string, [string, string]> = {

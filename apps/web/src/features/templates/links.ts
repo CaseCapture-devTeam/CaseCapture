@@ -15,3 +15,7 @@ export const templatesRoute = (specialtyId?: string, tab?: string): string => {
   const s = q.toString();
   return s ? `${TEMPLATES_ROUTE}?${s}` : TEMPLATES_ROUTE;
 };
+
+/** The id of a dentist's OWN template (made from scratch): `t_` and 12 random lower-case letters or digits. It never equals the id of a standard specialty. */
+export const OWN_ID_RE = /^t_[a-z0-9]{12}$/;
+export const isOwnTemplateId = (id: string): boolean => OWN_ID_RE.test(id);

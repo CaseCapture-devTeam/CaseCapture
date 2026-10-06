@@ -19,7 +19,7 @@ const T = CONTENT_LIMITS.text;
 
 /* ------------------------------ Basics ------------------------------ */
 
-function IconPicker({ value, onChange, path, code }: { value: ContentIcon; onChange: (v: ContentIcon) => void; path: string; code?: string }) {
+export function IconPicker({ value, onChange, path, code }: { value: ContentIcon; onChange: (v: ContentIcon) => void; path: string; code?: string }) {
   const { t } = useTranslation();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';

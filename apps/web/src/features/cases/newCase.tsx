@@ -18,7 +18,7 @@ import { blankCase, DEFAULT_OUTPUT, saveCase } from './repo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { standardSpecialty } from '@/features/content/merge';
 import { useTemplatesAccess } from '@/features/templates/access';
-import { templatesRoute } from '@/features/templates/links';
+import { isOwnTemplateId, templatesRoute } from '@/features/templates/links';
 
 export const useNewCase = create<{ open: boolean; show: () => void; hide: () => void }>((set) => ({
   open: false,
@@ -186,7 +186,7 @@ export function NewCaseDialog() {
                   <span className="text-[14.5px] font-bold leading-tight text-ink">{label}</span>
                   <span className="text-[12px] leading-snug text-ink-3">{ar ? sp.descAr : sp.desc}</span>
                 </button>
-                {canCustomise && standardSpecialty(sp.id, doc) && (
+                {canCustomise && (standardSpecialty(sp.id, doc) || isOwnTemplateId(sp.id)) && (
                   <button
                     type="button"
                     onClick={() => {

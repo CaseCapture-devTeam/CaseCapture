@@ -90,7 +90,7 @@ async function render(url = TEMPLATES_ROUTE) {
 const text = () => document.body.textContent ?? '';
 const button = (re: RegExp, within: ParentNode = document.body) => [...within.querySelectorAll('button')].find((b) => re.test((b.textContent ?? '').trim()) || re.test(b.getAttribute('aria-label') ?? '')) as HTMLButtonElement | undefined;
 const click = (el: Element | undefined) => act(async () => void (el as HTMLElement | undefined)?.click());
-const row = (name: string) => [...host!.querySelectorAll('li')].find((li) => li.querySelector('h3')?.textContent === name)!;
+const row = (name: string) => [...host!.querySelectorAll('li')].find((li) => li.querySelector('h4')?.textContent === name)!;
 function type(input: HTMLInputElement, value: string) {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   return act(async () => {
@@ -117,7 +117,7 @@ const published = (version: number, edit: (d: ContentDoc) => void): ContentDoc =
 describe('the list', () => {
   it('shows a loading state first, then every specialty as Standard', async () => {
     await render();
-    await vi.waitFor(() => expect(host!.querySelectorAll('li h3').length).toBe(14));
+    await vi.waitFor(() => expect(host!.querySelectorAll('li h4').length).toBe(14));
     expect(text()).toContain('My specialty templates');
     expect(row('Orthodontics').textContent).toContain('Standard');
     expect(button(/Customise: Orthodontics/, row('Orthodontics'))).toBeTruthy();
@@ -128,7 +128,7 @@ describe('the list', () => {
   it('a customised specialty says so, with when it was edited, and offers Edit and Reset to standard', async () => {
     await saveTemplate('ortho', (d) => ({ ...d, findings: ['Mine'] }));
     await render();
-    await vi.waitFor(() => expect(host!.querySelectorAll('li h3').length).toBe(14));
+    await vi.waitFor(() => expect(host!.querySelectorAll('li h4').length).toBe(14));
     const r = row('Orthodontics');
     expect(r.textContent).toMatch(/Customised · edited .*3/);
     expect(button(/Edit: Orthodontics/, r)).toBeTruthy();
@@ -145,14 +145,14 @@ describe('the list', () => {
     expect(text()).toContain('Try again');
     spy.mockRestore();
     await click(button(/Try again/));
-    await vi.waitFor(() => expect(host!.querySelectorAll('li h3').length).toBe(14));
+    await vi.waitFor(() => expect(host!.querySelectorAll('li h4').length).toBe(14));
   });
 
   it('marks a customised specialty whose standard was updated by the owner', async () => {
     await saveTemplate('ortho', (d) => ({ ...d, findings: ['Mine'] }));
     useContent.setState({ doc: published(2, (d) => d.specialties.items.ortho!.findings.push('Retained primary tooth')) });
     await render();
-    await vi.waitFor(() => expect(host!.querySelectorAll('li h3').length).toBe(14));
+    await vi.waitFor(() => expect(host!.querySelectorAll('li h4').length).toBe(14));
     expect(row('Orthodontics').textContent).toContain('Standard updated');
     expect(row('Endodontics').textContent).not.toContain('Standard updated');
   });
@@ -161,7 +161,7 @@ describe('the list', () => {
 describe('customising', () => {
   it('Customise opens the editor of that specialty; only the dentist\'s tabs are there', async () => {
     await render();
-    await vi.waitFor(() => expect(host!.querySelectorAll('li h3').length).toBe(14));
+    await vi.waitFor(() => expect(host!.querySelectorAll('li h4').length).toBe(14));
     await click(button(/Customise: Orthodontics/));
     expect(where).toBe(`${TEMPLATES_ROUTE}?specialty=ortho`);
     await vi.waitFor(() => expect(text()).toContain('Problem list'));
@@ -238,7 +238,7 @@ describe('reset to standard', () => {
   it('asks first; deleting the copy brings the standard back; Undo puts it back', async () => {
     await saveTemplate('ortho', (d) => ({ ...d, findings: ['Only mine'] }));
     await render();
-    await vi.waitFor(() => expect(host!.querySelectorAll('li h3').length).toBe(14));
+    await vi.waitFor(() => expect(host!.querySelectorAll('li h4').length).toBe(14));
     await click(button(/Reset to standard: Orthodontics/));
     await vi.waitFor(() => expect(text()).toContain('Reset Orthodontics to standard?'));
     // Cancel keeps it
@@ -324,7 +324,7 @@ describe('locked states', () => {
     await render(`${TEMPLATES_ROUTE}?specialty=ortho`);
     expect(text()).toContain('Specialty templates are not in your plan');
     expect(text()).toContain('Templates you already made keep working');
-    expect(host!.querySelector('li h3')).toBeNull();
+    expect(host!.querySelector('li h4')).toBeNull();
     expect(host!.querySelector('nav[aria-label="Parts of the specialty"]')).toBeNull();
     await click([...host!.querySelectorAll('a')].find((a) => /See plans/.test(a.textContent ?? '')));
     expect(host!.textContent).toContain('plans page');
@@ -340,7 +340,7 @@ describe('locked states', () => {
   it('with both on the page is usable', async () => {
     allow({ plan: true, global: true });
     await render();
-    await vi.waitFor(() => expect(host!.querySelectorAll('li h3').length).toBe(14));
+    await vi.waitFor(() => expect(host!.querySelectorAll('li h4').length).toBe(14));
   });
 });
 
@@ -351,7 +351,7 @@ describe('Arabic', () => {
     await saveTemplate('ortho', (d) => ({ ...d, findings: [...d.findings, 'ملاحظتي'] }));
     useContent.setState({ doc: published(2, (d) => d.specialties.items.ortho!.findings.push('سن لبنية محتبسة')) });
     await render();
-    await vi.waitFor(() => expect(host!.querySelectorAll('li h3').length).toBe(14));
+    await vi.waitFor(() => expect(host!.querySelectorAll('li h4').length).toBe(14));
     expect(text()).toContain('قوالب تخصصي');
     expect(row('تقويم الأسنان').textContent).toContain('مخصّص');
     expect(row('علاج الجذور').textContent).toContain('قياسي');

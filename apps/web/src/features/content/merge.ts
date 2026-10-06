@@ -144,7 +144,8 @@ export function resolveSpecialty(id: string, published: ContentDoc | null, custo
 /**
  * The specialties a dentist can pick for a NEW case: enabled ones in the published order (a customised one in its own place,
  * with the dentist's version), then their own extra templates. A standard specialty the owner switched off is not offered,
- * customised or not (cases that already use it still open).
+ * customised or not (cases that already use it still open). An own template the dentist hid or deleted is not offered either:
+ * `resolveSpecialty` still finds it, so the cases that use it open exactly as before.
  */
 export function listSpecialties(published: ContentDoc | null, custom: readonly Specialty[]): Specialty[] {
   const doc = effectiveDoc(published);
@@ -158,5 +159,5 @@ export function listSpecialties(published: ContentDoc | null, custom: readonly S
   const shown = base.map((s) => (mine.has(s.id) ? resolveSpecialty(s.id, published, custom) : s));
   const standardIds = new Set<string>([...Object.keys(BUILT_IN_SPECIALTIES), ...Object.keys(doc?.specialties.items ?? {})]);
   // Only templates that are NOT a customised standard specialty are added at the end (those were handled above or are switched off).
-  return [...shown, ...custom.filter((c) => !standardIds.has(c.id)).map(withCurrentChips)];
+  return [...shown, ...custom.filter((c) => !standardIds.has(c.id) && !c.hidden && !c.deletedAt).map(withCurrentChips)];
 }

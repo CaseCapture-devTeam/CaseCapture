@@ -160,6 +160,7 @@ const en = {
     patient_page_update: 'Patient page updated',
     patient_page_stop: 'Patient page switched off',
     patient_page_send: 'Patient page link sent',
+    template_own_create: 'Own template created',
   },
   change: {
     new: CHANGE_NEW_WORD.en,
@@ -503,6 +504,7 @@ const ar = {
     patient_page_update: 'تحديث صفحة المريض',
     patient_page_stop: 'إيقاف صفحة المريض',
     patient_page_send: 'إرسال رابط صفحة المريض',
+    template_own_create: 'إنشاء قالب خاص',
   },
   change: {
     new: CHANGE_NEW_WORD.ar,

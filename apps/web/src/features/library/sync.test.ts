@@ -197,6 +197,39 @@ describe('reading the account file', () => {
   });
 });
 
+describe("a dentist's own template that was deleted", () => {
+  const own = (over: Partial<CustomTemplate> = {}) => tpl('t_abcdefghijkl', { name: 'Smile lab', ...over });
+  // real times: a note of a deletion older than half a year is no longer kept or sent
+  const T = Date.now();
+
+  it('is not brought back by the account file when it was deleted here: the note of the deletion is newer and is sent to the file', async () => {
+    await db.templates.put(own({ updatedAt: T - 1000, deletedAt: T - 1000 }));
+    api.get.mockResolvedValue(served(file({ templates: [own({ updatedAt: T - 5000 })] })));
+    startLibrarySync(userId);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect((await db.templates.get('t_abcdefghijkl'))!.deletedAt).toBe(T - 1000);
+    expect(sentBody().templates.find((t) => t.id === 't_abcdefghijkl')).toMatchObject({ deletedAt: T - 1000, updatedAt: T - 1000 });
+  });
+
+  it('reaches this device from the account file (it was deleted on another one): the template is gone from the lists, and the note stays so it is not sent back as alive', async () => {
+    await db.templates.put(own({ updatedAt: T - 5000 }));
+    await useSpecialties.getState().load();
+    api.get.mockResolvedValue(served(file({ templates: [own({ updatedAt: T - 100, deletedAt: T - 100 })] })));
+    startLibrarySync(userId);
+    await vi.waitFor(async () => expect((await db.templates.get('t_abcdefghijkl'))!.deletedAt).toBe(T - 100));
+    await quiet(60);
+    expect(api.put).not.toHaveBeenCalled(); // the file already says it
+    expect(useSpecialties.getState().custom.find((c) => c.id === 't_abcdefghijkl')?.deletedAt).toBe(T - 100);
+  });
+
+  it('hidden travels too, and the newer change wins either way', async () => {
+    await db.templates.put(own({ updatedAt: T - 5000 }));
+    api.get.mockResolvedValue(served(file({ templates: [own({ updatedAt: T - 100, hidden: true })] })));
+    startLibrarySync(userId);
+    await vi.waitFor(async () => expect((await db.templates.get('t_abcdefghijkl'))!.hidden).toBe(true));
+  });
+});
+
 describe('sending a change', () => {
   it('a template saved: sent about 5 seconds later with the fingerprint merged into; the same file is never sent twice', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
