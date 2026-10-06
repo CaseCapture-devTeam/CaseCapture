@@ -68,6 +68,9 @@ describe('loader', () => {
     expect([...PATIENT_WORDING_SPECIALTIES].sort()).toEqual([...DEFAULT_SPECIALTY_ORDER].sort());
     expect([...PATIENT_WORDING_SPECIALTIES].sort()).toEqual(Object.keys(DEFAULT_SPECIALTY_ITEMS).sort());
   });
+  it('loads a map for every id it lists (the list and the loaders agree)', async () => {
+    for (const id of PATIENT_WORDING_SPECIALTIES) expect(await loadPatientWording(id), id).not.toBeNull();
+  });
   it('gives null for an unknown specialty id, including names that exist on every object', async () => {
     expect(await loadPatientWording('nope')).toBeNull();
     expect(await loadPatientWording('')).toBeNull();

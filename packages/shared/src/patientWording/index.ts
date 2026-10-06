@@ -52,8 +52,27 @@ const LOADERS: Readonly<Record<string, Loader>> = {
   general: () => import('./general.js'),
 };
 
-/** The specialty ids that have patient wording. */
-export const PATIENT_WORDING_SPECIALTIES: readonly string[] = Object.keys(LOADERS);
+/**
+ * The specialty ids that have patient wording. A plain literal (not `Object.keys(LOADERS)`) on purpose: a call at the top level counts as a
+ * side effect, so a bundler would keep the loaders, and with them all 14 data files, in every bundle that imports this package. The tests check
+ * that this list and the loaders agree.
+ */
+export const PATIENT_WORDING_SPECIALTIES: readonly string[] = [
+  'ortho',
+  'aligner',
+  'endo',
+  'perio',
+  'prostho',
+  'implant',
+  'surgery',
+  'pedo',
+  'cosmetic',
+  'resto',
+  'oralmed',
+  'tmd',
+  'sleep',
+  'general',
+];
 
 /** Load one specialty's plain-words map; an id with no wording (a custom specialty the owner added) gives null. */
 export async function loadPatientWording(specialtyId: string): Promise<WordingMap | null> {
