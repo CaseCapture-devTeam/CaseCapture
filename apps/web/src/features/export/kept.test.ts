@@ -228,6 +228,14 @@ describe('"made before your last changes"', () => {
     expect(fingerprintOf({ ...c, journey: { v: 1, marks: {}, added: [] } }, photos)).toBe(before);
   });
 
+  it('is not changed by the patient page: it is not export content', () => {
+    const { c, photos } = fixtureCase('endo');
+    const before = fingerprintOf(c, photos);
+    const page = { id: 'AAAAAAAAAAAAAAAA', key: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', lang: 'ar' as const, photoIds: [], showName: true, say: { 'f:x': 'y' }, createdAt: 1, updatedAt: 2, hash: 'h' };
+    expect(fingerprintOf({ ...c, patientPage: page }, photos)).toBe(before);
+    expect(fingerprintOf({ ...c, patientPage: { ...page, updatedAt: 99, hash: 'z' } }, photos)).toBe(before);
+  });
+
   it('changes when a step is marked, an owner is typed or a stage is added', () => {
     const { c, photos } = fixtureCase('endo');
     const before = fingerprintOf(c, photos);

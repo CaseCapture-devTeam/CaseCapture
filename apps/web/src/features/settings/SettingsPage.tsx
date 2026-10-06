@@ -35,6 +35,7 @@ import { backupFileName, exportBackup, importBackup } from '@/storage/backup';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { downloadBlob } from '@/features/export/generate';
 import { ExportCheckLink } from '@/features/export/check/ExportCheckLink';
+import { cleanWhatsAppNumber } from '@casecapture/shared';
 import { setLang } from '@/i18n';
 import { PHONE_QUERY, useMediaQuery } from '@/lib/hooks';
 import { Button, Card, Checkbox, EmptyState, Field, IconButton, Input, PageHeader, Segmented, SectionTitle, Switch, cx, inputCls } from '@/ui/primitives';
@@ -280,6 +281,38 @@ function MadeWithSwitch() {
   );
 }
 
+/**
+ * The clinic's WhatsApp number, used by the patient page's "I have a question" button. What is typed is kept as typed while the dentist writes (a
+ * number is cleaned in the middle of typing would jump under the cursor) and is tidied when the box is left: Arabic digits, spaces and dashes go, an
+ * Egyptian mobile number gets its +20. A number from another country is never refused.
+ */
+function WhatsAppField() {
+  const { t } = useTranslation();
+  const saved = useSettings((s) => s.clinicWhatsApp);
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <Field label={t('settings.clinicWhatsApp')} hint={t('settings.clinicWhatsAppHint')} htmlFor="profile-whatsapp">
+      <Input
+        id="profile-whatsapp"
+        type="tel"
+        inputMode="tel"
+        dir="ltr"
+        autoComplete="off"
+        maxLength={30}
+        placeholder={t('settings.clinicWhatsAppPh')}
+        value={draft ?? saved}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft === null) return;
+          const clean = cleanWhatsAppNumber(draft);
+          if (clean !== saved) useSettings.getState().patch({ clinicWhatsApp: clean });
+          setDraft(null);
+        }}
+      />
+    </Field>
+  );
+}
+
 function ProfileTab() {
   const { t, i18n } = useTranslation();
   const settings = useSettings();
@@ -314,6 +347,7 @@ function ProfileTab() {
           <Field label={t('settings.clinic')} hint={t('settings.clinicHint')} htmlFor="profile-clinic">
             <Input id="profile-clinic" value={settings.clinic} onChange={(e) => useSettings.getState().patch({ clinic: e.target.value })} />
           </Field>
+          <WhatsAppField />
           <Field label={t('settings.logo')} hint={t('settings.logoHint')}>
             <div className="flex flex-wrap items-center gap-3">
               <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl border border-line bg-surface-2">

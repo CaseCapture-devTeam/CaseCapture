@@ -2,6 +2,7 @@ import { parseCompositeInfo, parseEditRecipe } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { LibraryData } from '@/storage/backup';
 import { parseJourney } from '@/features/cases/journey';
+import { parsePatientPage } from '@/features/patientPage/model';
 
 /**
  * What is written to the backup, as plain JSON. The case file holds the whole case AND the details (never the pictures) of its
@@ -89,6 +90,12 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     const journey = parseJourney(c.journey);
     if (journey) c.journey = journey;
     else delete c.journey;
+  }
+  // The patient's page (id and key) is optional too: a damaged one is dropped (never half-read, so it cannot become a link to another page).
+  if ('patientPage' in c) {
+    const page = parsePatientPage(c.patientPage);
+    if (page) c.patientPage = page;
+    else delete c.patientPage;
   }
   const ids = new Set<string>();
   for (const p of raw.photos) {

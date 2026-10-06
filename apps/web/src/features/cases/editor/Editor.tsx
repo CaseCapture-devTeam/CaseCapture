@@ -29,6 +29,7 @@ import { NotesStep } from './NotesStep';
 const ClinicalStep = lazy(() => import('./ClinicalStep').then((m) => ({ default: m.ClinicalStep })));
 import { ExportStep } from './ExportStep';
 import { PendingBadge, PendingPhotosNotice } from '@/features/drive/PendingPhotos';
+import { PatientPageHost } from '@/features/patientPage/ui';
 
 export default function Editor() {
   const { id = '', step } = useParams();
@@ -317,6 +318,8 @@ export default function Editor() {
           )}
         </div>
       )}
+      {/* One "Patient page" dialog for the whole editor: opened from the journey step, the case menu or the library. */}
+      <PatientPageHost />
     </div>
   );
 }

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Dexie from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, Copy, FileStack, Image as ImageIcon, Link2, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, Copy, FileStack, Image as ImageIcon, Link2, MoreHorizontal, Send, RotateCcw, Trash2 } from 'lucide-react';
 import type { CaseRecord } from '@/domain/types';
 import { db } from '@/storage/db';
 import { objectUrl, useRelativeTime } from '@/lib/hooks';
@@ -64,6 +64,8 @@ export interface CaseActions {
   template: (c: CaseRecord) => void;
   /** Open the "Share a link" dialog of an exported case (left out where sharing a link is not offered). */
   share?: (c: CaseRecord) => void;
+  /** Open the editor of a case on its journey with the "Patient page" dialog open (left out where the patient page is switched off). */
+  patientPage?: (c: CaseRecord) => void;
   trash: (c: CaseRecord) => void;
   restore?: (c: CaseRecord) => void;
   destroy?: (c: CaseRecord) => void;
@@ -71,7 +73,7 @@ export interface CaseActions {
   inspectTrashed?: (c: CaseRecord) => void;
 }
 
-function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, templatesOn: boolean, shareOn: boolean): MenuItem[] {
+function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, templatesOn: boolean, shareOn: boolean, pageOn: boolean): MenuItem[] {
   if (c.deletedAt)
     return [
       { label: t('common.restore'), icon: <RotateCcw />, onSelect: () => a.restore?.(c) },
@@ -80,6 +82,7 @@ function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, temp
   return [
     { label: t('common.duplicate'), icon: <Copy />, onSelect: () => a.duplicate(c) },
     ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => a.template(c) }] : []),
+    ...(pageOn && a.patientPage ? [{ label: t('patientPage.menu'), icon: <Send />, onSelect: () => a.patientPage?.(c) }] : []),
     ...(shareOn && c.exportedAt && a.share ? [{ label: t('share.menu'), icon: <Link2 />, onSelect: () => a.share?.(c) }] : []),
     { label: t('library.moveToTrash'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => a.trash(c) },
   ];
@@ -94,6 +97,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
   const features = useGlobalFeatures();
   const templatesOn = features.templates;
   const shareOn = features.htmlExport;
+  const pageOn = features.patientPage;
   const [menuOpen, setMenuOpen] = useState(false);
   const journey = useJourneyView(c, true);
   const progress = !!journey?.started && journey.total > 0;
@@ -173,7 +177,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
               <MoreHorizontal className="size-4" />
             </IconButton>
           }
-          items={menuItems(c, actions, t, templatesOn, shareOn)}
+          items={menuItems(c, actions, t, templatesOn, shareOn, pageOn)}
           open={menuOpen}
           onOpenChange={setMenuOpen}
         />
@@ -191,6 +195,7 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
   const features = useGlobalFeatures();
   const templatesOn = features.templates;
   const shareOn = features.htmlExport;
+  const pageOn = features.patientPage;
   const [menuOpen, setMenuOpen] = useState(false);
   const journey = useJourneyView(c, true);
   return (
@@ -227,7 +232,7 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
             <MoreHorizontal className="size-4" />
           </IconButton>
         }
-        items={menuItems(c, actions, t, templatesOn, shareOn)}
+        items={menuItems(c, actions, t, templatesOn, shareOn, pageOn)}
         open={menuOpen}
         onOpenChange={setMenuOpen}
       />

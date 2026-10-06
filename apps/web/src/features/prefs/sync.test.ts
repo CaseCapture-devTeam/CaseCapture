@@ -435,3 +435,37 @@ describe('showMadeWith travels like the other switches', () => {
     expect(useSettings.getState().showMadeWith).toBe(true);
   });
 });
+
+describe('clinicWhatsApp travels like the other settings', () => {
+  it('a number typed here is sent to the account (debounced)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await startPrefs(userId);
+    patch({ clinicWhatsApp: '0100 123 4567' });
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS + 50);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    // the account gets the cleaned number
+    expect(api.put.mock.calls[0]![0]).toEqual([expect.objectContaining({ key: 'clinicWhatsApp', value: '+201001234567' })]);
+  });
+
+  it('a fresh device takes the account number and sends nothing back', async () => {
+    api.get.mockResolvedValue(answer({ clinicWhatsApp: { value: '+201001234567', at: 500 } }));
+    await startPrefs(userId);
+    expect(useSettings.getState().clinicWhatsApp).toBe('+201001234567');
+    await tick();
+    expect(api.put).not.toHaveBeenCalled();
+    expect(((await db.kv.get('settings'))?.value as { clinicWhatsApp: string }).clinicWhatsApp).toBe('+201001234567');
+  });
+
+  it('a device with no number and an account that never heard of the key: nothing is sent', async () => {
+    await startPrefs(userId);
+    await tick();
+    expect(api.put).not.toHaveBeenCalled();
+    expect(useSettings.getState().clinicWhatsApp).toBe('');
+  });
+
+  it('a value from the network that is not a number is ignored', async () => {
+    api.get.mockResolvedValue(answer({ clinicWhatsApp: { value: 'call me', at: 500 } }));
+    await startPrefs(userId);
+    expect(useSettings.getState().clinicWhatsApp).toBe('');
+  });
+});

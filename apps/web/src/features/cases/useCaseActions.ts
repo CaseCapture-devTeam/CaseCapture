@@ -29,6 +29,8 @@ export function useCaseActions(): CaseActions {
       }),
     // The dialog lives on the export page of the case (it needs the case and its photos there); `?share=1` opens it on arrival.
     share: (c: CaseRecord) => nav(`/cases/${c.id}/export?share=1`),
+    // The patient page's dialog lives in the editor (it needs the case and its photos): `?patientPage=1` opens it on arrival, on the treatment steps.
+    patientPage: (c: CaseRecord) => nav(`/cases/${c.id}/steps?patientPage=1`),
     trash: (c: CaseRecord) =>
       void run(`trash:${c.id}`, async () => {
         await trashCase(c.id);

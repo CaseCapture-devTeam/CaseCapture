@@ -16,6 +16,8 @@ import { emitPrefChange } from '@/features/prefs/changes';
 export interface AppSettings {
   doctor: string;
   clinic: string;
+  /** The clinic's WhatsApp number (digits, optional leading +) for the patient page's "I have a question" button. Empty = none. */
+  clinicWhatsApp: string;
   logoDataUrl: string | null;
   defaultSpecialty: string | null;
   defaultFormats: OutputFormat[];
@@ -38,6 +40,7 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   doctor: '',
   clinic: '',
+  clinicWhatsApp: '',
   logoDataUrl: null,
   defaultSpecialty: null,
   defaultFormats: ['pptx'],
@@ -225,6 +228,17 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let lastCoalesce = { key: '', at: 0 };
 const HISTORY = 60;
 
+/**
+ * A case brought back from the undo history or a saved version keeps the patient page the case has NOW (or none, if it was stopped since): a page
+ * holds the only copy of its key and is not part of what an undo is about, so an undo can never lose a live link or bring a stopped one back.
+ */
+function withCurrentPage(from: CaseRecord | null | undefined, to: CaseRecord): CaseRecord {
+  const next = { ...to };
+  if (from?.patientPage) next.patientPage = from.patientPage;
+  else delete next.patientPage;
+  return next;
+}
+
 export const useEditor = create<EditorState>((set, get) => {
   const scheduleSave = () => {
     set({ save: 'saving' });
@@ -279,21 +293,21 @@ export const useEditor = create<EditorState>((set, get) => {
     replace(c, label) {
       const cur = get().c;
       if (cur && label) void snapshot(cur, label);
-      set({ c: structuredClone(c), past: cur ? [...get().past, cur] : [], future: [] });
+      set({ c: withCurrentPage(cur, structuredClone(c)), past: cur ? [...get().past, cur] : [], future: [] });
       scheduleSave();
     },
 
     undo() {
       const { past, c } = get();
       if (!past.length || !c) return;
-      set({ c: past[past.length - 1], past: past.slice(0, -1), future: [c, ...get().future] });
+      set({ c: withCurrentPage(c, past[past.length - 1]!), past: past.slice(0, -1), future: [c, ...get().future] });
       lastCoalesce = { key: '', at: 0 };
       scheduleSave();
     },
     redo() {
       const { future, c } = get();
       if (!future.length || !c) return;
-      set({ c: future[0], future: future.slice(1), past: [...get().past, c] });
+      set({ c: withCurrentPage(c, future[0]!), future: future.slice(1), past: [...get().past, c] });
       scheduleSave();
     },
 

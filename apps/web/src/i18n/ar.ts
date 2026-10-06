@@ -16,6 +16,7 @@ import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
 import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
 import { shareI18n } from '@/features/share/i18n';
+import { patientPageI18n } from '@/features/patientPage/i18n';
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
@@ -314,7 +315,7 @@ const ar = {
     back: 'العودة إلى الإعدادات',
     sectionHint: { account: 'تسجيل دخولك وباقتك وأجهزتك', profile: 'اسمك وعيادتك وشعارك واللغة والمظهر', defaults: 'الصيغ التي تبدأ بها الحالات الجديدة', templates: 'أعمدتك وخططك وصياغتك الخاصة لكل تخصص', learning: 'ما يقترحه كيس كابتشر بناءً على عاداتك', data: 'التخزين وجوجل درايف والنسخ الاحتياطي وحذف البيانات' },
     madeWith: 'أظهر «صُنع بواسطة CaseCapture» في ملفاتي', madeWithHint: 'سطر صغير فيه رابط للتسجيل في نهاية ملفات باوربوينت وPDF وصفحة الويب وصور القصص.', madeWithTrialHint: 'مشمول مع النسخة التجريبية المجانية. يمكن للخطط المدفوعة إيقافه.',
-    doctor: 'اسمك', doctorHint: 'يُستخدم في «تقديم» للحالات الجديدة.', clinic: 'اسم العيادة', clinicHint: 'يُطبع في تذييل كل شريحة.', logo: 'شعار العيادة', logoHint: 'يظهر في شريحة الغلاف بدلًا من شعار كيس كابتشر.', uploadLogo: 'رفع الشعار', removeLogo: 'إزالة',
+    doctor: 'اسمك', doctorHint: 'يُستخدم في «تقديم» للحالات الجديدة.', clinic: 'اسم العيادة', clinicHint: 'يُطبع في تذييل كل شريحة.', clinicWhatsApp: 'رقم واتساب العيادة', clinicWhatsAppHint: 'يُستخدم في زر «عندي سؤال» بصفحات مرضاك.', clinicWhatsAppPh: '+20 100 123 4567', logo: 'شعار العيادة', logoHint: 'يظهر في شريحة الغلاف بدلًا من شعار كيس كابتشر.', uploadLogo: 'رفع الشعار', removeLogo: 'إزالة',
     defaultSpecialty: 'التخصص الافتراضي', defaultFormats: 'الصيغ الافتراضية', theme: 'السمة', light: 'فاتح', dark: 'داكن', system: 'تلقائي', language: 'اللغة',
     learningHint: 'القيم التي تستخدمها كثيرًا تنتقل لمقدمة الاقتراحات. يمكنك تثبيت أو إخفاء أو نسيان أي منها.', learnedEmpty: 'لم يتم تعلم شيء بعد — يمتلئ هذا القسم أثناء عملك.', forget: 'نسيان', resetLearning: 'إعادة ضبط التعلم', resetLearningConfirm: 'نسيان كل ما تعلمه كيس كابتشر عن تفضيلاتك؟', learningReset: 'تمت إعادة ضبط التعلم', uses: '{{count}} استخدام',
     backup: 'نسخ احتياطي لكل شيء', backupHint: 'تنزيل كل الحالات والصور في ملف ‎.ccbackup واحد.', restore: 'استعادة نسخة احتياطية', restoreHint: 'يضيف الحالات من ملف ‎.ccbackup (تبقى الحالات الحالية).', wipe: 'حذف كل البيانات المحلية', wipeConfirm: 'حذف كل الحالات والصور والتفضيلات على هذا الجهاز؟ خذ نسخة احتياطية أولًا.',
@@ -415,6 +416,7 @@ const ar = {
   casesTabs: casesTabsI18n.ar,
   rewards: rewardsI18n.ar,
   share: shareI18n.ar,
+  patientPage: patientPageI18n.ar,
   sync: {
     title: 'حالة المزامنة',
     synced: 'كل شيء متزامن', waiting: '{{count}} بانتظار الإرسال', syncing: 'جارٍ المزامنة…', offline: 'بدون إنترنت', paused: 'متوقفة', backupIssue: 'مشكلة في النسخ الاحتياطي',

@@ -1,0 +1,58 @@
+import { PATIENT_PAGE_ID_RE, patientPageEndsAt } from '@casecapture/shared';
+import type { CasePatientPage } from '@/domain/types';
+import { SHARE_KEY_CHARS, fromBase64Url, toBase64Url } from '@/features/share/crypto';
+import { SAY_MAX } from './content';
+
+/** The address a patient opens: the app's own address, the page id, and the key after the `#` (a browser never sends that part to any server). */
+export const patientPageUrl = (origin: string, id: string, key: string): string => `${origin.replace(/\/+$/, '')}/p/${id}#${key}`;
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+/** A key written in a link: exactly 43 base64url characters of a 32-byte key (same test as `importKey`, without needing Web Crypto). */
+function isKey(v: unknown): v is string {
+  if (typeof v !== 'string' || v.length !== SHARE_KEY_CHARS) return false;
+  try {
+    const raw = fromBase64Url(v);
+    return raw.length === 32 && toBase64Url(raw) === v;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A patient page read from anywhere (the editor, Google Drive, a backup file): what is usable is kept, what is damaged is dropped, and what
+ * comes out is always a fresh, well-formed object. Anything without a valid id and key is "no page": it can never become a link that opens
+ * somebody else's page, because the id and the key must both be well-formed.
+ */
+export function parsePatientPage(raw: unknown): CasePatientPage | undefined {
+  if (!isObj(raw)) return undefined;
+  if (typeof raw.id !== 'string' || !PATIENT_PAGE_ID_RE.test(raw.id) || !isKey(raw.key)) return undefined;
+  const say: Record<string, string> = {};
+  if (isObj(raw.say)) {
+    for (const [k, v] of Object.entries(raw.say)) {
+      if (typeof v !== 'string' || !k || k.length > 300 || Object.keys(say).length >= 400) continue;
+      const text = v.replace(/\s+/g, ' ').trim().slice(0, SAY_MAX);
+      if (text) say[k] = text;
+    }
+  }
+  const photoIds = Array.isArray(raw.photoIds) ? [...new Set(raw.photoIds.filter((x): x is string => typeof x === 'string' && x !== ''))].slice(0, 40) : [];
+  const createdAt = isTime(raw.createdAt) ? raw.createdAt : 0;
+  return {
+    id: raw.id,
+    key: raw.key,
+    lang: raw.lang === 'en' ? 'en' : 'ar',
+    photoIds,
+    showName: raw.showName === true,
+    say,
+    createdAt,
+    updatedAt: isTime(raw.updatedAt) ? raw.updatedAt : createdAt,
+    hash: typeof raw.hash === 'string' ? raw.hash.slice(0, 64) : '',
+  };
+}
+
+/** The page works until this moment (ms) unless the dentist updates it before. */
+export const pageEndsAt = (page: Pick<CasePatientPage, 'updatedAt'>): number => patientPageEndsAt(page.updatedAt);
+
+/** The page still works as far as this device can tell (it is not past its 90 days). The server has the last word. */
+export const isLive = (page: Pick<CasePatientPage, 'updatedAt'> | undefined, now = Date.now()): boolean => !!page && pageEndsAt(page) > now;

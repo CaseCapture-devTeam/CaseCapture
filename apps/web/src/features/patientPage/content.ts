@@ -1,0 +1,270 @@
+import { plainWords, wordingKey, type WordingMap } from '@casecapture/shared';
+import type { CaseRecord, Tag } from '@/domain/types';
+import type { Specialty } from '@/features/specialties/catalog';
+import { deriveJourney, fromDateInput, toDateInput } from '@/features/cases/journey';
+import { slotKey } from '@/features/templates/identity';
+import { presetAr } from '@/features/export/labels';
+import { currentChipText } from '@/lib/chipAlias';
+import { formatDoctor } from '@/lib/text';
+import { pairOf, type PhotoMeta } from './photos';
+import { sha256Hex } from './sha256';
+
+/**
+ * What the patient page SAYS, as plain data: no HTML, no picture bytes, no clock of its own. `patientPageContent` works it out from the case;
+ * `template.ts` turns it into the page; `hashOfContent` tells whether anything the patient would read has changed since the last upload.
+ *
+ * THE WORDS OF A LINE, in this order: the dentist's own wording for that line (`say[key]`), else the plain-language twin of the chip, else the chip
+ * exactly as typed. LINE KEYS (how `say` is addressed; a chip's text goes through `currentChipText` + `wordingKey` first, so it is lower-case):
+ *   found        `f:<chip>`                    a chip of the problem list
+ *   plan group   `pg:<row label>`              the title of a plan row ("Appliance")
+ *   plan value   `p:<row label>|<chip>`        one value of a plan row
+ *   stage title  `t:<stage id>`                `p:<slot>` of a phase, `x:<id>` of an added stage
+ *   step         `s:<stage id>|<chip>`         one step of a stage (the same chip in two stages is two lines)
+ */
+
+export type PageLang = 'ar' | 'en';
+
+/** Where a line's words came from: the dentist's own edit, the plain-language twin, or the chip as typed (no twin: the dialog flags these). */
+export type LineSource = 'edited' | 'plain' | 'typed';
+
+export interface PageLine {
+  key: string;
+  /** What the patient reads. */
+  text: string;
+  source: LineSource;
+  /** What the words would be without the dentist's edit (so "Reset" can show and restore it). */
+  auto: string;
+}
+
+export interface PagePlanGroup {
+  key: string;
+  title: PageLine;
+  lines: PageLine[];
+}
+
+export type PageStepStatus = 'done' | 'now' | 'next';
+
+export interface PageStep extends PageLine {
+  status: PageStepStatus;
+}
+
+export interface PageStage {
+  id: string;
+  title: PageLine;
+  /** Who is responsible, as the dentist typed it; null = the dentist themself. */
+  owner: string | null;
+  state: 'done' | 'current' | 'todo';
+  /** Only the steps the patient sees: a skipped step is left out. */
+  steps: PageStep[];
+}
+
+export type Milestone = 'ready' | 'started' | 'half' | 'almost' | 'complete';
+
+export interface PagePhoto {
+  id: string;
+  role: 'before' | 'after' | 'other';
+}
+
+export interface PageContent {
+  v: 1;
+  lang: PageLang;
+  clinic: { name: string; doctor: string; logo: string | null };
+  /** The patient's first name, only when the dentist switched it on. */
+  firstName: string | null;
+  photos: PagePhoto[];
+  found: PageLine[];
+  plan: PagePlanGroup[];
+  stages: PageStage[];
+  progress: { done: number; total: number; percent: number };
+  milestone: Milestone | null;
+  /** The next visit written in the page language ("Tuesday 14 October 2026"), or null. */
+  nextVisit: string | null;
+  /** The clinic's WhatsApp number (digits, optional +), or null: the "I have a question" button needs it. */
+  whatsapp: string | null;
+  madeWith: boolean;
+}
+
+export interface ContentOptions {
+  lang: PageLang;
+  photoIds: readonly string[];
+  showName: boolean;
+  /** The dentist's own wording, by line key. */
+  say: Readonly<Record<string, string>>;
+  /** Every photo of the case (to tell which chosen one is the "before" and the "after"). */
+  photos: readonly PhotoMeta[];
+  clinic: string;
+  /** The doctor as saved in Settings; the case's own doctor wins. */
+  doctor: string;
+  logo: string | null;
+  whatsapp: string | null;
+  madeWith: boolean;
+  /** Today as YYYY-MM-DD: a next visit before today is not shown. Default: today on this device. */
+  today?: string;
+}
+
+/** The longest wording a dentist may give one line. */
+export const SAY_MAX = 400;
+
+const norm = (s: string): string => s.trim().toLowerCase();
+const chipOf = (text: string): string => wordingKey(currentChipText(text));
+
+function tagsOf(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const t of raw as Tag[]) if (t && typeof t.text === 'string' && t.text.trim()) out.push(t.text.trim());
+  return out;
+}
+
+/** Cut a typed override to what a line may hold; empty = no override. */
+export function cleanSay(text: string | undefined): string {
+  return (text ?? '').replace(/\s+/g, ' ').trim().slice(0, SAY_MAX);
+}
+
+/** One line: the override, else the plain twin, else the typed text. */
+function lineOf(key: string, typed: string, lang: PageLang, wording: WordingMap | null, say: Readonly<Record<string, string>>): PageLine {
+  const twin = plainWords(wording, currentChipText(typed), lang);
+  const auto = twin ?? typed;
+  const own = Object.hasOwn(say, key) ? cleanSay(say[key]) : '';
+  if (own) return { key, text: own, source: 'edited', auto };
+  return { key, text: auto, source: twin ? 'plain' : 'typed', auto };
+}
+
+/** A title that is not a chip (a plan row's label, a stage name): shown as it is, in Arabic when the page is Arabic and the app knows the name. */
+function titleOf(key: string, typed: string, lang: PageLang, say: Readonly<Record<string, string>>): PageLine {
+  const auto = presetAr(typed, lang);
+  const own = Object.hasOwn(say, key) ? cleanSay(say[key]) : '';
+  return own ? { key, text: own, source: 'edited', auto } : { key, text: auto, source: 'typed', auto };
+}
+
+/** "Tuesday 14 October 2026", or the Arabic of it with Western digits (the wording rule of the patient pages). */
+export function formatVisit(date: string, lang: PageLang): string | null {
+  const ms = fromDateInput(date);
+  if (ms === null) return null;
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(ms));
+}
+
+export function milestoneOf(done: number, total: number): Milestone | null {
+  if (total <= 0) return null;
+  if (done >= total) return 'complete';
+  const pct = (done / total) * 100;
+  if (pct >= 80) return 'almost';
+  if (pct >= 50) return 'half';
+  return done > 0 ? 'started' : 'ready';
+}
+
+/** The first word of the patient's name (what the greeting uses), or null. */
+export function firstNameOf(name: string): string | null {
+  const first = (name ?? '').trim().split(/\s+/)[0] ?? '';
+  return first ? first.slice(0, 40) : null;
+}
+
+export function patientPageContent(c: CaseRecord, sp: Specialty, wording: WordingMap | null, opts: ContentOptions): PageContent {
+  const { lang, say } = opts;
+  const view = deriveJourney(c, sp, { untitled: (n) => (lang === 'ar' ? `المرحلة ${n}` : `Stage ${n}`) });
+
+  // What we found: the chips of the problem list, in the order of the columns, each once.
+  const found: PageLine[] = [];
+  const seenFound = new Set<string>();
+  sp.problem.forEach((col, i) => {
+    for (const text of tagsOf(c.problem?.[slotKey(col, i)])) {
+      const key = `f:${chipOf(text)}`;
+      if (seenFound.has(key)) continue;
+      seenFound.add(key);
+      found.push(lineOf(key, text, lang, wording, say));
+    }
+  });
+
+  // The plan: the values of each row, grouped under the row's label.
+  const plan: PagePlanGroup[] = [];
+  const seenGroups = new Set<string>();
+  for (const row of c.plan ?? []) {
+    const values = (row.values ?? []).filter((v) => typeof v === 'string' && v.trim());
+    if (!values.length || !row.label?.trim()) continue;
+    const gkey = `pg:${norm(row.label)}`;
+    if (seenGroups.has(gkey)) continue;
+    seenGroups.add(gkey);
+    const seen = new Set<string>();
+    const lines: PageLine[] = [];
+    for (const v of values) {
+      const key = `p:${norm(row.label)}|${chipOf(v)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      lines.push(lineOf(key, v.trim(), lang, wording, say));
+    }
+    plan.push({ key: gkey, title: titleOf(gkey, row.label.trim(), lang, say), lines });
+  }
+
+  // The journey: what is done, what is now (the first planned step of the current stage) and what is next. A skipped step is simply not shown,
+  // and no date of any past step is carried (the content has no field for one).
+  const stages: PageStage[] = [];
+  for (const s of view.stages) {
+    if (s.state === 'empty') continue;
+    let nowGiven = false;
+    const steps: PageStep[] = [];
+    for (const st of s.steps) {
+      if (st.status === 'skipped') continue;
+      let status: PageStepStatus = 'done';
+      if (st.status === 'planned') {
+        status = s.state === 'current' && !nowGiven ? 'now' : 'next';
+        if (status === 'now') nowGiven = true;
+      }
+      steps.push({ ...lineOf(`s:${s.id}|${st.key}`, st.text, lang, wording, say), status });
+    }
+    if (!steps.length) continue;
+    stages.push({ id: s.id, title: titleOf(`t:${s.id}`, s.title, lang, say), owner: s.owner, state: s.state, steps });
+  }
+
+  const all = stages.flatMap((s) => s.steps);
+  const done = all.filter((x) => x.status === 'done').length;
+  const total = all.length;
+  const today = opts.today ?? toDateInput(Date.now());
+  const visit = view.nextVisit && view.nextVisit >= today ? formatVisit(view.nextVisit, lang) : null;
+
+  const pair = pairOf(c, sp, opts.photos);
+  const known = new Set(opts.photos.map((p) => p.id));
+  const photos: PagePhoto[] = [...new Set(opts.photoIds)]
+    .filter((id) => known.has(id))
+    .map((id) => ({ id, role: id === pair.before ? ('before' as const) : id === pair.after ? ('after' as const) : ('other' as const) }));
+
+  const doctor = formatDoctor(c.doctor || opts.doctor || '', lang);
+  return {
+    v: 1,
+    lang,
+    clinic: { name: opts.clinic.trim(), doctor, logo: opts.logo },
+    firstName: opts.showName ? firstNameOf(c.patient?.name ?? '') : null,
+    photos,
+    found,
+    plan,
+    stages,
+    progress: { done, total, percent: total ? Math.round((done / total) * 100) : 0 },
+    milestone: milestoneOf(done, total),
+    nextVisit: visit,
+    whatsapp: opts.whatsapp && /\d/.test(opts.whatsapp) ? opts.whatsapp : null,
+    madeWith: opts.madeWith,
+  };
+}
+
+/**
+ * The fingerprint of what the patient would read now: the content with the logo cut down to its size (a picture is not worth hashing, and a changed
+ * logo still changes the size). Two builds of an unchanged case give the same hash, on any device; a tapped step, a new line or a new date changes it.
+ * It holds no time of its own, which is why "nothing changed" can be told.
+ */
+export function hashOfContent(content: PageContent): string {
+  return sha256Hex(JSON.stringify({ ...content, clinic: { ...content.clinic, logo: content.clinic.logo ? content.clinic.logo.length : 0 } }));
+}
+
+/** Every line of the page that the dentist can reword, in reading order (the dialog's "What the patient will read"). */
+export interface PreviewGroup {
+  id: 'found' | 'plan' | 'journey';
+  lines: PageLine[];
+}
+
+export function previewLines(content: PageContent): PreviewGroup[] {
+  const journey: PageLine[] = content.stages.flatMap((s) => [s.title, ...s.steps]);
+  const groups: PreviewGroup[] = [
+    { id: 'found', lines: content.found },
+    { id: 'plan', lines: content.plan.flatMap((g) => [g.title, ...g.lines]) },
+    { id: 'journey', lines: journey },
+  ];
+  return groups.filter((g) => g.lines.length > 0);
+}

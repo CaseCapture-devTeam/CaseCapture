@@ -11,6 +11,7 @@ import { chipKey } from '@/lib/chipAlias';
 import { slotKey } from '@/features/templates/identity';
 import type { Specialty } from '@/features/specialties/catalog';
 import { deriveJourney, stageSettings, toDateInput, NOTE_MAX, OWNER_MAX, type StageView, type StepStatus } from '../journey';
+import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { JourneyTimeline } from './JourneyTimeline';
 import { addStageFrom, changeDoneDate, changeNextVisit, changeNote, changeOwner, dropStage, setStageChips, shiftStage, tapStep } from './journeyActions';
 
@@ -49,6 +50,10 @@ export function JourneyStep() {
           <NextLine view={view} />
           <NextVisit value={view.nextVisit} />
         </div>
+        {/* The patient's own page (hidden when the owner switched it off for everyone). */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-3">
+          <PatientPageButton className="max-sm:w-full" />
+        </div>
       </Card>
 
       <div className="flex flex-col gap-4">
@@ -72,6 +77,7 @@ export function JourneyStep() {
           if (id) scrollToStage(id);
         }}
       />
+      <PatientPageUpdateBar />
     </div>
   );
 }

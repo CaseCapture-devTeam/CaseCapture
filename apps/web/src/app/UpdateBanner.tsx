@@ -37,7 +37,8 @@ export function UpdateBanner() {
     return () => setCurrentPath(null);
   }, [pathname]);
 
-  const show = ready && (snoozedUntil === 0 || autoUpdating);
+  // A patient's page (/p/...) has no app around it, not even this bar: the patient is a visitor, not a user of the app.
+  const show = ready && !pathname.startsWith('/p/') && (snoozedUntil === 0 || autoUpdating);
   const inEditor = isCaseEditorPath(pathname);
   // On a signed-in app page a phone has the tab bar (72px) and the round support bubble (56px + 16px gap) above it: stack over both.
   const phoneBottom = signedIn && !inEditor && SHELL_PATH.test(pathname)

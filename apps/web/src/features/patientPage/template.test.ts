@@ -1,0 +1,252 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadPatientWording, type WordingMap } from '@casecapture/shared';
+import { getSpecialty } from '@/app/stores';
+import { fixtureCase } from '@/features/export/preview/fixtures';
+import { cycleMark, setNextVisit, setOwner, writeJourney } from '@/features/cases/journey';
+import type { CaseRecord } from '@/domain/types';
+import { patientPageContent, type ContentOptions, type PageContent } from './content';
+import { renderPatientPage, whatsappHref } from './template';
+import { pageWords } from './pageWords';
+
+let wording: WordingMap | null = null;
+beforeAll(async () => {
+  wording = await loadPatientWording('ortho');
+});
+
+const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+
+function ortho(): CaseRecord {
+  const { c } = fixtureCase('ortho');
+  c.problem = { '0': [{ text: 'Mouth breather', hl: false }], '1': [{ text: 'Class II skeletal', hl: false }] };
+  c.plan = [{ id: 'a', label: 'Appliance', values: ['Roth'] }];
+  c.steps = { '0': [{ text: 'Extractions', hl: false }, { text: 'Bond upper', hl: false }], '1': [{ text: 'Space closure', hl: false }], '2': [] };
+  c.patient.name = 'Mona Hassan Ali';
+  c.beforeIds = ['b'];
+  c.afterIds = ['a'];
+  return c;
+}
+const PHOTOS = [
+  { id: 'b', category: 'extraoral', order: 0, cover: false },
+  { id: 'a', category: 'final', order: 1, cover: false },
+  { id: 'o', category: 'intraoral', order: 2, cover: true },
+];
+const IMAGES = { b: JPG, a: JPG, o: PNG };
+
+function content(c: CaseRecord, over: Partial<ContentOptions> = {}): PageContent {
+  return patientPageContent(c, getSpecialty('ortho'), wording, {
+    lang: 'en',
+    photoIds: ['o', 'b', 'a'],
+    showName: false,
+    say: {},
+    photos: PHOTOS,
+    clinic: 'Smile Clinic',
+    doctor: 'Hassan',
+    logo: PNG,
+    whatsapp: '+201001234567',
+    madeWith: true,
+    today: '2026-10-06',
+    ...over,
+  });
+}
+const page = (c: CaseRecord = ortho(), over: Partial<ContentOptions> = {}, origin = 'https://app.test') => renderPatientPage(content(c, over), IMAGES, { origin });
+const bodyOf = (html: string) => html.slice(html.indexOf('<body>'));
+
+describe('the document', () => {
+  it('is standalone HTML with the language, direction, viewport and noindex', () => {
+    const en = page();
+    expect(en.startsWith('<!doctype html>')).toBe(true);
+    expect(en).toContain('<html lang="en" dir="ltr">');
+    expect(en).toContain('name="viewport"');
+    expect(en).toContain('<meta name="robots" content="noindex, nofollow">');
+    expect(en).toContain('<title>Your treatment journey</title>');
+    const ar = page(ortho(), { lang: 'ar' });
+    expect(ar).toContain('<html lang="ar" dir="rtl">');
+    expect(ar).toContain('IBM Plex Sans Arabic');
+    expect(ar).toContain('<title>رحلة علاجك</title>');
+  });
+
+  it('has no script, no event handler, nothing loaded from anywhere', () => {
+    for (const html of [page(), page(ortho(), { lang: 'ar' })]) {
+      expect(html).not.toMatch(/<script/i);
+      expect(html).not.toMatch(/\son[a-z]+\s*=/i);
+      expect(html).not.toMatch(/javascript:/i);
+      expect(html).not.toMatch(/<link[\s>]/i);
+      expect(html).not.toMatch(/@import|url\(\s*['"]?https?:/i);
+      expect(html).not.toMatch(/src="https?:/i);
+    }
+  });
+
+  it('uses logical CSS only: nothing says left or right', () => {
+    const css = page().slice(page().indexOf('<style>'), page().indexOf('</style>'));
+    expect(css).not.toMatch(/(^|[;{\s])(left|right)\s*:/);
+    expect(css).not.toMatch(/(margin|padding|border)-(left|right)/);
+    expect(css).not.toMatch(/text-align\s*:\s*(left|right)/);
+    expect(css).toContain('inset-inline-start');
+    expect(css).toContain('padding-inline-start');
+  });
+
+  it('is calm and readable: 18px type, a 640px column, a dark-mode palette', () => {
+    const html = page();
+    expect(html).toContain('font-size:18px');
+    expect(html).toContain('max-width:640px');
+    expect(html).toContain('@media (prefers-color-scheme:dark)');
+    expect(html).toContain('color-scheme');
+  });
+});
+
+describe('the sections, in order', () => {
+  it('shows every section for a full case, in the agreed order', () => {
+    const c = ortho();
+    writeJourney(c, setNextVisit(c.journey, '2026-10-14'));
+    const html = bodyOf(page(c));
+    const order = ['class="clinic"', 'Your treatment journey', 'id="h-situation"', 'id="h-found"', 'id="h-plan"', 'id="h-progress"', 'id="h-visit"', 'I have a question', 'This page is private', 'Made with CaseCapture'];
+    const at = order.map((s) => html.indexOf(s));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
+  });
+
+  it('leaves out what is not there', () => {
+    const c = ortho();
+    c.problem = {};
+    c.plan = [];
+    c.steps = {};
+    c.doctor = '';
+    const html = page(c, { whatsapp: null, madeWith: false, logo: null, clinic: '', doctor: '', photoIds: [] });
+    for (const s of ['h-situation', 'h-found', 'h-plan', 'h-progress', 'h-visit', 'I have a question', 'Made with CaseCapture', 'class="clinic"']) expect(html).not.toContain(s);
+    expect(html).toContain('This page is private: only people with this link can open it.');
+  });
+
+  it('shows the next visit only when one is set', () => {
+    expect(page()).not.toContain('Your next visit');
+    const c = ortho();
+    writeJourney(c, setNextVisit(c.journey, '2026-10-14'));
+    expect(page(c)).toContain('Your next visit');
+    expect(page(c)).toMatch(/14 October 2026/);
+  });
+
+  it('greets by first name only when it is on', () => {
+    expect(page()).not.toContain('Mona');
+    const named = page(ortho(), { showName: true });
+    expect(named).toContain('<p class="kicker"><bdi>Hello Mona</bdi></p>');
+    expect(named).not.toContain('Hassan Ali');
+    expect(page(ortho(), { showName: true, lang: 'ar' })).toContain('أهلًا Mona');
+  });
+
+  it('puts before and after side by side with their captions, and other photos below with empty alt text', () => {
+    const html = page();
+    expect(html).toMatch(/<div class="pair"><figure><img src="data:image\/jpeg[^"]*" alt="" loading="lazy"><figcaption>Before<\/figcaption><\/figure><figure><img[^>]*><figcaption>After<\/figcaption><\/figure><\/div>/);
+    expect(html).toMatch(/<div class="grid one"><figure><img src="data:image\/png/);
+    expect(html).not.toMatch(/alt="[^"]/);
+  });
+
+  it('never uses a picture that is not a data image', () => {
+    const html = renderPatientPage(content(ortho()), { b: 'https://evil.test/x.png', a: 'javascript:alert(1)', o: PNG });
+    expect(html).not.toContain('evil.test');
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('class="pair"');
+  });
+});
+
+describe('the progress', () => {
+  it('has a real progress bar with a text equivalent, the milestone and the count', () => {
+    const c = ortho();
+    writeJourney(c, cycleMark(c.journey, 'p:0', 'Extractions', 1));
+    const html = page(c);
+    expect(html).toContain('<progress value="33" max="100" aria-label="1 of 3 steps done">');
+    expect(html).toContain('<p class="count">1 of 3 steps done</p>');
+    expect(html).toContain('Your treatment has started');
+    const ar = page(c, { lang: 'ar' });
+    expect(ar).toContain('الخطوات المنجزة: 1 من 3');
+  });
+
+  it('says halfway, almost done and complete', () => {
+    const c = ortho();
+    c.steps = { '0': [{ text: 'a', hl: false }, { text: 'b', hl: false }], '1': [], '2': [] };
+    let j = c.journey;
+    j = cycleMark(j, 'p:0', 'a', 1);
+    writeJourney(c, j);
+    expect(page(c)).toContain('Halfway there');
+    writeJourney(c, cycleMark(j, 'p:0', 'b', 1));
+    expect(page(c)).toContain('Treatment complete');
+  });
+
+  it('shows each stage with a word, its owner and its steps with words for screen readers', () => {
+    const c = ortho();
+    writeJourney(c, cycleMark(c.journey, 'p:0', 'Extractions', 1));
+    writeJourney(c, setOwner(c.journey, 'p:1', 'Dr. Sara'));
+    const html = page(c);
+    expect(html).toContain('class="stage is-current"');
+    expect(html).toContain('class="stage is-todo"');
+    expect(html).toContain('<span class="tag">Now</span>');
+    expect(html).toContain('<span class="tag">Next</span>');
+    expect(html).toContain('<bdi>with Dr. Sara</bdi>');
+    expect(html).toContain('class="step is-done"');
+    expect(html).toContain('class="step is-now"');
+    expect(html).toContain('<span class="sr"> (Done)</span>');
+    expect(html).toContain('<span class="now-tag">Now</span>');
+    expect(html).toContain('<span class="sr"> (Next)</span>');
+    // the marks are shapes, hidden from screen readers
+    expect(html).toContain('<span class="mark" aria-hidden="true"></span>');
+    expect(html).toContain('<span class="sm" aria-hidden="true"></span>');
+  });
+
+  it('carries no date of a past step', () => {
+    const c = ortho();
+    writeJourney(c, cycleMark(c.journey, 'p:0', 'Extractions', Date.UTC(2026, 2, 3, 12)));
+    const html = page(c);
+    expect(html).not.toMatch(/March|3 Mar|2026-03|\b2026\b.*\b2026\b/);
+  });
+});
+
+describe('the question button', () => {
+  it('opens WhatsApp to the clinic number with a short message that holds nothing about the patient', () => {
+    const html = page();
+    const href = /<a class="btn" href="([^"]+)" target="_blank" rel="noopener">I have a question<\/a>/.exec(html)![1]!;
+    expect(href).toBe('https://wa.me/201001234567?text=Hello%2C%20I%20have%20a%20question%20about%20my%20treatment.');
+    for (const secret of ['Mona', 'Hassan', 'Smile', 'F-1']) expect(decodeURIComponent(href)).not.toContain(secret);
+    expect(whatsappHref('+20 (100) 123-4567', 'x y')).toBe('https://wa.me/201001234567?text=x%20y');
+  });
+
+  it('is written in Arabic for an Arabic page', () => {
+    expect(page(ortho(), { lang: 'ar' })).toContain('عندي سؤال');
+    expect(decodeURIComponent(/wa\.me\/\d+\?text=([^"]+)"/.exec(page(ortho(), { lang: 'ar' }))![1]!)).toBe(pageWords('ar').askText);
+  });
+
+  it('is not shown without a clinic number', () => {
+    expect(page(ortho(), { whatsapp: null })).not.toContain('wa.me');
+  });
+});
+
+describe('everything is escaped', () => {
+  it('turns markup from the case into text', () => {
+    const c = ortho();
+    const evil = '<img src=x onerror=alert(1)>';
+    c.problem = { '0': [{ text: evil, hl: false }] };
+    c.plan = [{ id: 'z', label: '<b>Label</b>', values: ['"><script>alert(2)</script>'] }];
+    c.steps = { '0': [{ text: "'; DROP TABLE", hl: false }], '1': [], '2': [] };
+    writeJourney(c, setOwner(c.journey, 'p:0', '</bdi><script>x</script>'));
+    c.patient.name = '<i>Mona</i>';
+    const html = page(c, { showName: true, clinic: '<u>Clinic</u>', doctor: '<s>Dr</s>', say: { 't:p:0': '<svg onload=alert(3)>' } });
+    expect(html).not.toMatch(/<img src=x/);
+    expect(html).not.toMatch(/<script/i);
+    expect(html).not.toContain('<svg');
+    expect(html).not.toContain('<b>Label');
+    expect(html).not.toContain('<i>Mona');
+    expect(html).not.toContain('<u>Clinic');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).toContain('&lt;svg onload=alert(3)&gt;');
+  });
+});
+
+describe('Made with CaseCapture', () => {
+  it('links to the app home when on, and is absent when off', () => {
+    expect(page()).toContain('<a href="https://app.test/" target="_blank" rel="noopener">Made with CaseCapture</a>');
+    expect(page(ortho(), { madeWith: false })).not.toContain('Made with CaseCapture');
+    expect(page(ortho(), { lang: 'ar' })).toContain('صُنع بواسطة CaseCapture');
+  });
+
+  it('is printed without a link when the address is not known', () => {
+    expect(renderPatientPage(content(ortho()), IMAGES)).toContain('<p class="made">Made with CaseCapture</p>');
+  });
+});

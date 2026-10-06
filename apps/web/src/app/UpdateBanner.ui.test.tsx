@@ -83,6 +83,12 @@ describe('UpdateBanner', () => {
     expect(el.querySelector('button[aria-label="Close"]')).toBeNull();
   });
 
+  it("stays away from a patient's page: no app chrome around it", async () => {
+    await mount('/p/AbCdEfGhIjKlMnOp');
+    await act(async () => useAppUpdate.setState({ ready: true }));
+    expect(status()).toBeNull();
+  });
+
   it('Refresh with a waiting version shows "Updating…", sends SKIP_WAITING, and reloads once when the browser hands over', async () => {
     const reload = vi.spyOn(pageActions, 'reload').mockImplementation(() => undefined);
     const waiting = { postMessage: vi.fn(), state: 'installed' };

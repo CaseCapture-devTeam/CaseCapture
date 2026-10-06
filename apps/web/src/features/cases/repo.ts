@@ -107,6 +107,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   };
   // A copy is a new case, so nothing is done in it yet: the journey keeps its plan (added stages, owners, notes) but no status, dates or next visit. Same rule for a plain duplicate and for "use as template".
   writeJourney(copy, journeyForCopy(src.journey));
+  // A copy must never be able to update (or stop) another patient's page: the page, with its key, stays with the case it was made for.
+  delete copy.patientPage;
   if (asTemplate) {
     copy.patient = { name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' };
     copy.heroId = null;
@@ -190,6 +192,23 @@ async function revokeSharesOf(caseId: string): Promise<void> {
 }
 
 /**
+ * Switch off the patient page of a case that is being deleted for good (best effort, like the shared links): the page is the patient's, and it must not
+ * outlive the case. Any failure is ignored and the wait is short; a page that could not be stopped dies by itself within 90 days.
+ */
+async function stopPatientPageOf(page: CaseRecord['patientPage']): Promise<void> {
+  if (!page) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const { stopQuietly } = await import('@/features/patientPage/service');
+    await Promise.race([stopQuietly(page), new Promise<void>((done) => (timer = setTimeout(done, REVOKE_WAIT_MS)))]);
+  } catch {
+    /* never blocks a deletion */
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Delete cases, their photos and their saved versions for good, in ONE transaction. Each deleted case and each of its photos
  * leaves a tombstone (a note that it is gone, so a restore or sync from another copy cannot bring it back). Returns how many
  * cases were deleted.
@@ -221,6 +240,8 @@ export async function deleteCasesForever(ids: string[], opts: { trashDriveFolder
   await Promise.all(ids.map((id) => dropKept(id)));
   // The shared links of these cases are switched off on the server (best effort: offline or any failure never blocks the deletion), then forgotten here.
   await Promise.all(ids.map((id) => revokeSharesOf(id)));
+  // The same for the patients' pages of these cases.
+  await Promise.all(rows.map((row) => stopPatientPageOf(row.patientPage)));
   // Only a real deletion is reported (moving to the trash is not).
   for (const row of rows) void trackCaseDeleted(row);
   return rows.length;

@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { getSpecialty, useEditor } from '@/app/stores';
 import type { CaseRecord, Tag } from '@/domain/types';
 import { confirmDialog } from '@/ui/overlays';
+import { usePagePrompt } from '@/features/patientPage/store';
 import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneyStageAdd } from '@/features/sync/caseEvents';
 import {
   addStage,
@@ -49,6 +50,8 @@ export function tapStep(t: TFunction, stageId: string, text: string): void {
   const stage = view.stages.find((s) => s.id === stageId);
   const step = stage?.steps.find((s) => s.text === text);
   if (step && step.status !== 'planned') void trackJourneyMark(after);
+  // A step was marked DONE on a case with a patient page: the update bar may ask whether to send it (only if the page's words changed; never silent).
+  if (step?.status === 'done' && after.patientPage) usePagePrompt.getState().arm(after.id);
   if (!wasComplete && view.complete && after.status !== 'completed') void askToComplete(t, after.id);
 }
 

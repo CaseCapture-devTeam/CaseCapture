@@ -1,0 +1,102 @@
+import { useTranslation } from 'react-i18next';
+import { Copy, ExternalLink, MessageCircle, Share2 } from 'lucide-react';
+import type { PatientPageDto } from '@casecapture/shared';
+import type { CasePatientPage } from '@/domain/types';
+import { Button, cx } from '@/ui/primitives';
+import { toast } from '@/ui/overlays';
+import { copyText } from '@/features/export/deliver';
+import { canWebShare, whatsappShareUrl } from '@/features/referral/logic';
+import { trackFeature } from '@/features/sync/caseEvents';
+import { patientPageUrl, pageEndsAt } from './model';
+
+const dateTime = (lang: string, ms: number): string => new Date(ms).toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const dateOnly = (lang: string, ms: number): string => new Date(ms).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
+
+/**
+ * "Updated 3 Oct, 10:30 · works until 1 Jan 2027 · opened 3 times". The server's list gives the open count and the exact end; without it (offline) the end
+ * is worked out from the last update on this device and the open count is left out.
+ */
+export function usePageStatus() {
+  const { t, i18n } = useTranslation();
+  return (page: Pick<CasePatientPage, 'updatedAt'>, dto: PatientPageDto | null): string => {
+    const lang = i18n.language;
+    const parts = [t('patientPage.status.updated', { when: dateTime(lang, dto?.updatedAt ?? page.updatedAt) }), t('patientPage.status.until', { date: dateOnly(lang, dto?.endsAt ?? pageEndsAt(page)) })];
+    if (dto) parts.push(dto.openCount > 0 ? t('patientPage.status.opened', { count: dto.openCount }) : t('patientPage.status.notOpened'));
+    return parts.join(' · ');
+  };
+}
+
+const anchorBtn = cx(
+  'inline-flex h-10 min-w-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-line bg-surface px-4 text-sm font-semibold text-ink pointer-coarse:h-11',
+  'transition-[background-color,border-color,color] duration-150 ease-out hover:border-line-strong hover:bg-surface-2',
+);
+
+/**
+ * The patient's link: the address (read only, always left to right), Copy, Send on WhatsApp, Share (where the device can) and Open, and the status
+ * line. The WhatsApp message is written in the language of the PAGE, because the patient reads both.
+ */
+export function PatientLinkCard({ page, dto, specialty }: { page: CasePatientPage; dto: PatientPageDto | null; specialty?: string }) {
+  const { t } = useTranslation();
+  const status = usePageStatus();
+  const url = patientPageUrl(window.location.origin, page.id, page.key);
+  const sent = () => void trackFeature('patient_page_send', specialty);
+
+  const copy = async () => {
+    sent();
+    if (await copyText(url)) toast(t('patientPage.link.copied'), { tone: 'ok' });
+    else toast(t('patientPage.link.copyFailed'), { tone: 'error' });
+  };
+  const nativeShare = async () => {
+    try {
+      await navigator.share({ url, title: t('patientPage.link.shareTitle', { lng: page.lang }) });
+      sent();
+    } catch {
+      /* the dentist closed the share sheet */
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2.5 rounded-xl border border-line p-3" data-testid="pp-link-card" data-page-id={page.id}>
+      <div className="text-[13px] font-semibold text-ink-2">{t('patientPage.linkTitle')}</div>
+      <label className="sr-only" htmlFor={`pp-url-${page.id}`}>
+        {t('patientPage.link.label')}
+      </label>
+      <input
+        id={`pp-url-${page.id}`}
+        readOnly
+        dir="ltr"
+        value={url}
+        onFocus={(e) => e.currentTarget.select()}
+        data-testid="pp-url"
+        className="h-11 w-full rounded-[10px] border border-line bg-surface-2 px-3 text-start text-[13px] text-ink-2 outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/20"
+      />
+      <p className="text-[12.5px] leading-snug text-ink-3" data-testid="pp-status">
+        {status(page, dto)}
+      </p>
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <Button variant="primary" icon={<Copy className="size-4" aria-hidden />} onClick={() => void copy()}>
+          {t('patientPage.link.copy')}
+        </Button>
+        <a
+          className={anchorBtn}
+          href={whatsappShareUrl(t('patientPage.link.whatsappText', { url, lng: page.lang }))}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="pp-whatsapp"
+          onClick={sent}
+        >
+          <MessageCircle className="size-4" aria-hidden />
+          {t('patientPage.link.whatsapp')}
+        </a>
+        {canWebShare() && (
+          <Button icon={<Share2 className="size-4" aria-hidden />} onClick={() => void nativeShare()}>
+            {t('patientPage.link.share')}
+          </Button>
+        )}
+        <Button icon={<ExternalLink className="size-4" aria-hidden />} onClick={() => window.open(url, '_blank', 'noopener')}>
+          {t('patientPage.link.open')}
+        </Button>
+      </div>
+    </div>
+  );
+}

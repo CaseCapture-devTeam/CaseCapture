@@ -14,6 +14,7 @@ import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
 import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
 import { shareI18n } from '@/features/share/i18n';
+import { patientPageI18n } from '@/features/patientPage/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
@@ -301,7 +302,7 @@ const en = {
     back: 'Back to settings',
     sectionHint: { account: 'Your sign-in, plan and devices', profile: 'Your name, clinic, logo, language and theme', defaults: 'The formats new cases start with', templates: 'Your own columns, plans and wording for each specialty', learning: 'What CaseCapture suggests from your habits', data: 'Storage, Google Drive, backup and deleting data' },
     madeWith: 'Show ‘Made with CaseCapture’ in my files', madeWithHint: 'A small line with a sign-up link at the end of your PowerPoint, PDF, web page and story pictures.', madeWithTrialHint: 'Included with the free trial. Paid plans can turn it off.',
-    doctor: 'Your name', doctorHint: 'Used for “Presented by” on new cases.', clinic: 'Clinic name', clinicHint: 'Printed on every slide footer.', logo: 'Clinic logo', logoHint: 'Shown on the cover slide instead of the CaseCapture mark.', uploadLogo: 'Upload logo', removeLogo: 'Remove',
+    doctor: 'Your name', doctorHint: 'Used for “Presented by” on new cases.', clinic: 'Clinic name', clinicHint: 'Printed on every slide footer.', clinicWhatsApp: 'Clinic WhatsApp number', clinicWhatsAppHint: 'Used for the ‘I have a question’ button on your patients’ pages.', clinicWhatsAppPh: '+20 100 123 4567', logo: 'Clinic logo', logoHint: 'Shown on the cover slide instead of the CaseCapture mark.', uploadLogo: 'Upload logo', removeLogo: 'Remove',
     defaultSpecialty: 'Default specialty', defaultFormats: 'Default formats', theme: 'Theme', light: 'Light', dark: 'Dark', system: 'Auto', language: 'Language',
     learningHint: 'Values you use often move to the front of suggestions. Pin, hide or forget anything here.', learnedEmpty: 'Nothing learned yet — it fills up as you work.', forget: 'Forget', resetLearning: 'Reset all learning', resetLearningConfirm: 'Forget everything CaseCapture learned about your preferences?', learningReset: 'Learning reset', uses: '{{count}} uses',
     backup: 'Back up everything', backupHint: 'Download all cases and photos as one .ccbackup file.', restore: 'Restore a backup', restoreHint: 'Adds cases from a .ccbackup file (existing cases are kept).', wipe: 'Delete all local data', wipeConfirm: 'Delete every case, photo and preference on this device? Make a backup first.',
@@ -402,6 +403,7 @@ const en = {
   casesTabs: casesTabsI18n.en,
   rewards: rewardsI18n.en,
   share: shareI18n.en,
+  patientPage: patientPageI18n.en,
   sync: {
     title: 'Sync status',
     synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline', paused: 'Paused', backupIssue: 'Backup issue',
