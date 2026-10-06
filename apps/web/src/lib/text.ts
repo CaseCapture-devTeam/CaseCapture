@@ -79,3 +79,12 @@ export function doctorToSeed(saved: string | undefined, alreadySeeded: boolean, 
   if (alreadySeeded || (saved ?? '').trim()) return null;
   return (accountName ?? '').trim() || null;
 }
+
+const TITLE_RE = /^(dr|doctor|prof|د|دكتور|دكتورة|الدكتور|الدكتورة|أ\.د)\.?\s+/i;
+
+/** A name without its leading title ("Dr Sara" and "د. سارة" both give the plain name), so "Dr {{name}}" never reads "Dr Dr Sara". */
+export function plainName(name: string): string {
+  let out = name.trim();
+  for (let i = 0; i < 2 && TITLE_RE.test(out); i += 1) out = out.replace(TITLE_RE, '');
+  return out || name.trim();
+}

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/features/auth/api';
-import { searchDentists } from './api';
+import { searchDentists, sendStageNotice } from './api';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const SARA = { id: 'u-sara', name: 'Dr Sara Hassan', specialty: 'endo', governorate: 'cairo' };
@@ -61,5 +61,45 @@ describe('searchDentists', () => {
       throw new TypeError('network');
     });
     await expect(searchDentists('Sara')).rejects.toBeTruthy();
+  });
+});
+
+describe('sendStageNotice', () => {
+  const bodies: unknown[] = [];
+  const stubPost = (answer: () => Response | Promise<Response>) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        urls.push(`${init?.method} ${url}`);
+        bodies.push(JSON.parse(String(init?.body ?? 'null')));
+        return answer();
+      }),
+    );
+  beforeEach(() => void (bodies.length = 0));
+
+  it('POSTs the colleague id and ONLY the trimmed stage title, and answers whether a new notice was sent', async () => {
+    stubPost(() => json(200, { sent: true }));
+    expect(await sendStageNotice('0b8f3c1e-7a45-4d2b-9c1e-5f0a7d3b2c11', '  Orthodontics ')).toBe(true);
+    expect(urls).toEqual(['POST /v1/dentists/0b8f3c1e-7a45-4d2b-9c1e-5f0a7d3b2c11/stage-notice']);
+    expect(bodies).toEqual([{ stageTitle: 'Orthodontics' }]);
+  });
+
+  it('{ sent: false } (already told today) answers false; the title is cut to 80 characters and the id is escaped', async () => {
+    stubPost(() => json(200, { sent: false }));
+    expect(await sendStageNotice('a/b', 'x'.repeat(120))).toBe(false);
+    expect(urls).toEqual(['POST /v1/dentists/a%2Fb/stage-notice']);
+    expect(bodies).toEqual([{ stageTitle: 'x'.repeat(80) }]);
+  });
+
+  it('throws the API error (404 dentist_not_found, 429 stage_notice_limit) so the field can say it plainly', async () => {
+    stubPost(() => json(404, { error: { code: 'dentist_not_found', message: 'x' } }));
+    await expect(sendStageNotice('u1', 'Endo')).rejects.toMatchObject({ status: 404, code: 'dentist_not_found' });
+    stubPost(() => json(429, { error: { code: 'stage_notice_limit', message: 'x' } }));
+    await expect(sendStageNotice('u1', 'Endo')).rejects.toMatchObject({ status: 429, code: 'stage_notice_limit' });
+  });
+
+  it('network trouble throws too (the notice is not recorded as sent)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
+    await expect(sendStageNotice('u1', 'Endo')).rejects.toMatchObject({ code: 'offline' });
   });
 });

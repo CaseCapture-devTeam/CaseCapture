@@ -323,6 +323,9 @@ describe('optional yearly price and level notices', () => {
     expect(describeNotification({ type: 'team_promoted', data: { role: 'admin' } }, 'ar')).toEqual({ kind: 'team_promoted', role: null });
     expect(describeNotification({ type: 'team_promoted', data: {} }, 'en')).toEqual({ kind: 'team_promoted', role: null });
     expect(changesEntitlement({ type: 'team_promoted' })).toBe(false);
+    expect(describeNotification({ type: 'stage_specialist', data: { fromName: 'Mona Adel', stageTitle: 'Orthodontics', actorId: 'x' } }, 'en')).toEqual({ kind: 'stage_specialist', fromName: 'Mona Adel', stageTitle: 'Orthodontics' });
+    expect(describeNotification({ type: 'stage_specialist', data: { fromName: 5, stageTitle: 'x'.repeat(200) } }, 'ar')).toEqual({ kind: 'stage_specialist', fromName: '', stageTitle: 'x'.repeat(80) });
+    expect(describeNotification({ type: 'stage_specialist', data: {} }, 'en')).toEqual({ kind: 'stage_specialist', fromName: '', stageTitle: '' });
     expect(describeNotification({ type: 'referral_reward', data: { role: 'inviter', credits: 3, amount: 3000 } }, 'en')).toEqual({ kind: 'referral_reward', role: 'inviter', credits: 3, amount: 3000, trigger: 'first_export' });
     // A notice saved before the owner could choose the trigger has none: it was paid on the first export. A known trigger is kept; an unknown one is ignored.
     expect(describeNotification({ type: 'referral_reward', data: { credits: 2, amount: 2000 } }, 'ar')).toEqual({ kind: 'referral_reward', role: 'invitee', credits: 2, amount: 2000, trigger: 'first_export' });

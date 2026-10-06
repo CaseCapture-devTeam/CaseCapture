@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dentistMatchSchema, dentistSearchQuerySchema, dentistSearchResponseSchema, DENTIST_SEARCH_LIMIT } from './dentists.js';
+import { dentistMatchSchema, dentistSearchQuerySchema, dentistSearchResponseSchema, stageNoticeBodySchema, stageNoticeResponseSchema, DENTIST_SEARCH_LIMIT, STAGE_NOTICE_DAILY_MAX, STAGE_NOTICE_TITLE_MAX } from './dentists.js';
+import { NOTIFICATION_TYPES } from './billing.js';
 import { registerSchema } from './auth.js';
 
 describe('the colleague search', () => {
@@ -34,5 +35,28 @@ describe('the stage-specialist invite source', () => {
   it('register accepts src=invite_step next to share and file, and still refuses anything else', () => {
     for (const src of ['share', 'file', 'invite_step']) expect(registerSchema.safeParse({ ...base, src }).success, src).toBe(true);
     for (const src of ['team', 'INVITE_STEP', '']) expect(registerSchema.safeParse({ ...base, src }).success, src).toBe(false);
+  });
+});
+
+describe('the stage notice', () => {
+  it('takes only a trimmed title of 1 to 80 characters; any other field is refused', () => {
+    expect(stageNoticeBodySchema.parse({ stageTitle: '  Orthodontics ' })).toEqual({ stageTitle: 'Orthodontics' });
+    expect(stageNoticeBodySchema.safeParse({ stageTitle: 'x'.repeat(STAGE_NOTICE_TITLE_MAX) }).success).toBe(true);
+    expect(stageNoticeBodySchema.safeParse({ stageTitle: 'x'.repeat(STAGE_NOTICE_TITLE_MAX + 1) }).success).toBe(false);
+    expect(stageNoticeBodySchema.safeParse({ stageTitle: '   ' }).success).toBe(false);
+    expect(stageNoticeBodySchema.safeParse({}).success).toBe(false);
+    expect(stageNoticeBodySchema.safeParse({ stageTitle: 5 }).success).toBe(false);
+    for (const extra of ['patientName', 'caseId', 'note', 'userId']) expect(stageNoticeBodySchema.safeParse({ stageTitle: 'Endo', [extra]: 'x' }).success).toBe(false);
+  });
+
+  it('answers exactly { sent }', () => {
+    expect(stageNoticeResponseSchema.safeParse({ sent: true }).success).toBe(true);
+    expect(stageNoticeResponseSchema.safeParse({ sent: false }).success).toBe(true);
+    expect(stageNoticeResponseSchema.safeParse({ sent: true, id: 'x' }).success).toBe(false);
+  });
+
+  it('is a notification type, and the daily cap is 20', () => {
+    expect(NOTIFICATION_TYPES).toContain('stage_specialist');
+    expect(STAGE_NOTICE_DAILY_MAX).toBe(20);
   });
 });

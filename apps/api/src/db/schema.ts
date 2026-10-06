@@ -527,7 +527,12 @@ export const subscriptions = sqliteTable(
   ],
 );
 
-/** In-app notices, pulled by the web app with /v1/sync and /v1/notifications. `data` holds ids/names/amounts only. */
+/**
+ * In-app notices, pulled by the web app with /v1/sync and /v1/notifications. `data` holds ids/names/amounts only.
+ * `actor_id` is the dentist who CAUSED a notice meant for somebody else (only `stage_specialist` today). It exists so the server can dedupe and cap what one
+ * dentist sends; it is never returned by the notifications API (`toNotificationDto` lists the columns it shows), and it goes to NULL when that dentist's
+ * account is deleted (the notice itself stays, with the name it already carries).
+ */
 export const notifications = sqliteTable(
   'notifications',
   {
@@ -539,12 +544,14 @@ export const notifications = sqliteTable(
     data: jsonColumn('data').notNull(),
     readAt: tsOptional('read_at'),
     createdAt: nowColumn('created_at'),
+    actorId: text('actor_id').references(() => users.id, { onDelete: 'set null' }),
   },
   (table) => [
     index('notifications_user_read_idx').on(table.userId, table.readAt),
+    index('notifications_actor_idx').on(table.actorId, table.type, table.createdAt),
     check(
       'notifications_type_check',
-      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted')`,
+      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist')`,
     ),
   ],
 );
