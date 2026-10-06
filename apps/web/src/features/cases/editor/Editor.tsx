@@ -30,6 +30,7 @@ const ClinicalStep = lazy(() => import('./ClinicalStep').then((m) => ({ default:
 import { ExportStep } from './ExportStep';
 import { PendingBadge, PendingPhotosNotice } from '@/features/drive/PendingPhotos';
 import { PatientPageHost } from '@/features/patientPage/ui';
+import { dotted } from '@/lib/text';
 
 export default function Editor() {
   const { id = '', step } = useParams();
@@ -159,7 +160,7 @@ export default function Editor() {
           <div className="min-w-0 flex-1 max-sm:min-w-[40%]">
             <div data-patient-field title={c.patient.name || undefined} className="truncate text-[15.5px] font-bold leading-tight text-ink">{c.patient.name || t('editor.untitled')}</div>
             <div className="flex items-center gap-2 truncate text-[12.5px] text-ink-3">
-              <span className="truncate">{ar ? sp.nameAr : sp.name} · {c.casetype}</span>
+              <span className="truncate">{dotted(ar ? sp.nameAr : sp.name, c.casetype)}</span>
               {roomy && <SaveStatus />}
             </div>
           </div>

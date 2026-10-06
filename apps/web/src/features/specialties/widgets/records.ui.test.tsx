@@ -118,7 +118,7 @@ describe('implant site form', () => {
     expect(useEditor.getState().c!.problem['1']).toEqual([{ text: 'Insufficient bone width', hl: false }]);
     click(chip('GBR / bone graft'));
     expect(useEditor.getState().c!.plan.find((r) => r.label === 'Bone augmentation')!.values).toEqual(['GBR / bone graft']);
-    expect(chip('Insufficient bone width').disabled).toBe(true);
+    expect(chip('Insufficient bone width').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('moves and removes sites and keeps the others’ numbers', () => {

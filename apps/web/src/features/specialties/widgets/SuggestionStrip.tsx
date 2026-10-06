@@ -1,7 +1,7 @@
 /**
  * The "Suggested for this case" strip: chips a reading (or a chart) proposes for the key findings, a problem column or a plan row.
- * Nothing is added until the dentist taps a chip; an added chip shows as added; a chip can be dismissed and brought back. Used by the
- * schema forms, the periodontal chart and the planned-treatment tooth chart.
+ * Nothing is added until the dentist taps a chip; an added chip shows as added and a tap on it takes it out again (undoable); a chip can
+ * be dismissed and brought back. Used by the schema forms, the periodontal chart and the planned-treatment tooth chart.
  *
  * Where a chip goes (`place`) and how it is put there (`apply`) can be replaced by the host: the planned-treatment chart keeps its
  * plan chips in step with the chart and offers "a new row" when the specialty has no matching row. By default a chip goes where
@@ -16,7 +16,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import type { Suggested } from './schema';
-import { applySuggestion, placementOf, type Placement } from './suggest';
+import { applySuggestion, placementOf, removeSuggestion, type Placement } from './suggest';
 
 export interface SuggestionStripProps {
   suggested: Suggested[];
@@ -27,9 +27,11 @@ export interface SuggestionStripProps {
   place?: (c: CaseRecord, sp: Specialty, s: Suggested) => Placement | null;
   /** Put it there in ONE editor update (default: `applySuggestion`). Returns false when it was already there. */
   apply?: (p: Placement, s: Suggested, sp: Specialty) => boolean;
+  /** Take it out again in ONE editor update (default: `removeSuggestion`). Returns false when it was not there. */
+  remove?: (p: Placement, s: Suggested, sp: Specialty) => boolean;
 }
 
-export function SuggestionStrip({ suggested, dismissed: dismissedList, onDismissed, specialty, place = placementOf, apply }: SuggestionStripProps) {
+export function SuggestionStrip({ suggested, dismissed: dismissedList, onDismissed, specialty, place = placementOf, apply, remove }: SuggestionStripProps) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c);
   const [showDismissed, setShowDismissed] = useState(false);
@@ -68,6 +70,14 @@ export function SuggestionStrip({ suggested, dismissed: dismissedList, onDismiss
       action: { label: t('widgets.suggested.undo'), run: () => useEditor.getState().undo() },
     });
   };
+  const take = (x: (typeof items)[number]) => {
+    const placeNow = c ? place(c, sp, x.s) : null;
+    if (!placeNow?.present || !(remove ?? ((p, s) => removeSuggestion(p, s)))(placeNow, x.s, sp)) return;
+    toast(t('widgets.suggested.removedToast', { text: x.s.text, where: where(x.p) }), {
+      tone: 'ok',
+      action: { label: t('widgets.suggested.undo'), run: () => useEditor.getState().undo() },
+    });
+  };
   const dismiss = (id: string) => onDismissed([...dismissed, id]);
 
   return (
@@ -90,20 +100,20 @@ export function SuggestionStrip({ suggested, dismissed: dismissedList, onDismiss
             <li key={x.s.id} className={cx('flex items-stretch overflow-hidden rounded-xl border', x.p.present ? 'border-ok/40 bg-ok-soft' : 'border-line bg-surface', isDismissed && 'opacity-60')}>
               <button
                 type="button"
-                disabled={x.p.present}
-                aria-label={x.p.present ? t('widgets.suggested.addedAria', { text: x.s.text, where: where(x.p) }) : t('widgets.suggested.addAria', { text: x.s.text, where: where(x.p) })}
-                onClick={() => (isDismissed ? onDismissed([...dismissed].filter((d) => d !== x.s.id)) : add(x))}
+                aria-pressed={x.p.present}
+                aria-label={x.p.present ? t('widgets.suggested.removeAria', { text: x.s.text, where: where(x.p) }) : t('widgets.suggested.addAria', { text: x.s.text, where: where(x.p) })}
+                onClick={() => (x.p.present ? take(x) : isDismissed ? onDismissed([...dismissed].filter((d) => d !== x.s.id)) : add(x))}
                 className={cx(
                   'flex min-h-11 flex-col items-start justify-center px-3 py-1 text-start outline-none transition-colors',
                   'focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-accent/50',
-                  x.p.present ? 'cursor-default' : 'hover:bg-surface-2',
+                  'hover:bg-surface-2',
                 )}
               >
                 <span className="flex items-center gap-1.5 text-[13.5px] font-semibold text-ink">
                   {x.p.present ? <Check className="size-4 text-ok" aria-hidden /> : <Plus className="size-4 text-accent-text" aria-hidden />}
                   {x.s.text}
                 </span>
-                <span className="text-[11.5px] text-ink-3">{x.p.present ? t('widgets.suggested.added') : isDismissed ? t('widgets.suggested.restore') : where(x.p)}</span>
+                <span className="text-[11.5px] text-ink-3">{x.p.present ? t('widgets.suggested.addedHint') : isDismissed ? t('widgets.suggested.restore') : where(x.p)}</span>
               </button>
               {!x.p.present && !isDismissed && (
                 <button

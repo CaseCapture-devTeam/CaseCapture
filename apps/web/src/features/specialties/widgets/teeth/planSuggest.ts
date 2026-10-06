@@ -14,7 +14,7 @@ import { useEditor } from '@/app/stores';
 import type { Specialty } from '@/features/specialties/catalog';
 import { eqi, uid } from '@/lib/text';
 import { pick, suggestionId, type Lang, type Suggested } from '../schema';
-import { placementOf, type Placement } from '../suggest';
+import { placementOf, removeFromDraft, type Placement } from '../suggest';
 import type { NumberingSystem } from './numbering';
 import { PLAN_ITEM_IDS, parseToothPlan, planItemDef, planTeethText, summarizePlan, type PlanItemId, type ToothPlanData } from './planModel';
 
@@ -170,4 +170,24 @@ export function applyPlanChip(s: Suggested, sp: Specialty, ctx: PlanSyncContext)
     added = true;
   });
   return added;
+}
+
+/**
+ * The strip's "take this chip out": out of the row it sits in, forgotten in `_applied` (else the next chart change would not know it
+ * is gone) and dismissed (else the chart would offer it straight back), in ONE editor update. Returns false when it was not there.
+ */
+export function removePlanChip(p: Placement, s: Suggested): boolean {
+  const item = itemOf(s);
+  let removed = false;
+  useEditor.getState().update((d) => {
+    removed = removeFromDraft(d, p, s);
+    if (!removed) return;
+    const data = parseToothPlan(d.widgets?.[STORE_KEY]);
+    const applied = { ...(data._applied ?? {}) };
+    if (item) delete applied[item];
+    const { _applied: _drop, ...rest } = data;
+    const dismissed = [...new Set([...(data._dismissed ?? []), s.id])];
+    d.widgets = { ...(d.widgets ?? {}), [STORE_KEY]: { ...rest, ...(Object.keys(applied).length ? { _applied: applied } : {}), _dismissed: dismissed } };
+  });
+  return removed;
 }
