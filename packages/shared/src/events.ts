@@ -47,6 +47,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'share_link_open', 'share_link_copy', 'share_link_whatsapp', 'drive_connect', 'drive_mirror_join', 'drive_files_open', 'drive_export_formats',
   'rewards_open', 'rewards_gifts_open', 'recharge_tap', 'invite_open', 'patient_read', 'ceph_read', 'plan_chart', 'template_edit',
   'photo_drag_order', 'photo_drag_category', 'photo_panel', 'photo_cover_pick', 'made_with_off', 'how_it_works_whats_new', 'export_share_sheet',
+  // Added with the treatment journey and the patient page (the last four belong to the patient page)
+  'journey_mark', 'journey_stage_add', 'journey_owner', 'journey_completed', 'patient_page_create', 'patient_page_update', 'patient_page_stop', 'patient_page_send',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 

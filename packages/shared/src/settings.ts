@@ -104,16 +104,36 @@ export const DEFAULT_PULSE_EVERY_MS = PULSE_DEFAULT_MS;
 export const rulesSettingsPutSchema = z.strictObject({ ...rulesShape, pulseEveryMs: rulesShape.pulseEveryMs.optional() });
 export type RulesSettingsPut = z.infer<typeof rulesSettingsPutSchema>;
 
-/** Global kill switches: turning one off disables the feature for every dentist, whatever their plan. */
-export const globalFeaturesSchema = z.strictObject({
+const globalFeaturesShape = {
   ocr: z.boolean('flag_invalid'),
   htmlExport: z.boolean('flag_invalid'),
   templates: z.boolean('flag_invalid'),
   backup: z.boolean('flag_invalid'),
   driveBackup: z.boolean('flag_invalid'),
-});
+  /** The treatment journey (stages with step status) in the case editor. */
+  journey: z.boolean('flag_invalid'),
+  /** The patient page (a shareable page made for the patient). */
+  patientPage: z.boolean('flag_invalid'),
+  /** Team cases. Not ready: OFF by default, and a missing value anywhere means OFF. */
+  teams: z.boolean('flag_invalid'),
+};
+/** Global kill switches: turning one off disables the feature for every dentist, whatever their plan. */
+export const globalFeaturesSchema = z.strictObject(globalFeaturesShape);
 export type GlobalFeatures = z.infer<typeof globalFeaturesSchema>;
-export const DEFAULT_GLOBAL_FEATURES: GlobalFeatures = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true };
+export const DEFAULT_GLOBAL_FEATURES: GlobalFeatures = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false };
+
+/**
+ * The body the console may send for PUT /v1/admin/settings/features: the same as {@link globalFeaturesSchema}, except that the keys added
+ * later (`journey`, `patientPage`, `teams`) may be MISSING (an older console tab does not know them and would get a 422 on every save).
+ * Missing means "keep what is stored"; the server fills them in before saving.
+ */
+export const globalFeaturesPutSchema = z.strictObject({
+  ...globalFeaturesShape,
+  journey: globalFeaturesShape.journey.optional(),
+  patientPage: globalFeaturesShape.patientPage.optional(),
+  teams: globalFeaturesShape.teams.optional(),
+});
+export type GlobalFeaturesPut = z.infer<typeof globalFeaturesPutSchema>;
 
 export const registrationSettingsSchema = z.strictObject({
   open: z.boolean('flag_invalid'),

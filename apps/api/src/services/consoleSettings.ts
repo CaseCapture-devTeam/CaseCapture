@@ -18,6 +18,7 @@ import {
   type EngagementSettings,
   type EngagementSettingsPut,
   type GlobalFeatures,
+  type GlobalFeaturesPut,
   type LegalInput,
   type LegalSettings,
   type MaintenanceSettings,
@@ -237,9 +238,15 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
       if (v.pulseEveryMs !== undefined) set('pulse_every_ms', next.pulseEveryMs);
       return { value: next, statements };
     }
-    case 'features':
-      set('global_features', input);
-      return { value: input, statements };
+    case 'features': {
+      // A body without the keys added later (an older console tab that does not know them) keeps the stored values: it must not switch a default-on
+      // feature back on after the owner turned it off, nor wipe the owner's choice.
+      const v = input as GlobalFeaturesPut;
+      const stored = v.journey === undefined || v.patientPage === undefined || v.teams === undefined ? await getGlobalFeatures(db) : null;
+      const next: GlobalFeatures = { ...v, journey: v.journey ?? stored!.journey, patientPage: v.patientPage ?? stored!.patientPage, teams: v.teams ?? stored!.teams };
+      set('global_features', next);
+      return { value: next, statements };
+    }
     case 'registration':
       set('registration', input);
       return { value: input, statements };
