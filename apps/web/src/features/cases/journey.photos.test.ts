@@ -105,6 +105,13 @@ describe('step photos: changing', () => {
     expect(stepOfPhoto(j, 'zzz')).toBeNull();
   });
 
+  it('unlinkPhoto takes a photo off whatever step it is on, and leaves the other photos', () => {
+    const j = addStepPhoto(addStepPhoto(addStepPhoto(undefined, 'p:0', 'A', 'a1'), 'p:0', 'A', 'a2'), 'p:1', 'B', 'a3');
+    expect(unlinkPhoto(j, 'a2').photos).toEqual({ 'p:0|a': [{ id: 'a1', r: 'd' }], 'p:1|b': [{ id: 'a3', r: 'd' }] });
+    expect(isEmptyJourney(unlinkPhoto(addStepPhoto(undefined, 'p:0', 'A', 'a1'), 'a1'))).toBe(true);
+    expect(unlinkPhoto(j, 'nope')).toEqual(j);
+  });
+
   it('holds at most 40 photos in a step', () => {
     const list = Array.from({ length: 45 }, (_, i) => ({ id: `p${i}`, role: 'during' as const }));
     expect(stepPhotosOf(setStepPhotos(undefined, 'p:0', 'A', list), markKey('p:0', 'A'))).toHaveLength(40);
