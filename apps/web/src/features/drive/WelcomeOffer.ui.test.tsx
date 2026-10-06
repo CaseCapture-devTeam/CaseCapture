@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GLOBAL_FEATURES, type LicenceClaims } from '@casecapture/shared';
 import i18n from '@/i18n';
+import { usePrefsSettled } from '@/features/prefs/sync';
+import { usePulse } from '@/features/pulse/store';
 import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { ProfileDialog } from '@/features/profile/ProfileDialog';
@@ -56,6 +58,9 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   userId = `drive-welcome-${++n}`;
+  // The account's preferences have arrived and the server counted no cases anywhere else: a dentist who really is new.
+  usePrefsSettled.setState({ settled: true });
+  usePulse.setState({ casesElsewhere: 0 });
   await openUserDb(userId);
   await i18n.changeLanguage('en');
   mocks.kvGet.mockReset();

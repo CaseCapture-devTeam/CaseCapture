@@ -61,7 +61,8 @@ describe('moving through the scenes', () => {
 });
 
 describe('when the story opens by itself', () => {
-  const base = { settingsLoaded: true, onboarded: false, caseCount: 0, alreadyShownThisVisit: false };
+  // A new dentist on a fresh account: the preferences have arrived and the server counted no cases anywhere else.
+  const base = { settingsLoaded: true, onboarded: false, caseCount: 0, alreadyShownThisVisit: false, prefsSettled: true, casesElsewhere: 0 as number | null, accountUsesDrive: false, online: true, graceOver: false };
   it('a new dentist (never seen it, no cases) gets it', () => {
     expect(autoShowDecision(base)).toBe('show');
   });
@@ -77,6 +78,33 @@ describe('when the story opens by itself', () => {
     expect(autoShowDecision({ ...base, onboarded: true })).toBe('none');
     expect(autoShowDecision({ ...base, onboarded: true, caseCount: 5 })).toBe('none');
     expect(autoShowDecision({ ...base, alreadyShownThisVisit: true })).toBe('none');
+  });
+
+  describe('a dentist who signs in on a new device', () => {
+    it('waits until the account preferences have arrived ("seen it" is one of them), whatever else is known', () => {
+      expect(autoShowDecision({ ...base, prefsSettled: false })).toBe('wait');
+      expect(autoShowDecision({ ...base, prefsSettled: false, casesElsewhere: 9 })).toBe('wait');
+      expect(autoShowDecision({ ...base, prefsSettled: false, onboarded: true })).toBe('wait');
+    });
+    it('never gets the story when the account has cases on another device (and is marked as past it, for the next device too)', () => {
+      expect(autoShowDecision({ ...base, casesElsewhere: 1 })).toBe('markSeen');
+      expect(autoShowDecision({ ...base, casesElsewhere: 120, alreadyShownThisVisit: true })).toBe('markSeen');
+    });
+    it('never gets it when the account backs up to Google Drive, even before the count arrives or offline', () => {
+      expect(autoShowDecision({ ...base, accountUsesDrive: true, casesElsewhere: null })).toBe('markSeen');
+      expect(autoShowDecision({ ...base, accountUsesDrive: true, casesElsewhere: null, online: false })).toBe('markSeen');
+    });
+    it('online without the count yet: waits, at most the grace period, then decides as before', () => {
+      expect(autoShowDecision({ ...base, casesElsewhere: null })).toBe('wait');
+      expect(autoShowDecision({ ...base, casesElsewhere: null, graceOver: true })).toBe('show');
+      expect(autoShowDecision({ ...base, casesElsewhere: null, graceOver: true, alreadyShownThisVisit: true })).toBe('none');
+    });
+    it('offline: decides at once, as it did before the count existed', () => {
+      expect(autoShowDecision({ ...base, casesElsewhere: null, online: false })).toBe('show');
+    });
+    it('a truly new dentist (count answered: none anywhere) still gets it at once', () => {
+      expect(autoShowDecision({ ...base, casesElsewhere: 0 })).toBe('show');
+    });
   });
 });
 

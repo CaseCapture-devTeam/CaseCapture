@@ -717,6 +717,38 @@ body {
   }
 }
 
+/* "Bringing your cases": a bar without a known length. A short segment slides across the track (transform only); it follows the reading direction. */
+@keyframes bar-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@keyframes bar-indeterminate-rtl {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(-250%);
+  }
+}
+.bar-indeterminate {
+  animation: bar-indeterminate 1.4s var(--ease-out) infinite;
+}
+[dir='rtl'] .bar-indeterminate {
+  animation-name: bar-indeterminate-rtl;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Standing still: the whole track is lightly filled instead of a moving segment. */
+  .bar-indeterminate {
+    animation: none;
+    width: 100%;
+    opacity: 0.45;
+  }
+}
+
 /* A real screen capture is taken while the support panel and bubble are hidden (set by features/support/screenshot.ts). */
 html[data-capturing] [data-support-ui],
 html[data-capturing] [data-support-bubble] {

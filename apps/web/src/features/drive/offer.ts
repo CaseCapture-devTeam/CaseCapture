@@ -12,10 +12,9 @@ import type { DriveStatus } from './store';
  *  - "Not now" (or the X) hides every offer for 14 days;
  *  - after 3 of those in total the offers stop for good, unless the dentist opens Settings > Data themselves;
  *  - never when Drive is connected, never when it is not available for this dentist.
- * A dentist whose ACCOUNT already backs up to Google Drive (connected on another device) is asked once, on a device where Drive is not
- * connected yet, with the "Your cases are in your Google Drive" dialog (`MirrorOffer`). That one is not a repeating offer: it is shown once per
- * device (`mirrorAt`), counts as the welcome offer too, and its "Not now" is an ordinary dismissal (the shared snooze). The Home card then
- * reminds such a dentist without waiting for 3 cases.
+ * A dentist whose ACCOUNT already backs up to Google Drive (connected on another device) and who signs in on an empty device is not asked with a
+ * pop-up: Home shows the welcome-back card (`dashboard/WelcomeBackCard`). Showing it sets `mirrorAt` (it counts as the welcome offer too), and its
+ * "Not now" is an ordinary dismissal that turns the card into one quiet line. The Home card then reminds such a dentist without waiting for 3 cases.
  * The record lives in this dentist's own on-device database under `drive.offer` (the `drive.` keys never go into a backup file).
  */
 
@@ -32,7 +31,7 @@ export interface OfferState {
   lastDismissedAt: number | null;
   /** When the one-time welcome offer was shown (answered or not). */
   welcomeAt: number | null;
-  /** When this device was asked "Your cases are in your Google Drive" (once), or told never to ask (the dentist disconnected here by hand). */
+  /** When this device first showed "Welcome back ... your cases are in your Google Drive", or was told never to ask (the dentist disconnected here by hand). */
   mirrorAt: number | null;
 }
 
@@ -83,16 +82,12 @@ export function shouldShowHomeOffer(i: OfferContext & { caseCount: number; expor
 }
 
 /**
- * "Your cases are in your Google Drive": this account backs up to Drive (another device connected it), Drive is available here and not connected,
- * and this device was never asked. No case-count rule. It follows the shared pause (a recent "Not now" elsewhere, or three of them).
+ * The one-time welcome offer: Drive available and not connected, and never shown to this dentist before. Not for a dentist who already has an
+ * account with cases elsewhere (`accountUsesDrive`, or the server counted cases on another device): they are not at their first run, and Home
+ * already tells them where their cases are (the welcome-back card), so a pop-up on top of it would be a second, different question.
  */
-export function shouldShowMirrorOffer(i: OfferContext & { accountUsesDrive: boolean }): boolean {
-  if (!i.accountUsesDrive || i.state.mirrorAt !== null) return false;
-  return canOffer(i);
-}
-
-/** The one-time welcome offer: Drive available and not connected, and never shown to this dentist before. */
-export function shouldShowWelcomeOffer(i: Omit<OfferContext, 'now'>): boolean {
+export function shouldShowWelcomeOffer(i: Omit<OfferContext, 'now'> & { accountUsesDrive?: boolean; casesElsewhere?: number | null }): boolean {
+  if (i.accountUsesDrive === true || (i.casesElsewhere ?? 0) > 0) return false;
   return i.available && i.ready && i.status === 'disconnected' && i.state.welcomeAt === null;
 }
 

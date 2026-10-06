@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ENGAGEMENT_SETTINGS, DEFAULT_GLOBAL_FEATURES, type LicenceClaims, type ReferralDto } from '@casecapture/shared';
 import i18n from '@/i18n';
+import { usePrefsSettled } from '@/features/prefs/sync';
+import { usePulse } from '@/features/pulse/store';
 import { closeUserDb, db, kvSet, openUserDb } from '@/storage/db';
 import type { CaseRecord } from '@/domain/types';
 import { getSpecialty, useSettings } from '@/app/stores';
@@ -41,6 +43,9 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   await i18n.changeLanguage('en');
+  // The account's preferences have arrived and the server counted no cases anywhere else: a dentist who really is new.
+  usePrefsSettled.setState({ settled: true });
+  usePulse.setState({ casesElsewhere: 0 });
   useSession.setState({ online: true });
   await openUserDb('dashboard-test');
   useReferral.setState({ load: vi.fn(async () => undefined), data: READY, state: 'ready' });

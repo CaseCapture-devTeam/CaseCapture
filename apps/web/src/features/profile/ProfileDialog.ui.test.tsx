@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
+import { usePrefsSettled } from '@/features/prefs/sync';
 import { useSession } from '@/features/auth/session';
 import { ProfileDialog } from './ProfileDialog';
 
@@ -18,6 +19,8 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   await i18n.changeLanguage('en');
+  // The account's preferences have arrived and the server counted no cases anywhere else: a dentist who really is new.
+  usePrefsSettled.setState({ settled: true });
   useSession.setState({
     status: 'signedIn',
     user: { id: 'u1', governorate: null, city: null, mainSpecialty: null, clinicType: null } as never,

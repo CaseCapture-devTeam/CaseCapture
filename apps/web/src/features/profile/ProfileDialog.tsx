@@ -9,12 +9,17 @@ import { api, isApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
 import { DriveWelcomeOffer } from '@/features/drive/WelcomeOffer';
 import { accountUsesDrive } from '@/features/drive/account';
+import { getAccountPref, setAccountPref } from '@/features/prefs/accountPref';
+import { subscribeKvPref } from '@/features/prefs/kvPref';
+import { usePrefsSettled } from '@/features/prefs/sync';
 import { ProfileFields } from './ProfileForm';
 import { buildProfileInput, profilePromptKey, profileToForm, shouldAskProfile, validateProfile, type ProfileForm } from './profileLogic';
 
 /**
  * A friendly, one-time "tell us about your practice" dialog shown after the first sign-in. Answering or choosing
- * "Not now" is remembered on this device, so it never nags. Everything stays editable in Settings → Account.
+ * "Not now" is remembered on this device AND on the account (`profilePromptAt`, a synced preference), so it is asked once per dentist, not once
+ * per device. It waits until the account's preferences have arrived, so a second device does not ask in the first second.
+ * Everything stays editable in Settings → Account.
  */
 export function ProfileDialog() {
   const { t } = useTranslation();
@@ -31,20 +36,33 @@ export function ProfileDialog() {
   const [offerNext, setOfferNext] = useState(false);
   const endOffer = useCallback(() => setOfferNext(false), []);
   const userId = user?.id;
+  const prefsSettled = usePrefsSettled((s) => s.settled);
 
-  // Has this dentist already answered or skipped on this device?
+  // Has this dentist already answered or skipped, on this device (the flag) or on any device (the account preference)? Decided only once the
+  // account's preferences have arrived (or the wait ran out). A device that has the flag but whose account has no value writes it once.
   useEffect(() => {
     setDone(undefined);
-    if (!userId) return;
+    if (!userId || !prefsSettled) return;
     let alive = true;
-    metaStore.kvGet<boolean>(profilePromptKey(userId)).then(
-      (v) => alive && setDone(v === true),
-      () => alive && setDone(false),
-    );
+    (async () => {
+      const [flag, account] = await Promise.all([
+        metaStore.kvGet<boolean>(profilePromptKey(userId)).catch(() => undefined),
+        getAccountPref('profilePromptAt').catch(() => undefined),
+      ]);
+      if (!alive) return;
+      if (flag === true && account === undefined) await setAccountPref('profilePromptAt', Date.now()).catch(() => undefined);
+      if (alive) setDone(flag === true || account !== undefined);
+    })().catch(() => alive && setDone(false));
+    // The account's answer can still arrive after the wait ran out (a slow network): if another device has answered, the questions close.
+    const stop = subscribeKvPref((k) => {
+      if (k !== 'profilePromptAt' && k !== '*') return;
+      void getAccountPref('profilePromptAt').then((v) => alive && v !== undefined && setDone(true));
+    });
     return () => {
       alive = false;
+      stop();
     };
-  }, [userId]);
+  }, [userId, prefsSettled]);
 
   // Never on top of the "How it works" story: a new dentist sees the story first, then these questions on Home.
   const onStory = useLocation().pathname.startsWith('/how-it-works');
@@ -55,6 +73,8 @@ export function ProfileDialog() {
     // An account that already backs up to Google Drive is asked by "Your cases are in your Google Drive" instead (never twice).
     setOfferNext(!accountUsesDrive(user));
     if (userId) await metaStore.kvSet(profilePromptKey(userId), true).catch(() => undefined);
+    // The account too, so the dentist's next device does not ask again.
+    await setAccountPref('profilePromptAt', Date.now()).catch(() => undefined);
   }, [userId, user]);
 
   const skip = () => void remember();

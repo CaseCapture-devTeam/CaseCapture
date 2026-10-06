@@ -21,7 +21,6 @@ import {
   recordWelcome,
   shouldShowExportOffer,
   shouldShowHomeOffer,
-  shouldShowMirrorOffer,
   shouldShowWelcomeOffer,
   type OfferContext,
   type OfferState,
@@ -174,29 +173,15 @@ describe('the record on this device (the dentist\'s own database, fake clock)', 
   });
 });
 
-describe('"Your cases are in your Google Drive" (the mirror offer)', () => {
-  const mirror = { ...base, accountUsesDrive: true };
-
-  it('shows where the account backs up to Drive, Drive is available and not connected here, and this device was never asked: no case count needed', () => {
-    expect(shouldShowMirrorOffer(mirror)).toBe(true);
-  });
-
-  it('never for an account that does not use Drive, when Drive is unavailable, not looked up, or already connected here', () => {
-    expect(shouldShowMirrorOffer({ ...mirror, accountUsesDrive: false })).toBe(false);
-    expect(shouldShowMirrorOffer({ ...mirror, available: false })).toBe(false);
-    expect(shouldShowMirrorOffer({ ...mirror, ready: false })).toBe(false);
-    expect(shouldShowMirrorOffer({ ...mirror, status: 'idle' })).toBe(false);
-    expect(shouldShowMirrorOffer({ ...mirror, status: 'error_auth' })).toBe(false);
-  });
-
-  it('only once per device (mirrorAt), even after a "Not now"', () => {
-    expect(shouldShowMirrorOffer({ ...mirror, state: { ...EMPTY_OFFER, mirrorAt: NOW - 100 * DAY } })).toBe(false);
-  });
-
-  it('follows the shared pause: a recent "Not now" elsewhere waits 14 days, three stop it for good', () => {
-    expect(shouldShowMirrorOffer({ ...mirror, state: dismissed(1, 3) })).toBe(false);
-    expect(shouldShowMirrorOffer({ ...mirror, state: dismissed(1, OFFER_SNOOZE_DAYS + 1) })).toBe(true);
-    expect(shouldShowMirrorOffer({ ...mirror, state: dismissed(OFFER_MAX_DISMISSALS, 400) })).toBe(false);
+describe('the welcome-back card bookkeeping (formerly the mirror pop-up)', () => {
+  it('the one-time welcome pop-up stays away from a dentist whose account uses Drive, or whose cases are on another device', () => {
+    const welcome = { available: true, ready: true, status: 'disconnected' as const, state: EMPTY_OFFER };
+    expect(shouldShowWelcomeOffer(welcome)).toBe(true);
+    expect(shouldShowWelcomeOffer({ ...welcome, accountUsesDrive: true })).toBe(false);
+    expect(shouldShowWelcomeOffer({ ...welcome, casesElsewhere: 3 })).toBe(false);
+    // A brand-new dentist (the server counted none, or has not answered) still gets it.
+    expect(shouldShowWelcomeOffer({ ...welcome, accountUsesDrive: false, casesElsewhere: 0 })).toBe(true);
+    expect(shouldShowWelcomeOffer({ ...welcome, casesElsewhere: null })).toBe(true);
   });
 
   it('showing it counts as the welcome offer too (never asked twice), and does not count as a "Not now"', () => {

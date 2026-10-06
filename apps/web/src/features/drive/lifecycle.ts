@@ -70,6 +70,25 @@ let backgroundStarted = false;
  * asked for exactly that). The return page can finish before the engine exists, so the wish waits here until an engine starts (see `startEngine`).
  */
 let pendingConfirmedRestore = false;
+/**
+ * The same wish as the screens see it (`restoreWanted` in the store): true from "back from Google, bring my cases" until that restore has ended.
+ * Kept here too, because the store is reset when the backup for a dentist starts, and the return page can finish before that.
+ */
+let restoreWantedNow = false;
+function setRestoreWanted(on: boolean) {
+  restoreWantedNow = on;
+  set({ restoreWanted: on });
+}
+
+/** The restore the dentist asked for: run it, and clear the "about to bring your cases" note when it has ended, however it ended. */
+function runConfirmedRestore(engine: DriveEngine): void {
+  void engine
+    .restoreNow()
+    .catch(() => undefined)
+    .finally(() => {
+      if (current?.engine === engine) setRestoreWanted(false);
+    });
+}
 
 /** An empty device and Drive has cases: ask once, in plain words. "Not now" is remembered until the app is closed. */
 async function askToRestore(count: number): Promise<void> {
@@ -166,7 +185,7 @@ function startEngine(r: Running) {
   r.engine.start();
   if (pendingConfirmedRestore) {
     pendingConfirmedRestore = false;
-    void r.engine.restoreNow();
+    runConfirmedRestore(r.engine);
   }
 }
 
@@ -179,7 +198,7 @@ export async function reconcileDrive(): Promise<void> {
 
   if (!driveAvailableNow()) {
     stopEngine(r);
-    set({ ...DRIVE_IDLE, ready: true });
+    set({ ...DRIVE_IDLE, ready: true, restoreWanted: restoreWantedNow });
     return;
   }
   let rec = null;
@@ -190,10 +209,15 @@ export async function reconcileDrive(): Promise<void> {
   }
   if (stale()) return;
   if (!rec) {
+    // No connection: a restore that was wanted cannot happen any more.
     stopEngine(r);
+    pendingConfirmedRestore = false;
+    restoreWantedNow = false;
     set({ ...DRIVE_IDLE, status: 'disconnected', ready: true });
   } else if (rec.revoked) {
     stopEngine(r);
+    pendingConfirmedRestore = false;
+    restoreWantedNow = false;
     set({ ...DRIVE_IDLE, status: 'error_auth', ready: true, email: rec.email });
   } else {
     startEngine(r);
@@ -208,7 +232,7 @@ export function startDrive(userId: string): void {
   stopDrive();
   const r: Running = { userId, database: db, engine: null, abort: null, stopWatching: () => undefined, seq: 0 };
   current = r;
-  set({ ...DRIVE_IDLE });
+  set({ ...DRIVE_IDLE, restoreWanted: restoreWantedNow });
 
   const unsubs = [
     useSession.subscribe((s, prev) => {
@@ -237,6 +261,7 @@ export function stopDrive(): void {
   current = null;
   backgroundStarted = false;
   pendingConfirmedRestore = false;
+  restoreWantedNow = false;
   r.stopWatching();
   stopEngine(r);
   set({ ...DRIVE_IDLE });
@@ -265,7 +290,11 @@ export async function afterDriveConnected(email: string | null, opts: { restore?
     void trackFeature('drive_backup');
   }
   void reportDriveHint(email, database);
-  if (opts.restore) pendingConfirmedRestore = true;
+  if (opts.restore) {
+    pendingConfirmedRestore = true;
+    // Home says "Bringing your cases" from here on, even before the engine has reported anything.
+    setRestoreWanted(true);
+  }
   await reconcileDrive();
   // A reconnect after an error: clear the sticky state and look at what is waiting right away. The first pass of a new
   // connection also looks at what is already in Drive (a new device gets its cases back).
@@ -273,7 +302,7 @@ export async function afterDriveConnected(email: string | null, opts: { restore?
   if (!engine) return; // the engine of a later start takes the wish (see `startEngine`)
   if (pendingConfirmedRestore) {
     pendingConfirmedRestore = false;
-    void engine.restoreNow();
+    runConfirmedRestore(engine);
   } else if (!opts.restore) void engine.runNow();
   // (`opts.restore` with the wish already taken: the engine that just started did the confirmed restore itself.)
 }

@@ -4,6 +4,8 @@ import { useLocation } from 'react-router-dom';
 import { CloudUpload, MonitorSmartphone, ShieldCheck } from 'lucide-react';
 import { Button } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
+import { usePulse } from '@/features/pulse/store';
+import { useAccountUsesDrive } from './account';
 import { useDriveAvailable } from './available';
 import { recordWelcome, shouldShowWelcomeOffer, useOfferState } from './offer';
 import { useDrive } from './store';
@@ -33,6 +35,8 @@ export function DriveWelcomeOffer({ onDone }: { onDone: () => void }) {
   const status = useDrive((s) => s.status);
   const connect = useDrive((s) => s.connect);
   const offer = useOfferState();
+  const usesDrive = useAccountUsesDrive();
+  const casesElsewhere = usePulse((s) => s.casesElsewhere);
   const path = useLocation().pathname;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,7 +51,7 @@ export function DriveWelcomeOffer({ onDone }: { onDone: () => void }) {
 
   // Is it still worth asking? Once the connection has been looked up, an unavailable or connected Drive, or an offer made before, ends it.
   const known = ready && offer !== undefined && offer !== null;
-  const eligible = known && shouldShowWelcomeOffer({ available, ready, status, state: offer });
+  const eligible = known && shouldShowWelcomeOffer({ available, ready, status, state: offer, accountUsesDrive: usesDrive, casesElsewhere });
   useEffect(() => {
     if (known && !eligible && !open) finish();
   }, [known, eligible, open, finish]);

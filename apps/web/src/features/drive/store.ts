@@ -47,6 +47,12 @@ export interface DriveState {
   lastRestoreAt: number | null;
   /** An empty device and Drive has this many cases: the dialog "We found N cases" is waiting for the dentist. */
   restoreOffer: number | null;
+  /**
+   * The dentist just came back from Google asking for their cases ("Connect Google Drive" on a new device) and that restore has not ended yet:
+   * true from that moment until the restore step finishes, so Home can say "Bringing your cases" before the engine has reported anything
+   * (listing a large Drive takes a few seconds). Never set by an automatic check.
+   */
+  restoreWanted: boolean;
   /** Cases waiting for the editor to be closed before a newer copy from Drive can come in. */
   restoreHeld: number;
   /** Case files of the last restore that could not be read (skipped). */
@@ -77,6 +83,7 @@ export const DRIVE_IDLE = {
   tidy: null,
   lastRestoreAt: null,
   restoreOffer: null,
+  restoreWanted: false,
   restoreHeld: 0,
   restoreUnreadable: 0,
   lastSync: null,
