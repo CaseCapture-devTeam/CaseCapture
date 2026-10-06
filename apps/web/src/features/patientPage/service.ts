@@ -1,4 +1,4 @@
-import { patientPageEndsAt, type PatientPageDto } from '@casecapture/shared';
+import type { PatientPageDto } from '@casecapture/shared';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { beginBusy } from '@/app/busy';
 import type { CasePatientPage, CaseRecord, PhotoRecord } from '@/domain/types';
@@ -11,7 +11,7 @@ import { buildPatientPage, contentFor, wordingFor, type PageChoices } from './bu
 import { cleanSay, hashOfContent } from './content';
 import { pageBrand } from './settings';
 
-export { patientPageUrl } from './model';
+export { isLive, pageEndsAt, patientPageUrl } from './model';
 
 /** What came of making or updating a page. */
 export interface PageResult {
@@ -28,6 +28,8 @@ export interface PageResult {
 export interface CreateOrUpdateOptions extends PageChoices {
   /** All photos of the case, with their pictures (see `loadPagePhotos`). */
   photos: readonly PhotoRecord[];
+  /** Told when the work moves on, so the dialog can say what is happening. */
+  onStep?: (step: 'building' | 'encrypting' | 'uploading') => void;
 }
 
 /** The page's words as they will be stored: only non-empty edits, tidy. */
@@ -78,9 +80,15 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
   const endBusy = beginBusy('patientPage');
   try {
     const say = cleanSayMap(opts.say);
+    opts.onStep?.('building');
     const built = await buildPatientPage(c, sp, { ...opts, say });
 
-    const upload = async (key: CryptoKey) => encryptHtml(built.html, key);
+    const upload = async (key: CryptoKey) => {
+      opts.onStep?.('encrypting');
+      const bytes = await encryptHtml(built.html, key);
+      opts.onStep?.('uploading');
+      return bytes;
+    };
     let id: string;
     let keyB64: string;
     let dto: PatientPageDto;
@@ -154,12 +162,6 @@ export async function stopQuietly(page: Pick<CasePatientPage, 'id'> | undefined)
     /* offline or signed out: the page dies by itself within 90 days */
   }
 }
-
-/** The page works until this moment (ms) unless the dentist updates it before. */
-export const pageEndsAt = (page: Pick<CasePatientPage, 'updatedAt'>): number => patientPageEndsAt(page.updatedAt);
-
-/** The page still works as far as this device can tell (it is not past its 90 days). The server has the last word. */
-export const isLive = (page: Pick<CasePatientPage, 'updatedAt'> | undefined, now = Date.now()): boolean => !!page && pageEndsAt(page) > now;
 
 /** The pictures of the case ready for a build: the full pictures of the chosen photos are made sure to be on this device first. */
 export async function loadPagePhotos(caseId: string, photoIds: readonly string[], onProgress?: (done: number, total: number) => void): Promise<PhotoRecord[]> {

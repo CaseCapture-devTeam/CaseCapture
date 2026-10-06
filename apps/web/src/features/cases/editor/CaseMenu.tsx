@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Copy, Files, FileStack, FolderOpen, History as HistoryIcon, Link2, MoreHorizontal, Repeat, Settings2, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Copy, Files, FileStack, FolderOpen, History as HistoryIcon, Link2, MoreHorizontal, Repeat, Send, Settings2, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { useEditor, allSpecialties, getSpecialty } from '@/app/stores';
 import { setPhotoCategory } from '@/features/photos/service';
 import type { CaseStatus, Snapshot } from '@/domain/types';
@@ -26,6 +26,8 @@ import { ensureCaseFolder, folderUrl, loadExportRecord, useExportRecords } from 
 import { DriveFilesDialog } from '@/features/drive/DriveFiles';
 import { isConnectedStatus, useDrive } from '@/features/drive/store';
 import { ShareDialog } from '@/features/share/ShareDialog';
+import { usePatientPageUi } from '@/features/patientPage/store';
+import { usePatientPageStale } from '@/features/patientPage/hooks';
 
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
 
@@ -35,6 +37,9 @@ export function CaseMenu() {
   const c = useEditor((s) => s.c)!;
   const features = useGlobalFeatures();
   const templatesOn = features.templates;
+  // "Patient page": for every case, unless the owner switched it off for everyone.
+  const pageOn = features.patientPage;
+  const pageStale = usePatientPageStale();
   // "Share a link": for a case that was exported once, while the owner keeps the web-page export on.
   const shareOffered = !!c.exportedAt && features.htmlExport;
   const photos = useEditor((s) => s.photos);
@@ -86,6 +91,7 @@ export function CaseMenu() {
   const items: MenuItem[] = [
     { label: t('common.duplicate'), icon: <Copy />, onSelect: () => void run('duplicate', duplicate) },
     ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void run('template', makeTemplate) }] : []),
+    ...(pageOn ? [{ label: pageStale ? t('patientPage.menuStale') : t('patientPage.menu'), icon: <Send />, separatorBefore: true, onSelect: () => usePatientPageUi.getState().setOpen(true) }] : []),
     ...(shareOffered ? [{ label: t('share.menu'), icon: <Link2 />, separatorBefore: true, onSelect: () => setShareOpen(true) }] : []),
     ...(driveOn && driveFolder ? [{ label: t('drive.export.openFolderItem'), icon: <FolderOpen />, separatorBefore: !shareOffered, onSelect: () => void window.open(driveFolder, '_blank', 'noopener') }] : []),
     ...(driveOn && driveConnected ? [{ label: t('drive.files.menu'), icon: <Files />, separatorBefore: !driveFolder && !shareOffered, onSelect: () => setDriveFilesOpen(true) }] : []),

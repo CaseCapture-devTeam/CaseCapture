@@ -49,6 +49,8 @@ const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
 const HowItWorksPage = lazy(() => import('./features/howItWorks/HowItWorksPage'));
 // The page a share link opens (`/s/<id>#<key>`): public, outside the signed-in app; its own chunk, fetched only when a link is opened.
 const SharePage = lazy(() => import('./features/share/SharePage'));
+// The page a patient's link opens (`/p/<id>#<key>`): public, outside the signed-in app, with nothing around it; its own chunk.
+const PatientViewPage = lazy(() => import('./features/patientPage/PatientViewPage'));
 const SubscriptionPage = lazy(() => import('./features/subscription/SubscriptionPage'));
 // "Check exports on this device" (Settings > Data): builds a made-up case in every format and tries the real save / share buttons.
 const ExportCheckPage = lazy(() => import('./features/export/check/ExportCheckPage'));
@@ -143,6 +145,8 @@ function routes(): RouteObject[] {
   { path: '/legal/:doc', element: <LegalPage /> },
   // A shared case: opens for anyone (a signed-in dentist sees the same page), with no side menu or sign-in around it.
   { path: '/s/:id', element: page(<SharePage />) },
+  // A patient's own page (a living, encrypted link): opens for anyone who has the full link, with no sign-in and no app around it.
+  { path: '/p/:id', element: page(<PatientViewPage />) },
   {
     // "/how-it-works" is public too, like the pages above. It is one page that lives inside the signed-in app (side menu stays for a
     // dentist who is signed in, no remount of the app); a visitor who is signed out gets the same page full-screen instead of the login.

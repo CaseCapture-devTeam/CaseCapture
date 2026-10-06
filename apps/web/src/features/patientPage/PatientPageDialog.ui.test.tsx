@@ -1,0 +1,473 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { webcrypto } from 'node:crypto';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PatientPageDto } from '@casecapture/shared';
+import i18n from '@/i18n';
+import { getSpecialty, useEditor, useSettings, DEFAULT_SETTINGS } from '@/app/stores';
+import { useSession } from '@/features/auth/session';
+import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { fixtureCase } from '@/features/export/preview/fixtures';
+import { photoCategoriesFor } from '@/features/specialties/catalog';
+import { cycleMark, writeJourney } from '@/features/cases/journey';
+import { saveCase } from '@/features/cases/repo';
+import type { CaseRecord, PhotoRecord } from '@/domain/types';
+import { decryptHtml, importKey } from '@/features/share/crypto';
+
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  update: vi.fn(),
+  list: vi.fn(),
+  stop: vi.fn(),
+  toast: vi.fn(),
+  confirm: vi.fn(async () => true),
+  copy: vi.fn(async () => true),
+  track: vi.fn(async () => undefined),
+}));
+vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), createPatientPage: mocks.create, updatePatientPage: mocks.update, listPatientPages: mocks.list, stopPatientPage: mocks.stop }));
+vi.mock('@/features/drive/fullPhotos', async (orig) => ({ ...(await orig<typeof import('@/features/drive/fullPhotos')>()), ensureFullPhotos: async () => undefined }));
+vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: mocks.track }));
+vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: mocks.confirm }));
+// Pictures read back from the test database are not the page's own Blob class, so the one place that turns a picture into text is replaced.
+vi.mock('@/features/photos/service', async (orig) => ({ ...(await orig<typeof import('@/features/photos/service')>()), blobToDataUrl: async () => 'data:image/jpeg;base64,AAAA' }));
+vi.mock('@/features/export/deliver', async (orig) => ({ ...(await orig<typeof import('@/features/export/deliver')>()), copyText: mocks.copy }));
+
+import { PatientPageDialog } from './PatientPageDialog';
+import { PatientPageError } from './api';
+
+vi.setConfig({ testTimeout: 30000 });
+
+const ID = 'AAAAAAAAAAAAAAAA';
+const dto = (over: Partial<PatientPageDto> = {}): PatientPageDto => ({ id: ID, createdAt: Date.now() - 1000, updatedAt: Date.now() - 1000, endsAt: Date.now() + 80 * 86_400_000, size: 5000, openCount: 0, lastOpenedAt: null, ...over });
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+let userId = '';
+let n = 0;
+let c: CaseRecord;
+let photos: PhotoRecord[];
+const onOpenChange = vi.fn();
+let sentBodies: Uint8Array[] = [];
+
+const settle = (ms = 40) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+const body = () => document.body.textContent ?? '';
+const q = (sel: string) => document.body.querySelector<HTMLElement>(sel);
+const all = (sel: string) => [...document.body.querySelectorAll<HTMLElement>(sel)];
+const click = (el: Element | null | undefined) => act(async () => void (el as HTMLElement).click());
+const btn = (label: string | RegExp) => all('button, a').find((b) => (typeof label === 'string' ? (b.textContent ?? '').trim() === label : label.test(b.textContent ?? ''))) as HTMLButtonElement | undefined;
+const type = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+
+/** The editor holds the case, as in the app; the dialog reads it from there. */
+async function render(open = true) {
+  // A dialog opened again later finds the case as the editor holds it now (with the page that was made).
+  if (!useEditor.getState().c) useEditor.setState({ c, photos, past: [], future: [], save: 'saved', loading: false, missing: false });
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  const Live = () => {
+    const live = useEditor((s) => s.c)!;
+    return <PatientPageDialog open={open} onOpenChange={onOpenChange} c={live} sp={getSpecialty(live.specialty)} photos={photos} />;
+  };
+  await act(async () => root!.render(<Live />));
+  await settle(80);
+}
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  };
+  URL.createObjectURL = vi.fn(() => 'blob:ui');
+});
+
+beforeEach(async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  userId = `pp-dialog-${++n}`;
+  await openUserDb(userId);
+  await i18n.changeLanguage('en');
+  document.documentElement.dir = 'ltr';
+  Object.values(mocks).forEach((m) => 'mockReset' in m && m.mockReset());
+  sentBodies = [];
+  mocks.create.mockImplementation(async (bytes: Uint8Array) => {
+    sentBodies.push(bytes);
+    return dto();
+  });
+  mocks.update.mockImplementation(async (_id: string, bytes: Uint8Array) => {
+    sentBodies.push(bytes);
+    return dto({ updatedAt: Date.now() });
+  });
+  mocks.list.mockImplementation(async () => ({ items: [], max: 3 }));
+  mocks.stop.mockImplementation(async () => true);
+  mocks.confirm.mockImplementation(async () => true);
+  mocks.copy.mockImplementation(async () => true);
+  useSession.setState({ online: true, licence: null });
+  useSettings.setState({ ...DEFAULT_SETTINGS, loaded: true, clinic: 'Smile Clinic', doctor: 'Hassan', clinicWhatsApp: '+201001234567' });
+
+  // An orthodontic case with problems, a plan, steps and five photos: a cover, a before (face), an after, and two others.
+  const f = fixtureCase('ortho', { photoCount: 5 });
+  c = f.c;
+  c.patient.name = 'Mona Hassan Ali';
+  c.problem = { '0': [{ text: 'Mouth breather', hl: false }, { text: 'Typed by the dentist only', hl: false }] };
+  c.plan = [{ id: 'a', label: 'Appliance', values: ['Roth'] }];
+  c.steps = { '0': [{ text: 'Extractions', hl: false }, { text: 'Bond upper', hl: false }], '1': [{ text: 'Space closure', hl: false }], '2': [] };
+  const cats = photoCategoriesFor(f.sp);
+  const cat = (kind: string) => cats.find((x) => x.kind === kind)!.id;
+  photos = f.photos;
+  photos[0]!.category = cat('face');
+  photos[1]!.category = cat('intra');
+  photos[1]!.cover = true;
+  photos[2]!.category = cat('final');
+  photos[3]!.category = cat('intra');
+  photos[4]!.category = cat('opg');
+  photos.forEach((p, i) => {
+    p.cover = i === 1;
+    p.blob = new Blob(['not-a-real-jpeg'], { type: 'image/jpeg' });
+    p.thumb = new Blob(['thumb'], { type: 'image/jpeg' });
+  });
+  c.heroId = photos[1]!.id;
+  c.beforeIds = [photos[3]!.id]; // the pair is the dentist's own choice: an intra-oral "before" (not the face) and the final photo
+  c.afterIds = [photos[2]!.id];
+  await saveCase(c);
+  await db.photos.bulkAdd(photos.map((p) => ({ ...p, caseId: c.id })));
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(async () => {
+  if (root) await act(async () => root!.unmount());
+  host?.remove();
+  root = host = null;
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  useEditor.setState({ c: null, photos: [], past: [], future: [], save: 'idle' });
+  await i18n.changeLanguage('en');
+  closeUserDb();
+  await deleteUserDb(userId);
+});
+
+const create = () => q('[data-testid="pp-create"]') as HTMLButtonElement;
+const update = () => q('[data-testid="pp-update"]') as HTMLButtonElement;
+const lineTexts = () => all('[data-testid="pp-line-text"]').map((e) => e.textContent);
+const pressed = () => all('[data-testid="pp-photos"] button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.photoId);
+
+describe('Patient page: the choices for a new page', () => {
+  it('opens in Arabic, without the name, with only the cover and the before / after pair ticked', async () => {
+    await render();
+    expect(body()).toContain("Your patient's page");
+    // Arabic is the first and chosen language
+    const radios = all('[role="radio"]');
+    expect(radios.map((r) => [r.textContent, r.getAttribute('aria-checked')])).toEqual([
+      ['Arabic', 'true'],
+      ['English', 'false'],
+    ]);
+    expect(q('#pp-show-name')!.getAttribute('aria-checked')).toBe('false');
+    expect(pressed()).toEqual([photos[1]!.id, photos[2]!.id, photos[3]!.id].sort((a, b) => (a < b ? -1 : 1)).sort((a, b) => photos.findIndex((p) => p.id === a) - photos.findIndex((p) => p.id === b)));
+    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('3 photos on the page');
+    expect(body()).toContain('Works for 90 days after the last update, or until you stop it.');
+    expect(body()).toContain('Only the locked page reaches our server, so we cannot read it.');
+    // the clinic's number is known, so no warning about a missing button
+    expect(q('[data-testid="pp-whatsapp-saved"]')!.textContent).toBe('+201001234567');
+    expect(create().disabled).toBe(false);
+  });
+
+  it('lists what the patient will read, in Arabic first, and flags the line with no plain twin', async () => {
+    await render();
+    const texts = lineTexts();
+    expect(texts).toContain('التنفس يكون غالبًا من الفم بدل الأنف');
+    expect(texts).toContain('Typed by the dentist only');
+    const typed = all('[data-line]').find((li) => li.textContent?.includes('Typed by the dentist only'))!;
+    expect(typed.querySelector('[data-testid="pp-own-flag"]')!.textContent).toBe('Your own words');
+    const twin = all('[data-line]').find((li) => li.textContent?.includes('التنفس'))!;
+    expect(twin.querySelector('[data-testid="pp-own-flag"]')).toBeNull();
+    // the lines are shown in the page's language and direction, whatever the app's
+    expect(twin.querySelector('p')!.getAttribute('dir')).toBe('rtl');
+    // switching the page to English rewrites the list
+    await click(btn('English'));
+    expect(lineTexts().some((t) => /breathe through your mouth/.test(t ?? ''))).toBe(true);
+    expect(all('[data-line]').find((li) => li.textContent?.includes('breathe'))!.querySelector('p')!.getAttribute('dir')).toBe('ltr');
+  });
+
+  it('lets the dentist reword any line, shows it as edited, and resets it', async () => {
+    await render();
+    const row = () => all('[data-line]').find((li) => li.dataset.line === 'f:mouth breather')!;
+    await click(row().querySelector('[data-testid="pp-line-edit"]'));
+    const input = row().querySelector<HTMLTextAreaElement>('[data-testid="pp-line-input"]')!;
+    expect(input.value).toBe('التنفس يكون غالبًا من الفم بدل الأنف');
+    expect(input.getAttribute('dir')).toBe('rtl');
+    await type(input, 'تتنفس من فمك');
+    await click(row().querySelector('[data-testid="pp-line-save"]'));
+    expect(row().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('تتنفس من فمك');
+    expect(row().textContent).toContain('Edited');
+    expect(row().dataset.source).toBe('edited');
+    // reset restores the automatic words
+    await click(row().querySelector('[data-testid="pp-line-edit"]'));
+    await click(row().querySelector('[data-testid="pp-line-reset"]'));
+    expect(row().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('التنفس يكون غالبًا من الفم بدل الأنف');
+    expect(row().dataset.source).toBe('plain');
+  });
+
+  it('words typed equal to the automatic ones are no edit', async () => {
+    await render();
+    const row = () => all('[data-line]').find((li) => li.dataset.line === 'f:mouth breather')!;
+    await click(row().querySelector('[data-testid="pp-line-edit"]'));
+    await click(row().querySelector('[data-testid="pp-line-save"]'));
+    expect(row().dataset.source).toBe('plain');
+  });
+
+  it('the preview is the real page, in a frame that cannot run code', async () => {
+    await render();
+    expect(q('[data-testid="pp-preview-frame"]')).toBeNull();
+    await click(q('[data-testid="pp-preview-toggle"]'));
+    await settle(60);
+    const frame = q('[data-testid="pp-preview-frame"]') as HTMLIFrameElement;
+    expect(frame.getAttribute('sandbox')).toBe('allow-popups allow-popups-to-escape-sandbox');
+    expect(frame.getAttribute('sandbox')).not.toContain('allow-scripts');
+    const doc = frame.getAttribute('srcdoc')!;
+    expect(doc).toContain('<html lang="ar" dir="rtl">');
+    expect(doc).toContain('التنفس يكون غالبًا من الفم بدل الأنف');
+    expect(doc).not.toMatch(/<script/i);
+    expect(doc).not.toContain('Mona');
+    await click(q('[data-testid="pp-preview-toggle"]'));
+    expect(q('[data-testid="pp-preview-frame"]')).toBeNull();
+  });
+
+  it('a face photo asks for the patient\'s agreement before the page can be made', async () => {
+    await render();
+    expect(q('[data-testid="pp-consent"]')).toBeNull();
+    await click(q(`[data-photo-id="${photos[0]!.id}"]`)); // the face photo
+    expect(q('[data-testid="pp-consent"]')).not.toBeNull();
+    expect(body()).toContain('Make sure your patient agreed before sharing their photos.');
+    expect(create().disabled).toBe(true);
+    await click(q('[data-testid="pp-consent-check"]'));
+    expect(create().disabled).toBe(false);
+    // taking the face off again removes the question
+    await click(q(`[data-photo-id="${photos[0]!.id}"]`));
+    expect(q('[data-testid="pp-consent"]')).toBeNull();
+  });
+
+  it('the next visit is bound to the case', async () => {
+    await render();
+    await type(q('#pp-next-visit') as HTMLInputElement, '2027-01-05');
+    expect(useEditor.getState().c!.journey?.nextVisit).toBe('2027-01-05');
+  });
+
+  it('asks for the clinic number when there is none, and saves it', async () => {
+    useSettings.setState({ clinicWhatsApp: '' });
+    await render();
+    expect(body()).toContain("Patients tap 'I have a question' to reach you on WhatsApp.");
+    expect(body()).toContain("Without a number the 'I have a question' button is left off the page.");
+    expect(q('[data-testid="pp-whatsapp-saved"]')).toBeNull();
+    await type(q('#pp-whatsapp') as HTMLInputElement, '0100 123 4567');
+    await click(btn('Save number'));
+    expect(useSettings.getState().clinicWhatsApp).toBe('+201001234567');
+  });
+});
+
+describe('Patient page: making and sending it', () => {
+  it('Create uploads only unreadable bytes and shows the link, kept inside the case', async () => {
+    await render();
+    await click(create());
+    await settle(200);
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    const bytes = sentBodies[0]!;
+    expect([...bytes.slice(0, 4)]).toEqual([0x43, 0x43, 0x53, 0x31]);
+    for (const secret of ['<html', 'Mouth breather', 'Typed by the dentist only', 'Mona', 'Smile Clinic', 'wa.me']) expect(Buffer.from(bytes).includes(Buffer.from(secret))).toBe(false);
+    const page = useEditor.getState().c!.patientPage!;
+    expect(page).toMatchObject({ id: ID, lang: 'ar', showName: false });
+    expect(page.photoIds).toHaveLength(3);
+    // with the key the bytes open into the Arabic page
+    const html = await decryptHtml(bytes, await importKey(page.key));
+    expect(html).toContain('<html lang="ar" dir="rtl">');
+    expect(html).not.toContain('Mona');
+    // the link card
+    expect(body()).toContain("The patient's page is ready");
+    const url = q('[data-testid="pp-url"]') as HTMLInputElement;
+    expect(url.value).toBe(`${window.location.origin}/p/${ID}#${page.key}`);
+    expect(url.getAttribute('dir')).toBe('ltr');
+    const wa = q('[data-testid="pp-whatsapp"]') as HTMLAnchorElement;
+    expect(wa.href).toContain('https://wa.me/?text=');
+    expect(decodeURIComponent(wa.href)).toContain(`/p/${ID}#${page.key}`);
+    // the message is written in the language of the page
+    expect(decodeURIComponent(wa.href)).toContain('السلام عليكم');
+    expect(mocks.track).toHaveBeenCalledWith('patient_page_create', 'ortho');
+    // now it is an update dialog
+    expect(update()).not.toBeNull();
+    expect(q('[data-testid="pp-create"]')).toBeNull();
+  });
+
+  it('Copy copies the link and counts a "send"', async () => {
+    await render();
+    await click(create());
+    await settle(200);
+    await click(btn('Copy'));
+    expect(mocks.copy).toHaveBeenCalledWith(expect.stringContaining(`/p/${ID}#`));
+    expect(mocks.toast).toHaveBeenCalledWith('Link copied', { tone: 'ok' });
+    expect(mocks.track).toHaveBeenCalledWith('patient_page_send', 'ortho');
+  });
+
+  it('reaching the limit says how many live pages are allowed', async () => {
+    mocks.create.mockRejectedValueOnce(new PatientPageError('limit'));
+    mocks.list.mockResolvedValue({ items: [], max: 3 });
+    await render();
+    await click(create());
+    await settle(150);
+    expect(q('[data-testid="pp-problem"]')!.dataset.problem).toBe('limit');
+    expect(body()).toContain('You have reached 3 live patient pages. Stop one you no longer need.');
+    expect(useEditor.getState().c!.patientPage).toBeUndefined();
+  });
+
+  it('a page that is too large says so', async () => {
+    mocks.create.mockRejectedValueOnce(new PatientPageError('too_large'));
+    await render();
+    await click(create());
+    await settle(150);
+    expect(body()).toContain('The page is too large to send');
+  });
+
+  it('a network failure offers to try again', async () => {
+    mocks.create.mockRejectedValueOnce(new TypeError('network down'));
+    await render();
+    await click(create());
+    await settle(150);
+    expect(q('[data-testid="pp-problem"]')!.dataset.problem).toBe('failed');
+    await click(btn('Try again'));
+    await settle(150);
+    expect(useEditor.getState().c!.patientPage?.id).toBe(ID);
+  });
+
+  it('offline: nothing can be made, and it says why', async () => {
+    useSession.setState({ online: false });
+    await render();
+    expect(create().disabled).toBe(true);
+    expect(q('[data-testid="pp-offline"]')!.textContent).toBe('Making or updating the page needs the internet.');
+  });
+});
+
+describe('Patient page: a page that exists', () => {
+  async function withPage(over: { openCount?: number; list?: PatientPageDto[] } = {}) {
+    await render();
+    await click(create());
+    await settle(200);
+    mocks.list.mockImplementation(async () => ({ items: over.list ?? [dto({ openCount: over.openCount ?? 3, updatedAt: Date.now() })], max: 3 }));
+    // close and open again, as the dentist does on the next visit
+    await act(async () => root!.unmount());
+    host!.remove();
+    document.body.innerHTML = '';
+    mocks.create.mockClear();
+    await render();
+  }
+
+  it('shows the link, when it works until and how often it was opened, from the server', async () => {
+    await withPage({ openCount: 3 });
+    expect(q('[data-testid="pp-link-card"]')).not.toBeNull();
+    const status = q('[data-testid="pp-status"]')!.textContent!;
+    expect(status).toMatch(/^Updated /);
+    expect(status).toContain('works until');
+    expect(status).toContain('opened 3 times');
+    // the settings of the page are restored
+    expect(all('[role="radio"]').find((r) => r.getAttribute('aria-checked') === 'true')!.textContent).toBe('Arabic');
+    expect(update()).not.toBeNull();
+  });
+
+  it('with no changes there is no notice; after a step is done it says "Changes not sent yet"', async () => {
+    await withPage();
+    expect(q('[data-testid="pp-changes"]')).toBeNull();
+    useEditor.getState().update((d) => writeJourney(d, cycleMark(d.journey, 'p:0', 'Extractions', 5)));
+    await settle(60);
+    expect(q('[data-testid="pp-changes"]')!.textContent).toContain('Changes not sent yet');
+  });
+
+  it('Update sends over the same page and the same key, and says so', async () => {
+    await withPage();
+    const before = useEditor.getState().c!.patientPage!;
+    useEditor.getState().update((d) => writeJourney(d, cycleMark(d.journey, 'p:0', 'Extractions', 5)));
+    await settle(60);
+    await click(update());
+    await settle(200);
+    expect(mocks.update).toHaveBeenCalledWith(ID, expect.any(Uint8Array));
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(useEditor.getState().c!.patientPage!.key).toBe(before.key);
+    expect(mocks.toast).toHaveBeenCalledWith("The patient's page is updated", { tone: 'ok' });
+    expect(q('[data-testid="pp-changes"]')).toBeNull();
+    expect(mocks.track).toHaveBeenCalledWith('patient_page_update', 'ortho');
+  });
+
+  it('a page the server no longer has says so, and Update makes a new page with a new link', async () => {
+    await withPage({ list: [] });
+    expect(q('[data-testid="pp-gone"]')!.textContent).toContain('This page is no longer available');
+    const old = useEditor.getState().c!.patientPage!;
+    mocks.update.mockRejectedValueOnce(new PatientPageError('gone'));
+    mocks.create.mockImplementationOnce(async () => dto({ id: 'BBBBBBBBBBBBBBBB' }));
+    await click(update());
+    await settle(250);
+    const page = useEditor.getState().c!.patientPage!;
+    expect(page.id).toBe('BBBBBBBBBBBBBBBB');
+    expect(page.key).not.toBe(old.key);
+    expect(body()).toContain('The old link no longer worked, so a new page was made. Send the new link to your patient.');
+  });
+
+  it('Stop asks first, then stops the page and takes it off the case', async () => {
+    await withPage();
+    mocks.confirm.mockResolvedValueOnce(false);
+    await click(q('[data-testid="pp-stop"]'));
+    await settle(60);
+    expect(mocks.stop).not.toHaveBeenCalled();
+    expect(useEditor.getState().c!.patientPage).toBeDefined();
+    await click(q('[data-testid="pp-stop"]'));
+    await settle(150);
+    expect(mocks.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Stop this page?', danger: true }));
+    expect(mocks.stop).toHaveBeenCalledWith(ID);
+    expect(useEditor.getState().c!.patientPage).toBeUndefined();
+    expect(create()).not.toBeNull();
+  });
+
+  it('a page that cannot be stopped stays, and says so', async () => {
+    await withPage();
+    mocks.stop.mockRejectedValueOnce(new TypeError('offline'));
+    await click(q('[data-testid="pp-stop"]'));
+    await settle(150);
+    expect(useEditor.getState().c!.patientPage).toBeDefined();
+    expect(mocks.toast).toHaveBeenCalledWith('The page could not be stopped. Check your connection and try again.', { tone: 'error' });
+  });
+
+  it('without the server (offline) the end is worked out on the device', async () => {
+    await withPage();
+    useSession.setState({ online: false });
+    await act(async () => root!.unmount());
+    document.body.innerHTML = '';
+    await render();
+    expect(q('[data-testid="pp-status"]')!.textContent).toContain('works until');
+    expect(q('[data-testid="pp-status"]')!.textContent).not.toContain('opened');
+    expect(update().disabled).toBe(true);
+    expect(q('[data-testid="pp-stop"]')).toHaveProperty('disabled', true);
+  });
+});
+
+describe('Patient page: in Arabic', () => {
+  it('is written in Arabic and laid out right to left', async () => {
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    await render();
+    expect(body()).toContain('صفحة مريضك');
+    expect(body()).toContain('ما سيقرؤه المريض');
+    expect(body()).toContain('إنشاء صفحة المريض');
+    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('3 صور في الصفحة');
+    // the lines of the page keep the page's own direction
+    expect(all('[data-testid="pp-line-text"]')[0]!.getAttribute('dir')).toBe('rtl');
+    document.documentElement.dir = 'ltr';
+  });
+
+  it('the page language is independent of the app language: an English page from an Arabic app', async () => {
+    await i18n.changeLanguage('ar');
+    await render();
+    await click(btn('English'));
+    expect(all('[data-line]').find((li) => li.dataset.line === 'f:mouth breather')!.querySelector('p')!.getAttribute('dir')).toBe('ltr');
+  });
+});
