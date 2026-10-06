@@ -4,6 +4,7 @@ import { justifyKey } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { KNOWN_WIDGET_IDS, isPlanStepWidget } from '@casecapture/shared';
 import { removedWithData, toolHasData } from '@/features/specialties/widgets/effective';
+import { hasAddedSteps } from '../journey';
 
 export type StepId = 'photos' | 'patient' | 'clinical' | 'findings' | 'problem' | 'plan' | 'justify' | 'steps' | 'notes' | 'export';
 
@@ -46,7 +47,7 @@ export function stepsFor(sp: Specialty, widgets?: Record<string, unknown>, keepC
         return v.length > 0 && v.every(([l, x]) => (c.justify[justifyKey(l, x)] || '').trim());
       },
     },
-    { id: 'steps', icon: ListChecks, done: (c) => Object.values(c.steps).some((x) => x.length > 0) },
+    { id: 'steps', icon: ListChecks, done: (c) => Object.values(c.steps).some((x) => x.length > 0) || hasAddedSteps(c) },
     { id: 'notes', icon: NotebookPen, optional: true, done: (c) => c.notes.include },
     { id: 'export', icon: FileDown, done: (c) => !!c.exportedAt },
   ];

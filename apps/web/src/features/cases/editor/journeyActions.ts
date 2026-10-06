@@ -1,0 +1,124 @@
+import type { TFunction } from 'i18next';
+import { getSpecialty, useEditor } from '@/app/stores';
+import type { CaseRecord, Tag } from '@/domain/types';
+import { confirmDialog } from '@/ui/overlays';
+import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneyStageAdd } from '@/features/sync/caseEvents';
+import {
+  addStage,
+  carryRename,
+  cycleMark,
+  deriveJourney,
+  fromDateInput,
+  lastAddedId,
+  moveStage,
+  pruneMarks,
+  removeStage,
+  renamedChip,
+  setAddedSteps,
+  setDoneDate,
+  setNextVisit,
+  setNote,
+  setOwner,
+  writeJourney,
+} from '../journey';
+import { setCaseStatus } from '../status';
+import type { Specialty } from '@/features/specialties/catalog';
+
+/**
+ * What the journey screen does to the case open in the editor. Every change goes through the editor store's `update` (so it is saved, can be
+ * undone, and reaches Drive like any other edit) and through the pure functions of `journey.ts`. The usage events carry the specialty id only.
+ */
+
+const editor = () => useEditor.getState();
+const current = (): CaseRecord => editor().c!;
+
+/** The journey of the case, derived the way the screen shows it. */
+export const viewOf = (c: CaseRecord) => deriveJourney(c, getSpecialty(c.specialty));
+
+/**
+ * One tap on a step's status: planned -> done -> skipped -> planned. When this tap settles the LAST planned step, the dentist is asked whether the
+ * case is completed (never decided silently). The question is asked on the change from "not complete" to "complete", so it comes once per
+ * completion: "Not yet" is not asked again until a step is un-done and done again.
+ */
+export function tapStep(t: TFunction, stageId: string, text: string): void {
+  const before = current();
+  const wasComplete = viewOf(before).complete;
+  editor().update((d) => writeJourney(d, cycleMark(d.journey, stageId, text)));
+  const after = current();
+  const view = viewOf(after);
+  const stage = view.stages.find((s) => s.id === stageId);
+  const step = stage?.steps.find((s) => s.text === text);
+  if (step && step.status !== 'planned') void trackJourneyMark(after);
+  if (!wasComplete && view.complete && after.status !== 'completed') void askToComplete(t, after.id);
+}
+
+async function askToComplete(t: TFunction, caseId: string): Promise<void> {
+  const yes = await confirmDialog({ title: t('journey.completeTitle'), body: t('journey.completeBody'), confirmLabel: t('journey.completeYes'), cancelLabel: t('journey.completeNo') });
+  const c = editor().c;
+  // The dentist may have left the case, or marked it by hand, while the question was open.
+  if (!yes || !c || c.id !== caseId || c.status === 'completed') return;
+  setCaseStatus('completed');
+  void trackJourneyCompleted(c);
+}
+
+export function changeDoneDate(stageId: string, text: string, value: string): void {
+  const at = fromDateInput(value);
+  if (at === null) return;
+  editor().update((d) => writeJourney(d, setDoneDate(d.journey, stageId, text, at)));
+}
+
+/** The chips of a stage changed. A renamed chip keeps its status; a removed chip loses it. */
+export function setStageChips(stageId: string, next: Tag[]): void {
+  const c = current();
+  const sp = getSpecialty(c.specialty);
+  editor().update((d) => {
+    const prev = stageChips(d, stageId);
+    const rename = renamedChip(prev.map((x) => x.text), next.map((x) => x.text));
+    let j = d.journey;
+    if (stageId.startsWith('x:')) j = setAddedSteps(j, stageId, next);
+    else d.steps[stageId.slice(2)] = next.map((x) => ({ text: x.text, hl: !!x.hl }));
+    if (rename) j = carryRename(j, stageId, rename.from, rename.to);
+    writeJourney(d, pruneMarks({ steps: d.steps, specialty: d.specialty, journey: j }, sp));
+  });
+}
+
+/** The steps a stage holds in a case: a phase's chips are in `steps`, an added stage's in the journey. */
+export function stageChips(c: Pick<CaseRecord, 'steps' | 'journey'>, stageId: string): Tag[] {
+  if (stageId.startsWith('x:')) return c.journey?.added?.find((a) => a.id === stageId)?.steps ?? [];
+  return c.steps[stageId.slice(2)] ?? [];
+}
+
+export function changeOwner(stageId: string, value: string): void {
+  const c = current();
+  editor().update((d) => writeJourney(d, setOwner(d.journey, stageId, value)), `journey-owner|${stageId}`);
+  if (value.trim()) void trackJourneyOwner(c);
+}
+
+export function changeNote(stageId: string, value: string): void {
+  editor().update((d) => writeJourney(d, setNote(d.journey, stageId, value)), `journey-note|${stageId}`);
+}
+
+export function changeNextVisit(value: string | null): void {
+  editor().update((d) => writeJourney(d, setNextVisit(d.journey, value)), 'journey-next-visit');
+}
+
+/** Add a stage taken from another specialty (its title in the language the dentist uses). Returns the new stage's id. */
+export function addStageFrom(sp: Specialty, lang: string): string | null {
+  const c = current();
+  editor().update((d) => writeJourney(d, addStage(d.journey, sp, { title: (lang === 'ar' && sp.nameAr ? sp.nameAr : sp.name) })));
+  void trackJourneyStageAdd(c);
+  return lastAddedId(current().journey);
+}
+
+export function dropStage(stageId: string): void {
+  const sp = getSpecialty(current().specialty);
+  editor().update((d) => {
+    const j = removeStage(d.journey, stageId);
+    writeJourney(d, pruneMarks({ steps: d.steps, specialty: d.specialty, journey: j }, sp));
+  });
+}
+
+export function shiftStage(stageId: string, by: -1 | 1): void {
+  const ids = viewOf(current()).stages.map((s) => s.id);
+  editor().update((d) => writeJourney(d, moveStage(d.journey, ids, stageId, by)));
+}

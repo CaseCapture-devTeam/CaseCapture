@@ -673,3 +673,85 @@ describe('ChipInput edit and reorder', () => {
     expect(el.querySelector('input')!.getAttribute('aria-label')).toBe('Extractions');
   });
 });
+
+describe('ChipInput: step status (treatment journey)', () => {
+  const statusButtons = (el: HTMLElement) => [...el.querySelectorAll<HTMLButtonElement>('[data-chip-status]')];
+
+  function StatusHarness({ initial, onStatus = () => undefined }: { initial: ChipValue[]; onStatus?: (text: string) => void }) {
+    const [values, setValues] = useState<ChipValue[]>(initial);
+    latest = values;
+    const status: Record<string, 'done' | 'skipped'> = { Scaling: 'done', Polish: 'skipped' };
+    return <ChipInput field="test|status" presets={[]} values={values} onChange={setValues} highlightable reorderable editable statusOf={(t) => status[t] ?? 'planned'} onStatus={onStatus} />;
+  }
+
+  it('without statusOf and onStatus the chips are exactly what they were: no status button', () => {
+    const el = mount(<Harness initial={[{ text: 'One' }, { text: 'Two' }]} />);
+    expect(statusButtons(el)).toHaveLength(0);
+    expect(el.querySelector('[data-chip-main]')!.className).toContain('ps-3');
+    // only one of the two props is not enough either
+    act(() => root!.unmount());
+    host!.remove();
+    const half = mount(<ChipInput field="test|f" presets={[]} values={[{ text: 'One' }]} onChange={() => undefined} statusOf={() => 'done'} />);
+    expect(statusButtons(half)).toHaveLength(0);
+  });
+
+  it('gives every chip a leading status button that says the state and the action, in words', () => {
+    const el = mount(<StatusHarness initial={[{ text: 'Extract' }, { text: 'Scaling' }, { text: 'Polish' }]} />);
+    const b = statusButtons(el);
+    expect(b.map((x) => x.dataset.chipStatus)).toEqual(['planned', 'done', 'skipped']);
+    expect(b.map((x) => x.getAttribute('aria-label'))).toEqual([
+      'Planned. Tap to mark done · Extract',
+      'Done. Tap to mark skipped · Scaling',
+      'Skipped. Tap to mark planned · Polish',
+    ]);
+    expect(b.map((x) => x.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'mixed']);
+    // the button comes first in its chip, so it is the first thing a keyboard reaches
+    expect(b[0]!.nextElementSibling!.getAttribute('data-chip-main')).not.toBeNull();
+  });
+
+  it('a tap reports the chip text, and changes nothing else (no highlight toggle, no removal)', () => {
+    const onStatus = vi.fn();
+    const el = mount(<StatusHarness initial={[{ text: 'Extract' }, { text: 'Scaling' }]} onStatus={onStatus} />);
+    act(() => statusButtons(el)[0]!.click());
+    expect(onStatus).toHaveBeenCalledWith('Extract');
+    expect(latest).toEqual([{ text: 'Extract' }, { text: 'Scaling' }]);
+  });
+
+  it('settled chips look quiet, a skipped one is struck through and also says so in words; planned ones are as before', () => {
+    const el = mount(<StatusHarness initial={[{ text: 'Extract' }, { text: 'Scaling' }, { text: 'Polish' }]} />);
+    const chips = [...el.querySelectorAll('ul[aria-label] > li > span')] as HTMLElement[];
+    expect(chips[0]!.className).toContain('bg-accent');
+    expect(chips[1]!.className).toContain('bg-surface-2');
+    expect(chips[1]!.className).not.toContain('bg-accent');
+    expect(chips[2]!.className).toContain('bg-surface-2');
+    expect(chips[1]!.querySelector('.line-through')).toBeNull();
+    expect(chips[2]!.querySelector('.line-through')!.textContent).toBe('Polish');
+    expect(chips[2]!.querySelector('.sr-only')!.textContent).toBe(' (skipped)');
+    expect(chips[1]!.querySelector('.sr-only')).toBeNull();
+  });
+
+  it('a button has a 44px touch size on a touch screen, like the other chip controls', () => {
+    const el = mount(<StatusHarness initial={[{ text: 'Extract' }]} />);
+    expect(statusButtons(el)[0]!.className).toContain('pointer-coarse:size-11');
+  });
+
+  it('highlight, edit and remove still work on a chip with a status', () => {
+    const el = mount(<StatusHarness initial={[{ text: 'Extract' }, { text: 'Scaling' }]} />);
+    act(() => (el.querySelector('[data-chip-main]') as HTMLElement).click());
+    expect(latest[0]).toMatchObject({ text: 'Extract', hl: true });
+    const remove = [...el.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Remove Scaling')!;
+    act(() => remove.click());
+    expect(texts()).toEqual(['Extract']);
+    const edit = [...el.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Edit Extract')!;
+    act(() => edit.click());
+    const field = el.querySelector<HTMLInputElement>('input[aria-label="Edit"]')!;
+    type(field, 'Extract 14');
+    act(() => void field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(texts()).toEqual(['Extract 14']);
+  });
+
+  it('a press on the status button never starts a drag', () => {
+    const el = mount(<StatusHarness initial={[{ text: 'Extract' }, { text: 'Scaling' }]} />);
+    expect(statusButtons(el)[0]!.hasAttribute('data-chip-action')).toBe(true);
+  });
+});

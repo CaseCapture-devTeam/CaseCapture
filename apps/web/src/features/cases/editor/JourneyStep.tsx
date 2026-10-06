@@ -1,0 +1,304 @@
+import { useId, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Check, CheckCircle2, MoreHorizontal, Plus, X } from 'lucide-react';
+import { useEditor, getSpecialty, allSpecialties } from '@/app/stores';
+import { caseValues } from '@/features/learning/engine';
+import { Button, Card, IconButton, Input, SectionTitle, cx } from '@/ui/primitives';
+import { ChipInput, type ChipValue } from '@/ui/ChipInput';
+import { Dialog, Menu, confirmDialog, type MenuItem } from '@/ui/overlays';
+import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
+import { chipKey } from '@/lib/chipAlias';
+import { slotKey } from '@/features/templates/identity';
+import type { Specialty } from '@/features/specialties/catalog';
+import { deriveJourney, stageSettings, toDateInput, NOTE_MAX, OWNER_MAX, type StageView, type StepStatus } from '../journey';
+import { JourneyTimeline } from './JourneyTimeline';
+import { addStageFrom, changeDoneDate, changeNextVisit, changeNote, changeOwner, dropStage, setStageChips, shiftStage, tapStep } from './journeyActions';
+
+/** The element id a stage card can be scrolled to by (a stage id has a colon in it). */
+const cardId = (stageId: string) => `journey-stage-${stageId.replace(':', '-')}`;
+
+function scrollToStage(stageId: string) {
+  // Wait for the new card to be on screen first.
+  setTimeout(() => {
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(cardId(stageId))?.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  }, 50);
+}
+
+/**
+ * "Treatment journey": the steps step grown into ordered stages. The phases of the case's specialty are the first stages; "Add stage" brings in
+ * a stage from another specialty. Each step is the same chip as before with a status ring on it (tap: planned, done, skipped, planned).
+ * Everything shown comes from `deriveJourney`; every change goes through `journeyActions`.
+ */
+export function JourneyStep() {
+  const { t, i18n } = useTranslation();
+  const c = useEditor((s) => s.c)!;
+  const sp = getSpecialty(c.specialty);
+  const view = deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }) });
+  const ctx = caseValues(c);
+  const [adding, setAdding] = useState(false);
+  const lang = i18n.language === 'ar' ? 'ar' : 'en';
+
+  return (
+    <div className="flex flex-col gap-6">
+      <SectionTitle title={t('journey.title')} subtitle={t('journey.subtitle')} />
+
+      <Card className="flex flex-col gap-4 p-4 sm:p-5">
+        <JourneyTimeline stages={view.stages} />
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <NextLine view={view} />
+          <NextVisit value={view.nextVisit} />
+        </div>
+      </Card>
+
+      <div className="flex flex-col gap-4">
+        {view.stages.map((stage, i) => (
+          <StageCard key={stage.id} stage={stage} index={i} count={view.stages.length} ctx={ctx} caseSpecialty={c.specialty} sp={sp} lang={lang} />
+        ))}
+      </div>
+
+      <div>
+        <Button variant="secondary" size="lg" icon={<Plus className="size-4" />} onClick={() => setAdding(true)} className="max-sm:w-full">
+          {t('journey.addStage')}
+        </Button>
+      </div>
+      <AddStageDialog
+        open={adding}
+        onOpenChange={setAdding}
+        exclude={c.specialty}
+        onPick={(picked) => {
+          setAdding(false);
+          const id = addStageFrom(picked, lang);
+          if (id) scrollToStage(id);
+        }}
+      />
+    </div>
+  );
+}
+
+/** "Next: <first planned step of the first unfinished stage> · <its owner>", or the words for "nothing left" and "nothing yet". */
+function NextLine({ view }: { view: ReturnType<typeof deriveJourney> }) {
+  const { t } = useTranslation();
+  const next = view.next;
+  const text = next ? (next.owner ? t('journey.nextWithOwner', { step: next.text, owner: next.owner }) : t('journey.next', { step: next.text })) : view.complete ? t('journey.allDone') : t('journey.firstStep');
+  return (
+    <p aria-live="polite" className="flex min-w-0 flex-1 items-center gap-2 text-[14.5px] font-semibold text-ink">
+      {view.complete && <CheckCircle2 className="size-[18px] shrink-0 text-ok" aria-hidden />}
+      <span className="min-w-0 break-words">{text}</span>
+    </p>
+  );
+}
+
+/** The date of the next visit: typed by the dentist, one tap to clear. */
+function NextVisit({ value }: { value: string | null }) {
+  const { t } = useTranslation();
+  const id = useId();
+  return (
+    <div className="flex items-end gap-1.5">
+      <div className="flex flex-col gap-1">
+        <label htmlFor={id} className="text-[12px] font-semibold text-ink-3">
+          {t('journey.nextVisit')}
+        </label>
+        <div className="w-44">
+          <Input id={id} type="date" value={value ?? ''} onChange={(e) => changeNextVisit(e.target.value || null)} />
+        </div>
+      </div>
+      {value && (
+        <IconButton label={t('journey.nextVisitClear')} variant="secondary" onClick={() => changeNextVisit(null)}>
+          <X className="size-4" />
+        </IconButton>
+      )}
+    </div>
+  );
+}
+
+interface StageCardProps {
+  stage: StageView;
+  index: number;
+  count: number;
+  ctx: string[];
+  caseSpecialty: string;
+  sp: Specialty;
+  lang: 'en' | 'ar';
+}
+
+function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageCardProps) {
+  const { t, i18n } = useTranslation();
+  const headingId = useId();
+  const settings = stageSettings(useEditor((s) => s.c)?.journey, stage.id);
+  const isAdded = stage.kind === 'added';
+  const specialty = isAdded ? getSpecialty(stage.specialty) : sp;
+  const specialtyName = lang === 'ar' && specialty.nameAr ? specialty.nameAr : specialty.name;
+
+  // The chips look exactly as before. A phase suggests from all of the case's phases; an added stage from ITS specialty's phases, which are
+  // only suggestions (nothing is filled in for the dentist).
+  const slot = stage.id.slice(2);
+  const phaseCol = isAdded ? undefined : sp.steps.find((col, i) => slotKey(col, i) === slot);
+  const presets = useMemo(() => (isAdded ? [...new Set(specialty.steps.flatMap((col) => col.presets))] : (phaseCol?.presets ?? [])), [isAdded, specialty, phaseCol]);
+  const firstSlot = specialty.steps[0] ? slotKey(specialty.steps[0], 0) : '0';
+  const field = isAdded ? `${stage.specialty}|steps.${firstSlot}` : `${caseSpecialty}|steps.${slot}`;
+  const suggest = isAdded ? { pool: `${stage.specialty}|`, poolPresets: presets } : { pool: `${caseSpecialty}|`, poolPresets: sp.steps.flatMap((col) => col.presets) };
+
+  const values: ChipValue[] = stage.steps.map((s) => ({ text: s.text, hl: s.hl }));
+  const statusByKey = new Map(stage.steps.map((s) => [s.key, s.status]));
+  const statusOf = (text: string): StepStatus => statusByKey.get(chipKey(text)) ?? 'planned';
+  const doneSteps = stage.steps.filter((s) => s.status === 'done');
+  const pct = stage.total ? stage.done / stage.total : 0;
+
+  const remove = async () => {
+    const ok = await confirmDialog({ title: t('journey.removeTitle'), body: t('journey.removeBody', { title: stage.title }), confirmLabel: t('journey.removeConfirm'), danger: true });
+    if (ok) dropStage(stage.id);
+  };
+  const items: MenuItem[] = [
+    { label: t('journey.moveUp'), onSelect: () => shiftStage(stage.id, -1), disabled: index === 0 },
+    { label: t('journey.moveDown'), onSelect: () => shiftStage(stage.id, 1), disabled: index === count - 1 },
+    { label: t('journey.remove'), onSelect: () => void remove(), danger: true, separatorBefore: true },
+  ];
+  const fmt = new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+  return (
+    <Card as="section" id={cardId(stage.id)} aria-labelledby={headingId} data-stage={stage.id} data-state={stage.state} className="scroll-mt-4 p-4 sm:p-5">
+      <div className="mb-3 flex items-center gap-2.5">
+        <span
+          className={cx(
+            'grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-bold',
+            stage.state === 'done' ? 'bg-ok-soft text-ok' : 'bg-accent-soft text-accent-text',
+          )}
+        >
+          {stage.state === 'done' ? <Check className="size-3.5" aria-hidden /> : index + 1}
+        </span>
+        <h3 id={headingId} className="min-w-0 flex-1 truncate text-[14.5px] font-bold text-ink" title={stage.title}>
+          {stage.title}
+        </h3>
+        {isAdded && specialtyName !== stage.title && (
+          <span className="max-w-[9rem] shrink-0 truncate rounded-full bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-ink-2">{specialtyName}</span>
+        )}
+        {stage.total > 0 && (
+          <span className="shrink-0 text-[13px] font-semibold text-ink-2 tnum" aria-hidden>
+            {t('journey.progress', { done: stage.done, total: stage.total })}
+          </span>
+        )}
+        {isAdded && (
+          <Menu
+            trigger={
+              <IconButton label={t('journey.stageMenu')} variant="ghost" size="sm" className="-me-1.5">
+                <MoreHorizontal className="size-[18px]" />
+              </IconButton>
+            }
+            items={items}
+          />
+        )}
+      </div>
+      {stage.total > 0 && (
+        <div
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={stage.total}
+          aria-valuenow={stage.done}
+          aria-label={t('journey.progressLabel', { count: stage.total, done: stage.done })}
+          className="-mt-1 mb-3 h-1 overflow-hidden rounded-full bg-surface-3"
+        >
+          <div className="h-full origin-left rounded-full bg-ok-fill transition-transform duration-200 ease-out motion-reduce:transition-none rtl:origin-right" style={{ transform: `scaleX(${pct})` }} />
+        </div>
+      )}
+
+      <label className="mb-3 flex flex-col gap-1">
+        <span className="text-[12px] font-semibold text-ink-3">{t('journey.owner')}</span>
+        <Input value={settings.owner} maxLength={OWNER_MAX} placeholder={t('journey.ownerPh')} onChange={(e) => changeOwner(stage.id, e.target.value)} autoComplete="off" />
+      </label>
+
+      <ChipInput
+        field={field}
+        presets={presets}
+        label={stage.title}
+        values={values}
+        onChange={(next) => setStageChips(stage.id, next.map((v) => ({ text: v.text, hl: !!v.hl })))}
+        highlightable
+        reorderable
+        editable
+        suggest={suggest}
+        context={ctx}
+        statusOf={statusOf}
+        onStatus={(text) => tapStep(t, stage.id, text)}
+      />
+
+      {doneSteps.length > 0 && (
+        <div data-done-steps className="mt-3 border-t border-line pt-2.5">
+          <div className="text-[12px] font-semibold text-ink-3">{t('journey.doneSteps')}</div>
+          <ul className="mt-1 flex flex-col">
+            {doneSteps.map((s) => (
+              <li key={s.key} className="flex items-center justify-between gap-3">
+                <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-ink-2">
+                  <Check className="size-3.5 shrink-0 text-ok" aria-hidden />
+                  <span className="truncate">{s.text}</span>
+                </span>
+                <DoneDate text={s.text} at={s.doneAt} stageId={stage.id} label={s.doneAt ? fmt.format(new Date(s.doneAt)) : t('journey.pickDate')} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <label className="mt-3 flex flex-col gap-1">
+        <span className="text-[12px] font-semibold text-ink-3">{t('journey.note')}</span>
+        <Input value={settings.note} maxLength={NOTE_MAX} placeholder={t('journey.notePh')} onChange={(e) => changeNote(stage.id, e.target.value)} autoComplete="off" />
+      </label>
+    </Card>
+  );
+}
+
+/**
+ * The date a step was done, written in the app language. It is a quiet text button; the real (native) date input lies invisibly over it, so a
+ * tap opens the device's own date picker.
+ */
+function DoneDate({ stageId, text, at, label }: { stageId: string; text: string; at: number | null; label: string }) {
+  const { t } = useTranslation();
+  return (
+    <span className="relative inline-flex min-h-9 shrink-0 items-center rounded-lg px-2 text-[12.5px] font-semibold text-accent-text hover:bg-accent-soft focus-within:ring-[3px] focus-within:ring-accent/30 pointer-coarse:min-h-11">
+      <span aria-hidden className="tnum">
+        {label}
+      </span>
+      <input
+        type="date"
+        value={at ? toDateInput(at) : ''}
+        aria-label={t('journey.doneDateLabel', { step: text })}
+        onChange={(e) => changeDoneDate(stageId, text, e.target.value)}
+        onClick={(e) => {
+          try {
+            e.currentTarget.showPicker?.();
+          } catch {
+            /* the browser only opens it from a tap; the input still works by typing */
+          }
+        }}
+        className="absolute inset-0 size-full cursor-pointer opacity-0"
+      />
+    </span>
+  );
+}
+
+/** A list of the other specialties: one tap adds a stage from that specialty. */
+function AddStageDialog({ open, onOpenChange, exclude, onPick }: { open: boolean; onOpenChange: (o: boolean) => void; exclude: string; onPick: (sp: Specialty) => void }) {
+  const { t, i18n } = useTranslation();
+  const ar = i18n.language === 'ar';
+  const list = open ? allSpecialties().filter((s) => s.id !== exclude) : [];
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title={t('journey.addStageTitle')} description={t('journey.addStageHint')} size="lg">
+      <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-3 lg:grid-cols-4">
+        {list.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => onPick(s)}
+            className={cx(
+              'group flex min-h-11 flex-col items-start gap-2 rounded-2xl border border-line bg-surface p-3.5 text-start',
+              'transition-[border-color,background-color] duration-150 hover:border-accent/60 hover:bg-accent-soft/40',
+            )}
+          >
+            <SpecialtyIcon id={s.id} />
+            <span className="text-[14.5px] font-bold leading-tight text-ink">{ar && s.nameAr ? s.nameAr : s.name}</span>
+          </button>
+        ))}
+      </div>
+    </Dialog>
+  );
+}

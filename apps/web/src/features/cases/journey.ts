@@ -466,3 +466,8 @@ export function fromDateInput(s: string): number | null {
   const d = new Date(y, mo - 1, da, 12);
   return d.getFullYear() === y && d.getMonth() === mo - 1 && d.getDate() === da ? d.getTime() : null;
 }
+
+/** The case has steps in a stage the dentist ADDED (the phases' own chips are in `c.steps`). The editor's "steps" step counts as filled in with either. */
+export function hasAddedSteps(c: Pick<CaseRecord, 'journey'>): boolean {
+  return !!parseJourney(c.journey)?.added?.some((a) => a.steps.length > 0);
+}
