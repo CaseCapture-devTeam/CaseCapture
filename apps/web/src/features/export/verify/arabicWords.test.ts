@@ -116,3 +116,33 @@ describe('web page top bar', () => {
     expect(none).toContain('<div class="brand no-clinic">');
   });
 });
+
+describe('Arabic decks with a started treatment journey: no English word of the app', () => {
+  it('draws the journey slide, the steps and the web page in Arabic only (the dentist\'s own words aside)', async () => {
+    const words = englishUiWords();
+    expect(words).toEqual(expect.arrayContaining(['Treatment journey', 'Skipped', 'Done', 'Next']));
+    const bad: string[] = [];
+    for (const id of BUILT_IN_ORDER) {
+      const f = deckFixture({ lang: 'ar', specialty: id, journey: { stages: 9, steps: 4 } });
+      const rec = makeRecorder();
+      buildDeck(f.ctx, rec);
+      // only the journey slides are scanned here: the rest of the deck is covered by the test above
+      const isJourney = (sl: (typeof rec.slides)[number]) => sl._ops.some((op: unknown[]) => op[0] === 'text' && String(op[1]).startsWith(deckLabels('ar').journeyTitle));
+      const texts = deckTexts({ ...rec, slides: rec.slides.filter(isJourney) });
+      expect(texts.length, id).toBeGreaterThan(10);
+      for (const t of texts) {
+        const plain = t.replace(/^[•\s]+/, '').trim().toLowerCase();
+        for (const w of words) if (plain === w.toLowerCase() || plain.startsWith(w.toLowerCase() + ':') || plain.startsWith(w.toLowerCase() + ' (')) bad.push(`${id}: "${t}" is the English label "${w}"`);
+        if (/\byears?\b|\bDr\.? /i.test(t)) bad.push(`${id}: "${t}" has an English age unit or doctor title`);
+        if (/\bwith\b|\bmore\b|\bStage\b/.test(t)) bad.push(`${id}: "${t}" has an English journey word`);
+      }
+    }
+    expect(bad).toEqual([]);
+    const f = deckFixture({ lang: 'ar', journey: { stages: 4, steps: 3 } });
+    const html = await buildInteractiveHtml(f.ctx);
+    expect(html).toContain(`<h2 class="stitle reveal">${deckLabels('ar').journeyTitle}</h2>`);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const section = doc.querySelector('section.journey')!.textContent ?? '';
+    expect(section).not.toMatch(/\b(Done|Now|Next|Skipped|with|journey)\b/i);
+  });
+});

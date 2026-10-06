@@ -21,6 +21,8 @@ export interface ShareBuildOptions {
   origin?: string;
   /** The free-trial line some exports carry. Default: none. */
   watermark?: string | null;
+  /** The owner's switch for the treatment journey (default on). */
+  journey?: boolean;
 }
 
 export interface ShareBuild {
@@ -47,6 +49,7 @@ export async function buildShareHtml(c: CaseRecord, sp: Specialty, photos: Photo
     brand: opts.brand,
     watermark: opts.watermark ?? null,
     madeWith: madeWith(lang, origin, 'share'),
+    journey: opts.journey,
     photoMax: SHARE_PHOTO_MAX,
     photoQuality: SHARE_PHOTO_QUALITY,
   });

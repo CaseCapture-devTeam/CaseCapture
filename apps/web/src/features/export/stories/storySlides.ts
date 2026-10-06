@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeAfterPhotos, type DeckContext, type DeckPhoto } from '../context';
 import { makeRecorder } from '../pdf/render';
-import { fitImage, patientSteps } from '../pptx/deck';
+import { fitImage, patientStepsView } from '../pptx/deck';
 import { madeWithHost } from '../madeWith';
 import { tokens } from '../looks/tokens';
 import type { PreviewOp } from '../preview/types';
@@ -98,8 +98,8 @@ export function buildStorySlides(ctx: DeckContext): StorySlide[] {
     });
   }
 
-  // 3. What we did: the steps as a short list.
-  const steps = patientSteps(ctx);
+  // 3. What we did: the steps as a short list (a step marked done in the journey gets a tick, a skipped one is left out).
+  const steps = patientStepsView(ctx);
   if (steps.length && !hidden.has('steps')) {
     make('whatWeDid', false, (s) => {
       s.addText(c.slides.titles.steps?.trim() || L.whatWeDid, { x: M, y: TOP, w: CW, h: 1.3, align: 'center', valign: 'middle', fontSize: 50, bold: true, color: 'FFFFFF', ...rtl(ctx) });
@@ -107,7 +107,7 @@ export function buildStorySlides(ctx: DeckContext): StorySlide[] {
       s.addShape('roundRect', { x: M, y, w: CW, h, rectRadius: 0.25, fill: { color: C.heroBox }, line: { color: C.accent2, width: 2 } });
       const fs = steps.length <= 4 ? 34 : steps.length <= 6 ? 30 : 26;
       s.addText(
-        steps.slice(0, 6).map((x) => ({ text: '•  ' + x, options: { breakLine: true, color: 'FFFFFF', fontSize: fs } })),
+        steps.slice(0, 6).map((x) => ({ text: (x.done ? '✓  ' : '•  ') + x.text, options: { breakLine: true, color: 'FFFFFF', fontSize: fs } })),
         { x: M + 0.45, y: y + 0.3, w: CW - 0.9, h: h - 0.6, fontSize: fs, valign: 'middle', align: 'left', lineSpacingMultiple: 1.3, ...rtl(ctx) },
       );
     });

@@ -5,7 +5,7 @@ import { buildDeck } from '../pptx/deck';
 import { makeRecorder } from '../pdf/render';
 import { slidePlan } from '../slidePlan';
 import { buildPreviewDeck } from './buildPreview';
-import { fakeThumbs, fixtureCase, type Fixture } from './fixtures';
+import { fakeThumbs, fixtureCase, journeyCase, type Fixture } from './fixtures';
 import { HANDLED_OPS, HANDLED_SHAPES, renderSlideSvg } from './renderSvg';
 import { approxMeasure } from './measure';
 import { flattenPages } from './types';
@@ -114,4 +114,42 @@ describe.each(SPECIALTIES)('preview parity with the export engine: %s', (id) => 
     const hashes = flattenPages(a, true).map((p) => p.slide.hash);
     expect(new Set(hashes).size).toBeGreaterThan(hashes.length - 3);
   });
+});
+
+describe.each(['en', 'ar'] as const)('preview parity with the export engine: a started treatment journey (%s)', (lang) => {
+  for (const stages of [4, 9]) {
+    describe(`${stages} stages`, () => {
+      const f = journeyCase('ortho', { lang, stages, steps: 3 });
+      const ctx = ctxOf(f);
+      const deck = buildPreviewDeck(ctx);
+      const plan = slidePlan(ctx);
+
+      it('has one section per plan entry, the journey among them, with the planned page counts', () => {
+        expect(deck.sections.map((s) => s.entry.id)).toEqual(plan.map((e) => e.id));
+        for (const sec of deck.sections) expect(sec.slides.length, sec.entry.id).toBe(sec.entry.pages);
+        expect(deck.sections.find((s) => s.entry.id === 'journey')!.slides.length).toBe(Math.ceil(stages / 6));
+      });
+
+      it('records exactly the slides and ops the PDF export records', () => {
+        const rec = makeRecorder();
+        buildDeck(ctx, rec);
+        const visible = plan.filter((e) => !e.hidden).reduce((n, e) => n + e.pages, 0);
+        expect(rec.slides).toHaveLength(visible);
+        expect(JSON.stringify(flattenPages(deck, false).flatMap((p) => p.slide.ops))).toBe(JSON.stringify(rec.slides.flatMap((s) => s._ops)));
+      });
+
+      it('draws the marks (discs, rings, the tick line) as clean SVG shapes the renderer knows', () => {
+        const slides = deck.sections.find((s) => s.entry.id === 'journey')!.slides;
+        const shapes = new Set(slides.flatMap((s) => s.ops.filter((op) => op[0] === 'shape').map((op) => String(op[1]))));
+        for (const t of shapes) expect(HANDLED_SHAPES as readonly string[], t).toContain(t);
+        expect([...shapes].sort()).toEqual(['ellipse', 'line', 'roundRect']);
+        const svg = slides.map((s) => renderToStaticMarkup(renderSlideSvg(s, { measure: approxMeasure }))).join('');
+        expect(svg).not.toMatch(/NaN|undefined|Infinity/);
+        expect((svg.match(/<ellipse/g) ?? []).length).toBeGreaterThanOrEqual(5);
+        // the tick's rising stroke runs from the bottom-left to the top-right of its box (flipV), the other strokes top-left to bottom-right
+        const lines = [...svg.matchAll(/<line [^>]*x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/g)].map((m) => ({ up: Number(m[4]) < Number(m[2]) && Number(m[3]) > Number(m[1]) }));
+        expect(lines.some((l) => l.up)).toBe(true);
+      });
+    });
+  }
 });

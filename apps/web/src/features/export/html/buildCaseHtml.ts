@@ -1,6 +1,7 @@
 // @ts-nocheck — template ported from the v1 prototype; typed wrapper lives in ./index.ts
 import { esc } from '@/lib/text';
 import { deckLabels } from '../labels';
+import { bestOn } from '../looks/color';
 
 /** Arabic-capable system faces, in the order a phone or a laptop is likely to have them (nothing is embedded). */
 export const ARABIC_STACK = "'IBM Plex Sans Arabic','Segoe UI','SF Arabic','Noto Sans Arabic','Geeza Pro','Tahoma','Arial'";
@@ -159,7 +160,20 @@ export function buildCaseHTML(data: any): string {
 
   const steps=(data.steps||[]).filter(p=>p.label&&p.items&&p.items.length);
   const stepsList=(data.stepsList||[]).filter(Boolean);
-  if(stepsList.length){
+  const journey=(data.journey||[]).filter(r=>r&&r.title&&r.chips&&r.chips.length);
+  // The treatment journey (once started): a timeline of stages. Each mark is a small inline picture (a disc with a tick, a ring with a dot, an empty
+  // ring, a disc with a dash) and the status is ALSO written as a word, so it never rests on colour alone. The picture is the same in both directions.
+  const jrMark=(k)=>'<svg class="jr-mark jr-'+k+'" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'+(k==='done'?'<circle class="jr-disc" cx="32" cy="32" r="31"/><path class="jr-tick" d="M19 33l9 9 17-19"/>':k==='now'?'<circle class="jr-ring" cx="32" cy="32" r="29"/><circle class="jr-dot" cx="32" cy="32" r="11"/>':k==='skipped'?'<circle class="jr-disc jr-quiet" cx="32" cy="32" r="31"/><path class="jr-dash" d="M20 32h24"/>':'<circle class="jr-ring jr-quiet" cx="32" cy="32" r="29"/>')+'</svg>';
+  const jrChip=(c)=>`<span class="st-${esc(c.status)}${c.hl&&c.status!=='skipped'?' hot':''}">${c.status==='skipped'?`<s>${esc(c.text)}</s>`:esc(c.text)}${c.suffix?`<em>${esc(c.suffix)}</em>`:''}</span>`;
+  if(journey.length){
+    sections.push(`
+    <section class="sec steps journey" data-name="${esc(data.journeyTitle||'Treatment journey')}">
+      <h2 class="stitle reveal">${ttl('',data.journeyTitle||'Treatment journey')}</h2>
+      <div class="timeline reveal" data-d="1">
+        ${journey.map((r,i)=>`<div class="tstep jr jr-${esc(r.mark)}" style="--i:${i}">${jrMark(r.mark)}<div class="tbody"><h3>${esc(r.title)}</h3><p class="jr-meta"><b>${esc(r.word)}</b><span>${esc(r.progress)}</span>${r.owner?`<span class="jr-owner">${esc(r.owner)}</span>`:''}</p><div class="tchips">${r.chips.map(jrChip).join('')}</div></div></div>`).join('')}
+      </div>
+    </section>`);
+  } else if(stepsList.length){
     sections.push(`
     <section class="sec steps simple" data-name="${esc(data.stepsTitle||'What we did')}">
       <h2 class="stitle reveal">${ttl('',data.stepsTitle||'What we did')}</h2>
@@ -230,6 +244,25 @@ export function buildCaseHTML(data: any): string {
   const navDots=sections.map((s,i)=>{const m=s.match(/data-name="([^"]*)"/);return `<button class="dot" data-i="${i}" title="${m?m[1]:''}"></button>`;}).join('');
 
   const LB=WL.lightbox;
+  // The journey's own rules are only in a page that has a journey: a page without one is exactly the page it always was.
+  // The tick reads on the accent whatever the style: the better of the style's own "on accent" colour, the page colour, white and black.
+  const hex6=(x)=>{const h=String(x).replace('#','');return h.length===3?h.split('').map(d=>d+d).join(''):h;};
+  const TICK=bestOn(hex6(A),[hex6(ONA),hex6(BG),'FFFFFF','000000']);
+  const JRCSS=journey.length?`
+/* treatment journey: a mark (inline picture), the stage's words, and its steps with their dates */
+.tstep.jr{align-items:stretch}
+.jr-mark{width:64px;height:64px;display:block;flex:none}
+.jr-disc{fill:var(--a)}.jr-disc.jr-quiet{fill:var(--mut)}
+.jr-tick{fill:none;stroke:#${TICK};stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.jr-dash{fill:none;stroke:var(--bg);stroke-width:5;stroke-linecap:round}
+.jr-ring{fill:none;stroke:var(--a);stroke-width:5}.jr-ring.jr-quiet{stroke:var(--mut);stroke-width:3}
+.jr-dot{fill:var(--a)}
+.tstep.jr-now .tbody{border-color:var(--a)}
+.jr-meta{display:flex;flex-wrap:wrap;gap:2px 14px;margin:-4px 0 10px;font-size:13px;color:var(--mut)}
+.jr-meta b{color:var(--ink)}
+.tchips span em{font-style:normal;font-size:12px;color:var(--mut);margin-inline-start:7px}
+.tchips span.st-done{border-color:var(--a)}
+.tchips span.st-skipped{color:var(--mut)}`:'';
   let html=`<!doctype html><html lang="${esc(LANG)}"${RTL?' dir="rtl"':''} class="no-js"><head><meta charset="utf-8">
 <script>document.documentElement.className='js';<\/script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -332,7 +365,7 @@ body.light .glow{opacity:.2}
 .tbody{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 22px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .tbody h3{font-size:17px;margin-bottom:10px;color:var(--ink)}
 .tchips span{display:inline-block;padding:6px 13px;margin:3px 0;margin-inline-end:6px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13.5px;color:var(--ink)}
-.tchips span.hot{color:#e0483f;border-color:rgba(244,110,110,.4)}
+.tchips span.hot{color:#e0483f;border-color:rgba(244,110,110,.4)}${JRCSS}
 /* clinical records */
 .clin-list{width:min(94vw,1100px);z-index:2;display:flex;flex-direction:column;gap:22px}
 .clin-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
@@ -414,7 +447,7 @@ img[data-ref]:not([src]){visibility:hidden}
 .lt-sep{width:1px;height:26px;background:rgba(255,255,255,.16);margin:0 2px}
 .lb-hint2{position:fixed;bottom:16px;inset-inline:0;color:rgba(255,255,255,.5);font-size:12px;letter-spacing:.08em;z-index:110;text-align:center;padding:0 10px;pointer-events:none}
 @supports (bottom:env(safe-area-inset-bottom)){.lb-hint2{bottom:calc(16px + env(safe-area-inset-bottom))}.lb-tools{top:calc(14px + env(safe-area-inset-top))}}
-@media(max-width:640px){.planrow{grid-template-columns:1fr}.tstep{grid-template-columns:48px 1fr}.tnum{width:48px;height:48px;font-size:18px}.nav{inset-inline-end:12px}}
+@media(max-width:640px){.planrow{grid-template-columns:1fr}.tstep{grid-template-columns:48px 1fr}.tnum{width:48px;height:48px;font-size:18px}${journey.length?'.jr-mark{width:48px;height:48px}':''}.nav{inset-inline-end:12px}}
 /* ===== MOTION / LAYOUT MODES ===== */
 /* Slides — horizontal deck; native horizontal scroll-snap (the script moves by section, so it works the same right to left) */
 .js .m-slides .scroller{display:flex;flex-direction:row;height:100vh;height:100dvh;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory}

@@ -21,6 +21,8 @@ export interface GenerateOptions {
   formats: OutputFormat[];
   brand?: Partial<Branding>;
   watermark?: string | null;
+  /** The owner's switch for the treatment journey (default on). Off = no journey slide or section, whatever the case holds. */
+  journey?: boolean;
   /** The small "Made with CaseCapture" sign-up line at the end of every file. null / missing = none. */
   madeWith?: MadeWith | null;
   /** Also make the vertical story pictures (the social-stories style). Part of the same export: no extra credit, no server call. */
@@ -52,7 +54,7 @@ export async function generateFiles(c: CaseRecord, sp: Specialty, photos: PhotoR
   const incomplete = photos.filter((p) => p.pending).length;
   if (incomplete > 0) throw new FullPhotosError('failed', incomplete);
   opts.onStep?.('prepare');
-  const ctx = await buildContext(c, sp, photos, { brand: opts.brand, watermark: opts.watermark, madeWith: opts.madeWith });
+  const ctx = await buildContext(c, sp, photos, { brand: opts.brand, watermark: opts.watermark, madeWith: opts.madeWith, journey: opts.journey });
   const base = baseFileName(c);
   const files: GeneratedFile[] = [];
   const errors: { format: OutputFormat | 'stories'; message: string }[] = [];

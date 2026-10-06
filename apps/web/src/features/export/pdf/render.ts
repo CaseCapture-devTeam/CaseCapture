@@ -352,7 +352,9 @@ export async function renderPdf(rec: Recorder, opts: PdfOptions = {}): Promise<P
       if (dash) common.borderDashArray = dash;
     }
     if (type === 'line') {
-      page.drawLine({ start: { x, y: PH - o.y * SC }, end: { x: x + w, y: PH - (o.y + o.h) * SC }, thickness: lw || 1, color: col(lineColor || fillColor), dashArray: dashOf(o, lw || 1) });
+      // A line runs from the top-left corner of its box to the bottom-right one; `flipV` / `flipH` mirror it (a rising stroke, like a tick's second leg).
+      const top = PH - o.y * SC, bottom = PH - (o.y + o.h) * SC;
+      page.drawLine({ start: { x: o.flipH ? x + w : x, y: o.flipV ? bottom : top }, end: { x: o.flipH ? x : x + w, y: o.flipV ? top : bottom }, thickness: lw || 1, color: col(lineColor || fillColor), dashArray: dashOf(o, lw || 1) });
     } else if (type === 'ellipse') {
       page.drawEllipse({ x: x + w / 2, y: y + h / 2, xScale: w / 2, yScale: h / 2, ...common });
     } else if (type === 'roundRect' && o.rectRadius > 0) {

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { photoBoxes, rasterizeSvg, type RasterDeps } from '../stories/makeStories';
+import { buildStorySlides } from '../stories/storySlides';
+import { buildPreviewContext } from '../context';
+import { journeyCase } from '../preview/fixtures';
 
 const SVG = (n: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 7.5 13.333" width="1080" height="1920">` +
@@ -106,5 +109,34 @@ describe('story rasteriser', () => {
     };
     await expect(rasterizeSvg(SVG(1), 1080, 1920, '000000', flaky)).resolves.toBeInstanceOf(Blob);
     expect(URL.revokeObjectURL).toHaveBeenCalled();
+  });
+});
+
+describe('story pictures: the treatment journey', () => {
+  const storySteps = (mutate?: (f: ReturnType<typeof journeyCase>) => void, lang: 'en' | 'ar' = 'en') => {
+    const f = journeyCase('ortho', { stages: 4, steps: 3, lang });
+    f.c.output = { ...f.c.output, style: 'social' };
+    mutate?.(f);
+    const slide = buildStorySlides(buildPreviewContext(f.c, f.sp, f.photos)).find((s) => s.id === 'whatWeDid')!;
+    const runs = slide.ops.find((op) => op[0] === 'text' && Array.isArray(op[1]))![1] as { text: string }[];
+    return runs.map((r) => r.text);
+  };
+
+  it('puts a small tick before a step that is done, and leaves a skipped step out', () => {
+    const lines = storySteps();
+    // 4 stages × 3 steps in journey order: the first stage is all done, the second has one done and one skipped
+    expect(lines.slice(0, 3).every((l) => l.startsWith('✓  '))).toBe(true);
+    expect(lines[3]).toBe('✓  Check 2.1');
+    expect(lines.join('|')).not.toContain('Prepare 2.2');
+    expect(lines[4]).toBe('•  Place 2.3');
+  });
+
+  it('is the same list as before for a case that has not started (bullets only, nothing skipped, no tick)', () => {
+    const f = journeyCase('ortho', { stages: 4, steps: 3 });
+    delete f.c.journey;
+    f.c.output = { ...f.c.output, style: 'social' };
+    const slide = buildStorySlides(buildPreviewContext(f.c, f.sp, f.photos)).find((s) => s.id === 'whatWeDid')!;
+    const runs = (slide.ops.find((op) => op[0] === 'text' && Array.isArray(op[1]))![1] as { text: string }[]).map((r) => r.text);
+    expect(runs.every((t) => t.startsWith('•  '))).toBe(true);
   });
 });

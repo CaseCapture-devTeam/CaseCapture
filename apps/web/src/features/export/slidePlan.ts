@@ -3,10 +3,11 @@ import { justifyKey } from '@/domain/types';
 import type { DeckContext } from './context';
 import { catPhotos } from './context';
 import { presetAr } from './labels';
+import { hasJourneySlide, planJourney, stepsPageCount } from './journeyPlan';
 import { widgetSlides } from '@/features/specialties/widgets/slides';
 import { isPlanStepWidget } from '@casecapture/shared';
 
-export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'record' | 'widget' | 'before' | 'after' | 'references';
+export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'journey' | 'record' | 'widget' | 'before' | 'after' | 'references';
 
 export interface SlideEntry {
   id: string;
@@ -30,7 +31,8 @@ export function hasRationale(ctx: DeckContext) {
 /**
  * Default slide order for the case, before the user's reordering: cover, notes (when included), one slide per photo category,
  * the clinical records (one entry per widget with data), problem list, plan, the plan-step charts (the treatment plan chart: right after
- * the plan), rationale (when there is one), treatment steps, then the during and final photo records.
+ * the plan), rationale (when there is one), treatment steps, the treatment journey (only once the dentist has started it: a step marked
+ * or a stage added), then the during and final photo records.
  */
 export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[] {
   const { c, sp, L } = ctx;
@@ -54,7 +56,8 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
   // The charts that belong to the treatment plan (the planning tooth chart) follow it directly, apart from the clinical records.
   widgets.filter((w) => isPlanStepWidget(w.id)).forEach((w) => out.push({ id: `widget:${w.id}`, kind: 'widget', ref: w.id, defaultTitle: w.title, pages: w.pages }));
   if (hasRationale(ctx)) out.push({ id: 'justify', kind: 'justify', defaultTitle: L.rationaleTitle, pages: 1 });
-  out.push({ id: 'steps', kind: 'steps', defaultTitle: presetAr(sp.titles.steps || 'Treatment steps', c.output.lang), pages: 1 });
+  out.push({ id: 'steps', kind: 'steps', defaultTitle: presetAr(sp.titles.steps || 'Treatment steps', c.output.lang), pages: stepsPageCount(ctx) });
+  if (hasJourneySlide(ctx)) out.push({ id: 'journey', kind: 'journey', defaultTitle: L.journeyTitle, pages: planJourney(ctx).length });
   const dCat = ctx.cats.find((x) => x.kind === 'during');
   const fCat = ctx.cats.find((x) => x.kind === 'final');
   if (dCat) out.push({ id: 'record:during', kind: 'record', ref: dCat.id, defaultTitle: dCat.label, pages: 1, note: catPhotos(ctx, dCat.id).length ? undefined : 'Click-to-add frames' });
@@ -65,7 +68,7 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
 }
 
 /**
- * The patient-friendly deck: a cover, then Before, What we did, After. Nothing clinical: no notes, photo tables, clinical records,
+ * The patient-friendly deck: a cover, then Before, What we did, the journey (once started), After. Nothing clinical: no notes, photo tables, clinical records,
  * problem list, plan or rationale. (The dentist can still reorder, hide and rename these slides like any others.)
  */
 function patientSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[] {
@@ -74,6 +77,8 @@ function patientSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[]
   out.push({ id: 'cover', kind: 'cover', defaultTitle: c.patient.name || L.yourSmile, pages: 1 });
   out.push({ id: 'before', kind: 'before', defaultTitle: L.before, pages: 1 });
   if (ctx.phases.some((p) => p.items.length)) out.push({ id: 'steps', kind: 'steps', defaultTitle: L.whatWeDid, pages: 1 });
+  // Patients like to see how far along they are: the journey follows "What we did", in plainer words.
+  if (hasJourneySlide(ctx)) out.push({ id: 'journey', kind: 'journey', defaultTitle: L.yourJourney, pages: planJourney(ctx).length });
   out.push({ id: 'after', kind: 'after', defaultTitle: L.after, pages: 1 });
   return out;
 }

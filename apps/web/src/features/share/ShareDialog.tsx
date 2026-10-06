@@ -9,6 +9,7 @@ import { db } from '@/storage/db';
 import { Button, Switch, cx } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { useSession } from '@/features/auth/session';
+import { useGlobalFeatures } from '@/features/appconfig/store';
 import { useContent } from '@/features/content/store';
 import { watermarkFor } from '@/features/content/access';
 import { listPhotos } from '@/features/cases/repo';
@@ -98,14 +99,16 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   }, []);
 
   /** The brand and free-trial line the way the export gives them. */
-  const extras = useCallback((): Pick<ShareBuildOptions, 'brand' | 'watermark'> => {
+  const journey = useGlobalFeatures().journey;
+  const extras = useCallback((): Pick<ShareBuildOptions, 'brand' | 'watermark' | 'journey'> => {
     const settings = useSettings.getState();
     const features = useSession.getState().licence?.features;
     return {
       brand: features?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
       watermark: features?.watermark ? watermarkFor(useContent.getState().doc, lang) : null,
+      journey,
     };
-  }, [lang]);
+  }, [lang, journey]);
 
   /** Build a scope once, only to know its size and whether a face is on it (the real page is built again when the link is made). */
   const startPreview = useCallback(

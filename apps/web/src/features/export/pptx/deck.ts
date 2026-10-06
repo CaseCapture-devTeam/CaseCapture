@@ -6,10 +6,11 @@
  */
 import { justifyKey, type Tag } from '@/domain/types';
 import { beforeAfterPhotos, catPhotos, type DeckContext, type DeckPhoto } from '../context';
-import { tokens } from '../looks/tokens';
+import { markColors, tokens } from '../looks/tokens';
 import { slidePlan, type SlideEntry } from '../slidePlan';
 import { planDisplayRows } from '../planRows';
-import { presetAr } from '../labels';
+import { fillLabel, presetAr } from '../labels';
+import { CHIP_SEP, JOURNEY_COLS, JOURNEY_FS, JOURNEY_TOP, STEPS_TABLE, planJourney, planSteps, type JourneyRow, type MarkKind } from '../journeyPlan';
 import { madeWithHost } from '../madeWith';
 import { pageTitle, renderWidgetSlide, widgetPages } from '@/features/specialties/widgets/slides';
 
@@ -371,7 +372,7 @@ function coverSlide(ctx: DeckContext, t: Target) {
   const tsX = 7.15, tsW = 5.78;
   s.addText(presetAr(ctx.sp.titles.steps || L.treatmentSteps, c.output.lang).toUpperCase(), { x: tsX, y: botY, w: tsW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
   s.addShape('rect', { x: tsX + 0.02, y: botY + 0.28, w: 0.55, h: 0.03, fill: { color: C.accent } });
-  const phases = ctx.phases.filter((p) => p.items.length);
+  const phases = coverSteps(ctx);
   if (phases.length) {
     const availH = botH - 0.34;
     const totItems = phases.reduce((a, p) => a + p.items.length, 0);
@@ -380,7 +381,7 @@ function coverSlide(ctx: DeckContext, t: Target) {
     const sumH = rawH.reduce((a, b) => a + b, 0);
     const rowHs = rawH.map((v) => (availH * v) / sumH);
     const rows = phases.map((p, i) => [
-      { text: p.label, options: { bold: true, color: tk(ctx).onPhase, fill: { color: tk(ctx).phase[Math.min(i, 2)] }, fontSize: Math.min(12, fs + 1), align: 'center', valign: 'middle' } },
+      { text: p.label, options: { bold: true, color: tk(ctx).onPhase, fill: { color: phaseColor(ctx, i) }, fontSize: Math.min(12, fs + 1), align: 'center', valign: 'middle' } },
       { text: runs(p.items, tk(ctx).body, fs), options: { fontSize: fs, valign: 'middle', fill: { color: tk(ctx).page } } },
     ]);
     s.addTable(rows, { x: tsX, y: botY + 0.34, w: tsW, colW: [1.5, tsW - 1.5], border: tblBorder(ctx), rowH: rowHs, valign: 'middle', align: 'left', margin: 4 });
@@ -388,6 +389,23 @@ function coverSlide(ctx: DeckContext, t: Target) {
     s.addText('—', { x: tsX, y: botY + 0.34, w: tsW, h: 0.5, color: C.muted, fontSize: 12 });
   }
   if (ctx.watermark) s.addText(ctx.watermark, { x: 4.2, y: H - 0.35, w: 5, h: 0.25, align: 'center', fontSize: 8, color: C.muted });
+}
+
+/** The fill of the i-th treatment phase: the look's three phase colours, cycling, so a fourth stage (or a tenth) still gets a colour. */
+const phaseColor = (ctx: DeckContext, i: number) => tk(ctx).phase[i % 3];
+
+/** The most step lines the cover's small table holds at its smallest size (6.5 pt); beyond it each phase keeps its share and says "+N more". */
+const COVER_STEP_LINES = 20;
+/** The phases of the cover's small steps table: every phase with a step, trimmed only when the table could not hold them. */
+function coverSteps(ctx: DeckContext) {
+  const phases = ctx.phases.filter((p) => p.items.length);
+  const total = phases.reduce((a, p) => a + p.items.length, 0);
+  if (total <= COVER_STEP_LINES) return phases;
+  return phases.map((p) => {
+    const keep = Math.max(1, Math.floor((p.items.length * COVER_STEP_LINES) / total));
+    if (keep >= p.items.length) return p;
+    return { ...p, items: [...p.items.slice(0, keep), { text: fillLabel(ctx.L.more, { n: p.items.length - keep }), hl: false }] };
+  });
 }
 
 const runs = (items: Tag[], body: string, fs?: number) =>
@@ -555,28 +573,31 @@ function justifySlide(ctx: DeckContext, t: Target, title: string) {
 }
 
 function stepsSlide(ctx: DeckContext, t: Target, title: string) {
-  const s = baseSlide(ctx, t);
-  header(ctx, s, title);
-  const phases = ctx.phases.filter((p) => p.items.length);
+  const pages = planSteps(ctx);
   const stepPics = catPhotos(ctx, 'steps');
-  const rows = phases.map((p, i) => [
-    { text: p.label, options: { bold: true, color: tk(ctx).onPhase, fill: { color: tk(ctx).phase[Math.min(i, 2)] }, fontSize: 16, align: 'center', valign: 'middle' } },
-    { text: runs(p.items, tk(ctx).body), options: { fontSize: 14.5, valign: 'middle', fill: { color: tk(ctx).page } } },
-  ]);
-  const hasPics = stepPics.length > 0;
-  const tableW = hasPics ? 8.4 : 11.75;
-  const y = 1.3, h = H - y - 0.72;
-  if (rows.length) s.addTable(rows, { x: 0.6, y, w: tableW, colW: [2.4, tableW - 2.4], border: tblBorder(ctx), rowH: h / rows.length, valign: 'middle', align: 'left', margin: 8 });
-  if (hasPics) {
-    const px = 9.3, pw = W - px - 0.4;
-    const per = Math.min(stepPics.length, 3);
-    const ph = (h - 0.16 * (per - 1)) / per;
-    stepPics.slice(0, 3).forEach((p, i) => {
-      const yy = y + i * (ph + 0.16);
-      framedPhoto(ctx, s, p, px, yy, pw, ph, { inset: 0.06 });
-    });
-  }
-  footerBar(ctx, s);
+  // A case whose phases all fit is one slide drawn exactly as it always was; more than fits is drawn smaller, then split over slides.
+  (pages.length ? pages : [null]).forEach((page, n, all) => {
+    const s = baseSlide(ctx, t);
+    header(ctx, s, title + (all.length > 1 ? ` (${n + 1}/${all.length})` : ''));
+    const rows = (page?.phases ?? []).map(({ phase: p, index: i }) => [
+      { text: p.label, options: { bold: true, color: tk(ctx).onPhase, fill: { color: phaseColor(ctx, i) }, fontSize: page!.labelFs, align: 'center', valign: 'middle' } },
+      { text: runs(p.items, tk(ctx).body, page!.fs === STEPS_TABLE.fs ? undefined : page!.fs), options: { fontSize: page!.fs, valign: 'middle', fill: { color: tk(ctx).page } } },
+    ]);
+    const hasPics = stepPics.length > 0;
+    const tableW = hasPics ? STEPS_TABLE.narrow : STEPS_TABLE.wide;
+    const y = STEPS_TABLE.y, h = H - y - 0.72;
+    if (rows.length) s.addTable(rows, { x: 0.6, y, w: tableW, colW: [STEPS_TABLE.labelW, tableW - STEPS_TABLE.labelW], border: tblBorder(ctx), rowH: page!.rowH ?? h / rows.length, valign: 'middle', align: 'left', margin: STEPS_TABLE.margin });
+    if (hasPics && n === 0) {
+      const px = 9.3, pw = W - px - 0.4;
+      const per = Math.min(stepPics.length, 3);
+      const ph = (h - 0.16 * (per - 1)) / per;
+      stepPics.slice(0, 3).forEach((p, i) => {
+        const yy = y + i * (ph + 0.16);
+        framedPhoto(ctx, s, p, px, yy, pw, ph, { inset: 0.06 });
+      });
+    }
+    footerBar(ctx, s);
+  });
 }
 
 /* ---------- patient-friendly slides ---------- */
@@ -629,7 +650,23 @@ function beforeAfterSlide(ctx: DeckContext, t: Target, title: string, photos: De
 
 /** "What we did": the treatment steps as a short bulleted list in large type. */
 export function patientSteps(ctx: DeckContext): string[] {
-  return ctx.phases.flatMap((p) => p.items.map((it) => it.text)).filter((x) => x.trim()).slice(0, 8);
+  return patientStepsView(ctx).map((x) => x.text);
+}
+/**
+ * The same list with what the journey knows about each step: done steps are flagged (the story pictures put a tick before them), and a step the
+ * dentist skipped is left out (it did not happen). A case without a started journey is exactly the first eight steps, as before.
+ */
+export function patientStepsView(ctx: DeckContext): { text: string; done: boolean }[] {
+  return ctx.phases
+    .flatMap((p) =>
+      p.items.map((it, i) => {
+        const status = p.steps?.[i]?.status;
+        return { text: it.text, done: status === 'done', skipped: status === 'skipped' };
+      }),
+    )
+    .filter((x) => x.text.trim() && !x.skipped)
+    .slice(0, 8)
+    .map(({ text, done }) => ({ text, done }));
 }
 function patientStepsSlide(ctx: DeckContext, t: Target, title: string) {
   const { C } = ctx;
@@ -646,6 +683,88 @@ function patientStepsSlide(ctx: DeckContext, t: Target, title: string) {
     s.addText(ctx.L.noEntries, { x: 0.7, y, w: 11.93, h, align: 'center', valign: 'middle', fontSize: 18, color: C.muted });
   }
   footerBar(ctx, s);
+}
+
+/* ---------- treatment journey ---------- */
+
+/** A left-to-right x (and width) as it is drawn: the whole layout mirrors in an Arabic deck (marks on the right). */
+const mx = (ctx: DeckContext, x: number, w = 0) => (isAr(ctx) ? W - x - w : x);
+
+/**
+ * One status mark, drawn with shapes only (no font glyph, nothing that can be missing): a filled disc with a tick (done), a ring with a dot
+ * (now), an empty ring (still to come), a muted disc with a dash (skipped). The word beside it says the same, so colour is never the only cue.
+ * The tick's second stroke rises to the right, which the shape engine draws with a vertical flip (`flipV`).
+ */
+function journeyMark(ctx: DeckContext, s: Slide, kind: MarkKind, cx: number, top: number, d: number, i: number) {
+  const x = cx - d / 2;
+  const bg = slideBg(ctx);
+  const { fill: col, tick } = markColors(ctx.C, bg, i);
+  if (kind === 'done') {
+    s.addShape('ellipse', { x, y: top, w: d, h: d, fill: { color: col }, line: { color: col, width: 1 } });
+    s.addShape('line', { x: x + 0.27 * d, y: top + 0.52 * d, w: 0.17 * d, h: 0.17 * d, line: { color: tick, width: 2.25 } });
+    s.addShape('line', { x: x + 0.44 * d, y: top + 0.33 * d, w: 0.31 * d, h: 0.36 * d, flipV: true, line: { color: tick, width: 2.25 } });
+  } else if (kind === 'now') {
+    s.addShape('ellipse', { x, y: top, w: d, h: d, fill: { color: bg }, line: { color: col, width: 3 } });
+    s.addShape('ellipse', { x: x + 0.3 * d, y: top + 0.3 * d, w: 0.4 * d, h: 0.4 * d, fill: { color: col }, line: { color: col, width: 1 } });
+  } else if (kind === 'next') {
+    s.addShape('ellipse', { x, y: top, w: d, h: d, fill: { color: bg }, line: { color: ctx.C.muted, width: 1.75 } });
+  } else {
+    s.addShape('ellipse', { x, y: top, w: d, h: d, fill: { color: ctx.C.muted }, line: { color: ctx.C.muted, width: 1 } });
+    s.addShape('line', { x: x + 0.28 * d, y: top + 0.5 * d, w: 0.44 * d, h: 0, line: { color: bg, width: 2.25 } });
+  }
+}
+
+/** The runs of one row's steps: the step, then its date or its word in muted type, steps apart by a bullet. */
+function journeyStepRuns(ctx: DeckContext, row: JourneyRow, body: string) {
+  const muted = ctx.C.muted;
+  const out: any[] = [];
+  row.chips.forEach((c, k) => {
+    if (k) out.push({ text: CHIP_SEP, options: { color: muted } });
+    out.push({ text: c.text, options: { color: c.status === 'skipped' ? muted : c.hl ? HLTX : body, ...(c.hl && c.status !== 'skipped' ? { highlight: HLY } : {}) } });
+    if (c.suffix) out.push({ text: ` (${c.suffix})`, options: { color: muted } });
+  });
+  if (row.more) out.push({ text: (row.chips.length ? CHIP_SEP : '') + row.more, options: { color: muted, italic: true } });
+  return out.map((r) => ({ ...r, options: { ...r.options, fontSize: row.fs } }));
+}
+
+/**
+ * The treatment journey: a timeline of the stages, one row each, joined by a line down the marks. Row sizes, the split over slides and the
+ * cutting of long step lists are decided in `journeyPlan.ts` (the slide plan asks the same function how many slides there are).
+ */
+function journeySlides(ctx: DeckContext, t: Target, title: string) {
+  const { C } = ctx;
+  const T = tk(ctx);
+  const align = isAr(ctx) ? 'right' : 'left';
+  const cols = JOURNEY_COLS;
+  let stageNo = 0;
+  for (const page of planJourney(ctx)) {
+    const s = baseSlide(ctx, t);
+    header(ctx, s, title + (page.count > 1 ? ` (${page.index}/${page.count})` : ''));
+    const d = Math.min(0.36, Math.max(0.26, page.rowH * 0.34));
+    const markTop = (rowTop: number) => rowTop + 0.08;
+    page.rows.forEach((row, r) => {
+      const top = JOURNEY_TOP + r * page.rowH;
+      const i = stageNo + r;
+      if (row.mark === 'now') s.addShape('roundRect', { x: 0.4, y: top, w: W - 0.8, h: page.rowH - 0.06, rectRadius: 0.1, fill: { color: C.soft }, line: { color: C.soft, width: 0.5 } });
+      // the line that joins this mark to the next one: solid once the stage is settled, dashed while it is still to come
+      if (r < page.rows.length - 1) {
+        const from = markTop(top) + d + 0.03;
+        const to = markTop(top + page.rowH) - 0.03;
+        const settled = row.mark === 'done' || row.mark === 'skipped';
+        s.addShape('line', { x: mx(ctx, cols.markCx), y: from, w: 0, h: to - from, line: { color: settled ? markColors(C, slideBg(ctx), i).fill : T.dash, width: 2, ...(settled ? {} : { dashType: 'dash' }) } });
+      }
+      journeyMark(ctx, s, row.mark, mx(ctx, cols.markCx), markTop(top), d, i);
+      const lines: any[] = [
+        { text: row.title, options: { bold: true, fontSize: row.titleFs, color: C.ink, breakLine: true } },
+        { text: `${row.word} · ${row.progress}`, options: { bold: true, fontSize: JOURNEY_FS.status, color: T.body, breakLine: !!row.owner } },
+      ];
+      if (row.owner) lines.push({ text: row.owner, options: { fontSize: JOURNEY_FS.status, color: C.muted } });
+      s.addText(lines, { x: mx(ctx, cols.titleX, cols.titleW), y: top + 0.05, w: cols.titleW, h: page.rowH - 0.12, fontSize: row.titleFs, valign: 'top', align, ...rtl(ctx) });
+      s.addText(journeyStepRuns(ctx, row, T.body), { x: mx(ctx, cols.stepsX, cols.stepsW), y: top + 0.05, w: cols.stepsW, h: page.rowH - 0.12, fontSize: row.fs, valign: 'top', align, ...rtl(ctx) });
+    });
+    stageNo += page.rows.length;
+    footerBar(ctx, s);
+  }
 }
 
 /* ---------- journal: references ---------- */
@@ -674,6 +793,7 @@ function renderEntry(ctx: DeckContext, t: Target, e: SlideEntry) {
     case 'plan': return planSlide(ctx, t, e.title);
     case 'justify': return justifySlide(ctx, t, e.title);
     case 'steps': return ctx.look?.patient ? patientStepsSlide(ctx, t, e.title) : stepsSlide(ctx, t, e.title);
+    case 'journey': return journeySlides(ctx, t, e.title);
     case 'before': return beforeAfterSlide(ctx, t, e.title, beforeAfterPhotos(ctx).before);
     case 'after': return beforeAfterSlide(ctx, t, e.title, beforeAfterPhotos(ctx).after);
     case 'references': return referencesSlide(ctx, t, e.title);

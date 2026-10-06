@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.setConfig({ testTimeout: 60000 });
 import { BUILT_IN_ORDER } from '@/features/specialties/catalog';
 import { buildDeck } from '../pptx/deck';
+import { deckLabels } from '../labels';
 import { ARABIC_FONT_FAILED, makeRecorder, placeImage, renderPdf, renderPdfBytes } from '../pdf/render';
 import { deckFixture, loadFontFromDisk } from './fixtures';
 import { pdfPageTexts } from './pdfText';
@@ -172,5 +173,40 @@ describe('PDF export: pictures and shapes', () => {
     const { PDFDocument } = await import('pdf-lib');
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
     expect(text.length).toBeGreaterThan(300);
+  });
+});
+
+describe.each(['en', 'ar'] as const)('PDF export: the treatment journey (%s)', (lang) => {
+  const words = deckLabels(lang);
+  it('prints the journey slide with its words, owners and dates, and makes no warning', async () => {
+    const plain = await buildPdf({ lang });
+    const { rec, bytes, warnings } = await buildPdf({ lang, journey: { stages: 4, steps: 3 } });
+    expect(warnings).toEqual([]);
+    const pages = await pdfPageTexts(bytes);
+    expect(pages).toHaveLength(rec.slides.length);
+    expect(pages.length).toBe(plain.rec.slides.length + 1);
+    const titleWords = arabicWords(words.journeyTitle);
+    const page = pages.find((p) => (lang === 'en' ? p.includes(words.journeyTitle) : titleWords.every((w) => hasWord(p, w)) && p.includes('3'))) ?? '';
+    expect(page).not.toBe('');
+    const text = page.normalize('NFKC');
+    if (lang === 'en') {
+      for (const w of [words.done, words.now, words.next, 'with Dr. Mona', 'with Dr. Sara', '12 Oct', 'Skipped', '2/3']) expect(text, w).toContain(w);
+    } else {
+      for (const w of [...arabicWords(words.done + ' ' + words.now + ' ' + words.next + ' ' + words.skipped + ' مع د. منى مع د. سارة')]) expect(hasWord(text, w), w).toBe(true);
+      expect(text).toMatch(/12\)/);
+      expect(hasWord(text, 'أكتوبر')).toBe(true);
+      expect(text).not.toMatch(/Dr\.|Done|Next|Skipped/);
+    }
+  });
+
+  it('draws the tick, the rings and the timeline line as vector shapes (no glyph), the rising stroke mirrored', async () => {
+    const f = deckFixture({ lang, journey: { stages: 4, steps: 3 } });
+    const rec = makeRecorder();
+    buildDeck(f.ctx, rec);
+    const slide = rec.slides.find((s) => s._ops.some((op: unknown[]) => op[0] === 'text' && String(op[1]).includes(words.journeyTitle)))!;
+    const shapes = slide._ops.filter((op: unknown[]) => op[0] === 'shape');
+    expect(shapes.filter((op: unknown[]) => op[1] === 'ellipse').length).toBeGreaterThanOrEqual(5);
+    expect(shapes.some((op: unknown[]) => op[1] === 'line' && (op[2] as { flipV?: boolean }).flipV)).toBe(true);
+    expect(JSON.stringify(slide._ops)).not.toMatch(/[✓✔●○→]/);
   });
 });

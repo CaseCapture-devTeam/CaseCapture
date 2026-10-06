@@ -26,6 +26,8 @@ export interface UseStyleCoversInput {
   /** Draw only while the picker can be seen. */
   enabled?: boolean;
   debounceMs?: number;
+  /** The owner's switch for the treatment journey (default on). */
+  journey?: boolean;
 }
 
 /**
@@ -33,7 +35,7 @@ export interface UseStyleCoversInput {
  * every card of the style picker shows the dentist's own case in that style. Debounced, run when the browser is idle and only
  * while `enabled`. It draws nothing but the cover, so it stays cheap.
  */
-export function useStyleCovers({ c, sp, photos, brand, ids, enabled = true, debounceMs = 600 }: UseStyleCoversInput): { covers: ReadonlyMap<string, StyleCover>; loading: boolean } {
+export function useStyleCovers({ c, sp, photos, brand, ids, enabled = true, debounceMs = 600, journey = true }: UseStyleCoversInput): { covers: ReadonlyMap<string, StyleCover>; loading: boolean } {
   const items = useMemo(() => photos.map((p) => ({ id: p.id, blob: p.thumb })), [photos]);
   const thumbs = useBlobUrls(items);
   // The style itself is not part of the key: every card draws its own.
@@ -42,7 +44,7 @@ export function useStyleCovers({ c, sp, photos, brand, ids, enabled = true, debo
   const logoKey = useMemo(() => hashString(brand?.logoDataUrl ?? ''), [brand?.logoDataUrl]);
   const photoKey = useMemo(() => photos.map((p) => `${p.id}:${p.order}:${p.category}:${p.cover ? 1 : 0}:${thumbs?.get(p.id) ?? ''}`).join('|'), [photos, thumbs]);
   const paletteKey = brand?.palette ? `${brand.palette.primary}${brand.palette.accent}` : '';
-  const key = `${caseKey}.${spKey}.${photoKey}.${brand?.clinic ?? ''}.${brand?.doctor ?? ''}.${logoKey}.${paletteKey}.${ids.join(',')}`;
+  const key = `${caseKey}.${spKey}.${photoKey}.${brand?.clinic ?? ''}.${brand?.doctor ?? ''}.${logoKey}.${paletteKey}.${ids.join(',')}.${journey ? 1 : 0}`;
   const [state, setState] = useState<{ covers: ReadonlyMap<string, StyleCover>; done: boolean }>({ covers: new Map(), done: false });
   const had = useRef(false);
 
@@ -58,7 +60,7 @@ export function useStyleCovers({ c, sp, photos, brand, ids, enabled = true, debo
           const output = { ...c.output };
           if (id === CUSTOM_STYLE) delete output.style;
           else output.style = id;
-          const ctx = buildLivePreviewContext({ ...c, output }, sp, photos, { thumbs, brand, watermark: null });
+          const ctx = buildLivePreviewContext({ ...c, output }, sp, photos, { thumbs, brand, watermark: null, journey });
           if (id === 'social') {
             const first = buildStorySlides(ctx)[0];
             if (first) out.set(id, { slide: { background: first.background, ops: first.ops, hash: hashSlide(first.background, first.ops) }, portrait: true });

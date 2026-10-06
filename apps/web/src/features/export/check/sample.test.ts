@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { detectPlatform } from '@/features/export/deliver';
 import { buildSample, drawSamplePicture, sampleLookFromQuery } from './sample';
 import { buildReport } from './report';
+import { deriveJourney } from '@/features/cases/journey';
 
 const draw = vi.fn(async (_i: number, _w: number, _h: number) => new Blob(['jpeg'], { type: 'image/jpeg' }));
 
@@ -26,6 +27,24 @@ describe('the sample case of the export check', () => {
     expect(s.c.output.lang).toBe('ar');
     expect(s.c.patient.name).toBe('مريض تجريبي');
     expect(s.c.findings[0]!.text).toMatch(/[؀-ۿ]/);
+  });
+
+  it('has no journey unless asked, and a started one (dated steps, a skipped one, a stage with an owner) when asked, in both languages', async () => {
+    expect((await buildSample('en', draw)).c.journey).toBeUndefined();
+    expect(sampleLookFromQuery('?journey=1')).toEqual({ journey: true });
+    expect(sampleLookFromQuery('?journey=0')).toEqual({});
+    for (const lang of ['en', 'ar'] as const) {
+      const s = await buildSample(lang, draw, { journey: true });
+      const view = deriveJourney(s.c, s.sp);
+      expect(view.started).toBe(true);
+      const steps = view.stages.flatMap((st) => st.steps);
+      expect(steps.some((x) => x.status === 'done' && x.doneAt !== null)).toBe(true);
+      expect(steps.some((x) => x.status === 'skipped')).toBe(true);
+      const added = view.stages.find((st) => st.kind === 'added')!;
+      expect(added.owner).toBeTruthy();
+      expect(added.steps.length).toBeGreaterThan(0);
+      if (lang === 'ar') expect(added.owner).toMatch(/[؀-ۿ]/);
+    }
   });
 
   it('falls back to a tiny picture when the browser cannot draw', async () => {

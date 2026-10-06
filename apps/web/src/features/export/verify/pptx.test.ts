@@ -167,3 +167,62 @@ describe('PowerPoint post-processing pieces', () => {
     expect(await postprocessPptx(junk, 'fade')).toBe(junk);
   });
 });
+
+describe.each(['en', 'ar'] as const)('PowerPoint export: the treatment journey (%s)', (lang) => {
+  const words = deckLabels(lang);
+  const slideTexts = async (zip: JSZip) => {
+    const out: { name: string; xml: string; text: string[] }[] = [];
+    for (const n of parts(zip, /^ppt\/slides\/slide\d+\.xml$/)) {
+      const xml = await zip.file(n)!.async('string');
+      out.push({ name: n, xml, text: Array.from(xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)).map((m) => m[1]!) });
+    }
+    return out;
+  };
+
+  it('adds a journey slide to a started case, with the words, the owner, the dates and the drawn marks', async () => {
+    const { zip } = await buildPptx({ lang, journey: { stages: 4, steps: 3 } });
+    const slides = await slideTexts(zip);
+    const journey = slides.filter((s) => s.text.includes(words.journeyTitle));
+    expect(journey).toHaveLength(1);
+    const text = journey[0]!.text.join('|');
+    for (const w of [words.done, words.now, words.next, words.skipped]) expect(text, w).toContain(w);
+    expect(text).toContain(lang === 'ar' ? 'مع د. منى' : 'with Dr. Mona');
+    expect(text).toContain(lang === 'ar' ? 'مع د. سارة' : 'with Dr. Sara');
+    expect(text).toMatch(lang === 'ar' ? /12 \S+/ : /12 Oct/);
+    // the marks are shapes (discs and rings), the tick's rising stroke is a flipped line, and the timeline joins them
+    const xml = journey[0]!.xml;
+    expect((xml.match(/prst="ellipse"/g) ?? []).length).toBeGreaterThanOrEqual(5);
+    expect(xml).toContain('flipV="1"');
+    expect(xml).toContain('prst="line"');
+    // the journey comes right after the steps slide
+    const order = slides.map((s) => s.name).sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
+    const stepsAt = order.indexOf(slides.filter((s) => s.text.includes(lang === 'ar' ? 'خطوات العلاج' : 'Treatment steps')).pop()!.name);
+    expect(order[stepsAt + 1]).toBe(journey[0]!.name);
+  });
+
+  it('mirrors the journey in an Arabic deck: every paragraph right to left, the marks on the right', async () => {
+    const { zip } = await buildPptx({ lang, journey: { stages: 4, steps: 3 } });
+    const journey = (await slideTexts(zip)).find((s) => s.text.includes(words.journeyTitle))!;
+    const doc = parse(journey.xml, journey.name);
+    const rtl = Array.from(doc.getElementsByTagName('a:pPr')).map((p) => p.getAttribute('rtl'));
+    expect(rtl.every((v) => (lang === 'ar' ? v === '1' : v !== '1'))).toBe(true);
+    // the first mark's disc: left of the middle in English, right of it in Arabic (the slide is 13.333 in = 12192000 EMU wide)
+    const disc = Array.from(doc.getElementsByTagName('p:sp')).find((sp) => sp.getElementsByTagName('a:prstGeom')[0]?.getAttribute('prst') === 'ellipse')!;
+    const x = Number(disc.getElementsByTagName('a:off')[0]!.getAttribute('x'));
+    if (lang === 'ar') expect(x).toBeGreaterThan(12192000 / 2);
+    else expect(x).toBeLessThan(12192000 / 2);
+  });
+
+  it('adds nothing to a case that has not started (no journey slide, the same slide count as before)', async () => {
+    const plain = await slideTexts((await buildPptx({ lang })).zip);
+    expect(plain.some((s) => s.text.includes(words.journeyTitle))).toBe(false);
+    const started = await slideTexts((await buildPptx({ lang, journey: { stages: 4, steps: 3 } })).zip);
+    expect(started.length).toBe(plain.length + 1);
+  });
+
+  it('splits a long journey over two slides and keeps the part numbers', async () => {
+    const { zip } = await buildPptx({ lang, journey: { stages: 9, steps: 4 } });
+    const titles = (await slideTexts(zip)).flatMap((s) => s.text).filter((t) => t.startsWith(words.journeyTitle));
+    expect(titles).toEqual([`${words.journeyTitle} (1/2)`, `${words.journeyTitle} (2/2)`]);
+  });
+});

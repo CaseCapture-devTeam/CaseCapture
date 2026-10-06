@@ -1,3 +1,4 @@
+import { bestOn, contrastRatio } from './color';
 import type { DeckTheme } from '../styles';
 
 /**
@@ -19,3 +20,16 @@ export const tokens = (C: DeckTheme) => ({
   th: C.th ?? C.accentD,
   onTh: C.onTh ?? 'FFFFFF',
 });
+
+/**
+ * The colours of one treatment-journey mark: a shape that must stand out from the slide and from the highlighted row (3:1), with a tick that
+ * reads on it. It is the stage's phase colour when that is bright enough on this look (every classic and light look: unchanged), else the
+ * first of the look's other accents that is; the tick is whichever of the look's "on phase" colour, the slide colour, white or black reads best.
+ */
+export function markColors(C: DeckTheme, bg: string, i: number): { fill: string; tick: string } {
+  const T = tokens(C);
+  const ok = (c: string) => contrastRatio(c, bg) >= 3 && contrastRatio(c, C.soft) >= 3;
+  const candidates = [T.phase[i % 3], C.accentD, C.accent, C.accent2, C.ink];
+  const fill = candidates.find(ok) ?? candidates.reduce((best, c) => (Math.min(contrastRatio(c, bg), contrastRatio(c, C.soft)) > Math.min(contrastRatio(best, bg), contrastRatio(best, C.soft)) ? c : best));
+  return { fill, tick: bestOn(fill, [T.onPhase, bg, 'FFFFFF', '000000']) };
+}

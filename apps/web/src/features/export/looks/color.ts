@@ -105,3 +105,8 @@ export const hueDistance = (a: number, b: number) => {
   const d = Math.abs(a - b) % 360;
   return d > 180 ? 360 - d : d;
 };
+
+/** The candidate that reads best on `bg` (the highest contrast ratio; the first one wins a tie). */
+export function bestOn(bg: string, candidates: readonly string[]): string {
+  return candidates.reduce((best, c) => (contrastRatio(c, bg) > contrastRatio(best, bg) ? c : best), candidates[0]!);
+}

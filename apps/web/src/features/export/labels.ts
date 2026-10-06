@@ -45,6 +45,23 @@ export interface DeckLabels {
   caseLabel: string;
   problemList: string;
   treatmentSteps: string;
+  /**
+   * The treatment journey (the timeline of stages). `withOwner`, `more` and `stageProgress` are templates: `{{name}}`, `{{n}}`, `{{done}}` and
+   * `{{total}}` are filled in by {@link fillLabel}. `done`, `now`, `next` and `skipped` are the words printed beside each mark, so a status
+   * never rests on a colour or a symbol alone.
+   */
+  journeyTitle: string;
+  /** The patient-friendly deck's name for the same slide. */
+  yourJourney: string;
+  /** "Stage": the name of a stage that has no title of its own ("Stage 3"). */
+  stage: string;
+  done: string;
+  now: string;
+  next: string;
+  skipped: string;
+  withOwner: string;
+  more: string;
+  stageProgress: string;
   /** The five record-photo frames of a blank record slide, and the prompt inside each. */
   recLabels: string[];
   clickToAddPhoto: string;
@@ -126,6 +143,16 @@ const en: DeckLabels = {
   caseLabel: 'Case',
   problemList: 'Problem list',
   treatmentSteps: 'Treatment steps',
+  journeyTitle: 'Treatment journey',
+  yourJourney: 'Your journey',
+  stage: 'Stage',
+  done: 'Done',
+  now: 'Now',
+  next: 'Next',
+  skipped: 'Skipped',
+  withOwner: 'with {{name}}',
+  more: '+{{n}} more',
+  stageProgress: '{{done}}/{{total}}',
   recLabels: ['Right', 'Frontal', 'Left', 'Upper Occlusal', 'Lower Occlusal'],
   clickToAddPhoto: '(click to add photo)',
   web: {
@@ -207,6 +234,16 @@ const ar: DeckLabels = {
   caseLabel: 'حالة',
   problemList: 'قائمة المشكلات',
   treatmentSteps: 'خطوات العلاج',
+  journeyTitle: 'رحلة العلاج',
+  yourJourney: 'رحلة علاجك',
+  stage: 'مرحلة',
+  done: 'تم',
+  now: 'الآن',
+  next: 'التالي',
+  skipped: 'تم التخطي',
+  withOwner: 'مع {{name}}',
+  more: '+{{n}} أخرى',
+  stageProgress: '{{done}} من {{total}}',
   recLabels: ['يمين', 'أمامي', 'يسار', 'إطباقي علوي', 'إطباقي سفلي'],
   clickToAddPhoto: '(اضغط لإضافة صورة)',
   web: {
@@ -243,6 +280,23 @@ const ar: DeckLabels = {
 };
 
 export const deckLabels = (lang: 'en' | 'ar') => (lang === 'ar' ? ar : en);
+
+/** Fill the `{{name}}`-style holes of a label template ("with {{name}}"). A hole with no value is left empty. */
+export const fillLabel = (template: string, vars: Record<string, string | number>): string => template.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => String(vars[k] ?? ''));
+
+/**
+ * A short date for a step done on that day ("12 Oct" / "12 أكتوبر"), in the deck's language and in the dentist's own calendar day (the day the
+ * step was ticked on their device). Latin digits in both languages, like the ages and the rest of the Arabic deck, so a date never depends on
+ * a font having the Arabic-Indic digits. One helper for every exporter.
+ */
+export function formatShortDate(ms: number, lang: 'en' | 'ar'): string {
+  if (!Number.isFinite(ms)) return '';
+  try {
+    return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short' }).format(new Date(ms));
+  } catch {
+    return '';
+  }
+}
 
 /**
  * Arabic wording of the specialties' standard section titles and photo-group names. The specialty definitions only carry English for

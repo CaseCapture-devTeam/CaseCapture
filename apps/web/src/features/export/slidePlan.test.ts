@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildLivePreviewContext } from './context';
 import { defaultSlides, orderIds, slidePlan } from './slidePlan';
-import { fakeThumbs, fixtureCase } from './preview/fixtures';
+import { fakeThumbs, fixtureCase, journeyCase } from './preview/fixtures';
 
 describe('orderIds', () => {
   it('keeps the default order when the user has not reordered anything', () => {
@@ -227,5 +227,78 @@ describe('a saved custom slide order', () => {
     const entries = slidePlan(ctx);
     expect(entries.find((e) => e.id === 'widget:ceph')).toMatchObject({ hidden: true });
     expect(entries.map((e) => e.id).indexOf('widget:ceph')).toBeGreaterThan(entries.map((e) => e.id).indexOf('steps'));
+  });
+});
+
+describe('the treatment journey slide', () => {
+  const journeyPlanOf = (mutate?: (f: ReturnType<typeof journeyCase>) => void, journey = true) => {
+    const f = journeyCase('ortho', { stages: 4 });
+    mutate?.(f);
+    const ctx = buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos), journey });
+    return { ctx, plan: slidePlan(ctx) };
+  };
+
+  it('comes right after the treatment steps once the journey has started, with its name and one page', () => {
+    const { plan } = journeyPlanOf();
+    const ids = plan.map((e) => e.id);
+    expect(ids.indexOf('journey')).toBe(ids.indexOf('steps') + 1);
+    expect(plan.find((e) => e.id === 'journey')).toMatchObject({ kind: 'journey', title: 'Treatment journey', defaultTitle: 'Treatment journey', pages: 1, hidden: false });
+    expect(journeyPlanOf((f) => (f.c.output.lang = 'ar')).plan.find((e) => e.id === 'journey')!.title).toBe('رحلة العلاج');
+  });
+
+  it('counts a long journey as several pages', () => {
+    const f = journeyCase('ortho', { stages: 9, steps: 2 });
+    const ctx = buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos) });
+    expect(slidePlan(ctx).find((e) => e.id === 'journey')!.pages).toBe(2);
+  });
+
+  it('is not in the plan for a case that has not started, with the journey off, or with no step in any stage — and the old order is unchanged', () => {
+    const f = fixtureCase('ortho');
+    const ctx = buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos) });
+    expect(slidePlan(ctx).map((e) => e.id)).toEqual(defaultSlides(ctx).map((d) => d.id));
+    expect(slidePlan(ctx).map((e) => e.id)).not.toContain('journey');
+    expect(journeyPlanOf(undefined, false).plan.map((e) => e.id)).not.toContain('journey');
+    const none = journeyPlanOf((f2) => {
+      f2.c.steps = {};
+      f2.c.journey = { v: 1, added: [{ id: 'x:a', specialty: 'endo', title: 'Root canal', steps: [] }] };
+    });
+    expect(none.plan.map((e) => e.id)).not.toContain('journey');
+    // the same ids as an unstarted case of the same specialty, plus the journey
+    const started = journeyPlanOf((f2) => {
+      f2.sp = fixtureCase('ortho').sp;
+      f2.c.steps = fixtureCase('ortho').c.steps;
+    }).plan.map((e) => e.id);
+    expect(started.filter((id) => id !== 'journey')).toEqual(slidePlan(ctx).map((e) => e.id));
+  });
+
+  it('is ticked off, moved and renamed like any other slide', () => {
+    const hidden = journeyPlanOf((f) => (f.c.slides.hidden = ['journey'])).plan.find((e) => e.id === 'journey')!;
+    expect(hidden.hidden).toBe(true);
+    const moved = journeyPlanOf((f) => (f.c.slides.order = ['cover', 'journey', 'steps'])).plan.map((e) => e.id);
+    expect(moved.indexOf('journey')).toBeLessThan(moved.indexOf('steps'));
+    // a saved order from before the journey existed gets it back after the steps
+    const saved = ['cover', 'notes', 'problem', 'plan', 'steps', 'record:during'];
+    const ids = journeyPlanOf((f) => (f.c.slides.order = saved)).plan.map((e) => e.id);
+    expect(ids.indexOf('journey')).toBe(ids.indexOf('steps') + 1);
+    expect(journeyPlanOf((f) => (f.c.slides.titles = { journey: 'Where we are' })).plan.find((e) => e.id === 'journey')!.title).toBe('Where we are');
+  });
+
+  it('is in the patient-friendly deck too, after "What we did", under the friendlier name', () => {
+    const { plan } = journeyPlanOf((f) => (f.c.output = { ...f.c.output, style: 'patient' }));
+    expect(plan.map((e) => e.id)).toEqual(['cover', 'before', 'steps', 'journey', 'after']);
+    expect(plan.find((e) => e.id === 'journey')!.title).toBe('Your journey');
+    const plain = fixtureCase('ortho');
+    plain.c.output = { ...plain.c.output, style: 'patient' };
+    const ctx = buildLivePreviewContext(plain.c, plain.sp, plain.photos, { thumbs: fakeThumbs(plain.photos) });
+    expect(slidePlan(ctx).map((e) => e.id)).toEqual(['cover', 'before', 'steps', 'after']);
+  });
+});
+
+describe('the treatment-steps entry', () => {
+  it('stays one page for a case that fits, and counts the pages of a very long one', () => {
+    const f = fixtureCase('ortho');
+    expect(slidePlan(buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos) })).find((e) => e.id === 'steps')!.pages).toBe(1);
+    const big = journeyCase('ortho', { stages: 9, steps: 8 });
+    expect(slidePlan(buildLivePreviewContext(big.c, big.sp, big.photos, { thumbs: fakeThumbs(big.photos) })).find((e) => e.id === 'steps')!.pages).toBeGreaterThan(1);
   });
 });
