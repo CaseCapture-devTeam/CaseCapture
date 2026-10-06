@@ -74,7 +74,25 @@ export type GenericShape = (typeof GENERIC_SHAPES)[number];
 export type MarkShape = FindingShape | PlanShape | GenericShape;
 
 /** Every shape name (a name that sits in both lists, such as `crown`, is one entry: it means that side's own drawing). */
-export const MARK_SHAPES: readonly MarkShape[] = [...new Set<MarkShape>([...FINDING_SHAPES, ...PLAN_SHAPES, ...GENERIC_SHAPES])];
+export const MARK_SHAPES: readonly MarkShape[] = [
+  ...FINDING_SHAPES,
+  'retreatment',
+  'postCore',
+  'onlay',
+  'veneer',
+  'bridgeAbutment',
+  'bridgePontic',
+  'scaling',
+  'perioSurgery',
+  'orthoMove',
+  'whitening',
+  'sealant',
+  'pulpotomy',
+  'ssc',
+  'spaceMaintainer',
+  'observe',
+  ...GENERIC_SHAPES,
+];
 
 /** The shapes an option of this side may use. */
 export const shapesFor = (side: ToothOptionSide): readonly MarkShape[] => [...(side === 'findings' ? FINDING_SHAPES : PLAN_SHAPES), ...GENERIC_SHAPES];
@@ -105,7 +123,7 @@ export const MARK_COLORS: readonly MarkColor[] = [
   { id: 'ink', print: '16191F', token: '--text' },
 ];
 export type MarkColorId = (typeof MARK_COLORS)[number]['id'];
-const COLOR_IDS = MARK_COLORS.map((c) => c.id);
+const isColorId = (x: unknown): boolean => MARK_COLORS.some((c) => c.id === x);
 export const markColorOf = (id: string | undefined): MarkColor | undefined => MARK_COLORS.find((c) => c.id === id);
 
 // ---------------------------------------------------------------- types
@@ -157,32 +175,7 @@ const E = {
   first: 'tooth_options_first_unknown',
 } as const;
 
-const text = (max: number) => z.string(E.invalid).trim().min(1, E.invalid).max(max, E.long);
-const l10n = (max: number) => z.strictObject({ en: text(max), ar: text(max) }, E.invalid);
-const color = z.enum(COLOR_IDS as [string, ...string[]], E.invalid);
 const BADGE_RE = /^[\p{L}\p{N}+\-#%]{1,3}$/u;
-
-const markSchema = z.union([
-  z.strictObject({ shape: z.enum(MARK_SHAPES as [MarkShape, ...MarkShape[]], E.shape), color: color.optional() }, E.invalid),
-  z.strictObject({ badge: z.string(E.invalid).regex(BADGE_RE, E.invalid).max(TOOTH_OPTION_LIMITS.badge, E.long), color: color.optional() }, E.invalid),
-]);
-
-const optionSchema: z.ZodType<ToothOption> = z.lazy(() =>
-  z.strictObject(
-    {
-      id: z.string(E.id).regex(TOOTH_OPTION_ID_RE, E.id),
-      label: l10n(TOOTH_OPTION_LIMITS.label),
-      short: l10n(TOOTH_OPTION_LIMITS.short).optional(),
-      mark: markSchema.optional(),
-      children: z.array(optionSchema, E.invalid).max(TOOTH_OPTION_LIMITS.children, E.many).optional(),
-      retired: z.boolean(E.invalid).optional(),
-    },
-    E.invalid,
-  ),
-) as z.ZodType<ToothOption>;
-
-const sideList = z.array(optionSchema, E.invalid).max(TOOTH_OPTION_LIMITS.roots, E.many);
-const idList = z.array(z.string(E.id).regex(TOOTH_OPTION_ID_RE, E.id), E.invalid).max(TOOTH_OPTION_LIMITS.roots, E.many);
 
 /** Checks of one side: unique ids, a child's id is its parent's plus one word, depth, the mark's shape, the total, the built-in roots. */
 function checkSide(side: ToothOptionSide, nodes: readonly ToothOption[], ctx: z.RefinementCtx, path: (string | number)[]): Set<string> {
@@ -211,32 +204,77 @@ function checkSide(side: ToothOptionSide, nodes: readonly ToothOption[], ctx: z.
   return seen;
 }
 
-export const toothOptionTreeSchema = z
-  .strictObject(
-    {
-      v: z.literal(TOOTH_OPTION_TREE_VERSION, E.invalid),
-      findings: sideList,
-      plan: sideList,
-      firstBySpecialty: z.record(z.string(E.invalid).regex(SPECIALTY_ID_RE, E.invalid), z.strictObject({ findings: idList.optional(), plan: idList.optional() }, E.invalid), E.invalid),
-    },
-    E.invalid,
-  )
-  .superRefine((tree, ctx) => {
-    const roots = { findings: new Set(tree.findings.map((n) => n.id)), plan: new Set(tree.plan.map((n) => n.id)) };
-    checkSide('findings', tree.findings, ctx, ['findings']);
-    checkSide('plan', tree.plan, ctx, ['plan']);
-    for (const [sp, first] of Object.entries(tree.firstBySpecialty)) {
-      for (const side of ['findings', 'plan'] as const) {
-        (first[side] ?? []).forEach((id, i) => {
-          if (!roots[side].has(id)) ctx.addIssue({ code: 'custom', path: ['firstBySpecialty', sp, side, i], message: E.first });
-        });
-      }
-    }
-  });
+/**
+ * The Zod schemas, built on first use: the app reads and writes option trees without them (the tolerant parser below), so a bundler can
+ * keep the schema objects out of the part of the app that loads first. `toothOptionTreeSchema` and `toothOptionLabelsSchema` are lazy
+ * Zod types: `.safeParse` and `.parse` work as on any schema.
+ */
+let built: { tree: z.ZodType<ToothOptionTree>; labels: z.ZodType<ToothOptionLabels> } | undefined;
+function schemas() {
+  if (built) return built;
+  const text = (max: number) => z.string(E.invalid).trim().min(1, E.invalid).max(max, E.long);
+  const l10n = (max: number) => z.strictObject({ en: text(max), ar: text(max) }, E.invalid);
+  const color = z.enum(MARK_COLORS.map((c) => c.id) as [string, ...string[]], E.invalid);
 
-export const toothOptionLabelsSchema = z
-  .record(z.string(E.id).regex(TOOTH_OPTION_ID_RE, E.id), z.strictObject({ en: text(TOOTH_OPTION_LIMITS.label), ar: text(TOOTH_OPTION_LIMITS.label), mark: markSchema.optional() }, E.invalid), E.invalid)
-  .refine((r) => Object.keys(r).length <= TOOTH_OPTION_LIMITS.snapshotLabels, E.many);
+  const markSchema = z.union([
+    z.strictObject({ shape: z.enum(MARK_SHAPES as [MarkShape, ...MarkShape[]], E.shape), color: color.optional() }, E.invalid),
+    z.strictObject({ badge: z.string(E.invalid).regex(BADGE_RE, E.invalid).max(TOOTH_OPTION_LIMITS.badge, E.long), color: color.optional() }, E.invalid),
+  ]);
+
+  const optionSchema: z.ZodType<ToothOption> = z.lazy(() =>
+    z.strictObject(
+      {
+        id: z.string(E.id).regex(TOOTH_OPTION_ID_RE, E.id),
+        label: l10n(TOOTH_OPTION_LIMITS.label),
+        short: l10n(TOOTH_OPTION_LIMITS.short).optional(),
+        mark: markSchema.optional(),
+        children: z.array(optionSchema, E.invalid).max(TOOTH_OPTION_LIMITS.children, E.many).optional(),
+        retired: z.boolean(E.invalid).optional(),
+      },
+      E.invalid,
+    ),
+  ) as z.ZodType<ToothOption>;
+
+  const sideList = z.array(optionSchema, E.invalid).max(TOOTH_OPTION_LIMITS.roots, E.many);
+  const idList = z.array(z.string(E.id).regex(TOOTH_OPTION_ID_RE, E.id), E.invalid).max(TOOTH_OPTION_LIMITS.roots, E.many);
+
+
+  const tree = z
+    .strictObject(
+      {
+        v: z.literal(TOOTH_OPTION_TREE_VERSION, E.invalid),
+        findings: sideList,
+        plan: sideList,
+        firstBySpecialty: z.record(z.string(E.invalid).regex(SPECIALTY_ID_RE, E.invalid), z.strictObject({ findings: idList.optional(), plan: idList.optional() }, E.invalid), E.invalid),
+      },
+      E.invalid,
+    )
+    .superRefine((tree, ctx) => {
+      const roots = { findings: new Set(tree.findings.map((n) => n.id)), plan: new Set(tree.plan.map((n) => n.id)) };
+      checkSide('findings', tree.findings, ctx, ['findings']);
+      checkSide('plan', tree.plan, ctx, ['plan']);
+      for (const [sp, first] of Object.entries(tree.firstBySpecialty)) {
+        for (const side of ['findings', 'plan'] as const) {
+          (first[side] ?? []).forEach((id, i) => {
+            if (!roots[side].has(id)) ctx.addIssue({ code: 'custom', path: ['firstBySpecialty', sp, side, i], message: E.first });
+          });
+        }
+      }
+    });
+
+  const labels = z
+    .record(z.string(E.id).regex(TOOTH_OPTION_ID_RE, E.id), z.strictObject({ en: text(TOOTH_OPTION_LIMITS.label), ar: text(TOOTH_OPTION_LIMITS.label), mark: markSchema.optional() }, E.invalid), E.invalid)
+    .refine((r) => Object.keys(r).length <= TOOTH_OPTION_LIMITS.snapshotLabels, E.many);
+
+
+  built = { tree: tree as unknown as z.ZodType<ToothOptionTree>, labels: labels as unknown as z.ZodType<ToothOptionLabels> };
+  return built;
+}
+
+/** A whole option tree: strict, with the structure checks (ids, depth, marks, limits, the built-in roots, the first-shown lists). */
+export const toothOptionTreeSchema: z.ZodType<ToothOptionTree> = /* @__PURE__ */ z.lazy(() => schemas().tree);
+/** The label snapshot a chart carries. */
+export const toothOptionLabelsSchema: z.ZodType<ToothOptionLabels> = /* @__PURE__ */ z.lazy(() => schemas().labels);
 
 // ---------------------------------------------------------------- tolerant reading
 
@@ -258,7 +296,7 @@ function cleanL10n(x: unknown, max: number): OptionL10n | undefined {
 /** A mark that is valid for this side, or undefined (a bad mark is dropped, the option stays). */
 export function cleanMark(x: unknown, side?: ToothOptionSide): ToothMark | undefined {
   if (!isRecord(x)) return undefined;
-  const colorId = typeof x.color === 'string' && COLOR_IDS.includes(x.color) ? x.color : undefined;
+  const colorId = typeof x.color === 'string' && isColorId(x.color) ? x.color : undefined;
   if (typeof x.shape === 'string') {
     const ok = side ? shapesFor(side).includes(x.shape as MarkShape) : MARK_SHAPES.includes(x.shape as MarkShape);
     return ok ? { shape: x.shape as MarkShape, ...(colorId ? { color: colorId } : {}) } : undefined;
