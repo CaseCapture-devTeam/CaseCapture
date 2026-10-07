@@ -72,3 +72,17 @@ describe('grouping problems', () => {
     expect(issueMap([{ path: 'a', code: 'x' }, { path: 'a', code: 'y' }, { path: 'b', code: 'z' }])).toEqual({ a: 'x', b: 'z' });
   });
 });
+
+describe('locateIssue: the tooth chart', () => {
+  it('finds the option, its sub-options and the part of it that is wrong', () => {
+    expect(locateIssue('toothOptions.plan.3.children.1.label.en')).toMatchObject({ area: 'toothChart', field: 'toothOption', toothSide: 'plan', trail: [3, 1], part: 'label.en', to: '/admin/content/tooth-chart?side=plan' });
+    expect(locateIssue('toothOptions.findings.0.mark.badge')).toMatchObject({ toothSide: 'findings', trail: [0], part: 'mark.badge', to: '/admin/content/tooth-chart' });
+    expect(locateIssue('toothOptions.plan.2.children.0.children.4.id')).toMatchObject({ trail: [2, 0, 4], part: 'id' });
+    expect(locateIssue('toothOptions.plan.2.children')).toMatchObject({ trail: [2], part: 'children' });
+  });
+  it('finds a whole list, a first-shown list and a path it does not know', () => {
+    expect(locateIssue('toothOptions.plan')).toMatchObject({ area: 'toothChart', field: 'toothList', toothSide: 'plan', trail: [] });
+    expect(locateIssue('toothOptions.firstBySpecialty.ortho.plan.1')).toMatchObject({ area: 'toothChart', field: 'toothFirst', label: 'ortho', toothSide: 'plan', part: 'first' });
+    expect(locateIssue('toothOptions.v')).toMatchObject({ area: 'toothChart', field: 'toothChart' });
+  });
+});

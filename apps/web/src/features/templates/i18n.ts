@@ -1,3 +1,5 @@
+import { ar6 } from '@/i18n/console/common';
+
 /** Texts of "My specialty templates" (English and Arabic), merged into the app's translations as `specialtyTemplates.*`. */
 
 const en = {
@@ -99,6 +101,7 @@ const en = {
     caseTypes: 'Case types',
     photos: 'Photos',
     clinical: 'Clinical records',
+    toothChart: 'Tooth chart',
   },
   undoStep: 'Undo last change',
   redoStep: 'Redo',
@@ -298,6 +301,39 @@ const en = {
   // entry points
   customiseThis: 'Customise this specialty',
   customiseThisNamed: 'Customise {{name}}',
+
+  // the Tooth chart tab (the dentist's own tooth-chart options)
+  toothChart: {
+    shared: 'Shared by all your specialties.',
+    sharedBody: 'The options you add or hide here appear on the tooth charts of every specialty. This tab saves by itself: the save state at the top of the page is about the other tabs.',
+    title: 'Your tooth-chart options',
+    intro: 'Add your own findings and treatments, give any option sub-options, choose how they look on the tooth, and hide the ones you never use. The standard options stay as they are: you can always bring them back.',
+    chartTabs: 'Which chart',
+    sides: { findings: 'Findings', plan: 'Planned treatment' },
+    counter: '{{used}} of {{max}} own options',
+    limit: 'You have reached {{count}} own options in this chart. Retire one you no longer use, then try again.',
+    empty: 'No options in this chart.',
+    loading: 'Loading your tooth-chart options…',
+    state: {
+      idle: 'Nothing changed yet',
+      saving: 'Saving…',
+      saved: 'Saved on this device',
+      invalid_one: 'Not saved yet: one thing needs fixing (a new option still needs a name).',
+      invalid_other: 'Not saved yet: {{count}} things need fixing.',
+      error: 'Could not save. Your changes are still on this screen.',
+    },
+    first: {
+      title: 'First shown in {{name}}',
+      hint: 'The options this specialty lists first when you pick one on a tooth, in this order. All the others sit behind “More”.',
+      reset: 'Reset to standard',
+    },
+    resetAllHeading: 'Start again',
+    resetAllHint: 'Removes all your own options, shows every hidden option again and puts the first-shown lists back to standard. Cases that already use your options keep showing them.',
+    resetAll: 'Reset all my tooth options',
+    resetAllTitle: 'Reset all your tooth options?',
+    resetAllBody: 'Your own options disappear from the pickers and every hidden option is shown again. Cases that already use them keep their names and marks.',
+    resetAllConfirm: 'Reset',
+  },
 };
 
 const ar = {
@@ -408,6 +444,7 @@ const ar = {
     caseTypes: 'أنواع الحالات',
     photos: 'الصور',
     clinical: 'السجلات السريرية',
+    toothChart: 'مخطط الأسنان',
   },
   undoStep: 'تراجع عن آخر تغيير',
   redoStep: 'إعادة',
@@ -619,6 +656,37 @@ const ar = {
 
   customiseThis: 'تخصيص هذا التخصص',
   customiseThisNamed: 'تخصيص {{name}}',
+
+  toothChart: {
+    shared: 'مشترك بين كل تخصصاتك.',
+    sharedBody: 'الخيارات التي تضيفها أو تخفيها هنا تظهر في مخططات الأسنان لكل تخصص. يحفظ هذا التبويب نفسه تلقائيًا: حالة الحفظ في أعلى الصفحة تخص التبويبات الأخرى.',
+    title: 'خيارات مخطط الأسنان الخاصة بك',
+    intro: 'أضف موجوداتك وعلاجاتك الخاصة، وأعطِ أي خيار خيارات فرعية، واختر شكله على السن، وأخفِ ما لا تستخدمه. تبقى الخيارات القياسية كما هي ويمكنك إعادتها دائمًا.',
+    chartTabs: 'أي مخطط',
+    sides: { findings: 'الموجودات', plan: 'العلاج المخطط' },
+    counter: '{{used}} من {{max}} خيارًا خاصًا',
+    limit: 'وصلت إلى {{count}} خيارًا خاصًا في هذا المخطط. أوقف خيارًا لا تستخدمه ثم حاول مرة أخرى.',
+    empty: 'لا توجد خيارات في هذا المخطط.',
+    loading: 'جارٍ تحميل خيارات مخطط الأسنان…',
+    state: {
+      idle: 'لم يتغير شيء بعد',
+      saving: 'جارٍ الحفظ…',
+      saved: 'تم الحفظ على هذا الجهاز',
+      ...ar6('invalid', { zero: 'لم يُحفظ بعد.', one: 'لم يُحفظ بعد: أمر واحد يحتاج إلى تصحيح (خيار جديد ما زال بلا اسم).', two: 'لم يُحفظ بعد: هناك أمران يحتاجان إلى تصحيح.', few: 'لم يُحفظ بعد: {{count}} أمور تحتاج إلى تصحيح.', many: 'لم يُحفظ بعد: {{count}} أمرًا يحتاج إلى تصحيح.', other: 'لم يُحفظ بعد: {{count}} أمر يحتاج إلى تصحيح.' }),
+      error: 'تعذّر الحفظ. تغييراتك ما زالت على هذه الشاشة.',
+    },
+    first: {
+      title: 'الأول ظهورًا في {{name}}',
+      hint: 'الخيارات التي يعرضها هذا التخصص أولًا عند اختيار خيار على سن، بهذا الترتيب. وتبقى الخيارات الأخرى خلف «المزيد».',
+      reset: 'العودة إلى القياسي',
+    },
+    resetAllHeading: 'ابدأ من جديد',
+    resetAllHint: 'يحذف كل خياراتك الخاصة ويُظهر كل خيار مخفي من جديد ويعيد قوائم «الأول ظهورًا» إلى القياسي. الحالات التي تستخدم خياراتك تظل تعرضها.',
+    resetAll: 'إعادة ضبط كل خيارات مخطط الأسنان',
+    resetAllTitle: 'إعادة ضبط كل خيارات مخطط الأسنان؟',
+    resetAllBody: 'تختفي خياراتك الخاصة من قوائم الاختيار ويُعاد إظهار كل خيار مخفي. الحالات التي تستخدمها تحتفظ بأسمائها وعلاماتها.',
+    resetAllConfirm: 'إعادة الضبط',
+  },
 };
 
 export const templatesI18n = { en, ar };

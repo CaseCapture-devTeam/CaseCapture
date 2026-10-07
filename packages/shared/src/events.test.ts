@@ -79,6 +79,7 @@ describe('FEATURES (the words a device may count)', () => {
     'journey_step_teeth',
     'patient_page_charged', 'patient_page_free',
     'journey_stage_rename',
+    'tooth_option_own',
   ];
   const OLD = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup', 'photo_edit', 'before_after', 'clinical_widget', 'specialty_template', 'drive_export_save', 'share_link'];
 

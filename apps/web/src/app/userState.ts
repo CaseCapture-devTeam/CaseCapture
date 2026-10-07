@@ -1,6 +1,7 @@
 import { DEFAULT_SETTINGS, useEditor, useSettings, useSpecialties } from './stores';
 import { followOtherTabs } from './followTabs';
 import { useLearning } from '@/features/learning/engine';
+import { useToothOptions } from '@/features/specialties/widgets/teeth/mine.store';
 import { purgeTrash } from '@/features/cases/repo';
 import { startSync, stopSync } from '@/features/sync/engine';
 import { startBilling, stopBilling } from '@/features/billing/lifecycle';
@@ -35,6 +36,7 @@ export function loadUserState() {
     .catch(ignore);
   void useSpecialties.getState().load().catch(ignore);
   void useLearning.getState().load().catch(ignore);
+  void useToothOptions.getState().load().catch(ignore);
   void purgeTrash().catch(ignore);
   // Background sync of anonymous usage (one engine per signed-in dentist).
   const userId = useSession.getState().user?.id;
@@ -82,4 +84,5 @@ export function resetUserState() {
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: false });
   useSpecialties.setState({ custom: [] });
   useLearning.setState({ ready: false, items: new Map(), pairs: new Map() });
+  useToothOptions.getState().clear();
 }

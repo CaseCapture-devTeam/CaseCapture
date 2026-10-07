@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, ArrowLeft, Camera, Check, Eye, EyeOff, FileText, ListChecks, ListTree, Redo2, Stethoscope, Tags, Trash2, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeft, Camera, Check, Eye, EyeOff, FileText, ListChecks, ListTree, Redo2, Smile, Stethoscope, Tags, Trash2, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, IconButton, cx } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
@@ -19,13 +19,15 @@ import { useTemplateSession } from './session';
 import { useTemplateDraftAdapter } from './useTemplateAdapter';
 import { loadPhotoUsage, loadUsage, removedCaseTypes, removedCategories, removedColumns, removedPlanRows, type TemplateUsage } from './usage';
 
-export const TEMPLATE_TABS = ['problem', 'steps', 'plan', 'findings', 'caseTypes', 'photos', 'clinical'] as const;
+export const TEMPLATE_TABS = ['problem', 'steps', 'plan', 'findings', 'caseTypes', 'photos', 'clinical', 'toothChart'] as const;
 export type TemplateTab = (typeof TEMPLATE_TABS)[number];
 export const isTemplateTab = (v: unknown): v is TemplateTab => typeof v === 'string' && (TEMPLATE_TABS as readonly string[]).includes(v);
 
 const ClinicalTab = lazy(() => import('./ClinicalTab').then((m) => ({ default: m.ClinicalTab })));
+/** The dentist's own tooth-chart options: its own lazy chunk (it carries the built-in option tree), saved by itself, not through this editor's draft. */
+const ToothOptionsTab = lazy(() => import('./ToothOptionsTab').then((m) => ({ default: m.ToothOptionsTab })));
 
-const TAB_ICONS: Record<TemplateTab, LucideIcon> = { problem: ListChecks, steps: ListTree, plan: FileText, findings: Stethoscope, caseTypes: Tags, photos: Camera, clinical: Activity };
+const TAB_ICONS: Record<TemplateTab, LucideIcon> = { problem: ListChecks, steps: ListTree, plan: FileText, findings: Stethoscope, caseTypes: Tags, photos: Camera, clinical: Activity, toothChart: Smile };
 
 /**
  * The editor of ONE specialty template. The tabs are the very same components the Owner Console uses (problem list, steps,
@@ -90,7 +92,7 @@ export default function TemplateEditor({
     };
   }, [id, tab, photoUsage]);
 
-  const byTab = useMemo(() => ({ ...issuesByTab(issues, id), clinical: clinicalIssues.length }), [issues, id, clinicalIssues]);
+  const byTab = useMemo(() => ({ ...issuesByTab(issues, id), clinical: clinicalIssues.length, toothChart: 0 }), [issues, id, clinicalIssues]);
   const mine = custom.find((c) => c.id === id);
   const update = standardUpdateFor(mine, std ?? undefined, doc?.version ?? 0);
   const ar = i18n.language === 'ar';
@@ -261,21 +263,29 @@ export default function TemplateEditor({
         </Callout>
       )}
 
-      <fieldset disabled={!adapter.canEdit} className="m-0 min-w-0 border-0 p-0">
+      {tab === 'toothChart' ? (
         <div key={`${id}-${tab}`} className="animate-[tab-in_180ms_ease-out] motion-reduce:animate-none">
-          {tab === 'problem' && <ProblemTab {...adapter} />}
-          {tab === 'steps' && <StepsTab {...adapter} />}
-          {tab === 'plan' && <PlanTab {...adapter} />}
-          {tab === 'findings' && <FindingsTab {...adapter} />}
-          {tab === 'caseTypes' && <CaseTypesTab {...adapter} />}
-          {tab === 'photos' && <PhotosTab {...adapter} />}
-          {tab === 'clinical' && (
-            <Suspense fallback={<LoadingBlock rows={3} />}>
-              <ClinicalTab />
-            </Suspense>
-          )}
+          <Suspense fallback={<LoadingBlock rows={3} />}>
+            <ToothOptionsTab specialtyId={id} specialtyName={name} />
+          </Suspense>
         </div>
-      </fieldset>
+      ) : (
+        <fieldset disabled={!adapter.canEdit} className="m-0 min-w-0 border-0 p-0">
+          <div key={`${id}-${tab}`} className="animate-[tab-in_180ms_ease-out] motion-reduce:animate-none">
+            {tab === 'problem' && <ProblemTab {...adapter} />}
+            {tab === 'steps' && <StepsTab {...adapter} />}
+            {tab === 'plan' && <PlanTab {...adapter} />}
+            {tab === 'findings' && <FindingsTab {...adapter} />}
+            {tab === 'caseTypes' && <CaseTypesTab {...adapter} />}
+            {tab === 'photos' && <PhotosTab {...adapter} />}
+            {tab === 'clinical' && (
+              <Suspense fallback={<LoadingBlock rows={3} />}>
+                <ClinicalTab />
+              </Suspense>
+            )}
+          </div>
+        </fieldset>
+      )}
 
       {own && (
         <Card as="section" className="flex flex-col gap-3 p-4 sm:p-5">

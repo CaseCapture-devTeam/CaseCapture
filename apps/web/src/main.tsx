@@ -80,6 +80,7 @@ const ContentSpecialties = lazy(() => import('./features/admin/content/Specialti
 const ContentSpecialtyEditor = lazy(() => import('./features/admin/content/SpecialtyEditor'));
 const ContentAccess = lazy(() => import('./features/admin/content/AccessMatrix'));
 const ContentDefaults = lazy(() => import('./features/admin/content/ExportDefaults'));
+const ContentToothChart = lazy(() => import('./features/admin/content/ToothOptionsTab'));
 const ContentHistory = lazy(() => import('./features/admin/content/History'));
 // A page that crashes shows the recovery screen inside the app (side menu stays) and recovers when the dentist goes elsewhere.
 const page = (el: ReactNode) => (
@@ -219,6 +220,7 @@ function routes(): RouteObject[] {
               { path: 'specialties/:id', element: page(<ContentSpecialtyEditor />) },
               { path: 'access', element: page(<ContentAccess />) },
               { path: 'defaults', element: page(<ContentDefaults />) },
+              { path: 'tooth-chart', element: page(<ContentToothChart />) },
               { path: 'history', element: page(<ContentHistory />) },
               { path: '*', element: <Navigate to="/admin/content" replace /> },
             ],

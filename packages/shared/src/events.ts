@@ -61,6 +61,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'patient_page_charged', 'patient_page_free',
   // Added with own stage names (a stage given a name of the dentist's own; once per case)
   'journey_stage_rename',
+  // Added with the dentist's own tooth-chart options (the first own option an account made)
+  'tooth_option_own',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 

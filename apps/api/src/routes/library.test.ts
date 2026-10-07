@@ -90,6 +90,21 @@ describe('PUT and GET /v1/me/library', () => {
     await ctx.close();
   });
 
+  it('keeps the dentist own tooth-chart options when they are sent, refuses a section that breaks its rules, and a file without it stays valid', async () => {
+    const ctx = await createTestContext();
+    const u = await makeUser(ctx);
+    const own = { id: 'u_ab12cd34', label: { en: 'Splint', ar: 'جبيرة' }, mark: { badge: 'SP', color: 'violet' } };
+    const tooth = { v: 1, findings: [], plan: [own], hidden: ['plan:whitening'], firstBySpecialty: { ortho: { plan: ['u_ab12cd34', 'extraction'] } }, updatedAt: 1_790_000_000_000 };
+    expect((await put(ctx, u, library({ toothOptions: tooth }))).status).toBe(200);
+    expect(await (await get(ctx, u)).json()).toMatchObject({ toothOptions: tooth });
+    // a built-in id as an "own" option, an unknown key (a place to hide a patient), a name over 60 characters: all refused, nothing replaced
+    for (const bad of [{ ...tooth, plan: [{ ...own, id: 'crown' }] }, { ...tooth, plan: [{ ...own, note: 'Ahmed Ali' }] }, { ...tooth, plan: [{ ...own, label: { en: 'x'.repeat(61), ar: 'y' } }] }, { ...tooth, extra: 1 }]) {
+      expect((await put(ctx, u, library({ toothOptions: bad }))).status).toBe(422);
+    }
+    expect(await (await get(ctx, u)).json()).toMatchObject({ toothOptions: tooth });
+    await ctx.close();
+  });
+
   it('an empty library is fine, and a second dentist neither sees nor shares it', async () => {
     const ctx = await createTestContext();
     const a = await makeUser(ctx);

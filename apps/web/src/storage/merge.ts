@@ -2,6 +2,7 @@ import type { CustomTemplate, KV, LearnedItem, PairItem, PhotoCorrection } from 
 import type { CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
 import { newerCharge } from '@/domain/charge';
 import { effectiveWidgets, sanitizeClinicalRow } from '@/features/specialties/widgets/clinicalConfig';
+import { MY_TOOTH_OPTIONS_KEY, hasMyToothOptions, parseMyToothOptions } from '@/features/specialties/widgets/toothOptionsConfig';
 
 /**
  * The rules for combining a copy of the data that came from somewhere else (a `.ccbackup` file today, Google Drive later)
@@ -111,8 +112,17 @@ function stable(x: unknown): string {
 /** Learned values are add-if-missing: never overwrite what the dentist built up on this device. */
 export const mergeLearned = (existing: LearnedItem | undefined, incoming: LearnedItem): LearnedItem | null => (existing ? null : incoming);
 
-/** App settings (key/value) are add-if-missing too. */
-export const mergeKv = (existing: KV | undefined, incoming: KV): KV | null => (existing ? null : incoming);
+/**
+ * App settings (key/value) are add-if-missing too, with one exception: the dentist's own tooth-chart options are a whole that is kept up
+ * to date on purpose, so the copy with the newer `updatedAt` wins as a whole (a tie, or an unreadable incoming copy, keeps the device's).
+ */
+export function mergeKv(existing: KV | undefined, incoming: KV): KV | null {
+  if (incoming.key !== MY_TOOTH_OPTIONS_KEY) return existing ? null : incoming;
+  const theirs = parseMyToothOptions(incoming.value);
+  if (!hasMyToothOptions(theirs)) return null;
+  const mine = existing ? parseMyToothOptions(existing.value) : null;
+  return !hasMyToothOptions(mine) || theirs.updatedAt > mine.updatedAt ? { key: incoming.key, value: theirs } : null;
+}
 
 /** How often two values were used together: the higher count wins. */
 export function mergePair(existing: PairItem | undefined, incoming: PairItem): PairItem | null {

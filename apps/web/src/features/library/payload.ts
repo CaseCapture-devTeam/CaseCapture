@@ -7,7 +7,9 @@ import {
   isLearnedFieldAllowed,
   isPairSideAllowed,
   librarySchema,
+  myToothOptionsFits,
   type Library,
+  type MyToothOptions,
 } from '@casecapture/shared';
 import type { CustomTemplate, LearnedItem, PairItem, PhotoCorrection } from '@/storage/db';
 import { correctionKey } from '@/storage/merge';
@@ -23,6 +25,8 @@ import { correctionKey } from '@/storage/merge';
  *  - learned: ONLY values that were not typed by the dentist (built-in or template preset chips: how often used, pinned, hidden) and only in the
  *    fields the server lists as clinical word lists. A value the dentist typed themselves (`custom`) is a word from a case note: it never leaves
  *    the device through us (it still travels through their own Google Drive);
+ *  - tooth options: the dentist's own tooth-chart options (names of findings and treatments, marks, a first-shown order): clinical vocabulary the
+ *    dentist chose for the picker, one small section (32 KB at most). A value that does not fit the shared format is left out, never repaired;
  *  - pairs: only when BOTH sides are in an allowed field AND both values belong to a learned row that is being sent, so a pair can never smuggle
  *    a typed word in; the 3,000 most used.
  * A row that would break a limit of the shared file format (too long, malformed) is left out on its own instead of failing the whole file.
@@ -39,6 +43,8 @@ export interface LibraryRows {
   learned: readonly LearnedItem[];
   pairs: readonly PairItem[];
   corrections: readonly PhotoCorrection[];
+  /** The dentist's own tooth-chart options, or nothing when they never saved any. */
+  toothOptions?: MyToothOptions | null;
 }
 
 /** The fields of a template the shared format knows. Anything else on a row (a section a newer app version added) stays on the device. */
@@ -87,7 +93,7 @@ const learnedIdOfSide = (side: string): string => {
 
 const byId = <T extends { id: string }>(a: T, b: T): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-type Draft = { v: typeof LIBRARY_VERSION; templates: unknown[]; learned: unknown[]; pairs: unknown[]; corrections: unknown[] };
+type Draft = { v: typeof LIBRARY_VERSION; templates: unknown[]; learned: unknown[]; pairs: unknown[]; corrections: unknown[]; toothOptions?: unknown };
 const LISTS = ['templates', 'learned', 'pairs', 'corrections'] as const;
 
 /** Remove, one round at a time, the rows the shared format refuses. Gives up (null) when something other than a single row is wrong. */
@@ -108,7 +114,15 @@ function validated(draft: Draft): Library | null {
         bad.get(key)!.add(index);
       }
     }
-    if (bad.size === 0) break;
+    if (bad.size === 0) {
+      // A tooth-options section that does not fit is left out on its own (the rest of the library is still sent).
+      if (draft.toothOptions !== undefined && parsed.error.issues.some((i) => i.path[0] === 'toothOptions')) {
+        dropped += 1;
+        delete draft.toothOptions;
+        continue;
+      }
+      break;
+    }
     for (const [list, indexes] of bad) {
       dropped += indexes.size;
       draft[list] = draft[list].filter((_, i) => !indexes.has(i));
@@ -165,7 +179,9 @@ export function buildLibraryPayload(rows: LibraryRows, now: number = Date.now())
       .slice(0, LIBRARY_MAX_CORRECTIONS)
       .sort((a, b) => (correctionKey(a) < correctionKey(b) ? -1 : correctionKey(a) > correctionKey(b) ? 1 : 0));
 
-    const draft: Draft = { v: LIBRARY_VERSION, templates: templateList, learned: learnedList, pairs: pairList, corrections };
+    // The dentist's own tooth-chart options go as saved (a copy emptied by a reset still goes: it is how the other devices learn of the reset).
+    const tooth = rows.toothOptions && rows.toothOptions.updatedAt > 0 && myToothOptionsFits(rows.toothOptions) ? JSON.parse(JSON.stringify(rows.toothOptions)) : undefined;
+    const draft: Draft = { v: LIBRARY_VERSION, templates: templateList, learned: learnedList, pairs: pairList, corrections, ...(tooth ? { toothOptions: tooth } : {}) };
     let lib = validated(draft);
     // Too big as a whole: the pairs (a ranking hint) go first, halved until it fits.
     while (lib && jsonBytes(lib) > LIBRARY_MAX_BYTES && lib.pairs.length > 0) {
@@ -184,7 +200,7 @@ export function buildLibraryPayload(rows: LibraryRows, now: number = Date.now())
 }
 
 /** Nothing in it at all. */
-export const isEmptyLibrary = (lib: Library): boolean => lib.templates.length === 0 && lib.learned.length === 0 && lib.pairs.length === 0 && lib.corrections.length === 0;
+export const isEmptyLibrary = (lib: Library): boolean => lib.templates.length === 0 && lib.learned.length === 0 && lib.pairs.length === 0 && lib.corrections.length === 0 && !lib.toothOptions;
 
 /** JSON with the keys in order, so the same content always gives the same text. */
 export function stableJson(x: unknown): string {

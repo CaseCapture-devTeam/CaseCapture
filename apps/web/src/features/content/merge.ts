@@ -1,4 +1,4 @@
-import { withNewDefaultTools, type ContentDoc, type SpecialtyContent } from '@casecapture/shared';
+import { mergeTrees, toothOptionTreeSchema, withNewDefaultTools, type ContentDoc, type SpecialtyContent, type ToothOptionTree } from '@casecapture/shared';
 import { currentChipList } from '@/lib/chipAlias';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/catalog';
 import { effectiveWidgets } from '@/features/specialties/widgets/clinicalConfig';
@@ -28,6 +28,27 @@ export function effectiveDoc(doc: ContentDoc | null): ContentDoc | null {
   return next;
 }
 
+
+/**
+ * The standard tooth-chart option tree: the tree built into the app with the owner's published tree on top (a published option replaces
+ * the built-in one with the same id, a new one is added, a retired one is hidden; the owner's order wins). A document without
+ * `toothOptions`, or one whose tree does not read, gives the built-in tree unchanged.
+ *
+ * The built-in tree is handed in (`builtin`) instead of imported here: it is a big table that only the tooth-chart tools need, and this
+ * file is part of the first download. One result per document object (and per built-in tree), so a screen can compare trees by identity.
+ */
+const standardTrees = new WeakMap<ContentDoc, { builtin: ToothOptionTree; tree: ToothOptionTree }>();
+export function standardToothTree(doc: ContentDoc | null | undefined, builtin: ToothOptionTree): ToothOptionTree {
+  const raw = doc?.toothOptions;
+  if (!doc || !raw) return builtin;
+  const hit = standardTrees.get(doc);
+  if (hit && hit.builtin === builtin) return hit.tree;
+  // A document that reached the device passed the strict check already; a copy that does not (damaged on the device) is not used.
+  const checked = toothOptionTreeSchema.safeParse(raw);
+  const tree = checked.success ? mergeTrees(builtin, checked.data) : builtin;
+  standardTrees.set(doc, { builtin, tree });
+  return tree;
+}
 
 const converted = new WeakMap<SpecialtyContent, Specialty>();
 

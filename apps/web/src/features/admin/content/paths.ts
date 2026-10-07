@@ -11,10 +11,14 @@ export type SpecialtyTab = (typeof SPECIALTY_TABS)[number];
 export const isSpecialtyTab = (v: unknown): v is SpecialtyTab => typeof v === 'string' && (SPECIALTY_TABS as readonly string[]).includes(v);
 
 export const CONTENT_BASE = '/admin/content';
+export const TOOTH_CHART_PATH = `${CONTENT_BASE}/tooth-chart`;
+export type ToothSide = 'findings' | 'plan';
+export const isToothSide = (v: unknown): v is ToothSide => v === 'findings' || v === 'plan';
+export const toothChartRoute = (side?: ToothSide): string => (side && side !== 'findings' ? `${TOOTH_CHART_PATH}?side=${side}` : TOOTH_CHART_PATH);
 export const specialtyRoute = (id: string, tab?: SpecialtyTab): string => `${CONTENT_BASE}/specialties/${encodeURIComponent(id)}${tab && tab !== 'basics' ? `?tab=${tab}` : ''}`;
 
 export interface IssueLocation {
-  area: 'specialties' | 'specialty' | 'access' | 'defaults' | 'document';
+  area: 'specialties' | 'specialty' | 'access' | 'defaults' | 'toothChart' | 'document';
   specialtyId?: string;
   tab?: SpecialtyTab;
   /** Key under `console.content.where` for the sentence ("Problem list, column {{n}}, suggestion {{m}}"). */
@@ -26,6 +30,11 @@ export interface IssueLocation {
   label?: string;
   /** The screen to open. */
   to: string;
+  /** Tooth chart: which chart, and the position of the option (and of its sub-options) in the lists, 0-based. */
+  toothSide?: 'findings' | 'plan';
+  trail?: number[];
+  /** Tooth chart: which part of the option (`label`, `short`, `mark`, `id`, `children`) or `first` for the first-shown lists. */
+  part?: string;
   /** The original path: matches `data-path` on the field so the screen can scroll to it. */
   path: string;
 }
@@ -118,6 +127,34 @@ function specialtyLocation(id: string, sub: string[], path: string): IssueLocati
   return make('basics', 'specialty');
 }
 
+/**
+ * `toothOptions.plan.3.children.1.label.en` → the plan chart, the option at 3 → 1, its name. `toothOptions.firstBySpecialty.ortho.plan.0` → the
+ * first-shown lists.
+ */
+function toothLocation(sub: string[], path: string): IssueLocation {
+  const side = sub[0];
+  if (side === 'firstBySpecialty') {
+    const chart = isToothSide(sub[2]) ? sub[2] : undefined;
+    return { area: 'toothChart', field: 'toothFirst', label: sub[1], ...(chart ? { toothSide: chart } : {}), part: 'first', to: toothChartRoute(chart), path };
+  }
+  if (!isToothSide(side)) return { area: 'toothChart', field: 'toothChart', to: TOOTH_CHART_PATH, path };
+  const trail: number[] = [];
+  let at = 1;
+  while (at < sub.length) {
+    const n = /^\d+$/.test(sub[at] ?? '') ? Number(sub[at]) : undefined;
+    if (n === undefined) break;
+    trail.push(n);
+    if (sub[at + 1] === 'children') at += 2;
+    else {
+      at += 1;
+      break;
+    }
+  }
+  const rest = sub.slice(at).join('.');
+  const part = rest || (sub[at - 1] === 'children' ? 'children' : '');
+  return { area: 'toothChart', field: trail.length ? 'toothOption' : 'toothList', toothSide: side, trail, part, to: toothChartRoute(side), path };
+}
+
 /** Where a problem lives. Never throws: an unknown path points at the document as a whole. */
 export function locateIssue(path: string): IssueLocation {
   const parts = path.split('.').filter((p) => p !== '');
@@ -138,6 +175,7 @@ export function locateIssue(path: string): IssueLocation {
     const field = parts[1] ?? '';
     return { area: 'defaults', field: field === 'watermarkText' ? 'watermark' : 'defaultValue', label: field, to: `${CONTENT_BASE}/defaults`, path };
   }
+  if (head === 'toothOptions') return toothLocation(parts.slice(1), path);
   return { area: 'document', field: 'document', to: CONTENT_BASE, path };
 }
 

@@ -128,3 +128,18 @@ export const trackJourneySpecialistInvite = (c: Pick<CaseRecord, 'specialty'>): 
 export const trackJourneyStageAdd = (c: Pick<CaseRecord, 'specialty'>): Promise<void> => trackFeature('journey_stage_add', c.specialty);
 /** The dentist answered Yes to "Mark case completed?" at the end of the journey. */
 export const trackJourneyCompleted = (c: Pick<CaseRecord, 'specialty'>): Promise<void> => trackFeature('journey_completed', c.specialty);
+
+const TOOTH_OWN_KEY = 'tracked.toothOptionOwn';
+let toothOwnNow = false;
+/**
+ * The first own tooth-chart option the dentist made, counted ONCE (the device remembers it did; the event carries the feature name only,
+ * never the option's name).
+ */
+export const trackToothOptionOwn = (): Promise<void> =>
+  safe(async () => {
+    if (toothOwnNow) return;
+    toothOwnNow = true;
+    if (await kvGet<boolean>(TOOTH_OWN_KEY, false)) return;
+    await kvSet(TOOTH_OWN_KEY, true);
+    await trackFeature('tooth_option_own');
+  });

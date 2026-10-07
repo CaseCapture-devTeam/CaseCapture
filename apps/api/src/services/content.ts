@@ -114,6 +114,7 @@ function auditDiff(before: ContentDoc, after: ContentDoc) {
     orderChanged: d.orderChanged,
     accessChanged: d.accessChanged,
     defaultsChanged: d.defaultsChanged,
+    toothOptionsChanged: d.toothOptionsChanged,
   };
 }
 
