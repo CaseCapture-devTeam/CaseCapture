@@ -13,6 +13,7 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 import type { CaseRecord, Patient, PhotoRecord } from '@/domain/types';
 import { Button, Card, Field, Input, SectionTitle, Segmented, Textarea, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
+import { normalizePhone } from '@casecapture/shared';
 import { stableOrder } from '@/ui/scrollStable';
 import { isPatientLocked } from '@/domain/charge';
 import { PatientLockNote, useDuplicateAsNew } from './ExportCharge';
@@ -46,6 +47,18 @@ export function PatientStep() {
     useEditor.getState().update((d) => {
       Object.assign(d.patient, fields);
     }, coalesce);
+
+  /** The patient's WhatsApp number: stored as typed (an empty box takes the field away); a well-formed number is tidied when the dentist leaves the box. */
+  const setPhone = (v: string, coalesce?: string) =>
+    useEditor.getState().update((d) => {
+      if (v) d.patient.phone = v;
+      else delete d.patient.phone;
+    }, coalesce);
+  const tidyPhone = () => {
+    const typed = useEditor.getState().c?.patient.phone ?? '';
+    const known = normalizePhone(typed);
+    if (known && known !== typed) setPhone(known);
+  };
 
   /**
    * The case's pictures made ready to read: pictures that are still small previews (restored from Google Drive) are completed first,
@@ -113,6 +126,19 @@ export function PatientStep() {
               aria-readonly={locked || undefined}
               className={cx(locked && 'cursor-not-allowed bg-surface-2 text-ink-2')}
               onChange={(e) => patch({ fileNo: e.target.value }, 'patient.fileNo')}
+            />
+          </Field>
+          <Field label={t('patient.phone')} hint={t('patient.phoneHint')} htmlFor="p-phone">
+            <Input
+              id="p-phone"
+              data-patient-field
+              type="tel"
+              inputMode="tel"
+              dir="ltr"
+              autoComplete="off"
+              value={c.patient.phone ?? ''}
+              onChange={(e) => setPhone(e.target.value, 'patient.phone')}
+              onBlur={tidyPhone}
             />
           </Field>
           <Field label={t('patient.age')} htmlFor="p-age">

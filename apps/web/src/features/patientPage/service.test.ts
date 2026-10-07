@@ -134,6 +134,24 @@ describe('creating a page', () => {
     expect(html).toContain('Hello Mona');
   });
 
+  it("never carries the patient's phone number: not in the bytes that are uploaded, not in the page they open into, not in any request", async () => {
+    const c = aCase();
+    c.patient.phone = '+201012345678';
+    await open(c);
+    const r = await createOrUpdate(useEditor.getState().c!, base({ showName: true }));
+    const post = sent.find((s) => s.method === 'POST')!;
+    for (const digits of ['201012345678', '01012345678', '1012345678', '+20101']) expect(has(post.body!, digits), digits).toBe(false);
+    for (const req of sent) {
+      expect(req.url).not.toContain('1012345678');
+      expect(JSON.stringify(req.headers)).not.toContain('1012345678');
+    }
+    const html = await decryptHtml(post.body!, await importKey(r.page.key));
+    expect(html).toContain('Hello Mona'); // the control: this IS the page, and it names the patient
+    expect(html).not.toMatch(/1012345678|\+20101/);
+    // it stays on the case itself (the device and the dentist's own Drive backup, like the name)
+    expect((await getCase(c.id))!.patient.phone).toBe('+201012345678');
+  });
+
   it('keeps the page on the case (open in the editor and saved), without making an undo step', async () => {
     const c = aCase();
     await open(c);

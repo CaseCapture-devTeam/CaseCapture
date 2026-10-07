@@ -9,6 +9,7 @@ import { readerI18n } from '@/features/reader/i18n';
 import { cephReaderI18n } from '@/features/photos/ceph/i18n';
 import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
 import { photoTileI18n } from '@/features/cases/editor/photoTile.i18n';
+import { toothStateI18n } from '@/features/cases/editor/toothState.i18n';
 import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothOptionsI18n } from '@/features/specialties/widgets/teeth/options.i18n';
 import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
@@ -113,7 +114,7 @@ const en = {
   patient: {
     title: 'Patient details', subtitle: 'Appears on your cover slide.',
     name: 'Patient name', namePh: 'e.g. Moaz Abd El Fattah', age: 'Age', agePh: 'e.g. 12', dob: 'Date of birth', gender: 'Gender', male: 'Male', female: 'Female',
-    fileNo: 'File no.', cc: 'Chief complaint', ccHint: 'Pick a common one or type the patient’s own words.', ccPh: 'In the patient’s words…',
+    fileNo: 'File no.', phone: 'Patient’s WhatsApp number (optional)', phoneHint: 'Stays on your device. Used only to open the chat with your patient.', cc: 'Chief complaint', ccHint: 'Pick a common one or type the patient’s own words.', ccPh: 'In the patient’s words…',
     doctor: 'Presented by', doctorHint: 'We add “Dr.” for you.', casetype: 'Case type',
     ccPick: 'Common complaints', ccTapAdd: 'Tap to add', ccTapRemove: 'Tap to remove', ccAdded: 'Added “{{phrase}}”', ccRemoved: 'Removed “{{phrase}}”',
     hero: 'Photo beside the name', heroAdd: 'Add photo', heroAddAria: 'Add a photo beside the name', heroChange: 'Change',
@@ -500,6 +501,7 @@ const en = {
   cephReader: cephReaderI18n.en,
   patientRead: patientReadI18n.en,
   photoTile: photoTileI18n.en,
+  toothState: toothStateI18n.en,
   exportDelivery: exportDeliveryI18n.en,
   toothPlan: toothPlanI18n.en,
   toothOptions: toothOptionsI18n.en,

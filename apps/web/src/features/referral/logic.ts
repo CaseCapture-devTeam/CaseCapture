@@ -1,9 +1,24 @@
-import type { ReferralDto } from '@casecapture/shared';
+import { normalizePhone, type ReferralDto } from '@casecapture/shared';
 
 /** Pure helpers for the "Invite a colleague" chip and pop-up (no React, no network). */
 
 /** The WhatsApp link that opens a chat picker with the message filled in. */
 export const whatsappShareUrl = (text: string): string => `https://wa.me/?text=${encodeURIComponent(text)}`;
+
+/**
+ * The digits a chat link needs for a typed phone number (country code first, no plus), or null when the number is not a usable one
+ * (empty, or not a well-formed number). Egyptian local numbers (01x...) become 20x....
+ */
+export function chatDigits(phone: string | null | undefined): string | null {
+  const known = phone ? normalizePhone(phone) : null;
+  return known ? known.slice(1) : null;
+}
+
+/** The WhatsApp link with the message filled in: the chat with that number when it is usable, else the chat picker (same as `whatsappShareUrl`). */
+export const whatsappChatUrl = (text: string, phone?: string | null): string => {
+  const digits = chatDigits(phone);
+  return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : whatsappShareUrl(text);
+};
 
 /** The link shown to the dentist. The app's own address is used so it also works on preview sites; the code is the same. */
 export function inviteLink(code: string, origin: string): string {

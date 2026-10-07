@@ -31,6 +31,11 @@ export interface Patient {
   gender: string;
   cc: string;
   fileNo: string;
+  /**
+   * The patient's WhatsApp number, optional. Only for opening the chat with the patient ("Tell the patient"): it stays on the device (and in the dentist's own
+   * Drive backup, like the name) and is never put in a file, the team's shared copy, the patient page or anything sent to our server.
+   */
+  phone?: string;
 }
 
 export interface NotesConfig {

@@ -739,7 +739,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       )}
 
       {statusBoxes}
-      {page && <PatientLinkCard page={page} dto={item} specialty={c.specialty} />}
+      {page && <PatientLinkCard page={page} dto={item} specialty={c.specialty} phone={c.patient.phone} />}
 
       {form}
 
