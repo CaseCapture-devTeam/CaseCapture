@@ -511,10 +511,10 @@ function mergeList(base: readonly ToothOption[] | undefined, patches: readonly T
       ...(p.retired ? { retired: true } : {}),
     });
   }
-  // A list of patches that names EVERY option of the base (the owner's whole published tree) also sets their order; a partial list (a few
-  // changes, a dentist's own additions) keeps the base order and appends the new ones.
+  // A list of patches that DEFINES every option of the base (each one carries its name: the owner's whole published tree) also sets their
+  // order; a partial list, or one that only hides or adds (a dentist's changes), keeps the base order and appends the new ones.
   if (base?.length && patches?.length) {
-    const order = new Map(patches.map((p, i) => [p.id, i]));
+    const order = new Map(patches.filter((p) => p.label).map((p, i) => [p.id, i]));
     if (base.every((n) => order.has(n.id))) list.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   }
   return list;
@@ -523,8 +523,8 @@ function mergeList(base: readonly ToothOption[] | undefined, patches: readonly T
 /**
  * The base tree with an overlay on top: an option with the same id is replaced field by field (its sub-options merge the same way),
  * a new one is appended, `retired: true` hides one. Nothing is ever removed, so ids a saved chart holds stay readable.
- * `firstBySpecialty` of the overlay wins per specialty and per side. A level whose patches name every option of the base (the owner's whole
- * published tree) also decides the order of that level.
+ * `firstBySpecialty` of the overlay wins per specialty and per side. A level whose patches define (name) every option of the base (the owner's
+ * whole published tree) also decides the order of that level.
  */
 export function mergeTrees(base: ToothOptionTree, overlay?: ToothOptionOverlay): ToothOptionTree {
   if (!overlay) return base;

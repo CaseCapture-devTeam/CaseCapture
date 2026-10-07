@@ -60,6 +60,10 @@ describe('mergeTrees: order', () => {
     const merged = mergeTrees(tree(['a', 'b', 'c']), { findings: [{ id: 'c', retired: true }, { id: 'u_new00001', label: l('n') }] });
     expect(merged.findings.map((n) => n.id)).toEqual(['a', 'b', 'c', 'u_new00001']);
   });
+  it('hiding every option of a level does not reorder it', () => {
+    const merged = mergeTrees(tree(['a', 'b', 'c']), { findings: [{ id: 'c', retired: true }, { id: 'a', retired: true }, { id: 'b', retired: true }] });
+    expect(merged.findings.map((n) => n.id)).toEqual(['a', 'b', 'c']);
+  });
   it("an overlay that names every option decides the order (the owner's published tree)", () => {
     const merged = mergeTrees(tree(['a', 'b', 'c']), { findings: [{ id: 'c', label: l('c') }, { id: 'u_new00001', label: l('n') }, { id: 'a', label: l('a') }, { id: 'b', label: l('b') }] });
     expect(merged.findings.map((n) => n.id)).toEqual(['c', 'u_new00001', 'a', 'b']);
