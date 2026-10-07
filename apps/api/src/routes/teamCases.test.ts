@@ -39,7 +39,6 @@ import {
   seedEntries,
   startCase,
   uploadBlob,
-  type SharedCase,
 } from '../test/teamHelpers.js';
 import { drainTeamTrash } from '../services/teamCases.js';
 
@@ -842,7 +841,6 @@ describe('POST /v1/team-invites/:id/accept', () => {
     const inviteId = await invite(ctx, c);
     const guest = await makeUser(ctx, 'user');
     ctx.advance(14 * DAY - 1);
-    const probe = await makeUser(ctx, 'user');
     // 14 days minus a millisecond: still alive (do not use it up: check the public preview instead)
     expect((await call(ctx, null, 'GET', `/v1/public/team-invite/${inviteId}`)).status).toBe(200);
     ctx.advance(1);
@@ -852,7 +850,6 @@ describe('POST /v1/team-invites/:id/accept', () => {
       expect(await errorCode(res)).toBe('team_invite_gone');
     }
     expect(await rows(ctx, sql`select * from team_members`)).toHaveLength(0);
-    expect(probe).toBeDefined();
   });
 
   it('an invite bound to one account works only for that account (everyone else gets the same 404)', async () => {
@@ -875,8 +872,7 @@ describe('POST /v1/team-invites/:id/accept', () => {
     expect((await accept(ctx, guest, inviteId)).status).toBe(404);
     await ctx.db.run(sql`update team_cases set body_rev = 1`);
     ctx.advance(181 * DAY);
-    const long = await invite(ctx, { ...c, lead: c.lead }).catch(() => null);
-    expect(long).toBeNull();
+    expect((await call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/invites`, { role: 'viewer' })).status).toBe(404); // and a dead case takes no new invite
     expect((await accept(ctx, guest, inviteId)).status).toBe(404);
   });
 

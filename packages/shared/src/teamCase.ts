@@ -62,7 +62,7 @@ export const TEAM_ENTRIES_PAGE = 300;
 export const TEAM_MEMBERS_MAX = 20;
 export const TEAM_CASES_LIVE_MAX = 200;
 export const TEAM_CONTRIBUTOR_BLOBS_PER_DAY = 10;
-/** The most invite links one case may have alive at the same time (not revoked and not expired); a lead who reaches it revokes one. */
+/** The most invite links one case may have alive at the same time (not revoked and not expired); a lead who reaches it revokes one (429 `team_invite_limit`, a code local to the API). */
 export const TEAM_INVITES_LIVE_MAX = 50;
 /** The most ids one "delete blobs" call names. */
 export const TEAM_BLOB_DELETE_MAX = 40;
@@ -146,8 +146,6 @@ export const TEAM_ERROR = {
   entryLimit: 'team_entry_limit',
   /** 409 on accept: the case already has the most members. */
   full: 'team_full',
-  /** 429 on invite: the case already has the most live invite links ({@link TEAM_INVITES_LIVE_MAX}). */
-  inviteLimit: 'team_invite_limit',
 } as const;
 export type TeamErrorCode = (typeof TEAM_ERROR)[keyof typeof TEAM_ERROR];
 
@@ -164,7 +162,6 @@ export const TEAM_KIND_FORBIDDEN = TEAM_ERROR.kindForbidden;
 export const TEAM_BLOB_LIMIT = TEAM_ERROR.blobLimit;
 export const TEAM_ENTRY_LIMIT = TEAM_ERROR.entryLimit;
 export const TEAM_FULL = TEAM_ERROR.full;
-export const TEAM_INVITE_LIMIT = TEAM_ERROR.inviteLimit;
 
 /**
  * Some refusals carry ONE fact in `error.fields` (`[{ path, code }]`, the shape of every API error): the `path` names the fact and the `code` holds

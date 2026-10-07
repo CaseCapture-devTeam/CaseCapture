@@ -29,7 +29,7 @@ export function call(ctx: TestContext, token: string | null, method: string, pat
         ...(body !== undefined ? { 'Content-Type': isBytes ? 'application/octet-stream' : 'application/json' } : {}),
         ...headers,
       },
-      body: body === undefined ? undefined : isBytes ? (body as BodyInit) : JSON.stringify(body),
+      body: body === undefined ? undefined : isBytes ? (body as RequestInit['body']) : JSON.stringify(body),
     }),
   );
 }
@@ -102,7 +102,7 @@ export const rows = <T = Record<string, unknown>>(ctx: TestContext, query: Retur
 /** Insert `n` filler entries straight into the database (a cap test must not need `n` requests). */
 export async function seedEntries(ctx: TestContext, caseId: string, authorId: string, n: number, at: number, kind = 'comment'): Promise<void> {
   for (let i = 0; i < n; i += 100) {
-    const batch = Array.from({ length: Math.min(100, n - i) }, (_, k) => sql`(${caseId}, ${entryId()}, ${authorId}, ${kind}, ${ct(40)}, ${at})`);
+    const batch = Array.from({ length: Math.min(100, n - i) }, () => sql`(${caseId}, ${entryId()}, ${authorId}, ${kind}, ${ct(40)}, ${at})`);
     await ctx.db.run(sql`insert into team_entries (team_case_id, id, author_id, kind, data, created_at) values ${sql.join(batch, sql`, `)}`);
   }
   await ctx.db.run(sql`update team_cases set entry_count = (select count(*) from team_entries where team_case_id = ${caseId}) where id = ${caseId}`);

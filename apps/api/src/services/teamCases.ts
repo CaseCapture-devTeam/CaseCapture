@@ -609,7 +609,7 @@ export async function createTeamInvite(
   if (!num(found.user_ok)) throw inactive();
   if (num(found.body_rev) < 1) throw new ApiError(409, TEAM_ERROR.caseNotReady, 'Share the case first, then invite colleagues.');
   if (!num(found.for_ok)) throw new ApiError(404, 'dentist_not_found', 'This colleague was not found.');
-  throw new ApiError(429, TEAM_ERROR.inviteLimit, 'This shared case has the most invitation links allowed. Remove one first.');
+  throw new ApiError(429, 'team_invite_limit', 'This shared case has the most invitation links allowed. Remove one first.');
 }
 
 /** Revoke an invite (the lead only). Idempotent. */

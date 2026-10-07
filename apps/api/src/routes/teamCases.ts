@@ -1,4 +1,6 @@
 import { Hono, type Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import type { ZodType } from 'zod';
 import {
   TEAM_BYTES_CONTENT_TYPE,
   TEAM_CASE_ID_RE,
@@ -28,9 +30,8 @@ import {
 import type { AppDeps } from '../app.js';
 import { getAuth, requireAuth } from '../lib/authMiddleware.js';
 import { UUID_RE } from '../lib/cursor.js';
-import { ApiError } from '../lib/errors.js';
+import { ApiError, sendError } from '../lib/errors.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
-import { parseJsonBody } from '../lib/validate.js';
 import {
   TEAM_TRASH_DRAIN_LIST,
   acceptTeamInvite,
@@ -54,6 +55,25 @@ import {
 import { parseQuery } from './adminHelpers.js';
 
 /**
+ * Parse and validate a JSON body like every other route does, with one difference: the answer never repeats anything the client sent. Zod's own message for an
+ * unknown key quotes the key, so that one issue is answered with a fixed code instead (the other messages are the contract's own codes).
+ */
+async function parseTeamJson<T>(c: Context, schema: ZodType<T>): Promise<T> {
+  let raw: unknown;
+  try {
+    raw = await c.req.json();
+  } catch {
+    throw new ApiError(422, 'invalid_json', 'The request body must be valid JSON.');
+  }
+  const result = schema.safeParse(raw);
+  if (!result.success) {
+    const fields = result.error.issues.map((issue) => ({ path: issue.path.join('.'), code: issue.code === 'unrecognized_keys' ? 'unrecognized_keys' : issue.message }));
+    throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', fields);
+  }
+  return result.data;
+}
+
+/**
  * Team cases (see services/teamCases.ts and packages/shared/src/teamCase.ts): a case shared end-to-end encrypted with colleagues. The bodies and photos are
  * raw `application/octet-stream` ciphertext the server never parses; entries are JSON with a ciphertext `data`. Every answer, errors included, is
  * `private, no-store`. Every "no" about a case is the same 404 `team_case_gone` (about an invite: `team_invite_gone`), whatever the reason.
@@ -72,6 +92,15 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   const byUser = (name: string) => (c: Context) => `${name}:${getAuth(c).userId}`;
   const reads = rateLimitMiddleware(readLimiter, now, byUser('team-read'));
   const writes = rateLimitMiddleware(writeLimiter, now, byUser('team-write'));
+
+  // The app's general error handler logs the whole error, and a database error quotes the statement WITH its values (a ciphertext, a teaser). Nothing
+  // of a team request may reach a log, so these routes answer their own errors and log only the kind of failure.
+  app.onError((err, c) => {
+    if (err instanceof ApiError) return sendError(c, err.status, err.code, err.message, err.fields);
+    if (err instanceof HTTPException && err.status === 413) return sendError(c, 413, 'payload_too_large', 'The request body is too large.');
+    console.error('[team] a request failed:', err instanceof Error ? err.name : 'unknown error');
+    return sendError(c, 500, 'internal_error', 'Something went wrong.');
+  });
 
   const noStore = (c: Context, next: () => Promise<void>) => {
     c.header('Cache-Control', 'private, no-store');
@@ -127,7 +156,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
 
   // 2. share a case: `chargeFor` must already hold a `team_case` charge (402), a second device finds the existing case (409 + its id).
   app.post('/team-cases', writes, async (c) => {
-    const body = await parseJsonBody(c, createTeamCaseBodySchema);
+    const body = await parseTeamJson(c, createTeamCaseBodySchema);
     const created: CreateTeamCaseResponse = { case: await createTeamCase(d, getAuth(c).userId, body, now()) };
     return c.json(created, 201);
   });
@@ -162,7 +191,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   // 6. options and teaser (lead).
   app.patch('/team-cases/:id', writes, async (c) => {
     const id = idOf(c);
-    const body = await parseJsonBody(c, patchTeamCaseBodySchema);
+    const body = await parseTeamJson(c, patchTeamCaseBodySchema);
     const out: PatchTeamCaseResponse = { case: await patchTeamCase(db, getAuth(c).userId, id, body, now()) };
     return c.json(out);
   });
@@ -187,7 +216,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   // 10. delete photos (lead). Registered before the `:blobId` route so "delete" is never taken for a photo id.
   app.post('/team-cases/:id/blobs/delete', writes, async (c) => {
     const id = idOf(c);
-    const body = await parseJsonBody(c, deleteTeamBlobsBodySchema);
+    const body = await parseTeamJson(c, deleteTeamBlobsBodySchema);
     const out: DeleteTeamBlobsResponse = await deleteTeamBlobs(db, getAuth(c).userId, id, body.ids, now());
     return c.json(out);
   });
@@ -202,7 +231,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   // 11. one journal entry (lead, contributor). A retry of the same entry id is answered 200 `duplicate`, not written twice.
   app.post('/team-cases/:id/entries', rateLimitMiddleware(entryLimiter, now, byUser('team-entry')), async (c) => {
     const id = idOf(c);
-    const body = await parseJsonBody(c, appendTeamEntryBodySchema);
+    const body = await parseTeamJson(c, appendTeamEntryBodySchema);
     const out = await appendTeamEntry(db, getAuth(c).userId, id, body, now());
     const answer: AppendTeamEntryResponse = out.duplicate ? { seq: out.seq, duplicate: true } : { seq: out.seq };
     return c.json(answer, out.duplicate ? 200 : 201);
@@ -211,7 +240,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   // 12. an invite (lead). The link with the key in its fragment is made on the lead's device.
   app.post('/team-cases/:id/invites', writes, async (c) => {
     const id = idOf(c);
-    const body = await parseJsonBody(c, createTeamInviteBodySchema);
+    const body = await parseTeamJson(c, createTeamInviteBodySchema);
     const out: CreateTeamInviteResponse = { invite: await createTeamInvite(db, getAuth(c).userId, id, body, now()) };
     return c.json(out, 201);
   });
@@ -230,7 +259,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
     const me = getAuth(c).userId;
     const id = idOf(c);
     const target = memberOf(c, me);
-    const body = await parseJsonBody(c, patchTeamMemberBodySchema);
+    const body = await parseTeamJson(c, patchTeamMemberBodySchema);
     const out: PatchTeamMemberResponse = { member: await patchTeamMember(db, me, id, target, body, now()) };
     return c.json(out);
   });
