@@ -6,7 +6,10 @@
 let stopEngine: (() => void) | null = null;
 let generation = 0;
 
-/** Start the team engine for the signed-in dentist (app start, account switch). */
+/**
+ * Start the team engine for the signed-in dentist (app start, account switch). The engine's first look also registers this device's lock with the server
+ * (when the owner's team switch is on; see `device.ts`), so a dentist who adds this person by name finds a device to lock the case for.
+ */
 export function startTeam(userId: string): void {
   const mine = ++generation;
   void import('./lead/engine')

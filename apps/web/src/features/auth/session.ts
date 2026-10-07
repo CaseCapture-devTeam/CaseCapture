@@ -64,6 +64,8 @@ export interface SessionDeps {
   setAccessToken: (token: string | null) => void;
   /** Saves any pending editor autosave before the database is closed. */
   flushPending?: () => Promise<void>;
+  /** Tells the server to forget this device's lock for shared cases (its boxes go too). Best effort, runs BEFORE the sign-out call while the session still works; never blocks sign-out. */
+  forgetTeamDevice?: () => Promise<void>;
   /** Forgets what must not stay behind when the dentist signs out (the finished export files kept on this device). Runs before the database is closed. */
   clearKept?: () => Promise<void>;
   /** Waits a while (replaced in tests). */
@@ -89,6 +91,10 @@ export const defaultSessionDeps: SessionDeps = {
   claimLegacy: (userId) => claimLegacyData(userId, db, metaStore),
   closeUserDb,
   setAccessToken,
+  forgetTeamDevice: async () => {
+    const [{ forgetDevice }, { teamApi }] = await Promise.all([import('@/features/team/device'), import('@/features/team/api')]);
+    await forgetDevice(teamApi);
+  },
   clearKept: async () => {
     await (await import('@/features/export/kept')).dropAllKept();
     // the keys of the shared links (device only) go with the finished files
@@ -314,6 +320,12 @@ export function createSessionStore(deps: SessionDeps) {
       },
 
       async logout() {
+        // The device's lock for shared cases is forgotten on the server first (it needs the session; at most 3 seconds, and sign-out goes on whatever happens).
+        if (deps.forgetTeamDevice) {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([deps.forgetTeamDevice().catch(() => undefined), new Promise((r) => (timer = setTimeout(r, 3000)))]);
+          clearTimeout(timer);
+        }
         try {
           await deps.api.logout();
         } catch {

@@ -5,6 +5,7 @@ import { fixtureCase } from '@/features/export/preview/fixtures';
 import { saveCase } from '@/features/cases/repo';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { FakeTeamServer, recordingApi, type RecordedCall } from './fakeServer';
+import { ensureDeviceLock, loadDeviceLock, registerDevice, setLockStoreForTests, type DeviceLock } from './device';
 import { forgetImportedKeys } from './keys';
 import { resetEngineForTests, whenEngineIdle } from './lead/engine';
 import type { ImageTools } from './lead/publish';
@@ -44,6 +45,8 @@ export interface Person extends Author {
   /** What this person's engine and sharing use (pass it to `syncNow`). */
   deps: ShareDeps;
   chargeCalls: Array<{ id: string; force?: boolean }>;
+  /** This device's lock once it was enrolled (`World.enroll`). */
+  lock?: DeviceLock;
 }
 
 export class World {
@@ -59,6 +62,7 @@ export class World {
       vi.stubGlobal('localStorage', { getItem: (k: string) => rows.get(k) ?? null, setItem: (k: string, v: string) => void rows.set(k, String(v)), removeItem: (k: string) => void rows.delete(k), clear: () => rows.clear() });
     }
     forgetImportedKeys();
+    setLockStoreForTests(null);
     resetEngineForTests();
   }
 
@@ -88,11 +92,27 @@ export class World {
   /** Be this person (their on-device database is the open one) while `fn` runs, and let the engine finish whatever it started. */
   async as<T>(p: Person, fn: () => Promise<T>): Promise<T> {
     await openUserDb(p.dbId);
+    // A lock made earlier on this device is known again at once (the app reads it back at its start).
+    await loadDeviceLock();
     try {
       return await fn();
     } finally {
       await whenEngineIdle();
     }
+  }
+
+  /**
+   * Give this person's device its lock and tell the server about it (what the app does at start): from now on its requests name the device. Returns the lock.
+   * The key pair is a real RSA-OAEP one (Node's Web Crypto), kept in this device's own database like the app keeps it.
+   */
+  async enroll(p: Person): Promise<DeviceLock> {
+    return this.as(p, async () => {
+      const lock = await ensureDeviceLock();
+      if (!lock) throw new Error('no_device_lock');
+      await registerDevice(p.deps.api);
+      p.lock = lock;
+      return lock;
+    });
   }
 
   async cleanup(): Promise<void> {

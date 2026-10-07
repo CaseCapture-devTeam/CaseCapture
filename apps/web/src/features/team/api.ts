@@ -1,10 +1,15 @@
 import {
   TEAM_BYTES_CONTENT_TYPE,
   TEAM_CASE_ID_RE,
+  TEAM_DEVICE_HEADER,
+  TEAM_DEVICE_ID_RE,
   TEAM_ERROR,
   TEAM_IF_MATCH_HEADER,
+  teamDevicePublicSchema,
   type AcceptTeamInviteResponse,
   type AddTeamBlobResponse,
+  type AddTeamMemberBody,
+  type AddTeamMemberResponse,
   type AppendTeamEntryBody,
   type AppendTeamEntryResponse,
   type CreateTeamCaseBody,
@@ -21,17 +26,27 @@ import {
   type PatchTeamMemberResponse,
   type PublicTeamInviteResponse,
   type PutTeamBodyResponse,
+  type PutTeamBoxesBody,
+  type PutTeamBoxesResponse,
+  type PutTeamDeviceBody,
+  type TeamBoxIn,
   type TeamCaseDto,
+  type TeamDevicePublic,
   type TeamInviteDto,
   type TeamMemberDto,
 } from '@casecapture/shared';
 import { ApiError, authedCall, authedFile, authedResponse, isApiError, toApiError } from '@/features/auth/api';
+import { currentDeviceId } from './device';
 
 /**
  * The team-case calls of the server (`/v1/team-cases...`, `/v1/team-invites/...`, `/v1/public/team-invite/:id`), one function per route of the design.
  *
  * Only CIPHERTEXT goes through here: bodies and photos as raw bytes, journal entries, teasers and stage grants as base64url text. No function takes a key,
  * a name, a title or any other readable word about a case or a patient (the shape of this interface is itself the proof: there is nowhere to put one).
+ *
+ * A device that has a lock names itself in the `X-Team-Device` header of every team-case request (an id the device made for itself, never a secret), so the
+ * answer can carry the case key locked for it. The device calls (`putDevice`, `deleteDevice`, `dentistDevices`) carry only public keys and ids; `addMember` and
+ * `putBoxes` carry boxes (the case key locked for one device: ciphertext only the target device can open).
  *
  * `TeamApi` is an interface so the tests can swap in `FakeTeamServer` (`fakeServer.ts`), which enforces the same rules. Failures are the usual `ApiError`
  * (`status`, `code`, `fields`); `0` / `offline` means the network could not be reached.
@@ -75,6 +90,16 @@ export interface TeamApi {
   removeMember(id: string, userId: string | 'me'): Promise<void>;
   /** Route 17 (public, no sign-in): what an invitee may see before signing up, or null for an unknown / dead invite. */
   publicInvite(inviteId: string): Promise<PublicTeamInviteResponse | null>;
+  /** Device 1: register (or refresh) this device's lock: its id and PUBLIC key. */
+  putDevice(body: PutTeamDeviceBody): Promise<void>;
+  /** Device 2: forget one of my devices (its boxes go too). Idempotent. */
+  deleteDevice(deviceId: string): Promise<void>;
+  /** Device 3: the locks (public keys) of a dentist who can be added to a case: none for an unknown or inactive dentist. */
+  dentistDevices(userId: string): Promise<TeamDevicePublic[]>;
+  /** Route 18 (lead): add a dentist picked by name, at once, with the case key locked for each of their devices. */
+  addMember(id: string, body: AddTeamMemberBody): Promise<TeamMemberDto>;
+  /** Route 19 (lead, or a member for their OWN devices): store boxes for devices that still wait for one. Resolves how many were stored. */
+  putBoxes(id: string, boxes: TeamBoxIn[]): Promise<number>;
 }
 
 const gone = (): ApiError => new ApiError(404, TEAM_ERROR.caseGone);
@@ -94,6 +119,30 @@ const member = (userId: string): string => {
   return userId;
 };
 
+/** The header that names this device (nothing when the device has no lock yet). */
+const deviceHeader = (): Record<string, string> => {
+  const id = currentDeviceId();
+  return id ? { [TEAM_DEVICE_HEADER]: id } : {};
+};
+const withDevice = (extra: Record<string, string> = {}): Record<string, string> | undefined => {
+  const all = { ...extra, ...deviceHeader() };
+  return Object.keys(all).length ? all : undefined;
+};
+/** A JSON team call: the device header goes along only when there is one (the call is otherwise exactly as before). */
+const call = <T>(method: string, path: string, body?: unknown): Promise<T> => {
+  const h = deviceHeader();
+  return Object.keys(h).length ? authedCall<T>(method, path, body, h) : authedCall<T>(method, path, body);
+};
+
+const deviceId = (id: string): string => {
+  if (!TEAM_DEVICE_ID_RE.test(id)) throw new ApiError(422, 'validation_failed');
+  return id;
+};
+const dentist = (userId: string): string => {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(userId)) throw new ApiError(404, TEAM_ERROR.memberNotDentist);
+  return userId;
+};
+
 const asBlob = (bytes: Uint8Array): Blob => new Blob([bytes as BlobPart], { type: TEAM_BYTES_CONTENT_TYPE });
 const etag = (rev: number): string => `"${rev}"`;
 const parseEtag = (v: string | null): number => {
@@ -107,54 +156,56 @@ async function bytesOf(res: Response): Promise<Uint8Array> {
 }
 
 export const teamApi: TeamApi = {
-  list: () => authedCall<ListTeamCasesResponse>('GET', '/team-cases'),
+  list: () => call<ListTeamCasesResponse>('GET', '/team-cases'),
 
-  create: async (body) => (await authedCall<CreateTeamCaseResponse>('POST', '/team-cases', body)).case,
+  create: async (body) => (await call<CreateTeamCaseResponse>('POST', '/team-cases', body)).case,
 
-  open: (id, after) => authedCall<OpenTeamCaseResponse>('GET', `/team-cases/${caseId(id)}${after > 0 ? `?after=${Math.floor(after)}` : ''}`),
+  open: (id, after) => call<OpenTeamCaseResponse>('GET', `/team-cases/${caseId(id)}${after > 0 ? `?after=${Math.floor(after)}` : ''}`),
 
   async getBody(id, haveRev) {
-    const res = await authedResponse('GET', `/team-cases/${caseId(id)}/body`, { accept: '*/*', ...(haveRev ? { headers: { 'If-None-Match': etag(haveRev) } } : {}) });
+    const headers = withDevice(haveRev ? { 'If-None-Match': etag(haveRev) } : {});
+    const res = await authedResponse('GET', `/team-cases/${caseId(id)}/body`, { accept: '*/*', ...(headers ? { headers } : {}) });
     if (res.status === 304) return { status: 'not_modified' };
     if (!res.ok) throw await toApiError(res);
     return { status: 'ok', bytes: await bytesOf(res), rev: parseEtag(res.headers.get('ETag')) };
   },
 
-  putBody: (id, bytes, ifMatchRev) => authedFile<PutTeamBodyResponse>('PUT', `/team-cases/${caseId(id)}/body`, asBlob(bytes), TEAM_BYTES_CONTENT_TYPE, { [TEAM_IF_MATCH_HEADER]: etag(ifMatchRev) }),
+  putBody: (id, bytes, ifMatchRev) => authedFile<PutTeamBodyResponse>('PUT', `/team-cases/${caseId(id)}/body`, asBlob(bytes), TEAM_BYTES_CONTENT_TYPE, withDevice({ [TEAM_IF_MATCH_HEADER]: etag(ifMatchRev) })),
 
-  patch: async (id, body) => (await authedCall<PatchTeamCaseResponse>('PATCH', `/team-cases/${caseId(id)}`, body)).case,
+  patch: async (id, body) => (await call<PatchTeamCaseResponse>('PATCH', `/team-cases/${caseId(id)}`, body)).case,
 
   async remove(id) {
-    await authedCall<unknown>('DELETE', `/team-cases/${caseId(id)}`);
+    await call<unknown>('DELETE', `/team-cases/${caseId(id)}`);
   },
 
-  addBlob: (id, bytes) => authedFile<AddTeamBlobResponse>('POST', `/team-cases/${caseId(id)}/blobs`, asBlob(bytes), TEAM_BYTES_CONTENT_TYPE),
+  addBlob: (id, bytes) => authedFile<AddTeamBlobResponse>('POST', `/team-cases/${caseId(id)}/blobs`, asBlob(bytes), TEAM_BYTES_CONTENT_TYPE, withDevice()),
 
   async getBlob(id, blobId) {
-    const res = await authedResponse('GET', `/team-cases/${caseId(id)}/blobs/${caseId(blobId)}`, { accept: '*/*' });
+    const headers = withDevice();
+    const res = await authedResponse('GET', `/team-cases/${caseId(id)}/blobs/${caseId(blobId)}`, { accept: '*/*', ...(headers ? { headers } : {}) });
     if (!res.ok) throw await toApiError(res);
     return bytesOf(res);
   },
 
   async deleteBlobs(id, ids) {
     const body: DeleteTeamBlobsBody = { ids };
-    return (await authedCall<DeleteTeamBlobsResponse>('POST', `/team-cases/${caseId(id)}/blobs/delete`, body)).deleted;
+    return (await call<DeleteTeamBlobsResponse>('POST', `/team-cases/${caseId(id)}/blobs/delete`, body)).deleted;
   },
 
-  appendEntry: (id, body) => authedCall<AppendTeamEntryResponse>('POST', `/team-cases/${caseId(id)}/entries`, body),
+  appendEntry: (id, body) => call<AppendTeamEntryResponse>('POST', `/team-cases/${caseId(id)}/entries`, body),
 
-  createInvite: async (id, body) => (await authedCall<CreateTeamInviteResponse>('POST', `/team-cases/${caseId(id)}/invites`, body)).invite,
+  createInvite: async (id, body) => (await call<CreateTeamInviteResponse>('POST', `/team-cases/${caseId(id)}/invites`, body)).invite,
 
   async revokeInvite(id, invite) {
-    await authedCall<unknown>('DELETE', `/team-cases/${caseId(id)}/invites/${inviteId(invite)}`);
+    await call<unknown>('DELETE', `/team-cases/${caseId(id)}/invites/${inviteId(invite)}`);
   },
 
-  acceptInvite: (invite) => authedCall<AcceptTeamInviteResponse>('POST', `/team-invites/${inviteId(invite)}/accept`),
+  acceptInvite: (invite) => call<AcceptTeamInviteResponse>('POST', `/team-invites/${inviteId(invite)}/accept`),
 
-  patchMember: async (id, userId, body) => (await authedCall<PatchTeamMemberResponse>('PATCH', `/team-cases/${caseId(id)}/members/${member(userId)}`, body)).member,
+  patchMember: async (id, userId, body) => (await call<PatchTeamMemberResponse>('PATCH', `/team-cases/${caseId(id)}/members/${member(userId)}`, body)).member,
 
   async removeMember(id, userId) {
-    await authedCall<unknown>('DELETE', `/team-cases/${caseId(id)}/members/${member(userId)}`);
+    await call<unknown>('DELETE', `/team-cases/${caseId(id)}/members/${member(userId)}`);
   },
 
   async publicInvite(invite) {
@@ -169,6 +220,34 @@ export const teamApi: TeamApi = {
     if (res.status === 404) return null;
     if (!res.ok) throw await toApiError(res);
     return (await res.json()) as PublicTeamInviteResponse;
+  },
+
+  async putDevice(body) {
+    deviceId(body.deviceId);
+    await authedCall<unknown>('PUT', '/me/team-device', body);
+  },
+
+  async deleteDevice(id) {
+    await authedCall<unknown>('DELETE', `/me/team-device/${deviceId(id)}`);
+  },
+
+  async dentistDevices(userId) {
+    const raw = await authedCall<{ devices?: unknown }>('GET', `/dentists/${dentist(userId)}/team-devices`);
+    // What the server says about another dentist is read as untrusted input: anything that is not a device is left out.
+    const list = Array.isArray(raw?.devices) ? raw.devices : [];
+    return list.flatMap((d) => {
+      const ok = teamDevicePublicSchema.safeParse(d);
+      return ok.success ? [ok.data] : [];
+    });
+  },
+
+  async addMember(id, body) {
+    return (await call<AddTeamMemberResponse>('POST', `/team-cases/${caseId(id)}/members`, body)).member;
+  },
+
+  async putBoxes(id, boxes) {
+    const body: PutTeamBoxesBody = { boxes };
+    return (await call<PutTeamBoxesResponse>('PUT', `/team-cases/${caseId(id)}/boxes`, body)).stored;
   },
 };
 

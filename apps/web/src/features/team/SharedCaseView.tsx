@@ -197,11 +197,12 @@ function Team({ members, viewerId }: { members: readonly TeamMember[]; viewerId:
  * open, so they are told where the case is and can stop sharing it from here. The role comes from the list (a locked case has no body to read it from).
  */
 function LockedCase({ id }: { id: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const nav = useNavigate();
   const { state } = useSharedList();
   if (state.kind === 'loading') return <div role="status" aria-busy aria-label={t('common.loading')} className="mt-4 h-40 animate-pulse rounded-[var(--radius)] bg-surface-2 motion-reduce:animate-none" />;
-  const mine = state.kind === 'ready' && state.data.find((x) => x.id === id)?.role === 'lead';
+  const row = state.kind === 'ready' ? state.data.find((x) => x.id === id) : undefined;
+  const mine = row?.role === 'lead';
   if (mine)
     return (
       <EmptyState
@@ -211,7 +212,19 @@ function LockedCase({ id }: { id: string }) {
         action={<StopRemoteButton teamCaseId={id} onStopped={() => nav('/cases/shared')} />}
       />
     );
-  return <EmptyState icon={<KeyRound className="size-7" aria-hidden />} title={t('team.list.lockedBody')} body={t('team.list.lockedHow', { name: t('team.view.theLead') })} />;
+  const lead = row ? drName(row.lead.name, i18n.language) || row.lead.name : t('team.view.theLead');
+  return (
+    <EmptyState
+      icon={<KeyRound className="size-7" aria-hidden />}
+      title={t('team.list.lockedTitle', { name: lead })}
+      body={
+        <>
+          <span className="block">{t('team.list.almostBody', { name: lead })}</span>
+          <span className="mt-2 block text-[13px] text-ink-3">{t('team.list.almostLink')}</span>
+        </>
+      }
+    />
+  );
 }
 
 /**

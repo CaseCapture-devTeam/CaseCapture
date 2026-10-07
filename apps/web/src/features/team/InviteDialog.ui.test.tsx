@@ -11,6 +11,9 @@ vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/o
 const clip = vi.hoisted(() => ({ copy: vi.fn(async (_t: string) => true) }));
 vi.mock('@/features/export/deliver', async (orig) => ({ ...(await orig<typeof import('@/features/export/deliver')>()), copyText: clip.copy }));
 
+const colleagues = vi.hoisted(() => ({ searchDentists: vi.fn(), sendStageNotice: vi.fn() }));
+vi.mock('@/features/specialist/api', () => colleagues);
+
 import { InviteDialog } from './InviteDialog';
 import { TeamShareError } from './lead/share';
 import { nudgeTeam } from './cache';
@@ -18,7 +21,7 @@ import { NAME_MARKER } from './teamHarness';
 import { flush, harness, setLanguage, wrapStore } from './testKit';
 import { leadWorld, sharedWorld, signInAs } from './uiWorld';
 import { setTeamStore } from './useTeam';
-import type { TeamStore } from './store';
+import { TeamInviteError, type TeamStore } from './store';
 import type { World } from './teamHarness';
 
 const h = harness();
@@ -32,6 +35,17 @@ const open = async (c: CaseRecord, props: Partial<React.ComponentProps<typeof In
 };
 const sw = (id: string) => h.q(`#${id}`) as HTMLButtonElement;
 const settle = (ms = 250) => flush(ms);
+const linkWay = () => h.q('[data-testid="team-link-way"]') as HTMLDetailsElement;
+/** Open the folded "Not on CaseCapture yet? Send a link" part, the way a tap on its title does. */
+const openLinkWay = async () => {
+  if (!linkWay().open) await h.click(linkWay().querySelector('summary'));
+};
+const NOUR = { id: '', name: 'Dr. Nour', specialty: 'ortho', governorate: 'cairo' };
+/** Type a name in the dentist search and wait for the answer. */
+const find = async (word: string) => {
+  await h.type(h.q('[data-testid="team-find"]'), word);
+  await flush(450);
+};
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -42,6 +56,8 @@ beforeEach(async () => {
   mocks.confirm.mockReset();
   mocks.confirm.mockImplementation(async () => true);
   clip.copy.mockClear();
+  colleagues.searchDentists.mockReset();
+  colleagues.searchDentists.mockResolvedValue([]);
 });
 afterEach(async () => {
   await h.unmount();
@@ -242,6 +258,7 @@ describe('a shared case: the hub', () => {
     w = world.w;
     await open((await db.cases.get(world.c.id))!);
     await settle();
+    await openLinkWay();
     await h.click(h.q('[data-testid="team-create-link"]'));
     await settle(100);
     const url = (h.q('[data-testid="team-invite-url"]') as HTMLInputElement).value;
@@ -281,20 +298,27 @@ describe('a shared case: the hub', () => {
     expect(spy.mock.calls[1]![1]).toMatchObject({ role: 'viewer', stageIds: [] });
   });
 
-  it('opened for one colleague (from the Specialist field) it ticks their stage and makes a link for their account only', async () => {
+  it('opened for one colleague (from the Specialist field) that dentist is picked at once with their stage ticked, and Invite adds them: no link, no bound-link card', async () => {
     const world = await sharedWorld();
     w = world.w;
-    const spy = vi.fn(world.lead.store.invite.bind(world.lead.store));
-    setTeamStore(wrapStore(world.lead.store, { invite: spy }));
-    await open((await db.cases.get(world.c.id))!, { forUser: { userId: world.col.userId, name: 'Dr. Colleague' }, stageId: 'p:2' });
+    const nour = world.w.person('Dr. Nour', 'ortho');
+    const spy = vi.fn(world.lead.store.inviteDentist.bind(world.lead.store));
+    const link = vi.fn();
+    setTeamStore(wrapStore(world.lead.store, { inviteDentist: spy, invite: link }));
+    await open((await db.cases.get(world.c.id))!, { forUser: { userId: nour.userId, name: 'Dr. Nour' }, stageId: 'p:2' });
     await settle();
-    expect(h.q('[data-testid="team-for-user"]')!.textContent).toContain('This link is only for Dr. Colleague');
-    const ticked = h.all('[data-testid="team-invite-form"] fieldset input[type="checkbox"]').filter((b) => (b as HTMLInputElement).checked);
+    expect(h.q('[data-testid="team-picked"]')!.textContent).toContain('Dr. Nour');
+    expect(h.q('[data-testid="team-for-user"]')).toBeNull();
+    expect(text()).not.toContain('This link is only for');
+    expect(text()).not.toContain('Make it a link for anyone');
+    const ticked = h.all('[data-testid="team-add"] fieldset input[type="checkbox"]').filter((b) => (b as HTMLInputElement).checked);
     expect(ticked).toHaveLength(1);
-    await h.click(h.q('[data-testid="team-create-link"]'));
-    await settle(100);
-    expect(spy.mock.calls[0]![1]).toMatchObject({ role: 'contributor', stageIds: ['p:2'], forUser: { userId: world.col.userId } });
-    expect(world.w.server.notices.some((n) => n.type === 'shared_invited')).toBe(true);
+    await h.click(h.q('[data-testid="team-add-dentist"]'));
+    await settle(150);
+    expect(spy.mock.calls[0]![1]).toEqual({ userId: nour.userId, name: 'Dr. Nour', role: 'contributor', stageIds: ['p:2'] });
+    expect(link).not.toHaveBeenCalled();
+    expect(world.w.server.notices.some((n) => n.type === 'shared_invited' && n.to === nour.userId)).toBe(true);
+    expect(world.w.server.peek(world.teamCaseId)!.members.some((m) => m.userId === nour.userId && m.removedAt === null)).toBe(true);
   });
 
   it('lists the links waiting (what they give, when they end) and Revoke takes one away', async () => {
@@ -415,13 +439,212 @@ describe('a shared case: the hub', () => {
     await open((await db.cases.get(world.c.id))!);
     await settle();
     const headings = h.all('[role="dialog"] h3').map((e) => e.textContent);
-    expect(headings).toEqual(expect.arrayContaining(['Invite a colleague', 'Links waiting to be used', 'Colleagues on this case', 'What colleagues may do', 'Good to know', 'Stop sharing']));
+    expect(headings).toEqual(expect.arrayContaining(['Invite a dentist on CaseCapture', 'Links waiting to be used', 'Colleagues on this case', 'What colleagues may do', 'Good to know', 'Stop sharing']));
     for (const el of h.all('[role="dialog"] select, [role="dialog"] [role="switch"]')) {
       const name = el.getAttribute('aria-label') ?? el.closest('label')?.textContent ?? '';
       expect(name.trim().length).toBeGreaterThan(0);
     }
     const nameOf = (b: HTMLElement) => (b.getAttribute('aria-label') ?? (b.textContent || (b.id ? (document.querySelector(`label[for="${b.id}"]`)?.textContent ?? '') : ''))).trim();
     expect(h.all('[role="dialog"] button').filter((b) => nameOf(b).length === 0)).toHaveLength(0);
+  });
+});
+
+describe('inviting a dentist inside the app', () => {
+  const hub = async () => {
+    const world = await sharedWorld();
+    w = world.w;
+    const nour = world.w.person('Dr. Nour', 'ortho');
+    colleagues.searchDentists.mockResolvedValue([{ ...NOUR, id: nour.userId }]);
+    return { world, nour };
+  };
+
+  it('is the first way: a search box under the title, and the link way is folded away under a quiet line', async () => {
+    const { world } = await hub();
+    await open((await db.cases.get(world.c.id))!);
+    await settle();
+    const form = h.q('[data-testid="team-invite-form"]')!;
+    expect(form.querySelector('h3')!.textContent).toBe('Invite a dentist on CaseCapture');
+    expect(h.q('[data-testid="team-find"]')!.getAttribute('role')).toBe('combobox');
+    expect(form.textContent).toContain('Find a dentist by name');
+    expect(form.textContent).toContain('Type at least 2 letters of their name.');
+    expect(linkWay().open).toBe(false);
+    expect(linkWay().querySelector('summary')!.textContent).toBe('Not on CaseCapture yet? Send a link');
+    // The title comes before the link way.
+    expect(form.innerHTML.indexOf('team-find')).toBeLessThan(form.innerHTML.indexOf('team-link-way'));
+  });
+
+  it('search, pick, choose what they can do and the stages, Invite: they are added, a toast says so, and they show in the list', async () => {
+    const { world, nour } = await hub();
+    const spy = vi.fn(world.lead.store.inviteDentist.bind(world.lead.store));
+    setTeamStore(wrapStore(world.lead.store, { inviteDentist: spy }));
+    await open((await db.cases.get(world.c.id))!);
+    await settle();
+    await find('No');
+    expect(colleagues.searchDentists).toHaveBeenCalledWith('No');
+    const row = h.q(`[data-dentist="${nour.userId}"]`)!;
+    expect(row.textContent).toContain('Dr. Nour');
+    expect(row.textContent).toContain('Orthodontics');
+    expect(row.textContent).toContain('On CaseCapture');
+    expect(h.q('[data-testid="team-find-say"]')!.textContent).toBe('1 dentist found');
+    await h.click(row);
+    // Picked: a chip with a way back, the role and stages, the Invite button.
+    expect(h.q('[data-testid="team-picked"]')!.textContent).toContain('Dr. Nour');
+    expect(h.q('[data-testid="team-find"]')).toBeNull();
+    const boxes = h.all('[data-testid="team-add"] fieldset input[type="checkbox"]');
+    await h.click(boxes[1]!);
+    await h.click(h.q('[data-testid="team-add-dentist"]'));
+    await settle(200);
+    expect(spy.mock.calls[0]![1]).toEqual({ userId: nour.userId, name: 'Dr. Nour', role: 'contributor', stageIds: ['p:1'] });
+    expect(mocks.toast).toHaveBeenCalledWith('Dr. Nour was added. They get a notification.', { tone: 'ok' });
+    // The form is ready for the next one and the people list shows them, waiting for their device (they have none yet).
+    expect(h.q('[data-testid="team-find"]')).not.toBeNull();
+    const member = h.q(`[data-member="${nour.userId}"]`)!;
+    expect(member.textContent).toContain('Dr. Nour');
+    expect(member.textContent).toContain('Waiting for their device');
+    expect(member.textContent).toContain('The case opens on their device by itself the next time yours is online.');
+    // No link was made.
+    expect(world.lead.calls.some((x) => x.method === 'createInvite' && x.args[1] && JSON.stringify(x.args[1]).includes(nour.userId))).toBe(false);
+  });
+
+  it('"Can only view" gives no stages', async () => {
+    const { world, nour } = await hub();
+    const spy = vi.fn(world.lead.store.inviteDentist.bind(world.lead.store));
+    setTeamStore(wrapStore(world.lead.store, { inviteDentist: spy }));
+    await open((await db.cases.get(world.c.id))!);
+    await settle();
+    await find('No');
+    await h.click(h.q(`[data-dentist="${nour.userId}"]`));
+    await h.click(h.q('[data-testid="team-add"] [role="radiogroup"] button:last-child'));
+    expect(h.all('[data-testid="team-add"] fieldset')).toHaveLength(0);
+    await h.click(h.q('[data-testid="team-add-dentist"]'));
+    await settle(200);
+    expect(spy.mock.calls[0]![1]).toEqual({ userId: nour.userId, name: 'Dr. Nour', role: 'viewer', stageIds: [] });
+  });
+
+  it('the picked dentist can be taken back, and the search starts again', async () => {
+    const { world, nour } = await hub();
+    await open((await db.cases.get(world.c.id))!);
+    await settle();
+    await find('No');
+    await h.click(h.q(`[data-dentist="${nour.userId}"]`));
+    await h.click(h.btn('Choose someone else'));
+    expect(h.q('[data-testid="team-picked"]')).toBeNull();
+    expect(h.q('[data-testid="team-find"]')).not.toBeNull();
+  });
+
+  it('a keyboard picks a dentist: arrows move, Enter chooses, and nothing is submitted', async () => {
+    const { world, nour } = await hub();
+    await open((await db.cases.get(world.c.id))!);
+    await settle();
+    await find('No');
+    const input = h.q('[data-testid="team-find"]') as HTMLInputElement;
+    await act(async () => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+    expect(input.getAttribute('aria-activedescendant')).toContain('opt-0');
+    await act(async () => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(h.q('[data-testid="team-picked"]')!.textContent).toContain(NOUR.name);
+    void nour;
+  });
+
+  it('says plainly when nobody is found, when it is offline and when the search failed; fewer than 2 letters ask nothing', async () => {
+    const { world } = await hub();
+    await open((await db.cases.get(world.c.id))!);
+    await settle();
+    await find('N');
+    expect(colleagues.searchDentists).not.toHaveBeenCalled();
+    colleagues.searchDentists.mockResolvedValueOnce([]);
+    await find('Zz');
+    expect(h.q('[data-testid="team-find-say"]')!.textContent).toBe('No dentist with that name is on CaseCapture yet. You can send them a link below.');
+    expect(h.q('[data-testid="team-find-list"]')).toBeNull();
+    colleagues.searchDentists.mockRejectedValueOnce(new Error('x'));
+    await find('Zzz');
+    expect(h.q('[data-testid="team-find-say"]')!.textContent).toBe('The search did not work just now. Try again in a moment.');
+    signInAs(world.lead, false);
+    await find('Zzzz');
+    expect(h.q('[data-testid="team-find-say"]')!.textContent).toBe('You are offline. Connect to the internet to find a dentist.');
+  });
+
+  it.each([
+    ['exists', 'Dr. Nour is already on this case.'],
+    ['not_dentist', 'Dr. Nour cannot be invited here. Try the link below instead.'],
+    ['full', 'This case already has the most colleagues it can have.'],
+    ['offline', 'No connection. Connect to the internet and try again.'],
+    ['error', 'The invitation could not be sent just now. Please try again.'],
+  ] as const)('says it in plain words when adding fails: %s', async (why, words) => {
+    const { world, nour } = await hub();
+    setTeamStore(
+      wrapStore(world.lead.store, {
+        inviteDentist: async () => {
+          throw new TeamInviteError(why);
+        },
+      }),
+    );
+    await open((await db.cases.get(world.c.id))!);
+    await settle();
+    await find('No');
+    await h.click(h.q(`[data-dentist="${nour.userId}"]`));
+    await h.click(h.q('[data-testid="team-add-dentist"]'));
+    await settle(100);
+    const box = h.q('[data-testid="team-add-problem"]')!;
+    expect(box.getAttribute('role')).toBe('alert');
+    expect(box.textContent).toContain(words);
+    // Try again only where trying again can help; the dentist stays picked.
+    expect(!!h.btn('Try again')).toBe(why === 'offline' || why === 'error');
+    expect(h.q('[data-testid="team-picked"]')).not.toBeNull();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it('the link way is folded until it is tapped, and then still makes a link that works once (role, stages, Copy, WhatsApp)', async () => {
+    const { world } = await hub();
+    const spy = vi.fn(world.lead.store.invite.bind(world.lead.store));
+    setTeamStore(wrapStore(world.lead.store, { invite: spy }));
+    await open((await db.cases.get(world.c.id))!);
+    await settle();
+    expect(linkWay().open).toBe(false);
+    await openLinkWay();
+    expect(linkWay().open).toBe(true);
+    const boxes = h.all('[data-testid="team-link-way"] fieldset input[type="checkbox"]');
+    await h.click(boxes[1]!);
+    await h.click(h.q('[data-testid="team-create-link"]'));
+    await settle(100);
+    expect(spy.mock.calls[0]![1]).toEqual({ role: 'contributor', stageIds: ['p:1'] });
+    expect((h.q('[data-testid="team-invite-url"]') as HTMLInputElement).value).toMatch(/\/j\/[A-Za-z0-9_-]{16}#k=[A-Za-z0-9_-]{43}$/);
+    expect(h.q('[data-testid="team-whatsapp"]')).not.toBeNull();
+    // Nobody was added by the link flow.
+    expect(world.w.server.peek(world.teamCaseId)!.members).toHaveLength(1);
+  });
+
+  it('a member who has no device yet shows a quiet "waiting" chip; one whose key is ready does not; an unknown state shows nothing', async () => {
+    const world = await sharedWorld();
+    w = world.w;
+    const people = [
+      { userId: 'a', name: 'Dr. Waiting', role: 'viewer' as const, joinedAt: 1, keyReady: false },
+      { userId: 'b', name: 'Dr. Ready', role: 'viewer' as const, joinedAt: 1, keyReady: true },
+      { userId: 'c', name: 'Dr. Unknown', role: 'viewer' as const, joinedAt: 1 },
+    ];
+    setTeamStore(wrapStore(world.lead.store, { listMembers: async () => people }));
+    await open((await db.cases.get(world.c.id))!);
+    await settle();
+    expect(h.all('[data-testid="team-waiting-device"]')).toHaveLength(1);
+    expect(h.q('[data-member="a"] [data-testid="team-waiting-device"]')!.textContent).toBe('Waiting for their deviceThe case opens on their device by itself the next time yours is online.');
+    expect(h.q('[data-member="b"] [data-testid="team-waiting-device"]')).toBeNull();
+    expect(h.q('[data-member="c"] [data-testid="team-waiting-device"]')).toBeNull();
+  });
+
+  it('reads in Arabic with no raw keys', async () => {
+    await setLanguage('ar');
+    const { world, nour } = await hub();
+    await open((await db.cases.get(world.c.id))!);
+    await settle();
+    expect(h.q('[data-testid="team-invite-form"] h3')!.textContent).toBe('ادعُ طبيب أسنان على CaseCapture');
+    expect(linkWay().querySelector('summary')!.textContent).toBe('ليس على CaseCapture بعد؟ أرسل رابطًا');
+    await find('No');
+    await h.click(h.q(`[data-dentist="${nour.userId}"]`));
+    expect(h.btn('دعوة')).toBeDefined();
+    await h.click(h.q('[data-testid="team-add-dentist"]'));
+    await settle(200);
+    expect(mocks.toast).toHaveBeenCalledWith('تمت إضافة Dr. Nour، وسيصله إشعار.', { tone: 'ok' });
+    expect(h.q(`[data-member="${nour.userId}"]`)!.textContent).toContain('بانتظار جهازه');
+    expect(text()).not.toMatch(/\{\{|team\./);
   });
 });
 

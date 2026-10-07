@@ -9,8 +9,10 @@ import { listPhotos } from '@/features/cases/repo';
 import { db } from '@/storage/db';
 import { teamApi, isGone, isOffline, type TeamApi } from '../api';
 import { bodyHash, parseSharedBody, type BodyPhoto, type SharedBody } from '../body';
+import { fillBoxes } from '../boxes';
 import { getCaseRow, nudgeTeam, patchCaseRow, wipeTeamCase } from '../cache';
 import { openBytes, openJson } from '../crypto';
+import { currentDeviceId, registerDevice } from '../device';
 import { importTeamKey } from '../keys';
 import { flushOutbox } from '../outbox';
 import { pullCase, rosterView, type StampedRow } from '../pull';
@@ -21,7 +23,8 @@ import { candidateBody, planPhotos, publishBody, realImageTools, type ImageTools
 /**
  * The lead's engine: keeps the shared copy of every case the dentist shares in step with the REAL case, and the real case in step with what colleagues
  * did. One pass per case, under a Web Lock (so two tabs never run the same pass), in this order:
- *   1. pull the entries after what this device absorbed (a 404 = sharing ended elsewhere: `c.team` is cleared, `c.teamCharge` stays);
+ *   1. pull the entries after what this device absorbed (a 404 = sharing ended elsewhere: `c.team` is cleared, `c.teamCharge` stays), and lock the case key for
+ *      the devices of colleagues (and of the lead) that wait for it (`needsBoxes` of the open answer, one attempt, never a loop: see boxes.ts);
  *   2. when the server's body revision is not the one this device last published or saw, read that body and take the FLOOR = the larger of what this
  *      device absorbed and what that body already folded in, so a second lead device never replays what the first one absorbed;
  *   3. absorb the rows above the floor into the case (ticks on a colleague's own stages, accepted suggestions, colleagues' pictures);
@@ -159,6 +162,9 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
     if (isOffline(e)) return done('waiting');
     throw e;
   }
+
+  // The devices that wait for the case key (a colleague added by name, or another device of the lead) get their box now.
+  await fillBoxes(deps.api, teamId, c0.team.key, pulled.needsBoxes, { userId: useSession.getState().user?.id ?? '', isLead: pulled.role === 'lead' });
 
   // 2. Did another lead device publish since this one did?
   let remote: SharedBody | null = null;
@@ -346,6 +352,11 @@ let active: { deps: EngineDeps; userId: string } | null = null;
 async function runAll(): Promise<void> {
   const a = active;
   if (!a || !teamsEnabled()) return;
+  // This device's lock is told to the server (once per start; a refusal waits for the next trigger), so a dentist who adds this person finds it.
+  const hadLock = currentDeviceId();
+  await registerDevice(a.deps.api).catch(() => undefined);
+  // From now on every request names this device: screens that listed before this look again, so a box the server holds for it opens the case at once.
+  if (!hadLock && currentDeviceId()) nudgeTeam();
   try {
     const flushed = await flushOutbox(a.deps.api);
     if (flushed.sent || flushed.gone.length || flushed.dropped.length) nudgeTeam();

@@ -231,15 +231,15 @@ async function authedRaw(method: string, path: string, opts: { body?: unknown; f
   return res;
 }
 
-async function authed<T>(method: string, path: string, body?: unknown): Promise<T> {
-  return parse<T>(await authedRaw(method, path, { body }));
+async function authed<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+  return parse<T>(await authedRaw(method, path, { body, ...(headers ? { headers } : {}) }));
 }
 
 /* Building blocks for the other API clients (billing, admin): same pass handling and same errors. */
 
 /** JSON call that needs no sign-in. */
 export const publicCall = call;
-/** JSON call with the access pass (one shared silent refresh + one retry on a 401). */
+/** JSON call with the access pass (one shared silent refresh + one retry on a 401). Optional extra request headers as the 4th argument. */
 export const authedCall = authed;
 /** Multipart upload with the access pass. */
 export async function authedForm<T>(method: string, path: string, form: FormData): Promise<T> {

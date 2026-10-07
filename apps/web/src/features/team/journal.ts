@@ -27,6 +27,8 @@ export interface TeamMember {
   joinedAt: number;
   /** The stages this contributor owns: only they (and the lead) may tick the steps of those stages. */
   stageIds?: string[];
+  /** False while none of the member's devices holds the case key yet (they were added by name and no device of theirs has come online); missing = unknown. */
+  keyReady?: boolean;
 }
 
 export interface Author {

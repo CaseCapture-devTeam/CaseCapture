@@ -25,8 +25,9 @@ const DAY = 86_400_000;
 const endsSoon = (endsAt: number | null, now: number): boolean => endsAt !== null && endsAt - now <= 30 * DAY;
 
 /**
- * A case this device has no key for: the colleague joined it on another device (or has not opened the invite link here), or the lead shared it from another
- * device. Not a link: it says what to do (the lead's version also lets them stop sharing it, as nothing else on this device can).
+ * A case this device has no key for yet. A colleague who was added by name sees "almost ready": the case opens here by itself when a device that holds it is
+ * next online (and the invite link, if they have one, still works). The lead's version (shared from another device) also lets them stop sharing it, as nothing
+ * else on this device can.
  */
 function LockedCard({ s, onStopped }: { s: SharedCaseSummary; onStopped: () => void }) {
   const { t, i18n } = useTranslation();
@@ -41,10 +42,10 @@ function LockedCard({ s, onStopped }: { s: SharedCaseSummary; onStopped: () => v
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-bold leading-snug text-ink">{mine ? t('team.list.leadLockedTitle') : t('team.list.lockedTitle', { name: lead })}</h2>
-            <p className="mt-0.5 text-[13.5px] font-semibold leading-snug text-ink-2">{mine ? t('team.list.leadLockedBody') : t('team.list.lockedBody')}</p>
+            <p className="mt-0.5 text-[13.5px] font-semibold leading-snug text-ink-2">{mine ? t('team.list.leadLockedBody') : t('team.list.almostBody', { name: lead })}</p>
           </div>
         </div>
-        {mine ? <StopRemoteButton teamCaseId={s.id} onStopped={onStopped} /> : <p className="text-[13px] leading-snug text-ink-3">{t('team.list.lockedHow', { name: lead })}</p>}
+        {mine ? <StopRemoteButton teamCaseId={s.id} onStopped={onStopped} /> : <p className="text-[13px] leading-snug text-ink-3">{t('team.list.almostLink')}</p>}
         <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <RoleChip role={s.role} you />
           <Badge tone="neutral">{t('team.list.lockedChip')}</Badge>

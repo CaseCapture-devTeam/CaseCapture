@@ -359,15 +359,15 @@ describe('optional yearly price and level notices', () => {
 
 describe('where a team case notice leads', () => {
   const ID = 'AbCd_fGh-JkLmNoP';
-  it('sends an invitation and a removal to the shared list, joined / activity to the case', () => {
-    expect(sharedNoticeLink({ type: 'shared_invited', teamCaseId: ID })).toBe('/cases/shared');
+  it('sends a removal to the shared list, an invitation / joined / activity to the case', () => {
+    expect(sharedNoticeLink({ type: 'shared_invited', teamCaseId: ID })).toBe('/cases/shared/' + ID);
     expect(sharedNoticeLink({ type: 'shared_removed', teamCaseId: ID })).toBe('/cases/shared');
     expect(sharedNoticeLink({ type: 'shared_joined', teamCaseId: ID })).toBe('/cases/shared/' + ID);
     expect(sharedNoticeLink({ type: 'shared_activity', teamCaseId: ID })).toBe('/cases/shared/' + ID);
   });
 
   it('falls back to the list when the id is missing or malformed, and never builds a link from it', () => {
-    for (const type of ['shared_joined', 'shared_activity'] as const) {
+    for (const type of ['shared_invited', 'shared_joined', 'shared_activity'] as const) {
       expect(sharedNoticeLink({ type, teamCaseId: '' })).toBe('/cases/shared');
       expect(sharedNoticeLink({ type, teamCaseId: '../../admin' })).toBe('/cases/shared');
       expect(sharedNoticeLink({ type, teamCaseId: 'short' })).toBe('/cases/shared');
