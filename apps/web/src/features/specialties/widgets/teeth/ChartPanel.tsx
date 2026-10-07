@@ -1,19 +1,19 @@
 /**
- * The panel docked under a tooth chart (the findings chart and the planning chart share it). It replaces the popover, the phone bottom sheet
- * and the old "apply to the selected teeth" panel: whatever is selected on the chart is worked on here.
- *
- * Nothing selected: one line that says what to do. One tooth: its name, its story (found, planned, the steps about it, where it stands), then
- * the choices. Several teeth: what is selected, then the choices for all of them (a tap applies to all, a tap on a held one takes it off all).
+ * What the pop-up of a tooth chart shows (the findings chart and the planning chart share it; ToothPopup.tsx is the pop-up itself): the
+ * story of one tooth (found, planned, the steps about it, where it stands), a chip that repeats the last choice, the choices for the
+ * selected teeth, the note field and the clear button. The heading is the host's (it is the title of the sheet or of the popover):
+ * `usePanelHeading` builds its words for one tooth ("Tooth 16 · upper right first molar"), for several teeth, or for a quick scope.
+ * Several teeth: the choices apply to all of them (a tap applies to all, a tap on a held one takes it off all).
  * The panel holds no data: the chart tells it what the selected teeth hold (`held`) and what a tap means (`onToggle`).
  */
-import { useEffect, useId, useMemo, useRef, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Circle, ClipboardList, ListChecks, Search, Trash2 } from 'lucide-react';
 import type { ToothOptionTree } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
 import { toothJourney, type ToothJourneyEntry } from '@/features/cases/toothJourney';
 import { useJourneyView } from '@/features/cases/useJourneyView';
-import { Badge, Button, Input, cx } from '@/ui/primitives';
+import { Badge, Button, Input } from '@/ui/primitives';
 import { pick, type Lang } from '../schema';
 import { OptionPicker, type OptionPickerProps } from './OptionPicker';
 import { toothName, toothText, type NumberingSystem } from './numbering';
@@ -23,18 +23,20 @@ import type { QuickScope } from './QuickSelect';
 const LIST_MAX = 8;
 
 export interface ChartPanelProps {
-  /** Which chart: picks the hint line, the note and the clear texts. */
+  /** Which chart: picks the note and the clear texts. */
   kind: 'findings' | 'plan';
   /** The selected teeth (FDI), in chart order. */
   teeth: readonly string[];
-  /** The quick-select button that matches the selection exactly (the heading then says "Whole mouth" and so on). */
-  scope: QuickScope | null;
-  system: NumberingSystem;
   lang: Lang;
   /** The option tree of the chart: the story names options with it. */
   tree: ToothOptionTree;
   /** What the picker offers (the chart's own option list, labels and pictures). */
   picker: Omit<OptionPickerProps, 'held' | 'onToggle' | 'disabled' | 'lang'>;
+  /**
+   * The option this chart applied last in this session (not kept anywhere): shown as a chip "Same as last: Crown" while the selected teeth do
+   * not all hold it, so the same choice goes onto the next tooth with one tap. `label` is its name in the dentist's language.
+   */
+  last?: { id: string; label: string };
   /** The options the one selected tooth holds, or the ones ALL the selected teeth hold. */
   held: readonly string[];
   /** An option was tapped: the chart applies it to every selected tooth, or takes it off them all when all hold it. */
@@ -114,65 +116,56 @@ function ToothStory({ fdi, tree, lang, stateExtra }: { fdi: string; tree: ToothO
   );
 }
 
-export function ChartPanel({ kind, teeth, scope, system, lang, tree, picker, held, onToggle, note, canClear, onClear, stateExtra }: ChartPanelProps) {
+/** The heading of the pop-up: one tooth by number and name, a quick scope by its name, or the numbers of several teeth. */
+export function usePanelHeading(teeth: readonly string[], scope: QuickScope | null, system: NumberingSystem, lang: Lang): ReactNode {
   const { t } = useTranslation();
-  const headingId = useId();
-  const box = useRef<HTMLDivElement>(null);
-  const ns = kind === 'plan' ? 'toothPlan' : 'widgets.teeth';
-  const one = teeth.length === 1 ? teeth[0] : null;
-  const many = teeth.length > 1;
-
-  // A tap that selects teeth brings the panel into view when it sits below the fold (gently, and not at all animated for people who asked for less motion).
-  const key = teeth.join(',');
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    if (!key) return;
-    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    box.current?.scrollIntoView?.({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
-  }, [key]);
-
-  let heading: ReactNode;
-  if (!teeth.length) heading = t(`${ns}.empty`);
-  else if (one) heading = t('widgets.teeth.panel.one', { n: toothText(one, system), name: toothName(one, lang).toLocaleLowerCase(lang) });
-  else if (scope === 'whole') heading = t('widgets.teeth.quick.whole');
-  else if (scope === 'upper') heading = t('widgets.teeth.upperTeeth');
-  else if (scope === 'lower') heading = t('widgets.teeth.lowerTeeth');
-  else {
-    const named = teeth.slice(0, LIST_MAX).map((f) => toothText(f, system)).join(', ');
-    const more = teeth.length > LIST_MAX ? ` ${t('widgets.teeth.panel.more', { count: teeth.length - LIST_MAX })}` : '';
-    heading = (
-      <>
-        {t('widgets.teeth.panel.many', { count: teeth.length })} <bdi dir="ltr" className="tabular-nums">{named}{more}</bdi>
-      </>
-    );
-  }
-
+  if (teeth.length === 1) return t('widgets.teeth.panel.one', { n: toothText(teeth[0]!, system), name: toothName(teeth[0]!, lang).toLocaleLowerCase(lang) });
+  if (scope === 'whole') return t('widgets.teeth.quick.whole');
+  if (scope === 'upper') return t('widgets.teeth.upperTeeth');
+  if (scope === 'lower') return t('widgets.teeth.lowerTeeth');
+  const named = teeth.slice(0, LIST_MAX).map((f) => toothText(f, system)).join(', ');
+  const more = teeth.length > LIST_MAX ? ` ${t('widgets.teeth.panel.more', { count: teeth.length - LIST_MAX })}` : '';
   return (
-    <div ref={box} role="region" aria-labelledby={headingId} data-chart-panel className={cx('flex flex-col gap-3', teeth.length > 0 && 'rounded-xl border border-line bg-surface p-3 sm:p-4')}>
-      <p id={headingId} aria-live="polite" className={teeth.length ? 'text-[14.5px] font-bold text-ink' : 'text-[13.5px] text-ink-3'}>
-        {heading}
-      </p>
-      {teeth.length > 0 && (
-        <>
-          {one && <ToothStory fdi={one} tree={tree} lang={lang} stateExtra={stateExtra} />}
-          <OptionPicker key={one ?? 'many'} {...picker} lang={lang} held={held} onToggle={onToggle} columns="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4" />
-          {one && note && held.includes('other') && (
-            <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink-2">
-              {t(`${ns}.note`)}
-              <Input value={note.value} maxLength={note.max} placeholder={t(`${ns}.notePh`)} onChange={(e) => note.onChange(e.target.value)} />
-            </label>
-          )}
-          <div className="flex justify-end">
-            <Button variant="ghost" size="sm" icon={<Trash2 className="size-4" />} disabled={!canClear} onClick={onClear}>
-              {t(many ? `${ns}.clearTeeth` : `${ns}.clearTooth`)}
-            </Button>
-          </div>
-        </>
+    <>
+      {t('widgets.teeth.panel.many', { count: teeth.length })} <bdi dir="ltr" className="tabular-nums">{named}{more}</bdi>
+    </>
+  );
+}
+
+export function ChartPanel({ kind, teeth, lang, tree, picker, last, held, onToggle, note, canClear, onClear, stateExtra, labelledBy }: ChartPanelProps & { labelledBy?: string }) {
+  const { t } = useTranslation();
+  const ns = kind === 'plan' ? 'toothPlan' : 'widgets.teeth';
+  const one = teeth.length === 1 ? teeth[0]! : null;
+  const many = teeth.length > 1;
+  const repeat = last && !held.includes(last.id) ? last : null;
+
+  if (!teeth.length) return null;
+  return (
+    <div role="region" aria-labelledby={labelledBy} data-chart-panel className="flex flex-col gap-3">
+      {one && <ToothStory fdi={one} tree={tree} lang={lang} stateExtra={stateExtra} />}
+      {repeat && (
+        <button
+          type="button"
+          data-same-as-last={repeat.id}
+          onClick={() => onToggle(repeat.id)}
+          className="flex min-h-11 items-center gap-2 self-start rounded-full border border-line bg-surface px-3 py-1 text-[13px] font-semibold text-ink outline-none transition-colors hover:bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent/50"
+        >
+          {picker.swatch(repeat.id)}
+          <span>{t('widgets.teeth.popup.sameAsLast', { name: repeat.label })}</span>
+        </button>
       )}
+      <OptionPicker key={one ?? 'many'} {...picker} lang={lang} held={held} onToggle={onToggle} columns="grid-cols-2" />
+      {one && note && held.includes('other') && (
+        <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink-2">
+          {t(`${ns}.note`)}
+          <Input value={note.value} maxLength={note.max} placeholder={t(`${ns}.notePh`)} onChange={(e) => note.onChange(e.target.value)} />
+        </label>
+      )}
+      <div className="flex justify-end">
+        <Button variant="ghost" size="sm" icon={<Trash2 className="size-4" />} disabled={!canClear} onClick={onClear} className="pointer-coarse:min-h-11">
+          {t(many ? `${ns}.clearTeeth` : `${ns}.clearTooth`)}
+        </Button>
+      </div>
     </div>
   );
 }

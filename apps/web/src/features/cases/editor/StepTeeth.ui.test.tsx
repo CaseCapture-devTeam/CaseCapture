@@ -78,11 +78,11 @@ async function show(c: CaseRecord = newCase()) {
 }
 const store = () => useEditor.getState().c!;
 const stageEl = (id: string) => host!.querySelector<HTMLElement>(`[data-stage="${id}"]`)!;
-const tap = (b: Element | undefined | null) => act(async () => void (b as HTMLElement).click());
+const tap = (b: Element | undefined | null) => act(async () => void b!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"][data-state="open"]');
 const inDialog = (re: RegExp) => [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => re.test(b.textContent ?? ''));
-const toothBtn = (fdi: string) => dialog()!.querySelector<HTMLButtonElement>(`button[data-fdi="${fdi}"]`)!;
-const pressed = () => [...(dialog()?.querySelectorAll<HTMLButtonElement>('button[data-fdi][aria-pressed="true"]') ?? [])].map((b) => b.dataset.fdi);
+const toothBtn = (fdi: string) => dialog()!.querySelector<SVGGElement>(`[data-fdi="${fdi}"]`)!;
+const pressed = () => [...(dialog()?.querySelectorAll<SVGGElement>('[data-fdi][aria-pressed="true"]') ?? [])].map((b) => b.dataset.fdi);
 const openAdd = (id = 'p:0') => tap(stageEl(id).querySelector('[data-step-teeth-open]'));
 const teeth = (key: string) => store().journey?.teeth?.[key];
 
@@ -114,7 +114,7 @@ describe('the teeth of a step', () => {
     expect(line.querySelector('[dir="ltr"]')!.textContent).toBe('16, 26');
   });
 
-  it('has the Whole mouth / Upper / Lower row (the footer keeps its own Clear), no orientation sentence, and a chart that fits from lg', async () => {
+  it('has the Whole mouth / Upper / Lower row (the footer keeps its own Clear) and no orientation sentence', async () => {
     await show();
     await openAdd();
     const group = dialog()!.querySelector<HTMLElement>('[data-quick-select]')!;
@@ -133,9 +133,49 @@ describe('the teeth of a step', () => {
     await tap(dialog()!.querySelector('[data-step-teeth-clear]'));
     expect(pressed()).toEqual([]);
     expect(dialog()!.textContent).not.toContain('Seen from the front');
-    const frame = dialog()!.querySelector('[data-tooth-chart]')!;
-    expect(frame.firstElementChild!.className).toContain('lg:min-w-0');
-    expect(frame.firstElementChild!.className).toContain('min-w-[736px]');
+    // the mouth seen from above, not two straight rows
+    expect(dialog()!.querySelectorAll('[data-mouth-chart]')).toHaveLength(1);
+  });
+
+  it('is a select-only chart: a tap toggles a tooth, nothing opens, and the four quarter buttons pick eight teeth', async () => {
+    await show();
+    await openAdd();
+    await tap(toothBtn('16'));
+    expect(pressed()).toEqual(['16']);
+    await tap(toothBtn('26'));
+    expect(pressed().sort()).toEqual(['16', '26']); // a tap adds, it does not replace
+    await tap(toothBtn('16'));
+    expect(pressed()).toEqual(['26']); // and takes out
+    // no pop-up, no second sheet, no option picker: only the dialog itself
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(document.querySelector('[data-tooth-popup]')).toBeNull();
+    expect(dialog()!.querySelector('[data-chart-panel]')).toBeNull();
+    // a quarter REPLACES the selection with its eight teeth
+    const quarter = dialog()!.querySelector('[data-quadrant="UR"]')!;
+    await tap(quarter);
+    expect(pressed()).toEqual(['18', '17', '16', '15', '14', '13', '12', '11']);
+    expect(quarter.getAttribute('aria-pressed')).toBe('true');
+    await tap(quarter); // pressed: clears
+    expect(pressed()).toEqual([]);
+    await tap(dialog()!.querySelector('[data-quadrant="LL"]'));
+    await tap(inDialog(/^Done$/));
+    expect(teeth('p:0|extractions')).toEqual(['31', '32', '33', '34', '35', '36', '37', '38']);
+  });
+
+  it('a drag over teeth adds the whole range to what is chosen', async () => {
+    await show();
+    await openAdd();
+    await tap(toothBtn('26'));
+    const pointer = (type: string, el: Element) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 });
+      Object.defineProperty(ev, 'pointerType', { value: 'mouse' });
+      return act(async () => void el.dispatchEvent(ev));
+    };
+    await pointer('pointerdown', toothBtn('16'));
+    await pointer('pointermove', toothBtn('15'));
+    await pointer('pointermove', toothBtn('14'));
+    await pointer('pointerup', toothBtn('14'));
+    expect(pressed().sort()).toEqual(['14', '15', '16', '26']);
   });
 
   it('opens on the step that is next, lets the dentist change the step, and starts from that step’s own teeth', async () => {

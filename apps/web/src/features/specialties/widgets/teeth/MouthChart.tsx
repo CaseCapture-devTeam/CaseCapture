@@ -1,6 +1,6 @@
 /**
  * The tooth chart of the editor, drawn as the mouth seen FROM ABOVE: the two arches of the patient page's map (`mouthMap.ts`), divided into
- * four quadrants. It takes the same props as `ToothGrid` (the two straight rows of side-view teeth) so it can replace it, and it reports
+ * four quadrants. It replaces the two straight rows of side-view teeth the charts had, and it reports
  * taps, drag selections and keyboard moves the same way; it is purely presentational (the selection lives in the caller).
  *
  * - ONE inline SVG, never mirrored: the patient's right is on the viewer's left in Arabic too (`dir="ltr"` on the wrapper).
@@ -36,6 +36,8 @@ export interface MouthPickMods {
   shift: boolean;
   /** Ctrl (or Cmd on a Mac) was held. */
   ctrl: boolean;
+  /** The tooth was picked with Enter / Space (not with a pointer). */
+  keyboard?: boolean;
 }
 
 export interface MouthChartProps {
@@ -408,7 +410,7 @@ export function MouthChart({
       setKeyboard(true);
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        latest.current.onPick(fdi, e.currentTarget, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
+        latest.current.onPick(fdi, e.currentTarget, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, keyboard: true });
         return;
       }
       if (e.ctrlKey || e.metaKey) return;

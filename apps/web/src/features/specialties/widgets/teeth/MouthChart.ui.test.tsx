@@ -130,7 +130,7 @@ describe('MouthChart: marks', () => {
     expect($('[data-layer]', tooth('17'))).toBeNull();
     // a missing tooth is a ghost: only its dashed outline is drawn, no plain filled one
     const missing = $$('path', tooth('11')).filter((p) => p.getAttribute('transform'));
-    expect(missing.some((p) => (p as SVGElement).style.strokeDasharray)).toBe(true);
+    expect(missing.some((p) => (p as unknown as SVGElement).style.strokeDasharray)).toBe(true);
     expect(tooth('11').querySelector('path.fill-surface')).toBeNull();
   });
 
@@ -185,7 +185,7 @@ describe('MouthChart: picking', () => {
     press(tooth('16'), { key: ' ' });
     press(tooth('16'), { key: 'Enter', shiftKey: true });
     expect(onPick).toHaveBeenCalledTimes(3);
-    expect(onPick).toHaveBeenLastCalledWith('16', tooth('16'), { shift: true, ctrl: false });
+    expect(onPick).toHaveBeenLastCalledWith('16', tooth('16'), { shift: true, ctrl: false, keyboard: true });
   });
 });
 

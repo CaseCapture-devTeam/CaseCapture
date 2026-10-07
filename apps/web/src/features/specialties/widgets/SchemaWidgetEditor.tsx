@@ -51,7 +51,7 @@ import { effectiveSchema } from './effective';
 import { keepShown } from './customSchema';
 import { readContextFor } from './registry';
 import { StaleProposalNotice } from './StaleProposalNotice';
-import { ToothGrid, ToothGridFrame } from './teeth/ToothGrid';
+import { MouthChart } from './teeth/MouthChart';
 import { compareFdi, dentitionNeeded, toothName, toothText } from './teeth/numbering';
 import { useNumberingPreference } from './ToothChart';
 
@@ -329,17 +329,19 @@ function TeethField({ f, r, current, lang, onSet }: { f: ToothPickerField; r: Fi
           </>
         }
       >
-        <ToothGridFrame>
-          <ToothGrid
+        <div className="rounded-xl border border-line bg-surface-2 p-2 sm:p-3" data-tooth-chart>
+          <MouthChart
             dentition={dentition === 'permanent' ? 'permanent' : 'mixed'}
             system={pref}
             selected={draft}
-            pressable
             label={label}
             onPick={pickTooth}
+            // a field for one tooth takes the tap only: a drag or a quarter would select several
+            onRange={f.many ? (teeth) => setDraft((cur) => new Set([...cur, ...teeth])) : undefined}
+            quadrants={f.many ? { onSelect: (teeth) => setDraft(new Set(teeth)) } : undefined}
             groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
           />
-        </ToothGridFrame>
+        </div>
       </Dialog>
     </div>
   );

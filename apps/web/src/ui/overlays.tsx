@@ -16,6 +16,9 @@ export function Dialog({
   children,
   footer,
   size = 'md',
+  actions,
+  maxHeight = 'max-h-[92dvh]',
+  onEscapeKeyDown,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -24,6 +27,12 @@ export function Dialog({
   children?: ReactNode;
   footer?: ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
+  /** Buttons in the header, before the close button (a sheet that steps through things, for example). */
+  actions?: ReactNode;
+  /** A Tailwind max-height class for the sheet (default: 92% of the screen). */
+  maxHeight?: string;
+  /** Called when Escape is pressed: `preventDefault()` keeps the dialog open (something inside takes the key). */
+  onEscapeKeyDown?: (e: KeyboardEvent) => void;
 }) {
   const { t } = useTranslation();
   const w = { sm: 'sm:max-w-md', md: 'sm:max-w-xl', lg: 'sm:max-w-3xl', xl: 'sm:max-w-5xl' }[size];
@@ -59,6 +68,7 @@ export function Dialog({
             <RDialog.Content
               asChild
               forceMount
+              onEscapeKeyDown={onEscapeKeyDown}
               onCloseAutoFocus={(e) => {
                 // We already returned focus to the opener; stop Radix sending it to the page background.
                 e.preventDefault();
@@ -66,7 +76,8 @@ export function Dialog({
             >
               <motion.div
                 className={cx(
-                  'fixed z-[var(--z-modal)] flex max-h-[92dvh] w-full flex-col bg-surface shadow-lg outline-none',
+                  'fixed z-[var(--z-modal)] flex w-full flex-col bg-surface shadow-lg outline-none',
+                  maxHeight,
                   'inset-x-0 bottom-0 rounded-t-2xl sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl',
                   w,
                 )}
@@ -85,6 +96,7 @@ export function Dialog({
                       <RDialog.Description className="sr-only">{typeof title === 'string' ? title : ''}</RDialog.Description>
                     )}
                   </div>
+                  {actions}
                   <RDialog.Close asChild>
                     <IconButton label={t('common.close')} size="sm" className="-me-2">
                       <X className="size-[18px]" />

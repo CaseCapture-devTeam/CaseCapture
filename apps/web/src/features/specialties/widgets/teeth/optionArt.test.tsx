@@ -8,7 +8,7 @@ import { FADED_PRINT, PLAN_PRINT, PLAN_SCREEN, planLegendPrims, planPrims } from
 import { applyPlanItem, type ToothPlanData } from './planModel';
 import { toothPlanSvg } from './planSvg';
 import { toothChartSvg } from './printSvg';
-import { ToothSvg } from './ToothGrid';
+import { ToothSvg } from './ToothSvg';
 import { $, $$, mount, setupDom, unmount } from '../ui.testkit';
 
 const tree: ToothOptionTree = mergeTrees(BUILTIN_TREE, {

@@ -377,6 +377,12 @@ const en = {
       quick: { group: 'Select teeth', whole: 'Whole mouth', upper: 'Upper', lower: 'Lower', clear: 'Clear' },
       // The panel under the chart: its heading says what is selected; the story block tells where one tooth stands.
       panel: { one: 'Tooth {{n}} · {{name}}', many_one: '{{count}} tooth:', many_other: '{{count}} teeth:', more: '… +{{count}}' },
+      // The pop-up that opens when a tooth is tapped (a popover on wide screens, a bottom sheet on phones).
+      popup: {
+        walk: 'Move to another tooth', prev: 'Previous tooth, {{n}}', next: 'Next tooth, {{n}}', sameAsLast: 'Same as last: {{name}}',
+        addMore: 'Add more teeth', tapMore: 'Tap more teeth', tapMoreHint: 'Tap more teeth to add them', barLabel: 'Adding teeth',
+        describe: 'Choose options for the selected teeth. The chart behind updates as you choose.',
+      },
       story: {
         found: 'Found', planned: 'Planned', steps: 'Steps: {{done}} of {{total}} done', stepDone: 'Done', stepTodo: 'Not done',
         state: { done: 'Finished', now: 'In progress', planned: 'Planned' },

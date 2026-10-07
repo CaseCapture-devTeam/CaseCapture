@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
@@ -30,10 +30,20 @@ const start = (specialty = 'ortho', over: (c: ReturnType<typeof blankCase>) => v
 };
 const plan = (): ToothPlanData => parseToothPlan(useEditor.getState().c!.widgets.teethPlan);
 const row = (label: string) => useEditor.getState().c!.plan.find((r) => r.label === label)!;
-const heading = () => $('[aria-live="polite"]', panel())!.textContent;
-const pressed = () => $$<HTMLButtonElement>('[data-fdi]').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.fdi);
+/** The pop-up (a popover on wide screens) and its heading. */
+const popup = () => $('[data-tooth-popup]');
+const heading = () => ($('[data-tooth-popup] h2') ?? $('[role="dialog"] h2'))?.textContent ?? null;
+const pressed = () => $$<SVGGElement>('[data-fdi]').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.fdi);
 const quick = (name: string) => button(name, $('[data-quick-select]')!)!;
-const tooth = (fdi: string) => $<HTMLButtonElement>(`[data-fdi="${fdi}"]`)!;
+const tooth = (fdi: string) => $<SVGGElement>(`[data-fdi="${fdi}"]`)!;
+const text0 = () => document.body.textContent!;
+/** Ctrl + click: adds a tooth to the selection or takes it out. */
+const ctrl = (fdi: string) => act(() => void tooth(fdi).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })));
+const setMedia = (match: (q: string) => boolean) => {
+  window.matchMedia = ((q: string) => ({ matches: match(q), media: q, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as typeof window.matchMedia;
+};
+/** A mouse screen: wide enough for the popover (640 px) and the two columns (1024 px). */
+const wide = (q: string) => q.includes('min-width');
 const panel = () => $('[data-chart-panel]')!;
 const chips = () => $$<HTMLButtonElement>('section[data-suggestions] li > button:first-child');
 const chip = (text: string) => chips().find((b) => b.textContent!.includes(text))!;
@@ -49,7 +59,6 @@ const plant = (fdi: string, item: string) => {
   click(tooth(fdi));
   if (!$(`[data-plan-item="${item}"]`, panel())) click(button('More treatments', panel())); // not one of the specialty's first treatments
   chooseIn('data-plan-item', panel(), item);
-  click(tooth(fdi)); // the only tooth selected, tapped again: the panel closes
 };
 
 beforeAll(async () => {
@@ -58,6 +67,7 @@ beforeAll(async () => {
 });
 afterAll(() => deleteUserDb('tooth-plan-test'));
 beforeEach(async () => {
+  setMedia(wide);
   await i18n.changeLanguage('en');
   await kvSet('pref.toothNumbering', 'FDI');
 });
@@ -72,13 +82,14 @@ describe('planning tooth chart', () => {
   it('draws the same 32 focusable teeth as the findings chart, in a left-to-right box, with a one-line hint and no filler sentences', () => {
     start();
     mount(<Host specialty="ortho" />);
-    const all = $$<HTMLButtonElement>('[data-fdi]');
+    const all = $$<SVGGElement>('[data-fdi]');
     expect(all).toHaveLength(32);
     expect(all.slice(0, 4).map((b) => b.dataset.fdi)).toEqual(['18', '17', '16', '15']);
-    expect(all.filter((b) => b.tabIndex === 0)).toHaveLength(1);
-    expect($('[data-tooth-chart]')!.getAttribute('dir')).toBe('ltr');
-    expect(heading()).toBe('Tap teeth to plan a treatment.');
-    expect(panel().getAttribute('role')).toBe('region');
+    expect(all.filter((b) => b.getAttribute('tabindex') === '0')).toHaveLength(1);
+    expect($('[data-mouth-chart]')!.getAttribute('dir')).toBe('ltr');
+    expect(popup()).toBeNull(); // nothing is open until a tooth is tapped
+    expect(panel()).toBeNull();
+    expect(text0()).not.toContain('Tap teeth to plan a treatment');
     const text = document.body.textContent!;
     for (const gone of ['Nothing planned yet', 'faded marks', 'Seen from the front', 'follow the tooth chart', 'Numbering follows', 'Select several teeth', 'Choose what is planned for this tooth']) expect(text).not.toContain(gone);
     expect(button('Select several teeth')).toBeNull();
@@ -93,7 +104,7 @@ describe('planning tooth chart', () => {
     mount(<Host specialty="endo" />);
     click(tooth('16'));
     const pop = panel();
-    expect($('[role="dialog"]')).toBeNull();
+    expect(popup()).not.toBeNull();
     expect(heading()).toBe('Tooth 16 · upper right first molar');
     const shown = $$('[data-plan-item]', pop).map((b) => b.dataset.planItem);
     expect(shown.slice(0, 3)).toEqual(['rct', 'retreatment', 'postCore']);
@@ -124,8 +135,8 @@ describe('planning tooth chart', () => {
     start();
     mount(<Host specialty="ortho" />);
     click(tooth('18'));
-    click(tooth('28'));
-    click(tooth('38'));
+    ctrl('28');
+    ctrl('38');
     expect(heading()).toBe('3 teeth: 18, 28, 38');
     expect(pressed()).toEqual(['18', '28', '38']);
     chooseIn('data-plan-item', document, 'extraction');
@@ -137,19 +148,22 @@ describe('planning tooth chart', () => {
     expect(Object.keys(plan().teeth)).toEqual([]);
   });
 
-  it('starts a new selection with the next tap once a treatment was chosen, and keeps adding before that', () => {
+  it('keeps the pop-up open and switches it to the tooth tapped next; Ctrl + click adds a tooth', () => {
     start();
     mount(<Host specialty="ortho" />);
     click(tooth('16'));
+    const open = popup();
     chooseIn('data-plan-item', document, 'extraction');
     click(tooth('26'));
+    expect(popup()).toBe(open);
     expect(pressed()).toEqual(['26']);
     chooseIn('data-plan-item', document, 'observe');
     expect(plan().teeth['16'].plan).toEqual(['extraction']);
     expect(plan().teeth['26'].plan).toEqual(['observe']);
     click(quick('Clear'));
+    expect(popup()).toBeNull();
     click(tooth('11'));
-    click(tooth('21'));
+    ctrl('21');
     expect(pressed()).toEqual(['11', '21']);
   });
 
@@ -182,6 +196,7 @@ describe('planning tooth chart', () => {
     expect(heading()).toBe('Upper teeth');
     click(quick('Clear'));
     expect(quick('Clear').disabled).toBe(true);
+    expect(popup()).toBeNull();
   });
 
   it('follows the dentition of the findings chart: primary and mixed rows', () => {
@@ -207,7 +222,7 @@ describe('planning tooth chart', () => {
     plant('26', 'crown');
     plant('36', 'crown');
     click(tooth('16'));
-    click(tooth('26'));
+    ctrl('26');
     const past = useEditor.getState().past.length;
     click(button('Clear these teeth', panel()));
     expect(Object.keys(plan().teeth)).toEqual(['36']);
@@ -216,7 +231,7 @@ describe('planning tooth chart', () => {
     expect(Object.keys(plan().teeth).sort()).toEqual(['16', '26', '36']);
   });
 
-  it('Escape on the top level clears the selection and returns the focus to the last tapped tooth; inside a kind it only goes back', () => {
+  it('Escape goes back out of a kind first, then closes the pop-up, then clears the selection; the focus goes back to the tooth', async () => {
     start();
     mount(<Host specialty="ortho" />);
     const esc = () => act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
@@ -225,10 +240,14 @@ describe('planning tooth chart', () => {
     expect($('nav', panel())).toBeTruthy();
     esc();
     expect($('nav', panel())).toBeNull();
+    expect(popup()).not.toBeNull();
+    esc();
+    await flush();
+    expect(popup()).toBeNull();
     expect(pressed()).toEqual(['18']);
+    expect(document.activeElement).toBe(tooth('18'));
     esc();
     expect(pressed()).toEqual([]);
-    expect(document.activeElement).toBe(tooth('18'));
   });
 
   it('shows the story of one tooth: found, planned and where it stands, and what the host passes for the state slot', () => {
@@ -243,7 +262,7 @@ describe('planning tooth chart', () => {
     expect(story.textContent).toContain('Planned: Root canal, Crown · zirconia');
     expect($('[data-story-state]', story)!.textContent).toContain('Planned');
     expect($('[data-extra]', story)!.textContent).toBe('36');
-    click(tooth('26'));
+    ctrl('26');
     expect($('[data-tooth-story]')).toBeNull(); // two teeth
   });
 
@@ -296,16 +315,24 @@ describe('planning tooth chart', () => {
     expect(button('Crown', panel())).toBeTruthy();
   });
 
-  it('the grid fits its box from lg and keeps 44 px teeth and a sideways scroll below it', () => {
+  it('puts the map at the start and the controls, key, summary and chips at the end from lg, and never scrolls the page', () => {
     start();
+    const into = vi.fn();
+    const to = vi.fn();
+    Element.prototype.scrollIntoView = into;
+    window.scrollTo = to as unknown as typeof window.scrollTo;
     mount(<Host specialty="ortho" />);
-    const frame = $('[data-tooth-chart]')!;
-    expect(frame.firstElementChild!.className).toContain('min-w-[736px]');
-    expect(frame.firstElementChild!.className).toContain('lg:min-w-0');
-    for (const b of $$<HTMLButtonElement>('[data-fdi]')) {
-      expect(b.className).toContain('max-lg:min-w-11');
-      expect(b.className).toContain('lg:min-w-0');
-    }
+    const map = $('[data-tooth-chart]')!;
+    expect(map.parentElement!.className).toContain('lg:grid');
+    expect(map.className).toContain('lg:col-start-1');
+    expect($('[data-quick-select]')!.parentElement!.parentElement!.className).toContain('lg:col-start-2');
+    click(tooth('16'));
+    chooseIn('data-plan-item', document, 'extraction');
+    click(button('Next tooth, 15')!);
+    click(button('Done', popup()!));
+    expect(into).not.toHaveBeenCalled();
+    expect(to).not.toHaveBeenCalled();
+    Element.prototype.scrollIntoView = () => undefined;
   });
 
   it('explains the faded marks with one short legend entry, only when findings are drawn', () => {
@@ -328,12 +355,12 @@ describe('planning tooth chart', () => {
       c.widgets.teeth = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { 36: { status: ['missing'] } } };
     });
     mount(<Host specialty="ortho" />);
-    expect(heading()).toBe('اضغط على الأسنان لتخطيط العلاج.');
     expect($('[data-quick-select]')!.getAttribute('aria-label')).toBe('تحديد الأسنان');
     expect($$('button', $('[data-quick-select]')!).map((b) => b.textContent)).toEqual(['الفم كله', 'العلوية', 'السفلية', 'مسح']);
     expect(document.body.textContent).toContain('الباهت: ما وُجد');
     click(tooth('16'));
-    click(tooth('26'));
+    expect(popup()!.getAttribute('dir')).toBe('rtl');
+    ctrl('26');
     expect(heading()).toBe('سنّان: 16, 26');
     click(quick('العلوية'));
     expect(heading()).toBe('الأسنان العلوية');
@@ -376,13 +403,14 @@ describe('planning tooth chart', () => {
     });
     mount(<Host specialty="implant" />);
     expect(tooth('36').getAttribute('aria-label')).toBe('Tooth 36, today: missing');
-    expect(tooth('36').querySelector('g[opacity="0.35"]')).toBeTruthy(); // today's finding is drawn faded
+    expect(tooth('36').querySelector('[data-layer="findings"][opacity]')).toBeTruthy(); // today's finding is drawn faded
     const before = tooth('36').querySelectorAll('path').length;
     click(tooth('36'));
     chooseIn('data-plan-item', panel(), 'implant');
     expect(plan().teeth['36'].plan).toEqual(['implant']);
     expect(tooth('36').getAttribute('aria-label')).toBe('Tooth 36, today: missing; planned implant');
-    expect(tooth('36').querySelector('g[opacity="0.35"]')).toBeTruthy(); // the finding stays, faded
+    expect(tooth('36').querySelector('[data-layer="findings"][opacity]')).toBeTruthy(); // the finding stays, faded
+    expect(tooth('36').querySelector('[data-layer="plan"]')).toBeTruthy();
     expect(tooth('36').querySelectorAll('path').length).toBeGreaterThan(before); // and the planned marks sit on top
   });
 
@@ -391,7 +419,7 @@ describe('planning tooth chart', () => {
       c.widgets.teeth = { formatVersion: 1, system: 'Universal', dentition: 'permanent', teeth: {} };
     });
     mount(<Host specialty="ortho" />);
-    expect(tooth('18').textContent).toBe('1');
+    expect($('text', tooth('18'))!.textContent).toBe('1');
     expect(tooth('18').getAttribute('aria-label')).toBe('Tooth 1 (FDI 18)');
     plant('18', 'extraction');
     expect($('[data-plan-summary]')!.textContent).toContain('1');
@@ -554,7 +582,7 @@ describe('plan chips', () => {
     chooseIn('data-plan-item', panel(), 'extraction');
     expect($('[data-plan-item="extraction"]', panel())!.textContent).toContain('خلع');
     expect(chips().map((b) => b.textContent).join(' ')).toContain('خلع: 18');
-    expect($('[data-tooth-chart]')!.getAttribute('dir')).toBe('ltr');
+    expect($('[data-mouth-chart]')!.getAttribute('dir')).toBe('ltr');
     click(chips().find((b) => b.textContent!.includes('خلع: 18'))!);
     expect(row('Extractions').values).toEqual(['خلع: 18']);
     await flush();
@@ -563,9 +591,7 @@ describe('plan chips', () => {
 
 describe('planning chart: branches of an item', () => {
   const opt = (id: string, within: ParentNode) => $<HTMLButtonElement>(`[data-plan-item="${id}"]`, within)!;
-  const phone = () => {
-    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 639px'), media: q, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as typeof window.matchMedia;
-  };
+  const phone = () => setMedia(() => false); // narrower than 640 px: the pop-up is a bottom sheet
 
   it('opens the kinds in the panel, plans one kind, and names it with its path on the tooth, in the legend and in the summary', () => {
     start();
@@ -683,7 +709,7 @@ describe('planning chart: branches of an item', () => {
     start();
     mount(<Host specialty="ortho" />);
     click(tooth('18'));
-    click(tooth('28'));
+    ctrl('28');
     const region = panel();
     click($('[data-plan-item="extraction"]', region));
     click($('[data-plan-item="extraction.surgical"]', region));
@@ -698,12 +724,13 @@ describe('planning chart: branches of an item', () => {
     expect(plan().teeth['18'].plan).toEqual(['extraction']);
   });
 
-  it('on a phone the kinds open in the panel under the chart (no sheet) and Back returns to the list', () => {
+  it('on a phone the kinds open in the bottom sheet and Back returns to the list', () => {
     phone();
     start('implant');
     mount(<Host specialty="implant" />);
     click(tooth('36'));
     const sheet = panel();
+    expect(sheet.closest('[role="dialog"]')).toBeTruthy();
     click(opt('implant', sheet));
     click(opt('implant.sinusLift', sheet));
     expect($$('nav li', sheet).map((li) => li.textContent)).toEqual(['Implant', 'With sinus lift']);
@@ -741,7 +768,7 @@ describe('planning chart: branches of an item', () => {
     mount(<Host specialty="ortho" />);
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: planned splint');
     expect($('[data-plan-summary]')!.textContent).toContain('Splint:');
-    expect($('[data-tooth-chart] svg text')!.textContent).toBe('SP');
+    expect($$('text', tooth('16')).map((x) => x.textContent)).toContain('SP');
     click(tooth('16'));
     click(opt('u_plan0001', panel()));
     expect(Object.keys(plan().teeth)).toEqual([]);
