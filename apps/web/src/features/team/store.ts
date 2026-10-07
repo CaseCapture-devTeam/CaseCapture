@@ -64,6 +64,8 @@ export interface SharedCase {
   showPatient: boolean;
   /** ms epoch the case stops being reachable if nothing happens before; null when there is no end (the sample cases). */
   endsAt: number | null;
+  /** ms epoch the viewer last opened this case before now (0 / missing: never): what the screens pass to `teamView` as `since` to show what is new. */
+  seenAt?: number;
 }
 
 /** The same, before the viewer's own entries are added (what a seed file holds); the sample store fills in the rest. */
@@ -185,13 +187,13 @@ export interface TeamStore {
   previewInvite(inviteId: string, key?: string): Promise<InvitePreview | null>;
 }
 
-/** The link a colleague would get (nothing answers it yet). */
-export const inviteUrl = (origin: string, inviteId: string): string => `${origin}/j/${inviteId}`;
+/** The link a colleague gets: the invite id in the path and, when given, the case key after the `#` (a browser never sends it to a server). */
+export const inviteUrl = (origin: string, inviteId: string, key?: string): string => `${origin.replace(/\/+$/, '')}/j/${inviteId}${key ? `#k=${key}` : ''}`;
 
 /* ------------------------------ summaries ------------------------------ */
 
-export function summarize(c: SharedCase, viewerId: string): SharedCaseSummary {
-  const v = teamView(c.body, getSpecialty(c.body.specialty), c.members, mergeJournals(c.journals), viewerId);
+export function summarize(c: SharedCase, viewerId: string, since?: number): SharedCaseSummary {
+  const v = teamView(c.body, c.specialty, c.members, mergeJournals(c.journals), viewerId, since === undefined ? {} : { since });
   return {
     id: c.id,
     title: c.title,
@@ -207,7 +209,7 @@ export function summarize(c: SharedCase, viewerId: string): SharedCaseSummary {
     lastActivity: v.lastActivity,
     locked: false,
     endsAt: c.endsAt,
-    unread: 0,
+    unread: v.unread,
   };
 }
 

@@ -98,13 +98,15 @@ export async function importKey(keyB64: string, c: Partial<ShareCrypto> | undefi
   return subtle.importKey('raw', raw as BufferSource, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 
-/* ------------------------------ the page ------------------------------ */
+
+/* ------------------------------ the bytes ------------------------------ */
 
 /**
- * Encrypt the page. `iv` is for the pinned test vector only: in real use it is left out and 12 fresh random bytes are made
- * (the iv is new for every encryption: a share link uses its key once, a patient page keeps one key for all its updates, which is safe because no iv repeats).
+ * Encrypt bytes (a page, a team case's body, a photo, a journal entry: one wire format for all of them). `iv` is for the pinned test vector only: in real
+ * use it is left out and 12 fresh random bytes are made (the iv is new for every encryption: a share link uses its key once, a patient page or a team case
+ * keeps one key for all its updates, which is safe because no iv repeats).
  */
-export async function encryptHtml(html: string, key: CryptoKey, c: Partial<ShareCrypto> | undefined = globalThis.crypto, iv?: Uint8Array): Promise<Uint8Array> {
+export async function encryptBytes(bytes: Uint8Array, key: CryptoKey, c: Partial<ShareCrypto> | undefined = globalThis.crypto, iv?: Uint8Array): Promise<Uint8Array> {
   const crypto = need(c);
   const { subtle } = crypto;
   let nonce = iv;
@@ -113,7 +115,7 @@ export async function encryptHtml(html: string, key: CryptoKey, c: Partial<Share
     crypto.getRandomValues(nonce as Uint8Array<ArrayBuffer>);
   }
   if (nonce.length !== SHARE_IV_BYTES) throw new Error('share_iv_length');
-  const cipher = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv: nonce as BufferSource }, key, new TextEncoder().encode(html) as BufferSource));
+  const cipher = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv: nonce as BufferSource }, key, bytes as BufferSource));
   const out = new Uint8Array(HEADER_BYTES + cipher.length);
   out.set(SHARE_MAGIC, 0);
   out.set(nonce, SHARE_MAGIC.length);
@@ -121,15 +123,24 @@ export async function encryptHtml(html: string, key: CryptoKey, c: Partial<Share
   return out;
 }
 
-export async function decryptHtml(bytes: Uint8Array, key: CryptoKey, c: Partial<ShareCrypto> | undefined = globalThis.crypto): Promise<string> {
+/** The bytes inside a "CCS1" frame. `ShareFormatError` = not one of ours; `ShareDecryptError` = the key does not open it (or someone changed it). */
+export async function decryptBytes(bytes: Uint8Array, key: CryptoKey, c: Partial<ShareCrypto> | undefined = globalThis.crypto): Promise<Uint8Array> {
   const { subtle } = need(c);
   if (bytes.length < HEADER_BYTES + SHARE_TAG_BYTES || SHARE_MAGIC.some((b, i) => bytes[i] !== b)) throw new ShareFormatError();
   const iv = bytes.subarray(SHARE_MAGIC.length, HEADER_BYTES);
-  let plain: ArrayBuffer;
   try {
-    plain = await subtle.decrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, bytes.subarray(HEADER_BYTES) as BufferSource);
+    return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, bytes.subarray(HEADER_BYTES) as BufferSource));
   } catch {
     throw new ShareDecryptError();
   }
-  return new TextDecoder().decode(plain);
+}
+
+/* ------------------------------ the page ------------------------------ */
+
+/** Encrypt the page (see `encryptBytes` for `iv`). */
+export const encryptHtml = (html: string, key: CryptoKey, c: Partial<ShareCrypto> | undefined = globalThis.crypto, iv?: Uint8Array): Promise<Uint8Array> =>
+  encryptBytes(new TextEncoder().encode(html), key, c, iv);
+
+export async function decryptHtml(bytes: Uint8Array, key: CryptoKey, c: Partial<ShareCrypto> | undefined = globalThis.crypto): Promise<string> {
+  return new TextDecoder().decode(await decryptBytes(bytes, key, c));
 }

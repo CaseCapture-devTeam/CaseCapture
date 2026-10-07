@@ -1,0 +1,174 @@
+import type { TeamBlobDto, TeamCaseDto, TeamEntryDto, TeamEntryKind, TeamInviteDto, TeamMemberDto, TeamRole } from '@casecapture/shared';
+import type { TeamApi } from './api';
+import { openJson } from './crypto';
+import { acceptJournal, type Author, type JournalEntry, type TeamMember } from './journal';
+
+/**
+ * Reading a team case from the server: the entries are fetched page by page, DECRYPTED on this device, and given the only authorship and time the
+ * server can vouch for. Every colleague holds the same key, so a name or an id INSIDE an entry proves nothing: the author is the row's `authorId`
+ * (from the login token), the name comes from the roster, and the time is the row's `createdAt` (the server's clock). An entry whose own `by` names
+ * somebody else, whose `kind` does not match what it says it is, or that does not read, is dropped.
+ */
+
+/** One entry as this device holds it after reading: with the server's sequence number, the author and the stamped content. */
+export interface StampedRow {
+  seq: number;
+  authorId: string;
+  kind: TeamEntryKind;
+  entry: JournalEntry;
+}
+
+/** What each entry `kind` (the one readable word of a row) must contain. */
+const TYPE_OF_KIND: Record<TeamEntryKind, JournalEntry['type']> = {
+  step: 'step_status',
+  comment: 'comment',
+  proposal: 'proposal',
+  decision: 'proposal_decision',
+  photo: 'photo_added',
+};
+export const kindOfEntry = (e: Pick<JournalEntry, 'type'>): TeamEntryKind | null => {
+  for (const [kind, type] of Object.entries(TYPE_OF_KIND)) if (type === e.type) return kind as TeamEntryKind;
+  return null;
+};
+
+const FALLBACK_NAME = 'Colleague';
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+export const nameIn = (roster: readonly TeamMemberDto[], userId: string): string => roster.find((m) => m.userId === userId)?.name.trim().slice(0, 80) || FALLBACK_NAME;
+
+/** One row, opened and stamped; null when it cannot be used (damaged, another key, a mismatched kind, a forged author). */
+export async function stampRow(row: TeamEntryDto, key: CryptoKey, roster: readonly TeamMemberDto[]): Promise<StampedRow | null> {
+  try {
+    const raw = await openJson(row.data, key);
+    if (!isObj(raw)) return null;
+    const by: Author = { userId: row.authorId, name: nameIn(roster, row.authorId) };
+    // `acceptJournal` also drops an entry whose own `by` names somebody else: the roster is the only truth, but a forged name is still a damaged entry.
+    if (isObj(raw.by) && raw.by.userId !== row.authorId) return null;
+    const [entry] = acceptJournal(row.authorId, [{ ...raw, id: row.id, by, at: row.createdAt }]);
+    if (!entry || TYPE_OF_KIND[row.kind] !== entry.type) return null;
+    return { seq: row.seq, authorId: row.authorId, kind: row.kind, entry };
+  } catch {
+    return null;
+  }
+}
+
+/** The same rows with the names the roster says now (a person may have changed their name). */
+export const restamp = (rows: readonly StampedRow[], roster: readonly TeamMemberDto[]): StampedRow[] =>
+  rows.map((r) => ({ ...r, entry: { ...r.entry, by: { userId: r.authorId, name: nameIn(roster, r.authorId) } } as JournalEntry }));
+
+export interface Pulled {
+  dto: TeamCaseDto;
+  role: TeamRole;
+  roster: TeamMemberDto[];
+  /** Every row this device knows, oldest first (the cached ones and the new ones). */
+  rows: StampedRow[];
+  /** The highest `seq` received, readable or not (the next ask starts after it). */
+  lastSeq: number;
+  /** The lead's view only. */
+  blobs?: TeamBlobDto[];
+  invites?: TeamInviteDto[];
+}
+
+const MAX_PAGES = 200;
+
+/**
+ * Fetch what is new in a case (everything after `cached.lastSeq`) and fold it into what is already known. Throws the API's errors as they are
+ * (404 = this person is not on the case any more, offline = the caller falls back to its cache).
+ */
+export async function pullCase(api: TeamApi, id: string, key: CryptoKey, cached?: { lastSeq: number; rows: readonly StampedRow[] }): Promise<Pulled> {
+  let after = cached?.lastSeq ?? 0;
+  const fresh: TeamEntryDto[] = [];
+  let last = await api.open(id, after);
+  fresh.push(...last.entries);
+  for (let page = 0; last.more && last.entries.length && page < MAX_PAGES; page++) {
+    after = last.entries[last.entries.length - 1]!.seq;
+    last = await api.open(id, after);
+    fresh.push(...last.entries);
+  }
+  const roster = last.members;
+  const opened = (await Promise.all(fresh.map((r) => stampRow(r, key, roster)))).filter((r): r is StampedRow => !!r);
+  const known = new Map<number, StampedRow>((cached?.rows ?? []).map((r) => [r.seq, r]));
+  for (const r of opened) known.set(r.seq, r);
+  const rows = restamp(
+    [...known.values()].sort((a, b) => a.seq - b.seq),
+    roster,
+  );
+  const lastSeq = Math.max(cached?.lastSeq ?? 0, ...fresh.map((r) => r.seq), 0);
+  return { dto: last.case, role: last.role, roster, rows, lastSeq, ...(last.blobs ? { blobs: last.blobs } : {}), ...(last.invites ? { invites: last.invites } : {}) };
+}
+
+/* ------------------------------ the roster as journal entries ------------------------------ */
+
+/** The stage ids a member owns, read from the stage grant the lead sealed (empty when there is none or it does not read). */
+export async function readGrant(grant: string | null, key: CryptoKey): Promise<{ stageIds: string[]; forName?: string }> {
+  if (!grant) return { stageIds: [] };
+  try {
+    const raw = await openJson(grant, key);
+    if (!isObj(raw)) return { stageIds: [] };
+    const ids = Array.isArray(raw.stageIds) ? [...new Set(raw.stageIds.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 80))].slice(0, 60) : [];
+    const forName = typeof raw.forName === 'string' && raw.forName.trim() ? raw.forName.trim().slice(0, 80) : undefined;
+    return { stageIds: ids, ...(forName ? { forName } : {}) };
+  } catch {
+    return { stageIds: [] };
+  }
+}
+
+export interface RosterView {
+  /** The lead, as the team's starting roster. */
+  lead: TeamMember;
+  /** Lead-authored `member_joined` / `member_removed` entries made from the roster, so the existing `teamView` rules work unchanged. */
+  events: JournalEntry[];
+  /** The members who are on the case now (the lead is not among them). */
+  current: TeamMember[];
+}
+
+/**
+ * The server's roster as the journal's own vocabulary. The server is the authority on who is on a case, so its roster is turned into entries authored by
+ * the lead: a join at `joinedAt` (placed just before the member's first entry when the member was removed and invited again, so their earlier work still
+ * counts), and a removal at `removedAt`.
+ */
+export async function rosterView(roster: readonly TeamMemberDto[], rows: readonly StampedRow[], key: CryptoKey): Promise<RosterView> {
+  const leadDto = roster.find((m) => m.role === 'lead');
+  const leadAuthor: Author = { userId: leadDto?.userId ?? 'lead', name: leadDto ? nameIn(roster, leadDto.userId) : FALLBACK_NAME };
+  const lead: TeamMember = { ...leadAuthor, role: 'lead', joinedAt: leadDto?.joinedAt ?? 0, ...(leadDto?.specialty ? { specialty: leadDto.specialty.slice(0, 40) } : {}) };
+  const events: JournalEntry[] = [];
+  const current: TeamMember[] = [];
+  for (const m of roster) {
+    if (m.role === 'lead') continue;
+    const grant = await readGrant(m.stageGrant, key);
+    const firstEntry = rows.filter((r) => r.authorId === m.userId).reduce((min, r) => Math.min(min, r.entry.at), Number.POSITIVE_INFINITY);
+    const joinedAt = Math.min(m.joinedAt, firstEntry) - 1;
+    const member: TeamMember = {
+      userId: m.userId,
+      name: nameIn(roster, m.userId),
+      role: m.role === 'contributor' ? 'contributor' : 'viewer',
+      joinedAt: m.joinedAt,
+      ...(m.specialty ? { specialty: m.specialty.slice(0, 40) } : {}),
+      ...(m.role === 'contributor' ? { stageIds: grant.stageIds } : {}),
+    };
+    events.push({ id: `mj-${m.userId}`.slice(0, 64), at: Math.max(0, joinedAt), by: leadAuthor, type: 'member_joined', member });
+    if (m.removedAt !== null) events.push({ id: `mr-${m.userId}`.slice(0, 64), at: m.removedAt, by: leadAuthor, type: 'member_removed', userId: m.userId });
+    else current.push(member);
+  }
+  return { lead, events, current };
+}
+
+/**
+ * The journals as the screens take them, one list per author. The body is a checkpoint: a tick or a picture at or below `foldedSeq` is already inside
+ * the body, so it is left out (the entries above are the delta). `skip` leaves out whole kinds of one author (the lead's own ticks on the lead's own
+ * device: the real case already says them).
+ */
+export function journalsOf(rows: readonly StampedRow[], opts: { foldedSeq: number; dropStepsOf?: string }, events: readonly JournalEntry[], pending: readonly JournalEntry[] = []): JournalEntry[][] {
+  const byAuthor = new Map<string, JournalEntry[]>();
+  for (const r of rows) {
+    if ((r.kind === 'step' || r.kind === 'photo') && r.seq <= opts.foldedSeq) continue;
+    if (r.kind === 'step' && opts.dropStepsOf === r.authorId) continue;
+    const list = byAuthor.get(r.authorId) ?? [];
+    list.push(r.entry);
+    byAuthor.set(r.authorId, list);
+  }
+  const out = [...byAuthor.values()];
+  if (events.length) out.push([...events]);
+  if (pending.length) out.push([...pending]);
+  return out;
+}

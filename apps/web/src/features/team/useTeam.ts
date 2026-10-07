@@ -3,16 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { useSession } from '@/features/auth/session';
 import { toast } from '@/ui/overlays';
 import { applyDecision, makeEntry, mergeJournals, teamView, type Author, type EntryDraft, type JournalEntry, type ProposalView, type TeamView } from './journal';
-import { SampleTeamStore, TeamNotFound, type SharedCase, type SharedCaseSummary, type TeamStore } from './store';
-import { getSpecialty } from '@/app/stores';
+import { TeamLocked, TeamNotFound, type SharedCase, type SharedCaseSummary, type TeamStore } from './store';
+import { useTeamNudge } from './cache';
+import { ServerTeamStore } from './serverStore';
 
-/** Where the team screens get their data. Today that is the sample store; `setTeamStore` is how a test (and, later, the real adapter) plugs in. */
+/** Where the team screens get their data: the real store of the signed-in dentist, unless `setTeamStore` plugs another in (what the tests do, with the sample store). */
 let override: TeamStore | null = null;
 export function setTeamStore(store: TeamStore | null): void {
   override = store;
 }
 
-const samples = new Map<string, SampleTeamStore>();
+const stores = new Map<string, ServerTeamStore>();
 
 /** The signed-in dentist, as the team sees them. */
 export function useViewer(): Author {
@@ -25,8 +26,8 @@ export function useTeamStore(): TeamStore {
   return useMemo(() => {
     if (override) return override;
     const key = `${viewer.userId}|${viewer.name}`;
-    let s = samples.get(key);
-    if (!s) samples.set(key, (s = new SampleTeamStore(viewer)));
+    let s = stores.get(key);
+    if (!s) stores.set(key, (s = new ServerTeamStore({ viewer })));
     return s;
   }, [viewer]);
 }
@@ -38,17 +39,20 @@ export function useSharedList(): { state: Loaded<SharedCaseSummary[]>; reload: (
   const store = useTeamStore();
   const [state, setState] = useState<Loaded<SharedCaseSummary[]>>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  // The pulse, the network coming back, an accepted invitation or a stored key moves this: the list reloads without going back to "loading".
+  const nudge = useTeamNudge((s) => s.n);
   useEffect(() => {
     let live = true;
-    setState({ kind: 'loading' });
+    // Only the first load and an explicit retry show the loading state: a quiet refresh keeps what is on screen until the new list arrives.
+    setState((s) => (s.kind === 'ready' && nudge > 0 && attempt === 0 ? s : { kind: 'loading' }));
     store.listShared().then(
       (data) => live && setState({ kind: 'ready', data }),
-      () => live && setState({ kind: 'error' }),
+      () => live && setState((s) => (s.kind === 'ready' ? s : { kind: 'error' })),
     );
     return () => {
       live = false;
     };
-  }, [store, attempt]);
+  }, [store, attempt, nudge]);
   return { state, reload: () => setAttempt((n) => n + 1) };
 }
 
@@ -63,46 +67,83 @@ export interface SharedCaseApi {
   write: (draft: EntryDraft) => Promise<boolean>;
   /** The lead decides on a suggestion; when accepted, the case itself is changed on this device. */
   decide: (proposal: ProposalView, decision: 'accepted' | 'declined', note?: string) => Promise<boolean>;
+  /** The moment the viewer last opened this case before now (ms; 0 = never): what is newer than this is "new". */
+  since: number;
+  /** Comments, suggestions and decisions by others since `since`. */
+  unread: number;
+  /** The case could not be opened because this device has no key for it (the invite link was never opened here): `state` is 'error' then. */
+  locked: boolean;
 }
 
-/** One shared case, read through the store and folded into the team's view. Every write is optimistic and never blocks the screen. */
+/**
+ * One shared case, read through the store and folded into the team's view. Every write is optimistic and never blocks the screen. The case reloads on its
+ * own (quietly, nothing flickers) when the pulse says something changed, and what the viewer wrote while a reload was running is never lost from the screen.
+ * `since` (when given) overrides the store's own "last opened" moment.
+ */
 export function useSharedCase(id: string, since?: number): SharedCaseApi {
   const { t } = useTranslation();
   const store = useTeamStore();
   const viewer = useViewer();
   const [state, setState] = useState<CaseState>({ kind: 'loading' });
+  const [locked, setLocked] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const nudge = useTeamNudge((s) => s.n);
   const stateRef = useRef(state);
   stateRef.current = state;
+  /** What the viewer wrote on this screen: kept until a reload brings it back from the store (so a reload that started before the write cannot take it off the screen). */
+  const mine = useRef(new Map<string, JournalEntry>());
+  const lastAttempt = useRef(attempt);
 
   useEffect(() => {
     let live = true;
-    setState({ kind: 'loading' });
+    // The first load, a retry and a change of case show "loading"; a nudge reloads quietly.
+    const quiet = lastAttempt.current === attempt && stateRef.current.kind === 'ready' && stateRef.current.data.id === id;
+    lastAttempt.current = attempt;
+    if (!quiet) {
+      setState({ kind: 'loading' });
+      setLocked(false);
+    }
     store.open(id).then(
-      (data) => live && setState({ kind: 'ready', data }),
-      (e: unknown) => live && setState({ kind: e instanceof TeamNotFound ? 'missing' : 'error' }),
+      (data) => {
+        if (!live) return;
+        const have = new Set(data.journals.flat().map((e) => e.id));
+        for (const k of [...mine.current.keys()]) if (have.has(k)) mine.current.delete(k);
+        const extra = [...mine.current.values()];
+        setLocked(false);
+        setState({ kind: 'ready', data: extra.length ? { ...data, journals: [...data.journals, extra] } : data });
+      },
+      (e: unknown) => {
+        if (!live) return;
+        setLocked(e instanceof TeamLocked);
+        // A quiet reload that fails keeps what is on screen.
+        setState((cur) => (quiet && cur.kind === 'ready' && !(e instanceof TeamNotFound) ? cur : { kind: e instanceof TeamNotFound ? 'missing' : 'error' }));
+      },
     );
     return () => {
       live = false;
     };
-  }, [store, id, attempt]);
+  }, [store, id, attempt, nudge]);
+
+  const seen = since ?? (state.kind === 'ready' ? (state.data.seenAt ?? 0) : 0);
 
   const view = useMemo(() => {
     if (state.kind !== 'ready') return null;
     const c = state.data;
-    return teamView(c.body, getSpecialty(c.body.specialty), c.members, mergeJournals(c.journals), viewer.userId, { since });
-  }, [state, viewer.userId, since]);
+    return teamView(c.body, c.specialty, c.members, mergeJournals(c.journals), viewer.userId, { since: seen });
+  }, [state, viewer.userId, seen]);
 
   const patch = useCallback((fn: (c: SharedCase) => SharedCase) => setState((s) => (s.kind === 'ready' ? { kind: 'ready', data: fn(s.data) } : s)), []);
 
   const write = useCallback(
     async (draft: EntryDraft): Promise<boolean> => {
       const entry: JournalEntry = makeEntry(viewer, draft);
+      mine.current.set(entry.id, entry);
       patch((c) => ({ ...c, journals: [...c.journals, [entry]] }));
       try {
         await store.append(id, entry);
         return true;
       } catch {
+        mine.current.delete(entry.id);
         patch((c) => ({ ...c, journals: c.journals.map((j) => j.filter((e) => e.id !== entry.id)) }));
         toast(t('team.error.write'), { tone: 'error' });
         return false;
@@ -116,7 +157,7 @@ export function useSharedCase(id: string, since?: number): SharedCaseApi {
       const before = stateRef.current;
       const ok = await write({ type: 'proposal_decision', proposalId: proposal.proposalId, decision, ...(note?.trim() ? { note: note.trim() } : {}) });
       if (!ok || decision !== 'accepted' || before.kind !== 'ready') return ok;
-      const next = applyDecision(before.data.body, getSpecialty(before.data.body.specialty), { ...proposal, state: 'accepted' }, Date.now());
+      const next = applyDecision(before.data.body, before.data.specialty, { ...proposal, state: 'accepted' }, Date.now());
       if (next === before.data.body) return true;
       patch((c) => ({ ...c, body: next }));
       try {
@@ -131,5 +172,5 @@ export function useSharedCase(id: string, since?: number): SharedCaseApi {
     [write, patch, store, id, t],
   );
 
-  return { state, view, viewer, reload: () => setAttempt((n) => n + 1), write, decide };
+  return { state, view, viewer, reload: () => setAttempt((n) => n + 1), write, decide, since: seen, unread: view?.unread ?? 0, locked };
 }

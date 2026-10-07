@@ -1,4 +1,5 @@
 /** Texts of team cases (English and Arabic), merged into the app's translations as `team.*`. Shown only while the owner's `teams` switch is on. */
+import { acceptI18n } from './invite/i18n';
 
 const en = {
   tab: 'Shared with me',
@@ -422,4 +423,4 @@ const ar = {
   },
 };
 
-export const teamI18n = { en, ar };
+export const teamI18n = { en: { ...en, accept: acceptI18n.en }, ar: { ...ar, accept: acceptI18n.ar } };

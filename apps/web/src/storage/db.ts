@@ -116,6 +116,10 @@ export interface TeamCaseRow {
   exportCharge?: unknown;
   /** ms epoch of the last successful refresh. */
   fetchedAt?: number;
+  /** ms epoch the person last opened the case (what "unread" counts from). */
+  seenAt?: number;
+  /** The server's last answer about the case itself (its dates, whether colleagues may export), so a case opens offline. */
+  dto?: unknown;
 }
 
 /** `teamPhotos`: one row per DECRYPTED full-size picture of a team case (`id` = the photo's manifest id), indexed by case so a case can be wiped at once. */

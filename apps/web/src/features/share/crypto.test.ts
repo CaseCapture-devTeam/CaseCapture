@@ -7,7 +7,9 @@ import {
   ShareDecryptError,
   ShareFormatError,
   ShareKeyError,
+  decryptBytes,
   decryptHtml,
+  encryptBytes,
   encryptHtml,
   fromBase64Url,
   generateKey,
@@ -159,5 +161,42 @@ describe('encryptHtml / decryptHtml', () => {
     const bytes = await encryptHtml(html, key, c, iv);
     expect(hex(bytes)).toBe('43435331a0a1a2a3a4a5a6a7a8a9aaabda68426e24b8679f80f914f3deff186fa80181b84a107e43ec308930a065e5b6891d6f8eda3db02f6bae');
     expect(await decryptHtml(unhex(hex(bytes)), key, c)).toBe(html);
+  });
+});
+
+describe('encryptBytes / decryptBytes (the same wire format, for any bytes)', () => {
+  const keyB64 = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+  const iv = unhex('a0a1a2a3a4a5a6a7a8a9aaab');
+  const PINNED = '43435331a0a1a2a3a4a5a6a7a8a9aaabda68426e24b8679f80f914f3deff186fa80181b84a107e43ec308930a065e5b6891d6f8eda3db02f6bae';
+
+  it('makes exactly the bytes encryptHtml makes (pinned vector), for the text as bytes', async () => {
+    const key = await importKey(keyB64, c);
+    const bytes = await encryptBytes(new TextEncoder().encode('<p>Case ✓ مرحبا</p>'), key, c, iv);
+    expect(hex(bytes)).toBe(PINNED);
+  });
+
+  it('a text sealed by the old function opens with the new one, and the other way round', async () => {
+    const key = await importKey(keyB64, c);
+    const old = await encryptHtml('hello ✓', key, c);
+    expect(new TextDecoder().decode(await decryptBytes(old, key, c))).toBe('hello ✓');
+    const fresh = await encryptBytes(new TextEncoder().encode('hello ✓'), key, c);
+    expect(await decryptHtml(fresh, key, c)).toBe('hello ✓');
+  });
+
+  it('round-trips arbitrary binary data (every byte value) and never repeats an iv', async () => {
+    const { key } = await generateKey(c);
+    const data = Uint8Array.from({ length: 256 }, (_, i) => i);
+    const a = await encryptBytes(data, key, c);
+    const b = await encryptBytes(data, key, c);
+    expect(hex(a)).not.toBe(hex(b));
+    expect(Array.from(await decryptBytes(a, key, c))).toEqual(Array.from(data));
+  });
+
+  it('refuses a wrong key and a foreign frame with the same errors', async () => {
+    const { key } = await generateKey(c);
+    const { key: other } = await generateKey(c);
+    const bytes = await encryptBytes(new Uint8Array([1, 2, 3]), key, c);
+    await expect(decryptBytes(bytes, other, c)).rejects.toBeInstanceOf(ShareDecryptError);
+    await expect(decryptBytes(new Uint8Array(40), key, c)).rejects.toBeInstanceOf(ShareFormatError);
   });
 });

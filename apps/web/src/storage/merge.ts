@@ -1,6 +1,7 @@
 import type { CustomTemplate, KV, LearnedItem, PairItem, PhotoCorrection } from './db';
 import type { CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
 import { newerCharge } from '@/domain/charge';
+import { mergeTeam, mergeTeamCharge } from '@/features/team/model';
 import { effectiveWidgets, sanitizeClinicalRow } from '@/features/specialties/widgets/clinicalConfig';
 import { MY_TOOTH_OPTIONS_KEY, hasMyToothOptions, parseMyToothOptions } from '@/features/specialties/widgets/toothOptionsConfig';
 
@@ -25,6 +26,11 @@ export function mergeCase(existing: CaseRecord | undefined, incoming: CaseRecord
     countedAt: incoming.countedAt ?? existing?.countedAt ?? null,
     charge: newerCharge(existing?.charge, incoming.charge),
   };
+  // The team sharing (its key is the only copy on the lead's side) and the memory that it was paid for are never lost either; the journal position only moves forward.
+  const team = mergeTeam(existing?.team, incoming.team);
+  if (team) merged.team = team;
+  const teamCharge = mergeTeamCharge(existing?.teamCharge, incoming.teamCharge);
+  if (teamCharge) merged.teamCharge = teamCharge;
   if (!existing) return merged;
   return incoming.updatedAt > existing.updatedAt ? merged : null;
 }

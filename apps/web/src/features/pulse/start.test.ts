@@ -9,12 +9,14 @@ const mocks = vi.hoisted(() => ({
   pullLibrary: vi.fn(),
   refresh: vi.fn(),
   loadNotifications: vi.fn(),
+  onTeamPulse: vi.fn(),
 }));
 vi.mock('./api', () => ({ pulseApi: { get: mocks.get } }));
 vi.mock('@/app/appUpdate', () => ({ noteServerBuild: mocks.noteServerBuild }));
 vi.mock('@/features/prefs/sync', () => ({ pullNow: mocks.pullPrefs }));
 vi.mock('@/features/library/sync', () => ({ pullLibraryNow: mocks.pullLibrary }));
 vi.mock('@/features/auth/session', () => ({ useSession: { getState: () => ({ refresh: mocks.refresh }) } }));
+vi.mock('@/features/team/lifecycle', () => ({ onTeamPulse: mocks.onTeamPulse }));
 vi.mock('@/features/billing/store', () => ({ useBilling: { getState: () => ({ loadNotifications: mocks.loadNotifications }) } }));
 
 import { useAppConfig } from '@/features/appconfig/store';
@@ -332,6 +334,25 @@ describe('what an answer does', () => {
     expect(mocks.loadNotifications).toHaveBeenCalledTimes(1);
     expect(mocks.refresh).not.toHaveBeenCalled();
     expect(mocks.pullPrefs).not.toHaveBeenCalled();
+  });
+
+  it('the shared team cases changed: the team engine and the open screens are told once, and a missing fingerprint (an older server) is no change', async () => {
+    mocks.get.mockResolvedValue(answer({ team: '1:100:3' }));
+    await start();
+    expect(mocks.onTeamPulse).not.toHaveBeenCalled();
+    mocks.get.mockResolvedValue(answer({ team: '1:200:4' }));
+    await advance(PULSE_DEFAULT_MS + 100);
+    expect(mocks.onTeamPulse).toHaveBeenCalledTimes(1);
+    await advance(PULSE_DEFAULT_MS + 100);
+    expect(mocks.onTeamPulse).toHaveBeenCalledTimes(1);
+    expect(mocks.pullPrefs).not.toHaveBeenCalled();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    // The server stops sending it (an older build): both undefined... a change from a value to nothing is a change, nothing to nothing is not.
+    mocks.get.mockResolvedValue(answer());
+    await advance(PULSE_DEFAULT_MS + 100);
+    expect(mocks.onTeamPulse).toHaveBeenCalledTimes(2);
+    await advance(PULSE_DEFAULT_MS + 100);
+    expect(mocks.onTeamPulse).toHaveBeenCalledTimes(2);
   });
 
   it('several parts changed at once: each is refreshed exactly once', async () => {

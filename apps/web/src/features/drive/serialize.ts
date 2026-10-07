@@ -3,6 +3,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { LibraryData } from '@/storage/backup';
 import { parseJourney } from '@/features/cases/journey';
 import { parsePatientPage, parsePatientPageCharge } from '@/features/patientPage/model';
+import { parseCaseTeam, parseCaseTeamCharge } from '@/features/team/model';
 
 /**
  * What is written to the backup, as plain JSON. The case file holds the whole case AND the details (never the pictures) of its
@@ -102,6 +103,17 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     const charge = parsePatientPageCharge(c.patientPageCharge);
     if (charge) c.patientPageCharge = charge;
     else delete c.patientPageCharge;
+  }
+  // The team sharing of the case (id and key) and the memory that it was paid for: read tolerantly, a damaged one is dropped (never half-read).
+  if ('team' in c) {
+    const team = parseCaseTeam(c.team);
+    if (team) c.team = team;
+    else delete c.team;
+  }
+  if ('teamCharge' in c) {
+    const charge = parseCaseTeamCharge(c.teamCharge);
+    if (charge) c.teamCharge = charge;
+    else delete c.teamCharge;
   }
   const ids = new Set<string>();
   for (const p of raw.photos) {
