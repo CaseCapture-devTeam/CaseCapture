@@ -91,7 +91,7 @@ test('the patient page teeth chart works in a sandboxed srcdoc frame, without a 
   await expect(hint).toBeVisible();
 
   // tap the tooth: the panel opens inside the frame, the frame is still the page (not the app), the hint is gone
-  await frame.locator('a[href="#t16"]').click();
+  await frame.locator('svg a[href="#t16"]').click();
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('Tooth 16 · upper right first molar');
   await expect(frame.locator('#t26')).toBeHidden();
@@ -112,9 +112,30 @@ test('the patient page teeth chart works in a sandboxed srcdoc frame, without a 
   // back to the teeth: the panel hides again, and another tooth can be opened
   await panel.getByRole('link', { name: 'Back to the teeth' }).click();
   await expect(panel).toBeHidden();
-  await frame.locator('a[href="#t26"]').click();
+  await frame.locator('svg a[href="#t26"]').click();
   await expect(frame.locator('#t26')).toBeVisible();
   await expect(panel).toBeHidden();
+});
+
+test('a tooth chip under the chart opens the same panel', async ({ page }) => {
+  await page.route('http://page.test/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><iframe id="f" title="page" sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="${html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" style="width:100%;height:100vh;border:0"></iframe>`,
+    }),
+  );
+  await page.goto('http://page.test/p/abc#key');
+  const frame = page.frameLocator('#f');
+  const chip = frame.locator('a.tchip[href="#t26"]');
+  await expect(chip).toHaveAccessibleName('Tooth 26, upper left first molar: In progress');
+  const box = await chip.boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  await chip.click();
+  await expect(frame.locator('#t26')).toBeVisible();
+  await expect(frame.locator('#t16')).toBeHidden();
+  await expect(frame.locator('.thint')).toBeHidden();
+  const inner = (await (await page.locator('#f').elementHandle())!.contentFrame())!;
+  expect(inner.url()).toBe('about:srcdoc#t26');
 });
 
 test('the teeth links work from the keyboard alone', async ({ page, browserName }) => {
@@ -127,7 +148,7 @@ test('the teeth links work from the keyboard alone', async ({ page, browserName 
   );
   await page.goto('http://page.test/p/abc#key');
   const frame = page.frameLocator('#f');
-  await frame.locator('a[href="#t16"]').focus();
+  await frame.locator('svg a[href="#t16"]').focus();
   await page.keyboard.press('Enter');
   await expect(frame.locator('#t16')).toBeVisible();
 });

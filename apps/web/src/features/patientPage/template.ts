@@ -117,6 +117,10 @@ const TEETH_CSS = `
 .lgm.done::after{content:"";position:absolute;inset:4px 3px;background:var(--card);clip-path:polygon(14% 52%,0 68%,38% 100%,100% 22%,86% 8%,38% 72%)}
 .lgm.now{background:var(--accent-fill);border-color:var(--accent-fill)}
 .lgm.now::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--card)}
+.chipsT{margin:12px 0 0;font-size:16px;font-weight:700;color:var(--ink2)}
+.tchips{display:flex;flex-wrap:wrap;gap:8px;margin-block:6px 0}
+.tchip{display:inline-flex;align-items:center;gap:8px;min-width:44px;min-height:44px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700;text-decoration:none}
+.tchip:hover{background:var(--now-soft)}
 .sides{margin:8px 0 0;font-size:15px;color:var(--ink2)}
 .tpanels{margin-block-start:14px}
 .thint{margin:0;text-align:center;color:var(--ink2);font-size:16px}
@@ -244,6 +248,8 @@ function teethHtml(teeth: PageTeeth, images: Readonly<Record<string, string>>, w
     `<section id="teeth" aria-labelledby="h-teeth"><h2 id="h-teeth">${esc(w.teeth.title)}</h2>` +
     `<div class="tchart" role="region" aria-label="${esc(w.teeth.chart)}" tabindex="0">${chart.svg}</div>` +
     `<p class="swipe">${esc(w.teeth.swipe)}</p>` +
+    `<p class="chipsT">${esc(w.teeth.chips)}</p>` +
+    `<ul class="tchips">${teeth.items.map((t) => `<li><a class="tchip st-${t.state}" href="#t${t.fdi}" aria-label="${esc(w.teeth.aria(t.label, nameOf(t, w), w.teeth.state[t.state]))}"><span class="lgm ${t.state === 'planned' ? 'plan' : t.state}" aria-hidden="true"></span><bdi dir="ltr">${esc(t.label)}</bdi></a></li>`).join('')}</ul>` +
     `<ul class="legend" aria-label="${esc(w.teeth.legend)}">${legend}</ul>` +
     `<p class="sides" dir="auto">${esc(w.teeth.sides)}</p>` +
     `<div class="tpanels"><p class="thint">${esc(w.teeth.hint)}</p>${teeth.items.map((t) => toothPanelHtml(t, images, w, shared)).join('')}</div></section>`

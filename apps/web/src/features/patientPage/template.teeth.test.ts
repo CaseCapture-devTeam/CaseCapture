@@ -84,7 +84,7 @@ describe('the "Your teeth" section of the page', () => {
 
   it('shows a hint until a tooth is tapped, by a style rule only, and the hint simply stays where :has is not supported', () => {
     const html = render(content());
-    expect(html).toContain('<p class="thint">Tap a coloured tooth to see what was done</p>');
+    expect(html).toContain('<p class="thint">Tap a tooth below or on the chart to see what was done</p>');
     expect(html).toContain('.tpanels:has(.tp:target) .thint{display:none}');
     expect(html).not.toMatch(/\n\.thint\{[^}]*display:none/);
   });
@@ -185,5 +185,57 @@ describe('each picture is written once, wherever it is shown', () => {
   it('a picture that is not a data address is never used', () => {
     const html = renderPatientPage(content(), { ...IMAGES, a2: 'https://evil.test/x.png' });
     expect(html).not.toContain('evil.test');
+  });
+});
+
+describe('the row of tooth chips under the chart', () => {
+  const chips = (html: string) => [...html.matchAll(/<a class="tchip st-(\w+)" href="#t(\d\d)" aria-label="([^"]*)"><span class="lgm (\w+)" aria-hidden="true"><\/span><bdi dir="ltr">([^<]*)<\/bdi><\/a>/g)].map((m) => ({ state: m[1], fdi: m[2], aria: m[3], cue: m[4], label: m[5] }));
+
+  it('has one linked, labelled chip per listed tooth, in chart order, between the chart and the legend', () => {
+    const html = render(content({}, [tooth({ fdi: '36', state: 'planned' }), tooth({ fdi: '16', state: 'done' }), tooth({ fdi: '26', state: 'now' })]));
+    expect(chips(html).map((c) => c.fdi)).toEqual(['36', '16', '26']); // the order the content gives (chart order is the content's job)
+    const sorted = render(content({}, [tooth({ fdi: '16', state: 'done' }), tooth({ fdi: '26', state: 'now' }), tooth({ fdi: '36', state: 'planned' })]));
+    expect(chips(sorted)).toEqual([
+      { state: 'done', fdi: '16', aria: 'Tooth 16, upper right first molar: Done', cue: 'done', label: '16' },
+      { state: 'now', fdi: '26', aria: 'Tooth 26, upper right first molar: In progress', cue: 'now', label: '26' },
+      { state: 'planned', fdi: '36', aria: 'Tooth 36, upper right first molar: Planned', cue: 'plan', label: '36' },
+    ]);
+    const at = (s: string) => sorted.indexOf(s);
+    expect(at('</svg></div>')).toBeLessThan(at('class="chipsT"'));
+    expect(at('class="tchips"')).toBeLessThan(at('class="legend"'));
+    expect(sorted).toContain('<p class="chipsT">Teeth in your treatment</p>');
+    // every chip points at a panel that exists
+    for (const c of chips(sorted)) expect(sorted).toContain(`<div id="t${c.fdi}" class="tp"`);
+  });
+
+  it('says the state without colour (tick, dot, dashed ring) and is at least 44 px tall', () => {
+    const html = render(content());
+    expect(html).toMatch(/\.tchip\{[^}]*min-height:44px/);
+    expect(html).toContain('.lgm.done::after');
+    expect(html).toContain('.lgm.now::after');
+    expect(html).toContain('.lgm.plan{border-style:dashed}');
+  });
+
+  it('writes the number in the dentist’s numbering, left to right, and is plain HTML and CSS', () => {
+    const html = render(content({}, [tooth({ fdi: '16', label: 'UR6', state: 'done' })]));
+    expect(chips(html)[0]).toMatchObject({ fdi: '16', label: 'UR6' });
+    expect(html).not.toMatch(/<script|\son[a-z]+\s*=|javascript:/i);
+    expect(html).not.toMatch(/\.tchip\{[^}]*(?:margin|padding|border)-(?:left|right)/);
+  });
+
+  it('reads right to left in Arabic: the row follows the page, the words are Arabic, the numbers stay left to right', () => {
+    const html = render(content({ lang: 'ar' }, [tooth({ fdi: '16', state: 'done', name: 'الرحى الأولى — أعلى اليمين' })]));
+    expect(html).toContain('<p class="chipsT">الأسنان في علاجك</p>');
+    expect(chips(html)[0]).toMatchObject({ aria: 'السن 16، الرحى الأولى — أعلى اليمين: تمّ', label: '16' });
+    expect(html).toContain('dir="rtl"');
+    expect(html).toContain('اضغط على سنٍّ أدناه أو على المخطط لترى ما تم عمله');
+    expect(html.slice(html.indexOf('class="tchips"'), html.indexOf('class="legend"'))).not.toMatch(/[٠-٩]/);
+  });
+
+  it('is shown at every width, and a page without teeth has none of it', () => {
+    expect(render(content())).not.toMatch(/@media[^{]*\{\.tchips/);
+    const without = render(content({}, null));
+    expect(without).not.toContain('tchip');
+    expect(without).not.toContain('chipsT');
   });
 });
