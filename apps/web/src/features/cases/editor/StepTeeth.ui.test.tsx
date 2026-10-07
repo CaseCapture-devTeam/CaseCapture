@@ -114,6 +114,30 @@ describe('the teeth of a step', () => {
     expect(line.querySelector('[dir="ltr"]')!.textContent).toBe('16, 26');
   });
 
+  it('has the Whole mouth / Upper / Lower row (the footer keeps its own Clear), no orientation sentence, and a chart that fits from lg', async () => {
+    await show();
+    await openAdd();
+    const group = dialog()!.querySelector<HTMLElement>('[data-quick-select]')!;
+    expect(group.getAttribute('aria-label')).toBe('Select teeth');
+    expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Whole mouth', 'Upper', 'Lower']);
+    await tap(group.querySelector('[data-quick="upper"]'));
+    expect(pressed()).toHaveLength(16);
+    expect(dialog()!.textContent).toContain('16 teeth:');
+    await tap(group.querySelector('[data-quick="lower"]'));
+    expect(pressed()).toEqual(['48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38']);
+    await tap(group.querySelector('[data-quick="whole"]'));
+    expect(pressed()).toHaveLength(32);
+    await tap(group.querySelector('[data-quick="whole"]')); // pressed: clears
+    expect(pressed()).toEqual([]);
+    await tap(group.querySelector('[data-quick="whole"]'));
+    await tap(dialog()!.querySelector('[data-step-teeth-clear]'));
+    expect(pressed()).toEqual([]);
+    expect(dialog()!.textContent).not.toContain('Seen from the front');
+    const frame = dialog()!.querySelector('[data-tooth-chart]')!;
+    expect(frame.firstElementChild!.className).toContain('lg:min-w-0');
+    expect(frame.firstElementChild!.className).toContain('min-w-[736px]');
+  });
+
   it('opens on the step that is next, lets the dentist change the step, and starts from that step’s own teeth', async () => {
     const c = newCase();
     c.journey = { v: 1, marks: { 'p:0|extractions': { s: 'done', at: 5 } }, teeth: { 'p:0|extractions': ['18'], 'p:0|bond upper': ['36'] } };

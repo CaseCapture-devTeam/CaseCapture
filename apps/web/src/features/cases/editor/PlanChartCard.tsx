@@ -63,10 +63,7 @@ export function PlanChartCard() {
   return (
     <Card data-plan-chart="open" className="p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-[14.5px] font-bold text-ink">{t('toothPlan.title')}</h3>
-          <p className="text-[12.5px] text-ink-3">{t('toothPlan.subtitle')}</p>
-        </div>
+        <h3 className="min-w-0 text-[14.5px] font-bold text-ink">{t('toothPlan.title')}</h3>
         {!filled && (
           <Button variant="ghost" size="sm" icon={<ChevronUp className="size-4" />} className="min-h-11" onClick={() => setOpen(false)}>
             {t('toothPlan.hideChart')}

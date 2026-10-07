@@ -3,10 +3,11 @@
  * chosen numbering system. Shared by the full tooth chart and by the small "choose teeth" picker of the schema widgets.
  *
  * The chart keeps its physical layout (left is left) in Arabic too: `dir="ltr"` is set here on purpose, because the tooth
- * numbers and the clinical orientation do not mirror. Every tooth is a real <button> (focusable, 44 px wide at least);
+ * numbers and the clinical orientation do not mirror. Every tooth is a real <button> (focusable; 44 px wide at least below `lg`, where the chart scrolls sideways instead of shrinking);
  * arrow keys move between teeth (left/right along the arch, up/down to the other arch), Enter/Space activates.
  */
-import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cx } from '@/ui/primitives';
 import { BADGE_FONT, BADGE_H, BADGE_W, SCREEN_PALETTE, TOOTH_H, TOOTH_W, legendPrims, toothPrims, type Prim } from './art';
 import type { MarkContext } from './marks';
@@ -126,6 +127,19 @@ export function chartRows(dentition: Dentition): string[][] {
   return [perm('upper'), prim('upper'), prim('lower'), perm('lower')];
 }
 
+/**
+ * The box every tooth grid sits in. Phones and tablets keep the chart 736 px wide and let it scroll sideways, so every tooth stays 44 px;
+ * from `lg` (mouse screens) the chart fits its container and the teeth shrink evenly (the buttons drop their minimum width, the drawings keep
+ * their shape). `dir="ltr"` on the scroller too: in Arabic the box would otherwise start scrolled to its right end (tooth 28).
+ */
+export function ToothGridFrame({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div dir="ltr" className={cx('scroll-thin overflow-x-auto rounded-xl border border-line bg-surface-2 p-2 sm:p-3', className)} data-tooth-chart>
+      <div className="mx-auto min-w-[736px] max-w-[1000px] lg:min-w-0">{children}</div>
+    </div>
+  );
+}
+
 export interface ToothGridProps {
   dentition: Dentition;
   system: NumberingSystem;
@@ -142,20 +156,24 @@ export interface ToothGridProps {
   pressable?: boolean;
   /** The accessible name of a tooth button. */
   label: (fdi: string) => string;
-  onPick: (fdi: string, el: HTMLButtonElement) => void;
+  /** A tooth was tapped (`mods.shift`: with Shift held, to extend a range). */
+  onPick: (fdi: string, el: HTMLButtonElement, mods?: { shift: boolean }) => void;
+  /** Shift + Left / Right / Home / End moved the focus from one tooth to another: the caller extends its selection along the row. */
+  onExtend?: (from: string, to: string) => void;
   /** Used to name the groups ("Upper teeth", "Lower teeth"). */
   groupLabels?: { upper: string; lower: string };
   className?: string;
 }
 
-export function ToothGrid({ dentition, system, statusOf, marks, faded, overlayOf, selected, pressable, label, onPick, groupLabels, className }: ToothGridProps) {
+export function ToothGrid({ dentition, system, statusOf, marks, faded, overlayOf, selected, pressable, label, onPick, onExtend, groupLabels, className }: ToothGridProps) {
+  const { t } = useTranslation();
   const rows = useMemo(() => chartRows(dentition), [dentition]);
   const refs = useRef(new Map<string, HTMLButtonElement>());
   const [focusFdi, setFocusFdi] = useState<string>(() => rows[0][0]);
   const tabbable = rows.some((r) => r.includes(focusFdi)) ? focusFdi : rows[0][0];
 
   const move = useCallback(
-    (fdi: string, key: string): boolean => {
+    (fdi: string, key: string, extend?: boolean): boolean => {
       const r = rows.findIndex((row) => row.includes(fdi));
       if (r < 0) return false;
       const i = rows[r].indexOf(fdi);
@@ -174,20 +192,22 @@ export function ToothGrid({ dentition, system, statusOf, marks, faded, overlayOf
       if (target) {
         setFocusFdi(target);
         refs.current.get(target)?.focus();
+        if (extend && key !== 'ArrowUp' && key !== 'ArrowDown') onExtend?.(fdi, target);
       }
       return true;
     },
-    [rows],
+    [rows, onExtend],
   );
 
   const onKeyDown = (fdi: string) => (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
-    if (move(fdi, e.key)) e.preventDefault();
+    if (move(fdi, e.key, e.shiftKey)) e.preventDefault();
   };
 
   const widest = Math.max(...rows.map((r) => r.length));
   return (
     <div dir="ltr" className={cx('flex flex-col', className)}>
+      <p className="sr-only">{t('widgets.teeth.rightIsLeft')}</p>
       {rows.map((row, ri) => {
         const upper = isUpper(row[0]);
         const half = row.length / 2;
@@ -237,9 +257,9 @@ export function ToothGrid({ dentition, system, statusOf, marks, faded, overlayOf
                         tabIndex={fdi === tabbable ? 0 : -1}
                         onFocus={() => setFocusFdi(fdi)}
                         onKeyDown={onKeyDown(fdi)}
-                        onClick={(e) => onPick(fdi, e.currentTarget)}
+                        onClick={(e) => onPick(fdi, e.currentTarget, { shift: e.shiftKey })}
                         className={cx(
-                          'flex min-h-[88px] min-w-11 flex-1 basis-0 select-none flex-col items-center gap-1 rounded-lg px-px py-1 outline-none',
+                          'flex min-h-[88px] flex-1 basis-0 select-none max-lg:min-w-11 lg:min-w-0 flex-col items-center gap-1 rounded-lg px-px py-1 outline-none',
                           'transition-colors duration-150 hover:bg-surface-3 focus-visible:ring-[3px] focus-visible:ring-accent/50',
                           upper ? 'justify-start' : 'flex-col-reverse justify-start',
                           on && 'bg-accent-soft ring-2 ring-accent',
