@@ -136,6 +136,30 @@ function drawPrim(f: Frame, p: OccPrim, i: number): ReactElement {
   return <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} rx={p.rx} transform={t} style={style} />;
 }
 
+/**
+ * One option drawn on a plain lower molar seen from above, for pickers and legends: the same symbol and colour the tooth gets on the map.
+ * A "missing" kind of mark (it replaces the outline) is drawn without the plain outline.
+ */
+export function OcclusalSwatch({ side, id, marks, className }: { side: 'findings' | 'plan'; id: string; marks?: MarkContext; className?: string }) {
+  const fdi = '36';
+  const size = useMemo(() => toothFootprint(fdi), []);
+  const labelsKey = marks?.labels ? JSON.stringify(marks.labels) : '';
+  const prims = useMemo(
+    () => occlusalPrims(side, [id], marks, side === 'plan' ? PLAN_SCREEN : SCREEN_PALETTE, size),
+    [side, id, marks?.tree, labelsKey, size], // eslint-disable-line react-hooks/exhaustive-deps -- `labelsKey` stands for the label snapshot
+  );
+  const frame: Frame = { place: { x: 0, y: 0, angle: 0 } as MouthMapPlace, out: 1, d: outlineOf(fdi, 1, false) };
+  const w = size.w * 0.75 + 3;
+  const h = size.h * 0.75 + 3;
+  return (
+    <svg viewBox={`${-w} ${-h} ${2 * w} ${2 * h}`} className={className} aria-hidden focusable="false" data-occlusal-swatch={id}>
+      {!isGhost(prims) && <path d={frame.d} style={{ fill: 'var(--surface)', stroke: 'var(--line-strong)', strokeWidth: 1.3, strokeLinejoin: 'round' }} />}
+      {side === 'plan' && <path d={frame.d} transform="scale(1.14)" style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 1.5 / 1.14, strokeDasharray: scaleDash('3.6 2.8', 1.14), strokeLinecap: 'round' }} />}
+      {prims.map((q, i) => drawPrim(frame, q, i))}
+    </svg>
+  );
+}
+
 interface ToothProps {
   dentition: Dentition;
   fdi: string;
@@ -204,7 +228,8 @@ const Tooth = memo(function Tooth(p: ToothProps) {
   const holds = found.length > 0 || planned.length > 0;
   const ghost = isGhost(found) || isGhost(planned);
   const hit = useMemo(() => editorHitArea(dentition, fdi).points, [dentition, fdi]);
-  const d = outlineOf(fdi, out, !holds);
+  // no fissure lines in the editor: on an empty molar they read as a "+" button
+  const d = outlineOf(fdi, out, false);
   const frame: Frame = { place: lay, out, d };
   const number = mouthNumberAt(dentition, fdi);
   const numSize = holds ? 11.5 : 10;

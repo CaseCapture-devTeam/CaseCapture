@@ -16,8 +16,7 @@ import { pick, type Lang } from './schema';
 import { type ChartPanelProps } from './teeth/ChartPanel';
 import { ToothStateControl } from '@/features/cases/editor/ToothStateControl';
 import { QuickSelect, scopeOf } from './teeth/QuickSelect';
-import { StatusSwatch } from './teeth/ToothSvg';
-import { MouthChart } from './teeth/MouthChart';
+import { MouthChart, OcclusalSwatch } from './teeth/MouthChart';
 import { ToothPopup } from './teeth/ToothPopup';
 import { useChartPopup } from './teeth/useChartPopup';
 import { mouthRows } from './teeth/mouthMap';
@@ -138,7 +137,7 @@ export function ToothChart({ value, onChange, specialty, stateExtra }: WidgetEdi
   const systemLabel = (s: NumberingSystem) => t(`widgets.teeth.system.${s}`);
   const scope = scopeOf(rows, sel.selected);
   const pickerSpec = useMemo<ChartPanelProps['picker']>(
-    () => ({ nodes: tree.findings, labels: data.labels, main: [...mainRoots, ...moreRoots], swatch: (id) => <StatusSwatch status={id} marks={marks} className="h-8 w-5 shrink-0" /> }),
+    () => ({ nodes: tree.findings, labels: data.labels, main: [...mainRoots, ...moreRoots], swatch: (id) => <OcclusalSwatch side="findings" id={id} marks={marks} className="size-8 shrink-0" /> }),
     [tree, data.labels, mainRoots, moreRoots, marks],
   );
 
@@ -219,7 +218,7 @@ export function ToothChart({ value, onChange, specialty, stateExtra }: WidgetEdi
           <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5">
             {legendIds.map((id) => (
               <li key={id} className="flex items-center gap-2 text-[12.5px] text-ink-2">
-                <StatusSwatch status={id} marks={marks} className="h-9 w-[22px] shrink-0" />
+                <OcclusalSwatch side="findings" id={id} marks={marks} className="size-8 shrink-0" />
                 <span className="leading-tight">{pick(id.includes('.') ? pathOf(tree, data.labels, id) : labelOf(tree, data.labels, id), lang)}</span>
               </li>
             ))}
