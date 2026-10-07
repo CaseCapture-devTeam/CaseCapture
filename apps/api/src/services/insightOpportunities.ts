@@ -42,7 +42,7 @@ export interface DentistRowsOptions {
 export const hasCreatedCaseSql = (alias: string): SQL =>
   sql`(exists (select 1 from usage_events ce where ce.user_id = ${sql.raw(alias)}.id and ce.type = 'case_created') or exists (select 1 from case_fingerprints cf where cf.user_id = ${sql.raw(alias)}.id))`;
 export const hasExportedSql = (alias: string): SQL =>
-  sql`(exists (select 1 from case_fingerprints xf where xf.user_id = ${sql.raw(alias)}.id and xf.first_exported_at is not null) or exists (select 1 from quota_ledger xq where xq.user_id = ${sql.raw(alias)}.id))`;
+  sql`(exists (select 1 from case_fingerprints xf where xf.user_id = ${sql.raw(alias)}.id and xf.first_exported_at is not null) or exists (select 1 from quota_ledger xq where xq.user_id = ${sql.raw(alias)}.id and xq.kind = 'export'))`;
 
 export interface OpportunityDef {
   id: OpportunityId;
