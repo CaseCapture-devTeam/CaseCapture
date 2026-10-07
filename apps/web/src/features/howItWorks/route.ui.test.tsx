@@ -117,7 +117,7 @@ describe('the /how-it-works route', () => {
   });
 
   it('works signed in: the same page inside the app, side menu included, with the menu item highlighted', () => {
-    useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'dentist' } as never });
+    useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'user' } as never });
     const h = mountApp('/how-it-works');
     expect(h.querySelector('[data-testid="how-it-works"]')!.getAttribute('data-mode')).toBe('app');
     const rail = h.querySelector('aside')!;
@@ -130,7 +130,7 @@ describe('the /how-it-works route', () => {
   });
 
   it('the rail item is there for every signed-in dentist and goes to the story', () => {
-    useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'dentist' } as never });
+    useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'user' } as never });
     const h = mountApp('/cases');
     const item = h.querySelector<HTMLAnchorElement>('aside nav a[href="/how-it-works"]')!;
     expect(item.getAttribute('aria-current')).toBeNull();
@@ -141,7 +141,7 @@ describe('the /how-it-works route', () => {
 
   it('on a phone the Menu drawer has the "How it works" item too', () => {
     mockWidth(true);
-    useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'dentist' } as never });
+    useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'user' } as never });
     const h = mountApp('/cases');
     const menu = [...h.querySelectorAll('nav button')].find((b) => b.textContent === 'Menu')!;
     act(() => (menu as HTMLElement).click());
@@ -152,7 +152,7 @@ describe('the /how-it-works route', () => {
 
   it('the menu item reads in Arabic too', async () => {
     await i18n.changeLanguage('ar');
-    useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'dentist' } as never });
+    useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'user' } as never });
     const h = mountApp('/cases');
     expect(h.querySelector('aside nav a[href="/how-it-works"]')!.getAttribute('title')).toBe('كيف يعمل');
   });
@@ -186,7 +186,7 @@ function mountHome(count: number | null) {
 }
 
 describe('showing the story once to a new dentist', () => {
-  beforeEach(() => useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'dentist' } as never }));
+  beforeEach(() => useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'user' } as never }));
 
   it('a new dentist (no cases, flag off) is taken to the story', () => {
     const { where } = mountHome(0);
