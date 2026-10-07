@@ -47,21 +47,26 @@ export function TeamPageButton({ c, className }: { c: CaseRecord; className?: st
   // Once opened the dialog stays mounted (closed), so it can give focus back to the button when it closes.
   const [used, setUsed] = useState(false);
   if (!on) return null;
-  if (c.team) return <OpenTeamPage teamId={c.team.id} unread={data?.unread ?? 0} className={className} />;
+  // The dialog is drawn beside whichever button shows: sharing turns "Share with colleagues" into "Team page" while the dialog is still open
+  // (its next screen is where the colleague is invited), so it must not go away with the first button.
   return (
     <>
-      <Button
-        variant="secondary"
-        icon={<UserPlus className="size-4" aria-hidden />}
-        className={className}
-        onClick={() => {
-          setUsed(true);
-          setOpen(true);
-        }}
-        data-testid="team-share-open"
-      >
-        {t('team.chip.menuShare')}
-      </Button>
+      {c.team ? (
+        <OpenTeamPage teamId={c.team.id} unread={data?.unread ?? 0} className={className} />
+      ) : (
+        <Button
+          variant="secondary"
+          icon={<UserPlus className="size-4" aria-hidden />}
+          className={className}
+          onClick={() => {
+            setUsed(true);
+            setOpen(true);
+          }}
+          data-testid="team-share-open"
+        >
+          {t('team.chip.menuShare')}
+        </Button>
+      )}
       {used && (
         <Suspense fallback={null}>
           <InviteDialog open={open} onOpenChange={setOpen} c={c} />
