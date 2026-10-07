@@ -174,6 +174,7 @@ const en = {
   view: {
     updated: 'Updated {{when}}',
     ends: 'Ends {{date}} unless someone works on it',
+    theLead: 'your colleague',
     leave: 'Leave this case',
     leaveTitle: 'Leave this case?',
     leaveBody: 'It disappears from your list. You can only come back with a new invite link.',
@@ -437,6 +438,7 @@ const ar = {
   view: {
     updated: 'آخر تحديث {{when}}',
     ends: 'تنتهي {{date}} ما لم يعمل عليها أحد',
+    theLead: 'زميلك',
     leave: 'مغادرة هذه الحالة',
     leaveTitle: 'مغادرة هذه الحالة؟',
     leaveBody: 'ستختفي من قائمتك. ولا تعود إليها إلا برابط دعوة جديد.',

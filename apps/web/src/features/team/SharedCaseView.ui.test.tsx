@@ -53,7 +53,7 @@ describe('a shared case: the page', () => {
     await h.unmount();
 
     await h.mount(page, '/cases/shared/nope');
-    expect(h.body()).toContain('This case is not available');
+    expect(h.body()).toContain('This case is no longer shared');
     await h.unmount();
 
     let fail = true;
@@ -265,7 +265,7 @@ describe('a viewer', () => {
   });
 
   it('reads only: no tick, no suggestion, no decision, no comment box', async () => {
-    expect(h.body()).toContain('Can view');
+    expect(h.body()).toContain('Can only view');
     expect(h.all('[data-stage] li button')).toHaveLength(0);
     expect(h.btn('Suggest a change')).toBeUndefined();
     expect(h.btn('Accept')).toBeUndefined();

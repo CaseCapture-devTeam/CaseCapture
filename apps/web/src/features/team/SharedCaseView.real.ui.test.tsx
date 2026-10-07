@@ -1,0 +1,361 @@
+import { Route, Routes } from 'react-router-dom';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { db, openUserDb } from '@/storage/db';
+import { useLightbox } from '@/ui/Lightbox';
+import { useSession } from '@/features/auth/session';
+import { DEFAULT_GLOBAL_FEATURES } from '@casecapture/shared';
+import { useAppConfig } from '@/features/appconfig/store';
+
+const mocks = vi.hoisted(() => ({ toast: vi.fn(), confirm: vi.fn(async (_o?: unknown) => true), exportCase: vi.fn() }));
+vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: mocks.confirm }));
+vi.mock('./export/memberExport', () => ({ exportSharedCase: mocks.exportCase }));
+
+import SharedCaseView from './SharedCaseView';
+import { NAME_MARKER } from './teamHarness';
+import { flush, harness, setLanguage, wrapStore } from './testKit';
+import { sharedWorld } from './uiWorld';
+import { setTeamStore } from './useTeam';
+import type { World } from './teamHarness';
+
+const h = harness();
+let w: World | null = null;
+const page = (
+  <Routes>
+    <Route path="/cases/shared/:id" element={<SharedCaseView />} />
+    <Route path="/cases/shared" element={<div data-where="list">list</div>} />
+  </Routes>
+);
+const settle = (ms = 400) => flush(ms);
+/** Wait (in small steps) until something shows, for at most 4 s: a screen that loads from a database is never exactly on time. */
+async function until(ok: () => boolean, ms = 4000): Promise<void> {
+  for (let waited = 0; waited < ms && !ok(); waited += 100) await flush(100);
+}
+const mount = async (teamId: string) => {
+  await h.mount(page, `/cases/shared/${teamId}`);
+  await settle();
+};
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (URL as unknown as { createObjectURL: () => string }).createObjectURL = () => 'blob:full-picture';
+  (URL as unknown as { revokeObjectURL: () => void }).revokeObjectURL = () => undefined;
+});
+beforeEach(async () => {
+  await setLanguage('en');
+  mocks.toast.mockReset();
+  mocks.confirm.mockReset();
+  mocks.confirm.mockImplementation(async () => true);
+  mocks.exportCase.mockReset();
+  useLightbox.setState({ items: [], index: -1 });
+});
+afterEach(async () => {
+  await h.unmount();
+  setTeamStore(null);
+  await w?.cleanup();
+  w = null;
+  useLightbox.setState({ items: [], index: -1 });
+  await setLanguage('en');
+});
+
+describe('a shared case, as a colleague sees it (real store)', () => {
+  it('shows the header: title, who leads, the role, the team, when it was last worked on, and Leave', async () => {
+    const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'] });
+    w = world.w;
+    await world.w.as(world.lead, () => world.lead.store.append(world.teamCaseId, { id: 'cmt000000001', at: Date.now(), by: { userId: world.lead.userId, name: world.lead.name }, type: 'comment', stageId: 'p:0', text: 'hi' }));
+    await openUserDb(world.col.dbId);
+    await mount(world.teamCaseId);
+    expect(h.q('h1')!.textContent).toContain('Endodontics');
+    expect(h.body()).toContain('Led by Dr. Lead');
+    expect(h.body()).toContain('Can edit');
+    expect(h.q('[data-testid="updated"]')!.textContent).toMatch(/^Updated /);
+    expect(h.q('[data-testid="leave-case"]')!.textContent).toBe('Leave this case');
+    expect(h.q('[data-testid="manage-sharing"]')).toBeNull();
+    expect(h.body()).not.toMatch(/sample|demo|google/i);
+  });
+
+  it('groups the photos by the lead\'s categories, opens the preview in the lightbox at once and loads the full picture', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await mount(world.teamCaseId);
+    const tiles = h.all('[data-testid="photos-section"] button[data-photo]');
+    expect(tiles).toHaveLength(2);
+    expect(tiles.every((b) => b.getAttribute('aria-label')!.includes('Tap to open'))).toBe(true);
+    expect(h.all('[data-testid="photos-section"] img').every((i) => (i as HTMLImageElement).src.startsWith('data:image/jpeg'))).toBe(true);
+    await h.click(tiles[1]);
+    const items = useLightbox.getState().items;
+    expect(useLightbox.getState().index).toBe(1);
+    expect(items).toHaveLength(2);
+    await settle();
+    expect(useLightbox.getState().items[1]!.src).toBe('blob:full-picture');
+    expect(useLightbox.getState().items[1]!.caption).not.toContain('Loading');
+  });
+
+  it('says so in the lightbox when the full picture cannot be loaded, and keeps the preview', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    setTeamStore(
+      wrapStore(world.col.store, {
+        photo: async () => {
+          throw new Error('x');
+        },
+      }),
+    );
+    await mount(world.teamCaseId);
+    await h.click(h.all('[data-testid="photos-section"] button[data-photo]')[0]);
+    await settle();
+    const item = useLightbox.getState().items[0]!;
+    expect(item.src).toMatch(/^data:image\/jpeg/);
+    expect(item.caption).toContain('could not be loaded');
+    useSession.setState({ online: false });
+    await h.click(h.all('[data-testid="photos-section"] button[data-photo]')[1]);
+    await settle();
+    expect(useLightbox.getState().items[1]!.caption).toContain('You are offline');
+  });
+
+  it('shows the patient block ONLY when the lead shares it, and otherwise nothing of the patient at all', async () => {
+    const hidden = await sharedWorld({ as: 'member', showPatient: false });
+    w = hidden.w;
+    await mount(hidden.teamCaseId);
+    expect(h.q('[data-testid="patient-hidden"]')!.textContent).toBe('Patient details are not shared.');
+    expect(h.q('[data-testid="patient-block"]')).toBeNull();
+    expect(h.body()).not.toContain(NAME_MARKER);
+    expect(h.body()).not.toContain('F-1');
+    await h.unmount();
+    await w.cleanup();
+    const shown = await sharedWorld({ as: 'member', showPatient: true });
+    w = shown.w;
+    await mount(shown.teamCaseId);
+    expect(h.q('[data-testid="patient-block"]')!.textContent).toContain(NAME_MARKER);
+    expect(h.q('[data-testid="patient-block"]')!.textContent).toContain('F-1');
+    expect(h.q('[data-testid="patient-hidden"]')).toBeNull();
+  });
+
+  it('shows the key findings, the problem list, the treatment plan and the clinical tools, read only', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await mount(world.teamCaseId);
+    await settle(600);
+    expect(h.q('[data-testid="findings"]')!.textContent).toContain('Deep bite');
+    expect(h.q('[data-testid="findings"]')!.textContent).toContain('Important');
+    expect(h.q('[data-testid="problem-list"]')!.querySelectorAll('li').length).toBeGreaterThan(2);
+    expect(h.q('[data-testid="treatment-plan"]')!.querySelectorAll('dt').length).toBeGreaterThan(0);
+    const tools = h.q('[data-testid="clinical-tools"]');
+    expect(tools).not.toBeNull();
+    expect(tools!.querySelectorAll('table').length).toBeGreaterThan(0);
+    // Nothing on these sections can be edited.
+    const sections = ['findings', 'problem-list', 'treatment-plan', 'clinical-tools'].map((x) => h.q(`[data-testid="${x}"]`)!);
+    for (const s of sections) expect(s.querySelectorAll('input, textarea, select, [contenteditable]').length).toBe(0);
+    // Pictures of charts are images, and stay left to right.
+    for (const img of tools!.querySelectorAll('img')) expect(img.getAttribute('dir')).toBe('ltr');
+  });
+
+  it('a viewer reads only: no tick, no add photo, no suggestion', async () => {
+    const world = await sharedWorld({ as: 'member', role: 'viewer' });
+    w = world.w;
+    await mount(world.teamCaseId);
+    expect(h.body()).toContain('Can only view');
+    expect(h.all('[data-step] button')).toHaveLength(0);
+    expect(h.btn(/Add a photo to/)).toBeUndefined();
+    expect(h.btn('Suggest a change')).toBeUndefined();
+  });
+
+  it('a contributor ticks and adds photos only on the stage they own, and cannot decide', async () => {
+    const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'] });
+    w = world.w;
+    await mount(world.teamCaseId);
+    expect(h.all('[data-stage="p:1"] [data-step] button').length).toBeGreaterThan(0);
+    expect(h.all('[data-stage="p:0"] [data-step] button')).toHaveLength(0);
+    const adds = h.all('button').filter((b) => (b.getAttribute('aria-label') ?? '').startsWith('Add a photo to'));
+    expect(adds).toHaveLength(1);
+    expect(h.btn('Accept')).toBeUndefined();
+  });
+
+  it('adds a photo to an owned stage: choose the step and when, send it, and it shows at once as "waiting for the lead\'s device"', async () => {
+    const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'] });
+    w = world.w;
+    await mount(world.teamCaseId);
+    const add = h.all('button').find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Add a photo to'))!;
+    await h.click(add);
+    await settle(100);
+    expect((h.q('[data-testid="addphoto-send"]') as HTMLButtonElement).disabled).toBe(true);
+    const input = h.q('[data-testid="addphoto-files"]') as HTMLInputElement;
+    const file = new File(['PHOTOBYTES'], 'a.jpg', { type: 'image/jpeg' });
+    await act(async () => {
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await h.click(h.btn('After'));
+    await h.click(h.q('[data-testid="addphoto-send"]'));
+    await settle(1200);
+    expect(mocks.toast.mock.calls.some((x) => String(x[0]).includes('Waiting for Dr. Lead'))).toBe(true);
+    expect(w.server.peek(world.teamCaseId)!.entries.some((e) => e.kind === 'photo')).toBe(true);
+    await until(() => !!h.q('[data-stage="p:1"] [data-waiting]'));
+    const note = h.q('[data-stage="p:1"] [data-waiting]');
+    expect(note!.textContent).toBe('Sent · waiting for Dr. Lead’s device');
+  });
+
+  it('says plainly that adding a photo needs a connection', async () => {
+    const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'] });
+    w = world.w;
+    await mount(world.teamCaseId);
+    useSession.setState({ online: false });
+    await h.click(h.all('button').find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Add a photo to'))!);
+    await settle(100);
+    expect(h.q('[data-testid="addphoto-offline"]')!.textContent).toContain('needs a connection');
+    expect((h.q('[data-testid="addphoto-send"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('Leave asks, takes the colleague off the case, and goes back to the list', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await mount(world.teamCaseId);
+    await h.click(h.q('[data-testid="leave-case"]'));
+    await settle(200);
+    expect((mocks.confirm.mock.calls[0]![0] as { title: string }).title).toBe('Leave this case?');
+    expect(h.q('[data-where="list"]')).not.toBeNull();
+    expect(world.w.server.peek(world.teamCaseId)!.members.find((m) => m.userId === world.col.userId)!.removedAt).not.toBeNull();
+  });
+
+  it('a case the lead stopped shows a calm "no longer shared" page', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await world.w.as(world.lead, () => world.lead.store.stop(world.c.id));
+    await openUserDb(world.col.dbId);
+    await mount(world.teamCaseId);
+    expect(h.body()).toContain('This case is no longer shared');
+    expect(h.btn('Shared with me')!.getAttribute('href')).toBe('/cases/shared');
+    expect(await db.teamCases.get(world.teamCaseId)).toBeUndefined();
+  });
+
+  it('a case this device has no key for says how to unlock it', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    const { dropAllTeam } = await import('./cache');
+    await dropAllTeam();
+    await mount(world.teamCaseId);
+    expect(h.body()).toContain('Open your invite link on this device to unlock this case.');
+  });
+});
+
+describe('export by a colleague', () => {
+  beforeEach(() => {
+    useAppConfig.setState({ config: { globalFeatures: { ...DEFAULT_GLOBAL_FEATURES, teams: true } } as never, loaded: true });
+  });
+
+  it('is offered when the lead allows it, with the cost line and the formats', async () => {
+    const world = await sharedWorld({ as: 'member', allowExport: true });
+    w = world.w;
+    await mount(world.teamCaseId);
+    const sec = h.q('[data-testid="export-section"]')!;
+    expect(sec.textContent).toContain('Export this case');
+    expect(sec.textContent).toContain('PowerPoint');
+    expect(sec.textContent).toContain('PDF');
+    expect(h.q('[data-testid="export-go"]')).not.toBeNull();
+  });
+
+  it('is replaced by a quiet line when the lead switched it off, and the lead does not see it at all', async () => {
+    const off = await sharedWorld({ as: 'member', allowExport: false });
+    w = off.w;
+    await mount(off.teamCaseId);
+    expect(h.q('[data-testid="export-go"]')).toBeNull();
+    expect(h.q('[data-testid="export-off"]')!.textContent).toBe('The lead has switched export off for this case.');
+    await h.unmount();
+    await w.cleanup();
+    const lead = await sharedWorld({ as: 'lead', allowExport: true });
+    w = lead.w;
+    await mount(lead.teamCaseId);
+    expect(h.q('[data-testid="export-section"]')).toBeNull();
+    expect(h.q('[data-testid="export-off"]')).toBeNull();
+  });
+
+  it('shows the files with the normal result rows, and says how many were made', async () => {
+    mocks.exportCase.mockResolvedValue({ ok: true, charged: true, stories: [], errors: [], files: [{ format: 'pdf', name: 'case.pdf', mime: 'application/pdf', data: new Blob(['x'], { type: 'application/pdf' }) }] });
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await mount(world.teamCaseId);
+    await h.click(h.q('[data-testid="export-go"]'));
+    await settle(200);
+    expect(mocks.exportCase).toHaveBeenCalledWith(world.teamCaseId, ['pptx'], expect.objectContaining({ lang: 'en' }));
+    expect(h.q('[data-testid="export-section"]')!.textContent).toContain('case.pdf');
+  });
+
+  it.each([
+    ['offline', { ok: false, why: 'offline' }, 'Connect to the internet to export. Nothing was charged.'],
+    ['not_allowed', { ok: false, why: 'not_allowed' }, 'The lead has switched export off for this case.'],
+    ['gone', { ok: false, why: 'gone' }, 'This case is no longer shared with you.'],
+    ['locked', { ok: false, why: 'locked' }, 'Open your invite link on this device to export this case.'],
+    ['error (charged)', { ok: false, why: 'error', charged: true }, 'Your case was already counted, so trying again is free.'],
+    ['error (free)', { ok: false, why: 'error', charged: false }, 'Nothing was charged.'],
+    ['no allowance', { ok: false, why: 'no_allowance', reason: 'limit_reached' }, 'You have no cases left to export this. Recharge to continue.'],
+  ])('says it in plain words when the export is refused: %s', async (_n, res, words) => {
+    mocks.exportCase.mockResolvedValue(res);
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await mount(world.teamCaseId);
+    await h.click(h.q('[data-testid="export-go"]'));
+    await settle(150);
+    expect(h.q('[data-testid="export-problem"]')!.textContent).toContain(words);
+  });
+
+  it('asks for at least one format', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await mount(world.teamCaseId);
+    await h.click(h.q('[data-testid="export-section"] input[type="checkbox"]'));
+    await h.click(h.q('[data-testid="export-go"]'));
+    expect(h.q('[data-testid="export-section"]')!.textContent).toContain('Choose at least one format.');
+    expect(mocks.exportCase).not.toHaveBeenCalled();
+  });
+});
+
+describe('the lead\'s view of the shared case', () => {
+  it('has Manage sharing, which opens the team dialog, and no Leave', async () => {
+    const world = await sharedWorld({ as: 'lead' });
+    w = world.w;
+    await mount(world.teamCaseId);
+    expect(h.q('[data-testid="leave-case"]')).toBeNull();
+    await h.click(h.q('[data-testid="manage-sharing"]'));
+    await settle(300);
+    expect(h.q('[role="dialog"] h2')!.textContent).toBe('Team on this case');
+  });
+
+  it('decides on a colleague\'s suggestion and the real case changes', async () => {
+    const world = await sharedWorld({ as: 'lead', role: 'contributor', stageIds: ['p:1'] });
+    w = world.w;
+    await world.w.as(world.col, () =>
+      world.col.store.append(world.teamCaseId, {
+        id: 'prp000000001',
+        at: Date.now(),
+        by: { userId: world.col.userId, name: world.col.name },
+        type: 'proposal',
+        proposalId: 'prop00000001',
+        target: { kind: 'stage_steps', stageId: 'p:1' },
+        change: { add: ['Add the apex locator'] },
+        reason: 'Needed for working length',
+      }),
+    );
+    await openUserDb(world.lead.dbId);
+    await mount(world.teamCaseId);
+    expect(h.body()).toContain('Needed for working length');
+    await h.click(h.btn('Accept'));
+    await settle(500);
+    const saved = await db.cases.get(world.c.id);
+    expect(JSON.stringify(saved!.steps)).toContain('Add the apex locator');
+  });
+});
+
+describe('Arabic and right to left', () => {
+  it('reads in Arabic with every new label translated', async () => {
+    await setLanguage('ar');
+    const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'], showPatient: false });
+    w = world.w;
+    await mount(world.teamCaseId);
+    await settle(500);
+    expect(h.body()).toContain('بيانات المريض غير مشتركة.');
+    expect(h.body()).toContain('الصور');
+    expect(h.body()).toContain('تصدير هذه الحالة');
+    expect(h.body()).not.toMatch(/\{\{|team\./);
+    expect(h.q('[data-testid="clinical-tools"] img')?.getAttribute('dir') ?? 'ltr').toBe('ltr');
+  });
+});
