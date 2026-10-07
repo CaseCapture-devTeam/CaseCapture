@@ -1,10 +1,11 @@
+import { StrictMode, type ReactElement } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { DEFAULT_GLOBAL_FEATURES } from '@casecapture/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useSession } from '@/features/auth/session';
 import { openUserDb } from '@/storage/db';
-import { INVITE_STASH_KEY } from './stash';
+import { INVITE_STASH_KEY, forgetTakenInviteKey } from './stash';
 import { flush, harness, resetTeamTest, setLanguage } from './testKit';
 import { leadWorld, signInAs } from './uiWorld';
 import { setTeamStore } from './useTeam';
@@ -42,9 +43,9 @@ let teamId = '';
 let key = '';
 const link = (id = inviteId, k: string | null = key) => `/j/${id}${k ? `#k=${k}` : ''}`;
 /** Open the teaser the way a browser would: the address (with the fragment) is what the page reads. */
-async function visit(path: string) {
+async function visit(path: string, wrap: (n: ReactElement) => ReactElement = (n) => n) {
   window.history.replaceState(null, '', path);
-  await h.mount(page, path.split('#')[0]);
+  await h.mount(wrap(page), path.split('#')[0]);
   await flush(120);
 }
 
@@ -69,6 +70,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await h.unmount();
   resetTeamTest();
+  forgetTakenInviteKey();
   await w?.cleanup();
   w = null;
   window.history.replaceState(null, '', '/');
@@ -108,6 +110,13 @@ describe('the invitation page for someone without an account', () => {
     expect(window.location.href).not.toContain(key);
     expect(document.title).not.toContain(key);
     expect(document.documentElement.outerHTML).not.toContain(key);
+  });
+
+  it('still has the key when React draws the page twice (the address is already clean on the second drawing)', async () => {
+    await visit(link(), (n) => <StrictMode>{n}</StrictMode>);
+    expect(h.q('[data-teaser-state="incomplete"]')).toBeNull();
+    expect(h.q('h1')!.textContent).toBe('Dr. Lead invited you to follow a case');
+    expect(window.location.hash).toBe('');
   });
 
   it('keeps the invitation BEFORE sending the visitor to sign up: Create your free account goes to /register?src=team', async () => {

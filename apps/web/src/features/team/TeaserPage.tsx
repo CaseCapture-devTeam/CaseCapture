@@ -10,7 +10,7 @@ import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { Button, cx } from '@/ui/primitives';
 import { drName } from './names';
 import { sharedCaseRoute } from './links';
-import { keyFromHash, stashInvite } from './stash';
+import { stashInvite, takeInviteKey } from './stash';
 import type { InvitePreview } from './store';
 import { useTeamStore } from './useTeam';
 
@@ -95,18 +95,9 @@ export default function TeaserPage() {
   const [noStash, setNoStash] = useState(false);
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
-  // The key, read once from the address and then forgotten by the address bar.
+  // The key, read once from the address and then forgotten by the address bar (`takeInviteKey` remembers it for this tab, so a second drawing still has it).
   const keyRef = useRef<string | null | undefined>(undefined);
-  if (keyRef.current === undefined && typeof window !== 'undefined') {
-    keyRef.current = keyFromHash(window.location.hash);
-    if (window.location.hash) {
-      try {
-        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
-      } catch {
-        /* an address that cannot be rewritten stays as it is */
-      }
-    }
-  }
+  if (keyRef.current === undefined && typeof window !== 'undefined') keyRef.current = takeInviteKey(inviteId);
 
   // The tab says what this is, never who the patient is; search engines are asked to keep the page out.
   useEffect(() => {
