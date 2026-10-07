@@ -285,6 +285,8 @@ export const teamCaseDtoSchema = z.strictObject({
   lastSeq: count,
   /** The case key locked for the CALLING device (the {@link TEAM_DEVICE_HEADER} header), when the server holds one. Absent: no header, or nobody locked it for this device yet. */
   box: teamBoxSchema.optional(),
+  /** The case key locked for the ACCOUNT lock of the caller (see "the account lock" below), when the server holds one: it opens on any device the dentist signs in on. */
+  accountBox: teamBoxSchema.optional(),
 });
 export type TeamCaseDto = z.infer<typeof teamCaseDtoSchema>;
 
@@ -503,3 +505,39 @@ export const teamNoticeDataSchema = z.strictObject({
   kind: teamEntryKindSchema.optional(),
 });
 export type TeamNoticeData = z.infer<typeof teamNoticeDataSchema>;
+
+/* ------------------------------ the account lock ------------------------------ */
+
+/**
+ * The account lock: ONE key pair per account, so the cases shared with a dentist open on ANY device right after they sign in. The private half is made on
+ * a device and locked there with a key derived from the dentist's password (PBKDF2-SHA256); only that locked form (`wrappedKey`) is stored on the server,
+ * which cannot open it. The public half is also listed among the account's team devices under the reserved id `TEAM_ACCOUNT_DEVICE_ID`, so every rule
+ * about boxes (who may store one, who still needs one) covers the account lock with no second mechanism: a box for (case, user, that id) is the
+ * `accountBox` of the case DTO. A password that was reset cannot open the old lock: the device then makes a new one, the server drops the old account
+ * boxes, and the devices that still hold the cases box them again by themselves.
+ */
+export const TEAM_ACCOUNT_DEVICE_ID = '__account___';
+/** PBKDF2-SHA256 rounds a new lock is made with, and the range a stored one may have. */
+export const TEAM_ACCOUNT_KDF_ITERATIONS = 600_000;
+export const TEAM_ACCOUNT_KDF_MIN = 100_000;
+export const TEAM_ACCOUNT_KDF_MAX = 5_000_000;
+/** 16 random bytes as base64url without padding. */
+export const TEAM_ACCOUNT_SALT_CHARS = 22;
+/** The locked private key: a 12-byte IV, then the PKCS#8 of the RSA-2048 key under AES-256-GCM; base64url (about 1,660 characters). */
+export const TEAM_ACCOUNT_WRAPPED_MIN = 1500;
+export const TEAM_ACCOUNT_WRAPPED_MAX = 2400;
+
+export const teamAccountLockSchema = z.strictObject({
+  publicKey: teamDeviceKeySchema,
+  wrappedKey: base64url(TEAM_ACCOUNT_WRAPPED_MIN, TEAM_ACCOUNT_WRAPPED_MAX, 'team_account_invalid'),
+  salt: base64url(TEAM_ACCOUNT_SALT_CHARS, TEAM_ACCOUNT_SALT_CHARS, 'team_account_invalid'),
+  iterations: z.number('team_account_invalid').int('team_account_invalid').min(TEAM_ACCOUNT_KDF_MIN, 'team_account_invalid').max(TEAM_ACCOUNT_KDF_MAX, 'team_account_invalid'),
+});
+export type TeamAccountLock = z.infer<typeof teamAccountLockSchema>;
+
+/** `PUT /v1/me/team-account`: store (or replace) the account lock. Replacing it with another public key drops the account's old boxes. */
+export const putTeamAccountBodySchema = teamAccountLockSchema;
+export type PutTeamAccountBody = z.infer<typeof putTeamAccountBodySchema>;
+/** `GET /v1/me/team-account` and the answer of the PUT: the caller's own lock, or null when the account has none yet. */
+export const teamAccountResponseSchema = z.strictObject({ lock: teamAccountLockSchema.nullable() });
+export type TeamAccountResponse = z.infer<typeof teamAccountResponseSchema>;
