@@ -1,0 +1,580 @@
+import { TEAM_BLOB_MAX_BYTES, TEAM_ENTRY_DATA_MAX, TEAM_PHOTOS_MAX, TEAM_PHOTO_PX, TEAM_PHOTO_QUALITY, type TeamCaseDto, type TeamInviteDto } from '@casecapture/shared';
+import { getSpecialty } from '@/app/stores';
+import type { CaseRecord } from '@/domain/types';
+import { listPhotos } from '@/features/cases/repo';
+import { parseJourney, writeJourney } from '@/features/cases/journey';
+import { trackFeature } from '@/features/sync/caseEvents';
+import { teamApi, isGone, isOffline, type TeamApi } from './api';
+import { caseFromBody, parseSharedBody, specialtyOf, toSharedBody, type BodyPhotoInput, type SharedBody } from './body';
+import { getCaseRow, getPhotoRow, listCaseRows, nudgeTeam, putCaseRow, putPhotoRow, wipeMissing, wipeTeamCase } from './cache';
+import { blobBytes, openBytes, openJson, sealBytes, sealJsonText } from './crypto';
+import { acceptJournal, mergeJournals, teamView, type Author, type JournalEntry, type ProposalView, type TeamMember } from './journal';
+import { importTeamKey, ledCaseOf, teamKeyText } from './keys';
+import { importedPhotoId } from './lead/apply';
+import { currentCase, mutateCaseQuietly } from './lead/commit';
+import { defaultDeps, syncCase } from './lead/engine';
+import { planPhotos, realImageTools, type ImageTools } from './lead/publish';
+import { setOptions as leadSetOptions, share as leadShare, stop as leadStop, type ShareDeps } from './lead/share';
+import { enqueue, flushOutbox, pendingFor } from './outbox';
+import { journalsOf, kindOfEntry, pullCase, readGrant, rosterView, type Pulled, type StampedRow } from './pull';
+import {
+  TeamLocked,
+  TeamNotFound,
+  inviteUrl,
+  summarize,
+  type Invite,
+  type InviteOptions,
+  type InvitePreview,
+  type ShareOptions,
+  type SharedCase,
+  type SharedCaseSummary,
+  type SharedPhoto,
+  type TeamStore,
+} from './store';
+
+/**
+ * The real team store: the one every signed-in dentist uses. It talks to the server only through `TeamApi` (ciphertext in, ciphertext out), keeps what it
+ * decrypted on this device (`cache.ts`), and writes a colleague's entries through the offline queue (`outbox.ts`).
+ *
+ * For the LEAD of a case the shared copy is built from the lead's REAL local case (always fresh), and the entries come from the server. For everybody else
+ * the body is the one the lead published, read as untrusted input.
+ */
+
+const ROLE_OF: Record<'b' | 'd' | 'a', 'before' | 'during' | 'after'> = { b: 'before', d: 'during', a: 'after' };
+const CODE_OF = { before: 'b', during: 'd', after: 'a' } as const;
+
+export interface ServerStoreOptions {
+  viewer: Author;
+  api?: TeamApi;
+  now?: () => number;
+  /** The address the invite and unlock links start with. Default: this page's origin. */
+  origin?: () => string;
+  /** What the lead-side work (sharing, the engine) uses: the charge step, the image tools, the picture importer. */
+  deps?: Partial<ShareDeps>;
+}
+
+const rowsOf = (raw: unknown): StampedRow[] => (Array.isArray(raw) ? (raw as StampedRow[]).filter((r) => r && typeof r.seq === 'number' && typeof r.authorId === 'string' && r.entry) : []);
+
+/** A readable name for the case in a list: the specialty and case type, with the patient's name in front when the lead shared it. */
+export function titleOf(body: SharedBody): { title: string; titleAr?: string } {
+  const type = body.content.casetype.trim();
+  const who = body.showPatient ? (body.content.patient.name ?? '').trim() : '';
+  const make = (name: string) => [who, `${name}${type ? ` · ${type}` : ''}`].filter(Boolean).join(' · ');
+  const sp = body.specialty;
+  return { title: make(sp.name), ...(sp.nameAr ? { titleAr: make(sp.nameAr) } : {}) };
+}
+
+export class ServerTeamStore implements TeamStore {
+  private readonly api: TeamApi;
+  private readonly now: () => number;
+  private readonly origin: () => string;
+  private readonly deps: ShareDeps;
+  private readonly images: ImageTools;
+  private readonly thumbs = new Map<string, string>();
+
+  constructor(private readonly opts: ServerStoreOptions) {
+    this.api = opts.api ?? teamApi;
+    this.now = opts.now ?? (() => Date.now());
+    this.origin = opts.origin ?? (() => (typeof location === 'undefined' ? '' : location.origin));
+    this.deps = { ...defaultDeps(), api: this.api, now: this.now, ...(opts.deps ?? {}) };
+    this.images = this.deps.images ?? realImageTools;
+  }
+
+  private get viewer(): Author {
+    return this.opts.viewer;
+  }
+
+  /* ------------------------------ reading ------------------------------ */
+
+  async listShared(): Promise<SharedCaseSummary[]> {
+    let list;
+    try {
+      list = await this.api.list();
+    } catch {
+      // Offline (or the server is down): what this device already knows. Nothing is wiped on a failed list.
+      return this.cachedSummaries();
+    }
+    const all: Array<{ dto: TeamCaseDto }> = [...list.led, ...list.joined].map((dto) => ({ dto }));
+    // A case the server no longer lists is one this person was removed from, left, or that ended: nothing about it stays on this device.
+    const wiped = await wipeMissing(new Set(all.map((x) => x.dto.id)));
+    if (wiped.length) nudgeTeam();
+    const out: SharedCaseSummary[] = [];
+    for (const { dto } of all) {
+      const key = await teamKeyText(dto.id);
+      if (!key) {
+        out.push(this.lockedSummary(dto));
+        continue;
+      }
+      const row = await getCaseRow(dto.id);
+      const cachedSummary = row?.summary as SharedCaseSummary | undefined;
+      if (cachedSummary && row?.bodyRev === dto.bodyRev && row.lastSeq === dto.lastSeq && !cachedSummary.locked) {
+        out.push({ ...cachedSummary, endsAt: dto.endsAt });
+        continue;
+      }
+      try {
+        const { c, since } = await this.load(dto.id, false);
+        out.push(summarize(c, this.viewer.userId, since));
+      } catch (e) {
+        if (e instanceof TeamNotFound) continue;
+        if (cachedSummary) out.push(cachedSummary);
+      }
+    }
+    return out;
+  }
+
+  private lockedSummary(dto: TeamCaseDto): SharedCaseSummary {
+    return {
+      id: dto.id,
+      title: '',
+      sample: false,
+      lead: { userId: dto.leadId, name: dto.leadName },
+      specialtyId: '',
+      role: dto.role,
+      stepsDone: 0,
+      stepsTotal: 0,
+      commentCount: 0,
+      openProposals: 0,
+      lastActivity: dto.changedAt,
+      locked: true,
+      endsAt: dto.endsAt,
+      unread: 0,
+    };
+  }
+
+  private async cachedSummaries(): Promise<SharedCaseSummary[]> {
+    const out: SharedCaseSummary[] = [];
+    for (const row of await listCaseRows()) {
+      const s = row.summary as SharedCaseSummary | undefined;
+      if (s && typeof s.id === 'string') out.push(s);
+    }
+    return out;
+  }
+
+  async open(id: string): Promise<SharedCase> {
+    const { c, since } = await this.load(id, true);
+    return { ...c, seenAt: since };
+  }
+
+  /** Why there is no key on this device: the person is not on the case (not found), or has not opened the invite link here (locked). */
+  private async whyNoKey(id: string): Promise<never> {
+    try {
+      const list = await this.api.list();
+      if ([...list.led, ...list.joined].some((d) => d.id === id)) throw new TeamLocked(id);
+    } catch (e) {
+      if (e instanceof TeamLocked) throw e;
+      // Offline: nothing can be said about the case; a case this device holds a row for is a locked one.
+      if (await getCaseRow(id)) throw new TeamLocked(id);
+      if (isOffline(e)) throw new TeamLocked(id);
+      throw e;
+    }
+    throw new TeamNotFound(id);
+  }
+
+  /** The case as the viewer sees it. `markSeen` stamps "opened now" (the list reads without it). `since` is the time of the visit before this one. */
+  private async load(id: string, markSeen: boolean): Promise<{ c: SharedCase; since: number }> {
+    const keyText = await teamKeyText(id);
+    if (!keyText) return this.whyNoKey(id);
+    const key = await importTeamKey(keyText);
+    const led = await ledCaseOf(id);
+    const row = await getCaseRow(id);
+    const cachedRows = rowsOf(row?.entries);
+
+    let pulled: Pulled;
+    try {
+      pulled = await pullCase(this.api, id, key, row ? { lastSeq: row.lastSeq ?? 0, rows: cachedRows } : undefined);
+    } catch (e) {
+      if (isGone(e)) {
+        // Not on the case any more (removed, left, stopped, expired): nothing about it stays on this device.
+        await wipeTeamCase(id);
+        nudgeTeam();
+        throw new TeamNotFound(id);
+      }
+      const dto = row?.dto as TeamCaseDto | undefined;
+      const body = parseSharedBody(row?.body);
+      if (isOffline(e) && row && dto && body && Array.isArray(row.roster)) {
+        pulled = { dto, role: row.role ?? dto.role, roster: row.roster as Pulled['roster'], rows: cachedRows, lastSeq: row.lastSeq ?? 0 };
+        return this.finish(id, key, pulled, body, led, row.seenAt ?? 0, false);
+      }
+      throw e;
+    }
+
+    let body: SharedBody | null;
+    if (led?.team) {
+      body = await this.leadBody(led, led.team.key, key, row?.body, pulled);
+    } else {
+      body = parseSharedBody(row?.body);
+      if (pulled.dto.bodyRev >= 1 && (pulled.dto.bodyRev !== row?.bodyRev || !body)) {
+        const ans = await this.api.getBody(id, body && row?.bodyRev ? row.bodyRev : undefined);
+        if (ans.status === 'ok') body = parseSharedBody(await openJson(ans.bytes, key));
+      }
+      if (!body) throw new Error('team_body_unreadable');
+    }
+    return this.finish(id, key, pulled, body, led, row?.seenAt ?? 0, markSeen);
+  }
+
+  /** Put the pieces together, keep them on this device, and (when asked) remember that the viewer looked. */
+  private async finish(id: string, key: CryptoKey, pulled: Pulled, body: SharedBody, led: CaseRecord | undefined, seenBefore: number, markSeen: boolean): Promise<{ c: SharedCase; since: number }> {
+    const isLead = !!led?.team;
+    const roster = await rosterView(pulled.roster, pulled.rows, key);
+    const pending = await this.pendingEntries(id, key);
+    const foldedSeq = isLead ? Math.max(led!.team!.appliedSeq, body.foldedSeq) : body.foldedSeq;
+    const journals = journalsOf(pulled.rows, { foldedSeq, ...(isLead ? { dropStepsOf: this.viewer.userId } : {}) }, roster.events, pending);
+    const bodyCase = caseFromBody(body, id);
+    const spec = specialtyOf(body);
+    const rejected = new Set(teamView(bodyCase, spec, [roster.lead], mergeJournals(journals), this.viewer.userId).rejected.map((x) => x.entry.id));
+    const photos = await this.photosOf(id, key, body, journals, rejected);
+    const { title, titleAr } = titleOf(body);
+    const shared: SharedCase = {
+      id,
+      title,
+      ...(titleAr ? { titleAr } : {}),
+      sample: false,
+      lead: { userId: roster.lead.userId, name: roster.lead.name },
+      body: bodyCase,
+      specialty: spec,
+      photos,
+      members: [roster.lead],
+      journals,
+      allowExport: pulled.dto.allowExport,
+      showPatient: body.showPatient,
+      endsAt: pulled.dto.endsAt,
+    };
+    const now = this.now();
+    const summary: SharedCaseSummary = { ...summarize(shared, this.viewer.userId, seenBefore), unread: markSeen ? 0 : summarize(shared, this.viewer.userId, seenBefore).unread };
+    const prev = await getCaseRow(id);
+    await putCaseRow({
+      ...(prev ?? { id }),
+      id,
+      role: pulled.role,
+      body,
+      roster: pulled.roster,
+      entries: pulled.rows,
+      lastSeq: pulled.lastSeq,
+      bodyRev: isLead ? (prev?.bodyRev ?? pulled.dto.bodyRev) : pulled.dto.bodyRev,
+      summary,
+      dto: pulled.dto,
+      fetchedAt: now,
+      seenAt: markSeen ? now : (prev?.seenAt ?? seenBefore),
+    });
+    return { c: shared, since: seenBefore };
+  }
+
+  /** The lead's shared copy as it is NOW: built from the real local case (the pictures that are already on the server; new ones appear after the next publish). */
+  private async leadBody(led: CaseRecord, keyText: string, key: CryptoKey, lastBody: unknown, pulled: Pulled): Promise<SharedBody> {
+    void key;
+    const team = led.team!;
+    const sp = getSpecialty(led.specialty);
+    const photos = await listPhotos(led.id);
+    const last = parseSharedBody(lastBody)?.photos ?? [];
+    const named = [...last.map((p) => p.blobId), ...pulled.rows.flatMap((r) => (r.entry.type === 'photo_added' ? [r.entry.blobId] : []))];
+    const pseudo = [...new Set(named)].map((id) => ({ id, size: 1, addedBy: null, createdAt: 0 }));
+    const plan = planPhotos(led, sp, photos, last, pseudo, keyText);
+    const inputs: BodyPhotoInput[] = [];
+    for (const p of plan.order) {
+      const kept = plan.reuse.get(p.id);
+      if (!kept) continue;
+      inputs.push(kept.thumb ? kept : { ...kept, thumb: await this.thumbOf(`${p.id}:${p.thumb.size}`, p.thumb) });
+    }
+    return toSharedBody(led, sp, inputs, { showPatient: team.showPatient, foldedSeq: team.appliedSeq, caseUpdatedAt: led.updatedAt, salt: team.key });
+  }
+
+  private async thumbOf(memo: string, blob: Blob): Promise<string> {
+    const hit = this.thumbs.get(memo);
+    if (hit !== undefined) return hit;
+    const url = await this.images.thumbUrl(blob).catch(() => '');
+    this.thumbs.set(memo, url);
+    return url;
+  }
+
+  /** The viewer's own entries that are still waiting for the network. */
+  private async pendingEntries(id: string, key: CryptoKey): Promise<JournalEntry[]> {
+    const out: JournalEntry[] = [];
+    for (const row of await pendingFor(id)) {
+      try {
+        if (typeof row.data !== 'string') continue;
+        out.push(...acceptJournal(this.viewer.userId, [await openJson(row.data, key)]));
+      } catch {
+        /* a damaged waiting entry is simply not shown */
+      }
+    }
+    return out;
+  }
+
+  /** The pictures of the case: the manifest's, then the colleagues' pictures the lead has not absorbed yet (they show at once, from the server). */
+  private async photosOf(id: string, key: CryptoKey, body: SharedBody, journals: readonly (readonly JournalEntry[])[], rejected: ReadonlySet<string>): Promise<SharedPhoto[]> {
+    const links = new Map<string, { stageId: string; stepKey: string; role: 'before' | 'during' | 'after' }>();
+    for (const [k, list] of Object.entries(body.content.journey?.photos ?? {})) {
+      const cut = k.indexOf('|');
+      if (cut <= 0) continue;
+      for (const x of list) links.set(x.id, { stageId: k.slice(0, cut), stepKey: k.slice(cut + 1), role: ROLE_OF[x.r] });
+    }
+    const out: SharedPhoto[] = body.photos.map((p) => {
+      const link = links.get(p.id);
+      return { id: p.id, blobId: p.blobId, w: p.w, h: p.h, category: p.category, thumb: p.thumb, ...(link ?? {}), ...(p.cover ? { cover: true } : {}) };
+    });
+    const have = new Set(body.photos.map((p) => p.blobId));
+    for (const e of journals.flat()) {
+      if (e.type !== 'photo_added' || rejected.has(e.id) || have.has(e.blobId) || out.length >= TEAM_PHOTOS_MAX + 20) continue;
+      have.add(e.blobId);
+      const thumb = await this.pendingThumb(id, key, e.blobId);
+      if (thumb === null) continue;
+      out.push({ id: importedPhotoId(e.blobId), blobId: e.blobId, w: e.w, h: e.h, category: 'steps', thumb, stageId: e.stageId, ...(e.stepKey ? { stepKey: e.stepKey } : {}), role: ROLE_OF[e.r] });
+    }
+    return out;
+  }
+
+  /** A preview of a colleague's picture that is not in the shared copy yet (null when it cannot be had now: it is left out until it can). */
+  private async pendingThumb(id: string, key: CryptoKey, blobId: string): Promise<string | null> {
+    const memo = `${id}:${blobId}`;
+    const hit = this.thumbs.get(memo);
+    if (hit) return hit;
+    try {
+      const blob = await this.fullPicture(id, key, importedPhotoId(blobId), blobId);
+      const url = await this.thumbOf(memo, blob);
+      return url || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** A full picture, from the device when it is there, else from the server (decrypted, forced to a JPEG, kept on the device). */
+  private async fullPicture(id: string, key: CryptoKey, photoId: string, blobId: string): Promise<Blob> {
+    const cached = await getPhotoRow(id, photoId);
+    if (cached?.blob) return cached.blob;
+    const bytes = await openBytes(await this.api.getBlob(id, blobId), key);
+    const blob = new Blob([bytes as BlobPart], { type: 'image/jpeg' });
+    await putPhotoRow(id, photoId, blob, this.now());
+    return blob;
+  }
+
+  async photo(id: string, photoId: string): Promise<Blob> {
+    const keyText = await teamKeyText(id);
+    if (!keyText) throw new TeamLocked(id);
+    const key = await importTeamKey(keyText);
+    // The lead's own pictures are on this device: no download.
+    const led = await ledCaseOf(id);
+    if (led?.team) {
+      const { opaquePhotoId } = await import('./body');
+      const mine = (await listPhotos(led.id)).find((p) => opaquePhotoId(led.team!.key, p.id) === photoId || p.id === photoId);
+      if (mine && !mine.pending) return mine.blob;
+    }
+    const cached = await getPhotoRow(id, photoId);
+    if (cached?.blob) return cached.blob;
+    const row = await getCaseRow(id);
+    const body = parseSharedBody(row?.body);
+    let blobId = body?.photos.find((p) => p.id === photoId)?.blobId;
+    if (!blobId) {
+      // A colleague's picture that is not in the shared copy yet: its id says which server picture it is.
+      blobId = rowsOf(row?.entries)
+        .map((r) => (r.entry.type === 'photo_added' ? r.entry.blobId : ''))
+        .find((b) => b && importedPhotoId(b) === photoId);
+    }
+    if (!blobId) throw new TeamNotFound('photo');
+    try {
+      return await this.fullPicture(id, key, photoId, blobId);
+    } catch (e) {
+      if (isGone(e)) throw new TeamNotFound('photo');
+      throw e;
+    }
+  }
+
+  /* ------------------------------ writing ------------------------------ */
+
+  async append(id: string, entry: JournalEntry): Promise<void> {
+    if (entry.by.userId !== this.viewer.userId) throw new Error('A member writes only their own journal.');
+    const kind = kindOfEntry(entry);
+    // Joins and removals are not written by anybody: the server's roster says them.
+    if (!kind) throw new Error('team_entry_not_writable');
+    const keyText = await teamKeyText(id);
+    if (!keyText) throw new TeamLocked(id);
+    const key = await importTeamKey(keyText);
+    const led = await ledCaseOf(id);
+    if (led?.team && entry.type === 'step_status') {
+      // The lead's own tick IS the case: it changes the real case and the next publish tells everybody (no entry is written, so nothing can disagree with it).
+      await applyLeadStep(led.id, entry);
+      void syncCase(led.id, this.deps);
+      return;
+    }
+    const data = await sealJsonText(entry, key);
+    if (data.length > TEAM_ENTRY_DATA_MAX) throw new Error('team_entry_too_large');
+    await enqueue({ id: entry.id, teamCaseId: id, kind, data, at: entry.at });
+    void trackFeature(entry.type === 'comment' ? 'team_comment' : entry.type === 'proposal' ? 'team_suggest' : entry.type === 'proposal_decision' ? 'team_decide' : 'team_photo');
+    const res = await flushOutbox(this.api, id);
+    if (res.gone.includes(id)) {
+      await wipeTeamCase(id);
+      nudgeTeam();
+      throw new TeamNotFound(id);
+    }
+    if (res.dropped.includes(entry.id)) throw new Error('team_entry_refused');
+  }
+
+  async applyAccepted(id: string, proposal: ProposalView): Promise<void> {
+    const led = await ledCaseOf(id);
+    if (!led?.team) throw new Error('Only the lead changes the case.');
+    const { applyDecision } = await import('./journal');
+    const sp = getSpecialty(led.specialty);
+    await mutateCaseQuietly(led.id, (d) => {
+      const next = applyDecision(d, sp, { ...proposal, state: 'accepted' }, this.now());
+      if (next !== d) Object.assign(d, next);
+    });
+    void syncCase(led.id, this.deps);
+  }
+
+  async addPhoto(id: string, input: { stageId: string; stepKey?: string; role: 'before' | 'during' | 'after'; file: Blob }): Promise<void> {
+    const keyText = await teamKeyText(id);
+    if (!keyText) throw new TeamLocked(id);
+    const key = await importTeamKey(keyText);
+    // Every picture is made small and re-encoded as a JPEG on this device before it is sealed; the server only ever holds the sealed bytes.
+    let made: { sealed: Uint8Array; w: number; h: number } | null = null;
+    for (const [px, q] of [
+      [TEAM_PHOTO_PX, TEAM_PHOTO_QUALITY],
+      [1280, 0.7],
+      [1024, 0.6],
+      [800, 0.55],
+    ] as const) {
+      const small = await this.images.shrink(input.file, px, q);
+      if (!small) break;
+      const sealed = await sealBytes(await blobBytes(small.blob), key);
+      if (sealed.length <= TEAM_BLOB_MAX_BYTES) {
+        made = { sealed, w: small.w, h: small.h };
+        break;
+      }
+    }
+    if (!made) throw new Error('team_photo_unreadable');
+    let blobId: string;
+    try {
+      blobId = (await this.api.addBlob(id, made.sealed)).id;
+    } catch (e) {
+      if (isGone(e)) {
+        await wipeTeamCase(id);
+        nudgeTeam();
+        throw new TeamNotFound(id);
+      }
+      throw e;
+    }
+    const { makeEntry } = await import('./journal');
+    const entry = makeEntry(this.viewer, { type: 'photo_added', stageId: input.stageId, blobId, ...(input.stepKey ? { stepKey: input.stepKey } : {}), r: CODE_OF[input.role], w: made.w, h: made.h }, this.now());
+    await this.append(id, entry);
+  }
+
+  /* ------------------------------ the lead's controls ------------------------------ */
+
+  share(caseId: string, opts: ShareOptions): Promise<{ teamCaseId: string }> {
+    return leadShare(caseId, opts, this.deps);
+  }
+  stop(caseId: string): Promise<void> {
+    return leadStop(caseId, this.deps);
+  }
+  setOptions(caseId: string, opts: Partial<ShareOptions>): Promise<void> {
+    return leadSetOptions(caseId, opts, this.deps);
+  }
+
+  private async ledTeam(caseId: string): Promise<{ c: CaseRecord; teamId: string; key: CryptoKey; keyText: string } | null> {
+    const c = await currentCase(caseId);
+    if (!c?.team) return null;
+    return { c, teamId: c.team.id, key: await importTeamKey(c.team.key), keyText: c.team.key };
+  }
+
+  async invite(caseId: string, opts: InviteOptions): Promise<Invite> {
+    const led = await this.ledTeam(caseId);
+    if (!led) throw new TeamNotFound(caseId);
+    const stageIds = opts.role === 'contributor' ? [...new Set(opts.stageIds)].slice(0, 60) : [];
+    // The stages the colleague owns (and the name this link is for) are sealed with the case key: the server cannot read either.
+    const grant = stageIds.length || opts.forUser ? await sealJsonText({ stageIds, ...(opts.forUser ? { forName: opts.forUser.name.slice(0, 80) } : {}) }, led.key) : undefined;
+    const dto = await this.api.createInvite(led.teamId, { role: opts.role, ...(grant ? { stageGrant: grant } : {}), ...(opts.forUser ? { forUserId: opts.forUser.userId } : {}) });
+    void trackFeature('team_invite', led.c.specialty);
+    return this.inviteOf(dto, led.keyText, opts.forUser);
+  }
+
+  private inviteOf(dto: TeamInviteDto, keyText: string, forUser?: { userId: string; name: string }): Invite {
+    return {
+      inviteId: dto.id,
+      url: inviteUrl(this.origin(), dto.id, keyText),
+      ready: true,
+      expiresAt: dto.expiresAt,
+      ...(forUser ? { forUser } : dto.forUserId ? { forUser: { userId: dto.forUserId, name: '' } } : {}),
+    };
+  }
+
+  async listInvites(caseId: string): Promise<Invite[]> {
+    const led = await this.ledTeam(caseId);
+    if (!led) return [];
+    // Route 3 hands the lead the invite list; asking after the newest entry keeps the answer small.
+    const res = await this.api.open(led.teamId, Number.MAX_SAFE_INTEGER);
+    const now = this.now();
+    const out: Invite[] = [];
+    for (const i of res.invites ?? []) {
+      if (i.revokedAt !== null || i.expiresAt <= now || i.uses >= i.maxUses) continue;
+      const grant = await readGrant(i.stageGrant, led.key);
+      out.push(this.inviteOf(i, led.keyText, i.forUserId ? { userId: i.forUserId, name: grant.forName ?? '' } : undefined));
+    }
+    return out;
+  }
+
+  async revokeInvite(caseId: string, inviteId: string): Promise<void> {
+    const led = await this.ledTeam(caseId);
+    if (!led) return;
+    await this.api.revokeInvite(led.teamId, inviteId);
+  }
+
+  async listMembers(caseId: string): Promise<TeamMember[]> {
+    const led = await this.ledTeam(caseId);
+    if (!led) return [];
+    const res = await this.api.open(led.teamId, Number.MAX_SAFE_INTEGER);
+    return (await rosterView(res.members, [], led.key)).current;
+  }
+
+  async revoke(caseId: string, userId: string): Promise<void> {
+    const led = await this.ledTeam(caseId);
+    if (!led) return;
+    await this.api.removeMember(led.teamId, userId);
+    nudgeTeam();
+  }
+
+  async leave(id: string): Promise<void> {
+    try {
+      await this.api.removeMember(id, 'me');
+    } catch (e) {
+      if (!isGone(e)) throw e;
+    }
+    await wipeTeamCase(id);
+    nudgeTeam();
+  }
+
+  /* ------------------------------ the public invitation ------------------------------ */
+
+  async previewInvite(inviteId: string, keyText?: string): Promise<InvitePreview | null> {
+    const pub = await this.api.publicInvite(inviteId);
+    if (!pub) return null;
+    const base: InvitePreview = { inviteId, leadName: pub.leadName, specialtyId: '', photoCount: 0, ...(pub.used ? { used: true } : {}) };
+    if (!pub.teaser) return base;
+    if (!keyText) return { ...base, locked: true };
+    try {
+      const raw = (await openJson(pub.teaser, await importTeamKey(keyText))) as { specialtyId?: unknown; photoCount?: unknown; thumbs?: unknown } | null;
+      const thumbs = Array.isArray(raw?.thumbs) ? raw!.thumbs.filter((x): x is string => typeof x === 'string' && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(x) && x.length <= 6_000).slice(0, 3) : [];
+      return {
+        ...base,
+        specialtyId: typeof raw?.specialtyId === 'string' ? raw.specialtyId.slice(0, 60) : '',
+        photoCount: typeof raw?.photoCount === 'number' && Number.isFinite(raw.photoCount) ? Math.max(0, Math.min(1000, Math.floor(raw.photoCount))) : 0,
+        ...(thumbs.length ? { thumbs } : {}),
+      };
+    } catch {
+      return { ...base, locked: true };
+    }
+  }
+}
+
+/** The lead's own tick, applied to the real case (what `teamView` would fold: done / skipped set the mark, planned clears it). */
+async function applyLeadStep(caseId: string, e: Extract<JournalEntry, { type: 'step_status' }>): Promise<void> {
+  await mutateCaseQuietly(caseId, (d) => {
+    const j = parseJourney(d.journey) ?? { v: 1 as const };
+    const marks = { ...(j.marks ?? {}) };
+    const k = `${e.stageId}|${e.stepKey}`;
+    if (e.status === 'planned') delete marks[k];
+    else marks[k] = e.status === 'done' ? { s: 'done', at: e.doneAt ?? e.at } : { s: 'skipped' };
+    const next = { ...j };
+    if (Object.keys(marks).length) next.marks = marks;
+    else delete next.marks;
+    writeJourney(d, next);
+  });
+}

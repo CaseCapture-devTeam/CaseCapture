@@ -8,6 +8,7 @@ import { startBilling, stopBilling } from '@/features/billing/lifecycle';
 import { startDrive, stopDrive } from '@/features/drive/lifecycle';
 import { startPrefs, stopPrefs } from '@/features/prefs/sync';
 import { startPulse, stopPulse } from '@/features/pulse/start';
+import { startTeam, stopTeam } from '@/features/team/lifecycle';
 import { startLibrarySync, stopLibrarySync } from '@/features/library/sync';
 import { useSession } from '@/features/auth/session';
 import { resetOverlayStores } from './signOutReset';
@@ -47,6 +48,8 @@ export function loadUserState() {
     // The live account: ask the server every ~20 seconds (while visible) whether anything changed, and keep the library file in step.
     startPulse(userId);
     startLibrarySync(userId);
+    // Team cases: the lead's engine keeps each shared case and its shared copy in step, and sends what colleagues wrote while offline.
+    startTeam(userId);
     // Automatic backup to the dentist's own Google Drive (only runs when it is available and connected).
     startDrive(userId);
     // Plan features: send payment requests saved offline, and fetch approval / rejection notices.
@@ -73,6 +76,7 @@ export function resetUserState() {
   resetOverlayStores();
   stopSync();
   stopPulse();
+  stopTeam();
   stopLibrarySync();
   stopCrossTab?.();
   stopCrossTab = null;

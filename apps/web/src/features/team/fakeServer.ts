@@ -1,0 +1,573 @@
+import {
+  TEAM_BLOBS_MAX,
+  TEAM_BLOBS_MAX_BYTES,
+  TEAM_BLOB_MAX_BYTES,
+  TEAM_BODY_MAX_BYTES,
+  TEAM_CASES_LIVE_MAX,
+  TEAM_CASE_DAYS,
+  TEAM_CASE_ID_RE,
+  TEAM_CONTRIBUTOR_BLOBS_PER_DAY,
+  TEAM_ENTRIES_MAX,
+  TEAM_ENTRIES_PAGE,
+  TEAM_ENTRIES_PER_DAY,
+  TEAM_ENTRY_KINDS_BY_ROLE,
+  TEAM_ERROR,
+  TEAM_ERROR_FIELD,
+  TEAM_INVITE_MAX_USES,
+  TEAM_MEMBERS_MAX,
+  appendTeamEntryBodySchema,
+  createTeamCaseBodySchema,
+  createTeamInviteBodySchema,
+  patchTeamCaseBodySchema,
+  patchTeamMemberBodySchema,
+  teamCaseEndsAt,
+  teamInviteEndsAt,
+  type TeamCaseDto,
+  type TeamEntryKind,
+  type TeamInviteDto,
+  type TeamMemberDto,
+  type TeamRole,
+} from '@casecapture/shared';
+import { ApiError } from '@/features/auth/api';
+import type { TeamApi, TeamBodyAnswer } from './api';
+
+/**
+ * An in-memory stand-in for the team-case routes of the server (design section 4), for tests. It enforces the same rules the real routes do:
+ * membership and roles, "every not-a-member answer is the SAME 404", single-use invites that expire, `If-Match` on the body (412 / 428), de-duplicated
+ * entries, the size and count caps, the 20-member cap, the per-day caps, and the 402 for a case that was never paid for.
+ * It is deliberately a little STRICTER than the real server where that catches a mistake of the web code: bodies, blobs and entries must be "CCS1" frames
+ * (so sending a readable value by accident fails a test at once), and bodies of requests must pass the shared Zod schemas.
+ *
+ * Use `server.as('user-id')` to get the `TeamApi` of one signed-in person. The clock is `server.clock`; `server.offline` makes calls fail like a dead network.
+ */
+
+const DAY = 86_400_000;
+
+interface UserRow {
+  id: string;
+  name: string;
+  specialty: string | null;
+}
+interface CaseRow {
+  id: string;
+  leadId: string;
+  chargeRef: string;
+  body: Uint8Array | null;
+  bodyRev: number;
+  teaser: string | null;
+  allowExport: boolean;
+  entryCount: number;
+  createdAt: number;
+  activeAt: number;
+  changedAt: number;
+}
+interface MemberRow {
+  caseId: string;
+  userId: string;
+  role: 'contributor' | 'viewer';
+  stageGrant: string | null;
+  inviteId: string | null;
+  joinedAt: number;
+  removedAt: number | null;
+}
+interface InviteRow {
+  id: string;
+  caseId: string;
+  role: 'contributor' | 'viewer';
+  stageGrant: string | null;
+  forUserId: string | null;
+  maxUses: number;
+  uses: number;
+  createdAt: number;
+  expiresAt: number;
+  revokedAt: number | null;
+}
+interface BlobRow {
+  caseId: string;
+  id: string;
+  bytes: Uint8Array;
+  addedBy: string | null;
+  createdAt: number;
+}
+interface EntryRow {
+  seq: number;
+  caseId: string;
+  id: string;
+  authorId: string;
+  kind: TeamEntryKind;
+  data: string;
+  createdAt: number;
+}
+export interface FakeNotice {
+  to: string;
+  type: 'shared_joined' | 'shared_activity' | 'shared_removed' | 'shared_invited';
+  teamCaseId: string;
+  fromName: string;
+  kind?: TeamEntryKind;
+}
+
+const err = (status: number, code: string, fields: Record<string, string> = {}): ApiError => new ApiError(status, code, code, fields);
+const gone = () => err(404, TEAM_ERROR.caseGone);
+const inviteGone = () => err(404, TEAM_ERROR.inviteGone);
+
+/** The first four bytes of every sealed frame ("CCS1"). */
+const isFrame = (b: Uint8Array): boolean => b.length >= 32 && b[0] === 0x43 && b[1] === 0x43 && b[2] === 0x53 && b[3] === 0x31;
+
+export class FakeTeamServer {
+  clock = 1_800_000_000_000;
+  /** Every call from these user ids (or from everyone when it holds '*') fails like a dead network. */
+  readonly offline = new Set<string>();
+  readonly notices: FakeNotice[] = [];
+  /** Every blob key that was deleted ("trash"), to check nothing is left behind. */
+  readonly deletedBlobs: string[] = [];
+
+  private readonly users = new Map<string, UserRow>();
+  private readonly cases = new Map<string, CaseRow>();
+  private readonly members: MemberRow[] = [];
+  private readonly invites = new Map<string, InviteRow>();
+  private readonly blobs: BlobRow[] = [];
+  private readonly entries: EntryRow[] = [];
+  private readonly paid = new Set<string>();
+  private seq = 0;
+  private counter = 0;
+
+  addUser(id: string, name: string, specialty: string | null = null): this {
+    this.users.set(id, { id, name, specialty });
+    return this;
+  }
+
+  /** The lead's `team_case` charge row for a case (what a successful `ensureTeamCharged` leaves on the real server). */
+  markPaid(userId: string, chargeRef: string): this {
+    this.paid.add(`${userId}|${chargeRef.toLowerCase()}`);
+    return this;
+  }
+
+  advance(ms: number): void {
+    this.clock += ms;
+  }
+
+  /** Every request the server ever saw is made through one of these. */
+  as(userId: string): TeamApi {
+    return new FakeTeamClient(this, userId);
+  }
+
+  /** What the pulse's `team` fingerprint would say for this person (count : latest change : revisions + entries). */
+  fingerprint(userId: string): string {
+    const mine = [...this.cases.values()].filter((c) => this.canSee(c, userId));
+    const latest = mine.reduce((m, c) => Math.max(m, c.changedAt), 0);
+    const sum = mine.reduce((s, c) => s + c.bodyRev + c.entryCount, 0);
+    return `${mine.length}:${latest}:${sum}`;
+  }
+
+  /** Peeking, for assertions (what the server holds). */
+  peek(id: string): { case: CaseRow; blobs: BlobRow[]; entries: EntryRow[]; members: MemberRow[] } | null {
+    const c = this.cases.get(id);
+    return c ? { case: c, blobs: this.blobs.filter((b) => b.caseId === id), entries: this.entries.filter((e) => e.caseId === id), members: this.members.filter((m) => m.caseId === id) } : null;
+  }
+
+  /** Expire a case the way 180 quiet days do. */
+  expire(id: string): void {
+    const c = this.cases.get(id);
+    if (c) c.activeAt = this.clock - (TEAM_CASE_DAYS + 1) * DAY;
+  }
+
+  /* ------------------------------ internals the client uses ------------------------------ */
+
+  /** @internal */
+  guard(userId: string): void {
+    if (this.offline.has('*') || this.offline.has(userId)) throw new ApiError(0, 'offline', 'Network unavailable');
+  }
+  private id(prefix: string): string {
+    return `${prefix}${String(++this.counter).padStart(16 - prefix.length, '0')}`;
+  }
+  private alive(c: CaseRow): boolean {
+    return c.activeAt > this.clock - TEAM_CASE_DAYS * DAY;
+  }
+  private activeMember(caseId: string, userId: string): MemberRow | undefined {
+    return this.members.find((m) => m.caseId === caseId && m.userId === userId && m.removedAt === null);
+  }
+  private roleOf(c: CaseRow, userId: string): TeamRole | null {
+    if (c.leadId === userId) return 'lead';
+    return this.activeMember(c.id, userId)?.role ?? null;
+  }
+  private canSee(c: CaseRow, userId: string): boolean {
+    return this.alive(c) && this.roleOf(c, userId) !== null;
+  }
+  private userName(id: string): string {
+    return this.users.get(id)?.name ?? 'Dr. Unknown';
+  }
+  private requireUser(userId: string): void {
+    if (!this.users.has(userId)) throw err(401, 'unauthorized');
+  }
+  private caseFor(userId: string, id: string, roles?: readonly TeamRole[]): { c: CaseRow; role: TeamRole } {
+    this.requireUser(userId);
+    const c = TEAM_CASE_ID_RE.test(id) ? this.cases.get(id) : undefined;
+    if (!c || !this.alive(c)) throw gone();
+    const role = this.roleOf(c, userId);
+    // Not a member, removed, or the wrong role where existence would leak: the same answer.
+    if (!role || (roles && !roles.includes(role))) throw gone();
+    return { c, role };
+  }
+  private touch(c: CaseRow, opts: { active?: boolean } = {}): void {
+    c.changedAt = this.clock;
+    if (opts.active !== false) c.activeAt = this.clock;
+  }
+  private lastSeq(caseId: string): number {
+    return this.entries.reduce((m, e) => (e.caseId === caseId ? Math.max(m, e.seq) : m), 0);
+  }
+  private notify(n: FakeNotice): void {
+    this.notices.push(n);
+  }
+  private dropBlobs(caseId: string, ids?: readonly string[]): number {
+    let n = 0;
+    for (let i = this.blobs.length - 1; i >= 0; i--) {
+      const b = this.blobs[i]!;
+      if (b.caseId === caseId && (!ids || ids.includes(b.id))) {
+        this.deletedBlobs.push(`${caseId}/${b.id}`);
+        this.blobs.splice(i, 1);
+        n++;
+      }
+    }
+    return n;
+  }
+  private purge(caseId: string): void {
+    this.dropBlobs(caseId);
+    this.cases.delete(caseId);
+    for (let i = this.members.length - 1; i >= 0; i--) if (this.members[i]!.caseId === caseId) this.members.splice(i, 1);
+    for (let i = this.entries.length - 1; i >= 0; i--) if (this.entries[i]!.caseId === caseId) this.entries.splice(i, 1);
+    for (const [k, inv] of this.invites) if (inv.caseId === caseId) this.invites.delete(k);
+  }
+  private dto(c: CaseRow, role: TeamRole): TeamCaseDto {
+    return {
+      id: c.id,
+      leadId: c.leadId,
+      leadName: this.userName(c.leadId),
+      role,
+      allowExport: c.allowExport,
+      bodyRev: c.bodyRev,
+      bodySize: c.body?.length ?? 0,
+      entryCount: c.entryCount,
+      memberCount: this.members.filter((m) => m.caseId === c.id && m.removedAt === null).length,
+      createdAt: c.createdAt,
+      activeAt: c.activeAt,
+      changedAt: c.changedAt,
+      endsAt: teamCaseEndsAt(c.activeAt),
+      lastSeq: this.lastSeq(c.id),
+    };
+  }
+  private inviteDto(i: InviteRow): TeamInviteDto {
+    return { id: i.id, role: i.role, stageGrant: i.stageGrant, forUserId: i.forUserId, uses: i.uses, maxUses: i.maxUses, createdAt: i.createdAt, expiresAt: i.expiresAt, revokedAt: i.revokedAt };
+  }
+  private memberDto(m: MemberRow): TeamMemberDto {
+    const u = this.users.get(m.userId);
+    return { userId: m.userId, name: u?.name ?? 'Dr. Unknown', specialty: u?.specialty ?? null, role: m.role, stageGrant: m.stageGrant, joinedAt: m.joinedAt, removedAt: m.removedAt };
+  }
+
+  /* ------------------------------ the routes ------------------------------ */
+
+  /** @internal */
+  r = {
+    list: (u: string) => {
+      this.requireUser(u);
+      for (const c of [...this.cases.values()]) if (c.leadId === u && !this.alive(c)) this.purge(c.id);
+      const led = [...this.cases.values()].filter((c) => c.leadId === u).map((c) => this.dto(c, 'lead'));
+      const joined = this.members
+        .filter((m) => m.userId === u && m.removedAt === null)
+        .map((m) => this.cases.get(m.caseId))
+        .filter((c): c is CaseRow => !!c && this.alive(c))
+        .map((c) => this.dto(c, this.roleOf(c, u)!));
+      return { led, joined };
+    },
+
+    create: (u: string, raw: unknown) => {
+      this.requireUser(u);
+      const parsed = createTeamCaseBodySchema.safeParse(raw);
+      if (!parsed.success) throw err(422, 'validation_failed');
+      const body = parsed.data;
+      const ref = body.chargeFor.toLowerCase();
+      for (const c of [...this.cases.values()]) if (c.leadId === u && !this.alive(c)) this.purge(c.id);
+      const existing = [...this.cases.values()].find((c) => c.leadId === u && c.chargeRef === ref);
+      if (!this.paid.has(`${u}|${ref}`)) throw err(402, TEAM_ERROR.caseUnpaid);
+      if (existing) throw err(409, TEAM_ERROR.caseExists, { [TEAM_ERROR_FIELD.existingId]: existing.id });
+      if ([...this.cases.values()].filter((c) => c.leadId === u).length >= TEAM_CASES_LIVE_MAX) throw err(429, TEAM_ERROR.caseLimit);
+      const c: CaseRow = { id: this.id('case'), leadId: u, chargeRef: ref, body: null, bodyRev: 0, teaser: body.teaser ?? null, allowExport: body.allowExport ?? true, entryCount: 0, createdAt: this.clock, activeAt: this.clock, changedAt: this.clock };
+      this.cases.set(c.id, c);
+      return this.dto(c, 'lead');
+    },
+
+    open: (u: string, id: string, after: number) => {
+      const { c, role } = this.caseFor(u, id);
+      const all = this.entries.filter((e) => e.caseId === id && e.seq > after).sort((a, b) => a.seq - b.seq);
+      const page = all.slice(0, TEAM_ENTRIES_PAGE);
+      const lead = this.users.get(c.leadId);
+      const roster: TeamMemberDto[] = [
+        { userId: c.leadId, name: lead?.name ?? 'Dr. Unknown', specialty: lead?.specialty ?? null, role: 'lead', stageGrant: null, joinedAt: c.createdAt, removedAt: null },
+        ...this.members.filter((m) => m.caseId === id).map((m) => this.memberDto(m)),
+      ];
+      return {
+        case: this.dto(c, role),
+        role,
+        members: roster,
+        entries: page.map((e) => ({ seq: e.seq, id: e.id, authorId: e.authorId, kind: e.kind, data: e.data, createdAt: e.createdAt })),
+        more: all.length > page.length,
+        ...(role === 'lead'
+          ? {
+              blobs: this.blobs.filter((b) => b.caseId === id).map((b) => ({ id: b.id, size: b.bytes.length, addedBy: b.addedBy, createdAt: b.createdAt })),
+              invites: [...this.invites.values()].filter((i) => i.caseId === id).map((i) => this.inviteDto(i)),
+            }
+          : {}),
+      };
+    },
+
+    getBody: (u: string, id: string, haveRev?: number): TeamBodyAnswer => {
+      const { c } = this.caseFor(u, id);
+      if (!c.body || c.bodyRev === 0) throw gone();
+      if (haveRev !== undefined && haveRev === c.bodyRev) return { status: 'not_modified' };
+      return { status: 'ok', bytes: c.body.slice(), rev: c.bodyRev };
+    },
+
+    putBody: (u: string, id: string, bytes: Uint8Array, ifMatch: number | undefined) => {
+      const { c } = this.caseFor(u, id, ['lead']);
+      if (ifMatch === undefined || !Number.isInteger(ifMatch)) throw err(428, TEAM_ERROR.bodyPrecondition);
+      if (bytes.length > TEAM_BODY_MAX_BYTES) throw err(413, 'payload_too_large');
+      if (!isFrame(bytes)) throw err(422, 'team_bytes_invalid');
+      if (ifMatch !== c.bodyRev) throw err(412, TEAM_ERROR.bodyConflict, { [TEAM_ERROR_FIELD.rev]: String(c.bodyRev) });
+      c.body = bytes.slice();
+      c.bodyRev += 1;
+      this.touch(c);
+      return { rev: c.bodyRev };
+    },
+
+    patch: (u: string, id: string, raw: unknown) => {
+      const { c } = this.caseFor(u, id, ['lead']);
+      const parsed = patchTeamCaseBodySchema.safeParse(raw);
+      if (!parsed.success) throw err(422, 'validation_failed');
+      if (parsed.data.allowExport !== undefined) c.allowExport = parsed.data.allowExport;
+      if (parsed.data.teaser !== undefined) c.teaser = parsed.data.teaser;
+      this.touch(c);
+      return this.dto(c, 'lead');
+    },
+
+    remove: (u: string, id: string) => {
+      this.requireUser(u);
+      const c = this.cases.get(id);
+      if (!c) return; // idempotent for whoever led it; nobody else can tell
+      if (c.leadId !== u) throw gone();
+      for (const m of this.members.filter((x) => x.caseId === id && x.removedAt === null)) this.notify({ to: m.userId, type: 'shared_removed', teamCaseId: id, fromName: this.userName(u) });
+      this.purge(id);
+    },
+
+    addBlob: (u: string, id: string, bytes: Uint8Array) => {
+      const { c, role } = this.caseFor(u, id);
+      if (role === 'viewer') throw err(403, TEAM_ERROR.readOnly);
+      if (bytes.length > TEAM_BLOB_MAX_BYTES) throw err(413, 'payload_too_large');
+      if (!isFrame(bytes)) throw err(422, 'team_bytes_invalid');
+      const mine = this.blobs.filter((b) => b.caseId === id);
+      if (mine.length >= TEAM_BLOBS_MAX || mine.reduce((s, b) => s + b.bytes.length, 0) + bytes.length > TEAM_BLOBS_MAX_BYTES) throw err(429, TEAM_ERROR.blobLimit);
+      if (role === 'contributor' && mine.filter((b) => b.addedBy === u && b.createdAt > this.clock - DAY).length >= TEAM_CONTRIBUTOR_BLOBS_PER_DAY) throw err(429, TEAM_ERROR.blobLimit);
+      const b: BlobRow = { caseId: id, id: this.id('blob'), bytes: bytes.slice(), addedBy: u, createdAt: this.clock };
+      this.blobs.push(b);
+      void c;
+      return { id: b.id };
+    },
+
+    getBlob: (u: string, id: string, blobId: string) => {
+      this.caseFor(u, id);
+      const b = this.blobs.find((x) => x.caseId === id && x.id === blobId);
+      if (!b) throw gone();
+      return b.bytes.slice();
+    },
+
+    deleteBlobs: (u: string, id: string, ids: string[]) => {
+      this.caseFor(u, id, ['lead']);
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 40) throw err(422, 'validation_failed');
+      return this.dropBlobs(id, ids);
+    },
+
+    appendEntry: (u: string, id: string, raw: unknown) => {
+      const { c, role } = this.caseFor(u, id);
+      const parsed = appendTeamEntryBodySchema.safeParse(raw);
+      if (!parsed.success) throw err(422, 'validation_failed');
+      const body = parsed.data;
+      if (role === 'viewer') throw err(403, TEAM_ERROR.readOnly);
+      if (!TEAM_ENTRY_KINDS_BY_ROLE[role].includes(body.kind)) throw err(403, TEAM_ERROR.kindForbidden);
+      const dup = this.entries.find((e) => e.caseId === id && e.id === body.id);
+      if (dup) return { seq: dup.seq, duplicate: true as const };
+      if (c.entryCount >= TEAM_ENTRIES_MAX || this.entries.filter((e) => e.caseId === id && e.authorId === u && e.createdAt > this.clock - DAY).length >= TEAM_ENTRIES_PER_DAY) throw err(429, TEAM_ERROR.entryLimit);
+      const e: EntryRow = { seq: ++this.seq, caseId: id, id: body.id, authorId: u, kind: body.kind, data: body.data, createdAt: this.clock };
+      this.entries.push(e);
+      c.entryCount += 1;
+      this.touch(c);
+      const recipients = [c.leadId, ...this.members.filter((m) => m.caseId === id && m.removedAt === null).map((m) => m.userId)].filter((x) => x !== u);
+      for (const to of recipients) this.notify({ to, type: 'shared_activity', teamCaseId: id, fromName: this.userName(u), kind: body.kind });
+      return { seq: e.seq };
+    },
+
+    createInvite: (u: string, id: string, raw: unknown) => {
+      const { c } = this.caseFor(u, id, ['lead']);
+      const parsed = createTeamInviteBodySchema.safeParse(raw);
+      if (!parsed.success) throw err(422, 'validation_failed');
+      if (c.bodyRev < 1) throw err(409, TEAM_ERROR.caseNotReady);
+      const b = parsed.data;
+      if (b.forUserId && !this.users.has(b.forUserId)) throw err(404, 'dentist_not_found');
+      const inv: InviteRow = {
+        id: this.id('invt'),
+        caseId: id,
+        role: b.role,
+        stageGrant: b.stageGrant ?? null,
+        forUserId: b.forUserId ?? null,
+        maxUses: TEAM_INVITE_MAX_USES,
+        uses: 0,
+        createdAt: this.clock,
+        expiresAt: teamInviteEndsAt(this.clock),
+        revokedAt: null,
+      };
+      this.invites.set(inv.id, inv);
+      if (b.forUserId) this.notify({ to: b.forUserId, type: 'shared_invited', teamCaseId: id, fromName: this.userName(u) });
+      return this.inviteDto(inv);
+    },
+
+    revokeInvite: (u: string, id: string, inviteId: string) => {
+      this.caseFor(u, id, ['lead']);
+      const inv = this.invites.get(inviteId);
+      if (inv && inv.caseId === id && inv.revokedAt === null) inv.revokedAt = this.clock;
+    },
+
+    acceptInvite: (u: string, inviteId: string) => {
+      this.requireUser(u);
+      const inv = TEAM_CASE_ID_RE.test(inviteId) ? this.invites.get(inviteId) : undefined;
+      const c = inv ? this.cases.get(inv.caseId) : undefined;
+      if (!inv || !c || !this.alive(c)) throw inviteGone();
+      if (c.leadId === u) throw inviteGone();
+      const mine = this.members.find((m) => m.caseId === c.id && m.userId === u);
+      // An active member opening a used-up, expired or revoked link of their own case: the link still unlocks the case for them.
+      if (mine && mine.removedAt === null) return { teamCaseId: c.id, role: mine.role, already: true };
+      if (inv.revokedAt !== null || inv.expiresAt <= this.clock || inv.uses >= inv.maxUses || (inv.forUserId && inv.forUserId !== u) || c.bodyRev < 1) throw inviteGone();
+      if (mine && mine.removedAt !== null && mine.removedAt > inv.createdAt) throw inviteGone();
+      if (this.members.filter((m) => m.caseId === c.id && m.removedAt === null).length >= TEAM_MEMBERS_MAX) throw err(409, TEAM_ERROR.full);
+      if (mine) {
+        mine.role = inv.role;
+        mine.stageGrant = inv.stageGrant;
+        mine.inviteId = inv.id;
+        mine.joinedAt = this.clock;
+        mine.removedAt = null;
+      } else {
+        this.members.push({ caseId: c.id, userId: u, role: inv.role, stageGrant: inv.stageGrant, inviteId: inv.id, joinedAt: this.clock, removedAt: null });
+      }
+      inv.uses += 1;
+      this.notify({ to: c.leadId, type: 'shared_joined', teamCaseId: c.id, fromName: this.userName(u) });
+      this.touch(c);
+      return { teamCaseId: c.id, role: inv.role, already: false };
+    },
+
+    patchMember: (u: string, id: string, target: string, raw: unknown) => {
+      this.caseFor(u, id, ['lead']);
+      const parsed = patchTeamMemberBodySchema.safeParse(raw);
+      if (!parsed.success) throw err(422, 'validation_failed');
+      const m = this.activeMember(id, target);
+      if (!m) throw gone();
+      if (parsed.data.role !== undefined) m.role = parsed.data.role;
+      if (parsed.data.stageGrant !== undefined) m.stageGrant = parsed.data.stageGrant;
+      this.touch(this.cases.get(id)!, { active: false });
+      return this.memberDto(m);
+    },
+
+    removeMember: (u: string, id: string, target: string) => {
+      this.requireUser(u);
+      const c = this.cases.get(id);
+      if (!c || !this.alive(c)) throw gone();
+      const who = target === 'me' ? u : target;
+      const isLead = c.leadId === u;
+      if (!isLead && who !== u) throw gone();
+      const m = this.activeMember(id, who);
+      if (!isLead && !m) throw gone();
+      if (m) {
+        m.removedAt = this.clock;
+        if (isLead && who !== u) this.notify({ to: who, type: 'shared_removed', teamCaseId: id, fromName: this.userName(u) });
+        this.touch(c, { active: false });
+      }
+    },
+
+    publicInvite: (inviteId: string) => {
+      const inv = TEAM_CASE_ID_RE.test(inviteId) ? this.invites.get(inviteId) : undefined;
+      const c = inv ? this.cases.get(inv.caseId) : undefined;
+      if (!inv || !c || !this.alive(c) || inv.revokedAt !== null || inv.expiresAt <= this.clock) return null;
+      return { leadName: this.userName(c.leadId), teaser: c.teaser, used: inv.uses >= inv.maxUses };
+    },
+  };
+}
+
+/** The `TeamApi` of one signed-in person on a `FakeTeamServer`. */
+class FakeTeamClient implements TeamApi {
+  constructor(
+    private readonly s: FakeTeamServer,
+    private readonly u: string,
+  ) {}
+  private run<T>(fn: () => T): Promise<T> {
+    try {
+      this.s.guard(this.u);
+      return Promise.resolve(fn());
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }
+  list = () => this.run(() => this.s.r.list(this.u));
+  create: TeamApi['create'] = (body) => this.run(() => this.s.r.create(this.u, body));
+  open: TeamApi['open'] = (id, after) => this.run(() => this.s.r.open(this.u, id, after));
+  getBody: TeamApi['getBody'] = (id, haveRev) => this.run(() => this.s.r.getBody(this.u, id, haveRev));
+  putBody: TeamApi['putBody'] = (id, bytes, rev) => this.run(() => this.s.r.putBody(this.u, id, bytes, rev));
+  patch: TeamApi['patch'] = (id, body) => this.run(() => this.s.r.patch(this.u, id, body));
+  remove: TeamApi['remove'] = (id) => this.run(() => this.s.r.remove(this.u, id));
+  addBlob: TeamApi['addBlob'] = (id, bytes) => this.run(() => this.s.r.addBlob(this.u, id, bytes));
+  getBlob: TeamApi['getBlob'] = (id, blobId) => this.run(() => this.s.r.getBlob(this.u, id, blobId));
+  deleteBlobs: TeamApi['deleteBlobs'] = (id, ids) => this.run(() => this.s.r.deleteBlobs(this.u, id, ids));
+  appendEntry: TeamApi['appendEntry'] = (id, body) => this.run(() => this.s.r.appendEntry(this.u, id, body));
+  createInvite: TeamApi['createInvite'] = (id, body) => this.run(() => this.s.r.createInvite(this.u, id, body));
+  revokeInvite: TeamApi['revokeInvite'] = (id, inviteId) => this.run(() => this.s.r.revokeInvite(this.u, id, inviteId));
+  acceptInvite: TeamApi['acceptInvite'] = (inviteId) => this.run(() => this.s.r.acceptInvite(this.u, inviteId));
+  patchMember: TeamApi['patchMember'] = (id, userId, body) => this.run(() => this.s.r.patchMember(this.u, id, userId === 'me' ? this.u : userId, body));
+  removeMember: TeamApi['removeMember'] = (id, userId) => this.run(() => this.s.r.removeMember(this.u, id, userId));
+  /** The public route needs no sign-in, but a dead network still kills it. */
+  publicInvite: TeamApi['publicInvite'] = (inviteId) => this.run(() => this.s.r.publicInvite(inviteId));
+}
+
+/** A request, as the privacy test sees it: the method name and everything it was given, with the bytes spelled out. */
+export interface RecordedCall {
+  method: string;
+  args: unknown[];
+  /** Everything the call carried, as one text: JSON for values, the raw bytes as latin-1 text for byte arrays (so a plaintext marker can be searched for in it). */
+  text: string;
+  /** The same bytes as hex, for searching a key spelled in hex. */
+  hex: string;
+}
+
+const latin1 = (b: Uint8Array): string => {
+  let s = '';
+  for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]!);
+  return s;
+};
+const hexOf = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+
+/** Wrap an API so every call (name and arguments) is kept, to check afterwards what left the device. */
+export function recordingApi(inner: TeamApi): { api: TeamApi; calls: RecordedCall[] } {
+  const calls: RecordedCall[] = [];
+  const api = {} as Record<string, unknown>;
+  const names = ['list', 'create', 'open', 'getBody', 'putBody', 'patch', 'remove', 'addBlob', 'getBlob', 'deleteBlobs', 'appendEntry', 'createInvite', 'revokeInvite', 'acceptInvite', 'patchMember', 'removeMember', 'publicInvite'] as const;
+  for (const name of names) {
+    api[name] = (...args: unknown[]) => {
+      const text: string[] = [name];
+      const hex: string[] = [];
+      for (const a of args) {
+        if (a instanceof Uint8Array) {
+          text.push(latin1(a));
+          hex.push(hexOf(a));
+        } else {
+          text.push(JSON.stringify(a) ?? '');
+        }
+      }
+      calls.push({ method: name, args, text: text.join('\n'), hex: hex.join('\n') });
+      return (inner[name] as (...a: unknown[]) => unknown)(...args);
+    };
+  }
+  return { api: api as unknown as TeamApi, calls };
+}

@@ -93,6 +93,8 @@ export const defaultSessionDeps: SessionDeps = {
     await (await import('@/features/export/kept')).dropAllKept();
     // the keys of the shared links (device only) go with the finished files
     await (await import('@/features/share/store')).dropAllShares();
+    // ...and so are the team cases this device opened as a colleague: their keys, the decrypted copies, the pictures and the entries waiting to be sent
+    await (await import('@/features/team/cache')).dropAllTeam();
   },
   flushPending: async () => {
     await useEditor.getState().flush();

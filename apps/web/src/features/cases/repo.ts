@@ -65,6 +65,8 @@ export async function saveCase(c: CaseRecord) {
       row.countedAt = prev.countedAt ?? row.countedAt ?? null;
       // Same for the charge memory: the newest cycle wins, whichever copy holds it.
       row.charge = newerCharge(prev.charge, row.charge);
+      // The memory that sharing the case with a team was paid for only ever moves forward too (an undo or a restored version must never make it look unpaid).
+      if (prev.teamCharge) row.teamCharge = prev.teamCharge;
       // The Drive bookkeeping belongs to the database, not to the editor's copy of the case (which may be older than a backup pass).
       row.driveFolderId = prev.driveFolderId ?? row.driveFolderId ?? null;
       row.driveSyncedAt = prev.driveSyncedAt ?? row.driveSyncedAt ?? null;
@@ -112,6 +114,9 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   delete copy.patientPage;
   // ...and it is a new case for the page charge too: its own page costs its own case.
   delete copy.patientPageCharge;
+  // A copy must never be able to publish over (or stop) another case's team case, and it is a new case for the charge too.
+  delete copy.team;
+  delete copy.teamCharge;
   if (asTemplate) {
     copy.patient = { name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' };
     copy.heroId = null;
@@ -214,6 +219,23 @@ async function stopPatientPageOf(page: CaseRecord['patientPage']): Promise<void>
 }
 
 /**
+ * Switch off the team sharing of a case that is being deleted for good (best effort, like the patient page): the shared copy holds the patient's case and must
+ * not outlive it. Any failure is ignored and the wait is short; a share that could not be stopped dies by itself after 180 quiet days.
+ */
+async function stopTeamShareOf(team: CaseRecord['team']): Promise<void> {
+  if (!team) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const { stopQuietly } = await import('@/features/team/lead/share');
+    await Promise.race([stopQuietly(team), new Promise<void>((done) => (timer = setTimeout(done, REVOKE_WAIT_MS)))]);
+  } catch {
+    /* never blocks a deletion */
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Delete cases, their photos and their saved versions for good, in ONE transaction. Each deleted case and each of its photos
  * leaves a tombstone (a note that it is gone, so a restore or sync from another copy cannot bring it back). Returns how many
  * cases were deleted.
@@ -247,6 +269,8 @@ export async function deleteCasesForever(ids: string[], opts: { trashDriveFolder
   await Promise.all(ids.map((id) => revokeSharesOf(id)));
   // The same for the patients' pages of these cases.
   await Promise.all(rows.map((row) => stopPatientPageOf(row.patientPage)));
+  // ...and the team cases: a deleted case must not stay shared with colleagues.
+  await Promise.all(rows.map((row) => stopTeamShareOf(row.team)));
   // Only a real deletion is reported (moving to the trash is not).
   for (const row of rows) void trackCaseDeleted(row);
   return rows.length;

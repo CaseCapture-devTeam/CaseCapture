@@ -242,6 +242,11 @@ function withCurrentPage(from: CaseRecord | null | undefined, to: CaseRecord): C
   // Likewise the memory that the page was charged: an undo can never make a paid page look unpaid (or the other way round).
   if (from?.patientPageCharge) next.patientPageCharge = from.patientPageCharge;
   else delete next.patientPageCharge;
+  // Team sharing is the same: its key is the only copy on the lead's side, and the memory that it was paid for must not be undone.
+  if (from?.team) next.team = from.team;
+  else delete next.team;
+  if (from?.teamCharge) next.teamCharge = from.teamCharge;
+  else delete next.teamCharge;
   return next;
 }
 

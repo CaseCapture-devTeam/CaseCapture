@@ -6,6 +6,7 @@ import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
 import { pullLibraryNow } from '@/features/library/sync';
 import { pullNow as pullPrefsNow } from '@/features/prefs/sync';
+import { onTeamPulse } from '@/features/team/lifecycle';
 import { applySupportSummary } from '@/features/support/store';
 import { pulseApi } from './api';
 import { resetPulse, usePulse } from './store';
@@ -96,6 +97,8 @@ export function startPulse(userId: string): () => void {
     // Once, even if both moved.
     if (before.profile !== p.profile || before.licence !== p.licence) quiet('the account', () => useSession.getState().refresh());
     if (before.bell !== p.bell) quiet('the notifications', () => useBilling.getState().loadNotifications());
+    // A shared team case changed (a colleague wrote, the lead published, somebody joined or left): open screens reload and the lead's engine takes a pass.
+    if (before.team !== p.team) quiet('the shared cases', onTeamPulse);
   };
 
   async function run(): Promise<void> {
