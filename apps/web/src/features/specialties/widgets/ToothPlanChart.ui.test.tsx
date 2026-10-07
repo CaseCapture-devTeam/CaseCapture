@@ -5,7 +5,7 @@ import { getSpecialty, useEditor } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import { justifyKey } from '@/domain/types';
 import { deleteUserDb, kvSet, openUserDb } from '@/storage/db';
-import { ToastHost } from '@/ui/overlays';
+import { ConfirmHost, ToastHost } from '@/ui/overlays';
 import { ToothPlanChart } from './ToothPlanChart';
 import { parseToothPlan, type ToothPlanData } from './teeth/planModel';
 import { $, $$, button, click, flush, key, mount, setupDom, typeInto, unmount } from './ui.testkit';
@@ -17,6 +17,7 @@ function Host({ specialty }: { specialty: string }) {
     <>
       <ToothPlanChart value={value} onChange={() => undefined} specialty={specialty} />
       <ToastHost />
+      <ConfirmHost />
     </>
   );
 }
@@ -243,6 +244,27 @@ describe('planning tooth chart', () => {
     expect($('[data-extra]', story)!.textContent).toBe('36');
     click(tooth('26'));
     expect($('[data-tooth-story]')).toBeNull(); // two teeth
+  });
+
+  it('lets the dentist mark a tooth finished from its story, and Clear chart forgets that too', async () => {
+    start('ortho', (c) => {
+      c.widgets.teethPlan = { formatVersion: 1, teeth: { 36: { plan: ['crown.zirconia'] } } };
+    });
+    mount(<Host specialty="ortho" />);
+    click(tooth('36'));
+    const story = () => $('[data-tooth-story]', panel())!;
+    expect($('[data-story-state]', story())!.textContent).toContain('Planned');
+    click(button('Mark finished', story())!);
+    expect(plan()._state).toEqual({ 36: 'done' });
+    expect($('[data-story-state]', story())!.textContent).toContain('Finished');
+    // The dentist's word is part of the chart: clearing the chart clears it.
+    click(button('Clear chart')!);
+    await flush();
+    const confirm = [...document.querySelectorAll('[role="alertdialog"] button, [role="dialog"] button')].find((b) => /Clear/.test(b.textContent ?? '')) as HTMLButtonElement | undefined;
+    if (confirm) click(confirm);
+    await flush();
+    expect(plan().teeth).toEqual({});
+    expect(plan()._state).toBeUndefined();
   });
 
   it('shows no story without an open case', () => {
