@@ -1,6 +1,26 @@
 # Round 2: what was built while you were away (7 October 2026)
 
-Everything below is on the **test site only** (casecapture.pages.dev). Nothing is on the real site: that waits for your test and your word.
+**Not on the test site yet.** Everything below is built, tested and saved on the test branch, but two steps are left that I was not allowed to do myself: updating the test database, then publishing. See "First: two commands" below. Nothing is on the real site.
+
+## First: two commands
+
+Open a terminal in `D:\Business\CaseCapture` and run these, in this order.
+
+1. Update the test database (it asks you to confirm: answer `y`). It adds two small changes: a new kind of notice, and a "what was charged" column for the patient page credit. No data is removed.
+
+   ```bash
+   npm run db:migrate:preview
+   ```
+
+2. Publish to the test site.
+
+   ```bash
+   npm run deploy:preview
+   ```
+
+Do them one after the other without a long gap: between the two, the old test site cannot record a new charge.
+
+Until then the test site still shows the previous version, and it works as before.
 
 Pictures of every new screen are in `docs/round-2-preview/` on this computer.
 
