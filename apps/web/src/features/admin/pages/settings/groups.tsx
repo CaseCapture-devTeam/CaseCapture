@@ -296,6 +296,10 @@ export function TrialGroup({ settings, onSaved, canEdit }: GroupProps) {
             <Input id="patient-page-free" type="number" min={0} max={20} step={1} inputMode="numeric" dir="ltr" disabled={!canEdit} value={typeof draft.rules.patientPageFree === 'number' && Number.isFinite(draft.rules.patientPageFree) ? draft.rules.patientPageFree : ''} onChange={(e) => setDraft((d) => ({ ...d, rules: { ...d.rules, patientPageFree: num(e.target.value) } }))} className={cx(errors.patientPageFree && '!border-danger')} />
             <ErrorLine code={errors.patientPageFree} />
           </Field>
+          <Field label={t('console.settings.teamCaseFree')} htmlFor="team-case-free" hint={t('console.settings.teamCaseFreeHint')} className="max-w-56">
+            <Input id="team-case-free" type="number" min={0} max={20} step={1} inputMode="numeric" dir="ltr" disabled={!canEdit} value={typeof draft.rules.teamCaseFree === 'number' && Number.isFinite(draft.rules.teamCaseFree) ? draft.rules.teamCaseFree : ''} onChange={(e) => setDraft((d) => ({ ...d, rules: { ...d.rules, teamCaseFree: num(e.target.value) } }))} className={cx(errors.teamCaseFree && '!border-danger')} />
+            <ErrorLine code={errors.teamCaseFree} />
+          </Field>
         </div>
       </Section>
       <SaveBar form={form} disabled={!canEdit} />
