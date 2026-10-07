@@ -1443,3 +1443,51 @@ _Also used again, with the same words as above: Myalgia (Plan), Local myalgia (P
 | Follow-up | Check-up visits | زيارات المتابعة |
 
 _Also used again, with the same words as above: Dental caries (Plan)._
+
+## Tooth chart options
+
+On the patient page, under "Your teeth", every tooth the treatment is about shows what was found on it and what is planned. Each option of the tooth charts has one friendly line here; a more detailed choice under it (for example "surgical") is added after the line, in its own short words. An option the dentist made themself has no line and shows its own name.
+
+### What was found
+
+| Option | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Missing | A missing tooth | سن مفقود |
+| Caries | A cavity in the tooth | تسوس في السن |
+| Restoration / filling | A filling in the tooth | حشوة في السن |
+| Root canal treated | A tooth that already had root canal treatment | سن سبق علاج عصبه |
+| Crown | A crown (cap) on the tooth | تلبيسة (تاج) على السن |
+| Bridge abutment | A tooth that holds a bridge | سن يحمل جسرًا ثابتًا |
+| Bridge pontic | A false tooth in a bridge | سن صناعي ضمن جسر ثابت |
+| Implant | A dental implant (an artificial root) | زرعة سنية (جذر صناعي) |
+| Impacted | A tooth that has not come through properly | سن لم يبرز بشكل سليم |
+| Extraction planned | A tooth that is planned to be removed | سن مقرر خلعه |
+| Mobile | A tooth that is a little loose | سن فيه بعض الارتخاء |
+| Fractured | A tooth with a crack or a break | سن فيه شرخ أو كسر |
+| Other (note) | Something we noted on this tooth | ملاحظة على هذا السن |
+
+### What is planned
+
+| Option | English for the patient | Arabic for the patient |
+| --- | --- | --- |
+| Extraction | Removing the tooth | خلع السن |
+| Filling / restoration | A filling to repair the tooth | حشوة لإصلاح السن |
+| Root canal treatment | Root canal treatment to save the tooth | علاج العصب للحفاظ على السن |
+| Root canal retreatment | Repeating the root canal treatment | إعادة علاج العصب |
+| Post and core | A small post to rebuild and strengthen the tooth | وتد صغير لإعادة بناء السن وتقويته |
+| Crown | A crown (cap) to protect the tooth | تلبيسة (تاج) لحماية السن |
+| Onlay / inlay | A custom-made filling (onlay) to repair the tooth | حشوة مصنّعة خصيصًا (أونلاي) لإصلاح السن |
+| Veneer | A thin shell (veneer) on the front of the tooth | قشرة رقيقة (فينير) على واجهة السن |
+| Bridge abutment | A tooth that will hold a bridge | سن سيحمل جسرًا ثابتًا |
+| Bridge pontic | A false tooth in the bridge to fill the gap | سن صناعي ضمن الجسر لسد الفراغ |
+| Implant | A dental implant (an artificial root) for the tooth | زرعة سنية (جذر صناعي) لهذا السن |
+| Scaling and root planing | A deep clean under the gums | تنظيف عميق تحت اللثة |
+| Gum surgery | A gum treatment to keep the gums healthy | علاج للثة للحفاظ على صحتها |
+| Orthodontic movement | Gently moving the tooth to a better position | تحريك السن بلطف إلى وضع أفضل |
+| Whitening | Making the tooth lighter (whitening) | تفتيح لون السن (تبييض) |
+| Fissure sealant | A thin protective coating on the chewing surface | طبقة واقية رقيقة على سطح المضغ |
+| Pulpotomy | Treating the inside of a baby tooth to keep it | علاج داخل السن اللبني للحفاظ عليه |
+| Stainless-steel crown | A strong metal cap for a baby tooth | تاج معدني قوي للسن اللبني |
+| Space maintainer | A small device that keeps room for the adult tooth | جهاز صغير يحفظ مكان السن الدائم |
+| Observe / monitor | We will keep an eye on this tooth | سنتابع هذا السن |
+| Other (note) | Another treatment we noted for this tooth | علاج آخر سُجّل لهذا السن |

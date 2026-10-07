@@ -3,6 +3,7 @@ import type { LabelKind, LabelWording, WordingMap } from './types.js';
 
 export type { LabelKind, LabelWording, PlainWords, WordingMap } from './types.js';
 export { wordingKey } from './key.js';
+export { plainToothOption, TOOTH_OPTION_WORDING_IDS, type ToothOptionSide as PlainToothOptionSide } from './toothOptions.js';
 
 /**
  * PATIENT WORDING: for every preset chip a dentist can pick (problem list, treatment plan, treatment steps) a plain-language twin

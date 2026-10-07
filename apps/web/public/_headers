@@ -1,5 +1,8 @@
 # Cloudflare Pages / Workers static assets read this file when the site is published (vite copies public/ into dist/).
 #
+# NOTE for the day this policy is enforced: the patient page (a sandboxed srcdoc frame, see features/patientPage/template.ts) says <base href="about:srcdoc">
+# so that its tooth links (#t16) stay inside the frame. base-uri must then allow about: (for example base-uri 'self' about:), or those links break.
+#
 # Content-Security-Policy in REPORT-ONLY mode: the browser only notes what the policy WOULD block (in the developer console),
 # it blocks nothing yet. Switch the header name to Content-Security-Policy only after a real run of every screen shows no reports.
 #

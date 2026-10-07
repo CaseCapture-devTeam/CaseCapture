@@ -45,6 +45,8 @@ export function parsePatientPage(raw: unknown): CasePatientPage | undefined {
     photoIds,
     showName: raw.showName === true,
     say,
+    // Only ever `false` (the teeth chart was switched off); anything else means "on" and is not stored.
+    ...(raw.teeth === false ? { teeth: false as const } : {}),
     createdAt,
     updatedAt: isTime(raw.updatedAt) ? raw.updatedAt : createdAt,
     hash: typeof raw.hash === 'string' ? raw.hash.slice(0, 64) : '',

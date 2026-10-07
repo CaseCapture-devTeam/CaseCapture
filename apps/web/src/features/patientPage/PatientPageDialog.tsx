@@ -18,7 +18,7 @@ import { changeNextVisit } from '@/features/cases/editor/journeyActions';
 import { deriveJourney } from '@/features/cases/journey';
 import { PatientPageError, listPatientPages } from './api';
 import { PatientPageTooLargeError, contentFor } from './build';
-import { SAY_MAX, cleanSay, type PageContent, type PageLang, type PageLine } from './content';
+import { SAY_MAX, cleanSay, pagePhotoIds, type PageContent, type PageLang, type PageLine } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
 import { isLive } from './model';
 import { defaultPhotoIds, hasFacePhoto, pairOf, selectablePhotos } from './photos';
@@ -170,6 +170,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
   const [lang, setLang] = useState<PageLang>('ar');
   const [showName, setShowName] = useState(false);
+  const [showTeeth, setShowTeeth] = useState(true);
   const [photoIds, setPhotoIds] = useState<string[]>([]);
   const [say, setSay] = useState<Record<string, string>>({});
   const [consent, setConsent] = useState(false);
@@ -212,6 +213,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     const exist = new Set(photos.map((x) => x.id));
     setLang(p?.lang ?? 'ar');
     setShowName(p?.showName ?? false);
+    setShowTeeth(p?.teeth !== false);
     setPhotoIds(p ? p.photoIds.filter((id) => exist.has(id)) : defaultPhotoIds(c, sp, photos));
     setSay(p?.say ?? {});
     setConsent(false);
@@ -246,11 +248,20 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const item = page && server ? server.items.find((x) => x.id === page.id) ?? null : null;
   const gone = !!page && (!isLive(page) || (!!server && !item));
 
-  const content: PageContent | null = useMemo(
+  // The page as it would be with its teeth section; "Show the teeth chart" off simply leaves the section out of it (same as asking for a page without it).
+  const full: PageContent | null = useMemo(
     () => (word.status === 'ready' ? contentFor(c, sp, word.wording, { lang, photoIds, showName, say }, photos, brand) : null),
     [word.status, word.wording, c, sp, lang, photoIds, showName, say, photos, brand],
   );
-  const lineCount = content ? content.found.length + content.plan.reduce((n, g) => n + g.lines.length, 0) + content.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
+  const teethAvailable = !!full?.teeth;
+  const content: PageContent | null = useMemo(() => {
+    if (!full || showTeeth || !full.teeth) return full;
+    const { teeth: _off, ...rest } = full;
+    void _off;
+    return rest;
+  }, [full, showTeeth]);
+  const teethLines = content?.teeth ? content.teeth.items.reduce((n, t) => n + t.found.length + t.plan.length, 0) : 0;
+  const lineCount = content ? content.found.length + content.plan.reduce((n, g) => n + g.lines.length, 0) + teethLines + content.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
 
   const faceTicked = hasFacePhoto(photoIds, sp, photos);
   const busy = phase.kind === 'busy';
@@ -266,11 +277,12 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     setPreview({ status: 'building' });
     (async () => {
       const images: Record<string, string> = {};
-      for (const p of content.photos) {
-        const rec = photos.find((x) => x.id === p.id);
+      // Every picture the page shows: the first block's, the ones under steps and the ones in a tooth's panel.
+      for (const id of pagePhotoIds(content)) {
+        const rec = photos.find((x) => x.id === id);
         if (!rec) continue;
-        if (!thumbs.current.has(p.id)) thumbs.current.set(p.id, await blobToDataUrl(rec.thumb));
-        images[p.id] = thumbs.current.get(p.id)!;
+        if (!thumbs.current.has(id)) thumbs.current.set(id, await blobToDataUrl(rec.thumb));
+        images[id] = thumbs.current.get(id)!;
       }
       return renderPatientPage(content, images, { origin: window.location.origin });
     })().then(
@@ -319,7 +331,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     try {
       if (!hasWebCrypto()) throw new Error('web_crypto_missing');
       const all = await loadPagePhotos(live.id, photoIds, (n, total) => alive.current && setPhase({ kind: 'busy', step: 'photos', progress: `${Math.min(n + 1, total)} / ${total}` }));
-      const r = await createOrUpdate(useEditor.getState().c ?? live, { lang, photoIds, showName, say, photos: all, onStep: (step) => alive.current && setPhase({ kind: 'busy', step }) });
+      const r = await createOrUpdate(useEditor.getState().c ?? live, { lang, photoIds, showName, say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}), photos: all, onStep: (step) => alive.current && setPhase({ kind: 'busy', step }) });
       if (hadPage && !r.linkChanged) toast(t('patientPage.updatedToast'), { tone: 'ok' });
       else if (!alive.current) toast(t('patientPage.ready'), { tone: 'ok' });
       if (!alive.current) return;
@@ -394,7 +406,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     </>
   );
 
-  const groupTitle = (id: 'found' | 'plan' | 'journey') => <h4 className="mt-3 text-[13px] font-bold uppercase tracking-wide text-ink-3 first:mt-0">{t(`patientPage.read.${id}`)}</h4>;
+  const groupTitle = (id: 'found' | 'plan' | 'teeth' | 'journey') => <h4 className="mt-3 text-[13px] font-bold uppercase tracking-wide text-ink-3 first:mt-0">{t(`patientPage.read.${id}`)}</h4>;
   const rowProps = (line: PageLine) => ({
     line,
     lang,
@@ -450,6 +462,27 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
                       <li key={l.key} className="ms-4 list-none">
                         <ul>
                           <LineRow {...rowProps(l)} flagTyped />
+                        </ul>
+                      </li>
+                    ))}
+                  </ul>
+                ))}
+              </>
+            )}
+            {content.teeth && content.teeth.items.length > 0 && (
+              <>
+                {groupTitle('teeth')}
+                {content.teeth.items.map((tooth) => (
+                  <ul key={tooth.fdi} className="mb-1" data-tooth={tooth.fdi}>
+                    <li className="py-1.5">
+                      <p lang={lang} dir={dirOf(lang)} className="text-[14.5px] font-bold leading-snug text-ink" data-testid="pp-tooth-title">
+                        <bdi>{t('patientPage.read.tooth', { label: tooth.label, name: tooth.name })}</bdi>
+                      </p>
+                    </li>
+                    {[...tooth.found, ...tooth.plan].map((l) => (
+                      <li key={l.key} className="ms-4 list-none">
+                        <ul>
+                          <LineRow {...rowProps(l)} flagTyped note={t(l.key.includes(':f:') ? 'patientPage.read.toothFound' : 'patientPage.read.toothPlan')} />
                         </ul>
                       </li>
                     ))}
@@ -577,6 +610,12 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
           <Switch id="pp-show-name" checked={showName} onChange={setShowName} label={t('patientPage.showName')} disabled={busy} />
           <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('patientPage.showNameHint')}</p>
         </div>
+        {teethAvailable && (
+          <div className="flex flex-col gap-1">
+            <Switch id="pp-show-teeth" checked={showTeeth} onChange={setShowTeeth} label={t('patientPage.showTeeth')} disabled={busy} />
+            <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('patientPage.showTeethHint')}</p>
+          </div>
+        )}
         <div className="flex flex-col gap-1">
           <label htmlFor="pp-next-visit" className="text-[13px] font-semibold text-ink-2">
             {t('patientPage.nextVisit')}
