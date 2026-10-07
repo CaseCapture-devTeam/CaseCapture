@@ -7,7 +7,7 @@ import { cycleMark, setNextVisit, setOwner, writeJourney } from '@/features/case
 import type { CaseRecord } from '@/domain/types';
 import { chipTwin, labelTwin } from './wording';
 import { patientPageContent, type ContentOptions, type PageContent } from './content';
-import { renderPatientPage, whatsappHref } from './template';
+import { renderPatientPage, ringDash, whatsappHref } from './template';
 import { pageWords } from './pageWords';
 
 let wording: PageWording | null = null;
@@ -102,7 +102,7 @@ describe('the sections, in order', () => {
     const c = ortho();
     writeJourney(c, setNextVisit(c.journey, '2026-10-14'));
     const html = bodyOf(page(c));
-    const order = ['class="clinic"', 'Your treatment journey', 'id="h-situation"', 'id="h-found"', 'id="h-progress"', 'id="h-visit"', 'I have a question', 'This page is private', 'Made with CaseCapture'];
+    const order = ['class="clinic"', 'Your treatment journey', 'id="h-progress"', 'id="h-situation"', 'id="h-found"', 'id="h-steps"', 'id="h-visit"', 'I have a question', 'This page is private', 'Made with CaseCapture'];
     const at = order.map((s) => html.indexOf(s));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
@@ -115,7 +115,7 @@ describe('the sections, in order', () => {
     c.steps = {};
     c.doctor = '';
     const html = page(c, { whatsapp: null, madeWith: false, logo: null, clinic: '', doctor: '', photoIds: [] });
-    for (const s of ['h-situation', 'h-found', 'h-progress', 'h-visit', 'I have a question', 'Made with CaseCapture', 'class="clinic"']) expect(html).not.toContain(s);
+    for (const s of ['h-situation', 'h-found', 'h-progress', 'h-steps', 'h-teeth', 'h-visit', 'I have a question', 'Made with CaseCapture', 'class="clinic"']) expect(html).not.toContain(s);
     expect(html).toContain('This page is private: only people with this link can open it.');
   });
 
@@ -198,15 +198,48 @@ describe('the specialists', () => {
 });
 
 describe('the progress', () => {
-  it('has a real progress bar with a text equivalent, the milestone and the count', () => {
+  it('is a ring with a text equivalent, the count in its middle and one warm sentence', () => {
     const c = ortho();
     writeJourney(c, cycleMark(c.journey, 'p:0', 'Extractions', 1));
     const html = page(c);
-    expect(html).toContain('<progress value="33" max="100" aria-label="1 of 3 steps done">');
-    expect(html).toContain('<p class="count">1 of 3 steps done</p>');
-    expect(html).toContain('Your treatment has started');
+    expect(html).not.toContain('<progress');
+    expect(html).toContain('<svg viewBox="0 0 120 120" role="img" aria-label="1 of 3 steps done">');
+    expect(html).toContain('<div class="rc" aria-hidden="true"><b>1 of 3</b><span>Steps done</span></div>');
+    expect(html).toContain('A good start. Every visit moves you one step forward.');
     const ar = page(c, { lang: 'ar' });
-    expect(ar).toContain('الخطوات المنجزة: 1 من 3');
+    expect(ar).toContain('aria-label="الخطوات المنجزة: 1 من 3"');
+    expect(ar).toContain('<b>1 من 3</b><span>الخطوات المنجزة</span>');
+    expect(ar).toContain('بداية طيبة. كل زيارة تقرّبك خطوة.');
+  });
+
+  it('draws the ring from a dash worked out in TypeScript: nothing for 0 %, 43 % and a full circle for 100 %', () => {
+    const ring = (done: number, total: number, lang: 'en' | 'ar' = 'en') => {
+      const html = renderPatientPage({ ...content(ortho()), lang, progress: { done, total, percent: Math.round((done / total) * 100) } }, IMAGES);
+      return html.match(/<circle class="rv"[^>]*>/)?.[0] ?? null;
+    };
+    expect(ringDash(0)).toEqual({ on: 0, off: 326.73 });
+    expect(ringDash(43)).toEqual({ on: 140.49, off: 186.24 });
+    expect(ringDash(100)).toEqual({ on: 326.73, off: 0 });
+    expect(ring(0, 7)).toBeNull();
+    expect(ring(3, 7)).toBe('<circle class="rv" cx="60" cy="60" r="52" transform="rotate(-90 60 60)" stroke-dasharray="140.49 186.24"/>');
+    expect(ring(7, 7)).toContain('stroke-dasharray="326.73 0"');
+    // it starts at 12 o'clock and goes clockwise in both languages (nothing mirrors the drawing), and it needs no pathLength
+    expect(ring(3, 7, 'ar')).toBe(ring(3, 7));
+    expect(page()).not.toContain('pathLength');
+    // the ring fills once on load and falls back to its final value without motion
+    expect(page()).toContain('@keyframes ringfill{from{stroke-dasharray:0 327}}');
+    expect(page()).toContain('.rv{stroke:var(--ok);stroke-linecap:round;animation:ringfill .9s ease-out}');
+  });
+
+  it('puts the next visit in a pill of the card, and the full section stays further down', () => {
+    const c = ortho();
+    writeJourney(c, setNextVisit(c.journey, '2026-10-14'));
+    const html = page(c);
+    expect(html).toMatch(/<p class="pill">Next visit: [^<]*14 October 2026<\/p>/);
+    expect(html.indexOf('class="pill"')).toBeLessThan(html.indexOf('id="h-steps"'));
+    expect(html).toContain('id="h-visit"');
+    expect(page(c, { lang: 'ar' })).toMatch(/<p class="pill">الزيارة القادمة: /);
+    expect(page()).not.toContain('class="pill"');
   });
 
   it('says halfway, almost done and complete', () => {
@@ -215,9 +248,9 @@ describe('the progress', () => {
     let j = c.journey;
     j = cycleMark(j, 'p:0', 'a', 1);
     writeJourney(c, j);
-    expect(page(c)).toContain('Halfway there');
+    expect(page(c)).toContain('Halfway there. Thank you for keeping your visits.');
     writeJourney(c, cycleMark(j, 'p:0', 'b', 1));
-    expect(page(c)).toContain('Treatment complete');
+    expect(page(c)).toContain('All the steps of your plan are done. Thank you for your trust.');
   });
 
   it('shows each stage with a word, its owner and its steps with words for screen readers', () => {
@@ -229,6 +262,8 @@ describe('the progress', () => {
     expect(html).toContain('class="stage is-todo"');
     expect(html).toContain('<span class="tag">Now</span>');
     expect(html).toContain('<span class="tag">Next</span>');
+    expect(html).toContain('<span class="cnt">2 steps</span>');
+    expect(page(c, { lang: 'ar' })).toContain('<span class="cnt">الخطوات: 2</span>');
     expect(html).toContain('<bdi>with Dr. Sara</bdi>');
     expect(html).toContain('class="step is-done"');
     expect(html).toContain('class="step is-now"');
@@ -279,7 +314,7 @@ describe('everything is escaped', () => {
     const html = page(c, { showName: true, clinic: '<u>Clinic</u>', doctor: '<s>Dr</s>', say: { 't:p:0': '<svg onload=alert(3)>' } });
     expect(html).not.toMatch(/<img src=x/);
     expect(html).not.toMatch(/<script/i);
-    expect(html).not.toContain('<svg');
+    expect(html).not.toContain('<svg onload');
     expect(html).not.toContain('<b>Label');
     expect(html).not.toContain('<i>Mona');
     expect(html).not.toContain('<u>Clinic');

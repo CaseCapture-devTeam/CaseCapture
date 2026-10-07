@@ -186,6 +186,21 @@ describe('buildPatientPage', () => {
     expect((off.html.match(/<symbol /g) ?? []).length).toBe(0);
   });
 
+  it('with all 32 teeth listed the page stays small: the HTML without photos is under 60 KB, every tooth has its map link, chip and sheet', async () => {
+    const f = caseWith(2);
+    const fdis = ['1', '2', '3', '4'].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${q}${n}`));
+    f.c.widgets = { teethPlan: { formatVersion: 1, teeth: Object.fromEntries(fdis.map((fdi, i) => [fdi, { plan: [i % 2 ? 'rct' : 'crown'] }])) } };
+    const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: [], lang: 'en' }));
+    expect(built.content.teeth!.items).toHaveLength(32);
+    expect(built.html).not.toContain('data:image');
+    expect(built.html.length).toBeLessThan(60_000);
+    for (const fdi of fdis) {
+      expect(built.html).toContain(`<a href="#t${fdi}" aria-label="Tooth ${fdi}, `);
+      expect(built.html).toContain(`<div id="t${fdi}" class="tp"`);
+    }
+    expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThan(PATIENT_PAGE_MAX_BYTES);
+  });
+
   it('names the specialists on the page only when asked, and the fingerprint tells the two apart', async () => {
     const f = caseWith(3);
     f.c.journey = setOwner(cycleMark(undefined, 'p:0', f.c.steps['0']![0]!.text, 1), 'p:1', 'Dr. Khaled');

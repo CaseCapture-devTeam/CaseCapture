@@ -17,10 +17,23 @@ export interface PageWords {
   after: string;
   found: string;
   progress: string;
-  /** "3 of 8 steps done". */
+  /** "3 of 8 steps done": the whole sentence (what the ring says to a screen reader). */
   stepsDone: (done: number, total: number) => string;
+  /** "3 of 8": the big count in the middle of the ring; the small caption goes under it. */
+  ringCount: (done: number, total: number) => string;
+  ringCaption: string;
   milestone: Record<Milestone, string>;
-  stage: { done: string; current: string; todo: string };
+  /** The small pill of the progress card: "Next visit: Tuesday 14 October 2026". */
+  visitPill: (date: string) => string;
+  /** The title of the timeline. */
+  timeline: string;
+  stage: {
+    done: string;
+    current: string;
+    todo: string;
+    /** "3 steps". */
+    count: (n: number) => string;
+  };
   step: { done: string; now: string; next: string };
   /** The stage's owner: "with Dr. Sara". */
   with: (owner: string) => string;
@@ -33,30 +46,43 @@ export interface PageWords {
   madeWith: string;
   /** Words only a screen reader hears. */
   photoGroup: string;
-  /** The "Your teeth" section. */
+  /** The "Your mouth" section. */
   teeth: {
     title: string;
-    /** Tells what the coloured teeth are, and what to do. Shown until a tooth is tapped. */
+    /** Tells what the coloured teeth are, and what to do. */
     hint: string;
-    /** The accessible name of the chart. */
-    chart: string;
-    /** The line above the row of tooth chips under the chart. */
-    chips: string;
-    /** Shown on phones only: the chart is wider than the screen. */
-    swipe: string;
-    /** What the letters R and L at the two ends of the chart mean. */
-    sides: string;
-    /** Names the marks of the legend. */
-    legend: string;
+    /** Only a screen reader hears it: what the three buttons above the picture do. */
+    views: string;
+    /** The three buttons above the picture. */
+    view: { start: string; today: string; plan: string };
+    /** One sentence under the picture, for the view that is showing. */
+    cap: { start: string; today: string; plan: string };
+    /** The marks of the legend that are not a state of a tooth. */
+    legend: { start: string; end: string };
     state: Record<PageToothState, string>;
-    /** "Tooth 16 · upper right first molar": the heading of a tooth's panel. `name` is the tooth's name in this language. */
+    /** The patient's right and left, printed in the two top corners of the picture. */
+    right: string;
+    left: string;
+    /** The line above the row of tooth chips under the picture. */
+    chips: string;
+    /** The two blocks of counts under the picture ("Done so far", "Still to do") and the words of their rows. */
+    sum: { done: string; todo: string; teethDone: string; stepsDone: string; teethTodo: string; stepsLeft: string };
+    /** "Next: Crown": the step that is happening now. */
+    next: (step: string) => string;
+    /** One encouraging line, by how far the journey has come. */
+    cheer: Record<Milestone, string>;
+    /** "Tooth 16 · upper right first molar": the heading of a tooth's story. `name` is the tooth's name in this language. */
     heading: (label: string, name: string) => string;
-    /** The accessible name of a tooth in the chart: "Tooth 16, upper right first molar: done". */
+    /** The accessible name of a tooth in the picture: "Tooth 16, upper right first molar: done". */
     aria: (label: string, name: string, state: string) => string;
+    /** The accessible name of a tooth badge under a step: "Tooth 16". */
+    badge: (label: string) => string;
+    /** The button that holds a long row of badges: "12 teeth". */
+    more: (n: number) => string;
     found: string;
     plan: string;
-    steps: string;
-    back: string;
+    /** The headings of the two lists of steps in a tooth's story, and its Close button. */
+    sheet: { done: string; todo: string; close: string };
     /** The English tooth name starts with a capital: it is lower-cased inside a sentence. */
     lowerName: boolean;
   };
@@ -74,14 +100,18 @@ const en: PageWords = {
   found: 'What we found',
   progress: 'Your progress',
   stepsDone: (done, total) => `${done} of ${total} ${total === 1 ? 'step' : 'steps'} done`,
+  ringCount: (done, total) => `${done} of ${total}`,
+  ringCaption: 'Steps done',
   milestone: {
-    ready: 'Your plan is ready. We will tick off each step as we go.',
-    started: 'Your treatment has started, and we are moving step by step.',
-    half: 'Halfway there. Thank you for your patience.',
-    almost: 'Almost done. Just a few steps left.',
-    complete: 'Treatment complete. Congratulations!',
+    ready: 'Your plan is ready. The first step starts your journey.',
+    started: 'A good start. Every visit moves you one step forward.',
+    half: 'Halfway there. Thank you for keeping your visits.',
+    almost: 'Almost there. Only a few steps are left.',
+    complete: 'All the steps of your plan are done. Thank you for your trust.',
   },
-  stage: { done: 'Done', current: 'Now', todo: 'Next' },
+  visitPill: (date) => `Next visit: ${date}`,
+  timeline: 'Step by step',
+  stage: { done: 'Done', current: 'Now', todo: 'Next', count: (n) => `${n} ${n === 1 ? 'step' : 'steps'}` },
   step: { done: 'Done', now: 'Now', next: 'Next' },
   with: (owner) => `with ${owner}`,
   nextVisit: 'Your next visit',
@@ -92,20 +122,36 @@ const en: PageWords = {
   madeWith: 'Made with CaseCapture',
   photoGroup: 'Photos',
   teeth: {
-    title: 'Your teeth',
-    hint: 'Tap a tooth below or on the chart to see what was done',
+    title: 'Your mouth',
+    hint: 'Tap a coloured tooth to read its story.',
+    views: 'Choose what the picture shows',
+    view: { start: 'At the start', today: 'Today', plan: 'The plan' },
+    cap: {
+      start: 'These are the teeth your treatment is about.',
+      today: 'This is where each tooth stands today.',
+      plan: 'This is the picture when every step is done.',
+    },
+    legend: { start: 'Part of your treatment', end: 'Treatment finished' },
+    state: { done: 'Done', now: 'In progress', planned: 'Still to do' },
+    right: 'Your right',
+    left: 'Your left',
     chips: 'Teeth in your treatment',
-    chart: 'Your teeth chart',
-    swipe: 'Swipe sideways to see all the teeth',
-    sides: 'R is your right side, L is your left side',
-    legend: 'What the marks mean',
-    state: { done: 'Done', now: 'In progress', planned: 'Planned' },
+    sum: { done: 'Done so far', todo: 'Still to do', teethDone: 'Teeth finished', stepsDone: 'Steps done', teethTodo: 'Teeth still to treat', stepsLeft: 'Steps left' },
+    next: (step) => `Next: ${step}`,
+    cheer: {
+      ready: 'Your first visit starts it all.',
+      started: 'Each visit you keep brings the end closer.',
+      half: 'Each visit you keep brings the end closer.',
+      almost: 'Only a little is left. Please keep your next visits.',
+      complete: 'Nothing is left to do. Regular check-ups help you look after your teeth.',
+    },
     heading: (label, name) => `Tooth ${label} · ${name}`,
     aria: (label, name, state) => `Tooth ${label}, ${name}: ${state}`,
+    badge: (label) => `Tooth ${label}`,
+    more: (n) => `${n} teeth`,
     found: 'What we found',
     plan: 'The plan for this tooth',
-    steps: 'Steps for this tooth',
-    back: 'Back to the teeth',
+    sheet: { done: 'Done so far', todo: 'Still to do', close: 'Close' },
     lowerName: true,
   },
 };
@@ -123,14 +169,19 @@ const ar: PageWords = {
   progress: 'تقدّمك',
   // The count is written after the label, so no noun has to agree with the number.
   stepsDone: (done, total) => `الخطوات المنجزة: ${done} من ${total}`,
+  ringCount: (done, total) => `${done} من ${total}`,
+  ringCaption: 'الخطوات المنجزة',
   milestone: {
-    ready: 'خطتك جاهزة، وسنضع علامة على كل خطوة أولًا بأول.',
-    started: 'بدأ علاجك، ونتقدّم خطوة بعد خطوة.',
-    half: 'وصلنا إلى منتصف الطريق. شكرًا لصبرك.',
+    ready: 'خطتك جاهزة، والخطوة الأولى هي بداية رحلتك.',
+    started: 'بداية طيبة. كل زيارة تقرّبك خطوة.',
+    half: 'وصلنا إلى منتصف الطريق. شكرًا لالتزامك بمواعيدك.',
     almost: 'اقتربنا من النهاية، وبقيت خطوات قليلة.',
-    complete: 'اكتمل العلاج. نهنئك!',
+    complete: 'اكتملت كل خطوات خطتك. شكرًا لثقتك.',
   },
-  stage: { done: 'اكتملت', current: 'الآن', todo: 'لاحقًا' },
+  visitPill: (date) => `الزيارة القادمة: ${date}`,
+  timeline: 'خطوة بخطوة',
+  // Label first, then the number, like the count of the progress.
+  stage: { done: 'اكتملت', current: 'الآن', todo: 'لاحقًا', count: (n) => `الخطوات: ${n}` },
   step: { done: 'تمّت', now: 'الآن', next: 'التالية' },
   with: (owner) => `مع ${owner}`,
   nextVisit: 'موعد زيارتك القادمة',
@@ -141,20 +192,36 @@ const ar: PageWords = {
   madeWith: 'صُنع بواسطة CaseCapture',
   photoGroup: 'الصور',
   teeth: {
-    title: 'أسنانك',
-    hint: 'اضغط على سنٍّ أدناه أو على المخطط لترى ما تم عمله',
+    title: 'فمك',
+    hint: 'اضغط على أي سنّ ملوَّن لقراءة قصته.',
+    views: 'اختر ما تعرضه الصورة',
+    view: { start: 'في البداية', today: 'اليوم', plan: 'الخطة' },
+    cap: {
+      start: 'هذه هي الأسنان التي يشملها علاجك.',
+      today: 'هذا ما وصل إليه كل سنّ اليوم.',
+      plan: 'هكذا تصبح الصورة عند إتمام كل الخطوات.',
+    },
+    legend: { start: 'ضمن علاجك', end: 'اكتمل علاجه' },
+    state: { done: 'تمّ', now: 'قيد التنفيذ', planned: 'لم يُنجز بعد' },
+    right: 'يمينك',
+    left: 'يسارك',
     chips: 'الأسنان في علاجك',
-    chart: 'مخطط أسنانك',
-    swipe: 'مرّر جانبيًا لرؤية كل الأسنان',
-    sides: 'الحرف R لجهتك اليمنى، والحرف L لجهتك اليسرى',
-    legend: 'معنى العلامات',
-    state: { done: 'تمّ', now: 'قيد التنفيذ', planned: 'مخطَّط' },
+    sum: { done: 'ما تمّ حتى الآن', todo: 'ما بقي', teethDone: 'أسنان اكتمل علاجها', stepsDone: 'خطوات منجزة', teethTodo: 'أسنان بقي علاجها', stepsLeft: 'خطوات متبقية' },
+    next: (step) => `التالي: ${step}`,
+    cheer: {
+      ready: 'زيارتك الأولى هي البداية.',
+      started: 'كل موعد تحضره يقرّب النهاية.',
+      half: 'كل موعد تحضره يقرّب النهاية.',
+      almost: 'لم يبقَ إلا القليل. احرص على مواعيدك القادمة.',
+      complete: 'لم يبقَ شيء. الفحوص الدورية تساعدك على العناية بأسنانك.',
+    },
     heading: (label, name) => `السن ${label} · ${name}`,
     aria: (label, name, state) => `السن ${label}، ${name}: ${state}`,
+    badge: (label) => `السن ${label}`,
+    more: (n) => `الأسنان: ${n}`,
     found: 'ما وجدناه',
     plan: 'خطة هذا السن',
-    steps: 'خطوات هذا السن',
-    back: 'العودة إلى الأسنان',
+    sheet: { done: 'ما تمّ', todo: 'ما بقي', close: 'إغلاق' },
     lowerName: false,
   },
 };
