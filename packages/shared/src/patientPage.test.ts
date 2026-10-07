@@ -9,7 +9,7 @@ import {
   PATIENT_PAGE_TTL_SECONDS,
   patientPageEndsAt,
 } from './patientPage.js';
-import { DEFAULT_PATIENT_PAGES_MAX, rulesSettingsPutSchema, rulesSettingsSchema } from './settings.js';
+import { DEFAULT_PATIENT_PAGES_MAX, DEFAULT_PATIENT_PAGE_FREE, rulesSettingsPutSchema, rulesSettingsSchema } from './settings.js';
 
 const DAY = 86_400_000;
 
@@ -40,7 +40,7 @@ describe('patientPageEndsAt', () => {
 });
 
 describe('the owner setting rules.patientPagesMax', () => {
-  const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000 } as const;
+  const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPageFree: 2 } as const;
 
   it('defaults to 50 and accepts whole numbers from 1 to 500 only', () => {
     expect(DEFAULT_PATIENT_PAGES_MAX).toBe(50);
@@ -54,9 +54,31 @@ describe('the owner setting rules.patientPagesMax', () => {
 
   it('the strict schema requires it, the tolerant PUT schema lets an older console tab leave it out', () => {
     expect(rulesSettingsSchema.safeParse(base).success).toBe(false);
+    expect(rulesSettingsSchema.safeParse({ ...base, patientPagesMax: 50, patientPageFree: undefined }).success).toBe(false);
     expect(rulesSettingsPutSchema.safeParse({ countRule: 'export', offlineGraceDays: 14 }).success).toBe(true);
     expect(rulesSettingsPutSchema.safeParse({ ...base, patientPagesMax: 7 }).success).toBe(true);
     expect(rulesSettingsPutSchema.safeParse({ ...base, patientPagesMax: 501 }).success).toBe(false);
     expect(rulesSettingsPutSchema.safeParse({ ...base, patientPagesMax: 7, extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('the owner setting rules.patientPageFree', () => {
+  const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50 } as const;
+
+  it('defaults to 2 and accepts whole numbers from 0 to 20 only', () => {
+    expect(DEFAULT_PATIENT_PAGE_FREE).toBe(2);
+    for (const ok of [0, 2, 20]) expect(rulesSettingsSchema.safeParse({ ...base, patientPageFree: ok }).success).toBe(true);
+    for (const bad of [-1, 21, 2.5, '2', null, Number.NaN]) {
+      const parsed = rulesSettingsSchema.safeParse({ ...base, patientPageFree: bad });
+      expect(parsed.success, String(bad)).toBe(false);
+      if (!parsed.success) expect(parsed.error.issues[0]!.message).toBe('patient_page_free_invalid');
+    }
+  });
+
+  it('the strict schema requires it, the tolerant PUT schema lets an older console tab leave it out', () => {
+    expect(rulesSettingsSchema.safeParse(base).success).toBe(false);
+    expect(rulesSettingsPutSchema.safeParse({ countRule: 'export', offlineGraceDays: 14 }).success).toBe(true);
+    expect(rulesSettingsPutSchema.safeParse({ ...base, patientPageFree: 0 }).success).toBe(true);
+    expect(rulesSettingsPutSchema.safeParse({ ...base, patientPageFree: 21 }).success).toBe(false);
   });
 });

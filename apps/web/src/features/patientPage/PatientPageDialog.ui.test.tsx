@@ -6,6 +6,7 @@ import type { PatientPageDto } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { getSpecialty, useEditor, useSettings, DEFAULT_SETTINGS } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
+import { api } from '@/features/auth/api';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
@@ -108,7 +109,9 @@ beforeEach(async () => {
   mocks.stop.mockImplementation(async () => true);
   mocks.confirm.mockImplementation(async () => true);
   mocks.copy.mockImplementation(async () => true);
-  useSession.setState({ online: true, licence: null });
+  // The first page of a case is paid for first: the server's answer here is "one of your free first pages".
+  vi.spyOn(api, 'charge').mockResolvedValue({ source: 'free_page', charged: 0, alreadyCharged: false, cycle: 1, reason: 'first', chargedAt: 1_800_000_000_000, licence: 'fresh', freePagesLeft: 1 });
+  useSession.setState({ online: true, licence: null, applyLicence: vi.fn(async () => undefined) } as never);
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: true, clinic: 'Smile Clinic', doctor: 'Hassan', clinicWhatsApp: '+201001234567' });
 
   // An orthodontic case with problems, a plan, steps and five photos: a cover, a before (face), an after, and two others.

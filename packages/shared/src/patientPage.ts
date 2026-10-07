@@ -20,6 +20,20 @@ export const PATIENT_PAGE_TTL_SECONDS = 91 * 86400;
 export const PATIENT_PAGES_MAX_DEFAULT = 50;
 export const PATIENT_PAGES_MAX_MIN = 1;
 export const PATIENT_PAGES_MAX_MAX = 500;
+/**
+ * The first N patient pages of every dentist are free (owner setting rules.patientPageFree); after that a page costs one case, once per case.
+ * Updating, stopping and making the page again for the SAME case are free for ever.
+ */
+export const PATIENT_PAGE_FREE_DEFAULT = 2;
+export const PATIENT_PAGE_FREE_MIN = 0;
+export const PATIENT_PAGE_FREE_MAX = 20;
+/**
+ * What the server keeps of a page charge: the anonymous case UUID the export charge already uses, in the same ledgers. In the wallet ledger a
+ * patient page is a 'charge' row with this cycle (an export's cycles start at 1), so one case can hold its export charge and its page charge.
+ */
+export const PATIENT_PAGE_WALLET_CYCLE = 0;
+/** The header a device sends with `POST /v1/patient-pages`: the case UUID whose page charge pays for this page (a proof handle only, never stored on the page). */
+export const PATIENT_PAGE_CHARGE_HEADER = 'x-charge-for';
 
 const DAY_MS = 86_400_000;
 

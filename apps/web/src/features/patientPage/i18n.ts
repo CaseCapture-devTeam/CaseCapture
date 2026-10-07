@@ -4,6 +4,8 @@
  * of the public viewer are in `viewWords.ts` (shown in both languages at once).
  */
 
+import { patientPageCostWords } from './chargeWords';
+
 const en = {
   menu: 'Patient page',
   menuStale: 'Patient page (changes not sent)',
@@ -310,4 +312,4 @@ const ar = {
   },
 };
 
-export const patientPageI18n = { en, ar };
+export const patientPageI18n = { en: { ...en, cost: patientPageCostWords.en }, ar: { ...ar, cost: patientPageCostWords.ar } };

@@ -239,6 +239,9 @@ function withCurrentPage(from: CaseRecord | null | undefined, to: CaseRecord): C
   const next = { ...to };
   if (from?.patientPage) next.patientPage = from.patientPage;
   else delete next.patientPage;
+  // Likewise the memory that the page was charged: an undo can never make a paid page look unpaid (or the other way round).
+  if (from?.patientPageCharge) next.patientPageCharge = from.patientPageCharge;
+  else delete next.patientPageCharge;
   return next;
 }
 

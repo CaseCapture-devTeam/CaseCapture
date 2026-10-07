@@ -12,7 +12,7 @@ import { getEngagementSettings } from './consoleSettings.js';
 export async function getLevelInfo(db: Db, userId: string): Promise<LevelInfo | null> {
   const { levels } = await getEngagementSettings(db);
   if (!levels.enabled) return null;
-  const [row] = await queryRows<{ n: unknown }>(db, sql`select count(*) as n from quota_ledger where user_id = ${userId}`);
+  const [row] = await queryRows<{ n: unknown }>(db, sql`select count(*) as n from quota_ledger where user_id = ${userId} and kind = 'export'`);
   return levelInfoOf(levels, num(row?.n));
 }
 

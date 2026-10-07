@@ -12,6 +12,7 @@ import {
   type WalletAdjustResponse,
   type WalletGiftsResponse,
   type WalletLedgerEntryDto,
+  type WalletPageEntryDto,
   type WalletResponse,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
@@ -88,12 +89,17 @@ export async function getWalletGifts(db: Db, userId: string): Promise<WalletGift
 
 /** What GET /v1/wallet returns: the balance, what it buys, the bonus tiers and the newest ledger rows (no admin ids or admin-written text). */
 export async function getWallet(db: Db, userId: string): Promise<WalletResponse> {
-  const [credits, balance, rows, level, gifts] = await Promise.all([
+  const [credits, balance, rows, level, gifts, pageRows] = await Promise.all([
     getCreditsSettings(db),
     getWalletBalance(db, userId),
     db.select().from(walletLedger).where(eq(walletLedger.userId, userId)).orderBy(desc(walletLedger.createdAt), desc(walletLedger.id)).limit(WALLET_LEDGER_LIMIT),
     getLevelInfo(db, userId),
     giftPiasters(db, userId),
+    // The patient pages that cost no credits (a free first page, or a case of the plan, the trial or a pack): the wallet rows above list the ones it paid.
+    queryRows<{ id: unknown; source: unknown; counted_at: unknown }>(
+      db,
+      sql`select id, source, counted_at from quota_ledger where user_id = ${userId} and kind = 'patient_page' and source in ('free_page', 'trial', 'plan', 'bonus') order by counted_at desc, id desc limit 20`,
+    ),
   ]);
   return {
     balance,
@@ -108,6 +114,7 @@ export async function getWallet(db: Db, userId: string): Promise<WalletResponse>
     level,
     currency: 'EGP',
     ledger: rows.map(toEntry),
+    pages: pageRows.map((r) => ({ id: String(r.id), source: String(r.source) as WalletPageEntryDto['source'], at: num(r.counted_at) })),
   };
 }
 

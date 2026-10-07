@@ -246,8 +246,8 @@ export async function authedForm<T>(method: string, path: string, form: FormData
   return parse<T>(await authedRaw(method, path, { form }));
 }
 /** Upload one raw file (the whole body) with the access pass; the answer is JSON. */
-export async function authedFile<T>(method: string, path: string, body: Blob, type: string): Promise<T> {
-  return parse<T>(await authedRaw(method, path, { raw: { body, type } }));
+export async function authedFile<T>(method: string, path: string, body: Blob, type: string, headers?: Record<string, string>): Promise<T> {
+  return parse<T>(await authedRaw(method, path, { raw: { body, type }, headers }));
 }
 /** The whole response of a call with the access pass (same silent refresh + one retry on a 401), for a caller that reads headers or a status itself (ETag, 304). Network trouble still throws `offline`; a non-2xx answer is returned as it is. */
 export const authedResponse = authedRaw;

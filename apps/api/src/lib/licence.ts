@@ -63,6 +63,8 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
     ...(level ? { level } : {}),
     // Streak, weekly goal and gift history for the Rewards box (older apps ignore it; the app falls back to what it had when it is missing).
     rewards: snapshot.rewards,
+    // The free first patient pages (older apps ignore it).
+    patientPages: snapshot.patientPages,
     contentVersion: await currentContentVersion(db),
     offlineUntil,
     serverTime: now,

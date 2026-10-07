@@ -230,8 +230,10 @@ export const caseFingerprints = sqliteTable(
 );
 
 /**
- * One row per case charge. UNIQUE(user, case, cycle) => a case is charged once per cycle (cycle 1 = first paid export;
- * a new cycle starts when the free re-export window ended or the photos were replaced).
+ * One row per case charge. UNIQUE(user, case, kind, cycle) => a case is charged once per cycle (cycle 1 = first paid export;
+ * a new cycle starts when the free re-export window ended or the photos were replaced). `kind` says what was charged: an 'export', or the
+ * case's 'patient_page' (always cycle 1: once per case, updates and a new page for the same case are free). A free first patient page is a row
+ * with source 'free_page'; a page that existed before pages cost a case is a 'grandfathered' token (see migration 0022).
  */
 export const quotaLedger = sqliteTable(
   'quota_ledger',
@@ -254,11 +256,14 @@ export const quotaLedger = sqliteTable(
     charged: integer('charged').notNull().default(0),
     /** When the device says the charge happened (never later than the server received it); null on old rows. */
     eventAt: tsOptional('event_at'),
+    /** What was charged: 'export' (a case export) or 'patient_page' (the case's patient page). */
+    kind: text('kind').notNull().default('export'),
   },
   (table) => [
-    uniqueIndex('quota_ledger_user_case_cycle_unique').on(table.userId, table.caseUuid, table.cycle),
+    uniqueIndex('quota_ledger_user_case_kind_cycle_unique').on(table.userId, table.caseUuid, table.kind, table.cycle),
     index('quota_ledger_user_counted_idx').on(table.userId, table.countedAt),
-    check('quota_ledger_source_check', sql`${table.source} IN ('trial', 'plan', 'bonus', 'wallet')`),
+    check('quota_ledger_source_check', sql`${table.source} IN ('trial', 'plan', 'bonus', 'wallet', 'free_page', 'grandfathered')`),
+    check('quota_ledger_kind_check', sql`${table.kind} IN ('export', 'patient_page')`),
     check('quota_ledger_cycle_check', sql`${table.cycle} >= 1`),
     check('quota_ledger_reason_check', sql`${table.reason} IS NULL OR ${table.reason} IN (${sqlList(CHARGE_REASONS)})`),
     check('quota_ledger_charged_check', sql`${table.charged} >= 0`),

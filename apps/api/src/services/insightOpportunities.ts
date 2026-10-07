@@ -42,7 +42,7 @@ export interface DentistRowsOptions {
 export const hasCreatedCaseSql = (alias: string): SQL =>
   sql`(exists (select 1 from usage_events ce where ce.user_id = ${sql.raw(alias)}.id and ce.type = 'case_created') or exists (select 1 from case_fingerprints cf where cf.user_id = ${sql.raw(alias)}.id))`;
 export const hasExportedSql = (alias: string): SQL =>
-  sql`(exists (select 1 from case_fingerprints xf where xf.user_id = ${sql.raw(alias)}.id and xf.first_exported_at is not null) or exists (select 1 from quota_ledger xq where xq.user_id = ${sql.raw(alias)}.id))`;
+  sql`(exists (select 1 from case_fingerprints xf where xf.user_id = ${sql.raw(alias)}.id and xf.first_exported_at is not null) or exists (select 1 from quota_ledger xq where xq.user_id = ${sql.raw(alias)}.id and xq.kind = 'export'))`;
 
 export interface OpportunityDef {
   id: OpportunityId;
@@ -101,7 +101,7 @@ export function dentistRowsSql(ctx: OpportunityContext, opts: DentistRowsOptions
       u.marketing_opt_in as marketing_opt_in,
       (u.email_verified_at is not null) as email_verified,
       (select count(*) from users iu where iu.referred_by = u.id) as invited_count,
-      (select count(*) from quota_ledger lq where lq.user_id = u.id) as cases_total,
+      (select count(*) from quota_ledger lq where lq.user_id = u.id and lq.kind = 'export') as cases_total,
       (select min(ff.first_exported_at) from case_fingerprints ff where ff.user_id = u.id and ff.first_exported_at is not null) as first_export_at,
       (select max(ps.ends_at) from subscriptions ps where ps.user_id = u.id and ps.status in ('active', 'scheduled') and ps.ends_at > ${now}) as plan_end_at,`
     : sql``;
