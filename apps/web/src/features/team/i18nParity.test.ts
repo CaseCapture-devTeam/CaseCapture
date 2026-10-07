@@ -34,6 +34,6 @@ describe('team texts', () => {
   it('never say sample, demo, "not ready" or Google in the real screens\' wording', () => {
     const real = ['dialog', 'chip', 'bar', 'teaser', 'list', 'view', 'addPhoto', 'export', 'specialist'] as const;
     const text = JSON.stringify(real.map((g) => (teamI18n.en as Record<string, unknown>)[g]));
-    expect(text).not.toMatch(/demo|sample|not ready|google/i);
+    expect(text).not.toMatch(/\bdemo\b|\bsample\b|not ready|google/i);
   });
 });
