@@ -1,0 +1,152 @@
+/**
+ * "From your plan": the planned-treatment chart's options offered as steps of the journey. One tap adds the step to the stage it usually belongs in,
+ * with the option's teeth already linked; the small caret picks another stage; the × dismisses. A step that was added shows as added, and a tap on it
+ * takes it out again (Undo in the toast). Nothing is added unless the dentist taps. It looks like the "Suggested for this case" strip on purpose.
+ */
+import { useId, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Check, ChevronDown, Plus, X } from 'lucide-react';
+import { getSpecialty, useEditor } from '@/app/stores';
+import { useAccountPref } from '@/features/prefs/accountPref';
+import { NUMBERING_SYSTEMS } from '@/features/specialties/widgets/teeth/numbering';
+import { useToothTree } from '@/features/specialties/widgets/teeth/options.store';
+import { Menu, toast, type MenuItem } from '@/ui/overlays';
+import { cx } from '@/ui/primitives';
+import type { StageView } from '../journey';
+import { planStepItems, type PlanStepItem } from '../planSteps';
+import { addAllPlanSteps, addPlanStep, dismissPlanStepSuggestion, restorePlanStepSuggestion, undoPlanStep, type PlanStepsContext } from './journeyActions';
+
+/** Add all is offered from this many open suggestions on. */
+const ADD_ALL_FROM = 3;
+
+const focusRing = 'outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-accent/50';
+
+export function PlanStepsStrip({ stages, onGo }: { stages: readonly StageView[]; onGo: (stageId: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const c = useEditor((s) => s.c);
+  const titleId = useId();
+  const [showDismissed, setShowDismissed] = useState(false);
+  const [pref] = useAccountPref('toothNumbering');
+  const tree = useToothTree(c?.specialty);
+  const lang = i18n.language === 'ar' ? 'ar' : 'en';
+  const ctx = useMemo<PlanStepsContext>(
+    () => ({ lang, system: pref && NUMBERING_SYSTEMS.includes(pref) ? pref : 'FDI', untitled: (n) => t('journey.untitled', { n }) }),
+    [lang, pref, t],
+  );
+  const items = useMemo(() => (c ? planStepItems(c, getSpecialty(c.specialty), tree, lang, ctx) : []), [c, tree, lang, ctx]);
+
+  const open = items.filter((x) => !x.added && !x.dismissed);
+  const hiddenCount = items.filter((x) => !x.added && x.dismissed).length;
+  const shown = items.filter((x) => x.added || !x.dismissed || showDismissed);
+  if (!shown.length && !hiddenCount) return null;
+
+  const titleOf = (stageId: string) => stages.find((s) => s.id === stageId)?.title ?? '';
+
+  /** Undo from a toast: only while the change is still the last one (a later edit would otherwise be undone instead). */
+  const undoLast = () => {
+    const store = useEditor.getState();
+    const [caseId, depth] = [store.c?.id, store.past.length];
+    return () => {
+      const now = useEditor.getState();
+      if (now.c?.id === caseId && now.past.length === depth) now.undo();
+    };
+  };
+
+  const add = (x: PlanStepItem, stageId?: string) => {
+    const to = addPlanStep(x.id, stageId, ctx);
+    if (!to) return;
+    toast(t('journey.planSteps.added', { stage: titleOf(to) }), { tone: 'ok', action: { label: t('common.undo'), run: undoLast() } });
+    onGo(to);
+  };
+  const addAll = () => {
+    const { count, stageId } = addAllPlanSteps(ctx);
+    if (!count) return;
+    toast(t('journey.planSteps.addedAll', { count }), { tone: 'ok', action: { label: t('common.undo'), run: undoLast() } });
+    if (stageId) onGo(stageId);
+  };
+  const take = (x: PlanStepItem) => {
+    const how = undoPlanStep(x.optionId);
+    if (!how) return;
+    toast(t(how === 'removed' ? 'journey.planSteps.removed' : 'journey.planSteps.kept'), { tone: 'ok', action: { label: t('common.undo'), run: undoLast() } });
+  };
+
+  const linkCls = 'min-h-6 text-[12.5px] font-semibold text-accent-text underline-offset-2 hover:underline pointer-coarse:min-h-11';
+
+  return (
+    <section aria-labelledby={titleId} data-plan-steps className="rounded-xl border border-accent/30 bg-accent-soft/40 p-3 sm:p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 id={titleId} className="text-[14px] font-bold text-ink">
+          {t('journey.planSteps.title')}
+        </h3>
+        <div className="flex flex-wrap items-baseline gap-x-4">
+          {open.length >= ADD_ALL_FROM && (
+            <button type="button" data-plan-steps-all className={linkCls} onClick={addAll}>
+              {t('journey.planSteps.addAll', { count: open.length })}
+            </button>
+          )}
+          {hiddenCount > 0 && (
+            <button type="button" className={linkCls} onClick={() => setShowDismissed((v) => !v)}>
+              {showDismissed ? t('widgets.suggested.hideDismissed') : t('widgets.suggested.showDismissed', { count: hiddenCount })}
+            </button>
+          )}
+        </div>
+      </div>
+      <p className="mt-0.5 text-[12.5px] text-ink-3">{t('journey.planSteps.hint')}</p>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {shown.map((x) => {
+          const label = `${x.text} · ${x.teethText}`;
+          const stageItems: MenuItem[] = stages.map((s) => ({ label: s.title, onSelect: () => add(x, s.id) }));
+          return (
+            <li key={x.id} data-plan-step={x.optionId} className={cx('flex items-stretch overflow-hidden rounded-xl border', x.added ? 'border-ok/40 bg-ok-soft' : 'border-line bg-surface', x.dismissed && 'opacity-60')}>
+              <button
+                type="button"
+                aria-pressed={x.added}
+                aria-label={
+                  x.added
+                    ? t('journey.planSteps.remove', { step: x.text, teeth: x.teethText })
+                    : x.dismissed
+                      ? `${label}. ${t('widgets.suggested.restore')}`
+                      : t('journey.planSteps.add', { step: x.text, teeth: x.teethText, stage: x.stageTitle })
+                }
+                onClick={() => (x.added ? take(x) : x.dismissed ? restorePlanStepSuggestion(x.id) : add(x))}
+                className={cx('flex min-h-11 flex-col items-start justify-center px-3 py-1 text-start transition-colors hover:bg-surface-2', focusRing)}
+              >
+                <span className="flex items-center gap-1.5 text-[13.5px] font-semibold text-ink">
+                  {x.added ? <Check className="size-4 shrink-0 text-ok" aria-hidden /> : <Plus className="size-4 shrink-0 text-accent-text" aria-hidden />}
+                  {label}
+                </span>
+                <span className="text-[11.5px] text-ink-3">{x.added ? t('widgets.suggested.addedHint') : x.dismissed ? t('widgets.suggested.restore') : t('journey.planSteps.toStage', { stage: x.stageTitle })}</span>
+              </button>
+              {!x.added && !x.dismissed && (
+                <>
+                  <Menu
+                    trigger={
+                      <button
+                        type="button"
+                        aria-label={t('journey.planSteps.other', { step: x.text })}
+                        className={cx('grid w-9 place-items-center border-s border-line text-ink-3 hover:bg-surface-2 hover:text-ink pointer-coarse:w-11', focusRing)}
+                      >
+                        <ChevronDown className="size-4" aria-hidden />
+                      </button>
+                    }
+                    header={<div className="px-3 py-1.5 text-[12px] font-semibold text-ink-3">{t('journey.planSteps.otherHeader')}</div>}
+                    items={stageItems}
+                    align="start"
+                  />
+                  <button
+                    type="button"
+                    aria-label={t('journey.planSteps.dismiss', { step: x.text })}
+                    onClick={() => dismissPlanStepSuggestion(x.id)}
+                    className={cx('grid w-9 place-items-center border-s border-line text-ink-3 hover:bg-surface-2 hover:text-ink pointer-coarse:w-11', focusRing)}
+                  >
+                    <X className="size-4" aria-hidden />
+                  </button>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

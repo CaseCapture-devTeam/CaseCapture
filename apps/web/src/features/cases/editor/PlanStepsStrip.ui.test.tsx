@@ -1,0 +1,284 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '@/i18n';
+import { getSpecialty, useEditor } from '@/app/stores';
+import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
+import { ToastHost } from '@/ui/overlays';
+import type { CaseRecord } from '@/domain/types';
+import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
+import { applyPlanItem, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
+import { blankCase } from '../repo';
+import { cycleMark, deriveJourney } from '../journey';
+import { PlanStepsStrip } from './PlanStepsStrip';
+
+vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<object>()), trackJourneyStepTeeth: vi.fn() }));
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+let userId = '';
+let n = 0;
+const go = vi.fn();
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+beforeEach(async () => {
+  userId = `plan-steps-strip-${++n}`;
+  await openUserDb(userId);
+  await i18n.changeLanguage('en');
+  document.documentElement.dir = 'ltr';
+  go.mockReset();
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  host?.remove();
+  document.body.innerHTML = '';
+  root = host = null;
+  useEditor.setState({ c: null, photos: [], past: [], future: [], save: 'idle' });
+  closeUserDb();
+  await deleteUserDb(userId);
+});
+
+const sp = getSpecialty('ortho'); // phases: Initial, In progress, Finishing
+const plan = (items: Array<[string, string[]]>): ToothPlanData => items.reduce((p, [item, teeth]) => applyPlanItem(p, teeth, item, true, BUILTIN_TREE), { formatVersion: 1, teeth: {} } as ToothPlanData);
+function newCase(items: Array<[string, string[]]> | null, over: Partial<CaseRecord> = {}): CaseRecord {
+  const c = blankCase(sp);
+  c.steps = { '0': [{ text: 'Scaling', hl: false }] };
+  if (items) c.widgets = { teethPlan: plan(items) };
+  return Object.assign(c, over);
+}
+
+function Harness() {
+  const c = useEditor((s) => s.c)!;
+  return <PlanStepsStrip stages={deriveJourney(c, sp).stages} onGo={go} />;
+}
+async function show(c: CaseRecord) {
+  useEditor.setState({ c, photos: [], past: [], future: [], save: 'saved', loading: false, missing: false });
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () =>
+    root!.render(
+      <>
+        <Harness />
+        <ToastHost />
+      </>,
+    ),
+  );
+  await settle();
+  return c;
+}
+const settle = (ms = 40) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+const store = () => useEditor.getState().c!;
+const strip = () => host!.querySelector<HTMLElement>('[data-plan-steps]');
+const chip = (optionId: string) => host!.querySelector<HTMLElement>(`[data-plan-step="${optionId}"]`)!;
+const mainBtn = (optionId: string) => chip(optionId).querySelector<HTMLButtonElement>('button[aria-pressed]')!;
+const byLabel = (root: ParentNode, re: RegExp) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => re.test(b.getAttribute('aria-label') ?? ''))!;
+const tap = (b: Element | undefined | null) => act(async () => void (b as HTMLElement).click());
+const toasts = () => [...document.querySelectorAll('[role="status"]')].map((x) => x.textContent ?? '');
+const stepsOf = (id: string) => deriveJourney(store(), sp).stages.find((s) => s.id === id)!.steps;
+/** The newest Undo button (a toast of an earlier test may still be on screen: the toast list is global). */
+const lastUndo = () => [...document.querySelectorAll<HTMLButtonElement>('[role="status"] button')].filter((b) => b.textContent === 'Undo').pop()!;
+const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+
+const PLAN: Array<[string, string[]]> = [['extraction', ['18', '28']], ['crown.zirconia', ['16', '26']]];
+
+describe('PlanStepsStrip: showing', () => {
+  it('appears for a case with a plan chart and not without one', async () => {
+    await show(newCase(PLAN));
+    expect(strip()).not.toBeNull();
+    expect(strip()!.textContent).toContain('From your plan');
+    expect(strip()!.textContent).toContain('One tap adds the step with its teeth.');
+  });
+
+  it('is not there without a plan chart, with an empty one, or with only "Other"', async () => {
+    await show(newCase(null));
+    expect(strip()).toBeNull();
+    await act(async () => root!.unmount());
+    host!.remove();
+    root = null;
+    await show(newCase([['other', ['11']]]));
+    expect(strip()).toBeNull();
+  });
+
+  it('shows one chip per planned option with its teeth and the stage it is suggested for', async () => {
+    await show(newCase(PLAN));
+    expect(chip('extraction').textContent).toContain('Extraction · 18, 28');
+    expect(chip('extraction').textContent).toContain('→ Initial');
+    expect(chip('crown.zirconia').textContent).toContain('Crown · zirconia · 16, 26');
+    expect(chip('crown.zirconia').textContent).toContain('→ Finishing');
+  });
+
+  it('gives every control a clear name and keeps the three buttons of a chip separately focusable', async () => {
+    await show(newCase(PLAN));
+    const labels = [...chip('extraction').querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    expect(labels).toEqual(['Add Extraction, teeth 18, 28, to Initial', 'Add Extraction to another stage', 'Dismiss Extraction']);
+    for (const b of chip('extraction').querySelectorAll('button')) expect(b.tabIndex).toBeGreaterThanOrEqual(0);
+    expect(mainBtn('extraction').getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+describe('PlanStepsStrip: adding', () => {
+  it('a tap adds the step to the suggested stage with its teeth, says so, and scrolls there', async () => {
+    await show(newCase(PLAN));
+    await tap(mainBtn('crown.zirconia'));
+    expect(store().steps['2']).toEqual([{ text: 'Crown · zirconia', hl: false }]);
+    expect(stepsOf('p:2')[0]).toMatchObject({ text: 'Crown · zirconia', teeth: ['16', '26'], status: 'planned' });
+    expect(toasts().some((x) => x.includes('Step added to Finishing') && x.includes('Undo'))).toBe(true);
+    expect(go).toHaveBeenCalledWith('p:2');
+    // the chip now looks added
+    expect(mainBtn('crown.zirconia').getAttribute('aria-pressed')).toBe('true');
+    expect(chip('crown.zirconia').textContent).toContain('Added · tap to remove');
+    expect(chip('crown.zirconia').querySelectorAll('button')).toHaveLength(1);
+    expect(byLabel(chip('crown.zirconia'), /^Remove Crown · zirconia, teeth 16, 26/)).toBeDefined();
+    // it is ONE editor step
+    expect(useEditor.getState().past).toHaveLength(1);
+  });
+
+  it('Undo in the toast takes the step back', async () => {
+    const c = await show(newCase(PLAN));
+    await tap(mainBtn('extraction'));
+    expect(store().steps['0']).toHaveLength(2);
+    const undo = lastUndo();
+    await tap(undo);
+    expect(store().steps['0']).toEqual(c.steps['0']);
+    expect(store().journey).toBeUndefined();
+    expect(mainBtn('extraction').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('the caret opens the case\'s stages and adds the step to the one chosen', async () => {
+    await show(newCase(PLAN));
+    const caret = byLabel(chip('extraction'), /another stage/);
+    await act(async () => {
+      caret.focus();
+      caret.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await settle();
+    expect(menuItems().map((i) => i.textContent)).toEqual(['Initial', 'In progress', 'Finishing']);
+    expect(document.body.textContent).toContain('Add to which stage?');
+    await tap(menuItems().find((i) => i.textContent === 'In progress'));
+    await settle();
+    expect(store().steps['1']).toEqual([{ text: 'Extraction', hl: false }]);
+    expect(stepsOf('p:1')[0]!.teeth).toEqual(['18', '28']);
+    expect(toasts().some((x) => x.includes('Step added to In progress'))).toBe(true);
+    expect(go).toHaveBeenCalledWith('p:1');
+  });
+
+  it('a chip added once is not added twice, and a chip already in the stage is reused', async () => {
+    await show(newCase(PLAN, { steps: { '0': [{ text: 'Extraction', hl: false }] } }));
+    await tap(mainBtn('extraction'));
+    expect(store().steps['0']).toEqual([{ text: 'Extraction', hl: false }]);
+    expect(stepsOf('p:0')[0]!.teeth).toEqual(['18', '28']);
+  });
+});
+
+describe('PlanStepsStrip: removing an added step', () => {
+  it('a tap on the added chip takes the step out again, with Undo', async () => {
+    await show(newCase(PLAN));
+    await tap(mainBtn('extraction'));
+    await tap(mainBtn('extraction'));
+    expect(store().steps['0']).toEqual([{ text: 'Scaling', hl: false }]);
+    expect(mainBtn('extraction').getAttribute('aria-pressed')).toBe('false');
+    expect(toasts().some((x) => x.includes('Step removed'))).toBe(true);
+    const undo = lastUndo();
+    await tap(undo);
+    expect(store().steps['0']).toHaveLength(2);
+    expect(mainBtn('extraction').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('a step that was ticked stays, and the message says so', async () => {
+    await show(newCase(PLAN));
+    await tap(mainBtn('extraction'));
+    act(() => useEditor.getState().update((d) => void (d.journey = cycleMark(d.journey, 'p:0', 'Extraction', 7))));
+    await settle();
+    await tap(mainBtn('extraction'));
+    expect(store().steps['0']).toHaveLength(2);
+    expect(toasts().some((x) => x.includes('The step stays'))).toBe(true);
+  });
+});
+
+describe('PlanStepsStrip: dismissing', () => {
+  it('× hides a suggestion, "Show 1 dismissed" lists it, a tap on it brings it back', async () => {
+    await show(newCase(PLAN));
+    await tap(byLabel(chip('crown.zirconia'), /^Dismiss Crown/));
+    expect(host!.querySelector('[data-plan-step="crown.zirconia"]')).toBeNull();
+    expect(store().steps['2']).toBeUndefined();
+    const show1 = [...host!.querySelectorAll('button')].find((b) => /dismissed/.test(b.textContent ?? ''))!;
+    expect(show1.textContent).toBe('Show 1 dismissed');
+    await tap(show1);
+    expect(chip('crown.zirconia')).not.toBeNull();
+    expect(chip('crown.zirconia').textContent).toContain('Tap to bring back');
+    expect(chip('crown.zirconia').querySelectorAll('button')).toHaveLength(1);
+    await tap(mainBtn('crown.zirconia'));
+    expect(chip('crown.zirconia').querySelectorAll('button')).toHaveLength(3);
+    expect([...host!.querySelectorAll('button')].some((b) => /dismissed/.test(b.textContent ?? ''))).toBe(false);
+  });
+
+  it('a strip with everything dismissed still offers the way back', async () => {
+    await show(newCase([['extraction', ['18']]]));
+    await tap(byLabel(chip('extraction'), /^Dismiss/));
+    expect(strip()).not.toBeNull();
+    expect(strip()!.textContent).toContain('Show 1 dismissed');
+  });
+});
+
+describe('PlanStepsStrip: Add all', () => {
+  const THREE: Array<[string, string[]]> = [['extraction', ['18']], ['restoration', ['36']], ['crown', ['16']]];
+  const allBtn = () => host!.querySelector<HTMLButtonElement>('[data-plan-steps-all]');
+
+  it('is offered from three suggestions on, not for two', async () => {
+    await show(newCase(PLAN));
+    expect(allBtn()).toBeNull();
+    await act(async () => root!.unmount());
+    host!.remove();
+    root = null;
+    await show(newCase(THREE));
+    expect(allBtn()!.textContent).toBe('Add all (3)');
+  });
+
+  it('adds every open suggestion in ONE editor update with one toast and one Undo', async () => {
+    await show(newCase(THREE));
+    await tap(allBtn());
+    expect(store().steps['0'].map((x) => x.text)).toEqual(['Scaling', 'Extraction']);
+    expect(store().steps['1']).toEqual([{ text: 'Restoration', hl: false }]);
+    expect(store().steps['2']).toEqual([{ text: 'Crown', hl: false }]);
+    expect(stepsOf('p:2')[0]!.teeth).toEqual(['16']);
+    expect(useEditor.getState().past).toHaveLength(1);
+    expect(toasts().filter((x) => x.includes('Steps added from your plan: 3'))).toHaveLength(1);
+    expect(allBtn()).toBeNull();
+    const undo = lastUndo();
+    await tap(undo);
+    expect(store().steps['1']).toBeUndefined();
+    expect(store().steps['2']).toBeUndefined();
+    expect(allBtn()!.textContent).toBe('Add all (3)');
+  });
+
+  it('does not add the dismissed ones', async () => {
+    await show(newCase([...THREE, ['veneer', ['11']]]));
+    await tap(byLabel(chip('veneer'), /^Dismiss/));
+    expect(allBtn()!.textContent).toBe('Add all (3)');
+    await tap(allBtn());
+    expect(store().steps['2']!.map((x) => x.text)).toEqual(['Crown']);
+  });
+});
+
+describe('PlanStepsStrip: Arabic', () => {
+  it('reads in Arabic with no raw keys, and mirrors', async () => {
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    await show(newCase([['extraction', ['18', '28']], ['restoration', ['36']], ['crown.zirconia', ['16']]], { output: { ...blankCase(sp).output, lang: 'ar' } }));
+    const text = strip()!.textContent ?? '';
+    expect(text).toContain('من خطتك');
+    expect(text).toContain('ضغطة واحدة تضيف الخطوة مع أسنانها.');
+    expect(text).toContain('تاج · زركون');
+    expect(text).toContain('أضف الكل (3)');
+    expect(text).not.toMatch(/\{\{|journey\.|widgets\./);
+    for (const b of strip()!.querySelectorAll('button')) expect(b.getAttribute('aria-label') ?? b.textContent ?? '').not.toMatch(/\{\{|journey\.planSteps|[A-Za-z]+\.[a-z]+\./);
+    await tap(mainBtn('extraction'));
+    expect(toasts().some((x) => x.includes('أُضيفت الخطوة إلى'))).toBe(true);
+    expect(chip('extraction').textContent).toContain('تمت الإضافة · اضغط للإزالة');
+    expect(document.body.textContent).not.toMatch(/\{\{/);
+    await i18n.changeLanguage('en');
+  });
+});

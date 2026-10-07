@@ -11,7 +11,8 @@
 import { TOOTH_OPTION_ID_RE, rootOf, type ToothOptionLabels, type ToothOptionTree } from '@casecapture/shared';
 import type { CaseRecord, PlanRow } from '@/domain/types';
 import { justifyKey } from '@/domain/types';
-import { useEditor } from '@/app/stores';
+import { getSpecialty, useEditor } from '@/app/stores';
+import { syncPlanSteps, writePlanStepCase } from '@/features/cases/planSteps';
 import type { Specialty } from '@/features/specialties/catalog';
 import { eqi, uid } from '@/lib/text';
 import { pick, suggestionId, type Lang, type Suggested } from '../schema';
@@ -145,6 +146,7 @@ export function commitPlanChart(next: ToothPlanData, ctx: PlanSyncContext & { sp
     const synced = syncAppliedChips(d, next, ctx);
     const pruned = pruneDismissed(synced, planSuggestions(synced, ctx.system, ctx.lang, ctx.specialtyId, ctx.tree));
     d.widgets = { ...(d.widgets ?? {}), [STORE_KEY]: pruned };
+    writePlanStepCase(d, syncPlanSteps(d, getSpecialty(d.specialty), ctx.tree)); // steps added from the plan follow the teeth
   }, coalesce ? `widget.${STORE_KEY}.${coalesce}` : undefined);
 }
 

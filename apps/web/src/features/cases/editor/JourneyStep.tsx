@@ -21,6 +21,7 @@ import { deriveJourney, hiddenStages, stageSettings, toDateInput, NOTE_MAX, TITL
 import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { TeamPageButton } from '@/features/team/TeamPageButton';
 import { JourneyTimeline } from './JourneyTimeline';
+import { PlanStepsStrip } from './PlanStepsStrip';
 import { StepPhotosRow, usablePhotoIds } from './StepPhotos';
 import { addOwnStage, addStageFrom, bringBackStage, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 
@@ -69,6 +70,8 @@ export function JourneyStep() {
           <TeamPageButton c={c} className="max-sm:w-full" />
         </div>
       </Card>
+
+      <PlanStepsStrip stages={view.stages} onGo={scrollToStage} />
 
       <div className="flex flex-col gap-4">
         {view.stages.map((stage, i) => (

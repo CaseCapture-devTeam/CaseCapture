@@ -271,6 +271,22 @@ const en = {
       whichRole: 'It shows',
       noSteps: 'Add the steps first, then you can put photos on them.',
     },
+    // Steps suggested from the planned-treatment chart (the strip above the stages).
+    planSteps: {
+      title: 'From your plan',
+      hint: 'One tap adds the step with its teeth.',
+      toStage: '→ {{stage}}',
+      add: 'Add {{step}}, teeth {{teeth}}, to {{stage}}',
+      remove: 'Remove {{step}}, teeth {{teeth}}, from the steps',
+      other: 'Add {{step}} to another stage',
+      otherHeader: 'Add to which stage?',
+      dismiss: 'Dismiss {{step}}',
+      added: 'Step added to {{stage}}',
+      addedAll: 'Steps added from your plan: {{count}}',
+      addAll: 'Add all ({{count}})',
+      removed: 'Step removed',
+      kept: 'The step stays: you already worked on it.',
+    },
   },
   clinical: {
     subtitle: 'Structured clinical records for this specialty. They get their own slide.',

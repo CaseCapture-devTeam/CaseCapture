@@ -37,6 +37,11 @@ import {
 } from '../journey';
 import { setCaseStatus } from '../status';
 import type { Specialty } from '@/features/specialties/catalog';
+import type { Lang } from '@/features/specialties/widgets/schema';
+import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
+import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
+import i18n from '@/i18n';
+import { applyPlanStep, dismissPlanStep, planStepGone, planStepItems, removePlanStep, restorePlanStep, writePlanStepCase, type PlanStepOptions } from '../planSteps';
 
 /**
  * What the journey screen does to the case open in the editor. Every change goes through the editor store's `update` (so it is saved, can be
@@ -258,4 +263,73 @@ export function moveStepPhoto(id: string, to: { stageId: string; text: string } 
   }
   editor().update((d) => writeJourney(d, addStepPhoto(d.journey, to.stageId, to.text, id, role ?? was?.role ?? 'during')));
   void trackJourneyStepPhoto(c);
+}
+
+/* ------------------------------ steps suggested from the plan ("From your plan") ------------------------------ */
+
+/** What the strip and these actions both need to word a suggestion the same way: the language of the step text, and the numbering of its teeth. */
+export interface PlanStepsContext extends PlanStepOptions {
+  lang: Lang;
+}
+const planStepsContext = (): PlanStepsContext => ({ lang: i18n.language === 'ar' ? 'ar' : 'en' });
+
+/**
+ * The suggestion with this id becomes a step (in `stageId`, default the suggested stage), with its teeth linked. One editor update, so one Undo.
+ * Returns the stage it went to, or null when there was nothing to add.
+ */
+export function addPlanStep(suggestionId: string, stageId?: string, ctx: PlanStepsContext = planStepsContext()): string | null {
+  const c = current();
+  const sp = getSpecialty(c.specialty);
+  const tree = treeFor(c);
+  const s = planStepItems(c, sp, tree, ctx.lang, ctx).find((x) => x.id === suggestionId && !x.added);
+  if (!s) return null;
+  const to = stageId ?? s.stageId;
+  if (applyPlanStep(c, sp, tree, s, to) === c) return null;
+  editor().update((d) => writePlanStepCase(d, applyPlanStep(d, sp, tree, s, to)));
+  void trackJourneyStepTeeth(c);
+  return to;
+}
+
+/** "Add all": every open suggestion becomes a step in its suggested stage, in ONE editor update. Returns how many, and the first stage they went to. */
+export function addAllPlanSteps(ctx: PlanStepsContext = planStepsContext()): { count: number; stageId: string | null } {
+  const c = current();
+  const sp = getSpecialty(c.specialty);
+  const tree = treeFor(c);
+  const open = planStepItems(c, sp, tree, ctx.lang, ctx).filter((x) => !x.added && !x.dismissed);
+  if (!open.length) return { count: 0, stageId: null };
+  editor().update((d) => {
+    let next: CaseRecord = d;
+    for (const s of open) next = applyPlanStep(next, sp, tree, s);
+    writePlanStepCase(d, next);
+  });
+  void trackJourneyStepTeeth(c);
+  return { count: open.length, stageId: open[0]!.stageId };
+}
+
+/** Take back a step added from the plan: out when untouched ('removed'), else it stays and is only forgotten ('kept'). Null when nothing was remembered. */
+export function undoPlanStep(optionId: string): 'removed' | 'kept' | null {
+  const c = current();
+  const sp = getSpecialty(c.specialty);
+  const tree = treeFor(c);
+  const rec = parseToothPlan(c.widgets?.teethPlan, tree)._steps?.[optionId];
+  const next = removePlanStep(c, sp, tree, optionId);
+  if (!rec || next === c) return null;
+  editor().update((d) => writePlanStepCase(d, removePlanStep(d, sp, tree, optionId)));
+  return planStepGone(c, next, rec) ? 'removed' : 'kept';
+}
+
+/** Hide a suggestion (it returns when the option's teeth change). */
+export function dismissPlanStepSuggestion(id: string): void {
+  const c = current();
+  const tree = treeFor(c);
+  if (dismissPlanStep(c, tree, id) === c) return;
+  editor().update((d) => writePlanStepCase(d, dismissPlanStep(d, tree, id)));
+}
+
+/** Bring a dismissed suggestion back. */
+export function restorePlanStepSuggestion(id: string): void {
+  const c = current();
+  const tree = treeFor(c);
+  if (restorePlanStep(c, tree, id) === c) return;
+  editor().update((d) => writePlanStepCase(d, restorePlanStep(d, tree, id)));
 }

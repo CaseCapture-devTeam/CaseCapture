@@ -61,10 +61,34 @@ export interface ToothPlanData {
   _applied?: Record<string, string>;
   /** Plan chips the dentist dismissed (suggestion ids): not offered again until the teeth of that item change. */
   _dismissed?: string[];
+  /** Per option (its full id): the journey step the "From your plan" strip added from it: the stage, the chip's text, and the teeth written on it. */
+  _steps?: Record<string, PlanStepMemory>;
+  /** Step suggestions the dentist dismissed (their ids hold the option and its teeth, so a change of the teeth makes one new again). */
+  _stepsDismissed?: string[];
 }
 
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const DISMISSED_MAX = 100;
+
+/* ---- "From your plan" (steps suggested from the plan): what the chart remembers about them. Helpers live in cases/planSteps.ts. ---- */
+
+export interface PlanStepMemory {
+  stage: string;
+  text: string;
+  /** The teeth that were written on the step (FDI): the step follows the plan only while it still holds exactly these. */
+  teeth: string[];
+}
+
+function readPlanSteps(raw: unknown): Record<string, PlanStepMemory> {
+  const out: Record<string, PlanStepMemory> = {};
+  if (!isRecord(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!TOOTH_OPTION_ID_RE.test(k) || !isRecord(v) || typeof v.stage !== 'string' || !v.stage || typeof v.text !== 'string' || !v.text.trim()) continue;
+    const teeth = Array.isArray(v.teeth) ? [...new Set(v.teeth.filter((x): x is string => isValidFdi(x)))].sort(compareFdi) : [];
+    out[k] = { stage: v.stage, text: v.text, teeth };
+  }
+  return out;
+}
 
 /**
  * Whatever is stored (nothing, an old shape, garbage) → a clean plan. Keeps unknown top-level keys. Never throws.
@@ -82,11 +106,13 @@ export function parseToothPlan(raw: unknown, tree: ToothOptionTree = BUILTIN_TRE
     if (!plan.length) continue;
     teeth[fdi] = { plan, ...(note && plan.includes('other') ? { note } : {}) };
   }
-  const { teeth: _t, formatVersion: _f, labels: rawLabels, _applied: rawApplied, _dismissed: rawDismissed, ...unknown } = rec;
+  const { teeth: _t, formatVersion: _f, labels: rawLabels, _applied: rawApplied, _dismissed: rawDismissed, _steps: rawSteps, _stepsDismissed: rawStepsDismissed, ...unknown } = rec;
   const applied: Record<string, string> = {};
   if (isRecord(rawApplied)) for (const [k, v] of Object.entries(rawApplied)) if (TOOTH_OPTION_ID_RE.test(k) && typeof v === 'string' && v.trim()) applied[k] = v;
   const dismissed = Array.isArray(rawDismissed) ? [...new Set(rawDismissed.filter((x): x is string => typeof x === 'string'))].slice(-DISMISSED_MAX) : [];
   const labels = readLabels('plan', rawLabels, Object.values(teeth).flatMap((t) => t.plan));
+  const steps = readPlanSteps(rawSteps);
+  const stepsDismissed = Array.isArray(rawStepsDismissed) ? [...new Set(rawStepsDismissed.filter((x): x is string => typeof x === 'string'))].slice(-DISMISSED_MAX) : [];
   return {
     ...unknown,
     formatVersion: 1,
@@ -94,6 +120,8 @@ export function parseToothPlan(raw: unknown, tree: ToothOptionTree = BUILTIN_TRE
     ...(labels ? { labels } : {}),
     ...(Object.keys(applied).length ? { _applied: applied } : {}),
     ...(dismissed.length ? { _dismissed: dismissed } : {}),
+    ...(Object.keys(steps).length ? { _steps: steps } : {}),
+    ...(stepsDismissed.length ? { _stepsDismissed: stepsDismissed } : {}),
   };
 }
 

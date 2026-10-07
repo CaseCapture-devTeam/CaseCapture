@@ -3,7 +3,7 @@ import type { CaseRecord } from '@/domain/types';
 import { storedSystem } from '@/features/specialties/widgets/teeth/model';
 import { compareFdi, isValidFdi, parseToothText, universalToFdi, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
-import { parseToothPlan, summarizePlan } from '@/features/specialties/widgets/teeth/planModel';
+import { parseToothPlan, summarizePlan, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { STEP_TEETH_MAX } from './journey';
 
 /**
@@ -194,9 +194,12 @@ function hasPhrase(text: string, phrase: string): boolean {
   return re.test(text.toLowerCase());
 }
 
-/** The teeth of the plan-chart options the step text names (see the top of this file). */
-function planTeethNamed(text: string, c: Pick<CaseRecord, 'widgets'>, tree: ToothOptionTree): string[] {
-  const plan = parseToothPlan(c.widgets?.teethPlan, tree);
+/**
+ * The plan-chart options (their full ids) the step text names (see the top of this file): the whole path of a branch, or a root alone for every
+ * branch under it. "Other" never matches. The "From your plan" strip asks it to see whether a step already covers a planned option.
+ */
+export function planOptionsNamed(text: string, plan: ToothPlanData, tree: ToothOptionTree): string[] {
+  text = toWestern(text);
   const items = summarizePlan(plan, tree).filter((s) => s.root !== 'other');
   if (!items.length) return [];
   const segs = (id: string): string[][] => {
@@ -215,9 +218,18 @@ function planTeethNamed(text: string, c: Pick<CaseRecord, 'widgets'>, tree: Toot
     // A branch is named when the text names every word of its path ("Surgical extraction" names "Extraction · surgical").
     const exact = list.filter((s) => s.item !== root && segs(s.item).every(named));
     const chosen = exact.length ? exact : rootNamed ? list : [];
-    for (const s of chosen) out.push(...s.teeth);
+    for (const s of chosen) out.push(s.item);
   }
   return out;
+}
+
+/** The teeth of the plan-chart options the step text names. */
+function planTeethNamed(text: string, c: Pick<CaseRecord, 'widgets'>, tree: ToothOptionTree): string[] {
+  const plan = parseToothPlan(c.widgets?.teethPlan, tree);
+  const ids = new Set(planOptionsNamed(text, plan, tree));
+  return summarizePlan(plan, tree)
+    .filter((s) => ids.has(s.item))
+    .flatMap((s) => s.teeth);
 }
 
 /* ------------------------------ both together ------------------------------ */
