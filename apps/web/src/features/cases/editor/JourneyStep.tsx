@@ -17,7 +17,7 @@ import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { chipKey } from '@/lib/chipAlias';
 import { slotKey } from '@/features/templates/identity';
 import type { Specialty } from '@/features/specialties/catalog';
-import { deriveJourney, hiddenStages, stageSettings, toDateInput, NOTE_MAX, TITLE_MAX, type StageView, type StepStatus } from '../journey';
+import { deriveJourney, hiddenStages, stagePresets, stageSettings, toDateInput, NOTE_MAX, TITLE_MAX, type StageView, type StepStatus } from '../journey';
 import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { TeamPageButton } from '@/features/team/TeamPageButton';
 import { JourneyTimeline } from './JourneyTimeline';
@@ -175,12 +175,11 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
   // The chips look exactly as before. A phase suggests from all of the case's phases; an added stage from ITS specialty's phases, which are
   // only suggestions (nothing is filled in for the dentist).
   const slot = stage.id.slice(2);
-  const phaseCol = isAdded ? undefined : sp.steps.find((col, i) => slotKey(col, i) === slot);
   // A stage the dentist wrote with "No suggestions" offers no presets (its specialty is only a placeholder).
   const noSuggest = isAdded && !!stage.noSuggest;
   const presets = useMemo(
-    () => (noSuggest ? [] : isAdded ? [...new Set(specialty.steps.flatMap((col) => col.presets))] : (phaseCol?.presets ?? [])),
-    [noSuggest, isAdded, specialty, phaseCol],
+    () => stagePresets({ id: stage.id, kind: stage.kind, specialty: stage.specialty, noSuggest: stage.noSuggest }, sp, () => specialty),
+    [stage.id, stage.kind, stage.specialty, stage.noSuggest, sp, specialty],
   );
   const firstSlot = specialty.steps[0] ? slotKey(specialty.steps[0], 0) : '0';
   // Own stages learn under their own key, so what the dentist types there never mixes into a specialty's suggestions.

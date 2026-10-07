@@ -1,13 +1,13 @@
-import type { ToothOptionTree } from '@casecapture/shared';
+import { segmentLabel, type ToothOptionTree } from '@casecapture/shared';
 import type { CaseRecord, Tag } from '@/domain/types';
-import type { Specialty } from '@/features/specialties/catalog';
+import { BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/catalog';
 import { pick, type Lang } from '@/features/specialties/widgets/schema';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { storedSystem } from '@/features/specialties/widgets/teeth/model';
 import type { NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { parseToothPlan, planTeethText, summarizePlan, type PlanItemId, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { chipKey } from '@/lib/chipAlias';
-import { deriveJourney, markKey, pruneMarks, setAddedSteps, setStepTeeth, stepTeethOf, writeJourney, type StageView } from './journey';
+import { deriveJourney, markKey, pruneMarks, setAddedSteps, setStepTeeth, stagePresets, stepTeethOf, writeJourney, type StageView } from './journey';
 import { planOptionsNamed } from './suggestStepTeeth';
 
 /**
@@ -68,6 +68,8 @@ export interface PlanStepSuggestion {
   /** The stage it is suggested for (a stage of the case right now) and that stage's name. */
   stageId: string;
   stageTitle: string;
+  /** The stage was matched with confidence (by specialty or by words). False: it is only a guess by position, and the strip asks the dentist to choose. */
+  sure: boolean;
 }
 
 /** One planned option as the strip shows it: open (to add), or already added from the plan. */
@@ -81,6 +83,8 @@ export interface PlanStepOptions {
   system?: NumberingSystem;
   /** The name of a stage that has none. */
   untitled?: (n: number) => string;
+  /** The specialty of an added stage (the app passes the one that knows the dentist's own templates; default: the built-in ones). */
+  specialtyOf?: (id: string) => Pick<Specialty, 'steps'>;
 }
 
 export const planStepSuggestionId = (optionId: string, teeth: readonly string[]): string => `${optionId}@${teeth.join(',')}`;
@@ -146,6 +150,106 @@ export function suggestedStage(stages: readonly StageView[], root: string): Stag
   return pool.slice(at).find(open) ?? fallback();
 }
 
+/**
+ * The specialties whose stages a root's treatment belongs in. A stage added from one of them (or a phase of a case of that specialty) is where the
+ * step goes. "Observe" belongs nowhere in particular; a dentist's own root is not in the table.
+ */
+export const ROOT_SPECIALTIES: Readonly<Record<Exclude<PlanItemId, 'other'>, readonly string[]>> = {
+  rct: ['endo'],
+  retreatment: ['endo'],
+  pulpotomy: ['pedo', 'endo'],
+  ssc: ['pedo'],
+  spaceMaintainer: ['pedo'],
+  scaling: ['perio'],
+  perioSurgery: ['perio'],
+  extraction: ['surgery'],
+  implant: ['implant', 'surgery'],
+  orthoMove: ['ortho', 'aligner'],
+  crown: ['prostho', 'fullrehab'],
+  onlay: ['prostho', 'fullrehab'],
+  bridgeAbutment: ['prostho', 'fullrehab'],
+  bridgePontic: ['prostho', 'fullrehab'],
+  postCore: ['prostho', 'fullrehab'],
+  restoration: ['resto'],
+  sealant: ['resto'],
+  veneer: ['cosmetic'],
+  whitening: ['cosmetic'],
+  observe: [],
+};
+const SPECIALTIES_OF = ROOT_SPECIALTIES as Readonly<Record<string, readonly string[] | undefined>>;
+
+/* Words: a name word of 3 letters or more that equals (or starts) a word of a stage's title or of one of its preset steps is a match. */
+const STOP_WORDS = new Set(['and', 'the', 'for', 'with', 'other', 'من', 'في', 'على', 'مع']);
+
+/** Light spelling clean-up so the same word written two ways compares equal: case, Arabic marks, alef forms, ta marbuta, the Arabic "al". */
+function normWord(w: string): string {
+  let x = w
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي');
+  if (x.length > 4 && x.startsWith('ال')) x = x.slice(2);
+  return x;
+}
+/** A word and its singular forms ("crowns" and "bridges" both give "crown" / "bridge"). */
+function variantsOf(w: string): string[] {
+  const out = [w];
+  if (/^[a-z]/.test(w)) {
+    if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) out.push(w.slice(0, -1));
+    if (w.length > 4 && w.endsWith('es')) out.push(w.slice(0, -2));
+    if (w.length > 4 && w.endsWith('ies')) out.push(`${w.slice(0, -3)}y`);
+  }
+  return out;
+}
+const wordsOf = (text: string): string[] => text.split(/[^\p{L}\p{N}]+/u).map(normWord).filter(Boolean);
+
+/** How many of the names' words (each counted once) a stage's title and presets contain. */
+function wordScore(nameWords: ReadonlySet<string>, stageTexts: readonly string[]): number {
+  const have = stageTexts.flatMap(wordsOf).flatMap(variantsOf);
+  let score = 0;
+  for (const n of nameWords) if (variantsOf(n).some((v) => v.length >= 3 && have.some((h) => h === v || h.startsWith(v)))) score++;
+  return score;
+}
+
+/** The words of an option's names (its root's and its own, in both languages) that can be matched: 3 letters or more, no filler words. */
+function nameWordsOf(names: readonly string[]): Set<string> {
+  return new Set(names.flatMap(wordsOf).filter((w) => w.length >= 3 && !STOP_WORDS.has(w)));
+}
+
+/**
+ * The stage a root's step is best suggested for. `names` are the option's names (root and leaf, English and Arabic); `presetsOf` gives a stage's preset steps.
+ * Only stages that are not done are considered.
+ *   1. The root's specialty: stages of that specialty (a phase of a case of that specialty, or a stage added from it). The best word match among
+ *      them wins (a tie: the stage the position rule picks when it is among them, else the earliest). It is sure.
+ *   2. No such stage: the best word match among all open stages, when it matches anything. Sure.
+ *   3. Otherwise the position rule (`suggestedStage`), which is only a guess: not sure.
+ */
+export function matchStage(
+  stages: readonly StageView[],
+  root: string,
+  names: readonly string[],
+  presetsOf: (stage: StageView) => readonly string[],
+): { stage: StageView; sure: boolean } | undefined {
+  const open = stages.filter((s) => s.state !== 'done');
+  const nameWords = nameWordsOf(names);
+  const best = (list: readonly StageView[]): { stage: StageView; score: number } | undefined => {
+    const rows = list.map((stage) => ({ stage, score: wordScore(nameWords, [stage.title, ...presetsOf(stage)]) }));
+    if (!rows.length) return undefined;
+    const top = Math.max(...rows.map((r) => r.score));
+    const tied = rows.filter((r) => r.score === top);
+    const guess = suggestedStage(stages, root)?.id;
+    return tied.find((r) => r.stage.id === guess) ?? tied[0];
+  };
+  const own = SPECIALTIES_OF[root] ?? [];
+  const bySpecialty = own.length ? best(open.filter((s) => own.includes(s.specialty))) : undefined;
+  if (bySpecialty) return { stage: bySpecialty.stage, sure: true };
+  const anywhere = best(open);
+  if (anywhere && anywhere.score > 0) return { stage: anywhere.stage, sure: true };
+  const guess = suggestedStage(stages, root);
+  return guess ? { stage: guess, sure: false } : undefined;
+}
+
 /* ------------------------------ reading ------------------------------ */
 
 /**
@@ -160,6 +264,16 @@ export function planStepItems(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
   const system: NumberingSystem = storedSystem(c.widgets?.teeth) ?? opts.system ?? 'FDI';
   const view = deriveJourney(c, sp, opts.untitled ? { untitled: opts.untitled } : {});
   const dismissed = new Set(plan._stepsDismissed ?? []);
+  const specialtyOf = opts.specialtyOf ?? ((id: string) => BUILT_IN_SPECIALTIES[id] ?? sp);
+  const presetCache = new Map<string, string[]>();
+  const presetsOf = (stage: StageView): string[] => {
+    let list = presetCache.get(stage.id);
+    if (!list) presetCache.set(stage.id, (list = stagePresets(stage, sp, specialtyOf)));
+    return list;
+  };
+  /** The names the words are matched with: the root's and the option's own (it is the root itself for a root), English and Arabic. */
+  const namesOf = (s: { item: string; root: string }): string[] =>
+    (s.item === s.root ? [s.root] : [s.root, s.item]).flatMap((id) => [segmentLabel(tree.plan, plan.labels, id, 'en'), segmentLabel(tree.plan, plan.labels, id, 'ar')]);
   // What every step of the journey names, and the teeth it holds (computed once).
   const steps = view.stages.flatMap((stage) => stage.steps.map((step) => ({ stage, step, named: new Set(planOptionsNamed(step.text, plan, tree)) })));
   const out: PlanStepItem[] = [];
@@ -169,7 +283,8 @@ export function planStepItems(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
     const recorded = rec && recStage?.steps.some((x) => x.key === chipKey(rec.text));
     const covered = !recorded && steps.some(({ step, named }) => named.has(s.item) && s.teeth.every((t) => step.teeth.includes(t)));
     if (covered) continue;
-    const at = recorded ? recStage : suggestedStage(view.stages, s.root);
+    const match = recorded ? undefined : matchStage(view.stages, s.root, namesOf(s), presetsOf);
+    const at = recorded ? recStage : match?.stage;
     if (!at) continue;
     const id = planStepSuggestionId(s.item, s.teeth);
     out.push({
@@ -181,6 +296,7 @@ export function planStepItems(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
       teethText: planTeethText(plan, s, system),
       stageId: at.id,
       stageTitle: at.title,
+      sure: recorded ? true : match!.sure,
       added: !!recorded,
       dismissed: dismissed.has(id),
     });

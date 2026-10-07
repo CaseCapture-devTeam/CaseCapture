@@ -96,6 +96,21 @@ export interface JourneyView {
   nextVisit: string | null;
 }
 
+/**
+ * The step names a stage offers as suggestions: a phase of the case's specialty gives that phase's presets, an added stage gives the presets of ITS
+ * specialty (all of its phases), and a stage the dentist wrote with "No suggestions" gives none. `specialtyOf` resolves an added stage's specialty
+ * (the app passes the one that knows the dentist's own templates).
+ */
+export function stagePresets(
+  stage: Pick<StageView, 'id' | 'kind' | 'specialty' | 'noSuggest'>,
+  sp: Pick<Specialty, 'steps'>,
+  specialtyOf: (id: string) => Pick<Specialty, 'steps'>,
+): string[] {
+  if (stage.kind === 'added') return stage.noSuggest ? [] : [...new Set(specialtyOf(stage.specialty).steps.flatMap((col) => col.presets))];
+  const slot = stage.id.slice(2);
+  return sp.steps.find((col, i) => slotKey(col, i) === slot)?.presets ?? [];
+}
+
 export const OWNER_MAX = 60;
 /** The most photos one step holds, and the longest id a photo link may carry (a photo id is 12 characters). */
 export const STEP_PHOTOS_MAX = 40;
