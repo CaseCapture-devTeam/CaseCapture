@@ -360,3 +360,22 @@ describe('what team cases add to the other shared contracts', () => {
     }
   });
 });
+
+describe('the account lock contract', () => {
+  const lock = { publicKey: 'A'.repeat(392), wrappedKey: 'B'.repeat(1662), salt: 'C'.repeat(22), iterations: 600_000 };
+  it('accepts a well-formed lock and refuses bad shapes', async () => {
+    const m = await import('./teamCase');
+    expect(m.teamAccountLockSchema.safeParse(lock).success).toBe(true);
+    expect(m.teamAccountResponseSchema.safeParse({ lock: null }).success).toBe(true);
+    expect(m.teamAccountResponseSchema.safeParse({ lock }).success).toBe(true);
+    for (const bad of [{ ...lock, salt: 'C'.repeat(21) }, { ...lock, wrappedKey: 'B'.repeat(1499) }, { ...lock, wrappedKey: 'B'.repeat(1661) + '=' }, { ...lock, iterations: 99_999 }, { ...lock, publicKey: 'A'.repeat(100) }, { ...lock, extra: 1 }]) {
+      expect(m.teamAccountLockSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+  it('the reserved device id is a valid device id, and a case DTO may carry an account box', async () => {
+    const m = await import('./teamCase');
+    expect(m.TEAM_DEVICE_ID_RE.test(m.TEAM_ACCOUNT_DEVICE_ID)).toBe(true);
+    expect(m.teamCaseDtoSchema.shape.accountBox.safeParse('D'.repeat(342)).success).toBe(true);
+    expect(m.teamCaseDtoSchema.shape.accountBox.safeParse(undefined).success).toBe(true);
+  });
+});
