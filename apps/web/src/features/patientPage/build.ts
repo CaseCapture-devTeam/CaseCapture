@@ -24,6 +24,8 @@ export interface PageChoices {
   say: Readonly<Record<string, string>>;
   /** `false` = the dentist switched "Show the teeth chart" off. Left out = on. */
   teeth?: false;
+  /** `true` = the dentist switched "Show the specialists' names" on: the stages say "with Dr …". Left out = off (the page never names a colleague). */
+  showSpecialists?: boolean;
 }
 
 export interface PatientPageBuildOptions extends PageChoices {
@@ -122,7 +124,7 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
   const brand = opts.brand ?? pageBrand();
   const wording = opts.wording !== undefined ? opts.wording : await loadPageWording(c);
   const origin = opts.origin ?? window.location.origin;
-  const choices: PageChoices = { lang: opts.lang, photoIds: opts.photoIds, showName: opts.showName, say: opts.say, ...(opts.teeth === false ? { teeth: false as const } : {}) };
+  const choices: PageChoices = { lang: opts.lang, photoIds: opts.photoIds, showName: opts.showName, say: opts.say, ...(opts.teeth === false ? { teeth: false as const } : {}), ...(opts.showSpecialists ? { showSpecialists: true } : {}) };
   // The pages of the same case must give the same fingerprint wherever they are built, so it comes from the content that was ASKED for.
   const asked = contentFor(c, sp, wording, choices, meta(opts.photos), brand, opts.today);
   const hash = hashOfContent(asked);

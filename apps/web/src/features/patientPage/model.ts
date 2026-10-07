@@ -47,6 +47,8 @@ export function parsePatientPage(raw: unknown): CasePatientPage | undefined {
     say,
     // Only ever `false` (the teeth chart was switched off); anything else means "on" and is not stored.
     ...(raw.teeth === false ? { teeth: false as const } : {}),
+    // Only ever `true` (the specialists' names were switched on); anything else, and every page made before this switch existed, means "off".
+    ...(raw.specialists === true ? { specialists: true as const } : {}),
     createdAt,
     updatedAt: isTime(raw.updatedAt) ? raw.updatedAt : createdAt,
     hash: typeof raw.hash === 'string' ? raw.hash.slice(0, 64) : '',
