@@ -4,8 +4,8 @@ import type { CaseJourney, CaseRecord } from '@/domain/types';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { CHIP_ALIASES } from '@/lib/chipAlias';
 import {
-  addStage, carryRename, cycleMark, deriveJourney, fromDateInput, isEmptyJourney, journeyForCopy, journeyForNewSpecialty, lastAddedId, markKey, markSpecialistNotified, moveStage, parseJourney,
-  pruneMarks, removeStage, renamedChip, setAddedSteps, setDoneDate, setNextVisit, setNote, setOwner, setSpecialist, stageSettings, toDateInput, writeJourney,
+  TITLE_MAX, addStage, carryRename, cycleMark, deriveJourney, fromDateInput, isEmptyJourney, journeyForCopy, journeyForNewSpecialty, lastAddedId, markKey, markSpecialistNotified, moveStage, parseJourney,
+  pruneMarks, removeStage, renamedChip, setAddedSteps, setDoneDate, setNextVisit, setNote, setOwner, setSpecialist, setStageTitle, stageSettings, toDateInput, writeJourney,
 } from './journey';
 
 const sp = BUILT_IN_SPECIALTIES.ortho!;
@@ -513,5 +513,136 @@ describe('the specialist of a stage (a colleague picked from CaseCapture)', () =
   it('removing an added stage takes its specialist with it', () => {
     const j = removeStage(setSpecialist(addStage(undefined, BUILT_IN_SPECIALTIES.implant!, { newId: () => 'a1' }), 'x:a1', sara), 'x:a1');
     expect(j.stages).toBeUndefined();
+  });
+});
+
+describe('own stages: a stage the dentist writes themself', () => {
+  const general = { id: 'general', name: 'General dentistry' };
+  it('with "No suggestions" is marked so, and keeps the typed title, an x: id and no steps', () => {
+    const j = addStage(undefined, general, { title: 'Bone graft review', suggest: false, newId: () => 'o1' });
+    expect(j.added).toEqual([{ id: 'x:o1', specialty: 'general', title: 'Bone graft review', steps: [], suggest: false }]);
+    const v = deriveJourney(caseWith({}, j), sp).stages.find((s) => s.id === 'x:o1')!;
+    expect(v).toMatchObject({ kind: 'added', title: 'Bone graft review', specialty: 'general', noSuggest: true });
+  });
+  it('with a specialty to suggest from keeps that specialty and does not carry the marker', () => {
+    const j = addStage(undefined, BUILT_IN_SPECIALTIES.implant!, { title: 'My implant plan', newId: () => 'o2' });
+    expect(j.added![0]).toEqual({ id: 'x:o2', specialty: 'implant', title: 'My implant plan', steps: [] });
+    expect('suggest' in j.added![0]!).toBe(false);
+    expect(deriveJourney(caseWith({}, j), sp).stages.find((s) => s.id === 'x:o2')!.noSuggest).toBeUndefined();
+  });
+  it('a title is cut to 80 characters', () => {
+    expect(addStage(undefined, general, { title: 'x'.repeat(120) }).added![0]!.title).toHaveLength(TITLE_MAX);
+  });
+  it('the marker is read tolerantly: only the boolean false counts, and it survives a round trip and a copy', () => {
+    const raw = { v: 1, added: [{ id: 'x:a', specialty: 'general', title: 'A', steps: [], suggest: false }, { id: 'x:b', specialty: 'general', title: 'B', steps: [], suggest: 'no' }, { id: 'x:c', specialty: 'general', title: 'C', steps: [], suggest: true }] };
+    expect(parseJourney(raw)!.added!.map((a) => a.suggest)).toEqual([false, undefined, undefined]);
+    expect(parseJourney(parseJourney(raw))!.added![0]!.suggest).toBe(false);
+    expect(journeyForCopy(raw as unknown as CaseJourney)!.added![0]!.suggest).toBe(false);
+    expect(journeyForNewSpecialty(raw as unknown as CaseJourney)!.added![0]!.suggest).toBe(false);
+  });
+});
+
+describe('own stage names: renaming a stage in one case', () => {
+  const implant = BUILT_IN_SPECIALTIES.implant!;
+  const added = addStage(undefined, implant, { newId: () => 'r1' });
+
+  it('a case with no name set reads exactly as before', () => {
+    const v = deriveJourney(base, sp);
+    expect(v.stages.map((s) => s.title)).toEqual(['Initial', 'In progress', 'Finishing']);
+    expect(v.stages.some((s) => s.renamed)).toBe(false);
+  });
+
+  it('a phase takes the new name, and the "Next:" line follows it', () => {
+    const j = setStageTitle(undefined, 'p:0', 'Preparation');
+    expect(j.stages).toEqual({ 'p:0': { title: 'Preparation' } });
+    const v = deriveJourney(caseWith(base.steps, j), sp);
+    expect(v.stages.map((s) => s.title)).toEqual(['Preparation', 'In progress', 'Finishing']);
+    expect(v.stages[0]!.renamed).toBe(true);
+    expect(v.stages[1]!.renamed).toBeUndefined();
+    expect(v.next!.stageTitle).toBe('Preparation');
+  });
+
+  it('an added stage takes the new name too, and keeps its own title underneath', () => {
+    const j = setStageTitle(added, 'x:r1', 'Surgery day');
+    expect(j.added![0]!.title).toBe(implant.name);
+    const s = deriveJourney(caseWith(base.steps, j), sp).stages.find((x) => x.id === 'x:r1')!;
+    expect(s.title).toBe('Surgery day');
+    expect(s.renamed).toBe(true);
+    // clearing it brings the title the stage was added with back
+    const back = deriveJourney(caseWith(base.steps, setStageTitle(j, 'x:r1', '')), sp).stages.find((x) => x.id === 'x:r1')!;
+    expect(back).toMatchObject({ title: implant.name });
+    expect(back.renamed).toBeUndefined();
+  });
+
+  it('is typed as one trimmed line of at most 80 characters; an empty or blank name clears it', () => {
+    expect(setStageTitle(undefined, 'p:0', '  Pre   op \n phase  ').stages!['p:0']!.title).toBe('Pre op phase');
+    expect(setStageTitle(undefined, 'p:0', 'y'.repeat(200)).stages!['p:0']!.title).toHaveLength(TITLE_MAX);
+    expect(setStageTitle(undefined, 'p:0', '   ')).toEqual({ v: 1 });
+    const cleared = setStageTitle(setStageTitle(undefined, 'p:0', 'Prep'), 'p:0', '');
+    expect(cleared.stages).toBeUndefined();
+    expect(isEmptyJourney(cleared)).toBe(true);
+  });
+
+  it('lives beside the owner and the note, and typing those does not lose it (and the other way round)', () => {
+    let j = setStageTitle(undefined, 'p:1', 'Active phase');
+    j = setNote(setOwner(j, 'p:1', 'Dr Ali'), 'p:1', 'wait 6 weeks');
+    expect(j.stages!['p:1']).toEqual({ owner: 'Dr Ali', note: 'wait 6 weeks', title: 'Active phase' });
+    j = setOwner(j, 'p:1', '');
+    expect(j.stages!['p:1']).toEqual({ note: 'wait 6 weeks', title: 'Active phase' });
+    expect(setStageTitle(j, 'p:1', '').stages!['p:1']).toEqual({ note: 'wait 6 weeks' });
+  });
+
+  it('never changes the journey it was given, and a name alone is a journey the case keeps', () => {
+    const before = JSON.stringify(added);
+    setStageTitle(added, 'x:r1', 'Other');
+    expect(JSON.stringify(added)).toBe(before);
+    expect(isEmptyJourney(setStageTitle(undefined, 'p:0', 'Prep'))).toBe(false);
+    const d: Pick<CaseRecord, 'journey'> = {};
+    writeJourney(d, setStageTitle(undefined, 'p:0', 'Prep'));
+    expect(d.journey).toEqual({ v: 1, stages: { 'p:0': { title: 'Prep' } } });
+  });
+
+  it('is read tolerantly: a wrong type, a blank or a very long name', () => {
+    const raw = { v: 1, stages: { 'p:0': { title: 42, note: 'n' }, 'p:1': { title: '   ' }, 'p:2': { title: ` ${'z'.repeat(100)} ` }, 'p:3': { title: ' Fine\n name ' }, 'p:4': { title: null } } };
+    expect(parseJourney(raw)!.stages).toEqual({ 'p:0': { note: 'n' }, 'p:2': { title: 'z'.repeat(TITLE_MAX) }, 'p:3': { title: 'Fine name' } });
+  });
+
+  it('a name for a stage that does not exist is ignored when the journey is shown', () => {
+    const damaged = { v: 1, stages: { 'p:9': { title: 'Ghost' } } } as unknown as CaseJourney;
+    expect(deriveJourney(caseWith(base.steps, damaged), sp).stages.map((s) => s.title)).toEqual(['Initial', 'In progress', 'Finishing']);
+  });
+
+  it('a copy ("Duplicate" and "Use as template") keeps the names', () => {
+    const j = setStageTitle(setStageTitle(added, 'p:0', 'Preparation'), 'x:r1', 'Surgery day');
+    expect(journeyForCopy(j)!.stages).toEqual({ 'p:0': { title: 'Preparation' }, 'x:r1': { title: 'Surgery day' } });
+  });
+
+  it('a change of specialty drops the names of the phases (they are gone) and keeps the names of the added stages', () => {
+    const j = setStageTitle(setStageTitle(added, 'p:0', 'Preparation'), 'x:r1', 'Surgery day');
+    expect(journeyForNewSpecialty(j)!.stages).toEqual({ 'x:r1': { title: 'Surgery day' } });
+    // a case that only renamed a phase has no journey left
+    expect(journeyForNewSpecialty(setStageTitle(undefined, 'p:0', 'Preparation'))).toBeUndefined();
+  });
+
+  it('removing an added stage takes its name with it', () => {
+    const j = removeStage(setStageTitle(setStageTitle(added, 'p:0', 'Preparation'), 'x:r1', 'Surgery day'), 'x:r1');
+    expect(j.stages).toEqual({ 'p:0': { title: 'Preparation' } });
+    expect(removeStage(setStageTitle(added, 'x:r1', 'Surgery day'), 'x:r1').stages).toBeUndefined();
+  });
+
+  it('a phase cannot be removed, so its name stays', () => {
+    const j = setStageTitle(undefined, 'p:0', 'Preparation');
+    expect(removeStage(j, 'p:0').stages).toEqual({ 'p:0': { title: 'Preparation' } });
+  });
+
+  it('moving uses ids, not names', () => {
+    const j = setStageTitle(added, 'x:r1', 'Surgery day');
+    const ids = deriveJourney(caseWith(base.steps, j), sp).stages.map((s) => s.id);
+    expect(moveStage(j, ids, 'x:r1', -1).order).toEqual(['p:0', 'p:1', 'x:r1', 'p:2']);
+  });
+
+  it('an empty phase with a name is still an empty stage', () => {
+    const e = deriveJourney(caseWith({}, setStageTitle(undefined, 'p:0', 'Preparation')), sp);
+    expect(e.stages[0]).toMatchObject({ title: 'Preparation', state: 'empty' });
   });
 });

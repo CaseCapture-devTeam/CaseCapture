@@ -47,9 +47,14 @@ export interface StageView {
   /** `p:<slot>` for a phase of the case's specialty, `x:<id>` for a stage added from another specialty. */
   id: string;
   kind: 'phase' | 'added';
+  /** What the stage is called: the dentist's own name for it in this case, else the template's phase label (or the title it was added with). */
   title: string;
+  /** The dentist gave the stage a name of their own in this case (`title` is theirs, as typed). */
+  renamed?: boolean;
   /** The specialty the stage belongs to (the case's own for a phase). */
   specialty: string;
+  /** A stage the dentist wrote themself with "No suggestions": its step chips offer no presets. */
+  noSuggest?: boolean;
   /** The person responsible, as typed; null = the dentist themself ("me"). */
   owner: string | null;
   /** A one-line note ('' = none). */
@@ -98,6 +103,8 @@ const PHOTO_ID_MAX = 12;
 /** The most teeth one step names (a full permanent dentition). */
 export const STEP_TEETH_MAX = 32;
 export const NOTE_MAX = 140;
+/** The longest name a stage may carry (a typed name for an added stage, or a rename of any stage). */
+export const TITLE_MAX = 80;
 /** The longest id / specialty code kept for a picked specialist (a server id is 36 characters). */
 const SPECIALIST_ID_MAX = 64;
 const SPECIALIST_SPECIALTY_MAX = 60;
@@ -127,6 +134,11 @@ function cleanTeeth(raw: unknown): string[] {
   const set = new Set<string>();
   for (const x of raw) if (isValidFdi(x)) set.add(x);
   return [...set].sort(compareFdi).slice(0, STEP_TEETH_MAX);
+}
+
+/** A typed stage name: one line, trimmed, at most 80 characters; anything that is not text, or is empty, is ''. */
+function cleanTitle(raw: unknown): string {
+  return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX).trim() : '';
 }
 
 /** A picked specialist read tolerantly: an id and a name are required, a specialty code is optional; anything else is dropped. */
@@ -161,7 +173,10 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
       const typed = typeof v.owner === 'string' ? v.owner.slice(0, OWNER_MAX) : '';
       const owner = typed.trim() ? typed : (specialist?.name ?? '');
       const note = typeof v.note === 'string' ? v.note.slice(0, NOTE_MAX) : '';
-      if (owner.trim() || note.trim()) stages[id] = { ...(owner.trim() ? { owner } : {}), ...(owner.trim() && specialist ? { specialist } : {}), ...(note.trim() ? { note } : {}) };
+      const title = cleanTitle(v.title);
+      if (owner.trim() || note.trim() || title) {
+        stages[id] = { ...(owner.trim() ? { owner } : {}), ...(owner.trim() && specialist ? { specialist } : {}), ...(note.trim() ? { note } : {}), ...(title ? { title } : {}) };
+      }
     }
     if (Object.keys(stages).length) out.stages = stages;
   }
@@ -203,7 +218,7 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
     for (const a of raw.added) {
       if (!isObj(a) || typeof a.id !== 'string' || !a.id.startsWith('x:') || seen.has(a.id) || typeof a.specialty !== 'string' || !a.specialty) continue;
       seen.add(a.id);
-      added.push({ id: a.id, specialty: a.specialty, title: typeof a.title === 'string' ? a.title : '', steps: parseTags(a.steps) });
+      added.push({ id: a.id, specialty: a.specialty, title: typeof a.title === 'string' ? a.title : '', steps: parseTags(a.steps), ...(a.suggest === false ? { suggest: false as const } : {}) });
     }
     if (added.length) out.added = added;
   }
@@ -236,6 +251,7 @@ interface RawStage {
   title: string;
   specialty: string;
   tags: Tag[];
+  noSuggest?: boolean;
 }
 
 /** The stages in their natural order: the specialty's phases, then phases the template lost but the case still has chips in, then added stages. */
@@ -256,7 +272,7 @@ function naturalStages(c: Pick<CaseRecord, 'steps' | 'specialty'>, sp: Pick<Spec
     .filter((slot) => !known.has(slot) && parseTags(c.steps[slot]).length)
     .sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
   for (const slot of lost) out.push({ id: phaseId(slot), kind: 'phase', title: untitled(out.length + 1), specialty: c.specialty, tags: parseTags(c.steps[slot]) });
-  for (const a of j?.added ?? []) out.push({ id: a.id, kind: 'added', title: a.title.trim() || untitled(out.length + 1), specialty: a.specialty, tags: a.steps });
+  for (const a of j?.added ?? []) out.push({ id: a.id, kind: 'added', title: a.title.trim() || untitled(out.length + 1), specialty: a.specialty, tags: a.steps, ...(a.suggest === false ? { noSuggest: true } : {}) });
   return out;
 }
 
@@ -308,6 +324,9 @@ export function deriveJourney(c: CaseRecord, sp: Pick<Specialty, 'steps'>, opts:
     const done = steps.filter((x) => x.status !== 'planned').length;
     const settings = j?.stages?.[s.id];
     const owner = settings?.owner?.trim() || null;
+    // The dentist's own name for the stage in this case wins; otherwise it is called what it always was.
+    const own = cleanTitle(settings?.title);
+    const title = own || s.title;
     let state: StageState = 'empty';
     if (steps.length) {
       if (done === steps.length) state = 'done';
@@ -315,12 +334,12 @@ export function deriveJourney(c: CaseRecord, sp: Pick<Specialty, 'steps'>, opts:
         state = 'current';
         currentSeen = true;
         const first = steps.find((x) => x.status === 'planned')!;
-        next = { stageId: s.id, stageTitle: s.title, owner, text: first.text };
+        next = { stageId: s.id, stageTitle: title, owner, text: first.text };
       } else state = 'todo';
     }
     const photoCount = steps.reduce((n, x) => n + x.photos.length, 0);
     const teethSteps = steps.filter((x) => x.teeth.length > 0).length;
-    return { id: s.id, kind: s.kind, title: s.title, specialty: s.specialty, owner, note: settings?.note?.trim() ?? '', steps, done, total: steps.length, skipped, photoCount, teethSteps, state };
+    return { id: s.id, kind: s.kind, title, ...(own ? { renamed: true } : {}), specialty: s.specialty, ...(s.noSuggest ? { noSuggest: true } : {}), owner, note: settings?.note?.trim() ?? '', steps, done, total: steps.length, skipped, photoCount, teethSteps, state };
   });
 
   const withSteps = stages.filter((s) => s.total > 0);
@@ -477,6 +496,8 @@ export interface AddStageOptions {
   title?: string;
   /** Used for the new id (tests). */
   newId?: () => string;
+  /** `false` = the dentist wrote the stage themself with "No suggestions": its step chips offer no presets (the specialty is only a placeholder). */
+  suggest?: boolean;
 }
 
 /**
@@ -486,7 +507,7 @@ export interface AddStageOptions {
 export function addStage(j: CaseJourney | undefined, specialty: Pick<Specialty, 'id' | 'name'>, opts: AddStageOptions = {}): CaseJourney {
   const d = draft(j);
   const id = `x:${(opts.newId ?? (() => uid(12)))()}`;
-  d.added = [...(d.added ?? []), { id, specialty: specialty.id, title: (opts.title ?? specialty.name).slice(0, 80), steps: [] }];
+  d.added = [...(d.added ?? []), { id, specialty: specialty.id, title: (opts.title ?? specialty.name).slice(0, TITLE_MAX), steps: [], ...(opts.suggest === false ? { suggest: false as const } : {}) }];
   return d;
 }
 
@@ -538,7 +559,7 @@ export function moveStage(j: CaseJourney | undefined, ids: readonly string[], st
   return d;
 }
 
-function setStage(j: CaseJourney | undefined, stageId: string, patch: { owner?: string; note?: string; specialist?: StageSpecialist | null }): CaseJourney {
+function setStage(j: CaseJourney | undefined, stageId: string, patch: { owner?: string; note?: string; title?: string; specialist?: StageSpecialist | null }): CaseJourney {
   const d = draft(j);
   const { specialist: patched, ...rest } = patch;
   const cur: StageSettings = { ...(d.stages?.[stageId] ?? {}), ...rest };
@@ -549,6 +570,7 @@ function setStage(j: CaseJourney | undefined, stageId: string, patch: { owner?: 
     // A picked specialist only counts together with the name that is printed.
     ...(cur.owner?.trim() && cur.specialist ? { specialist: cur.specialist } : {}),
     ...(cur.note?.trim() ? { note: cur.note } : {}),
+    ...(cleanTitle(cur.title) ? { title: cleanTitle(cur.title) } : {}),
   };
   const stages = { ...(d.stages ?? {}) };
   if (Object.keys(clean).length) stages[stageId] = clean;
@@ -586,6 +608,12 @@ export function markSpecialistNotified(j: CaseJourney | undefined, stageId: stri
   if (!current || current.userId !== userId || !Number.isFinite(at) || at <= 0) return draft(j);
   return setStage(j, stageId, { specialist: { ...current, notifiedAt: Math.floor(at) } });
 }
+/**
+ * The dentist's own name for a stage in this case (any stage: a phase of the specialty or an added one). One line, trimmed, at most 80 characters;
+ * an empty text removes the name, and the stage is called what it always was.
+ */
+export const setStageTitle = (j: CaseJourney | undefined, stageId: string, title: string): CaseJourney => setStage(j, stageId, { title: cleanTitle(title) });
+
 /** A one-line note on a stage, at most 140 characters. */
 export const setNote = (j: CaseJourney | undefined, stageId: string, note: string): CaseJourney => setStage(j, stageId, { note: note.replace(/[\r\n]+/g, ' ').slice(0, NOTE_MAX) });
 
