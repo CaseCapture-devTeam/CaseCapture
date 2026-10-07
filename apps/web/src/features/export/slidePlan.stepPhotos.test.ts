@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildPreviewContext } from './context';
 import { deckLabels } from './labels';
-import { defaultSlides, orderIds, repairStepPhotoOrder, slidePlan } from './slidePlan';
+import { defaultSlides, orderIds, slidePlan } from './slidePlan';
 import { fixtureCase, journeyCase, stepPhotoCase } from './preview/fixtures';
 
 const planOf = (f: ReturnType<typeof stepPhotoCase>, mutate?: (f: ReturnType<typeof stepPhotoCase>) => void) => {
@@ -121,46 +121,16 @@ describe('the order of the treatment photos in the plan follows the treatment', 
   });
 });
 
-describe('a saved order that still has the step photos in front of the "during" record', () => {
-  const head = ['cover', 'problem', 'plan', 'steps', 'journey'];
-  const OLD = [...head, 'journeyPhotos', 'photos:steps', 'record:during', 'record:final'];
-  const NEW = [...head, 'record:during', 'journeyPhotos', 'photos:steps', 'record:final'];
-
-  it('is repaired when both slides sit right before it', () => {
-    expect(repairStepPhotoOrder(OLD)).toEqual(NEW);
-  });
-
-  it('is repaired when only one of the two sits right before it', () => {
-    expect(repairStepPhotoOrder([...head, 'journeyPhotos', 'record:during', 'record:final'])).toEqual([...head, 'record:during', 'journeyPhotos', 'record:final']);
-    expect(repairStepPhotoOrder([...head, 'photos:steps', 'record:during', 'record:final'])).toEqual([...head, 'record:during', 'photos:steps', 'record:final']);
-  });
-
-  it('is repaired by the plan of a real case, and the repair does not write to the case', () => {
+describe('saved slide orders', () => {
+  it('an order the dentist saved is kept exactly, whatever it is (a drag is never undone)', () => {
     const f = stepPhotoCase('cosmetic', { plan: ['ba'], loose: 2 });
-    f.c.slides.order = [...OLD];
-    const before = structuredClone(f.c.slides);
+    const defaults = ids(slidePlan(buildPreviewContext(f.c, f.sp, f.photos)));
+    const tail = ['journeyPhotos', 'photos:steps', 'record:during', 'record:final'];
+    const own = [...defaults.filter((id) => !tail.includes(id)), ...tail];
+    f.c.slides.order = [...own];
     const plan = ids(slidePlan(buildPreviewContext(f.c, f.sp, f.photos)));
-    expect(plan.slice(plan.indexOf('journey'))).toEqual(['journey', 'record:during', 'journeyPhotos', 'photos:steps', 'record:final']);
-    expect(f.c.slides).toEqual(before);
-  });
-
-  it('is repaired once: the repaired order, repaired again, does not change', () => {
-    const once = repairStepPhotoOrder(OLD);
-    expect(repairStepPhotoOrder(once)).toEqual(once);
-    const ordered = orderIds(NEW, OLD);
-    expect(orderIds(NEW, ordered)).toEqual(ordered);
-  });
-
-  it('is left alone when the dentist put something between them and the "during" record', () => {
-    const own = [...head, 'journeyPhotos', 'photos:steps', 'problem', 'record:during', 'record:final'];
-    expect(repairStepPhotoOrder(own)).toEqual(own);
-  });
-
-  it('is left alone when the dentist placed the two slides in another order or away from it', () => {
-    const swapped = [...head, 'photos:steps', 'journeyPhotos', 'record:during', 'record:final'];
-    expect(repairStepPhotoOrder(swapped)).toEqual(swapped);
-    const after = [...head, 'record:during', 'record:final', 'journeyPhotos', 'photos:steps'];
-    expect(repairStepPhotoOrder(after)).toEqual(after);
+    expect(plan).toEqual(own);
+    expect(orderIds(defaults, plan)).toEqual(plan);
   });
 
   it('an order saved before the step-photo slides existed gets them after the "during" record, before the final one', () => {

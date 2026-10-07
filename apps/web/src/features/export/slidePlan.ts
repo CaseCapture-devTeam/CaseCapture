@@ -112,36 +112,15 @@ function besideClinicalSibling(defaults: string[], i: number, result: string[]):
 }
 
 /**
- * A saved order from the first release of the step-photo slides has them just before the "during" record (the old default: step photos,
- * then "during", then "final"), which put a cosmetic case's treatment photos before its "Before". When the photos by step and/or the step
- * gallery (in that order) sit IMMEDIATELY before the "during" record, nothing the dentist placed between them, the "during" record moves in
- * front of them. Any other arrangement is the dentist's own choice and is left alone. It reads the order only: nothing is written to the
- * case, and a repaired order is not repaired again (the "during" record is no longer right behind them).
- */
-const OLD_STEP_PHOTO_RUNS = [['journeyPhotos', 'photos:steps'], ['journeyPhotos'], ['photos:steps']];
-export function repairStepPhotoOrder(order: readonly string[]): string[] {
-  const at = order.indexOf('record:during');
-  if (at <= 0) return [...order];
-  for (const run of OLD_STEP_PHOTO_RUNS) {
-    const from = at - run.length;
-    // a step-photo slide right in front of the run means the two were not in the old default order: the dentist's own arrangement
-    const own = from > 0 && OLD_STEP_PHOTO_RUNS[0]!.includes(order[from - 1]!);
-    if (from >= 0 && !own && run.every((id, k) => order[from + k] === id)) {
-      return [...order.slice(0, from), 'record:during', ...run, ...order.slice(at + 1)];
-    }
-  }
-  return [...order];
-}
-
-/**
- * Apply the user's order: known ids in their order (the step-photo slides placed in front of the "during" record by the first release are put behind it, see above). A new id slots in after its default predecessor, except a clinical slide,
+ * Apply the user's order: known ids in their order, exactly as the dentist left them (a saved order is never rearranged: undoing a drag
+ * would look like the drag did not work). A new id slots in after its default predecessor, except a clinical slide,
  * which slots in next to a clinical slide the saved order already holds (so the records filled in later never split up); with no
  * clinical slide in the saved order it follows its default predecessor, which puts it after the photos and before the problem list.
  * The treatment plan chart is not a clinical record: it follows its default predecessor, the plan, wherever the dentist moved the plan.
  */
 export function orderIds(defaults: string[], user: string[]): string[] {
   const known = new Set(defaults);
-  const result = repairStepPhotoOrder(user.filter((id) => known.has(id)));
+  const result = user.filter((id) => known.has(id));
   const placed = new Set(result);
   defaults.forEach((id, i) => {
     if (placed.has(id)) return;
