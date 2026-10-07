@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
+import type { CaseJourney, CaseRecord } from '@/domain/types';
+import { addStepPhoto, cycleMark, deriveJourney, setStepTeeth, stepWhen } from './journey';
+import { toothJourney, toothState } from './toothJourney';
+
+const sp = BUILT_IN_SPECIALTIES.ortho!;
+const tag = (text: string) => ({ text, hl: false });
+const steps = { '0': [tag('Extractions'), tag('Bond upper')], '1': [tag('Space closure')], '2': [tag('Debond')] };
+const plan = (teeth: Record<string, string[]>) => ({ teethPlan: { formatVersion: 1, teeth: Object.fromEntries(Object.entries(teeth).map(([f, p]) => [f, { plan: p }])) } });
+const findings = (teeth: Record<string, string[]>, extra: object = {}) => ({ teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: Object.fromEntries(Object.entries(teeth).map(([f, s]) => [f, { status: s }])), ...extra } });
+
+function make(journey: CaseJourney | undefined, widgets: Record<string, unknown> = {}): { c: CaseRecord; view: ReturnType<typeof deriveJourney> } {
+  const c = { specialty: 'ortho', steps, widgets, ...(journey ? { journey } : {}) } as unknown as CaseRecord;
+  return { c, view: deriveJourney(c, sp) };
+}
+const tooth = (j: ReturnType<typeof toothJourney>, fdi: string) => j.teeth.find((t) => t.fdi === fdi);
+
+describe('stepWhen', () => {
+  it('is done, now (the first planned step of the current stage), next, and null for a skipped step', () => {
+    let j = cycleMark(undefined, 'p:0', 'Extractions', 1);
+    expect(stepWhen(deriveJourney(make(j).c, sp).stages[0]!)).toEqual(['done', 'now']);
+    j = cycleMark(cycleMark(j, 'p:0', 'Bond upper', 1), 'p:0', 'Bond upper', 1); // done, then skipped
+    const v = deriveJourney(make(j).c, sp);
+    expect(stepWhen(v.stages[0]!)).toEqual(['done', null]);
+    expect(stepWhen(v.stages[1]!)).toEqual(['now']);
+    expect(stepWhen(v.stages[2]!)).toEqual(['next']);
+  });
+});
+
+describe('toothState', () => {
+  it('done: every step is done; now: the current step, or a mix with something done; planned: nothing done', () => {
+    expect(toothState([{ status: 'done' }, { status: 'done' }], 1)).toBe('done');
+    expect(toothState([{ status: 'now' }, { status: 'next' }], 0)).toBe('now');
+    expect(toothState([{ status: 'done' }, { status: 'next' }], 0)).toBe('now');
+    expect(toothState([{ status: 'next' }], 0)).toBe('planned');
+    expect(toothState([], 2)).toBe('planned');
+    expect(toothState([], 0)).toBe('none');
+  });
+});
+
+describe('toothJourney', () => {
+  it('joins the findings, the plan and the steps of each tooth, in chart order', () => {
+    let j = setStepTeeth(undefined, 'p:0', 'Extractions', ['18', '28']);
+    j = setStepTeeth(j, 'p:1', 'Space closure', ['28']);
+    const { c, view } = make(j, { ...findings({ '28': ['caries.deep'], '36': ['missing'] }), ...plan({ '18': ['extraction.surgical'], '28': ['extraction.surgical'], '47': ['crown'] }) });
+    const r = toothJourney(c, view);
+    expect(r.system).toBe('FDI');
+    expect(r.teeth.map((t) => t.fdi)).toEqual(['18', '28', '47', '36']);
+    const t28 = tooth(r, '28')!;
+    expect(t28.findings.map((f) => f.id)).toEqual(['caries.deep']);
+    expect(t28.plan.map((f) => f.path.en)).toEqual(['Extraction · surgical']);
+    expect(t28.steps.map((s) => [s.stageId, s.stageTitle, s.stepText, s.status])).toEqual([
+      ['p:0', 'Initial', 'Extractions', 'now'],
+      ['p:1', 'In progress', 'Space closure', 'next'],
+    ]);
+    expect(tooth(r, '36')!).toMatchObject({ steps: [], state: 'none' });
+    expect(tooth(r, '47')!.state).toBe('planned');
+  });
+
+  it('states: done / now / planned', () => {
+    let j = cycleMark(undefined, 'p:0', 'Extractions', 1);
+    j = setStepTeeth(j, 'p:0', 'Extractions', ['18', '16']);
+    j = setStepTeeth(j, 'p:0', 'Bond upper', ['16', '26']);
+    j = setStepTeeth(j, 'p:2', 'Debond', ['36']);
+    const { c, view } = make(j);
+    const r = toothJourney(c, view);
+    expect(tooth(r, '18')!.state).toBe('done'); // its only step is done
+    expect(tooth(r, '16')!.state).toBe('now'); // one done, one is the step now
+    expect(tooth(r, '26')!.state).toBe('now'); // the current step is about it
+    expect(tooth(r, '36')!.state).toBe('planned');
+  });
+
+  it('leaves a skipped step out of the story, and carries the photos of a step', () => {
+    let j = cycleMark(cycleMark(undefined, 'p:0', 'Bond upper', 1), 'p:0', 'Bond upper', 1);
+    j = setStepTeeth(j, 'p:0', 'Bond upper', ['16']);
+    j = setStepTeeth(j, 'p:0', 'Extractions', ['16']);
+    j = addStepPhoto(j, 'p:0', 'Extractions', 'ph1', 'before');
+    const { c, view } = make(j);
+    const t = tooth(toothJourney(c, view), '16')!;
+    expect(t.steps.map((s) => s.stepText)).toEqual(['Extractions']);
+    expect(t.steps[0]!.photos).toEqual([{ id: 'ph1', role: 'before' }]);
+  });
+
+  it('the dentition grows so no tooth is hidden, and a case with no chart and no steps has no teeth', () => {
+    const { c, view } = make(setStepTeeth(undefined, 'p:0', 'Extractions', ['16', '55']));
+    expect(toothJourney(c, view).dentition).toBe('mixed');
+    const none = make(undefined);
+    expect(toothJourney(none.c, none.view)).toMatchObject({ teeth: [], dentition: 'permanent' });
+  });
+
+  it('keeps the numbering system of the findings chart', () => {
+    const { c, view } = make(setStepTeeth(undefined, 'p:0', 'Extractions', ['16']), findings({}, { system: 'Palmer' }));
+    expect(toothJourney(c, view).system).toBe('Palmer');
+  });
+});

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { syncEventSchema } from '@casecapture/shared';
 import { db, deleteUserDb, openUserDb } from '@/storage/db';
-import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd, trackJourneyStepPhoto } from './caseEvents';
+import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd, trackJourneyStepPhoto, trackJourneyStepTeeth } from './caseEvents';
 
 const used = async () =>
   (await db.outbox.toArray())
@@ -40,6 +40,13 @@ describe('treatment journey usage events', () => {
     await trackJourneyStepPhoto({ id: 'case-j-7', specialty: 'ortho' });
     await trackJourneyMark({ id: 'case-j-7', specialty: 'ortho' });
     expect(await used()).toEqual([{ feature: 'journey_mark', specialty: 'ortho' }, { feature: 'journey_step_photo', specialty: 'ortho' }]);
+  });
+
+  it('journey_step_teeth counts the first teeth set on a step of a case once, with the specialty id only', async () => {
+    await trackJourneyStepTeeth({ id: 'case-j-8', specialty: 'endo' });
+    await trackJourneyStepTeeth({ id: 'case-j-8', specialty: 'endo' });
+    await trackJourneyStepPhoto({ id: 'case-j-8', specialty: 'endo' });
+    expect(await used()).toEqual([{ feature: 'journey_step_photo', specialty: 'endo' }, { feature: 'journey_step_teeth', specialty: 'endo' }]);
   });
 
   it('specialist pick and invite count every time (no once-per-case memory), with the specialty id and nothing else', async () => {

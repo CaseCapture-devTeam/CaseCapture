@@ -246,6 +246,14 @@ describe('"made before your last changes"', () => {
     expect(fingerprintOf({ ...c, journey: { v: 1 as const, photos: {} } }, photos)).toBe(before);
   });
 
+  it('does not change when teeth are chosen for a step: no file shows them (the patient page does)', () => {
+    const { c, photos } = fixtureCase('endo');
+    const before = fingerprintOf(c, photos);
+    expect(fingerprintOf({ ...c, journey: { v: 1 as const, teeth: { 'p:0|x': ['16', '26'] } } }, photos)).toBe(before);
+    const marked = { v: 1 as const, marks: { 'p:0|x': { s: 'done' as const, at: 5 } } };
+    expect(fingerprintOf({ ...c, journey: { ...marked, teeth: { 'p:0|x': ['16'] } } }, photos)).toBe(fingerprintOf({ ...c, journey: marked }, photos));
+  });
+
   it('changes when a step is marked, an owner is typed or a stage is added', () => {
     const { c, photos } = fixtureCase('endo');
     const before = fingerprintOf(c, photos);
