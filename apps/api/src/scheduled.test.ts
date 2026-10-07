@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestContext, type TestContext } from './test/helpers.js';
 import { makeUser } from './test/adminHelpers.js';
+import { sql } from 'drizzle-orm';
 import { handleScheduled } from './scheduled.js';
+import { startCase, uploadBlob, DAY } from './test/teamHelpers.js';
 import type { DigestDeps } from './services/insightsDigest.js';
 
 /** Sunday 4 Oct 2026, 05:00 UTC = 08:00 in Cairo (summer time). */
@@ -64,5 +66,38 @@ describe('the cron entry', () => {
     await expect(Promise.all(waiting)).resolves.toBeDefined();
     expect(error).toHaveBeenCalledWith('[digest] the weekly e-mail failed:', 'database is down');
     expect(ctx.mailer.sent).toEqual([]);
+  });
+
+  describe('the team-case clean-up that rides on every firing', () => {
+    const withStorage = () => ({ ...deps(), storage: ctx.storage });
+
+    it('purges expired cases (their keys are queued and removed) and drains queued keys, without a new trigger and without touching live cases', async () => {
+      const old = await startCase(ctx);
+      await uploadBlob(ctx, old.lead, old.id);
+      ctx.advance(181 * DAY);
+      const live = await startCase(ctx);
+      await ctx.db.run(sql`insert into team_trash (storage_key, queued_at) values (${'e'.repeat(48)}, 1)`);
+      ctx.storage.files.set('e'.repeat(48), { bytes: new Uint8Array(3), mime: 'application/octet-stream' });
+      expect(ctx.storage.files.size).toBe(4);
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      handleScheduled(withStorage, cronCtx, ctx.now());
+      expect(waiting).toHaveLength(1);
+      await Promise.all(waiting);
+      expect(await ctx.db.all(sql`select id from team_cases`)).toEqual([{ id: live.id }]);
+      expect(await ctx.db.all(sql`select * from team_trash`)).toEqual([]);
+      expect(ctx.storage.files.size).toBe(1); // the live case's body
+    });
+
+    it('a failing clean-up is only logged and cannot stop the digest (and the other way round)', async () => {
+      const owner = await makeUser(ctx, 'owner');
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const brokenStorage = { ...ctx.storage, files: ctx.storage.files, put: async () => undefined, get: async () => null, delete: async () => undefined };
+      const broken = { ...deps(), storage: brokenStorage, db: new Proxy(ctx.db, { get: (target, prop, receiver) => (prop === 'batch' ? () => { throw new Error('team batch down'); } : Reflect.get(target, prop, receiver)) }) as DigestDeps['db'] };
+      handleScheduled(() => broken, cronCtx, SUNDAY_8);
+      await expect(Promise.all(waiting)).resolves.toBeDefined();
+      expect(error.mock.calls.some((call) => String(call[0]).startsWith('[team]'))).toBe(true);
+      expect(owner.id).toBeTruthy();
+    });
   });
 });

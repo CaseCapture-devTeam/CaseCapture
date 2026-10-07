@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { STAGE_NOTICE_DAILY_MAX } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser, syncEvents, type TestUser } from '../test/adminHelpers.js';
+import { accept, appendEntry, invite, payFor, startCase } from '../test/teamHelpers.js';
 
 const DAY = 86_400_000;
 /** 2030-01-01 10:00 UTC: a fixed morning so "the same UTC day" and "the next UTC day" are easy to build. */
@@ -79,6 +80,33 @@ describe('POST /v1/dentists/:id/stage-notice', () => {
     expect(JSON.stringify(synced)).not.toContain(sender.id);
     // The sender gets nothing.
     expect((await json(await api(ctx, sender.token, '/v1/notifications'))).notifications).toEqual([]);
+  });
+
+  it('the four team-case notices (joined, activity, removed, invited) are listed the same way: five fields, the two or three data keys, and nobody id', async () => {
+    const { ctx, sender: lead, colleague } = await setup();
+    const c = await startCase(ctx, { user: lead, ref: await payFor(ctx, lead) });
+    await invite(ctx, c, { role: 'contributor', forUserId: colleague.id });
+    const bound = await api(ctx, colleague.token, '/v1/notifications');
+    const inviteId = (await ctx.db.all<{ id: string }>(sql`select id from team_invites`))[0]!.id;
+    expect((await accept(ctx, colleague, inviteId)).status).toBe(200);
+    expect((await appendEntry(ctx, colleague, c.id, 'comment')).status).toBe(201);
+    await api(ctx, lead.token, `/v1/team-cases/${c.id}/members/${colleague.id}`, { method: 'DELETE' });
+    const lists = [await json(bound), await json(await api(ctx, colleague.token, '/v1/notifications')), await json(await api(ctx, lead.token, '/v1/notifications'))];
+    const seen = new Set<string>();
+    for (const body of lists) {
+      for (const n of body.notifications) {
+        seen.add(n.type);
+        expect(Object.keys(n).sort()).toEqual(['createdAt', 'data', 'id', 'readAt', 'type']);
+        expect(Object.keys(n.data).every((k) => ['teamCaseId', 'fromName', 'kind'].includes(k))).toBe(true);
+      }
+      expect(JSON.stringify(body)).not.toContain(lead.id);
+      expect(JSON.stringify(body)).not.toContain(colleague.id);
+    }
+    expect([...seen].sort()).toEqual(['shared_activity', 'shared_invited', 'shared_joined', 'shared_removed']);
+    // the bell's other way in (the sync answer) hides the sender as well
+    const synced = JSON.stringify(await json(await syncEvents(ctx, colleague.token, [])));
+    expect(synced).not.toContain(lead.id);
+    expect(synced).toContain('shared_removed');
   });
 
   it('the stage title is trimmed and kept up to 80 characters; longer, empty or blank is refused (422)', async () => {
