@@ -108,7 +108,9 @@ export const TITLE_MAX = 80;
 /** The longest id / specialty code kept for a picked specialist (a server id is 36 characters). */
 const SPECIALIST_ID_MAX = 64;
 const SPECIALIST_SPECIALTY_MAX = 60;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** The most phases one case can have removed (a template has far fewer columns). */
+const HIDDEN_MAX = 12;
+const DATE_RE =/^\d{4}-\d{2}-\d{2}$/;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -222,6 +224,10 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
     }
     if (added.length) out.added = added;
   }
+  if (Array.isArray(raw.hidden)) {
+    const hidden = [...new Set(raw.hidden.filter((x): x is string => typeof x === 'string' && x.startsWith('p:') && x.length > 2))].slice(0, HIDDEN_MAX);
+    if (hidden.length) out.hidden = hidden;
+  }
   if (typeof raw.nextVisit === 'string' && DATE_RE.test(raw.nextVisit)) out.nextVisit = raw.nextVisit;
   return out;
 }
@@ -229,7 +235,7 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
 /** Nothing in it that a dentist typed or tapped (so the case keeps NO `journey`, and older exports do not go stale). */
 export function isEmptyJourney(j: CaseJourney | undefined | null): boolean {
   if (!j) return true;
-  return !(j.order?.length || (j.stages && Object.keys(j.stages).length) || (j.marks && Object.keys(j.marks).length) || (j.photos && Object.keys(j.photos).length) || (j.teeth && Object.keys(j.teeth).length) || j.added?.length || j.nextVisit);
+  return !(j.order?.length || (j.stages && Object.keys(j.stages).length) || (j.marks && Object.keys(j.marks).length) || (j.photos && Object.keys(j.photos).length) || (j.teeth && Object.keys(j.teeth).length) || j.added?.length || j.hidden?.length || j.nextVisit);
 }
 
 /** Set the journey on a case draft, or remove the field when it holds nothing. */
@@ -258,10 +264,13 @@ interface RawStage {
 function naturalStages(c: Pick<CaseRecord, 'steps' | 'specialty'>, sp: Pick<Specialty, 'steps'>, j: CaseJourney | undefined, untitled: (n: number) => string): RawStage[] {
   const out: RawStage[] = [];
   const known = new Set<string>();
+  // Phases the dentist removed from this case: not stages here (any chips an older device still wrote stay in `steps`, unseen).
+  const hidden = new Set(j?.hidden ?? []);
   sp.steps.forEach((col, i) => {
     const slot = slotKey(col, i);
     if (known.has(slot)) return;
     known.add(slot);
+    if (hidden.has(phaseId(slot))) return;
     const tags = parseTags(c.steps?.[slot]);
     // A column without a name is not shown in the editor; it only counts when it holds chips.
     if (!col.label.trim() && !tags.length) return;
@@ -269,7 +278,7 @@ function naturalStages(c: Pick<CaseRecord, 'steps' | 'specialty'>, sp: Pick<Spec
   });
   // A phase the template no longer has but whose slot still holds chips: nothing the dentist wrote may disappear.
   const lost = Object.keys(c.steps ?? {})
-    .filter((slot) => !known.has(slot) && parseTags(c.steps[slot]).length)
+    .filter((slot) => !known.has(slot) && !hidden.has(phaseId(slot)) && parseTags(c.steps[slot]).length)
     .sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
   for (const slot of lost) out.push({ id: phaseId(slot), kind: 'phase', title: untitled(out.length + 1), specialty: c.specialty, tags: parseTags(c.steps[slot]) });
   for (const a of j?.added ?? []) out.push({ id: a.id, kind: 'added', title: a.title.trim() || untitled(out.length + 1), specialty: a.specialty, tags: a.steps, ...(a.suggest === false ? { noSuggest: true } : {}) });
@@ -514,12 +523,19 @@ export function addStage(j: CaseJourney | undefined, specialty: Pick<Specialty, 
 /** The id of the stage added last (what the screen scrolls to after "Add stage"). */
 export const lastAddedId = (j: CaseJourney | undefined): string | null => j?.added?.[j.added.length - 1]?.id ?? null;
 
-/** Remove a stage the dentist added, with its status and settings. A phase of the specialty cannot be removed (it belongs to the template). */
+/**
+ * Remove a stage from THIS case, with its status, settings, photo links and teeth. A stage the dentist added is deleted outright; a phase of the
+ * case's specialty is put on the `hidden` list (the template is not touched, and `restoreStage` brings it back). The caller clears the phase's
+ * chips in `steps` in the same edit (this function only changes the journey).
+ */
 export function removeStage(j: CaseJourney | undefined, stageId: string): CaseJourney {
   const d = draft(j);
-  if (!d.added?.some((a) => a.id === stageId)) return d;
-  d.added = d.added.filter((a) => a.id !== stageId);
-  if (!d.added.length) delete d.added;
+  if (d.added?.some((a) => a.id === stageId)) {
+    d.added = d.added.filter((a) => a.id !== stageId);
+    if (!d.added.length) delete d.added;
+  } else if (stageId.startsWith('p:') && stageId.length > 2) {
+    if (!d.hidden?.includes(stageId) && (d.hidden?.length ?? 0) < HIDDEN_MAX) d.hidden = [...(d.hidden ?? []), stageId];
+  } else return d;
   if (d.order) {
     d.order = d.order.filter((x) => x !== stageId);
     if (!d.order.length) delete d.order;
@@ -545,6 +561,41 @@ export function removeStage(j: CaseJourney | undefined, stageId: string): CaseJo
     else delete d.teeth;
   }
   return d;
+}
+
+/** Bring a removed phase back into the case: it returns empty (its steps and status were taken out with it). Anything else changes nothing. */
+export function restoreStage(j: CaseJourney | undefined, stageId: string): CaseJourney {
+  const d = draft(j);
+  if (!d.hidden?.includes(stageId)) return d;
+  d.hidden = d.hidden.filter((x) => x !== stageId);
+  if (!d.hidden.length) delete d.hidden;
+  return d;
+}
+
+/** Bring back every removed phase whose slot is in `slots` (the slots a dentist just typed into). */
+export function restoreSlots(j: CaseJourney | undefined, slots: Iterable<string>): CaseJourney | undefined {
+  let d = j;
+  for (const slot of slots) if (d?.hidden?.includes(phaseId(slot))) d = restoreStage(d, phaseId(slot));
+  return d;
+}
+
+/**
+ * The phases of the case's specialty the dentist removed from this case, by their standard (template) names, in the template's order: what
+ * "Bring back a removed stage" offers. A removed phase the template no longer has cannot be offered (there is nothing to name it by).
+ */
+export function hiddenStages(c: Pick<CaseRecord, 'journey'>, sp: Pick<Specialty, 'steps'>, opts: Pick<DeriveOptions, 'untitled'> = {}): Array<{ id: string; title: string }> {
+  const hidden = new Set(parseJourney(c.journey)?.hidden ?? []);
+  if (!hidden.size) return [];
+  const seen = new Set<string>();
+  const out: Array<{ id: string; title: string }> = [];
+  sp.steps.forEach((col, i) => {
+    const slot = slotKey(col, i);
+    const id = phaseId(slot);
+    if (seen.has(id) || !hidden.has(id)) return;
+    seen.add(id);
+    out.push({ id, title: col.label.trim() || (opts.untitled ?? ((n: number) => `#${n}`))(i + 1) });
+  });
+  return out;
 }
 
 /** Move a stage one place earlier (-1) or later (1). `ids` is the order on screen now (`view.stages.map((s) => s.id)`); the result is the full `order`. */
@@ -748,6 +799,8 @@ export function journeyForNewSpecialty(j: CaseJourney | undefined): CaseJourney 
   const keep = (id: string) => !id.startsWith('p:');
   // The new specialty brings its own phases, which come first; the added stages keep their relative order (they are listed in `added`).
   delete d.order;
+  // A phase removed from the old specialty is not a phase of the new one.
+  delete d.hidden;
   if (d.stages) d.stages = Object.fromEntries(Object.entries(d.stages).filter(([id]) => keep(id)));
   if (d.stages && !Object.keys(d.stages).length) delete d.stages;
   if (d.marks) d.marks = Object.fromEntries(Object.entries(d.marks).filter(([k]) => keep(k)));

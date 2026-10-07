@@ -1,7 +1,7 @@
 import { TEAM_CASE_ID_RE } from '@casecapture/shared';
 import type { CaseJourney, CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { addStage, deriveJourney, parseJourney, pruneMarks, setAddedSteps, writeJourney, type DeriveOptions, type JourneyView, type StepStatus } from '@/features/cases/journey';
+import { addStage, deriveJourney, parseJourney, pruneMarks, restoreSlots, setAddedSteps, writeJourney, type DeriveOptions, type JourneyView, type StepStatus } from '@/features/cases/journey';
 import { chipKey } from '@/lib/chipAlias';
 import { uid } from '@/lib/text';
 
@@ -541,6 +541,8 @@ export function applyDecision(body: CaseRecord, sp: Pick<Specialty, 'steps'>, pr
     } else {
       // A phase only exists when the specialty has it (or the case still holds chips in that slot).
       d.steps = { ...d.steps, [target.stageId.slice(2)]: next };
+      // A colleague's suggestion lands in a stage the lead removed: the stage comes back (nothing is ever written into a stage that is not shown).
+      if (next.length) j = restoreSlots(j, [target.stageId.slice(2)]);
     }
     writeJourney(d, pruneMarks({ steps: d.steps, specialty: d.specialty, journey: j }, sp));
   } else if (target.kind === 'plan_row') {

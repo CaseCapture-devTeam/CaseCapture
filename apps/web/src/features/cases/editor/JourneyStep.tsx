@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, X } from 'lucide-react';
+import { Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, RotateCcw, X } from 'lucide-react';
 import { useEditor, getSpecialty, allSpecialties } from '@/app/stores';
 import { caseValues } from '@/features/learning/engine';
 import { Button, Card, Field, IconButton, Input, SectionTitle, cx, inputCls } from '@/ui/primitives';
@@ -12,16 +12,16 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 // "Share the case" for a picked colleague (team switch on): the sharing dialog is its own chunk, fetched when first needed.
 const InviteDialog = lazy(() => import('@/features/team/InviteDialog').then((m) => ({ default: m.InviteDialog })));
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
-import { Dialog, Menu, confirmDialog, type MenuItem } from '@/ui/overlays';
+import { Dialog, Menu, confirmDialog, toast, type MenuItem } from '@/ui/overlays';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { chipKey } from '@/lib/chipAlias';
 import { slotKey } from '@/features/templates/identity';
 import type { Specialty } from '@/features/specialties/catalog';
-import { deriveJourney, stageSettings, toDateInput, NOTE_MAX, TITLE_MAX, type StageView, type StepStatus } from '../journey';
+import { deriveJourney, hiddenStages, stageSettings, toDateInput, NOTE_MAX, TITLE_MAX, type StageView, type StepStatus } from '../journey';
 import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { JourneyTimeline } from './JourneyTimeline';
 import { StepPhotosRow, usablePhotoIds } from './StepPhotos';
-import { addOwnStage, addStageFrom, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
+import { addOwnStage, addStageFrom, bringBackStage, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 
 /** The element id a stage card can be scrolled to by (a stage id has a colon in it). */
 const cardId = (stageId: string) => `journey-stage-${stageId.replace(':', '-')}`;
@@ -82,6 +82,12 @@ export function JourneyStep() {
         open={adding}
         onOpenChange={setAdding}
         exclude={c.specialty}
+        removed={hiddenStages(c, sp, { untitled: (n) => t('journey.untitled', { n }) })}
+        onBringBack={(id) => {
+          setAdding(false);
+          bringBackStage(id);
+          scrollToStage(id);
+        }}
         onPick={(picked) => {
           setAdding(false);
           const id = addStageFrom(picked, lang);
@@ -181,20 +187,40 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
   const doneSteps = stage.steps.filter((s) => s.status === 'done');
   const pct = stage.total ? stage.done / stage.total : 0;
 
+  // Any stage can be removed from THIS case (the specialty's template is not changed). One tap on Undo in the toast brings everything back exactly.
   const remove = async () => {
-    const ok = await confirmDialog({ title: t('journey.removeTitle'), body: t('journey.removeBody', { title: stage.title }), confirmLabel: t('journey.removeConfirm'), danger: true });
-    if (ok) dropStage(stage.id);
+    const body = t(isAdded ? 'journey.removeBodyAdded' : 'journey.removeBody', { title: stage.title });
+    const ok = await confirmDialog({
+      title: t('journey.removeTitle'),
+      body: wholeCase?.team ? `${body} ${t('journey.removeTeam')}` : body,
+      confirmLabel: t('journey.removeConfirm'),
+      danger: true,
+    });
+    if (!ok) return;
+    dropStage(stage.id);
+    // Undo is the editor's own undo, offered only while the removal is still the last change (a later edit would otherwise be undone instead).
+    const store = useEditor.getState();
+    const [caseId, steps] = [store.c?.id, store.past.length];
+    toast(t('journey.removed'), {
+      action: {
+        label: t('common.undo'),
+        run: () => {
+          const now = useEditor.getState();
+          if (now.c?.id === caseId && now.past.length === steps) now.undo();
+        },
+      },
+    });
   };
-  // Every stage can be renamed in this case; only a stage the dentist added can also be moved or removed (a phase belongs to the template).
+  // Every stage can be renamed and removed in this case; only a stage the dentist added can also be moved (a phase's place comes from the template).
   const items: MenuItem[] = [
     { label: t('journey.rename'), onSelect: () => setRenaming(true) },
     ...(isAdded
       ? [
           { label: t('journey.moveUp'), onSelect: () => shiftStage(stage.id, -1), disabled: index === 0 },
           { label: t('journey.moveDown'), onSelect: () => shiftStage(stage.id, 1), disabled: index === count - 1 },
-          { label: t('journey.remove'), onSelect: () => void remove(), danger: true, separatorBefore: true },
         ]
       : []),
+    { label: t('journey.remove'), onSelect: () => void remove(), danger: true, separatorBefore: true },
   ];
   const fmt = new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -407,12 +433,17 @@ function AddStageDialog({
   open,
   onOpenChange,
   exclude,
+  removed,
+  onBringBack,
   onPick,
   onOwn,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   exclude: string;
+  /** The stages removed from this case (their standard names), offered first. */
+  removed: ReadonlyArray<{ id: string; title: string }>;
+  onBringBack: (stageId: string) => void;
   onPick: (sp: Specialty) => void;
   onOwn: (title: string, from: Specialty | null) => void;
 }) {
@@ -420,6 +451,7 @@ function AddStageDialog({
   const ar = i18n.language === 'ar';
   const nameId = useId();
   const fromId = useId();
+  const backId = useId();
   const [step, setStep] = useState<'pick' | 'own'>('pick');
   const [name, setName] = useState('');
   const [from, setFrom] = useState('');
@@ -506,34 +538,53 @@ function AddStageDialog({
           </Field>
         </form>
       ) : (
-        <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-3 lg:grid-cols-4">
-          <button
-            type="button"
-            onClick={() => setStep('own')}
-            className={cx(
-              'group flex min-h-11 flex-col items-start gap-2 rounded-2xl border border-dashed border-accent/60 bg-accent-soft/30 p-3.5 text-start',
-              'transition-[border-color,background-color] duration-150 hover:border-accent hover:bg-accent-soft/60',
-            )}
-          >
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
-              <PencilLine className="size-5" strokeWidth={2} aria-hidden />
-            </span>
-            <span className="text-[14.5px] font-bold leading-tight text-accent-text">{t('journey.ownStage')}</span>
-          </button>
-          {list.map((s) => (
+        <div className="flex flex-col gap-5 pt-1">
+          {removed.length > 0 && (
+            <section aria-labelledby={backId} className="flex flex-col gap-2">
+              <div>
+                <h3 id={backId} className="text-[13.5px] font-bold text-ink">
+                  {t('journey.bringBack')}
+                </h3>
+                <p className="text-[12.5px] text-ink-3">{t('journey.bringBackHint')}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {removed.map((r) => (
+                  <Button key={r.id} variant="secondary" icon={<RotateCcw className="size-4" aria-hidden />} onClick={() => onBringBack(r.id)}>
+                    {r.title}
+                  </Button>
+                ))}
+              </div>
+            </section>
+          )}
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
             <button
-              key={s.id}
               type="button"
-              onClick={() => onPick(s)}
+              onClick={() => setStep('own')}
               className={cx(
-                'group flex min-h-11 flex-col items-start gap-2 rounded-2xl border border-line bg-surface p-3.5 text-start',
-                'transition-[border-color,background-color] duration-150 hover:border-accent/60 hover:bg-accent-soft/40',
+                'group flex min-h-11 flex-col items-start gap-2 rounded-2xl border border-dashed border-accent/60 bg-accent-soft/30 p-3.5 text-start',
+                'transition-[border-color,background-color] duration-150 hover:border-accent hover:bg-accent-soft/60',
               )}
             >
-              <SpecialtyIcon id={s.id} />
-              <span className="text-[14.5px] font-bold leading-tight text-ink">{ar && s.nameAr ? s.nameAr : s.name}</span>
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
+                <PencilLine className="size-5" strokeWidth={2} aria-hidden />
+              </span>
+              <span className="text-[14.5px] font-bold leading-tight text-accent-text">{t('journey.ownStage')}</span>
             </button>
-          ))}
+            {list.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => onPick(s)}
+                className={cx(
+                  'group flex min-h-11 flex-col items-start gap-2 rounded-2xl border border-line bg-surface p-3.5 text-start',
+                  'transition-[border-color,background-color] duration-150 hover:border-accent/60 hover:bg-accent-soft/40',
+                )}
+              >
+                <SpecialtyIcon id={s.id} />
+                <span className="text-[14.5px] font-bold leading-tight text-ink">{ar && s.nameAr ? s.nameAr : s.name}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </Dialog>

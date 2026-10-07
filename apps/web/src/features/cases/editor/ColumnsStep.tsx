@@ -4,6 +4,7 @@ import { caseValues } from '@/features/learning/engine';
 import { Card, SectionTitle, cx } from '@/ui/primitives';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 import { slotKey } from '@/features/templates/identity';
+import { restoreSlots, writeJourney } from '../journey';
 
 export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
   const { t } = useTranslation();
@@ -21,6 +22,8 @@ export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
   const setColumn = (slot: string, values: ChipValue[]) => {
     useEditor.getState().update((d) => {
       d[kind][slot] = values.map((v) => ({ text: v.text, hl: !!v.hl }));
+      // A stage removed from this case (in the journey) comes back when steps are typed into it here: nothing is typed into a stage that is not shown.
+      if (kind === 'steps' && values.length && d.journey?.hidden?.length) writeJourney(d, restoreSlots(d.journey, [slot]));
     });
   };
 

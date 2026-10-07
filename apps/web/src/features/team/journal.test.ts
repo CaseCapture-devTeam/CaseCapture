@@ -339,6 +339,23 @@ describe('applyDecision', () => {
     expect(chips(out, '2')).toEqual(['Master cone fit']);
     expect(out.journey?.marks).toBeUndefined();
   });
+  it('a suggestion that adds steps to a stage the lead removed brings the stage back (nothing is written into a stage that is not shown)', () => {
+    const c = body();
+    c.steps['2'] = [];
+    c.journey = { v: 1, hidden: ['p:2', 'p:0'] };
+    expect(deriveJourney(c, sp).stages.map((x) => x.id)).toEqual(['p:1']);
+    const out = applyDecision(c, sp, acc({}));
+    expect(chips(out, '2')).toEqual(['Crown 16']);
+    expect(out.journey?.hidden).toEqual(['p:0']);
+    expect(deriveJourney(out, sp).stages.map((x) => x.id)).toEqual(['p:1', 'p:2']);
+  });
+  it('a suggestion that only removes steps leaves a removed stage removed', () => {
+    const c = body();
+    c.steps['2'] = [];
+    c.journey = { v: 1, hidden: ['p:2'] };
+    const out = applyDecision(c, sp, acc({ change: { remove: ['core build-up'] } }));
+    expect(out.journey?.hidden).toEqual(['p:2']);
+  });
   it('declining (or a suggestion still open) changes nothing', () => {
     const c = body();
     expect(applyDecision(c, sp, acc({ state: 'declined' }))).toBe(c);

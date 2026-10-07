@@ -3,6 +3,7 @@ import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { isDeviceOnlyKey, readLibraryData } from '@/storage/backup';
 import { deleteCasesForever } from '@/features/cases/repo';
 import { discardStash, stashExports, takeStashedExports } from '@/features/drive/exports';
+import { removeStage, restoreStage } from '@/features/cases/journey';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import type { GeneratedFile } from './generate';
 import type { StoryFile } from './stories/makeStories';
@@ -252,6 +253,23 @@ describe('"made before your last changes"', () => {
     expect(fingerprintOf({ ...c, journey: { v: 1 as const, teeth: { 'p:0|x': ['16', '26'] } } }, photos)).toBe(before);
     const marked = { v: 1 as const, marks: { 'p:0|x': { s: 'done' as const, at: 5 } } };
     expect(fingerprintOf({ ...c, journey: { ...marked, teeth: { 'p:0|x': ['16'] } } }, photos)).toBe(fingerprintOf({ ...c, journey: marked }, photos));
+  });
+
+  it('changes when a stage is removed from the case, and is the same again once it is brought back with its steps', () => {
+    const { c, photos } = fixtureCase('endo');
+    const before = fingerprintOf(c, photos);
+    const slot = Object.keys(c.steps).find((k) => (c.steps[k] ?? []).length > 0)!;
+    // only the journey changes (an older device that still holds the chips): the files are old
+    expect(fingerprintOf({ ...c, journey: removeStage(undefined, `p:${slot}`) }, photos)).not.toBe(before);
+    // the way the editor does it: the steps of the stage are cleared too
+    const removed = { ...c, steps: { ...c.steps, [slot]: [] }, journey: removeStage(undefined, `p:${slot}`) };
+    const gone = fingerprintOf(removed, photos);
+    expect(gone).not.toBe(before);
+    // a different stage removed is a different set of files
+    const other = Object.keys(c.steps).find((k) => k !== slot && (c.steps[k] ?? []).length > 0);
+    if (other) expect(fingerprintOf({ ...c, steps: { ...c.steps, [other]: [] }, journey: removeStage(undefined, `p:${other}`) }, photos)).not.toBe(gone);
+    // brought back and typed in again: exactly the old content
+    expect(fingerprintOf({ ...c, journey: restoreStage(removed.journey, `p:${slot}`) }, photos)).toBe(before);
   });
 
   it('changes when a step is marked, an owner is typed or a stage is added', () => {
