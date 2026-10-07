@@ -347,9 +347,16 @@ export const BUILT_IN_SPECIALTIES: Record<string, Specialty> = Object.fromEntrie
   BUILT_IN_ORDER.map((id) => [id, build(id)]),
 );
 
-/** Full category list for a specialty: cover photo + specialty categories + step photos + unused. */
+/**
+ * Full category list for a specialty: cover photo + the specialty's categories + step photos + unused. The step photos sit in the order the
+ * treatment happens: right before the specialty's first "final" category (after its "during" one). A specialty with no final category keeps
+ * them at the end, before "Don't use". Only the order of the list depends on this; nothing reads a position.
+ */
 export function photoCategoriesFor(sp: Specialty): PhotoCategory[] {
-  return [CAT_PROFILE, ...sp.photoCats.map((c) => ({ ...c })), CAT_STEPS, CAT_UNUSED];
+  const own = sp.photoCats.map((c) => ({ ...c }));
+  const final = own.findIndex((c) => c.kind === 'final');
+  const at = final < 0 ? own.length : final;
+  return [CAT_PROFILE, ...own.slice(0, at), CAT_STEPS, ...own.slice(at), CAT_UNUSED];
 }
 
 /** Map a classifier kind to the closest category the specialty actually has. */
