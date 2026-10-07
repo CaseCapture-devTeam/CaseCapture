@@ -1,21 +1,13 @@
 /**
- * Which teeth of a chart are selected, shared by the findings chart and the planning chart (there is no "select several" mode: a tap
- * adds or removes a tooth, and the panel under the chart works on whatever is selected).
- *
- * The smart reset: once an option was applied, removed or its note edited for the current selection (`applied()`), the NEXT tap starts a
- * new selection with just that tooth, so "16 → Caries, then 26 → Crown" needs no Clear. Taps made before choosing anything keep adding.
- * The selection stays visible after applying, so a second option can go onto the same teeth.
+ * Which teeth of a chart are selected, shared by the findings chart and the planning chart. A plain tap selects ONLY that tooth (and the
+ * pop-up opens on it, see ToothPopup.tsx); Shift + click extends along the row from the last tapped tooth, Ctrl / Cmd + click (and a tap
+ * while "Add more teeth" is on) adds a tooth to the selection or takes it out. The selection stays after choosing an option, so a second
+ * option can go onto the same teeth.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { compareFdi } from './numbering';
 
 const EMPTY: ReadonlySet<string> = new Set();
-
-interface State {
-  set: ReadonlySet<string>;
-  /** Something was chosen for this selection: the next tap starts a new one. */
-  applied: boolean;
-}
 
 /** The teeth from `a` to `b` along the row that holds both (inclusive); just `b` when they sit in different rows. */
 export function rangeInRow(rows: readonly (readonly string[])[], a: string, b: string): string[] {
@@ -26,39 +18,57 @@ export function rangeInRow(rows: readonly (readonly string[])[], a: string, b: s
   return row.slice(Math.min(i, j), Math.max(i, j) + 1);
 }
 
+/** The tooth next to `fdi` along its row in viewer order (`step` 1 = to the viewer's right), wrapping round within the row. */
+export function neighbourInRow(rows: readonly (readonly string[])[], fdi: string, step: 1 | -1): string {
+  const row = rows.find((r) => r.includes(fdi));
+  if (!row) return fdi;
+  return row[(row.indexOf(fdi) + step + row.length) % row.length]!;
+}
+
+export interface TapMods {
+  shift?: boolean;
+  ctrl?: boolean;
+  /** "Add more teeth" is on: a plain tap toggles. */
+  add?: boolean;
+}
+
 export function useToothSelection(rows: readonly (readonly string[])[]) {
-  const [state, setState] = useState<State>({ set: EMPTY, applied: false });
-  /** The last tooth tapped: the anchor of a Shift range and the tooth that gets the focus back after Escape. */
+  const [set, setSet] = useState<ReadonlySet<string>>(EMPTY);
+  /** The last tooth tapped: the anchor of a Shift range and the tooth that gets the focus back when the pop-up closes. */
   const lastFdi = useRef<string | null>(null);
 
   // Teeth that are not drawn any more (the dentition changed) leave the selection.
   const selected = useMemo(() => {
     const shown = new Set(rows.flat());
-    const keep = [...state.set].filter((f) => shown.has(f));
-    return keep.length === state.set.size ? state.set : new Set(keep);
-  }, [state.set, rows]);
+    const keep = [...set].filter((f) => shown.has(f));
+    return keep.length === set.size ? set : new Set(keep);
+  }, [set, rows]);
   const list = useMemo(() => [...selected].sort(compareFdi), [selected]);
 
+  /**
+   * A tooth was tapped. Returns the selection it leads to (so the caller can tell whether anything is left selected).
+   * Plain: just that tooth. Ctrl / Cmd or `add`: in or out. Shift: the range from the last tapped tooth is added.
+   */
   const tap = useCallback(
-    (fdi: string, shift = false) => {
-      const cur = state.applied ? EMPTY : state.set;
+    (fdi: string, mods: TapMods = {}): ReadonlySet<string> => {
       const anchor = lastFdi.current;
-      if (shift && anchor && anchor !== fdi) {
-        setState({ set: new Set([...cur, ...rangeInRow(rows, anchor, fdi)]), applied: false });
-        return;
+      let next: Set<string>;
+      if (mods.shift && anchor && anchor !== fdi && selected.size > 0) {
+        next = new Set([...selected, ...rangeInRow(rows, anchor, fdi)]);
+        // the anchor stays where the range started
+      } else if (mods.ctrl || mods.add) {
+        next = new Set(selected);
+        if (next.has(fdi)) next.delete(fdi);
+        else next.add(fdi);
+        lastFdi.current = fdi;
+      } else {
+        next = new Set([fdi]);
+        lastFdi.current = fdi;
       }
-      lastFdi.current = fdi;
-      if (state.applied) {
-        // the sole selected tooth tapped again closes the panel; any other tap starts afresh
-        setState({ set: state.set.size === 1 && state.set.has(fdi) ? EMPTY : new Set([fdi]), applied: false });
-        return;
-      }
-      const next = new Set(cur);
-      if (next.has(fdi)) next.delete(fdi);
-      else next.add(fdi);
-      setState({ set: next, applied: false });
+      setSet(next);
+      return next;
     },
-    [state, rows],
+    [selected, rows],
   );
 
   /** Shift + arrow on the keyboard: extend the selection along the row from the last tapped tooth (or from where the keys started). */
@@ -66,23 +76,37 @@ export function useToothSelection(rows: readonly (readonly string[])[]) {
     (from: string, to: string) => {
       const anchor = lastFdi.current ?? from;
       if (!lastFdi.current) lastFdi.current = from;
-      const cur = state.applied ? EMPTY : state.set;
-      setState({ set: new Set([...cur, ...rangeInRow(rows, anchor, to)]), applied: false });
+      setSet(new Set([...selected, ...rangeInRow(rows, anchor, to)]));
     },
-    [state, rows],
+    [selected, rows],
   );
 
-  const replace = useCallback((teeth: Iterable<string>) => setState({ set: new Set(teeth), applied: false }), []);
-  const clear = useCallback(() => setState({ set: EMPTY, applied: false }), []);
-  /** Tell the selection that something was chosen for it (an option applied or removed, a note edited, the teeth cleared). */
-  const applied = useCallback(() => setState((s) => (s.applied ? s : { ...s, applied: true })), []);
+  /** Exactly these teeth (quadrant and quick-select buttons, a drag). The last of them becomes the anchor. */
+  const replace = useCallback((teeth: Iterable<string>) => {
+    const next = new Set(teeth);
+    const last = [...next].pop();
+    if (last) lastFdi.current = last;
+    setSet(next);
+  }, []);
+  /** Add teeth to the selection (a drag while "Add more teeth" is on). */
+  const addAll = useCallback(
+    (teeth: Iterable<string>) => {
+      const next = new Set([...selected, ...teeth]);
+      const last = [...teeth].pop();
+      if (last) lastFdi.current = last;
+      setSet(next);
+    },
+    [selected],
+  );
+  const clear = useCallback(() => setSet(EMPTY), []);
 
-  return { selected, list, tap, extend, replace, clear, applied, lastFdi };
+  return { selected, list, tap, extend, replace, addAll, clear, lastFdi };
 }
 
 /**
  * Escape, when nothing deeper wants it, clears the selection and puts the keyboard back on the last tapped tooth. Listens on the document in
  * the capture phase, so an enclosing dialog does not close on the same key press; a picker that is on a deeper level takes the key first (it goes back one level). Only while the focus is inside the chart or nowhere (not in another dialog on top of it).
+ * While the pop-up is open it is `active = false`: the pop-up takes Escape itself (it closes and gives the focus back to the tooth).
  */
 export function useSelectionEscape(root: RefObject<HTMLElement | null>, active: boolean, onEscape: () => void, lastFdi: RefObject<string | null>) {
   const handler = useRef(onEscape);

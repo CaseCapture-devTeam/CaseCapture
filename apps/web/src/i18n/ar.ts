@@ -410,6 +410,11 @@ const ar = {
       quadrant: { group: 'تحديد ربع الفم', UR: 'العلوي الأيمن', UL: 'العلوي الأيسر', LR: 'السفلي الأيمن', LL: 'السفلي الأيسر' },
       quick: { group: 'تحديد الأسنان', whole: 'الفم كله', upper: 'العلوية', lower: 'السفلية', clear: 'مسح' },
       panel: { one: 'السن {{n}} · {{name}}', many_one: 'سن واحد:', many_two: 'سنّان:', many_few: '{{count}} أسنان:', many_many: '{{count}} سنًّا:', many_other: '{{count}} سن:', more: '… +{{count}}' },
+      popup: {
+        walk: 'الانتقال إلى سن آخر', prev: 'السن السابق، {{n}}', next: 'السن التالي، {{n}}', sameAsLast: 'مثل الأخير: {{name}}',
+        addMore: 'إضافة أسنان أخرى', tapMore: 'اضغط على أسنان أخرى', tapMoreHint: 'اضغط على أسنان أخرى لإضافتها', barLabel: 'إضافة أسنان',
+        describe: 'اختر ما يخص الأسنان المحددة. يتحدّث المخطط خلفها فور اختيارك.',
+      },
       story: {
         found: 'الموجود', planned: 'المخطط', steps: 'الخطوات: {{done}} من {{total}}', stepDone: 'تمت', stepTodo: 'لم تتم',
         state: { done: 'اكتمل', now: 'قيد التنفيذ', planned: 'مخطط' },

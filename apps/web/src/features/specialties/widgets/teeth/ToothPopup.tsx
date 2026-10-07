@@ -1,0 +1,219 @@
+/**
+ * The pop-up of a tooth chart (the findings chart and the planning chart share it): it opens at once when a tooth is tapped and holds
+ * everything about the selected teeth (see ChartPanel.tsx), so the page never has to move to show it.
+ *
+ * - Mouse screens and tablets (640 px and wider): a NON-modal popover. On wide screens it opens on the END side of the map, over the
+ *   column of controls, so it never hides the mouth; on a tablet it opens below the map. Taps on other teeth do not close it, they switch
+ *   it to that tooth. Escape or Done close it and the keyboard goes back to the tooth.
+ * - Phones: a bottom sheet (the app's Dialog) that scrolls inside itself.
+ * - "Add more teeth": the next taps on the map add or take out teeth until Done. The popover stays open with a hint line; the sheet folds
+ *   into a slim bar at the bottom of the screen meanwhile.
+ * Choosing an option keeps the pop-up open (a second option may go on the same teeth); the map behind it updates at once.
+ */
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import * as Popover from '@radix-ui/react-popover';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Button, IconButton } from '@/ui/primitives';
+import { Dialog } from '@/ui/overlays';
+import { useMediaQuery } from '@/lib/hooks';
+import { ChartPanel, usePanelHeading, type ChartPanelProps } from './ChartPanel';
+import { toothText, type NumberingSystem } from './numbering';
+import type { QuickScope } from './QuickSelect';
+import { neighbourInRow } from './useToothSelection';
+
+export interface ToothPopupProps {
+  /** What is inside: the story, the choices, the note and the clear button (the chart fills them in). */
+  panel: Omit<ChartPanelProps, 'labelledBy'>;
+  system: NumberingSystem;
+  /** The quick-select button that matches the selection exactly (the heading then says "Whole mouth" and so on). */
+  scope: QuickScope | null;
+  /** The rows of the map in viewer order: the arrows walk along the row of the tooth. */
+  rows: readonly (readonly string[])[];
+  open: boolean;
+  /** "Add more teeth" is on. */
+  adding: boolean;
+  /** The pop-up was opened with the keyboard: the focus then moves into it. */
+  keyboard: boolean;
+  /** A phone: the pop-up is a bottom sheet. */
+  phone: boolean;
+  /** The map's box: the popover sits next to it, and taps inside it do not close the popover. */
+  anchor: RefObject<HTMLElement | null>;
+  /** Done, Escape, or a tap outside: closes the pop-up; the teeth stay selected. */
+  onClose: () => void;
+  onGo: (fdi: string) => void;
+  onAddMore: () => void;
+  onDoneAdding: () => void;
+  /** The pop-up closed: put the keyboard back on the tooth that opened it (without scrolling the page). */
+  returnFocus: () => void;
+}
+
+/** Whether the option picker inside the pop-up is on a deeper level and takes Escape (it goes back one level). */
+const pickerIsDeep = (inside: HTMLElement | null): boolean => {
+  const at = document.activeElement;
+  return !!inside && (!at || at === document.body || inside.contains(at)) && !!inside.querySelector('[data-picker-depth]:not([data-picker-depth="0"])');
+};
+
+/** Teeth named in the slim bar before "+n". */
+const LIST_MAX = 4;
+
+export function ToothPopup({ panel, system, scope, rows, open, adding, keyboard, phone, anchor, onClose, onGo, onAddMore, onDoneAdding, returnFocus }: ToothPopupProps) {
+  const { t, i18n } = useTranslation();
+  const headingId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const sheetBody = useRef<HTMLDivElement>(null);
+  const closedByOutside = useRef(false);
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const rtl = i18n.dir() === 'rtl';
+  const { teeth } = panel;
+  const one = teeth.length === 1 ? teeth[0]! : null;
+  const title = usePanelHeading(teeth, scope, system, panel.lang);
+
+  const sheetOpen = phone && open && !adding;
+  // The sheet went away (Done, Escape, or folded into the bar): the keyboard goes back to the map.
+  const sheetWas = useRef(false);
+  useEffect(() => {
+    if (sheetWas.current && !sheetOpen) returnFocus();
+    sheetWas.current = sheetOpen;
+  }, [sheetOpen, returnFocus]);
+
+  // The arrows: the neighbour along the arch, wrapping round within the row (the map is never mirrored, so left is left in Arabic too).
+  const nav: ReactNode = one && (
+    <div dir="ltr" className="flex shrink-0 items-center" role="group" aria-label={t('widgets.teeth.popup.walk')} data-tooth-walk>
+      {([-1, 1] as const).map((step) => {
+        const to = neighbourInRow(rows, one, step);
+        return (
+          <IconButton
+            key={step}
+            label={t(step < 0 ? 'widgets.teeth.popup.prev' : 'widgets.teeth.popup.next', { n: toothText(to, system) })}
+            data-walk={step < 0 ? 'prev' : 'next'}
+            className="!size-11"
+            onClick={() => onGo(to)}
+          >
+            {step < 0 ? <ChevronLeft className="size-5" aria-hidden /> : <ChevronRight className="size-5" aria-hidden />}
+          </IconButton>
+        );
+      })}
+    </div>
+  );
+
+  const body = <ChartPanel {...panel} labelledBy={headingId} />;
+  const footer = (
+    <>
+      <Button variant="secondary" icon={<Plus className="size-4" aria-hidden />} onClick={onAddMore} data-add-more className="pointer-coarse:min-h-11">
+        {t('widgets.teeth.popup.addMore')}
+      </Button>
+      <Button variant="primary" onClick={onClose} data-popup-done>
+        {t('common.done')}
+      </Button>
+    </>
+  );
+
+  // ---- phone: the bottom sheet, and the slim bar while adding
+  if (phone) {
+    const named = teeth.slice(0, LIST_MAX).map((f) => toothText(f, system)).join(', ') + (teeth.length > LIST_MAX ? ` +${teeth.length - LIST_MAX}` : '');
+    return (
+      <>
+        <Dialog
+          open={sheetOpen}
+          onOpenChange={(o) => !o && onClose()}
+          title={<span id={headingId}>{title}</span>}
+          description={<span className="sr-only">{t('widgets.teeth.popup.describe')}</span>}
+          size="sm"
+          maxHeight="max-h-[75dvh]"
+          actions={nav}
+          footer={footer}
+          onEscapeKeyDown={(e) => {
+            if (pickerIsDeep(sheetBody.current)) e.preventDefault();
+          }}
+        >
+          <div ref={sheetBody} data-tooth-sheet>
+            {body}
+          </div>
+        </Dialog>
+        {open &&
+          adding &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              role="region"
+              aria-label={t('widgets.teeth.popup.barLabel')}
+              data-add-bar
+              className="safe-bottom fixed inset-x-0 bottom-0 z-[var(--z-popover)] flex items-center gap-3 border-t border-line bg-surface px-4 py-2 shadow-lg"
+            >
+              <p className="min-w-0 flex-1 text-[14px] text-ink-2">
+                <bdi dir="ltr" className="font-bold tabular-nums text-ink">
+                  {named}
+                </bdi>{' '}
+                · {t('widgets.teeth.popup.tapMore')}
+              </p>
+              <Button variant="primary" size="lg" onClick={onDoneAdding} data-add-done>
+                {t('common.done')}
+              </Button>
+            </div>,
+            document.body,
+          )}
+      </>
+    );
+  }
+
+  // ---- mouse screens and tablets: the popover
+  return (
+    <Popover.Root open={open} onOpenChange={(o) => !o && onClose()}>
+      <Popover.Anchor virtualRef={anchor as unknown as RefObject<{ getBoundingClientRect(): DOMRect }>} />
+      <Popover.Portal>
+        <Popover.Content
+          ref={content}
+          side={wide ? (rtl ? 'left' : 'right') : 'bottom'}
+          align={wide ? 'start' : 'center'}
+          sideOffset={12}
+          collisionPadding={12}
+          aria-labelledby={headingId}
+          dir={rtl ? 'rtl' : 'ltr'}
+          data-tooth-popup
+          onOpenAutoFocus={(e) => {
+            // A tap keeps the focus on the tooth (nothing scrolls); the keyboard moves in, to the heading.
+            e.preventDefault();
+            closedByOutside.current = false;
+            if (keyboard) heading.current?.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            if (!closedByOutside.current) returnFocus();
+          }}
+          onInteractOutside={(e) => {
+            // Taps on the map switch the pop-up to that tooth; only something else closes it.
+            const target = e.target instanceof Node ? e.target : null;
+            if (target && anchor.current?.contains(target)) e.preventDefault();
+            else closedByOutside.current = true;
+          }}
+          onEscapeKeyDown={(e) => {
+            if (pickerIsDeep(content.current)) e.preventDefault();
+          }}
+          className="z-[var(--z-popover)] flex max-h-[var(--radix-popover-content-available-height)] w-[min(92vw,400px)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-lg outline-none"
+        >
+          <div className="flex items-start gap-2 px-4 pb-1 pt-2">
+            <h2 id={headingId} ref={heading} tabIndex={-1} aria-live="polite" className="min-w-0 flex-1 py-2.5 text-[14.5px] font-bold leading-snug text-ink outline-none">
+              {title}
+            </h2>
+            {nav}
+          </div>
+          {adding && (
+            <div className="mx-4 mb-2 flex items-center justify-between gap-3 rounded-lg bg-accent-soft py-1 pe-1 ps-3 text-[13px] font-semibold text-accent-text" data-add-hint>
+              <span>{t('widgets.teeth.popup.tapMoreHint')}</span>
+              <Button variant="primary" size="sm" onClick={onDoneAdding} data-add-done>
+                {t('common.done')}
+              </Button>
+            </div>
+          )}
+          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3" data-tooth-popup-body>
+            {body}
+          </div>
+          {!adding && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3">{footer}</div>}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
