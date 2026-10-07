@@ -237,4 +237,48 @@ describe('what POST /v1/charges costs, in Cloudflare D1 calls', () => {
     expect(await post(planned.token, randomUUID())).toEqual({ calls: 1, status: 402 });
     await ctx.close();
   });
+
+  it('a team case charge costs what a patient page charge does (32 to 33 calls), a repeat costs less; the unchanged export pins stay as above', async () => {
+    const { ctx, planId } = await setup();
+    const teamCalls = async (token: string, caseRef: string) => {
+      meter.calls = 0;
+      const res = await api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first', kind: 'team_case' } });
+      const body = res.status === 200 ? ((await res.json()) as { source: string; alreadyCharged: boolean; freeTeamCasesLeft: number }) : null;
+      return { calls: meter.calls, status: res.status, source: body?.source, again: body?.alreadyCharged, left: body?.freeTeamCasesLeft };
+    };
+    // A free first team case (a trial dentist): one call more than the trial export (31), for the setting.
+    const trial = await makeUser(ctx, 'user');
+    const free = await teamCalls(trial.token, randomUUID());
+    expect(free).toMatchObject({ status: 200, source: 'free_team', left: 1 });
+    expect(free.calls).toBe(32);
+    // A repeat for the same case: nothing is written; it still has to answer with the licence card.
+    const caseRef = randomUUID();
+    await teamCalls(trial.token, caseRef);
+    const repeat = await teamCalls(trial.token, caseRef);
+    expect(repeat).toMatchObject({ status: 200, again: true, left: 0 });
+    expect(repeat.calls).toBeLessThan(free.calls);
+
+    // The free ones are used up: a plan case, a wallet case and a refused one cost what the page's do (one call more than the export, for the setting).
+    await ctx.db.insert(appSettings).values({ key: 'team_case_free', value: 0 }).onConflictDoUpdate({ target: appSettings.key, set: { value: 0 } });
+    const planned = await makeUser(ctx, 'user');
+    await givePlan(ctx, planned.id, planId);
+    const p = await teamCalls(planned.token, randomUUID());
+    expect(p).toMatchObject({ status: 200, source: 'plan' });
+    expect(p.calls).toBe(33);
+    const wallet = await makeUser(ctx, 'user');
+    await givePlan(ctx, wallet.id, planId);
+    await useUp(ctx, wallet.id, 15);
+    await credit(ctx, wallet.id, 5_000);
+    const w = await teamCalls(wallet.token, randomUUID());
+    expect(w).toMatchObject({ status: 200, source: 'wallet' });
+    expect(w.calls).toBe(33);
+    const broke = await makeUser(ctx, 'user');
+    await givePlan(ctx, broke.id, planId);
+    await useUp(ctx, broke.id, 15);
+    const z = await teamCalls(broke.token, randomUUID());
+    expect(z.status).toBe(402);
+    expect(z.calls).toBe(15);
+    expect(z.calls).toBeLessThan(45);
+    await ctx.close();
+  });
 });

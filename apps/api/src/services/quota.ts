@@ -1,5 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
-import { DEFAULT_CREDITS_SETTINGS, PATIENT_PAGE_WALLET_CYCLE, type ChargeReason, type CreditsSettings, type EngagementSettings } from '@casecapture/shared';
+import { DEFAULT_CREDITS_SETTINGS, PATIENT_PAGE_WALLET_CYCLE, TEAM_CASE_WALLET_CYCLE, type ChargeReason, type CreditsSettings, type EngagementSettings } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { runAtomic, type BatchItem } from '../db/atomic.js';
 import { bonusCredits, quotaLedger, subscriptions } from '../db/schema.js';
@@ -94,10 +94,11 @@ export interface ChargeContext {
    */
   startQueuedRenewal?: boolean;
   /**
-   * Patient page charges only: how many free first pages the owner gives every dentist. While the dentist has used fewer than this many (rows with
-   * source 'free_page') the page is free and nothing else is touched; it is the FIRST stage of the choice.
+   * Patient page and team case charges only: how many free first ones the owner gives every dentist (`limit`) and the ledger source that marks one of
+   * them (`source`: 'free_page' for a patient page, 'free_team' for a shared team case). While the dentist has used fewer than `limit` (rows with that
+   * source) the charge is free and nothing else is touched; it is the FIRST stage of the choice.
    */
-  freePages?: number;
+  free?: { source: 'free_page' | 'free_team'; limit: number };
 }
 
 /**
@@ -137,8 +138,8 @@ function chargeChoiceSql(userId: string, ctx: ChargeContext): SQL {
 
   // Stages in order: the first whose condition holds decides.
   const stages: { when: SQL; source: string; overage: number; charged: number }[] = [];
-  // A patient page: the dentist's free first pages come before every other source.
-  if (ctx.freePages && ctx.freePages > 0) stages.push({ when: sql`${ledger(sql`${quotaLedger.source} = 'free_page'`)} < ${ctx.freePages}`, source: 'free_page', overage: 0, charged: 0 });
+  // A patient page or a team case: the dentist's free first ones come before every other source (the source is one of two fixed words, never user input).
+  if (ctx.free && ctx.free.limit > 0) stages.push({ when: sql`${ledger(sql`${quotaLedger.source} = ${sql.raw(`'${ctx.free.source}'`)}`)} < ${ctx.free.limit}`, source: ctx.free.source, overage: 0, charged: 0 });
   if (ent.isTrial) {
     stages.push({ when: sql`${trialUsed} < ${ent.trialLimit}`, source: 'trial', overage: 0, charged: 0 });
   } else if (ent.monthlyLimit === null) {
@@ -211,6 +212,24 @@ export function chargePageStmts(db: Db, userId: string, input: { caseUuid: strin
     on conflict (user_id, case_uuid, kind, cycle) do nothing`;
   out.push(db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now, sql.raw(String(PATIENT_PAGE_WALLET_CYCLE))));
   return out;
+}
+
+/**
+ * The batch statements that record the charge of a case's TEAM SHARING (the case shared with colleagues; once per case, see `TEAM_CASE_FREE_DEFAULT`), written
+ * exactly like a patient page charge: the source is chosen INSIDE the statement (a free first team case, then trial, plan, extra pack, wallet) and a row is
+ * written only when something really covers it. The unique (user, case, 'team_case', cycle 1) index with ON CONFLICT DO NOTHING makes the same case count
+ * once however often it is sent. It earns no level, weekly-goal or invite reward, and its wallet row carries cycle ${TEAM_CASE_WALLET_CYCLE} (so it cannot
+ * meet an export's (1 and up) or a page's (0) for the same case).
+ */
+export function chargeTeamStmts(db: Db, userId: string, input: { caseUuid: string; eventId: string }, ctx: ChargeContext): BatchItem<'sqlite'>[] {
+  const { ent, now } = ctx;
+  const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
+  const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
+  const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at, kind)
+    select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, 1, 'first', c.charged, ${now}, 'team_case'
+    from (${chargeChoiceSql(userId, ctx)}) c where c.overage = 0${deferrable ? sql` and c.defer = 0` : sql``}
+    on conflict (user_id, case_uuid, kind, cycle) do nothing`;
+  return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now, sql.raw(String(TEAM_CASE_WALLET_CYCLE)))];
 }
 
 /**

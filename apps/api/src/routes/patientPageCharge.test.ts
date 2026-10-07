@@ -478,7 +478,7 @@ describe('what the rest of the app sees of a page charge', () => {
     await pageCharge(ctx, d.token, randomUUID()); // trial
     const wallet = await json(await api(ctx, d.token, '/v1/wallet'));
     expect(wallet.pages.map((p: { source: string }) => p.source)).toEqual(['trial', 'free_page']);
-    expect(Object.keys(wallet.pages[0]).sort()).toEqual(['at', 'id', 'source']);
+    expect(Object.keys(wallet.pages[0]).sort()).toEqual(['at', 'id', 'kind', 'source']);
     expect(wallet.ledger.filter((e: { kind: string }) => e.kind === 'charge')).toEqual([]);
     await ctx.close();
   });

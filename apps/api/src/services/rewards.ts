@@ -16,7 +16,7 @@ import {
 import type { Db } from '../db/client.js';
 import { selectBatch, type BatchItem } from '../db/atomic.js';
 import { num } from '../db/sql.js';
-import { PATIENT_PAGE_FREE_KEY, patientPageFreeFromRow } from './consoleSettings.js';
+import { PATIENT_PAGE_FREE_KEY, TEAM_CASE_FREE_KEY, patientPageFreeFromRow, teamCaseFreeFromRow } from './consoleSettings.js';
 import { syncBalanceStmt } from './quota.js';
 
 /**
@@ -138,6 +138,8 @@ export interface RewardsSnapshot {
   balance: number;
   /** The free first patient pages: how many the owner gives every dentist (the setting) and how many this dentist has left. */
   patientPages: { free: number; freeLeft: number };
+  /** The free first team cases (cases shared with colleagues): how many the owner gives every dentist (the setting) and how many this dentist has left. */
+  teamCases: { free: number; freeLeft: number };
   /** Every case charged to the dentist (the loyalty level counts these). */
   levelCases: number;
   rewards: LicenceRewards;
@@ -162,7 +164,7 @@ export function streakRun(weeks: ReadonlySet<number>, week: number): number {
 export async function getRewardsSnapshot(db: Db, userId: string, opts: { now: number; pricePerCase: number }): Promise<RewardsSnapshot> {
   const { now, pricePerCase } = opts;
   const week = rewardWeek(now);
-  const [balanceRows, levelRows, weekRows, weeksRows, giftSumRows, recentRows, weeklyPaidRows, streakGiftRows, freeUsedRows, freeSettingRows] = await selectBatch(db, [
+  const [balanceRows, levelRows, weekRows, weeksRows, giftSumRows, recentRows, weeklyPaidRows, streakGiftRows, freeUsedRows, freeSettingRows, teamUsedRows, teamSettingRows] = await selectBatch(db, [
     sql`select wallet_balance as v from users where id = ${userId}`,
     sql`select count(*) as v from quota_ledger where user_id = ${userId} and kind = 'export'`,
     sql`select count(*) as v from quota_ledger where user_id = ${userId} and ${QUALIFYING} and counted_at >= ${rewardWeekStart(week)} and counted_at < ${rewardWeekStart(week + 1)}`,
@@ -173,8 +175,11 @@ export async function getRewardsSnapshot(db: Db, userId: string, opts: { now: nu
     sql`select reason as v from wallet_ledger where user_id = ${userId} and kind = 'bonus' and reason like 'streak:%' order by reason desc limit 1`,
     sql`select count(*) as v from quota_ledger where user_id = ${userId} and source = 'free_page'`,
     sql`select value as v from app_settings where key = ${PATIENT_PAGE_FREE_KEY}`,
+    sql`select count(*) as v from quota_ledger where user_id = ${userId} and source = 'free_team'`,
+    sql`select value as v from app_settings where key = ${TEAM_CASE_FREE_KEY}`,
   ]);
   const free = patientPageFreeFromRow(freeSettingRows?.[0]?.v);
+  const teamFree = teamCaseFreeFromRow(teamSettingRows?.[0]?.v);
 
   const weeks = new Set((weeksRows ?? []).map((r) => num(r.v)));
   const lastWeek = weeks.size > 0 ? Math.max(...weeks) : null;
@@ -184,6 +189,7 @@ export async function getRewardsSnapshot(db: Db, userId: string, opts: { now: nu
   return {
     balance: num(balanceRows?.[0]?.v),
     patientPages: { free, freeLeft: Math.max(0, free - num(freeUsedRows?.[0]?.v)) },
+    teamCases: { free: teamFree, freeLeft: Math.max(0, teamFree - num(teamUsedRows?.[0]?.v)) },
     levelCases: num(levelRows?.[0]?.v),
     rewards: {
       week,
