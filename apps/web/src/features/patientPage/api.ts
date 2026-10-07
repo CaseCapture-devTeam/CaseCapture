@@ -1,4 +1,4 @@
-import { PATIENT_PAGE_ID_RE, type CreatePatientPageResponse, type ListPatientPagesResponse, type PatientPageDto, type UpdatePatientPageResponse } from '@casecapture/shared';
+import { PATIENT_PAGE_CHARGE_HEADER, PATIENT_PAGE_ID_RE, type CreatePatientPageResponse, type ListPatientPagesResponse, type PatientPageDto, type UpdatePatientPageResponse } from '@casecapture/shared';
 import { authedCall, authedFile, isApiError, toApiError } from '@/features/auth/api';
 
 /**
@@ -6,7 +6,7 @@ import { authedCall, authedFile, isApiError, toApiError } from '@/features/auth/
  * case id, a name, a language or a specialty. The key stays in the link's `#fragment`, which no request ever contains.
  */
 
-export type PatientPageFailure = 'limit' | 'too_large' | 'gone';
+export type PatientPageFailure = 'limit' | 'too_large' | 'gone' | 'unpaid';
 
 /** The server refused for a reason the dentist can act on. Any other failure is the usual `ApiError` (or an offline error). */
 export class PatientPageError extends Error {
@@ -18,7 +18,7 @@ export class PatientPageError extends Error {
   }
 }
 
-const CODES: Record<string, PatientPageFailure> = { patient_page_limit: 'limit', page_too_large: 'too_large', page_gone: 'gone' };
+const CODES: Record<string, PatientPageFailure> = { patient_page_limit: 'limit', page_too_large: 'too_large', page_gone: 'gone', patient_page_unpaid: 'unpaid' };
 
 const asBlob = (bytes: Uint8Array): Blob => new Blob([bytes as BlobPart], { type: 'application/octet-stream' });
 
@@ -28,10 +28,13 @@ function refuse(e: unknown): never {
   throw e;
 }
 
-/** Upload the encrypted page as a NEW page. */
-export async function createPatientPage(bytes: Uint8Array): Promise<PatientPageDto> {
+/**
+ * Upload the encrypted page as a NEW page. `chargeFor` is the case's anonymous sync id: the proof that the page was paid for (see `ensurePageCharged`); the server
+ * refuses a page without it (`PatientPageError` 'unpaid') and never stores it with the page.
+ */
+export async function createPatientPage(bytes: Uint8Array, chargeFor: string): Promise<PatientPageDto> {
   try {
-    return (await authedFile<CreatePatientPageResponse>('POST', '/patient-pages', asBlob(bytes), 'application/octet-stream')).page;
+    return (await authedFile<CreatePatientPageResponse>('POST', '/patient-pages', asBlob(bytes), 'application/octet-stream', { [PATIENT_PAGE_CHARGE_HEADER]: chargeFor })).page;
   } catch (e) {
     return refuse(e);
   }

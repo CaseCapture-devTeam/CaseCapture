@@ -1,14 +1,36 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Gift, Plus, RefreshCw, Sparkles, Ticket, Wrench, Undo2, type LucideIcon } from 'lucide-react';
-import { creditsOf, type LedgerKind, type WalletLedgerEntryDto } from '@casecapture/shared';
+import { creditsOf, type LedgerKind, type WalletLedgerEntryDto, type WalletPageEntryDto } from '@casecapture/shared';
 import { Button, Card, cx } from '@/ui/primitives';
 import { useBilling } from '@/features/billing/store';
-import { WALLET_RECENT, formatDateTime, formatMoneyExact, ledgerKindKey } from '@/features/billing/logic';
+import { WALLET_RECENT, formatDateTime, formatMoneyExact, historyRows, ledgerKindKey, type HistoryRow } from '@/features/billing/logic';
 import { useCreditPrice } from '@/features/billing/useCreditPrice';
 import { levelNameOf } from '@/features/engagement/levels';
 
 const KIND_ICON: Record<LedgerKind, LucideIcon> = { topup: Plus, bonus: Gift, charge: Ticket, adjustment: Wrench, refund: Undo2 };
+
+/** A patient page that cost no credits: "Free patient page" (one of the first free ones) or "Patient page" with the case it used. */
+function PageRow({ at, source, lang }: { at: number; source: WalletPageEntryDto['source']; lang: string }) {
+  const { t } = useTranslation();
+  const free = source === 'free_page';
+  return (
+    <li className="flex min-h-14 items-center gap-3 py-2.5" data-testid="history-page">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-ink-2">
+        <Ticket className="size-4" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[14.5px] font-semibold text-ink">{t(free ? 'wallet.pageFree' : 'wallet.kind.page')}</div>
+        <div className="text-[12.5px] text-ink-3 tnum">
+          {formatDateTime(new Date(at).toISOString(), lang)} · {t(`wallet.pageHint.${source}`)}
+        </div>
+      </div>
+      <span className="shrink-0 text-end text-[15px] font-bold text-ink tnum" dir="auto">
+        {t(free ? 'wallet.pageFreeAmount' : 'wallet.pageCase')}
+      </span>
+    </li>
+  );
+}
 
 function Row({ entry, lang, price }: { entry: WalletLedgerEntryDto; lang: string; price: number }) {
   const { t } = useTranslation();
@@ -17,7 +39,7 @@ function Row({ entry, lang, price }: { entry: WalletLedgerEntryDto; lang: string
   // Credits are the main figure; the exact money stays underneath (and is the main figure for an amount under one credit).
   const credits = creditsOf(entry.amount, price);
   const money = `${positive ? '+' : ''}${formatMoneyExact(entry.amount, lang)}`;
-  const title = entry.levelId ? t('engage.levelLabel', { name: levelNameOf(entry.levelId, lang) ?? t(`engage.level.${entry.levelId}`) }) : t(ledgerKindKey(entry.kind));
+  const title = entry.levelId ? t('engage.levelLabel', { name: levelNameOf(entry.levelId, lang) ?? t(`engage.level.${entry.levelId}`) }) : t(ledgerKindKey(entry.kind, entry.cycle));
   return (
     <li className="flex min-h-14 items-center gap-3 py-2.5">
       <span className={cx('grid size-9 shrink-0 place-items-center rounded-xl', positive ? 'bg-ok-soft text-ok' : 'bg-surface-2 text-ink-2')}>
@@ -49,7 +71,7 @@ export function HistorySection({ id = 'wallet' }: { id?: string }) {
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
 
-  const ledger = wallet?.ledger ?? [];
+  const ledger: HistoryRow[] = historyRows(wallet);
   // Nothing to show for a dentist with no credits history when the owner switched pay-as-you-go off.
   if (wallet && !wallet.enabled && ledger.length === 0) return null;
   const shown = all ? ledger : ledger.slice(0, WALLET_RECENT);
@@ -87,9 +109,7 @@ export function HistorySection({ id = 'wallet' }: { id?: string }) {
           ) : (
             <>
               <ul className="divide-y divide-line">
-                {shown.map((e) => (
-                  <Row key={e.id} entry={e} lang={lang} price={price} />
-                ))}
+                {shown.map((r) => (r.kind === 'page' ? <PageRow key={r.id} at={r.at} source={r.source} lang={lang} /> : <Row key={r.id} entry={r.entry} lang={lang} price={price} />))}
               </ul>
               {ledger.length > WALLET_RECENT && (
                 <Button variant="ghost" className="my-1 w-full" aria-expanded={all} onClick={() => setAll((v) => !v)}>

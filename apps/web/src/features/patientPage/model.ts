@@ -1,5 +1,5 @@
 import { PATIENT_PAGE_ID_RE, patientPageEndsAt } from '@casecapture/shared';
-import type { CasePatientPage } from '@/domain/types';
+import type { CasePatientPage, CasePatientPageCharge } from '@/domain/types';
 import { SHARE_KEY_CHARS, fromBase64Url, toBase64Url } from '@/features/share/crypto';
 import { SAY_MAX } from './content';
 
@@ -49,6 +49,18 @@ export function parsePatientPage(raw: unknown): CasePatientPage | undefined {
     updatedAt: isTime(raw.updatedAt) ? raw.updatedAt : createdAt,
     hash: typeof raw.hash === 'string' ? raw.hash.slice(0, 64) : '',
   };
+}
+
+/**
+ * Read the page-charge memory of a case, tolerantly (it comes back from Drive or another device). Anything that is not a time or the legacy flag is dropped;
+ * nothing readable is "no memory", which is safe (the server says "already charged" for a case it has charged).
+ */
+export function parsePatientPageCharge(raw: unknown): CasePatientPageCharge | undefined {
+  if (!isObj(raw)) return undefined;
+  const out: CasePatientPageCharge = {};
+  if (isTime(raw.chargedAt)) out.chargedAt = raw.chargedAt;
+  else if (raw.legacy === true) out.legacy = true;
+  return out.chargedAt !== undefined || out.legacy ? out : undefined;
 }
 
 /** The page works until this moment (ms) unless the dentist updates it before. */

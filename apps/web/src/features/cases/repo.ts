@@ -110,6 +110,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   writeJourney(copy, journeyForCopy(src.journey));
   // A copy must never be able to update (or stop) another patient's page: the page, with its key, stays with the case it was made for.
   delete copy.patientPage;
+  // ...and it is a new case for the page charge too: its own page costs its own case.
+  delete copy.patientPageCharge;
   if (asTemplate) {
     copy.patient = { name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' };
     copy.heroId = null;

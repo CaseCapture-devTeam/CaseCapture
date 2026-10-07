@@ -16,7 +16,11 @@ import { blobToDataUrl } from '@/features/photos/service';
 import { hasWebCrypto } from '@/features/share/crypto';
 import { changeNextVisit } from '@/features/cases/editor/journeyActions';
 import { deriveJourney } from '@/features/cases/journey';
+import { useQuota } from '@/features/sync/useQuota';
+import { OutOfCasesCard } from '@/features/cases/editor/ExportCharge';
 import { PatientPageError, listPatientPages } from './api';
+import { planPageCost } from './cost';
+import { PageCostLine } from './PageCostLine';
 import { PatientPageTooLargeError, contentFor } from './build';
 import { SAY_MAX, cleanSay, type PageContent, type PageLang, type PageLine } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
@@ -24,7 +28,7 @@ import { isLive } from './model';
 import { defaultPhotoIds, hasFacePhoto, pairOf, selectablePhotos } from './photos';
 import { PatientLinkCard } from './PatientLinkCard';
 import { renderPatientPage } from './template';
-import { createOrUpdate, loadPagePhotos, stop } from './service';
+import { PatientPageChargeError, createOrUpdate, loadPagePhotos, stop } from './service';
 
 /** A checkbox row with a 44px tall tap area. */
 function CheckRow({ checked, onChange, children, testId }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; testId?: string }) {
@@ -145,10 +149,20 @@ function LineRow({
 type Server = ListPatientPagesResponse | null;
 type Step = 'photos' | 'building' | 'encrypting' | 'uploading';
 type Phase = { kind: 'form' } | { kind: 'busy'; step: Step; progress?: string };
-type Problem = { kind: 'limit'; max?: number } | { kind: 'too_large' } | { kind: 'crypto' } | { kind: 'photos'; message: string } | { kind: 'failed' };
+type Problem =
+  | { kind: 'limit'; max?: number }
+  | { kind: 'too_large' }
+  | { kind: 'crypto' }
+  | { kind: 'photos'; message: string }
+  | { kind: 'failed' }
+  /** The first page of a case could not be paid for: no connection, a server problem, or nothing left to pay with (the recharge card). */
+  | { kind: 'charge_offline' }
+  | { kind: 'charge_error' }
+  | { kind: 'blocked'; reason: 'trial_exhausted' | 'limit_reached' };
 
 /** What went wrong, as something the dialog can say. */
 function problemOf(e: unknown, t: TFunction, max?: number): Problem {
+  if (e instanceof PatientPageChargeError) return e.why === 'offline' ? { kind: 'charge_offline' } : e.why === 'no_allowance' ? { kind: 'blocked', reason: e.reason ?? 'limit_reached' } : { kind: 'charge_error' };
   if (e instanceof PatientPageError) return e.reason === 'limit' ? { kind: 'limit', max } : { kind: 'too_large' };
   if (e instanceof PatientPageTooLargeError) return { kind: 'too_large' };
   if (e instanceof FullPhotosError) return { kind: 'photos', message: fullPhotosMessage(e, t) };
@@ -252,9 +266,13 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   );
   const lineCount = content ? content.found.length + content.plan.reduce((n, g) => n + g.lines.length, 0) + content.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
 
+  // What the first page of this case will cost (nothing is said once it is paid for). The server has the last word; this is the forecast the dentist sees before tapping.
+  const { claims, pending } = useQuota();
+  const cost = useMemo(() => planPageCost(claims, c, pending, Date.now()), [claims, c, pending]);
+  const mustPay = !page && cost.kind !== 'paid';
   const faceTicked = hasFacePhoto(photoIds, sp, photos);
   const busy = phase.kind === 'busy';
-  const canRun = online && !busy && word.status === 'ready' && (!faceTicked || consent);
+  const canRun = online && !busy && word.status === 'ready' && (!faceTicked || consent) && !(mustPay && cost.kind === 'blocked');
   const stale = usePatientPageStale();
 
   /* ------------------------------ the preview ------------------------------ */
@@ -369,6 +387,10 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
         return t('patientPage.error.crypto');
       case 'photos':
         return p.message;
+      case 'charge_offline':
+        return t('patientPage.cost.offlineBlock');
+      case 'charge_error':
+        return t('patientPage.cost.errorBlock');
       default:
         return t('patientPage.error.failed');
     }
@@ -687,13 +709,14 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
       {form}
 
-      {problem && (
+      {problem?.kind === 'blocked' && <OutOfCasesCard message={t(problem.reason === 'trial_exhausted' ? 'patientPage.cost.blockedTrial' : 'patientPage.cost.blockedLimit')} />}
+      {problem && problem.kind !== 'blocked' && (
         <div role="alert" className="flex flex-col gap-3 rounded-xl border border-danger/30 bg-danger-soft p-3" data-testid="pp-problem" data-problem={problem.kind}>
           <p className="flex items-start gap-2 text-[13.5px] leading-snug text-ink">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
             <span>{problemText(problem)}</span>
           </p>
-          {(problem.kind === 'failed' || problem.kind === 'photos') && (
+          {(problem.kind === 'failed' || problem.kind === 'photos' || problem.kind === 'charge_error' || problem.kind === 'charge_offline') && (
             <div>
               <Button size="sm" disabled={!canRun} onClick={() => void go()}>
                 {t('patientPage.error.retry')}
@@ -709,7 +732,9 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
           {phase.kind === 'busy' ? `${t(`patientPage.progress.${phase.step}`)}${phase.progress ? ` ${phase.progress}` : ''}` : ''}
         </p>
       )}
-      {!online && (
+      {/* What the page will cost, right above the button (the first page of a case only; afterwards: "Updates are free."). A blocked card is not shown twice. */}
+      {problem?.kind !== 'blocked' && <PageCostLine plan={cost} online={online} hasPage={!!page} />}
+      {!online && !(mustPay && cost.kind !== 'open') && (
         <p className="text-[13px] leading-snug text-warn" role="status" data-testid="pp-offline">
           {t('patientPage.offline')}
         </p>

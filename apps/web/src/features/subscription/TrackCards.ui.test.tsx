@@ -78,7 +78,9 @@ describe('TrackCards (the two ways to pay)', () => {
     expect(txt(credits)).toContain('Never expires, no monthly reset');
     expect(txt(credits)).toContain('Recharge any amount from EGP 50');
     expect(credits.querySelectorAll('li')).toHaveLength(4);
-    expect(monthly.querySelectorAll('li')).toHaveLength(4);
+    expect(monthly.querySelectorAll('li')).toHaveLength(5);
+    expect(txt(monthly)).toContain('A patient page uses 1 case, once per patient. Your first pages are free.');
+    expect(txt(credits)).toContain('make a patient page (once per case; your first pages are free)');
     expect(credits.querySelector('button')?.textContent).toBe('Recharge credits');
     expect(monthly.querySelector('button')?.textContent).toBe('Get Monthly');
   });

@@ -1,11 +1,12 @@
 import type { PatientPageDto } from '@casecapture/shared';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { beginBusy } from '@/app/busy';
-import type { CasePatientPage, CaseRecord, PhotoRecord } from '@/domain/types';
+import type { CasePatientPage, CasePatientPageCharge, CaseRecord, PhotoRecord } from '@/domain/types';
 import { getCase, listPhotos, saveCase } from '@/features/cases/repo';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { ShareKeyError, encryptHtml, generateKey, hasWebCrypto, importKey } from '@/features/share/crypto';
 import { trackFeature } from '@/features/sync/caseEvents';
+import { ensurePageCharged, type ChargeAttempt } from '@/features/sync/onlineCharge';
 import { PatientPageError, createPatientPage, stopPatientPage, updatePatientPage } from './api';
 import { buildPatientPage, contentFor, loadPageWording, type PageChoices } from './build';
 import { cleanSay, hashOfContent } from './content';
@@ -23,6 +24,21 @@ export interface PageResult {
   /** Pictures left out to keep the page small enough (0 normally). */
   droppedPhotos: number;
   hasFacePhotos: boolean;
+}
+
+/**
+ * The page could not be paid for, so nothing was made (and nothing is lost: the key of a page that was never made does not exist yet). `why`:
+ * 'offline' (the first page of a case needs the internet for a moment), 'no_allowance' (nothing covers it: show the recharge choice), 'error' (any other refusal).
+ */
+export class PatientPageChargeError extends Error {
+  readonly why: 'offline' | 'no_allowance' | 'error';
+  readonly reason?: 'trial_exhausted' | 'limit_reached';
+  constructor(attempt: Exclude<ChargeAttempt, { ok: true }>) {
+    super(`patient_page_charge_${attempt.why}`);
+    this.name = 'PatientPageChargeError';
+    this.why = attempt.why;
+    if (attempt.why === 'no_allowance') this.reason = attempt.reason;
+  }
 }
 
 export interface CreateOrUpdateOptions extends PageChoices {
@@ -67,10 +83,48 @@ export async function commitPatientPage(caseId: string, page: CasePatientPage | 
 }
 
 /**
+ * Keep "this case's page has been charged" on the case and save it NOW (like the page itself: it is the memory that stops a second charge). It is not an undoable change.
+ */
+export async function commitPatientPageCharge(caseId: string, charge: CasePatientPageCharge): Promise<void> {
+  const editor = useEditor.getState();
+  if (editor.c?.id === caseId) {
+    const { past, future } = editor;
+    editor.update((d) => {
+      d.patientPageCharge = charge;
+    });
+    useEditor.setState({ past, future });
+    await useEditor.getState().flush();
+    return;
+  }
+  const row = await getCase(caseId);
+  if (!row) return;
+  row.patientPageCharge = charge;
+  await saveCase(row);
+}
+
+/**
+ * The FIRST page of a case costs one case (or one of the dentist's free first pages), once per case: ask the server, keep the answer on the case, and
+ * return the proof handle (the case's anonymous id) the upload needs. A case that already paid asks nothing. Needs the internet only when it has to ask.
+ */
+async function payForPage(c: CaseRecord, opts: { force?: boolean } = {}): Promise<string> {
+  const live = useEditor.getState().c;
+  const attempt = await ensurePageCharged(live?.id === c.id ? live : c, opts);
+  if (!attempt.ok) throw new PatientPageChargeError(attempt);
+  if (attempt.charge) {
+    await commitPatientPageCharge(c.id, { chargedAt: attempt.charge.chargedAt });
+    // Counted once: a repeat of a charge the server already had (another device, a retry) is not a new use.
+    if (!attempt.charge.alreadyCharged) void trackFeature(attempt.charge.source === 'free_page' ? 'patient_page_free' : 'patient_page_charged', c.specialty);
+  }
+  return attempt.syncId;
+}
+
+/**
  * Build, encrypt (on this device) and upload the page, then keep the result on the case.
  * - No page yet: a new key and a new page.
  * - A page exists: the same key (a fresh iv every time makes that safe) and the same id, so the patient's link stays the same.
  * - The server says the old page is gone (stopped from another device, or past its 90 days): a NEW page with a new key is made and `linkChanged` is true.
+ * Only a NEW page can cost something, and only the first one of a case (see `payForPage`): updating, and a new page for a case that already paid, are free.
+ * Throws `PatientPageChargeError` when the first page of a case could not be paid for (nothing was uploaded, nothing was changed).
  */
 export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions): Promise<PageResult> {
   if (!hasWebCrypto()) throw new Error('web_crypto_missing');
@@ -102,8 +156,18 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
       }
     }
     const fresh = async () => {
+      // Paid for BEFORE anything is encrypted or uploaded (the page is already built, so nothing local can fail after the charge).
+      const proof = await payForPage(c);
       const { key, keyB64: k } = await generateKey();
-      const dto2 = await createPatientPage(await upload(key));
+      const bytes = await upload(key);
+      let dto2: PatientPageDto;
+      try {
+        dto2 = await createPatientPage(bytes, proof);
+      } catch (e) {
+        // The server has no charge for this case although this device thought there was one (an account restored, a charge that never reached it): ask again, once.
+        if (!(e instanceof PatientPageError && e.reason === 'unpaid')) throw e;
+        dto2 = await createPatientPage(bytes, await payForPage(c, { force: true }));
+      }
       return { id: dto2.id, keyB64: k, dto: dto2 };
     };
     if (existing && reused) {
@@ -146,6 +210,8 @@ export async function stop(c: CaseRecord): Promise<void> {
   const page = c.patientPage;
   if (!page) return;
   await stopPatientPage(page.id);
+  // A page made before pages cost a case never registered its charge: remember that, so a new page for the same case can swap a grandfathered token for it.
+  if (!c.patientPageCharge) await commitPatientPageCharge(c.id, { legacy: true });
   await commitPatientPage(c.id, undefined);
   void trackFeature('patient_page_stop', c.specialty);
 }

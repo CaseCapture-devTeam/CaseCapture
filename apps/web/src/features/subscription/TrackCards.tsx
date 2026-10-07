@@ -337,6 +337,7 @@ export function TrackCards({ id }: { id: string }) {
         plan.casesPerMonth === null ? t(yearly ? 'tracks.monthly.unlimitedYear' : 'tracks.monthly.unlimited') : yearly ? t('tracks.monthly.casesYear', { count: pool ?? 0 }) : t('tracks.monthly.cases', { count: plan.casesPerMonth }),
         perCase !== null ? t('tracks.monthly.perCase', { price: formatMoneyApprox(perCase, lang) }) : null,
         t('tracks.monthly.noAuto'),
+        t('tracks.monthly.pagesRule'),
         plan.casesPerMonth === null ? null : t(yearly ? 'tracks.monthly.noCarryYear' : 'tracks.monthly.noCarry'),
       ].filter((b): b is string => b !== null),
     };

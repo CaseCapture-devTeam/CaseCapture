@@ -107,6 +107,8 @@ const en = {
   pulseHint: 'How often an open app asks the server if anything changed. Lower = faster, more server requests.',
   patientPagesMax: 'Live patient pages per dentist',
   patientPagesMaxHint: 'How many patient pages one dentist can keep live at the same time (1 to 500). Pages they have stopped or that expired do not count.',
+  patientPageFree: 'Free patient pages per dentist',
+  patientPageFreeHint: "Each dentist's first N patient pages are free; after that a patient page costs one case, once per case. 0 means no free pages. Updating a page is always free.",
 
   featuresTitle: 'Features for everyone',
   featuresHint: 'Turning a switch off disables that feature for every dentist, whatever their plan. Use it if something breaks.',
@@ -288,6 +290,8 @@ const ar = {
   pulseHint: 'كم مرة يسأل التطبيق المفتوح الخادم إن كان شيء قد تغيّر. أقل = أسرع، وطلبات أكثر على الخادم.',
   patientPagesMax: 'صفحات المرضى المباشرة لكل طبيب',
   patientPagesMaxHint: 'كم صفحة مريض يمكن للطبيب إبقاؤها مباشرة في نفس الوقت (من 1 إلى 500). الصفحات الموقوفة أو المنتهية لا تُحتسب.',
+  patientPageFree: 'صفحات المرضى المجانية لكل طبيب',
+  patientPageFreeHint: 'أول N صفحة مريض لكل طبيب مجانية؛ بعد ذلك تكلّف صفحة المريض حالة واحدة، مرة واحدة لكل حالة. الصفر يعني بلا صفحات مجانية. تحديث الصفحة مجاني دائمًا.',
 
   featuresTitle: 'المزايا لدى الجميع',
   featuresHint: 'إيقاف أي مفتاح يعطّل الميزة لدى كل الأطباء مهما كانت باقتهم. استخدمه إذا تعطّل شيء ما.',

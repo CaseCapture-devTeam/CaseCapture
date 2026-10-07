@@ -98,6 +98,7 @@ export const FIELD_ERROR_CODES = [
   'grace_invalid',
   'pulse_invalid',
   'patient_pages_max_invalid',
+  'patient_page_free_invalid',
   'help_invalid',
   'legal_invalid',
   'message_invalid',
