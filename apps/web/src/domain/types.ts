@@ -132,6 +132,11 @@ export interface CaseJourney {
    * during or after. A link to a photo that is gone is skipped when read; the photo itself stays in its category.
    */
   photos?: Record<string, Array<{ id: string; r: 'b' | 'd' | 'a' }>>;
+  /**
+   * The teeth a step is about, keyed like `marks` (`<stageId>|<chipKey(text)>`): FDI numbers (always FDI, whatever numbering the dentist reads), valid ones
+   * only, at most 32 per step, in chart order. They are the clinical vocabulary of the step (like the tooth charts), not patient data.
+   */
+  teeth?: Record<string, string[]>;
 }
 
 /**
@@ -152,6 +157,8 @@ export interface CasePatientPage {
   showName: boolean;
   /** The dentist's own wording for a line of the page, by line key (see features/patientPage/content.ts). */
   say: Record<string, string>;
+  /** Only ever `false`: the dentist switched "Show the teeth chart" off. Absent = the "Your teeth" section shows whenever there are teeth to show. */
+  teeth?: false;
   createdAt: number;
   updatedAt: number;
   /** Fingerprint of the content that was last uploaded (without times), to tell whether anything changed since. */

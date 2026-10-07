@@ -129,6 +129,7 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
       photoIds: [...opts.photoIds],
       showName: opts.showName,
       say,
+      ...(opts.teeth === false ? { teeth: false as const } : {}),
       createdAt: existing && !linkChanged ? existing.createdAt : now,
       updatedAt: now,
       hash: built.hash,
@@ -189,5 +190,5 @@ export async function updateFromSaved(c: CaseRecord): Promise<PageResult> {
   const page = c.patientPage;
   if (!page) throw new Error('no_patient_page');
   const photos = await loadPagePhotos(c.id, page.photoIds);
-  return createOrUpdate(c, { lang: page.lang, photoIds: page.photoIds, showName: page.showName, say: page.say, photos });
+  return createOrUpdate(c, { lang: page.lang, photoIds: page.photoIds, showName: page.showName, say: page.say, ...(page.teeth === false ? { teeth: false as const } : {}), photos });
 }

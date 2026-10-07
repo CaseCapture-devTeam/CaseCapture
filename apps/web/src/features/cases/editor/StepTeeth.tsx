@@ -1,0 +1,186 @@
+import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Pencil, Plus, Sparkles } from 'lucide-react';
+import { useEditor } from '@/app/stores';
+import type { CaseRecord } from '@/domain/types';
+import { Button } from '@/ui/primitives';
+import { Dialog } from '@/ui/overlays';
+import { useNumberingPreference } from '@/features/specialties/widgets/ToothChart';
+import { ToothGrid } from '@/features/specialties/widgets/teeth/ToothGrid';
+import { compareFdi, dentitionNeeded, toothName, toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
+import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
+import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
+import type { StageView, StepView } from '../journey';
+import { suggestStepTeeth } from '../suggestStepTeeth';
+import { changeStepTeeth } from './journeyActions';
+
+/**
+ * Teeth on the steps of a stage. A step names the teeth it is about (the patient page then shows them as a chart the patient can tap). The line
+ * under a step reads "Teeth: 16, 26" in the numbering of the case's tooth chart; the dialog picks them on the same chart as the tooth charts
+ * (several at once), offers the teeth the step's own words and the plan chart point at ("Use 16, 26") and can take them all off.
+ */
+
+/** The numbering and dentition the picker uses: the case's tooth charts when they say, else the dentist's saved numbering. */
+export function useCaseTeeth(c: CaseRecord | null): { system: NumberingSystem; dentition: Dentition } {
+  const [pref] = useNumberingPreference();
+  return useMemo(() => {
+    const widgets = c?.widgets;
+    const ctx = planChartContext(widgets, parseToothPlan(widgets?.teethPlan, treeFor(c ?? undefined)), pref, 'permanent', treeFor(c ?? undefined));
+    return { system: ctx.system, dentition: ctx.dentition };
+  }, [c, pref]);
+}
+
+/** The step a new set of teeth goes to by default: the one still to do first, else the last one (the same rule as for photos). */
+const nowStep = (steps: readonly StepView[]): StepView | undefined => steps.find((s) => s.status === 'planned') ?? steps[steps.length - 1];
+
+/** "16, 26" in the given numbering (the digits and letters of a tooth number never mirror: the caller sets `dir="ltr"`). */
+export const teethText = (fdis: readonly string[], system: NumberingSystem): string => fdis.map((f) => toothText(f, system)).join(', ');
+
+/** The quiet line under a step: "Teeth: 16, 26" with a pencil, or an "Add teeth" button when the step has none. */
+export function StepTeethLine({ step, system, onEdit }: { step: StepView; system: NumberingSystem; onEdit: () => void }) {
+  const { t, i18n } = useTranslation();
+  if (!step.teeth.length) {
+    return (
+      <Button size="sm" variant="ghost" icon={<Plus className="size-4" aria-hidden />} onClick={onEdit} className="pointer-coarse:min-h-11" data-step-teeth-add={step.key}>
+        {t('journey.teeth.add')}
+      </Button>
+    );
+  }
+  return (
+    <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink-2" data-step-teeth={step.key}>
+      <span className="shrink-0 font-semibold">{t('journey.teeth.label')}</span>
+      <span dir="ltr" className="min-w-0 truncate font-bold tabular-nums text-ink" title={step.teeth.map((f) => toothName(f, i18n.language === 'ar' ? 'ar' : 'en')).join(', ')}>
+        {teethText(step.teeth, system)}
+      </span>
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label={t('journey.teeth.edit', { step: step.text })}
+        title={t('journey.teeth.editShort')}
+        className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/30 pointer-coarse:size-11"
+      >
+        <Pencil className="size-3.5" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+/** The picker. `initialKey` is the step to start from (the one still to do first when not given). */
+export function StepTeethDialog({ stage, open, onOpenChange, initialKey }: { stage: StageView; open: boolean; onOpenChange: (o: boolean) => void; initialKey?: string }) {
+  const { t } = useTranslation();
+  const c = useEditor((s) => s.c);
+  const { system, dentition: chartDentition } = useCaseTeeth(c);
+  const [key, setKey] = useState('');
+  const [draft, setDraft] = useState<ReadonlySet<string>>(new Set());
+
+  const start = (k: string) => {
+    setKey(k);
+    setDraft(new Set(stage.steps.find((s) => s.key === k)?.teeth ?? []));
+  };
+  // Every time the dialog opens it starts from the chosen (or the "now") step, with that step's teeth.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) start(initialKey ?? nowStep(stage.steps)?.key ?? '');
+  }
+  const step = stage.steps.find((s) => s.key === key) ?? nowStep(stage.steps);
+  const suggestion = useMemo(() => (step && c ? suggestStepTeeth(step.text, c) : []), [step, c]);
+  const missing = suggestion.filter((f) => !draft.has(f));
+  const dentition = useMemo(() => {
+    const needed = dentitionNeeded([...draft]);
+    return chartDentition === 'mixed' || needed === chartDentition ? chartDentition : 'mixed';
+  }, [chartDentition, draft]);
+
+  const pickTooth = (fdi: string) =>
+    setDraft((cur) => {
+      const next = new Set(cur);
+      if (next.has(fdi)) next.delete(fdi);
+      else next.add(fdi);
+      return next;
+    });
+  const label = (fdi: string) => t('widgets.teeth.toothAria', { n: system === 'FDI' ? fdi : `${toothText(fdi, system)} (FDI ${fdi})` });
+  const sorted = [...draft].sort(compareFdi);
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('journey.teeth.dialogTitle')}
+      description={t('journey.teeth.dialogHint')}
+      size="xl"
+      footer={
+        <>
+          <Button variant="ghost" disabled={draft.size === 0} onClick={() => setDraft(new Set())} data-step-teeth-clear>
+            {t('journey.teeth.clear')}
+          </Button>
+          <Button onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
+          <Button
+            variant="primary"
+            disabled={!step}
+            data-step-teeth-done
+            onClick={() => {
+              if (step) changeStepTeeth(stage.id, step.text, sorted);
+              onOpenChange(false);
+            }}
+          >
+            {t('journey.teeth.done')}
+          </Button>
+        </>
+      }
+    >
+      <div data-step-teeth-dialog className="flex flex-col gap-4 pt-1">
+        {stage.steps.length > 1 && (
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-semibold text-ink-2">{t('journey.photos.step')}</span>
+            <select value={step?.key ?? ''} onChange={(e) => start(e.target.value)} className="h-11 w-full rounded-[10px] border border-line bg-surface px-3 pe-8 text-[14px] text-ink">
+              {stage.steps.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.text}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {stage.steps.length === 1 && step && <p className="text-[14px] font-semibold text-ink">{step.text}</p>}
+
+        {missing.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-accent/40 bg-accent-soft/50 p-3" data-step-teeth-suggestion>
+            <Sparkles className="size-4 shrink-0 text-accent-text" aria-hidden />
+            <span className="text-[13px] text-ink-2">{t('journey.teeth.suggested')}</span>
+            <Button size="sm" variant="secondary" className="pointer-coarse:min-h-11" onClick={() => setDraft((cur) => new Set([...cur, ...missing]))}>
+              <span dir="ltr">{t('journey.teeth.use', { teeth: teethText(missing, system) })}</span>
+            </Button>
+          </div>
+        )}
+
+        <p className="text-[13.5px] font-semibold text-ink" aria-live="polite">
+          {draft.size ? (
+            <>
+              {t('journey.teeth.selected', { count: draft.size })} <span dir="ltr" className="tabular-nums">{teethText(sorted, system)}</span>
+            </>
+          ) : (
+            t('journey.teeth.none')
+          )}
+        </p>
+
+        <div dir="ltr" className="scroll-thin overflow-x-auto rounded-xl border border-line bg-surface-2 p-2">
+          <div className="mx-auto min-w-[736px] max-w-[1000px]">
+            <ToothGrid
+              dentition={dentition}
+              system={system}
+              selected={draft}
+              pressable
+              label={label}
+              onPick={pickTooth}
+              groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
+            />
+          </div>
+        </div>
+        <p className="-mt-2 text-[12.5px] text-ink-3">
+          {t('widgets.teeth.orientation')}
+        </p>
+      </div>
+    </Dialog>
+  );
+}

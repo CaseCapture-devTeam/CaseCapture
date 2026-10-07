@@ -9,7 +9,7 @@ import { useSession } from '@/features/auth/session';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { addStage, cycleMark, setAddedSteps, writeJourney } from '@/features/cases/journey';
+import { addStage, cycleMark, setAddedSteps, setStepTeeth, writeJourney } from '@/features/cases/journey';
 import { saveCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
@@ -609,5 +609,81 @@ describe('Patient page: photos put on steps', () => {
     await render();
     expect(q('[data-testid="pp-photos-by-step"] h4')!.textContent).toBe('حسب الخطوة');
     document.documentElement.dir = 'ltr';
+  });
+});
+
+describe('Patient page: "Your teeth"', () => {
+  const withTeeth = async () => {
+    c.widgets = { teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries.deep'] } } }, teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['rct'] }, '26': { plan: ['crown'] } } } };
+    c.journey = setStepTeeth(cycleMark(undefined, 'p:0', 'Extractions', 5), 'p:0', 'Extractions', ['16']);
+    await saveCase(c);
+  };
+  const sent = async () => decryptHtml(sentBodies[0]!, await importKey(useEditor.getState().c!.patientPage!.key));
+
+  it('has no teeth group and no switch for a case without teeth', async () => {
+    await render();
+    expect(q('#pp-show-teeth')).toBeNull();
+    expect(q('[data-tooth]')).toBeNull();
+  });
+
+  it('lists each tooth with its found and planned lines, editable like the others, and a switch that is on', async () => {
+    await withTeeth();
+    await i18n.changeLanguage('en');
+    await render();
+    await click(btn('English'));
+    expect(q('#pp-show-teeth')!.getAttribute('aria-checked')).toBe('true');
+    expect(all('[data-testid="pp-tooth-title"]').map((e) => e.textContent)).toEqual(['Tooth 16 · Upper right first molar', 'Tooth 26 · Upper left first molar']);
+    expect(lineTexts()).toEqual(expect.arrayContaining(['A cavity in the tooth · deep', 'Root canal treatment to save the tooth', 'A crown (cap) to protect the tooth']));
+    const row = () => all('[data-line]').find((li) => li.dataset.line === 'tooth:16:p:rct')!;
+    await click(row().querySelector('[data-testid="pp-line-edit"]'));
+    await type(row().querySelector<HTMLTextAreaElement>('[data-testid="pp-line-input"]')!, 'We will keep this tooth');
+    await click(row().querySelector('[data-testid="pp-line-save"]'));
+    expect(row().dataset.source).toBe('edited');
+    expect(row().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('We will keep this tooth');
+  });
+
+  it('puts the teeth section on the page that is sent, with the reworded line, and stores nothing extra when it is on', async () => {
+    await withTeeth();
+    await render();
+    await click(create());
+    await settle(200);
+    const html = await sent();
+    expect(html).toContain('id="teeth"');
+    expect(html).toContain('<div id="t16" class="tp"');
+    expect(html).toContain('<base href="about:srcdoc">');
+    expect('teeth' in useEditor.getState().c!.patientPage!).toBe(false);
+  });
+
+  it('"Show the teeth chart" off takes the section out of the list and of the page, and is remembered as teeth: false', async () => {
+    await withTeeth();
+    await render();
+    await click(q('#pp-show-teeth'));
+    expect(q('#pp-show-teeth')!.getAttribute('aria-checked')).toBe('false');
+    expect(q('[data-tooth]')).toBeNull();
+    await click(create());
+    await settle(200);
+    const html = await sent();
+    expect(html).not.toContain('id="teeth"');
+    expect(html).not.toContain('<base');
+    expect(useEditor.getState().c!.patientPage!.teeth).toBe(false);
+  });
+
+  it('a page made without the chart opens with the switch off, and can be switched on again', async () => {
+    await withTeeth();
+    c.patientPage = { id: ID, key: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', lang: 'ar', photoIds: [], showName: false, say: {}, teeth: false, createdAt: 1, updatedAt: 2, hash: 'h' };
+    await saveCase(c);
+    await render();
+    expect(q('#pp-show-teeth')!.getAttribute('aria-checked')).toBe('false');
+    await click(q('#pp-show-teeth'));
+    expect(q('[data-tooth]')).not.toBeNull();
+  });
+
+  it('writes the tooth lines in the page language and direction', async () => {
+    await withTeeth();
+    await render();
+    const title = q('[data-testid="pp-tooth-title"]')!;
+    expect(title.getAttribute('dir')).toBe('rtl');
+    expect(title.textContent).toMatch(/16 · .*الرحى الأولى/);
+    expect(lineTexts()).toContain('علاج العصب للحفاظ على السن');
   });
 });

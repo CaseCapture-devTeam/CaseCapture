@@ -29,6 +29,13 @@ describe('parsePatientPage', () => {
   });
 });
 
+describe('parsePatientPage: the teeth chart switch', () => {
+  it('keeps only an explicit "off", and a page without it stays exactly as it was', () => {
+    expect(parsePatientPage({ ...good(), teeth: false })).toEqual({ ...good(), teeth: false });
+    for (const v of [true, 'false', 0, null, undefined]) expect('teeth' in parsePatientPage({ ...good(), teeth: v })!).toBe(false);
+  });
+});
+
 describe('patientPageUrl', () => {
   it('is the app address, /p/<id>, and the key after the #', () => {
     expect(patientPageUrl('https://app.test', 'AAAAAAAAAAAAAAAA', KEY)).toBe(`https://app.test/p/AAAAAAAAAAAAAAAA#${KEY}`);

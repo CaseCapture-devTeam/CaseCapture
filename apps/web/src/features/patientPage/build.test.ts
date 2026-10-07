@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import { PATIENT_PAGE_MAX_BYTES } from '@casecapture/shared';
 import type { PhotoRecord } from '@/domain/types';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { addStepPhoto, cycleMark, writeJourney } from '@/features/cases/journey';
+import { addStepPhoto, cycleMark, setStepTeeth, writeJourney } from '@/features/cases/journey';
 import { fixtureCase, type Fixture } from '@/features/export/preview/fixtures';
 import { ENCRYPTION_OVERHEAD, PatientPageTooLargeError, buildPatientPage, loadPageWording, specialtiesOf, type PatientPageBuildOptions } from './build';
 import { pagePhotoIds } from './content';
@@ -81,9 +81,9 @@ describe('buildPatientPage', () => {
     expect(built.droppedPhotos).toBe(0);
     expect(built.html).toContain('<html lang="ar" dir="rtl">');
     // only the chosen photos were worked on, at 1024 px and 72 %
-    expect(pixels.calls.length).toBe(ids.length);
+    expect(pixels.calls.length).toBe(pagePhotoIds(built.content).length);
     expect(pixels.calls.every((x) => x.max === 1024 && x.quality === 0.72)).toBe(true);
-    expect(built.html.match(/<img src="data:image\/jpeg/g)?.length).toBe(ids.length);
+    expect(built.html.match(/<img src="data:image\/jpeg/g)?.length).toBe(pagePhotoIds(built.content).length);
   });
 
   it('even with every one of the 15 photos ticked it fits, or drops to fewer and smaller pictures', async () => {
@@ -161,6 +161,44 @@ describe('buildPatientPage', () => {
     f.c.journey = addStepPhoto(undefined, 'p:0', step, f.photos[4]!.id, 'before');
     await buildPatientPage(f.c, f.sp, opts(f, { photoIds: [f.photos[1]!.id] }));
     expect(pixels.calls).toHaveLength(1);
+  });
+
+  it('with teeth: a step picture shown in a tooth panel is written once, the teeth section is on the page, and the size stays inside the limit', async () => {
+    const f = caseWith(6);
+    const step = f.c.steps['0']![0]!.text;
+    f.photos[4]!.category = 'steps';
+    f.photos[5]!.category = 'steps';
+    f.c.journey = setStepTeeth(setStepTeeth(addStepPhoto(addStepPhoto(undefined, 'p:0', step, f.photos[4]!.id, 'before'), 'p:0', step, f.photos[5]!.id, 'after'), 'p:0', step, ['16', '26']), 'p:0', f.c.steps['0']![1]!.text, ['16']);
+    f.c.widgets = { teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['rct'] }, '26': { plan: ['crown'] } } } };
+    const ids = [...defaultPhotoIds(f.c, f.sp, f.photos), f.photos[4]!.id, f.photos[5]!.id];
+    const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(built.html).toContain('id="teeth"');
+    expect(built.html).toContain('<div id="t16" class="tp"');
+    // each of the two step pictures: one symbol, shown under the step, in the panel of 16 and in the panel of 26
+    expect((built.html.match(/<symbol /g) ?? []).length).toBe(2);
+    expect(built.html.split('data:image/jpeg;base64,').length - 1).toBe(pagePhotoIds(built.content).length);
+    expect(built.html.split('<use href="#ph1"/>').length - 1).toBe(3);
+    expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThan(PATIENT_PAGE_MAX_BYTES);
+    // the fingerprint changes with the teeth, and a page with the chart switched off has no section and the older fingerprint
+    const off = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids, teeth: false }));
+    expect(off.html).not.toContain('id="teeth"');
+    expect(off.hash).not.toBe(built.hash);
+    expect((off.html.match(/<symbol /g) ?? []).length).toBe(0);
+  });
+
+  it('with teeth, trimming a picture to fit leaves it out of the panels as well', async () => {
+    const f = caseWith(6);
+    const step = f.c.steps['0']![0]!.text;
+    f.photos[4]!.category = 'steps';
+    f.photos[5]!.category = 'steps';
+    f.c.journey = setStepTeeth(addStepPhoto(addStepPhoto(undefined, 'p:0', step, f.photos[4]!.id, 'before'), 'p:0', step, f.photos[5]!.id, 'after'), 'p:0', step, ['16']);
+    const ids = [f.photos[1]!.id, f.photos[4]!.id, f.photos[5]!.id];
+    pixels.fixed = Math.floor(PATIENT_PAGE_MAX_BYTES / 3.2); // two pictures fit, three do not (each is used twice and still counts once)
+    const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(built.droppedPhotos).toBe(1);
+    expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThanOrEqual(PATIENT_PAGE_MAX_BYTES);
+    expect(pagePhotoIds(built.content)).toHaveLength(2);
+    for (const t of built.content.teeth!.items) for (const p of t.photos) expect(pagePhotoIds(built.content)).toContain(p.id);
   });
 
   it('tells the dentist when nothing can make it small enough', async () => {

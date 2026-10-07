@@ -1,4 +1,4 @@
-import type { CaseRecord, PhotoRecord } from '@/domain/types';
+import type { CaseJourney, CaseRecord, PhotoRecord } from '@/domain/types';
 import { STASH_PREFIX } from '@/features/drive/bookkeeping';
 import { db } from '@/storage/db';
 import { isEmptyJourney } from '@/features/cases/journey';
@@ -102,6 +102,9 @@ function hash(text: string): string {
  * export itself writes (exported/shared stamps, charge, sync): the files are not "old" just because they were made.
  */
 export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = []): string {
+  const { teeth: _teeth, ...inFiles } = c.journey ?? { v: 1 as const };
+  void _teeth;
+  const journeyInFiles = c.journey && !isEmptyJourney(inFiles as CaseJourney) ? inFiles : undefined;
   const content = {
     patient: c.patient,
     doctor: c.doctor,
@@ -121,7 +124,8 @@ export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = []
     references: c.references,
     specialty: c.specialty,
     // Only when the case has one: a case without a journey gets exactly the fingerprint it always had (its old files are not 'old' because of a new field).
-    ...(c.journey && !isEmptyJourney(c.journey) ? { journey: c.journey } : {}),
+    // The teeth of a step are for the patient page only: no file shows them, so choosing them does not make the files 'old'.
+    ...(journeyInFiles ? { journey: journeyInFiles } : {}),
   };
   const pics = photos
     // Not the picture's size or its "pending" flag: finishing the download of a Google Drive photo changes those without being an edit.

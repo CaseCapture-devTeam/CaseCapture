@@ -281,7 +281,7 @@ describe('toothStory', () => {
     expect(story.teeth[2]).toMatchObject({ findings: [], plan: [{ id: 'implant.immediate', root: 'implant', path: { en: 'Implant · immediate placement' } }] });
   });
   it('gives nothing for a case without charts, and names a snapshot-only option', () => {
-    expect(toothStory({ widgets: {} })).toEqual({ system: 'FDI', teeth: [] });
+    expect(toothStory({ widgets: {} })).toEqual({ system: 'FDI', dentition: 'permanent', teeth: [] });
     const made = applyStatus(empty(), ['11'], 'u_abcd1234', true, own);
     expect(toothStory({ widgets: { teeth: made } }).teeth[0].findings[0].path).toEqual({ en: 'Erosion', ar: 'تآكل' });
   });

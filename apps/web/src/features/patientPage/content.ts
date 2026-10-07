@@ -1,7 +1,11 @@
-import { wordingKey } from '@casecapture/shared';
+import { plainToothOption, rootOf, wordingKey } from '@casecapture/shared';
 import type { CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { deriveJourney, fromDateInput, toDateInput, type StageView } from '@/features/cases/journey';
+import { deriveJourney, fromDateInput, stepWhen, toDateInput, type StageView } from '@/features/cases/journey';
+import { toothJourney } from '@/features/cases/toothJourney';
+import { toothName, toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
+import type { StoryEntry } from '@/features/specialties/widgets/teeth/story';
 import { slotKey } from '@/features/templates/identity';
 import { presetAr } from '@/features/export/labels';
 import { currentChipText } from '@/lib/chipAlias';
@@ -21,6 +25,8 @@ import { chipTwin, labelTwin, type PageWording } from './wording';
  *   plan value   `p:<row label>|<chip>`        one value of a plan row
  *   stage title  `t:<stage id>`                `p:<slot>` of a phase, `x:<id>` of an added stage
  *   step         `s:<stage id>|<chip>`         one step of a stage (the same chip in two stages is two lines)
+ *   tooth found  `tooth:<fdi>:f:<option id>`   what was found on a tooth ("tooth:16:f:caries.deep")
+ *   tooth plan   `tooth:<fdi>:p:<option id>`   what is planned for it ("tooth:16:p:crown.zirconia")
  */
 
 export type PageLang = 'ar' | 'en';
@@ -49,6 +55,34 @@ export interface PagePhoto {
 }
 
 export type PageStepStatus = 'done' | 'now' | 'next';
+
+/** Where a tooth stands on the page: done (every step about it is done), now, or planned. A tooth with nothing to show is not listed at all. */
+export type PageToothState = 'done' | 'now' | 'planned';
+
+/** One tooth of the "Your teeth" section. */
+export interface PageTooth {
+  /** FDI number (how the tooth is stored and linked). */
+  fdi: string;
+  /** The number as the dentist's numbering system writes it ("16", "3", "UR6"). */
+  label: string;
+  /** The tooth's name in the page language ("Upper right first molar"). */
+  name: string;
+  state: PageToothState;
+  /** What was found on it. */
+  found: PageLine[];
+  /** What is planned for it. */
+  plan: PageLine[];
+  /** The steps of the journey about this tooth, in journey order, with the words the step has on the page. */
+  steps: Array<{ text: string; status: PageStepStatus }>;
+  /** The ticked photos of those steps. */
+  photos: PagePhoto[];
+}
+
+export interface PageTeeth {
+  system: NumberingSystem;
+  dentition: Dentition;
+  items: PageTooth[];
+}
 
 export interface PageStep extends PageLine {
   status: PageStepStatus;
@@ -79,6 +113,8 @@ export interface PageContent {
   found: PageLine[];
   plan: PagePlanGroup[];
   stages: PageStage[];
+  /** The "Your teeth" section: only the teeth a step or the plan chart is about. Absent when there are none (or the dentist switched it off). */
+  teeth?: PageTeeth;
   progress: { done: number; total: number; percent: number };
   milestone: Milestone | null;
   /** The next visit written in the page language ("Tuesday 14 October 2026"), or null. */
@@ -94,6 +130,8 @@ export interface ContentOptions {
   showName: boolean;
   /** The dentist's own wording, by line key. */
   say: Readonly<Record<string, string>>;
+  /** `false` = the dentist switched "Show the teeth chart" off. Anything else: the section shows whenever there are teeth to show. */
+  teeth?: false;
   /** Every photo of the case (to tell which chosen one is the "before" and the "after"). */
   photos: readonly PhotoMeta[];
   clinic: string;
@@ -203,6 +241,62 @@ function stageTitle(c: CaseRecord, s: StageView, n: number, lang: PageLang, word
   return titleOf(key, s.title, 'stage', s.specialty, lang, wording, say, standIn);
 }
 
+const BRANCH_SEP = ' · ';
+
+/**
+ * One option on a tooth as a line of the page. The words: the dentist's own (`say`), else the friendly line of the option's ROOT with the branch's own
+ * words after it ("Removing the tooth · surgical · with cyst"), else (an option the dentist made, with no friendly line) its path as named.
+ */
+function toothOptionLine(side: 'findings' | 'plan', fdi: string, e: StoryEntry, lang: PageLang, say: Readonly<Record<string, string>>): PageLine {
+  const key = `tooth:${fdi}:${side === 'findings' ? 'f' : 'p'}:${e.id}`;
+  const path = e.path[lang] || e.path.en;
+  const twin = plainToothOption(side, rootOf(e.id), lang);
+  const branch = path.split(BRANCH_SEP).slice(1).join(BRANCH_SEP);
+  let auto = twin ? (branch ? `${twin}${BRANCH_SEP}${branch}` : twin) : path;
+  // The dentist's short note on an "Other" option is the only thing that says what it is.
+  if (e.note) auto = `${twin ?? path}: ${e.note}`;
+  const own = ownOf(key, say);
+  if (own) return { key, text: own, source: 'edited', auto };
+  return { key, text: auto, source: twin ? 'plain' : 'typed', auto };
+}
+
+/**
+ * "Your teeth": the teeth that a step of the journey or the planned-treatment chart is about, each with what was found, what is planned and the steps
+ * about it. A tooth with only a finding is not listed (findings alone say nothing about what happens to the tooth), but a listed tooth shows its findings.
+ */
+function teethOf(c: CaseRecord, view: ReturnType<typeof deriveJourney>, stages: readonly PageStage[], lang: PageLang, say: Readonly<Record<string, string>>, chosen: ReadonlySet<string>): PageTeeth | undefined {
+  const tj = toothJourney(c, view, treeFor(c));
+  const pageSteps = new Map(stages.flatMap((s) => s.steps.map((x) => [x.key, x] as const)));
+  const items: PageTooth[] = [];
+  for (const t of tj.teeth) {
+    const steps = t.steps.flatMap((st) => {
+      const shown = pageSteps.get(`s:${st.stageId}|${st.stepKey}`);
+      return shown ? [{ text: shown.text, status: shown.status }] : [];
+    });
+    if (!steps.length && !t.plan.length) continue;
+    const seen = new Set<string>();
+    const photos: PagePhoto[] = [];
+    for (const st of t.steps) {
+      for (const x of st.photos) {
+        if (!chosen.has(x.id) || seen.has(x.id)) continue;
+        seen.add(x.id);
+        photos.push({ id: x.id, role: x.role === 'during' ? 'other' : x.role });
+      }
+    }
+    items.push({
+      fdi: t.fdi,
+      label: toothText(t.fdi, tj.system),
+      name: toothName(t.fdi, lang),
+      state: t.state === 'none' ? 'planned' : t.state,
+      found: t.findings.map((e) => toothOptionLine('findings', t.fdi, e, lang, say)),
+      plan: t.plan.map((e) => toothOptionLine('plan', t.fdi, e, lang, say)),
+      steps,
+      photos,
+    });
+  }
+  return items.length ? { system: tj.system, dentition: tj.dentition, items } : undefined;
+}
+
 export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWording | null, opts: ContentOptions): PageContent {
   const { lang, say } = opts;
   const known = new Set(opts.photos.map((p) => p.id));
@@ -249,15 +343,11 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
   const onSteps = new Set<string>();
   for (const s of view.stages) {
     if (s.state === 'empty') continue;
-    let nowGiven = false;
+    const when = stepWhen(s);
     const steps: PageStep[] = [];
-    for (const st of s.steps) {
-      if (st.status === 'skipped') continue;
-      let status: PageStepStatus = 'done';
-      if (st.status === 'planned') {
-        status = s.state === 'current' && !nowGiven ? 'now' : 'next';
-        if (status === 'now') nowGiven = true;
-      }
+    for (const [i, st] of s.steps.entries()) {
+      const status: PageStepStatus | null = when[i]!;
+      if (!status) continue;
       // A step is looked up in the wording of the specialty of ITS stage (an endodontic stage added to a periodontal case).
       const shown: PagePhoto[] = st.photos.filter((x) => chosen.has(x.id)).map((x) => ({ id: x.id, role: x.role === 'during' ? ('other' as const) : x.role }));
       shown.forEach((x) => onSteps.add(x.id));
@@ -266,6 +356,8 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
     if (!steps.length) continue;
     stages.push({ id: s.id, title: stageTitle(c, s, stages.length + 1, lang, wording, say, opts.specialtyName), owner: s.owner, state: s.state, steps });
   }
+
+  const teeth = opts.teeth === false ? undefined : teethOf(c, view, stages, lang, say, chosen);
 
   const all = stages.flatMap((s) => s.steps);
   const done = all.filter((x) => x.status === 'done').length;
@@ -288,6 +380,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
     found,
     plan,
     stages,
+    ...(teeth ? { teeth } : {}),
     progress: { done, total, percent: total ? Math.round((done / total) * 100) : 0 },
     milestone: milestoneOf(done, total),
     nextVisit: visit,
@@ -307,7 +400,7 @@ export function hashOfContent(content: PageContent): string {
 
 /** Every line of the page that the dentist can reword, in reading order (the dialog's "What the patient will read"). */
 export interface PreviewGroup {
-  id: 'found' | 'plan' | 'journey';
+  id: 'found' | 'plan' | 'teeth' | 'journey';
   lines: PageLine[];
 }
 
@@ -316,6 +409,7 @@ export function previewLines(content: PageContent): PreviewGroup[] {
   const groups: PreviewGroup[] = [
     { id: 'found', lines: content.found },
     { id: 'plan', lines: content.plan.flatMap((g) => [g.title, ...g.lines]) },
+    { id: 'teeth', lines: (content.teeth?.items ?? []).flatMap((t) => [...t.found, ...t.plan]) },
     { id: 'journey', lines: journey },
   ];
   return groups.filter((g) => g.lines.length > 0);
@@ -331,6 +425,7 @@ export function withPhotos(content: PageContent, keep: ReadonlySet<string>): Pag
   return {
     ...content,
     photos: content.photos.filter((p) => keep.has(p.id)),
+    ...(content.teeth ? { teeth: { ...content.teeth, items: content.teeth.items.map((t) => ({ ...t, photos: t.photos.filter((p) => keep.has(p.id)) })) } } : {}),
     stages: content.stages.map((s) => ({
       ...s,
       steps: s.steps.map((x) => {
