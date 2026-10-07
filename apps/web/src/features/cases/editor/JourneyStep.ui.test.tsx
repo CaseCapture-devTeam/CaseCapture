@@ -464,19 +464,19 @@ describe('stages from other specialties', () => {
     };
     const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
     await openMenu();
-    expect(items().map((i) => i.textContent)).toEqual(['Move up', 'Move down', 'Remove stage']);
-    expect(items()[1]!.getAttribute('aria-disabled')).toBe('true'); // last: cannot go down
-    await tap(items()[0]);
+    expect(items().map((i) => i.textContent)).toEqual(['Rename', 'Move up', 'Move down', 'Remove stage']);
+    expect(items()[2]!.getAttribute('aria-disabled')).toBe('true'); // last: cannot go down
+    await tap(items()[1]);
     await settle();
     expect(store().journey!.order).toEqual(['p:0', 'p:1', id, 'p:2']);
     expect([...host!.querySelectorAll('[data-stage]')].map((e) => e.getAttribute('data-stage'))).toEqual(['p:0', 'p:1', id, 'p:2']);
   });
 
-  it('is removed after a question, with its steps and status; the phases have no remove', async () => {
+  it('is removed after a question, with its steps and status; the phases have no remove (only Rename)', async () => {
     await show();
     await addImplant();
     const id = store().journey!.added![0]!.id;
-    expect(stageEl('p:0').querySelector('button[aria-label="Stage options"]')).toBeNull();
+    expect(stageEl('p:0').querySelector('button[aria-label="Stage options"]')).not.toBeNull(); // a phase has a menu too, with Rename only
     const trigger = stageEl(id).querySelector<HTMLElement>('button[aria-label="Stage options"]')!;
     await act(async () => void trigger.dispatchEvent(new MouseEvent('pointerdown', { button: 0, ctrlKey: false, bubbles: true })));
     await tap([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === 'Remove stage'));
