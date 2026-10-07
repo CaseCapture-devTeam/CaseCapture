@@ -56,7 +56,6 @@ const PatientViewPage = lazy(() => import('./features/patientPage/PatientViewPag
 // Team cases (hidden behind the owner's `teams` switch, off by default): their own chunks, fetched only when one of these screens is opened.
 const SharedWithMe = lazy(() => import('./features/team/SharedWithMe'));
 const SharedCaseView = lazy(() => import('./features/team/SharedCaseView'));
-const GoogleShareTest = lazy(() => import('./features/team/GoogleShareTest'));
 // What a colleague without an account sees first (`/j/<invite>`): public, outside the signed-in app.
 const TeaserPage = lazy(() => import('./features/team/TeaserPage'));
 const SubscriptionPage = lazy(() => import('./features/subscription/SubscriptionPage'));
@@ -187,8 +186,6 @@ function routes(): RouteObject[] {
           { path: '/cases/:id/:step?', element: page(<Editor />) },
           // The old address (LEGACY_TEMPLATES_ROUTE) keeps working, query string included. It is more specific than `/settings/:tab?`, so it wins.
           { path: '/settings/templates', element: <LegacyTemplatesRedirect /> },
-          // The Google sharing test (Settings > Data, team switch on): more specific than `/settings/:tab?`, so it wins.
-          { path: '/settings/team-test', element: <TeamRoute>{page(<GoogleShareTest />)}</TeamRoute> },
           { path: '/settings/:tab?', element: page(<SettingsPage />) },
           { path: '/export-check', element: page(<ExportCheckPage />) },
           { path: '/subscription', element: page(<SubscriptionPage />) },

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getSpecialty } from '@/app/stores';
 import { stepsFor } from '@/features/cases/editor/steps';
 import {
-  EDITOR_STEP_ORDER, SCENE_COUNT, SCENE_MS, SCENE_STEPS, SEEN_STORY_VERSION_KEY, STORY_VERSION, STORY_VERSION_FIRST_SCENE, WHATS_NEW_SCENE, afterScene, sceneLabel, autoShowDecision, parseLoop, parseScene, stepForKey, stepForSwipe, stepIndex, whatsNewDecision, whatsNewSceneFor,
+  EDITOR_STEP_ORDER, SCENE_COUNT, SCENE_MS, SCENE_STEPS, SEEN_STORY_VERSION_KEY, STORY_VERSION, STORY_VERSION_FIRST_SCENE, WHATS_NEW_SCENE, afterScene, sceneLabel, autoShowDecision, parseLoop, parseScene, stepForKey, stepForSwipe, stepIndex, whatsNewDecision, whatsNewSceneFor, newestSceneFor, sceneCountFor, storyVersionFor,
 } from './logic';
 
 describe('deep links', () => {
@@ -16,7 +16,12 @@ describe('deep links', () => {
     expect(parseScene('17')).toBe(16);
     expect(parseScene('18')).toBe(17);
     expect(parseScene('21')).toBe(20);
-    for (const bad of [null, undefined, '', '0', '22', '99', '-1', '2.5', 'x']) expect(parseScene(bad)).toBe(0);
+    expect(parseScene('22')).toBe(21);
+    for (const bad of [null, undefined, '', '0', '23', '99', '-1', '2.5', 'x']) expect(parseScene(bad)).toBe(0);
+    // Without Team cases the story has 21 scenes: ?scene=22 is not there and starts at the first.
+    expect(parseScene('21', 21)).toBe(20);
+    expect(parseScene('22', 21)).toBe(0);
+    expect(parseScene('22', 22)).toBe(21);
   });
 
   it('?loop=1 switches the recording mode on, nothing else does', () => {
@@ -112,22 +117,22 @@ describe('when the story opens by itself', () => {
   });
 });
 
-describe('the twenty-one scenes follow the editor steps, then the app around the editor', () => {
+describe('the twenty-two scenes follow the editor steps, then the app around the editor', () => {
   /**
    * The owner's order: Clinical records comes BEFORE Key findings. apps/web/src/features/cases/editor/steps.ts is being changed to
    * match on another branch, so this is written out here and not read from the editor's array.
    */
   const EXPECTED = ['photos', 'patient', 'clinical', 'findings', 'problem', 'plan', 'justify', 'steps', 'export'];
 
-  it('has twenty-one scenes, about 67 seconds in all', () => {
-    expect(SCENE_COUNT).toBe(21);
+  it('has twenty-two scenes in the full story (twenty-one without Team cases), about 70 seconds in all', () => {
+    expect(SCENE_COUNT).toBe(22);
     expect(SCENE_STEPS).toHaveLength(SCENE_COUNT);
-    expect(SCENE_COUNT * SCENE_MS).toBeLessThan(70_000);
+    expect(SCENE_COUNT * SCENE_MS).toBeLessThan(72_000);
   });
 
-  it('shows the editor steps in the editor order (notes has no scene; plan and justification share one; scenes 9 to 21 have no editor step)', () => {
+  it('shows the editor steps in the editor order (notes has no scene; plan and justification share one; scenes 9 to 22 have no editor step)', () => {
     expect(SCENE_STEPS.flat()).toEqual(EXPECTED);
-    expect(SCENE_STEPS.map((ids) => ids.length)).toEqual([1, 1, 1, 1, 1, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(SCENE_STEPS.map((ids) => ids.length)).toEqual([1, 1, 1, 1, 1, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     // The numbers the labels use are the editor's own numbers in that order.
     expect(EDITOR_STEP_ORDER).toEqual(['photos', 'patient', 'clinical', 'findings', 'problem', 'plan', 'justify', 'steps', 'notes', 'export']);
   });
@@ -163,21 +168,50 @@ describe('the twenty-one scenes follow the editor steps, then the app around the
       'Tooth chart',
       'Specialists',
       'Your own templates',
+      'Team cases',
     ]);
     await i18n.changeLanguage('ar');
     expect(labels(i18n.t.bind(i18n))[2]).toBe('الخطوة 3 · السجلات السريرية');
-    expect(labels(i18n.t.bind(i18n)).slice(8)).toEqual(['بعد التصدير', 'المشاركة', 'على كل جهاز', 'قوالبك', 'المكافآت', 'رحلة العلاج', 'صفحة المريض', 'حسابك', 'التحديثات', 'صور الخطوات', 'مخطط الأسنان', 'الأخصائيون', 'قوالبك الخاصة']);
+    expect(labels(i18n.t.bind(i18n)).slice(8)).toEqual(['بعد التصدير', 'المشاركة', 'على كل جهاز', 'قوالبك', 'المكافآت', 'رحلة العلاج', 'صفحة المريض', 'حسابك', 'التحديثات', 'صور الخطوات', 'مخطط الأسنان', 'الأخصائيون', 'قوالبك الخاصة', 'الحالات المشتركة']);
     await i18n.changeLanguage('en');
+  });
+});
+
+describe('the story as the owner’s Team cases switch shapes it', () => {
+  const off = { teams: false };
+  const on = { teams: true };
+
+  it('switch OFF: 21 scenes, version 4, the newest scene is 18 (exactly the story as it was before)', () => {
+    expect(sceneCountFor(off)).toBe(21);
+    expect(storyVersionFor(off)).toBe(4);
+    expect(newestSceneFor(off)).toBe(18);
+  });
+  it('switch ON: 22 scenes, version 5, the newest scene is 22 (the constants of the full story)', () => {
+    expect(sceneCountFor(on)).toBe(SCENE_COUNT);
+    expect(storyVersionFor(on)).toBe(STORY_VERSION);
+    expect(newestSceneFor(on)).toBe(WHATS_NEW_SCENE);
+  });
+  it('the chip for version 5 is only for a switch that is ON: a dentist who saw version 4 sees it, pointing at scene 22', () => {
+    const seen4 = { settingsLoaded: true, onboarded: true, caseCount: 3, seenVersion: 4 };
+    expect(whatsNewDecision(seen4, storyVersionFor(off))).toBe(false);
+    expect(whatsNewDecision(seen4, storyVersionFor(on))).toBe(true);
+    expect(whatsNewSceneFor(4, storyVersionFor(on))).toBe(22);
+  });
+  it('the switch OFF never points at scene 22, whoever is asking, and a dentist who saw version 5 and loses the switch sees no chip', () => {
+    for (const seen of [0, 1, 2, 3, 4, 5, 6]) expect(whatsNewSceneFor(seen, storyVersionFor(off)), `seen ${seen}`).toBeLessThanOrEqual(21);
+    expect(whatsNewSceneFor(3, storyVersionFor(off))).toBe(18);
+    expect(whatsNewSceneFor(4, storyVersionFor(off))).toBe(18);
+    expect(whatsNewDecision({ settingsLoaded: true, onboarded: true, caseCount: 3, seenVersion: 5 }, storyVersionFor(off))).toBe(false);
   });
 });
 
 describe('the one-time "See what’s new" chip', () => {
   const base = { settingsLoaded: true, onboarded: true, caseCount: 3, seenVersion: 1 };
 
-  it('this is story version 4, which starts at scene 18 (version 3 started at 14, version 2 at 10), remembered under one device-only key', () => {
-    expect(STORY_VERSION).toBe(4);
-    expect(WHATS_NEW_SCENE).toBe(18);
-    expect(STORY_VERSION_FIRST_SCENE).toEqual({ 2: 10, 3: 14, 4: 18 });
+  it('the full story is version 5, which starts at scene 22 (version 4 started at 18, 3 at 14, 2 at 10), remembered under one device-only key', () => {
+    expect(STORY_VERSION).toBe(5);
+    expect(WHATS_NEW_SCENE).toBe(22);
+    expect(STORY_VERSION_FIRST_SCENE).toEqual({ 2: 10, 3: 14, 4: 18, 5: 22 });
     // The newest version's first scene is a real scene, and every earlier version's start comes before it.
     expect(WHATS_NEW_SCENE).toBe(STORY_VERSION_FIRST_SCENE[STORY_VERSION]);
     expect(WHATS_NEW_SCENE).toBeLessThanOrEqual(SCENE_COUNT);
@@ -187,18 +221,19 @@ describe('the one-time "See what’s new" chip', () => {
     expect(whatsNewDecision(base)).toBe(true);
     expect(whatsNewDecision({ ...base, seenVersion: 0 })).toBe(true);
   });
-  it('shows for a dentist who saw version 0, 1, 2 or 3, and not for one who saw version 4', () => {
-    for (const seenVersion of [0, 1, 2, 3]) expect(whatsNewDecision({ ...base, seenVersion }), `seen ${seenVersion}`).toBe(true);
-    expect(whatsNewDecision({ ...base, seenVersion: 4 })).toBe(false);
+  it('shows for a dentist who saw version 0 to 4, and not for one who saw version 5 (the full story)', () => {
+    for (const seenVersion of [0, 1, 2, 3, 4]) expect(whatsNewDecision({ ...base, seenVersion }), `seen ${seenVersion}`).toBe(true);
+    expect(whatsNewDecision({ ...base, seenVersion: 5 })).toBe(false);
   });
-  it('opens at the first scene the dentist has not seen: 18 after version 3, 14 after version 2, 10 after version 1 (or no note), 18 once up to date', () => {
+  it('opens at the first scene the dentist has not seen: 22 after version 4, 18 after version 3, 14 after version 2, 10 after version 1 (or no note), 22 once up to date', () => {
+    expect(whatsNewSceneFor(4)).toBe(22);
     expect(whatsNewSceneFor(3)).toBe(18);
     expect(whatsNewSceneFor(2)).toBe(14);
     expect(whatsNewSceneFor(1)).toBe(10);
     expect(whatsNewSceneFor(0)).toBe(10);
     expect(whatsNewSceneFor(null)).toBe(10);
     expect(whatsNewSceneFor(undefined)).toBe(10);
-    expect(whatsNewSceneFor(4)).toBe(WHATS_NEW_SCENE);
+    expect(whatsNewSceneFor(5)).toBe(WHATS_NEW_SCENE);
   });
   it('is hidden once this version (or a newer one) has been seen', () => {
     expect(whatsNewDecision({ ...base, seenVersion: STORY_VERSION })).toBe(false);

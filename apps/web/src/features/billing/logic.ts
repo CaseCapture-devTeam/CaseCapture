@@ -5,6 +5,7 @@ import {
   REFERRAL_TRIGGERS,
   TEAM_CASE_ID_RE,
   TEAM_CASE_WALLET_CYCLE,
+  TEAM_ENTRY_KINDS,
   isStaffRole,
   normalizePhone,
   yearlyPoolCases,
@@ -20,10 +21,12 @@ import {
   type ReferralTrigger,
   type StaffRole,
   type SubscriptionResponse,
+  type TeamEntryKind,
   type WalletLedgerEntryDto,
   type WalletPageEntryDto,
   type WalletResponse,
 } from '@casecapture/shared';
+import { SHARED_ROUTE, sharedCaseRoute } from '@/features/team/links';
 
 /** Pure helpers behind the plan, checkout and notification screens (no React, no network) so they are easy to test. */
 
@@ -433,6 +436,8 @@ export function packLabel(p: Pick<PackDto, 'name' | 'cases'>, lang: string): str
 
 const asTrigger = (v: unknown): ReferralTrigger => ((REFERRAL_TRIGGERS as readonly unknown[]).includes(v) ? (v as ReferralTrigger) : 'first_export');
 
+export type SharedNoticeType = 'shared_joined' | 'shared_activity' | 'shared_removed' | 'shared_invited';
+
 export type NoticeView =
   | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null; renewedEarly: boolean; monthlyCases: number | null; poolCases: number | null; startsWhenUsedUp: boolean; startedBecause: 'cases_used_up' | null; paidAt: string | null }
   | { kind: 'pack_added'; cases: number }
@@ -444,8 +449,12 @@ export type NoticeView =
   | { kind: 'referral_reward'; role: 'inviter' | 'invitee'; credits: number; amount: number; trigger: ReferralTrigger }
   | { kind: 'team_promoted'; role: StaffRole | null }
   | { kind: 'stage_specialist'; fromName: string; stageTitle: string }
-  /** A team case notice (joined / activity / removed / invited). STUB: one neutral view for all four; the team screens branch words each one properly. `teamCaseId` is '' when it is missing or malformed. */
-  | { kind: 'shared'; type: 'shared_joined' | 'shared_activity' | 'shared_removed' | 'shared_invited'; teamCaseId: string; fromName: string }
+  /**
+   * A team case notice (joined / activity / removed / invited): one view, worded and linked by `type`. Only an id, a name and an entry kind (one of five words)
+   * ever travel: never a patient or a case title. `teamCaseId` is '' when it is missing or malformed; `entry` is the kind of a `shared_activity` notice (null
+   * when missing or unknown, and always null on the other three).
+   */
+  | { kind: 'shared'; type: SharedNoticeType; teamCaseId: string; fromName: string; entry: TeamEntryKind | null }
   | { kind: 'unknown' };
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
@@ -488,10 +497,25 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
     case 'shared_removed':
     case 'shared_invited':
       // Only an id and a name travel (never a patient or a case title). Checked again here, whatever arrives.
-      return { kind: 'shared', type: n.type, teamCaseId: TEAM_CASE_ID_RE.test(String(d.teamCaseId)) ? String(d.teamCaseId) : '', fromName: (str(d.fromName) ?? '').slice(0, 120) };
+      return {
+        kind: 'shared',
+        type: n.type,
+        teamCaseId: TEAM_CASE_ID_RE.test(String(d.teamCaseId)) ? String(d.teamCaseId) : '',
+        fromName: (str(d.fromName) ?? '').trim().slice(0, 120),
+        entry: n.type === 'shared_activity' && (TEAM_ENTRY_KINDS as readonly unknown[]).includes(d.kind) ? (d.kind as TeamEntryKind) : null,
+      };
     default:
       return { kind: 'unknown' };
   }
+}
+
+/**
+ * Where a team case notice leads. An invitation goes to the shared list (the link they were sent is what opens it), and so does a notice that the case is no
+ * longer available (there is nothing left to open); joined / activity go to the case itself, or to the list when the id is missing or malformed.
+ */
+export function sharedNoticeLink(v: { type: SharedNoticeType; teamCaseId: string }): string {
+  if (v.type === 'shared_invited' || v.type === 'shared_removed') return SHARED_ROUTE;
+  return TEAM_CASE_ID_RE.test(v.teamCaseId) ? sharedCaseRoute(v.teamCaseId) : SHARED_ROUTE;
 }
 
 /** Notifications that change what the dentist can do: the licence card must be refreshed when one arrives. */

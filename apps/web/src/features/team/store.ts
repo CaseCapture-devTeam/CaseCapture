@@ -1,12 +1,10 @@
 /**
- * SAMPLE ONLY. Nothing here leaves the device.
+ * The team store contract (`TeamStore`) and the SAMPLE store.
  *
- * This is the only team store that exists today: it serves two made-up shared cases so every team screen can be built and tried before the
- * real storage is decided (the lead's own Google Drive, pending the two-account test on Settings > Data). Once that test is done, a Drive-backed
- * `TeamStore` replaces `SampleTeamStore` and nothing else in the team feature has to change: the screens only know the `TeamStore` interface.
- *
- * What the viewer does in the sample (a tick, a comment, a suggestion, a decision) is kept in memory and on this device, in the per-user `kv`
- * table under `team.sample.<id>`. The `team.` start keeps those rows out of every backup (`isDeviceOnlyKey`).
+ * `TeamStore` is the only thing the team screens know. The real one is `ServerTeamStore` (`serverStore.ts`, the locked copy on our server); the sample store
+ * below is made-up data that tests plug in (`setTeamStore`): two invented shared cases, with what the viewer does (a tick, a comment, a suggestion, a
+ * decision) kept in memory and on this device, in the per-user `kv` table under `team.sample.<id>`. The `team.` start keeps those rows out of every backup
+ * (`isDeviceOnlyKey`). Nothing here leaves the device, and no real screen ever shows it.
  */
 
 import { getSpecialty } from '@/app/stores';
@@ -35,6 +33,8 @@ export interface SharedPhoto {
   stepKey?: string;
   role?: 'before' | 'during' | 'after';
   cover?: boolean;
+  /** A colleague's picture the lead's device has not taken into the shared copy yet (it shows at once, from the server). */
+  waiting?: true;
 }
 
 /** A shared case as a store hands it over: the lead's case body, the team, and every member's own journal. */
@@ -117,6 +117,8 @@ export interface Invite {
   url: string;
   /** False while there is nowhere to keep the case: the link is shown but does nothing. */
   ready: boolean;
+  /** What the link gives. */
+  role?: 'viewer' | 'contributor';
   /** ms epoch the link stops working. */
   expiresAt?: number;
   forUser?: { userId: string; name: string };
@@ -177,12 +179,18 @@ export interface TeamStore {
   listMembers(caseId: string): Promise<TeamMember[]>;
   /** The lead takes a colleague off the case. */
   revoke(caseId: string, userId: string): Promise<void>;
+  /** The lead's device looks for news now (the shared copy and what colleagues did): the dialog's "Update now". The default engine is used when a store has none. */
+  syncNow?(caseId: string): Promise<void>;
+  /** The lead changes what a colleague may do (`stageIds` replaces the stages they own; a viewer owns none). */
+  updateMember(caseId: string, userId: string, change: { role?: 'viewer' | 'contributor'; stageIds?: string[] }): Promise<void>;
   /** A member leaves a case. */
   leave(id: string): Promise<void>;
   /** The full shared picture: downloads, decrypts and caches it. */
   photo(id: string, photoId: string): Promise<Blob>;
   /** A contributor adds a picture to one of their stages. */
   addPhoto(id: string, input: { stageId: string; stepKey?: string; role: 'before' | 'during' | 'after'; file: Blob }): Promise<void>;
+  /** Accept the invitation the teaser page just kept (a signed-in visitor's "Open the case"). The default accept step is used when a store has none. */
+  acceptStashed?(): Promise<import('./invite/acceptCore').AcceptOutcome>;
   /** What the teaser page shows, or null for an unknown invite. With the link's key it also returns what the teaser says (decrypted in this browser). */
   previewInvite(inviteId: string, key?: string): Promise<InvitePreview | null>;
 }
@@ -392,6 +400,8 @@ export class SampleTeamStore implements TeamStore {
     ];
     return demo.filter((m) => !removed.includes(m.userId));
   }
+
+  async updateMember(_caseId: string, _userId: string, _change: { role?: 'viewer' | 'contributor'; stageIds?: string[] }): Promise<void> {}
 
   async revoke(caseId: string, userId: string): Promise<void> {
     await this.load();

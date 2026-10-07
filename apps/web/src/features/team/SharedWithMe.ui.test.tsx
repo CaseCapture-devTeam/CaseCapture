@@ -2,11 +2,16 @@ import { act } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { SharedCaseSummary } from './store';
-import { harness, plugSampleStore, resetTeamTest, setLanguage, setTeams, wrapStore } from './testKit';
+import { openUserDb } from '@/storage/db';
+import { makeEntry } from './journal';
+import type { World } from './teamHarness';
+import { sharedWorld } from './uiWorld';
+import { flush, harness, plugSampleStore, resetTeamTest, setLanguage, setTeams, wrapStore } from './testKit';
 import { setTeamStore } from './useTeam';
 import SharedWithMe from './SharedWithMe';
 
 const h = harness();
+let w: World | null = null;
 const page = (
   <Routes>
     <Route path="/cases/shared" element={<SharedWithMe />} />
@@ -26,6 +31,8 @@ beforeEach(async () => {
 afterEach(async () => {
   await h.unmount();
   resetTeamTest();
+  await w?.cleanup();
+  w = null;
   await setLanguage('en');
 });
 
@@ -70,7 +77,7 @@ describe('Shared with me', () => {
     fail = false;
     await h.click(h.btn('Try again'));
     await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
-    expect(h.body()).toContain('Nothing shared with you yet');
+    expect(h.body()).toContain('Nothing shared yet');
   });
 
   it('shows the loading state while the list is on its way', async () => {
@@ -82,8 +89,8 @@ describe('Shared with me', () => {
   it('has an empty state', async () => {
     setTeamStore(wrapStore(plugSampleStore().store, { listShared: async () => [] }));
     await h.mount(page, '/cases/shared');
-    expect(h.body()).toContain('Nothing shared with you yet');
-    expect(h.body()).toContain('When a colleague invites you to follow a case, it appears here.');
+    expect(h.body()).toContain('Nothing shared yet');
+    expect(h.body()).toContain('When a colleague invites you to follow a case with a link, it appears here.');
   });
 
   it('reads in Arabic, right to left, with Arabic titles and the sample badge', async () => {
@@ -103,6 +110,81 @@ describe('Shared with me', () => {
     await h.mount(page, '/cases/shared');
     const html = h.q('[data-shared-case="sample-1"]')!.outerHTML;
     expect(html).not.toMatch(/\b(ml|mr|pl|pr|left|right)-\d/);
+  });
+});
+
+describe('Shared with me: real cases', () => {
+  it('shows a real card (no sample wording), the unread count, and what is waiting', async () => {
+    const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'] });
+    w = world.w;
+    await world.w.as(world.lead, async () => {
+      await world.lead.store.append(world.teamCaseId, makeEntry({ userId: world.lead.userId, name: world.lead.name }, { type: 'comment', stageId: 'p:0', text: 'hello' }));
+    });
+    await openUserDb(world.col.dbId);
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    expect(h.q('[data-team-preview]')).toBeNull();
+    const card = h.q(`[data-shared-case="${world.teamCaseId}"]`)!;
+    expect(card.textContent).toContain('Led by Dr. Lead');
+    expect(card.textContent).toContain('Can edit');
+    expect(card.textContent).toContain('Endodontics');
+    expect(card.textContent).toContain('1 new');
+    expect(card.textContent).toContain('1 comment');
+    expect(card.textContent).not.toMatch(/sample|demo/i);
+    expect(card.querySelector('a')!.getAttribute('href')).toBe(`/cases/shared/${world.teamCaseId}`);
+  });
+
+  it('says when the case ends, once the end is within 30 days', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    const dto = world.w.server.peek(world.teamCaseId)!.case;
+    world.w.server.clock = Date.now();
+    dto.activeAt = world.w.server.clock - 160 * 86_400_000;
+    await openUserDb(world.col.dbId);
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    expect(h.q(`[data-shared-case="${world.teamCaseId}"] [data-ends]`)!.textContent).toMatch(/^Ends /);
+  });
+
+  it('shows a LOCKED card for a case this device has no key for, with how to unlock it, and it is not a link', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await openUserDb(world.col.dbId);
+    const { dropAllTeam } = await import('./cache');
+    await dropAllTeam();
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    const card = h.q(`[data-shared-case="${world.teamCaseId}"]`)!;
+    expect(card.hasAttribute('data-locked')).toBe(true);
+    expect(card.textContent).toContain('A case from Dr. Lead');
+    expect(card.textContent).toContain('Open your invite link on this device to unlock this case.');
+    expect(card.textContent).toContain('Locked on this device');
+    expect(card.querySelector('a')).toBeNull();
+  });
+
+  it('a case the colleague was removed from disappears from the list', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await world.w.as(world.lead, () => world.lead.store.revoke(world.c.id, world.col.userId));
+    await openUserDb(world.col.dbId);
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    expect(h.all('[data-shared-case]')).toHaveLength(0);
+    expect(h.body()).toContain('Nothing shared yet');
+    expect(h.body()).toContain('Cases you share with colleagues appear here too.');
+  });
+
+  it('reads in Arabic, right to left, with the locked card in Arabic too', async () => {
+    await setLanguage('ar');
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await openUserDb(world.col.dbId);
+    const { dropAllTeam } = await import('./cache');
+    await dropAllTeam();
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    expect(h.q('[data-locked]')!.textContent).toContain('افتح رابط دعوتك على هذا الجهاز');
+    expect(h.body()).not.toMatch(/\{\{|team\./);
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { NotificationDto } from '@casecapture/shared';
 import { changesEntitlement } from './logic';
-import { createNotificationHandler, notificationText } from './notifications';
+import { createNotificationHandler, notificationText, sharedNoticeText } from './notifications';
 
 const n = (id: string, type: NotificationDto['type'], over: Partial<NotificationDto> = {}): NotificationDto => ({
   id,
@@ -169,21 +169,81 @@ describe('the "a colleague named you specialist" notice', () => {
   });
 });
 
-describe('a team case notice (neutral wording until the team screens word each one)', () => {
-  const say = async (lang: 'en' | 'ar', type: 'shared_joined' | 'shared_activity', data: Record<string, unknown>) => {
-    const { default: i18n } = await import('@/i18n');
-    await i18n.changeLanguage(lang);
-    const out = notificationText({ type, data }, i18n.t.bind(i18n) as never, lang);
-    await i18n.changeLanguage('en');
-    return out;
-  };
+describe('a team case notice', () => {
+  const ID = 'AbCd_fGh-JkLmNoP';
+  type SharedType = 'shared_joined' | 'shared_activity' | 'shared_removed' | 'shared_invited';
+  // The wording never goes through i18n: a t that throws proves it.
+  const noT = (() => {
+    throw new Error('the team notices do not use t');
+  }) as never;
+  const say = (lang: 'en' | 'ar', type: SharedType, data: Record<string, unknown>) => notificationText({ type, data }, noT, lang);
 
-  it('reads well with and without a name, in both languages, and shows nothing else from the data', async () => {
-    expect(await say('en', 'shared_joined', { teamCaseId: 'AbCd_fGh-JkLmNoP', fromName: 'Mona Adel' })).toEqual({ title: 'Dr Mona Adel: news on a case you share', body: '' });
-    expect((await say('en', 'shared_activity', {})).title).toBe('News on a case you share');
-    expect((await say('ar', 'shared_activity', { fromName: 'منى' })).title).toBe('د. منى: جديد في حالة مشتركة');
-    expect((await say('ar', 'shared_joined', {})).title).toBe('جديد في حالة مشتركة');
-    expect(JSON.stringify(await say('en', 'shared_joined', { fromName: 'Mona', patient: 'Ahmed Ali' }))).not.toMatch(/Ahmed/);
+  it('words an invitation, in both languages, with and without a name', () => {
+    expect(say('en', 'shared_invited', { teamCaseId: ID, fromName: 'Mona Adel' })).toEqual({ title: 'Dr Mona Adel invited you to a shared case. Open the invite link they sent you.', body: '' });
+    expect(say('en', 'shared_invited', {}).title).toBe('A colleague invited you to a shared case. Open the invite link they sent you.');
+    expect(say('ar', 'shared_invited', { fromName: 'منى' }).title).toBe('د. منى دعاك إلى حالة مشتركة. افتح رابط الدعوة الذي أرسله إليك.');
+    expect(say('ar', 'shared_invited', {}).title).toBe('أحد الزملاء دعاك إلى حالة مشتركة. افتح رابط الدعوة الذي أرسله إليك.');
+  });
+
+  it('words a joined notice', () => {
+    expect(say('en', 'shared_joined', { teamCaseId: ID, fromName: 'Mona' }).title).toBe('Dr Mona joined your shared case.');
+    expect(say('en', 'shared_joined', {}).title).toBe('A colleague joined your shared case.');
+    expect(say('ar', 'shared_joined', { fromName: 'منى' }).title).toBe('د. منى انضم إلى حالتك المشتركة.');
+    expect(say('ar', 'shared_joined', {}).title).toBe('أحد الزملاء انضم إلى حالتك المشتركة.');
+  });
+
+  it('words every kind of activity, and an unknown or missing kind', () => {
+    const en: Record<string, string> = {
+      comment: 'Dr Mona commented on a shared case.',
+      step: 'Dr Mona updated a step on a shared case.',
+      proposal: 'Dr Mona suggested a change on a shared case.',
+      decision: 'Dr Mona answered a suggestion on a shared case.',
+      photo: 'Dr Mona added a photo to a shared case.',
+    };
+    const ar: Record<string, string> = {
+      comment: 'د. منى علّق على حالة مشتركة.',
+      step: 'د. منى حدّث خطوة في حالة مشتركة.',
+      proposal: 'د. منى اقترح تعديلًا في حالة مشتركة.',
+      decision: 'د. منى ردّ على اقتراح في حالة مشتركة.',
+      photo: 'د. منى أضاف صورة إلى حالة مشتركة.',
+    };
+    for (const kind of Object.keys(en)) {
+      expect(say('en', 'shared_activity', { teamCaseId: ID, fromName: 'Mona', kind }).title).toBe(en[kind]);
+      expect(say('ar', 'shared_activity', { teamCaseId: ID, fromName: 'منى', kind }).title).toBe(ar[kind]);
+    }
+    for (const data of [{}, { kind: 'delete' }, { kind: 3 }]) {
+      expect(say('en', 'shared_activity', { fromName: 'Mona', ...data }).title).toBe('Dr Mona was active on a shared case.');
+      expect(say('ar', 'shared_activity', { fromName: 'منى', ...data }).title).toBe('د. منى لديه نشاط في حالة مشتركة.');
+    }
+    expect(say('en', 'shared_activity', { kind: 'photo' }).title).toBe('A colleague added a photo to a shared case.');
+    expect(say('ar', 'shared_activity', { kind: 'comment' }).title).toBe('أحد الزملاء علّق على حالة مشتركة.');
+  });
+
+  it('says only that a case is no longer available, never who did what', () => {
+    expect(say('en', 'shared_removed', { teamCaseId: ID, fromName: 'Mona' }).title).toBe('A shared case is no longer available to you.');
+    expect(say('ar', 'shared_removed', { fromName: 'منى' }).title).toBe('لم تعد إحدى الحالات المشتركة متاحة لك.');
+    expect(say('en', 'shared_removed', {}).title).toBe('A shared case is no longer available to you.');
+  });
+
+  it('does not double the title of a name that already has one', () => {
+    expect(say('en', 'shared_joined', { fromName: 'Dr Mona' }).title).toBe('Dr Mona joined your shared case.');
+    expect(say('ar', 'shared_joined', { fromName: 'د. منى' }).title).toBe('د. منى انضم إلى حالتك المشتركة.');
+    expect(say('en', 'shared_joined', { fromName: '  ' }).title).toBe('A colleague joined your shared case.');
+  });
+
+  it('shows nothing from the data but the name and the kind (no patient, no case title, no id)', () => {
+    const leaky = { teamCaseId: ID, fromName: 'Mona', kind: 'comment', patient: 'Ahmed Ali', caseTitle: 'Root canal', actorId: 'secret-id' };
+    for (const lang of ['en', 'ar'] as const) {
+      for (const type of ['shared_invited', 'shared_joined', 'shared_activity', 'shared_removed'] as const) {
+        const out = JSON.stringify(say(lang, type, leaky));
+        expect(out).not.toMatch(/Ahmed|Root canal|secret-id/);
+        expect(out).not.toContain(ID);
+      }
+    }
+  });
+
+  it('reads English for any language that is not Arabic', () => {
+    expect(sharedNoticeText({ type: 'shared_joined', fromName: 'Mona', entry: null }, 'fr')).toBe('Dr Mona joined your shared case.');
   });
 });
 

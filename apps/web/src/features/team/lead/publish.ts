@@ -5,6 +5,7 @@ import { defaultPhotoIds, selectablePhotos } from '@/features/patientPage/photos
 import type { Specialty } from '@/features/specialties/catalog';
 import type { TeamApi } from '../api';
 import { blobBytes, sealBytes, sealJson } from '../crypto';
+import { reportUpload } from './progress';
 import { bodyHash, opaquePhotoId, toSharedBody, type BodyPhoto, type BodyPhotoInput, type SharedBody } from '../body';
 
 /**
@@ -166,6 +167,14 @@ async function sealPicture(p: PhotoRecord, key: CryptoKey, images: ImageTools): 
 
 /** Build, upload and publish. Throws the API's errors as they are (a 412 means somebody published first: the engine pulls again and retries once). */
 export async function publishBody(deps: PublishDeps, input: PublishInput): Promise<PublishOutcome> {
+  try {
+    return await publishNow(deps, input);
+  } finally {
+    reportUpload(input.c.id, null);
+  }
+}
+
+async function publishNow(deps: PublishDeps, input: PublishInput): Promise<PublishOutcome> {
   const { api, now } = deps;
   const images = deps.images ?? realImageTools;
   const { c, sp, team, cryptoKey: key } = input;
@@ -187,6 +196,8 @@ export async function publishBody(deps: PublishDeps, input: PublishInput): Promi
 
   const inputs: BodyPhotoInput[] = [];
   let uploaded = 0;
+  // The dialog shows "photos 2 of 5" while this runs (counts only).
+  reportUpload(c.id, { done: 0, total: plan.upload.length });
   for (const p of plan.order) {
     const kept = plan.reuse.get(p.id);
     if (kept) {
@@ -198,6 +209,7 @@ export async function publishBody(deps: PublishDeps, input: PublishInput): Promi
     if (!sealed) continue;
     const { id: blobId } = await api.addBlob(input.teamCaseId, sealed.sealed);
     uploaded++;
+    reportUpload(c.id, { done: uploaded, total: plan.upload.length });
     inputs.push({ localId: p.id, blobId, w: sealed.w, h: sealed.h, category: p.category, cover: p.cover, thumb: await images.thumbUrl(p.thumb), sig: signatureOf(p) });
   }
 

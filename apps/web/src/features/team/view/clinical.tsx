@@ -1,0 +1,225 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Flag, ShieldOff } from 'lucide-react';
+import type { CaseRecord } from '@/domain/types';
+import type { Specialty } from '@/features/specialties/catalog';
+import { caseToolIds, ensureCaseTools, readContextFor, toolOf } from '@/features/specialties/widgets/registry';
+import type { WidgetCell, WidgetTable } from '@/features/specialties/widgets/tool';
+import { slotKey } from '@/features/templates/identity';
+import { Card, cx } from '@/ui/primitives';
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <Card as="section" aria-labelledby={id} className="p-4 sm:p-5">
+      <h2 id={id} className="mb-3 text-[15px] font-bold text-ink">
+        {title}
+      </h2>
+      {children}
+    </Card>
+  );
+}
+
+/** The patient's details, only when the lead chose to share them (the shared copy does not even contain them otherwise). */
+export function PatientBlock({ body, show }: { body: CaseRecord; show: boolean }) {
+  const { t } = useTranslation();
+  if (!show)
+    return (
+      <p className="flex items-center gap-2 px-1 text-[13.5px] text-ink-3" data-testid="patient-hidden">
+        <ShieldOff className="size-4 shrink-0" aria-hidden />
+        {t('team.view.patientHidden')}
+      </p>
+    );
+  const p = body.patient;
+  const rows: [string, string][] = [
+    [t('team.view.patientName'), p.name],
+    [t('team.view.patientAge'), p.age],
+    [t('team.view.patientDob'), p.dob],
+    [t('team.view.patientGender'), p.gender],
+    [t('team.view.patientFile'), p.fileNo],
+    [t('team.view.patientComplaint'), p.cc],
+  ].filter((r): r is [string, string] => !!r[1]?.trim());
+  if (!rows.length) return null;
+  return (
+    <Section id="team-patient" title={t('team.view.patientTitle')}>
+      <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2" data-testid="patient-block">
+        {rows.map(([k, v]) => (
+          <div key={k} className="min-w-0">
+            <dt className="text-[12.5px] text-ink-3">{k}</dt>
+            <dd className="break-words text-[14.5px] font-medium text-ink">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
+  );
+}
+
+const cellText = (c: WidgetCell): string => (typeof c === 'string' ? c : c.text);
+
+function ReadTable({ table, caption }: { table: WidgetTable; caption: string }) {
+  return (
+    <div className="scroll-thin overflow-x-auto">
+      <table className="w-full min-w-[20rem] border-collapse text-start text-[13.5px]" dir="auto">
+        <caption className="sr-only">{caption}</caption>
+        {table.head.some(Boolean) && (
+          <thead>
+            <tr>
+              {table.head.map((h, i) => (
+                <th key={i} scope="col" className="border-b border-line px-2 py-1.5 text-start text-[12.5px] font-semibold text-ink-3">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {table.rows.map((r, i) => (
+            <tr key={i} className="border-b border-line/60 last:border-0">
+              {r.map((c, j) => {
+                const flag = typeof c !== 'string' && c.flag;
+                const head = typeof c !== 'string' && c.head;
+                return j === 0 || head ? (
+                  <th key={j} scope="row" className={cx('px-2 py-1.5 text-start font-semibold text-ink', flag && 'text-danger')}>
+                    {cellText(c)}
+                  </th>
+                ) : (
+                  <td key={j} className={cx('px-2 py-1.5 text-ink-2', flag && 'font-semibold text-danger')}>
+                    {cellText(c)}
+                    {flag && <Flag className="ms-1 inline size-3" aria-label="!" />}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+interface ToolView {
+  id: string;
+  name: string;
+  /** Print-safe pictures of the chart (tooth chart, periodontal chart), as data URLs of the drawing. */
+  images: string[];
+  tables: { suffix: string; table: WidgetTable }[];
+}
+
+/**
+ * The clinical tools the lead filled in (tooth charts, ceph, canals ...) as READ-ONLY pictures and tables. This does not use the tools' editors: it uses the
+ * same print-safe drawing and table each tool already makes for the exported slides (`WidgetDef.image` / `toTable` / `pages`), so what a colleague reads is what
+ * the lead's own export would show. A tool that cannot be read is left out, never an error.
+ */
+function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): ToolView[] | null {
+  const [ready, setReady] = useState(false);
+  const key = caseToolIds(body, sp.widgets).join('|');
+  useEffect(() => {
+    let live = true;
+    setReady(false);
+    ensureCaseTools(body, sp.widgets).then(
+      () => live && setReady(true),
+      () => live && setReady(true),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return useMemo(() => {
+    if (!ready) return null;
+    const out: ToolView[] = [];
+    for (const id of caseToolIds(body, sp.widgets)) {
+      const tool = toolOf(id);
+      const data = body.widgets?.[id];
+      if (!tool || !tool.def.isFilled(data)) continue;
+      try {
+        const def = tool.def;
+        const ctx = { c: body, rc: readContextFor(body) } as Parameters<NonNullable<typeof def.toTable>>[1];
+        const imgs = def.images ? Object.values(def.images(data, lang, body)) : def.image ? [def.image(data, lang, body)] : [];
+        const images = imgs.filter((x): x is NonNullable<typeof x> => !!x).map((x) => `data:image/svg+xml;utf8,${encodeURIComponent(x.svg)}`);
+        const tables = def.pages ? def.pages(data, ctx).map((p) => ({ suffix: p.suffix ?? '', table: p.table })) : def.toTable ? [{ suffix: '', table: def.toTable(data, ctx) }] : [];
+        out.push({ id, name: def.name[lang] ?? def.name.en, images, tables });
+      } catch {
+        /* a tool whose data does not read is simply not shown */
+      }
+    }
+    return out;
+  }, [ready, body, sp.widgets, lang]);
+}
+
+/** Key findings, the problem list, the treatment plan and the clinical records: everything the lead wrote, read only. */
+export function ClinicalRead({ body, sp, lang }: { body: CaseRecord; sp: Specialty; lang: 'en' | 'ar' }) {
+  const { t } = useTranslation();
+  const findings = body.findings.filter((f) => f.text.trim());
+  const columns = sp.problem.map((col, i) => ({ label: col.label, tags: body.problem?.[slotKey(col, i)] ?? [] })).filter((c) => c.tags.length > 0);
+  const plan = body.plan.filter((r) => r.values.length > 0);
+  const tools = useToolViews(body, sp, lang);
+  return (
+    <>
+      {findings.length > 0 && (
+        <Section id="team-findings" title={t('team.view.findingsTitle')}>
+          <ul className="flex flex-col gap-1.5" data-testid="findings">
+            {findings.map((f, i) => (
+              <li key={i} className="flex items-start gap-2 text-[14.5px] text-ink">
+                {f.flag && (
+                  <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full bg-danger-soft px-2 py-0.5 text-[11.5px] font-semibold text-danger">
+                    <Flag className="size-3" aria-hidden />
+                    {t('team.view.important')}
+                  </span>
+                )}
+                <span className="min-w-0 break-words">{f.text}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {columns.length > 0 && (
+        <Section id="team-problems" title={sp.titles.problem}>
+          <div className="grid gap-4 sm:grid-cols-2" data-testid="problem-list">
+            {columns.map((c) => (
+              <div key={c.label}>
+                <h3 className="mb-1.5 text-[12.5px] font-semibold text-ink-3">{c.label}</h3>
+                <ul className="flex flex-wrap gap-1.5">
+                  {c.tags.map((tag, i) => (
+                    <li key={i} className={cx('rounded-full px-2.5 py-1 text-[13px]', tag.hl ? 'bg-hl text-hl-text' : 'bg-surface-2 text-ink-2')}>
+                      {tag.text}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+      {plan.length > 0 && (
+        <Section id="team-plan" title={sp.titles.plan}>
+          <dl className="flex flex-col divide-y divide-line" data-testid="treatment-plan">
+            {plan.map((r) => (
+              <div key={r.id} className="grid gap-1 py-2 first:pt-0 last:pb-0 sm:grid-cols-[10rem_1fr] sm:gap-4">
+                <dt className="text-[13px] font-semibold text-ink-3">{r.label}</dt>
+                <dd className="break-words text-[14.5px] text-ink">{r.values.join(', ')}</dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
+      )}
+      {tools && tools.length > 0 && (
+        <Section id="team-clinical" title={t('team.view.clinicalTitle')}>
+          <div className="flex flex-col gap-5" data-testid="clinical-tools">
+            {tools.map((tool) => (
+              <div key={tool.id} data-tool={tool.id} className="flex flex-col gap-2">
+                <h3 className="text-[14px] font-bold text-ink">{tool.name}</h3>
+                {tool.images.map((src, i) => (
+                  // The drawing is an image (never inserted as markup), so nothing in it can run.
+                  <img key={i} src={src} alt={t('team.view.chartPicture', { name: tool.name })} className="max-h-72 w-full rounded-xl border border-line bg-white object-contain p-2" dir="ltr" />
+                ))}
+                {tool.tables.map((tb, i) => (
+                  <ReadTable key={i} table={tb.table} caption={`${tool.name}${tb.suffix ? ` ${tb.suffix}` : ''}`} />
+                ))}
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+    </>
+  );
+}

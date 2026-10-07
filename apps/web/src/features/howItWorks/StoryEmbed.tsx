@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'motion/react';
@@ -5,11 +6,11 @@ import { ChevronRight, Pause, Play } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { useMediaQuery } from '@/lib/hooks';
 import { SCENES, Stage } from './Illustrations';
-import { SCENE_COUNT, SCENE_MS, sceneLabel } from './logic';
+import { SCENE_MS, sceneCountFor, sceneLabel } from './logic';
+import { useStoryFlags } from './storyFlags';
 import { useStoryPlayer } from './useStoryPlayer';
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
-const SEGMENTS = Array.from({ length: SCENE_COUNT }, (_, i) => i);
 
 /**
  * The "How it works" story as a small, always-playing loop for the sign-in and sign-up screens (loaded lazily, so the form never waits).
@@ -21,8 +22,10 @@ const SEGMENTS = Array.from({ length: SCENE_COUNT }, (_, i) => i);
 export default function StoryEmbed({ variant }: { variant: 'panel' | 'strip' }) {
   const { t } = useTranslation();
   const calm = useMediaQuery(REDUCED);
-  const player = useStoryPlayer({ loop: true });
-  const sceneNo = Math.min(player.index, SCENE_COUNT - 1) + 1;
+  const count = sceneCountFor(useStoryFlags());
+  const segments = useMemo(() => Array.from({ length: count }, (_, i) => i), [count]);
+  const player = useStoryPlayer({ loop: true, count });
+  const sceneNo = Math.min(player.index, count - 1) + 1;
   const Scene = SCENES[sceneNo - 1]!;
   const label = sceneLabel(sceneNo - 1, t);
   const title = t(`howItWorks.s${sceneNo}Title`);
@@ -47,7 +50,7 @@ export default function StoryEmbed({ variant }: { variant: 'panel' | 'strip' }) 
 
   const progress = (
     <div aria-hidden="true" className="flex min-w-0 flex-1 gap-[3px]" data-testid="story-embed-progress">
-      {SEGMENTS.map((i) => {
+      {segments.map((i) => {
         const current = i === player.index;
         const done = i < player.index;
         return (
