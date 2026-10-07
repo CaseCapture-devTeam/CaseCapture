@@ -8,12 +8,21 @@ const MIN = 60_000;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 
+/** The case whose page charge pays for the pages these tests create (a proof handle only: see `X-Charge-For`). */
+const PAID_CASE = '7d0f0c1e-5b7a-4b3e-9a55-0a1b2c3d4e5f';
+/** A dentist whose patient page for `PAID_CASE` is already charged (a free first page), so creating a page is allowed. */
+async function dentist(ctx: TestContext, role: 'user' | 'owner' = 'user') {
+  const u = await makeUser(ctx, role);
+  await ctx.db.run(sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, counted_at, kind) values (${'pp-' + u.id}, ${u.id}, ${PAID_CASE}, ${'ev-' + u.id}, 'free_page', 1, 'patient_page')`);
+  return u;
+}
+
 const bytesOf = (n: number, fill = 7): Uint8Array<ArrayBuffer> => new Uint8Array(new ArrayBuffer(n)).fill(fill);
 
 function send(ctx: TestContext, method: 'POST' | 'PUT', path: string, token: string | null, body: Uint8Array | string, contentType: string | null = 'application/octet-stream') {
   return ctx.app.request(path, {
     method,
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(contentType ? { 'Content-Type': contentType } : {}) },
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(contentType ? { 'Content-Type': contentType } : {}), ...(method === 'POST' ? { 'X-Charge-For': PAID_CASE } : {}) },
     body: body as RequestInit['body'],
   });
 }
@@ -37,7 +46,7 @@ const setCap = (ctx: TestContext, value: string) => ctx.db.run(sql`insert into a
 describe('POST /v1/patient-pages', () => {
   it('stores the exact bytes under a random key with the 91-day store expiry and answers the new page', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const bytes = Uint8Array.from({ length: 300 }, (_, i) => (i * 7) % 256);
     const res = await post(ctx, u.token, bytes);
     expect(res.status).toBe(201);
@@ -60,7 +69,7 @@ describe('POST /v1/patient-pages', () => {
 
   it('draws different ids and storage keys every time', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const a = await create(ctx, u);
     const b = await create(ctx, u);
     expect(a.id).not.toBe(b.id);
@@ -69,7 +78,7 @@ describe('POST /v1/patient-pages', () => {
 
   it('needs the right content type (a charset after it is fine)', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     expect((await post(ctx, u.token, bytesOf(10), 'application/json')).status).toBe(415);
     expect((await post(ctx, u.token, bytesOf(10), 'text/html')).status).toBe(415);
     expect((await post(ctx, u.token, bytesOf(10), null)).status).toBe(415);
@@ -81,7 +90,7 @@ describe('POST /v1/patient-pages', () => {
 
   it('refuses an empty body (422) and anything over 2 MB (413), storing nothing', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const empty = await post(ctx, u.token, new Uint8Array(0));
     expect(empty.status).toBe(422);
     expect((await json(empty)).error.code).toBe('page_empty');
@@ -99,7 +108,7 @@ describe('POST /v1/patient-pages', () => {
 
   it('accepts exactly 2 MB', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const res = await post(ctx, u.token, bytesOf(PATIENT_PAGE_MAX_BYTES));
     expect(res.status).toBe(201);
     expect((await json(res)).page.size).toBe(PATIENT_PAGE_MAX_BYTES);
@@ -119,7 +128,7 @@ describe('POST /v1/patient-pages', () => {
 
   it('limits how fast one dentist can upload (20 per 10 minutes)', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     await setCap(ctx, '500');
     for (let i = 0; i < 20; i++) expect((await post(ctx, u.token, bytesOf(10))).status).toBe(201);
     const rate = await post(ctx, u.token, bytesOf(10));
@@ -131,7 +140,7 @@ describe('POST /v1/patient-pages', () => {
 describe('the cap on live pages (the owner setting rules.patientPagesMax)', () => {
   it('is 50 when the owner never set it: the 51st live page is refused with 429 patient_page_limit and keeps no bytes', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     for (let i = 0; i < 50; i++) {
       await ctx.db.run(sql`insert into patient_pages (id, user_id, storage_key, size, created_at, updated_at) values (${'id' + String(i).padStart(14, '0')}, ${u.id}, ${'k' + i}, 10, ${ctx.now()}, ${ctx.now()})`);
     }
@@ -145,9 +154,9 @@ describe('the cap on live pages (the owner setting rules.patientPagesMax)', () =
 
   it('follows the owner setting, per dentist, and making room (stopping a page) lets the next one in', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const owner = await makeUser(ctx, 'owner');
-    const u = await makeUser(ctx);
-    const other = await makeUser(ctx);
+    const owner = await dentist(ctx, 'owner');
+    const u = await dentist(ctx);
+    const other = await dentist(ctx);
     const saved = await api(ctx, owner.token, '/v1/admin/settings/rules', { method: 'PUT', body: { countRule: 'export', offlineGraceDays: 14, patientPagesMax: 2 } });
     expect(saved.status).toBe(200);
     const a = await create(ctx, u);
@@ -163,7 +172,7 @@ describe('the cap on live pages (the owner setting rules.patientPagesMax)', () =
 
   it('after the owner lowers it, existing pages stay (and can still be updated and opened) but no new one is made until there is room', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     await setCap(ctx, '5');
     const pages = [await create(ctx, u), await create(ctx, u), await create(ctx, u)];
     await setCap(ctx, '2');
@@ -181,7 +190,7 @@ describe('the cap on live pages (the owner setting rules.patientPagesMax)', () =
 
   it('a stored value that is not a whole number from 1 to 500 means the default 50', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     for (const bad of ['0', '501', '-3', '2.5', '"7"', 'null', 'abc', '']) {
       await setCap(ctx, bad);
       expect([bad, (await json(await list(ctx, u.token))).max]).toEqual([bad, 50]);
@@ -201,7 +210,7 @@ describe('the cap on live pages (the owner setting rules.patientPagesMax)', () =
 describe('PUT /v1/patient-pages/:id', () => {
   it('replaces the bytes under the same id, deletes the old bytes, keeps the open count and starts the 90 days again', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const first = bytesOf(100, 1);
     const page = await create(ctx, u, first);
     await open(ctx, page.id, '198.51.100.1');
@@ -233,8 +242,8 @@ describe('PUT /v1/patient-pages/:id', () => {
 
   it("answers 404 page_gone for somebody else's page and changes nothing", async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
-    const stranger = await makeUser(ctx);
+    const u = await dentist(ctx);
+    const stranger = await dentist(ctx);
     const page = await create(ctx, u, bytesOf(64, 5));
     const before = await row(ctx, page.id);
     const res = await put(ctx, stranger.token, page.id, bytesOf(30, 9));
@@ -248,7 +257,7 @@ describe('PUT /v1/patient-pages/:id', () => {
 
   it('answers 404 page_gone for a stopped page, an expired page, an unknown id and a malformed id, keeping no bytes', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const stopped = await create(ctx, u);
     await stop(ctx, u.token, stopped.id);
     const expired = await create(ctx, u);
@@ -265,7 +274,7 @@ describe('PUT /v1/patient-pages/:id', () => {
 
   it('refuses a wrong content type (415), an empty body (422) and anything over 2 MB (413) without touching the page', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const page = await create(ctx, u);
     const before = await row(ctx, page.id);
     expect((await put(ctx, u.token, page.id, bytesOf(10), 'application/json')).status).toBe(415);
@@ -278,7 +287,7 @@ describe('PUT /v1/patient-pages/:id', () => {
 
   it('is alive 89 days after the last update, gone at 91; an update on day 80 keeps it alive on day 169 and ends it by day 171', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const page = await create(ctx, u);
     ctx.advance(80 * DAY);
     const updated = await put(ctx, u.token, page.id, bytesOf(32));
@@ -294,7 +303,7 @@ describe('PUT /v1/patient-pages/:id', () => {
 
   it('two updates at the same moment both succeed, the later swap wins, and no bytes are left behind', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const page = await create(ctx, u, bytesOf(10, 1));
     const [a, b] = await Promise.all([put(ctx, u.token, page.id, bytesOf(20, 2)), put(ctx, u.token, page.id, bytesOf(30, 3))]);
     expect([a.status, b.status]).toEqual([200, 200]);
@@ -306,7 +315,7 @@ describe('PUT /v1/patient-pages/:id', () => {
 
   it('limits how fast one dentist can update (60 per 10 minutes)', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const page = await create(ctx, u);
     for (let i = 0; i < 60; i++) expect((await put(ctx, u.token, page.id, bytesOf(10))).status).toBe(200);
     const rate = await put(ctx, u.token, page.id, bytesOf(10));
@@ -318,8 +327,8 @@ describe('PUT /v1/patient-pages/:id', () => {
 describe('GET /v1/patient-pages and DELETE /v1/patient-pages/:id', () => {
   it('lists only the signed-in dentist live pages, most recently updated first, with the cap', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
-    const other = await makeUser(ctx);
+    const u = await dentist(ctx);
+    const other = await dentist(ctx);
     const first = await create(ctx, u);
     ctx.advance(MIN);
     const second = await create(ctx, u);
@@ -338,7 +347,7 @@ describe('GET /v1/patient-pages and DELETE /v1/patient-pages/:id', () => {
 
   it('shows the open count and last open (opening changes nothing about the end date)', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const page = await create(ctx, u);
     ctx.advance(2 * HOUR);
     await open(ctx, page.id, '198.51.100.1');
@@ -350,8 +359,8 @@ describe('GET /v1/patient-pages and DELETE /v1/patient-pages/:id', () => {
 
   it('stopping ends the page at once and removes its bytes; a second stop, a stranger and an unknown id answer 200 without effect; a malformed id is 404', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
-    const stranger = await makeUser(ctx);
+    const u = await dentist(ctx);
+    const stranger = await dentist(ctx);
     const page = await create(ctx, u);
 
     const notMine = await stop(ctx, stranger.token, page.id);
@@ -375,7 +384,7 @@ describe('GET /v1/patient-pages and DELETE /v1/patient-pages/:id', () => {
 
   it("purges a dentist's dead pages (rows and bytes) the next time they list", async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const old = await create(ctx, u);
     const stopped = await create(ctx, u);
     await stop(ctx, u.token, stopped.id);
@@ -393,8 +402,8 @@ describe('GET /v1/patient-pages and DELETE /v1/patient-pages/:id', () => {
 
   it("purges a dentist's dead pages the next time they create one, and only their own", async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
-    const other = await makeUser(ctx);
+    const u = await dentist(ctx);
+    const other = await dentist(ctx);
     const old = await create(ctx, u);
     const stopped = await create(ctx, u);
     await stop(ctx, u.token, stopped.id);
@@ -410,7 +419,7 @@ describe('GET /v1/patient-pages and DELETE /v1/patient-pages/:id', () => {
 
   it('dead pages do not count towards the cap', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     await setCap(ctx, '1');
     await create(ctx, u);
     expect((await post(ctx, u.token, bytesOf(10))).status).toBe(429);
@@ -420,8 +429,8 @@ describe('GET /v1/patient-pages and DELETE /v1/patient-pages/:id', () => {
 
   it('deleting a dentist deletes their page rows', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
-    const other = await makeUser(ctx);
+    const u = await dentist(ctx);
+    const other = await dentist(ctx);
     await create(ctx, u);
     const keep = await create(ctx, other);
     await ctx.db.run(sql`delete from users where id = ${u.id}`);
@@ -432,7 +441,7 @@ describe('GET /v1/patient-pages and DELETE /v1/patient-pages/:id', () => {
 describe('GET /v1/public/patient-page/:id', () => {
   it('serves the exact bytes with strict headers, without a login', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const bytes = Uint8Array.from({ length: 1000 }, (_, i) => (i * 13) % 256);
     const { id } = await create(ctx, u, bytes);
     const res = await open(ctx, id);
@@ -447,7 +456,7 @@ describe('GET /v1/public/patient-page/:id', () => {
 
   it('counts the first open from an address once, serves repeats without counting, and counts another address', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const { id } = await create(ctx, u);
     const count = async () => (await row(ctx, id))!.open_count;
     expect((await open(ctx, id, '198.51.100.1')).status).toBe(200);
@@ -467,7 +476,7 @@ describe('GET /v1/public/patient-page/:id', () => {
 
   it('is alive 89 days after creation and gone at 91; the bytes are gone then and the page is marked stopped', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const { id } = await create(ctx, u);
     ctx.advance(89 * DAY);
     expect((await open(ctx, id, '198.51.100.1')).status).toBe(200);
@@ -482,7 +491,7 @@ describe('GET /v1/public/patient-page/:id', () => {
 
   it('dies exactly 90 days after the last update', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const { id } = await create(ctx, u);
     ctx.advance(90 * DAY - 1);
     expect((await open(ctx, id, '198.51.100.1')).status).toBe(200);
@@ -492,7 +501,7 @@ describe('GET /v1/public/patient-page/:id', () => {
 
   it('opening never starts or extends any clock: the page opened on day 89 still ends on day 90', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const { id, createdAt } = await create(ctx, u);
     ctx.advance(89 * DAY);
     for (const ip of ['198.51.100.1', '198.51.100.2', '198.51.100.3']) expect((await open(ctx, id, ip)).status).toBe(200);
@@ -503,7 +512,7 @@ describe('GET /v1/public/patient-page/:id', () => {
 
   it('answers a missing, a malformed, an expired and a stopped page in exactly the same way', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const expired = await create(ctx, u);
     const stopped = await create(ctx, u);
     await stop(ctx, u.token, stopped.id);
@@ -528,7 +537,7 @@ describe('GET /v1/public/patient-page/:id', () => {
 
   it('serves nothing when the bytes have already expired in the store', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const { id } = await create(ctx, u);
     ctx.storage.files.clear(); // the store expired them before the row was cleaned
     expect((await open(ctx, id)).status).toBe(404);
@@ -536,7 +545,7 @@ describe('GET /v1/public/patient-page/:id', () => {
 
   it('does not serve a share link id and a share link route does not serve a patient page', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const page = await create(ctx, u);
     expect((await ctx.app.request(`/v1/public/share/${page.id}`, { headers: { 'cf-connecting-ip': '198.51.100.1' } })).status).toBe(404);
     const shared = await ctx.app.request('/v1/share', { method: 'POST', headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream' }, body: bytesOf(10) });
@@ -550,7 +559,7 @@ describe('what the server can learn from a patient page', () => {
 
   it('keeps nothing about the patient: no answer and no stored row carries text, names, a language or a specialty, and the bytes are stored exactly as sent', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const upload = new TextEncoder().encode(MARKER); // what the device sends is ciphertext; here it is plaintext on purpose, to prove the server never reads or repeats it
     const created = await post(ctx, u.token, upload);
     const { page } = await json(created.clone());
@@ -586,7 +595,7 @@ describe('what the server can learn from a patient page', () => {
 
   it('the cap error says nothing about anybody (its code is the only mention of the word)', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     await setCap(ctx, '1');
     await create(ctx, u);
     const refused = await post(ctx, u.token, new TextEncoder().encode(MARKER));
@@ -597,7 +606,7 @@ describe('what the server can learn from a patient page', () => {
 
   it('the stored row is only ids, a size, times and a count', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const { id } = await create(ctx, u, new TextEncoder().encode(MARKER));
     await open(ctx, id);
     const stored = (await row(ctx, id))!;

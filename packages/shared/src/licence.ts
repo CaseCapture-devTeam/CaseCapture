@@ -54,6 +54,8 @@ export interface LicenceClaims {
   rewards?: LicenceRewards;
   /** Reuse-guard settings the device applies (missing on older cards). */
   credits?: { freeWindowDays: number; photoChangeThresholdPct: number };
+  /** The free first patient pages: how many the owner gives every dentist and how many of them this dentist still has (missing on older cards). */
+  patientPages?: { free: number; freeLeft: number };
   /** Latest published content version at signing time (missing on older cards). */
   contentVersion?: number;
   /** ms epoch: how long the app may keep working offline before this licence goes stale. */

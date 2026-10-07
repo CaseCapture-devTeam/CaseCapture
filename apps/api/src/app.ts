@@ -59,8 +59,8 @@ export function createApp(given: AppDeps): Hono {
     cors({
       origin: deps.config.WEB_ORIGIN,
       credentials: true,
-      // If-Match / If-None-Match: the library file's save-check and "not changed" answer. ETag must be readable from another origin (the dev server).
-      allowHeaders: ['Content-Type', 'Authorization', 'If-Match', 'If-None-Match'],
+      // X-Charge-For: the case whose patient page was paid for (POST /v1/patient-pages). If-Match / If-None-Match: the library file's save-check and "not changed" answer. ETag must be readable from another origin (the dev server).
+      allowHeaders: ['Content-Type', 'Authorization', 'If-Match', 'If-None-Match', 'X-Charge-For'],
       exposeHeaders: ['ETag'],
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     }),

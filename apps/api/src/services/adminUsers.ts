@@ -94,7 +94,7 @@ function baseQuery(now: number, trialCases: number): SQL {
         cur.cases_per_month as plan_cases_per_month,
         (select count(*) from quota_ledger q where q.user_id = u.id and q.source = 'trial') as trial_used,
         coalesce(u.trial_limit_override, ${trialCases}) as trial_limit,
-        (select count(*) from quota_ledger q where q.user_id = u.id) as cases_total,
+        (select count(*) from quota_ledger q where q.user_id = u.id and q.kind = 'export') as cases_total,
         (select max(t) from (select u.last_login_at as t union all select max(e.occurred_at) from usage_events e where e.user_id = u.id)) as last_active_at
       from users u left join cur on cur.user_id = u.id
     )`;

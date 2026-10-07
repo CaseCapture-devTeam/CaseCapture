@@ -55,6 +55,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'template_own_create',
   // Added with photos linked to treatment steps (the first photo put on a step of a case)
   'journey_step_photo',
+  // Added with the patient page credit (a page that cost a case / one of the dentist's free first pages)
+  'patient_page_charged', 'patient_page_free',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 

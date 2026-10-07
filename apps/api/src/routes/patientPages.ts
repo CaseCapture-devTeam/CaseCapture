@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { PATIENT_PAGE_ID_RE, type CreatePatientPageResponse, type ListPatientPagesResponse, type UpdatePatientPageResponse } from '@casecapture/shared';
+import { PATIENT_PAGE_CHARGE_HEADER, PATIENT_PAGE_ID_RE, type CreatePatientPageResponse, type ListPatientPagesResponse, type UpdatePatientPageResponse } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
@@ -9,7 +9,8 @@ import { createPatientPage, listPatientPages, stopPatientPage, updatePatientPage
 /**
  * The dentist's own patient pages (see services/patientPages.ts). The body of a POST or PUT is the ENCRYPTED page, raw (`application/octet-stream`):
  * the server never parses it and never learns anything about the patient or the case. Every answer, errors included, is `private, no-store`.
- * The public side (anyone with the link fetches the bytes) is `GET /v1/public/patient-page/:id` in routes/public.ts.
+ * Creating a page needs proof that it was paid for: the header `X-Charge-For: <case UUID>` of a `POST /v1/charges` with `kind: 'patient_page'` (402
+ * `patient_page_unpaid` without it). Updating and stopping need nothing. The public side (anyone with the link fetches the bytes) is `GET /v1/public/patient-page/:id` in routes/public.ts.
  */
 export function createPatientPageRoutes(deps: AppDeps): Hono {
   const app = new Hono();
@@ -35,7 +36,7 @@ export function createPatientPageRoutes(deps: AppDeps): Hono {
   app.post('/patient-pages', rateLimitMiddleware(createLimiter, now, byUser('patient-page-create')), async (c) => {
     if (!isOctetStream(c.req.header('content-type'))) throw wrongType();
     const bytes = new Uint8Array(await c.req.arrayBuffer());
-    const page = await createPatientPage({ db, storage }, getAuth(c).userId, bytes, now());
+    const page = await createPatientPage({ db, storage }, getAuth(c).userId, bytes, now(), c.req.header(PATIENT_PAGE_CHARGE_HEADER) ?? null);
     const body: CreatePatientPageResponse = { page };
     return c.json(body, 201);
   });

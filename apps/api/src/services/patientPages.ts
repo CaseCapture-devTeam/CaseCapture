@@ -10,7 +10,7 @@ import {
   type PatientPageDto,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { guard, rowsOfBatchEntry, runAtomicProbe, type BatchItem } from '../db/atomic.js';
+import { guard, isGuardFailure, rowsOfBatchEntry, runAtomicProbe, type BatchItem } from '../db/atomic.js';
 import { patientPages } from '../db/schema.js';
 import { num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
@@ -100,32 +100,53 @@ function checkSize(bytes: Uint8Array): void {
   if (bytes.byteLength > PATIENT_PAGE_MAX_BYTES) throw new ApiError(413, 'page_too_large', 'This page is too large.');
 }
 
+const CASE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const unpaid = () => new ApiError(402, 'patient_page_unpaid', 'This patient page has not been paid for yet.');
+
 const gone = () => new ApiError(404, 'page_gone', 'This page is no longer available.');
 
 /**
  * Store a new page: the encrypted bytes, then ONE guarded batch (one D1 call): the guard re-checks "fewer live pages than the owner's cap"
- * (the cap is read from its own settings row inside the same batch), this dentist's dead rows are listed and deleted, and the new row is
- * inserted. A tripped guard writes nothing and the bytes are removed again.
+ * (the cap is read from its own settings row inside the same batch), this dentist's dead rows are listed and deleted, and the new row is inserted ONLY IF the
+ * page is PAID FOR: a 'patient_page' ledger row of this dentist for the case `chargeFor` (written by `POST /v1/charges` with `kind: 'patient_page'`, once per
+ * case; free first pages and grandfathered pages included). The condition is part of the insert statement, so a modified app cannot make a page without the
+ * charge and there is no moment between "checked" and "written". A tripped guard writes nothing; an unpaid create inserts nothing (402 `patient_page_unpaid`);
+ * either way the new bytes are removed again. `chargeFor` is only a proof handle: it is never stored on the page, so the page still knows nothing about its case.
  */
-export async function createPatientPage(deps: PatientPageDeps, userId: string, bytes: Uint8Array, now: number): Promise<PatientPageDto> {
+export async function createPatientPage(deps: PatientPageDeps, userId: string, bytes: Uint8Array, now: number, chargeFor: string | null): Promise<PatientPageDto> {
   const { db, storage } = deps;
   checkSize(bytes);
+  if (!chargeFor || !CASE_UUID_RE.test(chargeFor)) throw unpaid();
 
   const id = newShareId();
   const storageKey = newStorageKey();
   await storage.put(storageKey, bytes, 'application/octet-stream', { ttlSeconds: PATIENT_PAGE_TTL_SECONDS });
   let keepBytes = false;
   try {
+    // The proof is part of the insert itself: no ledger row for this case = no row inserted (and `returning` tells us which).
     const items: BatchItem<'sqlite'>[] = [
       guard(db, sql`(select count(*) from patient_pages where user_id = ${userId} and ${aliveSql(now)}) < ${capSql()}`),
       db.all(sql`select storage_key from patient_pages where ${purgeableSql(userId, now)}`),
       db.run(sql`delete from patient_pages where ${purgeableSql(userId, now)}`),
-      db.run(sql`insert into patient_pages (id, user_id, storage_key, size, created_at, updated_at) values (${id}, ${userId}, ${storageKey}, ${bytes.byteLength}, ${now}, ${now})`),
+      db.all(
+        sql`insert into patient_pages (id, user_id, storage_key, size, created_at, updated_at)
+          select ${id}, ${userId}, ${storageKey}, ${bytes.byteLength}, ${now}, ${now}
+          where exists (select 1 from quota_ledger where user_id = ${userId} and case_uuid = ${chargeFor.toLowerCase()} and kind = 'patient_page')
+          returning id`,
+      ),
     ];
-    const result = await runAtomicProbe(db, items, 1);
-    if (!result.ok) throw new ApiError(429, 'patient_page_limit', 'You already have the most live pages allowed at the same time.');
+    let raw: unknown[];
+    try {
+      raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+    } catch (err) {
+      // The cap guard tripped: nothing was written.
+      if (isGuardFailure(err)) throw new ApiError(429, 'patient_page_limit', 'You already have the most live pages allowed at the same time.');
+      throw err;
+    }
+    // The dead pages are gone either way: their bytes go too.
+    await deleteBlobs(storage, keysOf(rowsOfBatchEntry(raw[1])));
+    if (rowsOfBatchEntry(raw[3]).length === 0) throw unpaid();
     keepBytes = true;
-    await deleteBlobs(storage, keysOf(result.probe));
     return toPatientPageDto({ id, created_at: now, updated_at: now, size: bytes.byteLength, open_count: 0, last_opened_at: null });
   } finally {
     // Any failure (the cap, a database error) leaves no bytes behind.

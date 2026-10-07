@@ -37,7 +37,7 @@ describe('the pulse', () => {
 });
 
 describe('the owner setting rules.pulseEveryMs', () => {
-  const rules = { countRule: 'export', offlineGraceDays: 14, patientPagesMax: 50 } as const;
+  const rules = { countRule: 'export', offlineGraceDays: 14, patientPagesMax: 50, patientPageFree: 2 } as const;
   it('is a whole number of milliseconds between 5 s and 10 min', () => {
     for (const ok of [PULSE_MIN_MS, PULSE_DEFAULT_MS, PULSE_MAX_MS]) expect(rulesSettingsSchema.safeParse({ ...rules, pulseEveryMs: ok }).success).toBe(true);
     for (const bad of [4_999, 600_001, 20_000.5, '20000', null, undefined]) expect(rulesSettingsSchema.safeParse({ ...rules, pulseEveryMs: bad }).success, String(bad)).toBe(false);
