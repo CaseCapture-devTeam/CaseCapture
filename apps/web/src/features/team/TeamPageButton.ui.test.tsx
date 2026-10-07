@@ -142,6 +142,31 @@ describe('the journey step team button', () => {
     expect(dialog.textContent).toContain('Share this case with colleagues');
   });
 
+  it('keeps the sharing dialog open when the case becomes shared (the button turns into "Team page" under it)', async () => {
+    setTeams(true);
+    const c = await putCase();
+    await mount(c);
+    await act(async () => button()!.click());
+    for (let i = 0; i < 40 && !document.querySelector('[role="dialog"]'); i++) await wait(100);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    // Sharing succeeded: the same screen is drawn again with the case now carrying its team.
+    const now = shared(c);
+    await db.cases.put(now);
+    await act(async () =>
+      root!.render(
+        <MemoryRouter initialEntries={['/cases/own-1/journey']}>
+          <Routes>
+            <Route path="/cases/shared/:id" element={<div>team page of {TEAM}</div>} />
+            <Route path="*" element={<TeamPageButton c={now} className="max-sm:w-full" />} />
+          </Routes>
+        </MemoryRouter>,
+      ),
+    );
+    await wait(200);
+    expect(host!.querySelector('[data-testid="team-page-open"]')).not.toBeNull();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
   it('says "Share with colleagues" in Arabic with the words the case menu uses', async () => {
     await i18n.changeLanguage('ar');
     setTeams(true);
