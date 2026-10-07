@@ -20,7 +20,7 @@ import { useQuota } from '@/features/sync/useQuota';
 import { OutOfCasesCard } from '@/features/cases/editor/ExportCharge';
 import { PatientPageError, listPatientPages } from './api';
 import { planPageCost } from './cost';
-import { PageCostLine } from './PageCostLine';
+import { PageCostLine, pageCostText } from './PageCostLine';
 import { PatientPageTooLargeError, contentFor } from './build';
 import { SAY_MAX, cleanSay, pagePhotoIds, type PageContent, type PageLang, type PageLine } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
@@ -176,7 +176,7 @@ function problemOf(e: unknown, t: TFunction, max?: number): Problem {
  * the dentist's devices can update the same link after each visit.
  */
 export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open: boolean; onOpenChange: (open: boolean) => void; c: CaseRecord; sp: Specialty; photos: PhotoRecord[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const online = useSession((s) => s.online);
   const brand = usePageBrand();
   const page = c.patientPage;
@@ -781,6 +781,15 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     </div>
   );
 
+  // The same cost in a few words beside the button: the dialog is long, and a greyed-out button with its reason out of sight explains nothing.
+  const footCost = page
+    ? ''
+    : cost.kind === 'free' || cost.kind === 'charge'
+      ? pageCostText(cost, t, i18n.language)
+      : cost.kind === 'blocked'
+        ? t(cost.reason === 'trial_exhausted' ? 'patientPage.cost.blockedTrial' : 'patientPage.cost.blockedLimit')
+        : '';
+
   return (
     <Dialog
       open={open}
@@ -799,9 +808,16 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
             </Button>
           </>
         ) : (
-          <Button variant="primary" loading={busy} disabled={!canRun && !busy} onClick={() => void go()} data-testid="pp-create">
-            {t('patientPage.create')}
-          </Button>
+          <>
+            {footCost && (
+              <p className="me-auto min-w-0 flex-1 basis-56 self-center text-[13px] font-medium leading-snug text-ink-2" data-testid="pp-cost-foot">
+                {footCost}
+              </p>
+            )}
+            <Button variant="primary" loading={busy} disabled={!canRun && !busy} onClick={() => void go()} data-testid="pp-create">
+              {t('patientPage.create')}
+            </Button>
+          </>
         )
       }
     >
