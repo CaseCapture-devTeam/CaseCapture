@@ -162,10 +162,10 @@ describe('admin request schemas', () => {
 
 describe('settings schemas', () => {
   it('rules', () => {
-    expect(rulesSettingsSchema.safeParse({ countRule: 'export', offlineGraceDays: 1, pulseEveryMs: 20_000, patientPagesMax: 50 }).success).toBe(true);
-    expect(rulesSettingsSchema.safeParse({ countRule: 'export', offlineGraceDays: 60, pulseEveryMs: 20_000, patientPagesMax: 50 }).success).toBe(true);
-    expect(rulesSettingsSchema.safeParse({ countRule: 'export', offlineGraceDays: 61, pulseEveryMs: 20_000, patientPagesMax: 50 }).success).toBe(false);
-    expect(rulesSettingsSchema.safeParse({ countRule: 'never', offlineGraceDays: 5, pulseEveryMs: 20_000, patientPagesMax: 50 }).success).toBe(false);
+    expect(rulesSettingsSchema.safeParse({ countRule: 'export', offlineGraceDays: 1, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2 }).success).toBe(true);
+    expect(rulesSettingsSchema.safeParse({ countRule: 'export', offlineGraceDays: 60, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2 }).success).toBe(true);
+    expect(rulesSettingsSchema.safeParse({ countRule: 'export', offlineGraceDays: 61, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2 }).success).toBe(false);
+    expect(rulesSettingsSchema.safeParse({ countRule: 'never', offlineGraceDays: 5, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2 }).success).toBe(false);
   });
 
   it('support: phone becomes E.164, empty allowed, email checked', () => {

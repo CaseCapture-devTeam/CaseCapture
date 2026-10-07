@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Camera, Check, FolderOpen, ImagePlus, Images } from 'lucide-react';
+import { Camera, Check, FolderOpen, ImagePlus, Images, Plus } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
 import type { PhotoRecord } from '@/domain/types';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
@@ -13,6 +13,7 @@ import { objectUrl, useMediaQuery } from '@/lib/hooks';
 import type { StageView, StepPhotoRole, StepView } from '../journey';
 import { changeStepPhotoRole, linkStepPhotos, unlinkStepPhoto } from './journeyActions';
 import { removePhoto } from './usePhotoActions';
+import { StepTeethDialog, StepTeethLine, useCaseTeeth } from './StepTeeth';
 
 /** The most photos that are picked from the case in one go. */
 const PICK_MAX = 12;
@@ -38,16 +39,24 @@ export function StepPhotosRow({ stage }: { stage: StageView }) {
   const photos = useEditor((s) => s.photos);
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
   const [adding, setAdding] = useState(false);
+  const [teethFor, setTeethFor] = useState<{ key?: string } | null>(null);
+  const { system } = useCaseTeeth(useEditor((s) => s.c));
   if (stage.steps.length === 0) return null;
-  const groups = stage.steps.map((step) => ({ step, list: step.photos.flatMap((x) => (byId.has(x.id) ? [{ photo: byId.get(x.id)!, role: x.role }] : [])) })).filter((g) => g.list.length > 0);
+  // A step is listed when it has photos or teeth; a step with neither only has the two compact buttons of the header.
+  const groups = stage.steps.map((step) => ({ step, list: step.photos.flatMap((x) => (byId.has(x.id) ? [{ photo: byId.get(x.id)!, role: x.role }] : [])) })).filter((g) => g.list.length > 0 || g.step.teeth.length > 0);
 
   return (
     <div data-step-photos className="mt-3 border-t border-line pt-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[12px] font-semibold text-ink-3">{t('journey.photos.rowLabel')}</span>
-        <Button size="sm" variant="secondary" icon={<ImagePlus className="size-4" aria-hidden />} onClick={() => setAdding(true)} className="pointer-coarse:min-h-11">
-          {t('journey.photos.add')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" icon={<Plus className="size-4" aria-hidden />} onClick={() => setTeethFor({})} className="pointer-coarse:min-h-11" data-step-teeth-open>
+            {t('journey.teeth.add')}
+          </Button>
+          <Button size="sm" variant="secondary" icon={<ImagePlus className="size-4" aria-hidden />} onClick={() => setAdding(true)} className="pointer-coarse:min-h-11">
+            {t('journey.photos.add')}
+          </Button>
+        </div>
       </div>
       {groups.length > 0 && (
         <div className="mt-2.5 flex flex-col gap-3">
@@ -55,8 +64,11 @@ export function StepPhotosRow({ stage }: { stage: StageView }) {
             <section key={step.key} aria-label={t('journey.photos.group', { step: step.text })} data-step-group={step.key}>
               <h4 className="mb-1.5 flex min-w-0 items-baseline gap-2 text-[12.5px] font-semibold text-ink-2">
                 <span className="min-w-0 truncate">{step.text}</span>
-                <span className="shrink-0 font-normal text-ink-3 tnum">{t('journey.photos.count', { count: list.length })}</span>
+                {list.length > 0 && <span className="shrink-0 font-normal text-ink-3 tnum">{t('journey.photos.count', { count: list.length })}</span>}
               </h4>
+              <div className="mb-1.5">
+                <StepTeethLine step={step} system={system} onEdit={() => setTeethFor({ key: step.key })} />
+              </div>
               <ul className="flex flex-wrap gap-2">
                 {list.map(({ photo, role }) => (
                   <li key={photo.id}>
@@ -69,6 +81,7 @@ export function StepPhotosRow({ stage }: { stage: StageView }) {
         </div>
       )}
       <StepPhotoSheet stage={stage} open={adding} onOpenChange={setAdding} />
+      <StepTeethDialog stage={stage} open={teethFor !== null} onOpenChange={(o) => !o && setTeethFor(null)} initialKey={teethFor?.key} />
     </div>
   );
 }

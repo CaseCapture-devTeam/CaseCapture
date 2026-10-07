@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import type { D1Meter } from '../db/d1.js';
-import { plans, quotaLedger, subscriptions, walletLedger } from '../db/schema.js';
+import { appSettings, plans, quotaLedger, subscriptions, walletLedger } from '../db/schema.js';
 import { DAY_MS } from '../lib/billingMath.js';
 import { syncBalanceStmt } from '../services/quota.js';
 import { createTestContext, type TestContext } from '../test/helpers.js';
@@ -180,6 +180,61 @@ describe('what POST /v1/charges costs, in Cloudflare D1 calls', () => {
     const without = await syncCalls(plain.token);
     const withQueue = await syncCalls(queued.token);
     expect(withQueue).toBe(without);
+    await ctx.close();
+  });
+
+  it('a patient page charge costs about what an export does (31 to 33 calls), a repeat costs less, and the page create itself stays ONE call', async () => {
+    const { ctx, planId } = await setup();
+    const pageCalls = async (token: string, caseRef: string, extra: Record<string, unknown> = {}) => {
+      meter.calls = 0;
+      const res = await api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first', kind: 'patient_page', ...extra } });
+      const body = res.status === 200 ? ((await res.json()) as { source: string; alreadyCharged: boolean; freePagesLeft: number }) : null;
+      return { calls: meter.calls, status: res.status, source: body?.source, again: body?.alreadyCharged, left: body?.freePagesLeft };
+    };
+    // A free first page (a trial dentist): one call more than the trial export (31), for the setting.
+    const trial = await makeUser(ctx, 'user');
+    const free = await pageCalls(trial.token, randomUUID());
+    expect(free).toMatchObject({ status: 200, source: 'free_page', left: 1 });
+    expect(free.calls).toBe(32);
+    // A repeat for the same case: nothing is written; it still has to answer with the licence card.
+    const caseRef = randomUUID();
+    await pageCalls(trial.token, caseRef);
+    const repeat = await pageCalls(trial.token, caseRef);
+    expect(repeat).toMatchObject({ status: 200, again: true, left: 0 });
+    expect(repeat.calls).toBeLessThan(free.calls);
+
+    // The free pages are used: a plan page, a wallet page and a refused page cost about what their export does (one call more, for the free-page setting; no invite-reward read).
+    await ctx.db.insert(appSettings).values({ key: 'patient_page_free', value: 0 }).onConflictDoUpdate({ target: appSettings.key, set: { value: 0 } });
+    const planned = await makeUser(ctx, 'user');
+    await givePlan(ctx, planned.id, planId);
+    const p = await pageCalls(planned.token, randomUUID());
+    expect(p).toMatchObject({ status: 200, source: 'plan' });
+    expect(p.calls).toBe(33);
+    const wallet = await makeUser(ctx, 'user');
+    await givePlan(ctx, wallet.id, planId);
+    await useUp(ctx, wallet.id, 15);
+    await credit(ctx, wallet.id, 5_000);
+    const w = await pageCalls(wallet.token, randomUUID());
+    expect(w).toMatchObject({ status: 200, source: 'wallet' });
+    expect(w.calls).toBe(33);
+    const broke = await makeUser(ctx, 'user');
+    await givePlan(ctx, broke.id, planId);
+    await useUp(ctx, broke.id, 15);
+    const z = await pageCalls(broke.token, randomUUID());
+    expect(z.status).toBe(402);
+    expect(z.calls).toBe(15);
+    expect(z.calls).toBeLessThan(45);
+
+    // The page create (the proof is part of the one insert): ONE call, and the refused ones too.
+    const post = async (token: string, proof: string) => {
+      meter.calls = 0;
+      const res = await ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', 'X-Charge-For': proof }, body: new Uint8Array(16).fill(1) });
+      return { calls: meter.calls, status: res.status };
+    };
+    const paidCase = randomUUID();
+    await pageCalls(planned.token, paidCase);
+    expect(await post(planned.token, paidCase)).toEqual({ calls: 1, status: 201 });
+    expect(await post(planned.token, randomUUID())).toEqual({ calls: 1, status: 402 });
     await ctx.close();
   });
 });

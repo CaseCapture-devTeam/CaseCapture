@@ -1,4 +1,4 @@
-import type { Milestone, PageLang } from './content';
+import type { Milestone, PageLang, PageToothState } from './content';
 
 /**
  * The FIXED words of the patient page itself (not the dentist's lines, not the app): English and Arabic, warm and simple. They are plain text
@@ -34,6 +34,31 @@ export interface PageWords {
   madeWith: string;
   /** Words only a screen reader hears. */
   photoGroup: string;
+  /** The "Your teeth" section. */
+  teeth: {
+    title: string;
+    /** Tells what the coloured teeth are, and what to do. Shown until a tooth is tapped. */
+    hint: string;
+    /** The accessible name of the chart. */
+    chart: string;
+    /** Shown on phones only: the chart is wider than the screen. */
+    swipe: string;
+    /** What the letters R and L at the two ends of the chart mean. */
+    sides: string;
+    /** Names the marks of the legend. */
+    legend: string;
+    state: Record<PageToothState, string>;
+    /** "Tooth 16 · upper right first molar": the heading of a tooth's panel. `name` is the tooth's name in this language. */
+    heading: (label: string, name: string) => string;
+    /** The accessible name of a tooth in the chart: "Tooth 16, upper right first molar: done". */
+    aria: (label: string, name: string, state: string) => string;
+    found: string;
+    plan: string;
+    steps: string;
+    back: string;
+    /** The English tooth name starts with a capital: it is lower-cased inside a sentence. */
+    lowerName: boolean;
+  };
 }
 
 const en: PageWords = {
@@ -66,6 +91,22 @@ const en: PageWords = {
   private: 'This page is private: only people with this link can open it.',
   madeWith: 'Made with CaseCapture',
   photoGroup: 'Photos',
+  teeth: {
+    title: 'Your teeth',
+    hint: 'Tap a coloured tooth to see what was done',
+    chart: 'Your teeth chart',
+    swipe: 'Swipe sideways to see all the teeth',
+    sides: 'R is your right side, L is your left side',
+    legend: 'What the marks mean',
+    state: { done: 'Done', now: 'In progress', planned: 'Planned' },
+    heading: (label, name) => `Tooth ${label} · ${name}`,
+    aria: (label, name, state) => `Tooth ${label}, ${name}: ${state}`,
+    found: 'What we found',
+    plan: 'The plan for this tooth',
+    steps: 'Steps for this tooth',
+    back: 'Back to the teeth',
+    lowerName: true,
+  },
 };
 
 const ar: PageWords = {
@@ -99,6 +140,22 @@ const ar: PageWords = {
   private: 'هذه الصفحة خاصة: لا يفتحها إلا من لديه هذا الرابط.',
   madeWith: 'صُنع بواسطة CaseCapture',
   photoGroup: 'الصور',
+  teeth: {
+    title: 'أسنانك',
+    hint: 'اضغط على سنٍّ ملوّن لترى ما تم عمله',
+    chart: 'مخطط أسنانك',
+    swipe: 'مرّر جانبيًا لرؤية كل الأسنان',
+    sides: 'الحرف R لجهتك اليمنى، والحرف L لجهتك اليسرى',
+    legend: 'معنى العلامات',
+    state: { done: 'تمّ', now: 'قيد التنفيذ', planned: 'مخطَّط' },
+    heading: (label, name) => `السن ${label} · ${name}`,
+    aria: (label, name, state) => `السن ${label}، ${name}: ${state}`,
+    found: 'ما وجدناه',
+    plan: 'خطة هذا السن',
+    steps: 'خطوات هذا السن',
+    back: 'العودة إلى الأسنان',
+    lowerName: false,
+  },
 };
 
 export const pageWords = (lang: PageLang): PageWords => (lang === 'ar' ? ar : en);

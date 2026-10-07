@@ -1,5 +1,6 @@
 import type { CaseJourney, CaseRecord, StageSettings, StageSpecialist, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
+import { compareFdi, isValidFdi } from '@/features/specialties/widgets/teeth/numbering';
 import { slotKey } from '@/features/templates/identity';
 import { chipKey } from '@/lib/chipAlias';
 import { uid } from '@/lib/text';
@@ -36,6 +37,8 @@ export interface StepView {
   doneAt: number | null;
   /** The photos linked to this step (only photos that still exist, when the caller said which do), in the order they were added. */
   photos: StepPhotoRef[];
+  /** The teeth this step is about (FDI numbers, in chart order). */
+  teeth: string[];
 }
 
 export type StageState = 'done' | 'current' | 'todo' | 'empty';
@@ -44,9 +47,14 @@ export interface StageView {
   /** `p:<slot>` for a phase of the case's specialty, `x:<id>` for a stage added from another specialty. */
   id: string;
   kind: 'phase' | 'added';
+  /** What the stage is called: the dentist's own name for it in this case, else the template's phase label (or the title it was added with). */
   title: string;
+  /** The dentist gave the stage a name of their own in this case (`title` is theirs, as typed). */
+  renamed?: boolean;
   /** The specialty the stage belongs to (the case's own for a phase). */
   specialty: string;
+  /** A stage the dentist wrote themself with "No suggestions": its step chips offer no presets. */
+  noSuggest?: boolean;
   /** The person responsible, as typed; null = the dentist themself ("me"). */
   owner: string | null;
   /** A one-line note ('' = none). */
@@ -59,6 +67,8 @@ export interface StageView {
   skipped: number;
   /** Photos linked to the steps of this stage. */
   photoCount: number;
+  /** Steps of this stage that name at least one tooth. */
+  teethSteps: number;
   /**
    * `done`: it has steps and none is planned. `current`: the first stage that is not done and has steps. `todo`: any later one with steps.
    * `empty`: no steps (nothing to do yet).
@@ -90,7 +100,11 @@ export const OWNER_MAX = 60;
 /** The most photos one step holds, and the longest id a photo link may carry (a photo id is 12 characters). */
 export const STEP_PHOTOS_MAX = 40;
 const PHOTO_ID_MAX = 12;
+/** The most teeth one step names (a full permanent dentition). */
+export const STEP_TEETH_MAX = 32;
 export const NOTE_MAX = 140;
+/** The longest name a stage may carry (a typed name for an added stage, or a rename of any stage). */
+export const TITLE_MAX = 80;
 /** The longest id / specialty code kept for a picked specialist (a server id is 36 characters). */
 const SPECIALIST_ID_MAX = 64;
 const SPECIALIST_SPECIALTY_MAX = 60;
@@ -112,6 +126,19 @@ function parseTags(raw: unknown): Tag[] {
   const out: Tag[] = [];
   for (const t of raw) if (isObj(t) && typeof t.text === 'string' && t.text.trim()) out.push({ text: t.text, hl: t.hl === true });
   return out;
+}
+
+/** A list of teeth read tolerantly: valid FDI numbers only, each once, in chart order, at most 32. Anything else is dropped. */
+function cleanTeeth(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const set = new Set<string>();
+  for (const x of raw) if (isValidFdi(x)) set.add(x);
+  return [...set].sort(compareFdi).slice(0, STEP_TEETH_MAX);
+}
+
+/** A typed stage name: one line, trimmed, at most 80 characters; anything that is not text, or is empty, is ''. */
+function cleanTitle(raw: unknown): string {
+  return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX).trim() : '';
 }
 
 /** A picked specialist read tolerantly: an id and a name are required, a specialty code is optional; anything else is dropped. */
@@ -146,7 +173,10 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
       const typed = typeof v.owner === 'string' ? v.owner.slice(0, OWNER_MAX) : '';
       const owner = typed.trim() ? typed : (specialist?.name ?? '');
       const note = typeof v.note === 'string' ? v.note.slice(0, NOTE_MAX) : '';
-      if (owner.trim() || note.trim()) stages[id] = { ...(owner.trim() ? { owner } : {}), ...(owner.trim() && specialist ? { specialist } : {}), ...(note.trim() ? { note } : {}) };
+      const title = cleanTitle(v.title);
+      if (owner.trim() || note.trim() || title) {
+        stages[id] = { ...(owner.trim() ? { owner } : {}), ...(owner.trim() && specialist ? { specialist } : {}), ...(note.trim() ? { note } : {}), ...(title ? { title } : {}) };
+      }
     }
     if (Object.keys(stages).length) out.stages = stages;
   }
@@ -174,13 +204,21 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
     }
     if (Object.keys(photos).length) out.photos = photos;
   }
+  if (isObj(raw.teeth)) {
+    const teeth: NonNullable<CaseJourney['teeth']> = {};
+    for (const [k, v] of Object.entries(raw.teeth)) {
+      const list = cleanTeeth(v);
+      if (list.length) teeth[k] = list;
+    }
+    if (Object.keys(teeth).length) out.teeth = teeth;
+  }
   if (Array.isArray(raw.added)) {
     const seen = new Set<string>();
     const added: NonNullable<CaseJourney['added']> = [];
     for (const a of raw.added) {
       if (!isObj(a) || typeof a.id !== 'string' || !a.id.startsWith('x:') || seen.has(a.id) || typeof a.specialty !== 'string' || !a.specialty) continue;
       seen.add(a.id);
-      added.push({ id: a.id, specialty: a.specialty, title: typeof a.title === 'string' ? a.title : '', steps: parseTags(a.steps) });
+      added.push({ id: a.id, specialty: a.specialty, title: typeof a.title === 'string' ? a.title : '', steps: parseTags(a.steps), ...(a.suggest === false ? { suggest: false as const } : {}) });
     }
     if (added.length) out.added = added;
   }
@@ -191,7 +229,7 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
 /** Nothing in it that a dentist typed or tapped (so the case keeps NO `journey`, and older exports do not go stale). */
 export function isEmptyJourney(j: CaseJourney | undefined | null): boolean {
   if (!j) return true;
-  return !(j.order?.length || (j.stages && Object.keys(j.stages).length) || (j.marks && Object.keys(j.marks).length) || (j.photos && Object.keys(j.photos).length) || j.added?.length || j.nextVisit);
+  return !(j.order?.length || (j.stages && Object.keys(j.stages).length) || (j.marks && Object.keys(j.marks).length) || (j.photos && Object.keys(j.photos).length) || (j.teeth && Object.keys(j.teeth).length) || j.added?.length || j.nextVisit);
 }
 
 /** Set the journey on a case draft, or remove the field when it holds nothing. */
@@ -213,6 +251,7 @@ interface RawStage {
   title: string;
   specialty: string;
   tags: Tag[];
+  noSuggest?: boolean;
 }
 
 /** The stages in their natural order: the specialty's phases, then phases the template lost but the case still has chips in, then added stages. */
@@ -233,7 +272,7 @@ function naturalStages(c: Pick<CaseRecord, 'steps' | 'specialty'>, sp: Pick<Spec
     .filter((slot) => !known.has(slot) && parseTags(c.steps[slot]).length)
     .sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
   for (const slot of lost) out.push({ id: phaseId(slot), kind: 'phase', title: untitled(out.length + 1), specialty: c.specialty, tags: parseTags(c.steps[slot]) });
-  for (const a of j?.added ?? []) out.push({ id: a.id, kind: 'added', title: a.title.trim() || untitled(out.length + 1), specialty: a.specialty, tags: a.steps });
+  for (const a of j?.added ?? []) out.push({ id: a.id, kind: 'added', title: a.title.trim() || untitled(out.length + 1), specialty: a.specialty, tags: a.steps, ...(a.suggest === false ? { noSuggest: true } : {}) });
   return out;
 }
 
@@ -278,12 +317,16 @@ export function deriveJourney(c: CaseRecord, sp: Pick<Specialty, 'steps'>, opts:
       const status: StepStatus = mark?.s ?? 'planned';
       if (status !== 'planned') started = true;
       const photos = (j?.photos?.[`${s.id}|${key}`] ?? []).filter((x) => !opts.photoIds || opts.photoIds.has(x.id)).map((x) => ({ id: x.id, role: ROLE_OF[x.r] }));
-      return { key, text: tag.text, hl: tag.hl, status, doneAt: status === 'done' && typeof mark?.at === 'number' ? mark.at : null, photos };
+      const teeth = j?.teeth?.[`${s.id}|${key}`] ?? [];
+      return { key, text: tag.text, hl: tag.hl, status, doneAt: status === 'done' && typeof mark?.at === 'number' ? mark.at : null, photos, teeth: [...teeth] };
     });
     const skipped = steps.filter((x) => x.status === 'skipped').length;
     const done = steps.filter((x) => x.status !== 'planned').length;
     const settings = j?.stages?.[s.id];
     const owner = settings?.owner?.trim() || null;
+    // The dentist's own name for the stage in this case wins; otherwise it is called what it always was.
+    const own = cleanTitle(settings?.title);
+    const title = own || s.title;
     let state: StageState = 'empty';
     if (steps.length) {
       if (done === steps.length) state = 'done';
@@ -291,11 +334,12 @@ export function deriveJourney(c: CaseRecord, sp: Pick<Specialty, 'steps'>, opts:
         state = 'current';
         currentSeen = true;
         const first = steps.find((x) => x.status === 'planned')!;
-        next = { stageId: s.id, stageTitle: s.title, owner, text: first.text };
+        next = { stageId: s.id, stageTitle: title, owner, text: first.text };
       } else state = 'todo';
     }
     const photoCount = steps.reduce((n, x) => n + x.photos.length, 0);
-    return { id: s.id, kind: s.kind, title: s.title, specialty: s.specialty, owner, note: settings?.note?.trim() ?? '', steps, done, total: steps.length, skipped, photoCount, state };
+    const teethSteps = steps.filter((x) => x.teeth.length > 0).length;
+    return { id: s.id, kind: s.kind, title, ...(own ? { renamed: true } : {}), specialty: s.specialty, ...(s.noSuggest ? { noSuggest: true } : {}), owner, note: settings?.note?.trim() ?? '', steps, done, total: steps.length, skipped, photoCount, teethSteps, state };
   });
 
   const withSteps = stages.filter((s) => s.total > 0);
@@ -313,6 +357,26 @@ export function deriveJourney(c: CaseRecord, sp: Pick<Specialty, 'steps'>, opts:
     started,
     nextVisit: j?.nextVisit ?? null,
   };
+}
+
+/** Where a step stands for someone reading the journey: done, the one being done now, or still to come. A skipped step is left out of the story (null). */
+export type StepWhen = 'done' | 'now' | 'next';
+
+/**
+ * The patient's view of each step of a stage, in order: done, "now" (the first planned step of the current stage) or next; null for a skipped step.
+ * The patient page and the story of each tooth both read it, so they always agree on which step is "now".
+ */
+export function stepWhen(stage: Pick<StageView, 'state' | 'steps'>): Array<StepWhen | null> {
+  let nowGiven = false;
+  return stage.steps.map((st) => {
+    if (st.status === 'skipped') return null;
+    if (st.status === 'done') return 'done';
+    if (stage.state === 'current' && !nowGiven) {
+      nowGiven = true;
+      return 'now';
+    }
+    return 'next';
+  });
 }
 
 /* ------------------------------ writing: every function returns a NEW journey ------------------------------ */
@@ -364,6 +428,13 @@ export function carryRename(j: CaseJourney | undefined, stageId: string, oldText
     photos[to] = merged;
     d.photos = photos;
   }
+  // The teeth of the step go with it; when the new wording already names teeth, the old step's teeth are added to them.
+  if (d.teeth?.[from]) {
+    const teeth = { ...d.teeth };
+    teeth[to] = cleanTeeth([...(teeth[to] ?? []), ...teeth[from]!]);
+    delete teeth[from];
+    d.teeth = teeth;
+  }
   return d;
 }
 
@@ -408,6 +479,15 @@ export function pruneMarks(c: Pick<CaseRecord, 'steps' | 'journey' | 'specialty'
     if (Object.keys(photos).length) j.photos = photos;
     else delete j.photos;
   }
+  if (j.teeth) {
+    const teeth: NonNullable<CaseJourney['teeth']> = {};
+    for (const [k, v] of Object.entries(j.teeth)) {
+      const cut = k.indexOf('|');
+      if (cut > 0 && live.get(k.slice(0, cut))?.has(k.slice(cut + 1))) teeth[k] = v;
+    }
+    if (Object.keys(teeth).length) j.teeth = teeth;
+    else delete j.teeth;
+  }
   return isEmptyJourney(j) ? undefined : j;
 }
 
@@ -416,6 +496,8 @@ export interface AddStageOptions {
   title?: string;
   /** Used for the new id (tests). */
   newId?: () => string;
+  /** `false` = the dentist wrote the stage themself with "No suggestions": its step chips offer no presets (the specialty is only a placeholder). */
+  suggest?: boolean;
 }
 
 /**
@@ -425,7 +507,7 @@ export interface AddStageOptions {
 export function addStage(j: CaseJourney | undefined, specialty: Pick<Specialty, 'id' | 'name'>, opts: AddStageOptions = {}): CaseJourney {
   const d = draft(j);
   const id = `x:${(opts.newId ?? (() => uid(12)))()}`;
-  d.added = [...(d.added ?? []), { id, specialty: specialty.id, title: (opts.title ?? specialty.name).slice(0, 80), steps: [] }];
+  d.added = [...(d.added ?? []), { id, specialty: specialty.id, title: (opts.title ?? specialty.name).slice(0, TITLE_MAX), steps: [], ...(opts.suggest === false ? { suggest: false as const } : {}) }];
   return d;
 }
 
@@ -457,6 +539,11 @@ export function removeStage(j: CaseJourney | undefined, stageId: string): CaseJo
     if (Object.keys(photos).length) d.photos = photos;
     else delete d.photos;
   }
+  if (d.teeth) {
+    const teeth = Object.fromEntries(Object.entries(d.teeth).filter(([k]) => !k.startsWith(`${stageId}|`)));
+    if (Object.keys(teeth).length) d.teeth = teeth;
+    else delete d.teeth;
+  }
   return d;
 }
 
@@ -472,7 +559,7 @@ export function moveStage(j: CaseJourney | undefined, ids: readonly string[], st
   return d;
 }
 
-function setStage(j: CaseJourney | undefined, stageId: string, patch: { owner?: string; note?: string; specialist?: StageSpecialist | null }): CaseJourney {
+function setStage(j: CaseJourney | undefined, stageId: string, patch: { owner?: string; note?: string; title?: string; specialist?: StageSpecialist | null }): CaseJourney {
   const d = draft(j);
   const { specialist: patched, ...rest } = patch;
   const cur: StageSettings = { ...(d.stages?.[stageId] ?? {}), ...rest };
@@ -483,6 +570,7 @@ function setStage(j: CaseJourney | undefined, stageId: string, patch: { owner?: 
     // A picked specialist only counts together with the name that is printed.
     ...(cur.owner?.trim() && cur.specialist ? { specialist: cur.specialist } : {}),
     ...(cur.note?.trim() ? { note: cur.note } : {}),
+    ...(cleanTitle(cur.title) ? { title: cleanTitle(cur.title) } : {}),
   };
   const stages = { ...(d.stages ?? {}) };
   if (Object.keys(clean).length) stages[stageId] = clean;
@@ -520,6 +608,12 @@ export function markSpecialistNotified(j: CaseJourney | undefined, stageId: stri
   if (!current || current.userId !== userId || !Number.isFinite(at) || at <= 0) return draft(j);
   return setStage(j, stageId, { specialist: { ...current, notifiedAt: Math.floor(at) } });
 }
+/**
+ * The dentist's own name for a stage in this case (any stage: a phase of the specialty or an added one). One line, trimmed, at most 80 characters;
+ * an empty text removes the name, and the stage is called what it always was.
+ */
+export const setStageTitle = (j: CaseJourney | undefined, stageId: string, title: string): CaseJourney => setStage(j, stageId, { title: cleanTitle(title) });
+
 /** A one-line note on a stage, at most 140 characters. */
 export const setNote = (j: CaseJourney | undefined, stageId: string, note: string): CaseJourney => setStage(j, stageId, { note: note.replace(/[\r\n]+/g, ' ').slice(0, NOTE_MAX) });
 
@@ -617,6 +711,30 @@ export function unlinkedBucketPhotos<T extends { id: string; category: string }>
 /** Does any step of the journey carry a photo? */
 export const hasStepPhotos = (view: Pick<JourneyView, 'stages'>): boolean => view.stages.some((s) => s.photoCount > 0);
 
+/* ------------------------------ teeth on steps ------------------------------ */
+
+/** The teeth a step names, as stored (`key` is `markKey(stageId, text)`), in chart order. */
+export const stepTeethOf = (j: CaseJourney | undefined, key: string): string[] => [...(parseJourney(j)?.teeth?.[key] ?? [])];
+
+/**
+ * Replace the teeth of one step. Only valid FDI numbers stay, each once, in chart order, at most 32; an empty list removes the entry. Teeth do not
+ * move between steps: several steps may name the same tooth (that is the point: a tooth goes through several steps).
+ */
+export function setStepTeeth(j: CaseJourney | undefined, stageId: string, text: string, fdiList: readonly string[]): CaseJourney {
+  const d = draft(j);
+  const key = markKey(stageId, text);
+  const list = cleanTeeth(fdiList);
+  const teeth = { ...(d.teeth ?? {}) };
+  if (list.length) teeth[key] = list;
+  else delete teeth[key];
+  if (Object.keys(teeth).length) d.teeth = teeth;
+  else delete d.teeth;
+  return d;
+}
+
+/** Does any step of the journey name a tooth? */
+export const hasStepTeeth = (view: Pick<JourneyView, 'stages'>): boolean => view.stages.some((s) => s.teethSteps > 0);
+
 /* ------------------------------ the other doors ------------------------------ */
 
 /**
@@ -636,6 +754,8 @@ export function journeyForNewSpecialty(j: CaseJourney | undefined): CaseJourney 
   if (d.marks && !Object.keys(d.marks).length) delete d.marks;
   if (d.photos) d.photos = Object.fromEntries(Object.entries(d.photos).filter(([k]) => keep(k)));
   if (d.photos && !Object.keys(d.photos).length) delete d.photos;
+  if (d.teeth) d.teeth = Object.fromEntries(Object.entries(d.teeth).filter(([k]) => keep(k)));
+  if (d.teeth && !Object.keys(d.teeth).length) delete d.teeth;
   return isEmptyJourney(d) ? undefined : d;
 }
 
@@ -651,6 +771,8 @@ export function journeyForCopy(j: CaseJourney | undefined): CaseJourney | undefi
   delete d.nextVisit;
   // The photo ids belong to the original case: a copy that copies the photos links its own ones again (`remapStepPhotos`); a template has none.
   delete d.photos;
+  // The teeth of a step are kept: they are the clinical vocabulary of the step (which teeth it is about), and a copy keeps the tooth charts they point at
+  // (the case's `widgets` are copied whole, for a template too). Only progress (status, dates) is the real patient's.
   // The colleague was told about the OLD case: in the copy the stage names the same colleague, who has not been told about this one.
   if (d.stages) for (const s of Object.values(d.stages)) if (s.specialist) delete s.specialist.notifiedAt;
   return isEmptyJourney(d) ? undefined : d;

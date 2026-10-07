@@ -39,7 +39,7 @@ const profileQuery = (userId: string) =>
 
 /**
  * `licence`: every PER-ACCOUNT input of the licence card (`issueLicence`): the subscriptions (count, dates, statuses, last change), the wallet balance,
- * the owner's trial-limit override for this dentist, the cases charged (`quota_ledger`), the wallet movements (`wallet_ledger`: top-ups, gifts,
+ * the owner's trial-limit override for this dentist, the cases and patient pages charged (`quota_ledger`, and how many of its rows are free first pages: that is what the licence's `patientPages.freeLeft` is made of), the wallet movements (`wallet_ledger`: top-ups, gifts,
  * charges) and the extra-case packs (`bonus_credits`). The global settings it also reads (prices, features, trial size) are left out.
  */
 const licenceQuery = (userId: string) =>
@@ -47,6 +47,7 @@ const licenceQuery = (userId: string) =>
     || ',' || (select coalesce(max(updated_at), 0) from subscriptions where user_id = ${userId})
     || ',' || (select wallet_balance || ':' || coalesce(trial_limit_override, -1) from users where id = ${userId})
     || ',' || (select count(*) from quota_ledger where user_id = ${userId})
+    || ',' || (select count(*) from quota_ledger where user_id = ${userId} and source = 'free_page')
     || ',' || (select count(*) || ':' || coalesce(sum(amount), 0) from wallet_ledger where user_id = ${userId})
     || ',' || (select count(*) || ':' || coalesce(sum(cases), 0) from bonus_credits where user_id = ${userId}) as fp`;
 

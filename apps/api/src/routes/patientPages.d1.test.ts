@@ -19,9 +19,18 @@ async function calls(run: () => Response | Promise<Response>): Promise<{ calls: 
   return { calls: meter.calls, status: res.status };
 }
 
+/** The case whose page charge pays for the pages these tests create (a proof handle only: see `X-Charge-For`). */
+const PAID_CASE = '7d0f0c1e-5b7a-4b3e-9a55-0a1b2c3d4e5f';
+/** A dentist whose patient page for `PAID_CASE` is already charged (a free first page), so creating a page is allowed. */
+async function dentist(ctx: TestContext, role: 'user' | 'owner' = 'user') {
+  const u = await makeUser(ctx, role);
+  await ctx.db.run(sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, counted_at, kind) values (${'pp-' + u.id}, ${u.id}, ${PAID_CASE}, ${'ev-' + u.id}, 'free_page', 1, 'patient_page')`);
+  return u;
+}
+
 const bytes = new Uint8Array(64).fill(3);
 const auth = (u: TestUser) => ({ Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream' });
-const post = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/patient-pages', { method: 'POST', headers: auth(u), body: bytes });
+const post = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { ...auth(u), 'X-Charge-For': PAID_CASE }, body: bytes });
 const put = (ctx: TestContext, u: TestUser, id: string) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'PUT', headers: auth(u), body: new Uint8Array(32).fill(4) });
 const list = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/patient-pages', { headers: { Authorization: `Bearer ${u.token}` } });
 const stop = (ctx: TestContext, u: TestUser, id: string) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${u.token}` } });
@@ -31,7 +40,7 @@ const setCap = (ctx: TestContext, value: string) => ctx.db.run(sql`insert into a
 describe('what the patient-page endpoints cost, in Cloudflare D1 calls', () => {
   it('create is 1 call (cap, purge and insert in one batch), also when old dead pages are purged and when the owner set a cap', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     expect(await calls(() => post(ctx, u))).toEqual({ calls: 1, status: 201 });
     await setCap(ctx, '9');
     expect(await calls(() => post(ctx, u))).toEqual({ calls: 1, status: 201 });
@@ -41,7 +50,7 @@ describe('what the patient-page endpoints cost, in Cloudflare D1 calls', () => {
 
   it('a refused create (the cap) is 1 call too: the one guard says why', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     await setCap(ctx, '2');
     await post(ctx, u);
     await post(ctx, u);
@@ -50,8 +59,8 @@ describe('what the patient-page endpoints cost, in Cloudflare D1 calls', () => {
 
   it('update is 1 call (select and swap in one batch); a refused one (gone, not theirs) is 1 call as well', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
-    const u = await makeUser(ctx);
-    const stranger = await makeUser(ctx);
+    const u = await dentist(ctx);
+    const stranger = await dentist(ctx);
     const { page } = await json(await post(ctx, u));
     expect(await calls(() => put(ctx, u, page.id))).toEqual({ calls: 1, status: 200 });
     expect(await calls(() => put(ctx, stranger, page.id))).toEqual({ calls: 1, status: 404 });
@@ -62,7 +71,7 @@ describe('what the patient-page endpoints cost, in Cloudflare D1 calls', () => {
 
   it('list is 1 call (purge, live pages and the cap in one batch), with or without dead pages to purge', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     expect(await calls(() => list(ctx, u))).toEqual({ calls: 1, status: 200 });
     await post(ctx, u);
     await post(ctx, u);
@@ -73,7 +82,7 @@ describe('what the patient-page endpoints cost, in Cloudflare D1 calls', () => {
 
   it('a public open is 1 call: counted, or a repeat from the same address, or of a dead or unknown page; a malformed id is 0', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const { page } = await json(await post(ctx, u));
     expect(await calls(() => open(ctx, page.id, '198.51.100.1'))).toEqual({ calls: 1, status: 200 });
     expect(await calls(() => open(ctx, page.id, '198.51.100.1'))).toEqual({ calls: 1, status: 200 });
@@ -87,7 +96,7 @@ describe('what the patient-page endpoints cost, in Cloudflare D1 calls', () => {
 
   it('stop is 1 call, and so is a second stop', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     const { page } = await json(await post(ctx, u));
     expect(await calls(() => stop(ctx, u, page.id))).toEqual({ calls: 1, status: 200 });
     expect(await calls(() => stop(ctx, u, page.id))).toEqual({ calls: 1, status: 200 });
@@ -96,7 +105,7 @@ describe('what the patient-page endpoints cost, in Cloudflare D1 calls', () => {
 
   it('gives the same answers on the D1 path as the rules say (cap, lifetime, update, purge)', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
-    const u = await makeUser(ctx);
+    const u = await dentist(ctx);
     await setCap(ctx, '3');
     const ids: string[] = [];
     for (let i = 0; i < 3; i++) ids.push((await json(await post(ctx, u))).page.id);

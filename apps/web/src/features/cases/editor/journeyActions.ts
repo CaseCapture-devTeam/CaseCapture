@@ -4,7 +4,7 @@ import type { CaseRecord, Tag } from '@/domain/types';
 import { confirmDialog } from '@/ui/overlays';
 import { usePagePrompt } from '@/features/patientPage/store';
 import type { DentistMatch } from '@casecapture/shared';
-import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd, trackJourneyStepPhoto } from '@/features/sync/caseEvents';
+import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd, trackJourneyStageRename, trackJourneyStepPhoto, trackJourneyStepTeeth } from '@/features/sync/caseEvents';
 import {
   addStage,
   addStepPhoto,
@@ -25,7 +25,9 @@ import {
   setOwner,
   markSpecialistNotified,
   setSpecialist,
+  setStageTitle,
   setStepPhotoRole,
+  setStepTeeth,
   stepOfPhoto,
   unlinkPhoto,
   writeJourney,
@@ -151,6 +153,33 @@ export function addStageFrom(sp: Specialty, lang: string): string | null {
   return lastAddedId(current().journey);
 }
 
+/**
+ * "Write my own stage": a stage with a name the dentist typed. `from` is the specialty whose usual steps are offered as suggestions, or null for
+ * "No suggestions" (the stage then offers no presets; its specialty is only a placeholder, `general`). Returns the new stage's id.
+ */
+export function addOwnStage(title: string, from: Specialty | null): string | null {
+  const name = title.replace(/\s+/g, ' ').trim();
+  if (!name) return null;
+  const c = current();
+  const sp = from ?? { id: 'general', name: 'General dentistry' };
+  editor().update((d) => writeJourney(d, addStage(d.journey, sp, { title: name, suggest: from ? undefined : false })));
+  void trackJourneyStageAdd(c);
+  return lastAddedId(current().journey);
+}
+
+/**
+ * Give a stage a name of the dentist's own in THIS case (any stage). A name equal to the standard one (the template's label, or the title the
+ * stage was added with) is the standard name: nothing is stored. An empty name does the same ("Use the standard name").
+ */
+export function renameStage(stageId: string, title: string): void {
+  const c = current();
+  const typed = title.replace(/\s+/g, ' ').trim();
+  const standard = deriveJourney({ ...c, journey: setStageTitle(c.journey, stageId, '') }, getSpecialty(c.specialty)).stages.find((s) => s.id === stageId)?.title;
+  const clear = !typed || typed === standard;
+  editor().update((d) => writeJourney(d, setStageTitle(d.journey, stageId, clear ? '' : typed)));
+  if (!clear) void trackJourneyStageRename(c);
+}
+
 export function dropStage(stageId: string): void {
   const sp = getSpecialty(current().specialty);
   editor().update((d) => {
@@ -162,6 +191,15 @@ export function dropStage(stageId: string): void {
 export function shiftStage(stageId: string, by: -1 | 1): void {
   const ids = viewOf(current()).stages.map((s) => s.id);
   editor().update((d) => writeJourney(d, moveStage(d.journey, ids, stageId, by)));
+}
+
+/* ------------------------------ teeth on steps ------------------------------ */
+
+/** Replace the teeth a step is about (FDI numbers; an empty list takes them all off). One editor update, so one Undo. Counted once per case, when a step first gets teeth. */
+export function changeStepTeeth(stageId: string, text: string, fdiList: readonly string[]): void {
+  const c = current();
+  editor().update((d) => writeJourney(d, setStepTeeth(d.journey, stageId, text, fdiList)));
+  if (fdiList.length) void trackJourneyStepTeeth(c);
 }
 
 /* ------------------------------ photos on steps ------------------------------ */

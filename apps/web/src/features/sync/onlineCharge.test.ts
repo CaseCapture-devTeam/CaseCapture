@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChargeResponse } from '@casecapture/shared';
 import { ApiError, api } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
-import { authoriseCharge, authoriseExport } from './onlineCharge';
+import { authoriseCharge, authoriseExport, ensurePageCharged } from './onlineCharge';
 import { useQuotaDialog } from './quotaDialogState';
 
 const CASE = { id: 'c1', syncId: '00000000-0000-4000-8000-000000000001' };
@@ -152,5 +152,71 @@ describe('authoriseExport()', () => {
     const charge = vi.spyOn(api, 'charge').mockResolvedValue(answer());
     expect(await authoriseExport({ kind: 'open' }, CASE, true)).toMatchObject({ ok: true, charge: { cycle: 1 } });
     expect(charge).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ensurePageCharged() (a patient page: one case, once per case)', () => {
+  const FREE = answer({ source: 'free_page', freePagesLeft: 1 });
+  const PAGE_BODY = { caseRef: CASE.syncId, cycle: 1, reason: 'first', kind: 'patient_page' };
+
+  it('asks the server for the page charge (never an export cycle), applies the fresh card and reports what paid and how many free pages are left', async () => {
+    const charge = vi.spyOn(api, 'charge').mockResolvedValue(FREE);
+    const r = await ensurePageCharged(CASE);
+    expect(charge).toHaveBeenCalledWith(PAGE_BODY);
+    expect(applyLicence).toHaveBeenCalledWith('fresh-licence');
+    expect(r).toEqual({ ok: true, syncId: CASE.syncId, charge: { ok: true, cycle: 1, reason: 'first', chargedAt: 1_800_000_000_000, alreadyCharged: false, source: 'free_page', freePagesLeft: 1 } });
+  });
+
+  it('a case this device knows to be charged asks nothing, offline too', async () => {
+    online = false;
+    const charge = vi.spyOn(api, 'charge');
+    expect(await ensurePageCharged({ ...CASE, patientPageCharge: { chargedAt: 5 } })).toEqual({ ok: true, syncId: CASE.syncId, charge: null });
+    expect(charge).not.toHaveBeenCalled();
+  });
+
+  it('force asks again even for a case that was charged on this device', async () => {
+    const charge = vi.spyOn(api, 'charge').mockResolvedValue(answer({ alreadyCharged: true, source: 'plan' }));
+    expect(await ensurePageCharged({ ...CASE, patientPageCharge: { chargedAt: 5 } }, { force: true })).toMatchObject({ ok: true, charge: { alreadyCharged: true } });
+    expect(charge).toHaveBeenCalledWith(PAGE_BODY);
+  });
+
+  it('a case with an old page (or the legacy memory) says so, so the server can swap a grandfathered token', async () => {
+    const charge = vi.spyOn(api, 'charge').mockResolvedValue(answer({ source: 'grandfathered' }));
+    await ensurePageCharged({ ...CASE, patientPage: { id: 'x' } as never });
+    await ensurePageCharged({ ...CASE, patientPageCharge: { legacy: true } });
+    expect(charge).toHaveBeenNthCalledWith(1, { ...PAGE_BODY, legacy: true });
+    expect(charge).toHaveBeenNthCalledWith(2, { ...PAGE_BODY, legacy: true });
+  });
+
+  it('offline: nothing is asked, nothing is charged', async () => {
+    online = false;
+    const charge = vi.spyOn(api, 'charge');
+    expect(await ensurePageCharged(CASE)).toEqual({ ok: false, why: 'offline' });
+    expect(charge).not.toHaveBeenCalled();
+  });
+
+  it('402 says which stop it is but does NOT open the out-of-cases dialog (the patient page dialog shows the recharge choice itself)', async () => {
+    vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(402, 'no_allowance', 'no', { reason: 'limit_reached', canTopUp: 'true' }));
+    expect(await ensurePageCharged(CASE)).toEqual({ ok: false, why: 'no_allowance', reason: 'limit_reached' });
+    expect(useQuotaDialog.getState().reason).toBeNull();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('a double tap shares one call, and a page and an export of the same case do not share one', async () => {
+    const releases: Array<(v: ChargeResponse) => void> = [];
+    const charge = vi.spyOn(api, 'charge').mockImplementation(() => new Promise<ChargeResponse>((resolve) => releases.push(resolve)));
+    const a = ensurePageCharged(CASE);
+    const b = ensurePageCharged(CASE);
+    const exp = authoriseCharge(CASE, 1, 'first');
+    await new Promise((r) => setTimeout(r, 5));
+    expect(charge).toHaveBeenCalledTimes(2); // one page call (shared by the double tap) and one export call
+    releases.forEach((release) => release(FREE));
+    expect((await a).ok && (await b).ok && (await exp).ok).toBe(true);
+    expect(charge).toHaveBeenCalledTimes(2);
+  });
+
+  it('any other refusal is reported with its code', async () => {
+    vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(403, 'account_suspended'));
+    expect(await ensurePageCharged(CASE)).toEqual({ ok: false, why: 'error', code: 'account_suspended' });
   });
 });

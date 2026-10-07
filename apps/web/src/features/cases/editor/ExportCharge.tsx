@@ -72,11 +72,20 @@ export function ExportChargeLine({ plan, checking = false }: { plan: ExportPlan;
     );
   }
 
+  return <OutOfCasesCard message={t(plan.reason === 'trial_exhausted' ? 'exportCharge.blockedTrial' : 'exportCharge.blockedLimit')} />;
+}
+
+/**
+ * "Nothing covers it": the message, the one Recharge button (the chooser for a plan or the wallet opens right here) and the free way (an invite). Used
+ * by the export page and by the patient page dialog, so both say and offer exactly the same thing.
+ */
+export function OutOfCasesCard({ message }: { message: string }) {
+  const { t } = useTranslation();
   return (
-    <Card className="flex flex-col gap-3 border-warn/30 bg-warn-soft p-3.5" role="alert">
+    <Card className="flex flex-col gap-3 border-warn/30 bg-warn-soft p-3.5" role="alert" data-testid="out-of-cases">
       <div className="flex items-start gap-3">
         <TriangleAlert className="mt-0.5 size-5 shrink-0 text-warn" aria-hidden />
-        <p className="text-[14px] font-semibold leading-snug text-ink">{t(plan.reason === 'trial_exhausted' ? 'exportCharge.blockedTrial' : 'exportCharge.blockedLimit')}</p>
+        <p className="text-[14px] font-semibold leading-snug text-ink">{message}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {/* One button for every way to get more cases: the chooser (Plan or Wallet) opens right here. */}

@@ -16,15 +16,19 @@ import { blobToDataUrl } from '@/features/photos/service';
 import { hasWebCrypto } from '@/features/share/crypto';
 import { changeNextVisit } from '@/features/cases/editor/journeyActions';
 import { deriveJourney } from '@/features/cases/journey';
+import { useQuota } from '@/features/sync/useQuota';
+import { OutOfCasesCard } from '@/features/cases/editor/ExportCharge';
 import { PatientPageError, listPatientPages } from './api';
+import { planPageCost } from './cost';
+import { PageCostLine } from './PageCostLine';
 import { PatientPageTooLargeError, contentFor } from './build';
-import { SAY_MAX, cleanSay, type PageContent, type PageLang, type PageLine } from './content';
+import { SAY_MAX, cleanSay, pagePhotoIds, type PageContent, type PageLang, type PageLine } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
 import { isLive } from './model';
 import { defaultPhotoIds, hasFacePhoto, pairOf, selectablePhotos } from './photos';
 import { PatientLinkCard } from './PatientLinkCard';
 import { renderPatientPage } from './template';
-import { createOrUpdate, loadPagePhotos, stop } from './service';
+import { PatientPageChargeError, createOrUpdate, loadPagePhotos, stop } from './service';
 
 /** A checkbox row with a 44px tall tap area. */
 function CheckRow({ checked, onChange, children, testId }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; testId?: string }) {
@@ -145,10 +149,20 @@ function LineRow({
 type Server = ListPatientPagesResponse | null;
 type Step = 'photos' | 'building' | 'encrypting' | 'uploading';
 type Phase = { kind: 'form' } | { kind: 'busy'; step: Step; progress?: string };
-type Problem = { kind: 'limit'; max?: number } | { kind: 'too_large' } | { kind: 'crypto' } | { kind: 'photos'; message: string } | { kind: 'failed' };
+type Problem =
+  | { kind: 'limit'; max?: number }
+  | { kind: 'too_large' }
+  | { kind: 'crypto' }
+  | { kind: 'photos'; message: string }
+  | { kind: 'failed' }
+  /** The first page of a case could not be paid for: no connection, a server problem, or nothing left to pay with (the recharge card). */
+  | { kind: 'charge_offline' }
+  | { kind: 'charge_error' }
+  | { kind: 'blocked'; reason: 'trial_exhausted' | 'limit_reached' };
 
 /** What went wrong, as something the dialog can say. */
 function problemOf(e: unknown, t: TFunction, max?: number): Problem {
+  if (e instanceof PatientPageChargeError) return e.why === 'offline' ? { kind: 'charge_offline' } : e.why === 'no_allowance' ? { kind: 'blocked', reason: e.reason ?? 'limit_reached' } : { kind: 'charge_error' };
   if (e instanceof PatientPageError) return e.reason === 'limit' ? { kind: 'limit', max } : { kind: 'too_large' };
   if (e instanceof PatientPageTooLargeError) return { kind: 'too_large' };
   if (e instanceof FullPhotosError) return { kind: 'photos', message: fullPhotosMessage(e, t) };
@@ -170,6 +184,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
   const [lang, setLang] = useState<PageLang>('ar');
   const [showName, setShowName] = useState(false);
+  const [showTeeth, setShowTeeth] = useState(true);
   const [photoIds, setPhotoIds] = useState<string[]>([]);
   const [say, setSay] = useState<Record<string, string>>({});
   const [consent, setConsent] = useState(false);
@@ -212,6 +227,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     const exist = new Set(photos.map((x) => x.id));
     setLang(p?.lang ?? 'ar');
     setShowName(p?.showName ?? false);
+    setShowTeeth(p?.teeth !== false);
     setPhotoIds(p ? p.photoIds.filter((id) => exist.has(id)) : defaultPhotoIds(c, sp, photos));
     setSay(p?.say ?? {});
     setConsent(false);
@@ -246,15 +262,28 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const item = page && server ? server.items.find((x) => x.id === page.id) ?? null : null;
   const gone = !!page && (!isLive(page) || (!!server && !item));
 
-  const content: PageContent | null = useMemo(
+  // The page as it would be with its teeth section; "Show the teeth chart" off simply leaves the section out of it (same as asking for a page without it).
+  const full: PageContent | null = useMemo(
     () => (word.status === 'ready' ? contentFor(c, sp, word.wording, { lang, photoIds, showName, say }, photos, brand) : null),
     [word.status, word.wording, c, sp, lang, photoIds, showName, say, photos, brand],
   );
-  const lineCount = content ? content.found.length + content.plan.reduce((n, g) => n + g.lines.length, 0) + content.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
+  const teethAvailable = !!full?.teeth;
+  const content: PageContent | null = useMemo(() => {
+    if (!full || showTeeth || !full.teeth) return full;
+    const { teeth: _off, ...rest } = full;
+    void _off;
+    return rest;
+  }, [full, showTeeth]);
+  const teethLines = content?.teeth ? content.teeth.items.reduce((n, t) => n + t.found.length + t.plan.length, 0) : 0;
+  const lineCount = content ? content.found.length + content.plan.reduce((n, g) => n + g.lines.length, 0) + teethLines + content.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
 
+  // What the first page of this case will cost (nothing is said once it is paid for). The server has the last word; this is the forecast the dentist sees before tapping.
+  const { claims, pending } = useQuota();
+  const cost = useMemo(() => planPageCost(claims, c, pending, Date.now()), [claims, c, pending]);
+  const mustPay = !page && cost.kind !== 'paid';
   const faceTicked = hasFacePhoto(photoIds, sp, photos);
   const busy = phase.kind === 'busy';
-  const canRun = online && !busy && word.status === 'ready' && (!faceTicked || consent);
+  const canRun = online && !busy && word.status === 'ready' && (!faceTicked || consent) && !(mustPay && cost.kind === 'blocked');
   const stale = usePatientPageStale();
 
   /* ------------------------------ the preview ------------------------------ */
@@ -266,11 +295,12 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     setPreview({ status: 'building' });
     (async () => {
       const images: Record<string, string> = {};
-      for (const p of content.photos) {
-        const rec = photos.find((x) => x.id === p.id);
+      // Every picture the page shows: the first block's, the ones under steps and the ones in a tooth's panel.
+      for (const id of pagePhotoIds(content)) {
+        const rec = photos.find((x) => x.id === id);
         if (!rec) continue;
-        if (!thumbs.current.has(p.id)) thumbs.current.set(p.id, await blobToDataUrl(rec.thumb));
-        images[p.id] = thumbs.current.get(p.id)!;
+        if (!thumbs.current.has(id)) thumbs.current.set(id, await blobToDataUrl(rec.thumb));
+        images[id] = thumbs.current.get(id)!;
       }
       return renderPatientPage(content, images, { origin: window.location.origin });
     })().then(
@@ -319,7 +349,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     try {
       if (!hasWebCrypto()) throw new Error('web_crypto_missing');
       const all = await loadPagePhotos(live.id, photoIds, (n, total) => alive.current && setPhase({ kind: 'busy', step: 'photos', progress: `${Math.min(n + 1, total)} / ${total}` }));
-      const r = await createOrUpdate(useEditor.getState().c ?? live, { lang, photoIds, showName, say, photos: all, onStep: (step) => alive.current && setPhase({ kind: 'busy', step }) });
+      const r = await createOrUpdate(useEditor.getState().c ?? live, { lang, photoIds, showName, say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}), photos: all, onStep: (step) => alive.current && setPhase({ kind: 'busy', step }) });
       if (hadPage && !r.linkChanged) toast(t('patientPage.updatedToast'), { tone: 'ok' });
       else if (!alive.current) toast(t('patientPage.ready'), { tone: 'ok' });
       if (!alive.current) return;
@@ -369,6 +399,10 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
         return t('patientPage.error.crypto');
       case 'photos':
         return p.message;
+      case 'charge_offline':
+        return t('patientPage.cost.offlineBlock');
+      case 'charge_error':
+        return t('patientPage.cost.errorBlock');
       default:
         return t('patientPage.error.failed');
     }
@@ -394,7 +428,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     </>
   );
 
-  const groupTitle = (id: 'found' | 'plan' | 'journey') => <h4 className="mt-3 text-[13px] font-bold uppercase tracking-wide text-ink-3 first:mt-0">{t(`patientPage.read.${id}`)}</h4>;
+  const groupTitle = (id: 'found' | 'plan' | 'teeth' | 'journey') => <h4 className="mt-3 text-[13px] font-bold uppercase tracking-wide text-ink-3 first:mt-0">{t(`patientPage.read.${id}`)}</h4>;
   const rowProps = (line: PageLine) => ({
     line,
     lang,
@@ -450,6 +484,27 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
                       <li key={l.key} className="ms-4 list-none">
                         <ul>
                           <LineRow {...rowProps(l)} flagTyped />
+                        </ul>
+                      </li>
+                    ))}
+                  </ul>
+                ))}
+              </>
+            )}
+            {content.teeth && content.teeth.items.length > 0 && (
+              <>
+                {groupTitle('teeth')}
+                {content.teeth.items.map((tooth) => (
+                  <ul key={tooth.fdi} className="mb-1" data-tooth={tooth.fdi}>
+                    <li className="py-1.5">
+                      <p lang={lang} dir={dirOf(lang)} className="text-[14.5px] font-bold leading-snug text-ink" data-testid="pp-tooth-title">
+                        <bdi>{t('patientPage.read.tooth', { label: tooth.label, name: tooth.name })}</bdi>
+                      </p>
+                    </li>
+                    {[...tooth.found, ...tooth.plan].map((l) => (
+                      <li key={l.key} className="ms-4 list-none">
+                        <ul>
+                          <LineRow {...rowProps(l)} flagTyped note={t(l.key.includes(':f:') ? 'patientPage.read.toothFound' : 'patientPage.read.toothPlan')} />
                         </ul>
                       </li>
                     ))}
@@ -577,6 +632,12 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
           <Switch id="pp-show-name" checked={showName} onChange={setShowName} label={t('patientPage.showName')} disabled={busy} />
           <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('patientPage.showNameHint')}</p>
         </div>
+        {teethAvailable && (
+          <div className="flex flex-col gap-1">
+            <Switch id="pp-show-teeth" checked={showTeeth} onChange={setShowTeeth} label={t('patientPage.showTeeth')} disabled={busy} />
+            <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('patientPage.showTeethHint')}</p>
+          </div>
+        )}
         <div className="flex flex-col gap-1">
           <label htmlFor="pp-next-visit" className="text-[13px] font-semibold text-ink-2">
             {t('patientPage.nextVisit')}
@@ -687,13 +748,14 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
       {form}
 
-      {problem && (
+      {problem?.kind === 'blocked' && <OutOfCasesCard message={t(problem.reason === 'trial_exhausted' ? 'patientPage.cost.blockedTrial' : 'patientPage.cost.blockedLimit')} />}
+      {problem && problem.kind !== 'blocked' && (
         <div role="alert" className="flex flex-col gap-3 rounded-xl border border-danger/30 bg-danger-soft p-3" data-testid="pp-problem" data-problem={problem.kind}>
           <p className="flex items-start gap-2 text-[13.5px] leading-snug text-ink">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
             <span>{problemText(problem)}</span>
           </p>
-          {(problem.kind === 'failed' || problem.kind === 'photos') && (
+          {(problem.kind === 'failed' || problem.kind === 'photos' || problem.kind === 'charge_error' || problem.kind === 'charge_offline') && (
             <div>
               <Button size="sm" disabled={!canRun} onClick={() => void go()}>
                 {t('patientPage.error.retry')}
@@ -709,7 +771,9 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
           {phase.kind === 'busy' ? `${t(`patientPage.progress.${phase.step}`)}${phase.progress ? ` ${phase.progress}` : ''}` : ''}
         </p>
       )}
-      {!online && (
+      {/* What the page will cost, right above the button (the first page of a case only; afterwards: "Updates are free."). A blocked card is not shown twice. */}
+      {problem?.kind !== 'blocked' && <PageCostLine plan={cost} online={online} hasPage={!!page} />}
+      {!online && !(mustPay && cost.kind !== 'open') && (
         <p className="text-[13px] leading-snug text-warn" role="status" data-testid="pp-offline">
           {t('patientPage.offline')}
         </p>

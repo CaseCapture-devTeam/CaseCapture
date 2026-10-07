@@ -16,12 +16,13 @@ import {
 import type { Db } from '../db/client.js';
 import { selectBatch, type BatchItem } from '../db/atomic.js';
 import { num } from '../db/sql.js';
+import { PATIENT_PAGE_FREE_KEY, patientPageFreeFromRow } from './consoleSettings.js';
 import { syncBalanceStmt } from './quota.js';
 
 /**
  * REWARDS: the weekly-goal gift and the streak gift
  * =================================================
- * What counts: a NEW charged case = a `quota_ledger` row with `cycle = 1 AND overage = 0 AND source <> 'trial'`. Re-exports (later cycles), flagged overage
+ * What counts: a NEW charged case = a `quota_ledger` row with `kind = 'export' AND cycle = 1 AND overage = 0 AND source <> 'trial'` (a patient page charge never counts). Re-exports (later cycles), flagged overage
  * rows and free-trial cases never count. A case belongs to the reward week of its `counted_at` (the SERVER's time, never the device's), where a week starts
  * on Saturday 00:00 at a fixed UTC+2 (see `packages/shared/src/rewards.ts`).
  *
@@ -46,7 +47,7 @@ const WEEK_OFFSET_MS = sql.raw(String(REWARD_WEEK_OFFSET_MS));
 export const rewardWeekSql = (column: SQLWrapper): SQL => sql`((${column} + ${WEEK_OFFSET_MS}) / ${WEEK_MS})`;
 
 /** The conditions of a qualifying case, on `quota_ledger` (see the top of this file). */
-const QUALIFYING = sql`cycle = 1 and overage = 0 and source <> 'trial'`;
+const QUALIFYING = sql`kind = 'export' and cycle = 1 and overage = 0 and source <> 'trial'`;
 
 export interface RewardGiftContext {
   /** The batch's clock: every quota row the charge statements wrote carries it as `counted_at`. */
@@ -135,6 +136,8 @@ export function giftEntryOf(row: { id: unknown; amount: unknown; reason: unknown
 
 export interface RewardsSnapshot {
   balance: number;
+  /** The free first patient pages: how many the owner gives every dentist (the setting) and how many this dentist has left. */
+  patientPages: { free: number; freeLeft: number };
   /** Every case charged to the dentist (the loyalty level counts these). */
   levelCases: number;
   rewards: LicenceRewards;
@@ -159,16 +162,19 @@ export function streakRun(weeks: ReadonlySet<number>, week: number): number {
 export async function getRewardsSnapshot(db: Db, userId: string, opts: { now: number; pricePerCase: number }): Promise<RewardsSnapshot> {
   const { now, pricePerCase } = opts;
   const week = rewardWeek(now);
-  const [balanceRows, levelRows, weekRows, weeksRows, giftSumRows, recentRows, weeklyPaidRows, streakGiftRows] = await selectBatch(db, [
+  const [balanceRows, levelRows, weekRows, weeksRows, giftSumRows, recentRows, weeklyPaidRows, streakGiftRows, freeUsedRows, freeSettingRows] = await selectBatch(db, [
     sql`select wallet_balance as v from users where id = ${userId}`,
-    sql`select count(*) as v from quota_ledger where user_id = ${userId}`,
+    sql`select count(*) as v from quota_ledger where user_id = ${userId} and kind = 'export'`,
     sql`select count(*) as v from quota_ledger where user_id = ${userId} and ${QUALIFYING} and counted_at >= ${rewardWeekStart(week)} and counted_at < ${rewardWeekStart(week + 1)}`,
     sql`select distinct ${rewardWeekSql(sql.raw('counted_at'))} as v from quota_ledger where user_id = ${userId} and ${QUALIFYING} and counted_at >= ${rewardWeekStart(week - STREAK_LOOKBACK_WEEKS + 1)} and counted_at < ${rewardWeekStart(week + 1)}`,
     sql`select coalesce(sum(amount), 0) as v from wallet_ledger where user_id = ${userId} and ${GIFT_ROWS}`,
     sql`select id, amount, reason, created_at from wallet_ledger where user_id = ${userId} and ${GIFT_ROWS} and created_at >= ${now - RECENT_DAYS * 86_400_000} order by created_at desc, id desc limit ${RECENT_LIMIT}`,
     sql`select count(*) as v from wallet_ledger where user_id = ${userId} and kind = 'bonus' and reason = ${weeklyReason(week)}`,
     sql`select reason as v from wallet_ledger where user_id = ${userId} and kind = 'bonus' and reason like 'streak:%' order by reason desc limit 1`,
+    sql`select count(*) as v from quota_ledger where user_id = ${userId} and source = 'free_page'`,
+    sql`select value as v from app_settings where key = ${PATIENT_PAGE_FREE_KEY}`,
   ]);
+  const free = patientPageFreeFromRow(freeSettingRows?.[0]?.v);
 
   const weeks = new Set((weeksRows ?? []).map((r) => num(r.v)));
   const lastWeek = weeks.size > 0 ? Math.max(...weeks) : null;
@@ -177,6 +183,7 @@ export async function getRewardsSnapshot(db: Db, userId: string, opts: { now: nu
 
   return {
     balance: num(balanceRows?.[0]?.v),
+    patientPages: { free, freeLeft: Math.max(0, free - num(freeUsedRows?.[0]?.v)) },
     levelCases: num(levelRows?.[0]?.v),
     rewards: {
       week,

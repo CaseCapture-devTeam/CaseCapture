@@ -73,6 +73,7 @@ describe('GET /v1/wallet', () => {
       level: { id: 'bronze', name: { en: 'Bronze', ar: 'برونزي' }, cases: 0, next: { id: 'silver', name: { en: 'Silver', ar: 'فضي' }, minCases: 25, giftCredits: 2 } },
       currency: 'EGP',
       ledger: [],
+      pages: [],
     });
     await ctx.close();
   });

@@ -2,7 +2,7 @@ import { parseCompositeInfo, parseEditRecipe } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { LibraryData } from '@/storage/backup';
 import { parseJourney } from '@/features/cases/journey';
-import { parsePatientPage } from '@/features/patientPage/model';
+import { parsePatientPage, parsePatientPageCharge } from '@/features/patientPage/model';
 
 /**
  * What is written to the backup, as plain JSON. The case file holds the whole case AND the details (never the pictures) of its
@@ -96,6 +96,12 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     const page = parsePatientPage(c.patientPage);
     if (page) c.patientPage = page;
     else delete c.patientPage;
+  }
+  // The memory that the page was charged (not money: only that it was paid) travels with the case between the dentist's devices.
+  if ('patientPageCharge' in c) {
+    const charge = parsePatientPageCharge(c.patientPageCharge);
+    if (charge) c.patientPageCharge = charge;
+    else delete c.patientPageCharge;
   }
   const ids = new Set<string>();
   for (const p of raw.photos) {

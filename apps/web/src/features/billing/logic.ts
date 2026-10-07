@@ -1,4 +1,5 @@
 import {
+  PATIENT_PAGE_WALLET_CYCLE,
   RECEIPT_MAX_BYTES,
   RECEIPT_MIME_TYPES,
   REFERRAL_TRIGGERS,
@@ -17,6 +18,9 @@ import {
   type ReferralTrigger,
   type StaffRole,
   type SubscriptionResponse,
+  type WalletLedgerEntryDto,
+  type WalletPageEntryDto,
+  type WalletResponse,
 } from '@casecapture/shared';
 
 /** Pure helpers behind the plan, checkout and notification screens (no React, no network) so they are easy to test. */
@@ -488,8 +492,26 @@ export const changesEntitlement = (n: Pick<NotificationDto, 'type'>): boolean =>
 /** How many history rows the wallet card shows before "See all". */
 export const WALLET_RECENT = 10;
 
-/** The words for a ledger row: a translation key under `wallet.kind.*`. */
-export const ledgerKindKey = (kind: string): string => `wallet.kind.${['topup', 'bonus', 'charge', 'adjustment', 'refund'].includes(kind) ? kind : 'other'}`;
+/** The words for a ledger row: a translation key under `wallet.kind.*`. A charge with cycle 0 is the case's patient page (see PATIENT_PAGE_WALLET_CYCLE). */
+export const ledgerKindKey = (kind: string, cycle?: number | null): string =>
+  kind === 'charge' && cycle === PATIENT_PAGE_WALLET_CYCLE ? 'wallet.kind.page' : `wallet.kind.${['topup', 'bonus', 'charge', 'adjustment', 'refund'].includes(kind) ? kind : 'other'}`;
+
+/**
+ * One line of the dentist's history: a wallet movement, or a patient page that cost no credits (a free first page, or a case of the plan, the trial or a pack;
+ * the ones the wallet paid are wallet 'charge' rows of cycle 0). Newest first.
+ */
+export type HistoryRow =
+  | { kind: 'ledger'; id: string; at: number; entry: WalletLedgerEntryDto }
+  | { kind: 'page'; id: string; at: number; source: WalletPageEntryDto['source'] };
+
+export function historyRows(wallet: Pick<WalletResponse, 'ledger' | 'pages'> | null | undefined): HistoryRow[] {
+  if (!wallet) return [];
+  const rows: HistoryRow[] = [
+    ...wallet.ledger.map((entry) => ({ kind: 'ledger' as const, id: entry.id, at: Date.parse(entry.createdAt) || 0, entry })),
+    ...(wallet.pages ?? []).map((p) => ({ kind: 'page' as const, id: p.id, at: p.at, source: p.source })),
+  ];
+  return rows.sort((a, b) => b.at - a.at);
+}
 
 /* ------------------------------ owner review ------------------------------ */
 

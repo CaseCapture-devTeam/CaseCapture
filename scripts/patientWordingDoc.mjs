@@ -27,7 +27,8 @@ try {
   process.exit(2);
 }
 const { DEFAULT_SPECIALTY_ITEMS, DEFAULT_SPECIALTY_ORDER } = defaults;
-const { loadPatientLabels, loadPatientWording, wordingKey } = wording;
+const { loadPatientLabels, loadPatientWording, wordingKey, plainToothOption } = wording;
+const roots = await import(pathToFileURL(path.join(ROOT, 'apps', 'web', 'src', 'features', 'specialties', 'widgets', 'teeth', 'builtinRoots.ts')).href);
 
 /** A table cell: no line breaks, and a pipe is escaped so it cannot split the cell. */
 const cell = (s) => String(s).replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
@@ -95,6 +96,19 @@ for (const id of DEFAULT_SPECIALTY_ORDER) {
   counts.push({ name: sp.name.en, n });
   total += n;
 }
+
+// The tooth chart options: one friendly line per root, used on the "Your teeth" part of the patient page.
+const toothTable = (title, side, list) => {
+  const rows = list.map((d) => {
+    const en = plainToothOption(side, d.id, 'en');
+    const ar = plainToothOption(side, d.id, 'ar');
+    if (!en || !ar) throw new Error(`Missing tooth option wording: ${side} / ${d.id}`);
+    return `| ${cell(d.label.en)} | ${cell(en)} | ${cell(ar)} |`;
+  });
+  return [`### ${title}`, '', '| Option | English for the patient | Arabic for the patient |', '| --- | --- | --- |', ...rows, ''].join('\n');
+};
+const toothIntro = 'On the patient page, under "Your teeth", every tooth the treatment is about shows what was found on it and what is planned. Each option of the tooth charts has one friendly line here; a more detailed choice under it (for example "surgical") is added after the line, in its own short words. An option the dentist made themself has no line and shows its own name.';
+sections.push(['## Tooth chart options', '', toothIntro, '', toothTable('What was found', 'findings', roots.TOOTH_STATUSES), toothTable('What is planned', 'plan', roots.PLAN_ITEMS)].join('\n'));
 
 const head = `# Patient wording: review list
 

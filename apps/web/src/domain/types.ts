@@ -99,6 +99,8 @@ export interface StageSettings {
   /** Set when `owner` was picked from the colleagues on CaseCapture; typing text instead removes it. */
   specialist?: StageSpecialist;
   note?: string;
+  /** The dentist's own name for this stage in THIS case (at most 80 characters); missing = the standard name (the template's phase label, or the title the stage was added with). */
+  title?: string;
 }
 
 /**
@@ -115,7 +117,14 @@ export interface CaseJourney {
   /** Step status, keyed `<stageId>|<chipKey(text)>`. A step with no entry is "planned". */
   marks?: Record<string, { s: 'done' | 'skipped'; /** ms, for done */ at?: number }>;
   /** Stages added from another specialty: their steps live here (the case's own phases stay in `steps`). */
-  added?: Array<{ id: string; specialty: string; title: string; steps: Tag[] }>;
+  added?: Array<{
+    id: string;
+    specialty: string;
+    title: string;
+    steps: Tag[];
+    /** `false` = a stage the dentist wrote themself with "No suggestions": its step chips offer no presets. Missing = suggest that specialty's steps. */
+    suggest?: false;
+  }>;
   /** Next visit, YYYY-MM-DD (typed by the dentist; shown later on the patient page). */
   nextVisit?: string;
   /**
@@ -123,6 +132,11 @@ export interface CaseJourney {
    * during or after. A link to a photo that is gone is skipped when read; the photo itself stays in its category.
    */
   photos?: Record<string, Array<{ id: string; r: 'b' | 'd' | 'a' }>>;
+  /**
+   * The teeth a step is about, keyed like `marks` (`<stageId>|<chipKey(text)>`): FDI numbers (always FDI, whatever numbering the dentist reads), valid ones
+   * only, at most 32 per step, in chart order. They are the clinical vocabulary of the step (like the tooth charts), not patient data.
+   */
+  teeth?: Record<string, string[]>;
 }
 
 /**
@@ -143,10 +157,24 @@ export interface CasePatientPage {
   showName: boolean;
   /** The dentist's own wording for a line of the page, by line key (see features/patientPage/content.ts). */
   say: Record<string, string>;
+  /** Only ever `false`: the dentist switched "Show the teeth chart" off. Absent = the "Your teeth" section shows whenever there are teeth to show. */
+  teeth?: false;
   createdAt: number;
   updatedAt: number;
   /** Fingerprint of the content that was last uploaded (without times), to tell whether anything changed since. */
   hash: string;
+}
+
+/**
+ * What this device knows about the case's patient-page charge (a patient page costs one case, ONCE per case; updating, stopping and making the page
+ * again are free for ever). It lives on the case, not inside `patientPage`, because stopping a page takes `patientPage` off the case and the memory
+ * of having paid must survive that. `chargedAt` = the server confirmed the charge (ms). `legacy` = the case had a page before pages cost a case and
+ * has not yet been registered with the server: the next page made for it asks the server to swap one of the account's "grandfathered" tokens for it.
+ * No money is stored here, only that it was paid.
+ */
+export interface CasePatientPageCharge {
+  chargedAt?: number;
+  legacy?: true;
 }
 
 export interface CaseRecord {
@@ -197,6 +225,8 @@ export interface CaseRecord {
   charge?: CaseCharge | null;
   /** The patient's living page, once made (see `CasePatientPage`). */
   patientPage?: CasePatientPage;
+  /** Whether this case's patient page has been charged (see `CasePatientPageCharge`). Missing = never made, or made before pages cost a case (then `patientPage` exists). */
+  patientPageCharge?: CasePatientPageCharge;
   /** Reference lines for the final slide of the journal export style (one per line, edited on the export page). Missing = the placeholder lines. */
   references?: string[];
 }

@@ -13,17 +13,31 @@ import { CHARGE_REASONS, type ChargeReason } from './events.js';
 /** Cycle 1 may only say 'first'; a later cycle must say why it started and cannot be 'first'. */
 const cycleAndReasonAgree = (d: { cycle: number; reason: ChargeReason }) => (d.cycle === 1 ? d.reason === 'first' : d.reason !== 'first');
 
+/** What a charge is for: an export of the case (the default, what older apps send), or the case's patient page (once per case, see patientPage.ts). */
+export const CHARGE_KINDS = ['export', 'patient_page'] as const;
+export type ChargeKind = (typeof CHARGE_KINDS)[number];
+
 export const chargeRequestSchema = z
   .strictObject({
     /** The case's anonymous sync UUID (the same one usage events use). */
     caseRef: z.uuid(),
     cycle: z.number().int().min(1).max(1000),
     reason: z.enum(CHARGE_REASONS),
+    /** Missing = 'export' (an older app). A patient page is charged once per case: cycle 1, reason 'first'. */
+    kind: z.enum(CHARGE_KINDS).optional(),
+    /**
+     * Patient page only: this case already had a page before patient pages cost a case. The server honours it only while the dentist still holds an
+     * unused "legacy" token (one per page that existed when the charge was introduced); with none left the page is charged like any other.
+     */
+    legacy: z.literal(true).optional(),
   })
-  .refine(cycleAndReasonAgree, { message: 'cycle_reason_mismatch', path: ['reason'] });
+  .refine(cycleAndReasonAgree, { message: 'cycle_reason_mismatch', path: ['reason'] })
+  .refine((d) => d.kind === 'patient_page' || d.legacy === undefined, { message: 'legacy_needs_page', path: ['legacy'] })
+  .refine((d) => d.kind !== 'patient_page' || d.cycle === 1, { message: 'page_cycle_must_be_1', path: ['cycle'] });
 export type ChargeRequest = z.infer<typeof chargeRequestSchema>;
 
-export type ChargeResponseSource = 'trial' | 'plan' | 'bonus' | 'wallet';
+/** Where the case came from. 'free_page' = one of the dentist's free first patient pages; 'grandfathered' = a page made before pages cost a case. */
+export type ChargeResponseSource = 'trial' | 'plan' | 'bonus' | 'wallet' | 'free_page' | 'grandfathered';
 
 /** 200 answer of POST /v1/charges. */
 export interface ChargeResponse {
@@ -40,6 +54,8 @@ export interface ChargeResponse {
   chargedAt: number;
   /** A fresh licence card with the updated numbers. */
   licence: string;
+  /** Patient page charges only: how many of the dentist's free first pages are still left after this one. */
+  freePagesLeft?: number;
 }
 
 /** The `fields` of a 402 `no_allowance` answer, as the app reads them: path -> code. */

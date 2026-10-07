@@ -1,7 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { getSpecialty, useEditor } from '@/app/stores';
-import { setAccessToken } from '@/features/auth/api';
+import { ApiError, api, setAccessToken } from '@/features/auth/api';
+import { useSession } from '@/features/auth/session';
+import type { ChargeResponse } from '@casecapture/shared';
 import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { cycleMark, writeJourney } from '@/features/cases/journey';
@@ -9,7 +11,7 @@ import { getCase, saveCase } from '@/features/cases/repo';
 import type { CaseRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
 import { PatientPageError } from './api';
-import { commitPatientPage, createOrUpdate, isLive, needsUpdate, patientPageUrl, pageEndsAt, stop, updateFromSaved } from './service';
+import { PatientPageChargeError, commitPatientPage, createOrUpdate, isLive, needsUpdate, patientPageUrl, pageEndsAt, stop, updateFromSaved } from './service';
 
 vi.setConfig({ testTimeout: 30000 });
 
@@ -45,8 +47,17 @@ const readBytes = (b: Blob) =>
 const dto = (id: string) => ({ id, createdAt: 1, updatedAt: 2, endsAt: 3, size: 4, openCount: 0, lastOpenedAt: null });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
+/** What the stand-in server answers to a patient page charge. */
+const chargeAnswer = (over: Partial<ChargeResponse> = {}): ChargeResponse => ({ source: 'free_page', charged: 0, alreadyCharged: false, cycle: 1, reason: 'first', chargedAt: 1_800_000_000_000, licence: 'fresh', freePagesLeft: 1, ...over });
+let charge: MockInstance<typeof api.charge>;
+const applyLicence = vi.fn(async () => undefined);
+const tracked = () => (track.mock.calls as unknown as unknown[][]).map((x) => x[0]);
+
 beforeEach(async () => {
   vi.stubGlobal('crypto', webcrypto);
+  charge = vi.spyOn(api, 'charge').mockImplementation(async () => chargeAnswer());
+  applyLicence.mockClear();
+  useSession.setState({ applyLicence, refresh: vi.fn(async () => undefined) } as never);
   userId = `pp-service-${++n}`;
   await openUserDb(userId);
   sent = [];
@@ -65,6 +76,7 @@ beforeEach(async () => {
   );
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   setAccessToken(null);
   useEditor.setState({ c: null, photos: [], past: [], future: [], save: 'idle' });
@@ -157,7 +169,10 @@ describe('creating a page', () => {
   it('says nothing about the specialty or the text in the usage count', async () => {
     await open(aCase());
     await createOrUpdate(useEditor.getState().c!, base());
-    expect(track.mock.calls).toEqual([['patient_page_create', 'ortho']]);
+    expect(track.mock.calls).toEqual([
+      ['patient_page_free', 'ortho'],
+      ['patient_page_create', 'ortho'],
+    ]);
   });
 });
 
@@ -277,5 +292,185 @@ describe('stopping a page', () => {
 describe('the specialty', () => {
   it('is resolved for the case', () => {
     expect(getSpecialty(aCase().specialty).id).toBe('ortho');
+  });
+});
+
+describe('what a page costs (once per case)', () => {
+  const CASE_REF = '7d0f0c1e-5b7a-4b3e-9a55-0a1b2c3d4e5f';
+  const withSync = (c: CaseRecord): CaseRecord => ({ ...c, syncId: CASE_REF });
+
+  it('the FIRST page of a case asks for the charge once, sends the case id only as the proof handle, and remembers that it was paid', async () => {
+    const c = withSync(aCase());
+    await open(c);
+    const r = await createOrUpdate(useEditor.getState().c!, base());
+    expect(charge).toHaveBeenCalledTimes(1);
+    expect(charge).toHaveBeenCalledWith({ caseRef: CASE_REF, cycle: 1, reason: 'first', kind: 'patient_page' });
+    expect(applyLicence).toHaveBeenCalledWith('fresh');
+    const post = sent.find((s) => s.method === 'POST')!;
+    expect(post.headers['x-charge-for']).toBe(CASE_REF);
+    // The remembered charge: a time, no money; kept on the case, saved, and not an undo step.
+    expect(useEditor.getState().c!.patientPageCharge).toEqual({ chargedAt: 1_800_000_000_000 });
+    expect((await getCase(c.id))!.patientPageCharge).toEqual({ chargedAt: 1_800_000_000_000 });
+    expect(useEditor.getState().past).toHaveLength(0);
+    expect(JSON.stringify(useEditor.getState().c!.patientPageCharge)).not.toMatch(/price|source|wallet|credit/i);
+    expect(r.page.id).toBe(ID1);
+    expect(tracked()).toEqual(['patient_page_free', 'patient_page_create']);
+  });
+
+  it('a page that cost a case from the plan counts as "charged", a free one as "free"', async () => {
+    await open(withSync(aCase()));
+    charge.mockResolvedValue(chargeAnswer({ source: 'plan' }));
+    await createOrUpdate(useEditor.getState().c!, base());
+    expect(tracked()).toEqual(['patient_page_charged', 'patient_page_create']);
+  });
+
+  it('updating is free: no charge, no matter how often', async () => {
+    await open(withSync(aCase()));
+    await createOrUpdate(useEditor.getState().c!, base());
+    await createOrUpdate(useEditor.getState().c!, base());
+    await createOrUpdate(useEditor.getState().c!, base());
+    expect(charge).toHaveBeenCalledTimes(1);
+    expect(sent.map((s) => s.method)).toEqual(['POST', 'PUT', 'PUT']);
+  });
+
+  it('stopping and making the page again for the SAME case is free: nothing is asked, the proof handle is still sent', async () => {
+    await open(withSync(aCase()));
+    await createOrUpdate(useEditor.getState().c!, base());
+    await stop(useEditor.getState().c!);
+    expect(useEditor.getState().c!.patientPage).toBeUndefined();
+    expect(useEditor.getState().c!.patientPageCharge).toEqual({ chargedAt: 1_800_000_000_000 });
+    await createOrUpdate(useEditor.getState().c!, base());
+    expect(charge).toHaveBeenCalledTimes(1);
+    const posts = sent.filter((s) => s.method === 'POST');
+    expect(posts).toHaveLength(2);
+    expect(posts[1]!.headers['x-charge-for']).toBe(CASE_REF);
+  });
+
+  it('the page gone on the server (a new page is made) is free too', async () => {
+    await open(withSync(aCase()));
+    await createOrUpdate(useEditor.getState().c!, base());
+    answer = (req) => (req.method === 'PUT' ? json({ error: { code: 'page_gone', message: 'gone' } }, 404) : json({ page: dto(ID2) }, 201));
+    const second = await createOrUpdate(useEditor.getState().c!, base());
+    expect(second.linkChanged).toBe(true);
+    expect(charge).toHaveBeenCalledTimes(1);
+  });
+
+  it('a copy of the case is a new case: it carries neither the page nor the memory of the charge, and pays for its own page', async () => {
+    await open(withSync(aCase()));
+    await createOrUpdate(useEditor.getState().c!, base());
+    const { duplicateCase } = await import('@/features/cases/repo');
+    const copyId = await duplicateCase(useEditor.getState().c!.id, false);
+    const copy = (await getCase(copyId!))!;
+    expect(copy.patientPage).toBeUndefined();
+    expect(copy.patientPageCharge).toBeUndefined();
+  });
+
+  it('an undo can never make a paid page look unpaid', async () => {
+    await open(withSync(aCase()));
+    useEditor.getState().update((d) => void (d.casetype = 'Edited once'));
+    await createOrUpdate(useEditor.getState().c!, base());
+    useEditor.getState().undo();
+    expect(useEditor.getState().c!.patientPageCharge?.chargedAt).toBe(1_800_000_000_000);
+  });
+
+  it('a retry after the server already charged (another device, a lost answer) takes nothing twice and still makes the page', async () => {
+    await open(withSync(aCase()));
+    charge.mockRejectedValueOnce(new ApiError(0, 'offline'));
+    await expect(createOrUpdate(useEditor.getState().c!, base())).rejects.toBeInstanceOf(PatientPageChargeError);
+    charge.mockResolvedValueOnce(chargeAnswer({ alreadyCharged: true, source: 'plan' }));
+    await createOrUpdate(useEditor.getState().c!, base());
+    expect(charge).toHaveBeenCalledTimes(2);
+    expect(tracked()).toEqual(['patient_page_create']);
+    expect(useEditor.getState().c!.patientPageCharge?.chargedAt).toBe(1_800_000_000_000);
+  });
+
+  it('offline: the first page is refused before anything is encrypted or uploaded, and nothing is remembered', async () => {
+    await open(withSync(aCase()));
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    charge.mockClear();
+    const failure = await createOrUpdate(useEditor.getState().c!, base()).catch((e) => e);
+    expect(failure).toBeInstanceOf(PatientPageChargeError);
+    expect(failure.why).toBe('offline');
+    expect(charge).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+    expect(useEditor.getState().c!.patientPage).toBeUndefined();
+    expect(useEditor.getState().c!.patientPageCharge).toBeUndefined();
+  });
+
+  it('nothing left to pay with: no page, no upload, and the service says which stop it is (the dialog shows the recharge choice, no second pop-up)', async () => {
+    await open(withSync(aCase()));
+    charge.mockRejectedValue(new ApiError(402, 'no_allowance', 'no', { reason: 'trial_exhausted', canTopUp: 'true' }));
+    const failure = await createOrUpdate(useEditor.getState().c!, base()).catch((e) => e);
+    expect(failure).toMatchObject({ name: 'PatientPageChargeError', why: 'no_allowance', reason: 'trial_exhausted' });
+    expect(sent).toEqual([]);
+    expect(useEditor.getState().c!.patientPageCharge).toBeUndefined();
+    const { useQuotaDialog } = await import('@/features/sync/quotaDialogState');
+    expect(useQuotaDialog.getState().reason).toBeNull();
+  });
+
+  it('any other refusal (a suspended account) is an error, nothing is uploaded', async () => {
+    await open(withSync(aCase()));
+    charge.mockRejectedValue(new ApiError(403, 'account_suspended'));
+    const failure = await createOrUpdate(useEditor.getState().c!, base()).catch((e) => e);
+    expect(failure).toMatchObject({ why: 'error' });
+    expect(sent).toEqual([]);
+  });
+
+  it('a server that has no charge for a case this device thought paid is asked again once, with force, and then the page is made', async () => {
+    const c = withSync(aCase());
+    c.patientPageCharge = { chargedAt: 5 };
+    await open(c);
+    let posts = 0;
+    answer = (req) => (req.method === 'POST' && posts++ === 0 ? json({ error: { code: 'patient_page_unpaid', message: 'x' } }, 402) : json({ page: dto(ID1) }, 201));
+    const r = await createOrUpdate(useEditor.getState().c!, base());
+    expect(r.page.id).toBe(ID1);
+    expect(charge).toHaveBeenCalledTimes(1);
+    expect(sent.filter((s) => s.method === 'POST')).toHaveLength(2);
+    expect(useEditor.getState().c!.patientPageCharge?.chargedAt).toBe(1_800_000_000_000);
+  });
+
+  describe('pages made before pages cost a case', () => {
+    const legacyCase = (): CaseRecord => {
+      const c = withSync(aCase());
+      c.patientPage = { id: ID1, key: 'k'.repeat(43), lang: 'en', photoIds: [], showName: false, say: {}, createdAt: 1, updatedAt: 2, hash: '' };
+      return c;
+    };
+
+    it('an update of an old page asks for nothing and stores nothing about money', async () => {
+      const c = legacyCase();
+      // a real key for the old page, so the same key can be reused
+      const { generateKey } = await import('@/features/share/crypto');
+      c.patientPage!.key = (await generateKey()).keyB64;
+      await open(c);
+      await createOrUpdate(useEditor.getState().c!, base());
+      expect(charge).not.toHaveBeenCalled();
+      expect(sent.map((s) => s.method)).toEqual(['PUT']);
+      expect(useEditor.getState().c!.patientPageCharge).toBeUndefined();
+    });
+
+    it('stopping an old page remembers "legacy"; making the page again swaps a grandfathered token (the request says legacy)', async () => {
+      const c = legacyCase();
+      await open(c);
+      await stop(useEditor.getState().c!);
+      expect(useEditor.getState().c!.patientPageCharge).toEqual({ legacy: true });
+      charge.mockResolvedValue(chargeAnswer({ source: 'grandfathered', freePagesLeft: 2 }));
+      await createOrUpdate(useEditor.getState().c!, base());
+      expect(charge).toHaveBeenCalledWith({ caseRef: CASE_REF, cycle: 1, reason: 'first', kind: 'patient_page', legacy: true });
+      expect(useEditor.getState().c!.patientPageCharge).toEqual({ chargedAt: 1_800_000_000_000 });
+      // Counted as neither a charged nor a free page.
+      expect(tracked()).toEqual(['patient_page_stop', 'patient_page_charged', 'patient_page_create']);
+    });
+
+    it('an old page the server no longer has is made again with the legacy flag too', async () => {
+      const c = legacyCase();
+      const { generateKey } = await import('@/features/share/crypto');
+      c.patientPage!.key = (await generateKey()).keyB64;
+      await open(c);
+      answer = (req) => (req.method === 'PUT' ? json({ error: { code: 'page_gone', message: 'gone' } }, 404) : json({ page: dto(ID2) }, 201));
+      charge.mockResolvedValue(chargeAnswer({ source: 'grandfathered' }));
+      const r = await createOrUpdate(useEditor.getState().c!, base());
+      expect(r.linkChanged).toBe(true);
+      expect(charge).toHaveBeenCalledWith({ caseRef: CASE_REF, cycle: 1, reason: 'first', kind: 'patient_page', legacy: true });
+    });
   });
 });

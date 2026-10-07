@@ -8,8 +8,8 @@ import { retryClock, type Clock, type RetryClock } from '../lib/clock.js';
 import { getAppSettings } from './settings.js';
 import { getEntitlementDetail } from './entitlement.js';
 import { entitlementStillHolds } from './entitlementGuard.js';
-import { getCreditsSettings, getEngagementSettings } from './consoleSettings.js';
-import { canStartQueuedRenewal, chargeCaseStmts, queuedStartDeferSql } from './quota.js';
+import { getCreditsSettings, getEngagementSettings, getPatientPageFree } from './consoleSettings.js';
+import { canStartQueuedRenewal, chargeCaseStmts, chargePageStmts, queuedStartDeferSql } from './quota.js';
 import { startQueuedNow, startRenewalAfterLastCase } from './queuedStart.js';
 import { referralRewardOnChargeStmts } from './referrals.js';
 import { rewardGiftStmts } from './rewards.js';
@@ -18,11 +18,13 @@ export type OnlineChargeResult =
   | {
       ok: true;
       alreadyCharged: boolean;
-      source: 'trial' | 'plan' | 'bonus' | 'wallet';
+      source: 'trial' | 'plan' | 'bonus' | 'wallet' | 'free_page' | 'grandfathered';
       charged: number;
       cycle: number;
       reason: ChargeReason;
       chargedAt: number;
+      /** Patient page charges only: the dentist's free first pages still left after this one. */
+      freePagesLeft?: number;
       /**
        * The moment the licence card in the answer must be issued for: the request's clock, or - when this request started a renewal - the start of that
        * renewal (a hair later), so the card shows the allowance the dentist now has.
@@ -36,7 +38,7 @@ type LedgerRow = typeof quotaLedger.$inferSelect;
 const toOk = (row: LedgerRow, alreadyCharged: boolean, asOf: number): OnlineChargeResult => ({
   ok: true,
   alreadyCharged,
-  source: row.source as 'trial' | 'plan' | 'bonus' | 'wallet',
+  source: row.source as 'trial' | 'plan' | 'bonus' | 'wallet' | 'free_page' | 'grandfathered',
   charged: row.charged,
   cycle: row.cycle,
   reason: (row.reason as ChargeReason | null) ?? (row.cycle === 1 ? 'first' : 'photos_replaced'),
@@ -68,6 +70,10 @@ const toOk = (row: LedgerRow, alreadyCharged: boolean, asOf: number): OnlineChar
  *  3. READ the row for that case and cycle back: ours = charged now; another event id = somebody else got there first
  *     (a repeat); nothing = no allowance (402).
  *
+ * A PATIENT PAGE charge (`kind: 'patient_page'`) is the same flow for the case's page: always cycle 1 (once per case: a repeat, another device, or a page made
+ * again after a stop answers "already charged" and takes nothing), its source is the dentist's free first pages (owner setting) and then trial, plan,
+ * extra pack, wallet, and it earns no level, goal or invite reward. See `chargePageStmts`.
+ *
  * A PAID renewal waiting in the queue starts the moment the plan's own cases run out (see `startQueuedNow`), in the request that runs them out:
  *   - the charge that takes the plan's LAST case leaves the plan used up with a renewal waiting: the renewal is started right after it, before the
  *     licence card of the answer is issued, so the card already shows the fresh allowance and the app never meets a "0 left" with a renewal paid and waiting;
@@ -91,17 +97,31 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
   const engagement = await getEngagementSettings(db);
   const { levels } = engagement;
   const windowMs = credits.freeWindowDays * DAY_MS;
+  const isPage = input.kind === 'patient_page';
+  const kind = isPage ? 'patient_page' : 'export';
+  // Only a patient page charge needs the owner's number of free first pages (its own row: no other charge pays a call for it).
+  const freePages = isPage ? await getPatientPageFree(db) : 0;
+  const withFree = async (r: OnlineChargeResult): Promise<OnlineChargeResult> => {
+    if (!isPage || !r.ok) return r;
+    const [used] = await db.all<{ n: number }>(sql`select count(*) as n from quota_ledger where user_id = ${userId} and source = 'free_page'`);
+    return { ...r, freePagesLeft: Math.max(0, freePages - Number(used?.n ?? 0)) };
+  };
 
   const [latest] = await db
     .select()
     .from(quotaLedger)
-    .where(and(eq(quotaLedger.userId, userId), eq(quotaLedger.caseUuid, input.caseRef)))
+    .where(and(eq(quotaLedger.userId, userId), eq(quotaLedger.caseUuid, input.caseRef), eq(quotaLedger.kind, kind)))
     .orderBy(desc(quotaLedger.cycle))
     .limit(1);
 
   let cycle = input.cycle;
   let reason: ChargeReason = input.reason;
-  if (latest) {
+  if (isPage) {
+    // Once per case, for ever: no cycles, no free window.
+    cycle = 1;
+    reason = 'first';
+    if (latest) return withFree(toOk(latest, true, now));
+  } else if (latest) {
     const expired = now > (latest.eventAt ?? latest.countedAt).getTime() + windowMs;
     if (input.cycle > latest.cycle) {
       if (input.reason === 'window_expired' && !expired) return toOk(latest, true, now);
@@ -122,10 +142,14 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
     const startQueued = !!current && canStartQueuedRenewal(ent);
     const items: BatchItem<'sqlite'>[] = [
       entitlementStillHolds(db, userId, current, now),
-      ...chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels, startQueuedRenewal: startQueued }),
-      ...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)),
-      // The weekly-goal and streak gifts this charge earned (nothing at all while the owner keeps them at 0).
-      ...rewardGiftStmts(db, userId, { now, credits, engagement }),
+      ...(isPage
+        ? chargePageStmts(db, userId, { caseUuid: input.caseRef, eventId, legacy: input.legacy === true }, { ent, credits, now, requireAllowance: true, startQueuedRenewal: startQueued, freePages })
+        : [
+            ...chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels, startQueuedRenewal: startQueued }),
+            ...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)),
+            // The weekly-goal and streak gifts this charge earned (nothing at all while the owner keeps them at 0).
+            ...rewardGiftStmts(db, userId, { now, credits, engagement }),
+          ]),
     ];
     // The probe, LAST: "the plan's cases are all used AND a paid renewal waits", as the batch left it (after our own charge).
     let probeIndex: number | null = null;
@@ -141,7 +165,7 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
     const [row] = await db
       .select()
       .from(quotaLedger)
-      .where(and(eq(quotaLedger.userId, userId), eq(quotaLedger.caseUuid, input.caseRef), eq(quotaLedger.cycle, cycle)))
+      .where(and(eq(quotaLedger.userId, userId), eq(quotaLedger.caseUuid, input.caseRef), eq(quotaLedger.kind, kind), eq(quotaLedger.cycle, cycle)))
       .limit(1);
     if (row) {
       // The charge took the plan's last case (or found it gone) with a paid renewal waiting: start it now, so the licence card issued next is the fresh one.
@@ -157,7 +181,7 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
           console.error('Could not start the paid renewal after the last plan case', err);
         }
       }
-      return toOk(row, row.eventId !== eventId, now);
+      return withFree(toOk(row, row.eventId !== eventId, now));
     }
     if (!startQueued || !exhausted) {
       return { ok: false, reason: ent.isTrial ? 'trial_exhausted' : 'limit_reached', canTopUp: credits.enabled && credits.pricePerCase > 0 };

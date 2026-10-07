@@ -55,6 +55,12 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'template_own_create',
   // Added with photos linked to treatment steps (the first photo put on a step of a case)
   'journey_step_photo',
+  // Added with the teeth of a journey step (the first time a step of a case is given teeth)
+  'journey_step_teeth',
+  // Added with the patient page credit (a page that cost a case / one of the dentist's free first pages)
+  'patient_page_charged', 'patient_page_free',
+  // Added with own stage names (a stage given a name of the dentist's own; once per case)
+  'journey_stage_rename',
   // Added with the dentist's own tooth-chart options (the first own option an account made)
   'tooth_option_own',
 ] as const;
