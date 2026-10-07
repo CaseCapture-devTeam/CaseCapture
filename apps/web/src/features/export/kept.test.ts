@@ -236,6 +236,16 @@ describe('"made before your last changes"', () => {
     expect(fingerprintOf({ ...c, patientPage: { ...page, updatedAt: 99, hash: 'z' } }, photos)).toBe(before);
   });
 
+  it('changes when a photo is put on a step, its role changes or it is taken off again', () => {
+    const { c, photos } = fixtureCase('endo');
+    const before = fingerprintOf(c, photos);
+    const linked = { ...c, journey: { v: 1 as const, photos: { 'p:0|x': [{ id: photos[0]!.id, r: 'd' as const }] } } };
+    const first = fingerprintOf(linked, photos);
+    expect(first).not.toBe(before);
+    expect(fingerprintOf({ ...c, journey: { v: 1 as const, photos: { 'p:0|x': [{ id: photos[0]!.id, r: 'a' as const }] } } }, photos)).not.toBe(first);
+    expect(fingerprintOf({ ...c, journey: { v: 1 as const, photos: {} } }, photos)).toBe(before);
+  });
+
   it('changes when a step is marked, an owner is typed or a stage is added', () => {
     const { c, photos } = fixtureCase('endo');
     const before = fingerprintOf(c, photos);

@@ -101,7 +101,7 @@ const journeySeenNow = new Set<string>();
  * (case, kind) pairs it has counted (that memory never leaves the device, same gate as `trackClinicalWidget`); the event carries only the
  * feature name and the specialty id, never a step, an owner name or a note.
  */
-const trackJourneyOnce = (c: Pick<CaseRecord, 'id' | 'specialty'>, kind: 'mark' | 'owner'): Promise<void> =>
+const trackJourneyOnce = (c: Pick<CaseRecord, 'id' | 'specialty'>, kind: 'mark' | 'owner' | 'photo'): Promise<void> =>
   safe(async () => {
     const key = `${c.id}|${kind}`;
     if (journeySeenNow.has(key)) return;
@@ -109,10 +109,12 @@ const trackJourneyOnce = (c: Pick<CaseRecord, 'id' | 'specialty'>, kind: 'mark' 
     const seen = await kvGet<string[]>(JOURNEY_SEEN_KEY, []);
     if (seen.includes(key)) return;
     await kvSet(JOURNEY_SEEN_KEY, [...seen, key].slice(-2000));
-    await trackFeature(kind === 'mark' ? 'journey_mark' : 'journey_owner', c.specialty);
+    await trackFeature(kind === 'mark' ? 'journey_mark' : kind === 'photo' ? 'journey_step_photo' : 'journey_owner', c.specialty);
   });
 
 export const trackJourneyMark = (c: Pick<CaseRecord, 'id' | 'specialty'>): Promise<void> => trackJourneyOnce(c, 'mark');
+/** The first photo put on a step of a case (once per case; the event carries the specialty id only). */
+export const trackJourneyStepPhoto = (c: Pick<CaseRecord, 'id' | 'specialty'>): Promise<void> => trackJourneyOnce(c, 'photo');
 export const trackJourneyOwner = (c: Pick<CaseRecord, 'id' | 'specialty'>): Promise<void> => trackJourneyOnce(c, 'owner');
 /** A colleague on CaseCapture was picked as a stage's specialist (every pick; the event carries only the specialty id, never a name). */
 export const trackJourneySpecialistPick = (c: Pick<CaseRecord, 'specialty'>): Promise<void> => trackFeature('journey_specialist_pick', c.specialty);

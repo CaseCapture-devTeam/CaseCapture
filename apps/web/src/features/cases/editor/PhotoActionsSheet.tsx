@@ -7,6 +7,7 @@ import { objectUrl } from '@/lib/hooks';
 import { Dialog } from '@/ui/overlays';
 import { Button, cx, inputCls } from '@/ui/primitives';
 import { usePhotoActions } from './usePhotoActions';
+import { StepLinkMenu } from './StepLinkMenu';
 
 /**
  * What to do with one photo, as a panel that slides up from the bottom of a phone (the app's own `Dialog`, which is a bottom sheet
@@ -171,6 +172,8 @@ function SheetBody({
           ))}
         </select>
       </label>
+
+      {p.category === 'steps' && <StepLinkMenu photoId={p.id} />}
     </div>
   );
 }

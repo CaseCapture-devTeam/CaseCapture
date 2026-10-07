@@ -7,6 +7,7 @@ import { buildContext } from '@/features/export/context';
 import { buildInteractiveHtml } from '@/features/export/html';
 import { deckLabels } from '@/features/export/labels';
 import { formatAge } from '@/lib/text';
+import { addStepPhoto } from '@/features/cases/journey';
 import { buildShareHtml, SHARE_PHOTO_MAX, SHARE_PHOTO_QUALITY } from './build';
 
 // Many real pictures are shrunk and turned into text, and the page is built twice per test: slow on a busy machine.
@@ -223,6 +224,64 @@ describe('buildShareHtml: the page for a link', () => {
       expect(hi.hasFacePhotos).toBe(false);
       const full = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: true, scope: 'full', origin: ORIGIN });
       expect(full.hasFacePhotos).toBe(true);
+    });
+  });
+
+  describe('photos on the steps', () => {
+    /** The case with a before / after pair and a during picture on its first steps, as real (step-category) pictures. */
+    function withStepPhotos(lang: 'en' | 'ar' = 'en', faceCategory = false) {
+      const f = caseWith(4, lang);
+      const first = f.c.steps['0']![0]!.text;
+      const second = f.c.steps['0']![1]!.text;
+      const face = photoCategoriesFor(f.sp).find((x) => x.kind === 'face')!.id;
+      let j = f.c.journey;
+      for (const [k, role, text] of [[0, 'before', first], [1, 'after', first], [2, 'during', second]] as const) {
+        const blob = new Blob([sources[(5 + k) % sources.length]!], { type: 'image/jpeg' });
+        pixels.bytes.set(blob, sources[(5 + k) % sources.length]!);
+        f.photos.push({ id: `st${k}`, caseId: f.c.id, name: `st${k}.jpg`, category: faceCategory && k === 0 ? face : 'steps', order: 20 + k, cover: false, w: 1600, h: 1200, blob, thumb: blob, mime: 'image/jpeg', createdAt: 1 });
+        j = addStepPhoto(j, 'p:0', text, `st${k}`, role);
+      }
+      f.c.journey = j;
+      return f;
+    }
+
+    for (const lang of ['en', 'ar'] as const) {
+      it(`(${lang}) the highlights show only the before / after pair of a step; the full page shows all three`, async () => {
+        const f = withStepPhotos(lang);
+        const hi = new DOMParser().parseFromString((await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'highlights', origin: ORIGIN })).html, 'text/html');
+        expect(hi.querySelectorAll('.jr-pair figure')).toHaveLength(2);
+        expect(hi.querySelectorAll('.jr-grid figure')).toHaveLength(0);
+        const full = new DOMParser().parseFromString((await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'full', origin: ORIGIN })).html, 'text/html');
+        expect(full.querySelectorAll('.jr-pair figure')).toHaveLength(2);
+        expect(full.querySelectorAll('.jr-grid figure')).toHaveLength(1);
+        const words = deckLabels(lang);
+        expect(full.querySelector('.jr-pair figcaption')!.textContent).toContain(words.before);
+      });
+    }
+
+    it('the step pictures are made as small as every other picture of the page', async () => {
+      const f = withStepPhotos();
+      await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'full', origin: ORIGIN });
+      expect(pixels.calls.length).toBeGreaterThanOrEqual(f.photos.length - 1);
+      for (const call of pixels.calls) expect(call).toEqual({ max: SHARE_PHOTO_MAX, quality: SHARE_PHOTO_QUALITY });
+    });
+
+    it('a face photo that is only in a step pair counts as on the highlights page; hidden, it does not', async () => {
+      const f = withStepPhotos('en', true);
+      const faceCats = new Set(photoCategoriesFor(f.sp).filter((x) => x.kind === 'face').map((x) => x.id));
+      const intra = photoCategoriesFor(f.sp).find((x) => x.kind === 'intra')!.id;
+      // no other face photo is on the highlights page (the pair chosen for before / after is not a face either)
+      f.c.beforeIds = [f.photos[2]!.id];
+      f.c.afterIds = [f.photos[3]!.id];
+      const shown = new Set([f.c.heroId, ...f.photos.filter((p) => p.cover).map((p) => p.id), ...f.c.beforeIds, ...f.c.afterIds]);
+      f.photos.forEach((p) => {
+        if (p.id !== 'st0' && shown.has(p.id) && faceCats.has(p.category)) p.category = intra;
+      });
+      const on = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: true, scope: 'highlights', origin: ORIGIN });
+      expect(on.hasFacePhotos).toBe(true);
+      f.c.slides.hidden = ['journeyPhotos'];
+      const off = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: true, scope: 'highlights', origin: ORIGIN });
+      expect(off.hasFacePhotos).toBe(false);
     });
   });
 

@@ -1,5 +1,6 @@
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { photoCategoriesFor, type Specialty } from '@/features/specialties/catalog';
+import { parseJourney } from '@/features/cases/journey';
 
 /**
  * Which photos the patient page offers and starts with. Pure, and works on the photo RECORDS (no picture is read): the dialog needs the
@@ -38,11 +39,17 @@ export function selectablePhotos<P extends PhotoMeta>(c: Pick<CaseRecord, 'heroI
   return photos.filter((p) => p.category !== 'unused' || p.cover || named.has(p.id)).sort((a, b) => a.order - b.order);
 }
 
-/** What is ticked at first: the cover photo and the before / after pair, nothing else. */
-export function defaultPhotoIds(c: Pick<CaseRecord, 'heroId' | 'beforeIds' | 'afterIds'>, sp: Specialty, photos: readonly PhotoMeta[]): string[] {
+/** The ids of the photos on steps that show the step before or after (the ones a new page starts with); the ones taken during a step are not among them. */
+export function stepPairIds(c: Pick<CaseRecord, 'journey'>, photos: readonly PhotoMeta[]): string[] {
+  const have = new Set(photos.map((p) => p.id));
+  return Object.values(parseJourney(c.journey)?.photos ?? {}).flatMap((list) => list.filter((x) => x.r !== 'd' && have.has(x.id)).map((x) => x.id));
+}
+
+/** What is ticked at first: the cover photo, the before / after pair, and the before / after photos of the steps. Nothing else (a photo taken during a step is left for the dentist to tick). */
+export function defaultPhotoIds(c: Pick<CaseRecord, 'heroId' | 'beforeIds' | 'afterIds'> & Partial<Pick<CaseRecord, 'journey'>>, sp: Specialty, photos: readonly PhotoMeta[]): string[] {
   const offered = selectablePhotos(c, photos);
   const pair = pairOf(c, sp, offered);
-  const ids = [coverOf(c, offered)?.id, pair.before, pair.after].filter((x): x is string => !!x);
+  const ids = [coverOf(c, offered)?.id, pair.before, pair.after, ...stepPairIds(c, offered)].filter((x): x is string => !!x);
   return [...new Set(ids)];
 }
 

@@ -15,6 +15,7 @@ import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { blobToDataUrl } from '@/features/photos/service';
 import { hasWebCrypto } from '@/features/share/crypto';
 import { changeNextVisit } from '@/features/cases/editor/journeyActions';
+import { deriveJourney } from '@/features/cases/journey';
 import { PatientPageError, listPatientPages } from './api';
 import { PatientPageTooLargeError, contentFor } from './build';
 import { SAY_MAX, cleanSay, type PageContent, type PageLang, type PageLine } from './content';
@@ -191,6 +192,17 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
   const offered = useMemo(() => selectablePhotos(c, photos), [c, photos]);
   const pair = useMemo(() => pairOf(c, sp, offered), [c, sp, offered]);
+  // The photos the dentist put on steps are listed under their step ("By step"); the others stay in the first list.
+  const byStep = useMemo(() => {
+    const view = deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }), photoIds: new Set(offered.map((p) => p.id)) });
+    const rec = new Map(offered.map((p) => [p.id, p]));
+    return view.stages.flatMap((st) =>
+      st.steps
+        .filter((x) => x.photos.length > 0)
+        .map((x) => ({ key: `${st.id}|${x.key}`, title: `${st.title} › ${x.text}`, photos: x.photos.flatMap((ph) => (rec.has(ph.id) ? [{ rec: rec.get(ph.id)!, role: ph.role }] : [])) })),
+    );
+  }, [c, sp, offered, t]);
+  const onSteps = useMemo(() => new Set(byStep.flatMap((g) => g.photos.map((x) => x.rec.id))), [byStep]);
   const coverId = useMemo(() => (c.heroId && offered.some((p) => p.id === c.heroId) ? c.heroId : offered.find((p) => p.cover)?.id ?? null), [c.heroId, offered]);
 
   // Every time the dialog opens: start from the page's own settings, or from the suggestions for a new page.
@@ -468,6 +480,41 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     </section>
   );
 
+  /** One photo of the list: a tap ticks it. `role` is what the photo shows on its step, when it is on one. */
+  const photoTile = (p: PhotoRecord, i: number, role?: 'before' | 'during' | 'after') => {
+    const on = photoIds.includes(p.id);
+    const tags = [
+      p.id === coverId && t('patientPage.photos.cover'),
+      (p.id === pair.before || role === 'before') && t('patientPage.photos.before'),
+      (p.id === pair.after || role === 'after') && t('patientPage.photos.after'),
+      role === 'during' && t('patientPage.photos.during'),
+    ].filter(Boolean) as string[];
+    const face = hasFacePhoto([p.id], sp, photos);
+    return (
+      <li key={p.id}>
+        <button
+          type="button"
+          aria-pressed={on}
+          aria-label={[t('patientPage.photos.pick', { n: i + 1 }), ...tags, face ? t('patientPage.photos.face') : ''].filter(Boolean).join(', ')}
+          onClick={() => togglePhoto(p.id)}
+          data-photo-id={p.id}
+          className={cx(
+            'relative block aspect-square min-h-11 w-full overflow-hidden rounded-xl border-2 bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent/30',
+            on ? 'border-accent' : 'border-line',
+          )}
+        >
+          <img data-patient-photo src={objectUrl(p.thumb)} alt="" className={cx('size-full object-cover', !on && 'opacity-60')} />
+          {on && (
+            <span className="absolute end-1 top-1 grid size-6 place-items-center rounded-full bg-accent text-on-accent shadow-sm">
+              <Check className="size-3.5" aria-hidden />
+            </span>
+          )}
+          {tags.length > 0 && <span className="absolute inset-x-0 bottom-0 truncate bg-surface/90 px-1 py-0.5 text-center text-[11px] font-semibold text-ink-2">{tags.join(' · ')}</span>}
+        </button>
+      </li>
+    );
+  };
+
   const photoPicker = (
     <section className="flex flex-col gap-2" aria-labelledby="pp-photos-title">
       <div>
@@ -480,36 +527,27 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
         <p className="text-[13.5px] text-ink-3">{t('patientPage.photos.none')}</p>
       ) : (
         <>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2" data-testid="pp-photos">
-            {offered.map((p, i) => {
-              const on = photoIds.includes(p.id);
-              const tags = [p.id === coverId && t('patientPage.photos.cover'), p.id === pair.before && t('patientPage.photos.before'), p.id === pair.after && t('patientPage.photos.after')].filter(Boolean) as string[];
-              const face = hasFacePhoto([p.id], sp, photos);
-              return (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    aria-pressed={on}
-                    aria-label={[t('patientPage.photos.pick', { n: i + 1 }), ...tags, face ? t('patientPage.photos.face') : ''].filter(Boolean).join(', ')}
-                    onClick={() => togglePhoto(p.id)}
-                    data-photo-id={p.id}
-                    className={cx(
-                      'relative block aspect-square min-h-11 w-full overflow-hidden rounded-xl border-2 bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent/30',
-                      on ? 'border-accent' : 'border-line',
-                    )}
-                  >
-                    <img data-patient-photo src={objectUrl(p.thumb)} alt="" className={cx('size-full object-cover', !on && 'opacity-60')} />
-                    {on && (
-                      <span className="absolute end-1 top-1 grid size-6 place-items-center rounded-full bg-accent text-on-accent shadow-sm">
-                        <Check className="size-3.5" aria-hidden />
-                      </span>
-                    )}
-                    {tags.length > 0 && <span className="absolute inset-x-0 bottom-0 truncate bg-surface/90 px-1 py-0.5 text-center text-[11px] font-semibold text-ink-2">{tags.join(' · ')}</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          {offered.some((p) => !onSteps.has(p.id)) && (
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2" data-testid="pp-photos">
+              {offered.map((p, i) => (onSteps.has(p.id) ? null : photoTile(p, i)))}
+            </ul>
+          )}
+          {byStep.length > 0 && (
+            <div className="mt-1 flex flex-col gap-3" data-testid="pp-photos-by-step">
+              <div>
+                <h4 className="text-[14px] font-bold text-ink">{t('patientPage.photos.byStep')}</h4>
+                <p className="text-[12.5px] leading-snug text-ink-3">{t('patientPage.photos.byStepHint')}</p>
+              </div>
+              {byStep.map((g) => (
+                <div key={g.key} data-step-group={g.key}>
+                  <h5 className="mb-1.5 truncate text-[13px] font-semibold text-ink-2" dir="auto" title={g.title}>
+                    {g.title}
+                  </h5>
+                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">{g.photos.map((x) => photoTile(x.rec, offered.indexOf(x.rec), x.role))}</ul>
+                </div>
+              ))}
+            </div>
+          )}
           <p className="text-[12.5px] font-semibold text-ink-2" aria-live="polite" data-testid="pp-photo-count">
             {t('patientPage.photos.selected', { count: photoIds.length })}
           </p>

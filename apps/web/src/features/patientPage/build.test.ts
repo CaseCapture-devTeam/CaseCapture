@@ -3,9 +3,10 @@ import sharp from 'sharp';
 import { PATIENT_PAGE_MAX_BYTES } from '@casecapture/shared';
 import type { PhotoRecord } from '@/domain/types';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { cycleMark, writeJourney } from '@/features/cases/journey';
+import { addStepPhoto, cycleMark, writeJourney } from '@/features/cases/journey';
 import { fixtureCase, type Fixture } from '@/features/export/preview/fixtures';
 import { ENCRYPTION_OVERHEAD, PatientPageTooLargeError, buildPatientPage, loadPageWording, specialtiesOf, type PatientPageBuildOptions } from './build';
+import { pagePhotoIds } from './content';
 import { defaultPhotoIds } from './photos';
 
 vi.setConfig({ testTimeout: 120000, hookTimeout: 120000 });
@@ -125,6 +126,41 @@ describe('buildPatientPage', () => {
     expect(built.content.photos).toHaveLength(1);
     expect(built.content.photos[0]!.role).toBe('before');
     expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThanOrEqual(PATIENT_PAGE_MAX_BYTES);
+  });
+
+  it('builds the photos under steps too, and when the page is too big leaves the extras out first and the step before / after pairs last', async () => {
+    const f = caseWith(6);
+    f.c.beforeIds = [f.photos[2]!.id];
+    f.c.afterIds = [f.photos[3]!.id];
+    const step = f.c.steps['0']![0]!.text;
+    f.photos[4]!.category = 'steps';
+    f.photos[5]!.category = 'steps';
+    f.c.journey = addStepPhoto(addStepPhoto(undefined, 'p:0', step, f.photos[4]!.id, 'before'), 'p:0', step, f.photos[5]!.id, 'after');
+    const ids = f.photos.slice(1, 6).map((p) => p.id);
+    // normal size: every ticked picture is on the page, once, and the step's are under the step
+    const normal = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(normal.droppedPhotos).toBe(0);
+    expect(pagePhotoIds(normal.content)).toHaveLength(5);
+    expect(normal.content.stages[0]!.steps[0]!.photos!.map((x) => x.role)).toEqual(['before', 'after']);
+    expect(normal.html.match(/<img src="data:image\/jpeg/g)?.length).toBe(5);
+    // too big: three pictures go (the cover and the pair of the first block), the pair of the step stays
+    pixels.fixed = 600 * 1024;
+    const tight = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(tight.droppedPhotos).toBe(3);
+    expect(pagePhotoIds(tight.content).sort()).toEqual([f.photos[4]!.id, f.photos[5]!.id].sort());
+    expect(tight.content.photos).toEqual([]);
+    expect(tight.content.stages[0]!.steps[0]!.photos).toHaveLength(2);
+    expect(tight.bytes + ENCRYPTION_OVERHEAD).toBeLessThanOrEqual(PATIENT_PAGE_MAX_BYTES);
+    // the fingerprint is the one of what was asked for, not of what fitted
+    expect(tight.hash).toBe(normal.hash);
+  });
+
+  it('a step photo that is not ticked is not worked on at all', async () => {
+    const f = caseWith(5);
+    const step = f.c.steps['0']![0]!.text;
+    f.c.journey = addStepPhoto(undefined, 'p:0', step, f.photos[4]!.id, 'before');
+    await buildPatientPage(f.c, f.sp, opts(f, { photoIds: [f.photos[1]!.id] }));
+    expect(pixels.calls).toHaveLength(1);
   });
 
   it('tells the dentist when nothing can make it small enough', async () => {

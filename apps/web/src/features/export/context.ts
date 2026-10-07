@@ -80,6 +80,11 @@ export interface DeckContext {
    */
   phases: PhaseView[];
   /**
+   * The photos of the "Treatment-step photos" category that no printed step has claimed: what is left of the case-wide bucket. They get
+   * their own gallery; the photos a step holds are printed with the step (`PhaseView.steps[].photos`).
+   */
+  stepBucket: DeckPhoto[];
+  /**
    * The treatment journey, derived with the resolved specialty. With the journey switched off for everybody it is the "nothing marked yet"
    * journey (`started` is false), so no exporter shows it.
    */
@@ -142,7 +147,8 @@ export async function buildContext(
   const palette = c.output.style === 'brand' ? (opts.brand?.palette !== undefined ? opts.brand.palette : await paletteForLogo(logo)) : null;
   const rl = resolveLook(c.output, { palette });
   const L = deckLabels(c.output.lang);
-  const journey = journeyFor(c, sp, L, opts.journey !== false);
+  const journey = journeyFor(c, sp, L, opts.journey !== false, deckPhotos);
+  const phases = phasesFor(c, sp, journey);
   return {
     c,
     sp,
@@ -163,7 +169,8 @@ export async function buildContext(
     problemCols: sp.problem
       .map((col, i) => ({ name: col.label, items: c.problem[slotKey(col, i)] ?? [] }))
       .filter((x) => x.name),
-    phases: phasesFor(c, sp, journey),
+    phases,
+    stepBucket: stepBucketOf(phases, deckPhotos),
     journey,
   };
 }
@@ -172,8 +179,16 @@ export async function buildContext(
  * The journey of a case for the exports. Switched off, it is derived from the case WITHOUT its journey: nothing marked, no added stage, so
  * `started` is false and every exporter behaves as it did before the journey existed.
  */
-export function journeyFor(c: CaseRecord, sp: Specialty, L: Pick<DeckLabels, 'stage'>, on: boolean): JourneyView {
-  return deriveJourney(on || !c.journey ? c : { ...c, journey: undefined }, sp, { untitled: (n) => `${L.stage} ${n}` });
+export function journeyFor(c: CaseRecord, sp: Specialty, L: Pick<DeckLabels, 'stage'>, on: boolean, photos?: readonly Pick<DeckPhoto, 'id' | 'category'>[]): JourneyView {
+  // A step shows only photos that are in the file: a deleted one, or one in "Don't use", is skipped.
+  const photoIds = photos ? new Set(photos.filter((p) => p.category !== 'unused').map((p) => p.id)) : undefined;
+  return deriveJourney(on || !c.journey ? c : { ...c, journey: undefined }, sp, { untitled: (n) => `${L.stage} ${n}`, photoIds });
+}
+
+/** The "Treatment-step photos" no printed step holds, in gallery order (nothing is dropped: a photo whose step is gone is still shown). */
+export function stepBucketOf(phases: readonly PhaseView[], photos: readonly DeckPhoto[]): DeckPhoto[] {
+  const claimed = new Set(phases.flatMap((p) => p.steps.flatMap((s) => s.photos.map((x) => x.id))));
+  return photos.filter((p) => p.category === 'steps' && !claimed.has(p.id));
 }
 
 /**
@@ -266,7 +281,8 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
   const doctor = formatDoctor(c.doctor, c.output.lang);
   const rl = resolveLook(c.output, { palette: opts.palette });
   const L = deckLabels(c.output.lang);
-  const journey = journeyFor(c, sp, L, opts.journey !== false);
+  const journey = journeyFor(c, sp, L, opts.journey !== false, deckPhotos);
+  const phases = phasesFor(c, sp, journey);
   return {
     c,
     sp,
@@ -286,7 +302,8 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
     problemCols: sp.problem
       .map((col, i) => ({ name: col.label, items: c.problem[slotKey(col, i)] ?? [] }))
       .filter((x) => x.name),
-    phases: phasesFor(c, sp, journey),
+    phases,
+    stepBucket: stepBucketOf(phases, deckPhotos),
     journey,
   };
 }

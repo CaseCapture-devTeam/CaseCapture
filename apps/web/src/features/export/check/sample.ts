@@ -4,7 +4,7 @@ import { blankCase } from '@/features/cases/repo';
 import { deckPhotoCats, type Specialty } from '@/features/specialties/catalog';
 import { ARRANGES, BGFX, ISTYLES, MOTIONS } from '@/features/export/styles';
 import { isStyleId } from '@/features/export/looks/exportStyles';
-import { addStage, cycleMark, setAddedSteps, setOwner } from '@/features/cases/journey';
+import { addStage, addStepPhoto, cycleMark, setAddedSteps, setOwner } from '@/features/cases/journey';
 
 /**
  * A made-up case for the export check: no patient, no database row, nothing charged. It is built in memory and handed to the same
@@ -42,6 +42,8 @@ export type SampleLook = Partial<Pick<OutputSettings, 'motion' | 'style' | 'isty
   beforeAfter?: boolean;
   /** Also start the treatment journey (some steps done with dates, one skipped, a stage from another specialty with an owner), so the journey slide and section are made. */
   journey?: boolean;
+  /** Also put pictures on two steps (a before / after pair and a during picture), so the step-photo slide and the page's step pictures are made. */
+  stepPhotos?: boolean;
 };
 
 /**
@@ -68,6 +70,7 @@ export function sampleLookFromQuery(search: string): SampleLook {
   if (isStyleId(style)) look.style = style;
   if (q.get('ba') === '1') look.beforeAfter = true;
   if (q.get('journey') === '1') look.journey = true;
+  if (q.get('stepphotos') === '1') look.stepPhotos = true;
   return look;
 }
 
@@ -170,7 +173,7 @@ export async function buildSample(lang: 'en' | 'ar', draw: typeof drawSamplePict
   const x = TEXT[lang];
   const c = blankCase(sp);
   c.id = 'export-check';
-  const { beforeAfter, journey, ...outputLook } = look;
+  const { beforeAfter, journey, stepPhotos, ...outputLook } = look;
   c.output = { ...c.output, ...outputLook, lang, formats: ['pptx', 'pdf', 'html'] };
   c.patient = { name: x.name, age: '30', dob: '', gender: x.gender, cc: x.cc, fileNo: 'CHECK' };
   c.doctor = x.doctor;
@@ -213,6 +216,17 @@ export async function buildSample(lang: 'en' | 'ar', draw: typeof drawSamplePict
   }
   c.heroId = photos[0]?.id ?? null;
   if (journey) c.journey = sampleJourney(c, sp, lang);
+  if (stepPhotos) {
+    const first = c.steps['0']?.[0]?.text;
+    const second = c.steps['0']?.[1]?.text ?? first;
+    if (first && second) {
+      for (const [k, role, text] of [[0, 'before', first], [1, 'after', first], [2, 'during', second]] as const) {
+        const blob = await draw(photos.length, 480, 360);
+        photos.push({ id: `samplestep${k}`, caseId: c.id, name: `step-${k + 1}.jpg`, category: 'steps', order: photos.length, cover: false, w: 480, h: 360, blob, thumb: blob, mime: blob.type || 'image/jpeg', createdAt: 1 });
+        c.journey = addStepPhoto(c.journey, 'p:0', text, `samplestep${k}`, role);
+      }
+    }
+  }
   if (beforeAfter && photos.length >= 3) {
     c.beforeIds = [photos[1]!.id];
     c.afterIds = [photos[2]!.id];

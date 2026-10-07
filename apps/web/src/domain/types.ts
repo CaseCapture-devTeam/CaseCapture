@@ -118,6 +118,11 @@ export interface CaseJourney {
   added?: Array<{ id: string; specialty: string; title: string; steps: Tag[] }>;
   /** Next visit, YYYY-MM-DD (typed by the dentist; shown later on the patient page). */
   nextVisit?: string;
+  /**
+   * Photos linked to steps, keyed like `marks` (`<stageId>|<chipKey(text)>`). `id` is a photo of this case, `r` its role in the step: before,
+   * during or after. A link to a photo that is gone is skipped when read; the photo itself stays in its category.
+   */
+  photos?: Record<string, Array<{ id: string; r: 'b' | 'd' | 'a' }>>;
 }
 
 /**

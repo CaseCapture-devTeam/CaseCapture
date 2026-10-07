@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { syncEventSchema } from '@casecapture/shared';
 import { db, deleteUserDb, openUserDb } from '@/storage/db';
-import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd } from './caseEvents';
+import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd, trackJourneyStepPhoto } from './caseEvents';
 
 const used = async () =>
   (await db.outbox.toArray())
@@ -33,6 +33,13 @@ describe('treatment journey usage events', () => {
     await trackJourneyOwner({ id: 'case-j-3', specialty: 'endo' });
     await trackJourneyMark({ id: 'case-j-3', specialty: 'endo' });
     expect((await used()).map((e) => e.feature)).toEqual(['journey_mark', 'journey_owner']);
+  });
+
+  it('journey_step_photo counts the first photo put on a step of a case once', async () => {
+    await trackJourneyStepPhoto({ id: 'case-j-7', specialty: 'ortho' });
+    await trackJourneyStepPhoto({ id: 'case-j-7', specialty: 'ortho' });
+    await trackJourneyMark({ id: 'case-j-7', specialty: 'ortho' });
+    expect(await used()).toEqual([{ feature: 'journey_mark', specialty: 'ortho' }, { feature: 'journey_step_photo', specialty: 'ortho' }]);
   });
 
   it('specialist pick and invite count every time (no once-per-case memory), with the specialty id and nothing else', async () => {

@@ -75,6 +75,7 @@ describe('FEATURES (the words a device may count)', () => {
     'journey_mark', 'journey_stage_add', 'journey_owner', 'journey_completed', 'patient_page_create', 'patient_page_update', 'patient_page_stop', 'patient_page_send',
     'journey_specialist_pick', 'journey_specialist_invite',
     'template_own_create',
+    'journey_step_photo',
   ];
   const OLD = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup', 'photo_edit', 'before_after', 'clinical_widget', 'specialty_template', 'drive_export_save', 'share_link'];
 

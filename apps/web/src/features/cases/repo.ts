@@ -6,7 +6,7 @@ import { newerCharge } from '@/domain/charge';
 import { trackCaseCreated, trackCaseDeleted, trackFeature } from '@/features/sync/caseEvents';
 import { exportKey } from '@/features/drive/bookkeeping';
 import { dropKept } from '@/features/export/kept';
-import { journeyForCopy, writeJourney } from './journey';
+import { journeyForCopy, remapStepPhotos, writeJourney } from './journey';
 
 export const DEFAULT_OUTPUT: OutputSettings = {
   formats: ['pptx'],
@@ -133,6 +133,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
       copy.heroId = copy.heroId ? idMap.get(copy.heroId) ?? null : null;
       copy.beforeIds = copy.beforeIds.map((x) => idMap.get(x)!).filter(Boolean);
       copy.afterIds = copy.afterIds.map((x) => idMap.get(x)!).filter(Boolean);
+      // The photos of the steps are copied too, so the copy's steps link to the copies.
+      writeJourney(copy, remapStepPhotos(copy.journey, src.journey, idMap));
       await db.cases.put(copy);
     }
   });

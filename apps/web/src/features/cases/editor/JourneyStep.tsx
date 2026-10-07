@@ -16,6 +16,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { deriveJourney, stageSettings, toDateInput, NOTE_MAX, type StageView, type StepStatus } from '../journey';
 import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { JourneyTimeline } from './JourneyTimeline';
+import { StepPhotosRow, usablePhotoIds } from './StepPhotos';
 import { addStageFrom, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 
 /** The element id a stage card can be scrolled to by (a stage id has a colon in it). */
@@ -38,7 +39,10 @@ export function JourneyStep() {
   const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
-  const view = deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }) });
+  const storePhotos = useEditor((s) => s.photos);
+  // A link to a photo that is gone (or in "Don't use") is not shown.
+  const photoIds = useMemo(() => usablePhotoIds(storePhotos, c.specialty), [storePhotos, c.specialty]);
+  const view = deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }), photoIds });
   const ctx = caseValues(c);
   const [adding, setAdding] = useState(false);
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
@@ -241,6 +245,8 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
         onStatus={(text) => tapStep(t, stage.id, text)}
       />
 
+      <StepPhotosRow stage={stage} />
+
       {doneSteps.length > 0 && (
         <div data-done-steps className="mt-3 border-t border-line pt-2.5">
           <div className="text-[12px] font-semibold text-ink-3">{t('journey.doneSteps')}</div>
@@ -250,6 +256,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
                 <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-ink-2">
                   <Check className="size-3.5 shrink-0 text-ok" aria-hidden />
                   <span className="truncate">{s.text}</span>
+                  {s.photos.length > 0 && <span className="shrink-0 text-ink-3 tnum">{t('journey.photos.count', { count: s.photos.length })}</span>}
                 </span>
                 <DoneDate text={s.text} at={s.doneAt} stageId={stage.id} label={s.doneAt ? fmt.format(new Date(s.doneAt)) : t('journey.pickDate')} />
               </li>

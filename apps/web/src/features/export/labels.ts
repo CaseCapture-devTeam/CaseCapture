@@ -55,6 +55,11 @@ export interface DeckLabels {
   yourJourney: string;
   /** "Stage": the name of a stage that has no title of its own ("Stage 3"). */
   stage: string;
+  /** Photos on the steps of the journey: the slide's name, the patient-friendly deck's name for it, the gallery of step photos no step claimed, and the word for a photo taken during a step (before / after are the words above). */
+  journeyPhotosTitle: string;
+  yourJourneyPhotos: string;
+  stepPhotosTitle: string;
+  during: string;
   done: string;
   now: string;
   next: string;
@@ -146,6 +151,10 @@ const en: DeckLabels = {
   journeyTitle: 'Treatment journey',
   yourJourney: 'Your journey',
   stage: 'Stage',
+  journeyPhotosTitle: 'Treatment photos by step',
+  yourJourneyPhotos: 'Your treatment in pictures',
+  stepPhotosTitle: 'Treatment photos',
+  during: 'During',
   done: 'Done',
   now: 'Now',
   next: 'Next',
@@ -237,6 +246,10 @@ const ar: DeckLabels = {
   journeyTitle: 'رحلة العلاج',
   yourJourney: 'رحلة علاجك',
   stage: 'مرحلة',
+  journeyPhotosTitle: 'صور العلاج حسب الخطوة',
+  yourJourneyPhotos: 'علاجك بالصور',
+  stepPhotosTitle: 'صور العلاج',
+  during: 'أثناء',
   done: 'تم',
   now: 'الآن',
   next: 'التالي',

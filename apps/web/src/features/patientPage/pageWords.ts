@@ -13,6 +13,7 @@ export interface PageWords {
   hello: (name: string) => string;
   situation: string;
   before: string;
+  during: string;
   after: string;
   found: string;
   plan: string;
@@ -42,6 +43,7 @@ const en: PageWords = {
   hello: (name) => `Hello ${name}`,
   situation: 'Your situation',
   before: 'Before',
+  during: 'During treatment',
   after: 'After',
   found: 'What we found',
   plan: 'Your plan',
@@ -73,6 +75,7 @@ const ar: PageWords = {
   hello: (name) => `أهلًا ${name}`,
   situation: 'حالتك',
   before: 'قبل',
+  during: 'أثناء العلاج',
   after: 'بعد',
   found: 'ما وجدناه',
   plan: 'خطتك',

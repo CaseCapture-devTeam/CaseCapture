@@ -22,6 +22,7 @@ function ctxFor(mut: (c: CaseRecord) => void, lang: 'en' | 'ar' = 'en'): DeckCon
     assets: { cap: '', capCard: '' },
     problemCols: [],
     phases: [],
+    stepBucket: [],
   } as unknown as DeckContext;
 }
 

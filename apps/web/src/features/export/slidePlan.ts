@@ -4,10 +4,11 @@ import type { DeckContext } from './context';
 import { catPhotos } from './context';
 import { presetAr } from './labels';
 import { hasJourneySlide, planJourney, stepsPageCount } from './journeyPlan';
+import { hasJourneyPhotos, planJourneyPhotos, planStepGallery } from './journeyPhotoPlan';
 import { widgetSlides } from '@/features/specialties/widgets/slides';
 import { isPlanStepWidget } from '@casecapture/shared';
 
-export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'journey' | 'record' | 'widget' | 'before' | 'after' | 'references';
+export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'journey' | 'journeyPhotos' | 'record' | 'widget' | 'before' | 'after' | 'references';
 
 export interface SlideEntry {
   id: string;
@@ -32,7 +33,7 @@ export function hasRationale(ctx: DeckContext) {
  * Default slide order for the case, before the user's reordering: cover, notes (when included), one slide per photo category,
  * the clinical records (one entry per widget with data), problem list, plan, the plan-step charts (the treatment plan chart: right after
  * the plan), rationale (when there is one), treatment steps, the treatment journey (only once the dentist has started it: a step marked
- * or a stage added), then the during and final photo records.
+ * or a stage added), the photos put on steps (when there are any), the gallery of step photos no step holds, then the during and final photo records.
  */
 export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[] {
   const { c, sp, L } = ctx;
@@ -58,6 +59,10 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
   if (hasRationale(ctx)) out.push({ id: 'justify', kind: 'justify', defaultTitle: L.rationaleTitle, pages: 1 });
   out.push({ id: 'steps', kind: 'steps', defaultTitle: presetAr(sp.titles.steps || 'Treatment steps', c.output.lang), pages: stepsPageCount(ctx) });
   if (hasJourneySlide(ctx)) out.push({ id: 'journey', kind: 'journey', defaultTitle: L.journeyTitle, pages: planJourney(ctx).length });
+  // The photos the dentist put on steps follow the journey, step by step; the step photos no step claimed get a gallery of their own (all of them).
+  if (hasJourneyPhotos(ctx)) out.push({ id: 'journeyPhotos', kind: 'journeyPhotos', defaultTitle: L.journeyPhotosTitle, pages: planJourneyPhotos(ctx).length });
+  const gallery = planStepGallery(ctx.stepBucket);
+  if (gallery.length) out.push({ id: 'photos:steps', kind: 'photos', ref: 'steps', defaultTitle: L.stepPhotosTitle, pages: gallery.length, note: `${ctx.stepBucket.length} photo${ctx.stepBucket.length > 1 ? 's' : ''}` });
   const dCat = ctx.cats.find((x) => x.kind === 'during');
   const fCat = ctx.cats.find((x) => x.kind === 'final');
   if (dCat) out.push({ id: 'record:during', kind: 'record', ref: dCat.id, defaultTitle: dCat.label, pages: 1, note: catPhotos(ctx, dCat.id).length ? undefined : 'Click-to-add frames' });
@@ -79,6 +84,7 @@ function patientSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[]
   if (ctx.phases.some((p) => p.items.length)) out.push({ id: 'steps', kind: 'steps', defaultTitle: L.whatWeDid, pages: 1 });
   // Patients like to see how far along they are: the journey follows "What we did", in plainer words.
   if (hasJourneySlide(ctx)) out.push({ id: 'journey', kind: 'journey', defaultTitle: L.yourJourney, pages: planJourney(ctx).length });
+  if (hasJourneyPhotos(ctx)) out.push({ id: 'journeyPhotos', kind: 'journeyPhotos', defaultTitle: L.yourJourneyPhotos, pages: planJourneyPhotos(ctx).length });
   out.push({ id: 'after', kind: 'after', defaultTitle: L.after, pages: 1 });
   return out;
 }

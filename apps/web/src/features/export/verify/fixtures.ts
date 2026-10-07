@@ -3,7 +3,7 @@ import { deflateSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildPreviewContext, type DeckContext } from '../context';
-import { fixtureCase, fullestCase, journeyCase, type Fixture, type JourneyFixtureOptions } from '../preview/fixtures';
+import { fixtureCase, fullestCase, journeyCase, stepPhotoCase, type Fixture, type JourneyFixtureOptions, type StepPhotoFixtureOptions } from '../preview/fixtures';
 import type { ArabicFontFile } from '../pdf/render';
 
 const crcTable = (() => {
@@ -61,6 +61,8 @@ export interface FixtureOptions {
   fullest?: boolean;
   /** Start the treatment journey of the case (see `journeyCase`): its own phases, some steps done with dates, a skipped one, a stage from another specialty. */
   journey?: Omit<JourneyFixtureOptions, 'lang'>;
+  /** Put pictures on the steps of a started journey (see `stepPhotoCase`); it starts the journey too. */
+  stepPhotos?: Omit<StepPhotoFixtureOptions, 'lang'>;
   /** Change the case before the context is built (doctor, age...). */
   mutate?: (f: Fixture) => void;
   /** Change the finished context (brand, watermark...). */
@@ -83,6 +85,13 @@ export function deckFixture(o: FixtureOptions): DeckFixture {
     f.c.steps = j.c.steps;
     f.c.journey = j.c.journey;
   }
+  if (o.stepPhotos) {
+    const j = stepPhotoCase(sp, { ...o.stepPhotos, lang: o.lang });
+    f.sp = j.sp;
+    f.c.steps = j.c.steps;
+    f.c.journey = j.c.journey;
+    f.photos.push(...j.photos.filter((p) => p.id.startsWith('sp') || p.id.startsWith('loose')));
+  }
   o.mutate?.(f);
   // the web page shows a before/after slider when the case has a pair
   if (f.photos.length > 1) {
@@ -91,6 +100,7 @@ export function deckFixture(o: FixtureOptions): DeckFixture {
   }
   const ctx = buildPreviewContext(f.c, f.sp, f.photos);
   ctx.photos = ctx.photos.map((p, i) => ({ ...p, dataUrl: pngDataUrl(p.w / 100, p.h / 100, [40 + i * 30, 110, 170 - i * 20]) }));
+  ctx.stepBucket = ctx.stepBucket.map((p) => ctx.photos.find((q) => q.id === p.id)!);
   const ratio = o.logoRatio ?? 4;
   ctx.brand = { doctor: ctx.doctor, clinic: o.lang === 'ar' || o.arabicNames ? 'عيادة الابتسامة' : 'Smile Clinic', logoDataUrl: pngDataUrl(Math.round(40 * ratio), 40, [200, 80, 80]), palette: null };
   ctx.assets = { cap: pngDataUrl(121, 34), capCard: pngDataUrl(121, 34, [255, 255, 255]) };

@@ -4,9 +4,10 @@ import type { CaseRecord, Tag } from '@/domain/types';
 import { confirmDialog } from '@/ui/overlays';
 import { usePagePrompt } from '@/features/patientPage/store';
 import type { DentistMatch } from '@casecapture/shared';
-import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd } from '@/features/sync/caseEvents';
+import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd, trackJourneyStepPhoto } from '@/features/sync/caseEvents';
 import {
   addStage,
+  addStepPhoto,
   carryRename,
   cycleMark,
   deriveJourney,
@@ -15,6 +16,7 @@ import {
   moveStage,
   pruneMarks,
   removeStage,
+  removeStepPhoto,
   renamedChip,
   setAddedSteps,
   setDoneDate,
@@ -23,7 +25,11 @@ import {
   setOwner,
   markSpecialistNotified,
   setSpecialist,
+  setStepPhotoRole,
+  stepOfPhoto,
+  unlinkPhoto,
   writeJourney,
+  type StepPhotoRole,
 } from '../journey';
 import { setCaseStatus } from '../status';
 import type { Specialty } from '@/features/specialties/catalog';
@@ -156,4 +162,43 @@ export function dropStage(stageId: string): void {
 export function shiftStage(stageId: string, by: -1 | 1): void {
   const ids = viewOf(current()).stages.map((s) => s.id);
   editor().update((d) => writeJourney(d, moveStage(d.journey, ids, stageId, by)));
+}
+
+/* ------------------------------ photos on steps ------------------------------ */
+
+/** Put photos on a step (they move there from any other step), all with the same role. At most 40 stay in a step. */
+export function linkStepPhotos(stageId: string, text: string, ids: readonly string[], role: StepPhotoRole): void {
+  if (!ids.length) return;
+  const c = current();
+  editor().update((d) => {
+    let j = d.journey;
+    for (const id of ids) j = addStepPhoto(j, stageId, text, id, role);
+    writeJourney(d, j);
+  });
+  void trackJourneyStepPhoto(c);
+}
+
+/** Take a photo off the step it is on (the photo stays in the case). */
+export function unlinkStepPhoto(stageId: string, text: string, id: string): void {
+  editor().update((d) => writeJourney(d, removeStepPhoto(d.journey, stageId, text, id)));
+}
+
+/** What a linked photo shows: before, during or after. */
+export function changeStepPhotoRole(stageId: string, text: string, id: string, role: StepPhotoRole): void {
+  editor().update((d) => writeJourney(d, setStepPhotoRole(d.journey, stageId, text, id, role)));
+}
+
+/**
+ * The Photos step's "Which step?": put a photo on a step, or take it off its step (`to` null). A photo that only moves to another step keeps
+ * the role it had.
+ */
+export function moveStepPhoto(id: string, to: { stageId: string; text: string } | null, role?: StepPhotoRole): void {
+  const c = current();
+  const was = stepOfPhoto(c.journey, id);
+  if (!to) {
+    if (was) editor().update((d) => writeJourney(d, unlinkPhoto(d.journey, id)));
+    return;
+  }
+  editor().update((d) => writeJourney(d, addStepPhoto(d.journey, to.stageId, to.text, id, role ?? was?.role ?? 'during')));
+  void trackJourneyStepPhoto(c);
 }

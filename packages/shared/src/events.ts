@@ -53,6 +53,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'journey_specialist_pick', 'journey_specialist_invite',
   // Added with the dentist's own templates (a template made from scratch, not a customised standard one)
   'template_own_create',
+  // Added with photos linked to treatment steps (the first photo put on a step of a case)
+  'journey_step_photo',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 

@@ -526,3 +526,88 @@ describe('Patient page: in Arabic', () => {
     expect(all('[data-line]').find((li) => li.dataset.line === 'f:mouth breather')!.querySelector('p')!.getAttribute('dir')).toBe('ltr');
   });
 });
+
+describe('Patient page: photos put on steps', () => {
+  /** The case gets two more pictures and three of its photos on steps: a before (step 1), a during (step 1) and an after (step 1). */
+  async function onSteps() {
+    const extra = [5, 6].map((k) => ({ ...photos[3]!, id: `${photos[3]!.id}-s${k}`, name: `step-${k}.jpg`, category: 'steps', order: k, cover: false, caseId: c.id }));
+    photos.push(...extra);
+    await db.photos.bulkAdd(extra);
+    c.journey = { v: 1, photos: { 'p:0|extractions': [{ id: photos[4]!.id, r: 'b' }, { id: extra[0]!.id, r: 'd' }, { id: extra[1]!.id, r: 'a' }] } };
+    await saveCase(c);
+    return extra;
+  }
+
+  it('lists them under "By step" with the step\'s name, and the first list keeps the others', async () => {
+    const extra = await onSteps();
+    await render();
+    const group = q('[data-testid="pp-photos-by-step"]')!;
+    expect(group.querySelector('h4')!.textContent).toBe('By step');
+    const heads = [...group.querySelectorAll('h5')].map((h) => h.textContent);
+    expect(heads).toEqual(['Initial › Extractions']);
+    expect([...group.querySelectorAll<HTMLElement>('[data-photo-id]')].map((b) => b.dataset.photoId)).toEqual([photos[4]!.id, extra[0]!.id, extra[1]!.id]);
+    const first = all('[data-testid="pp-photos"] [data-photo-id]').map((b) => b.dataset.photoId);
+    expect(first).not.toContain(photos[4]!.id);
+    expect(first).not.toContain(extra[0]!.id);
+    expect(first).toContain(photos[1]!.id);
+  });
+
+  it('the before and the after of a step are ticked for a new page, the one taken during is not', async () => {
+    const extra = await onSteps();
+    await render();
+    const ticked = all('[data-photo-id][aria-pressed="true"]').map((b) => b.dataset.photoId);
+    expect(ticked).toContain(photos[4]!.id);
+    expect(ticked).toContain(extra[1]!.id);
+    expect(ticked).not.toContain(extra[0]!.id);
+    // the cover and the pair are ticked as before: 3 + the step's before and after
+    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('5 photos on the page');
+    const label = (id: string) => all(`[data-photo-id="${id}"]`)[0]!.getAttribute('aria-label')!;
+    expect(label(photos[4]!.id)).toContain('before');
+    expect(label(extra[0]!.id)).toContain('during');
+    expect(label(extra[1]!.id)).toContain('after');
+    // a tap ticks the one taken during the step
+    await click(all(`[data-photo-id="${extra[0]!.id}"]`)[0]);
+    expect(all(`[data-photo-id="${extra[0]!.id}"]`)[0]!.getAttribute('aria-pressed')).toBe('true');
+    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('6 photos on the page');
+  });
+
+  it('the page prints them under their step, and the page that is sent has each picture once', async () => {
+    const extra = await onSteps();
+    await render();
+    await click(create());
+    await settle(200);
+    const page = useEditor.getState().c!.patientPage!;
+    expect(page.photoIds).toEqual(expect.arrayContaining([photos[4]!.id, extra[1]!.id]));
+    const html = await decryptHtml(sentBodies[0]!, await importKey(page.key));
+    expect(html).not.toContain('<script');
+    const step = html.slice(html.indexOf('<li class="step'), html.indexOf('</ul>', html.indexOf('<li class="step')));
+    expect(step).toContain('<div class="sp">');
+    expect((step.match(/<img /g) ?? []).length).toBe(2);
+    expect(step).toContain('<figcaption>قبل</figcaption>');
+    expect(step).toContain('<figcaption>بعد</figcaption>');
+  });
+
+  it('a page that already exists keeps the photos it was made with: nothing new is ticked for it', async () => {
+    const extra = await onSteps();
+    c.patientPage = { id: ID, key: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', lang: 'ar', photoIds: [photos[1]!.id], showName: false, say: {}, createdAt: 1, updatedAt: 2, hash: 'h' };
+    await saveCase(c);
+    await render();
+    const ticked = all('[data-photo-id][aria-pressed="true"]').map((b) => b.dataset.photoId);
+    expect(ticked).toEqual([photos[1]!.id]);
+    expect(ticked).not.toContain(extra[1]!.id);
+  });
+
+  it('has no "By step" part for a case without photos on steps', async () => {
+    await render();
+    expect(q('[data-testid="pp-photos-by-step"]')).toBeNull();
+  });
+
+  it('reads right to left in Arabic', async () => {
+    await onSteps();
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    await render();
+    expect(q('[data-testid="pp-photos-by-step"] h4')!.textContent).toBe('حسب الخطوة');
+    document.documentElement.dir = 'ltr';
+  });
+});

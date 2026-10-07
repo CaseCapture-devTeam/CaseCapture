@@ -39,16 +39,22 @@ async function loadCorrections(specialty: string) {
 }
 
 /** Bring photos into a case (the cut-down copies, the sorting and the saving take a while): counted as a long job, see app/busy. */
+export interface AddPhotosOptions {
+  /** Put every new photo in this category instead of the one the sorter picks (ignored when the specialty has no such category). */
+  category?: string;
+}
+
 export async function addPhotos(
   caseId: string,
   specialty: string,
   cats: PhotoCategory[],
   files: File[],
   onProgress?: (done: number, total: number) => void,
+  opts: AddPhotosOptions = {},
 ): Promise<PhotoRecord[]> {
   const endBusy = beginBusy('photos');
   try {
-    return await importPhotos(caseId, specialty, cats, files, onProgress);
+    return await importPhotos(caseId, specialty, cats, files, onProgress, opts);
   } finally {
     endBusy();
   }
@@ -59,12 +65,14 @@ async function importPhotos(
   specialty: string,
   cats: PhotoCategory[],
   files: File[],
-  onProgress?: (done: number, total: number) => void,
+  onProgress: ((done: number, total: number) => void) | undefined,
+  opts: AddPhotosOptions,
 ): Promise<PhotoRecord[]> {
   const images = files.filter((f) => IMAGE_TYPES.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
   if (!images.length) return [];
   const corrections = await loadCorrections(specialty);
   const validIds = new Set(cats.map((c) => c.id));
+  const forced = opts.category && validIds.has(opts.category) ? opts.category : null;
   const start = (await db.photos.where('caseId').equals(caseId).count()) + 0;
   let done = 0;
   const out: PhotoRecord[] = [];
@@ -75,7 +83,8 @@ async function importPhotos(
         const p = await processInBackground(file);
         const auto = resolveKind(cats, classify(file.name, p.stats));
         const learned = correctedCategory(p.features, file.name, corrections);
-        const category = learned && validIds.has(learned) ? learned : auto;
+        // A photo added for a treatment step goes to that category as it is: the sorter has no say, and learns nothing from it.
+        const category = forced ?? (learned && validIds.has(learned) ? learned : auto);
         // The fingerprint of the original thumbnail is worked out once, here, and kept with the photo (null = this browser cannot read it).
         const hash = await hashBlob(p.thumb);
         const now = Date.now();
@@ -94,7 +103,7 @@ async function importPhotos(
           createdAt: now,
           updatedAt: now,
           features: p.features,
-          autoCategory: category,
+          ...(forced ? {} : { autoCategory: category }),
           ...(hash ? { hash } : {}),
         };
         await db.transaction('rw', db.photos, db.cases, async () => {

@@ -164,13 +164,22 @@ export function buildCaseHTML(data: any): string {
   // The treatment journey (once started): a timeline of stages. Each mark is a small inline picture (a disc with a tick, a ring with a dot, an empty
   // ring, a disc with a dash) and the status is ALSO written as a word, so it never rests on colour alone. The picture is the same in both directions.
   const jrMark=(k)=>'<svg class="jr-mark jr-'+k+'" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'+(k==='done'?'<circle class="jr-disc" cx="32" cy="32" r="31"/><path class="jr-tick" d="M19 33l9 9 17-19"/>':k==='now'?'<circle class="jr-ring" cx="32" cy="32" r="29"/><circle class="jr-dot" cx="32" cy="32" r="11"/>':k==='skipped'?'<circle class="jr-disc jr-quiet" cx="32" cy="32" r="31"/><path class="jr-dash" d="M20 32h24"/>':'<circle class="jr-ring jr-quiet" cx="32" cy="32" r="29"/>')+'</svg>';
+  // The pictures put on steps: a step's before / after pairs side by side, then its other pictures in a grid. Each is a card like the gallery's (same
+  // lightbox, same single copy of its data), captioned in words ("Before · Bonding – 12 Oct"). A step's title heads its block.
+  const spFig=(p,i)=>{const id=uses.length;return `<figure class="card${phClass(id)}" style="--i:${i}">${ph(p.src,0,'alt="'+esc(p.caption||'')+'"')}<figcaption>${esc(p.caption||'')}</figcaption></figure>`;};
+  const spBlock=(steps)=>(steps||[]).map(st=>{
+    const pairs=(st.pairs||[]).filter(pr=>pr&&pr.before&&pr.after&&pr.before.src&&pr.after.src);
+    const rest=(st.rest||[]).filter(x=>x&&x.src);
+    if(!pairs.length&&!rest.length)return '';
+    return `<div class="jr-photos"><h4 dir="auto">${esc(st.step)}</h4>${pairs.map(pr=>`<div class="jr-pair">${spFig(pr.before,0)}${spFig(pr.after,1)}</div>`).join('')}${rest.length?`<div class="jr-grid">${rest.map((x,i)=>spFig(x,i)).join('')}</div>`:''}</div>`;
+  }).join('');
   const jrChip=(c)=>`<span class="st-${esc(c.status)}${c.hl&&c.status!=='skipped'?' hot':''}">${c.status==='skipped'?`<s>${esc(c.text)}</s>`:esc(c.text)}${c.suffix?`<em>${esc(c.suffix)}</em>`:''}</span>`;
   if(journey.length){
     sections.push(`
     <section class="sec steps journey" data-name="${esc(data.journeyTitle||'Treatment journey')}">
       <h2 class="stitle reveal">${ttl('',data.journeyTitle||'Treatment journey')}</h2>
       <div class="timeline reveal" data-d="1">
-        ${journey.map((r,i)=>`<div class="tstep jr jr-${esc(r.mark)}" style="--i:${i}">${jrMark(r.mark)}<div class="tbody"><h3>${esc(r.title)}</h3><p class="jr-meta"><b>${esc(r.word)}</b><span>${esc(r.progress)}</span>${r.owner?`<span class="jr-owner">${esc(r.owner)}</span>`:''}</p><div class="tchips">${r.chips.map(jrChip).join('')}</div></div></div>`).join('')}
+        ${journey.map((r,i)=>`<div class="tstep jr jr-${esc(r.mark)}" style="--i:${i}">${jrMark(r.mark)}<div class="tbody"><h3>${esc(r.title)}</h3><p class="jr-meta"><b>${esc(r.word)}</b><span>${esc(r.progress)}</span>${r.owner?`<span class="jr-owner">${esc(r.owner)}</span>`:''}</p><div class="tchips">${r.chips.map(jrChip).join('')}</div>${spBlock(r.photos)}</div></div>`).join('')}
       </div>
     </section>`);
   } else if(stepsList.length){
@@ -188,6 +197,20 @@ export function buildCaseHTML(data: any): string {
       </div>
     </section>`);
   }
+
+  // The step photos of stages that are not in the journey section above (a case whose journey has not started, or the shared highlights page).
+  const spGroups=(data.stepPhotos||[]).filter(g=>g&&(g.steps||[]).length);
+  if(spGroups.length){
+    const body=spGroups.map((g,i)=>{const b=spBlock(g.steps);return b?`<div class="tstep jr jr-spstage" style="--i:${i}"><div class="tbody"><h3>${esc(g.stage)}</h3>${b}</div></div>`:'';}).join('');
+    if(body)sections.push(`
+    <section class="sec steps jr-sp" data-name="${esc(data.stepPhotosTitle||'Treatment photos by step')}">
+      <h2 class="stitle reveal">${ttl('',data.stepPhotosTitle||'Treatment photos by step')}</h2>
+      <div class="timeline reveal" data-d="1">${body}</div>
+    </section>`);
+  }
+  // The step photos no step holds: a gallery of their own, all of them.
+  const stepGallery=(data.stepGallery||[]).filter(g=>g.src);
+  if(stepGallery.length) sections.push(gallerySection(data.stepGalleryTitle||'Treatment photos','',stepGallery));
 
   // 7) DURING-treatment gallery, 8) FINAL-result gallery
   if(during.length) sections.push(gallerySection((data.during&&data.during.label)||WL.duringTreatment,WL.preDuring,during));
@@ -248,6 +271,15 @@ export function buildCaseHTML(data: any): string {
   // The tick reads on the accent whatever the style: the better of the style's own "on accent" colour, the page colour, white and black.
   const hex6=(x)=>{const h=String(x).replace('#','');return h.length===3?h.split('').map(d=>d+d).join(''):h;};
   const TICK=bestOn(hex6(A),[hex6(ONA),hex6(BG),'FFFFFF','000000']);
+  const hasSP=sections.some(x=>x.indexOf('class="jr-photos"')>=0);
+  const SPCSS=hasSP?`
+/* pictures on treatment steps: a pair side by side, the rest in a grid; the cards are the gallery's own */
+.jr-photos{margin-top:16px;display:flex;flex-direction:column;gap:10px}
+.jr-photos h4{font-size:13px;font-weight:700;color:var(--mut)}
+.jr-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.jr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.jr-photos .card figcaption{padding:18px 8px 6px;font-size:11.5px;line-height:1.25}
+.tstep.jr-spstage{grid-template-columns:1fr}`:'';
   const JRCSS=journey.length?`
 /* treatment journey: a mark (inline picture), the stage's words, and its steps with their dates */
 .tstep.jr{align-items:stretch}
@@ -365,7 +397,7 @@ body.light .glow{opacity:.2}
 .tbody{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 22px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .tbody h3{font-size:17px;margin-bottom:10px;color:var(--ink)}
 .tchips span{display:inline-block;padding:6px 13px;margin:3px 0;margin-inline-end:6px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13.5px;color:var(--ink)}
-.tchips span.hot{color:#e0483f;border-color:rgba(244,110,110,.4)}${JRCSS}
+.tchips span.hot{color:#e0483f;border-color:rgba(244,110,110,.4)}${JRCSS}${SPCSS}
 /* clinical records */
 .clin-list{width:min(94vw,1100px);z-index:2;display:flex;flex-direction:column;gap:22px}
 .clin-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}

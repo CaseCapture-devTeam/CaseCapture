@@ -3,7 +3,7 @@ import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { getSpecialty } from '@/app/stores';
 import type { CaseJourney } from '@/domain/types';
 import { blankCase, duplicateCase, listSnapshots, saveCase, snapshot } from './repo';
-import { addStage, cycleMark, deriveJourney, setAddedSteps, setNextVisit, setOwner } from './journey';
+import { addStage, addStepPhoto, cycleMark, deriveJourney, setAddedSteps, setNextVisit, setOwner } from './journey';
 
 vi.mock('@/features/sync/caseEvents', () => ({
   trackCaseCreated: vi.fn(),
@@ -51,6 +51,23 @@ describe('duplicating a case with a journey', () => {
     expect(view.started).toBe(true); // the added stage is part of the plan
     // the source is untouched
     expect((await db.cases.get(src.id))!.journey!.marks).toBeDefined();
+  });
+
+  it('step photo links follow the copied photos on a duplicate, and a template keeps none', async () => {
+    const c = blankCase(sp);
+    c.steps = { '0': [{ text: 'Bonding', hl: false }] };
+    c.journey = addStepPhoto(addStepPhoto(undefined, 'p:0', 'Bonding', 'ph1', 'before'), 'p:0', 'Bonding', 'ghost');
+    await db.cases.add(c);
+    await db.photos.add({ id: 'ph1', caseId: c.id, name: 'a.jpg', category: 'steps', order: 0, cover: false, w: 1, h: 1, blob: new Blob(['x']), thumb: new Blob(['x']), mime: 'image/jpeg', createdAt: 1 });
+    const copy = (await db.cases.get((await duplicateCase(c.id, false))!))!;
+    const [copied] = await db.photos.where('caseId').equals(copy.id).toArray();
+    expect(copied!.id).not.toBe('ph1');
+    expect(copy.journey!.photos).toEqual({ 'p:0|bonding': [{ id: copied!.id, r: 'b' }] });
+    expect(deriveJourney(copy, sp, { photoIds: new Set([copied!.id]) }).stages[0]!.steps[0]!.photos).toEqual([{ id: copied!.id, role: 'before' }]);
+    // the original keeps its own links
+    expect((await db.cases.get(c.id))!.journey!.photos!['p:0|bonding']).toHaveLength(2);
+    const tpl = (await db.cases.get((await duplicateCase(c.id, true))!))!;
+    expect('journey' in tpl).toBe(false);
   });
 
   it('"use as template" never copies status, dates or the next visit either', async () => {
