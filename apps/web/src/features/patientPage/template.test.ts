@@ -171,6 +171,21 @@ describe('the sections, in order', () => {
   });
 });
 
+describe('the specialists', () => {
+  it('are named under their stage only when the dentist switched it on, in both languages', () => {
+    const c = ortho();
+    writeJourney(c, setOwner(c.journey, 'p:1', 'Dr. Khaled'));
+    for (const off of [page(c), page(c, { showSpecialists: false }), page(c, { lang: 'ar' })]) {
+      expect(off).not.toContain('Khaled');
+      expect(off).not.toContain('class="owner"');
+      expect(off).not.toContain('with Dr');
+      expect(off).not.toContain('مع د');
+    }
+    expect(page(c, { showSpecialists: true })).toContain('<span class="owner"><bdi>with Dr. Khaled</bdi></span>');
+    expect(page(c, { lang: 'ar', showSpecialists: true })).toContain('<bdi>مع Dr. Khaled</bdi>');
+  });
+});
+
 describe('the progress', () => {
   it('has a real progress bar with a text equivalent, the milestone and the count', () => {
     const c = ortho();
@@ -198,7 +213,7 @@ describe('the progress', () => {
     const c = ortho();
     writeJourney(c, cycleMark(c.journey, 'p:0', 'Extractions', 1));
     writeJourney(c, setOwner(c.journey, 'p:1', 'Dr. Sara'));
-    const html = page(c);
+    const html = page(c, { showSpecialists: true });
     expect(html).toContain('class="stage is-current"');
     expect(html).toContain('class="stage is-todo"');
     expect(html).toContain('<span class="tag">Now</span>');

@@ -159,6 +159,11 @@ export interface CasePatientPage {
   say: Record<string, string>;
   /** Only ever `false`: the dentist switched "Show the teeth chart" off. Absent = the "Your teeth" section shows whenever there are teeth to show. */
   teeth?: false;
+  /**
+   * Only ever `true`: the dentist switched "Show the specialists' names" on (the stages say "with Dr …"). Absent = off. A page made before this switch
+   * existed has no field, so it counts as off: its next update takes the names off the page (and the "update the page" prompt shows until then).
+   */
+  specialists?: true;
   createdAt: number;
   updatedAt: number;
   /** Fingerprint of the content that was last uploaded (without times), to tell whether anything changed since. */

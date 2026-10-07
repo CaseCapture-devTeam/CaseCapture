@@ -21,6 +21,8 @@ const en = {
   showNameHint: 'Off by default. Only the first name is used.',
   showTeeth: 'Show the teeth chart',
   showTeethHint: 'A chart of the teeth. The patient taps a coloured tooth to see what was found and what was done. Only teeth that a step or the plan chart is about are coloured.',
+  showSpecialists: "Show the specialists' names",
+  showSpecialistsHint: 'On: the patient sees “with Dr …” under the stages a colleague is doing. Off: the stages show no names.',
   photos: {
     title: 'Photos on the page',
     hint: 'The cover photo and the before and after pair are ticked. Add or remove any.',
@@ -168,6 +170,8 @@ const ar = {
   showNameHint: 'مُغلق افتراضيًا. يُستخدم الاسم الأول فقط.',
   showTeeth: 'إظهار مخطط الأسنان',
   showTeethHint: 'مخطط للأسنان. يضغط المريض على السن الملوّن ليرى ما وُجد وما تم. تُلوَّن فقط الأسنان التي تخصها خطوة أو مخطط الخطة.',
+  showSpecialists: 'إظهار أسماء الأخصائيين',
+  showSpecialistsHint: 'تشغيل: يرى المريض «مع د. …» تحت المراحل التي يقوم بها زميل. إيقاف: لا تظهر أسماء في المراحل.',
   photos: {
     title: 'الصور في الصفحة',
     hint: 'تم تحديد صورة الغلاف وصورتَي قبل وبعد. أضف أي صورة أو أزلها.',

@@ -10,7 +10,7 @@ import { api } from '@/features/auth/api';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { addStage, cycleMark, setAddedSteps, setStepTeeth, writeJourney } from '@/features/cases/journey';
+import { addStage, cycleMark, setAddedSteps, setOwner, setStepTeeth, writeJourney } from '@/features/cases/journey';
 import { saveCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
@@ -688,5 +688,91 @@ describe('Patient page: "Your teeth"', () => {
     expect(title.getAttribute('dir')).toBe('rtl');
     expect(title.textContent).toMatch(/16 · .*الرحى الأولى/);
     expect(lineTexts()).toContain('علاج العصب للحفاظ على السن');
+  });
+});
+
+describe('Patient page: "Show the specialists\' names"', () => {
+  const withOwner = async () => {
+    c.journey = setOwner(undefined, 'p:1', 'Dr. Khaled');
+    await saveCase(c);
+  };
+  const sent = async () => decryptHtml(sentBodies[0]!, await importKey(useEditor.getState().c!.patientPage!.key));
+  const frameDoc = async () => {
+    await click(q('[data-testid="pp-preview-toggle"]'));
+    await settle(60);
+    return (q('[data-testid="pp-preview-frame"]') as HTMLIFrameElement).getAttribute('srcdoc')!;
+  };
+  const noteTexts = () => all('[data-testid="pp-line-text"]').map((e) => e.closest('li')?.textContent ?? '');
+
+  it('has no switch when no stage has a specialist', async () => {
+    await render();
+    expect(q('#pp-show-specialists')).toBeNull();
+  });
+
+  it('is off by default, and the preview and the list of what the patient will read name nobody', async () => {
+    await withOwner();
+    await render();
+    await click(btn('English'));
+    expect(q('#pp-show-specialists')!.getAttribute('aria-checked')).toBe('false');
+    expect(noteTexts().some((t) => t.includes('Dr. Khaled'))).toBe(false);
+    expect(await frameDoc()).not.toContain('Khaled');
+  });
+
+  it('switched on, the name shows in the list and the preview, and the page that is sent has it and the case remembers it', async () => {
+    await withOwner();
+    await render();
+    await click(btn('English'));
+    await click(q('#pp-show-specialists'));
+    expect(q('#pp-show-specialists')!.getAttribute('aria-checked')).toBe('true');
+    expect(noteTexts().some((t) => t.includes('Dr. Khaled'))).toBe(true);
+    expect(await frameDoc()).toContain('with Dr. Khaled');
+    await click(q('[data-testid="pp-preview-toggle"]'));
+    await click(create());
+    await settle(200);
+    expect(await sent()).toContain('with Dr. Khaled');
+    expect(useEditor.getState().c!.patientPage!.specialists).toBe(true);
+  });
+
+  it('left off, the page that is sent names nobody and the case stores nothing extra', async () => {
+    await withOwner();
+    await render();
+    await click(create());
+    await settle(200);
+    expect(await sent()).not.toContain('Khaled');
+    expect('specialists' in useEditor.getState().c!.patientPage!).toBe(false);
+  });
+
+  it('a page made with the names opens with the switch on; a page without the field (an older page) opens with it off', async () => {
+    await withOwner();
+    c.patientPage = { id: ID, key: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', lang: 'en', photoIds: [], showName: false, say: {}, specialists: true, createdAt: 1, updatedAt: 2, hash: 'h' };
+    await saveCase(c);
+    await render();
+    expect(q('#pp-show-specialists')!.getAttribute('aria-checked')).toBe('true');
+    expect(await frameDoc()).toContain('with Dr. Khaled');
+    await act(async () => root!.unmount());
+    host?.remove();
+    document.body.innerHTML = '';
+    useEditor.setState({ c: null });
+    const { specialists: _old, ...older } = c.patientPage;
+    void _old;
+    c.patientPage = older;
+    await saveCase(c);
+    await render();
+    expect(q('#pp-show-specialists')!.getAttribute('aria-checked')).toBe('false');
+    expect(await frameDoc()).not.toContain('Khaled');
+  });
+
+  it('is written in Arabic, with no raw key left on the screen', async () => {
+    await withOwner();
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    await render();
+    expect(body()).toContain('إظهار أسماء الأخصائيين');
+    expect(body()).toContain('مع د. …');
+    expect(body()).not.toContain('patientPage.showSpecialists');
+    expect(body()).not.toContain('{{');
+    await click(q('#pp-show-specialists'));
+    expect(await frameDoc()).toContain('مع Dr. Khaled');
+    document.documentElement.dir = 'ltr';
   });
 });

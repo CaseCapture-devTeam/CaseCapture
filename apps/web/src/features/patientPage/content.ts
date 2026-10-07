@@ -132,6 +132,8 @@ export interface ContentOptions {
   say: Readonly<Record<string, string>>;
   /** `false` = the dentist switched "Show the teeth chart" off. Anything else: the section shows whenever there are teeth to show. */
   teeth?: false;
+  /** `true` = each stage says who is doing it ("with Dr Sara"). Anything else: the page names no specialist (the stage's `owner` is null). */
+  showSpecialists?: boolean;
   /** Every photo of the case (to tell which chosen one is the "before" and the "after"). */
   photos: readonly PhotoMeta[];
   clinic: string;
@@ -354,7 +356,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
       steps.push({ ...lineOf(`s:${s.id}|${st.key}`, st.text, s.specialty, lang, wording, say), status, ...(shown.length ? { photos: shown } : {}) });
     }
     if (!steps.length) continue;
-    stages.push({ id: s.id, title: stageTitle(c, s, stages.length + 1, lang, wording, say, opts.specialtyName), owner: s.owner, state: s.state, steps });
+    stages.push({ id: s.id, title: stageTitle(c, s, stages.length + 1, lang, wording, say, opts.specialtyName), owner: opts.showSpecialists ? s.owner : null, state: s.state, steps });
   }
 
   const teeth = opts.teeth === false ? undefined : teethOf(c, view, stages, lang, say, chosen);

@@ -6,7 +6,7 @@ import { useSession } from '@/features/auth/session';
 import type { ChargeResponse } from '@casecapture/shared';
 import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
 import { fixtureCase } from '@/features/export/preview/fixtures';
-import { cycleMark, writeJourney } from '@/features/cases/journey';
+import { cycleMark, setOwner, writeJourney } from '@/features/cases/journey';
 import { getCase, saveCase } from '@/features/cases/repo';
 import type { CaseRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
@@ -229,6 +229,53 @@ describe('updating a page', () => {
     const again = await updateFromSaved(useEditor.getState().c!);
     expect(again.page).toMatchObject({ lang: 'ar', say: { 'f:mouth breather': 'Mine' } });
     expect(sent.at(-1)!.method).toBe('PUT');
+  });
+});
+
+describe('the specialists switch', () => {
+  const withOwner = () => {
+    const c = aCase();
+    c.steps = { '0': [{ text: 'Extractions', hl: false }], '1': [{ text: 'Space closure', hl: false }], '2': [] };
+    writeJourney(c, setOwner(c.journey, 'p:1', 'Dr. Khaled'));
+    return c;
+  };
+  const putHtml = async () => decryptHtml(sent.filter((s) => s.method === 'POST' || s.method === 'PUT').at(-1)!.body!, await importKey(useEditor.getState().c!.patientPage!.key));
+
+  it('is stored on the case only when it is on, and the names are on the page only then', async () => {
+    await open(withOwner());
+    const off = await createOrUpdate(useEditor.getState().c!, base());
+    expect('specialists' in off.page).toBe(false);
+    expect(await putHtml()).not.toContain('Khaled');
+    const on = await createOrUpdate(useEditor.getState().c!, base({ showSpecialists: true }));
+    expect(on.page.specialists).toBe(true);
+    expect(await putHtml()).toContain('Khaled');
+    expect(on.page.hash).not.toBe(off.page.hash);
+    const off2 = await createOrUpdate(useEditor.getState().c!, base({ showSpecialists: false }));
+    expect('specialists' in off2.page).toBe(false);
+  });
+
+  it('is kept by "Update the page" and by the check for changes', async () => {
+    await open(withOwner());
+    await createOrUpdate(useEditor.getState().c!, base({ showSpecialists: true }));
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
+    const again = await updateFromSaved(useEditor.getState().c!);
+    expect(again.page.specialists).toBe(true);
+    expect(await putHtml()).toContain('Khaled');
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
+  });
+
+  it('counts as off for a page saved before the switch existed: its next update takes the names away', async () => {
+    await open(withOwner());
+    // a page made when the names were always shown: its fingerprint is that of the content with the owner in it
+    const first = await createOrUpdate(useEditor.getState().c!, base({ showSpecialists: true }));
+    const { specialists: _old, ...oldPage } = first.page;
+    void _old;
+    useEditor.getState().update((d) => void (d.patientPage = oldPage));
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(true);
+    const again = await updateFromSaved(useEditor.getState().c!);
+    expect('specialists' in again.page).toBe(false);
+    expect(await putHtml()).not.toContain('Khaled');
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
   });
 });
 

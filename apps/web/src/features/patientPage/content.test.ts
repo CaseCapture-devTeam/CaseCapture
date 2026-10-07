@@ -140,12 +140,22 @@ describe('the journey on the page', () => {
     expect(make(c).progress).toEqual({ done: 1, total: 4, percent: 25 });
   });
 
-  it('names who is responsible for a stage', () => {
+  it('names who is responsible for a stage, only when the dentist chose to show the specialists', () => {
     const c = ortho();
     writeJourney(c, setOwner(c.journey, 'p:1', 'Dr. Sara'));
-    const stages = make(c).stages;
+    const stages = make(c, { showSpecialists: true }).stages;
     expect(stages[1]!.owner).toBe('Dr. Sara');
     expect(stages[0]!.owner).toBeNull();
+    // off (and left out, which is the default): no stage names anyone
+    for (const over of [{ showSpecialists: false }, {}]) expect(make(c, over).stages.map((s) => s.owner)).toEqual([null, null, null]);
+  });
+
+  it('gives another fingerprint with the specialists on than off, and the same one when no stage has a specialist', () => {
+    const c = ortho();
+    expect(hashOfContent(make(c, { showSpecialists: true }))).toBe(hashOfContent(make(c)));
+    writeJourney(c, setOwner(c.journey, 'p:1', 'Dr. Sara'));
+    expect(hashOfContent(make(c, { showSpecialists: true }))).not.toBe(hashOfContent(make(c)));
+    expect(hashOfContent(make(c, { showSpecialists: false }))).toBe(hashOfContent(make(c)));
   });
 
   it('lets the dentist reword a stage title and a step', () => {

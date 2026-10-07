@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import { PATIENT_PAGE_MAX_BYTES } from '@casecapture/shared';
 import type { PhotoRecord } from '@/domain/types';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { addStepPhoto, cycleMark, setStepTeeth, writeJourney } from '@/features/cases/journey';
+import { addStepPhoto, cycleMark, setOwner, setStepTeeth, writeJourney } from '@/features/cases/journey';
 import { fixtureCase, type Fixture } from '@/features/export/preview/fixtures';
 import { ENCRYPTION_OVERHEAD, PatientPageTooLargeError, buildPatientPage, loadPageWording, specialtiesOf, type PatientPageBuildOptions } from './build';
 import { pagePhotoIds } from './content';
@@ -184,6 +184,18 @@ describe('buildPatientPage', () => {
     expect(off.html).not.toContain('id="teeth"');
     expect(off.hash).not.toBe(built.hash);
     expect((off.html.match(/<symbol /g) ?? []).length).toBe(0);
+  });
+
+  it('names the specialists on the page only when asked, and the fingerprint tells the two apart', async () => {
+    const f = caseWith(3);
+    f.c.journey = setOwner(cycleMark(undefined, 'p:0', f.c.steps['0']![0]!.text, 1), 'p:1', 'Dr. Khaled');
+    f.c.steps = { ...f.c.steps, '1': [{ text: 'Space closure', hl: false }] };
+    const off = await buildPatientPage(f.c, f.sp, opts(f, { lang: 'en' }));
+    const on = await buildPatientPage(f.c, f.sp, opts(f, { lang: 'en', showSpecialists: true }));
+    expect(off.html).not.toContain('Khaled');
+    expect(on.html).toContain('with Dr. Khaled');
+    expect(on.hash).not.toBe(off.hash);
+    expect((await buildPatientPage(f.c, f.sp, opts(f, { lang: 'en', showSpecialists: false }))).hash).toBe(off.hash);
   });
 
   it('with teeth, trimming a picture to fit leaves it out of the panels as well', async () => {
