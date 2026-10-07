@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Clock, WifiOff } from 'lucide-react';
@@ -7,30 +7,43 @@ import { BrandLogo } from '@/ui/BrandLogo';
 import { Button } from '@/ui/primitives';
 import { ToastHost } from '@/ui/overlays';
 import { useSession } from './session';
+import { CONSOLE_HOME, landingFor, markLanded, shouldLandInConsole } from './landing';
 import { useLogout } from './useLogout';
 
-/** Only lets the app through when a dentist is signed in. Remembers where they were heading. */
+/**
+ * Only lets the app through when a dentist is signed in. Remembers where they were heading.
+ * A staff account that opens the app (or the site) at "/" for the first time in this page load is sent to the Owner Console;
+ * after that "/" is Home as before (see landing.ts), so "Back to app" never bounces.
+ */
 export function AuthGate({ children }: { children: (userId: string) => ReactNode }) {
   const status = useSession((s) => s.status);
   const userId = useSession((s) => s.user?.id);
+  const role = useSession((s) => s.user?.role);
   const loc = useLocation();
+  const signedIn = status === 'signedIn';
+  const toConsole = signedIn && shouldLandInConsole(role, loc.pathname);
+  // Marked after the screen is drawn (not while rendering), so a repeated render can never swallow the redirect.
+  useEffect(() => {
+    if (signedIn) markLanded();
+  }, [signedIn]);
 
   if (status === 'booting') return <Loading full />;
   if (status === 'signedOut') return <Navigate to="/login" replace state={{ from: `${loc.pathname}${loc.search}` }} />;
   if (status === 'locked') return <LockedScreen />;
+  if (toConsole) return <Navigate to={CONSOLE_HOME} replace />;
   return <>{children(userId ?? '')}</>;
 }
 
-/** Sign-in screens: a dentist who is already in goes straight to where they were heading. */
+/** Sign-in screens: someone who is already in goes straight to where they were heading (staff: the Owner Console). */
 export function PublicOnly({ children }: { children: ReactNode }) {
   const status = useSession((s) => s.status);
+  const role = useSession((s) => s.user?.role);
   const loc = useLocation();
   if (status === 'booting') return <Loading full />;
   if (status === 'signedIn') {
     const from = (loc.state as { from?: unknown } | null)?.from;
-    // Only follow in-app paths; anything else falls back to home.
-    const dest = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/';
-    return <Navigate to={dest} replace />;
+    // Only in-app paths are followed (anything else falls back to home); staff with nowhere in particular to go open the console.
+    return <Navigate to={landingFor(role, from)} replace />;
   }
   // Toasts live here too, so "Logged out" can be shown on the login screen after leaving the app.
   return (
