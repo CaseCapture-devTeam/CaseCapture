@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   PREF_CHANGE_AGE_MAX_MS,
   PREF_KEYS,
+  RETIRED_PREF_KEYS,
   driveHintBodySchema,
   isPrefKey,
+  isRetiredPrefKey,
   prefValueSchema,
   prefsAnswerSchema,
   prefsChangeSchema,
@@ -29,7 +31,6 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
   },
   clinicWhatsApp: { good: ['', '+201001234567', '201001234567', '0100', '+9665512345678'], bad: ['+', '12 34', '++20100', 'abc', '+20100123456789012345', 5, null, undefined] },
   showMadeWith: { good: [true, false], bad: ['true', 'false', 0, 1, null, undefined] },
-  findable: { good: [true, false], bad: ['true', 'false', 0, 1, null, undefined] },
   driveSyncMode: { good: ['standard', 'faster'], bad: ['fast', 'Standard', '', true, null] },
   lang: { good: ['en', 'ar'], bad: ['fr', 'EN', '', null, 1] },
   toothNumbering: { good: ['FDI', 'Universal', 'Palmer'], bad: ['fdi', 'ISO', '', null, 11] },
@@ -38,8 +39,8 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
 };
 
 describe('the preference allow-list', () => {
-  it('lists exactly the sixteen keys', () => {
-    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'findable', 'lang', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'theme', 'toothNumbering']);
+  it('lists exactly the fifteen keys', () => {
+    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'theme', 'toothNumbering']);
     expect(Object.keys(CASES).sort()).toEqual([...PREF_KEYS].sort());
     for (const key of PREF_KEYS) expect(isPrefKey(key)).toBe(true);
     for (const key of ['logoDataUrl', 'password', '__proto__', 'constructor', 'toString', '']) expect(isPrefKey(key), key).toBe(false);
@@ -97,6 +98,32 @@ describe('PrefsChange / PutPrefsBody', () => {
     expect(at('5')).toBe(false);
   });
 
+  it('a retired key ("findable") is not on the list any more, and is dropped quietly, never refused', () => {
+    expect([...RETIRED_PREF_KEYS]).toEqual(['findable']);
+    expect(isRetiredPrefKey('findable')).toBe(true);
+    expect(isRetiredPrefKey('lang')).toBe(false);
+    expect(isRetiredPrefKey(undefined)).toBe(false);
+    expect(isPrefKey('findable')).toBe(false);
+    for (const key of RETIRED_PREF_KEYS) expect(PREF_KEYS).not.toContain(key);
+    // The change itself is no change any more...
+    expect(prefsChangeSchema.safeParse({ key: 'findable', value: false }).success).toBe(false);
+    // ...but a whole PUT that carries one keeps its other changes and loses only that one.
+    const lang = { key: 'lang', value: 'ar', agoMs: 10 };
+    const old = putPrefsBodySchema.safeParse({ changes: [{ key: 'findable', value: false, agoMs: 5 }, lang] });
+    expect(old.success && old.data.changes).toEqual([lang]);
+    // Only a retired change: nothing is left to store, and the call is still valid (the answer is the account's current preferences).
+    const only = putPrefsBodySchema.safeParse({ changes: [{ key: 'findable', value: true }] });
+    expect(only.success && only.data.changes).toEqual([]);
+    // Whatever the old app put in the retired change does not matter...
+    expect(putPrefsBodySchema.safeParse({ changes: [{ key: 'findable', value: 'whatever', agoMs: -1 }, lang] }).success).toBe(true);
+    // ...but nothing else slips through: other bad changes, extra body keys and the size limits still apply.
+    expect(putPrefsBodySchema.safeParse({ changes: [{ key: 'findable', value: false }, { key: 'nope', value: 1 }] }).success).toBe(false);
+    expect(putPrefsBodySchema.safeParse({ changes: [{ key: 'findable', value: false }, { key: 'lang', value: 'klingon' }] }).success).toBe(false);
+    expect(putPrefsBodySchema.safeParse({ changes: [{ key: 'findable', value: false }], extra: 1 }).success).toBe(false);
+    expect(putPrefsBodySchema.safeParse({ changes: Array.from({ length: 21 }, () => ({ key: 'findable', value: false })) }).success).toBe(false);
+    expect(putPrefsBodySchema.safeParse({ changes: [] }).success).toBe(false);
+  });
+
   it('a PUT carries 1 to 20 changes', () => {
     const change = { key: 'lang', value: 'en' };
     expect(putPrefsBodySchema.safeParse({ changes: [change] }).success).toBe(true);
@@ -133,6 +160,11 @@ describe('PrefsAnswer', () => {
   it('ignores a key this version does not know (a newer app on another device saved it), keeping the ones it does', () => {
     const parsed = prefsAnswerSchema.safeParse({ prefs: { addedLater: { value: ['x'], at: 1 }, lang: { value: 'ar', at: 5 } }, logo: null, serverTime: 1 });
     expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.prefs).toEqual({ lang: { value: 'ar', at: 5 } });
+  });
+
+  it('ignores a retired key ("findable") an older server may still answer', () => {
+    const parsed = prefsAnswerSchema.safeParse({ prefs: { findable: { value: false, at: 1 }, lang: { value: 'ar', at: 5 } }, logo: null, serverTime: 1 });
     expect(parsed.success && parsed.data.prefs).toEqual({ lang: { value: 'ar', at: 5 } });
   });
 

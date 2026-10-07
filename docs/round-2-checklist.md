@@ -53,7 +53,7 @@ It names who does a stage. It prints as "with Dr …" in your files and on the p
 Please try:
 1. Type a name: **Invite** opens WhatsApp with a ready message and a sign-up link.
 2. Type the first letters of a dentist who is on CaseCapture: pick them from the list, then tap **Notify**. They get a notice in their bell. Sharing the case itself comes with the team feature.
-3. Settings → Profile & branding → **Colleagues can find me by name**. Switched off, you never appear in that search. Only name, specialty and governorate are ever shown.
+3. Every active dentist can be found in that search (the old "Colleagues can find me by name" switch is gone). Only name, specialty and governorate are ever shown.
 
 ## 6. Your own stages and templates
 

@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { sql } from 'drizzle-orm';
 import { createTestContext, type TestContext } from '../test/helpers.js';
-import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
+import { api, json, makeUser } from '../test/adminHelpers.js';
 
 const search = (ctx: TestContext, token: string | null, q: string | undefined) => api(ctx, token, `/v1/dentists/search${q === undefined ? '' : `?q=${encodeURIComponent(q)}`}`);
 const names = async (res: Response) => ((await json(res)).dentists as { name: string }[]).map((d) => d.name);
-const setFindable = async (ctx: TestContext, u: TestUser, value: boolean) => {
-  const res = await api(ctx, u.token, '/v1/me/prefs', { method: 'PUT', body: { changes: [{ key: 'findable', value }] } });
-  expect(res.status).toBe(200);
-};
 
 describe('GET /v1/dentists/search', () => {
   it('needs a login', async () => {
@@ -39,19 +36,18 @@ describe('GET /v1/dentists/search', () => {
     expect((await json(await search(ctx, me.token, 'lina'))).dentists).toEqual([{ id: lina.id, name: 'Lina Adel', specialty: null, governorate: null }]);
   });
 
-  it('hides the caller, suspended accounts, staff accounts and dentists who switched "find me" off; a switch back on shows them again', async () => {
+  it('hides the caller, suspended accounts and staff accounts; every other active dentist is found', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const me = await makeUser(ctx, 'user', { name: 'Karim Self' });
     await makeUser(ctx, 'user', { name: 'Karim Visible' });
     await makeUser(ctx, 'user', { name: 'Karim Suspended', status: 'suspended' });
     await makeUser(ctx, 'owner', { name: 'Karim Owner' });
     await makeUser(ctx, 'support', { name: 'Karim Support' });
-    const hidden = await makeUser(ctx, 'user', { name: 'Karim Hidden' });
-    await setFindable(ctx, hidden, false);
-    expect(await names(await search(ctx, me.token, 'karim'))).toEqual(['Karim Visible']);
-    ctx.advance(1000);
-    await setFindable(ctx, hidden, true);
-    expect((await names(await search(ctx, me.token, 'karim'))).sort()).toEqual(['Karim Hidden', 'Karim Visible']);
+    const other = await makeUser(ctx, 'user', { name: 'Karim Other' });
+    expect((await names(await search(ctx, me.token, 'karim'))).sort()).toEqual(['Karim Other', 'Karim Visible']);
+    // The old "find me" switch is retired: a stored value of it (an account that switched it off long ago) changes nothing.
+    await ctx.db.run(sql`insert into user_prefs (user_id, key, value, updated_at) values (${other.id}, 'findable', 'false', 1)`);
+    expect((await names(await search(ctx, me.token, 'karim'))).sort()).toEqual(['Karim Other', 'Karim Visible']);
   });
 
   it('is case-insensitive and best matches come first: starts with, then a word starts with, then inside a word', async () => {
@@ -110,12 +106,27 @@ describe('GET /v1/dentists/search', () => {
   });
 });
 
-describe('the findable preference', () => {
-  it('is on the preference allow-list and round-trips through the account', async () => {
+describe('the retired findable preference ("Colleagues can find me by name")', () => {
+  const put = (ctx: TestContext, token: string, changes: unknown[]) => api(ctx, token, '/v1/me/prefs', { method: 'PUT', body: { changes } });
+
+  it('an older app that still sends it is not refused: the change is dropped, nothing is stored and the other changes in the call still count', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const u = await makeUser(ctx, 'user');
-    await setFindable(ctx, u, false);
-    expect((await json(await api(ctx, u.token, '/v1/me/prefs'))).prefs.findable.value).toBe(false);
-    expect((await api(ctx, u.token, '/v1/me/prefs', { method: 'PUT', body: { changes: [{ key: 'findable', value: 'no' }] } })).status).toBe(422);
+    const only = await put(ctx, u.token, [{ key: 'findable', value: false, agoMs: 5 }]);
+    expect(only.status).toBe(200);
+    expect((await json(only)).prefs).toEqual({});
+    const mixed = await put(ctx, u.token, [{ key: 'findable', value: false }, { key: 'lang', value: 'ar' }]);
+    expect(mixed.status).toBe(200);
+    expect(Object.keys((await json(mixed)).prefs)).toEqual(['lang']);
+    expect(await ctx.db.all(sql`select key from user_prefs where user_id = ${u.id} order by key`)).toEqual([{ key: 'lang' }]);
+    // Anything else that is not on the list is still refused.
+    expect((await put(ctx, u.token, [{ key: 'findable', value: false }, { key: 'nope', value: 1 }])).status).toBe(422);
+  });
+
+  it('an old stored row is never answered, and the dentist is found whatever it says', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx, 'user');
+    await ctx.db.run(sql`insert into user_prefs (user_id, key, value, updated_at) values (${u.id}, 'findable', 'false', 1)`);
+    expect((await json(await api(ctx, u.token, '/v1/me/prefs'))).prefs).toEqual({});
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PrefsChange } from '@casecapture/shared';
 import {
+  HANDLED_PREF_KEYS,
   PREF_DEFAULTS,
   UNWIRED_PREF_KEYS,
   adoptChangesSomething,
@@ -275,25 +276,22 @@ describe('showMadeWith (the "Made with CaseCapture" line in exported files)', ()
   });
 });
 
-describe('findable ("Colleagues can find me by name")', () => {
-  it('a fresh device holds true (findable), and the default is never uploaded as if it were a choice', () => {
-    expect(freshDevice.findable).toBe(true);
-    expect(planPull(freshDevice, emptyMeta(), server({}), NOW).push).toEqual([]);
+describe('findable ("Colleagues can find me by name") is retired', () => {
+  it('is not one of the handled keys, and a fresh device holds no value for it', () => {
+    expect(HANDLED_PREF_KEYS).not.toContain('findable');
+    expect('findable' in freshDevice).toBe(false);
   });
 
-  it('the account choice to hide is adopted by a fresh device, without sending anything back', () => {
-    const plan = planPull(freshDevice, emptyMeta(), server({ findable: { value: false, at: 500 } }), NOW);
-    expect(plan.adopt).toEqual({ findable: false });
+  it('an answer that still carries it (an older server) is ignored: nothing is adopted, nothing is sent back', () => {
+    const plan = planPull(freshDevice, emptyMeta(), server({ findable: { value: false, at: 500 } } as never), NOW);
+    expect(plan.adopt).toEqual({});
     expect(plan.push).toEqual([]);
   });
 
-  it('hiding made here is seeded into an account that lacks it, and sent as a plain true / false', () => {
-    expect(planPull({ ...freshDevice, findable: false }, emptyMeta(), server({}), NOW).push).toEqual(['findable']);
-    const meta = markDirty(emptyMeta(), 'findable', NOW);
-    expect(changesToPush(meta, { ...freshDevice, findable: false }, NOW)).toEqual([{ key: 'findable', value: false, agoMs: 0 }]);
-    expect(cleanPref('findable', false)).toBe(false);
-    expect(cleanPref('findable', 'false')).toBeUndefined();
-    expect(cleanPref('findable', 0)).toBeUndefined();
+  it('a saved value or an old dirty note for it is never pushed', () => {
+    const meta = markDirty(emptyMeta(), 'findable' as never, NOW);
+    expect(changesToPush(meta, { ...freshDevice, findable: false } as never, NOW)).toEqual([]);
+    expect(planPull({ ...freshDevice, findable: false } as never, emptyMeta(), server({}), NOW).push).toEqual([]);
   });
 });
 

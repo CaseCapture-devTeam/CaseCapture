@@ -22,10 +22,6 @@ interface NoticeRow {
   created_at: number;
 }
 const rows = (ctx: TestContext) => ctx.db.all<NoticeRow>(sql`select id, user_id, type, data, actor_id, created_at from notifications where type = 'stage_specialist' order by created_at, id`);
-const setFindable = async (ctx: TestContext, u: TestUser, value: boolean) => {
-  const res = await api(ctx, u.token, '/v1/me/prefs', { method: 'PUT', body: { changes: [{ key: 'findable', value }] } });
-  expect(res.status).toBe(200);
-};
 
 async function setup(opts: { senderName?: string } = {}) {
   const ctx = await createTestContext({ simpleCatalogue: true });
@@ -135,15 +131,13 @@ describe('POST /v1/dentists/:id/stage-notice', () => {
     expect(await rows(ctx)).toEqual([]);
   });
 
-  it('answers the SAME 404 for an unknown id, a colleague who switched "find me" off, a suspended account, staff, yourself and an id that is not a UUID', async () => {
+  it('answers the SAME 404 for an unknown id, a suspended account, staff, yourself and an id that is not a UUID', async () => {
     const { ctx, sender } = await setup();
-    const hidden = await makeUser(ctx, 'user', { name: 'Hidden One' });
-    await setFindable(ctx, hidden, false);
     const suspended = await makeUser(ctx, 'user', { name: 'Suspended One', status: 'suspended' });
     const owner = await makeUser(ctx, 'owner', { name: 'Owner One' });
     const support = await makeUser(ctx, 'support', { name: 'Support One' });
     const answers: unknown[] = [];
-    for (const id of [randomUUID(), hidden.id, suspended.id, owner.id, support.id, sender.id, 'not-a-uuid', '1; drop table users']) {
+    for (const id of [randomUUID(), suspended.id, owner.id, support.id, sender.id, 'not-a-uuid', '1; drop table users']) {
       const res = await notify(ctx, sender, encodeURIComponent(id));
       expect(res.status).toBe(404);
       answers.push(await json(res));
@@ -153,13 +147,11 @@ describe('POST /v1/dentists/:id/stage-notice', () => {
     expect(await rows(ctx)).toEqual([]);
   });
 
-  it('a colleague who switches "find me" back on can be notified again', async () => {
+  it('every active dentist can be notified: an old stored "find me" switch (retired) changes nothing', async () => {
     const { ctx, sender, colleague } = await setup();
-    await setFindable(ctx, colleague, false);
-    expect((await notify(ctx, sender, colleague.id)).status).toBe(404);
-    ctx.advance(1000);
-    await setFindable(ctx, colleague, true);
+    await ctx.db.run(sql`insert into user_prefs (user_id, key, value, updated_at) values (${colleague.id}, 'findable', 'false', 1)`);
     expect((await notify(ctx, sender, colleague.id)).status).toBe(200);
+    expect(await rows(ctx)).toHaveLength(1);
   });
 
   it('a suspended sender is refused and writes nothing', async () => {

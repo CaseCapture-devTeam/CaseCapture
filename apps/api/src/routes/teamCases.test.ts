@@ -742,20 +742,27 @@ describe('invites', () => {
     expect((await call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/invites`, { role: 'viewer' })).status).toBe(404);
   });
 
-  it('a bound invite needs a findable colleague: unknown, staff, yourself, suspended and "not findable" are all 404 dentist_not_found', async () => {
+  it('a bound invite needs an active colleague: unknown, staff, yourself and suspended are all 404 dentist_not_found', async () => {
     const c = await startCase(ctx);
-    const hidden = await makeUser(ctx, 'user');
-    await ctx.db.run(sql`insert into user_prefs (user_id, key, value, updated_at) values (${hidden.id}, 'findable', 'false', 1)`);
     const staff = await makeUser(ctx, 'owner');
     const suspended = await makeUser(ctx, 'user');
     await ctx.db.run(sql`update users set status = 'suspended' where id = ${suspended.id}`);
-    for (const forUserId of [randomUUID(), hidden.id, staff.id, c.lead.id, suspended.id]) {
+    for (const forUserId of [randomUUID(), staff.id, c.lead.id, suspended.id]) {
       const res = await call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/invites`, { role: 'viewer', forUserId });
       expect(res.status).toBe(404);
       expect(await errorCode(res)).toBe('dentist_not_found');
     }
     expect(await rows(ctx, sql`select * from team_invites`)).toHaveLength(0);
     expect(await rows(ctx, sql`select * from notifications where type = 'shared_invited'`)).toHaveLength(0);
+  });
+
+  it('a bound invite is made for any active dentist: an old stored "find me" switch (retired) changes nothing', async () => {
+    const c = await startCase(ctx);
+    const colleague = await makeUser(ctx, 'user');
+    await ctx.db.run(sql`insert into user_prefs (user_id, key, value, updated_at) values (${colleague.id}, 'findable', 'false', 1)`);
+    const res = await call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/invites`, { role: 'viewer', forUserId: colleague.id });
+    expect(res.status).toBe(201);
+    expect(await rows(ctx, sql`select * from team_invites where for_user_id = ${colleague.id}`)).toHaveLength(1);
   });
 
   it('caps the live invites of a case', async () => {

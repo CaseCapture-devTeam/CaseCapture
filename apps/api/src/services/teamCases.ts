@@ -36,7 +36,7 @@ import type { Db } from '../db/client.js';
 import { rowsOfBatchEntry, sqlValues, type BatchItem } from '../db/atomic.js';
 import { num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
-import { findableColleagueSql } from './dentistDirectory.js';
+import { activeColleagueSql } from './dentistDirectory.js';
 import { newStorageKey, type FileStorage } from './files.js';
 import { newShareId } from './share.js';
 
@@ -583,7 +583,7 @@ export async function createTeamInvite(
   const expiresAt = teamInviteEndsAt(now);
   const grant = body.stageGrant ?? null;
   const forUser = body.forUserId ?? null;
-  const forUserOk = forUser === null ? sql`1` : sql`exists (select 1 from users t where t.id = ${forUser} and ${findableColleagueSql('t', me)})`;
+  const forUserOk = forUser === null ? sql`1` : sql`exists (select 1 from users t where t.id = ${forUser} and ${activeColleagueSql('t', me)})`;
   const liveInvites = sql`(select count(*) from team_invites ti where ti.team_case_id = c.id and ti.revoked_at is null and ti.expires_at > ${now})`;
   const raw = await runBatch(db, [
     db.all(sql`select c.body_rev as body_rev, ${forUserOk} as for_ok, ${liveInvites} as live, ${activeUserSql(me)} as user_ok
