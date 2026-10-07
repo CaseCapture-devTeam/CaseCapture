@@ -101,5 +101,5 @@ Also worth one look: Home → **See what's new** now ends with a "Work on a case
 ## Branches
 
 `feat/team-contract`, `feat/team-api`, `feat/team-charge`, `feat/team-web-core`, `feat/team-web-ui`, `fix/team-screens-check`,
-`fix/team-lead-locked`: all merged into `preview/next`, which is what the test site runs (build `968f6b7`). Database updates
+`fix/team-lead-locked`: all merged into `preview/next`, which is what the test site runs (build `2d595a9`). Database updates
 0023 and 0024 are already applied to the test database.
