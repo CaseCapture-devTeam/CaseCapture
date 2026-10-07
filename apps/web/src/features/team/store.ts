@@ -1,12 +1,10 @@
 /**
- * SAMPLE ONLY. Nothing here leaves the device.
+ * The team store contract (`TeamStore`) and the SAMPLE store.
  *
- * This is the only team store that exists today: it serves two made-up shared cases so every team screen can be built and tried before the
- * real storage is decided (the lead's own Google Drive, pending the two-account test on Settings > Data). Once that test is done, a Drive-backed
- * `TeamStore` replaces `SampleTeamStore` and nothing else in the team feature has to change: the screens only know the `TeamStore` interface.
- *
- * What the viewer does in the sample (a tick, a comment, a suggestion, a decision) is kept in memory and on this device, in the per-user `kv`
- * table under `team.sample.<id>`. The `team.` start keeps those rows out of every backup (`isDeviceOnlyKey`).
+ * `TeamStore` is the only thing the team screens know. The real one is `ServerTeamStore` (`serverStore.ts`, the locked copy on our server); the sample store
+ * below is made-up data that tests plug in (`setTeamStore`): two invented shared cases, with what the viewer does (a tick, a comment, a suggestion, a
+ * decision) kept in memory and on this device, in the per-user `kv` table under `team.sample.<id>`. The `team.` start keeps those rows out of every backup
+ * (`isDeviceOnlyKey`). Nothing here leaves the device, and no real screen ever shows it.
  */
 
 import { getSpecialty } from '@/app/stores';
