@@ -41,7 +41,8 @@ const members = (): TeamMember[] => [
   { ...LEAD, role: 'lead', joinedAt: 1 },
   { ...ANA, role: 'contributor', joinedAt: 2, stageIds: ['p:1'] },
   { ...BOB, role: 'contributor', joinedAt: 3, stageIds: ['p:2'] },
-  { ...VIEW, role: 'viewer', joinedAt: 4 },
+  // A viewer keeps the list the lead set before switching them (it is remembered, not owned).
+  { ...VIEW, role: 'viewer', joinedAt: 4, stageIds: ['p:1'] },
 ];
 
 let n = 0;

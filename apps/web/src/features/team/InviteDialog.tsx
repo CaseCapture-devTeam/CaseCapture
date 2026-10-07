@@ -134,7 +134,7 @@ export function InviteDialog({ open, onOpenChange, c, forUser, stageId }: Invite
   const chip = useTeamChipData(team?.id);
   const rel = useRelativeTime();
   const stages = useMemo(() => (open && team ? deriveJourney(cur, sp, { untitled: (n) => t('journey.untitled', { n }) }).stages : []), [open, team, cur, sp, t]);
-  const stageTitles = useMemo(() => new Map(stages.map((s) => [s.id, s.title])), [stages]);
+  const stageList = useMemo(() => stages.map((s) => ({ id: s.id, title: s.title })), [stages]);
   const [members, setMembers] = useState<Loadable<TeamMember[]>>('loading');
   const [invites, setInvites] = useState<Loadable<Invite[]>>('loading');
   const [busyMember, setBusyMember] = useState<string | null>(null);
@@ -193,6 +193,19 @@ export function InviteDialog({ open, onOpenChange, c, forUser, stageId }: Invite
       toast(t('team.dialog.optionError'), { tone: 'error' });
     } finally {
       setBusyMember(null);
+      loadPeople();
+    }
+  };
+  /** The stages a colleague owns, saved at once (the list calls this after a short pause): true when it worked. */
+  const changeStages = async (m: TeamMember, stageIds: string[]): Promise<boolean> => {
+    try {
+      await store.updateMember(c.id, m.userId, { stageIds });
+      toast(t('team.dialog.roleSaved'), { tone: 'ok' });
+      return true;
+    } catch {
+      toast(t('team.dialog.optionError'), { tone: 'error' });
+      return false;
+    } finally {
       loadPeople();
     }
   };
@@ -378,9 +391,9 @@ export function InviteDialog({ open, onOpenChange, c, forUser, stageId }: Invite
             <Users className="size-4" aria-hidden />
             {chip && chip.unread > 0 ? t('team.dialog.openTeamNews', { count: chip.unread }) : t('team.dialog.openTeam')}
           </Link>
-          <InviteForm store={store} caseId={c.id} lead={lead} stages={stages.map((s) => ({ id: s.id, title: s.title }))} stageId={stageId} forUser={forUser} onCreated={loadPeople} />
+          <InviteForm store={store} caseId={c.id} lead={lead} stages={stageList} stageId={stageId} forUser={forUser} onCreated={loadPeople} />
           <PendingLinks invites={invites} reload={loadPeople} onCopy={(i) => void copyInvite(i)} onRevoke={(i) => void revokeInvite(i)} />
-          <MemberList members={members} reload={loadPeople} stageTitles={stageTitles} busyId={busyMember} onRole={(m, r) => void changeRole(m, r)} onRemove={(m) => void removeMember(m)} />
+          <MemberList members={members} reload={loadPeople} stages={stageList} busyId={busyMember} onRole={(m, r) => void changeRole(m, r)} onStages={changeStages} onRemove={(m) => void removeMember(m)} />
           <section aria-labelledby="team-options-h" className="flex flex-col gap-3">
             <h3 id="team-options-h" className="text-[15px] font-bold text-ink">
               {t('team.dialog.optionsTitle')}

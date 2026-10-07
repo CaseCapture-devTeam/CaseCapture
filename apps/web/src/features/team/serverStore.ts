@@ -563,8 +563,9 @@ export class ServerTeamStore implements TeamStore {
   async updateMember(caseId: string, userId: string, change: { role?: 'viewer' | 'contributor'; stageIds?: string[] }): Promise<void> {
     const led = await this.ledTeam(caseId);
     if (!led) throw new TeamNotFound(caseId);
-    // The stages a colleague owns are sealed with the case key (the server cannot read them); a viewer owns none.
-    const stageIds = change.role === 'viewer' ? [] : change.stageIds;
+    // The stages a colleague owns are sealed with the case key (the server cannot read them). A change of role alone leaves the list as it was, so
+    // "Can only view" and back brings the same ticks (a viewer owns nothing while they view: the role decides, not the list).
+    const stageIds = change.stageIds;
     const grant = stageIds ? await sealJsonText({ stageIds: [...new Set(stageIds)].slice(0, 60) }, led.key) : undefined;
     await this.api.patchMember(led.teamId, userId, { ...(change.role ? { role: change.role } : {}), ...(grant ? { stageGrant: grant } : {}) });
     nudgeTeam();

@@ -144,7 +144,8 @@ export async function rosterView(roster: readonly TeamMemberDto[], rows: readonl
       role: m.role === 'contributor' ? 'contributor' : 'viewer',
       joinedAt: m.joinedAt,
       ...(m.specialty ? { specialty: m.specialty.slice(0, 40) } : {}),
-      ...(m.role === 'contributor' ? { stageIds: grant.stageIds } : {}),
+      // A viewer's list is kept too (the lead may switch them back to "Can edit"); only a contributor owns the stages in it.
+      stageIds: grant.stageIds,
     };
     events.push({ id: `mj-${m.userId}`.slice(0, 64), at: Math.max(0, joinedAt), by: leadAuthor, type: 'member_joined', member });
     if (m.removedAt !== null) events.push({ id: `mr-${m.userId}`.slice(0, 64), at: m.removedAt, by: leadAuthor, type: 'member_removed', userId: m.userId });
