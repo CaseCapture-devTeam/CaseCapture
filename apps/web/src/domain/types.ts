@@ -137,6 +137,12 @@ export interface CaseJourney {
    * only, at most 32 per step, in chart order. They are the clinical vocabulary of the step (like the tooth charts), not patient data.
    */
   teeth?: Record<string, string[]>;
+  /**
+   * Stages of the case's OWN specialty the dentist removed from THIS case (ids `p:<slot>` only; at most 12). The stage and its steps are not shown,
+   * not exported and not on the patient page; the specialty's template is untouched, and "Bring back a removed stage" takes the id out again.
+   * An added stage (`x:`) is simply deleted, so it never lands here.
+   */
+  hidden?: string[];
 }
 
 /**

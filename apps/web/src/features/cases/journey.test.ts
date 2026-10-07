@@ -5,7 +5,7 @@ import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { CHIP_ALIASES } from '@/lib/chipAlias';
 import {
   TITLE_MAX, addStage, carryRename, cycleMark, deriveJourney, fromDateInput, isEmptyJourney, journeyForCopy, journeyForNewSpecialty, lastAddedId, markKey, markSpecialistNotified, moveStage, parseJourney,
-  pruneMarks, removeStage, renamedChip, setAddedSteps, setDoneDate, setNextVisit, setNote, setOwner, setSpecialist, setStageTitle, stageSettings, toDateInput, writeJourney,
+  addStepPhoto, hiddenStages, pruneMarks, removeStage, renamedChip, restoreSlots, restoreStage, setAddedSteps, setStepTeeth, setDoneDate, setNextVisit, setNote, setOwner, setSpecialist, setStageTitle, stageSettings, toDateInput, writeJourney,
 } from './journey';
 
 const sp = BUILT_IN_SPECIALTIES.ortho!;
@@ -196,7 +196,7 @@ describe('added stages', () => {
     expect(v.stages.map((s) => s.state)).toEqual(['empty', 'empty', 'empty', 'current']);
     expect(v.next).toMatchObject({ stageId: 'x:z', text: 'Place implant' });
   });
-  it('can be removed with its status, settings and place in the order; a phase cannot', () => {
+  it('can be removed with its status, settings and place in the order', () => {
     let j = addStage(undefined, implant, { newId: () => 'k' });
     j = setAddedSteps(j, 'x:k', [tag('Place implant')]);
     j = setOwner(setNote(cycleMark(j, 'x:k', 'Place implant', 1), 'x:k', 'n'), 'x:k', 'Dr Omar');
@@ -206,8 +206,12 @@ describe('added stages', () => {
     expect(removed.marks).toBeUndefined();
     expect(removed.stages).toBeUndefined();
     expect(removed.order).toEqual(['p:0', 'p:1', 'p:2']);
-    const phase = setOwner(undefined, 'p:0', 'Dr Sara');
-    expect(removeStage(phase, 'p:0')).toEqual(phase);
+    expect(removed.hidden).toBeUndefined(); // an added stage is deleted outright, never "hidden"
+  });
+  it('something that is not a stage of the case changes nothing', () => {
+    const j = setOwner(undefined, 'p:0', 'Dr Sara');
+    expect(removeStage(j, 'x:nope')).toEqual(j);
+    expect(removeStage(j, 'p:')).toEqual(j);
   });
 });
 
@@ -630,9 +634,12 @@ describe('own stage names: renaming a stage in one case', () => {
     expect(removeStage(setStageTitle(added, 'x:r1', 'Surgery day'), 'x:r1').stages).toBeUndefined();
   });
 
-  it('a phase cannot be removed, so its name stays', () => {
-    const j = setStageTitle(undefined, 'p:0', 'Preparation');
-    expect(removeStage(j, 'p:0').stages).toEqual({ 'p:0': { title: 'Preparation' } });
+  it('removing a phase takes its name with it (a stage brought back is called what it always was)', () => {
+    const j = setStageTitle(setStageTitle(undefined, 'p:0', 'Preparation'), 'p:1', 'Treatment');
+    const gone = removeStage(j, 'p:0');
+    expect(gone.stages).toEqual({ 'p:1': { title: 'Treatment' } });
+    expect(gone.hidden).toEqual(['p:0']);
+    expect(deriveJourney(caseWith(base.steps, restoreStage(gone, 'p:0')), sp).stages[0]!.title).toBe('Initial');
   });
 
   it('moving uses ids, not names', () => {
@@ -644,5 +651,131 @@ describe('own stage names: renaming a stage in one case', () => {
   it('an empty phase with a name is still an empty stage', () => {
     const e = deriveJourney(caseWith({}, setStageTitle(undefined, 'p:0', 'Preparation')), sp);
     expect(e.stages[0]).toMatchObject({ title: 'Preparation', state: 'empty' });
+  });
+});
+
+describe('removing a stage of the specialty from this case', () => {
+  const rich = (): CaseJourney => {
+    let j = cycleMark(undefined, 'p:1', 'Space closure', 5);
+    j = cycleMark(j, 'p:0', 'Extractions', 6);
+    j = setOwner(setNote(j, 'p:1', 'wait'), 'p:1', 'Dr Sara');
+    j = setStageTitle(j, 'p:1', 'Closing');
+    j = addStepPhoto(j, 'p:1', 'Space closure', 'ph1', 'during');
+    j = addStepPhoto(j, 'p:0', 'Extractions', 'ph2', 'before');
+    j = setStepTeeth(j, 'p:1', 'Space closure', ['11', '21']);
+    j = setStepTeeth(j, 'p:0', 'Extractions', ['14']);
+    return moveStage(j, ['p:0', 'p:1', 'p:2'], 'p:2', -1);
+  };
+
+  it('puts the phase on the hidden list and strips its order, settings, status, photo links and teeth (other stages keep theirs)', () => {
+    const j = removeStage(rich(), 'p:1');
+    expect(j.hidden).toEqual(['p:1']);
+    expect(j.order).toEqual(['p:0', 'p:2']);
+    expect(j.stages).toBeUndefined();
+    expect(Object.keys(j.marks!)).toEqual(['p:0|extractions']);
+    expect(Object.keys(j.photos!)).toEqual(['p:0|extractions']);
+    expect(Object.keys(j.teeth!)).toEqual(['p:0|extractions']);
+  });
+  it('removing the same phase twice changes nothing more, and the input is not touched', () => {
+    const before = rich();
+    const copy = JSON.stringify(before);
+    const once = removeStage(before, 'p:1');
+    expect(removeStage(once, 'p:1')).toEqual(once);
+    expect(JSON.stringify(before)).toBe(copy);
+  });
+  it('the stage and its steps are gone from the view, and the totals ignore it', () => {
+    const c = caseWith({ ...base.steps, '1': [] }, removeStage(rich(), 'p:1'));
+    const v = deriveJourney(c, sp);
+    expect(v.stages.map((s) => s.id)).toEqual(['p:0', 'p:2']);
+    expect(v).toMatchObject({ total: 2, stepsTotal: 4 });
+    expect(JSON.stringify(v)).not.toContain('Space closure');
+  });
+  it('a hidden phase stays gone even when an older device still wrote chips into its slot', () => {
+    const v = deriveJourney(caseWith(base.steps, removeStage(undefined, 'p:1')), sp);
+    expect(v.stages.map((s) => s.id)).toEqual(['p:0', 'p:2']);
+    expect(JSON.stringify(v)).not.toContain('Space closure');
+  });
+  it('a lost phase (the template no longer has the slot) that is hidden is skipped too', () => {
+    const c = caseWith({ ...base.steps, '9': [tag('Old step')] });
+    expect(deriveJourney(c, sp).stages.map((s) => s.id)).toContain('p:9');
+    const gone = deriveJourney({ ...c, journey: removeStage(undefined, 'p:9') }, sp);
+    expect(gone.stages.map((s) => s.id)).not.toContain('p:9');
+  });
+  it('a journey holding only the hidden list is not empty, and writeJourney keeps it', () => {
+    const j = removeStage(undefined, 'p:1');
+    expect(isEmptyJourney(j)).toBe(false);
+    const d: Pick<CaseRecord, 'journey'> = {};
+    writeJourney(d, j);
+    expect(d.journey).toEqual({ v: 1, hidden: ['p:1'] });
+  });
+  it('pruneMarks drops marks, photo links and teeth that point at a hidden phase (an older device may have written them back)', () => {
+    const pruned = pruneMarks(caseWith(base.steps, { ...rich(), hidden: ['p:1'] }), sp)!;
+    expect(pruned.hidden).toEqual(['p:1']);
+    expect(Object.keys(pruned.marks!)).toEqual(['p:0|extractions']);
+    expect(Object.keys(pruned.photos!)).toEqual(['p:0|extractions']);
+    expect(Object.keys(pruned.teeth!)).toEqual(['p:0|extractions']);
+  });
+  it('an added stage that is removed is deleted, not hidden', () => {
+    const j = addStage(undefined, BUILT_IN_SPECIALTIES.implant!, { newId: () => 'q' });
+    expect(removeStage(j, 'x:q').hidden).toBeUndefined();
+  });
+
+  describe('restoreStage and hiddenStages', () => {
+    it('brings the phase back, and drops the list when it is empty', () => {
+      const j = removeStage(removeStage(undefined, 'p:0'), 'p:2');
+      const one = restoreStage(j, 'p:0');
+      expect(one.hidden).toEqual(['p:2']);
+      expect(restoreStage(one, 'p:2').hidden).toBeUndefined();
+      expect(isEmptyJourney(restoreStage(one, 'p:2'))).toBe(true);
+      expect(restoreStage(j, 'p:1')).toEqual(j); // not hidden: nothing changes
+    });
+    it('the phase comes back empty with its standard name: its status and settings went with it', () => {
+      const back = restoreStage(removeStage(rich(), 'p:1'), 'p:1');
+      const v = deriveJourney(caseWith({ ...base.steps, '1': [] }, back), sp);
+      expect(v.stages.find((s) => s.id === 'p:1')).toMatchObject({ state: 'empty', total: 0, title: 'In progress', owner: null, note: '' });
+    });
+    it('restoreSlots restores by slot, only the ones that are hidden', () => {
+      const j = removeStage(removeStage(undefined, 'p:0'), 'p:1');
+      expect(restoreSlots(j, ['1', '2'])!.hidden).toEqual(['p:0']);
+      expect(restoreSlots(undefined, ['1'])).toBeUndefined();
+    });
+    it('lists the hidden phases by their template names, in template order, only those the specialty still has', () => {
+      let j = removeStage(undefined, 'p:2');
+      j = removeStage(j, 'p:0');
+      j = removeStage(j, 'p:9'); // a slot the template does not have
+      expect(hiddenStages({ journey: j }, sp)).toEqual([
+        { id: 'p:0', title: 'Initial' },
+        { id: 'p:2', title: 'Finishing' },
+      ]);
+      expect(hiddenStages({ journey: undefined }, sp)).toEqual([]);
+      expect(hiddenStages({ journey: setStageTitle(undefined, 'p:0', 'Mine') }, sp)).toEqual([]);
+    });
+  });
+
+  describe('reading a stored journey', () => {
+    it('round-trips', () => {
+      const j = removeStage(rich(), 'p:1');
+      expect(parseJourney(JSON.parse(JSON.stringify(j)))).toEqual(j);
+    });
+    it('keeps only phase ids, each once, at most 12; garbage is dropped', () => {
+      expect(parseJourney({ v: 1, hidden: ['p:0', 'p:0', 'x:a', 5, null, '', 'p:', 'p:2'] })!.hidden).toEqual(['p:0', 'p:2']);
+      const many = Array.from({ length: 20 }, (_, i) => `p:${i}`);
+      expect(parseJourney({ v: 1, hidden: many })!.hidden).toEqual(many.slice(0, 12));
+      expect(parseJourney({ v: 1, hidden: 'p:0' })!.hidden).toBeUndefined();
+      expect(parseJourney({ v: 1, hidden: [] })!.hidden).toBeUndefined();
+      expect(parseJourney({ v: 1, hidden: { 0: 'p:0' } })!.hidden).toBeUndefined();
+    });
+  });
+
+  describe('the other doors', () => {
+    it('changing the specialty drops the hidden list (the new specialty brings its own phases)', () => {
+      expect(journeyForNewSpecialty(removeStage(undefined, 'p:1'))).toBeUndefined();
+      const j = journeyForNewSpecialty(removeStage(addStage(undefined, BUILT_IN_SPECIALTIES.implant!, { newId: () => 'q' }), 'p:1'))!;
+      expect(j.hidden).toBeUndefined();
+      expect(j.added).toHaveLength(1);
+    });
+    it('a copy of the case (duplicate, template) keeps it: the same stages are removed from the plan', () => {
+      expect(journeyForCopy(removeStage(rich(), 'p:1'))!.hidden).toEqual(['p:1']);
+    });
   });
 });

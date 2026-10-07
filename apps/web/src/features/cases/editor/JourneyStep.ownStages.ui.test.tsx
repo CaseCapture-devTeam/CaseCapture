@@ -278,7 +278,7 @@ describe('write my own stage', () => {
 });
 
 describe('rename a stage in this case', () => {
-  it('every stage has the menu: a phase offers Rename only, an added stage offers Rename, Move up, Move down and Remove', async () => {
+  it('every stage has the menu: a phase offers Rename and Remove, an added stage offers Rename, Move up, Move down and Remove', async () => {
     await show();
     await openAddDialog();
     await tap(dialogButton(/Implant/));
@@ -286,7 +286,7 @@ describe('rename a stage in this case', () => {
     const id = store().journey!.added![0]!.id;
     for (const phase of ['p:0', 'p:1', 'p:2']) {
       await openMenu(phase);
-      expect(menuItems().map((i) => i.textContent)).toEqual(['Rename']);
+      expect(menuItems().map((i) => i.textContent)).toEqual(['Rename', 'Remove stage']);
       await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
       await settle();
     }
@@ -401,7 +401,7 @@ describe('rename a stage in this case', () => {
     c.journey = { v: 1, stages: { 'p:0': { title: 'Preparation' } } };
     await show(c);
     await openMenu('p:0');
-    expect(menuItems().map((i) => i.textContent)).toEqual(['إعادة تسمية']);
+    expect(menuItems().map((i) => i.textContent)).toEqual(['إعادة تسمية', 'حذف المرحلة']);
     await tap(menuItems()[0]);
     await settle();
     expect(dialog()!.textContent).toContain('إعادة تسمية المرحلة');

@@ -190,7 +190,14 @@ const en = {
     moveDown: 'Move down',
     remove: 'Remove stage',
     removeTitle: 'Remove this stage?',
-    removeBody: 'The stage "{{title}}" and its steps are taken out of this case.',
+    // Any stage can go: a stage of the specialty is only taken out of THIS case (the template is not changed) and can be brought back.
+    removeBody: '"{{title}}" and its steps are removed from this case. You can undo this, or bring the stage back later from Add stage.',
+    // A stage the dentist added is deleted for good (Undo right away still works), so it promises no "bring back".
+    removeBodyAdded: 'The stage "{{title}}" and its steps are taken out of this case. You can undo this right away.',
+    removeTeam: 'Colleagues on this case will stop seeing this stage.',
+    removed: 'Stage removed',
+    bringBack: 'Bring back a removed stage',
+    bringBackHint: 'It comes back empty; add its steps again.',
     removeConfirm: 'Remove stage',
     addStage: 'Add stage',
     addStageTitle: 'Add a stage',

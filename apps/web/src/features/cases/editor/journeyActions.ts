@@ -16,6 +16,8 @@ import {
   moveStage,
   pruneMarks,
   removeStage,
+  restoreSlots,
+  restoreStage,
   removeStepPhoto,
   renamedChip,
   setAddedSteps,
@@ -90,7 +92,11 @@ export function setStageChips(stageId: string, next: Tag[]): void {
     const rename = renamedChip(prev.map((x) => x.text), next.map((x) => x.text));
     let j = d.journey;
     if (stageId.startsWith('x:')) j = setAddedSteps(j, stageId, next);
-    else d.steps[stageId.slice(2)] = next.map((x) => ({ text: x.text, hl: !!x.hl }));
+    else {
+      d.steps[stageId.slice(2)] = next.map((x) => ({ text: x.text, hl: !!x.hl }));
+      // Nothing is ever typed into a stage that is not shown: writing steps into a removed phase brings it back.
+      if (next.length) j = restoreSlots(j, [stageId.slice(2)]);
+    }
     if (rename) j = carryRename(j, stageId, rename.from, rename.to);
     writeJourney(d, pruneMarks({ steps: d.steps, specialty: d.specialty, journey: j }, sp));
   });
@@ -180,12 +186,25 @@ export function renameStage(stageId: string, title: string): void {
   if (!clear) void trackJourneyStageRename(c);
 }
 
+/**
+ * "Remove stage" (any stage). An added stage is deleted; a phase of the specialty is taken out of THIS case only (the template is untouched):
+ * its steps are cleared and it goes on the journey's `hidden` list. One editor update, so ONE Undo brings back the steps, ticks, dates and
+ * photo links exactly. A patient page that already exists is asked whether to send the change (never silent).
+ */
 export function dropStage(stageId: string): void {
   const sp = getSpecialty(current().specialty);
   editor().update((d) => {
     const j = removeStage(d.journey, stageId);
+    if (stageId.startsWith('p:')) d.steps[stageId.slice(2)] = [];
     writeJourney(d, pruneMarks({ steps: d.steps, specialty: d.specialty, journey: j }, sp));
   });
+  const after = current();
+  if (after.patientPage) usePagePrompt.getState().arm(after.id);
+}
+
+/** "Bring back a removed stage": the phase returns to the case, empty (one editor update). */
+export function bringBackStage(stageId: string): void {
+  editor().update((d) => writeJourney(d, restoreStage(d.journey, stageId)));
 }
 
 export function shiftStage(stageId: string, by: -1 | 1): void {
