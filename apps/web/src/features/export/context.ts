@@ -246,9 +246,13 @@ export function buildLivePreviewContext(
   const palette = c.output.style === 'brand' ? (opts.brand?.palette ?? null) : null;
   const base = buildPreviewContext(c, sp, photos, { palette, journey: opts.journey });
   const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '', c.output.lang);
+  const photosWithThumbs = base.photos.map((p) => ({ ...p, dataUrl: opts.thumbs.get(p.id) ?? '' }));
   return {
     ...base,
-    photos: base.photos.map((p) => ({ ...p, dataUrl: opts.thumbs.get(p.id) ?? '' })),
+    photos: photosWithThumbs,
+    // The loose step photos are copies of the base photos, made before the thumbnails were put in: work them out again from the photos that carry them,
+    // or the gallery slide of the preview draws empty frames.
+    stepBucket: stepBucketOf(base.phases, photosWithThumbs),
     doctor,
     brand: { doctor, clinic: opts.brand?.clinic ?? '', logoDataUrl: opts.brand?.logoDataUrl ?? null, palette },
     assets: { cap: WORDMARK_URL, capCard: WORDMARK_DARK_URL },
