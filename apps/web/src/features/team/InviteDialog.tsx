@@ -48,7 +48,7 @@ export interface InviteDialogProps {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   c: CaseRecord;
-  /** Opened from the Specialist field: the link is made for this colleague's account, with `stageId` ticked. */
+  /** Opened from the Specialist field: this colleague is picked at once for "Invite a dentist on CaseCapture", with `stageId` ticked. */
   forUser?: { userId: string; name: string };
   stageId?: string;
 }

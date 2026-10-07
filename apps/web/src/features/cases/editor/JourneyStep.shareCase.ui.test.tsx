@@ -81,7 +81,7 @@ describe('"Share the case" beside Notify for a picked colleague', () => {
     await show();
     expect(shareBtn()).not.toBeNull();
     expect(shareBtn()!.textContent).toBe('Share the case');
-    expect(shareBtn()!.getAttribute('aria-label')).toBe('Share the whole case with Dr Sara Hassan by a link only they can use');
+    expect(shareBtn()!.getAttribute('aria-label')).toBe('Share the whole case with Dr Sara Hassan inside CaseCapture, no link needed');
     expect(notifyBtn()).not.toBeNull();
     // Notify still works the way it did.
     colleagues.sendStageNotice.mockResolvedValue(true);
@@ -101,12 +101,13 @@ describe('"Share the case" beside Notify for a picked colleague', () => {
     expect(dialog.querySelector('[data-testid="team-share"]')).not.toBeNull();
   });
 
-  it('on a case that is already shared it opens the invite form with their stage ticked and the link bound to them', async () => {
+  it('on a case that is already shared it opens the invite form with that dentist picked and their stage ticked, and Invite adds them with no link', async () => {
     setTeams(true);
     const c = await show();
-    const invite = vi.fn(async () => ({ inviteId: 'AAAAAAAAAAAAAAAA', url: 'https://x.test/j/AAAAAAAAAAAAAAAA#k=k', ready: true, forUser: { userId: 'u-sara', name: 'Dr Sara Hassan' } }));
+    const inviteDentist = vi.fn(async (_id: string, o: { userId: string; name: string }) => ({ userId: o.userId, name: o.name, role: 'contributor' as const, joinedAt: 1, stageIds: ['p:1'] }));
+    const invite = vi.fn();
     const sample = plugSampleStore().store;
-    setTeamStore(wrapStore(sample, { invite }));
+    setTeamStore(wrapStore(sample, { inviteDentist, invite }));
     const shared = { ...c, team: { id: 'TTTTTTTTTTTTTTTT', key: 'A'.repeat(43), showPatient: false, allowExport: true, sharedAt: 1, publishedAt: 1, hash: '', appliedSeq: 0 } };
     await db.cases.put(shared);
     useEditor.setState({ c: shared });
@@ -114,12 +115,16 @@ describe('"Share the case" beside Notify for a picked colleague', () => {
     await act(async () => shareBtn()!.click());
     await wait(400);
     const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.querySelector('[data-testid="team-for-user"]')!.textContent).toContain('This link is only for Dr Sara Hassan');
-    const ticked = [...dialog.querySelectorAll<HTMLInputElement>('[data-testid="team-invite-form"] fieldset input[type="checkbox"]')].filter((b) => b.checked);
+    expect(dialog.querySelector('[data-testid="team-picked"]')!.textContent).toContain('Dr Sara Hassan');
+    // The old "link only for them" card is gone.
+    expect(dialog.querySelector('[data-testid="team-for-user"]')).toBeNull();
+    expect(dialog.textContent).not.toContain('This link is only for');
+    const ticked = [...dialog.querySelectorAll<HTMLInputElement>('[data-testid="team-add"] fieldset input[type="checkbox"]')].filter((b) => b.checked);
     expect(ticked).toHaveLength(1);
-    await act(async () => dialog.querySelector<HTMLButtonElement>('[data-testid="team-create-link"]')!.click());
+    await act(async () => dialog.querySelector<HTMLButtonElement>('[data-testid="team-add-dentist"]')!.click());
     await wait(60);
-    expect(invite).toHaveBeenCalledWith(c.id, { role: 'contributor', stageIds: ['p:1'], forUser: { userId: 'u-sara', name: 'Dr Sara Hassan' } });
+    expect(inviteDentist).toHaveBeenCalledWith(c.id, { userId: 'u-sara', name: 'Dr Sara Hassan', role: 'contributor', stageIds: ['p:1'] });
+    expect(invite).not.toHaveBeenCalled();
   });
 
   it('reads in Arabic', async () => {

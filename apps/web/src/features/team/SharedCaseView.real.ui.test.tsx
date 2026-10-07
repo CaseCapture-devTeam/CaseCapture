@@ -249,7 +249,8 @@ describe('a shared case, as a colleague sees it (real store)', () => {
     const { dropAllTeam } = await import('./cache');
     await dropAllTeam();
     await mount(world.teamCaseId);
-    expect(h.body()).toContain('Open your invite link on this device to unlock this case.');
+    expect(h.body()).toContain('Almost ready. It opens here by itself when Dr. Lead’s device, or another device of yours that has it, is next online.');
+    expect(h.body()).toContain('Have an invite link? Open it on this device.');
   });
 });
 
@@ -378,15 +379,17 @@ describe('a locked case page', () => {
     expect(h.q('[data-where="list"]')).not.toBeNull();
   });
 
-  it('a colleague keeps the invite-link sentence and gets no Stop sharing button', async () => {
+  it('a colleague gets the "almost ready" sentence and the link line, and no Stop sharing button', async () => {
     const world = await sharedWorld({ as: 'member' });
     w = world.w;
     await openUserDb(world.col.dbId);
     const { dropAllTeam } = await import('./cache');
     await dropAllTeam();
     await mount(world.teamCaseId);
-    await until(() => h.body().includes('Open your invite link'));
-    expect(h.body()).toContain('Open your invite link on this device to unlock this case.');
+    await until(() => h.body().includes('Almost ready'));
+    expect(h.body()).toContain('Almost ready. It opens here by itself when Dr. Lead’s device, or another device of yours that has it, is next online.');
+    expect(h.body()).toContain('Have an invite link? Open it on this device.');
+    expect(h.body()).toContain('A case from Dr. Lead');
     expect(h.btn('Stop sharing')).toBeUndefined();
   });
 });

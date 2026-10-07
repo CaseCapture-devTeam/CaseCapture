@@ -4,7 +4,7 @@ import { Copy, Link2, Trash2, UserPlus } from 'lucide-react';
 import { getSpecialty } from '@/app/stores';
 import { Avatar } from '@/features/support/parts';
 import { formatDate } from '@/features/billing/logic';
-import { Button, IconButton, cx } from '@/ui/primitives';
+import { Badge, Button, IconButton, cx } from '@/ui/primitives';
 import type { TeamMember } from '../journal';
 import { RoleChip } from '../parts';
 import type { Invite } from '../store';
@@ -138,6 +138,12 @@ export function MemberList({
                       </select>
                     </label>
                   </div>
+                  {m.keyReady === false && (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 ps-12" data-testid="team-waiting-device">
+                      <Badge tone="neutral">{t('team.dialog.waitingChip')}</Badge>
+                      <span className="text-[12.5px] leading-snug text-ink-3">{t('team.dialog.waitingHint')}</span>
+                    </div>
+                  )}
                   <MemberStages member={m} stages={stages} disabled={busyId === m.userId} onSave={onStages} />
                 </li>
               );
