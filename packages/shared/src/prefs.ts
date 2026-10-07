@@ -55,8 +55,6 @@ export const PREF_SCHEMAS = {
   driveExportFormats: formats,
   /** Print the small "Made with CaseCapture" sign-up line at the end of the dentist's files. The free trial always prints it; a paid plan can turn it off. */
   showMadeWith: z.boolean('pref_invalid'),
-  /** Colleagues can find me by name when they pick a specialist for a treatment stage. On when missing; only the name, specialty and governorate are ever shown. */
-  findable: z.boolean('pref_invalid'),
   driveSyncMode: z.enum(PREF_DRIVE_SYNC_MODES, 'pref_invalid'),
   lang: z.enum(PREF_LANGUAGES, 'pref_invalid'),
   toothNumbering: z.enum(PREF_TOOTH_NUMBERING, 'pref_invalid'),
@@ -65,6 +63,15 @@ export const PREF_SCHEMAS = {
   /** When (ms) the dentist answered or skipped the "about your practice" questions, so they are asked once per account and not once per device. */
   profilePromptAt: z.number('pref_invalid').int('pref_invalid').nonnegative('pref_invalid'),
 } as const;
+
+/**
+ * Keys that WERE on the allow-list and are retired (`findable`: "Colleagues can find me by name"; every active dentist is findable now). An app on
+ * another device that has not updated yet may still send one: it is read and DROPPED quietly (never an error, so the rest of that device's changes
+ * still sync) and nothing is stored. A stored row of a retired key is never shown either (the API only answers keys on the list, and migration 0025
+ * deleted the old `findable` rows). A key leaves this list only when no app that sends it can still be in use.
+ */
+export const RETIRED_PREF_KEYS = ['findable'] as const;
+export const isRetiredPrefKey = (key: unknown): boolean => typeof key === 'string' && (RETIRED_PREF_KEYS as readonly string[]).includes(key);
 
 export type PrefKey = keyof typeof PREF_SCHEMAS;
 /** Every key on the allow-list, in a fixed order (derived from {@link PREF_SCHEMAS}, so a key can never be missing from one of them). */
@@ -93,10 +100,17 @@ export const prefsChangeSchema = z.discriminatedUnion(
   PREF_KEYS.map((key) => z.strictObject({ key: z.literal(key), value: PREF_SCHEMAS[key], agoMs })) as unknown as [z.ZodObject, ...z.ZodObject[]],
 ) as unknown as z.ZodType<PrefsChange>;
 
-/** Body of PUT /v1/me/prefs. */
+/**
+ * Body of PUT /v1/me/prefs. A change of a retired key ({@link RETIRED_PREF_KEYS}) is accepted and dropped before the rest is checked, so the parsed
+ * `changes` can be empty (the call then only answers with the account's current preferences). 1 to 20 changes must be SENT.
+ */
 export const putPrefsBodySchema = z.strictObject({
-  changes: z.array(prefsChangeSchema, 'pref_invalid').min(1, 'pref_invalid').max(PREFS_CHANGES_MAX, 'pref_invalid'),
-});
+  changes: z
+    .array(z.unknown(), 'pref_invalid')
+    .min(1, 'pref_invalid')
+    .max(PREFS_CHANGES_MAX, 'pref_invalid')
+    .transform((list) => list.filter((c) => !(typeof c === 'object' && c !== null && isRetiredPrefKey((c as { key?: unknown }).key)))),
+}).pipe(z.strictObject({ changes: z.array(prefsChangeSchema, 'pref_invalid') }));
 export type PutPrefsBody = { changes: PrefsChange[] };
 
 /** One stored preference as the server answers it: the value and when it was last changed (ms). */

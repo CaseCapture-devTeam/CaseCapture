@@ -176,6 +176,13 @@
       "when": 1791361181552,
       "tag": "0024_team_case_charge",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1791381819557,
+      "tag": "0025_team_device_boxes",
+      "breakpoints": true
     }
   ]
 }

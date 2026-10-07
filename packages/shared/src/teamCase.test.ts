@@ -10,7 +10,13 @@ const ID = 'AbCd_fGh-JkLmNoP'; // 16 chars
 const ID2 = 'ZZZZ_fGh-JkLmNoP';
 const ENTRY_ID = 'abcDEF123_-x'; // 12 chars
 const UUID = '7d0f0c1e-5b7a-4b3e-9a55-0a1b2c3d4e5f';
+const UUID2 = '1c9d3a52-8f40-4e0b-b1f7-6a2d9c0e7b34';
+const DEVICE = 'dEv_ice-0001'; // 12 chars
+const DEVICE2 = 'dEv_ice-0002';
 const b64 = (n: number) => 'A'.repeat(n);
+const KEY = b64(392); // an RSA-2048 SPKI in base64url
+const BOX = b64(342); // one RSA-OAEP 2048 box
+const boxIn = (userId = UUID, deviceId = DEVICE) => ({ userId, deviceId, box: BOX });
 
 const caseDto = {
   id: ID, leadId: 'u1', leadName: 'Dr Yousef', role: 'lead', allowExport: true, bodyRev: 1, bodySize: 1000, entryCount: 0, memberCount: 0,
@@ -52,7 +58,20 @@ describe('the team case constants (design section 3)', () => {
     expect(T.TEAM_BLOB_LIMIT).toBe('team_blob_limit');
     expect(T.TEAM_ENTRY_LIMIT).toBe('team_entry_limit');
     expect(T.TEAM_FULL).toBe('team_full');
-    expect(new Set(Object.values(T.TEAM_ERROR)).size).toBe(13);
+    expect(T.TEAM_DEVICE_INVALID).toBe('team_device_invalid');
+    expect(T.TEAM_MEMBER_EXISTS).toBe('team_member_exists');
+    expect(T.TEAM_MEMBER_NOT_DENTIST).toBe('team_member_invalid');
+    expect(T.TEAM_BOX_FORBIDDEN).toBe('team_box_forbidden');
+    expect(new Set(Object.values(T.TEAM_ERROR)).size).toBe(17);
+  });
+
+  it('has exactly the agreed device-lock numbers', () => {
+    expect([T.TEAM_DEVICE_KEY_MIN, T.TEAM_DEVICE_KEY_MAX, T.TEAM_DEVICES_MAX]).toEqual([380, 420, 8]);
+    expect([T.TEAM_BOX_CHARS, T.TEAM_BOXES_PER_CALL_MAX]).toEqual([342, 40]);
+    expect(T.TEAM_DEVICE_HEADER).toBe('X-Team-Device');
+    expect(T.TEAM_DEVICE_ID_RE.test(DEVICE)).toBe(true);
+    expect(T.TEAM_DEVICE_ID_RE.test(ID)).toBe(false);
+    expect(T.TEAM_DEVICE_ID_RE.test('has space12')).toBe(false);
   });
 
   it('says which entry kinds each role may write', () => {
@@ -200,6 +219,102 @@ describe('the responses', () => {
     expect(T.publicTeamInviteResponseSchema.safeParse({ leadName: 'Dr Yousef', teaser: null, used: false }).success).toBe(true);
     expect(T.publicTeamInviteResponseSchema.safeParse({ leadName: 'Dr Yousef', teaser: b64(200), used: true }).success).toBe(true);
     expect(T.publicTeamInviteResponseSchema.safeParse({ leadName: 'Dr Yousef', teaser: null, used: false, specialty: 'endo' }).success).toBe(false);
+  });
+});
+
+describe('the device locks', () => {
+  it('a device is a 12-character id and a 380..420 character base64url public key; nothing else rides along', () => {
+    expect(T.teamDevicePublicSchema.safeParse({ deviceId: DEVICE, publicKey: KEY }).success).toBe(true);
+    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: b64(380) }).success).toBe(true);
+    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: b64(420) }).success).toBe(true);
+    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: b64(379) }).success).toBe(false);
+    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: b64(421) }).success).toBe(false);
+    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: b64(391) + '+' }).success).toBe(false);
+    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: b64(391) + '=' }).success).toBe(false);
+    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: 'short', publicKey: KEY }).success).toBe(false);
+    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE + 'x', publicKey: KEY }).success).toBe(false);
+    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: 'has space!!!', publicKey: KEY }).success).toBe(false);
+    expect(T.putTeamDeviceBodySchema.safeParse({ publicKey: KEY }).success).toBe(false);
+    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: KEY, userId: UUID }).success).toBe(false);
+    expect(T.putTeamDeviceResponseSchema.safeParse({ deviceId: DEVICE }).success).toBe(true);
+    expect(T.putTeamDeviceResponseSchema.safeParse({ deviceId: DEVICE, ok: true }).success).toBe(false);
+  });
+  it('the devices of a dentist: at most 8 public keys', () => {
+    expect(T.teamDevicesResponseSchema.safeParse({ devices: [] }).success).toBe(true);
+    expect(T.teamDevicesResponseSchema.safeParse({ devices: Array.from({ length: 8 }, (_, i) => ({ deviceId: 'dEv_ice-000' + i, publicKey: KEY })) }).success).toBe(true);
+    expect(T.teamDevicesResponseSchema.safeParse({ devices: Array.from({ length: 9 }, (_, i) => ({ deviceId: 'dEv_ice-000' + i, publicKey: KEY })) }).success).toBe(false);
+    expect(T.teamDevicesResponseSchema.safeParse({ devices: [{ deviceId: DEVICE, publicKey: 'x' }] }).success).toBe(false);
+  });
+  it('a box is exactly 342 base64url characters', () => {
+    expect(T.teamBoxSchema.safeParse(BOX).success).toBe(true);
+    expect(T.teamBoxSchema.safeParse(b64(341)).success).toBe(false);
+    expect(T.teamBoxSchema.safeParse(b64(343)).success).toBe(false);
+    expect(T.teamBoxSchema.safeParse(b64(341) + '+').success).toBe(false);
+    expect(T.teamBoxSchema.safeParse(b64(340) + '==').success).toBe(false);
+    expect(T.teamBoxSchema.safeParse(b64(341) + ' ').success).toBe(false);
+    expect(T.teamBoxSchema.safeParse('').success).toBe(false);
+    expect(T.teamBoxSchema.safeParse(342).success).toBe(false);
+    expect(T.teamBoxInSchema.safeParse(boxIn()).success).toBe(true);
+    expect(T.teamBoxInSchema.safeParse({ ...boxIn(), userId: 'u1' }).success).toBe(false);
+    expect(T.teamBoxInSchema.safeParse({ ...boxIn(), deviceId: 'short' }).success).toBe(false);
+    expect(T.teamBoxInSchema.safeParse({ ...boxIn(), box: b64(300) }).success).toBe(false);
+    expect(T.teamBoxInSchema.safeParse({ ...boxIn(), by: UUID }).success).toBe(false);
+  });
+  it('add member: a colleague, a member role, an optional ciphertext stage grant and 0..8 boxes that are all for that colleague', () => {
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [] }).success).toBe(true);
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'contributor', stageGrant: b64(80), boxes: [boxIn(UUID, DEVICE), boxIn(UUID, DEVICE2)] }).success).toBe(true);
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: Array.from({ length: 8 }, (_, i) => boxIn(UUID, 'dEv_ice-000' + i)) }).success).toBe(true);
+    // too many boxes
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: Array.from({ length: 9 }, (_, i) => boxIn(UUID, 'dEv_ice-000' + i)) }).success).toBe(false);
+    // a box for another user
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [boxIn(UUID2, DEVICE)] }).success).toBe(false);
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [boxIn(UUID, DEVICE), boxIn(UUID2, DEVICE2)] }).success).toBe(false);
+    // the shape of everything else
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'lead', boxes: [] }).success).toBe(false);
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: 'u1', role: 'viewer', boxes: [] }).success).toBe(false);
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', stageGrant: 'p:1,p:2', boxes: [] }).success).toBe(false);
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer' }).success).toBe(false);
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [], key: 'k' }).success).toBe(false);
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [{ ...boxIn(), box: b64(100) }] }).success).toBe(false);
+    expect(T.addTeamMemberResponseSchema.safeParse({ member: memberDto }).success).toBe(true);
+    expect(T.addTeamMemberResponseSchema.safeParse({ member: { ...memberDto, keyReady: false } }).success).toBe(true);
+    expect(T.addTeamMemberResponseSchema.safeParse({}).success).toBe(false);
+  });
+  it('store boxes: 1..40 boxes per call', () => {
+    expect(T.putTeamBoxesBodySchema.safeParse({ boxes: [boxIn()] }).success).toBe(true);
+    expect(T.putTeamBoxesBodySchema.safeParse({ boxes: Array.from({ length: 40 }, (_, i) => boxIn(UUID, 'dEv_ice-0' + String(i).padStart(3, '0'))) }).success).toBe(true);
+    expect(T.putTeamBoxesBodySchema.safeParse({ boxes: Array.from({ length: 41 }, (_, i) => boxIn(UUID, 'dEv_ice-0' + String(i).padStart(3, '0'))) }).success).toBe(false);
+    expect(T.putTeamBoxesBodySchema.safeParse({ boxes: [] }).success).toBe(false);
+    expect(T.putTeamBoxesBodySchema.safeParse({}).success).toBe(false);
+    expect(T.putTeamBoxesBodySchema.safeParse({ boxes: [boxIn(), { ...boxIn(), box: b64(10) }] }).success).toBe(false);
+    // boxes of different people are fine in one call (a key holder locks the key for every member who is waiting)
+    expect(T.putTeamBoxesBodySchema.safeParse({ boxes: [boxIn(UUID, DEVICE), boxIn(UUID2, DEVICE)] }).success).toBe(true);
+    expect(T.putTeamBoxesResponseSchema.safeParse({ stored: 2 }).success).toBe(true);
+    expect(T.putTeamBoxesResponseSchema.safeParse({ stored: -1 }).success).toBe(false);
+    expect(T.putTeamBoxesResponseSchema.safeParse({ stored: 2, extra: 1 }).success).toBe(false);
+  });
+  it('"who still needs a box" carries a user, a device id and a public key', () => {
+    expect(T.teamNeedsBoxSchema.safeParse({ userId: UUID, deviceId: DEVICE, publicKey: KEY }).success).toBe(true);
+    expect(T.teamNeedsBoxSchema.safeParse({ userId: UUID, deviceId: DEVICE, publicKey: b64(10) }).success).toBe(false);
+    expect(T.teamNeedsBoxSchema.safeParse({ userId: 'u1', deviceId: DEVICE, publicKey: KEY }).success).toBe(false);
+    expect(T.teamNeedsBoxSchema.safeParse({ userId: UUID, deviceId: DEVICE, publicKey: KEY, box: BOX }).success).toBe(false);
+  });
+  it('the new DTO fields are optional (an older server and an older app still parse each other), and they are checked when present', () => {
+    // old payloads
+    expect(T.teamCaseDtoSchema.safeParse(caseDto).success).toBe(true);
+    expect(T.teamMemberDtoSchema.safeParse(memberDto).success).toBe(true);
+    expect(T.openTeamCaseResponseSchema.safeParse({ case: caseDto, role: 'lead', members: [memberDto], entries: [], more: false }).success).toBe(true);
+    expect(T.listTeamCasesResponseSchema.safeParse({ led: [caseDto], joined: [caseDto] }).success).toBe(true);
+    // new payloads
+    expect(T.teamCaseDtoSchema.safeParse({ ...caseDto, box: BOX }).success).toBe(true);
+    expect(T.teamCaseDtoSchema.safeParse({ ...caseDto, box: b64(100) }).success).toBe(false);
+    expect(T.teamMemberDtoSchema.safeParse({ ...memberDto, keyReady: true }).success).toBe(true);
+    expect(T.teamMemberDtoSchema.safeParse({ ...memberDto, keyReady: 'yes' }).success).toBe(false);
+    const needs = { userId: UUID, deviceId: DEVICE, publicKey: KEY };
+    expect(T.openTeamCaseResponseSchema.safeParse({ case: { ...caseDto, box: BOX }, role: 'lead', members: [{ ...memberDto, keyReady: false }], entries: [], more: false, needsBoxes: [needs] }).success).toBe(true);
+    expect(T.openTeamCaseResponseSchema.safeParse({ case: caseDto, role: 'lead', members: [], entries: [], more: false, needsBoxes: [] }).success).toBe(true);
+    expect(T.openTeamCaseResponseSchema.safeParse({ case: caseDto, role: 'lead', members: [], entries: [], more: false, needsBoxes: [{ ...needs, publicKey: 'x' }] }).success).toBe(false);
+    expect(T.listTeamCasesResponseSchema.safeParse({ led: [{ ...caseDto, box: BOX }], joined: [] }).success).toBe(true);
   });
 });
 

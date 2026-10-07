@@ -13,6 +13,10 @@ import { z } from 'zod';
  * Ciphertext travels and is stored as base64url TEXT (never a BLOB: the two database drivers return BLOBs differently); bodies and photos
  * travel as raw `application/octet-stream` bytes.
  *
+ * A colleague picked INSIDE the app gets the key without a link, through a lock per DEVICE: every device makes an RSA-OAEP 2048 key pair (the private half
+ * never leaves the device) and registers the public half here; a device that holds a case key locks it for another device (a "box": 256 bytes, base64url,
+ * 342 characters). The server stores and hands out boxes and public keys; it cannot open a box, so it still never holds a usable case key.
+ *
  * Naming: in the server the word "team" alone means CONSOLE STAFF. This feature is always "team cases": paths `/v1/team-cases...`,
  * `/v1/team-invites/...`, `/v1/public/team-invite/:id`.
  *
@@ -27,6 +31,8 @@ export const TEAM_CASE_ID_RE = /^[A-Za-z0-9_-]{16}$/;
 export const TEAM_ENTRY_ID_RE = /^[A-Za-z0-9_-]{12}$/;
 /** base64url text: the only alphabet ciphertext may use on the wire in a JSON field. */
 export const TEAM_BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
+/** A device id: the 12 random URL-safe characters a device made for itself the first time it needed a lock (the same shape as an entry id). */
+export const TEAM_DEVICE_ID_RE = /^[A-Za-z0-9_-]{12}$/;
 
 /** A team case stays open this many days after its last activity (`activeAt`); any entry, publish or join starts the 180 days again. */
 export const TEAM_CASE_DAYS = 180;
@@ -66,6 +72,19 @@ export const TEAM_CONTRIBUTOR_BLOBS_PER_DAY = 10;
 export const TEAM_INVITES_LIVE_MAX = 50;
 /** The most ids one "delete blobs" call names. */
 export const TEAM_BLOB_DELETE_MAX = 40;
+
+/**
+ * Device locks. A device's public key is an RSA-2048 SPKI in base64url (392 characters; a little room is allowed either way). A box is the case key
+ * locked with RSA-OAEP for one device: 256 bytes, which is exactly 342 base64url characters without padding. One account may register this many devices.
+ */
+export const TEAM_DEVICE_KEY_MIN = 380;
+export const TEAM_DEVICE_KEY_MAX = 420;
+export const TEAM_DEVICES_MAX = 8;
+export const TEAM_BOX_CHARS = 342;
+/** The most boxes one "store boxes" call carries. */
+export const TEAM_BOXES_PER_CALL_MAX = 40;
+/** The request header that tells the server which of the caller's devices is asking (so the answer can carry that device's box). The value is a device id. */
+export const TEAM_DEVICE_HEADER = 'X-Team-Device';
 
 /** The longest base64url `teaser` and `stageGrant` (both ciphertext). */
 export const TEAM_TEASER_MAX = 12_000;
@@ -146,6 +165,14 @@ export const TEAM_ERROR = {
   entryLimit: 'team_entry_limit',
   /** 409 on accept: the case already has the most members. */
   full: 'team_full',
+  /** 400: a device id or a device public key has the wrong shape, or the account already has the most devices. */
+  deviceInvalid: 'team_device_invalid',
+  /** 409 on add member: that colleague already is an active member of this case. */
+  memberExists: 'team_member_exists',
+  /** 400/404 on add member: the person is not an active dentist who can be added (unknown, inactive, staff, the lead themself). */
+  memberNotDentist: 'team_member_invalid',
+  /** 403 on boxes: the caller may not store boxes for this case (not its lead or an active member), or a box is for someone who is not a member. */
+  boxForbidden: 'team_box_forbidden',
 } as const;
 export type TeamErrorCode = (typeof TEAM_ERROR)[keyof typeof TEAM_ERROR];
 
@@ -162,6 +189,10 @@ export const TEAM_KIND_FORBIDDEN = TEAM_ERROR.kindForbidden;
 export const TEAM_BLOB_LIMIT = TEAM_ERROR.blobLimit;
 export const TEAM_ENTRY_LIMIT = TEAM_ERROR.entryLimit;
 export const TEAM_FULL = TEAM_ERROR.full;
+export const TEAM_DEVICE_INVALID = TEAM_ERROR.deviceInvalid;
+export const TEAM_MEMBER_EXISTS = TEAM_ERROR.memberExists;
+export const TEAM_MEMBER_NOT_DENTIST = TEAM_ERROR.memberNotDentist;
+export const TEAM_BOX_FORBIDDEN = TEAM_ERROR.boxForbidden;
 
 /**
  * Some refusals carry ONE fact in `error.fields` (`[{ path, code }]`, the shape of every API error): the `path` names the fact and the `code` holds
@@ -184,6 +215,13 @@ export const teamTeaserSchema = base64url(TEAM_CIPHERTEXT_MIN, TEAM_TEASER_MAX, 
 /** The encrypted list of stage ids a member owns (at most 2,000 base64url characters). */
 export const teamStageGrantSchema = base64url(TEAM_CIPHERTEXT_MIN, TEAM_STAGE_GRANT_MAX, 'team_stage_grant_invalid');
 
+/** A device's RSA-2048 public key (SPKI, base64url). Public by nature: it can only LOCK a case key for that device, never open one. */
+export const teamDeviceKeySchema = base64url(TEAM_DEVICE_KEY_MIN, TEAM_DEVICE_KEY_MAX, 'team_device_invalid');
+/** One box: the case key locked (RSA-OAEP 2048) for one device, exactly 342 base64url characters. Ciphertext the server cannot open. */
+export const teamBoxSchema = base64url(TEAM_BOX_CHARS, TEAM_BOX_CHARS, 'team_box_invalid');
+/** A device id: exactly 12 URL-safe characters. */
+export const teamDeviceIdSchema = z.string('team_device_invalid').regex(TEAM_DEVICE_ID_RE, 'team_device_invalid');
+
 const caseId = z.string('team_id_invalid').regex(TEAM_CASE_ID_RE, 'team_id_invalid');
 const entryId = z.string('team_entry_id_invalid').regex(TEAM_ENTRY_ID_RE, 'team_entry_id_invalid');
 const userIdText = z.string().min(1).max(64);
@@ -197,6 +235,30 @@ export const teamMemberRoleSchema = z.enum(TEAM_MEMBER_ROLES);
 export const teamEntryKindSchema = z.enum(TEAM_ENTRY_KINDS);
 export const teamCaseIdSchema = caseId;
 export const teamEntryIdSchema = entryId;
+
+// ---------------------------------------------------------------- device locks
+
+/** One device of one account as the server shows it: the id the device made and its PUBLIC key. */
+export const teamDevicePublicSchema = z.strictObject({ deviceId: teamDeviceIdSchema, publicKey: teamDeviceKeySchema });
+export type TeamDevicePublic = z.infer<typeof teamDevicePublicSchema>;
+
+/** `PUT /v1/team-devices` (the caller registers, or refreshes, one of their own devices). Idempotent: the same device id and key again only moves `seen_at`. */
+export const putTeamDeviceBodySchema = teamDevicePublicSchema;
+export type PutTeamDeviceBody = z.infer<typeof putTeamDeviceBodySchema>;
+export const putTeamDeviceResponseSchema = z.strictObject({ deviceId: teamDeviceIdSchema });
+export type PutTeamDeviceResponse = z.infer<typeof putTeamDeviceResponseSchema>;
+
+/** The answer of "the devices of dentist X": at most {@link TEAM_DEVICES_MAX} public keys. */
+export const teamDevicesResponseSchema = z.strictObject({ devices: z.array(teamDevicePublicSchema).max(TEAM_DEVICES_MAX) });
+export type TeamDevicesResponse = z.infer<typeof teamDevicesResponseSchema>;
+
+/** A box in a request: the case key locked for ONE device of ONE account. */
+export const teamBoxInSchema = z.strictObject({ userId: z.uuid('team_user_invalid'), deviceId: teamDeviceIdSchema, box: teamBoxSchema });
+export type TeamBoxIn = z.infer<typeof teamBoxInSchema>;
+
+/** A device of an active member that still has no box for a case: the public key is what a key holder locks the case key with. */
+export const teamNeedsBoxSchema = z.strictObject({ userId: z.uuid('team_user_invalid'), deviceId: teamDeviceIdSchema, publicKey: teamDeviceKeySchema });
+export type TeamNeedsBox = z.infer<typeof teamNeedsBoxSchema>;
 
 // ---------------------------------------------------------------- DTOs (what the server shows)
 
@@ -221,6 +283,8 @@ export const teamCaseDtoSchema = z.strictObject({
   endsAt: ms,
   /** The highest entry `seq` of this case (0 when there is none). */
   lastSeq: count,
+  /** The case key locked for the CALLING device (the {@link TEAM_DEVICE_HEADER} header), when the server holds one. Absent: no header, or nobody locked it for this device yet. */
+  box: teamBoxSchema.optional(),
 });
 export type TeamCaseDto = z.infer<typeof teamCaseDtoSchema>;
 
@@ -235,6 +299,8 @@ export const teamMemberDtoSchema = z.strictObject({
   stageGrant: teamStageGrantSchema.nullable(),
   joinedAt: ms,
   removedAt: ms.nullable(),
+  /** True when at least one of the member's devices already has a box for this case (so the member can open it). Absent on older servers. */
+  keyReady: z.boolean().optional(),
 });
 export type TeamMemberDto = z.infer<typeof teamMemberDtoSchema>;
 
@@ -304,6 +370,8 @@ export const openTeamCaseResponseSchema = z.strictObject({
   more: z.boolean(),
   blobs: z.array(teamBlobDtoSchema).max(TEAM_BLOBS_MAX).optional(),
   invites: z.array(teamInviteDtoSchema).optional(),
+  /** Devices of active members that still have no box for this case, for a caller that holds the key to lock it for them. Absent on older servers. */
+  needsBoxes: z.array(teamNeedsBoxSchema).optional(),
 });
 export type OpenTeamCaseResponse = z.infer<typeof openTeamCaseResponseSchema>;
 
@@ -380,6 +448,33 @@ export type PatchTeamMemberResponse = z.infer<typeof patchTeamMemberResponseSche
 /** `DELETE /v1/team-cases/:id/members/:userId` (lead, or the member themself with the literal `me`). Idempotent. */
 export const removeTeamMemberResponseSchema = z.strictObject({ ok: z.literal(true) });
 export type RemoveTeamMemberResponse = z.infer<typeof removeTeamMemberResponseSchema>;
+
+/**
+ * `POST /v1/team-cases/:id/members` (lead): adds a colleague picked by name, with no link. `boxes` carry the case key locked for each of the
+ * colleague's devices (none when the colleague has no device yet: they get theirs later, from `needsBoxes` of the open answer); every box must be
+ * for `userId`. 201.
+ */
+export const addTeamMemberBodySchema = z
+  .strictObject({
+    userId: z.uuid('team_user_invalid'),
+    role: teamMemberRoleSchema,
+    stageGrant: teamStageGrantSchema.optional(),
+    boxes: z.array(teamBoxInSchema).max(TEAM_DEVICES_MAX, 'team_boxes_invalid'),
+  })
+  .superRefine((d, ctx) => {
+    d.boxes.forEach((b, i) => {
+      if (b.userId !== d.userId) ctx.addIssue({ code: 'custom', message: 'team_box_user_invalid', path: ['boxes', i, 'userId'] });
+    });
+  });
+export type AddTeamMemberBody = z.infer<typeof addTeamMemberBodySchema>;
+export const addTeamMemberResponseSchema = z.strictObject({ member: teamMemberDtoSchema });
+export type AddTeamMemberResponse = z.infer<typeof addTeamMemberResponseSchema>;
+
+/** `PUT /v1/team-cases/:id/boxes` (lead, or an active member who holds the key): stores boxes for members' devices. Idempotent per (case, user, device). */
+export const putTeamBoxesBodySchema = z.strictObject({ boxes: z.array(teamBoxInSchema).min(1, 'team_boxes_invalid').max(TEAM_BOXES_PER_CALL_MAX, 'team_boxes_invalid') });
+export type PutTeamBoxesBody = z.infer<typeof putTeamBoxesBodySchema>;
+export const putTeamBoxesResponseSchema = z.strictObject({ stored: count });
+export type PutTeamBoxesResponse = z.infer<typeof putTeamBoxesResponseSchema>;
 
 /**
  * `GET /v1/public/team-invite/:id` (PUBLIC, no login, IP rate limited): what an invitee sees before signing up. `teaser` is ciphertext only the

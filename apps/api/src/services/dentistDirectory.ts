@@ -10,22 +10,21 @@ import { ApiError } from '../lib/errors.js';
  * The colleague search behind the "Specialist" field of a treatment stage, and "Notify" for a colleague picked there.
  *
  * Who can be found: an ACTIVE account with the plain dentist role (`role = 'user'`: every console role is staff, never listed), who is not the
- * caller, whose name contains the typed text, and who has NOT switched "Colleagues can find me by name" off (a `user_prefs` row `findable` with the
- * value `false`; no row = findable). What is shown: the id, the name, the specialty code and the governorate code, nothing else (the SELECT lists
- * exactly these four columns, so a phone number or an e-mail address cannot slip into an answer).
+ * caller, and whose name contains the typed text. Every such dentist is found: there is no switch to hide from the search. What is shown: the id, the
+ * name, the specialty code and the governorate code, nothing else (the SELECT lists exactly these four columns, so a phone number or an e-mail address
+ * cannot slip into an answer).
  *
  * ONE database call. Best matches first: the name starts with the text, then a word of the name starts with it, then it appears inside a word.
  */
 
 /**
- * THE one definition of "a colleague who can be found": an active account with the plain dentist role, who is not `callerId`, and who has not
- * switched "Colleagues can find me by name" off. `alias` is the users table alias in the surrounding query. The search and the stage notice both
- * use it, so "who can be found" and "who can be notified" can never disagree.
+ * THE one definition of "a colleague": an active account with the plain dentist role who is not `callerId`. `alias` is the users table alias in the
+ * surrounding query. The search, the stage notice and an in-app team invite all use it, so "who can be found", "who can be notified" and "who can be
+ * invited" can never disagree.
  */
-export function findableColleagueSql(alias: string, callerId: string): SQL {
+export function activeColleagueSql(alias: string, callerId: string): SQL {
   const u = sql.raw(alias);
-  return sql`(${u}.role = 'user' and ${u}.status = 'active' and ${u}.id <> ${callerId}
-      and not exists (select 1 from user_prefs p where p.user_id = ${u}.id and p.key = 'findable' and p.value = 'false'))`;
+  return sql`(${u}.role = 'user' and ${u}.status = 'active' and ${u}.id <> ${callerId})`;
 }
 
 interface Row {
@@ -44,7 +43,7 @@ export async function searchDentists(db: Db, callerId: string, text: string): Pr
   const rows = (await db.all(sql`
     select u.id as id, u.name as name, u.main_specialty as specialty, u.governorate as governorate
     from users u
-    where ${findableColleagueSql('u', callerId)}
+    where ${activeColleagueSql('u', callerId)}
       and ${likeCi(name, contains)}
     order by
       case when ${likeCi(name, prefix)} then 0 when ${likeCi(name, wordStart)} then 1 else 2 end,
@@ -72,7 +71,7 @@ const DAY_MS = 86_400_000;
  */
 export async function sendStageNotice(db: Db, senderId: string, targetId: string, stageTitle: string, now: number): Promise<StageNoticeResponse> {
   const dayStart = now - (now % DAY_MS);
-  const targetOk = sql`exists (select 1 from users t where t.id = ${targetId} and ${findableColleagueSql('t', senderId)})`;
+  const targetOk = sql`exists (select 1 from users t where t.id = ${targetId} and ${activeColleagueSql('t', senderId)})`;
   const alreadyToday = sql`exists (select 1 from notifications n where n.actor_id = ${senderId} and n.user_id = ${targetId} and n.type = 'stage_specialist' and n.created_at >= ${dayStart} and n.created_at < ${dayStart + DAY_MS})`;
   const sentInDay = sql`(select count(*) from notifications n where n.actor_id = ${senderId} and n.type = 'stage_specialist' and n.created_at > ${now - DAY_MS})`;
 

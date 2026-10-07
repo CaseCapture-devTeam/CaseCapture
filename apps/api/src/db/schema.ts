@@ -1243,6 +1243,59 @@ export const teamEntries = sqliteTable(
 );
 
 /**
+ * One device of one dentist (migration 0025): the lock a case key is put in for that device. The device makes its own RSA-OAEP 2048 key pair and keeps
+ * the private half for ever; only the PUBLIC half is here (`public_key`, SPKI in base64url, public by nature: it can only lock a key, never open one).
+ * `device_id` is 12 URL-safe random characters the device made. At most 8 devices per account (the route enforces it); `seen_at` lets an old, unused
+ * device be dropped.
+ */
+export const teamDevices = sqliteTable(
+  'team_devices',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    deviceId: text('device_id').notNull(),
+    /** PUBLIC key (base64url, 380..420 characters). Not a secret. */
+    publicKey: text('public_key').notNull(),
+    createdAt: tsRequired('created_at'),
+    seenAt: tsRequired('seen_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.deviceId] }),
+    index('team_devices_user_idx').on(table.userId, table.seenAt),
+    check('team_devices_device_id_check', sql`length(${table.deviceId}) = 12`),
+    check('team_devices_public_key_check', sql`length(${table.publicKey}) BETWEEN 380 AND 420`),
+  ],
+);
+
+/**
+ * A "box": a team case's AES key locked (RSA-OAEP 2048) with ONE device's public key, so that device and no other can open it. `box` is CIPHERTEXT
+ * the server cannot open (it has no private key, and the case key is never anywhere in the clear on our side): base64url, exactly 342 characters.
+ * `by_user_id` says who locked it (a device that held the key); it is bookkeeping, not proof. A box lives and dies with its case and its person.
+ */
+export const teamKeyBoxes = sqliteTable(
+  'team_key_boxes',
+  {
+    teamCaseId: text('team_case_id')
+      .notNull()
+      .references(() => teamCases.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    deviceId: text('device_id').notNull(),
+    /** CIPHERTEXT (base64url, exactly 342 characters): only the device it was locked for can open it. */
+    box: text('box').notNull(),
+    byUserId: text('by_user_id').notNull(),
+    createdAt: tsRequired('created_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.teamCaseId, table.userId, table.deviceId] }),
+    index('team_key_boxes_user_idx').on(table.userId, table.deviceId),
+    check('team_key_boxes_box_check', sql`length(${table.box}) = 342`),
+  ],
+);
+
+/**
  * File-store keys waiting to be deleted: a stopped, expired or deleted case queues the keys of its body and photos here IN THE SAME BATCH that
  * deletes its rows, and a drain removes the bytes later. It has NO foreign keys on purpose (these rows must survive the cascade) and holds no id
  * of a case or a person: only a random storage key and a time.

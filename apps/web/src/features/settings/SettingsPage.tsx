@@ -282,21 +282,6 @@ function MadeWithSwitch() {
 }
 
 /**
- * "Colleagues can find me by name": when another dentist types a name in the Specialist field of a treatment stage, this dentist may be
- * listed. On by default; the line under the switch says exactly what a colleague sees. Synced like the other preferences.
- */
-function FindableSwitch() {
-  const { t } = useTranslation();
-  const findable = useSettings((s) => s.findable);
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Switch id="profile-findable" checked={findable} onChange={(v) => useSettings.getState().patch({ findable: v })} label={t('settings.findable')} />
-      <p className="text-[12.5px] leading-snug text-ink-3">{t('settings.findableHint')}</p>
-    </div>
-  );
-}
-
-/**
  * The clinic's WhatsApp number, used by the patient page's "I have a question" button. What is typed is kept as typed while the dentist writes (a
  * number is cleaned in the middle of typing would jump under the cursor) and is tidied when the box is left: Arabic digits, spaces and dashes go, an
  * Egyptian mobile number gets its +20. A number from another country is never refused.
@@ -382,7 +367,6 @@ function ProfileTab() {
             </div>
           </Field>
           <MadeWithSwitch />
-          <FindableSwitch />
         </div>
       </Card>
 
