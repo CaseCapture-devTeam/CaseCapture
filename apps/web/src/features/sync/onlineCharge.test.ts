@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChargeResponse } from '@casecapture/shared';
 import { ApiError, api } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
-import { authoriseCharge, authoriseExport, ensurePageCharged } from './onlineCharge';
+import { authoriseCharge, authoriseExport, ensurePageCharged, ensureTeamCharged } from './onlineCharge';
 import { useQuotaDialog } from './quotaDialogState';
 
 const CASE = { id: 'c1', syncId: '00000000-0000-4000-8000-000000000001' };
@@ -218,5 +218,79 @@ describe('ensurePageCharged() (a patient page: one case, once per case)', () => 
   it('any other refusal is reported with its code', async () => {
     vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(403, 'account_suspended'));
     expect(await ensurePageCharged(CASE)).toEqual({ ok: false, why: 'error', code: 'account_suspended' });
+  });
+});
+
+describe('ensureTeamCharged() (sharing a case with colleagues: one case, once per case)', () => {
+  const FREE = answer({ source: 'free_team', freeTeamCasesLeft: 1 });
+  const TEAM_BODY = { caseRef: CASE.syncId, cycle: 1, reason: 'first', kind: 'team_case' };
+
+  it('asks the server for the team charge (never an export cycle), applies the fresh card and reports what paid and how many free shared cases are left; the syncId is the proof', async () => {
+    const charge = vi.spyOn(api, 'charge').mockResolvedValue(FREE);
+    const r = await ensureTeamCharged(CASE);
+    expect(charge).toHaveBeenCalledWith(TEAM_BODY);
+    expect(applyLicence).toHaveBeenCalledWith('fresh-licence');
+    expect(r).toEqual({ ok: true, syncId: CASE.syncId, charge: { ok: true, cycle: 1, reason: 'first', chargedAt: 1_800_000_000_000, alreadyCharged: false, source: 'free_team', freeTeamCasesLeft: 1 } });
+  });
+
+  it('a case this device knows to be charged asks nothing, offline too; a case that is shared but has no charge memory is still asked', async () => {
+    online = false;
+    const charge = vi.spyOn(api, 'charge');
+    expect(await ensureTeamCharged({ ...CASE, teamCharge: { chargedAt: 5 } })).toEqual({ ok: true, syncId: CASE.syncId, charge: null });
+    expect(await ensureTeamCharged({ ...CASE, team: { id: 'x' } as never, teamCharge: { chargedAt: 5 } })).toEqual({ ok: true, syncId: CASE.syncId, charge: null });
+    expect(charge).not.toHaveBeenCalled();
+    expect(await ensureTeamCharged({ ...CASE, teamCharge: {} })).toEqual({ ok: false, why: 'offline' });
+  });
+
+  it('force asks again even for a case that was charged on this device (the server answers already charged)', async () => {
+    const charge = vi.spyOn(api, 'charge').mockResolvedValue(answer({ alreadyCharged: true, source: 'plan' }));
+    expect(await ensureTeamCharged({ ...CASE, teamCharge: { chargedAt: 5 } }, { force: true })).toMatchObject({ ok: true, charge: { alreadyCharged: true } });
+    expect(charge).toHaveBeenCalledWith(TEAM_BODY);
+  });
+
+  it('offline: nothing is asked, nothing is charged', async () => {
+    online = false;
+    const charge = vi.spyOn(api, 'charge');
+    expect(await ensureTeamCharged(CASE)).toEqual({ ok: false, why: 'offline' });
+    expect(charge).not.toHaveBeenCalled();
+    expect(applyLicence).not.toHaveBeenCalled();
+  });
+
+  it('a network failure is offline (the retry is safe: the server charges once)', async () => {
+    vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(0, 'offline'));
+    expect(await ensureTeamCharged(CASE)).toEqual({ ok: false, why: 'offline' });
+  });
+
+  it('402 says which stop it is but does NOT open the out-of-cases dialog (the sharing screen shows the recharge choice itself)', async () => {
+    vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(402, 'no_allowance', 'no', { reason: 'trial_exhausted', canTopUp: 'true' }));
+    expect(await ensureTeamCharged(CASE)).toEqual({ ok: false, why: 'no_allowance', reason: 'trial_exhausted' });
+    expect(useQuotaDialog.getState().reason).toBeNull();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('a double tap shares one call, and a team charge, a page and an export of the same case do not share one', async () => {
+    const releases: Array<(v: ChargeResponse) => void> = [];
+    const charge = vi.spyOn(api, 'charge').mockImplementation(() => new Promise<ChargeResponse>((resolve) => releases.push(resolve)));
+    const a = ensureTeamCharged(CASE);
+    const b = ensureTeamCharged(CASE);
+    const page = ensurePageCharged(CASE);
+    const exp = authoriseCharge(CASE, 1, 'first');
+    await new Promise((r) => setTimeout(r, 5));
+    expect(charge).toHaveBeenCalledTimes(3); // one team call (shared by the double tap), one page call, one export call
+    releases.forEach((release) => release(FREE));
+    expect((await a).ok && (await b).ok && (await page).ok && (await exp).ok).toBe(true);
+    expect(charge).toHaveBeenCalledTimes(3);
+  });
+
+  it('any other refusal is reported with its code', async () => {
+    vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(403, 'account_suspended'));
+    expect(await ensureTeamCharged(CASE)).toEqual({ ok: false, why: 'error', code: 'account_suspended' });
+  });
+
+  it('does not write anything on the case (the caller keeps the result)', async () => {
+    vi.spyOn(api, 'charge').mockResolvedValue(FREE);
+    const c = { ...CASE, teamCharge: undefined as { chargedAt?: number } | undefined };
+    await ensureTeamCharged(c);
+    expect(c.teamCharge).toBeUndefined();
   });
 });

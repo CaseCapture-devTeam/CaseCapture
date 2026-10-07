@@ -95,10 +95,10 @@ export async function getWallet(db: Db, userId: string): Promise<WalletResponse>
     db.select().from(walletLedger).where(eq(walletLedger.userId, userId)).orderBy(desc(walletLedger.createdAt), desc(walletLedger.id)).limit(WALLET_LEDGER_LIMIT),
     getLevelInfo(db, userId),
     giftPiasters(db, userId),
-    // The patient pages that cost no credits (a free first page, or a case of the plan, the trial or a pack): the wallet rows above list the ones it paid.
-    queryRows<{ id: unknown; source: unknown; counted_at: unknown }>(
+    // The patient pages and shared team cases that cost no credits (a free first one, or a case of the plan, the trial or a pack): the wallet rows above list the ones it paid.
+    queryRows<{ id: unknown; kind: unknown; source: unknown; counted_at: unknown }>(
       db,
-      sql`select id, source, counted_at from quota_ledger where user_id = ${userId} and kind = 'patient_page' and source in ('free_page', 'trial', 'plan', 'bonus') order by counted_at desc, id desc limit 20`,
+      sql`select id, kind, source, counted_at from quota_ledger where user_id = ${userId} and kind in ('patient_page', 'team_case') and source in ('free_page', 'free_team', 'trial', 'plan', 'bonus') order by counted_at desc, id desc limit 20`,
     ),
   ]);
   return {
@@ -114,7 +114,7 @@ export async function getWallet(db: Db, userId: string): Promise<WalletResponse>
     level,
     currency: 'EGP',
     ledger: rows.map(toEntry),
-    pages: pageRows.map((r) => ({ id: String(r.id), source: String(r.source) as WalletPageEntryDto['source'], at: num(r.counted_at) })),
+    pages: pageRows.map((r) => ({ id: String(r.id), kind: (r.kind === 'team_case' ? 'team_case' : 'patient_page') as 'patient_page' | 'team_case', source: String(r.source) as WalletPageEntryDto['source'], at: num(r.counted_at) })),
   };
 }
 

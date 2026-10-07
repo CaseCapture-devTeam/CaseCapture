@@ -48,6 +48,7 @@ const licenceQuery = (userId: string) =>
     || ',' || (select wallet_balance || ':' || coalesce(trial_limit_override, -1) from users where id = ${userId})
     || ',' || (select count(*) from quota_ledger where user_id = ${userId})
     || ',' || (select count(*) from quota_ledger where user_id = ${userId} and source = 'free_page')
+    || ',' || (select count(*) from quota_ledger where user_id = ${userId} and source = 'free_team')
     || ',' || (select count(*) || ':' || coalesce(sum(amount), 0) from wallet_ledger where user_id = ${userId})
     || ',' || (select count(*) || ':' || coalesce(sum(cases), 0) from bonus_credits where user_id = ${userId}) as fp`;
 

@@ -80,7 +80,8 @@ describe('TrackCards (the two ways to pay)', () => {
     expect(credits.querySelectorAll('li')).toHaveLength(4);
     expect(monthly.querySelectorAll('li')).toHaveLength(5);
     expect(txt(monthly)).toContain('A patient page uses 1 case, once per patient. Your first pages are free.');
-    expect(txt(credits)).toContain('make a patient page (once per case; your first pages are free)');
+    expect(txt(monthly)).toContain('A shared team case uses 1 case, once; your first shared cases are free.');
+    expect(txt(credits)).toContain('share a case with colleagues (once per case; your first pages and shared cases are free)');
     expect(credits.querySelector('button')?.textContent).toBe('Recharge credits');
     expect(monthly.querySelector('button')?.textContent).toBe('Get Monthly');
   });
@@ -130,6 +131,8 @@ describe('TrackCards (the two ways to pay)', () => {
     expect(card(h, 'credits')!.querySelectorAll('li')).toHaveLength(4);
     expect(txt(card(h, 'credits')!)).toContain('محفظة الرصيد');
     expect(txt(h.querySelector('[data-testid="wallet-balance"]'))).toContain('في محفظتك الآن');
+    expect(txt(card(h, 'monthly')!)).toContain('وتستهلك الحالة المشتركة مع الفريق حالة واحدة، مرة واحدة؛ أول حالاتك المشتركة مجانية.');
+    expect(txt(card(h, 'credits')!)).toContain('مشاركة حالة مع الزملاء (مرة واحدة لكل حالة؛ أول صفحاتك وحالاتك المشتركة مجانية)');
   });
 
   it('the Credits card has a wallet box: empty wallet shows 0 credits and the "recharge once" line', () => {

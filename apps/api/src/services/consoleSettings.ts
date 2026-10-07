@@ -228,7 +228,7 @@ export async function getSettingsResponse(conn: Conn): Promise<SettingsResponse>
 const GROUP_KEYS: Record<SettingsGroup, string[]> = {
   payments: ['payment_instructions'],
   trial: ['trial_cases', 'trial_features'],
-  rules: ['count_rule', 'offline_grace_days', 'pulse_every_ms', PATIENT_PAGES_MAX_KEY, PATIENT_PAGE_FREE_KEY],
+  rules: ['count_rule', 'offline_grace_days', 'pulse_every_ms', PATIENT_PAGES_MAX_KEY, PATIENT_PAGE_FREE_KEY, TEAM_CASE_FREE_KEY],
   features: ['global_features'],
   registration: ['registration'],
   support: ['support'],

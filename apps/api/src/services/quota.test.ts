@@ -4,7 +4,9 @@ import { createTestContext } from '../test/helpers.js';
 import { eq } from 'drizzle-orm';
 import { bonusCredits, quotaLedger, users } from '../db/schema.js';
 import { monthlyPeriod } from '../lib/period.js';
-import { canStartQueuedRenewal, chooseCharge, chooseSource, recordCountedCase } from './quota.js';
+import { runAtomic } from '../db/atomic.js';
+import { DEFAULT_CREDITS_SETTINGS } from '@casecapture/shared';
+import { canStartQueuedRenewal, chargePageStmts, chargeTeamStmts, chooseCharge, chooseSource, recordCountedCase, type ChargeContext } from './quota.js';
 import { getUsage } from './usage.js';
 import { trialEntitlement, type Entitlement } from './entitlement.js';
 
@@ -138,5 +140,66 @@ describe('canStartQueuedRenewal (could a paid renewal start when the plan cases 
   it('a plan with a long tail of extra days after this month: no (a fresh allowance is coming anyway)', () => {
     expect(canStartQueuedRenewal({ ...monthly, subscriptionEnd: monthly.periodEnd + 10 * 24 * 3600 * 1000 })).toBe(false);
     expect(canStartQueuedRenewal({ ...monthly, subscriptionEnd: monthly.periodEnd + 2 * 24 * 3600 * 1000 })).toBe(true);
+  });
+});
+
+describe('the generalised free stage (ChargeContext.free) of once-per-case charges', () => {
+  async function dentist(ctx: Awaited<ReturnType<typeof createTestContext>>) {
+    const [user] = await ctx.db.insert(users).values({ name: 'Dr Free', email: 'free@example.com', phone: '01000000001', passwordHash: 'x' }).returning();
+    return user!.id;
+  }
+  async function dentist2(ctx: Awaited<ReturnType<typeof createTestContext>>, tag: string) {
+    const [user] = await ctx.db.insert(users).values({ name: 'Dr ' + tag, email: tag + '@example.com', phone: '0100000010' + tag.charCodeAt(0), passwordHash: 'x' }).returning();
+    return user!.id;
+  }
+  const trial = (_now: number) => trialEntitlement({ trialCases: 3, countRule: 'export', offlineGraceDays: 14, trialFeatures: FEATURES });
+  const ctxFor = (now: number, free?: ChargeContext['free']): ChargeContext => ({ ent: trial(now), credits: DEFAULT_CREDITS_SETTINGS, now, requireAllowance: true, free });
+  const sourcesOf = async (ctx: Awaited<ReturnType<typeof createTestContext>>, userId: string, kind: string) =>
+    (await ctx.db.select().from(quotaLedger).where(eq(quotaLedger.userId, userId))).filter((r) => r.kind === kind).map((r) => r.source);
+
+  it('a team case: the first N rows are free_team, then the normal source; N = 0 or no free stage means no free row', async () => {
+    const ctx = await createTestContext();
+    const userId = await dentist(ctx);
+    const now = ctx.now();
+    for (let i = 0; i < 4; i++) await runAtomic(ctx.db, chargeTeamStmts(ctx.db, userId, { caseUuid: randomUUID(), eventId: randomUUID() }, ctxFor(now, { source: 'free_team', limit: 2 })));
+    expect(await sourcesOf(ctx, userId, 'team_case')).toEqual(['free_team', 'free_team', 'trial', 'trial']);
+
+    const none = await dentist2(ctx, 'a');
+    await runAtomic(ctx.db, chargeTeamStmts(ctx.db, none, { caseUuid: randomUUID(), eventId: randomUUID() }, ctxFor(now, { source: 'free_team', limit: 0 })));
+    await runAtomic(ctx.db, chargeTeamStmts(ctx.db, none, { caseUuid: randomUUID(), eventId: randomUUID() }, ctxFor(now)));
+    expect(await sourcesOf(ctx, none, 'team_case')).toEqual(['trial', 'trial']);
+    await ctx.close();
+  });
+
+  it('the two free sources are counted separately: free pages never use up free team cases and the reverse', async () => {
+    const ctx = await createTestContext();
+    const userId = await dentist(ctx);
+    const now = ctx.now();
+    const page = () => runAtomic(ctx.db, chargePageStmts(ctx.db, userId, { caseUuid: randomUUID(), eventId: randomUUID() }, ctxFor(now, { source: 'free_page', limit: 1 })));
+    const team = () => runAtomic(ctx.db, chargeTeamStmts(ctx.db, userId, { caseUuid: randomUUID(), eventId: randomUUID() }, ctxFor(now, { source: 'free_team', limit: 1 })));
+    await page();
+    await team();
+    await page();
+    await team();
+    expect(await sourcesOf(ctx, userId, 'patient_page')).toEqual(['free_page', 'trial']);
+    expect(await sourcesOf(ctx, userId, 'team_case')).toEqual(['free_team', 'trial']);
+    await ctx.close();
+  });
+
+  it('the same case is charged once however often it is sent, and writes no row at all when nothing covers it', async () => {
+    const ctx = await createTestContext();
+    const userId = await dentist(ctx);
+    const now = ctx.now();
+    const caseUuid = randomUUID();
+    const free = ctxFor(now, { source: 'free_team', limit: 5 });
+    await runAtomic(ctx.db, chargeTeamStmts(ctx.db, userId, { caseUuid, eventId: randomUUID() }, free));
+    await runAtomic(ctx.db, chargeTeamStmts(ctx.db, userId, { caseUuid, eventId: randomUUID() }, free));
+    expect(await sourcesOf(ctx, userId, 'team_case')).toEqual(['free_team']);
+    // A trial of 0 cases with no wallet and no free stage: nothing covers it, so nothing is written (never an overage row).
+    const broke = await dentist2(ctx, 'b');
+    const empty: ChargeContext = { ...ctxFor(now), ent: { ...trial(now), trialLimit: 0 } };
+    await runAtomic(ctx.db, chargeTeamStmts(ctx.db, broke, { caseUuid: randomUUID(), eventId: randomUUID() }, empty));
+    expect(await sourcesOf(ctx, broke, 'team_case')).toEqual([]);
+    await ctx.close();
   });
 });

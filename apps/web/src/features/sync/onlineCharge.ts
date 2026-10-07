@@ -17,7 +17,7 @@ import { ensureSyncId } from './syncId';
  */
 
 export type ChargeAttempt =
-  | { ok: true; cycle: number; reason: ChargeReason; chargedAt: number; alreadyCharged: boolean; source: ChargeResponse['source']; freePagesLeft?: number }
+  | { ok: true; cycle: number; reason: ChargeReason; chargedAt: number; alreadyCharged: boolean; source: ChargeResponse['source']; freePagesLeft?: number; freeTeamCasesLeft?: number }
   /** No connection (or the server could not be reached): nothing was exported, nothing was charged (or it will be repeated safely). */
   | { ok: false; why: 'offline' }
   /** Nothing covers the case. The "out of cases" dialog has been opened. */
@@ -38,17 +38,23 @@ export function authoriseCharge(c: Pick<CaseRecord, 'id' | 'syncId'>, cycle: num
   return attempt;
 }
 
-/** What one charge asks for: an export's cycle and reason, or the case's patient page (once per case; `legacy` = the page was made before pages cost a case). */
-type Wanted = { cycle: number; reason: ChargeReason } | { page: true; legacy: boolean };
+/**
+ * What one charge asks for: an export's cycle and reason, the case's patient page (once per case; `legacy` = the page was made before pages cost a case), or the case's
+ * team sharing (once per case).
+ */
+type Wanted = { cycle: number; reason: ChargeReason } | { page: true; legacy: boolean } | { team: true };
 
 async function run(c: Pick<CaseRecord, 'id' | 'syncId'>, wanted: Wanted): Promise<ChargeAttempt> {
   if (!isOnline()) return { ok: false, why: 'offline' };
-  const page = 'page' in wanted;
+  // Only an export opens the global "out of cases" dialog; a patient page and a shared case show the same message inside their own dialog.
+  const own = 'page' in wanted || 'team' in wanted;
   try {
     const res = await api.charge(
       'page' in wanted
         ? { caseRef: await ensureSyncId(c), cycle: 1, reason: 'first', kind: 'patient_page', ...(wanted.legacy ? { legacy: true as const } : {}) }
-        : { caseRef: await ensureSyncId(c), cycle: wanted.cycle, reason: wanted.cycle === 1 ? 'first' : wanted.reason === 'first' ? 'photos_replaced' : wanted.reason },
+        : 'team' in wanted
+          ? { caseRef: await ensureSyncId(c), cycle: 1, reason: 'first', kind: 'team_case' }
+          : { caseRef: await ensureSyncId(c), cycle: wanted.cycle, reason: wanted.cycle === 1 ? 'first' : wanted.reason === 'first' ? 'photos_replaced' : wanted.reason },
     );
     // The fresh card carries the updated numbers (cases left, wallet balance), so the chip and the next plan are right.
     const levelBefore = useSession.getState().licence?.level?.id;
@@ -56,13 +62,13 @@ async function run(c: Pick<CaseRecord, 'id' | 'syncId'>, wanted: Wanted): Promis
     // A charge that reached a new level wrote a notice on the server: fetch it now so the celebration happens at once.
     const levelAfter = useSession.getState().licence?.level?.id;
     if (levelBefore && levelAfter && levelBefore !== levelAfter) void useBilling.getState().loadNotifications();
-    return { ok: true, cycle: res.cycle, reason: res.reason, chargedAt: res.chargedAt, alreadyCharged: res.alreadyCharged, source: res.source, ...(res.freePagesLeft !== undefined ? { freePagesLeft: res.freePagesLeft } : {}) };
+    return { ok: true, cycle: res.cycle, reason: res.reason, chargedAt: res.chargedAt, alreadyCharged: res.alreadyCharged, source: res.source, ...(res.freePagesLeft !== undefined ? { freePagesLeft: res.freePagesLeft } : {}), ...(res.freeTeamCasesLeft !== undefined ? { freeTeamCasesLeft: res.freeTeamCasesLeft } : {}) };
   } catch (e) {
     if (isApiError(e)) {
       if (e.status === 402 && e.code === 'no_allowance') {
         const reason: BlockReason = e.fields.reason === 'trial_exhausted' ? 'trial_exhausted' : 'limit_reached';
-        // An export opens the "out of cases" dialog; a patient page shows the same message inside its own dialog (no second dialog on top of it).
-        if (!page) useQuotaDialog.getState().show(reason);
+        // An export opens the "out of cases" dialog; a patient page and a shared case show the same message inside their own dialog (no second dialog on top of it).
+        if (!own) useQuotaDialog.getState().show(reason);
         // Bring the card up to date quietly, so the page shows the same state as the server.
         void useSession.getState().refresh();
         return { ok: false, why: 'no_allowance', reason };
@@ -123,6 +129,33 @@ export async function ensurePageCharged(c: Pick<CaseRecord, 'id' | 'syncId' | 'p
   const running = pageInFlight.get(c.id);
   const attempt = running ?? run(c, { page: true, legacy }).finally(() => pageInFlight.delete(c.id));
   if (!running) pageInFlight.set(c.id, attempt);
+  const result = await attempt;
+  return result.ok ? { ok: true, syncId, charge: result } : result;
+}
+
+/** The answer of `ensureTeamCharged`. */
+export type TeamChargeAttempt =
+  /** The case's team sharing is paid for. `charge` is the server's answer when it was asked now, or null when this device already knew. */
+  | { ok: true; syncId: string; charge: Extract<ChargeAttempt, { ok: true }> | null }
+  | Exclude<ChargeAttempt, { ok: true }>;
+
+const teamInFlight = new Map<string, Promise<ChargeAttempt>>();
+
+/**
+ * Make sure the case's TEAM SHARING has been charged: sharing a case with colleagues costs one case, ONCE per case (the first shared cases of every dentist are
+ * free); adding colleagues, comments, updates, stopping and sharing the same case again are free. A case this device already knows to be charged
+ * (`teamCharge.chargedAt`) asks nothing. Otherwise the server is asked, online only (offline = `why: 'offline'`, nothing happens); it answers "already charged" for
+ * a case it has charged before, so a retry, a double tap or a second device never pays twice. The proof the server wants when the shared copy is created is the
+ * returned `syncId`. A refusal for lack of cases does NOT open the global "out of cases" dialog: the sharing screen shows it itself. `force` ignores what this
+ * device knows (the server refused the shared copy as unpaid).
+ * This does not write `c.teamCharge`: the caller keeps the result on the case once the shared copy exists (what it returns is what was charged).
+ */
+export async function ensureTeamCharged(c: Pick<CaseRecord, 'id' | 'syncId' | 'team' | 'teamCharge'>, opts: { force?: boolean } = {}): Promise<TeamChargeAttempt> {
+  const syncId = await ensureSyncId(c);
+  if (c.teamCharge?.chargedAt && !opts.force) return { ok: true, syncId, charge: null };
+  const running = teamInFlight.get(c.id);
+  const attempt = running ?? run(c, { team: true }).finally(() => teamInFlight.delete(c.id));
+  if (!running) teamInFlight.set(c.id, attempt);
   const result = await attempt;
   return result.ok ? { ok: true, syncId, charge: result } : result;
 }

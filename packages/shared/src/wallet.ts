@@ -40,7 +40,7 @@ export interface WalletLedgerEntryDto {
   amount: number;
   /** The case that was charged (its random id), for charges. */
   caseRef: string | null;
-  /** Charge cycle of that case (1 = first paid export; 0 = the case's patient page, see PATIENT_PAGE_WALLET_CYCLE). */
+  /** Charge cycle of that case (1 = first paid export; 0 = the case's patient page, see PATIENT_PAGE_WALLET_CYCLE; -1 = the case shared with colleagues, see TEAM_CASE_WALLET_CYCLE). */
   cycle: number | null;
   /** The top-up request this credit came from. */
   paymentRequestId: string | null;
@@ -89,16 +89,22 @@ export interface WalletResponse {
   /** Newest first, at most 50. Admin ids and admin-written reasons are never included. */
   ledger: WalletLedgerEntryDto[];
   /**
-   * The patient page charges that did NOT touch the wallet (a free first page, or a case of the plan, the trial or an extra pack), newest first, at
-   * most 20: the ledger above lists the ones the wallet paid (a 'charge' row with cycle 0). Missing from older servers.
+   * The patient page and shared team case charges that did NOT touch the wallet (a free first one, or a case of the plan, the trial or an extra pack),
+   * newest first, at most 20: the ledger above lists the ones the wallet paid (a 'charge' row with cycle 0 = a page, -1 = a shared case). Each entry says
+   * which of the two it is in `kind` (an entry without `kind`, from an older server, is a patient page). Missing from older servers.
    */
   pages?: WalletPageEntryDto[];
 }
 
-/** One patient page that cost no credits: when, and what paid for it ('free_page' = a free first page). */
+/**
+ * One patient page or shared team case that cost no credits: what it was, when, and what paid for it ('free_page' = a free first page, 'free_team' = a free
+ * first shared case).
+ */
 export interface WalletPageEntryDto {
   id: string;
-  source: 'free_page' | 'trial' | 'plan' | 'bonus';
+  /** Which charge this is. Missing (an older server) = 'patient_page'. */
+  kind?: 'patient_page' | 'team_case';
+  source: 'free_page' | 'free_team' | 'trial' | 'plan' | 'bonus';
   /** ms since 1970, UTC. */
   at: number;
 }

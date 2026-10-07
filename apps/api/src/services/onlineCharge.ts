@@ -8,8 +8,8 @@ import { retryClock, type Clock, type RetryClock } from '../lib/clock.js';
 import { getAppSettings } from './settings.js';
 import { getEntitlementDetail } from './entitlement.js';
 import { entitlementStillHolds } from './entitlementGuard.js';
-import { getCreditsSettings, getEngagementSettings, getPatientPageFree } from './consoleSettings.js';
-import { canStartQueuedRenewal, chargeCaseStmts, chargePageStmts, queuedStartDeferSql } from './quota.js';
+import { getCreditsSettings, getEngagementSettings, getPatientPageFree, getTeamCaseFree } from './consoleSettings.js';
+import { canStartQueuedRenewal, chargeCaseStmts, chargePageStmts, chargeTeamStmts, queuedStartDeferSql, type ChargeContext } from './quota.js';
 import { startQueuedNow, startRenewalAfterLastCase } from './queuedStart.js';
 import { referralRewardOnChargeStmts } from './referrals.js';
 import { rewardGiftStmts } from './rewards.js';
@@ -76,6 +76,10 @@ const toOk = (row: LedgerRow, alreadyCharged: boolean, asOf: number): OnlineChar
  * again after a stop answers "already charged" and takes nothing), its source is the dentist's free first pages (owner setting) and then trial, plan,
  * extra pack, wallet, and it earns no level, goal or invite reward. See `chargePageStmts`.
  *
+ * A TEAM CASE charge (`kind: 'team_case'`, sharing the case with colleagues) is the same flow again: always cycle 1 and reason 'first' (once per case: adding colleagues, comments,
+ * updates, stopping and sharing the same case again answer "already charged" and take nothing), its source is the dentist's free first team cases (owner setting) and then
+ * trial, plan, extra pack, wallet, and it earns no level, goal or invite reward. See `chargeTeamStmts`.
+ *
  * A PAID renewal waiting in the queue starts the moment the plan's own cases run out (see `startQueuedNow`), in the request that runs them out:
  *   - the charge that takes the plan's LAST case leaves the plan used up with a renewal waiting: the renewal is started right after it, before the
  *     licence card of the answer is issued, so the card already shows the fresh allowance and the app never meets a "0 left" with a renewal paid and waiting;
@@ -100,13 +104,20 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
   const { levels } = engagement;
   const windowMs = credits.freeWindowDays * DAY_MS;
   const isPage = input.kind === 'patient_page';
-  const kind = isPage ? 'patient_page' : 'export';
-  // Only a patient page charge needs the owner's number of free first pages (its own row: no other charge pays a call for it).
-  const freePages = isPage ? await getPatientPageFree(db) : 0;
+  const isTeam = input.kind === 'team_case';
+  const once = isPage || isTeam; // charged once per case, no cycles, no free window
+  const kind = isPage ? 'patient_page' : isTeam ? 'team_case' : 'export';
+  // Only a patient page or a team case charge needs the owner's number of free first ones (its own row: no other charge pays a call for it).
+  const free: ChargeContext['free'] | undefined = isPage
+    ? { source: 'free_page', limit: await getPatientPageFree(db) }
+    : isTeam
+      ? { source: 'free_team', limit: await getTeamCaseFree(db) }
+      : undefined;
   const withFree = async (r: OnlineChargeResult): Promise<OnlineChargeResult> => {
-    if (!isPage || !r.ok) return r;
-    const [used] = await db.all<{ n: number }>(sql`select count(*) as n from quota_ledger where user_id = ${userId} and source = 'free_page'`);
-    return { ...r, freePagesLeft: Math.max(0, freePages - Number(used?.n ?? 0)) };
+    if (!free || !r.ok) return r;
+    const [used] = await db.all<{ n: number }>(sql`select count(*) as n from quota_ledger where user_id = ${userId} and source = ${sql.raw(`'${free.source}'`)}`);
+    const left = Math.max(0, free.limit - Number(used?.n ?? 0));
+    return isPage ? { ...r, freePagesLeft: left } : { ...r, freeTeamCasesLeft: left };
   };
 
   const [latest] = await db
@@ -118,7 +129,7 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
 
   let cycle = input.cycle;
   let reason: ChargeReason = input.reason;
-  if (isPage) {
+  if (once) {
     // Once per case, for ever: no cycles, no free window.
     cycle = 1;
     reason = 'first';
@@ -145,13 +156,15 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
     const items: BatchItem<'sqlite'>[] = [
       entitlementStillHolds(db, userId, current, now),
       ...(isPage
-        ? chargePageStmts(db, userId, { caseUuid: input.caseRef, eventId, legacy: input.legacy === true }, { ent, credits, now, requireAllowance: true, startQueuedRenewal: startQueued, freePages })
-        : [
-            ...chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels, startQueuedRenewal: startQueued }),
-            ...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)),
-            // The weekly-goal and streak gifts this charge earned (nothing at all while the owner keeps them at 0).
-            ...rewardGiftStmts(db, userId, { now, credits, engagement }),
-          ]),
+        ? chargePageStmts(db, userId, { caseUuid: input.caseRef, eventId, legacy: input.legacy === true }, { ent, credits, now, requireAllowance: true, startQueuedRenewal: startQueued, free })
+        : isTeam
+          ? chargeTeamStmts(db, userId, { caseUuid: input.caseRef, eventId }, { ent, credits, now, requireAllowance: true, startQueuedRenewal: startQueued, free })
+          : [
+              ...chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels, startQueuedRenewal: startQueued }),
+              ...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)),
+              // The weekly-goal and streak gifts this charge earned (nothing at all while the owner keeps them at 0).
+              ...rewardGiftStmts(db, userId, { now, credits, engagement }),
+            ]),
     ];
     // The probe, LAST: "the plan's cases are all used AND a paid renewal waits", as the batch left it (after our own charge).
     let probeIndex: number | null = null;
