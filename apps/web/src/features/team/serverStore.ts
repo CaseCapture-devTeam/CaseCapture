@@ -190,9 +190,11 @@ export class ServerTeamStore implements TeamStore {
         throw new TeamNotFound(id);
       }
       const dto = row?.dto as TeamCaseDto | undefined;
-      const body = parseSharedBody(row?.body);
-      if (isOffline(e) && row && dto && body && Array.isArray(row.roster)) {
+      const cachedBody = parseSharedBody(row?.body);
+      if (isOffline(e) && row && dto && Array.isArray(row.roster) && (cachedBody || led?.team)) {
         pulled = { dto, role: row.role ?? dto.role, roster: row.roster as Pulled['roster'], rows: cachedRows, lastSeq: row.lastSeq ?? 0 };
+        // Offline the lead still sees the real case; a colleague sees the last copy this device read.
+        const body = led?.team ? await this.leadBody(led, led.team.key, key, row.body, pulled) : cachedBody!;
         return this.finish(id, key, pulled, body, led, row.seenAt ?? 0, false);
       }
       throw e;
@@ -240,17 +242,20 @@ export class ServerTeamStore implements TeamStore {
       endsAt: pulled.dto.endsAt,
     };
     const now = this.now();
-    const summary: SharedCaseSummary = { ...summarize(shared, this.viewer.userId, seenBefore), unread: markSeen ? 0 : summarize(shared, this.viewer.userId, seenBefore).unread };
+    // What is new is counted from the visit before this one; once the viewer has opened the case nothing in it is new any more.
+    const counted = summarize(shared, this.viewer.userId, seenBefore);
+    const summary: SharedCaseSummary = { ...counted, unread: markSeen ? 0 : counted.unread };
     const prev = await getCaseRow(id);
     await putCaseRow({
       ...(prev ?? { id }),
       id,
       role: pulled.role,
-      body,
+      // For the lead the cached body and revision are what THIS device last published (the engine keeps them): the lead's screen is built from the real case, and
+      // taking the server's revision here would make the engine think it had already read the body another lead device published.
+      ...(isLead ? {} : { body, bodyRev: pulled.dto.bodyRev }),
       roster: pulled.roster,
       entries: pulled.rows,
       lastSeq: pulled.lastSeq,
-      bodyRev: isLead ? (prev?.bodyRev ?? pulled.dto.bodyRev) : pulled.dto.bodyRev,
       summary,
       dto: pulled.dto,
       fetchedAt: now,
@@ -395,10 +400,13 @@ export class ServerTeamStore implements TeamStore {
       void syncCase(led.id, this.deps);
       return;
     }
-    const data = await sealJsonText(entry, key);
+    // Only the entry's own fields are sealed, and its author is `{ userId, name }` and nothing else: the server's login says who wrote it, not this.
+    const data = await sealJsonText({ ...entry, by: { userId: entry.by.userId, name: entry.by.name } }, key);
     if (data.length > TEAM_ENTRY_DATA_MAX) throw new Error('team_entry_too_large');
     await enqueue({ id: entry.id, teamCaseId: id, kind, data, at: entry.at });
-    void trackFeature(entry.type === 'comment' ? 'team_comment' : entry.type === 'proposal' ? 'team_suggest' : entry.type === 'proposal_decision' ? 'team_decide' : 'team_photo');
+    // Counted once, here (never again when a waiting entry is sent later). A tick is not one of the counted actions; neither is anything written text.
+    const counted = { comment: 'team_comment', proposal: 'team_suggest', proposal_decision: 'team_decide', photo_added: 'team_photo' } as const;
+    if (entry.type in counted) void trackFeature(counted[entry.type as keyof typeof counted]);
     const res = await flushOutbox(this.api, id);
     if (res.gone.includes(id)) {
       await wipeTeamCase(id);

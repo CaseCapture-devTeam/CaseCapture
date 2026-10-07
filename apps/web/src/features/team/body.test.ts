@@ -4,6 +4,7 @@ import { addStepPhoto, cycleMark, setOwner, writeJourney } from '@/features/case
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { bodyHash, caseFromBody, opaquePhotoId, parseSharedBody, specialtyOf, toSharedBody, type BodyPhotoInput } from './body';
 
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- a test reads and breaks a body by hand
 const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
 const BLOB = (n: number) => `BLOBBLOBBLOBBLO${n}`;
 const THUMB = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ';
@@ -61,7 +62,7 @@ function fullCase(): { c: CaseRecord; photos: BodyPhotoInput[]; markers: string[
 
 const keysOf = (v: unknown, out = new Set<string>()): Set<string> => {
   if (Array.isArray(v)) v.forEach((x) => keysOf(x, out));
-  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) (out.add(k), keysOf(x, out));
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { out.add(k); keysOf(x, out); };
   return out;
 };
 
@@ -172,14 +173,14 @@ describe('parseSharedBody (the untrusted reader)', () => {
   });
 
   it('hides the identity fields when the body says the patient is hidden, whatever it holds', () => {
-    const raw = JSON.parse(JSON.stringify(make())) as Record<string, any>;
+    const raw = JSON.parse(JSON.stringify(make())) as Record<string, Any>;
     raw.showPatient = false;
     const back = parseSharedBody(raw)!;
     expect(Object.keys(back.content.patient).sort()).toEqual(['cc', 'gender']);
   });
 
   it('clamps long texts and long lists, drops bad pictures, and forces the preview to a plain image data URL', () => {
-    const raw = JSON.parse(JSON.stringify(make())) as Record<string, any>;
+    const raw = JSON.parse(JSON.stringify(make())) as Record<string, Any>;
     raw.content.casetype = 'x'.repeat(5000);
     raw.content.findings = Array.from({ length: 500 }, (_, i) => ({ text: `f${i}`, flag: false }));
     raw.content.steps['0'] = Array.from({ length: 500 }, (_, i) => ({ text: `s${i}`, hl: false }));
@@ -205,7 +206,7 @@ describe('parseSharedBody (the untrusted reader)', () => {
   });
 
   it('drops links to pictures that are not in the manifest, and never trusts a notified-at moment', () => {
-    const raw = JSON.parse(JSON.stringify(make())) as Record<string, any>;
+    const raw = JSON.parse(JSON.stringify(make())) as Record<string, Any>;
     raw.content.heroId = 'ghost';
     raw.content.beforeIds = ['ghost', raw.photos[0].id];
     raw.content.journey.photos = { 'p:0|x': [{ id: 'ghost', r: 'b' }] };
@@ -218,7 +219,7 @@ describe('parseSharedBody (the untrusted reader)', () => {
   });
 
   it('keeps widget ids only from a specialty snapshot, drops widget data that is not an object, and never marks the snapshot built-in', () => {
-    const raw = JSON.parse(JSON.stringify(make())) as Record<string, any>;
+    const raw = JSON.parse(JSON.stringify(make())) as Record<string, Any>;
     raw.specialty.widgets = ['teeth', '../../etc', { a: 1 }];
     raw.specialty.builtIn = true;
     raw.specialty.clinical = { evil: true };

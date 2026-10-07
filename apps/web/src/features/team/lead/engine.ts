@@ -15,8 +15,8 @@ import { importTeamKey } from '../keys';
 import { flushOutbox } from '../outbox';
 import { pullCase, rosterView, type StampedRow } from '../pull';
 import { applyEntries, type PhotoImport } from './apply';
-import { commitTeam, currentCase, isQuiet, mutateCaseQuietly } from './commit';
-import { candidateBody, planPhotos, publishBody, type PublishDeps } from './publish';
+import { commitTeam, commitTeamQuiet, currentCase, isQuiet, mutateCaseQuietly } from './commit';
+import { candidateBody, planPhotos, publishBody, realImageTools, type ImageTools, type PublishDeps } from './publish';
 
 /**
  * The lead's engine: keeps the shared copy of every case the dentist shares in step with the REAL case, and the real case in step with what colleagues
@@ -53,9 +53,17 @@ export const resetTeamSync = (): void => useTeamSync.setState({ cases: {} });
 
 export interface EngineDeps extends PublishDeps {
   /** Bring a colleague's picture into the lead's case (default: download, open, shrink, save). Throws when it cannot (the pass then stops before it). */
-  importPhoto?: (c: CaseRecord, imp: PhotoImport, io: { api: TeamApi; teamCaseId: string; key: CryptoKey }) => Promise<void>;
+  importPhoto?: (c: CaseRecord, imp: PhotoImport, io: PhotoImportIo) => Promise<void>;
   /** Local photo ids the dentist deleted for good. */
   tombstones?: () => Promise<Set<string>>;
+}
+
+/** What bringing a colleague's picture in needs: the server, the case and its key, and the picture work (a test stands in for the canvas). */
+export interface PhotoImportIo {
+  api: TeamApi;
+  teamCaseId: string;
+  key: CryptoKey;
+  images?: Pick<ImageTools, 'shrink'>;
 }
 
 export const defaultDeps = (): EngineDeps => ({ api: teamApi, now: () => Date.now() });
@@ -66,13 +74,12 @@ async function localTombstones(): Promise<Set<string>> {
 }
 
 /** Download, open and keep one colleague's picture as a photo of the case (a JPEG, always: whatever the shared copy says it is). */
-export async function importPhotoReal(c: CaseRecord, imp: PhotoImport, io: { api: TeamApi; teamCaseId: string; key: CryptoKey }): Promise<void> {
+export async function importPhotoReal(c: CaseRecord, imp: PhotoImport, io: PhotoImportIo): Promise<void> {
   if (await db.photos.get(imp.localId)) return;
   const sealed = await io.api.getBlob(io.teamCaseId, imp.blobId);
   const bytes = await openBytes(sealed, io.key);
   const blob = new Blob([bytes as BlobPart], { type: 'image/jpeg' });
-  const { shrinkImage } = await import('@/features/photos/shrink');
-  const small = await shrinkImage(blob, 480, 0.8, 'image/jpeg');
+  const small = await (io.images ?? realImageTools).shrink(blob, 480, 0.8);
   if (!small) throw new Error('team_photo_unreadable');
   const now = Date.now();
   const count = await db.photos.where('caseId').equals(c.id).count();
@@ -175,7 +182,7 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
   const importer = deps.importPhoto ?? importPhotoReal;
   for (const imp of [...dry.imports].sort((a, b) => a.seq - b.seq)) {
     try {
-      await importer(c0, imp, { api: deps.api, teamCaseId: teamId, key: cryptoKey });
+      await importer(c0, imp, { api: deps.api, teamCaseId: teamId, key: cryptoKey, ...(deps.images ? { images: deps.images } : {}) });
       have.add(imp.localId);
     } catch {
       // Not yet (offline, a picture that does not read): everything before it is absorbed now, it and what follows wait for the next pass.
@@ -184,18 +191,22 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
     }
   }
   if (dry.imports.length && useEditor.getState().c?.id === caseId) await useEditor.getState().refreshPhotos();
-  let appliedSeq = floor;
+  const upTo = until !== undefined ? { until } : {};
+  const imported = dry.imports.filter((i) => have.has(i.localId)).length;
+  const settled = applyEntries(c0, sp, pulled.rows, floor, { ...ctx, have, ...upTo }, roster.events);
+  const appliedSeq = Math.max(floor, settled.appliedSeq);
   let applied = false;
-  if (dry.changed || Math.max(dry.appliedSeq, floor) > c0.team.appliedSeq || dry.imports.length) {
+  if (settled.changed || imported > 0) {
+    // The case changes (a tick, an accepted suggestion, a picture): through the editor or the saved case, as a change of the case (it reaches the backup).
     await mutateCaseQuietly(caseId, (d) => {
-      const r = applyEntries(d, sp, pulled.rows, floor, { ...ctx, have, ...(until !== undefined ? { until } : {}) }, roster.events);
-      appliedSeq = Math.max(floor, r.appliedSeq);
-      if (r.changed) {
-        Object.assign(d, r.c);
-        applied = true;
-      }
+      const r = applyEntries(d, sp, pulled.rows, floor, { ...ctx, have, ...upTo }, roster.events);
+      if (r.changed) Object.assign(d, r.c);
       if (d.team) d.team = { ...d.team, appliedSeq: Math.max(d.team.appliedSeq, appliedSeq) };
     });
+    applied = true;
+  } else if (appliedSeq > c0.team.appliedSeq) {
+    // Only the position moved (everything below it was absorbed elsewhere, or none of it changes the case): not a change of the case.
+    await commitTeamQuiet(caseId, { ...c0.team, appliedSeq });
   }
 
   const c1 = (await currentCase(caseId)) ?? c0;
@@ -212,10 +223,14 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
   const candidate = candidateBody(c1, sp, team1, plan, foldedSeq);
   const publishedFolded = publishedBody?.foldedSeq ?? 0;
   const foldsSomething = pulled.rows.some((r) => (r.kind === 'step' || r.kind === 'photo') && r.seq > publishedFolded && r.seq <= foldedSeq);
-  const unchanged = pulled.dto.bodyRev >= 1 && plan.upload.length === 0 && bodyHash(candidate) === team1.hash && !foldsSomething;
+  const candidateHash = bodyHash(candidate);
+  // The shared copy on the server already says exactly this (another device of the lead published it): nothing to publish, and this device learns its fingerprint.
+  const sameAsRemote = !!remote && plan.upload.length === 0 && bodyHash(remote) === candidateHash && !foldsSomething;
+  const unchanged = pulled.dto.bodyRev >= 1 && plan.upload.length === 0 && (candidateHash === team1.hash || sameAsRemote) && !foldsSomething;
   const keepRow = async (rev: number, body: SharedBody | null) =>
     putCaseRow({ ...(row ?? { id: teamId }), id: teamId, role: 'lead', roster: pulled.roster, entries: pulled.rows, lastSeq: pulled.lastSeq, bodyRev: rev, ...(body ? { body } : {}), fetchedAt: now });
   if (unchanged) {
+    if (team1.hash !== candidateHash) await commitTeamQuiet(caseId, { ...team1, hash: candidateHash, appliedSeq: Math.max(team1.appliedSeq, foldedSeq) });
     await keepRow(pulled.dto.bodyRev, publishedBody);
     return done('idle', { applied });
   }
@@ -231,7 +246,7 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
     const keep = new Set(pulled.rows.filter((r) => r.kind === 'photo' && r.seq > foldedSeq && r.entry.type === 'photo_added').map((r) => (r.entry.type === 'photo_added' ? r.entry.blobId : '')));
     const out = await publishBody(deps, { c: c1, sp, team: team1, cryptoKey, rev: pulled.dto.bodyRev, foldedSeq, lastManifest, blobs, keep, photos, teamCaseId: teamId });
     const latest = (await currentCase(caseId))?.team;
-    if (latest) await commitTeam(caseId, { ...latest, hash: out.hash, publishedAt: deps.now(), appliedSeq: Math.max(latest.appliedSeq, foldedSeq) });
+    if (latest) await commitTeamQuiet(caseId, { ...latest, hash: out.hash, publishedAt: deps.now(), appliedSeq: Math.max(latest.appliedSeq, foldedSeq) });
     await keepRow(out.rev, out.body);
     nudgeTeam();
     return done('idle', { applied, published: true });
@@ -275,7 +290,7 @@ export function syncCase(caseId: string, deps: EngineDeps = defaultDeps()): Prom
         try {
           return await pass(caseId, deps, 0);
         } catch (e) {
-          console.warn('Shared case: a pass failed', e instanceof Error ? e.message : 'unknown');
+          console.warn('Shared case: a pass failed', e instanceof Error ? e.message : 'unknown'); if (process.env.TEAM_DEBUG) console.warn(e);
           setSync(caseId, 'error', isApiError(e) ? e.code : 'failed');
           return done('error');
         }
@@ -301,6 +316,11 @@ export function syncCase(caseId: string, deps: EngineDeps = defaultDeps()): Prom
   });
   running.set(caseId, job);
   return job;
+}
+
+/** Resolves when no pass is running (tests, and anything that must not start while the engine works on the case). */
+export async function whenEngineIdle(): Promise<void> {
+  while (running.size) await Promise.allSettled([...running.values()]);
 }
 
 /** "Update now" and the invite dialog: one pass for this case. */
@@ -371,9 +391,21 @@ export function startTeamEngine(userId: string, deps: EngineDeps = defaultDeps()
     }, delay);
   });
 
+  // The owner's switch (and the licence card) may arrive after the app started: the first pass then happens when the feature turns on.
+  let wasOn = teamsEnabled();
+  const recheck = () => {
+    const on = teamsEnabled();
+    if (on && !wasOn) void runAll();
+    wasOn = on;
+  };
+  const unsubSession = useSession.subscribe(recheck);
+  const unsubConfig = useAppConfig.subscribe(recheck);
+
   const stop = () => {
     if (timer) clearTimeout(timer);
     unsubscribe();
+    unsubSession();
+    unsubConfig();
     if (typeof window !== 'undefined') window.removeEventListener('online', onOnline);
     if (active?.deps === deps) active = null;
     stopRef = null;

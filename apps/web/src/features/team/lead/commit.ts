@@ -1,4 +1,5 @@
 import { useEditor } from '@/app/stores';
+import { db } from '@/storage/db';
 import type { CaseRecord, CaseTeam, CaseTeamCharge } from '@/domain/types';
 import { getCase, saveCase } from '@/features/cases/repo';
 
@@ -47,6 +48,19 @@ export function commitTeam(caseId: string, team: CaseTeam | undefined): Promise<
     if (team) row.team = team;
     else delete row.team;
     await saveCase(row);
+  });
+}
+
+/**
+ * Keep the engine's own bookkeeping on the case (`hash`, `publishedAt`, `appliedSeq`) WITHOUT touching the case's `updatedAt`: it is not a change of the
+ * case, and a second lead device decides who holds the newer case by that time (a pass that only moved its position must not look like an edit).
+ * Never used for the key: a NEW `team` goes through `commitTeam`, which stamps the case so it reaches the dentist's backup.
+ */
+export function commitTeamQuiet(caseId: string, team: CaseTeam): Promise<void> {
+  return runQuietly(async () => {
+    const editor = useEditor.getState();
+    if (editor.c?.id === caseId) useEditor.setState({ c: { ...editor.c, team } });
+    await db.cases.update(caseId, { team });
   });
 }
 

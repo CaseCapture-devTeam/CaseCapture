@@ -394,6 +394,8 @@ export class FakeTeamServer {
       const dup = this.entries.find((e) => e.caseId === id && e.id === body.id);
       if (dup) return { seq: dup.seq, duplicate: true as const };
       if (c.entryCount >= TEAM_ENTRIES_MAX || this.entries.filter((e) => e.caseId === id && e.authorId === u && e.createdAt > this.clock - DAY).length >= TEAM_ENTRIES_PER_DAY) throw err(429, TEAM_ERROR.entryLimit);
+      // Every write has its own moment (the real clock moves between two requests), so entries keep their order.
+      this.clock += 1;
       const e: EntryRow = { seq: ++this.seq, caseId: id, id: body.id, authorId: u, kind: body.kind, data: body.data, createdAt: this.clock };
       this.entries.push(e);
       c.entryCount += 1;

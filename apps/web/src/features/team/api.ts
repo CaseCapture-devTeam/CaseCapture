@@ -176,5 +176,5 @@ export const teamApi: TeamApi = {
 export const isGone = (e: unknown): boolean => isApiError(e) && e.status === 404 && (e.code === TEAM_ERROR.caseGone || e.code === TEAM_ERROR.inviteGone);
 
 /** The network could not be reached (or the server is down): the work waits for a better moment. */
-export const isOffline = (e: unknown): boolean => !isApiError(e) || e.status === 0 || e.code === 'offline' || e.status >= 500;
+export const isOffline = (e: unknown): boolean => isApiError(e) && (e.status === 0 || e.code === 'offline' || e.status >= 500);
 

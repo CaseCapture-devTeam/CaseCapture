@@ -20,6 +20,11 @@ export function TeamInviteAccept() {
   const loc = useLocation();
   const { t } = useTranslation();
   const accepting = useRef(false);
+  // The effects below depend on the person who is signed in, not on these (a new `t` or `nav` must never start another attempt).
+  const tRef = useRef(t);
+  tRef.current = t;
+  const navRef = useRef(nav);
+  navRef.current = nav;
 
   // 1. The invitation from the stash. Tried at sign-in, and again when another tab (the e-mail verification) wrote the stash.
   useEffect(() => {
@@ -30,10 +35,10 @@ export function TeamInviteAccept() {
       void import('./acceptCore')
         .then(async ({ acceptStashedInvite }) => {
           const out = await acceptStashedInvite();
-          if (out.kind === 'joined') nav(sharedCaseRoute(out.teamCaseId), { replace: true });
-          else if (out.kind === 'failed') toast(t(`team.accept.${out.why}`), { tone: 'error' });
+          if (out.kind === 'joined') navRef.current(sharedCaseRoute(out.teamCaseId), { replace: true });
+          else if (out.kind === 'failed') toast(tRef.current(`team.accept.${out.why}`), { tone: 'error' });
         })
-        .catch(() => toast(t('team.accept.error'), { tone: 'error' }))
+        .catch(() => toast(tRef.current('team.accept.error'), { tone: 'error' }))
         .finally(() => {
           accepting.current = false;
         });
@@ -44,7 +49,7 @@ export function TeamInviteAccept() {
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [signedIn, userId, nav, t]);
+  }, [signedIn, userId]);
 
   // 2. An unlock link: the key is read from the fragment, stored, and the fragment is removed.
   useEffect(() => {
@@ -53,8 +58,8 @@ export function TeamInviteAccept() {
       .then(async ({ unlockFromFragment }) => {
         if (await unlockFromFragment()) (await import('../cache')).nudgeTeam();
       })
-      .catch(() => toast(t('team.accept.error'), { tone: 'error' }));
-  }, [signedIn, loc.pathname, loc.hash, t]);
+      .catch(() => toast(tRef.current('team.accept.error'), { tone: 'error' }));
+  }, [signedIn, loc.pathname, loc.hash]);
 
   return null;
 }

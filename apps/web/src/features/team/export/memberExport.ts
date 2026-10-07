@@ -164,7 +164,7 @@ export async function exportSharedCase(teamCaseId: string, formats: readonly Out
         journey: features.journey,
         brand: licence?.features?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
         watermark: licence?.features?.watermark ? watermarkFor(doc, c.output.lang) : null,
-        madeWith: madeWithEnabled(licence, settings.showMadeWith) ? madeWith(c.output.lang) : null,
+        madeWith: madeWithEnabled(licence, settings.showMadeWith) ? madeWith(c.output.lang, typeof location === 'undefined' ? '' : location.origin) : null,
         stories: c.output.style === 'social',
         onStep: opts.onStep,
       });
