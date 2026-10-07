@@ -62,6 +62,8 @@ export const TEAM_ENTRIES_PAGE = 300;
 export const TEAM_MEMBERS_MAX = 20;
 export const TEAM_CASES_LIVE_MAX = 200;
 export const TEAM_CONTRIBUTOR_BLOBS_PER_DAY = 10;
+/** The most invite links one case may have alive at the same time (not revoked and not expired); a lead who reaches it revokes one (429 `team_invite_limit`, a code local to the API). */
+export const TEAM_INVITES_LIVE_MAX = 50;
 /** The most ids one "delete blobs" call names. */
 export const TEAM_BLOB_DELETE_MAX = 40;
 

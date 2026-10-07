@@ -11,6 +11,7 @@ import { createPasswordReset } from './passwordResets.js';
 import { linkEmail } from './mailer.js';
 import { countSignedInDevices, revokeAllStmt } from './sessions.js';
 import { getCurrentSubscription, getQueuedSubscriptions, planCasesStartedBefore, readSubscriptionsFingerprint, settleAndFingerprint, subscriptionsFingerprintSql } from './subscriptions.js';
+import { TEAM_TRASH_DRAIN_CRON, drainTeamTrash, queueCaseKeysStmt } from './teamCases.js';
 import type { Actor } from './team.js';
 
 type UserRow = typeof users.$inferSelect;
@@ -372,6 +373,12 @@ export async function deleteUserAccount(deps: Pick<AppDeps, 'db' | 'storage'>, c
     const done = await runAtomic(db, [
       userIs(db, target, target.status),
       ...(isOwner ? [anotherOwnerRemains(db, target.id)] : []),
+      // Team cases: the cases this account LEADS go with it (the row cascade), and their files have no expiry, so every key is queued FIRST, in this same
+      // batch. Photos this account added to somebody else's case stay (their `added_by` becomes empty); the entries they wrote go with the account, so the
+      // count of every case they wrote to is recomputed and the pulse of its people moves.
+      queueCaseKeysStmt(db, sql`c.lead_id = ${userId}`, ctx.now),
+      db.run(sql`update team_cases set entry_count = (select count(*) from team_entries te where te.team_case_id = team_cases.id and te.author_id <> ${userId}), changed_at = ${ctx.now}
+        where lead_id <> ${userId} and id in (select team_case_id from team_entries where author_id = ${userId})`),
       auditStmt(db, ctx, 'user.delete', { type: 'user', id: userId }, { emailHash: emailHash(target.email), role: target.role, status: target.status }, null),
       db.delete(users).where(eq(users.id, userId)),
     ]);
@@ -379,4 +386,6 @@ export async function deleteUserAccount(deps: Pick<AppDeps, 'db' | 'storage'>, c
   });
   // The rows are gone; now remove the receipt files. A leftover file is harmless, so failures are only logged.
   for (const key of keys) await storage.delete(key).catch((err) => console.error('Could not delete a file of a deleted account', err));
+  // The files of the team cases this account led were queued in the batch above: remove a bounded number now (the rest go with later list calls and the cron).
+  await drainTeamTrash({ db, storage }, TEAM_TRASH_DRAIN_CRON, ctx.now);
 }
