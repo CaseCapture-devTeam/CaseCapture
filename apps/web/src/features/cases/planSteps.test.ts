@@ -6,8 +6,10 @@ import { PLAN_ITEM_IDS, applyPlanItem, parseToothPlan, type ToothPlanData } from
 import { addStage, cycleMark, deriveJourney, journeyForCopy, markKey, restoreStage, removeStage, setAddedSteps, setStepPhotos, setStepTeeth, stepTeethOf, writeJourney } from './journey';
 import {
   ROOT_PHASE,
+  ROOT_SPECIALTIES,
   applyPlanStep,
   dismissPlanStep,
+  matchStage,
   planStepItems,
   planStepSuggestions,
   removePlanStep,
@@ -131,12 +133,119 @@ describe('the phase table', () => {
   });
   it('uses added stages only when no phase is left', () => {
     let j: CaseJourney = addStage(undefined, BUILT_IN_SPECIALTIES.implant!, { newId: () => 'a1' });
-    const c = caseOf(plan([['crown', ['16']]]), { journey: j });
+    const c = caseOf(plan([['whitening', ['16']]]), { journey: j });
     expect(planStepSuggestions(c, sp, tree, 'en').map((x) => x.stageId)).toEqual(['p:2']);
     const noPhases = { steps: [] as never[] };
     expect(planStepSuggestions(c, noPhases as unknown as typeof sp, tree, 'en').map((x) => x.stageId)).toEqual(['x:a1']);
     j = removeStage(undefined, 'x:a1');
     expect(planStepSuggestions({ ...c, journey: j }, noPhases as unknown as typeof sp, tree, 'en')).toEqual([]); // no stage at all: nowhere to put it
+  });
+});
+
+describe('which stage: smart match', () => {
+  const spec = (id: string) => BUILT_IN_SPECIALTIES[id]!;
+  const caseIn = (specialty: string, items: Array<[string, string[]]>, over: Partial<CaseRecord> = {}) => caseOf(plan(items), { specialty, ...over });
+  const stageOf = (c: CaseRecord, optionId: string, lang: 'en' | 'ar' = 'en', s: { steps: unknown[] } = spec(c.specialty)) => {
+    const x = planStepSuggestions(c, s as typeof sp, tree, lang).find((i) => i.optionId === optionId)!;
+    return [x.stageId, x.sure] as const;
+  };
+
+  it('has a specialty list for every built-in root but "other"', () => {
+    expect(Object.keys(ROOT_SPECIALTIES).sort()).toEqual(PLAN_ITEM_IDS.filter((i) => i !== 'other').sort());
+    expect(ROOT_SPECIALTIES.rct).toEqual(['endo']);
+    expect(ROOT_SPECIALTIES.pulpotomy).toEqual(['pedo', 'endo']);
+    expect(ROOT_SPECIALTIES.observe).toEqual([]);
+  });
+
+  it('sends a root canal to the Endo stage added to a cosmetic case, and scaling to the added Perio stage', () => {
+    let j: CaseJourney = addStage(undefined, spec('endo'), { newId: () => 'e1' });
+    j = addStage(j, spec('perio'), { newId: () => 'p1' });
+    const c = caseIn('cosmetic', [['rct', ['36']], ['scaling', ['11']]], { journey: j });
+    expect(stageOf(c, 'rct')).toEqual(['x:e1', true]);
+    expect(stageOf(c, 'scaling')).toEqual(['x:p1', true]);
+    // a sealant has no stage of its own here and no word matches: a guess by position
+    expect(stageOf(caseIn('cosmetic', [['sealant', ['16']]], { journey: j }), 'sealant')).toEqual(['p:1', false]);
+  });
+
+  it('reports the title of the stage it chose', () => {
+    const j = addStage(undefined, spec('endo'), { newId: () => 'e1' });
+    const items = planStepItems(caseIn('cosmetic', [['rct', ['36']]], { journey: j }), spec('cosmetic'), tree, 'en');
+    expect(items.map((x) => [x.stageId, x.stageTitle, x.sure])).toEqual([['x:e1', 'Endodontics', true]]);
+  });
+
+  it("matches by words among the case's own phases: crowns go to the phase that lists crowns", () => {
+    const c = caseIn('fullrehab', [['crown', ['16']], ['rct', ['36']], ['extraction', ['18']], ['scaling', ['11']], ['implant', ['46']]]);
+    expect(stageOf(c, 'crown')).toEqual(['p:4', true]); // "Definitive crowns and bridges" (a plural still matches)
+    expect(stageOf(c, 'rct')).toEqual(['p:1', true]); // "Root canal treatment"
+    expect(stageOf(c, 'extraction')).toEqual(['p:0', true]); // "Extraction of hopeless teeth"
+    expect(stageOf(c, 'scaling')).toEqual(['p:0', true]); // "Scaling and root planing"
+    expect(stageOf(c, 'implant')).toEqual(['p:2', true]); // "Surgery & implants"
+  });
+
+  it('a prostho case: no phase names a crown, so the position among its own phases decides, and it is sure', () => {
+    const c = caseIn('prostho', [['crown', ['16']]]);
+    expect(stageOf(c, 'crown')).toEqual(['p:2', true]);
+  });
+
+  it('counts the words of the whole option: "Crown · zirconia" still finds "crown"', () => {
+    const c = caseIn('fullrehab', [['crown.zirconia', ['16']]]);
+    expect(stageOf(c, 'crown.zirconia')).toEqual(['p:4', true]);
+  });
+
+  it('skips a stage that is done', () => {
+    const steps = { '2': [tag('Final cementation')] };
+    const done = { ...caseIn('prostho', [['crown', ['16']]], { steps }), journey: cycleMark(undefined, 'p:2', 'Final cementation', 1) };
+    const [id, sure] = stageOf(done, 'crown');
+    expect(id).not.toBe('p:2');
+    expect(sure).toBe(true);
+    // a done Endo stage is no candidate: the root canal falls back to a guess in the cosmetic phases
+    let j: CaseJourney = addStage(undefined, spec('endo'), { newId: () => 'e1' });
+    j = setAddedSteps(j, 'x:e1', [tag('Access cavity')]);
+    j = cycleMark(j, 'x:e1', 'Access cavity', 1);
+    expect(stageOf(caseIn('cosmetic', [['rct', ['36']]], { journey: j }), 'rct')).toEqual(['p:0', false]);
+  });
+
+  it('never offers a stage the dentist removed', () => {
+    let j: CaseJourney = addStage(undefined, spec('endo'), { newId: () => 'e1' });
+    j = removeStage(j, 'x:e1');
+    expect(stageOf(caseIn('cosmetic', [['rct', ['36']]], { journey: j }), 'rct')).toEqual(['p:0', false]);
+  });
+
+  it('is not sure when nothing fits: the position rule, marked unsure', () => {
+    const c = caseIn('ortho', [['crown.zirconia', ['16']], ['restoration', ['36']]]);
+    expect(stageOf(c, 'crown.zirconia')).toEqual(['p:2', false]);
+    expect(stageOf(c, 'restoration')).toEqual(['p:1', false]);
+  });
+
+  it('matches words anywhere when no stage has the specialty: "Extractions" in an ortho case', () => {
+    expect(stageOf(caseIn('ortho', [['extraction', ['18']]]), 'extraction')).toEqual(['p:0', true]);
+  });
+
+  it("an option of the dentist's own matches by its words, in either language, or is unsure", () => {
+    const own = { formatVersion: 1, teeth: { 16: { plan: ['custom1'] } }, labels: { custom1: { en: 'Night guard', ar: 'إزالة الجير' } } };
+    const c = () => caseOf(own as unknown as ToothPlanData, { specialty: 'x' });
+    const mine = { steps: [{ label: 'Prepare', presets: ['Records'] }, { label: 'Fit', presets: ['Night guards delivery', 'Check'] }] };
+    expect(stageOf(c(), 'custom1', 'en', mine)).toEqual(['p:1', true]);
+    // the Arabic name is read too: alef forms and ta marbuta are normalised (إزالة = ازاله)
+    const arabic = { steps: [{ label: 'تحضير', presets: [] }, { label: 'جلسة', presets: ['ازاله جير', 'مراجعة'] }] };
+    expect(stageOf(c(), 'custom1', 'ar', arabic)).toEqual(['p:1', true]);
+    // no word in common: the stage in progress, unsure
+    expect(stageOf(c(), 'custom1', 'en', spOf(3))).toEqual(['p:0', false]);
+  });
+
+  it('matches only name words of 3 letters or more', () => {
+    const own = { formatVersion: 1, teeth: { 16: { plan: ['custom1'] } }, labels: { custom1: { en: 'Re', ar: 'Re' } } };
+    const sp2 = { steps: [{ label: 'One', presets: [] }, { label: 'Two', presets: ['Review'] }] };
+    expect(stageOf(caseOf(own as unknown as ToothPlanData), 'custom1', 'en', sp2)).toEqual(['p:0', false]);
+  });
+
+  it('matchStage on its own: the best word score wins; on a tie the position rule if it is among them, else the earliest open stage', () => {
+    const view = deriveJourney(caseOf(undefined, { specialty: 'prostho' }), spec('prostho'));
+    const presets = (s: { id: string }) => (s.id === 'p:1' ? ['Provisional crown'] : s.id === 'p:2' ? ['Provisional crown', 'Final crown'] : []);
+    expect(matchStage(view.stages, 'crown', ['Crown', 'Final'], presets)!.stage.id).toBe('p:2');
+    expect(matchStage(view.stages, 'crown', ['Provisional'], presets)!.stage.id).toBe('p:2'); // tied with p:1; a crown belongs at the end
+    expect(matchStage(view.stages, 'scaling', ['Provisional'], presets)!.stage.id).toBe('p:1'); // tied; scaling belongs at the start, which is not among them
+    expect(matchStage([], 'crown', ['Crown'], () => [])).toBeUndefined();
   });
 });
 

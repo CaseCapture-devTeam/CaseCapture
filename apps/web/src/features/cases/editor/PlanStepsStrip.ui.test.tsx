@@ -73,7 +73,7 @@ const settle = (ms = 40) => act(async () => void (await new Promise((r) => setTi
 const store = () => useEditor.getState().c!;
 const strip = () => host!.querySelector<HTMLElement>('[data-plan-steps]');
 const chip = (optionId: string) => host!.querySelector<HTMLElement>(`[data-plan-step="${optionId}"]`)!;
-const mainBtn = (optionId: string) => chip(optionId).querySelector<HTMLButtonElement>('button[aria-pressed]')!;
+const mainBtn = (optionId: string) => chip(optionId).querySelector<HTMLButtonElement>('button[data-plan-step-main]')!;
 const byLabel = (root: ParentNode, re: RegExp) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => re.test(b.getAttribute('aria-label') ?? ''))!;
 const tap = (b: Element | undefined | null) => act(async () => void (b as HTMLElement).click());
 const toasts = () => [...document.querySelectorAll('[role="status"]')].map((x) => x.textContent ?? '');
@@ -107,7 +107,8 @@ describe('PlanStepsStrip: showing', () => {
     expect(chip('extraction').textContent).toContain('Extraction · 18, 28');
     expect(chip('extraction').textContent).toContain('→ Initial');
     expect(chip('crown.zirconia').textContent).toContain('Crown · zirconia · 16, 26');
-    expect(chip('crown.zirconia').textContent).toContain('→ Finishing');
+    // nothing in an orthodontic case names a crown for sure: the chip asks
+    expect(chip('crown.zirconia').textContent).toContain('→ Choose a stage');
   });
 
   it('gives every control a clear name and keeps the three buttons of a chip separately focusable', async () => {
@@ -120,20 +121,40 @@ describe('PlanStepsStrip: showing', () => {
 });
 
 describe('PlanStepsStrip: adding', () => {
-  it('a tap adds the step to the suggested stage with its teeth, says so, and scrolls there', async () => {
+  it('a tap adds the step to the suggested stage with its teeth, says so, and does not move the page; Show does', async () => {
     await show(newCase(PLAN));
-    await tap(mainBtn('crown.zirconia'));
-    expect(store().steps['2']).toEqual([{ text: 'Crown · zirconia', hl: false }]);
-    expect(stepsOf('p:2')[0]).toMatchObject({ text: 'Crown · zirconia', teeth: ['16', '26'], status: 'planned' });
-    expect(toasts().some((x) => x.includes('Step added to Finishing') && x.includes('Undo'))).toBe(true);
-    expect(go).toHaveBeenCalledWith('p:2');
-    // the chip now looks added
-    expect(mainBtn('crown.zirconia').getAttribute('aria-pressed')).toBe('true');
-    expect(chip('crown.zirconia').textContent).toContain('Added · tap to remove');
-    expect(chip('crown.zirconia').querySelectorAll('button')).toHaveLength(1);
-    expect(byLabel(chip('crown.zirconia'), /^Remove Crown · zirconia, teeth 16, 26/)).toBeDefined();
+    await tap(mainBtn('extraction'));
+    expect(store().steps['0']).toEqual([{ text: 'Scaling', hl: false }, { text: 'Extraction', hl: false }]);
+    expect(stepsOf('p:0')[1]).toMatchObject({ text: 'Extraction', teeth: ['18', '28'], status: 'planned' });
+    expect(toasts().some((x) => x.includes('Step added to Initial') && x.includes('Undo'))).toBe(true);
+    expect(go).not.toHaveBeenCalled();
+    // the chip now looks added, says where, and has a Show link (the main button and Show are its only buttons)
+    expect(mainBtn('extraction').getAttribute('aria-pressed')).toBe('true');
+    expect(chip('extraction').textContent).toContain('Added → Initial');
+    expect(chip('extraction').querySelectorAll('button')).toHaveLength(2);
+    expect(byLabel(chip('extraction'), /^Remove Extraction, teeth 18, 28/)).toBeDefined();
+    await tap(byLabel(chip('extraction'), /^Show Initial$/));
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(go).toHaveBeenCalledWith('p:0');
     // it is ONE editor step
     expect(useEditor.getState().past).toHaveLength(1);
+  });
+
+  it('a chip that is not sure opens the stage menu on a tap and adds nothing until a stage is chosen', async () => {
+    await show(newCase(PLAN));
+    expect(chip('crown.zirconia').getAttribute('data-plan-step-sure')).toBe('false');
+    expect(mainBtn('crown.zirconia').getAttribute('aria-label')).toBe('Choose a stage for Crown · zirconia, teeth 16, 26');
+    await tap(mainBtn('crown.zirconia'));
+    await settle();
+    expect(menuItems().map((i) => i.textContent)).toEqual(['Initial', 'In progress', 'Finishing']);
+    expect(store().steps['2']).toBeUndefined();
+    expect(useEditor.getState().past).toHaveLength(0);
+    await tap(menuItems().find((i) => i.textContent === 'Finishing'));
+    await settle();
+    expect(store().steps['2']).toEqual([{ text: 'Crown · zirconia', hl: false }]);
+    expect(stepsOf('p:2')[0]!.teeth).toEqual(['16', '26']);
+    expect(go).not.toHaveBeenCalled();
+    expect(chip('crown.zirconia').textContent).toContain('Added → Finishing');
   });
 
   it('Undo in the toast takes the step back', async () => {
@@ -162,7 +183,7 @@ describe('PlanStepsStrip: adding', () => {
     expect(store().steps['1']).toEqual([{ text: 'Extraction', hl: false }]);
     expect(stepsOf('p:1')[0]!.teeth).toEqual(['18', '28']);
     expect(toasts().some((x) => x.includes('Step added to In progress'))).toBe(true);
-    expect(go).toHaveBeenCalledWith('p:1');
+    expect(go).not.toHaveBeenCalled();
   });
 
   it('a chip added once is not added twice, and a chip already in the stage is reused', async () => {
@@ -201,17 +222,17 @@ describe('PlanStepsStrip: removing an added step', () => {
 describe('PlanStepsStrip: dismissing', () => {
   it('× hides a suggestion, "Show 1 dismissed" lists it, a tap on it brings it back', async () => {
     await show(newCase(PLAN));
-    await tap(byLabel(chip('crown.zirconia'), /^Dismiss Crown/));
-    expect(host!.querySelector('[data-plan-step="crown.zirconia"]')).toBeNull();
-    expect(store().steps['2']).toBeUndefined();
+    await tap(byLabel(chip('extraction'), /^Dismiss Extraction/));
+    expect(host!.querySelector('[data-plan-step="extraction"]')).toBeNull();
+    expect(store().steps['0']).toEqual([{ text: 'Scaling', hl: false }]);
     const show1 = [...host!.querySelectorAll('button')].find((b) => /dismissed/.test(b.textContent ?? ''))!;
     expect(show1.textContent).toBe('Show 1 dismissed');
     await tap(show1);
-    expect(chip('crown.zirconia')).not.toBeNull();
-    expect(chip('crown.zirconia').textContent).toContain('Tap to bring back');
-    expect(chip('crown.zirconia').querySelectorAll('button')).toHaveLength(1);
-    await tap(mainBtn('crown.zirconia'));
-    expect(chip('crown.zirconia').querySelectorAll('button')).toHaveLength(3);
+    expect(chip('extraction')).not.toBeNull();
+    expect(chip('extraction').textContent).toContain('Tap to bring back');
+    expect(chip('extraction').querySelectorAll('button')).toHaveLength(1);
+    await tap(mainBtn('extraction'));
+    expect(chip('extraction').querySelectorAll('button')).toHaveLength(3);
     expect([...host!.querySelectorAll('button')].some((b) => /dismissed/.test(b.textContent ?? ''))).toBe(false);
   });
 
@@ -224,7 +245,8 @@ describe('PlanStepsStrip: dismissing', () => {
 });
 
 describe('PlanStepsStrip: Add all', () => {
-  const THREE: Array<[string, string[]]> = [['extraction', ['18']], ['restoration', ['36']], ['crown', ['16']]];
+  // all three have a sure stage in an orthodontic case: extraction and space maintainer by their words ("Extractions", "Space closure"), tooth movement by its specialty
+  const THREE: Array<[string, string[]]> = [['extraction', ['18']], ['orthoMove', ['11']], ['spaceMaintainer', ['36']]];
   const allBtn = () => host!.querySelector<HTMLButtonElement>('[data-plan-steps-all]');
 
   it('is offered from three suggestions on, not for two', async () => {
@@ -241,16 +263,15 @@ describe('PlanStepsStrip: Add all', () => {
     await show(newCase(THREE));
     await tap(allBtn());
     expect(store().steps['0'].map((x) => x.text)).toEqual(['Scaling', 'Extraction']);
-    expect(store().steps['1']).toEqual([{ text: 'Restoration', hl: false }]);
-    expect(store().steps['2']).toEqual([{ text: 'Crown', hl: false }]);
-    expect(stepsOf('p:2')[0]!.teeth).toEqual(['16']);
+    expect(store().steps['1']).toHaveLength(2);
+    expect(stepsOf('p:1').map((x) => x.teeth)).toEqual([['11'], ['36']]);
     expect(useEditor.getState().past).toHaveLength(1);
-    expect(toasts().filter((x) => x.includes('Steps added from your plan: 3'))).toHaveLength(1);
+    expect(toasts().filter((x) => x.includes('3 steps added'))).toHaveLength(1);
+    expect(go).not.toHaveBeenCalled();
     expect(allBtn()).toBeNull();
     const undo = lastUndo();
     await tap(undo);
     expect(store().steps['1']).toBeUndefined();
-    expect(store().steps['2']).toBeUndefined();
     expect(allBtn()!.textContent).toBe('Add all (3)');
   });
 
@@ -259,7 +280,8 @@ describe('PlanStepsStrip: Add all', () => {
     await tap(byLabel(chip('veneer'), /^Dismiss/));
     expect(allBtn()!.textContent).toBe('Add all (3)');
     await tap(allBtn());
-    expect(store().steps['2']!.map((x) => x.text)).toEqual(['Crown']);
+    expect(store().steps['2']).toBeUndefined();
+    expect(host!.querySelector('[data-plan-step="veneer"]')).toBeNull();
   });
 });
 
@@ -272,12 +294,14 @@ describe('PlanStepsStrip: Arabic', () => {
     expect(text).toContain('من خطتك');
     expect(text).toContain('ضغطة واحدة تضيف الخطوة مع أسنانها.');
     expect(text).toContain('تاج · زركون');
-    expect(text).toContain('أضف الكل (3)');
+    expect(text).toContain('أضف الكل (1)'); // only the sure one counts
+    expect(text).toContain('اختر المرحلة');
     expect(text).not.toMatch(/\{\{|journey\.|widgets\./);
     for (const b of strip()!.querySelectorAll('button')) expect(b.getAttribute('aria-label') ?? b.textContent ?? '').not.toMatch(/\{\{|journey\.planSteps|[A-Za-z]+\.[a-z]+\./);
     await tap(mainBtn('extraction'));
     expect(toasts().some((x) => x.includes('أُضيفت الخطوة إلى'))).toBe(true);
-    expect(chip('extraction').textContent).toContain('تمت الإضافة · اضغط للإزالة');
+    expect(chip('extraction').textContent).toContain('أُضيفت ←');
+    expect(go).not.toHaveBeenCalled();
     expect(document.body.textContent).not.toMatch(/\{\{/);
     await i18n.changeLanguage('en');
   });
