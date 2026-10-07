@@ -4,7 +4,7 @@ import { fixtureCase } from '@/features/export/preview/fixtures';
 import { addStepPhoto, cycleMark, setStepTeeth } from '@/features/cases/journey';
 import type { CaseRecord } from '@/domain/types';
 import { loadWordingOf } from './build';
-import { hashOfContent, pagePhotoIds, patientPageContent, previewLines, withPhotos, type ContentOptions } from './content';
+import { hashOfContent, pagePhotoIds, patientPageContent, previewLines, teethSummary, withPhotos, withoutTeeth, type ContentOptions } from './content';
 import type { PageWording } from './wording';
 
 let wording: PageWording | null = null;
@@ -60,8 +60,8 @@ describe('"Your teeth" content', () => {
       ['28', '28', 'Upper left third molar', 'now'],
     ]);
     expect(t.items[1]!.steps).toEqual([
-      { text: expect.stringMatching(/./), status: 'done' },
-      { text: expect.stringMatching(/./), status: 'next' },
+      { key: 's:p:0|extractions', text: expect.stringMatching(/./), status: 'done' },
+      { key: 's:p:1|space closure', text: expect.stringMatching(/./), status: 'next' },
     ]);
   });
 
@@ -156,5 +156,79 @@ describe('"Your teeth" content', () => {
     expect(hashOfContent(make(c))).toBe(a);
     c.journey = cycleMark(setStepTeeth(undefined, 'p:0', 'Extractions', ['16']), 'p:0', 'Extractions', 1);
     expect(hashOfContent(make(c))).not.toBe(a);
+  });
+
+  it('links each tooth step to the step of the page by its key, and leaves out a step the page does not show (a skipped one)', () => {
+    const c = ortho();
+    let j = setStepTeeth(undefined, 'p:0', 'Extractions', ['16', '26']);
+    j = setStepTeeth(j, 'p:0', 'Bond upper', ['16']);
+    j = setStepTeeth(j, 'p:1', 'Space closure', ['26']);
+    // "Extractions" is done, then skipped
+    c.journey = cycleMark(cycleMark(j, 'p:0', 'Extractions', 1), 'p:0', 'Extractions', 2);
+    const content = make(c);
+    const pageKeys = new Set(content.stages.flatMap((s) => s.steps.map((x) => x.key)));
+    expect(pageKeys.has('s:p:0|extractions')).toBe(false);
+    const toothSteps = content.teeth!.items.flatMap((t) => t.steps);
+    expect(toothSteps.length).toBeGreaterThan(0);
+    for (const st of toothSteps) {
+      expect(pageKeys.has(st.key), st.key).toBe(true);
+      const shown = content.stages.flatMap((s) => s.steps).find((x) => x.key === st.key)!;
+      expect(st).toEqual({ key: st.key, text: shown.text, status: shown.status });
+    }
+    expect(toothSteps.map((s) => s.key)).not.toContain('s:p:0|extractions');
+    expect(content.teeth!.items.map((t) => [t.fdi, t.steps.map((s) => s.key)])).toEqual([
+      ['16', ['s:p:0|bond upper']],
+      ['26', ['s:p:1|space closure']],
+    ]);
+    // the step itself carries no teeth: everything tooth-linked lives under content.teeth
+    for (const s of content.stages.flatMap((x) => x.steps)) expect('teeth' in s).toBe(false);
+  });
+
+  it('keeps the step keys when photos are cut, and when the numbering system changes only the label changes', () => {
+    const c = ortho();
+    c.widgets = { teeth: findingsChart({}, 'Universal') };
+    c.journey = setStepTeeth(undefined, 'p:0', 'Extractions', ['16']);
+    const content = make(c);
+    expect(withPhotos(content, new Set()).teeth!.items[0]!.steps).toEqual(content.teeth!.items[0]!.steps);
+    expect(content.teeth!.items[0]!.label).toBe('3');
+    expect(content.teeth!.items[0]!.steps[0]!.key).toBe('s:p:0|extractions');
+    c.widgets = { teeth: findingsChart({}, 'FDI') };
+    expect(make(c).teeth!.items[0]!.label).toBe('16');
+    expect(make(c).teeth!.items[0]!.steps).toEqual(content.teeth!.items[0]!.steps);
+  });
+
+  it('withoutTeeth is exactly a page built with the teeth switched off, fingerprint included', () => {
+    const c = ortho();
+    c.widgets = { teethPlan: planChart({ '16': ['crown'] }) };
+    c.journey = setStepTeeth(undefined, 'p:0', 'Extractions', ['16']);
+    const on = make(c);
+    expect(on.teeth).toBeDefined();
+    const off = make(c, { teeth: false });
+    expect(withoutTeeth(on)).toEqual(off);
+    expect('teeth' in withoutTeeth(on)).toBe(false);
+    expect(hashOfContent(withoutTeeth(on))).toBe(hashOfContent(off));
+    // the page with its teeth reads differently, and the same build twice gives one fingerprint
+    expect(hashOfContent(on)).not.toBe(hashOfContent(off));
+    expect(hashOfContent(make(c))).toBe(hashOfContent(on));
+    // a page with no teeth is returned as it is
+    expect(withoutTeeth(off)).toEqual(off);
+  });
+
+  it('counts the teeth by state and the steps left, from the content (so the counts are not in the fingerprint)', () => {
+    const c = ortho();
+    c.widgets = { teethPlan: planChart({ '47': ['crown'] }) };
+    // 16: its only step is done; 26: one step done, one to come (now); 47: planned only
+    c.journey = setStepTeeth(setStepTeeth(setStepTeeth(cycleMark(undefined, 'p:0', 'Extractions', 1), 'p:0', 'Extractions', ['16', '26']), 'p:0', 'Bond upper', ['26']), 'p:1', 'Space closure', ['26']);
+    const content = make(c);
+    expect(content.teeth!.items.map((t) => [t.fdi, t.state])).toEqual([['16', 'done'], ['26', 'now'], ['47', 'planned']]);
+    expect(teethSummary(content)).toEqual({ teeth: { done: 1, now: 1, planned: 1, total: 3 }, steps: { done: 1, left: 2, total: 3 } });
+    expect(JSON.stringify(content)).not.toContain('"left"');
+  });
+
+  it('counts zero teeth for a page without the teeth section, and still counts the steps', () => {
+    const content = make(ortho());
+    expect(content.teeth).toBeUndefined();
+    expect(teethSummary(content)).toEqual({ teeth: { done: 0, now: 0, planned: 0, total: 0 }, steps: { done: 0, left: 3, total: 3 } });
+    expect(teethSummary(withoutTeeth(content))).toEqual(teethSummary(content));
   });
 });

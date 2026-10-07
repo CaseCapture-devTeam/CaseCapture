@@ -60,11 +60,10 @@ const content: PageContent = {
   firstName: null,
   photos: [],
   found: [],
-  plan: [],
   teeth: {
     system: 'FDI',
     dentition: 'permanent',
-    items: [tooth('16', { state: 'done', plan: [line('k', 'Root canal treatment to save the tooth')], steps: [{ text: 'Root canal', status: 'done' }], photos: [{ id: 'p1', role: 'before' }, { id: 'p2', role: 'after' }] }), tooth('26', { state: 'now', name: 'Upper left first molar' })],
+    items: [tooth('16', { state: 'done', plan: [line('k', 'Root canal treatment to save the tooth')], steps: [{ key: 's', text: 'Root canal', status: 'done' }], photos: [{ id: 'p1', role: 'before' }, { id: 'p2', role: 'after' }] }), tooth('26', { state: 'now', name: 'Upper left first molar' })],
   },
   stages: [{ id: 'p:0', title: line('t', 'Treatment'), owner: null, state: 'current', steps: [{ ...line('s', 'Root canal'), status: 'done', photos: [{ id: 'p1', role: 'before' }, { id: 'p2', role: 'after' }] }] }],
   progress: { done: 1, total: 1, percent: 100 },

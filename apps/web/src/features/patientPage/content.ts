@@ -21,12 +21,12 @@ import { chipTwin, labelTwin, type PageWording } from './wording';
  * THE WORDS OF A LINE, in this order: the dentist's own wording for that line (`say[key]`), else the plain-language twin of the chip, else the chip
  * exactly as typed. LINE KEYS (how `say` is addressed; a chip's text goes through `currentChipText` + `wordingKey` first, so it is lower-case):
  *   found        `f:<chip>`                    a chip of the problem list
- *   plan group   `pg:<row label>`              the title of a plan row ("Appliance")
- *   plan value   `p:<row label>|<chip>`        one value of a plan row
  *   stage title  `t:<stage id>`                `p:<slot>` of a phase, `x:<id>` of an added stage
  *   step         `s:<stage id>|<chip>`         one step of a stage (the same chip in two stages is two lines)
  *   tooth found  `tooth:<fdi>:f:<option id>`   what was found on a tooth ("tooth:16:f:caries.deep")
  *   tooth plan   `tooth:<fdi>:p:<option id>`   what is planned for it ("tooth:16:p:crown.zirconia")
+ * The page no longer prints the whole-mouth plan rows (what is planned for a tooth lives in that tooth), so the keys that addressed them, `pg:…` and
+ * `p:<row label>|<chip>`, belong to no line any more: `withoutRetiredSay` drops them when the dentist's wording is saved.
  */
 
 export type PageLang = 'ar' | 'en';
@@ -41,12 +41,6 @@ export interface PageLine {
   source: LineSource;
   /** What the words would be without the dentist's edit (so "Reset" can show and restore it). */
   auto: string;
-}
-
-export interface PagePlanGroup {
-  key: string;
-  title: PageLine;
-  lines: PageLine[];
 }
 
 export interface PagePhoto {
@@ -72,8 +66,8 @@ export interface PageTooth {
   found: PageLine[];
   /** What is planned for it. */
   plan: PageLine[];
-  /** The steps of the journey about this tooth, in journey order, with the words the step has on the page. */
-  steps: Array<{ text: string; status: PageStepStatus }>;
+  /** The steps of the journey about this tooth, in journey order, with the words the step has on the page. `key` is the `key` of that step's `PageStep` (turn it around to tell which teeth a step is about). */
+  steps: Array<{ key: string; text: string; status: PageStepStatus }>;
   /** The ticked photos of those steps. */
   photos: PagePhoto[];
 }
@@ -111,7 +105,6 @@ export interface PageContent {
   /** The photos of the page's first block ("Your situation"): the ticked ones that no step of the page holds. */
   photos: PagePhoto[];
   found: PageLine[];
-  plan: PagePlanGroup[];
   stages: PageStage[];
   /** The "Your teeth" section: only the teeth a step or the plan chart is about. Absent when there are none (or the dentist switched it off). */
   teeth?: PageTeeth;
@@ -130,7 +123,7 @@ export interface ContentOptions {
   showName: boolean;
   /** The dentist's own wording, by line key. */
   say: Readonly<Record<string, string>>;
-  /** `false` = the dentist switched "Show the teeth chart" off. Anything else: the section shows whenever there are teeth to show. */
+  /** `false` = the dentist switched "Show the mouth map" off. Anything else: the section shows whenever there are teeth to show. */
   teeth?: false;
   /** `true` = each stage says who is doing it ("with Dr Sara"). Anything else: the page names no specialist (the stage's `owner` is null). */
   showSpecialists?: boolean;
@@ -166,6 +159,14 @@ export function cleanSay(text: string | undefined): string {
   return (text ?? '').replace(/\s+/g, ' ').trim().slice(0, SAY_MAX);
 }
 
+/** Wording keys that once addressed the plan rows (`pg:<row label>`, `p:<row label>|<chip>`); the page has no such lines now. Stage keys (`t:p:0`, `s:p:0|…`) do not start with these. */
+const RETIRED_SAY = /^(?:pg|p):/;
+
+/** The dentist's wording without the keys of lines that left the page for good (the old plan rows): they are not kept for ever, they go on the next save. */
+export function withoutRetiredSay(say: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(say).filter(([k]) => !RETIRED_SAY.test(k)));
+}
+
 /** The dentist's own words for a line, or '' when there are none. */
 const ownOf = (key: string, say: Readonly<Record<string, string>>): string => (Object.hasOwn(say, key) ? cleanSay(say[key]) : '');
 
@@ -184,11 +185,11 @@ const LATIN_LETTER = /[A-Za-z]/;
 const foreignToArabic = (text: string): boolean => LATIN_LETTER.test(text) && !ARABIC_LETTER.test(text);
 
 /**
- * A title that is not a chip (a plan row's label, a stage name): the dentist's own words, else the plain twin of the label, else the label as typed
+ * A title that is not a chip (a stage name): the dentist's own words, else the plain twin of the label, else the label as typed
  * (in Arabic when the app knows the name). `standIn` is what an ARABIC page shows when the label has no twin and is still in English letters (a label
  * of the dentist's own template): a neutral stand-in, null for "no title at all", or false to keep it as typed (words the dentist wrote for this very page). `lookUpTwin` false = the dentist's own typed name: no plain twin and no known-name translation either. An English page, and a label typed in Arabic, show it as typed.
  */
-function titleOf(key: string, typed: string, kind: 'stage' | 'planRow', specialtyId: string, lang: PageLang, wording: PageWording | null, say: Readonly<Record<string, string>>, standIn: string | null | false, lookUpTwin = true): PageLine {
+function titleOf(key: string, typed: string, kind: 'stage', specialtyId: string, lang: PageLang, wording: PageWording | null, say: Readonly<Record<string, string>>, standIn: string | null | false, lookUpTwin = true): PageLine {
   const twin = lookUpTwin ? labelTwin(wording, kind, typed, lang, specialtyId) : null;
   const own = ownOf(key, say);
   if (twin) return own ? { key, text: own, source: 'edited', auto: twin } : { key, text: twin, source: 'plain', auto: twin };
@@ -273,7 +274,7 @@ function teethOf(c: CaseRecord, view: ReturnType<typeof deriveJourney>, stages: 
   for (const t of tj.teeth) {
     const steps = t.steps.flatMap((st) => {
       const shown = pageSteps.get(`s:${st.stageId}|${st.stepKey}`);
-      return shown ? [{ text: shown.text, status: shown.status }] : [];
+      return shown ? [{ key: shown.key, text: shown.text, status: shown.status }] : [];
     });
     if (!steps.length && !t.plan.length) continue;
     const seen = new Set<string>();
@@ -318,27 +319,6 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
     }
   });
 
-  // The plan: the values of each row, grouped under the row's label.
-  const plan: PagePlanGroup[] = [];
-  const seenGroups = new Set<string>();
-  for (const row of c.plan ?? []) {
-    const values = (row.values ?? []).filter((v) => typeof v === 'string' && v.trim());
-    if (!values.length || !row.label?.trim()) continue;
-    const gkey = `pg:${norm(row.label)}`;
-    if (seenGroups.has(gkey)) continue;
-    seenGroups.add(gkey);
-    const seen = new Set<string>();
-    const lines: PageLine[] = [];
-    for (const v of values) {
-      const key = `p:${norm(row.label)}|${chipOf(v)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      lines.push(lineOf(key, v.trim(), c.specialty, lang, wording, say));
-    }
-    // A title that an Arabic reader cannot read and that has no twin is left out: the lines stand alone.
-    plan.push({ key: gkey, title: titleOf(gkey, row.label.trim(), 'planRow', c.specialty, lang, wording, say, null), lines });
-  }
-
   // The journey: what is done, what is now (the first planned step of the current stage) and what is next. A skipped step is simply not shown,
   // and no date of any past step is carried (the content has no field for one).
   const stages: PageStage[] = [];
@@ -380,7 +360,6 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
     firstName: opts.showName ? firstNameOf(c.patient?.name ?? '') : null,
     photos,
     found,
-    plan,
     stages,
     ...(teeth ? { teeth } : {}),
     progress: { done, total, percent: total ? Math.round((done / total) * 100) : 0 },
@@ -402,7 +381,7 @@ export function hashOfContent(content: PageContent): string {
 
 /** Every line of the page that the dentist can reword, in reading order (the dialog's "What the patient will read"). */
 export interface PreviewGroup {
-  id: 'found' | 'plan' | 'teeth' | 'journey';
+  id: 'found' | 'teeth' | 'journey';
   lines: PageLine[];
 }
 
@@ -410,11 +389,30 @@ export function previewLines(content: PageContent): PreviewGroup[] {
   const journey: PageLine[] = content.stages.flatMap((s) => [s.title, ...s.steps]);
   const groups: PreviewGroup[] = [
     { id: 'found', lines: content.found },
-    { id: 'plan', lines: content.plan.flatMap((g) => [g.title, ...g.lines]) },
     { id: 'teeth', lines: (content.teeth?.items ?? []).flatMap((t) => [...t.found, ...t.plan]) },
     { id: 'journey', lines: journey },
   ];
   return groups.filter((g) => g.lines.length > 0);
+}
+
+/** The content with the "Your teeth" section left out: the same as a page built with `teeth: false`. */
+export function withoutTeeth(content: PageContent): PageContent {
+  const { teeth: _off, ...rest } = content;
+  void _off;
+  return rest;
+}
+
+/** The counts a page can say ("3 of 5 teeth done", "2 steps left"), worked out from the content (so they are not stored and not in the hash). No teeth section = zeros. */
+export interface TeethSummary {
+  teeth: { done: number; now: number; planned: number; total: number };
+  steps: { done: number; left: number; total: number };
+}
+
+export function teethSummary(content: PageContent): TeethSummary {
+  const items = content.teeth?.items ?? [];
+  const count = (state: PageToothState) => items.filter((t) => t.state === state).length;
+  const { done, total } = content.progress;
+  return { teeth: { done: count('done'), now: count('now'), planned: count('planned'), total: items.length }, steps: { done, left: Math.max(0, total - done), total } };
 }
 
 /** Every photo the page shows, the first block's and the ones under steps, each once, in reading order. */

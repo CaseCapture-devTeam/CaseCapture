@@ -22,7 +22,7 @@ import { PatientPageError, listPatientPages } from './api';
 import { planPageCost } from './cost';
 import { PageCostLine, pageCostText } from './PageCostLine';
 import { PatientPageTooLargeError, contentFor } from './build';
-import { SAY_MAX, cleanSay, pagePhotoIds, type PageContent, type PageLang, type PageLine } from './content';
+import { SAY_MAX, cleanSay, pagePhotoIds, withoutTeeth, type PageContent, type PageLang, type PageLine } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
 import { isLive } from './model';
 import { defaultPhotoIds, hasFacePhoto, pairOf, selectablePhotos } from './photos';
@@ -264,7 +264,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const item = page && server ? server.items.find((x) => x.id === page.id) ?? null : null;
   const gone = !!page && (!isLive(page) || (!!server && !item));
 
-  // The page as it would be with its teeth section and the specialists' names; "Show the teeth chart" off simply leaves the section out of it (same as asking
+  // The page as it would be with its teeth section and the specialists' names; "Show the mouth map" off simply leaves the section out of it (same as asking
   // for a page without it), and "Show the specialists' names" off takes each stage's owner off it (what `showSpecialists` false gives).
   const full: PageContent | null = useMemo(
     () => (word.status === 'ready' ? contentFor(c, sp, word.wording, { lang, photoIds, showName, say, showSpecialists: true }, photos, brand) : null),
@@ -276,16 +276,12 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const content: PageContent | null = useMemo(() => {
     if (!full) return full;
     let out: PageContent = full;
-    if (!showTeeth && out.teeth) {
-      const { teeth: _off, ...rest } = out;
-      void _off;
-      out = rest;
-    }
+    if (!showTeeth && out.teeth) out = withoutTeeth(out);
     if (!showSpecialists && specialistsAvailable) out = { ...out, stages: out.stages.map((s) => (s.owner ? { ...s, owner: null } : s)) };
     return out;
   }, [full, showTeeth, showSpecialists, specialistsAvailable]);
   const teethLines = content?.teeth ? content.teeth.items.reduce((n, t) => n + t.found.length + t.plan.length, 0) : 0;
-  const lineCount = content ? content.found.length + content.plan.reduce((n, g) => n + g.lines.length, 0) + teethLines + content.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
+  const lineCount = content ? content.found.length + teethLines + content.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
 
   // What the first page of this case will cost (nothing is said once it is paid for). The server has the last word; this is the forecast the dentist sees before tapping.
   const { claims, pending } = useQuota();
@@ -438,7 +434,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     </>
   );
 
-  const groupTitle = (id: 'found' | 'plan' | 'teeth' | 'journey') => <h4 className="mt-3 text-[13px] font-bold uppercase tracking-wide text-ink-3 first:mt-0">{t(`patientPage.read.${id}`)}</h4>;
+  const groupTitle = (id: 'found' | 'teeth' | 'journey') => <h4 className="mt-3 text-[13px] font-bold uppercase tracking-wide text-ink-3 first:mt-0">{t(`patientPage.read.${id}`)}</h4>;
   const rowProps = (line: PageLine) => ({
     line,
     lang,
@@ -482,23 +478,6 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
                     <LineRow key={l.key} {...rowProps(l)} flagTyped />
                   ))}
                 </ul>
-              </>
-            )}
-            {content.plan.length > 0 && (
-              <>
-                {groupTitle('plan')}
-                {content.plan.map((g) => (
-                  <ul key={g.key} className="mb-1">
-                    <LineRow {...rowProps(g.title)} flagTyped strong />
-                    {g.lines.map((l) => (
-                      <li key={l.key} className="ms-4 list-none">
-                        <ul>
-                          <LineRow {...rowProps(l)} flagTyped />
-                        </ul>
-                      </li>
-                    ))}
-                  </ul>
-                ))}
               </>
             )}
             {content.teeth && content.teeth.items.length > 0 && (

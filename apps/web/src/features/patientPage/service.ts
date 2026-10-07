@@ -9,7 +9,7 @@ import { trackFeature } from '@/features/sync/caseEvents';
 import { ensurePageCharged, type ChargeAttempt } from '@/features/sync/onlineCharge';
 import { PatientPageError, createPatientPage, stopPatientPage, updatePatientPage } from './api';
 import { buildPatientPage, contentFor, loadPageWording, type PageChoices } from './build';
-import { cleanSay, hashOfContent } from './content';
+import { cleanSay, hashOfContent, withoutRetiredSay } from './content';
 import { pageBrand } from './settings';
 
 export { isLive, pageEndsAt, patientPageUrl } from './model';
@@ -48,10 +48,10 @@ export interface CreateOrUpdateOptions extends PageChoices {
   onStep?: (step: 'building' | 'encrypting' | 'uploading') => void;
 }
 
-/** The page's words as they will be stored: only non-empty edits, tidy. */
+/** The page's words as they will be stored: only non-empty edits, tidy, and none for a line that has left the page for good (the old plan rows). */
 function cleanSayMap(say: Readonly<Record<string, string>>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(say)) {
+  for (const [k, v] of Object.entries(withoutRetiredSay(say))) {
     const text = cleanSay(v);
     if (text) out[k] = text;
   }

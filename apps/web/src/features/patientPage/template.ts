@@ -50,8 +50,6 @@ h3{margin:0;font-size:19px;line-height:1.35}
 ul,ol{margin:0;padding:0;list-style:none}
 .lines li{position:relative;padding-inline-start:22px;margin-block:10px}
 .lines li::before{content:"";position:absolute;inset-inline-start:2px;inset-block-start:.75em;width:8px;height:8px;border-radius:50%;background:var(--accent-fill)}
-.group+.group{margin-block-start:16px}
-.group h3{color:var(--ink2);font-size:16px;font-weight:700;margin-block-end:2px}
 figure{margin:0}
 figure img{display:block;width:100%;height:auto;border-radius:12px;background:var(--track)}
 figcaption{margin-block-start:6px;font-size:16px;color:var(--ink2);text-align:center}
@@ -277,11 +275,6 @@ export function renderPatientPage(content: PageContent, images: Readonly<Record<
   const found = content.found.length
     ? `<section aria-labelledby="h-found"><h2 id="h-found">${esc(w.found)}</h2><ul class="lines">${content.found.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul></section>`
     : '';
-  const plan = content.plan.length
-    ? `<section aria-labelledby="h-plan"><h2 id="h-plan">${esc(w.plan)}</h2>${content.plan
-        .map((g) => `<div class="group">${g.title.text ? `<h3>${esc(g.title.text)}</h3>` : ''}<ul class="lines">${g.lines.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul></div>`)
-        .join('')}</section>`
-    : '';
   const teeth = content.teeth?.items.length ? teethHtml(content.teeth, images, w, shared) : '';
 
   const countText = w.stepsDone(progress.done, progress.total);
@@ -313,7 +306,6 @@ export function renderPatientPage(content: PageContent, images: Readonly<Record<
     `<div>${content.firstName ? `<p class="kicker"><bdi>${esc(w.hello(content.firstName))}</bdi></p>` : ''}<h1>${esc(w.title)}</h1><p class="intro">${esc(w.intro)}</p></div>` +
     situation +
     found +
-    plan +
     teeth +
     journey +
     visit +

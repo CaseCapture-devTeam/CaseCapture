@@ -5,6 +5,7 @@ import { getSpecialty } from '@/app/stores';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { cycleMark, setNextVisit, setOwner, writeJourney } from '@/features/cases/journey';
 import type { CaseRecord } from '@/domain/types';
+import { chipTwin, labelTwin } from './wording';
 import { patientPageContent, type ContentOptions, type PageContent } from './content';
 import { renderPatientPage, whatsappHref } from './template';
 import { pageWords } from './pageWords';
@@ -101,7 +102,7 @@ describe('the sections, in order', () => {
     const c = ortho();
     writeJourney(c, setNextVisit(c.journey, '2026-10-14'));
     const html = bodyOf(page(c));
-    const order = ['class="clinic"', 'Your treatment journey', 'id="h-situation"', 'id="h-found"', 'id="h-plan"', 'id="h-progress"', 'id="h-visit"', 'I have a question', 'This page is private', 'Made with CaseCapture'];
+    const order = ['class="clinic"', 'Your treatment journey', 'id="h-situation"', 'id="h-found"', 'id="h-progress"', 'id="h-visit"', 'I have a question', 'This page is private', 'Made with CaseCapture'];
     const at = order.map((s) => html.indexOf(s));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
@@ -114,16 +115,26 @@ describe('the sections, in order', () => {
     c.steps = {};
     c.doctor = '';
     const html = page(c, { whatsapp: null, madeWith: false, logo: null, clinic: '', doctor: '', photoIds: [] });
-    for (const s of ['h-situation', 'h-found', 'h-plan', 'h-progress', 'h-visit', 'I have a question', 'Made with CaseCapture', 'class="clinic"']) expect(html).not.toContain(s);
+    for (const s of ['h-situation', 'h-found', 'h-progress', 'h-visit', 'I have a question', 'Made with CaseCapture', 'class="clinic"']) expect(html).not.toContain(s);
     expect(html).toContain('This page is private: only people with this link can open it.');
   });
 
-  it('prints a plan group whose title is empty without a heading, its lines alone', () => {
-    const ct = content(ortho());
-    ct.plan[0]!.title.text = '';
-    const html = renderPatientPage(ct, IMAGES, {});
-    expect(html).toContain('<div class="group"><ul class="lines">');
-    expect(html).not.toMatch(/<div class="group"><h3>/);
+  it('has no "Your plan" section: the plan rows of a case never reach the page, in either language', () => {
+    for (const lang of ['en', 'ar'] as const) {
+      const row = labelTwin(wording, 'planRow', 'Appliance', lang, 'ortho');
+      const value = chipTwin(wording, 'ortho', 'Roth', lang);
+      expect(row, 'the fixture row has a plain title').toBeTruthy();
+      expect(value, 'the fixture value has a plain twin').toBeTruthy();
+      const html = page(ortho(), { lang });
+      expect(html).not.toContain('h-plan');
+      expect(html).not.toContain('class="group"');
+      expect(html).not.toContain(lang === 'en' ? '>Your plan</h2>' : '>خطتك</h2>');
+      expect(html).not.toContain(row!);
+      expect(html).not.toContain(value!);
+      expect(html).not.toContain('Roth');
+      expect(html).toContain(pageWords(lang).found);
+      expect(html).toContain('id="h-found"');
+    }
   });
 
   it('an Arabic page has no English word on it but the names the dentist typed, and "CaseCapture"', () => {

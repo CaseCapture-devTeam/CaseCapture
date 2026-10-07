@@ -5,7 +5,7 @@ import { getSpecialty } from '@/app/stores';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { cycleMark, setNextVisit, setOwner, writeJourney } from '@/features/cases/journey';
 import type { CaseRecord } from '@/domain/types';
-import { firstNameOf, formatVisit, hashOfContent, milestoneOf, patientPageContent, previewLines, type ContentOptions } from './content';
+import { cleanSay, firstNameOf, formatVisit, hashOfContent, milestoneOf, patientPageContent, previewLines, withoutRetiredSay, type ContentOptions } from './content';
 
 let wording: PageWording | null = null;
 beforeAll(async () => {
@@ -79,15 +79,32 @@ describe('the words of a line: the dentist, then the plain twin, then the chip a
     expect(line.source).toBe('plain');
   });
 
-  it('groups the plan values under their row label, and leaves out a row with no value', () => {
-    const plan = make(ortho()).plan;
-    expect(plan).toHaveLength(1);
-    expect(plan[0]!.title).toMatchObject({ key: 'pg:appliance', text: 'Your braces or appliance', source: 'plain' });
-    expect(plan[0]!.lines[0]).toMatchObject({ key: 'p:appliance|roth', source: 'plain' });
+  it('has no plan rows: the content carries none, whatever the case plan holds, in either language', () => {
+    const c = ortho();
+    expect(c.plan.some((r) => r.values.length > 0)).toBe(true);
+    for (const lang of ['en', 'ar'] as const) {
+      const content = make(c, { lang });
+      expect('plan' in content).toBe(false);
+      const text = JSON.stringify(content);
+      expect(text).not.toContain('pg:');
+      expect(text).not.toContain('"p:appliance');
+      expect(text).not.toContain('Roth');
+    }
   });
 
-  it('lets the dentist reword a group title', () => {
-    expect(make(ortho(), { say: { 'pg:appliance': 'The braces' } }).plan[0]!.title).toMatchObject({ text: 'The braces', source: 'edited' });
+  it('an old wording of a plan row is not a wording of any line, and changes nothing on the page', () => {
+    const c = ortho();
+    const plain = make(c);
+    const said = make(c, { say: { 'pg:appliance': 'The braces', 'p:appliance|roth': 'Roth braces' } });
+    expect(said).toEqual(plain);
+    expect(hashOfContent(said)).toBe(hashOfContent(plain));
+  });
+
+  it('drops the keys of the old plan rows from the wording that is saved, and nothing else', () => {
+    const say = { 'pg:appliance': 'a', 'p:appliance|roth': 'b', 'f:mouth breather': 'c', 't:p:0': 'd', 's:p:0|extractions': 'e', 'tooth:16:p:rct': 'f', 'tooth:16:f:caries': 'g' };
+    expect(withoutRetiredSay(say)).toEqual({ 'f:mouth breather': 'c', 't:p:0': 'd', 's:p:0|extractions': 'e', 'tooth:16:p:rct': 'f', 'tooth:16:f:caries': 'g' });
+    expect(withoutRetiredSay({})).toEqual({});
+    expect(cleanSay('  x  ')).toBe('x');
   });
 });
 
@@ -240,8 +257,9 @@ describe('the rest of the page', () => {
 
   it('lists every rewordable line in reading order', () => {
     const groups = previewLines(make(ortho()));
-    expect(groups.map((g) => g.id)).toEqual(['found', 'plan', 'journey']);
-    expect(groups[2]!.lines[0]!.key).toBe('t:p:0');
+    expect(groups.map((g) => g.id)).toEqual(['found', 'journey']);
+    expect(groups[1]!.lines[0]!.key).toBe('t:p:0');
+    expect(groups.some((g) => (g.id as string) === 'plan' || g.lines.some((l) => l.key.startsWith('pg:') || l.key.startsWith('p:appliance')))).toBe(false);
   });
 });
 

@@ -22,7 +22,7 @@ export interface PageChoices {
   photoIds: readonly string[];
   showName: boolean;
   say: Readonly<Record<string, string>>;
-  /** `false` = the dentist switched "Show the teeth chart" off. Left out = on. */
+  /** `false` = the dentist switched "Show the mouth map" off. Left out = on. */
   teeth?: false;
   /** `true` = the dentist switched "Show the specialists' names" on: the stages say "with Dr …". Left out = off (the page never names a colleague). */
   showSpecialists?: boolean;
