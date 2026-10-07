@@ -4,7 +4,10 @@ import type { ZodType } from 'zod';
 import {
   TEAM_BYTES_CONTENT_TYPE,
   TEAM_CASE_ID_RE,
+  TEAM_DEVICE_HEADER,
+  TEAM_DEVICE_ID_RE,
   TEAM_ERROR,
+  addTeamMemberBodySchema,
   appendTeamEntryBodySchema,
   createTeamCaseBodySchema,
   createTeamInviteBodySchema,
@@ -12,8 +15,11 @@ import {
   openTeamCaseQuerySchema,
   patchTeamCaseBodySchema,
   patchTeamMemberBodySchema,
+  putTeamBoxesBodySchema,
+  putTeamDeviceBodySchema,
   type AcceptTeamInviteResponse,
   type AddTeamBlobResponse,
+  type AddTeamMemberResponse,
   type AppendTeamEntryResponse,
   type CreateTeamCaseResponse,
   type CreateTeamInviteResponse,
@@ -24,6 +30,8 @@ import {
   type PatchTeamCaseResponse,
   type PatchTeamMemberResponse,
   type PutTeamBodyResponse,
+  type PutTeamBoxesResponse,
+  type PutTeamDeviceResponse,
   type RemoveTeamMemberResponse,
   type RevokeTeamInviteResponse,
 } from '@casecapture/shared';
@@ -36,16 +44,20 @@ import {
   TEAM_TRASH_DRAIN_LIST,
   acceptTeamInvite,
   addTeamBlob,
+  addTeamMember,
   appendTeamEntry,
   createTeamCase,
   createTeamInvite,
   deleteTeamBlobs,
+  deleteTeamDevice,
   drainTeamTrash,
   listTeamCases,
   openTeamCase,
   patchTeamCase,
   patchTeamMember,
   publishTeamBody,
+  putTeamBoxes,
+  putTeamDevice,
   readTeamBlob,
   readTeamBody,
   removeTeamMember,
@@ -78,7 +90,11 @@ async function parseTeamJson<T>(c: Context, schema: ZodType<T>): Promise<T> {
  * raw `application/octet-stream` ciphertext the server never parses; entries are JSON with a ciphertext `data`. Every answer, errors included, is
  * `private, no-store`. Every "no" about a case is the same 404 `team_case_gone` (about an invite: `team_invite_gone`), whatever the reason.
  *
- * Lead-only routes (publish, patch, stop, delete photos, invites, change a member) answer that 404 to everybody who is not the lead, members included.
+ * Lead-only routes (publish, patch, stop, delete photos, invites, add or change a member) answer that 404 to everybody who is not the lead, members included.
+ *
+ * Device locks (an in-app invite without a link): `PUT|DELETE /me/team-device` registers or forgets one of MY devices (id + PUBLIC key); `POST /team-cases/:id/members`
+ * adds a colleague with the case key locked for each of their devices; `PUT /team-cases/:id/boxes` stores more boxes later. The list and open answers carry the box
+ * locked for the asking device (the `X-Team-Device` header). A box is ciphertext the server cannot open.
  */
 export function createTeamCaseRoutes(deps: AppDeps): Hono {
   const app = new Hono();
@@ -106,7 +122,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
     c.header('Cache-Control', 'private, no-store');
     return next();
   };
-  for (const path of ['/team-cases', '/team-cases/*', '/team-invites/*']) {
+  for (const path of ['/team-cases', '/team-cases/*', '/team-invites/*', '/me/team-device', '/me/team-device/*']) {
     app.use(path, noStore);
     app.use(path, requireAuth(config));
   }
@@ -125,6 +141,11 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
     if (raw === 'me') return me;
     if (!UUID_RE.test(raw)) throw gone();
     return raw;
+  };
+  /** The caller's device from the `X-Team-Device` header; anything that is not a device id is ignored. */
+  const deviceOf = (c: Context): string | null => {
+    const value = c.req.header(TEAM_DEVICE_HEADER);
+    return value !== undefined && TEAM_DEVICE_ID_RE.test(value) ? value : null;
   };
   const bytesOf = async (c: Context): Promise<Uint8Array> => new Uint8Array(await c.req.arrayBuffer());
   /** `"3"`, `W/"3"` or `3` -> 3; a list (`"3", "4"`) -> every number in it. */
@@ -148,7 +169,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
 
   // 1. my cases. Also purges MY expired led cases; when the batch saw queued file keys a few are removed (the one route that may make a second call).
   app.get('/team-cases', reads, async (c) => {
-    const found = await listTeamCases(db, getAuth(c).userId, now());
+    const found = await listTeamCases(db, getAuth(c).userId, now(), deviceOf(c));
     if (found.hasTrash) await drainTeamTrash(d, TEAM_TRASH_DRAIN_LIST, now());
     const body: ListTeamCasesResponse = { led: found.led, joined: found.joined };
     return c.json(body);
@@ -165,7 +186,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   app.get('/team-cases/:id', reads, async (c) => {
     const id = idOf(c);
     const { after } = parseQuery(c, openTeamCaseQuerySchema);
-    const body: OpenTeamCaseResponse = await openTeamCase(db, getAuth(c).userId, id, after ?? 0, now());
+    const body: OpenTeamCaseResponse = await openTeamCase(db, getAuth(c).userId, id, after ?? 0, now(), deviceOf(c));
     return c.json(body);
   });
 
@@ -272,6 +293,37 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
     await removeTeamMember(db, me, id, target, now());
     const out: RemoveTeamMemberResponse = { ok: true };
     return c.json(out);
+  });
+
+  // 17. add a colleague picked by name, with no link (lead). `boxes` carry the case key locked for each of their devices.
+  app.post('/team-cases/:id/members', writes, async (c) => {
+    const id = idOf(c);
+    const body = await parseTeamJson(c, addTeamMemberBodySchema);
+    const out: AddTeamMemberResponse = { member: await addTeamMember(db, getAuth(c).userId, id, body, now()) };
+    return c.json(out, 201);
+  });
+
+  // 18. store boxes (lead, or a member for their own devices only).
+  app.put('/team-cases/:id/boxes', writes, async (c) => {
+    const id = idOf(c);
+    const body = await parseTeamJson(c, putTeamBoxesBodySchema);
+    const out: PutTeamBoxesResponse = await putTeamBoxes(db, getAuth(c).userId, id, body.boxes, now());
+    return c.json(out);
+  });
+
+  // 19. register (or refresh) one of MY devices: its id and its public key. A ninth device replaces the one unused the longest.
+  app.put('/me/team-device', writes, async (c) => {
+    const body = await parseTeamJson(c, putTeamDeviceBodySchema);
+    const out: PutTeamDeviceResponse = await putTeamDevice(db, getAuth(c).userId, body, now());
+    return c.json(out);
+  });
+
+  // 20. forget one of my devices and its boxes (sign-out). Idempotent.
+  app.delete('/me/team-device/:deviceId', writes, async (c) => {
+    const deviceId = c.req.param('deviceId');
+    if (!TEAM_DEVICE_ID_RE.test(deviceId)) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'deviceId', code: TEAM_ERROR.deviceInvalid }]);
+    await deleteTeamDevice(db, getAuth(c).userId, deviceId);
+    return c.body(null, 204);
   });
 
   // 14. accept an invite (any signed-in dentist).
