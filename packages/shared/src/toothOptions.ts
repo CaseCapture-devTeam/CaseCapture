@@ -123,7 +123,7 @@ export const MARK_COLORS: readonly MarkColor[] = [
   { id: 'ink', print: '16191F', token: '--text' },
 ];
 export type MarkColorId = (typeof MARK_COLORS)[number]['id'];
-const isColorId = (x: unknown): boolean => MARK_COLORS.some((c) => c.id === x);
+export const isColorId = (x: unknown): boolean => MARK_COLORS.some((c) => c.id === x);
 export const markColorOf = (id: string | undefined): MarkColor | undefined => MARK_COLORS.find((c) => c.id === id);
 
 // ---------------------------------------------------------------- types
@@ -175,7 +175,7 @@ const E = {
   first: 'tooth_options_first_unknown',
 } as const;
 
-const BADGE_RE = /^[\p{L}\p{N}+\-#%]{1,3}$/u;
+export const BADGE_RE = /^[\p{L}\p{N}+\-#%]{1,3}$/u;
 
 /** Checks of one side: unique ids, a child's id is its parent's plus one word, depth, the mark's shape, the total, the built-in roots. */
 function checkSide(side: ToothOptionSide, nodes: readonly ToothOption[], ctx: z.RefinementCtx, path: (string | number)[]): Set<string> {
@@ -278,14 +278,14 @@ export const toothOptionLabelsSchema: z.ZodType<ToothOptionLabels> = /* @__PURE_
 
 // ---------------------------------------------------------------- tolerant reading
 
-const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+export const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 
-const cleanText = (x: unknown, max: number): string | undefined => {
+export const cleanText = (x: unknown, max: number): string | undefined => {
   if (typeof x !== 'string') return undefined;
   const t = x.trim().slice(0, max);
   return t || undefined;
 };
-function cleanL10n(x: unknown, max: number): OptionL10n | undefined {
+export function cleanL10n(x: unknown, max: number): OptionL10n | undefined {
   if (!isRecord(x)) return undefined;
   const en = cleanText(x.en, max);
   const ar = cleanText(x.ar, max);
@@ -511,13 +511,20 @@ function mergeList(base: readonly ToothOption[] | undefined, patches: readonly T
       ...(p.retired ? { retired: true } : {}),
     });
   }
+  // A list of patches that names EVERY option of the base (the owner's whole published tree) also sets their order; a partial list (a few
+  // changes, a dentist's own additions) keeps the base order and appends the new ones.
+  if (base?.length && patches?.length) {
+    const order = new Map(patches.map((p, i) => [p.id, i]));
+    if (base.every((n) => order.has(n.id))) list.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+  }
   return list;
 }
 
 /**
  * The base tree with an overlay on top: an option with the same id is replaced field by field (its sub-options merge the same way),
  * a new one is appended, `retired: true` hides one. Nothing is ever removed, so ids a saved chart holds stay readable.
- * `firstBySpecialty` of the overlay wins per specialty and per side.
+ * `firstBySpecialty` of the overlay wins per specialty and per side. A level whose patches name every option of the base (the owner's whole
+ * published tree) also decides the order of that level.
  */
 export function mergeTrees(base: ToothOptionTree, overlay?: ToothOptionOverlay): ToothOptionTree {
   if (!overlay) return base;

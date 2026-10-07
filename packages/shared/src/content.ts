@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EXPORT_CATALOG } from './exportCatalog.js';
+import { toothOptionTreeSchema, type ToothOptionTree } from './toothOptions.js';
 import { DEFAULT_SPECIALTY_ITEMS, DEFAULT_SPECIALTY_ORDER } from './contentDefaults.js';
 
 /**
@@ -299,6 +300,11 @@ const bodyShape = {
   }),
   exportAccess: exportAccessSchema,
   exportDefaults: exportDefaultsSchema,
+  /**
+   * The tooth-chart option trees the owner published (findings and plan, with their sub-options, marks and first-shown order). Optional and
+   * additive: a document without it means the tree built into the app. See toothOptions.ts.
+   */
+  toothOptions: toothOptionTreeSchema.optional(),
 };
 
 const metaShape = {
@@ -385,7 +391,7 @@ function checkSpecialty(sp: SpecialtyContent, path: (string | number)[], ctx: Ct
   });
 }
 
-type ContentBody = { [K in keyof typeof bodyShape]: z.infer<(typeof bodyShape)[K]> } & { seenWidgets?: string[] | undefined };
+type ContentBody = { [K in Exclude<keyof typeof bodyShape, 'toothOptions'>]: z.infer<(typeof bodyShape)[K]> } & { seenWidgets?: string[] | undefined; toothOptions?: ToothOptionTree | undefined };
 
 function refineBody(doc: ContentBody, ctx: Ctx): void {
   if (doc.seenWidgets) noDuplicates(ctx, ['seenWidgets'], doc.seenWidgets);
@@ -506,10 +512,24 @@ const MESSAGES: Record<ContentIssueCode, string> = {
 
 export const describeContentIssue = (code: ContentIssueCode): string => MESSAGES[code];
 
+/** The checks of the tooth-option tree (toothOptions.ts) say which rule broke; the console has a sentence for each of these codes. */
+const TOOTH_OPTION_CODES: Record<string, ContentIssueCode> = {
+  tooth_options_invalid: 'invalid_value',
+  tooth_options_too_long: 'too_long',
+  tooth_options_too_many: 'too_many',
+  tooth_options_id_invalid: 'invalid_format',
+  tooth_options_duplicate: 'duplicate',
+  tooth_options_too_deep: 'invalid_value',
+  tooth_options_child_id: 'invalid_format',
+  tooth_options_shape_invalid: 'invalid_value',
+  tooth_options_builtin_missing: 'required',
+  tooth_options_first_unknown: 'unknown_ref',
+};
+
 function codeOf(issue: z.core.$ZodIssue): ContentIssueCode {
   switch (issue.code) {
     case 'custom':
-      return (CONTENT_ISSUE_CODES as readonly string[]).includes(issue.message) ? (issue.message as ContentIssueCode) : 'invalid_value';
+      return (CONTENT_ISSUE_CODES as readonly string[]).includes(issue.message) ? (issue.message as ContentIssueCode) : (TOOTH_OPTION_CODES[issue.message] ?? 'invalid_value');
     case 'unrecognized_keys':
       return 'unknown_key';
     case 'too_big':
@@ -570,6 +590,7 @@ export function parseContentDraft(input: unknown, fallbackVersion = 0): ParseCon
     exportAccess: d.exportAccess,
     exportDefaults: d.exportDefaults,
     ...(d.seenWidgets ? { seenWidgets: d.seenWidgets } : {}),
+    ...(d.toothOptions ? { toothOptions: d.toothOptions } : {}),
   };
   return { ok: true, doc, issues: [] };
 }
@@ -749,6 +770,8 @@ export interface ContentDiffSummary {
   orderChanged: boolean;
   accessChanged: boolean;
   defaultsChanged: boolean;
+  /** The tooth-chart options (the published tree) changed. */
+  toothOptionsChanged: boolean;
 }
 
 /** Key order never matters when comparing. */
@@ -762,8 +785,8 @@ function stable(value: unknown): string {
 
 /** A compact "what changed" between two documents (used for the audit trail and the publish screen). */
 export function diffContent(
-  before: Pick<ContentDoc, 'specialties' | 'exportAccess' | 'exportDefaults'>,
-  after: Pick<ContentDoc, 'specialties' | 'exportAccess' | 'exportDefaults'>,
+  before: Pick<ContentDoc, 'specialties' | 'exportAccess' | 'exportDefaults' | 'toothOptions'>,
+  after: Pick<ContentDoc, 'specialties' | 'exportAccess' | 'exportDefaults' | 'toothOptions'>,
 ): ContentDiffSummary {
   const b = before.specialties.items;
   const a = after.specialties.items;
@@ -780,17 +803,18 @@ export function diffContent(
     orderChanged: stable(before.specialties.order) !== stable(after.specialties.order),
     accessChanged: stable(before.exportAccess) !== stable(after.exportAccess),
     defaultsChanged: stable(before.exportDefaults) !== stable(after.exportDefaults),
+    toothOptionsChanged: stable(before.toothOptions ?? null) !== stable(after.toothOptions ?? null),
   };
 }
 
 /** Same content (ignoring version, time and note)? */
 export function sameContent(
-  x: Pick<ContentDoc, 'specialties' | 'exportAccess' | 'exportDefaults'>,
-  y: Pick<ContentDoc, 'specialties' | 'exportAccess' | 'exportDefaults'>,
+  x: Pick<ContentDoc, 'specialties' | 'exportAccess' | 'exportDefaults' | 'toothOptions'>,
+  y: Pick<ContentDoc, 'specialties' | 'exportAccess' | 'exportDefaults' | 'toothOptions'>,
 ): boolean {
   return (
-    stable({ s: x.specialties, a: x.exportAccess, d: x.exportDefaults }) ===
-    stable({ s: y.specialties, a: y.exportAccess, d: y.exportDefaults })
+    stable({ s: x.specialties, a: x.exportAccess, d: x.exportDefaults, t: x.toothOptions ?? null }) ===
+    stable({ s: y.specialties, a: y.exportAccess, d: y.exportDefaults, t: y.toothOptions ?? null })
   );
 }
 

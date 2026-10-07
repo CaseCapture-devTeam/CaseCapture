@@ -3,14 +3,36 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { ArrowRight, TriangleAlert } from 'lucide-react';
-import { EXPORT_ACCESS_KINDS, type ContentDoc, type ContentIssue } from '@casecapture/shared';
+import { EXPORT_ACCESS_KINDS, type ContentDoc, type ContentIssue, type ToothOption } from '@casecapture/shared';
 import { Button, Card, cx } from '@/ui/primitives';
 import { specialtyName } from './docOps';
 import { locateIssue, type IssueLocation } from './paths';
 import { issueText } from './ui';
 
+/** The names along a tooth-chart problem's trail ("Extraction", "surgical"), from the document being edited (the position when the option is not there any more). */
+function toothTrail(doc: Pick<ContentDoc, 'toothOptions'> | null | undefined, loc: IssueLocation, lang: string): string[] {
+  let list: readonly ToothOption[] | undefined = loc.toothSide ? doc?.toothOptions?.[loc.toothSide] : undefined;
+  return (loc.trail ?? []).map((i) => {
+    const node: ToothOption | undefined = list?.[i];
+    list = node?.children;
+    return node ? (lang === 'ar' ? node.label.ar : node.label.en) || node.label.en : String(i + 1);
+  });
+}
+
+const TOOTH_PARTS: Record<string, string> = { 'label.en': 'labelEn', 'label.ar': 'labelAr', 'short.en': 'short', 'short.ar': 'short', id: 'id', children: 'children' };
+
+/** "Tooth chart › Planned treatment › Extraction › surgical: English name". */
+function describeTooth(t: TFunction, loc: IssueLocation, doc: Pick<ContentDoc, 'toothOptions'> | null | undefined, lang: string): string {
+  if (loc.part === 'first') return t('console.content.where.toothFirst', { label: loc.label ?? '' });
+  const side = loc.toothSide ? t(`console.content.toothChart.sides.${loc.toothSide}`) : '';
+  const head = [t('console.content.where.toothChart'), side, ...toothTrail(doc, loc, lang)].filter(Boolean).join(' › ');
+  const part = loc.part ? (TOOTH_PARTS[loc.part] ?? (loc.part.startsWith('mark') ? 'mark' : '')) : '';
+  return part ? `${head}: ${t(`console.content.where.toothPart.${part}`)}` : head;
+}
+
 /** "Ortho › Problem list, column 1, suggestion 4": where a problem is, in words the owner uses. */
-export function describeLocation(t: TFunction, loc: IssueLocation, docs: readonly (Pick<ContentDoc, 'specialties'> | null | undefined)[], lang: string): string {
+export function describeLocation(t: TFunction, loc: IssueLocation, docs: readonly (Pick<ContentDoc, 'specialties' | 'toothOptions'> | null | undefined)[], lang: string): string {
+  if (loc.area === 'toothChart') return describeTooth(t, loc, docs[0], lang);
   const label =
     loc.area === 'defaults'
       ? t(`console.content.defaults.${loc.label ?? ''}`, { defaultValue: loc.label ?? '' })

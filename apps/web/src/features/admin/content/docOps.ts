@@ -109,7 +109,7 @@ export function countChips(sp: SpecialtyContent): number {
 }
 
 export interface DiffLine {
-  kind: 'added' | 'removed' | 'changed' | 'order' | 'access' | 'defaults';
+  kind: 'added' | 'removed' | 'changed' | 'order' | 'access' | 'defaults' | 'toothChart';
   /** Specialty ids for the first three kinds. */
   ids: string[];
 }
@@ -123,6 +123,7 @@ export function diffLines(d: ContentDiffSummary): DiffLine[] {
   if (d.orderChanged) lines.push({ kind: 'order', ids: [] });
   if (d.accessChanged) lines.push({ kind: 'access', ids: [] });
   if (d.defaultsChanged) lines.push({ kind: 'defaults', ids: [] });
+  if (d.toothOptionsChanged) lines.push({ kind: 'toothChart', ids: [] });
   return lines;
 }
 
