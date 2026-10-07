@@ -233,6 +233,42 @@ describe('teeth field', () => {
     expect(button('Change teeth')).toBeTruthy();
   });
 
+  it('draws the mouth from above: a tap toggles a tooth (no pop-up), a quarter button picks eight teeth', async () => {
+    mount(<Harness def={ORTHO_SCHEMA} />);
+    click(button('Choose teeth'));
+    await flush();
+    const dlg = $('[role="dialog"]')!;
+    expect($$('[data-mouth-chart]', dlg)).toHaveLength(1);
+    click($('[data-fdi="16"]', dlg));
+    click($('[data-fdi="16"]', dlg));
+    expect($('[data-fdi="16"]', dlg)!.getAttribute('aria-pressed')).toBe('false');
+    expect($('[data-tooth-popup]')).toBeNull();
+    click($('[data-quadrant="LL"]', dlg));
+    expect($$('[data-fdi][aria-pressed="true"]', dlg).map((g) => g.dataset.fdi)).toEqual(['31', '32', '33', '34', '35', '36', '37', '38']);
+    expect(button(/^Use 8 teeth$/, dlg)).toBeTruthy();
+  });
+
+  it('a field for one tooth takes the tap only: it replaces the choice, and has no quarter buttons', async () => {
+    const ONE: WidgetSchema = {
+      id: 'one',
+      version: 1,
+      title: both('One', 'واحد'),
+      slideTitle: both('One', 'واحد'),
+      sections: [{ id: 'a', title: both('A', 'أ'), fields: [{ kind: 'toothPicker', key: 'tooth', label: both('Tooth', 'السن') }] }],
+    };
+    mount(<Harness def={ONE} />);
+    click(button('Choose teeth'));
+    await flush();
+    const dlg = $('[role="dialog"]')!;
+    expect($$('[data-quadrant]', dlg)).toHaveLength(0);
+    click($('[data-fdi="16"]', dlg));
+    click($('[data-fdi="26"]', dlg));
+    expect($$('[data-fdi][aria-pressed="true"]', dlg).map((g) => g.dataset.fdi)).toEqual(['26']);
+    click(button('Use 1 tooth', dlg));
+    await flush(600);
+    expect(latest!.tooth).toEqual(['26']);
+  });
+
   it('cancelling leaves the teeth as they were', async () => {
     mount(<Harness def={ORTHO_SCHEMA} initial={{ crossbite: ['11'] }} />);
     click(button('Change teeth'));

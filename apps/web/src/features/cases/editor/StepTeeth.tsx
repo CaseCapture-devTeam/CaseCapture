@@ -7,7 +7,8 @@ import { Button } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 import { useNumberingPreference } from '@/features/specialties/widgets/ToothChart';
 import { QuickSelect } from '@/features/specialties/widgets/teeth/QuickSelect';
-import { ToothGrid, ToothGridFrame, chartRows } from '@/features/specialties/widgets/teeth/ToothGrid';
+import { MouthChart } from '@/features/specialties/widgets/teeth/MouthChart';
+import { mouthRows } from '@/features/specialties/widgets/teeth/mouthMap';
 import { compareFdi, dentitionNeeded, toothName, toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
@@ -93,7 +94,7 @@ export function StepTeethDialog({ stage, open, onOpenChange, initialKey }: { sta
     return chartDentition === 'mixed' || needed === chartDentition ? chartDentition : 'mixed';
   }, [chartDentition, draft]);
 
-  const rows = useMemo(() => chartRows(dentition), [dentition]);
+  const rows = useMemo(() => mouthRows(dentition), [dentition]);
   const pickTooth = (fdi: string) =>
     setDraft((cur) => {
       const next = new Set(cur);
@@ -170,17 +171,18 @@ export function StepTeethDialog({ stage, open, onOpenChange, initialKey }: { sta
           <QuickSelect rows={rows} selected={draft} onSelect={(teeth) => setDraft(new Set(teeth))} onClear={() => setDraft(new Set())} withClear={false} />
         </div>
 
-        <ToothGridFrame>
-          <ToothGrid
+        <div className="rounded-xl border border-line bg-surface-2 p-2 sm:p-3" data-tooth-chart>
+          <MouthChart
             dentition={dentition}
             system={system}
             selected={draft}
-            pressable
             label={label}
             onPick={pickTooth}
+            onRange={(teeth) => setDraft((cur) => new Set([...cur, ...teeth]))}
+            quadrants={{ onSelect: (teeth) => setDraft(new Set(teeth)) }}
             groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
           />
-        </ToothGridFrame>
+        </div>
       </div>
     </Dialog>
   );

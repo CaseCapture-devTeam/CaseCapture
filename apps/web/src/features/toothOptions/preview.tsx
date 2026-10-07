@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { ToothMark, ToothOptionSide, ToothOptionTree } from '@casecapture/shared';
 import { SCREEN_PALETTE, legendPrims } from '@/features/specialties/widgets/teeth/art';
 import { PLAN_SCREEN, planLegendPrims, planPrims } from '@/features/specialties/widgets/teeth/planArt';
-import { PrimsSvg, ToothSvg } from '@/features/specialties/widgets/teeth/ToothGrid';
+import { PrimsSvg, ToothSvg } from '@/features/specialties/widgets/teeth/ToothSvg';
 import type { MarkContext } from '@/features/specialties/widgets/teeth/marks';
 
 /**
