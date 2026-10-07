@@ -2,7 +2,46 @@ import { DEFAULT_CREDITS_SETTINGS, creditsOf, type NotificationDto } from '@case
 import type { TFunction } from 'i18next';
 import { levelNameOf } from '@/features/engagement/levels';
 import { plainName } from '@/lib/text';
-import { changesEntitlement, describeNotification, formatDate } from './logic';
+import { changesEntitlement, describeNotification, formatDate, type NoticeView } from './logic';
+
+/**
+ * The words of the four team case notices, one line each (kept here, next to the only code that uses them). Only a colleague's name and the kind of entry are
+ * ever used: never a patient or a case title. `{who}` is "Dr Mona" / "د. منى", or "A colleague" / "أحد الزملاء" when the name is missing. The removal notice
+ * never says who did what: the server sends it both when the lead removes a member and when the lead stops sharing.
+ */
+const SHARED_WORDS = {
+  en: {
+    who: (name: string) => (name ? `Dr ${name}` : 'A colleague'),
+    shared_invited: '{who} invited you to a shared case. Open the invite link they sent you.',
+    shared_joined: '{who} joined your shared case.',
+    comment: '{who} commented on a shared case.',
+    step: '{who} updated a step on a shared case.',
+    proposal: '{who} suggested a change on a shared case.',
+    decision: '{who} answered a suggestion on a shared case.',
+    photo: '{who} added a photo to a shared case.',
+    other: '{who} was active on a shared case.',
+    shared_removed: 'A shared case is no longer available to you.',
+  },
+  ar: {
+    who: (name: string) => (name ? `د. ${name}` : 'أحد الزملاء'),
+    shared_invited: '{who} دعاك إلى حالة مشتركة. افتح رابط الدعوة الذي أرسله إليك.',
+    shared_joined: '{who} انضم إلى حالتك المشتركة.',
+    comment: '{who} علّق على حالة مشتركة.',
+    step: '{who} حدّث خطوة في حالة مشتركة.',
+    proposal: '{who} اقترح تعديلًا في حالة مشتركة.',
+    decision: '{who} ردّ على اقتراح في حالة مشتركة.',
+    photo: '{who} أضاف صورة إلى حالة مشتركة.',
+    other: '{who} لديه نشاط في حالة مشتركة.',
+    shared_removed: 'لم تعد إحدى الحالات المشتركة متاحة لك.',
+  },
+} as const;
+
+/** The line of one team case notice, in the reader's language ("Dr" is not doubled when the name already has a title). */
+export function sharedNoticeText(v: Pick<Extract<NoticeView, { kind: 'shared' }>, 'type' | 'fromName' | 'entry'>, lang: string): string {
+  const w = SHARED_WORDS[lang === 'ar' ? 'ar' : 'en'];
+  const line = v.type === 'shared_activity' ? w[v.entry ?? 'other'] : w[v.type];
+  return line.replace('{who}', () => w.who(v.fromName ? plainName(v.fromName) : ''));
+}
 
 /** The words for one notification, in the reader's language. Used by the bell list and the pop-up message. */
 export function notificationText(
@@ -76,8 +115,7 @@ export function notificationText(
       return { title: v.fromName ? t('notice.stageSpecialist', { name: plainName(v.fromName), stage }) : t('notice.stageSpecialistAnon', { stage }), body: '' };
     }
     case 'shared':
-      // STUB (team contract): one neutral line for all four team-case notices; the team screens word each one properly.
-      return { title: v.fromName ? t('notice.sharedGeneric', { name: plainName(v.fromName) }) : t('notice.sharedGenericAnon'), body: '' };
+      return { title: sharedNoticeText(v, lang), body: '' };
     case 'expiring':
       return { title: v.endsAt ? t('notice.expiring', { date: formatDate(v.endsAt, lang) }) : t('notice.expiringSoon'), body: '' };
     default:

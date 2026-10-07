@@ -2,16 +2,16 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as RMenu from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
-import { Bell, BellRing, CircleCheck, CircleX, Clock, Layers, Receipt, Gift, ShieldCheck, Trophy, UserCheck, Users, type LucideIcon } from 'lucide-react';
+import { Bell, BellRing, CircleCheck, CircleX, Clock, Layers, MessageCircle, Receipt, Gift, ShieldCheck, Trophy, UserCheck, UserMinus, UserPlus, Users, type LucideIcon } from 'lucide-react';
 import type { NotificationDto } from '@casecapture/shared';
 import { cx } from '@/ui/primitives';
 import { useRelativeTime } from '@/lib/hooks';
 import { useBilling } from './store';
 import { useCreditPrice } from './useCreditPrice';
-import { describeNotification } from './logic';
+import { describeNotification, sharedNoticeLink } from './logic';
 import { notificationText } from './notifications';
 
-const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, team_promoted: ShieldCheck, stage_specialist: UserCheck, shared: Users, unknown: Bell };
+const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, team_promoted: ShieldCheck, stage_specialist: UserCheck, shared_invited: UserPlus, shared_joined: Users, shared_activity: MessageCircle, shared_removed: UserMinus, unknown: Bell };
 const TONE: Record<string, string> = {
   plan_active: 'bg-ok-soft text-ok',
   pack_added: 'bg-ok-soft text-ok',
@@ -22,7 +22,10 @@ const TONE: Record<string, string> = {
   referral_reward: 'bg-reward-soft text-reward-text',
   team_promoted: 'bg-accent-soft text-accent-text',
   stage_specialist: 'bg-accent-soft text-accent-text',
-  shared: 'bg-accent-soft text-accent-text',
+  shared_invited: 'bg-accent-soft text-accent-text',
+  shared_joined: 'bg-accent-soft text-accent-text',
+  shared_activity: 'bg-accent-soft text-accent-text',
+  shared_removed: 'bg-surface-2 text-ink-2',
   unknown: 'bg-surface-2 text-ink-2',
 };
 
@@ -160,14 +163,16 @@ function Row({ n, isNew, rel, lang }: { n: NotificationDto; isNew: boolean; rel:
   const kind = view.kind;
   const price = useCreditPrice();
   const text = notificationText(n, t, lang, price);
-  const Icon = ICON[kind] ?? Bell;
+  // A team case notice has an icon and a colour of its own per type.
+  const key = view.kind === 'shared' ? view.type : kind;
+  const Icon = ICON[key] ?? Bell;
   return (
     <RMenu.Item asChild>
       <Link
-        to={kind === 'submitted' ? '/admin/requests' : kind === 'team_promoted' ? '/admin' : kind === 'stage_specialist' ? '/cases' : view.kind === 'shared' ? (view.teamCaseId && view.type !== 'shared_removed' ? `/cases/shared/${view.teamCaseId}` : '/cases/shared') : '/subscription'}
+        to={kind === 'submitted' ? '/admin/requests' : kind === 'team_promoted' ? '/admin' : kind === 'stage_specialist' ? '/cases' : view.kind === 'shared' ? sharedNoticeLink(view) : '/subscription'}
         className={cx('flex cursor-pointer items-start gap-3 px-4 py-3 outline-none data-[highlighted]:bg-surface-2', isNew && 'bg-accent-soft/40')}
       >
-        <span className={cx('mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl', TONE[kind] ?? TONE.unknown)}>
+        <span className={cx('mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl', TONE[key] ?? TONE.unknown)}>
           <Icon className="size-[18px]" aria-hidden />
         </span>
         <span className="min-w-0 flex-1">

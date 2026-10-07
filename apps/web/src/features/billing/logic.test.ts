@@ -6,6 +6,7 @@ import {
   changesEntitlement,
   currentPackageOf,
   describeNotification,
+  sharedNoticeLink,
   formatMoney,
   formatMoneyApprox,
   anyYearly,
@@ -326,14 +327,22 @@ describe('optional yearly price and level notices', () => {
     expect(describeNotification({ type: 'stage_specialist', data: { fromName: 'Mona Adel', stageTitle: 'Orthodontics', actorId: 'x' } }, 'en')).toEqual({ kind: 'stage_specialist', fromName: 'Mona Adel', stageTitle: 'Orthodontics' });
     expect(describeNotification({ type: 'stage_specialist', data: { fromName: 5, stageTitle: 'x'.repeat(200) } }, 'ar')).toEqual({ kind: 'stage_specialist', fromName: '', stageTitle: 'x'.repeat(80) });
     expect(describeNotification({ type: 'stage_specialist', data: {} }, 'en')).toEqual({ kind: 'stage_specialist', fromName: '', stageTitle: '' });
-    // The four team-case notices share one neutral view for now (only an id and a name are ever read from them).
+    // The four team-case notices: only an id, a name and (on activity) one of five entry kinds are read; never anything else.
     const ID = 'AbCd_fGh-JkLmNoP';
     for (const type of ['shared_joined', 'shared_activity', 'shared_removed', 'shared_invited'] as const) {
-      expect(describeNotification({ type, data: { teamCaseId: ID, fromName: 'Dr Sara', kind: 'comment', patient: 'Ahmed' } }, 'en')).toEqual({ kind: 'shared', type, teamCaseId: ID, fromName: 'Dr Sara' });
+      expect(describeNotification({ type, data: { teamCaseId: ID, fromName: 'Dr Sara', patient: 'Ahmed' } }, 'en')).toEqual({ kind: 'shared', type, teamCaseId: ID, fromName: 'Dr Sara', entry: null });
       expect(changesEntitlement({ type })).toBe(false);
     }
-    expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: '../x', fromName: 'x'.repeat(200) } }, 'ar')).toEqual({ kind: 'shared', type: 'shared_activity', teamCaseId: '', fromName: 'x'.repeat(120) });
-    expect(describeNotification({ type: 'shared_joined', data: {} }, 'en')).toEqual({ kind: 'shared', type: 'shared_joined', teamCaseId: '', fromName: '' });
+    for (const kind of ['step', 'comment', 'proposal', 'decision', 'photo'] as const) {
+      expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: ID, fromName: 'Sara', kind } }, 'ar')).toMatchObject({ entry: kind });
+    }
+    // The kind is read on activity only, and an unknown word (or a non-string) is dropped.
+    expect(describeNotification({ type: 'shared_joined', data: { teamCaseId: ID, kind: 'comment' } }, 'en')).toMatchObject({ entry: null });
+    expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: ID, kind: 'delete' } }, 'en')).toMatchObject({ entry: null });
+    expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: ID, kind: 7 } }, 'en')).toMatchObject({ entry: null });
+    expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: '../x', fromName: 'x'.repeat(200) } }, 'ar')).toEqual({ kind: 'shared', type: 'shared_activity', teamCaseId: '', fromName: 'x'.repeat(120), entry: null });
+    expect(describeNotification({ type: 'shared_joined', data: {} }, 'en')).toEqual({ kind: 'shared', type: 'shared_joined', teamCaseId: '', fromName: '', entry: null });
+    expect(describeNotification({ type: 'shared_joined', data: { fromName: '   ' } }, 'en')).toMatchObject({ fromName: '' });
     expect(describeNotification({ type: 'referral_reward', data: { role: 'inviter', credits: 3, amount: 3000 } }, 'en')).toEqual({ kind: 'referral_reward', role: 'inviter', credits: 3, amount: 3000, trigger: 'first_export' });
     // A notice saved before the owner could choose the trigger has none: it was paid on the first export. A known trigger is kept; an unknown one is ignored.
     expect(describeNotification({ type: 'referral_reward', data: { credits: 2, amount: 2000 } }, 'ar')).toEqual({ kind: 'referral_reward', role: 'invitee', credits: 2, amount: 2000, trigger: 'first_export' });
@@ -345,5 +354,25 @@ describe('optional yearly price and level notices', () => {
   it('formats "about EGP 6.7" with one decimal at most', () => {
     expect(formatMoneyApprox(667, 'en').replace(NBSP, ' ')).toBe('EGP 6.7');
     expect(formatMoneyApprox(1000, 'en').replace(NBSP, ' ')).toBe('EGP 10');
+  });
+});
+
+describe('where a team case notice leads', () => {
+  const ID = 'AbCd_fGh-JkLmNoP';
+  it('sends an invitation and a removal to the shared list, joined / activity to the case', () => {
+    expect(sharedNoticeLink({ type: 'shared_invited', teamCaseId: ID })).toBe('/cases/shared');
+    expect(sharedNoticeLink({ type: 'shared_removed', teamCaseId: ID })).toBe('/cases/shared');
+    expect(sharedNoticeLink({ type: 'shared_joined', teamCaseId: ID })).toBe('/cases/shared/' + ID);
+    expect(sharedNoticeLink({ type: 'shared_activity', teamCaseId: ID })).toBe('/cases/shared/' + ID);
+  });
+
+  it('falls back to the list when the id is missing or malformed, and never builds a link from it', () => {
+    for (const type of ['shared_joined', 'shared_activity'] as const) {
+      expect(sharedNoticeLink({ type, teamCaseId: '' })).toBe('/cases/shared');
+      expect(sharedNoticeLink({ type, teamCaseId: '../../admin' })).toBe('/cases/shared');
+      expect(sharedNoticeLink({ type, teamCaseId: 'short' })).toBe('/cases/shared');
+    }
+    const v = describeNotification({ type: 'shared_activity', data: { teamCaseId: '../../admin/x', fromName: 'Sara' } }, 'en');
+    expect(v.kind === 'shared' && sharedNoticeLink(v)).toBe('/cases/shared');
   });
 });
