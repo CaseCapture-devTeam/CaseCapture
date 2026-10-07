@@ -11,11 +11,31 @@
 
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
+import type { Specialty } from '@/features/specialties/catalog';
 import { db } from '@/storage/db';
-import { acceptJournal, makeEntry, mergeJournals, teamView, type Author, type EntryDraft, type JournalEntry, type TeamMember, type TeamRole } from './journal';
+import { acceptJournal, applyDecision, makeEntry, mergeJournals, teamView, type Author, type EntryDraft, type JournalEntry, type ProposalView, type TeamMember, type TeamRole } from './journal';
 import { SAMPLE_INVITE_ID, OMAR, SARA, sampleCases } from './sampleData';
 
 export const TEAM_KV_PREFIX = 'team.sample.';
+
+/** One picture of a shared case as the screens see it: a small preview now, the full picture on demand (`TeamStore.photo`). */
+export interface SharedPhoto {
+  /** The photo's id inside the shared copy (opaque: never the file name). */
+  id: string;
+  /** The id of the encrypted picture on the server (what `TeamStore.photo` downloads). */
+  blobId: string;
+  w: number;
+  h: number;
+  /** The lead's photo category id. */
+  category: string;
+  /** A small preview as a data URL (decrypted on this device). */
+  thumb: string;
+  /** The treatment stage / step the picture is linked to, when it is. */
+  stageId?: string;
+  stepKey?: string;
+  role?: 'before' | 'during' | 'after';
+  cover?: boolean;
+}
 
 /** A shared case as a store hands it over: the lead's case body, the team, and every member's own journal. */
 export interface SharedCase {
@@ -25,15 +45,29 @@ export interface SharedCase {
   /** Made-up data: the screens say so. */
   sample: boolean;
   lead: Author;
+  /**
+   * The shared copy of the case. For a member it is a sanitised, untrusted copy (see features/team/body.ts); for the lead it is built from the
+   * lead's real local case.
+   */
   body: CaseRecord;
+  /** The lead's specialty as it was when the case was last published (labels, columns, plan rows, photo categories): a member has no copy of it. */
+  specialty: Specialty;
+  /** The pictures of the case (empty when none were shared). */
+  photos: SharedPhoto[];
   /** The team as the store knows it (joins and removals written in the journals are applied by `teamView`). */
   members: TeamMember[];
   /** One list per member. */
   journals: JournalEntry[][];
+  /** Colleagues may export the shared case. */
+  allowExport: boolean;
+  /** The patient's name and details are in the shared copy. */
+  showPatient: boolean;
+  /** ms epoch the case stops being reachable if nothing happens before; null when there is no end (the sample cases). */
+  endsAt: number | null;
 }
 
-/** The same, before the viewer's own entries are added (what a seed file holds). */
-export interface SharedCaseSeed extends Omit<SharedCase, 'journals' | 'sample'> {
+/** The same, before the viewer's own entries are added (what a seed file holds); the sample store fills in the rest. */
+export interface SharedCaseSeed extends Omit<SharedCase, 'journals' | 'sample' | 'specialty' | 'photos' | 'allowExport' | 'showPatient' | 'endsAt'> {
   journals: Record<string, JournalEntry[]>;
 }
 
@@ -51,19 +85,39 @@ export interface SharedCaseSummary {
   commentCount: number;
   openProposals: number;
   lastActivity: number | null;
+  /** This device has no key for the case (the invite link was never opened here): the card says "Open your invite link on this device". */
+  locked: boolean;
+  /** ms epoch the case stops being reachable if nothing happens before; null when there is no end. */
+  endsAt: number | null;
+  /** Entries by other people since the viewer last opened the case. */
+  unread: number;
+}
+
+/** What the lead decides when sharing a case. */
+export interface ShareOptions {
+  /** The patient's name and details (name, age, date of birth, file number) go in the shared copy. Off by default. */
+  showPatient: boolean;
+  /** Colleagues may export the shared case. */
+  allowExport: boolean;
 }
 
 export interface InviteOptions {
   role: 'viewer' | 'contributor';
   /** The stages the colleague owns (a contributor only). */
   stageIds: string[];
+  /** Only this colleague (picked from the Specialist field) may accept, and they get a notice. */
+  forUser?: { userId: string; name: string };
 }
 
 export interface Invite {
   inviteId: string;
+  /** The link, with the case key after the `#`. */
   url: string;
   /** False while there is nowhere to keep the case: the link is shown but does nothing. */
   ready: boolean;
+  /** ms epoch the link stops working. */
+  expiresAt?: number;
+  forUser?: { userId: string; name: string };
 }
 
 /** What a colleague without an account may see before signing up: no patient data, only who invited them and how many photos there are. */
@@ -72,6 +126,12 @@ export interface InvitePreview {
   leadName: string;
   specialtyId: string;
   photoCount: number;
+  /** The link was already used (nobody else can join with it). */
+  used?: boolean;
+  /** Small blurred previews (data URLs), decrypted from the teaser in this browser; only when the link's key opened it. */
+  thumbs?: string[];
+  /** The teaser could not be opened (no key, or the wrong one): `specialtyId` is then '' and `photoCount` 0. */
+  locked?: true;
 }
 
 export class TeamNotFound extends Error {
@@ -81,22 +141,48 @@ export class TeamNotFound extends Error {
   }
 }
 
+/** This device has no key for the case (the invite link was never opened here). */
+export class TeamLocked extends Error {
+  constructor(what: string) {
+    super(`Locked: ${what}`);
+    this.name = 'TeamLocked';
+  }
+}
+
 export interface TeamStore {
   /** The cases other dentists shared with the viewer, and the cases the viewer leads that have a team. */
   listShared(): Promise<SharedCaseSummary[]>;
-  /** Throws `TeamNotFound`. */
+  /** Throws `TeamNotFound`; throws `TeamLocked` when this device has no key for the case. */
   open(id: string): Promise<SharedCase>;
   /** Adds one entry to the VIEWER'S OWN journal (throws when the entry is by someone else). */
   append(id: string, entry: JournalEntry): Promise<void>;
-  /** The lead's device saved the case after accepting a suggestion (throws unless the viewer is the lead). */
-  saveBody(id: string, body: CaseRecord): Promise<void>;
+  /**
+   * The lead accepted a suggestion (throws unless the viewer is the lead): the change is applied to the lead's REAL local case, then published.
+   * (It replaces `saveBody` on purpose: with a real store the shared body is a sanitised copy, and writing it back would wipe the lead's real case.)
+   */
+  applyAccepted(id: string, proposal: ProposalView): Promise<void>;
+  /** The lead shares a case: charge (once per case) -> create -> first publish. */
+  share(caseId: string, opts: ShareOptions): Promise<{ teamCaseId: string }>;
+  /** The lead stops sharing a case. */
+  stop(caseId: string): Promise<void>;
+  /** The lead changes what colleagues may do / see. */
+  setOptions(caseId: string, opts: Partial<ShareOptions>): Promise<void>;
   invite(caseId: string, opts: InviteOptions): Promise<Invite>;
+  /** The invite links of a case the viewer leads that can still be used. */
+  listInvites(caseId: string): Promise<Invite[]>;
+  revokeInvite(caseId: string, inviteId: string): Promise<void>;
   /** The colleagues of a case the viewer leads (not the lead). */
   listMembers(caseId: string): Promise<TeamMember[]>;
   /** The lead takes a colleague off the case. */
   revoke(caseId: string, userId: string): Promise<void>;
-  /** What the teaser page shows, or null for an unknown invite. */
-  previewInvite(inviteId: string): Promise<InvitePreview | null>;
+  /** A member leaves a case. */
+  leave(id: string): Promise<void>;
+  /** The full shared picture: downloads, decrypts and caches it. */
+  photo(id: string, photoId: string): Promise<Blob>;
+  /** A contributor adds a picture to one of their stages. */
+  addPhoto(id: string, input: { stageId: string; stepKey?: string; role: 'before' | 'during' | 'after'; file: Blob }): Promise<void>;
+  /** What the teaser page shows, or null for an unknown invite. With the link's key it also returns what the teaser says (decrypted in this browser). */
+  previewInvite(inviteId: string, key?: string): Promise<InvitePreview | null>;
 }
 
 /** The link a colleague would get (nothing answers it yet). */
@@ -119,6 +205,9 @@ export function summarize(c: SharedCase, viewerId: string): SharedCaseSummary {
     commentCount: v.commentCount,
     openProposals: v.openProposals,
     lastActivity: v.lastActivity,
+    locked: false,
+    endsAt: c.endsAt,
+    unread: 0,
   };
 }
 
@@ -200,7 +289,19 @@ export class SampleTeamStore implements TeamStore {
       .filter(([userId]) => userId !== this.viewer.userId)
       .map(([, j]) => [...j]);
     const mine = [...(s.journals[this.viewer.userId] ?? []), ...row.entries];
-    return { ...s, sample: true, body: structuredClone(row.body ?? s.body), members: s.members.map((m) => ({ ...m })), journals: [...others, mine] };
+    const body = structuredClone(row.body ?? s.body);
+    return {
+      ...s,
+      sample: true,
+      body,
+      specialty: getSpecialty(body.specialty),
+      photos: [],
+      members: s.members.map((m) => ({ ...m })),
+      journals: [...others, mine],
+      allowExport: true,
+      showPatient: false,
+      endsAt: null,
+    };
   }
 
   async listShared(): Promise<SharedCaseSummary[]> {
@@ -227,9 +328,11 @@ export class SampleTeamStore implements TeamStore {
     }
   }
 
-  async saveBody(id: string, body: CaseRecord): Promise<void> {
+  async applyAccepted(id: string, proposal: ProposalView): Promise<void> {
     await this.load();
-    if (this.build(id).lead.userId !== this.viewer.userId) throw new Error('Only the lead changes the case.');
+    const current = this.build(id);
+    if (current.lead.userId !== this.viewer.userId) throw new Error('Only the lead changes the case.');
+    const body = applyDecision(current.body, getSpecialty(current.body.specialty), { ...proposal, state: 'accepted' }, this.now());
     const row = this.rows.get(id)!;
     this.rows.set(id, { ...row, body });
     try {
@@ -240,9 +343,31 @@ export class SampleTeamStore implements TeamStore {
     }
   }
 
+  async share(caseId: string, _opts: ShareOptions): Promise<{ teamCaseId: string }> {
+    return { teamCaseId: caseId };
+  }
+
+  async stop(_caseId: string): Promise<void> {}
+
+  async setOptions(_caseId: string, _opts: Partial<ShareOptions>): Promise<void> {}
+
   async invite(_caseId: string, _opts: InviteOptions): Promise<Invite> {
     return { inviteId: SAMPLE_INVITE_ID, url: inviteUrl(typeof location === 'undefined' ? '' : location.origin, SAMPLE_INVITE_ID), ready: false };
   }
+
+  async listInvites(_caseId: string): Promise<Invite[]> {
+    return [];
+  }
+
+  async revokeInvite(_caseId: string, _inviteId: string): Promise<void> {}
+
+  async leave(_id: string): Promise<void> {}
+
+  async photo(_id: string, _photoId: string): Promise<Blob> {
+    throw new TeamNotFound('photo');
+  }
+
+  async addPhoto(_id: string, _input: { stageId: string; stepKey?: string; role: 'before' | 'during' | 'after'; file: Blob }): Promise<void> {}
 
   async listMembers(caseId: string): Promise<TeamMember[]> {
     await this.load();
@@ -281,7 +406,7 @@ export class SampleTeamStore implements TeamStore {
     if (!removed.includes(userId)) await this.kv.set(key, { v: 1, removed: [...removed, userId] } satisfies OwnRow);
   }
 
-  async previewInvite(inviteId: string): Promise<InvitePreview | null> {
+  async previewInvite(inviteId: string, _key?: string): Promise<InvitePreview | null> {
     return inviteId === SAMPLE_INVITE_ID ? { inviteId, leadName: 'Dr. Yousef', specialtyId: 'endo', photoCount: 6 } : null;
   }
 }

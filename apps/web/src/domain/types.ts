@@ -177,6 +177,40 @@ export interface CasePatientPageCharge {
   legacy?: true;
 }
 
+/**
+ * A case this dentist (the LEAD) shares with colleagues as a team case: end-to-end encrypted, the server holds ciphertext only. It lives INSIDE the
+ * case on purpose (like `patientPage`): any of the lead's devices can keep the shared copy up to date, and nothing readable reaches our server.
+ * The `key` is the only copy on the lead's side (a member keeps theirs in the per-user kv) and is NEVER sent to the server: it travels only in the
+ * invite link after the `#`. A copy of the case (duplicate, template) never carries it.
+ */
+export interface CaseTeam {
+  /** The server's id of the team case (16 url-safe characters). */
+  id: string;
+  /** The AES key, 43 characters of base64url. Never leaves the lead's and the members' devices except inside an invite link's fragment. */
+  key: string;
+  /** The patient's name and details are in the shared copy (the lead switched "Show the patient's name and details" on). */
+  showPatient: boolean;
+  /** Colleagues may export the shared case. */
+  allowExport: boolean;
+  /** ms epoch the case was first shared. */
+  sharedAt: number;
+  /** ms epoch of the last time THIS device published the shared copy. */
+  publishedAt: number;
+  /** Fingerprint of the content that was last published (without the journal position and the time), to tell whether anything changed since. */
+  hash: string;
+  /** The highest journal entry `seq` this lead's device has already applied to the real case (a second lead device never replays it). */
+  appliedSeq: number;
+}
+
+/**
+ * What this device knows about the case's team-case charge (sharing a case costs one case, ONCE per case; stopping, sharing again, and adding or
+ * removing colleagues are free). It lives on the case, not inside `team`, because stopping takes `team` off the case and the memory of having paid
+ * must survive that. `chargedAt` = the server confirmed the charge (ms). No money is stored here, only that it was paid.
+ */
+export interface CaseTeamCharge {
+  chargedAt?: number;
+}
+
 export interface CaseRecord {
   id: string;
   specialty: SpecialtyId;
@@ -227,6 +261,10 @@ export interface CaseRecord {
   patientPage?: CasePatientPage;
   /** Whether this case's patient page has been charged (see `CasePatientPageCharge`). Missing = never made, or made before pages cost a case (then `patientPage` exists). */
   patientPageCharge?: CasePatientPageCharge;
+  /** The team case this case is shared as, while it is shared (see `CaseTeam`). The key in it is the only copy on the lead's side and is never sent to the server. */
+  team?: CaseTeam;
+  /** Whether this case's team sharing has been charged (see `CaseTeamCharge`). Missing = never shared. */
+  teamCharge?: CaseTeamCharge;
   /** Reference lines for the final slide of the journal export style (one per line, edited on the export page). Missing = the placeholder lines. */
   references?: string[];
 }

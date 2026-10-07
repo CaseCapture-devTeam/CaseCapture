@@ -17,6 +17,12 @@ describe('sign-up source (?src=)', () => {
     expect(readStoredSignupSource()).toBe('invite_step');
   });
 
+  it('remembers team (a colleague invited to a shared team case)', () => {
+    expect(captureSignupSource('?src=team')).toBe('team');
+    expect(readStoredSignupSource()).toBe('team');
+    expect(captureSignupSource('?src=TEAM')).toBe('team'); // a bad value never replaces a good one
+  });
+
   it('accepts nothing else', () => {
     for (const bad of ['?src=SHARE', '?src=other', '?src=', '?src=share%20', '?src=INVITE_STEP', '?src=invite', '?src[]=share', '?x=1']) {
       expect(captureSignupSource(bad), bad).toBeNull();

@@ -1,3 +1,4 @@
+import { TEAM_CASE_ID_RE } from '@casecapture/shared';
 import type { CaseJourney, CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { addStage, deriveJourney, parseJourney, pruneMarks, setAddedSteps, writeJourney, type DeriveOptions, type JourneyView, type StepStatus } from '@/features/cases/journey';
@@ -91,11 +92,19 @@ export interface MemberRemovedEntry extends EntryBase {
   type: 'member_removed';
   userId: string;
 }
-/** Type only for now: photos are not handled by the team feature yet. */
+/**
+ * A colleague added a picture to one of their stages. `blobId` is the id of the encrypted picture on the server (16 URL-safe characters, made by the server),
+ * `r` its role in the step (before, during or after), `w` and `h` its size in pixels. The lead's device later imports it into the real case.
+ */
 export interface PhotoAddedEntry extends EntryBase {
   type: 'photo_added';
   stageId: string;
-  photoId: string;
+  blobId: string;
+  /** Set when the picture belongs to one step (`chipKey(step text)`) rather than to the stage as a whole. */
+  stepKey?: string;
+  r: 'b' | 'd' | 'a';
+  w: number;
+  h: number;
 }
 export type JournalEntry = StepStatusEntry | CommentEntry | ProposalEntry | ProposalDecisionEntry | MemberJoinedEntry | MemberRemovedEntry | PhotoAddedEntry;
 
@@ -118,6 +127,8 @@ const nonEmpty = (v: unknown, max: number): string | null => {
   return s ? s : null;
 };
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+/** A picture side in pixels: a whole number from 1 to 20,000 (anything else in a shared entry is a mistake or a forgery). */
+const isPixels = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 20_000;
 
 function parseAuthor(raw: unknown): Author | null {
   if (!isObj(raw) || !isId(raw.userId)) return null;
@@ -218,8 +229,14 @@ export function parseEntry(raw: unknown): JournalEntry | null {
       }
       case 'member_removed':
         return isId(raw.userId) ? { ...base, type: 'member_removed', userId: raw.userId } : null;
-      case 'photo_added':
-        return nonEmpty(raw.stageId, 80) && isId(raw.photoId) ? { ...base, type: 'photo_added', stageId: raw.stageId as string, photoId: raw.photoId } : null;
+      case 'photo_added': {
+        const stageId = nonEmpty(raw.stageId, 80);
+        const stepKey = raw.stepKey === undefined ? undefined : nonEmpty(raw.stepKey, 200);
+        if (!stageId || typeof raw.blobId !== 'string' || !TEAM_CASE_ID_RE.test(raw.blobId) || stepKey === null) return null;
+        if (raw.r !== 'b' && raw.r !== 'd' && raw.r !== 'a') return null;
+        if (!isPixels(raw.w) || !isPixels(raw.h)) return null;
+        return { ...base, type: 'photo_added', stageId, blobId: raw.blobId, ...(stepKey ? { stepKey } : {}), r: raw.r, w: raw.w, h: raw.h };
+      }
       default:
         return null;
     }

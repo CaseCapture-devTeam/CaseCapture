@@ -75,6 +75,9 @@ export function notificationText(
       const stage = v.stageTitle || t('journey.specialist.stageFallback');
       return { title: v.fromName ? t('notice.stageSpecialist', { name: plainName(v.fromName), stage }) : t('notice.stageSpecialistAnon', { stage }), body: '' };
     }
+    case 'shared':
+      // STUB (team contract): one neutral line for all four team-case notices; the team screens word each one properly.
+      return { title: v.fromName ? t('notice.sharedGeneric', { name: plainName(v.fromName) }) : t('notice.sharedGenericAnon'), body: '' };
     case 'expiring':
       return { title: v.endsAt ? t('notice.expiring', { date: formatDate(v.endsAt, lang) }) : t('notice.expiringSoon'), body: '' };
     default:

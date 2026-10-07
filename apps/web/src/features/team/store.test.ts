@@ -3,7 +3,7 @@ import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { isDeviceOnlyKey, readLibraryData } from '@/storage/backup';
 import { getSpecialty } from '@/app/stores';
 import { deriveJourney } from '@/features/cases/journey';
-import { applyDecision, makeEntry, mergeJournals, teamView, type Author, type JournalEntry } from './journal';
+import { applyDecision, makeEntry, mergeJournals, teamView, type Author, type JournalEntry, type ProposalView } from './journal';
 import { SampleTeamStore, TEAM_KV_PREFIX, TeamNotFound, summarize, type KvLike } from './store';
 
 let userId = '';
@@ -133,17 +133,44 @@ describe('the viewer\'s own entries', () => {
   });
 });
 
+const SUGGESTION: ProposalView = {
+  proposalId: 'smpprop0004',
+  at: 1,
+  by: { userId: 'sample-sara', name: 'Dr. Sara Adel' },
+  target: { kind: 'new_stage', specialty: 'prostho', title: 'Prosthodontics' },
+  change: { add: ['Crown 16'] },
+  reason: 'The tooth needs a crown',
+  state: 'open',
+};
+
 describe('the lead\'s own device', () => {
-  it('saves the case after accepting a suggestion, and keeps it', async () => {
+  it('applies an accepted suggestion to its own stored case, and keeps it', async () => {
     const s = store();
     const c = await s.open('sample-2');
-    const next = applyDecision(c.body, getSpecialty('perio'), { proposalId: 'smpprop0004', target: { kind: 'new_stage', specialty: 'prostho', title: 'Prosthodontics' }, change: { add: ['Crown 16'] }, state: 'accepted' });
-    await s.saveBody('sample-2', next);
-    expect((await store().open('sample-2')).body.journey?.added?.map((a) => a.title)).toEqual(['Endodontics', 'Prosthodontics']);
+    const expected = applyDecision(c.body, getSpecialty('perio'), { ...SUGGESTION, state: 'accepted' }, NOW);
+    await s.applyAccepted('sample-2', SUGGESTION);
+    const after = (await store().open('sample-2')).body;
+    expect(after.journey?.added?.map((a) => a.title)).toEqual(['Endodontics', 'Prosthodontics']);
+    expect(after).toEqual(expected);
   });
   it('only the lead may change the case', async () => {
     const s = store();
-    await expect(s.saveBody('sample-1', (await s.open('sample-1')).body)).rejects.toThrow();
+    await expect(s.applyAccepted('sample-1', SUGGESTION)).rejects.toThrow();
+  });
+  it('a store without a server answers the new methods trivially, and keeps what the sample showed before', async () => {
+    const s = store();
+    expect(await s.share('c1', { showPatient: false, allowExport: true })).toEqual({ teamCaseId: 'c1' });
+    await expect(s.stop('c1')).resolves.toBeUndefined();
+    await expect(s.setOptions('c1', { allowExport: false })).resolves.toBeUndefined();
+    expect(await s.listInvites('c1')).toEqual([]);
+    await expect(s.revokeInvite('c1', 'sample')).resolves.toBeUndefined();
+    await expect(s.leave('sample-1')).resolves.toBeUndefined();
+    await expect(s.photo('sample-1', 'p1')).rejects.toBeInstanceOf(TeamNotFound);
+    await expect(s.addPhoto('sample-1', { stageId: 'p:0', role: 'during', file: new Blob(['x']) })).resolves.toBeUndefined();
+    const c = await s.open('sample-1');
+    expect(c).toMatchObject({ photos: [], allowExport: true, showPatient: false, endsAt: null });
+    expect(c.specialty).toBe(getSpecialty(c.body.specialty));
+    for (const summary of await s.listShared()) expect(summary).toMatchObject({ locked: false, endsAt: null, unread: 0 });
   });
 });
 

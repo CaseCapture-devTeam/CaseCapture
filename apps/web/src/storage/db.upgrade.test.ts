@@ -22,7 +22,7 @@ function openAsVersion4(name: string) {
   return old;
 }
 
-describe('database upgrade from version 4 to 5', () => {
+describe('database upgrade from version 4 to 5 (and on to 6)', () => {
   it('keeps every table’s data, gives each photo an updatedAt from createdAt, adds tombstones and drops the unused syncQueue', async () => {
     const name = `upgrade-v5-${Date.now()}`;
     const old = openAsVersion4(name);
@@ -52,7 +52,7 @@ describe('database upgrade from version 4 to 5', () => {
     const upgraded = new CaseCaptureDB(name);
     await upgraded.open();
     try {
-      expect(upgraded.verno).toBe(5);
+      expect(upgraded.verno).toBe(6);
       expect(upgraded.tables.map((t) => t.name)).not.toContain('syncQueue');
       expect(upgraded.tables.map((t) => t.name)).toContain('tombstones');
       expect(await upgraded.tombstones.count()).toBe(0);
@@ -91,15 +91,62 @@ describe('database upgrade from version 4 to 5', () => {
     }
   });
 
-  it('a brand-new database is created straight at version 5', async () => {
-    const name = `fresh-v5-${Date.now()}`;
+  it('a brand-new database is created straight at version 6', async () => {
+    const name = `fresh-v6-${Date.now()}`;
     const fresh = new CaseCaptureDB(name);
     await fresh.open();
     try {
-      expect(fresh.verno).toBe(5);
+      expect(fresh.verno).toBe(6);
       expect(await fresh.tombstones.count()).toBe(0);
+      expect(fresh.tables.map((t) => t.name)).toEqual(expect.arrayContaining(['teamCases', 'teamPhotos', 'teamOutbox']));
     } finally {
       fresh.close();
+      await Dexie.delete(name);
+    }
+  });
+});
+
+describe('database version 6 (team cases)', () => {
+  it('adds three empty device-only tables to a version 5 database without touching anything in it, and their indexes work', async () => {
+    const name = `upgrade-v6-${Date.now()}`;
+    const old = openAsVersion4(name);
+    old.version(5).stores({ tombstones: 'id, kind, caseId, at', syncQueue: null });
+    await old.open();
+    await old.table('cases').put({ id: 'c1', specialty: 'endo', status: 'draft', tags: [], createdAt: 1, updatedAt: 2, deletedAt: null, syncId: 'sync-1', countedAt: null });
+    await old.table('photos').put({ id: 'p1', caseId: 'c1', name: 'a', category: 'x', order: 0, cover: false, createdAt: 111, updatedAt: 111 });
+    await old.table('kv').put({ key: 'team.key.AbCd_fGh-JkLmNoP', value: 'k' });
+    await old.table('tombstones').put({ id: 'case:c9', kind: 'case', refId: 'c9', caseId: 'c9', at: 5 });
+    expect(old.tables.map((t) => t.name)).not.toContain('teamCases');
+    old.close();
+
+    const upgraded = new CaseCaptureDB(name);
+    await upgraded.open();
+    try {
+      expect(upgraded.verno).toBe(6);
+      expect(await upgraded.teamCases.count()).toBe(0);
+      expect(await upgraded.teamPhotos.count()).toBe(0);
+      expect(await upgraded.teamOutbox.count()).toBe(0);
+      expect(await upgraded.cases.count()).toBe(1);
+      expect((await upgraded.photos.get('p1'))?.updatedAt).toBe(111);
+      expect((await upgraded.kv.get('team.key.AbCd_fGh-JkLmNoP'))?.value).toBe('k');
+      expect(await upgraded.tombstones.count()).toBe(1);
+
+      await upgraded.teamCases.put({ id: 'AbCd_fGh-JkLmNoP', lastSeq: 3, bodyRev: 2, role: 'viewer' });
+      await upgraded.teamPhotos.bulkPut([
+        { id: 'ph1', teamCaseId: 'AbCd_fGh-JkLmNoP' },
+        { id: 'ph2', teamCaseId: 'AbCd_fGh-JkLmNoP' },
+        { id: 'ph3', teamCaseId: 'ZZZZ_fGh-JkLmNoP' },
+      ]);
+      await upgraded.teamOutbox.bulkPut([
+        { id: 'e1abcdefghij', teamCaseId: 'AbCd_fGh-JkLmNoP', kind: 'comment', data: 'AAAA' },
+        { id: 'e2abcdefghij', teamCaseId: 'ZZZZ_fGh-JkLmNoP', kind: 'step', data: 'BBBB' },
+      ]);
+      expect((await upgraded.teamPhotos.where('teamCaseId').equals('AbCd_fGh-JkLmNoP').toArray()).map((p) => p.id).sort()).toEqual(['ph1', 'ph2']);
+      expect((await upgraded.teamOutbox.where('teamCaseId').equals('ZZZZ_fGh-JkLmNoP').toArray()).map((r) => r.id)).toEqual(['e2abcdefghij']);
+      await upgraded.teamPhotos.where('teamCaseId').equals('AbCd_fGh-JkLmNoP').delete();
+      expect(await upgraded.teamPhotos.count()).toBe(1);
+    } finally {
+      upgraded.close();
       await Dexie.delete(name);
     }
   });

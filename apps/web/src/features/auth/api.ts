@@ -64,8 +64,8 @@ export interface RegisterBody {
   password: string;
   /** Invite code of the colleague who shared the link (optional; an unknown code is ignored by the server). */
   ref?: string;
-  /** Where the dentist first met us: 'share' = opened a shared case link, 'file' = received an exported file, 'invite_step' = a colleague named them specialist of a stage. */
-  src?: 'share' | 'file' | 'invite_step';
+  /** Where the dentist first met us: 'share' = opened a shared case link, 'file' = received an exported file, 'invite_step' = a colleague named them specialist of a stage, 'team' = a colleague invited them to a shared team case. */
+  src?: 'share' | 'file' | 'invite_step' | 'team';
 }
 
 /**

@@ -90,6 +90,56 @@ export interface CustomTemplate extends Specialty {
   clinicalAt?: number;
 }
 
+/**
+ * Team cases (end-to-end encrypted sharing, see features/team): what THIS device keeps about a case it opened. The three tables below are
+ * device-only: they are not in a `.ccbackup` or the Google Drive backup, and a case that disappears from a successful server list is wiped here.
+ * The shapes are deliberately loose (every field but the keys is optional): the team feature fills them in and may tighten them.
+ *
+ * `teamCases`: one row per team case the device opened (as a member or as the lead), with the DECRYPTED parts the screens need.
+ */
+export interface TeamCaseRow {
+  /** The team case id (16 characters, the server's id). */
+  id: string;
+  /** The decrypted shared body (the lead's sanitised case copy), as the tolerant parser left it. */
+  body?: unknown;
+  /** The roster as the server listed it. */
+  roster?: unknown;
+  /** The decrypted journal entries received so far. */
+  entries?: unknown;
+  /** The highest entry `seq` received, and the body revision the cached `body` belongs to. */
+  lastSeq?: number;
+  bodyRev?: number;
+  /** The last list-card summary and the caller's role. */
+  summary?: unknown;
+  role?: 'lead' | 'contributor' | 'viewer';
+  /** The member's export charge for this case (so a re-export inside the free window costs nothing). */
+  exportCharge?: unknown;
+  /** ms epoch of the last successful refresh. */
+  fetchedAt?: number;
+}
+
+/** `teamPhotos`: one row per DECRYPTED full-size picture of a team case (`id` = the photo's manifest id), indexed by case so a case can be wiped at once. */
+export interface TeamPhotoRow {
+  id: string;
+  teamCaseId: string;
+  blob?: Blob;
+  /** ms epoch it was downloaded. */
+  at?: number;
+}
+
+/** `teamOutbox`: one row per SEALED (already encrypted) journal entry waiting for the network (`id` = the entry's own id, so a resend is deduplicated). */
+export interface TeamOutboxRow {
+  id: string;
+  teamCaseId: string;
+  kind?: string;
+  /** The base64url ciphertext to send as the entry's `data`. */
+  data?: string;
+  /** ms epoch the entry was written on this device. */
+  at?: number;
+  attempts?: number;
+  lastError?: string | null;
+}
+
 export class CaseCaptureDB extends Dexie {
   cases!: EntityTable<CaseRecord, 'id'>;
   photos!: EntityTable<PhotoRecord, 'id'>;
@@ -102,6 +152,9 @@ export class CaseCaptureDB extends Dexie {
   outbox!: EntityTable<OutboxRow, 'id'>;
   pendingRequests!: EntityTable<PendingRequestRow, 'id'>;
   tombstones!: EntityTable<Tombstone, 'id'>;
+  teamCases!: EntityTable<TeamCaseRow, 'id'>;
+  teamPhotos!: EntityTable<TeamPhotoRow, 'id'>;
+  teamOutbox!: EntityTable<TeamOutboxRow, 'id'>;
 
   constructor(name = 'casecapture', opts?: { autoOpen?: boolean }) {
     super(name, opts);
@@ -145,6 +198,9 @@ export class CaseCaptureDB extends Dexie {
             p.updatedAt ??= p.createdAt;
           }),
       );
+    // v6: team cases. Three new device-only tables (the decrypted cases and their rosters, the decrypted pictures, and the sealed entries waiting
+    // for the network); nothing that already exists changes, so there is no upgrade step.
+    this.version(6).stores({ teamCases: 'id', teamPhotos: 'id, teamCaseId', teamOutbox: 'id, teamCaseId' });
   }
 }
 
