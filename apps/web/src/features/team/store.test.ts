@@ -4,7 +4,7 @@ import { isDeviceOnlyKey, readLibraryData } from '@/storage/backup';
 import { getSpecialty } from '@/app/stores';
 import { deriveJourney } from '@/features/cases/journey';
 import { applyDecision, makeEntry, mergeJournals, teamView, type Author, type JournalEntry, type ProposalView } from './journal';
-import { SampleTeamStore, TEAM_KV_PREFIX, TeamNotFound, summarize, type KvLike } from './store';
+import { SampleTeamStore, TEAM_KV_PREFIX, TeamNotFound, coverOf, summarize, type KvLike, type SharedPhoto } from './store';
 
 let userId = '';
 let n = 0;
@@ -196,5 +196,40 @@ describe('invitations and colleagues (preview)', () => {
     await s.revoke('sample-2', 'sample-omar');
     expect((await store().listMembers('sample-2')).map((m) => m.name)).toEqual(['Dr. Sara Adel']);
     await expect(s.revoke('sample-1', 'sample-omar')).rejects.toThrow();
+  });
+});
+
+describe('the picture of a card', () => {
+  const thumb = (k: string) => `data:image/jpeg;base64,${k}AAAA`;
+  const photo = (id: string, over: Partial<SharedPhoto> = {}): SharedPhoto => ({ id, blobId: `blob-${id}`, w: 100, h: 80, category: 'face', thumb: thumb(id), ...over });
+  const withPhotos = async (photos: SharedPhoto[]) => ({ ...(await store().open('sample-1')), photos });
+
+  it('is the photo flagged as the cover, even when it is not the first', async () => {
+    const c = await withPhotos([photo('first'), photo('second', { cover: true }), photo('third')]);
+    expect(summarize(c, userId).cover).toBe(thumb('second'));
+    expect(summarize(c, userId).photoCount).toBe(3);
+  });
+  it('else the first photo that is not in "Don\'t use"', async () => {
+    const c = await withPhotos([photo('hidden', { category: 'unused' }), photo('shown'), photo('later')]);
+    expect(summarize(c, userId).cover).toBe(thumb('shown'));
+  });
+  it('is left out when there are no photos, or only photos in "Don\'t use"', async () => {
+    const none = summarize(await withPhotos([]), userId);
+    expect(none.photoCount).toBe(0);
+    expect('cover' in none).toBe(false);
+    const hidden = summarize(await withPhotos([photo('a', { category: 'unused' }), photo('b', { category: 'unused' })]), userId);
+    expect(hidden.photoCount).toBe(2);
+    expect('cover' in hidden).toBe(false);
+  });
+  it('refuses a preview that is not a plain image data URL (an address, a script, a made-up type), and moves on to the next', async () => {
+    const bad = ['https://evil.example/x.png', 'data:text/html;base64,PHNjcmlwdD4=', 'data:image/svg+xml;base64,PHN2Zz4=', 'javascript:alert(1)', '', `data:image/jpeg;base64,${'A'.repeat(40_001)}`];
+    for (const b of bad) expect(coverOf([photo('x', { thumb: b, cover: true })])).toBeUndefined();
+    expect(coverOf([photo('x', { thumb: bad[0]!, cover: true }), photo('y')])).toBe(thumb('y'));
+  });
+  it('the made-up sample cases have no pictures, so they show none', async () => {
+    for (const s of await store().listShared()) {
+      expect(s.photoCount).toBe(0);
+      expect(s.cover).toBeUndefined();
+    }
   });
 });

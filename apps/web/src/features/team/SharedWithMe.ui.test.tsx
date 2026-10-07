@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { SharedCaseSummary } from './store';
 import { openUserDb } from '@/storage/db';
 import { makeEntry } from './journal';
-import type { World } from './teamHarness';
+import { carriedAnywhere, type World } from './teamHarness';
 import { sharedWorld, signInAs } from './uiWorld';
 import { flush, harness, plugSampleStore, resetTeamTest, setLanguage, setTeams, wrapStore } from './testKit';
 import { setTeamStore } from './useTeam';
@@ -339,3 +339,120 @@ describe('with the team switch off', () => {
   });
 });
 
+
+describe('Shared with me: the picture of the case', () => {
+  const PREVIEW = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ';
+
+  it('a real card shows the case picture on top, like a card in My cases, with the picture count, and is still one link', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await openUserDb(world.col.dbId);
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    const card = h.q(`[data-shared-case="${world.teamCaseId}"]`)!;
+    const img = card.querySelector('img')!;
+    expect(img.getAttribute('src')).toBe(PREVIEW);
+    expect(img.getAttribute('alt')).toBe('');
+    expect(img.getAttribute('loading')).toBe('lazy');
+    expect(img.hasAttribute('data-patient-photo')).toBe(true);
+    expect(img.className).toContain('object-cover');
+    expect(img.parentElement!.className).toContain('aspect-[16/10]');
+    // The picture comes first, then the same content as before.
+    expect(card.firstElementChild).toBe(img.parentElement);
+    expect(card.querySelector('[data-photo-count]')!.textContent).toContain('2');
+    expect(card.querySelector('[data-photo-count]')!.textContent).toContain('2 photos');
+    expect(card.textContent).toContain('Led by Dr. Lead');
+    expect(card.textContent).toContain('Can edit');
+    expect(card.querySelector('[role="progressbar"]')).not.toBeNull();
+    expect(card.querySelectorAll('a')).toHaveLength(1);
+    expect(card.querySelector('a')!.getAttribute('href')).toBe(`/cases/shared/${world.teamCaseId}`);
+  });
+
+  it('shows the picture again from this device cache when the server cannot be reached', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await openUserDb(world.col.dbId);
+    await world.col.store.listShared();
+    world.w.server.offline.add(world.col.userId);
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    expect(h.q(`[data-shared-case="${world.teamCaseId}"] img[data-patient-photo]`)!.getAttribute('src')).toBe(PREVIEW);
+    world.w.server.offline.delete(world.col.userId);
+  });
+
+  it('a case with no picture shows the neutral block with the specialty icon in the middle (the sample cases have none)', async () => {
+    await h.mount(page, '/cases/shared');
+    for (const id of ['sample-1', 'sample-2']) {
+      const card = h.q(`[data-shared-case="${id}"]`)!;
+      expect(card.querySelector('img')).toBeNull();
+      const block = card.querySelector('[data-shared-cover]')!;
+      expect(block.className).toContain('aspect-[16/10]');
+      expect(block.querySelector('svg')).not.toBeNull();
+      expect(card.querySelector('[data-photo-count]')!.textContent).toContain('0');
+    }
+  });
+
+  it('a card kept before pictures existed (no count) shows the block and no count', async () => {
+    const { store } = plugSampleStore();
+    setTeamStore(wrapStore(store, { listShared: async () => (await store.listShared()).map(({ cover: _c, photoCount: _n, ...rest }) => rest) }));
+    await h.mount(page, '/cases/shared');
+    const card = h.q('[data-shared-case="sample-1"]')!;
+    expect(card.querySelector('img')).toBeNull();
+    expect(card.querySelector('[data-photo-count]')).toBeNull();
+  });
+
+  it('a locked card has no picture and no block', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await openUserDb(world.col.dbId);
+    const { dropAllTeam } = await import('./cache');
+    await dropAllTeam();
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    const card = h.q(`[data-shared-case="${world.teamCaseId}"]`)!;
+    expect(card.hasAttribute('data-locked')).toBe(true);
+    expect(card.querySelector('img')).toBeNull();
+    expect(card.querySelector('[data-shared-cover]')).toBeNull();
+  });
+
+  it('the lead card on another device has no picture either', async () => {
+    const world = await sharedWorld({ as: 'lead' });
+    w = world.w;
+    const second = world.w.device(world.lead);
+    await openUserDb(second.dbId);
+    signInAs(second);
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    const card = h.q(`[data-shared-case="${world.teamCaseId}"]`)!;
+    expect(card.hasAttribute('data-locked')).toBe(true);
+    expect(card.querySelector('img')).toBeNull();
+  });
+
+  it('reads in Arabic, right to left, with the picture and the count in Arabic', async () => {
+    await setLanguage('ar');
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await openUserDb(world.col.dbId);
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    const card = h.q(`[data-shared-case="${world.teamCaseId}"]`)!;
+    expect(card.querySelector('img')!.getAttribute('src')).toBe(PREVIEW);
+    expect(card.querySelector('[data-photo-count]')!.textContent).toContain('صورتان');
+    expect(card.outerHTML).not.toMatch(/\b(ml|mr|pl|pr|left|right)-\d/);
+    expect(h.body()).not.toMatch(/\{\{|team\./);
+  });
+
+  it('listing the cases and opening one sends nothing of the picture to the server', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await openUserDb(world.col.dbId);
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    expect(h.q('img[data-patient-photo]')).not.toBeNull();
+    await world.col.store.open(world.teamCaseId);
+    await world.col.store.listShared();
+    expect(world.col.calls.length).toBeGreaterThan(0);
+    expect(carriedAnywhere(world.col.calls, PREVIEW.split(',')[1]!)).toBe(false);
+    expect(carriedAnywhere(world.col.calls, 'data:image')).toBe(false);
+  });
+});

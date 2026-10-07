@@ -19,6 +19,7 @@ import { slotKey } from '@/features/templates/identity';
 import type { Specialty } from '@/features/specialties/catalog';
 import { deriveJourney, stageSettings, toDateInput, NOTE_MAX, TITLE_MAX, type StageView, type StepStatus } from '../journey';
 import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/ui';
+import { TeamPageButton } from '@/features/team/TeamPageButton';
 import { JourneyTimeline } from './JourneyTimeline';
 import { StepPhotosRow, usablePhotoIds } from './StepPhotos';
 import { addOwnStage, addStageFrom, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
@@ -64,6 +65,8 @@ export function JourneyStep() {
         {/* The patient's own page (hidden when the owner switched it off for everyone). */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-3">
           <PatientPageButton className="max-sm:w-full" />
+          {/* The team: the detailed page of a shared case, or the way to share it (team switch on). */}
+          <TeamPageButton c={c} className="max-sm:w-full" />
         </div>
       </Card>
 

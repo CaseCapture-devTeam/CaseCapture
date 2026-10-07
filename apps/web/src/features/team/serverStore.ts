@@ -107,7 +107,8 @@ export class ServerTeamStore implements TeamStore {
       }
       const row = await getCaseRow(dto.id);
       const cachedSummary = row?.summary as SharedCaseSummary | undefined;
-      if (cachedSummary && row?.bodyRev === dto.bodyRev && row.lastSeq === dto.lastSeq && !cachedSummary.locked) {
+      // A summary cached before cards had a cover (no picture count) is read again once, so the cover appears.
+      if (cachedSummary && row?.bodyRev === dto.bodyRev && row.lastSeq === dto.lastSeq && !cachedSummary.locked && cachedSummary.photoCount !== undefined) {
         out.push({ ...cachedSummary, endsAt: dto.endsAt });
         continue;
       }

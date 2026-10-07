@@ -14,6 +14,8 @@ const en = {
     menuShare: 'Share with colleagues',
     menuTeam: 'Team',
     menuTeamN: 'Team · {{count}}',
+    page: 'Team page',
+    pageNews: 'Team page, {{count}} new',
   },
   bar: {
     waiting: 'You are offline. Colleagues will see your latest changes when you are back online.',
@@ -283,6 +285,8 @@ const ar = {
     menuShare: 'مشاركة مع الزملاء',
     menuTeam: 'الفريق',
     menuTeamN: 'الفريق · {{count}}',
+    page: 'صفحة الفريق',
+    pageNews: 'صفحة الفريق، {{count}} جديد',
   },
   bar: {
     waiting: 'أنت غير متصل. سيرى زملاؤك آخر تغييراتك عند عودة الاتصال.',

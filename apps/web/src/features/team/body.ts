@@ -97,6 +97,8 @@ const STATUSES: readonly CaseStatus[] = ['draft', 'active', 'completed', 'archiv
 const ICONS: ReadonlySet<string> = new Set(['face-front', 'face-profile', 'face-smile', 'face-34', 'intra-front', 'intra-right', 'intra-left', 'occ-upper', 'occ-lower', 'xray-pano', 'xray-ceph', 'xray-pa', 'xray-cbct', 'tooth']);
 /** Only a plain data URL of a JPEG (or PNG/WEBP the browser made) is accepted as a preview: never an address, never script. */
 const THUMB_RE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+/** Whether a value is an acceptable small preview (also what a card shows as its cover): a plain image data URL of a sane size. */
+export const isThumbUrl = (v: unknown): v is string => typeof v === 'string' && v.length <= THUMB_MAX_CHARS && THUMB_RE.test(v);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -395,7 +397,7 @@ function readPhotos(raw: unknown): BodyPhoto[] {
     const h = p.h;
     if (typeof w !== 'number' || typeof h !== 'number' || !Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || w > PIXELS_MAX || h > PIXELS_MAX) continue;
     seen.add(p.id);
-    const thumb = typeof p.thumb === 'string' && p.thumb.length <= THUMB_MAX_CHARS && THUMB_RE.test(p.thumb) ? p.thumb : '';
+    const thumb = isThumbUrl(p.thumb) ? p.thumb : '';
     out.push({ id: p.id, blobId: p.blobId, w, h, category: str(p.category, 60) || 'unused', thumb, ...(p.cover === true ? { cover: true as const } : {}), ...(typeof p.sig === 'string' ? { sig: p.sig.slice(0, 80) } : {}) });
   }
   return out;
