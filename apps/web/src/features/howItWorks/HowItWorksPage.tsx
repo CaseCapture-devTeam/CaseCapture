@@ -29,7 +29,7 @@ const linkBtn = (variant: 'primary' | 'secondary' | 'ghost') =>
   );
 
 /**
- * "How it works": the seventeen-scene animated story (what the dentist does and what they get), used to guide new dentists and as a
+ * "How it works": the twenty-one-scene animated story (what the dentist does and what they get), used to guide new dentists and as a
  * marketing piece. It is one page for both uses: signed in it sits inside the app (side menu stays) and ends with "Start your first
  * case"; signed out (`standalone`) it is a clean full-screen page that ends with "Create a free account" and "Log in".
  * One scene per step of the case editor, labelled "Step N · Name". It always plays by itself, at every width: reduced motion only swaps

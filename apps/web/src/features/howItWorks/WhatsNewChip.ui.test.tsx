@@ -76,14 +76,14 @@ async function mount(caseCount: number | null) {
 
 describe('the "See what\'s new" chip on Home', () => {
   it('shows for a dentist who is past the first run, has a case, and has not seen this version', async () => {
-    // The dentist saw version 2 of the story (scenes 1 to 13): the chip opens at the first new scene, 14.
-    await kvSet(SEEN_STORY_VERSION_KEY, 2);
+    // The dentist saw version 3 of the story (scenes 1 to 17): the chip opens at the first new scene, 18.
+    await kvSet(SEEN_STORY_VERSION_KEY, 3);
     await mount(2);
     expect(chip()).not.toBeNull();
     const link = chip()!.querySelector<HTMLAnchorElement>('a')!;
     expect(link.textContent).toBe('See what’s new');
     expect(link.getAttribute('href')).toBe(`/how-it-works?scene=${WHATS_NEW_SCENE}`);
-    expect(link.getAttribute('href')).toBe('/how-it-works?scene=14');
+    expect(link.getAttribute('href')).toBe('/how-it-works?scene=18');
     // 44px tall, with an icon that is decoration, and a close button that is named.
     expect(chip()!.className).toContain('h-11');
     expect(link.className).toContain('h-full');
@@ -91,6 +91,12 @@ describe('the "See what\'s new" chip on Home', () => {
     const close = chip()!.querySelector<HTMLButtonElement>('button')!;
     expect(close.getAttribute('aria-label')).toBe('Dismiss');
     expect(close.className).toContain('size-11');
+  });
+
+  it('after version 2 it opens at scene 14: the first scene of the version they have not seen', async () => {
+    await kvSet(SEEN_STORY_VERSION_KEY, 2);
+    await mount(2);
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=14');
   });
 
   it('also shows when an older version (1) was seen, and opens at scene 10: the first scene they have not seen', async () => {
@@ -126,15 +132,15 @@ describe('the "See what\'s new" chip on Home', () => {
     expect(chip()).toBeNull();
   });
 
-  it('is hidden once this version (3) has been seen, and shown for seen versions 0, 1 and 2', async () => {
-    for (const seen of [0, 1, 2]) {
+  it('is hidden once this version (4) has been seen, and shown for seen versions 0, 1, 2 and 3', async () => {
+    for (const seen of [0, 1, 2, 3]) {
       await kvSet(SEEN_STORY_VERSION_KEY, seen);
       await mount(2);
       expect(chip(), `seen ${seen}`).not.toBeNull();
       act(() => root!.unmount());
       host!.remove();
     }
-    await kvSet(SEEN_STORY_VERSION_KEY, 3);
+    await kvSet(SEEN_STORY_VERSION_KEY, 4);
     await mount(2);
     expect(chip()).toBeNull();
   });
@@ -145,13 +151,14 @@ describe('the "See what\'s new" chip on Home', () => {
     expect(chip()).toBeNull();
   });
 
-  it('tapping it opens the story at scene 14 and marks this version seen', async () => {
-    await kvSet(SEEN_STORY_VERSION_KEY, 2);
+  it('tapping it opens the story at scene 18 and marks this version seen', async () => {
+    await kvSet(SEEN_STORY_VERSION_KEY, 3);
     await mount(2);
     await act(async () => chip()!.querySelector<HTMLAnchorElement>('a')!.click());
     await settle();
-    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?scene=14');
+    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?scene=18');
     expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(STORY_VERSION);
+    expect(STORY_VERSION).toBe(4);
     expect(chip()).toBeNull();
   });
 
