@@ -71,7 +71,7 @@ const en = {
   s21Title: 'Make it yours: your own templates',
   s21Body: 'Tap New template in My templates: a name, an icon and a specialty to start from. There is also a new specialty, Full-mouth rehabilitation, with six phases.',
   s22Title: 'Work on a case together',
-  s22Body: 'Invite a colleague with a link. The case stays locked: only the people you invite can open it. They comment on a stage, tick their own steps and add photos. When they suggest a change, you accept it.',
+  s22Body: 'Invite a colleague by name, or send a link. The case stays locked: only the people you invite can open it. They comment on a stage, tick their own steps and add photos. When they suggest a change, you accept it.',
 
   // The call to action after the last scene.
   finaleTitle: 'Ready when you are',
@@ -281,7 +281,7 @@ const ar: typeof en = {
   s21Title: 'اجعلها لك: قوالبك الخاصة',
   s21Body: 'اضغط «قالب جديد» في قوالبي: اسم وأيقونة وتخصص تبدأ منه. وهناك أيضًا تخصص جديد هو إعادة تأهيل الفم الكامل بست مراحل.',
   s22Title: 'اعملوا على الحالة معًا',
-  s22Body: 'ادعُ زميلًا برابط. تبقى الحالة مقفلة: لا يفتحها إلا من تدعوهم. يعلّق على مرحلة، ويؤشّر على خطوات مرحلته، ويضيف صورًا. وعندما يقترح تعديلًا، تقبله أنت.',
+  s22Body: 'ادعُ زميلًا باسمه، أو أرسل له رابطًا. تبقى الحالة مقفلة: لا يفتحها إلا من تدعوهم. يعلّق على مرحلة، ويؤشّر على خطوات مرحلته، ويضيف صورًا. وعندما يقترح تعديلًا، تقبله أنت.',
 
   finaleTitle: 'جاهز متى شئت',
   finaleBodyIn: 'ابدأ حالة جديدة. أول حالة تستغرق نحو دقيقتين.',

@@ -126,7 +126,7 @@ describe('scene 22 with the Team cases switch ON', () => {
     expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('Team cases');
     expect(host!.textContent).toContain('The case stays locked: only the people you invite can open it.');
     expect(live()).toBe(
-      'Scene 22 of 22: Work on a case together. Invite a colleague with a link. The case stays locked: only the people you invite can open it. They comment on a stage, tick their own steps and add photos. When they suggest a change, you accept it.',
+      'Scene 22 of 22: Work on a case together. Invite a colleague by name, or send a link. The case stays locked: only the people you invite can open it. They comment on a stage, tick their own steps and add photos. When they suggest a change, you accept it.',
     );
     expect(stage().getAttribute('aria-hidden')).toBe('true');
   });
