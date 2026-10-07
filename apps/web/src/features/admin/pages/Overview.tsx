@@ -1,13 +1,15 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock, ClipboardList, CreditCard, FileDown, Gift, PiggyBank, RefreshCw, Share2, TrendingUp, TriangleAlert, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
+import { CalendarClock, ChevronRight, ClipboardList, CreditCard, FileDown, Gift, PiggyBank, RefreshCw, Share2, TrendingUp, TriangleAlert, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
 import { Button, PageHeader } from '@/ui/primitives';
 import { adminApi } from '../api';
 import { useAdmin } from '../access';
+import { errorText } from '../errors';
 import { formatEgp, formatNumber, formatPercent, percentChange } from '../format';
+import { Conclusions } from '../insights/ConclusionList';
 import { KpiCard } from '../ui/KpiCard';
 import { Section } from '../ui/Section';
-import { ErrorState } from '../ui/States';
+import { Callout, ErrorState, LoadingBlock } from '../ui/States';
 import { TrendChart, type TrendPoint } from '../ui/TrendChart';
 import { useLoader } from '../ui/hooks';
 
@@ -17,6 +19,9 @@ export default function Overview() {
   const lang = i18n.language;
   const permissions = useAdmin((s) => s.me?.permissions ?? []);
   const { data, error, loading, reload } = useLoader(() => adminApi.overview(), []);
+  // The owner reads "what the numbers say" (last 30 days) first. Only asked for when the role may see Insights.
+  const canInsights = permissions.includes('insights.view');
+  const insights = useLoader(() => (canInsights ? adminApi.insights(30) : Promise.resolve(null)), [canInsights]);
   const canUsers = permissions.includes('users.view');
   const canRequests = permissions.includes('requests.view');
   const canSubs = permissions.includes('subscriptions.view');
@@ -24,6 +29,7 @@ export default function Overview() {
 
   if (error && !data) return <ErrorState error={error} onRetry={() => void reload()} />;
 
+  const rangeText = (r: number) => t('console.insights.range', { count: r, n: formatNumber(r, lang) });
   const n = (v: number | undefined) => (v === undefined ? '' : formatNumber(v, lang));
   const revenueDelta = data ? percentChange(data.revenue.thisMonth, data.revenue.lastMonth) : null;
   const conv = data?.conversion;
@@ -42,6 +48,29 @@ export default function Overview() {
           </Button>
         }
       />
+
+      {canInsights && (
+        <section aria-label={t('console.insights.say.title')} className="flex flex-col gap-3">
+          {insights.error && !insights.data ? (
+            <Callout tone="danger">
+              {errorText(t, insights.error)}{' '}
+              <button type="button" className="font-bold underline" onClick={() => void insights.reload()}>
+                {t('common.retry')}
+              </button>
+            </Callout>
+          ) : !insights.data ? (
+            <LoadingBlock rows={2} />
+          ) : insights.data.totals.dentists === 0 ? null : (
+            <>
+              <Conclusions data={insights.data} lang={lang} rangeText={rangeText} permissions={permissions} description={t('console.overview.insightsSubtitle')} />
+              <Link to="/admin/insights" className="inline-flex min-h-11 items-center gap-1 self-start rounded-lg px-1 text-[14px] font-bold text-accent-text hover:underline">
+                {t('console.overview.insightsLink')}
+                <ChevronRight className="size-4 rtl:rotate-180" aria-hidden />
+              </Link>
+            </>
+          )}
+        </section>
+      )}
 
       <section aria-label={t('console.overview.kpis')} className="grid grid-cols-1 gap-4 min-[520px]:grid-cols-2 xl:grid-cols-4">
         <KpiCard loading={loading && !data} icon={<Users />} label={t('console.overview.totalDentists')} value={n(data?.users.total)} to={link(canUsers, '/admin/users')} />

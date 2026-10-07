@@ -44,12 +44,12 @@ export function ConclusionItem({ conclusion, count, permissions, lang }: { concl
 }
 
 /** "What the numbers say": conclusions the page writes by itself from the answer, with a button where there is something to do. */
-export function Conclusions({ data, lang, rangeText, permissions }: RangeSec & { permissions: readonly string[] }) {
+export function Conclusions({ data, lang, rangeText, permissions, description }: RangeSec & { permissions: readonly string[]; /** Replaces the usual sub-title where "the numbers above" would point at nothing (the Overview page). */ description?: string }) {
   const { t } = useTranslation();
   const items = useMemo(() => conclude(data), [data]);
   const counts = new Map(data.opportunities.map((o) => [o.id, o.count]));
   return (
-    <Section title={t('console.insights.say.title')} description={t('console.insights.say.subtitle')} actions={scopeRange(t, rangeText, data.range)}>
+    <Section title={t('console.insights.say.title')} description={description ?? t('console.insights.say.subtitle')} actions={scopeRange(t, rangeText, data.range)}>
       {items.length === 0 ? (
         <p className="m-0 rounded-xl bg-surface-2 px-4 py-6 text-center text-[13.5px] text-ink-3">{t('console.insights.say.empty')}</p>
       ) : (
