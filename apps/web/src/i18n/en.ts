@@ -199,6 +199,22 @@ const en = {
     completeBody: 'Every step of the journey is done.',
     completeYes: 'Mark completed',
     completeNo: 'Not yet',
+    // The teeth a step is about (the line under a step, and the picker).
+    teeth: {
+      label: 'Teeth:',
+      add: 'Add teeth',
+      edit: 'Change the teeth of {{step}}',
+      editShort: 'Change teeth',
+      dialogTitle: 'Teeth of a step',
+      dialogHint: 'Tap the teeth this step is about. The patient’s page shows them as a chart.',
+      suggested: 'The step and the plan point at:',
+      use: 'Use {{teeth}}',
+      selected_one: '{{count}} tooth:',
+      selected_other: '{{count}} teeth:',
+      none: 'No teeth chosen yet.',
+      clear: 'Clear',
+      done: 'Done',
+    },
     // Photos linked to the steps of a stage (the row under the steps, the add sheet, and the "Which step?" chooser of the Photos step).
     photos: {
       rowLabel: 'Photos of the steps',

@@ -4,7 +4,7 @@ import type { CaseRecord, Tag } from '@/domain/types';
 import { confirmDialog } from '@/ui/overlays';
 import { usePagePrompt } from '@/features/patientPage/store';
 import type { DentistMatch } from '@casecapture/shared';
-import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd, trackJourneyStepPhoto } from '@/features/sync/caseEvents';
+import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd, trackJourneyStepPhoto, trackJourneyStepTeeth } from '@/features/sync/caseEvents';
 import {
   addStage,
   addStepPhoto,
@@ -26,6 +26,7 @@ import {
   markSpecialistNotified,
   setSpecialist,
   setStepPhotoRole,
+  setStepTeeth,
   stepOfPhoto,
   unlinkPhoto,
   writeJourney,
@@ -162,6 +163,15 @@ export function dropStage(stageId: string): void {
 export function shiftStage(stageId: string, by: -1 | 1): void {
   const ids = viewOf(current()).stages.map((s) => s.id);
   editor().update((d) => writeJourney(d, moveStage(d.journey, ids, stageId, by)));
+}
+
+/* ------------------------------ teeth on steps ------------------------------ */
+
+/** Replace the teeth a step is about (FDI numbers; an empty list takes them all off). One editor update, so one Undo. Counted once per case, when a step first gets teeth. */
+export function changeStepTeeth(stageId: string, text: string, fdiList: readonly string[]): void {
+  const c = current();
+  editor().update((d) => writeJourney(d, setStepTeeth(d.journey, stageId, text, fdiList)));
+  if (fdiList.length) void trackJourneyStepTeeth(c);
 }
 
 /* ------------------------------ photos on steps ------------------------------ */
