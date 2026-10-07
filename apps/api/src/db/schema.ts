@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, LEDGER_KINDS, PAYMENT_KINDS, ROLES, SHARE_CTAS, SYNC_EVENT_TYPES } from '@casecapture/shared';
+import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, LEDGER_KINDS, PAYMENT_KINDS, ROLES, SHARE_CTAS, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES } from '@casecapture/shared';
 
 /**
  * SQLite schema (runs on D1 in the cloud, and on a plain SQLite file on a VPS or a developer's PC).
@@ -232,8 +232,10 @@ export const caseFingerprints = sqliteTable(
 /**
  * One row per case charge. UNIQUE(user, case, kind, cycle) => a case is charged once per cycle (cycle 1 = first paid export;
  * a new cycle starts when the free re-export window ended or the photos were replaced). `kind` says what was charged: an 'export', or the
- * case's 'patient_page' (always cycle 1: once per case, updates and a new page for the same case are free). A free first patient page is a row
- * with source 'free_page'; a page that existed before pages cost a case is a 'grandfathered' token (see migration 0022).
+ * case's 'patient_page' (always cycle 1: once per case, updates and a new page for the same case are free), or the case's 'team_case' (sharing it with
+ * colleagues: cycle 1, reason 'first', once per case; stopping and sharing again, adding or removing colleagues are free). A free first patient page is
+ * a row with source 'free_page'; a free first team case is a row with source 'free_team'; a page that existed before pages cost a case is a
+ * 'grandfathered' token (see migration 0022).
  */
 export const quotaLedger = sqliteTable(
   'quota_ledger',
@@ -256,14 +258,14 @@ export const quotaLedger = sqliteTable(
     charged: integer('charged').notNull().default(0),
     /** When the device says the charge happened (never later than the server received it); null on old rows. */
     eventAt: tsOptional('event_at'),
-    /** What was charged: 'export' (a case export) or 'patient_page' (the case's patient page). */
+    /** What was charged: 'export' (a case export), 'patient_page' (the case's patient page) or 'team_case' (the case shared with colleagues). */
     kind: text('kind').notNull().default('export'),
   },
   (table) => [
     uniqueIndex('quota_ledger_user_case_kind_cycle_unique').on(table.userId, table.caseUuid, table.kind, table.cycle),
     index('quota_ledger_user_counted_idx').on(table.userId, table.countedAt),
-    check('quota_ledger_source_check', sql`${table.source} IN ('trial', 'plan', 'bonus', 'wallet', 'free_page', 'grandfathered')`),
-    check('quota_ledger_kind_check', sql`${table.kind} IN ('export', 'patient_page')`),
+    check('quota_ledger_source_check', sql`${table.source} IN ('trial', 'plan', 'bonus', 'wallet', 'free_page', 'grandfathered', 'free_team')`),
+    check('quota_ledger_kind_check', sql`${table.kind} IN ('export', 'patient_page', 'team_case')`),
     check('quota_ledger_cycle_check', sql`${table.cycle} >= 1`),
     check('quota_ledger_reason_check', sql`${table.reason} IS NULL OR ${table.reason} IN (${sqlList(CHARGE_REASONS)})`),
     check('quota_ledger_charged_check', sql`${table.charged} >= 0`),
@@ -534,7 +536,8 @@ export const subscriptions = sqliteTable(
 
 /**
  * In-app notices, pulled by the web app with /v1/sync and /v1/notifications. `data` holds ids/names/amounts only.
- * `actor_id` is the dentist who CAUSED a notice meant for somebody else (only `stage_specialist` today). It exists so the server can dedupe and cap what one
+ * `actor_id` is the dentist who CAUSED a notice meant for somebody else (`stage_specialist`, and the four team-case notices `shared_joined`, `shared_activity`,
+ * `shared_removed`, `shared_invited`, whose `data` is exactly `{ teamCaseId, fromName, kind? }`). It exists so the server can dedupe and cap what one
  * dentist sends; it is never returned by the notifications API (`toNotificationDto` lists the columns it shows), and it goes to NULL when that dentist's
  * account is deleted (the notice itself stays, with the name it already carries).
  */
@@ -556,7 +559,7 @@ export const notifications = sqliteTable(
     index('notifications_actor_idx').on(table.actorId, table.type, table.createdAt),
     check(
       'notifications_type_check',
-      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist')`,
+      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited')`,
     ),
   ],
 );
@@ -1091,3 +1094,160 @@ export const shareVisits = sqliteTable(
     check('share_visits_cta_check', sql`${table.cta} IS NULL OR ${table.cta} IN (${sqlList(SHARE_CTAS)})`),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Team cases: a case shared end-to-end encrypted with colleagues (migration 0023). Design: packages/shared/src/teamCase.ts.
+// EVERYTHING readable about a patient or a case is ciphertext made on a device (AES-GCM, a per-case key that exists only in the invite link's
+// #fragment and on the devices of the lead and the members). The server never has the key. Ciphertext columns are base64url TEXT (not BLOB:
+// the two database drivers return BLOBs differently); the bodies and photos live in the file store under the random keys held here.
+// ---------------------------------------------------------------------------
+
+/**
+ * A team case: one lead, one living encrypted body, a journal of encrypted entries. Readable here: the lead's id, sizes, counts and times, and
+ * `charge_ref` (the anonymous sync UUID of the lead's case that the export ledger already holds). CIPHERTEXT here: `teaser` (the invite preview).
+ * The bytes of the body are NOT in this table: `body_key` points at them in the file store (null until the first publish; a publish writes new
+ * bytes under a new key and swaps it in, and `body_rev` counts the publishes, which is also the ETag of the body).
+ * Alive = `active_at` less than 180 days ago; any entry, publish or join moves `active_at`. Stopping a case DELETES the row (the keys of its bytes
+ * are queued in `team_trash` first), so there is no `revoked_at`; everything below cascades with it.
+ */
+export const teamCases = sqliteTable(
+  'team_cases',
+  {
+    /** 16 URL-safe random characters (`newShareId()`). */
+    id: text('id').primaryKey(),
+    leadId: text('lead_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The lead case's anonymous sync UUID (lower case): proof of the `team_case` charge, never a case title or id from the device. */
+    chargeRef: text('charge_ref').notNull(),
+    /** Random key of the CURRENT ciphertext body in the file store; null until the first publish. */
+    bodyKey: text('body_key'),
+    bodySize: integer('body_size').notNull().default(0),
+    /** 0 until the first publish, then +1 per publish (the `ETag` and `If-Match` of the body). */
+    bodyRev: integer('body_rev').notNull().default(0),
+    /** CIPHERTEXT (base64url, at most 12,000 characters): what an invitee may preview before signing up. */
+    teaser: text('teaser'),
+    allowExport: integer('allow_export', { mode: 'boolean' }).notNull().default(true),
+    entryCount: integer('entry_count').notNull().default(0),
+    createdAt: tsRequired('created_at'),
+    /** The 180 days count from here. */
+    activeAt: tsRequired('active_at'),
+    /** Any change at all (the pulse fingerprint reads it). */
+    changedAt: tsRequired('changed_at'),
+  },
+  (table) => [
+    uniqueIndex('team_cases_lead_charge_unique').on(table.leadId, table.chargeRef),
+    uniqueIndex('team_cases_body_key_unique').on(table.bodyKey),
+    index('team_cases_active_idx').on(table.activeAt),
+  ],
+);
+
+/** A colleague on a team case (the lead is NOT a row here). `stage_grant` is CIPHERTEXT: the stage ids the member owns, written by the lead. Removal keeps the row with `removed_at` so the past stays attributable. */
+export const teamMembers = sqliteTable(
+  'team_members',
+  {
+    teamCaseId: text('team_case_id')
+      .notNull()
+      .references(() => teamCases.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    /** CIPHERTEXT (base64url, at most 2,000 characters). */
+    stageGrant: text('stage_grant'),
+    inviteId: text('invite_id'),
+    joinedAt: tsRequired('joined_at'),
+    removedAt: tsOptional('removed_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.teamCaseId, table.userId] }),
+    index('team_members_user_idx').on(table.userId, table.removedAt),
+    check('team_members_role_check', sql`${table.role} IN (${sqlList(TEAM_MEMBER_ROLES)})`),
+  ],
+);
+
+/** An invite link. The link itself (with the case key in its #fragment) is made on the lead's device; here are only an id, a role, who may use it and when it dies. `stage_grant` is CIPHERTEXT. */
+export const teamInvites = sqliteTable(
+  'team_invites',
+  {
+    /** 16 URL-safe random characters. */
+    id: text('id').primaryKey(),
+    teamCaseId: text('team_case_id')
+      .notNull()
+      .references(() => teamCases.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    /** CIPHERTEXT (base64url, at most 2,000 characters). */
+    stageGrant: text('stage_grant'),
+    /** When set, only that account may accept (the lead picked a colleague from the dentist search). */
+    forUserId: text('for_user_id').references(() => users.id, { onDelete: 'cascade' }),
+    maxUses: integer('max_uses').notNull().default(1),
+    uses: integer('uses').notNull().default(0),
+    createdAt: tsRequired('created_at'),
+    expiresAt: tsRequired('expires_at'),
+    revokedAt: tsOptional('revoked_at'),
+  },
+  (table) => [
+    index('team_invites_case_idx').on(table.teamCaseId),
+    check('team_invites_role_check', sql`${table.role} IN (${sqlList(TEAM_MEMBER_ROLES)})`),
+    check('team_invites_max_uses_check', sql`${table.maxUses} BETWEEN 1 AND 20`),
+  ],
+);
+
+/** One stored photo of a team case: a random id, the random key of its CIPHERTEXT bytes in the file store, a size, who added it and when. Nothing readable. */
+export const teamBlobs = sqliteTable(
+  'team_blobs',
+  {
+    teamCaseId: text('team_case_id')
+      .notNull()
+      .references(() => teamCases.id, { onDelete: 'cascade' }),
+    /** 16 URL-safe random characters made by the server. */
+    id: text('id').notNull(),
+    storageKey: text('storage_key').notNull(),
+    size: integer('size').notNull(),
+    addedBy: text('added_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: tsRequired('created_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.teamCaseId, table.id] }),
+    uniqueIndex('team_blobs_storage_key_unique').on(table.storageKey),
+    check('team_blobs_size_check', sql`${table.size} > 0`),
+  ],
+);
+
+/**
+ * One journal entry of a team case, append-only. `seq` is the order everybody reads in. READABLE: the author (the login token is the only truth about
+ * who wrote it), the `kind` (one of five words) and the server's `created_at`. CIPHERTEXT: `data` (base64url, 40..12,000 characters), the entry itself.
+ * `id` is the writer's own 12-character entry id; (team_case_id, id) is unique so a retry never writes an entry twice.
+ */
+export const teamEntries = sqliteTable(
+  'team_entries',
+  {
+    seq: integer('seq').primaryKey({ autoIncrement: true }),
+    teamCaseId: text('team_case_id')
+      .notNull()
+      .references(() => teamCases.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    /** CIPHERTEXT (base64url). */
+    data: text('data').notNull(),
+    createdAt: tsRequired('created_at'),
+  },
+  (table) => [
+    uniqueIndex('team_entries_case_id_unique').on(table.teamCaseId, table.id),
+    index('team_entries_case_seq_idx').on(table.teamCaseId, table.seq),
+    check('team_entries_kind_check', sql`${table.kind} IN (${sqlList(TEAM_ENTRY_KINDS)})`),
+  ],
+);
+
+/**
+ * File-store keys waiting to be deleted: a stopped, expired or deleted case queues the keys of its body and photos here IN THE SAME BATCH that
+ * deletes its rows, and a drain removes the bytes later. It has NO foreign keys on purpose (these rows must survive the cascade) and holds no id
+ * of a case or a person: only a random storage key and a time.
+ */
+export const teamTrash = sqliteTable('team_trash', {
+  storageKey: text('storage_key').primaryKey(),
+  queuedAt: tsRequired('queued_at'),
+});
