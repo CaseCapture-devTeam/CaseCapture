@@ -360,6 +360,20 @@ describe('a shared case: the hub', () => {
     expect(h.q('[data-testid="team-members"]')!.textContent).toContain('Dr. Nour');
   });
 
+  it('"Update now" also reads who is on the case again (a colleague who has only joined)', async () => {
+    const world = await sharedWorld();
+    w = world.w;
+    await open((await db.cases.get(world.c.id))!);
+    await settle();
+    const col2 = world.w.person('Dr. Nour', 'ortho');
+    const inv = await world.lead.store.invite(world.c.id, { role: 'viewer', stageIds: [] });
+    await world.w.server.as(col2.userId).acceptInvite(inv.inviteId);
+    expect(h.q('[data-testid="team-members"]')!.textContent).not.toContain('Dr. Nour');
+    await h.click(h.btn('Update now'));
+    await settle(300);
+    expect(h.q('[data-testid="team-members"]')!.textContent).toContain('Dr. Nour');
+  });
+
   it('Stop sharing asks first, says the truth, removes the shared copy and turns the dialog back into the first step', async () => {
     const world = await sharedWorld();
     w = world.w;
