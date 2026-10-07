@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildPreviewContext } from './context';
 import { deckLabels } from './labels';
-import { defaultSlides, slidePlan } from './slidePlan';
+import { defaultSlides, orderIds, repairStepPhotoOrder, slidePlan } from './slidePlan';
 import { fixtureCase, journeyCase, stepPhotoCase } from './preview/fixtures';
 
 const planOf = (f: ReturnType<typeof stepPhotoCase>, mutate?: (f: ReturnType<typeof stepPhotoCase>) => void) => {
@@ -11,11 +11,12 @@ const planOf = (f: ReturnType<typeof stepPhotoCase>, mutate?: (f: ReturnType<typ
 const ids = (plan: ReturnType<typeof slidePlan>) => plan.map((e) => e.id);
 
 describe('the slide of the step photos in the plan', () => {
-  it('is in by default, right after the journey, once a step holds a picture', () => {
+  it('is in by default, after the journey and the "during" record, once a step holds a picture', () => {
     const plan = planOf(stepPhotoCase('ortho', { plan: ['ba', 'd'] }));
     const at = ids(plan).indexOf('journeyPhotos');
     expect(at).toBeGreaterThan(0);
-    expect(plan[at - 1]!.id).toBe('journey');
+    expect(plan[at - 1]!.id).toBe('record:during');
+    expect(ids(plan).indexOf('journey')).toBeLessThan(ids(plan).indexOf('record:during'));
     expect(plan[at]).toMatchObject({ kind: 'journeyPhotos', title: 'Treatment photos by step', hidden: false, pages: 1 });
   });
 
@@ -86,5 +87,86 @@ describe('the gallery of the step photos no step holds', () => {
     expect(defaultSlides(buildPreviewContext(f.c, f.sp, f.photos)).some((e) => e.id === 'photos:steps')).toBe(false);
     delete f.c.journey!.photos;
     expect(defaultSlides(buildPreviewContext(f.c, f.sp, f.photos)).find((e) => e.id === 'photos:steps')!.note).toBe('2 photos');
+  });
+});
+
+describe('the order of the treatment photos in the plan follows the treatment', () => {
+  const tail = (plan: ReturnType<typeof slidePlan>) => ids(plan).filter((id) => ['steps', 'journey', 'record:during', 'journeyPhotos', 'photos:steps', 'record:final'].includes(id));
+
+  it('a cosmetic case reads Before, the photos by step, the other treatment photos, After', () => {
+    const plan = planOf(stepPhotoCase('cosmetic', { plan: ['ba', 'd'], loose: 2 }));
+    expect(tail(plan)).toEqual(['steps', 'journey', 'record:during', 'journeyPhotos', 'photos:steps', 'record:final']);
+    expect(plan.find((e) => e.id === 'record:during')!.title).toBe('Before');
+    expect(plan.find((e) => e.id === 'record:final')!.title).toBe('After');
+  });
+
+  it('a perio case reads During therapy, the photos by step, the other treatment photos, the re-evaluation', () => {
+    const plan = planOf(stepPhotoCase('perio', { plan: ['ba', 'd'], loose: 2 }));
+    expect(tail(plan)).toEqual(['steps', 'journey', 'record:during', 'journeyPhotos', 'photos:steps', 'record:final']);
+    expect(plan.find((e) => e.id === 'record:during')!.title).toBe('During therapy');
+    expect(plan.find((e) => e.id === 'record:final')!.title).toBe('Re-evaluation / result');
+  });
+
+  it('the journal style still ends with the references', () => {
+    const f = stepPhotoCase('cosmetic', { plan: ['ba'] });
+    f.c.output.style = 'journal' as never;
+    const plan = ids(slidePlan(buildPreviewContext(f.c, f.sp, f.photos)));
+    expect(plan.slice(-3)).toEqual(['journeyPhotos', 'record:final', 'references']);
+  });
+
+  it('the patient-friendly deck keeps its own order', () => {
+    const f = stepPhotoCase('cosmetic', { plan: ['ba'] });
+    f.c.output.style = 'patient' as never;
+    expect(ids(slidePlan(buildPreviewContext(f.c, f.sp, f.photos)))).toEqual(['cover', 'before', 'steps', 'journey', 'journeyPhotos', 'after']);
+  });
+});
+
+describe('a saved order that still has the step photos in front of the "during" record', () => {
+  const head = ['cover', 'problem', 'plan', 'steps', 'journey'];
+  const OLD = [...head, 'journeyPhotos', 'photos:steps', 'record:during', 'record:final'];
+  const NEW = [...head, 'record:during', 'journeyPhotos', 'photos:steps', 'record:final'];
+
+  it('is repaired when both slides sit right before it', () => {
+    expect(repairStepPhotoOrder(OLD)).toEqual(NEW);
+  });
+
+  it('is repaired when only one of the two sits right before it', () => {
+    expect(repairStepPhotoOrder([...head, 'journeyPhotos', 'record:during', 'record:final'])).toEqual([...head, 'record:during', 'journeyPhotos', 'record:final']);
+    expect(repairStepPhotoOrder([...head, 'photos:steps', 'record:during', 'record:final'])).toEqual([...head, 'record:during', 'photos:steps', 'record:final']);
+  });
+
+  it('is repaired by the plan of a real case, and the repair does not write to the case', () => {
+    const f = stepPhotoCase('cosmetic', { plan: ['ba'], loose: 2 });
+    f.c.slides.order = [...OLD];
+    const before = structuredClone(f.c.slides);
+    const plan = ids(slidePlan(buildPreviewContext(f.c, f.sp, f.photos)));
+    expect(plan.slice(plan.indexOf('journey'))).toEqual(['journey', 'record:during', 'journeyPhotos', 'photos:steps', 'record:final']);
+    expect(f.c.slides).toEqual(before);
+  });
+
+  it('is repaired once: the repaired order, repaired again, does not change', () => {
+    const once = repairStepPhotoOrder(OLD);
+    expect(repairStepPhotoOrder(once)).toEqual(once);
+    const ordered = orderIds(NEW, OLD);
+    expect(orderIds(NEW, ordered)).toEqual(ordered);
+  });
+
+  it('is left alone when the dentist put something between them and the "during" record', () => {
+    const own = [...head, 'journeyPhotos', 'photos:steps', 'problem', 'record:during', 'record:final'];
+    expect(repairStepPhotoOrder(own)).toEqual(own);
+  });
+
+  it('is left alone when the dentist placed the two slides in another order or away from it', () => {
+    const swapped = [...head, 'photos:steps', 'journeyPhotos', 'record:during', 'record:final'];
+    expect(repairStepPhotoOrder(swapped)).toEqual(swapped);
+    const after = [...head, 'record:during', 'record:final', 'journeyPhotos', 'photos:steps'];
+    expect(repairStepPhotoOrder(after)).toEqual(after);
+  });
+
+  it('an order saved before the step-photo slides existed gets them after the "during" record, before the final one', () => {
+    const f = stepPhotoCase('cosmetic', { plan: ['ba'], loose: 2 });
+    f.c.slides.order = ['cover', 'problem', 'plan', 'steps', 'journey', 'record:during', 'record:final'];
+    const plan = ids(slidePlan(buildPreviewContext(f.c, f.sp, f.photos)));
+    expect(plan.slice(plan.indexOf('journey'))).toEqual(['journey', 'record:during', 'journeyPhotos', 'photos:steps', 'record:final']);
   });
 });

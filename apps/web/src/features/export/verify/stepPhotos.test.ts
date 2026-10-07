@@ -48,7 +48,7 @@ describe.each(['en', 'ar'] as const)('PowerPoint export: photos on the steps (%s
   const words = deckLabels(lang);
   const date = lang === 'ar' ? /5 \S+/ : /5 Oct/;
 
-  it('adds a slide of the step pictures right after the journey, with every picture and its caption', async () => {
+  it('adds a slide of the step pictures after the journey and the during record, with every picture and its caption', async () => {
     const { zip } = await buildPptx({ lang, stepPhotos: { plan: ['ba', 'd'] } });
     const slides = await slidesOf(zip);
     const at = slides.findIndex((s) => s.text.includes(words.journeyPhotosTitle));
@@ -62,8 +62,11 @@ describe.each(['en', 'ar'] as const)('PowerPoint export: photos on the steps (%s
     expect(text).toMatch(date);
     expect(text).toContain(CHIP_DASH);
     expect(text).not.toMatch(/[()]/);
-    // …right after the journey slide
-    expect(slides[at - 1]!.text).toContain(words.journeyTitle);
+    // …after the journey slide and the "during" record (the treatment photos run in the order the treatment happened), before the final record
+    const journeyAt = slides.findIndex((s) => s.text.includes(words.journeyTitle));
+    expect(journeyAt).toBeGreaterThanOrEqual(0);
+    expect(journeyAt).toBeLessThan(at);
+    expect(at - journeyAt).toBe(2);
   });
 
   it('puts the before picture first in the reading direction: on the left in English, on the right in Arabic', async () => {

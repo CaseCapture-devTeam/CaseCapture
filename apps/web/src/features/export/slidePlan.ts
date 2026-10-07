@@ -33,7 +33,8 @@ export function hasRationale(ctx: DeckContext) {
  * Default slide order for the case, before the user's reordering: cover, notes (when included), one slide per photo category,
  * the clinical records (one entry per widget with data), problem list, plan, the plan-step charts (the treatment plan chart: right after
  * the plan), rationale (when there is one), treatment steps, the treatment journey (only once the dentist has started it: a step marked
- * or a stage added), the photos put on steps (when there are any), the gallery of step photos no step holds, then the during and final photo records.
+ * or a stage added), then the photos in the order the treatment happened: the "during" record (in a cosmetic case this is "Before"),
+ * the photos put on steps, the gallery of step photos no step holds, and last the "final" record (the "After" of a cosmetic case).
  */
 export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[] {
   const { c, sp, L } = ctx;
@@ -59,13 +60,14 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
   if (hasRationale(ctx)) out.push({ id: 'justify', kind: 'justify', defaultTitle: L.rationaleTitle, pages: 1 });
   out.push({ id: 'steps', kind: 'steps', defaultTitle: presetAr(sp.titles.steps || 'Treatment steps', c.output.lang), pages: stepsPageCount(ctx) });
   if (hasJourneySlide(ctx)) out.push({ id: 'journey', kind: 'journey', defaultTitle: L.journeyTitle, pages: planJourney(ctx).length });
-  // The photos the dentist put on steps follow the journey, step by step; the step photos no step claimed get a gallery of their own (all of them).
-  if (hasJourneyPhotos(ctx)) out.push({ id: 'journeyPhotos', kind: 'journeyPhotos', defaultTitle: L.journeyPhotosTitle, pages: planJourneyPhotos(ctx).length });
-  const gallery = planStepGallery(ctx.stepBucket);
-  if (gallery.length) out.push({ id: 'photos:steps', kind: 'photos', ref: 'steps', defaultTitle: L.stepPhotosTitle, pages: gallery.length, note: `${ctx.stepBucket.length} photo${ctx.stepBucket.length > 1 ? 's' : ''}` });
+  // The photos run in the order the treatment happened: the "during" record first (a cosmetic case calls it "Before"), then the photos the dentist
+  // put on steps, step by step, then the step photos no step claimed (a gallery of all of them), and the "final" record (the "After") last.
   const dCat = ctx.cats.find((x) => x.kind === 'during');
   const fCat = ctx.cats.find((x) => x.kind === 'final');
   if (dCat) out.push({ id: 'record:during', kind: 'record', ref: dCat.id, defaultTitle: dCat.label, pages: 1, note: catPhotos(ctx, dCat.id).length ? undefined : 'Click-to-add frames' });
+  if (hasJourneyPhotos(ctx)) out.push({ id: 'journeyPhotos', kind: 'journeyPhotos', defaultTitle: L.journeyPhotosTitle, pages: planJourneyPhotos(ctx).length });
+  const gallery = planStepGallery(ctx.stepBucket);
+  if (gallery.length) out.push({ id: 'photos:steps', kind: 'photos', ref: 'steps', defaultTitle: L.stepPhotosTitle, pages: gallery.length, note: `${ctx.stepBucket.length} photo${ctx.stepBucket.length > 1 ? 's' : ''}` });
   if (fCat) out.push({ id: 'record:final', kind: 'record', ref: fCat.id, defaultTitle: fCat.label, pages: 1, note: catPhotos(ctx, fCat.id).length ? undefined : 'Click-to-add frames' });
   // The journal style closes with a References slide (the lines are the dentist's own, kept on the case).
   if (ctx.look?.journal) out.push({ id: 'references', kind: 'references', defaultTitle: L.references, pages: 1, note: 'Editable lines' });
@@ -110,14 +112,36 @@ function besideClinicalSibling(defaults: string[], i: number, result: string[]):
 }
 
 /**
- * Apply the user's order: known ids in their order. A new id slots in after its default predecessor, except a clinical slide,
+ * A saved order from the first release of the step-photo slides has them just before the "during" record (the old default: step photos,
+ * then "during", then "final"), which put a cosmetic case's treatment photos before its "Before". When the photos by step and/or the step
+ * gallery (in that order) sit IMMEDIATELY before the "during" record, nothing the dentist placed between them, the "during" record moves in
+ * front of them. Any other arrangement is the dentist's own choice and is left alone. It reads the order only: nothing is written to the
+ * case, and a repaired order is not repaired again (the "during" record is no longer right behind them).
+ */
+const OLD_STEP_PHOTO_RUNS = [['journeyPhotos', 'photos:steps'], ['journeyPhotos'], ['photos:steps']];
+export function repairStepPhotoOrder(order: readonly string[]): string[] {
+  const at = order.indexOf('record:during');
+  if (at <= 0) return [...order];
+  for (const run of OLD_STEP_PHOTO_RUNS) {
+    const from = at - run.length;
+    // a step-photo slide right in front of the run means the two were not in the old default order: the dentist's own arrangement
+    const own = from > 0 && OLD_STEP_PHOTO_RUNS[0]!.includes(order[from - 1]!);
+    if (from >= 0 && !own && run.every((id, k) => order[from + k] === id)) {
+      return [...order.slice(0, from), 'record:during', ...run, ...order.slice(at + 1)];
+    }
+  }
+  return [...order];
+}
+
+/**
+ * Apply the user's order: known ids in their order (the step-photo slides placed in front of the "during" record by the first release are put behind it, see above). A new id slots in after its default predecessor, except a clinical slide,
  * which slots in next to a clinical slide the saved order already holds (so the records filled in later never split up); with no
  * clinical slide in the saved order it follows its default predecessor, which puts it after the photos and before the problem list.
  * The treatment plan chart is not a clinical record: it follows its default predecessor, the plan, wherever the dentist moved the plan.
  */
 export function orderIds(defaults: string[], user: string[]): string[] {
   const known = new Set(defaults);
-  const result = user.filter((id) => known.has(id));
+  const result = repairStepPhotoOrder(user.filter((id) => known.has(id)));
   const placed = new Set(result);
   defaults.forEach((id, i) => {
     if (placed.has(id)) return;
