@@ -23,8 +23,7 @@ import { ToothStateControl } from '@/features/cases/editor/ToothStateControl';
 import { toothJourney } from '@/features/cases/toothJourney';
 import { useJourneyView } from '@/features/cases/useJourneyView';
 import { QuickSelect, scopeOf } from './teeth/QuickSelect';
-import { PrimsSvg } from './teeth/ToothSvg';
-import { MouthChart } from './teeth/MouthChart';
+import { MouthChart, OcclusalSwatch } from './teeth/MouthChart';
 import { ToothPopup } from './teeth/ToothPopup';
 import { useChartPopup } from './teeth/useChartPopup';
 import { mouthRows } from './teeth/mouthMap';
@@ -32,7 +31,6 @@ import type { MarkContext } from './teeth/marks';
 import { pathOf } from './teeth/model';
 import { DENTITIONS, toothText, type Dentition } from './teeth/numbering';
 import { useToothTree } from './teeth/options.store';
-import { PLAN_SCREEN, planLegendPrims } from './teeth/planArt';
 import { planChartContext } from './teeth/planContext';
 import {
   clearPlanChart,
@@ -55,12 +53,6 @@ import { applyPlanChip, commitPlanChart, placePlanChip, planSuggestions, removeP
 import { SuggestionStrip } from './SuggestionStrip';
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
-
-/** A small picture of one planned option for pickers and legends. */
-function PlanSwatch({ item, marks, className }: { item: string; marks?: MarkContext; className?: string }) {
-  const prims = useMemo(() => planLegendPrims(item, PLAN_SCREEN, marks), [item, marks]);
-  return <PrimsSvg prims={prims} className={className} />;
-}
 
 /** Beside a tooth's state in the panel: the dentist's own word on whether the tooth is finished (it draws nothing when no case is open). */
 const finishedControl = (fdi: string) => <ToothStateControl fdi={fdi} />;
@@ -184,7 +176,7 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
       moreLabel: t('toothPlan.more'),
       fewerLabel: t('toothPlan.fewer'),
       dataAttr: 'data-plan-item',
-      swatch: (id) => <PlanSwatch item={id} marks={planMarks} className="h-8 w-5 shrink-0" />,
+      swatch: (id) => <OcclusalSwatch side="plan" id={id} marks={planMarks} className="size-8 shrink-0" />,
     }),
     [tree, plan.labels, mainItems, moreItems, planMarks, t],
   );
@@ -292,7 +284,7 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
               <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5" data-plan-legend>
                 {summary.map((s) => (
                   <li key={s.item} className="flex items-center gap-2 text-[12.5px] text-ink-2">
-                    <PlanSwatch item={s.item} marks={planMarks} className="h-9 w-[22px] shrink-0" />
+                    <OcclusalSwatch side="plan" id={s.item} marks={planMarks} className="size-8 shrink-0" />
                     <span className="leading-tight">{pick(s.label, lang)}</span>
                   </li>
                 ))}
