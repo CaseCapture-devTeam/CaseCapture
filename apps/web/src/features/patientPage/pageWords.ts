@@ -41,6 +41,8 @@ export interface PageWords {
     hint: string;
     /** The accessible name of the chart. */
     chart: string;
+    /** The line above the row of tooth chips under the chart. */
+    chips: string;
     /** Shown on phones only: the chart is wider than the screen. */
     swipe: string;
     /** What the letters R and L at the two ends of the chart mean. */
@@ -93,7 +95,8 @@ const en: PageWords = {
   photoGroup: 'Photos',
   teeth: {
     title: 'Your teeth',
-    hint: 'Tap a coloured tooth to see what was done',
+    hint: 'Tap a tooth below or on the chart to see what was done',
+    chips: 'Teeth in your treatment',
     chart: 'Your teeth chart',
     swipe: 'Swipe sideways to see all the teeth',
     sides: 'R is your right side, L is your left side',
@@ -142,7 +145,8 @@ const ar: PageWords = {
   photoGroup: 'الصور',
   teeth: {
     title: 'أسنانك',
-    hint: 'اضغط على سنٍّ ملوّن لترى ما تم عمله',
+    hint: 'اضغط على سنٍّ أدناه أو على المخطط لترى ما تم عمله',
+    chips: 'الأسنان في علاجك',
     chart: 'مخطط أسنانك',
     swipe: 'مرّر جانبيًا لرؤية كل الأسنان',
     sides: 'الحرف R لجهتك اليمنى، والحرف L لجهتك اليسرى',
