@@ -10,7 +10,7 @@ import { BrandLogo } from '@/ui/BrandLogo';
 import { cx } from '@/ui/primitives';
 
 /**
- * The twenty-one drawn scenes of the story (1 to 8 one per step of the case editor, 9 the end of a case, 10 to 21 the app around the editor), built only from the app's own look: tokens, the logo,
+ * The twenty-two drawn scenes of the story (1 to 8 one per step of the case editor, 9 the end of a case, 10 to 22 the app around the editor), built only from the app's own look: tokens, the logo,
  * Lucide icons and simplified mock UI made of divs and SVG. Everything moves with transform and opacity (plus a couple of tiny
  * clip and stroke reveals). With `calm` (reduced motion) nothing travels: each piece simply fades in, in order, at its final place,
  * and the things that only exist while moving (pointer, flash, ripple, drawing line) are left out.
@@ -1449,11 +1449,11 @@ const CYCLE_FADE = 0.25;
  * Things that take each other's place: `items[i]` appears at `at[i]` seconds and gives way to the next one (a cross-fade; `at[0]` should be 0).
  * All of them sit in the same place, so the box is as big as the biggest. Calm mode draws only the last one (the final state).
  */
-function Cycle({ calm, items, at, className }: { calm: boolean; items: ReactNode[]; at: number[]; className?: string }) {
+function Cycle({ calm, items, at, className, style }: { calm: boolean; items: ReactNode[]; at: number[]; className?: string; style?: CSSProperties }) {
   const last = items.length - 1;
-  if (calm) return <span className={cx('grid', className)}>{items[last]}</span>;
+  if (calm) return <span className={cx('grid', className)} style={style}>{items[last]}</span>;
   return (
-    <span className={cx('grid', className)}>
+    <span className={cx('grid', className)} style={style}>
       {items.map((node, i) => {
         const pts: [number, number][] = [];
         if (i > 0) pts.push([at[i]!, 0], [at[i]! + CYCLE_FADE, 1]);
@@ -2489,6 +2489,141 @@ function OwnTemplates({ calm }: { calm: boolean }) {
   );
 }
 
+/* ------------------------------------ scene 22: work on a case together ------------------------------------ */
+
+const TEAM_JOIN_AT = 0.85;
+const TEAM_COMMENT_AT = 1.1;
+const TEAM_TICK_AT = 1.55;
+const TEAM_PHOTO_AT = 1.85;
+const TEAM_SUGGEST_AT = 2.05;
+const TEAM_ACCEPT_AT = 2.65;
+
+function Together({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const D = 3.05;
+  const path = [
+    { x: 330, y: 276, t: 0.05 },
+    { x: 296, y: 36, t: 0.5 },
+    { x: 296, y: 36, t: 0.75 },
+    { x: 296, y: 244, t: 2.45 },
+    { x: 296, y: 244, t: 2.75 },
+    { x: 340, y: 280, t: 3.05 },
+  ];
+  return (
+    <>
+      {/* the case, locked, and the colleague who joins by the link */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 10, width: 340, height: 62 }} {...enter(calm, { y: 8 }, 0, 0.35)}>
+        <div className="absolute" style={{ left: 10, top: 9, width: 50, height: 44 }}>
+          <Thumb kind="front" className="size-full" />
+        </div>
+        <span dir="auto" className="absolute truncate text-[13px] font-bold text-ink" style={{ left: 70, top: 9, width: 160 }}>
+          {t('howItWorks.teamCaseName')}
+        </span>
+        <span className="absolute flex items-center gap-1 text-ink-3" style={{ left: 70, top: 32, width: 164 }}>
+          <Lock className="size-3 shrink-0 text-accent-text" aria-hidden />
+          <span dir="auto" className="truncate text-[11px] font-semibold">
+            {t('howItWorks.teamLocked')}
+          </span>
+        </span>
+        <Cycle
+          calm={calm}
+          at={[0, TEAM_JOIN_AT]}
+          className="absolute w-[94px]"
+          items={[
+            <span key="invite" className={cx(pillBase, 'w-full justify-center bg-accent text-on-accent')}>
+              <Link2 className="size-3.5 shrink-0" aria-hidden />
+              <span dir="auto">{t('howItWorks.teamInvite')}</span>
+            </span>,
+            <span key="joined" className="flex w-full items-center gap-1.5">
+              <Initials text={t('howItWorks.specialistInitials')} />
+              <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                <span dir="auto" className="truncate text-[11.5px] font-bold text-ink">
+                  {t('howItWorks.ownerSara')}
+                </span>
+                <span className="flex items-center gap-0.5 text-[10.5px] font-semibold text-ok">
+                  <Check className="size-3 shrink-0" strokeWidth={3} aria-hidden />
+                  <span dir="auto" className="truncate">
+                    {t('howItWorks.teamJoined')}
+                  </span>
+                </span>
+              </span>
+            </span>,
+          ]}
+          style={{ left: 240, top: 16 }}
+        />
+      </motion.div>
+
+      {/* the colleague works on one stage: a comment, a step of her own ticked, a photo */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 80, width: 340, height: 108 }} {...enter(calm, { y: 10 }, 0.3, 0.4)}>
+        <CardHead icon={ListChecks} title={t('howItWorks.stageSurgery')} className="px-3 pt-2.5" />
+        <span dir="auto" className="absolute text-[11px] font-semibold text-ink-3" style={{ right: 12, top: 12 }}>
+          {t('howItWorks.withDr')}
+        </span>
+        <motion.span className="absolute flex items-center gap-2" style={{ left: 12, top: 38, width: 316, height: 26 }} {...enter(calm, { x: -8 }, TEAM_COMMENT_AT, 0.35)}>
+          <Initials text={t('howItWorks.specialistInitials')} />
+          <span className="flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-xl bg-surface-2 px-2.5 text-ink-2">
+            <MessageCircle className="size-3 shrink-0 text-ink-3" aria-hidden />
+            <span dir="auto" className="truncate text-[11.5px] font-semibold">
+              {t('howItWorks.teamComment')}
+            </span>
+          </span>
+        </motion.span>
+        <div className="absolute flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-2.5" style={{ left: 12, top: 70, width: 316, height: 30 }}>
+          <Cycle
+            calm={calm}
+            at={[0, TEAM_TICK_AT]}
+            items={[
+              <Circle key="open" className="block size-4 text-ink-3" aria-hidden />,
+              <TickDot key="done" />,
+            ]}
+          />
+          <span dir="auto" className="shrink-0 text-[12.5px] font-semibold text-ink">
+            {t('howItWorks.jStepSutures')}
+          </span>
+          <motion.span className="relative ms-auto shrink-0" style={{ width: 36, height: 22 }} {...enter(calm, { scale: 0.6 }, TEAM_PHOTO_AT, 0.3)}>
+            <Thumb kind="right" className="size-full" />
+            <span className="absolute -end-1.5 -top-1.5 grid size-[15px] place-items-center rounded-full bg-accent text-on-accent shadow-sm">
+              <ImagePlus className="size-2.5" aria-hidden />
+            </span>
+          </motion.span>
+        </div>
+      </motion.div>
+
+      {/* her suggested change, and the dentist accepts it */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 198, width: 340, height: 70 }} {...enter(calm, { y: 10 }, TEAM_SUGGEST_AT, 0.4)}>
+        <div className="absolute" style={{ left: 12, top: 22 }}>
+          <Initials text={t('howItWorks.specialistInitials')} />
+        </div>
+        <span className="absolute flex flex-col leading-tight" style={{ left: 46, top: 16, width: 180 }}>
+          <span dir="auto" className="truncate text-[10.5px] font-semibold text-ink-3">
+            {t('howItWorks.teamSuggested')}
+          </span>
+          <span dir="auto" className="truncate text-[12.5px] font-bold text-ink">
+            {t('howItWorks.teamAddStep')}
+          </span>
+        </span>
+        <Cycle
+          calm={calm}
+          at={[0, TEAM_ACCEPT_AT]}
+          className="absolute w-[92px]"
+          style={{ left: 236, top: 19 }}
+          items={[
+            <span key="accept" className={cx(pillBase, 'h-[32px] w-full justify-center border border-line bg-surface text-ink')}>
+              <Check className="size-3.5 shrink-0" aria-hidden />
+              <span dir="auto">{t('howItWorks.teamAccept')}</span>
+            </span>,
+            <span key="accepted" className={cx(pillBase, 'h-[32px] w-full justify-center bg-ok-soft text-ok')}>
+              <Check className="size-3.5 shrink-0" strokeWidth={3} aria-hidden />
+              <span dir="auto">{t('howItWorks.teamAccepted')}</span>
+            </span>,
+          ]}
+        />
+      </motion.div>
+      <Pointer calm={calm} path={path} total={D} />
+    </>
+  );
+}
+
 /* ------------------------------------ the finale ------------------------------------ */
 
 export function FinaleArt({ calm }: { calm: boolean }) {
@@ -2507,10 +2642,11 @@ export function FinaleArt({ calm }: { calm: boolean }) {
   );
 }
 
-/** The twenty-one scenes: 1 to 8 in the order of the case editor's steps (see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
+/** The twenty-two scenes (the last one is only played for a dentist whose Team cases switch is on, see `sceneCountFor` in logic.ts): 1 to 8 in the order of the case editor's steps (see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
 export const SCENES = [
   Photos, Patient, Clinical, Findings, Problems, PlanJustify, StepsScene, Export, Present,
   ShareLink, Everywhere, MyTemplates, Rewards,
   Journey, PatientPage, Account, Updates,
   StepPhotosScene, ToothOptions, Specialist, OwnTemplates,
+  Together,
 ] as const;

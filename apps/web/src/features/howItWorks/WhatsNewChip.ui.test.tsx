@@ -8,11 +8,21 @@ import { usePulse } from '@/features/pulse/store';
 import { closeUserDb, kvGet, kvSet, openUserDb } from '@/storage/db';
 import { DEFAULT_SETTINGS, useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
+/** The owner's Team cases switch as the app reads it: on only when both the licence card and the public config say so. */
+function setTeams(licence: boolean, config: boolean) {
+  useSession.setState({ licence: { globalFeatures: { ...DEFAULT_GLOBAL_FEATURES, teams: licence } } as never });
+  useAppConfig.setState({ config: { globalFeatures: { ...DEFAULT_GLOBAL_FEATURES, teams: config } } as never });
+}
+
+/** Without the switch (the default) the story stays at version 4 with 21 scenes. */
+const V_PLAIN = 4;
 const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: track }));
 
 import { WhatsNewChip } from './WhatsNewChip';
 import { SEEN_STORY_VERSION_KEY, STORY_VERSION, WHATS_NEW_SCENE } from './logic';
+import { useAppConfig } from '@/features/appconfig/store';
+import { DEFAULT_GLOBAL_FEATURES } from '@casecapture/shared';
 import { markStoryWatched, markWhatsNewSeen, resetAutoShowForTests, useFirstRunStory } from './autoShow';
 
 let root: Root | null = null;
@@ -30,7 +40,8 @@ beforeEach(async () => {
   document.documentElement.dir = 'ltr';
   await openUserDb('whats-new-test');
   resetAutoShowForTests();
-  useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'dentist' } as never });
+  useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'dentist' } as never, licence: null });
+  useAppConfig.setState({ config: null });
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: true, onboarded: true, patch: (p) => useSettings.setState(p) });
 });
 afterEach(async () => {
@@ -82,7 +93,6 @@ describe('the "See what\'s new" chip on Home', () => {
     expect(chip()).not.toBeNull();
     const link = chip()!.querySelector<HTMLAnchorElement>('a')!;
     expect(link.textContent).toBe('See what’s new');
-    expect(link.getAttribute('href')).toBe(`/how-it-works?scene=${WHATS_NEW_SCENE}`);
     expect(link.getAttribute('href')).toBe('/how-it-works?scene=18');
     // 44px tall, with an icon that is decoration, and a close button that is named.
     expect(chip()!.className).toContain('h-11');
@@ -146,7 +156,7 @@ describe('the "See what\'s new" chip on Home', () => {
   });
 
   it('is hidden once this version has been seen', async () => {
-    await kvSet(SEEN_STORY_VERSION_KEY, STORY_VERSION);
+    await kvSet(SEEN_STORY_VERSION_KEY, V_PLAIN);
     await mount(2);
     expect(chip()).toBeNull();
   });
@@ -157,8 +167,7 @@ describe('the "See what\'s new" chip on Home', () => {
     await act(async () => chip()!.querySelector<HTMLAnchorElement>('a')!.click());
     await settle();
     expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?scene=18');
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(STORY_VERSION);
-    expect(STORY_VERSION).toBe(4);
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(V_PLAIN);
     expect(chip()).toBeNull();
   });
 
@@ -182,7 +191,7 @@ describe('the "See what\'s new" chip on Home', () => {
     await act(async () => chip()!.querySelector<HTMLButtonElement>('button')!.click());
     await settle();
     expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/');
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(STORY_VERSION);
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(V_PLAIN);
     expect(chip()).toBeNull();
   });
 
@@ -202,6 +211,97 @@ describe('the "See what\'s new" chip on Home', () => {
     await mount(2);
     expect(chip()!.querySelector('a')!.textContent).toBe('اطّلع على الجديد');
     expect(chip()!.querySelector('button')!.getAttribute('aria-label')).toBe('إغلاق');
+  });
+});
+
+describe('the chip and the Team cases switch (scene 22, story version 5)', () => {
+  it('with the switch OFF nobody ever gets a chip for version 5: version 4 is the newest, even for a dentist who saw version 3 it opens at 18', async () => {
+    await kvSet(SEEN_STORY_VERSION_KEY, 4);
+    await mount(2);
+    expect(chip()).toBeNull();
+    act(() => root!.unmount());
+    host!.remove();
+    await kvSet(SEEN_STORY_VERSION_KEY, 3);
+    await mount(2);
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=18');
+  });
+
+  it('with the switch ON a dentist who saw version 4 gets the chip, and it opens at scene 22', async () => {
+    setTeams(true, true);
+    await kvSet(SEEN_STORY_VERSION_KEY, 4);
+    await mount(2);
+    expect(chip()).not.toBeNull();
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe(`/how-it-works?scene=${WHATS_NEW_SCENE}`);
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=22');
+  });
+
+  it('with the switch ON, a dentist who saw an older version still starts at the first scene they have not seen (18 after version 3)', async () => {
+    setTeams(true, true);
+    await kvSet(SEEN_STORY_VERSION_KEY, 3);
+    await mount(2);
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=18');
+  });
+
+  it('the switch counts only when the licence card AND the public config both say on', async () => {
+    await kvSet(SEEN_STORY_VERSION_KEY, 4);
+    for (const [licence, config] of [[true, false], [false, true], [false, false]] as const) {
+      setTeams(licence, config);
+      await mount(2);
+      expect(chip(), `licence ${licence} config ${config}`).toBeNull();
+      act(() => root!.unmount());
+      host!.remove();
+    }
+  });
+
+  it('tapping it marks version 5 as seen, and it does not come back', async () => {
+    setTeams(true, true);
+    await kvSet(SEEN_STORY_VERSION_KEY, 4);
+    await mount(2);
+    await act(async () => chip()!.querySelector<HTMLAnchorElement>('a')!.click());
+    await settle();
+    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?scene=22');
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(STORY_VERSION);
+    expect(STORY_VERSION).toBe(5);
+    expect(chip()).toBeNull();
+  });
+
+  it('a dentist who saw version 5 and later has the switch turned OFF gets no chip and keeps the note (clamped, nothing broken)', async () => {
+    setTeams(true, true);
+    await kvSet(SEEN_STORY_VERSION_KEY, 5);
+    setTeams(false, true);
+    await mount(2);
+    expect(chip()).toBeNull();
+    await markWhatsNewSeen();
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(5);
+  });
+
+  it('finishing the story with the switch OFF notes version 4 only, so turning it on later gives the chip for scene 22', async () => {
+    useSettings.setState({ onboarded: false });
+    markStoryWatched();
+    await settle();
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(4);
+    useSettings.setState({ onboarded: true });
+    setTeams(true, true);
+    await mount(2);
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=22');
+  });
+
+  it('finishing the story with the switch ON notes version 5', async () => {
+    setTeams(true, true);
+    useSettings.setState({ onboarded: false });
+    markStoryWatched();
+    await settle();
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(5);
+  });
+
+  it('reads in Arabic with the switch ON, right to left, pointing at scene 22', async () => {
+    setTeams(true, true);
+    await kvSet(SEEN_STORY_VERSION_KEY, 4);
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    await mount(2);
+    expect(chip()!.querySelector('a')!.textContent).toBe('اطّلع على الجديد');
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=22');
   });
 });
 
@@ -229,7 +329,7 @@ describe('remembering the seen version', () => {
     );
     await settle();
     expect(host.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works');
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(STORY_VERSION);
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(V_PLAIN);
     // Later, once they are past the first run and have a case, the chip stays away.
     useSettings.setState({ onboarded: true });
     act(() => root!.unmount());
@@ -263,7 +363,7 @@ describe('remembering the seen version', () => {
     markStoryWatched();
     await settle();
     expect(useSettings.getState().onboarded).toBe(true);
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(STORY_VERSION);
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(V_PLAIN);
 
     await kvSet(SEEN_STORY_VERSION_KEY, 7);
     await markWhatsNewSeen();

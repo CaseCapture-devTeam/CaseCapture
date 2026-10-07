@@ -12,12 +12,12 @@ import { useTheme } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
 import { useNewCase } from '@/features/cases/newCase';
 import { FinaleArt, SCENES, Stage } from './Illustrations';
-import { SCENE_COUNT, SCENE_MS, parseLoop, parseScene, sceneLabel, stepForKey, stepForSwipe, type Dir } from './logic';
+import { SCENE_MS, parseLoop, parseScene, sceneCountFor, sceneLabel, stepForKey, stepForSwipe, type Dir } from './logic';
+import { useStoryFlags } from './storyFlags';
 import { markStoryWatched } from './autoShow';
 import { useStoryPlayer } from './useStoryPlayer';
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
-const SCENE_KEYS = Array.from({ length: SCENE_COUNT }, (_, i) => i + 1);
 
 const linkBtn = (variant: 'primary' | 'secondary' | 'ghost') =>
   cx(
@@ -29,7 +29,7 @@ const linkBtn = (variant: 'primary' | 'secondary' | 'ghost') =>
   );
 
 /**
- * "How it works": the twenty-one-scene animated story (what the dentist does and what they get), used to guide new dentists and as a
+ * "How it works": the twenty-one-scene (twenty-two with Team cases on) animated story (what the dentist does and what they get), used to guide new dentists and as a
  * marketing piece. It is one page for both uses: signed in it sits inside the app (side menu stays) and ends with "Start your first
  * case"; signed out (`standalone`) it is a clean full-screen page that ends with "Create a free account" and "Log in".
  * One scene per step of the case editor, labelled "Step N · Name". It always plays by itself, at every width: reduced motion only swaps
@@ -48,18 +48,20 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
   const dir: Dir = i18n.dir() === 'rtl' ? 'rtl' : 'ltr';
   const loop = parseLoop(params.get('loop'));
   // Only the first value counts: later changes to the address do not yank the dentist to another scene.
-  const startAt = useMemo(() => parseScene(params.get('scene')), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const count = sceneCountFor(useStoryFlags());
+  const sceneKeys = useMemo(() => Array.from({ length: count }, (_, i) => i + 1), [count]);
+  const startAt = useMemo(() => parseScene(params.get('scene'), count), []); // eslint-disable-line react-hooks/exhaustive-deps
   // Opened by itself right after the first sign-in (see autoShow): "Skip" then goes straight on to Home.
   const welcome = (loc.state as { welcome?: boolean } | null)?.welcome === true;
 
-  const player = useStoryPlayer({ loop, startAt, onFinish: markStoryWatched });
+  const player = useStoryPlayer({ loop, startAt, count, onFinish: markStoryWatched });
   const { index, finished } = player;
   const titleId = useId();
 
   const skip = () => {
     markStoryWatched();
     if (welcome) nav('/', { replace: true });
-    else player.goTo(SCENE_COUNT);
+    else player.goTo(count);
   };
 
   // The page title (and put it back for the next page).
@@ -109,11 +111,11 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
   // The ending is only ever on screen because the story ended (or was skipped / stepped to), so it takes focus as it appears.
   const finaleRef = useCallback((el: HTMLHeadingElement | null) => el?.focus({ preventScroll: true }), []);
 
-  const sceneNo = Math.min(index, SCENE_COUNT - 1) + 1;
+  const sceneNo = Math.min(index, count - 1) + 1;
   const title = t(`howItWorks.s${sceneNo}Title`);
   const body = t(`howItWorks.s${sceneNo}Body`);
   const finaleBody = t(signedIn ? 'howItWorks.finaleBodyIn' : 'howItWorks.finaleBodyOut');
-  const announcement = finished ? t('howItWorks.announceFinale', { body: finaleBody }) : t('howItWorks.announce', { n: sceneNo, total: SCENE_COUNT, title, body });
+  const announcement = finished ? t('howItWorks.announceFinale', { body: finaleBody }) : t('howItWorks.announce', { n: sceneNo, total: count, title, body });
   const label = sceneLabel(sceneNo - 1, t);
   const Scene = SCENES[sceneNo - 1]!;
 
@@ -234,7 +236,7 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
 
           {/* Progress: one segment per scene; the current one fills while it plays */}
           <div role="group" aria-label={t('howItWorks.progress')} className="mt-4 flex gap-1.5">
-            {SCENE_KEYS.map((n) => {
+            {sceneKeys.map((n) => {
               const i = n - 1;
               const done = finished || i < index;
               const current = !finished && i === index;

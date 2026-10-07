@@ -7,7 +7,8 @@ import { useAccountUsesDrive } from '@/features/drive/account';
 import { usePrefsSettled } from '@/features/prefs/sync';
 import { usePulse } from '@/features/pulse/store';
 import { useAnswerGrace } from '@/features/pulse/useAnswerGrace';
-import { SEEN_STORY_VERSION_KEY, STORY_ANSWER_GRACE_MS, STORY_VERSION, autoShowDecision } from './logic';
+import { SEEN_STORY_VERSION_KEY, STORY_ANSWER_GRACE_MS, autoShowDecision, storyVersionFor } from './logic';
+import { currentStoryFlags } from './storyFlags';
 
 /** The story opened by itself once in this visit (a page load). Stops "Back" from bouncing the dentist into it again. */
 let shownThisVisit = false;
@@ -24,14 +25,16 @@ export function markStorySeen() {
 }
 
 /**
- * Remember (on this device, in this dentist's own database) that they have seen the current version of the story, so the one-time
- * "See what's new" chip never shows for it. A newer note already there is never turned back. Never throws: a failed note only means the chip shows once more.
+ * Remember (on this device, in this dentist's own database) that they have seen the current version of the story (the one their switches give:
+ * 4, or 5 with Team cases on), so the one-time "See what's new" chip never shows for it. A newer note already there is never turned back
+ * (a dentist who saw 5 and later has Team cases switched off keeps the 5, and simply sees nothing new). Never throws: a failed note only means the chip shows once more.
  */
 export async function markWhatsNewSeen(): Promise<void> {
   if (useSession.getState().status !== 'signedIn') return;
   try {
+    const version = storyVersionFor(currentStoryFlags());
     const seen = await kvGet<number>(SEEN_STORY_VERSION_KEY, 0);
-    if (!(typeof seen === 'number' && seen >= STORY_VERSION)) await kvSet(SEEN_STORY_VERSION_KEY, STORY_VERSION);
+    if (!(typeof seen === 'number' && seen >= version)) await kvSet(SEEN_STORY_VERSION_KEY, version);
   } catch {
     /* the note could not be saved: the chip may show once more, which is harmless */
   }

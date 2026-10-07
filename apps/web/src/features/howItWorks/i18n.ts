@@ -24,6 +24,8 @@ const en = {
   label19: 'Tooth chart',
   label20: 'Specialists',
   label21: 'Your own templates',
+  // The small label above scene 22 (only for a dentist whose Team cases switch is on).
+  label22: 'Team cases',
 
   // The scenes: 1 to 8 follow the case editor's steps, 9 is the end of a case, 10 to 21 are the app around the editor. One short headline and one supporting line each.
   s1Title: 'Drop your photos in, they sort themselves',
@@ -68,6 +70,8 @@ const en = {
   s20Body: 'Type a name or pick a colleague who is on CaseCapture, then invite them on WhatsApp or notify them in the app. It prints as “with Dr …” in your files, and you can write your own stage names too.',
   s21Title: 'Make it yours: your own templates',
   s21Body: 'Tap New template in My templates: a name, an icon and a specialty to start from. There is also a new specialty, Full-mouth rehabilitation, with six phases.',
+  s22Title: 'Work on a case together',
+  s22Body: 'Invite a colleague with a link. The case stays locked: only the people you invite can open it. They comment on a stage, tick their own steps and add photos. When they suggest a change, you accept it.',
 
   // The call to action after the last scene.
   finaleTitle: 'Ready when you are',
@@ -200,6 +204,16 @@ const en = {
   specialtyProstho: 'Prosthodontics',
   specialtyFullRehab: 'Full-mouth Rehabilitation',
   sixPhases: '6 phases',
+  // Scene 22: work on a case together
+  teamCaseName: 'Implant case',
+  teamLocked: 'Locked: only the invited',
+  teamInvite: 'Invite',
+  teamJoined: 'Joined',
+  teamComment: 'I can do this on Monday',
+  teamSuggested: 'Suggested change',
+  teamAddStep: 'Add a step: Graft',
+  teamAccept: 'Accept',
+  teamAccepted: 'Accepted',
 };
 
 const ar: typeof en = {
@@ -222,6 +236,7 @@ const ar: typeof en = {
   label19: 'مخطط الأسنان',
   label20: 'الأخصائيون',
   label21: 'قوالبك الخاصة',
+  label22: 'الحالات المشتركة',
 
   s1Title: 'أسقط صورك وسترتّب نفسها',
   s1Body: 'ثلاث صور في كل صف على هاتفك. واسحب أي صورة إلى أي فئة.',
@@ -265,6 +280,8 @@ const ar: typeof en = {
   s20Body: 'اكتب اسمًا أو اختر زميلًا موجودًا على CaseCapture، ثم ادعُه عبر واتساب أو أرسل له إشعارًا داخل التطبيق. ويُطبع «مع د. …» في ملفاتك، ويمكنك أيضًا كتابة أسماء مراحلك بنفسك.',
   s21Title: 'اجعلها لك: قوالبك الخاصة',
   s21Body: 'اضغط «قالب جديد» في قوالبي: اسم وأيقونة وتخصص تبدأ منه. وهناك أيضًا تخصص جديد هو إعادة تأهيل الفم الكامل بست مراحل.',
+  s22Title: 'اعملوا على الحالة معًا',
+  s22Body: 'ادعُ زميلًا برابط. تبقى الحالة مقفلة: لا يفتحها إلا من تدعوهم. يعلّق على مرحلة، ويؤشّر على خطوات مرحلته، ويضيف صورًا. وعندما يقترح تعديلًا، تقبله أنت.',
 
   finaleTitle: 'جاهز متى شئت',
   finaleBodyIn: 'ابدأ حالة جديدة. أول حالة تستغرق نحو دقيقتين.',
@@ -381,6 +398,15 @@ const ar: typeof en = {
   specialtyProstho: 'التركيبات',
   specialtyFullRehab: 'إعادة تأهيل الفم الكامل',
   sixPhases: '6 مراحل',
+  teamCaseName: 'حالة زرعة',
+  teamLocked: 'مقفلة: للمدعوين فقط',
+  teamInvite: 'دعوة',
+  teamJoined: 'انضمّت',
+  teamComment: 'أستطيع ذلك يوم الاثنين',
+  teamSuggested: 'تعديل مقترح',
+  teamAddStep: 'إضافة خطوة: ترقيع عظمي',
+  teamAccept: 'قبول',
+  teamAccepted: 'تم القبول',
 };
 
 export const howItWorksI18n = { en, ar };

@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
+import { DEFAULT_GLOBAL_FEATURES } from '@casecapture/shared';
 
 vi.mock('./session', () => ({
   useSession: (sel: (s: unknown) => unknown) => sel({ login: async () => ({ kind: 'done' }), register: async () => ({ ok: true }), notice: null, clearNotice: () => undefined }),
@@ -94,6 +95,13 @@ describe('the story on the sign-in screens', () => {
     // The pause button works.
     act(() => q('[data-testid="story-embed-pause"]')!.click());
     expect(q('[data-testid="story-embed-pause"]')!.getAttribute('aria-label')).toBe('Play');
+  });
+
+  it('a signed-out visitor never gets scene 22, even when the owner has Team cases on in the public config (it needs the licence card too)', async () => {
+    useAppConfig.setState({ config: { support: { whatsapp: '', email: '', helpEn: '', helpAr: '' }, registrationOpen: true, globalFeatures: { ...DEFAULT_GLOBAL_FEATURES, teams: true } } as never });
+    mount(<LoginPage />);
+    await storyArrives('strip');
+    expect(q('[data-testid="story-embed"]')!.querySelectorAll('[data-testid="story-embed-progress"] > span')).toHaveLength(21);
   });
 
   it('wide screens: the story plays inside the brand panel, the picture opens the full page, and the form still comes first', async () => {
