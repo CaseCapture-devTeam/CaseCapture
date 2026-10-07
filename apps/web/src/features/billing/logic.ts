@@ -510,11 +510,11 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
 }
 
 /**
- * Where a team case notice leads. An invitation goes to the shared list (the link they were sent is what opens it), and so does a notice that the case is no
- * longer available (there is nothing left to open); joined / activity go to the case itself, or to the list when the id is missing or malformed.
+ * Where a team case notice leads. An invitation now adds the dentist to the case at once (no link to open), so it opens the case itself, as joined and activity
+ * do; a notice that the case is no longer available goes to the shared list (there is nothing left to open). A missing or malformed id leads to the list.
  */
 export function sharedNoticeLink(v: { type: SharedNoticeType; teamCaseId: string }): string {
-  if (v.type === 'shared_invited' || v.type === 'shared_removed') return SHARED_ROUTE;
+  if (v.type === 'shared_removed') return SHARED_ROUTE;
   return TEAM_CASE_ID_RE.test(v.teamCaseId) ? sharedCaseRoute(v.teamCaseId) : SHARED_ROUTE;
 }
 

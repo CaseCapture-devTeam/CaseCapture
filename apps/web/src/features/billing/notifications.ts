@@ -12,7 +12,7 @@ import { changesEntitlement, describeNotification, formatDate, type NoticeView }
 const SHARED_WORDS = {
   en: {
     who: (name: string) => (name ? `Dr ${name}` : 'A colleague'),
-    shared_invited: '{who} invited you to a shared case. Open the invite link they sent you.',
+    shared_invited: '{who} added you to a shared case.',
     shared_joined: '{who} joined your shared case.',
     comment: '{who} commented on a shared case.',
     step: '{who} updated a step on a shared case.',
@@ -24,7 +24,7 @@ const SHARED_WORDS = {
   },
   ar: {
     who: (name: string) => (name ? `د. ${name}` : 'أحد الزملاء'),
-    shared_invited: '{who} دعاك إلى حالة مشتركة. افتح رابط الدعوة الذي أرسله إليك.',
+    shared_invited: '{who} أضافك إلى حالة مشتركة.',
     shared_joined: '{who} انضم إلى حالتك المشتركة.',
     comment: '{who} علّق على حالة مشتركة.',
     step: '{who} حدّث خطوة في حالة مشتركة.',
