@@ -1,14 +1,17 @@
 import { act } from 'react';
 import { Route, Routes } from 'react-router-dom';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SharedCaseSummary } from './store';
 import { openUserDb } from '@/storage/db';
 import { makeEntry } from './journal';
 import type { World } from './teamHarness';
-import { sharedWorld } from './uiWorld';
+import { sharedWorld, signInAs } from './uiWorld';
 import { flush, harness, plugSampleStore, resetTeamTest, setLanguage, setTeams, wrapStore } from './testKit';
 import { setTeamStore } from './useTeam';
 import SharedWithMe from './SharedWithMe';
+
+const mocks = vi.hoisted(() => ({ toast: vi.fn(), confirm: vi.fn(async (_o?: unknown) => true) }));
+vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: mocks.confirm }));
 
 const h = harness();
 let w: World | null = null;
@@ -24,6 +27,9 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(async () => {
+  mocks.toast.mockReset();
+  mocks.confirm.mockReset();
+  mocks.confirm.mockImplementation(async () => true);
   await setLanguage('en');
   setTeams(true);
   plugSampleStore();
@@ -185,6 +191,120 @@ describe('Shared with me: real cases', () => {
     await flush(300);
     expect(h.q('[data-locked]')!.textContent).toContain('افتح رابط دعوتك على هذا الجهاز');
     expect(h.body()).not.toMatch(/\{\{|team\./);
+  });
+});
+
+describe('Shared with me: a case the lead shared from another device', () => {
+  /** The lead's second device: the same account, no case and no key here. */
+  async function leadOnAnotherDevice(online = true) {
+    const world = await sharedWorld({ as: 'lead' });
+    w = world.w;
+    const second = world.w.device(world.lead);
+    await openUserDb(second.dbId);
+    signInAs(second, online);
+    return { world, second };
+  }
+
+  it('shows a lead-only locked card: no invite-link sentence, no name of themselves, and a Stop sharing button', async () => {
+    const { world } = await leadOnAnotherDevice();
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    const card = h.q(`[data-shared-case="${world.teamCaseId}"]`)!;
+    expect(card.hasAttribute('data-locked')).toBe(true);
+    const text = card.textContent ?? '';
+    expect(text).toContain('A case you shared from another device');
+    expect(text).toContain('This device does not have that case, so it cannot open it here.');
+    expect(text).toContain('from your backup (Settings → Data & privacy)');
+    expect(text).toContain('You lead');
+    expect(text).not.toContain('Open your invite link');
+    expect(text).not.toContain('A case from');
+    expect(text).not.toContain('Dr. Lead');
+    expect(card.querySelector('a')).toBeNull();
+    expect(h.btn('Stop sharing')).toBeDefined();
+  });
+
+  it('asks first; on yes it stops the copy on the server, says so, and the card goes', async () => {
+    const { world, second } = await leadOnAnotherDevice();
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    await h.click(h.btn('Stop sharing'));
+    await flush(300);
+    const asked = mocks.confirm.mock.calls.at(-1)![0] as { title: string; body: string; confirmLabel: string; danger: boolean };
+    expect(asked).toMatchObject({ title: 'Stop sharing this case?', confirmLabel: 'Stop sharing', danger: true });
+    expect(asked.body).toContain('the shared copy is removed from our server');
+    expect(asked.body).toContain('is not touched');
+    expect(mocks.toast).toHaveBeenCalledWith('Sharing stopped', { tone: 'ok' });
+    expect(world.w.server.peek(world.teamCaseId)).toBeNull();
+    expect(second.calls.map((c) => c.method)).toContain('remove');
+    await flush(300);
+    expect(h.all('[data-shared-case]')).toHaveLength(0);
+    expect(h.body()).toContain('Nothing shared yet');
+  });
+
+  it('does nothing when the lead says no', async () => {
+    const { world } = await leadOnAnotherDevice();
+    mocks.confirm.mockImplementationOnce(async () => false);
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    await h.click(h.btn('Stop sharing'));
+    await flush(100);
+    expect(world.w.server.peek(world.teamCaseId)).not.toBeNull();
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(h.q('[data-locked]')).not.toBeNull();
+  });
+
+  it('says so in plain words when it could not stop, and keeps the card', async () => {
+    const { world, second } = await leadOnAnotherDevice();
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    world.w.server.offline.add(second.userId);
+    await h.click(h.btn('Stop sharing'));
+    await flush(300);
+    expect(mocks.toast).toHaveBeenCalledWith('Could not stop sharing. Check your connection and try again.', { tone: 'error' });
+    expect(world.w.server.peek(world.teamCaseId)).not.toBeNull();
+    world.w.server.offline.delete(second.userId);
+  });
+
+  it('holds the button while the device is offline, and says why', async () => {
+    await leadOnAnotherDevice(false);
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    expect(h.btn('Stop sharing')!.hasAttribute('disabled')).toBe(true);
+    expect(h.body()).toContain('Connect to the internet to stop sharing.');
+  });
+
+  it('a colleague keeps the old locked card, with no Stop sharing button', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await openUserDb(world.col.dbId);
+    const { dropAllTeam } = await import('./cache');
+    await dropAllTeam();
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    const text = h.q(`[data-shared-case="${world.teamCaseId}"]`)!.textContent ?? '';
+    expect(text).toContain('A case from Dr. Lead');
+    expect(text).toContain('Open your invite link on this device to unlock this case.');
+    expect(text).not.toContain('shared from another device');
+    expect(h.btn('Stop sharing')).toBeUndefined();
+  });
+
+  it('reads in Arabic too, with no raw keys', async () => {
+    await setLanguage('ar');
+    await leadOnAnotherDevice();
+    await h.mount(page, '/cases/shared');
+    await flush(300);
+    const text = h.q('[data-locked]')!.textContent ?? '';
+    expect(text).toContain('حالة شاركتها من جهاز آخر');
+    expect(text).toContain('هذا الجهاز لا يحتوي على هذه الحالة');
+    expect(text).toContain('إيقاف المشاركة');
+    expect(text).not.toContain('افتح رابط دعوتك');
+    expect(h.body()).not.toMatch(/{{|team./);
+    await h.click(h.btn('إيقاف المشاركة'));
+    await flush(300);
+    const asked = mocks.confirm.mock.calls.at(-1)![0] as { title: string; body: string; confirmLabel: string };
+    expect(asked.title).toBe('إيقاف مشاركة هذه الحالة؟');
+    expect(asked.body).not.toMatch(/{{|team./);
+    expect(mocks.toast).toHaveBeenCalledWith('توقفت المشاركة', { tone: 'ok' });
   });
 });
 

@@ -35,6 +35,7 @@ export function wrapStore(base: TeamStore, over: Partial<TeamStore> = {}): TeamS
     applyAccepted: (id, p) => base.applyAccepted(id, p),
     share: (id, o) => base.share(id, o),
     stop: (id) => base.stop(id),
+    stopRemote: (id) => base.stopRemote(id),
     setOptions: (id, o) => base.setOptions(id, o),
     invite: (id, o) => base.invite(id, o),
     listInvites: (id) => base.listInvites(id),

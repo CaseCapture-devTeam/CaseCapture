@@ -159,6 +159,11 @@ export function InviteDialog({ open, onOpenChange, c, forUser, stageId }: Invite
     opened.current = true;
     void syncNow(c.id).catch(() => undefined);
   }, [hubOn, c.id, syncNow]);
+  /** "Update now": look for news, then read who is on the case again (a colleague who has only joined writes nothing the engine would report). */
+  const updateNow = useCallback(async () => {
+    await syncNow(c.id).catch(() => undefined);
+    loadPeople();
+  }, [syncNow, c.id, loadPeople]);
 
   const changeOption = async (opts: Partial<ShareOptions>) => {
     setOptionBusy(true);
@@ -284,7 +289,7 @@ export function InviteDialog({ open, onOpenChange, c, forUser, stageId }: Invite
                     : t('team.dialog.sync.idle')}
         </span>
       </p>
-      <Button size="sm" variant="secondary" icon={<RotateCw className="size-4" aria-hidden />} disabled={sync.state === 'syncing'} onClick={() => void syncNow(c.id)}>
+      <Button size="sm" variant="secondary" icon={<RotateCw className="size-4" aria-hidden />} disabled={sync.state === 'syncing'} onClick={() => void updateNow()}>
         {sync.state === 'error' ? t('team.dialog.sync.retry') : t('team.dialog.sync.now')}
       </Button>
     </div>

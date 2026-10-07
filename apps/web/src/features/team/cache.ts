@@ -11,6 +11,16 @@ import { TEAM_KEY_PREFIX, forgetImportedKeys } from './keys';
 export const getCaseRow = (id: string): Promise<TeamCaseRow | undefined> => db.teamCases.get(id);
 export const putCaseRow = async (row: TeamCaseRow): Promise<void> => void (await db.teamCases.put(row));
 export const listCaseRows = (): Promise<TeamCaseRow[]> => db.teamCases.toArray();
+/**
+ * Change some fields of a case's row and keep every other field as it is NOW, in one step. Several writers keep one row (the pull, the lead's engine, a
+ * colleague's export): each one names only its own fields, so none can undo what another has just saved (a paid export's memory, for one).
+ */
+export async function patchCaseRow(id: string, patch: Partial<Omit<TeamCaseRow, 'id'>>): Promise<void> {
+  await db.transaction('rw', db.teamCases, async () => {
+    const prev = await db.teamCases.get(id);
+    await db.teamCases.put({ ...(prev ?? { id }), ...patch, id });
+  });
+}
 
 export const photoRowId = (teamCaseId: string, photoId: string): string => `${teamCaseId}:${photoId}`;
 export const getPhotoRow = (teamCaseId: string, photoId: string): Promise<TeamPhotoRow | undefined> => db.teamPhotos.get(photoRowId(teamCaseId, photoId));

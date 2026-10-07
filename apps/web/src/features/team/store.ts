@@ -87,7 +87,7 @@ export interface SharedCaseSummary {
   commentCount: number;
   openProposals: number;
   lastActivity: number | null;
-  /** This device has no key for the case (the invite link was never opened here): the card says "Open your invite link on this device". */
+  /** This device has no key for the case (a colleague has not opened the invite link here, or the lead shared it from another device): the card says what to do. */
   locked: boolean;
   /** ms epoch the case stops being reachable if nothing happens before; null when there is no end. */
   endsAt: number | null;
@@ -169,6 +169,11 @@ export interface TeamStore {
   share(caseId: string, opts: ShareOptions): Promise<{ teamCaseId: string }>;
   /** The lead stops sharing a case. */
   stop(caseId: string): Promise<void>;
+  /**
+   * The lead stops a shared copy by its TEAM case id when this device does not hold the lead's case (it was shared from another device): the copy is taken
+   * off the server and nothing about it stays here. When this device does hold the case, this is the same as `stop`, so the case stops saying it is shared.
+   */
+  stopRemote(teamCaseId: string): Promise<void>;
   /** The lead changes what colleagues may do / see. */
   setOptions(caseId: string, opts: Partial<ShareOptions>): Promise<void>;
   invite(caseId: string, opts: InviteOptions): Promise<Invite>;
@@ -358,6 +363,8 @@ export class SampleTeamStore implements TeamStore {
   }
 
   async stop(_caseId: string): Promise<void> {}
+
+  async stopRemote(_teamCaseId: string): Promise<void> {}
 
   async setOptions(_caseId: string, _opts: Partial<ShareOptions>): Promise<void> {}
 

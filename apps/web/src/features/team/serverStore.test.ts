@@ -9,7 +9,7 @@ import { makeEntry, mergeJournals, teamView, type JournalEntry } from './journal
 import { flushOutbox } from './outbox';
 import { saveCase } from '@/features/cases/repo';
 import { unlockFromFragment, saveTeamKey } from './keys';
-import { getCaseRow } from './cache';
+import { getCaseRow, patchCaseRow } from './cache';
 import { TeamLocked, TeamNotFound } from './store';
 
 vi.setConfig({ testTimeout: 30000 });
@@ -198,6 +198,60 @@ describe('writing offline', () => {
       await expect(col.store.append(teamId, makeEntry(auth(col), { type: 'member_removed', userId: lead.userId }))).rejects.toThrow('team_entry_not_writable');
     });
     expect(w.server.peek(teamId)!.entries).toHaveLength(0);
+  });
+});
+
+describe('the lead stops a shared copy from a device that does not hold the case', () => {
+  /** The lead's other device: the same account, its own database, no case and no key. */
+  const otherDevice = () => w.device(lead);
+
+  it('takes the copy off the server (a colleague then finds nothing) and wipes what the device keeps for it', async () => {
+    const { teamId, key } = await join(col, 'viewer');
+    const second = otherDevice();
+    await w.as(second, async () => {
+      const list = await second.store.listShared();
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatchObject({ id: teamId, locked: true, role: 'lead' });
+      // Something this device kept for the case (a key and a cached row) goes with it.
+      await saveTeamKey(teamId, key);
+      await patchCaseRow(teamId, { role: 'lead' });
+      await second.store.stopRemote(teamId);
+      expect(await db.teamCases.count()).toBe(0);
+      expect(await db.kv.get(`team.key.${teamId}`)).toBeUndefined();
+      expect(await second.store.listShared()).toEqual([]);
+    });
+    expect(w.server.peek(teamId)).toBeNull();
+    await w.as(col, async () => {
+      await expect(col.store.open(teamId)).rejects.toBeInstanceOf(TeamNotFound);
+      expect(await col.store.listShared()).toEqual([]);
+    });
+  });
+
+  it('asking twice is fine (the server answers the same), and a failed stop (offline) leaves everything as it was', async () => {
+    const { teamId } = await join(col, 'viewer');
+    const second = otherDevice();
+    await w.as(second, async () => {
+      w.server.offline.add(second.userId);
+      await expect(second.store.stopRemote(teamId)).rejects.toBeDefined();
+      w.server.offline.delete(second.userId);
+    });
+    expect(w.server.peek(teamId)).not.toBeNull();
+    await w.as(second, async () => {
+      await second.store.stopRemote(teamId);
+      await second.store.stopRemote(teamId);
+    });
+    expect(w.server.peek(teamId)).toBeNull();
+  });
+
+  it('when this device DOES hold the lead case, the case stops saying it is shared (the usual stop)', async () => {
+    const { teamId, caseId } = await join(col, 'viewer');
+    await w.as(lead, async () => {
+      expect((await getCase(caseId))!.team?.id).toBe(teamId);
+      await lead.store.stopRemote(teamId);
+      expect((await getCase(caseId))!.team).toBeUndefined();
+      expect(await db.teamCases.count()).toBe(0);
+    });
+    expect(w.server.peek(teamId)).toBeNull();
   });
 });
 

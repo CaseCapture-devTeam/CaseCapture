@@ -79,3 +79,32 @@ export function keyFromHash(hash: string): string | null {
   return m && isTeamKeyText(m[1]) ? m[1] : null;
 }
 
+/** The key of the invitation this tab was opened with: memory only, gone with the tab. */
+let taken: { inviteId: string; key: string } | null = null;
+
+/**
+ * Read the key of an invite link ONCE and take it out of the address bar. React may draw a page more than once (and throw a drawing away), and the
+ * address no longer holds the key after the first reading, so the answer is remembered here for the life of the tab; it is never written anywhere.
+ */
+export function takeInviteKey(
+  inviteId: string,
+  loc: Pick<Location, 'hash' | 'pathname' | 'search'> = window.location,
+  hist: Pick<History, 'replaceState' | 'state'> = window.history,
+): string | null {
+  if (loc.hash) {
+    const key = keyFromHash(loc.hash);
+    if (key) taken = { inviteId, key };
+    try {
+      hist.replaceState(hist.state, '', `${loc.pathname}${loc.search}`);
+    } catch {
+      /* an address that cannot be rewritten stays as it is */
+    }
+  }
+  return taken && taken.inviteId === inviteId ? taken.key : null;
+}
+
+/** Tests only. */
+export function forgetTakenInviteKey(): void {
+  taken = null;
+}
+

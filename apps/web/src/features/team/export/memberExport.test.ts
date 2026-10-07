@@ -144,6 +144,22 @@ describe('a colleague exports a shared case', () => {
     expect(await w.as(lead, () => exportSharedCase(teamId, ['pptx'], { deps: { ...d.merged, api: w.server.as(lead.userId) } }))).toEqual({ ok: false, why: 'not_allowed' });
   });
 
+  it('a colleague whose free trial is used up gets no file: the export stops before the charge step and before anything is built', async () => {
+    const { teamId } = await sharedAndOpened();
+    const used = (): LicenceClaims => ({ ...claims(), quota: { ...claims().quota!, trialUsed: 3 } }) as LicenceClaims;
+    const d = deps({ claims: async () => used() });
+    expect(await w.as(col, () => exportSharedCase(teamId, ['pptx'], { deps: d.merged }))).toEqual({ ok: false, why: 'no_allowance', reason: 'trial_exhausted' });
+    expect(d.authorise).not.toHaveBeenCalled();
+    expect(d.generate).not.toHaveBeenCalled();
+    expect((await w.as(col, () => getCaseRow(teamId)))?.exportCharge).toBeUndefined();
+    // A case they already paid for stays free to export again, even with nothing left.
+    const paid = deps();
+    expect(await w.as(col, () => exportSharedCase(teamId, ['pptx'], { deps: paid.merged }))).toMatchObject({ ok: true, charged: true });
+    const again = deps({ claims: async () => used() });
+    expect(await w.as(col, () => exportSharedCase(teamId, ['pptx'], { deps: again.merged }))).toMatchObject({ ok: true, charged: false });
+    expect(again.generate).toHaveBeenCalledTimes(1);
+  });
+
   it('passes on what the charge step says: out of cases, offline, an error; and a build that makes no file keeps the credit (retry is free)', async () => {
     const { teamId } = await sharedAndOpened();
     const refuse = (a: object) => deps({ authorise: (async () => a) as never });

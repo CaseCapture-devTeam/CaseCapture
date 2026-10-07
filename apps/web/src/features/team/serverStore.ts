@@ -6,7 +6,7 @@ import { parseJourney, writeJourney } from '@/features/cases/journey';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { teamApi, isGone, isOffline, type TeamApi } from './api';
 import { caseFromBody, parseSharedBody, specialtyOf, toSharedBody, type BodyPhotoInput, type SharedBody } from './body';
-import { getCaseRow, getPhotoRow, listCaseRows, nudgeTeam, putCaseRow, putPhotoRow, wipeMissing, wipeTeamCase } from './cache';
+import { getCaseRow, getPhotoRow, listCaseRows, nudgeTeam, patchCaseRow, putPhotoRow, wipeMissing, wipeTeamCase } from './cache';
 import { blobBytes, openBytes, openJson, sealBytes, sealJsonText } from './crypto';
 import { acceptJournal, mergeJournals, teamView, type Author, type JournalEntry, type ProposalView, type TeamMember } from './journal';
 import { importTeamKey, ledCaseOf, teamKeyText } from './keys';
@@ -246,9 +246,7 @@ export class ServerTeamStore implements TeamStore {
     const counted = summarize(shared, this.viewer.userId, seenBefore);
     const summary: SharedCaseSummary = { ...counted, unread: markSeen ? 0 : counted.unread };
     const prev = await getCaseRow(id);
-    await putCaseRow({
-      ...(prev ?? { id }),
-      id,
+    await patchCaseRow(id, {
       role: pulled.role,
       // For the lead the cached body and revision are what THIS device last published (the engine keeps them): the lead's screen is built from the real case, and
       // taking the server's revision here would make the engine think it had already read the body another lead device published.
@@ -472,6 +470,19 @@ export class ServerTeamStore implements TeamStore {
   }
   stop(caseId: string): Promise<void> {
     return leadStop(caseId, this.deps);
+  }
+  async stopRemote(teamCaseId: string): Promise<void> {
+    // This device holds the lead's case after all: stop it the usual way, so the case stops saying it is shared.
+    const led = await ledCaseOf(teamCaseId);
+    if (led?.team) return this.stop(led.id);
+    try {
+      await this.api.remove(teamCaseId);
+    } catch (e) {
+      if (!isGone(e)) throw e;
+    }
+    await wipeTeamCase(teamCaseId);
+    nudgeTeam();
+    void trackFeature('team_stop');
   }
   setOptions(caseId: string, opts: Partial<ShareOptions>): Promise<void> {
     return leadSetOptions(caseId, opts, this.deps);
