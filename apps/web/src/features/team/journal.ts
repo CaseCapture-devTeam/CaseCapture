@@ -474,7 +474,7 @@ export function teamView(body: CaseRecord, sp: Pick<Specialty, 'steps'>, members
   const stages: Record<string, StageTeamInfo> = {};
   for (const s of journey.stages) {
     const own = comments.filter((c) => c.stageId === s.id).map((c) => ({ id: c.id, at: c.at, by: c.by, text: c.text }));
-    stages[s.id] = { comments: own, commentCount: own.length, owners: list.filter((m) => m.stageIds?.includes(s.id)), canEdit: canEdit(s.id), lastActivity: lastByStage.get(s.id) ?? null };
+    stages[s.id] = { comments: own, commentCount: own.length, owners: list.filter((m) => m.role === 'contributor' && m.stageIds?.includes(s.id)), canEdit: canEdit(s.id), lastActivity: lastByStage.get(s.id) ?? null };
   }
   const all = [...proposals.values()];
   return {

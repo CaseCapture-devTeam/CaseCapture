@@ -319,7 +319,7 @@ describe('a shared case: the hub', () => {
     const members = h.q('[data-testid="team-members"]')!;
     expect(members.textContent).toContain('Dr. Colleague');
     expect(members.textContent).toContain('Periodontics');
-    expect(members.textContent).toMatch(/Owns: /);
+    expect(members.textContent).toContain('Stages Dr. Colleague can edit');
     const select = h.q('[data-testid="team-members"] select') as HTMLSelectElement;
     await act(async () => {
       select.value = 'viewer';

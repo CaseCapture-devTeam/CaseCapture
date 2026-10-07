@@ -8,6 +8,7 @@ import { Button, IconButton, cx } from '@/ui/primitives';
 import type { TeamMember } from '../journal';
 import { RoleChip } from '../parts';
 import type { Invite } from '../store';
+import { MemberStages } from './MemberStages';
 
 export type Loadable<T> = 'loading' | 'error' | T;
 
@@ -76,20 +77,23 @@ export function PendingLinks({ invites, reload, onCopy, onRevoke }: { invites: L
   );
 }
 
-/** The colleagues on the case: who, what they may do (changeable), the stages they own, since when, and Remove. */
+/** The colleagues on the case: who, what they may do (changeable), the stages they own (ticked in place), since when, and Remove. */
 export function MemberList({
   members,
   reload,
-  stageTitles,
+  stages,
   busyId,
   onRole,
+  onStages,
   onRemove,
 }: {
   members: Loadable<TeamMember[]>;
   reload: () => void;
-  stageTitles: Map<string, string>;
+  stages: { id: string; title: string }[];
   busyId: string | null;
   onRole: (m: TeamMember, role: 'viewer' | 'contributor') => void;
+  /** Saves the stages a colleague owns; true when it worked. */
+  onStages: (m: TeamMember, stageIds: string[]) => Promise<boolean>;
   onRemove: (m: TeamMember) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -104,7 +108,6 @@ export function MemberList({
           <ul className="flex flex-col divide-y divide-line">
             {rows.map((m) => {
               const sp = m.specialty ? getSpecialty(m.specialty) : null;
-              const owned = (m.stageIds ?? []).map((id) => stageTitles.get(id)).filter((x): x is string => !!x);
               return (
                 <li key={m.userId} className="flex flex-col gap-2 py-2.5" data-member={m.userId}>
                   <div className="flex items-center gap-3">
@@ -134,8 +137,8 @@ export function MemberList({
                         <option value="viewer">{t('team.dialog.roleView')}</option>
                       </select>
                     </label>
-                    {m.role === 'contributor' && <span className="min-w-0 text-[12.5px] text-ink-3">{owned.length ? t('team.dialog.owns', { stages: owned.join(', ') }) : t('team.dialog.ownsNone')}</span>}
                   </div>
+                  <MemberStages member={m} stages={stages} disabled={busyId === m.userId} onSave={onStages} />
                 </li>
               );
             })}
