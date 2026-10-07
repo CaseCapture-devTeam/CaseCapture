@@ -2,15 +2,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useTranslation } from 'react-i18next';
 import { animate, motion } from 'motion/react';
 import {
-  ArrowRight, CalendarDays, Check, Circle, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Plus, Presentation, RefreshCw, Ruler,
-  Smile, Sparkles, Stethoscope, UserRound,
+  ArrowRight, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Pencil, Plus, Presentation, RefreshCw, Ruler,
+  Smile, Sparkles, Stethoscope, UserRound, X,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { cx } from '@/ui/primitives';
 
 /**
- * The seventeen drawn scenes of the story (1 to 8 one per step of the case editor, 9 the end of a case, 10 to 17 the app around the editor), built only from the app's own look: tokens, the logo,
+ * The twenty-one drawn scenes of the story (1 to 8 one per step of the case editor, 9 the end of a case, 10 to 21 the app around the editor), built only from the app's own look: tokens, the logo,
  * Lucide icons and simplified mock UI made of divs and SVG. Everything moves with transform and opacity (plus a couple of tiny
  * clip and stroke reveals). With `calm` (reduced motion) nothing travels: each piece simply fades in, in order, at its final place,
  * and the things that only exist while moving (pointer, flash, ripple, drawing line) are left out.
@@ -1953,6 +1953,542 @@ function Updates({ calm }: { calm: boolean }) {
   );
 }
 
+/* ------------------------------------ scene 18: every step, with its photos ------------------------------------ */
+
+const SP_CHIPS = ['jStepExtraction', 'jStepGraft', 'jStepImplant'] as const;
+/** The two photos of the step, and when their Before / After strip is written on (seconds). */
+const SP_PHOTOS = [
+  { kind: 'front', role: 'before', x: 12, at: 1.0 },
+  { kind: 'right', role: 'after', x: 72, at: 1.35 },
+] as const;
+/** Where the step's photos show up besides the slide (the key is a `howItWorks.*` word). */
+const SP_FILES = [
+  { icon: Presentation, key: 'filePptx' },
+  { icon: FileText, key: 'filePdf' },
+  { icon: Globe, key: 'fileWeb' },
+  { icon: Smile, key: 'label15' },
+] as const;
+
+function StepPhotosScene({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const D = 2.9;
+  const word = (role: 'before' | 'after') => t(`journey.photos.roles.${role}`);
+  const path = [
+    { x: 330, y: 276, t: 0.05 },
+    { x: 44, y: 104, t: 0.9 },
+    { x: 44, y: 104, t: 1.1 },
+    { x: 104, y: 104, t: 1.45 },
+    { x: 104, y: 104, t: 1.6 },
+    { x: 340, y: 280, t: 2.8 },
+  ];
+  return (
+    <>
+      {/* the stage card: the step chips, and under the chosen step its photos with their role written on them */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 6, width: 340, height: 128 }} {...enter(calm, { y: 8 }, 0, 0.35)}>
+        <CardHead icon={ListChecks} title={t('howItWorks.stageSurgery')} className="px-3 pt-2.5" />
+        {SP_CHIPS.map((k, i) => (
+          <motion.span
+            key={k}
+            className={cx(pillBase, 'absolute !px-2 border', i === 0 ? 'border-accent bg-accent-soft text-accent-text' : 'border-line-strong bg-surface text-ink-2')}
+            style={{ left: 12 + i * 106, top: 38, width: 100 }}
+            {...enter(calm, { y: 6 }, 0.2 + i * 0.07, 0.3)}
+          >
+            <Circle className={cx('size-4 shrink-0', i === 0 ? 'text-accent-text' : 'text-ink-3')} aria-hidden />
+            <span dir="auto" className="truncate">
+              {t(`howItWorks.${k}`)}
+            </span>
+          </motion.span>
+        ))}
+        <motion.div className="absolute flex items-baseline gap-2" style={{ left: 12, top: 70, right: 12, height: 14 }} {...fadeIn(calm, 0.6, 0.3)}>
+          <span dir="auto" className="min-w-0 truncate text-[11.5px] font-semibold text-ink-2">
+            {t('howItWorks.jStepExtraction')}
+          </span>
+          <span dir="auto" className="shrink-0 whitespace-nowrap text-[11px] text-ink-3 tnum">
+            {t('journey.photos.count', { count: 2 })}
+          </span>
+        </motion.div>
+        {SP_PHOTOS.map((p, i) => (
+          <motion.div key={p.role} className="absolute overflow-hidden rounded-lg border border-line bg-surface-2" style={{ left: p.x, top: 86, width: 52, height: 34 }} {...enter(calm, { y: 8, scale: 0.9 }, 0.6 + i * 0.12, 0.35)}>
+            <Thumb kind={p.kind} className="size-full" />
+            <motion.span
+              dir="auto"
+              className="absolute inset-x-0 bottom-0 truncate bg-rail/80 px-1 py-px text-center text-[10px] font-semibold leading-tight text-white"
+              {...fadeIn(calm, p.at, 0.25)}
+            >
+              {word(p.role)}
+            </motion.span>
+          </motion.div>
+        ))}
+        <motion.span
+          className="absolute inline-flex items-center justify-center gap-1 rounded-lg border border-dashed border-line-strong text-[11.5px] font-semibold text-ink-3"
+          style={{ left: 134, top: 86, width: 100, height: 34 }}
+          {...enter(calm, { y: 6 }, 0.85, 0.3)}
+        >
+          <ImagePlus className="size-3.5 shrink-0" aria-hidden />
+          <span dir="auto" className="truncate">
+            {t('journey.photos.add')}
+          </span>
+        </motion.span>
+      </motion.div>
+
+      {/* the slide the pair lands on, and the other places the photos show up */}
+      <motion.div className="absolute overflow-hidden rounded-xl border border-line bg-surface shadow-md" style={{ left: 10, top: 142, width: 236, height: 132 }} {...enter(calm, { y: 14 }, 1.7, 0.45)}>
+        <div className="p-3">
+          <div className="flex items-center gap-1.5">
+            <BrandLogo variant="mark" className="!h-4 w-auto shrink-0" />
+            <span dir="auto" className="min-w-0 truncate text-[11px] font-bold text-ink">
+              {t('howItWorks.slideTitle')}
+            </span>
+          </div>
+          <div dir="auto" className="mt-0.5 truncate text-[10.5px] font-semibold text-ink-3">
+            {t('howItWorks.jStepExtraction')}
+          </div>
+          <div className="mt-2 flex gap-2">
+            {SP_PHOTOS.map((p) => (
+              <div key={p.role} className="min-w-0 flex-1">
+                <Thumb kind={p.kind} className="h-[46px] w-full" />
+                <div dir="auto" className="mt-1 truncate text-center text-[10px] font-semibold text-ink-2">
+                  {word(p.role)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </motion.div>
+      {SP_FILES.map((f, i) => (
+        <motion.span
+          key={f.key}
+          className="absolute inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-[11px] font-semibold text-ink shadow-sm"
+          style={{ left: 256, top: 144 + i * 33, width: 94 }}
+          {...enter(calm, { x: -10 }, 2.0 + i * 0.1, 0.3)}
+        >
+          <f.icon className="size-3.5 shrink-0 text-accent-text" aria-hidden />
+          <span dir="auto" className="truncate">
+            {t(`howItWorks.${f.key}`)}
+          </span>
+        </motion.span>
+      ))}
+      <Pointer calm={calm} path={path} total={D} />
+    </>
+  );
+}
+
+/* ------------------------------------ scene 19: more detail on every tooth ------------------------------------ */
+
+const OPT_W = 155;
+const OPT_H = 30;
+/** The option picker's chips sit in two columns (x) and two rows (y) under a 26 px header. */
+const optPos = (i: number) => ({ x: 10 + (i % 2) * (OPT_W + 10), y: 40 + Math.floor(i / 2) * (OPT_H + 6) });
+/** The three levels of the picker (a cross-fade takes the place of the tap, as the picker stays on the spot). `just:` is the "Just <name>" chip of a deeper level. */
+const OPT_L0: readonly { key: string; branch?: boolean; tick?: boolean }[] = [{ key: 'jStepExtraction', branch: true }, { key: 'optFilling' }, { key: 'optCrown' }, { key: 'jStepImplant' }];
+const OPT_L1: readonly { key: string; branch?: boolean; tick?: boolean }[] = [{ key: 'just:jStepExtraction' }, { key: 'optSimple' }, { key: 'optSurgical', branch: true }, { key: 'optRootTip' }];
+const OPT_L2: readonly { key: string; branch?: boolean; tick?: boolean }[] = [{ key: 'just:optSurgical' }, { key: 'optCyst', tick: true }, { key: 'optBone' }, { key: 'optSection' }];
+const OPT_SHOW_L1 = 1.25;
+const OPT_SHOW_L2 = 1.9;
+const OPT_TICK_AT = 2.3;
+
+function OptChip({ calm, index, text, branch, tick }: { calm: boolean; index: number; text: string; branch?: boolean; tick?: boolean }) {
+  const { x, y } = optPos(index);
+  const base = 'absolute inset-0 flex items-center gap-1.5 rounded-lg border px-2 text-[12px] font-semibold';
+  return (
+    <div className="absolute" style={{ left: x, top: y, width: OPT_W, height: OPT_H }}>
+      <span className={cx(base, 'border-line bg-surface text-ink')}>
+        <span dir="auto" className="min-w-0 flex-1 truncate">
+          {text}
+        </span>
+        {branch && <ChevronRight className="size-3.5 shrink-0 text-ink-3" aria-hidden />}
+      </span>
+      {tick && (
+        <motion.span className={cx(base, 'border-accent bg-accent-soft text-accent-text')} {...fadeIn(calm, OPT_TICK_AT, 0.25)}>
+          <Check className="size-3.5 shrink-0" strokeWidth={3} aria-hidden />
+          <span dir="auto" className="min-w-0 flex-1 truncate">
+            {text}
+          </span>
+        </motion.span>
+      )}
+    </div>
+  );
+}
+
+/** One level of the picker: a header (the tooth, or Back and where we are), then four chips. */
+function OptLevel({ calm, level }: { calm: boolean; level: 0 | 1 | 2 }) {
+  const { t } = useTranslation();
+  const chips = level === 0 ? OPT_L0 : level === 1 ? OPT_L1 : OPT_L2;
+  const name = (key: string) => (key.startsWith('just:') ? t('toothOptions.justThis', { name: t(`howItWorks.${key.slice(5)}`) }) : t(`howItWorks.${key}`));
+  const crumbs = level === 1 ? ['jStepExtraction'] : ['jStepExtraction', 'optSurgical'];
+  return (
+    <span className="relative block" style={{ width: 340, height: 116 }}>
+      <span className="absolute flex items-center gap-2" style={{ left: 10, top: 8, right: 10, height: 26 }}>
+        {level === 0 ? (
+          <span dir="auto" className="text-[12.5px] font-bold text-ink">
+            {t('howItWorks.toothNo')}
+          </span>
+        ) : (
+          <>
+            <span className="inline-flex h-[26px] shrink-0 items-center gap-0.5 pe-2 text-[12px] font-semibold text-ink-2">
+              <ChevronLeft className="size-3.5" aria-hidden />
+              <span dir="auto">{t('toothOptions.back')}</span>
+            </span>
+            <span className="flex min-w-0 items-center gap-1 text-[12px] font-bold text-ink">
+              {crumbs.map((c, i) => (
+                <span key={c} className="flex min-w-0 items-center gap-1">
+                  {i > 0 && <ChevronRight className="size-3 shrink-0 text-ink-3" aria-hidden />}
+                  <span dir="auto" className="truncate">
+                    {t(`howItWorks.${c}`)}
+                  </span>
+                </span>
+              ))}
+            </span>
+          </>
+        )}
+      </span>
+      {chips.map((c, i) => (
+        <OptChip key={c.key} calm={calm} index={i} text={name(c.key)} branch={c.branch} tick={c.tick} />
+      ))}
+    </span>
+  );
+}
+
+function ToothOptions({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const D = 2.9;
+  // Teeth 31 to 38 of the lower arch, left to right; the last one (38) is the one that gets tapped and marked.
+  const teeth = [31, 32, 33, 34, 35, 36, 37, 38];
+  // The picker card sits at (10, 86): chip centres are at the card's offset plus the chip's own.
+  const tip = (i: number) => ({ x: 10 + optPos(i).x + 60, y: 86 + optPos(i).y + 6 });
+  const path = [
+    { x: 330, y: 276, t: 0.05 },
+    { x: 306, y: 44, t: 0.65 },
+    { x: 306, y: 44, t: 0.8 },
+    { ...tip(0), t: 1.05 },
+    { ...tip(0), t: 1.2 },
+    { ...tip(2), t: 1.7 },
+    { ...tip(2), t: 1.85 },
+    { ...tip(1), t: 2.2 },
+    { ...tip(1), t: 2.32 },
+    { x: 340, y: 280, t: 2.85 },
+  ];
+  return (
+    <>
+      {/* the tooth chart: tooth 38 is tapped, and carries its mark at the end */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 6, width: 340, height: 72 }} {...enter(calm, { y: 8 }, 0, 0.35)}>
+        <CardHead icon={Smile} title={t('howItWorks.toothChart')} className="px-3 pt-2.5" />
+        {teeth.map((n, i) => (
+          <motion.span
+            key={n}
+            className="absolute grid size-[30px] place-items-center rounded-[10px] border border-line-strong bg-surface text-[10px] font-semibold text-ink-3 tnum"
+            style={{ left: 14 + i * 40, top: 34 }}
+            {...enter(calm, { y: 6 }, 0.1 + i * 0.04, 0.3)}
+          >
+            {n === 38 && (
+              <>
+                <motion.span className="absolute inset-0 rounded-[10px] border-2 border-accent bg-accent-soft" {...fadeIn(calm, calm ? 0.2 : 0.7, 0.2)} />
+                <motion.span className="absolute inset-0 rounded-[10px] border-2 border-dashed border-ink-3 bg-surface-3" {...fadeIn(calm, calm ? 0.6 : OPT_TICK_AT + 0.1, 0.3)} />
+              </>
+            )}
+            <span className={cx('relative', n === 38 && 'font-bold text-ink')}>{n}</span>
+          </motion.span>
+        ))}
+      </motion.div>
+
+      {/* the picker: Extraction, then Surgical, then a ticked With cyst removal */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 86, width: 340, height: 118 }} {...enter(calm, { y: 10 }, 0.4, 0.4)}>
+        <Cycle calm={calm} at={[0, OPT_SHOW_L1, OPT_SHOW_L2]} items={([0, 1, 2] as const).map((l) => <OptLevel key={l} calm={calm} level={l} />)} className="absolute left-0 top-0" />
+      </motion.div>
+
+      {/* what the tooth now says, and where the dentist adds options of their own */}
+      <motion.div
+        className="absolute flex items-center gap-2 rounded-2xl border border-line bg-surface px-3 shadow-md"
+        style={{ left: 10, top: 212, width: 232, height: 58 }}
+        {...enter(calm, { y: 8 }, OPT_TICK_AT + 0.05, 0.4)}
+      >
+        <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent-text">
+          <ListChecks className="size-3.5" aria-hidden />
+        </span>
+        <span dir="auto" className="min-w-0 text-[12px] font-bold leading-snug text-ink">
+          {t('howItWorks.toothSummary')}
+        </span>
+      </motion.div>
+      <motion.span
+        className="absolute flex flex-col items-center justify-center gap-0.5 rounded-2xl border border-dashed border-line-strong bg-surface text-center text-[11px] font-semibold text-ink-2 shadow-md"
+        style={{ left: 250, top: 212, width: 100, height: 58 }}
+        {...enter(calm, { y: 8 }, OPT_TICK_AT + 0.2, 0.4)}
+      >
+        <Plus className="size-3.5 text-accent-text" aria-hidden />
+        <span dir="auto" className="px-1">
+          {t('nav.myTemplates')}
+        </span>
+      </motion.span>
+      <Pointer calm={calm} path={path} total={D} />
+    </>
+  );
+}
+
+/* ------------------------------------ scene 20: name the specialist for each stage ------------------------------------ */
+
+const SPEC_PICK_AT = 1.5;
+const SPEC_NOTIFIED_AT = 2.15;
+const SPEC_FIELD_W = 232;
+
+/** The coloured circle with the specialist's initials. */
+function Initials({ text }: { text: string }) {
+  return (
+    <span aria-hidden className="grid size-[26px] shrink-0 place-items-center rounded-full bg-accent-soft text-[10px] font-bold text-accent-text">
+      <span dir="auto">{text}</span>
+    </span>
+  );
+}
+
+/** The colleague, picked: a chip with their name and "On CaseCapture", and a small close button. */
+function PickedChip() {
+  const { t } = useTranslation();
+  return (
+    <span className="absolute flex items-center gap-2 rounded-[10px] border border-accent/40 bg-accent-soft/40 pe-1.5 ps-1.5" style={{ left: 0, top: 0, width: SPEC_FIELD_W, height: 36 }}>
+      <Initials text={t('howItWorks.specialistInitials')} />
+      <span className="flex min-w-0 flex-1 flex-col leading-tight">
+        <span dir="auto" className="truncate text-[12.5px] font-semibold text-ink">
+          {t('howItWorks.specialistName')}
+        </span>
+        <span dir="auto" className="truncate text-[10.5px] text-ink-3">
+          {t('journey.specialist.onPlatform')}
+        </span>
+      </span>
+      <X className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+    </span>
+  );
+}
+
+const specBtn = 'absolute inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-line bg-surface text-[12.5px] font-semibold text-ink';
+
+function Specialist({ calm }: { calm: boolean }) {
+  const { t, i18n } = useTranslation();
+  const rtl = i18n.dir() === 'rtl';
+  const D = 2.9;
+  const path = [
+    { x: 330, y: 276, t: 0.05 },
+    { x: 110, y: 138, t: 1.1 },
+    { x: 110, y: 138, t: 1.3 },
+    { x: 282, y: 92, t: 1.85 },
+    { x: 282, y: 92, t: 2.0 },
+    { x: 340, y: 280, t: 2.85 },
+  ];
+  const fieldItems = [
+    // typing a name, with Invite beside it
+    <span key="typing" className="relative block" style={{ width: 316, height: 36 }}>
+      <span className="absolute flex items-center rounded-[10px] border border-accent bg-surface px-3" style={{ left: 0, top: 0, width: SPEC_FIELD_W, height: 36 }}>
+        <motion.span
+          dir="auto"
+          className="text-[13px] font-semibold text-ink"
+          initial={{ clipPath: rtl ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' }}
+          animate={{ clipPath: 'inset(0 0% 0 0%)' }}
+          transition={{ delay: 0.3, duration: 0.5, ease: 'linear' }}
+        >
+          {t('howItWorks.typedName')}
+        </motion.span>
+      </span>
+      <motion.span className={specBtn} style={{ left: 238, top: 0, width: 78, height: 36 }} {...fadeIn(calm, 0.75, 0.25)}>
+        <MessageCircle className="size-3.5 shrink-0" aria-hidden />
+        <span dir="auto">{t('journey.specialist.invite')}</span>
+      </motion.span>
+    </span>,
+    // the colleague is picked, and can be notified in the app
+    <span key="picked" className="relative block" style={{ width: 316, height: 36 }}>
+      <PickedChip />
+      <span className={specBtn} style={{ left: 238, top: 0, width: 78, height: 36 }}>
+        <Bell className="size-3.5 shrink-0" aria-hidden />
+        <span dir="auto">{t('journey.specialist.notify')}</span>
+      </span>
+    </span>,
+    // notified
+    <span key="notified" className="relative block" style={{ width: 316, height: 36 }}>
+      <PickedChip />
+      <span className="absolute inline-flex items-center justify-center gap-1 whitespace-nowrap text-[12px] font-semibold text-ink-3" style={{ left: 238, top: 0, width: 78, height: 36 }}>
+        <Check className="size-3.5 shrink-0 text-ok" aria-hidden />
+        <span dir="auto">{t('journey.specialist.notified')}</span>
+      </span>
+    </span>,
+  ];
+  return (
+    <>
+      {/* the stage's Specialist field */}
+      <motion.div className="absolute z-10 rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 24, width: 340, height: 108 }} {...enter(calm, { y: 8 }, 0, 0.35)}>
+        <CardHead icon={ListChecks} title={t('howItWorks.stageSurgery')} className="px-3 pt-2.5" />
+        <span dir="auto" className="absolute text-[11.5px] font-semibold text-ink-3" style={{ left: 12, top: 38 }}>
+          {t('journey.owner')}
+        </span>
+        <Cycle calm={calm} at={[0, SPEC_PICK_AT, SPEC_NOTIFIED_AT]} items={fieldItems} className="absolute left-3 top-[58px]" />
+        {/* the colleagues who are on CaseCapture, while the name is typed */}
+        {!calm && (
+          <motion.div
+            className="absolute rounded-xl border border-line bg-surface p-1 shadow-lg"
+            style={{ left: 12, top: 98, width: SPEC_FIELD_W, height: 44 }}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: [0, 1, 1, 0], y: [-4, 0, 0, 0] }}
+            transition={{ delay: 0.9, duration: SPEC_PICK_AT - 0.9 + 0.1, times: [0, 0.2, 0.85, 1], ease: 'easeOut' }}
+          >
+            <span className="flex size-full items-center gap-2 rounded-lg bg-surface-2 px-1.5">
+              <Initials text={t('howItWorks.specialistInitials')} />
+              <span dir="auto" className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">
+                {t('howItWorks.specialistName')}
+              </span>
+              <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-accent-soft px-2 text-[10px] font-bold text-accent-text">
+                <span dir="auto" className="whitespace-nowrap">
+                  {t('journey.specialist.onPlatform')}
+                </span>
+              </span>
+            </span>
+          </motion.div>
+        )}
+      </motion.div>
+
+      {/* where it shows: the stage in the files, and a stage the dentist names herself */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 142, width: 340, height: 112 }} {...enter(calm, { y: 10 }, 0.35, 0.4)}>
+        <div className="absolute flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-2.5" style={{ left: 12, top: 14, width: 316, height: 34 }}>
+          <span className="size-1.5 shrink-0 rounded-full bg-accent" />
+          <span dir="auto" className="shrink-0 text-[12.5px] font-bold text-ink">
+            {t('howItWorks.stageSurgery')}
+          </span>
+          <Cycle
+            calm={calm}
+            at={[0, SPEC_NOTIFIED_AT + 0.15]}
+            items={[
+              <span key="none" className="block" />,
+              <span key="with" dir="auto" className="block whitespace-nowrap text-[12.5px] font-semibold text-ink-2">
+                {t('howItWorks.withDr')}
+              </span>,
+            ]}
+            className="min-w-0"
+          />
+          <span className="ms-auto flex shrink-0 items-center gap-1.5 text-ink-3">
+            <Presentation className="size-3.5" aria-hidden />
+            <FileText className="size-3.5" aria-hidden />
+            <Globe className="size-3.5" aria-hidden />
+            <Smile className="size-3.5" aria-hidden />
+          </span>
+        </div>
+        <motion.span
+          className="absolute inline-flex items-center gap-1.5 rounded-lg border border-dashed border-line-strong px-2.5 text-[12px] font-semibold text-ink-2"
+          style={{ left: 12, top: 66, width: 134, height: 30 }}
+          {...enter(calm, { y: 6 }, 2.45, 0.3)}
+        >
+          <Pencil className="size-3.5 shrink-0" aria-hidden />
+          <span dir="auto" className="truncate">
+            {t('journey.ownStage')}
+          </span>
+        </motion.span>
+        <motion.span className="absolute grid size-[30px] place-items-center text-ink-3" style={{ left: 148, top: 66 }} {...fadeIn(calm, 2.6, 0.25)}>
+          <ArrowRight className="size-3.5" aria-hidden />
+        </motion.span>
+        <motion.span
+          className="absolute inline-flex items-center rounded-lg border border-accent bg-accent-soft px-2.5 text-[12px] font-bold text-accent-text"
+          style={{ left: 180, top: 66, width: 148, height: 30 }}
+          {...enter(calm, { y: 6 }, 2.7, 0.3)}
+        >
+          <span dir="auto" className="truncate">
+            {t('howItWorks.ownStageName')}
+          </span>
+        </motion.span>
+      </motion.div>
+      <Pointer calm={calm} path={path} total={D} />
+    </>
+  );
+}
+
+/* ------------------------------------ scene 21: your own templates, and a new specialty ------------------------------------ */
+
+const TPL_NEW_AT = 1.1;
+const FULL_AT = 2.0;
+
+/** One line of the "My own templates" list: an icon tile, the name, and the "Own template" badge. */
+function TemplateRow({ icon: Icon, name }: { icon: LucideIcon; name: string }) {
+  const { t } = useTranslation();
+  return (
+    <span className="flex size-full items-center gap-2 rounded-xl border border-line bg-surface-2 px-2">
+      <span className="grid size-[22px] shrink-0 place-items-center rounded-md bg-accent-soft text-accent-text">
+        <Icon className="size-3.5" aria-hidden />
+      </span>
+      <span dir="auto" className="min-w-0 flex-1 truncate text-[12px] font-bold text-ink">
+        {name}
+      </span>
+      <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-accent-soft px-2 text-[10px] font-bold text-accent-text">
+        <span dir="auto" className="whitespace-nowrap">
+          {t('specialtyTemplates.ownBadge')}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function OwnTemplates({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const D = 2.9;
+  const path = [
+    { x: 330, y: 276, t: 0.05 },
+    { x: 276, y: 22, t: 0.85 },
+    { x: 276, y: 22, t: 1.0 },
+    { x: 150, y: 228, t: 2.0 },
+    { x: 150, y: 228, t: 2.3 },
+    { x: 340, y: 280, t: 2.85 },
+  ];
+  const specialty = (key: string, x: number) => (
+    <motion.span key={key} className="absolute flex items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2 text-[12px] font-semibold text-ink-2" style={{ left: x, top: 40, width: 156, height: 30 }} {...enter(calm, { y: 6 }, 0.6, 0.3)}>
+      <Smile className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+      <span dir="auto" className="truncate">
+        {t(`howItWorks.${key}`)}
+      </span>
+    </motion.span>
+  );
+  return (
+    <>
+      {/* "My own templates": the list gets a new card after "New template" is tapped */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 6, width: 340, height: 130 }} {...enter(calm, { y: 8 }, 0, 0.35)}>
+        <CardHead icon={ClipboardList} title={t('specialtyTemplates.ownTitle')} className="px-3 pt-2.5" />
+        <motion.span
+          className="absolute inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 text-[12px] font-bold text-on-accent"
+          style={{ right: 10, top: 8, height: 28 }}
+          animate={calm ? undefined : { scale: [1, 0.92, 1] }}
+          transition={{ delay: 0.95, duration: 0.3, ease: 'easeOut' }}
+        >
+          <Plus className="size-3.5 shrink-0" aria-hidden />
+          <span dir="auto" className="whitespace-nowrap">
+            {t('specialtyTemplates.newTemplate')}
+          </span>
+        </motion.span>
+        <motion.div className="absolute" style={{ left: 10, top: 44, width: 320, height: 34 }} {...enter(calm, { y: 6 }, 0.3, 0.3)}>
+          <TemplateRow icon={Smile} name={t('howItWorks.tplOne')} />
+        </motion.div>
+        <motion.div className="absolute" style={{ left: 10, top: 84, width: 320, height: 34 }} {...enter(calm, { y: -10, scale: 0.96 }, TPL_NEW_AT, 0.4)}>
+          <TemplateRow icon={Stethoscope} name={t('howItWorks.tplNew')} />
+          <EditRing calm={calm} at={TPL_NEW_AT + 0.2} until={TPL_NEW_AT + 1.0} className="-inset-px !rounded-xl" />
+        </motion.div>
+      </motion.div>
+
+      {/* the specialty picker: a new built-in specialty with six phases */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 144, width: 340, height: 126 }} {...enter(calm, { y: 10 }, 0.3, 0.4)}>
+        <CardHead icon={Stethoscope} title={t('howItWorks.pickSpecialty')} className="px-3 pt-2.5" />
+        {specialty('specialtyOrtho', 10)}
+        {specialty('specialtyProstho', 174)}
+        <motion.span
+          className="absolute flex items-center gap-2 rounded-xl border border-accent bg-accent-soft px-2.5 shadow-sm"
+          style={{ left: 10, top: 78, width: 320, height: 38 }}
+          {...enter(calm, { y: 8, scale: 0.96 }, FULL_AT, 0.4)}
+        >
+          <Sparkles className="size-4 shrink-0 text-accent-text" aria-hidden />
+          <span dir="auto" className="min-w-0 flex-1 truncate text-[12.5px] font-bold text-accent-text">
+            {t('howItWorks.specialtyFullRehab')}
+          </span>
+          <span className="inline-flex h-[20px] shrink-0 items-center rounded-full bg-surface px-2 text-[10.5px] font-bold text-ink-2">
+            <span dir="auto" className="whitespace-nowrap">
+              {t('howItWorks.sixPhases')}
+            </span>
+          </span>
+        </motion.span>
+      </motion.div>
+      <Pointer calm={calm} path={path} total={D} />
+    </>
+  );
+}
+
 /* ------------------------------------ the finale ------------------------------------ */
 
 export function FinaleArt({ calm }: { calm: boolean }) {
@@ -1971,9 +2507,10 @@ export function FinaleArt({ calm }: { calm: boolean }) {
   );
 }
 
-/** The seventeen scenes: 1 to 8 in the order of the case editor's steps (see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
+/** The twenty-one scenes: 1 to 8 in the order of the case editor's steps (see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
 export const SCENES = [
   Photos, Patient, Clinical, Findings, Problems, PlanJustify, StepsScene, Export, Present,
   ShareLink, Everywhere, MyTemplates, Rewards,
   Journey, PatientPage, Account, Updates,
+  StepPhotosScene, ToothOptions, Specialist, OwnTemplates,
 ] as const;
