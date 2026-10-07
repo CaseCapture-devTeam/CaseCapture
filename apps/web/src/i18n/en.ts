@@ -10,6 +10,7 @@ import { cephReaderI18n } from '@/features/photos/ceph/i18n';
 import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
 import { photoTileI18n } from '@/features/cases/editor/photoTile.i18n';
 import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
+import { toothOptionsI18n } from '@/features/specialties/widgets/teeth/options.i18n';
 import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
 import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
@@ -465,6 +466,7 @@ const en = {
   photoTile: photoTileI18n.en,
   exportDelivery: exportDeliveryI18n.en,
   toothPlan: toothPlanI18n.en,
+  toothOptions: toothOptionsI18n.en,
   casesTabs: casesTabsI18n.en,
   rewards: rewardsI18n.en,
   share: shareI18n.en,

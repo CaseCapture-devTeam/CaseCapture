@@ -12,6 +12,12 @@ describe('caseTypeHint', () => {
     expect(h).toEqual({ type: 'Extraction Case', kind: 'extraction', teeth: ['14', '24'] });
   });
 
+  it('counts every extraction kind ("extraction.surgical" too), each tooth once, in chart order', () => {
+    const h = caseTypeHint(ortho, caseWith(plan({ '24': ['extraction.surgical.cyst'], '14': ['extraction.simple', 'extraction.rootTip'], '16': ['crown'] })));
+    expect(h).toEqual({ type: 'Extraction Case', kind: 'extraction', teeth: ['14', '24'] });
+    expect(caseTypeHint(ortho, caseWith(plan({ '16': ['crown.zirconia'] })))?.kind).toBe('none');
+  });
+
   it('numbers the teeth the way the chart shows them', () => {
     expect(caseTypeHint(ortho, caseWith(plan({ '14': ['extraction'], '24': ['extraction'] })), 'Universal')!.teeth).toEqual(['5', '12']);
   });

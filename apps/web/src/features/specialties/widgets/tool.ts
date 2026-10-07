@@ -55,9 +55,9 @@ export interface WidgetDef {
   /** The widget as separate slides when one table is not enough (a slide per tooth, per site, per arch). Default: one page. */
   pages?: (data: unknown, ctx: WidgetExportContext) => WidgetPage[];
   /** A picture for the slide and the web page (print-safe SVG), when the widget has one. */
-  image?: (data: unknown, lang: Lang) => PrintedChart | null;
+  image?: (data: unknown, lang: Lang, c: Pick<CaseRecord, 'widgets' | 'specialty'>) => PrintedChart | null;
   /** Several pictures, keyed `id:part` (the periodontal chart has one per arch). */
-  images?: (data: unknown, lang: Lang, c: Pick<CaseRecord, 'widgets'>) => Record<string, PrintedChart>;
+  images?: (data: unknown, lang: Lang, c: Pick<CaseRecord, 'widgets' | 'specialty'>) => Record<string, PrintedChart>;
 }
 
 export const langOf = (ctx: Pick<DeckContext, 'c'>): Lang => (ctx.c.output?.lang === 'ar' ? 'ar' : 'en');

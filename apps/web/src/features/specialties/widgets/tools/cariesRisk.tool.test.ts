@@ -94,6 +94,20 @@ describe('DMFT counted from the tooth chart (typed toothChart input)', () => {
     expect(f.dmftCount.status).toBe('none'); // a count, no band
   });
 
+  it('M is a tooth lost to decay: congenitally missing and not-yet-erupted teeth are not counted at all, plain missing and extracted are', () => {
+    const count = (teeth: Record<string, string[]>) => dmftOf(parseToothChart(chartWith(teeth)));
+    expect(count({ '16': ['missing'] })).toMatchObject({ d: 0, m: 1, f: 0 });
+    expect(count({ '16': ['missing.extracted'] })).toMatchObject({ m: 1 });
+    expect(count({ '16': ['missing.congenital'] })).toEqual({ d: 0, m: 0, f: 0, recorded: 1 });
+    expect(count({ '16': ['missing.unerupted'] })).toEqual({ d: 0, m: 0, f: 0, recorded: 1 });
+    expect(count({ '16': ['missing.congenital', 'crown'] })).toMatchObject({ m: 0, f: 0 }); // a tooth that was never there is nothing
+    expect(count({ '16': ['missing.congenital'], '26': ['missing.extracted'], '36': ['missing'] })).toMatchObject({ m: 2 });
+  });
+
+  it('a tooth that holds two kinds of one finding counts once', () => {
+    expect(dmftOf(parseToothChart(chartWith({ '16': ['caries.surface.mesial', 'caries.surface.distal'], '26': ['restoration.amalgam', 'crown.zirconia'], '36': ['missing.extracted', 'missing'] })))).toEqual({ d: 1, m: 1, f: 1, recorded: 3 });
+  });
+
   it('a tooth marked both missing and caries counts as missing only; a chart with no teeth of its own gives nothing', () => {
     expect(dmftOf(parseToothChart(chartWith({ '16': ['missing', 'caries'] })))).toMatchObject({ d: 0, m: 1 });
     const primaryOnly = reading({ '55': ['caries'], '64': ['restoration'] });

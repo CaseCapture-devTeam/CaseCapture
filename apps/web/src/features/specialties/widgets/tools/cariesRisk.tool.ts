@@ -10,7 +10,8 @@
 import { both, type ComputedField, type GroupNote, type L10n, type ProposalField, type ScoreField, type Sug, type WidgetSchema } from '../schema';
 import { describeSections, problem, type NormRow } from '../normsKit';
 import { isPrimary, positionOf } from '../teeth/numbering';
-import type { ToothChartData } from '../teeth/model';
+import { rootOf } from '@casecapture/shared';
+import { hasRoot, type ToothChartData } from '../teeth/model';
 import { schemaTool, type ClinicalTool } from '../tool';
 
 const rule = (when: string, text: string, status = '', chips: string[] = []) => ({ when, text, status, chips });
@@ -98,11 +99,14 @@ export interface Dmft {
   recorded: number;
 }
 
+/** Kinds of "missing" that are not a loss to decay: they do not count in the DMFT. */
+const NOT_DECAY_LOSS: ReadonlySet<string> = new Set(['missing.congenital', 'missing.unerupted']);
+
 /**
  * D, M, F of the 28 permanent teeth without the third molars (WHO / Klein–Palmer–Knutson convention for adults), read from the tooth chart:
- * D = marked caries (a filled tooth with caries counts once, as D); M = marked missing; F = restoration, root canal treatment or crown
+ * D = marked caries (a filled tooth with caries counts once, as D); M = marked missing (not "congenitally missing" or "not erupted yet": a tooth that was never lost to decay); F = restoration, root canal treatment or crown
  * with no caries. Implants, bridge pontics, impacted and planned extractions are not counted by themselves. The chart cannot say WHY a tooth
- * is missing, so every missing tooth is counted (see the review note).
+ * was lost, so a plain "missing" and an "extracted" tooth are counted (see the review note).
  */
 export function dmftOf(chart: ToothChartData): Dmft {
   const out: Dmft = { d: 0, m: 0, f: 0, recorded: 0 };
@@ -110,9 +114,12 @@ export function dmftOf(chart: ToothChartData): Dmft {
     if (isPrimary(fdi) || positionOf(fdi) === 8) continue;
     out.recorded++;
     const s = entry.status;
-    if (s.includes('missing')) out.m++;
-    else if (s.includes('caries')) out.d++;
-    else if (s.includes('restoration') || s.includes('rct') || s.includes('crown')) out.f++;
+    const gone = s.filter((id) => rootOf(id) === 'missing');
+    // M is a tooth lost to decay: "congenitally missing" and "not erupted yet" are neither M, nor D, nor F
+    if (gone.length) {
+      if (gone.some((id) => !NOT_DECAY_LOSS.has(id))) out.m++;
+    } else if (hasRoot(s, 'caries')) out.d++;
+    else if (hasRoot(s, 'restoration') || hasRoot(s, 'rct') || hasRoot(s, 'crown')) out.f++;
   }
   return out;
 }
@@ -138,7 +145,7 @@ const counted = (key: string, abbr: string, label: L10n, pick: (d: Dmft) => numb
   docRules: [rules, 'Shown as a count; no band is applied. Needs the tooth chart of the case; a chart with only primary teeth gives nothing.'],
 });
 const D_COUNT = counted('dCount', 'D', both('Decayed teeth (D)', 'أسنان متسوسة (D)'), (d) => d.d, 'Teeth marked “caries” (and not missing).');
-const M_COUNT = counted('mCount', 'M', both('Missing teeth (M)', 'أسنان مفقودة (M)'), (d) => d.m, 'Teeth marked “missing”. The tooth chart cannot say whether decay was the reason, so all are counted.');
+const M_COUNT = counted('mCount', 'M', both('Missing teeth (M)', 'أسنان مفقودة (M)'), (d) => d.m, 'Teeth marked “missing” or “missing · extracted”. The tooth chart cannot say whether decay was the reason, so both are counted; “congenitally missing” and “not erupted yet” are not counted (they were never lost to decay).');
 const F_COUNT = counted('fCount', 'F', both('Filled teeth (F)', 'أسنان محشوة (F)'), (d) => d.f, 'Teeth marked restoration, root canal treated or crown, with no caries mark.');
 const DMFT: ComputedField = {
   kind: 'computed',
@@ -256,7 +263,7 @@ export const tool: ClinicalTool = schemaTool({
     confirm: [
       { item: 'Risk band rules', question: 'Suggested HIGH: any sign of active decay, or radiotherapy / dry mouth / dental sepsis, or 3 or more ordinary risk factors with fewer protective factors. MODERATE: 1 or more ordinary risk factors. LOW: none. The three published tools (CAMBRA, ADA, ICCMS) agree on “any high item means high”, but the exact balance of ordinary factors is the app’s own reading. Agree?' },
       { item: 'Own-wording factors', question: 'The factors are written in the app’s own words from the structure of CAMBRA, the ADA form and ICCMS (no form is copied). Are the lists complete and clear for your patients? Is “always high risk” right for the three marked factors (radiotherapy to the head and neck, dry mouth, dental sepsis)? ICCMS names these three; signs of active decay are a separate rule that also gives HIGH.' },
-      { item: 'DMFT rules', question: 'DMFT counts 28 teeth (third molars left out). D = marked caries; M = every tooth marked missing (the chart cannot say if decay was the reason); F = restoration, root canal or crown with no caries mark; implants, pontics and planned extractions are not counted. Agree?' },
+      { item: 'DMFT rules', question: 'DMFT counts 28 teeth (third molars left out). D = marked caries; M = every tooth marked missing or extracted (the chart cannot say if decay was the reason), but not teeth marked congenitally missing or not erupted yet; F = restoration, root canal or crown with no caries mark; implants, pontics and planned extractions are not counted. Agree?' },
       { item: 'Licence check', question: 'CAMBRA, the ADA form and ICCMS are cited as the basis only. The ADA states its form may be reproduced for non-commercial use; CAMBRA and the ICCMS forms are not copied. Please confirm you are comfortable with this.' },
     ],
     notes: {

@@ -32,3 +32,4 @@ export * from './library.js';
 export * from './dentists.js';
 export * from './patientWording/index.js';
 export * from './insightsSay/index.js';
+export * from './toothOptions.js';

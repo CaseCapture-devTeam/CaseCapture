@@ -9,7 +9,7 @@
 import { both, type L10n, type NumberField, type ProposalField, type SelectField, type WidgetSchema } from '../schema';
 import { describeSections, type NormRow } from '../normsKit';
 import { ARCH_ORDER } from '../teeth/numbering';
-import { parseToothChart, type ToothChartData } from '../teeth/model';
+import { hasRoot, parseToothChart, type ToothChartData } from '../teeth/model';
 import type { InputRefs } from '../inputs';
 import { schemaTool, type ClinicalTool } from '../tool';
 
@@ -75,8 +75,8 @@ export function kennedyOf(arch: readonly string[], missing: ReadonlySet<string>,
 export function missingTeeth(chart: ToothChartData, extractionsAs: unknown): Set<string> {
   const out = new Set<string>();
   for (const [fdi, e] of Object.entries(chart.teeth)) {
-    if (e.status.includes('implant') || e.status.includes('pontic')) continue;
-    if (e.status.includes('missing') || (extractionsAs !== 'present' && e.status.includes('extraction'))) out.add(fdi);
+    if (hasRoot(e.status, 'implant') || hasRoot(e.status, 'pontic')) continue;
+    if (hasRoot(e.status, 'missing') || (extractionsAs !== 'present' && hasRoot(e.status, 'extraction'))) out.add(fdi);
   }
   return out;
 }

@@ -37,16 +37,16 @@ describe('planned treatment data', () => {
     for (const junk of [null, 'x', 4, [], { teeth: 'x' }, { teeth: [] }, { teeth: { 16: 'crown' } }]) expect(() => parseToothPlan(junk)).not.toThrow();
     const d = parseToothPlan({
       extra: { keep: true },
-      teeth: { 16: { plan: ['crown', 'rct', 'nonsense', 'crown'] }, 99: { plan: ['crown'] }, 26: { plan: [] }, 36: { plan: 'implant' }, 46: 5, 11: { plan: ['crown'], note: 'ignored' }, 12: { plan: ['other'], note: `  ${'x'.repeat(80)}  ` } },
-      _applied: { crown: 'Crown: 16', nonsense: 'x', rct: 7 },
+      teeth: { 16: { plan: ['crown', 'rct', 'nonsense', 'crown', 'not an id!'] }, 99: { plan: ['crown'] }, 26: { plan: [] }, 36: { plan: 'implant' }, 46: 5, 11: { plan: ['crown'], note: 'ignored' }, 12: { plan: ['other'], note: `  ${'x'.repeat(80)}  ` } },
+      _applied: { crown: 'Crown: 16', nonsense: 'x', rct: 7, 'bad key!': 'y' },
       _dismissed: ['a', 3, 'a', 'b'],
     });
     expect((d as unknown as Record<string, unknown>).extra).toEqual({ keep: true });
     expect(plannedTeeth(d)).toEqual(['16', '12', '11', '36']);
-    expect(d.teeth['16'].plan).toEqual(['rct', 'crown']);
+    expect(d.teeth['16'].plan).toEqual(['rct', 'crown', 'nonsense']); // an id the tree does not know is kept, after the known ones
     expect(d.teeth['11'].note).toBeUndefined();
     expect(d.teeth['12'].note).toHaveLength(PLAN_NOTE_MAX);
-    expect(d._applied).toEqual({ crown: 'Crown: 16' });
+    expect(d._applied).toEqual({ crown: 'Crown: 16', nonsense: 'x' });
     expect(d._dismissed).toEqual(['a', 'b']);
   });
 
@@ -60,7 +60,7 @@ describe('planned treatment data', () => {
     let p = applyPlanItem(empty(), ['28', '18'], 'extraction', true);
     p = applyPlanItem(p, ['16'], 'crown', true);
     p = applyPlanItem(p, ['47'], 'implant', true);
-    expect(summarizePlan(p)).toEqual([{ item: 'extraction', teeth: ['18', '28'] }, { item: 'crown', teeth: ['16'] }, { item: 'implant', teeth: ['47'] }]);
+    expect(summarizePlan(p).map(({ item, teeth }) => ({ item, teeth }))).toEqual([{ item: 'extraction', teeth: ['18', '28'] }, { item: 'crown', teeth: ['16'] }, { item: 'implant', teeth: ['47'] }]);
     expect(planSummaryLine(p, 'en', 'FDI')).toBe('Extraction: 18, 28 · Crown: 16 · Implant: 47');
     expect(planSummaryLine(p, 'ar', 'FDI')).toBe('خلع: 18, 28 · تاج: 16 · زرعة: 47');
     const [first] = summarizePlan(p);

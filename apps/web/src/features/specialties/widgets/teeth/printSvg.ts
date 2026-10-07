@@ -6,6 +6,8 @@
 import { esc } from '@/lib/text';
 import { pick, type Lang } from '../schema';
 import { PRINT_PALETTE, TOOTH_H, TOOTH_W, legendPrims, primsToSvg, toothPrims } from './art';
+import type { ToothOptionTree } from '@casecapture/shared';
+import { BUILTIN_TREE } from './builtinTree';
 import { summarize, type ToothChartData } from './model';
 import { ARCH_ORDER, quadrantOf, toothGlyph, type Dentition, type NumberingSystem, type Quadrant } from './numbering';
 
@@ -142,14 +144,15 @@ export function renderChartSvg(spec: ChartSpec): PrintedChart {
   return { svg, w, h };
 }
 
-export function toothChartSvg(data: ToothChartData, lang: Lang): PrintedChart {
+export function toothChartSvg(data: ToothChartData, lang: Lang, tree: ToothOptionTree = BUILTIN_TREE): PrintedChart {
+  const ctx = { tree, labels: data.labels };
   return renderChartSvg({
     dentition: data.dentition,
     system: data.system,
     tooth: (fdi) => {
       const statuses = data.teeth[fdi]?.status ?? [];
-      return { markup: primsToSvg(toothPrims(fdi, statuses, PRINT_PALETTE)), marked: statuses.length > 0 };
+      return { markup: primsToSvg(toothPrims(fdi, statuses, PRINT_PALETTE, ctx)), marked: statuses.length > 0 };
     },
-    legend: summarize(data).map((s) => ({ markup: primsToSvg(legendPrims(s.status, PRINT_PALETTE)), label: pick(s.label, lang) })),
+    legend: summarize(data, tree).map((s) => ({ markup: primsToSvg(legendPrims(s.status, PRINT_PALETTE, ctx)), label: pick(s.label, lang) })),
   });
 }

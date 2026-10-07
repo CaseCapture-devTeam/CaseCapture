@@ -5,8 +5,9 @@
  * right after the plan. Numbering and dentition follow the findings chart (`teeth`) of the same case.
  */
 import { both, pick } from '../schema';
+import { treeFor } from '../teeth/options.store';
 import { planChartContext } from '../teeth/planContext';
-import { hasPlanData, parseToothPlan, planItemDef, planTeethText, summarizePlan } from '../teeth/planModel';
+import { hasPlanData, parseToothPlan, planTeethText, summarizePlan } from '../teeth/planModel';
 import { toothPlanSvg } from '../teeth/planSvg';
 import type { PrintedChart } from '../teeth/printSvg';
 import { langOf, type ClinicalTool, type WidgetDef } from '../tool';
@@ -21,11 +22,12 @@ const def: WidgetDef = {
   isFilled: hasPlanData,
   toTable: (data, ctx) => {
     const lang = langOf(ctx);
-    const plan = parseToothPlan(data);
-    const { system } = planChartContext(ctx.c.widgets, plan);
+    const tree = treeFor(ctx.c);
+    const plan = parseToothPlan(data, tree);
+    const { system } = planChartContext(ctx.c.widgets, plan, undefined, undefined, tree);
     return {
       head: [pick(HEAD.item, lang), pick(HEAD.teeth, lang)],
-      rows: summarizePlan(plan).map((s) => [pick(planItemDef(s.item).short, lang), planTeethText(plan, s, system)]),
+      rows: summarizePlan(plan, tree).map((s) => [pick(s.short, lang), planTeethText(plan, s, system)]),
       colW: [2.2, 3.8],
     };
   },
@@ -37,9 +39,10 @@ const def: WidgetDef = {
   images: (data, lang, c) => {
     const out: Record<string, PrintedChart> = {};
     if (!hasPlanData(data)) return out;
-    const plan = parseToothPlan(data);
-    const { findings, system, dentition } = planChartContext(c.widgets, plan);
-    out[KEY] = toothPlanSvg(plan, findings, lang, system, dentition);
+    const tree = treeFor(c);
+    const plan = parseToothPlan(data, tree);
+    const { findings, system, dentition } = planChartContext(c.widgets, plan, undefined, undefined, tree);
+    out[KEY] = toothPlanSvg(plan, findings, lang, system, dentition, tree);
     return out;
   },
 };

@@ -8,7 +8,7 @@
  */
 import type { CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { toothText, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { compareFdi, toothText, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { parseToothPlan, summarizePlan } from '@/features/specialties/widgets/teeth/planModel';
 
 export interface CaseTypeHint {
@@ -29,11 +29,12 @@ export function caseTypeHint(sp: Pick<Specialty, 'caseTypes'>, c: Pick<CaseRecor
   const summary = summarizePlan(parseToothPlan(raw));
   if (!summary.length) return null;
   const current = (c.casetype ?? '').trim();
-  const extraction = summary.find((s) => s.item === 'extraction');
-  if (extraction) {
+  // every extraction option counts ("extraction.surgical" too), each tooth once, in chart order
+  const extractionTeeth = [...new Set(summary.filter((s) => s.root === 'extraction').flatMap((s) => s.teeth))].sort(compareFdi);
+  if (extractionTeeth.length) {
     const type = sp.caseTypes.find((x) => EXTRACTION.test(x) && !NON_EXTRACTION.test(x));
     if (!type || current === type) return null;
-    return { type, kind: 'extraction', teeth: extraction.teeth.map((f) => toothText(f, system)) };
+    return { type, kind: 'extraction', teeth: extractionTeeth.map((f) => toothText(f, system)) };
   }
   const type = sp.caseTypes.find((x) => NON_EXTRACTION.test(x));
   if (!type || current === type) return null;

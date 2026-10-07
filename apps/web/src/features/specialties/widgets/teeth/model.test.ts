@@ -33,13 +33,14 @@ describe('tooth chart data', () => {
     for (const junk of [null, 'x', 4, [], { teeth: 'x' }, { teeth: [] }, { teeth: { 16: 'caries' } }]) expect(() => parseToothChart(junk)).not.toThrow();
     const d = parseToothChart({
       system: 'Palmer', dentition: 'bogus', extra: { keep: true },
-      teeth: { 16: { status: ['crown', 'caries', 'nonsense', 'caries'] }, 99: { status: ['caries'] }, 26: { status: [] }, 36: { status: 'missing' }, 46: 5 },
+      teeth: { 16: { status: ['crown', 'caries', 'nonsense', 'caries', 'not an id!'] }, 99: { status: ['caries'] }, 26: { status: [] }, 36: { status: 'missing' }, 46: 5 },
     });
     expect(d.system).toBe('Palmer');
     expect(d.dentition).toBe('permanent');
     expect((d as unknown as Record<string, unknown>).extra).toEqual({ keep: true });
-    // statuses in the fixed order, de-duplicated; invalid teeth, empty and malformed entries dropped
-    expect(d.teeth).toEqual({ '16': { status: ['caries', 'crown'] }, '36': { status: ['missing'] } });
+    // statuses in the tree order, de-duplicated; a well-formed id the tree does not know stays (after the known ones), garbage goes;
+    // invalid teeth, empty and malformed entries dropped
+    expect(d.teeth).toEqual({ '16': { status: ['caries', 'crown', 'nonsense'] }, '36': { status: ['missing'] } });
   });
 
   it('keeps a note only on an "other" tooth and cuts it short', () => {

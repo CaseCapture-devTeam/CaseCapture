@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { act, useState } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
 import { deleteUserDb, kvGet, kvSet, openUserDb } from '@/storage/db';
@@ -8,15 +8,24 @@ import { $, $$, button, click, flush, key, mount, setupDom, unmount } from './ui
 
 let latest: ToothChartData | undefined;
 
-function Harness({ initial }: { initial?: unknown }) {
+function Harness({ initial, specialty = 'endo' }: { initial?: unknown; specialty?: string }) {
   const [v, setV] = useState<unknown>(initial);
   latest = v ? parseToothChart(v) : undefined;
-  return <ToothChart value={v} onChange={setV} specialty="endo" />;
+  return <ToothChart value={v} onChange={setV} specialty={specialty} />;
 }
 
 const tooth = (fdi: string) => $<HTMLButtonElement>(`[data-fdi="${fdi}"]`)!;
 const teeth = () => $$<HTMLButtonElement>('[data-fdi]');
 const popover = () => $('[role="dialog"]');
+/** Choose an option by name. A root with sub-options opens its level first; the chip "Just <name>" then sets the root itself. */
+const choose = (name: string, within: ParentNode) => {
+  click(button(name, within));
+  const just = button(`Just ${name}`, within);
+  if (just) {
+    click(just);
+    click(button('Back to the list', within)); // the picker stays on the level after a tap
+  }
+};
 
 beforeAll(async () => {
   setupDom();
@@ -55,13 +64,13 @@ describe('tooth chart', () => {
     const pop = popover()!;
     expect(pop).toBeTruthy();
     expect(pop.textContent).toContain('Upper right first molar');
-    click(button('Caries', pop));
-    click(button('Crown', pop));
+    choose('Caries', pop);
+    choose('Crown', pop);
     expect(latest?.teeth['16'].status).toEqual(['caries', 'crown']);
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: caries, crown');
     expect(button('Caries', pop)!.getAttribute('aria-pressed')).toBe('true');
     // toggling removes
-    click(button('Caries', pop));
+    choose('Caries', pop);
     expect(latest?.teeth['16'].status).toEqual(['crown']);
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: crown');
   });
@@ -94,13 +103,13 @@ describe('tooth chart', () => {
     // no picker opens in this mode
     expect(popover()).toBeNull();
     const region = $('[role="region"]')!;
-    click(button('Missing', region));
+    choose('Missing', region);
     expect(Object.keys(latest!.teeth).sort()).toEqual(['16', '26', '36']);
     expect(Object.values(latest!.teeth).every((t) => t.status.join() === 'missing')).toBe(true);
-    click(button('Caries', region));
+    choose('Caries', region);
     expect(latest!.teeth['26'].status).toEqual(['missing', 'caries']);
     // every selected tooth already has it: pressing again removes it from all
-    click(button('Missing', region));
+    choose('Missing', region);
     expect(latest!.teeth['26'].status).toEqual(['caries']);
     click(button('Done'));
     expect($('[role="region"]')).toBeNull();
@@ -178,7 +187,7 @@ describe('tooth chart', () => {
     expect(tooth('55')).toBeTruthy();
     // a primary tooth with a finding: going back to permanent only is refused
     click(tooth('55'));
-    click(button('Caries', popover()!));
+    choose('Caries', popover()!);
     click(button('Permanent'));
     expect(latest!.dentition).toBe('mixed');
     expect(teeth()).toHaveLength(52);
@@ -222,7 +231,7 @@ describe('tooth chart', () => {
     click(tooth('36'));
     const sheet = popover()!;
     expect(sheet.className).toContain('bottom-0'); // the shared Dialog is a bottom sheet below the sm breakpoint
-    click(button('Implant', sheet));
+    choose('Implant', sheet);
     expect(latest!.teeth['36'].status).toEqual(['implant']);
   });
 
@@ -232,6 +241,152 @@ describe('tooth chart', () => {
       expect(b.className).toContain('min-w-11');
       expect(b.className).toContain('min-h-[88px]');
     }
+  });
+});
+
+describe('tooth chart: branches of an option', () => {
+  const phone = () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 639px'), media: q, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as typeof window.matchMedia;
+  };
+  const opt = (id: string, within: ParentNode) => $<HTMLButtonElement>(`[data-option="${id}"]`, within)!;
+
+  it('opens the kinds of an option in the same popover and names the chosen kind on the tooth, the root chip and the summary', () => {
+    mount(<Harness />);
+    click(tooth('16'));
+    const pop = popover()!;
+    click(opt('caries', pop));
+    expect($('nav', pop)!.textContent).toBe('Caries');
+    expect(button('Just Caries', pop)).toBeTruthy();
+    const deepChip = opt('caries.deep', pop);
+    click(deepChip);
+    expect(latest!.teeth['16'].status).toEqual(['caries.deep']);
+    expect($('nav', pop)).toBeTruthy(); // the picker stays on the level
+    expect(opt('caries.deep', pop).getAttribute('aria-pressed')).toBe('true');
+    expect(opt('caries.deep', pop)).toBe(deepChip); // the very same chip: it was not rebuilt, so it keeps the keyboard focus
+    click(button('Back to the list', pop));
+    expect(opt('caries', pop).textContent).toContain('deep');
+    expect(opt('caries', pop).getAttribute('aria-pressed')).toBe('true');
+    expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: caries · deep');
+    expect($('[data-status="caries.deep"]')!.textContent).toMatch(/Caries · deep:\s*16/);
+    // the legend names the kind in use
+    expect($$('li').some((li) => li.textContent === 'Caries · deep')).toBe(true);
+  });
+
+  it('keeps the picker on its level so several kinds can be ticked, shows them all on the root chip, and an option never sits with its own ancestor', () => {
+    mount(<Harness />);
+    click(tooth('16'));
+    const pop = popover()!;
+    click(opt('caries', pop));
+    click(opt('caries.surface', pop));
+    click(opt('caries.surface.mesial', pop));
+    click(opt('caries.surface.distal', pop));
+    expect(latest!.teeth['16'].status).toEqual(['caries.surface.mesial', 'caries.surface.distal']);
+    expect($$('nav li', pop).map((li) => li.textContent)).toEqual(['Caries', 'By surface']); // still on the same level
+    expect(opt('caries.surface.mesial', pop).getAttribute('aria-pressed')).toBe('true');
+    expect(opt('caries.surface.distal', pop).getAttribute('aria-pressed')).toBe('true');
+    click(button('Back to the list', pop));
+    expect(opt('caries.surface', pop).textContent).toContain('mesial, distal');
+    click(button('Back to the list', pop));
+    expect(opt('caries', pop).textContent).toContain('by surface · mesial, by surface · distal');
+    expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: caries · by surface · mesial, caries · by surface · distal');
+    // the summary and the legend name both
+    expect($$('[data-status]').map((li) => li.dataset.status)).toEqual(['caries.surface.mesial', 'caries.surface.distal']);
+    // "Just caries" takes both kinds off; a kind takes the bare root off
+    click(opt('caries', pop));
+    click(button('Just Caries', pop));
+    expect(latest!.teeth['16'].status).toEqual(['caries']);
+    click(opt('caries.deep', pop));
+    expect(latest!.teeth['16'].status).toEqual(['caries.deep']);
+  });
+
+  it('goes two levels down, and a kind replaces the bare root on that tooth (never both)', () => {
+    mount(<Harness initial={{ teeth: { 16: { status: ['caries', 'crown'] } } }} />);
+    click(tooth('16'));
+    const pop = popover()!;
+    click(opt('caries', pop));
+    click(opt('caries.surface', pop));
+    expect($$('nav li', pop).map((li) => li.textContent)).toEqual(['Caries', 'By surface']);
+    click(opt('caries.surface.mesial', pop));
+    expect(latest!.teeth['16'].status).toEqual(['caries.surface.mesial', 'crown']);
+  });
+
+  it('on a phone the kinds open in the bottom sheet, with a Back button to the list', () => {
+    phone();
+    mount(<Harness />);
+    click(tooth('36'));
+    const sheet = popover()!;
+    click(opt('extraction', sheet));
+    expect(button('Back to the list', sheet)).toBeTruthy();
+    expect($('[data-option="extraction.surgical"]', sheet)).toBeTruthy();
+    expect($('[data-option="missing"]', sheet)).toBeNull();
+    click(button('Back to the list', sheet));
+    expect($('[data-option="missing"]', sheet)).toBeTruthy();
+    expect(latest).toBeUndefined(); // nothing was chosen on the way
+    click(opt('extraction', sheet));
+    click(opt('extraction.surgical', sheet));
+    click(opt('extraction.surgical.cyst', sheet));
+    expect(latest!.teeth['36'].status).toEqual(['extraction.surgical.cyst']);
+  });
+
+  it('closes the popover with Escape from the list, but Escape inside a kind only goes back', () => {
+    mount(<Harness />);
+    click(tooth('16'));
+    click(opt('caries', popover()!));
+    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(popover()).toBeTruthy();
+    expect($('nav', popover()!)).toBeNull();
+    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(popover()).toBeNull();
+  });
+
+  it('applies a kind to several teeth at once, shows it as pressed when all hold it, and "Just <root>" replaces it', () => {
+    mount(<Harness />);
+    click(button('Select several teeth'));
+    for (const f of ['16', '26', '36']) click(tooth(f));
+    const region = $('[role="region"]')!;
+    click(opt('extraction', region));
+    click(opt('extraction.surgical', region));
+    click(opt('extraction.surgical.cyst', region));
+    click(button('Back to the list', region));
+    click(button('Back to the list', region));
+    expect(Object.values(latest!.teeth).map((t) => t.status.join())).toEqual(['extraction.surgical.cyst', 'extraction.surgical.cyst', 'extraction.surgical.cyst']);
+    expect(opt('extraction', region).getAttribute('aria-pressed')).toBe('true');
+    expect(opt('extraction', region).textContent).toContain('surgical · with cyst');
+    // two teeth are taken off the selection: "Just Extraction planned" now replaces the kind on the others only
+    click(tooth('36'));
+    click(tooth('16'));
+    click(opt('extraction', region));
+    click(button('Just Extraction planned', region));
+    expect(latest!.teeth['26'].status).toEqual(['extraction']);
+    expect(latest!.teeth['16'].status).toEqual(['extraction.surgical.cyst']); // not selected any more: untouched
+  });
+
+  it('puts the specialty’s own findings first and keeps all of them in the list', () => {
+    mount(<Harness specialty="ortho" />);
+    click(tooth('16'));
+    const ids = $$('[data-option]', popover()!).map((b) => b.dataset.option);
+    expect(ids.slice(0, 3)).toEqual(['missing', 'impacted', 'extraction']);
+    expect(ids).toHaveLength(13);
+    expect(ids.at(-1)).toBe('other');
+  });
+
+  it('reads an option it does not know from the chart’s own snapshot, and lets it be removed', () => {
+    mount(<Harness initial={{ teeth: { 16: { status: ['u_abcd1234'] } }, labels: { u_abcd1234: { en: 'Erosion', ar: 'تآكل', mark: { badge: 'ER', color: 'violet' } } } }} />);
+    expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: erosion');
+    expect($('[data-tooth-chart] svg text')!.textContent).toBe('ER'); // the badge the dentist chose, drawn from the snapshot
+    click(tooth('16'));
+    const orphan = opt('u_abcd1234', popover()!);
+    expect(orphan.getAttribute('aria-pressed')).toBe('true');
+    click(orphan);
+    expect(Object.keys(latest!.teeth)).toEqual([]);
+    expect(latest!.labels).toBeUndefined();
+  });
+
+  it('speaks the path in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    mount(<Harness initial={{ teeth: { 16: { status: ['caries.deep'] } } }} />);
+    expect(tooth('16').getAttribute('aria-label')).toBe('السن 16: تسوس · عميق');
+    expect(document.body.textContent).toContain('تسوس · عميق');
   });
 });
 

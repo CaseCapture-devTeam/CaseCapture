@@ -6,8 +6,10 @@
  * item. Findings (what is in the mouth today) are drawn underneath in neutral grey at a third of their strength, never in colour,
  * so a planned mark can not be mistaken for a finding. Colour is never the only cue: every item has its own shape and a name.
  */
-import { PRINT_PALETTE, SCREEN_PALETTE, shapeOf, type Palette, type Prim } from './art';
-import type { PlanItemId } from './planModel';
+import { PLAN_SHAPES, type GenericShape, type PlanShape } from '@casecapture/shared';
+import { PRINT_PALETTE, SCREEN_PALETTE, badgePrim, genericPrims, shapeOf, type Palette, type Prim } from './art';
+import { markOf, type MarkContext } from './marks';
+import { isUpper } from './numbering';
 
 /** Colours of one rendering of the plan layer. The chart uses theme tokens, the exported picture fixed print colours. */
 export interface PlanPalette {
@@ -15,9 +17,11 @@ export interface PlanPalette {
   plan: string;
   /** The page colour, for cut-outs. */
   paper: string;
+  /** The colours an option of the dentist's own may choose instead of the plan colour, by name (the palette of `art.ts`). */
+  mark: Record<string, string>;
 }
-export const PLAN_PRINT: PlanPalette = { plan: '#0780A6', paper: '#FFFFFF' };
-export const PLAN_SCREEN: PlanPalette = { plan: 'var(--accent)', paper: 'var(--surface)' };
+export const PLAN_PRINT: PlanPalette = { plan: '#0780A6', paper: '#FFFFFF', mark: PRINT_PALETTE.mark };
+export const PLAN_SCREEN: PlanPalette = { plan: 'var(--accent)', paper: 'var(--surface)', mark: SCREEN_PALETTE.mark };
 
 /** How strong today's findings are drawn under the plan. */
 export const FADED_OPACITY = 0.35;
@@ -28,7 +32,7 @@ const GREY_SCREEN = 'var(--text-3)';
 /** The findings palette with every status in one neutral grey (the faded layer carries no colour of its own). */
 export function fadedPalette(base: Palette): Palette {
   const grey = base === PRINT_PALETTE ? GREY_PRINT : base === SCREEN_PALETTE ? GREY_SCREEN : base.line;
-  return { ...base, status: Object.fromEntries(Object.keys(base.status).map((k) => [k, grey])) as Palette['status'] };
+  return { ...base, status: Object.fromEntries(Object.keys(base.status).map((k) => [k, grey])), mark: Object.fromEntries(Object.keys(base.mark).map((k) => [k, grey])) };
 }
 export const FADED_PRINT = fadedPalette(PRINT_PALETTE);
 export const FADED_SCREEN = fadedPalette(SCREEN_PALETTE);
@@ -36,8 +40,8 @@ export const FADED_SCREEN = fadedPalette(SCREEN_PALETTE);
 const HALO = 'M9 1 H31 Q39 1 39 9 V55 Q39 63 31 63 H9 Q1 63 1 55 V9 Q1 1 9 1 Z';
 const circlePath = (cx: number, cy: number, r: number) => `M${cx - r} ${cy} a${r} ${r} 0 1 0 ${2 * r} 0 a${r} ${r} 0 1 0 ${-2 * r} 0`;
 
-/** The mark of one planned item (not the outline). */
-function marks(fdi: string, item: PlanItemId, pal: PlanPalette): Prim[] {
+/** The mark of one built-in planned shape (not the outline), in the colour `pal.plan`. */
+function marks(fdi: string, item: PlanShape, pal: Pick<PlanPalette, 'plan' | 'paper'>): Prim[] {
   const c = pal.plan;
   const shape = shapeOf(fdi);
   switch (item) {
@@ -116,11 +120,34 @@ function marks(fdi: string, item: PlanItemId, pal: PlanPalette): Prim[] {
   }
 }
 
-/** The planned look of one tooth: the dashed outline, then the mark of every planned item (in the fixed item order). */
-export function planPrims(fdi: string, items: readonly PlanItemId[], pal: PlanPalette): Prim[] {
+const PLAN_SHAPE_SET: ReadonlySet<string> = new Set<string>(PLAN_SHAPES);
+const GENERIC_SET: ReadonlySet<string> = new Set<GenericShape>(['dot', 'ring', 'square', 'diamond', 'triangle', 'bar', 'hatch', 'star']);
+
+/**
+ * The planned look of one tooth: the dashed outline, then the mark of every planned option (ids of the plan tree, in tree order). An
+ * option draws the mark it resolves to (its own, else its parent's, up to its root's), so a branch without a mark looks exactly like its
+ * root. A mark with a colour of its own draws in that colour; every other mark takes the plan colour.
+ */
+export function planPrims(fdi: string, items: readonly string[], pal: PlanPalette, ctx?: MarkContext): Prim[] {
   if (!items.length) return [];
-  return [{ t: 'path', d: HALO, stroke: pal.plan, sw: 1.8, dash: '4 3', op: 0.95 }, ...items.flatMap((item) => marks(fdi, item, pal))];
+  const out: Prim[] = [{ t: 'path', d: HALO, stroke: pal.plan, sw: 1.8, dash: '4 3', op: 0.95 }];
+  const seen = new Set<string>();
+  let badges = 0;
+  for (const id of items) {
+    const m = markOf('plan', id, ctx);
+    const c = (m.color && pal.mark[m.color]) || pal.plan;
+    const key = 'badge' in m ? `badge:${m.badge}|${c}` : `${m.shape}|${c}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if ('badge' in m) {
+      out.push(badgePrim(m.badge, badges++, c, pal, isUpper(fdi)));
+      continue;
+    }
+    if (PLAN_SHAPE_SET.has(m.shape)) out.push(...marks(fdi, m.shape as PlanShape, { plan: c, paper: pal.paper }));
+    else out.push(...genericPrims((GENERIC_SET.has(m.shape) ? m.shape : 'dot') as GenericShape, c, pal.paper));
+  }
+  return out;
 }
 
-/** A swatch for the legend: a plain incisor with only this item planned. */
-export const planLegendPrims = (item: PlanItemId, pal: PlanPalette): Prim[] => planPrims('11', [item], pal);
+/** A swatch for the legend: a plain incisor with only this option planned. */
+export const planLegendPrims = (item: string, pal: PlanPalette, ctx?: MarkContext): Prim[] => planPrims('11', [item], pal, ctx);

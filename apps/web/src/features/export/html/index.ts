@@ -33,7 +33,7 @@ function widgetCards(ctx: DeckContext, keep: (id: string) => boolean) {
     .flatMap((w) => {
       const def = effectiveTool(ctx.sp, w.id)?.def ?? WIDGET_DEFS[w.id];
       const data = caseWidgets(ctx)[w.id];
-      const single = def.image?.(data, lang);
+      const single = def.image?.(data, lang, c);
       const many = def.images?.(data, lang, c) ?? {};
       return widgetPages(ctx, w.id).map((p) => {
         const keyed = (p.images ?? []).map((k) => many[k]).find(Boolean);
