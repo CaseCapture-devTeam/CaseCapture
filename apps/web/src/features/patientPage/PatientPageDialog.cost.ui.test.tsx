@@ -128,6 +128,12 @@ describe('Patient page dialog: what the first page costs, above "Create the pati
     expect(createBtn().disabled).toBe(false);
   });
 
+  it('says the cost again in a few words beside the button (the dialog is long)', async () => {
+    await render(card());
+    expect(q('[data-testid="pp-cost-foot"]')!.textContent).toBe('Your first 2 patient pages are free · 1 left after this one');
+    expect(q('[data-testid="pp-cost-foot"]')!.closest('.border-t')!.contains(createBtn())).toBe(true);
+  });
+
   it('the last free page says so', async () => {
     await render(card({ patientPages: { free: 2, freeLeft: 1 } }));
     expect(cost()!.textContent).toContain('Your first 2 patient pages are free · this is the last free one');
@@ -163,6 +169,8 @@ describe('Patient page dialog: what the first page costs, above "Create the pati
     expect(block.textContent).toContain('You have no cases left. Recharge to make this patient page.');
     expect(cost()).toBeNull();
     expect(createBtn().disabled).toBe(true);
+    // the reason is beside the greyed-out button too
+    expect(q('[data-testid="pp-cost-foot"]')!.textContent).toBe('You have no cases left. Recharge to make this patient page.');
     const recharge = [...block.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === i18n.t('addCases.cta'))!;
     await click(recharge);
     expect(mocks.openAddCases).toHaveBeenCalledTimes(1);
