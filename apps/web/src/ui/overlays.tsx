@@ -188,12 +188,15 @@ export interface MenuItem {
 export function Menu({
   trigger,
   items,
+  header,
   align = 'end',
   open,
   onOpenChange,
 }: {
   trigger: ReactNode;
   items: MenuItem[];
+  /** Optional non-interactive block above the items (who is signed in, say). Not a menu item: arrow keys skip it. */
+  header?: ReactNode;
   align?: 'start' | 'end';
   /** Optional control from outside (e.g. a long-press on a card opens its menu). */
   open?: boolean;
@@ -233,6 +236,8 @@ export function Menu({
           }}
           className="z-[var(--z-popover)] min-w-52 rounded-xl border border-line bg-surface p-1.5 shadow-lg data-[state=open]:animate-[menu-in_140ms_ease-out]"
         >
+          {header && <div className="px-2.5 pb-1.5 pt-1">{header}</div>}
+          {header && <RMenu.Separator className="mb-1 h-px bg-line" />}
           {items.map((it, i) => (
             <div key={i}>
               {it.separatorBefore && <RMenu.Separator className="my-1 h-px bg-line" />}

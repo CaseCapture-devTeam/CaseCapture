@@ -22,7 +22,7 @@ import { teamI18n } from '@/features/team/i18n';
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
-  nav: { menu: 'القائمة', main: 'التنقل الرئيسي', home: 'الرئيسية', cases: 'الحالات', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', howItWorks: 'كيف يعمل', myTemplates: 'قوالبي', admin: 'لوحة التحكم', account: 'الحساب والإعدادات', mode: 'المظهر: {{mode}}', language: 'اللغة: {{lang}}', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
+  nav: { menu: 'القائمة', main: 'التنقل الرئيسي', home: 'الرئيسية', cases: 'الحالات', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', howItWorks: 'كيف يعمل', myTemplates: 'قوالبي', account: 'الحساب والإعدادات', mode: 'المظهر: {{mode}}', language: 'اللغة: {{lang}}', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
   install: {
     title: 'ثبّت التطبيق', hint: 'يفتح أسرع ويعمل بدون إنترنت.', cta: 'تثبيت', done: 'تم تثبيت CaseCapture',
     why: 'أضف CaseCapture إلى هذا الجهاز وافتحه مثل أي تطبيق آخر.',
@@ -507,7 +507,7 @@ const ar = {
     verified: 'مؤكَّد', notVerified: 'غير مؤكَّد', resend: 'إعادة إرسال البريد', resent: 'تم إرسال رسالة التأكيد — تفقّد بريدك.',
     banner: 'يُرجى تأكيد بريدك الإلكتروني. أرسلنا لك رابطًا.', bannerClose: 'إغلاق هذا التذكير', bannerResend: 'إعادة إرسال البريد',
     logout: 'تسجيل الخروج', loggedOut: 'تم تسجيل الخروج. حالاتك باقية على هذا الجهاز.',
-    planRow: 'باقتك', adminRow: 'فتح لوحة تحكم المالك',
+    planRow: 'باقتك',
     loggedOutFailed: 'تعذّر تسجيل الخروج. حاول مرة أخرى.',
     ...accountExtra.ar,
   },

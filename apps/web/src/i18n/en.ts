@@ -20,7 +20,7 @@ import { teamI18n } from '@/features/team/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
-  nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', howItWorks: 'How it works', myTemplates: 'My templates', admin: 'Console', account: 'Account & settings', mode: 'Mode: {{mode}}', language: 'Language: {{lang}}', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
+  nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', howItWorks: 'How it works', myTemplates: 'My templates', account: 'Account & settings', mode: 'Mode: {{mode}}', language: 'Language: {{lang}}', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
   install: {
     title: 'Install the app', hint: 'Opens faster and works offline.', cta: 'Install', done: 'CaseCapture is installed',
     why: 'Add CaseCapture to this device and open it like any other app.',
@@ -478,7 +478,7 @@ const en = {
     verified: 'Verified', notVerified: 'Not verified', resend: 'Resend email', resent: 'Verification email sent — check your inbox.',
     banner: 'Please verify your email address. We sent you a link.', bannerClose: 'Close this reminder', bannerResend: 'Resend email',
     logout: 'Log out', loggedOut: 'Logged out. Your cases stay on this device.',
-    planRow: 'Your plan', adminRow: 'Open the Owner Console',
+    planRow: 'Your plan',
     loggedOutFailed: 'Could not log out. Please try again.',
     ...accountExtra.en,
   },

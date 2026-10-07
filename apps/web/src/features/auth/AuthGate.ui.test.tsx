@@ -3,7 +3,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { Link, MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AuthGate, PublicOnly } from './AuthGate';
-import { resetLanding } from './landing';
 import { useSession } from './session';
 
 let root: Root | null = null;
@@ -13,7 +12,6 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(() => {
-  resetLanding();
   useSession.setState({ status: 'signedOut', user: null });
 });
 afterEach(() => {
@@ -28,7 +26,7 @@ function Where() {
   return <output data-testid="where">{`${loc.pathname}${loc.search}`}</output>;
 }
 
-/** The same shape as the real router: a login route, then the signed-in app with Home, a case list and the console. */
+/** The same shape as the real router: a login route, then the signed-in app with Home, a case list, Settings and the console. */
 function mount(path: string, state?: unknown) {
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -56,14 +54,16 @@ function mount(path: string, state?: unknown) {
               }
             />
             <Route path="/cases" element={<p data-testid="cases">cases</p>} />
+            <Route path="/settings" element={<p data-testid="settings">settings</p>} />
             <Route
               path="/admin"
               element={
                 <p data-testid="console">
-                  console <Link to="/">back to app</Link>
+                  console <Link to="/">to home</Link> <Link to="/cases">to cases</Link>
                 </p>
               }
             />
+            <Route path="/admin/insights" element={<p data-testid="insights">insights</p>} />
           </Route>
         </Routes>
       </MemoryRouter>,
@@ -91,10 +91,16 @@ describe('where people land after signing in', () => {
     expect(where()).toBe('/admin');
   });
 
-  it('a staff account that was heading to a page goes there, not to the console', () => {
+  it('a staff account that was heading to a dentist page lands in the console instead', () => {
     mount('/login', { from: '/cases' });
     act(() => signIn('owner'));
-    expect(where()).toBe('/cases');
+    expect(where()).toBe('/admin');
+  });
+
+  it('a staff account that was heading to a console page goes there', () => {
+    mount('/login', { from: '/admin/insights' });
+    act(() => signIn('owner'));
+    expect(where()).toBe('/admin/insights');
   });
 
   it('a dentist goes Home, or back to where they were heading', () => {
@@ -106,7 +112,6 @@ describe('where people land after signing in', () => {
     act(() => root?.unmount());
     host?.remove();
     useSession.setState({ status: 'signedOut', user: null });
-    resetLanding();
     mount('/login', { from: '/cases' });
     act(() => signIn('user'));
     expect(where()).toBe('/cases');
@@ -119,43 +124,57 @@ describe('where people land after signing in', () => {
   });
 });
 
-describe('opening the app while already signed in', () => {
-  it('staff opening "/" the first time are sent to the console', () => {
+describe('a staff account never sees the dentist app', () => {
+  it('opening Home, Cases or Settings sends it to the console, every time', () => {
+    for (const path of ['/', '/cases', '/settings']) {
+      signIn('owner');
+      mount(path);
+      expect(where()).toBe('/admin');
+      expect(host!.querySelector('[data-testid="console"]')).not.toBeNull();
+      act(() => root?.unmount());
+      host?.remove();
+      useSession.setState({ status: 'signedOut', user: null });
+    }
+  });
+
+  it('every staff role is sent, not only the owner', () => {
+    for (const role of ['manager', 'payments', 'support', 'content', 'marketing', 'viewer']) {
+      signIn(role);
+      mount('/cases');
+      expect(where()).toBe('/admin');
+      act(() => root?.unmount());
+      host?.remove();
+      useSession.setState({ status: 'signedOut', user: null });
+    }
+  });
+
+  it('leaving the console for the dentist app bounces straight back, however often it is tried', () => {
     signIn('owner');
     mount('/');
     expect(where()).toBe('/admin');
-  });
-
-  it('after that, "/" is Home again: "Back to app" does not bounce', () => {
-    signIn('owner');
-    mount('/');
+    click('to home');
     expect(where()).toBe('/admin');
-    click('back to app');
-    expect(where()).toBe('/');
-    expect(host!.querySelector('[data-testid="home"]')).not.toBeNull();
-    click('to console');
-    click('back to app');
-    expect(where()).toBe('/');
-  });
-
-  it('a staff account that signed in to the console and presses "Back to app" stays on Home', () => {
-    mount('/login');
-    act(() => signIn('owner'));
+    click('to cases');
     expect(where()).toBe('/admin');
-    click('back to app');
-    expect(where()).toBe('/');
+    expect(host!.querySelector('[data-testid="home"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="cases"]')).toBeNull();
   });
 
-  it('staff opening another page first are left there', () => {
+  it('pages inside the console are left alone', () => {
     signIn('owner');
-    mount('/cases');
-    expect(where()).toBe('/cases');
+    mount('/admin/insights');
+    expect(where()).toBe('/admin/insights');
+    expect(host!.querySelector('[data-testid="insights"]')).not.toBeNull();
   });
 
-  it('dentists opening "/" stay on Home', () => {
+  it('a dentist opening Home or Cases stays there', () => {
     signIn('user');
     mount('/');
     expect(where()).toBe('/');
     expect(host!.querySelector('[data-testid="home"]')).not.toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    mount('/cases');
+    expect(where()).toBe('/cases');
   });
 });

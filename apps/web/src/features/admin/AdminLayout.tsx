@@ -3,13 +3,15 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import * as RDialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ChevronRight, Languages, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, SunMoon, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Languages, LogOut, Menu as MenuIcon, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, SunMoon, X } from 'lucide-react';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { IconButton, Kbd, cx } from '@/ui/primitives';
+import { Menu, type MenuItem } from '@/ui/overlays';
 import { setLang } from '@/i18n';
 import { useTheme } from '@/app/stores';
 import { useMediaQuery } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
+import { useLogout } from '@/features/auth/useLogout';
 import { MaintenanceBanner } from '@/features/appconfig/MaintenanceBanner';
 import { NAV_ITEMS, useAdmin, visibleNav, type NavItem } from './access';
 import { CommandPalette } from './CommandPalette';
@@ -200,6 +202,9 @@ export function AdminLayout() {
         <div className="scroll-thin mt-5 min-h-0 flex-1 overflow-y-auto">
           <NavList compact={railCompact} />
         </div>
+        <div className="mt-2 border-t border-white/10 pt-3">
+          <RailLogout compact={railCompact} />
+        </div>
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
@@ -246,6 +251,9 @@ export function AdminLayout() {
                   <div className="scroll-thin mt-5 min-h-0 flex-1 overflow-y-auto">
                     <NavList compact={false} onNavigate={() => setDrawer(false)} />
                   </div>
+                  <div className="mt-2 border-t border-white/10 pt-3">
+                    <RailLogout compact={false} onBeforeLogout={() => setDrawer(false)} />
+                  </div>
                 </motion.div>
               </RDialog.Content>
             </RDialog.Portal>
@@ -257,7 +265,7 @@ export function AdminLayout() {
         <MaintenanceBanner />
         <header className="sticky top-0 z-[var(--z-sticky)] flex h-14 items-center gap-2 border-b border-line bg-surface/90 px-3 backdrop-blur sm:px-5">
           <IconButton label={t('console.nav.open')} className="md:hidden" onClick={() => setDrawer(true)}>
-            <Menu className="size-5" />
+            <MenuIcon className="size-5" />
           </IconButton>
           <Breadcrumb />
           <div className="ms-auto flex items-center gap-1.5">
@@ -282,23 +290,8 @@ export function AdminLayout() {
                 <ThemeIcon className="size-[18px]" />
               </IconButton>
             </span>
-            <Link
-              to="/"
-              className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-2.5 text-[13.5px] font-semibold text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
-              title={t('console.backToApp')}
-            >
-              <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
-              <span className="hidden lg:inline">{t('console.backToApp')}</span>
-              <span className="sr-only lg:hidden">{t('console.backToApp')}</span>
-            </Link>
-            <div className="ms-1 flex items-center gap-2.5 border-s border-line ps-3">
-              <span aria-hidden className="grid size-8 place-items-center rounded-full bg-accent-soft text-[12px] font-bold text-accent-text">
-                {initials(name)}
-              </span>
-              <span className="hidden min-w-0 flex-col items-start leading-tight md:flex">
-                <span className="max-w-40 truncate text-[13.5px] font-semibold text-ink">{name}</span>
-                <RoleBadge role={role} />
-              </span>
+            <div className="ms-1 border-s border-line ps-2 sm:ps-3">
+              <AccountMenu name={name} email={me?.user.email ?? user?.email ?? ''} role={role} />
             </div>
           </div>
         </header>
@@ -312,6 +305,86 @@ export function AdminLayout() {
 
       <CommandPalette open={search} onOpenChange={setSearch} permissions={me?.permissions ?? []} />
     </div>
+  );
+}
+
+/**
+ * The signed-in person, as a small menu: who they are, and Log out. On a phone the header has no room for the language and
+ * theme buttons, so the menu offers them too.
+ */
+function AccountMenu({ name, email, role }: { name: string; email: string; role: string }) {
+  const { t, i18n } = useTranslation();
+  const { mode, setMode } = useTheme();
+  const logout = useLogout();
+  const smUp = useMediaQuery('(min-width: 640px)');
+  const nextMode = mode === 'light' ? 'dark' : mode === 'dark' ? 'system' : 'light';
+  const ThemeIcon = mode === 'light' ? Sun : mode === 'dark' ? Moon : SunMoon;
+  const items: MenuItem[] = [];
+  if (!smUp) {
+    items.push(
+      { label: i18n.language === 'ar' ? 'English' : 'العربية', icon: <Languages />, onSelect: () => setLang(i18n.language === 'ar' ? 'en' : 'ar') },
+      { label: t(`settings.${mode}`), icon: <ThemeIcon />, onSelect: () => setMode(nextMode) },
+    );
+  }
+  items.push({ label: t('account.logout'), icon: <LogOut className="rtl:-scale-x-100" />, onSelect: logout, danger: true, separatorBefore: items.length > 0 });
+
+  return (
+    <Menu
+      align="end"
+      header={
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate text-[14px] font-semibold text-ink">{name}</span>
+          {email && (
+            <span dir="ltr" className="truncate text-start text-[12.5px] text-ink-3 rtl:text-right">
+              {email}
+            </span>
+          )}
+        </div>
+      }
+      trigger={
+        <button
+          type="button"
+          aria-label={t('console.account.menu')}
+          className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-[10px] px-1.5 transition-colors duration-150 hover:bg-surface-2 data-[state=open]:bg-surface-2 sm:h-10"
+        >
+          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-[12px] font-bold text-accent-text">
+            {initials(name)}
+          </span>
+          <span className="hidden min-w-0 flex-col items-start leading-tight md:flex">
+            <span className="max-w-40 truncate text-[13.5px] font-semibold text-ink">{name}</span>
+            <RoleBadge role={role} />
+          </span>
+          <ChevronDown className="hidden size-4 shrink-0 text-ink-3 md:block" aria-hidden />
+        </button>
+      }
+      items={items}
+    />
+  );
+}
+
+/** "Log out" at the bottom of the console's side menu (the same look as the dentist app's rail). */
+function RailLogout({ compact, onBeforeLogout }: { compact: boolean; onBeforeLogout?: () => void }) {
+  const { t } = useTranslation();
+  const logout = useLogout();
+  const label = t('account.logout');
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        onBeforeLogout?.();
+        logout();
+      }}
+      title={label}
+      aria-label={compact ? label : undefined}
+      className={cx(
+        'flex h-11 w-full items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium text-rail-text',
+        'transition-[background-color,color] duration-150 hover:!bg-white/10 hover:!text-rail-danger',
+        compact ? 'justify-center' : 'justify-start',
+      )}
+    >
+      <LogOut className="size-5 shrink-0 rtl:-scale-x-100" aria-hidden />
+      {!compact && <span>{label}</span>}
+    </button>
   );
 }
 
