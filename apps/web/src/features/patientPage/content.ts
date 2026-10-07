@@ -146,13 +146,13 @@ const foreignToArabic = (text: string): boolean => LATIN_LETTER.test(text) && !A
 /**
  * A title that is not a chip (a plan row's label, a stage name): the dentist's own words, else the plain twin of the label, else the label as typed
  * (in Arabic when the app knows the name). `standIn` is what an ARABIC page shows when the label has no twin and is still in English letters (a label
- * of the dentist's own template): a neutral stand-in, null for "no title at all", or false to keep it as typed (words the dentist wrote for this very page). An English page, and a label typed in Arabic, show it as typed.
+ * of the dentist's own template): a neutral stand-in, null for "no title at all", or false to keep it as typed (words the dentist wrote for this very page). `lookUpTwin` false = the dentist's own typed name: no plain twin and no known-name translation either. An English page, and a label typed in Arabic, show it as typed.
  */
-function titleOf(key: string, typed: string, kind: 'stage' | 'planRow', specialtyId: string, lang: PageLang, wording: PageWording | null, say: Readonly<Record<string, string>>, standIn: string | null | false): PageLine {
-  const twin = labelTwin(wording, kind, typed, lang, specialtyId);
+function titleOf(key: string, typed: string, kind: 'stage' | 'planRow', specialtyId: string, lang: PageLang, wording: PageWording | null, say: Readonly<Record<string, string>>, standIn: string | null | false, lookUpTwin = true): PageLine {
+  const twin = lookUpTwin ? labelTwin(wording, kind, typed, lang, specialtyId) : null;
   const own = ownOf(key, say);
   if (twin) return own ? { key, text: own, source: 'edited', auto: twin } : { key, text: twin, source: 'plain', auto: twin };
-  const asTyped = presetAr(typed, lang);
+  const asTyped = lookUpTwin ? presetAr(typed, lang) : typed;
   const auto = lang === 'ar' && standIn !== false && foreignToArabic(asTyped) ? (standIn ?? '') : asTyped;
   return own ? { key, text: own, source: 'edited', auto } : { key, text: auto, source: 'typed', auto };
 }
@@ -186,6 +186,8 @@ export function firstNameOf(name: string): string | null {
  */
 function stageTitle(c: CaseRecord, s: StageView, n: number, lang: PageLang, wording: PageWording | null, say: Readonly<Record<string, string>>, nameOf: ContentOptions['specialtyName']): PageLine {
   const key = `t:${s.id}`;
+  // A name the dentist typed for this stage in this case is their own wording on any page: as typed, no plain twin, no "المرحلة n" stand-in.
+  if (s.renamed) return titleOf(key, s.title, 'stage', s.specialty, lang, wording, say, false, false);
   if (s.kind === 'added') {
     const typed = c.journey?.added?.find((a) => a.id === s.id)?.title ?? s.title;
     const name = nameOf?.(s.specialty) ?? null;

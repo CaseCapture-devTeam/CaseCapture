@@ -219,8 +219,8 @@ export function phasesFor(c: CaseRecord, sp: Specialty, journey: JourneyView): P
       const base: PhaseView = stage
         ? view(stage)
         : { label: col.label, items, id: `p:${slot}`, kind: 'phase', state: 'todo', owner: null, done: 0, total: items.length, skipped: 0, steps: [] };
-      // the label and the chips stay exactly what the specialty and the case hold
-      return { ...base, label: col.label, items };
+      // the label and the chips stay exactly what the specialty and the case hold, except a name the dentist gave the stage in this case
+      return { ...base, label: stage?.renamed ? stage.title : col.label, items };
     })
     .filter((x) => x.label);
 }

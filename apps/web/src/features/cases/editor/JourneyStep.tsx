@@ -1,9 +1,9 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, CheckCircle2, MoreHorizontal, Plus, X } from 'lucide-react';
+import { Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, X } from 'lucide-react';
 import { useEditor, getSpecialty, allSpecialties } from '@/app/stores';
 import { caseValues } from '@/features/learning/engine';
-import { Button, Card, IconButton, Input, SectionTitle, cx } from '@/ui/primitives';
+import { Button, Card, Field, IconButton, Input, SectionTitle, cx, inputCls } from '@/ui/primitives';
 import { useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
 import { SpecialistField } from './SpecialistField';
@@ -13,11 +13,11 @@ import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { chipKey } from '@/lib/chipAlias';
 import { slotKey } from '@/features/templates/identity';
 import type { Specialty } from '@/features/specialties/catalog';
-import { deriveJourney, stageSettings, toDateInput, NOTE_MAX, type StageView, type StepStatus } from '../journey';
+import { deriveJourney, stageSettings, toDateInput, NOTE_MAX, TITLE_MAX, type StageView, type StepStatus } from '../journey';
 import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { JourneyTimeline } from './JourneyTimeline';
 import { StepPhotosRow, usablePhotoIds } from './StepPhotos';
-import { addStageFrom, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
+import { addOwnStage, addStageFrom, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 
 /** The element id a stage card can be scrolled to by (a stage id has a colon in it). */
 const cardId = (stageId: string) => `journey-stage-${stageId.replace(':', '-')}`;
@@ -83,6 +83,11 @@ export function JourneyStep() {
           const id = addStageFrom(picked, lang);
           if (id) scrollToStage(id);
         }}
+        onOwn={(title, from) => {
+          setAdding(false);
+          const id = addOwnStage(title, from);
+          if (id) scrollToStage(id);
+        }}
       />
       <PatientPageUpdateBar />
     </div>
@@ -144,15 +149,22 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
   const isAdded = stage.kind === 'added';
   const specialty = isAdded ? getSpecialty(stage.specialty) : sp;
   const specialtyName = lang === 'ar' && specialty.nameAr ? specialty.nameAr : specialty.name;
+  const [renaming, setRenaming] = useState(false);
 
   // The chips look exactly as before. A phase suggests from all of the case's phases; an added stage from ITS specialty's phases, which are
   // only suggestions (nothing is filled in for the dentist).
   const slot = stage.id.slice(2);
   const phaseCol = isAdded ? undefined : sp.steps.find((col, i) => slotKey(col, i) === slot);
-  const presets = useMemo(() => (isAdded ? [...new Set(specialty.steps.flatMap((col) => col.presets))] : (phaseCol?.presets ?? [])), [isAdded, specialty, phaseCol]);
+  // A stage the dentist wrote with "No suggestions" offers no presets (its specialty is only a placeholder).
+  const noSuggest = isAdded && !!stage.noSuggest;
+  const presets = useMemo(
+    () => (noSuggest ? [] : isAdded ? [...new Set(specialty.steps.flatMap((col) => col.presets))] : (phaseCol?.presets ?? [])),
+    [noSuggest, isAdded, specialty, phaseCol],
+  );
   const firstSlot = specialty.steps[0] ? slotKey(specialty.steps[0], 0) : '0';
-  const field = isAdded ? `${stage.specialty}|steps.${firstSlot}` : `${caseSpecialty}|steps.${slot}`;
-  const suggest = isAdded ? { pool: `${stage.specialty}|`, poolPresets: presets } : { pool: `${caseSpecialty}|`, poolPresets: sp.steps.flatMap((col) => col.presets) };
+  // Own stages learn under their own key, so what the dentist types there never mixes into a specialty's suggestions.
+  const field = noSuggest ? 'own|steps' : isAdded ? `${stage.specialty}|steps.${firstSlot}` : `${caseSpecialty}|steps.${slot}`;
+  const suggest = noSuggest ? { pool: 'own|', poolPresets: [] } : isAdded ? { pool: `${stage.specialty}|`, poolPresets: presets } : { pool: `${caseSpecialty}|`, poolPresets: sp.steps.flatMap((col) => col.presets) };
 
   const values: ChipValue[] = stage.steps.map((s) => ({ text: s.text, hl: s.hl }));
   const statusByKey = new Map(stage.steps.map((s) => [s.key, s.status]));
@@ -164,10 +176,16 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
     const ok = await confirmDialog({ title: t('journey.removeTitle'), body: t('journey.removeBody', { title: stage.title }), confirmLabel: t('journey.removeConfirm'), danger: true });
     if (ok) dropStage(stage.id);
   };
+  // Every stage can be renamed in this case; only a stage the dentist added can also be moved or removed (a phase belongs to the template).
   const items: MenuItem[] = [
-    { label: t('journey.moveUp'), onSelect: () => shiftStage(stage.id, -1), disabled: index === 0 },
-    { label: t('journey.moveDown'), onSelect: () => shiftStage(stage.id, 1), disabled: index === count - 1 },
-    { label: t('journey.remove'), onSelect: () => void remove(), danger: true, separatorBefore: true },
+    { label: t('journey.rename'), onSelect: () => setRenaming(true) },
+    ...(isAdded
+      ? [
+          { label: t('journey.moveUp'), onSelect: () => shiftStage(stage.id, -1), disabled: index === 0 },
+          { label: t('journey.moveDown'), onSelect: () => shiftStage(stage.id, 1), disabled: index === count - 1 },
+          { label: t('journey.remove'), onSelect: () => void remove(), danger: true, separatorBefore: true },
+        ]
+      : []),
   ];
   const fmt = new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -185,7 +203,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
         <h3 id={headingId} className="min-w-0 flex-1 truncate text-[14.5px] font-bold text-ink" title={stage.title}>
           {stage.title}
         </h3>
-        {isAdded && specialtyName !== stage.title && (
+        {isAdded && !noSuggest && specialtyName !== stage.title && (
           <span className="max-w-[9rem] shrink-0 truncate rounded-full bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-ink-2">{specialtyName}</span>
         )}
         {stage.total > 0 && (
@@ -193,17 +211,16 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
             {t('journey.progress', { done: stage.done, total: stage.total })}
           </span>
         )}
-        {isAdded && (
-          <Menu
-            trigger={
-              <IconButton label={t('journey.stageMenu')} variant="ghost" size="sm" className="-me-1.5">
-                <MoreHorizontal className="size-[18px]" />
-              </IconButton>
-            }
-            items={items}
-          />
-        )}
+        <Menu
+          trigger={
+            <IconButton label={t('journey.stageMenu')} variant="ghost" size="sm" className="-me-1.5">
+              <MoreHorizontal className="size-[18px]" />
+            </IconButton>
+          }
+          items={items}
+        />
       </div>
+      <RenameStageDialog open={renaming} onOpenChange={setRenaming} stage={stage} />
       {stage.total > 0 && (
         <div
           role="progressbar"
@@ -302,29 +319,208 @@ function DoneDate({ stageId, text, at, label }: { stageId: string; text: string;
   );
 }
 
-/** A list of the other specialties: one tap adds a stage from that specialty. */
-function AddStageDialog({ open, onOpenChange, exclude, onPick }: { open: boolean; onOpenChange: (o: boolean) => void; exclude: string; onPick: (sp: Specialty) => void }) {
+/** The rename box for a stage of this case: its name, a live counter, Save, and (for a phase that was renamed) "Use the standard name". */
+function RenameStageDialog({ open, onOpenChange, stage }: { open: boolean; onOpenChange: (o: boolean) => void; stage: StageView }) {
+  const { t } = useTranslation();
+  const inputId = useId();
+  const [name, setName] = useState(stage.title);
+  // A fresh box every time it opens, showing the name the stage has now.
+  useEffect(() => {
+    if (open) setName(stage.title);
+  }, [open, stage.title]);
+  const empty = !name.trim();
+  const save = () => {
+    if (empty) return;
+    onOpenChange(false);
+    renameStage(stage.id, name);
+  };
+  const standard = () => {
+    onOpenChange(false);
+    renameStage(stage.id, '');
+  };
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('journey.renameTitle')}
+      description={t('journey.renameHint')}
+      size="sm"
+      footer={
+        <>
+          {stage.kind === 'phase' && stage.renamed && (
+            <Button variant="ghost" onClick={standard} className="me-auto">
+              {t('journey.renameStandard')}
+            </Button>
+          )}
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="primary" disabled={empty} onClick={save}>
+            {t('common.save')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="pt-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <Field
+          label={t('journey.renameName')}
+          htmlFor={inputId}
+          aside={
+            <span className="text-[12px] text-ink-3 tnum">
+              {name.length}/{TITLE_MAX}
+            </span>
+          }
+        >
+          <Input id={inputId} value={name} maxLength={TITLE_MAX} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} />
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
+
+/**
+ * "Add a stage": the first tile writes a stage of your own (a second step in the same dialog: its name, and which specialty, if any, suggests its
+ * steps); the other tiles are the other specialties, and one tap adds a stage from that specialty.
+ */
+function AddStageDialog({
+  open,
+  onOpenChange,
+  exclude,
+  onPick,
+  onOwn,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  exclude: string;
+  onPick: (sp: Specialty) => void;
+  onOwn: (title: string, from: Specialty | null) => void;
+}) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language === 'ar';
-  const list = open ? allSpecialties().filter((s) => s.id !== exclude) : [];
+  const nameId = useId();
+  const fromId = useId();
+  const [step, setStep] = useState<'pick' | 'own'>('pick');
+  const [name, setName] = useState('');
+  const [from, setFrom] = useState('');
+  const [tried, setTried] = useState(false);
+  // Always opens at the list, with an empty form.
+  useEffect(() => {
+    if (!open) return;
+    setStep('pick');
+    setName('');
+    setFrom('');
+    setTried(false);
+  }, [open]);
+  const all = open ? allSpecialties() : [];
+  const list = all.filter((s) => s.id !== exclude);
+  const missing = tried && !name.trim();
+  const add = () => {
+    if (!name.trim()) return void setTried(true);
+    onOwn(name, all.find((s) => s.id === from) ?? null);
+  };
+  const own = step === 'own';
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t('journey.addStageTitle')} description={t('journey.addStageHint')} size="lg">
-      <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-3 lg:grid-cols-4">
-        {list.map((s) => (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={own ? t('journey.ownTitle') : t('journey.addStageTitle')}
+      description={own ? t('journey.ownIntro') : t('journey.addStageHint')}
+      size={own ? 'md' : 'lg'}
+      footer={
+        own ? (
+          <>
+            <Button variant="ghost" onClick={() => setStep('pick')}>
+              {t('common.back')}
+            </Button>
+            <Button variant="primary" icon={<Plus className="size-4" aria-hidden />} onClick={add}>
+              {t('journey.addStage')}
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
+      {own ? (
+        <form
+          className="flex flex-col gap-4 pt-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+        >
+          <Field
+            label={t('journey.ownName')}
+            htmlFor={nameId}
+            aside={
+              <span className="text-[12px] text-ink-3 tnum">
+                {name.length}/{TITLE_MAX}
+              </span>
+            }
+          >
+            <Input
+              id={nameId}
+              value={name}
+              maxLength={TITLE_MAX}
+              autoFocus
+              autoComplete="off"
+              aria-invalid={missing || undefined}
+              aria-describedby={missing ? `${nameId}-issue` : undefined}
+              className={cx(missing && '!border-danger')}
+              onChange={(e) => setName(e.target.value)}
+            />
+            {missing && (
+              <p id={`${nameId}-issue`} role="alert" className="text-[12.5px] font-medium text-danger">
+                {t('journey.ownNameRequired')}
+              </p>
+            )}
+          </Field>
+          <Field label={t('journey.ownSuggest')} htmlFor={fromId} hint={t('journey.ownSuggestHint')}>
+            <select id={fromId} className={cx(inputCls, 'h-11 cursor-pointer')} value={from} onChange={(e) => setFrom(e.target.value)}>
+              <option value="">{t('journey.ownSuggestNone')}</option>
+              {all.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {ar && s.nameAr ? s.nameAr : s.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </form>
+      ) : (
+        <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-3 lg:grid-cols-4">
           <button
-            key={s.id}
             type="button"
-            onClick={() => onPick(s)}
+            onClick={() => setStep('own')}
             className={cx(
-              'group flex min-h-11 flex-col items-start gap-2 rounded-2xl border border-line bg-surface p-3.5 text-start',
-              'transition-[border-color,background-color] duration-150 hover:border-accent/60 hover:bg-accent-soft/40',
+              'group flex min-h-11 flex-col items-start gap-2 rounded-2xl border border-dashed border-accent/60 bg-accent-soft/30 p-3.5 text-start',
+              'transition-[border-color,background-color] duration-150 hover:border-accent hover:bg-accent-soft/60',
             )}
           >
-            <SpecialtyIcon id={s.id} />
-            <span className="text-[14.5px] font-bold leading-tight text-ink">{ar && s.nameAr ? s.nameAr : s.name}</span>
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
+              <PencilLine className="size-5" strokeWidth={2} aria-hidden />
+            </span>
+            <span className="text-[14.5px] font-bold leading-tight text-accent-text">{t('journey.ownStage')}</span>
           </button>
-        ))}
-      </div>
+          {list.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => onPick(s)}
+              className={cx(
+                'group flex min-h-11 flex-col items-start gap-2 rounded-2xl border border-line bg-surface p-3.5 text-start',
+                'transition-[border-color,background-color] duration-150 hover:border-accent/60 hover:bg-accent-soft/40',
+              )}
+            >
+              <SpecialtyIcon id={s.id} />
+              <span className="text-[14.5px] font-bold leading-tight text-ink">{ar && s.nameAr ? s.nameAr : s.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </Dialog>
   );
 }
