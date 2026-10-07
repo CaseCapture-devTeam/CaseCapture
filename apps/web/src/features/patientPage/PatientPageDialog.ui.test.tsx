@@ -290,8 +290,7 @@ describe('Patient page: stages from other specialties and labels with no plain t
     expect(row('s:x:e1|local anesthesia').querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('تخدير المنطقة ليكون العلاج مريحًا');
     expect(row('s:x:e1|local anesthesia').querySelector('[data-testid="pp-own-flag"]')).toBeNull();
     expect(row('s:x:e1|access cavity').dataset.source).toBe('plain');
-    // the plan rows and the stages of the case itself are twinned as well, so only the dentist's typed chip is flagged
-    expect(row('pg:appliance').querySelector('[data-testid="pp-line-text"]')!.textContent).not.toBe('Appliance');
+    // the stages of the case itself are twinned as well, so only the dentist's typed chip is flagged
     expect(all('[data-testid="pp-own-flag"]')).toHaveLength(1);
     // and in English
     await click(btn('English'));
@@ -299,32 +298,25 @@ describe('Patient page: stages from other specialties and labels with no plain t
     expect(row('s:x:e1|local anesthesia').querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('Numbing the area so the treatment is comfortable');
   });
 
-  it('a plan row of the dentist\'s own template shows "No heading" on an Arabic page, is flagged, and can be given a heading', async () => {
+  it('has no plan group: the plan rows of the case are neither listed nor on the preview of the page, in either language', async () => {
     c = structuredClone(c);
     c.plan = [{ id: 'z', label: 'My own row', values: ['Roth'] }];
     await render();
-    const r = () => row('pg:my own row');
-    expect(r().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('No heading');
-    expect(r().querySelector('[data-testid="pp-own-flag"]')!.textContent).toBe('Your own words');
-    await click(r().querySelector('[data-testid="pp-line-edit"]'));
-    await type(r().querySelector<HTMLTextAreaElement>('[data-testid="pp-line-input"]')!, 'العلاج');
-    await click(r().querySelector('[data-testid="pp-line-save"]'));
-    expect(r().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('العلاج');
-    expect(r().dataset.source).toBe('edited');
-    // the dentist's own words belong to the line, whichever language the page is in
-    await click(btn('English'));
-    expect(r().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('العلاج');
-  });
-
-  it('the preview of an Arabic page has no heading above lines whose title has no twin', async () => {
-    c = structuredClone(c);
-    c.plan = [{ id: 'z', label: 'My own row', values: ['Roth'] }];
-    await render();
+    const noPlan = () => {
+      expect(all('[data-line]').filter((li) => /^(pg|p):/.test(li.dataset.line ?? ''))).toEqual([]);
+      expect(all('[data-testid="pp-read"] h4').map((h) => h.textContent)).not.toContain('Your plan');
+      expect(all('[data-testid="pp-read"] h4').map((h) => h.textContent)).not.toContain('خطتك');
+    };
+    noPlan();
     await click(q('[data-testid="pp-preview-toggle"]'));
     await settle(60);
     const doc = (q('[data-testid="pp-preview-frame"]') as HTMLIFrameElement).getAttribute('srcdoc')!;
-    expect(doc).toContain('<div class="group"><ul class="lines">');
+    expect(doc).not.toContain('h-plan');
+    expect(doc).not.toContain('class="group"');
     expect(doc).not.toContain('My own row');
+    expect(doc).toContain('id="h-found"');
+    await click(btn('English'));
+    noPlan();
   });
 });
 
@@ -623,6 +615,28 @@ describe('Patient page: "Your teeth"', () => {
   };
   const sent = async () => decryptHtml(sentBodies[0]!, await importKey(useEditor.getState().c!.patientPage!.key));
 
+  it('names the switch "Show the mouth map" with a hint that says what on and off do, in English and in Arabic', async () => {
+    await withTeeth();
+    await i18n.changeLanguage('en');
+    await render();
+    const label = () => q('#pp-show-teeth')!.closest('div')!.parentElement!.textContent ?? '';
+    expect(label()).toContain('Show the mouth map');
+    expect(label()).toContain('On: the patient sees their teeth, what is done and what is still to do. Off: the page shows the steps only.');
+    expect(body()).not.toContain('Show the teeth chart');
+    await act(async () => root!.unmount());
+    host!.remove();
+    root = null;
+    host = null;
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    await render();
+    expect(label()).toContain('إظهار خريطة الفم');
+    expect(label()).toContain('مفعّل: يرى المريض أسنانه وما تم وما بقي. معطّل: تعرض الصفحة الخطوات فقط.');
+    expect(body()).not.toContain('patientPage.');
+    expect(body()).not.toContain('{{');
+    document.documentElement.dir = 'ltr';
+  });
+
   it('has no teeth group and no switch for a case without teeth', async () => {
     await render();
     expect(q('#pp-show-teeth')).toBeNull();
@@ -657,7 +671,7 @@ describe('Patient page: "Your teeth"', () => {
     expect('teeth' in useEditor.getState().c!.patientPage!).toBe(false);
   });
 
-  it('"Show the teeth chart" off takes the section out of the list and of the page, and is remembered as teeth: false', async () => {
+  it('"Show the mouth map" off takes the section out of the list and of the page, and is remembered as teeth: false', async () => {
     await withTeeth();
     await render();
     await click(q('#pp-show-teeth'));

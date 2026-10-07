@@ -16,7 +16,6 @@ export interface PageWords {
   during: string;
   after: string;
   found: string;
-  plan: string;
   progress: string;
   /** "3 of 8 steps done". */
   stepsDone: (done: number, total: number) => string;
@@ -73,7 +72,6 @@ const en: PageWords = {
   during: 'During treatment',
   after: 'After',
   found: 'What we found',
-  plan: 'Your plan',
   progress: 'Your progress',
   stepsDone: (done, total) => `${done} of ${total} ${total === 1 ? 'step' : 'steps'} done`,
   milestone: {
@@ -122,7 +120,6 @@ const ar: PageWords = {
   during: 'أثناء العلاج',
   after: 'بعد',
   found: 'ما وجدناه',
-  plan: 'خطتك',
   progress: 'تقدّمك',
   // The count is written after the label, so no noun has to agree with the number.
   stepsDone: (done, total) => `الخطوات المنجزة: ${done} من ${total}`,

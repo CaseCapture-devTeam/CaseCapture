@@ -7,7 +7,7 @@ import { loadWordingOf } from './build';
 import { patientPageContent, type ContentOptions } from './content';
 import { chipsOnly, type PageWording } from './wording';
 
-/** Several specialties in one case, the names of stages and plan rows, and what an Arabic page does with a label that has no Arabic. */
+/** Several specialties in one case, the names of stages, and what an Arabic page does with a label that has no Arabic. */
 
 const names = (id: string) => {
   const x = getSpecialty(id);
@@ -105,20 +105,17 @@ describe('a case with a stage added from another specialty', () => {
   });
 });
 
-describe('the names of stages and the titles of plan rows', () => {
+describe('the names of stages', () => {
   it('have plain twins in both languages', async () => {
     const c = perioWithEndo('Endodontics');
     const ar = await page(c, 'ar');
     expect(ar.stages.filter((x) => x.id.startsWith('p:')).map((x) => x.title.text)).toEqual(['المرحلة الأولى: علاج بدون جراحة', 'فحص للاطمئنان على حالة اللثة', 'المرحلة الثانية: جراحة عند الحاجة ثم المتابعة']);
-    expect(ar.plan.map((g) => g.title.text)).toEqual(['المتوقع من العلاج', 'العلاج بدون جراحة']);
     const en = await page(c, 'en');
     expect(en.stages[0]!.title).toMatchObject({ text: 'First stage: treatment without surgery', source: 'plain' });
-    expect(en.plan.map((g) => g.title.text)).toEqual(['What to expect', 'Treatment without surgery']);
   });
 
   it('lets the dentist reword them', async () => {
-    const ar = await page(perioWithEndo('Endodontics'), 'ar', { say: { 'pg:prognosis': 'ماذا نتوقع', 't:p:0': 'البداية' } });
-    expect(ar.plan[0]!.title).toMatchObject({ text: 'ماذا نتوقع', source: 'edited', auto: 'المتوقع من العلاج' });
+    const ar = await page(perioWithEndo('Endodontics'), 'ar', { say: { 't:p:0': 'البداية' } });
     expect(ar.stages[0]!.title).toMatchObject({ text: 'البداية', source: 'edited' });
   });
 
@@ -137,26 +134,11 @@ describe('the names of stages and the titles of plan rows', () => {
     expect(stage(patientPageContent(c, sp, w, opts({ lang: 'en' })), 'p:1').title).toMatchObject({ text: 'مرحلتي', source: 'typed' });
   });
 
-  it('on an Arabic page, a plan row title with no twin is left out and its lines stand alone; the dentist can still write one', async () => {
-    const c = perioWithEndo('Endodontics');
-    c.plan = [{ id: 'z', label: 'My own row', values: ['Scaling & root planing'] }];
-    const ar = await page(c, 'ar');
-    expect(ar.plan[0]!.title).toMatchObject({ key: 'pg:my own row', text: '', source: 'typed' });
-    expect(ar.plan[0]!.lines).toHaveLength(1);
-    expect((await page(c, 'ar', { say: { 'pg:my own row': 'خطتي' } })).plan[0]!.title).toMatchObject({ text: 'خطتي', source: 'edited' });
-    expect((await page(c, 'en')).plan[0]!.title.text).toBe('My own row');
-    c.plan = [{ id: 'z', label: 'صفي', values: ['Scaling & root planing'] }];
-    expect((await page(c, 'ar')).plan[0]!.title.text).toBe('صفي');
-  });
-
-  it('on an English page, chips and labels the dentist typed in Arabic are shown as typed', async () => {
+  it('on an English page, a chip the dentist typed in Arabic is shown as typed', async () => {
     const c = perioWithEndo('Endodontics');
     c.problem = { '0': [{ text: 'التهاب لثة شديد', hl: false }] };
-    c.plan = [{ id: 'z', label: 'خطة العلاج', values: ['تنظيف عميق'] }];
     const en = await page(c, 'en');
     expect(en.found[0]).toMatchObject({ text: 'التهاب لثة شديد', source: 'typed' });
-    expect(en.plan[0]!.title.text).toBe('خطة العلاج');
-    expect(en.plan[0]!.lines[0]!.text).toBe('تنظيف عميق');
   });
 });
 
@@ -173,7 +155,7 @@ describe('nothing on an Arabic page is left in English', () => {
     j = setAddedSteps(j, 'x:e1', getSpecialty('endo').steps.flatMap((col) => col.presets.slice(0, 1)).map((text) => ({ text, hl: false })));
     c.journey = j;
     const ar = await page(c, 'ar');
-    const lines = [...ar.found, ...ar.plan.flatMap((g) => [g.title, ...g.lines]), ...ar.stages.flatMap((x) => [x.title, ...x.steps])];
+    const lines = [...ar.found, ...ar.stages.flatMap((x) => [x.title, ...x.steps])];
     expect(lines.length).toBeGreaterThan(15);
     expect(lines.filter((l) => LATIN.test(l.text) || !ARABIC.test(l.text)).map((l) => `${l.key} = ${l.text}`)).toEqual([]);
     expect(lines.every((l) => l.source === 'plain')).toBe(true);

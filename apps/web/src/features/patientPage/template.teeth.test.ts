@@ -19,7 +19,7 @@ const tooth = (over: Partial<PageTooth> & { fdi: string }): PageTooth => ({
   ...over,
 });
 
-function content(over: Partial<PageContent> = {}, teeth: PageTooth[] | null = [tooth({ fdi: '16', state: 'done', found: [line('tooth:16:f:caries', 'A cavity in the tooth')], plan: [line('tooth:16:p:rct', 'Root canal treatment to save the tooth')], steps: [{ text: 'Root canal', status: 'done' }, { text: 'Crown', status: 'now' }], photos: [{ id: 'a2', role: 'before' }, { id: 'a3', role: 'after' }] }), tooth({ fdi: '26', state: 'now' }), tooth({ fdi: '36', state: 'planned' })]): PageContent {
+function content(over: Partial<PageContent> = {}, teeth: PageTooth[] | null = [tooth({ fdi: '16', state: 'done', found: [line('tooth:16:f:caries', 'A cavity in the tooth')], plan: [line('tooth:16:p:rct', 'Root canal treatment to save the tooth')], steps: [{ key: 's:p:0|root canal', text: 'Root canal', status: 'done' }, { key: 's:p:0|crown', text: 'Crown', status: 'now' }], photos: [{ id: 'a2', role: 'before' }, { id: 'a3', role: 'after' }] }), tooth({ fdi: '26', state: 'now' }), tooth({ fdi: '36', state: 'planned' })]): PageContent {
   return {
     v: 1,
     lang: 'en',
@@ -27,7 +27,6 @@ function content(over: Partial<PageContent> = {}, teeth: PageTooth[] | null = [t
     firstName: null,
     photos: [{ id: 'a1', role: 'before' }],
     found: [line('f:x', 'A cavity')],
-    plan: [{ key: 'pg:x', title: line('pg:x', 'Plan'), lines: [line('p:x|y', 'Crown')] }],
     ...(teeth ? { teeth: { system: 'FDI' as const, dentition: 'permanent' as const, items: teeth } } : {}),
     stages: [
       {
@@ -52,10 +51,10 @@ function content(over: Partial<PageContent> = {}, teeth: PageTooth[] | null = [t
 const render = (c: PageContent) => renderPatientPage(c, IMAGES, { origin: 'https://app.test' });
 
 describe('the "Your teeth" section of the page', () => {
-  it('comes after "Your plan" and before the progress, with a chart whose coloured teeth are links', () => {
+  it('comes after "What we found" and before the progress, with a chart whose coloured teeth are links', () => {
     const html = render(content());
     const at = (s: string) => html.indexOf(s);
-    expect(at('id="h-plan"')).toBeLessThan(at('id="h-teeth"'));
+    expect(at('id="h-found"')).toBeLessThan(at('id="h-teeth"'));
     expect(at('id="h-teeth"')).toBeLessThan(at('id="h-progress"'));
     expect([...html.matchAll(/<a href="#t(\d\d)" aria-label="([^"]*)">/g)].map((m) => [m[1], m[2]])).toEqual([
       ['16', 'Tooth 16, upper right first molar: Done'],
@@ -115,13 +114,13 @@ describe('the "Your teeth" section of the page', () => {
 
   it('escapes the dentist’s words and the clinic’s in the teeth section too', () => {
     const evil = '<img src=x onerror=alert(1)> & "q"';
-    const html = render(content({}, [tooth({ fdi: '16', state: 'now', found: [line('k', evil)], plan: [line('k2', evil)], steps: [{ text: evil, status: 'next' }], name: evil, label: evil })]));
+    const html = render(content({}, [tooth({ fdi: '16', state: 'now', found: [line('k', evil)], plan: [line('k2', evil)], steps: [{ key: 's:p:0|x', text: evil, status: 'next' }], name: evil, label: evil })]));
     expect(html).not.toContain('<img src=x');
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;q&quot;');
   });
 
   it('works right to left: the page is rtl, the chart stays left to right, the words are Arabic with western digits', () => {
-    const html = render(content({ lang: 'ar' }, [tooth({ fdi: '16', state: 'done', name: 'الرحى الأولى — أعلى اليمين', steps: [{ text: 'علاج العصب', status: 'done' }] })]));
+    const html = render(content({ lang: 'ar' }, [tooth({ fdi: '16', state: 'done', name: 'الرحى الأولى — أعلى اليمين', steps: [{ key: 's:p:0|x', text: 'علاج العصب', status: 'done' }] })]));
     expect(html).toContain('dir="rtl"');
     expect(html).toContain('<h2 id="h-teeth">أسنانك</h2>');
     expect(html).toContain('السن 16 · الرحى الأولى — أعلى اليمين');

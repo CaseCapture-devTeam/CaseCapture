@@ -11,6 +11,9 @@ import { getCase, saveCase } from '@/features/cases/repo';
 import type { CaseRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
 import { PatientPageError } from './api';
+import { contentFor, loadPageWording } from './build';
+import { hashOfContent } from './content';
+import { pageBrand } from './settings';
 import { PatientPageChargeError, commitPatientPage, createOrUpdate, isLive, needsUpdate, patientPageUrl, pageEndsAt, stop, updateFromSaved } from './service';
 
 vi.setConfig({ testTimeout: 30000 });
@@ -275,6 +278,35 @@ describe('the specialists switch', () => {
     const again = await updateFromSaved(useEditor.getState().c!);
     expect('specialists' in again.page).toBe(false);
     expect(await putHtml()).not.toContain('Khaled');
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
+  });
+});
+
+describe('the plan rows that left the page', () => {
+  it("forgets the dentist's wording of a plan row on the next save, and keeps every other wording", async () => {
+    await open(aCase());
+    const say = { 'pg:appliance': 'The braces', 'p:appliance|roth': 'Roth braces', 'f:mouth breather': 'My own words here', 't:p:0': 'Start', 's:p:0|extractions': 'Take teeth out' };
+    const r = await createOrUpdate(useEditor.getState().c!, base({ say }));
+    expect(r.page.say).toEqual({ 'f:mouth breather': 'My own words here', 't:p:0': 'Start', 's:p:0|extractions': 'Take teeth out' });
+    expect(useEditor.getState().c!.patientPage!.say).toEqual(r.page.say);
+  });
+
+  it('a page saved before this change shows "changed" once (its fingerprint had the plan in it), and not again after the update', async () => {
+    const c = aCase();
+    await open(c);
+    const first = await createOrUpdate(useEditor.getState().c!, base());
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
+    // the fingerprint the old model gave this very page: the same content with the plan rows after "found"
+    const live = useEditor.getState().c!;
+    const now = contentFor(live, getSpecialty(live.specialty), await loadPageWording(live), { ...first.page, showSpecialists: false }, [], pageBrand());
+    const old = Object.fromEntries(Object.entries(now).flatMap(([k, v]) => (k === 'found' ? [[k, v], ['plan', [{ key: 'pg:appliance', title: { key: 'pg:appliance', text: 'Your braces or appliance', source: 'plain', auto: 'Your braces or appliance' }, lines: [{ key: 'p:appliance|roth', text: 'Roth', source: 'typed', auto: 'Roth' }] }]]] : [[k, v]])));
+    expect('plan' in now).toBe(false);
+    const oldHash = hashOfContent(old as unknown as typeof now);
+    expect(oldHash).not.toBe(first.page.hash);
+    useEditor.getState().update((d) => void (d.patientPage = { ...d.patientPage!, hash: oldHash }));
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(true);
+    const again = await updateFromSaved(useEditor.getState().c!);
+    expect(again.page.hash).toBe(first.page.hash);
     expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
   });
 });
