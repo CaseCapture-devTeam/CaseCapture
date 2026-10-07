@@ -53,7 +53,7 @@ Please try: open Home with your account and tap the chip; or open How it works a
 
 Built on sample data only and switched off: nobody sees it. It needs one test with you first, because it depends on how Google Drive behaves with two Google accounts.
 
-When you have ten minutes: follow `docs/google-team-test.md` (you need a second Google account). To see the preview screens, switch on Console → Settings → Features → **Team cases**, then open Cases → **Shared with me**. Switch it off again afterwards.
+The Google sharing test was dropped (shared cases are kept encrypted on our own server). To see the preview screens, switch on Console → Settings → Features → **Team cases**, then open Cases → **Shared with me**. Switch it off again afterwards.
 
 ## What I could not check myself
 

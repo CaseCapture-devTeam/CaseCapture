@@ -4,11 +4,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { getSpecialty, useEditor } from '@/app/stores';
-import { useDrive } from '@/features/drive/store';
 import { blankCase } from '@/features/cases/repo';
 import { CaseMenu } from '@/features/cases/editor/CaseMenu';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
-import { TeamTestLink } from './TeamTestLink';
 import { plugSampleStore, resetTeamTest, setTeams } from './testKit';
 
 const events = vi.hoisted(() => ({ trackStatusChanged: vi.fn() }));
@@ -42,7 +40,6 @@ afterEach(async () => {
   document.body.innerHTML = '';
   root = host = null;
   useEditor.setState({ c: null, photos: [] });
-  useDrive.setState({ status: 'off' });
   resetTeamTest();
   closeUserDb();
   await deleteUserDb(userId);
@@ -91,31 +88,5 @@ describe('the case menu', () => {
     expect(menuItems().length).toBeGreaterThan(3);
     expect(menuItems().some((i) => /colleague/i.test(i.textContent ?? ''))).toBe(false);
     expect(document.body.textContent).not.toContain('Team sharing');
-  });
-});
-
-describe('Settings > Data', () => {
-  it('shows the sharing-test link only with the switch on AND Google Drive connected', async () => {
-    setTeams(true);
-    useDrive.setState({ status: 'idle' });
-    await mount(<TeamTestLink />);
-    const link = host!.querySelector('a')!;
-    expect(link.getAttribute('href')).toBe('/settings/team-test');
-    expect(link.textContent).toBe('Open the test');
-    expect(host!.textContent).toContain('Team sharing test');
-  });
-
-  it('shows nothing when Google Drive is not connected', async () => {
-    setTeams(true);
-    useDrive.setState({ status: 'disconnected' });
-    await mount(<TeamTestLink />);
-    expect(host!.textContent).toBe('');
-  });
-
-  it('shows nothing when the switch is off, even with Google Drive connected', async () => {
-    setTeams(false);
-    useDrive.setState({ status: 'idle' });
-    await mount(<TeamTestLink />);
-    expect(host!.textContent).toBe('');
   });
 });
