@@ -33,6 +33,19 @@ describe('the web page prints the photos in the order the treatment happened', (
     expect(stepAt).toBeLessThan(names.indexOf('Treatment photos'));
   });
 
+  it('the two photo records are titled by their own names, with no lead-in word ("Before", not "During Before")', async () => {
+    const { page } = await namesOf('cosmetic');
+    const titles = [...page.matchAll(/<h2 class="stitle[^"]*">([\s\S]*?)<\/h2>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+    expect(titles).toContain('Before');
+    expect(titles).toContain('After');
+    expect(titles.some((t) => /^During\s+Before/.test(t) || /^The\s+After/.test(t))).toBe(false);
+    // a specialty that names them otherwise keeps its names too
+    const perio = await namesOf('perio');
+    const perioTitles = [...perio.page.matchAll(/<h2 class="stitle[^"]*">([\s\S]*?)<\/h2>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+    expect(perioTitles).toContain('During therapy');
+    expect(perioTitles.some((t) => /^During\s+During/.test(t))).toBe(false);
+  });
+
   it('every picture is still printed once, behind the lightbox (the single copy of its data)', async () => {
     const { page } = await namesOf('cosmetic');
     for (const id of ['blob:thumb-loose0', 'blob:thumb-loose1', 'blob:thumb-d1', 'blob:thumb-f1']) {
