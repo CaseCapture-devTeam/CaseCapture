@@ -363,7 +363,7 @@ export function ToothChart({ value, onChange, specialty }: WidgetEditorProps<unk
                 e.preventDefault();
                 lastEl.current?.focus({ preventScroll: true });
               }}
-              className="z-[var(--z-popover)] w-[min(92vw,380px)] rounded-xl border border-line bg-surface p-3 shadow-lg outline-none"
+              className="scroll-thin z-[var(--z-popover)] max-h-[var(--radix-popover-content-available-height)] w-[min(92vw,380px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-3 shadow-lg outline-none"
             >
               <div className="mb-2 flex items-start justify-between gap-2">
                 <div className="min-w-0">
