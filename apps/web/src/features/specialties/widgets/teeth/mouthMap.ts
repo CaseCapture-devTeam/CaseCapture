@@ -1,6 +1,6 @@
 /**
  * The mouth map of the patient page: both arches drawn as real arches, as ONE inline SVG built as plain text (no DOM, no script), small enough
- * (320 units wide) to fit a 360 px phone without sideways scrolling. It is the successor of the two straight rows of `patientSvg.ts`.
+ * (320 units wide) to fit a 360 px phone without sideways scrolling. It replaced the two straight rows of the first strip chart.
  *
  * Each arch is half a superellipse, sampled once and walked by ARC LENGTH, so every slot is equally long. Slot i from the left is
  * `ARCH_ORDER[...][arch][i]`: the patient's right is on the viewer's left whatever the page language, and nothing mirrors.
