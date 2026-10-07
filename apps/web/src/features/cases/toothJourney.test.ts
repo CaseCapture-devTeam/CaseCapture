@@ -3,6 +3,7 @@ import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import type { CaseJourney, CaseRecord } from '@/domain/types';
 import { addStepPhoto, cycleMark, deriveJourney, setStepTeeth, stepWhen } from './journey';
 import { toothJourney, toothState } from './toothJourney';
+import { setToothOverride, parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 
 const sp = BUILT_IN_SPECIALTIES.ortho!;
 const tag = (text: string) => ({ text, hl: false });
@@ -92,5 +93,53 @@ describe('toothJourney', () => {
   it('keeps the numbering system of the findings chart', () => {
     const { c, view } = make(setStepTeeth(undefined, 'p:0', 'Extractions', ['16']), findings({}, { system: 'Palmer' }));
     expect(toothJourney(c, view).system).toBe('Palmer');
+  });
+});
+
+describe('the dentist correction of a tooth', () => {
+  const corrected = (fdi: string, value: 'done' | 'open', teeth: Record<string, string[]> = {}) => ({ teethPlan: setToothOverride(parseToothPlan(plan(teeth).teethPlan), fdi, value) });
+
+  it('toothState: done finishes whatever the steps say; open is never done (now when something was done or is being done, else planned)', () => {
+    expect(toothState([{ status: 'next' }], 1, 'done')).toBe('done');
+    expect(toothState([], 0, 'done')).toBe('done');
+    expect(toothState([{ status: 'done' }, { status: 'done' }], 1, 'open')).toBe('now');
+    expect(toothState([{ status: 'now' }], 1, 'open')).toBe('now');
+    expect(toothState([{ status: 'next' }], 1, 'open')).toBe('planned');
+    expect(toothState([], 1, 'open')).toBe('planned');
+    expect(toothState([], 0, 'open')).toBe('planned');
+    expect(toothState([{ status: 'done' }], 1, undefined)).toBe('done');
+    expect(toothState([{ status: 'next' }], 1, undefined)).toBe('planned');
+  });
+
+  it('a hand-finished tooth is done; `auto` keeps what the steps say, `override` says why', () => {
+    let j = setStepTeeth(undefined, 'p:0', 'Bond upper', ['16']);
+    j = setStepTeeth(j, 'p:0', 'Extractions', ['16']);
+    const { c, view } = make(j, corrected('16', 'done', { '16': ['crown'] }));
+    const t = tooth(toothJourney(c, view), '16')!;
+    expect(t.state).toBe('done');
+    expect(t.auto).toBe('now');
+    expect(t.override).toBe('done');
+  });
+
+  it('a hand-reopened tooth whose steps are all done is not done', () => {
+    let j = cycleMark(undefined, 'p:0', 'Extractions', 1);
+    j = setStepTeeth(j, 'p:0', 'Extractions', ['18']);
+    const base = make(j);
+    expect(tooth(toothJourney(base.c, base.view), '18')).toMatchObject({ state: 'done', auto: 'done' });
+    expect('override' in tooth(toothJourney(base.c, base.view), '18')!).toBe(false);
+    const { c, view } = make(j, corrected('18', 'open'));
+    expect(tooth(toothJourney(c, view), '18')).toMatchObject({ state: 'now', auto: 'done', override: 'open' });
+  });
+
+  it('no correction: the state is exactly what it was, and `auto` equals it', () => {
+    const { c, view } = make(setStepTeeth(undefined, 'p:0', 'Extractions', ['18']), plan({ '47': ['crown'] }));
+    for (const t of toothJourney(c, view).teeth) expect(t.auto).toBe(t.state);
+  });
+
+  it('a tooth with only a correction (no plan item, no step) is listed with that state', () => {
+    const { c, view } = make(undefined, corrected('36', 'done'));
+    expect(toothJourney(c, view).teeth.map((t) => [t.fdi, t.state, t.auto, t.override])).toEqual([['36', 'done', 'none', 'done']]);
+    const open = make(undefined, corrected('36', 'open'));
+    expect(tooth(toothJourney(open.c, open.view), '36')).toMatchObject({ state: 'planned', auto: 'none', override: 'open' });
   });
 });

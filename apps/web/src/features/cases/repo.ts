@@ -110,6 +110,12 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   };
   // A copy is a new case, so nothing is done in it yet: the journey keeps its plan (added stages, owners, notes) but no status, dates or next visit. Same rule for a plain duplicate and for "use as template".
   writeJourney(copy, journeyForCopy(src.journey));
+  // ...and no tooth is finished in it either: the dentist's "finished / not finished" corrections are progress, they stay with the case they were made for.
+  const planChart = copy.widgets?.teethPlan;
+  if (planChart && typeof planChart === 'object' && '_state' in planChart) {
+    const { _state: _drop, ...rest } = planChart as Record<string, unknown>;
+    copy.widgets.teethPlan = rest;
+  }
   // A copy must never be able to update (or stop) another patient's page: the page, with its key, stays with the case it was made for.
   delete copy.patientPage;
   // ...and it is a new case for the page charge too: its own page costs its own case.

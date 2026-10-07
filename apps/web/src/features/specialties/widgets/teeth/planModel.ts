@@ -61,10 +61,20 @@ export interface ToothPlanData {
   _applied?: Record<string, string>;
   /** Plan chips the dentist dismissed (suggestion ids): not offered again until the teeth of that item change. */
   _dismissed?: string[];
+  /**
+   * The dentist's own word on whether a tooth is finished, over what its journey steps say: `done` = marked finished by hand, `open` = NOT
+   * finished although every step about it is ticked. A top-level key (like `_applied`), so older versions of the app keep it as an unknown key.
+   * A tooth with no plan item can hold one: it lives here, not in `teeth`.
+   */
+  _state?: Record<string, ToothOverride>;
 }
+
+/** The dentist's correction of a tooth's finished state (see `ToothPlanData._state`). */
+export type ToothOverride = 'done' | 'open';
 
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const DISMISSED_MAX = 100;
+export const OVERRIDE_MAX = 64;
 
 /**
  * Whatever is stored (nothing, an old shape, garbage) → a clean plan. Keeps unknown top-level keys. Never throws.
@@ -82,11 +92,18 @@ export function parseToothPlan(raw: unknown, tree: ToothOptionTree = BUILTIN_TRE
     if (!plan.length) continue;
     teeth[fdi] = { plan, ...(note && plan.includes('other') ? { note } : {}) };
   }
-  const { teeth: _t, formatVersion: _f, labels: rawLabels, _applied: rawApplied, _dismissed: rawDismissed, ...unknown } = rec;
+  const { teeth: _t, formatVersion: _f, labels: rawLabels, _applied: rawApplied, _dismissed: rawDismissed, _state: rawState, ...unknown } = rec;
   const applied: Record<string, string> = {};
   if (isRecord(rawApplied)) for (const [k, v] of Object.entries(rawApplied)) if (TOOTH_OPTION_ID_RE.test(k) && typeof v === 'string' && v.trim()) applied[k] = v;
   const dismissed = Array.isArray(rawDismissed) ? [...new Set(rawDismissed.filter((x): x is string => typeof x === 'string'))].slice(-DISMISSED_MAX) : [];
   const labels = readLabels('plan', rawLabels, Object.values(teeth).flatMap((t) => t.plan));
+  const state: Record<string, ToothOverride> = {};
+  if (isRecord(rawState)) {
+    for (const fdi of Object.keys(rawState).filter(isValidFdi).sort(compareFdi)) {
+      const v = rawState[fdi];
+      if ((v === 'done' || v === 'open') && Object.keys(state).length < OVERRIDE_MAX) state[fdi] = v;
+    }
+  }
   return {
     ...unknown,
     formatVersion: 1,
@@ -94,10 +111,38 @@ export function parseToothPlan(raw: unknown, tree: ToothOptionTree = BUILTIN_TRE
     ...(labels ? { labels } : {}),
     ...(Object.keys(applied).length ? { _applied: applied } : {}),
     ...(dismissed.length ? { _dismissed: dismissed } : {}),
+    ...(Object.keys(state).length ? { _state: state } : {}),
   };
 }
 
 export const hasPlanData = (raw: unknown): boolean => Object.keys(parseToothPlan(raw).teeth).length > 0;
+
+/** What the dentist said about a tooth by hand: `done`, `open`, or undefined (follow the steps). */
+export const toothOverride = (plan: Pick<ToothPlanData, '_state'> | undefined, fdi: string): ToothOverride | undefined => plan?._state?.[fdi];
+
+/** Set (or, with null, remove) the dentist's correction of one tooth. A new plan; an empty map takes the key away. A malformed FDI changes nothing. */
+export function setToothOverride<T extends Pick<ToothPlanData, '_state'>>(plan: T, fdi: string, value: ToothOverride | null): T {
+  if (!isValidFdi(fdi)) return plan;
+  const next = { ...(plan._state ?? {}) };
+  if (value) next[fdi] = value;
+  else delete next[fdi];
+  const { _state: _drop, ...rest } = plan;
+  return (Object.keys(next).length ? { ...rest, _state: next } : rest) as T;
+}
+
+/** Keep the corrections of the given teeth only (the ones that still have a plan item or a step). A new plan. */
+export function pruneToothOverrides<T extends Pick<ToothPlanData, '_state'>>(plan: T, keepFdi: ReadonlySet<string>): T {
+  if (!plan._state) return plan;
+  const next = Object.fromEntries(Object.entries(plan._state).filter(([fdi]) => keepFdi.has(fdi)));
+  const { _state: _drop, ...rest } = plan;
+  return (Object.keys(next).length ? { ...rest, _state: next } : rest) as T;
+}
+
+/** The chart emptied the way "Clear chart" does it: no teeth, no names of their options, no corrections (progress goes with the chart). Everything else is kept. */
+export function clearPlanChart(plan: ToothPlanData): ToothPlanData {
+  const { labels: _l, _state: _s, ...rest } = plan;
+  return { ...rest, teeth: {} };
+}
 
 /** Teeth that carry a planned item, in chart order. */
 export const plannedTeeth = (data: ToothPlanData): string[] => Object.keys(data.teeth).sort(compareFdi);
