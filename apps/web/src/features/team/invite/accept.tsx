@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '@/features/auth/session';
 import { toast } from '@/ui/overlays';
-import { INVITE_STASH_KEY, keyFromHash, readInviteStash } from '../keys';
+import { INVITE_STASH_KEY, keyFromHash, readInviteStash } from '../stash';
 import { SHARED_ROUTE, sharedCaseRoute } from '../links';
 
 /**
