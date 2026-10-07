@@ -540,6 +540,11 @@ export class ServerTeamStore implements TeamStore {
     nudgeTeam();
   }
 
+  async acceptStashed(): Promise<import('./invite/acceptCore').AcceptOutcome> {
+    const { acceptStashedInvite } = await import('./invite/acceptCore');
+    return acceptStashedInvite({ api: this.api });
+  }
+
   async syncNow(caseId: string): Promise<void> {
     await syncCase(caseId, this.deps);
   }

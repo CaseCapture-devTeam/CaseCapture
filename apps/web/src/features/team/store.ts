@@ -191,6 +191,8 @@ export interface TeamStore {
   photo(id: string, photoId: string): Promise<Blob>;
   /** A contributor adds a picture to one of their stages. */
   addPhoto(id: string, input: { stageId: string; stepKey?: string; role: 'before' | 'during' | 'after'; file: Blob }): Promise<void>;
+  /** Accept the invitation the teaser page just kept (a signed-in visitor's "Open the case"). The default accept step is used when a store has none. */
+  acceptStashed?(): Promise<import('./invite/acceptCore').AcceptOutcome>;
   /** What the teaser page shows, or null for an unknown invite. With the link's key it also returns what the teaser says (decrypted in this browser). */
   previewInvite(inviteId: string, key?: string): Promise<InvitePreview | null>;
 }
