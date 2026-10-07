@@ -53,6 +53,15 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
+/**
+ * `POST /v1/me/password-check`: "is this my current password?" for a signed-in dentist (the app asks before it makes the account lock of team cases,
+ * which is locked with that password). Only length is checked here: whether it is right is the server's answer (204 or 401 `invalid_credentials`).
+ */
+export const passwordCheckSchema = z.strictObject({
+  password: z.string().min(1, 'password_required').max(200, 'password_too_long'),
+});
+export type PasswordCheckInput = z.infer<typeof passwordCheckSchema>;
+
 export const forgotSchema = z.object({
   email: emailSchema,
 });

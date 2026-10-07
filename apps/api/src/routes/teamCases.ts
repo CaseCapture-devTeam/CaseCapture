@@ -6,6 +6,7 @@ import {
   TEAM_CASE_ID_RE,
   TEAM_DEVICE_HEADER,
   TEAM_DEVICE_ID_RE,
+  TEAM_ACCOUNT_DEVICE_ID,
   TEAM_ERROR,
   addTeamMemberBodySchema,
   appendTeamEntryBodySchema,
@@ -15,6 +16,7 @@ import {
   openTeamCaseQuerySchema,
   patchTeamCaseBodySchema,
   patchTeamMemberBodySchema,
+  putTeamAccountBodySchema,
   putTeamBoxesBodySchema,
   putTeamDeviceBodySchema,
   type AcceptTeamInviteResponse,
@@ -33,6 +35,7 @@ import {
   type PutTeamBoxesResponse,
   type PutTeamDeviceResponse,
   type RemoveTeamMemberResponse,
+  type TeamAccountResponse,
   type RevokeTeamInviteResponse,
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
@@ -56,8 +59,10 @@ import {
   patchTeamCase,
   patchTeamMember,
   publishTeamBody,
+  putTeamAccount,
   putTeamBoxes,
   putTeamDevice,
+  readTeamAccount,
   readTeamBlob,
   readTeamBody,
   removeTeamMember,
@@ -95,6 +100,9 @@ async function parseTeamJson<T>(c: Context, schema: ZodType<T>): Promise<T> {
  * Device locks (an in-app invite without a link): `PUT|DELETE /me/team-device` registers or forgets one of MY devices (id + PUBLIC key); `POST /team-cases/:id/members`
  * adds a colleague with the case key locked for each of their devices; `PUT /team-cases/:id/boxes` stores more boxes later. The list and open answers carry the box
  * locked for the asking device (the `X-Team-Device` header). A box is ciphertext the server cannot open.
+ *
+ * The account lock (one key pair per account, its private half locked with the dentist's password): `GET|PUT /me/team-account`. Its public half is also the
+ * `team_devices` row of the reserved id `TEAM_ACCOUNT_DEVICE_ID`, which the device routes therefore refuse (422), and a box for it is the `accountBox` of a case.
  */
 export function createTeamCaseRoutes(deps: AppDeps): Hono {
   const app = new Hono();
@@ -105,9 +113,11 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   const writeLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 300 });
   const entryLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 600 });
   const uploadLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 150 });
+  const accountLimiter = createRateLimiter({ windowMs: 60 * 60_000, max: 10 });
   const byUser = (name: string) => (c: Context) => `${name}:${getAuth(c).userId}`;
   const reads = rateLimitMiddleware(readLimiter, now, byUser('team-read'));
   const writes = rateLimitMiddleware(writeLimiter, now, byUser('team-write'));
+  const accountWrites = rateLimitMiddleware(accountLimiter, now, byUser('team-account'));
 
   // The app's general error handler logs the whole error, and a database error quotes the statement WITH its values (a ciphertext, a teaser). Nothing
   // of a team request may reach a log, so these routes answer their own errors and log only the kind of failure.
@@ -122,7 +132,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
     c.header('Cache-Control', 'private, no-store');
     return next();
   };
-  for (const path of ['/team-cases', '/team-cases/*', '/team-invites/*', '/me/team-device', '/me/team-device/*']) {
+  for (const path of ['/team-cases', '/team-cases/*', '/team-invites/*', '/me/team-device', '/me/team-device/*', '/me/team-account']) {
     app.use(path, noStore);
     app.use(path, requireAuth(config));
   }
@@ -142,11 +152,13 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
     if (!UUID_RE.test(raw)) throw gone();
     return raw;
   };
-  /** The caller's device from the `X-Team-Device` header; anything that is not a device id is ignored. */
+  /** The caller's device from the `X-Team-Device` header; anything that is not a device id (the reserved account-lock id included) is ignored. */
   const deviceOf = (c: Context): string | null => {
     const value = c.req.header(TEAM_DEVICE_HEADER);
-    return value !== undefined && TEAM_DEVICE_ID_RE.test(value) ? value : null;
+    return value !== undefined && TEAM_DEVICE_ID_RE.test(value) && value !== TEAM_ACCOUNT_DEVICE_ID ? value : null;
   };
+  /** The reserved account-lock id is not a device: the device routes answer it like any other device id of the wrong shape. */
+  const reservedDevice = () => new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'deviceId', code: TEAM_ERROR.deviceInvalid }]);
   const bytesOf = async (c: Context): Promise<Uint8Array> => new Uint8Array(await c.req.arrayBuffer());
   /** `"3"`, `W/"3"` or `3` -> 3; a list (`"3", "4"`) -> every number in it. */
   const revisionsOf = (header: string | undefined): number[] =>
@@ -314,6 +326,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   // 19. register (or refresh) one of MY devices: its id and its public key. A ninth device replaces the one unused the longest.
   app.put('/me/team-device', writes, async (c) => {
     const body = await parseTeamJson(c, putTeamDeviceBodySchema);
+    if (body.deviceId === TEAM_ACCOUNT_DEVICE_ID) throw reservedDevice();
     const out: PutTeamDeviceResponse = await putTeamDevice(db, getAuth(c).userId, body, now());
     return c.json(out);
   });
@@ -321,9 +334,22 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   // 20. forget one of my devices and its boxes (sign-out). Idempotent.
   app.delete('/me/team-device/:deviceId', writes, async (c) => {
     const deviceId = c.req.param('deviceId');
-    if (!TEAM_DEVICE_ID_RE.test(deviceId)) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'deviceId', code: TEAM_ERROR.deviceInvalid }]);
+    if (!TEAM_DEVICE_ID_RE.test(deviceId) || deviceId === TEAM_ACCOUNT_DEVICE_ID) throw reservedDevice();
     await deleteTeamDevice(db, getAuth(c).userId, deviceId);
     return c.body(null, 204);
+  });
+
+  // 21. my account lock (null while there is none).
+  app.get('/me/team-account', reads, async (c) => {
+    const out: TeamAccountResponse = { lock: await readTeamAccount(db, getAuth(c).userId) };
+    return c.json(out);
+  });
+
+  // 22. store or replace my account lock. A different public key drops the account's old boxes and tells the others' devices (see putTeamAccount). 10 an hour.
+  app.put('/me/team-account', writes, accountWrites, async (c) => {
+    const body = await parseTeamJson(c, putTeamAccountBodySchema);
+    const out: TeamAccountResponse = { lock: await putTeamAccount(db, getAuth(c).userId, body, now()) };
+    return c.json(out);
   });
 
   // 14. accept an invite (any signed-in dentist).

@@ -183,6 +183,13 @@
       "when": 1791381819557,
       "tag": "0025_team_device_boxes",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1791400617824,
+      "tag": "0026_team_account_lock",
+      "breakpoints": true
     }
   ]
 }

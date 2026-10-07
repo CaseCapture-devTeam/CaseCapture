@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type SQL } from 'drizzle-orm';
 import {
+  TEAM_ACCOUNT_DEVICE_ID,
   TEAM_BLOBS_MAX,
   TEAM_BLOBS_MAX_BYTES,
   TEAM_BLOB_MAX_BYTES,
@@ -27,7 +28,9 @@ import {
   type CreateTeamCaseBody,
   type OpenTeamCaseResponse,
   type PublicTeamInviteResponse,
+  type PutTeamAccountBody,
   type PutTeamDeviceBody,
+  type TeamAccountLock,
   type TeamBlobDto,
   type TeamBoxIn,
   type TeamCaseDto,
@@ -127,14 +130,18 @@ async function runBatch(db: Db, items: BatchItem<'sqlite'>[]): Promise<unknown[]
 
 const CASE_FROM = sql.raw('team_cases c join users lu on lu.id = c.lead_id');
 
-/** `device`: the caller's device (the `X-Team-Device` header), so the case can carry the box locked for it; null = none asked. */
+/**
+ * `device`: the caller's device (the `X-Team-Device` header), so the case can carry the box locked for it; null = none asked.
+ * The box locked for the caller's ACCOUNT lock (the reserved device id) is always carried, with or without a device.
+ */
 function caseColumns(me: string, device: string | null = null): SQL {
   const box = device === null ? sql`null` : sql`(select kb.box from team_key_boxes kb where kb.team_case_id = c.id and kb.user_id = ${me} and kb.device_id = ${device})`;
+  const accountBox = sql`(select kb.box from team_key_boxes kb where kb.team_case_id = c.id and kb.user_id = ${me} and kb.device_id = ${TEAM_ACCOUNT_DEVICE_ID})`;
   return sql`c.id as id, c.lead_id as lead_id, lu.name as lead_name, lu.main_specialty as lead_specialty, ${roleSql('c', me)} as my_role, c.allow_export as allow_export,
     c.body_rev as body_rev, c.body_size as body_size, c.entry_count as entry_count,
     (select count(*) from team_members tm where tm.team_case_id = c.id and tm.removed_at is null) as member_count,
     c.created_at as created_at, c.active_at as active_at, c.changed_at as changed_at,
-    (select coalesce(max(te.seq), 0) from team_entries te where te.team_case_id = c.id) as last_seq, ${box} as box`;
+    (select coalesce(max(te.seq), 0) from team_entries te where te.team_case_id = c.id) as last_seq, ${box} as box, ${accountBox} as account_box`;
 }
 
 export function toTeamCaseDto(r: Row): TeamCaseDto {
@@ -155,6 +162,7 @@ export function toTeamCaseDto(r: Row): TeamCaseDto {
     endsAt: teamCaseEndsAt(activeAt),
     lastSeq: num(r.last_seq),
     ...(textOrNull(r.box) === null ? {} : { box: String(r.box) }),
+    ...(textOrNull(r.account_box) === null ? {} : { accountBox: String(r.account_box) }),
   };
 }
 
@@ -230,7 +238,7 @@ export async function listTeamCases(db: Db, me: string, now: number, device: str
     db.run(sql`delete from team_cases where lead_id = ${me} and active_at <= ${deadLine(now)}`),
     db.all(sql`select exists (select 1 from team_trash) as has_trash`),
     // The asking device is in use: its `seen_at` moves (at most once a day), so an old, unused device is the one that gives way to a ninth.
-    ...(device === null ? [] : [db.run(sql`update team_devices set seen_at = ${now} where user_id = ${me} and device_id = ${device} and seen_at < ${now - DAY_MS}`)]),
+    ...(device === null ? [] : [db.run(sql`update team_devices set seen_at = ${now} where user_id = ${me} and device_id = ${device} and device_id <> ${TEAM_ACCOUNT_DEVICE_ID} and seen_at < ${now - DAY_MS}`)]),
   ]);
   return {
     led: rowsOfBatchEntry(raw[0]).map(toTeamCaseDto),
@@ -296,7 +304,8 @@ export async function createTeamCase(deps: TeamCaseDeps, me: string, body: Creat
  * The case, the roster, the entries after `after` (one page), and for the lead the blobs and invites. ONE batch of selects.
  * With `device` (the caller's `X-Team-Device`): the case carries the box locked for it, and `needsBoxes` lists the devices that still have no box and that the
  * caller may fill (the lead: every device of every active member and their own other devices; a member: their own other devices; never the asking device),
- * the ones waiting longest first. Every roster entry says `keyReady`: at least one of that person's devices has a box.
+ * the ones waiting longest first. The account lock of a person is one of their "devices" (the reserved id), so it is listed the same way while it has no box.
+ * Every roster entry says `keyReady`: at least one of that person's devices (or their account lock) has a box.
  */
 export async function openTeamCase(db: Db, me: string, id: string, after: number, now: number, device: string | null = null): Promise<OpenTeamCaseResponse> {
   const access = accessExistsSql(id, me, now);
@@ -771,16 +780,21 @@ export async function removeTeamMember(db: Db, me: string, id: string, target: s
 
 // ---------------------------------------------------------------- 16b. devices and boxes (an in-app invite: no link, a lock per device)
 
-/** My devices beyond the newest `TEAM_DEVICES_MAX` (the device being registered always counts as the newest, so it is never the one that gives way). */
+/**
+ * My devices beyond the newest `TEAM_DEVICES_MAX` (the device being registered always counts as the newest, so it is never the one that gives way).
+ * The account lock's reserved row is not a device: it is never counted and never gives way.
+ */
 const devicesBeyondCap = (me: string, keep: string): SQL =>
-  sql`select bd.device_id from team_devices bd where bd.user_id = ${me} order by (bd.device_id = ${keep}) desc, bd.seen_at desc, bd.device_id limit -1 offset ${TEAM_DEVICES_MAX}`;
+  sql`select bd.device_id from team_devices bd where bd.user_id = ${me} and bd.device_id <> ${TEAM_ACCOUNT_DEVICE_ID} order by (bd.device_id = ${keep}) desc, bd.seen_at desc, bd.device_id limit -1 offset ${TEAM_DEVICES_MAX}`;
 
 /**
  * Register (or refresh) one of my devices: its id and its PUBLIC key. ONE batch, in this order:
  *  1. the boxes of this device id if it comes back with a DIFFERENT key (they were locked for the old key and can never be opened);
- *  2. the upsert (`created_at` stays, the key and `seen_at` move) - only for an active account;
- *  3. the cap: my devices beyond the newest `TEAM_DEVICES_MAX` by `seen_at` lose their boxes, then they go themselves.
- * The select in front only tells a refusal (a suspended account) from success.
+ *  2. when the device is NEW or has a DIFFERENT key: every live case I lead or belong to gets `changed_at` = now, so the pulse of everybody in those cases
+ *     moves and a device that holds the key delivers this device's box within one pulse (a plain refresh changes nothing);
+ *  3. the upsert (`created_at` stays, the key and `seen_at` move) - only for an active account;
+ *  4. the cap: my devices beyond the newest `TEAM_DEVICES_MAX` by `seen_at` lose their boxes, then they go themselves.
+ * The select in front only tells a refusal (a suspended account) from success. The reserved account-lock id never comes here (the route refuses it).
  */
 export async function putTeamDevice(db: Db, me: string, body: PutTeamDeviceBody, now: number): Promise<{ deviceId: string }> {
   const { deviceId, publicKey } = body;
@@ -789,6 +803,9 @@ export async function putTeamDevice(db: Db, me: string, body: PutTeamDeviceBody,
     db.all(sql`select ${ok} as user_ok`),
     db.run(sql`delete from team_key_boxes where user_id = ${me} and device_id = ${deviceId} and ${ok}
       and exists (select 1 from team_devices d where d.user_id = ${me} and d.device_id = ${deviceId} and d.public_key <> ${publicKey})`),
+    db.run(sql`update team_cases set changed_at = ${now}
+      where ${accessSql('team_cases', me, now)} and ${ok}
+        and not exists (select 1 from team_devices d where d.user_id = ${me} and d.device_id = ${deviceId} and d.public_key = ${publicKey})`),
     db.run(sql`insert into team_devices (user_id, device_id, public_key, created_at, seen_at) select ${me}, ${deviceId}, ${publicKey}, ${now}, ${now} where ${ok}
       on conflict (user_id, device_id) do update set public_key = excluded.public_key, seen_at = excluded.seen_at`),
     db.run(sql`delete from team_key_boxes where user_id = ${me} and ${ok} and device_id in (${devicesBeyondCap(me, deviceId)})`),
@@ -806,11 +823,51 @@ export async function deleteTeamDevice(db: Db, me: string, deviceId: string): Pr
   ]);
 }
 
-/** The public keys of an active colleague's devices (newest first, at most `TEAM_DEVICES_MAX`); `[]` for anybody who cannot be invited, so accounts cannot be probed. */
+/**
+ * The public keys of an active colleague's devices (at most `TEAM_DEVICES_MAX` in all): their account lock first when they have one, then the devices, newest first;
+ * `[]` for anybody who cannot be invited, so accounts cannot be probed.
+ */
 export async function listColleagueDevices(db: Db, me: string, userId: string): Promise<TeamDevicePublic[]> {
   const rows = await db.all(sql`select d.device_id as device_id, d.public_key as public_key from team_devices d join users u on u.id = d.user_id
-    where d.user_id = ${userId} and ${activeColleagueSql('u', me)} order by d.seen_at desc, d.device_id limit ${TEAM_DEVICES_MAX}`);
+    where d.user_id = ${userId} and ${activeColleagueSql('u', me)} order by (d.device_id = ${TEAM_ACCOUNT_DEVICE_ID}) desc, d.seen_at desc, d.device_id limit ${TEAM_DEVICES_MAX}`);
   return (rows as Row[]).map((r) => ({ deviceId: String(r.device_id), publicKey: String(r.public_key) }));
+}
+
+// ---------------------------------------------------------------- 16c. the account lock (one key pair per account, locked with the password)
+
+/** The caller's account lock, or null when the account has none. ONE read. */
+export async function readTeamAccount(db: Db, me: string): Promise<TeamAccountLock | null> {
+  const rows = await db.all(sql`select public_key, wrapped_key, salt, iterations from team_account_keys where user_id = ${me}`);
+  const r = (rows as Row[])[0];
+  return r ? { publicKey: String(r.public_key), wrappedKey: String(r.wrapped_key), salt: String(r.salt), iterations: num(r.iterations) } : null;
+}
+
+/**
+ * Store (or replace) my account lock. `wrappedKey` is ciphertext the server cannot open; it is stored and handed back as it came. The public half is also
+ * the `team_devices` row of the reserved device id, so the boxes for the account work like device boxes. ONE batch, in this order:
+ *  1. when the public key is NEW or DIFFERENT from the stored one: the boxes locked for the old key are deleted (they can never be opened), and every live
+ *     case I lead or belong to gets `changed_at` = now, so the others' pulse moves and a device that holds the key boxes it again within one pulse;
+ *  2. the lock is upserted (`created_at` stays), then its mirror row in `team_devices` (`seen_at` moves) - only for an active account.
+ * The same public key again (the same lock wrapped under a new password) keeps the boxes and changes no case. The select in front only tells a refusal.
+ */
+export async function putTeamAccount(db: Db, me: string, body: PutTeamAccountBody, now: number): Promise<TeamAccountLock> {
+  const { publicKey, wrappedKey, salt, iterations } = body;
+  const ok = activeUserSql(me);
+  const changed = sql`not exists (select 1 from team_account_keys ak where ak.user_id = ${me} and ak.public_key = ${publicKey})`;
+  const raw = await runBatch(db, [
+    db.all(sql`select ${ok} as user_ok`),
+    db.run(sql`delete from team_key_boxes where user_id = ${me} and device_id = ${TEAM_ACCOUNT_DEVICE_ID} and ${ok} and ${changed}`),
+    db.run(sql`update team_cases set changed_at = ${now} where ${accessSql('team_cases', me, now)} and ${ok} and ${changed}`),
+    db.run(sql`insert into team_account_keys (user_id, public_key, wrapped_key, salt, iterations, created_at, updated_at)
+      select ${me}, ${publicKey}, ${wrappedKey}, ${salt}, ${iterations}, ${now}, ${now} where ${ok}
+      on conflict (user_id) do update set public_key = excluded.public_key, wrapped_key = excluded.wrapped_key, salt = excluded.salt,
+        iterations = excluded.iterations, updated_at = excluded.updated_at`),
+    db.run(sql`insert into team_devices (user_id, device_id, public_key, created_at, seen_at)
+      select ${me}, ${TEAM_ACCOUNT_DEVICE_ID}, ${publicKey}, ${now}, ${now} where ${ok}
+      on conflict (user_id, device_id) do update set public_key = excluded.public_key, seen_at = excluded.seen_at`),
+  ]);
+  if (!num(rowsOfBatchEntry(raw[0])[0]?.user_ok)) throw inactive();
+  return { publicKey, wrappedKey, salt, iterations };
 }
 
 /**
