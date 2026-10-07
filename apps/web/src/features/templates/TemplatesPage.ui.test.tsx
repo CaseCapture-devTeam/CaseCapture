@@ -166,7 +166,7 @@ describe('customising', () => {
     expect(where).toBe(`${TEMPLATES_ROUTE}?specialty=ortho`);
     await vi.waitFor(() => expect(text()).toContain('Problem list'));
     const tabs = [...host!.querySelectorAll('nav[aria-label="Parts of the specialty"] button')].map((b) => b.textContent?.trim());
-    expect(tabs).toEqual(['Problem list', 'Treatment steps', 'Plan & reasons', 'Findings & complaints', 'Case types', 'Photos', 'Clinical records']);
+    expect(tabs).toEqual(['Problem list', 'Treatment steps', 'Plan & reasons', 'Findings & complaints', 'Case types', 'Photos', 'Clinical records', 'Tooth chart']);
     // no basics (name/icon), widgets, publish or preview
     expect(text()).not.toMatch(/Publish|Widgets|Preview|Basics/);
     expect(host!.querySelector('input[value="Pathology"]')).not.toBeNull(); // the standard's columns are there to change

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SPECIALTY_ID_RE } from './profile.js';
+import { MY_TOOTH_OPTION_LIMITS, myToothOptionsSchema } from './myToothOptions.js';
 
 /**
  * The dentist's LIBRARY, synced through our server so a second device has the same "My templates" and the same suggestions:
@@ -198,6 +199,10 @@ export const librarySchema = obj({
   learned: listById(learnedItemSchema, LIBRARY_MAX_LEARNED),
   pairs: listById(pairItemSchema, LIBRARY_MAX_PAIRS),
   corrections: list(correctionSchema, LIBRARY_MAX_CORRECTIONS),
+  /** The dentist's own tooth-chart options (vocabulary only, one set for all their specialties). Optional: a file without it stays valid, and an older app ignores it. */
+  toothOptions: myToothOptionsSchema
+    .refine((m) => new TextEncoder().encode(JSON.stringify(m)).length <= MY_TOOTH_OPTION_LIMITS.bytes, E.long)
+    .optional(),
 });
 export type Library = z.infer<typeof librarySchema>;
 export type LibraryTemplate = Library['templates'][number];

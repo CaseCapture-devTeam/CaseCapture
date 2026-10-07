@@ -129,7 +129,7 @@ function NodeCard({ node, shared, parentName }: { node: EditorNode; shared: Shar
               </>
             )}
             <Button variant="ghost" size="md" icon={<Plus className="size-4" aria-hidden />} disabled={!node.canAddChild} onClick={() => actions.onAdd(node.id)} aria-label={t('toothOptions.editor.addSubFor', { name })}>
-              <span className="hidden sm:inline">{t('toothOptions.editor.addSub')}</span>
+              {t('toothOptions.editor.addSub')}
             </Button>
             {node.editable && (
               <Button variant={open ? 'soft' : 'secondary'} size="md" aria-expanded={open} aria-controls={bodyId} icon={open ? <ChevronUp className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />} onClick={toggle} aria-label={t(open ? 'toothOptions.editor.closeFor' : 'toothOptions.editor.editFor', { name })}>
@@ -138,12 +138,12 @@ function NodeCard({ node, shared, parentName }: { node: EditorNode; shared: Shar
             )}
             {variant === 'dentist' && !own && (
               <span className="px-1">
-                <Switch checked={node.retired} onChange={(v) => actions.onRetire(node.id, v)} label={<span className="text-[13px]">{t('toothOptions.editor.hide')}</span>} id={`${bodyId}-hide`} />
+                <Switch checked={node.retired} disabled={node.locked} onChange={(v) => actions.onRetire(node.id, v)} label={<span className="text-[13px]">{t('toothOptions.editor.hide')}</span>} id={`${bodyId}-hide`} />
               </span>
             )}
             {variant === 'dentist' && own && (
               <Button variant="ghost" size="md" className={node.retired ? '' : 'hover:!text-danger'} icon={node.retired ? <RotateCcw className="size-4" aria-hidden /> : <Trash2 className="size-4" aria-hidden />} onClick={() => actions.onRetire(node.id, !node.retired)} aria-label={t(node.retired ? 'toothOptions.editor.restoreFor' : 'toothOptions.editor.retireFor', { name })}>
-                <span className="hidden sm:inline">{node.retired ? t('toothOptions.editor.restore') : t('toothOptions.editor.retire')}</span>
+                {node.retired ? t('toothOptions.editor.restore') : t('toothOptions.editor.retire')}
               </Button>
             )}
             {variant === 'owner' && node.removable && (
@@ -153,7 +153,7 @@ function NodeCard({ node, shared, parentName }: { node: EditorNode; shared: Shar
             )}
             {variant === 'owner' && !node.removable && (
               <Button variant="ghost" size="md" icon={node.retired ? <RotateCcw className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />} onClick={() => actions.onRetire(node.id, !node.retired)} aria-label={t(node.retired ? 'toothOptions.editor.unretireFor' : 'toothOptions.editor.retireOwnerFor', { name })}>
-                <span className="hidden sm:inline">{node.retired ? t('toothOptions.editor.unretire') : t('toothOptions.editor.retire')}</span>
+                {node.retired ? t('toothOptions.editor.unretire') : t('toothOptions.editor.retire')}
               </Button>
             )}
           </div>

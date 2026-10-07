@@ -30,6 +30,8 @@ export interface EditorNode {
   origin: NodeOrigin;
   /** Name, short name and mark can be changed. */
   editable: boolean;
+  /** The option is retired by the standard itself (the owner): the dentist cannot bring it back here. */
+  locked?: boolean;
   /** "Remove" is offered; otherwise only "Retire" / "Hide" (an option some case may hold is never deleted). */
   removable: boolean;
   /** A sub-option can be added under it (depth, count and total limits already looked at). */

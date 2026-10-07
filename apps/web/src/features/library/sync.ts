@@ -1,4 +1,5 @@
 import { db, kvGet, kvSet } from '@/storage/db';
+import { MY_TOOTH_OPTIONS_KEY, hasMyToothOptions, parseMyToothOptions } from '@/features/specialties/widgets/toothOptionsConfig';
 import { mergeLibraryData, type LibraryData } from '@/storage/backup';
 import { postAccount } from '@/app/crossTab';
 import { reloadLibraryStores } from '@/app/libraryReload';
@@ -10,9 +11,10 @@ import { setLibraryChangeHandler, type LibraryChangeKind } from './changes';
 import { buildLibraryPayload, hashLibrary, isEmptyLibrary, type LibraryRows } from './payload';
 
 /**
- * Keeps the dentist's library (their own templates, the chips the app learned they use, the photo-sorting corrections) the same on every device,
+ * Keeps the dentist's library (their own templates, their own tooth-chart options, the chips the app learned they use, the photo-sorting corrections) the same on every device,
  * through ONE file kept by our server (see `payload.ts` for exactly what may be in it: never a patient's word, name or picture, and never a word
- * the dentist typed themselves). One engine per signed-in dentist, started and stopped together with the pulse.
+ * the dentist typed themselves). The tooth-chart options are one small section that is kept or replaced as a whole: the copy with the newer time wins
+ * on every device (a device that has one when the file has none or an older one pushes it). One engine per signed-in dentist, started and stopped together with the pulse.
  *
  * Reading: at start, and whenever the account says the file changed (the preferences answer or the pulse shows a different fingerprint), the
  * file is read (the server answers "nothing new" if this device already merged it) and merged into the on-device database with the SAME rules
@@ -81,8 +83,9 @@ async function writeState(r: Running, state: LibraryState): Promise<void> {
 }
 
 async function readRows(): Promise<LibraryRows> {
-  const [templates, learned, pairs, corrections] = await Promise.all([db.templates.toArray(), db.learned.toArray(), db.pairs.toArray(), db.corrections.toArray()]);
-  return { templates, learned, pairs, corrections };
+  const [templates, learned, pairs, corrections, tooth] = await Promise.all([db.templates.toArray(), db.learned.toArray(), db.pairs.toArray(), db.corrections.toArray(), kvGet<unknown>(MY_TOOTH_OPTIONS_KEY, null)]);
+  const toothOptions = parseMyToothOptions(tooth);
+  return { templates, learned, pairs, corrections, toothOptions: hasMyToothOptions(toothOptions) ? toothOptions : null };
 }
 
 type PullResult = { kind: 'blocked' } | { kind: 'unchanged' } | { kind: 'none' } | { kind: 'merged'; changed: boolean; serverHash: string | null };
@@ -109,7 +112,8 @@ async function pullMerge(r: Running): Promise<PullResult> {
       learned: filtered.learned,
       pairs: filtered.pairs,
       corrections: filtered.corrections as unknown as LibraryData['corrections'],
-      kv: [],
+      // the dentist's tooth-chart options: the newer copy wins as a whole (the same rule as a restore from a backup)
+      kv: filtered.toothOptions ? [{ key: MY_TOOTH_OPTIONS_KEY, value: filtered.toothOptions }] : [],
     };
     const written = await db.transaction('rw', [db.learned, db.pairs, db.corrections, db.kv, db.templates], () => mergeLibraryData(data, db));
     changed = written > 0;
@@ -204,7 +208,7 @@ function noteChange(r: Running, kind: LibraryChangeKind) {
   const fire = () => {
     void enqueue(r, 'push');
   };
-  if (kind === 'template') {
+  if (kind === 'template' || kind === 'toothOptions') {
     if (r.templateTimer) clearTimeout(r.templateTimer);
     r.templateTimer = setTimeout(() => {
       r.templateTimer = null;

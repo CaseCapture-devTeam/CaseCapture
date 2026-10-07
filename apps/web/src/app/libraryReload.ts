@@ -1,5 +1,6 @@
 import { useSettings, useSpecialties } from './stores';
 import { useLearning } from '@/features/learning/engine';
+import { useToothOptions } from '@/features/specialties/widgets/teeth/mine.store';
 
 /**
  * The library on the device's database changed behind the screens' backs (a restore from Google Drive, the library file from the account, a
@@ -13,4 +14,5 @@ export function reloadLibraryStores(opts: { settings?: boolean } = {}): void {
   if (opts.settings !== false) void useSettings.getState().load();
   void useSpecialties.getState().load();
   void useLearning.getState().load();
+  void useToothOptions.getState().load();
 }

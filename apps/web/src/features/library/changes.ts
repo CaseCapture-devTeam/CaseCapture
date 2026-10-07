@@ -4,10 +4,11 @@
  * the call does nothing.
  *
  *  - 'template': a template was saved or deleted (sent about 5 seconds later: it is a deliberate act and worth sharing quickly);
+ *  - 'toothOptions': the dentist's own tooth-chart options changed (a deliberate act like a saved template: sent about 5 seconds later);
  *  - 'learning': a chip was used, pinned, hidden or forgotten, a case taught the app new pairs, a photo was corrected, or the learning was reset
  *    (sent about a minute later: these happen all the time and are only a ranking hint).
  */
-export type LibraryChangeKind = 'template' | 'learning';
+export type LibraryChangeKind = 'template' | 'learning' | 'toothOptions';
 
 let handler: ((kind: LibraryChangeKind) => void) | null = null;
 

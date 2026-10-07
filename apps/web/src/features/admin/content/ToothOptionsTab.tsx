@@ -1,18 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, Plus, RotateCcw, X } from 'lucide-react';
 import { mergeTrees, type ContentDoc, type ToothOption, type ToothOptionTree } from '@casecapture/shared';
-import { Button, IconButton, cx } from '@/ui/primitives';
+import { cx } from '@/ui/primitives';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { DEFAULT_FIRST_PLAN } from '@/features/specialties/widgets/teeth/builtinRoots';
 import { TreeListEditor } from '@/features/toothOptions/TreeListEditor';
-import { MarkSwatch } from '@/features/toothOptions/preview';
+import { FirstShownList } from '@/features/toothOptions/FirstShownList';
 import { newOptionId } from '@/features/toothOptions/ids';
 import { nodesFrom, type EditorActions } from '@/features/toothOptions/types';
 import { Section } from '../ui/Section';
 import { Callout } from '../ui/States';
-import { moveItem } from './chips';
 import { orderedSpecialties } from './docOps';
 import { useEditor } from './editorStore';
 import { issueMap, isToothSide, type ToothSide } from './paths';
@@ -183,25 +181,14 @@ function FirstShown({ tree, side, doc, issues, lang, commit }: { tree: ToothOpti
   const { t } = useTranslation();
   const specialties = useMemo(() => orderedSpecialties(doc), [doc]);
   const [spId, setSpId] = useState(() => specialties[0]?.id ?? '');
-  const [pick, setPick] = useState('');
   const sp = specialties.find((s) => s.id === spId) ?? specialties[0];
   if (!sp) return null;
-
-  const stored = tree.firstBySpecialty[sp.id]?.[side];
-  const list = stored ?? builtinFirst(sp.id, side);
-  const roots = tree[side];
-  const rootName = (id: string) => {
-    const n = roots.find((r) => r.id === id);
-    return n ? (lang === 'ar' ? n.label.ar : n.label.en) || n.label.en : id;
-  };
-  const left = roots.filter((r) => !list.includes(r.id) && !r.retired);
-  const set = (ids: string[]) => commit(setFirstShown(tree, sp.id, side, ids));
-  const listPath = `toothOptions.firstBySpecialty.${sp.id}.${side}`;
+  const list = tree.firstBySpecialty[sp.id]?.[side] ?? builtinFirst(sp.id, side);
   const name = lang === 'ar' ? sp.name.ar || sp.name.en : sp.name.en;
 
   return (
     <Section title={t('console.content.toothChart.first.title')} description={t('console.content.toothChart.first.hint')}>
-      <div className="flex flex-col gap-4" data-path={listPath}>
+      <div className="flex flex-col gap-4">
         <label className="flex max-w-sm flex-col gap-1.5 text-[13px] font-semibold text-ink-2">
           {t('console.content.toothChart.first.specialty')}
           <ContentSelect value={sp.id} onChange={(e) => setSpId(e.target.value)}>
@@ -212,66 +199,19 @@ function FirstShown({ tree, side, doc, issues, lang, commit }: { tree: ToothOpti
             ))}
           </ContentSelect>
         </label>
-
         <h3 className="text-[14.5px] font-bold text-ink">{t('console.content.toothChart.first.list', { name })}</h3>
-        {list.length === 0 ? (
-          <p className="rounded-xl bg-surface-2 px-3.5 py-3 text-[13.5px] text-ink-3">{t('console.content.toothChart.first.empty')}</p>
-        ) : (
-          <ol className="flex flex-col gap-1.5">
-            {list.map((id, i) => {
-              const label = rootName(id);
-              const bad = issues[`${listPath}.${i}`];
-              return (
-                <li key={id} data-path={`${listPath}.${i}`} className={cx('flex items-center gap-2 rounded-xl border bg-surface px-2.5 py-1.5', bad ? 'border-danger' : 'border-line')}>
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-[12.5px] font-bold text-accent-text tnum" aria-hidden>
-                    {i + 1}
-                  </span>
-                  {roots.some((r) => r.id === id) && <MarkSwatch side={side} tree={tree} id={id} className="h-9 w-[22px] shrink-0" />}
-                  <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{label}</span>
-                  <IconButton label={t('console.content.toothChart.first.moveUp', { name: label })} disabled={i === 0} onClick={() => set(moveItem(list, i, -1))}>
-                    <ArrowUp className="size-4" />
-                  </IconButton>
-                  <IconButton label={t('console.content.toothChart.first.moveDown', { name: label })} disabled={i === list.length - 1} onClick={() => set(moveItem(list, i, 1))}>
-                    <ArrowDown className="size-4" />
-                  </IconButton>
-                  <IconButton label={t('console.content.toothChart.first.remove', { name: label })} onClick={() => set(list.filter((x) => x !== id))} className="hover:!text-danger">
-                    <X className="size-4" />
-                  </IconButton>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="flex min-w-48 flex-1 flex-col gap-1.5 text-[13px] font-semibold text-ink-2 sm:max-w-sm">
-            {t('console.content.toothChart.first.addLabel')}
-            <ContentSelect value={pick} onChange={(e) => setPick(e.target.value)} disabled={left.length === 0}>
-              <option value="">{t('console.content.toothChart.first.addPlaceholder')}</option>
-              {left.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {lang === 'ar' ? r.label.ar || r.label.en : r.label.en}
-                </option>
-              ))}
-            </ContentSelect>
-          </label>
-          <Button
-            variant="secondary"
-            icon={<Plus className="size-4" aria-hidden />}
-            disabled={!pick}
-            onClick={() => {
-              set([...list, pick]);
-              setPick('');
-            }}
-          >
-            {t('console.content.toothChart.first.add')}
-          </Button>
-          <Button variant="ghost" icon={<RotateCcw className="size-4" aria-hidden />} onClick={() => commit(resetFirstShown(tree, BUILTIN_TREE, sp.id, side))}>
-            {t('console.content.toothChart.first.reset')}
-          </Button>
-        </div>
+        <FirstShownList
+          side={side}
+          tree={tree}
+          list={list}
+          lang={lang}
+          path={`toothOptions.firstBySpecialty.${sp.id}.${side}`}
+          issues={issues}
+          resetLabel={t('console.content.toothChart.first.reset')}
+          onChange={(ids) => commit(setFirstShown(tree, sp.id, side, ids))}
+          onReset={() => commit(resetFirstShown(tree, BUILTIN_TREE, sp.id, side))}
+        />
       </div>
     </Section>
   );
 }
-

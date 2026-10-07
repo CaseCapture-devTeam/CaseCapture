@@ -164,6 +164,7 @@ const en = {
     journey_specialist_pick: 'Colleague picked as a stage specialist',
     journey_specialist_invite: 'Colleague invited as a stage specialist',
     template_own_create: 'Own template created',
+    tooth_option_own: 'Own tooth-chart option made (first one of an account)',
   },
   change: {
     new: CHANGE_NEW_WORD.en,
@@ -511,6 +512,7 @@ const ar = {
     journey_specialist_pick: 'اختيار زميل كأخصائي لمرحلة',
     journey_specialist_invite: 'دعوة زميل كأخصائي لمرحلة',
     template_own_create: 'إنشاء قالب خاص',
+    tooth_option_own: 'إضافة أول خيار خاص في مخطط الأسنان',
   },
   change: {
     new: CHANGE_NEW_WORD.ar,
