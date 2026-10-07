@@ -99,7 +99,7 @@ export interface WebLabels {
   journey: string;
   sections: string;
   alt: { before: string; after: string };
-  lightbox: { pen: string; highlighter: string; laser: string; undo: string; clear: string; close: string; hint: string };
+  lightbox: { move: string; zoomIn: string; zoomOut: string; fit: string; pen: string; highlighter: string; laser: string; undo: string; clear: string; close: string; hint: string };
 }
 
 const en: DeckLabels = {
@@ -186,13 +186,17 @@ const en: DeckLabels = {
     sections: 'Sections',
     alt: { before: 'before', after: 'after' },
     lightbox: {
+      move: 'Move and zoom',
+      zoomIn: 'Zoom in',
+      zoomOut: 'Zoom out',
+      fit: 'Fit to screen',
       pen: 'Pen — draw & write',
       highlighter: 'Highlighter',
       laser: 'Laser pointer',
       undo: 'Undo',
       clear: 'Clear all',
       close: 'Close',
-      hint: 'Pen / highlighter to annotate · Laser to point · works with stylus & touch',
+      hint: 'Pinch or scroll to zoom · drag to move · double-tap to reset',
     },
   },
 };
@@ -281,13 +285,17 @@ const ar: DeckLabels = {
     sections: 'الأقسام',
     alt: { before: 'قبل', after: 'بعد' },
     lightbox: {
+      move: 'تحريك وتكبير',
+      zoomIn: 'تكبير',
+      zoomOut: 'تصغير',
+      fit: 'ملء الشاشة',
       pen: 'قلم — للرسم والكتابة',
       highlighter: 'قلم تمييز',
       laser: 'مؤشر ليزر',
       undo: 'تراجع',
       clear: 'مسح الكل',
       close: 'إغلاق',
-      hint: 'القلم أو التمييز للتعليق · الليزر للإشارة · يعمل بالقلم الرقمي واللمس',
+      hint: 'اقرص أو مرّر العجلة للتكبير · اسحب للتحريك · انقر مرتين للعودة',
     },
   },
 };
