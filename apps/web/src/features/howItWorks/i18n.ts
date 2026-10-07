@@ -19,8 +19,13 @@ const en = {
   label15: 'Patient page',
   label16: 'Your account',
   label17: 'Updates',
+  // The small labels above scenes 18 to 21.
+  label18: 'Step photos',
+  label19: 'Tooth chart',
+  label20: 'Specialists',
+  label21: 'Your own templates',
 
-  // The scenes: 1 to 8 follow the case editor's steps, 9 is the end of a case, 10 to 17 are the app around the editor. One short headline and one supporting line each.
+  // The scenes: 1 to 8 follow the case editor's steps, 9 is the end of a case, 10 to 21 are the app around the editor. One short headline and one supporting line each.
   s1Title: 'Drop your photos in, they sort themselves',
   s1Body: 'Three photos a row on your phone. Drag any photo to any category.',
   s2Title: 'Details fill themselves from the X-ray',
@@ -55,6 +60,14 @@ const en = {
   s16Body: 'Your name, theme, language and your own templates follow you to every device within seconds. On a new device, your cases come back from your own Google Drive with a clear progress bar.',
   s17Title: 'Updates arrive by themselves',
   s17Body: 'The app checks for a new version as you move around and updates when nothing is being typed. Nothing you wrote is ever lost.',
+  s18Title: 'Every step, with its photos',
+  s18Body: 'Attach photos to a treatment step and mark them Before, During or After. They appear under that step in PowerPoint, PDF, the web page and your patient’s page.',
+  s19Title: 'More detail on every tooth',
+  s19Body: 'Tooth chart options now branch: Extraction, then Surgical, then With cyst removal. Tick several on one tooth, and add your own options and marks in My templates.',
+  s20Title: 'Name the specialist for each stage',
+  s20Body: 'Type a name or pick a colleague who is on CaseCapture, then invite them on WhatsApp or notify them in the app. It prints as “with Dr …” in your files, and you can write your own stage names too.',
+  s21Title: 'Make it yours: your own templates',
+  s21Body: 'Tap New template in My templates: a name, an icon and a specialty to start from. There is also a new specialty, Full-mouth rehabilitation, with six phases.',
 
   // The call to action after the last scene.
   finaleTitle: 'Ready when you are',
@@ -161,6 +174,32 @@ const en = {
   sameLink: 'Same link',
   // Scene 17: updates
   upToDate: 'Up to date',
+  // Scene 18: photos on a step
+  slideTitle: 'Treatment photos by step',
+  // Scene 19: more detail on every tooth (the option names are the ones of the extraction branch of the plan)
+  toothNo: 'Tooth 38',
+  optFilling: 'Filling',
+  optCrown: 'Crown',
+  optSimple: 'Simple',
+  optSurgical: 'Surgical',
+  optRootTip: 'Root tip',
+  optCyst: 'With cyst removal',
+  optBone: 'With bone removal',
+  optSection: 'With sectioning',
+  toothSummary: 'Extraction · surgical · with cyst removal: 38',
+  // Scene 20: the specialist of a stage
+  typedName: 'Sara',
+  specialistName: 'Sara Hassan',
+  specialistInitials: 'SH',
+  withDr: 'with Dr. Sara',
+  ownStageName: 'Bone healing',
+  // Scene 21: your own templates and the new specialty
+  tplOne: 'Smile design',
+  tplNew: 'Implant follow-up',
+  pickSpecialty: 'Choose a specialty',
+  specialtyProstho: 'Prosthodontics',
+  specialtyFullRehab: 'Full-mouth Rehabilitation',
+  sixPhases: '6 phases',
 };
 
 const ar: typeof en = {
@@ -179,6 +218,10 @@ const ar: typeof en = {
   label15: 'صفحة المريض',
   label16: 'حسابك',
   label17: 'التحديثات',
+  label18: 'صور الخطوات',
+  label19: 'مخطط الأسنان',
+  label20: 'الأخصائيون',
+  label21: 'قوالبك الخاصة',
 
   s1Title: 'أسقط صورك وسترتّب نفسها',
   s1Body: 'ثلاث صور في كل صف على هاتفك. واسحب أي صورة إلى أي فئة.',
@@ -214,6 +257,14 @@ const ar: typeof en = {
   s16Body: 'اسمك ومظهرك ولغتك وقوالبك الخاصة تتبعك إلى كل جهاز خلال ثوانٍ. وعلى الجهاز الجديد تعود حالاتك من جوجل درايف الخاص بك مع شريط تقدّم واضح.',
   s17Title: 'التحديثات تصلك من تلقاء نفسها',
   s17Body: 'يبحث التطبيق عن إصدار جديد أثناء تنقّلك، ويتحدّث حين لا تكتب شيئًا. ولا يضيع شيء مما كتبته.',
+  s18Title: 'كل خطوة بصورها',
+  s18Body: 'اربط الصور بخطوة العلاج وعلّمها قبل أو أثناء أو بعد. وتظهر تحت تلك الخطوة في باوربوينت وPDF وصفحة الويب وصفحة مريضك.',
+  s19Title: 'تفاصيل أكثر لكل سن',
+  s19Body: 'خيارات مخطط الأسنان صارت متفرعة: خلع، ثم جراحي، ثم مع إزالة كيسة. اختر أكثر من خيار للسن الواحد، وأضف خياراتك وعلاماتك في قوالبي.',
+  s20Title: 'سمِّ الأخصائي لكل مرحلة',
+  s20Body: 'اكتب اسمًا أو اختر زميلًا موجودًا على CaseCapture، ثم ادعُه عبر واتساب أو أرسل له إشعارًا داخل التطبيق. ويُطبع «مع د. …» في ملفاتك، ويمكنك أيضًا كتابة أسماء مراحلك بنفسك.',
+  s21Title: 'اجعلها لك: قوالبك الخاصة',
+  s21Body: 'اضغط «قالب جديد» في قوالبي: اسم وأيقونة وتخصص تبدأ منه. وهناك أيضًا تخصص جديد هو إعادة تأهيل الفم الكامل بست مراحل.',
 
   finaleTitle: 'جاهز متى شئت',
   finaleBodyIn: 'ابدأ حالة جديدة. أول حالة تستغرق نحو دقيقتين.',
@@ -308,6 +359,28 @@ const ar: typeof en = {
   onlyLink: 'فقط من لديهم الرابط',
   sameLink: 'الرابط نفسه',
   upToDate: 'محدَّث',
+  slideTitle: 'صور العلاج حسب الخطوة',
+  toothNo: 'السن 38',
+  optFilling: 'حشو',
+  optCrown: 'تاج',
+  optSimple: 'بسيط',
+  optSurgical: 'جراحي',
+  optRootTip: 'طرف الجذر',
+  optCyst: 'مع إزالة كيسة',
+  optBone: 'مع إزالة عظم',
+  optSection: 'مع تقسيم السن',
+  toothSummary: 'خلع · جراحي · مع إزالة كيسة: 38',
+  typedName: 'سارة',
+  specialistName: 'سارة حسن',
+  specialistInitials: 'س ح',
+  withDr: 'مع د. سارة',
+  ownStageName: 'التئام العظم',
+  tplOne: 'تصميم الابتسامة',
+  tplNew: 'متابعة الزراعة',
+  pickSpecialty: 'اختر تخصصًا',
+  specialtyProstho: 'التركيبات',
+  specialtyFullRehab: 'إعادة تأهيل الفم الكامل',
+  sixPhases: '6 مراحل',
 };
 
 export const howItWorksI18n = { en, ar };

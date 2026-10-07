@@ -20,7 +20,7 @@ import { useSharedCase } from './useTeam';
 
 /** The steps a colleague may be offered for a stage: the stage's own presets (a phase's column, or all of an added stage's specialty). */
 export function presetsFor(stage: StageView, sp: Pick<Specialty, 'steps'>, specialtyOf: (id: string) => Pick<Specialty, 'steps'> = getSpecialty): string[] {
-  if (stage.kind === 'added') return [...new Set(specialtyOf(stage.specialty).steps.flatMap((col) => col.presets))];
+  if (stage.kind === 'added') return stage.noSuggest ? [] : [...new Set(specialtyOf(stage.specialty).steps.flatMap((col) => col.presets))];
   const slot = stage.id.slice(2);
   return sp.steps.find((col, i) => slotKey(col, i) === slot)?.presets ?? [];
 }

@@ -99,6 +99,8 @@ export interface StageSettings {
   /** Set when `owner` was picked from the colleagues on CaseCapture; typing text instead removes it. */
   specialist?: StageSpecialist;
   note?: string;
+  /** The dentist's own name for this stage in THIS case (at most 80 characters); missing = the standard name (the template's phase label, or the title the stage was added with). */
+  title?: string;
 }
 
 /**
@@ -115,7 +117,14 @@ export interface CaseJourney {
   /** Step status, keyed `<stageId>|<chipKey(text)>`. A step with no entry is "planned". */
   marks?: Record<string, { s: 'done' | 'skipped'; /** ms, for done */ at?: number }>;
   /** Stages added from another specialty: their steps live here (the case's own phases stay in `steps`). */
-  added?: Array<{ id: string; specialty: string; title: string; steps: Tag[] }>;
+  added?: Array<{
+    id: string;
+    specialty: string;
+    title: string;
+    steps: Tag[];
+    /** `false` = a stage the dentist wrote themself with "No suggestions": its step chips offer no presets. Missing = suggest that specialty's steps. */
+    suggest?: false;
+  }>;
   /** Next visit, YYYY-MM-DD (typed by the dentist; shown later on the patient page). */
   nextVisit?: string;
   /**
