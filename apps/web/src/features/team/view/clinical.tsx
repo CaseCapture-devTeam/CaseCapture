@@ -133,7 +133,8 @@ function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): ToolV
       if (!tool || !tool.def.isFilled(data)) continue;
       try {
         const def = tool.def;
-        const ctx = { c: body, rc: readContextFor(body) } as Parameters<NonNullable<typeof def.toTable>>[1];
+        // A tool writes its table in the language of the case's export settings: here that is the language the viewer reads the page in.
+        const ctx = { c: { ...body, output: { ...body.output, lang } }, rc: readContextFor(body) } as Parameters<NonNullable<typeof def.toTable>>[1];
         const imgs = def.images ? Object.values(def.images(data, lang, body)) : def.image ? [def.image(data, lang, body)] : [];
         const images = imgs.filter((x): x is NonNullable<typeof x> => !!x).map((x) => `data:image/svg+xml;utf8,${encodeURIComponent(x.svg)}`);
         const tables = def.pages ? def.pages(data, ctx).map((p) => ({ suffix: p.suffix ?? '', table: p.table })) : def.toTable ? [{ suffix: '', table: def.toTable(data, ctx) }] : [];

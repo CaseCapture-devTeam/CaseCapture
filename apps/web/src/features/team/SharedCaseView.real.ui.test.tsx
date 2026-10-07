@@ -372,5 +372,9 @@ describe('Arabic and right to left', () => {
     expect(h.body()).toContain('تصدير هذه الحالة');
     expect(h.body()).not.toMatch(/\{\{|team\./);
     expect(h.q('[data-testid="clinical-tools"] img')?.getAttribute('dir') ?? 'ltr').toBe('ltr');
+    // The tables of the clinical tools are written in the reader's language, not in the language of the lead's export settings.
+    const heads = [...document.querySelectorAll('[data-testid="clinical-tools"] thead th')].map((x) => x.textContent ?? '');
+    expect(heads.length).toBeGreaterThan(0);
+    expect(heads.some((x) => /[؀-ۿ]/.test(x))).toBe(true);
   });
 });
