@@ -105,8 +105,11 @@ export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = []
   const { teeth: _teeth, ...inFiles } = c.journey ?? { v: 1 as const };
   void _teeth;
   const journeyInFiles = c.journey && !isEmptyJourney(inFiles as CaseJourney) ? inFiles : undefined;
+  // The patient's phone number is for the chat only: no file shows it, so changing it does not make the files 'old'.
+  const { phone: _phone, ...patientInFiles } = c.patient;
+  void _phone;
   const content = {
-    patient: c.patient,
+    patient: patientInFiles,
     doctor: c.doctor,
     casetype: c.casetype,
     findings: c.findings,

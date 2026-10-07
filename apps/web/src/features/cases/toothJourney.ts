@@ -2,6 +2,7 @@ import type { ToothOptionTree } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
 import { compareFdi, dentitionNeeded, type Dentition } from '@/features/specialties/widgets/teeth/numbering';
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
+import { parseToothPlan, type ToothOverride } from '@/features/specialties/widgets/teeth/planModel';
 import { toothStory, type ToothStory, type ToothStoryEntry } from '@/features/specialties/widgets/teeth/story';
 import { stepWhen, type JourneyView, type StepPhotoRef, type StepWhen } from './journey';
 
@@ -29,22 +30,33 @@ export interface ToothStep {
 export interface ToothJourneyEntry extends ToothStoryEntry {
   /** The steps about this tooth, in journey order (a skipped step is not part of the story). */
   steps: ToothStep[];
+  /** Where the tooth stands, with the dentist's correction applied. */
   state: ToothState;
+  /** Where it would stand by its steps alone (the state without the correction). */
+  auto: ToothState;
+  /** The dentist's correction: `done` = marked finished by hand, `open` = not finished although its steps are all done. Absent = follow the steps. */
+  override?: ToothOverride;
 }
 
 export interface ToothJourney {
   system: ToothStory['system'];
   /** The dentition a chart of these teeth needs (the charts' own, widened so no tooth is hidden). */
   dentition: Dentition;
-  /** Every tooth that has a finding, a plan item or a step, in chart order. */
+  /** Every tooth that has a finding, a plan item, a step or a correction by the dentist, in chart order. */
   teeth: ToothJourneyEntry[];
 }
 
-/** The state of a tooth from the steps about it and its plan items. */
-export function toothState(steps: readonly Pick<ToothStep, 'status'>[], planCount: number): ToothState {
+/**
+ * The state of a tooth from the steps about it and its plan items. `override` is the dentist's own word: `done` finishes the tooth whatever its steps
+ * say; `open` keeps it from being finished (it is `now` when some step is done or being done, else `planned`).
+ */
+export function toothState(steps: readonly Pick<ToothStep, 'status'>[], planCount: number, override?: ToothOverride): ToothState {
+  if (override === 'done') return 'done';
+  const worked = steps.some((s) => s.status === 'now' || s.status === 'done');
+  if (override === 'open') return worked ? 'now' : 'planned';
   if (steps.length) {
     if (steps.every((s) => s.status === 'done')) return 'done';
-    return steps.some((s) => s.status === 'now' || s.status === 'done') ? 'now' : 'planned';
+    return worked ? 'now' : 'planned';
   }
   return planCount > 0 ? 'planned' : 'none';
 }
@@ -57,7 +69,7 @@ const widen = (base: Dentition, teeth: readonly string[]): Dentition => {
 
 /**
  * `view` is the journey as derived for this case (`deriveJourney`); pass it with `photoIds` when links to photos that are gone must be left out.
- * A tooth appears when it has a finding, a plan item or a step.
+ * A tooth appears when it has a finding, a plan item, a step or a correction by the dentist (`teethPlan._state`).
  */
 export function toothJourney(c: Pick<CaseRecord, 'widgets'> & Partial<Pick<CaseRecord, 'specialty'>>, view: Pick<JourneyView, 'stages'>, tree: ToothOptionTree = treeFor(c)): ToothJourney {
   const story = toothStory(c, tree);
@@ -72,11 +84,13 @@ export function toothJourney(c: Pick<CaseRecord, 'widgets'> & Partial<Pick<CaseR
     });
   }
   const byFdi = new Map(story.teeth.map((t) => [t.fdi, t]));
-  const fdis = [...new Set([...byFdi.keys(), ...stepsBy.keys()])].sort(compareFdi);
+  const corrections = parseToothPlan(c.widgets?.teethPlan, tree)._state ?? {};
+  const fdis = [...new Set([...byFdi.keys(), ...stepsBy.keys(), ...Object.keys(corrections)])].sort(compareFdi);
   const teeth = fdis.map((fdi): ToothJourneyEntry => {
     const base = byFdi.get(fdi) ?? { fdi, findings: [], plan: [] };
     const steps = stepsBy.get(fdi) ?? [];
-    return { ...base, steps, state: toothState(steps, base.plan.length) };
+    const override = corrections[fdi];
+    return { ...base, steps, state: toothState(steps, base.plan.length, override), auto: toothState(steps, base.plan.length), ...(override ? { override } : {}) };
   });
   return { system: story.system, dentition: widen(story.dentition, fdis), teeth };
 }

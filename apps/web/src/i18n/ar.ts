@@ -11,6 +11,7 @@ import { readerI18n } from '@/features/reader/i18n';
 import { cephReaderI18n } from '@/features/photos/ceph/i18n';
 import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
 import { photoTileI18n } from '@/features/cases/editor/photoTile.i18n';
+import { toothStateI18n } from '@/features/cases/editor/toothState.i18n';
 import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothOptionsI18n } from '@/features/specialties/widgets/teeth/options.i18n';
 import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
@@ -115,7 +116,7 @@ const ar = {
   patient: {
     title: 'بيانات المريض', subtitle: 'تظهر في شريحة الغلاف.',
     name: 'اسم المريض', namePh: 'مثال: معاذ عبد الفتاح', age: 'العمر', agePh: 'مثال: 12', dob: 'تاريخ الميلاد', gender: 'النوع', male: 'ذكر', female: 'أنثى',
-    fileNo: 'رقم الملف', cc: 'الشكوى الرئيسية', ccHint: 'اختر شكوى شائعة أو اكتب كلمات المريض.', ccPh: 'بكلمات المريض…',
+    fileNo: 'رقم الملف', phone: 'رقم واتساب المريض (اختياري)', phoneHint: 'يبقى على جهازك. يُستخدم فقط لفتح المحادثة مع مريضك.', cc: 'الشكوى الرئيسية', ccHint: 'اختر شكوى شائعة أو اكتب كلمات المريض.', ccPh: 'بكلمات المريض…',
     doctor: 'تقديم', doctorHint: 'نضيف «د.» تلقائيًا.', casetype: 'نوع الحالة',
     ccPick: 'شكاوى شائعة', ccTapAdd: 'اضغط للإضافة', ccTapRemove: 'اضغط للإزالة', ccAdded: 'تمت إضافة «{{phrase}}»', ccRemoved: 'تمت إزالة «{{phrase}}»',
     hero: 'الصورة بجانب الاسم', heroAdd: 'إضافة صورة', heroAddAria: 'إضافة صورة بجانب الاسم', heroChange: 'تغيير',
@@ -543,6 +544,7 @@ const ar = {
   cephReader: cephReaderI18n.ar,
   patientRead: patientReadI18n.ar,
   photoTile: photoTileI18n.ar,
+  toothState: toothStateI18n.ar,
   exportDelivery: exportDeliveryI18n.ar,
   toothPlan: toothPlanI18n.ar,
   toothOptions: toothOptionsI18n.ar,

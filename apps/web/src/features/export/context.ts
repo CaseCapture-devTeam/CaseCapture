@@ -13,6 +13,13 @@ import { widgetImagesPng, widgetImagesSync, type WidgetImage } from '@/features/
 import { ensureCaseTools } from '@/features/specialties/widgets/registry';
 import type { MadeWith } from './madeWith';
 
+/** The case as the export engines get it: without the patient's phone number (it is only for the chat with the patient, never for a file). */
+const forFiles = (c: CaseRecord): CaseRecord => {
+  if (c.patient.phone === undefined) return c;
+  const { phone: _phone, ...patient } = c.patient;
+  return { ...c, patient };
+};
+
 export interface DeckPhoto {
   id: string;
   name: string;
@@ -150,7 +157,7 @@ export async function buildContext(
   const journey = journeyFor(c, sp, L, opts.journey !== false, deckPhotos);
   const phases = phasesFor(c, sp, journey);
   return {
-    c,
+    c: forFiles(c),
     sp,
     cats,
     photos: deckPhotos,
@@ -288,7 +295,7 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
   const journey = journeyFor(c, sp, L, opts.journey !== false, deckPhotos);
   const phases = phasesFor(c, sp, journey);
   return {
-    c,
+    c: forFiles(c),
     sp,
     cats,
     photos: deckPhotos,

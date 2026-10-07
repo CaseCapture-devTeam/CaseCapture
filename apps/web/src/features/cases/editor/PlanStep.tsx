@@ -16,6 +16,7 @@ import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { caseTypeHint } from './caseTypeHint';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 import { PlanChartCard, showsPlanChart } from './PlanChartCard';
+import { PatientPageUpdateBar } from '@/features/patientPage/ui';
 
 export function PlanStep() {
   const { t } = useTranslation();
@@ -114,7 +115,12 @@ export function PlanStep() {
     <div className="flex flex-col gap-6">
       <SectionTitle title={t('steps.plan')} subtitle={t('plan.subtitle')} />
 
-      {showsPlanChart(sp, c.widgets) && <PlanChartCard />}
+      {showsPlanChart(sp, c.widgets) && (
+        <>
+          <PlanChartCard />
+          <PatientPageUpdateBar />
+        </>
+      )}
 
       <div className="flex flex-col gap-4">
         {diagIdx < 0 && caseTypeCard}

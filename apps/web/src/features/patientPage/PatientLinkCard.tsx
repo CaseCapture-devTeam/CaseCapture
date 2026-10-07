@@ -5,7 +5,7 @@ import type { CasePatientPage } from '@/domain/types';
 import { Button, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { copyText } from '@/features/export/deliver';
-import { canWebShare, whatsappShareUrl } from '@/features/referral/logic';
+import { canWebShare, whatsappChatUrl } from '@/features/referral/logic';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { patientPageUrl, pageEndsAt } from './model';
 
@@ -33,9 +33,10 @@ const anchorBtn = cx(
 
 /**
  * The patient's link: the address (read only, always left to right), Copy, Send on WhatsApp, Share (where the device can) and Open, and the status
- * line. The WhatsApp message is written in the language of the PAGE, because the patient reads both.
+ * line. The WhatsApp message is written in the language of the PAGE, because the patient reads both. With the patient's number (`phone`, kept on the device)
+ * the button opens that chat directly; without one, WhatsApp asks which chat.
  */
-export function PatientLinkCard({ page, dto, specialty }: { page: CasePatientPage; dto: PatientPageDto | null; specialty?: string }) {
+export function PatientLinkCard({ page, dto, specialty, phone }: { page: CasePatientPage; dto: PatientPageDto | null; specialty?: string; phone?: string }) {
   const { t } = useTranslation();
   const status = usePageStatus();
   const url = patientPageUrl(window.location.origin, page.id, page.key);
@@ -79,7 +80,7 @@ export function PatientLinkCard({ page, dto, specialty }: { page: CasePatientPag
         </Button>
         <a
           className={anchorBtn}
-          href={whatsappShareUrl(t('patientPage.link.whatsappText', { url, lng: page.lang }))}
+          href={whatsappChatUrl(t('patientPage.link.whatsappText', { url, lng: page.lang }), phone)}
           target="_blank"
           rel="noopener noreferrer"
           data-testid="pp-whatsapp"

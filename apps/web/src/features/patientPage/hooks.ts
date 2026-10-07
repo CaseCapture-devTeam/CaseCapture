@@ -7,7 +7,7 @@ import { cleanWhatsAppNumber } from '@casecapture/shared';
 import { madeWithEnabled } from '@/features/export/madeWith';
 import { contentFor, loadWordingOf, specialtiesOf } from './build';
 import type { PageWording } from './wording';
-import { hashOfContent } from './content';
+import { hashOfContent, type PageContent } from './content';
 import type { PageBrand } from './settings';
 import { isLive } from './model';
 
@@ -59,10 +59,10 @@ export function useWording(c: Pick<CaseRecord, 'specialty' | 'journey'> | null |
 }
 
 /**
- * Has the case of the open editor changed since its patient page was last sent? False when there is no page, the owner switched the feature off, the page
- * is past its 90 days (an update would then make a new page: the dialog says so), or the words are not loaded yet.
+ * What the patient page of the open editor's case says right now (the words the next update would send), or null when there is no live page, the owner
+ * switched the feature off, or the words are not loaded yet.
  */
-export function usePatientPageStale(): boolean {
+export function useLivePageContent(): PageContent | null {
   const c = useEditor((s) => s.c);
   const photos = useEditor((s) => s.photos);
   const on = useGlobalFeatures().patientPage;
@@ -70,7 +70,17 @@ export function usePatientPageStale(): boolean {
   const brand = usePageBrand();
   const w = useWording(c, on && !!page);
   return useMemo(() => {
-    if (!on || !c || !page || !isLive(page) || w.status !== 'ready') return false;
-    return hashOfContent(contentFor(c, getSpecialty(c.specialty), w.wording, page, photos, brand)) !== page.hash;
+    if (!on || !c || !page || !isLive(page) || w.status !== 'ready') return null;
+    return contentFor(c, getSpecialty(c.specialty), w.wording, page, photos, brand);
   }, [on, c, page, photos, brand, w.status, w.wording]);
+}
+
+/**
+ * Has the case of the open editor changed since its patient page was last sent? False when there is no page, the owner switched the feature off, the page
+ * is past its 90 days (an update would then make a new page: the dialog says so), or the words are not loaded yet.
+ */
+export function usePatientPageStale(): boolean {
+  const page = useEditor((s) => s.c?.patientPage);
+  const content = useLivePageContent();
+  return useMemo(() => !!page && !!content && hashOfContent(content) !== page.hash, [page, content]);
 }

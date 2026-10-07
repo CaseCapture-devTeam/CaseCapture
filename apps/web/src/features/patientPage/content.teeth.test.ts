@@ -4,6 +4,7 @@ import { fixtureCase } from '@/features/export/preview/fixtures';
 import { addStepPhoto, cycleMark, setStepTeeth } from '@/features/cases/journey';
 import type { CaseRecord } from '@/domain/types';
 import { loadWordingOf } from './build';
+import { setToothOverride, parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { hashOfContent, pagePhotoIds, patientPageContent, previewLines, teethSummary, withPhotos, withoutTeeth, type ContentOptions } from './content';
 import type { PageWording } from './wording';
 
@@ -230,5 +231,42 @@ describe('"Your teeth" content', () => {
     expect(content.teeth).toBeUndefined();
     expect(teethSummary(content)).toEqual({ teeth: { done: 0, now: 0, planned: 0, total: 0 }, steps: { done: 0, left: 3, total: 3 } });
     expect(teethSummary(withoutTeeth(content))).toEqual(teethSummary(content));
+  });
+});
+
+describe('a tooth the dentist corrected by hand', () => {
+  const withState = (c: CaseRecord, fdi: string, value: 'done' | 'open') => {
+    c.widgets = { ...c.widgets, teethPlan: setToothOverride(parseToothPlan(c.widgets.teethPlan), fdi, value) };
+    return c;
+  };
+  const stateOf = (c: CaseRecord, fdi: string) => make(c).teeth!.items.find((x) => x.fdi === fdi)!.state;
+
+  it('is done on the page when the dentist marked it finished, and the fingerprint changes', () => {
+    const c = ortho();
+    c.journey = setStepTeeth(cycleMark(undefined, 'p:0', 'Extractions', 1), 'p:1', 'Space closure', ['16']);
+    c.widgets = { teethPlan: planChart({ '16': ['crown'] }) };
+    expect(stateOf(c, '16')).toBe('planned');
+    const before = hashOfContent(make(c));
+    withState(c, '16', 'done');
+    expect(stateOf(c, '16')).toBe('done');
+    expect(hashOfContent(make(c))).not.toBe(before);
+  });
+
+  it('is not done on the page when the dentist reopened a tooth whose steps are all done, and the fingerprint changes', () => {
+    const c = ortho();
+    c.journey = setStepTeeth(cycleMark(undefined, 'p:0', 'Extractions', 1), 'p:0', 'Extractions', ['18']);
+    expect(stateOf(c, '18')).toBe('done');
+    const before = hashOfContent(make(c));
+    withState(c, '18', 'open');
+    expect(stateOf(c, '18')).toBe('now');
+    expect(hashOfContent(make(c))).not.toBe(before);
+  });
+
+  it('a correction alone (no plan item, no step) lists no tooth and leaves the fingerprint as it was', () => {
+    const c = ortho();
+    const before = hashOfContent(make(c));
+    withState(c, '36', 'done');
+    expect(make(c).teeth).toBeUndefined();
+    expect(hashOfContent(make(c))).toBe(before);
   });
 });

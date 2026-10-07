@@ -391,7 +391,7 @@ describe('copies and unknown keys', () => {
   });
 
   it('every function lets unknown top-level keys of the chart data through untouched', () => {
-    const extra = { _state: { 16: 'planned' }, someFutureKey: [1, 2, 3] };
+    const extra = { _state: { 16: 'done' }, someFutureKey: [1, 2, 3] };
     const p = plan([['extraction', ['18', '28']], ['crown', ['16']]], extra);
     expect(parseToothPlan(p, tree)).toMatchObject(extra);
     const check = (c: CaseRecord) => expect(planOf(c)).toMatchObject(extra);
