@@ -174,6 +174,9 @@ export function buildCaseHTML(data: any): string {
     return `<div class="jr-photos"><h4 dir="auto">${esc(st.step)}</h4>${pairs.map(pr=>`<div class="jr-pair">${spFig(pr.before,0)}${spFig(pr.after,1)}</div>`).join('')}${rest.length?`<div class="jr-grid">${rest.map((x,i)=>spFig(x,i)).join('')}</div>`:''}</div>`;
   }).join('');
   const jrChip=(c)=>`<span class="st-${esc(c.status)}${c.hl&&c.status!=='skipped'?' hot':''}">${c.status==='skipped'?`<s>${esc(c.text)}</s>`:esc(c.text)}${c.suffix?`<em>${esc(c.suffix)}</em>`:''}</span>`;
+  // 6a) DURING gallery, ahead of the treatment (a cosmetic case calls it "Before"). The pictures run in the order things happened: this record,
+  // the treatment with its pictures (the journey and the step galleries), then the final result.
+  if(during.length) sections.push(gallerySection((data.during&&data.during.label)||WL.duringTreatment,WL.preDuring,during));
   if(journey.length){
     sections.push(`
     <section class="sec steps journey" data-name="${esc(data.journeyTitle||'Treatment journey')}">
@@ -212,8 +215,7 @@ export function buildCaseHTML(data: any): string {
   const stepGallery=(data.stepGallery||[]).filter(g=>g.src);
   if(stepGallery.length) sections.push(gallerySection(data.stepGalleryTitle||'Treatment photos','',stepGallery));
 
-  // 7) DURING-treatment gallery, 8) FINAL-result gallery
-  if(during.length) sections.push(gallerySection((data.during&&data.during.label)||WL.duringTreatment,WL.preDuring,during));
+  // 8) FINAL-result gallery: last of the photos, after the treatment and its pictures
   if(finalP.length) sections.push(gallerySection((data.final&&data.final.label)||WL.finalResult,WL.preThe,finalP));
 
   // 9) BEFORE / AFTER reveal (the climax) — initial record vs final result

@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES, deckPhotoCats, photoCategoriesFor, resolveKind, type Specialty } from './catalog';
+
+const ids = (sp: Specialty) => photoCategoriesFor(sp).map((c) => c.id);
+const withCats = (photoCats: Specialty['photoCats']): Specialty => ({ ...BUILT_IN_SPECIALTIES.general!, photoCats });
+
+describe('the photo categories of a specialty', () => {
+  it('list the step photos right before the final category, after the during one', () => {
+    for (const id of BUILT_IN_ORDER) {
+      const sp = BUILT_IN_SPECIALTIES[id]!;
+      const list = photoCategoriesFor(sp);
+      const at = list.findIndex((c) => c.id === 'steps');
+      expect(list[0]!.id, id).toBe('profile');
+      expect(list.at(-1)!.id, id).toBe('unused');
+      if (sp.photoCats.some((c) => c.kind === 'final')) expect(list[at + 1]!.kind, id).toBe('final');
+      else expect(list[at + 1]!.id, id).toBe('unused');
+      const during = list.findIndex((c) => c.kind === 'during');
+      if (during >= 0) expect(during, id).toBeLessThan(at);
+      // nothing is lost or doubled: the specialty's own categories, in their own order, plus the three fixed ones
+      expect(list.filter((c) => !['profile', 'steps', 'unused'].includes(c.id)).map((c) => c.id), id).toEqual(sp.photoCats.map((c) => c.id));
+    }
+  });
+
+  it('a cosmetic case reads Before, the step photos, After', () => {
+    const list = photoCategoriesFor(BUILT_IN_SPECIALTIES.cosmetic!);
+    const labels = list.map((c) => c.label);
+    expect(labels.indexOf('Before')).toBeLessThan(labels.indexOf('Treatment-step photos'));
+    expect(labels.indexOf('Treatment-step photos')).toBe(labels.indexOf('After') - 1);
+  });
+
+  it("a dentist's own template without a final category keeps the step photos before Don't use", () => {
+    expect(ids(withCats([{ id: 'a', label: 'A', kind: 'intra' }, { id: 'd', label: 'D', kind: 'during' }]))).toEqual(['profile', 'a', 'd', 'steps', 'unused']);
+    expect(ids(withCats([]))).toEqual(['profile', 'steps', 'unused']);
+  });
+
+  it("a dentist's own template with several finals, or other categories after the final one, still works", () => {
+    const sp = withCats([
+      { id: 'a', label: 'A', kind: 'intra' },
+      { id: 'f1', label: 'F1', kind: 'final' },
+      { id: 'f2', label: 'F2', kind: 'final' },
+      { id: 'x', label: 'X', kind: 'rad' },
+    ]);
+    expect(ids(sp)).toEqual(['profile', 'a', 'steps', 'f1', 'f2', 'x', 'unused']);
+    expect(resolveKind(photoCategoriesFor(sp), 'final')).toBe('f1');
+    expect(resolveKind(photoCategoriesFor(sp), 'rad')).toBe('x');
+    expect(deckPhotoCats(photoCategoriesFor(sp)).map((c) => c.id)).toEqual(['a', 'x']);
+  });
+
+  it('the kinds still resolve to the same category in every built-in specialty', () => {
+    for (const id of BUILT_IN_ORDER) {
+      const cats = photoCategoriesFor(BUILT_IN_SPECIALTIES[id]!);
+      for (const kind of ['during', 'final', 'face', 'intra']) {
+        expect(resolveKind(cats, kind), `${id} ${kind}`).toBe(resolveKind([...cats].filter((c) => c.id !== 'steps'), kind));
+      }
+    }
+  });
+});

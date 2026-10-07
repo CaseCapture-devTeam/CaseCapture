@@ -33,7 +33,8 @@ export function hasRationale(ctx: DeckContext) {
  * Default slide order for the case, before the user's reordering: cover, notes (when included), one slide per photo category,
  * the clinical records (one entry per widget with data), problem list, plan, the plan-step charts (the treatment plan chart: right after
  * the plan), rationale (when there is one), treatment steps, the treatment journey (only once the dentist has started it: a step marked
- * or a stage added), the photos put on steps (when there are any), the gallery of step photos no step holds, then the during and final photo records.
+ * or a stage added), then the photos in the order the treatment happened: the "during" record (in a cosmetic case this is "Before"),
+ * the photos put on steps, the gallery of step photos no step holds, and last the "final" record (the "After" of a cosmetic case).
  */
 export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[] {
   const { c, sp, L } = ctx;
@@ -59,13 +60,14 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
   if (hasRationale(ctx)) out.push({ id: 'justify', kind: 'justify', defaultTitle: L.rationaleTitle, pages: 1 });
   out.push({ id: 'steps', kind: 'steps', defaultTitle: presetAr(sp.titles.steps || 'Treatment steps', c.output.lang), pages: stepsPageCount(ctx) });
   if (hasJourneySlide(ctx)) out.push({ id: 'journey', kind: 'journey', defaultTitle: L.journeyTitle, pages: planJourney(ctx).length });
-  // The photos the dentist put on steps follow the journey, step by step; the step photos no step claimed get a gallery of their own (all of them).
-  if (hasJourneyPhotos(ctx)) out.push({ id: 'journeyPhotos', kind: 'journeyPhotos', defaultTitle: L.journeyPhotosTitle, pages: planJourneyPhotos(ctx).length });
-  const gallery = planStepGallery(ctx.stepBucket);
-  if (gallery.length) out.push({ id: 'photos:steps', kind: 'photos', ref: 'steps', defaultTitle: L.stepPhotosTitle, pages: gallery.length, note: `${ctx.stepBucket.length} photo${ctx.stepBucket.length > 1 ? 's' : ''}` });
+  // The photos run in the order the treatment happened: the "during" record first (a cosmetic case calls it "Before"), then the photos the dentist
+  // put on steps, step by step, then the step photos no step claimed (a gallery of all of them), and the "final" record (the "After") last.
   const dCat = ctx.cats.find((x) => x.kind === 'during');
   const fCat = ctx.cats.find((x) => x.kind === 'final');
   if (dCat) out.push({ id: 'record:during', kind: 'record', ref: dCat.id, defaultTitle: dCat.label, pages: 1, note: catPhotos(ctx, dCat.id).length ? undefined : 'Click-to-add frames' });
+  if (hasJourneyPhotos(ctx)) out.push({ id: 'journeyPhotos', kind: 'journeyPhotos', defaultTitle: L.journeyPhotosTitle, pages: planJourneyPhotos(ctx).length });
+  const gallery = planStepGallery(ctx.stepBucket);
+  if (gallery.length) out.push({ id: 'photos:steps', kind: 'photos', ref: 'steps', defaultTitle: L.stepPhotosTitle, pages: gallery.length, note: `${ctx.stepBucket.length} photo${ctx.stepBucket.length > 1 ? 's' : ''}` });
   if (fCat) out.push({ id: 'record:final', kind: 'record', ref: fCat.id, defaultTitle: fCat.label, pages: 1, note: catPhotos(ctx, fCat.id).length ? undefined : 'Click-to-add frames' });
   // The journal style closes with a References slide (the lines are the dentist's own, kept on the case).
   if (ctx.look?.journal) out.push({ id: 'references', kind: 'references', defaultTitle: L.references, pages: 1, note: 'Editable lines' });
@@ -110,7 +112,8 @@ function besideClinicalSibling(defaults: string[], i: number, result: string[]):
 }
 
 /**
- * Apply the user's order: known ids in their order. A new id slots in after its default predecessor, except a clinical slide,
+ * Apply the user's order: known ids in their order, exactly as the dentist left them (a saved order is never rearranged: undoing a drag
+ * would look like the drag did not work). A new id slots in after its default predecessor, except a clinical slide,
  * which slots in next to a clinical slide the saved order already holds (so the records filled in later never split up); with no
  * clinical slide in the saved order it follows its default predecessor, which puts it after the photos and before the problem list.
  * The treatment plan chart is not a clinical record: it follows its default predecessor, the plan, wherever the dentist moved the plan.
