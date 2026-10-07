@@ -19,6 +19,7 @@ import type { WidgetEditorProps } from './tool';
 import { pick, type Lang } from './schema';
 import { useNumberingPreference } from './ToothChart';
 import { ChartPanel, type ChartPanelProps } from './teeth/ChartPanel';
+import { ToothStateControl } from '@/features/cases/editor/ToothStateControl';
 import { QuickSelect, scopeOf } from './teeth/QuickSelect';
 import { PrimsSvg, ToothGrid, ToothGridFrame, chartRows, type ToothOverlay } from './teeth/ToothGrid';
 import { useSelectionEscape, useToothSelection } from './teeth/useToothSelection';
@@ -29,6 +30,7 @@ import { useToothTree } from './teeth/options.store';
 import { PLAN_SCREEN, planLegendPrims, planPrims } from './teeth/planArt';
 import { planChartContext } from './teeth/planContext';
 import {
+  clearPlanChart,
   FINDING_TO_PLAN,
   PLAN_NOTE_MAX,
   applyPlanItem,
@@ -57,6 +59,9 @@ function PlanSwatch({ item, marks, className }: { item: string; marks?: MarkCont
   const prims = useMemo(() => planLegendPrims(item, PLAN_SCREEN, marks), [item, marks]);
   return <PrimsSvg prims={prims} className={className} />;
 }
+
+/** Beside a tooth's state in the panel: the dentist's own word on whether the tooth is finished (it draws nothing when no case is open). */
+const finishedControl = (fdi: string) => <ToothStateControl fdi={fdi} />;
 
 export function ToothPlanChart({ value, onChange, specialty, stateExtra }: WidgetEditorProps<unknown> & Pick<ChartPanelProps, 'stateExtra'>) {
   const { t, i18n } = useTranslation();
@@ -143,7 +148,7 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
     const ok = await confirmDialog({ title: t('toothPlan.clearConfirmTitle'), body: t('toothPlan.clearConfirmBody'), confirmLabel: t('toothPlan.clearChart'), danger: true });
     if (ok) {
       sel.clear();
-      commit({ ...plan, teeth: {} });
+      commit(clearPlanChart(plan));
     }
   };
 
@@ -235,7 +240,7 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
         note={one ? { value: plan.teeth[one]?.note ?? '', max: PLAN_NOTE_MAX, onChange: editNote } : undefined}
         canClear={targets.some((f) => !!plan.teeth[f])}
         onClear={clearSelected}
-        stateExtra={stateExtra}
+        stateExtra={stateExtra ?? finishedControl}
       />
 
       {/* legend and summary */}

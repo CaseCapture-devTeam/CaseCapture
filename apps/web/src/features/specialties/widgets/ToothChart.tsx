@@ -15,6 +15,7 @@ import { confirmDialog, toast } from '@/ui/overlays';
 import type { WidgetEditorProps } from './editors';
 import { pick, type Lang } from './schema';
 import { ChartPanel, type ChartPanelProps } from './teeth/ChartPanel';
+import { ToothStateControl } from '@/features/cases/editor/ToothStateControl';
 import { QuickSelect, scopeOf } from './teeth/QuickSelect';
 import { StatusSwatch, ToothGrid, ToothGridFrame, chartRows } from './teeth/ToothGrid';
 import { useSelectionEscape, useToothSelection } from './teeth/useToothSelection';
@@ -43,6 +44,9 @@ export function useNumberingPreference(): [NumberingSystem, (s: NumberingSystem)
 }
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
+
+/** Beside a tooth's state in the panel: the dentist's own word on whether the tooth is finished (it draws nothing when no case is open). */
+const finishedControl = (fdi: string) => <ToothStateControl fdi={fdi} />;
 
 export function ToothChart({ value, onChange, specialty, stateExtra }: WidgetEditorProps<unknown> & Pick<ChartPanelProps, 'stateExtra'>) {
   const { t, i18n } = useTranslation();
@@ -185,7 +189,7 @@ export function ToothChart({ value, onChange, specialty, stateExtra }: WidgetEdi
         note={one ? { value: data.teeth[one]?.note ?? '', max: NOTE_MAX, onChange: editNote } : undefined}
         canClear={targets.some((f) => !!data.teeth[f])}
         onClear={clearSelected}
-        stateExtra={stateExtra}
+        stateExtra={stateExtra ?? finishedControl}
       />
 
       {/* legend and summary */}
