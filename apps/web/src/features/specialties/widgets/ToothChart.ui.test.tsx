@@ -600,7 +600,7 @@ describe('tooth chart: the story of a tooth', () => {
     expect($$('svg', steps[0]).length).toBe(1);
     expect(steps[0].textContent).toContain('Done');
     expect(steps[1].textContent).toContain('Not done');
-    expect($('[data-story-state]', s)!.textContent).toBe('In progress');
+    expect($('[data-story-state] > span', s)!.textContent).toBe('In progress');
     expect($('[data-story-state]', s)!.getAttribute('data-story-state')).toBe('now');
     // the story comes before the choices
     expect(s.compareDocumentPosition($('[data-option="caries"]', panel())!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
@@ -612,7 +612,7 @@ describe('tooth chart: the story of a tooth', () => {
     });
     mount(<Harness initial={useEditor.getState().c!.widgets.teeth} />);
     click(tooth('16'));
-    expect($('[data-story-state]')!.textContent).toBe('Finished');
+    expect($('[data-story-state] > span')!.textContent).toBe('Finished');
     expect(story()!.textContent).toContain('Steps: 1 of 1 done');
     unmount();
     openCase((c) => {
@@ -620,7 +620,7 @@ describe('tooth chart: the story of a tooth', () => {
     });
     mount(<Harness initial={useEditor.getState().c!.widgets.teeth} />);
     click(tooth('16'));
-    expect($('[data-story-state]')!.textContent).toBe('Planned');
+    expect($('[data-story-state] > span')!.textContent).toBe('Planned');
     expect(story()!.textContent).not.toContain('Steps');
   });
 
@@ -670,7 +670,7 @@ describe('tooth chart: the story of a tooth', () => {
     expect(s).toContain('الموجود: تسوس · عميق');
     expect(s).toContain('المخطط:');
     expect(s).toContain('الخطوات: 1 من 3');
-    expect($('[data-story-state]')!.textContent).toBe('قيد التنفيذ');
+    expect($('[data-story-state] > span')!.textContent).toBe('قيد التنفيذ');
     expect(s).not.toMatch(/\{\{|widgets\.teeth/);
   });
 });

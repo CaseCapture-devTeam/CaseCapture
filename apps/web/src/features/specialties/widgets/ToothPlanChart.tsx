@@ -20,6 +20,8 @@ import { pick, type Lang } from './schema';
 import { useNumberingPreference } from './ToothChart';
 import { ChartPanel, type ChartPanelProps } from './teeth/ChartPanel';
 import { ToothStateControl } from '@/features/cases/editor/ToothStateControl';
+import { toothJourney } from '@/features/cases/toothJourney';
+import { useJourneyView } from '@/features/cases/useJourneyView';
 import { QuickSelect, scopeOf } from './teeth/QuickSelect';
 import { PrimsSvg, ToothGrid, ToothGridFrame, chartRows, type ToothOverlay } from './teeth/ToothGrid';
 import { useSelectionEscape, useToothSelection } from './teeth/useToothSelection';
@@ -96,18 +98,32 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
     [onChange, plan, caseLang, system, specialty, tree],
   );
 
+  // Where each tooth stands in the treatment (finished / in progress), from the journey of the open case: drawn as a small mark on the tooth.
+  const openCase = useEditor((s) => s.c);
+  const journeyView = useJourneyView(openCase);
+  const progress = useMemo(() => {
+    const out = new Map<string, 'done' | 'now'>();
+    if (!openCase) return out;
+    for (const x of toothJourney(openCase, journeyView ?? { stages: [] }, tree).teeth) if (x.state === 'done' || x.state === 'now') out.set(x.fdi, x.state);
+    return out;
+  }, [openCase, journeyView, tree]);
+  const badgeOf = useCallback((fdi: string) => progress.get(fdi), [progress]);
+
   const toothLabel = useCallback(
     (fdi: string) => {
       const n = system === 'FDI' ? fdi : `${toothText(fdi, system)} (FDI ${fdi})`;
       const sep = lang === 'ar' ? '، ' : ', ';
       const list = (plan.teeth[fdi]?.plan ?? []).map((i) => pick(planPathOf(tree, plan.labels, i), lang).toLocaleLowerCase(lang)).join(sep);
       const found = (findings?.teeth[fdi]?.status ?? []).map((s) => pick(pathOf(tree, findings?.labels, s), lang).toLocaleLowerCase(lang)).join(sep);
-      if (list && found) return t('toothPlan.toothAriaBoth', { n, found, list });
-      if (list) return t('toothPlan.toothAriaWith', { n, list });
-      if (found) return t('toothPlan.toothAriaFinding', { n, found });
-      return t('toothPlan.toothAria', { n });
+      const state = progress.get(fdi);
+      // A finished or in-progress tooth says so after its description (the same words as the state chip of the panel).
+      const where = state ? `${sep}${t(`widgets.teeth.story.state.${state}`).toLocaleLowerCase(lang)}` : '';
+      if (list && found) return t('toothPlan.toothAriaBoth', { n, found, list }) + where;
+      if (list) return t('toothPlan.toothAriaWith', { n, list }) + where;
+      if (found) return t('toothPlan.toothAriaFinding', { n, found }) + where;
+      return t('toothPlan.toothAria', { n }) + where;
     },
-    [system, plan, findings, tree, lang, t],
+    [system, plan, findings, tree, lang, t, progress],
   );
 
   const targets = sel.list;
@@ -217,6 +233,7 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
           marks={findingMarks}
           faded
           overlayOf={overlayOf}
+          badgeOf={badgeOf}
           selected={sel.selected}
           pressable
           label={toothLabel}
