@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AdminUserRowDto, StaffRole, TeamMemberDto, TeamResponse } from '@casecapture/shared';
+import type { AdminUserRowDto, StaffRole, StaffMemberDto, TeamResponse } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { ApiError } from '@/features/auth/api';
 import { ToastHost } from '@/ui/overlays';
@@ -31,7 +31,7 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
-const OWNER: TeamMemberDto = { id: '00000000-0000-4000-8000-0000000000a1', name: 'The Owner', email: 'owner@example.com', phone: '+201000000001', role: 'owner', status: 'active', mfaEnabled: true, lastLoginAt: null, createdAt: '2026-01-01T00:00:00.000Z' };
+const OWNER: StaffMemberDto = { id: '00000000-0000-4000-8000-0000000000a1', name: 'The Owner', email: 'owner@example.com', phone: '+201000000001', role: 'owner', status: 'active', mfaEnabled: true, lastLoginAt: null, createdAt: '2026-01-01T00:00:00.000Z' };
 const TEAM: TeamResponse = { members: [OWNER], invites: [] };
 
 const dentist = (n: number, over: Partial<AdminUserRowDto> = {}): AdminUserRowDto => ({
@@ -194,7 +194,7 @@ describe('Team → Invite someone: the two ways', () => {
 
   it('picking someone shows them with a role list (default Viewer, with its help line); Confirm gives the role and the member appears in the list', async () => {
     usersList.mockResolvedValue({ items: [dentist(1)], total: 1, nextCursor: null });
-    const promoted: TeamMemberDto = { id: dentist(1).id, name: 'Dr Dina 1', email: 'dina1@example.com', phone: '+20100000001', role: 'support', status: 'active', mfaEnabled: false, lastLoginAt: null, createdAt: '2026-08-15T10:00:00.000Z' };
+    const promoted: StaffMemberDto = { id: dentist(1).id, name: 'Dr Dina 1', email: 'dina1@example.com', phone: '+20100000001', role: 'support', status: 'active', mfaEnabled: false, lastLoginAt: null, createdAt: '2026-08-15T10:00:00.000Z' };
     teamPromote.mockResolvedValue(promoted);
     await openDialog();
     await typeSearch('dina');
@@ -366,7 +366,7 @@ describe('Team on a phone or tablet (cards): the row actions are still there', (
       removeListener: () => undefined,
       dispatchEvent: () => false,
     })) as typeof window.matchMedia;
-    const second: TeamMemberDto = { ...OWNER, id: '00000000-0000-4000-8000-0000000000a2', name: 'Dr Second', email: 'second@example.com', role: 'support', mfaEnabled: false };
+    const second: StaffMemberDto = { ...OWNER, id: '00000000-0000-4000-8000-0000000000a2', name: 'Dr Second', email: 'second@example.com', role: 'support', mfaEnabled: false };
     teamGet.mockResolvedValue({ members: [OWNER, second], invites: [] });
     await show();
     const corners = [...document.querySelectorAll<HTMLElement>('[data-testid="card-actions"]')];

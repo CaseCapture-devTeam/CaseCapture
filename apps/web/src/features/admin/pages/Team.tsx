@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useTranslation } from 'react-i18next';
 import { KeyRound, Lock, MoreHorizontal, RotateCcw, ShieldAlert, ShieldCheck, UserMinus, UserPlus, X } from 'lucide-react';
-import { PERMISSIONS, STAFF_ROLES, type Permission, type RolesResponse, type StaffInviteDto, type StaffRole, type TeamMemberDto } from '@casecapture/shared';
+import { PERMISSIONS, STAFF_ROLES, type Permission, type RolesResponse, type StaffInviteDto, type StaffRole, type StaffMemberDto } from '@casecapture/shared';
 import { Badge, Button, Card, EmptyState, PageHeader, cx, inputCls } from '@/ui/primitives';
 import { Menu, confirmDialog, toast } from '@/ui/overlays';
 import { adminApi } from '../api';
@@ -67,14 +67,14 @@ function MembersTab() {
   if (!team.data) return <LoadingBlock rows={3} />;
   const { members, invites } = team.data;
 
-  const patchTeam = (fn: (m: TeamMemberDto[], i: StaffInviteDto[]) => [TeamMemberDto[], StaffInviteDto[]]) =>
+  const patchTeam = (fn: (m: StaffMemberDto[], i: StaffInviteDto[]) => [StaffMemberDto[], StaffInviteDto[]]) =>
     team.setData((cur) => {
       if (!cur) return cur;
       const [m, i] = fn(cur.members, cur.invites);
       return { members: m, invites: i };
     });
 
-  const changeRole = async (m: TeamMemberDto, role: StaffRole) => {
+  const changeRole = async (m: StaffMemberDto, role: StaffRole) => {
     if (role === m.role) return;
     const ok = await confirmDialog({
       title: t('console.team.changeRoleTitle', { name: m.name }),
@@ -92,7 +92,7 @@ function MembersTab() {
     }
   };
 
-  const resetMfa = async (m: TeamMemberDto) => {
+  const resetMfa = async (m: StaffMemberDto) => {
     if (!(await confirmDialog({ title: t('console.team.resetMfaTitle', { name: m.name }), body: t('console.team.resetMfaBody'), confirmLabel: t('console.team.resetMfa'), danger: true }))) return;
     try {
       await adminApi.team.resetMfa(m.id);
@@ -103,7 +103,7 @@ function MembersTab() {
     }
   };
 
-  const remove = async (m: TeamMemberDto) => {
+  const remove = async (m: StaffMemberDto) => {
     if (!(await confirmDialog({ title: t('console.team.removeTitle', { name: m.name }), body: t('console.team.removeBody'), confirmLabel: t('console.team.remove'), danger: true }))) return;
     try {
       await adminApi.team.remove(m.id);
@@ -125,7 +125,7 @@ function MembersTab() {
     }
   };
 
-  const columns: Column<TeamMemberDto>[] = [
+  const columns: Column<StaffMemberDto>[] = [
     {
       id: 'name',
       header: t('console.team.colMember'),

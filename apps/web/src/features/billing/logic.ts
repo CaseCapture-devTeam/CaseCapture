@@ -3,6 +3,7 @@ import {
   RECEIPT_MAX_BYTES,
   RECEIPT_MIME_TYPES,
   REFERRAL_TRIGGERS,
+  TEAM_CASE_ID_RE,
   isStaffRole,
   normalizePhone,
   yearlyPoolCases,
@@ -442,6 +443,8 @@ export type NoticeView =
   | { kind: 'referral_reward'; role: 'inviter' | 'invitee'; credits: number; amount: number; trigger: ReferralTrigger }
   | { kind: 'team_promoted'; role: StaffRole | null }
   | { kind: 'stage_specialist'; fromName: string; stageTitle: string }
+  /** A team case notice (joined / activity / removed / invited). STUB: one neutral view for all four; the team screens branch words each one properly. `teamCaseId` is '' when it is missing or malformed. */
+  | { kind: 'shared'; type: 'shared_joined' | 'shared_activity' | 'shared_removed' | 'shared_invited'; teamCaseId: string; fromName: string }
   | { kind: 'unknown' };
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
@@ -479,6 +482,12 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
     case 'stage_specialist':
       // A colleague named you specialist for a stage: only their name and the stage's title travel (never a patient or a case). Capped again here, whatever arrives.
       return { kind: 'stage_specialist', fromName: (str(d.fromName) ?? '').slice(0, 120), stageTitle: (str(d.stageTitle) ?? '').slice(0, 80) };
+    case 'shared_joined':
+    case 'shared_activity':
+    case 'shared_removed':
+    case 'shared_invited':
+      // Only an id and a name travel (never a patient or a case title). Checked again here, whatever arrives.
+      return { kind: 'shared', type: n.type, teamCaseId: TEAM_CASE_ID_RE.test(String(d.teamCaseId)) ? String(d.teamCaseId) : '', fromName: (str(d.fromName) ?? '').slice(0, 120) };
     default:
       return { kind: 'unknown' };
   }

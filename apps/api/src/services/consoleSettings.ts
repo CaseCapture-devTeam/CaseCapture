@@ -7,6 +7,7 @@ import {
   DEFAULT_PATIENT_PAGE_FREE,
   DEFAULT_PULSE_EVERY_MS,
   DEFAULT_SUPPORT_CHAT,
+  DEFAULT_TEAM_CASE_FREE,
   SETTINGS_GROUPS,
   creditsSettingsSchema,
   engagementSettingsSchema,
@@ -107,6 +108,29 @@ export async function getPatientPageFree(conn: Conn): Promise<number> {
   return parsePatientPageFree(await getSetting(conn, PATIENT_PAGE_FREE_KEY));
 }
 
+/** The app_settings key of the owner's rules.teamCaseFree: how many team cases are free for every dentist (their first N). */
+export const TEAM_CASE_FREE_KEY = 'team_case_free';
+
+/** The stored value (already read from app_settings, possibly undefined) as the number of free first team cases: a missing or out-of-range value means the default. Pure. */
+export function parseTeamCaseFree(raw: unknown): number {
+  return rulesSettingsSchema.shape.teamCaseFree.safeParse(raw).success ? (raw as number) : DEFAULT_TEAM_CASE_FREE;
+}
+
+/** The same from the raw `app_settings.value` text of a select made inside a batch (JSON text such as `2`). */
+export function teamCaseFreeFromRow(raw: unknown): number {
+  if (typeof raw !== 'string') return parseTeamCaseFree(raw);
+  try {
+    return parseTeamCaseFree(JSON.parse(raw));
+  } catch {
+    return DEFAULT_TEAM_CASE_FREE;
+  }
+}
+
+/** How many team cases are free for every dentist. Its own app_settings row, like the patient page one, so it adds no database call to any other route. */
+export async function getTeamCaseFree(conn: Conn): Promise<number> {
+  return parseTeamCaseFree(await getSetting(conn, TEAM_CASE_FREE_KEY));
+}
+
 export const getGlobalFeatures = (conn: Conn) => readMerged<GlobalFeatures>(conn, 'global_features', DEFAULT_GLOBAL_FEATURES, globalFeaturesSchema);
 export const getRegistrationSettings = (conn: Conn) => readMerged<RegistrationSettings>(conn, 'registration', DEFAULT_REGISTRATION, registrationSettingsSchema);
 /** The stored support settings value (already read from app_settings) merged over the defaults; anything malformed falls back to the defaults. Pure, so a caller that read the row in a batch can use it. */
@@ -157,8 +181,8 @@ async function readGroup(conn: Conn, group: SettingsGroup): Promise<unknown> {
       return { cases: s.trialCases, features: s.trialFeatures } satisfies TrialSettings;
     }
     case 'rules': {
-      const [s, pulseEveryMs, patientPagesMax, patientPageFree] = await Promise.all([getAppSettings(conn as Db), getPulseEveryMs(conn), getPatientPagesMax(conn), getPatientPageFree(conn)]);
-      return { countRule: s.countRule, offlineGraceDays: s.offlineGraceDays, pulseEveryMs, patientPagesMax, patientPageFree } satisfies RulesSettings;
+      const [s, pulseEveryMs, patientPagesMax, patientPageFree, teamCaseFree] = await Promise.all([getAppSettings(conn as Db), getPulseEveryMs(conn), getPatientPagesMax(conn), getPatientPageFree(conn), getTeamCaseFree(conn)]);
+      return { countRule: s.countRule, offlineGraceDays: s.offlineGraceDays, pulseEveryMs, patientPagesMax, patientPageFree, teamCaseFree } satisfies RulesSettings;
     }
     case 'features':
       return getGlobalFeatures(conn);
@@ -270,17 +294,19 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
       return { value: v, statements };
     }
     case 'rules': {
-      // A body without `pulseEveryMs`, `patientPagesMax` or `patientPageFree` (an older console tab that does not know them) keeps the stored values.
+      // A body without `pulseEveryMs`, `patientPagesMax`, `patientPageFree` or `teamCaseFree` (an older console tab that does not know them) keeps the stored values.
       const v = input as RulesSettingsPut;
       const pulseEveryMs = v.pulseEveryMs ?? (await getPulseEveryMs(db));
       const patientPagesMax = v.patientPagesMax ?? (await getPatientPagesMax(db));
       const patientPageFree = v.patientPageFree ?? (await getPatientPageFree(db));
-      const next: RulesSettings = { countRule: v.countRule, offlineGraceDays: v.offlineGraceDays, pulseEveryMs, patientPagesMax, patientPageFree };
+      const teamCaseFree = v.teamCaseFree ?? (await getTeamCaseFree(db));
+      const next: RulesSettings = { countRule: v.countRule, offlineGraceDays: v.offlineGraceDays, pulseEveryMs, patientPagesMax, patientPageFree, teamCaseFree };
       set('count_rule', next.countRule);
       set('offline_grace_days', next.offlineGraceDays);
       if (v.pulseEveryMs !== undefined) set('pulse_every_ms', next.pulseEveryMs);
       if (v.patientPagesMax !== undefined) set(PATIENT_PAGES_MAX_KEY, next.patientPagesMax);
       if (v.patientPageFree !== undefined) set(PATIENT_PAGE_FREE_KEY, next.patientPageFree);
+      if (v.teamCaseFree !== undefined) set(TEAM_CASE_FREE_KEY, next.teamCaseFree);
       return { value: next, statements };
     }
     case 'features': {

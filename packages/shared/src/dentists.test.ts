@@ -32,9 +32,9 @@ describe('the colleague search', () => {
 
 describe('the stage-specialist invite source', () => {
   const base = { name: 'Dr Mona Ali', phone: '01012345678', email: 'mona@example.com', password: 'goodpass1' };
-  it('register accepts src=invite_step next to share and file, and still refuses anything else', () => {
-    for (const src of ['share', 'file', 'invite_step']) expect(registerSchema.safeParse({ ...base, src }).success, src).toBe(true);
-    for (const src of ['team', 'INVITE_STEP', '']) expect(registerSchema.safeParse({ ...base, src }).success, src).toBe(false);
+  it('register accepts src=invite_step and src=team next to share and file, and still refuses anything else', () => {
+    for (const src of ['share', 'file', 'invite_step', 'team']) expect(registerSchema.safeParse({ ...base, src }).success, src).toBe(true);
+    for (const src of ['TEAM', 'INVITE_STEP', 'team_case', '']) expect(registerSchema.safeParse({ ...base, src }).success, src).toBe(false);
   });
 });
 

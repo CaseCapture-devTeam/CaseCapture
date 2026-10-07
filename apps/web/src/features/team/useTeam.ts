@@ -120,7 +120,7 @@ export function useSharedCase(id: string, since?: number): SharedCaseApi {
       if (next === before.data.body) return true;
       patch((c) => ({ ...c, body: next }));
       try {
-        await store.saveBody(id, next);
+        await store.applyAccepted(id, proposal);
       } catch {
         patch((c) => ({ ...c, body: before.data.body }));
         toast(t('team.error.write'), { tone: 'error' });

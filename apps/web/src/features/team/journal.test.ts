@@ -394,7 +394,8 @@ describe('parseEntry', () => {
       e(LEAD, 5, { type: 'proposal_decision', proposalId: 'prop00000001', decision: 'declined', note: 'no' }),
       e(LEAD, 5, { type: 'member_joined', member: { userId: 'm-1', name: 'M', role: 'viewer', joinedAt: 1 } }),
       e(LEAD, 5, { type: 'member_removed', userId: 'm-1' }),
-      e(ANA, 5, { type: 'photo_added', stageId: 'p:1', photoId: 'photo0000001' }),
+      e(ANA, 5, { type: 'photo_added', stageId: 'p:1', blobId: 'AbCd_fGh-JkLmNoP', r: 'b', w: 1600, h: 1200 }),
+      e(ANA, 5, { type: 'photo_added', stageId: 'p:1', blobId: 'AbCd_fGh-JkLmNoP', stepKey: 'glide path', r: 'a', w: 800, h: 600 }),
     ];
     for (const s of samples) expect(parseEntry(JSON.parse(JSON.stringify(s)))).toEqual(s);
   });

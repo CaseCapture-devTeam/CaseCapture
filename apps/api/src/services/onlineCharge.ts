@@ -1,5 +1,5 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import type { ChargeReason, ChargeRequest, NoAllowanceReason } from '@casecapture/shared';
+import type { ChargeReason, ChargeRequest, ChargeResponseSource, NoAllowanceReason } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { optimistic, runAtomicProbe, RETRY, type BatchItem } from '../db/atomic.js';
 import { quotaLedger } from '../db/schema.js';
@@ -18,13 +18,15 @@ export type OnlineChargeResult =
   | {
       ok: true;
       alreadyCharged: boolean;
-      source: 'trial' | 'plan' | 'bonus' | 'wallet' | 'free_page' | 'grandfathered';
+      source: ChargeResponseSource;
       charged: number;
       cycle: number;
       reason: ChargeReason;
       chargedAt: number;
       /** Patient page charges only: the dentist's free first pages still left after this one. */
       freePagesLeft?: number;
+      /** Team case charges only: the dentist's free first team cases still left after this one. */
+      freeTeamCasesLeft?: number;
       /**
        * The moment the licence card in the answer must be issued for: the request's clock, or - when this request started a renewal - the start of that
        * renewal (a hair later), so the card shows the allowance the dentist now has.
@@ -38,7 +40,7 @@ type LedgerRow = typeof quotaLedger.$inferSelect;
 const toOk = (row: LedgerRow, alreadyCharged: boolean, asOf: number): OnlineChargeResult => ({
   ok: true,
   alreadyCharged,
-  source: row.source as 'trial' | 'plan' | 'bonus' | 'wallet' | 'free_page' | 'grandfathered',
+  source: row.source as ChargeResponseSource,
   charged: row.charged,
   cycle: row.cycle,
   reason: (row.reason as ChargeReason | null) ?? (row.cycle === 1 ? 'first' : 'photos_replaced'),

@@ -679,6 +679,7 @@ const ar = {
     teamPromoted: 'تمت إضافتك إلى لوحة تحكم CaseCapture بدور {{role}}', teamPromotedPlain: 'تمت إضافتك إلى لوحة تحكم CaseCapture', teamPromotedBody: 'اضغط لفتح لوحة التحكم. سيُطلب منك إعداد التحقق بخطوتين.',
     stageSpecialist: 'د. {{name}} اختارك أخصائيًا لمرحلة {{stage}} في إحدى الحالات. مشاركة الحالات قادمة قريبًا.',
     stageSpecialistAnon: 'زميل اختارك أخصائيًا لمرحلة {{stage}} في إحدى الحالات. مشاركة الحالات قادمة قريبًا.',
+    sharedGeneric: 'د. {{name}}: جديد في حالة مشتركة', sharedGenericAnon: 'جديد في حالة مشتركة',
     topupAdded: 'وصل رصيدك: {{credits}}', topupBonus: 'يشمل {{bonus}} مجانًا.',
   },
   wallet: {

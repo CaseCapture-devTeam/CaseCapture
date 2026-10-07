@@ -326,6 +326,14 @@ describe('optional yearly price and level notices', () => {
     expect(describeNotification({ type: 'stage_specialist', data: { fromName: 'Mona Adel', stageTitle: 'Orthodontics', actorId: 'x' } }, 'en')).toEqual({ kind: 'stage_specialist', fromName: 'Mona Adel', stageTitle: 'Orthodontics' });
     expect(describeNotification({ type: 'stage_specialist', data: { fromName: 5, stageTitle: 'x'.repeat(200) } }, 'ar')).toEqual({ kind: 'stage_specialist', fromName: '', stageTitle: 'x'.repeat(80) });
     expect(describeNotification({ type: 'stage_specialist', data: {} }, 'en')).toEqual({ kind: 'stage_specialist', fromName: '', stageTitle: '' });
+    // The four team-case notices share one neutral view for now (only an id and a name are ever read from them).
+    const ID = 'AbCd_fGh-JkLmNoP';
+    for (const type of ['shared_joined', 'shared_activity', 'shared_removed', 'shared_invited'] as const) {
+      expect(describeNotification({ type, data: { teamCaseId: ID, fromName: 'Dr Sara', kind: 'comment', patient: 'Ahmed' } }, 'en')).toEqual({ kind: 'shared', type, teamCaseId: ID, fromName: 'Dr Sara' });
+      expect(changesEntitlement({ type })).toBe(false);
+    }
+    expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: '../x', fromName: 'x'.repeat(200) } }, 'ar')).toEqual({ kind: 'shared', type: 'shared_activity', teamCaseId: '', fromName: 'x'.repeat(120) });
+    expect(describeNotification({ type: 'shared_joined', data: {} }, 'en')).toEqual({ kind: 'shared', type: 'shared_joined', teamCaseId: '', fromName: '' });
     expect(describeNotification({ type: 'referral_reward', data: { role: 'inviter', credits: 3, amount: 3000 } }, 'en')).toEqual({ kind: 'referral_reward', role: 'inviter', credits: 3, amount: 3000, trigger: 'first_export' });
     // A notice saved before the owner could choose the trigger has none: it was paid on the first export. A known trigger is kept; an unknown one is ignored.
     expect(describeNotification({ type: 'referral_reward', data: { credits: 2, amount: 2000 } }, 'ar')).toEqual({ kind: 'referral_reward', role: 'invitee', credits: 2, amount: 2000, trigger: 'first_export' });

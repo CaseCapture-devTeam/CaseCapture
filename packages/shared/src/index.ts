@@ -34,3 +34,4 @@ export * from './patientWording/index.js';
 export * from './insightsSay/index.js';
 export * from './toothOptions.js';
 export * from './myToothOptions.js';
+export * from './teamCase.js';

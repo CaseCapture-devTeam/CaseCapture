@@ -13,8 +13,8 @@ import { CHARGE_REASONS, type ChargeReason } from './events.js';
 /** Cycle 1 may only say 'first'; a later cycle must say why it started and cannot be 'first'. */
 const cycleAndReasonAgree = (d: { cycle: number; reason: ChargeReason }) => (d.cycle === 1 ? d.reason === 'first' : d.reason !== 'first');
 
-/** What a charge is for: an export of the case (the default, what older apps send), or the case's patient page (once per case, see patientPage.ts). */
-export const CHARGE_KINDS = ['export', 'patient_page'] as const;
+/** What a charge is for: an export of the case (the default, what older apps send), the case's patient page (once per case, see patientPage.ts), or the case's team sharing (once per case, see teamCase.ts). */
+export const CHARGE_KINDS = ['export', 'patient_page', 'team_case'] as const;
 export type ChargeKind = (typeof CHARGE_KINDS)[number];
 
 export const chargeRequestSchema = z
@@ -23,7 +23,7 @@ export const chargeRequestSchema = z
     caseRef: z.uuid(),
     cycle: z.number().int().min(1).max(1000),
     reason: z.enum(CHARGE_REASONS),
-    /** Missing = 'export' (an older app). A patient page is charged once per case: cycle 1, reason 'first'. */
+    /** Missing = 'export' (an older app). A patient page and a team case are charged once per case: cycle 1, reason 'first'. */
     kind: z.enum(CHARGE_KINDS).optional(),
     /**
      * Patient page only: this case already had a page before patient pages cost a case. The server honours it only while the dentist still holds an
@@ -33,11 +33,15 @@ export const chargeRequestSchema = z
   })
   .refine(cycleAndReasonAgree, { message: 'cycle_reason_mismatch', path: ['reason'] })
   .refine((d) => d.kind === 'patient_page' || d.legacy === undefined, { message: 'legacy_needs_page', path: ['legacy'] })
-  .refine((d) => d.kind !== 'patient_page' || d.cycle === 1, { message: 'page_cycle_must_be_1', path: ['cycle'] });
+  .refine((d) => d.kind !== 'patient_page' || d.cycle === 1, { message: 'page_cycle_must_be_1', path: ['cycle'] })
+  .refine((d) => d.kind !== 'team_case' || (d.cycle === 1 && d.reason === 'first'), { message: 'team_cycle_must_be_1', path: ['cycle'] });
 export type ChargeRequest = z.infer<typeof chargeRequestSchema>;
 
-/** Where the case came from. 'free_page' = one of the dentist's free first patient pages; 'grandfathered' = a page made before pages cost a case. */
-export type ChargeResponseSource = 'trial' | 'plan' | 'bonus' | 'wallet' | 'free_page' | 'grandfathered';
+/**
+ * Where the case came from. 'free_page' = one of the dentist's free first patient pages; 'grandfathered' = a page made before pages cost a case;
+ * 'free_team' = one of the dentist's free first team cases.
+ */
+export type ChargeResponseSource = 'trial' | 'plan' | 'bonus' | 'wallet' | 'free_page' | 'grandfathered' | 'free_team';
 
 /** 200 answer of POST /v1/charges. */
 export interface ChargeResponse {
@@ -56,6 +60,8 @@ export interface ChargeResponse {
   licence: string;
   /** Patient page charges only: how many of the dentist's free first pages are still left after this one. */
   freePagesLeft?: number;
+  /** Team case charges only: how many of the dentist's free first team cases are still left after this one. */
+  freeTeamCasesLeft?: number;
 }
 
 /** The `fields` of a 402 `no_allowance` answer, as the app reads them: path -> code. */

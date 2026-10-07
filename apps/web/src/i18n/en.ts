@@ -644,6 +644,7 @@ const en = {
     teamPromoted: 'You were added to the CaseCapture console as {{role}}', teamPromotedPlain: 'You were added to the CaseCapture console', teamPromotedBody: 'Tap to open the console. You will be asked to set up two-step login.',
     stageSpecialist: 'Dr {{name}} named you specialist for the {{stage}} stage of a case. Case sharing is coming soon.',
     stageSpecialistAnon: 'A colleague named you specialist for the {{stage}} stage of a case. Case sharing is coming soon.',
+    sharedGeneric: 'Dr {{name}}: news on a case you share', sharedGenericAnon: 'News on a case you share',
     topupAdded: 'Credits arrived: {{credits}}', topupBonus: 'Includes {{bonus}} free.',
   },
   wallet: {

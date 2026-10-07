@@ -169,6 +169,24 @@ describe('the "a colleague named you specialist" notice', () => {
   });
 });
 
+describe('a team case notice (neutral wording until the team screens word each one)', () => {
+  const say = async (lang: 'en' | 'ar', type: 'shared_joined' | 'shared_activity', data: Record<string, unknown>) => {
+    const { default: i18n } = await import('@/i18n');
+    await i18n.changeLanguage(lang);
+    const out = notificationText({ type, data }, i18n.t.bind(i18n) as never, lang);
+    await i18n.changeLanguage('en');
+    return out;
+  };
+
+  it('reads well with and without a name, in both languages, and shows nothing else from the data', async () => {
+    expect(await say('en', 'shared_joined', { teamCaseId: 'AbCd_fGh-JkLmNoP', fromName: 'Mona Adel' })).toEqual({ title: 'Dr Mona Adel: news on a case you share', body: '' });
+    expect((await say('en', 'shared_activity', {})).title).toBe('News on a case you share');
+    expect((await say('ar', 'shared_activity', { fromName: 'منى' })).title).toBe('د. منى: جديد في حالة مشتركة');
+    expect((await say('ar', 'shared_joined', {})).title).toBe('جديد في حالة مشتركة');
+    expect(JSON.stringify(await say('en', 'shared_joined', { fromName: 'Mona', patient: 'Ahmed Ali' }))).not.toMatch(/Ahmed/);
+  });
+});
+
 describe('the invite reward notice follows the trigger', () => {
   const inviter = (trigger?: string) => ({ type: 'referral_reward' as const, data: { role: 'inviter', credits: 2, amount: 2000, ...(trigger ? { trigger } : {}) } });
   const t = ((key: string, opts?: Record<string, unknown>) => `${key}|${opts?.cases ?? ''}`) as never;

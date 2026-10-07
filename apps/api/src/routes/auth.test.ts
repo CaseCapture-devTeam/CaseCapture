@@ -91,6 +91,26 @@ describe('POST /v1/auth/register', () => {
     expect(insights.signupSources).toMatchObject({ share: 0, file: 1, invite: 1, direct: 1 });
   });
 
+  it('remembers a team-case invite as its own source (team) and Insights folds it into the invite bucket', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const register = (n: number, extra: object) =>
+      ctx.app.request('/v1/auth/register', {
+        method: 'POST',
+        headers: jsonHeaders(),
+        body: JSON.stringify({ ...VALID_REGISTER, email: `team${n}@example.com`, phone: `0101234580${n}`, ...extra }),
+      });
+    const first = await register(1, { src: 'team' });
+    expect(first.status).toBe(201);
+    expect((await register(2, {})).status).toBe(201);
+    expect((await ctx.db.all<{ signup_source: string | null }>(sql`select signup_source from users order by email`)).map((s) => s.signup_source)).toEqual(['team', null]);
+    const me = await json(await api(ctx, (await json(first)).accessToken, '/v1/me'));
+    expect(JSON.stringify(me)).not.toMatch(/"team"/);
+    const owner = await makeUser(ctx, 'owner');
+    ctx.advance(60_000);
+    const insights = await json(await api(ctx, owner.token, '/v1/admin/insights?range=30&refresh=1'));
+    expect(insights.signupSources).toMatchObject({ share: 0, file: 0, invite: 1, direct: 1 });
+  });
+
   it('refuses an unknown sign-up source with 422 and creates no account', async () => {
     const ctx = await createTestContext();
     for (const src of ['x', 'SHARE', '', 5]) {

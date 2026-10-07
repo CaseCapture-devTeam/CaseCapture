@@ -5,7 +5,7 @@ import {
   type AcceptInviteInput,
   type StaffInviteDto,
   type StaffRole,
-  type TeamMemberDto,
+  type StaffMemberDto,
   type TeamResponse,
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
@@ -38,7 +38,7 @@ export async function listTeam(db: Db, now: number): Promise<TeamResponse> {
     .leftJoin(staffTotp, eq(staffTotp.userId, users.id))
     .where(ne(users.role, 'user'))
     .orderBy(asc(users.createdAt));
-  const members: TeamMemberDto[] = rows
+  const members: StaffMemberDto[] = rows
     .filter((r) => isStaffRole(r.user.role))
     .map((r) => ({
       id: r.user.id,
@@ -247,7 +247,7 @@ export async function promoteToStaff(
   ctx: AuditCtx,
   actor: Actor,
   input: { userId: string; role: StaffRole },
-): Promise<TeamMemberDto> {
+): Promise<StaffMemberDto> {
   const { db, mailer, config } = deps;
   requireOwnerFor(actor, input.role);
   if (input.userId === actor.id) throw new ApiError(409, 'cannot_modify_self', 'You cannot change your own role.');

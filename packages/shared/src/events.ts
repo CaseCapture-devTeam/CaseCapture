@@ -63,6 +63,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'journey_stage_rename',
   // Added with the dentist's own tooth-chart options (the first own option an account made)
   'tooth_option_own',
+  // Added with team cases (a case shared end-to-end encrypted with colleagues)
+  'team_share', 'team_invite', 'team_join', 'team_comment', 'team_suggest', 'team_decide', 'team_photo', 'team_export', 'team_stop',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
