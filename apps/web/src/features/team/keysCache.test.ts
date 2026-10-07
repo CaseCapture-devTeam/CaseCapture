@@ -9,7 +9,7 @@ vi.hoisted(() => {
 import { getSpecialty } from '@/app/stores';
 import { blankCase, saveCase } from '@/features/cases/repo';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
-import { dropAllTeam, getCaseRow, getPhotoRow, listCaseRows, putCaseRow, putPhotoRow, wipeMissing, wipeTeamCase } from './cache';
+import { dropAllTeam, getCaseRow, getPhotoRow, listCaseRows, patchCaseRow, putCaseRow, putPhotoRow, wipeMissing, wipeTeamCase } from './cache';
 import { dropTeamKey, forgetImportedKeys, importTeamKey, ledCaseOf, saveTeamKey, teamKey, teamKeyText } from './keys';
 import { enqueue, flushOutbox, pendingFor } from './outbox';
 import { FakeTeamServer } from './fakeServer';
@@ -77,6 +77,15 @@ describe('the cache', () => {
     expect(await getPhotoRow(B, 'ph1')).toBeDefined();
     expect(await pendingFor(B)).toHaveLength(1);
     expect(await teamKeyText(B)).toBe(KEY);
+  });
+
+  it('a patch changes only its own fields, so two writers at the same moment never undo each other', async () => {
+    await putCaseRow({ id: A, role: 'viewer', lastSeq: 3 });
+    // The pull and a paid export finish together: neither knows about the other.
+    await Promise.all([patchCaseRow(A, { lastSeq: 9, fetchedAt: 50 }), patchCaseRow(A, { exportCharge: { cycle: 1, chargedAt: 40 } as never })]);
+    expect(await getCaseRow(A)).toMatchObject({ id: A, role: 'viewer', lastSeq: 9, fetchedAt: 50, exportCharge: { cycle: 1, chargedAt: 40 } });
+    await patchCaseRow(B, { role: 'contributor' });
+    expect(await getCaseRow(B)).toEqual({ id: B, role: 'contributor' });
   });
 
   it('wipeMissing removes what the list no longer holds and reports it; dropAllTeam empties the lot', async () => {

@@ -9,7 +9,7 @@ import { listPhotos } from '@/features/cases/repo';
 import { db } from '@/storage/db';
 import { teamApi, isGone, isOffline, type TeamApi } from '../api';
 import { bodyHash, parseSharedBody, type BodyPhoto, type SharedBody } from '../body';
-import { getCaseRow, nudgeTeam, putCaseRow, wipeTeamCase } from '../cache';
+import { getCaseRow, nudgeTeam, patchCaseRow, wipeTeamCase } from '../cache';
 import { openBytes, openJson } from '../crypto';
 import { importTeamKey } from '../keys';
 import { flushOutbox } from '../outbox';
@@ -228,7 +228,7 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
   const sameAsRemote = !!remote && plan.upload.length === 0 && bodyHash(remote) === candidateHash && !foldsSomething;
   const unchanged = pulled.dto.bodyRev >= 1 && plan.upload.length === 0 && (candidateHash === team1.hash || sameAsRemote) && !foldsSomething;
   const keepRow = async (rev: number, body: SharedBody | null) =>
-    putCaseRow({ ...(row ?? { id: teamId }), id: teamId, role: 'lead', roster: pulled.roster, entries: pulled.rows, lastSeq: pulled.lastSeq, bodyRev: rev, ...(body ? { body } : {}), fetchedAt: now });
+    patchCaseRow(teamId, { role: 'lead', roster: pulled.roster, entries: pulled.rows, lastSeq: pulled.lastSeq, bodyRev: rev, ...(body ? { body } : {}), fetchedAt: now });
   if (unchanged) {
     if (team1.hash !== candidateHash) await commitTeamQuiet(caseId, { ...team1, hash: candidateHash, appliedSeq: Math.max(team1.appliedSeq, foldedSeq) });
     await keepRow(pulled.dto.bodyRev, publishedBody);

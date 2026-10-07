@@ -12,7 +12,7 @@ import { generateFiles, type GeneratedFile } from '@/features/export/generate';
 import { madeWith, madeWithEnabled } from '@/features/export/madeWith';
 import type { StoryFile } from '@/features/export/stories/makeStories';
 import { trackFeature } from '@/features/sync/caseEvents';
-import { chargeAfterExport, planForCase, type ExportPlan } from '@/features/sync/charge';
+import { asksServerWhenBlocked, chargeAfterExport, planForCase, type ExportPlan } from '@/features/sync/charge';
 import { pendingChargeCount } from '@/features/sync/exportPlan';
 import { countRuleOf, currentLicence } from '@/features/sync/gate';
 import { authoriseExport } from '@/features/sync/onlineCharge';
@@ -20,7 +20,7 @@ import type { BlockReason } from '@/features/sync/quotaDialogState';
 import { isApiError } from '@/features/auth/api';
 import { teamApi, isGone, isOffline, type TeamApi } from '../api';
 import { caseFromBody, parseSharedBody, specialtyOf, type SharedBody } from '../body';
-import { getCaseRow, getPhotoRow, putCaseRow, putPhotoRow } from '../cache';
+import { getCaseRow, getPhotoRow, patchCaseRow, putPhotoRow } from '../cache';
 import { exportRefFor, openBytes } from '../crypto';
 import { importTeamKey, ledCaseOf, teamKeyText } from '../keys';
 
@@ -127,6 +127,9 @@ export async function exportSharedCase(teamCaseId: string, formats: readonly Out
       { charge, countedAt: charge ? charge.chargedAt : null },
       { claims, countRule: countRuleOf(claims), pendingLocal: await pendingChargeCount(), now: now(), currentHashes: null },
     );
+    // The licence card says nothing covers it. A used-up free trial stops here, as it does in the editor's export (the charge step is not asked then, and would
+    // let it through); a used-up PLAN still asks the server below, because a renewal that was already paid for starts in that very call.
+    if (plan.kind === 'blocked' && !asksServerWhenBlocked(plan)) return { ok: false, why: 'no_allowance', reason: plan.reason };
     const ref = exportRefFor(teamCaseId);
     const oldCard = plan.kind === 'open' && !charge && !!useSession.getState().licence;
     opts.onStep?.('credit');
@@ -139,7 +142,7 @@ export async function exportSharedCase(teamCaseId: string, formats: readonly Out
     let charged = false;
     if (auth.charge) {
       // The credit is spent: remember it at once, so a failed build or a closed tab never costs a second credit.
-      await putCaseRow({ ...(row ?? { id: teamCaseId }), id: teamCaseId, exportCharge: chargeAfterExport(auth.charge.cycle, auth.charge.chargedAt, []) });
+      await patchCaseRow(teamCaseId, { exportCharge: chargeAfterExport(auth.charge.cycle, auth.charge.chargedAt, []) });
       charged = true;
     }
 
