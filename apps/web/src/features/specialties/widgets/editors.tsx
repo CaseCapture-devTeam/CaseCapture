@@ -14,8 +14,14 @@ const waiting = new Map<string, Editor>();
  * The form of a clinical tool, loaded on demand (the first time a case with that tool opens its Clinical step), so none of the
  * forms is part of the main bundle. `undefined` for an id the app does not know: the Clinical step ignores such ids.
  * Render it inside a `<Suspense>`.
+ *
+ * The component handed out for an id never changes afterwards: a form that started as the on-demand one stays that one once its code has
+ * arrived. Swapping it for the loaded form on a later render would be a different component to React, which would throw the form away and
+ * build it again (closing an open tooth picker and losing what was being typed) on the first change after a case opens.
  */
 export function widgetEditor(id: string): Editor | undefined {
+  const handedOut = waiting.get(id);
+  if (handedOut) return handedOut;
   const done = loaded.get(id);
   if (done) return done;
   const tool = toolOf(id);
