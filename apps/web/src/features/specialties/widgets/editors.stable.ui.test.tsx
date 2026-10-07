@@ -55,20 +55,20 @@ describe('widgetEditor', () => {
     expect(chart).not.toBeNull();
     expect(widgetEditor('teethPlan')).toBe(first);
 
-    // a tooth is selected: its panel is open under the chart
+    // a tooth is tapped: its pop-up opens (a sheet here: the test screen is narrow)
     await act(async () => {
-      host!.querySelector<HTMLButtonElement>('[data-fdi="16"]')!.click();
+      host!.querySelector('[data-fdi="16"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
-    const panel = host.querySelector('[data-chart-panel]');
-    expect(panel?.textContent).toContain('Tooth 16');
+    const panel = document.querySelector('[data-chart-panel]');
+    expect(panel?.closest('[role="dialog"]')?.textContent).toContain('Tooth 16');
 
-    // the first change after loading must keep the very same form on screen (not a rebuilt one), and the open panel with it
+    // the first change after loading must keep the very same form on screen (not a rebuilt one), and the open pop-up with it
     await act(async () => {
       host!.querySelector<HTMLButtonElement>('[data-poke]')!.click();
     });
     expect(host.querySelector('[data-tooth-plan]')).toBe(chart);
-    expect(host.querySelector('[data-chart-panel]')).toBe(panel);
-    expect(host.querySelector('[data-chart-panel]')?.textContent).toContain('Tooth 16');
+    expect(document.querySelector('[data-chart-panel]')).toBe(panel);
+    expect(document.querySelector('[data-chart-panel]')?.closest('[role="dialog"]')?.textContent).toContain('Tooth 16');
     expect(host.querySelector('[data-fdi="16"]')?.getAttribute('aria-pressed')).toBe('true');
   });
 });

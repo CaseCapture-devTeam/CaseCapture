@@ -1,7 +1,7 @@
 /**
- * The planned-treatment tooth chart (`teethPlan`), inside the Treatment plan step: the same two arches as the findings chart, with
- * today's findings faded underneath. Tap teeth to select them (one, several, or Whole mouth / Upper / Lower); the panel under the chart
- * then shows the treatments to plan on all of them (see teeth/ChartPanel.tsx).
+ * The planned-treatment tooth chart (`teethPlan`), inside the Treatment plan step: the same mouth seen from above as the findings chart, with
+ * today's findings faded underneath and the plan drawn on top. Tap a tooth and a pop-up opens at once with the treatments to plan (see
+ * teeth/ToothPopup.tsx); Shift / Ctrl + click, "Add more teeth", a drag, the quarter buttons and Whole mouth / Upper / Lower select several.
  *
  * Numbering and dentition are not stored here: they follow the tooth chart of the same case (or the dentist's saved numbering
  * preference when the case has none). Every change goes into the case through `commitPlanChart`, which also keeps the plan chips
@@ -18,18 +18,21 @@ import { confirmDialog } from '@/ui/overlays';
 import type { WidgetEditorProps } from './tool';
 import { pick, type Lang } from './schema';
 import { useNumberingPreference } from './ToothChart';
-import { ChartPanel, type ChartPanelProps } from './teeth/ChartPanel';
+import { type ChartPanelProps } from './teeth/ChartPanel';
 import { ToothStateControl } from '@/features/cases/editor/ToothStateControl';
 import { toothJourney } from '@/features/cases/toothJourney';
 import { useJourneyView } from '@/features/cases/useJourneyView';
 import { QuickSelect, scopeOf } from './teeth/QuickSelect';
-import { PrimsSvg, ToothGrid, ToothGridFrame, chartRows, type ToothOverlay } from './teeth/ToothGrid';
-import { useSelectionEscape, useToothSelection } from './teeth/useToothSelection';
+import { PrimsSvg } from './teeth/ToothSvg';
+import { MouthChart } from './teeth/MouthChart';
+import { ToothPopup } from './teeth/ToothPopup';
+import { useChartPopup } from './teeth/useChartPopup';
+import { mouthRows } from './teeth/mouthMap';
 import type { MarkContext } from './teeth/marks';
 import { pathOf } from './teeth/model';
 import { DENTITIONS, toothText, type Dentition } from './teeth/numbering';
 import { useToothTree } from './teeth/options.store';
-import { PLAN_SCREEN, planLegendPrims, planPrims } from './teeth/planArt';
+import { PLAN_SCREEN, planLegendPrims } from './teeth/planArt';
 import { planChartContext } from './teeth/planContext';
 import {
   clearPlanChart,
@@ -52,9 +55,6 @@ import { applyPlanChip, commitPlanChart, placePlanChip, planSuggestions, removeP
 import { SuggestionStrip } from './SuggestionStrip';
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
-
-/** The marks of the planned options on one tooth: a stable function, so a tooth only redraws when its own options change. */
-const screenPrims = (fdi: string, ids: readonly string[], marks?: MarkContext) => planPrims(fdi, ids, PLAN_SCREEN, marks);
 
 /** A small picture of one planned option for pickers and legends. */
 function PlanSwatch({ item, marks, className }: { item: string; marks?: MarkContext; className?: string }) {
@@ -80,10 +80,13 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
   const ctx = useMemo(() => planChartContext(widgets, plan, pref, ownDentition, tree), [widgets, plan, pref, ownDentition, tree]);
   const { findings, system, dentition } = ctx;
 
-  const rows = useMemo(() => chartRows(dentition), [dentition]);
-  const sel = useToothSelection(rows);
+  const rows = useMemo(() => mouthRows(dentition), [dentition]);
   const root = useRef<HTMLDivElement>(null);
-  useSelectionEscape(root, sel.selected.size > 0, sel.clear, sel.lastFdi);
+  const mapBox = useRef<HTMLDivElement>(null);
+  const ui = useChartPopup(rows, root);
+  const sel = ui.sel;
+  /** The treatment planned last in this session (not kept): the pop-up offers it as "Same as last". */
+  const [lastApplied, setLastApplied] = useState<string | null>(null);
 
   const commit = useCallback(
     (next: ToothPlanData, coalesce?: string) => {
@@ -132,7 +135,7 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
     if (!targets.length) return;
     const everyHas = targets.every((f) => plan.teeth[f]?.plan.includes(item));
     commit(applyPlanItem(plan, targets, item, !everyHas, tree));
-    sel.applied();
+    if (!everyHas) setLastApplied(item);
   };
   /** The treatments EVERY selected tooth has planned (for one tooth: its own). */
   const heldByAll = useMemo(() => {
@@ -141,20 +144,17 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
   }, [targets, plan]);
   const clearSelected = () => {
     commit(targets.reduce((acc, f) => clearPlanTooth(acc, f), plan));
-    sel.applied();
   };
   const one = targets.length === 1 ? targets[0] : null;
   const editNote = (text: string) => {
     if (!one) return;
     commit(setPlanNote(plan, one, text), 'note');
-    sel.applied();
   };
 
   const summary = useMemo(() => summarizePlan(plan, tree), [plan, tree]);
   const anyData = summary.length > 0;
   const planMarks = useMemo<MarkContext>(() => ({ tree, labels: plan.labels }), [tree, plan.labels]);
   const findingMarks = useMemo<MarkContext>(() => ({ tree, labels: findings?.labels }), [tree, findings?.labels]);
-  const overlayOf = useCallback((fdi: string): ToothOverlay | undefined => ({ ids: plan.teeth[fdi]?.plan ?? [], prims: screenPrims, marks: planMarks }), [plan, planMarks]);
   const { main: mainItems, more: moreItems } = useMemo(() => planItemsFor(specialty, tree), [specialty, tree]);
 
   // Teeth of the findings chart marked "Extraction planned" (any kind) that are not planned as extractions yet.
@@ -163,7 +163,7 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
   const clearAll = async () => {
     const ok = await confirmDialog({ title: t('toothPlan.clearConfirmTitle'), body: t('toothPlan.clearConfirmBody'), confirmLabel: t('toothPlan.clearChart'), danger: true });
     if (ok) {
-      sel.clear();
+      ui.clear();
       commit(clearPlanChart(plan));
     }
   };
@@ -189,84 +189,107 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
     [tree, plan.labels, mainItems, moreItems, planMarks, t],
   );
 
+  const lastOption = lastApplied ? { id: lastApplied, label: pick(planPathOf(tree, plan.labels, lastApplied), lang) } : undefined;
+
   return (
-    <div ref={root} className="flex flex-col gap-4" data-tooth-plan>
-      {/* controls */}
-      <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
-        {!hasFindingsChart && (
-          <div className="flex flex-col gap-1">
-            <span className="text-[12.5px] font-semibold text-ink-3">{t('toothPlan.dentition')}</span>
-            <Segmented size="sm" value={dentition} onChange={setOwnDentition} options={DENTITIONS.map((d) => ({ value: d, label: t(`toothPlan.dentitions.${d}`) }))} />
+    <div
+      ref={root}
+      className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,484px)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-8 lg:gap-y-4"
+      data-tooth-plan
+    >
+      {/* controls (the end column from `lg` on) */}
+      <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1">
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
+          {!hasFindingsChart && (
+            <div className="flex flex-col gap-1">
+              <span className="text-[12.5px] font-semibold text-ink-3">{t('toothPlan.dentition')}</span>
+              <Segmented size="sm" value={dentition} onChange={setOwnDentition} options={DENTITIONS.map((d) => ({ value: d, label: t(`toothPlan.dentitions.${d}`) }))} />
+            </div>
+          )}
+          <QuickSelect rows={rows} selected={sel.selected} onSelect={ui.select} onClear={ui.clear} />
+        </div>
+        {toCopy.length > 0 && (
+          <div>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Copy className="size-4" />}
+              data-copy-extraction
+              onClick={() => {
+                // each tooth gets the plan option of its finding: the same branch when the plan tree has it, else the root
+                commit(
+                  toCopy.reduce((acc, f) => {
+                    const ids = (findings?.teeth[f]?.status ?? []).filter((x) => rootOf(x) === rootOf(FINDING_TO_PLAN.extraction!));
+                    return ids.reduce((a, id) => applyPlanItem(a, [f], planIdForFinding(id, tree) ?? FINDING_TO_PLAN.extraction!, true, tree), acc);
+                  }, plan),
+                );
+              }}
+            >
+              {t('toothPlan.copyExtraction', { teeth: toCopy.map((f) => toothText(f, system)).join(', ') })}
+            </Button>
           </div>
         )}
-        <QuickSelect rows={rows} selected={sel.selected} onSelect={sel.replace} onClear={sel.clear} className="ms-auto" />
       </div>
 
-      {toCopy.length > 0 && (
-        <div>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Copy className="size-4" />}
-            data-copy-extraction
-            onClick={() => {
-              // each tooth gets the plan option of its finding: the same branch when the plan tree has it, else the root
-              commit(
-                toCopy.reduce((acc, f) => {
-                  const ids = (findings?.teeth[f]?.status ?? []).filter((x) => rootOf(x) === rootOf(FINDING_TO_PLAN.extraction!));
-                  return ids.reduce((a, id) => applyPlanItem(a, [f], planIdForFinding(id, tree) ?? FINDING_TO_PLAN.extraction!, true, tree), acc);
-                }, plan),
-              );
-            }}
-          >
-            {t('toothPlan.copyExtraction', { teeth: toCopy.map((f) => toothText(f, system)).join(', ') })}
-          </Button>
-        </div>
-      )}
-
-      {/* chart */}
-      <ToothGridFrame>
-        <ToothGrid
+      {/* the map: the mouth seen from above (the pop-up opens next to it) */}
+      <div ref={mapBox} className="mx-auto w-full max-w-[508px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:mx-0" data-tooth-chart>
+        <MouthChart
           dentition={dentition}
           system={system}
           statusOf={(f) => findings?.teeth[f]?.status ?? []}
           marks={findingMarks}
           faded
-          overlayOf={overlayOf}
+          planOf={(f) => plan.teeth[f]?.plan ?? []}
+          planMarks={planMarks}
           badgeOf={badgeOf}
           selected={sel.selected}
-          pressable
           label={toothLabel}
-          onPick={(fdi, _el, mods) => sel.tap(fdi, mods?.shift)}
+          onPick={ui.onPick}
           onExtend={sel.extend}
+          onRange={ui.onRange}
+          quadrants={{ onSelect: ui.select }}
           groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
         />
-      </ToothGridFrame>
+      </div>
 
-      {/* the panel under the chart: the story of one tooth, and the treatments to plan on the selected teeth */}
-      <ChartPanel
-        kind="plan"
-        teeth={targets}
-        scope={scope}
+      {/* the pop-up: the story of one tooth, and the treatments to plan on the selected teeth */}
+      <ToothPopup
+        panel={{
+          kind: 'plan',
+          teeth: targets,
+          lang,
+          tree,
+          picker: pickerSpec,
+          last: lastOption,
+          held: heldByAll,
+          onToggle: applyToSelected,
+          note: one ? { value: plan.teeth[one]?.note ?? '', max: PLAN_NOTE_MAX, onChange: editNote } : undefined,
+          canClear: targets.some((f) => !!plan.teeth[f]),
+          onClear: clearSelected,
+          stateExtra: stateExtra ?? finishedControl,
+        }}
         system={system}
-        lang={lang}
-        tree={tree}
-        picker={pickerSpec}
-        held={heldByAll}
-        onToggle={applyToSelected}
-        note={one ? { value: plan.teeth[one]?.note ?? '', max: PLAN_NOTE_MAX, onChange: editNote } : undefined}
-        canClear={targets.some((f) => !!plan.teeth[f])}
-        onClear={clearSelected}
-        stateExtra={stateExtra ?? finishedControl}
+        scope={scope}
+        rows={rows}
+        open={ui.open}
+        adding={ui.adding}
+        keyboard={ui.keyboard}
+        phone={ui.phone}
+        anchor={mapBox}
+        onClose={ui.close}
+        onGo={ui.go}
+        onAddMore={ui.startAdding}
+        onDoneAdding={ui.doneAdding}
+        returnFocus={ui.focusTooth}
       />
 
       {/* legend and summary */}
       {(summary.length > 0 || fadedShown) && (
-        <div className={cx('grid gap-4', summary.length > 0 && 'lg:grid-cols-[1fr_1fr]')}>
+        <div className={cx('grid gap-4 lg:col-start-2 lg:row-start-2 lg:grid-cols-1', summary.length > 0 && 'sm:grid-cols-2')}>
           <div>
             <h4 className="mb-2 text-[13px] font-bold text-ink-2">{t('toothPlan.legend')}</h4>
             {summary.length ? (
-              <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3" data-plan-legend>
+              <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5" data-plan-legend>
                 {summary.map((s) => (
                   <li key={s.item} className="flex items-center gap-2 text-[12.5px] text-ink-2">
                     <PlanSwatch item={s.item} marks={planMarks} className="h-9 w-[22px] shrink-0" />
@@ -304,6 +327,7 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
 
       {/* plan chips: "Extraction: 18, 28" → the matching plan row */}
       {suggested.length > 0 && (
+        <div className="lg:col-start-2 lg:row-start-3">
         <SuggestionStrip
           suggested={suggested}
           dismissed={plan._dismissed}
@@ -313,6 +337,7 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
           apply={apply}
           remove={removePlanChip}
         />
+        </div>
       )}
     </div>
   );
