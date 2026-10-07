@@ -8,14 +8,14 @@ import { Button, Card, EmptyState } from '@/ui/primitives';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { useNewCase, createCase } from '@/features/cases/newCase';
-import { CaseCard } from '@/features/cases/CaseCard';
+import { CaseCard, type CaseActions } from '@/features/cases/CaseCard';
 import { useJourneyView } from '@/features/cases/useJourneyView';
 import { CaseCardSkeleton } from '@/features/cases/CaseCardSkeleton';
 import { useCaseActions } from '@/features/cases/useCaseActions';
 import { getSpecialty, useSettings } from '@/app/stores';
 import { useRelativeTime } from '@/lib/hooks';
 import { VerifyBanner } from '@/features/auth/VerifyBanner';
-import { useAppConfig } from '@/features/appconfig/store';
+import { useAppConfig, useGlobalFeatures } from '@/features/appconfig/store';
 import { toast } from '@/ui/overlays';
 import { CasesHero } from '@/features/hero/CasesHero';
 import { workFromCases } from '@/features/hero/heroWork';
@@ -35,9 +35,14 @@ import { WelcomeBackCard, WelcomeBackSkeleton } from './WelcomeBackCard';
 import { placeholderCount, welcomeBackCollapsed } from './welcomeBack';
 import { useWelcomeBack } from './useWelcomeBack';
 import { dotted } from '@/lib/text';
+import { SharedCard } from '@/features/team/SharedWithMe';
+import { useSharedList } from '@/features/team/useTeam';
+import { homeShared, mergeRecent, type RecentItem } from './recentMix';
 
 const CHECKLIST_DISMISSED_KEY = 'engage.checklist.dismissed';
 const SUMMARY_SEEN_KEY = 'engage.summary.seen';
+/** How many cards the "Recent" grid shows. */
+const RECENT_LIMIT = 8;
 
 export function Dashboard() {
   const { t, i18n } = useTranslation();
@@ -88,6 +93,12 @@ export function Dashboard() {
   );
 
   const cases = useMemo(() => data?.cases ?? [], [data]);
+
+  // Cases colleagues invited the dentist to (team switch on). While the list is loading, or when it could not be loaded, Home simply shows the dentist's own cases.
+  const teamsOn = useGlobalFeatures().teams;
+  const sharedList = useSharedList(teamsOn);
+  const shared = useMemo(() => (teamsOn && sharedList.state.kind === 'ready' ? homeShared(sharedList.state.data) : []), [teamsOn, sharedList.state]);
+  const recent = useMemo(() => mergeRecent(cases, shared, RECENT_LIMIT), [cases, shared]);
   // A brand-new dentist (no cases, never seen it) is taken to the "How it works" story once.
   useFirstRunStory(data ? data.cases.length : null);
   // What to say on a device with no cases, or while cases are coming in from Google Drive. A dentist who has cases elsewhere never gets the first-case card.
@@ -178,7 +189,7 @@ export function Dashboard() {
           <WelcomeBackCard state="bringing" casesElsewhere={welcome.input.casesElsewhere} onNewCase={showNew} />
           {/* The cases that have arrived, then a grey card for each one still to come (what is left, at most 8): the page fills in without moving. */}
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-bringing-grid>
-            {cases.slice(0, 8).map((c) => (
+            {cases.slice(0, RECENT_LIMIT).map((c) => (
               <CaseCard key={c.id} c={c} actions={actions} />
             ))}
             {Array.from({ length: placeholderCount(restore) }, (_, k) => (
@@ -191,6 +202,8 @@ export function Dashboard() {
           {welcome.state !== 'none' && <WelcomeBackCard state={welcome.state} casesElsewhere={welcome.input.casesElsewhere} onNewCase={showNew} />}
           {/* A truly new dentist keeps the first-case card; so does one who chose "Not now" on the connect card (the quiet line sits above it). */}
           {(welcome.state === 'none' || (welcome.state === 'connect' && welcomeBackCollapsed(offer))) && <FirstCaseCard onNewCase={showNew} />}
+          {/* No case of their own yet, but colleagues shared some with them: those are what is recent. */}
+          {recent.length > 0 && <RecentSection items={recent} actions={actions} />}
         </>
       ) : (
         <>
@@ -253,21 +266,7 @@ export function Dashboard() {
             </div>
           </section>
 
-          {/* Recent */}
-          <section className="mt-9">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[15px] font-bold text-ink">{t('dashboard.recent')}</h2>
-              <Link to="/cases" className="inline-flex min-h-11 items-center gap-1 text-[13.5px] font-semibold text-accent-text hover:underline">
-                <FolderOpen className="size-4" />
-                {t('dashboard.viewAll')}
-              </Link>
-            </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {cases.slice(0, 8).map((c) => (
-                <CaseCard key={c.id} c={c} actions={actions} />
-              ))}
-            </div>
-          </section>
+          <RecentSection items={recent} actions={actions} />
         </>
       )}
 
@@ -278,6 +277,29 @@ export function Dashboard() {
     </div>
   );
 }
+
+/** "Recent": the dentist's own cases and the ones shared with them, newest activity first. A shared case is the same card as in "Shared with me", with a "Shared with you" chip; it is one link to the shared case. */
+function RecentSection({ items, actions }: { items: RecentItem[]; actions: CaseActions }) {
+  const { t } = useTranslation();
+  return (
+    <section className="mt-9" data-recent>
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-[15px] font-bold text-ink">{t('dashboard.recent')}</h2>
+        <Link to="/cases" className="inline-flex min-h-11 items-center gap-1 text-[13.5px] font-semibold text-accent-text hover:underline">
+          <FolderOpen className="size-4" />
+          {t('dashboard.viewAll')}
+        </Link>
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {items.map((it) =>
+          it.kind === 'own' ? <CaseCard key={it.c.id} c={it.c} actions={actions} /> : <SharedCard key={`shared-${it.s.id}`} s={it.s} onStopped={noop} onHome />,
+        )}
+      </div>
+    </section>
+  );
+}
+
+const noop = () => undefined;
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
