@@ -107,3 +107,49 @@ export async function seedEntries(ctx: TestContext, caseId: string, authorId: st
   }
   await ctx.db.run(sql`update team_cases set entry_count = (select count(*) from team_entries where team_case_id = ${caseId}) where id = ${caseId}`);
 }
+
+// ---------------------------------------------------------------- device locks
+
+/** A 12-character device id. */
+export const deviceId = (): string => randomBytes(9).toString('base64url');
+/** An opaque stand-in for an RSA-2048 SPKI public key: 294 bytes, which is exactly the 392 base64url characters of the real thing. */
+export const pubKey = (): string => randomBytes(294).toString('base64url');
+/** An opaque stand-in for a box: 256 bytes, exactly 342 base64url characters. */
+export const boxOf = (): string => randomBytes(256).toString('base64url');
+
+export interface TestDevice {
+  deviceId: string;
+  publicKey: string;
+}
+
+/** `PUT /v1/me/team-device` for `user`; returns the response. */
+export const putDevice = (ctx: TestContext, user: TestUser, device: Partial<TestDevice> = {}): Promise<Response> =>
+  call(ctx, user.token, 'PUT', '/v1/me/team-device', { deviceId: device.deviceId ?? deviceId(), publicKey: device.publicKey ?? pubKey() });
+
+/** Register a new device of `user` (must succeed) and return it. */
+export async function registerDevice(ctx: TestContext, user: TestUser, device: Partial<TestDevice> = {}): Promise<TestDevice> {
+  const d = { deviceId: device.deviceId ?? deviceId(), publicKey: device.publicKey ?? pubKey() };
+  const res = await putDevice(ctx, user, d);
+  if (res.status !== 200) throw new Error(`device failed: ${res.status} ${await res.text()}`);
+  return d;
+}
+
+export const asDevice = (d: TestDevice | string): Record<string, string> => ({ 'X-Team-Device': typeof d === 'string' ? d : d.deviceId });
+
+/** `POST /v1/team-cases/:id/members` by the lead. */
+export const addByName = (
+  ctx: TestContext,
+  c: SharedCase,
+  user: TestUser,
+  opts: { role?: 'contributor' | 'viewer'; stageGrant?: string; boxes?: { userId: string; deviceId: string; box: string }[]; by?: TestUser } = {},
+): Promise<Response> =>
+  call(ctx, (opts.by ?? c.lead).token, 'POST', `/v1/team-cases/${c.id}/members`, {
+    userId: user.id,
+    role: opts.role ?? 'contributor',
+    ...(opts.stageGrant ? { stageGrant: opts.stageGrant } : {}),
+    boxes: opts.boxes ?? [],
+  });
+
+/** `PUT /v1/team-cases/:id/boxes`. */
+export const putBoxes = (ctx: TestContext, by: TestUser, caseId: string, boxes: { userId: string; deviceId: string; box: string }[]): Promise<Response> =>
+  call(ctx, by.token, 'PUT', `/v1/team-cases/${caseId}/boxes`, { boxes });

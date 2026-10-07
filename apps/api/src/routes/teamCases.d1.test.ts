@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { D1Meter } from '../db/d1.js';
 import { createTestContext } from '../test/helpers.js';
 import { api, json, makeUser } from '../test/adminHelpers.js';
-import { DAY, accept, appendEntry, call, ct, ctBytes, entryId, invite, makeLead, payFor, startCase, uploadBlob } from '../test/teamHelpers.js';
+import { DAY, accept, addByName, appendEntry, asDevice, boxOf, call, ct, ctBytes, deviceId, entryId, invite, makeLead, payFor, pubKey, putBoxes, putDevice, registerDevice, startCase, uploadBlob } from '../test/teamHelpers.js';
 
 /**
  * Cloudflare's free plan allows about 50 D1 calls per request (a whole `batch` counts as ONE). Every team-case route is pinned here through a fake D1
@@ -149,6 +149,58 @@ describe('what the team-case endpoints cost, in Cloudflare D1 calls', () => {
     expect(await counted(() => call(ctx, c.lead.token, 'DELETE', `/v1/team-cases/${c.id}/members/${a.id}`))).toEqual({ calls: 1, status: 200 });
     expect(await counted(() => call(ctx, b.token, 'DELETE', `/v1/team-cases/${c.id}/members/me`))).toEqual({ calls: 1, status: 200 });
     expect(await counted(() => call(ctx, b.token, 'DELETE', `/v1/team-cases/${c.id}/members/${a.id}`))).toEqual({ calls: 1, status: 404 });
+  });
+
+  it('device locks: register, forget and look up devices, add a colleague, store boxes: 1 call each, refusals included', async () => {
+    const ctx = await ctxD1();
+    const c = await startCase(ctx);
+    const colleague = await makeUser(ctx, 'user');
+    const stranger = await makeUser(ctx, 'user');
+    const staff = await makeUser(ctx, 'owner');
+    const leadDev = deviceId();
+    const dev = { deviceId: deviceId(), publicKey: pubKey() };
+    const put = (user: { token: string }, body: unknown) => call(ctx, user.token, 'PUT', '/v1/me/team-device', body);
+    // devices
+    expect(await counted(() => put(c.lead, { deviceId: leadDev, publicKey: pubKey() }))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => put(colleague, dev))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => put(colleague, dev))).toEqual({ calls: 1, status: 200 }); // again
+    expect(await counted(() => put(colleague, { deviceId: dev.deviceId, publicKey: pubKey() }))).toEqual({ calls: 1, status: 200 }); // a new key for the same device
+    expect(await counted(() => put(colleague, { deviceId: 'short', publicKey: pubKey() }))).toEqual({ calls: 0, status: 422 });
+    expect(await counted(() => call(ctx, null, 'PUT', '/v1/me/team-device', dev))).toEqual({ calls: 0, status: 401 });
+    for (let i = 0; i < 8; i++) await registerDevice(ctx, stranger);
+    expect(await counted(() => putDevice(ctx, stranger))).toEqual({ calls: 1, status: 200 }); // the ninth, which replaces the stalest
+    expect(await counted(() => call(ctx, c.lead.token, 'GET', `/v1/dentists/${colleague.id}/team-devices`))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => call(ctx, c.lead.token, 'GET', `/v1/dentists/${staff.id}/team-devices`))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => call(ctx, c.lead.token, 'GET', '/v1/dentists/not-a-uuid/team-devices'))).toEqual({ calls: 0, status: 200 });
+    // add a colleague by name
+    const box = { userId: colleague.id, deviceId: dev.deviceId, box: boxOf() };
+    expect(await counted(() => addByName(ctx, c, colleague, { boxes: [box] }))).toEqual({ calls: 1, status: 201 });
+    expect(await counted(() => addByName(ctx, c, colleague))).toEqual({ calls: 1, status: 409 });
+    expect(await counted(() => addByName(ctx, c, staff))).toEqual({ calls: 1, status: 422 });
+    expect(await counted(() => addByName(ctx, c, stranger, { by: colleague }))).toEqual({ calls: 1, status: 404 });
+    expect(await counted(() => call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/members`, { userId: 'nope', role: 'viewer', boxes: [] }))).toEqual({ calls: 0, status: 422 });
+    // boxes
+    expect(await counted(() => putBoxes(ctx, c.lead, c.id, [{ ...box, box: boxOf() }]))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => putBoxes(ctx, colleague, c.id, [{ ...box, box: boxOf() }]))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => putBoxes(ctx, colleague, c.id, [{ userId: c.lead.id, deviceId: leadDev, box: boxOf() }]))).toEqual({ calls: 1, status: 403 });
+    expect(await counted(() => putBoxes(ctx, stranger, c.id, [box]))).toEqual({ calls: 1, status: 404 });
+    expect(await counted(() => call(ctx, c.lead.token, 'PUT', `/v1/team-cases/${c.id}/boxes`, { boxes: [] }))).toEqual({ calls: 0, status: 422 });
+    // the list and the open answer with a device are still one call each (the list also refreshes the device's seen_at)
+    ctx.advance(2 * DAY);
+    expect(await counted(() => call(ctx, colleague.token, 'GET', '/v1/team-cases', undefined, asDevice(dev)))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => call(ctx, colleague.token, 'GET', `/v1/team-cases/${c.id}`, undefined, asDevice(dev)))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => call(ctx, c.lead.token, 'GET', `/v1/team-cases/${c.id}`, undefined, asDevice(leadDev)))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => call(ctx, stranger.token, 'GET', `/v1/team-cases/${c.id}`, undefined, asDevice(dev)))).toEqual({ calls: 1, status: 404 });
+    // removing, leaving and forgetting a device
+    expect(await counted(() => call(ctx, c.lead.token, 'DELETE', `/v1/team-cases/${c.id}/members/${colleague.id}`))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => addByName(ctx, c, colleague, { boxes: [box] }))).toEqual({ calls: 1, status: 201 }); // a removed member comes back
+    expect(await counted(() => call(ctx, colleague.token, 'DELETE', `/v1/team-cases/${c.id}/members/me`))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => call(ctx, colleague.token, 'DELETE', `/v1/me/team-device/${dev.deviceId}`))).toEqual({ calls: 1, status: 204 });
+    expect(await counted(() => call(ctx, colleague.token, 'DELETE', `/v1/me/team-device/${dev.deviceId}`))).toEqual({ calls: 1, status: 204 });
+    expect(await counted(() => call(ctx, colleague.token, 'DELETE', '/v1/me/team-device/bad'))).toEqual({ calls: 0, status: 422 });
+    // the list that purges the lead's expired case is still one call for a request that carries a device
+    ctx.advance(181 * DAY);
+    expect(await counted(() => call(ctx, c.lead.token, 'GET', '/v1/team-cases', undefined, asDevice(leadDev)))).toEqual({ calls: 2, status: 200 });
   });
 
   it('the pulse is still 1 call with team cases (as lead and as member), and its team fingerprint moves with every kind of change', async () => {

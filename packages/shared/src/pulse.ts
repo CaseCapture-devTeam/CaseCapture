@@ -31,7 +31,7 @@ export const pulseResponseSchema = z.object({
   licence: fingerprint,
   /** Changes when a notification arrives or one is read. */
   bell: fingerprint,
-  /** Changes when a team case the account leads or belongs to changes (count : latest change : revisions + entries). Missing on an older server. */
+  /** Changes when a team case the account leads or belongs to changes (count : latest change : revisions + entries : device boxes). Missing on an older server. */
   team: fingerprint.optional(),
   /** The same three facts as GET /v1/support/summary. */
   support: z.object({ unread: count, enabled: z.boolean(), whatsapp: z.string().nullable() }),

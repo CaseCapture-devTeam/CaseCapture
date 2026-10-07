@@ -58,10 +58,12 @@ const bellQuery = (userId: string) =>
 
 /**
  * `team`: the team cases the account leads or actively belongs to (alive ones): how many, the latest change and a sum of revisions and entry counts. A new
- * entry, a publish, a join, a removal or a role change moves it; a case that expires or is stopped drops out of it. Ids, counts and times only.
+ * entry, a publish, a join, a removal or a role change moves it; a case that expires or is stopped drops out of it. The last part is the account's own device
+ * boxes (how many, and the newest one's time; absent while there are none): a box stored for, or taken from, one of its devices moves it. Ids, counts and times only.
  */
 const teamQuery = (userId: string, now: number) =>
-  sql`select count(*) || ':' || coalesce(max(c.changed_at), 0) || ':' || coalesce(sum(c.body_rev + c.entry_count), 0) as fp from team_cases c
+  sql`select count(*) || ':' || coalesce(max(c.changed_at), 0) || ':' || coalesce(sum(c.body_rev + c.entry_count), 0)
+    || coalesce((select ':' || b.n || '.' || b.newest from (select count(*) as n, max(kb.created_at) as newest from team_key_boxes kb where kb.user_id = ${userId}) b where b.n > 0), '') as fp from team_cases c
     where c.active_at > ${now - TEAM_CASE_DAYS * 86_400_000}
       and (c.lead_id = ${userId} or exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${userId} and tm.removed_at is null))`;
 

@@ -5,9 +5,11 @@ import {
   TEAM_BLOBS_MAX_BYTES,
   TEAM_BLOB_MAX_BYTES,
   TEAM_BODY_MAX_BYTES,
+  TEAM_BOXES_PER_CALL_MAX,
   TEAM_CASES_LIVE_MAX,
   TEAM_CASE_DAYS,
   TEAM_CONTRIBUTOR_BLOBS_PER_DAY,
+  TEAM_DEVICES_MAX,
   TEAM_ENTRIES_MAX,
   TEAM_ENTRIES_PAGE,
   TEAM_ENTRIES_PER_DAY,
@@ -20,16 +22,21 @@ import {
   teamCaseEndsAt,
   teamInviteEndsAt,
   type AcceptTeamInviteResponse,
+  type AddTeamMemberBody,
   type AppendTeamEntryBody,
   type CreateTeamCaseBody,
   type OpenTeamCaseResponse,
   type PublicTeamInviteResponse,
+  type PutTeamDeviceBody,
   type TeamBlobDto,
+  type TeamBoxIn,
   type TeamCaseDto,
+  type TeamDevicePublic,
   type TeamEntryDto,
   type TeamInviteDto,
   type TeamMemberDto,
   type TeamMemberRole,
+  type TeamNeedsBox,
   type TeamRole,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
@@ -120,12 +127,14 @@ async function runBatch(db: Db, items: BatchItem<'sqlite'>[]): Promise<unknown[]
 
 const CASE_FROM = sql.raw('team_cases c join users lu on lu.id = c.lead_id');
 
-function caseColumns(me: string): SQL {
+/** `device`: the caller's device (the `X-Team-Device` header), so the case can carry the box locked for it; null = none asked. */
+function caseColumns(me: string, device: string | null = null): SQL {
+  const box = device === null ? sql`null` : sql`(select kb.box from team_key_boxes kb where kb.team_case_id = c.id and kb.user_id = ${me} and kb.device_id = ${device})`;
   return sql`c.id as id, c.lead_id as lead_id, lu.name as lead_name, lu.main_specialty as lead_specialty, ${roleSql('c', me)} as my_role, c.allow_export as allow_export,
     c.body_rev as body_rev, c.body_size as body_size, c.entry_count as entry_count,
     (select count(*) from team_members tm where tm.team_case_id = c.id and tm.removed_at is null) as member_count,
     c.created_at as created_at, c.active_at as active_at, c.changed_at as changed_at,
-    (select coalesce(max(te.seq), 0) from team_entries te where te.team_case_id = c.id) as last_seq`;
+    (select coalesce(max(te.seq), 0) from team_entries te where te.team_case_id = c.id) as last_seq, ${box} as box`;
 }
 
 export function toTeamCaseDto(r: Row): TeamCaseDto {
@@ -145,6 +154,7 @@ export function toTeamCaseDto(r: Row): TeamCaseDto {
     changedAt: num(r.changed_at),
     endsAt: teamCaseEndsAt(activeAt),
     lastSeq: num(r.last_seq),
+    ...(textOrNull(r.box) === null ? {} : { box: String(r.box) }),
   };
 }
 
@@ -208,16 +218,19 @@ export async function purgeExpiredTeamCases(deps: TeamCaseDeps, now: number, lim
 /**
  * The cases I lead and the cases I actively belong to (alive ones). ONE batch: my own expired cases are purged in the same call (their keys are queued
  * first), and a last select tells whether any key waits in the trash so the route can drain a few (that is the only second call a route may make).
+ * With `device`, every case carries the box locked for that device (when there is one) and the device's `seen_at` is refreshed in the same batch.
  */
-export async function listTeamCases(db: Db, me: string, now: number): Promise<{ led: TeamCaseDto[]; joined: TeamCaseDto[]; hasTrash: boolean }> {
+export async function listTeamCases(db: Db, me: string, now: number, device: string | null = null): Promise<{ led: TeamCaseDto[]; joined: TeamCaseDto[]; hasTrash: boolean }> {
   const mineExpired = sql`c.lead_id = ${me} and c.active_at <= ${deadLine(now)}`;
   const raw = await runBatch(db, [
-    db.all(sql`select ${caseColumns(me)} from ${CASE_FROM} where c.lead_id = ${me} and ${aliveSql('c', now)} order by c.changed_at desc, c.id`),
-    db.all(sql`select ${caseColumns(me)} from ${CASE_FROM}
+    db.all(sql`select ${caseColumns(me, device)} from ${CASE_FROM} where c.lead_id = ${me} and ${aliveSql('c', now)} order by c.changed_at desc, c.id`),
+    db.all(sql`select ${caseColumns(me, device)} from ${CASE_FROM}
       where ${aliveSql('c', now)} and c.lead_id <> ${me} and ${activeMemberSql('c', me)} order by c.changed_at desc, c.id`),
     queueCaseKeysStmt(db, mineExpired, now),
     db.run(sql`delete from team_cases where lead_id = ${me} and active_at <= ${deadLine(now)}`),
     db.all(sql`select exists (select 1 from team_trash) as has_trash`),
+    // The asking device is in use: its `seen_at` moves (at most once a day), so an old, unused device is the one that gives way to a ninth.
+    ...(device === null ? [] : [db.run(sql`update team_devices set seen_at = ${now} where user_id = ${me} and device_id = ${device} and seen_at < ${now - DAY_MS}`)]),
   ]);
   return {
     led: rowsOfBatchEntry(raw[0]).map(toTeamCaseDto),
@@ -279,13 +292,32 @@ export async function createTeamCase(deps: TeamCaseDeps, me: string, body: Creat
 
 // ---------------------------------------------------------------- 3. open
 
-/** The case, the roster, the entries after `after` (one page), and for the lead the blobs and invites. ONE batch of selects. */
-export async function openTeamCase(db: Db, me: string, id: string, after: number, now: number): Promise<OpenTeamCaseResponse> {
+/**
+ * The case, the roster, the entries after `after` (one page), and for the lead the blobs and invites. ONE batch of selects.
+ * With `device` (the caller's `X-Team-Device`): the case carries the box locked for it, and `needsBoxes` lists the devices that still have no box and that the
+ * caller may fill (the lead: every device of every active member and their own other devices; a member: their own other devices; never the asking device),
+ * the ones waiting longest first. Every roster entry says `keyReady`: at least one of that person's devices has a box.
+ */
+export async function openTeamCase(db: Db, me: string, id: string, after: number, now: number, device: string | null = null): Promise<OpenTeamCaseResponse> {
   const access = accessExistsSql(id, me, now);
   const lead = leadAliveSql(id, me, now);
+  const needsBoxes =
+    device === null
+      ? []
+      : [
+          db.all(sql`select d.user_id as user_id, d.device_id as device_id, d.public_key as public_key
+            from team_cases c
+            join team_devices d on d.user_id in (select ${me} union all select tm.user_id from team_members tm where tm.team_case_id = c.id and tm.removed_at is null and c.lead_id = ${me})
+            left join team_members mj on mj.team_case_id = c.id and mj.user_id = d.user_id
+            where c.id = ${id} and ${accessSql('c', me, now)} and not (d.user_id = ${me} and d.device_id = ${device})
+              and not exists (select 1 from team_key_boxes kb where kb.team_case_id = c.id and kb.user_id = d.user_id and kb.device_id = d.device_id)
+            order by max(d.created_at, coalesce(mj.joined_at, c.created_at)), d.user_id, d.device_id limit ${TEAM_BOXES_PER_CALL_MAX}`),
+        ];
   const raw = await runBatch(db, [
-    db.all(sql`select ${caseColumns(me)} from ${CASE_FROM} where c.id = ${id} and ${accessSql('c', me, now)}`),
-    db.all(sql`select tm.user_id as user_id, u.name as name, u.main_specialty as specialty, tm.role as role, tm.stage_grant as stage_grant, tm.joined_at as joined_at, tm.removed_at as removed_at
+    db.all(sql`select ${caseColumns(me, device)}, exists (select 1 from team_key_boxes kb where kb.team_case_id = c.id and kb.user_id = c.lead_id) as lead_key_ready
+      from ${CASE_FROM} where c.id = ${id} and ${accessSql('c', me, now)}`),
+    db.all(sql`select tm.user_id as user_id, u.name as name, u.main_specialty as specialty, tm.role as role, tm.stage_grant as stage_grant, tm.joined_at as joined_at, tm.removed_at as removed_at,
+        exists (select 1 from team_key_boxes kb where kb.team_case_id = tm.team_case_id and kb.user_id = tm.user_id) as key_ready
       from team_members tm join users u on u.id = tm.user_id where tm.team_case_id = ${id} and ${access} order by tm.joined_at, tm.user_id`),
     db.all(sql`select te.seq as seq, te.id as id, te.author_id as author_id, te.kind as kind, te.data as data, te.created_at as created_at
       from team_entries te where te.team_case_id = ${id} and te.seq > ${after} and ${access} order by te.seq limit ${TEAM_ENTRIES_PAGE + 1}`),
@@ -293,12 +325,13 @@ export async function openTeamCase(db: Db, me: string, id: string, after: number
       from team_blobs tb where tb.team_case_id = ${id} and ${lead} order by tb.created_at, tb.id limit ${TEAM_BLOBS_MAX}`),
     db.all(sql`select ti.id as id, ti.role as role, ti.stage_grant as stage_grant, ti.for_user_id as for_user_id, ti.uses as uses, ti.max_uses as max_uses, ti.created_at as created_at, ti.expires_at as expires_at, ti.revoked_at as revoked_at
       from team_invites ti where ti.team_case_id = ${id} and ${lead} order by ti.created_at desc, ti.id limit 100`),
+    ...needsBoxes,
   ]);
   const caseRow = rowsOfBatchEntry(raw[0])[0];
   if (!caseRow) throw gone();
   const dto = toTeamCaseDto(caseRow);
   const members: TeamMemberDto[] = [
-    { userId: dto.leadId, name: dto.leadName, specialty: textOrNull(caseRow.lead_specialty), role: 'lead', stageGrant: null, joinedAt: dto.createdAt, removedAt: null },
+    { userId: dto.leadId, name: dto.leadName, specialty: textOrNull(caseRow.lead_specialty), role: 'lead', stageGrant: null, joinedAt: dto.createdAt, removedAt: null, keyReady: num(caseRow.lead_key_ready) === 1 },
     ...rowsOfBatchEntry(raw[1]).map((r) => ({
       userId: String(r.user_id),
       name: String(r.name),
@@ -307,6 +340,7 @@ export async function openTeamCase(db: Db, me: string, id: string, after: number
       stageGrant: textOrNull(r.stage_grant),
       joinedAt: num(r.joined_at),
       removedAt: orNull(r.removed_at),
+      keyReady: num(r.key_ready) === 1,
     })),
   ];
   const entryRows = rowsOfBatchEntry(raw[2]);
@@ -323,6 +357,7 @@ export async function openTeamCase(db: Db, me: string, id: string, after: number
     result.blobs = rowsOfBatchEntry(raw[3]).map((r): TeamBlobDto => ({ id: String(r.id), size: num(r.size), addedBy: textOrNull(r.added_by), createdAt: num(r.created_at) }));
     result.invites = rowsOfBatchEntry(raw[4]).map((r): TeamInviteDto => toInviteDto(r));
   }
+  if (device !== null) result.needsBoxes = rowsOfBatchEntry(raw[5]).map((r): TeamNeedsBox => ({ userId: String(r.user_id), deviceId: String(r.device_id), publicKey: String(r.public_key) }));
   return result;
 }
 
@@ -723,11 +758,152 @@ export async function removeTeamMember(db: Db, me: string, id: string, target: s
         and exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${target} and tm.removed_at is null)`),
     db.run(sql`update team_members set removed_at = ${now}
       where team_case_id = ${id} and user_id = ${target} and removed_at is null and ${authorised} and ${activeUserSql(me)}`),
+    // The removed person's boxes go with them (a box is the key locked for one of their devices). Only a person who has a removed member row can lose boxes here,
+    // so the lead's own boxes can never be hit; a removal that is repeated has nothing left to delete.
+    db.run(sql`delete from team_key_boxes where team_case_id = ${id} and user_id = ${target} and ${authorised} and ${activeUserSql(me)}
+      and exists (select 1 from team_members tm where tm.team_case_id = ${id} and tm.user_id = ${target} and tm.removed_at is not null)`),
     db.run(sql`update team_cases set changed_at = ${now}
       where id = ${id} and ${authorised} and ${activeUserSql(me)}
         and exists (select 1 from team_members tm where tm.team_case_id = ${id} and tm.user_id = ${target} and tm.removed_at = ${now})`),
   ]);
   if (!num(rowsOfBatchEntry(raw[0])[0]?.ok)) throw gone();
+}
+
+// ---------------------------------------------------------------- 16b. devices and boxes (an in-app invite: no link, a lock per device)
+
+/** My devices beyond the newest `TEAM_DEVICES_MAX` (the device being registered always counts as the newest, so it is never the one that gives way). */
+const devicesBeyondCap = (me: string, keep: string): SQL =>
+  sql`select bd.device_id from team_devices bd where bd.user_id = ${me} order by (bd.device_id = ${keep}) desc, bd.seen_at desc, bd.device_id limit -1 offset ${TEAM_DEVICES_MAX}`;
+
+/**
+ * Register (or refresh) one of my devices: its id and its PUBLIC key. ONE batch, in this order:
+ *  1. the boxes of this device id if it comes back with a DIFFERENT key (they were locked for the old key and can never be opened);
+ *  2. the upsert (`created_at` stays, the key and `seen_at` move) - only for an active account;
+ *  3. the cap: my devices beyond the newest `TEAM_DEVICES_MAX` by `seen_at` lose their boxes, then they go themselves.
+ * The select in front only tells a refusal (a suspended account) from success.
+ */
+export async function putTeamDevice(db: Db, me: string, body: PutTeamDeviceBody, now: number): Promise<{ deviceId: string }> {
+  const { deviceId, publicKey } = body;
+  const ok = activeUserSql(me);
+  const raw = await runBatch(db, [
+    db.all(sql`select ${ok} as user_ok`),
+    db.run(sql`delete from team_key_boxes where user_id = ${me} and device_id = ${deviceId} and ${ok}
+      and exists (select 1 from team_devices d where d.user_id = ${me} and d.device_id = ${deviceId} and d.public_key <> ${publicKey})`),
+    db.run(sql`insert into team_devices (user_id, device_id, public_key, created_at, seen_at) select ${me}, ${deviceId}, ${publicKey}, ${now}, ${now} where ${ok}
+      on conflict (user_id, device_id) do update set public_key = excluded.public_key, seen_at = excluded.seen_at`),
+    db.run(sql`delete from team_key_boxes where user_id = ${me} and ${ok} and device_id in (${devicesBeyondCap(me, deviceId)})`),
+    db.run(sql`delete from team_devices where user_id = ${me} and ${ok} and device_id in (${devicesBeyondCap(me, deviceId)})`),
+  ]);
+  if (!num(rowsOfBatchEntry(raw[0])[0]?.user_ok)) throw inactive();
+  return { deviceId };
+}
+
+/** Forget one of my devices and every box locked for it (the app calls it on sign-out). Idempotent: a device that is not there changes nothing. */
+export async function deleteTeamDevice(db: Db, me: string, deviceId: string): Promise<void> {
+  await runBatch(db, [
+    db.run(sql`delete from team_key_boxes where user_id = ${me} and device_id = ${deviceId}`),
+    db.run(sql`delete from team_devices where user_id = ${me} and device_id = ${deviceId}`),
+  ]);
+}
+
+/** The public keys of an active colleague's devices (newest first, at most `TEAM_DEVICES_MAX`); `[]` for anybody who cannot be invited, so accounts cannot be probed. */
+export async function listColleagueDevices(db: Db, me: string, userId: string): Promise<TeamDevicePublic[]> {
+  const rows = await db.all(sql`select d.device_id as device_id, d.public_key as public_key from team_devices d join users u on u.id = d.user_id
+    where d.user_id = ${userId} and ${activeColleagueSql('u', me)} order by d.seen_at desc, d.device_id limit ${TEAM_DEVICES_MAX}`);
+  return (rows as Row[]).map((r) => ({ deviceId: String(r.device_id), publicKey: String(r.public_key) }));
+}
+
+/**
+ * ONE statement that stores the given boxes for case `caseId`, written by `me`. The boxes travel as ONE JSON parameter read with `json_each` (a D1 query may
+ * bind only 100 values, and 40 boxes of three values each is more). A box is written only when the case is alive, my account is active, `extra` holds, the
+ * (person, device) pair exists in `team_devices` and that person is the lead or an active member; every other box is skipped without an error. A box that is
+ * already there is replaced. `extra` is evaluated per row and may use the case as `c`.
+ */
+function storeBoxesSql(caseId: string, me: string, boxes: readonly TeamBoxIn[], now: number, extra: SQL): SQL {
+  const user = sql`json_extract(j.value, '$.userId')`;
+  const device = sql`json_extract(j.value, '$.deviceId')`;
+  const box = sql`json_extract(j.value, '$.box')`;
+  const json = JSON.stringify(boxes.map((b) => ({ userId: b.userId, deviceId: b.deviceId, box: b.box })));
+  return sql`insert into team_key_boxes (team_case_id, user_id, device_id, box, by_user_id, created_at)
+    select c.id, ${user}, ${device}, ${box}, ${me}, ${now}
+    from json_each(${json}) j join team_cases c on c.id = ${caseId}
+    where ${aliveSql('c', now)} and ${activeUserSql(me)} and (${extra})
+      and exists (select 1 from team_devices d where d.user_id = ${user} and d.device_id = ${device})
+      and (${user} = c.lead_id or exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${user} and tm.removed_at is null))
+    on conflict (team_case_id, user_id, device_id) do update set box = excluded.box, by_user_id = excluded.by_user_id, created_at = excluded.created_at`;
+}
+
+/**
+ * Add a colleague picked by name, with no link (the lead only). ONE batch, in this order (the `shared_invited` notice, with a random id, is the proof that this
+ * very batch let the person in, like the `shared_joined` notice of an accept, so every later statement is conditional on it and nothing can be written twice):
+ *  1. a select of the facts (case, my account, the colleague, the member count, whether they already are a member) - it decides the answer when nothing was written;
+ *  2. the colleague's older UNREAD `shared_invited` notice for this case is dropped (a lead who removes and adds again never floods the bell: one unread stays);
+ *  3. the notice - written only if EVERY rule holds (the case is mine and alive, my account is active, the colleague passes `activeColleagueSql` (so is not me),
+ *     fewer than 20 active members, the colleague is not an active member already);
+ *  4. the member row (a new one, or a removed member comes back: `removed_at` cleared, new role and grant, `joined_at` now, no invite);
+ *  5. the boxes, only for devices the colleague has registered (any other is skipped);
+ *  6. `active_at` and `changed_at` of the case; 7. the roster entry that is the answer.
+ */
+export async function addTeamMember(db: Db, me: string, id: string, body: AddTeamMemberBody, now: number): Promise<TeamMemberDto> {
+  const { userId: target, role, boxes } = body;
+  const grant = body.stageGrant ?? null;
+  const proof = randomUUID();
+  const joined = sql`exists (select 1 from notifications where id = ${proof})`;
+  const targetOk = sql`exists (select 1 from users t where t.id = ${target} and ${activeColleagueSql('t', me)})`;
+  const members = sql`(select count(*) from team_members tm where tm.team_case_id = c.id and tm.removed_at is null)`;
+  const isMember = sql`exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${target} and tm.removed_at is null)`;
+  const allowed = sql`c.id = ${id} and c.lead_id = ${me} and ${aliveSql('c', now)} and ${activeUserSql(me)} and ${targetOk} and ${members} < ${TEAM_MEMBERS_MAX} and not ${isMember}`;
+  const raw = await runBatch(db, [
+    db.all(sql`select ${activeUserSql(me)} as user_ok, ${targetOk} as target_ok, ${members} as members, ${isMember} as is_member
+      from team_cases c where c.id = ${id} and c.lead_id = ${me} and ${aliveSql('c', now)}`),
+    db.run(sql`delete from notifications where user_id = ${target} and type = 'shared_invited' and read_at is null and json_extract(data, '$.teamCaseId') = ${id}
+      and exists (select 1 from team_cases c where ${allowed})`),
+    db.run(sql`insert into notifications (id, user_id, type, data, created_at, actor_id)
+      select ${proof}, ${target}, 'shared_invited', json_object('teamCaseId', c.id, 'fromName', a.name), ${now}, ${me}
+      from team_cases c join users a on a.id = ${me} where ${allowed}`),
+    db.run(sql`insert into team_members (team_case_id, user_id, role, stage_grant, invite_id, joined_at, removed_at)
+      select c.id, ${target}, ${role}, ${grant}, null, ${now}, null from team_cases c where c.id = ${id} and ${joined}
+      on conflict (team_case_id, user_id) do update set role = excluded.role, stage_grant = excluded.stage_grant, invite_id = null,
+        joined_at = excluded.joined_at, removed_at = null where team_members.removed_at is not null`),
+    ...(boxes.length === 0 ? [] : [db.run(storeBoxesSql(id, me, boxes, now, joined))]),
+    db.run(sql`update team_cases set active_at = ${now}, changed_at = ${now} where id = ${id} and ${joined}`),
+    db.all(sql`select ${MEMBER_COLUMNS}, exists (select 1 from team_key_boxes kb where kb.team_case_id = tm.team_case_id and kb.user_id = tm.user_id) as key_ready
+      from team_members tm join users u on u.id = tm.user_id
+      where tm.team_case_id = ${id} and tm.user_id = ${target} and tm.removed_at is null and ${joined}`),
+  ]);
+  const found = rowsOfBatchEntry(raw[0])[0];
+  if (!found) throw gone();
+  const row = rowsOfBatchEntry(raw[raw.length - 1])[0];
+  if (row) return { ...toMemberDto(row), keyReady: num(row.key_ready) === 1 };
+  if (!num(found.user_ok)) throw inactive();
+  if (!num(found.target_ok)) throw new ApiError(422, TEAM_ERROR.memberNotDentist, 'This colleague cannot be added to a shared case.');
+  if (num(found.is_member)) throw new ApiError(409, TEAM_ERROR.memberExists, 'This colleague is already in this shared case.');
+  if (num(found.members) >= TEAM_MEMBERS_MAX) throw new ApiError(409, TEAM_ERROR.full, 'This shared case already has the most colleagues allowed.');
+  throw gone();
+}
+
+/**
+ * Store boxes (the lead, or an active member who holds the key). ONE batch: a select of my role, then ONE insert that writes only the boxes the rules allow
+ * (see `storeBoxesSql`) and, for a member, only when EVERY box is for one of their own devices (a single box for somebody else writes nothing at all and the call
+ * is refused 403 `team_box_forbidden`). The lead may store a box for any active member's device and for their own. `stored` counts the rows written.
+ */
+export async function putTeamBoxes(db: Db, me: string, id: string, boxes: readonly TeamBoxIn[], now: number): Promise<{ stored: number }> {
+  const allOwn = boxes.every((b) => b.userId === me);
+  const permitted = sql`(c.lead_id = ${me} or (${allOwn ? 1 : 0} = 1 and ${activeMemberSql('c', me)}))`;
+  const raw = await runBatch(db, [
+    db.all(sql`select ${roleSql('c', me)} as my_role, ${activeUserSql(me)} as user_ok from team_cases c where c.id = ${id} and ${accessSql('c', me, now)}`),
+    db.all(sql`${storeBoxesSql(id, me, boxes, now, permitted)} returning 1 as n`),
+    // A stored box changes what the lead's roster shows (`keyReady`), so the case's `changed_at` moves and every device refreshes.
+    db.run(sql`update team_cases set changed_at = ${now}
+      where id = ${id} and ${accessSql('team_cases', me, now)} and ${activeUserSql(me)}
+        and (lead_id = ${me} or (${allOwn ? 1 : 0} = 1 and ${activeMemberSql('team_cases', me)}))
+        and exists (select 1 from team_key_boxes kb where kb.team_case_id = ${id} and kb.by_user_id = ${me} and kb.created_at = ${now})`),
+  ]);
+  const found = rowsOfBatchEntry(raw[0])[0];
+  if (!found) throw gone();
+  if (String(found.my_role) !== 'lead' && !allOwn) throw new ApiError(403, TEAM_ERROR.boxForbidden, 'You can only store keys for your own devices.');
+  if (!num(found.user_ok)) throw inactive();
+  return { stored: rowsOfBatchEntry(raw[1]).length };
 }
 
 // ---------------------------------------------------------------- 17. the public preview
