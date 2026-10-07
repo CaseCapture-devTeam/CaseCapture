@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, X } from 'lucide-react';
 import { useEditor, getSpecialty, allSpecialties } from '@/app/stores';
@@ -7,6 +7,10 @@ import { Button, Card, Field, IconButton, Input, SectionTitle, cx, inputCls } fr
 import { useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
 import { SpecialistField } from './SpecialistField';
+import { useGlobalFeatures } from '@/features/appconfig/store';
+
+// "Share the case" for a picked colleague (team switch on): the sharing dialog is its own chunk, fetched when first needed.
+const InviteDialog = lazy(() => import('@/features/team/InviteDialog').then((m) => ({ default: m.InviteDialog })));
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 import { Dialog, Menu, confirmDialog, type MenuItem } from '@/ui/overlays';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
@@ -150,6 +154,9 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
   const specialty = isAdded ? getSpecialty(stage.specialty) : sp;
   const specialtyName = lang === 'ar' && specialty.nameAr ? specialty.nameAr : specialty.name;
   const [renaming, setRenaming] = useState(false);
+  const teamsOn = useGlobalFeatures().teams;
+  const [shareWith, setShareWith] = useState<{ userId: string; name: string } | null>(null);
+  const wholeCase = useEditor((s) => s.c);
 
   // The chips look exactly as before. A phase suggests from all of the case's phases; an added stage from ITS specialty's phases, which are
   // only suggestions (nothing is filled in for the dentist).
@@ -243,9 +250,15 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
         onClear={() => clearSpecialist(stage.id)}
         onInvite={inviteSpecialist}
         onNotified={({ userId, at, sent }) => specialistNotified(stage.id, userId, at, sent)}
+        onShare={teamsOn ? (s) => setShareWith({ userId: s.userId, name: s.name }) : undefined}
         me={doctor || accountName}
         lang={lang}
       />
+      {teamsOn && shareWith && wholeCase && (
+        <Suspense fallback={null}>
+          <InviteDialog open onOpenChange={(o) => !o && setShareWith(null)} c={wholeCase} stageId={stage.id} forUser={shareWith} />
+        </Suspense>
+      )}
 
       <ChipInput
         field={field}

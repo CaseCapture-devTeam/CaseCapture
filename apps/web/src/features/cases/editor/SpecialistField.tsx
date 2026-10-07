@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bell, Check, Loader2, MessageCircle, X } from 'lucide-react';
+import { Bell, Check, Loader2, MessageCircle, Users, X } from 'lucide-react';
 import type { DentistMatch } from '@casecapture/shared';
 import type { StageSpecialist } from '@/domain/types';
 import { Badge, cx, inputCls } from '@/ui/primitives';
@@ -41,6 +41,8 @@ export interface SpecialistFieldProps {
   onInvite?: () => void;
   /** "Notify" worked for this picked colleague: `sent` is false when they had already been notified today (nothing new was sent). */
   onNotified?: (info: { userId: string; at: number; sent: boolean }) => void;
+  /** Team cases are on: "Share the case" for this picked colleague (opens the sharing dialog for them). Left out = no such button. */
+  onShare?: (specialist: StageSpecialist) => void;
   /** The dentist's name for the invite line ("Dr {{me}} named you ..."). */
   me: string;
   lang: 'en' | 'ar';
@@ -48,7 +50,7 @@ export interface SpecialistFieldProps {
 
 const pill = 'inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[13px] font-bold text-accent-text';
 
-export function SpecialistField({ owner, specialist, stageTitle, onType, onPick, onClear, onInvite, onNotified, me, lang }: SpecialistFieldProps) {
+export function SpecialistField({ owner, specialist, stageTitle, onType, onPick, onClear, onInvite, onNotified, onShare, me, lang }: SpecialistFieldProps) {
   const { t } = useTranslation();
   const id = useId();
   const inputId = `${id}-input`;
@@ -217,6 +219,20 @@ export function SpecialistField({ owner, specialist, stageTitle, onType, onPick,
               </button>
             )}
           </div>
+          {onShare && (
+            <div>
+              <button
+                type="button"
+                data-share-case
+                aria-label={t('team.specialist.shareHint', { name: specialist.name })}
+                onClick={() => onShare(specialist)}
+                className="inline-flex h-11 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-line bg-surface px-4 text-sm font-semibold text-ink transition-[background-color,border-color,color] duration-150 ease-out hover:border-line-strong hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30"
+              >
+                <Users className="size-4" aria-hidden />
+                {t('team.specialist.share')}
+              </button>
+            </div>
+          )}
           {!online && !specialist.notifiedAt && (
             <p id={notifyHintId} className="text-[12.5px] leading-snug text-ink-3">
               {t('journey.specialist.notifyOffline', { name: specialist.name })}
