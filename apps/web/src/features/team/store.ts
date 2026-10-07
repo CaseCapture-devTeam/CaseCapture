@@ -116,6 +116,16 @@ export interface InviteOptions {
   forUser?: { userId: string; name: string };
 }
 
+/** A dentist picked by name inside the app: added at once, no link (`TeamStore.inviteDentist`). */
+export interface DentistInvite {
+  userId: string;
+  /** Only for the words (the toast); the server knows the name. */
+  name: string;
+  role: 'viewer' | 'contributor';
+  /** The stages the colleague owns (a contributor only). */
+  stageIds: string[];
+}
+
 export interface Invite {
   inviteId: string;
   /** The link, with the case key after the `#`. */
@@ -147,6 +157,14 @@ export class TeamNotFound extends Error {
   constructor(what: string) {
     super(`Not found: ${what}`);
     this.name = 'TeamNotFound';
+  }
+}
+
+/** Why adding a dentist by name did not work, in the screen's words: already on the case, not a dentist who can be added, the case is full, no connection, or something else. */
+export class TeamInviteError extends Error {
+  constructor(readonly why: 'exists' | 'not_dentist' | 'full' | 'offline' | 'error') {
+    super(`Invite failed: ${why}`);
+    this.name = 'TeamInviteError';
   }
 }
 
@@ -182,6 +200,11 @@ export interface TeamStore {
   /** The lead changes what colleagues may do / see. */
   setOptions(caseId: string, opts: Partial<ShareOptions>): Promise<void>;
   invite(caseId: string, opts: InviteOptions): Promise<Invite>;
+  /**
+   * Add a dentist picked by name: a member at once, they get a notice and the case appears in their Shared with me, with no link. The case key is locked for each
+   * of their devices (a box only that device can open); a dentist with no device yet gets theirs later. Throws `TeamInviteError` / `TeamNotFound`.
+   */
+  inviteDentist(caseId: string, opts: DentistInvite): Promise<TeamMember>;
   /** The invite links of a case the viewer leads that can still be used. */
   listInvites(caseId: string): Promise<Invite[]>;
   revokeInvite(caseId: string, inviteId: string): Promise<void>;
@@ -384,6 +407,10 @@ export class SampleTeamStore implements TeamStore {
 
   async invite(_caseId: string, _opts: InviteOptions): Promise<Invite> {
     return { inviteId: SAMPLE_INVITE_ID, url: inviteUrl(typeof location === 'undefined' ? '' : location.origin, SAMPLE_INVITE_ID), ready: false };
+  }
+
+  async inviteDentist(_caseId: string, opts: DentistInvite): Promise<TeamMember> {
+    return { userId: opts.userId, name: opts.name, role: opts.role, joinedAt: this.now(), stageIds: opts.stageIds };
   }
 
   async listInvites(_caseId: string): Promise<Invite[]> {

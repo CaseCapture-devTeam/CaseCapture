@@ -1,4 +1,4 @@
-import type { TeamBlobDto, TeamCaseDto, TeamEntryDto, TeamEntryKind, TeamInviteDto, TeamMemberDto, TeamRole } from '@casecapture/shared';
+import type { TeamBlobDto, TeamCaseDto, TeamEntryDto, TeamEntryKind, TeamInviteDto, TeamMemberDto, TeamNeedsBox, TeamRole } from '@casecapture/shared';
 import type { TeamApi } from './api';
 import { openJson } from './crypto';
 import { acceptJournal, type Author, type JournalEntry, type TeamMember } from './journal';
@@ -64,6 +64,8 @@ export interface Pulled {
   rows: StampedRow[];
   /** The highest `seq` received, readable or not (the next ask starts after it). */
   lastSeq: number;
+  /** Devices that wait for the case key and that this caller may lock it for (the caller must hold the key to do it: see boxes.ts). */
+  needsBoxes?: TeamNeedsBox[];
   /** The lead's view only. */
   blobs?: TeamBlobDto[];
   invites?: TeamInviteDto[];
@@ -94,7 +96,7 @@ export async function pullCase(api: TeamApi, id: string, key: CryptoKey, cached?
     roster,
   );
   const lastSeq = Math.max(cached?.lastSeq ?? 0, ...fresh.map((r) => r.seq), 0);
-  return { dto: last.case, role: last.role, roster, rows, lastSeq, ...(last.blobs ? { blobs: last.blobs } : {}), ...(last.invites ? { invites: last.invites } : {}) };
+  return { dto: last.case, role: last.role, roster, rows, lastSeq, ...(last.needsBoxes ? { needsBoxes: last.needsBoxes } : {}), ...(last.blobs ? { blobs: last.blobs } : {}), ...(last.invites ? { invites: last.invites } : {}) };
 }
 
 /* ------------------------------ the roster as journal entries ------------------------------ */
@@ -146,6 +148,8 @@ export async function rosterView(roster: readonly TeamMemberDto[], rows: readonl
       ...(m.specialty ? { specialty: m.specialty.slice(0, 40) } : {}),
       // A viewer's list is kept too (the lead may switch them back to "Can edit"); only a contributor owns the stages in it.
       stageIds: grant.stageIds,
+      // The server says whether any device of this colleague can open the case yet (older servers say nothing).
+      ...(m.keyReady !== undefined ? { keyReady: m.keyReady } : {}),
     };
     events.push({ id: `mj-${m.userId}`.slice(0, 64), at: Math.max(0, joinedAt), by: leadAuthor, type: 'member_joined', member });
     if (m.removedAt !== null) events.push({ id: `mr-${m.userId}`.slice(0, 64), at: m.removedAt, by: leadAuthor, type: 'member_removed', userId: m.userId });

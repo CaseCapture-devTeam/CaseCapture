@@ -7,6 +7,10 @@ import {
   TEAM_CASE_DAYS,
   TEAM_CASE_ID_RE,
   TEAM_CONTRIBUTOR_BLOBS_PER_DAY,
+  TEAM_BOXES_PER_CALL_MAX,
+  TEAM_DEVICES_MAX,
+  TEAM_DEVICE_HEADER,
+  TEAM_DEVICE_ID_RE,
   TEAM_ENTRIES_MAX,
   TEAM_ENTRIES_PAGE,
   TEAM_ENTRIES_PER_DAY,
@@ -15,21 +19,27 @@ import {
   TEAM_ERROR_FIELD,
   TEAM_INVITE_MAX_USES,
   TEAM_MEMBERS_MAX,
+  addTeamMemberBodySchema,
   appendTeamEntryBodySchema,
   createTeamCaseBodySchema,
   createTeamInviteBodySchema,
   patchTeamCaseBodySchema,
   patchTeamMemberBodySchema,
+  putTeamBoxesBodySchema,
+  putTeamDeviceBodySchema,
   teamCaseEndsAt,
   teamInviteEndsAt,
   type TeamCaseDto,
+  type TeamDevicePublic,
   type TeamEntryKind,
   type TeamInviteDto,
   type TeamMemberDto,
+  type TeamNeedsBox,
   type TeamRole,
 } from '@casecapture/shared';
 import { ApiError } from '@/features/auth/api';
 import type { TeamApi, TeamBodyAnswer } from './api';
+import { currentDeviceId } from './device';
 
 /**
  * An in-memory stand-in for the team-case routes of the server (design section 4), for tests. It enforces the same rules the real routes do:
@@ -38,7 +48,13 @@ import type { TeamApi, TeamBodyAnswer } from './api';
  * It is deliberately a little STRICTER than the real server where that catches a mistake of the web code: bodies, blobs and entries must be "CCS1" frames
  * (so sending a readable value by accident fails a test at once), and bodies of requests must pass the shared Zod schemas.
  *
- * Use `server.as('user-id')` to get the `TeamApi` of one signed-in person. The clock is `server.clock`; `server.offline` makes calls fail like a dead network.
+ * It also holds the device locks (route 'device' of the design): public keys per account (at most 8, the stalest dropped), and the boxes (the case key locked
+ * for one device) per case: stored only for a member's own devices unless the lead stores them, handed back as `box` to the device that names itself in the
+ * `X-Team-Device` header, listed as `needsBoxes` to a caller who may fill them, and dropped when a member leaves or is removed or the case ends. It stores
+ * boxes as opaque text and never opens one.
+ *
+ * Use `server.as('user-id')` to get the `TeamApi` of one signed-in person (the device that person's requests name is `currentDeviceId()` at call time, the
+ * way the real client reads it). The clock is `server.clock`; `server.offline` makes calls fail like a dead network.
  */
 
 const DAY = 86_400_000;
@@ -81,6 +97,18 @@ interface InviteRow {
   createdAt: number;
   expiresAt: number;
   revokedAt: number | null;
+}
+interface DeviceRow {
+  userId: string;
+  deviceId: string;
+  publicKey: string;
+  seenAt: number;
+}
+interface BoxRow {
+  caseId: string;
+  userId: string;
+  deviceId: string;
+  box: string;
 }
 interface BlobRow {
   caseId: string;
@@ -127,6 +155,8 @@ export class FakeTeamServer {
   private readonly invites = new Map<string, InviteRow>();
   private readonly blobs: BlobRow[] = [];
   private readonly entries: EntryRow[] = [];
+  private readonly devices: DeviceRow[] = [];
+  private readonly boxes: BoxRow[] = [];
   private readonly paid = new Set<string>();
   private seq = 0;
   private counter = 0;
@@ -147,8 +177,8 @@ export class FakeTeamServer {
   }
 
   /** Every request the server ever saw is made through one of these. */
-  as(userId: string): TeamApi {
-    return new FakeTeamClient(this, userId);
+  as(userId: string, device: () => string | null = currentDeviceId): TeamApi {
+    return new FakeTeamClient(this, userId, device);
   }
 
   /** What the pulse's `team` fingerprint would say for this person (count : latest change : revisions + entries). */
@@ -156,7 +186,19 @@ export class FakeTeamServer {
     const mine = [...this.cases.values()].filter((c) => this.canSee(c, userId));
     const latest = mine.reduce((m, c) => Math.max(m, c.changedAt), 0);
     const sum = mine.reduce((s, c) => s + c.bodyRev + c.entryCount, 0);
-    return `${mine.length}:${latest}:${sum}`;
+    // A box stored for (or removed from) this account's devices moves it too, so the device that just got its box looks again.
+    const boxes = this.boxes.filter((b) => b.userId === userId).length;
+    return `${mine.length}:${latest}:${sum}${boxes ? `:${boxes}` : ''}`;
+  }
+
+  /** The devices an account registered (what the server holds), for assertions. */
+  devicesOf(userId: string): TeamDevicePublic[] {
+    return this.devices.filter((d) => d.userId === userId).map((d) => ({ deviceId: d.deviceId, publicKey: d.publicKey }));
+  }
+
+  /** The boxes the server holds for a case (opaque text it cannot open), for assertions. */
+  boxesOf(caseId: string): Array<{ userId: string; deviceId: string; box: string }> {
+    return this.boxes.filter((b) => b.caseId === caseId).map((b) => ({ userId: b.userId, deviceId: b.deviceId, box: b.box }));
   }
 
   /** Peeking, for assertions (what the server holds). */
@@ -230,14 +272,34 @@ export class FakeTeamServer {
     }
     return n;
   }
+  private dropBoxes(match: (b: BoxRow) => boolean): void {
+    for (let i = this.boxes.length - 1; i >= 0; i--) if (match(this.boxes[i]!)) this.boxes.splice(i, 1);
+  }
+  private boxOf(caseId: string, userId: string, deviceId: string): BoxRow | undefined {
+    return this.boxes.find((b) => b.caseId === caseId && b.userId === userId && b.deviceId === deviceId);
+  }
+  /** The devices of `userId` that have no box for the case yet, as a key holder needs them. `except` is the calling device. */
+  private waiting(caseId: string, userId: string, except?: string | null): TeamNeedsBox[] {
+    return this.devices
+      .filter((d) => d.userId === userId && d.deviceId !== except && !this.boxOf(caseId, userId, d.deviceId))
+      .map((d) => ({ userId, deviceId: d.deviceId, publicKey: d.publicKey }));
+  }
+  /** What `needsBoxes` says to a caller: the lead fills every active member's devices and their own other devices; a member only their own other devices. */
+  private needsFor(c: CaseRow, role: TeamRole, caller: string, device: string): TeamNeedsBox[] {
+    if (role !== 'lead') return this.waiting(c.id, caller, device).slice(0, TEAM_BOXES_PER_CALL_MAX);
+    const active = this.members.filter((m) => m.caseId === c.id && m.removedAt === null).map((m) => m.userId);
+    return [...this.waiting(c.id, caller, device), ...active.flatMap((id) => this.waiting(c.id, id))].slice(0, TEAM_BOXES_PER_CALL_MAX);
+  }
   private purge(caseId: string): void {
     this.dropBlobs(caseId);
+    this.dropBoxes((b) => b.caseId === caseId);
     this.cases.delete(caseId);
     for (let i = this.members.length - 1; i >= 0; i--) if (this.members[i]!.caseId === caseId) this.members.splice(i, 1);
     for (let i = this.entries.length - 1; i >= 0; i--) if (this.entries[i]!.caseId === caseId) this.entries.splice(i, 1);
     for (const [k, inv] of this.invites) if (inv.caseId === caseId) this.invites.delete(k);
   }
-  private dto(c: CaseRow, role: TeamRole): TeamCaseDto {
+  private dto(c: CaseRow, role: TeamRole, caller?: string, device?: string | null): TeamCaseDto {
+    const box = caller && device ? this.boxOf(c.id, caller, device)?.box : undefined;
     return {
       id: c.id,
       leadId: c.leadId,
@@ -253,6 +315,7 @@ export class FakeTeamServer {
       changedAt: c.changedAt,
       endsAt: teamCaseEndsAt(c.activeAt),
       lastSeq: this.lastSeq(c.id),
+      ...(box ? { box } : {}),
     };
   }
   private inviteDto(i: InviteRow): TeamInviteDto {
@@ -260,22 +323,22 @@ export class FakeTeamServer {
   }
   private memberDto(m: MemberRow): TeamMemberDto {
     const u = this.users.get(m.userId);
-    return { userId: m.userId, name: u?.name ?? 'Dr. Unknown', specialty: u?.specialty ?? null, role: m.role, stageGrant: m.stageGrant, joinedAt: m.joinedAt, removedAt: m.removedAt };
+    return { userId: m.userId, name: u?.name ?? 'Dr. Unknown', specialty: u?.specialty ?? null, role: m.role, stageGrant: m.stageGrant, joinedAt: m.joinedAt, removedAt: m.removedAt, keyReady: this.boxes.some((b) => b.caseId === m.caseId && b.userId === m.userId) };
   }
 
   /* ------------------------------ the routes ------------------------------ */
 
   /** @internal */
   r = {
-    list: (u: string) => {
+    list: (u: string, device: string | null = null) => {
       this.requireUser(u);
       for (const c of [...this.cases.values()]) if (c.leadId === u && !this.alive(c)) this.purge(c.id);
-      const led = [...this.cases.values()].filter((c) => c.leadId === u).map((c) => this.dto(c, 'lead'));
+      const led = [...this.cases.values()].filter((c) => c.leadId === u).map((c) => this.dto(c, 'lead', u, device));
       const joined = this.members
         .filter((m) => m.userId === u && m.removedAt === null)
         .map((m) => this.cases.get(m.caseId))
         .filter((c): c is CaseRow => !!c && this.alive(c))
-        .map((c) => this.dto(c, this.roleOf(c, u)!));
+        .map((c) => this.dto(c, this.roleOf(c, u)!, u, device));
       return { led, joined };
     },
 
@@ -295,21 +358,22 @@ export class FakeTeamServer {
       return this.dto(c, 'lead');
     },
 
-    open: (u: string, id: string, after: number) => {
+    open: (u: string, id: string, after: number, device: string | null = null) => {
       const { c, role } = this.caseFor(u, id);
       const all = this.entries.filter((e) => e.caseId === id && e.seq > after).sort((a, b) => a.seq - b.seq);
       const page = all.slice(0, TEAM_ENTRIES_PAGE);
       const lead = this.users.get(c.leadId);
       const roster: TeamMemberDto[] = [
-        { userId: c.leadId, name: lead?.name ?? 'Dr. Unknown', specialty: lead?.specialty ?? null, role: 'lead', stageGrant: null, joinedAt: c.createdAt, removedAt: null },
+        { userId: c.leadId, name: lead?.name ?? 'Dr. Unknown', specialty: lead?.specialty ?? null, role: 'lead', stageGrant: null, joinedAt: c.createdAt, removedAt: null, keyReady: true },
         ...this.members.filter((m) => m.caseId === id).map((m) => this.memberDto(m)),
       ];
       return {
-        case: this.dto(c, role),
+        case: this.dto(c, role, u, device),
         role,
         members: roster,
         entries: page.map((e) => ({ seq: e.seq, id: e.id, authorId: e.authorId, kind: e.kind, data: e.data, createdAt: e.createdAt })),
         more: all.length > page.length,
+        ...(device ? { needsBoxes: this.needsFor(c, role, u, device) } : {}),
         ...(role === 'lead'
           ? {
               blobs: this.blobs.filter((b) => b.caseId === id).map((b) => ({ id: b.id, size: b.bytes.length, addedBy: b.addedBy, createdAt: b.createdAt })),
@@ -471,7 +535,9 @@ export class FakeTeamServer {
       if (parsed.data.role !== undefined) m.role = parsed.data.role;
       if (parsed.data.stageGrant !== undefined) m.stageGrant = parsed.data.stageGrant;
       this.touch(this.cases.get(id)!, { active: false });
-      return this.memberDto(m);
+      const { keyReady: _unknown, ...dto } = this.memberDto(m);
+      void _unknown;
+      return dto;
     },
 
     removeMember: (u: string, id: string, target: string) => {
@@ -485,9 +551,112 @@ export class FakeTeamServer {
       if (!isLead && !m) throw gone();
       if (m) {
         m.removedAt = this.clock;
+        this.dropBoxes((b) => b.caseId === id && b.userId === who);
         if (isLead && who !== u) this.notify({ to: who, type: 'shared_removed', teamCaseId: id, fromName: this.userName(u) });
         this.touch(c, { active: false });
       }
+    },
+
+    putDevice: (u: string, raw: unknown) => {
+      this.requireUser(u);
+      const parsed = putTeamDeviceBodySchema.safeParse(raw);
+      if (!parsed.success) throw err(400, TEAM_ERROR.deviceInvalid);
+      const { deviceId, publicKey } = parsed.data;
+      // A device id belongs to one account for good: someone else's id is refused.
+      if (this.devices.some((d) => d.deviceId === deviceId && d.userId !== u)) throw err(400, TEAM_ERROR.deviceInvalid);
+      const mine = this.devices.find((d) => d.userId === u && d.deviceId === deviceId);
+      if (mine) {
+        // A new key for a known device: whatever was locked for the old key can no longer be opened by it.
+        if (mine.publicKey !== publicKey) this.dropBoxes((b) => b.userId === u && b.deviceId === deviceId);
+        mine.publicKey = publicKey;
+        mine.seenAt = this.clock;
+      } else {
+        const own = this.devices.filter((d) => d.userId === u).sort((a, b) => a.seenAt - b.seenAt);
+        while (own.length >= TEAM_DEVICES_MAX) {
+          const stale = own.shift()!;
+          this.devices.splice(this.devices.indexOf(stale), 1);
+          this.dropBoxes((b) => b.userId === u && b.deviceId === stale.deviceId);
+        }
+        this.devices.push({ userId: u, deviceId, publicKey, seenAt: this.clock });
+      }
+      return { deviceId };
+    },
+
+    deleteDevice: (u: string, deviceId: string) => {
+      this.requireUser(u);
+      if (!TEAM_DEVICE_ID_RE.test(deviceId)) throw err(422, 'validation_failed');
+      const at = this.devices.findIndex((d) => d.userId === u && d.deviceId === deviceId);
+      if (at >= 0) this.devices.splice(at, 1);
+      this.dropBoxes((b) => b.userId === u && b.deviceId === deviceId);
+    },
+
+    dentistDevices: (u: string, userId: string): TeamDevicePublic[] => {
+      this.requireUser(u);
+      if (userId === u || !this.users.has(userId)) return [];
+      return this.devices
+        .filter((d) => d.userId === userId)
+        .sort((a, b) => b.seenAt - a.seenAt)
+        .slice(0, TEAM_DEVICES_MAX)
+        .map((d) => ({ deviceId: d.deviceId, publicKey: d.publicKey }));
+    },
+
+    addMember: (u: string, id: string, raw: unknown) => {
+      const { c } = this.caseFor(u, id, ['lead']);
+      const parsed = addTeamMemberBodySchema.safeParse(raw);
+      if (!parsed.success) throw err(422, 'validation_failed');
+      const b = parsed.data;
+      if (b.userId === c.leadId || !this.users.has(b.userId)) throw err(422, TEAM_ERROR.memberNotDentist);
+      const mine = this.members.find((m) => m.caseId === id && m.userId === b.userId);
+      if (mine && mine.removedAt === null) throw err(409, TEAM_ERROR.memberExists);
+      if (this.members.filter((m) => m.caseId === id && m.removedAt === null).length >= TEAM_MEMBERS_MAX) throw err(409, TEAM_ERROR.full);
+      let row: MemberRow;
+      if (mine) {
+        // A removed colleague is brought back.
+        mine.role = b.role;
+        mine.stageGrant = b.stageGrant ?? null;
+        mine.inviteId = null;
+        mine.joinedAt = this.clock;
+        mine.removedAt = null;
+        row = mine;
+      } else {
+        row = { caseId: id, userId: b.userId, role: b.role, stageGrant: b.stageGrant ?? null, inviteId: null, joinedAt: this.clock, removedAt: null };
+        this.members.push(row);
+      }
+      // A box for a device the server does not know is skipped; the others are kept as they are (the server cannot open them).
+      for (const x of b.boxes) {
+        if (!this.devices.some((d) => d.userId === x.userId && d.deviceId === x.deviceId)) continue;
+        this.dropBoxes((o) => o.caseId === id && o.userId === x.userId && o.deviceId === x.deviceId);
+        this.boxes.push({ caseId: id, userId: x.userId, deviceId: x.deviceId, box: x.box });
+      }
+      // One notice per case: a newer one replaces the older (unread) one.
+      for (let i = this.notices.length - 1; i >= 0; i--) {
+        const n = this.notices[i]!;
+        if (n.to === b.userId && n.type === 'shared_invited' && n.teamCaseId === id) this.notices.splice(i, 1);
+      }
+      this.notify({ to: b.userId, type: 'shared_invited', teamCaseId: id, fromName: this.userName(u) });
+      this.touch(c);
+      return this.memberDto(row);
+    },
+
+    putBoxes: (u: string, id: string, raw: unknown) => {
+      const { c, role } = this.caseFor(u, id);
+      const parsed = putTeamBoxesBodySchema.safeParse(raw);
+      if (!parsed.success) throw err(422, 'validation_failed');
+      const active = new Set([c.leadId, ...this.members.filter((m) => m.caseId === id && m.removedAt === null).map((m) => m.userId)]);
+      // All or nothing: a member's box for somebody else (or anybody's box for a person who is not on the case) stores nothing at all.
+      for (const x of parsed.data.boxes) {
+        if (role !== 'lead' && (x.userId !== u || !this.devices.some((d) => d.userId === u && d.deviceId === x.deviceId))) throw err(403, TEAM_ERROR.boxForbidden);
+        if (!active.has(x.userId)) throw err(403, TEAM_ERROR.boxForbidden);
+      }
+      let stored = 0;
+      for (const x of parsed.data.boxes) {
+        if (!this.devices.some((d) => d.userId === x.userId && d.deviceId === x.deviceId)) continue;
+        this.dropBoxes((o) => o.caseId === id && o.userId === x.userId && o.deviceId === x.deviceId);
+        this.boxes.push({ caseId: id, userId: x.userId, deviceId: x.deviceId, box: x.box });
+        stored += 1;
+      }
+      if (stored) this.touch(c, { active: false });
+      return { stored };
     },
 
     publicInvite: (inviteId: string) => {
@@ -504,6 +673,8 @@ class FakeTeamClient implements TeamApi {
   constructor(
     private readonly s: FakeTeamServer,
     private readonly u: string,
+    /** The device this person's requests name in the `X-Team-Device` header (read at every call, as the real client does). */
+    private readonly device: () => string | null,
   ) {}
   private run<T>(fn: () => T): Promise<T> {
     try {
@@ -513,9 +684,9 @@ class FakeTeamClient implements TeamApi {
       return Promise.reject(e);
     }
   }
-  list = () => this.run(() => this.s.r.list(this.u));
+  list = () => this.run(() => this.s.r.list(this.u, this.device()));
   create: TeamApi['create'] = (body) => this.run(() => this.s.r.create(this.u, body));
-  open: TeamApi['open'] = (id, after) => this.run(() => this.s.r.open(this.u, id, after));
+  open: TeamApi['open'] = (id, after) => this.run(() => this.s.r.open(this.u, id, after, this.device()));
   getBody: TeamApi['getBody'] = (id, haveRev) => this.run(() => this.s.r.getBody(this.u, id, haveRev));
   putBody: TeamApi['putBody'] = (id, bytes, rev) => this.run(() => this.s.r.putBody(this.u, id, bytes, rev));
   patch: TeamApi['patch'] = (id, body) => this.run(() => this.s.r.patch(this.u, id, body));
@@ -531,6 +702,11 @@ class FakeTeamClient implements TeamApi {
   removeMember: TeamApi['removeMember'] = (id, userId) => this.run(() => this.s.r.removeMember(this.u, id, userId));
   /** The public route needs no sign-in, but a dead network still kills it. */
   publicInvite: TeamApi['publicInvite'] = (inviteId) => this.run(() => this.s.r.publicInvite(inviteId));
+  putDevice: TeamApi['putDevice'] = async (body) => void (await this.run(() => this.s.r.putDevice(this.u, body)));
+  deleteDevice: TeamApi['deleteDevice'] = (deviceId) => this.run(() => this.s.r.deleteDevice(this.u, deviceId));
+  dentistDevices: TeamApi['dentistDevices'] = (userId) => this.run(() => this.s.r.dentistDevices(this.u, userId));
+  addMember: TeamApi['addMember'] = (id, body) => this.run(() => this.s.r.addMember(this.u, id, body));
+  putBoxes: TeamApi['putBoxes'] = (id, boxes) => this.run(() => this.s.r.putBoxes(this.u, id, { boxes }).stored);
 }
 
 /** A request, as the privacy test sees it: the method name and everything it was given, with the bytes spelled out. */
@@ -554,11 +730,14 @@ const hexOf = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).pad
 export function recordingApi(inner: TeamApi): { api: TeamApi; calls: RecordedCall[] } {
   const calls: RecordedCall[] = [];
   const api = {} as Record<string, unknown>;
-  const names = ['list', 'create', 'open', 'getBody', 'putBody', 'patch', 'remove', 'addBlob', 'getBlob', 'deleteBlobs', 'appendEntry', 'createInvite', 'revokeInvite', 'acceptInvite', 'patchMember', 'removeMember', 'publicInvite'] as const;
+  const names = ['list', 'create', 'open', 'getBody', 'putBody', 'patch', 'remove', 'addBlob', 'getBlob', 'deleteBlobs', 'appendEntry', 'createInvite', 'revokeInvite', 'acceptInvite', 'patchMember', 'removeMember', 'publicInvite', 'putDevice', 'deleteDevice', 'dentistDevices', 'addMember', 'putBoxes'] as const;
   for (const name of names) {
     api[name] = (...args: unknown[]) => {
       const text: string[] = [name];
       const hex: string[] = [];
+      // The header every team request of a device with a lock carries (an id, never a secret): part of what left the device.
+      const dev = currentDeviceId();
+      if (dev && !['publicInvite', 'putDevice', 'deleteDevice', 'dentistDevices'].includes(name)) text.push(`${TEAM_DEVICE_HEADER}: ${dev}`);
       for (const a of args) {
         if (a instanceof Uint8Array) {
           text.push(latin1(a));

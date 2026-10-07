@@ -1,15 +1,18 @@
-import { TEAM_BLOB_MAX_BYTES, TEAM_ENTRY_DATA_MAX, TEAM_PHOTOS_MAX, TEAM_PHOTO_PX, TEAM_PHOTO_QUALITY, type TeamCaseDto, type TeamInviteDto } from '@casecapture/shared';
+import { TEAM_BLOB_MAX_BYTES, TEAM_ENTRY_DATA_MAX, TEAM_ERROR, TEAM_PHOTOS_MAX, TEAM_PHOTO_PX, TEAM_PHOTO_QUALITY, type TeamBoxIn, type TeamCaseDto, type TeamInviteDto } from '@casecapture/shared';
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { listPhotos } from '@/features/cases/repo';
 import { parseJourney, writeJourney } from '@/features/cases/journey';
 import { trackFeature } from '@/features/sync/caseEvents';
+import { isApiError } from '@/features/auth/api';
 import { teamApi, isGone, isOffline, type TeamApi } from './api';
 import { caseFromBody, parseSharedBody, specialtyOf, toSharedBody, type BodyPhotoInput, type SharedBody } from './body';
 import { getCaseRow, getPhotoRow, listCaseRows, nudgeTeam, patchCaseRow, putPhotoRow, wipeMissing, wipeTeamCase } from './cache';
+import { fillBoxes } from './boxes';
 import { blobBytes, openBytes, openJson, sealBytes, sealJsonText } from './crypto';
+import { boxFor, openBox } from './device';
 import { acceptJournal, mergeJournals, teamView, type Author, type JournalEntry, type ProposalView, type TeamMember } from './journal';
-import { importTeamKey, ledCaseOf, teamKeyText } from './keys';
+import { importTeamKey, ledCaseOf, saveTeamKey, teamKeyText } from './keys';
 import { importedPhotoId } from './lead/apply';
 import { currentCase, mutateCaseQuietly } from './lead/commit';
 import { defaultDeps, syncCase } from './lead/engine';
@@ -18,10 +21,12 @@ import { setOptions as leadSetOptions, share as leadShare, stop as leadStop, typ
 import { enqueue, flushOutbox, pendingFor } from './outbox';
 import { journalsOf, kindOfEntry, pullCase, readGrant, rosterView, type Pulled, type StampedRow } from './pull';
 import {
+  TeamInviteError,
   TeamLocked,
   TeamNotFound,
   inviteUrl,
   summarize,
+  type DentistInvite,
   type Invite,
   type InviteOptions,
   type InvitePreview,
@@ -53,6 +58,9 @@ export interface ServerStoreOptions {
   deps?: Partial<ShareDeps>;
 }
 
+/** How long a case whose cached summary is still fresh is left alone before the list looks once more for devices that wait for a box. */
+export const NEEDS_CHECK_MS = 15_000;
+
 const rowsOf = (raw: unknown): StampedRow[] => (Array.isArray(raw) ? (raw as StampedRow[]).filter((r) => r && typeof r.seq === 'number' && typeof r.authorId === 'string' && r.entry) : []);
 
 /** A readable name for the case in a list: the specialty and case type, with the patient's name in front when the lead shared it. */
@@ -71,6 +79,8 @@ export class ServerTeamStore implements TeamStore {
   private readonly deps: ShareDeps;
   private readonly images: ImageTools;
   private readonly thumbs = new Map<string, string>();
+  /** When each case was last asked about devices that wait for a box (a case whose cached summary is fresh is otherwise not opened by the list). */
+  private readonly needsAsked = new Map<string, number>();
 
   constructor(private readonly opts: ServerStoreOptions) {
     this.api = opts.api ?? teamApi;
@@ -99,8 +109,14 @@ export class ServerTeamStore implements TeamStore {
     const wiped = await wipeMissing(new Set(all.map((x) => x.dto.id)));
     if (wiped.length) nudgeTeam();
     const out: SharedCaseSummary[] = [];
+    let unlocked = false;
     for (const { dto } of all) {
-      const key = await teamKeyText(dto.id);
+      let key = await teamKeyText(dto.id);
+      // No key here, but the server holds the case key locked for THIS device (a colleague added by name, no link): open it and carry on as an unlocked case.
+      if (!key && (await this.unlock(dto))) {
+        key = await teamKeyText(dto.id);
+        unlocked = true;
+      }
       if (!key) {
         out.push(this.lockedSummary(dto));
         continue;
@@ -110,6 +126,7 @@ export class ServerTeamStore implements TeamStore {
       // A summary cached before cards had a cover (no picture count) is read again once, so the cover appears.
       if (cachedSummary && row?.bodyRev === dto.bodyRev && row.lastSeq === dto.lastSeq && !cachedSummary.locked && cachedSummary.photoCount !== undefined) {
         out.push({ ...cachedSummary, endsAt: dto.endsAt });
+        await this.lookForNeeds(dto.id, key);
         continue;
       }
       try {
@@ -120,7 +137,41 @@ export class ServerTeamStore implements TeamStore {
         if (cachedSummary) out.push(cachedSummary);
       }
     }
+    // Other screens (the case page that said "almost ready", the team button) learn about a case that has just opened by itself.
+    if (unlocked) nudgeTeam();
     return out;
+  }
+
+  /** The case key the server holds for this device, opened and kept on it. False when there is no box, or it does not open (the case stays "almost ready"). */
+  private async unlock(dto: Pick<TeamCaseDto, 'id' | 'box'>): Promise<boolean> {
+    if (!dto.box) return false;
+    const key = await openBox(dto.box);
+    if (!key) return false;
+    try {
+      await saveTeamKey(dto.id, key);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Lock the case key for devices that wait for it (this device must hold the key): one attempt, the next natural look tries again. Never throws. */
+  private async fill(id: string, keyText: string, pulled: Pick<Pulled, 'role' | 'needsBoxes'>): Promise<void> {
+    await fillBoxes(this.api, id, keyText, pulled.needsBoxes, { userId: this.viewer.userId, isLead: pulled.role === 'lead' });
+  }
+
+  /** For a case the list does not open (its cached summary is fresh): ask now and then whether a device waits for a box. */
+  private async lookForNeeds(id: string, keyText: string): Promise<void> {
+    const now = this.now();
+    const last = this.needsAsked.get(id);
+    if (last !== undefined && now - last < NEEDS_CHECK_MS) return;
+    this.needsAsked.set(id, now);
+    try {
+      const res = await this.api.open(id, Number.MAX_SAFE_INTEGER);
+      await this.fill(id, keyText, { role: res.role, needsBoxes: res.needsBoxes });
+    } catch {
+      /* offline, or no longer on the case: the list says so itself */
+    }
   }
 
   private lockedSummary(dto: TeamCaseDto): SharedCaseSummary {
@@ -156,11 +207,24 @@ export class ServerTeamStore implements TeamStore {
     return { ...c, seenAt: since };
   }
 
-  /** Why there is no key on this device: the person is not on the case (not found), or has not opened the invite link here (locked). */
-  private async whyNoKey(id: string): Promise<never> {
+  /**
+   * There is no key on this device: the server may hold it locked for this device (it is opened and kept: the case goes on as an unlocked one), else the person
+   * is not on the case (not found), or has not opened the invite link here / no device of theirs has handed it over yet (locked).
+   */
+  private async whyNoKey(id: string): Promise<string> {
     try {
       const list = await this.api.list();
-      if ([...list.led, ...list.joined].some((d) => d.id === id)) throw new TeamLocked(id);
+      const dto = [...list.led, ...list.joined].find((d) => d.id === id);
+      if (dto) {
+        if (await this.unlock(dto)) {
+          const key = await teamKeyText(id);
+          if (key) {
+            nudgeTeam();
+            return key;
+          }
+        }
+        throw new TeamLocked(id);
+      }
     } catch (e) {
       if (e instanceof TeamLocked) throw e;
       // Offline: nothing can be said about the case; a case this device holds a row for is a locked one.
@@ -173,8 +237,7 @@ export class ServerTeamStore implements TeamStore {
 
   /** The case as the viewer sees it. `markSeen` stamps "opened now" (the list reads without it). `since` is the time of the visit before this one. */
   private async load(id: string, markSeen: boolean): Promise<{ c: SharedCase; since: number }> {
-    const keyText = await teamKeyText(id);
-    if (!keyText) return this.whyNoKey(id);
+    const keyText = (await teamKeyText(id)) ?? (await this.whyNoKey(id));
     const key = await importTeamKey(keyText);
     const led = await ledCaseOf(id);
     const row = await getCaseRow(id);
@@ -200,6 +263,10 @@ export class ServerTeamStore implements TeamStore {
       }
       throw e;
     }
+
+    // A device that holds the key lets the devices that wait for it in (one attempt; a failure waits for the next look).
+    this.needsAsked.set(id, this.now());
+    await this.fill(id, keyText, pulled);
 
     let body: SharedBody | null;
     if (led?.team) {
@@ -506,6 +573,41 @@ export class ServerTeamStore implements TeamStore {
     return this.inviteOf(dto, led.keyText, opts.forUser);
   }
 
+  async inviteDentist(caseId: string, opts: DentistInvite): Promise<TeamMember> {
+    const led = await this.ledTeam(caseId);
+    if (!led) throw new TeamNotFound(caseId);
+    const stageIds = opts.role === 'contributor' ? [...new Set(opts.stageIds)].slice(0, 60) : [];
+    // The stages the colleague owns are sealed with the case key (the server cannot read them), exactly as for a link.
+    const grant = stageIds.length ? await sealJsonText({ stageIds }, led.key) : undefined;
+    try {
+      // The case key is locked for each device the colleague has registered: a box only that device can open. No device yet: they get theirs later.
+      const devices = await this.api.dentistDevices(opts.userId);
+      const boxes: TeamBoxIn[] = [];
+      for (const d of devices) {
+        try {
+          boxes.push({ userId: opts.userId, deviceId: d.deviceId, box: await boxFor(d.publicKey, led.keyText) });
+        } catch {
+          /* a lock that is not valid is left out: that device stays "waiting" */
+        }
+      }
+      const dto = await this.api.addMember(led.teamId, { userId: opts.userId, role: opts.role, ...(grant ? { stageGrant: grant } : {}), boxes });
+      void trackFeature('team_invite', led.c.specialty);
+      nudgeTeam();
+      const member: TeamMember = {
+        userId: dto.userId,
+        name: dto.name,
+        role: dto.role === 'contributor' ? 'contributor' : 'viewer',
+        joinedAt: dto.joinedAt,
+        ...(dto.specialty ? { specialty: dto.specialty.slice(0, 40) } : {}),
+        stageIds,
+        ...(dto.keyReady !== undefined ? { keyReady: dto.keyReady } : {}),
+      };
+      return member;
+    } catch (e) {
+      throw inviteErrorOf(e);
+    }
+  }
+
   private inviteOf(dto: TeamInviteDto, keyText: string, forUser?: { userId: string; name: string }): Invite {
     return {
       inviteId: dto.id,
@@ -603,6 +705,18 @@ export class ServerTeamStore implements TeamStore {
       return { ...base, locked: true };
     }
   }
+}
+
+/** What went wrong adding a dentist by name, as the screen words it. */
+function inviteErrorOf(e: unknown): Error {
+  if (e instanceof TeamNotFound || e instanceof TeamInviteError) return e;
+  if (isApiError(e)) {
+    if (e.code === TEAM_ERROR.memberExists) return new TeamInviteError('exists');
+    if (e.code === TEAM_ERROR.memberNotDentist) return new TeamInviteError('not_dentist');
+    if (e.code === TEAM_ERROR.full) return new TeamInviteError('full');
+    if (e.code === TEAM_ERROR.caseGone) return new TeamNotFound('case');
+  }
+  return new TeamInviteError(isApiError(e) && (e.status === 0 || e.code === 'offline') ? 'offline' : 'error');
 }
 
 /** The lead's own tick, applied to the real case (what `teamView` would fold: done / skipped set the mark, planned clears it). */
