@@ -193,6 +193,22 @@ describe('the "Shared · N" chip', () => {
     expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Team on this case');
   });
 
+  it('gives focus back to the chip when the dialog is closed with the keyboard', async () => {
+    setTeams(true);
+    await putTeamRow();
+    const c = await putCase(true);
+    await mount(<TeamChip c={c} />);
+    await wait(60);
+    await act(async () => chip()!.focus());
+    await act(async () => chip()!.click());
+    await wait(500);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await wait(500);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(chip());
+  });
+
   it('reads in Arabic', async () => {
     await i18n.changeLanguage('ar');
     setTeams(true);

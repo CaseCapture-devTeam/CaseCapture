@@ -195,6 +195,21 @@ describe('a shared case, as a colleague sees it (real store)', () => {
     expect(note!.textContent).toBe('Sent · waiting for Dr. Lead’s device');
   });
 
+  it('gives focus back to the Add photo button when the sheet is closed', async () => {
+    const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'] });
+    w = world.w;
+    await mount(world.teamCaseId);
+    const add = h.all('button').find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Add a photo to'))!;
+    await act(async () => add.focus());
+    await h.click(add);
+    await settle(200);
+    expect(h.q('[role="dialog"]')).not.toBeNull();
+    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await settle(400);
+    expect(h.q('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(add);
+  });
+
   it('says plainly that adding a photo needs a connection', async () => {
     const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'] });
     w = world.w;

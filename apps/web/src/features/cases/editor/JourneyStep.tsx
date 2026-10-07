@@ -156,6 +156,8 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
   const [renaming, setRenaming] = useState(false);
   const teamsOn = useGlobalFeatures().teams;
   const [shareWith, setShareWith] = useState<{ userId: string; name: string } | null>(null);
+  // Once opened the dialog stays mounted (closed), so it can give focus back to the button that opened it.
+  const [shareUsed, setShareUsed] = useState(false);
   const wholeCase = useEditor((s) => s.c);
 
   // The chips look exactly as before. A phase suggests from all of the case's phases; an added stage from ITS specialty's phases, which are
@@ -250,13 +252,13 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
         onClear={() => clearSpecialist(stage.id)}
         onInvite={inviteSpecialist}
         onNotified={({ userId, at, sent }) => specialistNotified(stage.id, userId, at, sent)}
-        onShare={teamsOn ? (s) => setShareWith({ userId: s.userId, name: s.name }) : undefined}
+        onShare={teamsOn ? (s) => (setShareUsed(true), setShareWith({ userId: s.userId, name: s.name })) : undefined}
         me={doctor || accountName}
         lang={lang}
       />
-      {teamsOn && shareWith && wholeCase && (
+      {teamsOn && shareUsed && wholeCase && (
         <Suspense fallback={null}>
-          <InviteDialog open onOpenChange={(o) => !o && setShareWith(null)} c={wholeCase} stageId={stage.id} forUser={shareWith} />
+          <InviteDialog open={!!shareWith} onOpenChange={(o) => !o && setShareWith(null)} c={wholeCase} stageId={stage.id} forUser={shareWith ?? undefined} />
         </Suspense>
       )}
 

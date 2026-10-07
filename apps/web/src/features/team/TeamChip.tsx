@@ -50,6 +50,8 @@ export function TeamChip({ c, className }: { c: CaseRecord; className?: string }
   const on = useGlobalFeatures().teams;
   const data = useTeamChipData(on ? c.team?.id : undefined);
   const [open, setOpen] = useState(false);
+  // Once opened the dialog stays mounted (closed), so it can give focus back to the chip when it closes.
+  const [used, setUsed] = useState(false);
   if (!on || !c.team) return null;
   const count = data?.count ?? null;
   const unread = data?.unread ?? 0;
@@ -63,6 +65,7 @@ export function TeamChip({ c, className }: { c: CaseRecord; className?: string }
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          setUsed(true);
           setOpen(true);
         }}
         className={cx(
@@ -80,7 +83,7 @@ export function TeamChip({ c, className }: { c: CaseRecord; className?: string }
           </span>
         )}
       </button>
-      {open && (
+      {used && (
         <Suspense fallback={null}>
           <InviteDialog open={open} onOpenChange={setOpen} c={c} />
         </Suspense>
