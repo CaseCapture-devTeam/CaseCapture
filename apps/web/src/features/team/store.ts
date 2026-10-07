@@ -11,6 +11,7 @@ import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { db } from '@/storage/db';
+import { isThumbUrl } from './body';
 import { acceptJournal, applyDecision, makeEntry, mergeJournals, teamView, type Author, type EntryDraft, type JournalEntry, type ProposalView, type TeamMember, type TeamRole } from './journal';
 import { SAMPLE_INVITE_ID, OMAR, SARA, sampleCases } from './sampleData';
 
@@ -93,6 +94,10 @@ export interface SharedCaseSummary {
   endsAt: number | null;
   /** Entries by other people since the viewer last opened the case. */
   unread: number;
+  /** The case's small picture for its card (a data URL decrypted on this device and kept only in this device's cached summary); none when it has no usable picture or is locked. */
+  cover?: string;
+  /** How many pictures the shared case has (missing in a summary cached before the cover existed). */
+  photoCount?: number;
 }
 
 /** What the lead decides when sharing a case. */
@@ -205,7 +210,14 @@ export const inviteUrl = (origin: string, inviteId: string, key?: string): strin
 
 /* ------------------------------ summaries ------------------------------ */
 
+/** The picture a card shows: the lead's cover, else the first picture that is not in "Don't use". Only a plain image data URL counts (the same check the shared copy's previews pass). */
+export function coverOf(photos: readonly Pick<SharedPhoto, 'thumb' | 'category' | 'cover'>[]): string | undefined {
+  const usable = photos.filter((p) => isThumbUrl(p.thumb));
+  return (usable.find((p) => p.cover) ?? usable.find((p) => p.category !== 'unused'))?.thumb;
+}
+
 export function summarize(c: SharedCase, viewerId: string, since?: number): SharedCaseSummary {
+  const cover = coverOf(c.photos);
   const v = teamView(c.body, c.specialty, c.members, mergeJournals(c.journals), viewerId, since === undefined ? {} : { since });
   return {
     id: c.id,
@@ -223,6 +235,8 @@ export function summarize(c: SharedCase, viewerId: string, since?: number): Shar
     locked: false,
     endsAt: c.endsAt,
     unread: v.unread,
+    ...(cover ? { cover } : {}),
+    photoCount: c.photos.length,
   };
 }
 

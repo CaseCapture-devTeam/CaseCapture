@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCase } from '@/features/cases/repo';
 import { db } from '@/storage/db';
 import { chipKey } from '@/lib/chipAlias';
-import { World, makeLeadCase, PHOTO_MARKER, type Person } from './teamHarness';
+import { World, makeLeadCase, carriedAnywhere, fakeImages, PHOTO_MARKER, type Person } from './teamHarness';
 import { makeEntry, mergeJournals, teamView, type JournalEntry } from './journal';
 import { flushOutbox } from './outbox';
 import { saveCase } from '@/features/cases/repo';
@@ -113,6 +113,57 @@ describe('listing and locked cards', () => {
     expect(open.title).toMatch(/Endodontics|Endo/);
     expect(open.title).not.toContain('PatientMarker');
     expect(open.titleAr).toBeTruthy();
+  });
+});
+
+describe('the picture on a card', () => {
+  it('is the small preview of the cover photo, kept in the cached summary of this device, and nothing about it ever leaves the device', async () => {
+    const { teamId } = await join(col, 'viewer');
+    const preview = await fakeImages.thumbUrl(new Blob([]));
+    const raw = preview.split(',')[1]!;
+    await w.as(col, async () => {
+      const first = (await col.store.listShared())[0]!;
+      expect(first).toMatchObject({ id: teamId, cover: preview, photoCount: 2 });
+      // Opening the case and listing again (from the cached summary) change nothing.
+      await col.store.open(teamId);
+      expect((await col.store.listShared())[0]).toMatchObject({ cover: preview, photoCount: 2 });
+      expect((await getCaseRow(teamId))?.summary).toMatchObject({ cover: preview, photoCount: 2 });
+      // Offline the list comes from the cache and still has the picture.
+      w.server.offline.add(col.userId);
+      expect((await col.store.listShared())[0]).toMatchObject({ cover: preview, photoCount: 2 });
+      w.server.offline.delete(col.userId);
+    });
+    await w.as(lead, async () => {
+      expect((await lead.store.listShared())[0]).toMatchObject({ role: 'lead', cover: preview, photoCount: 2 });
+    });
+    // The preview travels only inside the sealed copy: no request of either device carries it in the clear.
+    expect(col.calls.length).toBeGreaterThan(0);
+    expect(carriedAnywhere(col.calls, raw)).toBe(false);
+    expect(carriedAnywhere(lead.calls, raw)).toBe(false);
+    expect(carriedAnywhere(col.calls, 'data:image')).toBe(false);
+  });
+
+  it('a summary cached before cards had a picture is read again once, and then has one', async () => {
+    const { teamId } = await join(col, 'viewer');
+    await w.as(col, async () => {
+      await col.store.listShared();
+      const row = (await getCaseRow(teamId))!;
+      const { cover: _c, photoCount: _n, ...old } = row.summary as Record<string, unknown>;
+      await patchCaseRow(teamId, { summary: old });
+      const again = (await col.store.listShared())[0]!;
+      expect(again.photoCount).toBe(2);
+      expect(again.cover).toMatch(/^data:image\/jpeg;base64,/);
+    });
+  });
+
+  it('a locked card has no picture', async () => {
+    await join(col, 'viewer', { noKey: true });
+    await w.as(col, async () => {
+      const s = (await col.store.listShared())[0]!;
+      expect(s.locked).toBe(true);
+      expect(s.cover).toBeUndefined();
+      expect(s.photoCount).toBeUndefined();
+    });
   });
 });
 
