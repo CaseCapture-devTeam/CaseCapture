@@ -28,12 +28,13 @@ export interface Env {
 /** Only these paths go to the API; everything else is the web app (served by the static assets binding). */
 const isApiPath = (path: string) => path === '/health' || path.startsWith('/v1/');
 
-/** What one Worker isolate builds once from its bindings: the settings, the database, the mailer and the cache. Both `fetch` and `scheduled` use it. */
+/** What one Worker isolate builds once from its bindings: the settings, the database, the mailer, the cache and the file store. Both `fetch` and `scheduled` use it. */
 interface Deps {
   config: ReturnType<typeof parseConfig>;
   db: ReturnType<typeof createD1Db>;
   mailer: ConsoleMailer | ResendMailer;
   cache: KvJsonCache;
+  storage: KvFileStorage;
 }
 
 let cachedDeps: Deps | undefined;
@@ -47,15 +48,15 @@ function getDeps(env: Env): Deps {
     const mailer = config.RESEND_API_KEY ? new ResendMailer(config.RESEND_API_KEY, config.MAIL_FROM) : new ConsoleMailer();
     // The same KV namespace also holds short-lived cached answers (Insights), under keys that start with "cache:".
     const cache = new KvJsonCache(env.FILES as unknown as KvTextNamespaceLike);
-    cachedDeps = { config, db, mailer, cache };
+    cachedDeps = { config, db, mailer, cache, storage: new KvFileStorage(env.FILES) };
   }
   return cachedDeps;
 }
 
 function getApp(env: Env): ReturnType<typeof createApp> {
   if (!cachedApp) {
-    const { config, db, mailer, cache } = getDeps(env);
-    cachedApp = createApp({ db, mailer, config, storage: new KvFileStorage(env.FILES), cache, now: () => Date.now() });
+    const { config, db, mailer, cache, storage } = getDeps(env);
+    cachedApp = createApp({ db, mailer, config, storage, cache, now: () => Date.now() });
   }
   return cachedApp;
 }

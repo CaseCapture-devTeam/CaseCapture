@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { PATIENT_PAGE_ID_RE, SHARE_ID_RE, shareBeaconBodySchema, shareVisitBodySchema, type LegalDocResponse, type ShareVisitResponse } from '@casecapture/shared';
+import { PATIENT_PAGE_ID_RE, SHARE_ID_RE, TEAM_CASE_ID_RE, TEAM_ERROR, type PublicTeamInviteResponse, shareBeaconBodySchema, shareVisitBodySchema, type LegalDocResponse, type ShareVisitResponse } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { ApiError, sendError } from '../lib/errors.js';
@@ -9,6 +9,7 @@ import { unsubscribeUser } from '../services/marketingEmail.js';
 import { getLegalSettings, getPublicConfig } from '../services/consoleSettings.js';
 import { getPublicQr } from '../services/qr.js';
 import { openPatientPage } from '../services/patientPages.js';
+import { previewTeamInvite } from '../services/teamCases.js';
 import { OpenThrottle, openShare } from '../services/share.js';
 import { recordBeacon, recordVisit } from '../services/shareVisits.js';
 import { parseJsonBody } from '../lib/validate.js';
@@ -123,6 +124,18 @@ export function createPublicRoutes(deps: AppDeps): Hono {
         'Cross-Origin-Resource-Policy': 'same-origin',
       },
     });
+  });
+
+  // ---- What an invitee sees before signing up (see services/teamCases.ts): the lead's name, the encrypted teaser (only the link's key opens it) and whether the
+  // link is used up. One answer for unknown, revoked, expired and dead-case invites. Never cached by anyone.
+  const teamInviteLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 120 });
+  app.get('/public/team-invite/:id', rateLimitMiddleware(teamInviteLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const id = c.req.param('id');
+    const gone = () => sendError(c, 404, TEAM_ERROR.inviteGone, 'This invitation is no longer available.');
+    if (!TEAM_CASE_ID_RE.test(id)) return gone();
+    const found: PublicTeamInviteResponse | null = await previewTeamInvite(db, id, deps.now());
+    return found ? c.json(found) : gone();
   });
 
   // ---- The anonymous visit funnel of the shared page (see services/shareVisits.ts). The page's own browser reports: opened, then (repeatedly) how long

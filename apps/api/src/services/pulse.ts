@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { PulseResponse } from '@casecapture/shared';
+import { TEAM_CASE_DAYS, type PulseResponse } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { selectBatch } from '../db/atomic.js';
 import { supportSummaryFrom, supportSummaryQueries } from './support.js';
@@ -55,21 +55,31 @@ const licenceQuery = (userId: string) =>
 const bellQuery = (userId: string) =>
   sql`select count(*) || ':' || coalesce(max(created_at), 0) || ':' || coalesce(sum(case when read_at is null then 1 else 0 end), 0) as fp from notifications where user_id = ${userId}`;
 
+/**
+ * `team`: the team cases the account leads or actively belongs to (alive ones): how many, the latest change and a sum of revisions and entry counts. A new
+ * entry, a publish, a join, a removal or a role change moves it; a case that expires or is stopped drops out of it. Ids, counts and times only.
+ */
+const teamQuery = (userId: string, now: number) =>
+  sql`select count(*) || ':' || coalesce(max(c.changed_at), 0) || ':' || coalesce(sum(c.body_rev + c.entry_count), 0) as fp from team_cases c
+    where c.active_at > ${now - TEAM_CASE_DAYS * 86_400_000}
+      and (c.lead_id = ${userId} or exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${userId} and tm.removed_at is null))`;
+
 /** How many cases of the account are counted on any device and not deleted (anonymous rows: a random id and totals, see case_fingerprints). */
 const casesQuery = (userId: string) => sql`select count(*) as n from case_fingerprints where user_id = ${userId} and deleted_at is null`;
 
 /**
- * The pulse of one account. `build` is the id of the running deployment (config BUILD_ID). `_now` is part of the signature so a part that depends
- * on the clock can be added without changing the callers; today every part depends on stored data only.
+ * The pulse of one account. `build` is the id of the running deployment (config BUILD_ID). `now` is used by the parts that depend on the clock
+ * (a team case expires 180 days after its last activity); every other part depends on stored data only.
  */
-export async function getPulse(db: Db, userId: string, _now: number, build: string): Promise<PulseResponse> {
-  const [prefs, profile, licence, bell, settingsRows, threadRows, cases] = await selectBatch(db, [
+export async function getPulse(db: Db, userId: string, now: number, build: string): Promise<PulseResponse> {
+  const [prefs, profile, licence, bell, settingsRows, threadRows, cases, team] = await selectBatch(db, [
     prefsQuery(userId),
     profileQuery(userId),
     licenceQuery(userId),
     bellQuery(userId),
     ...supportSummaryQueries(userId),
     casesQuery(userId),
+    teamQuery(userId, now),
   ]);
   return {
     build,
@@ -77,6 +87,7 @@ export async function getPulse(db: Db, userId: string, _now: number, build: stri
     profile: fp(profile),
     licence: fp(licence),
     bell: fp(bell),
+    team: fp(team),
     support: supportSummaryFrom(settingsRows!, threadRows!),
     casesElsewhere: Number(cases?.[0]?.n ?? 0),
   };

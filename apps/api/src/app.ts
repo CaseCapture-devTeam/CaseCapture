@@ -3,7 +3,7 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
-import { LIBRARY_MAX_BYTES, PATIENT_PAGE_MAX_BYTES, SHARE_MAX_BYTES } from '@casecapture/shared';
+import { LIBRARY_MAX_BYTES, PATIENT_PAGE_MAX_BYTES, SHARE_MAX_BYTES, TEAM_BLOB_MAX_BYTES, TEAM_BODY_MAX_BYTES } from '@casecapture/shared';
 import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import type { Mailer } from './services/mailer.js';
@@ -20,6 +20,7 @@ import { createDriveRoutes } from './routes/drive.js';
 import { createShareRoutes } from './routes/share.js';
 import { createPatientPageRoutes } from './routes/patientPages.js';
 import { createDentistRoutes } from './routes/dentists.js';
+import { createTeamCaseRoutes } from './routes/teamCases.js';
 import { createPublicRoutes } from './routes/public.js';
 import { createContentRoutes } from './routes/content.js';
 import { createSupportRoutes } from './routes/support.js';
@@ -41,6 +42,10 @@ export interface AppDeps {
 
 /** `PUT /v1/patient-pages/<id>`. */
 const PATIENT_PAGE_PATH_RE = /^\/v1\/patient-pages\/[^/]+$/;
+
+/** `PUT /v1/team-cases/<id>/body` and `POST /v1/team-cases/<id>/blobs`: the encrypted case body and one encrypted photo. */
+const TEAM_BODY_PATH_RE = /^\/v1\/team-cases\/[^/]+\/body$/;
+const TEAM_BLOB_PATH_RE = /^\/v1\/team-cases\/[^/]+\/blobs$/;
 
 /** `/v1/public/share/<id>/visit` and `/v1/public/share/<id>/beacon`. */
 const SHARE_VISIT_PATH_RE = /^\/v1\/public\/share\/[^/]+\/(visit|beacon)$/;
@@ -86,6 +91,9 @@ export function createApp(given: AppDeps): Hono {
   const shareBodyLimit = bodyLimit({ maxSize: SHARE_MAX_BYTES + 1024 });
   // A patient page is one encrypted web page, at most 2 MB (a little slack for the encryption wrapper). POST and PUT only.
   const patientPageBodyLimit = bodyLimit({ maxSize: PATIENT_PAGE_MAX_BYTES + 1024 });
+  // A team case body is one encrypted file of at most 1 MiB and a team photo one of at most 700 KiB (a little slack for the encryption wrapper). These two routes only.
+  const teamBodyBodyLimit = bodyLimit({ maxSize: TEAM_BODY_MAX_BYTES + 1024 });
+  const teamBlobBodyLimit = bodyLimit({ maxSize: TEAM_BLOB_MAX_BYTES + 1024 });
   // The visit and beacon of a shared page are a few bytes of JSON.
   const shareVisitBodyLimit = bodyLimit({ maxSize: 1024 });
   app.use('*', (c, next) => {
@@ -98,6 +106,8 @@ export function createApp(given: AppDeps): Hono {
     }
     if (c.req.path === '/v1/share' && c.req.method === 'POST') return shareBodyLimit(c, next);
     if ((c.req.path === '/v1/patient-pages' && c.req.method === 'POST') || (c.req.method === 'PUT' && PATIENT_PAGE_PATH_RE.test(c.req.path))) return patientPageBodyLimit(c, next);
+    if (c.req.method === 'PUT' && TEAM_BODY_PATH_RE.test(c.req.path)) return teamBodyBodyLimit(c, next);
+    if (c.req.method === 'POST' && TEAM_BLOB_PATH_RE.test(c.req.path)) return teamBlobBodyLimit(c, next);
     if (c.req.path === '/v1/sync') return syncBodyLimit(c, next);
     if (c.req.path === '/v1/payment-requests' && c.req.method === 'POST') return paymentBodyLimit(c, next);
     if (c.req.path === '/v1/admin/settings/payments/qr' && c.req.method === 'POST') return qrBodyLimit(c, next);
@@ -140,6 +150,8 @@ export function createApp(given: AppDeps): Hono {
   app.route('/v1', createShareRoutes(deps));
   // Same reason, scoped to /patient-pages only.
   app.route('/v1', createPatientPageRoutes(deps));
+  // Same reason, scoped to /team-cases and /team-invites only (a case shared end-to-end encrypted with colleagues).
+  app.route('/v1', createTeamCaseRoutes(deps));
   // Same reason, scoped to /dentists only (the colleague search of the Specialist field).
   app.route('/v1', createDentistRoutes(deps));
   app.route('/v1', createMeRoutes(deps));
