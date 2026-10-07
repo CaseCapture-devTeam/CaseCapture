@@ -14,7 +14,7 @@ vi.mock('./export/memberExport', () => ({ exportSharedCase: mocks.exportCase }))
 import SharedCaseView from './SharedCaseView';
 import { NAME_MARKER } from './teamHarness';
 import { flush, harness, setLanguage, wrapStore } from './testKit';
-import { sharedWorld } from './uiWorld';
+import { sharedWorld, signInAs } from './uiWorld';
 import { setTeamStore } from './useTeam';
 import type { World } from './teamHarness';
 
@@ -357,6 +357,37 @@ describe('the lead\'s view of the shared case', () => {
     await settle(500);
     const saved = await db.cases.get(world.c.id);
     expect(JSON.stringify(saved!.steps)).toContain('Add the apex locator');
+  });
+});
+
+describe('a locked case page', () => {
+  it('the lead who shared from another device is told so and can stop sharing; the page goes back to the list', async () => {
+    const world = await sharedWorld({ as: 'lead' });
+    w = world.w;
+    const second = world.w.device(world.lead);
+    await openUserDb(second.dbId);
+    signInAs(second);
+    await mount(world.teamCaseId);
+    await until(() => h.body().includes('shared from another device'));
+    expect(h.body()).toContain('A case you shared from another device');
+    expect(h.body()).not.toContain('Open your invite link');
+    await h.click(h.btn('Stop sharing'));
+    await settle(500);
+    expect(mocks.toast).toHaveBeenCalledWith('Sharing stopped', { tone: 'ok' });
+    expect(world.w.server.peek(world.teamCaseId)).toBeNull();
+    expect(h.q('[data-where="list"]')).not.toBeNull();
+  });
+
+  it('a colleague keeps the invite-link sentence and gets no Stop sharing button', async () => {
+    const world = await sharedWorld({ as: 'member' });
+    w = world.w;
+    await openUserDb(world.col.dbId);
+    const { dropAllTeam } = await import('./cache');
+    await dropAllTeam();
+    await mount(world.teamCaseId);
+    await until(() => h.body().includes('Open your invite link'));
+    expect(h.body()).toContain('Open your invite link on this device to unlock this case.');
+    expect(h.btn('Stop sharing')).toBeUndefined();
   });
 });
 

@@ -23,7 +23,8 @@ import { drName } from './names';
 import { ledCaseOf } from './keys';
 import type { ProposalChange, StageTeamInfo, TeamMember, TeamView } from './journal';
 import type { SharedPhoto } from './store';
-import { useSharedCase, useTeamStore } from './useTeam';
+import { StopRemoteButton } from './StopRemoteButton';
+import { useSharedCase, useSharedList, useTeamStore } from './useTeam';
 import { AddPhotoSheet } from './view/AddPhotoSheet';
 import { ClinicalRead, PatientBlock } from './view/clinical';
 import { ExportSection } from './view/ExportSection';
@@ -192,6 +193,28 @@ function Team({ members, viewerId }: { members: readonly TeamMember[]; viewerId:
 }
 
 /**
+ * The page of a case this device has no key for. A colleague is told to open their invite link; the lead (who shared it from another device) has no link to
+ * open, so they are told where the case is and can stop sharing it from here. The role comes from the list (a locked case has no body to read it from).
+ */
+function LockedCase({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const nav = useNavigate();
+  const { state } = useSharedList();
+  if (state.kind === 'loading') return <div role="status" aria-busy aria-label={t('common.loading')} className="mt-4 h-40 animate-pulse rounded-[var(--radius)] bg-surface-2 motion-reduce:animate-none" />;
+  const mine = state.kind === 'ready' && state.data.find((x) => x.id === id)?.role === 'lead';
+  if (mine)
+    return (
+      <EmptyState
+        icon={<KeyRound className="size-7" aria-hidden />}
+        title={t('team.list.leadLockedTitle')}
+        body={t('team.list.leadLockedBody')}
+        action={<StopRemoteButton teamCaseId={id} onStopped={() => nav('/cases/shared')} />}
+      />
+    );
+  return <EmptyState icon={<KeyRound className="size-7" aria-hidden />} title={t('team.list.lockedBody')} body={t('team.list.lockedHow', { name: t('team.view.theLead') })} />;
+}
+
+/**
  * One shared case: the pictures, the clinical content (read only), the journey with the team's ticks folded in, a card per stage, the team's suggestions,
  * and, when the lead allows it, a colleague's own export. What each person may do comes from `teamView` (never from the screen): the lead decides on
  * suggestions, a contributor ticks and adds pictures on the stages they own and suggests everywhere else, a viewer only reads. Every action is shown at once
@@ -264,8 +287,7 @@ export default function SharedCaseView() {
         }
       />,
     );
-  if (locked)
-    return frame(<EmptyState icon={<KeyRound className="size-7" aria-hidden />} title={t('team.list.lockedBody')} body={t('team.list.lockedHow', { name: t('team.view.theLead') })} />);
+  if (locked) return frame(<LockedCase id={id} />);
   if (state.kind === 'error' || !view)
     return frame(
       <EmptyState

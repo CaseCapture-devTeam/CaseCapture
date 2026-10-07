@@ -471,6 +471,19 @@ export class ServerTeamStore implements TeamStore {
   stop(caseId: string): Promise<void> {
     return leadStop(caseId, this.deps);
   }
+  async stopRemote(teamCaseId: string): Promise<void> {
+    // This device holds the lead's case after all: stop it the usual way, so the case stops saying it is shared.
+    const led = await ledCaseOf(teamCaseId);
+    if (led?.team) return this.stop(led.id);
+    try {
+      await this.api.remove(teamCaseId);
+    } catch (e) {
+      if (!isGone(e)) throw e;
+    }
+    await wipeTeamCase(teamCaseId);
+    nudgeTeam();
+    void trackFeature('team_stop');
+  }
   setOptions(caseId: string, opts: Partial<ShareOptions>): Promise<void> {
     return leadSetOptions(caseId, opts, this.deps);
   }
