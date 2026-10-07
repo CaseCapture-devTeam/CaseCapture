@@ -28,8 +28,9 @@ import { isConnectedStatus, useDrive } from '@/features/drive/store';
 import { ShareDialog } from '@/features/share/ShareDialog';
 import { usePatientPageUi } from '@/features/patientPage/store';
 import { usePatientPageStale } from '@/features/patientPage/hooks';
+import { useTeamChipData } from '@/features/team/TeamChip';
 
-// "Invite a colleague" (team switch on): its own chunk, fetched only when the dialog is first opened.
+// "Share with colleagues" / "Team · N" (team switch on): its own chunk, fetched only when the dialog is first opened.
 const InviteDialog = lazy(() => import('@/features/team/InviteDialog').then((m) => ({ default: m.InviteDialog })));
 
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
@@ -49,6 +50,8 @@ export function CaseMenu() {
   const [shareOpen, setShareOpen] = useState(false);
   const teamsOn = features.teams;
   const [inviteOpen, setInviteOpen] = useState(false);
+  const teamChip = useTeamChipData(teamsOn ? c.team?.id : undefined);
+  const teamLabel = !c.team ? t('team.chip.menuShare') : teamChip?.count ? t('team.chip.menuTeamN', { count: teamChip.count }) : t('team.chip.menuTeam');
   const canCustomise = useTemplatesAccess().allowed;
   const doc = useContent((s) => s.doc);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -98,7 +101,7 @@ export function CaseMenu() {
     ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void run('template', makeTemplate) }] : []),
     ...(pageOn ? [{ label: pageStale ? t('patientPage.menuStale') : t('patientPage.menu'), icon: <Send />, separatorBefore: true, onSelect: () => usePatientPageUi.getState().setOpen(true) }] : []),
     ...(shareOffered ? [{ label: t('share.menu'), icon: <Link2 />, separatorBefore: true, onSelect: () => setShareOpen(true) }] : []),
-    ...(teamsOn ? [{ label: t('team.invite.menu'), icon: <UserPlus />, separatorBefore: !pageOn, onSelect: () => setInviteOpen(true) }] : []),
+    ...(teamsOn ? [{ label: teamLabel, icon: <UserPlus />, separatorBefore: !pageOn, onSelect: () => setInviteOpen(true) }] : []),
     ...(driveOn && driveFolder ? [{ label: t('drive.export.openFolderItem'), icon: <FolderOpen />, separatorBefore: !shareOffered, onSelect: () => void window.open(driveFolder, '_blank', 'noopener') }] : []),
     ...(driveOn && driveConnected ? [{ label: t('drive.files.menu'), icon: <Files />, separatorBefore: !driveFolder && !shareOffered, onSelect: () => setDriveFilesOpen(true) }] : []),
     { label: t('editor.history'), icon: <HistoryIcon />, separatorBefore: !shareOffered && !(driveOn && (driveFolder || driveConnected)), onSelect: () => setHistoryOpen(true) },

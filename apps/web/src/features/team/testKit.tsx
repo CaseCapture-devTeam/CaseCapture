@@ -42,6 +42,7 @@ export function wrapStore(base: TeamStore, over: Partial<TeamStore> = {}): TeamS
     listMembers: (id) => base.listMembers(id),
     revoke: (id, u) => base.revoke(id, u),
     updateMember: (id, u, ch) => base.updateMember(id, u, ch),
+    ...(base.syncNow ? { syncNow: (id: string) => base.syncNow!(id) } : {}),
     leave: (id) => base.leave(id),
     photo: (id, p) => base.photo(id, p),
     addPhoto: (id, i) => base.addPhoto(id, i),

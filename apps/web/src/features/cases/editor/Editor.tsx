@@ -25,11 +25,14 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 import { PlanStep } from './PlanStep';
 import { JustifyStep } from './JustifyStep';
 import { NotesStep } from './NotesStep';
+// "The shared copy is behind" bar of a shared case (team switch on): its own chunk, loaded only for a shared case.
+const TeamSyncBar = lazy(() => import('@/features/team/TeamSyncBar'));
 // The Clinical step and every clinical tool's form load on demand, the first time a case with clinical tools opens that step.
 const ClinicalStep = lazy(() => import('./ClinicalStep').then((m) => ({ default: m.ClinicalStep })));
 import { ExportStep } from './ExportStep';
 import { PendingBadge, PendingPhotosNotice } from '@/features/drive/PendingPhotos';
 import { PatientPageHost } from '@/features/patientPage/ui';
+import { TeamChip } from '@/features/team/TeamChip';
 import { dotted } from '@/lib/text';
 
 export default function Editor() {
@@ -45,6 +48,7 @@ export default function Editor() {
   const keyboardOpen = useKeyboardOpen();
   // The owner can switch the treatment journey off for everyone: the step is then today's plain list of phases, under its old name.
   const journeyOn = useGlobalFeatures().journey;
+  const teamsOn = useGlobalFeatures().teams;
   const stepName = (sid: StepId) => (sid === 'steps' && journeyOn ? t('journey.stepName') : t(`steps.${sid}`));
 
   useEffect(() => {
@@ -162,6 +166,7 @@ export default function Editor() {
             <div className="flex items-center gap-2 truncate text-[12.5px] text-ink-3">
               <span className="truncate">{dotted(ar ? sp.nameAr : sp.name, c.casetype)}</span>
               {roomy && <SaveStatus />}
+              <TeamChip c={c} />
             </div>
           </div>
           {roomy && (
@@ -182,8 +187,9 @@ export default function Editor() {
         </div>
         {!roomy && (
           <div className="flex h-11 items-center justify-between gap-1 border-t border-line/60 px-3">
-            <div className="min-w-0 truncate text-[12.5px] text-ink-3">
+            <div className="flex min-w-0 items-center gap-2 truncate text-[12.5px] text-ink-3">
               <SaveStatus lead={false} />
+              <TeamChip c={c} />
             </div>
             <div className="flex shrink-0 items-center gap-1">
               <HelpButton />
@@ -191,6 +197,11 @@ export default function Editor() {
               <CaseMenu />
             </div>
           </div>
+        )}
+        {teamsOn && c.team && (
+          <Suspense fallback={null}>
+            <TeamSyncBar c={c} />
+          </Suspense>
         )}
       </header>
 

@@ -16,6 +16,7 @@ import { getSpecialty } from '@/app/stores';
 import { JourneyProgress } from './JourneyProgress';
 import { useJourneyView } from './useJourneyView';
 import { dotted } from '@/lib/text';
+import { TeamChip } from '@/features/team/TeamChip';
 
 export const STATUS_TONE = { draft: 'neutral', active: 'accent', completed: 'ok', archived: 'neutral' } as const;
 
@@ -158,6 +159,8 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
           </div>
         </div>
       </CaseTap>
+      {/* Shared with colleagues (team switch on): a button of its own, over the picture, outside the link. */}
+      {c.team && !c.deletedAt && <TeamChip c={c} className="absolute start-2.5 top-10 z-10 bg-surface/90 shadow-sm backdrop-blur" />}
       {/* Always visible on touch screens (phones, tablets); on a mouse device it appears on hover or keyboard focus. */}
       <div
         className={cx(
@@ -227,6 +230,7 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
         </Badge>
         <span className="hidden w-24 text-end text-[12.5px] text-ink-3 tnum md:block">{rel(c.updatedAt)}</span>
       </CaseTap>
+      {c.team && !c.deletedAt && <TeamChip c={c} className="mx-1" />}
       <Menu
         trigger={
           <IconButton label={t('common.more')} size="sm">

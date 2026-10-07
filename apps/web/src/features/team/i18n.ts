@@ -1,5 +1,6 @@
 /** Texts of team cases (English and Arabic), merged into the app's translations as `team.*`. Shown only while the owner's `teams` switch is on. */
 import { acceptI18n } from './invite/i18n';
+import { screens } from './i18nScreens';
 
 const en = {
   tab: 'Shared with me',
@@ -11,7 +12,7 @@ const en = {
   stepsLabel: '{{done}} of {{total}} steps done',
   stepsShort: '{{done}}/{{total}}',
   counter: '{{n}} / {{max}}',
-  role: { lead: 'Lead', youLead: 'You lead', contributor: 'Can edit', viewer: 'Can view' },
+  role: { lead: 'Lead', youLead: 'You lead', contributor: 'Can edit', viewer: 'Can only view' },
   card: {
     ledBy: 'Led by {{name}}',
     ledByYou: 'Led by you',
@@ -23,7 +24,7 @@ const en = {
     activity: 'Last activity: {{when}}',
     noActivity: 'no activity yet',
   },
-  empty: { title: 'Nothing shared with you yet', body: 'When a colleague invites you to follow a case, it appears here.' },
+  empty: { title: 'Nothing shared yet', body: 'When a colleague invites you to follow a case with a link, it appears here. Cases you share with colleagues appear here too.' },
   missing: { title: 'This case is not available', body: 'It may have been removed, or you are not on its team.' },
   error: {
     load: 'The shared cases could not be loaded.',
@@ -94,39 +95,6 @@ const en = {
     accept: 'Accept',
     decline: 'Decline',
   },
-  invite: {
-    menu: 'Invite a colleague',
-    title: 'Invite a colleague',
-    hint: 'A colleague follows this case with you. They need a CaseCapture account.',
-    roleLabel: 'What can they do?',
-    viewerHint: 'They can follow the journey and read the comments.',
-    contributorHint: 'They can tick the steps of their own stages, comment, and suggest changes. You decide on every suggestion.',
-    ownsLabel: 'Stages they own',
-    ownsHint: 'Optional. Only the stages they own can be ticked by them.',
-    consent: "If this case has photos of a patient's face, make sure the patient agreed to share them with colleagues.",
-    truth: 'Anyone with this link can open the case, including in Google Drive itself. You can switch sharing off at any time.',
-    linkLabel: 'Invite link (demo)',
-    notReady: 'Team sharing is being prepared. This is a preview.',
-    members: 'Colleagues on this case',
-    noMembers: 'Nobody has been invited yet.',
-    remove: 'Remove {{name}}',
-    removeTitle: 'Remove {{name}}?',
-    removeBody: 'They will no longer follow this case.',
-    removeConfirm: 'Remove',
-    removed: '{{name}} was removed',
-  },
-  teaser: {
-    docTitle: 'A case shared with you: CaseCapture',
-    loading: 'Opening the invitation…',
-    title: '{{name}} invited you to follow a case',
-    photos_one: '{{count}} photo, locked until you sign in',
-    photos_other: '{{count}} photos, locked until you sign in',
-    privacy: 'No patient details are shown here. You will see the case after you sign in with your own account.',
-    create: 'Create your free account',
-    login: 'Log in',
-    goneTitle: 'This link is not available',
-    goneBody: 'It may have expired, or it is not open yet. Ask your colleague to send it again.',
-  },
   /** What sharing a case costs: one case, once per case (the first shared cases of every dentist are free). */
   cost: {
     freeOne: 'Your first shared case is free',
@@ -162,7 +130,7 @@ const ar = {
   stepsLabel: 'اكتملت {{done}} من {{total}} خطوات',
   stepsShort: '{{done}}/{{total}}',
   counter: '{{n}} / {{max}}',
-  role: { lead: 'القائد', youLead: 'أنت القائد', contributor: 'يمكنه التعديل', viewer: 'يمكنه المشاهدة' },
+  role: { lead: 'القائد', youLead: 'أنت القائد', contributor: 'يمكنه التعديل', viewer: 'للمشاهدة فقط' },
   card: {
     ledBy: 'بقيادة {{name}}',
     ledByYou: 'بقيادتك',
@@ -182,7 +150,7 @@ const ar = {
     activity: 'آخر نشاط: {{when}}',
     noActivity: 'لا نشاط بعد',
   },
-  empty: { title: 'لا شيء مشارك معك بعد', body: 'عندما يدعوك زميل لمتابعة حالة ستظهر هنا.' },
+  empty: { title: 'لا شيء مشارك بعد', body: 'عندما يدعوك زميل لمتابعة حالة برابط ستظهر هنا. والحالات التي تشاركها مع زملائك تظهر هنا أيضًا.' },
   missing: { title: 'هذه الحالة غير متاحة', body: 'ربما أُزيلت، أو لست ضمن فريقها.' },
   error: {
     load: 'تعذّر تحميل الحالات المشتركة.',
@@ -253,43 +221,6 @@ const ar = {
     accept: 'قبول',
     decline: 'رفض',
   },
-  invite: {
-    menu: 'دعوة زميل',
-    title: 'دعوة زميل',
-    hint: 'يتابع زميلك هذه الحالة معك. يحتاج إلى حساب في CaseCapture.',
-    roleLabel: 'ماذا يستطيع أن يفعل؟',
-    viewerHint: 'يستطيع متابعة الرحلة وقراءة التعليقات.',
-    contributorHint: 'يستطيع تأشير خطوات مراحله وكتابة التعليقات واقتراح التغييرات. وأنت تقرر في كل اقتراح.',
-    ownsLabel: 'المراحل التي يملكها',
-    ownsHint: 'اختياري. لا يؤشّر إلا خطوات المراحل التي يملكها.',
-    consent: 'إذا كانت في هذه الحالة صور لوجه المريض فتأكد من موافقة المريض على مشاركتها مع الزملاء.',
-    truth: 'يستطيع أي شخص لديه هذا الرابط فتح الحالة، بما في ذلك في Google Drive نفسه. يمكنك إيقاف المشاركة في أي وقت.',
-    linkLabel: 'رابط الدعوة (تجريبي)',
-    notReady: 'مشاركة الفريق قيد التحضير. هذه معاينة.',
-    members: 'الزملاء في هذه الحالة',
-    noMembers: 'لم تتم دعوة أحد بعد.',
-    remove: 'إزالة {{name}}',
-    removeTitle: 'إزالة {{name}}؟',
-    removeBody: 'لن يتابع هذه الحالة بعد الآن.',
-    removeConfirm: 'إزالة',
-    removed: 'تمت إزالة {{name}}',
-  },
-  teaser: {
-    docTitle: 'حالة مشاركة معك: CaseCapture',
-    loading: 'جارٍ فتح الدعوة…',
-    title: 'دعاك {{name}} لمتابعة حالة',
-    photos_zero: 'لا صور',
-    photos_one: 'صورة واحدة، مقفلة حتى تسجّل الدخول',
-    photos_two: 'صورتان، مقفلتان حتى تسجّل الدخول',
-    photos_few: '{{count}} صور، مقفلة حتى تسجّل الدخول',
-    photos_many: '{{count}} صورة، مقفلة حتى تسجّل الدخول',
-    photos_other: '{{count}} صورة، مقفلة حتى تسجّل الدخول',
-    privacy: 'لا تظهر هنا أي بيانات للمريض. سترى الحالة بعد أن تسجّل الدخول بحسابك.',
-    create: 'أنشئ حسابك المجاني',
-    login: 'تسجيل الدخول',
-    goneTitle: 'هذا الرابط غير متاح',
-    goneBody: 'ربما انتهت صلاحيته، أو لم يُفتح بعد. اطلب من زميلك إرساله مرة أخرى.',
-  },
   /** ما تكلّفه مشاركة الحالة: حالة واحدة، مرة واحدة لكل حالة (أول حالات مشتركة لكل طبيب مجانية). */
   cost: {
     freeOne: 'أول حالة مشتركة لك مجانية',
@@ -315,4 +246,4 @@ const ar = {
   },
 };
 
-export const teamI18n = { en: { ...en, accept: acceptI18n.en }, ar: { ...ar, accept: acceptI18n.ar } };
+export const teamI18n = { en: { ...en, ...screens.en, accept: acceptI18n.en }, ar: { ...ar, ...screens.ar, accept: acceptI18n.ar } };

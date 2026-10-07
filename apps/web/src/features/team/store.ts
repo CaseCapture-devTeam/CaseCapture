@@ -119,6 +119,8 @@ export interface Invite {
   url: string;
   /** False while there is nowhere to keep the case: the link is shown but does nothing. */
   ready: boolean;
+  /** What the link gives. */
+  role?: 'viewer' | 'contributor';
   /** ms epoch the link stops working. */
   expiresAt?: number;
   forUser?: { userId: string; name: string };
@@ -179,6 +181,8 @@ export interface TeamStore {
   listMembers(caseId: string): Promise<TeamMember[]>;
   /** The lead takes a colleague off the case. */
   revoke(caseId: string, userId: string): Promise<void>;
+  /** The lead's device looks for news now (the shared copy and what colleagues did): the dialog's "Update now". The default engine is used when a store has none. */
+  syncNow?(caseId: string): Promise<void>;
   /** The lead changes what a colleague may do (`stageIds` replaces the stages they own; a viewer owns none). */
   updateMember(caseId: string, userId: string, change: { role?: 'viewer' | 'contributor'; stageIds?: string[] }): Promise<void>;
   /** A member leaves a case. */

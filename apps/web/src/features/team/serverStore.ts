@@ -499,6 +499,7 @@ export class ServerTeamStore implements TeamStore {
       inviteId: dto.id,
       url: inviteUrl(this.origin(), dto.id, keyText),
       ready: true,
+      role: dto.role,
       expiresAt: dto.expiresAt,
       ...(forUser ? { forUser } : dto.forUserId ? { forUser: { userId: dto.forUserId, name: '' } } : {}),
     };
@@ -537,6 +538,10 @@ export class ServerTeamStore implements TeamStore {
     if (!led) return;
     await this.api.removeMember(led.teamId, userId);
     nudgeTeam();
+  }
+
+  async syncNow(caseId: string): Promise<void> {
+    await syncCase(caseId, this.deps);
   }
 
   async updateMember(caseId: string, userId: string, change: { role?: 'viewer' | 'contributor'; stageIds?: string[] }): Promise<void> {
