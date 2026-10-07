@@ -7,6 +7,7 @@ import { justifyKey } from '@/domain/types';
 import { deleteUserDb, kvSet, openUserDb } from '@/storage/db';
 import { ConfirmHost, ToastHost } from '@/ui/overlays';
 import { ToothPlanChart } from './ToothPlanChart';
+import { cycleMark, setStepTeeth } from '@/features/cases/journey';
 import { parseToothPlan, type ToothPlanData } from './teeth/planModel';
 import { $, $$, button, click, flush, key, mount, setupDom, typeInto, unmount } from './ui.testkit';
 
@@ -265,6 +266,26 @@ describe('planning tooth chart', () => {
     await flush();
     expect(plan().teeth).toEqual({});
     expect(plan()._state).toBeUndefined();
+  });
+
+  it('marks a finished tooth with a tick and a tooth in progress with a dot, and says so in its name', () => {
+    start('ortho', (c) => {
+      c.widgets.teethPlan = { formatVersion: 1, teeth: { 36: { plan: ['crown'] }, 46: { plan: ['crown'] }, 16: { plan: ['crown'] } } };
+      const slot = Object.keys(c.steps)[0] ?? '0';
+      c.steps = { ...c.steps, [slot]: [{ text: 'Crown prep', hl: false }, { text: 'Crown fit', hl: false }] };
+      let j = setStepTeeth(undefined, `p:${slot}`, 'Crown prep', ['36', '46']);
+      j = setStepTeeth(j, `p:${slot}`, 'Crown fit', ['46']);
+      j = cycleMark(j, `p:${slot}`, 'Crown prep', 1);
+      c.journey = j;
+    });
+    mount(<Host specialty="ortho" />);
+    // 36: its only step is done. 46: one of two done. 16: planned, no step.
+    expect($('[data-tooth-badge]', tooth('36'))!.getAttribute('data-tooth-badge')).toBe('done');
+    expect($('[data-tooth-badge]', tooth('46'))!.getAttribute('data-tooth-badge')).toBe('now');
+    expect($('[data-tooth-badge]', tooth('16'))).toBeNull();
+    expect(tooth('36').getAttribute('aria-label')).toBe('Tooth 36: planned crown, finished');
+    expect(tooth('46').getAttribute('aria-label')).toBe('Tooth 46: planned crown, in progress');
+    expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: planned crown');
   });
 
   it('shows no story without an open case', () => {

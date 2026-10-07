@@ -8,6 +8,7 @@
  */
 import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Check } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { BADGE_FONT, BADGE_H, BADGE_W, SCREEN_PALETTE, TOOTH_H, TOOTH_W, legendPrims, toothPrims, type Prim } from './art';
 import type { MarkContext } from './marks';
@@ -151,6 +152,8 @@ export interface ToothGridProps {
   faded?: boolean;
   /** A second layer on top of the statuses (the planned marks), by tooth. */
   overlayOf?: (fdi: string) => ToothOverlay | undefined;
+  /** Where the tooth stands in the treatment, as a small corner mark beside its crown: a tick when it is finished, a dot while it is in progress. */
+  badgeOf?: (fdi: string) => 'done' | 'now' | undefined;
   selected?: ReadonlySet<string>;
   /** Selection mode: buttons report `aria-pressed`. */
   pressable?: boolean;
@@ -165,7 +168,7 @@ export interface ToothGridProps {
   className?: string;
 }
 
-export function ToothGrid({ dentition, system, statusOf, marks, faded, overlayOf, selected, pressable, label, onPick, onExtend, groupLabels, className }: ToothGridProps) {
+export function ToothGrid({ dentition, system, statusOf, marks, faded, overlayOf, badgeOf, selected, pressable, label, onPick, onExtend, groupLabels, className }: ToothGridProps) {
   const { t } = useTranslation();
   const rows = useMemo(() => chartRows(dentition), [dentition]);
   const refs = useRef(new Map<string, HTMLButtonElement>());
@@ -231,6 +234,7 @@ export function ToothGrid({ dentition, system, statusOf, marks, faded, overlayOf
                   {side.map((fdi) => {
                     const statuses = statusOf?.(fdi) ?? [];
                     const overlay = overlayOf?.(fdi);
+                    const badge = badgeOf?.(fdi);
                     const on = selected?.has(fdi) ?? false;
                     const glyph = (
                       <span
@@ -259,13 +263,26 @@ export function ToothGrid({ dentition, system, statusOf, marks, faded, overlayOf
                         onKeyDown={onKeyDown(fdi)}
                         onClick={(e) => onPick(fdi, e.currentTarget, { shift: e.shiftKey })}
                         className={cx(
-                          'flex min-h-[88px] flex-1 basis-0 select-none max-lg:min-w-11 lg:min-w-0 flex-col items-center gap-1 rounded-lg px-px py-1 outline-none',
+                          'relative flex min-h-[88px] flex-1 basis-0 select-none max-lg:min-w-11 lg:min-w-0 flex-col items-center gap-1 rounded-lg px-px py-1 outline-none',
                           'transition-colors duration-150 hover:bg-surface-3 focus-visible:ring-[3px] focus-visible:ring-accent/50',
                           upper ? 'justify-start' : 'flex-col-reverse justify-start',
                           on && 'bg-accent-soft ring-2 ring-accent',
                         )}
                       >
                         {glyph}
+                        {badge && (
+                          <span
+                            aria-hidden
+                            data-tooth-badge={badge}
+                            className={cx(
+                              'pointer-events-none absolute end-0 grid size-4 place-items-center rounded-full ring-2 ring-surface-2',
+                              upper ? 'bottom-1' : 'top-1',
+                              badge === 'done' ? 'bg-ok-fill text-on-accent' : 'bg-accent text-on-accent',
+                            )}
+                          >
+                            {badge === 'done' ? <Check className="size-3" strokeWidth={3.5} /> : <span className="size-1.5 rounded-full bg-on-accent" />}
+                          </span>
+                        )}
                         <ToothSvg fdi={fdi} statuses={statuses} marks={marks} faded={faded} overlay={overlay} className="w-full max-w-[46px]" />
                       </button>
                     );
