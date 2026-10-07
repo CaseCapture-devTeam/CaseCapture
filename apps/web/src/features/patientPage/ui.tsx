@@ -1,13 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Send } from 'lucide-react';
+import { MessageCircle, Send } from 'lucide-react';
+import { create } from 'zustand';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { Button, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { useSession } from '@/features/auth/session';
-import { usePatientPageStale } from './hooks';
+import { toothStory } from '@/features/specialties/widgets/teeth/story';
+import { toothText } from '@/features/specialties/widgets/teeth/numbering';
+import { deriveJourney } from '@/features/cases/journey';
+import { whatsappChatUrl } from '@/features/referral/logic';
+import { firstNameOf, hashOfContent } from './content';
+import { useLivePageContent, usePatientPageStale } from './hooks';
+import { isLive, patientPageUrl } from './model';
+import { tellPatientText } from './tell';
 import { PatientPageDialog } from './PatientPageDialog';
 import { updateFromSaved } from './service';
 import { usePagePrompt, usePatientPageUi } from './store';
@@ -70,32 +78,89 @@ export function PatientPageButton({ className }: { className?: string }) {
   );
 }
 
+/** The bar can be mounted by two steps (the journey and the treatment plan); only the first one mounted shows, so the dentist never sees it twice on one screen. */
+const mountedBars = create<{ ids: string[] }>(() => ({ ids: [] }));
+function useIsFirstBar(): boolean {
+  const id = useId();
+  useEffect(() => {
+    mountedBars.setState((s) => ({ ids: [...s.ids, id] }));
+    return () => mountedBars.setState((s) => ({ ids: s.ids.filter((x) => x !== id) }));
+  }, [id]);
+  return mountedBars((s) => s.ids[0] === id);
+}
+
+/** Open WhatsApp (a new tab). `early` is a tab opened at the tap itself, kept for after an await: phones refuse a tab opened later. */
+function openChat(url: string, early: Window | null): void {
+  if (early && !early.closed) {
+    early.opener = null;
+    early.location.href = url;
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
 /**
- * "Update the patient's page?" after a step was marked done on a case with a live page whose content changed. A small bar at the bottom of the step,
- * not a dialog, and never silent: nothing is sent until the dentist taps Update. "Later" puts it away until the next step is done.
+ * The bar after something was finished: a step ticked on a case with a patient page, a tooth, or a whole stage. A small bar at the bottom of the step,
+ * not a dialog, and never silent: nothing is sent until the dentist taps. "Tell the patient" updates the page (when its words changed) and opens WhatsApp on
+ * the dentist's phone with a friendly message and the link; the dentist presses send. "Later" puts it away until the next one. With no page yet and a tooth
+ * or stage finished, it offers to make the page.
  */
 export function PatientPageUpdateBar() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c);
   const on = useGlobalFeatures().patientPage;
   const armed = usePagePrompt((s) => !!c && s.caseId === c.id);
-  const stale = usePatientPageStale();
+  const reason = usePagePrompt((s) => s.reason);
+  const content = useLivePageContent();
   const online = useSession((s) => s.online);
+  const first = useIsFirstBar();
   const [busy, setBusy] = useState(false);
-  if (!on || !c?.patientPage || !armed || !stale) return null;
+  const page = c?.patientPage;
+  const live = !!page && isLive(page);
+  const stale = !!page && !!content && hashOfContent(content) !== page.hash;
+  // A live page whose words are not loaded yet says nothing (as before); a case without a (live) page is only asked about a finished tooth or stage.
+  const shown = live ? !!content && (stale || reason.kind !== 'step') : reason.kind !== 'step';
+  if (!on || !c || !armed || !shown || !first) return null;
 
-  const update = async () => {
+  const system = toothStory(c).system;
+  const title =
+    reason.kind === 'tooth'
+      ? (reason.count ?? 1) > 1
+        ? t('patientPage.bar.teethTitle', { count: reason.count })
+        : t('patientPage.bar.toothTitle', { tooth: toothText(reason.fdi, system) })
+      : reason.kind === 'stage'
+        ? t('patientPage.bar.stageTitle', { stage: deriveJourney(c, getSpecialty(c.specialty)).stages.find((x) => x.id === reason.stageId)?.title ?? '' })
+        : t('patientPage.bar.title');
+
+  const update = async (then?: 'tell') => {
+    const current = useEditor.getState().c ?? c;
+    const early = then === 'tell' && stale ? window.open('about:blank', '_blank') : null;
     setBusy(true);
     try {
-      await updateFromSaved(useEditor.getState().c ?? c);
+      const latest = stale ? (await updateFromSaved(current)).page : current.patientPage!;
+      if (then === 'tell') {
+        const stageTitle = reason.kind === 'stage' ? content?.stages.find((x) => x.id === reason.stageId)?.title.text : undefined;
+        const text = tellPatientText(
+          { lang: latest.lang, url: patientPageUrl(window.location.origin, latest.id, latest.key), firstName: latest.showName ? firstNameOf(current.patient.name) : null, reason, stageTitle },
+          (key, options) => i18n.t(key, options),
+        );
+        openChat(whatsappChatUrl(text, current.patient.phone), early);
+      }
       usePagePrompt.getState().disarm();
-      toast(t('patientPage.updatedToast'), { tone: 'ok' });
+      if (stale && then !== 'tell') toast(t('patientPage.updatedToast'), { tone: 'ok' });
     } catch {
+      early?.close();
       toast(t('patientPage.bar.failed'), { tone: 'error' });
     } finally {
       setBusy(false);
     }
   };
+
+  const makePage = () => {
+    usePagePrompt.getState().disarm();
+    usePatientPageUi.getState().setOpen(true);
+  };
+  const offlineBlocks = stale && !online;
 
   return (
     <div
@@ -104,13 +169,28 @@ export function PatientPageUpdateBar() {
       data-testid="pp-bar"
     >
       <div className="min-w-0">
-        <div className="text-[14.5px] font-bold text-ink">{t('patientPage.bar.title')}</div>
-        <p className="text-[13px] leading-snug text-ink-3">{t('patientPage.bar.body')}</p>
+        <div className="text-[14.5px] font-bold text-ink">{title}</div>
+        <p className="text-[13px] leading-snug text-ink-3">
+          {!live ? t('patientPage.bar.noPageBody') : reason.kind === 'step' ? t('patientPage.bar.body') : stale ? t('patientPage.bar.tellBody') : t('patientPage.bar.tellBodyCurrent')}
+        </p>
       </div>
-      <div className="flex shrink-0 gap-2">
-        <Button variant="primary" loading={busy} disabled={!online} title={online ? undefined : t('patientPage.offline')} onClick={() => void update()} data-testid="pp-bar-update">
-          {t('patientPage.bar.update')}
-        </Button>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        {live ? (
+          <>
+            <Button variant="primary" icon={<MessageCircle className="size-4" aria-hidden />} loading={busy} disabled={offlineBlocks} title={offlineBlocks ? t('patientPage.offline') : undefined} onClick={() => void update('tell')} data-testid="pp-bar-tell">
+              {t('patientPage.bar.tell')}
+            </Button>
+            {stale && (
+              <Button variant="secondary" disabled={busy || !online} title={online ? undefined : t('patientPage.offline')} onClick={() => void update()} data-testid="pp-bar-update">
+                {t('patientPage.bar.updateOnly')}
+              </Button>
+            )}
+          </>
+        ) : (
+          <Button variant="primary" onClick={makePage} data-testid="pp-bar-make">
+            {t('patientPage.bar.makePage')}
+          </Button>
+        )}
         <Button variant="ghost" disabled={busy} onClick={() => usePagePrompt.getState().disarm()} data-testid="pp-bar-later">
           {t('patientPage.bar.later')}
         </Button>

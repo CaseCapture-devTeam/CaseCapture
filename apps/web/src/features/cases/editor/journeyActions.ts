@@ -2,7 +2,9 @@ import type { TFunction } from 'i18next';
 import { getSpecialty, useEditor } from '@/app/stores';
 import type { CaseRecord, Tag } from '@/domain/types';
 import { confirmDialog } from '@/ui/overlays';
-import { usePagePrompt } from '@/features/patientPage/store';
+import { usePagePrompt, type PagePromptReason } from '@/features/patientPage/store';
+import { parseToothPlan, setToothOverride, type ToothOverride } from '@/features/specialties/widgets/teeth/planModel';
+import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import type { DentistMatch } from '@casecapture/shared';
 import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd, trackJourneyStageRename, trackJourneyStepPhoto, trackJourneyStepTeeth } from '@/features/sync/caseEvents';
 import {
@@ -36,6 +38,7 @@ import {
   type StepPhotoRole,
 } from '../journey';
 import { setCaseStatus } from '../status';
+import { toothJourney } from '../toothJourney';
 import type { Specialty } from '@/features/specialties/catalog';
 
 /**
@@ -56,16 +59,29 @@ export const viewOf = (c: CaseRecord) => deriveJourney(c, getSpecialty(c.special
  */
 export function tapStep(t: TFunction, stageId: string, text: string): void {
   const before = current();
-  const wasComplete = viewOf(before).complete;
+  const viewBefore = viewOf(before);
+  const wasComplete = viewBefore.complete;
   editor().update((d) => writeJourney(d, cycleMark(d.journey, stageId, text)));
   const after = current();
   const view = viewOf(after);
   const stage = view.stages.find((s) => s.id === stageId);
   const step = stage?.steps.find((s) => s.text === text);
   if (step && step.status !== 'planned') void trackJourneyMark(after);
-  // A step was marked DONE on a case with a patient page: the update bar may ask whether to send it (only if the page's words changed; never silent).
-  if (step?.status === 'done' && after.patientPage) usePagePrompt.getState().arm(after.id);
+  // Something was finished by this tap (a tooth, a whole stage) or a step was marked DONE on a case with a patient page: the update bar may ask whether to
+  // tell the patient / send the page (never silent). Without a page only a finished tooth or stage is worth a word (the bar then offers to make the page).
+  const reason = finishedBy(before, viewBefore, after, view, stageId);
+  if (reason.kind !== 'step' || (step?.status === 'done' && after.patientPage)) usePagePrompt.getState().arm(after.id, reason);
   if (!wasComplete && view.complete && after.status !== 'completed') void askToComplete(t, after.id);
+}
+
+/** What this tap finished: teeth that were not finished and now are (the first, and how many), else a stage that now is done, else just a step. */
+function finishedBy(before: CaseRecord, viewBefore: ReturnType<typeof viewOf>, after: CaseRecord, viewAfter: ReturnType<typeof viewOf>, stageId: string): PagePromptReason {
+  const was = new Map(toothJourney(before, viewBefore).teeth.map((t) => [t.fdi, t.state]));
+  const nowDone = toothJourney(after, viewAfter).teeth.filter((t) => t.state === 'done' && was.get(t.fdi) !== 'done');
+  if (nowDone.length) return { kind: 'tooth', fdi: nowDone[0]!.fdi, count: nowDone.length };
+  const stageWas = viewBefore.stages.find((s) => s.id === stageId)?.state;
+  if (stageWas !== 'done' && viewAfter.stages.find((s) => s.id === stageId)?.state === 'done') return { kind: 'stage', stageId };
+  return { kind: 'step' };
 }
 
 async function askToComplete(t: TFunction, caseId: string): Promise<void> {
@@ -258,4 +274,22 @@ export function moveStepPhoto(id: string, to: { stageId: string; text: string } 
   }
   editor().update((d) => writeJourney(d, addStepPhoto(d.journey, to.stageId, to.text, id, role ?? was?.role ?? 'during')));
   void trackJourneyStepPhoto(c);
+}
+
+/**
+ * The dentist's own word on a tooth: `done` = finished (whatever its steps say), `open` = not finished (although its steps are ticked), null = follow the
+ * steps again. Written into the plan chart's data (`teethPlan._state`; a case with no plan chart yet gets one with no teeth, which still counts as
+ * empty), in ONE editor update (one Undo). A change that makes the tooth finished arms the patient-page bar, like a ticked step does.
+ */
+export function setToothFinished(fdi: string, value: ToothOverride | null): void {
+  const before = current();
+  const was = toothJourney(before, viewOf(before)).teeth.find((t) => t.fdi === fdi)?.state;
+  if (value === null && !before.widgets?.teethPlan) return;
+  editor().update((d) => {
+    const plan = parseToothPlan(d.widgets?.teethPlan, treeFor(d));
+    d.widgets = { ...(d.widgets ?? {}), teethPlan: setToothOverride(plan, fdi, value) };
+  });
+  const after = current();
+  const now = toothJourney(after, viewOf(after)).teeth.find((t) => t.fdi === fdi)?.state;
+  if (now === 'done' && was !== 'done') usePagePrompt.getState().arm(after.id, { kind: 'tooth', fdi, count: 1 });
 }
