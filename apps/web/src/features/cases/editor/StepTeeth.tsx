@@ -6,7 +6,8 @@ import type { CaseRecord } from '@/domain/types';
 import { Button } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 import { useNumberingPreference } from '@/features/specialties/widgets/ToothChart';
-import { ToothGrid } from '@/features/specialties/widgets/teeth/ToothGrid';
+import { QuickSelect } from '@/features/specialties/widgets/teeth/QuickSelect';
+import { ToothGrid, ToothGridFrame, chartRows } from '@/features/specialties/widgets/teeth/ToothGrid';
 import { compareFdi, dentitionNeeded, toothName, toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
@@ -92,6 +93,7 @@ export function StepTeethDialog({ stage, open, onOpenChange, initialKey }: { sta
     return chartDentition === 'mixed' || needed === chartDentition ? chartDentition : 'mixed';
   }, [chartDentition, draft]);
 
+  const rows = useMemo(() => chartRows(dentition), [dentition]);
   const pickTooth = (fdi: string) =>
     setDraft((cur) => {
       const next = new Set(cur);
@@ -154,32 +156,31 @@ export function StepTeethDialog({ stage, open, onOpenChange, initialKey }: { sta
           </div>
         )}
 
-        <p className="text-[13.5px] font-semibold text-ink" aria-live="polite">
-          {draft.size ? (
-            <>
-              {t('journey.teeth.selected', { count: draft.size })} <span dir="ltr" className="tabular-nums">{teethText(sorted, system)}</span>
-            </>
-          ) : (
-            t('journey.teeth.none')
-          )}
-        </p>
-
-        <div dir="ltr" className="scroll-thin overflow-x-auto rounded-xl border border-line bg-surface-2 p-2">
-          <div className="mx-auto min-w-[736px] max-w-[1000px]">
-            <ToothGrid
-              dentition={dentition}
-              system={system}
-              selected={draft}
-              pressable
-              label={label}
-              onPick={pickTooth}
-              groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
-            />
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="text-[13.5px] font-semibold text-ink" aria-live="polite">
+            {draft.size ? (
+              <>
+                {t('journey.teeth.selected', { count: draft.size })} <span dir="ltr" className="tabular-nums">{teethText(sorted, system)}</span>
+              </>
+            ) : (
+              t('journey.teeth.none')
+            )}
+          </p>
+          {/* the footer has its own Clear */}
+          <QuickSelect rows={rows} selected={draft} onSelect={(teeth) => setDraft(new Set(teeth))} onClear={() => setDraft(new Set())} withClear={false} />
         </div>
-        <p className="-mt-2 text-[12.5px] text-ink-3">
-          {t('widgets.teeth.orientation')}
-        </p>
+
+        <ToothGridFrame>
+          <ToothGrid
+            dentition={dentition}
+            system={system}
+            selected={draft}
+            pressable
+            label={label}
+            onPick={pickTooth}
+            groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
+          />
+        </ToothGridFrame>
       </div>
     </Dialog>
   );

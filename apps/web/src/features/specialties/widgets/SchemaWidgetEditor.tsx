@@ -51,7 +51,7 @@ import { effectiveSchema } from './effective';
 import { keepShown } from './customSchema';
 import { readContextFor } from './registry';
 import { StaleProposalNotice } from './StaleProposalNotice';
-import { ToothGrid } from './teeth/ToothGrid';
+import { ToothGrid, ToothGridFrame } from './teeth/ToothGrid';
 import { compareFdi, dentitionNeeded, toothName, toothText } from './teeth/numbering';
 import { useNumberingPreference } from './ToothChart';
 
@@ -329,19 +329,17 @@ function TeethField({ f, r, current, lang, onSet }: { f: ToothPickerField; r: Fi
           </>
         }
       >
-        <div dir="ltr" className="scroll-thin overflow-x-auto rounded-xl border border-line bg-surface-2 p-2">
-          <div className="mx-auto min-w-[736px] max-w-[1000px]">
-            <ToothGrid
-              dentition={dentition === 'permanent' ? 'permanent' : 'mixed'}
-              system={pref}
-              selected={draft}
-              pressable
-              label={label}
-              onPick={pickTooth}
-              groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
-            />
-          </div>
-        </div>
+        <ToothGridFrame>
+          <ToothGrid
+            dentition={dentition === 'permanent' ? 'permanent' : 'mixed'}
+            system={pref}
+            selected={draft}
+            pressable
+            label={label}
+            onPick={pickTooth}
+            groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
+          />
+        </ToothGridFrame>
       </Dialog>
     </div>
   );

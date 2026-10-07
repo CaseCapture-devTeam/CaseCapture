@@ -1,15 +1,14 @@
 /**
- * The option picker both tooth charts share (the findings chart, the planning chart, and the "apply to the selected teeth" panels of both).
+ * The option picker both tooth charts share (the findings chart and the planning chart), inside the panel docked under the chart.
  *
  * Level 0 is the grid the charts always had: the specialty's main options, the rest behind "More", "Other" last. A root that has
- * sub-options shows a chevron and, when the tooth holds one of them, its short name; tapping it opens level 1 in the same place (a popover
- * on desktop, the bottom sheet on phones): a Back button, the breadcrumb, a first chip "Just <root>", then the sub-options. A sub-option
+ * sub-options shows a chevron and, when the tooth holds one of them, its short name; tapping it opens level 1 in the same place: a Back button, the breadcrumb, a first chip "Just <root>", then the sub-options. A sub-option
  * that has sub-options opens level 2. A tap on a sub-option (or on "Just <root>") only ticks or unticks that chip: the picker STAYS on
  * the level, so several sub-options can be ticked in a row (a tooth may hold siblings, never an option with its own ancestor or
- * descendant; the chart's model takes care of that). Back, Escape and Backspace go back one level (Escape closes the popover or sheet
- * only from level 0; its X closes it from any level). Options the owner or the dentist retired are hidden unless the tooth holds them.
+ * descendant; the chart's model takes care of that). Back, Escape and Backspace go back one level (Escape on the top level is left to the
+ * chart, which clears the selection). Options the owner or the dentist retired are hidden unless the tooth holds them.
  *
- * The picker holds no data: `held` is what EVERY target tooth holds (one tooth, or the teeth of the "select several" panel), and
+ * The picker holds no data: `held` is what EVERY target tooth holds (the one selected tooth, or all the selected teeth), and
  * `onToggle(id)` tells the chart which id was tapped (the chart decides between "set" and "clear" for its teeth).
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
@@ -95,12 +94,14 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
   /** Tick or untick a chip; the picker stays where it is and the chip keeps the keyboard focus. */
   const choose = (id: string) => onToggle(id);
 
-  // Escape goes back one level before the popover or sheet sees it (Radix listens on the document in the capture phase, as this does,
-  // and this listener was added first because the picker is inside the layer); from level 0 Escape closes as it always did.
+  // Escape goes back one level before anything else sees it (the chart's own Escape and an enclosing dialog listen on the document in the
+  // capture phase too); from level 0 it is left alone. Not when the focus is on something else outside the picker.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || !pathRef.current.length) return;
       if (!box.current?.isConnected) return;
+      const at = document.activeElement;
+      if (at && at !== document.body && !box.current.contains(at)) return;
       e.stopImmediatePropagation();
       e.preventDefault();
       back();
@@ -188,7 +189,7 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
     const kids = parent ? visibleKids(parent) : [];
     const crumbs = path.map((id) => ({ id, text: labelOf(id) }));
     return (
-      <div ref={box} className="flex flex-col gap-3" onKeyDown={onBackspace}>
+      <div ref={box} data-picker-depth={path.length} className="flex flex-col gap-3" onKeyDown={onBackspace}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Button variant="ghost" size="sm" className="min-h-11" icon={<ChevronLeft className="size-4 rtl:rotate-180" />} onClick={() => back()} data-level-first="" aria-label={t('toothOptions.backTo')}>
             {t('toothOptions.back')}
@@ -216,7 +217,7 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
   const shownMain = main.filter(visibleRoot);
   const rest = more.filter((i) => i !== last && visibleRoot(i));
   return (
-    <div ref={box} className="flex flex-col gap-3">
+    <div ref={box} data-picker-depth={0} className="flex flex-col gap-3">
       <span id={`${uid}-sub`} hidden>
         {t('toothOptions.subHint')}
       </span>

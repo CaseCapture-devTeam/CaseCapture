@@ -150,9 +150,9 @@ describe('option picker', () => {
     expect(opt('extraction')!.textContent).toContain('surgical · with cyst removal');
   });
 
-  it('Escape and Backspace go back one level; Escape from the roots is left to the popover', () => {
+  it('Escape and Backspace go back one level; Escape from the roots is left to the chart', () => {
     const outer = vi.fn();
-    document.addEventListener('keydown', outer); // stands for the popover: it must not see an Escape that went back a level
+    document.addEventListener('keydown', outer); // stands for the chart (or a dialog around it): it must not see an Escape that went back a level
     mount(<Harness />);
     click(opt('extraction'));
     click(opt('extraction.surgical'));

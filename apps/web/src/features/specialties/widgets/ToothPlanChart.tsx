@@ -1,29 +1,30 @@
 /**
  * The planned-treatment tooth chart (`teethPlan`), inside the Treatment plan step: the same two arches as the findings chart, with
- * today's findings faded underneath. Tap a tooth to choose what is planned for it (a popover on desktop, a bottom sheet on phones);
- * or switch on "select several teeth", tap the teeth, and apply one treatment to all of them.
+ * today's findings faded underneath. Tap teeth to select them (one, several, or Whole mouth / Upper / Lower); the panel under the chart
+ * then shows the treatments to plan on all of them (see teeth/ChartPanel.tsx).
  *
  * Numbering and dentition are not stored here: they follow the tooth chart of the same case (or the dentist's saved numbering
  * preference when the case has none). Every change goes into the case through `commitPlanChart`, which also keeps the plan chips
  * this chart added to the Treatment plan in step with it, in one undoable update (see teeth/planSuggest.ts).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import * as Popover from '@radix-ui/react-popover';
-import { Copy, ListChecks, Trash2, X } from 'lucide-react';
-import { rootOf, type ToothOptionTree } from '@casecapture/shared';
+import { Copy, X } from 'lucide-react';
+import { rootOf } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
 import { trackClinicalWidget } from '@/features/sync/caseEvents';
-import { Button, Input, Segmented, cx } from '@/ui/primitives';
-import { Dialog, confirmDialog } from '@/ui/overlays';
+import { Button, Segmented, cx } from '@/ui/primitives';
+import { confirmDialog } from '@/ui/overlays';
 import type { WidgetEditorProps } from './tool';
 import { pick, type Lang } from './schema';
 import { useNumberingPreference } from './ToothChart';
-import { OptionPicker } from './teeth/OptionPicker';
-import { PrimsSvg, ToothGrid, type ToothOverlay } from './teeth/ToothGrid';
+import { ChartPanel, type ChartPanelProps } from './teeth/ChartPanel';
+import { QuickSelect, scopeOf } from './teeth/QuickSelect';
+import { PrimsSvg, ToothGrid, ToothGridFrame, chartRows, type ToothOverlay } from './teeth/ToothGrid';
+import { useSelectionEscape, useToothSelection } from './teeth/useToothSelection';
 import type { MarkContext } from './teeth/marks';
 import { pathOf } from './teeth/model';
-import { DENTITIONS, toothName, toothText, type Dentition } from './teeth/numbering';
+import { DENTITIONS, toothText, type Dentition } from './teeth/numbering';
 import { useToothTree } from './teeth/options.store';
 import { PLAN_SCREEN, planLegendPrims, planPrims } from './teeth/planArt';
 import { planChartContext } from './teeth/planContext';
@@ -48,21 +49,6 @@ import { SuggestionStrip } from './SuggestionStrip';
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
 
-/** True on phone-sized screens (the picker becomes a bottom sheet there). */
-function useIsPhone(): boolean {
-  const query = '(max-width: 639px)';
-  const [phone, setPhone] = useState(() => typeof matchMedia === 'function' && matchMedia(query).matches);
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return;
-    const mq = matchMedia(query);
-    const on = () => setPhone(mq.matches);
-    on();
-    mq.addEventListener?.('change', on);
-    return () => mq.removeEventListener?.('change', on);
-  }, []);
-  return phone;
-}
-
 /** The marks of the planned options on one tooth: a stable function, so a tooth only redraws when its own options change. */
 const screenPrims = (fdi: string, ids: readonly string[], marks?: MarkContext) => planPrims(fdi, ids, PLAN_SCREEN, marks);
 
@@ -72,72 +58,9 @@ function PlanSwatch({ item, marks, className }: { item: string; marks?: MarkCont
   return <PrimsSvg prims={prims} className={className} />;
 }
 
-/** The list of planned options for one tooth: the shared option picker (the specialty's own first, the rest under "More", levels), a note for "other", a clear button. */
-function ItemPicker({
-  specialty,
-  tree,
-  labels,
-  lang,
-  held,
-  onToggle,
-  note,
-  onNote,
-  onClear,
-  canClear,
-  onDepthChange,
-}: {
-  specialty: string;
-  tree: ToothOptionTree;
-  labels: ToothPlanData['labels'];
-  lang: Lang;
-  held: readonly string[];
-  onToggle: (i: string) => void;
-  note: string | undefined;
-  onNote: (text: string) => void;
-  onClear: () => void;
-  canClear: boolean;
-  onDepthChange?: (n: number) => void;
-}) {
-  const { t } = useTranslation();
-  const { main, more } = useMemo(() => planItemsFor(specialty, tree), [specialty, tree]);
-  const marks = useMemo(() => ({ tree, labels }), [tree, labels]);
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="text-[12.5px] text-ink-3">{t('toothPlan.pickerHint')}</p>
-      <OptionPicker
-        nodes={tree.plan}
-        labels={labels}
-        lang={lang}
-        main={main}
-        more={more}
-        last="other"
-        held={held}
-        onToggle={onToggle}
-        moreLabel={t('toothPlan.more')}
-        fewerLabel={t('toothPlan.fewer')}
-        dataAttr="data-plan-item"
-        onDepthChange={onDepthChange}
-        swatch={(id) => <PlanSwatch item={id} marks={marks} className="h-8 w-5 shrink-0" />}
-      />
-      {held.includes('other') && (
-        <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink-2">
-          {t('toothPlan.note')}
-          <Input value={note ?? ''} maxLength={PLAN_NOTE_MAX} placeholder={t('toothPlan.notePh')} onChange={(e) => onNote(e.target.value)} />
-        </label>
-      )}
-      <div className="flex justify-end">
-        <Button variant="ghost" size="sm" icon={<Trash2 className="size-4" />} disabled={!canClear} onClick={onClear}>
-          {t('toothPlan.clearTooth')}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps<unknown>) {
+export function ToothPlanChart({ value, onChange, specialty, stateExtra }: WidgetEditorProps<unknown> & Pick<ChartPanelProps, 'stateExtra'>) {
   const { t, i18n } = useTranslation();
   const lang = toLang(i18n.language);
-  const phone = useIsPhone();
   const [pref] = useNumberingPreference();
   const widgets = useEditor((s) => s.c?.widgets);
   const caseLang: Lang = useEditor((s) => (s.c?.output?.lang === 'ar' ? 'ar' : 'en'));
@@ -150,11 +73,10 @@ export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps
   const ctx = useMemo(() => planChartContext(widgets, plan, pref, ownDentition, tree), [widgets, plan, pref, ownDentition, tree]);
   const { findings, system, dentition } = ctx;
 
-  const [multi, setMulti] = useState(false);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [active, setActive] = useState<string | null>(null);
-  const anchor = useRef<HTMLButtonElement | null>(null);
-  const lastEl = useRef<HTMLButtonElement | null>(null);
+  const rows = useMemo(() => chartRows(dentition), [dentition]);
+  const sel = useToothSelection(rows);
+  const root = useRef<HTMLDivElement>(null);
+  useSelectionEscape(root, sel.selected.size > 0, sel.clear, sel.lastFdi);
 
   const commit = useCallback(
     (next: ToothPlanData, coalesce?: string) => {
@@ -183,34 +105,29 @@ export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps
     [system, plan, findings, tree, lang, t],
   );
 
-  const onPick = (fdi: string, el: HTMLButtonElement) => {
-    if (multi) {
-      setSelected((cur) => {
-        const next = new Set(cur);
-        if (next.has(fdi)) next.delete(fdi);
-        else next.add(fdi);
-        return next;
-      });
-      return;
-    }
-    anchor.current = el;
-    lastEl.current = el;
-    setActive((cur) => (cur === fdi ? null : fdi));
-  };
-
-  const toggleOne = (fdi: string, item: string) => commit(applyPlanItem(plan, [fdi], item, !plan.teeth[fdi]?.plan.includes(item), tree));
+  const targets = sel.list;
+  /** A tap on a treatment: plan it on every selected tooth, or take it off them all when they all have it. */
   const applyToSelected = (item: string) => {
-    const teeth = [...selected];
-    if (!teeth.length) return;
-    const everyHas = teeth.every((f) => plan.teeth[f]?.plan.includes(item));
-    commit(applyPlanItem(plan, teeth, item, !everyHas, tree));
+    if (!targets.length) return;
+    const everyHas = targets.every((f) => plan.teeth[f]?.plan.includes(item));
+    commit(applyPlanItem(plan, targets, item, !everyHas, tree));
+    sel.applied();
   };
-  /** The options EVERY selected tooth has planned (what the "apply to the selected teeth" panel shows as pressed). */
+  /** The treatments EVERY selected tooth has planned (for one tooth: its own). */
   const heldByAll = useMemo(() => {
-    const list = [...selected];
-    if (!list.length) return [];
-    return (plan.teeth[list[0]]?.plan ?? []).filter((id) => list.every((f) => plan.teeth[f]?.plan.includes(id)));
-  }, [selected, plan]);
+    if (!targets.length) return [];
+    return (plan.teeth[targets[0]]?.plan ?? []).filter((id) => targets.every((f) => plan.teeth[f]?.plan.includes(id)));
+  }, [targets, plan]);
+  const clearSelected = () => {
+    commit(targets.reduce((acc, f) => clearPlanTooth(acc, f), plan));
+    sel.applied();
+  };
+  const one = targets.length === 1 ? targets[0] : null;
+  const editNote = (text: string) => {
+    if (!one) return;
+    commit(setPlanNote(plan, one, text), 'note');
+    sel.applied();
+  };
 
   const summary = useMemo(() => summarizePlan(plan, tree), [plan, tree]);
   const anyData = summary.length > 0;
@@ -225,7 +142,7 @@ export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps
   const clearAll = async () => {
     const ok = await confirmDialog({ title: t('toothPlan.clearConfirmTitle'), body: t('toothPlan.clearConfirmBody'), confirmLabel: t('toothPlan.clearChart'), danger: true });
     if (ok) {
-      setSelected(new Set());
+      sel.clear();
       commit({ ...plan, teeth: {} });
     }
   };
@@ -233,30 +150,26 @@ export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps
   const suggested = useMemo(() => planSuggestions(plan, system, caseLang, specialty, tree), [plan, system, caseLang, specialty, tree]);
   const apply = useCallback((_p: unknown, s: (typeof suggested)[number], sp2: Parameters<typeof applyPlanChip>[1]) => applyPlanChip(s, sp2, { lang: caseLang, system, tree }), [caseLang, system, tree]);
 
-  const closePicker = () => setActive(null);
-  const picker = active ? (
-    <ItemPicker
-      key={active}
-      specialty={specialty}
-      tree={tree}
-      labels={plan.labels}
-      lang={lang}
-      held={plan.teeth[active]?.plan ?? []}
-      onToggle={(i) => toggleOne(active, i)}
-      note={plan.teeth[active]?.note}
-      onNote={(text) => commit(setPlanNote(plan, active, text), 'note')}
-      canClear={!!plan.teeth[active]}
-      onClear={() => {
-        commit(clearPlanTooth(plan, active));
-        closePicker();
-      }}
-    />
-  ) : null;
-
-  const activeTitle = active ? t('toothPlan.toothAria', { n: toothText(active, system) }) : '';
+  /** Whether the chart shows any faded finding (the legend then explains the faded marks, and only then). */
+  const fadedShown = useMemo(() => Object.values(findings?.teeth ?? {}).some((e) => e.status.length > 0), [findings]);
+  const scope = scopeOf(rows, sel.selected);
+  const pickerSpec = useMemo<ChartPanelProps['picker']>(
+    () => ({
+      nodes: tree.plan,
+      labels: plan.labels,
+      main: mainItems,
+      more: moreItems,
+      last: 'other',
+      moreLabel: t('toothPlan.more'),
+      fewerLabel: t('toothPlan.fewer'),
+      dataAttr: 'data-plan-item',
+      swatch: (id) => <PlanSwatch item={id} marks={planMarks} className="h-8 w-5 shrink-0" />,
+    }),
+    [tree, plan.labels, mainItems, moreItems, planMarks, t],
+  );
 
   return (
-    <div className="flex flex-col gap-4" data-tooth-plan>
+    <div ref={root} className="flex flex-col gap-4" data-tooth-plan>
       {/* controls */}
       <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
         {!hasFindingsChart && (
@@ -265,21 +178,7 @@ export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps
             <Segmented size="sm" value={dentition} onChange={setOwnDentition} options={DENTITIONS.map((d) => ({ value: d, label: t(`toothPlan.dentitions.${d}`) }))} />
           </div>
         )}
-        <p className="min-w-0 flex-1 basis-56 text-[12.5px] text-ink-3">{hasFindingsChart ? t('toothPlan.followsFindings') : t('toothPlan.followsPreference')}</p>
-        <Button
-          variant={multi ? 'primary' : 'secondary'}
-          size="sm"
-          aria-pressed={multi}
-          icon={<ListChecks className="size-4" />}
-          onClick={() => {
-            setMulti((m) => !m);
-            setSelected(new Set());
-            setActive(null);
-          }}
-          className="ms-auto"
-        >
-          {t('toothPlan.selectMany')}
-        </Button>
+        <QuickSelect rows={rows} selected={sel.selected} onSelect={sel.replace} onClear={sel.clear} className="ms-auto" />
       </div>
 
       {toCopy.length > 0 && (
@@ -304,111 +203,82 @@ export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps
         </div>
       )}
 
-      {/* chart: dir="ltr" on the scroller too, so in Arabic the box does not start scrolled to its right end */}
-      <div dir="ltr" className="scroll-thin overflow-x-auto rounded-xl border border-line bg-surface-2 p-2 sm:p-3" data-tooth-chart>
-        <div className="mx-auto min-w-[736px] max-w-[1000px]">
-          <ToothGrid
-            dentition={dentition}
-            system={system}
-            statusOf={(f) => findings?.teeth[f]?.status ?? []}
-            marks={findingMarks}
-            faded
-            overlayOf={overlayOf}
-            selected={multi ? selected : active ? new Set([active]) : undefined}
-            pressable={multi}
-            label={toothLabel}
-            onPick={onPick}
-            groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
-          />
-        </div>
-      </div>
-      <p className="-mt-2 text-[12.5px] text-ink-3">{t('widgets.teeth.orientation')}</p>
+      {/* chart */}
+      <ToothGridFrame>
+        <ToothGrid
+          dentition={dentition}
+          system={system}
+          statusOf={(f) => findings?.teeth[f]?.status ?? []}
+          marks={findingMarks}
+          faded
+          overlayOf={overlayOf}
+          selected={sel.selected}
+          pressable
+          label={toothLabel}
+          onPick={(fdi, _el, mods) => sel.tap(fdi, mods?.shift)}
+          onExtend={sel.extend}
+          groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
+        />
+      </ToothGridFrame>
 
-      {/* several teeth at once */}
-      {multi && (
-        <div className="flex flex-col gap-3 rounded-xl border border-accent/40 bg-accent-soft/50 p-3" role="region" aria-label={t('toothPlan.selectMany')}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13.5px] font-semibold text-ink" aria-live="polite">
-              {selected.size ? t('toothPlan.selectedCount', { count: selected.size }) : t('toothPlan.selectHint')}
-            </p>
-            <div className="flex gap-2">
-              <Button variant="ghost" size="sm" disabled={!selected.size} onClick={() => setSelected(new Set())}>
-                {t('toothPlan.clearSelection')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setMulti(false);
-                  setSelected(new Set());
-                }}
-              >
-                {t('toothPlan.done')}
-              </Button>
-            </div>
-          </div>
-          <div role="group" aria-label={t('toothPlan.applyTo')}>
-            <OptionPicker
-              nodes={tree.plan}
-              labels={plan.labels}
-              lang={lang}
-              main={mainItems}
-              more={moreItems.filter((i) => i !== 'other')}
-              last="other"
-              held={heldByAll}
-              disabled={!selected.size}
-              onToggle={applyToSelected}
-              moreLabel={t('toothPlan.more')}
-              fewerLabel={t('toothPlan.fewer')}
-              dataAttr="data-apply-item"
-              columns="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
-              swatch={(id) => <PlanSwatch item={id} marks={planMarks} className="h-8 w-5 shrink-0" />}
-            />
-          </div>
-        </div>
-      )}
+      {/* the panel under the chart: the story of one tooth, and the treatments to plan on the selected teeth */}
+      <ChartPanel
+        kind="plan"
+        teeth={targets}
+        scope={scope}
+        system={system}
+        lang={lang}
+        tree={tree}
+        picker={pickerSpec}
+        held={heldByAll}
+        onToggle={applyToSelected}
+        note={one ? { value: plan.teeth[one]?.note ?? '', max: PLAN_NOTE_MAX, onChange: editNote } : undefined}
+        canClear={targets.some((f) => !!plan.teeth[f])}
+        onClear={clearSelected}
+        stateExtra={stateExtra}
+      />
 
       {/* legend and summary */}
-      <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-        <div>
-          <h4 className="mb-2 text-[13px] font-bold text-ink-2">{t('toothPlan.legend')}</h4>
-          {summary.length ? (
-            <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3" data-plan-legend>
-              {summary.map((s) => (
-                <li key={s.item} className="flex items-center gap-2 text-[12.5px] text-ink-2">
-                  <PlanSwatch item={s.item} marks={planMarks} className="h-9 w-[22px] shrink-0" />
-                  <span className="leading-tight">{pick(s.label, lang)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <p className={cx('text-[12.5px] text-ink-3', summary.length && 'mt-2')}>{t('toothPlan.legendFaded')}</p>
-        </div>
-        <div>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h4 className="text-[13px] font-bold text-ink-2">{t('toothPlan.summary')}</h4>
-            {anyData && (
-              <Button variant="ghost" size="sm" icon={<X className="size-4" />} onClick={clearAll}>
-                {t('toothPlan.clearChart')}
-              </Button>
-            )}
+      {(summary.length > 0 || fadedShown) && (
+        <div className={cx('grid gap-4', summary.length > 0 && 'lg:grid-cols-[1fr_1fr]')}>
+          <div>
+            <h4 className="mb-2 text-[13px] font-bold text-ink-2">{t('toothPlan.legend')}</h4>
+            {summary.length ? (
+              <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3" data-plan-legend>
+                {summary.map((s) => (
+                  <li key={s.item} className="flex items-center gap-2 text-[12.5px] text-ink-2">
+                    <PlanSwatch item={s.item} marks={planMarks} className="h-9 w-[22px] shrink-0" />
+                    <span className="leading-tight">{pick(s.label, lang)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {fadedShown && <p className={cx('text-[12.5px] text-ink-3', summary.length > 0 && 'mt-2')}>{t('toothPlan.fadedLegend')}</p>}
           </div>
-          {summary.length ? (
-            <ul className="flex flex-col gap-1 text-[13.5px] text-ink" aria-live="polite" data-plan-summary>
-              {summary.map((s) => (
-                <li key={s.item} className="flex gap-2" data-plan-summary-item={s.item}>
-                  <span className="shrink-0 font-semibold">{pick(s.short, lang)}:</span>
-                  <span dir="ltr" className="min-w-0 text-ink-2">
-                    {planTeethText(plan, s, system)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-[13.5px] text-ink-3">{t('toothPlan.empty')}</p>
+          {summary.length > 0 && (
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h4 className="text-[13px] font-bold text-ink-2">{t('toothPlan.summary')}</h4>
+                {anyData && (
+                  <Button variant="ghost" size="sm" icon={<X className="size-4" />} onClick={clearAll}>
+                    {t('toothPlan.clearChart')}
+                  </Button>
+                )}
+              </div>
+              <ul className="flex flex-col gap-1 text-[13.5px] text-ink" aria-live="polite" data-plan-summary>
+                {summary.map((s) => (
+                  <li key={s.item} className="flex gap-2" data-plan-summary-item={s.item}>
+                    <span className="shrink-0 font-semibold">{pick(s.short, lang)}:</span>
+                    <span dir="ltr" className="min-w-0 text-ink-2">
+                      {planTeethText(plan, s, system)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
-      </div>
+      )}
 
       {/* plan chips: "Extraction: 18, 28" → the matching plan row */}
       {suggested.length > 0 && (
@@ -421,43 +291,6 @@ export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps
           apply={apply}
           remove={removePlanChip}
         />
-      )}
-
-      {/* picker: popover next to the tooth on desktop, bottom sheet on phones */}
-      {!phone && (
-        <Popover.Root open={!!active} onOpenChange={(o) => !o && closePicker()}>
-          <Popover.Anchor virtualRef={anchor as unknown as React.RefObject<{ getBoundingClientRect(): DOMRect }>} />
-          <Popover.Portal>
-            <Popover.Content
-              side="bottom"
-              align="center"
-              sideOffset={6}
-              collisionPadding={12}
-              aria-label={activeTitle || undefined}
-              onCloseAutoFocus={(e) => {
-                e.preventDefault();
-                lastEl.current?.focus({ preventScroll: true });
-              }}
-              className="scroll-thin z-[var(--z-popover)] max-h-[var(--radix-popover-content-available-height)] w-[min(92vw,420px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-3 shadow-lg outline-none"
-            >
-              <div className="mb-2 flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[14.5px] font-bold text-ink">{activeTitle}</p>
-                  <p className="text-[12.5px] text-ink-3">{active ? toothName(active, lang) : ''}</p>
-                </div>
-                <Popover.Close className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-3 outline-none hover:bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent/50 pointer-coarse:size-11" aria-label={t('common.close')}>
-                  <X className="size-4" />
-                </Popover.Close>
-              </div>
-              {picker}
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
-      )}
-      {phone && (
-        <Dialog open={!!active} onOpenChange={(o) => !o && closePicker()} title={activeTitle} description={active ? toothName(active, lang) : undefined} size="sm">
-          {picker}
-        </Dialog>
       )}
     </div>
   );
