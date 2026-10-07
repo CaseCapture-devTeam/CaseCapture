@@ -9,6 +9,7 @@ import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { RoleChip, SampleBadge, StepsBar, useWhen } from './parts';
 import { drName } from './names';
 import type { SharedCaseSummary } from './store';
+import { StopRemoteButton } from './StopRemoteButton';
 import { useSharedList } from './useTeam';
 
 /** "2 comments · 1 proposal waiting", or the words for "nothing". */
@@ -23,10 +24,14 @@ const DAY = 86_400_000;
 /** "Ends 3 Nov" while the end is within 30 days (before that it is not worth a line). */
 const endsSoon = (endsAt: number | null, now: number): boolean => endsAt !== null && endsAt - now <= 30 * DAY;
 
-/** A case this device has no key for: the colleague joined it on another device (or has not opened the invite link here). Not a link: it says what to do. */
-function LockedCard({ s }: { s: SharedCaseSummary }) {
+/**
+ * A case this device has no key for: the colleague joined it on another device (or has not opened the invite link here), or the lead shared it from another
+ * device. Not a link: it says what to do (the lead's version also lets them stop sharing it, as nothing else on this device can).
+ */
+function LockedCard({ s, onStopped }: { s: SharedCaseSummary; onStopped: () => void }) {
   const { t, i18n } = useTranslation();
   const lead = drName(s.lead.name, i18n.language) || s.lead.name;
+  const mine = s.role === 'lead';
   return (
     <li>
       <Card as="article" data-shared-case={s.id} data-locked className="flex h-full flex-col gap-3 p-4 sm:p-5">
@@ -35,11 +40,11 @@ function LockedCard({ s }: { s: SharedCaseSummary }) {
             <KeyRound className="size-5" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[15px] font-bold leading-snug text-ink">{t('team.list.lockedTitle', { name: lead })}</h2>
-            <p className="mt-0.5 text-[13.5px] font-semibold leading-snug text-ink-2">{t('team.list.lockedBody')}</p>
+            <h2 className="text-[15px] font-bold leading-snug text-ink">{mine ? t('team.list.leadLockedTitle') : t('team.list.lockedTitle', { name: lead })}</h2>
+            <p className="mt-0.5 text-[13.5px] font-semibold leading-snug text-ink-2">{mine ? t('team.list.leadLockedBody') : t('team.list.lockedBody')}</p>
           </div>
         </div>
-        <p className="text-[13px] leading-snug text-ink-3">{t('team.list.lockedHow', { name: lead })}</p>
+        {mine ? <StopRemoteButton teamCaseId={s.id} onStopped={onStopped} /> : <p className="text-[13px] leading-snug text-ink-3">{t('team.list.lockedHow', { name: lead })}</p>}
         <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <RoleChip role={s.role} you />
           <Badge tone="neutral">{t('team.list.lockedChip')}</Badge>
@@ -50,11 +55,11 @@ function LockedCard({ s }: { s: SharedCaseSummary }) {
   );
 }
 
-function SharedCard({ s }: { s: SharedCaseSummary }) {
+function SharedCard({ s, onStopped }: { s: SharedCaseSummary; onStopped: () => void }) {
   const { t, i18n } = useTranslation();
   const when = useWhen();
   const ar = i18n.language === 'ar';
-  if (s.locked) return <LockedCard s={s} />;
+  if (s.locked) return <LockedCard s={s} onStopped={onStopped} />;
   const sp = getSpecialty(s.specialtyId);
   const title = ar && s.titleAr ? s.titleAr : s.title;
   const waiting = s.commentCount > 0 || s.openProposals > 0;
@@ -139,7 +144,7 @@ export default function SharedWithMe() {
         {state.kind === 'ready' && state.data.length > 0 && (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {state.data.map((s) => (
-              <SharedCard key={s.id} s={s} />
+              <SharedCard key={s.id} s={s} onStopped={reload} />
             ))}
           </ul>
         )}
