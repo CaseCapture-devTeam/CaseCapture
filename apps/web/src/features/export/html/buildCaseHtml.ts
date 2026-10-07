@@ -176,7 +176,8 @@ export function buildCaseHTML(data: any): string {
   const jrChip=(c)=>`<span class="st-${esc(c.status)}${c.hl&&c.status!=='skipped'?' hot':''}">${c.status==='skipped'?`<s>${esc(c.text)}</s>`:esc(c.text)}${c.suffix?`<em>${esc(c.suffix)}</em>`:''}</span>`;
   // 6a) DURING gallery, ahead of the treatment (a cosmetic case calls it "Before"). The pictures run in the order things happened: this record,
   // the treatment with its pictures (the journey and the step galleries), then the final result.
-  if(during.length) sections.push(gallerySection((data.during&&data.during.label)||WL.duringTreatment,WL.preDuring,during));
+  // The title is the specialty's own name for these photos ("Before", "During therapy", "Progress"): no lead-in word in front of it (it read "During Before").
+  if(during.length) sections.push(gallerySection((data.during&&data.during.label)||WL.duringTreatment,'',during));
   if(journey.length){
     sections.push(`
     <section class="sec steps journey" data-name="${esc(data.journeyTitle||'Treatment journey')}">
@@ -216,7 +217,7 @@ export function buildCaseHTML(data: any): string {
   if(stepGallery.length) sections.push(gallerySection(data.stepGalleryTitle||'Treatment photos','',stepGallery));
 
   // 8) FINAL-result gallery: last of the photos, after the treatment and its pictures
-  if(finalP.length) sections.push(gallerySection((data.final&&data.final.label)||WL.finalResult,WL.preThe,finalP));
+  if(finalP.length) sections.push(gallerySection((data.final&&data.final.label)||WL.finalResult,(data.final&&data.final.label)?'':WL.preThe,finalP));
 
   // 9) BEFORE / AFTER reveal (the climax) — initial record vs final result
   if(hasBA){
