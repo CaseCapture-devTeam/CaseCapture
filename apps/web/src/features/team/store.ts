@@ -35,6 +35,8 @@ export interface SharedPhoto {
   stepKey?: string;
   role?: 'before' | 'during' | 'after';
   cover?: boolean;
+  /** A colleague's picture the lead's device has not taken into the shared copy yet (it shows at once, from the server). */
+  waiting?: true;
 }
 
 /** A shared case as a store hands it over: the lead's case body, the team, and every member's own journal. */
@@ -177,6 +179,8 @@ export interface TeamStore {
   listMembers(caseId: string): Promise<TeamMember[]>;
   /** The lead takes a colleague off the case. */
   revoke(caseId: string, userId: string): Promise<void>;
+  /** The lead changes what a colleague may do (`stageIds` replaces the stages they own; a viewer owns none). */
+  updateMember(caseId: string, userId: string, change: { role?: 'viewer' | 'contributor'; stageIds?: string[] }): Promise<void>;
   /** A member leaves a case. */
   leave(id: string): Promise<void>;
   /** The full shared picture: downloads, decrypts and caches it. */
@@ -392,6 +396,8 @@ export class SampleTeamStore implements TeamStore {
     ];
     return demo.filter((m) => !removed.includes(m.userId));
   }
+
+  async updateMember(_caseId: string, _userId: string, _change: { role?: 'viewer' | 'contributor'; stageIds?: string[] }): Promise<void> {}
 
   async revoke(caseId: string, userId: string): Promise<void> {
     await this.load();

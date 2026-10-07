@@ -323,7 +323,7 @@ export class ServerTeamStore implements TeamStore {
       have.add(e.blobId);
       const thumb = await this.pendingThumb(id, key, e.blobId);
       if (thumb === null) continue;
-      out.push({ id: importedPhotoId(e.blobId), blobId: e.blobId, w: e.w, h: e.h, category: 'steps', thumb, stageId: e.stageId, ...(e.stepKey ? { stepKey: e.stepKey } : {}), role: ROLE_OF[e.r] });
+      out.push({ id: importedPhotoId(e.blobId), blobId: e.blobId, w: e.w, h: e.h, category: 'steps', thumb, stageId: e.stageId, ...(e.stepKey ? { stepKey: e.stepKey } : {}), role: ROLE_OF[e.r], waiting: true });
     }
     return out;
   }
@@ -536,6 +536,16 @@ export class ServerTeamStore implements TeamStore {
     const led = await this.ledTeam(caseId);
     if (!led) return;
     await this.api.removeMember(led.teamId, userId);
+    nudgeTeam();
+  }
+
+  async updateMember(caseId: string, userId: string, change: { role?: 'viewer' | 'contributor'; stageIds?: string[] }): Promise<void> {
+    const led = await this.ledTeam(caseId);
+    if (!led) throw new TeamNotFound(caseId);
+    // The stages a colleague owns are sealed with the case key (the server cannot read them); a viewer owns none.
+    const stageIds = change.role === 'viewer' ? [] : change.stageIds;
+    const grant = stageIds ? await sealJsonText({ stageIds: [...new Set(stageIds)].slice(0, 60) }, led.key) : undefined;
+    await this.api.patchMember(led.teamId, userId, { ...(change.role ? { role: change.role } : {}), ...(grant ? { stageGrant: grant } : {}) });
     nudgeTeam();
   }
 
