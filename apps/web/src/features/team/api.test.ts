@@ -126,3 +126,88 @@ describe('the device header', () => {
     }
   });
 });
+
+describe('the account lock calls', () => {
+  const lock = { publicKey: 'k'.repeat(392), wrappedKey: 'w'.repeat(1662), salt: 's'.repeat(22), iterations: 600_000 };
+
+  it('GET /v1/me/team-account answers the lock, or null when there is none', async () => {
+    answer = () => json(200, { lock });
+    expect(await teamApi.getAccountLock()).toEqual(lock);
+    expect(seen[0]).toMatchObject({ url: '/v1/me/team-account', method: 'GET' });
+    expect(seen[0]!.body).toBeUndefined();
+    answer = () => json(200, { lock: null });
+    expect(await teamApi.getAccountLock()).toBeNull();
+  });
+
+  it('PUT /v1/me/team-account sends the lock as the body and resolves the lock the server holds', async () => {
+    answer = () => json(200, { lock });
+    expect(await teamApi.putAccountLock(lock)).toEqual(lock);
+    expect(seen[0]).toMatchObject({ url: '/v1/me/team-account', method: 'PUT' });
+    expect(JSON.parse(seen[0]!.body!)).toEqual(lock);
+  });
+
+  it('an answer that is not a lock is a failed call, never "no lock" (so a broken server cannot make a device replace the lock)', async () => {
+    for (const bad of [{}, { lock: { ...lock, extra: 1 } }, { lock: { ...lock, salt: 'x' } }, 'text', null]) {
+      answer = () => json(200, bad);
+      await expect(teamApi.getAccountLock()).rejects.toMatchObject({ status: 502 });
+    }
+    answer = () => json(200, { lock: null });
+    await expect(teamApi.putAccountLock(lock)).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('a refused lock (422, 403, 429) comes back as the usual error', async () => {
+    for (const [status, code] of [[422, 'validation_failed'], [403, 'forbidden'], [429, 'rate_limited']] as const) {
+      answer = () => json(status, { error: { code, message: 'x', fields: [] } });
+      await expect(teamApi.putAccountLock(lock)).rejects.toMatchObject({ status, code });
+    }
+  });
+
+  it('POST /v1/me/password-check carries the password in the body only; 401 and 429 come back with their codes', async () => {
+    answer = () => new Response(null, { status: 204 });
+    await expect(teamApi.checkPassword('My Secret?&=/#1')).resolves.toBeUndefined();
+    expect(seen[0]).toMatchObject({ url: '/v1/me/password-check', method: 'POST' });
+    expect(JSON.parse(seen[0]!.body!)).toEqual({ password: 'My Secret?&=/#1' });
+    expect(JSON.stringify(seen[0]!.headers)).not.toContain('Secret');
+    answer = () => json(401, { error: { code: 'invalid_credentials', message: 'x', fields: [] } });
+    await expect(teamApi.checkPassword('nope')).rejects.toMatchObject({ status: 401, code: 'invalid_credentials' });
+    answer = () => json(429, { error: { code: 'rate_limited', message: 'x', fields: [] } });
+    await expect(teamApi.checkPassword('nope')).rejects.toMatchObject({ status: 429 });
+  });
+
+  it('the whole sign-in step through the real client: the password is in no address, header or body, and only the password check ever carries it', async () => {
+    const { ensureAccountLock, unlockWithPassword } = await import('./accountLock');
+    const PASSWORD = 'Plain-Password-For-The-Wire-1';
+    let held: unknown = null;
+    answer = () => {
+      const last = seen.at(-1)!;
+      if (last.url === '/v1/me/team-account' && last.method === 'PUT') {
+        held = JSON.parse(last.body!);
+        return json(200, { lock: held });
+      }
+      if (last.url === '/v1/me/team-account') return json(200, { lock: held });
+      return new Response(null, { status: 204 });
+    };
+    expect(await ensureAccountLock(PASSWORD)).toBe(true);
+    // A device that is signed in and has no lock yet: the prompt checks the password with the server first.
+    held = null;
+    await openUserDb('api-test-2');
+    expect(await unlockWithPassword(PASSWORD)).toBe('opened');
+    await openUserDb('api-test-3');
+    expect(await unlockWithPassword(PASSWORD)).toBe('opened');
+    const wire = seen.filter((s) => s.url.startsWith('/v1/'));
+    expect(wire.length).toBeGreaterThan(4);
+    for (const s of wire) {
+      expect(s.url).not.toContain(PASSWORD);
+      expect(s.url).not.toContain('?');
+      expect(JSON.stringify(s.headers)).not.toContain(PASSWORD);
+      if (s.url !== '/v1/me/password-check') expect(s.body ?? '').not.toContain(PASSWORD);
+    }
+    const checks = wire.filter((s) => s.url === '/v1/me/password-check');
+    expect(checks).toHaveLength(1);
+    expect(JSON.parse(checks[0]!.body!)).toEqual({ password: PASSWORD });
+    // The private half travels only as ciphertext: no PKCS#8 header in any body.
+    for (const s of wire) expect(s.body ?? '').not.toMatch(/MIIE[vuw]|AQEFAASC/);
+    await deleteUserDb('api-test-2');
+    await deleteUserDb('api-test-3');
+  });
+});

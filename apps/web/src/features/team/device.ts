@@ -81,7 +81,7 @@ function isRow(v: unknown): v is DeviceRow {
 let loading = new WeakMap<object, Promise<DeviceRow | null>>();
 let settled = new WeakMap<object, DeviceRow | null>();
 
-const supported = (): boolean => typeof globalThis.crypto !== 'undefined' && !!globalThis.crypto.subtle && typeof globalThis.crypto.subtle.generateKey === 'function';
+export const supported = (): boolean => typeof globalThis.crypto !== 'undefined' && !!globalThis.crypto.subtle && typeof globalThis.crypto.subtle.generateKey === 'function';
 
 async function readOrMake(make: boolean): Promise<DeviceRow | null> {
   const there = await store.read();
@@ -166,15 +166,27 @@ export async function boxFor(publicKey: string, caseKeyText: string): Promise<st
   return box;
 }
 
+/**
+ * The case key text a box holds when opened with `privateKey`, or null when it does not open (a box for another key, a damaged one). The one place a box is
+ * opened: this device's own key and the account's key (`accountLock.ts`) both come through here. Never throws.
+ */
+export async function openSealed(privateKey: CryptoKey, box: string): Promise<string | null> {
+  try {
+    if (typeof box !== 'string' || box.length !== TEAM_BOX_CHARS || !supported()) return null;
+    const raw = new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'RSA-OAEP' }, privateKey, fromBase64Url(box) as BufferSource));
+    const text = toBase64Url(raw);
+    return isTeamKeyText(text) ? text : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The case key text a box holds, or null when this device cannot open it (a box for another device, a damaged one, no lock here). Never throws. */
 export async function openBox(box: string): Promise<string | null> {
   try {
     if (typeof box !== 'string' || box.length !== TEAM_BOX_CHARS) return null;
     const lock = await existing();
-    if (!lock || !supported()) return null;
-    const raw = new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'RSA-OAEP' }, lock.privateKey, fromBase64Url(box) as BufferSource));
-    const text = toBase64Url(raw);
-    return isTeamKeyText(text) ? text : null;
+    return lock ? await openSealed(lock.privateKey, box) : null;
   } catch {
     return null;
   }

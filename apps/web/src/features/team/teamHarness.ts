@@ -5,6 +5,7 @@ import { fixtureCase } from '@/features/export/preview/fixtures';
 import { saveCase } from '@/features/cases/repo';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { FakeTeamServer, recordingApi, type RecordedCall } from './fakeServer';
+import { ensureAccountLock } from './accountLock';
 import { ensureDeviceLock, loadDeviceLock, registerDevice, setLockStoreForTests, type DeviceLock } from './device';
 import { forgetImportedKeys } from './keys';
 import { resetEngineForTests, whenEngineIdle } from './lead/engine';
@@ -45,6 +46,8 @@ export interface Person extends Author {
   /** What this person's engine and sharing use (pass it to `syncNow`). */
   deps: ShareDeps;
   chargeCalls: Array<{ id: string; force?: boolean }>;
+  /** The password of the account (the same on every device of the person). */
+  password: string;
   /** This device's lock once it was enrolled (`World.enroll`). */
   lock?: DeviceLock;
 }
@@ -70,21 +73,22 @@ export class World {
   person(name: string, specialty: string | null = null): Person {
     // Account ids are UUIDs on the server.
     const id = `1a2b3c4d-0000-4000-8000-${String(++this.n).padStart(12, '0')}`;
-    this.server.addUser(id, name, specialty);
-    return this.deviceOf(id, name, id);
+    const password = `Pw-${name.replace(/\W+/g, '')}-${this.n}!`;
+    this.server.addUser(id, name, specialty, password);
+    return this.deviceOf(id, name, id, password);
   }
 
   /** Another device of the same person: the same server account, its own database and its own request log. */
   device(of: Person): Person {
-    return this.deviceOf(of.userId, of.name, `${of.userId}-b${++this.n}`);
+    return this.deviceOf(of.userId, of.name, `${of.userId}-b${++this.n}`, of.password);
   }
 
-  private deviceOf(id: string, name: string, dbId: string): Person {
+  private deviceOf(id: string, name: string, dbId: string, password: string): Person {
     const rec = recordingApi(this.server.as(id));
     const chargeCalls: Person['chargeCalls'] = [];
     const deps: ShareDeps = { api: rec.api, charge: fakeCharge(this.server, id, chargeCalls), images: fakeImages, ensureFull: async () => undefined, now: () => this.server.clock };
     const store = new ServerTeamStore({ viewer: { userId: id, name }, api: rec.api, now: () => this.server.clock, origin: () => 'https://app.example', deps });
-    const p: Person = { userId: id, dbId, name, calls: rec.calls, store, deps, chargeCalls };
+    const p: Person = { userId: id, dbId, name, password, calls: rec.calls, store, deps, chargeCalls };
     this.people.set(dbId, p);
     return p;
   }
@@ -113,6 +117,14 @@ export class World {
       p.lock = lock;
       return lock;
     });
+  }
+
+  /**
+   * What the app does right after a sign-in with a password on this device: the account lock is made or opened with the typed password (`password` defaults to the
+   * person's own). Resolves whether this device holds the account lock afterwards.
+   */
+  signIn(p: Person, password: string = p.password): Promise<boolean> {
+    return this.as(p, () => ensureAccountLock(password, p.deps.api));
   }
 
   async cleanup(): Promise<void> {

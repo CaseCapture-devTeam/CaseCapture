@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { licenceStatus, verifyLicence, type LicenceClaims } from '@casecapture/shared';
+import { isStaffRole, licenceStatus, verifyLicence, type LicenceClaims } from '@casecapture/shared';
 import { api, ApiError, isApiError, isMfaRequired, onAuthPayload, setAccessToken, type AuthPayload, type MfaProof, type RegisterBody, type UserDto } from './api';
 import { metaStore, type DeviceAccount, type MetaStore } from '@/storage/metaDb';
 import { closeUserDb, openUserDb, db } from '@/storage/db';
@@ -66,6 +66,11 @@ export interface SessionDeps {
   flushPending?: () => Promise<void>;
   /** Tells the server to forget this device's lock for shared cases (its boxes go too). Best effort, runs BEFORE the sign-out call while the session still works; never blocks sign-out. */
   forgetTeamDevice?: () => Promise<void>;
+  /**
+   * Called right after a SUCCESSFUL sign-in or sign-up of a dentist with the password that was just typed (never for staff, never on a silent refresh), so the
+   * shared cases can open on this device with just the password. NOT awaited: sign-in neither waits for it nor fails because of it. It must not keep the password.
+   */
+  onPassword?: (password: string) => unknown;
   /** Forgets what must not stay behind when the dentist signs out (the finished export files kept on this device). Runs before the database is closed. */
   clearKept?: () => Promise<void>;
   /** Waits a while (replaced in tests). */
@@ -91,6 +96,10 @@ export const defaultSessionDeps: SessionDeps = {
   claimLegacy: (userId) => claimLegacyData(userId, db, metaStore),
   closeUserDb,
   setAccessToken,
+  onPassword: async (password) => {
+    const { ensureAccountLock } = await import('@/features/team/accountLock');
+    await ensureAccountLock(password);
+  },
   forgetTeamDevice: async () => {
     const [{ forgetDevice }, { teamApi }] = await Promise.all([import('@/features/team/device'), import('@/features/team/api')]);
     await forgetDevice(teamApi);
@@ -158,6 +167,16 @@ export function createSessionStore(deps: SessionDeps) {
   let applied: string | null = null;
 
   return create<SessionState>((set, get) => {
+    /** Hand the typed password on (see `SessionDeps.onPassword`): not for staff, only when the app really opened, never awaited, never allowed to fail the sign-in. */
+    function handOver(password: string, user: UserDto): void {
+      if (!deps.onPassword || isStaffRole(user.role) || get().status !== 'signedIn') return;
+      try {
+        void Promise.resolve(deps.onPassword(password)).catch(() => undefined);
+      } catch {
+        /* the shared cases open at the next sign-in instead */
+      }
+    }
+
     /** Verify the payload's licence, remember the account on this device, open its database, show the app. */
     async function enter(payload: AuthPayload, freshSignIn: boolean) {
       if (payload.licence === applied && get().status === 'signedIn' && get().user?.id === payload.user.id) {
@@ -268,6 +287,7 @@ export function createSessionStore(deps: SessionDeps) {
         const result = await deps.api.login(identifier, password, remember);
         if (isMfaRequired(result)) return { kind: 'mfa', mfaToken: result.mfaToken };
         await enter(result, true);
+        handOver(password, result.user);
         return { kind: 'done' };
       },
 
@@ -288,6 +308,7 @@ export function createSessionStore(deps: SessionDeps) {
       async register(body) {
         const payload = await deps.api.register(body);
         await enter(payload, true);
+        handOver(body.password, payload.user);
       },
 
       async refresh() {
