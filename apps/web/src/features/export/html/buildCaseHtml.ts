@@ -885,6 +885,13 @@ ${sections.join('\n')}
     doc.getElementById('lbUndo').onclick=function(){if(undoStack.length){inkCtx.putImageData(undoStack.pop(),0,0);}};
     doc.getElementById('lbClear').onclick=function(){clearInk();};
     doc.getElementById('lbClose').onclick=function(){closeLB();};
+    /* a finger tap on a toolbar button acts on lifting the finger: right after a one-finger drag of the picture, Chrome on phones
+       sends no click for the next tap, so the button would need a second tap. The native click that may still follow is ignored. */
+    var tbDown=null,tbAt=0;
+    tools.addEventListener('pointerdown',function(e){tbDown=(e.pointerType==='touch'||e.pointerType==='pen')&&e.target.closest?{id:e.pointerId,b:e.target.closest('button'),x:e.clientX,y:e.clientY}:null;},true);
+    tools.addEventListener('pointerup',function(e){var d=tbDown;tbDown=null;if(!d||!d.b||d.id!==e.pointerId||d.b.disabled)return;
+      var b2=e.target.closest&&e.target.closest('button');if(b2!==d.b||Math.abs(e.clientX-d.x)+Math.abs(e.clientY-d.y)>12)return;tbAt=Date.now();d.b.click();},true);
+    tools.addEventListener('click',function(e){if(e.isTrusted&&Date.now()-tbAt<700){e.stopPropagation();e.preventDefault();}},true);
     /* a tap on the dark edge closes; not after a drag or a pinch, and not while zoomed in (there is hardly any edge left to aim at) */
     lb.addEventListener('click',function(e){if(e.target!==lb)return;if(zNoClick||zs.s>1.001){zNoClick=false;return;}closeLB();});
     lb.addEventListener('dragstart',function(e){e.preventDefault();});
