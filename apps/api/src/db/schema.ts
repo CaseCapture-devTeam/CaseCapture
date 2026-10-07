@@ -1269,6 +1269,35 @@ export const teamDevices = sqliteTable(
 );
 
 /**
+ * The account lock of one dentist (migration 0026): ONE RSA-OAEP 2048 key pair per ACCOUNT, so the cases shared with them open on any device after sign-in.
+ * `public_key` is the public half (not a secret; it is also the `team_devices` row of the reserved device id, so boxes for the account work like device boxes).
+ * `wrapped_key` is the PRIVATE half locked on the device with a key derived from the dentist's password (PBKDF2-SHA256, `salt`, `iterations`, then AES-256-GCM):
+ * CIPHERTEXT the server cannot open, because the password never reaches this code in a form that opens it and the derived key is never sent. One row per account.
+ */
+export const teamAccountKeys = sqliteTable(
+  'team_account_keys',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** PUBLIC key (base64url, 380..420 characters). Not a secret. */
+    publicKey: text('public_key').notNull(),
+    /** CIPHERTEXT (base64url, 1500..2400 characters): the private key locked with the password. The server cannot open it. */
+    wrappedKey: text('wrapped_key').notNull(),
+    /** 16 random bytes, base64url without padding (22 characters). */
+    salt: text('salt').notNull(),
+    iterations: integer('iterations').notNull(),
+    createdAt: tsRequired('created_at'),
+    updatedAt: tsRequired('updated_at'),
+  },
+  (table) => [
+    check('team_account_keys_public_key_check', sql`length(${table.publicKey}) BETWEEN 380 AND 420`),
+    check('team_account_keys_wrapped_key_check', sql`length(${table.wrappedKey}) BETWEEN 1500 AND 2400`),
+    check('team_account_keys_salt_check', sql`length(${table.salt}) = 22`),
+  ],
+);
+
+/**
  * A "box": a team case's AES key locked (RSA-OAEP 2048) with ONE device's public key, so that device and no other can open it. `box` is CIPHERTEXT
  * the server cannot open (it has no private key, and the case key is never anywhere in the clear on our side): base64url, exactly 342 characters.
  * `by_user_id` says who locked it (a device that held the key); it is bookkeeping, not proof. A box lives and dies with its case and its person.

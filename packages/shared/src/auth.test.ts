@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { registerSchema, loginSchema, resetSchema } from './auth.js';
+import { registerSchema, loginSchema, resetSchema, passwordCheckSchema } from './auth.js';
 
 function issueCodes(result: { success: false; error: { issues: { message: string }[] } }) {
   return result.error.issues.map((issue) => issue.message);
@@ -78,5 +78,17 @@ describe('resetSchema', () => {
     const result = resetSchema.safeParse({ token: 't', password: '11111111' });
     expect(result.success).toBe(false);
     if (!result.success) expect(issueCodes(result)).toContain('password_only_digits');
+  });
+});
+
+describe('passwordCheckSchema', () => {
+  it('takes exactly one password of 1 to 200 characters', () => {
+    expect(passwordCheckSchema.safeParse({ password: 'x' }).success).toBe(true);
+    expect(passwordCheckSchema.safeParse({ password: 'x'.repeat(200) }).success).toBe(true);
+    expect(passwordCheckSchema.safeParse({ password: '' }).success).toBe(false);
+    expect(passwordCheckSchema.safeParse({ password: 'x'.repeat(201) }).success).toBe(false);
+    expect(passwordCheckSchema.safeParse({}).success).toBe(false);
+    expect(passwordCheckSchema.safeParse({ password: 1 }).success).toBe(false);
+    expect(passwordCheckSchema.safeParse({ password: 'x', extra: 1 }).success).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { TEAM_ACCOUNT_DEVICE_ID } from '@casecapture/shared';
 import { sql } from 'drizzle-orm';
 import type { TestContext } from './helpers.js';
 import { json, makeUser, type TestUser } from './adminHelpers.js';
@@ -153,3 +154,38 @@ export const addByName = (
 /** `PUT /v1/team-cases/:id/boxes`. */
 export const putBoxes = (ctx: TestContext, by: TestUser, caseId: string, boxes: { userId: string; deviceId: string; box: string }[]): Promise<Response> =>
   call(ctx, by.token, 'PUT', `/v1/team-cases/${caseId}/boxes`, { boxes });
+
+// ---------------------------------------------------------------- the account lock
+
+/** The reserved device id of the account lock. */
+export const ACCOUNT = TEAM_ACCOUNT_DEVICE_ID;
+
+export interface TestAccountLock {
+  publicKey: string;
+  wrappedKey: string;
+  salt: string;
+  iterations: number;
+}
+
+/** An opaque stand-in for an account lock: a public key, a locked private key (1245 bytes = 1660 characters), a salt (16 bytes = 22 characters). */
+export const accountLock = (over: Partial<TestAccountLock> = {}): TestAccountLock => ({
+  publicKey: pubKey(),
+  wrappedKey: randomBytes(1245).toString('base64url'),
+  salt: randomBytes(16).toString('base64url'),
+  iterations: 600_000,
+  ...over,
+});
+
+/** `PUT /v1/me/team-account` for `user`. */
+export const putAccount = (ctx: TestContext, user: TestUser, lock: Partial<TestAccountLock> | TestAccountLock = accountLock()): Promise<Response> =>
+  call(ctx, user.token, 'PUT', '/v1/me/team-account', lock);
+
+/** Make the account lock of `user` (must succeed) and return it. */
+export async function registerAccount(ctx: TestContext, user: TestUser, lock: TestAccountLock = accountLock()): Promise<TestAccountLock> {
+  const res = await putAccount(ctx, user, lock);
+  if (res.status !== 200) throw new Error(`account lock failed: ${res.status} ${await res.text()}`);
+  return lock;
+}
+
+/** The box shape for the account lock of `userId`. */
+export const accountBoxFor = (userId: string, box: string = boxOf()) => ({ userId, deviceId: ACCOUNT, box });

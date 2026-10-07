@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
-import { LIBRARY_MAX_BYTES, driveHintBodySchema, librarySchema, profileSchema, putPrefsBodySchema } from '@casecapture/shared';
+import { LIBRARY_MAX_BYTES, driveHintBodySchema, librarySchema, passwordCheckSchema, profileSchema, putPrefsBodySchema } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { issueLicence } from '../lib/licence.js';
-import { sendError } from '../lib/errors.js';
+import { ApiError, sendError } from '../lib/errors.js';
+import { getDummyHash, verifyPassword } from '../lib/password.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { readImageSize } from '../services/files.js';
@@ -23,6 +24,7 @@ export function createMeRoutes(deps: AppDeps): Hono {
   const pulseLimiter = createRateLimiter({ windowMs: 60_000, max: 10 });
   const libraryWriteLimiter = createRateLimiter({ windowMs: 60_000, max: 6 });
   const libraryReadLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
+  const passwordCheckLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 5 });
   const byUser = (name: string) => (c: Parameters<typeof getAuth>[0]) => `${name}:${getAuth(c).userId}`;
 
   app.get('/me', async (c) => {
@@ -36,6 +38,17 @@ export function createMeRoutes(deps: AppDeps): Hono {
   app.get('/me/pulse', rateLimitMiddleware(pulseLimiter, now, byUser('pulse')), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await getPulse(db, getAuth(c).userId, now(), deps.config.BUILD_ID));
+  });
+
+  // "Is this my current password?" before the app makes the account lock of team cases (it is locked with that password). The same check as the login, 5 tries
+  // per 10 minutes per account (right or wrong). The password is never logged, stored or echoed; one database call.
+  app.post('/me/password-check', rateLimitMiddleware(passwordCheckLimiter, now, byUser('password-check')), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const { password } = await parseJsonBody(c, passwordCheckSchema);
+    const user = await findUserById(db, getAuth(c).userId);
+    const valid = await verifyPassword(user?.passwordHash ?? (await getDummyHash()), password);
+    if (!user || !valid) throw new ApiError(401, 'invalid_credentials', 'Incorrect password.');
+    return c.body(null, 204);
   });
 
   // The optional "about your practice" answers (asked once after signup). Send only the fields to change; null clears one.

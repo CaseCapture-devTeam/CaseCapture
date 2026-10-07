@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { D1Meter } from '../db/d1.js';
 import { createTestContext } from '../test/helpers.js';
-import { api, json, makeUser } from '../test/adminHelpers.js';
-import { DAY, accept, addByName, appendEntry, asDevice, boxOf, call, ct, ctBytes, deviceId, entryId, invite, makeLead, payFor, pubKey, putBoxes, putDevice, registerDevice, startCase, uploadBlob } from '../test/teamHelpers.js';
+import { PASSWORD, api, json, makeUser } from '../test/adminHelpers.js';
+import { ACCOUNT, DAY, accept, accountBoxFor, accountLock, addByName, appendEntry, asDevice, boxOf, call, ct, ctBytes, deviceId, entryId, invite, makeLead, payFor, pubKey, putBoxes, putDevice, registerDevice, startCase, uploadBlob } from '../test/teamHelpers.js';
 
 /**
  * Cloudflare's free plan allows about 50 D1 calls per request (a whole `batch` counts as ONE). Every team-case route is pinned here through a fake D1
@@ -201,6 +201,45 @@ describe('what the team-case endpoints cost, in Cloudflare D1 calls', () => {
     // the list that purges the lead's expired case is still one call for a request that carries a device
     ctx.advance(181 * DAY);
     expect(await counted(() => call(ctx, c.lead.token, 'GET', '/v1/team-cases', undefined, asDevice(leadDev)))).toEqual({ calls: 2, status: 200 });
+  });
+
+  it('the account lock: read, store (new key, same key, refusals), the account box and the password check are 1 call each', async () => {
+    const ctx = await ctxD1();
+    const c = await startCase(ctx);
+    const colleague = await makeUser(ctx, 'user');
+    const leadDev = deviceId();
+    const lock = accountLock();
+    const putLock = (user: { token: string }, body: unknown) => call(ctx, user.token, 'PUT', '/v1/me/team-account', body);
+    expect(await counted(() => call(ctx, colleague.token, 'GET', '/v1/me/team-account'))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => call(ctx, null, 'GET', '/v1/me/team-account'))).toEqual({ calls: 0, status: 401 });
+    // a first lock, the same key wrapped again, a new key (every one of them also moves the cases of the account) and the refusals
+    expect(await counted(() => addByName(ctx, c, colleague))).toEqual({ calls: 1, status: 201 });
+    expect(await counted(() => putLock(colleague, lock))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => putLock(colleague, accountLock({ publicKey: lock.publicKey })))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => putLock(colleague, accountLock()))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => putLock(colleague, { ...lock, iterations: 1 }))).toEqual({ calls: 0, status: 422 });
+    expect(await counted(() => putLock(c.lead, accountLock()))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => call(ctx, null, 'PUT', '/v1/me/team-account', lock))).toEqual({ calls: 0, status: 401 });
+    // a new device (it moves the cases of the account too) and the reserved id on the device routes
+    expect(await counted(() => call(ctx, colleague.token, 'PUT', '/v1/me/team-device', { deviceId: deviceId(), publicKey: pubKey() }))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => call(ctx, colleague.token, 'PUT', '/v1/me/team-device', { deviceId: ACCOUNT, publicKey: pubKey() }))).toEqual({ calls: 0, status: 422 });
+    expect(await counted(() => call(ctx, colleague.token, 'DELETE', `/v1/me/team-device/${ACCOUNT}`))).toEqual({ calls: 0, status: 422 });
+    // the lock listed first, a box for it stored, the case that carries it, the lead told what is missing
+    expect(await counted(() => call(ctx, c.lead.token, 'GET', `/v1/dentists/${colleague.id}/team-devices`))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => call(ctx, c.lead.token, 'GET', `/v1/team-cases/${c.id}`, undefined, asDevice(leadDev)))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => putBoxes(ctx, c.lead, c.id, [accountBoxFor(colleague.id)]))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => putBoxes(ctx, colleague, c.id, [accountBoxFor(c.lead.id)]))).toEqual({ calls: 1, status: 403 });
+    expect(await counted(() => call(ctx, colleague.token, 'GET', '/v1/team-cases'))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => call(ctx, colleague.token, 'GET', `/v1/team-cases/${c.id}`))).toEqual({ calls: 1, status: 200 });
+    expect(await counted(() => call(ctx, colleague.token, 'GET', `/v1/team-cases/${c.id}`, undefined, asDevice(ACCOUNT)))).toEqual({ calls: 1, status: 200 });
+    // removing the member takes the account box in the same call
+    expect(await counted(() => call(ctx, c.lead.token, 'DELETE', `/v1/team-cases/${c.id}/members/${colleague.id}`))).toEqual({ calls: 1, status: 200 });
+    // the password check
+    const check = (user: { token: string } | null, password: string) => call(ctx, user?.token ?? null, 'POST', '/v1/me/password-check', { password });
+    expect(await counted(() => check(colleague, PASSWORD))).toEqual({ calls: 1, status: 204 });
+    expect(await counted(() => check(colleague, 'not-the-password'))).toEqual({ calls: 1, status: 401 });
+    expect(await counted(() => check(colleague, ''))).toEqual({ calls: 0, status: 422 });
+    expect(await counted(() => check(null, PASSWORD))).toEqual({ calls: 0, status: 401 });
   });
 
   it('the pulse is still 1 call with team cases (as lead and as member), and its team fingerprint moves with every kind of change', async () => {
