@@ -20,6 +20,7 @@ import { ProposalCard } from './ProposalCard';
 import { SuggestSheet } from './SuggestSheet';
 import { MemberStack, RoleChip, SampleBadge } from './parts';
 import { drName } from './names';
+import { OpenWithPassword } from './OpenWithPassword';
 import { ledCaseOf } from './keys';
 import type { ProposalChange, StageTeamInfo, TeamMember, TeamView } from './journal';
 import type { SharedPhoto } from './store';
@@ -220,6 +221,9 @@ function LockedCase({ id }: { id: string }) {
       body={
         <>
           <span className="block">{t('team.list.almostBody', { name: lead })}</span>
+          <span className="mx-auto mt-3 block w-full max-w-sm text-start">
+            <OpenWithPassword leadName={lead} />
+          </span>
           <span className="mt-2 block text-[13px] text-ink-3">{t('team.list.almostLink')}</span>
         </>
       }
