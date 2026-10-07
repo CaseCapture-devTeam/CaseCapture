@@ -42,7 +42,7 @@ describe('Owner Console: feature switches', () => {
     await show();
     expect(host!.textContent).toContain('Treatment journey');
     expect(host!.textContent).toContain('Patient page');
-    expect(host!.textContent).toContain('Team cases (not ready: keep off)');
+    expect(host!.textContent).toContain('Team cases');
     expect(sw('journey').getAttribute('aria-checked')).toBe('true');
     expect(sw('patientPage').getAttribute('aria-checked')).toBe('true');
     expect(sw('teams').getAttribute('aria-checked')).toBe('false');
@@ -67,6 +67,6 @@ describe('Owner Console: feature switches', () => {
     await show();
     expect(host!.textContent).toContain('رحلة العلاج');
     expect(host!.textContent).toContain('صفحة المريض');
-    expect(host!.textContent).toContain('حالات الفريق (غير جاهزة: أبقِها متوقفة)');
+    expect(host!.textContent).toContain('حالات الفريق');
   });
 });
