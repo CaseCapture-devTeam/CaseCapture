@@ -82,15 +82,15 @@ const ARCH_GAP = 20;
 /** Room above the front teeth of the upper arch (and below the lower): their numbers and touch areas live there. */
 const MARGIN = 34;
 /** How far the number of a tooth sits outside the arch, and how far the inner ring of primary teeth sits inside it. */
-const NUMBER_OFF = 23;
-const INNER_OFF = -30;
+export const NUMBER_OFF = 23;
+export const INNER_OFF = -30;
 /** The touch area: how far it reaches outward and inward of the curve of the tooth centres. */
 const HIT = { permanent: { out: 30, in: 18 }, primary: { out: 24, in: 22 }, inner: { from: -66, to: -20 } } as const;
 /** A listed tooth next to a free side grows its touch area to about this length along the arch; at the open end of an arch it grows at most `END_GROW`. */
 const HIT_ALONG = 46;
 const END_GROW = 9.5;
 /** Primary teeth are drawn smaller than permanent ones. */
-const PRIMARY_SCALE = 0.85;
+export const PRIMARY_SCALE = 0.85;
 
 interface CurveSpec {
   a: number;
@@ -152,7 +152,7 @@ const curves: Record<'permanent' | 'primary', Curve> = { permanent: new Curve(CU
 // The teeth of a dentition
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 
-interface Slot {
+export interface Slot {
   fdi: string;
   arch: 'upper' | 'lower';
   ring: 0 | 1;
@@ -237,7 +237,7 @@ function planOf(d: Dentition): Plan {
 }
 
 /** Where the point (arc length `s`, offset `o`) of a slot lies on the page: the offset is measured outward of the curve. */
-function place(sl: Slot, s: number, o: number): { x: number; y: number; angle: number } {
+export function place(sl: Slot, s: number, o: number): { x: number; y: number; angle: number } {
   const p = sl.curve.at(s);
   // Outward is a quarter turn from the tangent; the upper arch is the lower one mirrored top to bottom.
   const nx = -p.ty;
@@ -248,7 +248,7 @@ function place(sl: Slot, s: number, o: number): { x: number; y: number; angle: n
   return { x: W / 2 + px, y: MARGIN + sl.b - py, angle: (Math.atan2(-p.ty, p.tx) * 180) / Math.PI };
 }
 
-const slotOf = (d: Dentition, fdi: string): Slot => {
+export const slotOf = (d: Dentition, fdi: string): Slot => {
   const sl = planOf(d).slots.get(fdi);
   if (!sl) throw new Error(`Tooth ${fdi} is not on a ${d} chart`);
   return sl;
@@ -310,6 +310,71 @@ export function hitArea(d: Dentition, fdi: string, listed: ReadonlySet<string>):
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
+// The editor's chart: the same arches, every tooth tappable
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * How far an editor touch area reaches across the arch, measured from the curve of the tooth centres: OUT to past the number of the tooth
+ * (the number sits at `NUMBER_OFF`), IN towards the middle of the mouth. The inward reach of the outer ring ends just inside the crown of
+ * the biggest tooth (15), so it never reaches the inner ring of a mixed dentition, which owns everything from `inner.to` inwards.
+ */
+export const EDITOR_REACH = { out: 33, in: 16, inner: { from: -66, to: -17 } } as const;
+const EDITOR_STEPS = 4;
+
+export interface EditorHitArea extends MouthHitArea {
+  /** The offsets, measured outward of the curve of the tooth centres, where the area starts (inward, the smaller number) and ends. */
+  from: number;
+  to: number;
+}
+
+/**
+ * The touch area of a tooth in the editor, where EVERY tooth can be tapped: along the arch it is the tooth's own slot (no growing into free
+ * neighbours), across the arch it runs from inward of the crown to past the number outside the arch. The inner ring of the primary teeth in a
+ * mixed dentition gets areas of its own that start where the outer ring's end. Neighbouring areas share an edge and never overlap, as long as
+ * the inward reach stays below the smallest radius of curvature (`mouthGeometry`).
+ */
+export function editorHitArea(d: Dentition, fdi: string): EditorHitArea {
+  const sl = slotOf(d, fdi);
+  const from = sl.ring === 1 ? EDITOR_REACH.inner.from : -EDITOR_REACH.in;
+  const to = sl.ring === 1 ? EDITOR_REACH.inner.to : EDITOR_REACH.out;
+  const points: [number, number][] = [];
+  for (let i = 0; i <= EDITOR_STEPS; i++) {
+    const p = place(sl, sl.s0 + ((sl.s1 - sl.s0) * i) / EDITOR_STEPS, to);
+    points.push([round1(p.x), round1(p.y)]);
+  }
+  for (let i = EDITOR_STEPS; i >= 0; i--) {
+    const p = place(sl, sl.s0 + ((sl.s1 - sl.s0) * i) / EDITOR_STEPS, from);
+    points.push([round1(p.x), round1(p.y)]);
+  }
+  return { points, along: round1(sl.s1 - sl.s0), radial: to - from, from, to };
+}
+
+/** The deepest an editor touch area reaches inward of the curve (compare with `mouthGeometry(d).minRadius`). */
+export const editorMaxInward = (d: Dentition): number => (d === 'mixed' ? -EDITOR_REACH.inner.from : EDITOR_REACH.in);
+
+/** Where the number of a tooth is centred: outside the arch (inside it for the inner ring of a mixed dentition), in SVG units. */
+export function mouthNumberAt(d: Dentition, fdi: string): { x: number; y: number } {
+  const sl = slotOf(d, fdi);
+  const p = place(sl, (sl.s0 + sl.s1) / 2, sl.ring === 0 ? NUMBER_OFF : sl.off - NUMBER_OFF);
+  return { x: round1(p.x), y: round1(p.y) };
+}
+
+/** The rows of the chart from top to bottom, each in viewer order: the upper arch (its inner ring below it), then the lower arch (inner ring first). */
+export function mouthRows(d: Dentition): string[][] {
+  const row = (kind: 'permanent' | 'primary', arch: 'upper' | 'lower') => [...ARCH_ORDER[kind][arch]];
+  if (d === 'permanent') return [row('permanent', 'upper'), row('permanent', 'lower')];
+  if (d === 'primary') return [row('primary', 'upper'), row('primary', 'lower')];
+  return [row('permanent', 'upper'), row('primary', 'upper'), row('primary', 'lower'), row('permanent', 'lower')];
+}
+
+/** The two guide lines that divide the mouth into its four quadrants: a vertical one down the midline, a horizontal one between the arches. */
+export function mouthGuides(d: Dentition): { x: number; y: number; top: number; bottom: number; left: number; right: number } {
+  const plan = planOf(d);
+  const b = d === 'primary' ? CURVES.primary.b : CURVES.permanent.b;
+  return { x: plan.w / 2, y: MARGIN + b + ARCH_GAP / 2, top: MARGIN - 12, bottom: plan.h - MARGIN + 12, left: 6, right: plan.w - 6 };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
 // The teeth, seen from above
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -360,7 +425,7 @@ function outline(fdi: string, out: 1 | -1, fissure: boolean): { d: string; w: nu
 }
 
 const outlines = new Map<string, string>();
-const outlineOf = (fdi: string, out: 1 | -1, fissure: boolean): string => {
+export const outlineOf = (fdi: string, out: 1 | -1, fissure: boolean): string => {
   const key = `${isUpper(fdi) ? 'u' : 'l'}${isPrimary(fdi) ? 'p' : 't'}${fdi[1]}${out}${fissure ? 'f' : ''}`;
   let d = outlines.get(key);
   if (d === undefined) {
@@ -370,15 +435,23 @@ const outlineOf = (fdi: string, out: 1 | -1, fissure: boolean): string => {
   return d;
 };
 
-/** The Palmer bracket around a number whose baseline is at `y` and whose middle is at `cx`: the same shapes as the printed chart, drawn with the page's colours. */
-function bracket(q: Quadrant, cx: number, y: number): string {
+/** The size of the crown of a tooth seen from above: `w` along the arch, `h` across it. */
+export const toothFootprint = (fdi: string): { w: number; h: number } => {
+  const o = outline(fdi, 1, false);
+  return { w: o.w, h: o.h };
+};
+
+/** The path of the Palmer bracket around a number whose baseline is at `y` and whose middle is at `cx`: the same shapes as the printed chart. */
+export function bracketPath(q: Quadrant, cx: number, y: number): string {
   const l = round1(cx - 7.5);
   const r = round1(cx + 7.5);
   const top = round1(y - 11);
   const bot = round1(y + 3);
-  const d = q === 'UR' ? `M${l} ${bot}H${r}V${top}` : q === 'UL' ? `M${r} ${bot}H${l}V${top}` : q === 'LR' ? `M${l} ${top}H${r}V${bot}` : `M${r} ${top}H${l}V${bot}`;
-  return `<path class="br" d="${d}"/>`;
+  return q === 'UR' ? `M${l} ${bot}H${r}V${top}` : q === 'UL' ? `M${r} ${bot}H${l}V${top}` : q === 'LR' ? `M${l} ${top}H${r}V${bot}` : `M${r} ${top}H${l}V${bot}`;
 }
+
+/** The Palmer bracket as a path element, drawn with the page's colours. */
+const bracket = (q: Quadrant, cx: number, y: number): string => `<path class="br" d="${bracketPath(q, cx, y)}"/>`;
 
 const STATE_CLASS = { done: 'b-done', now: 'b-now', planned: 'b-plan' } as const;
 

@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { MOUTH_MAP_CSS, MOUTH_MAP_VIEW_CSS, hitArea, mouthGeometry, mouthLayout, mouthMapSvg, mouthViewCss, type MouthMapTooth } from './mouthMap';
+import {
+  MOUTH_MAP_CSS,
+  MOUTH_MAP_VIEW_CSS,
+  editorHitArea,
+  editorMaxInward,
+  hitArea,
+  mouthGeometry,
+  mouthGuides,
+  mouthLayout,
+  mouthMapSvg,
+  mouthNumberAt,
+  mouthRows,
+  mouthViewCss,
+  toothFootprint,
+  bracketPath,
+  type MouthMapTooth,
+} from './mouthMap';
 import { ARCH_ORDER, PERMANENT_FDI, PRIMARY_FDI, type Dentition, type NumberingSystem } from './numbering';
 
 const DENTITIONS: Dentition[] = ['permanent', 'primary', 'mixed'];
@@ -328,5 +344,93 @@ describe('the CSS', () => {
     expect(MOUTH_MAP_CSS).toMatch(/@keyframes mm-halo\{[^}]*opacity:0[^}]*\}[^}]*opacity:\.6/);
     expect(MOUTH_MAP_VIEW_CSS).toMatch(/\.view-start \.mouth \.th \.hit\{animation:none\}/);
     expect(MOUTH_MAP_VIEW_CSS).toMatch(/\.view-plan \.mouth \.th \.hit\{animation:none\}/);
+  });
+});
+
+describe('editorHitArea', () => {
+  it.each(DENTITIONS)('covers every tooth of the %s dentition, inside the map, with no two areas overlapping', (d) => {
+    const lay = mouthLayout(d);
+    const polys: Poly[] = [];
+    for (const f of teethOf(d)) {
+      const hit = editorHitArea(d, f);
+      for (const [x, y] of hit.points) {
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThanOrEqual(lay.w);
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(y).toBeLessThanOrEqual(lay.h);
+      }
+      polys.push(hit.points);
+    }
+    expect(overlaps(polys, lay.w, lay.h, 1)).toBe(0);
+  });
+
+  it.each(DENTITIONS)('keeps the inward reach below the smallest radius of curvature (%s)', (d) => {
+    expect(editorMaxInward(d)).toBeLessThan(mouthGeometry(d).minRadius);
+  });
+
+  it('puts the centre of every tooth and its number inside its own area', () => {
+    for (const d of DENTITIONS) {
+      const lay = mouthLayout(d);
+      for (const f of teethOf(d)) {
+        const poly = editorHitArea(d, f).points;
+        const t = lay.teeth[f]!;
+        const n = mouthNumberAt(d, f);
+        expect(inside(poly, t.x, t.y)).toBe(true);
+        expect(inside(poly, n.x, n.y)).toBe(true);
+      }
+    }
+  });
+
+  it('is at least 44 px deep for every permanent tooth when the map is drawn 330 px wide, and 40 px for the inner ring', () => {
+    const px = 330 / 320;
+    for (const f of PERMANENT_FDI) {
+      expect(editorHitArea('permanent', f).radial * px).toBeGreaterThanOrEqual(44);
+      expect(editorHitArea('mixed', f).radial * px).toBeGreaterThanOrEqual(44);
+    }
+    for (const f of PRIMARY_FDI) {
+      expect(editorHitArea('primary', f).radial * px).toBeGreaterThanOrEqual(44);
+      expect(editorHitArea('mixed', f).radial * px).toBeGreaterThanOrEqual(40);
+    }
+  });
+
+  it('keeps a tooth to its own slot along the arch (no growing into a free neighbour)', () => {
+    for (const f of PERMANENT_FDI) {
+      const a = editorHitArea('permanent', f);
+      expect(a.along).toBeCloseTo(mouthLayout('permanent').teeth[f]!.s1 - mouthLayout('permanent').teeth[f]!.s0, 1);
+    }
+  });
+
+  it('gives the inner ring of a mixed dentition areas that start where the outer ring ends', () => {
+    for (const f of PRIMARY_FDI) expect(editorHitArea('mixed', f).to).toBeLessThan(0);
+    for (const f of PERMANENT_FDI) expect(editorHitArea('mixed', f).from).toBeGreaterThan(editorHitArea('mixed', '51').to - 1);
+  });
+});
+
+describe('the pieces the editor chart draws with', () => {
+  it('gives the size of a crown seen from above (a primary tooth is smaller)', () => {
+    expect(toothFootprint('16').w).toBeGreaterThan(toothFootprint('11').w);
+    expect(toothFootprint('55').w).toBeLessThan(toothFootprint('16').w);
+    expect(toothFootprint('11')).toEqual({ w: 24, h: 14 });
+  });
+  it('lists the rows from top to bottom: the inner ring of a mixed dentition sits between the arches', () => {
+    expect(mouthRows('permanent').map((r) => r.length)).toEqual([16, 16]);
+    expect(mouthRows('primary').map((r) => r.length)).toEqual([10, 10]);
+    expect(mouthRows('mixed').map((r) => r.length)).toEqual([16, 10, 10, 16]);
+    expect(mouthRows('mixed')[1]![0]).toBe('55');
+  });
+  it('puts the numbers outside the arch and the guides inside the map', () => {
+    const lay = mouthLayout('permanent');
+    expect(mouthNumberAt('permanent', '11').y).toBeLessThan(lay.teeth['11']!.y);
+    expect(mouthNumberAt('permanent', '41').y).toBeGreaterThan(lay.teeth['41']!.y);
+    expect(mouthNumberAt('mixed', '51').y).toBeGreaterThan(mouthLayout('mixed').teeth['51']!.y);
+    const g = mouthGuides('mixed');
+    expect(g.x).toBe(160);
+    expect(g.top).toBeGreaterThan(0);
+    expect(g.bottom).toBeLessThan(mouthLayout('mixed').h);
+    expect(g.y).toBeGreaterThan(g.top);
+  });
+  it('draws the Palmer bracket in the shapes of the printed chart', () => {
+    expect(bracketPath('UR', 50, 20)).toBe('M42.5 23H57.5V9');
+    expect(bracketPath('LL', 50, 20)).toBe('M57.5 9H42.5V23');
   });
 });
