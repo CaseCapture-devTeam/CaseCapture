@@ -34,14 +34,15 @@ export function useTeamStore(): TeamStore {
 
 export type Loaded<T> = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; data: T };
 
-/** The list of shared cases, with loading and error states and a way to try again. */
-export function useSharedList(): { state: Loaded<SharedCaseSummary[]>; reload: () => void } {
+/** The list of shared cases, with loading and error states and a way to try again. With `enabled` false (a screen that wants it only while the team switch is on) the store is never asked. */
+export function useSharedList(enabled = true): { state: Loaded<SharedCaseSummary[]>; reload: () => void } {
   const store = useTeamStore();
   const [state, setState] = useState<Loaded<SharedCaseSummary[]>>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   // The pulse, the network coming back, an accepted invitation or a stored key moves this: the list reloads without going back to "loading".
   const nudge = useTeamNudge((s) => s.n);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     // Only the first load and an explicit retry show the loading state: a quiet refresh keeps what is on screen until the new list arrives.
     setState((s) => (s.kind === 'ready' && nudge > 0 && attempt === 0 ? s : { kind: 'loading' }));
@@ -52,7 +53,7 @@ export function useSharedList(): { state: Loaded<SharedCaseSummary[]>; reload: (
     return () => {
       live = false;
     };
-  }, [store, attempt, nudge]);
+  }, [store, attempt, nudge, enabled]);
   return { state, reload: () => setAttempt((n) => n + 1) };
 }
 

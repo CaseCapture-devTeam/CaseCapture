@@ -56,16 +56,21 @@ function LockedCard({ s, onStopped }: { s: SharedCaseSummary; onStopped: () => v
   );
 }
 
-function SharedCard({ s, onStopped }: { s: SharedCaseSummary; onStopped: () => void }) {
+/**
+ * One shared case as a card. `onHome` is for the Home page's "Recent" grid (a plain grid of cards, not a list): the card sits in a `div` instead of an
+ * `li` and wears a "Shared with you" chip over the corner of its picture. In the "Shared with me" tab every card is shared, so no chip there.
+ */
+export function SharedCard({ s, onStopped, onHome }: { s: SharedCaseSummary; onStopped: () => void; onHome?: boolean }) {
   const { t, i18n } = useTranslation();
   const when = useWhen();
+  const Wrapper = onHome ? 'div' : 'li';
   const ar = i18n.language === 'ar';
   if (s.locked) return <LockedCard s={s} onStopped={onStopped} />;
   const sp = getSpecialty(s.specialtyId);
   const title = ar && s.titleAr ? s.titleAr : s.title;
   const waiting = s.commentCount > 0 || s.openProposals > 0;
   return (
-    <li>
+    <Wrapper {...(onHome ? { className: 'h-full' } : {})}>
       <Card
         as="article"
         data-shared-case={s.id}
@@ -79,6 +84,14 @@ function SharedCard({ s, onStopped }: { s: SharedCaseSummary; onStopped: () => v
             <div className="grid size-full place-items-center">
               <SpecialtyIcon id={s.specialtyId} size="lg" />
             </div>
+          )}
+          {onHome && (
+            <span className="absolute start-2.5 top-2.5" data-shared-with-you>
+              <Badge tone="accent" className="shadow-sm">
+                <Users className="size-3" aria-hidden />
+                {t('team.list.sharedWithYou')}
+              </Badge>
+            </span>
           )}
         </div>
         <div className="flex flex-1 flex-col gap-3 p-4 sm:p-5">
@@ -125,7 +138,7 @@ function SharedCard({ s, onStopped }: { s: SharedCaseSummary; onStopped: () => v
           )}
         </div>
       </Card>
-    </li>
+    </Wrapper>
   );
 }
 
