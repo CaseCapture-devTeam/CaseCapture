@@ -1,8 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { BadgeCheck, ChevronRight, Crown, LogOut, MailWarning, ShieldCheck } from 'lucide-react';
+import { BadgeCheck, ChevronRight, Crown, LogOut, MailWarning } from 'lucide-react';
 import { Badge, Button, Card, SectionTitle } from '@/ui/primitives';
-import { isStaff } from '@casecapture/shared';
 import { ProfileCard } from '@/features/profile/ProfileCard';
 import { HelpCard } from '@/features/appconfig/HelpCard';
 import { useSession } from './session';
@@ -63,7 +62,6 @@ export function AccountTab() {
           title={t('account.planRow')}
           subtitle={claims && !claims.quota?.isTrial ? claims.plan.name : t('subscription.trial')}
         />
-        {isStaff(user.role) && <NavRow to="/admin" icon={<ShieldCheck className="size-5" aria-hidden />} title={t('nav.admin')} subtitle={t('account.adminRow')} />}
       </Card>
 
       <ProfileCard />

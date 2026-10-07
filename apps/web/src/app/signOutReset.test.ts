@@ -12,7 +12,6 @@ import { useQuotaDialog } from '@/features/sync/quotaDialogState';
 import { useSupport } from '@/features/support/store';
 import { useLightbox } from '@/ui/Lightbox';
 import { confirmDialog } from '@/ui/overlays';
-import { markLanded, resetLanding, shouldLandInConsole } from '@/features/auth/landing';
 import { resetOverlayStores, startSignOutReset } from './signOutReset';
 import { resetUserState } from './userState';
 
@@ -43,7 +42,6 @@ afterEach(() => {
   stop = null;
   resetOverlayStores();
   useSession.setState({ status: 'signedOut', user: null });
-  resetLanding();
 });
 
 describe('sign-out reset of pop-up stores', () => {
@@ -79,22 +77,6 @@ describe('sign-out reset of pop-up stores', () => {
     openEverything();
     useSession.setState({ user: { id: 'u2' } as never });
     expectEverythingClosed();
-  });
-
-  it('starts the staff "first landing" over on sign-out or another account, but not when the session only locks', () => {
-    useSession.setState({ status: 'signedIn', user: { id: 'u1', role: 'owner' } as never });
-    stop = startSignOutReset();
-    markLanded();
-    useSession.setState({ status: 'locked' });
-    expect(shouldLandInConsole('owner', '/')).toBe(false);
-    useSession.setState({ status: 'signedIn' });
-    useSession.setState({ status: 'signedOut', user: null });
-    expect(shouldLandInConsole('owner', '/')).toBe(true);
-
-    markLanded();
-    useSession.setState({ status: 'signedIn', user: { id: 'u1', role: 'owner' } as never });
-    useSession.setState({ user: { id: 'u2', role: 'owner' } as never });
-    expect(shouldLandInConsole('owner', '/')).toBe(true);
   });
 
   it('does not close anything while the session just refreshes (same account, still signed in)', () => {

@@ -7,7 +7,6 @@ import { resetSupport } from '@/features/support/store';
 import { useLightbox } from '@/ui/Lightbox';
 import { dismissAllConfirms } from '@/ui/overlays';
 import { useSession } from '@/features/auth/session';
-import { resetLanding } from '@/features/auth/landing';
 
 /**
  * Closes every menu, panel and pop-up that is opened from a module-level store. Those stores outlive the signed-in screen, so
@@ -33,7 +32,5 @@ export function startSignOutReset(): () => void {
     const leftSignedIn = prev.status === 'signedIn' && s.status !== 'signedIn';
     const otherAccount = !!prev.user && prev.user.id !== s.user?.id;
     if (leftSignedIn || otherAccount) resetOverlayStores();
-    // Only a real sign-out (or another account) starts the "first landing" over; a brief lock while offline must not send staff to the console again.
-    if (s.status === 'signedOut' || otherAccount) resetLanding();
   });
 }

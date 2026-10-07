@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { landingFor, markLanded, resetLanding, safeFrom, shouldLandInConsole } from './landing';
+import { describe, expect, it } from 'vitest';
+import { isConsolePath, landingFor, safeFrom, staffMustLeave } from './landing';
 
-afterEach(() => resetLanding());
+const STAFF = ['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'viewer'];
 
 describe('landingFor: where to open after signing in', () => {
   it('a dentist goes back to where they were heading, else Home', () => {
@@ -11,17 +11,26 @@ describe('landingFor: where to open after signing in', () => {
     expect(landingFor('user', '/')).toBe('/');
   });
 
-  it('staff with nowhere in particular to go (no from, or just Home) open the Owner Console', () => {
-    for (const role of ['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'viewer']) {
+  it('a staff account with nowhere in particular to go opens the Owner Console', () => {
+    for (const role of STAFF) {
       expect(landingFor(role, undefined)).toBe('/admin');
       expect(landingFor(role, null)).toBe('/admin');
       expect(landingFor(role, '/')).toBe('/admin');
     }
   });
 
-  it('staff who were heading somewhere in the app still get there', () => {
-    expect(landingFor('owner', '/cases/abc')).toBe('/cases/abc');
+  it('a staff account only follows a "from" that is inside the console', () => {
+    expect(landingFor('owner', '/admin')).toBe('/admin');
     expect(landingFor('owner', '/admin/users')).toBe('/admin/users');
+    expect(landingFor('owner', '/admin/users?q=dina#top')).toBe('/admin/users?q=dina#top');
+    expect(landingFor('owner', '/admin?tab=x')).toBe('/admin?tab=x');
+  });
+
+  it('a staff account that was heading to the dentist app opens the console instead', () => {
+    expect(landingFor('owner', '/cases/abc')).toBe('/admin');
+    expect(landingFor('support', '/settings')).toBe('/admin');
+    expect(landingFor('owner', '/administrator')).toBe('/admin');
+    expect(landingFor('owner', '/?next=/admin')).toBe('/admin');
   });
 
   it('never follows a from that is not an in-app path', () => {
@@ -38,19 +47,38 @@ describe('landingFor: where to open after signing in', () => {
   });
 });
 
-describe('the first landing of a page load', () => {
-  it('sends staff at exactly "/" once, then never again until it is reset', () => {
-    expect(shouldLandInConsole('owner', '/')).toBe(true);
-    markLanded();
-    expect(shouldLandInConsole('owner', '/')).toBe(false);
-    resetLanding();
-    expect(shouldLandInConsole('owner', '/')).toBe(true);
+describe('isConsolePath', () => {
+  it('is true for the console and everything under it, nothing else', () => {
+    expect(isConsolePath('/admin')).toBe(true);
+    expect(isConsolePath('/admin/')).toBe(true);
+    expect(isConsolePath('/admin/insights')).toBe(true);
+    expect(isConsolePath('/')).toBe(false);
+    expect(isConsolePath('/cases')).toBe(false);
+    expect(isConsolePath('/administrator')).toBe(false);
+    expect(isConsolePath('/x/admin')).toBe(false);
+  });
+});
+
+describe('staffMustLeave: a staff account has no dentist app', () => {
+  it('sends every staff role away from every page outside the console, every time', () => {
+    for (const role of STAFF) {
+      for (const path of ['/', '/cases', '/cases/abc', '/settings', '/subscription', '/how-it-works', '/administrator']) {
+        expect(staffMustLeave(role, path)).toBe(true);
+      }
+    }
   });
 
-  it('never applies to dentists, to other paths, or to an unknown role', () => {
-    expect(shouldLandInConsole('user', '/')).toBe(false);
-    expect(shouldLandInConsole('owner', '/cases')).toBe(false);
-    expect(shouldLandInConsole('owner', '/admin')).toBe(false);
-    expect(shouldLandInConsole(undefined, '/')).toBe(false);
+  it('leaves staff alone inside the console', () => {
+    for (const role of STAFF) {
+      expect(staffMustLeave(role, '/admin')).toBe(false);
+      expect(staffMustLeave(role, '/admin/team')).toBe(false);
+    }
+  });
+
+  it('never applies to dentists or to an unknown role', () => {
+    expect(staffMustLeave('user', '/')).toBe(false);
+    expect(staffMustLeave('user', '/cases')).toBe(false);
+    expect(staffMustLeave(undefined, '/')).toBe(false);
+    expect(staffMustLeave(null, '/cases')).toBe(false);
   });
 });

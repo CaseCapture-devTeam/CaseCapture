@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { motion, useReducedMotion } from 'motion/react';
-import { ChevronDown, CirclePlay, Crown, FolderOpen, Home, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, SunMoon, UserCog, X } from 'lucide-react';
+import { ChevronDown, CirclePlay, Crown, FolderOpen, Home, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, SunMoon, UserCog, X } from 'lucide-react';
 import { PageHeaderSlotProvider, cx } from '@/ui/primitives';
 import { Menu } from '@/ui/overlays';
 import { useExitPresence } from '@/ui/useExitPresence';
@@ -13,7 +13,6 @@ import { useMediaQuery } from '@/lib/hooks';
 import { useNewCase } from '@/features/cases/newCase';
 import { SyncIndicator } from '@/features/sync/SyncIndicator';
 import { NotificationBell } from '@/features/billing/NotificationBell';
-import { isStaff } from '@casecapture/shared';
 import { useSession } from '@/features/auth/session';
 import { useLogout } from '@/features/auth/useLogout';
 import { AnnouncementsHost } from '@/features/announcements/Host';
@@ -52,9 +51,6 @@ const NAV = [
   { to: '/how-it-works', icon: CirclePlay, key: 'nav.howItWorks', end: false },
 ] as const;
 
-/** Shown to every staff role (owner, manager, payments, …). The server checks the role and permissions on every call as well. */
-const ADMIN_NAV = { to: '/admin', icon: ShieldCheck, key: 'nav.admin', end: false } as const;
-
 /** How long the menu stays in the page after it closed, so it can slide out (a little more than the slide itself). */
 const MENU_EXIT_MS = 200;
 
@@ -80,8 +76,7 @@ export function AppShell() {
   const loc = useLocation();
   const showNew = useNewCase((s) => s.show);
   const logout = useLogout();
-  const isAdmin = useSession((s) => (s.user ? isStaff(s.user.role) : false));
-  const navItems = isAdmin ? [...NAV, ADMIN_NAV] : NAV;
+  const navItems = NAV;
   const inEditor = isCaseEditorPath(loc.pathname);
   // What every page header shows at the end of its title row on a phone (nothing inside a case: its top bar has its own sync icon).
   const pageSlot = useMemo(() => (inEditor ? null : <PhoneStatus />), [inEditor]);
