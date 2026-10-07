@@ -268,7 +268,7 @@ export interface RolesResponse {
   permissions: Permission[];
 }
 
-export interface TeamMemberDto {
+export interface StaffMemberDto {
   id: string;
   name: string;
   email: string;
@@ -290,7 +290,7 @@ export interface StaffInviteDto {
   createdAt: string;
 }
 export interface TeamResponse {
-  members: TeamMemberDto[];
+  members: StaffMemberDto[];
   invites: StaffInviteDto[];
 }
 

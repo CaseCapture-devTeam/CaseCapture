@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, RefreshCw, Search, UserCheck } from 'lucide-react';
-import type { AdminUserRowDto, PlanDto, StaffInviteDto, StaffRole, TeamMemberDto } from '@casecapture/shared';
+import type { AdminUserRowDto, PlanDto, StaffInviteDto, StaffRole, StaffMemberDto } from '@casecapture/shared';
 import { useAutoFocus } from '@/lib/hooks';
 import { billingApi } from '@/features/billing/api';
 import { Button, Field, Input, Segmented, cx, inputCls } from '@/ui/primitives';
@@ -32,7 +32,7 @@ export function AddMemberDialog({
   open: boolean;
   onClose: () => void;
   onInvited: (i: StaffInviteDto) => void;
-  onPromoted: (m: TeamMemberDto) => void;
+  onPromoted: (m: StaffMemberDto) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;

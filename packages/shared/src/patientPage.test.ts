@@ -40,7 +40,7 @@ describe('patientPageEndsAt', () => {
 });
 
 describe('the owner setting rules.patientPagesMax', () => {
-  const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPageFree: 2 } as const;
+  const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPageFree: 2, teamCaseFree: 2 } as const;
 
   it('defaults to 50 and accepts whole numbers from 1 to 500 only', () => {
     expect(DEFAULT_PATIENT_PAGES_MAX).toBe(50);
@@ -63,7 +63,7 @@ describe('the owner setting rules.patientPagesMax', () => {
 });
 
 describe('the owner setting rules.patientPageFree', () => {
-  const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50 } as const;
+  const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, teamCaseFree: 2 } as const;
 
   it('defaults to 2 and accepts whole numbers from 0 to 20 only', () => {
     expect(DEFAULT_PATIENT_PAGE_FREE).toBe(2);

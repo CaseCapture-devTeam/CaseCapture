@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest';
+import { NOTIFICATION_TYPES } from './billing.js';
+import { chargeRequestSchema } from './charges.js';
+import { FEATURES } from './events.js';
+import { pulseResponseSchema } from './pulse.js';
+import { rulesSettingsPutSchema, rulesSettingsSchema, DEFAULT_TEAM_CASE_FREE } from './settings.js';
+import * as T from './teamCase.js';
+
+const ID = 'AbCd_fGh-JkLmNoP'; // 16 chars
+const ID2 = 'ZZZZ_fGh-JkLmNoP';
+const ENTRY_ID = 'abcDEF123_-x'; // 12 chars
+const UUID = '7d0f0c1e-5b7a-4b3e-9a55-0a1b2c3d4e5f';
+const b64 = (n: number) => 'A'.repeat(n);
+
+const caseDto = {
+  id: ID, leadId: 'u1', leadName: 'Dr Yousef', role: 'lead', allowExport: true, bodyRev: 1, bodySize: 1000, entryCount: 0, memberCount: 0,
+  createdAt: 1, activeAt: 1, changedAt: 1, endsAt: 2, lastSeq: 0,
+};
+const memberDto = { userId: 'u2', name: 'Dr Sara', specialty: 'endo', role: 'contributor', stageGrant: b64(60), joinedAt: 5, removedAt: null };
+const entryDto = { seq: 1, id: ENTRY_ID, authorId: 'u2', kind: 'comment', data: b64(60), createdAt: 9 };
+const blobDto = { id: ID, size: 10, addedBy: null, createdAt: 9 };
+const inviteDto = { id: ID2, role: 'viewer', stageGrant: null, forUserId: null, uses: 0, maxUses: 1, createdAt: 1, expiresAt: 2, revokedAt: null };
+
+describe('the team case constants (design section 3)', () => {
+  it('has exactly the agreed numbers', () => {
+    expect(T.TEAM_CASE_DAYS).toBe(180);
+    expect(T.TEAM_INVITE_DAYS).toBe(14);
+    expect(T.TEAM_INVITE_MAX_USES).toBe(1);
+    expect(T.TEAM_BODY_MAX_BYTES).toBe(1_048_576);
+    expect(T.TEAM_BLOB_MAX_BYTES).toBe(700 * 1024);
+    expect([T.TEAM_BLOBS_MAX, T.TEAM_BLOBS_MAX_BYTES]).toEqual([80, 32 * 1024 * 1024]);
+    expect([T.TEAM_PHOTOS_MAX, T.TEAM_PHOTO_PX, T.TEAM_PHOTO_QUALITY, T.TEAM_THUMB_PX]).toEqual([60, 1600, 0.78, 200]);
+    expect([T.TEAM_ENTRY_DATA_MIN, T.TEAM_ENTRY_DATA_MAX, T.TEAM_ENTRIES_MAX, T.TEAM_ENTRIES_PER_DAY, T.TEAM_ENTRIES_PAGE]).toEqual([40, 12_000, 5_000, 300, 300]);
+    expect([T.TEAM_MEMBERS_MAX, T.TEAM_CASES_LIVE_MAX, T.TEAM_CONTRIBUTOR_BLOBS_PER_DAY]).toEqual([20, 200, 10]);
+    expect([T.TEAM_TEASER_MAX, T.TEAM_STAGE_GRANT_MAX]).toEqual([12_000, 2_000]);
+    expect([T.TEAM_CASE_FREE_DEFAULT, T.TEAM_CASE_FREE_MIN, T.TEAM_CASE_FREE_MAX, T.TEAM_CASE_WALLET_CYCLE]).toEqual([2, 0, 20, -1]);
+    expect([...T.TEAM_ENTRY_KINDS]).toEqual(['step', 'comment', 'proposal', 'decision', 'photo']);
+    expect([...T.TEAM_MEMBER_ROLES]).toEqual(['contributor', 'viewer']);
+  });
+
+  it('has exactly the agreed error codes', () => {
+    expect(T.TEAM_CASE_GONE).toBe('team_case_gone');
+    expect(T.TEAM_INVITE_GONE).toBe('team_invite_gone');
+    expect(T.TEAM_CASE_UNPAID).toBe('team_case_unpaid');
+    expect(T.TEAM_CASE_EXISTS).toBe('team_case_exists');
+    expect(T.TEAM_CASE_LIMIT).toBe('team_case_limit');
+    expect(T.TEAM_CASE_NOT_READY).toBe('team_case_not_ready');
+    expect(T.TEAM_BODY_CONFLICT).toBe('team_body_conflict');
+    expect(T.TEAM_BODY_PRECONDITION).toBe('team_body_precondition');
+    expect(T.TEAM_READ_ONLY).toBe('team_read_only');
+    expect(T.TEAM_KIND_FORBIDDEN).toBe('team_kind_forbidden');
+    expect(T.TEAM_BLOB_LIMIT).toBe('team_blob_limit');
+    expect(T.TEAM_ENTRY_LIMIT).toBe('team_entry_limit');
+    expect(T.TEAM_FULL).toBe('team_full');
+    expect(new Set(Object.values(T.TEAM_ERROR)).size).toBe(13);
+  });
+
+  it('says which entry kinds each role may write', () => {
+    expect(T.TEAM_ENTRY_KINDS_BY_ROLE.lead).toEqual(['step', 'comment', 'decision', 'photo']);
+    expect(T.TEAM_ENTRY_KINDS_BY_ROLE.contributor).toEqual(['step', 'comment', 'proposal', 'photo']);
+    expect(T.TEAM_ENTRY_KINDS_BY_ROLE.viewer).toEqual([]);
+    for (const kinds of Object.values(T.TEAM_ENTRY_KINDS_BY_ROLE)) for (const k of kinds) expect(T.TEAM_ENTRY_KINDS).toContain(k);
+  });
+
+  it('counts the 180 case days from the last activity and the 14 invite days from creation', () => {
+    expect(T.teamCaseEndsAt(1_000)).toBe(1_000 + 180 * 86_400_000);
+    expect(T.teamInviteEndsAt(1_000)).toBe(1_000 + 14 * 86_400_000);
+  });
+
+  it('knows the shape of an id: 16 URL-safe characters (an entry id: 12)', () => {
+    expect(T.TEAM_CASE_ID_RE.test(ID)).toBe(true);
+    for (const bad of ['', 'short', 'x'.repeat(17), 'has space 1234567', 'plus+plus+plus++', 'slash/slash/slash']) expect(T.TEAM_CASE_ID_RE.test(bad), bad).toBe(false);
+    expect(T.TEAM_ENTRY_ID_RE.test(ENTRY_ID)).toBe(true);
+    expect(T.TEAM_ENTRY_ID_RE.test(ID)).toBe(false);
+  });
+});
+
+describe('the base64url ciphertext validators', () => {
+  it('an entry data field is 40..12,000 base64url characters', () => {
+    expect(T.teamEntryDataSchema.safeParse(b64(40)).success).toBe(true);
+    expect(T.teamEntryDataSchema.safeParse(b64(12_000)).success).toBe(true);
+    expect(T.teamEntryDataSchema.safeParse(b64(39)).success).toBe(false);
+    expect(T.teamEntryDataSchema.safeParse(b64(12_001)).success).toBe(false);
+    for (const bad of [b64(39) + '+', b64(39) + '=', b64(39) + ' ', b64(39) + '/', 5, null]) expect(T.teamEntryDataSchema.safeParse(bad).success, String(bad)).toBe(false);
+    expect(T.teamEntryDataSchema.safeParse('A-_'.repeat(20)).success).toBe(true);
+  });
+  it('a teaser is at most 12,000 and a stage grant at most 2,000 characters', () => {
+    expect(T.teamTeaserSchema.safeParse(b64(12_000)).success).toBe(true);
+    expect(T.teamTeaserSchema.safeParse(b64(12_001)).success).toBe(false);
+    expect(T.teamStageGrantSchema.safeParse(b64(2_000)).success).toBe(true);
+    expect(T.teamStageGrantSchema.safeParse(b64(2_001)).success).toBe(false);
+    expect(T.teamStageGrantSchema.safeParse('').success).toBe(false);
+  });
+});
+
+describe('the DTOs', () => {
+  it('accept what the server sends and refuse any extra key (nothing can ride along)', () => {
+    expect(T.teamCaseDtoSchema.safeParse(caseDto).success).toBe(true);
+    expect(T.teamMemberDtoSchema.safeParse(memberDto).success).toBe(true);
+    expect(T.teamEntryDtoSchema.safeParse(entryDto).success).toBe(true);
+    expect(T.teamBlobDtoSchema.safeParse(blobDto).success).toBe(true);
+    expect(T.teamInviteDtoSchema.safeParse(inviteDto).success).toBe(true);
+    for (const [schema, dto] of [[T.teamCaseDtoSchema, caseDto], [T.teamMemberDtoSchema, memberDto], [T.teamEntryDtoSchema, entryDto], [T.teamBlobDtoSchema, blobDto], [T.teamInviteDtoSchema, inviteDto]] as const) {
+      expect(schema.safeParse({ ...dto, phone: '010' }).success).toBe(false);
+    }
+  });
+  it('an entry kind is one of the five words, an invite role is never lead', () => {
+    expect(T.teamEntryDtoSchema.safeParse({ ...entryDto, kind: 'journal' }).success).toBe(false);
+    expect(T.teamInviteDtoSchema.safeParse({ ...inviteDto, role: 'lead' }).success).toBe(false);
+    expect(T.teamMemberDtoSchema.safeParse({ ...memberDto, role: 'lead' }).success).toBe(true);
+    expect(T.teamCaseDtoSchema.safeParse({ ...caseDto, role: 'owner' }).success).toBe(false);
+  });
+  it('an invite allows 1 to 20 uses', () => {
+    expect(T.teamInviteDtoSchema.safeParse({ ...inviteDto, maxUses: 20 }).success).toBe(true);
+    expect(T.teamInviteDtoSchema.safeParse({ ...inviteDto, maxUses: 21 }).success).toBe(false);
+    expect(T.teamInviteDtoSchema.safeParse({ ...inviteDto, maxUses: 0 }).success).toBe(false);
+  });
+});
+
+describe('the request bodies', () => {
+  it('create: needs a uuid, takes an optional teaser and allowExport, refuses anything else', () => {
+    expect(T.createTeamCaseBodySchema.safeParse({ chargeFor: UUID }).success).toBe(true);
+    expect(T.createTeamCaseBodySchema.safeParse({ chargeFor: UUID, teaser: b64(100), allowExport: false }).success).toBe(true);
+    expect(T.createTeamCaseBodySchema.safeParse({}).success).toBe(false);
+    expect(T.createTeamCaseBodySchema.safeParse({ chargeFor: 'nope' }).success).toBe(false);
+    expect(T.createTeamCaseBodySchema.safeParse({ chargeFor: UUID, key: 'k' }).success).toBe(false);
+    expect(T.createTeamCaseBodySchema.safeParse({ chargeFor: UUID, teaser: 'has space' + b64(40) }).success).toBe(false);
+  });
+  it('patch case: at least one of allowExport / teaser', () => {
+    expect(T.patchTeamCaseBodySchema.safeParse({ allowExport: false }).success).toBe(true);
+    expect(T.patchTeamCaseBodySchema.safeParse({ teaser: b64(50) }).success).toBe(true);
+    expect(T.patchTeamCaseBodySchema.safeParse({}).success).toBe(false);
+    expect(T.patchTeamCaseBodySchema.safeParse({ title: 'x' }).success).toBe(false);
+  });
+  it('delete blobs: 1 to 40 ids of the right shape', () => {
+    expect(T.deleteTeamBlobsBodySchema.safeParse({ ids: [ID] }).success).toBe(true);
+    expect(T.deleteTeamBlobsBodySchema.safeParse({ ids: Array.from({ length: 40 }, () => ID) }).success).toBe(true);
+    expect(T.deleteTeamBlobsBodySchema.safeParse({ ids: Array.from({ length: 41 }, () => ID) }).success).toBe(false);
+    expect(T.deleteTeamBlobsBodySchema.safeParse({ ids: [] }).success).toBe(false);
+    expect(T.deleteTeamBlobsBodySchema.safeParse({ ids: ['short'] }).success).toBe(false);
+  });
+  it('append entry: a 12-char id, one of the five kinds, ciphertext data; nothing else', () => {
+    expect(T.appendTeamEntryBodySchema.safeParse({ id: ENTRY_ID, kind: 'step', data: b64(60) }).success).toBe(true);
+    expect(T.appendTeamEntryBodySchema.safeParse({ id: ID, kind: 'step', data: b64(60) }).success).toBe(false);
+    expect(T.appendTeamEntryBodySchema.safeParse({ id: ENTRY_ID, kind: 'member_joined', data: b64(60) }).success).toBe(false);
+    expect(T.appendTeamEntryBodySchema.safeParse({ id: ENTRY_ID, kind: 'step', data: b64(60), authorId: 'u1' }).success).toBe(false);
+    expect(T.appendTeamEntryBodySchema.safeParse({ id: ENTRY_ID, kind: 'step', data: '{"text":"plain json"}' }).success).toBe(false);
+  });
+  it('create invite: a member role (never lead), optional ciphertext stage grant and account uuid', () => {
+    expect(T.createTeamInviteBodySchema.safeParse({ role: 'viewer' }).success).toBe(true);
+    expect(T.createTeamInviteBodySchema.safeParse({ role: 'contributor', stageGrant: b64(80), forUserId: UUID }).success).toBe(true);
+    expect(T.createTeamInviteBodySchema.safeParse({ role: 'lead' }).success).toBe(false);
+    expect(T.createTeamInviteBodySchema.safeParse({ role: 'viewer', forUserId: 'u1' }).success).toBe(false);
+    expect(T.createTeamInviteBodySchema.safeParse({ role: 'viewer', stageGrant: 'p:1,p:2' }).success).toBe(false);
+  });
+  it('patch member: a role and/or a stage grant (null clears it); at least one', () => {
+    expect(T.patchTeamMemberBodySchema.safeParse({ role: 'viewer' }).success).toBe(true);
+    expect(T.patchTeamMemberBodySchema.safeParse({ stageGrant: null }).success).toBe(true);
+    expect(T.patchTeamMemberBodySchema.safeParse({ stageGrant: b64(50), role: 'contributor' }).success).toBe(true);
+    expect(T.patchTeamMemberBodySchema.safeParse({}).success).toBe(false);
+    expect(T.patchTeamMemberBodySchema.safeParse({ role: 'lead' }).success).toBe(false);
+  });
+  it('open case: the after query is a whole number, 0 or more', () => {
+    expect(T.openTeamCaseQuerySchema.parse({ after: '12' })).toEqual({ after: 12 });
+    expect(T.openTeamCaseQuerySchema.parse({})).toEqual({});
+    expect(T.openTeamCaseQuerySchema.safeParse({ after: '-1' }).success).toBe(false);
+    expect(T.openTeamCaseQuerySchema.safeParse({ after: 'x' }).success).toBe(false);
+    expect(T.openTeamCaseQuerySchema.safeParse({ after: '1.5' }).success).toBe(false);
+  });
+});
+
+describe('the responses', () => {
+  it('list, create, open, patch read what the server sends', () => {
+    expect(T.listTeamCasesResponseSchema.safeParse({ led: [caseDto], joined: [] }).success).toBe(true);
+    expect(T.createTeamCaseResponseSchema.safeParse({ case: caseDto }).success).toBe(true);
+    expect(T.openTeamCaseResponseSchema.safeParse({ case: caseDto, role: 'lead', members: [memberDto], entries: [entryDto], more: false }).success).toBe(true);
+    expect(T.openTeamCaseResponseSchema.safeParse({ case: caseDto, role: 'lead', members: [], entries: [], more: true, blobs: [blobDto], invites: [inviteDto] }).success).toBe(true);
+    expect(T.openTeamCaseResponseSchema.safeParse({ case: caseDto, role: 'lead', members: [], entries: Array.from({ length: 301 }, () => entryDto), more: true }).success).toBe(false);
+    expect(T.patchTeamMemberResponseSchema.safeParse({ member: memberDto }).success).toBe(true);
+    expect(T.patchTeamCaseResponseSchema.safeParse({ case: caseDto }).success).toBe(true);
+  });
+  it('the small answers are exact', () => {
+    expect(T.putTeamBodyResponseSchema.safeParse({ rev: 2 }).success).toBe(true);
+    expect(T.putTeamBodyResponseSchema.safeParse({ rev: 0 }).success).toBe(false);
+    expect(T.addTeamBlobResponseSchema.safeParse({ id: ID }).success).toBe(true);
+    expect(T.deleteTeamBlobsResponseSchema.safeParse({ deleted: 3 }).success).toBe(true);
+    expect(T.appendTeamEntryResponseSchema.safeParse({ seq: 4 }).success).toBe(true);
+    expect(T.appendTeamEntryResponseSchema.safeParse({ seq: 4, duplicate: true }).success).toBe(true);
+    expect(T.appendTeamEntryResponseSchema.safeParse({ seq: 4, duplicate: false }).success).toBe(false);
+    expect(T.createTeamInviteResponseSchema.safeParse({ invite: inviteDto }).success).toBe(true);
+    expect(T.acceptTeamInviteResponseSchema.safeParse({ teamCaseId: ID, role: 'viewer', already: false }).success).toBe(true);
+    expect(T.acceptTeamInviteResponseSchema.safeParse({ teamCaseId: ID, role: 'lead', already: false }).success).toBe(false);
+    for (const s of [T.deleteTeamCaseResponseSchema, T.revokeTeamInviteResponseSchema, T.removeTeamMemberResponseSchema]) {
+      expect(s.safeParse({ ok: true }).success).toBe(true);
+      expect(s.safeParse({ ok: false }).success).toBe(false);
+      expect(s.safeParse({ ok: true, extra: 1 }).success).toBe(false);
+    }
+  });
+  it('the public invite answer carries a name, a ciphertext teaser (or null) and used; nothing else', () => {
+    expect(T.publicTeamInviteResponseSchema.safeParse({ leadName: 'Dr Yousef', teaser: null, used: false }).success).toBe(true);
+    expect(T.publicTeamInviteResponseSchema.safeParse({ leadName: 'Dr Yousef', teaser: b64(200), used: true }).success).toBe(true);
+    expect(T.publicTeamInviteResponseSchema.safeParse({ leadName: 'Dr Yousef', teaser: null, used: false, specialty: 'endo' }).success).toBe(false);
+  });
+});
+
+describe('the notices', () => {
+  it('are four notification types, and carry only teamCaseId, fromName and an optional kind', () => {
+    for (const t of T.TEAM_NOTICE_TYPES) expect(NOTIFICATION_TYPES).toContain(t);
+    expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara' }).success).toBe(true);
+    expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', kind: 'comment' }).success).toBe(true);
+    expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', title: 'Ahmed root canal' }).success).toBe(false);
+  });
+});
+
+describe('what team cases add to the other shared contracts', () => {
+  it('the charge: kind team_case is cycle 1 / first only, legacy stays with the patient page', () => {
+    const ok = (b: unknown) => chargeRequestSchema.safeParse(b).success;
+    expect(ok({ caseRef: UUID, cycle: 1, reason: 'first', kind: 'team_case' })).toBe(true);
+    expect(ok({ caseRef: UUID, cycle: 2, reason: 'photos_replaced', kind: 'team_case' })).toBe(false);
+    expect(ok({ caseRef: UUID, cycle: 1, reason: 'window_expired', kind: 'team_case' })).toBe(false);
+    expect(ok({ caseRef: UUID, cycle: 1, reason: 'first', kind: 'team_case', legacy: true })).toBe(false);
+  });
+  it('the owner setting rules.teamCaseFree: default 2, whole numbers 0..20, optional only in the PUT schema', () => {
+    expect(DEFAULT_TEAM_CASE_FREE).toBe(2);
+    const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2 } as const;
+    for (const ok of [0, 2, 20]) expect(rulesSettingsSchema.safeParse({ ...base, teamCaseFree: ok }).success).toBe(true);
+    for (const bad of [-1, 21, 2.5, '2', null, Number.NaN]) {
+      const parsed = rulesSettingsSchema.safeParse({ ...base, teamCaseFree: bad });
+      expect(parsed.success, String(bad)).toBe(false);
+      if (!parsed.success) expect(parsed.error.issues[0]!.message).toBe('team_case_free_invalid');
+    }
+    expect(rulesSettingsSchema.safeParse(base).success).toBe(false);
+    expect(rulesSettingsPutSchema.safeParse(base).success).toBe(true);
+    expect(rulesSettingsPutSchema.safeParse({ ...base, teamCaseFree: 21 }).success).toBe(false);
+  });
+  it('the pulse may carry a team fingerprint, and an older server without it still parses', () => {
+    const pulse = { build: 'x', prefs: 'a', profile: 'b', licence: 'c', bell: 'd', support: { unread: 0, enabled: true, whatsapp: null }, casesElsewhere: 0 };
+    expect(pulseResponseSchema.safeParse(pulse).success).toBe(true);
+    expect(pulseResponseSchema.safeParse({ ...pulse, team: '2:1790000000000:7' }).success).toBe(true);
+    expect(pulseResponseSchema.safeParse({ ...pulse, team: '' }).success).toBe(false);
+  });
+  it('the usage words exist (each once)', () => {
+    for (const f of ['team_share', 'team_invite', 'team_join', 'team_comment', 'team_suggest', 'team_decide', 'team_photo', 'team_export', 'team_stop']) {
+      expect(FEATURES.filter((x) => x === f)).toHaveLength(1);
+    }
+  });
+});

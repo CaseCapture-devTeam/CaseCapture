@@ -61,7 +61,7 @@ import type {
   SettingsGroup,
   SettingsResponse,
   StaffInviteDto,
-  TeamMemberDto,
+  StaffMemberDto,
   StaffRole,
   TeamResponse,
   TimelineItemDto,
@@ -323,7 +323,7 @@ export const adminApi = {
     get: () => get<TeamResponse>('/admin/team'),
     invite: async (body: { email: string; name: string; role: StaffRole }): Promise<StaffInviteDto> => (await post<{ invite: StaffInviteDto }>('/admin/team/invite', body)).invite,
     /** Give an existing dentist account a console role at once (no invitation). */
-    promote: async (body: { userId: string; role: StaffRole }): Promise<TeamMemberDto> => (await post<{ member: TeamMemberDto }>('/admin/team/promote', body)).member,
+    promote: async (body: { userId: string; role: StaffRole }): Promise<StaffMemberDto> => (await post<{ member: StaffMemberDto }>('/admin/team/promote', body)).member,
     revokeInvite: (id: string) => authedCall<void>('DELETE', `/admin/team/invites/${id}`),
     changeRole: (userId: string, role: StaffRole) => authedCall<{ member: { id: string; role: string } }>('PATCH', `/admin/team/${userId}`, { role }),
     remove: (userId: string) => authedCall<void>('DELETE', `/admin/team/${userId}`),
