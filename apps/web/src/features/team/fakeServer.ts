@@ -1,4 +1,5 @@
 import {
+  TEAM_ACCOUNT_DEVICE_ID,
   TEAM_BLOBS_MAX,
   TEAM_BLOBS_MAX_BYTES,
   TEAM_BLOB_MAX_BYTES,
@@ -25,10 +26,12 @@ import {
   createTeamInviteBodySchema,
   patchTeamCaseBodySchema,
   patchTeamMemberBodySchema,
+  putTeamAccountBodySchema,
   putTeamBoxesBodySchema,
   putTeamDeviceBodySchema,
   teamCaseEndsAt,
   teamInviteEndsAt,
+  type TeamAccountLock,
   type TeamCaseDto,
   type TeamDevicePublic,
   type TeamEntryKind,
@@ -53,16 +56,29 @@ import { currentDeviceId } from './device';
  * `X-Team-Device` header, listed as `needsBoxes` to a caller who may fill them, and dropped when a member leaves or is removed or the case ends. It stores
  * boxes as opaque text and never opens one.
  *
+ * And the ACCOUNT lock (`GET/PUT /me/team-account`): one locked-private-key + public-key per account. The public half is mirrored among the account's devices under
+ * the reserved id `TEAM_ACCOUNT_DEVICE_ID` (first in "the devices of dentist X", never evicted by the 8-device cap, refused by the device routes), so every rule
+ * about boxes covers it; a box stored for that id is the case's `accountBox`, handed back with or without the device header. A different public key drops the
+ * account's old boxes; a new device or a different key bumps the change time of the account's alive cases (so everyone's pulse fingerprint moves).
+ * `POST /me/password-check` answers against the password the test gave the person (5 tries per 10 minutes).
+ *
  * Use `server.as('user-id')` to get the `TeamApi` of one signed-in person (the device that person's requests name is `currentDeviceId()` at call time, the
  * way the real client reads it). The clock is `server.clock`; `server.offline` makes calls fail like a dead network.
  */
 
 const DAY = 86_400_000;
+/** The password check answers 429 after this many tries in this window. */
+const PASSWORD_TRIES = 5;
+const PASSWORD_WINDOW_MS = 10 * 60_000;
+const PASSWORD_MAX_CHARS = 200;
+/** The account lock may be put this often per hour (refused bodies count too). */
+const ACCOUNT_PUTS_PER_HOUR = 10;
 
 interface UserRow {
   id: string;
   name: string;
   specialty: string | null;
+  password: string | null;
 }
 interface CaseRow {
   id: string;
@@ -157,12 +173,15 @@ export class FakeTeamServer {
   private readonly entries: EntryRow[] = [];
   private readonly devices: DeviceRow[] = [];
   private readonly boxes: BoxRow[] = [];
+  private readonly accounts = new Map<string, TeamAccountLock>();
+  private readonly tries = new Map<string, number[]>();
+  private readonly accountPuts = new Map<string, number[]>();
   private readonly paid = new Set<string>();
   private seq = 0;
   private counter = 0;
 
-  addUser(id: string, name: string, specialty: string | null = null): this {
-    this.users.set(id, { id, name, specialty });
+  addUser(id: string, name: string, specialty: string | null = null, password: string | null = null): this {
+    this.users.set(id, { id, name, specialty, password });
     return this;
   }
 
@@ -191,9 +210,20 @@ export class FakeTeamServer {
     return `${mine.length}:${latest}:${sum}${boxes ? `:${boxes}` : ''}`;
   }
 
-  /** The devices an account registered (what the server holds), for assertions. */
+  /** The devices an account registered (what the server holds; the account lock's mirror row is not counted), for assertions. */
   devicesOf(userId: string): TeamDevicePublic[] {
-    return this.devices.filter((d) => d.userId === userId).map((d) => ({ deviceId: d.deviceId, publicKey: d.publicKey }));
+    return this.devices.filter((d) => d.userId === userId && d.deviceId !== TEAM_ACCOUNT_DEVICE_ID).map((d) => ({ deviceId: d.deviceId, publicKey: d.publicKey }));
+  }
+
+  /** The account lock the server holds for an account (locked private half, public half), for assertions. */
+  accountOf(userId: string): TeamAccountLock | null {
+    return this.accounts.get(userId) ?? null;
+  }
+
+  /** Change the password the check route compares with (what a password reset does), for tests. */
+  setPassword(userId: string, password: string): void {
+    const u = this.users.get(userId);
+    if (u) u.password = password;
   }
 
   /** The boxes the server holds for a case (opaque text it cannot open), for assertions. */
@@ -275,6 +305,11 @@ export class FakeTeamServer {
   private dropBoxes(match: (b: BoxRow) => boolean): void {
     for (let i = this.boxes.length - 1; i >= 0; i--) if (match(this.boxes[i]!)) this.boxes.splice(i, 1);
   }
+  /** A new device, a new account lock or a different key: the account's alive cases change "now", so every member's pulse fingerprint moves and a key holder looks again. */
+  private bumpCasesOf(userId: string): void {
+    this.clock += 1;
+    for (const c of this.cases.values()) if (this.canSee(c, userId)) c.changedAt = this.clock;
+  }
   private boxOf(caseId: string, userId: string, deviceId: string): BoxRow | undefined {
     return this.boxes.find((b) => b.caseId === caseId && b.userId === userId && b.deviceId === deviceId);
   }
@@ -300,6 +335,8 @@ export class FakeTeamServer {
   }
   private dto(c: CaseRow, role: TeamRole, caller?: string, device?: string | null): TeamCaseDto {
     const box = caller && device ? this.boxOf(c.id, caller, device)?.box : undefined;
+    // The account's box does not depend on which device asks (or whether it names itself).
+    const accountBox = caller ? this.boxOf(c.id, caller, TEAM_ACCOUNT_DEVICE_ID)?.box : undefined;
     return {
       id: c.id,
       leadId: c.leadId,
@@ -316,6 +353,7 @@ export class FakeTeamServer {
       endsAt: teamCaseEndsAt(c.activeAt),
       lastSeq: this.lastSeq(c.id),
       ...(box ? { box } : {}),
+      ...(accountBox ? { accountBox } : {}),
     };
   }
   private inviteDto(i: InviteRow): TeamInviteDto {
@@ -562,29 +600,36 @@ export class FakeTeamServer {
       const parsed = putTeamDeviceBodySchema.safeParse(raw);
       if (!parsed.success) throw err(400, TEAM_ERROR.deviceInvalid);
       const { deviceId, publicKey } = parsed.data;
+      // The reserved id belongs to the account lock alone.
+      if (deviceId === TEAM_ACCOUNT_DEVICE_ID) throw err(422, 'validation_failed');
       // A device id belongs to one account for good: someone else's id is refused.
       if (this.devices.some((d) => d.deviceId === deviceId && d.userId !== u)) throw err(400, TEAM_ERROR.deviceInvalid);
       const mine = this.devices.find((d) => d.userId === u && d.deviceId === deviceId);
       if (mine) {
         // A new key for a known device: whatever was locked for the old key can no longer be opened by it.
-        if (mine.publicKey !== publicKey) this.dropBoxes((b) => b.userId === u && b.deviceId === deviceId);
+        if (mine.publicKey !== publicKey) {
+          this.dropBoxes((b) => b.userId === u && b.deviceId === deviceId);
+          this.bumpCasesOf(u);
+        }
         mine.publicKey = publicKey;
         mine.seenAt = this.clock;
       } else {
-        const own = this.devices.filter((d) => d.userId === u).sort((a, b) => a.seenAt - b.seenAt);
+        // The account lock's mirror row is not one of the 8: it is never the stalest to go.
+        const own = this.devices.filter((d) => d.userId === u && d.deviceId !== TEAM_ACCOUNT_DEVICE_ID).sort((a, b) => a.seenAt - b.seenAt);
         while (own.length >= TEAM_DEVICES_MAX) {
           const stale = own.shift()!;
           this.devices.splice(this.devices.indexOf(stale), 1);
           this.dropBoxes((b) => b.userId === u && b.deviceId === stale.deviceId);
         }
         this.devices.push({ userId: u, deviceId, publicKey, seenAt: this.clock });
+        this.bumpCasesOf(u);
       }
       return { deviceId };
     },
 
     deleteDevice: (u: string, deviceId: string) => {
       this.requireUser(u);
-      if (!TEAM_DEVICE_ID_RE.test(deviceId)) throw err(422, 'validation_failed');
+      if (!TEAM_DEVICE_ID_RE.test(deviceId) || deviceId === TEAM_ACCOUNT_DEVICE_ID) throw err(422, 'validation_failed');
       const at = this.devices.findIndex((d) => d.userId === u && d.deviceId === deviceId);
       if (at >= 0) this.devices.splice(at, 1);
       this.dropBoxes((b) => b.userId === u && b.deviceId === deviceId);
@@ -593,9 +638,9 @@ export class FakeTeamServer {
     dentistDevices: (u: string, userId: string): TeamDevicePublic[] => {
       this.requireUser(u);
       if (userId === u || !this.users.has(userId)) return [];
-      return this.devices
-        .filter((d) => d.userId === userId)
-        .sort((a, b) => b.seenAt - a.seenAt)
+      // The account lock's row comes first, then the most recently seen devices (8 entries at most).
+      const mirror = this.devices.filter((d) => d.userId === userId && d.deviceId === TEAM_ACCOUNT_DEVICE_ID);
+      return [...mirror, ...this.devices.filter((d) => d.userId === userId && d.deviceId !== TEAM_ACCOUNT_DEVICE_ID).sort((a, b) => b.seenAt - a.seenAt)]
         .slice(0, TEAM_DEVICES_MAX)
         .map((d) => ({ deviceId: d.deviceId, publicKey: d.publicKey }));
     },
@@ -659,6 +704,49 @@ export class FakeTeamServer {
       return { stored };
     },
 
+    getAccount: (u: string): { lock: TeamAccountLock | null } => {
+      this.requireUser(u);
+      return { lock: this.accounts.get(u) ?? null };
+    },
+
+    putAccount: (u: string, raw: unknown): { lock: TeamAccountLock } => {
+      this.requireUser(u);
+      const puts = (this.accountPuts.get(u) ?? []).filter((t) => t > this.clock - 60 * 60_000);
+      this.accountPuts.set(u, [...puts, this.clock]);
+      if (puts.length >= ACCOUNT_PUTS_PER_HOUR) throw err(429, 'rate_limited');
+      const parsed = putTeamAccountBodySchema.safeParse(raw);
+      if (!parsed.success) throw err(422, 'validation_failed');
+      const lock = parsed.data;
+      const mirror = this.devices.find((d) => d.userId === u && d.deviceId === TEAM_ACCOUNT_DEVICE_ID);
+      this.accounts.set(u, { ...lock });
+      if (!mirror) {
+        this.devices.push({ userId: u, deviceId: TEAM_ACCOUNT_DEVICE_ID, publicKey: lock.publicKey, seenAt: this.clock });
+        this.bumpCasesOf(u);
+      } else if (mirror.publicKey !== lock.publicKey) {
+        // Another key: whatever was locked for the old one can no longer be opened.
+        this.dropBoxes((b) => b.userId === u && b.deviceId === TEAM_ACCOUNT_DEVICE_ID);
+        mirror.publicKey = lock.publicKey;
+        mirror.seenAt = this.clock;
+        this.bumpCasesOf(u);
+      } else {
+        // The same public half, locked again under a new password: the boxes stay.
+        mirror.seenAt = this.clock;
+      }
+      return { lock: { ...lock } };
+    },
+
+    passwordCheck: (u: string, password: unknown): void => {
+      this.requireUser(u);
+      const recent = (this.tries.get(u) ?? []).filter((t) => t > this.clock - PASSWORD_WINDOW_MS);
+      if (recent.length >= PASSWORD_TRIES) {
+        this.tries.set(u, recent);
+        throw err(429, 'rate_limited');
+      }
+      this.tries.set(u, [...recent, this.clock]);
+      if (typeof password !== 'string' || !password || password.length > PASSWORD_MAX_CHARS) throw err(422, 'validation_failed');
+      if (this.users.get(u)?.password !== password) throw err(401, 'invalid_credentials');
+    },
+
     publicInvite: (inviteId: string) => {
       const inv = TEAM_CASE_ID_RE.test(inviteId) ? this.invites.get(inviteId) : undefined;
       const c = inv ? this.cases.get(inv.caseId) : undefined;
@@ -676,6 +764,11 @@ class FakeTeamClient implements TeamApi {
     /** The device this person's requests name in the `X-Team-Device` header (read at every call, as the real client does). */
     private readonly device: () => string | null,
   ) {}
+  /** The device this person names; the reserved account id as a header is ignored (treated as no header), like the real server does. */
+  private named(): string | null {
+    const id = this.device();
+    return id === TEAM_ACCOUNT_DEVICE_ID ? null : id;
+  }
   private run<T>(fn: () => T): Promise<T> {
     try {
       this.s.guard(this.u);
@@ -684,9 +777,9 @@ class FakeTeamClient implements TeamApi {
       return Promise.reject(e);
     }
   }
-  list = () => this.run(() => this.s.r.list(this.u, this.device()));
+  list = () => this.run(() => this.s.r.list(this.u, this.named()));
   create: TeamApi['create'] = (body) => this.run(() => this.s.r.create(this.u, body));
-  open: TeamApi['open'] = (id, after) => this.run(() => this.s.r.open(this.u, id, after, this.device()));
+  open: TeamApi['open'] = (id, after) => this.run(() => this.s.r.open(this.u, id, after, this.named()));
   getBody: TeamApi['getBody'] = (id, haveRev) => this.run(() => this.s.r.getBody(this.u, id, haveRev));
   putBody: TeamApi['putBody'] = (id, bytes, rev) => this.run(() => this.s.r.putBody(this.u, id, bytes, rev));
   patch: TeamApi['patch'] = (id, body) => this.run(() => this.s.r.patch(this.u, id, body));
@@ -707,6 +800,9 @@ class FakeTeamClient implements TeamApi {
   dentistDevices: TeamApi['dentistDevices'] = (userId) => this.run(() => this.s.r.dentistDevices(this.u, userId));
   addMember: TeamApi['addMember'] = (id, body) => this.run(() => this.s.r.addMember(this.u, id, body));
   putBoxes: TeamApi['putBoxes'] = (id, boxes) => this.run(() => this.s.r.putBoxes(this.u, id, { boxes }).stored);
+  getAccountLock: TeamApi['getAccountLock'] = () => this.run(() => this.s.r.getAccount(this.u).lock);
+  putAccountLock: TeamApi['putAccountLock'] = (lock) => this.run(() => this.s.r.putAccount(this.u, lock).lock);
+  checkPassword: TeamApi['checkPassword'] = (password) => this.run(() => this.s.r.passwordCheck(this.u, password));
 }
 
 /** A request, as the privacy test sees it: the method name and everything it was given, with the bytes spelled out. */
@@ -730,14 +826,14 @@ const hexOf = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).pad
 export function recordingApi(inner: TeamApi): { api: TeamApi; calls: RecordedCall[] } {
   const calls: RecordedCall[] = [];
   const api = {} as Record<string, unknown>;
-  const names = ['list', 'create', 'open', 'getBody', 'putBody', 'patch', 'remove', 'addBlob', 'getBlob', 'deleteBlobs', 'appendEntry', 'createInvite', 'revokeInvite', 'acceptInvite', 'patchMember', 'removeMember', 'publicInvite', 'putDevice', 'deleteDevice', 'dentistDevices', 'addMember', 'putBoxes'] as const;
+  const names = ['list', 'create', 'open', 'getBody', 'putBody', 'patch', 'remove', 'addBlob', 'getBlob', 'deleteBlobs', 'appendEntry', 'createInvite', 'revokeInvite', 'acceptInvite', 'patchMember', 'removeMember', 'publicInvite', 'putDevice', 'deleteDevice', 'dentistDevices', 'addMember', 'putBoxes', 'getAccountLock', 'putAccountLock', 'checkPassword'] as const;
   for (const name of names) {
     api[name] = (...args: unknown[]) => {
       const text: string[] = [name];
       const hex: string[] = [];
       // The header every team request of a device with a lock carries (an id, never a secret): part of what left the device.
       const dev = currentDeviceId();
-      if (dev && !['publicInvite', 'putDevice', 'deleteDevice', 'dentistDevices'].includes(name)) text.push(`${TEAM_DEVICE_HEADER}: ${dev}`);
+      if (dev && !['publicInvite', 'putDevice', 'deleteDevice', 'dentistDevices', 'getAccountLock', 'putAccountLock', 'checkPassword'].includes(name)) text.push(`${TEAM_DEVICE_HEADER}: ${dev}`);
       for (const a of args) {
         if (a instanceof Uint8Array) {
           text.push(latin1(a));

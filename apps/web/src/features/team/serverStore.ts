@@ -10,6 +10,7 @@ import { caseFromBody, parseSharedBody, specialtyOf, toSharedBody, type BodyPhot
 import { getCaseRow, getPhotoRow, listCaseRows, nudgeTeam, patchCaseRow, putPhotoRow, wipeMissing, wipeTeamCase } from './cache';
 import { fillBoxes } from './boxes';
 import { blobBytes, openBytes, openJson, sealBytes, sealJsonText } from './crypto';
+import { openAccountBox } from './accountLock';
 import { boxFor, openBox } from './device';
 import { acceptJournal, mergeJournals, teamView, type Author, type JournalEntry, type ProposalView, type TeamMember } from './journal';
 import { importTeamKey, ledCaseOf, saveTeamKey, teamKeyText } from './keys';
@@ -112,7 +113,7 @@ export class ServerTeamStore implements TeamStore {
     let unlocked = false;
     for (const { dto } of all) {
       let key = await teamKeyText(dto.id);
-      // No key here, but the server holds the case key locked for THIS device (a colleague added by name, no link): open it and carry on as an unlocked case.
+      // No key here, but the server holds the case key locked for THIS device or for the dentist's account (a colleague added by name, no link): open it and carry on as an unlocked case.
       if (!key && (await this.unlock(dto))) {
         key = await teamKeyText(dto.id);
         unlocked = true;
@@ -142,10 +143,13 @@ export class ServerTeamStore implements TeamStore {
     return out;
   }
 
-  /** The case key the server holds for this device, opened and kept on it. False when there is no box, or it does not open (the case stays "almost ready"). */
-  private async unlock(dto: Pick<TeamCaseDto, 'id' | 'box'>): Promise<boolean> {
-    if (!dto.box) return false;
-    const key = await openBox(dto.box);
+  /**
+   * The case key the server holds for this device (its own box), else for the dentist's ACCOUNT (opened with the account lock this device holds after a sign-in),
+   * opened and kept on this device. False when there is no box, or none opens (the case stays "almost ready").
+   */
+  private async unlock(dto: Pick<TeamCaseDto, 'id' | 'box' | 'accountBox'>): Promise<boolean> {
+    let key = dto.box ? await openBox(dto.box) : null;
+    if (!key && dto.accountBox) key = await openAccountBox(dto.accountBox);
     if (!key) return false;
     try {
       await saveTeamKey(dto.id, key);

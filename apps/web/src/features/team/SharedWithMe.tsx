@@ -8,6 +8,7 @@ import { Badge, Button, Card, EmptyState, PageHeader, cx } from '@/ui/primitives
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { RoleChip, SampleBadge, StepsBar, useWhen } from './parts';
 import { drName } from './names';
+import { OpenWithPassword } from './OpenWithPassword';
 import type { SharedCaseSummary } from './store';
 import { StopRemoteButton } from './StopRemoteButton';
 import { useSharedList } from './useTeam';
@@ -45,7 +46,14 @@ function LockedCard({ s, onStopped }: { s: SharedCaseSummary; onStopped: () => v
             <p className="mt-0.5 text-[13.5px] font-semibold leading-snug text-ink-2">{mine ? t('team.list.leadLockedBody') : t('team.list.almostBody', { name: lead })}</p>
           </div>
         </div>
-        {mine ? <StopRemoteButton teamCaseId={s.id} onStopped={onStopped} /> : <p className="text-[13px] leading-snug text-ink-3">{t('team.list.almostLink')}</p>}
+        {mine ? (
+          <StopRemoteButton teamCaseId={s.id} onStopped={onStopped} />
+        ) : (
+          <>
+            <OpenWithPassword leadName={lead} />
+            <p className="text-[13px] leading-snug text-ink-3">{t('team.list.almostLink')}</p>
+          </>
+        )}
         <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <RoleChip role={s.role} you />
           <Badge tone="neutral">{t('team.list.lockedChip')}</Badge>

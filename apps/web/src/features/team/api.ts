@@ -5,7 +5,10 @@ import {
   TEAM_DEVICE_ID_RE,
   TEAM_ERROR,
   TEAM_IF_MATCH_HEADER,
+  teamAccountResponseSchema,
   teamDevicePublicSchema,
+  type PutTeamAccountBody,
+  type TeamAccountLock,
   type AcceptTeamInviteResponse,
   type AddTeamBlobResponse,
   type AddTeamMemberBody,
@@ -100,6 +103,15 @@ export interface TeamApi {
   addMember(id: string, body: AddTeamMemberBody): Promise<TeamMemberDto>;
   /** Route 19 (lead, or a member for their OWN devices): store boxes for devices that still wait for one. Resolves how many were stored. */
   putBoxes(id: string, boxes: TeamBoxIn[]): Promise<number>;
+  /** Account 1: the account lock of the signed-in dentist (their locked private half and their public half), or null when none was made yet. */
+  getAccountLock(): Promise<TeamAccountLock | null>;
+  /** Account 2: store (or replace) the account lock. A different public half drops the account's old boxes on the server. Resolves the lock the server now holds. */
+  putAccountLock(lock: PutTeamAccountBody): Promise<TeamAccountLock>;
+  /**
+   * Account 3: is this the signed-in dentist's password? Resolves when it is; 401 `invalid_credentials` when it is not; 429 when tried too often. Together with the
+   * sign-in and sign-up calls the only call that carries the password (in the body, never in an address or a header).
+   */
+  checkPassword(password: string): Promise<void>;
 }
 
 const gone = (): ApiError => new ApiError(404, TEAM_ERROR.caseGone);
@@ -249,7 +261,28 @@ export const teamApi: TeamApi = {
     const body: PutTeamBoxesBody = { boxes };
     return (await call<PutTeamBoxesResponse>('PUT', `/team-cases/${caseId(id)}/boxes`, body)).stored;
   },
+
+  async getAccountLock() {
+    return accountAnswer(await authedCall<unknown>('GET', '/me/team-account'));
+  },
+
+  async putAccountLock(lock) {
+    const lockNow = accountAnswer(await authedCall<unknown>('PUT', '/me/team-account', lock));
+    if (!lockNow) throw new ApiError(502, 'invalid_response');
+    return lockNow;
+  },
+
+  async checkPassword(password) {
+    await authedCall<unknown>('POST', '/me/password-check', { password });
+  },
 };
+
+/** What the server says about the account lock is read as untrusted input: anything that is not `{ lock: lock | null }` is a failed call, not "no lock". */
+function accountAnswer(raw: unknown): TeamAccountLock | null {
+  const ok = teamAccountResponseSchema.safeParse(raw);
+  if (!ok.success) throw new ApiError(502, 'invalid_response');
+  return ok.data.lock;
+}
 
 /** A refusal that means "this case is not (or no longer) yours to see": not a member, removed, expired, stopped. */
 export const isGone = (e: unknown): boolean => isApiError(e) && e.status === 404 && (e.code === TEAM_ERROR.caseGone || e.code === TEAM_ERROR.inviteGone);
