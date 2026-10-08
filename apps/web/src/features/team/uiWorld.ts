@@ -34,12 +34,12 @@ export async function leadWorld(): Promise<{ w: World; lead: Person; c: CaseReco
 /**
  * A lead who shared the case, and a colleague who joined it with the given role (and stages). Ends signed in as `as` (default: the lead), on their device.
  */
-export async function sharedWorld(opts: { role?: 'contributor' | 'viewer'; stageIds?: string[]; showPatient?: boolean; allowExport?: boolean; as?: 'lead' | 'member' } = {}) {
+export async function sharedWorld(opts: { role?: 'contributor' | 'viewer'; stageIds?: string[]; charts?: boolean; showPatient?: boolean; allowExport?: boolean; as?: 'lead' | 'member' } = {}) {
   const { w, lead, c } = await leadWorld();
   const col = w.person('Dr. Colleague', 'perio');
   const shared = await w.as(lead, async () => {
     const { teamCaseId } = await lead.store.share(c.id, { showPatient: opts.showPatient ?? false, allowExport: opts.allowExport ?? true });
-    const invite = await lead.store.invite(c.id, { role: opts.role ?? 'contributor', stageIds: opts.stageIds ?? [] });
+    const invite = await lead.store.invite(c.id, { role: opts.role ?? 'contributor', stageIds: opts.stageIds ?? [], ...(opts.charts ? { charts: true } : {}) });
     return { teamCaseId, invite };
   });
   const inviteId = shared.invite.inviteId;

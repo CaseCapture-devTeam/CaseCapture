@@ -4,7 +4,24 @@ import { Segmented } from '@/ui/primitives';
 export type Role = 'viewer' | 'contributor';
 
 /** What the lead picks for one colleague: what they may do, and (for "Can edit") the stages they own. */
-export function RoleStages({ role, setRole, owned, setOwned, stages }: { role: Role; setRole: (r: Role) => void; owned: string[]; setOwned: (f: (cur: string[]) => string[]) => void; stages: { id: string; title: string }[] }) {
+export function RoleStages({
+  role,
+  setRole,
+  owned,
+  setOwned,
+  stages,
+  charts,
+  setCharts,
+}: {
+  role: Role;
+  setRole: (r: Role) => void;
+  owned: string[];
+  setOwned: (f: (cur: string[]) => string[]) => void;
+  stages: { id: string; title: string }[];
+  /** "May edit the tooth charts" (only asked of "Can edit"; on by default). */
+  charts: boolean;
+  setCharts: (on: boolean) => void;
+}) {
   const { t } = useTranslation();
   return (
     <>
@@ -36,6 +53,15 @@ export function RoleStages({ role, setRole, owned, setOwned, stages }: { role: R
             </label>
           ))}
         </fieldset>
+      )}
+      {role === 'contributor' && (
+        <div className="flex flex-col gap-0.5" data-testid="team-charts-permission">
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 text-[14.5px] font-semibold text-ink hover:bg-surface-2">
+            <input type="checkbox" checked={charts} onChange={(e) => setCharts(e.target.checked)} className="size-[18px] rounded accent-[var(--accent)]" />
+            <span className="min-w-0 break-words">{t('team.charts.perm.label')}</span>
+          </label>
+          <p className="ps-9 text-[12.5px] leading-snug text-ink-3">{t('team.charts.perm.hint')}</p>
+        </div>
       )}
     </>
   );

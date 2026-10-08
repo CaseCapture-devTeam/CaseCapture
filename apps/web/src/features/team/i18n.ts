@@ -3,6 +3,7 @@ import { acceptI18n } from './invite/i18n';
 import { screens } from './i18nScreens';
 import { pageI18n } from './i18nPage';
 import { netI18n } from './i18nNet';
+import { chartsI18n } from './i18nCharts';
 
 const en = {
   tab: 'Shared with me',
@@ -248,4 +249,4 @@ const ar = {
   },
 };
 
-export const teamI18n = { en: { ...en, ...screens.en, page: pageI18n.en, accept: acceptI18n.en, net: netI18n.en }, ar: { ...ar, ...screens.ar, page: pageI18n.ar, accept: acceptI18n.ar, net: netI18n.ar } };
+export const teamI18n = { en: { ...en, ...screens.en, page: pageI18n.en, accept: acceptI18n.en, net: netI18n.en, charts: chartsI18n.en }, ar: { ...ar, ...screens.ar, page: pageI18n.ar, accept: acceptI18n.ar, net: netI18n.ar, charts: chartsI18n.ar } };

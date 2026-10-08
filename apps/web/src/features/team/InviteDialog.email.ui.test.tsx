@@ -88,7 +88,7 @@ describe('invite by e-mail (the third way)', () => {
     await h.click(wayEl().querySelector('fieldset input[type="checkbox"]'));
     await h.click(sendBtn());
     await flush(300);
-    expect(spy).toHaveBeenCalledWith(x.c.id, { email: 'new.dentist@example.com', role: 'contributor', stageIds: [expect.stringMatching(/^p:/)] });
+    expect(spy).toHaveBeenCalledWith(x.c.id, { email: 'new.dentist@example.com', role: 'contributor', stageIds: [expect.stringMatching(/^p:/)], charts: true });
     const first = h.q('[data-testid="team-email-sent"]')!.textContent;
     expect(first).toBe('Invitation sent to new.dentist@example.com. They get an e-mail with your name.');
     // the field is empty again, and an address with an account reads exactly the same

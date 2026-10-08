@@ -220,6 +220,19 @@ export function InviteDialog({ open, onOpenChange, c, forUser, stageId, forEmail
       loadPeople();
     }
   };
+  /** "May edit the tooth charts", saved at once: true when it worked. */
+  const changeCharts = async (m: TeamMember, on: boolean): Promise<boolean> => {
+    try {
+      await store.updateMember(c.id, m.userId, { charts: on });
+      toast(t('team.dialog.roleSaved'), { tone: 'ok' });
+      return true;
+    } catch {
+      toast(t('team.dialog.optionError'), { tone: 'error' });
+      return false;
+    } finally {
+      loadPeople();
+    }
+  };
   const removeMember = async (m: TeamMember) => {
     const ok = await confirmDialog({ title: t('team.dialog.removeTitle', { name: m.name }), body: t('team.dialog.removeBody'), confirmLabel: t('team.dialog.removeConfirm'), danger: true });
     if (!ok) return;
@@ -437,6 +450,7 @@ export function InviteDialog({ open, onOpenChange, c, forUser, stageId, forEmail
             busyId={busyMember}
             onRole={(m, r) => void changeRole(m, r)}
             onStages={changeStages}
+            onCharts={changeCharts}
             onRemove={(m) => void removeMember(m)}
             emailInvites={emailInvites}
             onCancelEmail={(i) => void cancelEmailInvite(i)}

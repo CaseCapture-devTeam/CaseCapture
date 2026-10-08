@@ -315,7 +315,7 @@ describe('a shared case: the hub', () => {
     expect(ticked).toHaveLength(1);
     await h.click(h.q('[data-testid="team-add-dentist"]'));
     await settle(150);
-    expect(spy.mock.calls[0]![1]).toEqual({ userId: nour.userId, name: 'Dr. Nour', role: 'contributor', stageIds: ['p:2'] });
+    expect(spy.mock.calls[0]![1]).toEqual({ userId: nour.userId, name: 'Dr. Nour', role: 'contributor', stageIds: ['p:2'], charts: true });
     expect(link).not.toHaveBeenCalled();
     expect(world.w.server.notices.some((n) => n.type === 'shared_invited' && n.to === nour.userId)).toBe(true);
     expect(world.w.server.peek(world.teamCaseId)!.members.some((m) => m.userId === nour.userId && m.removedAt === null)).toBe(true);
@@ -494,7 +494,7 @@ describe('inviting a dentist inside the app', () => {
     await h.click(boxes[1]!);
     await h.click(h.q('[data-testid="team-add-dentist"]'));
     await settle(200);
-    expect(spy.mock.calls[0]![1]).toEqual({ userId: nour.userId, name: 'Dr. Nour', role: 'contributor', stageIds: ['p:1'] });
+    expect(spy.mock.calls[0]![1]).toEqual({ userId: nour.userId, name: 'Dr. Nour', role: 'contributor', stageIds: ['p:1'], charts: true });
     expect(mocks.toast).toHaveBeenCalledWith('Dr. Nour was added. They get a notification.', { tone: 'ok' });
     // The form is ready for the next one and the people list shows them, waiting for their device (they have none yet).
     expect(h.q('[data-testid="team-find"]')).not.toBeNull();
@@ -606,7 +606,7 @@ describe('inviting a dentist inside the app', () => {
     await h.click(boxes[1]!);
     await h.click(h.q('[data-testid="team-create-link"]'));
     await settle(100);
-    expect(spy.mock.calls[0]![1]).toEqual({ role: 'contributor', stageIds: ['p:1'] });
+    expect(spy.mock.calls[0]![1]).toEqual({ role: 'contributor', stageIds: ['p:1'], charts: true });
     expect((h.q('[data-testid="team-invite-url"]') as HTMLInputElement).value).toMatch(/\/j\/[A-Za-z0-9_-]{16}#k=[A-Za-z0-9_-]{43}$/);
     expect(h.q('[data-testid="team-whatsapp"]')).not.toBeNull();
     // Nobody was added by the link flow.
